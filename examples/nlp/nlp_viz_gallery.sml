@@ -209,9 +209,9 @@ struct
       val () = need (Vector.length (#panels compiled) = 5, "Expected 5 panels in gallery")
 
       (* 3. Render SVG & PNG to self-cleaning temp directory and validate *)
-      val svgDoc = NlpVizParse.toSvg gallerySc
+      val svgDoc = SvgDraw.fromDraw gallerySc
       val () = need (SvgValidate.isValid Svg.Svg2 svgDoc, "Gallery SVG failed Svg2 validation")
-      val img = NlpVizParse.toImage {dpi = 72.0} gallerySc
+      val img = NlpVizParse.toImage {dpi = 72.0, supersample = 1} gallerySc
       val (svgBytes, pngW, pngH, pngFileSize) =
         withTempDir (fn dir =>
           let

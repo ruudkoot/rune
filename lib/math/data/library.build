@@ -1,0 +1,12 @@
+(* Bounded pure-SML loader for optional external mathematical data packages
+   (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`) and
+   consolidated PARI table hooks (`MathTables`). *)
+requires io compress rational math/algebra end
+exports (signature MATH_DATA, structure MathData,
+         signature MATH_TABLES, structure MathTables)
+annotate "demand" in
+  math_data_sig.sml
+  math_data.sml
+  math_tables_sig.sml
+  math_tables.sml
+end

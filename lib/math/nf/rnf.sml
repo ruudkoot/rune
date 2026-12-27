@@ -3121,7 +3121,7 @@ struct
                 else RealBall.mul prec (sqrt2, ComplexBall.im z)
               end
           end)))
-      val u = Lattice.lllBall {prec = prec, delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
+      val u = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
     in
       List.tabulate (nm, fn j =>
         Nf.fromCoords (Vector.tabulate (nm, fn i =>
@@ -3255,7 +3255,9 @@ struct
                   in
                     case RealBall.roundInt scaled of
                       SOME iv => iv
-                    | NONE => IntInf.fromInt (Real.round (RealBall.toReal scaled))
+                    | NONE =>
+                        if RealBall.isFinite scaled then BigFloat.roundInt (RealBall.mid scaled)
+                        else zeroI
                   end)
                 val (_, bestT2) = best0
                 val boundInt =
@@ -4156,7 +4158,10 @@ struct
           val muRat =
             case RealBall.roundInt (RealBall.mul prec (mu, RealBall.fromIntInf den)) of
               SOME iv => Rational.make (iv, den)
-            | NONE => Rational.fromInt (Real.round (RealBall.toReal mu))
+            | NONE =>
+                if RealBall.isFinite mu then
+                  Rational.make (BigFloat.roundInt (RealBall.mid (RealBall.mul prec (mu, RealBall.fromIntInf den))), den)
+                else Rational.zero
           val muK = fromRationalElt (baseNf, muRat)
           val muScaled = if den = oneI then muK else Nf.eltMul (baseNf, muK, fromIntElt (baseNf, den))
           val remScaled = Nf.eltReduce (baseNf, muScaled, hM)

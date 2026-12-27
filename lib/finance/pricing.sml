@@ -8,8 +8,8 @@ structure Pricing :> PRICING =
 struct
   (* ---- Public Constants & Types ---- *)
 
-  val maxPdeGridNodes : int = 50000
-  val maxPdeCells : int = 5000000
+  val maxPdeGridNodes : int = #maxPdeSpaceNodes FinanceLimits.default
+  val maxPdeCells : int = #maxPdeSpaceNodes FinanceLimits.default * 100
 
   type pde_config = {
     spaceNodes : int,
@@ -95,7 +95,8 @@ struct
   val stdNormal : Dist.t = FinanceUtil.stdNormal
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("Pricing." ^ whereName ^ ": " ^ msg)
+    let val full = "Pricing." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidContract, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))
@@ -132,7 +133,7 @@ struct
       tol : real,
       maxIter : int
     ) : real =
-    FinanceUtil.brentSolve (fn msg => raise Money.FinanceError ("Pricing." ^ msg),
+    FinanceUtil.brentSolve (fn msg => FinanceError.fail (FinanceError.ConvergenceFailure, "Pricing." ^ msg),
       whereName, f, a0, fa0, b0, fb0, tol, maxIter, 1.0e~9)
 
   (* Exact ISDA exponential sub-interval integrals matching CreditCurve.bootstrapCds. *)
@@ -333,25 +334,10 @@ struct
         end
     end
 
-  (* Positive half (16 nodes/weights) of 32-point Gauss-Legendre rule on [-1, 1]. *)
-  val gl32Half : (real * real) vector = Vector.fromList [
-    (4.83076656877383104e~2, 9.65400885147278121e~2),
-    (1.44471961582796488e~1, 9.56387200792748332e~2),
-    (2.39287362252137065e~1, 9.38443990808045664e~2),
-    (3.31868602282127667e~1, 9.11738786957638631e~2),
-    (4.21351276130635333e~1, 8.76520930044039082e~2),
-    (5.06899908932229359e~1, 8.33119242269468457e~2),
-    (5.87715757240762304e~1, 7.81938957870703111e~2),
-    (6.63044266930215231e~1, 7.23457941088484491e~2),
-    (7.32182118740289711e~1, 6.58222227763617523e~2),
-    (7.94483795967942386e~1, 5.86840934785357038e~2),
-    (8.49367613732569970e~1, 5.09980592623762441e~2),
-    (8.96321155766052202e~1, 4.28358980222264263e~2),
-    (9.34906075937739667e~1, 3.42738629130216257e~2),
-    (9.64762255587506390e~1, 2.53920653092624266e~2),
-    (9.85611511545268382e~1, 1.62743947309059653e~2),
-    (9.97263861849481570e~1, 7.01861000946929839e~3)
-  ]
+  (* 32-point Gauss-Legendre rule on [-1, 1] provided by Integrate.gaussLegendre. *)
+  val gl32Rule = Integrate.gaussLegendre 32
+  val gl32Nodes = #nodes gl32Rule
+  val gl32Weights = #weights gl32Rule
 
   val hestonQuadEdges : (real * real) list = [
     (0.0, 1.0),
@@ -506,16 +492,16 @@ struct
             let
               val mid = 0.5 * (a + b)
               val half = 0.5 * (b - a)
+              val nPts = RealVector.length gl32Nodes
               fun go (i, acc) =
-                if i >= 16 then half * acc
+                if i >= nPts then half * acc
                 else
                   let
-                    val (node, weight) = Vector.sub (gl32Half, i)
-                    val dx = half * node
-                    val fPos = integrand (mid + dx)
-                    val fNeg = integrand (mid - dx)
+                    val node = RealVector.sub (gl32Nodes, i)
+                    val weight = RealVector.sub (gl32Weights, i)
+                    val fVal = integrand (mid + half * node)
                   in
-                    go (i + 1, acc + weight * (fPos + fNeg))
+                    go (i + 1, acc + weight * fVal)
                   end
             in
               go (0, 0.0)
@@ -620,8 +606,15 @@ struct
 
   (* ---- 2. 1D Log-Spot Crank-Nicolson + Rannacher + Thomas/PSOR PDE Solver ---- *)
 
-  fun validatePdeConfig (whereName : string, {spaceNodes, timeSteps, rannacherSteps, stdDevs} : pde_config) : unit =
+  fun validatePdeConfigWithLimits (
+      lim : FinanceLimits.t,
+      whereName : string,
+      {spaceNodes, timeSteps, rannacherSteps, stdDevs} : pde_config
+    ) : unit =
     let
+      val () = FinanceLimits.validate lim
+      val maxNx = #maxPdeSpaceNodes lim
+      val maxNt = #maxPdeTimeSteps lim
       val () =
         if spaceNodes < 4 then
           fail (whereName, "spaceNodes must be >= 4")
@@ -631,20 +624,26 @@ struct
           fail (whereName, "rannacherSteps must be >= 0")
         else if not (Real.isFinite stdDevs) orelse stdDevs <= 0.0 then
           fail (whereName, "stdDevs must be finite and strictly positive")
-        else if spaceNodes > maxPdeGridNodes then
-          fail (whereName, "spaceNodes (" ^ Int.toString spaceNodes
-                ^ ") exceeds maxPdeGridNodes (" ^ Int.toString maxPdeGridNodes ^ ")")
-        else if timeSteps > maxPdeGridNodes then
-          fail (whereName, "timeSteps (" ^ Int.toString timeSteps
-                ^ ") exceeds maxPdeGridNodes (" ^ Int.toString maxPdeGridNodes ^ ")")
+        else if spaceNodes > maxNx then
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "Pricing." ^ whereName ^ ": spaceNodes (" ^ Int.toString spaceNodes
+            ^ ") exceeds maxPdeSpaceNodes (" ^ Int.toString maxNx ^ ")")
+        else if timeSteps > maxNt then
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "Pricing." ^ whereName ^ ": timeSteps (" ^ Int.toString timeSteps
+            ^ ") exceeds maxPdeTimeSteps (" ^ Int.toString maxNt ^ ")")
         else ()
       val totalCells = IntInf.* (IntInf.fromInt spaceNodes, IntInf.fromInt timeSteps)
     in
       if IntInf.> (totalCells, IntInf.fromInt maxPdeCells) then
-        fail (whereName, "PDE grid cell count (" ^ IntInf.toString totalCells
-              ^ ") exceeds maximum (" ^ Int.toString maxPdeCells ^ ")")
+        FinanceError.fail (FinanceError.LimitExceeded,
+          "Pricing." ^ whereName ^ ": PDE grid cell count (" ^ IntInf.toString totalCells
+          ^ ") exceeds maximum (" ^ Int.toString maxPdeCells ^ ")")
       else ()
     end
+
+  fun validatePdeConfig (whereName : string, cfg : pde_config) : unit =
+    validatePdeConfigWithLimits (FinanceLimits.default, whereName, cfg)
 
   datatype pde_barrier_mode =
       PdeNoBarrier
@@ -766,7 +765,7 @@ struct
       val ys = Vector.tabulate (m, fn i => Array.sub (vArr, start + i))
       val sp =
         Spline.fit Spline.NotAKnotCubic (xs, ys)
-        handle Spline.SplineError _ =>
+        handle MathError.Error _ =>
           Spline.fit Spline.NaturalCubic (xs, ys)
     in
       (Spline.eval (sp, x0), Spline.deriv (sp, x0), Spline.secondDeriv (sp, x0))
@@ -851,7 +850,8 @@ struct
       val hiDefault = Real.max (x0, xK) + halfW
       fun lnBarrier (lv : real) : real =
         if Real.isFinite lv andalso lv > 0.0 then Math.ln lv
-        else raise Money.FinanceError "Pricing.Pde1d: barrier level must be finite and > 0"
+        else FinanceError.fail (FinanceError.InvalidContract,
+               "Pricing.Pde1d: barrier level must be finite and > 0")
     in
       case barrierMode of
         PdeNoBarrier => (loDefault, hiDefault)
@@ -864,7 +864,8 @@ struct
             val hi = lnBarrier upper
           in
             if lo < hi then (lo, hi)
-            else raise Money.FinanceError "Pricing.Pde1d: double barrier requires lower < upper"
+            else FinanceError.fail (FinanceError.InvalidContract,
+                   "Pricing.Pde1d: double barrier requires lower < upper")
           end
       | PdeContKnockInActiveBdry {isDown, level, ...} =>
           let val lb = lnBarrier level in
@@ -1044,7 +1045,7 @@ struct
               val yVec = Vector.tabulate (n + 1, fn j => Array.sub (vArr, j))
               val sp =
                 Spline.fit Spline.MonotonePchip (xGrid, yVec)
-                handle Spline.SplineError _ =>
+                handle MathError.Error _ =>
                   Spline.fit Spline.NaturalCubic (xGrid, yVec)
               val sMin = Vector.sub (sGrid, 0)
               val vNew : real Array.array = Array.array (n + 1, 0.0)
@@ -2138,7 +2139,7 @@ struct
                         val fwd = Market.fxForward (market, bc, qc, expiryDate)
                       in
                         VolSurface.impliedVolBlackAtDate surf {expiryDate = expiryDate, forward = fwd, strike = fwd}
-                        handle Money.FinanceError _ => 0.10
+                        handle FinanceError.Error _ => 0.10
                       end
                   | VolSurface.NormalBachelier => tryList rest)
              | NONE => tryList rest)
@@ -3019,13 +3020,14 @@ struct
       }
     end
 
-  fun priceInstrument (meth : method) ({market, fixings, reportingCurrency} : {
+  fun priceInstrumentWithLimits (lim : FinanceLimits.t) (meth : method) ({market, fixings, reportingCurrency} : {
       market : Market.t,
       fixings : Market.fixings,
       reportingCurrency : Money.currency
     }) (inst : Instrument.t) : valuation =
     let
       val whereName = "priceInstrument"
+      val () = FinanceLimits.validate lim
       val asOf = Market.asOf market
       fun fxRate (b, q) = Market.fxSpot (market, b, q)
       fun valFromBag (mName : string, bag : Money.bag) : valuation = {
@@ -3040,7 +3042,7 @@ struct
       fun priceMc (mcCfg : MonteCarlo.config) : valuation =
         let
           val c = Instrument.toContract {asOf = asOf, market = market, fixings = fixings} inst
-          val est = MonteCarlo.priceContract mcCfg {
+          val est = MonteCarlo.priceContractWithLimits lim mcCfg {
             market = market,
             fixings = fixings,
             reportingCurrency = reportingCurrency,
@@ -3058,7 +3060,7 @@ struct
 
       fun pricePde (cfg : pde_config) : valuation =
         let
-          val () = validatePdeConfig (whereName, cfg)
+          val () = validatePdeConfigWithLimits (lim, whereName, cfg)
           val ctx = extractSingleOptionCtx (whereName, market, fixings, inst)
           val () =
             if Option.isSome (#asian ctx) then
@@ -3396,6 +3398,9 @@ struct
       | MonteCarloMethod mcCfg => priceMc mcCfg
       | AutoMethod => priceAuto ()
     end
+
+  fun priceInstrument meth env inst =
+    priceInstrumentWithLimits FinanceLimits.default meth env inst
 
   fun priceTrade (meth : method) ({
       market, fixings, reportingCurrency, perspective

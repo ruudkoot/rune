@@ -1,6 +1,6 @@
 # signature CSV_POS
 
-[Csv](../README.md) &rsaquo; Data formats &rsaquo; **CSV_POS**
+[CSV](../README.md) &rsaquo; Data formats &rsaquo; **CSV_POS**
 
 |  |  |
 | --- | --- |

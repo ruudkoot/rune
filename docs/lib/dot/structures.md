@@ -18,7 +18,6 @@ the signature names and no others.
 | [`DotAttr`](str/DotAttr.md) | :> | [`DOT_ATTR`](sig/DOT_ATTR.md) |  |  | [lib/dot/dot\_attr.sml](../../../lib/dot/dot_attr.sml) |
 | [`DotDoc`](str/DotDoc.md) | :> | [`DOT_DOC`](sig/DOT_DOC.md) |  |  | [lib/dot/dot\_doc.sml](../../../lib/dot/dot_doc.sml) |
 | [`DotError`](str/DotError.md) | :> | [`DOT_ERROR`](sig/DOT_ERROR.md) |  |  | [lib/dot/dot\_error.sml](../../../lib/dot/dot_error.sml) |
-| [`DotGraph`](str/DotGraph.md) | :> | [`DOT_GRAPH`](sig/DOT_GRAPH.md) |  |  | [lib/dot/dot\_graph.sml](../../../lib/dot/dot_graph.sml) |
 | [`DotHtml`](str/DotHtml.md) | :> | [`DOT_HTML`](sig/DOT_HTML.md) |  |  | [lib/dot/dot\_html.sml](../../../lib/dot/dot_html.sml) |
 | [`DotLex`](str/DotLex.md) | :> | [`DOT_LEX`](sig/DOT_LEX.md) |  |  | [lib/dot/dot\_lex.sml](../../../lib/dot/dot_lex.sml) |
 | [`DotLimits`](str/DotLimits.md) | :> | [`DOT_LIMITS`](sig/DOT_LIMITS.md) |  |  | [lib/dot/dot\_limits.sml](../../../lib/dot/dot_limits.sml) |

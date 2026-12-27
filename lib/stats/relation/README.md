@@ -1,6 +1,6 @@
 # Stats Relation
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Relational DataFrame bridges between `lib/relation` (`Rel.t`),
 `lib/calendar` (`CalendarSeries.timed`), and `lib/stats`, providing Wilkinson

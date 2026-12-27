@@ -1,11 +1,11 @@
-(* libraries: test/unit random calendar math/float math/stats finance *)
+(* libraries: test/unit random calendar math/float stats/core finance *)
 (* Unit tests for Instrument (M7) of lib/finance (docs/plans/lib/finance.md). *)
 structure FinanceInstrumentsTests =
 struct
   val check = Expect.that
 
   fun raisesFinanceError f =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
 
@@ -300,7 +300,7 @@ struct
       fun findInst name =
         case List.find (fn (nm, _) => nm = name) all13 of
           SOME (_, i) => i
-        | NONE => raise Money.FinanceError ("missing fixture: " ^ name)
+        | NONE => FinanceError.fail (FinanceError.MissingMarketData, "missing fixture: " ^ name)
 
       val cashI = findInst "cash"
       val fxFwdI = findInst "fx-fwd"

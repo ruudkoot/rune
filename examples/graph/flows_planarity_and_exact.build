@@ -1,2 +1,2 @@
-libraries graph end
+libraries graph graph/exact end
 files flows_planarity_and_exact.sml end

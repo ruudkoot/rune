@@ -16,9 +16,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GROUP`](sig/GROUP.md) | 2 | 2 | 100% | 2 | 2 |
 | [`INTEGRAL_DOMAIN`](sig/INTEGRAL_DOMAIN.md) | 2 | 2 | 100% | 2 | 2 |
 | [`MATH_ALG`](sig/MATH_ALG.md) | 3 | 3 | 100% | 0 | 0 |
+| [`MATH_ALGEBRA_REPL`](sig/MATH_ALGEBRA_REPL.md) | 10 | 10 | 100% | 7 | 7 |
 | [`MATH_BITS`](sig/MATH_BITS.md) | 21 | 21 | 100% | 21 | 21 |
 | [`MATH_BUDGET`](sig/MATH_BUDGET.md) | 8 | 8 | 100% | 5 | 5 |
-| [`MATH_DATA`](sig/MATH_DATA.md) | 10 | 10 | 100% | 6 | 6 |
 | [`MATH_ERROR`](sig/MATH_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
 | [`MONOID`](sig/MONOID.md) | 3 | 3 | 100% | 2 | 2 |
 | [`ORDERED_FIELD`](sig/ORDERED_FIELD.md) | 2 | 2 | 100% | 2 | 2 |
@@ -28,7 +28,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SEMI_RING`](sig/SEMI_RING.md) | 7 | 7 | 100% | 5 | 5 |
 | [`VALUED_FIELD`](sig/VALUED_FIELD.md) | 2 | 2 | 100% | 2 | 2 |
 | [`ZN`](sig/ZN.md) | 22 | 22 | 100% | 20 | 20 |
-| **all** | 196 | 196 | 100% | 154 | 154 |
+| **all** | 196 | 196 | 100% | 155 | 155 |
 
 ## Members a signature describes
 

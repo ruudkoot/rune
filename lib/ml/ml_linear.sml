@@ -2005,7 +2005,7 @@ struct
                 val l1W = Tensor.fromRealVector ([dim], RealVector.tabulate (dim, fn i =>
                   if i < p then l1Norm else 0.0))
               in
-                Optimize.owlqnTensor {
+                TensorOptimize.owlqn {
                   objective = objFn,
                   grad = gradFn,
                   initial = init,
@@ -2017,7 +2017,7 @@ struct
                 }
               end
             else
-              Optimize.lbfgsTensor {
+              TensorOptimize.lbfgs {
                 objective = objFn,
                 grad = gradFn,
                 initial = init,
@@ -2110,7 +2110,7 @@ struct
                 val l1W = Tensor.fromRealVector ([dim], RealVector.tabulate (dim, fn i =>
                   if i < k * p then l1Norm else 0.0))
               in
-                Optimize.owlqnTensor {
+                TensorOptimize.owlqn {
                   objective = objFn,
                   grad = gradFn,
                   initial = init,
@@ -2122,7 +2122,7 @@ struct
                 }
               end
             else
-              Optimize.lbfgsTensor {
+              TensorOptimize.lbfgs {
                 objective = objFn,
                 grad = gradFn,
                 initial = init,
@@ -2484,7 +2484,7 @@ struct
         in
           (obj, gRv)
         end
-      val res = Optimize.lbfgsTensor {
+      val res = TensorOptimize.lbfgs {
         objective = fn th => #1 (objAndGrad th),
         grad = fn th => Tensor.fromRealVector ([dim], #2 (objAndGrad th)),
         initial = init,
@@ -2622,7 +2622,7 @@ struct
             let
               val l1W = Tensor.fromRealVector ([dim], RealVector.tabulate (dim, fn i =>
                 if i < p then alpha else 0.0))
-              val res = Optimize.owlqnTensor {
+              val res = TensorOptimize.owlqn {
                 objective = fn th => #1 (objAndGrad th),
                 grad = fn th => Tensor.fromRealVector ([dim], #2 (objAndGrad th)),
                 initial = curInit,
@@ -2637,7 +2637,7 @@ struct
             end
           else
             let
-              val res = Optimize.lbfgsTensor {
+              val res = TensorOptimize.lbfgs {
                 objective = fn th => #1 (objAndGrad th),
                 grad = fn th => Tensor.fromRealVector ([dim], #2 (objAndGrad th)),
                 initial = curInit,

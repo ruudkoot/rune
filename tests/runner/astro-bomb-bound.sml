@@ -2,7 +2,7 @@
    for `lib/astro` (docs/plans/lib/astro.md, lib/astro/@bomb-bound). *)
 structure AstroBombBound =
 struct
-  val limStrict : AstroError.limits = AstroError.strictLimits
+  val limStrict : AstroLimits.t = AstroLimits.strict
 
   fun withLimits (override : {
     maxFileBytes : IntInf.int option,
@@ -18,7 +18,7 @@ struct
     maxMocRanges : int option,
     maxSources : int option,
     maxXmlDepth : int option
-  }) : AstroError.limits = {
+  }) : AstroLimits.t = {
     maxFileBytes = getOpt (#maxFileBytes override, #maxFileBytes limStrict),
     maxHeaderCards = getOpt (#maxHeaderCards override, #maxHeaderCards limStrict),
     maxHdus = getOpt (#maxHdus override, #maxHdus limStrict),
@@ -34,7 +34,7 @@ struct
     maxXmlDepth = getOpt (#maxXmlDepth override, #maxXmlDepth limStrict)
   }
 
-  fun readOpts (lim : AstroError.limits) : Fits.read_options = {
+  fun readOpts (lim : AstroLimits.t) : Fits.read_options = {
     limits = lim,
     strict = false,
     verifyChecksums = false,
@@ -46,7 +46,7 @@ struct
     BombHarness.expectReject {
       name = label,
       run = f,
-      isExpected = fn AstroError.AstroError {code, ...} => pred code | _ => false
+      isExpected = fn AstroError.Error {code, ...} => pred code | _ => false
     }
 
   fun isLimit (c : AstroError.code) =
@@ -663,9 +663,9 @@ struct
       val kdNdimBomb = ByteBuf.toVector buf2
 
       val r1 = expectAstro ("astrometry-kdtree-ndat-bomb", isLimit, fn () =>
-        AstroSolve.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdatBomb))
+        AstroIo.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdatBomb))
       val r2 = expectAstro ("astrometry-kdtree-ndim-bomb", isLimit, fn () =>
-        AstroSolve.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdimBomb))
+        AstroIo.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdimBomb))
     in
       Runtime.collect ();
       r1 andalso r2
@@ -714,7 +714,7 @@ struct
         end
 
       val defOpts : Fits.read_options = {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = false,
         verifyChecksums = false,
         autoGunzip = false,
@@ -809,7 +809,7 @@ struct
         ) handle ex => ((FitsStream.closeWriter wr handle _ => ()); raise ex)
 
         val rOpts : Fits.read_options = {
-          limits = AstroError.defaultLimits,
+          limits = AstroLimits.default,
           strict = false,
           verifyChecksums = true,
           autoGunzip = false,
@@ -945,7 +945,7 @@ struct
         ) handle ex => ((FitsStream.closeWriter wr handle _ => ()); raise ex)
 
         val rOpts : Fits.read_options = {
-          limits = AstroError.defaultLimits,
+          limits = AstroLimits.default,
           strict = false,
           verifyChecksums = true,
           autoGunzip = false,

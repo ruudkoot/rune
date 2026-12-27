@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MESH_DRAW_THEME`](../sig/MESH_DRAW_THEME.md) |
 | Status | required |
-| Members | 7 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/mesh/draw/mesh\_draw\_theme.sml](../../../../lib/mesh/draw/mesh_draw_theme.sml) |
 
@@ -22,13 +22,14 @@ What each means is on [`MESH_DRAW_THEME`](../sig/MESH_DRAW_THEME.md); the types 
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`t`](../sig/MESH_DRAW_THEME.md#type-t) | `{ambient : real, boundaryColor : Color.t, bvhBoxColor : Color.t, fillLightDir : {dx : real, dy : real, dz : real}, groundColor : Color.t, keyLightDir : {dx : real, dy : real, dz : real}, name : string, nonManifoldColor : Color.t, normalArrowColor : Color.t, sectionColor : Color.t, skyColor : Color.t, surfaceColor : Color.t, viz : {background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}}, wireColor : Color.t, wireWidthPt : real}` |
+| type | [`t`](../sig/MESH_DRAW_THEME.md#type-t) | `{ambient : real, base : {background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}}, boundaryColor : Color.t, bvhBoxColor : Color.t, fillLightDir : {dx : real, dy : real, dz : real}, groundColor : Color.t, keyLightDir : {dx : real, dy : real, dz : real}, name : string, nonManifoldColor : Color.t, normalArrowColor : Color.t, sectionColor : Color.t, skyColor : Color.t, surfaceColor : Color.t, wireColor : Color.t, wireWidthPt : real}` |
 | val | [`blueprint`](../sig/MESH_DRAW_THEME.md#val-blueprint) | `t` |
 | val | [`cadShaded`](../sig/MESH_DRAW_THEME.md#val-cadshaded) | `t` |
 | val | [`clay`](../sig/MESH_DRAW_THEME.md#val-clay) | `t` |
 | val | [`darkInspect`](../sig/MESH_DRAW_THEME.md#val-darkinspect) | `t` |
 | val | [`studio`](../sig/MESH_DRAW_THEME.md#val-studio) | `t` |
 | val | [`wireframePaper`](../sig/MESH_DRAW_THEME.md#val-wireframepaper) | `t` |
+| val | [`withBase`](../sig/MESH_DRAW_THEME.md#val-withbase) | `{background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}} -> t -> t` |
 
 ---
 

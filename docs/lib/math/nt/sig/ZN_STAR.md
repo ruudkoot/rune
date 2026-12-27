@@ -1,6 +1,6 @@
 # signature ZN_STAR
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ZN_STAR**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **ZN_STAR**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,9 @@
-(* 3D graph visualization supporting 3D Fruchterman-Reingold, 3D Stress
-   Majorization, 3D Multilevel, and Spherical layouts lowered to Draw3d.scene3d
-   with BspExactVector / DepthSortPainter / rasterizeZBuffer, Billboard3d
-   labels, Tagged3d picking, and VizFigure.panel bridging.
+(* 3D graph visualization lowered to `Draw3d.scene3d` with `Billboard3d`
+   labels, `Tagged3d` picking, and `VizFigure.panel` bridging.
+
+   Supports 3D Fruchterman-Reingold, 3D Stress Majorization, 3D Multilevel,
+   and Spherical layouts with `BspExactVector`, `DepthSortPainter`, and
+   `rasterizeZBuffer`.
 
    Area: Graphics *)
 signature GRAPH_VIZ_3D =
@@ -193,10 +195,10 @@ sig
      Example: `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val sc = toDraw (FontBook.default ()) (diagram3d g) in #widthPt sc > 0.0 end` *)
   val toDraw : FontBook.t -> ('n, 'e) diagram3d -> Draw.scene
 
-  (* `toImage (book, cfg) d` renders `d` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.
+  (* `toImage (book, opts) d` renders `d` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.
 
      Raises: `GraphError.GraphError` on invalid limits or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.
 
      Example: `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (40.0, 40.0) (diagram3d g)) in Image.width img = 40 andalso Image.height img = 40 end` *)
-  val toImage : FontBook.t * {dpi : real, supersample : int} -> ('n, 'e) diagram3d -> Image.t
+  val toImage : FontBook.t * VizText.image_options -> ('n, 'e) diagram3d -> Image.t
 end

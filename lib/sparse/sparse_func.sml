@@ -56,8 +56,8 @@ struct
     | D.F32 => false
     | D.C128 => true
     | D.C64 => true
-    | _ => E.fail E.InvalidDtype
-             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun isSingleDtype (dt : 'a D.dtype) : bool =
     case D.id dt of
@@ -71,7 +71,7 @@ struct
       fun lp i =
         if i >= len then ()
         else if Real.isFinite (RealVector.sub (rv, i)) then lp (i + 1)
-        else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+        else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
     in lp 0 end
 
   fun checkFiniteSparse (a : 'a M.t, who : string) : unit =
@@ -87,13 +87,13 @@ struct
             let val t = T.fromVector dt ([nnz], M.values a)
             in
               if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
             end
     end
 
   fun checkFiniteTensor (t : 'a T.t, who : string) : unit =
     if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-    else E.fail E.NonFiniteInput (who ^ ": non-finite value (NaN or Inf)")
+    else E.fail (E.NonFiniteInput, (who ^ ": non-finite value (NaN or Inf)"))
 
   fun cMul (ar : real, ai : real, br : real, bi : real) : real * real =
     (ar * br - ai * bi, ar * bi + ai * br)
@@ -158,7 +158,7 @@ struct
       (* Estimate d_p = ||(t A)^p||_1^(1/p) via LinearOp.onenormest for p = 1..5 *)
       val hasAdj =
         (ignore (LO.rmatvec (tOp, T.zeros dt [LO.rows tOp])); true)
-        handle E.SparseError {code = E.UnsupportedOperation, ...} => false
+        handle E.Error {code = E.UnsupportedOperation, ...} => false
       val pMax = Int.min (5, mMax)
       fun estDp p =
         if not hasAdj then 1.0
@@ -231,9 +231,9 @@ struct
       val n = LO.rows opOrig
       val () =
         if not (Real.isFinite t) then
-          E.fail E.NonFiniteInput "SparseFunc.expmv: non-finite t"
+          E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite t")
         else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
-          E.fail E.InvalidOption "SparseFunc.expmv: tol must be finite and >= 0"
+          E.fail (E.InvalidOption, "SparseFunc.expmv: tol must be finite and >= 0")
         else ()
       val () = checkFiniteTensor (bIn, "SparseFunc.expmv")
     in
@@ -247,7 +247,7 @@ struct
                 if not isCpx then
                   let
                     val trR = T.item (T.cast D.f64 (T.scalar dt tr))
-                    val () = if Real.isFinite trR then () else E.fail E.NonFiniteInput "SparseFunc.expmv: non-finite trace"
+                    val () = if Real.isFinite trR then () else E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite trace")
                     val mu = trR / Real.fromInt n
                     val muTyped = T.item (T.cast dt (T.scalar D.f64 mu))
                   in
@@ -258,7 +258,7 @@ struct
                     val trC = T.item (DT.unpackExn D.c128 (DT.pack (T.cast D.c128 (T.scalar dt tr))))
                     val () =
                       if Real.isFinite (#re trC) andalso Real.isFinite (#im trC) then ()
-                      else E.fail E.NonFiniteInput "SparseFunc.expmv: non-finite trace"
+                      else E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite trace")
                     val muR = #re trC / Real.fromInt n
                     val muI = #im trC / Real.fromInt n
                     val muTyped = T.item (DT.unpackExn dt (DT.pack (T.cast dt (T.scalar D.c128 {re = muR, im = muI}))))
@@ -325,13 +325,13 @@ struct
       val _ = checkSupportedDtype (dt, "SparseFunc.expmv")
       val (nr, nc) = M.shape a
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseFunc.expmv: matrix A must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseFunc.expmv: matrix A must be square")
         else ()
       val () = checkFiniteSparse (a, "SparseFunc.expmv")
       val () = S.checkSameDtype (dt, T.dtype v)
       val () =
         if T.rank v <> 1 orelse T.size v <> nr then
-          E.fail E.DimensionMismatch "SparseFunc.expmv: v must be 1-D vector of length n"
+          E.fail (E.DimensionMismatch, "SparseFunc.expmv: v must be 1-D vector of length n")
         else ()
       val trOpt = if #traceShift opts andalso nr > 0 then SOME (M.trace a) else NONE
     in
@@ -344,12 +344,12 @@ struct
       val _ = checkSupportedDtype (dt, "SparseFunc.expmvOp")
       val (nr, nc) = LO.shape op1
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseFunc.expmvOp: operator must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseFunc.expmvOp: operator must be square")
         else ()
       val () = S.checkSameDtype (dt, T.dtype v)
       val () =
         if T.rank v <> 1 orelse T.size v <> nr then
-          E.fail E.DimensionMismatch "SparseFunc.expmvOp: v must be 1-D vector of length n"
+          E.fail (E.DimensionMismatch, "SparseFunc.expmvOp: v must be 1-D vector of length n")
         else ()
       val trOpt = if #traceShift opts then trace else NONE
     in
@@ -362,13 +362,13 @@ struct
       val _ = checkSupportedDtype (dt, "SparseFunc.expmvMulti")
       val (nr, nc) = M.shape a
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseFunc.expmvMulti: matrix A must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseFunc.expmvMulti: matrix A must be square")
         else ()
       val () = checkFiniteSparse (a, "SparseFunc.expmvMulti")
       val () = S.checkSameDtype (dt, T.dtype b)
       val () =
         if T.rank b <> 2 orelse T.dim (b, 0) <> nr then
-          E.fail E.DimensionMismatch "SparseFunc.expmvMulti: b must be rank-2 [n, k]"
+          E.fail (E.DimensionMismatch, "SparseFunc.expmvMulti: b must be rank-2 [n, k]")
         else ()
       val trOpt = if #traceShift opts andalso nr > 0 then SOME (M.trace a) else NONE
     in
@@ -382,17 +382,17 @@ struct
       val _ = checkSupportedDtype (dt, "SparseFunc.expmvGrid")
       val (nr, nc) = M.shape a
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseFunc.expmvGrid: matrix A must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseFunc.expmvGrid: matrix A must be square")
         else if not (Real.isFinite t0) orelse not (Real.isFinite t1) then
-          E.fail E.NonFiniteInput "SparseFunc.expmvGrid: non-finite t0 or t1"
+          E.fail (E.NonFiniteInput, "SparseFunc.expmvGrid: non-finite t0 or t1")
         else if numSteps < 1 then
-          E.fail E.InvalidOption ("SparseFunc.expmvGrid: numSteps must be >= 1, got " ^ Int.toString numSteps)
+          E.fail (E.InvalidOption, ("SparseFunc.expmvGrid: numSteps must be >= 1, got " ^ Int.toString numSteps))
         else ()
       val () = checkFiniteSparse (a, "SparseFunc.expmvGrid")
       val () = S.checkSameDtype (dt, T.dtype v)
       val () =
         if T.rank v <> 1 orelse T.size v <> nr then
-          E.fail E.DimensionMismatch "SparseFunc.expmvGrid: v must be 1-D vector of length n"
+          E.fail (E.DimensionMismatch, "SparseFunc.expmvGrid: v must be 1-D vector of length n")
         else ()
       val () = checkFiniteTensor (v, "SparseFunc.expmvGrid")
       val trOpt = if #traceShift opts andalso nr > 0 then SOME (M.trace a) else NONE
@@ -530,7 +530,7 @@ struct
           val out = f scaled
           val () =
             if T.shape out <> [m, m] then
-              E.fail E.DimensionMismatch "SparseFunc.action: Custom function must return [m, m] Tensor.c128"
+              E.fail (E.DimensionMismatch, "SparseFunc.action: Custom function must return [m, m] Tensor.c128")
             else checkFiniteTensor (out, "SparseFunc.action Custom")
         in
           out
@@ -545,22 +545,22 @@ struct
       val isCpx = checkSupportedDtype (dt, "SparseFunc.action")
       val (nr, nc) = LO.shape op1
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseFunc.action: operator must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseFunc.action: operator must be square")
         else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
-          E.fail E.InvalidOption "SparseFunc.action: tol must be finite and >= 0"
+          E.fail (E.InvalidOption, "SparseFunc.action: tol must be finite and >= 0")
         else if #krylovDim opts < 1 orelse #maxRestarts opts < 1 then
-          E.fail E.InvalidOption "SparseFunc.action: krylovDim and maxRestarts must be >= 1"
+          E.fail (E.InvalidOption, "SparseFunc.action: krylovDim and maxRestarts must be >= 1")
         else if not (Real.isFinite t) then
-          E.fail E.NonFiniteInput "SparseFunc.action: non-finite t"
+          E.fail (E.NonFiniteInput, "SparseFunc.action: non-finite t")
         else ()
       val () =
         case fnSpec of
-          Phi k => if k < 0 then E.fail E.InvalidOption "SparseFunc.action: Phi order must be >= 0" else ()
+          Phi k => if k < 0 then E.fail (E.InvalidOption, "SparseFunc.action: Phi order must be >= 0") else ()
         | _ => ()
       val () = S.checkSameDtype (dt, T.dtype v)
       val () =
         if T.rank v <> 1 orelse T.size v <> nr then
-          E.fail E.DimensionMismatch "SparseFunc.action: v must be 1-D vector of length n"
+          E.fail (E.DimensionMismatch, "SparseFunc.action: v must be 1-D vector of length n")
         else ()
       val () = checkFiniteTensor (v, "SparseFunc.action")
       val vNorm = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} v)

@@ -9,23 +9,17 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HALF_EDGE`](sig/HALF_EDGE.md) | 47 | 47 | 100% | 41 | 41 |
 | [`MESH`](sig/MESH.md) | 58 | 58 | 100% | 50 | 50 |
 | [`MESH_BVH`](sig/MESH_BVH.md) | 25 | 25 | 100% | 19 | 19 |
-| [`MESH_CSG`](sig/MESH_CSG.md) | 15 | 15 | 100% | 10 | 10 |
-| [`MESH_DIFF_GEOM`](sig/MESH_DIFF_GEOM.md) | 13 | 13 | 100% | 9 | 9 |
-| [`MESH_ERROR`](sig/MESH_ERROR.md) | 8 | 8 | 100% | 5 | 5 |
+| [`MESH_ERROR`](sig/MESH_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
 | [`MESH_HULL`](sig/MESH_HULL.md) | 19 | 19 | 100% | 13 | 13 |
-| [`MESH_IMPLICIT`](sig/MESH_IMPLICIT.md) | 21 | 21 | 100% | 19 | 19 |
-| [`MESH_LIMITS`](sig/MESH_LIMITS.md) | 14 | 14 | 100% | 9 | 9 |
+| [`MESH_IMPLICIT`](sig/MESH_IMPLICIT.md) | 23 | 23 | 100% | 20 | 20 |
+| [`MESH_LIMITS`](sig/MESH_LIMITS.md) | 12 | 12 | 100% | 7 | 7 |
 | [`MESH_OPT`](sig/MESH_OPT.md) | 9 | 9 | 100% | 7 | 7 |
-| [`MESH_PARAM`](sig/MESH_PARAM.md) | 10 | 10 | 100% | 6 | 6 |
-| [`MESH_POINT_CLOUD`](sig/MESH_POINT_CLOUD.md) | 22 | 22 | 100% | 16 | 16 |
 | [`MESH_PRIM`](sig/MESH_PRIM.md) | 17 | 17 | 100% | 15 | 15 |
-| [`MESH_REMESH`](sig/MESH_REMESH.md) | 12 | 12 | 100% | 7 | 7 |
 | [`MESH_REPAIR`](sig/MESH_REPAIR.md) | 17 | 17 | 100% | 13 | 13 |
-| [`MESH_REPL`](sig/MESH_REPL.md) | 11 | 11 | 100% | 8 | 8 |
 | [`MESH_SCENE`](sig/MESH_SCENE.md) | 36 | 36 | 100% | 10 | 10 |
 | [`MESH_SPATIAL`](sig/MESH_SPATIAL.md) | 21 | 21 | 100% | 16 | 16 |
 | [`POLY_MESH`](sig/POLY_MESH.md) | 18 | 18 | 100% | 14 | 14 |
-| **all** | 393 | 393 | 100% | 287 | 287 |
+| **all** | 308 | 308 | 100% | 228 | 228 |
 
 ## Members a signature describes
 
@@ -34,7 +28,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-19 structures have a page, with 393 members, of which 393 (100%) are described by a signature.
+13 structures have a page, with 308 members, of which 308 (100%) are described by a signature.
 
 ---
 

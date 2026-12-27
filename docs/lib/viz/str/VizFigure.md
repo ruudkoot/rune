@@ -36,7 +36,7 @@ What each means is on [`VIZ_FIGURE`](../sig/VIZ_FIGURE.md); the types are this s
 | val | [`row`](../sig/VIZ_FIGURE.md#val-row) | `real -> t list -> t` |
 | val | [`single`](../sig/VIZ_FIGURE.md#val-single) | `panel -> t` |
 | val | [`toDraw`](../sig/VIZ_FIGURE.md#val-todraw) | `FontBook.t -> t -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
-| val | [`toImage`](../sig/VIZ_FIGURE.md#val-toimage) | `FontBook.t * {dpi : real} -> t -> Image.t` |
+| val | [`toImage`](../sig/VIZ_FIGURE.md#val-toimage) | `FontBook.t * {dpi : real, supersample : int} -> t -> Image.t` |
 | val | [`withTheme`](../sig/VIZ_FIGURE.md#val-withtheme) | `{background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}} -> t -> t` |
 | val | [`withTitle`](../sig/VIZ_FIGURE.md#val-withtitle) | `string -> t -> t` |
 

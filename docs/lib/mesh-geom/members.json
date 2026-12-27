@@ -1,0 +1,552 @@
+{
+ "signatures": {
+  "MESH_DIFF_GEOM": {
+   "doc": "Discrete differential geometry over `lib/sparse`: cotangent Laplace-Beltrami\noperator, discrete Gaussian/mean/principal curvatures, Crane et al. Heat Method\ngeodesics, graph Dijkstra geodesics, Laplace-Beltrami spectral eigenmodes, and\nDirichlet harmonic scalar fields.\n\n",
+   "page": "sig/MESH_DIFF_GEOM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "laplacian_system",
+     "spec": "type laplacian_system = {\n  stiffness : SparseMat.f64,\n  massDiag : RealVector.vector\n}",
+     "doc": "Discrete cotangent stiffness matrix `L` and lumped Voronoi/mixed mass vector `M`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-laplacian_system"
+    },
+    {
+     "kind": "type",
+     "name": "curvature_result",
+     "spec": "type curvature_result = {\n  gaussian : RealVector.vector,\n  mean : RealVector.vector,\n  kMin : RealVector.vector,\n  kMax : RealVector.vector,\n  dirMin : Geom3d.vec3 vector,\n  dirMax : Geom3d.vec3 vector,\n  vertexArea : RealVector.vector\n}",
+     "doc": "Per-vertex discrete curvature tensors and Voronoi areas.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-curvature_result"
+    },
+    {
+     "kind": "type",
+     "name": "heat_solver",
+     "spec": "type heat_solver",
+     "doc": "Pre-factored Crane et al. (2013) Heat Method geodesic solver handle.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-heat_solver"
+    },
+    {
+     "kind": "type",
+     "name": "geodesic_path",
+     "spec": "type geodesic_path = {\n  vertices : int vector,\n  length : real\n}",
+     "doc": "Shortest-path edge geodesic result between two vertices.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-geodesic_path"
+    },
+    {
+     "kind": "val",
+     "name": "cotangentLaplacian",
+     "spec": "val cotangentLaplacian : Mesh.t -> laplacian_system",
+     "doc": "`cotangentLaplacian m` assembles the symmetric positive-semidefinite cotangent stiffness matrix `L` and mixed Voronoi vertex areas `M`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-cotangentlaplacian"
+    },
+    {
+     "kind": "val",
+     "name": "curvature",
+     "spec": "val curvature : Mesh.t -> curvature_result",
+     "doc": "`curvature m` computes per-vertex Gaussian curvature (angle defect), mean curvature, and principal curvatures/directions.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-curvature"
+    },
+    {
+     "kind": "val",
+     "name": "totalGaussianCurvature",
+     "spec": "val totalGaussianCurvature : Mesh.t -> real",
+     "doc": "`totalGaussianCurvature m` returns the discrete Gauss-Bonnet integral `sum_i K_i * A_i` (equals `2 * pi * chi` on closed surfaces).\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-totalgaussiancurvature"
+    },
+    {
+     "kind": "val",
+     "name": "prepareHeatSolver",
+     "spec": "val prepareHeatSolver : {timeFactor : real} -> Mesh.t -> heat_solver",
+     "doc": "`prepareHeatSolver {timeFactor} m` builds and pre-validates the Heat Method solver with time step `t = timeFactor * meanEdgeLength^2`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-prepareheatsolver"
+    },
+    {
+     "kind": "val",
+     "name": "heatDistances",
+     "spec": "val heatDistances : heat_solver * int list -> RealVector.vector",
+     "doc": "`heatDistances (solver, sourceVertices)` computes smooth geodesic distances from `sourceVertices` to every vertex in `O(n)` per solve.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-heatdistances"
+    },
+    {
+     "kind": "val",
+     "name": "dijkstraDistances",
+     "spec": "val dijkstraDistances : Mesh.t * int list -> RealVector.vector",
+     "doc": "`dijkstraDistances (m, sourceVertices)` computes exact edge-graph shortest-path distances from `sourceVertices` via `lib/graph`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-dijkstradistances"
+    },
+    {
+     "kind": "val",
+     "name": "dijkstraPath",
+     "spec": "val dijkstraPath : Mesh.t * int * int -> geodesic_path option",
+     "doc": "`dijkstraPath (m, src, dst)` computes the shortest edge-graph path between `src` and `dst`, or `NONE` if disconnected.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-dijkstrapath"
+    },
+    {
+     "kind": "val",
+     "name": "spectralModes",
+     "spec": "val spectralModes : {\n  k : int,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word\n} -> Mesh.t -> {\n  eigenvalues : real vector,\n  eigenfunctions : RealVector.vector vector,\n  converged : bool\n}",
+     "doc": "`spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via `SparseEigen.eigsh`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-spectralmodes"
+    },
+    {
+     "kind": "val",
+     "name": "harmonicField",
+     "spec": "val harmonicField : {constraints : (int * real) list} -> Mesh.t -> RealVector.vector",
+     "doc": "`harmonicField {constraints} m` solves `L * u = 0` subject to Dirichlet vertex constraints `(vertexIdx, value)`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-harmonicfield"
+    }
+   ]
+  },
+  "MESH_PARAM": {
+   "doc": "UV parameterization and atlas generation: Tutte barycentric/cotangent disk\nembedding, Levy et al. Least-Squares Conformal Maps (LSCM), automatic chart\nsegmentation and seam cutting, skyline rectangle atlas packing, and conformal\nand area stretch distortion diagnostics.\n\n",
+   "page": "sig/MESH_PARAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tutte_weight",
+     "spec": "datatype tutte_weight =\n    TutteUniform\n  | TutteCotangent",
+     "doc": "Weighting scheme for Tutte fixed-boundary disk parameterization.\n\n",
+     "page": "sig/MESH_PARAM.md#type-tutte_weight"
+    },
+    {
+     "kind": "type",
+     "name": "uv_chart",
+     "spec": "type uv_chart = {\n  chartId : int,\n  triIndices : int vector,\n  mesh : Mesh.t\n}",
+     "doc": "One segmented topological-disk UV chart extracted by `autoSeamCut`.\n\n",
+     "page": "sig/MESH_PARAM.md#type-uv_chart"
+    },
+    {
+     "kind": "type",
+     "name": "unwrap_options",
+     "spec": "type unwrap_options = {\n  angleThresholdRad : real,\n  maxCharts : int option,\n  paddingPx : int,\n  resolutionPx : int,\n  allowRotate90 : bool\n}",
+     "doc": "Configuration for automatic UV unwrapping and atlas packing.\n\n",
+     "page": "sig/MESH_PARAM.md#type-unwrap_options"
+    },
+    {
+     "kind": "type",
+     "name": "distortion_report",
+     "spec": "type distortion_report = {\n  flippedTriangles : int,\n  zeroAreaUvTriangles : int,\n  meanConformalError : real,\n  maxConformalError : real,\n  meanAreaStretch : real,\n  atlasEfficiency : real\n}",
+     "doc": "UV parameterization distortion and overlap quality report.\n\n",
+     "page": "sig/MESH_PARAM.md#type-distortion_report"
+    },
+    {
+     "kind": "val",
+     "name": "tutteEmbed",
+     "spec": "val tutteEmbed : {weight : tutte_weight, circleBoundary : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`tutteEmbed {weight, circleBoundary} diskMesh` maps a single topological-disk `Mesh.t` into `[0, 1]^2` (`texcoords0`) via Tutte embedding.\n\n",
+     "page": "sig/MESH_PARAM.md#val-tutteembed"
+    },
+    {
+     "kind": "val",
+     "name": "lscm",
+     "spec": "val lscm : {\n  pinA : (int * Geom2d.point) option,\n  pinB : (int * Geom2d.point) option\n} -> Mesh.t -> Mesh.t",
+     "doc": "`lscm {pinA, pinB} diskMesh` computes a free-boundary Least-Squares Conformal Map via `lib/sparse`, auto-picking extremal pins when `NONE`.\n\n",
+     "page": "sig/MESH_PARAM.md#val-lscm"
+    },
+    {
+     "kind": "val",
+     "name": "autoSeamCut",
+     "spec": "val autoSeamCut : {angleThresholdRad : real, maxCharts : int option} -> Mesh.t -> uv_chart vector",
+     "doc": "`autoSeamCut {angleThresholdRad, maxCharts} m` partitions `m` into disk-topology UV charts along sharp creases and cut-graphs.\n\n",
+     "page": "sig/MESH_PARAM.md#val-autoseamcut"
+    },
+    {
+     "kind": "val",
+     "name": "packAtlas",
+     "spec": "val packAtlas : {\n  paddingPx : int,\n  resolutionPx : int,\n  allowRotate90 : bool\n} -> Mesh.t vector -> {mesh : Mesh.t, efficiency : real}",
+     "doc": "`packAtlas {paddingPx, resolutionPx, allowRotate90} charts` packs parameterized UV charts into `[0, 1]^2` and reassembles a single `Mesh.t`.\n\n",
+     "page": "sig/MESH_PARAM.md#val-packatlas"
+    },
+    {
+     "kind": "val",
+     "name": "unwrap",
+     "spec": "val unwrap : unwrap_options -> Mesh.t -> {\n  mesh : Mesh.t,\n  chartCount : int,\n  distortion : distortion_report\n}",
+     "doc": "`unwrap opts m` executes end-to-end automatic UV unwrapping (`autoSeamCut -> lscm -> packAtlas`).\n\n",
+     "page": "sig/MESH_PARAM.md#val-unwrap"
+    },
+    {
+     "kind": "val",
+     "name": "uvDistortion",
+     "spec": "val uvDistortion : Mesh.t -> distortion_report",
+     "doc": "`uvDistortion m` evaluates flipped UV triangles, conformal angle distortion, area stretch, and atlas occupancy of `texcoords0 m`.\n\n",
+     "page": "sig/MESH_PARAM.md#val-uvdistortion"
+    }
+   ]
+  },
+  "MESH_POINT_CLOUD": {
+   "doc": "3D point-cloud containers, PCA normal estimation with MST consistent orientation,\nvoxel/outlier filtering, Ball-Pivoting and Screened Poisson surface reconstruction,\nand Point-to-Point / Point-to-Plane Iterative Closest Point (ICP) registration.\n\n",
+   "page": "sig/MESH_POINT_CLOUD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable 3D point cloud backed by unboxed flat `RealVector.vector` arrays.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "raw_cloud",
+     "spec": "type raw_cloud = {\n  positions : RealVector.vector,\n  normals : RealVector.vector option,\n  colors : RealVector.vector option,\n  intensities : RealVector.vector option,\n  customAttrs : (string * Mesh.custom_attr) list\n}",
+     "doc": "Construction record for a point cloud with optional normals, RGBA colors, intensities, and custom fields.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-raw_cloud"
+    },
+    {
+     "kind": "datatype",
+     "name": "icp_metric",
+     "spec": "datatype icp_metric =\n    PointToPoint\n  | PointToPlane",
+     "doc": "ICP objective variant.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-icp_metric"
+    },
+    {
+     "kind": "type",
+     "name": "icp_options",
+     "spec": "type icp_options = {\n  metric : icp_metric,\n  maxIterations : int,\n  tolerance : real,\n  maxCorrespondenceDist : real option,\n  trimFraction : real,\n  initialTransform : Geom3d.mat4\n}",
+     "doc": "Configuration for rigid ICP alignment.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-icp_options"
+    },
+    {
+     "kind": "type",
+     "name": "icp_result",
+     "spec": "type icp_result = {\n  transform : Geom3d.mat4,\n  rmse : real,\n  inlierCount : int,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Outcome of rigid ICP point-cloud registration.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-icp_result"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty point cloud with zero points.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromRaw",
+     "spec": "val fromRaw : raw_cloud -> t",
+     "doc": "`fromRaw raw` validates finite coordinates and consistent channel lengths.\n\n**Raises** `MeshError.MeshError` with `Degenerate` or `InvalidAttribute` on invalid data.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-fromraw"
+    },
+    {
+     "kind": "val",
+     "name": "toRaw",
+     "spec": "val toRaw : t -> raw_cloud",
+     "doc": "`toRaw pc` returns the underlying flat buffers of `pc`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-toraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoints",
+     "spec": "val fromPoints : Geom3d.point3 vector -> t",
+     "doc": "`fromPoints pts` constructs a point cloud from `Geom3d.point3 vector`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-frompoints"
+    },
+    {
+     "kind": "val",
+     "name": "fromMeshVertices",
+     "spec": "val fromMeshVertices : Mesh.t -> t",
+     "doc": "`fromMeshVertices m` extracts the vertices (and normals/colors if present) of `m` as a point cloud.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-frommeshvertices"
+    },
+    {
+     "kind": "val",
+     "name": "sampleMeshSurface",
+     "spec": "val sampleMeshSurface : {count : int, seed : Word64.word} -> Mesh.t -> t",
+     "doc": "`sampleMeshSurface {count, seed} m` draws `count` area-weighted uniform random points with interpolated normals from `m`.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `count < 0` or `m` has zero total surface area when `count > 0`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-samplemeshsurface"
+    },
+    {
+     "kind": "val",
+     "name": "pointCount",
+     "spec": "val pointCount : t -> int",
+     "doc": "`pointCount pc` returns the number of points in `pc`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-pointcount"
+    },
+    {
+     "kind": "val",
+     "name": "pointAt",
+     "spec": "val pointAt : t * int -> Geom3d.point3",
+     "doc": "`pointAt (pc, i)` returns point `i` as a `Geom3d.point3`.\n\n**Raises** `MeshError.MeshError` with `InvalidIndex` if `i` is out of bounds.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-pointat"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> Geom3d.bbox3",
+     "doc": "`bounds pc` returns the tight `Geom3d.bbox3` enclosing `pc`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : Geom3d.mat4 * t -> t",
+     "doc": "`transform (xform, pc)` transforms positions and normals (if present) by `xform`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "voxelDownsample",
+     "spec": "val voxelDownsample : {voxelSize : real} -> t -> t",
+     "doc": "`voxelDownsample {voxelSize} pc` merges points inside each cubic voxel cell of side `voxelSize` by centroid averaging.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `voxelSize <= 0.0` or non-finite.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-voxeldownsample"
+    },
+    {
+     "kind": "val",
+     "name": "statisticalOutlierRemoval",
+     "spec": "val statisticalOutlierRemoval : {kNeighbors : int, stdRatio : real} -> t -> t",
+     "doc": "`statisticalOutlierRemoval {kNeighbors, stdRatio} pc` drops points whose mean k-NN distance exceeds `mean + stdRatio * stddev`.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `kNeighbors < 1` or `stdRatio` is negative or non-finite.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-statisticaloutlierremoval"
+    },
+    {
+     "kind": "val",
+     "name": "radiusOutlierRemoval",
+     "spec": "val radiusOutlierRemoval : {radius : real, minNeighbors : int} -> t -> t",
+     "doc": "`radiusOutlierRemoval {radius, minNeighbors} pc` drops points with fewer than `minNeighbors` neighbors inside `radius`.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `radius < 0.0`, non-finite, or `minNeighbors < 0`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-radiusoutlierremoval"
+    },
+    {
+     "kind": "val",
+     "name": "estimateNormals",
+     "spec": "val estimateNormals : {kNeighbors : int, orientMst : bool} -> t -> t",
+     "doc": "`estimateNormals {kNeighbors, orientMst} pc` estimates unit normals via k-NN PCA and optionally orients them via Hoppe's MST.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `kNeighbors < 3`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-estimatenormals"
+    },
+    {
+     "kind": "val",
+     "name": "ballPivoting",
+     "spec": "val ballPivoting : {radii : real list, maxAngleRad : real} -> t -> Mesh.t",
+     "doc": "`ballPivoting {radii, maxAngleRad} pc` reconstructs a triangle `Mesh.t` via Bernardini et al. (1999) multi-radius Ball-Pivoting.\n\nRequires `normals` on `pc`; raises `MeshError.MeshError` with `InvalidAttribute` if absent or `Degenerate` on invalid parameters.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-ballpivoting"
+    },
+    {
+     "kind": "val",
+     "name": "screenedPoisson",
+     "spec": "val screenedPoisson : {\n  limits : MeshLimits.limits,\n  depth : int,\n  pointWeight : real,\n  samplesPerNode : real,\n  isoTrimDensity : real option\n} -> t -> Mesh.t",
+     "doc": "`screenedPoisson cfg pc` reconstructs a watertight `Mesh.t` via Kazhdan &amp; Hoppe (2013) Screened Poisson reconstruction.\n\nSolves the screened Poisson system over `lib/sparse` and extracts the surface with `MeshImplicit.marchingCubes`, optionally trimming low-density faces.\nRaises: `MeshError.MeshError` with `InvalidAttribute` if normals are absent or `LimitExceeded` if grid cells exceed `limits`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-screenedpoisson"
+    },
+    {
+     "kind": "val",
+     "name": "icp",
+     "spec": "val icp : icp_options -> {source : t, target : t} -> icp_result",
+     "doc": "`icp opts {source, target}` rigidly registers `source` onto `target` via iterative closest-point minimization.\n\n**Raises** `MeshError.MeshError` with `InvalidAttribute` if `PointToPlane` is selected without target normals.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-icp"
+    }
+   ]
+  },
+  "MESH_REMESH": {
+   "doc": "Mesh decimation (Garland-Heckbert QEM with boundary and attribute preservation),\nsubdivision surfaces (Loop, Catmull-Clark, Sqrt(3), Midpoint), Botsch-Kobbelt\nisotropic remeshing, and Laplacian / Taubin / implicit / bilateral smoothing.\n\n",
+   "page": "sig/MESH_REMESH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "decimate_options",
+     "spec": "type decimate_options = {\n  targetTriangles : int option,\n  maxError : real option,\n  preserveBoundary : bool,\n  boundaryWeight : real,\n  preserveAttributes : bool,\n  attributeWeight : real,\n  checkFoldover : bool\n}",
+     "doc": "Configuration for Garland-Heckbert Quadric Error Metric (QEM) simplification.\n\n",
+     "page": "sig/MESH_REMESH.md#type-decimate_options"
+    },
+    {
+     "kind": "type",
+     "name": "decimate_result",
+     "spec": "type decimate_result = {\n  mesh : Mesh.t,\n  collapses : int,\n  maxCollapseError : real\n}",
+     "doc": "Result of QEM simplification reporting final quadric error and collapse counts.\n\n",
+     "page": "sig/MESH_REMESH.md#type-decimate_result"
+    },
+    {
+     "kind": "type",
+     "name": "isotropic_options",
+     "spec": "type isotropic_options = {\n  targetEdgeLength : real,\n  iterations : int,\n  preserveBoundary : bool,\n  featureAngleRad : real option,\n  reproject : bool\n}",
+     "doc": "Configuration for Botsch-Kobbelt incremental isotropic surface remeshing.\n\n",
+     "page": "sig/MESH_REMESH.md#type-isotropic_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "smooth_mode",
+     "spec": "datatype smooth_mode =\n    LaplacianUniform of {lambda : real, iterations : int, preserveBoundary : bool}\n  | LaplacianCotangent of {lambda : real, iterations : int, preserveBoundary : bool}\n  | Taubin of {lambda : real, mu : real, iterations : int, preserveBoundary : bool}\n  | ImplicitMeanCurvature of {timeStep : real, iterations : int}\n  | Bilateral of {sigmaC : real, sigmaS : real, iterations : int}",
+     "doc": "Surface smoothing and denoising kernel.\n\n",
+     "page": "sig/MESH_REMESH.md#type-smooth_mode"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecimateOptions",
+     "spec": "val defaultDecimateOptions : decimate_options",
+     "doc": "Default QEM simplification preset preserving boundaries and rejecting normal foldovers.\n\n",
+     "page": "sig/MESH_REMESH.md#val-defaultdecimateoptions"
+    },
+    {
+     "kind": "val",
+     "name": "decimate",
+     "spec": "val decimate : decimate_options -> Mesh.t -> decimate_result",
+     "doc": "`decimate opts m` simplifies `m` via QEM edge collapses until `targetTriangles` or `maxError` is reached.\n\n",
+     "page": "sig/MESH_REMESH.md#val-decimate"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideLoop",
+     "spec": "val subdivideLoop : {levels : int, preserveBoundary : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`subdivideLoop {levels, preserveBoundary} m` applies `levels` iterations of Loop triangle subdivision.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdivideloop"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideCatmullClark",
+     "spec": "val subdivideCatmullClark : {levels : int, preserveBoundary : bool} -> PolyMesh.t -> PolyMesh.t",
+     "doc": "`subdivideCatmullClark {levels, preserveBoundary} pm` applies `levels` iterations of Catmull-Clark subdivision on general `PolyMesh.t`.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdividecatmullclark"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideSqrt3",
+     "spec": "val subdivideSqrt3 : {levels : int} -> Mesh.t -> Mesh.t",
+     "doc": "`subdivideSqrt3 {levels} m` applies `levels` iterations of Kobbelt Sqrt(3) subdivision on triangle `Mesh.t`.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdividesqrt3"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideMidpoint",
+     "spec": "val subdivideMidpoint : {levels : int} -> Mesh.t -> Mesh.t",
+     "doc": "`subdivideMidpoint {levels} m` splits every triangle into 4 linear midpoint sub-triangles without vertex smoothing.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdividemidpoint"
+    },
+    {
+     "kind": "val",
+     "name": "remeshIsotropic",
+     "spec": "val remeshIsotropic : isotropic_options -> Mesh.t -> Mesh.t",
+     "doc": "`remeshIsotropic opts m` executes Botsch-Kobbelt split/collapse/flip/tangential-relax/reproject remeshing.\n\n",
+     "page": "sig/MESH_REMESH.md#val-remeshisotropic"
+    },
+    {
+     "kind": "val",
+     "name": "smooth",
+     "spec": "val smooth : smooth_mode -> Mesh.t -> Mesh.t",
+     "doc": "`smooth mode m` denoises or fairs vertex positions of `m` under `mode`.\n\n",
+     "page": "sig/MESH_REMESH.md#val-smooth"
+    }
+   ]
+  },
+  "MESH_REPL": {
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`,\n`MeshPointCloud.t`, and `MeshScene.scene` activated upon\n`rune-repl --library mesh/geom` or `:load mesh/geom`.\n\n**Equivalents** `Trimesh` / `Open3D` / `PyVista` REPL `__repr__` formatters.\n\n",
+   "page": "sig/MESH_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxItems : int,\n  ascii : bool,\n  showDetails : bool\n}",
+     "doc": "Display options controlling component preview count, ASCII borders, and detail lines.\n\n",
+     "page": "sig/MESH_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`maxItems = 16`, `ascii = false`, `showDetails = true`).\n\n",
+     "page": "sig/MESH_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL mesh print options.\n\n",
+     "page": "sig/MESH_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy refs to `opts`.\n\n",
+     "page": "sig/MESH_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the synchronized active print options.\n\n",
+     "page": "sig/MESH_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "maxItems",
+     "spec": "val maxItems : int ref",
+     "doc": "Maximum scene nodes or components expanded in REPL pretty output (default `16`).\n\n",
+     "page": "sig/MESH_REPL.md#val-maxitems"
+    },
+    {
+     "kind": "val",
+     "name": "ascii",
+     "spec": "val ascii : bool ref",
+     "doc": "When `true`, render 7-bit ASCII symbols instead of UTF-8 formatting (default `false`).\n\n",
+     "page": "sig/MESH_REPL.md#val-ascii"
+    },
+    {
+     "kind": "val",
+     "name": "showDetails",
+     "spec": "val showDetails : bool ref",
+     "doc": "When `true`, include bounding box and present attribute channels in mesh summaries (default `true`).\n\n",
+     "page": "sig/MESH_REPL.md#val-showdetails"
+    },
+    {
+     "kind": "val",
+     "name": "prettyMesh",
+     "spec": "val prettyMesh : Mesh.t -> unit Pretty.doc",
+     "doc": "`prettyMesh m` formats `m` as a compact `unit Pretty.doc` summary.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettymesh"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPolyMesh",
+     "spec": "val prettyPolyMesh : PolyMesh.t -> unit Pretty.doc",
+     "doc": "`prettyPolyMesh pm` formats `pm` as a compact `unit Pretty.doc` summary.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettypolymesh"
+    },
+    {
+     "kind": "val",
+     "name": "prettyHalfEdge",
+     "spec": "val prettyHalfEdge : HalfEdge.t -> unit Pretty.doc",
+     "doc": "`prettyHalfEdge he` formats `he` with vertex/edge/face/Euler counts as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettyhalfedge"
+    },
+    {
+     "kind": "val",
+     "name": "prettyBvh",
+     "spec": "val prettyBvh : MeshBvh.t -> unit Pretty.doc",
+     "doc": "`prettyBvh bvh` formats `bvh` tree statistics as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettybvh"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPointCloud",
+     "spec": "val prettyPointCloud : MeshPointCloud.t -> unit Pretty.doc",
+     "doc": "`prettyPointCloud pc` formats `pc` point count and attributes as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettypointcloud"
+    },
+    {
+     "kind": "val",
+     "name": "prettyScene",
+     "spec": "val prettyScene : MeshScene.scene -> unit Pretty.doc",
+     "doc": "`prettyScene sc` formats `sc` hierarchy, materials, skins, and animations as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettyscene"
+    },
+    {
+     "kind": "val",
+     "name": "prettyReport",
+     "spec": "val prettyReport : MeshRepair.mesh_report -> unit Pretty.doc",
+     "doc": "`prettyReport rep` formats a `MeshRepair.mesh_report` as a tabular `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettyreport"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for mesh types (no-op in batch builds).\n\n",
+     "page": "sig/MESH_REPL.md#val-installprinters"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MeshDiffGeom": "MESH_DIFF_GEOM",
+  "MeshParam": "MESH_PARAM",
+  "MeshPointCloud": "MESH_POINT_CLOUD",
+  "MeshRemesh": "MESH_REMESH",
+  "MeshRepl": "MESH_REPL"
+ }
+}

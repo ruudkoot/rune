@@ -1,12 +1,12 @@
 # signature ELL
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ELL**
+[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; **ELL**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 108 of 108 entries documented |
+| Documentation | 111 of 111 entries documented |
 | Tests | not listed |
 | Source | [lib/math/curve/ell\_sig.sml](../../../../../lib/math/curve/ell_sig.sml) |
 
@@ -88,6 +88,13 @@ sig
     <a href="#fld-isogeny_map.mapx">mapX</a> : 'a RatFunc.rfrac,
     <a href="#fld-isogeny_map.mapy">mapY</a> : 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly
   }
+  type <a href="#type-sea_hook">sea_hook</a> = int -&gt; IntInf.int vector vector option
+  type <a href="#type-ell_entry_raw">ell_entry_raw</a> = {
+    <a href="#fld-ell_entry_raw.name">name</a> : string,
+    <a href="#fld-ell_entry_raw.model">model</a> : Rational.t list,
+    <a href="#fld-ell_entry_raw.generators">generators</a> : (Rational.t * Rational.t) list
+  }
+  type <a href="#type-ell_hook">ell_hook</a> = int -&gt; ell_entry_raw list option
   val <a href="#val-invariantsctx">invariantsCtx</a> : 'a RingCtx.field_ctx -&gt; 'a weierstrass -&gt; {
     <a href="#fld-invariantsctx.b2">b2</a> : 'a, <a href="#fld-invariantsctx.b4">b4</a> : 'a, <a href="#fld-invariantsctx.b6">b6</a> : 'a, <a href="#fld-invariantsctx.b8">b8</a> : 'a, <a href="#fld-invariantsctx.c4">c4</a> : 'a, <a href="#fld-invariantsctx.c6">c6</a> : 'a, <a href="#fld-invariantsctx.disc">disc</a> : 'a, <a href="#fld-invariantsctx.j">j</a> : 'a
   }
@@ -129,18 +136,18 @@ sig
   val <a href="#val-isomatq">isomatQ</a> : curve_q -&gt; {<a href="#fld-isomatq.curves">curves</a> : curve_q list, <a href="#fld-isomatq.degrees">degrees</a> : IntMat.t}
   val <a href="#val-isotreeq">isotreeQ</a> : curve_q -&gt; {<a href="#fld-isotreeq.curves">curves</a> : curve_q list, <a href="#fld-isotreeq.edges">edges</a> : (int * int * int) list}
   val <a href="#val-initff">initFf</a> : FiniteField.field * FiniteField.elt weierstrass -&gt; curve_ff
-  val <a href="#val-cardff">cardFf</a> : MathData.config * curve_ff -&gt; IntInf.int
-  val <a href="#val-traceff">traceFf</a> : MathData.config * curve_ff -&gt; IntInf.int
-  val <a href="#val-charpolyff">charPolyFf</a> : MathData.config * curve_ff -&gt; IntPoly.t
-  val <a href="#val-groupff">groupFf</a> : MathData.config * curve_ff -&gt; {<a href="#fld-groupff.group">group</a> : AbelianGroup.t, <a href="#fld-groupff.gens">gens</a> : FiniteField.elt point list}
-  val <a href="#val-logff">logFf</a> : MathData.config * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -&gt; IntInf.int option
+  val <a href="#val-cardff">cardFf</a> : sea_hook option * curve_ff -&gt; IntInf.int
+  val <a href="#val-traceff">traceFf</a> : sea_hook option * curve_ff -&gt; IntInf.int
+  val <a href="#val-charpolyff">charPolyFf</a> : sea_hook option * curve_ff -&gt; IntPoly.t
+  val <a href="#val-groupff">groupFf</a> : sea_hook option * curve_ff -&gt; {<a href="#fld-groupff.group">group</a> : AbelianGroup.t, <a href="#fld-groupff.gens">gens</a> : FiniteField.elt point list}
+  val <a href="#val-logff">logFf</a> : sea_hook option * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -&gt; IntInf.int option
   val <a href="#val-tatepairingff">tatePairingFf</a> : curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int -&gt; FiniteField.elt
   val <a href="#val-issupersingularff">isSupersingularFf</a> : curve_ff -&gt; bool
   val <a href="#val-supersingularj">supersingularJ</a> : IntInf.int -&gt; FiniteField.field * FiniteField.elt
   val <a href="#val-ap">ap</a> : curve_q * IntInf.int -&gt; IntInf.int
   val <a href="#val-ak">ak</a> : curve_q * IntInf.int -&gt; IntInf.int
   val <a href="#val-an">an</a> : curve_q * int -&gt; IntInf.int vector
-  val <a href="#val-modulareqn">modularEqn</a> : MathData.config * int -&gt; IntPoly.t vector
+  val <a href="#val-modulareqn">modularEqn</a> : sea_hook option * int -&gt; IntPoly.t vector
   val <a href="#val-initnf">initNf</a> : Nf.t * Nf.elt weierstrass -&gt; curve_nf
   val <a href="#val-torsnf">torsNf</a> : curve_nf -&gt; {<a href="#fld-torsnf.group">group</a> : AbelianGroup.t, <a href="#fld-torsnf.gens">gens</a> : Nf.elt point list}
   val <a href="#val-localrednf">localRedNf</a> : curve_nf * Nf.prime_ideal -&gt; {<a href="#fld-localrednf.condexp">condExp</a> : int, <a href="#fld-localrednf.kodairacode">kodairaCode</a> : string, <a href="#fld-localrednf.tamagawa">tamagawa</a> : int}
@@ -175,7 +182,7 @@ sig
   val <a href="#val-rankinit">rankInit</a> : curve_q -&gt; rank_ctx
   val <a href="#val-rank">rank</a> : rank_ctx * int * Rational.t point list -&gt; rank_result
   val <a href="#val-twocover">twoCover</a> : curve_q * IntPoly.t -&gt; Rational.t point option
-  val <a href="#val-generators">generators</a> : MathData.config * curve_q -&gt; Rational.t point list * RealBall.t
+  val <a href="#val-generators">generators</a> : ell_hook option * curve_q -&gt; Rational.t point list * RealBall.t
   val <a href="#val-saturation">saturation</a> : curve_q * Rational.t point list * int -&gt; Rational.t point list * IntInf.int
   val <a href="#val-ratpoints">ratPoints</a> : curve_q * IntInf.int -&gt; Rational.t point list
   val <a href="#val-initpadic">initPadic</a> : Padic.field * Padic.t weierstrass * int -&gt; curve_padic
@@ -365,6 +372,40 @@ Isogeny map `(numX, denX, numY, denY)` of degree `d`.
 | <a name="fld-isogeny_map.target"></a>`target` | `'a weierstrass` |  |
 | <a name="fld-isogeny_map.mapx"></a>`mapX` | `'a RatFunc.rfrac` |  |
 | <a name="fld-isogeny_map.mapy"></a>`mapY` | `'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly` |  |
+
+### <a name="type-sea_hook"></a>`sea_hook`
+
+```sml
+type sea_hook = int -> IntInf.int vector vector option
+```
+
+Pure `seadata` lookup hook mapping prime level `ell` to coefficient rows of `Phi_ell(X, Y)`.
+
+### <a name="type-ell_entry_raw"></a>`ell_entry_raw`
+
+```sml
+type ell_entry_raw = {
+  name : string,
+  model : Rational.t list,
+  generators : (Rational.t * Rational.t) list
+}
+```
+
+Decoded `elldata` curve record `(name, [a1, a2, a3, a4, a6], [(x, y), ...])`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ell_entry_raw.name"></a>`name` | `string` |  |
+| <a name="fld-ell_entry_raw.model"></a>`model` | `Rational.t list` |  |
+| <a name="fld-ell_entry_raw.generators"></a>`generators` | `(Rational.t * Rational.t) list` |  |
+
+### <a name="type-ell_hook"></a>`ell_hook`
+
+```sml
+type ell_hook = int -> ell_entry_raw list option
+```
+
+Pure `elldata` lookup hook mapping conductor `N` to Cremona curve records.
 
 ## Generic curve arithmetic over any \`FieldCtx\`
 
@@ -800,40 +841,40 @@ val initFf : FiniteField.field * FiniteField.elt weierstrass -> curve_ff
 ### <a name="val-cardff"></a>`cardFf`
 
 ```sml
-val cardFf : MathData.config * curve_ff -> IntInf.int
+val cardFf : sea_hook option * curve_ff -> IntInf.int
 ```
 
-`cardFf (dataCfg, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (`seadata`).
+`cardFf (hookOpt, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (consulting `hookOpt` for `seadata` when provided).
 
 **Equivalents** PARI/GP `ellcard`, `ellsea`.
 
 ### <a name="val-traceff"></a>`traceFf`
 
 ```sml
-val traceFf : MathData.config * curve_ff -> IntInf.int
+val traceFf : sea_hook option * curve_ff -> IntInf.int
 ```
 
-`traceFf (dataCfg, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.
+`traceFf (hookOpt, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.
 
 **Equivalents** PARI/GP `elltrace`.
 
 ### <a name="val-charpolyff"></a>`charPolyFf`
 
 ```sml
-val charPolyFf : MathData.config * curve_ff -> IntPoly.t
+val charPolyFf : sea_hook option * curve_ff -> IntPoly.t
 ```
 
-`charPolyFf (dataCfg, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.
+`charPolyFf (hookOpt, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.
 
 **Equivalents** PARI/GP `ellcharpoly`.
 
 ### <a name="val-groupff"></a>`groupFf`
 
 ```sml
-val groupFf : MathData.config * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}
+val groupFf : sea_hook option * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}
 ```
 
-`groupFf (dataCfg, e)` computes the finite abelian group structure and generators of `E(F_q)`.
+`groupFf (hookOpt, e)` computes the finite abelian group structure and generators of `E(F_q)`.
 
 **Equivalents** PARI/GP `ellgroup`.
 
@@ -845,10 +886,10 @@ val groupFf : MathData.config * curve_ff -> {group : AbelianGroup.t, gens : Fini
 ### <a name="val-logff"></a>`logFf`
 
 ```sml
-val logFf : MathData.config * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option
+val logFf : sea_hook option * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option
 ```
 
-`logFf (dataCfg, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.
+`logFf (hookOpt, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.
 
 **Equivalents** PARI/GP `elllog`.
 
@@ -915,10 +956,10 @@ val an : curve_q * int -> IntInf.int vector
 ### <a name="val-modulareqn"></a>`modularEqn`
 
 ```sml
-val modularEqn : MathData.config * int -> IntPoly.t vector
+val modularEqn : sea_hook option * int -> IntPoly.t vector
 ```
 
-`modularEqn (dataCfg, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.
+`modularEqn (hookOpt, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.
 
 **Equivalents** PARI/GP `ellmodulareqn`.
 
@@ -1292,10 +1333,10 @@ Also in the [top-level environment](../top-level.md): `twoCover`.
 ### <a name="val-generators"></a>`generators`
 
 ```sml
-val generators : MathData.config * curve_q -> Rational.t point list * RealBall.t
+val generators : ell_hook option * curve_q -> Rational.t point list * RealBall.t
 ```
 
-`generators (dataCfg, e)` computes Mordell-Weil generators of `e / Q` using `elldata` or 2-descent + Heegner + saturation.
+`generators (hookOpt, e)` computes Mordell-Weil generators of `e / Q` using `hookOpt` (`elldata`) or 2-descent + Heegner + saturation.
 
 **Equivalents** PARI/GP `ellgenerators`.
 

@@ -1,12 +1,12 @@
 # structure FftPretty
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **FftPretty**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **FftPretty**
 
 |  |  |
 | --- | --- |
 | Signature | [`FFT_PRETTY`](../sig/FFT_PRETTY.md) |
 | Status | required |
-| Members | 57 |
+| Members | 55 |
 | Tests | not listed |
 | Source | [lib/fft/fft\_pretty.sml](../../../../lib/fft/fft_pretty.sml) |
 
@@ -17,7 +17,7 @@ structure FftPretty :> FFT_PRETTY
 ```
 
 Structured `lib/pretty` layout formatters and string summaries for FFT
-plans, resource limits, backend descriptors, NTT moduli, window metrics,
+plans, resource limits, backend descriptors, window metrics,
 wavelet families and packet trees, streaming state, and spectral peak
 tables.
 
@@ -39,7 +39,6 @@ What each means is on [`FFT_PRETTY`](../sig/FFT_PRETTY.md); the types are this s
 | val | [`docCztPlan`](../sig/FFT_PRETTY.md#val-doccztplan) | `print_options -> Harmonic.czt_plan -> unit Pretty.doc` |
 | val | [`docErrorCode`](../sig/FFT_PRETTY.md#val-docerrorcode) | `FftError.error_code -> unit Pretty.doc` |
 | val | [`docLimits`](../sig/FFT_PRETTY.md#val-doclimits) | `print_options -> {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int} -> unit Pretty.doc` |
-| val | [`docNttModulus`](../sig/FFT_PRETTY.md#val-docnttmodulus) | `print_options -> Ntt.modulus -> unit Pretty.doc` |
 | val | [`docNufftPlan1d`](../sig/FFT_PRETTY.md#val-docnufftplan1d) | `print_options -> Nufft.plan1d -> unit Pretty.doc` |
 | val | [`docNufftPlan2d`](../sig/FFT_PRETTY.md#val-docnufftplan2d) | `print_options -> Nufft.plan2d -> unit Pretty.doc` |
 | val | [`docNufftPlan3d`](../sig/FFT_PRETTY.md#val-docnufftplan3d) | `print_options -> Nufft.plan3d -> unit Pretty.doc` |
@@ -61,7 +60,6 @@ What each means is on [`FFT_PRETTY`](../sig/FFT_PRETTY.md); the types are this s
 | val | [`formatCztPlan`](../sig/FFT_PRETTY.md#val-formatcztplan) | `Harmonic.czt_plan -> string` |
 | val | [`formatErrorCode`](../sig/FFT_PRETTY.md#val-formaterrorcode) | `FftError.error_code -> string` |
 | val | [`formatLimits`](../sig/FFT_PRETTY.md#val-formatlimits) | `{maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int} -> string` |
-| val | [`formatNttModulus`](../sig/FFT_PRETTY.md#val-formatnttmodulus) | `Ntt.modulus -> string` |
 | val | [`formatNufftPlan1d`](../sig/FFT_PRETTY.md#val-formatnufftplan1d) | `Nufft.plan1d -> string` |
 | val | [`formatNufftPlan2d`](../sig/FFT_PRETTY.md#val-formatnufftplan2d) | `Nufft.plan2d -> string` |
 | val | [`formatNufftPlan3d`](../sig/FFT_PRETTY.md#val-formatnufftplan3d) | `Nufft.plan3d -> string` |

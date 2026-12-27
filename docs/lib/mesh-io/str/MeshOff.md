@@ -22,7 +22,7 @@ What each means is on [`MESH_OFF`](../sig/MESH_OFF.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`read_options`](../sig/MESH_OFF.md#type-read_options) | `{limits : {maxAttributes : int, maxBufferBytes : IntInf.int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxDecompressedBytes : IntInf.int, maxDracoSymbols : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTextureBytes : IntInf.int, maxTriangles : int, maxVertices : int, maxVoxelCells : int, maxZipEntries : int}, triangulateMode : PolyMesh.triangulate_mode}` |
+| type | [`read_options`](../sig/MESH_OFF.md#type-read_options) | `{limits : {core : {maxAttributes : int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTriangles : int, maxVertices : int, maxVoxelCells : int}, maxBufferBytes : IntInf.int, maxDecompressedBytes : IntInf.int, maxDracoSymbols : int, maxTextureBytes : IntInf.int, maxZipEntries : int}, triangulateMode : PolyMesh.triangulate_mode}` |
 | type | [`write_options`](../sig/MESH_OFF.md#type-write_options) | `{binary : bool, writeColors : bool, writeNormals : bool, writeTexcoords : bool}` |
 | val | [`decodeMesh`](../sig/MESH_OFF.md#val-decodemesh) | `read_options -> Word8Vector.vector -> Mesh.t` |
 | val | [`decodePoly`](../sig/MESH_OFF.md#val-decodepoly) | `read_options -> Word8Vector.vector -> PolyMesh.t` |

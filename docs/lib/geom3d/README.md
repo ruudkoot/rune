@@ -18,7 +18,7 @@ docs/plans/lib/plot.md (D9).
 | Signature |  |
 | --- | --- |
 | [`GEOM3D`](sig/GEOM3D.md) | Pure 3D points, vectors, monoidal bounding boxes, unit quaternions, 4x4 homogeneous transforms, perspective/orthographic/isometric cameras, 6-plane clip-space frustum clipping, and 3D plane splitting. |
-| [`GEOM3D_SPATIAL`](sig/GEOM3D_SPATIAL.md) | 3D uniform spatial hash grid and periodic triclinic neighbor indexing. |
+| [`GEOM3D_SPATIAL`](sig/GEOM3D_SPATIAL.md) | 3D spatial acceleration structures: uniform spatial hash grid, periodic triclinic neighbor grid, exact median-split 3D KD-tree, and adaptive 3D point/bounding-box Octree shared by `lib/geom3d`, `lib/mesh`, `lib/astro`, and `lib/chem`. |
 
 ---
 

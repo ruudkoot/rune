@@ -45,14 +45,27 @@ struct
   fun withLangDetect (det : LangDetect.detector) (p : t) : t =
     withStage ("langDetect", langDetectStage det) p
 
-  fun withLemmatizer (lemmaFn : Lemmatizer.pos -> string -> string) (p : t) : t =
-    withStage ("lemmatizer", Lemmatizer.lemmatizeDoc lemmaFn) p
+  fun lemmatizeWith (lemmaFn : string option -> string -> string) (doc : NlpDoc.t) : NlpDoc.t =
+    let
+      val toks = NlpDoc.tokens doc
+      val updated = Vector.map (fn tok : NlpDoc.token => {
+        id = #id tok,
+        form = #form tok,
+        span = #span tok,
+        lemma = SOME (lemmaFn (#upos tok) (#form tok)),
+        upos = #upos tok,
+        xpos = #xpos tok,
+        feats = #feats tok,
+        head = #head tok,
+        deprel = #deprel tok,
+        spaceAfter = #spaceAfter tok
+      }) toks
+    in
+      NlpDoc.withTokens updated doc
+    end
 
-  fun withMorphyLemmatizer (spec : {lookup : Lemmatizer.pos * string -> bool}) (p : t) : t =
-    withStage ("lemmatizer:morphy", Lemmatizer.lemmatizeDoc (Lemmatizer.morphy spec)) p
-
-  fun withHunspellLemmatizer (dict : Hunspell.dict) (p : t) : t =
-    withStage ("lemmatizer:hunspell", Lemmatizer.lemmatizeDoc (Lemmatizer.fromStemFn (Hunspell.stem dict))) p
+  fun withLemmatizer (lemmaFn : string option -> string -> string) (p : t) : t =
+    withStage ("lemmatizer", lemmatizeWith lemmaFn) p
 
   fun sentenceRanges (doc : NlpDoc.t) : (int * int) list =
     let

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/bio/bio\_error\_sig.sml](../../../../lib/bio/bio_error_sig.sml) |
 
@@ -19,10 +19,13 @@ structure BioError :> BIO_ERROR
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`BioError`](../str/BioError.md) |  | [lib/bio/bio\_error.sml](../../../../lib/bio/bio_error.sml) |
+| [`BioError`](../str/BioError.md) | Structured bioinformatics error diagnostics and strict/lenient parsing modes. | [lib/bio/bio\_error.sml](../../../../lib/bio/bio_error.sml) |
 
 Structured bioinformatics error diagnostics and strict/lenient parsing modes
 shared across all `lib/bio` codecs, indexes, and analysis engines.
+
+**Equivalents** Biopython `Bio` exceptions; HTSlib `errno` and `samtools`
+diagnostic codes.
 
 ## Contents
 
@@ -46,6 +49,7 @@ sig
     | <a href="#con-referencemismatch">ReferenceMismatch</a>
     | <a href="#con-invalidargument">InvalidArgument</a>
     | <a href="#con-unsupported">Unsupported</a>
+  type <a href="#type-error_code">error_code</a> = kind
   type <a href="#type-info">info</a> = {
     <a href="#fld-info.kind">kind</a> : kind,
     <a href="#fld-info.code">code</a> : string,
@@ -68,6 +72,7 @@ sig
   } -&gt; info
   val <a href="#val-fail">fail</a> : info -&gt; 'a
   val <a href="#val-kindname">kindName</a> : kind -&gt; string
+  val <a href="#val-codetostring">codeToString</a> : kind -&gt; string
   val <a href="#val-format">format</a> : info -&gt; string
 end
 </pre>
@@ -106,6 +111,14 @@ Structured failure category identifying why a bioinformatics operation failed.
 | <a name="con-referencemismatch"></a>`ReferenceMismatch` |  | External or embedded reference sequence missing or MD5-mismatched. |
 | <a name="con-invalidargument"></a>`InvalidArgument` |  | Domain error in caller-supplied parameters or matrices. |
 | <a name="con-unsupported"></a>`Unsupported` |  | Unsupported format version or optional feature. |
+
+### <a name="type-error_code"></a>`error_code`
+
+```sml
+type error_code = kind
+```
+
+Canonical D12 alias for [`kind`](#type-kind).
 
 ### <a name="type-info"></a>`info`
 
@@ -198,6 +211,14 @@ val kindName : kind -> string
 
 `kindName k` returns the canonical uppercase ASCII name of `k`.
 
+### <a name="val-codetostring"></a>`codeToString`
+
+```sml
+val codeToString : kind -> string
+```
+
+`codeToString k` returns the canonical uppercase ASCII name of `k` (alias for [`kindName`](#val-kindname)).
+
 ### <a name="val-format"></a>`format`
 
 ```sml
@@ -205,6 +226,10 @@ val format : info -> string
 ```
 
 `format info` formats `info` into a single-line human-readable diagnostic string.
+
+## See also
+
+[`BIO_LIMITS`](../sig/BIO_LIMITS.md)
 
 ---
 

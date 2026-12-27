@@ -1,4 +1,4 @@
-# `lib/binfmt/obj`
+# Object Formats, Static Linker, and Binary Inspection
 
 <!-- Area: Compiler and languages -->
 

@@ -26,6 +26,9 @@ struct
         end
     in tryNext () end
 
+  fun rmTempDir (dir : string) : unit =
+    (ignore (OS.Process.system ("rm -rf -- " ^ dir))) handle _ => ()
+
   fun writeText (path : string, s : string) : unit =
     let
       val outs = TextIO.openOut path
@@ -169,6 +172,7 @@ struct
           val () = writeText (pyPath, pyCode)
           val rc = OS.Process.system ("/usr/bin/python3 " ^ pyPath ^ " " ^ dataPath ^ " " ^ outPath)
           val resTxt = if isReadable outPath then readText outPath else "FAILED"
+          val () = rmTempDir dir
         in
           check ("FriBidi oracle parity (" ^ resTxt ^ ")",
                  OS.Process.isSuccess rc andalso String.isSubstring "ERRS=0" resTxt)
@@ -301,6 +305,7 @@ struct
           val () = writeText (pyPath, pyCode)
           val rc = OS.Process.system ("/usr/bin/python3 " ^ pyPath ^ " " ^ dataPath ^ " " ^ outPath)
           val resTxt = if isReadable outPath then readText outPath else "FAILED"
+          val () = rmTempDir dir
         in
           check ("HarfBuzz oracle parity (" ^ resTxt ^ ")",
                  OS.Process.isSuccess rc andalso String.isSubstring "ERRS=0" resTxt)
@@ -373,6 +378,7 @@ struct
           val () = writeText (pyPath, pyCode)
           val rc = OS.Process.system ("/usr/bin/python3 " ^ pyPath ^ " " ^ dataPath ^ " " ^ outPath)
           val resTxt = if isReadable outPath then readText outPath else "FAILED"
+          val () = rmTempDir dir
         in
           check ("Pango UAX #14 oracle parity (" ^ resTxt ^ ")",
                  OS.Process.isSuccess rc andalso String.isSubstring "ERRS=0" resTxt)
@@ -455,10 +461,24 @@ struct
           val () = writeText (dir ^ "/t.tex", texDoc)
           val () = writeText (dir ^ "/rune.tsv", runeMetrics)
           val pyCode =
-            "import subprocess, os, sys\n" ^
+            "import glob, subprocess, os, sys\n" ^
             "d = sys.argv[1]\n" ^
+            "cache_dst = os.path.join(d, 'luatex-cache')\n" ^
+            "if not os.path.lexists(cache_dst):\n" ^
+            "  cands = []\n" ^
+            "  tv = os.environ.get('TEXMFVAR')\n" ^
+            "  if tv:\n" ^
+            "    cands.append(os.path.join(tv, 'luatex-cache'))\n" ^
+            "  cands.extend(sorted(glob.glob(os.path.expanduser('~/.texlive*/texmf-var/luatex-cache')), reverse=True))\n" ^
+            "  for src in cands:\n" ^
+            "    if os.path.isdir(src) and os.path.abspath(src) != os.path.abspath(cache_dst):\n" ^
+            "      try:\n" ^
+            "        os.symlink(src, cache_dst)\n" ^
+            "        break\n" ^
+            "      except OSError:\n" ^
+            "        pass\n" ^
             "env = dict(os.environ, HOME=d, TEXMFVAR=d)\n" ^
-            "r = subprocess.run(['lualatex', '-interaction=nonstopmode', 't.tex'], cwd=d, env=env, capture_output=True, text=True, timeout=30)\n" ^
+            "r = subprocess.run(['lualatex', '-interaction=nonstopmode', 't.tex'], cwd=d, env=env, capture_output=True, text=True, timeout=120)\n" ^
             "assert r.returncode == 0, 'lualatex failed'\n" ^
             "texm = {}\n" ^
             "for l in open(os.path.join(d, 'metrics.txt')):\n" ^
@@ -488,6 +508,7 @@ struct
           val () = writeText (pyPath, pyCode)
           val rc = OS.Process.system ("/usr/bin/python3 " ^ pyPath ^ " " ^ dir)
           val resTxt = if isReadable outPath then readText outPath else "FAILED"
+          val () = rmTempDir dir
         in
           check ("LuaLaTeX Latin Modern oracle parity (" ^ resTxt ^ ")",
                  OS.Process.isSuccess rc andalso String.isSubstring "ERRS=0" resTxt)
@@ -623,6 +644,7 @@ struct
           val () = writeText (pyPath, pyCode)
           val rc = OS.Process.system ("/usr/bin/python3 " ^ pyPath ^ " " ^ dataPath ^ " " ^ outPath)
           val resTxt = if isReadable outPath then readText outPath else "FAILED"
+          val () = rmTempDir dir
         in
           check ("FreeType 2.13 Grayscale & LCD analytical parity (" ^ resTxt ^ ")",
                  OS.Process.isSuccess rc andalso String.isSubstring "ERRS=0" resTxt)

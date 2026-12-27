@@ -291,7 +291,7 @@ struct
       val w15Coeffs = wilkinsonCoeffs 15
       val w15Roots =
         List.tabulate (15, fn k =>
-          case BC.refinePolyRootReal {prec = 256, tolBits = 200, maxIters = 24}
+          case BC.refinePolyRootReal 256 {tolBits = 200, maxIters = 24}
                  (w15Coeffs, RB.addError2Exp (RB.fromInt (k + 1), z ~60)) of
             BC.UniqueRoot r =>
               (need (RB.containsInt (r, z (k + 1)),
@@ -318,7 +318,7 @@ struct
       (* Complex conjugate root of Mignotte polynomial near -6.8 + 11.8i *)
       val migCBox = CB.addError2Exp (CB.fromRationalPair 128 (q (~68, 10), q (118, 10)), z 0)
       val migCRef =
-        case BC.refinePolyRootComplex {prec = 192, tolBits = 150, maxIters = 64} (migCoeffs, migCBox) of
+        case BC.refinePolyRootComplex 192 {tolBits = 150, maxIters = 64} (migCoeffs, migCBox) of
           BC.UniqueRoot cr => cr
         | _ => raise Fail "failed to certify complex Mignotte root"
       val migCInf = CI.fromPolyRoot (migCoeffs, migCRef)
@@ -386,10 +386,9 @@ struct
       val alpha3 = RB.mul pPslq (alpha2, alpha)
       val alpha4 = RB.sqr pPslq alpha2
       val minPolyRel =
-        case BL.pslq {prec = pPslq, maxSteps = 200, maxCoeffBits = 32}
-               [RB.one, alpha, alpha2, alpha3, alpha4] of
-          SOME rel => rel
-        | NONE => raise Fail "PSLQ failed to find minimal polynomial of sqrt(2)+sqrt(3)"
+        Vector.foldr op :: []
+          (Lattice.linDep pPslq {bitDrop = NONE}
+             (Vector.fromList (List.map CB.fromRealBall [RB.one, alpha, alpha2, alpha3, alpha4])))
       val () = need (
         minPolyRel = [z 1, z 0, z ~10, z 0, z 1]
         orelse minPolyRel = [z ~1, z 0, z 10, z 0, z ~1],
@@ -400,9 +399,9 @@ struct
       val a5 = RE.atan pPslq (RB.fromRational pPslq (q (1, 5)))
       val a239 = RE.atan pPslq (RB.fromRational pPslq (q (1, 239)))
       val machinRel =
-        case BL.pslq {prec = pPslq, maxSteps = 200, maxCoeffBits = 32} [pi4, a5, a239] of
-          SOME rel => rel
-        | NONE => raise Fail "PSLQ failed to find Machin pi relation"
+        Vector.foldr op :: []
+          (Lattice.linDep pPslq {bitDrop = NONE}
+             (Vector.fromList (List.map CB.fromRealBall [pi4, a5, a239])))
       val () = need (
         machinRel = [z 1, z ~4, z 1] orelse machinRel = [z ~1, z 4, z ~1],
         "unexpected Machin relation")
@@ -426,8 +425,8 @@ struct
       val refPiSq6 = RB.neg (RB.divide 384 (RB.sqr 384 (RC.pi 384), RB.fromInt 6))
       fun runTsAt (p, tol) =
         let
-          val res = BC.integrateRealTanhSinh
-            {prec = p, relTolBits = tol, absTolBits = tol, maxEvals = 16384, maxDepth = 12}
+          val res = BC.integrateRealTanhSinh p
+            {relTolBits = tol, absTolBits = tol, maxEvals = 16384, maxDepth = 12}
             (singIntegrand, RB.zero, RB.one)
           val () = need (RB.isFinite res andalso RB.overlaps (res, refPiSq6),
                          "tanh-sinh int_0^1 ln(x)/(1-x) failed at prec " ^ Int.toString p)
@@ -441,7 +440,7 @@ struct
       (* Mignotte root polishing convergence curve (irrational algebraic root) *)
       val migBracket = List.nth (migRoots, 2)
       fun runRootAt (p, tol) =
-        case BC.refinePolyRootReal {prec = p, tolBits = tol, maxIters = 24} (migCoeffs, migBracket) of
+        case BC.refinePolyRootReal p {tolBits = tol, maxIters = 24} (migCoeffs, migBracket) of
           BC.UniqueRoot r => (p, Int.min (p, RB.relAccuracyBits r))
         | _ => (p, 0)
       val rootConv = List.map runRootAt [(160, 128), (224, 192), (288, 256), (384, 340)]

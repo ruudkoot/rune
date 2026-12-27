@@ -25,6 +25,17 @@ sig
     occupied : Word8Vector.vector
   }
 
+  (* Affine or triclinic 3D scalar field grid stored flat in X-major order `x + nx * (y + ny * z)`.
+
+     Uses grid origin `origin` and basis vectors `axes = (ax, ay, az)`. *)
+  type affine_sdf_grid = {
+    counts : int * int * int,
+    origin : Geom3d.vec3,
+    axes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3,
+    values : RealVector.vector,
+    limits : MeshLimits.limits
+  }
+
   (* ---- Analytical SDF primitives and CSG combinators ---- *)
 
   (* `sdfSphere {center, radius} p` evaluates the exact signed distance from `p` to the sphere. *)
@@ -97,7 +108,14 @@ sig
   (* `marchingCubes {isoLevel} grid` extracts a topologically consistent crack-free manifold isosurface `Mesh.t` via Chernyaev/Lewiner Marching Cubes 33. *)
   val marchingCubes : {isoLevel : real} -> sdf_grid -> Mesh.t
 
-  (* `dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `LinAlg.svd3x3`. *)
+  (* `marchingCubesAffine {isoLevel} grid` extracts a manifold isosurface `Mesh.t` from an affine or triclinic `affine_sdf_grid`.
+
+     Uses Chernyaev/Lewiner Marching Cubes 33 with outward orientation for negative-determinant bases.
+
+     Raises: `MeshError.MeshError` with `LimitExceeded`, `Degenerate`, or `InvalidAttribute` on invalid limits, non-finite/singular axes, or mismatched value counts. *)
+  val marchingCubesAffine : {isoLevel : real} -> affine_sdf_grid -> Mesh.t
+
+  (* `dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `Geom3d.svd3x3`. *)
   val dualContouring : {
     limits : MeshLimits.limits,
     bounds : Geom3d.box3,

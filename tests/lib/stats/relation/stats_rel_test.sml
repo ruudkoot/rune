@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode calendar tensor math/float math/stats relation stats stats/relation *)
+(* libraries: test/unit collections unicode calendar tensor math/float stats/core relation stats stats/relation *)
 (* Black-box acceptance and regression tests for `lib/stats/relation` (`StatsRel`):
    Wilkinson formula materialization, custom contrasts, splines/poly/I/offset,
    DropNa/FailNa, mixedModelData, survivalData, panelData, timeSeriesColumn +

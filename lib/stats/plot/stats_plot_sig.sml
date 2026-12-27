@@ -2,7 +2,7 @@
    Bayesian diagnostic visualizations over `lib/stats`, `lib/plot`, and
    `lib/viz`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_PLOT =
 sig
   (* ---- Types & Configuration ---- *)

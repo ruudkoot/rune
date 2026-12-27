@@ -1,6 +1,6 @@
 (* General rooted cluster, nesting, coarsening, and dendrogram hierarchies.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_HIERARCHY =
 sig
   (* Dense 0-based cluster identifier. *)

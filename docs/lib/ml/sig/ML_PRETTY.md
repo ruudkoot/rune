@@ -1,6 +1,6 @@
 # signature ML_PRETTY
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_PRETTY**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_PRETTY**
 
 |  |  |
 | --- | --- |
@@ -24,6 +24,9 @@ structure MlPretty :> ML_PRETTY
 Pretty-printing documents and tabular/tree summaries for machine learning
 metrics, cross-validation results, hyperparameter search leaderboards,
 fitted models, feature importances, and Shapley explanations.
+
+**Equivalents** scikit-learn `classification_report` / `export_text`;
+Python `shap` text plots.
 
 ## Interface
 

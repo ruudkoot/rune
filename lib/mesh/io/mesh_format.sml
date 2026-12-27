@@ -82,8 +82,9 @@ struct
         failComp ("FORMAT_" ^ code, message)
     end
 
-  fun decompressIfNeeded (limits : MeshLimits.limits) (bytes : Word8Vector.vector) : Word8Vector.vector =
+  fun decompressIfNeeded (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : Word8Vector.vector =
     let
+      val () = MeshIoLimits.validate limits
       val maxOut = #maxDecompressedBytes limits
     in
       if Gzip.isGzip bytes then
@@ -552,7 +553,7 @@ struct
 
   (* ---- File I/O ---- *)
 
-  fun readFileBounded (limits : MeshLimits.limits, path : string) : Word8Vector.vector =
+  fun readFileBounded (limits : MeshIoLimits.limits, path : string) : Word8Vector.vector =
     let
       val ins =
         BinIO.openIn path
@@ -570,7 +571,7 @@ struct
             let
               val nextTotal = IntInf.+ (!total, IntInf.fromInt n)
               val () =
-                MeshLimits.checkBufferBytes (limits, nextTotal)
+                MeshIoLimits.checkBufferBytes (limits, nextTotal)
                 handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
             in
               total := nextTotal;
@@ -588,15 +589,17 @@ struct
       ByteBuf.toVector buf
     end
 
-  fun loadMeshFile (limits : MeshLimits.limits) (path : string) : Mesh.t =
+  fun loadMeshFile (limits : MeshIoLimits.limits) (path : string) : Mesh.t =
     let
+      val () = MeshIoLimits.validate limits
       val bytes = readFileBounded (limits, path)
     in
       loadMesh {limits = limits, formatHint = detectByExtension path} bytes
     end
 
-  fun loadSceneFile (limits : MeshLimits.limits) (path : string) : loaded_asset =
+  fun loadSceneFile (limits : MeshIoLimits.limits) (path : string) : loaded_asset =
     let
+      val () = MeshIoLimits.validate limits
       val bytes = readFileBounded (limits, path)
       val dir = OS.Path.dir path
       val baseDir = if dir = "" then "." else dir

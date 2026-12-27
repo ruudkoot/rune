@@ -1,7 +1,7 @@
 (* NRL/Elovitz (1976) English letter-to-sound rules and ~500 irregular
    pronunciations for `SpeechG2p`. Internal demand-loaded data module.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 structure SpeechG2pData =
 struct
   type rule = string * string * string * string list

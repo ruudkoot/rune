@@ -75,7 +75,11 @@ struct
 
       val vComp = VizFigure.compile book figMain
       val pComp = Plot.compile book figMain
-      val img = VizFigure.toImage (book, {dpi = 72.0}) figMain
+      val img = VizFigure.toImage (book, {dpi = 72.0, supersample = 1}) figMain
+      val imgSs2 = VizFigure.toImage (book, {dpi = 72.0, supersample = 2}) figMain
+      val badSsRaised =
+        (ignore (VizFigure.toImage (book, {dpi = 72.0, supersample = 0}) figMain); false)
+        handle DrawRaster.RasterLimitError _ => true
 
       (* Custom panel is panel 0 (x in [0, 150]), Plot panel is panel 1 (x >= 160), inset is panel 2 *)
       val vpCustom = Vector.sub (#panels vComp, 0)
@@ -109,7 +113,10 @@ struct
       check ("Plot.hitTestFigure cleanly ignores non-Plot Tagged IDs in heterogeneous figures",
         not (List.null drawHitsInCustom) andalso List.null plotHitsInCustom);
       check ("Heterogeneous figure rasterizes cleanly via VizFigure.toImage",
-        Image.width img > 300 andalso Image.height img > 140)
+        Image.width img > 300 andalso Image.height img > 140
+        andalso Image.width imgSs2 = Image.width img
+        andalso Image.height imgSs2 = Image.height img
+        andalso badSsRaised)
     end
 
   fun test3dPanelAndThemeOverride () =

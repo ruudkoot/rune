@@ -10,11 +10,12 @@ textual formatting and parsing.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Mathematics, time, and finance
+## Mathematics
 
 | Signature |  |
 | --- | --- |
 | [`RATIONAL`](sig/RATIONAL.md) | Arbitrary-precision exact rational numbers over `IntInf.int`, maintained in canonical reduced form with positive denominators. |
+| [`RATIONAL_REPL`](sig/RATIONAL_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hook for [`Rational.t`](sig/RATIONAL.md#type-t). |
 
 ---
 

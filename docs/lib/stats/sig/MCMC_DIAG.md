@@ -1,6 +1,6 @@
 # signature MCMC_DIAG
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MCMC_DIAG**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **MCMC_DIAG**
 
 |  |  |
 | --- | --- |
@@ -176,7 +176,7 @@ val summarize : {hdiProb : real} -> Mcmc.inference_data -> param_summary vector
 
 `summarize {hdiProb} idata` computes posterior summaries across all parameters of `idata`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `hdiProb` is outside `(0, 1)` or `idata` is empty, malformed, or has fewer than 4 draws per chain.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `hdiProb` is outside `(0, 1)` or `idata` is empty, malformed, or has fewer than 4 draws per chain.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ val rHat : Tensor.f64 -> real
 
 `rHat x` computes the Vehtari et al. (2021) rank-normalized split-R-hat diagnostic on `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `x` has invalid shape, non-finite values, or fewer than 4 draws per chain.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `x` has invalid shape, non-finite values, or fewer than 4 draws per chain.
 
 **Example** `let val x = Tensor.fromRealVector ([2, 8], RealVector.fromList [0.1, 0.7, 0.4, 0.6, 0.2, 0.8, 0.3, 0.5, 0.8, 0.2, 0.5, 0.3, 0.7, 0.1, 0.6, 0.4]) in rHat x < 1.2 end`
 
@@ -202,7 +202,7 @@ val essBulk : Tensor.f64 -> real
 
 `essBulk x` computes the bulk effective sample size on rank-normalized draws via FFT Geyer IMSE.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `x` has invalid shape, non-finite values, or fewer than 4 draws per chain.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `x` has invalid shape, non-finite values, or fewer than 4 draws per chain.
 
 ### <a name="val-esstail"></a>`essTail`
 
@@ -212,7 +212,7 @@ val essTail : Tensor.f64 -> real
 
 `essTail x` computes the tail effective sample size as the minimum ESS of 5% and 95% tail indicators.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `x` has invalid shape, non-finite values, or fewer than 4 draws per chain.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `x` has invalid shape, non-finite values, or fewer than 4 draws per chain.
 
 ### <a name="val-ebfmi"></a>`ebfmi`
 
@@ -222,7 +222,7 @@ val ebfmi : Mcmc.inference_data -> real vector
 
 `ebfmi idata` computes the Energy Bayesian Fraction of Missing Information for each chain.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `sampleStats` is absent or has fewer than 2 draws per chain.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `sampleStats` is absent or has fewer than 2 draws per chain.
 
 ### <a name="val-hdi"></a>`hdi`
 
@@ -232,7 +232,7 @@ val hdi : {prob : real} -> Tensor.f64 -> real * real
 
 `hdi {prob} x` computes the shortest Highest Density Interval covering mass `prob in (0, 1)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `prob` is outside `(0, 1)` or `x` is empty or non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `prob` is outside `(0, 1)` or `x` is empty or non-finite.
 
 **Example** `let val (lo, hi) = hdi {prob = 0.5} (Tensor.fromRealVector ([5], RealVector.fromList [0.0, 1.0, 2.0, 10.0, 20.0])) in Real.abs lo < 1.0e~12 andalso Real.abs (hi - 2.0) < 1.0e~12 end`
 
@@ -248,7 +248,7 @@ val geweke : {firstFrac : real, lastFrac : real} -> Tensor.f64 -> real
 
 `geweke {firstFrac, lastFrac} x` computes Geweke's stationarity z-score between chain segments.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fractions are invalid, `x` is not a 1-D chain, or segments are too short.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fractions are invalid, `x` is not a 1-D chain, or segments are too short.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -268,7 +268,7 @@ val heidelbergerWelch : Tensor.f64 -> {
 
 `heidelbergerWelch x` runs Heidelberger-Welch Cramer-von Mises stationarity and half-width tests.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `x` is not a 1-D chain, contains non-finite values, or has fewer than 10 draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `x` is not a 1-D chain, contains non-finite values, or has fewer than 10 draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ val psisParetoK : Tensor.f64 -> real
 
 `psisParetoK logWeights` estimates the Zhang-Stephens Pareto tail shape `k` for log importance weights.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `logWeights` has fewer than 5 elements or contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `logWeights` has fewer than 5 elements or contains non-finite values.
 
 ### <a name="val-psisloo"></a>`psisLoo`
 
@@ -295,7 +295,7 @@ val psisLoo : Mcmc.inference_data -> loo_result
 
 `psisLoo idata` computes Vehtari-Gelman-Gabry Pareto-smoothed importance sampling leave-one-out CV.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `logLikelihood` is absent, non-finite, or has too few draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `logLikelihood` is absent, non-finite, or has too few draws.
 
 ### <a name="val-waic"></a>`waic`
 
@@ -311,7 +311,7 @@ val waic : Mcmc.inference_data -> {
 
 `waic idata` computes the Widely Applicable Information Criterion (WAIC2) from pointwise log-likelihoods.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `logLikelihood` is absent, non-finite, or has fewer than 2 total draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `logLikelihood` is absent, non-finite, or has fewer than 2 total draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -335,7 +335,7 @@ val looCompare : (string * loo_result) list -> {
 
 `looCompare namedLoos` ranks models by `elpdLoo` with `elpdDiff`, `dSe`, and stacking weights.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the list is empty, has duplicate names, or has mismatched observation counts.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the list is empty, has duplicate names, or has mismatched observation counts.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -356,7 +356,7 @@ val bridgeSampling : {seed : Word64.word} -> BayesModel.t * Mcmc.inference_data 
 
 `bridgeSampling {seed} (model, idata)` estimates log marginal likelihood via Meng-Wong bridge sampling.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on parameter mismatch, too few draws, or singular proposal covariance.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on parameter mismatch, too few draws, or singular proposal covariance.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -370,7 +370,7 @@ val bayesFactor : {logMl1 : real, logMl2 : real} -> real
 
 `bayesFactor {logMl1, logMl2}` returns `exp(logMl1 - logMl2)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either log marginal likelihood is non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either log marginal likelihood is non-finite.
 
 **Example** `Real.abs (bayesFactor {logMl1 = 1.0, logMl2 = 1.0} - 1.0) < 1.0e~14`
 
@@ -399,7 +399,7 @@ val sbc : {
 
 `sbc cfg hooks` runs Talts et al. (2018) Simulation-Based Calibration and chi-square uniformity test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid configuration, resource limit violation, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid configuration, resource limit violation, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |

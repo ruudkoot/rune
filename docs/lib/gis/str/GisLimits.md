@@ -24,10 +24,10 @@ What each means is on [`GIS_LIMITS`](../sig/GIS_LIMITS.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`limits`](../sig/GIS_LIMITS.md#type-limits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
+| type | [`limits`](../sig/GIS_LIMITS.md#type-limits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
 | val | [`checkCoords`](../sig/GIS_LIMITS.md#val-checkcoords) | `limits * int -> unit` |
 | val | [`checkDepth`](../sig/GIS_LIMITS.md#val-checkdepth) | `limits * int -> unit` |
-| val | [`checkInputBytes`](../sig/GIS_LIMITS.md#val-checkinputbytes) | `limits * int -> unit` |
+| val | [`checkInputBytes`](../sig/GIS_LIMITS.md#val-checkinputbytes) | `limits * IntInf.int -> unit` |
 | val | [`checkParts`](../sig/GIS_LIMITS.md#val-checkparts) | `limits * int -> unit` |
 | val | [`checkRings`](../sig/GIS_LIMITS.md#val-checkrings) | `limits * int -> unit` |
 | val | [`defaults`](../sig/GIS_LIMITS.md#val-defaults) | `limits` |

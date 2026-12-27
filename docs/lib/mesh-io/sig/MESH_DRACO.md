@@ -91,15 +91,15 @@ sig
   }
   val <a href="#val-defaultencodeoptions">defaultEncodeOptions</a> : encode_options
   val <a href="#val-inspectheader">inspectHeader</a> : Word8Vector.vector -&gt; draco_header
-  val <a href="#val-decodepayload">decodePayload</a> : MeshLimits.limits -&gt; Word8Vector.vector -&gt; draco_payload
-  val <a href="#val-decodemesh">decodeMesh</a> : MeshLimits.limits -&gt; Word8Vector.vector -&gt; Mesh.t
-  val <a href="#val-decodepointcloud">decodePointCloud</a> : MeshLimits.limits -&gt; Word8Vector.vector -&gt; MeshPointCloud.t
+  val <a href="#val-decodepayload">decodePayload</a> : MeshIoLimits.limits -&gt; Word8Vector.vector -&gt; draco_payload
+  val <a href="#val-decodemesh">decodeMesh</a> : MeshIoLimits.limits -&gt; Word8Vector.vector -&gt; Mesh.t
+  val <a href="#val-decodepointcloud">decodePointCloud</a> : MeshIoLimits.limits -&gt; Word8Vector.vector -&gt; MeshPointCloud.t
   val <a href="#val-encodemesh">encodeMesh</a> : encode_options -&gt; Mesh.t -&gt; {
     <a href="#fld-encodemesh.bytes">bytes</a> : Word8Vector.vector,
     <a href="#fld-encodemesh.attrids">attrIds</a> : (string * int) list
   }
   val <a href="#val-encodepointcloud">encodePointCloud</a> : encode_options -&gt; MeshPointCloud.t -&gt; Word8Vector.vector
-  val <a href="#val-readmeshfile">readMeshFile</a> : MeshLimits.limits -&gt; string -&gt; Mesh.t
+  val <a href="#val-readmeshfile">readMeshFile</a> : MeshIoLimits.limits -&gt; string -&gt; Mesh.t
   val <a href="#val-writemeshfile">writeMeshFile</a> : encode_options -&gt; string -&gt; Mesh.t -&gt; unit
 end
 </pre>
@@ -299,15 +299,15 @@ val inspectHeader : Word8Vector.vector -> draco_header
 ### <a name="val-decodepayload"></a>`decodePayload`
 
 ```sml
-val decodePayload : MeshLimits.limits -> Word8Vector.vector -> draco_payload
+val decodePayload : MeshIoLimits.limits -> Word8Vector.vector -> draco_payload
 ```
 
-`decodePayload limits bytes` decodes a `.drc` bitstream into [`draco_payload`](#type-draco_payload), enforcing [`MeshLimits.limits`](../../mesh/sig/MESH_LIMITS.md#type-limits).
+`decodePayload limits bytes` decodes a `.drc` bitstream into [`draco_payload`](#type-draco_payload), enforcing [`MeshIoLimits.limits`](../sig/MESH_IO_LIMITS.md#type-limits).
 
 ### <a name="val-decodemesh"></a>`decodeMesh`
 
 ```sml
-val decodeMesh : MeshLimits.limits -> Word8Vector.vector -> Mesh.t
+val decodeMesh : MeshIoLimits.limits -> Word8Vector.vector -> Mesh.t
 ```
 
 `decodeMesh limits bytes` decodes a `.drc` triangle-mesh bitstream directly into [`Mesh.t`](../../mesh/sig/MESH.md#type-t).
@@ -315,10 +315,10 @@ val decodeMesh : MeshLimits.limits -> Word8Vector.vector -> Mesh.t
 ### <a name="val-decodepointcloud"></a>`decodePointCloud`
 
 ```sml
-val decodePointCloud : MeshLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
+val decodePointCloud : MeshIoLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
 ```
 
-`decodePointCloud limits bytes` decodes a `.drc` point-cloud bitstream directly into [`MeshPointCloud.t`](../../mesh/sig/MESH_POINT_CLOUD.md#type-t).
+`decodePointCloud limits bytes` decodes a `.drc` point-cloud bitstream directly into [`MeshPointCloud.t`](../../mesh-geom/sig/MESH_POINT_CLOUD.md#type-t).
 
 ### <a name="val-encodemesh"></a>`encodeMesh`
 
@@ -342,12 +342,12 @@ val encodeMesh : encode_options -> Mesh.t -> {
 val encodePointCloud : encode_options -> MeshPointCloud.t -> Word8Vector.vector
 ```
 
-`encodePointCloud opts pc` encodes [`MeshPointCloud.t`](../../mesh/sig/MESH_POINT_CLOUD.md#type-t) into a Draco v2.2 `.drc` point-cloud bitstream.
+`encodePointCloud opts pc` encodes [`MeshPointCloud.t`](../../mesh-geom/sig/MESH_POINT_CLOUD.md#type-t) into a Draco v2.2 `.drc` point-cloud bitstream.
 
 ### <a name="val-readmeshfile"></a>`readMeshFile`
 
 ```sml
-val readMeshFile : MeshLimits.limits -> string -> Mesh.t
+val readMeshFile : MeshIoLimits.limits -> string -> Mesh.t
 ```
 
 `readMeshFile limits path` loads a standalone `.drc` file from disk into [`Mesh.t`](../../mesh/sig/MESH.md#type-t).

@@ -1,6 +1,6 @@
 # structure JsonPath
 
-[\`lib/json/path\`](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **JsonPath**
+[JSONPath](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **JsonPath**
 
 |  |  |
 | --- | --- |

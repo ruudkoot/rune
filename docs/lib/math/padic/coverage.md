@@ -6,9 +6,10 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`MATH_PADIC_REPL`](sig/MATH_PADIC_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`PADIC`](sig/PADIC.md) | 28 | 28 | 100% | 26 | 26 |
 | [`PADIC_POLY`](sig/PADIC_POLY.md) | 7 | 7 | 100% | 6 | 6 |
-| **all** | 35 | 35 | 100% | 32 | 32 |
+| **all** | 43 | 43 | 100% | 37 | 37 |
 
 ## Members a signature describes
 
@@ -17,7 +18,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 35 members, of which 35 (100%) are described by a signature.
+3 structures have a page, with 43 members, of which 43 (100%) are described by a signature.
 
 ---
 

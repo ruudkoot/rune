@@ -1,6 +1,6 @@
 # signature ODF_META
 
-[lib/odf/package](../README.md) &rsaquo; Data formats &rsaquo; **ODF_META**
+[OpenDocument Format Packaging](../README.md) &rsaquo; Data formats &rsaquo; **ODF_META**
 
 |  |  |
 | --- | --- |

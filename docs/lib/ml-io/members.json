@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ML_LIBSVM": {
-   "doc": "Constant-memory streaming LIBSVM sparse dataset reader/writer and official\n`svm-train` `.model` text codec (`MlSvm.svc_model` and `MlSvm.svr_model`).\n\n1-based strictly ascending positive feature indices in LIBSVM text files\ntranslate to 0-based `SparseMat.f64` column indices on read and back\nto 1-based indices on write.\n\nExternal equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn\nsklearn.datasets.load\\_svmlight\\_file / dump\\_svmlight\\_file.\n\n",
+   "doc": "Constant-memory streaming LIBSVM sparse dataset reader/writer and official\n`svm-train` `.model` text codec (`MlSvm.svc_model` and `MlSvm.svr_model`).\n\n1-based strictly ascending positive feature indices in LIBSVM text files\ntranslate to 0-based `SparseMat.f64` column indices on read and back\nto 1-based indices on write.\n\n**Equivalents** `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn\nsklearn.datasets.load\\_svmlight\\_file / dump\\_svmlight\\_file.\n\n",
    "page": "sig/ML_LIBSVM.md",
    "members": [
     {
@@ -84,7 +84,7 @@
    ]
   },
   "ML_PERSIST": {
-   "doc": "Bomb-bounded versioned `.rml` model persistence combining RFC 8785 canonical\nJSON metadata with `.safetensors` binary tensor weights.\n\nExternal equivalents: Python `skops`, `joblib`/`safetensors`, Julia\nMLJ.save.\n\n",
+   "doc": "Bomb-bounded versioned `.rml` model persistence combining RFC 8785 canonical\nJSON metadata with `.safetensors` binary tensor weights.\n\n**Equivalents** Python `skops`, `joblib`/`safetensors`, Julia\nMLJ.save.\n\n",
    "page": "sig/ML_PERSIST.md",
    "members": [
     {
@@ -174,7 +174,7 @@
    ]
   },
   "ML_PMML": {
-   "doc": "Pure-SML DMG PMML 4.4 XML exporter (`xmlns=\"http://www.dmg.org/PMML-4_4\"`,\n`version=\"4.4\"`) built over `lib/xml`.\n\nExternal equivalents: `sklearn2pmml`, R `pmml`, `jpmml`.\n\n",
+   "doc": "Pure-SML DMG PMML 4.4 XML exporter (`xmlns=\"http://www.dmg.org/PMML-4_4\"`,\n`version=\"4.4\"`) built over `lib/xml`.\n\n**Equivalents** `sklearn2pmml`, R `pmml`, `jpmml`.\n\n",
    "page": "sig/ML_PMML.md",
    "members": [
     {
@@ -264,7 +264,7 @@
    ]
   },
   "ML_XGBOOST_JSON": {
-   "doc": "Official XGBoost JSON model interchange (`MlGbdt.regressor_model` and\n`MlGbdt.classifier_model`) with pre-allocation `MlError.limits`, nesting depth,\nand tree acyclicity verification.\n\nExternal equivalents: `XGBoost` (Booster.save\\_model / load\\_model JSON\nformat).\n\n",
+   "doc": "Official XGBoost JSON model interchange (`MlGbdt.regressor_model` and\n`MlGbdt.classifier_model`) with pre-allocation `MlError.limits`, nesting depth,\nand tree acyclicity verification.\n\n**Equivalents** `XGBoost` (Booster.save\\_model / load\\_model JSON\nformat).\n\n",
    "page": "sig/ML_XGBOOST_JSON.md",
    "members": [
     {

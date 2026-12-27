@@ -1,6 +1,6 @@
 # structure GradFft
 
-[Differentiable Spectral and Wavelet Transforms](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GradFft**
+[Differentiable Spectral and Wavelet Transforms](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **GradFft**
 
 |  |  |
 | --- | --- |

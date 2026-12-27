@@ -368,14 +368,14 @@ struct
         discMin = z 1000,
         discMax = z 100,
         onlyReal = NONE,
-        dataCfg = cfgStrict
+        dataHook = SOME (MathTables.nfHook cfgStrict)
       }
       val m11Capped = NfTables.nfList {
         groupName = "M11",
         discMin = z 1,
         discMax = z 1000,
         onlyReal = NONE,
-        dataCfg = cfgMissing
+        dataHook = SOME (MathTables.nfHook cfgMissing)
       }
       val trivSub : AbelianGroup.subgroup = {index = z 1, hnfCols = Vector.fromList []}
       val g5 = ZnStar.abelianGroup (ZnStar.init (z 5))
@@ -392,7 +392,7 @@ struct
                   discMin = z 1,
                   discMax = z 100,
                   onlyReal = NONE,
-                  dataCfg = cfgStrict
+                  dataHook = SOME (MathTables.nfHook cfgStrict)
                 })
       andalso raisesMathKind ("nftables-subcyclo-mod0", MathError.Domain,
                 fn () => NfTables.subcycloHMinus (z 0, trivSub))

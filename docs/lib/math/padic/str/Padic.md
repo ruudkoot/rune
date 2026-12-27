@@ -1,6 +1,6 @@
 # structure Padic
 
-[p-adic Numbers and Local Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Padic**
+[p-adic Numbers and Local Fields](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Padic**
 
 |  |  |
 | --- | --- |

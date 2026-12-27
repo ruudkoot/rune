@@ -1,12 +1,12 @@
 # structure AstroOrbit
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroOrbit**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroOrbit**
 
 |  |  |
 | --- | --- |
 | Signature | [`ASTRO_ORBIT`](../sig/ASTRO_ORBIT.md) |
 | Status | required |
-| Members | 27 |
+| Members | 25 |
 | Tests | not listed |
 | Source | [lib/astro/astro\_orbit.sml](../../../../lib/astro/astro_orbit.sml) |
 
@@ -43,8 +43,6 @@ What each means is on [`ASTRO_ORBIT`](../sig/ASTRO_ORBIT.md); the types are this
 | val | [`keplerToState`](../sig/ASTRO_ORBIT.md#val-keplertostate) | `kepler_elements -> state` |
 | val | [`parseMpcAsteroidLine`](../sig/ASTRO_ORBIT.md#val-parsempcasteroidline) | `string -> mpc_orbit` |
 | val | [`parseMpcCometLine`](../sig/ASTRO_ORBIT.md#val-parsempccometline) | `string -> mpc_orbit` |
-| val | [`parseOmmJson`](../sig/ASTRO_ORBIT.md#val-parseommjson) | `Json.value -> gp_elements list` |
-| val | [`parseOmmXml`](../sig/ASTRO_ORBIT.md#val-parseommxml) | `{baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} -> gp_elements list` |
 | val | [`parseTle`](../sig/ASTRO_ORBIT.md#val-parsetle) | `{line0 : string option, line1 : string, line2 : string} -> gp_elements` |
 | val | [`predictPasses`](../sig/ASTRO_ORBIT.md#val-predictpasses) | `{location : {ellipsoid : AstroFrame.ellipsoid, heightM : real, lat : AstroConst.angle, lon : AstroConst.angle} option, nutation : AstroFrame.nutation_model, time : AstroTime.t, timeCtx : {eopFallback : AstroTime.eop_fallback, eopTable : AstroTime.eop_table, leapTable : DateTime.leap_table}, weather : {pressureHpa : real, relHumidity : real, tempC : real, wavelengthUm : real}} -> {minElevation : AstroConst.angle, sat : sgp4_sat, start : AstroTime.t, stepSec : real, stop : AstroTime.t} -> sat_pass list` |
 | val | [`propagateKepler`](../sig/ASTRO_ORBIT.md#val-propagatekepler) | `{dtSec : real, muKm3S2 : real, state : state} -> state` |

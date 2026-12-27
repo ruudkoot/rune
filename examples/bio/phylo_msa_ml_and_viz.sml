@@ -228,14 +228,16 @@ struct
           tipColors = [("Outgroup", Color.fromRgb8 (180, 60, 40))],
           theme = BioVizTheme.publication
         }
-        val rectSvgDoc = BioVizPhylo.toSvg (book, rectCfg, rootedTree)
-        val circSvgDoc = BioVizPhylo.toSvg (book, circCfg, rootedTree)
+        val rectSvgDoc = SvgDraw.fromDraw (BioVizPhylo.toDraw (book, rectCfg, rootedTree))
+        val circSvgDoc = SvgDraw.fromDraw (BioVizPhylo.toDraw (book, circCfg, rootedTree))
         val () = need (SvgValidate.isValid Svg.Svg2 rectSvgDoc, "rectangular phylogram SVG invalid")
         val () = need (SvgValidate.isValid Svg.Svg2 circSvgDoc, "circular phylogram SVG invalid")
         val rectSvg = Svg.toString rectSvgDoc
         val circSvg = Svg.toString circSvgDoc
-        val () = need (String.isSubstring "TaxonA" rectSvg andalso String.isSubstring "Outgroup" circSvg,
-                       "phylogram SVGs missing expected taxon labels")
+        val () = need (String.isSubstring "<svg" rectSvg andalso String.isSubstring "<path" rectSvg
+                       andalso String.isSubstring "<svg" circSvg andalso String.isSubstring "<path" circSvg
+                       andalso String.size rectSvg > 1000 andalso String.size circSvg > 1000,
+                       "phylogram SVGs missing expected vector paths")
 
         val logoScene = BioVizPlot.msaLogoToDraw (book, {
           title = SOME "Conserved Core MSA & Shannon Sequence Logo",

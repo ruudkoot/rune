@@ -1,12 +1,12 @@
 # structure GraphLimits
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GraphLimits**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **GraphLimits**
 
 |  |  |
 | --- | --- |
 | Signature | [`GRAPH_LIMITS`](../sig/GRAPH_LIMITS.md) |
 | Status | required |
-| Members | 5 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/graph/graph\_limits.sml](../../../../lib/graph/graph_limits.sml) |
 
@@ -25,10 +25,14 @@ What each means is on [`GRAPH_LIMITS`](../sig/GRAPH_LIMITS.md); the types are th
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`limits`](../sig/GRAPH_LIMITS.md#type-limits) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int}` |
-| val | [`checkEdges`](../sig/GRAPH_LIMITS.md#val-checkedges) | `limits * int -> unit` |
-| val | [`checkNodes`](../sig/GRAPH_LIMITS.md#val-checknodes) | `limits * int -> unit` |
-| val | [`defaultLimits`](../sig/GRAPH_LIMITS.md#val-defaultlimits) | `limits` |
-| val | [`validate`](../sig/GRAPH_LIMITS.md#val-validate) | `limits -> unit` |
+| type | [`t`](../sig/GRAPH_LIMITS.md#type-t) | `{exactBudget : {maxNodes : int, maxPivots : int, maxSteps : int}, maxCrossings : int, maxEdges : int, maxIsoStates : int, maxNodes : int}` |
+| val | [`checkEdges`](../sig/GRAPH_LIMITS.md#val-checkedges) | `t * int -> unit` |
+| val | [`checkNodes`](../sig/GRAPH_LIMITS.md#val-checknodes) | `t * int -> unit` |
+| val | [`default`](../sig/GRAPH_LIMITS.md#val-default) | `t` |
+| val | [`defaultLimits`](../sig/GRAPH_LIMITS.md#val-defaultlimits) | `t` |
+| val | [`strict`](../sig/GRAPH_LIMITS.md#val-strict) | `t` |
+| val | [`unlimited`](../sig/GRAPH_LIMITS.md#val-unlimited) | `t` |
+| val | [`validate`](../sig/GRAPH_LIMITS.md#val-validate) | `t -> unit` |
 
 ---
 

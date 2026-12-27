@@ -1,6 +1,6 @@
 # signature COMB
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **COMB**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **COMB**
 
 |  |  |
 | --- | --- |

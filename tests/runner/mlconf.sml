@@ -17,7 +17,7 @@
      - `Tensor.cdist`/`pdist` (Euclidean, SqEuclidean, Manhattan, Chebyshev,
        Minkowski; plus `DistCosine` on non-zero rows only since SciPy returns NaN
        on zero-norm rows)
-     - `Optimize.lbfgsB` / `lbfgsBTensor` vs `scipy.optimize.minimize('L-BFGS-B')`
+     - `Optimize.lbfgsB` / `TensorOptimize.lbfgsB` vs `scipy.optimize.minimize('L-BFGS-B')`
      - `SparseMat.matMulDense` / `matMulDenseT` vs `scipy.sparse.csr_matrix`
      - `MlNeighbors.KdTree` kNN queries vs `scipy.spatial.KDTree`
      - `MlCluster.fitAgglomerative` (`Single`, `Complete`, `Average`, `Ward`)
@@ -53,6 +53,7 @@ struct
   structure T = Tensor
   structure S = SparseMat
   structure Opt = Optimize
+  structure TOpt = TensorOptimize
   structure B = Blas
 
   val allCaseNames : string list = [
@@ -120,7 +121,7 @@ struct
     String.concatWith " " (List.map (fn i => tildeToMinus (Int64.toString i)) xs)
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -131,7 +132,7 @@ struct
     List.map parseReal (tokenizeWords s)
 
   fun approx (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (tol : real, a : real, b : real) : bool =
     Real.isFinite a andalso Real.isFinite b
@@ -375,6 +376,7 @@ struct
 
   fun exnText (MlError.MlError info) = "MlError: " ^ MlError.format info
     | exnText (TensorError.TensorError info) = "TensorError: " ^ TensorError.format info
+    | exnText (MathError.Error info) = "MathError: " ^ MathError.format info
     | exnText ex = General.exnMessage ex
 
   fun runTier1 (c : ctx, name : string, f : unit -> bool * string) : unit =
@@ -883,7 +885,7 @@ struct
         normalize = false
       }
       val svgStr = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book figRoc))
-      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 48.0}) figCm)
+      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 48.0, supersample = 1}) figCm)
       val plotOk =
         String.isSubstring "<svg" svgStr
         andalso Word8Vector.length pngBytes > 32
@@ -922,7 +924,7 @@ struct
       val cCos = T.cdist T.DistCosine (xT, yT)
       val pEuc = T.pdist T.DistEuclidean xT
 
-      (* 2. Optimize.lbfgsB & lbfgsBTensor *)
+      (* 2. Optimize.lbfgsB & TensorOptimize.lbfgsB *)
       val objB = fn (t : T.f64) =>
         let
           val x0 = T.get (t, [0]) val x1 = T.get (t, [1]) val x2 = T.get (t, [2])
@@ -933,12 +935,12 @@ struct
           val x0 = T.get (t, [0]) val x1 = T.get (t, [1]) val x2 = T.get (t, [2])
           val a = x0 - 2.5 val b = x1 + 1.5 val d = x2 - 0.8
         in f64Vec [a + 0.25 * b, 4.0 * b + 0.25 * a, 2.0 * d] end
-      val optRes = Opt.lbfgsBTensor {
+      val optRes = TOpt.lbfgsB {
         objective = objB,
         grad = gradB,
         initial = f64Vec [0.0, 0.0, 0.0],
-        lower = SOME (f64Vec [~5.0, ~1.0, 1.0]),
-        upper = SOME (f64Vec [2.0, 5.0, 5.0]),
+        lower = Vector.fromList [SOME ~5.0, SOME ~1.0, SOME 1.0],
+        upper = Vector.fromList [SOME 2.0, SOME 5.0, SOME 5.0],
         historySize = 8, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 200
       }
 
@@ -1819,16 +1821,12 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val oracleRef = ref true
       val strictRef = ref false
       val onlyRef = ref (NONE : string option)
       val helpRef = ref false
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMaxFlag then #maxPrint opts else 30)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

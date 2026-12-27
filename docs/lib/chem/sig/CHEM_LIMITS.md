@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 3 of 3 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/chem\_limits\_sig.sml](../../../../lib/chem/chem_limits_sig.sml) |
 
@@ -23,6 +23,9 @@ structure ChemLimits :> CHEM_LIMITS
 
 Explicit pre-allocation, parser nesting, ring-perception, and search-state
 bounds enforced across `lib/chem` to prevent denial-of-service bombs.
+
+**Equivalents** RDKit `MolFromSmiles` / `SDMolSupplier` guardrails; OpenBabel
+`OBConversion` bounded SDF/MOL readers.
 
 ## Interface
 
@@ -46,8 +49,12 @@ sig
     <a href="#fld-limits.maxsymops">maxSymOps</a> : int,
     <a href="#fld-limits.maxconformers">maxConformers</a> : int
   }
+  type <a href="#type-t">t</a> = limits
   val <a href="#val-defaults">defaults</a> : limits
+  val <a href="#val-default">default</a> : t
   val <a href="#val-strict">strict</a> : limits
+  val <a href="#val-unlimited">unlimited</a> : t
+  val <a href="#val-validate">validate</a> : limits -&gt; unit
 end
 </pre>
 
@@ -93,6 +100,14 @@ Resource-safety limits checked before allocating tables or recursing in parsers 
 | <a name="fld-limits.maxsymops"></a>`maxSymOps` | `int` | Maximum crystallographic space-group symmetry operations. |
 | <a name="fld-limits.maxconformers"></a>`maxConformers` | `int` | Maximum conformers generated or stored per molecule. |
 
+### <a name="type-t"></a>`t`
+
+```sml
+type t = limits
+```
+
+Canonical D12 alias for [`limits`](#type-limits).
+
 ### <a name="val-defaults"></a>`defaults`
 
 ```sml
@@ -103,6 +118,14 @@ Production defaults for normal small-molecule, macromolecular, and materials wor
 
 **Example** `#maxAtoms defaults = 100000 andalso #maxRings defaults = 4096`
 
+### <a name="val-default"></a>`default`
+
+```sml
+val default : t
+```
+
+Canonical D12 alias for [`defaults`](#val-defaults).
+
 ### <a name="val-strict"></a>`strict`
 
 ```sml
@@ -112,6 +135,26 @@ val strict : limits
 Tight resource caps suitable for untrusted public inputs and 16 MiB fixed-heap environments.
 
 **Example** `#maxAtoms strict <= #maxAtoms defaults andalso IntInf.<= (#maxInputBytes strict, #maxInputBytes defaults)`
+
+### <a name="val-unlimited"></a>`unlimited`
+
+```sml
+val unlimited : t
+```
+
+Generous positive resource bounds for trusted large-scale chemistry workloads.
+
+### <a name="val-validate"></a>`validate`
+
+```sml
+val validate : limits -> unit
+```
+
+`validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).
+
+**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if any cap in `lim` is zero or negative.
+
+**Example** `(validate defaults; validate strict; true)`
 
 ## See also
 

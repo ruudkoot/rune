@@ -1,7 +1,7 @@
 (* Streaming and in-memory linguistic corpus codecs for CoNLL-U v2, CoNLL-2003 BIO,
    Penn Treebank S-expressions, JSONL, TSV, and Princeton WordNet databases.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_PARSE`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature NLP_CORPUS =

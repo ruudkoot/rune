@@ -4,7 +4,7 @@
    Petersson inner products, period polynomials, Rankin-Cohen brackets,
    Shimura/Kohnen lifts, and modular Galois representations.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `mfinit`, `mfspace`, `mfdim`, `mfbasis`,
    `mfeigenbasis`, `mfeigensearch`, `mfsplit`, `mfhecke`, `mfheckemat`,

@@ -1,6 +1,6 @@
 # structure MPoly
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **MPoly**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **MPoly**
 
 |  |  |
 | --- | --- |

@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+TENSOR_RELATION	signature			required	declared	lib/tensor/relation/tensor_relation_sig.sml
+TensorRelation	structure	TENSOR_RELATION		required	claimed	lib/tensor/relation/tensor_relation.sml

@@ -182,7 +182,7 @@ struct
         "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"&ext;\"><gml:pos>1 2</gml:pos></gml:Point>"
       val strictCoordLim : GisLimits.limits = {
         maxCoords = 4, maxRings = 4, maxParts = 4, maxNestingDepth = 16,
-        maxInputBytes = 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       val manyCoords =
         "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:posList>0 0 1 1 2 2 3 3 4 4</gml:posList></gml:LineString>"

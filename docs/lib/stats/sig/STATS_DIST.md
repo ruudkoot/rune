@@ -1,6 +1,6 @@
 # signature STATS_DIST
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_DIST**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_DIST**
 
 |  |  |
 | --- | --- |
@@ -228,7 +228,7 @@ datatype uni_t =
   | ExtDist of ext_t
 ```
 
-Unified univariate distribution wrapper over [`Dist.t`](../../math/stats/sig/DIST.md#type-t), [`Dist.discrete_t`](../../math/stats/sig/DIST.md#type-discrete_t), and [`ext_t`](#type-ext_t).
+Unified univariate distribution wrapper over [`Dist.t`](../../stats-core/sig/DIST.md#type-t), [`Dist.discrete_t`](../../stats-core/sig/DIST.md#type-discrete_t), and [`ext_t`](#type-ext_t).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -367,7 +367,7 @@ val extPdf : ext_t -> real -> real
 
 `extPdf d x` evaluates the density (or PMF at integer `x` for discrete families) of `d`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 **Example** `Real.abs (extPdf (SkewNormal {loc = 0.0, scale = 1.0, alpha = 0.0}) 0.0 - 1.0 / Math.sqrt (2.0 * Math.pi)) < 1.0e~13`
 
@@ -379,7 +379,7 @@ val extLogPdf : ext_t -> real -> real
 
 `extLogPdf d x` evaluates the natural log-density (or log-PMF) of `d` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 ### <a name="val-extpmf"></a>`extPmf`
 
@@ -389,7 +389,7 @@ val extPmf : ext_t -> int -> real
 
 `extPmf d k` evaluates the probability mass function of discrete extended family `d` at integer `k`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid or is a continuous extended family.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid or is a continuous extended family.
 
 ### <a name="val-extlogpmf"></a>`extLogPmf`
 
@@ -399,7 +399,7 @@ val extLogPmf : ext_t -> int -> real
 
 `extLogPmf d k` evaluates the natural log-PMF of discrete extended family `d` at integer `k`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid or is a continuous extended family.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid or is a continuous extended family.
 
 ### <a name="val-extcdf"></a>`extCdf`
 
@@ -409,7 +409,7 @@ val extCdf : ext_t -> real -> real
 
 `extCdf d x` evaluates the cumulative distribution function `P(X <= x)` of `d` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 **Example** `Real.abs (extCdf (SkewNormal {loc = 0.0, scale = 1.0, alpha = 0.0}) 0.0 - 0.5) < 1.0e~14`
 
@@ -421,7 +421,7 @@ val extSf : ext_t -> real -> real
 
 `extSf d x` evaluates the survival function `P(X > x)` of `d` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 ### <a name="val-extquantile"></a>`extQuantile`
 
@@ -431,7 +431,7 @@ val extQuantile : ext_t -> real -> real
 
 `extQuantile d p` evaluates the quantile (inverse CDF) of `d` at probability `p in [0, 1]`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid, `p` is outside `[0, 1]`, or `p = 1.0` on unbounded discrete support.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid, `p` is outside `[0, 1]`, or `p = 1.0` on unbounded discrete support.
 
 **Example** `Real.abs (extQuantile (LogLogistic {alpha = 2.0, beta = 3.0}) 0.5 - 2.0) < 1.0e~12`
 
@@ -443,7 +443,7 @@ val extMean : ext_t -> real option
 
 `extMean d` returns `SOME` of the finite mean of `d`, or `NONE` when infinite or undefined.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 **Example** `Real.abs (Option.valOf (extMean (NoncentralChiSquare {df = 4.0, ncp = 3.0})) - 7.0) < 1.0e~14`
 
@@ -455,7 +455,7 @@ val extVariance : ext_t -> real option
 
 `extVariance d` returns `SOME` of the finite variance of `d`, or `NONE` when infinite or undefined.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 ### <a name="val-extsample"></a>`extSample`
 
@@ -465,7 +465,7 @@ val extSample : ext_t -> Random.gen -> real * Random.gen
 
 `extSample d g` draws one variate from `d` and advances generator `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the parameters of `d` are invalid.
 
 ### <a name="val-extsamplen"></a>`extSampleN`
 
@@ -475,7 +475,7 @@ val extSampleN : ext_t -> int * Random.gen -> RealVector.vector * Random.gen
 
 `extSampleN d (n, g)` draws `n` variates from `d` and advances generator `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
 
 ## Distribution Combinators (\`Truncated\`, \`Censored\`, \`Mixture\`)
 
@@ -487,7 +487,7 @@ val combPdf : comb_t -> real -> real
 
 `combPdf c x` evaluates the PDF/PMF of combinator distribution `c` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-comblogpdf"></a>`combLogPdf`
 
@@ -497,7 +497,7 @@ val combLogPdf : comb_t -> real -> real
 
 `combLogPdf c x` evaluates the log-PDF/log-PMF of combinator distribution `c` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-combcdf"></a>`combCdf`
 
@@ -507,7 +507,7 @@ val combCdf : comb_t -> real -> real
 
 `combCdf c x` evaluates the CDF `P(X <= x)` of combinator distribution `c` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-combsf"></a>`combSf`
 
@@ -517,7 +517,7 @@ val combSf : comb_t -> real -> real
 
 `combSf c x` evaluates the survival function `P(X > x)` of combinator distribution `c` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-combquantile"></a>`combQuantile`
 
@@ -527,7 +527,7 @@ val combQuantile : comb_t -> real -> real
 
 `combQuantile c p` evaluates the quantile of combinator distribution `c` at `p in [0, 1]`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` is invalid or `p` is outside `[0, 1]`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` is invalid or `p` is outside `[0, 1]`.
 
 ### <a name="val-combmean"></a>`combMean`
 
@@ -537,7 +537,7 @@ val combMean : comb_t -> real option
 
 `combMean c` returns `SOME` of the finite mean of `c`, or `NONE` when unavailable or infinite.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-combvariance"></a>`combVariance`
 
@@ -547,7 +547,7 @@ val combVariance : comb_t -> real option
 
 `combVariance c` returns `SOME` of the finite variance of `c`, or `NONE` when unavailable or infinite.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-combsample"></a>`combSample`
 
@@ -557,7 +557,7 @@ val combSample : comb_t -> Random.gen -> real * Random.gen
 
 `combSample c g` draws one variate from combinator distribution `c` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if the combinator parameters or underlying distribution are invalid.
 
 ### <a name="val-combsamplen"></a>`combSampleN`
 
@@ -567,7 +567,7 @@ val combSampleN : comb_t -> int * Random.gen -> RealVector.vector * Random.gen
 
 `combSampleN c (n, g)` draws `n` variates from combinator distribution `c` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
 
 ### <a name="val-truncpdf"></a>`truncPdf`
 
@@ -577,7 +577,7 @@ val truncPdf : {dist : uni_t, lower : real option, upper : real option} -> real 
 
 `truncPdf spec x` evaluates the PDF/PMF of `dist` truncated to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -593,7 +593,7 @@ val truncLogPdf : {dist : uni_t, lower : real option, upper : real option} -> re
 
 `truncLogPdf spec x` evaluates the log-PDF/PMF of `dist` truncated to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -609,7 +609,7 @@ val truncCdf : {dist : uni_t, lower : real option, upper : real option} -> real 
 
 `truncCdf spec x` evaluates the CDF of `dist` truncated to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -625,7 +625,7 @@ val truncSf : {dist : uni_t, lower : real option, upper : real option} -> real -
 
 `truncSf spec x` evaluates the survival function of `dist` truncated to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -641,7 +641,7 @@ val truncQuantile : {dist : uni_t, lower : real option, upper : real option} -> 
 
 `truncQuantile spec p` evaluates the quantile of `dist` truncated to `[lower, upper]` at `p in [0, 1]`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if truncation bounds, `dist`, or `p` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if truncation bounds, `dist`, or `p` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -657,7 +657,7 @@ val truncSample : {dist : uni_t, lower : real option, upper : real option} -> Ra
 
 `truncSample spec g` draws one variate from `dist` truncated to `[lower, upper]` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if truncation bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -673,7 +673,7 @@ val truncSampleN : {dist : uni_t, lower : real option, upper : real option} -> i
 
 `truncSampleN spec (n, g)` draws `n` variates from `dist` truncated to `[lower, upper]` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if bounds, `dist`, or `n` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if bounds, `dist`, or `n` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -689,7 +689,7 @@ val censorPdf : {dist : uni_t, lower : real option, upper : real option} -> real
 
 `censorPdf spec x` evaluates the density/probability mass of `dist` censored to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -705,7 +705,7 @@ val censorLogPdf : {dist : uni_t, lower : real option, upper : real option} -> r
 
 `censorLogPdf spec x` evaluates the log-density/log-mass of `dist` censored to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -721,7 +721,7 @@ val censorCdf : {dist : uni_t, lower : real option, upper : real option} -> real
 
 `censorCdf spec x` evaluates the CDF of `dist` censored to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -737,7 +737,7 @@ val censorSf : {dist : uni_t, lower : real option, upper : real option} -> real 
 
 `censorSf spec x` evaluates the survival function of `dist` censored to `[lower, upper]` at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -753,7 +753,7 @@ val censorSample : {dist : uni_t, lower : real option, upper : real option} -> R
 
 `censorSample spec g` draws one variate from `dist` censored to `[lower, upper]` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if censoring bounds or `dist` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -769,7 +769,7 @@ val censorSampleN : {dist : uni_t, lower : real option, upper : real option} -> 
 
 `censorSampleN spec (n, g)` draws `n` variates from `dist` censored to `[lower, upper]` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if bounds, `dist`, or `n` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if bounds, `dist`, or `n` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -785,7 +785,7 @@ val mixturePdf : {weights : real vector, components : uni_t vector} -> real -> r
 
 `mixturePdf spec x` evaluates the finite mixture PDF/PMF at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -800,7 +800,7 @@ val mixtureLogPdf : {weights : real vector, components : uni_t vector} -> real -
 
 `mixtureLogPdf spec x` evaluates the finite mixture log-PDF/log-PMF at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -815,7 +815,7 @@ val mixtureCdf : {weights : real vector, components : uni_t vector} -> real -> r
 
 `mixtureCdf spec x` evaluates the finite mixture CDF at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -830,7 +830,7 @@ val mixtureSf : {weights : real vector, components : uni_t vector} -> real -> re
 
 `mixtureSf spec x` evaluates the finite mixture survival function at `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -845,7 +845,7 @@ val mixtureQuantile : {weights : real vector, components : uni_t vector} -> real
 
 `mixtureQuantile spec p` evaluates the finite mixture quantile at `p in [0, 1]`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture parameters or `p` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture parameters or `p` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -860,7 +860,7 @@ val mixtureMean : {weights : real vector, components : uni_t vector} -> real opt
 
 `mixtureMean spec` returns `SOME` of the finite mixture mean, or `NONE` if any component mean is infinite.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -875,7 +875,7 @@ val mixtureVariance : {weights : real vector, components : uni_t vector} -> real
 
 `mixtureVariance spec` returns `SOME` of the finite mixture variance via total variance, or `NONE` if infinite.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -890,7 +890,7 @@ val mixtureSample : {weights : real vector, components : uni_t vector} -> Random
 
 `mixtureSample spec g` draws one variate from the finite mixture and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture weights or components are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -905,7 +905,7 @@ val mixtureSampleN : {weights : real vector, components : uni_t vector} -> int *
 
 `mixtureSampleN spec (n, g)` draws `n` variates from the finite mixture and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if mixture parameters or `n` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if mixture parameters or `n` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -922,7 +922,7 @@ val entropy : uni_t -> real
 
 `entropy d` computes the differential (continuous) or Shannon (discrete) entropy of `d` in nats.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid or numerical integration fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid or numerical integration fails.
 
 **Example** `Real.abs (entropy (BaseContinuous (Dist.Normal {mu = 0.0, sigma = 1.0})) - 0.5 * Math.ln (2.0 * Math.pi * Math.e)) < 1.0e~13`
 
@@ -934,7 +934,7 @@ val klDivergence : uni_t * uni_t -> real
 
 `klDivergence (p, q)` computes the Kullback-Leibler divergence `D_KL(p || q)` in nats.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `p` or `q` is invalid or mixes continuous and discrete families.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `p` or `q` is invalid or mixes continuous and discrete families.
 
 **Example** `Real.abs (klDivergence (BaseContinuous (Dist.Normal {mu = 0.0, sigma = 1.0}), BaseContinuous (Dist.Normal {mu = 1.0, sigma = 1.0})) - 0.5) < 1.0e~13`
 
@@ -952,9 +952,9 @@ val mleFit : string -> RealVector.vector -> {
 }
 ```
 
-`mleFit family xs` fits a [`Dist.t`](../../math/stats/sig/DIST.md#type-t) distribution of `family` to sample `xs` by maximum likelihood.
+`mleFit family xs` fits a [`Dist.t`](../../stats-core/sig/DIST.md#type-t) distribution of `family` to sample `xs` by maximum likelihood.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `family` is unsupported, `xs` is empty/non-finite/out-of-support, or MLE fails to converge.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `family` is unsupported, `xs` is empty/non-finite/out-of-support, or MLE fails to converge.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -975,9 +975,9 @@ val momFit : string -> RealVector.vector -> {
 }
 ```
 
-`momFit family xs` fits a [`Dist.t`](../../math/stats/sig/DIST.md#type-t) distribution of `family` to sample `xs` by method of moments.
+`momFit family xs` fits a [`Dist.t`](../../stats-core/sig/DIST.md#type-t) distribution of `family` to sample `xs` by method of moments.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `family` is unsupported or `xs` is empty, non-finite, or degenerate.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `family` is unsupported or `xs` is empty, non-finite, or degenerate.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -994,7 +994,7 @@ val mvLogPdf : mv_t -> Tensor.f64 -> real
 
 `mvLogPdf d x` evaluates the natural log-density (or log-PMF) of multivariate distribution `d` at tensor `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid, `x` contains non-finite values, or `x`'s shape mismatches `d`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid, `x` contains non-finite values, or `x`'s shape mismatches `d`.
 
 ### <a name="val-mvpdf"></a>`mvPdf`
 
@@ -1004,7 +1004,7 @@ val mvPdf : mv_t -> Tensor.f64 -> real
 
 `mvPdf d x` evaluates the probability density (or PMF) of multivariate distribution `d` at tensor `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid, `x` contains non-finite values, or `x`'s shape mismatches `d`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid, `x` contains non-finite values, or `x`'s shape mismatches `d`.
 
 ### <a name="val-mvsample"></a>`mvSample`
 
@@ -1014,7 +1014,7 @@ val mvSample : mv_t -> Random.gen -> Tensor.f64 * Random.gen
 
 `mvSample d g` draws one variate tensor from multivariate distribution `d` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` has invalid parameters or shapes.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` has invalid parameters or shapes.
 
 ### <a name="val-mvsamplen"></a>`mvSampleN`
 
@@ -1024,7 +1024,7 @@ val mvSampleN : mv_t -> int * Random.gen -> Tensor.f64 * Random.gen
 
 `mvSampleN d (n, g)` draws `n` variates stacked along leading axis `0` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
 
 ### <a name="val-mvmean"></a>`mvMean`
 
@@ -1034,7 +1034,7 @@ val mvMean : mv_t -> Tensor.f64 option
 
 `mvMean d` returns `SOME` of the finite mean tensor of `d`, or `NONE` when infinite or undefined.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` has invalid parameters or shapes.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` has invalid parameters or shapes.
 
 ### <a name="val-mvcov"></a>`mvCov`
 
@@ -1044,7 +1044,7 @@ val mvCov : mv_t -> Tensor.f64 option
 
 `mvCov d` returns `SOME` of the finite covariance matrix of `d`, or `NONE` when infinite or undefined.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d` has invalid parameters or shapes.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d` has invalid parameters or shapes.
 
 ## Parametric Copulas
 
@@ -1056,7 +1056,7 @@ val copulaLogPdf : copula_t -> Tensor.f64 -> real
 
 `copulaLogPdf c u` evaluates the log-copula density of `c` at `[0, 1]^d` point `u`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` is invalid, `u` has wrong shape, or `u` contains non-finite entries.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` is invalid, `u` has wrong shape, or `u` contains non-finite entries.
 
 ### <a name="val-copulapdf"></a>`copulaPdf`
 
@@ -1066,7 +1066,7 @@ val copulaPdf : copula_t -> Tensor.f64 -> real
 
 `copulaPdf c u` evaluates the copula density of `c` at `[0, 1]^d` point `u`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` is invalid, `u` has wrong shape, or `u` contains non-finite entries.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` is invalid, `u` has wrong shape, or `u` contains non-finite entries.
 
 ### <a name="val-copulacdf"></a>`copulaCdf`
 
@@ -1076,7 +1076,7 @@ val copulaCdf : copula_t -> Tensor.f64 -> real
 
 `copulaCdf c u` evaluates the copula CDF `C(u)` of `c` at `[0, 1]^d` point `u`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` is invalid, `u` has wrong shape, or `u` contains non-finite entries.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` is invalid, `u` has wrong shape, or `u` contains non-finite entries.
 
 ### <a name="val-samplecopula"></a>`sampleCopula`
 
@@ -1086,7 +1086,7 @@ val sampleCopula : copula_t -> int * Random.gen -> Tensor.f64 * Random.gen
 
 `sampleCopula c (n, g)` draws `n` correlated `[0, 1]^d` vectors of shape `[n, d]` and advances `g`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` is invalid, `n < 0`, or `n` exceeds `maxSamples`.
 
 ### <a name="val-tautotheta"></a>`tauToTheta`
 
@@ -1096,7 +1096,7 @@ val tauToTheta : copula_family * real -> real
 
 `tauToTheta (fam, tau)` converts Kendall's rank correlation `tau` to the canonical dependence parameter of `fam`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `tau` is outside the valid range for `fam`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `tau` is outside the valid range for `fam`.
 
 **Example** `Real.abs (tauToTheta (CopulaClayton, 0.5) - 2.0) < 1.0e~14`
 
@@ -1108,7 +1108,7 @@ val thetaToTau : copula_t -> real
 
 `thetaToTau c` returns the theoretical Kendall's rank correlation `tau` implied by bivariate copula `c` (or `(0, 1)` pair).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `c` has invalid parameters.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `c` has invalid parameters.
 
 **Example** `Real.abs (thetaToTau (Clayton {theta = 2.0}) - 0.5) < 1.0e~14`
 
@@ -1120,7 +1120,7 @@ val fitCopula : copula_family -> Tensor.f64 -> copula_t
 
 `fitCopula fam u` fits copula family `fam` to `[n, d]` uniform or raw sample matrix `u` via pseudo-observations.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `u` is invalid, non-finite, has too few rows, or mismatches `fam`'s dimension.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `u` is invalid, non-finite, has too few rows, or mismatches `fam`'s dimension.
 
 ---
 

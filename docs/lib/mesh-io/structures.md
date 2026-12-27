@@ -18,6 +18,8 @@ the signature names and no others.
 | [`MeshDraco`](str/MeshDraco.md) | :> | [`MESH_DRACO`](sig/MESH_DRACO.md) |  |  | [lib/mesh/io/mesh\_draco.sml](../../../lib/mesh/io/mesh_draco.sml) |
 | [`MeshFormat`](str/MeshFormat.md) | :> | [`MESH_FORMAT`](sig/MESH_FORMAT.md) |  |  | [lib/mesh/io/mesh\_format.sml](../../../lib/mesh/io/mesh_format.sml) |
 | [`MeshGltf`](str/MeshGltf.md) | :> | [`MESH_GLTF`](sig/MESH_GLTF.md) |  |  | [lib/mesh/io/mesh\_gltf.sml](../../../lib/mesh/io/mesh_gltf.sml) |
+| [`MeshIoError`](str/MeshIoError.md) | :> | [`MESH_IO_ERROR`](sig/MESH_IO_ERROR.md) |  |  | [lib/mesh/io/mesh\_io\_error.sml](../../../lib/mesh/io/mesh_io_error.sml) |
+| [`MeshIoLimits`](str/MeshIoLimits.md) | :> | [`MESH_IO_LIMITS`](sig/MESH_IO_LIMITS.md) |  |  | [lib/mesh/io/mesh\_io\_limits.sml](../../../lib/mesh/io/mesh_io_limits.sml) |
 | [`MeshObj`](str/MeshObj.md) | :> | [`MESH_OBJ`](sig/MESH_OBJ.md) |  |  | [lib/mesh/io/mesh\_obj.sml](../../../lib/mesh/io/mesh_obj.sml) |
 | [`MeshOff`](str/MeshOff.md) | :> | [`MESH_OFF`](sig/MESH_OFF.md) |  |  | [lib/mesh/io/mesh\_off.sml](../../../lib/mesh/io/mesh_off.sml) |
 | [`MeshOptCodec`](str/MeshOptCodec.md) | :> | [`MESH_OPT_CODEC`](sig/MESH_OPT_CODEC.md) |  |  | [lib/mesh/io/mesh\_opt\_codec.sml](../../../lib/mesh/io/mesh_opt_codec.sml) |

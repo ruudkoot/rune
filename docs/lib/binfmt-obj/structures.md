@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[\`lib/binfmt/obj\`](README.md)
+[Object Formats, Static Linker, and Binary Inspection](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they

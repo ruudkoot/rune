@@ -8,18 +8,22 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`CONTRACT`](sig/CONTRACT.md) | 20 | 20 | 100% | 13 | 13 |
 | [`CREDIT_CURVE`](sig/CREDIT_CURVE.md) | 17 | 17 | 100% | 14 | 14 |
+| [`FINANCE_ERROR`](sig/FINANCE_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
+| [`FINANCE_LIMITS`](sig/FINANCE_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
+| [`FINANCE_PRETTY`](sig/FINANCE_PRETTY.md) | 14 | 14 | 100% | 12 | 12 |
+| [`FINANCE_REPL`](sig/FINANCE_REPL.md) | 15 | 15 | 100% | 14 | 14 |
 | [`INSTRUMENT`](sig/INSTRUMENT.md) | 22 | 22 | 100% | 7 | 7 |
 | [`LEGAL`](sig/LEGAL.md) | 22 | 22 | 100% | 10 | 10 |
 | [`MARKET`](sig/MARKET.md) | 46 | 46 | 100% | 39 | 39 |
-| [`MONEY`](sig/MONEY.md) | 62 | 62 | 100% | 35 | 35 |
-| [`MONTE_CARLO`](sig/MONTE_CARLO.md) | 20 | 20 | 100% | 11 | 11 |
-| [`PRICING`](sig/PRICING.md) | 23 | 23 | 100% | 13 | 13 |
+| [`MONEY`](sig/MONEY.md) | 61 | 61 | 100% | 35 | 35 |
+| [`MONTE_CARLO`](sig/MONTE_CARLO.md) | 23 | 23 | 100% | 14 | 14 |
+| [`PRICING`](sig/PRICING.md) | 24 | 24 | 100% | 14 | 14 |
 | [`RISK`](sig/RISK.md) | 19 | 19 | 100% | 12 | 12 |
 | [`SYNTHETIC_MARKET`](sig/SYNTHETIC_MARKET.md) | 12 | 12 | 100% | 9 | 9 |
 | [`VOL_SURFACE`](sig/VOL_SURFACE.md) | 29 | 29 | 100% | 22 | 22 |
 | [`XVA`](sig/XVA.md) | 11 | 11 | 100% | 3 | 3 |
 | [`YIELD_CURVE`](sig/YIELD_CURVE.md) | 27 | 27 | 100% | 22 | 22 |
-| **all** | 330 | 330 | 100% | 210 | 210 |
+| **all** | 373 | 373 | 100% | 244 | 244 |
 
 ## Members a signature describes
 
@@ -28,12 +32,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 330 members, of which 330 (100%) are described by a signature.
+17 structures have a page, with 373 members, of which 373 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 17 of them, in [`CONTRACT`](sig/CONTRACT.md) (2), [`CREDIT_CURVE`](sig/CREDIT_CURVE.md) (1), [`INSTRUMENT`](sig/INSTRUMENT.md) (1), [`LEGAL`](sig/LEGAL.md) (1), [`MARKET`](sig/MARKET.md) (1), [`MONEY`](sig/MONEY.md) (4), [`MONTE_CARLO`](sig/MONTE_CARLO.md) (1), [`PRICING`](sig/PRICING.md) (1), [`RISK`](sig/RISK.md) (1), [`SYNTHETIC_MARKET`](sig/SYNTHETIC_MARKET.md) (1), [`VOL_SURFACE`](sig/VOL_SURFACE.md) (1), [`XVA`](sig/XVA.md) (1), [`YIELD_CURVE`](sig/YIELD_CURVE.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`CONTRACT`](sig/CONTRACT.md) (2), [`CREDIT_CURVE`](sig/CREDIT_CURVE.md) (1), [`FINANCE_ERROR`](sig/FINANCE_ERROR.md) (2), [`FINANCE_LIMITS`](sig/FINANCE_LIMITS.md) (1), [`FINANCE_PRETTY`](sig/FINANCE_PRETTY.md) (2), [`INSTRUMENT`](sig/INSTRUMENT.md) (1), [`LEGAL`](sig/LEGAL.md) (1), [`MARKET`](sig/MARKET.md) (1), [`MONEY`](sig/MONEY.md) (4), [`MONTE_CARLO`](sig/MONTE_CARLO.md) (1), [`PRICING`](sig/PRICING.md) (1), [`RISK`](sig/RISK.md) (1), [`SYNTHETIC_MARKET`](sig/SYNTHETIC_MARKET.md) (1), [`VOL_SURFACE`](sig/VOL_SURFACE.md) (1), [`XVA`](sig/XVA.md) (1), [`YIELD_CURVE`](sig/YIELD_CURVE.md) (1).
 
 ---
 

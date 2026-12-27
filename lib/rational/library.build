@@ -1,8 +1,11 @@
 (* Arbitrary-precision exact rational numbers (docs/plans/language/prolog.md,
    M1): canonical reduced fractions over IntInf.int, exact IEEE-754 conversion,
    and continued-fraction rationalization. *)
-exports (signature RATIONAL, structure Rational)
+exports (signature RATIONAL, structure Rational,
+         signature RATIONAL_REPL, structure RationalRepl)
 annotate "demand" in
   rational_sig.sml
   rational.sml
+  rational_repl_sig.sml
+  rational_repl.sml
 end

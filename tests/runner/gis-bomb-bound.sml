@@ -43,7 +43,7 @@ struct
         ^ "1 1)"
       val tinyCoordLim : L.limits = {
         maxCoords = 16, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
-        maxInputBytes = 4096, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 4096, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       val overCoords =
         "LINESTRING ("
@@ -121,7 +121,7 @@ struct
       (* 12 x 12 crossing grid = 144 crossings > tight maxOverlayNodes = 64 *)
       val tightLim : L.limits = {
         maxCoords = 2048, maxRings = 64, maxParts = 64, maxNestingDepth = 16,
-        maxInputBytes = 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       fun mkGrid (isHoriz : bool) =
         let
@@ -185,6 +185,49 @@ struct
       andalso raisesGis ("crs-wkt2-unclosed", [E.InvalidCrs, E.LimitExceeded], fn () => Crs.fromWkt2 unclosedWkt2)
     end
 
+  fun testLimitsB16 () : bool =
+    let
+      val zeroCoords : L.limits = {
+        maxCoords = 0, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+      val negRings : L.limits = {
+        maxCoords = 16, maxRings = ~1, maxParts = 16, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+      val zeroInputBytes : L.limits = {
+        maxCoords = 16, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 0, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+      val negOverlay : L.limits = {
+        maxCoords = 16, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = ~3
+      }
+      val twoPow31 = IntInf.<< (IntInf.fromInt 1, 0w31)
+      val huge32GiB = IntInf.<< (IntInf.fromInt 1, 0w35)
+      val pastUnlimited = IntInf.+ (#maxInputBytes L.unlimited, IntInf.fromInt 1)
+      val () = L.checkInputBytes (L.unlimited, huge32GiB)
+    in
+      IntInf.> (#maxInputBytes L.unlimited, twoPow31)
+      andalso raisesGis ("limits-validate-zero-maxCoords", [E.InvalidConfig], fn () => L.validate zeroCoords)
+      andalso raisesGis ("limits-validate-neg-maxRings", [E.InvalidConfig], fn () => L.validate negRings)
+      andalso raisesGis ("limits-validate-zero-maxInputBytes", [E.InvalidConfig], fn () => L.validate zeroInputBytes)
+      andalso raisesGis ("limits-validate-neg-maxOverlayNodes", [E.InvalidConfig], fn () => L.validate negOverlay)
+      andalso raisesGis ("limits-checkCoords-neg", [E.InvalidInput], fn () => L.checkCoords (L.defaults, ~1))
+      andalso raisesGis ("limits-checkRings-neg", [E.InvalidInput], fn () => L.checkRings (L.defaults, ~5))
+      andalso raisesGis ("limits-checkParts-neg", [E.InvalidInput], fn () => L.checkParts (L.defaults, ~1))
+      andalso raisesGis ("limits-checkDepth-neg", [E.InvalidInput], fn () => L.checkDepth (L.defaults, ~1))
+      andalso raisesGis ("limits-checkInputBytes-neg", [E.InvalidInput],
+        fn () => L.checkInputBytes (L.defaults, IntInf.fromInt ~5))
+      andalso raisesGis ("limits-checkCoords-zero-cap", [E.InvalidConfig], fn () => L.checkCoords (zeroCoords, 1))
+      andalso raisesGis ("limits-checkInputBytes-zero-cap", [E.InvalidConfig],
+        fn () => L.checkInputBytes (zeroInputBytes, IntInf.fromInt 1))
+      andalso raisesGis ("limits-checkCoords-over-strict", [E.LimitExceeded],
+        fn () => L.checkCoords (L.strict, #maxCoords L.strict + 1))
+      andalso raisesGis ("limits-checkInputBytes-over-unlimited", [E.LimitExceeded],
+        fn () => L.checkInputBytes (L.unlimited, pastUnlimited))
+    end
+
   fun main () : unit =
     BombHarness.runSuite {
       suite = "gis-bomb-bound",
@@ -193,7 +236,8 @@ struct
         ("wkb-bombs", testWkbBombs),
         ("dggs-grid-bombs", testDggsGridBombs),
         ("overlay-buffer-nan-bombs", testOverlayBufferNanBombs),
-        ("crs-wkt2-bombs", testCrsWkt2Bombs)
+        ("crs-wkt2-bombs", testCrsWkt2Bombs),
+        ("limits-b16-negative-and-huge", testLimitsB16)
       ]
     }
 end

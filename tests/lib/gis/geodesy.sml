@@ -34,6 +34,9 @@ struct
     in
       check ("WGS84 constants",
         approx (#a w, 6378137.0, 1.0e~12)
+        andalso approx (#invF w, 298.257223563, 1.0e~12)
+        andalso approx (#a D.grs80, 6378137.0, 1.0e~12)
+        andalso approx (#invF D.grs80, 298.257222101, 1.0e~12)
         andalso approx (D.semiMinor w, 6356752.314245179, 1.0e~8)
         andalso approx (D.eccentricitySq w, 0.0066943799901413165, 1.0e~15)
         andalso approx (D.secondEccentricitySq w, 0.006739496742276434, 1.0e~15));

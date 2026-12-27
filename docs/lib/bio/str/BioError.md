@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BIO_ERROR`](../sig/BIO_ERROR.md) |
 | Status | required |
-| Members | 8 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/bio/bio\_error.sml](../../../../lib/bio/bio_error.sml) |
 
@@ -16,16 +16,20 @@
 structure BioError :> BIO_ERROR
 ```
 
+Structured bioinformatics error diagnostics and strict/lenient parsing modes.
+
 ## Members
 
 What each means is on [`BIO_ERROR`](../sig/BIO_ERROR.md); the types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`error_code`](../sig/BIO_ERROR.md#type-error_code) | `kind` |
 | type | [`info`](../sig/BIO_ERROR.md#type-info) | `{code : string, kind : kind, line : int option, message : string, offset : IntInf.int option, source : string option}` |
 | datatype | [`kind`](../sig/BIO_ERROR.md#type-kind) | `Io` &#124; `Format` &#124; `Codec` &#124; `Checksum` &#124; `Coordinate` &#124; `LimitExceeded` &#124; `Alphabet` &#124; `Index` &#124; `ReferenceMismatch` &#124; `InvalidArgument` &#124; `Unsupported` |
 | datatype | [`parse_mode`](../sig/BIO_ERROR.md#type-parse_mode) | `Strict` &#124; `Lenient` |
 | exception | [`BioError`](../sig/BIO_ERROR.md#exn-bioerror) | `of info` |
+| val | [`codeToString`](../sig/BIO_ERROR.md#val-codetostring) | `kind -> string` |
 | val | [`fail`](../sig/BIO_ERROR.md#val-fail) | `info -> 'a` |
 | val | [`format`](../sig/BIO_ERROR.md#val-format) | `info -> string` |
 | val | [`kindName`](../sig/BIO_ERROR.md#val-kindname) | `kind -> string` |

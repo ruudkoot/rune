@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "MESH_CSG": {
+   "doc": "Exact corefinement and mesh-arrangement CSG boolean operations (Zhou/Cherchi/CGAL\nstyle using adaptive-exact `orient3d`, `Rational.t` exact intersection points,\n2D CDT coplanar retriangulation, and generalized winding-number classification),\nwatertight plane slicing/clipping, and optional SDF/voxel CSG for non-manifold soups.\n\n",
+   "page": "sig/MESH_CSG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bool_op",
+     "spec": "datatype bool_op =\n    Union\n  | Intersection\n  | Difference\n  | Xor",
+     "doc": "Boolean set operation on 3D solid regions.\n\n",
+     "page": "sig/MESH_CSG.md#type-bool_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "csg_mode",
+     "spec": "datatype csg_mode =\n    ExactCorefine\n  | VoxelSdf of {resolution : int, dualContour : bool}",
+     "doc": "CSG evaluation backend.\n\n",
+     "page": "sig/MESH_CSG.md#type-csg_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "csg_expr",
+     "spec": "datatype csg_expr =\n    CsgMesh of Mesh.t\n  | CsgTransform of Geom3d.mat4 * csg_expr\n  | CsgOp of bool_op * csg_expr list",
+     "doc": "Composable N-ary CSG expression tree.\n\n",
+     "page": "sig/MESH_CSG.md#type-csg_expr"
+    },
+    {
+     "kind": "type",
+     "name": "corefine_result",
+     "spec": "type corefine_result = {\n  meshA : Mesh.t,\n  meshB : Mesh.t,\n  intersectionPolylines : Geom3d.point3 vector list\n}",
+     "doc": "Result of exact mutual corefinement without discarding patches.\n\n",
+     "page": "sig/MESH_CSG.md#type-corefine_result"
+    },
+    {
+     "kind": "type",
+     "name": "slice_result",
+     "spec": "type slice_result = {\n  front : Mesh.t,\n  back : Mesh.t,\n  sectionContours : Geom3d.point3 vector list\n}",
+     "doc": "Result of exact plane slicing and optional watertight half-space capping.\n\n",
+     "page": "sig/MESH_CSG.md#type-slice_result"
+    },
+    {
+     "kind": "val",
+     "name": "boolean",
+     "spec": "val boolean : {\n  operation : bool_op,\n  mode : csg_mode,\n  limits : MeshLimits.limits\n} -> Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`boolean cfg (a, b)` computes exact or SDF-backed boolean operation `operation` on `(a, b)`, enforcing `limits`.\n\n",
+     "page": "sig/MESH_CSG.md#val-boolean"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`union (a, b)` is `boolean {operation = Union, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`intersect (a, b)` is `boolean {operation = Intersection, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "difference",
+     "spec": "val difference : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`difference (a, b)` is `boolean {operation = Difference, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-difference"
+    },
+    {
+     "kind": "val",
+     "name": "xor",
+     "spec": "val xor : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`xor (a, b)` is `boolean {operation = Xor, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-xor"
+    },
+    {
+     "kind": "val",
+     "name": "corefine",
+     "spec": "val corefine : MeshLimits.limits -> Mesh.t * Mesh.t -> corefine_result",
+     "doc": "`corefine limits (a, b)` mutually subdivides `a` and `b` along their exact intersection curves without discarding triangles.\n\n",
+     "page": "sig/MESH_CSG.md#val-corefine"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : {mode : csg_mode, limits : MeshLimits.limits} -> csg_expr -> Mesh.t",
+     "doc": "`evaluate {mode, limits} expr` evaluates an arbitrary N-ary `csg_expr` tree into a single watertight `Mesh.t`.\n\n",
+     "page": "sig/MESH_CSG.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "slicePlane",
+     "spec": "val slicePlane : Geom3d.plane3 * Mesh.t -> Geom3d.point3 vector list",
+     "doc": "`slicePlane (plane, m)` extracts all closed and open 3D intersection polylines where `plane` cuts `m`.\n\n",
+     "page": "sig/MESH_CSG.md#val-sliceplane"
+    },
+    {
+     "kind": "val",
+     "name": "splitByPlane",
+     "spec": "val splitByPlane : {plane : Geom3d.plane3, cap : bool} -> Mesh.t -> slice_result",
+     "doc": "`splitByPlane {plane, cap} m` splits `m` into front (`signedPlaneDist >= 0`) and back half-spaces, capping cross-sections via earcut when `cap = true`.\n\n",
+     "page": "sig/MESH_CSG.md#val-splitbyplane"
+    },
+    {
+     "kind": "val",
+     "name": "clipPlane",
+     "spec": "val clipPlane : {plane : Geom3d.plane3, cap : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`clipPlane {plane, cap} m` keeps only the front half-space (`signedPlaneDist >= 0`) of `m`, capping the cut when `cap = true`.\n\n",
+     "page": "sig/MESH_CSG.md#val-clipplane"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MeshCsg": "MESH_CSG"
+ }
+}

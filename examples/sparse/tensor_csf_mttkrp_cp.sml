@@ -136,7 +136,7 @@ struct
 
       val tnsPath = OS.Path.concat (dir, "sparse_cp_tensor.tns")
       val () = SparseTns.writeFile (tnsPath, tCsf)
-      val tRt = SparseTns.readFile SparseError.defaultLimits TensorDtype.f64 {shape = NONE} tnsPath
+      val tRt = SparseTns.readFile SparseLimits.default TensorDtype.f64 {shape = NONE} tnsPath
       val () = need (SparseTensor.rank tRt = 3 andalso SparseTensor.shape tRt = shape
                      andalso SparseTensor.nnz tRt = SparseTensor.nnz tCsf,
                      "FROSTT .tns inferred shape & nnz match")

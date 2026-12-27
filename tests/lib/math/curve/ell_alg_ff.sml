@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf math/curve *)
+(* libraries: test/unit rational random math/algebra math/data math/nt math/poly math/padic math/linalg math/realinf math/nf math/curve *)
 (* M23 black-box acceptance tests for lib/math/curve Part 1: Ell. *)
 
 structure EllAlgFfTest =
@@ -214,10 +214,11 @@ struct
       search (0, FF.zero f)
     end
 
-  (* Resolve seadata config if /usr/share/pari/seadata exists, else defaultConfig *)
+  (* Resolve seadata config if /usr/share/pari/seadata exists *)
   val pariDataDir : string = "/usr/share/pari"
   val seaCfgWithData : MathData.config = {dataDir = SOME pariDataDir, budget = MathBudget.default}
-  val seaCfgFallback : MathData.config = {dataDir = SOME "/nonexistent_pari_seadata_dir", budget = MathBudget.default}
+  val seaHookWithData : Ell.sea_hook option = SOME (MathTables.seaHook seaCfgWithData)
+  val seaHookFallback : Ell.sea_hook option = NONE
 
   (* ======================================================================== *)
   (* 1. Generic FieldCtx arithmetic, isogenies, and Weil pairing              *)
@@ -903,10 +904,10 @@ struct
       val ctx1009 = FF.fieldCtx f1009
       val w1009 = modelFfInts (f1009, 0, ~1, 1, ~10, ~20)
       val e1009 = Ell.initFf (f1009, w1009)
-      val card1009 = Ell.cardFf (seaCfgFallback, e1009)
-      val tr1009 = Ell.traceFf (seaCfgFallback, e1009)
-      val cp1009 = Ell.charPolyFf (seaCfgFallback, e1009)
-      val grp1009 = Ell.groupFf (seaCfgFallback, e1009)
+      val card1009 = Ell.cardFf (seaHookFallback, e1009)
+      val tr1009 = Ell.traceFf (seaHookFallback, e1009)
+      val cp1009 = Ell.charPolyFf (seaHookFallback, e1009)
+      val grp1009 = Ell.groupFf (seaHookFallback, e1009)
 
       (* F_{3^4} with exact GP polynomial a^4 + a^3 + a^2 + a + 1 *)
       val f34 = FF.fromPoly (z 3, intVec [1, 1, 1, 1, 1])
@@ -917,8 +918,8 @@ struct
         a4 = g34, a6 = FF.add (f34, FF.mul (f34, g34, g34), FF.one f34)
       }
       val e34 = Ell.initFf (f34, w34)
-      val card34 = Ell.cardFf (seaCfgFallback, e34)
-      val grp34 = Ell.groupFf (seaCfgFallback, e34)
+      val card34 = Ell.cardFf (seaHookFallback, e34)
+      val grp34 = Ell.groupFf (seaHookFallback, e34)
       val gens34 = #gens grp34
       val pt34 = findAffinePointFf (f34, w34)
 
@@ -932,8 +933,8 @@ struct
         a4 = FF.zero f25, a6 = FF.add (f25, g25Cube, FF.one f25)
       }
       val e25 = Ell.initFf (f25, w25)
-      val card25 = Ell.cardFf (seaCfgFallback, e25)
-      val grp25 = Ell.groupFf (seaCfgFallback, e25)
+      val card25 = Ell.cardFf (seaHookFallback, e25)
+      val grp25 = Ell.groupFf (seaHookFallback, e25)
 
       (* F_{2^8} with exact GP polynomial a^8 + a^6 + a^5 + a^4 + a^3 + a + 1 *)
       val f28 = FF.fromPoly (z 2, intVec [1, 1, 0, 1, 1, 1, 1, 0, 1])
@@ -944,15 +945,15 @@ struct
         a4 = FF.mul (f28, g28, g28), a6 = FF.one f28
       }
       val e28 = Ell.initFf (f28, w28)
-      val card28 = Ell.cardFf (seaCfgFallback, e28)
-      val grp28 = Ell.groupFf (seaCfgFallback, e28)
+      val card28 = Ell.cardFf (seaHookFallback, e28)
+      val grp28 = Ell.groupFf (seaHookFallback, e28)
 
       (* F_31 for logFf (non-cyclic Z/12 x Z/3) & Tate pairing *)
       val f31 = FF.init (z 31, 1)
       val ctx31 = FF.fieldCtx f31
       val w31 = modelFfInts (f31, 0, 0, 0, 1, 11)
       val e31 = Ell.initFf (f31, w31)
-      val grp31 = Ell.groupFf (seaCfgFallback, e31)
+      val grp31 = Ell.groupFf (seaHookFallback, e31)
       val wpP = ptFf (f31, 13, 19)
       val wpQ = ptFf (f31, 24, 8)
       val tPQ = Ell.tatePairingFf (e31, wpP, wpQ, z 3)
@@ -964,10 +965,10 @@ struct
       (* logFf test over F_p, F_{3^4}, F_{2^5} *)
       val logBase34 = hd gens34
       val logTarget34 = Ell.mulCtx ctx34 (w34, logBase34, z 17)
-      val logRes34 = Ell.logFf (seaCfgFallback, e34, logTarget34, logBase34, NONE)
+      val logRes34 = Ell.logFf (seaHookFallback, e34, logTarget34, logBase34, NONE)
       val logBase25 = hd (#gens grp25)
       val logTarget25 = Ell.mulCtx ctx25 (w25, logBase25, z 19)
-      val logRes25 = Ell.logFf (seaCfgFallback, e25, logTarget25, logBase25, SOME card25)
+      val logRes25 = Ell.logFf (seaHookFallback, e25, logTarget25, logBase25, SOME card25)
       val logBase31 = List.nth (#gens grp31, 0)
       val logNonMember31 = List.nth (#gens grp31, 1)
 
@@ -980,8 +981,8 @@ struct
       val e11j0 = Ell.initFf (FF.init (z 11, 1), Ell.fromJCtx (FF.fieldCtx (FF.init (z 11, 1))) (FF.zero (FF.init (z 11, 1))))
 
       (* Modular polynomials Phi_2, Phi_3, Phi_5 *)
-      val phi2Fb = Ell.modularEqn (seaCfgFallback, 2)
-      val phi3Fb = Ell.modularEqn (seaCfgFallback, 3)
+      val phi2Fb = Ell.modularEqn (seaHookFallback, 2)
+      val phi3Fb = Ell.modularEqn (seaHookFallback, 3)
       val hasSeaData = MathData.hasPackage (seaCfgWithData, MathData.SeaData)
 
       (* 14a1 and 2-isogenous / 3-isogenous j-invariants *)
@@ -1014,7 +1015,7 @@ struct
       val ctx41 = FF.fieldCtx f41
       val w41 = modelFfInts (f41, 1, 2, 3, 4, 5)
       val e41 = Ell.initFf (f41, w41)
-      val card41Fb = Ell.cardFf (seaCfgFallback, e41)
+      val card41Fb = Ell.cardFf (seaHookFallback, e41)
       val pt41 = findAffinePointFf (f41, w41)
     in
       (* F_1009: ap(11a1, 1009) = -10 => card = 1009 + 1 - (-10) = 1020 *)
@@ -1056,13 +1057,13 @@ struct
       Expect.that ("logFf(F_3^4, 17*G) = SOME 17", logRes34 = SOME (z 17));
       Expect.that ("logFf(F_2^5, 19*G) = SOME 19", logRes25 = SOME (z 19));
       Expect.that ("logFf(F_31, non-member) = NONE",
-        Ell.logFf (seaCfgFallback, e31, logNonMember31, logBase31, SOME (z 12)) = NONE);
+        Ell.logFf (seaHookFallback, e31, logNonMember31, logBase31, SOME (z 12)) = NONE);
       let
         val g1009 = hd (#gens grp1009)
         val p1009 = Ell.mulCtx ctx1009 (w1009, g1009, z 123)
       in
         Expect.that ("logFf(F_1009, 123*G) = SOME 123",
-          Ell.logFf (seaCfgFallback, e1009, p1009, g1009, NONE) = SOME (z 123))
+          Ell.logFf (seaHookFallback, e1009, p1009, g1009, NONE) = SOME (z 123))
       end;
 
       (* Supersingular tests *)
@@ -1124,8 +1125,8 @@ struct
       Expect.that ("SEA p41 (#E)*pt41 = Inf", ptEq ctx41 (Ell.mulCtx ctx41 (w41, pt41, card41Fb), Ell.Inf));
       if hasSeaData then
         let
-          val card41Sea = Ell.cardFf (seaCfgWithData, e41)
-          val phi2Sea = Ell.modularEqn (seaCfgWithData, 2)
+          val card41Sea = Ell.cardFf (seaHookWithData, e41)
+          val phi2Sea = Ell.modularEqn (seaHookWithData, 2)
         in
           Expect.eq IntInf.toString ("SEA p41 seadata matches fallback", card41Fb, fn () => card41Sea);
           Expect.eq Int.toString ("Phi_2 seadata len", Vector.length phi2Fb, fn () => Vector.length phi2Sea)

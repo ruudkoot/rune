@@ -1,14 +1,16 @@
 (* Rigorous real and complex special mathematical functions on `RealBall.t` and
    `ComplexBall.t` with mathematically proven truncation and asymptotic bounds.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics
+
+   Equivalents: FLINT `arb_hypgeom`, `acb_hypgeom`, `acb_modular`, `acb_elliptic`; mpmath. *)
 signature SPECIAL_BALL =
 sig
   (* ---- Bernoulli, Gamma, Beta and combinatorial functions ---- *)
 
   (* `bernoulliRat n` computes the exact `n`-th Bernoulli number `B_n` (`B_1 = -1/2`).
 
-     Raises: `Domain` if `n < 0`.
+     Raises: `MathError.Error` with `Domain` if `n < 0`, or `Budget` if `n` exceeds budget.
 
      Example: `Rational.toString (bernoulliRat 2) = "1/6"` *)
   val bernoulliRat : int -> Rational.t

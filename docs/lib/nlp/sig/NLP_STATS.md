@@ -1,6 +1,6 @@
 # signature NLP_STATS
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_STATS**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_STATS**
 
 |  |  |
 | --- | --- |
@@ -40,11 +40,11 @@ sig
     | <a href="#con-l2">L2</a>
     | <a href="#con-none">None</a>
   type <a href="#type-csr_matrix">csr_matrix</a> = {
-    <a href="#fld-csr_matrix.numrows">numRows</a> : int,
-    <a href="#fld-csr_matrix.numcols">numCols</a> : int,
-    <a href="#fld-csr_matrix.indptr">indptr</a> : int vector,
-    <a href="#fld-csr_matrix.indices">indices</a> : int vector,
-    <a href="#fld-csr_matrix.data">data</a> : real vector
+    <a href="#fld-csr_matrix.rows">rows</a> : int,
+    <a href="#fld-csr_matrix.cols">cols</a> : int,
+    <a href="#fld-csr_matrix.rowptr">rowPtr</a> : int vector,
+    <a href="#fld-csr_matrix.colidx">colIdx</a> : int vector,
+    <a href="#fld-csr_matrix.values">values</a> : RealVector.vector
   }
   type <a href="#type-tfidf_options">tfidf_options</a> = {
     <a href="#fld-tfidf_options.vocab">vocab</a> : vocab_options,
@@ -145,23 +145,23 @@ Normalization mode applied to each TF-IDF document row.
 
 ```sml
 type csr_matrix = {
-  numRows : int,
-  numCols : int,
-  indptr : int vector,
-  indices : int vector,
-  data : real vector
+  rows : int,
+  cols : int,
+  rowPtr : int vector,
+  colIdx : int vector,
+  values : RealVector.vector
 }
 ```
 
-Compressed Sparse Row (CSR) real matrix with sorted column indices per row.
+Compressed Sparse Row (CSR) real matrix matching SparseMat.fromCsrReal with sorted column indices per row.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-csr_matrix.numrows"></a>`numRows` | `int` |  |
-| <a name="fld-csr_matrix.numcols"></a>`numCols` | `int` |  |
-| <a name="fld-csr_matrix.indptr"></a>`indptr` | `int vector` |  |
-| <a name="fld-csr_matrix.indices"></a>`indices` | `int vector` |  |
-| <a name="fld-csr_matrix.data"></a>`data` | `real vector` |  |
+| <a name="fld-csr_matrix.rows"></a>`rows` | `int` |  |
+| <a name="fld-csr_matrix.cols"></a>`cols` | `int` |  |
+| <a name="fld-csr_matrix.rowptr"></a>`rowPtr` | `int vector` |  |
+| <a name="fld-csr_matrix.colidx"></a>`colIdx` | `int vector` |  |
+| <a name="fld-csr_matrix.values"></a>`values` | `RealVector.vector` |  |
 
 ### <a name="type-tfidf_options"></a>`tfidf_options`
 
@@ -390,7 +390,7 @@ val transformTfidf : tfidf_model -> string list list -> csr_matrix
 
 `transformTfidf model docs` encodes `docs` as a sparse CSR TF-IDF matrix using `model`.
 
-**Example** `#numCols (NlpStats.transformTfidf (NlpStats.fitTfidf NlpStats.defaultTfidfOptions [["a", "b"]]) [["a"]]) = 2`
+**Example** `#cols (NlpStats.transformTfidf (NlpStats.fitTfidf NlpStats.defaultTfidfOptions [["a", "b"]]) [["a"]]) = 2`
 
 ### <a name="val-fittransformtfidf"></a>`fitTransformTfidf`
 
@@ -424,7 +424,7 @@ val csrRow : csr_matrix * int -> (int * real) list
 
 `csrRow (m, rowIdx)` returns the sorted `(colIdx, value)` entries of row `rowIdx` in `m`.
 
-**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `rowIdx < 0` or `rowIdx >= #numRows m`.
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `rowIdx < 0` or `rowIdx >= #rows m`.
 
 ### <a name="val-csrtodense"></a>`csrToDense`
 

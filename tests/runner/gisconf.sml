@@ -50,7 +50,7 @@ struct
   fun writeText (p, s) = FileIo.writeText (p, s)
 
   fun approx (a : real, b : real, eps : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (a : real, b : real, relEps : real, absEps : real) : bool =
     Real.isFinite a andalso Real.isFinite b
@@ -64,8 +64,7 @@ struct
       Real.abs d1 <= eps
     end
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun jsonIntVal (Json.Number s) = Int.fromString s
     | jsonIntVal _ = NONE
@@ -116,13 +115,8 @@ struct
       (OS.Process.isSuccess st, out, err)
     end
 
-  fun whichTool (dir : string, name : string) : string option =
-    let
-      val (ok, out, _) = runShellCapture (dir, "which_" ^ name, "command -v " ^ shQuote name)
-      val t = trim out
-    in
-      if ok andalso t <> "" then SOME t else NONE
-    end
+  fun whichTool (_ : string, name : string) : string option =
+    ConfHarness.whichTool name
 
   fun checkPythonPkg (dir : string, pyBin : string, pkg : string) : bool =
     let
@@ -782,7 +776,7 @@ struct
       val mmdbOk = cityIsAms cV4 andalso cityIsAms cV4Mapped andalso cityIsAms cV4Compat andalso cityIsAms cV6
 
       (* 6. GeoNetwork / GeoRoute / GeoMapMatch *)
-      val net = GeoNetwork.fromOsmFile (Osm.OsmXml, fixturePath "osm_sample.osm")
+      val net = GeoNetworkIo.fromOsmFile (Osm.OsmXml, fixturePath "osm_sample.osm")
       val nWest = #node (Option.valOf (GeoNetwork.nearestNode (net, G.xy (0.00, 0.01))))
       val nNorth = #node (Option.valOf (GeoNetwork.nearestNode (net, G.xy (0.01, 0.02))))
       val rStrict = GeoRoute.routeNodes net GeoRoute.defaultOptions (nWest, nNorth)
@@ -792,7 +786,7 @@ struct
       }
       val rFree = GeoRoute.routeNodes net optsNoRestr (nWest, nNorth)
       val gpxTrace = Gpx.parseFile (fixturePath "network_trace.gpx")
-      val mmRes = GeoMapMatch.matchGpx net GeoMapMatch.defaultOptions gpxTrace
+      val mmRes = GeoMapMatchIo.matchGpx net GeoMapMatch.defaultOptions gpxTrace
       val netOk =
         (case (rStrict, rFree) of
            (SOME rs, SOME rf) => #distanceMeters rs > #distanceMeters rf
@@ -1139,7 +1133,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
@@ -1164,11 +1158,7 @@ struct
       else
         ConfHarness.withTempDir "gisconf" (fn dir =>
           let
-            val maxPrint =
-              if List.exists (fn a => a = "--max-print" orelse String.isPrefix "--max-print=" a) args
-              then #maxPrint opts
-              else 30
-            val tally = ConfHarness.newTally {suite = "gisconf", maxPrint = maxPrint}
+            val tally = ConfHarness.newTally {suite = "gisconf", maxPrint = #maxPrint opts}
             val reqSkips = ref 0
             val verbose = #verbose opts
 

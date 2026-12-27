@@ -67,24 +67,7 @@ struct
   fun normalizeAxes (ctx : string, rk : int, axesOpt : int list option) : int list =
     case axesOpt of
       NONE => List.tabulate (rk, fn i => i)
-    | SOME axs =>
-        let
-          val seen = Array.array (rk, false)
-          fun step ax =
-            let
-              val a = if ax < 0 then rk + ax else ax
-            in
-              if a < 0 orelse a >= rk then
-                FftError.fail (FftError.InvalidAxis, ctx,
-                  "axis " ^ Int.toString ax ^ " is out of bounds for rank " ^ Int.toString rk)
-              else if Array.sub (seen, a) then
-                FftError.fail (FftError.InvalidAxis, ctx,
-                  "duplicate axis " ^ Int.toString ax ^ " in axis list")
-              else (Array.update (seen, a, true); a)
-            end
-        in
-          List.map step axs
-        end
+    | SOME axs => FftUtil.normalizeAxesList (ctx, rk, axs)
 
   fun computeStrides (shp : int list) : int vector =
     let
@@ -98,24 +81,8 @@ struct
       Array.vector arr
     end
 
-  fun replaceAt (xs : 'a list, idx : int, v : 'a) : 'a list =
-    let
-      fun lp ([], _, acc) = List.rev acc
-        | lp (y :: ys, i, acc) = lp (ys, i + 1, (if i = idx then v else y) :: acc)
-    in
-      lp (xs, 0, [])
-    end
-
-  fun splitShapeAround (shp : int list, ax : int) : int * int * int =
-    let
-      fun lp ([], _, outer, mid, inner) = (outer, mid, inner)
-        | lp (d :: ds, i, outer, mid, inner) =
-            if i < ax then lp (ds, i + 1, outer * d, mid, inner)
-            else if i = ax then lp (ds, i + 1, outer, d, inner)
-            else lp (ds, i + 1, outer, mid, inner * d)
-    in
-      lp (shp, 0, 1, 1, 1)
-    end
+  val replaceAt = FftUtil.replaceAt
+  val splitShapeAround = FftUtil.splitShapeAround
 
   fun copyRealsFromVec (src : RealVector.vector, srcOff : int,
                         dst : RealArray.array, dstOff : int, count : int) : unit =

@@ -2,7 +2,7 @@
    substitution, differential operators (`diffop`), and multivariate integer
    factorization.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `substvec`, `diffop`, `variables`, `factor`
    (multivariate); FLINT `fmpz_mpoly.h`, `fmpq_mpoly.h`; SageMath

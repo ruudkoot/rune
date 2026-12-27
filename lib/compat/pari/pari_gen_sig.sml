@@ -5,7 +5,7 @@
    `lib/compat/*`. Wave-C domain constructors (`Nf`, `Ell`, `ModForm`, ...)
    are wired when those upper-domain libraries are integrated.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `GEN`, `t_INT`..`t_MAP`, `type`, `default`. *)
 signature PARI_GEN =

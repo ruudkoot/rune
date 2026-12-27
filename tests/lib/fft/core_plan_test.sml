@@ -4,6 +4,7 @@
 structure FftCorePlanTests =
 struct
   structure E = FftError
+  structure L = FftLimits
   structure B = FftBackend
   structure P = FftPlan
   structure F = Fft
@@ -182,6 +183,37 @@ struct
         andalso #maxRank strLim < #maxRank defLim);
       expectFftErr ("E.fail raises FftError", E.InvalidArgument,
         fn () => E.fail (E.InvalidArgument, "test", "bad"));
+      Expect.raises ("FftError.Error catches E.fail",
+        fn E.Error {code = E.InvalidArgument, ...} => true | _ => false,
+        fn () => E.fail (E.InvalidArgument, "test", "bad"));
+      let
+        val lDef = L.default
+        val lStr = L.strict
+        val lUnl = L.unlimited
+        val badLims : L.t list = [
+          {maxElements = IntInf.fromInt 0, maxPlanBytes = IntInf.fromInt 1, maxRank = 1, maxNufftGrid = IntInf.fromInt 1, maxSegments = 1, maxWaveletLevel = 1},
+          {maxElements = IntInf.fromInt 1, maxPlanBytes = IntInf.fromInt ~1, maxRank = 1, maxNufftGrid = IntInf.fromInt 1, maxSegments = 1, maxWaveletLevel = 1},
+          {maxElements = IntInf.fromInt 1, maxPlanBytes = IntInf.fromInt 1, maxRank = 0, maxNufftGrid = IntInf.fromInt 1, maxSegments = 1, maxWaveletLevel = 1},
+          {maxElements = IntInf.fromInt 1, maxPlanBytes = IntInf.fromInt 1, maxRank = 1, maxNufftGrid = IntInf.fromInt 0, maxSegments = 1, maxWaveletLevel = 1},
+          {maxElements = IntInf.fromInt 1, maxPlanBytes = IntInf.fromInt 1, maxRank = 1, maxNufftGrid = IntInf.fromInt 1, maxSegments = ~1, maxWaveletLevel = 1},
+          {maxElements = IntInf.fromInt 1, maxPlanBytes = IntInf.fromInt 1, maxRank = 1, maxNufftGrid = IntInf.fromInt 1, maxSegments = 1, maxWaveletLevel = 0}
+        ]
+      in
+        L.validate lDef;
+        L.validate lStr;
+        L.validate lUnl;
+        check ("FftLimits ordering unlimited >= default >= strict > 0",
+          IntInf.> (#maxElements lUnl, #maxElements lDef)
+          andalso IntInf.> (#maxElements lDef, #maxElements lStr)
+          andalso IntInf.> (#maxElements lStr, IntInf.fromInt 0)
+          andalso IntInf.> (#maxPlanBytes lUnl, #maxPlanBytes lDef)
+          andalso IntInf.> (#maxPlanBytes lDef, #maxPlanBytes lStr)
+          andalso #maxRank lUnl >= #maxRank lDef andalso #maxRank lDef >= #maxRank lStr);
+        List.app (fn bl =>
+          Expect.raises ("FftLimits.validate rejects non-positive",
+            fn E.Error {code = E.InvalidArgument, ...} => true | _ => false,
+            fn () => L.validate bl)) badLims
+      end;
       check ("FftBackend minSize gating & withBackend restore",
         origName = "pure-sml"
         andalso restoredName = origName

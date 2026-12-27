@@ -34,7 +34,7 @@ sig
     taxa : string vector,
     trees : tree list,
     characters : BioMsa.msa option,
-    distances : {labels : string vector, matrix : LinAlg.mat} option
+    distances : {labels : string vector, matrix : Tensor.f64} option
   }
 
   (* Bipartition / clade split over a canonical leaf ordering. *)
@@ -106,7 +106,7 @@ sig
   val patristicDistance : tree * string * string -> real
 
   (* `patristicMatrix t` computes the full symmetric pairwise patristic distance matrix over `leafNames t`. *)
-  val patristicMatrix : tree -> {labels : string vector, matrix : LinAlg.mat}
+  val patristicMatrix : tree -> {labels : string vector, matrix : Tensor.f64}
 
   (* `rerootOutgroup (t, outgroupLeaf)` reroots `t` on the branch leading to `outgroupLeaf`. *)
   val rerootOutgroup : tree * string -> tree

@@ -1,7 +1,7 @@
 (* String distance metrics, edit alignment, n-gram similarity, and phonetic
    encodings for `lib/nlp`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_ERROR`, `HUNSPELL`, `SPELLCHECK` *)
 signature NLP_SIMILARITY =

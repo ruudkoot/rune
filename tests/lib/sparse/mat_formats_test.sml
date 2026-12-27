@@ -5,6 +5,7 @@
 structure SparseMatFormatsTests =
 struct
   structure E = SparseError
+  structure SL = SparseLimits
   structure D = TensorDtype
   structure T = Tensor
   structure DT = DynTensor
@@ -17,7 +18,7 @@ struct
 
   fun expectSparseErr (label : string, expected : E.error_code, f : unit -> 'a) : unit =
     Expect.raises (label,
-      fn E.SparseError {code, ...} => code = expected | _ => false,
+      fn E.Error {code, ...} => code = expected | _ => false,
       f)
 
   fun r32 (x : real) : Real32.real = Real32.fromLarge IEEEReal.TO_NEAREST x
@@ -56,7 +57,7 @@ struct
         toString = Int.toString
       }
     in
-      D.field ("GF(7)", {
+      D.exactField ("GF(7)", {
         ring = rops,
         div = fn (a, b) => norm (a * inv b),
         inv = inv,
@@ -69,7 +70,7 @@ struct
     let
       fun norm x = let val r = x mod 6 in if r < 0 then r + 6 else r end
     in
-      D.ring ("Z/6Z", {
+      D.exactRing ("Z/6Z", {
         zero = 0, one = 1,
         add = fn (a, b) => norm (a + b),
         sub = fn (a, b) => norm (a - b),
@@ -89,34 +90,55 @@ struct
         E.ConvergenceFailure, E.PatternMismatch, E.LimitExceeded,
         E.FillLimitExceeded, E.UnsupportedOperation
       ]
-      val names = List.map E.codeName allCodes
+      val names = List.map E.codeToString allCodes
       fun allDistinct [] = true
         | allDistinct (x :: xs) = not (List.exists (fn y => y = x) xs) andalso allDistinct xs
-      val defLim = E.defaultLimits
-      val strLim = E.strictLimits
+      val defLim = SL.default
+      val strLim = SL.strict
+      val unlLim = SL.unlimited
+      val badLims : SL.t list = [
+        {maxDim = 0, maxNnz = 1, maxFactorNnz = 1, maxDenseBytes = IntInf.fromInt 1, maxFormatBytes = IntInf.fromInt 1, maxTensorRank = 1, maxBlockSize = 1},
+        {maxDim = 1, maxNnz = ~1, maxFactorNnz = 1, maxDenseBytes = IntInf.fromInt 1, maxFormatBytes = IntInf.fromInt 1, maxTensorRank = 1, maxBlockSize = 1},
+        {maxDim = 1, maxNnz = 1, maxFactorNnz = 0, maxDenseBytes = IntInf.fromInt 1, maxFormatBytes = IntInf.fromInt 1, maxTensorRank = 1, maxBlockSize = 1},
+        {maxDim = 1, maxNnz = 1, maxFactorNnz = 1, maxDenseBytes = IntInf.fromInt 0, maxFormatBytes = IntInf.fromInt 1, maxTensorRank = 1, maxBlockSize = 1},
+        {maxDim = 1, maxNnz = 1, maxFactorNnz = 1, maxDenseBytes = IntInf.fromInt 1, maxFormatBytes = IntInf.fromInt ~5, maxTensorRank = 1, maxBlockSize = 1},
+        {maxDim = 1, maxNnz = 1, maxFactorNnz = 1, maxDenseBytes = IntInf.fromInt 1, maxFormatBytes = IntInf.fromInt 1, maxTensorRank = 0, maxBlockSize = 1},
+        {maxDim = 1, maxNnz = 1, maxFactorNnz = 1, maxDenseBytes = IntInf.fromInt 1, maxFormatBytes = IntInf.fromInt 1, maxTensorRank = 1, maxBlockSize = ~1}
+      ]
     in
       Expect.eq Int.toString ("17 error_code variants", 17, fn () => List.length allCodes);
-      check ("codeName non-empty and distinct",
+      check ("codeToString non-empty and distinct",
         List.all (fn s => String.size s > 0) names andalso allDistinct names);
       List.app (fn c =>
         let
-          val nm = E.codeName c
+          val nm = E.codeToString c
           val msg = "test-" ^ nm
         in
           Expect.eq (fn s => s) ("format " ^ nm, "[" ^ nm ^ "] " ^ msg,
             fn () => E.format {code = c, message = msg});
-          expectSparseErr ("fail raises " ^ nm, c, fn () => E.fail c msg)
+          expectSparseErr ("fail raises " ^ nm, c, fn () => E.fail (c, msg));
+          Expect.raises ("SparseError alias matches " ^ nm,
+            fn E.SparseError {code, ...} => code = c | _ => false,
+            fn () => E.fail (c, msg))
         end) allCodes;
-      check ("defaultLimits >= strictLimits",
-        #maxDim defLim >= #maxDim strLim
-        andalso #maxNnz defLim >= #maxNnz strLim
-        andalso #maxFactorNnz defLim >= #maxFactorNnz strLim
+      check ("SparseLimits.default >= strict and unlimited >= default",
+        #maxDim unlLim >= #maxDim defLim andalso #maxDim defLim >= #maxDim strLim
+        andalso #maxNnz unlLim >= #maxNnz defLim andalso #maxNnz defLim >= #maxNnz strLim
+        andalso #maxFactorNnz unlLim >= #maxFactorNnz defLim andalso #maxFactorNnz defLim >= #maxFactorNnz strLim
+        andalso IntInf.>= (#maxDenseBytes unlLim, #maxDenseBytes defLim)
         andalso IntInf.>= (#maxDenseBytes defLim, #maxDenseBytes strLim)
+        andalso IntInf.>= (#maxFormatBytes unlLim, #maxFormatBytes defLim)
         andalso IntInf.>= (#maxFormatBytes defLim, #maxFormatBytes strLim)
-        andalso #maxTensorRank defLim >= #maxTensorRank strLim
-        andalso #maxBlockSize defLim >= #maxBlockSize strLim
+        andalso #maxTensorRank unlLim >= #maxTensorRank defLim andalso #maxTensorRank defLim >= #maxTensorRank strLim
+        andalso #maxBlockSize unlLim >= #maxBlockSize defLim andalso #maxBlockSize defLim >= #maxBlockSize strLim
         andalso #maxDim strLim > 0
-        andalso #maxNnz strLim > 0)
+        andalso #maxNnz strLim > 0);
+      SL.validate defLim;
+      SL.validate strLim;
+      SL.validate unlLim;
+      List.app (fn bl =>
+        expectSparseErr ("SparseLimits.validate rejects non-positive bound", E.InvalidOption,
+          fn () => SL.validate bl)) badLims
     end
 
   fun testAllSixFormatsRoundTrip () =
@@ -501,7 +523,7 @@ struct
       })
       val mBoxedReal = SM.fromTriplets boxedRealDt {rows = 2, cols = 2, entries = [(0, 0, 7.0)]}
 
-      val tightLim : E.limits = {
+      val tightLim : SL.t = {
         maxDim = 4,
         maxNnz = 2,
         maxFactorNnz = 2,

@@ -1,5 +1,5 @@
 (* ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over
-   `lib/json` and `lib/tensor/io` with pre-allocation `StatsError.limits`
+   `lib/json` and `lib/tensor/io` with pre-allocation `StatsLimits.t`
    enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).
 
    Implements: STATS_ARVIZ_JSON *)
@@ -267,7 +267,7 @@ struct
 
   (* ---- Bounded JSON Parsing & Pre-Allocation Shape Verification ---- *)
 
-  fun jsonConfigFor (lim : StatsError.limits, byteLen : int) : JsonConfig.config =
+  fun jsonConfigFor (lim : StatsLimits.t, byteLen : int) : JsonConfig.config =
     let
       val jlim : JsonConfig.limits = {
         maxDepth = SOME (#maxJsonDepth lim),
@@ -282,7 +282,7 @@ struct
       JsonConfig.withLimits jlim JsonConfig.default
     end
 
-  fun inferAndCheckShape (lim : StatsError.limits, name : string, v : Json.value) : int list * int =
+  fun inferAndCheckShape (lim : StatsLimits.t, name : string, v : Json.value) : int list * int =
     let
       fun inferDepth (cur : Json.value, depth : int) : int list =
         if depth > 8 then
@@ -339,7 +339,7 @@ struct
       (sh, IntInf.toInt prodInf)
     end
 
-  fun decodeF64Array (lim : StatsError.limits, name : string, v : Json.value) : Tensor.f64 =
+  fun decodeF64Array (lim : StatsLimits.t, name : string, v : Json.value) : Tensor.f64 =
     let
       val (sh, total) = inferAndCheckShape (lim, name, v)
       val arr = RealArray.array (total, 0.0)
@@ -362,7 +362,7 @@ struct
       Tensor.fromRealVector (sh, RealArray.vector arr)
     end
 
-  fun decodeI64Array (lim : StatsError.limits, name : string, v : Json.value) : Tensor.i64 =
+  fun decodeI64Array (lim : StatsLimits.t, name : string, v : Json.value) : Tensor.i64 =
     let
       val (sh, total) = inferAndCheckShape (lim, name, v)
       val arr = Array.array (total, Int64.fromInt 0)
@@ -386,7 +386,7 @@ struct
       Tensor.fromVector TensorDtype.i64 (sh, Array.vector arr)
     end
 
-  fun decodeBoolArray (lim : StatsError.limits, name : string, v : Json.value) : Tensor.mask =
+  fun decodeBoolArray (lim : StatsLimits.t, name : string, v : Json.value) : Tensor.mask =
     let
       val (sh, total) = inferAndCheckShape (lim, name, v)
       val arr = Array.array (total, false)
@@ -425,7 +425,7 @@ struct
              (* Also support compact group object mapping variable names directly to nested arrays *)
              List.filter (fn (k, _) => k <> "attrs" andalso k <> "dims" andalso k <> "coords") members)
 
-  fun decode (lim : StatsError.limits) (jsonStr : string) : Mcmc.inference_data =
+  fun decode (lim : StatsLimits.t) (jsonStr : string) : Mcmc.inference_data =
     let
       val byteLen = String.size jsonStr
       val () =
@@ -532,7 +532,7 @@ struct
       idata
     end
 
-  fun readFile (lim : StatsError.limits) (path : string) : Mcmc.inference_data =
+  fun readFile (lim : StatsLimits.t) (path : string) : Mcmc.inference_data =
     let
       val text =
         FileIo.readTextBounded (#maxBytes lim, path)
@@ -547,7 +547,7 @@ struct
 
   (* ---- `.npz` + JSON Metadata Interchange ---- *)
 
-  fun makeTensorLimits (lim : StatsError.limits) : TensorError.limits =
+  fun makeTensorLimits (lim : StatsLimits.t) : TensorError.limits =
     let
       val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 64,
         IntInf.min (IntInf.fromInt 67108864, #maxBytes lim)))
@@ -640,7 +640,7 @@ struct
       {json = metaStr, npz = npzBytes}
     end
 
-  fun decodeFromMetaAndTensors (lim : StatsError.limits, metaOpt : Json.value option,
+  fun decodeFromMetaAndTensors (lim : StatsLimits.t, metaOpt : Json.value option,
                                 tensors : (string * DynTensor.t) list) : Mcmc.inference_data =
     let
       val () =
@@ -872,7 +872,7 @@ struct
       idata
     end
 
-  fun parseMetaJson (lim : StatsError.limits, jsonStr : string) : Json.value =
+  fun parseMetaJson (lim : StatsLimits.t, jsonStr : string) : Json.value =
     let
       val byteLen = String.size jsonStr
       val () =
@@ -905,7 +905,7 @@ struct
       meta
     end
 
-  fun decodeNpz (lim : StatsError.limits) ({json : string, npz : Word8Vector.vector}) : Mcmc.inference_data =
+  fun decodeNpz (lim : StatsLimits.t) ({json : string, npz : Word8Vector.vector}) : Mcmc.inference_data =
     let
       val meta = parseMetaJson (lim, json)
       val () =
@@ -922,7 +922,7 @@ struct
       decodeFromMetaAndTensors (lim, SOME meta, tensors)
     end
 
-  fun readNpzFiles (lim : StatsError.limits) ({jsonPath : string, npzPath : string}) : Mcmc.inference_data =
+  fun readNpzFiles (lim : StatsLimits.t) ({jsonPath : string, npzPath : string}) : Mcmc.inference_data =
     let
       val jsonText =
         FileIo.readTextBounded (#maxBytes lim, jsonPath)
@@ -958,7 +958,7 @@ struct
         else StatsError.fail (StatsError.InvalidFormat, message)
     end
 
-  fun decodeArchive (lim : StatsError.limits) (bytes : Word8Vector.vector) : Mcmc.inference_data =
+  fun decodeArchive (lim : StatsLimits.t) (bytes : Word8Vector.vector) : Mcmc.inference_data =
     let
       val () =
         if IntInf.> (IntInf.fromInt (Word8Vector.length bytes), #maxBytes lim) then
@@ -988,7 +988,7 @@ struct
       decodeFromMetaAndTensors (lim, metaOpt, tensors)
     end
 
-  fun readArchiveFile (lim : StatsError.limits) (path : string) : Mcmc.inference_data =
+  fun readArchiveFile (lim : StatsLimits.t) (path : string) : Mcmc.inference_data =
     let
       val bytes =
         FileIo.readBytesBounded (#maxBytes lim, path)

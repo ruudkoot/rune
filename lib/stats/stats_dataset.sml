@@ -34,7 +34,7 @@ struct
     residualSd : real
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
 
   fun checkPosInt (name : string, n : int, cap : int) : unit =
     if n <= 0 then
@@ -67,7 +67,6 @@ struct
 
   fun drawStdNormal (g : Random.gen) : real * Random.gen =
     Dist.sample (Dist.Normal {mu = 0.0, sigma = 1.0}) g
-    handle Dist.DomainError m => StatsError.fail (StatsError.InvalidDistribution, m)
 
   fun polyDesign (xs : real list, deg : int) : Tensor.f64 =
     let
@@ -941,7 +940,6 @@ struct
               val (k, g') = Dist.sampleDiscrete (Dist.NegativeBinomial {r = r, p = p}) g
             in (Real.fromInt k, g') end
         | _ => (eta, g))
-        handle Dist.DomainError m => StatsError.fail (StatsError.InvalidDistribution, m)
 
       fun genRows (i, g) =
         if i >= nSamples then g

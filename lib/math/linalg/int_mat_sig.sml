@@ -3,7 +3,7 @@
    images, linear solving, permanents, characteristic/minimal polynomials,
    Frobenius normal form, and `matrixqz`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `Mat`, `matid`, `matsize`, `mattranspose`, `matconcat`,
    `matdiagonal`, `matisdiagonal`, `matmuldiagonal`, `matmultodiagonal`,

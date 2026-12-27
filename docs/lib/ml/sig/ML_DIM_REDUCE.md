@@ -1,6 +1,6 @@
 # signature ML_DIM_REDUCE
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_DIM_REDUCE**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_DIM_REDUCE**
 
 |  |  |
 | --- | --- |
@@ -27,7 +27,7 @@ Truncated SVD, Kernel PCA, NMF (MU and HALS CD), FastICA, Factor Analysis,
 Dictionary Learning, Sparse Coder, MDS (Classical and SMACOF), Isomap, LLE,
 Spectral Embedding, t-SNE (Exact and Barnes-Hut), and UMAP.
 
-External equivalents: `scikit-learn` (sklearn.decomposition,
+**Equivalents** `scikit-learn` (sklearn.decomposition,
 sklearn.manifold), `umap-learn`, R `prcomp`/`NMF`/`fastICA`/`Rtsne`,
 Julia MultivariateStats.jl/ManifoldLearning.jl, Rust `linfa-reduction`.
 

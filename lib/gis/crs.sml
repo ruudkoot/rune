@@ -959,7 +959,7 @@ struct
   fun tokenizeWkt src =
     let
       val n = String.size src
-      val _ = L.checkInputBytes (L.defaults, n)
+      val _ = L.checkInputBytes (L.defaults, IntInf.fromInt n)
       fun sub i = String.sub (src, i)
       fun skipWs i =
         if i < n andalso Ascii.isSpace (sub i) then skipWs (i + 1) else i
@@ -1930,7 +1930,7 @@ struct
 
   fun fromProjString src =
     let
-      val _ = L.checkInputBytes (L.defaults, String.size src)
+      val _ = L.checkInputBytes (L.defaults, IntInf.fromInt (String.size src))
       val trimmed = Ascii.trim src
       val _ = if trimmed = "" then failCrs "empty PROJ string" else ()
       val toks = String.tokens Ascii.isSpace trimmed

@@ -32,60 +32,21 @@ struct
       = sum_q (pi * wt_q * cos(theta_q)) * psi(sin theta_q) * cos(xi * sin theta_q). *)
   val (glSinNodes, glTrigWeights) : RealVector.vector * RealVector.vector =
     let
-      val n = 32
-      val m = n div 2
-      val nodes = RealArray.array (n, 0.0)
-      val weights = RealArray.array (n, 0.0)
-      fun evalP (x : real) : real * real =
+      val {nodes = glX, weights = glW} = Integrate.gaussLegendre 32
+      val n = RealVector.length glX
+      val halfPi = 0.5 * Math.pi
+      val sinNodes = RealVector.tabulate (n, fn q =>
+        let val t = 0.5 * (1.0 + RealVector.sub (glX, q))
+        in Math.sin (halfPi * t) end)
+      val trigWeights = RealVector.tabulate (n, fn q =>
         let
-          fun lp (k, p0, p1) =
-            if k > n then (p1, p0)
-            else
-              let
-                val kf = Real.fromInt k
-                val pk = ((2.0 * kf - 1.0) * x * p1 - (kf - 1.0) * p0) / kf
-              in
-                lp (k + 1, p1, pk)
-              end
-          val (pn, pn1) = lp (2, 1.0, x)
-          val dpn = Real.fromInt n * (x * pn - pn1) / (x * x - 1.0)
+          val t = 0.5 * (1.0 + RealVector.sub (glX, q))
+          val wt = 0.5 * RealVector.sub (glW, q)
         in
-          (pn, dpn)
-        end
-      fun solveRoot (i : int) : unit =
-        if i >= m then ()
-        else
-          let
-            val z0 = Math.cos (Math.pi * (Real.fromInt i + 0.75) / (Real.fromInt n + 0.5))
-            fun newton (iter, z) =
-              if iter >= 30 then z
-              else
-                let
-                  val (p, dp) = evalP z
-                  val dz = p / dp
-                  val z' = z - dz
-                in
-                  if Real.abs dz <= 1.0e~16 then z' else newton (iter + 1, z')
-                end
-            val z = newton (0, z0)
-            val (_, dp) = evalP z
-            val w = 2.0 / ((1.0 - z * z) * dp * dp)
-            val halfPi = 0.5 * Math.pi
-            val tLow = 0.5 * (1.0 - z)
-            val tHigh = 0.5 * (1.0 + z)
-            val wt = 0.5 * w
-            val thLow = halfPi * tLow
-            val thHigh = halfPi * tHigh
-          in
-            RealArray.update (nodes, i, Math.sin thLow);
-            RealArray.update (weights, i, Math.pi * wt * Math.cos thLow);
-            RealArray.update (nodes, n - 1 - i, Math.sin thHigh);
-            RealArray.update (weights, n - 1 - i, Math.pi * wt * Math.cos thHigh);
-            solveRoot (i + 1)
-          end
-      val () = solveRoot 0
+          Math.pi * wt * Math.cos (halfPi * t)
+        end)
     in
-      (RealArray.vector nodes, RealArray.vector weights)
+      (sinNodes, trigWeights)
     end
 
   (* ---- Configuration & Validation ---- *)

@@ -2,7 +2,7 @@
    Cramer's V, Cohen's h, odds ratio) and exact noncentral power and sample-size
    solvers for t, proportion, ANOVA, chi-square, and correlation tests.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature POWER =
 sig
   (* Design variant for t-test power and sample-size calculations. *)

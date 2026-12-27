@@ -1,9 +1,9 @@
 (* Structured error codes, exception payload, and diagnostic helpers for `lib/nn`.
 
-   External equivalents: PyTorch RuntimeError / ValueError diagnostics,
+   Equivalents: PyTorch `RuntimeError` / `ValueError` diagnostics,
    JAX / Flax / ONNX Runtime status codes.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_ERROR =
 sig
   (* Diagnostic error classification for neural networks, codecs, and runtimes. *)
@@ -18,10 +18,13 @@ sig
     | NumericalError    (* Non-finite, singular, or numerically invalid computation. *)
     | IoError           (* File system or stream I/O failure. *)
 
-  (* Structured diagnostic payload carried by `NnError`. *)
+  (* Structured diagnostic payload carried by `Error` and `NnError`. *)
   type info = {code : error_code, opName : string, message : string}
 
-  (* Exception raised on neural-network, codec, and training errors. *)
+  (* Uniform exception raised on neural-network, codec, and training errors. *)
+  exception Error of info
+
+  (* Backwards-compatible alias for `Error`. *)
   exception NnError of info
 
   (* `codeToString code` returns the canonical string name of `code`. *)
@@ -36,9 +39,9 @@ sig
   (* `format info` formats `info` as `"[<code>] <opName>: <message>"`. *)
   val format : info -> string
 
-  (* `fail (code, opName, msg)` raises `NnError {code = code, opName = opName, message = msg}`.
+  (* `fail (code, opName, msg)` raises `Error {code = code, opName = opName, message = msg}`.
 
-     Raises: `NnError` unconditionally. *)
+     Raises: `Error` unconditionally. *)
   val fail : error_code * string * string -> 'a
 
   (* `shapeError (opName, msg)` raises `NnError` with `ShapeMismatch`.

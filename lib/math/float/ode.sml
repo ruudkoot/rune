@@ -76,6 +76,7 @@ struct
     handle Overflow => NONE
          | Div => NONE
          | Domain => NONE
+         | MathError.Error _ => NONE
 
   (* Binary search over monotonic ts (either ascending or descending). *)
   fun findInterval (ts : real vector, dir : real, t : real) : int =
@@ -472,6 +473,124 @@ struct
         end
     end
 
+  fun luFactorSmall (mat : RealArray.array, n : int) : (RealArray.array * int array) option =
+    if n = 0 then SOME (mat, Array.fromList [])
+    else
+      let
+        val piv = Array.tabulate (n, fn i => i)
+        val maxScale =
+          let
+            fun lp (k, mx) =
+              if k >= n * n then mx
+              else lp (k + 1, Real.max (mx, Real.abs (RealArray.sub (mat, k))))
+          in lp (0, 0.0) end
+      in
+        if not (Real.isFinite maxScale) orelse Real.== (maxScale, 0.0) then NONE
+        else
+          let
+            val epsPiv = 1.0e~15 * maxScale
+            fun elim col =
+              if col >= n then true
+              else
+                let
+                  fun findPiv (r, bestR, bestV) =
+                    if r >= n then (bestR, bestV)
+                    else
+                      let val v = Real.abs (RealArray.sub (mat, r * n + col))
+                      in if v > bestV then findPiv (r + 1, r, v) else findPiv (r + 1, bestR, bestV) end
+                  val (pivRow, pivVal) = findPiv (col, col, ~1.0)
+                in
+                  if not (Real.isFinite pivVal) orelse pivVal <= epsPiv then false
+                  else
+                    let
+                      val () =
+                        if pivRow <> col then
+                          let
+                            fun sw j =
+                              if j >= n then ()
+                              else
+                                let
+                                  val ia = col * n + j
+                                  val ib = pivRow * n + j
+                                  val t = RealArray.sub (mat, ia)
+                                in
+                                  RealArray.update (mat, ia, RealArray.sub (mat, ib));
+                                  RealArray.update (mat, ib, t);
+                                  sw (j + 1)
+                                end
+                            val tp = Array.sub (piv, col)
+                          in
+                            sw 0;
+                            Array.update (piv, col, Array.sub (piv, pivRow));
+                            Array.update (piv, pivRow, tp)
+                          end
+                        else ()
+                      val diag = RealArray.sub (mat, col * n + col)
+                      fun subRows r =
+                        if r >= n then ()
+                        else
+                          let
+                            val fac = RealArray.sub (mat, r * n + col) / diag
+                            val () = RealArray.update (mat, r * n + col, fac)
+                            fun subCols j =
+                              if j >= n then ()
+                              else
+                                (RealArray.update (mat, r * n + j,
+                                   RealArray.sub (mat, r * n + j) - fac * RealArray.sub (mat, col * n + j));
+                                 subCols (j + 1))
+                          in
+                            if not (Real.== (fac, 0.0)) then subCols (col + 1) else ();
+                            subRows (r + 1)
+                          end
+                    in
+                      subRows (col + 1);
+                      elim (col + 1)
+                    end
+                end
+          in
+            if elim 0 then SOME (mat, piv) else NONE
+          end
+      end
+
+  fun luSolveSmall (lu : RealArray.array, piv : int array, n : int, rhs : real vector) : real vector option =
+    if n = 0 then SOME (Vector.fromList [])
+    else
+      let
+        val x = RealArray.tabulate (n, fn i => Vector.sub (rhs, Array.sub (piv, i)))
+        fun fwd r =
+          if r >= n then ()
+          else
+            let
+              val rowOff = r * n
+              fun sumL (j, acc) =
+                if j >= r then acc
+                else sumL (j + 1, acc + RealArray.sub (lu, rowOff + j) * RealArray.sub (x, j))
+            in
+              RealArray.update (x, r, RealArray.sub (x, r) - sumL (0, 0.0));
+              fwd (r + 1)
+            end
+        val () = fwd 0
+        fun bwd r =
+          if r < 0 then ()
+          else
+            let
+              val rowOff = r * n
+              fun sumU (j, acc) =
+                if j >= n then acc
+                else sumU (j + 1, acc + RealArray.sub (lu, rowOff + j) * RealArray.sub (x, j))
+              val v = (RealArray.sub (x, r) - sumU (r + 1, 0.0)) / RealArray.sub (lu, rowOff + r)
+            in
+              RealArray.update (x, r, v);
+              bwd (r - 1)
+            end
+        val () = bwd (n - 1)
+      in
+        if RealArray.all Real.isFinite x then
+          SOME (Vector.tabulate (n, fn i => RealArray.sub (x, i)))
+        else
+          NONE
+      end
+
   fun solveRosenbrock23 (opts : options, rhs, t0, t1, y0, maxSteps, minStep, maxH) : solution =
     let
       val dim = Vector.length y0
@@ -497,61 +616,80 @@ struct
             fun tryRosStep (t, y, f0Cur, jArr, tVec, h) =
               let
                 val hd = h * rosD
-                val wMat = LinAlg.tabulate (dim, dim, fn (i, j) =>
-                  (if i = j then 1.0 else 0.0) - hd * Array.sub (jArr, i * dim + j))
+                val wArr = RealArray.tabulate (dim * dim, fn k =>
+                  let
+                    val i = k div dim
+                    val j = k mod dim
+                  in
+                    (if i = j then 1.0 else 0.0) - hd * Array.sub (jArr, k)
+                  end)
                 val rhs1 = Vector.tabulate (dim, fn i => Vector.sub (f0Cur, i) + hd * Vector.sub (tVec, i))
               in
-                let
-                  val k1 = LinAlg.solveLu (wMat, rhs1)
-                  val yMid = Vector.tabulate (dim, fn i => Vector.sub (y, i) + 0.5 * h * Vector.sub (k1, i))
-                in
-                  case safeRhs (rhs, t + 0.5 * h, yMid, dim) of
-                    NONE => NONE
-                  | SOME f1 =>
-                      let
-                        val rhs2 = Vector.tabulate (dim, fn i => Vector.sub (f1, i) - Vector.sub (k1, i))
-                        val u2 = LinAlg.solveLu (wMat, rhs2)
-                        val k2 = Vector.tabulate (dim, fn i => Vector.sub (u2, i) + Vector.sub (k1, i))
-                        val yNew = Vector.tabulate (dim, fn i => Vector.sub (y, i) + h * Vector.sub (k2, i))
-                      in
-                        if not (vecAllFinite yNew) then NONE
-                        else
-                          case safeRhs (rhs, t + h, yNew, dim) of
-                            NONE => NONE
-                          | SOME f2 =>
-                              let
-                                val rhs3 = Vector.tabulate (dim, fn i =>
-                                  Vector.sub (f2, i)
-                                  - rosE32 * (Vector.sub (k2, i) - Vector.sub (f1, i))
-                                  - 2.0 * (Vector.sub (k1, i) - Vector.sub (f0Cur, i))
-                                  + hd * Vector.sub (tVec, i))
-                                val k3 = LinAlg.solveLu (wMat, rhs3)
-                                val errSum =
-                                  let
-                                    fun sLoop (i, acc) =
-                                      if i >= dim then acc
-                                      else
-                                        let
-                                          val ei = (h / 6.0) * (Vector.sub (k1, i)
-                                            - 2.0 * Vector.sub (k2, i) + Vector.sub (k3, i))
-                                          val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
-                                                                           Real.abs (Vector.sub (yNew, i)))
-                                          val r = ei / sc
-                                        in
-                                          sLoop (i + 1, acc + r * r)
-                                        end
-                                  in
-                                    if dim = 0 then 0.0 else Math.sqrt (sLoop (0, 0.0) / Real.fromInt dim)
-                                  end
-                              in
-                                if Real.isFinite errSum then
-                                  SOME (yNew, f2, k1, k2, errSum)
-                                else NONE
-                              end
-                      end
-                end
-                handle LinAlg.SingularMatrix _ => NONE
-                     | Overflow => NONE
+                (case luFactorSmall (wArr, dim) of
+                   NONE => NONE
+                 | SOME (lu, piv) =>
+                     (case luSolveSmall (lu, piv, dim, rhs1) of
+                        NONE => NONE
+                      | SOME k1 =>
+                          let
+                            val yMid = Vector.tabulate (dim, fn i => Vector.sub (y, i) + 0.5 * h * Vector.sub (k1, i))
+                          in
+                            case safeRhs (rhs, t + 0.5 * h, yMid, dim) of
+                              NONE => NONE
+                            | SOME f1 =>
+                                let
+                                  val rhs2 = Vector.tabulate (dim, fn i => Vector.sub (f1, i) - Vector.sub (k1, i))
+                                in
+                                  case luSolveSmall (lu, piv, dim, rhs2) of
+                                    NONE => NONE
+                                  | SOME u2 =>
+                                      let
+                                        val k2 = Vector.tabulate (dim, fn i => Vector.sub (u2, i) + Vector.sub (k1, i))
+                                        val yNew = Vector.tabulate (dim, fn i => Vector.sub (y, i) + h * Vector.sub (k2, i))
+                                      in
+                                        if not (vecAllFinite yNew) then NONE
+                                        else
+                                          case safeRhs (rhs, t + h, yNew, dim) of
+                                            NONE => NONE
+                                          | SOME f2 =>
+                                              let
+                                                val rhs3 = Vector.tabulate (dim, fn i =>
+                                                  Vector.sub (f2, i)
+                                                  - rosE32 * (Vector.sub (k2, i) - Vector.sub (f1, i))
+                                                  - 2.0 * (Vector.sub (k1, i) - Vector.sub (f0Cur, i))
+                                                  + hd * Vector.sub (tVec, i))
+                                              in
+                                                case luSolveSmall (lu, piv, dim, rhs3) of
+                                                  NONE => NONE
+                                                | SOME k3 =>
+                                                    let
+                                                      val errSum =
+                                                        let
+                                                          fun sLoop (i, acc) =
+                                                            if i >= dim then acc
+                                                            else
+                                                              let
+                                                                val ei = (h / 6.0) * (Vector.sub (k1, i)
+                                                                  - 2.0 * Vector.sub (k2, i) + Vector.sub (k3, i))
+                                                                val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
+                                                                                                 Real.abs (Vector.sub (yNew, i)))
+                                                                val r = ei / sc
+                                                              in
+                                                                sLoop (i + 1, acc + r * r)
+                                                              end
+                                                        in
+                                                          if dim = 0 then 0.0 else Math.sqrt (sLoop (0, 0.0) / Real.fromInt dim)
+                                                        end
+                                                    in
+                                                      if Real.isFinite errSum then
+                                                        SOME (yNew, f2, k1, k2, errSum)
+                                                      else NONE
+                                                    end
+                                              end
+                                      end
+                                end
+                          end))
+                handle Overflow => NONE
               end
 
             fun loop (t, y, f0Cur, hMag, wasRejected, steps, tsRev, ysRev, segsRev) =

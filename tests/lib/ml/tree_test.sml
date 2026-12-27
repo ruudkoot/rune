@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlTree (CART classification/regression, CCP pruning,
    Random Forest, Extra-Trees, AdaBoost, from*Spec validation, and MlPipe adapters). *)
 structure MlTreeTests =

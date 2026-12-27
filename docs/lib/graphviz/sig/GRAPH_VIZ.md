@@ -21,9 +21,12 @@ structure GraphViz :> GRAPH_VIZ
 | --- | --- | --- |
 | [`GraphViz`](../str/GraphViz.md) | Tier-1 fluent graph visualization builder over Graph.t, TikZ-inspired topology combinators, cluster collapse, warm-start/pinned layout hooks, interactive compile/hitTestGraph/regionQuery, and VizFigure.panel bridge (M19). | [lib/graphviz/graphviz.sml](../../../../lib/graphviz/graphviz.sml) |
 
-Tier-1 fluent graph visualization builder over [`Graph.t`](../../graph/sig/GRAPH.md#type-t), TikZ-inspired
-topology combinators, cluster collapse, warm-start/pinned layout hooks,
-interactive [`compile`](#val-compile) / [`hitTestGraph`](#val-hittestgraph) / [`regionQuery`](#val-regionquery), and [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel) bridge.
+Tier-1 fluent graph visualization builder over [`Graph.t`](../../graph/sig/GRAPH.md#type-t) with interactive
+picking and [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel) bridging.
+
+Supports TikZ-inspired topology combinators, cluster collapse,
+warm-start/pinned layout hooks, and [`compile`](#val-compile) / [`hitTestGraph`](#val-hittestgraph) /
+[`regionQuery`](#val-regionquery).
 
 ## Contents
 
@@ -52,14 +55,7 @@ sig
     | <a href="#con-layouthierarchy">LayoutHierarchy</a> of GraphHierarchyLayout.options
     | <a href="#con-layoutrelational">LayoutRelational</a> of GraphRelational.options
     | <a href="#con-layoutfixed">LayoutFixed</a> of GraphGeom.layout
-  datatype <a href="#type-legend_pos">legend_pos</a> =
-      <a href="#con-legendauto">LegendAuto</a>
-    | <a href="#con-legendtopright">LegendTopRight</a>
-    | <a href="#con-legendtopleft">LegendTopLeft</a>
-    | <a href="#con-legendbottomright">LegendBottomRight</a>
-    | <a href="#con-legendbottomleft">LegendBottomLeft</a>
-    | <a href="#con-legendoutsideright">LegendOutsideRight</a>
-    | <a href="#con-legendnone">LegendNone</a>
+  datatype <a href="#type-legend_pos">legend_pos</a> = datatype VizText.legend_pos
   datatype 'n <a href="#type-tikz_tree">tikz_tree</a> =
       <a href="#con-leaf">Leaf</a> of 'n
     | <a href="#con-branch">Branch</a> of 'n * 'n tikz_tree list
@@ -145,7 +141,7 @@ sig
   val <a href="#val-topanel">toPanel</a> : ('n, 'e) diagram -&gt; VizFigure.panel
   val <a href="#val-extractpanels">extractPanels</a> : VizFigure.compiled -&gt; compiled_graph list
   val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; ('n, 'e) diagram -&gt; Draw.scene
-  val <a href="#val-toimage">toImage</a> : FontBook.t * {<a href="#fld-toimage.dpi">dpi</a> : real} -&gt; ('n, 'e) diagram -&gt; Image.t
+  val <a href="#val-toimage">toImage</a> : FontBook.t * VizText.image_options -&gt; ('n, 'e) diagram -&gt; Image.t
 end
 </pre>
 
@@ -183,27 +179,10 @@ Layout engine selector unifying all 2D `lib/graphviz` layout families.
 ### <a name="type-legend_pos"></a>`legend_pos`
 
 ```sml
-datatype legend_pos =
-    LegendAuto
-  | LegendTopRight
-  | LegendTopLeft
-  | LegendBottomRight
-  | LegendBottomLeft
-  | LegendOutsideRight
-  | LegendNone
+datatype legend_pos = datatype VizText.legend_pos
 ```
 
-Legend placement relative to the graph viewport.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-legendauto"></a>`LegendAuto` |  | Places legend outside right when space permits or top-right otherwise. |
-| <a name="con-legendtopright"></a>`LegendTopRight` |  | Inside upper-right corner of the scene. |
-| <a name="con-legendtopleft"></a>`LegendTopLeft` |  | Inside upper-left corner of the scene. |
-| <a name="con-legendbottomright"></a>`LegendBottomRight` |  | Inside lower-right corner of the scene. |
-| <a name="con-legendbottomleft"></a>`LegendBottomLeft` |  | Inside lower-left corner of the scene. |
-| <a name="con-legendoutsideright"></a>`LegendOutsideRight` |  | Reserved column to the right of the graph viewport. |
-| <a name="con-legendnone"></a>`LegendNone` |  | Suppresses legend rendering. |
+Legend placement relative to the graph viewport, unified with [`VizText.legend_pos`](../../viz/sig/VIZ_TEXT.md#type-legend_pos).
 
 ### <a name="type-tikz_tree"></a>`tikz_tree`
 
@@ -937,18 +916,14 @@ val toDraw : FontBook.t -> ('n, 'e) diagram -> Draw.scene
 ### <a name="val-toimage"></a>`toImage`
 
 ```sml
-val toImage : FontBook.t * {dpi : real} -> ('n, 'e) diagram -> Image.t
+val toImage : FontBook.t * VizText.image_options -> ('n, 'e) diagram -> Image.t
 ```
 
-`toImage (book, cfg) d` compiles `d` and rasterizes it at `#dpi cfg` into an [`Image.t`](../../image/sig/IMAGE.md#type-t).
+`toImage (book, opts) d` compiles `d` and rasterizes it via [`VizFigure.toImage`](../../viz/sig/VIZ_FIGURE.md#val-toimage).
 
 **Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) on invalid options or [`DrawRaster.RasterLimitError`](../../draw/sig/DRAW_RASTER.md#exn-rasterlimiterror) on invalid dimensions/DPI.
 
-**Example** `let val img = toImage (FontBook.default (), {dpi = 72.0}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
+**Example** `let val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end`
 
 ---
 

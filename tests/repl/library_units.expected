@@ -1,5 +1,5 @@
 - - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/rational, lib/pretty, lib/source, lib/binary, lib/io, lib/calendar, lib/units
+- loaded lib/collections, lib/unicode, lib/rational, lib/pretty, lib/pretty/repl, lib/source, lib/binary, lib/io, lib/calendar, lib/units
 - already loaded units
 - val d = [L²·M·T⁻²] : Dimension.t
 - val acc = m/s² : Unit.t

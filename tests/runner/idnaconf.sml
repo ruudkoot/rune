@@ -1,7 +1,7 @@
 (* Pure-SML IDNA Conformance & Multi-Engine Differential Runner
    (docs/plans/lib/idna.md, M9).
    Run via `bin/rune-external idnaconf [OPTIONS]`:
-     --wpt FILE     WPT url/resources/toascii.json path (default /tmp/opencode/wpt-url/toascii.json)
+     --wpt FILE     WPT url/resources/toascii.json path (or IDNA_WPT_FILE env var)
      --no-oracle    Offline deterministic conformance checks only (skip ICU/libidn2/Python/Node)
      --only GROUP   Run a single named check group
      --list         List available check groups
@@ -22,14 +22,11 @@ struct
   fun writeText (path, content) = FileIo.writeText (path, content)
 
   fun runShell cmd =
-    ConfHarness.withTempDir "idnaconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = OS.Process.system (cmd ^ " > " ^ shQuote outFile ^ " 2>&1")
-        val output = if exists outFile then readText outFile else ""
-      in
-        (OS.Process.isSuccess status, output)
-      end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout)
+    end
 
   fun hexByte n =
     let val digits = "0123456789abcdef"
@@ -171,27 +168,30 @@ struct
 
   (* ---- 2. WPT url/resources/toascii.json ---- *)
 
-  fun checkWptToAscii (wptPath : string) : bool * string =
-    if not (exists wptPath) then
-      (* Embedded offline subset when /tmp/opencode/wpt-url/toascii.json is absent *)
-      let
-        val cases : (string * string option) list = [
-          ("aa--", SOME "aa--"),
-          ("-x", SOME "-x"),
-          ("-x.\195\159", SOME "-x.xn--zca"),
-          ("B\195\188cher.de", SOME "xn--bcher-kva.de"),
-          ("fa\195\159.de", SOME "xn--fa-hia.de"),
-          ("_dmarc.example.com", SOME "_dmarc.example.com"),
-          ("exa#mple.org", NONE),
-          ("", NONE),
-          ("xn--0.pt", SOME "xn--0.pt")
-        ]
-        val bad = List.filter (fn (inp, want) => Idna.domainToAscii {beStrict = false} inp <> want) cases
-      in
-        if null bad then (true, Int.toString (length cases) ^ " embedded WPT vectors passed (wpt file not provisioned)")
-        else (false, Int.toString (length bad) ^ " embedded WPT vector failures")
-      end
-    else
+  fun checkWptToAscii (wptOpt : string option) : bool * string =
+    case wptOpt of
+      NONE =>
+        (* Embedded offline subset when no external toascii.json is configured *)
+        let
+          val cases : (string * string option) list = [
+            ("aa--", SOME "aa--"),
+            ("-x", SOME "-x"),
+            ("-x.\195\159", SOME "-x.xn--zca"),
+            ("B\195\188cher.de", SOME "xn--bcher-kva.de"),
+            ("fa\195\159.de", SOME "xn--fa-hia.de"),
+            ("_dmarc.example.com", SOME "_dmarc.example.com"),
+            ("exa#mple.org", NONE),
+            ("", NONE),
+            ("xn--0.pt", SOME "xn--0.pt")
+          ]
+          val bad = List.filter (fn (inp, want) => Idna.domainToAscii {beStrict = false} inp <> want) cases
+        in
+          if null bad then (true, Int.toString (length cases) ^ " embedded WPT vectors passed (wpt file not provisioned)")
+          else (false, Int.toString (length bad) ^ " embedded WPT vector failures")
+        end
+    | SOME wptPath =>
+        if not (exists wptPath) then checkWptToAscii NONE
+        else
       let
         val doc = Json.decode (readText wptPath)
         val items = case doc of Json.Array xs => xs | _ => []
@@ -555,12 +555,12 @@ struct
   fun run args =
     let
       val opts = ConfHarness.parseCli args
-      val wptPath = ref "/tmp/opencode/wpt-url/toascii.json"
+      val wptPath = ref (OS.Process.getEnv "IDNA_WPT_FILE")
       val noOracle = ref false
       val only = ref (NONE : string option)
 
       fun parse [] = ()
-        | parse ("--wpt" :: p :: rest) = (wptPath := p; parse rest)
+        | parse ("--wpt" :: p :: rest) = (wptPath := SOME p; parse rest)
         | parse ("--no-oracle" :: rest) = (noOracle := true; parse rest)
         | parse ("--only" :: g :: rest) = (only := SOME g; parse rest)
         | parse (a :: _) = raise Fail ("idnaconf: unknown option " ^ a)

@@ -14,9 +14,11 @@ struct
     ignore (BigFloat.round (prec, BigFloat.ToZero, BigFloat.zero))
 
   fun checkOrder (n : int) : unit =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "BallSeries", "truncation order must be non-negative")
     else if Int.> (n, maxSeriesDegree) then
-      raise BigFloat.BudgetError ("BallSeries: degree exceeds maxSeriesDegree: " ^ Int.toString n)
+      MathError.raiseError (MathError.Budget, "BallSeries",
+        "degree exceeds maxSeriesDegree: " ^ Int.toString n)
     else ()
 
   fun guardBits (prec : int, n : int) : int =
@@ -127,7 +129,8 @@ struct
   fun varVec (ops : 'a ring_ops) (x0 : 'a) : 'a vector = Vector.fromList [x0, #one ops]
 
   fun coeffVec (ops : 'a ring_ops) (s : 'a vector, k : int) : 'a =
-    if Int.< (k, 0) then raise Subscript
+    if Int.< (k, 0) then
+      MathError.raiseError (MathError.Domain, "BallSeries.coeff", "coefficient index must be non-negative")
     else if Int.>= (k, Vector.length s) then #zero ops
     else Vector.sub (s, k)
 

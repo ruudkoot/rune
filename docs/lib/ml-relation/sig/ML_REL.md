@@ -1,6 +1,6 @@
 # signature ML_REL
 
-[ML Relation](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_REL**
+[ML Relation](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_REL**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Zero-copy columnar DataFrame bridge between `lib/relation` ([`Rel.t`](../../rela
 `lib/ml`: feature extraction, mixed-type `RelColumnTransformer`, and
 attaching model outputs back onto [`Rel.t`](../../relation/sig/REL.md#type-t).
 
-External equivalents: Python `scikit-learn` (`ColumnTransformer` on
+**Equivalents** Python `scikit-learn` (`ColumnTransformer` on
 pandas.DataFrame), R `recipes` / `yardstick`, Julia MLJ.jl +
 DataFrames.jl.
 

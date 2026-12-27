@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CUBE_REPL`](../sig/CUBE_REPL.md) |
 | Status | required |
-| Members | 11 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/cube/cube\_repl.sml](../../../../lib/cube/cube_repl.sml) |
 
@@ -26,8 +26,12 @@ What each means is on [`CUBE_REPL`](../sig/CUBE_REPL.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/CUBE_REPL.md#type-print_options) | `{ascii : bool, emptyText : string, indentHierarchy : bool, maxCellWidth : int, maxCols : int, maxRows : int, showSlicer : bool, showStats : bool}` |
 | val | [`ascii`](../sig/CUBE_REPL.md#val-ascii) | `bool ref` |
+| val | [`defaultOptions`](../sig/CUBE_REPL.md#val-defaultoptions) | `print_options` |
+| val | [`getPrintOptions`](../sig/CUBE_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`indentHierarchy`](../sig/CUBE_REPL.md#val-indenthierarchy) | `bool ref` |
+| val | [`installPrinters`](../sig/CUBE_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`maxCellWidth`](../sig/CUBE_REPL.md#val-maxcellwidth) | `int ref` |
 | val | [`maxCols`](../sig/CUBE_REPL.md#val-maxcols) | `int ref` |
 | val | [`maxRows`](../sig/CUBE_REPL.md#val-maxrows) | `int ref` |
@@ -35,6 +39,8 @@ What each means is on [`CUBE_REPL`](../sig/CUBE_REPL.md); the types are this str
 | val | [`prettyCube`](../sig/CUBE_REPL.md#val-prettycube) | `int -> Cube.t -> Compiler.pretty` |
 | val | [`prettyPlan`](../sig/CUBE_REPL.md#val-prettyplan) | `int -> CubePlan.t -> Compiler.pretty` |
 | val | [`prettyStmt`](../sig/CUBE_REPL.md#val-prettystmt) | `int -> MdxAst.statement -> Compiler.pretty` |
+| val | [`replOptions`](../sig/CUBE_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/CUBE_REPL.md#val-setprintoptions) | `print_options -> unit` |
 | val | [`showSlicer`](../sig/CUBE_REPL.md#val-showslicer) | `bool ref` |
 | val | [`showStats`](../sig/CUBE_REPL.md#val-showstats) | `bool ref` |
 

@@ -1,12 +1,12 @@
 # structure ChemDrawTheme
 
-[Molecular Visualization](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **ChemDrawTheme**
+[Molecular Visualization](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **ChemDrawTheme**
 
 |  |  |
 | --- | --- |
 | Signature | [`CHEM_DRAW_THEME`](../sig/CHEM_DRAW_THEME.md) |
 | Status | required |
-| Members | 7 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/chem/draw/chem\_draw\_theme.sml](../../../../lib/chem/draw/chem_draw_theme.sml) |
 
@@ -24,13 +24,14 @@ What each means is on [`CHEM_DRAW_THEME`](../sig/CHEM_DRAW_THEME.md); the types 
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`t`](../sig/CHEM_DRAW_THEME.md#type-t) | `{background : Color.t, bondColor : Color.t, bondWidthPt : real, colorByElement : bool, doubleBondOffsetPt : real, fontSizePt : real, foreground : Color.t, name : string, paddingPt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}, wedgeWidthPt : real}` |
+| type | [`t`](../sig/CHEM_DRAW_THEME.md#type-t) | `{background : Color.t, base : {background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}}, bondColor : Color.t, bondWidthPt : real, colorByElement : bool, doubleBondOffsetPt : real, fontSizePt : real, foreground : Color.t, name : string, paddingPt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}, wedgeWidthPt : real}` |
 | val | [`acs1996`](../sig/CHEM_DRAW_THEME.md#val-acs1996) | `t` |
 | val | [`dark`](../sig/CHEM_DRAW_THEME.md#val-dark) | `t` |
 | val | [`elementColor`](../sig/CHEM_DRAW_THEME.md#val-elementcolor) | `t -> int -> Color.t` |
 | val | [`monochrome`](../sig/CHEM_DRAW_THEME.md#val-monochrome) | `t` |
 | val | [`rdkitLight`](../sig/CHEM_DRAW_THEME.md#val-rdkitlight) | `t` |
 | val | [`rsc`](../sig/CHEM_DRAW_THEME.md#val-rsc) | `t` |
+| val | [`withBase`](../sig/CHEM_DRAW_THEME.md#val-withbase) | `{background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}} -> t -> t` |
 
 ---
 

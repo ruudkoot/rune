@@ -12,6 +12,7 @@ NN_LIMITS	signature			required	declared	lib/nn/nn_limits_sig.sml
 NN_LORA	signature			required	declared	lib/nn/nn_lora_sig.sml
 NN_LOSS	signature			required	declared	lib/nn/nn_loss_sig.sml
 NN_NORM	signature			required	declared	lib/nn/nn_norm_sig.sml
+NN_OPS	signature			required	declared	lib/nn/nn_ops_sig.sml
 NN_OPTIM	signature			required	declared	lib/nn/nn_optim_sig.sml
 NN_QUANT	signature			required	declared	lib/nn/nn_quant_sig.sml
 NN_REPL	signature			required	declared	lib/nn/nn_repl_sig.sml
@@ -33,6 +34,7 @@ NnLimits	structure	NN_LIMITS		required	claimed	lib/nn/nn_limits.sml
 NnLora	structure	NN_LORA		required	claimed	lib/nn/nn_lora.sml
 NnLoss	structure	NN_LOSS		required	claimed	lib/nn/nn_loss.sml
 NnNorm	structure	NN_NORM		required	claimed	lib/nn/nn_norm.sml
+NnOps	structure	NN_OPS		required	claimed	lib/nn/nn_ops.sml
 NnOptim	structure	NN_OPTIM		required	claimed	lib/nn/nn_optim.sml
 NnQuant	structure	NN_QUANT		required	claimed	lib/nn/nn_quant.sml
 NnRepl	structure	NN_REPL		required	claimed	lib/nn/nn_repl.sml

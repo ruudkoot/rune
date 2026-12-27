@@ -1,7 +1,7 @@
 {
  "signatures": {
   "UNIT_AUTOGRAD": {
-   "doc": "Unit-aware forward-mode (`Dual`) and reverse-mode (`Autograd` tape)\nautomatic differentiation automatically computing exact derivative units\n`d(y)/d(x) : unit(y) / unit(x)` and second-derivative units\n`d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.\n\n",
+   "doc": "Unit-aware forward-mode (`Dual`), second-order hyper-dual (`hyper_qty`), and\nreverse-mode (`Autograd`) automatic differentiation automatically computing\nexact derivative units `d(y)/d(x) : unit(y) / unit(x)` and second-derivative\nunits `d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.\n\n",
    "page": "sig/UNIT_AUTOGRAD.md",
    "members": [
     {
@@ -153,10 +153,24 @@
     },
     {
      "kind": "val",
-     "name": "hyperDiff2",
-     "spec": "val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {\n  value : Quantity.t,\n  dfDx : Quantity.t,\n  dfDy : Quantity.t,\n  d2fDxDy : Quantity.t\n}",
-     "doc": "`hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`.\n\n",
-     "page": "sig/UNIT_AUTOGRAD.md#val-hyperdiff2"
+     "name": "hyperConst",
+     "spec": "val hyperConst : Quantity.t -> hyper_qty",
+     "doc": "`hyperConst q` lifts a constant physical quantity `q` with zero first and second derivatives.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperconst"
+    },
+    {
+     "kind": "val",
+     "name": "hyperScale",
+     "spec": "val hyperScale : real * hyper_qty -> hyper_qty",
+     "doc": "`hyperScale (k, h)` scales `h` by dimensionless constant `k`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperscale"
+    },
+    {
+     "kind": "val",
+     "name": "hyperNeg",
+     "spec": "val hyperNeg : hyper_qty -> hyper_qty",
+     "doc": "`hyperNeg h` negates `h`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperneg"
     },
     {
      "kind": "val",
@@ -195,10 +209,45 @@
     },
     {
      "kind": "val",
-     "name": "varFromTensor",
-     "spec": "val varFromTensor : Autograd.tape -> UnitTensor.f64 -> var_qty",
-     "doc": "`varFromTensor tape ut` registers `ut` as a tracked leaf variable on `tape`.\n\n",
-     "page": "sig/UNIT_AUTOGRAD.md#val-varfromtensor"
+     "name": "hyperSqrt",
+     "spec": "val hyperSqrt : hyper_qty -> hyper_qty",
+     "doc": "`hyperSqrt h` computes `sqrt(h)` halving primal unit exponents.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hypersqrt"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSin",
+     "spec": "val hyperSin : hyper_qty -> hyper_qty",
+     "doc": "`hyperSin h` computes `sin(h)` for an angular or dimensionless hyper-dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hypersin"
+    },
+    {
+     "kind": "val",
+     "name": "hyperCos",
+     "spec": "val hyperCos : hyper_qty -> hyper_qty",
+     "doc": "`hyperCos h` computes `cos(h)` for an angular or dimensionless hyper-dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hypercos"
+    },
+    {
+     "kind": "val",
+     "name": "hyperExp",
+     "spec": "val hyperExp : hyper_qty -> hyper_qty",
+     "doc": "`hyperExp h` computes `exp(h)` for a plain dimensionless hyper-dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperexp"
+    },
+    {
+     "kind": "val",
+     "name": "hyperLn",
+     "spec": "val hyperLn : hyper_qty -> hyper_qty",
+     "doc": "`hyperLn h` computes `ln(h)` for a plain dimensionless hyper-dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperln"
+    },
+    {
+     "kind": "val",
+     "name": "hyperDiff2",
+     "spec": "val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {\n  value : Quantity.t,\n  dfDx : Quantity.t,\n  dfDy : Quantity.t,\n  d2fDxDy : Quantity.t\n}",
+     "doc": "`hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperdiff2"
     },
     {
      "kind": "val",
@@ -266,8 +315,8 @@
     {
      "kind": "val",
      "name": "gradTensor",
-     "spec": "val gradTensor : (Autograd.tape -> var_qty -> var_qty) -> UnitTensor.f64 -> {\n  loss : Quantity.t,\n  grad : UnitTensor.f64\n}",
-     "doc": "`gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss : Quantity.t, grad : UnitTensor.f64}` with `unit(grad) = unit(loss) / unit(x)`.\n\n",
+     "spec": "val gradTensor : (var_qty -> var_qty) -> UnitTensor.f64 -> {\n  loss : Quantity.t,\n  grad : UnitTensor.f64\n}",
+     "doc": "`gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss, grad}` with `unit(grad) = unit(loss) / unit(x)`.\n\nHides internal `Autograd.tape` handles from user callbacks.\n\n",
      "page": "sig/UNIT_AUTOGRAD.md#val-gradtensor"
     }
    ]
@@ -419,8 +468,8 @@
     {
      "kind": "val",
      "name": "reshape",
-     "spec": "val reshape : int list * 'a t -> 'a t",
-     "doc": "`reshape (shape, t)` returns a reshaped view preserving `unit t`.\n\n",
+     "spec": "val reshape : 'a t * int list -> 'a t",
+     "doc": "`reshape (t, shape)` returns a reshaped view preserving `unit t`.\n\n",
      "page": "sig/UNIT_TENSOR.md#val-reshape"
     },
     {
@@ -433,8 +482,8 @@
     {
      "kind": "val",
      "name": "slice",
-     "spec": "val slice : Tensor.slice_item list * 'a t -> 'a t",
-     "doc": "`slice (items, t)` extracts a strided sub-tensor view preserving `unit t`.\n\n",
+     "spec": "val slice : 'a t * Tensor.slice_item list -> 'a t",
+     "doc": "`slice (t, items)` extracts a strided sub-tensor view preserving `unit t`.\n\n",
      "page": "sig/UNIT_TENSOR.md#val-slice"
     },
     {
@@ -573,8 +622,8 @@
     {
      "kind": "val",
      "name": "norm",
-     "spec": "val norm : Tensor.norm_kind * f64 -> Quantity.t",
-     "doc": "`norm (kind, t)` computes tensor norm `kind` returning a scalar `Quantity.t` in `unit t`.\n\n",
+     "spec": "val norm : f64 * Tensor.norm_kind -> Quantity.t",
+     "doc": "`norm (t, kind)` computes tensor norm `kind` returning a scalar `Quantity.t` in `unit t`.\n\n",
      "page": "sig/UNIT_TENSOR.md#val-norm"
     },
     {

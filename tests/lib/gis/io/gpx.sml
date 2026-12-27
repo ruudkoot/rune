@@ -207,11 +207,11 @@ struct
         "</gpx>"
       val strictCoordLim : GisLimits.limits = {
         maxCoords = 10, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
-        maxInputBytes = 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       val tinyBytesLim : GisLimits.limits = {
         maxCoords = 100, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
-        maxInputBytes = 32, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 32, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
     in
       List.app (fn s =>

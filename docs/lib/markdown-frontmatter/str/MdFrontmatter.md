@@ -1,6 +1,6 @@
 # structure MdFrontmatter
 
-[\`lib/markdown/frontmatter\`](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **MdFrontmatter**
+[Markdown Frontmatter](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **MdFrontmatter**
 
 |  |  |
 | --- | --- |

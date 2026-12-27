@@ -1,6 +1,6 @@
 # signature GRAPH
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH**
 
 |  |  |
 | --- | --- |

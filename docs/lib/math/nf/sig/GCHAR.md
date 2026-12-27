@@ -1,6 +1,6 @@
 # signature GCHAR
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GCHAR**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **GCHAR**
 
 |  |  |
 | --- | --- |

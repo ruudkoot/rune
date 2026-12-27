@@ -1,9 +1,9 @@
 (* Explicit ONNX graph builder DSL, symbolic proxy tracer (`trace` + `TraceOps`),
    and declarative `ParamTree` sequential exporter (`exportSequential`).
 
-   External equivalents: PyTorch torch.onnx.export, JAX `jax2onnx`.
+   Equivalents: PyTorch torch.onnx.export, JAX `jax2onnx`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ONNX_EXPORT =
 sig
   (* ---- Explicit Graph Builder DSL ---- *)

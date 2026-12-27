@@ -39,7 +39,7 @@ struct
     scaleHiArcmin : real,
     maxStarsPerCell : int,
     maxQuadsPerCell : int,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   type solve_config = {
@@ -53,7 +53,7 @@ struct
     logOddsThreshold : real,
     maxImageStars : int,
     enableTriangleFallback : bool,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   type star_match = {
@@ -90,42 +90,11 @@ struct
     mz : real
   }
 
-  datatype kd3_node =
-      Kd3Leaf of int * int
-    | Kd3Split of {
-        dim : int,
-        split : real,
-        min0 : real, max0 : real,
-        min1 : real, max1 : real,
-        min2 : real, max2 : real,
-        left : kd3_node,
-        right : kd3_node
-      }
+  type raw_quad = quad_rec
 
-  type star_kdtree = {
-    perm : int vector,
-    root : kd3_node
-  }
+  type star_kdtree = Geom3dSpatial.kdtree
 
-  datatype kd4_node =
-      Kd4Leaf of int * int
-    | Kd4Split of {
-        dim : int,
-        split : real,
-        min0 : real, max0 : real,
-        min1 : real, max1 : real,
-        min2 : real, max2 : real,
-        min3 : real, max3 : real,
-        minScale : real,
-        maxScale : real,
-        left : kd4_node,
-        right : kd4_node
-      }
-
-  type quad_kdtree = {
-    perm : int vector,
-    root : kd4_node
-  }
+  type quad_kdtree = Geom3dSpatial.kdtree
 
   type quad_index = {
     info : index_info,
@@ -151,18 +120,14 @@ struct
   val radToArcmin = 60.0 * AstroConst.radToDeg
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
     }
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
-  fun formatErr (ctx, msg) = fail (AstroError.FormatError, ctx, msg)
   fun limitErr (ctx, msg) = fail (AstroError.LimitExceeded, ctx, msg)
-  fun checksumErr (ctx, msg) = fail (AstroError.ChecksumMismatch, ctx, msg)
-  fun missingErr (ctx, msg) = fail (AstroError.MissingData, ctx, msg)
-  fun outOfRangeErr (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
 
   fun ensureFinite (ctx, name, x) =
     if Real.isFinite x then x
@@ -196,22 +161,6 @@ struct
       (cd * Math.cos ra, cd * Math.sin ra, Math.sin dec)
     end
 
-  fun unitToRadec (x : real, y : real, z : real) : real * real =
-    let
-      val r = Math.sqrt (x * x + y * y + z * z)
-    in
-      if r <= 1.0e~30 then (0.0, 0.0)
-      else
-        let
-          val zn = clamp (~1.0, 1.0, z / r)
-          val decDeg = Math.asin zn * radToDeg
-          val raRad0 = Math.atan2 (y, x)
-          val raRad = if raRad0 < 0.0 then raRad0 + twoPi else raRad0
-        in
-          (raRad * radToDeg, decDeg)
-        end
-    end
-
   fun chord2ToAngleRad (d2 : real) : real =
     let
       val s = clamp (0.0, 1.0, 0.5 * Math.sqrt (Real.max (0.0, d2)))
@@ -228,7 +177,7 @@ struct
       chord2ToAngleRad (dx * dx + dy * dy + dz * dz)
     end
 
-  (* ---- 3D Unit-Sphere KD-Tree ---- *)
+  (* ---- 3D Unit-Sphere KD-Tree via Geom3dSpatial ---- *)
 
   fun buildStarKdTree (ux : real vector, uy : real vector, uz : real vector) : star_kdtree option =
     let
@@ -237,218 +186,49 @@ struct
       if n = 0 then NONE
       else
         let
-          val permArr = Array.tabulate (n, fn i => i)
-          fun coord (dim, idx) =
-            case dim of
-              0 => Vector.sub (ux, idx)
-            | 1 => Vector.sub (uy, idx)
-            | _ => Vector.sub (uz, idx)
-          fun computeBounds (lo, hi) =
-            let
-              val i0 = Array.sub (permArr, lo)
-              val x0 = Vector.sub (ux, i0)
-              val y0 = Vector.sub (uy, i0)
-              val z0 = Vector.sub (uz, i0)
-              fun loop (k, mn0, mx0, mn1, mx1, mn2, mx2) =
-                if k >= hi then (mn0, mx0, mn1, mx1, mn2, mx2)
-                else
-                  let
-                    val idx = Array.sub (permArr, k)
-                    val x = Vector.sub (ux, idx)
-                    val y = Vector.sub (uy, idx)
-                    val z = Vector.sub (uz, idx)
-                  in
-                    loop (k + 1,
-                          Real.min (mn0, x), Real.max (mx0, x),
-                          Real.min (mn1, y), Real.max (mx1, y),
-                          Real.min (mn2, z), Real.max (mx2, z))
-                  end
-            in
-              loop (lo + 1, x0, x0, y0, y0, z0, z0)
-            end
-          fun build (lo, hi) =
-            if hi - lo <= 16 then Kd3Leaf (lo, hi)
-            else
-              let
-                val (mn0, mx0, mn1, mx1, mn2, mx2) = computeBounds (lo, hi)
-                val s0 = mx0 - mn0
-                val s1 = mx1 - mn1
-                val s2 = mx2 - mn2
-                val dim =
-                  if s0 >= s1 andalso s0 >= s2 then 0
-                  else if s1 >= s2 then 1
-                  else 2
-                val len = hi - lo
-                val () =
-                  ArraySort.sortSlice (fn (a, b) =>
-                    Real.compare (coord (dim, a), coord (dim, b)))
-                    (permArr, lo, len)
-                val mid = lo + len div 2
-                val splitVal = coord (dim, Array.sub (permArr, mid))
-                val lNode = build (lo, mid)
-                val rNode = build (mid, hi)
-              in
-                Kd3Split {
-                  dim = dim,
-                  split = splitVal,
-                  min0 = mn0, max0 = mx0,
-                  min1 = mn1, max1 = mx1,
-                  min2 = mn2, max2 = mx2,
-                  left = lNode,
-                  right = rNode
-                }
-              end
-          val root = build (0, n)
+          val pts = Vector.tabulate (n, fn i =>
+            (i, Geom3d.pt3 (Vector.sub (ux, i), Vector.sub (uy, i), Vector.sub (uz, i))))
         in
-          SOME {perm = Array.vector permArr, root = root}
+          SOME (Geom3dSpatial.buildKdTree pts)
         end
     end
 
-  fun coneSearchStars (ux : real vector, uy : real vector, uz : real vector,
+  fun coneSearchStars (_ : real vector, _ : real vector, _ : real vector,
                        treeOpt : star_kdtree option,
                        qx : real, qy : real, qz : real, rad : real) : int list =
     case treeOpt of
       NONE => []
-    | SOME {perm, root} =>
+    | SOME tree =>
         let
-          val c2 =
-            if rad >= pi then 4.1
-            else if rad <= 0.0 then 0.0
-            else
-              let val s = Math.sin (0.5 * rad)
-              in 4.0 * s * s end
-          val c2Tol = c2 * (1.0 + 1.0e~12) + 1.0e~24
-          fun boxDist2 (mn0, mx0, mn1, mx1, mn2, mx2) =
-            let
-              val dx = if qx < mn0 then mn0 - qx else if qx > mx0 then qx - mx0 else 0.0
-              val dy = if qy < mn1 then mn1 - qy else if qy > mx1 then qy - mx1 else 0.0
-              val dz = if qz < mn2 then mn2 - qz else if qz > mx2 then qz - mx2 else 0.0
-            in
-              dx * dx + dy * dy + dz * dz
-            end
-          fun visit (node, acc) =
-            case node of
-              Kd3Leaf (lo, hi) =>
-                let
-                  fun loop (k, a) =
-                    if k >= hi then a
-                    else
-                      let
-                        val idx = Vector.sub (perm, k)
-                        val dx = Vector.sub (ux, idx) - qx
-                        val dy = Vector.sub (uy, idx) - qy
-                        val dz = Vector.sub (uz, idx) - qz
-                        val d2 = dx * dx + dy * dy + dz * dz
-                      in
-                        if d2 <= c2Tol then loop (k + 1, idx :: a)
-                        else loop (k + 1, a)
-                      end
-                in
-                  loop (lo, acc)
-                end
-            | Kd3Split s =>
-                if boxDist2 (#min0 s, #max0 s, #min1 s, #max1 s, #min2 s, #max2 s) > c2Tol then acc
-                else
-                  let
-                    val qv = case #dim s of 0 => qx | 1 => qy | _ => qz
-                  in
-                    if qv <= #split s then
-                      visit (#right s, visit (#left s, acc))
-                    else
-                      visit (#left s, visit (#right s, acc))
-                  end
+          val maxChord =
+            if rad >= pi then 2.0001
+            else if rad <= 0.0 then 1.0e~12
+            else 2.0 * Math.sin (0.5 * rad) * (1.0 + 1.0e~12) + 1.0e~12
         in
-          visit (root, [])
+          List.map #1 (Geom3dSpatial.kdQueryRadius (tree, Geom3d.pt3 (qx, qy, qz), maxChord))
         end
 
-  fun nearestKStars (ux : real vector, uy : real vector, uz : real vector,
+  fun nearestKStars (_ : real vector, _ : real vector, _ : real vector,
                      treeOpt : star_kdtree option,
                      qx : real, qy : real, qz : real, kMax : int, maxRad : real) : int list =
     if kMax <= 0 then []
     else
       case treeOpt of
         NONE => []
-      | SOME {perm, root} =>
+      | SOME tree =>
           let
-            val maxC2 =
-              if maxRad >= pi then 4.1
-              else
-                let val s = Math.sin (0.5 * maxRad)
-                in 4.0 * s * s * (1.0 + 1.0e~12) + 1.0e~24 end
-            val bestRef : (int * real) list ref = ref []
-            val bestCountRef = ref 0
-            val worstD2Ref = ref maxC2
-
-            fun insertCandidate (idx : int, d2 : real) =
-              let
-                fun ins ([], _) = [(idx, d2)]
-                  | ins ((h as (_, hd)) :: t, rem) =
-                      if d2 < hd then (idx, d2) :: h :: t
-                      else h :: ins (t, rem - 1)
-                fun takeN (_, 0) = []
-                  | takeN ([], _) = []
-                  | takeN (x :: xs, n) = x :: takeN (xs, n - 1)
-                val updated = takeN (ins (!bestRef, kMax), kMax)
-                val cnt = Int.min (!bestCountRef + 1, kMax)
-              in
-                bestRef := updated;
-                bestCountRef := cnt;
-                if cnt >= kMax then
-                  case List.rev updated of
-                    (_, wd2) :: _ => worstD2Ref := Real.min (maxC2, wd2)
-                  | [] => ()
-                else ()
-              end
-
-            fun boxDist2 (mn0, mx0, mn1, mx1, mn2, mx2) =
-              let
-                val dx = if qx < mn0 then mn0 - qx else if qx > mx0 then qx - mx0 else 0.0
-                val dy = if qy < mn1 then mn1 - qy else if qy > mx1 then qy - mx1 else 0.0
-                val dz = if qz < mn2 then mn2 - qz else if qz > mx2 then qz - mx2 else 0.0
-              in
-                dx * dx + dy * dy + dz * dz
-              end
-
-            fun visit node =
-              case node of
-                Kd3Leaf (lo, hi) =>
-                  let
-                    fun loop i =
-                      if i >= hi then ()
-                      else
-                        let
-                          val idx = Vector.sub (perm, i)
-                          val dx = Vector.sub (ux, idx) - qx
-                          val dy = Vector.sub (uy, idx) - qy
-                          val dz = Vector.sub (uz, idx) - qz
-                          val d2 = dx * dx + dy * dy + dz * dz
-                        in
-                          if d2 <= !worstD2Ref then insertCandidate (idx, d2) else ();
-                          loop (i + 1)
-                        end
-                  in
-                    loop lo
-                  end
-              | Kd3Split s =>
-                  if boxDist2 (#min0 s, #max0 s, #min1 s, #max1 s, #min2 s, #max2 s) > !worstD2Ref then ()
-                  else
-                    let
-                      val qv = case #dim s of 0 => qx | 1 => qy | _ => qz
-                      val (first, second) =
-                        if qv <= #split s then (#left s, #right s)
-                        else (#right s, #left s)
-                    in
-                      visit first;
-                      if boxDist2 (#min0 s, #max0 s, #min1 s, #max1 s, #min2 s, #max2 s) <= !worstD2Ref then
-                        visit second
-                      else ()
-                    end
+            val maxChord =
+              if maxRad >= pi then 2.0001
+              else 2.0 * Math.sin (0.5 * maxRad) * (1.0 + 1.0e~12) + 1.0e~12
+            val hits = Geom3dSpatial.kdNearestK (tree, Geom3d.pt3 (qx, qy, qz), kMax)
+            fun keep [] = []
+              | keep ((idx, d) :: rest) =
+                  if d <= maxChord then idx :: keep rest else keep rest
           in
-            visit root;
-            List.map #1 (!bestRef)
+            keep hits
           end
 
-  (* ---- 4D Quad-Code KD-Tree ---- *)
+  (* ---- 3D Quad-Code KD-Tree via Geom3dSpatial (c0, c1, c2) + c3/scale/center filter ---- *)
 
   fun buildQuadKdTree (quads : quad_rec vector) : quad_kdtree option =
     let
@@ -457,76 +237,11 @@ struct
       if n = 0 then NONE
       else
         let
-          val permArr = Array.tabulate (n, fn i => i)
-          fun coord (dim, idx) =
-            let val q = Vector.sub (quads, idx)
-            in
-              case dim of
-                0 => #c0 q
-              | 1 => #c1 q
-              | 2 => #c2 q
-              | _ => #c3 q
-            end
-          fun computeBounds (lo, hi) =
-            let
-              val q0 = Vector.sub (quads, Array.sub (permArr, lo))
-              fun loop (k, mn0, mx0, mn1, mx1, mn2, mx2, mn3, mx3, mnS, mxS) =
-                if k >= hi then (mn0, mx0, mn1, mx1, mn2, mx2, mn3, mx3, mnS, mxS)
-                else
-                  let
-                    val q = Vector.sub (quads, Array.sub (permArr, k))
-                  in
-                    loop (k + 1,
-                          Real.min (mn0, #c0 q), Real.max (mx0, #c0 q),
-                          Real.min (mn1, #c1 q), Real.max (mx1, #c1 q),
-                          Real.min (mn2, #c2 q), Real.max (mx2, #c2 q),
-                          Real.min (mn3, #c3 q), Real.max (mx3, #c3 q),
-                          Real.min (mnS, #scaleRad q), Real.max (mxS, #scaleRad q))
-                  end
-            in
-              loop (lo + 1,
-                    #c0 q0, #c0 q0, #c1 q0, #c1 q0,
-                    #c2 q0, #c2 q0, #c3 q0, #c3 q0,
-                    #scaleRad q0, #scaleRad q0)
-            end
-          fun build (lo, hi) =
-            if hi - lo <= 16 then Kd4Leaf (lo, hi)
-            else
-              let
-                val (mn0, mx0, mn1, mx1, mn2, mx2, mn3, mx3, mnS, mxS) = computeBounds (lo, hi)
-                val s0 = mx0 - mn0
-                val s1 = mx1 - mn1
-                val s2 = mx2 - mn2
-                val s3 = mx3 - mn3
-                val dim =
-                  if s0 >= s1 andalso s0 >= s2 andalso s0 >= s3 then 0
-                  else if s1 >= s2 andalso s1 >= s3 then 1
-                  else if s2 >= s3 then 2
-                  else 3
-                val len = hi - lo
-                val () =
-                  ArraySort.sortSlice (fn (a, b) =>
-                    Real.compare (coord (dim, a), coord (dim, b)))
-                    (permArr, lo, len)
-                val mid = lo + len div 2
-                val splitVal = coord (dim, Array.sub (permArr, mid))
-              in
-                Kd4Split {
-                  dim = dim,
-                  split = splitVal,
-                  min0 = mn0, max0 = mx0,
-                  min1 = mn1, max1 = mx1,
-                  min2 = mn2, max2 = mx2,
-                  min3 = mn3, max3 = mx3,
-                  minScale = mnS,
-                  maxScale = mxS,
-                  left = build (lo, mid),
-                  right = build (mid, hi)
-                }
-              end
-          val root = build (0, n)
+          val pts = Vector.tabulate (n, fn i =>
+            let val q = Vector.sub (quads, i)
+            in (i, Geom3d.pt3 (#c0 q, #c1 q, #c2 q)) end)
         in
-          SOME {perm = Array.vector permArr, root = root}
+          SOME (Geom3dSpatial.buildKdTree pts)
         end
     end
 
@@ -538,62 +253,36 @@ struct
                        maxHits : int) : int list =
     case #quadTree idx of
       NONE => []
-    | SOME {perm, root} =>
+    | SOME tree =>
         let
           val quads = #quads idx
-          val lo0 = q0 - tol and hi0 = q0 + tol
-          val lo1 = q1 - tol and hi1 = q1 + tol
-          val lo2 = q2 - tol and hi2 = q2 + tol
-          val lo3 = q3 - tol and hi3 = q3 + tol
-          val hits : int list ref = ref []
-          val count = ref 0
+          val box : Geom3d.box3 = {
+            minX = q0 - tol, maxX = q0 + tol,
+            minY = q1 - tol, maxY = q1 + tol,
+            minZ = q2 - tol, maxZ = q2 + tol
+          }
+          val cand = Geom3dSpatial.kdQueryBox (tree, box)
           fun centerOk (q : quad_rec) : bool =
             case centerHint of
               NONE => true
             | SOME (hx, hy, hz, minDot) =>
                 #mx q * hx + #my q * hy + #mz q * hz >= minDot
-          fun visit node =
-            if !count >= maxHits then ()
-            else
-              case node of
-                Kd4Leaf (lo, hi) =>
-                  let
-                    fun loop i =
-                      if i >= hi orelse !count >= maxHits then ()
-                      else
-                        let
-                          val qi = Vector.sub (perm, i)
-                          val q = Vector.sub (quads, qi)
-                        in
-                          if #scaleRad q >= scaleLoRad andalso #scaleRad q <= scaleHiRad
-                             andalso Real.abs (#c0 q - q0) <= tol
-                             andalso Real.abs (#c1 q - q1) <= tol
-                             andalso Real.abs (#c2 q - q2) <= tol
-                             andalso Real.abs (#c3 q - q3) <= tol
-                             andalso centerOk q
-                          then (
-                            hits := qi :: !hits;
-                            count := !count + 1
-                          ) else ();
-                          loop (i + 1)
-                        end
-                  in
-                    loop lo
-                  end
-              | Kd4Split s =>
-                  if #maxScale s < scaleLoRad orelse #minScale s > scaleHiRad
-                     orelse #max0 s < lo0 orelse #min0 s > hi0
-                     orelse #max1 s < lo1 orelse #min1 s > hi1
-                     orelse #max2 s < lo2 orelse #min2 s > hi2
-                     orelse #max3 s < lo3 orelse #min3 s > hi3
-                  then ()
-                  else (
-                    visit (#left s);
-                    if !count < maxHits then visit (#right s) else ()
-                  )
+          fun filterHits ([], _, acc) = acc
+            | filterHits (_, 0, acc) = acc
+            | filterHits (qi :: rest, rem, acc) =
+                let
+                  val q = Vector.sub (quads, qi)
+                in
+                  if #scaleRad q >= scaleLoRad andalso #scaleRad q <= scaleHiRad
+                     andalso Real.abs (#c3 q - q3) <= tol
+                     andalso centerOk q
+                  then
+                    filterHits (rest, rem - 1, qi :: acc)
+                  else
+                    filterHits (rest, rem, acc)
+                end
         in
-          visit root;
-          !hits
+          filterHits (cand, maxHits, [])
         end
 
   (* ---- Tangent Plane & Canonical Quad Geometry (Lang et al. 2010) ---- *)
@@ -796,45 +485,8 @@ struct
         end
     end
 
-  (* ---- Index Integrity Hash (Xxh64) ---- *)
-
-  fun computeIndexHash (name : string, nside : int, scaleLo : real, scaleHi : real,
-                        stars : catalog_star vector, quads : quad_rec vector) : Word64.word =
-    let
-      val st0 = Xxh64.init 0wx415354524F534F4C (* "ASTROSOL" *)
-      val hdrBuf = ByteBuf.new 64
-      val () = ByteBuf.pushString (hdrBuf, name)
-      val () = ByteBuf.pushU32BE (hdrBuf, Word32.fromInt nside)
-      val () = ByteBuf.pushF64BE (hdrBuf, scaleLo)
-      val () = ByteBuf.pushF64BE (hdrBuf, scaleHi)
-      val st1 = Xxh64.update (st0, ByteBuf.toVector hdrBuf)
-      val st2 = Vector.foldl (fn (s : catalog_star, st) =>
-        let
-          val b = ByteBuf.new 32
-        in
-          ByteBuf.pushU64BE (b, Int64.toLarge (#id s));
-          ByteBuf.pushF64BE (b, #raDeg s);
-          ByteBuf.pushF64BE (b, #decDeg s);
-          ByteBuf.pushF64BE (b, #mag s);
-          Xxh64.update (st, ByteBuf.toVector b)
-        end) st1 stars
-      val st3 = Vector.foldl (fn (q : quad_rec, st) =>
-        let
-          val b = ByteBuf.new 48
-        in
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iA q));
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iB q));
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iC q));
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iD q));
-          ByteBuf.pushF64BE (b, #c0 q);
-          ByteBuf.pushF64BE (b, #c1 q);
-          ByteBuf.pushF64BE (b, #c2 q);
-          ByteBuf.pushF64BE (b, #c3 q);
-          Xxh64.update (st, ByteBuf.toVector b)
-        end) st2 quads
-    in
-      Xxh64.finish st3
-    end
+  fun makeSkyQuadCode {ux, uy, uz, s0, s1, s2, s3, scaleLoRad, scaleHiRad} : raw_quad option =
+    makeSkyQuad (ux, uy, uz, s0, s1, s2, s3, scaleLoRad, scaleHiRad)
 
   (* ---- buildIndex ---- *)
 
@@ -889,12 +541,12 @@ struct
   fun buildIndex (cfg : build_config) (stars : catalog_star vector) : quad_index =
     let
       val ctx = "AstroSolve.buildIndex"
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val lim = #limits cfg
       val nside = #healpixNside cfg
       val nside64 = Int64.fromInt nside
       val _ =
-        case Healpix.nsideToOrder nside64 of
+        case AstroHealpixCore.nsideToOrder nside64 of
           NONE => invalidArg (ctx, "healpixNside must be a power of 2 in [1, 2^29]")
         | SOME _ => ()
       val scaleLo = ensureFinite (ctx, "scaleLoArcmin", #scaleLoArcmin cfg)
@@ -930,13 +582,13 @@ struct
       val starTree = buildStarKdTree (ux, uy, uz)
       val scaleLoRad = scaleLo * arcminToRad
       val scaleHiRad = scaleHi * arcminToRad
-      val cellResRad = Healpix.nsideToResolutionRad nside64
+      val cellResRad = AstroHealpixCore.nsideToResolutionRad nside64
 
       (* Assign each star to its HEALPix NESTED pixel, sort by (pix, mag) *)
       val entries = Array.tabulate (nStars, fn i =>
         let
           val s = Vector.sub (stars, i)
-          val pix = Healpix.lonLat2pix (Healpix.Nested, nside64) {
+          val pix = AstroHealpixCore.lonLat2pixNest nside64 {
             lon = AstroConst.deg (#raDeg s),
             lat = AstroConst.deg (#decDeg s)
           }
@@ -993,7 +645,7 @@ struct
               ownTop
             else
               let
-                val pv = Healpix.pix2vec (Healpix.Nested, nside64) cellPix
+                val pv = AstroHealpixCore.pix2vecNest nside64 cellPix
                 val searchRad = Real.min (pi, scaleHiRad + 0.85 * cellResRad)
                 val nbrRaw = coneSearchStars (ux, uy, uz, starTree, #x pv, #y pv, #z pv, searchRad)
                 val nbrUnseen = List.filter (fn si => Array.sub (seenStarArr, si) <> stamp) nbrRaw
@@ -1084,1017 +736,18 @@ struct
     end
 
   fun indexInfo (idx : quad_index) : index_info = #info idx
+  fun indexStars (idx : quad_index) : catalog_star vector = #stars idx
+  fun indexQuads (idx : quad_index) : raw_quad vector = #quads idx
 
-  (* ---- Rune FITS-BINTABLE Codec (`writeIndex`, `readIndex`) ---- *)
-
-  fun mkSimpleColSpec (name : string, ct : FitsTable.col_type, rep : FitsTable.repeat) : FitsTable.column_spec = {
-    name = name,
-    colType = ct,
-    repeat = rep,
-    tdim = NONE,
-    unit = NONE,
-    tscale = NONE,
-    tzero = NONE,
-    tnull = NONE,
-    tdisp = NONE,
-    comment = NONE
-  }
-
-  fun writeIndex (idx : quad_index, sink : ByteSink.sink) : unit =
+  fun fromRawIndex {info : index_info, stars : catalog_star vector, quads : raw_quad vector} : quad_index =
     let
-      val info = #info idx
-      val stars = #stars idx
-      val quads = #quads idx
-      val hash64 = computeIndexHash (
-        #name info, #healpixNside info, #scaleLoArcmin info, #scaleHiArcmin info,
-        stars, quads)
-      val hashHex = Word64.fmt StringCvt.HEX hash64
-      val primHdr = Fits.headerFromCards [
-        Fits.KeyCard {keyword = "FORMAT", value = Fits.ValString "rune-quad-v1", comment = SOME "Rune geometric quad index"},
-        Fits.KeyCard {keyword = "INDEXID", value = Fits.ValString (#name info), comment = SOME "Index name"},
-        Fits.KeyCard {keyword = "NSIDE", value = Fits.ValInt (IntInf.fromInt (#healpixNside info)), comment = SOME "HEALPix Nside"},
-        Fits.KeyCard {keyword = "SCALELO", value = Fits.ValReal (#scaleLoArcmin info), comment = SOME "Minimum quad scale (arcmin)"},
-        Fits.KeyCard {keyword = "SCALEHI", value = Fits.ValReal (#scaleHiArcmin info), comment = SOME "Maximum quad scale (arcmin)"},
-        Fits.KeyCard {keyword = "QUADHASH", value = Fits.ValString hashHex, comment = SOME "Xxh64 index integrity hash"}
-      ]
-      val primHdu = Fits.primaryHdu (primHdr, NONE)
-
-      val starsTbl = FitsTable.fromColumns [
-        {spec = mkSimpleColSpec ("ID", FitsTable.ColInt64, FitsTable.Fixed 1),
-         cells = Vector.map (fn (s : catalog_star) => FitsTable.Int64Cell (Vector.fromList [#id s])) stars},
-        {spec = mkSimpleColSpec ("RA", FitsTable.ColFloat64, FitsTable.Fixed 1),
-         cells = Vector.map (fn (s : catalog_star) => FitsTable.Float64Cell (Vector.fromList [#raDeg s])) stars},
-        {spec = mkSimpleColSpec ("DEC", FitsTable.ColFloat64, FitsTable.Fixed 1),
-         cells = Vector.map (fn (s : catalog_star) => FitsTable.Float64Cell (Vector.fromList [#decDeg s])) stars},
-        {spec = mkSimpleColSpec ("MAG", FitsTable.ColFloat64, FitsTable.Fixed 1),
-         cells = Vector.map (fn (s : catalog_star) => FitsTable.Float64Cell (Vector.fromList [#mag s])) stars}
-      ]
-      val starsHdu = Fits.binTableHdu (SOME "STARS", Fits.emptyHeader, starsTbl)
-
-      val quadsTbl = FitsTable.fromColumns [
-        {spec = mkSimpleColSpec ("STARS", FitsTable.ColInt32, FitsTable.Fixed 4),
-         cells = Vector.map (fn (q : quad_rec) =>
-           FitsTable.Int32Cell (Vector.fromList [
-             Int32.fromInt (#iA q), Int32.fromInt (#iB q),
-             Int32.fromInt (#iC q), Int32.fromInt (#iD q)
-           ])) quads},
-        {spec = mkSimpleColSpec ("CODE", FitsTable.ColFloat64, FitsTable.Fixed 4),
-         cells = Vector.map (fn (q : quad_rec) =>
-           FitsTable.Float64Cell (Vector.fromList [#c0 q, #c1 q, #c2 q, #c3 q])) quads}
-      ]
-      val quadsHdu = Fits.binTableHdu (SOME "QUADS", Fits.emptyHeader, quadsTbl)
-
-      val doc = Vector.fromList [primHdu, starsHdu, quadsHdu]
-      val wOpts : Fits.write_options = {writeChecksums = true, gzipOutput = false}
-    in
-      Fits.writeSink wOpts (doc, sink)
-    end
-
-  fun summaryUpperExtname (s : Fits.hdu_summary) : string option =
-    case #extname s of
-      SOME nm => SOME (String.map Char.toUpper nm)
-    | NONE => NONE
-
-  fun findSummaryExt (summaries : Fits.hdu_summary vector, name : string) : Fits.hdu_summary option =
-    let
-      val target = String.map Char.toUpper name
-      val n = Vector.length summaries
-      fun loop i =
-        if i >= n then NONE
-        else
-          let val s = Vector.sub (summaries, i)
-          in
-            case summaryUpperExtname s of
-              SOME nm => if nm = target then SOME s else loop (i + 1)
-            | NONE => loop (i + 1)
-          end
-    in
-      loop 0
-    end
-
-  fun checkSummaryTableLimits (ctx : string, lim : AstroError.limits, s : Fits.hdu_summary, isStarTable : bool) : unit =
-    let
-      val hdr = #header s
-      val () =
-        if #dataBytes s > #maxFileBytes lim then
-          limitErr (ctx, "HDU data size exceeds limits.maxFileBytes")
-        else ()
-      val naxis2Opt = Fits.getInt64 (hdr, "NAXIS2")
-      val naxis1Opt = Fits.getInt64 (hdr, "NAXIS1")
-      val () =
-        case naxis2Opt of
-          NONE => ()
-        | SOME r =>
-            if r < 0 then formatErr (ctx, "negative NAXIS2")
-            else if Int64.toLarge r > IntInf.fromInt (#maxTableRows lim) then
-              limitErr (ctx, "NAXIS2 exceeds limits.maxTableRows")
-            else if isStarTable andalso Int64.toLarge r > IntInf.fromInt (#maxSources lim) then
-              limitErr (ctx, "star table rows exceed limits.maxSources")
-            else ()
-      val () =
-        case (naxis1Opt, naxis2Opt) of
-          (SOME r1, SOME r2) =>
-            if r1 < 0 orelse r2 < 0 then formatErr (ctx, "negative NAXIS1/NAXIS2")
-            else if IntInf.* (Int64.toLarge r1, Int64.toLarge r2) > #maxFileBytes lim then
-              limitErr (ctx, "table byte count exceeds limits.maxFileBytes")
-            else ()
-        | _ => ()
-    in
-      ()
-    end
-
-  fun readIndex (lim : AstroError.limits) (src : ByteSource.source) : quad_index =
-    let
-      val ctx = "AstroSolve.readIndex"
-      val () = AstroError.validateLimits lim
-      val opts : Fits.read_options = {
-        limits = lim,
-        strict = false,
-        verifyChecksums = true,
-        autoGunzip = true,
-        decompressTiles = true
-      }
-      val summaries = Fits.inspectSource opts src
-      val () =
-        if Vector.length summaries = 0 then
-          formatErr (ctx, "empty FITS file")
-        else ()
-      val primSummary = Vector.sub (summaries, 0)
-      val primHdr = #header primSummary
-      val fmt =
-        case Fits.getString (primHdr, "FORMAT") of
-          SOME f => f
-        | NONE => formatErr (ctx, "missing FORMAT keyword in primary header")
-      val () =
-        if fmt <> "rune-quad-v1" then
-          formatErr (ctx, "unsupported quad index format '" ^ fmt ^ "'")
-        else ()
-      val idxName =
-        case Fits.getString (primHdr, "INDEXID") of
-          SOME s => s
-        | NONE =>
-            (case Fits.getInt (primHdr, "INDEXID") of
-               SOME k => Int.toString k
-             | NONE => "unnamed")
-      val nside =
-        case Fits.getInt (primHdr, "NSIDE") of
-          SOME n =>
-            (case Healpix.nsideToOrder (Int64.fromInt n) of
-               SOME _ => n
-             | NONE => formatErr (ctx, "invalid HEALPix NSIDE"))
-        | NONE => formatErr (ctx, "missing NSIDE keyword")
-      val scaleLo =
-        case Fits.getReal (primHdr, "SCALELO") of
-          SOME r => if Real.isFinite r andalso r > 0.0 then r else formatErr (ctx, "invalid SCALELO")
-        | NONE => formatErr (ctx, "missing SCALELO")
-      val scaleHi =
-        case Fits.getReal (primHdr, "SCALEHI") of
-          SOME r => if Real.isFinite r andalso r > scaleLo then r else formatErr (ctx, "invalid SCALEHI")
-        | NONE => formatErr (ctx, "missing SCALEHI")
-
-      val starsSummary =
-        case findSummaryExt (summaries, "STARS") of
-          SOME s => s
-        | NONE => formatErr (ctx, "missing STARS extension")
-      val quadsSummary =
-        case findSummaryExt (summaries, "QUADS") of
-          SOME s => s
-        | NONE => formatErr (ctx, "missing QUADS extension")
-
-      val () = checkSummaryTableLimits (ctx, lim, starsSummary, true)
-      val () = checkSummaryTableLimits (ctx, lim, quadsSummary, false)
-
-      val starsTbl =
-        case #data (Fits.readHduFromSource opts (src, starsSummary)) of
-          Fits.TableData t => t
-        | _ => formatErr (ctx, "STARS extension is not a table")
-      val quadsTbl =
-        case #data (Fits.readHduFromSource opts (src, quadsSummary)) of
-          Fits.TableData t => t
-        | _ => formatErr (ctx, "QUADS extension is not a table")
-
-      val nStars = FitsTable.nrows starsTbl
-      val () =
-        if nStars > #maxSources lim then
-          limitErr (ctx, "star count exceeds limits.maxSources")
-        else ()
-      val idVec = FitsTable.getInt64s (starsTbl, "ID")
-      val raVec = FitsTable.getReals (starsTbl, "RA")
-      val decVec = FitsTable.getReals (starsTbl, "DEC")
-      val magVec = FitsTable.getReals (starsTbl, "MAG")
-      val stars = Vector.tabulate (nStars, fn i =>
-        let
-          val idv =
-            case Vector.sub (idVec, i) of
-              SOME v => v
-            | NONE => formatErr (ctx, "null star ID")
-          val rav =
-            case Vector.sub (raVec, i) of
-              SOME v => if Real.isFinite v then v else formatErr (ctx, "non-finite RA")
-            | NONE => formatErr (ctx, "null RA")
-          val decv =
-            case Vector.sub (decVec, i) of
-              SOME v => if Real.isFinite v andalso v >= ~90.0 andalso v <= 90.0 then v
-                        else formatErr (ctx, "invalid DEC")
-            | NONE => formatErr (ctx, "null DEC")
-          val magv =
-            case Vector.sub (magVec, i) of
-              SOME v => if Real.isFinite v then v else formatErr (ctx, "non-finite MAG")
-            | NONE => formatErr (ctx, "null MAG")
-        in
-          {id = idv, raDeg = rav, decDeg = decv, mag = magv}
-        end)
-
-      val ux = Vector.tabulate (nStars, fn i => #1 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
-      val uy = Vector.tabulate (nStars, fn i => #2 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
-      val uz = Vector.tabulate (nStars, fn i => #3 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
-
-      val nQuads = FitsTable.nrows quadsTbl
-      val starCol = FitsTable.getColumn (quadsTbl, "STARS")
-      val codeCol = FitsTable.getColumn (quadsTbl, "CODE")
-
-      fun extractQuadRow i =
-        let
-          val (iA, iB, iC, iD) =
-            case Vector.sub (starCol, i) of
-              FitsTable.Int32Cell v =>
-                if Vector.length v = 4 then
-                  (Int32.toInt (Vector.sub (v, 0)), Int32.toInt (Vector.sub (v, 1)),
-                   Int32.toInt (Vector.sub (v, 2)), Int32.toInt (Vector.sub (v, 3)))
-                else formatErr (ctx, "STARS cell must have length 4")
-            | FitsTable.Int64Cell v =>
-                if Vector.length v = 4 then
-                  (Int64.toInt (Vector.sub (v, 0)), Int64.toInt (Vector.sub (v, 1)),
-                   Int64.toInt (Vector.sub (v, 2)), Int64.toInt (Vector.sub (v, 3)))
-                else formatErr (ctx, "STARS cell must have length 4")
-            | _ => formatErr (ctx, "invalid STARS column type in QUADS")
-          val () =
-            if iA < 0 orelse iA >= nStars orelse iB < 0 orelse iB >= nStars
-               orelse iC < 0 orelse iC >= nStars orelse iD < 0 orelse iD >= nStars then
-              outOfRangeErr (ctx, "quad star index out of bounds")
-            else if iA = iB orelse iA = iC orelse iA = iD orelse iB = iC orelse iB = iD orelse iC = iD then
-              formatErr (ctx, "duplicate star index in quad")
-            else ()
-          val (c0, c1, c2, c3) =
-            case Vector.sub (codeCol, i) of
-              FitsTable.Float64Cell v =>
-                if Vector.length v = 4 then
-                  (Vector.sub (v, 0), Vector.sub (v, 1), Vector.sub (v, 2), Vector.sub (v, 3))
-                else formatErr (ctx, "CODE cell must have length 4")
-            | FitsTable.Float32Cell v =>
-                if Vector.length v = 4 then
-                  (Vector.sub (v, 0), Vector.sub (v, 1), Vector.sub (v, 2), Vector.sub (v, 3))
-                else formatErr (ctx, "CODE cell must have length 4")
-            | _ => formatErr (ctx, "invalid CODE column type in QUADS")
-          val () =
-            if not (Real.isFinite c0 andalso Real.isFinite c1 andalso Real.isFinite c2 andalso Real.isFinite c3) then
-              formatErr (ctx, "non-finite quad code")
-            else ()
-          val abSep = unitSepRad (
-            Vector.sub (ux, iA), Vector.sub (uy, iA), Vector.sub (uz, iA),
-            Vector.sub (ux, iB), Vector.sub (uy, iB), Vector.sub (uz, iB))
-          val msx = Vector.sub (ux, iA) + Vector.sub (ux, iB)
-          val msy = Vector.sub (uy, iA) + Vector.sub (uy, iB)
-          val msz = Vector.sub (uz, iA) + Vector.sub (uz, iB)
-          val msn = Math.sqrt (msx * msx + msy * msy + msz * msz)
-          val (mx, my, mz) = if msn > 1.0e~12 then (msx / msn, msy / msn, msz / msn) else (1.0, 0.0, 0.0)
-        in
-          {
-            iA = iA, iB = iB, iC = iC, iD = iD,
-            c0 = c0, c1 = c1, c2 = c2, c3 = c3,
-            scaleRad = abSep,
-            mx = mx, my = my, mz = mz
-          }
-        end
-
-      val quads = Vector.tabulate (nQuads, extractQuadRow)
-      val () =
-        case Fits.getString (primHdr, "QUADHASH") of
-          NONE => ()
-        | SOME expectedHex =>
-            let
-              val actual = computeIndexHash (idxName, nside, scaleLo, scaleHi, stars, quads)
-              val actualHex = Word64.fmt StringCvt.HEX actual
-            in
-              if String.map Char.toUpper actualHex <> String.map Char.toUpper expectedHex then
-                checksumErr (ctx, "QUADHASH mismatch on index '" ^ idxName ^ "'")
-              else ()
-            end
-    in
-      {
-        info = {
-          name = idxName,
-          format = fmt,
-          healpixNside = nside,
-          scaleLoArcmin = scaleLo,
-          scaleHiArcmin = scaleHi,
-          starCount = nStars,
-          quadCount = nQuads
-        },
-        stars = stars,
-        ux = ux,
-        uy = uy,
-        uz = uz,
-        starTree = buildStarKdTree (ux, uy, uz),
-        quads = quads,
-        quadTree = buildQuadKdTree quads
-      }
-    end
-
-  (* ---- Upstream astrometry.net FITS Index Reader ---- *)
-
-  fun readAstrometryNetIndex (lim : AstroError.limits) (src : ByteSource.source) : quad_index =
-    let
-      val ctx = "AstroSolve.readAstrometryNetIndex"
-      val () = AstroError.validateLimits lim
-      val opts : Fits.read_options = {
-        limits = lim,
-        strict = false,
-        verifyChecksums = false,
-        autoGunzip = true,
-        decompressTiles = true
-      }
-      val summaries = Fits.inspectSource opts src
-      val nHdus = Vector.length summaries
-      val () =
-        if nHdus = 0 then formatErr (ctx, "empty FITS file")
-        else if nHdus > #maxHdus lim then limitErr (ctx, "HDU count exceeds limits.maxHdus")
-        else ()
-
-      (* Pre-allocation DoS and dimension validation across ALL HDU summaries *)
-      fun preValidateSummary (s : Fits.hdu_summary) =
-        let
-          val hdr = #header s
-          val ext = summaryUpperExtname s
-          val isKdtree =
-            case ext of
-              SOME nm =>
-                String.isPrefix "KDTREE" nm orelse nm = "STARS" orelse nm = "TAGALONG"
-            | NONE => false
-          val isQuadOrCode =
-            case ext of
-              SOME nm => nm = "QUADS" orelse nm = "CODES"
-            | NONE => false
-          val () =
-            if #dataBytes s > #maxFileBytes lim then
-              limitErr (ctx, "HDU payload exceeds limits.maxFileBytes")
-            else ()
-          val naxis = getOpt (Fits.getInt (hdr, "NAXIS"), 0)
-          val () =
-            if naxis < 0 orelse naxis > #maxAxes lim then
-              limitErr (ctx, "NAXIS out of limits")
-            else ()
-          val naxis1 = getOpt (Fits.getInt64 (hdr, "NAXIS1"), 0)
-          val naxis2 = getOpt (Fits.getInt64 (hdr, "NAXIS2"), 0)
-          val () =
-            if naxis >= 2 andalso (naxis1 < 0 orelse naxis2 < 0) then
-              formatErr (ctx, "negative NAXIS1/NAXIS2")
-            else ()
-          val elemCount = IntInf.* (Int64.toLarge naxis1, Int64.toLarge naxis2)
-          val () =
-            if elemCount > #maxFileBytes lim then
-              limitErr (ctx, "HDU byte size exceeds limits.maxFileBytes")
-            else ()
-          val () =
-            case Fits.getInt64 (hdr, "PCOUNT") of
-              SOME pc =>
-                if pc < 0 then formatErr (ctx, "negative PCOUNT")
-                else if Int64.toLarge pc > #maxHeapBytes lim then
-                  limitErr (ctx, "PCOUNT exceeds limits.maxHeapBytes")
-                else ()
-            | NONE => ()
-          val () =
-            case Fits.getInt (hdr, "TFIELDS") of
-              SOME tf =>
-                if tf < 0 orelse tf > #maxTableCols lim then
-                  limitErr (ctx, "TFIELDS exceeds limits.maxTableCols")
-                else ()
-            | NONE => ()
-          val () =
-            case Fits.getInt (hdr, "KDT_NDIM") of
-              SOME nd =>
-                if nd <= 0 then formatErr (ctx, "KDT_NDIM must be positive")
-                else if nd > 16 then limitErr (ctx, "KDT_NDIM exceeds supported dimension bound")
-                else ()
-            | NONE =>
-                (case Fits.getInt (hdr, "NDIM") of
-                   SOME nd =>
-                     if nd <= 0 then formatErr (ctx, "NDIM must be positive")
-                     else if nd > 16 then limitErr (ctx, "NDIM exceeds supported dimension bound")
-                     else ()
-                 | NONE => ())
-          val () =
-            case Fits.getInt64 (hdr, "KDT_NDAT") of
-              SOME ndat =>
-                if ndat < 0 then formatErr (ctx, "negative KDT_NDAT")
-                else if Int64.toLarge ndat > IntInf.fromInt (#maxSources lim) then
-                  limitErr (ctx, "KDT_NDAT exceeds limits.maxSources")
-                else ()
-            | NONE =>
-                (case Fits.getInt64 (hdr, "NDATA") of
-                   SOME ndat =>
-                     if ndat < 0 then formatErr (ctx, "negative NDATA")
-                     else if Int64.toLarge ndat > IntInf.fromInt (#maxSources lim) then
-                       limitErr (ctx, "NDATA exceeds limits.maxSources")
-                     else ()
-                 | NONE => ())
-          val () =
-            case Fits.getInt64 (hdr, "KDT_NNOD") of
-              SOME nnod =>
-                if nnod < 0 then formatErr (ctx, "negative KDT_NNOD")
-                else if Int64.toLarge nnod > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
-                  limitErr (ctx, "KDT_NNOD exceeds limits.maxSources bound")
-                else ()
-            | NONE =>
-                (case Fits.getInt64 (hdr, "NNODES") of
-                   SOME nnod =>
-                     if nnod < 0 then formatErr (ctx, "negative NNODES")
-                     else if Int64.toLarge nnod > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
-                       limitErr (ctx, "NNODES exceeds limits.maxSources bound")
-                     else ()
-                 | NONE => ())
-          val () =
-            if isKdtree then (
-              if Int64.toLarge naxis2 > IntInf.fromInt (#maxSources lim) then
-                limitErr (ctx, "KDTREE/STARS row count exceeds limits.maxSources")
-              else if Int64.toLarge naxis2 > IntInf.fromInt (#maxTableRows lim) then
-                limitErr (ctx, "KDTREE/STARS row count exceeds limits.maxTableRows")
-              else ()
-            ) else if isQuadOrCode then (
-              if Int64.toLarge naxis2 > IntInf.fromInt (#maxTableRows lim) then
-                limitErr (ctx, "QUADS/CODES row count exceeds limits.maxTableRows")
-              else ()
-            ) else ()
-          (* Validate TFORM1 repeat counts on KDTREE extensions before reading *)
-          val () =
-            if isKdtree then
-              case Fits.getString (hdr, "TFORM1") of
-                SOME tf =>
-                  let val (_, rep) = FitsTable.parseTform tf
-                  in
-                    case rep of
-                      FitsTable.Fixed r =>
-                        if r > 64 andalso IntInf.* (IntInf.fromInt r, Int64.toLarge naxis2) > #maxElements lim then
-                          limitErr (ctx, "KDTREE TFORM1 element count exceeds limits.maxElements")
-                        else ()
-                    | _ => ()
-                  end
-              | NONE => ()
-            else ()
-        in
-          ()
-        end
-
-      val () = Vector.app preValidateSummary summaries
-
-      (* Helper to collect all summaries matching an EXTNAME *)
-      fun findAllExt (name : string) : Fits.hdu_summary list =
-        let
-          val target = String.map Char.toUpper name
-          fun loop (i, acc) =
-            if i >= nHdus then List.rev acc
-            else
-              let val s = Vector.sub (summaries, i)
-              in
-                case summaryUpperExtname s of
-                  SOME nm => if nm = target then loop (i + 1, s :: acc) else loop (i + 1, acc)
-                | NONE => loop (i + 1, acc)
-              end
-        in
-          loop (0, [])
-        end
-
-      fun headerCardInAny (key : string) : Fits.card_value option =
-        let
-          fun loop i =
-            if i >= nHdus then NONE
-            else
-              case Fits.getCard (#header (Vector.sub (summaries, i)), key) of
-                SOME (v, _) => SOME v
-              | NONE => loop (i + 1)
-        in
-          loop 0
-        end
-
-      fun anyHeaderString key =
-        case headerCardInAny key of
-          SOME (Fits.ValString s) => SOME s
-        | _ => NONE
-
-      fun anyHeaderInt key =
-        case headerCardInAny key of
-          SOME (Fits.ValInt n) => SOME (IntInf.toInt n)
-        | _ => NONE
-
-      fun anyHeaderReal key =
-        case headerCardInAny key of
-          SOME (Fits.ValReal r) => SOME r
-        | SOME (Fits.ValInt n) => SOME (Real.fromLargeInt n)
-        | _ => NONE
-
-      (* Extract table/array rows from a BINTABLE or 2D IMAGE HDU *)
-      fun extractFloatVectors (h : Fits.hdu, expectedCols : int, colNames : string list) : real vector vector =
-        case #data h of
-          Fits.TableData tbl =>
-            let
-              val nr = FitsTable.nrows tbl
-              val nc = FitsTable.ncols tbl
-              fun findCol [] = NONE
-                | findCol (nm :: rest) =
-                    case FitsTable.columnIndex (tbl, nm) of
-                      SOME _ => SOME nm
-                    | NONE => findCol rest
-              val targetColOpt =
-                case findCol colNames of
-                  SOME nm => SOME nm
-                | NONE =>
-                    if nc = 1 then
-                      (case FitsTable.schema tbl of sp :: _ => SOME (#name sp) | [] => NONE)
-                    else NONE
-            in
-              case targetColOpt of
-                SOME nm =>
-                  let
-                    val col = FitsTable.getColumn (tbl, nm)
-                  in
-                    Vector.tabulate (nr, fn r =>
-                      case Vector.sub (col, r) of
-                        FitsTable.Float64Cell v => v
-                      | FitsTable.Float32Cell v => v
-                      | FitsTable.Int32Cell v => Vector.map (fn x => Real.fromLargeInt (Int32.toLarge x)) v
-                      | FitsTable.Int16Cell v => Vector.map Real.fromInt v
-                      | _ => formatErr (ctx, "unexpected vector column type in '" ^ nm ^ "'"))
-                  end
-              | NONE =>
-                  (* Maybe split scalar columns *)
-                  if nc >= expectedCols then
-                    let
-                      val specs = FitsTable.schema tbl
-                      val cols = List.take (specs, expectedCols)
-                      val realsCols = List.map (fn sp => FitsTable.getReals (tbl, #name sp)) cols
-                    in
-                      Vector.tabulate (nr, fn r =>
-                        Vector.fromList (List.map (fn rv =>
-                          case Vector.sub (rv, r) of
-                            SOME x => x
-                          | NONE => formatErr (ctx, "null numeric entry in astrometry.net table")) realsCols))
-                    end
-                  else formatErr (ctx, "missing expected vector column")
-            end
-        | Fits.ImageData arr =>
-            (case FitsArray.shape arr of
-               [w, hRows] =>
-                 if w <> expectedCols then
-                   formatErr (ctx, "IMAGE width does not match expected dimension")
-                 else
-                   Vector.tabulate (hRows, fn r =>
-                     Vector.tabulate (w, fn c => FitsArray.getPhysical2d (arr, c, r)))
-             | _ => formatErr (ctx, "expected 2D IMAGE for astrometry.net table"))
-        | _ => formatErr (ctx, "HDU has no table or image payload")
-
-      fun extractIntVectors (h : Fits.hdu, expectedCols : int, colNames : string list) : int vector vector =
-        case #data h of
-          Fits.TableData tbl =>
-            let
-              val nr = FitsTable.nrows tbl
-              val nc = FitsTable.ncols tbl
-              fun findCol [] = NONE
-                | findCol (nm :: rest) =
-                    case FitsTable.columnIndex (tbl, nm) of
-                      SOME _ => SOME nm
-                    | NONE => findCol rest
-              val targetColOpt =
-                case findCol colNames of
-                  SOME nm => SOME nm
-                | NONE =>
-                    if nc = 1 then
-                      (case FitsTable.schema tbl of sp :: _ => SOME (#name sp) | [] => NONE)
-                    else NONE
-            in
-              case targetColOpt of
-                SOME nm =>
-                  let
-                    val col = FitsTable.getColumn (tbl, nm)
-                  in
-                    Vector.tabulate (nr, fn r =>
-                      case Vector.sub (col, r) of
-                        FitsTable.Int32Cell v => Vector.map Int32.toInt v
-                      | FitsTable.Int64Cell v => Vector.map Int64.toInt v
-                      | FitsTable.Int16Cell v => v
-                      | FitsTable.ByteCell v => Vector.tabulate (Word8Vector.length v, fn k => Word8.toInt (Word8Vector.sub (v, k)))
-                      | _ => formatErr (ctx, "unexpected integer vector column type in '" ^ nm ^ "'"))
-                  end
-              | NONE =>
-                  if nc >= expectedCols then
-                    let
-                      val specs = FitsTable.schema tbl
-                      val cols = List.take (specs, expectedCols)
-                      val intCols = List.map (fn sp => FitsTable.getInt64s (tbl, #name sp)) cols
-                    in
-                      Vector.tabulate (nr, fn r =>
-                        Vector.fromList (List.map (fn iv =>
-                          case Vector.sub (iv, r) of
-                            SOME x => Int64.toInt x
-                          | NONE => formatErr (ctx, "null integer entry in astrometry.net table")) intCols))
-                    end
-                  else formatErr (ctx, "missing expected integer column")
-            end
-        | Fits.ImageData arr =>
-            (case FitsArray.shape arr of
-               [w, hRows] =>
-                 if w <> expectedCols then
-                   formatErr (ctx, "IMAGE width does not match expected columns")
-                 else
-                   Vector.tabulate (hRows, fn r =>
-                     Vector.tabulate (w, fn c =>
-                       Int64.toInt (FitsArray.getRawInt64 (arr, [c, r]))))
-             | _ => formatErr (ctx, "expected 2D IMAGE for integer array"))
-        | _ => formatErr (ctx, "HDU has no table or image payload")
-
-      (* Validate KDTREE_LR, KDTREE_SPLIT, KDTREE_BB extensions if present *)
-      fun validateAuxKdExt (s : Fits.hdu_summary) : unit =
-        let
-          val h = Fits.readHduFromSource opts (src, s)
-          val ext = getOpt (summaryUpperExtname s, "")
-        in
-          case #data h of
-            Fits.TableData tbl =>
-              let
-                val nr = FitsTable.nrows tbl
-                val () =
-                  if nr > 2 * #maxSources lim then
-                    limitErr (ctx, ext ^ " rows exceed limits.maxSources")
-                  else ()
-              in
-                case FitsTable.schema tbl of
-                  sp :: _ =>
-                    let
-                      val col = FitsTable.getColumn (tbl, #name sp)
-                      fun checkFiniteVec v =
-                        Vector.app (fn x =>
-                          if Real.isFinite x then ()
-                          else formatErr (ctx, "non-finite value in " ^ ext)) v
-                    in
-                      if ext = "KDTREE_SPLIT" orelse ext = "KDTREE_BB" then
-                        Vector.app (fn cell =>
-                          case cell of
-                            FitsTable.Float64Cell v => checkFiniteVec v
-                          | FitsTable.Float32Cell v => checkFiniteVec v
-                          | _ => ()) col
-                      else if ext = "KDTREE_LR" then
-                        Vector.app (fn cell =>
-                          case cell of
-                            FitsTable.Int32Cell v =>
-                              Vector.app (fn x =>
-                                if Int32.toInt x < ~1 then formatErr (ctx, "invalid negative index in KDTREE_LR")
-                                else ()) v
-                          | FitsTable.Int64Cell v =>
-                              Vector.app (fn x =>
-                                if x < ~1 then formatErr (ctx, "invalid negative index in KDTREE_LR")
-                                else ()) v
-                          | _ => ()) col
-                      else ()
-                    end
-                | [] => ()
-              end
-          | Fits.ImageData arr =>
-              if FitsArray.length arr > 4 * #maxSources lim then
-                limitErr (ctx, ext ^ " size exceeds limits.maxSources")
-              else ()
-          | _ => ()
-        end
-
-      val () = List.app validateAuxKdExt (findAllExt "KDTREE_LR")
-      val () = List.app validateAuxKdExt (findAllExt "KDTREE_SPLIT")
-      val () = List.app validateAuxKdExt (findAllExt "KDTREE_BB")
-
-      (* Load STARS: either from STARS BINTABLE or 3D KDTREE_DATA *)
-      val kdtreeDataSums = findAllExt "KDTREE_DATA"
-      fun isStarKdSummary (s : Fits.hdu_summary) =
-        let val hdr = #header s
-        in
-          case Fits.getString (hdr, "KDT_NAME") of
-            SOME nm => String.map Char.toUpper nm = "STARS"
-          | NONE =>
-              (case Fits.getInt (hdr, "KDT_NDIM") of
-                 SOME 3 => true
-               | _ => Fits.getInt (hdr, "NDIM") = SOME 3)
-        end
-      fun isCodeKdSummary (s : Fits.hdu_summary) =
-        let val hdr = #header s
-        in
-          case Fits.getString (hdr, "KDT_NAME") of
-            SOME nm => String.map Char.toUpper nm = "CODES"
-          | NONE =>
-              (case Fits.getInt (hdr, "KDT_NDIM") of
-                 SOME 4 => true
-               | _ => Fits.getInt (hdr, "NDIM") = SOME 4)
-        end
-
-      val tagalongMagOpt : real vector option =
-        case findAllExt "TAGALONG" of
-          s :: _ =>
-            (case #data (Fits.readHduFromSource opts (src, s)) of
-               Fits.TableData tbl =>
-                 (case FitsTable.columnIndex (tbl, "MAG") of
-                    SOME _ =>
-                      SOME (Vector.map (fn x => getOpt (x, 0.0)) (FitsTable.getReals (tbl, "MAG")))
-                  | NONE => NONE)
-             | _ => NONE)
-        | [] => NONE
-
-      val stars : catalog_star vector =
-        case findAllExt "STARS" of
-          s :: _ =>
-            (case #data (Fits.readHduFromSource opts (src, s)) of
-               Fits.TableData tbl =>
-                 let
-                   val nr = FitsTable.nrows tbl
-                   val () = if nr > #maxSources lim then limitErr (ctx, "STARS exceeds maxSources") else ()
-                 in
-                   case (FitsTable.columnIndex (tbl, "RA"), FitsTable.columnIndex (tbl, "DEC")) of
-                     (SOME _, SOME _) =>
-                       let
-                         val ras = FitsTable.getReals (tbl, "RA")
-                         val decs = FitsTable.getReals (tbl, "DEC")
-                         val magsOpt =
-                           case FitsTable.columnIndex (tbl, "MAG") of
-                             SOME _ => SOME (FitsTable.getReals (tbl, "MAG"))
-                           | NONE => NONE
-                         val idsOpt =
-                           case FitsTable.columnIndex (tbl, "ID") of
-                             SOME _ => SOME (FitsTable.getInt64s (tbl, "ID"))
-                           | NONE => NONE
-                       in
-                         Vector.tabulate (nr, fn i =>
-                           let
-                             val ra = case Vector.sub (ras, i) of SOME x => x | NONE => formatErr (ctx, "null RA in STARS")
-                             val dec = case Vector.sub (decs, i) of SOME x => x | NONE => formatErr (ctx, "null DEC in STARS")
-                             val _ = ensureFinite (ctx, "RA", ra)
-                             val _ = ensureFinite (ctx, "DEC", dec)
-                             val () = if dec < ~90.0 orelse dec > 90.0 then formatErr (ctx, "DEC out of range in STARS") else ()
-                             val mag =
-                               case magsOpt of
-                                 SOME mv => getOpt (Vector.sub (mv, i), 0.0)
-                               | NONE =>
-                                   (case tagalongMagOpt of
-                                      SOME tmv => if i < Vector.length tmv then Vector.sub (tmv, i) else 0.0
-                                    | NONE => 0.0)
-                             val idv =
-                               case idsOpt of
-                                 SOME iv => getOpt (Vector.sub (iv, i), Int64.fromInt i)
-                               | NONE => Int64.fromInt i
-                           in
-                             {id = idv, raDeg = ra, decDeg = dec, mag = mag}
-                           end)
-                       end
-                   | _ =>
-                       (* STARS HDU may store 3D unit vectors directly *)
-                       let
-                         val vecs = extractFloatVectors ({kind = Fits.BinTableExt, header = #header s, data = Fits.TableData tbl}, 3, ["DATA", "XYZ", "POS"])
-                       in
-                         Vector.tabulate (Vector.length vecs, fn i =>
-                           let
-                             val v = Vector.sub (vecs, i)
-                             val _ = if Vector.length v <> 3 then formatErr (ctx, "expected 3D star vector") else ()
-                             val (ra, dec) = unitToRadec (Vector.sub (v, 0), Vector.sub (v, 1), Vector.sub (v, 2))
-                             val mag =
-                               case tagalongMagOpt of
-                                 SOME tmv => if i < Vector.length tmv then Vector.sub (tmv, i) else 0.0
-                               | NONE => 0.0
-                           in
-                             {id = Int64.fromInt i, raDeg = ra, decDeg = dec, mag = mag}
-                           end)
-                       end
-                 end
-             | Fits.ImageData arr =>
-                 let
-                   val vecs = extractFloatVectors ({kind = Fits.ImageExt, header = #header s, data = Fits.ImageData arr}, 3, [])
-                 in
-                   Vector.tabulate (Vector.length vecs, fn i =>
-                     let
-                       val v = Vector.sub (vecs, i)
-                       val (ra, dec) = unitToRadec (Vector.sub (v, 0), Vector.sub (v, 1), Vector.sub (v, 2))
-                     in
-                       {id = Int64.fromInt i, raDeg = ra, decDeg = dec, mag = 0.0}
-                     end)
-                 end
-             | _ => formatErr (ctx, "unsupported STARS extension type"))
-        | [] =>
-            (case List.find isStarKdSummary kdtreeDataSums of
-               SOME s =>
-                 let
-                   val hdr = #header s
-                   val h = Fits.readHduFromSource opts (src, s)
-                   val vecs = extractFloatVectors (h, 3, ["DATA", "KDTREE_DATA", "XYZ"])
-                   val n = Vector.length vecs
-                   val () = if n > #maxSources lim then limitErr (ctx, "KDTREE_DATA stars exceed maxSources") else ()
-                   fun optScale (dimIdx) =
-                     let val k = Int.toString dimIdx
-                     in (getOpt (Fits.getReal (hdr, "KDT_MIN" ^ k), 0.0),
-                         getOpt (Fits.getReal (hdr, "KDT_SCA" ^ k), 1.0))
-                     end
-                   val hasQuant = isSome (Fits.getReal (hdr, "KDT_SCA0"))
-                   val (mn0, sc0) = optScale 0
-                   val (mn1, sc1) = optScale 1
-                   val (mn2, sc2) = optScale 2
-                 in
-                   Vector.tabulate (n, fn i =>
-                     let
-                       val v = Vector.sub (vecs, i)
-                       val _ = if Vector.length v <> 3 then formatErr (ctx, "KDTREE_DATA star vector must have 3 dims") else ()
-                       val x0 = Vector.sub (v, 0)
-                       val y0 = Vector.sub (v, 1)
-                       val z0 = Vector.sub (v, 2)
-                       val _ =
-                         if Real.isFinite x0 andalso Real.isFinite y0 andalso Real.isFinite z0 then ()
-                         else formatErr (ctx, "non-finite star coordinate in KDTREE_DATA")
-                       val (x, y, z) =
-                         if hasQuant then (mn0 + sc0 * x0, mn1 + sc1 * y0, mn2 + sc2 * z0)
-                         else (x0, y0, z0)
-                       val (ra, dec) = unitToRadec (x, y, z)
-                       val mag =
-                         case tagalongMagOpt of
-                           SOME tmv => if i < Vector.length tmv then Vector.sub (tmv, i) else 0.0
-                         | NONE => 0.0
-                     in
-                       {id = Int64.fromInt i, raDeg = ra, decDeg = dec, mag = mag}
-                     end)
-                 end
-             | NONE => formatErr (ctx, "missing STARS and 3D KDTREE_DATA extensions"))
-
       val nStars = Vector.length stars
       val ux = Vector.tabulate (nStars, fn i => #1 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
       val uy = Vector.tabulate (nStars, fn i => #2 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
       val uz = Vector.tabulate (nStars, fn i => #3 (radecToUnit (#raDeg (Vector.sub (stars, i)), #decDeg (Vector.sub (stars, i)))))
-
-      (* Load QUADS *)
-      val quadIdxVecs : int vector vector =
-        case findAllExt "QUADS" of
-          s :: _ =>
-            let val h = Fits.readHduFromSource opts (src, s)
-            in extractIntVectors (h, 4, ["STARS", "QUAD", "QUADS", "INDICES"]) end
-        | [] => formatErr (ctx, "missing QUADS extension")
-
-      val nQuads = Vector.length quadIdxVecs
-
-      (* Load CODES (either CODES extension, 4D KDTREE_DATA, or derive from QUADS) *)
-      val codeVecsOpt : real vector vector option =
-        case findAllExt "CODES" of
-          s :: _ =>
-            let
-              val h = Fits.readHduFromSource opts (src, s)
-              val vecs = extractFloatVectors (h, 4, ["CODE", "CODES", "DATA"])
-            in
-              if Vector.length vecs <> nQuads then
-                formatErr (ctx, "CODES row count does not match QUADS row count")
-              else SOME vecs
-            end
-        | [] =>
-            (case List.find isCodeKdSummary kdtreeDataSums of
-               SOME s =>
-                 let
-                   val h = Fits.readHduFromSource opts (src, s)
-                   val vecs = extractFloatVectors (h, 4, ["DATA", "KDTREE_DATA", "CODE", "CODES"])
-                 in
-                   if Vector.length vecs <> nQuads then
-                     formatErr (ctx, "4D KDTREE_DATA row count does not match QUADS row count")
-                   else
-                     (* Reorder via KDTREE_PERM if present *)
-                     (case findAllExt "KDTREE_PERM" of
-                        ps :: _ =>
-                          let
-                            val ph = Fits.readHduFromSource opts (src, ps)
-                            val pVecs = extractIntVectors (ph, 1, ["PERM", "DATA", "KDTREE_PERM"])
-                          in
-                            if Vector.length pVecs = nQuads then
-                              let
-                                val out = Array.array (nQuads, Vector.fromList [0.0, 0.0, 0.0, 0.0])
-                                fun loop i =
-                                  if i >= nQuads then ()
-                                  else
-                                    let
-                                      val pv = Vector.sub (pVecs, i)
-                                      val qid = if Vector.length pv >= 1 then Vector.sub (pv, 0) else ~1
-                                    in
-                                      if qid < 0 orelse qid >= nQuads then
-                                        formatErr (ctx, "KDTREE_PERM index out of range")
-                                      else Array.update (out, qid, Vector.sub (vecs, i));
-                                      loop (i + 1)
-                                    end
-                              in
-                                loop 0;
-                                SOME (Array.vector out)
-                              end
-                            else SOME vecs
-                          end
-                      | [] => SOME vecs)
-                 end
-             | NONE => NONE)
-
-      val quads = Vector.tabulate (nQuads, fn i =>
-        let
-          val qv = Vector.sub (quadIdxVecs, i)
-          val () = if Vector.length qv <> 4 then formatErr (ctx, "QUADS row must have 4 star indices") else ()
-          val iA = Vector.sub (qv, 0)
-          val iB = Vector.sub (qv, 1)
-          val iC = Vector.sub (qv, 2)
-          val iD = Vector.sub (qv, 3)
-          val () =
-            if iA < 0 orelse iA >= nStars orelse iB < 0 orelse iB >= nStars
-               orelse iC < 0 orelse iC >= nStars orelse iD < 0 orelse iD >= nStars then
-              outOfRangeErr (ctx, "QUADS star index out of range")
-            else if iA = iB orelse iA = iC orelse iA = iD orelse iB = iC orelse iB = iD orelse iC = iD then
-              formatErr (ctx, "duplicate star index in QUADS")
-            else ()
-          val (c0, c1, c2, c3) =
-            case codeVecsOpt of
-              SOME cv =>
-                let
-                  val row = Vector.sub (cv, i)
-                  val () = if Vector.length row <> 4 then formatErr (ctx, "CODES row must have 4 coordinates") else ()
-                  val x0 = Vector.sub (row, 0)
-                  val x1 = Vector.sub (row, 1)
-                  val x2 = Vector.sub (row, 2)
-                  val x3 = Vector.sub (row, 3)
-                  val () =
-                    if Real.isFinite x0 andalso Real.isFinite x1 andalso Real.isFinite x2 andalso Real.isFinite x3 then ()
-                    else formatErr (ctx, "non-finite code in CODES")
-                in
-                  (x0, x1, x2, x3)
-                end
-            | NONE =>
-                (case makeSkyQuad (ux, uy, uz, iA, iB, iC, iD, 0.0, pi) of
-                   SOME q => (#c0 q, #c1 q, #c2 q, #c3 q)
-                 | NONE => formatErr (ctx, "cannot derive code from degenerate QUADS entry"))
-          val abSep = unitSepRad (
-            Vector.sub (ux, iA), Vector.sub (uy, iA), Vector.sub (uz, iA),
-            Vector.sub (ux, iB), Vector.sub (uy, iB), Vector.sub (uz, iB))
-          val msx = Vector.sub (ux, iA) + Vector.sub (ux, iB)
-          val msy = Vector.sub (uy, iA) + Vector.sub (uy, iB)
-          val msz = Vector.sub (uz, iA) + Vector.sub (uz, iB)
-          val msn = Math.sqrt (msx * msx + msy * msy + msz * msz)
-          val (mx, my, mz) = if msn > 1.0e~12 then (msx / msn, msy / msn, msz / msn) else (1.0, 0.0, 0.0)
-        in
-          {
-            iA = iA, iB = iB, iC = iC, iD = iD,
-            c0 = c0, c1 = c1, c2 = c2, c3 = c3,
-            scaleRad = abSep,
-            mx = mx, my = my, mz = mz
-          }
-        end)
-
-      val (minQScaleRad, maxQScaleRad) =
-        if nQuads = 0 then (1.0 * arcminToRad, 60.0 * arcminToRad)
-        else
-          Vector.foldl (fn (q : quad_rec, (lo, hi)) =>
-            (Real.min (lo, #scaleRad q), Real.max (hi, #scaleRad q)))
-            (pi, 0.0) quads
-
-      val scaleLoArcmin =
-        case anyHeaderReal "SCALELO" of
-          SOME r => if Real.isFinite r andalso r > 0.0 then r else minQScaleRad * radToArcmin
-        | NONE =>
-            (case anyHeaderReal "SCALEL" of
-               SOME r => if Real.isFinite r andalso r > 0.0 then r / 60.0 else minQScaleRad * radToArcmin
-             | NONE => minQScaleRad * radToArcmin)
-      val scaleHiArcmin =
-        case anyHeaderReal "SCALEHI" of
-          SOME r => if Real.isFinite r andalso r > scaleLoArcmin then r else maxQScaleRad * radToArcmin
-        | NONE =>
-            (case anyHeaderReal "SCALEU" of
-               SOME r => if Real.isFinite r andalso r > 0.0 then r / 60.0 else maxQScaleRad * radToArcmin
-             | NONE => Real.max (scaleLoArcmin + 1.0e~3, maxQScaleRad * radToArcmin))
-
-      val nside =
-        case anyHeaderInt "HPNSIDE" of
-          SOME n => if n > 0 then n else 1
-        | NONE =>
-            (case anyHeaderInt "NSIDE" of
-               SOME n => if n > 0 then n else 1
-             | NONE => 1)
-
-      val name =
-        case anyHeaderString "INDEXNAM" of
-          SOME s => s
-        | NONE =>
-            (case anyHeaderString "AN_FILE" of
-               SOME s => s
-             | NONE =>
-                 (case anyHeaderInt "INDEXID" of
-                    SOME k => "index-" ^ Int.toString k
-                  | NONE => "astrometry.net"))
     in
       {
-        info = {
-          name = name,
-          format = "astrometry.net",
-          healpixNside = nside,
-          scaleLoArcmin = scaleLoArcmin,
-          scaleHiArcmin = scaleHiArcmin,
-          starCount = nStars,
-          quadCount = nQuads
-        },
+        info = info,
         stars = stars,
         ux = ux,
         uy = uy,
@@ -2103,44 +756,6 @@ struct
         quads = quads,
         quadTree = buildQuadKdTree quads
       }
-    end
-
-  (* ---- catalogFromFitsTable ---- *)
-
-  fun catalogFromFitsTable {table : FitsTable.t,
-                            raCol : string,
-                            decCol : string,
-                            magCol : string,
-                            idColOpt : string option} : catalog_star vector =
-    let
-      val n = FitsTable.nrows table
-      val ras = FitsTable.getReals (table, raCol)
-      val decs = FitsTable.getReals (table, decCol)
-      val mags = FitsTable.getReals (table, magCol)
-      val idsOpt = Option.map (fn col => FitsTable.getInt64s (table, col)) idColOpt
-      fun collect (i, acc) =
-        if i >= n then Vector.fromList (List.rev acc)
-        else
-          case (Vector.sub (ras, i), Vector.sub (decs, i)) of
-            (SOME ra, SOME dec) =>
-              if Real.isFinite ra andalso Real.isFinite dec andalso dec >= ~90.0 andalso dec <= 90.0 then
-                let
-                  val mag =
-                    case Vector.sub (mags, i) of
-                      SOME m => if Real.isFinite m then m else 99.0
-                    | NONE => 99.0
-                  val idv =
-                    case idsOpt of
-                      SOME iv => getOpt (Vector.sub (iv, i), Int64.fromInt i)
-                    | NONE => Int64.fromInt i
-                  val s : catalog_star = {id = idv, raDeg = ra, decDeg = dec, mag = mag}
-                in
-                  collect (i + 1, s :: acc)
-                end
-              else collect (i + 1, acc)
-          | _ => collect (i + 1, acc)
-    in
-      collect (0, [])
     end
 
   (* ---- Default Solve Configuration & Validation ---- *)
@@ -2164,13 +779,13 @@ struct
         logOddsThreshold = 20.0,
         maxImageStars = 120,
         enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
     end
 
   fun validateSolveConfig (ctx : string, cfg : solve_config) =
     let
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val () =
         if #imageWidth cfg <= 0 orelse #imageHeight cfg <= 0 then
           invalidArg (ctx, "imageWidth and imageHeight must be positive")
@@ -2216,36 +831,22 @@ struct
       ()
     end
 
-  (* ---- Fast 3x3 Linear Solver & Initial TAN Hypothesis ---- *)
+  (* ---- Fast 3x3 Linear Solver via Lapack.solve ---- *)
 
   fun solve3x3 (a00, a01, a02, a10, a11, a12, a20, a21, a22, b0, b1, b2) : (real * real * real) option =
     let
-      val det =
-        a00 * (a11 * a22 - a12 * a21)
-        - a01 * (a10 * a22 - a12 * a20)
-        + a02 * (a10 * a21 - a11 * a20)
+      val aMat = Tensor.fromList TensorDtype.f64 ([3, 3], [a00, a01, a02, a10, a11, a12, a20, a21, a22])
+      val bVec = Tensor.fromList TensorDtype.f64 ([3], [b0, b1, b2])
+      val sol = Lapack.solve (aMat, bVec)
+      val x0 = Tensor.get (sol, [0])
+      val x1 = Tensor.get (sol, [1])
+      val x2 = Tensor.get (sol, [2])
     in
-      if not (Real.isFinite det) orelse Real.abs det <= 1.0e~26 then NONE
-      else
-        let
-          val x0 =
-            (b0 * (a11 * a22 - a12 * a21)
-             - a01 * (b1 * a22 - a12 * b2)
-             + a02 * (b1 * a21 - a11 * b2)) / det
-          val x1 =
-            (a00 * (b1 * a22 - a12 * b2)
-             - b0 * (a10 * a22 - a12 * a20)
-             + a02 * (a10 * b2 - b1 * a20)) / det
-          val x2 =
-            (a00 * (a11 * b2 - b1 * a21)
-             - a01 * (a10 * b2 - b1 * a20)
-             + b0 * (a10 * a21 - a11 * a20)) / det
-        in
-          if Real.isFinite x0 andalso Real.isFinite x1 andalso Real.isFinite x2 then
-            SOME (x0, x1, x2)
-          else NONE
-        end
+      if Real.isFinite x0 andalso Real.isFinite x1 andalso Real.isFinite x2 then
+        SOME (x0, x1, x2)
+      else NONE
     end
+    handle TensorError.TensorError _ => NONE
 
   type tan_frame = {
     n0x : real, n0y : real, n0z : real,
@@ -2506,7 +1107,7 @@ struct
               val cs = Vector.sub (stars, ci)
               val sky = AstroFrame.icrsDeg (#raDeg cs, #decDeg cs)
               val projOpt = SOME (Wcs.skyToPix Wcs.ZeroBased obsCtx wcs sky)
-                            handle AstroError.AstroError _ => NONE
+                            handle AstroError.Error _ => NONE
             in
               case projOpt of
                 NONE => projectCat (rest, acc, fieldCnt)
@@ -2601,7 +1202,7 @@ struct
                 sipOrder = sipOrd,
                 crpixOpt = SOME (crpix1, crpix2)
               }))
-              handle AstroError.AstroError _ => NONE
+              handle AstroError.Error _ => NONE
             end
           fun fitPairsFull (matches : (int * int * real * real * real) list, sipOrd : int option) : Wcs.t option =
             fitPairs (List.map (fn (si, ci, _, _, d) => (si, ci, d)) matches, sipOrd)
@@ -3236,7 +1837,7 @@ struct
                       val () = List.app (fn si =>
                         let
                           val st = Vector.sub (stars, si)
-                          val pix = Healpix.lonLat2pix (Healpix.Nested, nside64) {
+                          val pix = AstroHealpixCore.lonLat2pixNest nside64 {
                             lon = AstroConst.deg (#raDeg st),
                             lat = AstroConst.deg (#decDeg st)
                           }
@@ -3251,7 +1852,7 @@ struct
                         if p >= 192 then ()
                         else
                           let
-                            val pv = Healpix.pix2vec (Healpix.Nested, nside64) (Word64.fromInt p)
+                            val pv = AstroHealpixCore.pix2vecNest nside64 (Word64.fromInt p)
                             val near = coneSearchStars (ux, uy, uz, starTree, #x pv, #y pv, #z pv, Real.min (0.45, maxSkyScaleRad))
                             val nearBright = List.take (ListSort.sort (fn (a, b) =>
                               Real.compare (#mag (Vector.sub (stars, a)), #mag (Vector.sub (stars, b)))) near,

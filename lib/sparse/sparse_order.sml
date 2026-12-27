@@ -10,6 +10,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
 
@@ -57,11 +58,11 @@ struct
             val v = Vector.sub (perm, i)
           in
             if v < 0 orelse v >= n then
-              E.fail E.IndexOutOfBounds
-                ("invertPerm: index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")")
+              E.fail (E.IndexOutOfBounds,
+                ("invertPerm: index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")"))
             else if Array.sub (inv, v) <> ~1 then
-              E.fail E.InvalidOption
-                ("invertPerm: duplicate index " ^ Int.toString v ^ " in permutation")
+              E.fail (E.InvalidOption,
+                ("invertPerm: duplicate index " ^ Int.toString v ^ " in permutation"))
             else
               (Array.update (inv, v, i); loop (i + 1))
           end
@@ -72,8 +73,8 @@ struct
 
   fun validateOrderPerm (n : int, perm : int vector, label : string) : unit =
     if Vector.length perm <> n then
-      E.fail E.DimensionMismatch
-        (label ^ ": expected length " ^ Int.toString n ^ ", got " ^ Int.toString (Vector.length perm))
+      E.fail (E.DimensionMismatch,
+        (label ^ ": expected length " ^ Int.toString n ^ ", got " ^ Int.toString (Vector.length perm)))
     else
       let
         val seen = Array.array (n, false)
@@ -84,11 +85,11 @@ struct
               val v = Vector.sub (perm, i)
             in
               if v < 0 orelse v >= n then
-                E.fail E.IndexOutOfBounds
-                  (label ^ ": index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")")
+                E.fail (E.IndexOutOfBounds,
+                  (label ^ ": index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")"))
               else if Array.sub (seen, v) then
-                E.fail E.InvalidOption
-                  (label ^ ": duplicate index " ^ Int.toString v)
+                E.fail (E.InvalidOption,
+                  (label ^ ": duplicate index " ^ Int.toString v))
               else
                 (Array.update (seen, v, true); loop (i + 1))
             end
@@ -98,8 +99,8 @@ struct
 
   fun validateParent (n : int, parent : int vector, label : string) : unit =
     if Vector.length parent <> n then
-      E.fail E.DimensionMismatch
-        (label ^ ": parent length " ^ Int.toString (Vector.length parent) ^ " <> " ^ Int.toString n)
+      E.fail (E.DimensionMismatch,
+        (label ^ ": parent length " ^ Int.toString (Vector.length parent) ^ " <> " ^ Int.toString n))
     else
       let
         fun loop i =
@@ -109,11 +110,11 @@ struct
               val p = Vector.sub (parent, i)
             in
               if p < ~1 orelse p >= n then
-                E.fail E.IndexOutOfBounds
-                  (label ^ ": parent[" ^ Int.toString i ^ "] = " ^ Int.toString p ^ " out of bounds")
+                E.fail (E.IndexOutOfBounds,
+                  (label ^ ": parent[" ^ Int.toString i ^ "] = " ^ Int.toString p ^ " out of bounds"))
               else if p = i then
-                E.fail E.InvalidOption
-                  (label ^ ": self-loop in parent at " ^ Int.toString i)
+                E.fail (E.InvalidOption,
+                  (label ^ ": self-loop in parent at " ^ Int.toString i))
               else
                 loop (i + 1)
             end
@@ -122,113 +123,18 @@ struct
       end
 
   fun sortByKeyAsc (arr : (int * int) array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key as (ka, kb) = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let
-                  val prev as (pa, pb) = Array.sub (arr, j - 1)
-                in
-                  if pa > ka orelse (pa = ka andalso pb > kb) then
-                    (Array.update (arr, j, prev); shift (j - 1))
-                  else
-                    Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a as (aa, ab) = Vector.sub (left, il)
-                  val b as (ba, bb) = Vector.sub (right, ir)
-                in
-                  if aa < ba orelse (aa = ba andalso ab <= bb) then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then () else mergeSort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else
+      ArraySort.sortSlice
+        (fn ((a1, b1), (a2, b2)) =>
+           case Int.compare (a1, a2) of
+             EQUAL => Int.compare (b1, b2)
+           | ord => ord)
+        (arr, lo, hi - lo)
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let val prev = Array.sub (arr, j - 1)
-                in
-                  if prev > key then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a = Vector.sub (left, il)
-                  val b = Vector.sub (right, ir)
-                in
-                  if a <= b then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then () else mergeSort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
 
   (* Build sorted unique undirected graph of A + A^T (no diagonal self-loops). *)
   fun symmetrizeGraph (a : 'a M.t) : int * int vector * int vector =
@@ -237,8 +143,8 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
-            ("expected square matrix, got " ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+          E.fail (E.NotSquare,
+            ("expected square matrix, got " ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
     in
@@ -566,9 +472,9 @@ struct
       val ncols = M.cols a
       val () =
         if not ata andalso nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("etree: symmetric etree requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val csc = M.toCsc a
     in
@@ -619,7 +525,7 @@ struct
                         val k = !kRef
                       in
                         if k >= n then
-                          E.fail E.InvalidOption "postorder: cycle detected in parent"
+                          E.fail (E.InvalidOption, "postorder: cycle detected in parent")
                         else
                           (Array.update (post, k, u);
                            kRef := k + 1;
@@ -628,7 +534,7 @@ struct
                     else
                       (Array.update (head, u, Array.sub (next, c));
                        if sp >= n then
-                         E.fail E.InvalidOption "postorder: cycle detected in parent"
+                         E.fail (E.InvalidOption, "postorder: cycle detected in parent")
                        else
                          (Array.update (stack, sp, c);
                           loop (sp + 1)))
@@ -644,7 +550,7 @@ struct
           val () = scanRoots 0
           val () =
             if !kRef <> n then
-              E.fail E.InvalidOption "postorder: parent forest contains a cycle"
+              E.fail (E.InvalidOption, "postorder: parent forest contains a cycle")
             else ()
         in
           Array.vector post
@@ -812,9 +718,9 @@ struct
       val ncols = M.cols a
       val () =
         if not ata andalso nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("colCounts: symmetric counts require square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val () = validateParent (ncols, parent, "colCounts")
       val () = validateOrderPerm (ncols, post, "colCounts post")
@@ -829,9 +735,9 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("rowCounts: requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
       val () = validateParent (n, parent, "rowCounts")
@@ -941,9 +847,9 @@ struct
           NONE => ()
         | SOME p =>
             if Vector.length p <> m then
-              E.fail E.DimensionMismatch
+              E.fail (E.DimensionMismatch,
                 ("reach: pinv length " ^ Int.toString (Vector.length p)
-                 ^ " <> rows " ^ Int.toString m)
+                 ^ " <> rows " ^ Int.toString m))
             else
               let
                 fun chk i =
@@ -952,8 +858,8 @@ struct
                     let val pv = Vector.sub (p, i)
                     in
                       if pv < ~1 orelse pv >= n then
-                        E.fail E.IndexOutOfBounds
-                          ("reach: pinv[" ^ Int.toString i ^ "] = " ^ Int.toString pv ^ " out of bounds")
+                        E.fail (E.IndexOutOfBounds,
+                          ("reach: pinv[" ^ Int.toString i ^ "] = " ^ Int.toString pv ^ " out of bounds"))
                       else chk (i + 1)
                     end
               in
@@ -966,8 +872,8 @@ struct
           let val r = Vector.sub (rhsCols, i)
           in
             if r < 0 orelse r >= m then
-              E.fail E.IndexOutOfBounds
-                ("reach: rhs index " ^ Int.toString r ^ " out of range [0, " ^ Int.toString m ^ ")")
+              E.fail (E.IndexOutOfBounds,
+                ("reach: rhs index " ^ Int.toString r ^ " out of range [0, " ^ Int.toString m ^ ")"))
             else chkRhs (i + 1)
           end
       val () = chkRhs 0
@@ -2843,28 +2749,19 @@ struct
       val adjncy = #adjncy g
       val ew = #ew g
       val order = Array.tabulate (n, fn i => i)
-      (* Deterministic Fisher-Yates shuffle via SplitMix64 *)
-      fun mix64 z0 =
-        let
-          val z1 = Word64.* (Word64.xorb (z0, Word64.>> (z0, 0w30)), 0wxBF58476D1CE4E5B9)
-          val z2 = Word64.* (Word64.xorb (z1, Word64.>> (z1, 0w27)), 0wx94D049BB133111EB)
-        in
-          Word64.xorb (z2, Word64.>> (z2, 0w31))
-        end
-      fun shuffle (i, s) =
+      (* Deterministic Fisher-Yates shuffle via Random *)
+      fun shuffle (i, rng) =
         if i <= 1 then ()
         else
           let
-            val s' = Word64.+ (s, 0wx9E3779B97F4A7C15)
-            val w = mix64 s'
-            val j = Word64.toInt (Word64.mod (w, Word64.fromInt (i + 1)))
+            val (j, rng') = Random.int (0, i) rng
             val tmp = Array.sub (order, i)
           in
             Array.update (order, i, Array.sub (order, j));
             Array.update (order, j, tmp);
-            shuffle (i - 1, s')
+            shuffle (i - 1, rng')
           end
-      val () = shuffle (n - 1, seed0)
+      val () = shuffle (n - 1, Random.fromSeed seed0)
 
       val cmap = Array.array (n, ~1)
       val partner = Array.array (n, ~1)
@@ -3636,7 +3533,7 @@ struct
           if #nv curG <= 64 orelse level >= 20 then (curG, acc)
           else
             let
-              val seed = Word64.+ (0wx243F6A8885A308D3, Word64.* (Word64.fromInt level, 0wx9E3779B97F4A7C15))
+              val seed = Random.hash (Word64.fromInt (level + 1))
               val (nextG, cmap) = coarsenHem (curG, seed)
             in
               if #nv nextG >= (#nv curG * 90) div 100 then (curG, acc)
@@ -3896,12 +3793,12 @@ struct
 
   fun checkFactorNnzInf (label : string, sum : IntInf.int) : int =
     let
-      val maxF = IntInf.fromInt (#maxFactorNnz E.defaultLimits)
+      val maxF = IntInf.fromInt (#maxFactorNnz L.default)
     in
       if IntInf.> (sum, maxF) orelse IntInf.> (sum, maxIntInf) then
-        E.fail E.FillLimitExceeded
+        E.fail (E.FillLimitExceeded,
           (label ^ ": estimated factor nnz " ^ IntInf.toString sum
-           ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+           ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
       else
         IntInf.toInt sum
     end
@@ -3919,9 +3816,9 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("symbolicCholesky: requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
       val perm = computeOrder ord a
@@ -4054,8 +3951,8 @@ struct
       val nnz = M.nnz csr
       val () =
         if not (D.isFloat id orelse D.isComplex id) then
-          E.fail E.InvalidDtype
-            ("equilibration requires floating-point or complex dtype, got " ^ D.name dt)
+          E.fail (E.InvalidDtype,
+            ("equilibration requires floating-point or complex dtype, got " ^ D.name dt))
         else ()
       fun checkFinRv rv =
         let
@@ -4063,7 +3960,7 @@ struct
           fun loop i =
             if i >= len then ()
             else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-            else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+            else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
         in
           loop 0
         end
@@ -4085,7 +3982,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite vt)
               val () =
                 if T.item fin then ()
-                else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+                else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
               val tc = DT.unpackExn D.c128 (DT.pack vt)
               val mags = T.toRealVector (T.absC128 tc)
             in
@@ -4097,7 +3994,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite vt)
               val () =
                 if T.item fin then ()
-                else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+                else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
               val tc = DT.unpackExn D.c64 (DT.pack vt)
               val mags = T.toRealVector (T.cast D.f64 (T.absC64 tc))
             in
@@ -4109,7 +4006,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite vt)
               val () =
                 if T.item fin then ()
-                else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+                else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
               val mags = T.toRealVector (T.cast D.f64 (T.abs vt))
             in
               (csr, mags)
@@ -4159,17 +4056,17 @@ struct
     let
       val () =
         if maxSweeps < 0 then
-          E.fail E.InvalidOption ("equilibrateRuiz: maxSweeps must be >= 0, got " ^ Int.toString maxSweeps)
+          E.fail (E.InvalidOption, ("equilibrateRuiz: maxSweeps must be >= 0, got " ^ Int.toString maxSweeps))
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          E.fail E.InvalidOption ("equilibrateRuiz: tol must be finite and >= 0, got " ^ Real.toString tol)
+          E.fail (E.InvalidOption, ("equilibrateRuiz: tol must be finite and >= 0, got " ^ Real.toString tol))
         else ()
       val nrows = M.rows a
       val ncols = M.cols a
       val () =
         if symmetric andalso nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("equilibrateRuiz: symmetric = true requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val (csr, mags) = extractMagnitudesAndCheck a
       val dr = RealArray.array (nrows, 1.0)

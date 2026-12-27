@@ -4,23 +4,24 @@ Pure Standard ML '97 statistical modeling, econometrics, survival analysis,
 time series, and Bayesian MCMC inference foundations, datasets, and extended
 probability distributions.
 
-Provides [`StatsError`](str/StatsError.md) for structured diagnostic error codes and pre-allocation
-resource limits; [`StatsDataset`](str/StatsDataset.md) for embedded NIST StRD certified regression and
+Provides [`StatsDataset`](str/StatsDataset.md) for embedded NIST StRD certified regression and
 ANOVA benchmarks, classic survival, time-series, and hierarchical datasets, and
-deterministic synthetic data generators; and [`StatsDist`](str/StatsDist.md) for extended and
+deterministic synthetic data generators; [`StatsDist`](str/StatsDist.md) for extended and
 noncentral univariate distributions, distribution combinators (`Truncated`,
 `Censored`, `Mixture`), information-theoretic measures and parameter fitting,
 multivariate distributions (`MvNormal`, `MvStudentT`, `Dirichlet`,
 `Multinomial`, `DirichletMultinomial`, `Wishart`, `InvWishart`, `LkjCholesky`,
 `MatrixNormal`), and parametric copulas (`GaussianCopula`, `TCopula`,
-`Clayton`, `Gumbel`, `Frank`).
+`Clayton`, `Gumbel`, `Frank`); and statistical modeling, econometrics, survival,
+time-series (layered over `lib/fft`), and Bayesian MCMC/VI modules sharing
+`StatsError` and `StatsLimits` from `lib/stats/core`.
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Mathematics, time, and finance
+## Numerical computing and statistics
 
 | Signature |  |
 | --- | --- |
@@ -42,7 +43,6 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`STATE_SPACE`](sig/STATE_SPACE.md) | Linear Gaussian state-space models: Joseph-stabilized Kalman filter with exact missing-`NaN` projection and exact diffuse initialization, RTS state and disturbance smoothers, Durbin-Koopman simulation smoother, structural time series, and Hamilton-Kim Markov-switching autoregressive models. |
 | [`STATS_DATASET`](sig/STATS_DATASET.md) | Embedded NIST StRD certified regression and ANOVA benchmarks, classic survival, time-series, and hierarchical datasets, and deterministic synthetic data generators. |
 | [`STATS_DIST`](sig/STATS_DIST.md) | Extended and noncentral univariate distributions, distribution combinators (`Truncated`, `Censored`, `Mixture`), information theory and MLE/MoM fitting, multivariate distributions, and parametric copulas. |
-| [`STATS_ERROR`](sig/STATS_ERROR.md) | Structured diagnostic error codes, exception, and pre-allocation resource limits shared across `lib/stats`, `lib/stats/relation`, `lib/stats/io`, and `lib/stats/plot`. |
 | [`STATS_FORMULA`](sig/STATS_FORMULA.md) | Wilkinson/R/lme4/survival statistical formula AST, depth- and term-bounded parser, contrast matrices, and polynomial/spline basis builders. |
 | [`STATS_PRETTY`](sig/STATS_PRETTY.md) | Pretty-printing documents and publication tables (`ASCII`, `Markdown`, `LaTeX`, and `HTML`) for hypothesis tests, regression, GLMs, GAMs, mixed models, econometrics, survival, time series, and Bayesian MCMC diagnostics. |
 | [`STATS_REPL`](sig/STATS_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for opaque statistical model types in `lib/stats`. |

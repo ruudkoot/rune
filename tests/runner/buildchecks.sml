@@ -1020,12 +1020,14 @@ struct
       "Graphics",
       "Geospatial and GIS",
       "Databases",
-      "Mathematics, time, and finance",
+      "Mathematics",
+      "Numerical computing and statistics",
+      "Time and finance",
       "Logic and solvers",
-      "Compiler and languages",
-      "Foreign interfaces",
+      "Machine learning and NLP",
       "Science and engineering",
-      "Machine learning, NLP, and vision"
+      "Compiler and languages",
+      "Foreign interfaces"
     ]
 
     fun extractAreaComment (text : string) : string option =
@@ -1158,13 +1160,91 @@ struct
           "Word32", "Word64", "LargeWord", "SysWord",
           "Random", "ByteBuf", "Binary", "Crc32", "Crc32Ogg", "Crc32Bzip2",
           "Fnv1a32", "Fnv1a64", "Xxh32", "Xxh64", "A4", "A6", "Midi2",
-          "SqliteFormat", "Unsigned", "status", "value", "mixCombine64", "mix32",
-          "state4", "position", "context"
+          "SqliteFormat", "Unsigned", "mixCombine64", "mix32", "state4"
         ]
         val errors = ref 0
         fun fail (path, line, tok, why) =
           (errors := !errors + 1;
            say ("FAIL hygiene-word31: " ^ path ^ ":" ^ Int.toString line ^ ": " ^ tok ^ " (" ^ why ^ ")\n"))
+        fun collectWideTypes (toks : (string * int) vector) : StringSet.set =
+          let
+            val n = Vector.length toks
+            fun tokAt i = #1 (Vector.sub (toks, i))
+            val rhsStops = [
+              "val", "fun", "type", "eqtype", "datatype", "abstype", "exception",
+              "structure", "signature", "functor", "open", "include", "sharing",
+              "local", "in", "end", "and", ";", "where"
+            ]
+            fun skipTyParams i =
+              if i >= n then i
+              else if tokAt i = "(" then
+                let
+                  fun go (j, d) =
+                    if j >= n then j
+                    else if tokAt j = "(" then go (j + 1, d + 1)
+                    else if tokAt j = ")" then if d <= 1 then j + 1 else go (j + 1, d - 1)
+                    else go (j + 1, d)
+                in
+                  go (i + 1, 0)
+                end
+              else if String.isPrefix "'" (tokAt i) then skipTyParams (i + 1)
+              else i
+            fun readRhs (i, d, acc) =
+              if i >= n then (List.rev acc, i)
+              else
+                let val t = tokAt i in
+                  if d = 0 andalso inList (t, rhsStops) then (List.rev acc, i)
+                  else if t = "(" orelse t = "{" orelse t = "[" then readRhs (i + 1, d + 1, t :: acc)
+                  else if t = ")" orelse t = "}" orelse t = "]" then
+                    let val d' = if d > 0 then d - 1 else 0 in readRhs (i + 1, d', t :: acc) end
+                  else readRhs (i + 1, d, t :: acc)
+                end
+            fun scan (i, inType, acc) =
+              if i >= n then List.rev acc
+              else
+                let
+                  val t = tokAt i
+                  val isTypeDecl =
+                    (t = "type" andalso (i = 0 orelse (tokAt (i - 1) <> "sharing" andalso tokAt (i - 1) <> ":")))
+                    orelse (t = "and" andalso inType)
+                in
+                  if isTypeDecl then
+                    let
+                      val j = skipTyParams (i + 1)
+                    in
+                      if j + 1 < n andalso tokAt j = "=" then
+                        scan (j + 1, false, acc)
+                      else if j + 1 < n andalso tokAt (j + 1) = "=" then
+                        let
+                          val tyName = tokAt j
+                          val (rhs, nextI) = readRhs (j + 2, 0, [])
+                          val nextInType = nextI < n andalso tokAt nextI = "and"
+                        in
+                          scan (nextI, nextInType, (tyName, rhs) :: acc)
+                        end
+                      else
+                        scan (i + 1, false, acc)
+                    end
+                  else
+                    scan (i + 1, false, acc)
+                end
+            val bindings = scan (0, false, [])
+            val seed = List.foldl (fn (s, set) => StringSet.add (set, s))
+                         StringSet.empty ["Word32", "Word64", "LargeWord", "SysWord"]
+            fun closure set =
+              let
+                val (set', changed) =
+                  List.foldl (fn ((name, rhs), (s, ch)) =>
+                    if not (StringSet.member (s, name))
+                       andalso List.exists (fn tok => StringSet.member (s, tok)) rhs
+                    then (StringSet.add (s, name), true)
+                    else (s, ch)) (set, false) bindings
+              in
+                if changed then closure set' else set'
+              end
+          in
+            closure seed
+          end
         fun checkFile path =
           let
             val text = read (fromRoot path)
@@ -1187,6 +1267,7 @@ struct
                   in
                     go 0
                   end
+                val fileWideTypes = collectWideTypes toks
                 val depths =
                   let
                     fun go (i, d, acc) =
@@ -1234,8 +1315,16 @@ struct
                     val hi = findHi (k + 1)
                     fun scan i =
                       if i >= hi then false
-                      else if inList (tokAt i, wideToks) then true
-                      else scan (i + 1)
+                      else
+                        let
+                          val t = tokAt i
+                          val isWideTypeTok =
+                            StringSet.member (fileWideTypes, t)
+                            andalso (i = 0 orelse (tokAt (i - 1) <> "val" andalso tokAt (i - 1) <> "fun"))
+                        in
+                          if inList (t, wideToks) orelse isWideTypeTok then true
+                          else scan (i + 1)
+                        end
                   in
                     scan lo
                   end
@@ -1272,6 +1361,57 @@ struct
         else ()
       end
 
+    fun extractMakefileVar (mkLines : string list, varName : string) : string list =
+      let
+        val prefix1 = varName ^ " :="
+        val prefix2 = varName ^ " ="
+        fun stripComment s =
+          let val (pre, _) = Substring.position "#" (Substring.full s)
+          in Substring.string pre end
+        fun collect ([], _, acc) = acc
+          | collect (line :: rest, false, acc) =
+              let
+                val rhsOpt =
+                  if String.isPrefix prefix1 line then SOME (String.extract (line, size prefix1, NONE))
+                  else if String.isPrefix prefix2 line then SOME (String.extract (line, size prefix2, NONE))
+                  else NONE
+              in
+                case rhsOpt of
+                  NONE => collect (rest, false, acc)
+                | SOME rhs =>
+                    let
+                      val tr = trim (stripComment rhs)
+                      val cont = String.isSuffix "\\" tr
+                      val clean = if cont then String.substring (tr, 0, size tr - 1) else tr
+                    in
+                      collect (rest, cont, acc @ String.tokens Char.isSpace clean)
+                    end
+              end
+          | collect (line :: rest, true, acc) =
+              let
+                val tr = trim (stripComment line)
+                val cont = String.isSuffix "\\" tr
+                val clean = if cont then String.substring (tr, 0, size tr - 1) else tr
+              in
+                collect (rest, cont, acc @ String.tokens Char.isSpace clean)
+              end
+      in
+        collect (mkLines, false, [])
+      end
+
+    fun findDuplicates (xs : string list) : string list =
+      let
+        val (_, dups) =
+          List.foldl (fn (x, (seen, dup)) =>
+            if StringSet.member (seen, x) then (seen, StringSet.add (dup, x))
+            else (StringSet.add (seen, x), dup))
+            (StringSet.empty, StringSet.empty) xs
+      in
+        StringSet.toList dups
+      end
+
+    fun toSet (xs : string list) : StringSet.set = StringSet.fromList xs
+
     (* Guard 4: tools/builder/package-runtime.sml == BUILDER_LIB_SRCS (Makefile) == tools/builder/native.mlb. *)
     fun hygieneBuilderParity () =
       let
@@ -1284,27 +1424,7 @@ struct
             (lexBuild (Substring.string (Substring.triml 1 pkgBody)))
 
         val mkLines = String.fields (fn c => c = #"\n") (read (fromRoot "Makefile"))
-        fun collectMk ([], _, acc) = acc
-          | collectMk (line :: rest, false, acc) =
-              if String.isPrefix "BUILDER_LIB_SRCS :=" line then
-                let
-                  val rhs = String.extract (line, size "BUILDER_LIB_SRCS :=", NONE)
-                  val tr = trim rhs
-                  val cont = String.isSuffix "\\" tr
-                  val clean = if cont then String.substring (tr, 0, size tr - 1) else tr
-                in
-                  collectMk (rest, cont, acc @ String.tokens Char.isSpace clean)
-                end
-              else collectMk (rest, false, acc)
-          | collectMk (line :: rest, true, acc) =
-              let
-                val tr = trim line
-                val cont = String.isSuffix "\\" tr
-                val clean = if cont then String.substring (tr, 0, size tr - 1) else tr
-              in
-                collectMk (rest, cont, acc @ String.tokens Char.isSpace clean)
-              end
-        val mkList = collectMk (mkLines, false, [])
+        val mkList = extractMakefileVar (mkLines, "BUILDER_LIB_SRCS")
 
         val mlbList =
           List.mapPartial (fn line =>
@@ -1418,6 +1538,333 @@ struct
                ^ Int.toString (length canonicalAreas) ^ " canonical areas)\n")
         else ()
       end
+
+    (* Guard 6: 0 hardcoded personal or temporary host paths in lib/, src/, tools/, tests/runner/. *)
+    fun hygieneNoHostPaths () =
+      let
+        fun isSmlSigOrBuild name = isSmlOrSig name orelse String.isSuffix ".build" name
+        val files = List.concat (List.map (fn d => hygieneWalk (d, isSmlSigOrBuild)) ["lib", "src", "tools", "tests/runner"])
+        val hostNeedles = ["/" ^ "home/", "/" ^ "Users/", "/" ^ "tmp/" ^ "opencode/"]
+        val errors = ref 0
+        fun fail (path, lineNo, needle) =
+          (errors := !errors + 1;
+           say ("FAIL hygiene-no-host-paths: " ^ path ^ ":" ^ Int.toString lineNo
+                ^ ": contains hardcoded path prefix \"" ^ needle ^ "\"\n"))
+        fun checkOne path =
+          let val text = read (fromRoot path) in
+            if List.exists (fn needle => String.isSubstring needle text) hostNeedles then
+              let
+                fun scanLines (_, []) = ()
+                  | scanLines (n, line :: rest) =
+                      (List.app (fn needle =>
+                         if String.isSubstring needle line then fail (path, n, needle) else ())
+                         hostNeedles;
+                       scanLines (n + 1, rest))
+              in
+                scanLines (1, String.fields (fn c => c = #"\n") text)
+              end
+            else ()
+          end
+        val () = List.app checkOne files
+      in
+        if !errors = 0 then
+          say ("hygiene-no-host-paths: OK (" ^ Int.toString (length files) ^ " files checked)\n")
+        else ()
+      end
+
+    (* Guard 7: exact 1:1 parity across EXTERNAL_SRCS (conf.sml files), ExternalMain.main arms, and CONF_TARGETS. *)
+    fun hygieneExternalDispatch () =
+      let
+        val errors = ref 0
+        fun fail msg = (errors := !errors + 1; say ("FAIL hygiene-external-dispatch: " ^ msg ^ "\n"))
+        val mkLines = String.fields (fn c => c = #"\n") (read (fromRoot "Makefile"))
+        val confTargetAliases = [
+          ("xincludeconf", "xinclude"),
+          ("xsdconf", "xsdtests"),
+          ("qt3conf", "qt3"),
+          ("xqutsconf", "xquts"),
+          ("xqfttsconf", "xqftts"),
+          ("xslt30conf", "xslt30"),
+          ("xproc30conf", "xproc30"),
+          ("html5libconf", "html5lib")
+        ]
+        fun aliasTarget base =
+          case List.find (fn (k, _) => k = base) confTargetAliases of
+            SOME (_, target) => target
+          | NONE => base
+
+        val extSrcs = extractMakefileVar (mkLines, "EXTERNAL_SRCS")
+        val extConfTargets =
+          List.mapPartial (fn p =>
+            if String.isSuffix "conf.sml" p then
+              let val base = OS.Path.base (OS.Path.file p) in SOME (aliasTarget base) end
+            else NONE) extSrcs
+
+        val confTargets = extractMakefileVar (mkLines, "CONF_TARGETS")
+
+        val extMainText = read (fromRoot "tests/runner/external-main.sml")
+        val (_, mainStart) = Substring.position "fun main " (Substring.full extMainText)
+        val (mainBody, _) = Substring.position "| main (suite" mainStart
+        val mainToks = lexBuild (Substring.string mainBody)
+        fun extractArms ([], acc) = List.rev acc
+          | extractArms ("main" :: "(" :: cmd :: "::" :: rest, acc) =
+              if cmd = "mlton-made" then extractArms (rest, acc)
+              else extractArms (rest, cmd :: acc)
+          | extractArms (_ :: rest, acc) = extractArms (rest, acc)
+        val mainArms = extractArms (mainToks, [])
+
+        val () = if null extConfTargets then fail "no *conf.sml entries found in Makefile EXTERNAL_SRCS" else ()
+        val () = if null confTargets then fail "empty CONF_TARGETS in Makefile" else ()
+        val () = if null mainArms then fail "no dispatch arms found in ExternalMain.main" else ()
+
+        val () = List.app (fn d => fail ("duplicate *conf.sml target in EXTERNAL_SRCS: " ^ d)) (findDuplicates extConfTargets)
+        val () = List.app (fn d => fail ("duplicate target in CONF_TARGETS: " ^ d)) (findDuplicates confTargets)
+        val () = List.app (fn d => fail ("duplicate dispatch arm in ExternalMain.main: " ^ d)) (findDuplicates mainArms)
+
+        val extSet = toSet extConfTargets
+        val confSet = toSet confTargets
+        val armSet = toSet mainArms
+
+        fun checkPair (lhsName, lhsSet, rhsName, rhsSet) =
+          StringSet.app (fn item =>
+            if StringSet.member (rhsSet, item) then ()
+            else fail ("in " ^ lhsName ^ " but missing from " ^ rhsName ^ ": " ^ item)) lhsSet
+
+        val () = checkPair ("EXTERNAL_SRCS", extSet, "CONF_TARGETS", confSet)
+        val () = checkPair ("CONF_TARGETS", confSet, "EXTERNAL_SRCS", extSet)
+        val () = checkPair ("EXTERNAL_SRCS", extSet, "ExternalMain.main", armSet)
+        val () = checkPair ("ExternalMain.main", armSet, "EXTERNAL_SRCS", extSet)
+        val () = checkPair ("CONF_TARGETS", confSet, "ExternalMain.main", armSet)
+        val () = checkPair ("ExternalMain.main", armSet, "CONF_TARGETS", confSet)
+      in
+        if !errors = 0 then
+          say ("hygiene-external-dispatch: OK (" ^ Int.toString (length confTargets) ^ " suites in exact 1:1 parity)\n")
+        else ()
+      end
+
+    (* Guard 8: nested lib/<parent>/<sublib>/README.md Area: matches parent Area: (modulo explicit allowlist). *)
+    fun hygieneAreaColocation () =
+      let
+        val errors = ref 0
+        fun fail msg = (errors := !errors + 1; say ("FAIL hygiene-area-colocation: " ^ msg ^ "\n"))
+        val allowlist = [
+          ("midi/net", "Networking and protocols"),
+          ("rdf/sqlite", "Databases"),
+          ("dot/viz", "Graphics"),
+          ("graphio/viz", "Graphics")
+        ]
+        fun isAllowlisted (lib, area) =
+          List.exists (fn (aLib, aArea) => aLib = lib andalso aArea = area) allowlist
+
+        val builds =
+          List.filter (fn (path, _, _) => not (isGeneratedFfiBuild path)) (collectAllBuilds ())
+        val areaByLib =
+          List.foldl (fn ((_, name, _), m) =>
+            let val readme = "lib/" ^ name ^ "/README.md" in
+              if exists (fromRoot readme) then
+                case extractAreaComment (read (fromRoot readme)) of
+                  SOME area => StringMap.insert (m, name, area)
+                | NONE => m
+              else m
+            end) StringMap.empty builds
+
+        fun findAncestorArea name =
+          let
+            fun go cur =
+              let val p = OS.Path.dir cur in
+                if p = "" orelse p = "." then NONE
+                else
+                  case StringMap.find (areaByLib, p) of
+                    SOME ancArea => SOME (p, ancArea)
+                  | NONE => go p
+              end
+          in
+            go name
+          end
+
+        val nestedCount = ref 0
+        val () = List.app (fn (_, name, _) =>
+          if not (String.isSubstring "/" name) then ()
+          else
+            let val () = nestedCount := !nestedCount + 1 in
+              case StringMap.find (areaByLib, name) of
+                NONE => fail ("missing Area: in lib/" ^ name ^ "/README.md")
+              | SOME childArea =>
+                  (case findAncestorArea name of
+                     NONE => ()
+                   | SOME (anc, ancArea) =>
+                       if childArea = ancArea orelse isAllowlisted (name, childArea) then ()
+                       else fail ("lib/" ^ name ^ "/README.md has Area: \"" ^ childArea
+                                  ^ "\" but ancestor lib/" ^ anc ^ "/README.md has Area: \"" ^ ancArea ^ "\""))
+            end) builds
+
+        (* For unparented multi-segment namespaces (ffi, language, math, test),
+           verify siblings share the same Area:. *)
+        val sharedNamespaces = ["ffi", "language", "math", "test"]
+        val () = List.app (fn ns =>
+          let
+            val prefix = ns ^ "/"
+            val members =
+              List.mapPartial (fn (_, name, _) =>
+                if String.isPrefix prefix name then
+                  (case StringMap.find (areaByLib, name) of
+                     SOME area => if isAllowlisted (name, area) then NONE else SOME (name, area)
+                   | NONE => NONE)
+                else NONE) builds
+          in
+            case members of
+              [] => ()
+            | (firstLib, firstArea) :: rest =>
+                List.app (fn (lib, area) =>
+                  if area = firstArea then ()
+                  else fail ("lib/" ^ lib ^ "/README.md has Area: \"" ^ area
+                             ^ "\" differing from sibling lib/" ^ firstLib ^ "/README.md Area: \"" ^ firstArea ^ "\""))
+                  rest
+          end) sharedNamespaces
+      in
+        if !errors = 0 then
+          say ("hygiene-area-colocation: OK (" ^ Int.toString (!nestedCount) ^ " nested libraries checked)\n")
+        else ()
+      end
+
+    (* Guard 9: exact 1:1 parity across lib/**/library.build, DOCS_OVERVIEW, REPL_LIBS, tools.sml replLibs, components.tsv. *)
+    fun hygieneLibRegistries () =
+      let
+        val errors = ref 0
+        fun fail msg = (errors := !errors + 1; say ("FAIL hygiene-lib-registries: " ^ msg ^ "\n"))
+
+        val diskLibs =
+          List.map (fn (_, name, _) => name)
+            (List.filter (fn (path, _, _) => not (isGeneratedFfiBuild path)) (collectAllBuilds ()))
+        val mkLines = String.fields (fn c => c = #"\n") (read (fromRoot "Makefile"))
+
+        val docsToks = extractMakefileVar (mkLines, "DOCS_OVERVIEW")
+        fun extractDocsLibs ([], acc) = List.rev acc
+          | extractDocsLibs ("--library-page" :: lib :: rest, acc) = extractDocsLibs (rest, lib :: acc)
+          | extractDocsLibs (_ :: rest, acc) = extractDocsLibs (rest, acc)
+        val docsLibs = extractDocsLibs (docsToks, [])
+
+        val mkReplLibs = extractMakefileVar (mkLines, "REPL_LIBS")
+
+        val toolsText = read (fromRoot "tests/runner/tools.sml")
+        val (_, toolsPost) = Substring.position "val replLibs" (Substring.full toolsText)
+        val (_, toolsArr) = Substring.position "[" toolsPost
+        val (toolsBody, _) = Substring.position "]" toolsArr
+        val toolsReplLibs =
+          List.filter (fn t => t <> "," andalso t <> "")
+            (lexBuild (Substring.string (Substring.triml 1 toolsBody)))
+
+        val nonReplLibs = [
+          "basis", "compiler",
+          "test/property", "test/property/basis", "test/unit", "test/runner",
+          "sdl", "ffi/win32/mock", "ffi/win32/model", "ffi/win32/native", "ffi/win32/sdldriver"
+        ]
+
+        val compLines = String.fields (fn c => c = #"\n") (read (fromRoot "tests/runner/components.tsv"))
+        val compLibPrefixes =
+          List.mapPartial (fn raw =>
+            let val s = trim raw in
+              if s = "" orelse String.isPrefix "#" s then NONE
+              else
+                case String.fields (fn c => c = #"\t") s of
+                  [pat, _] =>
+                    if String.isPrefix "lib/" pat andalso String.isSuffix "/*" pat then
+                      SOME (String.substring (pat, 4, size pat - 6))
+                    else NONE
+                | _ => NONE
+            end) compLines
+
+        val () = List.app (fn d => fail ("duplicate library.build name on disk: " ^ d)) (findDuplicates diskLibs)
+        val () = List.app (fn d => fail ("duplicate --library-page in Makefile DOCS_OVERVIEW: " ^ d)) (findDuplicates docsLibs)
+        val () = List.app (fn d => fail ("duplicate entry in Makefile REPL_LIBS: " ^ d)) (findDuplicates mkReplLibs)
+        val () = List.app (fn d => fail ("duplicate entry in tests/runner/tools.sml replLibs: " ^ d)) (findDuplicates toolsReplLibs)
+        val () = List.app (fn d => fail ("duplicate lib/<name>/* entry in tests/runner/components.tsv: " ^ d)) (findDuplicates compLibPrefixes)
+
+        val diskSet = toSet diskLibs
+        val docsSet = toSet docsLibs
+        val mkReplSet = toSet mkReplLibs
+        val toolsReplSet = toSet toolsReplLibs
+        val nonReplSet = toSet nonReplLibs
+        val compSet = toSet compLibPrefixes
+
+        fun checkSetEq (lhsName, lhsSet, rhsName, rhsSet) =
+          (StringSet.app (fn item =>
+             if StringSet.member (rhsSet, item) then ()
+             else fail ("in " ^ lhsName ^ " but missing from " ^ rhsName ^ ": " ^ item)) lhsSet;
+           StringSet.app (fn item =>
+             if StringSet.member (lhsSet, item) then ()
+             else fail ("in " ^ rhsName ^ " but missing from " ^ lhsName ^ ": " ^ item)) rhsSet)
+
+        (* 1. Disk libraries == DOCS_OVERVIEW *)
+        val () = checkSetEq ("lib/**/library.build", diskSet, "Makefile DOCS_OVERVIEW", docsSet)
+
+        (* 2. Makefile REPL_LIBS == tools.sml replLibs *)
+        val () = checkSetEq ("Makefile REPL_LIBS", mkReplSet, "tools.sml replLibs", toolsReplSet)
+
+        (* 3. REPL_LIBS disjoint from nonReplLibs, and REPL_LIBS U nonReplLibs == diskLibs *)
+        val () = StringSet.app (fn item =>
+          if StringSet.member (mkReplSet, item) then
+            fail ("non-REPL library listed in Makefile REPL_LIBS: " ^ item)
+          else ()) nonReplSet
+        val () = checkSetEq ("lib/**/library.build", diskSet,
+                             "REPL_LIBS + nonReplLibs", StringSet.union (mkReplSet, nonReplSet))
+
+        (* 4. components.tsv coverage for all disk libraries (and no stale lib entries) *)
+        val () = StringSet.app (fn lib =>
+          let
+            val covered =
+              StringSet.member (compSet, lib)
+              orelse (String.isPrefix "ffi/" lib andalso StringSet.member (compSet, "ffi"))
+              orelse (lib = "test/property/basis" andalso StringSet.member (compSet, "test/property"))
+          in
+            if covered then ()
+            else fail ("lib/" ^ lib ^ "/library.build lacks coverage in tests/runner/components.tsv")
+          end) diskSet
+        val () = StringSet.app (fn prefix =>
+          let
+            val valid =
+              StringSet.member (diskSet, prefix)
+              orelse (prefix = "ffi" andalso List.exists (String.isPrefix "ffi/") diskLibs)
+          in
+            if valid then ()
+            else fail ("stale lib/" ^ prefix ^ "/* entry in tests/runner/components.tsv")
+          end) compSet
+      in
+        if !errors = 0 then
+          say ("hygiene-lib-registries: OK (" ^ Int.toString (length diskLibs)
+               ^ " libraries in parity across DOCS_OVERVIEW, REPL_LIBS, tools.sml, components.tsv)\n")
+        else ()
+      end
+
+    (* Guard 10: 0 occurrences of non-standard External equivalents tag in lib/** .sml/.sig files. *)
+    fun hygieneEquivalentsTag () =
+      let
+        val files = hygieneWalk ("lib", isSmlOrSig)
+        val needle = "External " ^ "equivalents:"
+        val errors = ref 0
+        fun fail (path, lineNo) =
+          (errors := !errors + 1;
+           say ("FAIL hygiene-equivalents-tag: " ^ path ^ ":" ^ Int.toString lineNo
+                ^ ": uses non-standard \"" ^ needle ^ "\" (use \"Equivalents:\")\n"))
+        fun checkOne path =
+          let val text = read (fromRoot path) in
+            if String.isSubstring needle text then
+              let
+                fun scanLines (_, []) = ()
+                  | scanLines (n, line :: rest) =
+                      (if String.isSubstring needle line then fail (path, n) else ();
+                       scanLines (n + 1, rest))
+              in
+                scanLines (1, String.fields (fn c => c = #"\n") text)
+              end
+            else ()
+          end
+        val () = List.app checkOne files
+      in
+        if !errors = 0 then
+          say ("hygiene-equivalents-tag: OK (" ^ Int.toString (length files) ^ " files checked)\n")
+        else ()
+      end
   end
 
   (* the tools of the Makefile: each bin/NAME.rbc its text has a rule for *)
@@ -1496,6 +1943,11 @@ struct
     | command ["build-hygiene-word31"]=SOME hygieneWord31
     | command ["build-hygiene-builder-parity"]=SOME hygieneBuilderParity
     | command ["build-hygiene-library-hygiene"]=SOME hygieneLibraryHygiene
+    | command ["build-hygiene-no-host-paths"]=SOME hygieneNoHostPaths
+    | command ["build-hygiene-external-dispatch"]=SOME hygieneExternalDispatch
+    | command ["build-hygiene-area-colocation"]=SOME hygieneAreaColocation
+    | command ["build-hygiene-lib-registries"]=SOME hygieneLibRegistries
+    | command ["build-hygiene-equivalents-tag"]=SOME hygieneEquivalentsTag
     | command _=NONE
   val vm=Test.needs ["bin/rune-windows","bin/runevm-stack"] (Test.it "vm-refusals"
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows vm --vm \"${RUNEVM:-bin/runevm-stack}\" --out \"$RUNE_TEST_RUN/low-level/vm\""],
@@ -1525,6 +1977,16 @@ struct
        (job "hygiene-builder-parity" ["build-hygiene-builder-parity"] []),
      tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
        (job "hygiene-library-hygiene" ["build-hygiene-library-hygiene"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-no-host-paths" ["build-hygiene-no-host-paths"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-external-dispatch" ["build-hygiene-external-dispatch"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-area-colocation" ["build-hygiene-area-colocation"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-lib-registries" ["build-hygiene-lib-registries"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-equivalents-tag" ["build-hygiene-equivalents-tag"] []),
      tagged ["check","test-build","test-incremental","component:build","component:compiler"]
        (job "identity" ["build-identity"] []),
      tagged ["check","test-build","component:build","component:compiler"]

@@ -1,10 +1,11 @@
 (* Newson & Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching
-   for noisy GPX traces and coordinate sequences over `GeoNetwork` for
-   `lib/gis/network`.
+   for noisy coordinate sequences over `GeoNetwork` for `lib/gis/network`.
 
    Area: Geospatial and GIS
 
-   See also: `GEO_NETWORK`, `GEO_ROUTE`, `GPX` *)
+   Equivalents: `Valhalla` Meili HMM map matcher; `GraphHopper` map-matching; `OSRM` `match`.
+
+   See also: `GEO_NETWORK`, `GEO_ROUTE` *)
 signature GEO_MAP_MATCH =
 sig
   (* Configuration for HMM Viterbi map-matching. *)
@@ -58,21 +59,4 @@ sig
 
      Example: `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] val res = matchCoords net defaultOptions (Vector.fromList [GeoGeom.xy (0.002, 0.00005), GeoGeom.xy (0.008, 0.00005)]) in length (#segments res) = 1 end` *)
   val matchCoords : GeoNetwork.t -> match_options -> GeoGeom.coord vector -> match_result
-
-  (* `matchGpxTrack net opts track` map-matches all track points across segments of `track`.
-
-     Raises: `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options. *)
-  val matchGpxTrack : GeoNetwork.t -> match_options -> Gpx.track -> match_result
-
-  (* `matchGpxRoute net opts rte` map-matches the ordered waypoints of `rte`.
-
-     Raises: `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options. *)
-  val matchGpxRoute : GeoNetwork.t -> match_options -> Gpx.route -> match_result
-
-  (* `matchGpx net opts gpx` map-matches every track and route in `gpx`.
-
-     Raises: `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.
-
-     Example: `List.null (matchGpx (GeoNetwork.fromOsm Osm.empty) defaultOptions (Gpx.empty "test"))` *)
-  val matchGpx : GeoNetwork.t -> match_options -> Gpx.t -> match_result list
 end

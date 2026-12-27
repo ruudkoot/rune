@@ -1,6 +1,6 @@
 # signature RING_CTX
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RING_CTX**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **RING_CTX**
 
 |  |  |
 | --- | --- |

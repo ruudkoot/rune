@@ -1,6 +1,6 @@
 # structure SparsePlot
 
-[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **SparsePlot**
+[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **SparsePlot**
 
 |  |  |
 | --- | --- |

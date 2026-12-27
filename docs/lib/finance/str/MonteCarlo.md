@@ -1,12 +1,12 @@
 # structure MonteCarlo
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **MonteCarlo**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; [Structures](../structures.md) &rsaquo; **MonteCarlo**
 
 |  |  |
 | --- | --- |
 | Signature | [`MONTE_CARLO`](../sig/MONTE_CARLO.md) |
 | Status | required |
-| Members | 20 |
+| Members | 23 |
 | Tests | not listed |
 | Source | [lib/finance/monte\_carlo.sml](../../../../lib/finance/monte_carlo.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`MONTE_CARLO`](../sig/MONTE_CARLO.md); the types are this
 | type | [`model_spec`](../sig/MONTE_CARLO.md#type-model_spec) | `{currencyHw1f : (Money.currency * hw1f_params) list, defaultHw1f : hw1f_params, equityModels : (string * equity_dynamics) list, lsmPolynomialDegree : int}` |
 | type | [`scenario_cube`](../sig/MONTE_CARLO.md#type-scenario_cube) | *a type of its own* |
 | val | [`buildTimeGrid`](../sig/MONTE_CARLO.md#val-buildtimegrid) | `{asOf : CivilDate.t, horizon : CivilDate.t, maxStepsPerYear : int, requiredDates : CivilDate.t vector} -> CivilDate.t vector` |
+| val | [`buildTimeGridWithLimits`](../sig/MONTE_CARLO.md#val-buildtimegridwithlimits) | `{maxBootstrapIters : int, maxCurvePillars : int, maxGridDates : int, maxLsmDegree : int, maxPaths : int, maxPdeSpaceNodes : int, maxPdeTimeSteps : int, maxScenarioCells : IntInf.int} -> {asOf : CivilDate.t, horizon : CivilDate.t, maxStepsPerYear : int, requiredDates : CivilDate.t vector} -> CivilDate.t vector` |
 | val | [`cubeDates`](../sig/MONTE_CARLO.md#val-cubedates) | `scenario_cube -> CivilDate.t vector` |
 | val | [`cubePaths`](../sig/MONTE_CARLO.md#val-cubepaths) | `scenario_cube -> int` |
 | val | [`defaultConfig`](../sig/MONTE_CARLO.md#val-defaultconfig) | `config` |
@@ -41,7 +42,9 @@ What each means is on [`MONTE_CARLO`](../sig/MONTE_CARLO.md); the types are this
 | val | [`maxScenarioCells`](../sig/MONTE_CARLO.md#val-maxscenariocells) | `int` |
 | val | [`numeraireAt`](../sig/MONTE_CARLO.md#val-numeraireat) | `scenario_cube -> {currency : Money.currency, pathIdx : int, stepIdx : int} -> real` |
 | val | [`priceContract`](../sig/MONTE_CARLO.md#val-pricecontract) | `config -> {contract : Contract.t, fixings : Market.fixings, market : Market.t, reportingCurrency : Money.currency} -> mc_estimate` |
+| val | [`priceContractWithLimits`](../sig/MONTE_CARLO.md#val-pricecontractwithlimits) | `{maxBootstrapIters : int, maxCurvePillars : int, maxGridDates : int, maxLsmDegree : int, maxPaths : int, maxPdeSpaceNodes : int, maxPdeTimeSteps : int, maxScenarioCells : IntInf.int} -> config -> {contract : Contract.t, fixings : Market.fixings, market : Market.t, reportingCurrency : Money.currency} -> mc_estimate` |
 | val | [`simulate`](../sig/MONTE_CARLO.md#val-simulate) | `config -> {dates : CivilDate.t vector, dependencies : Money.market_id_set, market : Market.t} -> scenario_cube` |
+| val | [`simulateWithLimits`](../sig/MONTE_CARLO.md#val-simulatewithlimits) | `{maxBootstrapIters : int, maxCurvePillars : int, maxGridDates : int, maxLsmDegree : int, maxPaths : int, maxPdeSpaceNodes : int, maxPdeTimeSteps : int, maxScenarioCells : IntInf.int} -> config -> {dates : CivilDate.t vector, dependencies : Money.market_id_set, market : Market.t} -> scenario_cube` |
 
 ---
 

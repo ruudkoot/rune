@@ -2,7 +2,7 @@
    evaluation on ideals and elements, conductors, algebraic Grossencharacters,
    local components, and discrete logarithms.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `gcharinit`, `gchareval`, `gcharconductor`,
    `gcharalgebraic`, `gcharisalgebraic`, `gcharlocal`, `gcharlog`,

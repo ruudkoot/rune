@@ -33,6 +33,9 @@ sig
   (* A column-major 4x4 homogeneous transformation matrix operating on column vectors. *)
   type mat4
 
+  (* A row-major 3x3 real matrix represented as a triple of row triples `((r0c0, r0c1, r0c2), (r1c0, r1c1, r1c2), (r2c0, r2c1, r2c2))`. *)
+  type mat3 = (real * real * real) * (real * real * real) * (real * real * real)
+
   (* Camera projection models mapping eye space to OpenGL symmetric NDC `[-1, 1]^3`. *)
   datatype projection =
       Perspective of {fovYRad : real, aspect : real, near : real, far : real} (* perspective frustum with vertical field of view `fovYRad`, `aspect`, and `0 < near < far` *)
@@ -580,5 +583,82 @@ sig
     point : point3,
     bary : real * real * real,
     distSq : real
+  }
+
+  (* ---- 2x2 and 3x3 small matrix linear algebra ---- *)
+
+  (* The 3x3 row-major identity matrix.
+
+     Example: `let val v = mat3ApplyVec3 (mat3Identity, vec3 (1.0, 2.0, 3.0)) in Real.== (#dx v, 1.0) andalso Real.== (#dz v, 3.0) end` *)
+  val mat3Identity : mat3
+
+  (* `mat3RotX rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+X`.
+
+     Example: `Real.abs (#dz (mat3ApplyVec3 (mat3RotX (Math.pi / 2.0), unitY)) - 1.0) < 1.0e~12` *)
+  val mat3RotX : real -> mat3
+
+  (* `mat3RotY rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Y`.
+
+     Example: `Real.abs (#dx (mat3ApplyVec3 (mat3RotY (Math.pi / 2.0), unitZ)) - 1.0) < 1.0e~12` *)
+  val mat3RotY : real -> mat3
+
+  (* `mat3RotZ rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Z`.
+
+     Example: `Real.abs (#dy (mat3ApplyVec3 (mat3RotZ (Math.pi / 2.0), unitX)) - 1.0) < 1.0e~12` *)
+  val mat3RotZ : real -> mat3
+
+  (* `mat3Mul (a, b)` multiplies 3x3 row-major matrices `a` and `b` so `b` applies first and `a` applies second.
+
+     Example: `let val m = mat3Mul (mat3RotZ (Math.pi / 2.0), mat3RotX (Math.pi / 2.0)) val v = mat3ApplyVec3 (m, unitY) in Real.abs (#dz v - 1.0) < 1.0e~12 end` *)
+  val mat3Mul : mat3 * mat3 -> mat3
+
+  (* `mat3Transpose m` returns the transpose of 3x3 row-major matrix `m`.
+
+     Example: `Real.== (#dz (mat3ApplyVec3 (mat3Transpose ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)), unitY)), 1.0)` *)
+  val mat3Transpose : mat3 -> mat3
+
+  (* `mat3ApplyVec3 (m, v)` multiplies 3x3 row-major matrix `m` by column vector `v`.
+
+     Example: `Real.== (#dx (mat3ApplyVec3 (((2.0, 0.0, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 4.0)), vec3 (1.0, 2.0, 3.0))), 2.0)` *)
+  val mat3ApplyVec3 : mat3 * vec3 -> vec3
+
+  (* `det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.
+
+     Example: `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14` *)
+  val det3x3 : mat3 -> real
+
+  (* `svd2x2 (a, b, c, d)` computes the exact singular value decomposition `U * diag(s1, s2) * V^T` of the 2x2 row-major matrix `((a, b), (c, d))` with `s1 >= s2 >= 0`.
+
+     Raises: `Domain` if any entry is non-finite.
+
+     Example: `let val {s1, s2, ...} = svd2x2 (3.0, 0.0, 0.0, ~2.0) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 end` *)
+  val svd2x2 : real * real * real * real -> {
+    u : real * real * real * real,
+    s1 : real,
+    s2 : real,
+    vt : real * real * real * real
+  }
+
+  (* `symEigen3x3 m` computes ascending eigenvalues `(l0, l1, l2)` and orthonormal column eigenvectors `vectors` of a real symmetric 3x3 row-major matrix `m`.
+
+     Raises: `Domain` if `m` is not symmetric or contains non-finite entries.
+
+     Example: `let val {values = (l0, l1, l2), ...} = symEigen3x3 ((6.0, ~2.0, 2.0), (~2.0, 3.0, ~1.0), (2.0, ~1.0, 3.0)) in Real.abs (l0 - 2.0) < 1.0e~12 andalso Real.abs (l1 - 2.0) < 1.0e~12 andalso Real.abs (l2 - 8.0) < 1.0e~12 end` *)
+  val symEigen3x3 : mat3 -> {
+    values : real * real * real,
+    vectors : mat3
+  }
+
+  (* `svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 row-major matrix `m` with `s1 >= s2 >= s3 >= 0`.
+
+     Returns row-major orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.
+
+     Raises: `Domain` if `m` contains non-finite entries.
+
+     Example: `let val {s = (s1, s2, s3), ...} = svd3x3 ((3.0, 0.0, 0.0), (0.0, ~2.0, 0.0), (0.0, 0.0, 1.0)) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end` *)
+  val svd3x3 : mat3 -> {
+    u : mat3,
+    s : real * real * real,
+    vt : mat3
   }
 end

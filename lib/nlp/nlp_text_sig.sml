@@ -1,7 +1,7 @@
 (* Keyword extraction (RAKE, TextRank), extractive summarization (TextRank, LexRank),
    Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment analysis.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_SEGMENT`, `NLP_STATS`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature NLP_TEXT =

@@ -49,7 +49,7 @@ struct
   }
 
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     triangulateMode : PolyMesh.triangulate_mode
   }
 
@@ -60,7 +60,7 @@ struct
   }
 
   val defaultReadOptions : read_options = {
-    limits = MeshLimits.default,
+    limits = MeshIoLimits.default,
     triangulateMode = PolyMesh.Earcut
   }
 
@@ -145,7 +145,7 @@ struct
 
   (* ---- Header parsing in O(1) memory ---- *)
 
-  fun readHeaderLinesFromSource (limits : MeshLimits.limits, src : ByteSource.source)
+  fun readHeaderLinesFromSource (limits : MeshIoLimits.limits, src : ByteSource.source)
       : string list * IntInf.int =
     let
       val total = ByteSource.size src
@@ -208,7 +208,7 @@ struct
       (List.rev (!linesRev), dataOffset)
     end
 
-  fun parseHeaderLines (limits : MeshLimits.limits, lines : string list, totalBytes : IntInf.int, dataOffset : IntInf.int)
+  fun parseHeaderLines (limits : MeshIoLimits.limits, lines : string list, totalBytes : IntInf.int, dataOffset : IntInf.int)
       : ply_header =
     let
       fun stripFirst [] =
@@ -237,11 +237,13 @@ struct
           MeshError.fail (MeshError.Format, "PLY_NEG_COUNT",
             "negative count for element '" ^ name ^ "'")
         else if name = "vertex" then
-          MeshLimits.checkVertices (limits, count)
+          MeshIoLimits.checkVertices (limits, count)
         else if name = "face" orelse name = "tristrips" then
-          MeshLimits.checkPolygons (limits, count)
+          MeshIoLimits.checkPolygons (limits, count)
         else
-          let val cap = Int.max (#maxVertices limits, #maxPolygons limits)
+          let
+            val core = MeshIoLimits.core limits
+            val cap = Int.max (#maxVertices core, #maxPolygons core)
           in
             if count > cap then
               MeshError.fail (MeshError.LimitExceeded, "LIMIT_PLY_ELEMENT_COUNT",
@@ -329,7 +331,7 @@ struct
                      | SOME {name = eName, count, propsRev} =>
                          let
                            val () =
-                             if List.length propsRev >= #maxAttributes limits then
+                             if List.length propsRev >= #maxAttributes (MeshIoLimits.core limits) then
                                MeshError.fail (MeshError.LimitExceeded, "LIMIT_ATTRIBUTES",
                                  "element '" ^ eName ^ "' exceeds maxAttributes")
                              else ()
@@ -396,9 +398,10 @@ struct
       hdr
     end
 
-  fun readHeader (limits : MeshLimits.limits) (src : ByteSource.source)
+  fun readHeader (limits : MeshIoLimits.limits) (src : ByteSource.source)
       : {header : ply_header, dataOffset : IntInf.int} =
     let
+      val () = MeshIoLimits.validate limits
       val (lines, dataOffset) = readHeaderLinesFromSource (limits, src)
       val hdr = parseHeaderLines (limits, lines, ByteSource.size src, dataOffset)
     in
@@ -493,7 +496,7 @@ struct
       | PlyFloat64 => ValReal (BinaryFloat.getF64 ord (v, off))
     end
 
-  fun readBinaryProp (limits : MeshLimits.limits, sr : stream_reader, ord : Binary.order, p : property_decl)
+  fun readBinaryProp (limits : MeshIoLimits.limits, sr : stream_reader, ord : Binary.order, p : property_decl)
       : prop_value =
     case p of
       PropScalar {ty, ...} => readBinaryScalar (sr, ord, ty)
@@ -504,7 +507,7 @@ struct
               ValInt k => k
             | _ => MeshError.fail (MeshError.Format, "PLY_BAD_LIST_COUNT", "non-integer list count")
           val () =
-            if cnt < 0 orelse cnt > #maxPolygonArity limits then
+            if cnt < 0 orelse cnt > #maxPolygonArity (MeshIoLimits.core limits) then
               MeshError.fail (MeshError.LimitExceeded, "LIMIT_POLYGON_ARITY",
                 "PLY list length (" ^ Int.toString cnt ^ ") out of allowed bounds")
             else ()
@@ -602,7 +605,7 @@ struct
       | NONE => MeshError.fail (MeshError.Syntax, "PLY_BAD_INT",
                   "invalid integer '" ^ tok ^ "' in PLY")
 
-  fun readAsciiProp (limits : MeshLimits.limits, sr : stream_reader, p : property_decl) : prop_value =
+  fun readAsciiProp (limits : MeshIoLimits.limits, sr : stream_reader, p : property_decl) : prop_value =
     let
       fun reqTok () =
         case nextAsciiToken sr of
@@ -619,7 +622,7 @@ struct
                 ValInt k => k
               | _ => MeshError.fail (MeshError.Syntax, "PLY_BAD_LIST_COUNT", "non-integer list count")
             val () =
-              if cnt < 0 orelse cnt > #maxPolygonArity limits then
+              if cnt < 0 orelse cnt > #maxPolygonArity (MeshIoLimits.core limits) then
                 MeshError.fail (MeshError.LimitExceeded, "LIMIT_POLYGON_ARITY",
                   "PLY list length (" ^ Int.toString cnt ^ ") out of allowed bounds")
               else ()
@@ -664,7 +667,7 @@ struct
           end
     end
 
-  fun readRow (limits : MeshLimits.limits, fmt : ply_format, sr : stream_reader,
+  fun readRow (limits : MeshIoLimits.limits, fmt : ply_format, sr : stream_reader,
                props : property_decl list) : prop_value vector =
     let
       val nP = List.length props
@@ -840,7 +843,7 @@ struct
 
   (* ---- Generic Document codec ---- *)
 
-  fun decodeDocumentFromSource (limits : MeshLimits.limits, src : ByteSource.source) : ply_document =
+  fun decodeDocumentFromSource (limits : MeshIoLimits.limits, src : ByteSource.source) : ply_document =
     let
       val {header, dataOffset} = readHeader limits src
       val sr = newStreamReader (src, dataOffset)
@@ -858,9 +861,10 @@ struct
       {header = header, elements = elemsData}
     end
 
-  fun decodeDocument (limits : MeshLimits.limits) (bytes : Word8Vector.vector) : ply_document =
+  fun decodeDocument (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : ply_document =
     let
-      val () = MeshLimits.checkBufferBytes (limits, IntInf.fromInt (Word8Vector.length bytes))
+      val () = MeshIoLimits.validate limits
+      val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt (Word8Vector.length bytes))
       val src = ByteSource.fromBytes bytes
     in
       (decodeDocumentFromSource (limits, src) before ByteSource.close src)
@@ -987,7 +991,7 @@ struct
       }
     end
 
-  fun decodePointCloud (limits : MeshLimits.limits) (bytes : Word8Vector.vector) : MeshPointCloud.t =
+  fun decodePointCloud (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : MeshPointCloud.t =
     let
       val doc = decodeDocument limits bytes
     in
@@ -1051,7 +1055,7 @@ struct
                           | _ => MeshError.fail (MeshError.Format, "PLY_BAD_FACE_LIST",
                                    "face vertex_indices is not an integer list")
                         val arity = Vector.length iv
-                        val () = MeshLimits.checkPolygonArity (lim, arity)
+                        val () = MeshIoLimits.checkPolygonArity (lim, arity)
                         val () =
                           Vector.app (fn vi =>
                             if vi < 0 orelse vi >= vCount then
@@ -1144,7 +1148,7 @@ struct
                                    let
                                      val a = Vector.sub (iv, i - 2)
                                      val b = Vector.sub (iv, i - 1)
-                                     val () = MeshLimits.checkTriangles (lim, DynArray.length trisDyn + 1)
+                                     val () = MeshIoLimits.checkTriangles (lim, DynArray.length trisDyn + 1)
                                    in
                                      if flip then DynArray.push (trisDyn, (b, a, v))
                                      else DynArray.push (trisDyn, (a, b, v));
@@ -1210,7 +1214,7 @@ struct
           NONE => PolyMesh.empty
         | SOME _ => decodePoly opts bytes
       val baseMesh = PolyMesh.toMesh (#triangulateMode opts) pm
-      val () = MeshLimits.checkTriangles (lim, Mesh.triangleCount baseMesh)
+      val () = MeshIoLimits.checkTriangles (lim, Mesh.triangleCount baseMesh)
     in
       case findElement (doc, "vertex") of
         NONE => baseMesh

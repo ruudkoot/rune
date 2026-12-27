@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CHEM_STANDARDIZE`](../sig/CHEM_STANDARDIZE.md) |
 | Status | required |
-| Members | 13 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/chem/chem\_standardize.sml](../../../../lib/chem/chem_standardize.sml) |
 
@@ -26,7 +26,8 @@ What each means is on [`CHEM_STANDARDIZE`](../sig/CHEM_STANDARDIZE.md); the type
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`bricsDecompose`](../sig/CHEM_STANDARDIZE.md#val-bricsdecompose) | `ChemMol.t -> string list` |
+| val | [`bricsDecomposeWith`](../sig/CHEM_STANDARDIZE.md#val-bricsdecomposewith) | `(ChemMol.t -> string) -> ChemMol.t -> string list` |
+| val | [`bricsFragments`](../sig/CHEM_STANDARDIZE.md#val-bricsfragments) | `ChemMol.t -> ChemMol.t list` |
 | val | [`canonicalTautomer`](../sig/CHEM_STANDARDIZE.md#val-canonicaltautomer) | `ChemMol.t -> ChemMol.t` |
 | val | [`disconnectMetals`](../sig/CHEM_STANDARDIZE.md#val-disconnectmetals) | `ChemMol.t -> ChemMol.t` |
 | val | [`enumerateTautomers`](../sig/CHEM_STANDARDIZE.md#val-enumeratetautomers) | `{maxTautomers : int} -> ChemMol.t -> ChemMol.t list` |
@@ -34,7 +35,8 @@ What each means is on [`CHEM_STANDARDIZE`](../sig/CHEM_STANDARDIZE.md); the type
 | val | [`murckoGeneric`](../sig/CHEM_STANDARDIZE.md#val-murckogeneric) | `ChemMol.t -> ChemMol.t` |
 | val | [`murckoScaffold`](../sig/CHEM_STANDARDIZE.md#val-murckoscaffold) | `ChemMol.t -> ChemMol.t` |
 | val | [`normalize`](../sig/CHEM_STANDARDIZE.md#val-normalize) | `ChemMol.t -> ChemMol.t` |
-| val | [`recapDecompose`](../sig/CHEM_STANDARDIZE.md#val-recapdecompose) | `ChemMol.t -> string list` |
+| val | [`recapDecomposeWith`](../sig/CHEM_STANDARDIZE.md#val-recapdecomposewith) | `(ChemMol.t -> string) -> ChemMol.t -> string list` |
+| val | [`recapFragments`](../sig/CHEM_STANDARDIZE.md#val-recapfragments) | `ChemMol.t -> ChemMol.t list` |
 | val | [`reionize`](../sig/CHEM_STANDARDIZE.md#val-reionize) | `ChemMol.t -> ChemMol.t` |
 | val | [`standardize`](../sig/CHEM_STANDARDIZE.md#val-standardize) | `ChemMol.t -> ChemMol.t` |
 | val | [`stripSalts`](../sig/CHEM_STANDARDIZE.md#val-stripsalts) | `ChemMol.t -> ChemMol.t` |

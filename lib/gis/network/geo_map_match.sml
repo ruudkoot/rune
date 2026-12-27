@@ -595,27 +595,4 @@ struct
           }
         end
     end
-
-  fun matchGpxTrack (net : GN.t) (opts : match_options) (trk : Gpx.track) : match_result =
-    let
-      val pts = List.concat (List.map #points (#segments trk))
-      val coords = Vector.fromList (List.map Gpx.waypointToCoord pts)
-    in
-      matchCoords net opts coords
-    end
-
-  fun matchGpxRoute (net : GN.t) (opts : match_options) (rte : Gpx.route) : match_result =
-    let
-      val coords = Vector.fromList (List.map Gpx.waypointToCoord (#points rte))
-    in
-      matchCoords net opts coords
-    end
-
-  fun matchGpx (net : GN.t) (opts : match_options) (gpx : Gpx.t) : match_result list =
-    let
-      val trkRes = List.map (matchGpxTrack net opts) (#tracks gpx)
-      val rteRes = List.map (matchGpxRoute net opts) (#routes gpx)
-    in
-      trkRes @ rteRes
-    end
 end

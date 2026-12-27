@@ -1,9 +1,9 @@
 (* Composable functional NLP pipelines over `NlpDoc.t` integrating
    segmentation, language detection, lemmatization, POS/NER tagging, and dependency parsing.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
-   See also: `NLP_DOC`, `NLP_SEGMENT`, `LANG_DETECT`, `LEMMATIZER`, `HUNSPELL`, `NLP_TAG`, `NLP_PARSE` *)
+   See also: `NLP_DOC`, `NLP_SEGMENT`, `LANG_DETECT`, `NLP_TAG`, `NLP_PARSE` *)
 signature NLP_PIPELINE =
 sig
   (* Part-of-speech tagger backend supported by `withPosTagger`. *)
@@ -44,20 +44,10 @@ sig
      Example: `NlpDoc.language (NlpPipeline.run (NlpPipeline.withLangDetect LangDetect.defaultDetector NlpPipeline.empty) "The quick brown fox jumps over the lazy dog.") = SOME "en"` *)
   val withLangDetect : LangDetect.detector -> t -> t
 
-  (* `withLemmatizer lemmaFn pipe` appends token lemmatization using `lemmaFn` to `pipe`.
+  (* `withLemmatizer lemmaFn pipe` appends token lemmatization using `lemmaFn` (`upos -> form -> lemma`) to `pipe`.
 
-     Example: `let val p = NlpPipeline.withLemmatizer Lemmatizer.lemmatizeEnglish (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "VERB"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "running"), 0)) = SOME "run" end` *)
-  val withLemmatizer : (Lemmatizer.pos -> string -> string) -> t -> t
-
-  (* `withMorphyLemmatizer {lookup} pipe` appends WordNet Morphy lemmatization backed by `lookup` to `pipe`.
-
-     Example: `let val p = NlpPipeline.withMorphyLemmatizer {lookup = fn (_, w) => w = "goose"} (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "NOUN"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "geese"), 0)) = SOME "goose" end` *)
-  val withMorphyLemmatizer : {lookup : Lemmatizer.pos * string -> bool} -> t -> t
-
-  (* `withHunspellLemmatizer dict pipe` appends Hunspell morphological lemmatization using `dict` to `pipe`.
-
-     Example: `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = "SFX S Y 1\nSFX S 0 s .\n", dic = "1\ncat/S\n"} val p = NlpPipeline.withHunspellLemmatizer d (NlpPipeline.withSegmenter NONE NlpPipeline.empty) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "cats"), 0)) = SOME "cat" end` *)
-  val withHunspellLemmatizer : Hunspell.dict -> t -> t
+     Example: `let val p = NlpPipeline.withLemmatizer (fn uOpt => fn w => if uOpt = SOME "VERB" andalso w = "running" then "run" else w) (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "VERB"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "running"), 0)) = SOME "run" end` *)
+  val withLemmatizer : (string option -> string -> string) -> t -> t
 
   (* `withPosTagger tagger pipe` appends part-of-speech tagging to `pipe`, setting `#upos` on every token.
 

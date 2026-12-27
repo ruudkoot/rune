@@ -186,12 +186,7 @@ struct
     A.customVjpHigherOrder {
       forward = (fn [px] =>
         let
-          fun fwd v =
-            let
-              val u = sqrt2OverPi * (v + geluCoeff * v * v * v)
-            in
-              0.5 * v * (1.0 + Math.tanh u)
-            end
+          val y = NnOps.gelu {approximate = true} px
           fun bwd (v, g) =
             let
               val v2 = v * v
@@ -203,7 +198,7 @@ struct
               g * d
             end
         in
-          (mapRealUnary fwd px, fn g => [mapRealBinary bwd (px, g)])
+          (y, fn g => [mapRealBinary bwd (px, g)])
         end
         | _ => NnError.argError ("NnActivation.geluTanh", "internal arity")),
       forwardVar = SOME (fn [vx] =>

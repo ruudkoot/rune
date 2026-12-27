@@ -1,6 +1,6 @@
 # signature NN_CONTEXT
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_CONTEXT**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_CONTEXT**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure NnContext :> NN_CONTEXT
 Pure functional training/evaluation execution context carrying mode,
 splittable PRNG state, AMP dtype policy, and dynamic `GradScaler`.
 
-External equivalents: PyTorch torch.cuda.amp.GradScaler and train/eval modes,
-Flax nnx.Rngs, Optax mixed-precision state.
+**Equivalents** PyTorch `torch.cuda.amp.GradScaler` and train/eval modes,
+Flax `nnx.Rngs`, Optax mixed-precision state.
 
 ## Contents
 

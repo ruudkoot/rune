@@ -2,7 +2,7 @@
    (docs/plans/lib/nlp.md, M8).
    Internal demand-loaded data module for `LangDetect`; not exported directly.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 structure NlpLangData =
 struct
   type raw_profile = {

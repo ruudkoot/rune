@@ -1,4 +1,4 @@
-(* libraries: test/unit collections color geom2d font image draw viz plot svg svg/draw png tensor math/float math/stats ml ml/plot *)
+(* libraries: test/unit collections color geom2d font image draw viz plot svg svg/draw png tensor math/float stats/core ml ml/plot *)
 (* Unit tests for MlPlotTheme and all 16 MlPlot diagnostic visualizations. *)
 structure MlPlotTests =
 struct
@@ -24,7 +24,7 @@ struct
       val svgDoc = SvgDraw.fromDraw sc
       val svgStr = Svg.toString svgDoc
       val hasSvg = String.isSubstring "<svg" svgStr andalso String.size svgStr > 100
-      val img = Plot.toImage (book, {dpi = 48.0}) fig
+      val img = Plot.toImage (book, {dpi = 48.0, supersample = 1}) fig
       val pngBytes = Png.encode img
       val pngOk =
         Image.width img > 20 andalso Image.height img > 20

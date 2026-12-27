@@ -1,6 +1,6 @@
 # signature SPEECH_TRANSCRIPT
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **SPEECH_TRANSCRIPT**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **SPEECH_TRANSCRIPT**
 
 |  |  |
 | --- | --- |
@@ -23,6 +23,9 @@ structure SpeechTranscript :> SPEECH_TRANSCRIPT
 
 Timed speech transcripts, SubRip (.srt) and WebVTT (.vtt) subtitle codecs,
 JSON serialization, forced word-timing alignment, and WER/CER evaluation.
+
+**Equivalents** OpenAI `whisper` segments/JSON; `pysrt`; `webvtt-py`;
+`jiwer` WER/CER.
 
 ## Interface
 
@@ -55,15 +58,15 @@ sig
   val <a href="#val-fulltext">fullText</a> : t -&gt; string
   val <a href="#val-wordtimings">wordTimings</a> : t -&gt; word_timing list
   val <a href="#val-fromsrtstring">fromSrtString</a> : string -&gt; t
-  val <a href="#val-fromsrtstringwithlimits">fromSrtStringWithLimits</a> : SpeechError.limits -&gt; string -&gt; t
+  val <a href="#val-fromsrtstringwithlimits">fromSrtStringWithLimits</a> : SpeechLimits.t -&gt; string -&gt; t
   val <a href="#val-fromsrtfile">fromSrtFile</a> : string -&gt; t
   val <a href="#val-tosrtstring">toSrtString</a> : t -&gt; string
   val <a href="#val-fromvttstring">fromVttString</a> : string -&gt; t
-  val <a href="#val-fromvttstringwithlimits">fromVttStringWithLimits</a> : SpeechError.limits -&gt; string -&gt; t
+  val <a href="#val-fromvttstringwithlimits">fromVttStringWithLimits</a> : SpeechLimits.t -&gt; string -&gt; t
   val <a href="#val-fromvttfile">fromVttFile</a> : string -&gt; t
   val <a href="#val-tovttstring">toVttString</a> : t -&gt; string
   val <a href="#val-fromjsonstring">fromJsonString</a> : string -&gt; t
-  val <a href="#val-fromjsonstringwithlimits">fromJsonStringWithLimits</a> : SpeechError.limits -&gt; string -&gt; t
+  val <a href="#val-fromjsonstringwithlimits">fromJsonStringWithLimits</a> : SpeechLimits.t -&gt; string -&gt; t
   val <a href="#val-tojsonstring">toJsonString</a> : t -&gt; string
   val <a href="#val-alignsegmentwords">alignSegmentWords</a> : segment -&gt; word_timing list
   val <a href="#val-alignwords">alignWords</a> : t -&gt; t
@@ -242,7 +245,7 @@ val wordTimings : t -> word_timing list
 val fromSrtString : string -> t
 ```
 
-`fromSrtString s` parses a SubRip (`.srt`) subtitle string under [`SpeechError.defaults`](../sig/SPEECH_ERROR.md#val-defaults).
+`fromSrtString s` parses a SubRip (`.srt`) subtitle string under [`SpeechLimits.default`](../sig/SPEECH_LIMITS.md#val-default).
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `Decode` or `LimitExceeded` on malformed or oversized input.
 
@@ -251,14 +254,14 @@ val fromSrtString : string -> t
 ### <a name="val-fromsrtstringwithlimits"></a>`fromSrtStringWithLimits`
 
 ```sml
-val fromSrtStringWithLimits : SpeechError.limits -> string -> t
+val fromSrtStringWithLimits : SpeechLimits.t -> string -> t
 ```
 
 `fromSrtStringWithLimits lim s` parses a SubRip (`.srt`) string enforcing resource bounds `lim`.
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `Decode` or `LimitExceeded` on invalid cues or exceeded bounds.
 
-**Example** `List.length (SpeechTranscript.segments (SpeechTranscript.fromSrtStringWithLimits SpeechError.strict "1\n00:00:01,000 --> 00:00:02,000\nHi\n")) = 1`
+**Example** `List.length (SpeechTranscript.segments (SpeechTranscript.fromSrtStringWithLimits SpeechLimits.strict "1\n00:00:01,000 --> 00:00:02,000\nHi\n")) = 1`
 
 ### <a name="val-fromsrtfile"></a>`fromSrtFile`
 
@@ -286,7 +289,7 @@ val toSrtString : t -> string
 val fromVttString : string -> t
 ```
 
-`fromVttString s` parses a WebVTT (`.vtt`) subtitle string under [`SpeechError.defaults`](../sig/SPEECH_ERROR.md#val-defaults).
+`fromVttString s` parses a WebVTT (`.vtt`) subtitle string under [`SpeechLimits.default`](../sig/SPEECH_LIMITS.md#val-default).
 
 Supports `MM:SS.mmm` and `HH:MM:SS.mmm` timestamps, `NOTE` blocks, and `<v Speaker>` voice tags.
 
@@ -297,14 +300,14 @@ Supports `MM:SS.mmm` and `HH:MM:SS.mmm` timestamps, `NOTE` blocks, and `<v Speak
 ### <a name="val-fromvttstringwithlimits"></a>`fromVttStringWithLimits`
 
 ```sml
-val fromVttStringWithLimits : SpeechError.limits -> string -> t
+val fromVttStringWithLimits : SpeechLimits.t -> string -> t
 ```
 
 `fromVttStringWithLimits lim s` parses a WebVTT (`.vtt`) string enforcing resource bounds `lim`.
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `Decode` or `LimitExceeded` on invalid WebVTT or exceeded bounds.
 
-**Example** `SpeechTranscript.language (SpeechTranscript.fromVttStringWithLimits SpeechError.strict "WEBVTT\nLanguage: en\n\n00:00.000 --> 00:01.000\nHi\n") = SOME "en"`
+**Example** `SpeechTranscript.language (SpeechTranscript.fromVttStringWithLimits SpeechLimits.strict "WEBVTT\nLanguage: en\n\n00:00.000 --> 00:01.000\nHi\n") = SOME "en"`
 
 ### <a name="val-fromvttfile"></a>`fromVttFile`
 
@@ -332,7 +335,7 @@ val toVttString : t -> string
 val fromJsonString : string -> t
 ```
 
-`fromJsonString s` parses a transcript from Whisper-compatible JSON under [`SpeechError.defaults`](../sig/SPEECH_ERROR.md#val-defaults).
+`fromJsonString s` parses a transcript from Whisper-compatible JSON under [`SpeechLimits.default`](../sig/SPEECH_LIMITS.md#val-default).
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `Decode` or `LimitExceeded` on malformed or oversized JSON.
 
@@ -341,14 +344,14 @@ val fromJsonString : string -> t
 ### <a name="val-fromjsonstringwithlimits"></a>`fromJsonStringWithLimits`
 
 ```sml
-val fromJsonStringWithLimits : SpeechError.limits -> string -> t
+val fromJsonStringWithLimits : SpeechLimits.t -> string -> t
 ```
 
 `fromJsonStringWithLimits lim s` parses a JSON transcript enforcing resource bounds `lim`.
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `Decode` or `LimitExceeded` on malformed JSON or exceeded limits.
 
-**Example** `SpeechTranscript.language (SpeechTranscript.fromJsonStringWithLimits SpeechError.strict "{\"language\":\"en\",\"segments\":[]}") = SOME "en"`
+**Example** `SpeechTranscript.language (SpeechTranscript.fromJsonStringWithLimits SpeechLimits.strict "{\"language\":\"en\",\"segments\":[]}") = SOME "en"`
 
 ### <a name="val-tojsonstring"></a>`toJsonString`
 
@@ -488,7 +491,7 @@ val evaluateCerText : {reference : string, hypothesis : t} -> NlpEval.error_rate
 
 ## See also
 
-[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_ASR`](../sig/SPEECH_ASR.md), `NLP_EVAL`
+[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_LIMITS`](../sig/SPEECH_LIMITS.md), [`SPEECH_ASR`](../sig/SPEECH_ASR.md), `NLP_EVAL`
 
 ---
 

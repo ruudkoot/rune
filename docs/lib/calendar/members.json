@@ -919,6 +919,222 @@
     }
    ]
   },
+  "CAL_ASTRO": {
+   "doc": "Pure-SML IEEE-754 astronomical algorithms for calendar calculations:\nEspenak &amp; Meeus (2006) polynomial Delta T, Jean Meeus (1998) Ch. 25 apparent\nsolar ecliptic longitude, Ch. 28 equation of time and solar noon/sunset,\nexact solar-longitude crossing solver, and Ch. 49 true lunar conjunction\n(new moon) solver.\n\n",
+   "page": "sig/CAL_ASTRO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "pi",
+     "spec": "val pi : real",
+     "doc": "Mathematical constant pi.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-pi"
+    },
+    {
+     "kind": "val",
+     "name": "degToRadFactor",
+     "spec": "val degToRadFactor : real",
+     "doc": "Degrees-to-radians conversion factor `pi / 180.0`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-degtoradfactor"
+    },
+    {
+     "kind": "val",
+     "name": "j2000",
+     "spec": "val j2000 : real",
+     "doc": "Julian Date of the J2000.0 standard epoch (`2451545.0`).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-j2000"
+    },
+    {
+     "kind": "val",
+     "name": "rdToJdMidnightOffset",
+     "spec": "val rdToJdMidnightOffset : real",
+     "doc": "Offset added to Rata Die day number to obtain midnight UT Julian Date (`1721424.5`).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-rdtojdmidnightoffset"
+    },
+    {
+     "kind": "val",
+     "name": "meanTropicalYear",
+     "spec": "val meanTropicalYear : real",
+     "doc": "Mean tropical year length in days (`365.2421897`).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-meantropicalyear"
+    },
+    {
+     "kind": "val",
+     "name": "meanSynodicMonth",
+     "spec": "val meanSynodicMonth : real",
+     "doc": "Mean synodic month length in days (`29.530588861`).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-meansynodicmonth"
+    },
+    {
+     "kind": "val",
+     "name": "newMoonEpochJde",
+     "spec": "val newMoonEpochJde : real",
+     "doc": "JDE of the reference new moon `k = 0` on 2000-01-06 (`2451550.09766`).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-newmoonepochjde"
+    },
+    {
+     "kind": "val",
+     "name": "degToRad",
+     "spec": "val degToRad : real -> real",
+     "doc": "`degToRad deg` converts `deg` degrees to radians.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-degtorad"
+    },
+    {
+     "kind": "val",
+     "name": "modPos",
+     "spec": "val modPos : real * real -> real",
+     "doc": "`modPos (x, m)` returns the positive remainder of `x` modulo `m` in `[0, m)`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-modpos"
+    },
+    {
+     "kind": "val",
+     "name": "mod360",
+     "spec": "val mod360 : real -> real",
+     "doc": "`mod360 deg` normalizes `deg` degrees into `[0, 360)`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-mod360"
+    },
+    {
+     "kind": "val",
+     "name": "signedAngleDiff",
+     "spec": "val signedAngleDiff : real * real -> real",
+     "doc": "`signedAngleDiff (a, b)` returns the signed angular difference `a - b` wrapped to `[-180, 180)` degrees.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-signedanglediff"
+    },
+    {
+     "kind": "val",
+     "name": "sind",
+     "spec": "val sind : real -> real",
+     "doc": "`sind deg` evaluates the sine of `deg` degrees.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-sind"
+    },
+    {
+     "kind": "val",
+     "name": "cosd",
+     "spec": "val cosd : real -> real",
+     "doc": "`cosd deg` evaluates the cosine of `deg` degrees.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-cosd"
+    },
+    {
+     "kind": "val",
+     "name": "clamp",
+     "spec": "val clamp : real * real * real -> real",
+     "doc": "`clamp (lo, hi, x)` clamps `x` to the closed interval `[lo, hi]`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-clamp"
+    },
+    {
+     "kind": "val",
+     "name": "rdToJdUt",
+     "spec": "val rdToJdUt : int -> real",
+     "doc": "`rdToJdUt rd` returns midnight UTC of Rata Die day `rd` as an astronomical Julian Date (UT).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-rdtojdut"
+    },
+    {
+     "kind": "val",
+     "name": "jdUtToRdFloor",
+     "spec": "val jdUtToRdFloor : real -> int",
+     "doc": "`jdUtToRdFloor jdUt` returns the floored Rata Die day number for UT Julian Date `jdUt`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-jduttordfloor"
+    },
+    {
+     "kind": "val",
+     "name": "jdToApproxYear",
+     "spec": "val jdToApproxYear : real -> real",
+     "doc": "`jdToApproxYear jd` estimates the decimal astronomical year from Julian Date `jd` for Delta T evaluation.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-jdtoapproxyear"
+    },
+    {
+     "kind": "val",
+     "name": "deltaTSeconds",
+     "spec": "val deltaTSeconds : real -> real",
+     "doc": "`deltaTSeconds year` evaluates the Espenak &amp; Meeus (2006) polynomial expressions for `Delta T = TT - UT` in seconds.\n\n**Example** `Real.abs (deltaTSeconds 2000.0 - 63.86) < 1.0e~6`\n\n",
+     "page": "sig/CAL_ASTRO.md#val-deltatseconds"
+    },
+    {
+     "kind": "val",
+     "name": "utToJde",
+     "spec": "val utToJde : real -> real",
+     "doc": "`utToJde jdUt` converts a UT Julian Date to Julian Ephemeris Date (TT/TDT).\n\n",
+     "page": "sig/CAL_ASTRO.md#val-uttojde"
+    },
+    {
+     "kind": "val",
+     "name": "jdeToUt",
+     "spec": "val jdeToUt : real -> real",
+     "doc": "`jdeToUt jde` converts a Julian Ephemeris Date (TT/TDT) to UT Julian Date.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-jdetout"
+    },
+    {
+     "kind": "val",
+     "name": "solarLongitudeDeg",
+     "spec": "val solarLongitudeDeg : real -> real",
+     "doc": "`solarLongitudeDeg jde` evaluates Meeus (1998) Ch. 25 apparent geocentric solar ecliptic longitude in `[0, 360)` degrees.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-solarlongitudedeg"
+    },
+    {
+     "kind": "val",
+     "name": "equationOfTimeDays",
+     "spec": "val equationOfTimeDays : real -> real",
+     "doc": "`equationOfTimeDays jde` evaluates Meeus (1998) Ch. 28 Equation of Time (apparent minus mean solar time) in days.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-equationoftimedays"
+    },
+    {
+     "kind": "val",
+     "name": "trueNoonJdUt",
+     "spec": "val trueNoonJdUt : int * real -> real",
+     "doc": "`trueNoonJdUt (rd, lonEastDeg)` returns true solar noon in UT Julian Date on Rata Die `rd` at east longitude `lonEastDeg`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-truenoonjdut"
+    },
+    {
+     "kind": "val",
+     "name": "sunsetJdUt",
+     "spec": "val sunsetJdUt : int * real * real -> real",
+     "doc": "`sunsetJdUt (rd, latNorthDeg, lonEastDeg)` returns apparent sunset in UT Julian Date on Rata Die `rd` at `(latNorthDeg, lonEastDeg)`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-sunsetjdut"
+    },
+    {
+     "kind": "val",
+     "name": "solarLongitudeNear",
+     "spec": "val solarLongitudeNear : real * real -> real",
+     "doc": "`solarLongitudeNear (jdeGuess, targetDeg)` refines a JDE near `jdeGuess` where apparent solar longitude equals `targetDeg`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-solarlongitudenear"
+    },
+    {
+     "kind": "val",
+     "name": "solarLongitudeAfter",
+     "spec": "val solarLongitudeAfter : real * real -> real",
+     "doc": "`solarLongitudeAfter (jdeStart, targetDeg)` finds the earliest JDE `>= jdeStart` where apparent solar longitude equals `targetDeg`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-solarlongitudeafter"
+    },
+    {
+     "kind": "val",
+     "name": "newMoonJdeForK",
+     "spec": "val newMoonJdeForK : int -> real",
+     "doc": "`newMoonJdeForK k` evaluates Meeus (1998) Ch. 49 true lunar conjunction (new moon) JDE for integer lunation `k`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-newmoonjdefork"
+    },
+    {
+     "kind": "val",
+     "name": "newMoonKApprox",
+     "spec": "val newMoonKApprox : real -> int",
+     "doc": "`newMoonKApprox jde` estimates the integer lunation index `k` nearest to `jde`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-newmoonkapprox"
+    },
+    {
+     "kind": "val",
+     "name": "newMoonAtOrAfter",
+     "spec": "val newMoonAtOrAfter : real -> real",
+     "doc": "`newMoonAtOrAfter jde` returns the earliest true new moon JDE `>= jde`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-newmoonatorafter"
+    },
+    {
+     "kind": "val",
+     "name": "newMoonBefore",
+     "spec": "val newMoonBefore : real -> real",
+     "doc": "`newMoonBefore jde` returns the latest true new moon JDE strictly `< jde`.\n\n",
+     "page": "sig/CAL_ASTRO.md#val-newmoonbefore"
+    }
+   ]
+  },
   "CIVIL_DATE": {
    "doc": "Unboxed 63-bit Rata Die proleptic Gregorian civil dates, ISO-8601 week dates,\nastronomical Julian Day Numbers, and calendar-relative period arithmetic.\n\n",
    "page": "sig/CIVIL_DATE.md",
@@ -2513,6 +2729,7 @@
  },
  "structures": {
   "BusinessCalendar": "BUSINESS_CALENDAR",
+  "CalAstro": "CAL_ASTRO",
   "CalendarFormat": "CALENDAR_FORMAT",
   "CalendarRecurrence": "CALENDAR_RECURRENCE",
   "CalendarSeries": "CALENDAR_SERIES",

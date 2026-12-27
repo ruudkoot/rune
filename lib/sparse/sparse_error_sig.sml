@@ -1,7 +1,10 @@
-(* Structured diagnostic error codes, exception, and pre-allocation resource
-   limits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
+(* Structured diagnostic error codes and exception shared across
+   `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics
+
+   Equivalents: SciPy `scipy.sparse` exceptions (`SparseEfficiencyWarning`,
+   `LinAlgError`, `ValueError`); SuiteSparse status codes; `TensorError`. *)
 signature SPARSE_ERROR =
 sig
   (* Diagnostic error classification for sparse operations, solvers, and codecs. *)
@@ -24,37 +27,23 @@ sig
     | FillLimitExceeded    (* Symbolic or numeric factorization fill-in exceeded `maxFactorNnz`. *)
     | UnsupportedOperation (* Operation is not supported for the given combination of arguments. *)
 
-  (* Structured error payload carried by `SparseError`. *)
+  (* Structured error payload carried by `Error` and `SparseError`. *)
   type info = {code : error_code, message : string}
 
-  (* Exception raised on all sparse domain, dimension, format, limit, and solver errors. *)
-  exception SparseError of {code : error_code, message : string}
+  (* Uniform exception raised on all sparse domain, dimension, format, limit, and solver errors. *)
+  exception Error of info
 
-  (* Pre-allocation and factorization resource bounds guarding against adversarial inputs and runaway fill. *)
-  type limits = {
-    maxDim : int,                (* Maximum allowed matrix or tensor dimension extent. *)
-    maxNnz : int,                (* Maximum allowed stored non-zeros in a sparse matrix or tensor. *)
-    maxFactorNnz : int,          (* Maximum allowed non-zeros in a direct factorization. *)
-    maxDenseBytes : IntInf.int,  (* Maximum dense materialization byte count. *)
-    maxFormatBytes : IntInf.int, (* Maximum decompressed or parsed file payload byte count. *)
-    maxTensorRank : int,         (* Maximum allowed sparse tensor rank. *)
-    maxBlockSize : int           (* Maximum allowed BSR/BSC block dimension. *)
-  }
+  (* Backwards-compatible alias for `Error`. *)
+  exception SparseError of info
 
-  (* Default resource bounds allowing large scientific problems while rejecting shape/fill bombs. *)
-  val defaultLimits : limits
+  (* `codeToString c` returns the canonical human-readable name of error code `c`. *)
+  val codeToString : error_code -> string
 
-  (* Conservative resource bounds suitable for untrusted file ingestion under tight memory limits. *)
-  val strictLimits : limits
+  (* `format info` formats `info` as `"[<codeToString>] <message>"`. *)
+  val format : info -> string
 
-  (* `codeName c` returns the canonical human-readable name of error code `c`. *)
-  val codeName : error_code -> string
+  (* `fail (code, msg)` raises `Error {code = code, message = msg}`.
 
-  (* `format info` formats `info` as `"[<codeName>] <message>"`. *)
-  val format : {code : error_code, message : string} -> string
-
-  (* `fail code msg` raises `SparseError {code = code, message = msg}`.
-
-     Raises: `SparseError` unconditionally. *)
-  val fail : error_code -> string -> 'a
+     Raises: `Error` unconditionally. *)
+  val fail : error_code * string -> 'a
 end

@@ -1,6 +1,6 @@
 (* IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and
    space-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and
-   lossless ASCII, JSON (`lib/json`), and FITS `NUNIQ` (`Fits`) codecs.
+   lossless ASCII codecs. (JSON and FITS `NUNIQ` codecs live in `AstroIo`.)
 
    Area: Science and engineering *)
 signature ASTRO_MOC =
@@ -25,10 +25,10 @@ sig
   val fullSkySmoc : smoc
 
   (* `smocFromCells {maxOrder, cells}` builds a normalized SMOC from `(order, nestPix)` cell pairs. *)
-  val smocFromCells : {maxOrder : int, cells : (int * Healpix.pix) vector} -> smoc
+  val smocFromCells : {maxOrder : int, cells : (int * Word64.word) vector} -> smoc
 
   (* `smocFromUniqs lim uniqs` builds a normalized SMOC from IVOA UNIQ cell identifiers. *)
-  val smocFromUniqs : AstroError.limits -> Healpix.uniq vector -> smoc
+  val smocFromUniqs : AstroLimits.t -> Word64.word vector -> smoc
 
   (* `smocFromCone {order, lon, lat, radius}` covers the spherical disc around `(lon, lat)` at resolution `order`. *)
   val smocFromCone : {order : int, lon : AstroConst.angle, lat : AstroConst.angle, radius : AstroConst.angle} -> smoc
@@ -64,7 +64,7 @@ sig
   val smocDegrade : int * smoc -> smoc
 
   (* `smocToUniqs m` decomposes `m` into its minimal canonical sorted vector of IVOA UNIQ cells. *)
-  val smocToUniqs : smoc -> Healpix.uniq vector
+  val smocToUniqs : smoc -> Word64.word vector
 
   (* ---- Temporal MOC (TMOC) & Space-Time MOC (STMOC) ---- *)
 
@@ -101,28 +101,16 @@ sig
   (* `stmocIntersection (a, b)` returns the space-time intersection of `a` and `b`. *)
   val stmocIntersection : stmoc * stmoc -> stmoc
 
-  (* ---- IVOA MOC 2.0 Codecs (ASCII, JSON, FITS) ---- *)
+  (* ---- IVOA MOC 2.0 Codecs (ASCII) ---- *)
 
   (* `smocFromAscii lim text` parses an IVOA MOC 2.0 ASCII SMOC string (e.g. `"1/1-2 4 2/12-14"`). *)
-  val smocFromAscii : AstroError.limits -> string -> smoc
+  val smocFromAscii : AstroLimits.t -> string -> smoc
 
   (* `smocToAscii m` serializes `m` as canonical IVOA MOC 2.0 ASCII. *)
   val smocToAscii : smoc -> string
 
-  (* `smocFromJson lim v` parses an IVOA MOC 2.0 JSON object via `lib/json`. *)
-  val smocFromJson : AstroError.limits -> Json.value -> smoc
-
-  (* `smocToJson m` serializes `m` as an IVOA MOC 2.0 `Json.value`. *)
-  val smocToJson : smoc -> Json.value
-
-  (* `smocFromFits hdu` decodes an IVOA MOC 2.0 FITS `BINTABLE` (`NUNIQ` column). *)
-  val smocFromFits : Fits.hdu -> smoc
-
-  (* `smocToFits m` encodes `m` as an IVOA MOC 2.0 FITS `BINTABLE` HDU. *)
-  val smocToFits : smoc -> Fits.hdu
-
   (* `tmocFromAscii lim text` parses an IVOA MOC 2.0 ASCII TMOC (`"t..."`). *)
-  val tmocFromAscii : AstroError.limits -> string -> tmoc
+  val tmocFromAscii : AstroLimits.t -> string -> tmoc
 
   (* `tmocToAscii m` serializes `m` as IVOA MOC 2.0 ASCII TMOC. *)
   val tmocToAscii : tmoc -> string

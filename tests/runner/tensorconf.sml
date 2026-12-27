@@ -40,11 +40,15 @@ struct
   structure B = Blas
   structure E = Einsum
   structure L = Lapack
-  structure X = ExactLinAlg
+  structure IM = IntMat
+  structure RM = RatMat
+  structure MC = MatCtx
+  structure RC = RingCtx
+  structure RP = RatPoly
   structure NPY = TensorNpy
   structure NPZ = TensorNpz
   structure ST = TensorSafetensors
-  structure TB = TensorBridge
+  structure TR = TensorRealInf
   structure R = Rational
   structure RB = RealBall
   structure BL = BallLinAlg
@@ -115,7 +119,7 @@ struct
   fun fmtIntInf (z : IntInf.int) : string = tildeToMinus (IntInf.toString z)
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -1102,32 +1106,53 @@ struct
         [("numpy+scipy", #numpyScipy (#oracles c))], runLive)
     end
 
-  (* ---- Case 7: Exact Field RREF, Nullspace, SolveAll, CharPoly vs SymPy + PARI/GP ---- *)
+  (* ---- Case 7: Exact Field Kernel, Image, InverseImage, Det, Inv, CharPoly vs SymPy + PARI/GP ---- *)
 
   fun case7ExactField (c : ctx) : unit =
     let
       val name = "exact-field-rref-nullspace-charpoly-vs-sympy-pari"
-      fun rMat (rows, cols, xs) =
-        T.fromList TD.rational ([rows, cols], List.map (fn (n, d) => R.make (IntInf.fromInt n, IntInf.fromInt d)) xs)
+      fun rMat (rows, cols, xs) : RM.t =
+        RM.fromRows (Vector.tabulate (rows, fn i =>
+          Vector.tabulate (cols, fn j =>
+            let val (n, d) = List.nth (xs, i * cols + j)
+            in R.make (IntInf.fromInt n, IntInf.fromInt d) end)))
       fun fmtQ (q : R.t) : string =
         fmtIntInf (R.num q) ^ "/" ^ fmtIntInf (R.den q)
       fun fmtQList (qs : R.t list) : string = String.concatWith "," (List.map fmtQ qs)
+      fun ratMatCols (m : RM.t) : R.t list list =
+        List.tabulate (RM.cols m, fn j =>
+          List.tabulate (RM.rows m, fn i => RM.sub (m, i, j)))
+      fun ratMatFlat (m : RM.t) : R.t list =
+        List.concat (List.tabulate (RM.rows m, fn i =>
+          List.tabulate (RM.cols m, fn j => RM.sub (m, i, j))))
+      fun isZeroRM (m : RM.t) : bool =
+        List.all R.isZero (ratMatFlat m)
 
       val aQ = rMat (3, 4, [(1,1),(2,3),(~1,2),(3,1), (2,1),(4,3),(0,1),(7,1), (1,2),(1,3),(~1,4),(3,2)])
-      val {rref = rA, transform = tE, pivots = pivs, rank = rk} = X.rrefWithTransform aQ
-      val nul = X.nullspace aQ
-      val colsp = X.colspace aQ
-      val bCons = T.fromList TD.rational ([3], [R.fromInt 1, R.fromInt 3, R.make (IntInf.fromInt 1, IntInf.fromInt 2)])
-      val bIncons = T.fromList TD.rational ([3], [R.fromInt 1, R.fromInt 2, R.fromInt 0])
+      val rk = RM.rank aQ
+      val nulMat = RM.ker aQ
+      val colspMat = RM.image aQ
+      val nulCols = ratMatCols nulMat
+      val colspCols = ratMatCols colspMat
+      val bCons = RM.fromRows (Vector.fromList [
+        Vector.fromList [R.fromInt 1],
+        Vector.fromList [R.fromInt 3],
+        Vector.fromList [R.make (IntInf.fromInt 1, IntInf.fromInt 2)]
+      ])
+      val bIncons = RM.fromRows (Vector.fromList [
+        Vector.fromList [R.fromInt 1],
+        Vector.fromList [R.fromInt 2],
+        Vector.fromList [R.fromInt 0]
+      ])
 
-      (* Square rational matrix for det, inv, lu, charPoly *)
+      (* Square rational matrix for det, inv, charPoly *)
       val sqQ = rMat (3, 3, [(1,2),(~2,1),(3,4), (1,1),(0,1),(5,2), (~1,3),(4,1),(1,1)])
-      val detQ = X.det sqQ
-      val invQ = X.inv sqQ
-      val cpQ = X.charPoly sqQ
+      val detQ = RM.det sqQ
+      val invQ = valOf (RM.invOpt sqQ)
+      val cpQ = RP.toCoeffs (RM.charPoly sqQ)
 
-      (* Custom finite field GF(7) *)
-      val gf7 = TD.field ("GF7", {
+      (* Custom finite field GF(7) via TensorDtype.exactField + MatCtx *)
+      val gf7 = TD.exactField ("GF7", {
         ring = {
           zero = 0, one = 1,
           add = fn (x, y) => (x + y) mod 7,
@@ -1146,46 +1171,76 @@ struct
         isZero = fn x => x = 0,
         abs = NONE
       })
-      val a7 = T.fromList gf7 ([2, 3], [1, 2, 3, 2, 4, 6])
-      val rk7 = X.rank a7
+      val gf7Ctx : int RC.field_ctx =
+        let
+          fun norm x = let val r = x mod 7 in if r < 0 then r + 7 else r end
+          fun inv x =
+            let fun loop e = if e = 7 then raise Fail "div0" else if (norm x * e) mod 7 = 1 then e else loop (e + 1)
+            in loop 1 end
+        in
+          {
+            ring = {
+              name = "GF7",
+              isCommutative = true,
+              characteristic = IntInf.fromInt 7,
+              zero = 0, one = 1,
+              isZero = fn x => norm x = 0,
+              equal = fn (a, b) => norm a = norm b,
+              compare = fn (a, b) => Int.compare (norm a, norm b),
+              toString = Int.toString,
+              add = fn (a, b) => norm (a + b),
+              sub = fn (a, b) => norm (a - b),
+              neg = fn a => norm (~a),
+              mul = fn (a, b) => norm (a * b),
+              fromInt = fn k => norm (IntInf.toInt (IntInf.mod (k, IntInf.fromInt 7))),
+              invOpt = fn x => if norm x = 0 then NONE else SOME (inv x)
+            },
+            inv = inv,
+            divF = fn (a, b) => norm (a * inv b),
+            fromRational = fn q =>
+              let
+                val num = IntInf.toInt (IntInf.mod (R.num q, IntInf.fromInt 7))
+                val den = IntInf.toInt (IntInf.mod (R.den q, IntInf.fromInt 7))
+              in norm (num * inv den) end
+          }
+        end
+      val a7 = Vector.fromList [Vector.fromList [1, 2, 3], Vector.fromList [2, 4, 6]]
+      val rk7 = MC.rank gf7Ctx a7
 
-      (* Verify Cayley-Hamilton over Rational: sum c_k A^k = 0 *)
+      (* Verify Cayley-Hamilton over RatMat: sum c_k A^k = 0 *)
       val cpSum =
         let
           fun loop (_, [], acc, _) = acc
             | loop (k, ck :: rest, acc, ak) =
                 let
-                  val term = T.mul (T.scalar TD.rational ck, ak)
-                  val nextPow = B.matmul (ak, sqQ)
-                in loop (k + 1, rest, T.add (acc, term), nextPow) end
-        in loop (0, Vector.foldr op:: [] cpQ, T.zeros TD.rational [3, 3], T.identity TD.rational 3) end
+                  val term = RM.scale (ck, ak)
+                  val nextPow = RM.mul (ak, sqQ)
+                in loop (k + 1, rest, RM.add (acc, term), nextPow) end
+        in loop (0, Vector.foldr op:: [] cpQ, RM.fromIntMat (IM.zero (3, 3)), RM.identity 3) end
 
       val solveOk =
-        (case X.solveAll (aQ, bCons) of
-           SOME {particular, nullBasis} =>
-             List.all (fn x => R.isZero x) (T.toList (T.sub (B.matmul (aQ, particular), bCons)))
-             andalso List.length nullBasis = 4 - rk
+        (case RM.inverseImage (aQ, bCons) of
+           SOME particular => isZeroRM (RM.subMat (RM.mul (aQ, particular), bCons))
          | NONE => false)
-        andalso (case X.solveAll (aQ, bIncons) of NONE => true | SOME _ => false)
+        andalso (case RM.inverseImage (aQ, bIncons) of NONE => true | SOME _ => false)
 
       val offlineOk =
-        rk = 2 andalso pivs = [0, 2]
-        andalso List.all (fn x => R.isZero x) (T.toList (T.sub (B.matmul (tE, aQ), rA)))
-        andalso List.length nul = 2 andalso List.length colsp = 2
-        andalso List.all (fn v => List.all (fn x => R.isZero x) (T.toList (B.matmul (aQ, v)))) nul
+        rk = 2
+        andalso RM.cols nulMat = 2 andalso RM.cols colspMat = 2
+        andalso isZeroRM (RM.mul (aQ, nulMat))
         andalso solveOk
-        andalso List.all (fn x => R.isZero x) (T.toList (T.sub (B.matmul (sqQ, invQ), T.identity TD.rational 3)))
-        andalso List.all (fn x => R.isZero x) (T.toList cpSum)
+        andalso isZeroRM (RM.subMat (RM.mul (sqQ, invQ), RM.identity 3))
+        andalso isZeroRM cpSum
         andalso rk7 = 1
+        andalso TD.isExact (TD.id gf7)
 
       fun runLive () =
         let
           val pyData = [
-            "rref|" ^ fmtQList (T.toList rA),
-            "pivs|" ^ String.concatWith "," (List.map Int.toString pivs),
-            "nul|" ^ String.concatWith ";" (List.map (fn v => fmtQList (T.toList v)) nul),
+            "nul|" ^ String.concatWith ";" (List.map fmtQList nulCols),
+            "img|" ^ String.concatWith ";" (List.map fmtQList colspCols),
             "detQ|" ^ fmtQ detQ,
-            "invQ|" ^ fmtQList (T.toList invQ),
+            "invQ|" ^ fmtQList (ratMatFlat invQ),
             "cpQ|" ^ fmtQList (Vector.foldr op:: [] cpQ)
           ]
           val pyScript = [
@@ -1194,18 +1249,20 @@ struct
             "def rq(s): return [sp.Rational(Fraction(x)) for x in s.split(',')] if s else []",
             "raw = dict(ln.strip().split('|') for ln in open(sys.argv[1]))",
             "A = sp.Matrix([[1, sp.Rational(2,3), sp.Rational(-1,2), 3],[2, sp.Rational(4,3), 0, 7],[sp.Rational(1,2), sp.Rational(1,3), sp.Rational(-1,4), sp.Rational(3,2)]])",
-            "R, p = A.rref()",
-            "assert rq(raw['rref']) == list(R)",
-            "assert [int(x) for x in raw['pivs'].split(',')] == list(p)",
-            "for vs in raw['nul'].split(';'):",
-            "    v = sp.Matrix(rq(vs)); assert A * v == sp.zeros(3, 1)",
+            "nul_cols = [sp.Matrix(rq(vs)) for vs in raw['nul'].split(';')]",
+            "assert len(nul_cols) == 2",
+            "for v in nul_cols: assert A * v == sp.zeros(3, 1)",
+            "assert sp.Matrix.hstack(*nul_cols).rank() == 2",
+            "img_cols = [sp.Matrix(rq(vs)) for vs in raw['img'].split(';')]",
+            "assert len(img_cols) == 2 and sp.Matrix.hstack(*img_cols).rank() == 2",
+            "assert sp.Matrix.hstack(A, *img_cols).rank() == A.rank()",
             "S = sp.Matrix([[sp.Rational(1,2), -2, sp.Rational(3,4)],[1, 0, sp.Rational(5,2)],[sp.Rational(-1,3), 4, 1]])",
             "assert sp.Rational(Fraction(raw['detQ'])) == S.det()",
             "assert rq(raw['invQ']) == list(S.inv())",
             "x = sp.Symbol('x')",
             "cp_sp = sp.Poly((x * sp.eye(3) - S).det(), x).all_coeffs()[::-1]",
             "assert rq(raw['cpQ']) == cp_sp",
-            "print('PY_OK sympy rref/nullspace/det/inv/charpoly')"
+            "print('PY_OK sympy ker/image/det/inv/charpoly')"
           ]
           val (pyOk, pyMsg) = runPythonScript (c, "case7", pyData, pyScript)
           val cpAsc = "[" ^ fmtQList (Vector.foldr op:: [] cpQ) ^ "]"
@@ -1222,73 +1279,92 @@ struct
         end
     in
       finishCase (c, name, offlineOk,
-        "Rational rrefWithTransform, solveAll, nullspace, GF(7) rank, Cayley-Hamilton",
+        "RatMat ker/image/inverseImage/det/inv/charPoly, MatCtx GF(7) rank, Cayley-Hamilton",
         [("pari+sympy", #pariSympy (#oracles c))], runLive)
     end
 
-  (* ---- Case 8: Exact Integer Bareiss, HNF (Row/Col), SNF, Kernel, Saturate vs PARI/GP + SymPy ---- *)
+  (* ---- Case 8: Exact Integer Det, Solve, HNF, SNF, Kernel, matrixQz vs PARI/GP + SymPy ---- *)
 
   fun case8ExactInt (c : ctx) : unit =
     let
       val name = "exact-int-hnf-snf-kernel-vs-pari-sympy"
-      fun zMat (rows, cols, xs) = T.fromList TD.intInf ([rows, cols], List.map IntInf.fromInt xs)
-      fun isZeroZ t = List.all (fn x => x = 0) (T.toList t)
+      fun zMat (rows, cols, xs) : IM.t =
+        IM.fromRows (Vector.tabulate (rows, fn i =>
+          Vector.tabulate (cols, fn j => IntInf.fromInt (List.nth (xs, i * cols + j)))))
+      fun isZeroZ (m : IM.t) : bool =
+        Vector.all (fn row => Vector.all (fn x => x = 0) row) (IM.toRows m)
+      fun zMatFlat (m : IM.t) : IntInf.int list =
+        List.concat (List.tabulate (IM.rows m, fn i =>
+          List.tabulate (IM.cols m, fn j => IM.sub (m, i, j))))
+      fun diagMat (r : int, c : int, d : IntInf.int vector) : IM.t =
+        IM.tabulate (r, c, fn (i, j) =>
+          if i = j andalso i < Vector.length d then Vector.sub (d, i) else IntInf.fromInt 0)
 
       val sq = zMat (4, 4, [2, ~1, 3, 1, 4, 2, ~1, 5, ~3, 1, 4, 2, 1, 3, ~2, 6])
-      val bDet = X.bareissDet sq
-      val bRhs = T.fromList TD.intInf ([4, 1], List.map IntInf.fromInt [5, ~2, 7, 3])
-      val {numer = bNum, denom = bDen} = X.bareissSolve (sq, bRhs)
+      val bDet = IM.det sq
+      val bRhs = zMat (4, 1, [5, ~2, 7, 3])
+      val bSolQ = valOf (RM.solveOpt (RM.fromIntMat sq, RM.fromIntMat bRhs))
+      val (bNum, bDen) = RM.clearDenom bSolQ
 
       (* Rank-deficient & rectangular integer matrices *)
       val rect = zMat (3, 4, [2, 4, 6, 8, 1, 3, 5, 7, 3, 7, 11, 15]) (* rank 2 *)
-      val {h = hRow, u = uRow, rank = rRow} = X.hnfWithTransform X.RowHnf rect
-      val {h = hCol, u = uCol, rank = rCol} = X.hnfWithTransform X.ColHnf rect
-      val {s = snfS, u = snfU, v = snfV, invariantFactors = invF} = X.snfWithTransforms rect
-      val ker = X.intKernel rect
-      val sat = X.saturate (zMat (2, 4, [2, 4, 6, 8, 0, 2, 4, 6]))
+      val hColFull = IM.hnf rect
+      val {h = hCol, u = uCol} = IM.hnfWithTransform rect
+      val {h = hRowT, u = uRowT} = IM.hnfWithTransform (IM.transpose rect)
+      val hRow = IM.transpose hRowT
+      val uRow = IM.transpose uRowT
+      val {u = snfU, v = snfV, d = snfD} = IM.snfWithTransforms rect
+      val invF = List.filter (fn x => x > 0) (Vector.foldr op:: [] snfD)
+      val ker = IM.kerInt rect
+      val satSrc = zMat (2, 4, [2, 4, 6, 8, 0, 2, 4, 6])
+      val sat = IM.transpose (IM.matrixQz (IM.transpose satSrc, IntInf.fromInt 0))
 
       (* Full-rank square SNF/HNF *)
-      val {s = sqS, u = sqU, v = sqV, invariantFactors = sqInv} = X.snfWithTransforms sq
+      val {u = sqU, v = sqV, d = sqD} = IM.snfWithTransforms sq
+      val sqInv = Vector.foldr op:: [] sqD
 
       (* Adversarial large-entry integer matrix *)
       val adv = zMat (3, 3, [1234567, 2345678, 3456789, 4567891, 5678912, 6789123, 7891234, 8912345, 9123458])
-      val advDet = X.bareissDet adv
-      val {h = advH, u = advU, rank = advRk} = X.hnfWithTransform X.ColHnf adv
-      val {s = advS, u = advSU, v = advSV, invariantFactors = advInv} = X.snfWithTransforms adv
+      val advDet = IM.det adv
+      val {h = advH, u = advU} = IM.hnfWithTransform adv
+      val {u = advSU, v = advSV, d = advD} = IM.snfWithTransforms adv
+      val advInv = Vector.foldr op:: [] advD
 
+      (* Descending divisibility: d_{i+1} | d_i (PARI matsnf convention) *)
       fun checkDivisible [] = true
         | checkDivisible [_] = true
-        | checkDivisible (a :: b :: rest) = a > 0 andalso (b mod a = 0) andalso checkDivisible (b :: rest)
+        | checkDivisible (a :: b :: rest) = b > 0 andalso (a mod b = 0) andalso checkDivisible (b :: rest)
 
       val offlineOk =
         bDen > 0
-        andalso isZeroZ (T.sub (B.matmul (sq, bNum), T.mul (T.scalar TD.intInf bDen, bRhs)))
-        andalso rRow = 2 andalso rCol = 2 andalso advRk = 3
-        andalso IntInf.abs (X.bareissDet uRow) = 1
-        andalso IntInf.abs (X.bareissDet uCol) = 1
-        andalso IntInf.abs (X.bareissDet snfU) = 1
-        andalso IntInf.abs (X.bareissDet snfV) = 1
-        andalso IntInf.abs (X.bareissDet sqU) = 1
-        andalso IntInf.abs (X.bareissDet sqV) = 1
-        andalso IntInf.abs (X.bareissDet advU) = 1
-        andalso IntInf.abs (X.bareissDet advSU) = 1
-        andalso IntInf.abs (X.bareissDet advSV) = 1
-        andalso isZeroZ (T.sub (B.matmul (uRow, rect), hRow))
-        andalso isZeroZ (T.sub (B.matmul (rect, uCol), hCol))
-        andalso isZeroZ (T.sub (B.matmul (B.matmul (snfU, rect), snfV), snfS))
-        andalso isZeroZ (T.sub (B.matmul (B.matmul (sqU, sq), sqV), sqS))
-        andalso isZeroZ (T.sub (B.matmul (adv, advU), advH))
-        andalso isZeroZ (T.sub (B.matmul (B.matmul (advSU, adv), advSV), advS))
+        andalso isZeroZ (IM.subMat (IM.mul (sq, bNum), IM.scale (bDen, bRhs)))
+        andalso IM.cols hColFull = 2
+        andalso IntInf.abs (IM.det uRow) = 1
+        andalso IntInf.abs (IM.det uCol) = 1
+        andalso IntInf.abs (IM.det snfU) = 1
+        andalso IntInf.abs (IM.det snfV) = 1
+        andalso IntInf.abs (IM.det sqU) = 1
+        andalso IntInf.abs (IM.det sqV) = 1
+        andalso IntInf.abs (IM.det advU) = 1
+        andalso IntInf.abs (IM.det advSU) = 1
+        andalso IntInf.abs (IM.det advSV) = 1
+        andalso isZeroZ (IM.subMat (IM.mul (uRow, rect), hRow))
+        andalso isZeroZ (IM.subMat (IM.mul (rect, uCol), hCol))
+        andalso isZeroZ (IM.subMat (IM.mul (IM.mul (snfU, rect), snfV), diagMat (3, 4, snfD)))
+        andalso isZeroZ (IM.subMat (IM.mul (IM.mul (sqU, sq), sqV), IM.diagonal sqD))
+        andalso isZeroZ (IM.subMat (IM.mul (adv, advU), advH))
+        andalso isZeroZ (IM.subMat (IM.mul (IM.mul (advSU, adv), advSV), IM.diagonal advD))
         andalso checkDivisible invF andalso checkDivisible sqInv andalso checkDivisible advInv
-        andalso List.length ker = 2
-        andalso List.all (fn k => isZeroZ (B.matmul (rect, k))) ker
-        andalso T.shape sat = [2, 4]
-        andalso T.toList (X.saturate sat) = T.toList sat
+        andalso IM.cols ker = 2
+        andalso isZeroZ (IM.mul (rect, ker))
+        andalso IM.size sat = (2, 4)
+        andalso Vector.foldr op:: [] (IM.snf sat) = [IntInf.fromInt 1, IntInf.fromInt 1]
 
-      fun fmtGpMat (t : T.z_t) : string =
+      fun fmtGpMat (m : IM.t) : string =
         let
-          val (r, cols) = case T.shape t of [r0, c0] => (r0, c0) | _ => raise Fail "2D expected"
-          fun row s = String.concatWith "," (List.tabulate (cols, fn j => fmtIntInf (T.get (t, [s, j]))))
+          val r = IM.rows m
+          val cols = IM.cols m
+          fun row s = String.concatWith "," (List.tabulate (cols, fn j => fmtIntInf (IM.sub (m, s, j))))
         in
           "[" ^ String.concatWith ";" (List.tabulate (r, row)) ^ "]"
         end
@@ -1298,52 +1374,54 @@ struct
 
       fun runLive () =
         let
-          (* Kernel matrix has columns equal to ker vectors *)
-          val kerCols = T.transpose2d (T.stack {axis = 0} ker)
           val gpLines = [
             "SQ = " ^ fmtGpMat sq ^ ";",
             "if(matdet(SQ) != " ^ fmtIntInf bDet ^ ", error(\"sq det\"));",
             "RECT = " ^ fmtGpMat rect ^ ";",
-            (* Trailing rCol columns of ColHnf match mathnf(RECT) *)
+            (* Trailing rCol columns of hCol match mathnf(RECT) *)
             "HCOL = " ^ fmtGpMat hCol ^ ";",
             "if(HCOL[,3..4] != mathnf(RECT), error(\"rect mathnf\"));",
-            (* PARI matsnf returns descending d_r..d_1, plus trailing zeros *)
-            "snf_p = select(x->x>0, Vecrev(matsnf(RECT)));",
+            "if(" ^ fmtGpMat hColFull ^ " != mathnf(RECT), error(\"rect hnf\"));",
+            (* PARI matsnf returns descending d_r..d_1 matching IntMat.snf *)
+            "snf_p = select(x->x>0, matsnf(RECT));",
             "if(snf_p != " ^ fmtGpVec invF ^ ", error(\"rect matsnf\"));",
-            "snf_sq = select(x->x>0, Vecrev(matsnf(SQ)));",
+            "snf_sq = select(x->x>0, matsnf(SQ));",
             "if(snf_sq != " ^ fmtGpVec sqInv ^ ", error(\"sq matsnf\"));",
             (* Integer kernel Z-lattice matches matker(RECT, 1) via mathnf! *)
-            "K = " ^ fmtGpMat kerCols ^ ";",
+            "K = " ^ fmtGpMat ker ^ ";",
             "if(mathnf(K) != mathnf(matker(RECT, 1)), error(\"intKernel lattice\"));",
             (* Adversarial 3x3 *)
             "ADV = " ^ fmtGpMat adv ^ ";",
             "if(matdet(ADV) != " ^ fmtIntInf advDet ^ ", error(\"adv det\"));",
             "if(" ^ fmtGpMat advH ^ " != mathnf(ADV), error(\"adv mathnf\"));",
-            "if(select(x->x>0, Vecrev(matsnf(ADV))) != " ^ fmtGpVec advInv ^ ", error(\"adv matsnf\"));",
+            "if(select(x->x>0, matsnf(ADV)) != " ^ fmtGpVec advInv ^ ", error(\"adv matsnf\"));",
             "print(\"GP_OK mathnf/matsnf/matdet/matker\")"
           ]
           val (gpOk, gpOut) = runGpScript (c, "case8", gpLines)
 
           val pyData = [
-            "hrow|" ^ String.concatWith "," (List.map fmtIntInf (T.toList hRow)),
-            "snf_sq|" ^ String.concatWith "," (List.map fmtIntInf sqInv),
-            "sat|" ^ String.concatWith "," (List.map fmtIntInf (T.toList sat))
+            "hrow|" ^ String.concatWith "," (List.map fmtIntInf (zMatFlat hRow)),
+            "snf_sq_asc|" ^ String.concatWith "," (List.map fmtIntInf (List.rev sqInv)),
+            "sat|" ^ String.concatWith "," (List.map fmtIntInf (zMatFlat sat))
           ]
           val pyScript = [
             "import sys, sympy as sp",
             "from sympy.matrices.normalforms import hermite_normal_form, smith_normal_form",
             "raw = {k: [int(x) for x in v.split(',')] for k, v in (ln.strip().split('|') for ln in open(sys.argv[1]))}",
             "RECT = sp.Matrix([[2,4,6,8],[1,3,5,7],[3,7,11,15]])",
-            "hrow_nz = sp.Matrix(2, 4, raw['hrow'][:8])",
-            "assert raw['hrow'][8:] == [0,0,0,0]",
-            "assert hrow_nz[0,0] > 0 and hrow_nz[1,0] == 0 and hrow_nz[1,1] > 0 and 0 <= hrow_nz[0,1] < hrow_nz[1,1]",
+            "hrow_nz = sp.Matrix(2, 4, raw['hrow'][4:])",
+            "assert raw['hrow'][:4] == [0,0,0,0]",
             "assert hermite_normal_form(hrow_nz.T) == hermite_normal_form(RECT.T)",
             "SQ = sp.Matrix([[2,-1,3,1],[4,2,-1,5],[-3,1,4,2],[1,3,-2,6]])",
             "sm_sq = smith_normal_form(SQ)",
-            "assert raw['snf_sq'] == [abs(int(sm_sq[i, i])) for i in range(4)]",
-            (* Saturate of [[2,4,6,8],[0,2,4,6]] has basis [1,0,-1,-2],[0,1,2,3] *)
-            "assert raw['sat'] == [1,0,-1,-2, 0,1,2,3]",
-            "print('PY_OK sympy HNF/SNF/saturate')"
+            "assert raw['snf_sq_asc'] == [abs(int(sm_sq[i, i])) for i in range(4)]",
+            "sat_mat = sp.Matrix(2, 4, raw['sat'])",
+            "sat_expected = sp.Matrix([[3, -2], [2, -1], [1, 0], [0, 1]])",
+            "assert hermite_normal_form(sat_mat.T) == sat_expected",
+            "assert hermite_normal_form(sat_mat.T) == hermite_normal_form(sp.Matrix([[1,0,-1,-2],[0,1,2,3]]).T)",
+            "sm_sat = smith_normal_form(sat_mat)",
+            "assert [abs(int(sm_sat[i, i])) for i in range(2)] == [1, 1]",
+            "print('PY_OK sympy HNF/SNF/matrixQz')"
           ]
           val (pyOk, pyMsg) = runPythonScript (c, "case8", pyData, pyScript)
         in
@@ -1351,7 +1429,7 @@ struct
         end
     in
       finishCase (c, name, offlineOk,
-        "Bareiss det/solve, Row/Col HNF & SNF unimodular certificates, intKernel, saturate",
+        "IntMat det/hnf/snf/kerInt/matrixQz, RatMat solveOpt unimodular certificates",
         [("pari+sympy", #pariSympy (#oracles c))], runLive)
     end
 
@@ -1658,7 +1736,7 @@ struct
       (* Non-normal matrix exponential [[0, 1e-4], [1e4, 0]]: exp(A) has cosh(1), 1e-4*sinh(1), 1e4*sinh(1), cosh(1) *)
       val nonNorm = T.fromList TD.f64 ([2, 2], [0.0, 1e~4, 1e4, 0.0])
       val expNN = L.expm nonNorm
-      val ballNN = TB.toBallMat (T.fromList (TB.realBallDtype prec) ([2, 2], [
+      val ballNN = TR.toBallMat (T.fromList (TR.realBallDtype prec) ([2, 2], [
         RB.zero, RB.fromRational prec (R.make (IntInf.fromInt 1, IntInf.fromInt 10000)),
         RB.fromInt 10000, RB.zero
       ]))
@@ -1822,15 +1900,11 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef : int ref = ref (if hasMaxFlag then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

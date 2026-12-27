@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MESH_ERROR`](../sig/MESH_ERROR.md) |
 | Status | required |
-| Members | 8 |
+| Members | 6 |
 | Tests | not listed |
 | Source | [lib/mesh/mesh\_error.sml](../../../../lib/mesh/mesh_error.sml) |
 
@@ -23,13 +23,11 @@ What each means is on [`MESH_ERROR`](../sig/MESH_ERROR.md); the types are this s
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`category`](../sig/MESH_ERROR.md#type-category) | `Syntax` &#124; `Format` &#124; `Topology` &#124; `NonManifold` &#124; `Degenerate` &#124; `InvalidAttribute` &#124; `InvalidIndex` &#124; `Unsupported` &#124; `LimitExceeded` &#124; `Convergence` &#124; `CsgFailure` &#124; `Compression` &#124; `ExternalRef` &#124; `IoError` |
-| type | [`error`](../sig/MESH_ERROR.md#type-error) | `{category : category, code : string, message : string, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} option}` |
+| type | [`error`](../sig/MESH_ERROR.md#type-error) | `{category : category, code : string, message : string}` |
 | exception | [`MeshError`](../sig/MESH_ERROR.md#exn-mesherror) | `of error` |
 | val | [`categoryToString`](../sig/MESH_ERROR.md#val-categorytostring) | `category -> string` |
 | val | [`fail`](../sig/MESH_ERROR.md#val-fail) | `category * string * string -> 'a` |
-| val | [`failAt`](../sig/MESH_ERROR.md#val-failat) | `category * string * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} * string -> 'a` |
 | val | [`formatError`](../sig/MESH_ERROR.md#val-formaterror) | `error -> string` |
-| val | [`formatErrorWithSource`](../sig/MESH_ERROR.md#val-formaterrorwithsource) | `string * error -> string` |
 
 ---
 

@@ -9,7 +9,7 @@
    Equivalents: `scipy.signal.{stft,istft}`, `librosa.{stft,istft,griffinlim,reassigned_spectrogram,cqt,icqt,vqt}`,
    `librosa.filters.mel`, and `librosa.feature.{melspectrogram,mfcc,delta}`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STFT =
 sig
   (* Boundary padding mode applied when `center = true` in `stft` and `StftStream`. *)

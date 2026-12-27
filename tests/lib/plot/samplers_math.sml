@@ -191,8 +191,8 @@ struct
       val cfParam = Plot.compile book figParam
       val cfPolar = Plot.compile book figPolar
       val cfImp = Plot.compile book figImp
-      val imgParam = Plot.toImage (book, {dpi = 72.0}) figParam
-      val imgLog = Plot.toImage (book, {dpi = 72.0}) figLog
+      val imgParam = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figParam
+      val imgLog = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figLog
     in
       check ("Parametric Lissajous compiles with curve contours and renders non-blank image",
         not (List.null (collectCurveContours (#root (#scene cfParam))))

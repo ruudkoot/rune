@@ -1,12 +1,12 @@
 # signature ARITH_FN
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ARITH_FN**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **ARITH_FN**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/math/nt/arith\_fn\_sig.sml](../../../../../lib/math/nt/arith_fn_sig.sml) |
 
@@ -22,19 +22,23 @@ structure ArithFn :> ARITH_FN
 | [`ArithFn`](../str/ArithFn.md) |  | [lib/math/nt/arith\_fn.sml](../../../../../lib/math/nt/arith_fn.sml) |
 
 Classical multiplicative arithmetic functions, quadratic/Hilbert symbols,
-Dedekind sums, Ramanujan tau, and finite Dirichlet series arithmetic.
+Dedekind sums, Ramanujan tau, finite Dirichlet series arithmetic, rational
+continued fractions, and shared exact integer LLL lattice reduction.
 
 **Equivalents** PARI/GP `eulerphi`, [`moebius`](#val-moebius), [`sigma`](#val-sigma), `numdiv`, [`omega`](#val-omega),
 `bigomega`, [`core`](#val-core), `coredisc`, `isfundamental`, `issquarefree`,
 `ispowerful`, `istotient`, [`kronecker`](#val-kronecker), [`hilbert`](#val-hilbert), `sumdedekind`,
 `ramanujantau`, `dirmul`, `dirdiv`, `direuler`, `dirpowers`,
-`dirpowerssum`, `sumdiv`, `sumdivmult`; FLINT `arith.h`; SymPy `ntheory`.
+`dirpowerssum`, `sumdiv`, `sumdivmult`, `contfrac`, `contfracpnqn`,
+`qflll`, `qflllgram`; FLINT `arith.h`, `fmpz_lll.h`; SymPy `ntheory`.
 
 ## Contents
 
 [Classical arithmetic functions](#classical-arithmetic-functions) &middot;
 [Quadratic reciprocity, Hilbert symbol, Dedekind sums, Ramanujan tau](#quadratic-reciprocity-hilbert-symbol-dedekind-sums-ramanujan-tau) &middot;
-[Divisor sums and Dirichlet series](#divisor-sums-and-dirichlet-series)
+[Divisor sums and Dirichlet series](#divisor-sums-and-dirichlet-series) &middot;
+[Rational continued fractions](#rational-continued-fractions) &middot;
+[Exact integer LLL lattice reduction](#exact-integer-lll-lattice-reduction)
 
 ## Interface
 
@@ -64,6 +68,15 @@ sig
   val <a href="#val-direuler">dirEuler</a> : 'a RingCtx.ring_ctx -&gt; (IntInf.int -&gt; 'a vector) * int -&gt; 'a vector
   val <a href="#val-dirpowers">dirPowers</a> : int -&gt; int * ComplexBall.t -&gt; ComplexBall.t vector
   val <a href="#val-dirpowerssum">dirPowersSum</a> : int -&gt; int * ComplexBall.t * (IntInf.int -&gt; ComplexBall.t) option -&gt; ComplexBall.t
+  val <a href="#val-contfracrat">contFracRat</a> : Rational.t -&gt; IntInf.int list
+  val <a href="#val-contfracpnqn">contFracPnqn</a> : IntInf.int list * bool -&gt; (IntInf.int * IntInf.int) list
+  val <a href="#val-integrallll">integralLll</a> : {<a href="#fld-integrallll.delta">delta</a> : Rational.t} -&gt; IntInf.int list list -&gt; IntInf.int array array * IntInf.int array
+  val <a href="#val-lllgramcore">lllGramCore</a> : {<a href="#fld-lllgramcore.delta">delta</a> : Rational.t} -&gt; IntInf.int array array -&gt; {
+    u : IntInf.int array array,
+    d : IntInf.int array,
+    lam : IntInf.int array array,
+    zeroCount : int
+  }
 end
 </pre>
 
@@ -310,6 +323,67 @@ val dirPowersSum : int -> int * ComplexBall.t * (IntInf.int -> ComplexBall.t) op
 `dirPowersSum prec (n, s, fOpt)` computes `sum_{k=1}^n f(k) k^s` (`fOpt = NONE` means `f(k) = 1`).
 
 **Equivalents** PARI/GP `dirpowerssum`.
+
+## Rational continued fractions
+
+### <a name="val-contfracrat"></a>`contFracRat`
+
+```sml
+val contFracRat : Rational.t -> IntInf.int list
+```
+
+`contFracRat r` returns the exact canonical finite simple continued fraction `[a_0, a_1, ..., a_k]` of rational `r`.
+
+**Equivalents** PARI/GP `contfrac`.
+
+### <a name="val-contfracpnqn"></a>`contFracPnqn`
+
+```sml
+val contFracPnqn : IntInf.int list * bool -> (IntInf.int * IntInf.int) list
+```
+
+`contFracPnqn (terms, keepAll)` computes convergents `(p_k, q_k)` from partial quotients `terms`.
+
+**Equivalents** PARI/GP `contfracpnqn`.
+
+## Exact integer LLL lattice reduction
+
+### <a name="val-integrallll"></a>`integralLll`
+
+```sml
+val integralLll : {delta : Rational.t} -> IntInf.int list list -> IntInf.int array array * IntInf.int array
+```
+
+`integralLll {delta} rows` applies exact Cohen/de Weger `delta`\-LLL to integer row vectors, returning `(reducedRows, exactD)` with `||b_i^*||^2 = d[i+1]/d[i]`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `delta` is not in `(1/4, 1]` or `DimensionMismatch` if rows have unequal lengths.
+
+**Equivalents** PARI/GP `qflll`; FLINT `fmpz_lll`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-integrallll.delta"></a>`delta` | `Rational.t` |  |
+
+### <a name="val-lllgramcore"></a>`lllGramCore`
+
+```sml
+val lllGramCore : {delta : Rational.t} -> IntInf.int array array -> {
+  u : IntInf.int array array,
+  d : IntInf.int array,
+  lam : IntInf.int array array,
+  zeroCount : int
+}
+```
+
+`lllGramCore {delta} gram` runs exact integral MLLL on a symmetric PSD Gram matrix, returning transform `u` and orthogonalization metadata.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` if `gram` is not square or [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `delta` is not in `(1/4, 1]`, asymmetric, or non-PSD.
+
+**Equivalents** PARI/GP `qflllgram`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lllgramcore.delta"></a>`delta` | `Rational.t` |  |
 
 ---
 

@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Tensor I/O &amp; Bridges](README.md)
+[Tensor I/O &amp; Containers](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -14,7 +14,8 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`TensorBridge`](str/TensorBridge.md) | :> | [`TENSOR_BRIDGE`](sig/TENSOR_BRIDGE.md) |  |  | [lib/tensor/io/tensor\_bridge.sml](../../../lib/tensor/io/tensor_bridge.sml) |
+| [`TensorBundle`](str/TensorBundle.md) | :> | [`TENSOR_BUNDLE`](sig/TENSOR_BUNDLE.md) |  |  | [lib/tensor/io/tensor\_bundle.sml](../../../lib/tensor/io/tensor_bundle.sml) |
+| [`TensorNpy`](str/TensorNpy.md) | :> | [`TENSOR_NPY`](sig/TENSOR_NPY.md) |  |  | [lib/tensor/io/tensor\_npy.sml](../../../lib/tensor/io/tensor_npy.sml) |
 | [`TensorNpz`](str/TensorNpz.md) | :> | [`TENSOR_NPZ`](sig/TENSOR_NPZ.md) |  |  | [lib/tensor/io/tensor\_npz.sml](../../../lib/tensor/io/tensor_npz.sml) |
 | [`TensorSafetensors`](str/TensorSafetensors.md) | :> | [`TENSOR_SAFETENSORS`](sig/TENSOR_SAFETENSORS.md) |  |  | [lib/tensor/io/tensor\_safetensors.sml](../../../lib/tensor/io/tensor_safetensors.sml) |
 

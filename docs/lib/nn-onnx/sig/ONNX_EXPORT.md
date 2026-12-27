@@ -1,6 +1,6 @@
 # signature ONNX_EXPORT
 
-[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ONNX_EXPORT**
+[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ONNX_EXPORT**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure OnnxExport :> ONNX_EXPORT
 Explicit ONNX graph builder DSL, symbolic proxy tracer ([`trace`](#val-trace) \+ [`TraceOps`](#str-traceops)),
 and declarative [`ParamTree`](../../nn/str/ParamTree.md) sequential exporter ([`exportSequential`](#val-exportsequential)).
 
-External equivalents: PyTorch torch.onnx.export, JAX `jax2onnx`.
+**Equivalents** PyTorch torch.onnx.export, JAX `jax2onnx`.
 
 ## Contents
 

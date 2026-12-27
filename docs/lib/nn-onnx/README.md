@@ -1,19 +1,30 @@
 # ONNX Codec and Graph Optimizer
 
 Pure Standard ML '97 ONNX protobuf wire codec, bomb-bounded model reader and
-writer, static shape inference, and algebraic graph optimization passes.
+writer, static shape inference, algebraic graph optimization passes, \~140-op
+inference runtime, and symbolic tracer/exporter.
 
-Provides [`Onnx`](str/Onnx.md) for bounded `.onnx` decoding, streaming inspection, external
-tensor resolution, validation, and `DynTensor.t` conversion; and [`OnnxOpt`](str/OnnxOpt.md)
-for topological sorting, shape and type inference, constant folding, dead-node
-and common-subexpression elimination, and inference operator fusion.
+\#\# Modules
+
+- [`Onnx`](str/Onnx.md) ([`ONNX`](sig/ONNX.md)) -- bounded `.onnx` (IR v3-v10) decoding and encoding,
+  streaming inspection, external tensor resolution, graph validation, and
+  `DynTensor.t` conversion.
+- [`OnnxOpt`](str/OnnxOpt.md) ([`ONNX_OPT`](sig/ONNX_OPT.md)) -- topological sorting, static shape and type inference,
+  constant folding, dead-node and common-subexpression elimination, and
+  inference operator fusion.
+- [`OnnxRuntime`](str/OnnxRuntime.md) ([`ONNX_RUNTIME`](sig/ONNX_RUNTIME.md)) -- inference session supporting \~140 standard,
+  quantized INT8, recurrent, attention, and control-flow operators across
+  opsets 11-21 with pluggable `NnBackend` and custom-op dispatch.
+- [`OnnxExport`](str/OnnxExport.md) ([`ONNX_EXPORT`](sig/ONNX_EXPORT.md)) -- explicit ONNX graph builder DSL, symbolic
+  proxy tracer (`trace` \+ `TraceOps`), and declarative `ParamTree` sequential
+  exporter (`exportSequential`).
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 | Signature |  |
 | --- | --- |

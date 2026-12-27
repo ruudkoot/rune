@@ -16,7 +16,6 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Complex`](str/Complex.md) | :> | [`COMPLEX`](sig/COMPLEX.md) |  |  | [lib/math/float/complex.sml](../../../../lib/math/float/complex.sml) |
 | [`Integrate`](str/Integrate.md) | :> | [`INTEGRATE`](sig/INTEGRATE.md) |  |  | [lib/math/float/integrate.sml](../../../../lib/math/float/integrate.sml) |
-| [`LinAlg`](str/LinAlg.md) | :> | [`LIN_ALG`](sig/LIN_ALG.md) |  |  | [lib/math/float/linalg.sml](../../../../lib/math/float/linalg.sml) |
 | [`Ode`](str/Ode.md) | :> | [`ODE`](sig/ODE.md) |  |  | [lib/math/float/ode.sml](../../../../lib/math/float/ode.sml) |
 | [`Optimize`](str/Optimize.md) | :> | [`OPTIMIZE`](sig/OPTIMIZE.md) |  |  | [lib/math/float/optimize.sml](../../../../lib/math/float/optimize.sml) |
 | [`Special`](str/Special.md) | :> | [`SPECIAL`](sig/SPECIAL.md) |  |  | [lib/math/float/special.sml](../../../../lib/math/float/special.sml) |

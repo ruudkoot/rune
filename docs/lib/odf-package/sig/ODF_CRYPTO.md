@@ -1,6 +1,6 @@
 # signature ODF_CRYPTO
 
-[lib/odf/package](../README.md) &rsaquo; Data formats &rsaquo; **ODF_CRYPTO**
+[OpenDocument Format Packaging](../README.md) &rsaquo; Data formats &rsaquo; **ODF_CRYPTO**
 
 |  |  |
 | --- | --- |

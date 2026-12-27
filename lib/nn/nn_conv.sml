@@ -230,6 +230,17 @@ struct
       {input : 'a A.var, weight : 'a A.var, bias : 'a A.var option} : 'a A.var =
     let
       val opName = "NnConv.conv1d"
+      val tracked =
+        A.isGradEnabled ()
+        andalso (A.isTracked input orelse A.isTracked weight
+                 orelse (case bias of SOME b => A.isTracked b | NONE => false))
+    in
+      if not tracked then
+        A.const (NnOps.conv1d {stride = stride, padding = padding,
+                               dilation = dilation, groups = groups}
+                   (A.primal input, A.primal weight, Option.map A.primal bias))
+      else
+      let
       val () = checkFloat (opName, input)
       val () = checkSameDtype (opName, input, weight)
       val () =
@@ -284,6 +295,7 @@ struct
     in
       addBias (opName, convOut, bias, wasUnbatched, cOut, 1)
     end
+    end
 
   fun conv1d {inChannels, outChannels, kernelSize, stride, padding, dilation, groups, bias} =
     let
@@ -318,6 +330,17 @@ struct
       {input : 'a A.var, weight : 'a A.var, bias : 'a A.var option} : 'a A.var =
     let
       val opName = "NnConv.conv2d"
+      val tracked =
+        A.isGradEnabled ()
+        andalso (A.isTracked input orelse A.isTracked weight
+                 orelse (case bias of SOME b => A.isTracked b | NONE => false))
+    in
+      if not tracked then
+        A.const (NnOps.conv2d {stride = (sh, sw), padding = (ph, pw),
+                               dilation = (dh, dw), groups = groups}
+                   (A.primal input, A.primal weight, Option.map A.primal bias))
+      else
+      let
       val () = checkFloat (opName, input)
       val () = checkSameDtype (opName, input, weight)
       val () =
@@ -403,6 +426,7 @@ struct
         } [input, weight]
     in
       addBias (opName, convOut, bias, wasUnbatched, cOut, 2)
+    end
     end
 
   fun conv2d {inChannels, outChannels, kernelSize = (kh, kw),

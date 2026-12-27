@@ -158,7 +158,7 @@ struct
   fun r32To64 (x : Real32.real) : real = Real32.toLarge x
 
   fun approx (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun vecApprox64 (eps : real, a : T.f64, b : T.f64) : bool =
     T.shape a = T.shape b
@@ -512,8 +512,8 @@ struct
             val iv = GL.inv va
             val {logabsdet = lad, ...} = GL.slogdet va
             val dt = GL.det va
-            val ch = GL.cholesky vs
-            val tri = GL.solveTriangular {upper = false, trans = false, unitDiag = false} (vs, vb)
+            val ch = GL.cholesky {uplo = Lapack.Lower} vs
+            val tri = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (vs, vb)
           in
             A.add (A.add (wtLoss s1, wtLoss iv),
                    A.add (A.add (lad, dt), A.add (wtLoss ch, wtLoss tri)))
@@ -526,7 +526,7 @@ struct
           let
             val (ev, vecs) = GL.eigh {broadening = NONE} vs
             val proj = A.matmul (vecs, A.matmul (cDiag, A.transpose2d vecs))
-            val (u, sv, vh) = GL.svd {fullMatrices = false, broadening = NONE} va
+            val (u, sv, vh) = GL.svd {mode = Lapack.SvdReduced, broadening = NONE} va
             val recS = A.matmul (u, A.matmul (cDiag, vh))
           in
             A.add (A.add (wtLoss ev, wtLoss proj), A.add (wtLoss sv, wtLoss recS))
@@ -1372,7 +1372,7 @@ struct
         A.sum {axes = NONE, keepdims = false} (A.mul (GL.inv va, A.const w33))) matA
       val (ladVal, gSlog) = A.valueAndGrad (fn va => #logabsdet (GL.slogdet va)) matA
       val (_, gChol) = A.valueAndGrad (fn va =>
-        A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky va, A.const w33))) matA
+        A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Lower} va, A.const w33))) matA
       val cDiag = A.const (T.fromList D.f64 ([3, 3], [1.0, 0.0, 0.0, 0.0, 2.5, 0.0, 0.0, 0.0, 4.0]))
       val (_, gEigh) = A.valueAndGrad (fn va =>
         let val (ev, vecs) = GL.eigh {broadening = NONE} va
@@ -1380,7 +1380,7 @@ struct
         in A.add (A.sum {axes = NONE, keepdims = false} (A.mul (ev, ev)),
                   A.sum {axes = NONE, keepdims = false} (A.mul (proj, A.const w33))) end) matA
       val (_, gSvd) = A.valueAndGrad (fn va =>
-        let val (u, sv, vh) = GL.svd {fullMatrices = false, broadening = NONE} va
+        let val (u, sv, vh) = GL.svd {mode = Lapack.SvdReduced, broadening = NONE} va
             val recM = A.matmul (u, A.matmul (cDiag, vh))
         in A.add (A.sum {axes = NONE, keepdims = false} (A.mul (sv, sv)),
                   A.sum {axes = NONE, keepdims = false} (A.mul (recM, A.const w33))) end) matA
@@ -2028,16 +2028,12 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val tier2EnabledRef : bool ref = ref true
       val tier2StrictRef : bool ref = ref false
       val tier3PolRef : tier3_policy ref = ref Tier3Auto
       val onlyRef : string option ref = ref NONE
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef : int ref = ref (if hasMaxFlag then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
 
       fun splitCsv s = List.filter (fn x => x <> "") (String.fields (fn c => c = #",") s)

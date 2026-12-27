@@ -1,6 +1,6 @@
 # Number Theory
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Elementary and computational number theory in pure Standard ML '97 over Rune's
 GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`, and

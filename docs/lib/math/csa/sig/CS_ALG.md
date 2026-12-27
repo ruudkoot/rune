@@ -1,6 +1,6 @@
 # signature CS_ALG
 
-[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CS_ALG**
+[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; **CS_ALG**
 
 |  |  |
 | --- | --- |

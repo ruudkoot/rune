@@ -92,6 +92,12 @@ struct
   fun fromGisLimits (gl : GisLimits.limits) : limits =
     let
       val cells = Int.max (1, #maxGridCells gl)
+      val maxPlatInt =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+      val clampedBytes =
+        IntInf.toInt (IntInf.min (maxPlatInt, IntInf.max (IntInf.fromInt 1, #maxInputBytes gl)))
     in
       {
         maxWidth = 65535,
@@ -99,7 +105,7 @@ struct
         maxPixels = cells,
         maxBands = 256,
         maxTotalSamples = cells,
-        maxInputBytes = Int.max (1, #maxInputBytes gl)
+        maxInputBytes = clampedBytes
       }
     end
 

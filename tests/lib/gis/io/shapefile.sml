@@ -204,7 +204,7 @@ struct
       val tinyReadOpts : SF.read_options = {
         limits = {
           maxCoords = 100, maxRings = 100, maxParts = 100, maxNestingDepth = 16,
-          maxInputBytes = 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+          maxInputBytes = IntInf.fromInt 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
         },
         defaultEncoding = Encoding.Utf8,
         includeDeleted = false

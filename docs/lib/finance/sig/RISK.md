@@ -1,6 +1,6 @@
 # signature RISK
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RISK**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **RISK**
 
 |  |  |
 | --- | --- |
@@ -114,7 +114,7 @@ sig
   val <a href="#val-vegamatrix">vegaMatrix</a> : sensitivity vector * string -&gt; {
     <a href="#fld-vegamatrix.expiries">expiries</a> : string vector,
     <a href="#fld-vegamatrix.strikes">strikes</a> : string vector,
-    <a href="#fld-vegamatrix.values">values</a> : LinAlg.mat
+    <a href="#fld-vegamatrix.values">values</a> : Tensor.f64
   }
 end
 </pre>
@@ -419,17 +419,17 @@ val eqGreeksTable : sensitivity vector -> {ticker : string, delta : real, gamma 
 val vegaMatrix : sensitivity vector * string -> {
   expiries : string vector,
   strikes : string vector,
-  values : LinAlg.mat
+  values : Tensor.f64
 }
 ```
 
-`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike [`LinAlg.mat`](../../math/float/sig/LIN_ALG.md#type-mat).
+`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike [`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-vegamatrix.expiries"></a>`expiries` | `string vector` |  |
 | <a name="fld-vegamatrix.strikes"></a>`strikes` | `string vector` |  |
-| <a name="fld-vegamatrix.values"></a>`values` | `LinAlg.mat` |  |
+| <a name="fld-vegamatrix.values"></a>`values` | `Tensor.f64` |  |
 
 ---
 

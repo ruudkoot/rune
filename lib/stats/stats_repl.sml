@@ -16,57 +16,11 @@ struct
       (0, false, [Compiler.ContextProperty ("role", "repl.ui")],
        [Compiler.PrettyString "..."])
 
-  fun utf8Cols (s : string) : int =
-    let
-      val n = String.size s
-      fun lp (i, cols) =
-        if i >= n then cols
-        else
-          let val b = Char.ord (String.sub (s, i))
-          in
-            if b >= 128 andalso b < 192 then lp (i + 1, cols)
-            else lp (i + 1, cols + 1)
-          end
-    in
-      lp (0, 0)
-    end
-
-  fun textNode (s : string) : Compiler.pretty =
-    let
-      val w = utf8Cols s
-    in
-      if w = String.size s then Compiler.PrettyString s
-      else Compiler.PrettyStringWithWidth (s, w)
-    end
-
-  fun unitDocToPretty (width : int) (doc : unit Pretty.doc) : Compiler.pretty =
-    let
-      val pieces = Pretty.layout width doc
-      fun spaces n = if n <= 0 then "" else CharVector.tabulate (n, fn _ => #" ")
-      fun loop ([], acc) = Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop (p :: ps, acc) =
-            (case p of
-               Pretty.Text s => loop (ps, textNode s :: acc)
-             | Pretty.Newline ind =>
-                 let
-                   val acc' = Compiler.PrettyLineBreak :: acc
-                   val acc'' =
-                     if ind > 0 then Compiler.PrettyString (spaces ind) :: acc'
-                     else acc'
-                 in
-                   loop (ps, acc'')
-                 end
-             | Pretty.Begin _ => loop (ps, acc)
-             | Pretty.End => loop (ps, acc))
-    in
-      loop (pieces, [])
-    end
-
   fun effWidth (opts : StatsPretty.print_options) : int =
     Int.max (20, Int.min (#maxWidth opts, !Compiler.lineLength))
 
   fun renderDoc (doc : unit Pretty.doc) : Compiler.pretty =
-    unitDocToPretty (effWidth (!replOptions)) doc
+    PrettyRepl.unitDocToPrettyWith (effWidth (!replOptions)) doc
 
   fun prettyOls (depth : int) () (fit : Regression.ols_fit) : Compiler.pretty =
     if depth <= 0 then dots else renderDoc (StatsPretty.docOls (!replOptions) fit)

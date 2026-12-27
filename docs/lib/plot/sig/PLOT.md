@@ -55,14 +55,7 @@ sig
     | <a href="#con-markerplus">MarkerPlus</a>
     | <a href="#con-markercross">MarkerCross</a>
     | <a href="#con-markernone">MarkerNone</a>
-  datatype <a href="#type-legend_pos">legend_pos</a> =
-      <a href="#con-legendauto">LegendAuto</a>
-    | <a href="#con-legendtopright">LegendTopRight</a>
-    | <a href="#con-legendtopleft">LegendTopLeft</a>
-    | <a href="#con-legendbottomright">LegendBottomRight</a>
-    | <a href="#con-legendbottomleft">LegendBottomLeft</a>
-    | <a href="#con-legendoutsideright">LegendOutsideRight</a>
-    | <a href="#con-legendnone">LegendNone</a>
+  datatype <a href="#type-legend_pos">legend_pos</a> = datatype VizText.legend_pos
   val <a href="#val-fun2d">fun2d</a> : (real -&gt; real) -&gt; layer2d
   val <a href="#val-fun2drange">fun2dRange</a> : (real * real) * (real -&gt; real) -&gt; layer2d
   val <a href="#val-funband2d">funBand2d</a> : (real * real) * (real -&gt; real) * (real -&gt; real) -&gt; layer2d
@@ -248,7 +241,7 @@ sig
   val <a href="#val-compile">compile</a> : FontBook.t -&gt; figure -&gt; compiled_figure
   val <a href="#val-hittestfigure">hitTestFigure</a> : compiled_figure * Geom2d.point * real -&gt; hit_target list
   val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; figure -&gt; Draw.scene
-  val <a href="#val-toimage">toImage</a> : FontBook.t * {<a href="#fld-toimage.dpi">dpi</a> : real} -&gt; figure -&gt; Image.t
+  val <a href="#val-toimage">toImage</a> : FontBook.t * VizText.image_options -&gt; figure -&gt; Image.t
 end
 </pre>
 
@@ -322,27 +315,10 @@ Point marker glyph rendered on scatter, bubble, line, error-bar, and Q-Q layers.
 ### <a name="type-legend_pos"></a>`legend_pos`
 
 ```sml
-datatype legend_pos =
-    LegendAuto
-  | LegendTopRight
-  | LegendTopLeft
-  | LegendBottomRight
-  | LegendBottomLeft
-  | LegendOutsideRight
-  | LegendNone
+datatype legend_pos = datatype VizText.legend_pos
 ```
 
-Legend box placement relative to the 2D plot area.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-legendauto"></a>`LegendAuto` |  | Places legend automatically inside top-right or outside right when crowded. |
-| <a name="con-legendtopright"></a>`LegendTopRight` |  | Inside upper-right corner of the plot panel. |
-| <a name="con-legendtopleft"></a>`LegendTopLeft` |  | Inside upper-left corner of the plot panel. |
-| <a name="con-legendbottomright"></a>`LegendBottomRight` |  | Inside lower-right corner of the plot panel. |
-| <a name="con-legendbottomleft"></a>`LegendBottomLeft` |  | Inside lower-left corner of the plot panel. |
-| <a name="con-legendoutsideright"></a>`LegendOutsideRight` |  | Outside to the right of the plot panel in reserved margin space. |
-| <a name="con-legendnone"></a>`LegendNone` |  | Suppresses legend rendering even when series labels are present. |
+Legend box placement relative to the plot area, unified with [`VizText.legend_pos`](../../viz/sig/VIZ_TEXT.md#type-legend_pos).
 
 ## 2D Mathematical Function Layers (delayed adaptive sampling)
 
@@ -1335,7 +1311,7 @@ val textAnnot : {x : real, y : real, text : string} -> layer2d
 val histogram : {bins : Stats.bin_rule, density : bool} -> real vector -> layer2d
 ```
 
-`histogram cfg xs` bins `xs` with [`Stats.histogram`](../../math/stats/sig/STATS.md#val-histogram) and plots count or density bars.
+`histogram cfg xs` bins `xs` with [`Stats.histogram`](../../stats-core/sig/STATS_DESC.md#val-histogram) and plots count or density bars.
 
 ![Density-normalized histogram using the FreedmanDiaconis bin-width rule.](../fig/PLOT-val-histogram.svg)
 
@@ -1373,7 +1349,7 @@ end
 val freqPoly : {bins : Stats.bin_rule, density : bool} -> real vector -> layer2d
 ```
 
-`freqPoly cfg xs` plots a frequency polygon connecting the midpoints of [`Stats.histogram`](../../math/stats/sig/STATS.md#val-histogram) bins.
+`freqPoly cfg xs` plots a frequency polygon connecting the midpoints of [`Stats.histogram`](../../stats-core/sig/STATS_DESC.md#val-histogram) bins.
 
 ![Frequency polygon tracing bin midpoints over a faint reference histogram.](../fig/PLOT-val-freqpoly.svg)
 
@@ -1414,7 +1390,7 @@ end
 val kde : {bandwidth : Stats.bw_rule, filled : bool} -> real vector -> layer2d
 ```
 
-`kde cfg xs` plots a 1D kernel density estimate computed via [`Stats.kde1d`](../../math/stats/sig/STATS.md#val-kde1d), optionally filled.
+`kde cfg xs` plots a 1D kernel density estimate computed via [`Stats.kde1d`](../../stats-core/sig/STATS_DESC.md#val-kde1d), optionally filled.
 
 ![Filled 1D kernel density estimate of a bimodal sample using SheatherJones bandwidth.](../fig/PLOT-val-kde.svg)
 
@@ -1453,7 +1429,7 @@ end
 val kde2dContour : {grid : int * int, levels : int, filled : bool} -> real vector * real vector -> layer2d
 ```
 
-`kde2dContour cfg (xs, ys)` computes a 2D KDE via [`Stats.kde2d`](../../math/stats/sig/STATS.md#val-kde2d) and plots contours or filled bands.
+`kde2dContour cfg (xs, ys)` computes a 2D KDE via [`Stats.kde2d`](../../stats-core/sig/STATS_DESC.md#val-kde2d) and plots contours or filled bands.
 
 ![Filled 2D kernel density contours for a bimodal bivariate distribution.](../fig/PLOT-val-kde2dcontour.svg)
 
@@ -1910,7 +1886,7 @@ end
 val smoothOls : {showCi95 : bool} -> (real * real) vector -> layer2d
 ```
 
-`smoothOls cfg pts` fits [`Stats.ols`](../../math/stats/sig/STATS.md#val-ols) and draws the regression line with optional 95% confidence band.
+`smoothOls cfg pts` fits [`Stats.ols`](../../stats-core/sig/STATS_DESC.md#val-ols) and draws the regression line with optional 95% confidence band.
 
 ![Ordinary least-squares regression line with 95% confidence interval band over scattered points.](../fig/PLOT-val-smoothols.svg)
 
@@ -1951,7 +1927,7 @@ end
 val smoothPoly : {degree : int, showCi95 : bool} -> (real * real) vector -> layer2d
 ```
 
-`smoothPoly cfg pts` fits [`Stats.polyFit`](../../math/stats/sig/STATS.md#val-polyfit) of `#degree cfg` with optional 95% confidence band.
+`smoothPoly cfg pts` fits [`Stats.polyFit`](../../stats-core/sig/STATS_DESC.md#val-polyfit) of `#degree cfg` with optional 95% confidence band.
 
 ![Cubic polynomial regression (degree = 3) with 95% confidence band.](../fig/PLOT-val-smoothpoly.svg)
 
@@ -1993,7 +1969,7 @@ end
 val smoothLoess : {span : real, degree : int, showCi95 : bool} -> (real * real) vector -> layer2d
 ```
 
-`smoothLoess cfg pts` fits Cleveland [`Stats.loess`](../../math/stats/sig/STATS.md#val-loess) with optional pointwise 95% confidence band.
+`smoothLoess cfg pts` fits Cleveland [`Stats.loess`](../../stats-core/sig/STATS_DESC.md#val-loess) with optional pointwise 95% confidence band.
 
 ![Cleveland LOESS local regression curve with pointwise 95% confidence band.](../fig/PLOT-val-smoothloess.svg)
 
@@ -2744,14 +2720,10 @@ val toDraw : FontBook.t -> figure -> Draw.scene
 ### <a name="val-toimage"></a>`toImage`
 
 ```sml
-val toImage : FontBook.t * {dpi : real} -> figure -> Image.t
+val toImage : FontBook.t * VizText.image_options -> figure -> Image.t
 ```
 
-`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native [`Image.t`](../../image/sig/IMAGE.md#type-t).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
+`toImage (book, opts) fig` compiles `fig` and rasterizes it with `opts` via [`VizFigure.toImage`](../../viz/sig/VIZ_FIGURE.md#val-toimage).
 
 ---
 

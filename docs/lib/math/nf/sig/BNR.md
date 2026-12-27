@@ -1,6 +1,6 @@
 # signature BNR
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BNR**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **BNR**
 
 |  |  |
 | --- | --- |

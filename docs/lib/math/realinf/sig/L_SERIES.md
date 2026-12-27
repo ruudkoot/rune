@@ -1,6 +1,6 @@
 # signature L_SERIES
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **L_SERIES**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **L_SERIES**
 
 |  |  |
 | --- | --- |

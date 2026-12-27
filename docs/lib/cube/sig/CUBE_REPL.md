@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/cube/cube\_repl\_sig.sml](../../../../lib/cube/cube_repl_sig.sml) |
 
@@ -25,11 +25,18 @@ Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../.
 hooks for [`Cube.t`](../sig/CUBE.md#type-t), [`CellSet.t`](../sig/CELL_SET.md#type-t), [`MdxAst.statement`](../sig/MDX_AST.md#type-statement), and [`CubePlan.t`](../sig/CUBE_PLAN.md#type-t)
 activated upon `rune-repl --library cube` or `:load cube`.
 
+**Equivalents** `atoti` / `Microsoft SSAS` / `Mondrian` REPL pivot printers.
+
 ## Interface
 
 <pre>
 signature CUBE_REPL =
 sig
+  type <a href="#type-print_options">print_options</a> = CubeFmt.options
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
   val <a href="#val-maxrows">maxRows</a> : int ref
   val <a href="#val-maxcols">maxCols</a> : int ref
   val <a href="#val-maxcellwidth">maxCellWidth</a> : int ref
@@ -41,8 +48,49 @@ sig
   val <a href="#val-prettycellset">prettyCellSet</a> : int -&gt; CellSet.t -&gt; Compiler.pretty
   val <a href="#val-prettystmt">prettyStmt</a> : int -&gt; MdxAst.statement -&gt; Compiler.pretty
   val <a href="#val-prettyplan">prettyPlan</a> : int -&gt; CubePlan.t -&gt; Compiler.pretty
+  val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
 end
 </pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = CubeFmt.options
+```
+
+Display options controlling pivot row/col caps, cell width, borders, slicer, and telemetry.
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default print options ([`CubeFmt.defaultOptions`](../sig/CUBE_FMT.md#val-defaultoptions)).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference holding the active REPL cube print options.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` updates [`replOptions`](#val-reploptions) and legacy refs to `opts`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the synchronized active print options.
 
 ### <a name="val-maxrows"></a>`maxRows`
 
@@ -131,6 +179,14 @@ val prettyPlan : int -> CubePlan.t -> Compiler.pretty
 ```
 
 `prettyPlan depth plan` formats physical plan `plan` as a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) document.
+
+### <a name="val-installprinters"></a>`installPrinters`
+
+```sml
+val installPrinters : unit -> unit
+```
+
+`installPrinters ()` re-installs [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`Cube.t`](../sig/CUBE.md#type-t), [`CellSet.t`](../sig/CELL_SET.md#type-t), [`MdxAst.statement`](../sig/MDX_AST.md#type-statement), and [`CubePlan.t`](../sig/CUBE_PLAN.md#type-t).
 
 ---
 

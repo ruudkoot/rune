@@ -1,7 +1,8 @@
-(* REPL display precision controls and Compiler.addPrettyPrinter hooks for
-   BigFloat.t, RealBall.t, ComplexBall.t, RealInf.t, and ComplexInf.t
-   (docs/plans/lib/realinf.md, D5, Section 14, M13). *)
+(* REPL display precision controls, canonical `print_options`, and
+   `Compiler.addPrettyPrinter` hooks for `BigFloat.t`, `RealBall.t`,
+   `ComplexBall.t`, `RealInf.t`, and `ComplexInf.t` backed by `PrettyRepl`.
 
+   Implements: REAL_INF_REPL *)
 structure RealInfRepl :> REAL_INF_REPL =
 struct
   val minDigits : int = 1
@@ -9,61 +10,121 @@ struct
   val minMaxBits : int = 64
   val maxMaxBits : int = 1048576
 
+  type print_options = {
+    digits : int,
+    maxBits : int,
+    style : RealInf.repl_style,
+    ascii : bool
+  }
+
+  val defaultOptions : print_options = {
+    digits = 20,
+    maxBits = 1024,
+    style = RealInf.StyleAuto,
+    ascii = false
+  }
+
+  val replOptions : print_options ref = ref defaultOptions
+
   fun clampInt (lo : int, hi : int, v : int) : int =
     if Int.< (v, lo) then lo else if Int.> (v, hi) then hi else v
 
+  fun syncFromGlobals () : print_options =
+    let
+      val opts = {
+        digits = clampInt (minDigits, maxDigits, !RealInf.replDigits),
+        maxBits = clampInt (minMaxBits, maxMaxBits, !RealInf.replMaxBits),
+        style = !RealInf.replStyle,
+        ascii = !RealInf.replAscii
+      }
+    in
+      replOptions := opts;
+      opts
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    let
+      val d = clampInt (minDigits, maxDigits, #digits opts)
+      val b = clampInt (minMaxBits, maxMaxBits, #maxBits opts)
+      val st = #style opts
+      val asc = #ascii opts
+    in
+      RealInf.replDigits := d;
+      RealInf.replMaxBits := b;
+      RealInf.replStyle := st;
+      RealInf.replAscii := asc;
+      replOptions := {digits = d, maxBits = b, style = st, ascii = asc}
+    end
+
+  fun getPrintOptions () : print_options = syncFromGlobals ()
+
   fun setDigits (d : int) : unit =
-    RealInf.replDigits := clampInt (minDigits, maxDigits, d)
+    (RealInf.replDigits := clampInt (minDigits, maxDigits, d);
+     ignore (syncFromGlobals ()))
 
   fun getDigits () : int = !RealInf.replDigits
 
   fun setMaxBits (bits : int) : unit =
-    RealInf.replMaxBits := clampInt (minMaxBits, maxMaxBits, bits)
+    (RealInf.replMaxBits := clampInt (minMaxBits, maxMaxBits, bits);
+     ignore (syncFromGlobals ()))
 
   fun getMaxBits () : int = !RealInf.replMaxBits
 
   fun setStyle (style : RealInf.repl_style) : unit =
-    RealInf.replStyle := style
+    (RealInf.replStyle := style;
+     ignore (syncFromGlobals ()))
 
   fun getStyle () : RealInf.repl_style = !RealInf.replStyle
 
   fun setAscii (flag : bool) : unit =
-    RealInf.replAscii := flag
+    (RealInf.replAscii := flag;
+     ignore (syncFromGlobals ()))
 
   fun getAscii () : bool = !RealInf.replAscii
 
-  fun stripRole (Compiler.PrettyBlock (ind, con, _, items)) : Compiler.pretty =
-        Compiler.PrettyBlock (ind, con, [], items)
-    | stripRole p = p
+  val dots : Compiler.pretty =
+    Compiler.PrettyBlock
+      (0, false, [Compiler.ContextProperty ("role", "repl.ui")],
+       [Compiler.PrettyString "..."])
 
-  fun tailDoc (ascii : bool, r : Mag.t) : Compiler.pretty =
-    if ascii then
-      Compiler.PrettyBlock
-        (0, false, [Compiler.ContextProperty ("role", "faint")],
-         [Compiler.PrettyString (" +/- " ^ Mag.toString r)])
-    else
-      Compiler.PrettyBlock
-        (0, false, [Compiler.ContextProperty ("role", "faint")],
-         [Compiler.PrettyString " ",
-          Compiler.PrettyStringWithWidth ("\194\177", 1),
-          Compiler.PrettyString (" " ^ Mag.toString r)])
+  datatype role =
+      RoleNumber
+    | RoleImaginary
+    | RoleFaint
 
-  fun realBallParts (digits : int, ascii : bool, x : RealBall.t) : Compiler.pretty * bool =
+  fun roleName (r : role) : string =
+    case r of
+      RoleNumber => "syn.number"
+    | RoleImaginary => "syn.imaginary"
+    | RoleFaint => "faint"
+
+  fun effWidth () : int =
+    Int.max (40, !Compiler.lineLength)
+
+  fun renderDoc (doc : role Pretty.doc) : Compiler.pretty =
+    PrettyRepl.docToPrettyWith {width = effWidth (), roleName = roleName} doc
+
+  fun normalizeLeafWidths (p : Compiler.pretty) : Compiler.pretty =
+    case p of
+      Compiler.PrettyString s => PrettyRepl.textNode s
+    | Compiler.PrettyStringWithWidth (s, _) => PrettyRepl.textNode s
+    | Compiler.PrettyBlock (ind, con, props, items) =>
+        Compiler.PrettyBlock (ind, con, props, List.map normalizeLeafWidths items)
+    | other => other
+
+  fun tailDoc (ascii : bool, r : Mag.t) : role Pretty.doc =
+    let
+      val pm = if ascii then " +/- " else " \194\177 "
+    in
+      Pretty.annotate (RoleFaint, Pretty.text (pm ^ Mag.toString r))
+    end
+
+  fun realBallParts (digits : int, ascii : bool, x : RealBall.t) : role Pretty.doc * bool =
     if not (RealBall.isFinite x) andalso BigFloat.isNan (RealBall.mid x) then
       let
-        val doc =
-          if ascii then
-            Compiler.PrettyBlock
-              (0, false, [Compiler.ContextProperty ("role", "faint")],
-               [Compiler.PrettyString "[NaN +/- inf]"])
-          else
-            Compiler.PrettyBlock
-              (0, false, [Compiler.ContextProperty ("role", "faint")],
-               [Compiler.PrettyString "[NaN ",
-                Compiler.PrettyStringWithWidth ("\194\177", 1),
-                Compiler.PrettyString " inf]"])
+        val pm = if ascii then " +/- " else " \194\177 "
       in
-        (doc, true)
+        (Pretty.annotate (RoleFaint, Pretty.text ("[NaN" ^ pm ^ "inf]")), true)
       end
     else
       let
@@ -91,92 +152,80 @@ struct
                   else Mag.posInf
               | _ => Mag.posInf
             end
-        val midDoc =
-          Compiler.PrettyBlock
-            (0, false, [Compiler.ContextProperty ("role", "syn.number")],
-             [Compiler.PrettyString mStr])
+        val midDoc : role Pretty.doc = Pretty.text mStr
       in
         if Mag.isZero effRad then (midDoc, false)
-        else
-          (Compiler.PrettyBlock
-             (0, false, [Compiler.ContextProperty ("role", "syn.number")],
-              [midDoc, tailDoc (ascii, effRad)]),
-           true)
+        else (Pretty.concat [midDoc, tailDoc (ascii, effRad)], true)
       end
 
-  fun prettyBigFloat (_ : int) () (x : BigFloat.t) : Compiler.pretty =
-    let
-      val digits = clampInt (minDigits, maxDigits, !RealInf.replDigits)
-    in
-      BigFloat.pretty (digits, x)
-    end
+  fun prettyBigFloat (depth : int) () (x : BigFloat.t) : Compiler.pretty =
+    if depth <= 0 then dots
+    else
+      let
+        val opts = syncFromGlobals ()
+      in
+        normalizeLeafWidths (BigFloat.pretty (#digits opts, x))
+      end
 
-  fun prettyRealBall (_ : int) () (x : RealBall.t) : Compiler.pretty =
-    let
-      val digits = clampInt (minDigits, maxDigits, !RealInf.replDigits)
-      val ascii = !RealInf.replAscii
-    in
-      #1 (realBallParts (digits, ascii, x))
-    end
+  fun prettyRealBall (depth : int) () (x : RealBall.t) : Compiler.pretty =
+    if depth <= 0 then dots
+    else
+      let
+        val opts = syncFromGlobals ()
+        val (doc, _) = realBallParts (#digits opts, #ascii opts, x)
+      in
+        renderDoc (Pretty.annotate (RoleNumber, doc))
+      end
 
-  fun prettyComplexBall (_ : int) () (z : ComplexBall.t) : Compiler.pretty =
-    let
-      val digits = clampInt (minDigits, maxDigits, !RealInf.replDigits)
-      val ascii = !RealInf.replAscii
-      val r = ComplexBall.re z
-      val imB = ComplexBall.im z
-      val iTok =
-        Compiler.PrettyBlock
-          (0, false, [Compiler.ContextProperty ("role", "syn.imaginary")],
-           [Compiler.PrettyString "i"])
-      fun parenWrap (b : RealBall.t) : Compiler.pretty =
-        let
-          val (doc, isBall) = realBallParts (digits, ascii, b)
-          val inner = stripRole doc
-        in
-          if not isBall then inner
-          else
-            Compiler.PrettyBlock
-              (0, false, [],
-               [Compiler.PrettyString "(", inner, Compiler.PrettyString ")"])
-        end
-    in
-      if RealBall.isZero imB then
-        #1 (realBallParts (digits, ascii, r))
-      else if RealBall.isZero r then
-        Compiler.PrettyBlock
-          (0, false, [Compiler.ContextProperty ("role", "syn.number")],
-           [parenWrap imB, iTok])
-      else
-        let
-          val negParts =
-            if RealBall.isExact imB andalso RealBall.isNegative imB then
-              SOME (realBallParts (digits, ascii, RealBall.neg imB))
-            else NONE
-        in
-          case negParts of
-            SOME (negDoc, false) =>
-              Compiler.PrettyBlock
-                (0, false, [Compiler.ContextProperty ("role", "syn.number")],
-                 [parenWrap r,
-                  Compiler.PrettyString " - ",
-                  stripRole negDoc,
-                  iTok])
-          | _ =>
-              Compiler.PrettyBlock
-                (0, false, [Compiler.ContextProperty ("role", "syn.number")],
-                 [parenWrap r,
-                  Compiler.PrettyString " + ",
-                  parenWrap imB,
-                  iTok])
-        end
-    end
+  fun prettyComplexBall (depth : int) () (z : ComplexBall.t) : Compiler.pretty =
+    if depth <= 0 then dots
+    else
+      let
+        val opts = syncFromGlobals ()
+        val digits = #digits opts
+        val ascii = #ascii opts
+        val r = ComplexBall.re z
+        val imB = ComplexBall.im z
+        val iTok : role Pretty.doc = Pretty.annotate (RoleImaginary, Pretty.text "i")
+        fun parenWrap (b : RealBall.t) : role Pretty.doc =
+          let
+            val (doc, isBall) = realBallParts (digits, ascii, b)
+          in
+            if not isBall then doc
+            else Pretty.concat [Pretty.text "(", doc, Pretty.text ")"]
+          end
+      in
+        if RealBall.isZero imB then
+          let val (doc, _) = realBallParts (digits, ascii, r)
+          in renderDoc (Pretty.annotate (RoleNumber, doc)) end
+        else if RealBall.isZero r then
+          renderDoc (Pretty.annotate (RoleNumber, Pretty.concat [parenWrap imB, iTok]))
+        else
+          let
+            val negParts =
+              if RealBall.isExact imB andalso RealBall.isNegative imB then
+                SOME (realBallParts (digits, ascii, RealBall.neg imB))
+              else NONE
+          in
+            case negParts of
+              SOME (negDoc, false) =>
+                renderDoc
+                  (Pretty.annotate (RoleNumber,
+                     Pretty.concat [parenWrap r, Pretty.text " - ", negDoc, iTok]))
+            | _ =>
+                renderDoc
+                  (Pretty.annotate (RoleNumber,
+                     Pretty.concat [parenWrap r, Pretty.text " + ", parenWrap imB, iTok]))
+          end
+      end
 
-  fun prettyRealInf (_ : int) () (x : RealInf.t) : Compiler.pretty =
-    RealInf.pretty x
+  fun prettyRealInf (depth : int) () (x : RealInf.t) : Compiler.pretty =
+    if depth <= 0 then dots
+    else normalizeLeafWidths (RealInf.pretty x)
 
-  fun prettyComplexInf (_ : int) () (z : ComplexInf.t) : Compiler.pretty =
-    ComplexInf.pretty z
+  fun prettyComplexInf (depth : int) () (z : ComplexInf.t) : Compiler.pretty =
+    if depth <= 0 then dots
+    else normalizeLeafWidths (ComplexInf.pretty z)
 
   fun installPrinters () : unit =
     (Compiler.addPrettyPrinter prettyBigFloat;

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for MixedEffects (lmer/glmer/GEE), Econometrics (IV/GMM/SUR/3SLS/
    Panel FE/RE/FD/Between/Arellano-Bond), and Causal (DiD/EventStudy/CS/Match/IPW/
    AIPW/RDD/McCrary/SyntheticControl). *)

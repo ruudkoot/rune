@@ -1,6 +1,6 @@
 # signature LANG_DETECT
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **LANG_DETECT**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **LANG_DETECT**
 
 |  |  |
 | --- | --- |

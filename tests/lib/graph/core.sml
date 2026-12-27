@@ -137,12 +137,40 @@ struct
       check ("compact keeps counts", GraphBuilder.nodeCount b = 3 andalso GraphBuilder.edgeCount b = 2)
     end
 
+  fun testGraphRepl () =
+    let
+      val () = GraphLimits.validate GraphLimits.default
+      val () = GraphLimits.validate GraphLimits.strict
+      val () = GraphLimits.validate GraphLimits.unlimited
+      val () = GraphRepl.installPrinters ()
+      val saved = GraphRepl.getPrintOptions ()
+      val () = GraphRepl.setPrintOptions {
+        maxNodes = 4, maxEdges = 4, showDegrees = true, showWeights = true, precision = 3
+      }
+      val g = Graph.fromEdges Graph.Directed {
+        nodes = ["a", "b", "c"],
+        edges = [(0, 1, 1.5), (1, 2, 2.5)]
+      }
+      val csr = Graph.toCsr (fn w => w) g
+      fun showStr (s, _) = Compiler.PrettyString s
+      fun showReal (r, _) = Compiler.PrettyString (Real.toString r)
+      val pG0 = GraphRepl.prettyGraph 0 (showStr, showReal) g
+      val pG1 = GraphRepl.prettyGraph 4 (showStr, showReal) g
+      val pC0 = GraphRepl.prettyCsr 0 () csr
+      val pC1 = GraphRepl.prettyCsr 4 () csr
+      val () = GraphRepl.setPrintOptions saved
+      val _ = (pG0, pG1, pC0, pC1)
+    in
+      check ("GraphRepl options restored", #maxNodes (GraphRepl.getPrintOptions ()) = #maxNodes saved)
+    end
+
   val tests =
     Test.describe "graph/core"
       [Test.it "error-and-limits" testErrorAndLimits,
        Test.it "directions-multi-loops" testGraphDirectionsMultiAndLoops,
        Test.it "mutations-and-algebra" testGraphMutationsAndAlgebra,
-       Test.it "builder-freelist-freeze" testGraphBuilder]
+       Test.it "builder-freelist-freeze" testGraphBuilder,
+       Test.it "graph-repl" testGraphRepl]
 end
 
 structure GraphCoreTestsMain =

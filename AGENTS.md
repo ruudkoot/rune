@@ -393,8 +393,12 @@ keep these invariants:
   `bin/rune*` is a generated wrapper that passes it and execs the payload next
   to it. Nothing absolute is baked into the bytecode. `make install` writes the
   same kind of wrapper for the installed tree (`scripts/install.sh`).
-* The compiler, and the libraries it needs (those `rune.build` names,
-  `collections`, `unicode`, `digest` and `binary`, and `lib/compiler`),
+* The compiler, and the 17 libraries it and its build/ISA/FFI tools need
+  (`aarch64`, `binary`, `binfmt`, `checksum`, `collections`, `compiler`,
+  `digest`, `ffi/model`, `io`, `json`, `language/c`, `link`, `native`,
+  `pretty`, `source`, `unicode`, and `x64` — the transitive closure of
+  `rune.build`, `runeisa.build`, `runeffi.build`, and
+  `tools/builder/native.mlb`),
   must build with itself (`make boot`) and with MLton and Poly/ML, and
   those builds must produce identical bytecode (the owner's rule,
   2026-12-20). SML/NJ (110.99.9 in 64 and 32 bits, and 2026.2) and MLKit
@@ -566,16 +570,21 @@ keep these invariants:
   bug of a compiler other than Rune in such a library** (the owner's rule, 2026-09-27): write it plainly, and mark the
   failure as `HOST-BUG` in `tests/lib/deviations.txt`, with a report in
   `docs/bugreport/HOST`.
-  Since the owner's rule of 2026-12-20 every library the compiler does not
-  need is Rune's alone; those named here are also left out of the hosts'
-  runs. `lib/language/haskell` and rhc (`rhc.build`, `src/rhc`) were the first
+  Since the owner's rule of 2026-12-20 (and `D2` of `docs/plans/lib/lib-refactor4.md`)
+  every library outside the 17-library mandatory compiler closure (`aarch64`,
+  `binary`, `binfmt`, `checksum`, `collections`, `compiler`, `digest`,
+  `ffi/model`, `io`, `json`, `language/c`, `link`, `native`, `pretty`,
+  `source`, `unicode`, `x64`) is Rune's alone; `tests/runner/libhosts.sml`
+  is pruned to that 17-library closure (retaining `lib/random`,
+  `lib/test/property`, and `lib/test/unit` solely as the host test harness
+  for those 17 suites). `lib/language/haskell` and rhc (`rhc.build`, `src/rhc`) were the first
   (docs/plans/language/haskell98.md, D42): Rune alone is required to build
   them, and their tests run on Rune; the other hosts are informational, so
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
-  out. The same Rune-only policy applies to `lib/geom3d`, `lib/math/float`,
-  `lib/math/stats`, `lib/font`, `lib/draw`, `lib/viz`, `lib/calendar`, `lib/plot`, `lib/graphviz`, `lib/finance`,
-  `lib/logic`, `lib/graph`, `lib/dot`, `lib/dot/viz`, `lib/graphio`, `lib/graphio/viz`, `lib/math/realinf`, `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`, `lib/math/linalg`, `lib/math/nf`, `lib/math/csa`, `lib/math/curve`, `lib/math/modform`, `lib/math/lfun`, `lib/compat/pari`, `lib/compat/pari/plot`, `lib/tensor`, `lib/tensor/io`, `lib/sparse`, `lib/sparse/io`, `lib/sparse/plot`, `lib/autograd`, `lib/fft`, `lib/fft/autograd`, `lib/fft/plot`, `lib/nn`, `lib/nn/onnx`, `lib/nn/llm`, `lib/ml`, `lib/ml/io`, `lib/ml/relation`, `lib/ml/plot`, `lib/stats`, `lib/stats/relation`, `lib/stats/io`, `lib/stats/plot`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/binfmt/obj`, `lib/astro`, `lib/astro/plot`, `lib/astro/relation`, `lib/bio`, `lib/bio/viz`, `lib/bio/graph`, `lib/bio/rel`, `lib/chem`, `lib/chem/draw`, `lib/gis`, `lib/gis/io`, `lib/gis/sqlite`, `lib/gis/raster`, `lib/gis/viz`, `lib/gis/geoip`, `lib/gis/network`, `lib/nlp`, `lib/nlp/speech`, `lib/nlp/viz`, `lib/nlp/rel`, `lib/mesh`, `lib/mesh/io`, `lib/mesh/draw`, `lib/units`, `lib/units/tensor`, `lib/units/realinf`, `lib/units/relation`, `lib/units/plot`, `lib/test/runner`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
-  `examples/{font,draw,calendar,plot,finance,logic,graph,dot,graphio,graphviz,realinf,math,tensor,sparse,fft,nn,ml,stats,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,binfmt,sqlite,relation,cube,net,astro,bio,chem,gis,nlp,mesh,units}/` (along with `bin/rune-external sparseconf`, `tests/runner/sparseconf.sml`, `bin/rune-external fftconf`, `tests/runner/fftconf.sml`, `bin/rune-external nnconf`, `tests/runner/nnconf.sml`, `bin/rune-external mlconf`, `tests/runner/mlconf.sml`, `bin/rune-external statsconf`, `tests/runner/statsconf.sml`, `bin/rune-external nlpconf`, `tests/runner/nlpconf.sml`, `bin/rune-external meshconf`, `tests/runner/meshconf.sml`, `bin/rune-external unitsconf`, `tests/runner/unitsconf.sml`)
+  out. The same Rune-only policy applies to `lib/language/cpp`, `lib/random`, `lib/test/property`, `lib/test/property/basis`, `lib/test/unit`, `lib/test/runner`, `lib/suffix`, `lib/protobuf`, `lib/pretty/repl`, `lib/encoding`, `lib/entities`, `lib/idna`, `lib/uri`, `lib/regex`, `lib/color`, `lib/geom2d`, `lib/geom3d`, `lib/math/float`,
+  `lib/font`, `lib/draw`, `lib/viz`, `lib/calendar`, `lib/plot`, `lib/calendar/plot`, `lib/graphviz`, `lib/finance`,
+  `lib/logic`, `lib/rational`, `lib/bdd`, `lib/fd`, `lib/simplex`, `lib/graph`, `lib/graph/exact`, `lib/graph/sparse`, `lib/dot`, `lib/dot/graph`, `lib/dot/viz`, `lib/graphio`, `lib/graphio/viz`, `lib/math/realinf`, `lib/math/algebra`, `lib/math/data`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`, `lib/math/linalg`, `lib/math/nf`, `lib/math/csa`, `lib/math/curve`, `lib/math/modform`, `lib/math/lfun`, `lib/compat/pari`, `lib/compat/pari/plot`, `lib/tensor`, `lib/tensor/io`, `lib/tensor/image`, `lib/tensor/audio`, `lib/tensor/relation`, `lib/tensor/realinf`, `lib/sparse`, `lib/sparse/io`, `lib/sparse/plot`, `lib/autograd`, `lib/fft`, `lib/fft/autograd`, `lib/fft/plot`, `lib/nn`, `lib/nn/onnx`, `lib/nn/llm`, `lib/nn/whisper`, `lib/ml`, `lib/ml/io`, `lib/ml/relation`, `lib/ml/plot`, `lib/stats/core`, `lib/stats`, `lib/stats/relation`, `lib/stats/io`, `lib/stats/plot`, `lib/css`, `lib/html`, `lib/xml`, `lib/xlink`, `lib/xinclude`, `lib/xdm`, `lib/xpath`, `lib/xsd`, `lib/xquery`, `lib/xslt`, `lib/xproc`, `lib/yaml`, `lib/toml`, `lib/markdown`, `lib/markdown/frontmatter`, `lib/json/path`, `lib/jsonrpc`, `lib/lsp`, `lib/dap`, `lib/terminal`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sexpr`, `lib/sgml`, `lib/compress`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/csv`, `lib/relation`, `lib/cube`, `lib/icc`, `lib/exif`, `lib/image`, `lib/png`, `lib/jpeg`, `lib/tiff`, `lib/opentype`, `lib/svg`, `lib/svg/draw`, `lib/pdf`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/binfmt/obj`, `lib/astro`, `lib/astro/io`, `lib/astro/ephem`, `lib/astro/healpix`, `lib/astro/plot`, `lib/astro/relation`, `lib/bio`, `lib/bio/io`, `lib/bio/plot`, `lib/bio/graph`, `lib/bio/relation`, `lib/chem`, `lib/chem/io`, `lib/chem/draw`, `lib/gis`, `lib/gis/io`, `lib/gis/sqlite`, `lib/gis/raster`, `lib/gis/viz`, `lib/gis/geoip`, `lib/gis/network`, `lib/gis/network/io`, `lib/nlp`, `lib/nlp/tokenizers`, `lib/nlp/morph`, `lib/nlp/speech`, `lib/nlp/draw`, `lib/nlp/relation`, `lib/mesh`, `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, `lib/mesh/draw`, `lib/units`, `lib/units/tensor`, `lib/units/realinf`, `lib/units/relation`, `lib/units/plot`, `lib/ffi/marshal`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/common`, `lib/ffi/win32/model`, `lib/ffi/win32/mock`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,graph,dot,graphio,graphviz,realinf,math,tensor,sparse,fft,nn,ml,stats,html,yaml,toml,markdown,asn1,ini,sgml,idna,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,binfmt,sqlite,relation,cube,net,astro,bio,chem,gis,nlp,mesh,units}/` (along with `bin/rune-external sparseconf`, `tests/runner/sparseconf.sml`, `bin/rune-external fftconf`, `tests/runner/fftconf.sml`, `bin/rune-external nnconf`, `tests/runner/nnconf.sml`, `bin/rune-external mlconf`, `tests/runner/mlconf.sml`, `bin/rune-external statsconf`, `tests/runner/statsconf.sml`, `bin/rune-external nlpconf`, `tests/runner/nlpconf.sml`, `bin/rune-external meshconf`, `tests/runner/meshconf.sml`, `bin/rune-external unitsconf`, `tests/runner/unitsconf.sml`)
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
   `docs/plans/lib/realinf.md`, D13; `docs/plans/math/pari.md`, D14; `docs/plans/lib/tensor.md`, D11; `docs/plans/lib/sparse.md`, D1; `docs/plans/lib/fft.md`, D1/D2; `docs/plans/lib/nn.md`, D1; `docs/plans/lib/html.md`, D13;
@@ -601,14 +610,11 @@ keep these invariants:
   (docs/plans/language/prolog.md, D17): Rune alone builds and tests them
   (`make test-lib`, `make test-rprolog`), and other SML host compilers are not
   tested (`tests/runner/libhosts.sml`, `make test-lib-hosts`, the host builds,
-  and `make check-cross` leave them out); `lib/rational`, `lib/bdd`,
-  `lib/simplex`, and `lib/fd` are portable to all six SML hosts and tested in
-  `tests/runner/libhosts.sml`.
-  The same Rune-only rule applies to `lib/net` and `lib/net/sim`
-  (docs/plans/lib/net.md, D1 and Q1): Rune alone builds and tests them
-  (`make test-lib`), while `make test-lib-hosts`, the host builds, and `make
-  check-cross` leave them out; `lib/net/addr`, nested in `lib/net`, stays
-  portable to all six SML hosts and is in `tests/runner/libhosts.sml`.
+  and `make check-cross` leave them out).
+  The same Rune-only rule applies to `lib/net`, `lib/net/addr`, and `lib/net/sim`
+  (docs/plans/lib/net.md, D1 and Q1; `lib-refactor4.md`, D2): Rune alone builds
+  and tests them (`make test-lib`), while `make test-lib-hosts`, the host builds,
+  and `make check-cross` leave them out.
   The same Rune-only rule applies to the libraries of `lib/concurrent`
   (`lock`, `channel`, `task`, `sync`, `scope`, `actor`, `polyml` and `stm`)
   and their examples under `examples/concurrent/`, which are over `Fiber` and
@@ -617,8 +623,9 @@ keep these invariants:
   The same Rune-only rule applies to `lib/language/scheme` and rscheme
   (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
   alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,
-  the host builds, and `make check-cross` leave them out (`lib/unicode`
-  `CaseFold` additions remain 100% host-portable across all six SML hosts).
+  the host builds, and `make check-cross` leave them out (`lib/unicode` is one
+  of the 17 mandatory compiler-portable libraries, so `CaseFold` additions stay
+  host-portable).
   The same Rune-only rule applies to `lib/language/lisp` and rlisp
   (`rlisp.build`, `src/rlisp`) (docs/plans/language/lisp.md, D17): Rune alone
   builds and tests them (`make test-rlisp`), while `make test-lib-hosts`, the

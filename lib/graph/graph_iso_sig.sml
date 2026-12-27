@@ -1,7 +1,7 @@
 (* Graph isomorphism (VF2), Weisfeiler-Leman color refinement, and McKay
    nauty/Traces canonical labeling with Schreier-Sims automorphism groups.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_ISO =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

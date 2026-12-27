@@ -1,6 +1,6 @@
 # signature LATTICE
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LATTICE**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **LATTICE**
 
 |  |  |
 | --- | --- |
@@ -63,9 +63,9 @@ sig
   }
   val <a href="#val-lll">lll</a> : {<a href="#fld-lll.delta">delta</a> : Rational.t, <a href="#fld-lll.removedeps">removeDeps</a> : bool} -&gt; IntMat.t -&gt; IntMat.t
   val <a href="#val-lllgram">lllGram</a> : {<a href="#fld-lllgram.delta">delta</a> : Rational.t} -&gt; IntMat.t -&gt; IntMat.t
-  val <a href="#val-lllball">lllBall</a> : {<a href="#fld-lllball.prec">prec</a> : int, <a href="#fld-lllball.delta">delta</a> : Rational.t} -&gt; BallLinAlg.real_mat -&gt; IntMat.t
-  val <a href="#val-lindep">linDep</a> : {<a href="#fld-lindep.prec">prec</a> : int, <a href="#fld-lindep.bitdrop">bitDrop</a> : int option} -&gt; ComplexBall.t vector -&gt; IntInf.int vector
-  val <a href="#val-algdep">algDep</a> : {<a href="#fld-algdep.prec">prec</a> : int, <a href="#fld-algdep.degree">degree</a> : int, <a href="#fld-algdep.bitdrop">bitDrop</a> : int option} -&gt; ComplexBall.t -&gt; IntPoly.t
+  val <a href="#val-lllball">lllBall</a> : int -&gt; {<a href="#fld-lllball.delta">delta</a> : Rational.t} -&gt; BallLinAlg.real_mat -&gt; IntMat.t
+  val <a href="#val-lindep">linDep</a> : int -&gt; {<a href="#fld-lindep.bitdrop">bitDrop</a> : int option} -&gt; ComplexBall.t vector -&gt; IntInf.int vector
+  val <a href="#val-algdep">algDep</a> : int -&gt; {<a href="#fld-algdep.degree">degree</a> : int, <a href="#fld-algdep.bitdrop">bitDrop</a> : int option} -&gt; ComplexBall.t -&gt; IntPoly.t
   val <a href="#val-qfminim">qfMinim</a> : {<a href="#fld-qfminim.gram">gram</a> : IntMat.t, <a href="#fld-qfminim.boundopt">boundOpt</a> : IntInf.int option, <a href="#fld-qfminim.maxvecsopt">maxVecsOpt</a> : int option} -&gt; minim_result
   val <a href="#val-qfcvp">qfCvp</a> : int -&gt; {<a href="#fld-qfcvp.gram">gram</a> : IntMat.t, <a href="#fld-qfcvp.target">target</a> : RealBall.t vector, <a href="#fld-qfcvp.boundopt">boundOpt</a> : RealBall.t option, <a href="#fld-qfcvp.maxvecsopt">maxVecsOpt</a> : int option} -&gt; cvp_result
   val <a href="#val-qfrep">qfRep</a> : {<a href="#fld-qfrep.gram">gram</a> : IntMat.t, <a href="#fld-qfrep.bound">bound</a> : int, <a href="#fld-qfrep.oddonly">oddOnly</a> : bool} -&gt; IntInf.int vector
@@ -175,46 +175,43 @@ val lllGram : {delta : Rational.t} -> IntMat.t -> IntMat.t
 ### <a name="val-lllball"></a>`lllBall`
 
 ```sml
-val lllBall : {prec : int, delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t
+val lllBall : int -> {delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t
 ```
 
-`lllBall {prec, delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.
+`lllBall prec {delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.
 
 **Equivalents** PARI/GP `qflll` on real matrices.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-lllball.prec"></a>`prec` | `int` |  |
 | <a name="fld-lllball.delta"></a>`delta` | `Rational.t` |  |
 
 ### <a name="val-lindep"></a>`linDep`
 
 ```sml
-val linDep : {prec : int, bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector
+val linDep : int -> {bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector
 ```
 
-`linDep {prec, bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.
+`linDep prec {bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.
 
 **Equivalents** PARI/GP `lindep`; mpmath `identify`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-lindep.prec"></a>`prec` | `int` |  |
 | <a name="fld-lindep.bitdrop"></a>`bitDrop` | `int option` |  |
 
 ### <a name="val-algdep"></a>`algDep`
 
 ```sml
-val algDep : {prec : int, degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t
+val algDep : int -> {degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t
 ```
 
-`algDep {prec, degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.
+`algDep prec {degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.
 
 **Equivalents** PARI/GP `algdep`; SageMath `algdep`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-algdep.prec"></a>`prec` | `int` |  |
 | <a name="fld-algdep.degree"></a>`degree` | `int` |  |
 | <a name="fld-algdep.bitdrop"></a>`bitDrop` | `int option` |  |
 

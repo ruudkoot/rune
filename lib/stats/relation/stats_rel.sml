@@ -48,12 +48,12 @@ struct
   fun checkSampleLimit (nr : int) : unit =
     if nr <= 0 then
       StatsError.fail (StatsError.EmptyData, "relation has 0 rows")
-    else if nr > #maxSamples StatsError.defaultLimits then
+    else if nr > #maxSamples StatsLimits.default then
       StatsError.fail (StatsError.LimitExceeded, "relation row count exceeds maxSamples")
     else ()
 
   fun checkFeatureLimit (p : int) : unit =
-    if p > #maxFeatures StatsError.defaultLimits then
+    if p > #maxFeatures StatsLimits.default then
       StatsError.fail (StatsError.LimitExceeded, "feature count exceeds maxFeatures")
     else ()
 
@@ -61,7 +61,7 @@ struct
     let
       val bytesInf = IntInf.* (IntInf.* (IntInf.fromInt nr, IntInf.fromInt p), IntInf.fromInt 8)
     in
-      if bytesInf > #maxBytes StatsError.defaultLimits then
+      if bytesInf > #maxBytes StatsLimits.default then
         StatsError.fail (StatsError.LimitExceeded, "materialized matrix exceeds maxBytes")
       else ()
     end
@@ -161,7 +161,7 @@ struct
             if List.null dotCols then
               StatsError.fail (StatsError.InvalidFormula, "'.' wildcard matched 0 predictor columns")
             else ()
-          val maxT = #maxFormulaTerms StatsError.defaultLimits
+          val maxT = #maxFormulaTerms StatsLimits.default
           fun expandTerm (fs : SF.term_factor list) : SF.term_factor list list =
             case fs of
               [] => [[]]

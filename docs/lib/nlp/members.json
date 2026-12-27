@@ -1,325 +1,5 @@
 {
  "signatures": {
-  "BPE_TOKENIZER": {
-   "doc": "Byte-Pair Encoding (BPE) and WordPiece subword tokenization, GPT-2 and BERT\nlegacy loaders, and pure-SML corpus trainers.\n\n**See also** `TOKENIZER`, `NLP_LIMITS`, `NLP_ERROR`\n\n",
-   "page": "sig/BPE_TOKENIZER.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "bpe_model",
-     "spec": "type bpe_model",
-     "doc": "Compiled Byte-Pair Encoding model with priority-queue merge ranking.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#type-bpe_model"
-    },
-    {
-     "kind": "type",
-     "name": "wordpiece_model",
-     "spec": "type wordpiece_model",
-     "doc": "Compiled WordPiece model with greedy longest-match subword segmentation.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#type-wordpiece_model"
-    },
-    {
-     "kind": "type",
-     "name": "token_span",
-     "spec": "type token_span = {\n  id : int,\n  token : string,\n  startByte : int,\n  endByte : int\n}",
-     "doc": "Encoded subword token with its 0-based UTF-8 byte span inside the input piece.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#type-token_span"
-    },
-    {
-     "kind": "type",
-     "name": "bpe_config",
-     "spec": "type bpe_config = {\n  vocab : (string * int) list,\n  merges : (string * string) list,\n  unkToken : string option,\n  continuingSubwordPrefix : string option,\n  endOfWordSuffix : string option,\n  fuseUnk : bool,\n  byteFallback : bool,\n  dropout : real option,\n  ignoreMerges : bool\n}",
-     "doc": "Configuration record describing a BPE vocabulary, ordered merges, and flags.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#type-bpe_config"
-    },
-    {
-     "kind": "type",
-     "name": "wordpiece_config",
-     "spec": "type wordpiece_config = {\n  vocab : (string * int) list,\n  unkToken : string,\n  continuingSubwordPrefix : string,\n  maxInputCharsPerWord : int\n}",
-     "doc": "Configuration record describing a WordPiece vocabulary and segmentation options.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#type-wordpiece_config"
-    },
-    {
-     "kind": "val",
-     "name": "bytesToUnicode",
-     "spec": "val bytesToUnicode : unit -> (int * string) vector",
-     "doc": "`bytesToUnicode ()` returns the 256-entry GPT-2 bijection mapping bytes `0..255` to UTF-8 strings.\n\n**Example** `Vector.length (BpeTokenizer.bytesToUnicode ()) = 256`\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-bytestounicode"
-    },
-    {
-     "kind": "val",
-     "name": "byteToUnicodeScalar",
-     "spec": "val byteToUnicodeScalar : int -> int",
-     "doc": "`byteToUnicodeScalar b` maps raw byte `b` in `0..255` to its GPT-2 printable Unicode scalar.\n\n**Raises** `NlpError.Error` with `Format` if `b < 0` or `b > 255`.\n\n**Example** `BpeTokenizer.byteToUnicodeScalar 0x20 = 0x120 andalso BpeTokenizer.byteToUnicodeScalar 0x41 = 0x41`\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-bytetounicodescalar"
-    },
-    {
-     "kind": "val",
-     "name": "unicodeScalarToByte",
-     "spec": "val unicodeScalarToByte : int -> int option",
-     "doc": "`unicodeScalarToByte cp` returns `SOME b` if scalar `cp` is in the GPT-2 byte range, or `NONE`.\n\n**Example** `BpeTokenizer.unicodeScalarToByte 0x120 = SOME 0x20 andalso BpeTokenizer.unicodeScalarToByte 0x20AC = NONE`\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-unicodescalartobyte"
-    },
-    {
-     "kind": "val",
-     "name": "byteLevelEncode",
-     "spec": "val byteLevelEncode : string -> string",
-     "doc": "`byteLevelEncode s` encodes raw bytes of `s` using the GPT-2 byte-to-Unicode bijection.\n\n**Example** `BpeTokenizer.byteLevelEncode \" a\" = \"\\196\\160a\"`\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-bytelevelencode"
-    },
-    {
-     "kind": "val",
-     "name": "byteLevelDecode",
-     "spec": "val byteLevelDecode : string -> string",
-     "doc": "`byteLevelDecode s` decodes a GPT-2 byte-level UTF-8 string back to raw bytes.\n\n**Example** `BpeTokenizer.byteLevelDecode (BpeTokenizer.byteLevelEncode \"hello world!\") = \"hello world!\"`\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-byteleveldecode"
-    },
-    {
-     "kind": "val",
-     "name": "newBpe",
-     "spec": "val newBpe : NlpLimits.t -> bpe_config -> bpe_model",
-     "doc": "`newBpe limits cfg` compiles a BPE model from `cfg` while enforcing `limits`.\n\n**Raises** `NlpError.Error` with `LimitExceeded` if vocab or merges exceed `limits`,\nor `Vocab` on duplicate/negative IDs or missing `unkToken`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-newbpe"
-    },
-    {
-     "kind": "val",
-     "name": "fromGpt2Strings",
-     "spec": "val fromGpt2Strings : NlpLimits.t -> {vocabJson : string, mergesTxt : string} -> bpe_model",
-     "doc": "`fromGpt2Strings limits {vocabJson, mergesTxt}` parses legacy GPT-2 vocab.json and merges.txt.\n\n**Raises** `NlpError.Error` with `LimitExceeded`, `Format`, or `Vocab` on invalid inputs.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-fromgpt2strings"
-    },
-    {
-     "kind": "val",
-     "name": "withBpeDropout",
-     "spec": "val withBpeDropout : bpe_model * real option -> bpe_model",
-     "doc": "`withBpeDropout (m, p)` returns a copy of `m` with BPE dropout probability set to `p`.\n\n**Raises** `NlpError.Error` with `Format` if `p` is `SOME r` outside `[0.0, 1.0)`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-withbpedropout"
-    },
-    {
-     "kind": "val",
-     "name": "vocabSize",
-     "spec": "val vocabSize : bpe_model -> int",
-     "doc": "`vocabSize m` returns the number of entries in `m`'s vocabulary.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-vocabsize"
-    },
-    {
-     "kind": "val",
-     "name": "tokenToId",
-     "spec": "val tokenToId : bpe_model * string -> int option",
-     "doc": "`tokenToId (m, tok)` returns `SOME id` if `tok` exists in `m`, or `NONE`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-tokentoid"
-    },
-    {
-     "kind": "val",
-     "name": "idToToken",
-     "spec": "val idToToken : bpe_model * int -> string option",
-     "doc": "`idToToken (m, id)` returns `SOME tok` if `id` exists in `m`, or `NONE`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-idtotoken"
-    },
-    {
-     "kind": "val",
-     "name": "bpeConfig",
-     "spec": "val bpeConfig : bpe_model -> bpe_config",
-     "doc": "`bpeConfig m` returns the normalized configuration record of `m`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-bpeconfig"
-    },
-    {
-     "kind": "val",
-     "name": "encodeBpe",
-     "spec": "val encodeBpe : bpe_model -> string -> int list",
-     "doc": "`encodeBpe m s` encodes pre-tokenized string `s` into BPE token IDs in O(n log n) time.\n\n**Raises** `NlpError.Error` with `Vocab` if an unknown symbol lacks `unkToken`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-encodebpe"
-    },
-    {
-     "kind": "val",
-     "name": "encodeBpeSample",
-     "spec": "val encodeBpeSample : bpe_model * Word64.word -> string -> int list",
-     "doc": "`encodeBpeSample (m, seed) s` encodes `s` using `seed` for SplitMix64 BPE dropout.\n\n**Raises** `NlpError.Error` with `Vocab` if an unknown symbol lacks `unkToken`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-encodebpesample"
-    },
-    {
-     "kind": "val",
-     "name": "encodeBpeWithOffsets",
-     "spec": "val encodeBpeWithOffsets : bpe_model -> string -> token_span list",
-     "doc": "`encodeBpeWithOffsets m s` encodes `s` and returns token IDs, strings, and byte spans.\n\n**Raises** `NlpError.Error` with `Vocab` if an unknown symbol lacks `unkToken`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-encodebpewithoffsets"
-    },
-    {
-     "kind": "val",
-     "name": "encodeBpeSampleWithOffsets",
-     "spec": "val encodeBpeSampleWithOffsets : bpe_model * Word64.word -> string -> token_span list",
-     "doc": "`encodeBpeSampleWithOffsets (m, seed) s` encodes `s` with dropout `seed` and byte spans.\n\n**Raises** `NlpError.Error` with `Vocab` if an unknown symbol lacks `unkToken`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-encodebpesamplewithoffsets"
-    },
-    {
-     "kind": "val",
-     "name": "decodeBpe",
-     "spec": "val decodeBpe : bpe_model -> int list -> string",
-     "doc": "`decodeBpe m ids` concatenates the token strings for `ids` in `m`.\n\n**Raises** `NlpError.Error` with `Vocab` if any ID in `ids` is not in `m`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-decodebpe"
-    },
-    {
-     "kind": "val",
-     "name": "newWordPiece",
-     "spec": "val newWordPiece : NlpLimits.t -> wordpiece_config -> wordpiece_model",
-     "doc": "`newWordPiece limits cfg` compiles a WordPiece model from `cfg` while enforcing `limits`.\n\n**Raises** `NlpError.Error` with `LimitExceeded` or `Vocab` on invalid vocab or `unkToken`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-newwordpiece"
-    },
-    {
-     "kind": "val",
-     "name": "fromBertVocabString",
-     "spec": "val fromBertVocabString : NlpLimits.t -> string -> wordpiece_model",
-     "doc": "`fromBertVocabString limits vocabTxt` parses a newline-delimited BERT vocab.txt string.\n\n**Raises** `NlpError.Error` with `LimitExceeded` or `Vocab` if `vocabTxt` exceeds `limits` or lacks `[UNK]`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-frombertvocabstring"
-    },
-    {
-     "kind": "val",
-     "name": "wordPieceVocabSize",
-     "spec": "val wordPieceVocabSize : wordpiece_model -> int",
-     "doc": "`wordPieceVocabSize m` returns the number of entries in `m`'s vocabulary.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-wordpiecevocabsize"
-    },
-    {
-     "kind": "val",
-     "name": "wordPieceTokenToId",
-     "spec": "val wordPieceTokenToId : wordpiece_model * string -> int option",
-     "doc": "`wordPieceTokenToId (m, tok)` returns `SOME id` if `tok` exists in `m`, or `NONE`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-wordpiecetokentoid"
-    },
-    {
-     "kind": "val",
-     "name": "wordPieceIdToToken",
-     "spec": "val wordPieceIdToToken : wordpiece_model * int -> string option",
-     "doc": "`wordPieceIdToToken (m, id)` returns `SOME tok` if `id` exists in `m`, or `NONE`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-wordpieceidtotoken"
-    },
-    {
-     "kind": "val",
-     "name": "wordPieceConfig",
-     "spec": "val wordPieceConfig : wordpiece_model -> wordpiece_config",
-     "doc": "`wordPieceConfig m` returns the configuration record of `m`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-wordpiececonfig"
-    },
-    {
-     "kind": "val",
-     "name": "encodeWordPiece",
-     "spec": "val encodeWordPiece : wordpiece_model -> string -> int list",
-     "doc": "`encodeWordPiece m word` encodes a single pre-tokenized word via greedy longest-match WordPiece.\n\n**Example** `let val m = BpeTokenizer.fromBertVocabString NlpLimits.strict \"[UNK]\\nplay\\n##ing\\n\" in BpeTokenizer.encodeWordPiece m \"playing\" = [1, 2] end`\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-encodewordpiece"
-    },
-    {
-     "kind": "val",
-     "name": "encodeWordPieceWithOffsets",
-     "spec": "val encodeWordPieceWithOffsets : wordpiece_model -> string -> token_span list",
-     "doc": "`encodeWordPieceWithOffsets m word` encodes `word` via WordPiece with local UTF-8 byte spans.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-encodewordpiecewithoffsets"
-    },
-    {
-     "kind": "val",
-     "name": "decodeWordPiece",
-     "spec": "val decodeWordPiece : wordpiece_model -> int list -> string",
-     "doc": "`decodeWordPiece m ids` joins WordPiece token strings and strips `continuingSubwordPrefix`.\n\n**Raises** `NlpError.Error` with `Vocab` if any ID in `ids` is not in `m`.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-decodewordpiece"
-    },
-    {
-     "kind": "val",
-     "name": "trainBpe",
-     "spec": "val trainBpe : NlpLimits.t -> {\n  vocabSize : int,\n  minFrequency : int,\n  specialTokens : string list,\n  continuingSubwordPrefix : string option,\n  endOfWordSuffix : string option,\n  byteLevel : bool,\n  unkToken : string option\n} -> string list -> bpe_model",
-     "doc": "`trainBpe limits opts corpus` trains a BPE model on `corpus` using an inverted pair index.\n\n**Raises** `NlpError.Error` with `LimitExceeded` or `Format` on invalid caps or training parameters.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-trainbpe"
-    },
-    {
-     "kind": "val",
-     "name": "trainWordPiece",
-     "spec": "val trainWordPiece : NlpLimits.t -> {\n  vocabSize : int,\n  minFrequency : int,\n  specialTokens : string list,\n  continuingSubwordPrefix : string,\n  unkToken : string,\n  maxInputCharsPerWord : int\n} -> string list -> wordpiece_model",
-     "doc": "`trainWordPiece limits opts corpus` trains a WordPiece model maximizing `freq(ab)/(freq(a)*freq(b))`.\n\n**Raises** `NlpError.Error` with `LimitExceeded` or `Format` on invalid caps or training parameters.\n\n",
-     "page": "sig/BPE_TOKENIZER.md#val-trainwordpiece"
-    }
-   ]
-  },
-  "HUNSPELL": {
-   "doc": "Pure Standard ML '97 Hunspell `.aff`/`.dic` morphological spellchecker,\ncompound validator, stemmer, analyzer, and ranked suggester.\n\n**See also** `NLP_LIMITS`, `NLP_ERROR`, `NLP_SIMILARITY`, `SPELLCHECK`\n\n",
-   "page": "sig/HUNSPELL.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "dict",
-     "spec": "type dict",
-     "doc": "Loaded Hunspell dictionary and affix rules.\n\n",
-     "page": "sig/HUNSPELL.md#type-dict"
-    },
-    {
-     "kind": "type",
-     "name": "morph_analysis",
-     "spec": "type morph_analysis = {\n  stem : string,\n  prefixes : string list,\n  suffixes : string list,\n  fields : (string * string) list\n}",
-     "doc": "Morphological derivation analysis returned by `analyze`.\n\n",
-     "page": "sig/HUNSPELL.md#type-morph_analysis"
-    },
-    {
-     "kind": "val",
-     "name": "loadStrings",
-     "spec": "val loadStrings : {limits : NlpLimits.t, aff : string, dic : string} -> dict",
-     "doc": "`loadStrings {limits, aff, dic}` parses Hunspell `.aff` and `.dic` text under resource caps `limits`.\n\n**Raises** `NlpError.Error` with `Affix`, `Format`, `Utf8`, or `LimitExceeded` on invalid or oversized inputs.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SET UTF-8\\n\", dic = \"1\\nhello\\n\"} in Hunspell.check d \"hello\" end`\n\n",
-     "page": "sig/HUNSPELL.md#val-loadstrings"
-    },
-    {
-     "kind": "val",
-     "name": "loadFiles",
-     "spec": "val loadFiles : {limits : NlpLimits.t, affPath : string, dicPath : string} -> dict",
-     "doc": "`loadFiles {limits, affPath, dicPath}` loads plain or `.gz` Hunspell `.aff` and `.dic` files under `limits`.\n\n**Raises** `NlpError.Error` on I/O, decompression, format, or resource-limit violations.\n\n",
-     "page": "sig/HUNSPELL.md#val-loadfiles"
-    },
-    {
-     "kind": "val",
-     "name": "addWord",
-     "spec": "val addWord : dict * string -> dict",
-     "doc": "`addWord (d, word)` returns a dictionary extending `d` with bare root `word`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"\", dic = \"0\\n\"} in Hunspell.check (Hunspell.addWord (d, \"rune\")) \"rune\" end`\n\n",
-     "page": "sig/HUNSPELL.md#val-addword"
-    },
-    {
-     "kind": "val",
-     "name": "addWordWithAffix",
-     "spec": "val addWordWithAffix : dict * string * string -> dict",
-     "doc": "`addWordWithAffix (d, word, example)` adds `word` inheriting the affix flags of `example` in `d`.\n\n**Raises** `NlpError.Error` with `Vocab` if `example` is not found in `d`.\n\n",
-     "page": "sig/HUNSPELL.md#val-addwordwithaffix"
-    },
-    {
-     "kind": "val",
-     "name": "check",
-     "spec": "val check : dict -> string -> bool",
-     "doc": "`check d word` returns `true` iff `word` is accepted by `d` via direct, affixed, case-folded, or compound rules.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SFX S Y 1\\nSFX S 0 s .\\n\", dic = \"1\\ncat/S\\n\"} in Hunspell.check d \"cats\" end`\n\n",
-     "page": "sig/HUNSPELL.md#val-check"
-    },
-    {
-     "kind": "val",
-     "name": "suggest",
-     "spec": "val suggest : dict -> {maxSuggestions : int} -> string -> string list",
-     "doc": "`suggest d {maxSuggestions} word` returns ranked spelling corrections for `word`, capped by `maxSuggestions`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"TRY esia\\n\", dic = \"1\\ntest\\n\"} in List.exists (fn s => s = \"test\") (Hunspell.suggest d {maxSuggestions = 5} \"tset\") end`\n\n",
-     "page": "sig/HUNSPELL.md#val-suggest"
-    },
-    {
-     "kind": "val",
-     "name": "stem",
-     "spec": "val stem : dict -> string -> string list",
-     "doc": "`stem d word` returns deduplicated dictionary stems matching `word`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SFX S Y 1\\nSFX S 0 s .\\n\", dic = \"1\\ncat/S\\n\"} in Hunspell.stem d \"cats\" = [\"cat\"] end`\n\n",
-     "page": "sig/HUNSPELL.md#val-stem"
-    },
-    {
-     "kind": "val",
-     "name": "analyze",
-     "spec": "val analyze : dict -> string -> morph_analysis list",
-     "doc": "`analyze d word` returns all valid morphological analyses of `word` under `d`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SFX S Y 1\\nSFX S 0 s .\\n\", dic = \"1\\ncat/S\\n\"} in length (Hunspell.analyze d \"cats\") >= 1 end`\n\n",
-     "page": "sig/HUNSPELL.md#val-analyze"
-    },
-    {
-     "kind": "val",
-     "name": "generate",
-     "spec": "val generate : dict -> string * string -> string list",
-     "doc": "`generate d (word, example)` inflects `word` analogously to the morphological form of `example`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SFX S Y 1\\nSFX S 0 s .\\n\", dic = \"2\\ncat/S\\ndog/S\\n\"} in Hunspell.generate d (\"dog\", \"cats\") = [\"dogs\"] end`\n\n",
-     "page": "sig/HUNSPELL.md#val-generate"
-    }
-   ]
-  },
   "LANG_DETECT": {
    "doc": "Multi-script and character n-gram language identification over Unicode scripts\nand demand-loaded profiles for 77 languages.\n\n**See also** `NLP_SEGMENT`, `NLP_SPAN`, `NLP_ERROR`\n\n",
    "page": "sig/LANG_DETECT.md",
@@ -386,54 +66,6 @@
      "spec": "val trainProfile : {iso639_1 : string, iso639_3 : string, script : string} -> string list -> detector -> detector",
      "doc": "`trainProfile meta docs det` builds or updates a language profile from sample\ntexts `docs` and inserts it into `det`.\n\n**Raises** `NlpError.Error` with `Format` if `meta` has empty codes or `docs`\nyields no n-grams, and `LimitExceeded` if `docs` exceeds `NlpLimits.defaults`.\n\n**Example** `List.exists (fn c => c = \"xx\") (LangDetect.supportedLanguages (LangDetect.trainProfile {iso639_1 = \"xx\", iso639_3 = \"xxx\", script = \"Latn\"} [\"qzx qzx qzx vwq\"] LangDetect.defaultDetector))`\n\n",
      "page": "sig/LANG_DETECT.md#val-trainprofile"
-    }
-   ]
-  },
-  "LEMMATIZER": {
-   "doc": "Dictionary-aware and rule-based lemmatization over UPOS tags and documents.\n\n**See also** `STEMMER`, `NLP_DOC`\n\n",
-   "page": "sig/LEMMATIZER.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "pos",
-     "spec": "datatype pos =\n    Noun\n  | Verb\n  | Adj\n  | Adv\n  | Other",
-     "doc": "Coarse part-of-speech categories used to select lemmatization rules.\n\n",
-     "page": "sig/LEMMATIZER.md#type-pos"
-    },
-    {
-     "kind": "val",
-     "name": "uposToPos",
-     "spec": "val uposToPos : string -> pos",
-     "doc": "`uposToPos tag` maps a Universal Dependencies POS tag string to `pos`.\n\n**Example** `Lemmatizer.uposToPos \"VERB\" = Lemmatizer.Verb andalso Lemmatizer.uposToPos \"PUNCT\" = Lemmatizer.Other`\n\n",
-     "page": "sig/LEMMATIZER.md#val-upostopos"
-    },
-    {
-     "kind": "val",
-     "name": "lemmatizeEnglish",
-     "spec": "val lemmatizeEnglish : pos -> string -> string",
-     "doc": "`lemmatizeEnglish pos word` normalizes English `word` under `pos` using irregular exceptions and inflection rules.\n\n**Example** `Lemmatizer.lemmatizeEnglish Lemmatizer.Verb \"running\" = \"run\"`\n\n",
-     "page": "sig/LEMMATIZER.md#val-lemmatizeenglish"
-    },
-    {
-     "kind": "val",
-     "name": "morphy",
-     "spec": "val morphy : {lookup : pos * string -> bool} -> pos -> string -> string",
-     "doc": "`morphy {lookup} pos word` applies WordNet Morphy suffix detachment, returning the first base form accepted by `lookup`.\n\n**Example** `Lemmatizer.morphy {lookup = fn (p, w) => p = Lemmatizer.Noun andalso w = \"goose\"} Lemmatizer.Noun \"geese\" = \"goose\"`\n\n",
-     "page": "sig/LEMMATIZER.md#val-morphy"
-    },
-    {
-     "kind": "val",
-     "name": "fromStemFn",
-     "spec": "val fromStemFn : (string -> string list) -> pos -> string -> string",
-     "doc": "`fromStemFn stemFn pos word` adapts an external morphological stemmer (such as Hunspell) into a `pos -> string -> string` lemmatizer.\n\n**Example** `Lemmatizer.fromStemFn (fn w => if w = \"running\" then [\"run\"] else []) Lemmatizer.Verb \"running\" = \"run\"`\n\n",
-     "page": "sig/LEMMATIZER.md#val-fromstemfn"
-    },
-    {
-     "kind": "val",
-     "name": "lemmatizeDoc",
-     "spec": "val lemmatizeDoc : (pos -> string -> string) -> NlpDoc.t -> NlpDoc.t",
-     "doc": "`lemmatizeDoc lemmaFn doc` populates `#lemma` on every token in `doc` using `lemmaFn` and the token's `#upos` tag.\n\n**Example** `Vector.length (NlpDoc.tokens (Lemmatizer.lemmatizeDoc Lemmatizer.lemmatizeEnglish (NlpDoc.empty \"hi\"))) = 0`\n\n",
-     "page": "sig/LEMMATIZER.md#val-lemmatizedoc"
     }
    ]
   },
@@ -1265,7 +897,7 @@
    ]
   },
   "NLP_PIPELINE": {
-   "doc": "Composable functional NLP pipelines over `NlpDoc.t` integrating\nsegmentation, language detection, lemmatization, POS/NER tagging, and dependency parsing.\n\n**See also** `NLP_DOC`, `NLP_SEGMENT`, `LANG_DETECT`, `LEMMATIZER`, `HUNSPELL`, `NLP_TAG`, `NLP_PARSE`\n\n",
+   "doc": "Composable functional NLP pipelines over `NlpDoc.t` integrating\nsegmentation, language detection, lemmatization, POS/NER tagging, and dependency parsing.\n\n**See also** `NLP_DOC`, `NLP_SEGMENT`, `LANG_DETECT`, `NLP_TAG`, `NLP_PARSE`\n\n",
    "page": "sig/NLP_PIPELINE.md",
    "members": [
     {
@@ -1320,23 +952,9 @@
     {
      "kind": "val",
      "name": "withLemmatizer",
-     "spec": "val withLemmatizer : (Lemmatizer.pos -> string -> string) -> t -> t",
-     "doc": "`withLemmatizer lemmaFn pipe` appends token lemmatization using `lemmaFn` to `pipe`.\n\n**Example** `let val p = NlpPipeline.withLemmatizer Lemmatizer.lemmatizeEnglish (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => \"VERB\"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p \"running\"), 0)) = SOME \"run\" end`\n\n",
+     "spec": "val withLemmatizer : (string option -> string -> string) -> t -> t",
+     "doc": "`withLemmatizer lemmaFn pipe` appends token lemmatization using `lemmaFn` (`upos -> form -> lemma`) to `pipe`.\n\n**Example** `let val p = NlpPipeline.withLemmatizer (fn uOpt => fn w => if uOpt = SOME \"VERB\" andalso w = \"running\" then \"run\" else w) (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => \"VERB\"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p \"running\"), 0)) = SOME \"run\" end`\n\n",
      "page": "sig/NLP_PIPELINE.md#val-withlemmatizer"
-    },
-    {
-     "kind": "val",
-     "name": "withMorphyLemmatizer",
-     "spec": "val withMorphyLemmatizer : {lookup : Lemmatizer.pos * string -> bool} -> t -> t",
-     "doc": "`withMorphyLemmatizer {lookup} pipe` appends WordNet Morphy lemmatization backed by `lookup` to `pipe`.\n\n**Example** `let val p = NlpPipeline.withMorphyLemmatizer {lookup = fn (_, w) => w = \"goose\"} (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => \"NOUN\"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p \"geese\"), 0)) = SOME \"goose\" end`\n\n",
-     "page": "sig/NLP_PIPELINE.md#val-withmorphylemmatizer"
-    },
-    {
-     "kind": "val",
-     "name": "withHunspellLemmatizer",
-     "spec": "val withHunspellLemmatizer : Hunspell.dict -> t -> t",
-     "doc": "`withHunspellLemmatizer dict pipe` appends Hunspell morphological lemmatization using `dict` to `pipe`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SFX S Y 1\\nSFX S 0 s .\\n\", dic = \"1\\ncat/S\\n\"} val p = NlpPipeline.withHunspellLemmatizer d (NlpPipeline.withSegmenter NONE NlpPipeline.empty) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p \"cats\"), 0)) = SOME \"cat\" end`\n\n",
-     "page": "sig/NLP_PIPELINE.md#val-withhunspelllemmatizer"
     },
     {
      "kind": "val",
@@ -1390,9 +1008,44 @@
    ]
   },
   "NLP_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `NlpDoc.t`, `Tokenizer.encoding`, and `NlpParse.tree`, plus\nWadler-Lindig formatters for `NlpEval.classification_report`, activated upon\n`rune-repl --library nlp` or `:load nlp`.\n\n**See also** `NLP_DOC`, `TOKENIZER`, `NLP_PARSE`, `NLP_EVAL`, `Pretty`, `Compiler`\n\n",
+   "doc": "Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for\n`NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for\n`NlpEval.classification_report`, activated upon `rune-repl --library nlp`.\n\n**Equivalents** spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML\n`PolyML.addPrettyPrinter`; `PrettyRepl`.\n\n**See also** `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `PrettyRepl`, `Pretty`, `Compiler`\n\n",
    "page": "sig/NLP_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxTokens : int,\n  ascii : bool,\n  showSpans : bool\n}",
+     "doc": "Display options controlling token truncation, ASCII vs UTF-8 glyphs, and byte spans.\n\n",
+     "page": "sig/NLP_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default NLP REPL print options (`maxTokens = 24`, `ascii = false`, `showSpans = true`).\n\n",
+     "page": "sig/NLP_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL NLP print options.\n\n",
+     "page": "sig/NLP_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy toggle refs to `opts`.\n\n",
+     "page": "sig/NLP_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current synchronized REPL print options.\n\n",
+     "page": "sig/NLP_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "maxTokens",
@@ -1423,13 +1076,6 @@
     },
     {
      "kind": "val",
-     "name": "prettyEncoding",
-     "spec": "val prettyEncoding : Tokenizer.encoding -> unit Pretty.doc",
-     "doc": "`prettyEncoding enc` formats `enc` as a `unit Pretty.doc` using `!ascii` and `!maxTokens`.\n\n**Example** `let val tok = Tokenizer.fromParts NlpLimits.strict {normalizer = NONE, preTokenizer = SOME Tokenizer.PreWhitespace, model = Tokenizer.ModelWordLevel {vocab = [(\"a\", 0), (\"<unk>\", 1)], unkToken = \"<unk>\"}, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE} val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) \"a\" in String.isSubstring \"Encoding:\" (Pretty.render 80 (NlpRepl.prettyEncoding enc)) end`\n\n",
-     "page": "sig/NLP_REPL.md#val-prettyencoding"
-    },
-    {
-     "kind": "val",
      "name": "prettyParseTree",
      "spec": "val prettyParseTree : NlpParse.tree -> unit Pretty.doc",
      "doc": "`prettyParseTree tree` formats constituency `tree` as a `unit Pretty.doc` using `!ascii`.\n\n**Example** `String.isSubstring \"NP\" (Pretty.render 80 (NlpRepl.prettyParseTree (NlpParse.Node (\"NP\", [NlpParse.Leaf (\"NN\", \"dog\")]))))`\n\n",
@@ -1446,7 +1092,7 @@
      "kind": "val",
      "name": "installPrinters",
      "spec": "val installPrinters : unit -> unit",
-     "doc": "`installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for `NlpDoc.t`,\n`Tokenizer.encoding`, and `NlpParse.tree`.\n\nIn batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.\n\n**Example** `(NlpRepl.installPrinters (); true)`\n\n",
+     "doc": "`installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for `NlpDoc.t` and `NlpParse.tree`.\n\nIn batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.\n\n**Example** `(NlpRepl.installPrinters (); true)`\n\n",
      "page": "sig/NLP_REPL.md#val-installprinters"
     }
    ]
@@ -1799,9 +1445,16 @@
     {
      "kind": "val",
      "name": "byteToSourcePos",
-     "spec": "val byteToSourcePos : offset_map * string option * int -> SourcePos.pos",
-     "doc": "`byteToSourcePos (om, source, byteOff)` builds a `SourcePos.pos` for byte offset `byteOff`.\n\n**Raises** `Subscript` if `byteOff < 0` or `byteOff > byteLength om`.\n\n",
+     "spec": "val byteToSourcePos : offset_map * int -> SourcePos.pos",
+     "doc": "`byteToSourcePos (om, byteOff)` builds a `SourcePos.pos` for byte offset `byteOff`.\n\n**Raises** `Subscript` if `byteOff < 0` or `byteOff > byteLength om`.\n\n**Example** `#line (NlpSpan.byteToSourcePos (NlpSpan.buildOffsetMap \"ab\\nc\", 3)) = 2`\n\n",
      "page": "sig/NLP_SPAN.md#val-bytetosourcepos"
+    },
+    {
+     "kind": "val",
+     "name": "byteToSourceSpan",
+     "spec": "val byteToSourceSpan : offset_map * string option * byte_span -> SourcePos.span",
+     "doc": "`byteToSourceSpan (om, source, sp)` converts `sp` and optional `source` name into a `SourcePos.span`.\n\n**Raises** `Subscript` if `sp` endpoints are out of bounds for `om`.\n\n**Example** `#source (NlpSpan.byteToSourceSpan (NlpSpan.buildOffsetMap \"ab\\nc\", SOME \"foo.txt\", {startByte = 0, endByte = 2})) = SOME \"foo.txt\"`\n\n",
+     "page": "sig/NLP_SPAN.md#val-bytetosourcespan"
     },
     {
      "kind": "val",
@@ -1847,8 +1500,8 @@
     {
      "kind": "type",
      "name": "csr_matrix",
-     "spec": "type csr_matrix = {\n  numRows : int,\n  numCols : int,\n  indptr : int vector,\n  indices : int vector,\n  data : real vector\n}",
-     "doc": "Compressed Sparse Row (CSR) real matrix with sorted column indices per row.\n\n",
+     "spec": "type csr_matrix = {\n  rows : int,\n  cols : int,\n  rowPtr : int vector,\n  colIdx : int vector,\n  values : RealVector.vector\n}",
+     "doc": "Compressed Sparse Row (CSR) real matrix matching SparseMat.fromCsrReal with sorted column indices per row.\n\n",
      "page": "sig/NLP_STATS.md#type-csr_matrix"
     },
     {
@@ -1981,7 +1634,7 @@
      "kind": "val",
      "name": "transformTfidf",
      "spec": "val transformTfidf : tfidf_model -> string list list -> csr_matrix",
-     "doc": "`transformTfidf model docs` encodes `docs` as a sparse CSR TF-IDF matrix using `model`.\n\n**Example** `#numCols (NlpStats.transformTfidf (NlpStats.fitTfidf NlpStats.defaultTfidfOptions [[\"a\", \"b\"]]) [[\"a\"]]) = 2`\n\n",
+     "doc": "`transformTfidf model docs` encodes `docs` as a sparse CSR TF-IDF matrix using `model`.\n\n**Example** `#cols (NlpStats.transformTfidf (NlpStats.fitTfidf NlpStats.defaultTfidfOptions [[\"a\", \"b\"]]) [[\"a\"]]) = 2`\n\n",
      "page": "sig/NLP_STATS.md#val-transformtfidf"
     },
     {
@@ -2009,7 +1662,7 @@
      "kind": "val",
      "name": "csrRow",
      "spec": "val csrRow : csr_matrix * int -> (int * real) list",
-     "doc": "`csrRow (m, rowIdx)` returns the sorted `(colIdx, value)` entries of row `rowIdx` in `m`.\n\n**Raises** `Subscript` if `rowIdx < 0` or `rowIdx >= #numRows m`.\n\n",
+     "doc": "`csrRow (m, rowIdx)` returns the sorted `(colIdx, value)` entries of row `rowIdx` in `m`.\n\n**Raises** `Subscript` if `rowIdx < 0` or `rowIdx >= #rows m`.\n\n",
      "page": "sig/NLP_STATS.md#val-csrrow"
     },
     {
@@ -2640,680 +2293,10 @@
      "page": "sig/NLP_TRIE.md#val-suffixarray.frequentutf8substrings"
     }
    ]
-  },
-  "SENTENCE_PIECE": {
-   "doc": "Pure-SML SentencePiece `.model` protobuf codec, Unigram Viterbi &amp; subword\nregularization sampler, and SA-IS seeded Unigram EM trainer.\n\n**See also** `TOKENIZER`, `NLP_TRIE`, `NLP_LIMITS`, `NLP_ERROR`\n\n",
-   "page": "sig/SENTENCE_PIECE.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "t",
-     "spec": "type t",
-     "doc": "Compiled SentencePiece model holding vocabulary, scores, and normalizer specs.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#type-t"
-    },
-    {
-     "kind": "datatype",
-     "name": "model_type",
-     "spec": "datatype model_type =\n    Unigram\n  | Bpe\n  | Word\n  | Char",
-     "doc": "Subword segmentation algorithm configured in SentencePiece `TrainerSpec`.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#type-model_type"
-    },
-    {
-     "kind": "val",
-     "name": "fromModelBytes",
-     "spec": "val fromModelBytes : NlpLimits.t -> Word8Vector.vector -> t",
-     "doc": "`fromModelBytes limits bytes` decodes a serialized SentencePiece `.model` protobuf under `limits`.\n\n**Raises** `NlpError.Error` with `Format`, `LimitExceeded`, or `Model` on malformed protobuf,\noverlong varints, cyclic `precompiled_charsmap`, or exceeded caps.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-frommodelbytes"
-    },
-    {
-     "kind": "val",
-     "name": "fromModelFile",
-     "spec": "val fromModelFile : NlpLimits.t -> string -> t",
-     "doc": "`fromModelFile limits path` reads and decodes a SentencePiece `.model` file under `limits`.\n\n**Raises** `NlpError.Error` with `LimitExceeded` or `Format` on I/O limits or invalid data.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-frommodelfile"
-    },
-    {
-     "kind": "val",
-     "name": "toModelBytes",
-     "spec": "val toModelBytes : t -> Word8Vector.vector",
-     "doc": "`toModelBytes sp` serializes `sp` as a canonical SentencePiece `.model` protobuf payload.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-tomodelbytes"
-    },
-    {
-     "kind": "val",
-     "name": "modelType",
-     "spec": "val modelType : t -> model_type",
-     "doc": "`modelType sp` returns the `model_type` declared by `sp`.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-modeltype"
-    },
-    {
-     "kind": "val",
-     "name": "vocabSize",
-     "spec": "val vocabSize : t -> int",
-     "doc": "`vocabSize sp` returns the number of pieces in `sp`'s vocabulary.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-vocabsize"
-    },
-    {
-     "kind": "val",
-     "name": "pieceToId",
-     "spec": "val pieceToId : t * string -> int option",
-     "doc": "`pieceToId (sp, piece)` returns `SOME id` if `piece` is in `sp`'s vocabulary, or `NONE`.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-piecetoid"
-    },
-    {
-     "kind": "val",
-     "name": "idToPiece",
-     "spec": "val idToPiece : t * int -> string option",
-     "doc": "`idToPiece (sp, id)` returns `SOME piece` if `id` is a valid piece index in `sp`, or `NONE`.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-idtopiece"
-    },
-    {
-     "kind": "val",
-     "name": "encodeIds",
-     "spec": "val encodeIds : t -> string -> int vector",
-     "doc": "`encodeIds sp text` normalizes and segments `text` into SentencePiece token IDs.\n\n**Raises** `NlpError.Error` on limit, normalization, or missing `unk` errors.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-encodeids"
-    },
-    {
-     "kind": "val",
-     "name": "encodePieces",
-     "spec": "val encodePieces : t -> string -> string vector",
-     "doc": "`encodePieces sp text` normalizes and segments `text` into SentencePiece piece strings.\n\n**Raises** `NlpError.Error` on limit, normalization, or missing `unk` errors.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-encodepieces"
-    },
-    {
-     "kind": "val",
-     "name": "encodeSample",
-     "spec": "val encodeSample :\n  t -> {nbestSize : int, alpha : real, seed : Word64.word} -> string -> int vector",
-     "doc": "`encodeSample sp {nbestSize, alpha, seed} text` samples a segmentation using SplitMix64 `seed`.\n\nWhen `nbestSize = 1`, returns the Viterbi 1-best path; when `nbestSize <= 0`, runs\nForward-Filtering Backward-Sampling (FFBS) over the full lattice; when `nbestSize > 1`,\nsamples from top `nbestSize` A\\* derivations with temperature `alpha`.\n\n**Raises** `NlpError.Error` with `Format` if `alpha < 0.0` or NaN, or on encoding errors.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-encodesample"
-    },
-    {
-     "kind": "val",
-     "name": "decodeIds",
-     "spec": "val decodeIds : t -> int vector -> string",
-     "doc": "`decodeIds sp ids` decodes `ids` back to UTF-8 text, handling byte-fallback `<0xXX>` tokens.\n\n**Raises** `NlpError.Error` with `Vocab` if any ID in `ids` is out of bounds.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-decodeids"
-    },
-    {
-     "kind": "val",
-     "name": "toTokenizer",
-     "spec": "val toTokenizer : t -> Tokenizer.t",
-     "doc": "`toTokenizer sp` converts `sp` into an equivalent HuggingFace-compatible `Tokenizer.t`.\n\n**Raises** `NlpError.Error` if the resulting pipeline violates `Tokenizer` validation.\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-totokenizer"
-    },
-    {
-     "kind": "val",
-     "name": "trainUnigram",
-     "spec": "val trainUnigram : {\n  vocabSize : int,\n  seedMultiplier : int,\n  shrinkingFactor : real,\n  numSubIterations : int,\n  characterCoverage : real,\n  unkToken : string,\n  specialTokens : string list\n} -> string list -> t",
-     "doc": "`trainUnigram opts corpus` trains a Unigram SentencePiece model via SA-IS seeding and EM pruning.\n\n**Raises** `NlpError.Error` with `Format`, `Vocab`, or `LimitExceeded` on invalid options or caps.\n\n**Example** `let val sp = SentencePiece.trainUnigram {vocabSize = 32, seedMultiplier = 4, shrinkingFactor = 0.75, numSubIterations = 2, characterCoverage = 1.0, unkToken = \"<unk>\", specialTokens = [\"<s>\", \"</s>\"]} [\"hello world hello\", \"world hello there\"] in SentencePiece.vocabSize sp <= 32 andalso SentencePiece.decodeIds sp (SentencePiece.encodeIds sp \"hello world\") = \"hello world\" end`\n\n",
-     "page": "sig/SENTENCE_PIECE.md#val-trainunigram"
-    }
-   ]
-  },
-  "SPELLCHECK": {
-   "doc": "Unified spellchecking over SymSpell, BK-tree, Hunspell dictionaries, and\n`NlpDoc.t` documents.\n\n**See also** `NLP_SIMILARITY`, `HUNSPELL`, `NLP_DOC`, `NLP_SPAN`\n\n",
-   "page": "sig/SPELLCHECK.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "symspell",
-     "spec": "type symspell",
-     "doc": "SymSpell symmetric-delete approximate dictionary index.\n\n",
-     "page": "sig/SPELLCHECK.md#type-symspell"
-    },
-    {
-     "kind": "type",
-     "name": "symspell_hit",
-     "spec": "type symspell_hit = {\n  term : string,\n  distance : int,\n  frequency : int\n}",
-     "doc": "Ranked candidate returned by `lookupSymSpell`.\n\n",
-     "page": "sig/SPELLCHECK.md#type-symspell_hit"
-    },
-    {
-     "kind": "datatype",
-     "name": "metric",
-     "spec": "datatype metric =\n    Levenshtein\n  | DamerauLevenshtein\n  | Osa",
-     "doc": "Edit-distance metric for `bktree`.\n\n",
-     "page": "sig/SPELLCHECK.md#type-metric"
-    },
-    {
-     "kind": "type",
-     "name": "bktree",
-     "spec": "type bktree",
-     "doc": "Burkhard-Keller metric tree for approximate string lookup.\n\n",
-     "page": "sig/SPELLCHECK.md#type-bktree"
-    },
-    {
-     "kind": "type",
-     "name": "bktree_hit",
-     "spec": "type bktree_hit = {\n  term : string,\n  distance : int\n}",
-     "doc": "Candidate returned by `lookupBkTree`.\n\n",
-     "page": "sig/SPELLCHECK.md#type-bktree_hit"
-    },
-    {
-     "kind": "type",
-     "name": "checker",
-     "spec": "type checker",
-     "doc": "Unified spellchecker backed by Hunspell or a frequency list plus user words.\n\n",
-     "page": "sig/SPELLCHECK.md#type-checker"
-    },
-    {
-     "kind": "type",
-     "name": "diagnostic",
-     "spec": "type diagnostic = {\n  span : NlpSpan.byte_span,\n  token : string,\n  suggestions : string list\n}",
-     "doc": "Misspelling diagnostic aligned to a byte span in an `NlpDoc.t`.\n\n",
-     "page": "sig/SPELLCHECK.md#type-diagnostic"
-    },
-    {
-     "kind": "val",
-     "name": "buildSymSpell",
-     "spec": "val buildSymSpell : {maxEditDistance : int, prefixLength : int} -> (string * int) list -> symspell",
-     "doc": "`buildSymSpell {maxEditDistance, prefixLength} entries` builds a SymSpell index from `(term, frequency)` pairs.\n\n**Raises** `NlpError.Error` with `Format` if `maxEditDistance < 0` or `prefixLength < 1`.\n\n**Example** `let val ss = Spellcheck.buildSymSpell {maxEditDistance = 2, prefixLength = 7} [(\"hello\", 100)] in length (Spellcheck.lookupSymSpell ss {maxEditDistance = 1, maxSuggestions = 5} \"helo\") = 1 end`\n\n",
-     "page": "sig/SPELLCHECK.md#val-buildsymspell"
-    },
-    {
-     "kind": "val",
-     "name": "lookupSymSpell",
-     "spec": "val lookupSymSpell : symspell -> {maxEditDistance : int, maxSuggestions : int} -> string -> symspell_hit list",
-     "doc": "`lookupSymSpell ss {maxEditDistance, maxSuggestions} query` finds terms within `maxEditDistance`, ranked by distance then frequency.\n\n**Raises** `NlpError.Error` with `Format` if `maxEditDistance < 0` or exceeds the index's built distance.\n\n**Example** `let val ss = Spellcheck.buildSymSpell {maxEditDistance = 2, prefixLength = 7} [(\"their\", 50), (\"there\", 100)] in #term (hd (Spellcheck.lookupSymSpell ss {maxEditDistance = 1, maxSuggestions = 2} \"ther\")) = \"there\" end`\n\n",
-     "page": "sig/SPELLCHECK.md#val-lookupsymspell"
-    },
-    {
-     "kind": "val",
-     "name": "buildBkTree",
-     "spec": "val buildBkTree : metric -> string list -> bktree",
-     "doc": "`buildBkTree m words` builds a BK-tree over `words` using metric `m`.\n\n**Example** `let val bk = Spellcheck.buildBkTree Spellcheck.Levenshtein [\"book\", \"books\", \"cake\"] in length (Spellcheck.lookupBkTree bk {maxDistance = 1, maxSuggestions = 5} \"boook\") >= 1 end`\n\n",
-     "page": "sig/SPELLCHECK.md#val-buildbktree"
-    },
-    {
-     "kind": "val",
-     "name": "lookupBkTree",
-     "spec": "val lookupBkTree : bktree -> {maxDistance : int, maxSuggestions : int} -> string -> bktree_hit list",
-     "doc": "`lookupBkTree bk {maxDistance, maxSuggestions} query` returns sorted terms within `maxDistance` under `bk`'s metric.\n\n**Raises** `NlpError.Error` with `Format` if `maxDistance < 0`.\n\n**Example** `let val bk = Spellcheck.buildBkTree Spellcheck.DamerauLevenshtein [\"ca\", \"abc\"] in #term (hd (Spellcheck.lookupBkTree bk {maxDistance = 2, maxSuggestions = 2} \"abc\")) = \"abc\" end`\n\n",
-     "page": "sig/SPELLCHECK.md#val-lookupbktree"
-    },
-    {
-     "kind": "val",
-     "name": "fromHunspell",
-     "spec": "val fromHunspell : Hunspell.dict -> checker",
-     "doc": "`fromHunspell dict` wraps a loaded `Hunspell.dict` as a unified `checker`.\n\n",
-     "page": "sig/SPELLCHECK.md#val-fromhunspell"
-    },
-    {
-     "kind": "val",
-     "name": "fromFrequencyList",
-     "spec": "val fromFrequencyList : {maxEditDistance : int, prefixLength : int} -> (string * int) list -> checker",
-     "doc": "`fromFrequencyList opts entries` builds a SymSpell-backed `checker` from `(term, frequency)` pairs.\n\n**Raises** `NlpError.Error` with `Format` if `opts` bounds are invalid.\n\n**Example** `Spellcheck.check (Spellcheck.fromFrequencyList {maxEditDistance = 2, prefixLength = 7} [(\"rune\", 10)]) \"rune\"`\n\n",
-     "page": "sig/SPELLCHECK.md#val-fromfrequencylist"
-    },
-    {
-     "kind": "val",
-     "name": "addUserWords",
-     "spec": "val addUserWords : string list -> checker -> checker",
-     "doc": "`addUserWords words chk` returns `chk` extended with custom dictionary `words`.\n\n**Example** `let val c = Spellcheck.fromFrequencyList {maxEditDistance = 1, prefixLength = 5} [] in Spellcheck.check (Spellcheck.addUserWords [\"sml\"] c) \"sml\" end`\n\n",
-     "page": "sig/SPELLCHECK.md#val-adduserwords"
-    },
-    {
-     "kind": "val",
-     "name": "check",
-     "spec": "val check : checker -> string -> bool",
-     "doc": "`check chk word` returns `true` if `word` is accepted by `chk`.\n\n**Example** `not (Spellcheck.check (Spellcheck.fromFrequencyList {maxEditDistance = 1, prefixLength = 5} [(\"cat\", 1)]) \"cta\")`\n\n",
-     "page": "sig/SPELLCHECK.md#val-check"
-    },
-    {
-     "kind": "val",
-     "name": "suggest",
-     "spec": "val suggest : checker -> {maxSuggestions : int} -> string -> string list",
-     "doc": "`suggest chk {maxSuggestions} word` returns up to `maxSuggestions` ranked spelling corrections for `word`.\n\n**Example** `Spellcheck.suggest (Spellcheck.fromFrequencyList {maxEditDistance = 2, prefixLength = 7} [(\"world\", 10)]) {maxSuggestions = 3} \"wrld\" = [\"world\"]`\n\n",
-     "page": "sig/SPELLCHECK.md#val-suggest"
-    },
-    {
-     "kind": "val",
-     "name": "checkDoc",
-     "spec": "val checkDoc : checker -> {maxSuggestions : int} -> NlpDoc.t -> diagnostic list",
-     "doc": "`checkDoc chk {maxSuggestions} doc` checks word tokens in `doc` and returns span-aligned misspelling diagnostics.\n\n**Example** `let val c = Spellcheck.fromFrequencyList {maxEditDistance = 2, prefixLength = 7} [(\"hello\", 10), (\"world\", 10)] in length (Spellcheck.checkDoc c {maxSuggestions = 2} (NlpDoc.empty \"Hello, wrld!\")) = 1 end`\n\n",
-     "page": "sig/SPELLCHECK.md#val-checkdoc"
-    }
-   ]
-  },
-  "STEMMER": {
-   "doc": "Multi-language Snowball 2.2/3.0 stemmers plus Porter1, Lancaster, and Lovins\nEnglish stemmers.\n\n**See also** `LEMMATIZER`, `NLP_DOC`\n\n",
-   "page": "sig/STEMMER.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "language",
-     "spec": "datatype language =\n    Arabic\n  | Armenian\n  | Basque\n  | Catalan\n  | Danish\n  | Dutch\n  | English\n  | Esperanto\n  | Estonian\n  | Finnish\n  | French\n  | German\n  | Greek\n  | Hindi\n  | Hungarian\n  | Indonesian\n  | Irish\n  | Italian\n  | Lithuanian\n  | Nepali\n  | Norwegian\n  | Portuguese\n  | Romanian\n  | Russian\n  | Serbian\n  | Spanish\n  | Swedish\n  | Tamil\n  | Turkish\n  | Yiddish\n  | Porter1\n  | Lancaster\n  | Lovins",
-     "doc": "Supported stemming algorithms across 30 Snowball languages and 3 classical English stemmers.\n\n",
-     "page": "sig/STEMMER.md#type-language"
-    },
-    {
-     "kind": "val",
-     "name": "fromBcp47",
-     "spec": "val fromBcp47 : string -> language option",
-     "doc": "`fromBcp47 tag` maps a BCP 47 or ISO 639 language tag to its Snowball stemmer, if supported.\n\n**Example** `Stemmer.fromBcp47 \"en-US\" = SOME Stemmer.English andalso Stemmer.fromBcp47 \"zz\" = NONE`\n\n",
-     "page": "sig/STEMMER.md#val-frombcp47"
-    },
-    {
-     "kind": "val",
-     "name": "allLanguages",
-     "spec": "val allLanguages : language list",
-     "doc": "All 33 supported stemming algorithms in canonical declaration order.\n\n**Example** `List.length Stemmer.allLanguages = 33`\n\n",
-     "page": "sig/STEMMER.md#val-alllanguages"
-    },
-    {
-     "kind": "val",
-     "name": "stem",
-     "spec": "val stem : language -> string -> string",
-     "doc": "`stem lang word` applies stemming algorithm `lang` to UTF-8 word `word`.\n\n**Example** `Stemmer.stem Stemmer.English \"generously\" = \"generous\"`\n\n",
-     "page": "sig/STEMMER.md#val-stem"
-    },
-    {
-     "kind": "val",
-     "name": "stemWords",
-     "spec": "val stemWords : language -> string list -> string list",
-     "doc": "`stemWords lang words` stems every word in `words` using algorithm `lang`.\n\n**Example** `Stemmer.stemWords Stemmer.English [\"running\", \"flies\"] = [\"run\", \"fli\"]`\n\n",
-     "page": "sig/STEMMER.md#val-stemwords"
-    }
-   ]
-  },
-  "TIKTOKEN": {
-   "doc": "OpenAI `.tiktoken` Base64 rank-file codec, preset regex splitters, and\nO(n log n) priority-queue byte-level BPE tokenizer.\n\n**See also** `BPE_TOKENIZER`, `TOKENIZER`, `NLP_LIMITS`, `NLP_ERROR`\n\n",
-   "page": "sig/TIKTOKEN.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "t",
-     "spec": "type t",
-     "doc": "Compiled Tiktoken byte-level BPE encoding with optional special tokens.\n\n",
-     "page": "sig/TIKTOKEN.md#type-t"
-    },
-    {
-     "kind": "datatype",
-     "name": "preset",
-     "spec": "datatype preset =\n    R50kBase\n  | P50kBase\n  | P50kEdit\n  | Cl100kBase\n  | O200kBase\n  | Llama3\n  | Qwen2",
-     "doc": "Built-in LLM regex pre-tokenization and special-token presets.\n\n",
-     "page": "sig/TIKTOKEN.md#type-preset"
-    },
-    {
-     "kind": "val",
-     "name": "presetPattern",
-     "spec": "val presetPattern : preset -> string",
-     "doc": "`presetPattern p` returns the `Regex.PcreLite` pre-tokenization pattern for `p`.\n\n**Example** `String.isPrefix \"'\" (Tiktoken.presetPattern Tiktoken.R50kBase)`\n\n",
-     "page": "sig/TIKTOKEN.md#val-presetpattern"
-    },
-    {
-     "kind": "val",
-     "name": "presetSpecialTokens",
-     "spec": "val presetSpecialTokens : preset -> (string * int) list",
-     "doc": "`presetSpecialTokens p` returns the canonical `(token, id)` special tokens for `p`.\n\n**Example** `Tiktoken.presetSpecialTokens Tiktoken.R50kBase = [(\"<|endoftext|>\", 50256)]`\n\n",
-     "page": "sig/TIKTOKEN.md#val-presetspecialtokens"
-    },
-    {
-     "kind": "val",
-     "name": "fromRankString",
-     "spec": "val fromRankString : {\n  limits : NlpLimits.t,\n  pattern : string,\n  specialTokens : (string * int) list\n} -> string -> t",
-     "doc": "`fromRankString opts rankStr` parses a `.tiktoken` Base64 rank table under `opts`.\n\n**Raises** `NlpError.Error` with `LimitExceeded`, `Format`, `Regex`, or `Vocab` on invalid inputs.\n\n**Example** `let val tk = Tiktoken.fromRankString {limits = NlpLimits.strict, pattern = Tiktoken.presetPattern Tiktoken.R50kBase, specialTokens = [(\"<|endoftext|>\", 10)]} \"YQ== 0\\nYg== 1\\nYWI= 2\\n\" in Vector.sub (Tiktoken.encode tk \"ab<|endoftext|>\", 0) = 2 end`\n\n",
-     "page": "sig/TIKTOKEN.md#val-fromrankstring"
-    },
-    {
-     "kind": "val",
-     "name": "fromPresetFile",
-     "spec": "val fromPresetFile : {\n  limits : NlpLimits.t,\n  preset : preset,\n  path : string\n} -> t",
-     "doc": "`fromPresetFile {limits, preset, path}` reads a `.tiktoken` rank file using `preset`'s pattern and specials.\n\n**Raises** `NlpError.Error` on I/O limits, malformed lines, or vocabulary errors.\n\n",
-     "page": "sig/TIKTOKEN.md#val-frompresetfile"
-    },
-    {
-     "kind": "val",
-     "name": "toRankString",
-     "spec": "val toRankString : t -> string",
-     "doc": "`toRankString tk` formats `tk`'s BPE rank table in canonical `.tiktoken` Base64 format.\n\n",
-     "page": "sig/TIKTOKEN.md#val-torankstring"
-    },
-    {
-     "kind": "val",
-     "name": "vocabSize",
-     "spec": "val vocabSize : t -> int",
-     "doc": "`vocabSize tk` returns the total number of BPE ranks plus special tokens in `tk`.\n\n",
-     "page": "sig/TIKTOKEN.md#val-vocabsize"
-    },
-    {
-     "kind": "val",
-     "name": "encode",
-     "spec": "val encode : t -> string -> int vector",
-     "doc": "`encode tk text` encodes `text` into token IDs while recognizing configured special tokens.\n\n**Raises** `NlpError.Error` on limit, regex, or unknown-byte errors.\n\n",
-     "page": "sig/TIKTOKEN.md#val-encode"
-    },
-    {
-     "kind": "val",
-     "name": "encodeOrdinary",
-     "spec": "val encodeOrdinary : t -> string -> int vector",
-     "doc": "`encodeOrdinary tk text` encodes `text` ignoring special tokens (treating them as ordinary text).\n\n**Raises** `NlpError.Error` on limit, regex, or unknown-byte errors.\n\n",
-     "page": "sig/TIKTOKEN.md#val-encodeordinary"
-    },
-    {
-     "kind": "val",
-     "name": "encodeWithOffsets",
-     "spec": "val encodeWithOffsets : t -> string -> (int * NlpSpan.byte_span) vector",
-     "doc": "`encodeWithOffsets tk text` encodes `text` into `(id, byteSpan)` pairs relative to `text`.\n\n**Raises** `NlpError.Error` on limit, regex, or unknown-byte errors.\n\n",
-     "page": "sig/TIKTOKEN.md#val-encodewithoffsets"
-    },
-    {
-     "kind": "val",
-     "name": "decode",
-     "spec": "val decode : t -> int vector -> string",
-     "doc": "`decode tk ids` decodes `ids` into a UTF-8 string (replacing invalid UTF-8 bytes with U+FFFD).\n\n**Raises** `NlpError.Error` with `Vocab` or `LimitExceeded` on unknown IDs or token limits.\n\n",
-     "page": "sig/TIKTOKEN.md#val-decode"
-    },
-    {
-     "kind": "val",
-     "name": "decodeBytes",
-     "spec": "val decodeBytes : t -> int vector -> Word8Vector.vector",
-     "doc": "`decodeBytes tk ids` decodes `ids` into raw concatenated bytes.\n\n**Raises** `NlpError.Error` with `Vocab` or `LimitExceeded` on unknown IDs or token limits.\n\n",
-     "page": "sig/TIKTOKEN.md#val-decodebytes"
-    }
-   ]
-  },
-  "TOKENIZER": {
-   "doc": "Full HuggingFace tokenizer.json pipeline codec, normalizers, pre-tokenizers,\nmodels, post-processors, decoders, offset alignment, truncation, and padding.\n\n**See also** `BPE_TOKENIZER`, `NLP_SPAN`, `NLP_LIMITS`, `NLP_ERROR`\n\n",
-   "page": "sig/TOKENIZER.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "t",
-     "spec": "type t",
-     "doc": "Compiled HuggingFace-compatible tokenization pipeline.\n\n",
-     "page": "sig/TOKENIZER.md#type-t"
-    },
-    {
-     "kind": "datatype",
-     "name": "truncation_strategy",
-     "spec": "datatype truncation_strategy =\n    LongestFirst\n  | OnlyFirst\n  | OnlySecond",
-     "doc": "Strategy for truncating sequence pairs or single sequences to `maxLength`.\n\n",
-     "page": "sig/TOKENIZER.md#type-truncation_strategy"
-    },
-    {
-     "kind": "datatype",
-     "name": "pad_direction",
-     "spec": "datatype pad_direction =\n    PadRight\n  | PadLeft",
-     "doc": "Direction in which padding tokens are added to reach target length.\n\n",
-     "page": "sig/TOKENIZER.md#type-pad_direction"
-    },
-    {
-     "kind": "datatype",
-     "name": "split_delimiter_behavior",
-     "spec": "datatype split_delimiter_behavior =\n    Removed\n  | Isolated\n  | MergedWithPrevious\n  | MergedWithNext\n  | Contiguous",
-     "doc": "How delimiter matches are retained or dropped by `PreSplit` and `PrePunctuation`.\n\n",
-     "page": "sig/TOKENIZER.md#type-split_delimiter_behavior"
-    },
-    {
-     "kind": "type",
-     "name": "truncation_options",
-     "spec": "type truncation_options = {\n  maxLength : int,\n  strategy : truncation_strategy,\n  stride : int\n}",
-     "doc": "Sequence truncation and stride configuration.\n\n",
-     "page": "sig/TOKENIZER.md#type-truncation_options"
-    },
-    {
-     "kind": "type",
-     "name": "padding_options",
-     "spec": "type padding_options = {\n  direction : pad_direction,\n  padId : int option,\n  padTypeId : int,\n  padToken : string option,\n  length : int option,\n  padToMultipleOf : int option\n}",
-     "doc": "Sequence padding configuration.\n\n",
-     "page": "sig/TOKENIZER.md#type-padding_options"
-    },
-    {
-     "kind": "type",
-     "name": "added_token",
-     "spec": "type added_token = {\n  id : int,\n  content : string,\n  singleWord : bool,\n  lstrip : bool,\n  rstrip : bool,\n  normalized : bool,\n  special : bool\n}",
-     "doc": "Special or user-added vocabulary token matched before or after normalization.\n\n",
-     "page": "sig/TOKENIZER.md#type-added_token"
-    },
-    {
-     "kind": "datatype",
-     "name": "normalizer",
-     "spec": "datatype normalizer =\n    NormNfc\n  | NormNfd\n  | NormNfkc\n  | NormNfkd\n  | NormLowercase\n  | NormStrip of {left : bool, right : bool}\n  | NormStripAccents\n  | NormReplace of {pattern : string, isRegex : bool, content : string}\n  | NormBert of {\n      cleanText : bool,\n      handleChineseChars : bool,\n      stripAccents : bool option,\n      lowercase : bool\n    }\n  | NormPrecompiled of Word8Vector.vector\n  | NormByteLevel\n  | NormPrepend of string\n  | NormSequence of normalizer list",
-     "doc": "Normalizer stages preserving piecewise byte-offset alignment to original UTF-8 text.\n\n",
-     "page": "sig/TOKENIZER.md#type-normalizer"
-    },
-    {
-     "kind": "datatype",
-     "name": "pre_tokenizer",
-     "spec": "datatype pre_tokenizer =\n    PreByteLevel of {addPrefixSpace : bool, trimOffsets : bool, useRegex : bool}\n  | PreMetaspace of {replacement : string, prependScheme : string, split : bool}\n  | PreWhitespace\n  | PreWhitespaceSplit\n  | PrePunctuation of split_delimiter_behavior\n  | PreDigits of {individualDigits : bool}\n  | PreBert\n  | PreSplit of {\n      pattern : string,\n      isRegex : bool,\n      behavior : split_delimiter_behavior,\n      invert : bool\n    }\n  | PreUnicodeScripts\n  | PreSequence of pre_tokenizer list",
-     "doc": "Pre-tokenizer stages splitting normalized text into words with original byte spans.\n\n",
-     "page": "sig/TOKENIZER.md#type-pre_tokenizer"
-    },
-    {
-     "kind": "datatype",
-     "name": "model",
-     "spec": "datatype model =\n    ModelBpe of BpeTokenizer.bpe_model\n  | ModelWordPiece of BpeTokenizer.wordpiece_model\n  | ModelUnigram of {\n      vocab : (string * real) vector,\n      unkId : int option,\n      byteFallback : bool\n    }\n  | ModelWordLevel of {\n      vocab : (string * int) list,\n      unkToken : string\n    }",
-     "doc": "Subword or word-level tokenization model backing a `Tokenizer.t`.\n\n",
-     "page": "sig/TOKENIZER.md#type-model"
-    },
-    {
-     "kind": "datatype",
-     "name": "template_piece",
-     "spec": "datatype template_piece =\n    TplSequence of {id : string, typeId : int}\n  | TplSpecialToken of {id : string, typeId : int}",
-     "doc": "Template element used by `PostTemplate` for single and pair sequence layouts.\n\n",
-     "page": "sig/TOKENIZER.md#type-template_piece"
-    },
-    {
-     "kind": "datatype",
-     "name": "post_processor",
-     "spec": "datatype post_processor =\n    PostTemplate of {\n      single : template_piece list,\n      pair : template_piece list,\n      specialTokens : {id : string, ids : int list, tokens : string list} list\n    }\n  | PostBert of {sep : string * int, cls : string * int}\n  | PostRoberta of {\n      sep : string * int,\n      cls : string * int,\n      trimOffsets : bool,\n      addPrefixSpace : bool\n    }\n  | PostByteLevel of {trimOffsets : bool}\n  | PostSequence of post_processor list",
-     "doc": "Post-processor stages inserting special tokens and assigning token type IDs.\n\n",
-     "page": "sig/TOKENIZER.md#type-post_processor"
-    },
-    {
-     "kind": "datatype",
-     "name": "decoder",
-     "spec": "datatype decoder =\n    DecByteLevel\n  | DecBpe of {suffix : string}\n  | DecWordPiece of {prefix : string, cleanup : bool}\n  | DecMetaspace of {replacement : string, prependScheme : string, split : bool}\n  | DecByteFallback\n  | DecCtc of {padToken : string, wordDelimiterToken : string, cleanup : bool}\n  | DecFuse\n  | DecStrip of {content : string, startCount : int, stopCount : int}\n  | DecReplace of {pattern : string, isRegex : bool, content : string}\n  | DecSequence of decoder list",
-     "doc": "Decoder stages reconstructing text from decoded subword token strings.\n\n",
-     "page": "sig/TOKENIZER.md#type-decoder"
-    },
-    {
-     "kind": "type",
-     "name": "encoding",
-     "spec": "type encoding",
-     "doc": "Immutable encoding output containing token IDs, offsets, masks, and overflowing chunks.\n\n",
-     "page": "sig/TOKENIZER.md#type-encoding"
-    },
-    {
-     "kind": "type",
-     "name": "encode_options",
-     "spec": "type encode_options = {\n  addSpecialTokens : bool,\n  truncation : truncation_options option,\n  padding : padding_options option\n}",
-     "doc": "Options controlling special tokens, truncation, and padding during encoding.\n\n",
-     "page": "sig/TOKENIZER.md#type-encode_options"
-    },
-    {
-     "kind": "val",
-     "name": "defaultEncodeOptions",
-     "spec": "val defaultEncodeOptions : encode_options",
-     "doc": "Default encoding options: add special tokens with no runtime truncation or padding override.\n\n**Example** `#addSpecialTokens Tokenizer.defaultEncodeOptions`\n\n",
-     "page": "sig/TOKENIZER.md#val-defaultencodeoptions"
-    },
-    {
-     "kind": "val",
-     "name": "fromParts",
-     "spec": "val fromParts : NlpLimits.t -> {\n  normalizer : normalizer option,\n  preTokenizer : pre_tokenizer option,\n  model : model,\n  postProcessor : post_processor option,\n  decoder : decoder option,\n  addedTokens : added_token list,\n  truncation : truncation_options option,\n  padding : padding_options option\n} -> t",
-     "doc": "`fromParts limits parts` constructs a tokenizer pipeline programmatically from `parts`.\n\n**Raises** `NlpError.Error` with `LimitExceeded`, `Regex`, `Format`, or `Vocab` on invalid parts.\n\n",
-     "page": "sig/TOKENIZER.md#val-fromparts"
-    },
-    {
-     "kind": "val",
-     "name": "fromJsonString",
-     "spec": "val fromJsonString : NlpLimits.t -> string -> t",
-     "doc": "`fromJsonString limits jsonStr` parses a HuggingFace tokenizer.json string under `limits`.\n\n**Raises** `NlpError.Error` with `LimitExceeded`, `Format`, `Regex`, or `Vocab` on invalid JSON.\n\n",
-     "page": "sig/TOKENIZER.md#val-fromjsonstring"
-    },
-    {
-     "kind": "val",
-     "name": "fromJsonFile",
-     "spec": "val fromJsonFile : NlpLimits.t -> string -> t",
-     "doc": "`fromJsonFile limits path` reads and parses a HuggingFace tokenizer.json file under `limits`.\n\n**Raises** `NlpError.Error` on I/O limits, malformed JSON, or invalid pipeline components.\n\n",
-     "page": "sig/TOKENIZER.md#val-fromjsonfile"
-    },
-    {
-     "kind": "val",
-     "name": "toJsonString",
-     "spec": "val toJsonString : t -> string",
-     "doc": "`toJsonString tok` serializes `tok` as canonical HuggingFace tokenizer.json text.\n\n",
-     "page": "sig/TOKENIZER.md#val-tojsonstring"
-    },
-    {
-     "kind": "val",
-     "name": "vocabSize",
-     "spec": "val vocabSize : t -> int",
-     "doc": "`vocabSize tok` returns the total number of distinct token IDs in `tok` including added tokens.\n\n",
-     "page": "sig/TOKENIZER.md#val-vocabsize"
-    },
-    {
-     "kind": "val",
-     "name": "tokenToId",
-     "spec": "val tokenToId : t * string -> int option",
-     "doc": "`tokenToId (tok, s)` returns `SOME id` if `s` is in `tok`'s vocabulary or added tokens, or `NONE`.\n\n",
-     "page": "sig/TOKENIZER.md#val-tokentoid"
-    },
-    {
-     "kind": "val",
-     "name": "idToToken",
-     "spec": "val idToToken : t * int -> string option",
-     "doc": "`idToToken (tok, id)` returns `SOME s` if `id` is in `tok`'s vocabulary or added tokens, or `NONE`.\n\n",
-     "page": "sig/TOKENIZER.md#val-idtotoken"
-    },
-    {
-     "kind": "val",
-     "name": "withTruncation",
-     "spec": "val withTruncation : t * truncation_options option -> t",
-     "doc": "`withTruncation (tok, trunc)` returns a copy of `tok` with default truncation set to `trunc`.\n\n",
-     "page": "sig/TOKENIZER.md#val-withtruncation"
-    },
-    {
-     "kind": "val",
-     "name": "withPadding",
-     "spec": "val withPadding : t * padding_options option -> t",
-     "doc": "`withPadding (tok, pad)` returns a copy of `tok` with default padding set to `pad`.\n\n",
-     "page": "sig/TOKENIZER.md#val-withpadding"
-    },
-    {
-     "kind": "val",
-     "name": "encode",
-     "spec": "val encode : t * encode_options -> string -> encoding",
-     "doc": "`encode (tok, opts) s` tokenizes `s` through the full pipeline with offsets, masks, and options.\n\n**Raises** `NlpError.Error` on limit, regex, vocabulary, or truncation errors.\n\n",
-     "page": "sig/TOKENIZER.md#val-encode"
-    },
-    {
-     "kind": "val",
-     "name": "encodePair",
-     "spec": "val encodePair : t * encode_options -> string * string -> encoding",
-     "doc": "`encodePair (tok, opts) (s1, s2)` tokenizes sequence pair `(s1, s2)` with post-processing.\n\n**Raises** `NlpError.Error` on limit, regex, vocabulary, or truncation errors.\n\n",
-     "page": "sig/TOKENIZER.md#val-encodepair"
-    },
-    {
-     "kind": "val",
-     "name": "encodeBatch",
-     "spec": "val encodeBatch : t * encode_options -> string list -> encoding list",
-     "doc": "`encodeBatch (tok, opts) xs` encodes every string in `xs` and applies batch-level padding.\n\n**Raises** `NlpError.Error` on limit, regex, vocabulary, or truncation errors.\n\n",
-     "page": "sig/TOKENIZER.md#val-encodebatch"
-    },
-    {
-     "kind": "val",
-     "name": "encodePairBatch",
-     "spec": "val encodePairBatch : t * encode_options -> (string * string) list -> encoding list",
-     "doc": "`encodePairBatch (tok, opts) pairs` encodes every pair in `pairs` with batch-level padding.\n\n**Raises** `NlpError.Error` on limit, regex, vocabulary, or truncation errors.\n\n",
-     "page": "sig/TOKENIZER.md#val-encodepairbatch"
-    },
-    {
-     "kind": "val",
-     "name": "decode",
-     "spec": "val decode : t * {skipSpecialTokens : bool} -> int list -> string",
-     "doc": "`decode (tok, {skipSpecialTokens}) ids` decodes token IDs back to text via `tok`'s decoder.\n\n**Raises** `NlpError.Error` with `Vocab` if an ID is unknown in `tok`.\n\n",
-     "page": "sig/TOKENIZER.md#val-decode"
-    },
-    {
-     "kind": "val",
-     "name": "decodeBatch",
-     "spec": "val decodeBatch : t * {skipSpecialTokens : bool} -> int list list -> string list",
-     "doc": "`decodeBatch (tok, opts) batch` decodes each token ID list in `batch` to text.\n\n**Raises** `NlpError.Error` with `Vocab` if any ID is unknown in `tok`.\n\n",
-     "page": "sig/TOKENIZER.md#val-decodebatch"
-    },
-    {
-     "kind": "val",
-     "name": "encodingLength",
-     "spec": "val encodingLength : encoding -> int",
-     "doc": "`encodingLength enc` returns the number of tokens in `enc`.\n\n",
-     "page": "sig/TOKENIZER.md#val-encodinglength"
-    },
-    {
-     "kind": "val",
-     "name": "ids",
-     "spec": "val ids : encoding -> int vector",
-     "doc": "`ids enc` returns the token ID vector of `enc`.\n\n",
-     "page": "sig/TOKENIZER.md#val-ids"
-    },
-    {
-     "kind": "val",
-     "name": "tokens",
-     "spec": "val tokens : encoding -> string vector",
-     "doc": "`tokens enc` returns the subword token string vector of `enc`.\n\n",
-     "page": "sig/TOKENIZER.md#val-tokens"
-    },
-    {
-     "kind": "val",
-     "name": "offsets",
-     "spec": "val offsets : encoding -> NlpSpan.byte_span vector",
-     "doc": "`offsets enc` returns the 0-based original UTF-8 byte spans aligned to each token in `enc`.\n\n",
-     "page": "sig/TOKENIZER.md#val-offsets"
-    },
-    {
-     "kind": "val",
-     "name": "typeIds",
-     "spec": "val typeIds : encoding -> int vector",
-     "doc": "`typeIds enc` returns the segment/token type ID vector of `enc`.\n\n",
-     "page": "sig/TOKENIZER.md#val-typeids"
-    },
-    {
-     "kind": "val",
-     "name": "attentionMask",
-     "spec": "val attentionMask : encoding -> int vector",
-     "doc": "`attentionMask enc` returns `1` for content/special tokens and `0` for padding tokens.\n\n",
-     "page": "sig/TOKENIZER.md#val-attentionmask"
-    },
-    {
-     "kind": "val",
-     "name": "specialTokensMask",
-     "spec": "val specialTokensMask : encoding -> int vector",
-     "doc": "`specialTokensMask enc` returns `1` for special or padding tokens and `0` for regular tokens.\n\n",
-     "page": "sig/TOKENIZER.md#val-specialtokensmask"
-    },
-    {
-     "kind": "val",
-     "name": "wordIds",
-     "spec": "val wordIds : encoding -> int option vector",
-     "doc": "`wordIds enc` returns the 0-based pre-tokenized word index for each regular token, or `NONE`.\n\n",
-     "page": "sig/TOKENIZER.md#val-wordids"
-    },
-    {
-     "kind": "val",
-     "name": "sequenceIds",
-     "spec": "val sequenceIds : encoding -> int option vector",
-     "doc": "`sequenceIds enc` returns `SOME 0` / `SOME 1` for sequence A/B tokens, or `NONE` for special/pad.\n\n",
-     "page": "sig/TOKENIZER.md#val-sequenceids"
-    },
-    {
-     "kind": "val",
-     "name": "overflowing",
-     "spec": "val overflowing : encoding -> encoding list",
-     "doc": "`overflowing enc` returns any overflow chunks produced when truncation with `stride > 0` ran.\n\n",
-     "page": "sig/TOKENIZER.md#val-overflowing"
-    }
-   ]
   }
  },
  "structures": {
-  "BpeTokenizer": "BPE_TOKENIZER",
-  "Hunspell": "HUNSPELL",
   "LangDetect": "LANG_DETECT",
-  "Lemmatizer": "LEMMATIZER",
   "NlpCorpus": "NLP_CORPUS",
   "NlpDoc": "NLP_DOC",
   "NlpError": "NLP_ERROR",
@@ -3328,11 +2311,6 @@
   "NlpStats": "NLP_STATS",
   "NlpTag": "NLP_TAG",
   "NlpText": "NLP_TEXT",
-  "NlpTrie": "NLP_TRIE",
-  "SentencePiece": "SENTENCE_PIECE",
-  "Spellcheck": "SPELLCHECK",
-  "Stemmer": "STEMMER",
-  "Tiktoken": "TIKTOKEN",
-  "Tokenizer": "TOKENIZER"
+  "NlpTrie": "NLP_TRIE"
  }
 }

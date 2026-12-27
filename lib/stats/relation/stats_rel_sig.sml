@@ -3,10 +3,10 @@
    materialization, chronological time-series extraction, formula-driven
    model wrappers, and `broom`-style `tidy`, `glance`, and `augment` tables.
 
-   External equivalents: R `stats::model.matrix` + `broom::{tidy,glance,augment}`,
+   Equivalents: R `stats::model.matrix` + `broom::{tidy,glance,augment}`,
    Python patsy / formulaic on pandas DataFrame, Julia StatsModels.jl.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_REL =
 sig
   (* ---- Missing-Value Policy ---- *)

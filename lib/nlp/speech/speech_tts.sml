@@ -55,7 +55,7 @@ struct
       val sr = #sampleRate v
       val () =
         if sr < 8000 then failAudio ("sampleRate must be >= 8000, got " ^ Int.toString sr)
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sr)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sr)
     in
       checkFiniteRange ("basePitchHz", #basePitchHz v, 40.0, 500.0);
       checkFiniteRange ("speakingRate", #speakingRate v, 0.1, 10.0);
@@ -66,35 +66,30 @@ struct
 
   (* ---- Backend Registry ---- *)
 
-  val backendsRef : tts_backend list ref = ref []
+  val pureBackend : tts_backend = {
+    name = "pure-sml",
+    synthesize = fn _ => fn _ => NONE
+  }
+
+  val activeBackend : tts_backend ref = ref pureBackend
+
+  fun currentBackend () : tts_backend = !activeBackend
 
   fun registerBackend (b : tts_backend) : unit =
-    let
-      val filtered = List.filter (fn x => #name x <> #name b) (!backendsRef)
-    in
-      backendsRef := b :: filtered
-    end
+    activeBackend := b
 
   fun withBackend (b : tts_backend) (f : unit -> 'a) : 'a =
     let
-      val saved = !backendsRef
-      val () = backendsRef := b :: saved
-      val res = f () handle ex => (backendsRef := saved; raise ex)
+      val prev = !activeBackend
+      val () = activeBackend := b
+      val res = f () handle ex => (activeBackend := prev; raise ex)
     in
-      backendsRef := saved;
+      activeBackend := prev;
       res
     end
 
   fun tryBackends (v : voice_params, text : string) : Audio.t option =
-    let
-      fun loop [] = NONE
-        | loop (b :: bs) =
-            case #synthesize b v text of
-              SOME a => SOME a
-            | NONE => loop bs
-    in
-      loop (!backendsRef)
-    end
+    #synthesize (!activeBackend) v text
 
   (* ---- Klatt Target Lookup ---- *)
 
@@ -424,7 +419,7 @@ struct
       val frameLen = Int.max (1, (sr * 5) div 1000)
       val nFrames = Vector.length frames
       val totalSamples = nFrames * frameLen
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, totalSamples)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, totalSamples)
 
       val outArr = RealArray.array (totalSamples, 0.0)
       val epochsRev = ref ([] : int list)
@@ -884,7 +879,7 @@ struct
           [] => 0
         | c :: cs =>
             RealVector.length c + List.foldl (fn (x, acc) => acc + Int.max (1, RealVector.length x - fadeN)) 0 cs
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, totalLen)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, totalLen)
       val outArr = RealArray.array (Int.max (1, totalLen), 0.0)
 
       fun concatChunks (chunks : RealVector.vector list, offset : int, isFirst : bool) =

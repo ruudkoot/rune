@@ -25,6 +25,7 @@ the signature names and no others.
 | [`MlGbdt`](str/MlGbdt.md) | :> | [`ML_GBDT`](sig/ML_GBDT.md) |  |  | [lib/ml/ml\_gbdt.sml](../../../lib/ml/ml_gbdt.sml) |
 | [`MlGp`](str/MlGp.md) | :> | [`ML_GP`](sig/ML_GP.md) |  |  | [lib/ml/ml\_gp.sml](../../../lib/ml/ml_gp.sml) |
 | [`MlHpo`](str/MlHpo.md) | :> | [`ML_HPO`](sig/ML_HPO.md) |  |  | [lib/ml/ml\_hpo.sml](../../../lib/ml/ml_hpo.sml) |
+| [`MlLimits`](str/MlLimits.md) | :> | [`ML_LIMITS`](sig/ML_LIMITS.md) |  |  | [lib/ml/ml\_limits.sml](../../../lib/ml/ml_limits.sml) |
 | [`MlLinear`](str/MlLinear.md) | :> | [`ML_LINEAR`](sig/ML_LINEAR.md) |  |  | [lib/ml/ml\_linear.sml](../../../lib/ml/ml_linear.sml) |
 | [`MlMatrix`](str/MlMatrix.md) | :> | [`ML_MATRIX`](sig/ML_MATRIX.md) |  |  | [lib/ml/ml\_matrix.sml](../../../lib/ml/ml_matrix.sml) |
 | [`MlMetrics`](str/MlMetrics.md) | :> | [`ML_METRICS`](sig/ML_METRICS.md) |  |  | [lib/ml/ml\_metrics.sml](../../../lib/ml/ml_metrics.sml) |

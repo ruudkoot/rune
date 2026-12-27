@@ -8,7 +8,7 @@
    / `ideallog`), principal units, Frobenius and higher ramification groups, LLL
    reduction, and bounded-norm enumeration.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `idealhnf`, `idealtwoelt`, `idealfromgens`, `nfisideal`,
    `idealadd`, `idealaddtoone`, `idealmul`, `idealdiv`, `idealinv`, `idealpow`,

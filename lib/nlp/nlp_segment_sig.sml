@@ -1,7 +1,7 @@
 (* Unicode word/sentence tokenization, unsupervised Punkt sentence boundary
    detection, and multi-language stopword lookup.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_SPAN`, `NLP_STATS` *)
 signature NLP_SEGMENT =

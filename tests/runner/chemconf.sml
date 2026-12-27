@@ -48,8 +48,7 @@ struct
 
   fun lowerAscii (s : string) : string = Ascii.toLower s
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtSci (x : real) : string =
     if Real.isNan x then "nan"
@@ -57,11 +56,10 @@ struct
     else String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.SCI (SOME 8)) x)
 
   fun approxAbs (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun approxRel (rel : real, absTol : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b
-    andalso Real.abs (a - b) <= Real.max (absTol, rel * Real.max (Real.abs a, Real.abs b))
+    ConfHarness.approxRel {rtol = rel, atol = absTol} (a, b)
 
   fun splitLines (txt : string) : string list =
     List.filter (fn s => s <> "")
@@ -78,36 +76,12 @@ struct
   fun splitComma (s : string) : string list =
     if s = "" then [] else String.fields (fn c => c = #",") s
 
-  val keepSeq = ref 0
-
   fun withWorkDir (keep : bool) (prefix : string) (f : string -> 'a) : 'a =
-    if not keep then ConfHarness.withTempDir prefix f
-    else
-      let
-        val id = !keepSeq
-        val () = keepSeq := id + 1
-        val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-        val clean = if prefix = "" then "chemconf" else prefix
-        val dir = "/tmp/" ^ clean ^ "_keep_" ^ Int.toString pid ^ "_" ^ Int.toString id
-        val () = FileIo.mkdirs dir
-        val () = print ("  [keep] preserved temp dir: " ^ dir ^ "\n")
-      in
-        f dir
-      end
+    ConfHarness.withWorkDir {prefix = prefix, keep = keep} (fn dir =>
+      (if keep then print ("  [keep] preserved temp dir: " ^ dir ^ "\n") else ();
+       f dir))
 
-  fun findOnPath (binName : string) : string option =
-    let
-      val pEnv = Option.getOpt (OS.Process.getEnv "PATH", "/usr/bin:/bin:/usr/local/bin")
-      val dirs = String.fields (fn c => c = #":") pEnv
-      fun search [] = NONE
-        | search (d :: ds) =
-            if d = "" then search ds
-            else
-              let val cand = joinPath (d, binName)
-              in if isExec cand then SOME cand else search ds end
-    in
-      search dirs
-    end
+  val findOnPath = ConfHarness.whichTool
 
   fun runShellCapture (dir : string, tag : string, cmd : string) : bool * string * string =
     let
@@ -493,9 +467,9 @@ struct
           val wXyz = ChemMolFile.perceiveBonds ChemLimits.defaults (ChemMolFile.parseXyz xyzWater)
           val wXyzRt = ChemMolFile.parseXyz (ChemMolFile.toXyz wXyz)
 
-          val rxn = ChemReaction.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
-          val rxnV2 = ChemReaction.parseRxn (ChemReaction.toRxnV2000 rxn)
-          val rdfRt = ChemReaction.parseRdfile (ChemReaction.toRdfile [rxn])
+          val rxn = ChemReactionIo.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
+          val rxnV2 = ChemReactionIo.parseRxn (ChemReactionIo.toRxnV2000 rxn)
+          val rdfRt = ChemReactionIo.parseRdfile (ChemReactionIo.toRdfile [rxn])
 
           val pdbStr =
             "HEADER    DEMO                                    01-JAN-26   1DMO\n"
@@ -515,9 +489,9 @@ struct
             title = "Cu", cell = cell5, spaceGroup = SOME "P1", hallNumber = SOME 1,
             sites = Vector.fromList [{atomicNum = 29, label = "Cu1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]
           }
-          val crCif = ChemCrystal.parseCif (ChemCrystal.toCif cr0)
-          val crPos = ChemCrystal.parsePoscar (ChemCrystal.toPoscar {direct = true} cr0)
-          val crExt = ChemCrystal.parseExtXyz (ChemCrystal.toExtXyz cr0)
+          val crCif = ChemCrystalIo.parseCif (ChemCrystalIo.toCif cr0)
+          val crPos = ChemCrystalIo.parsePoscar (ChemCrystalIo.toPoscar {direct = true} cr0)
+          val crExt = ChemCrystalIo.parseExtXyz (ChemCrystalIo.toExtXyz cr0)
 
           val dcd0 : ChemBio.dcd_trajectory = {
             nAtoms = 1,
@@ -527,17 +501,17 @@ struct
           }
           val dcd1 = ChemBio.readDcd ChemLimits.defaults (ChemBio.writeDcd dcd0)
 
-          val cube0 = ChemQuantum.parseCube
+          val cube0 = ChemQuantumIo.parseCube
             "t\nc\n1 0.0 0.0 0.0\n2 1.0 0.0 0.0\n2 0.0 1.0 0.0\n2 0.0 0.0 1.0\n1 1.0 0.0 0.0 0.0\n-1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0\n"
-          val cube1 = ChemQuantum.parseCube (ChemQuantum.toCube cube0)
+          val cube1 = ChemQuantumIo.parseCube (ChemQuantumIo.toCube cube0)
 
-          val molden0 = ChemQuantum.parseMolden
+          val molden0 = ChemQuantumIo.parseMolden
             "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\ns 1 1.0\n1.0 1.0\n\n[MO]\nSym= 1a\nEne= -0.5\nSpin= Alpha\nOccup= 2.0\n1 1.0\n"
-          val molden1 = ChemQuantum.parseMolden (ChemQuantum.toMolden molden0)
+          val molden1 = ChemQuantumIo.parseMolden (ChemQuantumIo.toMolden molden0)
 
-          val orca = ChemQuantum.parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -76.342848\nORCA TERMINATED NORMALLY\n"
-          val gauss = ChemQuantum.parseGaussianLog "Entering Gaussian System\nSCF Done:  E(RHF) =  -76.026772\nNormal termination of Gaussian\n"
-          val psi4 = ChemQuantum.parsePsi4Log "Psi4: An Open-Source Ab Initio Electronic Structure Package\n@DF-RHF Final Energy:   -76.026772\nPsi4 exiting successfully\n"
+          val orca = ChemQuantumIo.parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -76.342848\nORCA TERMINATED NORMALLY\n"
+          val gauss = ChemQuantumIo.parseGaussianLog "Entering Gaussian System\nSCF Done:  E(RHF) =  -76.026772\nNormal termination of Gaussian\n"
+          val psi4 = ChemQuantumIo.parsePsi4Log "Psi4: An Open-Source Ab Initio Electronic Structure Package\n@DF-RHF Final Energy:   -76.026772\nPsi4 exiting successfully\n"
 
           (* Exercise lib/chem/draw smoke check *)
           val book = FontBook.default ()
@@ -701,12 +675,26 @@ struct
           | SOME runeBin =>
               withWorkDir (#keep c) "chemconf-demand" (fn dir =>
                 let
+                  val coreCliPath = joinPath (dir, "min_core.sml")
+                  val () = writeTextFile (coreCliPath,
+                    "val b = ChemMol.Builder.new ()\nval m = ChemPerceive.sanitize ChemPerceive.defaultOptions (ChemMol.Builder.freeze b)\nval _ = ChemMol.atomCount m\n")
                   val cliPath = joinPath (dir, "min_smiles.sml")
                   val () = writeTextFile (cliPath,
                     "val m = ChemSmiles.parse \"CCO\"\nval n = ChemMol.atomCount m\n")
                   val libDir = joinPath (repoRoot (), "lib")
+                  val (okCoreCmd, outCoreTxt, errCoreTxt) = runShellCapture (dir, "coredeps",
+                    shQuote runeBin ^ " --lib " ^ shQuote libDir ^ " --library chem --basis-deps " ^ shQuote coreCliPath)
                   val (okCmd, outTxt, errTxt) = runShellCapture (dir, "deps",
-                    shQuote runeBin ^ " --lib " ^ shQuote libDir ^ " --library chem --basis-deps " ^ shQuote cliPath)
+                    shQuote runeBin ^ " --lib " ^ shQuote libDir ^ " --library chem --library chem/io --basis-deps " ^ shQuote cliPath)
+                  val hasCoreOnly =
+                    String.isSubstring "chem_mol.sml" outCoreTxt
+                    andalso String.isSubstring "chem_perceive.sml" outCoreTxt
+                  val noneCoreHeavy = not (List.exists (fn m => String.isSubstring m outCoreTxt) [
+                    "chem_bio.sml", "chem_crystal.sml", "chem_quantum.sml",
+                    "chem_forcefield.sml", "chem_cif.sml", "chem_smarts.sml",
+                    "chem_fingerprint.sml", "chem_descriptor.sml", "chem_smiles.sml",
+                    "chem_format.sml", "chem_molfile.sml"
+                  ])
                   val hasCore =
                     String.isSubstring "chem_mol.sml" outTxt
                     andalso String.isSubstring "chem_perceive.sml" outTxt
@@ -714,15 +702,21 @@ struct
                   val heavyExcluded = [
                     "chem_bio.sml", "chem_crystal.sml", "chem_quantum.sml",
                     "chem_forcefield.sml", "chem_cif.sml", "chem_smarts.sml",
-                    "chem_fingerprint.sml", "chem_descriptor.sml"
+                    "chem_fingerprint.sml", "chem_descriptor.sml", "chem_format.sml",
+                    "chem_molfile.sml"
                   ]
                   val noneHeavy = not (List.exists (fn m => String.isSubstring m outTxt) heavyExcluded)
                 in
+                  if not (okCoreCmd andalso hasCoreOnly andalso noneCoreHeavy) then
+                    logV (c, grp, "coreErr=" ^ errCoreTxt ^ " coreOut=" ^ outCoreTxt)
+                  else ();
                   if not (okCmd andalso hasCore andalso noneHeavy) then
                     logV (c, grp, "err=" ^ errTxt ^ " out=" ^ outTxt)
                   else ();
-                  recordBool (c, grp, okCmd andalso hasCore andalso noneHeavy,
-                    "SMILES-only client loads core+SMILES only without ChemBio/ChemCrystal/ChemQuantum/ChemForceField")
+                  recordBool (c, grp,
+                    okCoreCmd andalso hasCoreOnly andalso noneCoreHeavy
+                    andalso okCmd andalso hasCore andalso noneHeavy,
+                    "core and SMILES-only clients load demand-minimal sets without ChemBio/ChemCrystal/ChemQuantum/ChemForceField")
                 end
                 handle ex => recordFail (c, grp, General.exnMessage ex))
         end
@@ -1031,8 +1025,8 @@ struct
                         (case splitTab ln of
                            ["BRICS", brCntS, pNaS, pForm] =>
                              let
-                               val rBr = ChemStandardize.bricsDecompose asp
-                               val rxn = ChemReaction.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
+                               val rBr = ChemStandardize.bricsDecomposeWith ChemSmiles.toCanonicalSmiles asp
+                               val rxn = ChemReactionIo.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
                                val prods = ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 8}
                                  rxn [ChemSmiles.parse "CC(=O)O", ChemSmiles.parse "CN"]
                                val p0 = hd (hd prods)
@@ -1590,10 +1584,10 @@ struct
                   val posPath = joinPath (dir, "POSCAR")
                   val exyzPath = joinPath (dir, "nacl.xyz")
                   val skewPath = joinPath (dir, "skew.xyz")
-                  val () = writeTextFile (cifPath, ChemCrystal.toCif nacl)
-                  val () = writeTextFile (posPath, ChemCrystal.toPoscar {direct = true} nacl)
-                  val () = writeTextFile (exyzPath, ChemCrystal.toExtXyz nacl)
-                  val () = writeTextFile (skewPath, ChemCrystal.toExtXyz skew)
+                  val () = writeTextFile (cifPath, ChemCrystalIo.toCif nacl)
+                  val () = writeTextFile (posPath, ChemCrystalIo.toPoscar {direct = true} nacl)
+                  val () = writeTextFile (exyzPath, ChemCrystalIo.toExtXyz nacl)
+                  val () = writeTextFile (skewPath, ChemCrystalIo.toExtXyz skew)
 
                   val pyScript = String.concat [
                     "import sys\n",
@@ -1740,7 +1734,7 @@ struct
                   val orcaPath = joinPath (dir, "water_orca.out")
                   val () = writeTextFile (orcaPath, orcaSample)
 
-                  val rQc = ChemQuantum.parseOrcaLog orcaSample
+                  val rQc = ChemQuantumIo.parseOrcaLog orcaSample
                   val ha2ev = 27.211386245988
 
                   val pyScript = String.concat [
@@ -1992,9 +1986,9 @@ struct
                     val low = lowerAscii p
                     val txt = readTextFile p
                     val cr =
-                      if String.isSuffix ".cif" low then ChemCrystal.parseCif txt
-                      else if String.isSuffix ".extxyz" low then ChemCrystal.parseExtXyz txt
-                      else ChemCrystal.parsePoscar txt
+                      if String.isSuffix ".cif" low then ChemCrystalIo.parseCif txt
+                      else if String.isSuffix ".extxyz" low then ChemCrystalIo.parseExtXyz txt
+                      else ChemCrystalIo.parsePoscar txt
                   in
                     Vector.length (#sites cr) >= 0
                   end) files
@@ -2025,11 +2019,11 @@ struct
                     val txt = readTextFile p
                   in
                     if String.isSuffix ".cube" low then
-                      Vector.length (#values (ChemQuantum.parseCube txt)) > 0
+                      Vector.length (#values (ChemQuantumIo.parseCube txt)) > 0
                     else if String.isSuffix ".molden" low then
-                      Vector.length (#atoms (ChemQuantum.parseMolden txt)) >= 0
+                      Vector.length (#atoms (ChemQuantumIo.parseMolden txt)) >= 0
                     else
-                      (ignore (ChemQuantum.parseQcLog txt); true)
+                      (ignore (ChemQuantumIo.parseQcLog txt); true)
                   end) files
               in
                 recordBool (c, grp, ok,
@@ -2058,7 +2052,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val modeRef = ref OracleAuto
       val keepRef = ref false
       val helpRef = ref false
@@ -2066,10 +2060,7 @@ struct
       val pdbCorpusRef = ref (NONE : string option)
       val cifCorpusRef = ref (NONE : string option)
       val qcCorpusRef = ref (NONE : string option)
-      val hasMax = List.exists (fn a =>
-        a = "--max-print" orelse a = "--max-errors"
-        orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMax then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

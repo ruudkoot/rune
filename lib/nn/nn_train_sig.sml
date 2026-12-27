@@ -1,10 +1,10 @@
 (* High-level pure-functional training steps, AMP mixed-precision step driver,
    evaluation loops, and epoch trainer with early stopping, EMA, and checkpoints.
 
-   External equivalents: PyTorch Lightning Trainer, Flax TrainState,
-   HuggingFace Trainer.
+   Equivalents: PyTorch Lightning `Trainer`, Flax `TrainState`,
+   HuggingFace `Trainer`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_TRAIN =
 sig
   (* Per-epoch summary metrics emitted by `fit`. *)

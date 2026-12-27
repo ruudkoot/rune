@@ -38,6 +38,16 @@ struct
     mapY : 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly
   }
 
+  type sea_hook = int -> IntInf.int vector vector option
+
+  type ell_entry_raw = {
+    name : string,
+    model : Rational.t list,
+    generators : (Rational.t * Rational.t) list
+  }
+
+  type ell_hook = int -> ell_entry_raw list option
+
   type curve_q = {
     model : Rational.t weierstrass,
     b2 : Rational.t,
@@ -2442,34 +2452,11 @@ struct
       loop (0, rng0)
     end
 
-  fun resolveSeaDataConfig (dataCfg : MathData.config) : MathData.config =
-    if MathData.hasPackage (dataCfg, MathData.SeaData) then dataCfg
-    else
-      let
-        fun tryDir d =
-          let val p = OS.Path.concat (d, "seadata")
-          in OS.FileSys.isDir p handle OS.SysErr _ => false end
-        val envDir =
-          case OS.Process.getEnv "RUNE_PARI_DATA" of
-            SOME d => if String.size d > 0 andalso tryDir d then SOME d else NONE
-          | NONE => NONE
-        val fallbackDir =
-          case envDir of
-            SOME d => SOME d
-          | NONE =>
-              let val d = "/home/ruud/math/pari/pari-2.19.1/data"
-              in if tryDir d then SOME d else NONE end
-      in
-        case fallbackDir of
-          SOME d => {dataDir = SOME d, budget = #budget dataCfg}
-        | NONE => dataCfg
-      end
-
-  fun modularEqn (dataCfg : MathData.config, level : int) : IntPoly.t vector =
+  fun modularEqn (seaHookOpt : sea_hook option, level : int) : IntPoly.t vector =
     SpecialPoly.modularPoly {
       level = level,
       inv = SpecialPoly.InvJ,
-      dataCfg = resolveSeaDataConfig dataCfg
+      seadataHook = seaHookOpt
     }
 
   (* Exact counting by direct x enumeration for small finite fields q <= 250 *)
@@ -3355,16 +3342,14 @@ struct
       collect (0, [])
     end
 
-  fun seaCardFf (dataCfg : MathData.config, e : curve_ff) : IntInf.int =
+  fun seaCardFf (seaHookOpt : sea_hook option, e : curve_ff) : IntInf.int =
     let
       val f = #ff e
       val p = FiniteField.prime f
       val q = FiniteField.order f
       val (sqrtQ, _) = MathBits.sqrtInt q
       val fourSqrtQ = IntInf.* (fourI, sqrtQ)
-      val seaCfg = resolveSeaDataConfig dataCfg
-      val hasSea = MathData.hasPackage (seaCfg, MathData.SeaData)
-      val maxModularEll = if hasSea then 89 else 17
+      val maxModularEll = 89
     in
       (* Fast Cornacchia CM path for j = 0 or j = 1728 over prime field F_p (p >= 5) *)
       if FiniteField.degree f = 1 andalso IntInf.>= (p, fiveI) andalso
@@ -3476,74 +3461,91 @@ struct
                   seaLoop (IntInf.toInt (Prime.nextPrime (IntInf.fromInt (ell + 1))), tMod, mMod, atkins)
                 else
                   let
-                    val ellInf = IntInf.fromInt ell
-                    val phi = modularEqn (seaCfg, ell)
-                    val (phiX, _) = evalPhiAndDerivs (f, phi, jE, jE)
-                    val leadP = Vector.sub (phiX, PolyCtx.degree phiX)
-                    val phiMonic = PolyCtx.normalize r (Vector.map (fn c => #divF ctx (c, leadP)) phiX)
-                    val xqModPhi = PolyCtx.powMod ctx (xPoly, q, phiMonic)
-                    val gcdPhi = PolyCtx.gcd ctx (PolyCtx.sub r (xqModPhi, xPoly), phiMonic)
-                    val nxt = IntInf.toInt (Prime.nextPrime (IntInf.fromInt (ell + 1)))
+                    val phiOpt =
+                      if ell <= 17 then SOME (modularEqn (seaHookOpt, ell))
+                      else
+                        case seaHookOpt of
+                          NONE => NONE
+                        | SOME hook =>
+                            (case hook ell of
+                               SOME rows =>
+                                 if Vector.length rows = ell + 2 then
+                                   SOME (Vector.map IntPoly.fromCoeffs rows)
+                                 else NONE
+                             | NONE => NONE)
                   in
-                    if PolyCtx.degree gcdPhi >= 1 then
-                      (* Elkies prime *)
-                      let
-                        val roots = PolyCtx.rootsFiniteField fctx gcdPhi
-                        val tEllOpt =
-                          case roots of
-                            [] => NONE
-                          | (jp, _) :: _ =>
-                              (case elkiesKernelPoly (e, ell, phi, aCoef, bCoef, jE, jp) of
-                                 SOME hPoly => elkiesEigenvalueTrace (e, ell, aCoef, bCoef, hPoly)
-                               | NONE => NONE)
-                        val tEllOpt2 =
-                          case tEllOpt of
-                            SOME _ => tEllOpt
-                          | NONE => if ell <= 19 then schoofTraceModEll (e, ell) else NONE
-                      in
-                        case tEllOpt2 of
-                          SOME tEll =>
-                            (case crtPair (tMod, mMod, tEll, ellInf) of
-                               SOME (t', m') => seaLoop (nxt, t', m', atkins)
-                             | NONE => seaLoop (nxt, tMod, mMod, atkins))
-                        | NONE => seaLoop (nxt, tMod, mMod, atkins)
-                      end
-                    else
-                      (* Atkin prime *)
-                      let
-                        val ddf = PolyCtx.factorDdf fctx phiMonic
-                        val degs = List.map #2 ddf
-                        val allowed = atkinAllowedTraces (ell, q, degs)
-                      in
-                        seaLoop (nxt, tMod, mMod, (ellInf, allowed) :: atkins)
-                      end
+                    case phiOpt of
+                      NONE => bsgsCardFf (e, SOME (tMod, mMod), atkins)
+                    | SOME phi =>
+                        let
+                          val ellInf = IntInf.fromInt ell
+                          val (phiX, _) = evalPhiAndDerivs (f, phi, jE, jE)
+                          val leadP = Vector.sub (phiX, PolyCtx.degree phiX)
+                          val phiMonic = PolyCtx.normalize r (Vector.map (fn c => #divF ctx (c, leadP)) phiX)
+                          val xqModPhi = PolyCtx.powMod ctx (xPoly, q, phiMonic)
+                          val gcdPhi = PolyCtx.gcd ctx (PolyCtx.sub r (xqModPhi, xPoly), phiMonic)
+                          val nxt = IntInf.toInt (Prime.nextPrime (IntInf.fromInt (ell + 1)))
+                        in
+                          if PolyCtx.degree gcdPhi >= 1 then
+                            (* Elkies prime *)
+                            let
+                              val roots = PolyCtx.rootsFiniteField fctx gcdPhi
+                              val tEllOpt =
+                                case roots of
+                                  [] => NONE
+                                | (jp, _) :: _ =>
+                                    (case elkiesKernelPoly (e, ell, phi, aCoef, bCoef, jE, jp) of
+                                       SOME hPoly => elkiesEigenvalueTrace (e, ell, aCoef, bCoef, hPoly)
+                                     | NONE => NONE)
+                              val tEllOpt2 =
+                                case tEllOpt of
+                                  SOME _ => tEllOpt
+                                | NONE => if ell <= 19 then schoofTraceModEll (e, ell) else NONE
+                            in
+                              case tEllOpt2 of
+                                SOME tEll =>
+                                  (case crtPair (tMod, mMod, tEll, ellInf) of
+                                     SOME (t', m') => seaLoop (nxt, t', m', atkins)
+                                   | NONE => seaLoop (nxt, tMod, mMod, atkins))
+                              | NONE => seaLoop (nxt, tMod, mMod, atkins)
+                            end
+                          else
+                            (* Atkin prime *)
+                            let
+                              val ddf = PolyCtx.factorDdf fctx phiMonic
+                              val degs = List.map #2 ddf
+                              val allowed = atkinAllowedTraces (ell, q, degs)
+                            in
+                              seaLoop (nxt, tMod, mMod, (ellInf, allowed) :: atkins)
+                            end
+                        end
                   end
             in
               seaLoop (3, t2, twoI, [])
             end
     end
 
-  fun cardFf (dataCfg : MathData.config, e : curve_ff) : IntInf.int =
+  fun cardFf (seaHookOpt : sea_hook option, e : curve_ff) : IntInf.int =
     let
       val q = FiniteField.order (#ff e)
     in
       if IntInf.<= (q, IntInf.fromInt 250) then cardDirectFf e
       else if IntInf.<= (q, IntInf.fromInt 100000000) then bsgsCardFf (e, NONE, [])
-      else seaCardFf (dataCfg, e)
+      else seaCardFf (seaHookOpt, e)
     end
 
-  fun traceFf (dataCfg : MathData.config, e : curve_ff) : IntInf.int =
+  fun traceFf (seaHookOpt : sea_hook option, e : curve_ff) : IntInf.int =
     let
       val q = FiniteField.order (#ff e)
-      val card = cardFf (dataCfg, e)
+      val card = cardFf (seaHookOpt, e)
     in
       IntInf.- (IntInf.+ (q, oneI), card)
     end
 
-  fun charPolyFf (dataCfg : MathData.config, e : curve_ff) : IntPoly.t =
+  fun charPolyFf (seaHookOpt : sea_hook option, e : curve_ff) : IntPoly.t =
     let
       val q = FiniteField.order (#ff e)
-      val aq = traceFf (dataCfg, e)
+      val aq = traceFf (seaHookOpt, e)
     in
       IntPoly.fromCoeffs (Vector.fromList [q, IntInf.~ aq, oneI])
     end
@@ -3563,7 +3565,7 @@ struct
       List.foldl (fn ((prime, exp), ord) => stripPrime (ord, prime, exp)) mult multFacs
     end
 
-  fun logFf (dataCfg : MathData.config, e : curve_ff, p : FiniteField.elt point,
+  fun logFf (seaHookOpt : sea_hook option, e : curve_ff, p : FiniteField.elt point,
              base : FiniteField.elt point, orderOpt : IntInf.int option) : IntInf.int option =
     let
       val ctx = #ctx e
@@ -3583,7 +3585,7 @@ struct
                 else if mulCtx ctx (w, base, ord) <> Inf then
                   MathError.raiseError (MathError.Domain, "Ell.logFf", "base does not annihilate at order")
                 else ord
-            | NONE => cardFf (dataCfg, e)
+            | NONE => cardFf (seaHookOpt, e)
           val {factors = mFacs, ...} = FactorInt.factorInt mult
           val exactOrd = pointOrderFromMult (ctx, w, base, mFacs, mult)
         in
@@ -3696,13 +3698,13 @@ struct
         end
     end
 
-  fun groupFf (dataCfg : MathData.config, e : curve_ff)
+  fun groupFf (seaHookOpt : sea_hook option, e : curve_ff)
         : {group : AbelianGroup.t, gens : FiniteField.elt point list} =
     let
       val f = #ff e
       val ctx = #ctx e
       val w = #model e
-      val card = cardFf (dataCfg, e)
+      val card = cardFf (seaHookOpt, e)
     in
       if card = oneI then
         {group = AbelianGroup.fromCyc [], gens = []}
@@ -3754,7 +3756,7 @@ struct
                           loop (qPt, oPt, NONE, oneI, tries + 1, rng')
                         else
                           (* Check independence of qPt from <g1> using discrete log of [oPt/p]qPt in <g1> *)
-                          case logFf (dataCfg, e, qPt, g1, SOME o1) of
+                          case logFf (seaHookOpt, e, qPt, g1, SOME o1) of
                             SOME _ => loop (g1, o1, g2Opt, o2, tries + 1, rng')
                           | NONE =>
                               (* Extract component orthogonal to <g1> *)
@@ -3764,7 +3766,7 @@ struct
                                     val pStep = IntInf.quot (curOrd, prime)
                                     val ptTop = mulCtx ctx (w, pt, pStep)
                                   in
-                                    case logFf (dataCfg, e, ptTop, g1, SOME o1) of
+                                    case logFf (seaHookOpt, e, ptTop, g1, SOME o1) of
                                       NONE => (pt, curOrd)
                                     | SOME k =>
                                         (* ptTop = [k]g1, so k must be divisible by o1/prime; subtract [k * prime / curOrd] g1 *)
@@ -3908,10 +3910,10 @@ struct
               end
         in
           if not (quickTest (0, Random.fromSeed 0w7777)) then false
-          else IntInf.rem (traceFf (MathData.defaultConfig, e), p) = zeroI
+          else IntInf.rem (traceFf (NONE, e), p) = zeroI
         end
       else
-        IntInf.rem (traceFf (MathData.defaultConfig, e), p) = zeroI
+        IntInf.rem (traceFf (NONE, e), p) = zeroI
     end
 
   fun supersingularJ (p : IntInf.int) : FiniteField.field * FiniteField.elt =
@@ -3966,7 +3968,7 @@ struct
             }
             val eFf = initFf (ff, wFf)
           in
-            traceFf (MathData.defaultConfig, eFf)
+            traceFf (NONE, eFf)
           end
       end
 
@@ -4143,7 +4145,7 @@ struct
               a4 = FiniteField.ofInt (ff, ratModP ("Ell.torsQ", #a4 wMin, p)),
               a6 = FiniteField.ofInt (ff, ratModP ("Ell.torsQ", #a6 wMin, p))
             }
-            val c = cardFf (MathData.defaultConfig, initFf (ff, wFf))
+            val c = cardFf (NONE, initFf (ff, wFf))
             val g' = if gAcc = zeroI then c else FactorInt.gcd (gAcc, c)
           in
             collectBound (Prime.nextPrime (IntInf.+ (p, oneI)), count + 1, g')
@@ -4536,7 +4538,7 @@ struct
             if not (List.null cmHit) then cmHit
             else if ell = 11 orelse ell = 13 then
               let
-                val phi = modularEqn (MathData.defaultConfig, ell)
+                val phi = modularEqn (NONE, ell)
                 val j = #j cur
                 fun evalY ip =
                   let
@@ -5279,7 +5281,7 @@ struct
                       a1 = toFf (#a1 w), a2 = toFf (#a2 w), a3 = toFf (#a3 w),
                       a4 = toFf (#a4 w), a6 = toFf (#a6 w)
                     }
-                    val card = cardFf (MathData.defaultConfig, initFf (ff, wFf))
+                    val card = cardFf (NONE, initFf (ff, wFf))
                     val ga' = if ga = zeroI then card else FactorInt.gcd (ga, card)
                   in
                     (cnt + 1, ga')
@@ -8315,7 +8317,7 @@ struct
                           a6 = FiniteField.ofInt (fq, ratModP ("sat", #a6 w, q))
                         }
                         val eFf = initFf (fq, wFf)
-                        val nq = cardFf (MathData.defaultConfig, eFf)
+                        val nq = cardFf (NONE, eFf)
                       in
                         if IntInf.rem (nq, pInf) = zeroI then
                           let
@@ -8448,134 +8450,35 @@ struct
         {lower = lb, upper = ubFinal, sha2Rank = sha2, generators = finalPts, proven = proved}
       end
 
-    fun generators (dataCfg : MathData.config, e : curve_q) : Rational.t point list * RealBall.t =
+    fun generators (ellHookOpt : ell_hook option, e : curve_q) : Rational.t point list * RealBall.t =
       let
         val (eMin, chMin) = minimalModel e
         val gr = globalRed eMin
         val cond = #conductor gr
-        val kFile = "ell" ^ IntInf.toString (IntInf.quot (cond, IntInf.fromInt 1000))
         val dbHit =
-          let
-            fun envOpt name =
-              case OS.Process.getEnv name of
-                SOME s => if String.size s > 0 then SOME s else NONE
-              | NONE => NONE
-            val roots =
-              List.mapPartial (fn x => x) [
-                case #dataDir dataCfg of SOME d => if String.size d > 0 then SOME d else NONE | NONE => NONE,
-                envOpt "RUNE_PARI_DATA",
-                envOpt "RUNE_MATH_DATA",
-                envOpt "PARI_DATADIR",
-                SOME "/home/ruud/math/pari/pari-2.19.1/data",
-                SOME "/usr/share/pari"
-              ]
-            fun loadDatum [] = NONE
-              | loadDatum (root :: rest) =
-                  let
-                    val plain =
-                      SOME (MathData.loadPackageFile ({dataDir = SOME root, budget = #budget dataCfg}, MathData.EllData, kFile))
-                      handle MathError.Error _ => NONE
-                  in
-                    case plain of
-                      SOME d => SOME d
-                    | NONE =>
-                        let
-                          val gzPath = OS.Path.concat (OS.Path.concat (root, "elldata"), kFile ^ ".gz")
-                          val maxB = #maxDataBytes (#budget dataCfg)
-                          val gzText =
-                            if maxB < 0 then NONE
-                            else
-                              let
-                                val ins = BinIO.openIn gzPath
-                                fun rLoop (tot, chunks) =
-                                  let
-                                    val chunk = BinIO.inputN (ins, 65536)
-                                    val l = Word8Vector.length chunk
-                                  in if l = 0 then
-                                       (BinIO.closeIn ins;
-                                        let val d = Gzip.decompress (Word8Vector.concat (List.rev chunks))
-                                        in if Word8Vector.length d > maxB then NONE else SOME (Byte.bytesToString d) end)
-                                     else if tot + l > maxB then (BinIO.closeIn ins; NONE)
-                                     else rLoop (tot + l, chunk :: chunks)
-                                  end
-                              in
-                                rLoop (0, []) handle _ => ((BinIO.closeIn ins handle _ => ()); NONE)
-                              end handle IO.Io _ => NONE | OS.SysErr _ => NONE
-                        in
-                          case gzText of
-                            SOME txt => (SOME (MathData.parseDatum (#budget dataCfg, txt)) handle MathError.Error _ => loadDatum rest)
-                          | NONE => loadDatum rest
-                        end
-                  end
-            fun parsePt (MathData.DVec v) =
-                  if Vector.length v = 2 then
-                    let
-                      fun toRat (MathData.DInt n) = Rational.fromIntInf n
-                        | toRat (MathData.DRat q) = q
-                        | toRat (MathData.DNeg d) = Rational.~ (toRat d)
-                        | toRat _ = Rational.zero
-                    in
-                      Affine (toRat (Vector.sub (v, 0)), toRat (Vector.sub (v, 1)))
-                    end
-                  else Inf
-              | parsePt _ = Inf
-            fun scanCond (MathData.DVec vec) =
-                  let
-                    val len = Vector.length vec
-                    fun findN i =
-                      if i >= len then NONE
-                      else
-                        case Vector.sub (vec, i) of
-                          MathData.DVec grp =>
-                            if Vector.length grp >= 2 then
-                              (case Vector.sub (grp, 0) of
-                                 MathData.DInt n =>
-                                   if n = cond then findInGrp (grp, 1) else findN (i + 1)
-                               | _ => findN (i + 1))
-                            else findN (i + 1)
-                        | _ => findN (i + 1)
-                    and findInGrp (grp, j) =
-                      if j >= Vector.length grp then NONE
-                      else
-                        case Vector.sub (grp, j) of
-                          MathData.DVec entry =>
-                            if Vector.length entry >= 3 then
-                              (case Vector.sub (entry, 1) of
-                                 MathData.DVec wVec =>
-                                   if Vector.length wVec = 5 then
-                                     let
-                                       fun rAt idx =
-                                         case Vector.sub (wVec, idx) of
-                                           MathData.DInt z => Rational.fromIntInf z
-                                         | MathData.DRat q => q
-                                         | MathData.DNeg d => Rational.~ (rAtOf d)
-                                         | _ => Rational.zero
-                                       and rAtOf (MathData.DInt z) = Rational.fromIntInf z
-                                         | rAtOf (MathData.DRat q) = q
-                                         | rAtOf (MathData.DNeg d) = Rational.~ (rAtOf d)
-                                         | rAtOf _ = Rational.zero
-                                       val wDb = {a1 = rAt 0, a2 = rAt 1, a3 = rAt 2, a4 = rAt 3, a6 = rAt 4}
-                                     in
-                                       if wDb = #model eMin then
-                                         case Vector.sub (entry, 2) of
-                                           MathData.DVec gs =>
-                                             SOME (Vector.foldr (fn (d, a) => parsePt d :: a) [] gs)
-                                         | _ => findInGrp (grp, j + 1)
-                                       else findInGrp (grp, j + 1)
-                                     end
-                                   else findInGrp (grp, j + 1)
-                               | _ => findInGrp (grp, j + 1))
-                            else findInGrp (grp, j + 1)
-                        | _ => findInGrp (grp, j + 1)
-                  in
-                    findN 0
-                  end
-              | scanCond _ = NONE
-          in
-            case loadDatum roots of
-              SOME d => scanCond d
-            | NONE => NONE
-          end handle MathError.Error _ => NONE
+          case ellHookOpt of
+            NONE => NONE
+          | SOME hook =>
+              (let
+                 val condInt = IntInf.toInt cond
+               in
+                 case hook condInt of
+                   NONE => NONE
+                 | SOME entries =>
+                     let
+                       fun matchModel (ent : ell_entry_raw) =
+                         case #model ent of
+                           [a1, a2, a3, a4, a6] =>
+                             {a1 = a1, a2 = a2, a3 = a3, a4 = a4, a6 = a6} = #model eMin
+                         | _ => false
+                     in
+                       case List.find matchModel entries of
+                         SOME ent => SOME (List.map Affine (#generators ent))
+                       | NONE => NONE
+                     end
+               end
+               handle Overflow => NONE
+                    | MathError.Error _ => NONE)
         val gens =
           case dbHit of
             SOME gMins => List.map (fn pt => changePointInvCtx ratCtx (pt, chMin)) gMins
@@ -8989,7 +8892,7 @@ struct
                   a4 = FiniteField.ofInt (fq, ratModP ("padicLog", #a4 wMin, p)),
                   a6 = FiniteField.ofInt (fq, ratModP ("padicLog", #a6 wMin, p))
                 }
-                val nq = IntInf.toInt (cardFf (MathData.defaultConfig, initFf (fq, wFf)))
+                val nq = IntInf.toInt (cardFf (NONE, initFf (fq, wFf)))
                 val (m, qPt) =
                   case ptMin of
                     Inf => (1, Inf)
@@ -9040,7 +8943,7 @@ struct
           a4 = FiniteField.ofInt (fq, ratModP ("padicHeight", #a4 w, p)),
           a6 = FiniteField.ofInt (fq, ratModP ("padicHeight", #a6 w, p))
         }
-        val nq = cardFf (MathData.defaultConfig, initFf (fq, wFf))
+        val nq = cardFf (NONE, initFf (fq, wFf))
         val multM = IntInf.quot (IntInf.* (nq, tam), FactorInt.gcd (nq, tam))
         val vpM = case MathBits.valuation (multM, p) of SOME (v, _) => v | NONE => 0
         val effPrec = reqPrec + 2 * vpM + 6

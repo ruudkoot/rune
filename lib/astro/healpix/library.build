@@ -1,0 +1,8 @@
+(* HEALPix spherical tessellation, query discs/polygons, FITS HEALPix maps,
+   and spherical harmonic transforms (SHT) for `lib/astro`. *)
+requires collections unicode math/float random fft astro astro/io end
+exports (signature HEALPIX, structure Healpix)
+annotate "demand" in
+  healpix_sig.sml
+  healpix.sml
+end

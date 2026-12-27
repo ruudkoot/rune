@@ -2,7 +2,7 @@
    polynomials, Frobenius endomorphisms, discrete logarithms, subfield
    embeddings, extensions, and first-class `FiniteFieldCtx` adapters.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `ffinit`, `ffgen`, `ffprimroot`, `fforder`, `fflog`,
    `fffrobenius`, `ffnbirred`, `ffmap`, `ffcompomap`, `ffinvmap`, `ffembed`,

@@ -1,12 +1,12 @@
 # signature NLP_SPAN
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_SPAN**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_SPAN**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 18 of 18 entries documented |
+| Documentation | 19 of 19 entries documented |
 | Tests | not listed |
 | Source | [lib/nlp/nlp\_span\_sig.sml](../../../../lib/nlp/nlp_span_sig.sml) |
 
@@ -49,7 +49,8 @@ sig
   val <a href="#val-bytetoutf16">byteToUtf16</a> : offset_map * int -&gt; int
   val <a href="#val-utf16tobyte">utf16ToByte</a> : offset_map * int -&gt; int
   val <a href="#val-bytetolinecol">byteToLineCol</a> : offset_map * int -&gt; {<a href="#fld-bytetolinecol.line">line</a> : int, <a href="#fld-bytetolinecol.col">col</a> : int}
-  val <a href="#val-bytetosourcepos">byteToSourcePos</a> : offset_map * string option * int -&gt; SourcePos.pos
+  val <a href="#val-bytetosourcepos">byteToSourcePos</a> : offset_map * int -&gt; SourcePos.pos
+  val <a href="#val-bytetosourcespan">byteToSourceSpan</a> : offset_map * string option * byte_span -&gt; SourcePos.span
   val <a href="#val-bytespantocharspan">byteSpanToCharSpan</a> : offset_map * byte_span -&gt; char_span
   val <a href="#val-charspantobytespan">charSpanToByteSpan</a> : offset_map * char_span -&gt; byte_span
 end
@@ -237,12 +238,26 @@ val byteToLineCol : offset_map * int -> {line : int, col : int}
 ### <a name="val-bytetosourcepos"></a>`byteToSourcePos`
 
 ```sml
-val byteToSourcePos : offset_map * string option * int -> SourcePos.pos
+val byteToSourcePos : offset_map * int -> SourcePos.pos
 ```
 
-`byteToSourcePos (om, source, byteOff)` builds a [`SourcePos.pos`](../../source/sig/SOURCE_POS.md#type-pos) for byte offset `byteOff`.
+`byteToSourcePos (om, byteOff)` builds a [`SourcePos.pos`](../../source/sig/SOURCE_POS.md#type-pos) for byte offset `byteOff`.
 
 **Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `byteOff < 0` or `byteOff > byteLength om`.
+
+**Example** `#line (NlpSpan.byteToSourcePos (NlpSpan.buildOffsetMap "ab\nc", 3)) = 2`
+
+### <a name="val-bytetosourcespan"></a>`byteToSourceSpan`
+
+```sml
+val byteToSourceSpan : offset_map * string option * byte_span -> SourcePos.span
+```
+
+`byteToSourceSpan (om, source, sp)` converts `sp` and optional `source` name into a [`SourcePos.span`](../../source/sig/SOURCE_POS.md#type-span).
+
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `sp` endpoints are out of bounds for `om`.
+
+**Example** `#source (NlpSpan.byteToSourceSpan (NlpSpan.buildOffsetMap "ab\nc", SOME "foo.txt", {startByte = 0, endByte = 2})) = SOME "foo.txt"`
 
 ### <a name="val-bytespantocharspan"></a>`byteSpanToCharSpan`
 

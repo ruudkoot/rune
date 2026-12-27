@@ -1,5 +1,5 @@
 (* M14 capped-heap bomb-resistance proof: verifies all six lib/finance
-   adversarial bomb classes are cleanly rejected with Money.FinanceError inside
+   adversarial bomb classes are cleanly rejected with FinanceError.Error inside
    a hard 16 MiB VM heap cap (--heap-size 16777216 --heap-limit 16777216)
    before large allocation and without OOM:
      1. contract-dag-and-depth-bombs: 40-step exponential shared-DAG (2^40
@@ -29,7 +29,7 @@ struct
   val negInfVal : real = Real.negInf
 
   fun raisesFinanceError (f : unit -> 'a) : bool =
-    BombHarness.expectReject {name = "finance-error", run = f, isExpected = fn Money.FinanceError _ => true | _ => false}
+    BombHarness.expectReject {name = "finance-error", run = f, isExpected = fn FinanceError.Error _ => true | _ => false}
 
   fun ymd (y : int, m : int, d : int) : CivilDate.t =
     CivilDate.fromYmd {year = y, month = m, day = d}
@@ -611,7 +611,7 @@ struct
         id = "CURVE-B", currency = Money.usd, dayCount = dc365,
         interp = YieldCurve.LogLinearDiscount, discountCurveId = "CURVE-A", helpers = [depHelper]
       })
-      val badCorrMat = LinAlg.tabulate (2, 2, fn (i, j) => if i = j then 1.0 else 1.5)
+      val badCorrMat = Tensor.tabulate TensorDtype.f64 ([2, 2], fn [i, j] => if i = j then 1.0 else 1.5 | _ => 0.0)
       val marketOk =
         raisesFinanceError (fn () =>
           Market.withBootstrappedProjectionCurve (mCyc0, {

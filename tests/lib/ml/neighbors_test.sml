@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float stats/core ml *)
 (* Unit tests for MlNeighbors: Brute/KdTree/BallTree parity, all distance
    metrics, sparse CSR queries, kneighborsGraph, k-NN/radius/NearestCentroid
    estimators, MlPipe adapters, and error handling. *)

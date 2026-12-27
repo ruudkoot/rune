@@ -57,7 +57,7 @@ sig
     <a href="#fld-nexus_doc.taxa">taxa</a> : string vector,
     <a href="#fld-nexus_doc.trees">trees</a> : tree list,
     <a href="#fld-nexus_doc.characters">characters</a> : BioMsa.msa option,
-    <a href="#fld-nexus_doc.distances">distances</a> : {labels : string vector, matrix : LinAlg.mat} option
+    <a href="#fld-nexus_doc.distances">distances</a> : {labels : string vector, matrix : Tensor.f64} option
   }
   type <a href="#type-split">split</a> = {
     <a href="#fld-split.taxa">taxa</a> : string vector,
@@ -87,7 +87,7 @@ sig
   val <a href="#val-buildlca">buildLca</a> : tree -&gt; lca_index
   val <a href="#val-lca">lca</a> : lca_index * string * string -&gt; int
   val <a href="#val-patristicdistance">patristicDistance</a> : tree * string * string -&gt; real
-  val <a href="#val-patristicmatrix">patristicMatrix</a> : tree -&gt; {<a href="#fld-patristicmatrix.labels">labels</a> : string vector, <a href="#fld-patristicmatrix.matrix">matrix</a> : LinAlg.mat}
+  val <a href="#val-patristicmatrix">patristicMatrix</a> : tree -&gt; {<a href="#fld-patristicmatrix.labels">labels</a> : string vector, <a href="#fld-patristicmatrix.matrix">matrix</a> : Tensor.f64}
   val <a href="#val-rerootoutgroup">rerootOutgroup</a> : tree * string -&gt; tree
   val <a href="#val-rerootmidpoint">rerootMidpoint</a> : tree -&gt; tree
   val <a href="#val-pruneleaves">pruneLeaves</a> : tree * string list -&gt; tree
@@ -159,7 +159,7 @@ type nexus_doc = {
   taxa : string vector,
   trees : tree list,
   characters : BioMsa.msa option,
-  distances : {labels : string vector, matrix : LinAlg.mat} option
+  distances : {labels : string vector, matrix : Tensor.f64} option
 }
 ```
 
@@ -170,7 +170,7 @@ Parsed NEXUS file containing taxa, trees, optional alignment matrix, and optiona
 | <a name="fld-nexus_doc.taxa"></a>`taxa` | `string vector` |  |
 | <a name="fld-nexus_doc.trees"></a>`trees` | `tree list` |  |
 | <a name="fld-nexus_doc.characters"></a>`characters` | `BioMsa.msa option` |  |
-| <a name="fld-nexus_doc.distances"></a>`distances` | `{labels : string vector, matrix : LinAlg.mat} option` |  |
+| <a name="fld-nexus_doc.distances"></a>`distances` | `{labels : string vector, matrix : Tensor.f64} option` |  |
 
 ### <a name="type-split"></a>`split`
 
@@ -343,7 +343,7 @@ val patristicDistance : tree * string * string -> real
 ### <a name="val-patristicmatrix"></a>`patristicMatrix`
 
 ```sml
-val patristicMatrix : tree -> {labels : string vector, matrix : LinAlg.mat}
+val patristicMatrix : tree -> {labels : string vector, matrix : Tensor.f64}
 ```
 
 `patristicMatrix t` computes the full symmetric pairwise patristic distance matrix over `leafNames t`.
@@ -351,7 +351,7 @@ val patristicMatrix : tree -> {labels : string vector, matrix : LinAlg.mat}
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-patristicmatrix.labels"></a>`labels` | `string vector` |  |
-| <a name="fld-patristicmatrix.matrix"></a>`matrix` | `LinAlg.mat` |  |
+| <a name="fld-patristicmatrix.matrix"></a>`matrix` | `Tensor.f64` |  |
 
 ### <a name="val-rerootoutgroup"></a>`rerootOutgroup`
 

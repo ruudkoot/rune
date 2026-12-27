@@ -12,6 +12,7 @@ struct
     | Triangular
     | Bartlett
     | Hann
+    | Povey
     | Hamming
     | Blackman
     | BlackmanHarris
@@ -113,64 +114,23 @@ struct
     else if z < ~700.0 then 1.0
     else 1.0 / (Math.exp z + 1.0)
 
-  fun besselI0eLarge (ax : real) : real =
-    let
-      val inv8x = 1.0 / (8.0 * ax)
-      fun asymp (k, term, sum, prev) =
-        if k > 40 then sum
-        else
-          let
-            val odd = Real.fromInt (2 * k - 1)
-            val term' = term * odd * odd * inv8x / Real.fromInt k
-            val sum' = sum + term'
-          in
-            if term' <= 1.0e~16 * sum' then sum'
-            else if k > 2 andalso term' > prev then sum
-            else asymp (k + 1, term', sum', term')
-          end
-      val s = asymp (1, 1.0, 1.0, 1.0)
-    in
-      s / Math.sqrt (twoPi * ax)
-    end
-
   fun besselI0Ratio (arg : real, beta : real) : real =
     let
       val aArg = Real.abs arg
       val aBeta = Real.abs beta
+      val diff = aArg - aBeta
     in
-      if aBeta < 700.0 then
+      if aBeta < 700.0 andalso aArg < 700.0 then
         Special.besselI0 arg / Special.besselI0 beta
-      else if aArg < 20.0 then
-        let
-          val diff = ~aBeta
-        in
-          if diff < ~745.0 then 0.0
-          else (Special.besselI0 arg / besselI0eLarge aBeta) * Math.exp diff
-        end
+      else if diff < ~745.0 then
+        0.0
+      else if diff > 709.0 then
+        Real.posInf
       else
-        let
-          val diff = aArg - aBeta
-        in
-          if diff < ~745.0 then 0.0
-          else (besselI0eLarge aArg / besselI0eLarge aBeta) * Math.exp diff
-        end
+        (Special.besselIe (0.0, aArg) / Special.besselIe (0.0, aBeta)) * Math.exp diff
     end
 
-  fun neumaierSum (n : int, f : int -> real) : real =
-    let
-      fun loop (i, s, c) =
-        if i >= n then s + c
-        else
-          let
-            val x = f i
-            val t = s + x
-            val c' = if Real.abs s >= Real.abs x then c + ((s - t) + x) else c + ((x - t) + s)
-          in
-            loop (i + 1, t, c')
-          end
-    in
-      loop (0, 0.0, 0.0)
-    end
+  val neumaierSum = FftUtil.neumaierSum
 
   (* ---- Window Generation ---- *)
 
@@ -594,6 +554,13 @@ struct
                     else 2.0 - 2.0 * Real.fromInt i / mMinus1)
                 end
             | Hann => generalCosineWindow (n, mExt, [0.5, 0.5])
+            | Povey =>
+                let val mMinus1 = Real.fromInt (mExt - 1)
+                in
+                  makeVec (n, fn i =>
+                    let val h = 0.5 - 0.5 * Math.cos (twoPi * Real.fromInt i / mMinus1)
+                    in if h <= 0.0 then 0.0 else Math.pow (h, 0.85) end)
+                end
             | Hamming => generalCosineWindow (n, mExt, [0.54, 0.46])
             | Blackman => generalCosineWindow (n, mExt, [0.42, 0.5, 0.08])
             | BlackmanHarris => generalCosineWindow (n, mExt, [0.35875, 0.48829, 0.14128, 0.01168])
@@ -907,29 +874,6 @@ struct
         end
     end
 
-  fun sortArrayInPlace (arr : RealArray.array) : unit =
-    let
-      val n = RealArray.length arr
-      fun insert (i, key) =
-        let
-          fun shift j =
-            if j < 0 then RealArray.update (arr, 0, key)
-            else
-              let val x = RealArray.sub (arr, j)
-              in
-                if x > key then (RealArray.update (arr, j + 1, x); shift (j - 1))
-                else RealArray.update (arr, j + 1, key)
-              end
-        in
-          shift (i - 1)
-        end
-      fun loop i =
-        if i >= n then ()
-        else (insert (i, RealArray.sub (arr, i)); loop (i + 1))
-    in
-      loop 1
-    end
-
   fun checkCola {window = w : Tensor.f64, nperseg : int, noverlap : int, tol : real} : bool =
     let
       val ctx = "SpectralWindow.checkCola"
@@ -963,11 +907,11 @@ struct
              accum (i + 1)
           end
       val () = accum 0
-      val sorted = RealArray.tabulate (step, fn i => RealArray.sub (binsums, i))
-      val () = sortArrayInPlace sorted
+      val sorted = Array.tabulate (step, fn i => RealArray.sub (binsums, i))
+      val () = ArraySort.sortInPlace Real.compare sorted
       val med =
-        if step mod 2 = 1 then RealArray.sub (sorted, step div 2)
-        else 0.5 * (RealArray.sub (sorted, step div 2 - 1) + RealArray.sub (sorted, step div 2))
+        if step mod 2 = 1 then Array.sub (sorted, step div 2)
+        else 0.5 * (Array.sub (sorted, step div 2 - 1) + Array.sub (sorted, step div 2))
       fun maxDev (i, mx) =
         if i >= step then mx
         else maxDev (i + 1, Real.max (mx, Real.abs (RealArray.sub (binsums, i) - med)))

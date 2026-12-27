@@ -1,0 +1,46 @@
+(* Pure Standard ML '97 bioinformatics file-format codecs, BGZF/Tabix/CSI/BAI/CRAI
+   indexing, CRAM entropy codecs, PhyloXML, and pretty formatters over `lib/bio`
+   (docs/plans/lib/bio.md, docs/plans/lib/lib-refactor4.md). Rune-only (AGENTS.md). *)
+requires binary collections unicode checksum digest compress io pretty json xml bio end
+exports (signature BIO_BGZF, structure BioBgzf,
+         signature BIO_INDEX, structure BioIndex,
+         signature BIO_FASTA, structure BioFasta,
+         signature BIO_FASTQ, structure BioFastq,
+         signature BIO_BED, structure BioBed,
+         signature BIO_GFF, structure BioGff,
+         signature BIO_BIGWIG, structure BioBigWig,
+         signature BIO_GENBANK, structure BioGenBank,
+         signature BIO_SAM, structure BioSam,
+         signature BIO_BAM, structure BioBam,
+         signature BIO_CRAM, structure BioCram,
+         signature BIO_VCF, structure BioVcf,
+         signature BIO_BCF, structure BioBcf,
+         signature BIO_PAF, structure BioPaf,
+         signature BIO_GFA, structure BioGfa,
+         signature BIO_PHYLO_XML, structure BioPhyloXml,
+         signature BIO_PRETTY, structure BioPretty)
+annotate "demand" in
+  bio_bgzf_sig.sml        bio_bgzf.sml
+  bio_index_sig.sml       bio_index.sml
+  bio_fasta_sig.sml       bio_fasta.sml
+  bio_fastq_sig.sml       bio_fastq.sml
+  bio_bed_sig.sml         bio_bed.sml
+  bio_gff_sig.sml         bio_gff.sml
+  bio_bigwig_sig.sml      bio_bigwig.sml
+  bio_genbank_sig.sml     bio_genbank.sml
+  bio_sam_sig.sml         bio_sam.sml
+  bio_bam_sig.sml         bio_bam.sml
+  cram_varint.sml
+  cram_rans4x8.sml
+  cram_rans16.sml
+  cram_arith.sml
+  cram_fqzcomp.sml
+  cram_tok3.sml
+  bio_cram_sig.sml        bio_cram.sml
+  bio_vcf_sig.sml         bio_vcf.sml
+  bio_bcf_sig.sml         bio_bcf.sml
+  bio_paf_sig.sml         bio_paf.sml
+  bio_gfa_sig.sml         bio_gfa.sml
+  bio_phylo_xml_sig.sml   bio_phylo_xml.sml
+  bio_pretty_sig.sml      bio_pretty.sml
+end

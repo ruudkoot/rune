@@ -1,6 +1,6 @@
 # signature SPARSE_PLOT_THEME
 
-[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_PLOT_THEME**
+[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_PLOT_THEME**
 
 |  |  |
 | --- | --- |
@@ -23,6 +23,8 @@ structure SparsePlotTheme :> SPARSE_PLOT_THEME
 
 Visual themes for sparse matrix spy plots, fill-in comparisons, Krylov
 convergence traces, eigenvalue spectra, and AMG hierarchy diagnostics.
+
+**Equivalents** Matplotlib `rcParams` / Seaborn themes; [`PlotTheme`](../../plot/str/PlotTheme.md).
 
 ## Interface
 

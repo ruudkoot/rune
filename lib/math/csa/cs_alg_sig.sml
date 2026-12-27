@@ -3,7 +3,7 @@
    isomorphisms, Eichler orders, residue reductions (`algmodpr`), and full
    order/lattice arithmetic (`alglat*`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `alginit`, `algdegree`, `algdisc`, `algaut`, `algb`,
    `algbasis`, `alginvbasis`, `algrelmultable`, `algalgtobasis`,

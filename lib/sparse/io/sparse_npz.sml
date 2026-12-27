@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure ST = SparseTensor
@@ -40,11 +41,11 @@ struct
           val prefix = case entry of SOME e => "npz (" ^ e ^ "): " | NONE => "npz: "
         in
           case kind of
-            Zip.OutputLimitExceeded => E.SparseError {code = E.LimitExceeded, message = prefix ^ message}
-          | Zip.RatioLimitExceeded => E.SparseError {code = E.LimitExceeded, message = prefix ^ message}
-          | Zip.EntryLimitExceeded => E.SparseError {code = E.LimitExceeded, message = prefix ^ message}
-          | Zip.CodecLimitExceeded => E.SparseError {code = E.LimitExceeded, message = prefix ^ message}
-          | _ => E.SparseError {code = E.InvalidFormat, message = prefix ^ message}
+            Zip.OutputLimitExceeded => E.Error {code = E.LimitExceeded, message = prefix ^ message}
+          | Zip.RatioLimitExceeded => E.Error {code = E.LimitExceeded, message = prefix ^ message}
+          | Zip.EntryLimitExceeded => E.Error {code = E.LimitExceeded, message = prefix ^ message}
+          | Zip.CodecLimitExceeded => E.Error {code = E.LimitExceeded, message = prefix ^ message}
+          | _ => E.Error {code = E.InvalidFormat, message = prefix ^ message}
         end
     | mapZipError ex = ex
 
@@ -61,11 +62,11 @@ struct
             | TensorError.NonFiniteInput => E.NonFiniteInput
             | _ => E.InvalidFormat
         in
-          E.SparseError {code = sparseCode, message = message}
+          E.Error {code = sparseCode, message = message}
         end
     | mapTensorError ex = ex
 
-  fun toTensorLimitsWithMax (lim : E.limits) (maxElems : IntInf.int) : TensorError.limits =
+  fun toTensorLimitsWithMax (lim : L.t) (maxElems : IntInf.int) : TensorError.limits =
     {
       maxRank = Int.max (3, #maxTensorRank lim),
       maxElements = maxElems,
@@ -76,19 +77,19 @@ struct
       maxLapackIter = 1000
     }
 
-  fun dataLimits (lim : E.limits) : TensorError.limits =
+  fun dataLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.fromInt (#maxNnz lim))
 
-  fun ptrLimits (lim : E.limits) : TensorError.limits =
+  fun ptrLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.+ (IntInf.fromInt (#maxDim lim), IntInf.fromInt 1))
 
-  fun coordsLimits (lim : E.limits) : TensorError.limits =
+  fun coordsLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.* (IntInf.fromInt (#maxTensorRank lim), IntInf.fromInt (#maxNnz lim)))
 
-  fun metaLimits (lim : E.limits) : TensorError.limits =
+  fun metaLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.fromInt 64)
 
-  fun makeZipReadOpts (lim : E.limits) : Zip.read_options =
+  fun makeZipReadOpts (lim : L.t) : Zip.read_options =
     let
       val base = Zip.defaultReadOptions
       val baseLim = #limits base
@@ -150,12 +151,12 @@ struct
     let
       val n = Word8Vector.length bytes
       val () =
-        if n < 10 then E.fail E.InvalidFormat "npy: buffer shorter than 10-byte preamble"
+        if n < 10 then E.fail (E.InvalidFormat, "npy: buffer shorter than 10-byte preamble")
         else ()
       fun chkM (_, []) = ()
         | chkM (i, b :: bs) =
             if Word8Vector.sub (bytes, i) = b then chkM (i + 1, bs)
-            else E.fail E.InvalidFormat "npy: invalid magic header"
+            else E.fail (E.InvalidFormat, "npy: invalid magic header")
       val () = chkM (0, npyMagic)
       val maj = Word8.toInt (Word8Vector.sub (bytes, 6))
       val min = Word8.toInt (Word8Vector.sub (bytes, 7))
@@ -163,20 +164,20 @@ struct
         case (maj, min) of
           (1, 0) => (10, IntInf.fromInt (Binary.getU16LE (bytes, 8)))
         | (2, 0) =>
-            if n < 12 then E.fail E.InvalidFormat "npy: truncated v2 header"
+            if n < 12 then E.fail (E.InvalidFormat, "npy: truncated v2 header")
             else (12, Word32.toLargeInt (Binary.getU32LE (bytes, 8)))
         | (3, 0) =>
-            if n < 12 then E.fail E.InvalidFormat "npy: truncated v3 header"
+            if n < 12 then E.fail (E.InvalidFormat, "npy: truncated v3 header")
             else (12, Word32.toLargeInt (Binary.getU32LE (bytes, 8)))
-        | _ => E.fail E.InvalidFormat "npy: unsupported format version"
+        | _ => E.fail (E.InvalidFormat, "npy: unsupported format version")
       val () =
         if IntInf.<= (hdrLenInf, IntInf.fromInt 0) orelse IntInf.> (hdrLenInf, IntInf.fromInt 65536) then
-          E.fail E.InvalidFormat "npy: invalid header length"
+          E.fail (E.InvalidFormat, "npy: invalid header length")
         else ()
       val hdrLen = IntInf.toInt hdrLenInf
       val () =
         if n < preLen + hdrLen then
-          E.fail E.InvalidFormat "npy: truncated header length"
+          E.fail (E.InvalidFormat, "npy: truncated header length")
         else ()
     in
       (preLen, hdrLen)
@@ -189,13 +190,13 @@ struct
       fun parseQuoted i =
         let val j = skipWs i
         in
-          if j >= n then E.fail E.InvalidFormat "format.npy: expected quoted string"
+          if j >= n then E.fail (E.InvalidFormat, "format.npy: expected quoted string")
           else
             let
               val q = String.sub (hdrStr, j)
-              val () = if q = #"'" orelse q = #"\"" then () else E.fail E.InvalidFormat "format.npy: expected quote"
+              val () = if q = #"'" orelse q = #"\"" then () else E.fail (E.InvalidFormat, "format.npy: expected quote")
               fun loop (k, acc) =
-                if k >= n then E.fail E.InvalidFormat "format.npy: unterminated string"
+                if k >= n then E.fail (E.InvalidFormat, "format.npy: unterminated string")
                 else
                   let val c = String.sub (hdrStr, k)
                   in
@@ -211,13 +212,13 @@ struct
         let val j = skipWs i
         in
           if j < n andalso String.sub (hdrStr, j) = ch then j + 1
-          else E.fail E.InvalidFormat ("format.npy: expected '" ^ String.str ch ^ "'")
+          else E.fail (E.InvalidFormat, ("format.npy: expected '" ^ String.str ch ^ "'"))
         end
       fun parseTuple i =
         let
           val j = expectChar (i, #"(")
           fun findEnd k =
-            if k >= n then E.fail E.InvalidFormat "format.npy: unterminated shape tuple"
+            if k >= n then E.fail (E.InvalidFormat, "format.npy: unterminated shape tuple")
             else if String.sub (hdrStr, k) = #")" then k
             else findEnd (k + 1)
           val k = findEnd j
@@ -229,7 +230,7 @@ struct
         in
           if j + 4 <= n andalso String.substring (hdrStr, j, 4) = "True" then ("True", j + 4)
           else if j + 5 <= n andalso String.substring (hdrStr, j, 5) = "False" then ("False", j + 5)
-          else E.fail E.InvalidFormat "format.npy: expected bool"
+          else E.fail (E.InvalidFormat, "format.npy: expected bool")
         end
       val p0 = expectChar (0, #"{")
       fun loop (pos, descrO, fortO, shpO) =
@@ -252,18 +253,18 @@ struct
                   "descr" => (SOME v, fortO, shpO)
                 | "fortran_order" => (descrO, SOME v, shpO)
                 | "shape" => (descrO, fortO, SOME v)
-                | _ => E.fail E.InvalidFormat ("format.npy: unexpected key '" ^ k ^ "'")
+                | _ => E.fail (E.InvalidFormat, ("format.npy: unexpected key '" ^ k ^ "'"))
               val p5 = skipWs p4
             in
               if p5 < n andalso String.sub (hdrStr, p5) = #"," then loop (p5 + 1, d', f', s')
               else if p5 < n andalso String.sub (hdrStr, p5) = #"}" then (d', f', s')
-              else E.fail E.InvalidFormat "format.npy: expected ',' or '}'"
+              else E.fail (E.InvalidFormat, "format.npy: expected ',' or '}'")
             end
         end
     in
       case loop (p0, NONE, NONE, NONE) of
         (SOME d, SOME f, SOME s) => (d, f, s)
-      | _ => E.fail E.InvalidFormat "format.npy: missing required header keys"
+      | _ => E.fail (E.InvalidFormat, "format.npy: missing required header keys")
     end
 
   fun decodeFormatNpy (bytes : Word8Vector.vector) : string =
@@ -273,12 +274,12 @@ struct
       val (descr, _, shpStr) = parseFormatStringDict hdrStr
       val count =
         if shpStr = "" orelse shpStr = "1," then 1
-        else E.fail E.InvalidFormat ("format.npy: expected scalar or (1,) shape, got (" ^ shpStr ^ ")")
+        else E.fail (E.InvalidFormat, ("format.npy: expected scalar or (1,) shape, got (" ^ shpStr ^ ")"))
       val _ = count
       val dataOff = preLen + hdrLen
       val dataLen = Word8Vector.length bytes - dataOff
       val dn = String.size descr
-      val () = if dn < 2 then E.fail E.InvalidFormat ("format.npy: invalid descr '" ^ descr ^ "'") else ()
+      val () = if dn < 2 then E.fail (E.InvalidFormat, ("format.npy: invalid descr '" ^ descr ^ "'")) else ()
       val (endian, kindAndLen) =
         case String.sub (descr, 0) of
           #"|" => (#"|", String.extract (descr, 1, NONE))
@@ -288,13 +289,13 @@ struct
         | _ => (#"|", descr)
       val () =
         if String.size kindAndLen < 2 then
-          E.fail E.InvalidFormat ("format.npy: invalid string dtype '" ^ descr ^ "'")
+          E.fail (E.InvalidFormat, ("format.npy: invalid string dtype '" ^ descr ^ "'"))
         else ()
       val kindCh = String.sub (kindAndLen, 0)
       val charCnt =
         case Int.fromString (String.extract (kindAndLen, 1, NONE)) of
-          SOME k => if k >= 0 andalso k <= 1024 then k else E.fail E.InvalidFormat "format.npy: invalid string length"
-        | NONE => E.fail E.InvalidFormat ("format.npy: invalid string dtype '" ^ descr ^ "'")
+          SOME k => if k >= 0 andalso k <= 1024 then k else E.fail (E.InvalidFormat, "format.npy: invalid string length")
+        | NONE => E.fail (E.InvalidFormat, ("format.npy: invalid string dtype '" ^ descr ^ "'"))
       fun stripNuls cs =
         let
           fun drop [] = []
@@ -306,7 +307,7 @@ struct
     in
       case kindCh of
         #"S" =>
-          if dataLen < charCnt then E.fail E.InvalidFormat "format.npy: truncated |S payload"
+          if dataLen < charCnt then E.fail (E.InvalidFormat, "format.npy: truncated |S payload")
           else
             let
               val bs = List.tabulate (charCnt, fn i => Word8Vector.sub (bytes, dataOff + i))
@@ -314,7 +315,7 @@ struct
               stripNuls bs
             end
       | #"U" =>
-          if dataLen < 4 * charCnt then E.fail E.InvalidFormat "format.npy: truncated U payload"
+          if dataLen < 4 * charCnt then E.fail (E.InvalidFormat, "format.npy: truncated U payload")
           else
             let
               fun readU32 i =
@@ -331,13 +332,13 @@ struct
                   in
                     if cp = 0 then List.rev acc
                     else if cp > 127 then
-                      E.fail E.InvalidFormat "format.npy: non-ASCII format string"
+                      E.fail (E.InvalidFormat, "format.npy: non-ASCII format string")
                     else collect (i + 1, Char.chr cp :: acc)
                   end
             in
               String.implode (collect (0, []))
             end
-      | _ => E.fail E.InvalidFormat ("format.npy: expected string dtype |S or <U, got '" ^ descr ^ "'")
+      | _ => E.fail (E.InvalidFormat, ("format.npy: expected string dtype |S or <U, got '" ^ descr ^ "'"))
     end
 
   fun encodeFormatNpy (fmt : string) : Word8Vector.vector =
@@ -367,15 +368,15 @@ struct
   fun findEntryExn (arch : Zip.archive) (name : string) : Zip.entry =
     case Zip.find (arch, name) of
       SOME e => e
-    | NONE => E.fail E.InvalidFormat ("npz: missing required entry '" ^ name ^ "'")
+    | NONE => E.fail (E.InvalidFormat, ("npz: missing required entry '" ^ name ^ "'"))
 
-  fun readSmallEntry (lim : E.limits) (arch : Zip.archive) (name : string) : Word8Vector.vector =
+  fun readSmallEntry (lim : L.t) (arch : Zip.archive) (name : string) : Word8Vector.vector =
     let
       val e = findEntryExn arch name
       val cap = IntInf.min (maxMetaEntryBytes, #maxFormatBytes lim)
       val () =
         if IntInf.> (#uncompressedSize e, cap) then
-          E.fail E.LimitExceeded ("npz: metadata entry '" ^ name ^ "' exceeds byte limit")
+          E.fail (E.LimitExceeded, ("npz: metadata entry '" ^ name ^ "' exceeds byte limit"))
         else ()
     in
       Zip.readEntry (arch, e)
@@ -435,12 +436,12 @@ struct
         handle ex => raise mapTensorError ex
       val () =
         if DT.rank dyn <> 1 then
-          E.fail E.InvalidFormat ("npz: '" ^ label ^ "' must be 1-D integer array")
+          E.fail (E.InvalidFormat, ("npz: '" ^ label ^ "' must be 1-D integer array"))
         else ()
       val dtId = DT.dtypeId dyn
       val () =
         if D.isInt dtId then ()
-        else E.fail E.InvalidFormat ("npz: '" ^ label ^ "' must have integer dtype, got " ^ D.idName dtId)
+        else E.fail (E.InvalidFormat, ("npz: '" ^ label ^ "' must have integer dtype, got " ^ D.idName dtId))
       val tInf =
         DT.unpackExn D.intInf (DT.cast D.IntInf dyn)
         handle ex => raise mapTensorError ex
@@ -448,9 +449,9 @@ struct
     in
       Vector.map (fn x =>
         if IntInf.< (x, minIntInf) then
-          E.fail E.InvalidFormat ("npz: '" ^ label ^ "' value " ^ IntInf.toString x ^ " below supported integer range")
+          E.fail (E.InvalidFormat, ("npz: '" ^ label ^ "' value " ^ IntInf.toString x ^ " below supported integer range"))
         else if IntInf.> (x, maxAllow) orelse IntInf.> (x, maxIntInf) then
-          E.fail E.LimitExceeded ("npz: '" ^ label ^ "' value " ^ IntInf.toString x ^ " exceeds limit")
+          E.fail (E.LimitExceeded, ("npz: '" ^ label ^ "' value " ^ IntInf.toString x ^ " exceeds limit"))
         else IntInf.toInt x) vInf
     end
 
@@ -462,11 +463,11 @@ struct
       val (r, c) =
         case DT.shape dyn of
           [a, b] => (a, b)
-        | _ => E.fail E.InvalidFormat ("npz: '" ^ label ^ "' must be 2-D integer array")
+        | _ => E.fail (E.InvalidFormat, ("npz: '" ^ label ^ "' must be 2-D integer array"))
       val dtId = DT.dtypeId dyn
       val () =
         if D.isInt dtId then ()
-        else E.fail E.InvalidFormat ("npz: '" ^ label ^ "' must have integer dtype, got " ^ D.idName dtId)
+        else E.fail (E.InvalidFormat, ("npz: '" ^ label ^ "' must have integer dtype, got " ^ D.idName dtId))
       val tInf =
         DT.unpackExn D.intInf (DT.cast D.IntInf dyn)
         handle ex => raise mapTensorError ex
@@ -474,29 +475,29 @@ struct
       val v =
         Vector.map (fn x =>
           if IntInf.< (x, IntInf.fromInt 0) then
-            E.fail E.IndexOutOfBounds ("npz: negative coordinate in '" ^ label ^ "'")
+            E.fail (E.IndexOutOfBounds, ("npz: negative coordinate in '" ^ label ^ "'"))
           else if IntInf.> (x, maxAllow) orelse IntInf.> (x, maxIntInf) then
-            E.fail E.LimitExceeded ("npz: '" ^ label ^ "' value exceeds limit")
+            E.fail (E.LimitExceeded, ("npz: '" ^ label ^ "' value exceeds limit"))
           else IntInf.toInt x) vInf
     in
       (r, c, v)
     end
 
-  fun decodeShape (lim : E.limits) (arch : Zip.archive) : int list =
+  fun decodeShape (lim : L.t) (arch : Zip.archive) : int list =
     let
       val bytes = readSmallEntry lim arch "shape.npy"
       val v = decodeInt1D (metaLimits lim) (IntInf.fromInt (#maxDim lim)) bytes "shape.npy"
       val shp = Vector.foldr (op ::) [] v
     in
       List.app (fn d =>
-        if d < 0 then E.fail E.InvalidFormat ("npz: negative dimension " ^ Int.toString d ^ " in shape.npy")
+        if d < 0 then E.fail (E.InvalidFormat, ("npz: negative dimension " ^ Int.toString d ^ " in shape.npy"))
         else ()) shp;
       shp
     end
 
   (* ---- Public `inspectHeader` ---- *)
 
-  fun inspectHeader (lim : E.limits) (bytes : Word8Vector.vector) : header =
+  fun inspectHeader (lim : L.t) (bytes : Word8Vector.vector) : header =
     let
       val dlim = dataLimits lim
       val plim = ptrLimits lim
@@ -519,21 +520,21 @@ struct
                   val _ = inspectEntryNpyHeader plim arch (findEntryExn arch "indptr.npy")
                   val _ = inspectEntryNpyHeader dlim arch (findEntryExn arch "indices.npy")
                 in
-                  case dataShp of [n] => n | _ => E.fail E.InvalidFormat "npz: csr data.npy must be 1-D"
+                  case dataShp of [n] => n | _ => E.fail (E.InvalidFormat, "npz: csr data.npy must be 1-D")
                 end
             | "csc" =>
                 let
                   val _ = inspectEntryNpyHeader plim arch (findEntryExn arch "indptr.npy")
                   val _ = inspectEntryNpyHeader dlim arch (findEntryExn arch "indices.npy")
                 in
-                  case dataShp of [n] => n | _ => E.fail E.InvalidFormat "npz: csc data.npy must be 1-D"
+                  case dataShp of [n] => n | _ => E.fail (E.InvalidFormat, "npz: csc data.npy must be 1-D")
                 end
             | "coo" =>
                 let
                   val _ = inspectEntryNpyHeader dlim arch (findEntryExn arch "row.npy")
                   val _ = inspectEntryNpyHeader dlim arch (findEntryExn arch "col.npy")
                 in
-                  case dataShp of [n] => n | _ => E.fail E.InvalidFormat "npz: coo data.npy must be 1-D"
+                  case dataShp of [n] => n | _ => E.fail (E.InvalidFormat, "npz: coo data.npy must be 1-D")
                 end
             | "bsr" =>
                 let
@@ -546,10 +547,10 @@ struct
                         val prod = IntInf.* (IntInf.fromInt nb, IntInf.* (IntInf.fromInt br, IntInf.fromInt bc))
                       in
                         if IntInf.> (prod, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (prod, maxIntInf) then
-                          E.fail E.LimitExceeded "npz: BSR nnz exceeds maxNnz"
+                          E.fail (E.LimitExceeded, "npz: BSR nnz exceeds maxNnz")
                         else IntInf.toInt prod
                       end
-                  | _ => E.fail E.InvalidFormat "npz: bsr data.npy must be 3-D [nblocks, br, bc]"
+                  | _ => E.fail (E.InvalidFormat, "npz: bsr data.npy must be 3-D [nblocks, br, bc]")
                 end
             | "dia" =>
                 let
@@ -561,28 +562,28 @@ struct
                         val prod = IntInf.* (IntInf.fromInt nd, IntInf.fromInt l)
                       in
                         if IntInf.> (prod, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (prod, maxIntInf) then
-                          E.fail E.LimitExceeded "npz: DIA data size exceeds maxNnz"
+                          E.fail (E.LimitExceeded, "npz: DIA data size exceeds maxNnz")
                         else IntInf.toInt prod
                       end
-                  | _ => E.fail E.InvalidFormat "npz: dia data.npy must be 2-D [numDiags, L]"
+                  | _ => E.fail (E.InvalidFormat, "npz: dia data.npy must be 2-D [numDiags, L]")
                 end
             | "sparse_tensor_coo" =>
                 let
                   val _ = inspectEntryNpyHeader clim arch (findEntryExn arch "coords.npy")
                 in
-                  case dataShp of [n] => n | _ => E.fail E.InvalidFormat "npz: sparse_tensor_coo data.npy must be 1-D"
+                  case dataShp of [n] => n | _ => E.fail (E.InvalidFormat, "npz: sparse_tensor_coo data.npy must be 1-D")
                 end
             | "sparse_tensor_csf" =>
                 let
                   val _ = inspectEntryNpyHeader clim arch (findEntryExn arch "coords.npy")
                   val _ = inspectEntryNpyHeader mlim arch (findEntryExn arch "mode_order.npy")
                 in
-                  case dataShp of [n] => n | _ => E.fail E.InvalidFormat "npz: sparse_tensor_csf data.npy must be 1-D"
+                  case dataShp of [n] => n | _ => E.fail (E.InvalidFormat, "npz: sparse_tensor_csf data.npy must be 1-D")
                 end
-            | other => E.fail E.InvalidFormat ("npz: unsupported sparse format '" ^ other ^ "'")
+            | other => E.fail (E.InvalidFormat, ("npz: unsupported sparse format '" ^ other ^ "'"))
           val () =
             if nnzEst > #maxNnz lim then
-              E.fail E.LimitExceeded ("npz: nnz " ^ Int.toString nnzEst ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+              E.fail (E.LimitExceeded, ("npz: nnz " ^ Int.toString nnzEst ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
             else ()
         in
           {
@@ -599,20 +600,20 @@ struct
 
   (* ---- Decode Helpers ---- *)
 
-  fun readEntryBytesChecked (lim : E.limits) (arch : Zip.archive) (name : string) : Word8Vector.vector =
+  fun readEntryBytesChecked (lim : L.t) (arch : Zip.archive) (name : string) : Word8Vector.vector =
     let
       val e = findEntryExn arch name
       val cap = #maxFormatBytes lim
       val () =
         if IntInf.> (#uncompressedSize e, cap) then
-          E.fail E.LimitExceeded ("npz: entry '" ^ name ^ "' uncompressed size exceeds maxFormatBytes")
+          E.fail (E.LimitExceeded, ("npz: entry '" ^ name ^ "' uncompressed size exceeds maxFormatBytes"))
         else ()
     in
       Zip.readEntry (arch, e)
       handle ex => raise mapZipError ex
     end
 
-  fun decodeSparseFromArchive (lim : E.limits) (arch : Zip.archive) : DS.t =
+  fun decodeSparseFromArchive (lim : L.t) (arch : Zip.archive) : DS.t =
     let
       val dlim = dataLimits lim
       val plim = ptrLimits lim
@@ -621,7 +622,7 @@ struct
       val (nrows, ncols) =
         case shp of
           [r, c] => (r, c)
-        | _ => E.fail E.DimensionMismatch ("npz: 2-D sparse matrix requires 2-element shape, got rank " ^ Int.toString (List.length shp))
+        | _ => E.fail (E.DimensionMismatch, ("npz: 2-D sparse matrix requires 2-element shape, got rank " ^ Int.toString (List.length shp)))
       val dataEntry = findEntryExn arch "data.npy"
       val _ = inspectEntryNpyHeader dlim arch dataEntry
       val dataBytes = readEntryBytesChecked lim arch "data.npy"
@@ -638,7 +639,7 @@ struct
               val rp = decodeInt1D plim (IntInf.fromInt (#maxNnz lim)) indptrBytes "indptr.npy"
               val ci = decodeInt1D dlim (IntInf.fromInt (#maxDim lim)) indicesBytes "indices.npy"
               val () =
-                if T.rank dataTen <> 1 then E.fail E.InvalidFormat "npz: csr data.npy must be 1-D"
+                if T.rank dataTen <> 1 then E.fail (E.InvalidFormat, "npz: csr data.npy must be 1-D")
                 else ()
             in
               DS.pack (M.fromCsrWithLimits lim dt {
@@ -652,7 +653,7 @@ struct
               val cp = decodeInt1D plim (IntInf.fromInt (#maxNnz lim)) indptrBytes "indptr.npy"
               val ri = decodeInt1D dlim (IntInf.fromInt (#maxDim lim)) indicesBytes "indices.npy"
               val () =
-                if T.rank dataTen <> 1 then E.fail E.InvalidFormat "npz: csc data.npy must be 1-D"
+                if T.rank dataTen <> 1 then E.fail (E.InvalidFormat, "npz: csc data.npy must be 1-D")
                 else ()
             in
               DS.pack (M.fromCscWithLimits lim dt {
@@ -666,7 +667,7 @@ struct
               val ri = decodeInt1D dlim (IntInf.fromInt (#maxDim lim)) rowBytes "row.npy"
               val ci = decodeInt1D dlim (IntInf.fromInt (#maxDim lim)) colBytes "col.npy"
               val () =
-                if T.rank dataTen <> 1 then E.fail E.InvalidFormat "npz: coo data.npy must be 1-D"
+                if T.rank dataTen <> 1 then E.fail (E.InvalidFormat, "npz: coo data.npy must be 1-D")
                 else ()
             in
               DS.pack (M.fromCooWithLimits lim dt {
@@ -682,7 +683,7 @@ struct
               val (_, br, bc) =
                 case T.shape dataTen of
                   [nb, rB, cB] => (nb, rB, cB)
-                | _ => E.fail E.InvalidFormat "npz: bsr data.npy must have shape [nblocks, br, bc]"
+                | _ => E.fail (E.InvalidFormat, "npz: bsr data.npy must have shape [nblocks, br, bc]")
             in
               DS.pack (M.fromBsrWithLimits lim dt {
                 rows = nrows, cols = ncols, blockShape = (br, bc),
@@ -695,14 +696,14 @@ struct
               val offs = decodeInt1D dlim (IntInf.fromInt (#maxDim lim)) offBytes "offsets.npy"
               val () =
                 if T.size dataTen > #maxNnz lim then
-                  E.fail E.LimitExceeded "npz: DIA data size exceeds maxNnz"
+                  E.fail (E.LimitExceeded, "npz: DIA data size exceeds maxNnz")
                 else ()
             in
               DS.pack (M.fromDia dt {
                 rows = nrows, cols = ncols, offsets = offs, diags = dataTen
               })
             end
-        | other => E.fail E.InvalidFormat ("npz: unsupported 2-D sparse format '" ^ other ^ "'")
+        | other => E.fail (E.InvalidFormat, ("npz: unsupported 2-D sparse format '" ^ other ^ "'"))
     in
       case dataDyn of
         DT.F64 t => buildTyped D.f64 t
@@ -720,10 +721,10 @@ struct
       | DT.U16 t => buildTyped D.u16 t
       | DT.U8 t => buildTyped D.u8 t
       | DT.Bool t => buildTyped D.bool t
-      | _ => E.fail E.InvalidDtype "npz: unsupported scalar dtype in data.npy"
+      | _ => E.fail (E.InvalidDtype, "npz: unsupported scalar dtype in data.npy")
     end
 
-  fun decode (lim : E.limits) (bytes : Word8Vector.vector) : DS.t =
+  fun decode (lim : L.t) (bytes : Word8Vector.vector) : DS.t =
     let
       val arch =
         Zip.openBytesWith (makeZipReadOpts lim) bytes
@@ -733,7 +734,7 @@ struct
       handle ex => (Zip.close arch handle _ => (); raise ex)
     end
 
-  fun readFile (lim : E.limits) (path : string) : DS.t =
+  fun readFile (lim : L.t) (path : string) : DS.t =
     let
       val arch =
         Zip.openFileWith (makeZipReadOpts lim) path
@@ -765,9 +766,9 @@ struct
       val dtId = D.id dt
       val () =
         case dtId of
-          D.IntInf => E.fail E.InvalidDtype "npz: IntInf sparse matrices cannot be encoded in .npz"
-        | D.Rational => E.fail E.InvalidDtype "npz: Rational sparse matrices cannot be encoded in .npz"
-        | D.Boxed _ => E.fail E.InvalidDtype "npz: boxed sparse matrices cannot be encoded in .npz"
+          D.IntInf => E.fail (E.InvalidDtype, "npz: IntInf sparse matrices cannot be encoded in .npz")
+        | D.Rational => E.fail (E.InvalidDtype, "npz: Rational sparse matrices cannot be encoded in .npz")
+        | D.Boxed _ => E.fail (E.InvalidDtype, "npz: boxed sparse matrices cannot be encoded in .npz")
         | _ => ()
       val aUse =
         case M.format a of
@@ -814,7 +815,7 @@ struct
             ("indices.npy", encArr (intVecToI32OrI64Dyn (M.blockIdx aUse))),
             ("data.npy", encArr (DT.pack (M.blocks aUse)))
           ]
-      | M.Bsc _ => E.fail E.InvalidFormat "internal BSC should have been converted to CSC"
+      | M.Bsc _ => E.fail (E.InvalidFormat, "internal BSC should have been converted to CSC")
       | M.Dia =>
           [
             ("format.npy", encodeFormatNpy "dia"),
@@ -841,9 +842,9 @@ struct
     | DS.U16 a => encodeTyped a
     | DS.U8 a => encodeTyped a
     | DS.Bool a => encodeTyped a
-    | DS.IntInf _ => E.fail E.InvalidDtype "npz: IntInf sparse matrices cannot be encoded in .npz"
-    | DS.Rational _ => E.fail E.InvalidDtype "npz: Rational sparse matrices cannot be encoded in .npz"
-    | DS.Boxed _ => E.fail E.InvalidDtype "npz: boxed sparse matrices cannot be encoded in .npz"
+    | DS.IntInf _ => E.fail (E.InvalidDtype, "npz: IntInf sparse matrices cannot be encoded in .npz")
+    | DS.Rational _ => E.fail (E.InvalidDtype, "npz: Rational sparse matrices cannot be encoded in .npz")
+    | DS.Boxed _ => E.fail (E.InvalidDtype, "npz: boxed sparse matrices cannot be encoded in .npz")
 
   fun mkSpecs (items : (string * Word8Vector.vector) list) : Zip.entry_spec list =
     List.map (fn (nm, data) => {header = Zip.makeEntryHeader nm, data = data}) items
@@ -864,9 +865,9 @@ struct
       val dtId = D.id dt
       val () =
         case dtId of
-          D.IntInf => E.fail E.InvalidDtype "npz: IntInf sparse tensors cannot be encoded in .npz"
-        | D.Rational => E.fail E.InvalidDtype "npz: Rational sparse tensors cannot be encoded in .npz"
-        | D.Boxed _ => E.fail E.InvalidDtype "npz: boxed sparse tensors cannot be encoded in .npz"
+          D.IntInf => E.fail (E.InvalidDtype, "npz: IntInf sparse tensors cannot be encoded in .npz")
+        | D.Rational => E.fail (E.InvalidDtype, "npz: Rational sparse tensors cannot be encoded in .npz")
+        | D.Boxed _ => E.fail (E.InvalidDtype, "npz: boxed sparse tensors cannot be encoded in .npz")
         | _ => ()
       val shp = ST.shape t
       val rk = ST.rank t
@@ -910,7 +911,7 @@ struct
       handle ex => raise mapZipError ex
     end
 
-  fun decodeTensor (lim : E.limits) (dt : 'a D.dtype) (bytes : Word8Vector.vector) : 'a ST.t =
+  fun decodeTensor (lim : L.t) (dt : 'a D.dtype) (bytes : Word8Vector.vector) : 'a ST.t =
     let
       val dlim = dataLimits lim
       val clim = coordsLimits lim
@@ -925,8 +926,8 @@ struct
           val rk = List.length shp
           val () =
             if rk > #maxTensorRank lim then
-              E.fail E.LimitExceeded
-                ("npz: tensor rank " ^ Int.toString rk ^ " exceeds maxTensorRank " ^ Int.toString (#maxTensorRank lim))
+              E.fail (E.LimitExceeded,
+                ("npz: tensor rank " ^ Int.toString rk ^ " exceeds maxTensorRank " ^ Int.toString (#maxTensorRank lim)))
             else ()
           val coordsEntry = findEntryExn arch "coords.npy"
           val _ = inspectEntryNpyHeader clim arch coordsEntry
@@ -936,10 +937,10 @@ struct
           val (cRows, cCols, cFlat) = decodeInt2D clim (IntInf.fromInt (#maxDim lim)) coordsBytes "coords.npy"
           val () =
             if cRows <> rk then
-              E.fail E.DimensionMismatch
-                ("npz: coords.npy row count " ^ Int.toString cRows ^ " <> rank " ^ Int.toString rk)
+              E.fail (E.DimensionMismatch,
+                ("npz: coords.npy row count " ^ Int.toString cRows ^ " <> rank " ^ Int.toString rk))
             else if cCols > #maxNnz lim then
-              E.fail E.LimitExceeded "npz: tensor nnz exceeds maxNnz"
+              E.fail (E.LimitExceeded, "npz: tensor nnz exceeds maxNnz")
             else ()
           val coordVecs = List.tabulate (rk, fn ax =>
             Vector.tabulate (cCols, fn i => Vector.sub (cFlat, ax * cCols + i)))
@@ -949,7 +950,7 @@ struct
             handle ex => raise mapTensorError ex
           val () =
             if T.rank dataTen <> 1 orelse T.size dataTen <> cCols then
-              E.fail E.DimensionMismatch "npz: tensor data.npy length does not match coords.npy"
+              E.fail (E.DimensionMismatch, "npz: tensor data.npy length does not match coords.npy")
             else ()
           val coo = ST.fromCoordsWithLimits lim dt {
             shape = shp,
@@ -967,7 +968,7 @@ struct
               in
                 ST.toCsf modeOrder coo
               end
-          | other => E.fail E.InvalidFormat ("npz: expected sparse_tensor_coo/csf, got '" ^ other ^ "'")
+          | other => E.fail (E.InvalidFormat, ("npz: expected sparse_tensor_coo/csf, got '" ^ other ^ "'"))
         end
     in
       (work () before Zip.close arch)

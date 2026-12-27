@@ -6,6 +6,7 @@
 structure TensorDtypeTests =
 struct
   structure E = TensorError
+  structure L = TensorLimits
   structure D = TensorDtype
   structure F16 = D.Float16
   structure BF16 = D.BFloat16
@@ -47,6 +48,10 @@ struct
         in
           Expect.eq (fn s => s) ("format " ^ cname, "[" ^ cname ^ "] " ^ msg, fn () => formatted);
           Expect.raises ("fail raises " ^ cname,
+            fn E.Error {code, message} => code = c andalso message = msg
+             | _ => false,
+            fn () => E.fail (c, msg));
+          Expect.raises ("TensorError alias matches " ^ cname,
             fn E.TensorError {code, message} => code = c andalso message = msg
              | _ => false,
             fn () => E.fail (c, msg))
@@ -58,7 +63,37 @@ struct
         andalso #maxHeaderBytes lim > 0
         andalso #maxEntries lim > 0
         andalso #maxEinsumOperands lim > 0
-        andalso #maxLapackIter lim > 0)
+        andalso #maxLapackIter lim > 0);
+      let
+        val dLim = L.default
+        val sLim = L.strict
+        val uLim = L.unlimited
+        val badLims : L.t list = [
+          {maxRank = 0, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 0, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt ~1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 0, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = ~2, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 0, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = ~1}
+        ]
+      in
+        L.validate dLim;
+        L.validate sLim;
+        L.validate uLim;
+        check ("TensorLimits ordering unlimited >= default >= strict > 0",
+          #maxRank uLim >= #maxRank dLim andalso #maxRank dLim >= #maxRank sLim andalso #maxRank sLim > 0
+          andalso IntInf.>= (#maxElements uLim, #maxElements dLim)
+          andalso IntInf.>= (#maxElements dLim, #maxElements sLim)
+          andalso IntInf.> (#maxElements sLim, IntInf.fromInt 0)
+          andalso IntInf.>= (#maxBytes uLim, #maxBytes dLim)
+          andalso IntInf.>= (#maxBytes dLim, #maxBytes sLim)
+          andalso IntInf.> (#maxBytes sLim, IntInf.fromInt 0));
+        List.app (fn bl =>
+          Expect.raises ("TensorLimits.validate rejects non-positive",
+            fn E.Error {code = E.LimitExceeded, ...} => true | _ => false,
+            fn () => L.validate bl)) badLims
+      end
     end
 
   fun testFloat16Exhaustive () =
@@ -420,7 +455,7 @@ struct
         toString = Int.toString
       }
     in
-      D.field (tag, {
+      D.exactField (tag, {
         ring = rops,
         div = fn (a, b) => norm (a * inv b),
         inv = inv,
@@ -433,6 +468,17 @@ struct
     let
       val gfA = mkGf7 "GF(7)"
       val gfB = mkGf7 "GF(7)"
+      val approxField = D.field ("ApproxBall", {
+        ring = {
+          zero = 0.0, one = 1.0,
+          add = Real.+, sub = Real.-, mul = Real.*, neg = Real.~,
+          eq = Real.==, toString = Real.toString
+        },
+        div = Real./,
+        inv = fn x => 1.0 / x,
+        isZero = fn x => Real.== (x, 0.0),
+        abs = SOME Real.abs
+      })
       val ring1 = D.ring ("Z/5Z", {
         zero = 0, one = 1,
         add = fn (a, b) => (a + b) mod 5,
@@ -442,8 +488,23 @@ struct
         eq = fn (a, b) => (a mod 5) = (b mod 5),
         toString = Int.toString
       })
+      val exactRing1 = D.exactRing ("Z/5Z-exact", {
+        zero = 0, one = 1,
+        add = fn (a, b) => (a + b) mod 5,
+        sub = fn (a, b) => (a - b + 5) mod 5,
+        mul = fn (a, b) => (a * b) mod 5,
+        neg = fn a => (5 - (a mod 5)) mod 5,
+        eq = fn (a, b) => (a mod 5) = (b mod 5),
+        toString = Int.toString
+      })
       val box1 = D.boxed {
-        name = "TagOnly", zero = "nil",
+        name = "TagOnly", zero = "nil", exact = false,
+        ring = NONE, field = NONE,
+        ord = SOME {compare = String.compare, eq = op=, toString = fn s => s},
+        toString = fn s => s
+      }
+      val boxExact = D.boxed {
+        name = "ExactTag", zero = "nil", exact = true,
         ring = NONE, field = NONE,
         ord = SOME {compare = String.compare, eq = op=, toString = fn s => s},
         toString = fn s => s
@@ -455,7 +516,17 @@ struct
     in
       check ("Boxed id distinct across separate field() calls", idA <> idB);
       check ("Boxed id distinct across ring/boxed", idA <> idR andalso idR <> idBox);
-      check ("Boxed isExact and not isUnboxed",
+      check ("isExact respects built-in exacts and boxed exact flag (B26)",
+        D.isExact D.IntInf
+        andalso D.isExact D.Rational
+        andalso D.isExact idA
+        andalso D.isExact (D.id exactRing1)
+        andalso D.isExact (D.id boxExact)
+        andalso not (D.isExact D.F64)
+        andalso not (D.isExact (D.id approxField))
+        andalso not (D.isExact idR)
+        andalso not (D.isExact idBox));
+      check ("Boxed exactField isExact and not isUnboxed",
         D.isExact idA andalso not (D.isUnboxed idA) andalso D.itemSize idA = NONE);
       check ("Boxed promoteId same vs different",
         D.promoteId (idA, idA) = SOME idA

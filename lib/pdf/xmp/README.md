@@ -1,4 +1,4 @@
-# lib/pdf/xmp
+# PDF XMP Metadata
 
 <!-- Area: Graphics -->
 

@@ -1,0 +1,321 @@
+{
+ "signatures": {
+  "HEALPIX": {
+   "doc": "Complete Gorski et al. (2005) HEALPix spherical pixelization (`RING` and\n`NESTED` up to `Nside = 2^29` in exact 64-bit integer arithmetic), region\nqueries, bilinear interpolation, FITS HEALPix map I/O, and pure-SML\nSpherical Harmonic Transforms (`map2alm`, `alm2map`, `anafast`, `smoothMap`,\n`synfast`).\n\n",
+   "page": "sig/HEALPIX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ordering",
+     "spec": "datatype ordering = Ring | Nested",
+     "doc": "HEALPix pixel numbering scheme.\n\n",
+     "page": "sig/HEALPIX.md#type-ordering"
+    },
+    {
+     "kind": "type",
+     "name": "pix",
+     "spec": "type pix = Word64.word",
+     "doc": "Exact 64-bit HEALPix pixel index (`0 <= ipix < 12 * nside^2`, valid up to `order = 29`, `nside = 536870912`).\n\n",
+     "page": "sig/HEALPIX.md#type-pix"
+    },
+    {
+     "kind": "type",
+     "name": "uniq",
+     "spec": "type uniq = Word64.word",
+     "doc": "HEALPix UNIQ index encoding `(order, nestPix)` as `4 * 4^order + nestPix` (IVOA MOC standard).\n\n",
+     "page": "sig/HEALPIX.md#type-uniq"
+    },
+    {
+     "kind": "datatype",
+     "name": "grade_mode",
+     "spec": "datatype grade_mode =\n    GradeMean\n  | GradeSum",
+     "doc": "Resolution-combining rule for `udGrade`.\n\n",
+     "page": "sig/HEALPIX.md#type-grade_mode"
+    },
+    {
+     "kind": "val",
+     "name": "unseen",
+     "spec": "val unseen : real",
+     "doc": "Sentinel value for unseen pixels in HEALPix maps (`-1.6375e30`).\n\n",
+     "page": "sig/HEALPIX.md#val-unseen"
+    },
+    {
+     "kind": "val",
+     "name": "maxOrder",
+     "spec": "val maxOrder : int",
+     "doc": "Maximum supported HEALPix order (`29`, `nside = 2^29`).\n\n",
+     "page": "sig/HEALPIX.md#val-maxorder"
+    },
+    {
+     "kind": "val",
+     "name": "orderToNside",
+     "spec": "val orderToNside : int -> Int64.int",
+     "doc": "`orderToNside order` returns `2^order` for `0 <= order <= 29`.\n\n",
+     "page": "sig/HEALPIX.md#val-ordertonside"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToOrder",
+     "spec": "val nsideToOrder : Int64.int -> int option",
+     "doc": "`nsideToOrder nside` returns `SOME order` iff `nside` is a power of two in `[1 .. 2^29]`.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetoorder"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToNpix",
+     "spec": "val nsideToNpix : Int64.int -> Word64.word",
+     "doc": "`nsideToNpix nside` returns `12 * nside^2` as a `Word64.word`.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetonpix"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToPixAreaSr",
+     "spec": "val nsideToPixAreaSr : Int64.int -> real",
+     "doc": "`nsideToPixAreaSr nside` returns the exact equal-area pixel solid angle `4*pi / (12 * nside^2)` in steradians.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetopixareasr"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToResolutionRad",
+     "spec": "val nsideToResolutionRad : Int64.int -> real",
+     "doc": "`nsideToResolutionRad nside` returns the characteristic angular pixel width `sqrt(pixelArea)` in radians.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetoresolutionrad"
+    },
+    {
+     "kind": "val",
+     "name": "ang2pix",
+     "spec": "val ang2pix : ordering * Int64.int -> {theta : real, phi : real} -> pix",
+     "doc": "`ang2pix (ord, nside) {theta, phi}` maps colatitude `theta in [0, pi]` and longitude `phi` (radians) to pixel index.\n\n",
+     "page": "sig/HEALPIX.md#val-ang2pix"
+    },
+    {
+     "kind": "val",
+     "name": "pix2ang",
+     "spec": "val pix2ang : ordering * Int64.int -> pix -> {theta : real, phi : real}",
+     "doc": "`pix2ang (ord, nside) p` returns pixel center `{theta, phi}` in radians.\n\n",
+     "page": "sig/HEALPIX.md#val-pix2ang"
+    },
+    {
+     "kind": "val",
+     "name": "lonLat2pix",
+     "spec": "val lonLat2pix : ordering * Int64.int -> {lon : AstroConst.angle, lat : AstroConst.angle} -> pix",
+     "doc": "`lonLat2pix (ord, nside) {lon, lat}` maps astronomical `(lon, lat)` angles directly to pixel index.\n\n",
+     "page": "sig/HEALPIX.md#val-lonlat2pix"
+    },
+    {
+     "kind": "val",
+     "name": "pix2lonLat",
+     "spec": "val pix2lonLat : ordering * Int64.int -> pix -> {lon : AstroConst.angle, lat : AstroConst.angle}",
+     "doc": "`pix2lonLat (ord, nside) p` returns astronomical pixel center `{lon, lat}`.\n\n",
+     "page": "sig/HEALPIX.md#val-pix2lonlat"
+    },
+    {
+     "kind": "val",
+     "name": "vec2pix",
+     "spec": "val vec2pix : ordering * Int64.int -> AstroConst.vec3 -> pix",
+     "doc": "`vec2pix (ord, nside) v` maps 3D Cartesian direction `v` directly to pixel index.\n\n",
+     "page": "sig/HEALPIX.md#val-vec2pix"
+    },
+    {
+     "kind": "val",
+     "name": "pix2vec",
+     "spec": "val pix2vec : ordering * Int64.int -> pix -> AstroConst.vec3",
+     "doc": "`pix2vec (ord, nside) p` returns the unit 3D Cartesian vector at the center of pixel `p`.\n\n",
+     "page": "sig/HEALPIX.md#val-pix2vec"
+    },
+    {
+     "kind": "val",
+     "name": "nest2ring",
+     "spec": "val nest2ring : Int64.int -> pix -> pix",
+     "doc": "`nest2ring nside p` converts a `Nested` pixel index to `Ring` (requires power-of-two `nside`).\n\n",
+     "page": "sig/HEALPIX.md#val-nest2ring"
+    },
+    {
+     "kind": "val",
+     "name": "ring2nest",
+     "spec": "val ring2nest : Int64.int -> pix -> pix",
+     "doc": "`ring2nest nside p` converts a `Ring` pixel index to `Nested` (requires power-of-two `nside`).\n\n",
+     "page": "sig/HEALPIX.md#val-ring2nest"
+    },
+    {
+     "kind": "val",
+     "name": "toUniq",
+     "spec": "val toUniq : int * pix -> uniq",
+     "doc": "`toUniq (order, nestPix)` encodes `(order, nestPix)` as an IVOA UNIQ integer.\n\n",
+     "page": "sig/HEALPIX.md#val-touniq"
+    },
+    {
+     "kind": "val",
+     "name": "fromUniq",
+     "spec": "val fromUniq : uniq -> int * pix",
+     "doc": "`fromUniq u` decodes an IVOA UNIQ integer into `(order, nestPix)`.\n\n",
+     "page": "sig/HEALPIX.md#val-fromuniq"
+    },
+    {
+     "kind": "val",
+     "name": "neighbors",
+     "spec": "val neighbors : ordering * Int64.int -> pix -> pix option vector",
+     "doc": "`neighbors (ord, nside) p` returns the 8 compass neighbors `[SW, W, NW, N, NE, E, SE, S]` (`NONE` where only 7 exist at polar/equatorial corners).\n\n",
+     "page": "sig/HEALPIX.md#val-neighbors"
+    },
+    {
+     "kind": "val",
+     "name": "boundaries",
+     "spec": "val boundaries : ordering * Int64.int -> {pix : pix, step : int} -> AstroConst.vec3 vector",
+     "doc": "`boundaries (ord, nside) {pix, step}` returns `4 * step` unit vectors tracing the boundary of pixel `pix`.\n\n",
+     "page": "sig/HEALPIX.md#val-boundaries"
+    },
+    {
+     "kind": "val",
+     "name": "getInterpWeights",
+     "spec": "val getInterpWeights : ordering * Int64.int -> {theta : real, phi : real} -> (pix * real) vector",
+     "doc": "`getInterpWeights (ord, nside) {theta, phi}` returns the 4 surrounding pixel indices and bilinear interpolation weights summing to `1.0`.\n\n",
+     "page": "sig/HEALPIX.md#val-getinterpweights"
+    },
+    {
+     "kind": "val",
+     "name": "interpolate",
+     "spec": "val interpolate : ordering * Int64.int * real vector -> {theta : real, phi : real} -> real",
+     "doc": "`interpolate (ord, nside, map) {theta, phi}` evaluates bilinear interpolation of `map` at `(theta, phi)`.\n\n",
+     "page": "sig/HEALPIX.md#val-interpolate"
+    },
+    {
+     "kind": "val",
+     "name": "queryDisc",
+     "spec": "val queryDisc : ordering * Int64.int -> {center : AstroConst.vec3, radiusRad : real, inclusive : bool} -> pix vector",
+     "doc": "`queryDisc (ord, nside) {center, radiusRad, inclusive}` returns all pixels whose centers (or overlap if `inclusive`) lie within `radiusRad` of unit vector `center`.\n\n",
+     "page": "sig/HEALPIX.md#val-querydisc"
+    },
+    {
+     "kind": "val",
+     "name": "queryPolygon",
+     "spec": "val queryPolygon : ordering * Int64.int -> {vertices : AstroConst.vec3 vector, inclusive : bool} -> pix vector",
+     "doc": "`queryPolygon (ord, nside) {vertices, inclusive}` returns all pixels inside the convex spherical polygon `vertices`.\n\n",
+     "page": "sig/HEALPIX.md#val-querypolygon"
+    },
+    {
+     "kind": "val",
+     "name": "queryStrip",
+     "spec": "val queryStrip : ordering * Int64.int -> {theta1 : real, theta2 : real, inclusive : bool} -> pix vector",
+     "doc": "`queryStrip (ord, nside) {theta1, theta2, inclusive}` returns all pixels in colatitude band `[theta1, theta2]`.\n\n",
+     "page": "sig/HEALPIX.md#val-querystrip"
+    },
+    {
+     "kind": "val",
+     "name": "udGrade",
+     "spec": "val udGrade : {\n  fromOrd : ordering,\n  fromNside : Int64.int,\n  toOrd : ordering,\n  toNside : Int64.int,\n  mode : grade_mode\n} -> real vector -> real vector",
+     "doc": "`udGrade {fromOrd, fromNside, toOrd, toNside, mode} map` upgrades or downgrades resolution and ordering of `map`.\n\n",
+     "page": "sig/HEALPIX.md#val-udgrade"
+    },
+    {
+     "kind": "type",
+     "name": "fits_map",
+     "spec": "type fits_map = {\n  ordering : ordering,\n  nside : Int64.int,\n  coordsys : string option,\n  columns : (string * real vector) list\n}",
+     "doc": "Parsed FITS HEALPix map HDU containing one or more columns (e.g. intensity `I` or Stokes `I, Q, U`).\n\n",
+     "page": "sig/HEALPIX.md#type-fits_map"
+    },
+    {
+     "kind": "val",
+     "name": "readFitsMap",
+     "spec": "val readFitsMap : Fits.hdu -> fits_map",
+     "doc": "`readFitsMap hdu` decodes a standard FITS HEALPix `BINTABLE` HDU (`IMPLICIT` or `EXPLICIT` indexing).\n\n",
+     "page": "sig/HEALPIX.md#val-readfitsmap"
+    },
+    {
+     "kind": "val",
+     "name": "writeFitsMap",
+     "spec": "val writeFitsMap : fits_map -> Fits.hdu",
+     "doc": "`writeFitsMap m` encodes `m` as a standard FITS HEALPix `BINTABLE` HDU with `PIXTYPE=HEALPIX`, `ORDERING`, `NSIDE`, `COORDSYS`.\n\n",
+     "page": "sig/HEALPIX.md#val-writefitsmap"
+    },
+    {
+     "kind": "type",
+     "name": "alm",
+     "spec": "type alm",
+     "doc": "Spherical harmonic coefficients `a_{l,m}` (`0 <= m <= l <= lmax`, triangular packed for real-valued scalar maps).\n\n",
+     "page": "sig/HEALPIX.md#type-alm"
+    },
+    {
+     "kind": "val",
+     "name": "almLmax",
+     "spec": "val almLmax : alm -> int",
+     "doc": "`almLmax a` returns the band-limit `lmax` of `a`.\n\n",
+     "page": "sig/HEALPIX.md#val-almlmax"
+    },
+    {
+     "kind": "val",
+     "name": "almGet",
+     "spec": "val almGet : alm * int * int -> Complex.t",
+     "doc": "`almGet (a, l, m)` reads complex harmonic coefficient `a_{l,m}` (`0 <= m <= l <= lmax`).\n\n",
+     "page": "sig/HEALPIX.md#val-almget"
+    },
+    {
+     "kind": "val",
+     "name": "almFromFn",
+     "spec": "val almFromFn : {lmax : int} -> (int * int -> Complex.t) -> alm",
+     "doc": "`almFromFn {lmax} f` builds `alm` by evaluating `f (l, m)` for `0 <= m <= l <= lmax`.\n\n",
+     "page": "sig/HEALPIX.md#val-almfromfn"
+    },
+    {
+     "kind": "val",
+     "name": "map2alm",
+     "spec": "val map2alm : {nside : Int64.int, lmax : int, iter : int} -> real vector -> alm",
+     "doc": "`map2alm {nside, lmax, iter} ringMap` computes spherical harmonic coefficients `a_{l,m}` of a `Ring`\\-ordered scalar map.\n\nUses isolatitude 1D real FFT and associated Legendre recurrences (`iter` Jacobi refinement passes).\n\n",
+     "page": "sig/HEALPIX.md#val-map2alm"
+    },
+    {
+     "kind": "val",
+     "name": "alm2map",
+     "spec": "val alm2map : {nside : Int64.int} -> alm -> real vector",
+     "doc": "`alm2map {nside} a` synthesizes a `Ring`\\-ordered HEALPix scalar map from `a`.\n\n",
+     "page": "sig/HEALPIX.md#val-alm2map"
+    },
+    {
+     "kind": "val",
+     "name": "alm2cl",
+     "spec": "val alm2cl : alm -> real vector",
+     "doc": "`alm2cl a` computes the auto angular power spectrum `C_l = (1 / (2l+1)) * sum_{m=-l}^l |a_{l,m}|^2` for `l = 0..lmax`.\n\n",
+     "page": "sig/HEALPIX.md#val-alm2cl"
+    },
+    {
+     "kind": "val",
+     "name": "alm2clCross",
+     "spec": "val alm2clCross : alm * alm -> real vector",
+     "doc": "`alm2clCross (a, b)` computes the cross angular power spectrum `C_l^{AB}` between `a` and `b`.\n\n",
+     "page": "sig/HEALPIX.md#val-alm2clcross"
+    },
+    {
+     "kind": "val",
+     "name": "anafast",
+     "spec": "val anafast : {nside : Int64.int, lmax : int, iter : int} -> real vector -> real vector",
+     "doc": "`anafast {nside, lmax, iter} ringMap` computes `C_l` directly from a `Ring`\\-ordered map.\n\n",
+     "page": "sig/HEALPIX.md#val-anafast"
+    },
+    {
+     "kind": "val",
+     "name": "smoothAlm",
+     "spec": "val smoothAlm : {fwhmRad : real} -> alm -> alm",
+     "doc": "`smoothAlm {fwhmRad} a` multiplies each `a_{l,m}` by the Gaussian beam window `exp(-0.5 * l*(l+1) * sigma^2)`.\n\n",
+     "page": "sig/HEALPIX.md#val-smoothalm"
+    },
+    {
+     "kind": "val",
+     "name": "smoothMap",
+     "spec": "val smoothMap : {nside : Int64.int, lmax : int, fwhmRad : real, iter : int} -> real vector -> real vector",
+     "doc": "`smoothMap {nside, lmax, fwhmRad, iter} ringMap` applies Gaussian beam smoothing on the sphere.\n\n",
+     "page": "sig/HEALPIX.md#val-smoothmap"
+    },
+    {
+     "kind": "val",
+     "name": "synfast",
+     "spec": "val synfast : {nside : Int64.int, cl : real vector, fwhmRadOpt : real option} -> Random.gen -> real vector * Random.gen",
+     "doc": "`synfast {nside, cl, fwhmRadOpt} rng` synthesizes an isotropic Gaussian random sky realization from power spectrum `cl` using `lib/random`.\n\n",
+     "page": "sig/HEALPIX.md#val-synfast"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Healpix": "HEALPIX"
+ }
+}

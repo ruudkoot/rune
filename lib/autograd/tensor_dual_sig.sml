@@ -1,10 +1,10 @@
 (* Forward-mode dual tensors pairing primal and tangent `'a Tensor.t` values
    for exact Jacobian-vector products (`jvp`) and forward-mode Jacobians (`jacfwd`).
 
-   External equivalents: JAX jax.jvp / jax.jacfwd / custom_jvp,
-   PyTorch torch.func.jvp / torch.func.jacfwd.
+   Equivalents: JAX `jax.jvp` / `jax.jacfwd` / `custom_jvp`,
+   PyTorch `torch.func.jvp` / `torch.func.jacfwd`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR_DUAL =
 sig
   (* Forward-mode dual tensor pairing primal and tangent tensors of element type `'a`. *)

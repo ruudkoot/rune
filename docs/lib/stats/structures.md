@@ -32,7 +32,6 @@ the signature names and no others.
 | [`StateSpace`](str/StateSpace.md) | :> | [`STATE_SPACE`](sig/STATE_SPACE.md) |  |  | [lib/stats/state\_space.sml](../../../lib/stats/state_space.sml) |
 | [`StatsDataset`](str/StatsDataset.md) | :> | [`STATS_DATASET`](sig/STATS_DATASET.md) |  |  | [lib/stats/stats\_dataset.sml](../../../lib/stats/stats_dataset.sml) |
 | [`StatsDist`](str/StatsDist.md) | :> | [`STATS_DIST`](sig/STATS_DIST.md) |  |  | [lib/stats/stats\_dist.sml](../../../lib/stats/stats_dist.sml) |
-| [`StatsError`](str/StatsError.md) | :> | [`STATS_ERROR`](sig/STATS_ERROR.md) |  |  | [lib/stats/stats\_error.sml](../../../lib/stats/stats_error.sml) |
 | [`StatsFormula`](str/StatsFormula.md) | :> | [`STATS_FORMULA`](sig/STATS_FORMULA.md) |  |  | [lib/stats/stats\_formula.sml](../../../lib/stats/stats_formula.sml) |
 | [`StatsPretty`](str/StatsPretty.md) | :> | [`STATS_PRETTY`](sig/STATS_PRETTY.md) |  |  | [lib/stats/stats\_pretty.sml](../../../lib/stats/stats_pretty.sml) |
 | [`StatsRepl`](str/StatsRepl.md) | :> | [`STATS_REPL`](sig/STATS_REPL.md) |  |  | [lib/stats/stats\_repl.sml](../../../lib/stats/stats_repl.sml) |

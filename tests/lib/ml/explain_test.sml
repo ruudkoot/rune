@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlExplain (permutationImportance, partialDependence1d/2d,
    exact TreeSHAP for DecisionTreeRegressor, RandomForest, HistGbdt with NaN
    and categorical splits, TreeSHAP interactions, LinearSHAP, KernelSHAP,

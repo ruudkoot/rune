@@ -1,12 +1,12 @@
 # signature MONTE_CARLO
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MONTE_CARLO**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **MONTE_CARLO**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 20 of 20 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/finance/monte\_carlo\_sig.sml](../../../../lib/finance/monte_carlo_sig.sml) |
 
@@ -26,6 +26,8 @@ Correlated multi-currency, multi-asset Monte Carlo engine: Hull-White
 FX diffusion, Equity GBM / Local-Vol / Andersen QE Heston, Cox credit
 defaults, counter-based CRN ([`Random.hash`](../../random/sig/RANDOM.md#val-hash)), antithetic variates, and
 Longstaff-Schwartz (`LSM`) backward QR regression.
+
+**Equivalents** QuantLib `MonteCarloModel` / `PathGenerator`; OpenGamma Strata `MonteCarloMarketData`.
 
 ## Interface
 
@@ -74,10 +76,21 @@ sig
     <a href="#fld-buildtimegrid.requireddates">requiredDates</a> : CivilDate.t vector,
     <a href="#fld-buildtimegrid.maxstepsperyear">maxStepsPerYear</a> : int
   } -&gt; CivilDate.t vector
+  val <a href="#val-buildtimegridwithlimits">buildTimeGridWithLimits</a> : FinanceLimits.t -&gt; {
+    <a href="#fld-buildtimegridwithlimits.asof">asOf</a> : CivilDate.t,
+    <a href="#fld-buildtimegridwithlimits.horizon">horizon</a> : CivilDate.t,
+    <a href="#fld-buildtimegridwithlimits.requireddates">requiredDates</a> : CivilDate.t vector,
+    <a href="#fld-buildtimegridwithlimits.maxstepsperyear">maxStepsPerYear</a> : int
+  } -&gt; CivilDate.t vector
   val <a href="#val-simulate">simulate</a> : config -&gt; {
     <a href="#fld-simulate.market">market</a> : Market.t,
     <a href="#fld-simulate.dependencies">dependencies</a> : Money.market_id_set,
     <a href="#fld-simulate.dates">dates</a> : CivilDate.t vector
+  } -&gt; scenario_cube
+  val <a href="#val-simulatewithlimits">simulateWithLimits</a> : FinanceLimits.t -&gt; config -&gt; {
+    <a href="#fld-simulatewithlimits.market">market</a> : Market.t,
+    <a href="#fld-simulatewithlimits.dependencies">dependencies</a> : Money.market_id_set,
+    <a href="#fld-simulatewithlimits.dates">dates</a> : CivilDate.t vector
   } -&gt; scenario_cube
   val <a href="#val-cubedates">cubeDates</a> : scenario_cube -&gt; CivilDate.t vector
   val <a href="#val-cubepaths">cubePaths</a> : scenario_cube -&gt; int
@@ -113,6 +126,12 @@ sig
     <a href="#fld-pricecontract.fixings">fixings</a> : Market.fixings,
     <a href="#fld-pricecontract.reportingcurrency">reportingCurrency</a> : Money.currency,
     <a href="#fld-pricecontract.contract">contract</a> : Contract.t
+  } -&gt; mc_estimate
+  val <a href="#val-pricecontractwithlimits">priceContractWithLimits</a> : FinanceLimits.t -&gt; config -&gt; {
+    <a href="#fld-pricecontractwithlimits.market">market</a> : Market.t,
+    <a href="#fld-pricecontractwithlimits.fixings">fixings</a> : Market.fixings,
+    <a href="#fld-pricecontractwithlimits.reportingcurrency">reportingCurrency</a> : Money.currency,
+    <a href="#fld-pricecontractwithlimits.contract">contract</a> : Contract.t
   } -&gt; mc_estimate
   val <a href="#val-exposurepathscontract">exposurePathsContract</a> : {
     <a href="#fld-exposurepathscontract.cube">cube</a> : scenario_cube,
@@ -278,7 +297,7 @@ val buildTimeGrid : {
 
 Includes all `#requiredDates spec` and subdivides long gaps according to `#maxStepsPerYear spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#horizon spec < #asOf spec` or `#maxStepsPerYear spec < 1`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#horizon spec < #asOf spec` or `#maxStepsPerYear spec < 1`.
 
 **Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val d1 = CivilDate.fromYmd {year = 2027, month = 1, day = 1} val g = buildTimeGrid {asOf = d0, horizon = d1, requiredDates = Vector.fromList [d1], maxStepsPerYear = 4} in Vector.length g >= 5 andalso Vector.sub (g, 0) = d0 end`
 
@@ -288,6 +307,28 @@ Includes all `#requiredDates spec` and subdivides long gaps according to `#maxSt
 | <a name="fld-buildtimegrid.horizon"></a>`horizon` | `CivilDate.t` |  |
 | <a name="fld-buildtimegrid.requireddates"></a>`requiredDates` | `CivilDate.t vector` |  |
 | <a name="fld-buildtimegrid.maxstepsperyear"></a>`maxStepsPerYear` | `int` |  |
+
+### <a name="val-buildtimegridwithlimits"></a>`buildTimeGridWithLimits`
+
+```sml
+val buildTimeGridWithLimits : FinanceLimits.t -> {
+  asOf : CivilDate.t,
+  horizon : CivilDate.t,
+  requiredDates : CivilDate.t vector,
+  maxStepsPerYear : int
+} -> CivilDate.t vector
+```
+
+`buildTimeGridWithLimits lim spec` builds a simulation date grid enforcing explicit resource bounds `lim`.
+
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `lim` is invalid, `#horizon spec < #asOf spec`, or `#maxGridDates lim` is exceeded.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-buildtimegridwithlimits.asof"></a>`asOf` | `CivilDate.t` |  |
+| <a name="fld-buildtimegridwithlimits.horizon"></a>`horizon` | `CivilDate.t` |  |
+| <a name="fld-buildtimegridwithlimits.requireddates"></a>`requiredDates` | `CivilDate.t vector` |  |
+| <a name="fld-buildtimegridwithlimits.maxstepsperyear"></a>`maxStepsPerYear` | `int` |  |
 
 ### <a name="val-simulate"></a>`simulate`
 
@@ -301,13 +342,33 @@ val simulate : config -> {
 
 `simulate cfg spec` generates a correlated joint [`scenario_cube`](#type-scenario_cube) covering all factors in `#dependencies spec` across `#dates spec` using counter-based `CRN` draws.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if cell count exceeds [`maxScenarioCells`](#val-maxscenariocells) or model parameters are invalid.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if cell count exceeds [`maxScenarioCells`](#val-maxscenariocells) or model parameters are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-simulate.market"></a>`market` | `Market.t` |  |
 | <a name="fld-simulate.dependencies"></a>`dependencies` | `Money.market_id_set` |  |
 | <a name="fld-simulate.dates"></a>`dates` | `CivilDate.t vector` |  |
+
+### <a name="val-simulatewithlimits"></a>`simulateWithLimits`
+
+```sml
+val simulateWithLimits : FinanceLimits.t -> config -> {
+  market : Market.t,
+  dependencies : Money.market_id_set,
+  dates : CivilDate.t vector
+} -> scenario_cube
+```
+
+`simulateWithLimits lim cfg spec` generates a correlated joint [`scenario_cube`](#type-scenario_cube) enforcing `lim`.
+
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `lim` is invalid, `#numPaths cfg > #maxPaths lim`, or cell count exceeds `#maxScenarioCells lim`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-simulatewithlimits.market"></a>`market` | `Market.t` |  |
+| <a name="fld-simulatewithlimits.dependencies"></a>`dependencies` | `Money.market_id_set` |  |
+| <a name="fld-simulatewithlimits.dates"></a>`dates` | `CivilDate.t vector` |  |
 
 ### <a name="val-cubedates"></a>`cubeDates`
 
@@ -438,6 +499,28 @@ val priceContract : config -> {
 | <a name="fld-pricecontract.fixings"></a>`fixings` | `Market.fixings` |  |
 | <a name="fld-pricecontract.reportingcurrency"></a>`reportingCurrency` | `Money.currency` |  |
 | <a name="fld-pricecontract.contract"></a>`contract` | `Contract.t` |  |
+
+### <a name="val-pricecontractwithlimits"></a>`priceContractWithLimits`
+
+```sml
+val priceContractWithLimits : FinanceLimits.t -> config -> {
+  market : Market.t,
+  fixings : Market.fixings,
+  reportingCurrency : Money.currency,
+  contract : Contract.t
+} -> mc_estimate
+```
+
+`priceContractWithLimits lim cfg env` prices [`Contract.t`](../sig/CONTRACT.md#type-t) under `cfg` while enforcing explicit [`FinanceLimits.t`](../sig/FINANCE_LIMITS.md#type-t) ceilings `lim`.
+
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `lim` is invalid or any cap in `lim` is exceeded.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-pricecontractwithlimits.market"></a>`market` | `Market.t` |  |
+| <a name="fld-pricecontractwithlimits.fixings"></a>`fixings` | `Market.fixings` |  |
+| <a name="fld-pricecontractwithlimits.reportingcurrency"></a>`reportingCurrency` | `Money.currency` |  |
+| <a name="fld-pricecontractwithlimits.contract"></a>`contract` | `Contract.t` |  |
 
 ### <a name="val-exposurepathscontract"></a>`exposurePathsContract`
 

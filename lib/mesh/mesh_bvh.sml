@@ -207,6 +207,7 @@ struct
 
   fun buildWithLimits (limits : MeshLimits.limits) (mode : build_mode) (m : Mesh.t) : t =
     let
+      val () = MeshLimits.validate limits
       val triCount = Mesh.triangleCount m
       val maxDepth = #maxBvhDepth limits
       val () = MeshLimits.checkTriangles (limits, triCount)

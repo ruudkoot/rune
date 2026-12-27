@@ -1,13 +1,13 @@
-(* Atomic HuggingFace `.safetensors` + JSON training checkpoint persistence
-   for `ParamTree.t` parameters and structured training state.
+(* Atomic `TensorBundle` (`"RNN1"` JSON + `.safetensors`) training checkpoint
+   persistence for `ParamTree.t` parameters and structured training state.
 
-   External equivalents: safetensors.torch.save_file + JSON training state,
-   HuggingFace Trainer checkpoints.
+   Equivalents: `safetensors` + JSON training state, HuggingFace Trainer
+   checkpoints.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_CHECKPOINT =
 sig
-  (* `save opts` atomically writes `<path>.safetensors` weights and `<path>.json` metadata.
+  (* `save opts` atomically writes a `TensorBundle` (`"RNN1"`) checkpoint containing `params`, `metadata`, `epoch`, and `step` to `path`.
 
      Raises: `NnError` with `InvalidArgument`, `UnsupportedOp`, or `IoError`. *)
   val save : {
@@ -18,9 +18,11 @@ sig
     step : int
   } -> unit
 
-  (* `load lim dt path` loads and validates `<path>.safetensors` and `<path>.json` under `lim`.
+  (* `load lim dt path` loads and validates a `TensorBundle` (`"RNN1"`) checkpoint at `path` under `lim`.
 
-     Raises: `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, or `IoError`. *)
+     Falls back to legacy `<path>.json` + `<path>.safetensors` pairs when `path` is absent.
+
+     Raises: `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, `UnsupportedOp`, or `IoError`. *)
   val load :
     NnLimits.limits -> 'a TensorDtype.dtype -> string
     -> {params : 'a ParamTree.t,

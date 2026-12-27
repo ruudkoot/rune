@@ -1,6 +1,6 @@
 # signature SPECIAL_BALL
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPECIAL_BALL**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **SPECIAL_BALL**
 
 |  |  |
 | --- | --- |
@@ -23,6 +23,8 @@ structure SpecialBall :> SPECIAL_BALL
 
 Rigorous real and complex special mathematical functions on [`RealBall.t`](../sig/REAL_BALL.md#type-t) and
 [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t) with mathematically proven truncation and asymptotic bounds.
+
+**Equivalents** FLINT `arb_hypgeom`, `acb_hypgeom`, `acb_modular`, `acb_elliptic`; mpmath.
 
 ## Contents
 
@@ -176,7 +178,7 @@ val bernoulliRat : int -> Rational.t
 
 `bernoulliRat n` computes the exact `n`\-th Bernoulli number `B_n` (`B_1 = -1/2`).
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`, or `Budget` if `n` exceeds budget.
 
 **Example** `Rational.toString (bernoulliRat 2) = "1/6"`
 

@@ -90,7 +90,7 @@ sig
   val consensus : {gapThreshold : real} -> msa -> BioSeq.seq
 
   (* `pairwiseIdentityMatrix m` computes the symmetric `N x N` fraction-identity matrix ignoring double-gap columns. *)
-  val pairwiseIdentityMatrix : msa -> LinAlg.mat
+  val pairwiseIdentityMatrix : msa -> Tensor.f64
 
   (* ---- Interchange Codecs ---- *)
 

@@ -1,4 +1,4 @@
-(* libraries: test/unit compress io bio *)
+(* libraries: test/unit compress io bio bio/io *)
 (* Unit tests for BioSam, BioBam, BioVcf, BioBcf, BioPaf, BioGfa, BioPileup, and BioPopGen. *)
 structure BioHtsVariantsTests =
 struct
@@ -518,7 +518,7 @@ struct
         minMapq = 0, minBaseQual = 13,
         excludeFlags = #excludeFlags BioPileup.defaultConfig,
         maxDepth = 100, skipZeroDepth = true,
-        reference = SOME fasta
+        reference = SOME (BioFasta.toRefSource fasta)
       }
       val eng1 = BioPileup.openEngine cfg {header = hdr, nextRecord = streamFrom reads ()}
       fun collectCols acc =

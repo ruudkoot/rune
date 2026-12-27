@@ -6,12 +6,13 @@ struct
   val raises = Expect.raises
 
   structure SE = SpeechError
+  structure SL = SpeechLimits
   structure SF = SpeechFeature
   structure SV = SpeechVad
 
   val twoPi = 2.0 * Math.pi
 
-  fun isCat cat (SE.Error {category = c, ...}) = c = cat
+  fun isCat cat (SE.Error {code = c, ...}) = c = cat
     | isCat _ _ = false
 
   fun cAbsSq ({re, im} : TensorDtype.complex128) : real = re * re + im * im
@@ -39,11 +40,21 @@ struct
         (SE.LimitExceeded, "LimitExceeded"),
         (SE.BackendError, "BackendError")
       ]
-      val badLim : SE.limits = {
+      val badLim : SL.t = {
         maxAudioFrames = 0,
         maxSampleRate = 16000,
         maxFftSize = 4096,
-        maxModelBytes = 1024,
+        maxModelBytes = IntInf.fromInt 1024,
+        maxTensors = 16,
+        maxSsmlDepth = 8,
+        maxBeamWidth = 4,
+        maxDecodeTokens = 64
+      }
+      val badBytesLim : SL.t = {
+        maxAudioFrames = 1000,
+        maxSampleRate = 16000,
+        maxFftSize = 4096,
+        maxModelBytes = IntInf.fromInt 0,
         maxTensors = 16,
         maxSsmlDepth = 8,
         maxBeamWidth = 4,
@@ -51,89 +62,54 @@ struct
       }
     in
       List.app (fn (c, s) =>
-        check ("categoryToString " ^ s, SE.categoryToString c = s)) cats;
+        check ("codeToString " ^ s, SE.codeToString c = s)) cats;
       check ("format message",
-        SE.format {category = SE.AudioFormat, message = "bad sr"} = "AudioFormat: bad sr");
+        SE.format {code = SE.AudioFormat, message = "bad sr"} = "[AudioFormat] bad sr");
       check ("exnToString Error",
-        SE.exnToString (SE.Error {category = SE.Decode, message = "eof"}) = "Decode: eof");
+        SE.exnToString (SE.Error {code = SE.Decode, message = "eof"}) = "[Decode] eof");
       check ("exnToString other", String.size (SE.exnToString Subscript) > 0);
-      SE.validateLimits SE.defaults;
-      SE.validateLimits SE.strict;
+      SL.validate SL.default;
+      SL.validate SL.strict;
+      SL.validate SL.unlimited;
       check ("strict tighter than defaults",
-        #maxFftSize SE.strict < #maxFftSize SE.defaults
-        andalso #maxAudioFrames SE.strict < #maxAudioFrames SE.defaults);
-      SE.checkCap ("fft", 400, 400);
-      raises ("validateLimits rejects 0", isCat SE.LimitExceeded, fn () => SE.validateLimits badLim);
-      raises ("checkCap rejects overflow", isCat SE.LimitExceeded, fn () => SE.checkCap ("fft", 400, 401));
+        #maxFftSize SL.strict < #maxFftSize SL.default
+        andalso #maxAudioFrames SL.strict < #maxAudioFrames SL.default
+        andalso IntInf.<= (#maxModelBytes SL.strict, #maxModelBytes SL.default)
+        andalso IntInf.>= (#maxModelBytes SL.unlimited, #maxModelBytes SL.default));
+      SL.checkCap ("fft", 400, 400);
+      SL.checkCapInf ("modelBytes", IntInf.fromInt 1024, IntInf.fromInt 1024);
+      raises ("validate rejects 0", isCat SE.LimitExceeded, fn () => SL.validate badLim);
+      raises ("validate rejects 0 maxModelBytes", isCat SE.LimitExceeded, fn () => SL.validate badBytesLim);
+      raises ("checkCap rejects overflow", isCat SE.LimitExceeded, fn () => SL.checkCap ("fft", 400, 401));
+      raises ("checkCapInf rejects overflow", isCat SE.LimitExceeded,
+        fn () => SL.checkCapInf ("modelBytes", IntInf.fromInt 1024, IntInf.fromInt 1025));
       raises ("fail raises Error", isCat SE.Phoneme, fn () => SE.fail (SE.Phoneme, "bad"))
     end
 
-  fun testFftAndRfft () =
+  fun testWindowsAndPovey () =
     let
-      val lengths = [1, 2, 5, 7, 8, 13, 16, 17, 64, 97, 400]
-      fun testLen n =
-        let
-          val xVec = Vector.tabulate (n, fn k =>
-            {re = Math.cos (0.37 * Real.fromInt k) + 0.25 * Real.fromInt (k mod 5),
-             im = Math.sin (0.53 * Real.fromInt k) - 0.1 * Real.fromInt (k mod 3)})
-          val x = Tensor.fromVector TensorDtype.c128 ([n], xVec)
-          val y = SF.fft x
-          val xHat = SF.ifft y
-          val xHatVec = Tensor.toVector xHat
-          val maxErr =
-            Vector.foldli (fn (i, v, acc) =>
-              Real.max (acc, cDist (v, Vector.sub (xVec, i)))) 0.0 xHatVec
-        in
-          check ("fft/ifft round-trip n=" ^ Int.toString n, maxErr < 1.0e~10)
-        end
-      val () = List.app testLen lengths
-
-      (* Batched 2-D complex FFT on prime length 17 *)
-      val batchIn = Tensor.tabulate TensorDtype.c128 ([3, 17], fn idx =>
-        case idx of
-          [r, c] => {re = Real.fromInt (r + 1) * Math.cos (Real.fromInt c),
-                      im = Real.fromInt (c) * 0.1}
-        | _ => {re = 0.0, im = 0.0})
-      val batchRt = SF.ifft (SF.fft batchIn)
-      val bInV = Tensor.toVector batchIn
-      val bRtV = Tensor.toVector batchRt
-      val bErr =
-        Vector.foldli (fn (i, v, acc) =>
-          Real.max (acc, cDist (v, Vector.sub (bRtV, i)))) 0.0 bInV
-
-      (* Analytic DFT of cosine at bin k=3 in N=16 -> peaks of N/2 = 8 at k=3 and k=13 *)
-      val cos16 = Tensor.tabulate TensorDtype.c128 ([16], fn idx =>
-        case idx of
-          [n] => {re = Math.cos (twoPi * 3.0 * Real.fromInt n / 16.0), im = 0.0}
-        | _ => {re = 0.0, im = 0.0})
-      val cos16Fft = Tensor.toVector (SF.fft cos16)
-
-      (* Real FFT / IRFFT round-trip for even and odd lengths *)
-      fun testRfft n =
-        let
-          val rv = RealVector.tabulate (n, fn k =>
-            0.7 * Math.sin (twoPi * 2.0 * Real.fromInt k / Real.fromInt n)
-            + 0.3 * Math.cos (0.41 * Real.fromInt k))
-          val rt = Tensor.fromRealVector ([n], rv)
-          val spec = SF.rfft rt
-          val expBins = n div 2 + 1
-          val recT = SF.irfft n spec
-          val recV = Tensor.toRealVector recT
-          val err =
-            RealVector.foldli (fn (i, v, acc) =>
-              Real.max (acc, Real.abs (v - RealVector.sub (rv, i)))) 0.0 recV
-        in
-          check ("rfft shape n=" ^ Int.toString n, Tensor.shape spec = [expBins]);
-          check ("rfft/irfft round-trip n=" ^ Int.toString n, err < 1.0e~10)
-        end
+      val hann = SF.window (SF.Hann, 8)
+      val povey = SF.window (SF.Povey, 8)
+      val rect = SF.window (SF.Rect, 8)
+      val hamming = SF.window (SF.Hamming, 8)
+      val blackman = SF.window (SF.Blackman, 8)
+      val w1 = SF.window (SF.Povey, 1)
+      val poveyOk =
+        Vector.length povey = 8
+        andalso Vector.foldli (fn (i, v, acc) =>
+          let
+            val h = Vector.sub (hann, i)
+            val expV = if h <= 0.0 then 0.0 else Math.pow (h, 0.85)
+          in
+            acc andalso Real.abs (v - expV) < 1.0e~12
+          end) true povey
     in
-      check ("batched 2-D Bluestein fft/ifft n=17", bErr < 1.0e~10);
-      check ("analytic cosine FFT bin 3",
-        Real.abs (#re (Vector.sub (cos16Fft, 3)) - 8.0) < 1.0e~11
-        andalso Real.abs (#im (Vector.sub (cos16Fft, 3))) < 1.0e~11
-        andalso Real.abs (#re (Vector.sub (cos16Fft, 13)) - 8.0) < 1.0e~11
-        andalso Real.abs (#re (Vector.sub (cos16Fft, 0))) < 1.0e~11);
-      List.app testRfft [7, 10, 17, 64, 97, 400]
+      check ("window lengths = 8",
+        Vector.length hann = 8 andalso Vector.length rect = 8
+        andalso Vector.length hamming = 8 andalso Vector.length blackman = 8);
+      check ("Povey window length 1 = [1.0]",
+        Vector.length w1 = 1 andalso Real.abs (Vector.sub (w1, 0) - 1.0) < 1.0e~12);
+      check ("Povey window matches Hann^0.85 via SpectralWindow.Povey", poveyOk)
     end
 
   fun testStftIstftAndGriffinLim () =
@@ -181,10 +157,19 @@ struct
       val glSlice = Tensor.slice (glMag, [Tensor.All, Tensor.Range {start = SOME 2, stop = SOME (minFrames - 2), step = NONE}])
       val diffNorm = Tensor.item (Tensor.norm {kind = Tensor.NormFrobenius, axes = NONE, keepdims = false} (Tensor.sub (magSlice, glSlice)))
       val refNorm = Tensor.item (Tensor.norm {kind = Tensor.NormFrobenius, axes = NONE, keepdims = false} magSlice)
+
+      val poveySpec = SF.stft {nFft = 256, hopLength = 64, winLength = 256, window = SF.Povey, center = true} audioSig
+      val poveyMag = Tensor.absC128 poveySpec
+      val poveyGl = SF.griffinLim {
+        nIter = 20, hopLength = 64, winLength = 256,
+        window = SF.Povey, sampleRate = sr, seed = 0w99
+      } poveyMag
     in
       check ("stft shape", Tensor.shape spec = [129, 65]);
       check ("stft/istft interior reconstruction < 1e-6", interiorErr < 1.0e~6);
-      check ("griffinLim spectral convergence < 0.15", diffNorm / refNorm < 0.15)
+      check ("griffinLim spectral convergence < 0.15", diffNorm / refNorm < 0.15);
+      check ("griffinLim with Povey window produces finite audio",
+        Audio.frameCount poveyGl >= nSamples - 256 andalso Audio.peakAmplitude poveyGl > 0.05)
     end
 
   fun testWhisperLogMel () =
@@ -458,11 +443,11 @@ struct
       val tiny = makeToneAudio (16000, 64, 440.0, 0.5)
       val badRate = Audio.retagSampleRate 1000000 tiny
       val clip2000 = makeToneAudio (16000, 2000, 440.0, 0.5)
-      val strictFrames : SE.limits = {
+      val strictFrames : SL.t = {
         maxAudioFrames = 500,
         maxSampleRate = 48000,
         maxFftSize = 512,
-        maxModelBytes = 1024,
+        maxModelBytes = IntInf.fromInt 1024,
         maxTensors = 16,
         maxSsmlDepth = 8,
         maxBeamWidth = 4,
@@ -485,7 +470,7 @@ struct
   val tests =
     Test.describe "nlp/speech/features_vad"
       [Test.it "error" testError,
-       Test.it "fft-rfft" testFftAndRfft,
+       Test.it "windows-and-povey" testWindowsAndPovey,
        Test.it "stft-istft-griffin-lim" testStftIstftAndGriffinLim,
        Test.it "whisper-log-mel" testWhisperLogMel,
        Test.it "mfcc" testMfcc,

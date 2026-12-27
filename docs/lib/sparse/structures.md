@@ -30,6 +30,7 @@ the signature names and no others.
 | [`SparseHb`](str/SparseHb.md) | :> | [`SPARSE_HB`](sig/SPARSE_HB.md) |  |  | [lib/sparse/sparse\_hb.sml](../../../lib/sparse/sparse_hb.sml) |
 | [`SparseKrylov`](str/SparseKrylov.md) | :> | [`SPARSE_KRYLOV`](sig/SPARSE_KRYLOV.md) |  |  | [lib/sparse/sparse\_krylov.sml](../../../lib/sparse/sparse_krylov.sml) |
 | [`SparseLdlt`](str/SparseLdlt.md) | :> | [`SPARSE_LDLT`](sig/SPARSE_LDLT.md) |  |  | [lib/sparse/sparse\_ldlt.sml](../../../lib/sparse/sparse_ldlt.sml) |
+| [`SparseLimits`](str/SparseLimits.md) | :> | [`SPARSE_LIMITS`](sig/SPARSE_LIMITS.md) |  |  | [lib/sparse/sparse\_limits.sml](../../../lib/sparse/sparse_limits.sml) |
 | [`SparseLu`](str/SparseLu.md) | :> | [`SPARSE_LU`](sig/SPARSE_LU.md) |  |  | [lib/sparse/sparse\_lu.sml](../../../lib/sparse/sparse_lu.sml) |
 | [`SparseMat`](str/SparseMat.md) | :> | [`SPARSE_MAT`](sig/SPARSE_MAT.md) |  |  | [lib/sparse/sparse\_mat.sml](../../../lib/sparse/sparse_mat.sml) |
 | [`SparseMtx`](str/SparseMtx.md) | :> | [`SPARSE_MTX`](sig/SPARSE_MTX.md) |  |  | [lib/sparse/sparse\_mtx.sml](../../../lib/sparse/sparse_mtx.sml) |

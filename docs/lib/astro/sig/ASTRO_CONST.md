@@ -1,6 +1,6 @@
 # signature ASTRO_CONST
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_CONST**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_CONST**
 
 |  |  |
 | --- | --- |

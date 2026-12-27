@@ -28,35 +28,7 @@ struct
 
   val ln2 = Math.ln 2.0
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | AutogradError.AutogradError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   AutogradError.ShapeMismatch => StatsError.ShapeMismatch
-                 | AutogradError.NonFiniteGradient => StatsError.NonFiniteInput
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun prodShape (shp : int list) : int =
     List.foldl op * 1 shp
@@ -65,7 +37,7 @@ struct
     if d < minD then
       StatsError.fail (StatsError.InvalidInput,
         name ^ " requires dimension >= " ^ Int.toString minD ^ ", got " ^ Int.toString d)
-    else if d > #maxFeatures StatsError.defaultLimits then
+    else if d > #maxFeatures StatsLimits.default then
       StatsError.fail (StatsError.LimitExceeded,
         name ^ " dimension exceeds maxFeatures limit")
     else ()

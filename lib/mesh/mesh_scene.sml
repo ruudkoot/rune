@@ -350,6 +350,7 @@ struct
 
   fun validate (limits : MeshLimits.limits) (sc : scene) : unit =
     let
+      val () = MeshLimits.validate limits
       val nMeshes = Vector.length (#meshes sc)
       val nMats = Vector.length (#materials sc)
       val nImages = Vector.length (#images sc)

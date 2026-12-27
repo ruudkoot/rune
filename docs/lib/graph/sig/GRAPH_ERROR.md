@@ -1,6 +1,6 @@
 # signature GRAPH_ERROR
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_ERROR**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_ERROR**
 
 |  |  |
 | --- | --- |

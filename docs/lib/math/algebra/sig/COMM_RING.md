@@ -1,6 +1,6 @@
 # signature COMM_RING
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **COMM_RING**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **COMM_RING**
 
 |  |  |
 | --- | --- |

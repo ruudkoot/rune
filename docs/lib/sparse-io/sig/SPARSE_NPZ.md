@@ -1,6 +1,6 @@
 # signature SPARSE_NPZ
 
-[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_NPZ**
+[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_NPZ**
 
 |  |  |
 | --- | --- |
@@ -22,10 +22,10 @@ structure SparseNpz :> SPARSE_NPZ
 | [`SparseNpz`](../str/SparseNpz.md) | SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec built directly over `lib/zip` and `TensorNpy`, with zero-decompression header inspection and pre-allocation bomb limits. | [lib/sparse/io/sparse\_npz.sml](../../../../lib/sparse/io/sparse_npz.sml) |
 
 SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec
-built directly over `lib/zip` and [`TensorNpy`](../../tensor/str/TensorNpy.md), with zero-decompression
+built directly over `lib/zip` and [`TensorNpy`](../../tensor-io/str/TensorNpy.md), with zero-decompression
 header inspection and pre-allocation bomb limits.
 
-External equivalents: SciPy save\_npz and load\_npz, NumPy NPZ format.
+**Equivalents** SciPy `save_npz` and `load_npz`, NumPy `.npz` format.
 
 ## Interface
 
@@ -38,13 +38,13 @@ sig
     <a href="#fld-header.nnz">nnz</a> : int,
     <a href="#fld-header.dtypename">dtypeName</a> : string
   }
-  val <a href="#val-inspectheader">inspectHeader</a> : SparseError.limits -&gt; Word8Vector.vector -&gt; header
-  val <a href="#val-decode">decode</a> : SparseError.limits -&gt; Word8Vector.vector -&gt; DynSparse.t
+  val <a href="#val-inspectheader">inspectHeader</a> : SparseLimits.t -&gt; Word8Vector.vector -&gt; header
+  val <a href="#val-decode">decode</a> : SparseLimits.t -&gt; Word8Vector.vector -&gt; DynSparse.t
   val <a href="#val-encode">encode</a> : {<a href="#fld-encode.compress">compress</a> : bool} -&gt; DynSparse.t -&gt; Word8Vector.vector
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; string -&gt; DynSparse.t
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; string -&gt; DynSparse.t
   val <a href="#val-writefile">writeFile</a> : {<a href="#fld-writefile.compress">compress</a> : bool} -&gt; string * DynSparse.t -&gt; unit
   val <a href="#val-encodetensor">encodeTensor</a> : {<a href="#fld-encodetensor.compress">compress</a> : bool} -&gt; 'a SparseTensor.t -&gt; Word8Vector.vector
-  val <a href="#val-decodetensor">decodeTensor</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; Word8Vector.vector -&gt; 'a SparseTensor.t
+  val <a href="#val-decodetensor">decodeTensor</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; Word8Vector.vector -&gt; 'a SparseTensor.t
 end
 </pre>
 
@@ -71,17 +71,17 @@ Metadata header extracted from a sparse `.npz` archive without decompressing arr
 ### <a name="val-inspectheader"></a>`inspectHeader`
 
 ```sml
-val inspectHeader : SparseError.limits -> Word8Vector.vector -> header
+val inspectHeader : SparseLimits.t -> Word8Vector.vector -> header
 ```
 
 `inspectHeader lim bytes` inspects `.npz` metadata enforcing `lim` without decompressing data or index payloads.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-decode"></a>`decode`
 
 ```sml
-val decode : SparseError.limits -> Word8Vector.vector -> DynSparse.t
+val decode : SparseLimits.t -> Word8Vector.vector -> DynSparse.t
 ```
 
 `decode lim bytes` decodes a SciPy-compatible sparse `.npz` buffer into [`DynSparse.t`](../../sparse/sig/DYN_SPARSE.md#type-t).
@@ -89,7 +89,7 @@ val decode : SparseError.limits -> Word8Vector.vector -> DynSparse.t
 Accepts CSR, CSC, COO, BSR (`[nblocks, br, bc]` array data), and DIA formats
 with `<i4` or `<i8` index and shape arrays while preserving explicit zeros.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
 `IndexOutOfBounds`, or `LimitExceeded`).
 
 ### <a name="val-encode"></a>`encode`
@@ -103,7 +103,7 @@ val encode : {compress : bool} -> DynSparse.t -> Word8Vector.vector
 Uses Deflate when `compress = true` and Store otherwise. Converts `Bsc` to
 `Csc` before serialization.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -112,12 +112,12 @@ Uses Deflate when `compress = true` and Store otherwise. Converts `Bsc` to
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> string -> DynSparse.t
+val readFile : SparseLimits.t -> string -> DynSparse.t
 ```
 
 `readFile lim path` reads and decodes a sparse `.npz` file at `path` enforcing `lim`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, or limit errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, or limit errors.
 
 ### <a name="val-writefile"></a>`writeFile`
 
@@ -127,7 +127,7 @@ val writeFile : {compress : bool} -> string * DynSparse.t -> unit
 
 `writeFile {compress} (path, dyn)` writes `dyn` as a SciPy-compatible `.npz` file at `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write or dtype errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write or dtype errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ val encodeTensor : {compress : bool} -> 'a SparseTensor.t -> Word8Vector.vector
 
 `encodeTensor {compress} t` serializes an N-D [`SparseTensor.t`](../../sparse/sig/SPARSE_TENSOR.md#type-t) (`Coo` or `Csf`) into `.npz` bytes.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -150,12 +150,12 @@ val encodeTensor : {compress : bool} -> 'a SparseTensor.t -> Word8Vector.vector
 ### <a name="val-decodetensor"></a>`decodeTensor`
 
 ```sml
-val decodeTensor : SparseError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t
+val decodeTensor : SparseLimits.t -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t
 ```
 
 `decodeTensor lim dt bytes` decodes an N-D sparse tensor `.npz` archive and checks dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
 `IndexOutOfBounds`, or `LimitExceeded`).
 
 ---

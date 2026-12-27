@@ -1,0 +1,97 @@
+{
+ "signatures": {
+  "GRAPH_COMMUNITY_SPECTRAL": {
+   "doc": "Spectral community detection algorithms (`spectralBipartition`, `spectralKWay`)\nfor `lib/graph` over `GraphSparse.laplacian` and `SparseEigen.eigsh`.\n\n**Equivalents** scikit-learn `SpectralClustering`; NetworkX `fiedler_vector`;\nigraph `community_leading_eigenvector`.\n\n",
+   "page": "sig/GRAPH_COMMUNITY_SPECTRAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "node_id",
+     "spec": "type node_id = GraphCsr.node_id",
+     "doc": "Dense 0-based vertex identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GRAPH_COMMUNITY_SPECTRAL.md#type-node_id"
+    },
+    {
+     "kind": "type",
+     "name": "partition_result",
+     "spec": "type partition_result = GraphCommunity.partition_result",
+     "doc": "Vertex community partition with modularity score and coarsening hierarchy.\n\n",
+     "page": "sig/GRAPH_COMMUNITY_SPECTRAL.md#type-partition_result"
+    },
+    {
+     "kind": "val",
+     "name": "spectralBipartition",
+     "spec": "val spectralBipartition : {\n  normalized : bool,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word,\n  weighted : bool\n} -> GraphCsr.view -> partition_result",
+     "doc": "`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and sweep cut.\n\nComputes the Fiedler vector of `GraphSparse.laplacian` using `SparseEigen.eigsh`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = spectralBipartition {normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`\n\n",
+     "page": "sig/GRAPH_COMMUNITY_SPECTRAL.md#val-spectralbipartition"
+    },
+    {
+     "kind": "val",
+     "name": "spectralKWay",
+     "spec": "val spectralKWay : {\n  k : int,\n  normalized : bool,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word,\n  weighted : bool\n} -> GraphCsr.view -> partition_result",
+     "doc": "`spectralKWay opts vw` partitions `vw` into `k` communities via Laplacian eigenvectors and k-means++ clustering.\n\nComputes the smallest eigenvectors of `GraphSparse.laplacian` using `SparseEigen.eigsh`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on `k <= 0`, invalid tolerances, or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)]} val r = spectralKWay {k = 2, normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) = Vector.sub (#communityOf r, 1) andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`\n\n",
+     "page": "sig/GRAPH_COMMUNITY_SPECTRAL.md#val-spectralkway"
+    }
+   ]
+  },
+  "GRAPH_SPARSE": {
+   "doc": "Bridges between `GraphCsr.view` graph projections and `SparseMat.f64` matrices\nfor adjacency, combinatorial and normalized Laplacians, incidence, and\nMarkov transition matrices, plus graph construction from sparse adjacency.\n\n**Equivalents** NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,\n`normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,\nigraph `get_adjacency_sparse`.\n\n",
+   "page": "sig/GRAPH_SPARSE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "adjacencyMatrix",
+     "spec": "val adjacencyMatrix : {weighted : bool, transpose : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`adjacencyMatrix {weighted, transpose} vw` builds the `[n, n]` CSR adjacency matrix of `vw`.\n\nUndirected visible edges are symmetrized across `(u, v)` and `(v, u)`; directed\nedges emit `(u, v)` (or `(v, u)` when `transpose` is `true`). Parallel edges\nare summed.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge has a non-finite weight.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-adjacencymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "laplacian",
+     "spec": "val laplacian : {normalized : bool, weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`laplacian {normalized, weighted} vw` builds the combinatorial (`D - A`) or normalized graph Laplacian.\n\nWhen `normalized` is `true`, delegates to `normalizedLaplacian {weighted} vw`.\nSelf-loops cancel in `D - A`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-laplacian"
+    },
+    {
+     "kind": "val",
+     "name": "normalizedLaplacian",
+     "spec": "val normalizedLaplacian : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`normalizedLaplacian {weighted} vw` builds the symmetric normalized Laplacian `I - D^(-1/2) A D^(-1/2)`.\n\nNon-isolated vertices have diagonal `1.0` and off-diagonal entries `-w / sqrt(d_u * d_v)`;\nisolated vertices have zero rows (Chung convention).\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-normalizedlaplacian"
+    },
+    {
+     "kind": "val",
+     "name": "randomWalkLaplacian",
+     "spec": "val randomWalkLaplacian : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`randomWalkLaplacian {weighted} vw` builds the random-walk Laplacian `I - D^(-1) A`.\n\nNon-isolated vertices have diagonal `1.0` and off-diagonal entries `-w / d_u`;\nisolated vertices have zero rows.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-randomwalklaplacian"
+    },
+    {
+     "kind": "val",
+     "name": "incidenceMatrix",
+     "spec": "val incidenceMatrix : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`incidenceMatrix {weighted} vw` builds the `[n, m]` oriented node-by-edge incidence matrix of `vw`.\n\nEach visible non-loop edge `e` between `u` and `v` contributes `-s` at source `u`\nand `+s` at target `v` where `s = sqrt(w)` if `weighted` else `1.0`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-incidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "transitionMatrix",
+     "spec": "val transitionMatrix : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`transitionMatrix {weighted} vw` builds the row-stochastic Markov transition matrix `D^(-1) A`.\n\nVertices with zero outgoing weight have zero rows.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-transitionmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromSparseAdjacency",
+     "spec": "val fromSparseAdjacency : {direction : GraphCsr.direction, tol : real} -> SparseMat.f64 -> GraphCsr.t",
+     "doc": "`fromSparseAdjacency {direction, tol} mat` constructs a `GraphCsr.t` from square sparse matrix `mat`.\n\nEntries with `|v| > tol` become weighted edges. For `GraphCsr.Undirected`,\nsymmetric `(r, c)` / `(c, r)` pairs are deduplicated into one undirected edge.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `mat` is not square,\n`tol < 0.0`, or any stored entry is non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-fromsparseadjacency"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GraphCommunitySpectral": "GRAPH_COMMUNITY_SPECTRAL",
+  "GraphSparse": "GRAPH_SPARSE"
+ }
+}

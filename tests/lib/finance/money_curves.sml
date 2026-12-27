@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar math/float math/stats finance *)
+(* libraries: test/unit calendar math/float stats/core finance *)
 (* Milestone M1-M2 test suite: Money, YieldCurve (multi-curve OIS/IBOR/FX-basis
    bootstrapping, 3 interpolants, compounded RFR), and CreditCurve (ISDA CDS
    piecewise-constant hazard bootstrapping) (docs/plans/lib/finance.md, M2). *)
@@ -7,7 +7,7 @@ struct
   val check = Expect.that
 
   fun raisesFinanceError (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun ymd (y : int, m : int, d : int) : CivilDate.t =
     CivilDate.fromYmd {year = y, month = m, day = d}
@@ -1254,6 +1254,72 @@ struct
         andalso raisesFinanceError (fn () => CreditCurve.forwardSurvival (ccFlat, d2y, d1y)))
     end
 
+  fun testFinanceErrorPrettyRepl () =
+    let
+      val () = FinanceLimits.validate FinanceLimits.default
+      val () = FinanceLimits.validate FinanceLimits.strict
+      val () = FinanceLimits.validate FinanceLimits.unlimited
+      val badLim : FinanceLimits.t = {
+        maxScenarioCells = IntInf.fromInt 0,
+        maxPaths = 100,
+        maxGridDates = 100,
+        maxPdeSpaceNodes = 100,
+        maxPdeTimeSteps = 100,
+        maxLsmDegree = 3,
+        maxBootstrapIters = 50,
+        maxCurvePillars = 64
+      }
+      val limRejected =
+        (FinanceLimits.validate badLim; false)
+        handle FinanceError.Error {code, ...} => code = FinanceError.LimitExceeded
+      val errFmt = FinanceError.format {code = FinanceError.InvalidCurrency, message = "bad ccy"}
+      val d0 = ymd (2026, 1, 5)
+      val yc = YieldCurve.flat {
+        id = "USD-OIS", currency = Money.usd, asOf = d0,
+        continuousRate = 0.04, dayCount = BusinessCalendar.Act365Fixed
+      }
+      val cc = CreditCurve.flat {
+        entityId = "ACME", currency = Money.usd, asOf = d0,
+        hazardRate = 0.02, recoveryRate = 0.4, dayCount = BusinessCalendar.Act365Fixed
+      }
+      val vs = VolSurface.flatBlack {
+        id = "SPX", asOf = d0, dayCount = BusinessCalendar.Act365Fixed, vol = 0.20
+      }
+      val m = Market.withVolSurface (Market.withCreditCurve (Market.withYieldCurve (Market.empty d0, yc), cc), vs)
+      val bag = Money.fromAmounts [Money.money (Money.usd, 100.0), Money.money (Money.eur, 50.0)]
+      val inst = Instrument.Cash {currency = Money.usd, amount = 250.0, settlementDate = d0}
+      val opts = FinancePretty.defaultOptions
+      val () = FinanceRepl.installPrinters ()
+      val savedOpts = FinanceRepl.getPrintOptions ()
+      val () = FinanceRepl.setPrintOptions {
+        precision = 2, maxRows = 6, maxWidth = 80, showDetails = false, ascii = true
+      }
+      val p0 = FinanceRepl.prettyYieldCurve 0 () yc
+      val p1 = FinanceRepl.prettyYieldCurve 4 () yc
+      val p2 = FinanceRepl.prettyInstrument 4 () inst
+      val () = FinanceRepl.setPrintOptions savedOpts
+    in
+      check ("FinanceError.format and codeToString",
+        errFmt = "[InvalidCurrency] bad ccy"
+        andalso FinanceError.codeToString FinanceError.ConvergenceFailure = "ConvergenceFailure");
+      check ("FinanceLimits.validate rejects zero cap with LimitExceeded", limRejected);
+      check ("FinancePretty formats currency/amount/bag/curves/surface/market/instrument",
+        FinancePretty.render 80 (FinancePretty.docCurrency opts Money.usd) = "USD"
+        andalso String.isSubstring "USD" (FinancePretty.render 80 (FinancePretty.docAmount opts (Money.money (Money.usd, 10.0))))
+        andalso String.isSubstring "MoneyBag" (FinancePretty.render 80 (FinancePretty.docBag opts bag))
+        andalso String.isSubstring "USD-OIS" (FinancePretty.render 80 (FinancePretty.docYieldCurve opts yc))
+        andalso String.isSubstring "ACME" (FinancePretty.render 80 (FinancePretty.docCreditCurve opts cc))
+        andalso String.isSubstring "SPX" (FinancePretty.render 80 (FinancePretty.docVolSurface opts vs))
+        andalso String.isSubstring "Market(" (FinancePretty.render 80 (FinancePretty.docMarket opts m))
+        andalso String.isSubstring "Cash(" (FinancePretty.render 80 (FinancePretty.docInstrument opts inst)));
+      check ("FinanceRepl options and depth 0/>0 printers work",
+        let
+          val _ = (p0, p1, p2)
+        in
+          #precision (FinanceRepl.getPrintOptions ()) = #precision savedOpts
+        end)
+    end
+
   val tests =
     Test.describe "finance/money_curves"
       [Test.it "money-currencies-bags-and-taxonomy" testMoneyAndTaxonomy,
@@ -1261,7 +1327,8 @@ struct
        Test.it "yield-curve-single-curve-bootstrap" testSingleCurveBootstrap,
        Test.it "yield-curve-dual-curve-and-fx-basis" testDualCurveAndFxBasis,
        Test.it "yield-curve-compounded-rfr" testCompoundedRfr,
-       Test.it "credit-curve-and-isda-cds-bootstrap" testCreditCurveAndBootstrap]
+       Test.it "credit-curve-and-isda-cds-bootstrap" testCreditCurveAndBootstrap,
+       Test.it "finance-error-limits-pretty-repl" testFinanceErrorPrettyRepl]
 end
 
 structure FinanceMoneyCurvesTestsMain =

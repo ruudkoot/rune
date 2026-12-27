@@ -3,7 +3,7 @@
    `SL_2(Z)` transforms, class numbers, Hurwitz class numbers, Cornacchia's
    algorithm, and representation solving.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `Qfb`, `qfbcomp`, `qfbcompraw`, `qfbnucomp`,
    `qfbnupow`, `qfbpow`, `qfbpowraw`, `qfbred`, `qfbredsl2`, `qfbprimeform`,

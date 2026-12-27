@@ -27,7 +27,7 @@ struct
     theme = StatsPlotTheme.publication
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
 
   (* ---- Boundary Translation & Validation Helpers ---- *)
 
@@ -50,11 +50,18 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | Stats.StatsError msg => StatsError.fail (StatsError.InvalidInput, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -207,28 +214,14 @@ struct
   fun layoutText (book : FontBook.t, pt : PlotTheme.t, sizePt : real,
                   maxWidthPt : real option, align : FontLayout.align, text : string)
       : FontLayout.paragraph =
-    let
-      val sz = Real.max (4.0, Real.min (96.0, sizePt))
-      val opts : FontLayout.paragraph_options = {
-        book = book,
-        typeface = #typeface (#base pt),
-        sizePt = sz,
-        maxWidthPt = maxWidthPt,
-        lineHeightFactor = 1.16,
-        baseDir = FontBidi.DirLtr,
-        wrap =
-          case maxWidthPt of
-            SOME _ => FontLayout.KnuthPlassOptimal
-          | NONE => FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      }
-    in
-      FontLayout.layoutMixedMath opts text
-      handle _ =>
-        (FontLayout.layoutParagraph opts text
-         handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8})
-    end
+    VizText.layoutText {
+      book = book,
+      theme = #base pt,
+      sizePt = sizePt,
+      maxWidthPt = maxWidthPt,
+      align = align,
+      tabularNums = true
+    } text
 
   fun textNode (origin : G2.point, para : FontLayout.paragraph, col : Color.t) : Draw.node =
     Draw.Paragraph {origin = origin, paragraph = para, paint = Draw.Solid col}

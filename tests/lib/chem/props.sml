@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property geom3d chem *)
+(* libraries: test/unit test/property geom3d chem chem/io *)
 (* QuickCheck property tests across lib/chem:
    1. Canonical SMILES permutation invariance.
    2. addHydrogens / removeHydrogens identity.

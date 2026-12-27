@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 64 requirements across 20 files become 10 nodes and 11 arrows.
+that what is left is the shape of the library and not a wall of lines: the 67 requirements across 22 files become 11 nodes and 12 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,10 +23,10 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(10)"]
+  a0["Time and finance<br>(11)"]
 ```
 
-## Mathematics, time, and finance
+## Time and finance
 
 ```mermaid
 flowchart TD
@@ -35,22 +35,24 @@ flowchart TD
   n2["DateTime : DATE_TIME"]
   n3["TimeZone : TIME_ZONE"]
   n4["DateRange : DATE_RANGE"]
-  n5["CalendarSystem : CALENDAR_SYSTEM"]
-  n6["BusinessCalendar : BUSINESS_CALENDAR"]
-  n7["CalendarRecurrence : CALENDAR_RECURRENCE"]
-  n8["CalendarFormat : CALENDAR_FORMAT"]
-  n9["CalendarSeries : CALENDAR_SERIES"]
+  n5["CalAstro : CAL_ASTRO"]
+  n6["CalendarSystem : CALENDAR_SYSTEM"]
+  n7["BusinessCalendar : BUSINESS_CALENDAR"]
+  n8["CalendarRecurrence : CALENDAR_RECURRENCE"]
+  n9["CalendarFormat : CALENDAR_FORMAT"]
+  n10["CalendarSeries : CALENDAR_SERIES"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
   n4 --> n2
-  n5 --> n4
   n6 --> n5
-  n7 --> n4
-  n8 --> n5
-  n8 --> n3
+  n6 --> n4
+  n7 --> n6
+  n8 --> n4
   n9 --> n6
-  n9 --> n8
+  n9 --> n3
+  n10 --> n7
+  n10 --> n9
 ```
 
 ---

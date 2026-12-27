@@ -222,7 +222,7 @@ struct
       val book = FontBook.default ()
       val svgStr = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book fig))
       val () = need (String.isSubstring "<svg" svgStr, "SVG output invalid")
-      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 72.0}) fig)
+      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig)
       val () = need (Word8Vector.length pngBytes > 64, "PNG output invalid")
       val () = writeText (OS.Path.concat (dir, "clustering_dendrogram_gmm.svg"), svgStr)
       val () = writeBytes (OS.Path.concat (dir, "clustering_dendrogram_gmm.png"), pngBytes)

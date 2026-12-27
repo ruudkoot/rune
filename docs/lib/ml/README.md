@@ -1,25 +1,51 @@
 # Classical machine learning
 
-Pure Standard ML '97 classical machine learning foundations, dense and sparse
-design-matrix validation, benchmark and synthetic datasets, comprehensive
-evaluation metrics, and composable estimator pipelines.
+Pure Standard ML '97 classical machine learning: dense and sparse design-matrix
+validation, datasets, evaluation metrics, composable estimator pipelines,
+supervised and unsupervised learners, cross-validation, HPO, calibration,
+explainability, and REPL formatting.
 
-Provides [`MlError`](str/MlError.md) for structured error codes and pre-allocation resource
-limits; [`MlMatrix`](str/MlMatrix.md) for dense `Tensor.f64` and sparse `SparseMat.f64`
-design matrices, label/target/weight validation, and row indexing; [`MlDataset`](str/MlDataset.md)
-for embedded Iris and Wine benchmarks and deterministic synthetic generators;
-[`MlMetrics`](str/MlMetrics.md) for classification, regression, clustering, ranking, and calibration
-metrics plus composable CV/HPO scorers; and [`MlPipe`](str/MlPipe.md) for open value-level
-pipelines, `FeatureUnion`, `ColumnTransformer`, `TransformedTargetRegressor`,
-multi-class reductions (`OneVsRest`, `OneVsOne`, `OutputCode`), multi-output
-wrappers, `Voting`, `Stacking`, and `Bagging`.
+\#\# Modules
+
+- [`MlError`](str/MlError.md) ([`ML_ERROR`](sig/ML_ERROR.md)), [`MlLimits`](str/MlLimits.md) ([`ML_LIMITS`](sig/ML_LIMITS.md)) -- structured error codes
+  and pre-allocation resource limits shared across `lib/ml`, `lib/ml/io`,
+  `lib/ml/relation`, and `lib/ml/plot`.
+- [`MlMatrix`](str/MlMatrix.md) ([`ML_MATRIX`](sig/ML_MATRIX.md)), [`MlDataset`](str/MlDataset.md) ([`ML_DATASET`](sig/ML_DATASET.md)), [`MlMetrics`](str/MlMetrics.md) ([`ML_METRICS`](sig/ML_METRICS.md)),
+  [`MlPipe`](str/MlPipe.md) ([`ML_PIPE`](sig/ML_PIPE.md)) -- dense `Tensor.f64` and sparse `SparseMat.f64` design
+  matrices, Iris/Wine benchmarks and synthetic generators, classification/regression/
+  clustering/ranking/calibration metrics and CV scorers, and open estimator
+  pipelines (`FeatureUnion`, `ColumnTransformer`, `TransformedTargetRegressor`,
+  `OneVsRest`, `OneVsOne`, `OutputCode`, `Voting`, `Stacking`, `Bagging`).
+- [`MlPreproc`](str/MlPreproc.md) ([`ML_PREPROC`](sig/ML_PREPROC.md)), [`MlFeature`](str/MlFeature.md) ([`ML_FEATURE`](sig/ML_FEATURE.md)) -- scalers, power/quantile
+  maps, polynomial/spline basis expansion, encoders, univariate/k-NN/MICE
+  imputation, univariate feature tests (ANOVA F, chi-squared, mutual
+  information), variance/k-best filters, and RFE/RFECV.
+- [`MlNeighbors`](str/MlNeighbors.md) ([`ML_NEIGHBORS`](sig/ML_NEIGHBORS.md)), [`MlLinear`](str/MlLinear.md) ([`ML_LINEAR`](sig/ML_LINEAR.md)), [`MlTree`](str/MlTree.md) ([`ML_TREE`](sig/ML_TREE.md)),
+  [`MlGbdt`](str/MlGbdt.md) ([`ML_GBDT`](sig/ML_GBDT.md)), [`MlSvm`](str/MlSvm.md) ([`ML_SVM`](sig/ML_SVM.md)), [`MlGp`](str/MlGp.md) ([`ML_GP`](sig/ML_GP.md)) -- Brute/KdTree/
+  BallTree nearest neighbors, regularized linear/GLM/discriminant/SGD/Naive
+  Bayes models, CART trees, Random Forests/Extra-Trees/AdaBoost, histogram and
+  exact GBDT (`HistGbdtClassifier`/`Regressor`/`Ranker`), LIBSVM/LIBLINEAR SVMs,
+  and Gaussian processes.
+- [`MlCluster`](str/MlCluster.md) ([`ML_CLUSTER`](sig/ML_CLUSTER.md)), [`MlAnomaly`](str/MlAnomaly.md) ([`ML_ANOMALY`](sig/ML_ANOMALY.md)),
+  [`MlDimReduce`](str/MlDimReduce.md) ([`ML_DIM_REDUCE`](sig/ML_DIM_REDUCE.md)) -- K-Means, K-Medoids, DBSCAN, OPTICS, HDBSCAN,
+  Agglomerative, GMM/VBGMM, Spectral, MeanShift, AffinityPropagation, BIRCH;
+  Isolation Forest, LOF, Elliptic Envelope, One-Class SVM; and PCA, Truncated/
+  Kernel PCA, NMF, FastICA, Factor Analysis, Dictionary Learning, MDS, Isomap,
+  LLE, Spectral Embedding, t-SNE, and UMAP.
+- [`MlSelect`](str/MlSelect.md) ([`ML_SELECT`](sig/ML_SELECT.md)), [`MlHpo`](str/MlHpo.md) ([`ML_HPO`](sig/ML_HPO.md)), [`MlCalibrate`](str/MlCalibrate.md) ([`ML_CALIBRATE`](sig/ML_CALIBRATE.md)),
+  [`MlExplain`](str/MlExplain.md) ([`ML_EXPLAIN`](sig/ML_EXPLAIN.md)) -- CV splitters and learning/validation curves;
+  grid/random/successive-halving/GP Bayesian HPO; PAVA isotonic, Platt,
+  temperature calibration, and conformal prediction; and permutation importance,
+  PDP/ICE, TreeSHAP, LinearSHAP, and KernelSHAP.
+- [`MlPretty`](str/MlPretty.md) ([`ML_PRETTY`](sig/ML_PRETTY.md)), [`MlRepl`](str/MlRepl.md) ([`ML_REPL`](sig/ML_REPL.md)) -- Wadler-Lindig reports and
+  automatic `Compiler.addPrettyPrinter` hooks for fitted models.
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 | Signature |  |
 | --- | --- |
@@ -33,7 +59,8 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`ML_FEATURE`](sig/ML_FEATURE.md) | Univariate statistical feature scoring (ANOVA F, chi-squared, and Kraskov/Ross KdTree mutual information), variance thresholding, k-best and percentile filters, model-based selection, and RFE/RFECV wrappers. |
 | [`ML_GBDT`](sig/ML_GBDT.md) | Histogram and exact gradient-boosted decision trees (`HistGbdtClassifier`, `HistGbdtRegressor`, `HistGbdtRanker`) with 2nd-order Newton leaf weights, depth-wise and leaf-wise growth, native `NaN` and categorical splits, monotonic and interaction constraints, and LambdaMART ranking. |
 | [`ML_GP`](sig/ML_GP.md) | Gaussian process regression and Laplace-approximated classification over a composable kernel algebra with ARD length scales and analytical marginal likelihood gradients. |
-| [`ML_HPO`](sig/ML_HPO.md) | Hyperparameter optimization over [`MlPipe`](str/MlPipe.md) specs and [`MlSelect`](str/MlSelect.md) CV splits: grid search, random search, successive halving, and GP-surrogate Bayesian optimization with `Optimize.lbfgsBTensor` acquisition maximization. |
+| [`ML_HPO`](sig/ML_HPO.md) | Hyperparameter optimization over [`MlPipe`](str/MlPipe.md) specs and [`MlSelect`](str/MlSelect.md) CV splits: grid search, random search, successive halving, and GP-surrogate Bayesian optimization with `TensorOptimize.lbfgsB` acquisition maximization. |
+| [`ML_LIMITS`](sig/ML_LIMITS.md) | Pre-allocation resource bounds shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and `lib/ml/plot` to guard against oversized datasets, deep trees, and serialization bombs. |
 | [`ML_LINEAR`](sig/ML_LINEAR.md) | Linear models for regression and classification, coordinate-descent sparse regularization paths, discriminant analysis, online SGD learners, and Naive Bayes classifiers with dense and sparse CSR support. |
 | [`ML_MATRIX`](sig/ML_MATRIX.md) | Design matrix abstraction (`Tensor.f64` dense or `SparseMat.f64` sparse), dataset/label/target/weight validators, and row indexing utilities. |
 | [`ML_METRICS`](sig/ML_METRICS.md) | Classification, regression, clustering, ranking, and probability calibration evaluation metrics plus composable scorer objects for cross-validation and hyperparameter optimization. |

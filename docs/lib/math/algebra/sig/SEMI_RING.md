@@ -1,6 +1,6 @@
 # signature SEMI_RING
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SEMI_RING**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **SEMI_RING**
 
 |  |  |
 | --- | --- |

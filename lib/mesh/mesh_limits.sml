@@ -1,5 +1,5 @@
 (* Pre-allocation, recursion, and algorithmic complexity budgets protecting
-   parsers, CSG, voxelization, and compressed bitstream decoders against
+   mesh construction, BVH/octree traversal, CSG, and voxelization against
    adversarial inputs and out-of-memory bombs. *)
 
 (* Implements: MESH_LIMITS *)
@@ -15,11 +15,6 @@ struct
     maxSceneNodes : int,
     maxSceneDepth : int,
     maxBuffers : int,
-    maxBufferBytes : IntInf.int,
-    maxDecompressedBytes : IntInf.int,
-    maxTextureBytes : IntInf.int,
-    maxZipEntries : int,
-    maxDracoSymbols : int,
     maxBvhDepth : int,
     maxOctreeDepth : int,
     maxCsgTriangles : int,
@@ -36,11 +31,6 @@ struct
     maxSceneNodes = 65536,
     maxSceneDepth = 128,
     maxBuffers = 1024,
-    maxBufferBytes = IntInf.fromInt 256 * IntInf.fromInt (1024 * 1024),
-    maxDecompressedBytes = IntInf.fromInt 256 * IntInf.fromInt (1024 * 1024),
-    maxTextureBytes = IntInf.fromInt 128 * IntInf.fromInt (1024 * 1024),
-    maxZipEntries = 4096,
-    maxDracoSymbols = 4194304,
     maxBvhDepth = 64,
     maxOctreeDepth = 16,
     maxCsgTriangles = 500000,
@@ -57,11 +47,6 @@ struct
     maxSceneNodes = 4096,
     maxSceneDepth = 32,
     maxBuffers = 64,
-    maxBufferBytes = IntInf.fromInt 32 * IntInf.fromInt (1024 * 1024),
-    maxDecompressedBytes = IntInf.fromInt 32 * IntInf.fromInt (1024 * 1024),
-    maxTextureBytes = IntInf.fromInt 16 * IntInf.fromInt (1024 * 1024),
-    maxZipEntries = 256,
-    maxDracoSymbols = 262144,
     maxBvhDepth = 48,
     maxOctreeDepth = 12,
     maxCsgTriangles = 50000,
@@ -78,11 +63,6 @@ struct
     maxSceneNodes = 1048576,
     maxSceneDepth = 512,
     maxBuffers = 16384,
-    maxBufferBytes = IntInf.fromInt 2048 * IntInf.fromInt (1024 * 1024),
-    maxDecompressedBytes = IntInf.fromInt 2048 * IntInf.fromInt (1024 * 1024),
-    maxTextureBytes = IntInf.fromInt 1024 * IntInf.fromInt (1024 * 1024),
-    maxZipEntries = 65536,
-    maxDracoSymbols = 33554432,
     maxBvhDepth = 128,
     maxOctreeDepth = 24,
     maxCsgTriangles = 5000000,
@@ -101,16 +81,32 @@ struct
     maxSceneNodes = maxInt,
     maxSceneDepth = maxInt,
     maxBuffers = maxInt,
-    maxBufferBytes = IntInf.fromLarge 1152921504606846975,
-    maxDecompressedBytes = IntInf.fromLarge 1152921504606846975,
-    maxTextureBytes = IntInf.fromLarge 1152921504606846975,
-    maxZipEntries = maxInt,
-    maxDracoSymbols = maxInt,
     maxBvhDepth = maxInt,
     maxOctreeDepth = maxInt,
     maxCsgTriangles = maxInt,
     maxVoxelCells = maxInt
   }
+
+  fun checkPosInt (name : string, v : int) : unit =
+    if v <= 0 then
+      MeshError.fail (MeshError.LimitExceeded, "LIMIT_INVALID",
+        "MeshLimits." ^ name ^ " must be strictly positive, got " ^ Int.toString v)
+    else ()
+
+  fun validate (lim : limits) : unit =
+    (checkPosInt ("maxVertices", #maxVertices lim);
+     checkPosInt ("maxTriangles", #maxTriangles lim);
+     checkPosInt ("maxPolygons", #maxPolygons lim);
+     checkPosInt ("maxPolygonArity", #maxPolygonArity lim);
+     checkPosInt ("maxAttributes", #maxAttributes lim);
+     checkPosInt ("maxMorphTargets", #maxMorphTargets lim);
+     checkPosInt ("maxSceneNodes", #maxSceneNodes lim);
+     checkPosInt ("maxSceneDepth", #maxSceneDepth lim);
+     checkPosInt ("maxBuffers", #maxBuffers lim);
+     checkPosInt ("maxBvhDepth", #maxBvhDepth lim);
+     checkPosInt ("maxOctreeDepth", #maxOctreeDepth lim);
+     checkPosInt ("maxCsgTriangles", #maxCsgTriangles lim);
+     checkPosInt ("maxVoxelCells", #maxVoxelCells lim))
 
   fun checkIntCap (code, what, n, cap) =
     if n < 0 orelse n > cap then
@@ -132,20 +128,6 @@ struct
       MeshError.fail (MeshError.LimitExceeded, "LIMIT_POLYGON_ARITY",
         "polygon arity (" ^ Int.toString arity ^ ") out of allowed range [3, "
         ^ Int.toString (#maxPolygonArity lim) ^ "]")
-    else ()
-
-  fun checkBufferBytes (lim : limits, bytes) =
-    if bytes < 0 orelse bytes > #maxBufferBytes lim then
-      MeshError.fail (MeshError.LimitExceeded, "LIMIT_BUFFER_BYTES",
-        "buffer size (" ^ IntInf.toString bytes ^ " bytes) exceeds limit ("
-        ^ IntInf.toString (#maxBufferBytes lim) ^ " bytes)")
-    else ()
-
-  fun checkDecompressedBytes (lim : limits, bytes) =
-    if bytes < 0 orelse bytes > #maxDecompressedBytes lim then
-      MeshError.fail (MeshError.LimitExceeded, "LIMIT_DECOMPRESSED_BYTES",
-        "decompressed size (" ^ IntInf.toString bytes ^ " bytes) exceeds limit ("
-        ^ IntInf.toString (#maxDecompressedBytes lim) ^ " bytes)")
     else ()
 
   fun checkSceneDepth (lim : limits, depth) =
@@ -170,7 +152,4 @@ struct
             ^ IntInf.toString cap ^ ")")
         else ()
       end
-
-  fun checkDracoSymbols (lim : limits, n) =
-    checkIntCap ("LIMIT_DRACO_SYMBOLS", "Draco symbol count", n, #maxDracoSymbols lim)
 end

@@ -180,17 +180,27 @@ struct
     | Zstd => Zstd.compress Deflate.Default data
     | UnknownCompression => failFmt "PMTiles cannot compress with UnknownCompression"
 
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampBytesInt (x : IntInf.int) : int =
+    if IntInf.<= (x, IntInf.fromInt 0) then 0
+    else if IntInf.> (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
   fun decompressBytes (lim : L.limits, comp : compression, data : Word8Vector.vector) : Word8Vector.vector =
     let
-      val maxOut = IntInf.fromInt (#maxInputBytes lim)
+      val maxOut = #maxInputBytes lim
     in
       case comp of
         None =>
-          (L.checkInputBytes (lim, Word8Vector.length data); data)
+          (L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length data)); data)
       | Gzip =>
           (Gzip.decompressWith (SOME maxOut) data handle ex => mapCompressErr ex)
       | Brotli =>
-          (Brotli.decompressWith {maxOutput = SOME maxOut, maxWindowBytes = SOME (#maxInputBytes lim)} data
+          (Brotli.decompressWith {maxOutput = SOME maxOut, maxWindowBytes = SOME (clampBytesInt maxOut)} data
            handle ex => mapCompressErr ex)
       | Zstd =>
           (Zstd.decompressWith {maxOutput = SOME maxOut, maxWindowBytes = SOME maxOut, multiFrame = true} data
@@ -634,7 +644,7 @@ struct
   fun checkRange (lim : L.limits, total : IntInf.int, label : string, off : IntInf.int, len : IntInf.int) : int =
     if off < IntInf.fromInt 0 orelse len < IntInf.fromInt 0 then
       failFmt ("negative PMTiles range for " ^ label)
-    else if len > IntInf.fromInt (#maxInputBytes lim) then
+    else if len > #maxInputBytes lim then
       failLim ("PMTiles " ^ label ^ " length exceeds maxInputBytes")
     else if off + len > total then
       failFmt ("PMTiles " ^ label ^ " range extends past EOF")

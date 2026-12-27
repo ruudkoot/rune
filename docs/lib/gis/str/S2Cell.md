@@ -39,7 +39,7 @@ What each means is on [`S2_CELL`](../sig/S2_CELL.md); the types are this structu
 | val | [`contains`](../sig/S2_CELL.md#val-contains) | `t * t -> bool` |
 | val | [`coverCap`](../sig/S2_CELL.md#val-covercap) | `coverer_options -> GeoSphere.s2_cap -> t vector` |
 | val | [`coverPolygon`](../sig/S2_CELL.md#val-coverpolygon) | `coverer_options -> GeoSphere.s2_polygon -> t vector` |
-| val | [`coverPolygonWith`](../sig/S2_CELL.md#val-coverpolygonwith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> coverer_options -> GeoSphere.s2_polygon -> t vector` |
+| val | [`coverPolygonWith`](../sig/S2_CELL.md#val-coverpolygonwith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> coverer_options -> GeoSphere.s2_polygon -> t vector` |
 | val | [`coverRect`](../sig/S2_CELL.md#val-coverrect) | `coverer_options -> GeoSphere.s2_lat_lng_rect -> t vector` |
 | val | [`defaultCovererOptions`](../sig/S2_CELL.md#val-defaultcovereroptions) | `coverer_options` |
 | val | [`edgeNeighbors`](../sig/S2_CELL.md#val-edgeneighbors) | `t -> t vector` |

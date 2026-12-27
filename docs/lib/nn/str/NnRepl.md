@@ -1,12 +1,12 @@
 # structure NnRepl
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NnRepl**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **NnRepl**
 
 |  |  |
 | --- | --- |
 | Signature | [`NN_REPL`](../sig/NN_REPL.md) |
 | Status | required |
-| Members | 5 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/nn/nn\_repl.sml](../../../../lib/nn/nn_repl.sml) |
 
@@ -25,11 +25,16 @@ What each means is on [`NN_REPL`](../sig/NN_REPL.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/NN_REPL.md#type-print_options) | `{lineWidth : int, precision : int}` |
+| val | [`defaultOptions`](../sig/NN_REPL.md#val-defaultoptions) | `print_options` |
+| val | [`getPrintOptions`](../sig/NN_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`installPrinters`](../sig/NN_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`prettyContext`](../sig/NN_REPL.md#val-prettycontext) | `int -> unit -> NnContext.t -> Compiler.pretty` |
 | val | [`prettyError`](../sig/NN_REPL.md#val-prettyerror) | `int -> unit -> {code : NnError.error_code, message : string, opName : string} -> Compiler.pretty` |
 | val | [`prettyParamTree`](../sig/NN_REPL.md#val-prettyparamtree) | `int -> ('a * int -> Compiler.pretty) -> 'a ParamTree.t -> Compiler.pretty` |
 | val | [`prettyQParams`](../sig/NN_REPL.md#val-prettyqparams) | `int -> unit -> {qdtype : NnQuant.qdtype, scale : real Tensor.t, scheme : NnQuant.qscheme, symmetric : bool, zeroPoint : Int64.int Tensor.t} -> Compiler.pretty` |
+| val | [`replOptions`](../sig/NN_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/NN_REPL.md#val-setprintoptions) | `print_options -> unit` |
 
 ---
 

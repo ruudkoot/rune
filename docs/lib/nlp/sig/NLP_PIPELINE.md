@@ -1,12 +1,12 @@
 # signature NLP_PIPELINE
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_PIPELINE**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_PIPELINE**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 17 of 17 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/nlp/nlp\_pipeline\_sig.sml](../../../../lib/nlp/nlp_pipeline_sig.sml) |
 
@@ -45,9 +45,7 @@ sig
   val <a href="#val-withstage">withStage</a> : string * (NlpDoc.t -&gt; NlpDoc.t) -&gt; t -&gt; t
   val <a href="#val-withsegmenter">withSegmenter</a> : NlpSegment.punkt_model option -&gt; t -&gt; t
   val <a href="#val-withlangdetect">withLangDetect</a> : LangDetect.detector -&gt; t -&gt; t
-  val <a href="#val-withlemmatizer">withLemmatizer</a> : (Lemmatizer.pos -&gt; string -&gt; string) -&gt; t -&gt; t
-  val <a href="#val-withmorphylemmatizer">withMorphyLemmatizer</a> : {<a href="#fld-withmorphylemmatizer.lookup">lookup</a> : Lemmatizer.pos * string -&gt; bool} -&gt; t -&gt; t
-  val <a href="#val-withhunspelllemmatizer">withHunspellLemmatizer</a> : Hunspell.dict -&gt; t -&gt; t
+  val <a href="#val-withlemmatizer">withLemmatizer</a> : (string option -&gt; string -&gt; string) -&gt; t -&gt; t
   val <a href="#val-withpostagger">withPosTagger</a> : pos_tagger -&gt; t -&gt; t
   val <a href="#val-withnertagger">withNerTagger</a> : ner_tagger -&gt; t -&gt; t
   val <a href="#val-withdepparser">withDepParser</a> : NlpParse.dep_model -&gt; t -&gt; t
@@ -149,36 +147,12 @@ val withLangDetect : LangDetect.detector -> t -> t
 ### <a name="val-withlemmatizer"></a>`withLemmatizer`
 
 ```sml
-val withLemmatizer : (Lemmatizer.pos -> string -> string) -> t -> t
+val withLemmatizer : (string option -> string -> string) -> t -> t
 ```
 
-`withLemmatizer lemmaFn pipe` appends token lemmatization using `lemmaFn` to `pipe`.
+`withLemmatizer lemmaFn pipe` appends token lemmatization using `lemmaFn` (`upos -> form -> lemma`) to `pipe`.
 
-**Example** `let val p = NlpPipeline.withLemmatizer Lemmatizer.lemmatizeEnglish (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "VERB"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "running"), 0)) = SOME "run" end`
-
-### <a name="val-withmorphylemmatizer"></a>`withMorphyLemmatizer`
-
-```sml
-val withMorphyLemmatizer : {lookup : Lemmatizer.pos * string -> bool} -> t -> t
-```
-
-`withMorphyLemmatizer {lookup} pipe` appends WordNet Morphy lemmatization backed by `lookup` to `pipe`.
-
-**Example** `let val p = NlpPipeline.withMorphyLemmatizer {lookup = fn (_, w) => w = "goose"} (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "NOUN"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "geese"), 0)) = SOME "goose" end`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-withmorphylemmatizer.lookup"></a>`lookup` | `Lemmatizer.pos * string -> bool` |  |
-
-### <a name="val-withhunspelllemmatizer"></a>`withHunspellLemmatizer`
-
-```sml
-val withHunspellLemmatizer : Hunspell.dict -> t -> t
-```
-
-`withHunspellLemmatizer dict pipe` appends Hunspell morphological lemmatization using `dict` to `pipe`.
-
-**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = "SFX S Y 1\nSFX S 0 s .\n", dic = "1\ncat/S\n"} val p = NlpPipeline.withHunspellLemmatizer d (NlpPipeline.withSegmenter NONE NlpPipeline.empty) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "cats"), 0)) = SOME "cat" end`
+**Example** `let val p = NlpPipeline.withLemmatizer (fn uOpt => fn w => if uOpt = SOME "VERB" andalso w = "running" then "run" else w) (NlpPipeline.withPosTagger (NlpPipeline.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "VERB"))) (NlpPipeline.withSegmenter NONE NlpPipeline.empty)) in #lemma (Vector.sub (NlpDoc.tokens (NlpPipeline.run p "running"), 0)) = SOME "run" end`
 
 ### <a name="val-withpostagger"></a>`withPosTagger`
 
@@ -260,7 +234,7 @@ val runBatch : t -> string list -> NlpDoc.t list
 
 ## See also
 
-[`NLP_DOC`](../sig/NLP_DOC.md), [`NLP_SEGMENT`](../sig/NLP_SEGMENT.md), [`LANG_DETECT`](../sig/LANG_DETECT.md), [`LEMMATIZER`](../sig/LEMMATIZER.md), [`HUNSPELL`](../sig/HUNSPELL.md), [`NLP_TAG`](../sig/NLP_TAG.md), [`NLP_PARSE`](../sig/NLP_PARSE.md)
+[`NLP_DOC`](../sig/NLP_DOC.md), [`NLP_SEGMENT`](../sig/NLP_SEGMENT.md), [`LANG_DETECT`](../sig/LANG_DETECT.md), [`NLP_TAG`](../sig/NLP_TAG.md), [`NLP_PARSE`](../sig/NLP_PARSE.md)
 
 ---
 

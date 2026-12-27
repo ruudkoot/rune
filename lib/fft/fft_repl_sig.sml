@@ -1,5 +1,5 @@
 (* REPL display options and automatic `Compiler.addPrettyPrinter` hooks for
-   FFT plans, NTT moduli, wavelet packet trees, streaming convolution/STFT
+   FFT plans, wavelet packet trees, streaming convolution/STFT
    state, NUFFT plans, and Chirp-Z plans.
 
    When `lib/fft` is loaded in `rune-repl`, `FftRepl` installs custom
@@ -8,7 +8,7 @@
 
    Equivalents: NumPy/SciPy/PyWavelets/FINUFFT REPL `__repr__` formatters.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_REPL =
 sig
   (* Global mutable reference holding the active REPL display options for `lib/fft` values. *)
@@ -25,9 +25,6 @@ sig
 
   (* `prettyRfftPlan depth args plan` formats `FftPlan.rfft_plan` for `Compiler.addPrettyPrinter`. *)
   val prettyRfftPlan : int -> unit -> FftPlan.rfft_plan -> Compiler.pretty
-
-  (* `prettyNttModulus depth args m` formats `Ntt.modulus` for `Compiler.addPrettyPrinter`. *)
-  val prettyNttModulus : int -> unit -> Ntt.modulus -> Compiler.pretty
 
   (* `prettyWpTree depth args tree` formats `Wavelet.wp_tree` for `Compiler.addPrettyPrinter`. *)
   val prettyWpTree : int -> unit -> Wavelet.wp_tree -> Compiler.pretty
@@ -53,6 +50,6 @@ sig
   (* `prettyCztPlan depth args plan` formats `Harmonic.czt_plan` for `Compiler.addPrettyPrinter`. *)
   val prettyCztPlan : int -> unit -> Harmonic.czt_plan -> Compiler.pretty
 
-  (* `installPrinters ()` registers all eleven `lib/fft` `Compiler.addPrettyPrinter` hooks. *)
+  (* `installPrinters ()` registers all ten `lib/fft` `Compiler.addPrettyPrinter` hooks. *)
   val installPrinters : unit -> unit
 end

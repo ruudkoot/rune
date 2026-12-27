@@ -10,18 +10,18 @@ documented when a comment describes it, alone or together with the entry before 
 | [`FFT`](sig/FFT.md) | 43 | 43 | 100% | 38 | 38 |
 | [`FFT_BACKEND`](sig/FFT_BACKEND.md) | 14 | 14 | 100% | 3 | 3 |
 | [`FFT_CONV`](sig/FFT_CONV.md) | 38 | 38 | 100% | 35 | 35 |
-| [`FFT_ERROR`](sig/FFT_ERROR.md) | 9 | 9 | 100% | 3 | 3 |
+| [`FFT_ERROR`](sig/FFT_ERROR.md) | 11 | 11 | 100% | 3 | 3 |
+| [`FFT_LIMITS`](sig/FFT_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
 | [`FFT_PLAN`](sig/FFT_PLAN.md) | 23 | 23 | 100% | 17 | 17 |
-| [`FFT_PRETTY`](sig/FFT_PRETTY.md) | 57 | 57 | 100% | 53 | 53 |
-| [`FFT_REPL`](sig/FFT_REPL.md) | 15 | 15 | 100% | 14 | 14 |
+| [`FFT_PRETTY`](sig/FFT_PRETTY.md) | 55 | 55 | 100% | 51 | 51 |
+| [`FFT_REPL`](sig/FFT_REPL.md) | 14 | 14 | 100% | 13 | 13 |
 | [`HARMONIC`](sig/HARMONIC.md) | 35 | 35 | 100% | 28 | 28 |
-| [`NTT`](sig/NTT.md) | 17 | 17 | 100% | 11 | 11 |
 | [`NUFFT`](sig/NUFFT.md) | 25 | 25 | 100% | 19 | 19 |
 | [`SPECTRAL`](sig/SPECTRAL.md) | 42 | 42 | 100% | 24 | 24 |
 | [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) | 12 | 12 | 100% | 10 | 10 |
 | [`STFT`](sig/STFT.md) | 52 | 52 | 100% | 25 | 25 |
 | [`WAVELET`](sig/WAVELET.md) | 40 | 40 | 100% | 29 | 29 |
-| **all** | 461 | 461 | 100% | 341 | 341 |
+| **all** | 448 | 448 | 100% | 328 | 328 |
 
 ## Members a signature describes
 
@@ -30,12 +30,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-17 structures have a page, with 461 members, of which 461 (100%) are described by a signature.
+17 structures have a page, with 448 members, of which 448 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 97 of them, in [`DCT`](sig/DCT.md) (4), [`FFT`](sig/FFT.md) (8), [`FFT_BACKEND`](sig/FFT_BACKEND.md) (1), [`FFT_CONV`](sig/FFT_CONV.md) (3), [`FFT_ERROR`](sig/FFT_ERROR.md) (2), [`FFT_PLAN`](sig/FFT_PLAN.md) (4), [`FFT_PRETTY`](sig/FFT_PRETTY.md) (20), [`HARMONIC`](sig/HARMONIC.md) (8), [`NTT`](sig/NTT.md) (4), [`NUFFT`](sig/NUFFT.md) (2), [`SPECTRAL`](sig/SPECTRAL.md) (12), [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) (8), [`STFT`](sig/STFT.md) (15), [`WAVELET`](sig/WAVELET.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 92 of them, in [`DCT`](sig/DCT.md) (4), [`FFT`](sig/FFT.md) (8), [`FFT_BACKEND`](sig/FFT_BACKEND.md) (1), [`FFT_CONV`](sig/FFT_CONV.md) (3), [`FFT_ERROR`](sig/FFT_ERROR.md) (2), [`FFT_PLAN`](sig/FFT_PLAN.md) (4), [`FFT_PRETTY`](sig/FFT_PRETTY.md) (19), [`HARMONIC`](sig/HARMONIC.md) (8), [`NUFFT`](sig/NUFFT.md) (2), [`SPECTRAL`](sig/SPECTRAL.md) (12), [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) (8), [`STFT`](sig/STFT.md) (15), [`WAVELET`](sig/WAVELET.md) (6).
 
 ---
 

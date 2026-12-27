@@ -86,26 +86,14 @@ struct
 
   fun layoutText (book : FontBook.t, theme : VizTheme.t, sizePt : real,
                   align : FontLayout.align, rawText : string) : FontLayout.paragraph =
-    let
-      val text = clampStr rawText
-      val sz = Real.max (4.0, Real.min (96.0, if Real.isFinite sizePt then sizePt else 9.0))
-      val opts : FontLayout.paragraph_options = {
-        book = book,
-        typeface = #typeface theme,
-        sizePt = sz,
-        maxWidthPt = NONE,
-        lineHeightFactor = 1.18,
-        baseDir = FontBidi.DirLtr,
-        wrap = FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      }
-    in
-      FontLayout.layoutMixedMath opts text
-      handle _ =>
-        (FontLayout.layoutParagraph opts text
-         handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8})
-    end
+    VizText.layoutText {
+      book = book,
+      theme = theme,
+      sizePt = sizePt,
+      maxWidthPt = NONE,
+      align = align,
+      tabularNums = true
+    } (clampStr rawText)
 
   fun textNode (origin : G2.point, para : FontLayout.paragraph, col : Color.t) : Draw.node =
     Draw.Paragraph {

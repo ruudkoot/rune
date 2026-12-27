@@ -1,12 +1,12 @@
 # signature FFT_ERROR
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FFT_ERROR**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **FFT_ERROR**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
 | Source | [lib/fft/fft\_error\_sig.sml](../../../../lib/fft/fft_error_sig.sml) |
 
@@ -44,7 +44,9 @@ sig
     | <a href="#con-singularmodulus">SingularModulus</a>
     | <a href="#con-unsupportedwavelet">UnsupportedWavelet</a>
     | <a href="#con-backenderror">BackendError</a>
-  exception <a href="#exn-ffterror">FftError</a> of {<a href="#fld-ffterror.code">code</a> : error_code, <a href="#fld-ffterror.context">context</a> : string, <a href="#fld-ffterror.message">message</a> : string}
+  type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.context">context</a> : string, <a href="#fld-info.message">message</a> : string}
+  exception <a href="#exn-error">Error</a> of info
+  exception <a href="#exn-ffterror">FftError</a> of info
   type <a href="#type-limits">limits</a> = {
     <a href="#fld-limits.maxelements">maxElements</a> : IntInf.int,
     <a href="#fld-limits.maxplanbytes">maxPlanBytes</a> : IntInf.int,
@@ -95,19 +97,35 @@ Diagnostic error classification for spectral, harmonic, and wavelet operations.
 | <a name="con-unsupportedwavelet"></a>`UnsupportedWavelet` |  | Requested wavelet family or order is unknown or unsupported. |
 | <a name="con-backenderror"></a>`BackendError` |  | Registered external [`FftBackend`](../str/FftBackend.md) callback reported a failure. |
 
-### <a name="exn-ffterror"></a>`FftError`
+### <a name="type-info"></a>`info`
 
 ```sml
-exception FftError of {code : error_code, context : string, message : string}
+type info = {code : error_code, context : string, message : string}
 ```
 
-Structured exception raised on all `lib/fft` domain, shape, limit, and backend errors.
+Structured error payload carried by [`Error`](#exn-error) and [`FftError`](#exn-ffterror).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-ffterror.code"></a>`code` | `error_code` |  |
-| <a name="fld-ffterror.context"></a>`context` | `string` |  |
-| <a name="fld-ffterror.message"></a>`message` | `string` |  |
+| <a name="fld-info.code"></a>`code` | `error_code` |  |
+| <a name="fld-info.context"></a>`context` | `string` |  |
+| <a name="fld-info.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform structured exception raised on all `lib/fft` domain, shape, limit, and backend errors.
+
+### <a name="exn-ffterror"></a>`FftError`
+
+```sml
+exception FftError of info
+```
+
+Backwards-compatible alias for [`Error`](#exn-error).
 
 ### <a name="type-limits"></a>`limits`
 

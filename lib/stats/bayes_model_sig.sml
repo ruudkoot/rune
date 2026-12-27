@@ -2,7 +2,7 @@
    `Autograd.f64` with optional analytic gradients, pointwise log-likelihoods,
    generated quantities, and `brms`-style GLM/GLMM builders.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature BAYES_MODEL =
 sig
   (* Named parameter block paired with its unconstrained-to-constrained bijector. *)

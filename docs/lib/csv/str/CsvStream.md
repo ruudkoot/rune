@@ -1,6 +1,6 @@
 # structure CsvStream
 
-[Csv](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **CsvStream**
+[CSV](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **CsvStream**
 
 |  |  |
 | --- | --- |

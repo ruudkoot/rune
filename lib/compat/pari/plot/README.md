@@ -1,6 +1,6 @@
 # PARI/GP Plotting Compatibility Bridge
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Shallow PARI/GP 2.19.1 `graphic` compatibility facade (`PariPlot`) over Rune's
 `lib/plot`, `lib/draw`, `lib/svg/draw`, `lib/png`, and `lib/pdf/draw`.

@@ -1,6 +1,6 @@
 # signature ML_CLUSTER
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_CLUSTER**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_CLUSTER**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Unsupervised clustering algorithms: Lloyd/Elkan/MiniBatch K-Means, FasterPAM
 K-Medoids, DBSCAN, OPTICS, HDBSCAN, NN-chain Agglomerative, GMM, Variational
 Bayesian GMM, Spectral, MeanShift, AffinityPropagation, and BIRCH.
 
-External equivalents: `scikit-learn` (sklearn.cluster, sklearn.mixture),
+**Equivalents** `scikit-learn` (sklearn.cluster, sklearn.mixture),
 scipy.cluster.hierarchy, `hdbscan`, R `stats::kmeans`/`hclust`/`mclust`,
 Julia Clustering.jl, Rust `linfa-clustering`.
 

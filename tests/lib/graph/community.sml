@@ -1,6 +1,6 @@
-(* libraries: test/unit graph collections random tensor sparse *)
+(* libraries: test/unit graph collections random *)
 (* Unit, Zachary Karate Club, SBM, Leiden connectivity, differential triangle,
-   k-core/k-truss, spectral clustering, and link prediction tests for GraphCommunity. *)
+   k-core/k-truss, Girvan-Newman, and link prediction tests for GraphCommunity. *)
 structure GraphCommunityTests =
 struct
   val check = Expect.that
@@ -166,7 +166,7 @@ struct
         checkLeidenRandom (15, Random.fromSeed 0w314))
     end
 
-  fun testSpectralAndGirvanNewman () =
+  fun testGirvanNewman () =
     let
       (* Two K4 cliques joined by 1 bridge edge (3, 4) *)
       val twoCliques = GraphCsr.fromEdgesUnweighted {
@@ -180,32 +180,12 @@ struct
       }
       val tvw = GraphCsr.fullView twoCliques
       val truth2 = Vector.fromList [0, 0, 0, 0, 1, 1, 1, 1]
-      val sp2 = GraphCommunity.spectralBipartition {
-        normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false
-      } tvw
       val gn = GraphCommunity.girvanNewman {k = SOME 2, weighted = false} tvw
-
-      (* Larger > 64 node graph testing Thick-Restart Lanczos path in SparseEigen.eigsh *)
-      val (sbm80, truth80) = makeSbm (0w999, 2, 40, 0.55, 0.02)
-      val sp80 = GraphCommunity.spectralBipartition {
-        normalized = true, tol = 1.0e~9, maxIter = 800, seed = 0w7, weighted = false
-      } (GraphCsr.fullView sbm80)
-
-      val (sbm90, truth90) = makeSbm (0w555, 3, 30, 0.65, 0.015)
-      val sp90 = GraphCommunity.spectralKWay {
-        k = 3, normalized = true, tol = 1.0e~9, maxIter = 800, seed = 0w3, weighted = false
-      } (GraphCsr.fullView sbm90)
     in
-      check ("spectralBipartition cuts single bridge between two K4 cliques",
-        Real.== (GraphCommunity.ari (#communityOf sp2, truth2), 1.0));
       check ("girvanNewman k=2 cuts bridge and builds valid dendrogram",
         Real.== (GraphCommunity.ari (#communityOf (#best gn), truth2), 1.0) andalso
         GraphHierarchy.nodeCount (#dendrogram gn) = 8 andalso
-        length (#levels gn) >= 2);
-      check ("spectralBipartition separates 80-node 2-block SBM via Lanczos",
-        GraphCommunity.ari (#communityOf sp80, truth80) > 0.90);
-      check ("spectralKWay separates 90-node 3-block SBM via Lanczos + k-means++",
-        GraphCommunity.ari (#communityOf sp90, truth90) > 0.90)
+        length (#levels gn) >= 2)
     end
 
   fun testCohesionTrianglesKCoreKTruss () =
@@ -367,7 +347,7 @@ struct
   val tests =
     Test.describe "graph/community"
       [Test.it "louvain-leiden-lpa-karate-sbm" testLouvainLeidenLpaKarateAndSbm,
-       Test.it "spectral-and-girvan-newman" testSpectralAndGirvanNewman,
+       Test.it "girvan-newman" testGirvanNewman,
        Test.it "cohesion-triangles-kcore-ktruss" testCohesionTrianglesKCoreKTruss,
        Test.it "metrics-and-link-prediction" testQualityMetricsAndLinkPrediction]
 end

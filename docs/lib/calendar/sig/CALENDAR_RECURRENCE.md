@@ -1,6 +1,6 @@
 # signature CALENDAR_RECURRENCE
 
-[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CALENDAR_RECURRENCE**
+[Dates, times, and calendars](../README.md) &rsaquo; Time and finance &rsaquo; **CALENDAR_RECURRENCE**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,7 @@
-(* libraries: test/unit graph geom2d gis gis/io gis/network *)
+(* libraries: test/unit graph geom2d gis gis/network *)
 (* Unit tests for GeoMapMatch (Newson & Krumm 2009 HMM Viterbi GPS map-matching
-   over GPX tracks and coordinate vectors under 15 m Gaussian jitter, parallel
-   roads, bridges, and connectivity breaks) (docs/plans/lib/gis.md, M16). *)
+   over coordinate vectors under 15 m Gaussian jitter, parallel roads, bridges,
+   and connectivity breaks) (docs/plans/lib/gis.md, M16). *)
 structure GisMapMatchTests =
 struct
   val check = Expect.that
@@ -78,13 +78,8 @@ struct
         (0.0046, 0.0040), (0.0056, 0.0040), (0.0066, 0.0040), (0.0076, 0.0040)
       ]
       val noise = gaussianNoisePairs (12345, length truth, 15.0)
-      val wpts = ListPair.map (fn ((lon, lat), (dl, dlat)) =>
-        Gpx.makeWaypoint (lat + dlat, lon + dl)) (truth, noise)
-      val trk : Gpx.track = {
-        name = SOME "Noisy Drive", cmt = NONE, desc = NONE, src = NONE,
-        links = [], number = NONE, trkType = NONE, extensions = [],
-        segments = [{points = wpts, extensions = []}]
-      }
+      val coords = Vector.fromList (ListPair.map (fn ((lon, lat), (dl, dlat)) =>
+        G.xy (lon + dl, lat + dlat)) (truth, noise))
       val opts : GM.match_options = {
         sigmaZMeters = 15.0,
         betaMeters = 10.0,
@@ -93,16 +88,10 @@ struct
         breakOnUnreachable = true,
         respectTurnRestrictions = true
       }
-      val res = GM.matchGpxTrack net opts trk
-      val gpxDoc : Gpx.t = {
-        version = Gpx.V1_1, creator = "test", metadata = NONE,
-        waypoints = [], routes = [], tracks = [trk], extensions = []
-      }
-      val gpxRes = GM.matchGpx net opts gpxDoc
+      val res = GM.matchCoords net opts coords
     in
       check ("no unmatched points under 15 m jitter", List.null (#unmatchedIndices res));
       check ("single continuous matched segment", length (#segments res) = 1);
-      check ("matchGpx matches single track", length gpxRes = 1);
       case #segments res of
         [seg] =>
           let

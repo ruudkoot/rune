@@ -1,7 +1,7 @@
 (* Structural graph classes and decompositions: series-parallel recognition,
    chordal PEO/LexBFS/MCS, vertex and edge coloring, cliques, cover, and MIS.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_STRUCT =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

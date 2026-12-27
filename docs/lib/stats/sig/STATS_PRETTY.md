@@ -1,6 +1,6 @@
 # signature STATS_PRETTY
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_PRETTY**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_PRETTY**
 
 |  |  |
 | --- | --- |
@@ -24,6 +24,8 @@ structure StatsPretty :> STATS_PRETTY
 Pretty-printing documents and publication tables ([`ASCII`](../../unicode/sig/ASCII.md), `Markdown`, `LaTeX`,
 and `HTML`) for hypothesis tests, regression, GLMs, GAMs, mixed models,
 econometrics, survival, time series, and Bayesian MCMC diagnostics.
+
+**Equivalents** R `summary()` / [`stargazer`](#val-stargazer); Python `statsmodels` summary tables.
 
 ## Contents
 
@@ -773,7 +775,7 @@ val stargazer : table_format -> (string * stargazer_model) list -> string
 
 `stargazer format models` formats a side-by-side multi-model regression table under [`defaultOptions`](#val-defaultoptions).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
 
 ### <a name="val-stargazerwith"></a>`stargazerWith`
 
@@ -783,7 +785,7 @@ val stargazerWith : print_options -> table_format -> (string * stargazer_model) 
 
 `stargazerWith opts format models` formats a side-by-side multi-model regression table using `opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
 
 ---
 

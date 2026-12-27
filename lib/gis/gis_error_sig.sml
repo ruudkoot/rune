@@ -17,6 +17,8 @@ sig
     | TopologyError     (* Planar or spherical topological operation failure. *)
     | LimitExceeded     (* Input or intermediate allocation exceeded `GisLimits.limits`. *)
     | FormatError       (* Malformed external format or polyline encoding. *)
+    | InvalidConfig     (* Invalid limits or configuration parameter. *)
+    | InvalidInput      (* Negative count or invalid scalar input argument. *)
 
   (* Structured diagnostic payload carried by `GisError`. *)
   type error = {

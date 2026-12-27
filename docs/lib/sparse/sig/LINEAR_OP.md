@@ -1,6 +1,6 @@
 # signature LINEAR_OP
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LINEAR_OP**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **LINEAR_OP**
 
 |  |  |
 | --- | --- |
@@ -25,8 +25,8 @@ Matrix-free algebraic linear operators (`'a LinearOp.t`) unifying sparse
 matrices, dense matrices, diagonal operators, function callbacks, and
 Higham-Tisseur block 1-norm estimation ([`onenormest`](#val-onenormest)).
 
-External equivalents: SciPy scipy.sparse.linalg.LinearOperator / [`onenormest`](#val-onenormest),
-Julia LinearMaps.LinearMap, Eigen matrix-free wrappers.
+**Equivalents** SciPy `scipy.sparse.linalg.LinearOperator` / [`onenormest`](#val-onenormest),
+Julia `LinearMaps.LinearMap`, Eigen matrix-free wrappers.
 
 ## Interface
 
@@ -116,7 +116,7 @@ val matvec : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matvec (m, x)` applies `m` to 1-D vector `x` of length `cols m`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-rmatvec"></a>`rmatvec`
 
@@ -126,7 +126,7 @@ val rmatvec : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `rmatvec (m, y)` applies the adjoint `m^H` (`m^T` for real) to 1-D `y` of length `rows m`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `UnsupportedOperation`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `UnsupportedOperation`).
 
 ### <a name="val-matmat"></a>`matmat`
 
@@ -136,7 +136,7 @@ val matmat : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matmat (m, x)` applies `m` to 2-D `[cols m, k]` matrix `x`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-rmatmat"></a>`rmatmat`
 
@@ -146,7 +146,7 @@ val rmatmat : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `rmatmat (m, y)` applies the adjoint `m^H` to 2-D `[rows m, k]` matrix `y`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `UnsupportedOperation`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `UnsupportedOperation`).
 
 ### <a name="val-fromfn"></a>`fromFn`
 
@@ -162,7 +162,7 @@ val fromFn : 'a TensorDtype.dtype -> {
 
 `fromFn dt spec` constructs a matrix-free linear operator from callback functions.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if [`shape`](#val-shape) dimensions are negative or exceed limits.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if [`shape`](#val-shape) dimensions are negative or exceed limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ val fromDense : 'a Tensor.t -> 'a t
 
 `fromDense a` wraps rank-2 dense tensor `a` as a `'a LinearOp.t`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`) if `a` is not rank-2.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`) if `a` is not rank-2.
 
 ### <a name="val-fromdiag"></a>`fromDiag`
 
@@ -198,7 +198,7 @@ val fromDiag : 'a Tensor.t -> 'a t
 
 `fromDiag d` constructs a square diagonal operator from 1-D tensor `d`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`) if `d` is not rank-1.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`) if `d` is not rank-1.
 
 ### <a name="val-identity"></a>`identity`
 
@@ -208,7 +208,7 @@ val identity : 'a TensorDtype.dtype -> int -> 'a t
 
 `identity dt n` constructs the `n x n` identity linear operator of dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-zero"></a>`zero`
 
@@ -218,7 +218,7 @@ val zero : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `zero dt (rows, cols)` constructs the `rows x cols` zero linear operator of dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `LimitExceeded`).
 
 ### <a name="val-add"></a>`add`
 
@@ -228,7 +228,7 @@ val add : 'a t * 'a t -> 'a t
 
 `add (a, b)` constructs the operator sum `a + b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-sub"></a>`sub`
 
@@ -238,7 +238,7 @@ val sub : 'a t * 'a t -> 'a t
 
 `sub (a, b)` constructs the operator difference `a - b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-scale"></a>`scale`
 
@@ -264,7 +264,7 @@ val compose : 'a t * 'a t -> 'a t
 
 `compose (a, b)` constructs the composition `a o b` (`x |-> a (b x)`).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-transpose"></a>`transpose`
 
@@ -290,7 +290,7 @@ val pow : 'a t * int -> 'a t
 
 `pow (m, k)` constructs the `k`\-th power `m^k` for square `m` and `k >= 0`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare` or `InvalidOption`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare` or `InvalidOption`).
 
 ### <a name="val-shift"></a>`shift`
 
@@ -300,7 +300,7 @@ val shift : 'a t * 'a -> 'a t
 
 `shift (m, sigma)` constructs the shifted square operator `m - sigma * I`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`).
 
 ### <a name="val-normaleq"></a>`normalEq`
 
@@ -318,7 +318,7 @@ val onenormest : {t : int, maxIter : int, seed : Word64.word} -> 'a t -> real
 
 `onenormest {t, maxIter, seed} m` estimates `||m||_1` via the Higham-Tisseur block algorithm.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `InvalidDtype`, `NonFiniteInput`, or `UnsupportedOperation`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `InvalidDtype`, `NonFiniteInput`, or `UnsupportedOperation`).
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-(* libraries: test/unit graph geom3d source rational chem *)
+(* libraries: test/unit graph geom3d source rational chem chem/io *)
 (* Consolidated unit tests for ChemError, ChemLimits, ChemElement, ChemMol,
    ChemPerceive, ChemSmiles, ChemInchi, ChemSmarts, and ChemReaction. *)
 structure ChemCoreSmilesSmartsTests =
@@ -811,7 +811,7 @@ struct
 
   fun testSmirksAndRxnCodecs () =
     let
-      val amideRxn = ChemReaction.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
+      val amideRxn = ChemReactionIo.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
       val acid = ChemSmiles.parse "CC(=O)O"
       val amine = ChemSmiles.parse "CN"
       val amideProds = ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 16} amideRxn [acid, amine]
@@ -821,7 +821,7 @@ struct
              ChemSmiles.toCanonicalSmiles p = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CC(=O)NC")
          | _ => false)
 
-      val esterRxn = ChemReaction.parseSmirks "[C:1](=[O:2])[OH].[O:3][C:4]>>[C:1](=[O:2])[O:3][C:4]"
+      val esterRxn = ChemReactionIo.parseSmirks "[C:1](=[O:2])[OH].[O:3][C:4]>>[C:1](=[O:2])[O:3][C:4]"
       val benzAcid = ChemSmiles.parse "O=C(O)c1ccccc1"
       val ethanol = ChemSmiles.parse "CCO"
       val esterProds = ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 16} esterRxn [benzAcid, ethanol]
@@ -831,8 +831,8 @@ struct
              ChemSmiles.toCanonicalSmiles p = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CCOC(=O)c1ccccc1")
          | _ => false)
 
-      val retRxn = ChemReaction.parseSmirks "[C@:1]([O:2])([F:3])[Cl:4]>>[C@:1]([N:2])([F:3])[Cl:4]"
-      val invRxn = ChemReaction.parseSmirks "[C@:1]([O:2])([F:3])[Cl:4]>>[C@@:1]([N:2])([F:3])[Cl:4]"
+      val retRxn = ChemReactionIo.parseSmirks "[C@:1]([O:2])([F:3])[Cl:4]>>[C@:1]([N:2])([F:3])[Cl:4]"
+      val invRxn = ChemReactionIo.parseSmirks "[C@:1]([O:2])([F:3])[Cl:4]>>[C@@:1]([N:2])([F:3])[Cl:4]"
       val sub = ChemSmiles.parse "[C@H](O)(F)Cl"
       val retProds = ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} retRxn [sub]
       val invProds = ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 4} invRxn [sub]
@@ -843,10 +843,10 @@ struct
              andalso ChemSmarts.isIsomorphic {includeStereo = false} (pRet, pInv)
          | _ => false)
 
-      val demoRxn = ChemReaction.parseSmirks "CC(=O)O.OCC>[H+]>CC(=O)OCC.O esterification"
-      val rxnV2 = ChemReaction.parseRxn (ChemReaction.toRxnV2000 demoRxn)
-      val rxnV3 = ChemReaction.parseRxnWith ChemLimits.strict (ChemReaction.toRxnV3000 demoRxn)
-      val rdText = ChemReaction.toRdfile [
+      val demoRxn = ChemReactionIo.parseSmirks "CC(=O)O.OCC>[H+]>CC(=O)OCC.O esterification"
+      val rxnV2 = ChemReactionIo.parseRxn (ChemReactionIo.toRxnV2000 demoRxn)
+      val rxnV3 = ChemReactionIo.parseRxnWith ChemLimits.strict (ChemReactionIo.toRxnV3000 demoRxn)
+      val rdText = ChemReactionIo.toRdfile [
         ChemReaction.fromParts {
           reactants = ChemReaction.reactants demoRxn,
           agents = ChemReaction.agents demoRxn,
@@ -855,7 +855,7 @@ struct
           title = "ester1"
         }
       ]
-      val rdParsed = ChemReaction.parseRdfile rdText
+      val rdParsed = ChemReactionIo.parseRdfile rdText
       val codecOk =
         length (ChemReaction.reactants rxnV2) = 2
         andalso length (ChemReaction.products rxnV2) = 2
@@ -868,7 +868,7 @@ struct
                      andalso List.exists (fn (k, v) => k = "YIELD" andalso v = "92%") (ChemReaction.props r)
                  | _ => false)
 
-      val summary = ChemReaction.reactionMassSummary (ChemReaction.parseSmirks "C=C.O>>CCO")
+      val summary = ChemReaction.reactionMassSummary (ChemReactionIo.parseSmirks "C=C.O>>CCO")
       val massOk = approx (1.0e~6, #atomEconomy summary, 100.0)
       val limReag = ChemReaction.limitingReagent {
         stoichCoeffs = [IntInf.fromInt 2, IntInf.fromInt 1],

@@ -1,6 +1,6 @@
 # signature GGUF_QUANT
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **GGUF_QUANT**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **GGUF_QUANT**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure GgufQuant :> GGUF_QUANT
 Bit-exact GGML, K-Quant, IQ, and TQ block quantization, dequantization, and
 fused integer-activation quantized matrix multiplication kernels.
 
-External equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
+**Equivalents** llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
 `candle-core::quantized`.
 
 ## Contents
@@ -237,7 +237,7 @@ val tensorBytes : ggml_type -> int list -> IntInf.int
 
 `tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.
 
-**Raises** [`NnError`](../../nn/str/NnError.md) with `ShapeMismatch` on negative dimensions or non-block-aligned inner dimension.
+**Raises** [`NnError`](../../nn/str/NnError.md) with `ShapeMismatch` on negative dimensions or total element count not aligned to `blockSize qt`.
 
 ### <a name="val-isquantized"></a>`isQuantized`
 

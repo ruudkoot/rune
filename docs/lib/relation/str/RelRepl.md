@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`REL_REPL`](../sig/REL_REPL.md) |
 | Status | required |
-| Members | 12 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/relation/rel\_repl.sml](../../../../lib/relation/rel_repl.sml) |
 
@@ -26,14 +26,20 @@ What each means is on [`REL_REPL`](../sig/REL_REPL.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/REL_REPL.md#type-print_options) | `{ascii : bool, maxCellWidth : int, maxCols : int, maxRows : int, showFds : bool, showTypes : bool}` |
 | val | [`ascii`](../sig/REL_REPL.md#val-ascii) | `bool ref` |
+| val | [`defaultOptions`](../sig/REL_REPL.md#val-defaultoptions) | `print_options` |
 | val | [`docToPrettyWith`](../sig/REL_REPL.md#val-doctoprettywith) | `('a -> string) -> 'a Pretty.doc -> Compiler.pretty` |
+| val | [`getPrintOptions`](../sig/REL_REPL.md#val-getprintoptions) | `unit -> print_options` |
+| val | [`installPrinters`](../sig/REL_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`maxCellWidth`](../sig/REL_REPL.md#val-maxcellwidth) | `int ref` |
 | val | [`maxCols`](../sig/REL_REPL.md#val-maxcols) | `int ref` |
 | val | [`maxRows`](../sig/REL_REPL.md#val-maxrows) | `int ref` |
 | val | [`prettyOltp`](../sig/REL_REPL.md#val-prettyoltp) | `int -> RelOltp.t -> Compiler.pretty` |
 | val | [`prettyOrdered`](../sig/REL_REPL.md#val-prettyordered) | `int -> Rel.ordered -> Compiler.pretty` |
 | val | [`prettyRel`](../sig/REL_REPL.md#val-prettyrel) | `int -> Rel.t -> Compiler.pretty` |
+| val | [`replOptions`](../sig/REL_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/REL_REPL.md#val-setprintoptions) | `print_options -> unit` |
 | val | [`showFds`](../sig/REL_REPL.md#val-showfds) | `bool ref` |
 | val | [`showTypes`](../sig/REL_REPL.md#val-showtypes) | `bool ref` |
 | val | [`textNode`](../sig/REL_REPL.md#val-textnode) | `string -> Compiler.pretty` |

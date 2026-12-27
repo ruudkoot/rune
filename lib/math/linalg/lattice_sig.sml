@@ -6,7 +6,7 @@
    Plesken-Souvignier backtracking (`qfAuto`, `qfIsomInit`, `qfIsom`,
    `qfOrbits`), and Voronoi perfection rank (`qfPerfection`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `qflll`, `qflllgram`, `lindep`, `algdep`, `qfminim`,
    `qfcvp`, `qfrep`, `forqfvec`, `qfauto`, `qfautoexport`, `qfisominit`,
@@ -51,20 +51,20 @@ sig
      Equivalents: PARI/GP `qflllgram`. *)
   val lllGram : {delta : Rational.t} -> IntMat.t -> IntMat.t
 
-  (* `lllBall {prec, delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.
+  (* `lllBall prec {delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.
 
      Equivalents: PARI/GP `qflll` on real matrices. *)
-  val lllBall : {prec : int, delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t
+  val lllBall : int -> {delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t
 
-  (* `linDep {prec, bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.
+  (* `linDep prec {bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.
 
      Equivalents: PARI/GP `lindep`; mpmath `identify`. *)
-  val linDep : {prec : int, bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector
+  val linDep : int -> {bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector
 
-  (* `algDep {prec, degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.
+  (* `algDep prec {degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.
 
      Equivalents: PARI/GP `algdep`; SageMath `algdep`. *)
-  val algDep : {prec : int, degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t
+  val algDep : int -> {degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t
 
   (* ---- Fincke-Pohst short/closest vectors and representation counts ---- *)
 

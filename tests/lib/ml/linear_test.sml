@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float stats/core ml *)
 (* Unit tests and optimality certificates for MlLinear. *)
 structure MlLinearTests =
 struct

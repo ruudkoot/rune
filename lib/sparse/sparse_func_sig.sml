@@ -2,10 +2,10 @@
    and Krylov matrix-function action `f(t A) v` (`Exp`, `Phi`, `Sqrt`,
    `CosSqrt`, `SincSqrt`, and `Custom`) across `F64`, `F32`, `C128`, and `C64`.
 
-   External equivalents: SciPy scipy.sparse.linalg.expm_multiply, Expokit,
-   SLEPc MFN, Julia ExponentialUtilities.jl and KrylovKit.expintegrator.
+   Equivalents: SciPy `scipy.sparse.linalg.expm_multiply`, `Expokit`,
+   SLEPc `MFN`, Julia `ExponentialUtilities.jl` and `KrylovKit.expintegrator`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_FUNC =
 sig
   (* Matrix function selector for Krylov action `f(t A) v`. *)
@@ -40,7 +40,7 @@ sig
 
   (* `expmv opts {a, t, v}` computes `exp(t A) v` without forming dense `exp(t A)`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val expmv : expmv_options -> {a : 'a SparseMat.t, t : real, v : 'a Tensor.t} -> 'a Tensor.t
 
@@ -48,25 +48,25 @@ sig
 
      When `trace = SOME tr`, shifts `a` by `(tr / n) * I` before estimating norms.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`). *)
   val expmvOp : expmv_options -> {a : 'a LinearOp.t, trace : 'a option, t : real, v : 'a Tensor.t} -> 'a Tensor.t
 
   (* `expmvMulti opts {a, t, b}` computes `exp(t A) B` for rank-2 `[n, k]` dense matrix `B`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val expmvMulti : expmv_options -> {a : 'a SparseMat.t, t : real, b : 'a Tensor.t} -> 'a Tensor.t
 
   (* `expmvGrid opts {a, t0, t1, numSteps, v}` evaluates `exp(t_j A) v` on `numSteps` equispaced times `t0 .. t1`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val expmvGrid : expmv_options -> {a : 'a SparseMat.t, t0 : real, t1 : real, numSteps : int, v : 'a Tensor.t} -> 'a Tensor.t list
 
   (* `action opts {a, func, t, v}` approximates `f(t A) v` via Arnoldi Krylov projection.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val action : action_options -> {a : 'a LinearOp.t, func : mat_fn, t : real, v : 'a Tensor.t} -> {
     result : 'a Tensor.t,

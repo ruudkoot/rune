@@ -1,12 +1,12 @@
 # structure Spline
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Spline**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Spline**
 
 |  |  |
 | --- | --- |
 | Signature | [`SPLINE`](../sig/SPLINE.md) |
 | Status | required |
-| Members | 9 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/math/float/spline.sml](../../../../../lib/math/float/spline.sml) |
 
@@ -22,13 +22,17 @@ What each means is on [`SPLINE`](../sig/SPLINE.md); the types are this structure
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`extrap_mode`](../sig/SPLINE.md#type-extrap_mode) | `ExtrapZero` &#124; `ExtrapClamp` &#124; `ExtrapLinear` &#124; `ExtrapPeriodic` |
 | datatype | [`kind`](../sig/SPLINE.md#type-kind) | `NaturalCubic` &#124; `ClampedCubic` &#124; `NotAKnotCubic` &#124; `MonotonePchip` &#124; `Akima` |
 | type | [`t`](../sig/SPLINE.md#type-t) | *a type of its own* |
-| exception | [`SplineError`](../sig/SPLINE.md#exn-splineerror) | `of string` |
+| val | [`bsplineBasis`](../sig/SPLINE.md#val-bsplinebasis) | `{degree : int, extrap : extrap_mode, knots : real vector} -> real -> real vector` |
+| val | [`bsplineBasisAndDerivs`](../sig/SPLINE.md#val-bsplinebasisandderivs) | `{degree : int, extrap : extrap_mode, knots : real vector, maxDeriv : int} -> real -> real vector vector` |
+| val | [`clampedKnotVector`](../sig/SPLINE.md#val-clampedknotvector) | `{degree : int, hi : real, interiorKnots : real vector, lo : real} -> real vector` |
 | val | [`deriv`](../sig/SPLINE.md#val-deriv) | `t * real -> real` |
 | val | [`domain`](../sig/SPLINE.md#val-domain) | `t -> real * real` |
 | val | [`eval`](../sig/SPLINE.md#val-eval) | `t * real -> real` |
 | val | [`fit`](../sig/SPLINE.md#val-fit) | `kind -> real vector * real vector -> t` |
+| val | [`naturalCubicBasis`](../sig/SPLINE.md#val-naturalcubicbasis) | `{includeIntercept : bool, knots : real vector} -> real -> real vector` |
 | val | [`sample`](../sig/SPLINE.md#val-sample) | `t * int -> (real * real) vector` |
 | val | [`secondDeriv`](../sig/SPLINE.md#val-secondderiv) | `t * real -> real` |
 

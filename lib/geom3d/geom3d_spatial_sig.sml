@@ -1,18 +1,30 @@
-(* 3D uniform spatial hash grid and periodic triclinic neighbor indexing.
+(* 3D spatial acceleration structures: uniform spatial hash grid, periodic
+   triclinic neighbor grid, exact median-split 3D KD-tree, and adaptive 3D
+   point/bounding-box Octree shared by `lib/geom3d`, `lib/mesh`, `lib/astro`,
+   and `lib/chem`.
 
    All spatial hash keys use `Word32` / bounded 31-bit-safe integers so
    `lib/geom3d` remains portable across 31-bit and 64-bit Standard ML hosts.
 
-   Area: Graphics *)
+   Area: Graphics
+
+   Equivalents: SciPy `scipy.spatial.cKDTree`; CGAL `Kd_tree` / `Octree`;
+   nanoflann; `lib/geom2d` `Geom2dSpatial`. *)
 signature GEOM3D_SPATIAL =
 sig
   (* ---- Types ---- *)
 
-  (* A 3D spatial index over `(id, point3)` pairs supporting radius, box, pair, and k-NN queries. *)
+  (* Uniform voxel hash grid over 3D `(id, point3)` items. *)
   type cell_grid
 
-  (* A 3D periodic spatial index over `(id, point3)` pairs in a triclinic unit cell. *)
+  (* Periodic triclinic neighbor grid over 3D `(id, point3)` items. *)
   type periodic_grid
+
+  (* Balanced 3D KD-tree over `(id, point3)` items supporting exact k-NN and radius queries. *)
+  type kdtree
+
+  (* Adaptive 3D Octree over `(id, box3)` items supporting ray, box, and sphere queries. *)
+  type octree
 
   (* A possibly triclinic unit cell spanned by basis vectors `a`, `b`, `c` with per-axis periodicity flags. *)
   type cell_box = {
@@ -79,4 +91,61 @@ sig
   val queryPeriodicPairs : periodic_grid * real -> {
     i : int, j : int, shift : int * int * int, dist : real
   } list
+
+  (* ---- Balanced 3D KD-tree ---- *)
+
+  (* `buildKdTree pts` builds a balanced median-split 3D KD-tree over `(id, point3)` items.
+
+     Raises: `Domain` if any point contains non-finite coordinates.
+
+     Equivalents: SciPy `scipy.spatial.cKDTree`; nanoflann `KDTreeSingleIndexAdaptor`. *)
+  val buildKdTree : (int * Geom3d.point3) vector -> kdtree
+
+  (* `kdSize tree` returns the number of indexed points in `tree`. *)
+  val kdSize : kdtree -> int
+
+  (* `kdNearest (tree, query)` returns `SOME (id, dist)` for the closest point to `query`, or `NONE` if `tree` is empty.
+
+     Raises: `Domain` if `query` has non-finite coordinates. *)
+  val kdNearest : kdtree * Geom3d.point3 -> (int * real) option
+
+  (* `kdNearestK (tree, query, k)` returns up to `k` nearest `(id, dist)` pairs sorted ascending by distance.
+
+     Raises: `Domain` if `k < 0` or `query` is non-finite. *)
+  val kdNearestK : kdtree * Geom3d.point3 * int -> (int * real) list
+
+  (* `kdQueryRadius (tree, center, radius)` returns all `(id, dist)` pairs with Euclidean distance `<= radius` sorted ascending.
+
+     Raises: `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` is non-finite. *)
+  val kdQueryRadius : kdtree * Geom3d.point3 * real -> (int * real) list
+
+  (* `kdQueryBox (tree, box)` returns sorted caller IDs of all points contained in `box`.
+
+     Raises: `Domain` if any coordinate of `box` is NaN. *)
+  val kdQueryBox : kdtree * Geom3d.box3 -> int list
+
+  (* ---- Adaptive 3D Octree ---- *)
+
+  (* `buildOctree {maxDepth, maxLeafItems} items` builds an adaptive 3D Octree over `(id, box3)` items.
+
+     Raises: `Domain` if `maxDepth <= 0`, `maxLeafItems <= 0`, or any box contains non-finite or inverted coordinates.
+
+     Equivalents: CGAL `Octree`; PCL `OctreePointCloud`. *)
+  val buildOctree : {maxDepth : int, maxLeafItems : int} -> (int * Geom3d.box3) vector -> octree
+
+  (* `octreeBounds tree` returns the root bounding box of `tree`, or `NONE` if empty. *)
+  val octreeBounds : octree -> Geom3d.box3 option
+
+  (* `octreeQueryBox (tree, box)` returns sorted deduplicated caller IDs whose bounds intersect `box`.
+
+     Raises: `Domain` if any coordinate of `box` is NaN. *)
+  val octreeQueryBox : octree * Geom3d.box3 -> int list
+
+  (* `octreeQuerySphere (tree, center, radius)` returns sorted deduplicated caller IDs whose bounds intersect `(center, radius)`.
+
+     Raises: `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` is non-finite. *)
+  val octreeQuerySphere : octree * Geom3d.point3 * real -> int list
+
+  (* `octreeQueryRay (tree, origin, dir, tMax)` returns candidate caller IDs whose boxes are hit by ray `origin + t * dir` for `0 <= t <= tMax`. *)
+  val octreeQueryRay : octree * Geom3d.point3 * Geom3d.vec3 * real -> int list
 end

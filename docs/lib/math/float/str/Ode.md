@@ -1,6 +1,6 @@
 # structure Ode
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Ode**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Ode**
 
 |  |  |
 | --- | --- |

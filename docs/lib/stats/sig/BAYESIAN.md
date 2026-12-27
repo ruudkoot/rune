@@ -1,6 +1,6 @@
 # signature BAYESIAN
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BAYESIAN**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BAYESIAN**
 
 |  |  |
 | --- | --- |
@@ -619,7 +619,7 @@ val betaBinomial : {
 
 `betaBinomial spec` computes the exact Beta-Binomial conjugate posterior and predictive summary.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-positive/non-finite priors or invalid `successes`/`trials`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-positive/non-finite priors or invalid `successes`/`trials`.
 
 **Example** `let val r = betaBinomial {priorAlpha = 2.0, priorBeta = 2.0, successes = 3, trials = 5} in Real.abs (#alpha r - 5.0) < 1.0e~12 andalso Real.abs (#beta r - 4.0) < 1.0e~12 end`
 
@@ -643,7 +643,7 @@ val gammaPoisson : {
 
 `gammaPoisson spec` computes the exact Gamma-Poisson conjugate posterior and NegBin predictive.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-positive/non-finite priors, negative `sumY`, or invalid `n`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-positive/non-finite priors, negative `sumY`, or invalid `n`.
 
 **Example** `let val r = gammaPoisson {priorShape = 2.0, priorRate = 1.0, sumY = 8.0, n = 4} in Real.abs (#shape r - 10.0) < 1.0e~12 andalso Real.abs (#rate r - 5.0) < 1.0e~12 end`
 
@@ -667,7 +667,7 @@ val normalKnownVar : {
 
 `normalKnownVar spec` computes the exact Normal conjugate posterior for known observation variance.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid variances, empty/non-finite `y`, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid variances, empty/non-finite `y`, or shape mismatch.
 
 **Example** `let val y = Tensor.fromList TensorDtype.f64 ([2], [1.0, 3.0]) val r = normalKnownVar {priorMu = 0.0, priorVar = 1.0, obsVar = 2.0, y = y} in Real.abs (#mu r - 1.0) < 1.0e~12 andalso Real.abs (#variance r - 0.5) < 1.0e~12 end`
 
@@ -692,7 +692,7 @@ val normalInvGamma : {
 
 `normalInvGamma spec` computes the exact Normal-Inverse-Gamma conjugate posterior and t-predictive.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid hyperparameters, empty/non-finite `y`, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid hyperparameters, empty/non-finite `y`, or shape mismatch.
 
 **Example** `let val y = Tensor.fromList TensorDtype.f64 ([2], [1.0, 3.0]) val r = normalInvGamma {mu0 = 0.0, kappa0 = 1.0, alpha0 = 2.0, beta0 = 1.0, y = y} in Real.abs (#kappa r - 3.0) < 1.0e~12 andalso Real.abs (#alpha r - 3.0) < 1.0e~12 end`
 
@@ -718,7 +718,7 @@ val normalInvWishart : {
 
 `normalInvWishart spec` computes the exact Normal-Inverse-Wishart conjugate posterior.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid hyperparameters, non-SPD `psi0`, non-finite inputs, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid hyperparameters, non-SPD `psi0`, non-finite inputs, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -739,7 +739,7 @@ val dirichletMultinomial : {
 
 `dirichletMultinomial spec` computes the exact Dirichlet-Multinomial conjugate posterior.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-positive `alpha`, invalid `counts`, non-finite inputs, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-positive `alpha`, invalid `counts`, non-finite inputs, or shape mismatch.
 
 **Example** `let val a = Tensor.fromList TensorDtype.f64 ([2], [1.0, 1.0]) val c = Tensor.fromList TensorDtype.f64 ([2], [3.0, 5.0]) val r = dirichletMultinomial {alpha = a, counts = c} in Real.abs (Tensor.get (#mean r, [0]) - 0.4) < 1.0e~12 end`
 
@@ -766,7 +766,7 @@ val fitMap : map_config -> BayesModel.t -> map_result
 
 `fitMap cfg model` maximizes the unconstrained log-posterior of `model` via multi-start L-BFGS.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid configuration, shape mismatch, resource limits, or optimization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid configuration, shape mismatch, resource limits, or optimization failure.
 
 **Example** `let val m = BayesModel.build {params = [{name = "mu", bijector = Bijector.identity 1}], logProbVar = fn p => LogProb.normal {mu = Autograd.const (Tensor.scalar TensorDtype.f64 2.5), sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)} (p "mu"), pointwiseLogLik = NONE, generated = NONE} val r = fitMap defaultMapConfig m in #converged r andalso Real.abs (Tensor.item (#mode r) - 2.5) < 1.0e~6 end`
 
@@ -786,7 +786,7 @@ val laplaceApprox : laplace_config -> BayesModel.t -> laplace_result
 
 `laplaceApprox cfg model` fits a Gaussian approximation at the MAP mode and draws posterior samples.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid configuration, non-negative-definite Hessian, or optimization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid configuration, non-negative-definite Hessian, or optimization failure.
 
 **Example** `let val m = BayesModel.build {params = [{name = "mu", bijector = Bijector.identity 1}], logProbVar = fn p => LogProb.normal {mu = Autograd.const (Tensor.scalar TensorDtype.f64 1.0), sigma = Autograd.const (Tensor.scalar TensorDtype.f64 0.5)} (p "mu"), pointwiseLogLik = NONE, generated = NONE} val r = laplaceApprox {mapConfig = defaultMapConfig, nDraws = 20, seed = 0w1} m in Real.abs (#logMarginalLikLaplace r) < 1.0e~8 andalso Real.abs (Tensor.get (#cov r, [0, 0]) - 0.25) < 1.0e~8 end`
 
@@ -806,7 +806,7 @@ val fitAdvi : advi_config -> BayesModel.t -> advi_result
 
 `fitAdvi cfg model` maximizes the stochastic ELBO via Adam and checks PSIS-k reliability.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid configuration, resource limits, non-finite gradients, or optimization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid configuration, resource limits, non-finite gradients, or optimization failure.
 
 ---
 

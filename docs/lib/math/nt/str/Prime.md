@@ -1,12 +1,12 @@
 # structure Prime
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Prime**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Prime**
 
 |  |  |
 | --- | --- |
 | Signature | [`PRIME`](../sig/PRIME.md) |
 | Status | required |
-| Members | 18 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/math/nt/prime.sml](../../../../../lib/math/nt/prime.sml) |
 
@@ -39,6 +39,7 @@ What each means is on [`PRIME`](../sig/PRIME.md); the types are this structure's
 | val | [`primesInRange`](../sig/PRIME.md#val-primesinrange) | `IntInf.int * IntInf.int -> IntInf.int vector` |
 | val | [`provePrime`](../sig/PRIME.md#val-proveprime) | `IntInf.int -> cert option` |
 | val | [`randomPrime`](../sig/PRIME.md#val-randomprime) | `Random.gen * IntInf.int * (IntInf.int * IntInf.int) option -> IntInf.int * Random.gen` |
+| val | [`sqrtMod`](../sig/PRIME.md#val-sqrtmod) | `IntInf.int * IntInf.int -> IntInf.int option` |
 | val | [`verifyCert`](../sig/PRIME.md#val-verifycert) | `cert -> bool` |
 
 ---

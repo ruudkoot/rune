@@ -12,7 +12,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CUBE_FMT`](sig/CUBE_FMT.md) | 10 | 10 | 100% | 7 | 7 |
 | [`CUBE_PLAN`](sig/CUBE_PLAN.md) | 13 | 13 | 100% | 10 | 10 |
 | [`CUBE_QUERY`](sig/CUBE_QUERY.md) | 82 | 82 | 100% | 75 | 75 |
-| [`CUBE_REPL`](sig/CUBE_REPL.md) | 11 | 11 | 100% | 4 | 4 |
+| [`CUBE_REPL`](sig/CUBE_REPL.md) | 17 | 17 | 100% | 7 | 7 |
 | [`CUBE_SCHEMA`](sig/CUBE_SCHEMA.md) | 27 | 27 | 100% | 13 | 13 |
 | [`CUBE_SCHEMA_CODEC`](sig/CUBE_SCHEMA_CODEC.md) | 11 | 11 | 100% | 10 | 10 |
 | [`CUBE_SECURITY`](sig/CUBE_SECURITY.md) | 11 | 11 | 100% | 6 | 6 |
@@ -22,7 +22,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CUBE_XMLA`](sig/CUBE_XMLA.md) | 14 | 14 | 100% | 10 | 10 |
 | [`MDX_AST`](sig/MDX_AST.md) | 21 | 21 | 100% | 8 | 8 |
 | [`MDX_PARSE`](sig/MDX_PARSE.md) | 9 | 9 | 100% | 7 | 7 |
-| **all** | 385 | 385 | 100% | 285 | 285 |
+| **all** | 391 | 391 | 100% | 288 | 288 |
 
 ## Members a signature describes
 
@@ -31,7 +31,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-16 structures have a page, with 385 members, of which 385 (100%) are described by a signature.
+16 structures have a page, with 391 members, of which 391 (100%) are described by a signature.
 
 ---
 

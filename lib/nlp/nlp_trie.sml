@@ -646,291 +646,26 @@ struct
   struct
     type t = {
       syms : int vector,
-      saVec : int vector,
-      lcpVec : int vector
+      inner : SuffixArray.t
     }
 
-    (* Linear-time SA-IS on T[0..m-1] over alphabet [0..alpha-1] with unique sentinel T[m-1] = 0. *)
-    fun sais (tVec : int vector, alpha : int) : int vector =
-      let
-        val m = Vector.length tVec
-      in
-        if m = 0 then Vector.fromList []
-        else if m = 1 then Vector.fromList [0]
-        else if m = 2 then Vector.fromList [1, 0]
-        else
-          let
-            val isS = Array.array (m, false)
-            val () = Array.update (isS, m - 1, true)
-            fun classify i =
-              if i < 0 then ()
-              else
-                let
-                  val cur = Vector.sub (tVec, i)
-                  val nxt = Vector.sub (tVec, i + 1)
-                  val s =
-                    if cur < nxt then true
-                    else if cur > nxt then false
-                    else Array.sub (isS, i + 1)
-                in
-                  Array.update (isS, i, s);
-                  classify (i - 1)
-                end
-            val () = classify (m - 2)
-
-            fun isLMS i = i > 0 andalso Array.sub (isS, i) andalso not (Array.sub (isS, i - 1))
-
-            val bktSize = Array.array (alpha, 0)
-            val () = Vector.app (fn c => Array.update (bktSize, c, Array.sub (bktSize, c) + 1)) tVec
-            val bkt = Array.array (alpha, 0)
-
-            fun setHeads () =
-              let
-                fun go (c, sum) =
-                  if c >= alpha then ()
-                  else (Array.update (bkt, c, sum); go (c + 1, sum + Array.sub (bktSize, c)))
-              in
-                go (0, 0)
-              end
-
-            fun setTails () =
-              let
-                fun go (c, sum) =
-                  if c >= alpha then ()
-                  else
-                    let
-                      val sum' = sum + Array.sub (bktSize, c)
-                    in
-                      Array.update (bkt, c, sum' - 1);
-                      go (c + 1, sum')
-                    end
-              in
-                go (0, 0)
-              end
-
-            fun induceSort (saArr : int array) : unit =
-              let
-                fun scanL i =
-                  if i >= m then ()
-                  else
-                    let
-                      val p = Array.sub (saArr, i)
-                    in
-                      if p > 0 andalso not (Array.sub (isS, p - 1)) then
-                        let
-                          val j = p - 1
-                          val ch = Vector.sub (tVec, j)
-                          val pos = Array.sub (bkt, ch)
-                        in
-                          Array.update (saArr, pos, j);
-                          Array.update (bkt, ch, pos + 1)
-                        end
-                      else ();
-                      scanL (i + 1)
-                    end
-                fun scanR i =
-                  if i < 0 then ()
-                  else
-                    let
-                      val p = Array.sub (saArr, i)
-                    in
-                      if p > 0 andalso Array.sub (isS, p - 1) then
-                        let
-                          val j = p - 1
-                          val ch = Vector.sub (tVec, j)
-                          val pos = Array.sub (bkt, ch)
-                        in
-                          Array.update (saArr, pos, j);
-                          Array.update (bkt, ch, pos - 1)
-                        end
-                      else ();
-                      scanR (i - 1)
-                    end
-              in
-                setHeads ();
-                scanL 0;
-                setTails ();
-                scanR (m - 1)
-              end
-
-            val saArr = Array.array (m, ~1)
-            val () = setTails ()
-            fun placeLms i =
-              if i >= m then ()
-              else
-                (if isLMS i then
-                   let
-                     val ch = Vector.sub (tVec, i)
-                     val pos = Array.sub (bkt, ch)
-                   in
-                     Array.update (saArr, pos, i);
-                     Array.update (bkt, ch, pos - 1)
-                   end
-                 else ();
-                 placeLms (i + 1))
-            val () = placeLms 1
-            val () = induceSort saArr
-
-            (* Collect LMS indices in original order and sorted order. *)
-            fun collectOrig (i, acc) =
-              if i >= m then Vector.fromList (List.rev acc)
-              else collectOrig (i + 1, if isLMS i then i :: acc else acc)
-            val lmsOrig = collectOrig (1, [])
-            val nLms = Vector.length lmsOrig
-
-            fun lmsSubstringsEqual (a : int, b : int) : bool =
-              let
-                fun cmp d =
-                  let
-                    val ca = Vector.sub (tVec, a + d)
-                    val cb = Vector.sub (tVec, b + d)
-                  in
-                    if ca <> cb then false
-                    else if d > 0 andalso isLMS (a + d) andalso isLMS (b + d) then true
-                    else if isLMS (a + d) <> isLMS (b + d) then false
-                    else cmp (d + 1)
-                  end
-              in
-                cmp 0
-              end
-
-            val names = Array.array (m, ~1)
-            fun nameSorted (i, prev, curName) =
-              if i >= m then curName
-              else
-                let
-                  val pos = Array.sub (saArr, i)
-                in
-                  if not (isLMS pos) then nameSorted (i + 1, prev, curName)
-                  else if prev < 0 then
-                    (Array.update (names, pos, 0); nameSorted (i + 1, pos, 0))
-                  else
-                    let
-                      val name' = if lmsSubstringsEqual (prev, pos) then curName else curName + 1
-                    in
-                      Array.update (names, pos, name');
-                      nameSorted (i + 1, pos, name')
-                    end
-                end
-            val maxName = nameSorted (0, ~1, 0)
-            val t1 = Vector.tabulate (nLms, fn k => Array.sub (names, Vector.sub (lmsOrig, k)))
-
-            val sa1 =
-              if maxName + 1 < nLms then
-                sais (t1, maxName + 1)
-              else
-                let
-                  val direct = Array.array (nLms, 0)
-                  fun fill k =
-                    if k >= nLms then Array.vector direct
-                    else (Array.update (direct, Vector.sub (t1, k), k); fill (k + 1))
-                in
-                  fill 0
-                end
-
-            val () = Array.modify (fn _ => ~1) saArr
-            val () = setTails ()
-            fun placeSortedLms k =
-              if k < 0 then ()
-              else
-                let
-                  val pos = Vector.sub (lmsOrig, Vector.sub (sa1, k))
-                  val ch = Vector.sub (tVec, pos)
-                  val slot = Array.sub (bkt, ch)
-                in
-                  Array.update (saArr, slot, pos);
-                  Array.update (bkt, ch, slot - 1);
-                  placeSortedLms (k - 1)
-                end
-            val () = placeSortedLms (nLms - 1)
-            val () = induceSort saArr
-          in
-            Array.vector saArr
-          end
-      end
-
-    fun kasaiLcp (syms : int vector, saVec : int vector) : int vector =
-      let
-        val n = Vector.length syms
-      in
-        if n = 0 then Vector.fromList []
-        else
-          let
-            val rank = Array.array (n, 0)
-            val () = Vector.appi (fn (i, s) => Array.update (rank, s, i)) saVec
-            val lcpArr = Array.array (n, 0)
-            fun loop (i : int, k : int) =
-              if i >= n then ()
-              else
-                let
-                  val r = Array.sub (rank, i)
-                in
-                  if r = 0 then loop (i + 1, 0)
-                  else
-                    let
-                      val j = Vector.sub (saVec, r - 1)
-                      fun matchLen d =
-                        if i + d < n andalso j + d < n
-                           andalso Vector.sub (syms, i + d) = Vector.sub (syms, j + d)
-                        then matchLen (d + 1)
-                        else d
-                      val k' = matchLen k
-                    in
-                      Array.update (lcpArr, r, k');
-                      loop (i + 1, if k' > 0 then k' - 1 else 0)
-                    end
-                end
-          in
-            loop (0, 0);
-            Array.vector lcpArr
-          end
-      end
-
     fun build (syms : int vector) : t =
-      let
-        val n = Vector.length syms
-      in
-        if n = 0 then
-          {syms = syms, saVec = Vector.fromList [], lcpVec = Vector.fromList []}
-        else
-          let
-            val (minVal, maxVal) =
-              Vector.foldl (fn (x, (lo, hi)) => (Int.min (lo, x), Int.max (hi, x)))
-                (Vector.sub (syms, 0), Vector.sub (syms, 0))
-                syms
-            val (normSyms, alpha) =
-              if minVal >= 0 andalso maxVal <= 65535 then
-                (Vector.tabulate (n + 1, fn i => if i = n then 0 else Vector.sub (syms, i) + 1),
-                 maxVal + 2)
-              else
-                let
-                  val uniq = VectorSort.sortUnique Int.compare syms
-                  val uLen = Vector.length uniq
-                  fun rankOf x =
-                    case BinarySearch.find Int.compare (uniq, x) of
-                      SOME r => r + 1
-                    | NONE => 1
-                in
-                  (Vector.tabulate (n + 1, fn i => if i = n then 0 else rankOf (Vector.sub (syms, i))),
-                   uLen + 1)
-                end
-            val fullSa = sais (normSyms, alpha)
-            val saVec = Vector.tabulate (n, fn i => Vector.sub (fullSa, i + 1))
-            val lcpVec = kasaiLcp (syms, saVec)
-          in
-            {syms = syms, saVec = saVec, lcpVec = lcpVec}
-          end
-      end
+      {syms = syms, inner = SuffixArray.buildInt syms}
 
     fun fromString (s : string) : t =
-      build (Vector.tabulate (String.size s, fn i => Char.ord (String.sub (s, i))))
+      {syms = Vector.tabulate (String.size s, fn i => Char.ord (String.sub (s, i))),
+       inner = SuffixArray.buildString s}
 
     fun fromUtf8 (s : string) : t =
-      build (Vector.fromList (Utf8.explode s))
+      let
+        val syms = Vector.fromList (Utf8.explode s)
+      in
+        {syms = syms, inner = SuffixArray.buildInt syms}
+      end
 
-    fun length (idx : t) : int = Vector.length (#syms idx)
-    fun sa (idx : t) : int vector = #saVec idx
-    fun lcp (idx : t) : int vector = #lcpVec idx
+    fun length (idx : t) : int = SuffixArray.length (#inner idx)
+    fun sa (idx : t) : int vector = SuffixArray.sa (#inner idx)
+    fun lcp (idx : t) : int vector = SuffixArray.lcp (#inner idx)
 
     fun cmpIntVec (a : int vector, b : int vector) : order =
       let
@@ -960,8 +695,8 @@ struct
         else
           let
             val syms = #syms idx
-            val saVec = #saVec idx
-            val lcpVec = #lcpVec idx
+            val saVec = sa idx
+            val lcpVec = lcp idx
 
             fun sliceVec (startPos : int, len : int) : int vector =
               Vector.tabulate (len, fn k => Vector.sub (syms, startPos + k))

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/mesh/mesh\_implicit\_sig.sml](../../../../lib/mesh/mesh_implicit_sig.sml) |
 
@@ -51,6 +51,13 @@ sig
     <a href="#fld-voxel_grid.nz">nz</a> : int,
     <a href="#fld-voxel_grid.occupied">occupied</a> : Word8Vector.vector
   }
+  type <a href="#type-affine_sdf_grid">affine_sdf_grid</a> = {
+    <a href="#fld-affine_sdf_grid.counts">counts</a> : int * int * int,
+    <a href="#fld-affine_sdf_grid.origin">origin</a> : Geom3d.vec3,
+    <a href="#fld-affine_sdf_grid.axes">axes</a> : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3,
+    <a href="#fld-affine_sdf_grid.values">values</a> : RealVector.vector,
+    <a href="#fld-affine_sdf_grid.limits">limits</a> : MeshLimits.limits
+  }
   val <a href="#val-sdfsphere">sdfSphere</a> : {<a href="#fld-sdfsphere.center">center</a> : Geom3d.point3, <a href="#fld-sdfsphere.radius">radius</a> : real} -&gt; Geom3d.point3 -&gt; real
   val <a href="#val-sdfbox">sdfBox</a> : {<a href="#fld-sdfbox.center">center</a> : Geom3d.point3, <a href="#fld-sdfbox.halfextents">halfExtents</a> : Geom3d.vec3} -&gt; Geom3d.point3 -&gt; real
   val <a href="#val-sdftorus">sdfTorus</a> : {<a href="#fld-sdftorus.center">center</a> : Geom3d.point3, <a href="#fld-sdftorus.majorradius">majorRadius</a> : real, <a href="#fld-sdftorus.minorradius">minorRadius</a> : real} -&gt; Geom3d.point3 -&gt; real
@@ -83,6 +90,7 @@ sig
   } -&gt; Mesh.t -&gt; voxel_grid
   val <a href="#val-voxelgridtomesh">voxelGridToMesh</a> : voxel_grid -&gt; Mesh.t
   val <a href="#val-marchingcubes">marchingCubes</a> : {<a href="#fld-marchingcubes.isolevel">isoLevel</a> : real} -&gt; sdf_grid -&gt; Mesh.t
+  val <a href="#val-marchingcubesaffine">marchingCubesAffine</a> : {<a href="#fld-marchingcubesaffine.isolevel">isoLevel</a> : real} -&gt; affine_sdf_grid -&gt; Mesh.t
   val <a href="#val-dualcontouring">dualContouring</a> : {
     <a href="#fld-dualcontouring.limits">limits</a> : MeshLimits.limits,
     <a href="#fld-dualcontouring.bounds">bounds</a> : Geom3d.box3,
@@ -143,6 +151,30 @@ Binary 3D occupancy grid stored flat in X-major order.
 | <a name="fld-voxel_grid.ny"></a>`ny` | `int` |  |
 | <a name="fld-voxel_grid.nz"></a>`nz` | `int` |  |
 | <a name="fld-voxel_grid.occupied"></a>`occupied` | `Word8Vector.vector` |  |
+
+### <a name="type-affine_sdf_grid"></a>`affine_sdf_grid`
+
+```sml
+type affine_sdf_grid = {
+  counts : int * int * int,
+  origin : Geom3d.vec3,
+  axes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3,
+  values : RealVector.vector,
+  limits : MeshLimits.limits
+}
+```
+
+Affine or triclinic 3D scalar field grid stored flat in X-major order `x + nx * (y + ny * z)`.
+
+Uses grid origin `origin` and basis vectors `axes = (ax, ay, az)`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-affine_sdf_grid.counts"></a>`counts` | `int * int * int` |  |
+| <a name="fld-affine_sdf_grid.origin"></a>`origin` | `Geom3d.vec3` |  |
+| <a name="fld-affine_sdf_grid.axes"></a>`axes` | `Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3` |  |
+| <a name="fld-affine_sdf_grid.values"></a>`values` | `RealVector.vector` |  |
+| <a name="fld-affine_sdf_grid.limits"></a>`limits` | `MeshLimits.limits` |  |
 
 ## Analytical SDF primitives and CSG combinators
 
@@ -348,6 +380,22 @@ val marchingCubes : {isoLevel : real} -> sdf_grid -> Mesh.t
 | --- | --- | --- |
 | <a name="fld-marchingcubes.isolevel"></a>`isoLevel` | `real` |  |
 
+### <a name="val-marchingcubesaffine"></a>`marchingCubesAffine`
+
+```sml
+val marchingCubesAffine : {isoLevel : real} -> affine_sdf_grid -> Mesh.t
+```
+
+`marchingCubesAffine {isoLevel} grid` extracts a manifold isosurface [`Mesh.t`](../sig/MESH.md#type-t) from an affine or triclinic [`affine_sdf_grid`](#type-affine_sdf_grid).
+
+Uses Chernyaev/Lewiner Marching Cubes 33 with outward orientation for negative-determinant bases.
+
+**Raises** [`MeshError.MeshError`](../sig/MESH_ERROR.md#exn-mesherror) with `LimitExceeded`, `Degenerate`, or `InvalidAttribute` on invalid limits, non-finite/singular axes, or mismatched value counts.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-marchingcubesaffine.isolevel"></a>`isoLevel` | `real` |  |
+
 ### <a name="val-dualcontouring"></a>`dualContouring`
 
 ```sml
@@ -364,7 +412,7 @@ val dualContouring : {
 } -> Mesh.t
 ```
 
-`dualContouring cfg` extracts a sharp-feature-preserving surface [`Mesh.t`](../sig/MESH.md#type-t) via Ju et al. (2002) QEF Dual Contouring solved by [`LinAlg.svd3x3`](../../math/float/sig/LIN_ALG.md#val-svd3x3).
+`dualContouring cfg` extracts a sharp-feature-preserving surface [`Mesh.t`](../sig/MESH.md#type-t) via Ju et al. (2002) QEF Dual Contouring solved by [`Geom3d.svd3x3`](../../geom3d/sig/GEOM3D.md#val-svd3x3).
 
 | Field | Type | Description |
 | --- | --- | --- |

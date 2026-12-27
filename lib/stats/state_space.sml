@@ -101,7 +101,7 @@ struct
     iterations : int
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val nan = 0.0 / 0.0
   val lnTwoPi = Math.ln (2.0 * Math.pi)
   val z975 = 1.959963984540054
@@ -109,33 +109,7 @@ struct
   fun isInfReal (x : real) : bool =
     not (Real.isFinite x) andalso not (Real.isNan x)
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Small Dense Row-Major Matrix Helpers ---- *)
 
@@ -1757,8 +1731,8 @@ struct
             Tensor.fromRealVector ([kParams], g)
           end
 
-        val lo = Tensor.full TensorDtype.f64 ([kParams], ~28.0)
-        val hi = Tensor.full TensorDtype.f64 ([kParams], 12.0)
+        val loVec = Vector.tabulate (kParams, fn _ => SOME ~28.0)
+        val hiVec = Vector.tabulate (kParams, fn _ => SOME 12.0)
 
         val starts =
           case kind of
@@ -1779,18 +1753,20 @@ struct
           let
             val init = Tensor.fromList TensorDtype.f64 ([kParams], sList)
           in
-            (Optimize.lbfgsBTensor {
+            (TensorOptimize.lbfgsB {
               objective = fn t => evalNegLl (Tensor.toRealVector t),
               grad = evalGrad,
               initial = init,
-              lower = SOME lo,
-              upper = SOME hi,
+              lower = loVec,
+              upper = hiVec,
               historySize = 8,
               gradTol = 1.0e~6,
               stepTol = 1.0e~10,
               maxIter = 100
             })
-            handle Optimize.OptimizationError _ =>
+            handle MathError.Error _ =>
+              {params = init, objective = evalNegLl (Tensor.toRealVector init), iterations = 0, converged = false}
+                 | TensorError.TensorError _ =>
               {params = init, objective = evalNegLl (Tensor.toRealVector init), iterations = 0, converged = false}
           end
 
@@ -2658,18 +2634,21 @@ struct
 
         val initTheta = packParams (emMeans, emAr, emVars, emP)
         val optRes =
-          (Optimize.lbfgsBTensor {
+          (TensorOptimize.lbfgsB {
             objective = fn t => evalNegLlTheta (Tensor.toRealVector t),
             grad = evalGradTheta,
             initial = Tensor.fromRealVector ([totalTheta], initTheta),
-            lower = SOME (Tensor.fromRealVector ([totalTheta], loVec)),
-            upper = SOME (Tensor.fromRealVector ([totalTheta], hiVec)),
+            lower = Vector.tabulate (totalTheta, fn i => SOME (RealVector.sub (loVec, i))),
+            upper = Vector.tabulate (totalTheta, fn i => SOME (RealVector.sub (hiVec, i))),
             historySize = 10,
             gradTol = 1.0e~6,
             stepTol = 1.0e~10,
             maxIter = 120
           })
-          handle Optimize.OptimizationError _ =>
+          handle MathError.Error _ =>
+            {params = Tensor.fromRealVector ([totalTheta], initTheta),
+             objective = ~(#logLik emPass), iterations = 0, converged = false}
+               | TensorError.TensorError _ =>
             {params = Tensor.fromRealVector ([totalTheta], initTheta),
              objective = ~(#logLik emPass), iterations = 0, converged = false}
 

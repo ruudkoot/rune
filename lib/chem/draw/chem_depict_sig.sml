@@ -2,7 +2,7 @@
    and `Image.t` rasterization) with stereo wedges, inner-ring double bonds,
    aromatic rendering, highlights, reaction schemes, and `VizFigure` grids.
 
-   Area: Graphics
+   Area: Science and engineering
 
    See also: `CHEM_DRAW_THEME`, `CHEM_DRAW3D`, `ChemCoord2d`, `ChemReaction`, `VizFigure` *)
 signature CHEM_DEPICT =
@@ -66,4 +66,9 @@ sig
     gapPt : real,
     theme : ChemDrawTheme.t
   } -> (string * ChemMol.t) list -> Draw.scene
+
+  (* `toPanel opts mol` wraps a 2D skeletal depiction of `mol` as a composable `VizFigure.panel`.
+
+     Example: `let val fig = VizFigure.single (toPanel defaultOptions ChemMol.empty) val sc = VizFigure.toDraw (FontBook.default ()) fig in Real.== (#widthPt sc, 320.0) end` *)
+  val toPanel : options -> ChemMol.t -> VizFigure.panel
 end

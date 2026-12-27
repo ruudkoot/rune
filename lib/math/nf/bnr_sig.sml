@@ -3,7 +3,7 @@
    construction, Hecke L-values `L(1, chi)`, root numbers, Stark units, and
    Grunwald-Wang extensions.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `bnrinit`, `bnrconductor`, `bnrconductorofchar`,
    `bnrisconductor`, `bnrclassno`, `bnrclassnolist`, `bnrdisc`, `bnrdisclist`,

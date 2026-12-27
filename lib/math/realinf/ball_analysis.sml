@@ -124,23 +124,10 @@ struct
   val halfBall : RealBall.t = RealBall.fromBigFloat (BigFloat.from2Exp (IntInf.fromInt ~1))
   val twoBall : RealBall.t = RealBall.fromInt 2
 
-  fun checkPrec (oper : string, prec : int) : unit =
-    if Int.<= (prec, 0) then
-      MathError.raiseError (MathError.Precision, oper, "precision must be positive")
-    else if Int.> (prec, BigFloat.maxPrecBits) then
-      MathError.raiseError (MathError.Budget, oper, "precision exceeds BigFloat.maxPrecBits")
-    else
-      ()
-
-  fun realMagUpper (x : RealBall.t) : Mag.t =
-    Mag.add (BigFloat.magUpper (RealBall.mid x), RealBall.rad x)
-
-  fun realMagLower (x : RealBall.t) : Mag.t =
-    Mag.subLower (BigFloat.magLower (RealBall.mid x), RealBall.rad x)
-
-  fun complexMagUpper (z : ComplexBall.t) : Mag.t =
-    Mag.sqrt (Mag.add (Mag.sqr (realMagUpper (ComplexBall.re z)),
-                       Mag.sqr (realMagUpper (ComplexBall.im z))))
+  val checkPrec = BallQuadInternal.checkPrec
+  val realMagUpper = BallQuadInternal.realMagUpper
+  val realMagLower = BallQuadInternal.realMagLower
+  val complexMagUpper = BallQuadInternal.complexMagUpper
 
   fun realApprox64 (x : RealBall.t) : real =
     BigFloat.toReal (BigFloat.ToNearestEven, RealBall.mid x)
@@ -691,116 +678,8 @@ struct
 
   (* ---- Gauss-Legendre quadrature ---- *)
 
-  fun legendrePAndDeriv (wp : int, n : int, x : RealBall.t) : RealBall.t * RealBall.t =
-    if n = 0 then (RealBall.one, RealBall.zero)
-    else if n = 1 then (x, RealBall.one)
-    else
-      let
-        fun loop (k, pPrev, pCur) =
-          if Int.>= (k, n) then (pCur, pPrev)
-          else
-            let
-              val k1 = Int.+ (k, 1)
-              val twoK1 = RealBall.fromInt (Int.+ (Int.* (2, k), 1))
-              val num = RealBall.sub wp (RealBall.mul wp (RealBall.mul wp (twoK1, x), pCur),
-                                         RealBall.mul wp (RealBall.fromInt k, pPrev))
-            in
-              loop (k1, pCur, RealBall.divide wp (num, RealBall.fromInt k1))
-            end
-        val (pn, pn1) = loop (1, RealBall.one, x)
-        val oneMinusX2 = RealBall.sub wp (RealBall.one, RealBall.sqr wp x)
-      in
-        if RealBall.containsZero oneMinusX2 then
-          let
-            fun dLoop (k, pPrev, pCur, dpPrev, dpCur) =
-              if Int.>= (k, n) then (pCur, dpCur)
-              else
-                let
-                  val k1 = Int.+ (k, 1)
-                  val twoK1 = RealBall.fromInt (Int.+ (Int.* (2, k), 1))
-                  val kB = RealBall.fromInt k
-                  val k1B = RealBall.fromInt k1
-                  val pNext = RealBall.divide wp (RealBall.sub wp (RealBall.mul wp (RealBall.mul wp (twoK1, x), pCur),
-                                                                  RealBall.mul wp (kB, pPrev)), k1B)
-                  val dpNext = RealBall.divide wp (RealBall.sub wp (RealBall.mul wp (twoK1, RealBall.add wp (pCur, RealBall.mul wp (x, dpCur))),
-                                                                    RealBall.mul wp (kB, dpPrev)), k1B)
-                in
-                  dLoop (k1, pCur, pNext, dpCur, dpNext)
-                end
-          in
-            dLoop (1, RealBall.one, x, RealBall.zero, RealBall.one)
-          end
-        else
-          (pn, RealBall.divide wp (RealBall.mul wp (RealBall.fromInt n,
-                                    RealBall.sub wp (pn1, RealBall.mul wp (x, pn))), oneMinusX2))
-      end
-
-  fun computeGaussNodes (wp : int, n : int) : (RealBall.t * RealBall.t) vector =
-    let
-      val glWp = Int.min (BigFloat.maxPrecBits, Int.+ (wp, Int.+ (Int.* (3, n), 48)))
-      val halfN = Int.quot (n, 2)
-      val arr = Array.array (n, (RealBall.zero, RealBall.zero))
-      val piR = 3.14159265358979323846
-      val rn = Real.fromInt n
-      fun solveRoot j =
-        let
-          val theta = piR * (4.0 * Real.fromInt (Int.+ (j, 1)) - 1.0) / (4.0 * rn + 2.0)
-          val s = Math.sin theta
-          val x0R = (1.0 - (rn - 1.0) / (8.0 * rn * rn * rn)
-                    - (39.0 - 28.0 / (s * s)) / (384.0 * rn * rn * rn * rn)) * Math.cos theta
-          val x0 = RealBall.fromBigFloat (BigFloat.fromRealExact x0R)
-          val halfThresh = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (Int.quot (glWp, 2), 16))))
-          fun newton (iter, xCur) =
-            let
-              val xMid = RealBall.fromBigFloat (RealBall.mid xCur)
-              val (pv, dpv) = legendrePAndDeriv (glWp, n, xMid)
-            in
-              if Int.>= (iter, 14) then xMid
-              else
-                let
-                  val step = RealBall.divide glWp (pv, dpv)
-                  val xNext = RealBall.fromBigFloat (RealBall.mid (RealBall.sub glWp (xMid, step)))
-                in
-                  if Mag.compare (realMagUpper step, halfThresh) = LESS andalso Int.>= (iter, 2) then
-                    let
-                      val (pv1, dpv1) = legendrePAndDeriv (glWp, n, xNext)
-                      val step1 = RealBall.divide glWp (pv1, dpv1)
-                    in
-                      RealBall.fromBigFloat (RealBall.mid (RealBall.sub glWp (xNext, step1)))
-                    end
-                  else newton (Int.+ (iter, 1), xNext)
-                end
-            end
-          val xApprox = newton (0, x0)
-          val radCand = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.+ (wp, 16))))
-          val xCand = RealBall.addError (xApprox, radCand)
-          val (pMid, _) = legendrePAndDeriv (glWp, n, xApprox)
-          val (_, dpCand) = legendrePAndDeriv (glWp, n, xCand)
-          val radCert = realMagUpper (RealBall.divide glWp (pMid, dpCand))
-          val xGl = RealBall.addError (xApprox, radCert)
-          val xCert = RealBall.add wp (xGl, RealBall.zero)
-          val (_, dpCert) = legendrePAndDeriv (glWp, n, xGl)
-          val oneMinusX2 = RealBall.sub glWp (RealBall.one, RealBall.sqr glWp xGl)
-          val wCertGl = RealBall.divide glWp (twoBall, RealBall.mul glWp (oneMinusX2, RealBall.sqr glWp dpCert))
-          val wCert = RealBall.add wp (wCertGl, RealBall.zero)
-        in
-          Array.update (arr, Int.- (n, Int.+ (j, 1)), (xCert, wCert));
-          Array.update (arr, j, (RealBall.neg xCert, wCert))
-        end
-      fun fill j = if Int.>= (j, halfN) then () else (solveRoot j; fill (Int.+ (j, 1)))
-      val () = fill 0
-      val () =
-        if Int.rem (n, 2) = 1 then
-          let
-            val (_, dp0) = legendrePAndDeriv (glWp, n, RealBall.zero)
-            val w0 = RealBall.add wp (RealBall.divide glWp (twoBall, RealBall.sqr glWp dp0), RealBall.zero)
-          in
-            Array.update (arr, halfN, (RealBall.zero, w0))
-          end
-        else ()
-    in
-      Array.vector arr
-    end
+  val legendrePAndDeriv = BallQuadInternal.legendrePAndDeriv
+  val evalGaussRule = BallQuadInternal.evalGaussRule
 
   fun intNumGaussInit (prec : int) (nOpt : int option) : gauss_tab =
     let
@@ -812,28 +691,7 @@ struct
                     MathError.raiseError (MathError.Domain, "intNumGaussInit", "point count must be in [1, 4096]")
                   else nv
     in
-      {prec = prec, nodesWeights = computeGaussNodes (Int.min (BigFloat.maxPrecBits, Int.+ (prec, 32)), n)}
-    end
-
-  fun evalGaussRule (wp : int, nw : (RealBall.t * RealBall.t) vector,
-                     f : int -> ComplexBall.t -> ComplexBall.t,
-                     a : ComplexBall.t, b : ComplexBall.t) : ComplexBall.t =
-    let
-      val c = ComplexBall.mul2Exp (ComplexBall.add wp (a, b), IntInf.fromInt ~1)
-      val h = ComplexBall.mul2Exp (ComplexBall.sub wp (b, a), IntInf.fromInt ~1)
-      val n = Vector.length nw
-      fun loop (j, acc) =
-        if Int.>= (j, n) then acc
-        else
-          let
-            val (xj, wj) = Vector.sub (nw, j)
-            val z = ComplexBall.add wp (c, ComplexBall.scale wp (xj, h))
-            val term = ComplexBall.scale wp (wj, f wp z)
-          in
-            loop (Int.+ (j, 1), ComplexBall.add wp (acc, term))
-          end
-    in
-      ComplexBall.mul wp (h, loop (0, ComplexBall.zero))
+      {prec = prec, nodesWeights = BallQuadInternal.getGaussLegendre (Int.min (BigFloat.maxPrecBits, Int.+ (prec, 32)), n)}
     end
 
   fun intNumGauss (prec : int) (f : int -> ComplexBall.t -> ComplexBall.t,
@@ -857,13 +715,12 @@ struct
             let
               val tol = Int.max (8, Int.- (prec, 8))
               val opts : BallCalc.quad_opts = {
-                prec = prec,
                 relTolBits = tol,
                 absTolBits = tol,
                 maxEvals = 16384,
                 maxDepth = 16
               }
-              val cert = BallCalc.integrateComplex opts (f, a, b)
+              val cert = BallCalc.integrateComplex prec opts (f, a, b)
             in
               if ComplexBall.isFinite cert then
                 {value = cert, rigor = MathError.Certified}
@@ -907,13 +764,12 @@ struct
               let
                 val tol = Int.max (8, Int.- (prec, 8))
                 val opts : BallCalc.quad_opts = {
-                  prec = prec,
                   relTolBits = tol,
                   absTolBits = tol,
                   maxEvals = 16384,
                   maxDepth = 16
                 }
-                val cert = BallCalc.integrateComplex opts (integrand, ComplexBall.fromRealBall RealBall.negOne,
+                val cert = BallCalc.integrateComplex prec opts (integrand, ComplexBall.fromRealBall RealBall.negOne,
                                                              ComplexBall.fromRealBall RealBall.one)
               in
                 if ComplexBall.isFinite cert then
@@ -1457,18 +1313,17 @@ struct
                     else
                       let
                         val opts : BallCalc.quad_opts = {
-                          prec = wp,
                           relTolBits = Int.max (12, Int.- (wp, 16)),
                           absTolBits = Int.max (12, Int.- (wp, 16)),
                           maxEvals = 8192,
                           maxDepth = 10
                         }
                       in
-                        (BallCalc.integrateRealTanhSinh opts (f, a, z1), z1)
+                        (BallCalc.integrateRealTanhSinh wp opts (f, a, z1), z1)
                       end
             end
           val nGl = Int.max (24, Int.quot (Int.+ (prec, 3), 2))
-          val glNw = computeGaussNodes (wp, nGl)
+          val glNw = BallQuadInternal.getGaussLegendre (wp, nGl)
           val nCVZ = Int.max (8, Int.+ (Real.ceil (0.39322 * Real.fromInt (Int.+ (prec, 7))), 2))
           val wpAlt = Int.min (BigFloat.maxPrecBits, Int.+ (wp, Int.quot (Int.* (13, nCVZ), 5)))
           val zArr = Array.array (Int.+ (nCVZ, 1), startZero)
@@ -1491,14 +1346,13 @@ struct
               if k = 0 andalso RealBall.eq (headVal, RealBall.zero) = RealBall.SurelyTrue then
                 let
                   val opts : BallCalc.quad_opts = {
-                    prec = p,
                     relTolBits = Int.max (12, Int.- (p, 16)),
                     absTolBits = Int.max (12, Int.- (p, 16)),
                     maxEvals = 8192,
                     maxDepth = 10
                   }
                 in
-                  BallCalc.integrateRealTanhSinh opts (f, za, zb)
+                  BallCalc.integrateRealTanhSinh p opts (f, za, zb)
                 end
               else
                 realGaussQuad (p, glNw, f, za, zb)
@@ -3549,4 +3403,248 @@ struct
           {value = {valuation = valFinal, coeffs = coeffsFinal}, rigor = MathError.Heuristic}
         end
     end
+
+  (* ---- Complex radix-2 FFT / IFFT ---- *)
+
+  fun isPowerOf2 (n : int) : bool =
+    n >= 1 andalso Word.andb (Word.fromInt n, Word.fromInt (n - 1)) = 0w0
+
+  fun log2Exact (n : int) : int =
+    let
+      fun go (k, acc) = if k <= 1 then acc else go (Int.quot (k, 2), Int.+ (acc, 1))
+    in
+      go (n, 0)
+    end
+
+  fun buildTwiddles (prec : int, oper : string, rootsOf1 : ComplexBall.t vector,
+                     n : int, inverse : bool) : ComplexBall.t vector =
+    let
+      val nr = Vector.length rootsOf1
+      val raw =
+        if nr = n then rootsOf1
+        else if n >= 2 andalso nr = Int.quot (n, 2) then
+          Vector.tabulate (n, fn k =>
+            if Int.< (k, nr) then Vector.sub (rootsOf1, k)
+            else ComplexBall.neg (Vector.sub (rootsOf1, Int.- (k, nr))))
+        else if nr = 1 then
+          let
+            val w1 = Vector.sub (rootsOf1, 0)
+            val arr = Array.array (n, ComplexBall.one)
+            fun fill k =
+              if Int.>= (k, n) then ()
+              else (Array.update (arr, k, ComplexBall.mul prec (Array.sub (arr, Int.- (k, 1)), w1));
+                    fill (Int.+ (k, 1)))
+            val () = fill 1
+          in
+            Array.vector arr
+          end
+        else if nr = 0 then
+          Vector.tabulate (n, fn k =>
+            let
+              val kSigned = if inverse then Int.~ k else k
+            in
+              ComplexElem.expPiI prec
+                (ComplexBall.fromRational prec
+                  (Rational.make (IntInf.fromInt (Int.* (2, kSigned)), IntInf.fromInt n)))
+            end)
+        else
+          MathError.raiseError (MathError.DimensionMismatch, oper,
+            "rootsOf1 vector length must be 0, 1, n/2, or n")
+    in
+      if not inverse orelse nr = 0 then raw
+      else Vector.tabulate (n, fn k =>
+        if k = 0 then Vector.sub (raw, 0) else Vector.sub (raw, Int.- (n, k)))
+    end
+
+  fun fftCore (prec : int, twiddles : ComplexBall.t vector, v : ComplexBall.t vector)
+        : ComplexBall.t vector =
+    let
+      val n = Vector.length v
+      val bits = log2Exact n
+      fun bitRev (x0 : int) : int =
+        let
+          fun go (i, xv, rev) =
+            if Int.>= (i, bits) then rev
+            else go (Int.+ (i, 1), Int.quot (xv, 2), Int.+ (Int.* (rev, 2), Int.rem (xv, 2)))
+        in
+          go (0, x0, 0)
+        end
+      val arr = Array.tabulate (n, fn i => Vector.sub (v, bitRev i))
+      fun stage len =
+        if Int.> (len, n) then ()
+        else
+          let
+            val half = Int.quot (len, 2)
+            val step = Int.quot (n, len)
+            fun blockLoop start =
+              if Int.>= (start, n) then ()
+              else
+                let
+                  fun butterfly j =
+                    if Int.>= (j, half) then ()
+                    else
+                      let
+                        val u = Array.sub (arr, Int.+ (start, j))
+                        val w = Vector.sub (twiddles, Int.* (j, step))
+                        val t = ComplexBall.mul prec (w, Array.sub (arr, Int.+ (Int.+ (start, j), half)))
+                      in
+                        Array.update (arr, Int.+ (start, j), ComplexBall.add prec (u, t));
+                        Array.update (arr, Int.+ (Int.+ (start, j), half), ComplexBall.sub prec (u, t));
+                        butterfly (Int.+ (j, 1))
+                      end
+                in
+                  butterfly 0;
+                  blockLoop (Int.+ (start, len))
+                end
+          in
+            blockLoop 0;
+            stage (Int.* (len, 2))
+          end
+      val () = stage 2
+    in
+      Array.vector arr
+    end
+
+  fun fft (prec : int) (rootsOf1 : ComplexBall.t vector, v : ComplexBall.t vector)
+        : ComplexBall.t vector =
+    let
+      val () = checkPrec ("BallAnalysis.fft", prec)
+      val n = Vector.length v
+    in
+      if Int.< (prec, 2) then
+        MathError.raiseError (MathError.Precision, "BallAnalysis.fft", "precision must be >= 2 bits")
+      else if not (isPowerOf2 n) then
+        MathError.raiseError (MathError.Domain, "BallAnalysis.fft",
+          "input vector length must be a power of 2")
+      else if n = 1 then v
+      else
+        let
+          val tw = buildTwiddles (prec, "BallAnalysis.fft", rootsOf1, n, false)
+        in
+          fftCore (prec, tw, v)
+        end
+    end
+
+  fun fftInv (prec : int) (rootsOf1 : ComplexBall.t vector, v : ComplexBall.t vector)
+        : ComplexBall.t vector =
+    let
+      val () = checkPrec ("BallAnalysis.fftInv", prec)
+      val n = Vector.length v
+    in
+      if Int.< (prec, 2) then
+        MathError.raiseError (MathError.Precision, "BallAnalysis.fftInv", "precision must be >= 2 bits")
+      else if not (isPowerOf2 n) then
+        MathError.raiseError (MathError.Domain, "BallAnalysis.fftInv",
+          "input vector length must be a power of 2")
+      else if n = 1 then v
+      else
+        let
+          val tw = buildTwiddles (prec, "BallAnalysis.fftInv", rootsOf1, n, true)
+          val raw = fftCore (prec, tw, v)
+          val shiftNeg = IntInf.fromInt (Int.~ (log2Exact n))
+        in
+          Vector.map (fn z => ComplexBall.mul2Exp (z, shiftNeg)) raw
+        end
+    end
+
+  (* ---- Continued fractions and best rational approximation on RealBall.t ---- *)
+
+  fun contFracRatLocal (r : Rational.t) : IntInf.int list =
+    let
+      fun go (cur, acc) =
+        let
+          val a = Rational.floor cur
+          val rem = Rational.- (cur, Rational.fromIntInf a)
+        in
+          if Rational.isZero rem then List.rev (a :: acc)
+          else go (Rational.inv rem, a :: acc)
+        end
+    in
+      go (r, [])
+    end
+
+  fun contFracBall (x : RealBall.t, maxTerms : int) : IntInf.int list =
+    if not (RealBall.isFinite x) then []
+    else
+      let
+        val wp =
+          if RealBall.isExact x then
+            Int.max (Int.+ (BigFloat.bitLength (RealBall.mid x), 16), 64)
+          else
+            Int.max (Int.+ (RealBall.relAccuracyBits x, 64), 128)
+        val loR = Option.valOf (BigFloat.toRational (RealBall.lower wp x))
+        val hiR = Option.valOf (BigFloat.toRational (RealBall.upper wp x))
+        val limit = if Int.<= (maxTerms, 0) then 10000 else maxTerms
+        fun go (lo, hi, cnt, acc) =
+          if Int.>= (cnt, limit) then List.rev acc
+          else
+            let
+              val aLo = Rational.floor lo
+              val aHi = Rational.floor hi
+            in
+              if aLo <> aHi then List.rev acc
+              else
+                let
+                  val aRat = Rational.fromIntInf aLo
+                  val rLo = Rational.- (lo, aRat)
+                  val rHi = Rational.- (hi, aRat)
+                in
+                  if Rational.isZero rLo andalso Rational.isZero rHi then
+                    List.rev (aLo :: acc)
+                  else if Rational.<= (rLo, Rational.zero) then
+                    List.rev (aLo :: acc)
+                  else
+                    go (Rational.inv rHi, Rational.inv rLo, Int.+ (cnt, 1), aLo :: acc)
+                end
+            end
+      in
+        go (loR, hiR, 0, [])
+      end
+
+  fun bestAppr (x : RealBall.t, maxDenom : IntInf.int) : Rational.t =
+    if IntInf.< (maxDenom, z1) then
+      MathError.raiseError (MathError.Domain, "BallAnalysis.bestAppr", "maxDenom must be >= 1")
+    else if not (RealBall.isFinite x) then
+      MathError.raiseError (MathError.Domain, "BallAnalysis.bestAppr", "input ball must be finite")
+    else
+      let
+        val r = Option.valOf (BigFloat.toRational (RealBall.mid x))
+        val cf = contFracRatLocal r
+      in
+        case cf of
+          [] => Rational.zero
+        | a0 :: rest =>
+            let
+              fun go ([], _, _, pCur, qCur) = Rational.make (pCur, qCur)
+                | go (a :: rs, pPrev, qPrev, pCur, qCur) =
+                    let
+                      val pNext = IntInf.+ (IntInf.* (a, pCur), pPrev)
+                      val qNext = IntInf.+ (IntInf.* (a, qCur), qPrev)
+                    in
+                      if IntInf.<= (qNext, maxDenom) then
+                        go (rs, pCur, qCur, pNext, qNext)
+                      else
+                        let
+                          val m = IntInf.quot (IntInf.- (maxDenom, qPrev), qCur)
+                        in
+                          if IntInf.<= (m, z0) then Rational.make (pCur, qCur)
+                          else
+                            let
+                              val pSemi = IntInf.+ (pPrev, IntInf.* (m, pCur))
+                              val qSemi = IntInf.+ (qPrev, IntInf.* (m, qCur))
+                              val rConv = Rational.make (pCur, qCur)
+                              val rSemi = Rational.make (pSemi, qSemi)
+                            in
+                              if Rational.< (Rational.abs (Rational.- (r, rSemi)),
+                                             Rational.abs (Rational.- (r, rConv))) then
+                                rSemi
+                              else
+                                rConv
+                            end
+                        end
+                    end
+            in
+              go (rest, z1, z0, a0, z1)
+            end
+      end
 end

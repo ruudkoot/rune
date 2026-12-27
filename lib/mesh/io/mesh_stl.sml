@@ -18,7 +18,7 @@ struct
   }
 
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     weldTolerance : real option,
     decodeVisCamColors : bool,
     strictCounts : bool
@@ -31,7 +31,7 @@ struct
   }
 
   val defaultReadOptions : read_options = {
-    limits = MeshLimits.default,
+    limits = MeshIoLimits.default,
     weldTolerance = SOME 0.0,
     decodeVisCamColors = true,
     strictCounts = true
@@ -213,12 +213,13 @@ struct
       else
         let
           val triCountInf = Word32.toLargeInt (Binary.getU32LE (bytes, 80))
-          val maxTriInf = IntInf.fromInt (#maxTriangles lim)
+          val maxTri = #maxTriangles (MeshIoLimits.core lim)
+          val maxTriInf = IntInf.fromInt maxTri
           val () =
             if triCountInf < 0 orelse triCountInf > maxTriInf then
               MeshError.fail (MeshError.LimitExceeded, "LIMIT_TRIANGLES",
                 "STL triangle count (" ^ IntInf.toString triCountInf
-                ^ ") exceeds limit (" ^ Int.toString (#maxTriangles lim) ^ ")")
+                ^ ") exceeds limit (" ^ Int.toString maxTri ^ ")")
             else ()
           val triCount = IntInf.toInt triCountInf
           val expectedInf = IntInf.+ (IntInf.fromInt 84, IntInf.* (IntInf.fromInt 50, triCountInf))
@@ -235,7 +236,7 @@ struct
             else ()
           val () =
             case #weldTolerance opts of
-              NONE => MeshLimits.checkVertices (lim, 3 * triCount)
+              NONE => MeshIoLimits.checkVertices (lim, 3 * triCount)
             | SOME _ => ()
           val vCount = 3 * triCount
           val posArr = RealArray.array (3 * vCount, 0.0)
@@ -307,28 +308,23 @@ struct
               NONE => rawMesh
             | SOME tol => MeshRepair.weldVertices {tolerance = tol, preserveAttributes = !hasAnyColor} rawMesh
         in
-          MeshLimits.checkVertices (lim, Mesh.vertexCount finalMesh);
+          MeshIoLimits.checkVertices (lim, Mesh.vertexCount finalMesh);
           finalMesh
         end
     end
 
   (* ---- ASCII STL streaming & parsing helpers ---- *)
 
-  fun lineSpan (lineNo : int) : SourcePos.span =
-    let
-      val p = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = lineNo, column = 1}
-    in
-      {source = NONE, startPos = p, endPos = p}
-    end
+  val lineSpan = MeshIoError.lineSpan
 
   fun parseRealToken (lineNo : int, s : string) : real =
     case Real.fromString s of
       SOME r =>
         if Real.isFinite r then r
-        else MeshError.failAt (MeshError.Degenerate, "STL_NONFINITE_FLOAT", lineSpan lineNo,
+        else MeshIoError.failAt (MeshError.Degenerate, "STL_NONFINITE_FLOAT", lineSpan lineNo,
           "non-finite floating-point value '" ^ s ^ "'")
     | NONE =>
-        MeshError.failAt (MeshError.Syntax, "STL_BAD_FLOAT", lineSpan lineNo,
+        MeshIoError.failAt (MeshError.Syntax, "STL_BAD_FLOAT", lineSpan lineNo,
           "invalid floating-point literal '" ^ s ^ "'")
 
   datatype ascii_state =
@@ -341,7 +337,7 @@ struct
   fun splitTokens (line : string) : string list =
     String.tokens Ascii.isSpace line
 
-  fun stepAsciiLine (lim : MeshLimits.limits, triCountRef : int ref, lineNo : int, line : string,
+  fun stepAsciiLine (lim : MeshIoLimits.limits, triCountRef : int ref, lineNo : int, line : string,
                      st : ascii_state, emit : facet * 'a -> 'a, acc : 'a) : ascii_state * 'a =
     let
       val toks = splitTokens line
@@ -355,14 +351,14 @@ struct
               StOutside =>
                 if kwl = "solid" then (StInSolid, acc)
                 else
-                  MeshError.failAt (MeshError.Syntax, "STL_EXPECT_SOLID", lineSpan lineNo,
+                  MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_SOLID", lineSpan lineNo,
                     "expected 'solid', found '" ^ kw ^ "'")
             | StInSolid =>
                 if kwl = "facet" then
                   (case rest of
                      [nKw, nxS, nyS, nzS] =>
                        if Ascii.toLower nKw <> "normal" then
-                         MeshError.failAt (MeshError.Syntax, "STL_EXPECT_NORMAL", lineSpan lineNo,
+                         MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_NORMAL", lineSpan lineNo,
                            "expected 'facet normal'")
                        else
                          let
@@ -375,11 +371,11 @@ struct
                            (StExpectLoop n, acc)
                          end
                    | _ =>
-                       MeshError.failAt (MeshError.Syntax, "STL_BAD_FACET", lineSpan lineNo,
+                       MeshIoError.failAt (MeshError.Syntax, "STL_BAD_FACET", lineSpan lineNo,
                          "expected 'facet normal nx ny nz'"))
                 else if kwl = "endsolid" then (StOutside, acc)
                 else
-                  MeshError.failAt (MeshError.Syntax, "STL_UNEXPECTED_TOKEN", lineSpan lineNo,
+                  MeshIoError.failAt (MeshError.Syntax, "STL_UNEXPECTED_TOKEN", lineSpan lineNo,
                     "expected 'facet' or 'endsolid', found '" ^ kw ^ "'")
             | StExpectLoop n =>
                 (case toks of
@@ -387,15 +383,15 @@ struct
                      if Ascii.toLower a = "outer" andalso Ascii.toLower b = "loop" then
                        (StExpectVerts (n, []), acc)
                      else
-                       MeshError.failAt (MeshError.Syntax, "STL_EXPECT_OUTER_LOOP", lineSpan lineNo,
+                       MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_OUTER_LOOP", lineSpan lineNo,
                          "expected 'outer loop'")
                  | _ =>
-                     MeshError.failAt (MeshError.Syntax, "STL_EXPECT_OUTER_LOOP", lineSpan lineNo,
+                     MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_OUTER_LOOP", lineSpan lineNo,
                        "expected 'outer loop'"))
             | StExpectVerts (n, revVerts) =>
                 if kwl = "vertex" then
                   if List.length revVerts >= 3 then
-                    MeshError.failAt (MeshError.Syntax, "STL_TOO_MANY_VERTICES", lineSpan lineNo,
+                    MeshIoError.failAt (MeshError.Syntax, "STL_TOO_MANY_VERTICES", lineSpan lineNo,
                       "STL facet loop has more than 3 vertices")
                   else
                     (case rest of
@@ -410,29 +406,29 @@ struct
                            (StExpectVerts (n, p :: revVerts), acc)
                          end
                      | _ =>
-                         MeshError.failAt (MeshError.Syntax, "STL_BAD_VERTEX", lineSpan lineNo,
+                         MeshIoError.failAt (MeshError.Syntax, "STL_BAD_VERTEX", lineSpan lineNo,
                            "expected 'vertex x y z'"))
                 else if kwl = "endloop" andalso null rest then
                   (case revVerts of
                      [v2, v1, v0] =>
                        let
                          val nextTri = !triCountRef + 1
-                         val () = MeshLimits.checkTriangles (lim, nextTri)
+                         val () = MeshIoLimits.checkTriangles (lim, nextTri)
                          val () = triCountRef := nextTri
                        in
                          (StExpectEndFacet {normal = n, v0 = v0, v1 = v1, v2 = v2, attr = 0w0}, acc)
                        end
                    | _ =>
-                       MeshError.failAt (MeshError.Syntax, "STL_VERTEX_COUNT", lineSpan lineNo,
+                       MeshIoError.failAt (MeshError.Syntax, "STL_VERTEX_COUNT", lineSpan lineNo,
                          "STL facet loop must have exactly 3 vertices"))
                 else
-                  MeshError.failAt (MeshError.Syntax, "STL_EXPECT_VERTEX", lineSpan lineNo,
+                  MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_VERTEX", lineSpan lineNo,
                     "expected 'vertex' or 'endloop', found '" ^ kw ^ "'")
             | StExpectEndFacet fac =>
                 if kwl = "endfacet" andalso null rest then
                   (StInSolid, emit (fac, acc))
                 else
-                  MeshError.failAt (MeshError.Syntax, "STL_EXPECT_ENDFACET", lineSpan lineNo,
+                  MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_ENDFACET", lineSpan lineNo,
                     "expected 'endfacet', found '" ^ kw ^ "'")
           end
     end
@@ -441,7 +437,7 @@ struct
     case st of
       StOutside => ()
     | _ =>
-        MeshError.failAt (MeshError.Syntax, "STL_UNTERMINATED_SOLID", lineSpan lineNo,
+        MeshIoError.failAt (MeshError.Syntax, "STL_UNTERMINATED_SOLID", lineSpan lineNo,
           "unexpected end of ASCII STL before 'endsolid'")
 
   fun streamReadAscii (opts : read_options, src : ByteSource.source,
@@ -518,12 +514,13 @@ struct
         let
           val hdr = ByteSource.readExact (src, IntInf.fromInt 0, 84)
           val triCountInf = Word32.toLargeInt (Binary.getU32LE (hdr, 80))
-          val maxTriInf = IntInf.fromInt (#maxTriangles lim)
+          val maxTri = #maxTriangles (MeshIoLimits.core lim)
+          val maxTriInf = IntInf.fromInt maxTri
           val () =
             if triCountInf < 0 orelse triCountInf > maxTriInf then
               MeshError.fail (MeshError.LimitExceeded, "LIMIT_TRIANGLES",
                 "STL triangle count (" ^ IntInf.toString triCountInf
-                ^ ") exceeds limit (" ^ Int.toString (#maxTriangles lim) ^ ")")
+                ^ ") exceeds limit (" ^ Int.toString maxTri ^ ")")
             else ()
           val expectedInf = IntInf.+ (IntInf.fromInt 84, IntInf.* (IntInf.fromInt 50, triCountInf))
           val () =
@@ -565,6 +562,7 @@ struct
   fun streamRead (opts : read_options) (src : ByteSource.source)
                  (f : facet * 'a -> 'a) (init : 'a) : 'a =
     let
+      val () = MeshIoLimits.validate (#limits opts)
       val total = ByteSource.size src
       val prefixLen =
         if IntInf.< (total, IntInf.fromInt 84) then IntInf.toInt total else 84
@@ -578,7 +576,8 @@ struct
   fun decodeString (opts : read_options) (text : string) : Mesh.t =
     let
       val lim = #limits opts
-      val () = MeshLimits.checkBufferBytes (lim, IntInf.fromInt (String.size text))
+      val () = MeshIoLimits.validate lim
+      val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (String.size text))
       val posBuf = DynArray.new (256, 0.0)
       val triCountRef = ref 0
       val lineNoRef = ref 1
@@ -625,7 +624,7 @@ struct
       val vc = 3 * tc
       val () =
         case #weldTolerance opts of
-          NONE => MeshLimits.checkVertices (lim, vc)
+          NONE => MeshIoLimits.checkVertices (lim, vc)
         | SOME _ => ()
       val raw = Mesh.fromRaw {
         name = NONE,
@@ -648,13 +647,14 @@ struct
           NONE => raw
         | SOME tol => MeshRepair.weldVertices {tolerance = tol, preserveAttributes = false} raw
     in
-      MeshLimits.checkVertices (lim, Mesh.vertexCount welded);
+      MeshIoLimits.checkVertices (lim, Mesh.vertexCount welded);
       welded
     end
 
   fun decode (opts : read_options) (bytes : Word8Vector.vector) : Mesh.t =
     let
-      val () = MeshLimits.checkBufferBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
+      val () = MeshIoLimits.validate (#limits opts)
+      val () = MeshIoLimits.checkBufferBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
     in
       case detectFormat bytes of
         StlBinary => decodeBinary (opts, bytes)
@@ -874,7 +874,7 @@ struct
       val total = ByteSource.size src
     in
       (let
-         val () = MeshLimits.checkBufferBytes (#limits opts, total)
+         val () = MeshIoLimits.checkBufferBytes (#limits opts, total)
          val len = IntInf.toInt total
          val bytes = ByteSource.readExact (src, IntInf.fromInt 0, len)
        in

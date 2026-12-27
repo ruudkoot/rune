@@ -1,13 +1,13 @@
 # What depends on what
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](README.md)
+[Logic, universal algebra, term rewriting, and unification](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 114 requirements across 30 files become 16 nodes and 23 arrows.
+that what is left is the shape of the library and not a wall of lines: the 109 requirements across 28 files become 14 nodes and 21 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Logic and solvers<br>(16)"]
+  a0["Logic and solvers<br>(14)"]
 ```
 
 ## Logic and solvers
@@ -42,10 +42,8 @@ flowchart TD
   n9["Sat : SAT"]
   n10["Fol : FOL"]
   n11["Modal : MODAL"]
-  n12(["COEFF_FIELD<br>GROEBNER"])
-  n13["RatField<br>Gf2Field<br>PrimeFieldFn<br>GroebnerFn<br>RatGroebner<br>Gf2Groebner"]
-  n14["Theories : THEORIES"]
-  n15["ProofExport : PROOF_EXPORT"]
+  n12["Theories : THEORIES"]
+  n13["ProofExport : PROOF_EXPORT"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
@@ -59,16 +57,14 @@ flowchart TD
   n10 --> n5
   n10 --> n6
   n11 --> n10
-  n12 --> n1
-  n13 --> n12
-  n14 --> n11
-  n14 --> n9
-  n14 --> n4
-  n15 --> n8
-  n15 --> n3
-  n15 --> n11
-  n15 --> n9
-  n15 --> n4
+  n12 --> n11
+  n12 --> n9
+  n12 --> n4
+  n13 --> n8
+  n13 --> n3
+  n13 --> n11
+  n13 --> n9
+  n13 --> n4
 ```
 
 ---

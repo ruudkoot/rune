@@ -1,6 +1,6 @@
 # signature QUAD_FIELD
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **QUAD_FIELD**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **QUAD_FIELD**
 
 |  |  |
 | --- | --- |

@@ -50,7 +50,7 @@ sig
   (* Named symmetric distance matrix used by UPGMA, NJ, and BioNJ. *)
   type dist_matrix = {
     labels : string vector,
-    matrix : LinAlg.mat
+    matrix : Tensor.f64
   }
 
   (* Maximum Likelihood evaluation / inference result. *)

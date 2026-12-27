@@ -3,7 +3,7 @@
    (`ellL1`, `ellAnalyticRank`, `ellBsd`, `ellHeegner`), `lib/math/modform`,
    and `lib/math/lfun` share one cycle-free analytic L-series core.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `lfuncreate`, `lfuninit`, `lfun`, `lfunlambda`,
    `lfunhardy`, `lfunzeros`, `lfunorderzero`, `lfuncheckfeq`, `lfunrootres`,

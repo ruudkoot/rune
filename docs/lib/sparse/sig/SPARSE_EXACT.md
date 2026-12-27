@@ -1,6 +1,6 @@
 # signature SPARSE_EXACT
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_EXACT**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_EXACT**
 
 |  |  |
 | --- | --- |
@@ -26,7 +26,7 @@ GF(p), GF(2), and open [`TensorDtype.field`](../../tensor/sig/TENSOR_DTYPE.md#va
 Markowitz-pivoted sparse LU/RREF, structured Gaussian elimination, scalar and
 block Wiedemann solvers, and Dixon p-adic lifting.
 
-External equivalents: SymPy SparseMatrix, LinBox, IML, FLINT, PARI/GP.
+**Equivalents** SymPy `SparseMatrix`, `LinBox`, `IML`, `FLINT`, `PARI/GP`.
 
 ## Contents
 
@@ -79,7 +79,7 @@ val primeField : IntInf.int -> IntInf.int TensorDtype.dtype
 Validates that `p >= 2` is prime using deterministic Miller-Rabin and
 interns witnesses by `p` so repeated calls share the same `dtype_id`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`) if `p < 2` or `p` is composite.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`) if `p < 2` or `p` is composite.
 
 ### <a name="val-gf2"></a>`gf2`
 
@@ -126,7 +126,7 @@ val markowitzLu : 'a SparseMat.t -> 'a lu_result
 Uses row and column degree tie-breaking and rational bit-length
 tie-breaking for [`Rational.t`](../../rational/sig/RATIONAL.md#type-t) entries. Accepts [`TensorDtype.bool`](../../tensor/sig/TENSOR_DTYPE.md#val-bool) as GF(2).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `FillLimitExceeded`).
 
 ### <a name="val-solve"></a>`solve`
 
@@ -139,7 +139,7 @@ val solve : 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 Accepts 1-D `[n]` or 2-D `[n, k]` right-hand sides `b` over exact fields
 or [`TensorDtype.bool`](../../tensor/sig/TENSOR_DTYPE.md#val-bool) as GF(2).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
 
 ### <a name="val-solveall"></a>`solveAll`
 
@@ -152,7 +152,7 @@ val solveAll : 'a SparseMat.t * 'a Tensor.t -> {particular : 'a Tensor.t, nullBa
 Supports general rectangular and rank-deficient matrices `a` with 1-D
 right-hand side `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `FillLimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ val rank : 'a SparseMat.t -> int
 
 `rank a` returns the exact rank of sparse matrix `a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `FillLimitExceeded`).
 
 ### <a name="val-nullspace"></a>`nullspace`
 
@@ -177,7 +177,7 @@ val nullspace : 'a SparseMat.t -> 'a Tensor.t list
 
 `nullspace a` returns an exact basis of `{x : A * x = 0}` as 1-D `[cols a]` tensors.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `FillLimitExceeded`).
 
 ### <a name="val-det"></a>`det`
 
@@ -187,7 +187,7 @@ val det : 'a SparseMat.t -> 'a
 
 `det a` computes the exact determinant of square sparse matrix `a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `InvalidDtype`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `InvalidDtype`, or `FillLimitExceeded`).
 
 ## Structured Gaussian Elimination &amp; Wiedemann Solvers
 
@@ -202,7 +202,7 @@ val structuredGe : 'a SparseMat.t -> {reduced : 'a SparseMat.t, elimOrder : int 
 Eliminates weight-1 and low-degree pivots to produce a smaller active core
 matrix `reduced` together with the eliminated row order `elimOrder`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `FillLimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ val wiedemannSolve : {seed : Word64.word} -> 'a SparseMat.t * 'a Tensor.t -> 'a 
 
 Uses Berlekamp-Massey minimal polynomial recovery and exact verification.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -233,7 +233,7 @@ val wiedemannNullspace : {maxBasis : int, seed : Word64.word} -> 'a SparseMat.t 
 
 `wiedemannNullspace {maxBasis, seed} a` finds up to `maxBasis` nullspace vectors via scalar Wiedemann.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `InvalidDtype`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `InvalidDtype`, or `FillLimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -250,7 +250,7 @@ val blockWiedemannNullspace : {blockSize : int, maxBasis : int, seed : Word64.wo
 
 Uses matrix Berlekamp-Massey (sigma-basis) recovery with block width `blockSize`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption` or `InvalidDtype`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -269,7 +269,7 @@ val blockWiedemannGf2Nullspace : {maxBasis : int, seed : Word64.word} -> SparseM
 Accepts both [`gf2`](#val-gf2) and [`TensorDtype.bool`](../../tensor/sig/TENSOR_DTYPE.md#val-bool) matrices and returns standard
 [`TensorDtype.bool`](../../tensor/sig/TENSOR_DTYPE.md#val-bool) [`Tensor.mask`](../../tensor/sig/TENSOR.md#type-mask) vectors.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption` or `InvalidDtype`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -289,7 +289,7 @@ val dixonSolve : SparseMat.q_t * Tensor.q_t -> Tensor.q_t
 Clears row denominators, factors mod a word-sized prime `p`, lifts to the
 Hadamard bound, reconstructs rationals, and certifies `A * x = b` exactly.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
 
 ### <a name="val-dixonsolveint"></a>`dixonSolveInt`
 
@@ -299,7 +299,7 @@ val dixonSolveInt : SparseMat.z_t * Tensor.z_t -> Tensor.q_t
 
 `dixonSolveInt (a, b)` solves square invertible `A * x = b` for [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) inputs via Dixon lifting.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).
 
 ---
 

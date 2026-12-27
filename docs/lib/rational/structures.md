@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Rational`](str/Rational.md) | :> | [`RATIONAL`](sig/RATIONAL.md) |  |  | [lib/rational/rational.sml](../../../lib/rational/rational.sml) |
+| [`RationalRepl`](str/RationalRepl.md) | :> | [`RATIONAL_REPL`](sig/RATIONAL_REPL.md) |  |  | [lib/rational/rational\_repl.sml](../../../lib/rational/rational_repl.sml) |
 
 ---
 

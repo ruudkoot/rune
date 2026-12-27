@@ -1,8 +1,7 @@
 (* Blind geometric-asterism astronomical plate solving: Lang et al. (2010)
-   4-star quad hash index builder & FITS-BINTABLE codec, Groth (1986) 3-star
-   triangle similarity fallback, read-only upstream astrometry.net FITS index
-   loader (`index-41xx`/`index-52xx`), Bayesian log-odds verification, and
-   iterative `TAN` + `SIP` WCS fitting.
+   4-star quad hash index builder, Groth (1986) 3-star triangle similarity
+   fallback, Bayesian log-odds verification, and iterative `TAN` + `SIP`
+   WCS fitting. (FITS/index persistence codecs live in `AstroIo`.)
 
    Area: Science and engineering *)
 signature ASTRO_SOLVE =
@@ -38,6 +37,14 @@ sig
     quadCount : int
   }
 
+  (* Precomputed 4-star quad record stored in a `quad_index`. *)
+  type raw_quad = {
+    iA : int, iB : int, iC : int, iD : int,
+    c0 : real, c1 : real, c2 : real, c3 : real,
+    scaleRad : real,
+    mx : real, my : real, mz : real
+  }
+
   (* Configuration for building a Rune multi-scale HEALPix 4-star quad index from a star catalog. *)
   type build_config = {
     name : string,
@@ -46,7 +53,7 @@ sig
     scaleHiArcmin : real,
     maxStarsPerCell : int,
     maxQuadsPerCell : int,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   (* Configuration for blind plate solving (`solve`). *)
@@ -61,7 +68,7 @@ sig
     logOddsThreshold : real,        (* Minimum Bayesian log-odds to accept solution (default `20.0`). *)
     maxImageStars : int,            (* Brightest detected stars considered (default `120`). *)
     enableTriangleFallback : bool,  (* Fall back to Groth (1986) 3-star triangles on sparse fields. *)
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   (* Matched pair of image star and reference catalog star from a verified plate solve. *)
@@ -83,33 +90,36 @@ sig
     matchedStars : star_match vector
   }
 
-  (* ---- Index Building, Native Codec & Upstream astrometry.net Loader ---- *)
+  (* ---- Index Building & Inspection ---- *)
 
   (* `buildIndex cfg stars` builds a HEALPix-tiled 4-star geometric-hash quad index from catalog `stars`. *)
   val buildIndex : build_config -> catalog_star vector -> quad_index
 
-  (* `writeIndex (idx, sink)` serializes a Rune quad index as a portable FITS `BINTABLE` file to `sink`. *)
-  val writeIndex : quad_index * ByteSink.sink -> unit
-
-  (* `readIndex lim src` reads a Rune quad index from `src`. *)
-  val readIndex : AstroError.limits -> ByteSource.source -> quad_index
-
-  (* `readAstrometryNetIndex lim src` loads an upstream astrometry.net FITS index from `src`.
-
-     Supports `index-41xx.fits`/`index-52xx.fits`, reading `STARS`/`QUADS`/`CODES` and `libkd` `KDTREE_*` extensions. *)
-  val readAstrometryNetIndex : AstroError.limits -> ByteSource.source -> quad_index
-
   (* `indexInfo idx` returns scale range, HEALPix resolution, star count, and quad count of `idx`. *)
   val indexInfo : quad_index -> index_info
 
-  (* `catalogFromFitsTable {table, raCol, decCol, magCol, idColOpt}` extracts a `catalog_star vector` from a `FitsTable.t`. *)
-  val catalogFromFitsTable : {
-    table : FitsTable.t,
-    raCol : string,
-    decCol : string,
-    magCol : string,
-    idColOpt : string option
-  } -> catalog_star vector
+  (* `indexStars idx` returns the reference catalog star vector stored in `idx`. *)
+  val indexStars : quad_index -> catalog_star vector
+
+  (* `indexQuads idx` returns the indexed 4-star quad records stored in `idx`. *)
+  val indexQuads : quad_index -> raw_quad vector
+
+  (* `fromRawIndex {info, stars, quads}` constructs a searchable `quad_index` (rebuilding internal spatial KD-trees) from decoded stars and quads. *)
+  val fromRawIndex : {
+    info : index_info,
+    stars : catalog_star vector,
+    quads : raw_quad vector
+  } -> quad_index
+
+  (* `makeSkyQuadCode {ux, uy, uz, s0, s1, s2, s3, scaleLoRad, scaleHiRad}` computes a canonical 4-star sky quad code if non-degenerate and within scale bounds. *)
+  val makeSkyQuadCode : {
+    ux : real vector,
+    uy : real vector,
+    uz : real vector,
+    s0 : int, s1 : int, s2 : int, s3 : int,
+    scaleLoRad : real,
+    scaleHiRad : real
+  } -> raw_quad option
 
   (* ---- Solving ---- *)
 

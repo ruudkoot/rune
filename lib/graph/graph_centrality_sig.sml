@@ -1,7 +1,7 @@
 (* Degree, PageRank, HITS, eigenvector, Katz, exact Brandes, adaptive Kadabra
    betweenness, closeness, harmonic, eccentricity, and coreness centralities.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_CENTRALITY =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)
@@ -110,21 +110,23 @@ sig
      Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (1, 2), (2, 0)]} val r = pageRank defaultPagerank (GraphCsr.fullView g) in #converged r andalso Real.abs (Vector.sub (#scores r, 0) - 1.0 / 3.0) < 1.0e~9 end` *)
   val pageRank : pagerank_options -> GraphCsr.view -> iterative_result
 
-  (* `hits opts vw` computes Kleinberg hub and authority vectors via `GraphSparse` and `SparseMat`.
+  (* `hits opts vw` computes Kleinberg hub and authority vectors via CSR power iteration.
 
      Raises: `GraphError.GraphError` with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.
 
      Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (0, 2)]} val r = hits defaultEigen (GraphCsr.fullView g) in #converged r andalso Vector.sub (#hubs r, 0) > Vector.sub (#hubs r, 1) end` *)
   val hits : eigen_options -> GraphCsr.view -> hits_result
 
-  (* `eigenvectorCentrality opts vw` computes dominant eigenvector centrality via `GraphSparse` and `SparseMat`.
+  (* `eigenvectorCentrality opts vw` computes dominant eigenvector centrality via shifted CSR power iteration.
 
      Raises: `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.
 
      Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2), (0, 2)]} val r = eigenvectorCentrality defaultEigen (GraphCsr.fullView g) in #converged r andalso Real.abs (Vector.sub (#scores r, 0) - Vector.sub (#scores r, 1)) < 1.0e~8 end` *)
   val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result
 
-  (* `katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via `SparseKrylov.cg`.
+  (* `katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` over `GraphCsr.view`.
+
+     Uses Jacobi-preconditioned CSR conjugate gradient for undirected diagonally dominant systems and fixed-point CSR iteration otherwise.
 
      Raises: `GraphError.GraphError` with `InvalidArgument` if options are invalid or the series diverges.
 

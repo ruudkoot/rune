@@ -1,6 +1,6 @@
 # structure Hyperell
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Hyperell**
+[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Hyperell**
 
 |  |  |
 | --- | --- |

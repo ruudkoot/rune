@@ -6,18 +6,19 @@
 structure SparseCompressIo :> SPARSE_COMPRESS_IO =
 struct
   structure E = SparseError
+  structure L = SparseLimits
   structure DS = DynSparse
   structure DT = DynTensor
   structure ST = SparseTensor
 
   fun mapCompressError (Deflate.CompressError {code, message, ...}) : exn =
         if code = "OUTPUT-LIMIT" orelse code = "ZSTD-WINDOW-LIMIT" then
-          E.SparseError {code = E.LimitExceeded, message = "compressed stream limit exceeded: " ^ message}
+          E.Error {code = E.LimitExceeded, message = "compressed stream limit exceeded: " ^ message}
         else
-          E.SparseError {code = E.InvalidFormat, message = "compressed stream error (" ^ code ^ "): " ^ message}
+          E.Error {code = E.InvalidFormat, message = "compressed stream error (" ^ code ^ "): " ^ message}
     | mapCompressError ex = ex
 
-  fun decompressGzipSource (lim : E.limits) (path : string) : ByteSource.source =
+  fun decompressGzipSource (lim : L.t) (path : string) : ByteSource.source =
     let
       val src = ByteSource.fromFile path
       val totalIn = ByteSource.size src
@@ -25,9 +26,9 @@ struct
       val () =
         if IntInf.> (totalIn, cap) then
           (ByteSource.close src handle _ => ();
-           E.fail E.LimitExceeded
+           E.fail (E.LimitExceeded,
              ("compressed input size " ^ IntInf.toString totalIn
-              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap))
+              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap)))
         else ()
       val inf = Gzip.newInflater {maxOutput = SOME cap}
       val chunks = ref ([] : Word8Vector.vector list)
@@ -39,8 +40,8 @@ struct
             let val nextOut = IntInf.+ (!outBytes, IntInf.fromInt n)
             in
               if IntInf.> (nextOut, cap) then
-                E.fail E.LimitExceeded
-                  ("decompressed gzip stream exceeds maxFormatBytes " ^ IntInf.toString cap)
+                E.fail (E.LimitExceeded,
+                  ("decompressed gzip stream exceeds maxFormatBytes " ^ IntInf.toString cap))
               else
                 (outBytes := nextOut;
                  chunks := Word8VectorSlice.vector sl :: !chunks)
@@ -76,7 +77,7 @@ struct
       ByteSource.concatSources srcs
     end
 
-  fun decompressZstdSource (lim : E.limits) (path : string) : ByteSource.source =
+  fun decompressZstdSource (lim : L.t) (path : string) : ByteSource.source =
     let
       val src = ByteSource.fromFile path
       val totalIn = ByteSource.size src
@@ -84,9 +85,9 @@ struct
       val () =
         if IntInf.> (totalIn, cap) then
           (ByteSource.close src handle _ => ();
-           E.fail E.LimitExceeded
+           E.fail (E.LimitExceeded,
              ("compressed input size " ^ IntInf.toString totalIn
-              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap))
+              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap)))
         else ()
       val winCap = IntInf.min (Zstd.defaultMaxWindowBytes, IntInf.max (IntInf.fromInt 1048576, cap))
       val inf = Zstd.newInflater {
@@ -103,8 +104,8 @@ struct
             let val nextOut = IntInf.+ (!outBytes, IntInf.fromInt n)
             in
               if IntInf.> (nextOut, cap) then
-                E.fail E.LimitExceeded
-                  ("decompressed zstd stream exceeds maxFormatBytes " ^ IntInf.toString cap)
+                E.fail (E.LimitExceeded,
+                  ("decompressed zstd stream exceeds maxFormatBytes " ^ IntInf.toString cap))
               else
                 (outBytes := nextOut;
                  chunks := Word8VectorSlice.vector sl :: !chunks)
@@ -190,7 +191,7 @@ struct
 
   (* ---- Public Functions ---- *)
 
-  fun readMtxGzip (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
+  fun readMtxGzip (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
     let
       val src = decompressGzipSource lim path
     in
@@ -201,7 +202,7 @@ struct
   fun writeMtxGzip (opts : {symmetry : SparseMtx.mtx_symmetry, comments : string list}) (path : string, dyn : DS.t) : unit =
     writeGzipAtomic path (fn sink => SparseMtx.writeSink opts (sink, dyn))
 
-  fun readMtxZstd (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
+  fun readMtxZstd (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
     let
       val src = decompressZstdSource lim path
     in
@@ -212,7 +213,7 @@ struct
   fun writeMtxZstd (opts : {symmetry : SparseMtx.mtx_symmetry, comments : string list}) (path : string, dyn : DS.t) : unit =
     writeZstdAtomic path (fn sink => SparseMtx.writeSink opts (sink, dyn))
 
-  fun readHbGzip (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string)
+  fun readHbGzip (lim : L.t) (opts : {expandSymmetry : bool}) (path : string)
       : {header : SparseHb.header, mat : DS.t, rhs : DT.t option} =
     let
       val src = decompressGzipSource lim path
@@ -225,7 +226,7 @@ struct
                   (path : string, dyn : DS.t, rhsOpt : DT.t option) : unit =
     writeGzipAtomic path (fn sink => SparseHb.writeSink opts (sink, dyn, rhsOpt))
 
-  fun readTnsGzip (lim : E.limits) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
+  fun readTnsGzip (lim : L.t) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
     let
       val src = decompressGzipSource lim path
     in
@@ -236,7 +237,7 @@ struct
   fun writeTnsGzip (path : string, t : 'a ST.t) : unit =
     writeGzipAtomic path (fn sink => SparseTns.writeSink (sink, t))
 
-  fun readTnsZstd (lim : E.limits) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
+  fun readTnsZstd (lim : L.t) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
     let
       val src = decompressZstdSource lim path
     in
@@ -247,7 +248,7 @@ struct
   fun writeTnsZstd (path : string, t : 'a ST.t) : unit =
     writeZstdAtomic path (fn sink => SparseTns.writeSink (sink, t))
 
-  fun readAuto (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : DS.t =
+  fun readAuto (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : DS.t =
     let
       val lower = String.map Char.toLower path
     in
@@ -257,6 +258,6 @@ struct
       else if String.isSuffix ".hb.gz" lower orelse String.isSuffix ".rb.gz" lower then #mat (readHbGzip lim opts path)
       else if String.isSuffix ".hb" lower orelse String.isSuffix ".rb" lower then #mat (SparseHb.readFile lim opts path)
       else if String.isSuffix ".npz" lower then SparseNpz.readFile lim path
-      else E.fail E.UnsupportedOperation ("unsupported sparse file extension for readAuto: '" ^ path ^ "'")
+      else E.fail (E.UnsupportedOperation, ("unsupported sparse file extension for readAuto: '" ^ path ^ "'"))
     end
 end

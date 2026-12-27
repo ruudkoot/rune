@@ -1,11 +1,11 @@
 (* Pure-SML dense linear algebra across `F64`, `F32`, `C128`, `C64` with
    batched 3D+ leading-dimension dispatch and pluggable `LAPACK_BACKEND` hooks.
 
-   External equivalents: LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/
+   Equivalents: LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/
    `dgtsv`/`dptsv`/`dgbtrf` + `s`/`z`/`c`), NumPy numpy.linalg,
    SciPy scipy.linalg, Julia `LinearAlgebra`, Eigen.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature LAPACK =
 sig
   (* Triangle selector for Cholesky, Bunch-Kaufman, and triangular solvers. *)
@@ -139,6 +139,15 @@ sig
     s1 : real,
     s2 : real,
     vt : real * real * real * real
+  }
+
+  (* `svd3x3 a` computes exact-shape 3x3 real SVD `U * diag(s1, s2, s3) * V^T` with `s1 >= s2 >= s3 >= 0.0`.
+
+     Raises: `TensorError.TensorError` with `ShapeMismatch` if `a` does not have shape `[3, 3]`, or `NonFiniteInput` if any entry is non-finite. *)
+  val svd3x3 : Tensor.f64 -> {
+    u : Tensor.f64,
+    s : real * real * real,
+    vt : Tensor.f64
   }
 
   (* `svd {mode, algo} a` computes singular value decomposition `A = U @ diag(s) @ V^H`. *)

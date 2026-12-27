@@ -59,7 +59,7 @@ sig
 
   (* Options controlling PLY decoding. *)
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     triangulateMode : PolyMesh.triangulate_mode
   }
 
@@ -72,14 +72,14 @@ sig
 
   (* ---- Defaults and header inspection ---- *)
 
-  (* Default PLY read options (`MeshLimits.default`, `Earcut`). *)
+  (* Default PLY read options (`MeshIoLimits.default`, `Earcut`). *)
   val defaultReadOptions : read_options
 
   (* Default binary little-endian float32 PLY write options. *)
   val defaultWriteOptions : write_options
 
   (* `readHeader limits src` parses only the PLY header in O(1) memory, returning the header and byte offset of the payload. *)
-  val readHeader : MeshLimits.limits -> ByteSource.source -> {header : ply_header, dataOffset : IntInf.int}
+  val readHeader : MeshIoLimits.limits -> ByteSource.source -> {header : ply_header, dataOffset : IntInf.int}
 
   (* ---- High-level mesh and point-cloud codecs ---- *)
 
@@ -90,10 +90,10 @@ sig
   val decodePoly : read_options -> Word8Vector.vector -> PolyMesh.t
 
   (* `decodePointCloud limits bytes` decodes vertex positions, normals, colors, and custom properties into `MeshPointCloud.t`. *)
-  val decodePointCloud : MeshLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
+  val decodePointCloud : MeshIoLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
 
   (* `decodeDocument limits bytes` decodes an arbitrary PLY file losslessly into `ply_document`. *)
-  val decodeDocument : MeshLimits.limits -> Word8Vector.vector -> ply_document
+  val decodeDocument : MeshIoLimits.limits -> Word8Vector.vector -> ply_document
 
   (* `encodeMesh opts m` encodes `Mesh.t` (positions, normals, UVs, colors, custom attrs) to PLY bytes. *)
   val encodeMesh : write_options -> Mesh.t -> Word8Vector.vector

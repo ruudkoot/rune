@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property binary io compress pretty math/float astro *)
+(* libraries: test/unit test/property binary io compress pretty math/float astro astro/io *)
 (* Unit and QuickCheck property tests for FitsArray, FitsTable, Fits,
    FitsStream, and Wcs. *)
 structure AstroFitsWcsTests =
@@ -29,7 +29,7 @@ struct
       else Expect.fail (Check.report name res)
     end
 
-  fun isAstroErr expectedCode (AstroError.AstroError {code, ...}) = (code = expectedCode)
+  fun isAstroErr expectedCode (AstroError.Error {code, ...}) = (code = expectedCode)
     | isAstroErr _ _ = false
 
   (* ---- FitsArray Tests ---- *)
@@ -46,7 +46,7 @@ struct
             val a = FitsArray.fromReals2d {width = 8, height = 6, bitpix = bp}
               (fn (x, y) => Real.fromInt (x + 10 * y))
             val wire = FitsArray.toBigEndianBytes a
-            val b = FitsArray.fromBigEndianBytes AstroError.defaultLimits {
+            val b = FitsArray.fromBigEndianBytes AstroLimits.default {
               bitpix = bp,
               shape = [8, 6],
               scaling = FitsArray.unitScaling,
@@ -364,7 +364,7 @@ struct
             ]
             val bytes = Fits.writeBytes {writeChecksums = true, gzipOutput = false} doc
             val readOpts : Fits.read_options = {
-              limits = AstroError.defaultLimits,
+              limits = AstroLimits.default,
               strict = true,
               verifyChecksums = true,
               autoGunzip = true,
@@ -390,7 +390,7 @@ struct
       ]
       val gzBytes = Fits.writeBytes {writeChecksums = true, gzipOutput = true} docRaw
       val docGzBack = Fits.readBytes {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = true,
@@ -433,7 +433,7 @@ struct
       Expect.raises ("corrupted FITS payload fails CHECKSUM verification",
         isAstroErr AstroError.ChecksumMismatch,
         fn () => Fits.readBytes {
-          limits = AstroError.defaultLimits,
+          limits = AstroLimits.default,
           strict = true,
           verifyChecksums = true,
           autoGunzip = false,
@@ -503,7 +503,7 @@ struct
             ]
             val rawBytes = Fits.writeBytes Fits.defaultWriteOptions baseDoc
             val noDecompOpts : Fits.read_options = {
-              limits = AstroError.defaultLimits, strict = false,
+              limits = AstroLimits.default, strict = false,
               verifyChecksums = false, autoGunzip = false, decompressTiles = false
             }
             val rawDoc = Fits.readBytes noDecompOpts rawBytes
@@ -531,7 +531,7 @@ struct
         ]
         val hierBytes = Fits.writeBytes Fits.defaultWriteOptions hierDoc
         val hierBack = Fits.readBytes {
-          limits = AstroError.defaultLimits, strict = true,
+          limits = AstroLimits.default, strict = true,
           verifyChecksums = false, autoGunzip = false, decompressTiles = true
         } hierBytes
 
@@ -564,7 +564,7 @@ struct
             "END"
           ])) ^
           pad2880 "   1"
-        fun isAnyAstroErr (AstroError.AstroError _) = true | isAnyAstroErr _ = false
+        fun isAnyAstroErr (AstroError.Error _) = true | isAnyAstroErr _ = false
       in
         check ("PLIO_1 non-constant F32 round-trip", plioF32Ok);
         check ("PLIO_1 200x200 I16 checkerboard round-trip at (199,199)", plioCheckerOk);
@@ -638,7 +638,7 @@ struct
 
       val bytes = getStreamBytes ()
       val docVerify = Fits.readBytes {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = false,
@@ -696,7 +696,7 @@ struct
 
         val bytes2 = getNon4Bytes ()
         val optsVerify : Fits.read_options = {
-          limits = AstroError.defaultLimits, strict = true,
+          limits = AstroLimits.default, strict = true,
           verifyChecksums = true, autoGunzip = false, decompressTiles = true
         }
         val sums2 = Fits.inspectSource optsVerify (ByteSource.fromBytes bytes2)
@@ -858,8 +858,8 @@ struct
         Fits.KeyCard {keyword = "CDELT1A", value = Fits.ValReal ~0.1, comment = NONE},
         Fits.KeyCard {keyword = "CDELT2A", value = Fits.ValReal 0.1, comment = NONE}
       ]
-      val wSpecTime = Wcs.fromFitsHeader {header = hdrSpecTime, alt = NONE, docOpt = NONE}
-      val wAltA = Wcs.fromFitsHeader {header = hdrSpecTime, alt = SOME #"A", docOpt = NONE}
+      val wSpecTime = AstroIo.wcsFromFitsHeader {header = hdrSpecTime, alt = NONE, docOpt = NONE}
+      val wAltA = AstroIo.wcsFromFitsHeader {header = hdrSpecTime, alt = SOME #"A", docOpt = NONE}
       val worldST = Wcs.pixToWorld Wcs.FitsOneBased wSpecTime (Vector.fromList [11.0, 5.0])
       val pixSTBack = Wcs.worldToPix Wcs.FitsOneBased wSpecTime worldST
       val tAxis = Wcs.pixToTime Wcs.FitsOneBased wSpecTime 5.0
@@ -880,8 +880,8 @@ struct
         sipOrder = SOME 2,
         crpixOpt = SOME (512.0, 512.0)
       }
-      val hdrSipRound = Wcs.toFitsHeader {wcs = wSip, alt = NONE}
-      val wSipBack = Wcs.fromFitsHeader {header = hdrSipRound, alt = NONE, docOpt = NONE}
+      val hdrSipRound = AstroIo.wcsToFitsHeader {wcs = wSip, alt = NONE}
+      val wSipBack = AstroIo.wcsFromFitsHeader {header = hdrSipRound, alt = NONE, docOpt = NONE}
       val (sx, sy) = Wcs.pixelScaleArcsec wSipBack
     in
       check ("all 28 Paper II projections round-trip < 1e-11 rad", allProjOk);
@@ -957,10 +957,10 @@ struct
       in
         Expect.raises ("1-row CPDIS/D2IM XGRID/YGRID rejected with FormatError",
           isAstroErr AstroError.FormatError,
-          fn () => Wcs.fromFitsHeader {header = cpdisHdr, alt = NONE, docOpt = SOME cpdisDoc});
+          fn () => AstroIo.wcsFromFitsHeader {header = cpdisHdr, alt = NONE, docOpt = SOME cpdisDoc});
         Expect.raises ("-TAB COORDS with NaN rejected with FormatError",
           isAstroErr AstroError.FormatError,
-          fn () => Wcs.fromFitsHeader {header = tabHdr, alt = NONE, docOpt = SOME tabNanDoc})
+          fn () => AstroIo.wcsFromFitsHeader {header = tabHdr, alt = NONE, docOpt = SOME tabNanDoc})
       end
     end
 
@@ -991,7 +991,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   val tests =
     Test.describe "astro/fits_wcs"

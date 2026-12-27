@@ -8,11 +8,12 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`INT_MAT`](sig/INT_MAT.md) | 44 | 44 | 100% | 43 | 43 |
 | [`LATTICE`](sig/LATTICE.md) | 19 | 19 | 100% | 15 | 15 |
+| [`MATH_LINALG_REPL`](sig/MATH_LINALG_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`MATRIX`](sig/MATRIX.md) | 12 | 12 | 100% | 10 | 10 |
-| [`MAT_CTX`](sig/MAT_CTX.md) | 23 | 23 | 100% | 22 | 22 |
-| [`QUAD_FORM`](sig/QUAD_FORM.md) | 16 | 16 | 100% | 15 | 15 |
+| [`MAT_CTX`](sig/MAT_CTX.md) | 24 | 24 | 100% | 23 | 23 |
+| [`QUAD_FORM`](sig/QUAD_FORM.md) | 9 | 9 | 100% | 8 | 8 |
 | [`RAT_MAT`](sig/RAT_MAT.md) | 29 | 29 | 100% | 28 | 28 |
-| **all** | 143 | 143 | 100% | 133 | 133 |
+| **all** | 145 | 145 | 100% | 132 | 132 |
 
 ## Members a signature describes
 
@@ -21,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 131 members, of which 131 (100%) are described by a signature.
+6 structures have a page, with 133 members, of which 133 (100%) are described by a signature.
 
 ---
 

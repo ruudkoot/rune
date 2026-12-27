@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+BPE_TOKENIZER	signature			required	declared	lib/nlp/tokenizers/bpe_tokenizer_sig.sml
+SENTENCE_PIECE	signature			required	declared	lib/nlp/tokenizers/sentence_piece_sig.sml
+TIKTOKEN	signature			required	declared	lib/nlp/tokenizers/tiktoken_sig.sml
+TOKENIZER	signature			required	declared	lib/nlp/tokenizers/tokenizer_sig.sml
+TOKENIZER_STREAM	signature			required	declared	lib/nlp/tokenizers/tokenizer_stream_sig.sml
+BpeTokenizer	structure	BPE_TOKENIZER		required	claimed	lib/nlp/tokenizers/bpe_tokenizer.sml
+SentencePiece	structure	SENTENCE_PIECE		required	claimed	lib/nlp/tokenizers/sentence_piece.sml
+Tiktoken	structure	TIKTOKEN		required	claimed	lib/nlp/tokenizers/tiktoken.sml
+Tokenizer	structure	TOKENIZER		required	claimed	lib/nlp/tokenizers/tokenizer.sml
+TokenizerStream	structure	TOKENIZER_STREAM		required	claimed	lib/nlp/tokenizers/tokenizer_stream.sml

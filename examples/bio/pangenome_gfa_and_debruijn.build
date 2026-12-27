@@ -1,2 +1,2 @@
-libraries graph bio bio/graph end
+libraries graph bio bio/io bio/graph end
 files pangenome_gfa_and_debruijn.sml end

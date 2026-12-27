@@ -1,0 +1,45 @@
+- = = - marked: :reload! comes back here
+- loaded lib/rational, lib/math/algebra
+- loaded lib/random, lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly
+- loaded lib/math/padic
+- loaded lib/math/linalg
+- val r = Z/13Z : Zn.ring
+- val x = 5 : Zn.elem
+- val ff = F_{5^2} : FiniteField.field
+- val g = a : FiniteField.elt
+- val it = () : unit
+- val it = Mod(5) : Zn.elem
+- val it = t : FiniteField.elt
+- val it = () : unit
+- val ip = 3*x^2 - 2*x + 1 : IntPoly.t
+- val rp = x + 1/2 : RatPoly.t
+- val hi = x^10 + 10*x^9 + 45*x^8 + 120*x^7 + 210*x^6 + 252*x^5 + 210*x^4 + 120*x^3 + 45*x^2 + 10*x + 1
+  : IntPoly.t
+- val it = () : unit
+- val it = 3*z^2 - 2*z + 1 : IntPoly.t
+- val it = IntPoly(deg=10, var=z, lead=1, const=1) : IntPoly.t
+- val it = () : unit
+- val f5 = Q_5 : Padic.field
+- val px = <padic O(p^4)> : Padic.t
+- val pz = O(p^3) : Padic.t
+- val it = () : unit
+- val it = 2 + 3*5 + O(5^4) : Padic.t
+- val it = () : unit
+- val im = [1, 2; 3, 4] : IntMat.t
+- val rm = [1, 1/2; 1/2, 1/3] : RatMat.t
+- val big = [1, 0, 0, 0, 0, 0, 0, 0, ...;
+           0, 1, 0, 0, 0, 0, 0, 0, ...;
+           0, 0, 1, 0, 0, 0, 0, 0, ...;
+           0, 0, 0, 1, 0, 0, 0, 0, ...;
+           0, 0, 0, 0, 1, 0, 0, 0, ...;
+           0, 0, 0, 0, 0, 1, 0, 0, ...;
+           0, 0, 0, 0, 0, 0, 1, 0, ...;
+           0, 0, 0, 0, 0, 0, 0, 1, ...;
+           ...] (10x10) : IntMat.t
+- val it = () : unit
+- val it = [100000, 200000, 300000;
+          400000, 500000, 600000] : IntMat.t
+- val it = () : unit
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Zn.make
+- 

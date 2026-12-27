@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 144 requirements across 48 files become 24 nodes and 41 arrows.
+that what is left is the shape of the library and not a wall of lines: the 92 requirements across 32 files become 16 nodes and 26 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,10 +23,10 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Machine learning, NLP, and vision<br>(24)"]
+  a0["Machine learning and NLP<br>(16)"]
 ```
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 ```mermaid
 flowchart TD
@@ -37,23 +37,15 @@ flowchart TD
   n4["NlpTrie : NLP_TRIE"]
   n5["NlpSegment : NLP_SEGMENT"]
   n6["NlpStats : NLP_STATS"]
-  n7["BpeTokenizer : BPE_TOKENIZER"]
-  n8["Tokenizer : TOKENIZER"]
-  n9["SentencePiece : SENTENCE_PIECE"]
-  n10["Tiktoken : TIKTOKEN"]
-  n11["Stemmer : STEMMER"]
-  n12["Lemmatizer : LEMMATIZER"]
-  n13["LangDetect : LANG_DETECT"]
-  n14["NlpSimilarity : NLP_SIMILARITY"]
-  n15["Hunspell : HUNSPELL"]
-  n16["Spellcheck : SPELLCHECK"]
-  n17["NlpTag : NLP_TAG"]
-  n18["NlpParse : NLP_PARSE"]
-  n19["NlpCorpus : NLP_CORPUS"]
-  n20["NlpEval : NLP_EVAL"]
-  n21["NlpText : NLP_TEXT"]
-  n22["NlpPipeline : NLP_PIPELINE"]
-  n23["NlpRepl : NLP_REPL"]
+  n7["LangDetect : LANG_DETECT"]
+  n8["NlpSimilarity : NLP_SIMILARITY"]
+  n9["NlpTag : NLP_TAG"]
+  n10["NlpParse : NLP_PARSE"]
+  n11["NlpCorpus : NLP_CORPUS"]
+  n12["NlpEval : NLP_EVAL"]
+  n13["NlpText : NLP_TEXT"]
+  n14["NlpPipeline : NLP_PIPELINE"]
+  n15["NlpRepl : NLP_REPL"]
   n1 --> n0
   n2 --> n0
   n3 --> n2
@@ -62,39 +54,24 @@ flowchart TD
   n5 --> n1
   n6 --> n1
   n7 --> n1
-  n8 --> n7
-  n8 --> n2
-  n8 --> n4
-  n9 --> n8
-  n10 --> n2
-  n10 --> n4
-  n12 --> n3
-  n13 --> n1
-  n13 --> n2
-  n14 --> n0
-  n15 --> n1
-  n15 --> n14
-  n16 --> n15
-  n16 --> n3
-  n17 --> n2
-  n17 --> n4
-  n18 --> n3
-  n18 --> n1
-  n19 --> n18
-  n19 --> n17
-  n20 --> n19
-  n20 --> n5
-  n20 --> n14
-  n21 --> n5
-  n21 --> n6
-  n22 --> n15
-  n22 --> n13
-  n22 --> n12
-  n22 --> n18
-  n22 --> n5
-  n22 --> n17
-  n23 --> n20
-  n23 --> n8
+  n7 --> n2
+  n8 --> n0
+  n9 --> n2
+  n9 --> n4
+  n10 --> n3
+  n10 --> n1
+  n11 --> n10
+  n11 --> n9
+  n12 --> n11
+  n12 --> n5
+  n12 --> n8
+  n13 --> n5
+  n13 --> n6
+  n14 --> n7
+  n14 --> n10
+  n14 --> n5
+  n14 --> n9
+  n15 --> n12
 ```
 
 ---

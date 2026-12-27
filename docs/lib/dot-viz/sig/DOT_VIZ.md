@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/dot/viz/dot\_viz\_sig.sml](../../../../lib/dot/viz/dot_viz_sig.sml) |
 
@@ -47,6 +47,7 @@ sig
   val <a href="#val-fromdotwithbook">fromDotWithBook</a> : FontBook.t -&gt; DotAst.graph -&gt; (DotAttr.node_attrs, DotAttr.edge_attrs) GraphViz.diagram
   val <a href="#val-renderdot">renderDot</a> : FontBook.t -&gt; string -&gt; Draw.scene
   val <a href="#val-renderdotast">renderDotAst</a> : FontBook.t -&gt; DotAst.graph -&gt; Draw.scene
+  val <a href="#val-topanel">toPanel</a> : DotAst.graph -&gt; VizFigure.panel
   val <a href="#val-renderxdot">renderXdot</a> : FontBook.t -&gt; DotAst.graph -&gt; Draw.scene
   val <a href="#val-renderxdotstring">renderXdotString</a> : FontBook.t -&gt; string -&gt; Draw.scene
   val <a href="#val-todotwithlayout">toDotWithLayout</a> : GraphViz.compiled_graph -&gt; DotAst.graph
@@ -139,6 +140,18 @@ val renderDotAst : FontBook.t -> DotAst.graph -> Draw.scene
 **Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) or [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) on invalid attributes or exceeded limits.
 
 **Example** `let val sc = renderDotAst (FontBook.default ()) (DotParse.parse "digraph G { a -> b; }") in #widthPt sc > 0.0 end`
+
+### <a name="val-topanel"></a>`toPanel`
+
+```sml
+val toPanel : DotAst.graph -> VizFigure.panel
+```
+
+`toPanel g` wraps [`DotAst.graph`](../../dot/sig/DOT_AST.md#type-graph) `g` as a [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel) composable inside heterogeneous figures.
+
+**Raises** [`DotError.DotError`](../../dot/sig/DOT_ERROR.md#exn-doterror) or [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) during figure compilation on invalid attributes or exceeded limits.
+
+**Example** `let val g = DotParse.parse "digraph G { a -> b; }" val comp = VizFigure.compile (FontBook.default ()) (VizFigure.single (toPanel g)) in Vector.length (#panels comp) = 1 end`
 
 ### <a name="val-renderxdot"></a>`renderXdot`
 

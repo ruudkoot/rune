@@ -6,7 +6,7 @@
    consistent for branch-and-bound.
 
    Implements: SIMPLEX where type F.num = real *)
-structure FloatSimplex : SIMPLEX where type F.num = real =
+structure FloatSimplex :> SIMPLEX where type F.num = real =
   SimplexFn (
     struct
       type num = real

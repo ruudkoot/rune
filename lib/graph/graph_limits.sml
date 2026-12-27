@@ -11,12 +11,32 @@ struct
     exactBudget : {maxNodes : int, maxSteps : int, maxPivots : int}
   }
 
+  type t = limits
+
   val defaultLimits : limits = {
     maxNodes = 2000000,
     maxEdges = 10000000,
     maxCrossings = 2000000,
     maxIsoStates = 1000000,
     exactBudget = {maxNodes = 100000, maxSteps = 1000000, maxPivots = 100000}
+  }
+
+  val default : t = defaultLimits
+
+  val strict : t = {
+    maxNodes = 50000,
+    maxEdges = 250000,
+    maxCrossings = 50000,
+    maxIsoStates = 25000,
+    exactBudget = {maxNodes = 4096, maxSteps = 50000, maxPivots = 4096}
+  }
+
+  val unlimited : t = {
+    maxNodes = 200000000,
+    maxEdges = 500000000,
+    maxCrossings = 200000000,
+    maxIsoStates = 100000000,
+    exactBudget = {maxNodes = 10000000, maxSteps = 100000000, maxPivots = 10000000}
   }
 
   fun validate (lim : limits) =

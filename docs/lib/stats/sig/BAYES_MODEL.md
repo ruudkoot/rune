@@ -1,6 +1,6 @@
 # signature BAYES_MODEL
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BAYES_MODEL**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BAYES_MODEL**
 
 |  |  |
 | --- | --- |
@@ -111,7 +111,7 @@ val build : {
 
 `build spec` constructs a Bayesian model compiled with [`Autograd`](../../autograd/str/Autograd.md) and automatic [`Bijector`](../str/Bijector.md) Jacobians.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `params` is empty or has invalid or duplicate names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `params` is empty or has invalid or duplicate names.
 
 **Example** `unconstrainedDim (build {params = [{name = "mu", bijector = Bijector.identity 1}], logProbVar = fn p => LogProb.normal {mu = Autograd.const (Tensor.scalar TensorDtype.f64 0.0), sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)} (p "mu"), pointwiseLogLik = NONE, generated = NONE}) = 1`
 
@@ -134,7 +134,7 @@ val buildAnalytic : {
 
 `buildAnalytic spec` constructs a Bayesian model using a direct unconstrained `(logp, grad)` evaluator.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `params` is empty or has invalid or duplicate names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `params` is empty or has invalid or duplicate names.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ val bayesGlm : {
 
 `bayesGlm spec` builds a `brms`\-style Bayesian generalized linear model with normal coefficient priors.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid/unsupported family/link, non-finite/empty data, shape mismatch, or invalid `priorScale`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid/unsupported family/link, non-finite/empty data, shape mismatch, or invalid `priorScale`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ val bayesLmer : {
 
 `bayesLmer spec` builds a non-centered hierarchical Bayesian generalized linear mixed model.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid/unsupported family/link, invalid random specs, non-finite/empty data, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid/unsupported family/link, invalid random specs, non-finite/empty data, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ val evalUnconstrained : t -> Tensor.f64 -> real * Tensor.f64
 
 `evalUnconstrained model u` evaluates total unconstrained log-density `log p(T(u)) + ln |det J_T(u)|` and gradient.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or domain failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or domain failure.
 
 ### <a name="val-constrain"></a>`constrain`
 
@@ -232,7 +232,7 @@ val constrain : t -> Tensor.f64 -> (string * Tensor.f64) list
 
 `constrain model u` transforms unconstrained `[D]` vector `u` into constrained `(name, tensor)` pairs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or constrained domain failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or constrained domain failure.
 
 ### <a name="val-unconstrain"></a>`unconstrain`
 
@@ -242,7 +242,7 @@ val unconstrain : t -> (string * Tensor.f64) list -> Tensor.f64
 
 `unconstrain model named` maps constrained `(name, tensor)` pairs back to an unconstrained `[D]` vector.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on missing/duplicate/unknown parameters, shape mismatch, or support violation.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing/duplicate/unknown parameters, shape mismatch, or support violation.
 
 ### <a name="val-evalpointwiseloglik"></a>`evalPointwiseLogLik`
 
@@ -252,7 +252,7 @@ val evalPointwiseLogLik : t -> Tensor.f64 -> Tensor.f64 option
 
 `evalPointwiseLogLik model u` evaluates per-observation log-likelihood at unconstrained `u` when defined.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or evaluation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or evaluation failure.
 
 ### <a name="val-evalgenerated"></a>`evalGenerated`
 
@@ -262,7 +262,7 @@ val evalGenerated : t -> Tensor.f64 * Random.gen -> ((string * Tensor.f64) list 
 
 `evalGenerated model (u, gen)` evaluates generated quantities at unconstrained `u` when defined.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or evaluation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite `u`, or evaluation failure.
 
 ---
 

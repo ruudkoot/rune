@@ -27,7 +27,7 @@ What each means is on [`PLOT`](../sig/PLOT.md); the types are this structure's o
 | datatype | [`hit_target`](../sig/PLOT.md#type-hit_target) | `HitPoint2d` &#124; `HitCurve2d` &#124; `HitBar` &#124; `HitBoxplot` &#124; `HitLegendItem` &#124; `HitPoint3d` &#124; `HitSurface3d` |
 | type | [`layer2d`](../sig/PLOT.md#type-layer2d) | *a type of its own* |
 | type | [`layer3d`](../sig/PLOT.md#type-layer3d) | *a type of its own* |
-| datatype | [`legend_pos`](../sig/PLOT.md#type-legend_pos) | `LegendAuto` &#124; `LegendTopRight` &#124; `LegendTopLeft` &#124; `LegendBottomRight` &#124; `LegendBottomLeft` &#124; `LegendOutsideRight` &#124; `LegendNone` |
+| datatype | [`legend_pos`](../sig/PLOT.md#type-legend_pos) | `LegendAuto` &#124; `LegendNone` &#124; `LegendTopRight` &#124; `LegendTopLeft` &#124; `LegendBottomRight` &#124; `LegendBottomLeft` &#124; `LegendOutsideRight` &#124; `LegendOutsideBottom` |
 | datatype | [`marker`](../sig/PLOT.md#type-marker) | `MarkerCircle` &#124; `MarkerSquare` &#124; `MarkerTriangle` &#124; `MarkerDiamond` &#124; `MarkerPlus` &#124; `MarkerCross` &#124; `MarkerNone` |
 | type | [`panel2d_view`](../sig/PLOT.md#type-panel2d_view) | `{dataToScreen : real * real -> {x : real, y : real}, panelId : int, screenRectPt : {maxX : real, maxY : real, minX : real, minY : real}, screenToData : {x : real, y : real} -> (real * real) option, xLim : real * real, xScale : VizScale.continuous, yLim : real * real, yScale : VizScale.continuous}` |
 | type | [`panel3d_view`](../sig/PLOT.md#type-panel3d_view) | `{camera : {eye : {x : real, y : real, z : real}, projection : Geom3d.projection, target : {x : real, y : real, z : real}, up : {dx : real, dy : real, dz : real}}, dataBox : {maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real}, panelId : int, screenRectPt : {maxX : real, maxY : real, minX : real, minY : real}}` |
@@ -93,7 +93,7 @@ What each means is on [`PLOT`](../sig/PLOT.md); the types are this structure's o
 | val | [`surface3d`](../sig/PLOT.md#val-surface3d) | `{floorContours : bool, grid : int * int, wireframe : bool, xRange : real * real, yRange : real * real} * (real * real -> real) -> layer3d` |
 | val | [`textAnnot`](../sig/PLOT.md#val-textannot) | `{text : string, x : real, y : real} -> layer2d` |
 | val | [`toDraw`](../sig/PLOT.md#val-todraw) | `FontBook.t -> VizFigure.t -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
-| val | [`toImage`](../sig/PLOT.md#val-toimage) | `FontBook.t * {dpi : real} -> VizFigure.t -> Image.t` |
+| val | [`toImage`](../sig/PLOT.md#val-toimage) | `FontBook.t * {dpi : real, supersample : int} -> VizFigure.t -> Image.t` |
 | val | [`toPanel`](../sig/PLOT.md#val-topanel) | `plot2d -> VizFigure.panel` |
 | val | [`toPanel3d`](../sig/PLOT.md#val-topanel3d) | `plot3d -> VizFigure.panel` |
 | val | [`violin`](../sig/PLOT.md#val-violin) | `{showBoxplot : bool} -> (string * real vector) list -> layer2d` |

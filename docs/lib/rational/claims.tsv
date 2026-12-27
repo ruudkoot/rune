@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 RATIONAL	signature			required	declared	lib/rational/rational_sig.sml
+RATIONAL_REPL	signature			required	declared	lib/rational/rational_repl_sig.sml
 Rational	structure	RATIONAL		required	claimed	lib/rational/rational.sml
+RationalRepl	structure	RATIONAL_REPL		required	claimed	lib/rational/rational_repl.sml

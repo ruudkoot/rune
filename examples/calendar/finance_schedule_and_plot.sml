@@ -666,7 +666,7 @@ struct
       val () = need (approx (1.0e~9, bxLo, ~0.5) andalso approx (1.0e~9, bxHi, 29.5),
                      "panel 1 business-day compressed xLim mismatch")
 
-      val rasterImg = Plot.toImage (book, {dpi = 72.0}) figure
+      val rasterImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figure
       val imgW = Image.width rasterImg
       val imgH = Image.height rasterImg
       val () = need (imgW > 400 andalso imgH > 350, "figure raster dimensions too small")

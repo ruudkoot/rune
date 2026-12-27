@@ -18,12 +18,12 @@ the signature names and no others.
 | [`SpeechError`](str/SpeechError.md) | :> | [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) |  |  | [lib/nlp/speech/speech\_error.sml](../../../lib/nlp/speech/speech_error.sml) |
 | [`SpeechFeature`](str/SpeechFeature.md) | :> | [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) |  |  | [lib/nlp/speech/speech\_feature.sml](../../../lib/nlp/speech/speech_feature.sml) |
 | [`SpeechG2p`](str/SpeechG2p.md) | :> | [`SPEECH_G2P`](sig/SPEECH_G2P.md) |  |  | [lib/nlp/speech/speech\_g2p.sml](../../../lib/nlp/speech/speech_g2p.sml) |
+| [`SpeechLimits`](str/SpeechLimits.md) | :> | [`SPEECH_LIMITS`](sig/SPEECH_LIMITS.md) |  |  | [lib/nlp/speech/speech\_limits.sml](../../../lib/nlp/speech/speech_limits.sml) |
 | [`SpeechPhoneme`](str/SpeechPhoneme.md) | :> | [`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md) |  |  | [lib/nlp/speech/speech\_phoneme.sml](../../../lib/nlp/speech/speech_phoneme.sml) |
 | [`SpeechSsml`](str/SpeechSsml.md) | :> | [`SPEECH_SSML`](sig/SPEECH_SSML.md) |  |  | [lib/nlp/speech/speech\_ssml.sml](../../../lib/nlp/speech/speech_ssml.sml) |
 | [`SpeechTranscript`](str/SpeechTranscript.md) | :> | [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) |  |  | [lib/nlp/speech/speech\_transcript.sml](../../../lib/nlp/speech/speech_transcript.sml) |
 | [`SpeechTts`](str/SpeechTts.md) | :> | [`SPEECH_TTS`](sig/SPEECH_TTS.md) |  |  | [lib/nlp/speech/speech\_tts.sml](../../../lib/nlp/speech/speech_tts.sml) |
 | [`SpeechVad`](str/SpeechVad.md) | :> | [`SPEECH_VAD`](sig/SPEECH_VAD.md) |  |  | [lib/nlp/speech/speech\_vad.sml](../../../lib/nlp/speech/speech_vad.sml) |
-| [`SpeechWhisper`](str/SpeechWhisper.md) | :> | [`SPEECH_WHISPER`](sig/SPEECH_WHISPER.md) |  |  | [lib/nlp/speech/speech\_whisper.sml](../../../lib/nlp/speech/speech_whisper.sml) |
 
 ---
 

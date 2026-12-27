@@ -1,6 +1,6 @@
 # signature NN_ATTENTION
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_ATTENTION**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_ATTENTION**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Scaled dot-product attention (Flash-style tiled online softmax + analytic
 tiled backward), multi-head / grouped-query attention with KV-cache, RoPE
 (standard/PI/NTK/YaRN/Llama3), ALiBi, and positional encodings.
 
-External equivalents: PyTorch F.scaled\_dot\_product\_attention / MultiheadAttention,
+**Equivalents** PyTorch `F.scaled_dot_product_attention` / `MultiheadAttention`,
 FlashAttention (Dao et al. 2022), HuggingFace RoPE / ALiBi.
 
 ## Contents

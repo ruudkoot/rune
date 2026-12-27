@@ -1,6 +1,6 @@
 # structure GraphIso
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GraphIso**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **GraphIso**
 
 |  |  |
 | --- | --- |

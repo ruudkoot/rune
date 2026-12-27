@@ -5,7 +5,7 @@
    Equivalents: `scipy.fft.{dct,idct,dst,idst}`, FFTW `fftw_plan_r2r`
    (`REDFT00/10/01/11`, `RODFT00/10/01/11`), and Rust `rustdct`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature DCT =
 sig
   (* Trigonometric transform family type selector (Types I through IV). *)

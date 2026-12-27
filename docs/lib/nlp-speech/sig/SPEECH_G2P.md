@@ -1,6 +1,6 @@
 # signature SPEECH_G2P
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **SPEECH_G2P**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **SPEECH_G2P**
 
 |  |  |
 | --- | --- |

@@ -1549,9 +1549,44 @@
    ]
   },
   "CUBE_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Cube.t`, `CellSet.t`, `MdxAst.statement`, and `CubePlan.t`\nactivated upon `rune-repl --library cube` or `:load cube`.\n\n",
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Cube.t`, `CellSet.t`, `MdxAst.statement`, and `CubePlan.t`\nactivated upon `rune-repl --library cube` or `:load cube`.\n\n**Equivalents** `atoti` / `Microsoft SSAS` / `Mondrian` REPL pivot printers.\n\n",
    "page": "sig/CUBE_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = CubeFmt.options",
+     "doc": "Display options controlling pivot row/col caps, cell width, borders, slicer, and telemetry.\n\n",
+     "page": "sig/CUBE_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`CubeFmt.defaultOptions`).\n\n",
+     "page": "sig/CUBE_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL cube print options.\n\n",
+     "page": "sig/CUBE_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy refs to `opts`.\n\n",
+     "page": "sig/CUBE_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the synchronized active print options.\n\n",
+     "page": "sig/CUBE_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "maxRows",
@@ -1628,6 +1663,13 @@
      "spec": "val prettyPlan : int -> CubePlan.t -> Compiler.pretty",
      "doc": "`prettyPlan depth plan` formats physical plan `plan` as a `Compiler.pretty` document.\n\n",
      "page": "sig/CUBE_REPL.md#val-prettyplan"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `Cube.t`, `CellSet.t`, `MdxAst.statement`, and `CubePlan.t`.\n\n",
+     "page": "sig/CUBE_REPL.md#val-installprinters"
     }
    ]
   },

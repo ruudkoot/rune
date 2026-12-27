@@ -168,7 +168,7 @@ struct
 
       val writeOpts : Fits.write_options = {writeChecksums = true, gzipOutput = false}
       val readOpts : Fits.read_options = {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = false,
@@ -229,7 +229,7 @@ struct
         tables = [voTbl0]
       }
       val voXml = AstroVo.toVotableXml AstroVo.VoBinary2 voDoc0
-      val voDoc1 = AstroVo.parseVotable AstroError.defaultLimits voXml
+      val voDoc1 = AstroVo.parseVotable AstroLimits.default voXml
       val () = need (List.length (#tables voDoc1) = 1, "VOTable round-trip table count")
       val relB = AstroRel.votableToRel (List.hd (#tables voDoc1))
       val () = need (Rel.nrows relB = nRowsB, "VOTable -> Rel row count mismatch")

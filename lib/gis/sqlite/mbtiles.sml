@@ -328,7 +328,7 @@ struct
   fun putTile (m : t, tile : TileGrid.tile, data : Word8Vector.vector) : unit =
     let
       val _ = validateTmsTile tile
-      val _ = L.checkInputBytes (#lim m, Word8Vector.length data)
+      val _ = L.checkInputBytes (#lim m, IntInf.fromInt (Word8Vector.length data))
     in
       Sqlite.withTransaction (#conn m) SqliteSql.TxImmediate (fn conn =>
         (Sqlite.execParams (conn,
@@ -357,7 +357,7 @@ struct
       | SOME r =>
           let
             val blob = Sqlite.colBlob (r, 0)
-            val _ = L.checkInputBytes (#lim m, Word8Vector.length blob)
+            val _ = L.checkInputBytes (#lim m, IntInf.fromInt (Word8Vector.length blob))
           in
             SOME blob
           end
@@ -404,7 +404,7 @@ struct
               y = Sqlite.colInt (r, 2)
             }
             val data = Sqlite.colBlob (r, 3)
-            val _ = L.checkInputBytes (#lim m, Word8Vector.length data)
+            val _ = L.checkInputBytes (#lim m, IntInf.fromInt (Word8Vector.length data))
           in
             f ({tile = tile, data = data}, acc)
           end) init st)

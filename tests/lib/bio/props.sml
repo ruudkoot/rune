@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random collections compress io bio *)
+(* libraries: test/unit test/property random collections compress io bio bio/io *)
 (* QuickCheck property suites for lib/bio. *)
 structure BioPropsTests =
 struct

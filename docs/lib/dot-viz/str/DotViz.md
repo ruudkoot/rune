@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`DOT_VIZ`](../sig/DOT_VIZ.md) |
 | Status | required |
-| Members | 8 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/dot/viz/dot\_viz.sml](../../../../lib/dot/viz/dot_viz.sml) |
 
@@ -33,6 +33,7 @@ What each means is on [`DOT_VIZ`](../sig/DOT_VIZ.md); the types are this structu
 | val | [`renderXdot`](../sig/DOT_VIZ.md#val-renderxdot) | `FontBook.t -> {id : DotAst.id option, kind : DotAst.graph_kind, stmts : DotAst.stmt list, strict : bool} -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
 | val | [`renderXdotString`](../sig/DOT_VIZ.md#val-renderxdotstring) | `FontBook.t -> string -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
 | val | [`toDotWithLayout`](../sig/DOT_VIZ.md#val-todotwithlayout) | `{hits : (int * GraphViz.hit_target) vector, layout : {bounds : Geom2d.bbox, clusters : {box : {maxX : real, maxY : real, minX : real, minY : real}, cluster : int, labelPos : {x : real, y : real} option} vector, edges : {bendPoints : {x : real, y : real} list, dstPort : string option, edge : int, junctionPoints : {x : real, y : real} list, segments : Geom2d.segment list, srcPort : string option} vector, heightPt : real, labels : {anchor : {x : real, y : real}, angleRad : real, box : {maxX : real, maxY : real, minX : real, minY : real}, followPath : Geom2d.segment list option, owner : GraphGeom.label_owner, text : string} vector, nodes : {box : {maxX : real, maxY : real, minX : real, minY : real}, center : {x : real, y : real}, node : int, shape : GraphShape.t} vector, ports : {node : int, port : string, pos : {x : real, y : real}, side : GraphPort.port_side} vector, widthPt : real}, metrics : {aspectRatio : real, bboxArea : real, bendCount : int, crossings : int, edgeLengthCv : real, edgeLengthVariance : real, edgeNodeOverlaps : int, labelOverlaps : int, meanEdgeLength : real, minAngularResolutionDeg : real, nodeOverlapArea : real, normalizedStress : real, symmetryScore : real, totalEdgeLength : real}, scene : {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}, spatialIndex : Geom2dSpatial.rtree, view : {screenRectPt : {maxX : real, maxY : real, minX : real, minY : real}, screenToWorld : {x : real, y : real} -> {x : real, y : real}, worldBox : {maxX : real, maxY : real, minX : real, minY : real}, worldToScreen : {x : real, y : real} -> {x : real, y : real}}} -> {id : DotAst.id option, kind : DotAst.graph_kind, stmts : DotAst.stmt list, strict : bool}` |
+| val | [`toPanel`](../sig/DOT_VIZ.md#val-topanel) | `{id : DotAst.id option, kind : DotAst.graph_kind, stmts : DotAst.stmt list, strict : bool} -> VizFigure.panel` |
 
 ---
 

@@ -149,6 +149,8 @@ sig
   (* `toDraw book fig` compiles `fig` and returns its combined `Draw.scene`. *)
   val toDraw : FontBook.t -> t -> Draw.scene
 
-  (* `toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t`. *)
-  val toImage : FontBook.t * {dpi : real} -> t -> Image.t
+  (* `toImage (book, opts) fig` compiles `fig` and rasterizes it using `opts` into a pure native `Image.t`.
+
+     Raises: `DrawRaster.RasterLimitError` if `#dpi opts <= 0.0`, `#supersample opts < 1`, or dimensions exceed raster limits. *)
+  val toImage : FontBook.t * VizText.image_options -> t -> Image.t
 end

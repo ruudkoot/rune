@@ -70,16 +70,27 @@ struct
       JsonPos.Limit => failLim (JsonPos.formatError e)
     | _ => failFmt (JsonPos.formatError e)
 
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampBytesInt (x : IntInf.int) : int =
+    if IntInf.<= (x, IntInf.fromInt 0) then 0
+    else if IntInf.> (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
   fun makeJsonConfig (lim : L.limits) (boundedInput : bool) : JsonConfig.config =
     let
       val _ = L.validate lim
+      val maxB = clampBytesInt (#maxInputBytes lim)
       val jlim : JsonConfig.limits = {
         maxDepth = SOME (#maxNestingDepth lim),
-        maxStringBytes = SOME (#maxInputBytes lim),
+        maxStringBytes = SOME maxB,
         maxNumberBytes = SOME 256,
         maxArrayItems = SOME (Int.max (#maxCoords lim, #maxParts lim) + 64),
         maxObjectMembers = SOME (Int.max (#maxParts lim, 4096)),
-        maxInputBytes = if boundedInput then SOME (#maxInputBytes lim) else NONE,
+        maxInputBytes = if boundedInput then SOME maxB else NONE,
         maxPatchCopyNodes = NONE
       }
     in
@@ -666,7 +677,7 @@ struct
 
   fun decodeWith opts src =
     let
-      val _ = L.checkInputBytes (#limits opts, String.size src)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (String.size src))
       val cfg = makeJsonConfig (#limits opts) true
       val v = Json.parseWith cfg src handle JsonPos.JsonError e => mapJsonError e
     in
@@ -929,7 +940,7 @@ struct
 
   fun decodeSeqWith opts s =
     let
-      val _ = L.checkInputBytes (#limits opts, String.size s)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (String.size s))
       val src = ByteSource.fromBytes (Byte.stringToBytes s)
     in
       List.rev (foldStreamFeatures {format = GeoJsonSeq, options = opts} src (op ::) [])
@@ -939,7 +950,7 @@ struct
 
   fun decodeNdjsonWith opts s =
     let
-      val _ = L.checkInputBytes (#limits opts, String.size s)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (String.size s))
       val src = ByteSource.fromBytes (Byte.stringToBytes s)
     in
       List.rev (foldStreamFeatures {format = Ndjson, options = opts} src (op ::) [])

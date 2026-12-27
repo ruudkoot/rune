@@ -26,7 +26,7 @@ sig
 
      Raises: `ChemError.Error` with `Format` on coordinate length mismatch, non-finite inputs, or invalid restraint indices.
 
-     Example: `let val m = ChemMol.addHydrogens {explicitOnly = false, addCoords = true} (ChemSmiles.parse "C") val c = ChemGeom3d.embedConformer {seed = 0w1, enforceChirality = true, useTorsions = true} m val (e, g) = energyAndGrad {kind = UFF, nonbondedCutoff = NONE, restraints = []} m c in Real.isFinite e andalso Vector.length g = ChemMol.atomCount m end` *)
+     Example: `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val m = ChemMol.addHydrogens {explicitOnly = false, addCoords = true} (ChemMol.Builder.freeze b) val c = ChemGeom3d.embedConformer {seed = 0w1, enforceChirality = true, useTorsions = true} m val (e, g) = energyAndGrad {kind = UFF, nonbondedCutoff = NONE, restraints = []} m c in Real.isFinite e andalso Vector.length g = ChemMol.atomCount m end` *)
   val energyAndGrad : {
     kind : ff_kind,
     nonbondedCutoff : real option,
@@ -39,7 +39,7 @@ sig
 
      Raises: `ChemError.Error` with `Format` if `confId` is missing or options/restraints are invalid.
 
-     Example: `let val m0 = ChemGeom3d.embedMultiple {numConfs = 1, seed = 0w2, pruneRmsd = NONE, limits = ChemLimits.defaults} (ChemMol.addHydrogens {explicitOnly = false, addCoords = true} (ChemSmiles.parse "CC")) val res = minimize {kind = MMFF94, maxIter = 200, gradTol = 1.0e~4, nonbondedCutoff = NONE, restraints = []} m0 0 in #converged res end` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val m0 = ChemGeom3d.embedMultiple {numConfs = 1, seed = 0w2, pruneRmsd = NONE, limits = ChemLimits.defaults} (ChemMol.addHydrogens {explicitOnly = false, addCoords = true} (ChemMol.Builder.freeze b)) val res = minimize {kind = MMFF94, maxIter = 200, gradTol = 1.0e~4, nonbondedCutoff = NONE, restraints = []} m0 0 in #converged res end` *)
   val minimize : {
     kind : ff_kind,
     maxIter : int,
@@ -60,7 +60,7 @@ sig
 
      Raises: `ChemError.Error` with `Format` if `confId` is missing, `dtFs <= 0.0`, `steps < 0`, or parameters are non-finite.
 
-     Example: `let val m0 = ChemGeom3d.embedMultiple {numConfs = 1, seed = 0w3, pruneRmsd = NONE, limits = ChemLimits.defaults} (ChemMol.addHydrogens {explicitOnly = false, addCoords = true} (ChemSmiles.parse "O")) val m1 = velocityVerlet {kind = UFF, dtFs = 0.5, steps = 5, temperatureK = 300.0, seed = 0w7} m0 0 in List.length (ChemMol.conformers m1) = 1 end` *)
+     Example: `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val m0 = ChemGeom3d.embedMultiple {numConfs = 1, seed = 0w3, pruneRmsd = NONE, limits = ChemLimits.defaults} (ChemMol.addHydrogens {explicitOnly = false, addCoords = true} (ChemMol.Builder.freeze b)) val m1 = velocityVerlet {kind = UFF, dtFs = 0.5, steps = 5, temperatureK = 300.0, seed = 0w7} m0 0 in List.length (ChemMol.conformers m1) = 1 end` *)
   val velocityVerlet : {
     kind : ff_kind,
     dtFs : real,

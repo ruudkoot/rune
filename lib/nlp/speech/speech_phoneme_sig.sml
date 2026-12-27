@@ -1,7 +1,7 @@
 (* Phoneme inventories, distinctive articulatory features, IPA/ARPAbet/X-SAMPA
    conversions, and Maximal-Onset syllabification.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `SPEECH_ERROR`, `SPEECH_G2P`, `SPEECH_TTS` *)
 signature SPEECH_PHONEME =

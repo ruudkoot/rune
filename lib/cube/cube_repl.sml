@@ -5,24 +5,66 @@
    Implements: CUBE_REPL *)
 structure CubeRepl :> CUBE_REPL =
 struct
-  val maxRows : int ref = ref 24
-  val maxCols : int ref = ref 12
-  val maxCellWidth : int ref = ref 28
-  val ascii : bool ref = ref false
-  val showSlicer : bool ref = ref true
-  val showStats : bool ref = ref true
-  val indentHierarchy : bool ref = ref true
+  type print_options = CubeFmt.options
+  val defaultOptions : print_options = CubeFmt.defaultOptions
 
-  fun currentOptions () : CubeFmt.options = {
-    maxRows = !maxRows,
-    maxCols = !maxCols,
-    maxCellWidth = !maxCellWidth,
-    ascii = !ascii,
-    showSlicer = !showSlicer,
-    showStats = !showStats,
-    indentHierarchy = !indentHierarchy,
-    emptyText = ""
-  }
+  val maxRows : int ref = ref (#maxRows defaultOptions)
+  val maxCols : int ref = ref (#maxCols defaultOptions)
+  val maxCellWidth : int ref = ref (#maxCellWidth defaultOptions)
+  val ascii : bool ref = ref (#ascii defaultOptions)
+  val showSlicer : bool ref = ref (#showSlicer defaultOptions)
+  val showStats : bool ref = ref (#showStats defaultOptions)
+  val indentHierarchy : bool ref = ref (#indentHierarchy defaultOptions)
+  val replOptions : print_options ref = ref defaultOptions
+  val lastReplOptions : print_options ref = ref defaultOptions
+
+  fun syncOptions () : print_options =
+    let
+      val ro = !replOptions
+    in
+      if ro <> !lastReplOptions then
+        (maxRows := #maxRows ro;
+         maxCols := #maxCols ro;
+         maxCellWidth := #maxCellWidth ro;
+         ascii := #ascii ro;
+         showSlicer := #showSlicer ro;
+         showStats := #showStats ro;
+         indentHierarchy := #indentHierarchy ro;
+         lastReplOptions := ro;
+         ro)
+      else
+        let
+          val cur : print_options = {
+            maxRows = !maxRows,
+            maxCols = !maxCols,
+            maxCellWidth = !maxCellWidth,
+            ascii = !ascii,
+            showSlicer = !showSlicer,
+            showStats = !showStats,
+            indentHierarchy = !indentHierarchy,
+            emptyText = #emptyText ro
+          }
+        in
+          replOptions := cur;
+          lastReplOptions := cur;
+          cur
+        end
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    (maxRows := #maxRows opts;
+     maxCols := #maxCols opts;
+     maxCellWidth := #maxCellWidth opts;
+     ascii := #ascii opts;
+     showSlicer := #showSlicer opts;
+     showStats := #showStats opts;
+     indentHierarchy := #indentHierarchy opts;
+     replOptions := opts;
+     lastReplOptions := opts)
+
+  fun getPrintOptions () : print_options = syncOptions ()
+
+  fun currentOptions () : CubeFmt.options = syncOptions ()
 
   fun roleToRepl (r : CubeFmt.role) : string =
     case r of
@@ -37,10 +79,10 @@ struct
     | CubeFmt.RoleBanner => "syn.type"
 
   fun docToPretty (doc : CubeFmt.role Pretty.doc) : Compiler.pretty =
-    RelRepl.docToPrettyWith roleToRepl doc
+    PrettyRepl.docToPrettyWith {width = 100000, roleName = roleToRepl} doc
 
   fun unitDocToPretty (doc : unit Pretty.doc) : Compiler.pretty =
-    RelRepl.unitDocToPretty doc
+    PrettyRepl.unitDocToPrettyWith (Int.max (40, !Compiler.lineLength)) doc
 
   val dots : Compiler.pretty =
     Compiler.PrettyBlock
@@ -68,9 +110,11 @@ struct
   fun ppStmt (d : int) () (s : MdxAst.statement) : Compiler.pretty = prettyStmt d s
   fun ppPlan (d : int) () (p : CubePlan.t) : Compiler.pretty = prettyPlan d p
 
-  val () =
+  fun installPrinters () : unit =
     (Compiler.addPrettyPrinter ppCube;
      Compiler.addPrettyPrinter ppCellSet;
      Compiler.addPrettyPrinter ppStmt;
      Compiler.addPrettyPrinter ppPlan)
+
+  val () = installPrinters ()
 end

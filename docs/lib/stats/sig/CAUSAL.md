@@ -1,6 +1,6 @@
 # signature CAUSAL
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CAUSAL**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **CAUSAL**
 
 |  |  |
 | --- | --- |
@@ -710,7 +710,7 @@ val did2x2 : {
 
 `treated` and `post` must be binary `0`/`1` indicators.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, missing 2x2 cells, shape mismatch, or invalid options.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, missing 2x2 cells, shape mismatch, or invalid options.
 
 **Example** `let val y = Tensor.fromRealVector ([4], RealVector.fromList [1.0, 2.0, 1.0, 5.0]) val tr = Tensor.fromList TensorDtype.i64 ([4], [0, 0, 1, 1]) val po = Tensor.fromList TensorDtype.i64 ([4], [0, 1, 0, 1]) val r = did2x2 {y = y, treated = tr, post = po, covariates = NONE, cluster = NONE, alpha = 0.05} in Real.abs (#att r - 3.0) < 1.0e~12 end`
 
@@ -745,7 +745,7 @@ val eventStudy : {
 
 `treated` is a `0`/`1` ever-treated indicator; for treated units (`treated = 1`), `treatTime` gives cohort adoption time.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, duplicate `(unit, time)` keys, or invalid options.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, duplicate `(unit, time)` keys, or invalid options.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -782,7 +782,7 @@ val callawaySantAnna : {
 
 Uses universal base period `g - 1` and compares cohort `g` against [`NeverTreated`](#con-nevertreated) or [`NotYetTreated`](#con-notyettreated) units.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, insufficient cohorts/periods, or invalid options.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, insufficient cohorts/periods, or invalid options.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -821,7 +821,7 @@ val propensityMatch : {
 
 `treat` must be a binary `0`/`1` indicator; `caliper` bounds propensity-score distance when `SOME`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid inputs, extreme lack of overlap, or insufficient matches.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid inputs, extreme lack of overlap, or insufficient matches.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -853,7 +853,7 @@ val ipw : {
 
 `ipw spec` estimates ATE or ATT via inverse probability weighting (`normalized = true` uses Hajek weights).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, invalid `treat`/`trimTol`/`alpha`, or singular propensity fit.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, invalid `treat`/`trimTol`/`alpha`, or singular propensity fit.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -882,7 +882,7 @@ val aipw : {
 
 `aipw spec` estimates doubly-robust ATE or ATT via augmented inverse probability weighting and optional K-fold cross-fitting.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, invalid `treat`/`trimTol`/`crossFitFolds`, or singular fits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, invalid `treat`/`trimTol`/`crossFitFolds`, or singular fits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -912,7 +912,7 @@ val rddSharp : {
 
 `rddSharp spec` estimates a sharp regression discontinuity via local-linear regression and IK/CCT bias-corrected CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, invalid bandwidth, or insufficient observations near `cutoff`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, invalid bandwidth, or insufficient observations near `cutoff`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -939,7 +939,7 @@ val rddFuzzy : {
 
 `rddFuzzy spec` estimates a fuzzy regression discontinuity via local-linear 2SLS and IK/CCT bias-corrected CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, zero first-stage jump, or insufficient observations near `cutoff`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, zero first-stage jump, or insufficient observations near `cutoff`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -964,7 +964,7 @@ val mccraryDensityTest : {
 
 `mccraryDensityTest spec` tests continuity of the running-variable density at `cutoff` via McCrary's local-linear log-density test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, invalid `binSize`/`bandwidth`, or insufficient mass around `cutoff`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, invalid `binSize`/`bandwidth`, or insufficient mass around `cutoff`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -996,7 +996,7 @@ val syntheticControl : {
 
 Uses exact Duchi simplex projection with projected gradient / Frank-Wolfe and optional nested V optimization.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, invalid `vWeights`, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, invalid `vWeights`, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |

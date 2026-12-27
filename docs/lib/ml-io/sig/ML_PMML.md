@@ -1,6 +1,6 @@
 # signature ML_PMML
 
-[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_PMML**
+[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_PMML**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure MlPmml :> ML_PMML
 Pure-SML DMG PMML 4.4 XML exporter (`xmlns="http://www.dmg.org/PMML-4_4"`,
 `version="4.4"`) built over `lib/xml`.
 
-External equivalents: `sklearn2pmml`, R `pmml`, `jpmml`.
+**Equivalents** `sklearn2pmml`, R `pmml`, `jpmml`.
 
 ## Interface
 

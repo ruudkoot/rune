@@ -1,10 +1,10 @@
 (* Deterministic neural-network parameter initializers parameterized by
    `'a TensorDtype.dtype` and splittable `Random.gen`.
 
-   External equivalents: PyTorch torch.nn.init, JAX jax.nn.initializers,
-   Flax linen.initializers.
+   Equivalents: PyTorch `torch.nn.init`, JAX `jax.nn.initializers`,
+   Flax `linen.initializers`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_INIT =
 sig
   (* Fan computation mode for Kaiming (He) variance-scaling initializers. *)

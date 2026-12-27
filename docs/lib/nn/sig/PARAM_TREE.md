@@ -1,6 +1,6 @@
 # signature PARAM_TREE
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **PARAM_TREE**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **PARAM_TREE**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Immutable hierarchical parameter trees (`'a t`) and traced variable trees
 (`'a var_tree`) with dot-separated PyTorch/Safetensors keys, [`Autograd`](../../autograd/str/Autograd.md)
 differentiation, and `.npy` directory checkpointing.
 
-External equivalents: JAX PyTree, Equinox Module trees, PyTorch `state_dict`.
+**Equivalents** JAX PyTree, Equinox Module trees, PyTorch `state_dict`.
 
 ## Contents
 

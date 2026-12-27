@@ -1,7 +1,7 @@
 (* Native 3D molecular, macromolecular, periodic crystal, and Marching Cubes
    orbital rendering over `Draw3d` (`projectTo2d` BSP vector and `rasterizeZBuffer`).
 
-   Area: Graphics
+   Area: Science and engineering
 
    See also: `CHEM_DRAW_THEME`, `CHEM_DEPICT`, `Draw3d`, `ChemBio`, `ChemCrystal`, `ChemQuantum` *)
 signature CHEM_DRAW3D =
@@ -82,10 +82,15 @@ sig
      Example: `let val vp = {minX = 0.0, minY = 0.0, maxX = 64.0, maxY = 48.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val doc = toSvg Draw3d.DepthSortPainter sc3 in Option.isSome (#viewBox (#root doc)) end` *)
   val toSvg : Draw3d.hsr_mode -> Draw3d.scene3d -> Svg.document
 
-  (* `toImage cfg sc3` rasterizes 3D scene `sc3` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.
+  (* `toImage opts sc3` rasterizes 3D scene `sc3` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.
 
      Raises: `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions exceed `DrawRaster.defaultLimits`.
 
      Example: `let val vp = {minX = 0.0, minY = 0.0, maxX = 32.0, maxY = 24.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val img = toImage {dpi = 72.0, supersample = 1} sc3 in Image.width img = 32 andalso Image.height img = 24 end` *)
-  val toImage : {dpi : real, supersample : int} -> Draw3d.scene3d -> Image.t
+  val toImage : VizText.image_options -> Draw3d.scene3d -> Image.t
+
+  (* `toPanel hsr sc3` wraps 3D scene `sc3` projected with `hsr` as a composable `VizFigure.panel`.
+
+     Example: `let val vp = {minX = 0.0, minY = 0.0, maxX = 64.0, maxY = 48.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val d = VizFigure.toDraw (FontBook.default ()) (VizFigure.single (toPanel Draw3d.DepthSortPainter sc3)) in Real.== (#widthPt d, 64.0) end` *)
+  val toPanel : Draw3d.hsr_mode -> Draw3d.scene3d -> VizFigure.panel
 end

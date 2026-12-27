@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 20 requirements across 18 files become 9 nodes and 8 arrows.
+that what is left is the shape of the library and not a wall of lines: the 42 requirements across 22 files become 11 nodes and 17 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,30 +23,41 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Graphics<br>(9)"]
+  a0["Graphics<br>(11)"]
 ```
 
 ## Graphics
 
 ```mermaid
 flowchart TD
-  n0["MeshStl : MESH_STL"]
-  n1["MeshObj : MESH_OBJ"]
-  n2["MeshPly : MESH_PLY"]
-  n3["MeshOff : MESH_OFF"]
-  n4["Mesh3mf : MESH_3MF"]
-  n5["MeshOptCodec : MESH_OPT_CODEC"]
-  n6["MeshDraco : MESH_DRACO"]
-  n7["MeshGltf : MESH_GLTF"]
-  n8["MeshFormat : MESH_FORMAT"]
-  n7 --> n6
-  n7 --> n5
-  n8 --> n4
-  n8 --> n7
+  n0["MeshIoError : MESH_IO_ERROR"]
+  n1["MeshIoLimits : MESH_IO_LIMITS"]
+  n2["MeshStl : MESH_STL"]
+  n3["MeshObj : MESH_OBJ"]
+  n4["MeshPly : MESH_PLY"]
+  n5["MeshOff : MESH_OFF"]
+  n6["Mesh3mf : MESH_3MF"]
+  n7["MeshOptCodec : MESH_OPT_CODEC"]
+  n8["MeshDraco : MESH_DRACO"]
+  n9["MeshGltf : MESH_GLTF"]
+  n10["MeshFormat : MESH_FORMAT"]
+  n2 --> n0
+  n2 --> n1
+  n3 --> n0
+  n3 --> n1
+  n4 --> n1
+  n5 --> n1
+  n6 --> n1
+  n7 --> n1
   n8 --> n1
-  n8 --> n3
-  n8 --> n2
-  n8 --> n0
+  n9 --> n8
+  n9 --> n7
+  n10 --> n6
+  n10 --> n9
+  n10 --> n3
+  n10 --> n5
+  n10 --> n4
+  n10 --> n2
 ```
 
 ---

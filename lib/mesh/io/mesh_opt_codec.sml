@@ -31,22 +31,26 @@ struct
   fun failFmt (code, msg) =
     MeshError.fail (MeshError.Format, code, msg)
 
-  fun checkOutputSize (limits : MeshLimits.limits, count : int, byteStride : int) : int =
-    if count < 0 orelse byteStride < 1 then
-      failFmt ("MESHOPT_BAD_ARGS",
-        "invalid count (" ^ Int.toString count ^ ") or byteStride (" ^ Int.toString byteStride ^ ")")
-    else
-      let
-        val total = IntInf.* (IntInf.fromInt count, IntInf.fromInt byteStride)
-        val () = MeshLimits.checkDecompressedBytes (limits, total)
-        val maxLen = IntInf.fromInt Word8Array.maxLen
-      in
-        if total > maxLen then
-          MeshError.fail (MeshError.LimitExceeded, "MESHOPT_ARRAY_MAX",
-            "decompressed buffer size exceeds Word8Array.maxLen")
-        else
-          IntInf.toInt total
-      end
+  fun checkOutputSize (limits : MeshIoLimits.limits, count : int, byteStride : int) : int =
+    let
+      val () = MeshIoLimits.validate limits
+    in
+      if count < 0 orelse byteStride < 1 then
+        failFmt ("MESHOPT_BAD_ARGS",
+          "invalid count (" ^ Int.toString count ^ ") or byteStride (" ^ Int.toString byteStride ^ ")")
+      else
+        let
+          val total = IntInf.* (IntInf.fromInt count, IntInf.fromInt byteStride)
+          val () = MeshIoLimits.checkDecompressedBytes (limits, total)
+          val maxLen = IntInf.fromInt Word8Array.maxLen
+        in
+          if total > maxLen then
+            MeshError.fail (MeshError.LimitExceeded, "MESHOPT_ARRAY_MAX",
+              "decompressed buffer size exceeds Word8Array.maxLen")
+          else
+            IntInf.toInt total
+        end
+    end
 
   fun checkInputExact (count : int, byteStride : int, bytes : Word8Vector.vector) : int =
     if count < 0 orelse byteStride < 1 then
@@ -670,7 +674,7 @@ struct
       writeGroup 0
     end
 
-  fun decodeVertices (limits : MeshLimits.limits, count : int, byteStride : int,
+  fun decodeVertices (limits : MeshIoLimits.limits, count : int, byteStride : int,
                       bytes : Word8Vector.vector) : Word8Vector.vector =
     if byteStride < 1 orelse byteStride > 256 orelse byteStride mod 4 <> 0 then
       failFmt ("MESHOPT_VTX_STRIDE",
@@ -941,7 +945,7 @@ struct
 
   (* ---- ModeTriangles (Edge-FIFO + Vertex-FIFO Index Buffer Codec) ---- *)
 
-  fun decodeTriangles (limits : MeshLimits.limits, indexCount : int, indexSize : int,
+  fun decodeTriangles (limits : MeshIoLimits.limits, indexCount : int, indexSize : int,
                        bytes : Word8Vector.vector) : Word8Vector.vector =
     if indexSize <> 2 andalso indexSize <> 4 then
       failFmt ("MESHOPT_IDX_SIZE", "indexSize must be 2 or 4")
@@ -1320,7 +1324,7 @@ struct
 
   (* ---- ModeIndices (Index Sequence Codec) ---- *)
 
-  fun decodeIndices (limits : MeshLimits.limits, count : int, indexSize : int,
+  fun decodeIndices (limits : MeshIoLimits.limits, count : int, indexSize : int,
                      bytes : Word8Vector.vector) : Word8Vector.vector =
     if indexSize <> 2 andalso indexSize <> 4 then
       failFmt ("MESHOPT_SEQ_SIZE", "indexSize must be 2 or 4")

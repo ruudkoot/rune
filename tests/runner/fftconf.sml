@@ -94,12 +94,8 @@ struct
       (rc, outTxt, errTxt)
     end
 
-  fun whichTool (dir : string, name : string) : string option =
-    let
-      val (rc, out, _) = runShellCapture (dir, "which_" ^ name, "command -v " ^ shQuote name)
-    in
-      if rc = 0 andalso trim out <> "" then SOME (trim out) else NONE
-    end
+  fun whichTool (_ : string, name : string) : string option =
+    ConfHarness.whichTool name
 
   fun tildeToMinus (s : string) : string =
     String.translate (fn #"~" => "-" | c => String.str c) s
@@ -127,7 +123,7 @@ struct
     String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") s
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -143,11 +139,10 @@ struct
     end
 
   fun approxAbs (a : real, b : real, tol : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= tol
+    ConfHarness.approxAbs tol (a, b)
 
   fun approxRel (a : real, b : real, relTol : real) : bool =
-    Real.isFinite a andalso Real.isFinite b
-    andalso Real.abs (a - b) <= relTol * Real.max (1.0, Real.max (Real.abs a, Real.abs b))
+    ConfHarness.approxRel {rtol = relTol, atol = relTol} (a, b)
 
   fun allApprox (tol : real) (xs : real list, ys : real list) : bool =
     List.length xs = List.length ys
@@ -797,7 +792,7 @@ struct
       val m17 = NT.makeModulus {p = IntInf.fromInt 17, root = NONE}
       val singularCaught =
         (ignore (NT.makeModulus {p = IntInf.fromInt 15, root = NONE}); false)
-        handle FE.FftError {code = FE.SingularModulus, ...} => true
+        handle MathError.Error {kind = MathError.NotPrime, ...} => true
              | _ => false
       val v17 = Vector.fromList (List.map IntInf.fromInt [1, 2, 3, 4])
       val infOk =
@@ -819,7 +814,7 @@ struct
       val arbRef = Vector.map (fn z => IntInf.mod (z, arbMod)) exactRef
     in
       if not (w64Ok andalso singularCaught andalso infOk) then
-        failMsg ("kat-ntt", "Word64/IntInf NTT round-trip or SingularModulus check failed")
+        failMsg ("kat-ntt", "Word64/IntInf NTT round-trip or NotPrime check failed")
       else if exactGot <> exactRef orelse arbGot <> arbRef then
         failMsg ("kat-ntt", "convolveExact or convolveArbitraryMod vs schoolbook failed")
       else
@@ -1179,14 +1174,13 @@ struct
       val rpStr = FPR.formatRfftPlan rpl16
       val lStr = FPR.formatLimits FE.defaultLimits
       val bStr = FPR.formatBackend FB.pureBackend
-      val nttStr = FPR.formatNttModulus NT.prime998244353
       val wStr = FPR.formatWindowSummary {kind = SW.Hann, n = 16, sym = SW.Periodic}
       val famStr = FPR.formatWaveletFamily (W.Db 4)
       val pkStr = FPR.formatPeakTable [{bin = 4, frequency = 440.0, magnitude = 1.0, powerDb = 0.0}]
       val prettyOk =
         String.isSubstring "n=16" pStr andalso String.isSubstring "n=16" rpStr
         andalso String.isSubstring "maxRank" lStr andalso String.isSubstring "pure-sml" bStr
-        andalso String.isSubstring "998244353" nttStr andalso String.isSubstring "Hann" wStr
+        andalso String.isSubstring "Hann" wStr
         andalso String.isSubstring "taps=8" famStr andalso String.isSubstring "440" pkStr
 
       (* 2. GradFft: 1st-order & 2nd-order Wirtinger GradCheck *)
@@ -1281,14 +1275,14 @@ struct
       ]
       val plotsSvgOk = List.all (fn fig =>
         let
-          val sc = FPL.toDraw book fig
+          val sc = Plot.toDraw book fig
           val svgDoc = SvgDraw.fromDraw sc
           val svgStr = Svg.toString svgDoc
         in
           #widthPt sc > 0.0 andalso SvgValidate.isValid Svg.Svg2 svgDoc
           andalso String.isSubstring "<svg" svgStr
         end) figs
-      val pngImg = FPL.toImage (book, {dpi = 72.0}) (List.hd figs)
+      val pngImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) (List.hd figs)
       val pngRt = Png.decode (Png.encode pngImg)
       val pngOk = Image.width pngRt = Image.width pngImg andalso Image.height pngRt = Image.height pngImg
 

@@ -1,12 +1,12 @@
 # signature ASTRO_PHOT
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_PHOT**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_PHOT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 22 of 22 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/astro/astro\_phot\_sig.sml](../../../../lib/astro/astro_phot_sig.sml) |
 
@@ -28,6 +28,7 @@ Gaussian/Moffat/empirical ePSF photometry via `lib/math` [`Optimize`](../../math
 
 ## Contents
 
+[Pure 2D Image &amp; Segmentation Map Representations](#pure-2d-image--segmentation-map-representations) &middot;
 [Background &amp; Noise Estimation](#background--noise-estimation) &middot;
 [Source Detection &amp; Deblending](#source-detection--deblending) &middot;
 [Exact Analytical &amp; Subpixel Aperture Photometry](#exact-analytical--subpixel-aperture-photometry) &middot;
@@ -38,6 +39,16 @@ Gaussian/Moffat/empirical ePSF photometry via `lib/math` [`Optimize`](../../math
 <pre>
 signature ASTRO_PHOT =
 sig
+  type <a href="#type-image2d">image2d</a> = {
+    <a href="#fld-image2d.width">width</a> : int,
+    <a href="#fld-image2d.height">height</a> : int,
+    <a href="#fld-image2d.data">data</a> : real vector
+  }
+  type <a href="#type-seg_map">seg_map</a> = {
+    <a href="#fld-seg_map.width">width</a> : int,
+    <a href="#fld-seg_map.height">height</a> : int,
+    <a href="#fld-seg_map.data">data</a> : int vector
+  }
   type <a href="#type-bg_config">bg_config</a> = {
     <a href="#fld-bg_config.boxwidth">boxWidth</a> : int,
     <a href="#fld-bg_config.boxheight">boxHeight</a> : int,
@@ -47,17 +58,17 @@ sig
     <a href="#fld-bg_config.maxiters">maxIters</a> : int
   }
   type <a href="#type-background">background</a> = {
-    <a href="#fld-background.backmap">backMap</a> : FitsArray.t,
-    <a href="#fld-background.rmsmap">rmsMap</a> : FitsArray.t,
+    <a href="#fld-background.backmap">backMap</a> : image2d,
+    <a href="#fld-background.rmsmap">rmsMap</a> : image2d,
     <a href="#fld-background.globalback">globalBack</a> : real,
     <a href="#fld-background.globalrms">globalRms</a> : real
   }
   val <a href="#val-defaultbgconfig">defaultBgConfig</a> : bg_config
   val <a href="#val-estimatebackground">estimateBackground</a> : bg_config -&gt; {
-    <a href="#fld-estimatebackground.image">image</a> : FitsArray.t,
-    <a href="#fld-estimatebackground.maskopt">maskOpt</a> : FitsArray.t option
+    <a href="#fld-estimatebackground.image">image</a> : image2d,
+    <a href="#fld-estimatebackground.maskopt">maskOpt</a> : image2d option
   } -&gt; background
-  val <a href="#val-subtractbackground">subtractBackground</a> : FitsArray.t * background -&gt; FitsArray.t
+  val <a href="#val-subtractbackground">subtractBackground</a> : image2d * background -&gt; image2d
   type <a href="#type-source">source</a> = {
     <a href="#fld-source.id">id</a> : int,
     <a href="#fld-source.x">x</a> : real,
@@ -82,7 +93,7 @@ sig
     <a href="#fld-dao_config.roundlo">roundLo</a> : real,
     <a href="#fld-dao_config.roundhi">roundHi</a> : real,
     <a href="#fld-dao_config.excludeborder">excludeBorder</a> : bool,
-    <a href="#fld-dao_config.limits">limits</a> : AstroError.limits
+    <a href="#fld-dao_config.limits">limits</a> : AstroLimits.t
   }
   type <a href="#type-seg_config">seg_config</a> = {
     <a href="#fld-seg_config.threshold">threshold</a> : real,
@@ -90,17 +101,17 @@ sig
     <a href="#fld-seg_config.connectivity">connectivity</a> : int,
     <a href="#fld-seg_config.deblendlevels">deblendLevels</a> : int,
     <a href="#fld-seg_config.deblendcontrast">deblendContrast</a> : real,
-    <a href="#fld-seg_config.limits">limits</a> : AstroError.limits
+    <a href="#fld-seg_config.limits">limits</a> : AstroLimits.t
   }
   val <a href="#val-daostarfind">daoStarFind</a> : dao_config -&gt; {
-    <a href="#fld-daostarfind.image">image</a> : FitsArray.t,
-    <a href="#fld-daostarfind.maskopt">maskOpt</a> : FitsArray.t option
+    <a href="#fld-daostarfind.image">image</a> : image2d,
+    <a href="#fld-daostarfind.maskopt">maskOpt</a> : image2d option
   } -&gt; source vector
   val <a href="#val-detectsources">detectSources</a> : seg_config -&gt; {
-    <a href="#fld-detectsources.image">image</a> : FitsArray.t,
-    <a href="#fld-detectsources.rmsopt">rmsOpt</a> : FitsArray.t option,
-    <a href="#fld-detectsources.maskopt">maskOpt</a> : FitsArray.t option
-  } -&gt; {sources : source vector, segMap : FitsArray.t}
+    <a href="#fld-detectsources.image">image</a> : image2d,
+    <a href="#fld-detectsources.rmsopt">rmsOpt</a> : image2d option,
+    <a href="#fld-detectsources.maskopt">maskOpt</a> : image2d option
+  } -&gt; {sources : source vector, segMap : seg_map}
   datatype <a href="#type-overlap_mode">overlap_mode</a> =
       <a href="#con-exact">Exact</a>
     | <a href="#con-subpixel">Subpixel</a> of int
@@ -121,9 +132,9 @@ sig
     <a href="#fld-aperturephotometry.mode">mode</a> : overlap_mode,
     <a href="#fld-aperturephotometry.annulusopt">annulusOpt</a> : aperture option vector option
   } -&gt; {
-    image : FitsArray.t,
-    errorOpt : FitsArray.t option,
-    maskOpt : FitsArray.t option,
+    image : image2d,
+    errorOpt : image2d option,
+    maskOpt : image2d option,
     apertures : aperture vector
   } -&gt; aperture_result vector
   datatype <a href="#type-psf_model">psf_model</a> =
@@ -144,8 +155,8 @@ sig
     <a href="#fld-fitpsfstar.fitboxsize">fitBoxSize</a> : int,
     <a href="#fld-fitpsfstar.gainopt">gainOpt</a> : real option
   } -&gt; {
-    image : FitsArray.t,
-    errorOpt : FitsArray.t option,
+    image : image2d,
+    errorOpt : image2d option,
     initX : real,
     initY : real
   } -&gt; psf_fit
@@ -154,7 +165,7 @@ sig
     <a href="#fld-buildepsf.oversample">oversample</a> : int,
     <a href="#fld-buildepsf.maxiters">maxIters</a> : int
   } -&gt; {
-    image : FitsArray.t,
+    image : image2d,
     stars : (real * real) vector
   } -&gt; epsf
   val <a href="#val-evalepsf">evalEpsf</a> : epsf * real * real -&gt; real
@@ -163,13 +174,50 @@ sig
     <a href="#fld-fitepsfgroup.fitradius">fitRadius</a> : real,
     <a href="#fld-fitepsfgroup.groupradius">groupRadius</a> : real
   } -&gt; {
-    image : FitsArray.t,
-    errorOpt : FitsArray.t option,
+    image : image2d,
+    errorOpt : image2d option,
     stars : (real * real) vector
   } -&gt; psf_fit vector
-  val <a href="#val-sourcestofitstable">sourcesToFitsTable</a> : source vector -&gt; FitsTable.t
 end
 </pre>
+
+## Pure 2D Image &amp; Segmentation Map Representations
+
+### <a name="type-image2d"></a>`image2d`
+
+```sml
+type image2d = {
+  width : int,
+  height : int,
+  data : real vector
+}
+```
+
+2D row-major floating-point image `{width, height, data}` (`Vector.length data = width * height`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-image2d.width"></a>`width` | `int` |  |
+| <a name="fld-image2d.height"></a>`height` | `int` |  |
+| <a name="fld-image2d.data"></a>`data` | `real vector` |  |
+
+### <a name="type-seg_map"></a>`seg_map`
+
+```sml
+type seg_map = {
+  width : int,
+  height : int,
+  data : int vector
+}
+```
+
+2D row-major integer segmentation map `{width, height, data}` (`0` \= background, `>= 1` \= source ID).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-seg_map.width"></a>`width` | `int` |  |
+| <a name="fld-seg_map.height"></a>`height` | `int` |  |
+| <a name="fld-seg_map.data"></a>`data` | `int vector` |  |
 
 ## Background &amp; Noise Estimation
 
@@ -201,8 +249,8 @@ Configuration for SEP/SExtractor-style 2D sigma-clipped mesh background modeling
 
 ```sml
 type background = {
-  backMap : FitsArray.t,
-  rmsMap : FitsArray.t,
+  backMap : image2d,
+  rmsMap : image2d,
   globalBack : real,
   globalRms : real
 }
@@ -212,8 +260,8 @@ Estimated 2D smooth background and background-RMS maps alongside global scalars.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-background.backmap"></a>`backMap` | `FitsArray.t` | 2D `F64` smooth bicubic background image matching input shape. |
-| <a name="fld-background.rmsmap"></a>`rmsMap` | `FitsArray.t` | 2D `F64` smooth background RMS noise map. |
+| <a name="fld-background.backmap"></a>`backMap` | `image2d` | 2D smooth bicubic background image matching input shape. |
+| <a name="fld-background.rmsmap"></a>`rmsMap` | `image2d` | 2D smooth background RMS noise map. |
 | <a name="fld-background.globalback"></a>`globalBack` | `real` |  |
 | <a name="fld-background.globalrms"></a>`globalRms` | `real` |  |
 
@@ -229,8 +277,8 @@ Default SEP-like background config (`64x64` box, `3x3` median filter, `3.0 sigma
 
 ```sml
 val estimateBackground : bg_config -> {
-  image : FitsArray.t,
-  maskOpt : FitsArray.t option
+  image : image2d,
+  maskOpt : image2d option
 } -> background
 ```
 
@@ -238,16 +286,16 @@ val estimateBackground : bg_config -> {
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-estimatebackground.image"></a>`image` | `FitsArray.t` |  |
-| <a name="fld-estimatebackground.maskopt"></a>`maskOpt` | `FitsArray.t option` |  |
+| <a name="fld-estimatebackground.image"></a>`image` | `image2d` |  |
+| <a name="fld-estimatebackground.maskopt"></a>`maskOpt` | `image2d option` |  |
 
 ### <a name="val-subtractbackground"></a>`subtractBackground`
 
 ```sml
-val subtractBackground : FitsArray.t * background -> FitsArray.t
+val subtractBackground : image2d * background -> image2d
 ```
 
-`subtractBackground (image, bg)` returns `image - #backMap bg` as a 2D `F64` [`FitsArray.t`](../sig/FITS_ARRAY.md#type-t).
+`subtractBackground (image, bg)` returns `image - #backMap bg` as a 2D [`image2d`](#type-image2d).
 
 ## Source Detection &amp; Deblending
 
@@ -302,7 +350,7 @@ type dao_config = {
   roundLo : real,
   roundHi : real,
   excludeBorder : bool,
-  limits : AstroError.limits
+  limits : AstroLimits.t
 }
 ```
 
@@ -317,7 +365,7 @@ Configuration for DAOStarFinder 2D Gaussian matched-filter point-source detectio
 | <a name="fld-dao_config.roundlo"></a>`roundLo` | `real` |  |
 | <a name="fld-dao_config.roundhi"></a>`roundHi` | `real` |  |
 | <a name="fld-dao_config.excludeborder"></a>`excludeBorder` | `bool` |  |
-| <a name="fld-dao_config.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-dao_config.limits"></a>`limits` | `AstroLimits.t` |  |
 
 ### <a name="type-seg_config"></a>`seg_config`
 
@@ -328,7 +376,7 @@ type seg_config = {
   connectivity : int,
   deblendLevels : int,
   deblendContrast : real,
-  limits : AstroError.limits
+  limits : AstroLimits.t
 }
 ```
 
@@ -341,14 +389,14 @@ Configuration for SExtractor-style segmentation and multi-threshold saddle deble
 | <a name="fld-seg_config.connectivity"></a>`connectivity` | `int` | `4` or `8` pixel connectivity. |
 | <a name="fld-seg_config.deblendlevels"></a>`deblendLevels` | `int` | Multi-threshold saddle levels (`0` disables deblending; default `32`). |
 | <a name="fld-seg_config.deblendcontrast"></a>`deblendContrast` | `real` | Minimum flux fraction for split child source (e.g. `0.005`). |
-| <a name="fld-seg_config.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-seg_config.limits"></a>`limits` | `AstroLimits.t` |  |
 
 ### <a name="val-daostarfind"></a>`daoStarFind`
 
 ```sml
 val daoStarFind : dao_config -> {
-  image : FitsArray.t,
-  maskOpt : FitsArray.t option
+  image : image2d,
+  maskOpt : image2d option
 } -> source vector
 ```
 
@@ -356,26 +404,26 @@ val daoStarFind : dao_config -> {
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-daostarfind.image"></a>`image` | `FitsArray.t` |  |
-| <a name="fld-daostarfind.maskopt"></a>`maskOpt` | `FitsArray.t option` |  |
+| <a name="fld-daostarfind.image"></a>`image` | `image2d` |  |
+| <a name="fld-daostarfind.maskopt"></a>`maskOpt` | `image2d option` |  |
 
 ### <a name="val-detectsources"></a>`detectSources`
 
 ```sml
 val detectSources : seg_config -> {
-  image : FitsArray.t,
-  rmsOpt : FitsArray.t option,
-  maskOpt : FitsArray.t option
-} -> {sources : source vector, segMap : FitsArray.t}
+  image : image2d,
+  rmsOpt : image2d option,
+  maskOpt : image2d option
+} -> {sources : source vector, segMap : seg_map}
 ```
 
-`detectSources cfg {image, rmsOpt, maskOpt}` extracts and deblends extended and point sources, returning `(sources, segMapI32)`.
+`detectSources cfg {image, rmsOpt, maskOpt}` extracts and deblends extended and point sources, returning `{sources, segMap}`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-detectsources.image"></a>`image` | `FitsArray.t` |  |
-| <a name="fld-detectsources.rmsopt"></a>`rmsOpt` | `FitsArray.t option` |  |
-| <a name="fld-detectsources.maskopt"></a>`maskOpt` | `FitsArray.t option` |  |
+| <a name="fld-detectsources.image"></a>`image` | `image2d` |  |
+| <a name="fld-detectsources.rmsopt"></a>`rmsOpt` | `image2d option` |  |
+| <a name="fld-detectsources.maskopt"></a>`maskOpt` | `image2d option` |  |
 
 ## Exact Analytical &amp; Subpixel Aperture Photometry
 
@@ -462,9 +510,9 @@ val aperturePhotometry : {
   mode : overlap_mode,
   annulusOpt : aperture option vector option
 } -> {
-  image : FitsArray.t,
-  errorOpt : FitsArray.t option,
-  maskOpt : FitsArray.t option,
+  image : image2d,
+  errorOpt : image2d option,
+  maskOpt : image2d option,
   apertures : aperture vector
 } -> aperture_result vector
 ```
@@ -542,8 +590,8 @@ val fitPsfStar : {
   fitBoxSize : int,
   gainOpt : real option
 } -> {
-  image : FitsArray.t,
-  errorOpt : FitsArray.t option,
+  image : image2d,
+  errorOpt : image2d option,
   initX : real,
   initY : real
 } -> psf_fit
@@ -565,7 +613,7 @@ val buildEpsf : {
   oversample : int,
   maxIters : int
 } -> {
-  image : FitsArray.t,
+  image : image2d,
   stars : (real * real) vector
 } -> epsf
 ```
@@ -594,8 +642,8 @@ val fitEpsfGroup : {
   fitRadius : real,
   groupRadius : real
 } -> {
-  image : FitsArray.t,
-  errorOpt : FitsArray.t option,
+  image : image2d,
+  errorOpt : image2d option,
   stars : (real * real) vector
 } -> psf_fit vector
 ```
@@ -607,14 +655,6 @@ val fitEpsfGroup : {
 | <a name="fld-fitepsfgroup.epsf"></a>`epsf` | `epsf` |  |
 | <a name="fld-fitepsfgroup.fitradius"></a>`fitRadius` | `real` |  |
 | <a name="fld-fitepsfgroup.groupradius"></a>`groupRadius` | `real` |  |
-
-### <a name="val-sourcestofitstable"></a>`sourcesToFitsTable`
-
-```sml
-val sourcesToFitsTable : source vector -> FitsTable.t
-```
-
-`sourcesToFitsTable srcs` converts detected `source vector` into a standard [`FitsTable.t`](../sig/FITS_TABLE.md#type-t).
 
 ---
 

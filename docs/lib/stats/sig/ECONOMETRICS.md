@@ -1,6 +1,6 @@
 # signature ECONOMETRICS
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ECONOMETRICS**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **ECONOMETRICS**
 
 |  |  |
 | --- | --- |
@@ -358,7 +358,7 @@ val fitIv2sls : {
 
 `fitIv2sls spec` fits two-stage least squares regression of `y` on `[xExog, xEndog]` using `[xExog, zExcl]` as instruments.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, failed order condition, or invalid options.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, failed order condition, or invalid options.
 
 **Example** `let val y = Tensor.fromRealVector ([4], RealVector.fromList [1.0, 2.0, 3.0, 4.0]) val xe = Tensor.fromRealVector ([4, 1], RealVector.fromList [1.0, 1.0, 1.0, 1.0]) val xd = Tensor.fromRealVector ([4, 1], RealVector.fromList [0.0, 1.0, 2.0, 3.0]) val z = Tensor.fromRealVector ([4, 1], RealVector.fromList [0.0, 1.0, 2.0, 3.0]) val fit = fitIv2sls {y = y, xExog = SOME xe, xEndog = xd, zExcl = z, weights = NONE, featureNames = NONE, covType = Regression.CovClassical, alpha = 0.05} in Real.abs (Tensor.get (params fit, [1]) - 1.0) < 1.0e~10 end`
 
@@ -390,7 +390,7 @@ val fitLiml : {
 
 `fitLiml spec` fits Limited Information Maximum Likelihood via generalized symmetric eigendecomposition ([`Lapack.eighGen`](../../tensor/sig/LAPACK.md#val-eighgen)).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, failed order condition, or singular system.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, failed order condition, or singular system.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -421,7 +421,7 @@ val fitFuller : {
 
 `fitFuller spec` fits Fuller's modified LIML with `k = kLiml - fullerAlpha / (n - L)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on negative `fullerAlpha`, insufficient residual degrees of freedom, or invalid inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on negative `fullerAlpha`, insufficient residual degrees of freedom, or invalid inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -453,7 +453,7 @@ val fitGmm : {
 
 `fitGmm spec` fits two-step, iterated, or continuous-updating (CUE) linear IV-GMM using `covType` moment covariance.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid configuration, non-finite/empty inputs, failed order condition, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid configuration, non-finite/empty inputs, failed order condition, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -475,7 +475,7 @@ val withIvCovType : Regression.cov_type -> iv_fit -> iv_fit
 
 `withIvCovType cov fit` recomputes the parameter covariance and inference table of `fit` using `cov`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `cov` has mismatched cluster/time dimensions or invalid HAC parameters.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `cov` has mismatched cluster/time dimensions or invalid HAC parameters.
 
 ### <a name="val-weakivdiagnostics"></a>`weakIvDiagnostics`
 
@@ -490,7 +490,7 @@ val weakIvDiagnostics : iv_fit -> {
 
 `weakIvDiagnostics fit` computes per-endogenous first-stage F-statistics, Cragg-Donald F, and Kleibergen-Paap rk Wald F.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if residual degrees of freedom are insufficient or first-stage covariances are singular.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if residual degrees of freedom are insufficient or first-stage covariances are singular.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -507,7 +507,7 @@ val hansenJ : iv_fit -> {stat : real, df : int, pValue : real}
 
 `hansenJ fit` computes the Sargan / Hansen J overidentification test statistic and chi-square p-value.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if moment covariance inversion fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if moment covariance inversion fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -523,7 +523,7 @@ val hausmanTest : iv_fit -> {stat : real, df : int, pValue : real}
 
 `hausmanTest fit` runs the Durbin-Wu-Hausman regression-based endogeneity test on `xEndog`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if residual degrees of freedom are insufficient or covariance is singular.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if residual degrees of freedom are insufficient or covariance is singular.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -613,7 +613,7 @@ val predict : iv_fit -> Tensor.f64 -> {mean : Tensor.f64, se : Tensor.f64}
 
 `predict fit xNew` computes predicted values and standard errors at design matrix `xNew` (`[m, p]`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xNew` has wrong shape or contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xNew` has wrong shape or contains non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -636,7 +636,7 @@ val fitSur : {
 
 `fitSur spec` fits Zellner's Seemingly Unrelated Regressions (or iterated SUR when `iterated = true`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/mismatched equations, non-finite inputs, singular residual covariance, or failed convergence.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/mismatched equations, non-finite inputs, singular residual covariance, or failed convergence.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -661,7 +661,7 @@ val fitThreeSls : {
 
 `fitThreeSls spec` fits Three-Stage Least Squares across `equations` using common `instruments`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/mismatched equations, failed order condition, singular covariances, or failed convergence.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/mismatched equations, failed order condition, singular covariances, or failed convergence.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -688,7 +688,7 @@ val systemEquationCoefTable : int -> system_fit -> Regression.coef_row vector
 
 `systemEquationCoefTable eqIdx fit` returns coefficient inference rows for 0-based equation `eqIdx`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `eqIdx` is out of range.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `eqIdx` is out of range.
 
 ### <a name="val-systemparams"></a>`systemParams`
 
@@ -770,7 +770,7 @@ val systemPredict : int -> system_fit -> Tensor.f64 -> {mean : Tensor.f64, se : 
 
 `systemPredict eqIdx fit xNew` computes predicted values and standard errors for equation `eqIdx` at `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `eqIdx` is out of bounds or `xNew` has wrong shape or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `eqIdx` is out of bounds or `xNew` has wrong shape or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -799,7 +799,7 @@ val fitPanelFe : {
 
 Absorbed fixed-effect degrees of freedom are computed via connected-component graph counting across `feIds`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid weights/FE factors, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid weights/FE factors, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -829,7 +829,7 @@ val fitPanelRe : {
 
 `fitPanelRe spec` fits a one-way random-effects panel model using Swamy-Arora or Nerlove variance components.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, single-group panel, or invalid `covType`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, single-group panel, or invalid `covType`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -857,7 +857,7 @@ val fitPanelFd : {
 
 `fitPanelFd spec` fits a first-difference panel regression sorted by `(entityIds, timeIds)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, duplicate `(entity, time)` observations, or insufficient differences.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, duplicate `(entity, time)` observations, or insufficient differences.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -884,7 +884,7 @@ val fitPanelBetween : {
 
 `fitPanelBetween spec` fits the between-entity OLS regression on entity-level group means.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, or insufficient entities.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, or insufficient entities.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -903,7 +903,7 @@ val withPanelCovType : Regression.cov_type -> panel_fit -> panel_fit
 
 `withPanelCovType cov fit` recomputes parameter covariance and inference rows of `fit` using `cov`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `cov` has mismatched cluster/time dimensions or invalid HAC parameters.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `cov` has mismatched cluster/time dimensions or invalid HAC parameters.
 
 ### <a name="val-panelcoeftable"></a>`panelCoefTable`
 
@@ -1001,7 +1001,7 @@ val panelPredict : panel_fit -> Tensor.f64 -> {mean : Tensor.f64, se : Tensor.f6
 
 `panelPredict fit xNew` computes linear index predictions `xNew * beta` and standard errors.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xNew` has wrong shape or contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xNew` has wrong shape or contains non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1021,7 +1021,7 @@ val mundlakTest : {
 
 `mundlakTest spec` runs Mundlak's correlated random-effects Wald test on entity means of time-varying covariates.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if no time-varying regressors exist, inputs are invalid, or covariance is singular.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if no time-varying regressors exist, inputs are invalid, or covariance is singular.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1038,7 +1038,7 @@ val hausmanFeRe : panel_fit * panel_fit -> {stat : real, df : int, pValue : real
 
 `hausmanFeRe (feFit, reFit)` computes the Hausman specification test comparing fixed-effects and random-effects slopes.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fits have mismatched dimensions or no common non-aliased time-varying coefficients.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fits have mismatched dimensions or no common non-aliased time-varying coefficients.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1064,7 +1064,7 @@ val fitArellanoBond : {
 
 `fitArellanoBond spec` fits 1-step or 2-step Windmeijer-corrected Arellano-Bond dynamic panel GMM.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `arLags`/`maxInstrLags`, duplicate panel keys, insufficient lags, or singular matrices.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `arLags`/`maxInstrLags`, duplicate panel keys, insufficient lags, or singular matrices.
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure O = SparseOrder
@@ -16,13 +17,13 @@ struct
   type options = {
     ordering : O.ordering,
     rankTol : real option,
-    limits : E.limits
+    limits : L.t
   }
 
   val defaultOptions : options = {
     ordering = O.Colamd,
     rankTol = NONE,
-    limits = E.defaultLimits
+    limits = L.default
   }
 
   datatype num_values =
@@ -82,13 +83,13 @@ struct
     | D.F32 => (false, true)
     | D.C128 => (true, false)
     | D.C64 => (true, true)
-    | _ => E.fail E.InvalidDtype
-        ("SparseQr supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+        ("SparseQr supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun checkSameDtype (dt1 : 'a D.dtype, dt2 : 'b D.dtype, who : string) : unit =
     if sameDtypeId (D.id dt1, D.id dt2) then ()
-    else E.fail E.InvalidDtype
-      (who ^ ": dtype mismatch (" ^ D.name dt1 ^ " vs " ^ D.name dt2 ^ ")")
+    else E.fail (E.InvalidDtype,
+      (who ^ ": dtype mismatch (" ^ D.name dt1 ^ " vs " ^ D.name dt2 ^ ")"))
 
   fun validateOptions (opts : options) : unit =
     let
@@ -97,13 +98,13 @@ struct
           NONE => ()
         | SOME t =>
             if not (Real.isFinite t) orelse t < 0.0 then
-              E.fail E.InvalidOption
-                ("SparseQr: rankTol must be finite and >= 0.0, got " ^ Real.toString t)
+              E.fail (E.InvalidOption,
+                ("SparseQr: rankTol must be finite and >= 0.0, got " ^ Real.toString t))
             else ()
       val lim = #limits opts
     in
       if #maxDim lim < 0 orelse #maxNnz lim < 0 orelse #maxFactorNnz lim < 0 then
-        E.fail E.InvalidOption "SparseQr: negative resource limit in options"
+        E.fail (E.InvalidOption, "SparseQr: negative resource limit in options")
       else ()
     end
 
@@ -150,7 +151,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
           in
             loop 0
           end
@@ -163,7 +164,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
           in
             loop 0
           end
@@ -179,7 +180,7 @@ struct
                 let val {re, im} = Vector.sub (cv, i)
                 in
                   if Real.isFinite re andalso Real.isFinite im then loop (i + 1)
-                  else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
                 end
           in
             loop 0
@@ -196,12 +197,12 @@ struct
                 let val {re, im} = Vector.sub (cv, i)
                 in
                   if Real.isFinite re andalso Real.isFinite im then loop (i + 1)
-                  else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
                 end
           in
             loop 0
           end
-      | _ => E.fail E.InvalidDtype (who ^ ": unsupported dtype " ^ D.name (M.dtype mat))
+      | _ => E.fail (E.InvalidDtype, (who ^ ": unsupported dtype " ^ D.name (M.dtype mat)))
     end
 
   fun extractCscValues (csc : 'a M.t, who : string) : num_values =
@@ -215,7 +216,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
             val () = loop 0
           in
             RealVals rv
@@ -229,7 +230,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
             val () = loop 0
           in
             RealVals rv
@@ -251,7 +252,7 @@ struct
                     (RealArray.update (reArr, i, re);
                      RealArray.update (imArr, i, im);
                      loop (i + 1))
-                  else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
                 end
             val () = loop 0
           in
@@ -274,13 +275,13 @@ struct
                     (RealArray.update (reArr, i, re);
                      RealArray.update (imArr, i, im);
                      loop (i + 1))
-                  else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
                 end
             val () = loop 0
           in
             CpxVals (RealArray.vector reArr, RealArray.vector imArr)
           end
-      | _ => E.fail E.InvalidDtype (who ^ ": unsupported dtype " ^ D.name (M.dtype csc))
+      | _ => E.fail (E.InvalidDtype, (who ^ ": unsupported dtype " ^ D.name (M.dtype csc)))
     end
 
   fun checkFiniteTensor (t : 'a T.t, who : string) : unit =
@@ -288,7 +289,7 @@ struct
       val fin = T.all {axes = NONE, keepdims = false} (T.isFinite t)
     in
       if T.item fin then ()
-      else E.fail E.NonFiniteInput (who ^ ": non-finite value in tensor")
+      else E.fail (E.NonFiniteInput, (who ^ ": non-finite value in tensor"))
     end
 
   fun sameIntVec (a : int vector, b : int vector) : bool =
@@ -307,147 +308,29 @@ struct
     end
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      val len = hi - lo
-    in
-      if len <= 1 then ()
-      else if len <= 32 then
-        let
-          fun ins i =
-            if i >= hi then ()
-            else
-              let
-                val key = Array.sub (arr, i)
-                fun shift j =
-                  if j <= lo orelse Array.sub (arr, j - 1) <= key then
-                    Array.update (arr, j, key)
-                  else
-                    (Array.update (arr, j, Array.sub (arr, j - 1));
-                     shift (j - 1))
-              in
-                shift i;
-                ins (i + 1)
-              end
-        in
-          ins (lo + 1)
-        end
-      else
-        let
-          fun siftDown (root, n) =
-            let
-              val left = 2 * root + 1
-            in
-              if left >= n then ()
-              else
-                let
-                  val right = left + 1
-                  val best =
-                    if right < n andalso Array.sub (arr, lo + right) > Array.sub (arr, lo + left) then
-                      right
-                    else left
-                in
-                  if Array.sub (arr, lo + best) > Array.sub (arr, lo + root) then
-                    let
-                      val tmp = Array.sub (arr, lo + root)
-                    in
-                      Array.update (arr, lo + root, Array.sub (arr, lo + best));
-                      Array.update (arr, lo + best, tmp);
-                      siftDown (best, n)
-                    end
-                  else ()
-                end
-            end
-          fun heapify i =
-            if i < 0 then ()
-            else (siftDown (i, len); heapify (i - 1))
-          fun sortDown endIdx =
-            if endIdx <= 1 then ()
-            else
-              let
-                val last = endIdx - 1
-                val tmp = Array.sub (arr, lo)
-              in
-                Array.update (arr, lo, Array.sub (arr, lo + last));
-                Array.update (arr, lo + last, tmp);
-                siftDown (0, last);
-                sortDown last
-              end
-        in
-          heapify (len div 2 - 1);
-          sortDown len
-        end
-    end
+    if hi - lo <= 1 then ()
+    else ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
 
   fun sortPairsRealByRow (idxArr : int array, valArr : real array, lo : int, hi : int) : unit =
     let
       val len = hi - lo
     in
       if len <= 1 then ()
-      else if len <= 32 then
-        let
-          fun ins i =
-            if i >= hi then ()
-            else
-              let
-                val k = Array.sub (idxArr, i)
-                val v = Array.sub (valArr, i)
-                fun shift j =
-                  if j <= lo orelse Array.sub (idxArr, j - 1) <= k then
-                    (Array.update (idxArr, j, k);
-                     Array.update (valArr, j, v))
-                  else
-                    (Array.update (idxArr, j, Array.sub (idxArr, j - 1));
-                     Array.update (valArr, j, Array.sub (valArr, j - 1));
-                     shift (j - 1))
-              in
-                shift i;
-                ins (i + 1)
-              end
-        in
-          ins (lo + 1)
-        end
       else
         let
-          fun swap (a, b) =
-            let
-              val ki = Array.sub (idxArr, a)
-              val vi = Array.sub (valArr, a)
-            in
-              Array.update (idxArr, a, Array.sub (idxArr, b));
-              Array.update (valArr, a, Array.sub (valArr, b));
-              Array.update (idxArr, b, ki);
-              Array.update (valArr, b, vi)
-            end
-          fun siftDown (root, n) =
-            let val left = 2 * root + 1
-            in
-              if left >= n then ()
-              else
-                let
-                  val right = left + 1
-                  val best =
-                    if right < n andalso Array.sub (idxArr, lo + right) > Array.sub (idxArr, lo + left) then
-                      right
-                    else left
-                in
-                  if Array.sub (idxArr, lo + best) > Array.sub (idxArr, lo + root) then
-                    (swap (lo + root, lo + best); siftDown (best, n))
-                  else ()
-                end
-            end
-          fun heapify i = if i < 0 then () else (siftDown (i, len); heapify (i - 1))
-          fun sortDown endIdx =
-            if endIdx <= 1 then ()
+          val tmp = Array.tabulate (len, fn k => (Array.sub (idxArr, lo + k), Array.sub (valArr, lo + k)))
+          val () = ArraySort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) tmp
+          fun writeBack k =
+            if k >= len then ()
             else
-              let val last = endIdx - 1
+              let val (idx, v) = Array.sub (tmp, k)
               in
-                swap (lo, lo + last);
-                siftDown (0, last);
-                sortDown last
+                Array.update (idxArr, lo + k, idx);
+                Array.update (valArr, lo + k, v);
+                writeBack (k + 1)
               end
         in
-          heapify (len div 2 - 1);
-          sortDown len
+          writeBack 0
         end
     end
 
@@ -456,77 +339,23 @@ struct
       val len = hi - lo
     in
       if len <= 1 then ()
-      else if len <= 32 then
-        let
-          fun ins i =
-            if i >= hi then ()
-            else
-              let
-                val k = Array.sub (idxArr, i)
-                val vr = Array.sub (reArr, i)
-                val vi = Array.sub (imArr, i)
-                fun shift j =
-                  if j <= lo orelse Array.sub (idxArr, j - 1) <= k then
-                    (Array.update (idxArr, j, k);
-                     Array.update (reArr, j, vr);
-                     Array.update (imArr, j, vi))
-                  else
-                    (Array.update (idxArr, j, Array.sub (idxArr, j - 1));
-                     Array.update (reArr, j, Array.sub (reArr, j - 1));
-                     Array.update (imArr, j, Array.sub (imArr, j - 1));
-                     shift (j - 1))
-              in
-                shift i;
-                ins (i + 1)
-              end
-        in
-          ins (lo + 1)
-        end
       else
         let
-          fun swap (a, b) =
-            let
-              val ki = Array.sub (idxArr, a)
-              val vr = Array.sub (reArr, a)
-              val vi = Array.sub (imArr, a)
-            in
-              Array.update (idxArr, a, Array.sub (idxArr, b));
-              Array.update (reArr, a, Array.sub (reArr, b));
-              Array.update (imArr, a, Array.sub (imArr, b));
-              Array.update (idxArr, b, ki);
-              Array.update (reArr, b, vr);
-              Array.update (imArr, b, vi)
-            end
-          fun siftDown (root, n) =
-            let val left = 2 * root + 1
-            in
-              if left >= n then ()
-              else
-                let
-                  val right = left + 1
-                  val best =
-                    if right < n andalso Array.sub (idxArr, lo + right) > Array.sub (idxArr, lo + left) then
-                      right
-                    else left
-                in
-                  if Array.sub (idxArr, lo + best) > Array.sub (idxArr, lo + root) then
-                    (swap (lo + root, lo + best); siftDown (best, n))
-                  else ()
-                end
-            end
-          fun heapify i = if i < 0 then () else (siftDown (i, len); heapify (i - 1))
-          fun sortDown endIdx =
-            if endIdx <= 1 then ()
+          val tmp = Array.tabulate (len, fn k =>
+            (Array.sub (idxArr, lo + k), Array.sub (reArr, lo + k), Array.sub (imArr, lo + k)))
+          val () = ArraySort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) tmp
+          fun writeBack k =
+            if k >= len then ()
             else
-              let val last = endIdx - 1
+              let val (idx, vr, vi) = Array.sub (tmp, k)
               in
-                swap (lo, lo + last);
-                siftDown (0, last);
-                sortDown last
+                Array.update (idxArr, lo + k, idx);
+                Array.update (reArr, lo + k, vr);
+                Array.update (imArr, lo + k, vi);
+                writeBack (k + 1)
               end
         in
-          heapify (len div 2 - 1);
-          sortDown len
+          writeBack 0
         end
     end
 
@@ -631,13 +460,13 @@ struct
       val nnz = M.nnz a
       val () =
         if m > #maxDim lim orelse n > #maxDim lim then
-          E.fail E.LimitExceeded
+          E.fail (E.LimitExceeded,
             ("SparseQr.analyze: matrix dimension (" ^ Int.toString m ^ " x "
-             ^ Int.toString n ^ ") exceeds maxDim " ^ Int.toString (#maxDim lim))
+             ^ Int.toString n ^ ") exceeds maxDim " ^ Int.toString (#maxDim lim)))
         else if nnz > #maxNnz lim then
-          E.fail E.LimitExceeded
+          E.fail (E.LimitExceeded,
             ("SparseQr.analyze: nnz " ^ Int.toString nnz ^ " exceeds maxNnz "
-             ^ Int.toString (#maxNnz lim))
+             ^ Int.toString (#maxNnz lim)))
         else ()
       val csr = M.toCsr a
       val () = checkFiniteValues (csr, "SparseQr.analyze")
@@ -646,9 +475,9 @@ struct
       val maxF = IntInf.fromInt (#maxFactorNnz lim)
       val () =
         if IntInf.> (estTotal, maxF) then
-          E.fail E.FillLimitExceeded
+          E.fail (E.FillLimitExceeded,
             ("SparseQr.analyze: estimated factor nnz " ^ IntInf.toString estTotal
-             ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+             ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
         else ()
     in
       {
@@ -677,15 +506,15 @@ struct
       val n = #n sym
       val () =
         if M.rows a <> m orelse M.cols a <> n then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             (who ^ ": expected " ^ Int.toString m ^ " x " ^ Int.toString n
-             ^ ", got " ^ Int.toString (M.rows a) ^ " x " ^ Int.toString (M.cols a))
+             ^ ", got " ^ Int.toString (M.rows a) ^ " x " ^ Int.toString (M.cols a)))
         else ()
       val csr = M.toCsr a
       val () =
         if not (sameIntVec (#patRowPtr sym, M.rowPtr csr))
            orelse not (sameIntVec (#patColIdx sym, M.colIdx csr)) then
-          E.fail E.PatternMismatch (who ^ ": matrix sparsity pattern differs from symbolic analysis")
+          E.fail (E.PatternMismatch, (who ^ ": matrix sparsity pattern differs from symbolic analysis"))
         else ()
       val csc = M.toCsc csr
       val vals = extractCscValues (csc, who)
@@ -737,9 +566,9 @@ struct
         let val next = IntInf.+ (!totalFactorNnz, IntInf.fromInt count)
         in
           if IntInf.> (next, maxF) orelse IntInf.> (next, maxIntInf) then
-            E.fail E.FillLimitExceeded
+            E.fail (E.FillLimitExceeded,
               ("SparseQr.factorize: factor nnz " ^ IntInf.toString next
-               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
           else totalFactorNnz := next
         end
 
@@ -1073,9 +902,9 @@ struct
         let val next = IntInf.+ (!totalFactorNnz, IntInf.fromInt count)
         in
           if IntInf.> (next, maxF) orelse IntInf.> (next, maxIntInf) then
-            E.fail E.FillLimitExceeded
+            E.fail (E.FillLimitExceeded,
               ("SparseQr.factorize: factor nnz " ^ IntInf.toString next
-               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
           else totalFactorNnz := next
         end
 
@@ -1452,21 +1281,21 @@ struct
       val (is2D, kCols) =
         if r = 1 then
           if T.size b <> expectRows then
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               (who ^ ": expected 1-D vector of length " ^ Int.toString expectRows
-               ^ ", got " ^ Int.toString (T.size b))
+               ^ ", got " ^ Int.toString (T.size b)))
           else (false, 1)
         else if r = 2 then
           case T.shape b of
             [rows, cols] =>
               if rows <> expectRows then
-                E.fail E.DimensionMismatch
-                  (who ^ ": expected " ^ Int.toString expectRows ^ " rows, got " ^ Int.toString rows)
+                E.fail (E.DimensionMismatch,
+                  (who ^ ": expected " ^ Int.toString expectRows ^ " rows, got " ^ Int.toString rows))
               else (true, cols)
-          | _ => E.fail E.DimensionMismatch (who ^ ": invalid 2-D shape")
+          | _ => E.fail (E.DimensionMismatch, (who ^ ": invalid 2-D shape"))
         else
-          E.fail E.DimensionMismatch
-            (who ^ ": expected rank-1 or rank-2 tensor, got rank " ^ Int.toString r)
+          E.fail (E.DimensionMismatch,
+            (who ^ ": expected rank-1 or rank-2 tensor, got rank " ^ Int.toString r))
       val () = checkFiniteTensor (b, who)
     in
       (is2D, kCols)
@@ -1481,7 +1310,7 @@ struct
       val vRv =
         case #vVal fac of
           RealVals rv => rv
-        | CpxVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+        | CpxVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
       fun step j =
         if j < 0 then ()
         else
@@ -1525,7 +1354,7 @@ struct
       val vRv =
         case #vVal fac of
           RealVals rv => rv
-        | CpxVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+        | CpxVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
       fun step j =
         if j >= n then ()
         else
@@ -1569,7 +1398,7 @@ struct
       val (vRe, vIm) =
         case #vVal fac of
           CpxVals p => p
-        | RealVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+        | RealVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
       fun step j =
         if j < 0 then ()
         else
@@ -1626,7 +1455,7 @@ struct
       val (vRe, vIm) =
         case #vVal fac of
           CpxVals p => p
-        | RealVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+        | RealVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
       fun step j =
         if j >= n then ()
         else
@@ -1877,9 +1706,9 @@ struct
       val minDim = Int.min (m, n)
       val () =
         if #rankVal fac < minDim then
-          E.fail E.SingularMatrix
+          E.fail (E.SingularMatrix,
             ("SparseQr.solve: matrix is rank-deficient (rank "
-             ^ Int.toString (#rankVal fac) ^ " < " ^ Int.toString minDim ^ ")")
+             ^ Int.toString (#rankVal fac) ^ " < " ^ Int.toString minDim ^ ")"))
         else ()
       val outShape = if is2D then [n, kCols] else [n]
     in
@@ -1904,7 +1733,7 @@ struct
               val rRv =
                 case #rVal fac of
                   RealVals rv => rv
-                | CpxVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+                | CpxVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
               val outArr = RealArray.array (n * kCols, 0.0)
               val work = RealArray.array (m, 0.0)
               val zArr = RealArray.array (n, 0.0)
@@ -1929,7 +1758,7 @@ struct
                           val diagVal = RealVector.sub (rRv, diagPos)
                           val () =
                             if Real.== (diagVal, 0.0) then
-                              E.fail E.SingularMatrix "SparseQr.solve: zero diagonal in R"
+                              E.fail (E.SingularMatrix, "SparseQr.solve: zero diagonal in R")
                             else ()
                           val zk = RealArray.sub (work, r) / diagVal
                           val () = RealArray.update (zArr, k, zk)
@@ -1972,7 +1801,7 @@ struct
               val (rRe, rIm) =
                 case #rVal fac of
                   CpxVals p => p
-                | RealVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+                | RealVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
               val outArr = Array.array (n * kCols, {re = 0.0, im = 0.0})
               val wRe = RealArray.array (m, 0.0)
               val wIm = RealArray.array (m, 0.0)
@@ -2010,7 +1839,7 @@ struct
                           val di = RealVector.sub (rIm, diagPos)
                           val () =
                             if Real.== (dr, 0.0) andalso Real.== (di, 0.0) then
-                              E.fail E.SingularMatrix "SparseQr.solve: zero diagonal in R"
+                              E.fail (E.SingularMatrix, "SparseQr.solve: zero diagonal in R")
                             else ()
                           val (zkr, zki) = cDiv (RealArray.sub (wRe, r), RealArray.sub (wIm, r), dr, di)
                           val () = RealArray.update (zRe, k, zkr)
@@ -2061,9 +1890,9 @@ struct
       val n = M.cols a
       val () =
         if m < n then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("SparseQr.solveLeastSquares: requires rows >= cols, got "
-             ^ Int.toString m ^ " x " ^ Int.toString n)
+             ^ Int.toString m ^ " x " ^ Int.toString n))
         else ()
       val _ = validateRhsShape (dt, m, b, "SparseQr.solveLeastSquares")
       val sym = analyze opts a
@@ -2080,9 +1909,9 @@ struct
       val n = M.cols a
       val () =
         if m > n then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("SparseQr.solveMinNorm: requires rows <= cols, got "
-             ^ Int.toString m ^ " x " ^ Int.toString n)
+             ^ Int.toString m ^ " x " ^ Int.toString n))
         else ()
       val (is2D, kCols) = validateRhsShape (dt, m, b, "SparseQr.solveMinNorm")
       val outShape = if is2D then [n, kCols] else [n]
@@ -2104,9 +1933,9 @@ struct
           val facAH = factorize (symAH, ah)
           val () =
             if #rankVal facAH < m then
-              E.fail E.SingularMatrix
+              E.fail (E.SingularMatrix,
                 ("SparseQr.solveMinNorm: matrix is rank-deficient (rank "
-                 ^ Int.toString (#rankVal facAH) ^ " < " ^ Int.toString m ^ ")")
+                 ^ Int.toString (#rankVal facAH) ^ " < " ^ Int.toString m ^ ")"))
             else ()
           val cp = #rColPtr facAH
           val ri = #rRowIdx facAH
@@ -2123,7 +1952,7 @@ struct
               val rRv =
                 case #rVal facAH of
                   RealVals rv => rv
-                | CpxVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+                | CpxVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
               val yPad = RealArray.array (n * kCols, 0.0)
               fun solveCol j =
                 if j >= kCols then ()
@@ -2139,7 +1968,7 @@ struct
                           val diagVal = RealVector.sub (rRv, diagPos)
                           val () =
                             if Real.== (diagVal, 0.0) then
-                              E.fail E.SingularMatrix "SparseQr.solveMinNorm: zero diagonal in R"
+                              E.fail (E.SingularMatrix, "SparseQr.solveMinNorm: zero diagonal in R")
                             else ()
                           fun dot (p, acc) =
                             if p >= diagPos then acc
@@ -2176,7 +2005,7 @@ struct
               val (rRe, rIm) =
                 case #rVal facAH of
                   CpxVals p => p
-                | RealVals _ => E.fail E.InvalidDtype "internal real/cpx mismatch"
+                | RealVals _ => E.fail (E.InvalidDtype, "internal real/cpx mismatch")
               val yPad = Array.array (n * kCols, {re = 0.0, im = 0.0})
               fun solveCol j =
                 if j >= kCols then ()
@@ -2194,7 +2023,7 @@ struct
                           val di = ~ (RealVector.sub (rIm, diagPos))
                           val () =
                             if Real.== (dr, 0.0) andalso Real.== (di, 0.0) then
-                              E.fail E.SingularMatrix "SparseQr.solveMinNorm: zero diagonal in R"
+                              E.fail (E.SingularMatrix, "SparseQr.solveMinNorm: zero diagonal in R")
                             else ()
                           fun dot (p, accR, accI) =
                             if p >= diagPos then (accR, accI)

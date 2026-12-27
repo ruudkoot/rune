@@ -9576,7 +9576,7 @@ struct
                                       let
                                         val z = ComplexBall.mul prec (cTry, BallLinAlg.complexSub (solRaw, r, c))
                                         val imAbs = Real.abs (RealBall.toReal (ComplexBall.im z))
-                                        val reRat = PolyFactor.bestAppr (ComplexBall.re z, IntInf.fromInt 10000000)
+                                        val reRat = BallAnalysis.bestAppr (ComplexBall.re z, IntInf.fromInt 10000000)
                                         val err = Real.abs (RealBall.toReal (RealBall.sub prec (ComplexBall.re z, RealBall.fromRational prec reRat)))
                                       in
                                         imAbs < 1.0e~12 andalso err < 1.0e~12 andalso okCol (c + 1)
@@ -9627,7 +9627,7 @@ struct
               val (solC, scaleC) = solveAtEmb 1
               val wMat = RatMat.fromRows (Vector.tabulate (d, fn r =>
                 Vector.tabulate (d, fn c =>
-                  PolyFactor.bestAppr (ComplexBall.re (BallLinAlg.complexSub (solC, r, c)), IntInf.fromInt 100000000))))
+                  BallAnalysis.bestAppr (ComplexBall.re (BallLinAlg.complexSub (solC, r, c)), IntInf.fromInt 100000000))))
               val sInv = ComplexBall.divide prec (ComplexBall.one, scaleC)
             in
               Atkin {space = Space s, targetSpace = spTarget, q = q, matQ = SOME wMat, matPoly = NONE, scaleInv = SOME sInv}
@@ -9665,7 +9665,7 @@ struct
                         ComplexBall.add prec (acc, ComplexBall.mul prec (BallLinAlg.complexSub (vandInv, j, u), Vector.sub (zVec, u))))
                         ComplexBall.zero (List.tabulate (phiChi, fn u => u)))
                     val coeffsQ = List.map (fn z =>
-                      PolyFactor.bestAppr (ComplexBall.re z, IntInf.fromInt 100000000)) coeffsC
+                      BallAnalysis.bestAppr (ComplexBall.re z, IntInf.fromInt 100000000)) coeffsC
                   in
                     RatPoly.fromCoeffs (Vector.fromList coeffsQ)
                   end))
@@ -12636,7 +12636,7 @@ struct
             | v0 :: rest =>
                 let
                   val rats = List.map (fn v =>
-                    PolyFactor.bestAppr (RealBall.divide wp (v, v0), IntInf.fromInt 1000000)) rest
+                    BallAnalysis.bestAppr (RealBall.divide wp (v, v0), IntInf.fromInt 1000000)) rest
                   val lcmDen = List.foldl (fn (q, acc) =>
                     FactorInt.lcm (acc, Rational.den q)) i1 rats
                   val gcdNum = List.foldl (fn (q, acc) =>
@@ -13068,7 +13068,7 @@ struct
                     let val cv = RealBall.toReal cosVal
                     in if cv > 1.0 then RealBall.one else if cv < ~1.0 then RealBall.neg RealBall.one else cosVal end
                   val ang = RealBall.divide prec (RealElem.acos prec clamped, twoPi)
-                  val qAng = PolyFactor.bestAppr (ang, IntInf.fromInt 2000)
+                  val qAng = BallAnalysis.bestAppr (ang, IntInf.fromInt 2000)
                 in
                   IntInf.toInt (Rational.den qAng)
                 end
@@ -14177,13 +14177,12 @@ struct
           else
             (* A_5: check nflistdata if configured, otherwise Unsupported *)
             let
-              val cfg = MathData.defaultConfig
               val polys = NfTables.nfList {
                 groupName = "A5",
                 discMin = i1,
                 discMax = IntInf.fromInt (n * n * n * n),
                 onlyReal = NONE,
-                dataCfg = cfg
+                dataHook = NONE
               } handle MathError.Error _ => []
             in
               case polys of

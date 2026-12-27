@@ -284,8 +284,6 @@ struct
   fun runExample (outOpt : string option) : unit =
     let
       val prec = 96
-      val fallbackCfg : MathData.config =
-        {dataDir = SOME "/nonexistent_pari_data_dir", budget = MathBudget.default}
 
       val e11 = Ell.initQ {model = modelQInts (0, ~1, 1, ~10, ~20), prec = prec}
       val e37 = Ell.initQ {model = modelQInts (0, 0, 1, ~1, 0), prec = prec}
@@ -320,8 +318,8 @@ struct
       val p41 = zs "1099511627891"
       val f41 = FF.init (p41, 1)
       val e41 = Ell.initFf (f41, modelFfInts (f41, 1, 2, 3, 4, 5))
-      val card41 = Ell.cardFf (fallbackCfg, e41)
-      val tr41 = Ell.traceFf (fallbackCfg, e41)
+      val card41 = Ell.cardFf (NONE, e41)
+      val tr41 = Ell.traceFf (NONE, e41)
       val () = need (card41 = zs "1099512963537"
                      andalso Z.+ (card41, tr41) = Z.+ (p41, z 1),
                      "SEA 41-bit cardFf/traceFf mismatch")
@@ -403,7 +401,7 @@ struct
       val () = need (#proven rres389 andalso #lower rres389 = 2, "389a1 2-descent failed")
       val () = need (#lower rres571 = 0 andalso #upper rres571 = 2 andalso #sha2Rank rres571 = 2,
                      "571a1 2-descent Sha rank failed")
-      val (gens389, _) = Ell.generators (fallbackCfg, e389)
+      val (gens389, _) = Ell.generators (NONE, e389)
       val () = need (List.length gens389 = 2, "389a1 generators count <> 2")
 
       (* ================================================================== *)

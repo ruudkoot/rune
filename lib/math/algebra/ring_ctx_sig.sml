@@ -4,7 +4,7 @@
    static SML rings and runtime-parameterized domains (`Z/nZ`, `F_q`, `Q_p`,
    number fields `K`, relative extensions `L/K`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `gr_ctx_t`; SageMath `Parent`; Nemo `Ring`. *)
 signature RING_CTX =

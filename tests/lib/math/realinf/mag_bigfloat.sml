@@ -1,4 +1,4 @@
-(* libraries: rational test/unit *)
+(* libraries: rational math/algebra test/unit *)
 (* Exhaustive unit tests for Mag and BigFloat (M1 of docs/plans/lib/realinf.md):
    30-bit mantissa normalization, strict outward/downward bounds, huge IntInf
    exponents, canonical odd-mantissa BigFloat representation, all 5 IEEE-754
@@ -46,10 +46,17 @@ struct
     expectBFSame (label, BF.fromManExp (m, e), f)
 
   fun expectBudgetError (label : string, f : unit -> 'a) : unit =
-    Expect.raises (label, fn BF.BudgetError _ => true | _ => false, f)
+    Expect.raises (label,
+      fn MathError.Error {kind = MathError.Budget, ...} => true
+       | MathError.Error {kind = MathError.Precision, ...} => true
+       | _ => false,
+      f)
 
   fun expectDomain (label : string, f : unit -> 'a) : unit =
-    Expect.raises (label, fn Domain => true | _ => false, f)
+    Expect.raises (label,
+      fn MathError.Error {kind = MathError.Domain, ...} => true
+       | _ => false,
+      f)
 
   (* Convert finite Mag.t with moderate exponent to exact Rational.t. *)
   fun magToRatOpt (r : M.t) : R.t option =

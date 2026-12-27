@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+MESH_CSG	signature			required	declared	lib/mesh/csg/mesh_csg_sig.sml
+MeshCsg	structure	MESH_CSG		required	claimed	lib/mesh/csg/mesh_csg.sml

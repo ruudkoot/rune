@@ -1,6 +1,6 @@
 # signature SPARSE_PLOT
 
-[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_PLOT**
+[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_PLOT**
 
 |  |  |
 | --- | --- |
@@ -24,6 +24,9 @@ structure SparsePlot :> SPARSE_PLOT
 Publication-grade sparse matrix and solver [`Plot.figure`](../../plot/sig/PLOT.md#type-figure) builders over
 `lib/plot` and `lib/viz`: sparsity spy plots, ordering fill-in comparisons,
 elimination trees, Krylov convergence traces, spectra, and AMG hierarchies.
+
+**Equivalents** Matplotlib `pyplot.spy`; SciPy / PyAMG convergence and
+elimination-tree diagnostic plots.
 
 ## Interface
 

@@ -7,7 +7,7 @@
    Igusa invariants, Stoll-Cremona reduction, Kedlaya-Harvey p-adic Frobenius,
    Molin-Neurohr complex period matrices, Stoll ratpoints, and automorphisms
    (docs/plans/math/pari.md, M23-M25). *)
-requires rational random compress math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf end
+requires rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf end
 exports (signature ELL, structure Ell, signature ELL_DB, structure EllDb, signature HYPERELL, structure Hyperell)
 annotate "demand" in
   ell_sig.sml

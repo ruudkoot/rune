@@ -47,7 +47,7 @@ What each means is on [`GEO_RASTER`](../sig/GEO_RASTER.md); the types are this s
 | val | [`crs`](../sig/GEO_RASTER.md#val-crs) | `t -> Crs.t option` |
 | val | [`defaultBandMeta`](../sig/GEO_RASTER.md#val-defaultbandmeta) | `band_meta` |
 | val | [`defaultLimits`](../sig/GEO_RASTER.md#val-defaultlimits) | `limits` |
-| val | [`fromGisLimits`](../sig/GEO_RASTER.md#val-fromgislimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> limits` |
+| val | [`fromGisLimits`](../sig/GEO_RASTER.md#val-fromgislimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> limits` |
 | val | [`fromImage`](../sig/GEO_RASTER.md#val-fromimage) | `{crs : Crs.t option, geotransform : geotransform, image : Image.t, noData : real option} -> t` |
 | val | [`fromRawBands`](../sig/GEO_RASTER.md#val-fromrawbands) | `{crs : Crs.t option, geotransform : geotransform, noData : real option vector option, raw : {bands : Tiff.band_data vector, height : int, planar : bool, samplesPerPixel : int, width : int}} -> t` |
 | val | [`fromTiffLimits`](../sig/GEO_RASTER.md#val-fromtifflimits) | `{maxHeight : int, maxMetadataBytes : int, maxPages : int, maxPixels : int, maxWidth : int} -> limits` |

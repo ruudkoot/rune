@@ -285,9 +285,65 @@
      "page": "sig/RATIONAL.md#val-fromstring"
     }
    ]
+  },
+  "RATIONAL_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hook for\n`Rational.t`.\n\nWhen `lib/rational` is loaded in `rune-repl` via `--library rational` or\n`:load rational`, `RationalRepl` automatically installs a custom\npretty-printer for exact rationals. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** Python `fractions.Fraction.__repr__`; SageMath `Rational`\ndisplay; PARI/GP `t_FRAC` output.\n\n",
+   "page": "sig/RATIONAL_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxDigits : int,\n  showUnitDen : bool\n}",
+     "doc": "Formatting options controlling REPL display of exact rational numbers.\n\n",
+     "page": "sig/RATIONAL_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default rational REPL print options (`maxDigits = 0`, `showUnitDen = false`).\n\n",
+     "page": "sig/RATIONAL_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL rational print options.\n\n",
+     "page": "sig/RATIONAL_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/RATIONAL_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/RATIONAL_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRational",
+     "spec": "val prettyRational : int -> unit -> Rational.t -> Compiler.pretty",
+     "doc": "`prettyRational depth args r` formats `Rational.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/RATIONAL_REPL.md#val-prettyrational"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs the `Compiler.addPrettyPrinter` hook for `Rational.t`.\n\n",
+     "page": "sig/RATIONAL_REPL.md#val-installprinters"
+    }
+   ]
   }
  },
  "structures": {
-  "Rational": "RATIONAL"
+  "Rational": "RATIONAL",
+  "RationalRepl": "RATIONAL_REPL"
  }
 }

@@ -65,8 +65,8 @@ struct
         failBio (BioError.LimitExceeded, "SIZE_EXCEEDED", "allocation exceeds maximum vector size", lineOpt)
     | Overflow =>
         failBio (BioError.Coordinate, "OVERFLOW", "integer overflow in MSA operation", lineOpt)
-    | LinAlg.DimensionMismatch msg =>
-        failBio (BioError.InvalidArgument, "DIMENSION_MISMATCH", msg, lineOpt)
+    | TensorError.TensorError {message, ...} =>
+        failBio (BioError.InvalidArgument, "TENSOR_ERROR", message, lineOpt)
     | _ =>
         failBio (BioError.Format, "INTERNAL_ERROR", "unexpected error in BioMsa", lineOpt)
 
@@ -358,7 +358,7 @@ struct
       BioSeq.fromString (#alphabet m) (CharBuf.toString buf)
     end
 
-  fun pairwiseIdentityMatrix (m : msa) : LinAlg.mat =
+  fun pairwiseIdentityMatrix (m : msa) : Tensor.f64 =
     let
       val n = Vector.length (#rows m)
       val w = #width m
@@ -390,7 +390,7 @@ struct
             scan (0, 0, 0)
           end
     in
-      LinAlg.tabulate (n, n, identity)
+      Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => identity (i, j) | _ => 0.0)
     end
 
   (* ---- Parsing Helpers ---- *)

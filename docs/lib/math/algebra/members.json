@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ABELIAN_GROUP": {
-   "doc": "Finite abelian groups (elementary divisors, subgroup lattice enumeration,\ncharacter duality) and finite permutations (`Perm`).\n\n**Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,\n`chargalois`, `charker`, `charmul`, `charorder`, `charpow`, `numtoperm`,\n`permtonum`, `permcycles`, `permorder`, `permsign`; SageMath\n`AdditiveAbelianGroup`, `Permutation`.\n\n",
+   "doc": "Finite abelian groups (elementary divisors, subgroup lattice enumeration,\nand character duality).\n\n**Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,\n`chargalois`, `charker`, `charmul`, `charorder`, `charpow`; SageMath\n`AdditiveAbelianGroup`.\n\n",
    "page": "sig/ABELIAN_GROUP.md",
    "members": [
     {
@@ -662,6 +662,82 @@
     }
    ]
   },
+  "MATH_ALGEBRA_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`Zn.ring`, `Zn.elem`, `FiniteField.field`, and `FiniteField.elt`.\n\nWhen `lib/math/algebra` is loaded in `rune-repl` via `--library math/algebra`\nor `:load math/algebra`, `MathAlgebraRepl` automatically installs custom\npretty-printers for modular integer rings and finite fields. In batch programs\ncompiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** PARI/GP `t_INTMOD` / `t_FFELT` output; SageMath `IntegerMod`\nand `FiniteField` display.\n\n",
+   "page": "sig/MATH_ALGEBRA_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  varName : string,\n  showModWrapper : bool\n}",
+     "doc": "Formatting options controlling REPL display of `Zn` and `FiniteField` values.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default algebra REPL print options (`varName = \"a\"`, `showModWrapper = false`).\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL algebra print options.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyZnRing",
+     "spec": "val prettyZnRing : int -> unit -> Zn.ring -> Compiler.pretty",
+     "doc": "`prettyZnRing depth args r` formats `Zn.ring` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-prettyznring"
+    },
+    {
+     "kind": "val",
+     "name": "prettyZnElem",
+     "spec": "val prettyZnElem : int -> unit -> Zn.elem -> Compiler.pretty",
+     "doc": "`prettyZnElem depth args x` formats `Zn.elem` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-prettyznelem"
+    },
+    {
+     "kind": "val",
+     "name": "prettyFiniteField",
+     "spec": "val prettyFiniteField : int -> unit -> FiniteField.field -> Compiler.pretty",
+     "doc": "`prettyFiniteField depth args f` formats `FiniteField.field` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-prettyfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "prettyFiniteFieldElt",
+     "spec": "val prettyFiniteFieldElt : int -> unit -> FiniteField.elt -> Compiler.pretty",
+     "doc": "`prettyFiniteFieldElt depth args x` formats `FiniteField.elt` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-prettyfinitefieldelt"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all `Compiler.addPrettyPrinter` hooks for `lib/math/algebra`.\n\n",
+     "page": "sig/MATH_ALGEBRA_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "MATH_BITS": {
    "doc": "Exact integer bit, radix-digit, shift, valuation, and integer-root\noperations over Rune's GMP-backed `IntInf.int`.\n\n**Equivalents** PARI/GP `binary`, `digits`, `fromdigits`, `bitand`, `bitor`,\n`bitxor`, `bitneg`, `bitnegimply`, `bittest`, `bitset`, `bitclear`,\n`bitflip`, `hammingweight`, `sumdigits`, `shift`, `shiftmul`, `valuation`,\n`logint`, `sqrtint`, `sqrtnint`, `issquare`, `ispower`, `ispolygonal`,\n`exponent`.\n\n",
    "page": "sig/MATH_BITS.md",
@@ -874,82 +950,6 @@
      "spec": "val checkDataBytes : t * string * int -> unit",
      "doc": "`checkDataBytes (b, oper, n)` raises `MathError.Error` if `n > #maxDataBytes b`.\n\n**Raises** `MathError.Error` when a data file exceeds `#maxDataBytes b`.\n\n",
      "page": "sig/MATH_BUDGET.md#val-checkdatabytes"
-    }
-   ]
-  },
-  "MATH_DATA": {
-   "doc": "Bounded pure-SML reader for PARI/GP external mathematical data packages\n(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`).\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`.\n\n",
-   "page": "sig/MATH_DATA.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "datum",
-     "spec": "datatype datum =\n    DInt of IntInf.int\n  | DRat of Rational.t\n  | DStr of string\n  | DVec of datum vector\n  | DVecSmall of int vector\n  | DVar of string\n  | DAdd of datum * datum\n  | DSub of datum * datum\n  | DMul of datum * datum\n  | DPow of datum * int\n  | DNeg of datum",
-     "doc": "Minimal AST for plain-text GP literal expressions used across PARI's data packages.\n\n",
-     "page": "sig/MATH_DATA.md#type-datum"
-    },
-    {
-     "kind": "datatype",
-     "name": "package",
-     "spec": "datatype package =\n    EllData\n  | SeaData\n  | GalData\n  | GalPol\n  | NfListData\n  | NfTables",
-     "doc": "Named PARI external dataset packages.\n\n",
-     "page": "sig/MATH_DATA.md#type-package"
-    },
-    {
-     "kind": "type",
-     "name": "config",
-     "spec": "type config = {\n  dataDir : string option,\n  budget : MathBudget.t\n}",
-     "doc": "Data-directory configuration passed explicitly to database-backed queries.\n\n",
-     "page": "sig/MATH_DATA.md#type-config"
-    },
-    {
-     "kind": "val",
-     "name": "defaultConfig",
-     "spec": "val defaultConfig : config",
-     "doc": "Default configuration checking `RUNE_MATH_DATA` and `PARI_DATADIR` when `dataDir = NONE`.\n\n",
-     "page": "sig/MATH_DATA.md#val-defaultconfig"
-    },
-    {
-     "kind": "val",
-     "name": "resolveDataDir",
-     "spec": "val resolveDataDir : config -> string option",
-     "doc": "`resolveDataDir cfg` resolves the active data root directory, or `NONE` if unavailable.\n\n",
-     "page": "sig/MATH_DATA.md#val-resolvedatadir"
-    },
-    {
-     "kind": "val",
-     "name": "packageName",
-     "spec": "val packageName : package -> string",
-     "doc": "`packageName pkg` returns the PARI subdirectory name (`\"elldata\"`, `\"seadata\"`, etc.).\n\n",
-     "page": "sig/MATH_DATA.md#val-packagename"
-    },
-    {
-     "kind": "val",
-     "name": "hasPackage",
-     "spec": "val hasPackage : config * package -> bool",
-     "doc": "`hasPackage (cfg, pkg)` returns `true` iff the package directory is present and readable.\n\n",
-     "page": "sig/MATH_DATA.md#val-haspackage"
-    },
-    {
-     "kind": "val",
-     "name": "parseDatum",
-     "spec": "val parseDatum : MathBudget.t * string -> datum",
-     "doc": "`parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on syntax or size violation.\n\n",
-     "page": "sig/MATH_DATA.md#val-parsedatum"
-    },
-    {
-     "kind": "val",
-     "name": "loadPackageFile",
-     "spec": "val loadPackageFile : config * package * string -> datum",
-     "doc": "`loadPackageFile (cfg, pkg, relPath)` reads and parses `<dataDir>/<pkg>/<relPath>`.\n\n**Raises** `MathError.Error` with `DataMissing` if absent or `Budget` if oversized.\n\n",
-     "page": "sig/MATH_DATA.md#val-loadpackagefile"
-    },
-    {
-     "kind": "val",
-     "name": "loadPackageLines",
-     "spec": "val loadPackageLines : config * package * string -> datum list",
-     "doc": "`loadPackageLines (cfg, pkg, relPath)` reads non-empty lines from `<dataDir>/<pkg>/<relPath>` as data literals.\n\n**Raises** `MathError.Error` with `DataMissing` or `Budget`.\n\n",
-     "page": "sig/MATH_DATA.md#val-loadpackagelines"
     }
    ]
   },
@@ -1589,9 +1589,9 @@
   "MathAlg.Gf2Field": "FINITE_FIELD",
   "MathAlg.IntRing": "EUCLIDEAN_DOMAIN",
   "MathAlg.RatField": "ORDERED_FIELD",
+  "MathAlgebraRepl": "MATH_ALGEBRA_REPL",
   "MathBits": "MATH_BITS",
   "MathBudget": "MATH_BUDGET",
-  "MathData": "MATH_DATA",
   "MathError": "MATH_ERROR",
   "MathPrimeFieldFn": "FINITE_FIELD",
   "Perm": "PERM",

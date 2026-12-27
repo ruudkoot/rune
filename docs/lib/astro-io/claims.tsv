@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+ASTRO_IO	signature			required	declared	lib/astro/io/astro_io_sig.sml
+ASTRO_VO	signature			required	declared	lib/astro/io/astro_vo_sig.sml
+FITS	signature			required	declared	lib/astro/io/fits_sig.sml
+FITS_ARRAY	signature			required	declared	lib/astro/io/fits_array_sig.sml
+FITS_STREAM	signature			required	declared	lib/astro/io/fits_stream_sig.sml
+FITS_TABLE	signature			required	declared	lib/astro/io/fits_table_sig.sml
+AstroIo	structure	ASTRO_IO		required	claimed	lib/astro/io/astro_io.sml
+AstroVo	structure	ASTRO_VO		required	claimed	lib/astro/io/astro_vo.sml
+Fits	structure	FITS		required	claimed	lib/astro/io/fits.sml
+FitsArray	structure	FITS_ARRAY		required	claimed	lib/astro/io/fits_array.sml
+FitsStream	structure	FITS_STREAM		required	claimed	lib/astro/io/fits_stream.sml
+FitsTable	structure	FITS_TABLE		required	claimed	lib/astro/io/fits_table.sml

@@ -34,7 +34,7 @@ What each means is on [`BIO_MSA`](../sig/BIO_MSA.md); the types are this structu
 | val | [`consensus`](../sig/BIO_MSA.md#val-consensus) | `{gapThreshold : real} -> msa -> BioSeq.seq` |
 | val | [`formatMsa`](../sig/BIO_MSA.md#val-formatmsa) | `format -> msa -> string` |
 | val | [`fromRows`](../sig/BIO_MSA.md#val-fromrows) | `{alphabet : BioSeq.alphabet, meta : stockholm_meta option, rows : row list} -> msa` |
-| val | [`pairwiseIdentityMatrix`](../sig/BIO_MSA.md#val-pairwiseidentitymatrix) | `msa -> LinAlg.mat` |
+| val | [`pairwiseIdentityMatrix`](../sig/BIO_MSA.md#val-pairwiseidentitymatrix) | `msa -> real Tensor.t` |
 | val | [`parse`](../sig/BIO_MSA.md#val-parse) | `{alphabet : BioSeq.alphabet, format : format, limits : {maxAlignmentCells : IntInf.int option, maxAuxTags : int option, maxBgzfDecompressedBytes : IntInf.int option, maxBigWigZoomLevels : int option, maxCramSliceRecords : int option, maxHeaderBytes : IntInf.int option, maxIndexBins : int option, maxLineBytes : int option, maxRecordBytes : IntInf.int option, maxSequenceBytes : IntInf.int option, maxTreeDepth : int option}} -> string -> msa` |
 | val | [`rowCount`](../sig/BIO_MSA.md#val-rowcount) | `msa -> int` |
 | val | [`rows`](../sig/BIO_MSA.md#val-rows) | `msa -> row vector` |

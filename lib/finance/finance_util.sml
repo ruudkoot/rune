@@ -28,7 +28,28 @@ struct
     Real.max (lo, Real.min (hi, x))
 
   fun tryOpt (f : unit -> 'a) : 'a option =
-    SOME (f ()) handle Money.FinanceError _ => NONE
+    SOME (f ()) handle FinanceError.Error _ => NONE
+
+  fun classifyCode (defaultCode : FinanceError.error_code, msg : string) : FinanceError.error_code =
+    if String.isSubstring "exceed" msg orelse String.isSubstring "max" msg then
+      FinanceError.LimitExceeded
+    else if String.isSubstring "converg" msg orelse String.isSubstring "bracket" msg then
+      FinanceError.ConvergenceFailure
+    else if String.isSubstring "precede" msg orelse String.isSubstring "date" msg orelse String.isSubstring "window" msg then
+      FinanceError.InvalidDate
+    else if String.isSubstring "missing" msg orelse String.isSubstring "unknown" msg
+            orelse String.isSubstring "not found" msg orelse String.isSubstring "absent" msg
+            orelse String.isSubstring "no FX" msg orelse String.isSubstring "no discount" msg
+            orelse String.isSubstring "no default" msg then
+      FinanceError.MissingMarketData
+    else if String.isSubstring "unsupported" msg orelse String.isSubstring "incompatible" msg then
+      FinanceError.UnsupportedOperation
+    else if String.isSubstring "currency" msg then
+      FinanceError.InvalidCurrency
+    else if String.isSubstring "non-finite" msg then
+      FinanceError.InvalidAmount
+    else
+      defaultCode
 
   fun listLastOpt [] = NONE
     | listLastOpt [x] = SOME x
@@ -258,7 +279,7 @@ struct
         end
 
   (* Safeguarded Brent root-finder delegating to Optimize.brent and mapping
-     failures into Money.FinanceError with caller context. *)
+     failures into FinanceError.Error with caller context. *)
   fun brentSolve (
       failFn : string -> 'a,
       whereName : string,
@@ -283,7 +304,7 @@ struct
           else f x
         val res =
           Optimize.brent {f = fCached, a = a0, b = b0, tol = tol, maxIter = maxIter}
-          handle Optimize.OptimizationError msg =>
+          handle MathError.Error {msg, ...} =>
             (ignore (failFn (whereName ^ ": " ^ msg));
              {root = a0, value = 0.0, iterations = 0, converged = false})
       in

@@ -12,7 +12,7 @@
    `scipy.signal.group_delay`, `scipy.signal.resample`, `numpy.unwrap`,
    `nitime`, and `librosa.feature`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPECTRAL =
 sig
   (* Output scaling convention for power and cross-spectral density estimates. *)

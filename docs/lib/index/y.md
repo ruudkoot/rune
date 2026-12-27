@@ -1,6 +1,6 @@
 # Index: Y
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tj](ta-tj.md) [tk-to](tk-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
 
 - `YamahaXgSystemOn` (con): [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#con-yamahaxgsystemon) (`midi`)
 - `YAML` (sig): [`yaml`](../yaml/sig/YAML.md)
@@ -51,7 +51,7 @@
 - `yfilesToDiagram` (val): [GRAPH_IO_VIZ](../graphio-viz/sig/GRAPH_IO_VIZ.md#val-yfilestodiagram) (`graphio/viz`)
 - `yFromLParam` (val): [WIN32_VALUES](../ffi/win32/common/sig/WIN32_VALUES.md#val-yfromlparam) (`ffi/win32/common`)
 - `YFX` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-yfx) (`language/prolog`)
-- `Yiddish` (con): [STEMMER](../nlp/sig/STEMMER.md#con-yiddish) (`nlp`)
+- `Yiddish` (con): [STEMMER](../nlp-morph/sig/STEMMER.md#con-yiddish) (`nlp/morph`)
 - `yield` (val): [FIBER](../basis/sig/FIBER.md#val-yield) (`basis`)
 - `YIELD_CURVE` (sig): [`finance`](../finance/sig/YIELD_CURVE.md)
 - `YieldCurve` (str): [`finance`](../finance/str/YieldCurve.md)

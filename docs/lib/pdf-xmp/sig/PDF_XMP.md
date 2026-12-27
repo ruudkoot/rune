@@ -1,6 +1,6 @@
 # signature PDF_XMP
 
-[lib/pdf/xmp](../README.md) &rsaquo; Graphics &rsaquo; **PDF_XMP**
+[PDF XMP Metadata](../README.md) &rsaquo; Graphics &rsaquo; **PDF_XMP**
 
 |  |  |
 | --- | --- |

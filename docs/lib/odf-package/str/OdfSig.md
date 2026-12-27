@@ -1,6 +1,6 @@
 # structure OdfSig
 
-[lib/odf/package](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **OdfSig**
+[OpenDocument Format Packaging](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **OdfSig**
 
 |  |  |
 | --- | --- |

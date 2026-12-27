@@ -34,19 +34,19 @@ sig
                    {minX = 8.0, minY = y, maxX = w - 8.0, maxY = y + rowH - 4.0},
                    3.0, 3.0),
                  rule = Draw.NonZero,
-                 fill = Draw.Solid (#surface (#viz th)),
+                 fill = Draw.Solid (#surface (#base th)),
                  style = {widthPt = 0.7, cap = DrawPath.CapButt, join = DrawPath.JoinRound, dash = [], dashOffset = 0.0},
-                 stroke = Draw.Solid (#borderColor (#viz th))
+                 stroke = Draw.Solid (#borderColor (#base th))
                }
                val para = FontLayout.layoutParagraph {
-                 book = book, typeface = #typeface (#viz th), sizePt = 9.0,
+                 book = book, typeface = #typeface (#base th), sizePt = 9.0,
                  maxWidthPt = NONE, lineHeightFactor = 1.15, baseDir = FontBidi.DirLtr,
                  wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true
                } label
                val lbl = Draw.Paragraph {
                  origin = Geom2d.pt (16.0, y + 5.0),
                  paragraph = para,
-                 paint = Draw.Solid (#foreground (#viz th))
+                 paint = Draw.Solid (#foreground (#base th))
                }
                val cols = [
                  #surfaceColor th, #wireColor th, #boundaryColor th,
@@ -61,7 +61,7 @@ sig
                      rule = Draw.NonZero,
                      fill = Draw.Solid (List.nth (cols, k)),
                      style = {widthPt = 0.5, cap = DrawPath.CapButt, join = DrawPath.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-                     stroke = Draw.Solid (#borderColor (#viz th))
+                     stroke = Draw.Solid (#borderColor (#base th))
                    }
                  end)
              in
@@ -77,7 +77,7 @@ sig
          end *)
   type t = {
     name : string,
-    viz : VizTheme.t,
+    base : VizTheme.t,
     surfaceColor : Color.t,
     wireColor : Color.t,
     wireWidthPt : real,
@@ -97,17 +97,17 @@ sig
 
   (* Clean neutral studio lighting over white paper for publication figures.
 
-     Example: `#name studio = "studio" andalso Color.luminance (#background (#viz studio)) > 0.9` *)
+     Example: `#name studio = "studio" andalso Color.luminance (#background (#base studio)) > 0.9` *)
   val studio : t
 
   (* Technical CAD blueprint aesthetic with crisp white lines on deep Prussian blue.
 
-     Example: `#name blueprint = "blueprint" andalso Color.luminance (#background (#viz blueprint)) < 0.1` *)
+     Example: `#name blueprint = "blueprint" andalso Color.luminance (#background (#base blueprint)) < 0.1` *)
   val blueprint : t
 
   (* Warm terracotta clay shading emphasizing curvature and silhouette flow.
 
-     Example: `#name clay = "clay" andalso Color.luminance (#background (#viz clay)) > 0.9` *)
+     Example: `#name clay = "clay" andalso Color.luminance (#background (#base clay)) > 0.9` *)
   val clay : t
 
   (* Engineering shaded-with-edges CAD theme using cool steel blue and crisp dark wireframes.
@@ -117,11 +117,16 @@ sig
 
   (* High-contrast dark-background diagnostic inspection theme with bright magenta/cyan highlights.
 
-     Example: `#name darkInspect = "darkInspect" andalso Color.luminance (#background (#viz darkInspect)) < 0.1` *)
+     Example: `#name darkInspect = "darkInspect" andalso Color.luminance (#background (#base darkInspect)) < 0.1` *)
   val darkInspect : t
 
   (* Monochrome ink-on-paper vector wireframe theme suited to LaTeX/PDF publication diagrams.
 
      Example: `#name wireframePaper = "wireframePaper" andalso #ambient wireframePaper > 0.0` *)
   val wireframePaper : t
+
+  (* `withBase viz theme` returns `theme` with its underlying `VizTheme.t` replaced by `viz`.
+
+     Example: `#name (#base (withBase VizTheme.dark studio)) = "dark"` *)
+  val withBase : VizTheme.t -> t -> t
 end

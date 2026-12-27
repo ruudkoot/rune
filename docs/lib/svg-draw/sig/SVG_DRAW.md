@@ -1,6 +1,6 @@
 # signature SVG_DRAW
 
-[lib/svg/draw](../README.md) &rsaquo; Graphics &rsaquo; **SVG_DRAW**
+[SVG Drawing and Rasterization](../README.md) &rsaquo; Graphics &rsaquo; **SVG_DRAW**
 
 |  |  |
 | --- | --- |

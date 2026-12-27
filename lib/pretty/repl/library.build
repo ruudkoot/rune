@@ -1,0 +1,7 @@
+(* REPL pretty-printing bridge converting Pretty.doc values into Compiler.pretty trees. *)
+requires unicode pretty end
+exports (signature PRETTY_REPL, structure PrettyRepl)
+annotate "demand" in
+  pretty_repl_sig.sml
+  pretty_repl.sml
+end

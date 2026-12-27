@@ -1,0 +1,22 @@
+(* Pure Standard ML '97 subword tokenizers (BPE, WordPiece, HuggingFace
+   tokenizer.json, SentencePiece, Tiktoken, and streaming UTF-8 decode)
+   extracted from `lib/nlp` (docs/plans/lib/lib-refactor4.md D8, M8).
+   Rune-only (AGENTS.md). *)
+requires
+  collections unicode encoding binary random regex json io protobuf nlp
+end
+exports (
+  signature BPE_TOKENIZER,    structure BpeTokenizer,
+  signature TOKENIZER,        structure Tokenizer,
+  signature SENTENCE_PIECE,   structure SentencePiece,
+  signature TIKTOKEN,         structure Tiktoken,
+  signature TOKENIZER_STREAM, structure TokenizerStream
+)
+annotate "demand" in
+  tokenizer_util.sml
+  bpe_tokenizer_sig.sml  bpe_tokenizer.sml
+  tokenizer_sig.sml      tokenizer.sml
+  sentence_piece_sig.sml sentence_piece.sml
+  tiktoken_sig.sml       tiktoken.sml
+  tokenizer_stream_sig.sml tokenizer_stream.sml
+end

@@ -1,13 +1,12 @@
 (* Pure-SML ONNX protobuf wire codec, bomb-bounded model reader/writer/inspector,
    static shape inference and graph optimization passes, ~140-op inference
    executor, and Rune-to-ONNX symbolic tracer/exporter (docs/plans/lib/nn.md). *)
-requires binary collections io math/float tensor nn end
+requires binary collections io math/float protobuf tensor nn end
 exports (signature ONNX, structure Onnx,
          signature ONNX_OPT, structure OnnxOpt,
          signature ONNX_RUNTIME, structure OnnxRuntime,
          signature ONNX_EXPORT, structure OnnxExport)
 annotate "demand" in
-  nn_proto_wire.sml
   onnx_sig.sml
   onnx.sml
   onnx_opt_sig.sml

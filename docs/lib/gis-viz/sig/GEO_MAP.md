@@ -46,14 +46,7 @@ sig
     <a href="#fld-padding.bottom">bottom</a> : real,
     <a href="#fld-padding.left">left</a> : real
   }
-  datatype <a href="#type-legend_pos">legend_pos</a> =
-      <a href="#con-legendauto">LegendAuto</a>
-    | <a href="#con-legendtopright">LegendTopRight</a>
-    | <a href="#con-legendtopleft">LegendTopLeft</a>
-    | <a href="#con-legendbottomright">LegendBottomRight</a>
-    | <a href="#con-legendbottomleft">LegendBottomLeft</a>
-    | <a href="#con-legendoutsideright">LegendOutsideRight</a>
-    | <a href="#con-legendnone">LegendNone</a>
+  datatype <a href="#type-legend_pos">legend_pos</a> = datatype VizText.legend_pos
   datatype <a href="#type-scale_units">scale_units</a> =
       <a href="#con-metric">Metric</a>
     | <a href="#con-imperial">Imperial</a>
@@ -364,27 +357,10 @@ Outer canvas margin padding in typographic points.
 ### <a name="type-legend_pos"></a>`legend_pos`
 
 ```sml
-datatype legend_pos =
-    LegendAuto
-  | LegendTopRight
-  | LegendTopLeft
-  | LegendBottomRight
-  | LegendBottomLeft
-  | LegendOutsideRight
-  | LegendNone
+datatype legend_pos = datatype VizText.legend_pos
 ```
 
-Placement of auto-generated and custom map legends relative to the map viewport.
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-legendauto"></a>`LegendAuto` |  | Places legend outside right when space permits or bottom-right otherwise. |
-| <a name="con-legendtopright"></a>`LegendTopRight` |  | Inside upper-right corner of the map viewport. |
-| <a name="con-legendtopleft"></a>`LegendTopLeft` |  | Inside upper-left corner of the map viewport. |
-| <a name="con-legendbottomright"></a>`LegendBottomRight` |  | Inside lower-right corner of the map viewport. |
-| <a name="con-legendbottomleft"></a>`LegendBottomLeft` |  | Inside lower-left corner of the map viewport. |
-| <a name="con-legendoutsideright"></a>`LegendOutsideRight` |  | Reserved margin column to the right of the map viewport. |
-| <a name="con-legendnone"></a>`LegendNone` |  | Suppresses legend rendering. |
+Placement of auto-generated and custom map legends relative to the map viewport (alias of [`VizText.legend_pos`](../../viz/sig/VIZ_TEXT.md#type-legend_pos)).
 
 ### <a name="type-scale_units"></a>`scale_units`
 
@@ -872,7 +848,7 @@ val withSubtitle : string -> map -> map
 val withLegend : legend_pos -> map -> map
 ```
 
-`withLegend pos m` configures legend placement ([`LegendAuto`](#con-legendauto), [`LegendNone`](#con-legendnone), etc.) on `m`.
+`withLegend pos m` configures legend placement (`LegendAuto`, `LegendNone`, etc.) on `m`.
 
 **Example** `let val sc = GeoMap.toDraw (GeoMap.withLegend GeoMap.LegendNone GeoMap.empty) in #widthPt sc > 0.0 end`
 

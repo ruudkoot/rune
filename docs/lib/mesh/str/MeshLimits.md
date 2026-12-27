@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MESH_LIMITS`](../sig/MESH_LIMITS.md) |
 | Status | required |
-| Members | 14 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/mesh/mesh\_limits.sml](../../../../lib/mesh/mesh_limits.sml) |
 
@@ -22,10 +22,7 @@ What each means is on [`MESH_LIMITS`](../sig/MESH_LIMITS.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`limits`](../sig/MESH_LIMITS.md#type-limits) | `{maxAttributes : int, maxBufferBytes : IntInf.int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxDecompressedBytes : IntInf.int, maxDracoSymbols : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTextureBytes : IntInf.int, maxTriangles : int, maxVertices : int, maxVoxelCells : int, maxZipEntries : int}` |
-| val | [`checkBufferBytes`](../sig/MESH_LIMITS.md#val-checkbufferbytes) | `limits * IntInf.int -> unit` |
-| val | [`checkDecompressedBytes`](../sig/MESH_LIMITS.md#val-checkdecompressedbytes) | `limits * IntInf.int -> unit` |
-| val | [`checkDracoSymbols`](../sig/MESH_LIMITS.md#val-checkdracosymbols) | `limits * int -> unit` |
+| type | [`limits`](../sig/MESH_LIMITS.md#type-limits) | `{maxAttributes : int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTriangles : int, maxVertices : int, maxVoxelCells : int}` |
 | val | [`checkPolygonArity`](../sig/MESH_LIMITS.md#val-checkpolygonarity) | `limits * int -> unit` |
 | val | [`checkPolygons`](../sig/MESH_LIMITS.md#val-checkpolygons) | `limits * int -> unit` |
 | val | [`checkSceneDepth`](../sig/MESH_LIMITS.md#val-checkscenedepth) | `limits * int -> unit` |
@@ -36,6 +33,7 @@ What each means is on [`MESH_LIMITS`](../sig/MESH_LIMITS.md); the types are this
 | val | [`permissive`](../sig/MESH_LIMITS.md#val-permissive) | `limits` |
 | val | [`strict`](../sig/MESH_LIMITS.md#val-strict) | `limits` |
 | val | [`unlimited`](../sig/MESH_LIMITS.md#val-unlimited) | `limits` |
+| val | [`validate`](../sig/MESH_LIMITS.md#val-validate) | `limits -> unit` |
 
 ---
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/chem\_standardize\_sig.sml](../../../../lib/chem/chem_standardize_sig.sml) |
 
@@ -41,8 +41,10 @@ sig
   val <a href="#val-canonicaltautomer">canonicalTautomer</a> : ChemMol.t -&gt; ChemMol.t
   val <a href="#val-murckoscaffold">murckoScaffold</a> : ChemMol.t -&gt; ChemMol.t
   val <a href="#val-murckogeneric">murckoGeneric</a> : ChemMol.t -&gt; ChemMol.t
-  val <a href="#val-bricsdecompose">bricsDecompose</a> : ChemMol.t -&gt; string list
-  val <a href="#val-recapdecompose">recapDecompose</a> : ChemMol.t -&gt; string list
+  val <a href="#val-bricsfragments">bricsFragments</a> : ChemMol.t -&gt; ChemMol.t list
+  val <a href="#val-recapfragments">recapFragments</a> : ChemMol.t -&gt; ChemMol.t list
+  val <a href="#val-bricsdecomposewith">bricsDecomposeWith</a> : (ChemMol.t -&gt; string) -&gt; ChemMol.t -&gt; string list
+  val <a href="#val-recapdecomposewith">recapDecomposeWith</a> : (ChemMol.t -&gt; string) -&gt; ChemMol.t -&gt; string list
 end
 </pre>
 
@@ -54,9 +56,9 @@ val largestFragment : ChemMol.t -> ChemMol.t
 
 `largestFragment mol` returns the connected component of `mol` with the most heavy atoms.
 
-Ties are broken by total atom count, bond count, and canonical SMILES order. Returns [`ChemMol.empty`](../sig/CHEM_MOL.md#val-empty) when `mol` is empty.
+Ties are broken by total atom count, bond count, and canonical graph key order. Returns [`ChemMol.empty`](../sig/CHEM_MOL.md#val-empty) when `mol` is empty.
 
-**Example** `ChemSmiles.toCanonicalSmiles (largestFragment (ChemSmiles.parse "CCO.O")) = "CCO"`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val o8 = {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val _ = ChemMol.Builder.addAtom (b, o8) in ChemMol.atomCount (largestFragment (ChemMol.Builder.freeze b)) = 2 end`
 
 ### <a name="val-stripsalts"></a>`stripSalts`
 
@@ -68,7 +70,7 @@ val stripSalts : ChemMol.t -> ChemMol.t
 
 Falls back to the largest organic fragment (or largest fragment overall) if all fragments match the built-in salt/solvent filter.
 
-**Example** `ChemSmiles.toCanonicalSmiles (stripSalts (ChemSmiles.parse "c1ccccc1.[Na+].[Cl-]")) = "c1ccccc1"`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val na = {atomicNum = 11, formalCharge = 1, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val _ = ChemMol.Builder.addAtom (b, na) in ChemMol.atomCount (stripSalts (ChemMol.Builder.freeze b)) = 2 end`
 
 ### <a name="val-uncharge"></a>`uncharge`
 
@@ -80,7 +82,7 @@ val uncharge : ChemMol.t -> ChemMol.t
 
 Preserves quaternary ammonium ions, zwitterionic nitro/sulfoxide/N-oxide/azide groups, and overall-neutral betaine counter-charges.
 
-**Example** `ChemSmiles.toCanonicalSmiles (uncharge (ChemSmiles.parse "CC(=O)[O-]")) = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CC(=O)O")`
+**Example** `let val b = ChemMol.Builder.new () val oNeg = {atomicNum = 8, formalCharge = ~1, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = ChemMol.Builder.addAtom (b, oNeg) in #formalCharge (ChemMol.atom (uncharge (ChemMol.Builder.freeze b), 0)) = 0 end`
 
 ### <a name="val-normalize"></a>`normalize`
 
@@ -94,7 +96,7 @@ Normalizes pentavalent nitro (`N(=O)=O` \-\> `[N+](=O)[O-]`), N-oxides, azides, 
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if post-normalization sanitization fails.
 
-**Example** `ChemSmiles.toCanonicalSmiles (normalize (ChemSmiles.parseUnsanitized ChemLimits.defaults "CN(=O)=O")) = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "C[N+](=O)[O-]")`
+**Example** `ChemMol.atomCount (normalize ChemMol.empty) = 0`
 
 ### <a name="val-reionize"></a>`reionize`
 
@@ -106,7 +108,7 @@ val reionize : ChemMol.t -> ChemMol.t
 
 Ranks acid families (sulfonic \> phosphoric \> sulfinic \> carboxylic \> tetrazole \> sulfonamide \> thiol \> phenol \> alcohol \> amine) while conserving net formal charge.
 
-**Example** `ChemSmiles.toCanonicalSmiles (reionize (ChemSmiles.parse "O=C(O)c1ccc([O-])cc1")) = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "O=C([O-])c1ccc(O)cc1")`
+**Example** `ChemMol.atomCount (reionize ChemMol.empty) = 0`
 
 ### <a name="val-disconnectmetals"></a>`disconnectMetals`
 
@@ -118,7 +120,7 @@ val disconnectMetals : ChemMol.t -> ChemMol.t
 
 Transfers bonding electrons to non-metal ligands (`M` gains `+order`, ligand gains `-order`), leaving dative and metal-metal bonds intact without raising valence errors.
 
-**Example** `ChemSmiles.toCanonicalSmiles (disconnectMetals (ChemSmiles.parseUnsanitized ChemLimits.defaults "[Na]OC(=O)C")) = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CC(=O)[O-].[Na+]")`
+**Example** `let val b = ChemMol.Builder.new () val na = {atomicNum = 11, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val cl = {atomicNum = 17, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, na) val i1 = ChemMol.Builder.addAtom (b, cl) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) in ChemMol.bondCount (disconnectMetals (ChemMol.Builder.freeze b)) = 0 end`
 
 ### <a name="val-standardize"></a>`standardize`
 
@@ -130,7 +132,7 @@ val standardize : ChemMol.t -> ChemMol.t
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if final sanitization fails.
 
-**Example** `ChemSmiles.toCanonicalSmiles (standardize (ChemSmiles.parseUnsanitized ChemLimits.defaults "[Na]OC(=O)c1ccc(N(=O)=O)cc1.O")) = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "O=C(O)c1ccc([N+](=O)[O-])cc1")`
+**Example** `ChemMol.atomCount (standardize ChemMol.empty) = 0`
 
 ### <a name="val-enumeratetautomers"></a>`enumerateTautomers`
 
@@ -140,11 +142,11 @@ val enumerateTautomers : {maxTautomers : int} -> ChemMol.t -> ChemMol.t list
 
 `enumerateTautomers {maxTautomers} mol` enumerates prototropic tautomers of `mol` up to `maxTautomers`.
 
-Covers 1,3/1,5/1,7/1,9 keto-enol, imine-enamine, lactam-lactim, and pyrazole/imidazole/triazole/purine annular shifts, deduplicated by canonical SMILES.
+Covers 1,3/1,5/1,7/1,9 keto-enol, imine-enamine, lactam-lactim, and pyrazole/imidazole/triazole/purine annular shifts, deduplicated by canonical graph key.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if `maxTautomers < 1`, or on invalid sanitization.
 
-**Example** `length (enumerateTautomers {maxTautomers = 16} (ChemSmiles.parse "CC(=O)C")) >= 2`
+**Example** `length (enumerateTautomers {maxTautomers = 16} ChemMol.empty) = 1`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -158,9 +160,9 @@ val canonicalTautomer : ChemMol.t -> ChemMol.t
 
 `canonicalTautomer mol` returns the highest-scoring canonical tautomer of `mol`.
 
-Scores enumerated tautomers by aromatic ring count, carbonyl/thiocarbonyl/oxime/amide preferences, and canonical SMILES tie-breaking.
+Scores enumerated tautomers by aromatic ring count, carbonyl/thiocarbonyl/oxime/amide preferences, and canonical graph tie-breaking.
 
-**Example** `ChemSmiles.toCanonicalSmiles (canonicalTautomer (ChemSmiles.parse "Oc1ccccn1")) = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "O=c1cccc[nH]1")`
+**Example** `ChemMol.atomCount (canonicalTautomer ChemMol.empty) = 0`
 
 ### <a name="val-murckoscaffold"></a>`murckoScaffold`
 
@@ -172,7 +174,7 @@ val murckoScaffold : ChemMol.t -> ChemMol.t
 
 Iteratively prunes terminal degree-1 acyclic side chains while preserving exocyclic `=O`, `=S`, and `=N` groups attached directly to rings or linkers.
 
-**Example** `ChemSmiles.toCanonicalSmiles (murckoScaffold (ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O")) = "c1ccccc1"`
+**Example** `ChemMol.atomCount (murckoScaffold ChemMol.empty) = 0`
 
 ### <a name="val-murckogeneric"></a>`murckoGeneric`
 
@@ -182,35 +184,55 @@ val murckoGeneric : ChemMol.t -> ChemMol.t
 
 `murckoGeneric mol` converts all atoms of `murckoScaffold mol` to `C` and all bonds to `Single`.
 
-**Example** `ChemSmiles.toCanonicalSmiles (murckoGeneric (ChemSmiles.parse "Cc1cccnc1")) = "C1CCCCC1"`
+**Example** `ChemMol.atomCount (murckoGeneric ChemMol.empty) = 0`
 
-### <a name="val-bricsdecompose"></a>`bricsDecompose`
-
-```sml
-val bricsDecompose : ChemMol.t -> string list
-```
-
-`bricsDecompose mol` fragments `mol` using Degen et al. (2008) 16 BRICS bond-cleavage rules.
-
-Returns sorted unique canonical SMILES fragments with `[n*]` attachment dummy atoms.
-
-**Example** `bricsDecompose (ChemSmiles.parse "CC(=O)OCC") = ["[1*]C(C)=O", "[3*]O[3*]", "[4*]CC"]`
-
-### <a name="val-recapdecompose"></a>`recapDecompose`
+### <a name="val-bricsfragments"></a>`bricsFragments`
 
 ```sml
-val recapDecompose : ChemMol.t -> string list
+val bricsFragments : ChemMol.t -> ChemMol.t list
 ```
 
-`recapDecompose mol` fragments `mol` using Lewell et al. (1998) 11 RECAP bond-cleavage rules.
+`bricsFragments mol` fragments `mol` using Degen et al. (2008) 16 BRICS bond-cleavage rules.
 
-Returns sorted unique canonical SMILES fragments with `*` attachment dummy atoms.
+Returns sanitized fragment molecules containing `[n*]` attachment dummy atoms (encoded as dummy atom `atomicNum = 0` with `isotope = SOME n`).
 
-**Example** `recapDecompose (ChemSmiles.parse "CC(=O)OCC") = ["*C(C)=O", "*CC", "*O*"]`
+**Example** `List.null (bricsFragments ChemMol.empty)`
+
+### <a name="val-recapfragments"></a>`recapFragments`
+
+```sml
+val recapFragments : ChemMol.t -> ChemMol.t list
+```
+
+`recapFragments mol` fragments `mol` using Lewell et al. (1998) 11 RECAP bond-cleavage rules.
+
+Returns sanitized fragment molecules containing `*` attachment dummy atoms (`atomicNum = 0`).
+
+**Example** `List.null (recapFragments ChemMol.empty)`
+
+### <a name="val-bricsdecomposewith"></a>`bricsDecomposeWith`
+
+```sml
+val bricsDecomposeWith : (ChemMol.t -> string) -> ChemMol.t -> string list
+```
+
+`bricsDecomposeWith fmt mol` fragments `mol` via BRICS rules and formats, deduplicates, and sorts fragments using `fmt`.
+
+**Example** `List.null (bricsDecomposeWith (fn _ => "") ChemMol.empty)`
+
+### <a name="val-recapdecomposewith"></a>`recapDecomposeWith`
+
+```sml
+val recapDecomposeWith : (ChemMol.t -> string) -> ChemMol.t -> string list
+```
+
+`recapDecomposeWith fmt mol` fragments `mol` via RECAP rules and formats, deduplicates, and sorts fragments using `fmt`.
+
+**Example** `List.null (recapDecomposeWith (fn _ => "") ChemMol.empty)`
 
 ## See also
 
-[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_SMILES`](../sig/CHEM_SMILES.md), [`CHEM_SMARTS`](../sig/CHEM_SMARTS.md)
+[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_SMARTS`](../sig/CHEM_SMARTS.md)
 
 ---
 

@@ -1,2 +1,2 @@
-libraries random tensor math/float math/stats ml end
+libraries random tensor math/float stats/core ml end
 files gp_bayes_hpo.sml end

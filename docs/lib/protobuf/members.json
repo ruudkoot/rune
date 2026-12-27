@@ -1,0 +1,377 @@
+{
+ "signatures": {
+  "PROTO_WIRE": {
+   "doc": "Bounded pure-SML Protobuf v2/v3 wire-format codec supporting in-memory\nslices, O(1)-memory `ByteSource` streaming, ZigZag signed integers, packed\nrepeated fields, 31-bit-safe `IntInf.int` tags/lengths, and wire encoding.\n\n**Equivalents** Google `protobuf` wire format (`CodedInputStream`/`CodedOutputStream`);\nRust `prost::encoding`; Go `google.golang.org/protobuf/encoding/protowire`.\n\n",
+   "page": "sig/PROTO_WIRE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "wire_type",
+     "spec": "datatype wire_type =\n    Varint\n  | Fixed64\n  | Bytes\n  | StartGroup\n  | EndGroup\n  | Fixed32",
+     "doc": "Protobuf wire-type discriminant (`0`..`5`).\n\n",
+     "page": "sig/PROTO_WIRE.md#type-wire_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidVarint\n  | InvalidTag\n  | InvalidWireType\n  | TruncatedInput\n  | TrailingBytes\n  | IntRangeOverflow\n  | UnsupportedGroup\n  | LimitExceeded",
+     "doc": "Structured diagnostic classification for Protobuf wire decoding and limits.\n\n",
+     "page": "sig/PROTO_WIRE.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `Error`.\n\n",
+     "page": "sig/PROTO_WIRE.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on malformed Protobuf wire data or exceeded limits.\n\n",
+     "page": "sig/PROTO_WIRE.md#exn-error"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxBytes : IntInf.int,\n  maxDepth : int,\n  maxFieldBytes : IntInf.int,\n  maxRepeated : int,\n  allowGroups : bool\n}",
+     "doc": "Resource ceilings protecting decoders against nesting and pre-allocation bombs.\n\n",
+     "page": "sig/PROTO_WIRE.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default workstation resource limits (`allowGroups = false`).\n\n",
+     "page": "sig/PROTO_WIRE.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Tight resource limits proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "validateLimits",
+     "spec": "val validateLimits : limits -> unit",
+     "doc": "`validateLimits lim` raises `Error` if any cap in `lim` is non-positive.\n\n**Raises** `Error` with `LimitExceeded` if any numeric cap is `<= 0`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-validatelimits"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString c` returns the canonical ASCII name of error code `c`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "zigzagEncode",
+     "spec": "val zigzagEncode : IntInf.int -> IntInf.int",
+     "doc": "`zigzagEncode n` encodes signed integer `n` using Protobuf ZigZag mapping.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-zigzagencode"
+    },
+    {
+     "kind": "val",
+     "name": "zigzagDecode",
+     "spec": "val zigzagDecode : IntInf.int -> IntInf.int",
+     "doc": "`zigzagDecode u` decodes unsigned ZigZag integer `u` to a signed integer.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-zigzagdecode"
+    },
+    {
+     "kind": "type",
+     "name": "cursor",
+     "spec": "type cursor",
+     "doc": "Immutable cursor over a bounded byte slice.\n\n",
+     "page": "sig/PROTO_WIRE.md#type-cursor"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : limits -> Word8Vector.vector -> cursor",
+     "doc": "`fromVector lim v` constructs a bounded cursor over `v` enforcing `lim`.\n\n**Raises** `Error` with `LimitExceeded` if `Word8Vector.length v > #maxBytes lim`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "fromSlice",
+     "spec": "val fromSlice : limits -> Word8VectorSlice.slice -> cursor",
+     "doc": "`fromSlice lim sl` constructs a bounded cursor over `sl` enforcing `lim`.\n\n**Raises** `Error` with `LimitExceeded` if `Word8VectorSlice.length sl > #maxBytes lim`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-fromslice"
+    },
+    {
+     "kind": "val",
+     "name": "remaining",
+     "spec": "val remaining : cursor -> int",
+     "doc": "`remaining c` returns the number of unread bytes in `c`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-remaining"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : cursor -> bool",
+     "doc": "`isEmpty c` returns `true` iff `remaining c = 0`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "readTag",
+     "spec": "val readTag : limits -> cursor -> (IntInf.int * wire_type * cursor) option",
+     "doc": "`readTag lim c` reads the next `(fieldNumber, wireType)` tag using 31-bit-safe `IntInf.int` field numbers, or `NONE` at end-of-cursor.\n\n**Raises** `Error` on malformed tag, unsupported group, or invalid wire type.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readtag"
+    },
+    {
+     "kind": "val",
+     "name": "readVarint",
+     "spec": "val readVarint : cursor -> IntInf.int * cursor",
+     "doc": "`readVarint c` reads an unsigned 64-bit base-128 varint (at most 10 bytes).\n\n**Raises** `Error` with `InvalidVarint` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readvarint"
+    },
+    {
+     "kind": "val",
+     "name": "readSigned64",
+     "spec": "val readSigned64 : cursor -> IntInf.int * cursor",
+     "doc": "`readSigned64 c` reads a two's-complement 64-bit varint (`int64`).\n\n**Raises** `Error` with `InvalidVarint` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readsigned64"
+    },
+    {
+     "kind": "val",
+     "name": "readSint64",
+     "spec": "val readSint64 : cursor -> IntInf.int * cursor",
+     "doc": "`readSint64 c` reads a ZigZag-encoded signed 64-bit varint (`sint64`).\n\n**Raises** `Error` with `InvalidVarint` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readsint64"
+    },
+    {
+     "kind": "val",
+     "name": "readSigned32",
+     "spec": "val readSigned32 : cursor -> Int32.int * cursor",
+     "doc": "`readSigned32 c` reads a 32-bit signed varint validated to `[-2^31, 2^31 - 1]`.\n\n**Raises** `Error` with `IntRangeOverflow` or `InvalidVarint`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readsigned32"
+    },
+    {
+     "kind": "val",
+     "name": "readBool",
+     "spec": "val readBool : cursor -> bool * cursor",
+     "doc": "`readBool c` reads a boolean varint (`0` \\= `false`, non-zero = `true`).\n\n**Raises** `Error` with `InvalidVarint` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readbool"
+    },
+    {
+     "kind": "val",
+     "name": "readFixed32",
+     "spec": "val readFixed32 : cursor -> Word32.word * cursor",
+     "doc": "`readFixed32 c` reads a little-endian 32-bit unsigned word.\n\n**Raises** `Error` with `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readfixed32"
+    },
+    {
+     "kind": "val",
+     "name": "readFixed64",
+     "spec": "val readFixed64 : cursor -> Word64.word * cursor",
+     "doc": "`readFixed64 c` reads a little-endian 64-bit unsigned word.\n\n**Raises** `Error` with `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readfixed64"
+    },
+    {
+     "kind": "val",
+     "name": "readFloat32",
+     "spec": "val readFloat32 : cursor -> real * cursor",
+     "doc": "`readFloat32 c` reads a little-endian IEEE-754 binary32 float promoted to `real`.\n\n**Raises** `Error` with `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readfloat32"
+    },
+    {
+     "kind": "val",
+     "name": "readFloat64",
+     "spec": "val readFloat64 : cursor -> real * cursor",
+     "doc": "`readFloat64 c` reads a little-endian IEEE-754 binary64 float.\n\n**Raises** `Error` with `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readfloat64"
+    },
+    {
+     "kind": "val",
+     "name": "readBytesSlice",
+     "spec": "val readBytesSlice : limits -> cursor -> Word8VectorSlice.slice * cursor",
+     "doc": "`readBytesSlice lim c` reads a length-delimited payload slice bounded by `#maxFieldBytes lim`.\n\n**Raises** `Error` with `LimitExceeded` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readbytesslice"
+    },
+    {
+     "kind": "val",
+     "name": "readString",
+     "spec": "val readString : limits -> cursor -> string * cursor",
+     "doc": "`readString lim c` reads a length-delimited string bounded by `#maxFieldBytes lim`.\n\n**Raises** `Error` with `LimitExceeded` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readstring"
+    },
+    {
+     "kind": "val",
+     "name": "readPackedVarints",
+     "spec": "val readPackedVarints : limits -> cursor -> IntInf.int vector * cursor",
+     "doc": "`readPackedVarints lim c` reads a packed repeated varint field bounded by `#maxRepeated lim`.\n\n**Raises** `Error` with `LimitExceeded`, `InvalidVarint`, or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readpackedvarints"
+    },
+    {
+     "kind": "val",
+     "name": "readPackedFloat32",
+     "spec": "val readPackedFloat32 : limits -> cursor -> real vector * cursor",
+     "doc": "`readPackedFloat32 lim c` reads a packed repeated IEEE-754 binary32 vector bounded by `#maxRepeated lim`.\n\n**Raises** `Error` with `LimitExceeded` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readpackedfloat32"
+    },
+    {
+     "kind": "val",
+     "name": "readPackedFloat64",
+     "spec": "val readPackedFloat64 : limits -> cursor -> real vector * cursor",
+     "doc": "`readPackedFloat64 lim c` reads a packed repeated IEEE-754 binary64 vector bounded by `#maxRepeated lim`.\n\n**Raises** `Error` with `LimitExceeded` or `TruncatedInput`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-readpackedfloat64"
+    },
+    {
+     "kind": "val",
+     "name": "skipField",
+     "spec": "val skipField : limits * int * wire_type * cursor -> cursor",
+     "doc": "`skipField (lim, depth, wt, c)` skips one field of wire type `wt` respecting `#maxDepth lim`.\n\n**Raises** `Error` on depth overflow, malformed payload, or disallowed group.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-skipfield"
+    },
+    {
+     "kind": "type",
+     "name": "stream_cursor",
+     "spec": "type stream_cursor",
+     "doc": "Bounded streaming Protobuf reader over a `ByteSource.source`.\n\n",
+     "page": "sig/PROTO_WIRE.md#type-stream_cursor"
+    },
+    {
+     "kind": "val",
+     "name": "openStream",
+     "spec": "val openStream : limits * ByteSource.source -> stream_cursor",
+     "doc": "`openStream (lim, src)` opens a streaming cursor over `src` bounded by `lim`.\n\n**Raises** `Error` with `LimitExceeded` if `lim` is invalid.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-openstream"
+    },
+    {
+     "kind": "val",
+     "name": "streamAtEnd",
+     "spec": "val streamAtEnd : stream_cursor -> bool",
+     "doc": "`streamAtEnd sc` returns `true` iff `sc` has reached end-of-stream.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-streamatend"
+    },
+    {
+     "kind": "val",
+     "name": "streamReadTag",
+     "spec": "val streamReadTag : stream_cursor -> (IntInf.int * wire_type) option",
+     "doc": "`streamReadTag sc` reads the next `(fieldNumber, wireType)` tag from `sc`, or `NONE` at EOF.\n\n**Raises** `Error` on malformed tag or exceeded limits.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-streamreadtag"
+    },
+    {
+     "kind": "val",
+     "name": "streamReadVarint",
+     "spec": "val streamReadVarint : stream_cursor -> IntInf.int",
+     "doc": "`streamReadVarint sc` reads an unsigned 64-bit varint from `sc`.\n\n**Raises** `Error` on malformed or truncated varint.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-streamreadvarint"
+    },
+    {
+     "kind": "val",
+     "name": "streamReadBytes",
+     "spec": "val streamReadBytes : stream_cursor -> Word8Vector.vector",
+     "doc": "`streamReadBytes sc` reads a length-delimited byte vector bounded by `#maxFieldBytes`.\n\n**Raises** `Error` on oversized or truncated payload.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-streamreadbytes"
+    },
+    {
+     "kind": "val",
+     "name": "streamSkipField",
+     "spec": "val streamSkipField : stream_cursor * int * wire_type -> unit",
+     "doc": "`streamSkipField (sc, depth, wt)` skips one field of wire type `wt` without buffering its payload.\n\n**Raises** `Error` on depth overflow, malformed payload, or disallowed group.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-streamskipfield"
+    },
+    {
+     "kind": "val",
+     "name": "pushTag",
+     "spec": "val pushTag : ByteBuf.t * IntInf.int * wire_type -> unit",
+     "doc": "`pushTag (buf, fieldNum, wt)` appends an encoded Protobuf `(fieldNum, wt)` tag to `buf`.\n\n**Raises** `Error` with `InvalidTag` if `fieldNum <= 0` or `fieldNum >= 2^29`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushtag"
+    },
+    {
+     "kind": "val",
+     "name": "pushVarint",
+     "spec": "val pushVarint : ByteBuf.t * IntInf.int -> unit",
+     "doc": "`pushVarint (buf, u)` appends unsigned 64-bit varint `u` to `buf`.\n\n**Raises** `Error` with `IntRangeOverflow` if `u < 0` or `u >= 2^64`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushvarint"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldVarint",
+     "spec": "val pushFieldVarint : ByteBuf.t * IntInf.int * IntInf.int -> unit",
+     "doc": "`pushFieldVarint (buf, fieldNum, u)` appends a varint field `(fieldNum, u)` to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldvarint"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldSint64",
+     "spec": "val pushFieldSint64 : ByteBuf.t * IntInf.int * IntInf.int -> unit",
+     "doc": "`pushFieldSint64 (buf, fieldNum, n)` appends a ZigZag-encoded `sint64` field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldsint64"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldBool",
+     "spec": "val pushFieldBool : ByteBuf.t * IntInf.int * bool -> unit",
+     "doc": "`pushFieldBool (buf, fieldNum, b)` appends a boolean field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldbool"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldFixed32",
+     "spec": "val pushFieldFixed32 : ByteBuf.t * IntInf.int * Word32.word -> unit",
+     "doc": "`pushFieldFixed32 (buf, fieldNum, w)` appends a 32-bit fixed field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldfixed32"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldFixed64",
+     "spec": "val pushFieldFixed64 : ByteBuf.t * IntInf.int * Word64.word -> unit",
+     "doc": "`pushFieldFixed64 (buf, fieldNum, w)` appends a 64-bit fixed field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldfixed64"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldFloat32",
+     "spec": "val pushFieldFloat32 : ByteBuf.t * IntInf.int * real -> unit",
+     "doc": "`pushFieldFloat32 (buf, fieldNum, x)` appends an IEEE-754 binary32 field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldfloat32"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldFloat64",
+     "spec": "val pushFieldFloat64 : ByteBuf.t * IntInf.int * real -> unit",
+     "doc": "`pushFieldFloat64 (buf, fieldNum, x)` appends an IEEE-754 binary64 field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldfloat64"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldBytes",
+     "spec": "val pushFieldBytes : ByteBuf.t * IntInf.int * Word8Vector.vector -> unit",
+     "doc": "`pushFieldBytes (buf, fieldNum, bytes)` appends a length-delimited byte vector field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldbytes"
+    },
+    {
+     "kind": "val",
+     "name": "pushFieldString",
+     "spec": "val pushFieldString : ByteBuf.t * IntInf.int * string -> unit",
+     "doc": "`pushFieldString (buf, fieldNum, s)` appends a length-delimited string field to `buf`.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-pushfieldstring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ProtoWire": "PROTO_WIRE"
+ }
+}

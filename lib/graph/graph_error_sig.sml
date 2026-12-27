@@ -1,6 +1,6 @@
 (* Structured graph error codes and exceptions for `lib/graph`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_ERROR =
 sig
   (* Machine-readable classification for graph construction and algorithm failures. *)

@@ -1,6 +1,6 @@
 # structure IntPoly
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **IntPoly**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **IntPoly**
 
 |  |  |
 | --- | --- |

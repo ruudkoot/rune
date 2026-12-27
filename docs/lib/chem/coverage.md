@@ -6,29 +6,22 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`CHEM_BIO`](sig/CHEM_BIO.md) | 23 | 23 | 100% | 16 | 16 |
-| [`CHEM_CIF`](sig/CHEM_CIF.md) | 19 | 19 | 100% | 13 | 13 |
 | [`CHEM_COORD2D`](sig/CHEM_COORD2D.md) | 3 | 3 | 100% | 3 | 3 |
-| [`CHEM_CRYSTAL`](sig/CHEM_CRYSTAL.md) | 28 | 28 | 100% | 24 | 24 |
+| [`CHEM_CRYSTAL`](sig/CHEM_CRYSTAL.md) | 23 | 23 | 100% | 19 | 19 |
 | [`CHEM_DESCRIPTOR`](sig/CHEM_DESCRIPTOR.md) | 31 | 31 | 100% | 31 | 31 |
 | [`CHEM_ELEMENT`](sig/CHEM_ELEMENT.md) | 22 | 22 | 100% | 18 | 18 |
 | [`CHEM_ERROR`](sig/CHEM_ERROR.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CHEM_FINGERPRINT`](sig/CHEM_FINGERPRINT.md) | 31 | 31 | 100% | 29 | 29 |
 | [`CHEM_FORCEFIELD`](sig/CHEM_FORCEFIELD.md) | 5 | 5 | 100% | 3 | 3 |
-| [`CHEM_FORMAT`](sig/CHEM_FORMAT.md) | 15 | 15 | 100% | 14 | 14 |
-| [`CHEM_GEOM3D`](sig/CHEM_GEOM3D.md) | 11 | 11 | 100% | 10 | 10 |
-| [`CHEM_INCHI`](sig/CHEM_INCHI.md) | 4 | 4 | 100% | 4 | 4 |
-| [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) | 3 | 3 | 100% | 0 | 0 |
+| [`CHEM_GEOM3D`](sig/CHEM_GEOM3D.md) | 12 | 12 | 100% | 11 | 11 |
+| [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) | 7 | 7 | 100% | 1 | 1 |
 | [`CHEM_MOL`](sig/CHEM_MOL.md) | 59 | 59 | 100% | 39 | 39 |
-| [`CHEM_MOLFILE`](sig/CHEM_MOLFILE.md) | 26 | 26 | 100% | 24 | 24 |
 | [`CHEM_PERCEIVE`](sig/CHEM_PERCEIVE.md) | 8 | 8 | 100% | 6 | 6 |
-| [`CHEM_QUANTUM`](sig/CHEM_QUANTUM.md) | 25 | 25 | 100% | 16 | 16 |
-| [`CHEM_REACTION`](sig/CHEM_REACTION.md) | 21 | 21 | 100% | 20 | 20 |
-| [`CHEM_REPL`](sig/CHEM_REPL.md) | 10 | 10 | 100% | 6 | 6 |
+| [`CHEM_QUANTUM`](sig/CHEM_QUANTUM.md) | 17 | 17 | 100% | 6 | 6 |
+| [`CHEM_REACTION`](sig/CHEM_REACTION.md) | 14 | 14 | 100% | 13 | 13 |
 | [`CHEM_SMARTS`](sig/CHEM_SMARTS.md) | 11 | 11 | 100% | 7 | 7 |
-| [`CHEM_SMILES`](sig/CHEM_SMILES.md) | 9 | 9 | 100% | 9 | 9 |
-| [`CHEM_STANDARDIZE`](sig/CHEM_STANDARDIZE.md) | 13 | 13 | 100% | 13 | 13 |
-| **all** | 383 | 383 | 100% | 309 | 309 |
+| [`CHEM_STANDARDIZE`](sig/CHEM_STANDARDIZE.md) | 15 | 15 | 100% | 15 | 15 |
+| **all** | 264 | 264 | 100% | 205 | 205 |
 
 ## Members a signature describes
 
@@ -37,12 +30,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-24 structures have a page, with 383 members, of which 383 (100%) are described by a signature.
+16 structures have a page, with 264 members, of which 264 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 277 of them, in [`CHEM_BIO`](sig/CHEM_BIO.md) (14), [`CHEM_CIF`](sig/CHEM_CIF.md) (13), [`CHEM_COORD2D`](sig/CHEM_COORD2D.md) (3), [`CHEM_CRYSTAL`](sig/CHEM_CRYSTAL.md) (24), [`CHEM_DESCRIPTOR`](sig/CHEM_DESCRIPTOR.md) (31), [`CHEM_ELEMENT`](sig/CHEM_ELEMENT.md) (19), [`CHEM_ERROR`](sig/CHEM_ERROR.md) (2), [`CHEM_FINGERPRINT`](sig/CHEM_FINGERPRINT.md) (29), [`CHEM_FORCEFIELD`](sig/CHEM_FORCEFIELD.md) (3), [`CHEM_FORMAT`](sig/CHEM_FORMAT.md) (12), [`CHEM_GEOM3D`](sig/CHEM_GEOM3D.md) (10), [`CHEM_INCHI`](sig/CHEM_INCHI.md) (4), [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) (2), [`CHEM_MOL`](sig/CHEM_MOL.md) (14), [`CHEM_MOLFILE`](sig/CHEM_MOLFILE.md) (21), [`CHEM_PERCEIVE`](sig/CHEM_PERCEIVE.md) (6), [`CHEM_QUANTUM`](sig/CHEM_QUANTUM.md) (16), [`CHEM_REACTION`](sig/CHEM_REACTION.md) (19), [`CHEM_REPL`](sig/CHEM_REPL.md) (6), [`CHEM_SMARTS`](sig/CHEM_SMARTS.md) (7), [`CHEM_SMILES`](sig/CHEM_SMILES.md) (9), [`CHEM_STANDARDIZE`](sig/CHEM_STANDARDIZE.md) (13).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 180 of them, in [`CHEM_COORD2D`](sig/CHEM_COORD2D.md) (3), [`CHEM_CRYSTAL`](sig/CHEM_CRYSTAL.md) (19), [`CHEM_DESCRIPTOR`](sig/CHEM_DESCRIPTOR.md) (31), [`CHEM_ELEMENT`](sig/CHEM_ELEMENT.md) (19), [`CHEM_ERROR`](sig/CHEM_ERROR.md) (2), [`CHEM_FINGERPRINT`](sig/CHEM_FINGERPRINT.md) (29), [`CHEM_FORCEFIELD`](sig/CHEM_FORCEFIELD.md) (3), [`CHEM_GEOM3D`](sig/CHEM_GEOM3D.md) (11), [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) (3), [`CHEM_MOL`](sig/CHEM_MOL.md) (14), [`CHEM_PERCEIVE`](sig/CHEM_PERCEIVE.md) (6), [`CHEM_QUANTUM`](sig/CHEM_QUANTUM.md) (6), [`CHEM_REACTION`](sig/CHEM_REACTION.md) (12), [`CHEM_SMARTS`](sig/CHEM_SMARTS.md) (7), [`CHEM_STANDARDIZE`](sig/CHEM_STANDARDIZE.md) (15).
 
 ---
 

@@ -729,13 +729,13 @@ struct
           end
         else
           let
-            val res = Optimize.lbfgsBTensor {
+            val res = TensorOptimize.lbfgsB {
               objective = fn t => #1 (nllAndGradBeta (Tensor.get (t, [0]))),
               grad = fn t =>
                 Tensor.fromList TensorDtype.f64 ([1], [#2 (nllAndGradBeta (Tensor.get (t, [0])))]),
               initial = Tensor.fromList TensorDtype.f64 ([1], [1.0]),
-              lower = SOME (Tensor.fromList TensorDtype.f64 ([1], [betaLo])),
-              upper = SOME (Tensor.fromList TensorDtype.f64 ([1], [betaHi])),
+              lower = Vector.fromList [SOME betaLo],
+              upper = Vector.fromList [SOME betaHi],
               historySize = 5,
               gradTol = 1.0e~10,
               stepTol = 1.0e~12,

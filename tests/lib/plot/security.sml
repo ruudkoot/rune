@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d geom3d math/float math/stats image font draw viz plot *)
+(* libraries: test/unit color geom2d geom3d math/float stats/core image font draw viz plot *)
 (* Security, adversarial input, and resource-bound tests for lib/plot
    (docs/plans/lib/plot.md D8), verified under 16 MiB --heap-limit:
    NaN/Inf series, zero-range domains, huge grid/bin/degree/facet requests,
@@ -61,7 +61,7 @@ struct
         ]))
       ]
       val compiled = List.map (Plot.compile book) figs
-      val imgs = List.map (Plot.toImage (book, {dpi = 72.0})) (List.take (figs, 3))
+      val imgs = List.map (Plot.toImage (book, {dpi = 72.0, supersample = 1})) (List.take (figs, 3))
     in
       check ("NaN/Inf/zero-range/Log10-nonpositive/raising-closure plots compile cleanly without crash",
         List.all (fn cf => Real.isFinite (#widthPt (#scene cf)) andalso #widthPt (#scene cf) > 0.0) compiled);
@@ -105,13 +105,13 @@ struct
       val cfHugeGrid = Plot.compile book hugeGrid
     in
       check ("100000x100000 pt canvas raises RasterLimitError before allocation",
-        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0}) hugeFig));
+        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0, supersample = 1}) hugeFig));
       check ("Zero, negative, NaN, and giant DPI raise RasterLimitError",
-        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 0.0}) tinyFig)
-        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = ~72.0}) tinyFig)
-        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = nan}) tinyFig)
-        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 1.0e8}) tinyFig)
-        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0}) badSizeFig));
+        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 0.0, supersample = 1}) tinyFig)
+        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = ~72.0, supersample = 1}) tinyFig)
+        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = nan, supersample = 1}) tinyFig)
+        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 1.0e8, supersample = 1}) tinyFig)
+        andalso raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0, supersample = 1}) badSizeFig));
       check ("Huge histogram bins, hexbin bins, poly degree, and vector grids cap safely",
         Vector.length (#panels2d (Plot.compile book capBinsFig)) = 1
         andalso Vector.length (#panels2d (Plot.compile book capGridFig)) = 1);
@@ -170,7 +170,7 @@ struct
               }, fn (_, p) => G3.vec3 (#x p * #x p, #y p * #y p, #z p * #z p))
             ])))
 
-      val imgLatex = Plot.toImage (book, {dpi = 72.0}) figLatex
+      val imgLatex = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figLatex
       val cfB2 = Plot.compile book figBlowup2d
       val cfB3 = Plot.compile book figBlowup3d
     in

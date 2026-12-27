@@ -1,7 +1,7 @@
-(* libraries: test/unit unicode tensor *)
-(* Unit tests for LinAlg (LU, Cholesky, Householder QR, 2x2 SVD, general
-   symmetric Jacobi eigensolver, PSD lower factor, Thomas tridiagonal solver)
-   and Spline (NaturalCubic, ClampedCubic, NotAKnotCubic, MonotonePchip, Akima). *)
+(* libraries: test/unit unicode math/algebra *)
+(* Unit tests for Spline: interpolating splines (NaturalCubic, ClampedCubic,
+   NotAKnotCubic, MonotonePchip, Akima) and Cox-de Boor B-spline / natural
+   cubic regression bases, unified on MathError.Error. *)
 structure MathLinAlgSplineTests =
 struct
   val check = Expect.that
@@ -12,276 +12,13 @@ struct
   fun vecApprox (eps, u : real vector, v : real vector) =
     Vector.length u = Vector.length v
     andalso List.all (fn i => approx (eps, Vector.sub (u, i), Vector.sub (v, i)))
-                     (List.tabulate (Vector.length u, fn i => i))
+      (List.tabulate (Vector.length u, fn i => i))
 
-  fun matApprox (eps, a : LinAlg.mat, b : LinAlg.mat) =
-    LinAlg.rows a = LinAlg.rows b andalso LinAlg.cols a = LinAlg.cols b
-    andalso List.all (fn i =>
-      List.all (fn j => approx (eps, LinAlg.sub (a, i, j), LinAlg.sub (b, i, j)))
-               (List.tabulate (LinAlg.cols a, fn j => j)))
-      (List.tabulate (LinAlg.rows a, fn i => i))
+  fun isDomainError (MathError.Error {kind = MathError.Domain, ...}) = true
+    | isDomainError _ = false
 
-  fun linalgLuAndCholesky () =
-    let
-      (* Zero diagonal requires partial pivoting *)
-      val aPivot = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [0.0, 2.0, 1.0],
-        Vector.fromList [1.0, ~2.0, ~3.0],
-        Vector.fromList [~1.0, 1.0, 2.0]
-      ])
-      val bPivot = Vector.fromList [~8.0, 0.0, 3.0]
-      val xPivot = LinAlg.solveLu (aPivot, bPivot)
-
-      (* 5x5 Hilbert matrix *)
-      val hilb = LinAlg.tabulate (5, 5, fn (i, j) => 1.0 / Real.fromInt (i + j + 1))
-      val xTrue = Vector.fromList [1.0, ~2.0, 3.0, ~4.0, 5.0]
-      val bHilb = LinAlg.matVec (hilb, xTrue)
-      val xHilb = LinAlg.solveLu (hilb, bHilb)
-
-      (* SPD matrix A = L * L^T *)
-      val spd = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [4.0, 12.0, ~16.0],
-        Vector.fromList [12.0, 37.0, ~43.0],
-        Vector.fromList [~16.0, ~43.0, 98.0]
-      ])
-      val bSpd = LinAlg.matVec (spd, Vector.fromList [2.0, ~1.0, 0.5])
-      val xSpd = LinAlg.solveCholesky (spd, bSpd)
-
-      val singular = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 2.0],
-        Vector.fromList [2.0, 4.0]
-      ])
-      val nonSpd = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 2.0],
-        Vector.fromList [2.0, 1.0]
-      ])
-    in
-      check ("LU pivot residual", vecApprox (1.0e~12, LinAlg.matVec (aPivot, xPivot), bPivot));
-      check ("LU Hilbert 5x5", vecApprox (1.0e~9, xHilb, xTrue));
-      check ("Cholesky SPD exact", vecApprox (1.0e~12, xSpd, Vector.fromList [2.0, ~1.0, 0.5]));
-      check ("transpose involution", matApprox (0.0, LinAlg.transpose (LinAlg.transpose aPivot), aPivot));
-      check ("matMul identity", matApprox (1.0e~14, LinAlg.matMul (aPivot, LinAlg.identity 3), aPivot));
-      Expect.raises ("LU singular raises", fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.solveLu (singular, Vector.fromList [1.0, 2.0]));
-      Expect.raises ("Cholesky non-SPD raises", fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.solveCholesky (nonSpd, Vector.fromList [1.0, 2.0]));
-      Expect.raises ("fromRows ragged raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.fromRows (Vector.fromList [Vector.fromList [1.0], Vector.fromList [1.0, 2.0]]))
-    end
-
-  fun linalgQrSvdEigen () =
-    let
-      (* Overdetermined least squares *)
-      val xMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 1.0],
-        Vector.fromList [1.0, 2.0],
-        Vector.fromList [1.0, 3.0],
-        Vector.fromList [1.0, 4.0],
-        Vector.fromList [1.0, 5.0]
-      ])
-      val yVec = Vector.fromList [2.1, 3.9, 6.2, 7.8, 10.1]
-      val qr = LinAlg.leastSquaresQr (xMat, yVec)
-      val atR = LinAlg.matVec (LinAlg.transpose xMat, #residuals qr)
-      val rtr = LinAlg.matMul (LinAlg.transpose (#rMatrix qr), #rMatrix qr)
-      val ata = LinAlg.matMul (LinAlg.transpose xMat, xMat)
-
-      (* 2x2 SVD tests *)
-      fun checkSvd (label, a, b, c, d) =
-        let
-          val {u = (u00, u01, u10, u11), s1, s2, vt = (v00, v01, v10, v11)} =
-            LinAlg.svd2x2 (a, b, c, d)
-          val uMat = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [u00, u01], Vector.fromList [u10, u11]])
-          val sMat = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [s1, 0.0], Vector.fromList [0.0, s2]])
-          val vtMat = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [v00, v01], Vector.fromList [v10, v11]])
-          val orig = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [a, b], Vector.fromList [c, d]])
-          val recM = LinAlg.matMul (LinAlg.matMul (uMat, sMat), vtMat)
-          val scale = Real.max (1.0, Real.abs a + Real.abs b + Real.abs c + Real.abs d)
-        in
-          check (label ^ " s1 >= s2 >= 0", s1 >= s2 andalso s2 >= 0.0);
-          check (label ^ " U^T U = I", matApprox (1.0e~13, LinAlg.matMul (LinAlg.transpose uMat, uMat), LinAlg.identity 2));
-          check (label ^ " Vt Vt^T = I", matApprox (1.0e~13, LinAlg.matMul (vtMat, LinAlg.transpose vtMat), LinAlg.identity 2));
-          check (label ^ " U S Vt = M", matApprox (1.0e~13 * scale, recM, orig))
-        end
-
-      (* Symmetric 3x3 eigensolver *)
-      val sym = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [6.0, ~2.0, 2.0],
-        Vector.fromList [~2.0, 3.0, ~1.0],
-        Vector.fromList [2.0, ~1.0, 3.0]
-      ])
-      val eig = LinAlg.symEigen sym
-      val evs = #values eig
-      val vecs = #vectors eig
-      val diagMat = LinAlg.tabulate (3, 3, fn (i, j) => if i = j then Vector.sub (evs, i) else 0.0)
-    in
-      check ("QR A^T r = 0", vecApprox (1.0e~12, atR, Vector.fromList [0.0, 0.0]));
-      check ("QR R^T R = A^T A", matApprox (1.0e~12, rtr, ata));
-      check ("QR rss > 0", #rss qr > 0.0 andalso #rss qr < 0.2);
-      checkSvd ("svd general", 3.0, 1.0, ~2.0, 4.0);
-      checkSvd ("svd reflection", 2.0, 0.0, 0.0, ~5.0);
-      checkSvd ("svd singular", 1.0, 2.0, 2.0, 4.0);
-      checkSvd ("svd huge", 1.0e100, ~2.0e100, 3.0e100, 4.0e100);
-      check ("symEigen 3x3 sorted",
-        Vector.sub (evs, 0) <= Vector.sub (evs, 1) andalso Vector.sub (evs, 1) <= Vector.sub (evs, 2));
-      check ("symEigen 3x3 exact eigenvalues [2, 2, 8]",
-        vecApprox (1.0e~12, evs, Vector.fromList [2.0, 2.0, 8.0]));
-      check ("symEigen 3x3 V^T V = I",
-        matApprox (1.0e~13, LinAlg.matMul (LinAlg.transpose vecs, vecs), LinAlg.identity 3));
-      check ("symEigen 3x3 A V = V D",
-        matApprox (1.0e~12, LinAlg.matMul (sym, vecs), LinAlg.matMul (vecs, diagMat)))
-    end
-
-  fun linalgNewFactorsAndSolvers () =
-    let
-      (* 1. General n x n symEigen: 0x0, 1x1, 5x5 dense symmetric, negative & repeated eigenvalues *)
-      val eig0 = LinAlg.symEigen (LinAlg.identity 0)
-      val eig1 = LinAlg.symEigen (LinAlg.fromRows (Vector.fromList [Vector.fromList [~4.25]]))
-      val sym5 = LinAlg.tabulate (5, 5, fn (i, j) =>
-        let val d = Int.abs (i - j)
-        in if d = 0 then Real.fromInt (i + 1) - 2.5
-           else 1.0 / Real.fromInt (d + 1)
-        end)
-      val eig5 = LinAlg.symEigen sym5
-      val vals5 = #values eig5
-      val vecs5 = #vectors eig5
-      val diag5 = LinAlg.tabulate (5, 5, fn (i, j) => if i = j then Vector.sub (vals5, i) else 0.0)
-      val sorted5 =
-        List.all (fn i => Vector.sub (vals5, i) <= Vector.sub (vals5, i + 1) + 1.0e~15) [0, 1, 2, 3]
-      val trace5 =
-        Vector.foldl (op +) 0.0 vals5
-      val expectedTrace5 =
-        List.foldl (fn (i, acc) => acc + LinAlg.sub (sym5, i, i)) 0.0 [0, 1, 2, 3, 4]
-
-      (* 2. choleskyFactor: SPD lower-triangular L * L^T = A *)
-      val spd = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [4.0, 12.0, ~16.0],
-        Vector.fromList [12.0, 37.0, ~43.0],
-        Vector.fromList [~16.0, ~43.0, 98.0]
-      ])
-      val lChol = LinAlg.choleskyFactor spd
-      val lUpperZero =
-        List.all (fn i =>
-          List.all (fn j => j <= i orelse approx (0.0, LinAlg.sub (lChol, i, j), 0.0)) [0, 1, 2])
-          [0, 1, 2]
-      val nonSpd = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 2.0],
-        Vector.fromList [2.0, 1.0]
-      ])
-
-      (* 3. qrFactor: rectangular 5x3, square 4x4, and rank-deficient 4x3 *)
-      val rect = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, ~1.0, 4.0],
-        Vector.fromList [1.0, 4.0, ~2.0],
-        Vector.fromList [1.0, 4.0, 2.0],
-        Vector.fromList [1.0, ~1.0, 0.0],
-        Vector.fromList [2.0, 1.0, ~1.0]
-      ])
-      val {q = qRect, r = rRect} = LinAlg.qrFactor rect
-      val rUpperOk =
-        List.all (fn i =>
-          List.all (fn j => j >= i orelse approx (0.0, LinAlg.sub (rRect, i, j), 0.0)) [0, 1, 2])
-          [0, 1, 2]
-      val rankDef = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 2.0, 3.0],
-        Vector.fromList [2.0, 4.0, 5.0],
-        Vector.fromList [3.0, 6.0, 7.0],
-        Vector.fromList [4.0, 8.0, 9.0]
-      ])
-      val {q = qDef, r = rDef} = LinAlg.qrFactor rankDef
-
-      (* 4. psdLowerFactor: SPD, rank-deficient PSD correlation matrix, and indefinite clamping *)
-      val lPsdSpd = LinAlg.psdLowerFactor spd
-      val psdCorr = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 1.0, 0.5],
-        Vector.fromList [1.0, 1.0, 0.5],
-        Vector.fromList [0.5, 0.5, 1.0]
-      ])
-      val lPsdCorr = LinAlg.psdLowerFactor psdCorr
-      val lPsdCorrLower =
-        List.all (fn i =>
-          List.all (fn j => j <= i orelse approx (0.0, LinAlg.sub (lPsdCorr, i, j), 0.0)) [0, 1, 2])
-          [0, 1, 2]
-      val lPsd1 = LinAlg.psdLowerFactor (LinAlg.fromRows (Vector.fromList [Vector.fromList [9.0]]))
-      val lPsdClamp = LinAlg.psdLowerFactor nonSpd
-      val clampProd = LinAlg.matMul (lPsdClamp, LinAlg.transpose lPsdClamp)
-      val clampEigs = #values (LinAlg.symEigen clampProd)
-
-      (* 5. solveTridiagonal: 0, 1, 2, 10, and singular *)
-      val tri0 = LinAlg.solveTridiagonal {
-        lower = Vector.fromList [], diag = Vector.fromList [],
-        upper = Vector.fromList [], rhs = Vector.fromList []
-      }
-      val tri1 = LinAlg.solveTridiagonal {
-        lower = Vector.fromList [], diag = Vector.fromList [4.0],
-        upper = Vector.fromList [], rhs = Vector.fromList [10.0]
-      }
-      val nTri = 10
-      val loTri = Vector.tabulate (nTri - 1, fn i => ~1.0 - 0.1 * Real.fromInt i)
-      val dgTri = Vector.tabulate (nTri, fn i => 4.0 + 0.2 * Real.fromInt i)
-      val upTri = Vector.tabulate (nTri - 1, fn i => ~0.5 - 0.05 * Real.fromInt i)
-      val xTriTrue = Vector.tabulate (nTri, fn i => Real.fromInt (i + 1) - 5.5)
-      val rhsTri = Vector.tabulate (nTri, fn i =>
-        (if i > 0 then Vector.sub (loTri, i - 1) * Vector.sub (xTriTrue, i - 1) else 0.0)
-        + Vector.sub (dgTri, i) * Vector.sub (xTriTrue, i)
-        + (if i < nTri - 1 then Vector.sub (upTri, i) * Vector.sub (xTriTrue, i + 1) else 0.0))
-      val xTriSol = LinAlg.solveTridiagonal {
-        lower = loTri, diag = dgTri, upper = upTri, rhs = rhsTri
-      }
-    in
-      check ("symEigen 0x0", Vector.length (#values eig0) = 0 andalso LinAlg.rows (#vectors eig0) = 0);
-      check ("symEigen 1x1",
-        vecApprox (1.0e~15, #values eig1, Vector.fromList [~4.25])
-        andalso matApprox (1.0e~15, #vectors eig1, LinAlg.identity 1));
-      check ("symEigen 5x5 sorted ascending", sorted5);
-      check ("symEigen 5x5 trace preserved", approx (1.0e~12, trace5, expectedTrace5));
-      check ("symEigen 5x5 V^T V = I",
-        matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose vecs5, vecs5), LinAlg.identity 5));
-      check ("symEigen 5x5 A V = V D",
-        matApprox (1.0e~12, LinAlg.matMul (sym5, vecs5), LinAlg.matMul (vecs5, diag5)));
-      Expect.raises ("symEigen non-square raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.symEigen rect);
-      check ("choleskyFactor lower triangular", lUpperZero);
-      check ("choleskyFactor L L^T = A",
-        matApprox (1.0e~12, LinAlg.matMul (lChol, LinAlg.transpose lChol), spd));
-      Expect.raises ("choleskyFactor non-SPD raises", fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.choleskyFactor nonSpd);
-      check ("qrFactor rectangular R upper triangular", rUpperOk);
-      check ("qrFactor rectangular Q^T Q = I",
-        matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose qRect, qRect), LinAlg.identity 3));
-      check ("qrFactor rectangular Q R = A",
-        matApprox (1.0e~12, LinAlg.matMul (qRect, rRect), rect));
-      check ("qrFactor rank-deficient Q^T Q = I",
-        matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose qDef, qDef), LinAlg.identity 3));
-      check ("qrFactor rank-deficient Q R = A",
-        matApprox (1.0e~12, LinAlg.matMul (qDef, rDef), rankDef));
-      Expect.raises ("qrFactor m < n raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.qrFactor (LinAlg.transpose rect));
-      check ("psdLowerFactor SPD L L^T = A",
-        matApprox (1.0e~12, LinAlg.matMul (lPsdSpd, LinAlg.transpose lPsdSpd), spd));
-      check ("psdLowerFactor rank-deficient lower triangular", lPsdCorrLower);
-      check ("psdLowerFactor rank-deficient L L^T = A",
-        matApprox (1.0e~12, LinAlg.matMul (lPsdCorr, LinAlg.transpose lPsdCorr), psdCorr));
-      check ("psdLowerFactor 1x1 sqrt", approx (1.0e~14, LinAlg.sub (lPsd1, 0, 0), 3.0));
-      check ("psdLowerFactor clamps negative eigenvalues >= 0",
-        Vector.all (fn ev => ev >= ~1.0e~12) clampEigs);
-      check ("solveTridiagonal empty", Vector.length tri0 = 0);
-      check ("solveTridiagonal 1x1", vecApprox (1.0e~14, tri1, Vector.fromList [2.5]));
-      check ("solveTridiagonal 10x10 exact", vecApprox (1.0e~12, xTriSol, xTriTrue));
-      Expect.raises ("solveTridiagonal singular raises", fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.solveTridiagonal {
-          lower = Vector.fromList [1.0], diag = Vector.fromList [0.0, 2.0],
-          upper = Vector.fromList [1.0], rhs = Vector.fromList [1.0, 1.0]
-        });
-      Expect.raises ("solveTridiagonal length mismatch raises", fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.solveTridiagonal {
-          lower = Vector.fromList [1.0, 2.0], diag = Vector.fromList [2.0, 2.0],
-          upper = Vector.fromList [1.0], rhs = Vector.fromList [1.0, 1.0]
-        })
-    end
+  fun isDimError (MathError.Error {kind = MathError.DimensionMismatch, ...}) = true
+    | isDimError _ = false
 
   fun splineCubicExactness () =
     let
@@ -348,215 +85,212 @@ struct
       check ("Akima flat region exact 1", approx (1.0e~14, Spline.eval (sAkima, 5.5), 1.0));
       check ("Akima deriv matches FD", approx (1.0e~7, Spline.deriv (sAkima, xMid), fd1));
       check ("Akima secondDeriv matches FD", approx (1.0e~6, Spline.secondDeriv (sAkima, xMid), fd2));
-      Expect.raises ("Spline non-increasing xs raises", fn Spline.SplineError _ => true | _ => false,
+      Expect.raises ("Spline length mismatch raises MathError.DimensionMismatch", isDimError,
+        fn () => Spline.fit Spline.NaturalCubic (Vector.fromList [0.0, 1.0], Vector.fromList [0.0]));
+      Expect.raises ("Spline non-increasing xs raises MathError.Domain", isDomainError,
         fn () => Spline.fit Spline.NaturalCubic (Vector.fromList [0.0, 2.0, 1.0], Vector.fromList [0.0, 1.0, 2.0]));
-      Expect.raises ("Spline sample < 1 raises", fn Spline.SplineError _ => true | _ => false,
+      Expect.raises ("Spline sample < 1 raises MathError.Domain", isDomainError,
         fn () => Spline.sample (sPchip, 0))
     end
 
-  fun linalgTensorInteropAndContracts () =
+  fun bsplineBasisAndDerivsTests () =
     let
-      val m = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.5, ~2.5, 3.0],
-        Vector.fromList [4.0, 5.5, ~6.5]
-      ])
-      val t = LinAlg.toTensor m
-      val rv = Tensor.toRealVector t
-      val mBack = LinAlg.fromTensor t
+      val interior = Vector.fromList [0.25, 0.6]
+      val ks0 = Spline.clampedKnotVector {interiorKnots = interior, degree = 0, lo = 0.0, hi = 1.0}
+      val ks1 = Spline.clampedKnotVector {interiorKnots = interior, degree = 1, lo = 0.0, hi = 1.0}
+      val ks2 = Spline.clampedKnotVector {interiorKnots = interior, degree = 2, lo = 0.0, hi = 1.0}
+      val ks3 = Spline.clampedKnotVector {interiorKnots = interior, degree = 3, lo = 0.0, hi = 1.0}
+      val ksEmpty = Spline.clampedKnotVector {interiorKnots = Vector.fromList [], degree = 3, lo = ~1.0, hi = 2.0}
 
-      (* Strided non-contiguous rank-2 tensor via transpose/slice *)
-      val tTrans = Tensor.transpose2d t
-      val mTrans = LinAlg.fromTensor tTrans
-      val mEmpty = LinAlg.identity 0
-      val tEmpty = LinAlg.toTensor mEmpty
-      val mEmptyBack = LinAlg.fromTensor tEmpty
+      val eval0 = Spline.bsplineBasis {knots = ks0, degree = 0, extrap = Spline.ExtrapZero}
+      val eval1 = Spline.bsplineBasis {knots = ks1, degree = 1, extrap = Spline.ExtrapZero}
+      val eval2 = Spline.bsplineBasis {knots = ks2, degree = 2, extrap = Spline.ExtrapZero}
+      val eval3Zero = Spline.bsplineBasis {knots = ks3, degree = 3, extrap = Spline.ExtrapZero}
+      val eval3Clamp = Spline.bsplineBasis {knots = ks3, degree = 3, extrap = Spline.ExtrapClamp}
+      val eval3Lin = Spline.bsplineBasis {knots = ks3, degree = 3, extrap = Spline.ExtrapLinear}
+      val eval3Per = Spline.bsplineBasis {knots = ks3, degree = 3, extrap = Spline.ExtrapPeriodic}
 
-      val scalarT = Tensor.scalar TensorDtype.f64 42.0
-      val vecT = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0])
-      val cubeT = Tensor.zeros TensorDtype.f64 [2, 2, 2]
+      val eval3Der = Spline.bsplineBasisAndDerivs {knots = ks3, degree = 3, maxDeriv = 4, extrap = Spline.ExtrapZero}
+      val eval3LinDer = Spline.bsplineBasisAndDerivs {knots = ks3, degree = 3, maxDeriv = 2, extrap = Spline.ExtrapLinear}
 
-      (* Explicit 0x0 LU solve success and 1e-15*normA singularity check *)
-      val xEmpty = LinAlg.solveLu (LinAlg.identity 0, Vector.fromList [])
-      val nearSing = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 2.0],
-        Vector.fromList [2.0, 4.0 + 1.0e~16]
-      ])
+      fun sumVec v = Vector.foldl op+ 0.0 v
+      fun nonNeg v = Vector.all (fn x => x >= ~1.0e~15) v
 
-      (* Asymmetric matrices where lower/upper triangle alone would look SPD/symmetric *)
-      val asymChol = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [4.0, 1.0],
-        Vector.fromList [0.0, 4.0]
-      ])
-      val asymEig = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [2.0, 1.0e~7],
-        Vector.fromList [0.0, 3.0]
-      ])
-      val nanMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [0.0 / 0.0, 0.0],
-        Vector.fromList [0.0, 1.0]
-      ])
+      val sampleXs = [0.0, 0.05, 0.25, 0.4, 0.6, 0.85, 1.0]
+      val fdPts = [0.1, 0.42, 0.78]
+      val h = 1.0e~5
     in
-      check ("toTensor rank is 2", Tensor.rank t = 2);
-      check ("toTensor shape is [2, 3]", Tensor.shape t = [2, 3]);
-      check ("toTensor dtypeId is F64", Tensor.dtypeId t = TensorDtype.F64);
-      check ("toTensor unboxed RealVector length", RealVector.length rv = 6);
-      check ("toTensor unboxed RealVector values",
-        approx (0.0, RealVector.sub (rv, 0), 1.5)
-        andalso approx (0.0, RealVector.sub (rv, 5), ~6.5));
-      check ("fromTensor round-trip", matApprox (0.0, mBack, m));
-      check ("fromTensor strided transpose round-trip",
-        matApprox (0.0, mTrans, LinAlg.transpose m));
-      check ("fromTensor 0x0 round-trip",
-        LinAlg.rows mEmptyBack = 0 andalso LinAlg.cols mEmptyBack = 0);
-      Expect.raises ("fromTensor 0-D raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.fromTensor scalarT);
-      Expect.raises ("fromTensor 1-D raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.fromTensor vecT);
-      Expect.raises ("fromTensor 3-D raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.fromTensor cubeT);
-      Expect.raises ("sub negative row raises Subscript",
-        fn Subscript => true | _ => false,
-        fn () => LinAlg.sub (m, ~1, 0));
-      Expect.raises ("sub negative col raises Subscript",
-        fn Subscript => true | _ => false,
-        fn () => LinAlg.sub (m, 0, ~1));
-      Expect.raises ("sub out-of-bounds raises Subscript",
-        fn Subscript => true | _ => false,
-        fn () => LinAlg.sub (m, 2, 0));
-      check ("solveLu 0x0 succeeds", Vector.length xEmpty = 0);
-      Expect.raises ("solveLu near-singular 1e-15*normA raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.solveLu (nearSing, Vector.fromList [1.0, 2.0]));
-      Expect.raises ("solveLu NaN raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.solveLu (nanMat, Vector.fromList [1.0, 1.0]));
-      Expect.raises ("choleskyFactor asymmetric raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.choleskyFactor asymChol);
-      Expect.raises ("solveCholesky asymmetric raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.solveCholesky (asymChol, Vector.fromList [1.0, 1.0]));
-      Expect.raises ("symEigen asymmetric raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.symEigen asymEig);
-      Expect.raises ("psdLowerFactor asymmetric raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.psdLowerFactor asymEig)
+      check ("clampedKnotVector lengths",
+        Vector.length ks0 = 4
+        andalso Vector.length ks1 = 6
+        andalso Vector.length ks2 = 8
+        andalso Vector.length ks3 = 10
+        andalso Vector.length ksEmpty = 8);
+
+      List.app (fn x =>
+        (check ("deg 0 partition of unity at " ^ Real.toString x,
+           approx (1.0e~14, sumVec (eval0 x), 1.0) andalso nonNeg (eval0 x));
+         check ("deg 1 partition of unity at " ^ Real.toString x,
+           approx (1.0e~14, sumVec (eval1 x), 1.0) andalso nonNeg (eval1 x));
+         check ("deg 2 partition of unity at " ^ Real.toString x,
+           approx (1.0e~14, sumVec (eval2 x), 1.0) andalso nonNeg (eval2 x));
+         check ("deg 3 partition of unity at " ^ Real.toString x,
+           approx (1.0e~14, sumVec (eval3Zero x), 1.0) andalso nonNeg (eval3Zero x))))
+        sampleXs;
+
+      check ("clamped endpoint Kronecker delta at lo and hi",
+        approx (1.0e~14, Vector.sub (eval3Zero 0.0, 0), 1.0)
+        andalso approx (1.0e~14, Vector.sub (eval3Zero 1.0, 5), 1.0));
+
+      (* Extrapolation modes outside [0.0, 1.0] *)
+      check ("ExtrapZero outside domain returns zeros",
+        vecApprox (0.0, eval3Zero ~0.2, Vector.tabulate (6, fn _ => 0.0))
+        andalso vecApprox (0.0, eval3Zero 1.3, Vector.tabulate (6, fn _ => 0.0)));
+      check ("ExtrapClamp outside domain matches endpoints",
+        vecApprox (1.0e~14, eval3Clamp ~0.5, eval3Zero 0.0)
+        andalso vecApprox (1.0e~14, eval3Clamp 2.5, eval3Zero 1.0));
+      check ("ExtrapPeriodic wraps modulo span",
+        vecApprox (1.0e~13, eval3Per ~0.7, eval3Zero 0.3)
+        andalso vecApprox (1.0e~13, eval3Per 2.45, eval3Zero 0.45));
+      check ("ExtrapLinear partition of unity & Taylor formula outside domain",
+        approx (1.0e~13, sumVec (eval3Lin ~0.4), 1.0)
+        andalso approx (1.0e~13, sumVec (eval3Lin 1.4), 1.0)
+        andalso vecApprox (1.0e~13, Vector.sub (eval3LinDer ~0.4, 0), eval3Lin ~0.4)
+        andalso vecApprox (1.0e~13, Vector.sub (eval3LinDer 1.4, 1),
+          Vector.sub (eval3Der 1.0, 1))
+        andalso vecApprox (0.0, Vector.sub (eval3LinDer ~0.4, 2),
+          Vector.tabulate (6, fn _ => 0.0)));
+
+      (* Derivatives vs central finite differences and sum(deriv) = 0 *)
+      List.app (fn x =>
+        let
+          val tbl = eval3Der x
+          val tblP = eval3Der (x + h)
+          val tblM = eval3Der (x - h)
+          val d0 = Vector.sub (tbl, 0)
+          val d1 = Vector.sub (tbl, 1)
+          val d2 = Vector.sub (tbl, 2)
+          val d3 = Vector.sub (tbl, 3)
+          val d4 = Vector.sub (tbl, 4)
+          val fd1 = Vector.tabulate (6, fn j =>
+            (Vector.sub (Vector.sub (tblP, 0), j) - Vector.sub (Vector.sub (tblM, 0), j)) / (2.0 * h))
+          val fd2 = Vector.tabulate (6, fn j =>
+            (Vector.sub (Vector.sub (tblP, 1), j) - Vector.sub (Vector.sub (tblM, 1), j)) / (2.0 * h))
+          val fd3 = Vector.tabulate (6, fn j =>
+            (Vector.sub (Vector.sub (tblP, 2), j) - Vector.sub (Vector.sub (tblM, 2), j)) / (2.0 * h))
+        in
+          check ("bsplineBasisAndDerivs matches bsplineBasis at " ^ Real.toString x,
+            vecApprox (1.0e~14, d0, eval3Zero x));
+          check ("sum of derivatives = 0 for k=1,2,3 at " ^ Real.toString x,
+            approx (1.0e~12, sumVec d1, 0.0)
+            andalso approx (1.0e~11, sumVec d2, 0.0)
+            andalso approx (1.0e~10, sumVec d3, 0.0));
+          check ("4th derivative of cubic B-spline is 0",
+            vecApprox (0.0, d4, Vector.tabulate (6, fn _ => 0.0)));
+          check ("1st/2nd/3rd derivs match FD at " ^ Real.toString x,
+            vecApprox (1.0e~7, d1, fd1)
+            andalso vecApprox (1.0e~6, d2, fd2)
+            andalso vecApprox (1.0e~5, d3, fd3))
+        end) fdPts;
+
+      (* Error handling *)
+      Expect.raises ("clampedKnotVector negative degree raises MathError.Domain", isDomainError,
+        fn () => Spline.clampedKnotVector {interiorKnots = interior, degree = ~1, lo = 0.0, hi = 1.0});
+      Expect.raises ("clampedKnotVector lo >= hi raises MathError.Domain", isDomainError,
+        fn () => Spline.clampedKnotVector {interiorKnots = interior, degree = 3, lo = 1.0, hi = 1.0});
+      Expect.raises ("clampedKnotVector unsorted interior raises MathError.Domain", isDomainError,
+        fn () => Spline.clampedKnotVector {interiorKnots = Vector.fromList [0.7, 0.3], degree = 3, lo = 0.0, hi = 1.0});
+      Expect.raises ("bsplineBasisAndDerivs maxDeriv < 0 raises MathError.Domain", isDomainError,
+        fn () => Spline.bsplineBasisAndDerivs {knots = ks3, degree = 3, maxDeriv = ~1, extrap = Spline.ExtrapZero});
+      Expect.raises ("bsplineBasis NaN x raises MathError.Domain", isDomainError,
+        fn () => eval3Zero (0.0 / 0.0))
     end
 
-  fun linalgDetAndSvd3x3 () =
+  fun naturalCubicBasisTests () =
     let
-      fun mat3 (r0, r1, r2) =
-        LinAlg.fromRows (Vector.fromList [
-          Vector.fromList r0, Vector.fromList r1, Vector.fromList r2
-        ])
+      val knots2 = Vector.fromList [1.0, 5.0]
+      val ns2NoInt = Spline.naturalCubicBasis {knots = knots2, includeIntercept = false}
+      val ns2WithInt = Spline.naturalCubicBasis {knots = knots2, includeIntercept = true}
 
-      fun checkSvd3 (label : string, a : LinAlg.mat) =
+      val knots5 = Vector.fromList [0.0, 1.0, 2.5, 4.0, 6.0]
+      val ns5NoInt = Spline.naturalCubicBasis {knots = knots5, includeIntercept = false}
+      val ns5WithInt = Spline.naturalCubicBasis {knots = knots5, includeIntercept = true}
+
+      val hOut = 1.0e~2
+      fun secondDiffH (h : real, f : real -> real vector, x : real) : real vector =
         let
-          val {u, s = (s1, s2, s3), vt} = LinAlg.svd3x3 a
-          val sMat = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [s1, 0.0, 0.0],
-            Vector.fromList [0.0, s2, 0.0],
-            Vector.fromList [0.0, 0.0, s3]
-          ])
-          val recon = LinAlg.matMul (LinAlg.matMul (u, sMat), vt)
-          fun maxAbsEntry (m : LinAlg.mat) =
-            List.foldl (fn (i, mx) =>
-              List.foldl (fn (j, mxx) => Real.max (mxx, Real.abs (LinAlg.sub (m, i, j)))) mx [0, 1, 2])
-              0.0 [0, 1, 2]
-          val scale = Real.max (1.0, maxAbsEntry a)
+          val fp = f (x + h)
+          val f0 = f x
+          val fm = f (x - h)
         in
-          check (label ^ " s1 >= s2 >= s3 >= 0",
-            s1 >= s2 andalso s2 >= s3 andalso s3 >= 0.0);
-          check (label ^ " U^T U = I",
-            matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose u, u), LinAlg.identity 3));
-          check (label ^ " V^T V = I",
-            matApprox (1.0e~12, LinAlg.matMul (vt, LinAlg.transpose vt), LinAlg.identity 3));
-          check (label ^ " U S Vt = A",
-            matApprox (1.0e~12 * scale, recon, a))
+          Vector.tabulate (Vector.length f0, fn j =>
+            (Vector.sub (fp, j) - 2.0 * Vector.sub (f0, j) + Vector.sub (fm, j)) / (h * h))
         end
 
-      val aGen = mat3 ([3.0, 1.0, ~2.0], [~1.0, 4.0, 2.5], [2.0, ~3.0, 5.0])
-      val aDiag = mat3 ([0.5, 0.0, 0.0], [0.0, ~4.0, 0.0], [0.0, 0.0, 2.0])
-      val aZero = mat3 ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
-      val aRank2 = mat3 ([1.0, 2.0, 3.0], [0.0, 1.0, ~1.0], [1.0, 4.0, 1.0])
-      val aRank1 = mat3 ([2.0, ~4.0, 6.0], [~1.0, 2.0, ~3.0], [3.0, ~6.0, 9.0])
-      val aHuge = mat3 ([1.0e100, ~2.0e100, 0.5e100], [3.0e100, 1.0e100, ~1.0e100], [0.0, 4.0e100, 2.0e100])
-      val aTiny = mat3 ([1.0e~100, ~2.0e~100, 0.5e~100], [3.0e~100, 1.0e~100, ~1.0e~100], [0.0, 4.0e~100, 2.0e~100])
-
-      (* Orthogonal matrix for repeated singular values test *)
-      val qMat = #q (LinAlg.qrFactor (mat3 ([1.0, 2.0, ~1.0], [~1.0, 1.0, 3.0], [2.0, 0.0, 1.0])))
-      val aMult = LinAlg.matMul (qMat,
-        LinAlg.matMul (mat3 ([5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 1.0]), LinAlg.transpose qMat))
-
-      val svdDiag = LinAlg.svd3x3 aDiag
-      val svdRank2 = LinAlg.svd3x3 aRank2
-      val svdRank1 = LinAlg.svd3x3 aRank1
-      val svdMult = LinAlg.svd3x3 aMult
-      val svdTiny = LinAlg.svd3x3 aTiny
-
-      (* det3x3 tests *)
-      val dId = LinAlg.det3x3 ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-      val dPerm = LinAlg.det3x3 ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
-      val dGen = LinAlg.det3x3 ((6.0, 1.0, 1.0), (4.0, ~2.0, 5.0), (2.0, 8.0, 7.0))
-      val dRank2 = LinAlg.det3x3 ((1.0, 2.0, 3.0), (0.0, 1.0, ~1.0), (1.0, 4.0, 1.0))
-      val dDiag = LinAlg.det3x3 ((0.5, 0.0, 0.0), (0.0, ~4.0, 0.0), (0.0, 0.0, 2.0))
+      val n5 = ns5NoInt 2.0
+      val n5Int = ns5WithInt 2.0
+      (* At x0 = 0.0 without intercept, all basis functions vanish *)
+      val atLeft = ns5NoInt 0.0
+      (* Outside [0, 6]: linear extrapolation => second derivative = 0 everywhere outside and at boundary knots *)
+      val d2OutL = secondDiffH (hOut, ns5NoInt, ~2.0)
+      val d2OutR = secondDiffH (hOut, ns5NoInt, 8.5)
+      val d2BndL = secondDiffH (1.0e~5, ns5NoInt, 0.0)
+      val d2BndR = secondDiffH (1.0e~5, ns5NoInt, 6.0)
+      (* Interior continuity of value and first/second derivatives at knot x = 2.5 *)
+      val eps = 1.0e~5
+      val vL = ns5NoInt (2.5 - eps)
+      val vR = ns5NoInt (2.5 + eps)
+      val d1L = Vector.tabulate (4, fn j =>
+        (Vector.sub (ns5NoInt 2.5, j) - Vector.sub (ns5NoInt (2.5 - eps), j)) / eps)
+      val d1R = Vector.tabulate (4, fn j =>
+        (Vector.sub (ns5NoInt (2.5 + eps), j) - Vector.sub (ns5NoInt 2.5, j)) / eps)
+      (* When includeIntercept = true, constant 1 lies in span: at x = 0.0, B_0(0)=1 and C^T*1=0,
+         and sum_j |N_j(x)| > 0. Check that linear combination matching [1, 1, ..., 1] exists at knots *)
+      val vAt0Int = ns5WithInt 0.0
+      val vAt6Int = ns5WithInt 6.0
+      val n20 = ns2NoInt 1.0
+      val n23 = ns2NoInt 3.0
+      val n25 = ns2NoInt 5.0
+      val n27 = ns2NoInt 7.0
     in
-      check ("det3x3 identity = 1", approx (1.0e~14, dId, 1.0));
-      check ("det3x3 swap = -1", approx (1.0e~14, dPerm, ~1.0));
-      check ("det3x3 general = -306", approx (1.0e~11, dGen, ~306.0));
-      check ("det3x3 rank2 = 0", approx (1.0e~14, dRank2, 0.0));
-      check ("det3x3 diag = -4", approx (1.0e~14, dDiag, ~4.0));
-
-      checkSvd3 ("svd3x3 general", aGen);
-      checkSvd3 ("svd3x3 diag", aDiag);
-      checkSvd3 ("svd3x3 zero", aZero);
-      checkSvd3 ("svd3x3 rank2", aRank2);
-      checkSvd3 ("svd3x3 rank1", aRank1);
-      checkSvd3 ("svd3x3 repeated", aMult);
-      checkSvd3 ("svd3x3 huge", aHuge);
-      checkSvd3 ("svd3x3 tiny", aTiny);
-
-      check ("svd3x3 diag values [4, 2, 0.5]",
-        approx (1.0e~13, #1 (#s svdDiag), 4.0)
-        andalso approx (1.0e~13, #2 (#s svdDiag), 2.0)
-        andalso approx (1.0e~13, #3 (#s svdDiag), 0.5));
-      check ("svd3x3 rank2 has zero s3",
-        #1 (#s svdRank2) > 1.0 andalso #2 (#s svdRank2) > 0.1 andalso #3 (#s svdRank2) < 1.0e~12);
-      check ("svd3x3 rank1 has zero s2, s3",
-        approx (1.0e~12, #1 (#s svdRank1), Math.sqrt (14.0 * 14.0))
-        andalso #2 (#s svdRank1) < 1.0e~12 andalso #3 (#s svdRank1) < 1.0e~12);
-      check ("svd3x3 repeated [5, 5, 1]",
-        approx (1.0e~12, #1 (#s svdMult), 5.0)
-        andalso approx (1.0e~12, #2 (#s svdMult), 5.0)
-        andalso approx (1.0e~12, #3 (#s svdMult), 1.0));
-      check ("svd3x3 tiny positive s1", #1 (#s svdTiny) > 1.0e~100);
-
-      Expect.raises ("svd3x3 2x3 raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.svd3x3 (LinAlg.tabulate (2, 3, fn _ => 1.0)));
-      Expect.raises ("svd3x3 4x4 raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => LinAlg.svd3x3 (LinAlg.identity 4));
-      Expect.raises ("svd3x3 NaN raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => LinAlg.svd3x3 (mat3 ([1.0, 0.0, 0.0], [0.0, 0.0 / 0.0, 0.0], [0.0, 0.0, 1.0])))
+      check ("naturalCubicBasis dimensions (K=2 and K=5)",
+        Vector.length (ns2NoInt 3.0) = 1
+        andalso Vector.length (ns2WithInt 3.0) = 2
+        andalso Vector.length n5 = 4
+        andalso Vector.length n5Int = 5);
+      check ("naturalCubicBasis K=2 is pure linear through x=1",
+        approx (1.0e~13, Vector.sub (n20, 0), 0.0)
+        andalso approx (1.0e~12, Vector.sub (n25, 0), 2.0 * Vector.sub (n23, 0))
+        andalso approx (1.0e~12, Vector.sub (n27, 0), 3.0 * Vector.sub (n23, 0)));
+      check ("naturalCubicBasis without intercept vanishes at left boundary knot",
+        vecApprox (1.0e~14, atLeft, Vector.tabulate (4, fn _ => 0.0)));
+      check ("naturalCubicBasis with intercept non-zero at both endpoints",
+        Vector.foldl (fn (x, a) => a + x * x) 0.0 vAt0Int > 0.5
+        andalso Vector.foldl (fn (x, a) => a + x * x) 0.0 vAt6Int > 0.5);
+      check ("naturalCubicBasis linear extrapolation => zero 2nd deriv outside [k0, kLast]",
+        vecApprox (1.0e~6, d2OutL, Vector.tabulate (4, fn _ => 0.0))
+        andalso vecApprox (1.0e~6, d2OutR, Vector.tabulate (4, fn _ => 0.0)));
+      check ("naturalCubicBasis zero 2nd deriv at boundary knots",
+        vecApprox (1.0e~5, d2BndL, Vector.tabulate (4, fn _ => 0.0))
+        andalso vecApprox (1.0e~5, d2BndR, Vector.tabulate (4, fn _ => 0.0)));
+      check ("naturalCubicBasis C^1 continuous at interior knot 2.5",
+        vecApprox (1.0e~4, vL, vR) andalso vecApprox (1.0e~4, d1L, d1R));
+      Expect.raises ("naturalCubicBasis < 2 knots raises MathError.Domain", isDomainError,
+        fn () => Spline.naturalCubicBasis {knots = Vector.fromList [1.0], includeIntercept = false});
+      Expect.raises ("naturalCubicBasis non-increasing knots raises MathError.Domain", isDomainError,
+        fn () => Spline.naturalCubicBasis {knots = Vector.fromList [0.0, 2.0, 2.0], includeIntercept = false});
+      Expect.raises ("naturalCubicBasis NaN x raises MathError.Domain", isDomainError,
+        fn () => ns5NoInt (0.0 / 0.0))
     end
 
   val tests =
-    Test.describe "math/float/linalg_spline"
-      [Test.it "linalg-lu-cholesky" linalgLuAndCholesky,
-       Test.it "linalg-qr-svd-eigen" linalgQrSvdEigen,
-       Test.it "linalg-new-factors-solvers" linalgNewFactorsAndSolvers,
-       Test.it "linalg-det-svd3x3" linalgDetAndSvd3x3,
-       Test.it "spline-cubic-exactness" splineCubicExactness,
+    Test.describe "math/float/spline"
+      [Test.it "spline-cubic-exactness" splineCubicExactness,
        Test.it "spline-pchip-akima" splinePchipAndAkima,
-       Test.it "linalg-tensor-interop" linalgTensorInteropAndContracts]
+       Test.it "bspline-basis-and-derivs" bsplineBasisAndDerivsTests,
+       Test.it "natural-cubic-basis" naturalCubicBasisTests]
 end
 
 structure MathLinAlgSplineTestsMain =
-  Main (struct val name = "math/float/linalg_spline" val tests = MathLinAlgSplineTests.tests end)
+  Main (struct val name = "math/float/spline" val tests = MathLinAlgSplineTests.tests end)
 val () = MathLinAlgSplineTestsMain.main ()

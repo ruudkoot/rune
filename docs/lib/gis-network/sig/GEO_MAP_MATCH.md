@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/gis/network/geo\_map\_match\_sig.sml](../../../../lib/gis/network/geo_map_match_sig.sml) |
 
@@ -22,8 +22,9 @@ structure GeoMapMatch :> GEO_MAP_MATCH
 | [`GeoMapMatch`](../str/GeoMapMatch.md) | Newson &amp; Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching for noisy GPX traces and coordinate sequences over [`GeoNetwork`](../str/GeoNetwork.md) (docs/plans/lib/gis.md, M16). | [lib/gis/network/geo\_map\_match.sml](../../../../lib/gis/network/geo_map_match.sml) |
 
 Newson &amp; Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching
-for noisy GPX traces and coordinate sequences over [`GeoNetwork`](../str/GeoNetwork.md) for
-`lib/gis/network`.
+for noisy coordinate sequences over [`GeoNetwork`](../str/GeoNetwork.md) for `lib/gis/network`.
+
+**Equivalents** `Valhalla` Meili HMM map matcher; `GraphHopper` map-matching; `OSRM` `match`.
 
 ## Interface
 
@@ -64,9 +65,6 @@ sig
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : match_options
   val <a href="#val-matchcoords">matchCoords</a> : GeoNetwork.t -&gt; match_options -&gt; GeoGeom.coord vector -&gt; match_result
-  val <a href="#val-matchgpxtrack">matchGpxTrack</a> : GeoNetwork.t -&gt; match_options -&gt; Gpx.track -&gt; match_result
-  val <a href="#val-matchgpxroute">matchGpxRoute</a> : GeoNetwork.t -&gt; match_options -&gt; Gpx.route -&gt; match_result
-  val <a href="#val-matchgpx">matchGpx</a> : GeoNetwork.t -&gt; match_options -&gt; Gpx.t -&gt; match_result list
 end
 </pre>
 
@@ -188,41 +186,9 @@ val matchCoords : GeoNetwork.t -> match_options -> GeoGeom.coord vector -> match
 
 **Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] val res = matchCoords net defaultOptions (Vector.fromList [GeoGeom.xy (0.002, 0.00005), GeoGeom.xy (0.008, 0.00005)]) in length (#segments res) = 1 end`
 
-### <a name="val-matchgpxtrack"></a>`matchGpxTrack`
-
-```sml
-val matchGpxTrack : GeoNetwork.t -> match_options -> Gpx.track -> match_result
-```
-
-`matchGpxTrack net opts track` map-matches all track points across segments of `track`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `InvalidGeometry` on invalid coordinates or options.
-
-### <a name="val-matchgpxroute"></a>`matchGpxRoute`
-
-```sml
-val matchGpxRoute : GeoNetwork.t -> match_options -> Gpx.route -> match_result
-```
-
-`matchGpxRoute net opts rte` map-matches the ordered waypoints of `rte`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `InvalidGeometry` on invalid coordinates or options.
-
-### <a name="val-matchgpx"></a>`matchGpx`
-
-```sml
-val matchGpx : GeoNetwork.t -> match_options -> Gpx.t -> match_result list
-```
-
-`matchGpx net opts gpx` map-matches every track and route in `gpx`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `InvalidGeometry` on invalid coordinates or options.
-
-**Example** `List.null (matchGpx (GeoNetwork.fromOsm Osm.empty) defaultOptions (Gpx.empty "test"))`
-
 ## See also
 
-[`GEO_NETWORK`](../sig/GEO_NETWORK.md), [`GEO_ROUTE`](../sig/GEO_ROUTE.md), `GPX`
+[`GEO_NETWORK`](../sig/GEO_NETWORK.md), [`GEO_ROUTE`](../sig/GEO_ROUTE.md)
 
 ---
 

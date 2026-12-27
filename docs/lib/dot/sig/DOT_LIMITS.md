@@ -69,7 +69,7 @@ type limits = {
 }
 ```
 
-Resource limits enforced across [`DotLex`](../str/DotLex.md), [`DotParse`](../str/DotParse.md), [`DotHtml`](../str/DotHtml.md), [`DotXdot`](../str/DotXdot.md), and [`DotGraph`](../str/DotGraph.md).
+Resource limits enforced across [`DotLex`](../str/DotLex.md), [`DotParse`](../str/DotParse.md), [`DotHtml`](../str/DotHtml.md), [`DotXdot`](../str/DotXdot.md), and `lib/dot/graph`'s `DotGraph`.
 
 | Field | Type | Description |
 | --- | --- | --- |

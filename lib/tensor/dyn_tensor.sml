@@ -414,7 +414,7 @@ struct
       | TensorDtype.Bool => Bool (castToTyped TensorDtype.bool d)
       | TensorDtype.IntInf => IntInf (castToTyped TensorDtype.intInf d)
       | TensorDtype.Rational => Rational (castToTyped TensorDtype.rational d)
-      | TensorDtype.Boxed {id = dstBoxId, name} =>
+      | TensorDtype.Boxed {id = dstBoxId, name, ...} =>
           (case d of
              Boxed (BoxedDyn b) =>
                (case #dtypeId b of

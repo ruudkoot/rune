@@ -1,2 +1,2 @@
-libraries random math/stats stats end
+libraries random stats/core stats end
 files hypothesis_power_and_bca.sml end

@@ -1,0 +1,21 @@
+(* lib/finance REPL session: :mark, :load finance, idempotent :load,
+   FinanceRepl automatic pretty-printing for Money, YieldCurve, CreditCurve,
+   VolSurface, Market, Instrument, print_options toggles, and :reload! *);
+:mark
+:load finance
+:load finance
+val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 5};
+val ccy = Money.usd;
+val bag = Money.fromAmounts [Money.money (Money.usd, 100.0), Money.money (Money.eur, 50.0)];
+val yc = YieldCurve.flat {id = "USD-OIS", currency = Money.usd, asOf = d0, continuousRate = 0.04, dayCount = BusinessCalendar.Act365Fixed};
+val cc = CreditCurve.flat {entityId = "ACME", currency = Money.usd, asOf = d0, hazardRate = 0.02, recoveryRate = 0.4, dayCount = BusinessCalendar.Act365Fixed};
+val vs = VolSurface.flatBlack {id = "SPX", asOf = d0, dayCount = BusinessCalendar.Act365Fixed, vol = 0.20};
+val mkt = Market.withVolSurface (Market.withCreditCurve (Market.withYieldCurve (Market.empty d0, yc), cc), vs);
+val inst = Instrument.Cash {currency = Money.usd, amount = 250.0, settlementDate = d0};
+FinanceRepl.setPrintOptions {precision = 2, maxRows = 6, maxWidth = 80, showDetails = false, ascii = true};
+yc;
+inst;
+FinanceRepl.setPrintOptions FinancePretty.defaultOptions;
+yc;
+:reload!
+Money.usd;

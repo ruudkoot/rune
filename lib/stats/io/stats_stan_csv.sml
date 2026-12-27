@@ -122,7 +122,7 @@ struct
 
   (* ---- Single-Chain Streaming Reader ---- *)
 
-  fun readSingleChain (lim : StatsError.limits, prevHeaderOpt : string vector option,
+  fun readSingleChain (lim : StatsLimits.t, prevHeaderOpt : string vector option,
                        expectedDrawsOpt : int option, bytesRemaining : IntInf.int ref,
                        src : ByteSource.source)
       : {comments : string list, headers : string vector, nDraws : int, cols : RealVector.vector array} =
@@ -843,7 +843,7 @@ struct
       }
     end
 
-  fun readSources (lim : StatsError.limits) (srcs : ByteSource.source list) : stan_csv =
+  fun readSources (lim : StatsLimits.t) (srcs : ByteSource.source list) : stan_csv =
     let
       val nChains = List.length srcs
       val () =
@@ -869,10 +869,10 @@ struct
       groupAndBuild (#headers firstRes, chainCols, nChains, #nDraws firstRes, commentsList)
     end
 
-  fun readSource (lim : StatsError.limits) (src : ByteSource.source) : stan_csv =
+  fun readSource (lim : StatsLimits.t) (src : ByteSource.source) : stan_csv =
     readSources lim [src]
 
-  fun readFiles (lim : StatsError.limits) (paths : string list) : stan_csv =
+  fun readFiles (lim : StatsLimits.t) (paths : string list) : stan_csv =
     let
       val srcs = List.map ByteSource.fromFile paths
       val res =
@@ -883,7 +883,7 @@ struct
       res
     end
 
-  fun readFile (lim : StatsError.limits) (path : string) : stan_csv =
+  fun readFile (lim : StatsLimits.t) (path : string) : stan_csv =
     readFiles lim [path]
 
   (* ---- Streaming Writers ---- *)

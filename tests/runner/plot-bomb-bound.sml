@@ -416,11 +416,11 @@ struct
       val badKdeRejected =
         (ignore (Stats.kde1d {kernel = Stats.GaussianKernel, bandwidth = Stats.Silverman,
                               gridSize = 1, range = NONE} xs); false)
-        handle Stats.StatsError _ => true
+        handle StatsError.Error _ => true
       val nanKdeRejected =
         (ignore (Stats.kde1d {kernel = Stats.GaussianKernel, bandwidth = Stats.Silverman,
                               gridSize = 32, range = NONE} (Vector.fromList [nan, posInf, 1.0])); false)
-        handle Stats.StatsError _ => true
+        handle StatsError.Error _ => true
 
       (* 5c. Finite-time blowup ODE y' = y^2 with huge maxSteps=50M under both RK45 & Rosenbrock23 *)
       val blowDpOpts : Ode.options = {
@@ -473,7 +473,7 @@ struct
       (* 5f. Gigapixel Plot.toImage rejected pre-allocation *)
       val hugePlotFig = Plot.single (Plot.withSizePt (100000.0, 100000.0) (Plot.plot2d [Plot.fun2d Math.sin]))
       val hugePlotReject =
-        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0}) hugePlotFig)
+        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0, supersample = 1}) hugePlotFig)
     in
       Vector.length (#panels2d cfSing) = 1
       andalso Vector.length (#panels2d cfCapStat) = 1

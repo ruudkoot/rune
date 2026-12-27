@@ -1,4 +1,4 @@
-(* libraries: rational test/unit *)
+(* libraries: rational math/algebra test/unit *)
 (* Regression tests for RealInf / ComplexInf resource-budget and DAG-depth bugs. *)
 
 structure RealInfRegressionsTest =
@@ -34,8 +34,8 @@ struct
           val ok =
             (let val s = f ()
              in containsSubstr ("+/-", s) orelse containsSubstr ("\194\177", s) end)
-            handle RI.PrecisionLimit _ => true
-                 | BF.BudgetError _ => false
+            handle MathError.Error {kind = MathError.Precision, ...} => true
+                 | MathError.Error {kind = MathError.Budget, ...} => false
         in
           Expect.that (label, ok)
         end
@@ -46,8 +46,8 @@ struct
             (case f () of
                NONE => true
              | SOME _ => false)
-            handle RI.PrecisionLimit _ => true
-                 | BF.BudgetError _ => false
+            handle MathError.Error {kind = MathError.Precision, ...} => true
+                 | MathError.Error {kind = MathError.Budget, ...} => false
         in
           Expect.that (label, ok)
         end
@@ -80,8 +80,8 @@ struct
               build (k - 1, z2)
             end
     in
-      Expect.raises ("ComplexInf.re/fromRealInf alternating chain >4096 raises PrecisionLimit",
-        fn RI.PrecisionLimit _ => true | _ => false,
+      Expect.raises ("ComplexInf.re/fromRealInf alternating chain >4096 raises Budget",
+        fn MathError.Error {kind = MathError.Budget, ...} => true | _ => false,
         fn () => ignore (CI.approxBall 64 (build (5000, CI.fromRealInf RI.sqrt2))))
     end
 

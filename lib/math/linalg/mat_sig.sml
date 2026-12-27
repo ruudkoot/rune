@@ -3,7 +3,7 @@
    `Z/nZ` and `F_q` (`matdetmod`, `matkermod`, `matimagemod`, `matinvmod`,
    `matsolvemod`, `matmodhnf`, `matreduce`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `matdetmod`, `matkermod`, `matimagemod`, `matinvmod`,
    `matsolvemod`, `matmodhnf`, `matreduce`; FLINT `fmpz_mod_mat.h`,
@@ -11,7 +11,7 @@
 
 (* Static functor signature for dense matrices over a compile-time `RING`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature MATRIX =
 sig
   (* Entry ring element type. *)
@@ -54,7 +54,7 @@ end
 (* Runtime-context exact linear algebra over any `RingCtx` / `FieldCtx` and
    modular linear algebra over `Z/dZ`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature MAT_CTX =
 sig
   (* Rectangular row-major matrix over `'a`. *)
@@ -64,6 +64,9 @@ sig
 
   (* `add ctx (a, b)` computes `a + b` over `ctx`. *)
   val add : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
+
+  (* `subMat ctx (a, b)` computes `a - b` over `ctx`. *)
+  val subMat : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
 
   (* `mul ctx (a, b)` computes `a * b` over `ctx`. *)
   val mul : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat

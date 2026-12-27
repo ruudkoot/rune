@@ -1,6 +1,6 @@
 # structure SvgDraw
 
-[lib/svg/draw](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **SvgDraw**
+[SVG Drawing and Rasterization](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **SvgDraw**
 
 |  |  |
 | --- | --- |

@@ -1,10 +1,10 @@
 (* Per-layer key/value attention cache supporting FP32, FP16, and Q8_0
    storage with copy-on-write prefix rollback and sliding-window eviction.
 
-   External equivalents: llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /
+   Equivalents: llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /
    `QuantizedCache`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature LLM_KV_CACHE =
 sig
   (* Storage precision for cached key and value tensors. *)

@@ -23,11 +23,11 @@ struct
     | None
 
   type csr_matrix = {
-    numRows : int,
-    numCols : int,
-    indptr : int vector,
-    indices : int vector,
-    data : real vector
+    rows : int,
+    cols : int,
+    rowPtr : int vector,
+    colIdx : int vector,
+    values : RealVector.vector
   }
 
   type tfidf_options = {
@@ -352,11 +352,11 @@ struct
 
       fun packRows ([], ptr, ptrAcc, idxAcc, valAcc) =
             {
-              numRows = numRows,
-              numCols = vSize,
-              indptr = Vector.fromList (List.rev (ptr :: ptrAcc)),
-              indices = Vector.fromList (List.rev idxAcc),
-              data = Vector.fromList (List.rev valAcc)
+              rows = numRows,
+              cols = vSize,
+              rowPtr = Vector.fromList (List.rev (ptr :: ptrAcc)),
+              colIdx = Vector.fromList (List.rev idxAcc),
+              values = RealVector.fromList (List.rev valAcc)
             }
         | packRows (row :: rest, ptr, ptrAcc, idxAcc, valAcc) =
             let
@@ -382,20 +382,20 @@ struct
   fun tfidfIdf (model : tfidf_model) : real vector = #idf model
 
   fun csrRow (m : csr_matrix, rowIdx : int) : (int * real) list =
-    if rowIdx < 0 orelse rowIdx >= #numRows m then raise Subscript
+    if rowIdx < 0 orelse rowIdx >= #rows m then raise Subscript
     else
       let
-        val lo = Vector.sub (#indptr m, rowIdx)
-        val hi = Vector.sub (#indptr m, rowIdx + 1)
+        val lo = Vector.sub (#rowPtr m, rowIdx)
+        val hi = Vector.sub (#rowPtr m, rowIdx + 1)
       in
         List.tabulate (hi - lo, fn k =>
-          (Vector.sub (#indices m, lo + k), Vector.sub (#data m, lo + k)))
+          (Vector.sub (#colIdx m, lo + k), RealVector.sub (#values m, lo + k)))
       end
 
   fun csrToDense (m : csr_matrix) : real vector vector =
-    Vector.tabulate (#numRows m, fn r =>
+    Vector.tabulate (#rows m, fn r =>
       let
-        val arr = Array.array (#numCols m, 0.0)
+        val arr = Array.array (#cols m, 0.0)
         val row = csrRow (m, r)
       in
         List.app (fn (c, w) => Array.update (arr, c, w)) row;
@@ -591,6 +591,15 @@ struct
           end
     end
 
+  structure PairMap = OrdMapFn (
+    struct
+      type ord_key = string * string
+      fun compare ((a1, b1), (a2, b2)) =
+        case String.compare (a1, a2) of
+          EQUAL => String.compare (b1, b2)
+        | ord => ord
+    end)
+
   fun extractCollocations
         (metric : collocation_metric)
         ({minFreq, topK} : {minFreq : int, topK : int})
@@ -605,37 +614,35 @@ struct
       let
         val c1Map = ref (StringMap.empty : int StringMap.map)
         val c2Map = ref (StringMap.empty : int StringMap.map)
-        val c12Map = ref (StringMap.empty : int StringMap.map)
+        val c12Map = ref (PairMap.empty : int PairMap.map)
         val totalBigrams = ref 0
         fun incStr (mRef, k) =
           mRef := StringMap.insertWith (fn (a, b) => a + b) (!mRef, k, 1)
-        fun pairKey (a, b) = a ^ "\000" ^ b
+        fun incPair (mRef, k) =
+          mRef := PairMap.insertWith (fn (a, b) => a + b) (!mRef, k, 1)
         fun scanDoc [] = ()
           | scanDoc [_] = ()
           | scanDoc (a :: (rest as b :: _)) =
               (totalBigrams := !totalBigrams + 1;
                incStr (c1Map, a);
                incStr (c2Map, b);
-               incStr (c12Map, pairKey (a, b));
+               incPair (c12Map, (a, b));
                scanDoc rest)
         val () = List.app scanDoc docs
         val n = !totalBigrams
         val scored =
           if n = 0 then []
           else
-            StringMap.foldli (fn (pk, c12, acc) =>
+            PairMap.foldli (fn ((w1, w2), c12, acc) =>
               if c12 < minFreq then acc
               else
-                case String.fields (fn c => c = #"\000") pk of
-                  [w1, w2] =>
-                    let
-                      val c1 = Option.getOpt (StringMap.find (!c1Map, w1), c12)
-                      val c2 = Option.getOpt (StringMap.find (!c2Map, w2), c12)
-                      val sc = collocationScore metric {c12 = c12, c1 = c1, c2 = c2, n = n}
-                    in
-                      ((w1, w2), sc) :: acc
-                    end
-                | _ => acc)
+                let
+                  val c1 = Option.getOpt (StringMap.find (!c1Map, w1), c12)
+                  val c2 = Option.getOpt (StringMap.find (!c2Map, w2), c12)
+                  val sc = collocationScore metric {c12 = c12, c1 = c1, c2 = c2, n = n}
+                in
+                  ((w1, w2), sc) :: acc
+                end)
             [] (!c12Map)
         fun cmp (((a1, b1), s1), ((a2, b2), s2)) =
           case Real.compare (s2, s1) of

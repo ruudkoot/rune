@@ -1,0 +1,23 @@
+(* FITS 4.0, VOTable/region I/O, and file/stream/markup adapters for `lib/astro`. *)
+requires binary collections unicode io compress checksum pretty json xml geom3d stats/core math/float astro end
+exports (signature FITS_ARRAY, structure FitsArray,
+         signature FITS_TABLE, structure FitsTable,
+         signature FITS, structure Fits,
+         signature FITS_STREAM, structure FitsStream,
+         signature ASTRO_VO, structure AstroVo,
+         signature ASTRO_IO, structure AstroIo)
+annotate "demand" in
+  fits_array_sig.sml
+  fits_array.sml
+  fits_table_sig.sml
+  fits_table.sml
+  fits_sig.sml
+  fits_tile.sml
+  fits.sml
+  fits_stream_sig.sml
+  fits_stream.sml
+  astro_vo_sig.sml
+  astro_vo.sml
+  astro_io_sig.sml
+  astro_io.sml
+end

@@ -1,6 +1,6 @@
 # signature SPARSE_PRETTY
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_PRETTY**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_PRETTY**
 
 |  |  |
 | --- | --- |
@@ -24,6 +24,9 @@ structure SparsePretty :> SPARSE_PRETTY
 Pretty-printing and ASCII/Unicode visualization for sparse matrices,
 dynamically-typed sparse matrices, N-D sparse tensors, direct solver
 factorizations, and Krylov convergence traces via `lib/pretty`.
+
+**Equivalents** SciPy `scipy.sparse` `spmatrix.__str__` / MATLAB `spy`;
+[`TensorPretty`](../../tensor/str/TensorPretty.md).
 
 ## Interface
 

@@ -3,7 +3,7 @@
    regression diagnostics and specification tests, robust M/MM estimators, and
    Portnoy-Koenker Frisch-Newton quantile regression.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature REGRESSION =
 sig
   (* Covariance matrix estimator for linear regression inference. *)

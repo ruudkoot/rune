@@ -2,7 +2,7 @@
    using Baker's linear forms in logarithms, Bilu-Hanrot reduction, LLL, and
    `Bnf` unit/norm computations.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `thueinit`, `thue`. *)
 signature THUE =

@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d geom3d math/float math/stats image font draw plot *)
+(* libraries: test/unit color geom2d geom3d math/float stats/core image font draw plot *)
 (* Unit tests for 3D mathematical plotting: surface3d (with wireframe and floor
    contours), parametricSurface3d, complexSurface3d, curve3d, scatter3d,
    quiver3d, odeTrajectory3d (Lorenz attractor), BspExactVector & DepthSortPainter
@@ -64,8 +64,8 @@ struct
       val figPaint = Plot.single3d (Plot.withHsr3d Draw3d.DepthSortPainter p3)
 
       val cfBsp = Plot.compile book figBsp
-      val imgBsp = Plot.toImage (book, {dpi = 72.0}) figBsp
-      val imgPaint = Plot.toImage (book, {dpi = 72.0}) figPaint
+      val imgBsp = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figBsp
+      val imgPaint = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figPaint
 
       val pv3 = Vector.sub (#panels3d cfBsp, 0)
       val hitCenter = Plot.hitTestFigure (cfBsp, G2.pt (100.0, 88.0), 4.0)
@@ -149,7 +149,7 @@ struct
       val cfTorus = Plot.compile book figTorus
       val cfComplex = Plot.compile book figComplex
       val cfLorenz = Plot.compile book figLorenz
-      val imgLorenz = Plot.toImage (book, {dpi = 72.0}) figLorenz
+      val imgLorenz = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figLorenz
       val pvLorenz = Vector.sub (#panels3d cfLorenz, 0)
     in
       check ("Parametric torus compiles with valid 2D vector bounds",
@@ -180,7 +180,7 @@ struct
       val pv = Vector.sub (#panels3d cf, 0)
       val db = #dataBox pv
       val sc = Plot.toDraw book fig
-      val img = Plot.toImage (book, {dpi = 72.0}) fig
+      val img = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
       fun hasRole wanted =
         let
           fun walk (Draw.Tagged {id = _, role, child}) = role = wanted orelse walk child

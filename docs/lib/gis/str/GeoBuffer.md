@@ -29,7 +29,7 @@ What each means is on [`GEO_BUFFER`](../sig/GEO_BUFFER.md); the types are this s
 | type | [`params`](../sig/GEO_BUFFER.md#type-params) | `{cap : cap_style, join : join_style, quadrantSegments : int, singleSided : bool}` |
 | val | [`buffer`](../sig/GEO_BUFFER.md#val-buffer) | `real * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
 | val | [`bufferWith`](../sig/GEO_BUFFER.md#val-bufferwith) | `params * real * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
-| val | [`bufferWithLimits`](../sig/GEO_BUFFER.md#val-bufferwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> params * real * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`bufferWithLimits`](../sig/GEO_BUFFER.md#val-bufferwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> params * real * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
 | val | [`defaultParams`](../sig/GEO_BUFFER.md#val-defaultparams) | `params` |
 
 ---

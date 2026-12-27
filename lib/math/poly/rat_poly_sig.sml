@@ -2,7 +2,7 @@
    domain with Lagrange interpolation, formal integration/summation, half-GCD,
    and exact `Z[x]` primitive-part conversions.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `Pol`, `divrem`, `gcd`, `gcdext`, `halfgcd`,
    `intformal`, `sumformal`, `polinterpolate`, `polfromroots`, `numerator`,

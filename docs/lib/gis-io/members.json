@@ -2044,7 +2044,7 @@
      "kind": "val",
      "name": "defaultReadOptions",
      "spec": "val defaultReadOptions : read_options",
-     "doc": "Default reader options enforcing `GisLimits.defaults`.\n\n**Example** `#maxInputBytes (#limits PmTiles.defaultReadOptions) = 4194304`\n\n",
+     "doc": "Default reader options enforcing `GisLimits.defaults`.\n\n**Example** `#maxInputBytes (#limits PmTiles.defaultReadOptions) = IntInf.fromInt 4194304`\n\n",
      "page": "sig/PM_TILES.md#val-defaultreadoptions"
     },
     {

@@ -2,7 +2,7 @@
    representations, trace formulas, Euler factors, enumeration by degree,
    twists, and L-function construction (`lfunhgm`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `hgminit`, `hgmalpha`, `hgmgamma`, `hgmparams`,
    `hgmcyclo`, `hgmcoef`, `hgmcoefs`, `hgmeulerfactor`, `hgmbydegree`,

@@ -6,7 +6,7 @@
    classical / Weber / Atkin modular polynomials (`seadata` + on-the-fly
    `q`-expansion / CRT).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `polcyclo`, `polcyclofactors`, `poliscyclo`,
    `poliscycloprod`, `polsubcyclo`, `polsubcyclofast`, `polchebyshev`,
@@ -134,13 +134,17 @@ sig
      Equivalents: PARI/GP `polisclass`. *)
   val isClassPoly : IntPoly.t * IntInf.int option -> (IntInf.int * modular_inv) option
 
-  (* `modularPoly {level, inv, dataCfg}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.
+  (* `modularPoly {level, inv, seadataHook}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.
 
-     Loads from `seadata` when available in `dataCfg` or computes on the fly via exact `q`-expansion.
+     Consults `seadataHook` when provided or computes on the fly via exact `q`-expansion.
      Returns ascending coefficients in `X` as polynomials in `Y`.
 
      Raises: `MathError.Error` with `Domain` or `NotPrime` if `level` is not a compatible prime.
 
      Equivalents: PARI/GP `polmodular`. *)
-  val modularPoly : {level : int, inv : modular_inv, dataCfg : MathData.config} -> IntPoly.t vector
+  val modularPoly : {
+    level : int,
+    inv : modular_inv,
+    seadataHook : (int -> IntInf.int vector vector option) option
+  } -> IntPoly.t vector
 end

@@ -21,13 +21,11 @@ struct
   val readFileText = FileIo.readText
 
   fun shellCapture (cmd : string) : int * string =
-    ConfHarness.withTempDir "ooxmlconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = OS.Process.system ("(" ^ cmd ^ ") >" ^ shQuote outFile ^ " 2>&1")
-        val text = if exists outFile then readFileText outFile else ""
-        val code = if OS.Process.isSuccess status then 0 else 1
-      in (code, text) end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture ("(" ^ cmd ^ ") 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
+    end
 
   fun wslToWinPath (linuxPath : string) : string =
     let val (st, out) = shellCapture ("wslpath -w " ^ shQuote linuxPath)

@@ -1,0 +1,8 @@
+(* Bounded pure-SML Protobuf v2/v3 wire-format codec over ByteBuf,
+   BinaryFloat, and ByteSource (`lib/protobuf`). *)
+requires binary io end
+exports (signature PROTO_WIRE, structure ProtoWire)
+annotate "demand" in
+  proto_wire_sig.sml
+  proto_wire.sml
+end

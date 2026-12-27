@@ -1,10 +1,10 @@
 (* 1-D/2-D/3-D convolutions, transposed convolutions, pooling layers, and 2-D
    spatial upsampling with fused `im2col`/`Blas.gemm` forward and `col2im` adjoints.
 
-   External equivalents: PyTorch torch.nn.Conv1d/2d/3d / ConvTranspose1d/2d /
-   MaxPool / AvgPool / AdaptiveAvgPool / Upsample, JAX flax.linen.Conv.
+   Equivalents: PyTorch `torch.nn.Conv1d`/`2d`/`3d` / `ConvTranspose1d`/`2d` /
+   `MaxPool` / `AvgPool` / `AdaptiveAvgPool` / `Upsample`, JAX `flax.linen.Conv`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_CONV =
 sig
   (* ---- 1-D, 2-D, and 3-D Convolutions ---- *)

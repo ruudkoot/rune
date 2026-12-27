@@ -403,7 +403,7 @@ struct
   fun decodeGeoPackageWith (opts : decode_options) (v : Word8Vector.vector) : gpkg_decoded =
     let
       val _ = GisLimits.validate (#limits opts)
-      val _ = GisLimits.checkInputBytes (#limits opts, Word8Vector.length v)
+      val _ = GisLimits.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length v))
       val st = mkState opts
       val r0 = BR.fromVector v
     in
@@ -507,7 +507,7 @@ struct
     else
       let
         val _ = GisLimits.validate (#limits opts)
-        val _ = GisLimits.checkInputBytes (#limits opts, Word8Vector.length v)
+        val _ = GisLimits.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length v))
         val st = mkState opts
         val r0 = BR.fromVector v
       in

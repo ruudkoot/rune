@@ -2,7 +2,7 @@
    Remainder Theorem, centered lifting, and first-class `RingCtx` / `FieldCtx`
    adapters.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `Mod`, `lift`, `liftint`, `centerlift`, `chinese`,
    `characteristic`; FLINT `fmpz_mod`; SageMath `IntegerModRing`. *)

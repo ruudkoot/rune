@@ -1,0 +1,11 @@
+(* Sparse matrix bridges and spectral graph clustering over `lib/graph`,
+   `lib/tensor`, and `lib/sparse` (docs/plans/lib/lib-refactor4.md D7). *)
+requires collections random graph tensor sparse end
+exports (signature GRAPH_SPARSE, structure GraphSparse,
+         signature GRAPH_COMMUNITY_SPECTRAL, structure GraphCommunitySpectral)
+annotate "demand" in
+  graph_sparse_sig.sml
+  graph_sparse.sml
+  graph_community_spectral_sig.sml
+  graph_community_spectral.sml
+end

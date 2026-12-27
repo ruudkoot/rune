@@ -1,6 +1,6 @@
 # structure Rnf
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Rnf**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Rnf**
 
 |  |  |
 | --- | --- |

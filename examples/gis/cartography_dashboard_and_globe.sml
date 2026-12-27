@@ -285,7 +285,7 @@ struct
       val () = need (SvgValidate.isValid Svg.Svg2 dashSvgDoc andalso List.null dashSvgDiags,
                      "dashboard SVG 2 validation failed")
       val dashSvgText = Svg.toString dashSvgDoc
-      val dashImg = VizFigure.toImage (book, {dpi = 72.0}) dashFig
+      val dashImg = VizFigure.toImage (book, {dpi = 72.0, supersample = 1}) dashFig
       val dashPngBytes = Png.encode dashImg
 
       (* 6. Rotating Orthographic Globe APNG via GeoAnim -> DrawRaster -> Png.encodeAnimation *)

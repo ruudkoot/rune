@@ -1,12 +1,12 @@
 # structure Galois
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Galois**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Galois**
 
 |  |  |
 | --- | --- |
 | Signature | [`GALOIS`](../sig/GALOIS.md) |
 | Status | required |
-| Members | 26 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/math/nf/galois.sml](../../../../../lib/math/nf/galois.sml) |
 
@@ -23,6 +23,7 @@ What each means is on [`GALOIS`](../sig/GALOIS.md); the types are this structure
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`char_table`](../sig/GALOIS.md#type-char_table) | `{conjClasses : Perm.t list list, table : ComplexBall.t vector vector}` |
+| type | [`gal_hook`](../sig/GALOIS.md#type-gal_hook) | `{readBytes : string -> Word8Vector.vector option, readNames : int -> string vector option, readPolText : int * int * string -> string option}` |
 | type | [`group_id`](../sig/GALOIS.md#type-group_id) | `{index : int, name : string, order : int, sign : int}` |
 | type | [`subgroup`](../sig/GALOIS.md#type-subgroup) | `{gens : Perm.t list, orders : int list}` |
 | type | [`t`](../sig/GALOIS.md#type-t) | *a type of its own* |
@@ -32,9 +33,9 @@ What each means is on [`GALOIS`](../sig/GALOIS.md); the types are this structure
 | val | [`conjClasses`](../sig/GALOIS.md#val-conjclasses) | `t -> Perm.t list list` |
 | val | [`export`](../sig/GALOIS.md#val-export) | `t * string -> string` |
 | val | [`fixedField`](../sig/GALOIS.md#val-fixedfield) | `t * subgroup -> IntPoly.t * RatPoly.t` |
-| val | [`getGroup`](../sig/GALOIS.md#val-getgroup) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * int * int -> Perm.t list` |
-| val | [`getName`](../sig/GALOIS.md#val-getname) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * int * int -> string` |
-| val | [`getPol`](../sig/GALOIS.md#val-getpol) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * int * int * int option -> IntPoly.t` |
+| val | [`getGroup`](../sig/GALOIS.md#val-getgroup) | `gal_hook option * int * int -> Perm.t list` |
+| val | [`getName`](../sig/GALOIS.md#val-getname) | `gal_hook option * int * int -> string` |
+| val | [`getPol`](../sig/GALOIS.md#val-getpol) | `gal_hook option * int * int * int option -> IntPoly.t` |
 | val | [`group`](../sig/GALOIS.md#val-group) | `t -> Perm.t list` |
 | val | [`identify`](../sig/GALOIS.md#val-identify) | `t -> int * int` |
 | val | [`init`](../sig/GALOIS.md#val-init) | `IntPoly.t * IntInf.int option -> t option` |
@@ -43,7 +44,7 @@ What each means is on [`GALOIS`](../sig/GALOIS.md); the types are this structure
 | val | [`nfResolvent`](../sig/GALOIS.md#val-nfresolvent) | `IntPoly.t * int -> IntPoly.t` |
 | val | [`order`](../sig/GALOIS.md#val-order) | `t -> int` |
 | val | [`permToPol`](../sig/GALOIS.md#val-permtopol) | `t * Perm.t -> RatPoly.t` |
-| val | [`polGalois`](../sig/GALOIS.md#val-polgalois) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * IntPoly.t -> group_id` |
+| val | [`polGalois`](../sig/GALOIS.md#val-polgalois) | `gal_hook option * IntPoly.t -> group_id` |
 | val | [`splittingInit`](../sig/GALOIS.md#val-splittinginit) | `IntPoly.t * int option -> t` |
 | val | [`subcyclo`](../sig/GALOIS.md#val-subcyclo) | `ZnStar.group * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> IntPoly.t` |
 | val | [`subfields`](../sig/GALOIS.md#val-subfields) | `t -> (IntPoly.t * RatPoly.t) list` |

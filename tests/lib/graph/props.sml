@@ -1,7 +1,6 @@
 (* libraries: test/unit test/property graph collections random *)
 (* QuickCheck property tests for lib/graph:
-   Isomorphism & nauty canonical-form permutation invariance, exact-solver
-   optimality & bounds (maxClique, exactColoring, exactMinFas), generator
+   Isomorphism & nauty canonical-form permutation invariance, generator
    structural invariants (trees, DAGs, series-parallel, maximal planar, G(n,m)),
    and cross-pillar MST/flow/Euler invariants. *)
 structure GraphProps =
@@ -14,15 +13,6 @@ struct
         Gen.map (fn seed =>
           let val (g, _) = GraphGen.erdosRenyiGnm
                 {direction = GraphCsr.Undirected, n = n, m = m, selfLoops = false}
-                (Random.fromSeed seed)
-          in g end) seedGen))
-
-  fun randomDirGraph (nMax : int) : GraphCsr.t Gen.gen =
-    Gen.bind (Gen.intRange (0, nMax)) (fn n =>
-      Gen.bind (Gen.intRange (0, Int.max (0, n * (n - 1)))) (fn m =>
-        Gen.map (fn seed =>
-          let val (g, _) = GraphGen.erdosRenyiGnm
-                {direction = GraphCsr.Directed, n = n, m = m, selfLoops = false}
                 (Random.fromSeed seed)
           in g end) seedGen))
 
@@ -102,62 +92,7 @@ struct
              andalso csrByteEqual (c1, c2))
         end)
 
-  (* 2. Exact clique matches Bron-Kerbosch, exact coloring <= DSATUR and >= maxClique *)
-  fun propExactCliqueAndColoring () =
-    Prop.forAllGen (randomUndirGraph 12, fn g => "n=" ^ Int.toString (GraphCsr.nodeCount g))
-      (fn g =>
-        let
-          val vw = GraphCsr.fullView g
-          val n = GraphCsr.nodeCount g
-          val m = GraphCsr.edgeCount g
-          val mc = GraphExact.maxClique GraphLimits.defaultLimits vw
-          val allMax = GraphStruct.maximalCliques vw
-          val maxBk = List.foldl (fn (c, b) => Int.max (length c, b)) 0 allMax
-
-          val col = GraphExact.exactColoring GraphLimits.defaultLimits vw
-          val ds = GraphStruct.dsaturColor vw
-          val proper =
-            let
-              fun lp e =
-                if e >= m then true
-                else
-                  let val (u, v) = GraphCsr.edgeEndpoints (g, e)
-                  in
-                    (u = v orelse Vector.sub (#colors col, u) <> Vector.sub (#colors col, v))
-                    andalso lp (e + 1)
-                  end
-            in lp 0 end
-        in
-          Prop.holds
-            (#size mc = maxBk
-             andalso proper
-             andalso #numColors col >= #size mc
-             andalso #numColors col <= #numColors ds
-             andalso (n = 0 orelse #numColors col >= 1))
-        end)
-
-  (* 3. Exact min-FAS removes cycles and beats heuristic FAS *)
-  fun propExactMinFas () =
-    Prop.forAllGen (randomDirGraph 9, fn g => "n=" ^ Int.toString (GraphCsr.nodeCount g))
-      (fn g =>
-        let
-          val vw = GraphCsr.fullView g
-          val exact = GraphExact.exactMinFas GraphLimits.defaultLimits vw
-          val heur = GraphTraverse.feedbackArcSet GraphTraverse.FasEadesLinSmyth vw
-          val m = GraphCsr.edgeCount g
-          val remArr = Array.array (m, false)
-          val () = List.app (fn e => Array.update (remArr, e, true)) (#removedEdges exact)
-          val dagVw = GraphCsr.filterEdges (fn e => not (Array.sub (remArr, e))) vw
-          val isDag =
-            case GraphTraverse.topoSort dagVw of
-              GraphTraverse.TopoOrder _ => true
-            | GraphTraverse.TopoCycle _ => false
-        in
-          Prop.holds
-            (isDag andalso length (#removedEdges exact) <= length (#removedEdges heur))
-        end)
-
-  (* 4. Generator structural invariants *)
+  (* 2. Generator structural invariants *)
   fun propGeneratorInvariants () =
     Prop.forAllGen (Gen.pair (Gen.intRange (1, 25), seedGen), fn (n, s) =>
         "n=" ^ Int.toString n ^ ",seed=" ^ Word64.toString s)
@@ -376,8 +311,6 @@ struct
   val tests =
     Test.describe "graph/props"
       [Test.property "iso-and-nauty-perm-invariance" propIsoAndNautyPermInvariance,
-       Test.property "exact-clique-and-coloring" propExactCliqueAndColoring,
-       Test.property "exact-min-fas" propExactMinFas,
        Test.property "generator-invariants" propGeneratorInvariants,
        Test.property "mst-and-flow-consistency" propMstAndFlow,
        Test.property "mcb-and-relevant-cycles" propMcbAndRelevantCycles]

@@ -230,7 +230,8 @@ struct
   (* ---- Internal Error & Validation Helpers ---- *)
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("Instrument." ^ whereName ^ ": " ^ msg)
+    let val full = "Instrument." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidContract, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))
@@ -652,7 +653,7 @@ struct
 
   fun currencyDiscountDepOpt (m : Market.t, ccy : Money.currency) : Money.market_id option =
     (SOME (Money.YieldCurveId (YieldCurve.id (Market.discountCurveForCurrency (m, ccy)))))
-    handle Money.FinanceError _ => NONE
+    handle FinanceError.Error _ => NONE
 
   fun addCcyDiscountDep (m : Market.t, ccy : Money.currency, acc : Money.market_id list) : Money.market_id list =
     case currencyDiscountDepOpt (m, ccy) of

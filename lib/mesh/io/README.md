@@ -13,6 +13,8 @@ dispatcher with transparent `.gz` and `.zst` decompression (`MeshFormat`).
 
 ## Modules
 
+- `MeshIoError`: Source-span diagnostic formatting helpers (`lineSpan`, `failAt`, `formatErrorWithSource`) for text mesh codecs.
+- `MeshIoLimits`: Codec pre-allocation, decompression, ZIP-entry, and Draco symbol budgets wrapping core `MeshLimits.limits`.
 - `MeshStl`: ASCII and binary little-endian STL reader, writer, and O(1)-memory streaming codec with VisCAM/Materialise 15-bit per-facet colors.
 - `MeshObj`: Wavefront OBJ and MTL reader/writer preserving quads and N-gons (`PolyMesh.t`), PBR extensions, and sandboxed external URI resolution.
 - `MeshPly`: Stanford PLY (`ascii 1.0`, `binary_little_endian 1.0`, `binary_big_endian 1.0`) reader, writer, generic document codec, and O(1)-memory streaming parser/serializer.
@@ -23,7 +25,7 @@ dispatcher with transparent `.gz` and `.zst` decompression (`MeshFormat`).
 - `MeshGltf`: Khronos glTF 2.0 and GLB reader, validator (`validateAsset`), and writer with sparse accessors, PNG/JPEG textures, Khronos extensions, meshopt, and Draco support.
 - `MeshFormat`: Unified format auto-detector (`detectByExtension`, `detectBytes`) and mesh/scene dispatcher with transparent `.gz` and `.zst` decompression.
 
-All parsers validate pre-allocation limits (`MeshLimits.limits`) before
+All parsers validate pre-allocation limits (`MeshIoLimits.limits`) before
 allocating vertex, face, or buffer storage and enforce strict sandboxing on
 external file references. This is a Rune-only library per
 docs/plans/lib/mesh.md (D1).

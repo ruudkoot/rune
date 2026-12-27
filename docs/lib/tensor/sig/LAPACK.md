@@ -1,12 +1,12 @@
 # signature LAPACK
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LAPACK**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **LAPACK**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 63 of 63 entries documented |
+| Documentation | 64 of 64 entries documented |
 | Tests | not listed |
 | Source | [lib/tensor/lapack\_sig.sml](../../../../lib/tensor/lapack_sig.sml) |
 
@@ -24,7 +24,7 @@ structure Lapack :> LAPACK
 Pure-SML dense linear algebra across `F64`, `F32`, `C128`, `C64` with
 batched 3D+ leading-dimension dispatch and pluggable `LAPACK_BACKEND` hooks.
 
-External equivalents: LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/
+**Equivalents** LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/
 `dgtsv`/`dptsv`/`dgbtrf` \+ `s`/`z`/`c`), NumPy numpy.linalg,
 SciPy scipy.linalg, Julia `LinearAlgebra`, Eigen.
 
@@ -108,6 +108,11 @@ sig
     <a href="#fld-svd2x2.s1">s1</a> : real,
     <a href="#fld-svd2x2.s2">s2</a> : real,
     <a href="#fld-svd2x2.vt">vt</a> : real * real * real * real
+  }
+  val <a href="#val-svd3x3">svd3x3</a> : Tensor.f64 -&gt; {
+    <a href="#fld-svd3x3.u">u</a> : Tensor.f64,
+    <a href="#fld-svd3x3.s">s</a> : real * real * real,
+    <a href="#fld-svd3x3.vt">vt</a> : Tensor.f64
   }
   val <a href="#val-svd">svd</a> : {<a href="#fld-svd.mode">mode</a> : svd_mode, <a href="#fld-svd.algo">algo</a> : svd_algo} -&gt; 'a Tensor.t -&gt; {u : 'a Tensor.t, s : Tensor.f64, vh : 'a Tensor.t}
   val <a href="#val-svdvals">svdvals</a> : 'a Tensor.t -&gt; Tensor.f64
@@ -571,6 +576,26 @@ val svd2x2 : (real * real * real * real) -> {
 | <a name="fld-svd2x2.s1"></a>`s1` | `real` |  |
 | <a name="fld-svd2x2.s2"></a>`s2` | `real` |  |
 | <a name="fld-svd2x2.vt"></a>`vt` | `real * real * real * real` |  |
+
+### <a name="val-svd3x3"></a>`svd3x3`
+
+```sml
+val svd3x3 : Tensor.f64 -> {
+  u : Tensor.f64,
+  s : real * real * real,
+  vt : Tensor.f64
+}
+```
+
+`svd3x3 a` computes exact-shape 3x3 real SVD `U * diag(s1, s2, s3) * V^T` with `s1 >= s2 >= s3 >= 0.0`.
+
+**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) with `ShapeMismatch` if `a` does not have shape `[3, 3]`, or `NonFiniteInput` if any entry is non-finite.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-svd3x3.u"></a>`u` | `Tensor.f64` |  |
+| <a name="fld-svd3x3.s"></a>`s` | `real * real * real` |  |
+| <a name="fld-svd3x3.vt"></a>`vt` | `Tensor.f64` |  |
 
 ### <a name="val-svd"></a>`svd`
 

@@ -25,14 +25,7 @@ struct
 
   val readAllBytes = FileIo.readBytes
 
-  fun sortedEntries dir =
-    let
-      val d = OS.FileSys.openDir dir
-      fun go acc =
-        case OS.FileSys.readDir d of
-            NONE => (OS.FileSys.closeDir d; ListSort.sort String.compare acc)
-          | SOME f => if f = "." orelse f = ".." then go acc else go (f :: acc)
-    in go [] end
+  fun sortedEntries dir = sort (entries dir)
 
   fun hasFlag (fls, target) =
     List.exists (fn Json.String s => s = target | _ => false) fls
@@ -493,32 +486,36 @@ struct
   fun run args =
     let
       val opts = ConfHarness.parseCli args
-      val wycheDir = ref "/tmp/opencode/wycheproof"
-      val limboDir = ref "/tmp/opencode/x509-limbo"
-      val rustCryptoDir = ref "/tmp/opencode/rustcrypto-formats"
-      val asn1cDir = ref "/tmp/opencode/asn1c"
-      val asn1toolsDir = ref "/tmp/opencode/asn1tools"
+      val wycheDir = ref (OS.Process.getEnv "ASN1_WYCHEPROOF_DIR")
+      val limboDir = ref (OS.Process.getEnv "ASN1_LIMBO_DIR")
+      val rustCryptoDir = ref (OS.Process.getEnv "ASN1_RUSTCRYPTO_DIR")
+      val asn1cDir = ref (OS.Process.getEnv "ASN1_ASN1C_DIR")
+      val asn1toolsDir = ref (OS.Process.getEnv "ASN1_ASN1TOOLS_DIR")
       val noOracle = ref false
       val verbose = #verbose opts
       fun parseArgs [] = ()
-        | parseArgs ("--wycheproof" :: d :: rest) = (wycheDir := d; parseArgs rest)
-        | parseArgs ("--limbo" :: d :: rest) = (limboDir := d; parseArgs rest)
-        | parseArgs ("--rustcrypto" :: d :: rest) = (rustCryptoDir := d; parseArgs rest)
-        | parseArgs ("--asn1c" :: d :: rest) = (asn1cDir := d; parseArgs rest)
-        | parseArgs ("--asn1tools" :: d :: rest) = (asn1toolsDir := d; parseArgs rest)
+        | parseArgs ("--wycheproof" :: d :: rest) = (wycheDir := SOME d; parseArgs rest)
+        | parseArgs ("--limbo" :: d :: rest) = (limboDir := SOME d; parseArgs rest)
+        | parseArgs ("--rustcrypto" :: d :: rest) = (rustCryptoDir := SOME d; parseArgs rest)
+        | parseArgs ("--asn1c" :: d :: rest) = (asn1cDir := SOME d; parseArgs rest)
+        | parseArgs ("--asn1tools" :: d :: rest) = (asn1toolsDir := SOME d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
         | parseArgs (_ :: rest) = parseArgs rest
       val () = parseArgs (#rest opts)
       val tally = ConfHarness.newTally {suite = "asn1conf", maxPrint = #maxPrint opts}
       val ranAny = ref false
-      fun runIfDir (dir, f) = if isDir dir then (ranAny := true; f dir) else ()
+      fun runIfDir (SOME dir, f) = if isDir dir then (ranAny := true; f dir) else ()
+        | runIfDir (NONE, _) = ()
       val () = runIfDir (!wycheDir, fn d => runWycheproof (d, tally, verbose))
       val () = runIfDir (!limboDir, fn d => runLimbo (d, tally, verbose))
       val () = runIfDir (!rustCryptoDir, fn d => runRustCrypto (d, tally, verbose))
       val () = runIfDir (!asn1cDir, fn d => runAsn1c (d, tally, verbose))
       val () = runIfDir (!asn1toolsDir, fn d => runAsn1Tools (d, tally, verbose))
       val () = if not (!noOracle) then (ranAny := true; runLiveOracles (tally, verbose)) else ()
-      val () = if !ranAny then () else ConfHarness.recordFail (tally, "asn1conf", "no test suites ran")
+      val () =
+        if !ranAny then ()
+        else if !noOracle then ConfHarness.recordSkip (tally, "asn1conf", "no corpora provisioned and --no-oracle")
+        else ConfHarness.recordFail (tally, "asn1conf", "no test suites ran")
       val st = ConfHarness.finish tally
     in
       if OS.Process.isSuccess st then () else Posix.Process.exit 0w1

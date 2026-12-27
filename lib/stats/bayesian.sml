@@ -160,48 +160,13 @@ struct
     converged : bool
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val twoPi = 2.0 * Math.pi
   val lnTwoPi = Math.ln twoPi
   val halfLnTwoPi = 0.5 * lnTwoPi
   val lnPi = Math.ln Math.pi
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | AutogradError.AutogradError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   AutogradError.ShapeMismatch => StatsError.ShapeMismatch
-                 | AutogradError.NonFiniteGradient => StatsError.NonFiniteInput
-                 | AutogradError.DegenerateSpectrum => StatsError.SingularMatrix
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Shared Validation & Linear Algebra Helpers ---- *)
 
@@ -363,32 +328,8 @@ struct
         end
     end
 
-  fun randnPair (rng : Random.gen) : real * real * Random.gen =
-    let
-      val (u1Raw, rng1) = Random.real rng
-      val (u2, rng2) = Random.real rng1
-      val u1 = if u1Raw < 1.0e~300 then 1.0e~300 else u1Raw
-      val r = Math.sqrt (~2.0 * Math.ln u1)
-      val theta = twoPi * u2
-    in
-      (r * Math.cos theta, r * Math.sin theta, rng2)
-    end
-
-  fun randnVec (d : int, rng : Random.gen) : RealVector.vector * Random.gen =
-    let
-      val arr = RealArray.array (d, 0.0)
-      fun loop (i, r) =
-        if i >= d then r
-        else if i + 1 < d then
-          let val (z1, z2, r') = randnPair r
-          in RealArray.update (arr, i, z1); RealArray.update (arr, i + 1, z2); loop (i + 2, r') end
-        else
-          let val (z1, _, r') = randnPair r
-          in RealArray.update (arr, i, z1); r' end
-      val rng' = loop (0, rng)
-    in
-      (RealArray.vector arr, rng')
-    end
+  val randnPair = StatsInternal.randnPair
+  val randnVec = StatsInternal.randnVec
 
   (* ---- Analytic Conjugate Families ---- *)
 
@@ -1266,7 +1207,7 @@ struct
 
         fun tryStart (uInit : T.f64) : (T.f64 * real * int * bool) option =
           let
-            val res = Optimize.lbfgsTensor {
+            val res = TensorOptimize.lbfgs {
               objective = objFn,
               grad = gradFn,
               initial = uInit,
@@ -1278,9 +1219,9 @@ struct
           in
             SOME (#params res, ~(#objective res), #iterations res, #converged res)
           end
-          handle Optimize.OptimizationError _ =>
+          handle MathError.Error _ =>
             (let
-               val res = Optimize.conjugateGradientTensor {
+               val res = TensorOptimize.conjugateGradient {
                  objective = objFn,
                  grad = gradFn,
                  initial = uInit,
@@ -1290,7 +1231,7 @@ struct
              in
                SOME (#params res, ~(#objective res), #iterations res, #converged res)
              end
-             handle Optimize.OptimizationError _ =>
+             handle MathError.Error _ =>
                (let
                   val res = Optimize.nelderMead {
                     objective = fn v => objFn (T.fromVector D.f64 ([d], v)),
@@ -1302,9 +1243,12 @@ struct
                 in
                   SOME (T.fromVector D.f64 ([d], #params res), ~(#objective res), #iterations res, #converged res)
                 end
-                handle Optimize.OptimizationError _ => NONE
+                handle MathError.Error _ => NONE
+                     | TensorError.TensorError _ => NONE
                      | StatsError.Error _ => NONE)
+                  | TensorError.TensorError _ => NONE
                   | StatsError.Error _ => NONE)
+               | TensorError.TensorError _ => NONE
                | StatsError.Error _ => NONE
 
         val rng0 = Random.fromSeed (#seed cfg)

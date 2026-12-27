@@ -1,6 +1,6 @@
 # signature STATS_REL
 
-[Stats Relation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_REL**
+[Stats Relation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_REL**
 
 |  |  |
 | --- | --- |
@@ -26,7 +26,7 @@ Relational DataFrame bridge between `lib/relation` ([`Rel.t`](../../relation/sig
 materialization, chronological time-series extraction, formula-driven
 model wrappers, and `broom`\-style `tidy`, `glance`, and `augment` tables.
 
-External equivalents: R `stats::model.matrix` \+ `broom::{tidy,glance,augment}`,
+**Equivalents** R `stats::model.matrix` \+ `broom::{tidy,glance,augment}`,
 Python patsy / formulaic on pandas DataFrame, Julia StatsModels.jl.
 
 ## Contents
@@ -251,7 +251,7 @@ Supports numeric (`KInt`, `KInt64`, `KReal`, `KBool`) and categorical
 `/`, [`^`](../../basis/sig/STRING.md#val-op-caret)), `- 1` / `+ 0`, `.`, `poly`, `bs`, `ns`, `I`, and `offset`, using
 a zero-copy [`RelCol.toRealVector`](../../relation/sig/REL_COL.md#val-torealvector) fast path where applicable.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing columns, invalid formulas, empty data, non-finite inputs, or resource limit violations.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing columns, invalid formulas, empty data, non-finite inputs, or resource limit violations.
 
 **Example** `let val r = Rel.fromColumns [RelCol.fromList (RelCol.real "y") [1.0, 2.0, 3.0], RelCol.fromList (RelCol.real "x") [0.0, 1.0, 2.0]] val mm = modelMatrix {formula = StatsFormula.parse "y ~ x", contrasts = [], naAction = DropNa} r in Tensor.shape (#x mm) = [3, 2] end`
 
@@ -280,7 +280,7 @@ val mixedModelData : {
 
 `mixedModelData spec rel` extracts fixed-effect and `lme4`\-style random-effect design inputs from `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing columns, invalid formulas, missing data, or limit violations.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing columns, invalid formulas, missing data, or limit violations.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -310,7 +310,7 @@ val survivalData : {
 
 Requires a `Surv(time, event)` or `Surv(start, stop, event)` formula left-hand side.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing `Surv(...)` LHS, missing columns, empty data, or non-finite inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing `Surv(...)` LHS, missing columns, empty data, or non-finite inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -340,7 +340,7 @@ val panelData : {
 
 `panelData spec rel` extracts panel response, regressors, entity IDs, and optional time IDs from `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing columns, invalid formulas, empty data, or non-finite inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing columns, invalid formulas, empty data, or non-finite inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -369,7 +369,7 @@ val timeSeriesColumn : {
 For `KDate` and `KInstant` time columns, also returns a chronologically
 ordered `real CalendarSeries.timed vector` for calendar resampling.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing columns, unsupported time column kind, empty data, or non-finite inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing columns, unsupported time column kind, empty data, or non-finite inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -388,7 +388,7 @@ val fromCalendarTimed : {
 
 `fromCalendarTimed cols xs` builds a [`Rel.t`](../../relation/sig/REL.md#type-t) with `KDate` and `KReal` columns from [`CalendarSeries.timed`](../../calendar/sig/CALENDAR_SERIES.md#type-timed) observations.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on duplicate column names or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on duplicate column names or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -412,7 +412,7 @@ val lmRel : {
 
 `lmRel spec rel` fits an OLS or WLS linear model specified by `#formula spec` over `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing response, invalid formula/weights, or estimation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing response, invalid formula/weights, or estimation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -443,7 +443,7 @@ val glmRel : {
 
 `glmRel spec rel` fits a generalized linear model specified by `#formula spec` over `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing response, invalid family/link/trials/weights, or estimation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing response, invalid family/link/trials/weights, or estimation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -478,7 +478,7 @@ val gamRel : {
 
 `gamRel spec rel` fits a penalized spline generalized additive model specified by `#formula spec` over `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing response, absent smooth terms, invalid columns, or estimation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing response, absent smooth terms, invalid columns, or estimation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -510,7 +510,7 @@ val lmerRel : {
 
 `lmerRel spec rel` fits a linear mixed-effects model specified by `#formula spec` over `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing response or random-effect terms, invalid data, or estimation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing response or random-effect terms, invalid data, or estimation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -543,7 +543,7 @@ val glmerRel : {
 
 `glmerRel spec rel` fits a generalized linear mixed-effects model specified by `#formula spec` over `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on missing response or random-effect terms, invalid options, or estimation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on missing response or random-effect terms, invalid options, or estimation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -580,7 +580,7 @@ val coxPhRel : {
 
 `coxPhRel spec rel` fits a Cox proportional hazards model specified by `Surv(...)` formula `#formula spec`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `Surv(...)` formula, zero covariates, invalid options, or estimation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `Surv(...)` formula, zero covariates, invalid options, or estimation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -610,7 +610,7 @@ val kmRel : {
 
 `kmRel spec rel` fits overall or group-stratified Kaplan-Meier survival curves from `Surv(...)` formula `#formula spec`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `Surv(...)` formula, invalid options, or empty strata.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `Surv(...)` formula, invalid options, or empty strata.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -653,7 +653,7 @@ val tidyLmer : MixedEffects.df_method -> MixedEffects.lmer_fit -> Rel.t
 
 `tidyLmer dfMethod fit` converts mixed-model fixed effects and variance components into a typed [`Rel.t`](../../relation/sig/REL.md#type-t) table.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if degrees-of-freedom covariance computation fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if degrees-of-freedom covariance computation fails.
 
 ### <a name="val-tidycoxph"></a>`tidyCoxPh`
 
@@ -695,7 +695,7 @@ val tidyMcmc : {hdiProb : real} -> Mcmc.inference_data -> Rel.t
 
 `tidyMcmc opts idata` summarizes posterior MCMC draws into a typed [`Rel.t`](../../relation/sig/REL.md#type-t) table with HDI, ESS, and split-R-hat.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `hdiProb` is outside `(0, 1)` or `idata` has invalid draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `hdiProb` is outside `(0, 1)` or `idata` has invalid draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -777,7 +777,7 @@ val augmentOls : Regression.ols_fit -> Rel.t -> Rel.t
 
 `augmentOls fit rel` attaches `.fitted`, `.resid`, and influence columns onto `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on row count mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on row count mismatch.
 
 ### <a name="val-augmentglm"></a>`augmentGlm`
 
@@ -787,7 +787,7 @@ val augmentGlm : Glm.glm_fit -> Rel.t -> Rel.t
 
 `augmentGlm fit rel` attaches `.resid`, `.pearson_resid`, `.deviance_resid`, and `.working_resid` onto `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on row count mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on row count mismatch.
 
 ### <a name="val-augmentlmer"></a>`augmentLmer`
 
@@ -797,7 +797,7 @@ val augmentLmer : MixedEffects.lmer_fit -> Rel.t -> Rel.t
 
 `augmentLmer fit rel` attaches conditional `.fitted` and `.resid` columns onto `rel`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on row count mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on row count mismatch.
 
 ---
 

@@ -1,6 +1,6 @@
 # signature BINFMT_PRETTY
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_PRETTY**
+[Object Formats, Static Linker, and Binary Inspection](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_PRETTY**
 
 |  |  |
 | --- | --- |

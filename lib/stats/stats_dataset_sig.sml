@@ -2,7 +2,7 @@
    survival, time-series, and hierarchical datasets, and deterministic synthetic
    data generators.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_DATASET =
 sig
   (* Certified NIST StRD linear/polynomial regression benchmark dataset and reference values. *)

@@ -1,6 +1,6 @@
 # structure StatsArvizJson
 
-[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **StatsArvizJson**
+[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **StatsArvizJson**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure StatsArvizJson :> STATS_ARVIZ_JSON
 ```
 
 ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over
-`lib/json` and `lib/tensor/io` with pre-allocation [`StatsError.limits`](../../stats/sig/STATS_ERROR.md#type-limits)
+`lib/json` and `lib/tensor/io` with pre-allocation [`StatsLimits.t`](../../stats-core/sig/STATS_LIMITS.md#type-t)
 enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).
 
 ## Members

@@ -22,7 +22,7 @@ What each means is on [`BIO_PHYLO_INFER`](../sig/BIO_PHYLO_INFER.md); the types 
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`dist_matrix`](../sig/BIO_PHYLO_INFER.md#type-dist_matrix) | `{labels : string vector, matrix : LinAlg.mat}` |
+| type | [`dist_matrix`](../sig/BIO_PHYLO_INFER.md#type-dist_matrix) | `{labels : string vector, matrix : real Tensor.t}` |
 | datatype | [`dist_model`](../sig/BIO_PHYLO_INFER.md#type-dist_model) | `PDistance` &#124; `Jc69` &#124; `K80` &#124; `F81` &#124; `F84` &#124; `Tn93` &#124; `LogDet` &#124; `Poisson` &#124; `Jtt` &#124; `Wag` |
 | datatype | [`ml_model`](../sig/BIO_PHYLO_INFER.md#type-ml_model) | `MlJc69` &#124; `MlK80` &#124; `MlF81` &#124; `MlHky85` &#124; `MlGtr` |
 | type | [`ml_result`](../sig/BIO_PHYLO_INFER.md#type-ml_result) | `{aic : real, bic : real, logLikelihood : real, model : ml_model, nniMoves : int, rates : rate_model, sprMoves : int, tree : {name : string option, root : BioPhylo.node, rooted : bool}}` |

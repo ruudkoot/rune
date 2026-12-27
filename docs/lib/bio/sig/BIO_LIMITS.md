@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/bio/bio\_limits\_sig.sml](../../../../lib/bio/bio_limits_sig.sml) |
 
@@ -19,10 +19,13 @@ structure BioLimits :> BIO_LIMITS
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`BioLimits`](../str/BioLimits.md) |  | [lib/bio/bio\_limits.sml](../../../../lib/bio/bio_limits.sml) |
+| [`BioLimits`](../str/BioLimits.md) | Pre-allocation and streaming resource caps for lib/bio parsers and engines. | [lib/bio/bio\_limits.sml](../../../../lib/bio/bio_limits.sml) |
 
 Pre-allocation and streaming resource caps guarding every `lib/bio` parser,
 decompressor, alignment matrix, and tree reader against adversarial inputs.
+
+**Equivalents** HTSlib `hts_open` / `samtools` buffer caps; Biopython `SeqIO`
+bounded stream readers.
 
 ## Contents
 
@@ -47,8 +50,11 @@ sig
     <a href="#fld-limits.maxbigwigzoomlevels">maxBigWigZoomLevels</a> : int option,
     <a href="#fld-limits.maxauxtags">maxAuxTags</a> : int option
   }
+  type <a href="#type-t">t</a> = limits
   val <a href="#val-defaultlimits">defaultLimits</a> : limits
+  val <a href="#val-default">default</a> : t
   val <a href="#val-strictlimits">strictLimits</a> : limits
+  val <a href="#val-strict">strict</a> : t
   val <a href="#val-unlimited">unlimited</a> : limits
   val <a href="#val-validate">validate</a> : limits -&gt; unit
 end
@@ -90,6 +96,14 @@ Resource-cap configuration checked before allocations and during streaming.
 | <a name="fld-limits.maxbigwigzoomlevels"></a>`maxBigWigZoomLevels` | `int option` | Maximum zoom levels permitted in a BigWig/BigBed header. |
 | <a name="fld-limits.maxauxtags"></a>`maxAuxTags` | `int option` | Maximum auxiliary tags per SAM/BAM/CRAM/PAF/GFA record. |
 
+### <a name="type-t"></a>`t`
+
+```sml
+type t = limits
+```
+
+Canonical D12 alias for [`limits`](#type-limits).
+
 ## Presets &amp; Validation
 
 ### <a name="val-defaultlimits"></a>`defaultLimits`
@@ -100,6 +114,14 @@ val defaultLimits : limits
 
 Balanced default limits suitable for production genomics workloads while stopping bomb payloads.
 
+### <a name="val-default"></a>`default`
+
+```sml
+val default : t
+```
+
+Canonical D12 alias for [`defaultLimits`](#val-defaultlimits).
+
 ### <a name="val-strictlimits"></a>`strictLimits`
 
 ```sml
@@ -107,6 +129,14 @@ val strictLimits : limits
 ```
 
 Tighter limits intended for untrusted network or user-submitted inputs.
+
+### <a name="val-strict"></a>`strict`
+
+```sml
+val strict : t
+```
+
+Canonical D12 alias for [`strictLimits`](#val-strictlimits).
 
 ### <a name="val-unlimited"></a>`unlimited`
 
@@ -125,6 +155,10 @@ val validate : limits -> unit
 `validate lim` verifies that every configured cap in `lim` is strictly positive.
 
 **Raises** [`BioError.BioError`](../sig/BIO_ERROR.md#exn-bioerror) with `InvalidArgument` if any limit is zero or negative.
+
+## See also
+
+[`BIO_ERROR`](../sig/BIO_ERROR.md)
 
 ---
 

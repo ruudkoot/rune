@@ -19,14 +19,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`UDUNITS`](sig/UDUNITS.md) | 17 | 17 | 100% | 13 | 13 |
 | [`UNCERTAIN_QUANTITY`](sig/UNCERTAIN_QUANTITY.md) | 52 | 52 | 100% | 49 | 49 |
 | [`UNIT`](sig/UNIT.md) | 56 | 56 | 100% | 47 | 47 |
-| [`UNITS_REPL`](sig/UNITS_REPL.md) | 11 | 11 | 100% | 8 | 8 |
+| [`UNITS_REPL`](sig/UNITS_REPL.md) | 16 | 16 | 100% | 10 | 10 |
 | [`UNIT_CONVERT`](sig/UNIT_CONVERT.md) | 21 | 21 | 100% | 17 | 17 |
 | [`UNIT_ERROR`](sig/UNIT_ERROR.md) | 10 | 10 | 100% | 7 | 7 |
 | [`UNIT_FORMAT`](sig/UNIT_FORMAT.md) | 24 | 24 | 100% | 18 | 18 |
 | [`UNIT_LIMITS`](sig/UNIT_LIMITS.md) | 4 | 4 | 100% | 1 | 1 |
 | [`UNIT_REGISTRY`](sig/UNIT_REGISTRY.md) | 33 | 33 | 100% | 26 | 26 |
 | [`UNIT_SCALAR`](sig/UNIT_SCALAR.md) | 30 | 30 | 100% | 27 | 27 |
-| **all** | 859 | 859 | 100% | 506 | 506 |
+| **all** | 864 | 864 | 100% | 508 | 508 |
 
 ## Members a signature describes
 
@@ -35,7 +35,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-18 structures have a page, with 850 members, of which 850 (100%) are described by a signature.
+18 structures have a page, with 855 members, of which 855 (100%) are described by a signature.
 
 ---
 

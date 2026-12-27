@@ -1,12 +1,12 @@
 # signature GALOIS
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GALOIS**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **GALOIS**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/math/nf/galois\_sig.sml](../../../../../lib/math/nf/galois_sig.sml) |
 
@@ -59,13 +59,18 @@ sig
     <a href="#fld-char_table.conjclasses">conjClasses</a> : Perm.t list list,
     <a href="#fld-char_table.table">table</a> : ComplexBall.t vector vector
   }
+  type <a href="#type-gal_hook">gal_hook</a> = {
+    <a href="#fld-gal_hook.readbytes">readBytes</a> : string -&gt; Word8Vector.vector option,
+    <a href="#fld-gal_hook.readnames">readNames</a> : int -&gt; string vector option,
+    <a href="#fld-gal_hook.readpoltext">readPolText</a> : int * int * string -&gt; string option
+  }
   val <a href="#val-init">init</a> : IntPoly.t * IntInf.int option -&gt; t option
   val <a href="#val-splittinginit">splittingInit</a> : IntPoly.t * int option -&gt; t
-  val <a href="#val-polgalois">polGalois</a> : MathData.config * IntPoly.t -&gt; group_id
+  val <a href="#val-polgalois">polGalois</a> : gal_hook option * IntPoly.t -&gt; group_id
   val <a href="#val-identify">identify</a> : t -&gt; int * int
-  val <a href="#val-getgroup">getGroup</a> : MathData.config * int * int -&gt; Perm.t list
-  val <a href="#val-getname">getName</a> : MathData.config * int * int -&gt; string
-  val <a href="#val-getpol">getPol</a> : MathData.config * int * int * int option -&gt; IntPoly.t
+  val <a href="#val-getgroup">getGroup</a> : gal_hook option * int * int -&gt; Perm.t list
+  val <a href="#val-getname">getName</a> : gal_hook option * int * int -&gt; string
+  val <a href="#val-getpol">getPol</a> : gal_hook option * int * int * int option -&gt; IntPoly.t
   val <a href="#val-group">group</a> : t -&gt; Perm.t list
   val <a href="#val-order">order</a> : t -&gt; int
   val <a href="#val-isabelian">isAbelian</a> : t -&gt; bool
@@ -146,6 +151,24 @@ Character table of finite group `G`: conjugacy class sizes and character values 
 | <a name="fld-char_table.conjclasses"></a>`conjClasses` | `Perm.t list list` |  |
 | <a name="fld-char_table.table"></a>`table` | `ComplexBall.t vector vector` |  |
 
+### <a name="type-gal_hook"></a>`gal_hook`
+
+```sml
+type gal_hook = {
+  readBytes : string -> Word8Vector.vector option,
+  readNames : int -> string vector option,
+  readPolText : int * int * string -> string option
+}
+```
+
+Pure external table lookup hook for `galdata` ([`polGalois`](#val-polgalois)) and `galpol` ([`getGroup`](#val-getgroup)/[`getName`](#val-getname)/[`getPol`](#val-getpol)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gal_hook.readbytes"></a>`readBytes` | `string -> Word8Vector.vector option` |  |
+| <a name="fld-gal_hook.readnames"></a>`readNames` | `int -> string vector option` |  |
+| <a name="fld-gal_hook.readpoltext"></a>`readPolText` | `int * int * string -> string option` |  |
+
 ## Galois group computation and database queries
 
 ### <a name="val-init"></a>`init`
@@ -173,10 +196,10 @@ val splittingInit : IntPoly.t * int option -> t
 ### <a name="val-polgalois"></a>`polGalois`
 
 ```sml
-val polGalois : MathData.config * IntPoly.t -> group_id
+val polGalois : gal_hook option * IntPoly.t -> group_id
 ```
 
-`polGalois (dataCfg, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` for `8 <= deg <= 11`).
+`polGalois (hookOpt, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` via `hookOpt` for `8 <= deg <= 11`).
 
 **Equivalents** PARI/GP `polgalois`.
 
@@ -193,30 +216,30 @@ val identify : t -> int * int
 ### <a name="val-getgroup"></a>`getGroup`
 
 ```sml
-val getGroup : MathData.config * int * int -> Perm.t list
+val getGroup : gal_hook option * int * int -> Perm.t list
 ```
 
-`getGroup (dataCfg, order, index)` retrieves generators of abstract group `(order, index)` from `galpol`.
+`getGroup (hookOpt, order, index)` retrieves generators of abstract group `(order, index)` from `galpol` via `hookOpt` or built-in tables.
 
 **Equivalents** PARI/GP `galoisgetgroup`.
 
 ### <a name="val-getname"></a>`getName`
 
 ```sml
-val getName : MathData.config * int * int -> string
+val getName : gal_hook option * int * int -> string
 ```
 
-`getName (dataCfg, order, index)` returns the human-readable name of group `(order, index)` from `galpol`.
+`getName (hookOpt, order, index)` returns the human-readable name of group `(order, index)` from `galpol` via `hookOpt` or built-in tables.
 
 **Equivalents** PARI/GP `galoisgetname`.
 
 ### <a name="val-getpol"></a>`getPol`
 
 ```sml
-val getPol : MathData.config * int * int * int option -> IntPoly.t
+val getPol : gal_hook option * int * int * int option -> IntPoly.t
 ```
 
-`getPol (dataCfg, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol`.
+`getPol (hookOpt, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol` via `hookOpt` or built-in tables.
 
 **Equivalents** PARI/GP `galoisgetpol`.
 

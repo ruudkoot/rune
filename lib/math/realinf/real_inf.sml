@@ -5,15 +5,13 @@
 
 structure RealInf :> REAL_INF =
 struct
-  (* ---- Types and exceptions ---- *)
+  (* ---- Types ---- *)
 
   datatype repl_style =
       StyleAuto
     | StyleFixed
     | StyleSci
     | StyleBall
-
-  exception PrecisionLimit of string
 
   datatype node =
       ExactRat of Rational.t
@@ -57,13 +55,18 @@ struct
     if Int.< (v, lo) then lo else if Int.> (v, hi) then hi else v
 
   fun checkPrec (prec : int) : unit =
-    if Int.< (prec, 1) orelse Int.> (prec, BigFloat.maxPrecBits) then
-      raise PrecisionLimit ("precision out of bounds: " ^ Int.toString prec)
+    if Int.< (prec, 1) then
+      MathError.raiseError (MathError.Precision, "RealInf",
+        "precision out of bounds: " ^ Int.toString prec)
+    else if Int.> (prec, BigFloat.maxPrecBits) then
+      MathError.raiseError (MathError.Budget, "RealInf",
+        "precision exceeds maxPrecBits: " ^ Int.toString prec)
     else ()
 
   fun checkBudget (maxBits : int) : unit =
     if Int.< (maxBits, 1) orelse Int.> (maxBits, BigFloat.maxPrecBits) then
-      raise PrecisionLimit ("maxBits budget out of bounds: " ^ Int.toString maxBits)
+      MathError.raiseError (MathError.Budget, "RealInf",
+        "maxBits budget out of bounds: " ^ Int.toString maxBits)
     else ()
 
   fun depthOf (ExactRat _) : int = 0
@@ -71,7 +74,8 @@ struct
 
   fun checkDepth (d : int) : int =
     if Int.> (d, maxDagDepth) then
-      raise PrecisionLimit ("DAG depth limit exceeded: " ^ Int.toString d)
+      MathError.raiseError (MathError.Budget, "RealInf",
+        "DAG depth limit exceeded: " ^ Int.toString d)
     else d
 
   fun intInfBits (n : IntInf.int) : int =
@@ -124,7 +128,8 @@ struct
             val nextDepth = Int.+ (savedDepth, 1)
             val () =
               if Int.> (nextDepth, maxDagDepth) then
-                raise PrecisionLimit ("DAG depth exceeds maxDagDepth: " ^ Int.toString nextDepth)
+                MathError.raiseError (MathError.Budget, "RealInf.eval",
+                  "DAG depth exceeds maxDagDepth: " ^ Int.toString nextDepth)
               else
                 evalDepth := nextDepth
             fun run () =
@@ -168,9 +173,7 @@ struct
                             Int.min (maxWork, Int.max (initEvalPrec, effPrec))
                       fun loop (w : int, indetStreak : int) : RealBall.t =
                         let
-                          val raw =
-                            (eval budgetOpt w)
-                            handle BigFloat.BudgetError msg => raise PrecisionLimit msg
+                          val raw = eval budgetOpt w
                           val best = updateCache (cache, w, raw)
                         in
                           if meetsTarget (effPrec, best) then
@@ -317,12 +320,14 @@ struct
   fun fromBigFloat (x : BigFloat.t) : t =
     case BigFloat.toRational x of
       SOME q => ExactRat q
-    | NONE => raise Domain
+    | NONE => MathError.raiseError (MathError.Domain, "RealInf.fromBigFloat",
+                "cannot lift non-finite BigFloat")
 
   fun fromRealExact (x : real) : t =
     case Rational.fromRealExact x of
       SOME q => ExactRat q
-    | NONE => raise Domain
+    | NONE => MathError.raiseError (MathError.Domain, "RealInf.fromRealExact",
+                "cannot lift non-finite real")
 
   fun trimStr (s : string) : string =
     let
@@ -517,7 +522,7 @@ struct
           let
             val wp = Int.min (BigFloat.maxPrecBits, Int.+ (w, 32))
             val tol = Int.min (wp, Int.+ (w, 16))
-            val opts = {prec = wp, tolBits = tol, maxIters = 128}
+            val opts = {tolBits = tol, maxIters = 128}
             val (startBracket, usedCached) =
               case !cache of
                 SOME (_, prevB) =>
@@ -525,7 +530,7 @@ struct
                   else (isolate, false)
               | NONE => (isolate, false)
             fun runBracket br =
-              case BallCalc.refinePolyRootReal opts (coeffs, br) of
+              case BallCalc.refinePolyRootReal wp opts (coeffs, br) of
                 BallCalc.UniqueRoot b => b
               | BallCalc.Uncertified b => b
               | BallCalc.NoRoot => RealBall.indeterminate
@@ -554,14 +559,13 @@ struct
             val aB = evalNode bOpt endWp a
             val bB = evalNode bOpt endWp b
             val opts = {
-              prec = w,
               relTolBits = w,
               absTolBits = w,
               maxEvals = 16384,
               maxDepth = 16
             }
           in
-            BallCalc.integrateReal opts (f, aB, bB)
+            BallCalc.integrateReal w opts (f, aB, bB)
           end,
         depth = d
       }
@@ -739,7 +743,9 @@ struct
               let
                 val xb = evalNode (SOME maxBits) p x
                 val (res, hitBudgetErr) =
-                  (ballFn xb, false) handle BigFloat.BudgetError _ => (NONE, true)
+                  (ballFn xb, false)
+                  handle MathError.Error {kind = MathError.Budget, ...} => (NONE, true)
+                       | MathError.Error {kind = MathError.Precision, ...} => (NONE, true)
               in
                 case res of
                   SOME n => SOME n
@@ -965,8 +971,8 @@ struct
                          in
                            SOME (RealBall.roundInt yBall)
                          end
-                         handle BigFloat.BudgetError _ => NONE
-                              | PrecisionLimit _ => NONE
+                         handle MathError.Error {kind = MathError.Budget, ...} => NONE
+                              | MathError.Error {kind = MathError.Precision, ...} => NONE
                      in
                        case roundRes of
                          NONE => FmtBallFallback (snapNearZero xb)
@@ -1016,8 +1022,8 @@ struct
                         end
                       else SOME NONE
                     end
-                    handle BigFloat.BudgetError _ => NONE
-                         | PrecisionLimit _ => NONE
+                    handle MathError.Error {kind = MathError.Budget, ...} => NONE
+                         | MathError.Error {kind = MathError.Precision, ...} => NONE
                 in
                   case roundRes of
                     NONE => FmtBallFallback (snapNearZero xb)
@@ -1037,7 +1043,7 @@ struct
 
   fun checkDigits (lo : int, d : int) : unit =
     if Int.< (d, lo) orelse Int.> (d, maxFmtDigits) then
-      raise PrecisionLimit ("digits out of bounds: " ^ Int.toString d)
+      MathError.raiseError (MathError.Domain, "RealInf", "digits out of bounds: " ^ Int.toString d)
     else ()
 
   fun toBallString {prec : int, digits : int} (x : t) : string =
@@ -1268,7 +1274,8 @@ struct
   fun divide (x : t, y : t) : t =
     case (x, y) of
       (_, ExactRat q2) =>
-        if Rational.isZero q2 then raise Div
+        if Rational.isZero q2 then
+          MathError.raiseError (MathError.DivByZero, "RealInf./", "division by zero")
         else
           (case x of
              ExactRat q1 => ExactRat (Rational./ (q1, q2))
@@ -1288,7 +1295,8 @@ struct
   fun inv (x : t) : t =
     case x of
       ExactRat q =>
-        if Rational.isZero q then raise Div
+        if Rational.isZero q then
+          MathError.raiseError (MathError.DivByZero, "RealInf.inv", "division by zero")
         else ExactRat (Rational.inv q)
     | _ => mkUnary RealBall.inv x
 
@@ -1331,7 +1339,8 @@ struct
   fun cbrt (x : t) : t = mkUnary RealBall.cbrt x
 
   fun rootN (n : int, x : t) : t =
-    if Int.< (n, 1) then raise Domain
+    if Int.< (n, 1) then
+      MathError.raiseError (MathError.Domain, "RealInf.rootN", "root order must be >= 1")
     else if n = 1 then x
     else mkUnary (fn wp => fn b => RealBall.rootN wp (n, b)) x
 
@@ -1341,7 +1350,9 @@ struct
       case x of
         ExactRat q =>
           if Rational.isZero q then
-            if IntInf.compare (n, z0) = LESS then raise Div else zero
+            if IntInf.compare (n, z0) = LESS then
+              MathError.raiseError (MathError.DivByZero, "RealInf.powInt", "zero raised to negative power")
+            else zero
           else if q = Rational.one then one
           else if q = Rational.fromInt ~1 then
             if IntInf.compare (IntInf.rem (n, z2), z0) = EQUAL then one else negOne
@@ -1560,7 +1571,8 @@ struct
   fun lgamma (x : t) : t = mkUnary SpecialBall.lgammaReal x
   fun digamma (x : t) : t = mkUnary SpecialBall.digammaReal x
   fun polygamma (n : int, x : t) : t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "RealInf.polygamma", "order must be non-negative")
     else mkUnary (fn wp => fn b => SpecialBall.polygammaReal wp (n, b)) x
 
   fun beta (a : t, b : t) : t = mkBinary SpecialBall.betaReal (a, b)
@@ -1574,7 +1586,8 @@ struct
       in IntInf.* (factTree (lo, m), factTree (Int.+ (m, 1), hi)) end
 
   fun factorial (n : int) : t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "RealInf.factorial", "n must be non-negative")
     else if Int.<= (n, maxFactExactN) then ExactRat (Rational.fromIntInf (factTree (2, n)))
     else mkLeaf (fn wp => SpecialBall.factorial wp n)
 
@@ -1595,7 +1608,8 @@ struct
       | _ => mkUnary (fn wp => fn b => SpecialBall.risingFactorialReal wp (b, n)) x
 
   fun binomial (x : t, k : int) : t =
-    if Int.< (k, 0) then raise Domain
+    if Int.< (k, 0) then
+      MathError.raiseError (MathError.Domain, "RealInf.binomial", "k must be non-negative")
     else if k = 0 then one
     else
       case x of

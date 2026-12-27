@@ -362,8 +362,9 @@ struct
     let
       val libName =
         case committedRel of
-          "gis-viz" => "gis/viz"
-        | "nlp-viz" => "nlp/viz"
+          "calendar-plot" => "calendar/plot"
+        | "gis-viz" => "gis/viz"
+        | "nlp-draw" => "nlp/draw"
         | "mesh-draw" => "mesh/draw"
         | s => s
       fun docDirOf dep =
@@ -544,6 +545,6 @@ struct
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz", "component:nlp", "component:nlp/speech", "component:nlp/viz", "component:mesh", "component:mesh/draw"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:calendar/plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz", "component:nlp", "component:nlp/speech", "component:nlp/draw", "component:mesh", "component:mesh/draw"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

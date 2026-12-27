@@ -1,10 +1,13 @@
 (* Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0
    pitch tracking, and Levinson-Durbin LPC/formant estimation over `Audio.t`
-   and `Tensor.t`.
+   and `Tensor.t` backed by `lib/fft`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
-   See also: `SPEECH_ERROR`, `SPEECH_VAD`, `AUDIO`, `TENSOR` *)
+   Equivalents: `librosa.feature`, `torchaudio.transforms`, Kaldi `featbin`,
+   `whisper.audio.log_mel_spectrogram`.
+
+   See also: `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_VAD`, `STFT`, `SPECTRAL_WINDOW`, `AUDIO`, `TENSOR` *)
 signature SPEECH_FEATURE =
 sig
   (* Analysis and synthesis window function shapes. *)
@@ -20,14 +23,14 @@ sig
       Slaney (* Auditory Toolbox / librosa / Whisper linear-log Mel scale with area normalization. *)
     | Htk    (* HTK logarithmic Mel scale (`2595 * log10(1 + f / 700)`) with unit peak filters. *)
 
-  (* `window (kind, n)` computes a length-`n` periodic DSP window vector.
+  (* `window (kind, n)` computes a length-`n` periodic DSP window vector via `SpectralWindow.window`.
 
-     Raises: `SpeechError.Error` if `n <= 0` or `n > #maxFftSize SpeechError.defaults`.
+     Raises: `SpeechError.Error` if `n <= 0` or `n > #maxFftSize SpeechLimits.default`.
 
      Example: `Vector.length (SpeechFeature.window (SpeechFeature.Hann, 8)) = 8` *)
   val window : window_kind * int -> real vector
 
-  (* `melFilterbank cfg` constructs an `[nMels, nFft div 2 + 1]` Mel filterbank matrix.
+  (* `melFilterbank cfg` constructs an `[nMels, nFft div 2 + 1]` Mel filterbank matrix via `Stft.melFilterbank`.
 
      Raises: `SpeechError.Error` on invalid dimensions, sample rate, or frequency bounds.
 
@@ -41,35 +44,7 @@ sig
     scale : mel_scale
   } -> real Tensor.t
 
-  (* `fft x` computes the 1-D discrete Fourier transform along the last axis of `x`.
-
-     Supports arbitrary positive lengths via radix-2 Cooley-Tukey and Bluestein's algorithm.
-
-     Raises: `SpeechError.Error` if `x` is 0-D, empty on the last axis, or exceeds `maxFftSize`.
-
-     Example: `Tensor.shape (SpeechFeature.fft (Tensor.zeros TensorDtype.c128 [16])) = [16]` *)
-  val fft : TensorDtype.complex128 Tensor.t -> TensorDtype.complex128 Tensor.t
-
-  (* `ifft x` computes the normalized inverse discrete Fourier transform along the last axis of `x`.
-
-     Raises: `SpeechError.Error` if `x` is 0-D, empty on the last axis, or exceeds `maxFftSize`. *)
-  val ifft : TensorDtype.complex128 Tensor.t -> TensorDtype.complex128 Tensor.t
-
-  (* `rfft x` computes the real-input DFT along the last axis, returning `[..., N div 2 + 1]`.
-
-     Raises: `SpeechError.Error` if `x` is 0-D, empty on the last axis, or exceeds `maxFftSize`.
-
-     Example: `Tensor.shape (SpeechFeature.rfft (Tensor.zeros TensorDtype.f64 [10])) = [6]` *)
-  val rfft : real Tensor.t -> TensorDtype.complex128 Tensor.t
-
-  (* `irfft n x` inverts a Hermitian half-spectrum `x` along the last axis to real length `n`.
-
-     Raises: `SpeechError.Error` if `n <= 0`, `n > maxFftSize`, or `dim (x, ~1) <> n div 2 + 1`.
-
-     Example: `Tensor.shape (SpeechFeature.irfft 10 (Tensor.zeros TensorDtype.c128 [6])) = [10]` *)
-  val irfft : int -> TensorDtype.complex128 Tensor.t -> real Tensor.t
-
-  (* `stft cfg audio` computes the `[nFft div 2 + 1, nFrames]` STFT of `audio`.
+  (* `stft cfg audio` computes the `[nFft div 2 + 1, nFrames]` STFT of `audio` via `Stft.stft`.
 
      Multi-channel clips are mixed down to mono before framing.
 
@@ -85,7 +60,7 @@ sig
   (* `stftWithLimits lim cfg audio` runs `stft cfg audio` under explicit resource bounds `lim`.
 
      Raises: `SpeechError.Error` on invalid STFT parameters or exceeded `lim` caps. *)
-  val stftWithLimits : SpeechError.limits -> {
+  val stftWithLimits : SpeechLimits.t -> {
     nFft : int,
     hopLength : int,
     winLength : int,
@@ -93,7 +68,7 @@ sig
     center : bool
   } -> Audio.t -> TensorDtype.complex128 Tensor.t
 
-  (* `istft cfg spec` reconstructs mono `Audio.t` via COLA overlap-add inverse STFT.
+  (* `istft cfg spec` reconstructs mono `Audio.t` via COLA overlap-add inverse STFT (`Stft.istft`).
 
      Raises: `SpeechError.Error` if `spec` is not `[nFreqs, nFrames]` or parameters are invalid. *)
   val istft : {
@@ -106,7 +81,8 @@ sig
 
   (* `griffinLim cfg mag` reconstructs mono `Audio.t` from magnitude spectrogram `mag`.
 
-     Uses deterministic Fast Griffin-Lim phase reconstruction seeded by `seed`.
+     Delegates to `Stft.griffinLim` (pre-allocating `FftPlan` once outside the iteration loop)
+     using deterministic Fast Griffin-Lim phase reconstruction seeded by `seed`.
 
      Raises: `SpeechError.Error` if `mag` shape or reconstruction parameters are invalid. *)
   val griffinLim : {
@@ -128,7 +104,7 @@ sig
   (* `whisperLogMelWithLimits lim {nMels} audio` runs `whisperLogMel` enforcing `lim`.
 
      Raises: `SpeechError.Error` if `nMels <= 0` or `audio` exceeds `lim`. *)
-  val whisperLogMelWithLimits : SpeechError.limits -> {nMels : int} -> Audio.t -> Real32.real Tensor.t
+  val whisperLogMelWithLimits : SpeechLimits.t -> {nMels : int} -> Audio.t -> Real32.real Tensor.t
 
   (* `mfcc cfg audio` computes `[nMfcc, nFrames]` (or `[3 * nMfcc, nFrames]`) MFCC features.
 

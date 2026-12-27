@@ -10,12 +10,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MESH_DRACO`](sig/MESH_DRACO.md) | 17 | 17 | 100% | 8 | 8 |
 | [`MESH_FORMAT`](sig/MESH_FORMAT.md) | 12 | 12 | 100% | 10 | 10 |
 | [`MESH_GLTF`](sig/MESH_GLTF.md) | 20 | 20 | 100% | 10 | 10 |
+| [`MESH_IO_ERROR`](sig/MESH_IO_ERROR.md) | 3 | 3 | 100% | 3 | 3 |
+| [`MESH_IO_LIMITS`](sig/MESH_IO_LIMITS.md) | 16 | 16 | 100% | 10 | 10 |
 | [`MESH_OBJ`](sig/MESH_OBJ.md) | 18 | 18 | 100% | 10 | 10 |
 | [`MESH_OFF`](sig/MESH_OFF.md) | 10 | 10 | 100% | 6 | 6 |
 | [`MESH_OPT_CODEC`](sig/MESH_OPT_CODEC.md) | 10 | 10 | 100% | 8 | 8 |
 | [`MESH_PLY`](sig/MESH_PLY.md) | 24 | 24 | 100% | 13 | 13 |
 | [`MESH_STL`](sig/MESH_STL.md) | 15 | 15 | 100% | 9 | 9 |
-| **all** | 139 | 139 | 100% | 81 | 81 |
+| **all** | 158 | 158 | 100% | 94 | 94 |
 
 ## Members a signature describes
 
@@ -24,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 139 members, of which 139 (100%) are described by a signature.
+11 structures have a page, with 158 members, of which 158 (100%) are described by a signature.
 
 ---
 

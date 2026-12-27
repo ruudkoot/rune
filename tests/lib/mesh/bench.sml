@@ -1,4 +1,4 @@
-(* libraries: test/unit geom3d color image mesh mesh/io mesh/draw *)
+(* libraries: test/unit geom3d color image mesh mesh/csg mesh/geom mesh/io mesh/draw *)
 (* Scale benchmark and deterministic complexity/budget verification suite for lib/mesh:
    1. MeshBvh: Binned SAH vs Morton LBVH build + 10,000 primary & shadow rays on 20,480-tri icosphere.
    2. MeshHull: Exact 3D QuickHull and Bowyer-Watson 3D Delaunay on 2,000 deterministic points.
@@ -311,7 +311,7 @@ struct
       val (glbBytes, gltfEncMs) = timeMs (fn () => MeshGltf.encodeMesh glbOpts m)
       val (glbMesh, gltfDecMs) = timeMs (fn () => MeshGltf.decodeMesh MeshGltf.defaultReadOptions glbBytes)
       val (drcEnc, drcEncMs) = timeMs (fn () => MeshDraco.encodeMesh MeshDraco.defaultEncodeOptions m)
-      val (drcMesh, drcDecMs) = timeMs (fn () => MeshDraco.decodeMesh MeshLimits.default (#bytes drcEnc))
+      val (drcMesh, drcDecMs) = timeMs (fn () => MeshDraco.decodeMesh MeshIoLimits.default (#bytes drcEnc))
 
       val rawPos = Mesh.positions m
       val nv = Mesh.vertexCount m
@@ -319,7 +319,7 @@ struct
       val (moptEnc, moptEncMs) = timeMs (fn () =>
         MeshOptCodec.encodeVertexBuffer {count = nv, byteStride = 12} posBytes)
       val (moptDec, moptDecMs) = timeMs (fn () =>
-        MeshOptCodec.decodeVertexBuffer {limits = MeshLimits.default, count = nv, byteStride = 12} moptEnc)
+        MeshOptCodec.decodeVertexBuffer {limits = MeshIoLimits.default, count = nv, byteStride = 12} moptEnc)
       val _ = rawPos
     in
       if Mesh.triangleCount glbMesh <> Mesh.triangleCount m

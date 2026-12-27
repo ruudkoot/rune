@@ -1,6 +1,6 @@
 # structure GradCheck
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GradCheck**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **GradCheck**
 
 |  |  |
 | --- | --- |

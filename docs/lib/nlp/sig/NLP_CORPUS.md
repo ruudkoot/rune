@@ -1,6 +1,6 @@
 # signature NLP_CORPUS
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_CORPUS**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_CORPUS**
 
 |  |  |
 | --- | --- |
@@ -579,7 +579,7 @@ val toMorphyLookup : wordnet -> {lookup : string * string -> bool}
 ```
 
 `toMorphyLookup wn` adapts `wn` into a `{lookup : string * string -> bool}`
-dictionary predicate compatible with [`Lemmatizer`](../str/Lemmatizer.md) wrappers.
+dictionary predicate compatible with `Lemmatizer` wrappers.
 
 **Example** `let val wn = NlpCorpus.loadWordNetStrings NlpLimits.strict {nounIndex = "dog n 1 0 1 0 00000001\n", nounData = "00000001 05 n 01 dog 0 000 | a canine\n", nounExc = "", verbIndex = "", verbData = "", verbExc = "", adjIndex = "", adjData = "", adjExc = "", advIndex = "", advData = "", advExc = ""} in #lookup (NlpCorpus.toMorphyLookup wn) ("n", "dog") end`
 

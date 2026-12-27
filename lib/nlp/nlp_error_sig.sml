@@ -1,6 +1,6 @@
 (* Structured error categories and diagnostics for `lib/nlp`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_LIMITS`, `NLP_SPAN` *)
 signature NLP_ERROR =

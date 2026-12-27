@@ -28,7 +28,7 @@ What each means is on [`GEO_JSON`](../sig/GEO_JSON.md); the types are this struc
 | type | [`feature_collection`](../sig/GEO_JSON.md#type-feature_collection) | `{bbox : {maxX : real, maxY : real, minX : real, minY : real} option, features : feature list, foreign : (string * Json.value) list}` |
 | datatype | [`feature_id`](../sig/GEO_JSON.md#type-feature_id) | `StringId` &#124; `NumberId` |
 | datatype | [`object`](../sig/GEO_JSON.md#type-object) | `GeomObject` &#124; `FeatureObject` &#124; `FeatureCollectionObject` |
-| type | [`options`](../sig/GEO_JSON.md#type-options) | `{emitBbox : bool, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, normalizeWinding : bool, precision : int option, splitAntimeridian : bool}` |
+| type | [`options`](../sig/GEO_JSON.md#type-options) | `{emitBbox : bool, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, normalizeWinding : bool, precision : int option, splitAntimeridian : bool}` |
 | datatype | [`seq_format`](../sig/GEO_JSON.md#type-seq_format) | `GeoJsonSeq` &#124; `Ndjson` |
 | type | [`stream_reader`](../sig/GEO_JSON.md#type-stream_reader) | *a type of its own* |
 | type | [`stream_writer`](../sig/GEO_JSON.md#type-stream_writer) | *a type of its own* |

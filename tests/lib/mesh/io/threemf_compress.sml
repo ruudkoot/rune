@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random collections binary io compress zip xml image png geom2d geom3d mesh *)
+(* libraries: test/unit test/property random collections binary io compress zip xml image png geom2d geom3d mesh mesh/geom *)
 (* Unit and property tests for Mesh3mf, MeshOptCodec, and MeshDraco. *)
 structure MeshIoThreemfCompressTests =
 struct
@@ -173,22 +173,22 @@ struct
       } model0
 
       val decRaw = Mesh3mf.decode {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         scaleToMeters = false,
         loadTextures = true
       } bytes
       val decMeters = Mesh3mf.decode {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         scaleToMeters = true,
         loadTextures = true
       } bytes
       val flatRaw = Mesh3mf.decodeMesh {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         scaleToMeters = false,
         loadTextures = false
       } bytes
       val flatMeters = Mesh3mf.decodeMesh {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         scaleToMeters = true,
         loadTextures = false
       } bytes
@@ -232,26 +232,14 @@ struct
         {header = Zip.makeEntryHeader "_rels/.rels", data = Byte.stringToBytes relsXml},
         {header = Zip.makeEntryHeader "3D/3dmodel.model", data = bigPayload}
       ]
-      val baseLim = MeshLimits.strict
-      val tightLim : MeshLimits.limits = {
-        maxVertices = #maxVertices baseLim,
-        maxTriangles = #maxTriangles baseLim,
-        maxPolygons = #maxPolygons baseLim,
-        maxPolygonArity = #maxPolygonArity baseLim,
-        maxAttributes = #maxAttributes baseLim,
-        maxMorphTargets = #maxMorphTargets baseLim,
-        maxSceneNodes = #maxSceneNodes baseLim,
-        maxSceneDepth = #maxSceneDepth baseLim,
-        maxBuffers = #maxBuffers baseLim,
+      val baseLim = MeshIoLimits.strict
+      val tightLim : MeshIoLimits.limits = {
+        core = #core baseLim,
         maxBufferBytes = #maxBufferBytes baseLim,
         maxDecompressedBytes = IntInf.fromInt 1024,
         maxTextureBytes = #maxTextureBytes baseLim,
         maxZipEntries = #maxZipEntries baseLim,
-        maxDracoSymbols = #maxDracoSymbols baseLim,
-        maxBvhDepth = #maxBvhDepth baseLim,
-        maxOctreeDepth = #maxOctreeDepth baseLim,
-        maxCsgTriangles = #maxCsgTriangles baseLim,
-        maxVoxelCells = #maxVoxelCells baseLim
+        maxDracoSymbols = #maxDracoSymbols baseLim
       }
       val zipBombRejected = expectMeshError (MeshError.LimitExceeded, fn () =>
         Mesh3mf.decode {limits = tightLim, scaleToMeters = false, loadTextures = false} bombZip)
@@ -285,7 +273,7 @@ struct
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone, version = 0
       } rawV
       val decV0 = MeshOptCodec.decodeBuffer {
-        limits = MeshLimits.default, count = count, byteStride = stride,
+        limits = MeshIoLimits.default, count = count, byteStride = stride,
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone
       } encV0
       val encV1 = MeshOptCodec.encodeBuffer {
@@ -293,7 +281,7 @@ struct
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone, version = 1
       } rawV
       val decV1 = MeshOptCodec.decodeBuffer {
-        limits = MeshLimits.default, count = count, byteStride = stride,
+        limits = MeshIoLimits.default, count = count, byteStride = stride,
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone
       } encV1
 
@@ -332,9 +320,9 @@ struct
            Word8Array.vector a
         end
       val encI16 = MeshOptCodec.encodeIndexBuffer {indexCount = idxCount, indexSize = 2} idx16Bytes
-      val decI16 = MeshOptCodec.decodeIndexBuffer {limits = MeshLimits.default, indexCount = idxCount, indexSize = 2} encI16
+      val decI16 = MeshOptCodec.decodeIndexBuffer {limits = MeshIoLimits.default, indexCount = idxCount, indexSize = 2} encI16
       val encI32 = MeshOptCodec.encodeIndexBuffer {indexCount = idxCount, indexSize = 4} idx32Bytes
-      val decI32 = MeshOptCodec.decodeIndexBuffer {limits = MeshLimits.default, indexCount = idxCount, indexSize = 4} encI32
+      val decI32 = MeshOptCodec.decodeIndexBuffer {limits = MeshIoLimits.default, indexCount = idxCount, indexSize = 4} encI32
       val tri16Ok =
         Word8Vector.length decI16 = Word8Vector.length idx16Bytes
         andalso List.all (fn t => sameTriRot (idx16Bytes, decI16, 2, t)) (List.tabulate (nt, fn i => i))
@@ -351,7 +339,7 @@ struct
         mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone, version = 0
       } seqBytes
       val decSeq = MeshOptCodec.decodeBuffer {
-        limits = MeshLimits.default, count = 40, byteStride = 4,
+        limits = MeshIoLimits.default, count = 40, byteStride = 4,
         mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone
       } encSeq
 
@@ -416,7 +404,7 @@ struct
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterOctahedral, version = 1
       } oct8
       val oct8Dec = MeshOptCodec.decodeBuffer {
-        limits = MeshLimits.default, count = 16, byteStride = 8,
+        limits = MeshIoLimits.default, count = 16, byteStride = 8,
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterOctahedral
       } oct8Buf
       val oct8Ok =
@@ -475,7 +463,7 @@ struct
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterExponential, version = 1
       } expSrc
       val expDec = MeshOptCodec.decodeBuffer {
-        limits = MeshLimits.default, count = 16, byteStride = 8,
+        limits = MeshIoLimits.default, count = 16, byteStride = 8,
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterExponential
       } expEnc
       val expApproxOk =
@@ -518,7 +506,7 @@ struct
             version = ver
           } bytes
           val dec = MeshOptCodec.decodeBuffer {
-            limits = MeshLimits.default,
+            limits = MeshIoLimits.default,
             count = n, byteStride = stride,
             mode = MeshOptCodec.ModeAttributes,
             filter = MeshOptCodec.FilterNone
@@ -547,7 +535,7 @@ struct
           val raw = Word8Array.vector arr
           val encTri = MeshOptCodec.encodeIndexBuffer {indexCount = idxCount, indexSize = idxSz} raw
           val decTri = MeshOptCodec.decodeIndexBuffer {
-            limits = MeshLimits.default, indexCount = idxCount, indexSize = idxSz
+            limits = MeshIoLimits.default, indexCount = idxCount, indexSize = idxSz
           } encTri
           val nTris = idxCount div 3
           fun triSameRot t =
@@ -571,7 +559,7 @@ struct
             mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone, version = 1
           } raw
           val decSeq = MeshOptCodec.decodeBuffer {
-            limits = MeshLimits.default, count = idxCount, byteStride = idxSz,
+            limits = MeshIoLimits.default, count = idxCount, byteStride = idxSz,
             mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone
           } encSeq
         in
@@ -635,8 +623,8 @@ struct
           }
           val {bytes, attrIds} = MeshDraco.encodeMesh opts sph
           val hdr = MeshDraco.inspectHeader bytes
-          val pay = MeshDraco.decodePayload MeshLimits.default bytes
-          val dec = MeshDraco.decodeMesh MeshLimits.default bytes
+          val pay = MeshDraco.decodePayload MeshIoLimits.default bytes
+          val dec = MeshDraco.decodeMesh MeshIoLimits.default bytes
           val err = maxPosHausdorff (sph, dec)
           val bound = Math.pow (2.0, Real.fromInt (~posBits)) + 1.0e~12
         in
@@ -674,7 +662,7 @@ struct
         octahedralNormals = true,
         prediction = MeshDraco.PredDifference
       } pc0
-      val pcKdDec = MeshDraco.decodePointCloud MeshLimits.default pcKdBytes
+      val pcKdDec = MeshDraco.decodePointCloud MeshIoLimits.default pcKdBytes
 
       val pcSeqBytes = MeshDraco.encodePointCloud {
         method = MeshDraco.MethodSequential,
@@ -687,11 +675,11 @@ struct
         octahedralNormals = true,
         prediction = MeshDraco.PredDifference
       } pc0
-      val pcSeqDec = MeshDraco.decodePointCloud MeshLimits.default pcSeqBytes
+      val pcSeqDec = MeshDraco.decodePointCloud MeshIoLimits.default pcSeqBytes
 
       (* DoS rejections: truncated stream & bogus header/counts *)
       val truncRejected = expectMeshErrorAny ([MeshError.Compression, MeshError.Format], fn () =>
-        MeshDraco.decodeMesh MeshLimits.default
+        MeshDraco.decodeMesh MeshIoLimits.default
           (Word8VectorSlice.vector (Word8VectorSlice.slice (#bytes (MeshDraco.encodeMesh MeshDraco.defaultEncodeOptions sph), 0, SOME 12))))
 
       val badMagic = Byte.stringToBytes "NOPE_BAD_HEADER_0000"
@@ -699,25 +687,27 @@ struct
         MeshDraco.inspectHeader badMagic)
 
       (* Oversized vertex count under strict limits *)
-      val tinyLim : MeshLimits.limits = {
-        maxVertices = 5,
-        maxTriangles = 5,
-        maxPolygons = 5,
-        maxPolygonArity = 4,
-        maxAttributes = 8,
-        maxMorphTargets = 2,
-        maxSceneNodes = 16,
-        maxSceneDepth = 8,
-        maxBuffers = 8,
+      val tinyLim : MeshIoLimits.limits = {
+        core = {
+          maxVertices = 5,
+          maxTriangles = 5,
+          maxPolygons = 5,
+          maxPolygonArity = 4,
+          maxAttributes = 8,
+          maxMorphTargets = 2,
+          maxSceneNodes = 16,
+          maxSceneDepth = 8,
+          maxBuffers = 8,
+          maxBvhDepth = 32,
+          maxOctreeDepth = 16,
+          maxCsgTriangles = 100,
+          maxVoxelCells = 1000
+        },
         maxBufferBytes = IntInf.fromInt 65536,
         maxDecompressedBytes = IntInf.fromInt 65536,
         maxTextureBytes = IntInf.fromInt 65536,
         maxZipEntries = 16,
-        maxDracoSymbols = 64,
-        maxBvhDepth = 32,
-        maxOctreeDepth = 16,
-        maxCsgTriangles = 100,
-        maxVoxelCells = 1000
+        maxDracoSymbols = 64
       }
       val {bytes = sphBytes, ...} = MeshDraco.encodeMesh MeshDraco.defaultEncodeOptions sph
       val limitRejected = expectMeshError (MeshError.LimitExceeded, fn () =>
@@ -743,7 +733,7 @@ struct
       check ("Draco KD-tree and Sequential point-cloud round-trips",
         MeshPointCloud.pointCount pcKdDec = 80
         andalso MeshPointCloud.pointCount pcSeqDec = 80);
-      check ("Draco rejects invalid magic, truncated bitstreams, and MeshLimits exceeded",
+      check ("Draco rejects invalid magic, truncated bitstreams, and MeshIoLimits exceeded",
         truncRejected andalso magicRejected andalso limitRejected)
     end
 

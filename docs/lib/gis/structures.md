@@ -27,6 +27,7 @@ the signature names and no others.
 | [`Geohash`](str/Geohash.md) | :> | [`GEOHASH`](sig/GEOHASH.md) |  |  | [lib/gis/geohash.sml](../../../lib/gis/geohash.sml) |
 | [`GisError`](str/GisError.md) | :> | [`GIS_ERROR`](sig/GIS_ERROR.md) |  |  | [lib/gis/gis\_error.sml](../../../lib/gis/gis_error.sml) |
 | [`GisLimits`](str/GisLimits.md) | :> | [`GIS_LIMITS`](sig/GIS_LIMITS.md) |  |  | [lib/gis/gis\_limits.sml](../../../lib/gis/gis_limits.sml) |
+| [`GisRepl`](str/GisRepl.md) | :> | [`GIS_REPL`](sig/GIS_REPL.md) |  |  | [lib/gis/gis\_repl.sml](../../../lib/gis/gis_repl.sml) |
 | [`H3`](str/H3.md) | :> | [`H3`](sig/H3.md) |  |  | [lib/gis/h3.sml](../../../lib/gis/h3.sml) |
 | [`Polyline`](str/Polyline.md) | :> | [`POLYLINE`](sig/POLYLINE.md) |  |  | [lib/gis/polyline.sml](../../../lib/gis/polyline.sml) |
 | [`Proj`](str/Proj.md) | :> | [`PROJ`](sig/PROJ.md) |  |  | [lib/gis/proj.sml](../../../lib/gis/proj.sml) |

@@ -1,7 +1,12 @@
 (* Structured bioinformatics error diagnostics and strict/lenient parsing modes
    shared across all `lib/bio` codecs, indexes, and analysis engines.
 
-   Area: Science and engineering *)
+   Area: Science and engineering
+
+   Equivalents: Biopython `Bio` exceptions; HTSlib `errno` and `samtools`
+   diagnostic codes.
+
+   See also: `BIO_LIMITS` *)
 signature BIO_ERROR =
 sig
   (* ---- Types & Exceptions ---- *)
@@ -19,6 +24,9 @@ sig
     | ReferenceMismatch (* External or embedded reference sequence missing or MD5-mismatched. *)
     | InvalidArgument   (* Domain error in caller-supplied parameters or matrices. *)
     | Unsupported       (* Unsupported format version or optional feature. *)
+
+  (* Canonical D12 alias for `kind`. *)
+  type error_code = kind
 
   (* Diagnostic payload attached to `BioError`. *)
   type info = {
@@ -57,6 +65,9 @@ sig
 
   (* `kindName k` returns the canonical uppercase ASCII name of `k`. *)
   val kindName : kind -> string
+
+  (* `codeToString k` returns the canonical uppercase ASCII name of `k` (alias for `kindName`). *)
+  val codeToString : kind -> string
 
   (* `format info` formats `info` into a single-line human-readable diagnostic string. *)
   val format : info -> string

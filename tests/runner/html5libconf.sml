@@ -1570,7 +1570,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val dirRef = ref (case OS.Process.getEnv "RUNE_HTML5LIB_TESTS_DIR" of
                             SOME d => d
                           | NONE => "/tmp/html5lib-tests")
@@ -1578,7 +1578,7 @@ struct
                          SOME r => r
                        | NONE => if isDir "tests/fixtures/html5lib" then "." else ".."
       val fixturesRef = ref (repoRoot ^ "/tests/fixtures/html5lib")
-      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
       val oracleCheckRef = ref false
       val noOracleRef = ref false
       val checkErrorsRef = ref false

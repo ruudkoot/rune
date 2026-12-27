@@ -48,7 +48,7 @@ What each means is on [`GRAPH_VIZ_STAT`](../sig/GRAPH_VIZ_STAT.md); the types ar
 | val | [`toDiagram`](../sig/GRAPH_VIZ_STAT.md#val-todiagram) | `('a, 'b) t -> ('a, 'b) GraphViz.diagram` |
 | val | [`toDraw`](../sig/GRAPH_VIZ_STAT.md#val-todraw) | `FontBook.t -> ('a, 'b) t -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
 | val | [`toFigure`](../sig/GRAPH_VIZ_STAT.md#val-tofigure) | `('a, 'b) t -> VizFigure.t` |
-| val | [`toImage`](../sig/GRAPH_VIZ_STAT.md#val-toimage) | `FontBook.t * {dpi : real} -> ('a, 'b) t -> Image.t` |
+| val | [`toImage`](../sig/GRAPH_VIZ_STAT.md#val-toimage) | `FontBook.t * {dpi : real, supersample : int} -> ('a, 'b) t -> Image.t` |
 | val | [`toPanel`](../sig/GRAPH_VIZ_STAT.md#val-topanel) | `('a, 'b) t -> VizFigure.panel` |
 | val | [`visualizeBy`](../sig/GRAPH_VIZ_STAT.md#val-visualizeby) | `{edgeColor : ('a -> string) option, edgeDash : ('a -> string) option, edgeGeom : edge_geom_kind option, edgeWidth : ('a -> real) option, nodeColor : ('b -> string) option, nodeLabel : ('b -> string) option, nodeShape : ('b -> string) option, nodeSize : ('b -> real) option} -> ('b, 'a) GraphViz.diagram -> ('b, 'a) t` |
 

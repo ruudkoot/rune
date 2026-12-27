@@ -1,0 +1,9 @@
+(* Economic and financial time-series plotting bridge over `lib/calendar` and
+   `lib/plot` (docs/plans/lib/calendar.md, M10; split from `lib/plot` in
+   docs/plans/lib/lib-refactor4.md, D7 & M7). *)
+requires color viz calendar plot end
+exports (signature PLOT_CALENDAR, structure PlotCalendar)
+annotate "demand" in
+  plot_calendar_sig.sml
+  plot_calendar.sml
+end

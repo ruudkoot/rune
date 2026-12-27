@@ -24,6 +24,9 @@ structure ChemError :> CHEM_ERROR
 Structured cheminformatics, perception, format, symmetry, and solver error
 categories with [`SourcePos`](../../source/str/SourcePos.md) diagnostics.
 
+**Equivalents** RDKit `MolSanitizeException` / `Chem` error diagnostics;
+OpenBabel `OBMessageHandler`.
+
 ## Interface
 
 <pre>

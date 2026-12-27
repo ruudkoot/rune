@@ -14,8 +14,8 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`FloatSimplex`](str/FloatSimplex.md) | : | [`SIMPLEX`](sig/SIMPLEX.md) | `where type F.num = real` | an application of `SimplexFn` | [lib/simplex/float\_simplex.sml](../../../lib/simplex/float_simplex.sml) |
-| [`RationalSimplex`](str/RationalSimplex.md) | : | [`SIMPLEX`](sig/SIMPLEX.md) | `where type F.num = Rational.t` | an application of `SimplexFn` | [lib/simplex/rational\_simplex.sml](../../../lib/simplex/rational_simplex.sml) |
+| [`FloatSimplex`](str/FloatSimplex.md) | :> | [`SIMPLEX`](sig/SIMPLEX.md) | `where type F.num = real` | an application of `SimplexFn` | [lib/simplex/float\_simplex.sml](../../../lib/simplex/float_simplex.sml) |
+| [`RationalSimplex`](str/RationalSimplex.md) | :> | [`SIMPLEX`](sig/SIMPLEX.md) | `where type F.num = Rational.t` | an application of `SimplexFn` | [lib/simplex/rational\_simplex.sml](../../../lib/simplex/rational_simplex.sml) |
 
 ---
 

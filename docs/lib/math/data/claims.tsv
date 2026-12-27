@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+MATH_DATA	signature			required	declared	lib/math/data/math_data_sig.sml
+MATH_TABLES	signature			required	declared	lib/math/data/math_tables_sig.sml
+MathData	structure	MATH_DATA		required	ascribed	lib/math/data/math_data.sml
+MathTables	structure	MATH_TABLES		required	ascribed	lib/math/data/math_tables.sml

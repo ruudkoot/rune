@@ -42,7 +42,7 @@ What each means is on [`GEO_PACKAGE`](../sig/GEO_PACKAGE.md); the types are this
 | val | [`createFeatureTable`](../sig/GEO_PACKAGE.md#val-createfeaturetable) | `t * feature_table_spec -> unit` |
 | val | [`createSpatialIndex`](../sig/GEO_PACKAGE.md#val-createspatialindex) | `t * string * string -> unit` |
 | val | [`createTilePyramid`](../sig/GEO_PACKAGE.md#val-createtilepyramid) | `t * {bounds : {maxX : real, maxY : real, minX : real, minY : real}, matrices : {matrixHeight : int, matrixWidth : int, pixelXSize : real, pixelYSize : real, zoomLevel : int} list, srsId : int, tableName : string, tileHeight : int, tileWidth : int} -> unit` |
-| val | [`createWithLimits`](../sig/GEO_PACKAGE.md#val-createwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
+| val | [`createWithLimits`](../sig/GEO_PACKAGE.md#val-createwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
 | val | [`db`](../sig/GEO_PACKAGE.md#val-db) | `t -> Sqlite.db` |
 | val | [`deleteFeature`](../sig/GEO_PACKAGE.md#val-deletefeature) | `t * string * Int64.int -> unit` |
 | val | [`deleteTile`](../sig/GEO_PACKAGE.md#val-deletetile) | `t * string * {col : int, row : int, zoom : int} -> unit` |
@@ -50,7 +50,7 @@ What each means is on [`GEO_PACKAGE`](../sig/GEO_PACKAGE.md); the types are this
 | val | [`featureCount`](../sig/GEO_PACKAGE.md#val-featurecount) | `t * string -> int` |
 | val | [`foldFeatures`](../sig/GEO_PACKAGE.md#val-foldfeatures) | `t * string * (feature * 'a -> 'a) * 'a -> 'a` |
 | val | [`fromDb`](../sig/GEO_PACKAGE.md#val-fromdb) | `Sqlite.db -> t` |
-| val | [`fromDbWithLimits`](../sig/GEO_PACKAGE.md#val-fromdbwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> t` |
+| val | [`fromDbWithLimits`](../sig/GEO_PACKAGE.md#val-fromdbwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> t` |
 | val | [`getContent`](../sig/GEO_PACKAGE.md#val-getcontent) | `t * string -> content_entry option` |
 | val | [`getFeature`](../sig/GEO_PACKAGE.md#val-getfeature) | `t * string * Int64.int -> feature option` |
 | val | [`getSrs`](../sig/GEO_PACKAGE.md#val-getsrs) | `t * int -> srs_entry option` |
@@ -59,7 +59,7 @@ What each means is on [`GEO_PACKAGE`](../sig/GEO_PACKAGE.md); the types are this
 | val | [`hasSpatialIndex`](../sig/GEO_PACKAGE.md#val-hasspatialindex) | `t * string * string -> bool` |
 | val | [`insertFeature`](../sig/GEO_PACKAGE.md#val-insertfeature) | `t * string * {geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, properties : (string * property_value) list} -> Int64.int` |
 | val | [`insertFeatures`](../sig/GEO_PACKAGE.md#val-insertfeatures) | `t * string * {geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, properties : (string * property_value) list} list -> Int64.int list` |
-| val | [`limits`](../sig/GEO_PACKAGE.md#val-limits) | `t -> {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
+| val | [`limits`](../sig/GEO_PACKAGE.md#val-limits) | `t -> {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
 | val | [`listContents`](../sig/GEO_PACKAGE.md#val-listcontents) | `t -> content_entry list` |
 | val | [`listGeometryColumns`](../sig/GEO_PACKAGE.md#val-listgeometrycolumns) | `t -> geometry_column list` |
 | val | [`listTileMatrices`](../sig/GEO_PACKAGE.md#val-listtilematrices) | `t * string -> tile_matrix list` |
@@ -67,11 +67,11 @@ What each means is on [`GEO_PACKAGE`](../sig/GEO_PACKAGE.md); the types are this
 | val | [`openFile`](../sig/GEO_PACKAGE.md#val-openfile) | `string -> t` |
 | val | [`openFileReadOnly`](../sig/GEO_PACKAGE.md#val-openfilereadonly) | `string -> t` |
 | val | [`openMemory`](../sig/GEO_PACKAGE.md#val-openmemory) | `unit -> t` |
-| val | [`openWithLimits`](../sig/GEO_PACKAGE.md#val-openwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> {path : string, readOnly : bool} -> t` |
+| val | [`openWithLimits`](../sig/GEO_PACKAGE.md#val-openwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> {path : string, readOnly : bool} -> t` |
 | val | [`putTile`](../sig/GEO_PACKAGE.md#val-puttile) | `t * string * {col : int, data : Word8Vector.vector, row : int, zoom : int} -> unit` |
 | val | [`queryAll`](../sig/GEO_PACKAGE.md#val-queryall) | `t * string -> feature list` |
 | val | [`queryBbox`](../sig/GEO_PACKAGE.md#val-querybbox) | `t * string * {maxX : real, maxY : real, minX : real, minY : real} -> feature list` |
-| val | [`registerOgcFunctions`](../sig/GEO_PACKAGE.md#val-registerogcfunctions) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> unit` |
+| val | [`registerOgcFunctions`](../sig/GEO_PACKAGE.md#val-registerogcfunctions) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> unit` |
 | val | [`updateFeature`](../sig/GEO_PACKAGE.md#val-updatefeature) | `t * string * Int64.int * {geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, properties : (string * property_value) list} -> unit` |
 | val | [`upsertSrs`](../sig/GEO_PACKAGE.md#val-upsertsrs) | `t * srs_entry -> unit` |
 | val | [`userVersion14`](../sig/GEO_PACKAGE.md#val-userversion14) | `int` |

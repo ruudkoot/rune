@@ -5,19 +5,20 @@
      1. huge-exponent-parse-and-scale: "1e999999999999", "1e-999999999999",
         BigFloat.mul2Exp beyond maxExpBits, and RealElem.exp (1e100 / -1e100)
      2. extreme-precision-and-misaligned-add: prec < 1 / prec > maxPrecBits
-        -> BigFloat.BudgetError pre-allocation, plus 2^100000000 +/- 2^-100000000
+        -> MathError.Error pre-allocation, plus 2^100000000 +/- 2^-100000000
         sticky-bit O(p) addition
      3. shared-dag-and-deep-expr: 80-doubling shared DAG (2^80 logical nodes)
         evaluated in O(80) and DAG depth > maxDagDepth (4096) raising
-        RealInf.PrecisionLimit cleanly
+        MathError.Error cleanly
      4. unseparated-zero-and-half-ulp-tie: sin(pi), exp(i*pi) + 1,
         sqrt(2)^2 - 2, zeta(-2), and exact half-ULP tie termination
      5. near-pole-divergent-and-huge-order-special: gamma(-1000000), zeta(1),
         hypergeom2F1(1,1,2,1), divergent hypergeomPFQ, besselJ(1e6, 1e6),
         weierstrassP(0, i), bernoulliRat 1000000
-     6. quadrature-multiplicity-matrix-and-pslq: sin(1/x) quadrature under
+     6. quadrature-multiplicity-and-matrix: sin(1/x) quadrature under
         budget, (x - 1)^20 root isolation, oversized matrix > maxMatrixDim
-        raising LinAlgError, and non-converging PSLQ returning NONE *)
+        raising MathError.Error, non-SPD cholesky returning NONE, and
+        non-symmetric jacobi / non-square matEigen raising MathError.Error *)
 structure RealInfBombBound =
 struct
   structure BF = BigFloat
@@ -37,13 +38,29 @@ struct
   fun q (p : int, d : int) : R.t = R.make (z p, z d)
 
   fun raisesBudgetError (f : unit -> 'a) : bool =
-    BombHarness.expectReject {name = "budget-error", run = f, isExpected = fn BF.BudgetError _ => true | _ => false}
+    BombHarness.expectReject {
+      name = "budget-error",
+      run = f,
+      isExpected = fn MathError.Error {kind = MathError.Budget, ...} => true
+                    | MathError.Error {kind = MathError.Precision, ...} => true
+                    | _ => false
+    }
 
   fun raisesPrecisionLimit (f : unit -> 'a) : bool =
-    BombHarness.expectReject {name = "precision-limit", run = f, isExpected = fn RI.PrecisionLimit _ => true | _ => false}
+    BombHarness.expectReject {
+      name = "precision-limit",
+      run = f,
+      isExpected = fn MathError.Error {kind = MathError.Budget, ...} => true
+                    | MathError.Error {kind = MathError.Precision, ...} => true
+                    | _ => false
+    }
 
   fun raisesLinAlgError (f : unit -> 'a) : bool =
-    BombHarness.expectReject {name = "linalg-error", run = f, isExpected = fn BL.LinAlgError _ => true | _ => false}
+    BombHarness.expectReject {
+      name = "linalg-error",
+      run = f,
+      isExpected = fn MathError.Error _ => true | _ => false
+    }
 
   (* ---- Bomb 1: Huge-Exponent Parse & Scale Bombs ---- *)
 
@@ -154,8 +171,7 @@ struct
       val wpPole = SB.weierstrassP 64 (CB.zero, CB.i)
       val bernOk =
         (ignore (SB.bernoulliRat 1000000); false)
-        handle BF.BudgetError _ => true
-             | Domain => true
+        handle MathError.Error _ => true
              | Size => true
     in
       not (RB.isFinite gamPole)
@@ -168,15 +184,15 @@ struct
       andalso bernOk
     end
 
-  (* ---- Bomb 6: Quadrature, Multiplicity, Oversized-Matrix & PSLQ Bombs ---- *)
+  (* ---- Bomb 6: Quadrature, Multiplicity & Matrix Bombs ---- *)
 
   fun testBomb6NumericalBombs () : bool =
     let
-      val qRes = BC.integrateReal
-        {prec = 64, relTolBits = 50, absTolBits = 50, maxEvals = 128, maxDepth = 4}
+      val qRes = BC.integrateReal 64
+        {relTolBits = 50, absTolBits = 50, maxEvals = 128, maxDepth = 4}
         (fn p' => fn z' => CE.sin p' (CB.inv p' z'), RB.zero, RB.one)
-      val tsRes = BC.integrateRealTanhSinh
-        {prec = 64, relTolBits = 50, absTolBits = 50, maxEvals = 128, maxDepth = 4}
+      val tsRes = BC.integrateRealTanhSinh 64
+        {relTolBits = 50, absTolBits = 50, maxEvals = 128, maxDepth = 4}
         (fn p' => fn x' => RE.sin p' (RB.inv p' x'), RB.zero, RB.one)
 
       fun binom (n, k) =
@@ -200,8 +216,8 @@ struct
           [r] => RB.contains (r, RB.one)
         | _ => false
 
-      val pslqNone = BL.pslq {prec = 96, maxSteps = 20, maxCoeffBits = 8}
-        [RB.one, RC.pi 96, RC.e 96]
+      val nonSpd = BL.realMat [[RB.one, RB.fromInt 2], [RB.fromInt 2, RB.one]]
+      val nonSym = BL.realMat [[RB.one, RB.fromInt 2], [RB.zero, RB.one]]
     in
       not (RB.isFinite qRes)
       andalso RB.isFinite tsRes
@@ -210,7 +226,9 @@ struct
       andalso mult20Ok
       andalso raisesLinAlgError (fn () => BL.realIdentity (BL.maxMatrixDim + 1))
       andalso raisesLinAlgError (fn () => BL.complexIdentity (BL.maxMatrixDim + 1))
-      andalso not (Option.isSome pslqNone)
+      andalso not (Option.isSome (BL.cholesky 64 nonSpd))
+      andalso raisesLinAlgError (fn () => BL.jacobi 64 nonSym)
+      andalso raisesLinAlgError (fn () => BL.matEigen 64 (BL.complexZero (2, 3)))
     end
 
   fun main () : unit =

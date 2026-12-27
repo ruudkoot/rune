@@ -1,6 +1,6 @@
 # signature GLM
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GLM**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **GLM**
 
 |  |  |
 | --- | --- |
@@ -365,7 +365,7 @@ val fit : {
 
 `fit spec` fits a generalized linear, Beta, zero-inflated, or hurdle model by IRLS or MLE.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid configuration, non-finite/empty data, out-of-domain `y`, shape mismatch, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid configuration, non-finite/empty data, out-of-domain `y`, shape mismatch, or convergence failure.
 
 **Example** `let val x = Tensor.fromList TensorDtype.f64 ([4, 2], [1.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0, 3.0]) val y = Tensor.fromList TensorDtype.f64 ([4], [1.0, 2.0, 3.0, 4.0]) in #converged (summary (fit {family = FamGaussian, link = LinkCanonical, x = x, y = y, trials = NONE, weights = NONE, offset = NONE, xInflate = NONE, featureNames = NONE, covType = Regression.CovClassical, maxIter = 50, tol = 1.0e~10, alpha = 0.05})) end`
 
@@ -401,7 +401,7 @@ val profileCi : {paramIdx : int, alpha : real} -> glm_fit -> real * real
 
 `profileCi spec fit` computes a `(1 - alpha)` profile log-likelihood confidence interval for parameter `paramIdx`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `paramIdx` is out of range/aliased, `alpha` is outside `(0, 1)`, or root-finding fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `paramIdx` is out of range/aliased, `alpha` is outside `(0, 1)`, or root-finding fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -416,7 +416,7 @@ val residuals : residual_kind -> glm_fit -> Tensor.f64
 
 `residuals kind fit` computes the `[n]` vector of residuals of type `kind` for `fit`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if quantile residuals cannot be evaluated cleanly.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if quantile residuals cannot be evaluated cleanly.
 
 ### <a name="val-summary"></a>`summary`
 
@@ -474,7 +474,7 @@ val predict : glm_fit -> {
 
 `predict fit spec` computes response (`"response"`) or linear-predictor (`"link"`) predictions and standard errors.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `kind` is invalid, `xNew`/`offsetNew` have wrong shape, or inputs are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `kind` is invalid, `xNew`/`offsetNew` have wrong shape, or inputs are non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -490,7 +490,7 @@ val likelihoodRatioTest : glm_fit * glm_fit -> {stat : real, df : int, pValue : 
 
 `likelihoodRatioTest (fit1, fit2)` tests nested models via chi-square likelihood ratio statistic `2 * (llFull - llRed)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if models differ in `n`/family, use quasi-likelihood, or have equal parameter counts.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if models differ in `n`/family, use quasi-likelihood, or have equal parameter counts.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -506,7 +506,7 @@ val marginalEffects : {kind : string} -> glm_fit -> Regression.coef_row vector
 
 `marginalEffects spec fit` computes average (`"ame"`) or at-the-mean (`"mem"`) marginal effects and delta-method SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `kind` is not `"ame"` or `"mem"`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `kind` is not `"ame"` or `"mem"`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -528,7 +528,7 @@ val fitMultinomialLogit : {
 
 `fitMultinomialLogit spec` fits multinomial logistic regression via Newton-Raphson with class `0` as reference.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, non-finite/empty inputs, invalid class labels, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, non-finite/empty inputs, invalid class labels, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -586,7 +586,7 @@ val mnlogitPredict : mnlogit_fit -> Tensor.f64 -> {probs : Tensor.f64, classes :
 
 `mnlogitPredict fit xNew` predicts `[m, nClasses]` class probabilities and `[m]` argmax class labels at `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -608,7 +608,7 @@ val fitOrdinal : {
 
 `fitOrdinal spec` fits a cumulative-link proportional-odds/probit/cloglog/cauchit ordinal regression model (`polr`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid link/config, constant intercept column, invalid labels, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid link/config, constant intercept column, invalid labels, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -665,7 +665,7 @@ val ordinalPredict : ordinal_fit -> Tensor.f64 -> {probs : Tensor.f64, classes :
 
 `ordinalPredict fit xNew` predicts `[m, nClasses]` class probabilities and `[m]` argmax class labels at `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -686,7 +686,7 @@ val fitTobit : {
 
 `fitTobit spec` fits censored normal Tobit regression with optional `lower` and `upper` censoring bounds.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid bounds, non-finite/empty inputs, out-of-bounds `y`, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid bounds, non-finite/empty inputs, out-of-bounds `y`, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -742,7 +742,7 @@ val tobitPredict : tobit_fit -> Tensor.f64 -> {latent : Tensor.f64, expected : T
 
 `tobitPredict fit xNew` predicts latent mean `xNew * beta`, censored expected value `E[y|xNew]`, and latent SE.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -764,7 +764,7 @@ val fitHeckman : {
 
 `fitHeckman spec` fits Heckman sample-selection regression by `"twostep"` (Heckit) or full `"mle"`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `method`, invalid `selected` indicator, shape mismatch, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `method`, invalid `selected` indicator, shape mismatch, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -823,7 +823,7 @@ val heckmanPredict : heckman_fit -> {
 
 `heckmanPredict fit spec` predicts structural outcomes `xOutcomeNew * beta` and selection probabilities `Phi(xSelectNew * gamma)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xOutcomeNew` or `xSelectNew`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xOutcomeNew` or `xSelectNew`.
 
 | Field | Type | Description |
 | --- | --- | --- |

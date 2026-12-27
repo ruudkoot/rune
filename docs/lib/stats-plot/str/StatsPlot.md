@@ -1,6 +1,6 @@
 # structure StatsPlot
 
-[Statistical diagnostic plots](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **StatsPlot**
+[Statistical diagnostic plots](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **StatsPlot**
 
 |  |  |
 | --- | --- |

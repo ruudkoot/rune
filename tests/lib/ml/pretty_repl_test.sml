@@ -1,4 +1,4 @@
-(* libraries: test/unit random pretty tensor math/float math/stats ml *)
+(* libraries: test/unit random pretty tensor math/float stats/core ml *)
 (* Unit tests for MlPretty and MlRepl: confusion matrix, classification report,
    CV scores, HPO leaderboard, CART decision trees, GBDT trees, SVC, Logistic,
    KMeans, PCA, feature importances, 2-D/3-D SHAP explanations, ASCII vs Unicode

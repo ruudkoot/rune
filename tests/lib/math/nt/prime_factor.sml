@@ -218,6 +218,67 @@ struct
          (p128, (p128, 1))]
     end
 
+  (* ---- 1b. Prime: modular square roots (Prime.sqrtMod) ---- *)
+  fun testPrimeSqrtMod () =
+    let
+      fun checkRoot (tag, a, p) =
+        case Prime.sqrtMod (a, p) of
+          NONE => Expect.fail ("sqrtMod-" ^ tag ^ " returned NONE")
+        | SOME r =>
+            let
+              val aNorm = IntInf.mod (a, p)
+              val r2 = IntInf.mod (IntInf.* (r, r), p)
+            in
+              Expect.that ("sqrtMod-" ^ tag ^ "-range",
+                IntInf.>= (r, z 0) andalso IntInf.< (r, p));
+              Expect.eq IntInf.toString ("sqrtMod-" ^ tag ^ "-sq", aNorm, fn () => r2)
+            end
+      fun checkNone (tag, a, p) =
+        Expect.that ("sqrtMod-" ^ tag ^ "-NONE", Prime.sqrtMod (a, p) = NONE)
+      val p3mod4 = zs "2305843009213693951"   (* 2^61 - 1, 3 mod 4 *)
+      val p1mod4 = zs "18446744073709551557"  (* 2^64 - 59, 1 mod 4 *)
+    in
+      (* p = 2 *)
+      checkRoot ("p2-0", z 0, z 2);
+      checkRoot ("p2-1", z 1, z 2);
+      checkRoot ("p2-neg1", z ~1, z 2);
+      checkRoot ("p2-4", z 4, z 2);
+      checkRoot ("p2-5", z 5, z 2);
+
+      (* a = 0 mod p *)
+      checkRoot ("p7-0", z 0, z 7);
+      checkRoot ("p7-14", z 14, z 7);
+      checkRoot ("p13-neg26", z ~26, z 13);
+
+      (* p = 3 mod 4 *)
+      checkRoot ("p3-1", z 1, z 3);
+      checkNone ("p3-2", z 2, z 3);
+      checkRoot ("p7-2", z 2, z 7);
+      checkRoot ("p7-neg5", z ~5, z 7);
+      checkNone ("p7-3", z 3, z 7);
+      checkRoot ("p23-13", z 13, z 23);
+      checkRoot ("p61-sq", IntInf.* (z 1234567, z 1234567), p3mod4);
+
+      (* p = 1 mod 4 (Tonelli-Shanks) *)
+      checkRoot ("p5-4", z 4, z 5);
+      checkRoot ("p5-neg1", z ~1, z 5);
+      checkNone ("p5-2", z 2, z 5);
+      checkRoot ("p17-2", z 2, z 17);
+      checkNone ("p17-3", z 3, z 17);
+      checkRoot ("p41-37", z 37, z 41);
+      checkRoot ("p97-35", z 35, z 97);
+      checkNone ("p97-5", z 5, z 97);
+      checkRoot ("p1000000009-2", z 2, z 1000000009);
+      checkRoot ("p64-sq", IntInf.+ (IntInf.* (z 987654321, z 987654321), p1mod4), p1mod4);
+
+      (* Non-prime moduli raise NotPrime *)
+      List.app
+        (fn badP =>
+          expectMathError ("sqrtMod-notPrime-" ^ IntInf.toString badP,
+            MathError.NotPrime, fn () => Prime.sqrtMod (z 1, badP)))
+        [z ~7, z 0, z 1, z 4, z 6, z 9, z 15, z 561]
+    end
+
   (* ---- 2. Prime: certificates (provePrime, verifyCert, certifiedPrime, exportCert) ---- *)
   fun testPrimeCerts () =
     let
@@ -723,6 +784,7 @@ struct
   val tests =
     Test.describe "math/nt/prime_factor"
       [Test.it "prime-testing" testPrimeTesting,
+       Test.it "prime-sqrt-mod" testPrimeSqrtMod,
        Test.it "prime-certs" testPrimeCerts,
        Test.it "prime-enum-count" testPrimeEnumAndCount,
        Test.it "factor-int-rational" testFactoring,

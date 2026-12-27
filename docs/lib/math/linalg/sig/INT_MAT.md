@@ -1,6 +1,6 @@
 # signature INT_MAT
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **INT_MAT**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **INT_MAT**
 
 |  |  |
 | --- | --- |

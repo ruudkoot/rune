@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit test/property collections random tensor sparse math/float stats/core ml *)
 (* QuickCheck algebraic laws and invariance properties for lib/ml:
    1. Preprocessing round-trip invertibility (inverseTransform o transform = id)
       across StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler (dense &

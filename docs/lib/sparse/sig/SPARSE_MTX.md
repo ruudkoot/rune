@@ -1,6 +1,6 @@
 # signature SPARSE_MTX
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_MTX**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_MTX**
 
 |  |  |
 | --- | --- |
@@ -26,8 +26,8 @@ inspection, pre-allocation resource limits (`maxFormatBytes`, `maxDim`,
 `maxNnz`, `maxDenseBytes`), symmetry validation, and explicit zero
 preservation.
 
-External equivalents: SciPy mmread and mmwrite, NIST Matrix Market format,
-R Matrix readMM and writeMM, Julia MatrixMarket.
+**Equivalents** SciPy `mmread` and `mmwrite`, NIST Matrix Market format,
+R Matrix `readMM` and `writeMM`, Julia `MatrixMarket`.
 
 ## Interface
 
@@ -56,9 +56,9 @@ sig
     <a href="#fld-header.nnz">nnz</a> : int,
     <a href="#fld-header.comments">comments</a> : string list
   }
-  val <a href="#val-inspectsource">inspectSource</a> : SparseError.limits -&gt; ByteSource.source -&gt; header
-  val <a href="#val-readsource">readSource</a> : SparseError.limits -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; header * DynSparse.t
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; header * DynSparse.t
+  val <a href="#val-inspectsource">inspectSource</a> : SparseLimits.t -&gt; ByteSource.source -&gt; header
+  val <a href="#val-readsource">readSource</a> : SparseLimits.t -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; header * DynSparse.t
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; header * DynSparse.t
   val <a href="#val-writesink">writeSink</a> : {<a href="#fld-writesink.symmetry">symmetry</a> : mtx_symmetry, <a href="#fld-writesink.comments">comments</a> : string list} -&gt; ByteSink.sink * DynSparse.t -&gt; unit
   val <a href="#val-writefile">writeFile</a> : {<a href="#fld-writefile.symmetry">symmetry</a> : mtx_symmetry, <a href="#fld-writefile.comments">comments</a> : string list} -&gt; string * DynSparse.t -&gt; unit
 end
@@ -146,7 +146,7 @@ Parsed Matrix Market banner, comment lines, and dimension metadata.
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : SparseError.limits -> ByteSource.source -> header
+val inspectSource : SparseLimits.t -> ByteSource.source -> header
 ```
 
 `inspectSource lim src` streams the Matrix Market banner and size line in O(1) entry memory.
@@ -154,12 +154,12 @@ val inspectSource : SparseError.limits -> ByteSource.source -> header
 Enforces `maxFormatBytes`, `maxDim`, `maxNnz`, and for [`Array`](#con-array) format checks
 `rows * cols <= maxNnz` and `rows * cols <= maxDenseBytes` without allocating matrix arrays.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, or `NotSquare`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, or `NotSquare`).
 
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
+val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
 ```
 
 `readSource lim {expandSymmetry} src` streams a Matrix Market source into `header * DynSparse.t`.
@@ -169,7 +169,7 @@ entries (`row >= col`) for symmetric/skew-symmetric/Hermitian inputs, enforces
 `2 * nnz <= maxNnz` when `expandSymmetry = true`, checks skew-symmetric zero diagonal
 and Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
 `NotSquare`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -179,12 +179,12 @@ and Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> header * DynSparse.t
+val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> header * DynSparse.t
 ```
 
 `readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ val writeSink : {symmetry : mtx_symmetry, comments : string list} -> ByteSink.si
 Validates square shape and symmetry/skew-symmetry/Hermitian consistency when
 `symmetry <> General` and emits only the lower triangle (`row >= col`).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, `NotSquare`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, `NotSquare`,
 `NotSymmetric`, `NotHermitian`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -217,7 +217,7 @@ val writeFile : {symmetry : mtx_symmetry, comments : string list} -> string * Dy
 
 `writeFile {symmetry, comments} (path, dyn)` atomically writes `dyn` in Matrix Market format to `path`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |

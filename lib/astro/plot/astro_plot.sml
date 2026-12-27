@@ -75,7 +75,7 @@ struct
   val radToDeg = AstroConst.radToDeg
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun missingErr (ctx, msg) = fail (AstroError.MissingData, ctx, msg)
@@ -112,43 +112,28 @@ struct
       String.map (fn #"~" => #"-" | c => c) s
     end
 
-  fun layoutText (book : FontBook.t, sizePt : real, align : FontLayout.align, text : string)
-      : FontLayout.paragraph =
-    let
-      val opts : FontLayout.paragraph_options = {
-        book = book,
-        typeface = #typeface VizTheme.publication,
-        sizePt = sizePt,
-        maxWidthPt = NONE,
-        lineHeightFactor = 1.15,
-        baseDir = FontBidi.DirLtr,
-        wrap = FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      }
-    in
-      FontLayout.layoutMixedMath opts text
-      handle _ =>
-        (FontLayout.layoutParagraph opts text
-         handle _ => {lines = [], widthPt = 0.0, heightPt = sizePt, firstBaselineYPt = sizePt * 0.8})
-    end
-
   fun drawTextAt (book : FontBook.t, x : real, y : real, sizePt : real,
                   align : FontLayout.align, col : Color.t, text : string) : Draw.node =
     let
-      val para = layoutText (book, sizePt, align, text)
-      val ox =
+      val ax =
         case align of
-          FontLayout.AlignLeft => x
-        | FontLayout.AlignCenter => x - 0.5 * #widthPt para
-        | FontLayout.AlignRight => x - #widthPt para
-        | FontLayout.AlignJustify => x
+          FontLayout.AlignLeft => 0.0
+        | FontLayout.AlignCenter => 0.5
+        | FontLayout.AlignRight => 1.0
+        | FontLayout.AlignJustify => 0.0
     in
-      Draw.Paragraph {
-        origin = G2.pt (ox, y),
-        paragraph = para,
-        paint = Draw.Solid col
-      }
+      VizText.drawText {
+        book = book,
+        theme = VizTheme.publication,
+        sizePt = sizePt,
+        color = col,
+        origin = G2.pt (x, y),
+        anchorX = ax,
+        anchorY = 0.0,
+        maxWidthPt = NONE,
+        align = align,
+        tabularNums = true
+      } text
     end
 
   fun isEquatorialFrame (f : AstroFrame.frame) : bool =
@@ -348,7 +333,7 @@ struct
               in
                 SOME c'
               end
-              handle AstroError.AstroError _ => NONE
+              handle AstroError.Error _ => NONE
 
             fun trySkyGridToPix (lonDeg : real, latDeg : real) : (real * real) option =
               let
@@ -362,7 +347,7 @@ struct
               in
                 if Real.isFinite px andalso Real.isFinite py then SOME (px, py) else NONE
               end
-              handle AstroError.AstroError _ => NONE
+              handle AstroError.Error _ => NONE
 
             (* Estimate sky bounding box in gridFrame by sampling 9x9 points *)
             val skySamples =
@@ -812,7 +797,7 @@ struct
                          if Real.isFinite px andalso Real.isFinite py then SOME (pixToScreen (px, py))
                          else NONE
                        end
-                       handle AstroError.AstroError _ => NONE)
+                       handle AstroError.Error _ => NONE)
                 fun radToPt rVal =
                   case #coordSys reg of
                     AstroVo.RegionPixel => rVal * pxScale
@@ -1411,70 +1396,6 @@ struct
       }
     end
 
-  fun renderColorbar (book : FontBook.t, barBox : G2.box, stops : (real * Color.t) list,
-                      vmin : real, vmax : real, unitOpt : string option, fgCol : Color.t) : Draw.node =
-    let
-      val effStops = if List.null stops then AstroImage.grayscalePalette else stops
-      val barW = #maxX barBox - #minX barBox
-      val barH = #maxY barBox - #minY barBox
-      val nSteps = 64
-      val stepW = barW / Real.fromInt nSteps
-      val swatches = List.tabulate (nSteps, fn i =>
-        let
-          val t = (Real.fromInt i + 0.5) / Real.fromInt nSteps
-          val col = ColorPalette.ramp ColorPalette.InterpOklab effStops t
-          val x0 = #minX barBox + Real.fromInt i * stepW
-        in
-          Draw.Fill {
-            contours = P.rect {minX = x0, minY = #minY barBox, maxX = x0 + stepW + 0.4, maxY = #maxY barBox},
-            rule = Draw.NonZero,
-            paint = Draw.Solid col
-          }
-        end)
-      val border = Draw.Stroke {
-        contours = P.rect barBox,
-        style = {widthPt = 0.7, cap = P.CapButt, join = P.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-        paint = Draw.Solid fgCol
-      }
-      val ticks =
-        if Real.<= (vmax, vmin) then
-          [{value = vmin, label = fmtRealFixed (2, vmin), major = true}]
-        else
-          VizScale.ticks {
-            scale = VizScale.Linear,
-            minVal = vmin,
-            maxVal = vmax,
-            targetCount = 5,
-            availablePt = barW,
-            labelSizePt = 7.5
-          }
-      val span = if vmax > vmin then vmax - vmin else 1.0
-      val tickNodes = List.mapPartial (fn (tk : VizScale.tick) =>
-        if not (#major tk) then NONE
-        else
-          let
-            val frac = clamp01 ((#value tk - vmin) / span)
-            val tx = #minX barBox + frac * barW
-          in
-            SOME (Draw.Group [
-              Draw.Stroke {
-                contours = P.polyline (Vector.fromList [G2.pt (tx, #maxY barBox), G2.pt (tx, #maxY barBox + 3.0)]),
-                style = {widthPt = 0.7, cap = P.CapButt, join = P.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-                paint = Draw.Solid fgCol
-              },
-              drawTextAt (book, tx, #maxY barBox + 4.0, 7.5, FontLayout.AlignCenter, fgCol, #label tk)
-            ])
-          end) ticks
-      val unitNode =
-        case unitOpt of
-          NONE => Draw.Empty
-        | SOME u =>
-            if String.size u = 0 then Draw.Empty
-            else drawTextAt (book, #maxX barBox + 8.0, #minY barBox + 0.5 * barH - 4.0, 8.0, FontLayout.AlignLeft, fgCol, u)
-    in
-      Draw.Group (swatches @ [border, unitNode] @ tickNodes)
-    end
-
   fun makeStretchScalarFn (st : AstroImage.stretch, vmin : real, vmax : real) : real -> real =
     let
       val span = vmax - vmin
@@ -1629,8 +1550,11 @@ struct
             val panelW = if Real.isFinite panelW0 andalso panelW0 > 60.0 then panelW0 else 480.0
             val panelH = if Real.isFinite panelH0 andalso panelH0 > 60.0 then panelH0 else 260.0
             val hasTitle = case #title cfg of SOME s => String.size s > 0 | NONE => false
+            val hasUnit = case #unitLabel cfg of SOME s => String.size s > 0 | NONE => false
             val topPad = if hasTitle then 26.0 else 10.0
-            val bottomPad = if #showColorbar cfg then 38.0 else 12.0
+            val bottomPad =
+              if #showColorbar cfg then (if hasUnit then 46.0 else 38.0)
+              else 12.0
             val sidePad = 16.0
             val availW = Real.max (40.0, panelW - 2.0 * sidePad)
             val availH = Real.max (40.0, panelH - topPad - bottomPad)
@@ -1653,14 +1577,28 @@ struct
                 let
                   val cbW = Real.min (mapW, 0.72 * panelW)
                   val cbX0 = 0.5 * (panelW - cbW)
+                  val cbTop = #maxY mapBox + (if hasUnit then 18.0 else 8.0)
                   val cbBox : G2.box = {
                     minX = cbX0,
-                    minY = #maxY mapBox + 8.0,
+                    minY = cbTop,
                     maxX = cbX0 + cbW,
-                    maxY = #maxY mapBox + 18.0
+                    maxY = cbTop + 10.0
                   }
+                  val effStops = if List.null stops then AstroImage.grayscalePalette else stops
                 in
-                  renderColorbar (book, cbBox, stops, vmin, vmax, #unitLabel cfg, #foreground th)
+                  VizLegend.buildColorbar {
+                    book = book,
+                    theme = th,
+                    rect = cbBox,
+                    fontSizePt = 7.5,
+                    spec = {
+                      colorScale = VizScale.Sequential effStops,
+                      minVal = vmin,
+                      maxVal = vmax,
+                      label = #unitLabel cfg,
+                      orientation = VizLegend.Horizontal
+                    }
+                  }
                 end
               else Draw.Empty
             val titleNode =

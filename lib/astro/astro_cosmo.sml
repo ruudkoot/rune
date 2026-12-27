@@ -35,8 +35,8 @@ struct
     nuY0 : real list
   }
 
-  (* Exact SI 2019 elementary charge in Coulombs for k_B in eV/K. *)
-  val elementaryCharge = 1.602176634e~19
+  (* Exact SI 2019 elementary charge in Coulombs for k_B in eV/K (via CODATA 2022 PhysConst). *)
+  val elementaryCharge = UncertainQuantity.value PhysConst.eCharge
   val kBoltzmannEvPerK = AstroConst.kBoltzmann / elementaryCharge
 
   (* Neutrino temperature ratio (4/11)^(1/3) and Fermi-Dirac prefactor (7/8)*(4/11)^(4/3). *)
@@ -49,21 +49,21 @@ struct
   val komatsuInvP = 1.0 / 1.83
 
   fun invalidArg (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.InvalidArgument,
       context = ctx,
       message = msg
     }
 
   fun outOfRange (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.OutOfRange,
       context = ctx,
       message = msg
     }
 
   fun convergenceFailure (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.ConvergenceFailure,
       context = ctx,
       message = msg
@@ -73,131 +73,23 @@ struct
     if Real.isFinite x then ()
     else invalidArg (ctx, name ^ " must be finite")
 
-  (* ---- Adaptive 10-point Gauss / 21-point Kronrod Quadrature (QUADPACK qk21) ---- *)
-
-  val xgk = Vector.fromList [
-    0.995657163025808080735527280689003,
-    0.973906528517171720077964012084452,
-    0.930157491355708226001207180059508,
-    0.865063366688984510732096688423493,
-    0.780817726586416897063717578345042,
-    0.679409568299024406234327365114874,
-    0.562757134668604683339000099272694,
-    0.433395394129247190799265943165784,
-    0.294392862701460198131126603103866,
-    0.148874338981631210884826001129720,
-    0.000000000000000000000000000000000
-  ]
-
-  val wgk = Vector.fromList [
-    0.011694638867371874278064396062192,
-    0.032558162307964727478818972459390,
-    0.054755896574351996031381300244580,
-    0.075039674810919952767043140916190,
-    0.093125454583697605535065465083366,
-    0.109387158802297641899210590325805,
-    0.123491976262065851077958109831074,
-    0.134709217311473325928054001771707,
-    0.142775938577060080797094273138717,
-    0.147739104901338491374841515972068,
-    0.149445554002916905664936468389821
-  ]
-
-  val wg = Vector.fromList [
-    0.066671344308688137593568809893332,
-    0.149451349150580593145776339657697,
-    0.219086362515982043995534934228163,
-    0.269266719309996355091226921569469,
-    0.295524224714752870173892994651338
-  ]
-
-  fun qk21 (ctx, f : real -> real, a : real, b : real) : real * real =
-    let
-      val center = 0.5 * (a + b)
-      val halfLen = 0.5 * (b - a)
-      val fc = f center
-      fun loop (j, resK, resG) =
-        if j >= 10 then
-          let
-            val result = resK * halfLen
-            val err = Real.abs ((resK - resG) * halfLen)
-          in
-            if Real.isFinite result andalso Real.isFinite err then (result, err)
-            else convergenceFailure (ctx, "non-finite quadrature evaluation")
-          end
-        else
-          let
-            val dx = halfLen * Vector.sub (xgk, j)
-            val f1 = f (center - dx)
-            val f2 = f (center + dx)
-            val fsum = f1 + f2
-            val resK' = resK + Vector.sub (wgk, j) * fsum
-            val resG' =
-              if j mod 2 = 1 then resG + Vector.sub (wg, j div 2) * fsum
-              else resG
-          in
-            loop (j + 1, resK', resG')
-          end
-    in
-      loop (0, Vector.sub (wgk, 10) * fc, 0.0)
-    end
+  (* ---- Adaptive Gauss-Kronrod Quadrature via Integrate.quad ---- *)
 
   fun adaptiveQuad (ctx, f : real -> real, a : real, b : real) : real =
     if Real.== (a, b) then 0.0
     else
       let
-        val maxIntervals = 128
-        val rtol = 1.0e~13
-        val atol = 1.0e~15
-        val (r0, e0) = qk21 (ctx, f, a, b)
-
-        fun sumAll intervals =
-          List.foldl (fn ((_, _, res, err), (accR, accE)) => (accR + res, accE + err)) (0.0, 0.0) intervals
-
-        fun extractMax ([], _) = NONE
-          | extractMax ([x], acc) = SOME (x, List.rev acc)
-          | extractMax ((x as (_, _, _, ex)) :: xs, acc) =
-              let
-                fun scan ([], best, rest) = (best, rest)
-                  | scan ((y as (_, _, _, ey)) :: ys, best as (_, _, _, eb), rest) =
-                      if ey > eb then scan (ys, y, best :: rest)
-                      else scan (ys, best, y :: rest)
-                val (best, rest) = scan (xs, x, acc)
-              in
-                SOME (best, rest)
-              end
-
-        fun step (count, intervals) =
-          let
-            val (total, totalErr) = sumAll intervals
-            val tol = Real.max (atol, rtol * Real.abs total)
-          in
-            if totalErr <= tol then total
-            else if count >= maxIntervals then
-              if totalErr <= 1.0e~8 * Real.max (1.0, Real.abs total) then total
-              else convergenceFailure (ctx, "adaptive Gauss-Kronrod quadrature did not converge")
-            else
-              case extractMax (intervals, []) of
-                NONE => total
-              | SOME ((a0, b0, rBest, _), rest) =>
-                  let
-                    val mid = 0.5 * (a0 + b0)
-                  in
-                    if Real.abs (b0 - a0) <= 1.0e~15 * (Real.abs a0 + Real.abs b0 + 1.0e~30) then
-                      (* Interval reached machine precision; retire from further subdivision. *)
-                      if List.null rest then total
-                      else rBest + step (count, rest)
-                    else
-                      let
-                        val (r1, e1) = qk21 (ctx, f, a0, mid)
-                        val (r2, e2) = qk21 (ctx, f, mid, b0)
-                      in
-                        step (count + 1, (a0, mid, r1, e1) :: (mid, b0, r2, e2) :: rest)
-                      end
-                  end
-          end
+        val res =
+          Integrate.quad {absTol = 1.0e~15, relTol = 1.0e~13, maxSubdivisions = 128}
+            (f, Integrate.Finite a, Integrate.Finite b)
+          handle MathError.Error {msg, ...} => convergenceFailure (ctx, msg)
+        val total = #value res
+        val totalErr = #absError res
       in
-        step (1, [(a, b, r0, e0)])
+        if #converged res orelse totalErr <= 1.0e~8 * Real.max (1.0, Real.abs total) then
+          total
+        else
+          convergenceFailure (ctx, "adaptive Gauss-Kronrod quadrature did not converge")
       end
 
   (* ---- Core Physics Helpers ---- *)
@@ -844,7 +736,7 @@ struct
                       tol = tol,
                       maxIter = 200
                     }
-                    handle Optimize.OptimizationError msg =>
+                    handle MathError.Error {msg, ...} =>
                       convergenceFailure ("AstroCosmo.zAtValue", msg)
                 in
                   if #converged res then #root res

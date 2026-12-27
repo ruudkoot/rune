@@ -95,7 +95,7 @@ struct
       val pt = wkt "POINT (0 0)"
       val tightLim : L.limits = {
         maxCoords = 100, maxRings = 10, maxParts = 10, maxNestingDepth = 10,
-        maxInputBytes = 1024, maxGridCells = 100, maxBufferSegments = 16, maxOverlayNodes = 100
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 100, maxBufferSegments = 16, maxOverlayNodes = 100
       }
     in
       raises ("non-finite distance raises InvalidGeometry",

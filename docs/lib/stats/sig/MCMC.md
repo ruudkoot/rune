@@ -1,6 +1,6 @@
 # signature MCMC
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MCMC**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **MCMC**
 
 |  |  |
 | --- | --- |
@@ -233,7 +233,7 @@ val sampleNuts : nuts_config -> BayesModel.t -> inference_data
 
 `sampleNuts cfg model` runs Stan-style windowed dual-averaging multinomial NUTS across `nChains` chains.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
 
 **Example** `let val m = BayesModel.build {params = [{name = "mu", bijector = Bijector.identity 1}], logProbVar = fn p => LogProb.normal {mu = Autograd.const (Tensor.scalar TensorDtype.f64 0.0), sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)} (p "mu"), pointwiseLogLik = NONE, generated = NONE} val idata = sampleNuts {nChains = 1, nWarmup = 40, nDraws = 40, thin = 1, targetAccept = 0.8, maxTreeDepth = 8, initStepSize = NONE, massMatrix = MassIdentity, seed = 0w1} m in #nDraws idata = 40 end`
 
@@ -253,7 +253,7 @@ val sampleHmc : {
 
 `sampleHmc cfg model` runs fixed-step symplectic leapfrog HMC with optional warmup adaptation.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -280,7 +280,7 @@ val sampleAdaptiveMh : {
 
 `sampleAdaptiveMh cfg model` runs Haario-Saksman-Tamminen adaptive covariance random-walk Metropolis-Hastings.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -307,7 +307,7 @@ val sampleGibbs : {
 
 `sampleGibbs cfg` runs multi-chain block Gibbs / Metropolis-within-Gibbs from `init`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, empty `blocks`, resource limit violation, or non-finite states.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, empty `blocks`, resource limit violation, or non-finite states.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -334,7 +334,7 @@ val sampleSlice : {
 
 `sampleSlice cfg model` runs Neal's stepping-out and shrinkage univariate slice sampler across parameters.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, resource limit violation, or model evaluation failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -359,7 +359,7 @@ val sampleEnsemble : {
 
 `sampleEnsemble cfg model` runs Goodman-Weare affine-invariant stretch-move ensemble sampling (`emcee`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config (`stretchA <= 1`), resource limit violation, or initialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config (`stretchA <= 1`), resource limit violation, or initialization failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -391,7 +391,7 @@ val sampleSmc : {
 
 `sampleSmc cfg model` runs adaptive tempered Sequential Monte Carlo with systematic resampling and MH mutation.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, invalid `paramSpecs`, resource limit violation, or non-finite evaluations.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, invalid `paramSpecs`, resource limit violation, or non-finite evaluations.
 
 | Field | Type | Description |
 | --- | --- | --- |

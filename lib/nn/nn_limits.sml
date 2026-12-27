@@ -19,6 +19,8 @@ struct
     maxKvSeqLen : int
   }
 
+  type t = limits
+
   val defaultLimits : limits = {
     maxProtoDepth = 64,
     maxMetadataDepth = 32,
@@ -50,6 +52,59 @@ struct
     maxMerges = 262144,
     maxKvSeqLen = 32768
   }
+
+  val default : t = defaultLimits
+
+  val strict : t = strictLimits
+
+  val maxInt31 : int =
+    case Int.maxInt of
+      SOME m => Int.min (m, 1073741823)
+    | NONE => 1073741823
+
+  val unlimited : t = {
+    maxProtoDepth = maxInt31,
+    maxMetadataDepth = maxInt31,
+    maxNodes = maxInt31,
+    maxTensorBytes = IntInf.* (IntInf.fromInt 1024, IntInf.fromInt 1073741824),
+    maxHeaderBytes = maxInt31,
+    maxStringBytes = maxInt31,
+    maxElements = IntInf.* (IntInf.fromInt 1024, IntInf.fromInt 1073741824),
+    maxEntries = maxInt31,
+    maxRank = maxInt31,
+    maxArrayLen = maxInt31,
+    maxTokens = maxInt31,
+    maxMerges = maxInt31,
+    maxKvSeqLen = maxInt31
+  }
+
+  fun validate (lim : t) : unit =
+    let
+      val opName = "NnLimits.validate"
+      val zeroInf = IntInf.fromInt 0
+      fun chkInt (name, v) =
+        if v <= 0 then
+          NnError.argError (opName, name ^ " must be strictly positive, got " ^ Int.toString v)
+        else ()
+      fun chkInf (name, v) =
+        if IntInf.<= (v, zeroInf) then
+          NnError.argError (opName, name ^ " must be strictly positive, got " ^ IntInf.toString v)
+        else ()
+    in
+      chkInt ("maxProtoDepth", #maxProtoDepth lim);
+      chkInt ("maxMetadataDepth", #maxMetadataDepth lim);
+      chkInt ("maxNodes", #maxNodes lim);
+      chkInf ("maxTensorBytes", #maxTensorBytes lim);
+      chkInt ("maxHeaderBytes", #maxHeaderBytes lim);
+      chkInt ("maxStringBytes", #maxStringBytes lim);
+      chkInf ("maxElements", #maxElements lim);
+      chkInt ("maxEntries", #maxEntries lim);
+      chkInt ("maxRank", #maxRank lim);
+      chkInt ("maxArrayLen", #maxArrayLen lim);
+      chkInt ("maxTokens", #maxTokens lim);
+      chkInt ("maxMerges", #maxMerges lim);
+      chkInt ("maxKvSeqLen", #maxKvSeqLen lim)
+    end
 
   fun toTensorLimits (lim : limits) : TensorError.limits = {
     maxRank = #maxRank lim,

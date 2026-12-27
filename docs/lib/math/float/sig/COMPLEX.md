@@ -1,6 +1,6 @@
 # signature COMPLEX
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **COMPLEX**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **COMPLEX**
 
 |  |  |
 | --- | --- |

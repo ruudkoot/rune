@@ -68,28 +68,11 @@ struct
 
   fun probeBinary (candidate : string, fallbacks : string list) : string =
     let
-      fun accessible p =
-        (OS.FileSys.access (p, [OS.FileSys.A_EXEC])) handle OS.SysErr _ => false
-      fun findOnPath name =
-        let
-          val pathEnv = S.env ("PATH", "")
-          val dirs = String.fields (fn c => c = #":") pathEnv
-          fun go [] = NONE
-            | go (d :: ds) =
-                let val p = if d = "" then name else d ^ "/" ^ name in
-                  if accessible p then SOME p else go ds
-                end
-        in
-          if CharVector.exists (fn c => c = #"/") name then
-            if accessible name then SOME name else NONE
-          else
-            go dirs
-        end
       fun tryAll [] = ""
         | tryAll (p :: ps) =
             if p = "" then tryAll ps
             else
-              case findOnPath p of
+              case ConfHarness.whichTool p of
                 SOME hit => hit
               | NONE => tryAll ps
     in

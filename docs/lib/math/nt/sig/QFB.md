@@ -1,6 +1,6 @@
 # signature QFB
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **QFB**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **QFB**
 
 |  |  |
 | --- | --- |

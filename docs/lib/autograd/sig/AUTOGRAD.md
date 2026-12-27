@@ -1,6 +1,6 @@
 # signature AUTOGRAD
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **AUTOGRAD**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **AUTOGRAD**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure Autograd :> AUTOGRAD
 Witness-typed dynamic reverse-mode automatic differentiation (`'a var`)
 over lexically scoped [`tape`](#type-tape) graphs with broadcasting adjoints and custom VJPs.
 
-External equivalents: PyTorch torch.autograd, JAX jax.grad / jax.vjp,
-TensorFlow tf.GradientTape.
+**Equivalents** PyTorch `torch.autograd`, JAX `jax.grad` / `jax.vjp`,
+TensorFlow `tf.GradientTape`.
 
 ## Contents
 

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections color geom2d font image draw viz plot tensor math/float math/stats stats stats/plot svg svg/draw png *)
+(* libraries: test/unit collections color geom2d font image draw viz plot tensor math/float stats/core stats stats/plot svg svg/draw png *)
 (* Black-box acceptance and regression tests for `lib/stats/plot`:
    `StatsPlotTheme` (`publication`, `dark`, `bayesplotTheme`, `withPlotTheme`,
    `withSizePt`) and all 22 `StatsPlot` figure constructors rendered to SVG & PNG. *)
@@ -26,7 +26,7 @@ struct
       val svgDoc = SvgDraw.fromDraw sc
       val svgStr = Svg.toString svgDoc
       val hasSvg = String.isSubstring "<svg" svgStr andalso String.size svgStr > 100
-      val img = Plot.toImage (book, {dpi = 48.0}) fig
+      val img = Plot.toImage (book, {dpi = 48.0, supersample = 1}) fig
       val pngBytes = Png.encode img
       val pngOk =
         Image.width img > 20 andalso Image.height img > 20

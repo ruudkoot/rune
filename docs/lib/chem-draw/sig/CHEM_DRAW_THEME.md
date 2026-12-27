@@ -1,12 +1,12 @@
 # signature CHEM_DRAW_THEME
 
-[Molecular Visualization](../README.md) &rsaquo; Graphics &rsaquo; **CHEM_DRAW_THEME**
+[Molecular Visualization](../README.md) &rsaquo; Science and engineering &rsaquo; **CHEM_DRAW_THEME**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/draw/chem\_draw\_theme\_sig.sml](../../../../lib/chem/draw/chem_draw_theme_sig.sml) |
 
@@ -30,6 +30,7 @@ depiction and 3D molecular visualization.
 signature CHEM_DRAW_THEME =
 sig
   type <a href="#type-t">t</a> = {
+    <a href="#fld-t.base">base</a> : VizTheme.t,
     <a href="#fld-t.name">name</a> : string,
     <a href="#fld-t.background">background</a> : Color.t,
     <a href="#fld-t.foreground">foreground</a> : Color.t,
@@ -48,6 +49,7 @@ sig
   val <a href="#val-dark">dark</a> : t
   val <a href="#val-monochrome">monochrome</a> : t
   val <a href="#val-elementcolor">elementColor</a> : t -&gt; int -&gt; Color.t
+  val <a href="#val-withbase">withBase</a> : VizTheme.t -&gt; t -&gt; t
 end
 </pre>
 
@@ -55,6 +57,7 @@ end
 
 ```sml
 type t = {
+  base : VizTheme.t,
   name : string,
   background : Color.t,
   foreground : Color.t,
@@ -74,6 +77,7 @@ metrics, canvas padding, and element-coloring policy.
 
 | Field | Type | Description |
 | --- | --- | --- |
+| <a name="fld-t.base"></a>`base` | `VizTheme.t` |  |
 | <a name="fld-t.name"></a>`name` | `string` |  |
 | <a name="fld-t.background"></a>`background` | `Color.t` |  |
 | <a name="fld-t.foreground"></a>`foreground` | `Color.t` |  |
@@ -147,6 +151,16 @@ val elementColor : t -> int -> Color.t
 Uses [`ChemElement.cpkColor`](../../chem/sig/CHEM_ELEMENT.md#val-cpkcolor) adapted for background contrast when `#colorByElement theme` is `true`, and `#foreground theme` when `false` or for neutral carbon in 2D light/dark themes.
 
 **Example** `Color.approxEqual 1.0e~6 (elementColor monochrome 8, #foreground monochrome) andalso not (Color.approxEqual 1.0e~3 (elementColor rdkitLight 8, elementColor rdkitLight 7))`
+
+### <a name="val-withbase"></a>`withBase`
+
+```sml
+val withBase : VizTheme.t -> t -> t
+```
+
+`withBase viz theme` returns `theme` with `#base`, `#background`, `#foreground`, and `#typeface` updated from `viz`.
+
+**Example** `Color.luminance (#background (withBase VizTheme.dark rdkitLight)) < 0.1`
 
 ## See also
 

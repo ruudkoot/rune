@@ -1,7 +1,7 @@
 (* Explicit resource budgets preventing DoS allocation across polynomial,
    matrix, factoring, number-field, modular-form, and data-loading algorithms.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `parisizemax`, `factorlimit`, `primelimit`. *)
 signature MATH_BUDGET =

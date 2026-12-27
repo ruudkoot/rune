@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/float math/stats math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari *)
+(* libraries: test/unit rational random math/algebra math/float stats/core math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari *)
 (* M33 benchmark and fast smoke suite across all lib/math/* and lib/compat/pari
  * libraries (docs/plans/math/pari.md, M33):
  *
@@ -200,7 +200,7 @@ struct
         a4 = FiniteField.ofInt (fp, z ~1),
         a6 = FiniteField.zero fp
       })
-      val card = Ell.cardFf (MathData.defaultConfig, eFf)
+      val card = Ell.cardFf (NONE, eFf)
     in
       (#conductor gr, h, bsdVal, #rank (#value ar), card)
     end

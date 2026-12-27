@@ -1,10 +1,10 @@
 (* Periodic crystal structures, exact rational symmetry operations, full 230
-   space groups, CIF/POSCAR/extXYZ codecs, Niggli reduction, supercells,
-   surface slabs, PBC neighbor lists, RDF, and powder XRD.
+   space groups, Niggli reduction, supercells, surface slabs, PBC neighbor
+   lists, RDF, and powder XRD.
 
    Area: Science and engineering
 
-   See also: `CHEM_CIF`, `CHEM_MOL`, `CHEM_ELEMENT`, `CHEM_LIMITS`, `CHEM_ERROR`, `Geom3dSpatial`, `Rational` *)
+   See also: `CHEM_MOL`, `CHEM_ELEMENT`, `CHEM_GEOM3D`, `CHEM_LIMITS`, `CHEM_ERROR`, `Geom3dSpatial`, `Rational` *)
 signature CHEM_CRYSTAL =
 sig
   (* ---- Types ---- *)
@@ -133,6 +133,20 @@ sig
      Example: `let val sg = spaceGroupBySymbol "Fm-3m" in #number sg = 225 andalso List.length (#ops sg) = 192 end` *)
   val spaceGroupBySymbol : string -> {number : int, symbol : string, ops : symop list}
 
+  (* `formatSymOp op1` formats an exact crystallographic symmetry operation as an International Tables triplet string.
+
+     Example: `formatSymOp (parseSymOp "-x+1/2, y-1/2, z+1/4") = "-x+1/2, y-1/2, z+1/4"` *)
+  val formatSymOp : symop -> string
+
+  (* `lookupSpaceGroup {hallNumber, symbol, number}` resolves a space group by Hall number, symbol, or International Tables number.
+
+     Example: `case lookupSpaceGroup {hallNumber = NONE, symbol = SOME "P 1", number = NONE} of SOME sg => #number sg = 1 | NONE => false` *)
+  val lookupSpaceGroup : {
+    hallNumber : int option,
+    symbol : string option,
+    number : int option
+  } -> {number : int, symbol : string, hallNumber : int, ops : symop list} option
+
   (* `expandSymmetry {limits, tol} cryst ops` generates the full unit cell by applying `ops` to `#sites cryst`.
 
      Wraps fractional coordinates into `[0, 1)` along periodic axes and merges same-element images within
@@ -143,60 +157,11 @@ sig
      Example: `let val c = fromCellParams {a = 5.64, b = 5.64, c = 5.64, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)} val cr = {title = "NaCl", cell = c, spaceGroup = SOME "Fm-3m", hallNumber = SOME 523, sites = Vector.fromList [{atomicNum = 11, label = "Na1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 1.0}, {atomicNum = 17, label = "Cl1", frac = (0.5, 0.5, 0.5), occupancy = 1.0, charge = ~1.0}]} in Vector.length (#sites (expandSymmetry {limits = ChemLimits.defaults, tol = 0.01} cr (spaceGroupSymOps 225))) = 8 end` *)
   val expandSymmetry : {limits : ChemLimits.limits, tol : real} -> crystal -> symop list -> crystal
 
-  (* ---- Crystal file formats and ChemMol conversion ---- *)
-
-  (* `parseCif s` parses a crystallographic CIF document using `ChemLimits.defaults` and expands symmetry.
-
-     Raises: `ChemError.Error` on CIF syntax, missing cell/site tags, invalid symmetry, or limit errors.
-
-     Example: `Vector.length (#sites (parseCif (toCif {title = "H", cell = fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = SOME "P1", hallNumber = SOME 1, sites = Vector.fromList [{atomicNum = 1, label = "H1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1` *)
-  val parseCif : string -> crystal
-
-  (* `parseCifWith lim s` parses a crystallographic CIF document enforcing resource bounds `lim`.
-
-     Automatically expands asymmetric units when `_space_group_symop_operation_xyz`, `_symmetry_equiv_pos_as_xyz`,
-     space-group symbol, or IT number tags are present.
-
-     Raises: `ChemError.Error` on syntax, symmetry, format, or exceeded `lim`.
-
-     Example: `Vector.length (#sites (parseCifWith ChemLimits.strict "data_p1\n_cell_length_a 3.0\n_cell_length_b 3.0\n_cell_length_c 3.0\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nH1 H 0.0 0.0 0.0\n")) = 1` *)
-  val parseCifWith : ChemLimits.limits -> string -> crystal
-
-  (* `toCif cryst` serializes `cryst` to a CIF 1.1 string via `ChemCif`.
-
-     Example: `String.isSubstring "_cell_length_a" (toCif {title = "empty", cell = fromCellParams {a = 5.0, b = 5.0, c = 5.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []})` *)
-  val toCif : crystal -> string
-
-  (* `parsePoscar s` parses a VASP 4 or VASP 5 POSCAR/CONTCAR coordinate file.
-
-     Supports positive or negative (target-volume) scaling factors, optional `Selective dynamics`,
-     and `Direct` or `Cartesian` coordinate modes.
-
-     Raises: `ChemError.Error` on malformed headers, unknown elements, or limit errors.
-
-     Example: `Vector.length (#sites (parsePoscar (toPoscar {direct = true} {title = "Cu", cell = fromCellParams {a = 3.6, b = 3.6, c = 3.6, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 29, label = "Cu1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1` *)
-  val parsePoscar : string -> crystal
-
-  (* `toPoscar {direct} cryst` formats `cryst` as a VASP 5 POSCAR string in Direct or Cartesian coordinates.
-
-     Example: `String.isSubstring "Direct" (toPoscar {direct = true} {title = "Cu", cell = fromCellParams {a = 3.6, b = 3.6, c = 3.6, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 29, label = "Cu1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]})` *)
-  val toPoscar : {direct : bool} -> crystal -> string
-
-  (* `parseExtXyz s` parses an Extended XYZ crystal record containing a `Lattice="..."` header.
-
-     Raises: `ChemError.Error` on missing/malformed `Lattice`, invalid elements, or limit errors.
-
-     Example: `Vector.length (#sites (parseExtXyz (toExtXyz {title = "Si", cell = fromCellParams {a = 5.43, b = 5.43, c = 5.43, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 14, label = "Si1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1` *)
-  val parseExtXyz : string -> crystal
-
-  (* `toExtXyz cryst` formats `cryst` as an Extended XYZ string with `Lattice`, `Properties`, and `pbc`.
-
-     Example: `String.isSubstring "Lattice=" (toExtXyz {title = "empty", cell = fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []})` *)
-  val toExtXyz : crystal -> string
+  (* ---- ChemMol conversion ---- *)
 
   (* `toChemMol lim cryst` converts `cryst`'s unit cell to a 3D `ChemMol.t` with perceived covalent bonds.
 
-     Stores `"Lattice"` and `"pbc"` molecule properties and perceives bonds via `ChemMolFile.perceiveBonds`.
+     Stores `"Lattice"` and `"pbc"` molecule properties and perceives bonds via `ChemGeom3d.perceiveBonds`.
 
      Raises: `ChemError.Error` with `LimitExceeded` if site count exceeds `#maxAtoms lim`.
 

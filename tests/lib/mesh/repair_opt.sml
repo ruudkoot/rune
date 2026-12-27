@@ -67,9 +67,9 @@ struct
         andalso approx (1.0e~11, pm0, 200.0)
         andalso approx (1.0e~11, pm1, 400.0)
         andalso approx (1.0e~11, pm2, 520.0)
-        andalso approx (1.0e~11, LinAlg.sub (#inertiaCentroid mpBox, 0, 0), 520.0)
-        andalso approx (1.0e~11, LinAlg.sub (#inertiaCentroid mpBox, 1, 1), 400.0)
-        andalso approx (1.0e~11, LinAlg.sub (#inertiaCentroid mpBox, 2, 2), 200.0));
+        andalso approx (1.0e~11, #1 (#1 (#inertiaCentroid mpBox)), 520.0)
+        andalso approx (1.0e~11, #2 (#2 (#inertiaCentroid mpBox)), 400.0)
+        andalso approx (1.0e~11, #3 (#3 (#inertiaCentroid mpBox)), 200.0));
       check ("Mirtich/Eberly massProperties invariant under rigid transform < 1e-11",
         approx (1.0e~11, #surfaceArea mpXf, 88.0)
         andalso approx (1.0e~11, #signedVolume mpXf, 48.0)

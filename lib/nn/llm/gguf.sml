@@ -569,16 +569,11 @@ struct
             val bs = Q.blockSize gType
             val bb = Q.blockBytes gType
             val () =
-              if elems <> IntInf.fromInt 0 then
-                let
-                  val inner = case rowMajorDims of [] => 1 | _ => List.last rowMajorDims
-                in
-                  if inner mod bs <> 0 then
-                    NnError.formatError (opName,
-                      "GGUF tensor '" ^ name ^ "' innermost dimension " ^ Int.toString inner
-                      ^ " is not a multiple of block size " ^ Int.toString bs)
-                  else ()
-                end
+              if elems <> IntInf.fromInt 0
+                 andalso IntInf.mod (elems, IntInf.fromInt bs) <> IntInf.fromInt 0 then
+                NnError.formatError (opName,
+                  "GGUF tensor '" ^ name ^ "' element count " ^ IntInf.toString elems
+                  ^ " is not a multiple of block size " ^ Int.toString bs)
               else ()
             val tBytes = IntInf.* (IntInf.div (elems, IntInf.fromInt bs), IntInf.fromInt bb)
             val () =

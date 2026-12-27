@@ -1071,7 +1071,7 @@ struct
                 in
                   RealBall.sub prec (mij, RealBall.mul prec (alpha, mi0))
                 end)))
-            val uSub = Lattice.lllBall {prec = prec, delta = Rational.make (IntInf.fromInt 99, oneI * IntInf.fromInt 100)} projCols
+            val uSub = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, oneI * IntInf.fromInt 100)} projCols
             (* Apply uSub to columns 1..n-1 of h *)
             val hSub = IntMat.tabulate (n, n - 1, fn (i, j) => IntMat.sub (h, i, j + 1))
             val hNewSub = IntMat.mul (hSub, uSub)
@@ -3891,7 +3891,7 @@ struct
         RatPoly.fromCoeffs (Vector.tabulate (n, fn i =>
           Rational.make (IntMat.sub (h, i, j), den))))
       val (minkMat, _) = computeMinkowskiAndT2 (prec, r1, r2, rootsVec, basisPolys)
-      val u = Lattice.lllBall {prec = prec, delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
+      val u = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
       val hu = IntMat.mul (h, u)
       fun minPolyOfCol j =
         let
@@ -4060,7 +4060,9 @@ struct
                   in
                     case RealBall.roundInt scaled of
                       SOME iv => iv
-                    | NONE => IntInf.fromInt (Real.round (RealBall.toReal scaled))
+                    | NONE =>
+                        if RealBall.isFinite scaled then BigFloat.roundInt (RealBall.mid scaled)
+                        else zeroI
                   end)
                 val (_, _, bestT2) = best0
                 val boundInt =
@@ -4121,7 +4123,7 @@ struct
               else RealBall.mul prec (wScale, RealBall.neg (ComplexBall.im z))
             else if r - 2 = c then RealBall.one
             else RealBall.zero)))
-        val u = Lattice.lllBall {prec = prec, delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} mat
+        val u = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} mat
         fun checkCol j =
           if j >= cols then NONE
           else

@@ -1,0 +1,12 @@
+(* Pure Standard ML '97 OpenStreetMap, GeoJSON, and GPX I/O adapters for
+   `lib/gis/network` (`GeoNetwork`, `GeoRoute`, `GeoMapMatch`).
+   Rune-only (AGENTS.md). *)
+requires gis gis/io gis/network collections json end
+exports (signature GEO_NETWORK_IO, structure GeoNetworkIo,
+         signature GEO_MAP_MATCH_IO, structure GeoMapMatchIo)
+annotate "demand" in
+  geo_network_io_sig.sml
+  geo_network_io.sml
+  geo_map_match_io_sig.sml
+  geo_map_match_io.sml
+end

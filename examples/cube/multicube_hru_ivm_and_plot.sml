@@ -579,7 +579,7 @@ struct
         val cf = Plot.compile book figure
         val () = need (Vector.length (#panels2d cf) = 2, "expected 2 plot panels")
 
-        val rasterImg = Plot.toImage (book, {dpi = 72.0}) figure
+        val rasterImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figure
         val imgW = Image.width rasterImg
         val imgH = Image.height rasterImg
         val pngBytes = Png.encode rasterImg

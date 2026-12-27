@@ -1,12 +1,12 @@
 # signature NN_REPL
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_REPL**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_REPL**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/nn/nn\_repl\_sig.sml](../../../../lib/nn/nn_repl_sig.sml) |
 
@@ -28,13 +28,22 @@ When `lib/nn` is loaded in `rune-repl`, [`NnRepl`](../str/NnRepl.md) installs cu
 pretty-printers automatically. In batch programs compiled by `rune`,
 printer registration is a zero-cost no-op.
 
-External equivalents: PyTorch Module/state\_dict repr, Flax NNX pretty printing.
+**Equivalents** PyTorch Module/state\_dict repr, Flax NNX pretty printing;
+[`PrettyRepl`](../../pretty-repl/str/PrettyRepl.md).
 
 ## Interface
 
 <pre>
 signature NN_REPL =
 sig
+  type <a href="#type-print_options">print_options</a> = {
+    <a href="#fld-print_options.precision">precision</a> : int,
+    <a href="#fld-print_options.linewidth">lineWidth</a> : int
+  }
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
   val <a href="#val-prettyerror">prettyError</a> : int -&gt; unit -&gt; NnError.info -&gt; Compiler.pretty
   val <a href="#val-prettyparamtree">prettyParamTree</a> : int -&gt; ('a * int -&gt; Compiler.pretty) -&gt; 'a ParamTree.t -&gt; Compiler.pretty
   val <a href="#val-prettycontext">prettyContext</a> : int -&gt; unit -&gt; NnContext.t -&gt; Compiler.pretty
@@ -42,6 +51,54 @@ sig
   val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
 end
 </pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = {
+  precision : int,
+  lineWidth : int
+}
+```
+
+Display options controlling scalar precision and layout width for REPL printers.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-print_options.precision"></a>`precision` | `int` | Significant digits for numeric scalars in context summaries (`default: 5`). |
+| <a name="fld-print_options.linewidth"></a>`lineWidth` | `int` | Target layout width in columns (`default: 80`). |
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default neural-network REPL print options (`precision = 5`, `lineWidth = 80`).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference holding the active REPL neural-network print options.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` updates [`replOptions`](#val-reploptions) to `opts`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the current `!replOptions`.
 
 ### <a name="val-prettyerror"></a>`prettyError`
 

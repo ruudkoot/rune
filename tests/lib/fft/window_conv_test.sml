@@ -48,14 +48,14 @@ struct
       lp (0, Random.fromSeed seed, [])
     end
 
-  (* ---- 1. SpectralWindow: All 28 Windows, DPSS, Metrics & COLA/NOLA ---- *)
+  (* ---- 1. SpectralWindow: All 29 Windows, DPSS, Metrics & COLA/NOLA ---- *)
 
   fun testSpectralWindows () =
     let
       val n = 16
       val customVec = T.tabulate D.f64 ([n], fn [i] => 0.5 + 0.5 * Real.fromInt i / Real.fromInt (n - 1) | _ => 1.0)
       val allKinds = [
-        W.Boxcar, W.Triangular, W.Bartlett, W.Hann, W.Hamming,
+        W.Boxcar, W.Triangular, W.Bartlett, W.Hann, W.Povey, W.Hamming,
         W.Blackman, W.BlackmanHarris, W.Nuttall, W.FlatTop,
         W.BartlettHann, W.Bohman, W.Parzen, W.Cosine,
         W.Tukey 0.5, W.Kaiser 8.0, W.Gaussian 3.0,
@@ -102,6 +102,29 @@ struct
 
       (* Known analytical values & Princen-Bradley identity *)
       val wHann = W.window (W.Hann, 32, W.Periodic)
+      val wPoveyPer = W.window (W.Povey, 32, W.Periodic)
+      val wPoveySym = W.window (W.Povey, 32, W.Symmetric)
+      val wHannSym = W.window (W.Hann, 32, W.Symmetric)
+      val poveyPerOk =
+        List.all (fn i =>
+          let
+            val h = T.get (wHann, [i])
+            val expected = if h <= 0.0 then 0.0 else Math.pow (h, 0.85)
+          in
+            approx (1.0e~13, T.get (wPoveyPer, [i]), expected)
+          end) (List.tabulate (32, fn i => i))
+        andalso approx (1.0e~13, T.get (wPoveyPer, [0]), 0.0)
+        andalso approx (1.0e~13, T.get (wPoveyPer, [16]), 1.0)
+      val poveySymOk =
+        List.all (fn i =>
+          let
+            val h = T.get (wHannSym, [i])
+            val expected = if h <= 0.0 then 0.0 else Math.pow (h, 0.85)
+          in
+            approx (1.0e~13, T.get (wPoveySym, [i]), expected)
+          end) (List.tabulate (32, fn i => i))
+        andalso approx (1.0e~13, T.get (wPoveySym, [0]), 0.0)
+        andalso approx (1.0e~13, T.get (wPoveySym, [31]), 0.0)
       val wBox = W.window (W.Boxcar, 100, W.Periodic)
       val wSine = W.window (W.Sine, 32, W.Symmetric)
       val wKbd = W.window (W.Kbd 5.0, 32, W.Symmetric)
@@ -134,10 +157,11 @@ struct
       val colaHann75 = W.checkCola {window = wHann, nperseg = 32, noverlap = 24, tol = 1.0e~10}
       val colaHannBad = W.checkCola {window = wHann, nperseg = 32, noverlap = 5, tol = 1.0e~10}
       val nolaHann50 = W.checkNola {window = wHann, nperseg = 32, noverlap = 16, tol = 1.0e~10}
-      val wHannSym = W.window (W.Hann, 32, W.Symmetric)
       val nolaHann0 = W.checkNola {window = wHannSym, nperseg = 32, noverlap = 0, tol = 1.0e~10}
     in
-      check ("All 28 SpectralWindow constructors x Periodic/Symmetric", all28Ok);
+      check ("All 29 SpectralWindow constructors x Periodic/Symmetric", all28Ok);
+      check ("Povey window matches Hann^0.85 for Periodic and Symmetric",
+        poveyPerOk andalso poveySymOk);
       check ("Window figures of merit & Princen-Bradley identity",
         approx (1.0e~13, W.coherentGain wHann, 0.5)
         andalso approx (1.0e~13, W.enbw wHann, 1.5)

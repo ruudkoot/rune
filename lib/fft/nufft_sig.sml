@@ -12,7 +12,7 @@
    Equivalents: `FINUFFT` (`finufft1d1`..`3`, `finufft2d1`..`3`,
    `finufft3d1`..`3`), `NFFT3`, `pynufft`, and `FINUFFT.jl`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature NUFFT =
 sig
   (* Complex exponential sign convention shared across Types 1, 2, and 3. *)

@@ -1,12 +1,12 @@
 # structure NlpPipeline
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NlpPipeline**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **NlpPipeline**
 
 |  |  |
 | --- | --- |
 | Signature | [`NLP_PIPELINE`](../sig/NLP_PIPELINE.md) |
 | Status | required |
-| Members | 17 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/nlp/nlp\_pipeline.sml](../../../../lib/nlp/nlp_pipeline.sml) |
 
@@ -33,10 +33,8 @@ What each means is on [`NLP_PIPELINE`](../sig/NLP_PIPELINE.md); the types are th
 | val | [`runDoc`](../sig/NLP_PIPELINE.md#val-rundoc) | `t -> NlpDoc.t -> NlpDoc.t` |
 | val | [`stageNames`](../sig/NLP_PIPELINE.md#val-stagenames) | `t -> string list` |
 | val | [`withDepParser`](../sig/NLP_PIPELINE.md#val-withdepparser) | `NlpParse.dep_model -> t -> t` |
-| val | [`withHunspellLemmatizer`](../sig/NLP_PIPELINE.md#val-withhunspelllemmatizer) | `Hunspell.dict -> t -> t` |
 | val | [`withLangDetect`](../sig/NLP_PIPELINE.md#val-withlangdetect) | `LangDetect.detector -> t -> t` |
-| val | [`withLemmatizer`](../sig/NLP_PIPELINE.md#val-withlemmatizer) | `(Lemmatizer.pos -> string -> string) -> t -> t` |
-| val | [`withMorphyLemmatizer`](../sig/NLP_PIPELINE.md#val-withmorphylemmatizer) | `{lookup : Lemmatizer.pos * string -> bool} -> t -> t` |
+| val | [`withLemmatizer`](../sig/NLP_PIPELINE.md#val-withlemmatizer) | `(string option -> string -> string) -> t -> t` |
 | val | [`withNerTagger`](../sig/NLP_PIPELINE.md#val-withnertagger) | `ner_tagger -> t -> t` |
 | val | [`withPosTagger`](../sig/NLP_PIPELINE.md#val-withpostagger) | `pos_tagger -> t -> t` |
 | val | [`withSegmenter`](../sig/NLP_PIPELINE.md#val-withsegmenter) | `NlpSegment.punkt_model option -> t -> t` |

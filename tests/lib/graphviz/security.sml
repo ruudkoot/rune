@@ -52,11 +52,11 @@ struct
           GV3.compile book (GV3.withSizePt (posInf, 100.0) (GV3.diagram3d g5))));
       check ("gigapixel rasterize bombs in GraphViz and GraphViz3d rejected pre-allocation",
         raisesRasterLimit (fn () =>
-          GV.toImage (book, {dpi = 72.0}) (GV.withSizePt (100000.0, 100000.0) (GV.chain () [0, 1])))
+          GV.toImage (book, {dpi = 72.0, supersample = 1}) (GV.withSizePt (100000.0, 100000.0) (GV.chain () [0, 1])))
         andalso raisesRasterLimit (fn () =>
           GV3.toImage (book, {dpi = 72.0, supersample = 1}) (GV3.withSizePt (100000.0, 100000.0) (GV3.diagram3d g5)))
         andalso raisesRasterLimit (fn () =>
-          GV.toImage (book, {dpi = 1.0e8}) (GV.withSizePt (100.0, 100.0) (GV.chain () [0, 1]))));
+          GV.toImage (book, {dpi = 1.0e8, supersample = 1}) (GV.withSizePt (100.0, 100.0) (GV.chain () [0, 1]))));
       check ("invalid collapsed cluster id and missing hierarchy raise InvalidArgument",
         raisesGraphError (GraphError.InvalidArgument, fn () =>
           GV.compile book (GV.withCollapsedClusters [0] (GV.diagram g5)))

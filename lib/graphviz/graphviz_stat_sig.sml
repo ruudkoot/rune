@@ -1,6 +1,8 @@
-(* Tier-2 polymorphic typed ggraph and Gephi aesthetic projection layer over
-   VizScale, VizLegend, VizFigure, and lib/graph analytics (community
-   detection, centrality sizing, and small-multiple node/edge faceting).
+(* Tier-2 polymorphic statistical graph aesthetic layer over `VizScale`,
+   `VizLegend`, `VizFigure`, and `lib/graph` analytics.
+
+   Supports ggraph and Gephi node/edge mappings, community detection coloring,
+   centrality sizing, and small-multiple node/edge faceting.
 
    Area: Graphics *)
 signature GRAPH_VIZ_STAT =
@@ -222,6 +224,6 @@ sig
   (* `toDraw book st` compiles and renders `st` to a `Draw.scene`. *)
   val toDraw : FontBook.t -> ('n, 'e) t -> Draw.scene
 
-  (* `toImage (book, cfg) st` compiles and rasterizes `st` at `#dpi cfg` into an `Image.t`. *)
-  val toImage : FontBook.t * {dpi : real} -> ('n, 'e) t -> Image.t
+  (* `toImage (book, opts) st` compiles and rasterizes `st` via `VizFigure.toImage`. *)
+  val toImage : FontBook.t * VizText.image_options -> ('n, 'e) t -> Image.t
 end

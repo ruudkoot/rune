@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[lib/pdf/draw](README.md)
+[PDF Vector Graphics Export](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

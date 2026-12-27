@@ -1,7 +1,10 @@
 (* Structured diagnostic error codes, exception, and pre-allocation resource
    limits shared across `lib/tensor` and `lib/tensor/io`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics
+
+   Equivalents: NumPy / PyTorch tensor exception diagnostics (`ValueError`,
+   `RuntimeError`, `LinAlgError`); `SparseError` and `StatsError`. *)
 signature TENSOR_ERROR =
 sig
   (* Diagnostic error classification for tensor operations and codecs. *)
@@ -25,10 +28,13 @@ sig
     | LimitExceeded        (* Pre-allocation size, rank, header, or operand resource limit exceeded. *)
     | BackendFailure       (* Pluggable native BLAS/LAPACK backend reported a failure. *)
 
-  (* Structured error payload carried by `TensorError`. *)
+  (* Structured error payload carried by `Error` and `TensorError`. *)
   type info = {code : error_code, message : string}
 
-  (* Exception raised on all tensor domain, shape, dtype, format, and limit errors. *)
+  (* Uniform exception raised on all tensor domain, shape, dtype, format, and limit errors. *)
+  exception Error of info
+
+  (* Backwards-compatible alias for `Error`. *)
   exception TensorError of info
 
   (* Pre-allocation resource bounds for untrusted `.npy`/`.npz`/`.safetensors`

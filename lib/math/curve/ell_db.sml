@@ -1,11 +1,13 @@
 (* Cremona elliptic curve database: name conversion, lookup by label or
    conductor, curve identification, and streaming iteration, backed by
-   `MathData` PARI `elldata` files and built-in Cremona tables for `N <= 100`.
+   optional `elldata` lookup hooks and built-in Cremona tables for `N <= 100`.
 
    Implements: ELL_DB *)
 
 structure EllDb :> ELL_DB =
 struct
+  type ell_hook = Ell.ell_hook
+
   type entry = {
     name : string,
     conductor : int,
@@ -412,155 +414,25 @@ struct
           | _ => MathError.raiseError (MathError.Domain, "EllDb.convertName", "malformed Cremona label: " ^ s)
       end
 
-    fun candidateRoots (cfg : MathData.config) : string list =
-      let
-        fun envOpt name =
-          case OS.Process.getEnv name of
-            SOME s => if String.size s > 0 then SOME s else NONE
-          | NONE => NONE
-        val raw =
-          List.mapPartial (fn x => x) [
-            case #dataDir cfg of SOME d => if String.size d > 0 then SOME d else NONE | NONE => NONE,
-            envOpt "RUNE_PARI_DATA",
-            envOpt "RUNE_MATH_DATA",
-            envOpt "PARI_DATADIR",
-            SOME "/home/ruud/math/pari/pari-2.19.1/data",
-            SOME "/usr/share/pari"
-          ]
-        fun dedup ([], acc) = List.rev acc
-          | dedup (x :: xs, acc) =
-              if List.exists (fn y => y = x) acc then dedup (xs, acc) else dedup (xs, x :: acc)
-      in
-        dedup (raw, [])
-      end
-
-    fun readGzBounded (maxB : int, path : string) : string option =
-      if maxB < 0 then NONE
-      else
-        let
-          val ins = BinIO.openIn path
-          fun readLoop (total, chunks) =
-            let
-              val chunk = BinIO.inputN (ins, 65536)
-              val len = Word8Vector.length chunk
-            in
-              if len = 0 then
-                let
-                  val () = BinIO.closeIn ins
-                  val raw = Word8Vector.concat (List.rev chunks)
-                  val decomp = Gzip.decompress raw
-                in
-                  if Word8Vector.length decomp > maxB then NONE
-                  else SOME (Byte.bytesToString decomp)
-                end
-              else if total + len > maxB then
-                (BinIO.closeIn ins; NONE)
-              else readLoop (total + len, chunk :: chunks)
-            end
-        in
-          readLoop (0, [])
-          handle _ => ((BinIO.closeIn ins handle _ => ()); NONE)
-        end
-        handle IO.Io _ => NONE
-             | OS.SysErr _ => NONE
-
-    fun loadEllDataFile (cfg : MathData.config, fileName : string) : MathData.datum option =
-      let
-        val bdg = #budget cfg
-        val maxB = #maxDataBytes bdg
-        fun tryRoots [] = NONE
-          | tryRoots (root :: rest) =
-              let
-                val plain =
-                  SOME (MathData.loadPackageFile ({dataDir = SOME root, budget = bdg}, MathData.EllData, fileName))
-                  handle MathError.Error _ => NONE
-              in
-                case plain of
-                  SOME d => SOME d
-                | NONE =>
-                    let
-                      val gzPath = OS.Path.concat (OS.Path.concat (root, "elldata"), fileName ^ ".gz")
-                    in
-                      case readGzBounded (maxB, gzPath) of
-                        SOME text =>
-                          (SOME (MathData.parseDatum (bdg, text)) handle MathError.Error _ => tryRoots rest)
-                      | NONE => tryRoots rest
-                    end
-              end
-      in
-        tryRoots (candidateRoots cfg)
-      end
-
-    fun parseEllDataDatum (cond : int, datum : MathData.datum) : entry list =
-      let
-        fun parseRat (MathData.DInt z) = Rational.fromIntInf z
-          | parseRat (MathData.DRat q) = q
-          | parseRat (MathData.DNeg d) = Rational.~ (parseRat d)
-          | parseRat _ = Rational.zero
-        fun parsePt (MathData.DVec v) =
-              if Vector.length v = 2 then
-                SOME (Ell.Affine (parseRat (Vector.sub (v, 0)), parseRat (Vector.sub (v, 1))))
-              else NONE
-          | parsePt _ = NONE
-        fun parseEntry d =
-          case d of
-            MathData.DVec v =>
-              if Vector.length v < 3 then NONE
-              else
-                (case (Vector.sub (v, 0), Vector.sub (v, 1), Vector.sub (v, 2)) of
-                   (MathData.DStr nm, MathData.DVec wVec, MathData.DVec gVec) =>
-                     if Vector.length wVec <> 5 then NONE
-                     else
-                       let
-                         val {cond = cParsed, iso, num} = splitName nm
-                         val w = {
-                           a1 = parseRat (Vector.sub (wVec, 0)),
-                           a2 = parseRat (Vector.sub (wVec, 1)),
-                           a3 = parseRat (Vector.sub (wVec, 2)),
-                           a4 = parseRat (Vector.sub (wVec, 3)),
-                           a6 = parseRat (Vector.sub (wVec, 4))
-                         }
-                         val gs = List.mapPartial parsePt (Vector.foldr op:: [] gVec)
-                       in
-                         if cParsed = cond then
-                           SOME {name = nm, conductor = cond, isoClass = iso, curveNum = num, model = w, generators = gs}
-                         else NONE
-                       end
-                 | _ => NONE)
-          | _ => NONE
-      in
-        case datum of
-          MathData.DVec outer =>
-            let
-              val len = Vector.length outer
-              fun find i =
-                if i >= len then []
-                else
-                  case Vector.sub (outer, i) of
-                    MathData.DVec grp =>
-                      if Vector.length grp >= 2 then
-                        (case Vector.sub (grp, 0) of
-                           MathData.DInt n =>
-                             if n = IntInf.fromInt cond then
-                               let
-                                 fun collect (j, acc) =
-                                   if j >= Vector.length grp then List.rev acc
-                                   else
-                                     case parseEntry (Vector.sub (grp, j)) of
-                                       SOME e => collect (j + 1, e :: acc)
-                                     | NONE => collect (j + 1, acc)
-                               in
-                                 collect (1, [])
-                               end
-                             else find (i + 1)
-                         | _ => find (i + 1))
-                      else find (i + 1)
-                  | _ => find (i + 1)
-            in
-              find 0
-            end
-        | _ => []
-      end
+    fun rawToEntry (cond : int, raw : Ell.ell_entry_raw) : entry option =
+      case #model raw of
+        [a1, a2, a3, a4, a6] =>
+          (let
+             val {cond = cParsed, iso, num} = splitName (#name raw)
+           in
+             if cParsed = cond then
+               SOME {
+                 name = #name raw,
+                 conductor = cond,
+                 isoClass = iso,
+                 curveNum = num,
+                 model = {a1 = a1, a2 = a2, a3 = a3, a4 = a4, a6 = a6},
+                 generators = List.map Ell.Affine (#generators raw)
+               }
+             else NONE
+           end
+           handle MathError.Error _ => NONE)
+      | _ => NONE
   in
     fun convertName (label : string) : {conductor : int, isoClass : int, curveNum : int} =
       let val {cond, iso, num} = splitName label
@@ -572,18 +444,17 @@ struct
       else
         Int.toString conductor ^ intToIsoStr isoClass ^ Int.toString curveNum
 
-    fun searchByConductor (cfg : MathData.config, conductor : int) : entry list =
+    fun searchByConductor (hookOpt : ell_hook option, conductor : int) : entry list =
       if conductor < 1 then []
       else
-        let
-          val fileName = "ell" ^ Int.toString (conductor div 1000)
-        in
-          case loadEllDataFile (cfg, fileName) of
-            SOME datum => parseEllDataDatum (conductor, datum)
-          | NONE => List.filter (fn e => #conductor e = conductor) builtinEntries
-        end
+        case hookOpt of
+          SOME hook =>
+            (case hook conductor of
+               SOME raws => List.mapPartial (fn r => rawToEntry (conductor, r)) raws
+             | NONE => List.filter (fn e => #conductor e = conductor) builtinEntries)
+        | NONE => List.filter (fn e => #conductor e = conductor) builtinEntries
 
-    fun searchByName (cfg : MathData.config, pattern : string) : entry list =
+    fun searchByName (hookOpt : ell_hook option, pattern : string) : entry list =
       let
         val cs = String.explode pattern
         fun takeDigits ([], acc) = (List.rev acc, [])
@@ -603,7 +474,7 @@ struct
           case Int.fromString (String.implode d1) of
             NONE => []
           | SOME cond =>
-              let val byC = searchByConductor (cfg, cond) in
+              let val byC = searchByConductor (hookOpt, cond) in
                 if List.null al andalso List.null d2 then byC
                 else if List.null d2 then
                   let val iso = String.implode al
@@ -613,12 +484,12 @@ struct
               end
       end
 
-    fun identify (cfg : MathData.config, e : Ell.curve_q) : (entry * Rational.t Ell.change) option =
+    fun identify (hookOpt : ell_hook option, e : Ell.curve_q) : (entry * Rational.t Ell.change) option =
       let
         val (eMin, _) = Ell.minimalModel e
         val gr = Ell.globalRed eMin
         val cond = IntInf.toInt (#conductor gr)
-        val cands = searchByConductor (cfg, cond)
+        val cands = searchByConductor (hookOpt, cond)
         fun tryCands [] = NONE
           | tryCands (ent :: rest) =
               let
@@ -632,40 +503,22 @@ struct
         tryCands cands
       end
 
-    fun forEll (cfg : MathData.config, lo : int, hi : int, optimalOnly : bool) : entry MathIter.stream =
+    fun forEll (hookOpt : ell_hook option, lo : int, hi : int, optimalOnly : bool) : entry MathIter.stream =
       let
         val loC = Int.max (1, lo)
-        fun lookupWithCache (c, cache) =
-          let
-            val fName = "ell" ^ Int.toString (c div 1000)
-            val (datumOpt, cache') =
-              case cache of
-                SOME (cf, dOpt) =>
-                  if cf = fName then (dOpt, cache)
-                  else let val dNew = loadEllDataFile (cfg, fName) in (dNew, SOME (fName, dNew)) end
-              | NONE =>
-                  let val dOpt = loadEllDataFile (cfg, fName)
-                  in (dOpt, SOME (fName, dOpt)) end
-            val es =
-              case datumOpt of
-                SOME d => parseEllDataDatum (c, d)
-              | NONE => List.filter (fn e => #conductor e = c) builtinEntries
-          in
-            (es, cache')
-          end
-        fun step (c, [], cache) =
+        fun step (c, []) =
               if c > hi then MathIter.Nil
               else
                 let
-                  val (es, cache') = lookupWithCache (c, cache)
+                  val es = searchByConductor (hookOpt, c)
                   val filt = if optimalOnly then List.filter (fn e => #curveNum e = 1) es else es
                 in
-                  step (c + 1, filt, cache')
+                  step (c + 1, filt)
                 end
-          | step (c, ent :: rest, cache) =
-              MathIter.Cons (ent, fn () => step (c, rest, cache))
+          | step (c, ent :: rest) =
+              MathIter.Cons (ent, fn () => step (c, rest))
       in
-        step (loC, [], NONE)
+        step (loC, [])
       end
   end
 end

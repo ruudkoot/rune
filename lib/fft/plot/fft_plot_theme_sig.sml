@@ -4,7 +4,7 @@
    Equivalents: `matplotlib` style sheets (`seaborn-paper`, `dark_background`),
    `librosa.display` colormaps, and `scipy.signal` publication figures.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_PLOT_THEME =
 sig
   (* ---- Types ---- *)

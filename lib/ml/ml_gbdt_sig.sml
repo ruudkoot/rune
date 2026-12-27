@@ -3,10 +3,10 @@
    depth-wise and leaf-wise growth, native `NaN` and categorical splits,
    monotonic and interaction constraints, and LambdaMART ranking.
 
-   External equivalents: `XGBoost`, `LightGBM`, scikit-learn
+   Equivalents: `XGBoost`, `LightGBM`, scikit-learn
    `HistGradientBoostingClassifier` / `HistGradientBoostingRegressor`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_GBDT =
 sig
   (* Split-finding strategy for continuous numerical features. *)

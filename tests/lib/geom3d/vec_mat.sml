@@ -389,6 +389,213 @@ struct
       check ("kabschAlign raises Domain on non-finite coords", nanRaised)
     end
 
+  fun smallMatLinalg () =
+    let
+      fun mul3 (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : Geom3d.mat3,
+                ((b00, b01, b02), (b10, b11, b12), (b20, b21, b22)) : Geom3d.mat3) : Geom3d.mat3 =
+        ((a00*b00 + a01*b10 + a02*b20, a00*b01 + a01*b11 + a02*b21, a00*b02 + a01*b12 + a02*b22),
+         (a10*b00 + a11*b10 + a12*b20, a10*b01 + a11*b11 + a12*b21, a10*b02 + a11*b12 + a12*b22),
+         (a20*b00 + a21*b10 + a22*b20, a20*b01 + a21*b11 + a22*b21, a20*b02 + a21*b12 + a22*b22))
+
+      fun trans3 (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : Geom3d.mat3) : Geom3d.mat3 =
+        ((a00, a10, a20), (a01, a11, a21), (a02, a12, a22))
+
+      val id3 : Geom3d.mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+      fun approxMat3 (eps, ((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : Geom3d.mat3,
+                           ((b00, b01, b02), (b10, b11, b12), (b20, b21, b22)) : Geom3d.mat3) : bool =
+        approx (eps, a00, b00) andalso approx (eps, a01, b01) andalso approx (eps, a02, b02)
+        andalso approx (eps, a10, b10) andalso approx (eps, a11, b11) andalso approx (eps, a12, b12)
+        andalso approx (eps, a20, b20) andalso approx (eps, a21, b21) andalso approx (eps, a22, b22)
+
+      fun maxAbs3 (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : Geom3d.mat3) : real =
+        Real.max (
+          Real.max (Real.max (Real.abs a00, Real.abs a01), Real.abs a02),
+          Real.max (
+            Real.max (Real.max (Real.abs a10, Real.abs a11), Real.abs a12),
+            Real.max (Real.max (Real.abs a20, Real.abs a21), Real.abs a22)))
+
+      (* det3x3 *)
+      val dId = Geom3d.det3x3 id3
+      val dPerm = Geom3d.det3x3 ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+      val dGen = Geom3d.det3x3 ((6.0, 1.0, 1.0), (4.0, ~2.0, 5.0), (2.0, 8.0, 7.0))
+      val dRank2 = Geom3d.det3x3 ((1.0, 2.0, 3.0), (0.0, 1.0, ~1.0), (1.0, 4.0, 1.0))
+      val dDiag = Geom3d.det3x3 ((0.5, 0.0, 0.0), (0.0, ~4.0, 0.0), (0.0, 0.0, 2.0))
+
+      (* svd2x2 *)
+      fun checkSvd2 (label, a, b, c, d) =
+        let
+          val {u = (u00, u01, u10, u11), s1, s2, vt = (v00, v01, v10, v11)} =
+            Geom3d.svd2x2 (a, b, c, d)
+          fun mm ((x00, x01, x10, x11), (y00, y01, y10, y11)) =
+            (x00*y00 + x01*y10, x00*y01 + x01*y11, x10*y00 + x11*y10, x10*y01 + x11*y11)
+          fun mt (x00, x01, x10, x11) = (x00, x10, x01, x11)
+          fun m2Approx (eps, (x00, x01, x10, x11), (y00, y01, y10, y11)) =
+            approx (eps, x00, y00) andalso approx (eps, x01, y01)
+            andalso approx (eps, x10, y10) andalso approx (eps, x11, y11)
+          val uMat = (u00, u01, u10, u11)
+          val sMat = (s1, 0.0, 0.0, s2)
+          val vtMat = (v00, v01, v10, v11)
+          val recM = mm (mm (uMat, sMat), vtMat)
+          val scale = Real.max (1.0, Real.abs a + Real.abs b + Real.abs c + Real.abs d)
+        in
+          check (label ^ " s1 >= s2 >= 0", s1 >= s2 andalso s2 >= 0.0);
+          check (label ^ " U^T U = I", m2Approx (1.0e~13, mm (mt uMat, uMat), (1.0, 0.0, 0.0, 1.0)));
+          check (label ^ " Vt Vt^T = I", m2Approx (1.0e~13, mm (vtMat, mt vtMat), (1.0, 0.0, 0.0, 1.0)));
+          check (label ^ " U S Vt = M", m2Approx (1.0e~13 * scale, recM, (a, b, c, d)))
+        end
+
+      (* symEigen3x3 *)
+      val sym = ((6.0, ~2.0, 2.0), (~2.0, 3.0, ~1.0), (2.0, ~1.0, 3.0))
+      val {values = (l0, l1, l2), vectors = vecs} = Geom3d.symEigen3x3 sym
+      val diagSym : Geom3d.mat3 = ((l0, 0.0, 0.0), (0.0, l1, 0.0), (0.0, 0.0, l2))
+      val symZero : Geom3d.mat3 = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+      val eigZero = Geom3d.symEigen3x3 symZero
+      val symHuge = ((1.0e100, ~2.0e100, 0.5e100), (~2.0e100, 4.0e100, 1.0e100), (0.5e100, 1.0e100, 3.0e100))
+      val {values = (lh0, lh1, lh2), vectors = vecsHuge} = Geom3d.symEigen3x3 symHuge
+      val diagHuge : Geom3d.mat3 = ((lh0, 0.0, 0.0), (0.0, lh1, 0.0), (0.0, 0.0, lh2))
+
+      (* svd3x3 *)
+      fun checkSvd3 (label, a : Geom3d.mat3) =
+        let
+          val {u, s = (s1, s2, s3), vt} = Geom3d.svd3x3 a
+          val sMat : Geom3d.mat3 = ((s1, 0.0, 0.0), (0.0, s2, 0.0), (0.0, 0.0, s3))
+          val recon = mul3 (mul3 (u, sMat), vt)
+          val scale = Real.max (1.0, maxAbs3 a)
+        in
+          check (label ^ " s1 >= s2 >= s3 >= 0",
+            s1 >= s2 andalso s2 >= s3 andalso s3 >= 0.0);
+          check (label ^ " U^T U = I", approxMat3 (1.0e~12, mul3 (trans3 u, u), id3));
+          check (label ^ " Vt Vt^T = I", approxMat3 (1.0e~12, mul3 (vt, trans3 vt), id3));
+          check (label ^ " U S Vt = A", approxMat3 (1.0e~12 * scale, recon, a))
+        end
+
+      val aGen : Geom3d.mat3 = ((3.0, 1.0, ~2.0), (~1.0, 4.0, 2.5), (2.0, ~3.0, 5.0))
+      val aDiag : Geom3d.mat3 = ((0.5, 0.0, 0.0), (0.0, ~4.0, 0.0), (0.0, 0.0, 2.0))
+      val aZero : Geom3d.mat3 = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+      val aRank2 : Geom3d.mat3 = ((1.0, 2.0, 3.0), (0.0, 1.0, ~1.0), (1.0, 4.0, 1.0))
+      val aRank1 : Geom3d.mat3 = ((2.0, ~4.0, 6.0), (~1.0, 2.0, ~3.0), (3.0, ~6.0, 9.0))
+      val aHuge : Geom3d.mat3 = ((1.0e100, ~2.0e100, 0.5e100), (3.0e100, 1.0e100, ~1.0e100), (0.0, 4.0e100, 2.0e100))
+      val aTiny : Geom3d.mat3 = ((1.0e~100, ~2.0e~100, 0.5e~100), (3.0e~100, 1.0e~100, ~1.0e~100), (0.0, 4.0e~100, 2.0e~100))
+
+      val svdDiag = Geom3d.svd3x3 aDiag
+      val svdRank2 = Geom3d.svd3x3 aRank2
+      val svdRank1 = Geom3d.svd3x3 aRank1
+      val svdTiny = Geom3d.svd3x3 aTiny
+
+      val nan2Raised =
+        (ignore (Geom3d.svd2x2 (1.0, 0.0 / 0.0, 0.0, 1.0)); false) handle Domain => true
+      val asymEigRaised =
+        (ignore (Geom3d.symEigen3x3 ((2.0, 1.0e~4, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 1.0))); false)
+        handle Domain => true
+      val nanEigRaised =
+        (ignore (Geom3d.symEigen3x3 ((1.0, 0.0, 0.0), (0.0, 0.0 / 0.0, 0.0), (0.0, 0.0, 1.0))); false)
+        handle Domain => true
+      val nan3Raised =
+        (ignore (Geom3d.svd3x3 ((1.0, 0.0, 0.0), (0.0, 0.0 / 0.0, 0.0), (0.0, 0.0, 1.0))); false)
+        handle Domain => true
+    in
+      check ("det3x3 identity = 1", approx (1.0e~14, dId, 1.0));
+      check ("det3x3 swap = -1", approx (1.0e~14, dPerm, ~1.0));
+      check ("det3x3 general = -306", approx (1.0e~11, dGen, ~306.0));
+      check ("det3x3 rank2 = 0", approx (1.0e~14, dRank2, 0.0));
+      check ("det3x3 diag = -4", approx (1.0e~14, dDiag, ~4.0));
+
+      checkSvd2 ("svd2x2 general", 3.0, 1.0, ~2.0, 4.0);
+      checkSvd2 ("svd2x2 reflection", 2.0, 0.0, 0.0, ~5.0);
+      checkSvd2 ("svd2x2 singular", 1.0, 2.0, 2.0, 4.0);
+      checkSvd2 ("svd2x2 zero", 0.0, 0.0, 0.0, 0.0);
+      checkSvd2 ("svd2x2 huge", 1.0e100, ~2.0e100, 3.0e100, 4.0e100);
+      check ("svd2x2 NaN raises Domain", nan2Raised);
+
+      check ("symEigen3x3 sorted ascending", l0 <= l1 andalso l1 <= l2);
+      check ("symEigen3x3 exact eigenvalues [2, 2, 8]",
+        approx (1.0e~12, l0, 2.0) andalso approx (1.0e~12, l1, 2.0) andalso approx (1.0e~12, l2, 8.0));
+      check ("symEigen3x3 V^T V = I", approxMat3 (1.0e~13, mul3 (trans3 vecs, vecs), id3));
+      check ("symEigen3x3 A V = V D", approxMat3 (1.0e~12, mul3 (sym, vecs), mul3 (vecs, diagSym)));
+      check ("symEigen3x3 zero matrix",
+        approx (0.0, #1 (#values eigZero), 0.0)
+        andalso approx (0.0, #2 (#values eigZero), 0.0)
+        andalso approx (0.0, #3 (#values eigZero), 0.0)
+        andalso approxMat3 (0.0, #vectors eigZero, id3));
+      check ("symEigen3x3 huge A V = V D",
+        lh0 <= lh1 andalso lh1 <= lh2
+        andalso approxMat3 (1.0e~12, mul3 (trans3 vecsHuge, vecsHuge), id3)
+        andalso approxMat3 (1.0e88, mul3 (symHuge, vecsHuge), mul3 (vecsHuge, diagHuge)));
+      check ("symEigen3x3 asymmetric raises Domain", asymEigRaised);
+      check ("symEigen3x3 NaN raises Domain", nanEigRaised);
+
+      checkSvd3 ("svd3x3 general", aGen);
+      checkSvd3 ("svd3x3 diag", aDiag);
+      checkSvd3 ("svd3x3 zero", aZero);
+      checkSvd3 ("svd3x3 rank2", aRank2);
+      checkSvd3 ("svd3x3 rank1", aRank1);
+      checkSvd3 ("svd3x3 huge", aHuge);
+      checkSvd3 ("svd3x3 tiny", aTiny);
+      check ("svd3x3 diag values [4, 2, 0.5]",
+        approx (1.0e~13, #1 (#s svdDiag), 4.0)
+        andalso approx (1.0e~13, #2 (#s svdDiag), 2.0)
+        andalso approx (1.0e~13, #3 (#s svdDiag), 0.5));
+      check ("svd3x3 rank2 has zero s3",
+        #1 (#s svdRank2) > 1.0 andalso #2 (#s svdRank2) > 0.1 andalso #3 (#s svdRank2) < 1.0e~12);
+      check ("svd3x3 rank1 has zero s2, s3",
+        approx (1.0e~12, #1 (#s svdRank1), 14.0)
+        andalso #2 (#s svdRank1) < 1.0e~12 andalso #3 (#s svdRank1) < 1.0e~12);
+      check ("svd3x3 tiny positive s1", #1 (#s svdTiny) > 1.0e~100);
+      check ("svd3x3 NaN raises Domain", nan3Raised);
+
+      (* mat3Identity, mat3RotX/Y/Z, mat3Mul, mat3Transpose, mat3ApplyVec3 *)
+      let
+        val halfPi = Math.pi / 2.0
+        val rx3 = Geom3d.mat3RotX halfPi
+        val ry3 = Geom3d.mat3RotY halfPi
+        val rz3 = Geom3d.mat3RotZ halfPi
+        val rx4 = Geom3d.rotateX4 halfPi
+        val ry4 = Geom3d.rotateY4 halfPi
+        val rz4 = Geom3d.rotateZ4 halfPi
+        val vTest = Geom3d.vec3 (1.25, ~2.5, 3.75)
+        val a3 : Geom3d.mat3 = ((1.0, 2.0, ~1.0), (0.0, 3.0, 4.0), (~2.0, 1.0, 5.0))
+        val b3 : Geom3d.mat3 = ((2.0, ~1.0, 3.0), (4.0, 0.5, ~2.0), (1.0, 2.0, ~1.0))
+        val c3 : Geom3d.mat3 = ((0.5, 1.5, ~2.0), (~1.0, 2.0, 1.0), (3.0, ~0.5, 2.5))
+      in
+        check ("mat3Identity preserves vec3",
+          approxVec3 (0.0, Geom3d.mat3ApplyVec3 (Geom3d.mat3Identity, vTest), vTest));
+        check ("mat3RotX 90deg Y->Z and Z->-Y",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rx3, Geom3d.unitY), Geom3d.unitZ)
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rx3, Geom3d.unitZ), Geom3d.negVec3 Geom3d.unitY));
+        check ("mat3RotY 90deg Z->X and X->-Z",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (ry3, Geom3d.unitZ), Geom3d.unitX)
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (ry3, Geom3d.unitX), Geom3d.negVec3 Geom3d.unitZ));
+        check ("mat3RotZ 90deg X->Y and Y->-X",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rz3, Geom3d.unitX), Geom3d.unitY)
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rz3, Geom3d.unitY), Geom3d.negVec3 Geom3d.unitX));
+        check ("mat3RotX/Y/Z match rotateX4/Y4/Z4 on arbitrary vector",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rx3, vTest), Geom3d.transformVec4 (rx4, vTest))
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (ry3, vTest), Geom3d.transformVec4 (ry4, vTest))
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rz3, vTest), Geom3d.transformVec4 (rz4, vTest)));
+        check ("mat3Mul associative",
+          approxMat3 (1.0e~12,
+            Geom3d.mat3Mul (Geom3d.mat3Mul (a3, b3), c3),
+            Geom3d.mat3Mul (a3, Geom3d.mat3Mul (b3, c3))));
+        check ("mat3Mul applies right-to-left matching mul4",
+          approxVec3 (1.0e~12,
+            Geom3d.mat3ApplyVec3 (Geom3d.mat3Mul (rz3, rx3), vTest),
+            Geom3d.transformVec4 (Geom3d.mul4 (rz4, rx4), vTest)));
+        check ("mat3Transpose involution and (A*B)^T = B^T * A^T",
+          approxMat3 (0.0, Geom3d.mat3Transpose (Geom3d.mat3Transpose a3), a3)
+          andalso approxMat3 (1.0e~12,
+            Geom3d.mat3Transpose (Geom3d.mat3Mul (a3, b3)),
+            Geom3d.mat3Mul (Geom3d.mat3Transpose b3, Geom3d.mat3Transpose a3)));
+        check ("mat3Transpose orthogonal rotation equals inverse",
+          approxMat3 (1.0e~12,
+            Geom3d.mat3Mul (rx3, Geom3d.mat3Transpose rx3),
+            Geom3d.mat3Identity)
+          andalso approxVec3 (1.0e~12,
+            Geom3d.mat3ApplyVec3 (Geom3d.mat3Transpose rx3, vTest),
+            Geom3d.transformVec4 (Geom3d.transpose4 rx4, vTest)))
+      end
+    end
+
   val tests =
     Test.describe "geom3d/vec_mat"
       [Test.it "points-and-vectors" pointsAndVectors,
@@ -397,7 +604,8 @@ struct
        Test.it "matrix-inversion" matrixInversion,
        Test.it "geom2d-aligned-aliases" geom2dAlignedAliases,
        Test.it "angles-dihedrals-and-rodrigues" anglesDihedralsAndRodrigues,
-       Test.it "centroid-and-kabsch" centroidAndKabsch]
+       Test.it "centroid-and-kabsch" centroidAndKabsch,
+       Test.it "small-mat-linalg" smallMatLinalg]
 end
 
 structure Geom3dVecMatTestsMain =

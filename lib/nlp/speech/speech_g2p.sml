@@ -100,7 +100,7 @@ struct
   fun loadCmudict (path : string) : lexicon =
     let
       val text =
-        FileIo.readTextBounded (IntInf.fromInt (#maxModelBytes SpeechError.defaults), path)
+        FileIo.readTextBounded (#maxModelBytes SpeechLimits.default, path)
         handle FileIo.FileTooLarge _ =>
                  SpeechError.fail (SpeechError.LimitExceeded, "CMUdict file exceeds maxModelBytes: " ^ path)
              | IO.Io {name, ...} =>

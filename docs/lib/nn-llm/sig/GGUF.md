@@ -1,6 +1,6 @@
 # signature GGUF
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **GGUF**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **GGUF**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Pure Standard ML GGUF v2/v3 binary format codec with O(header) streaming
 inspection, pre-allocation bomb limits, endianness handling, and typed
 metadata/tensor queries.
 
-External equivalents: llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),
+**Equivalents** llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),
 `candle-core::quantized::gguf_file`.
 
 ## Contents

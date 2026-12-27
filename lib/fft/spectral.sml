@@ -281,134 +281,22 @@ struct
       IntInf.toInt elemsInf
     end
 
-  fun normalizeAxis (ctx : string, rk : int, ax : int) : int =
-    if rk = 0 then
-      FftError.fail (FftError.InvalidShape, ctx,
-        "cannot operate along an axis of a 0-D scalar tensor")
-    else
-      let
-        val a = if ax < 0 then rk + ax else ax
-      in
-        if a < 0 orelse a >= rk then
-          FftError.fail (FftError.InvalidAxis, ctx,
-            "axis " ^ Int.toString ax ^ " is out of bounds for rank " ^ Int.toString rk)
-        else a
-      end
-
-  fun splitShapeAround (shp : int list, ax : int) : int * int * int =
-    let
-      fun lp ([], _, outer, mid, inner) = (outer, mid, inner)
-        | lp (d :: ds, i, outer, mid, inner) =
-            if i < ax then lp (ds, i + 1, outer * d, mid, inner)
-            else if i = ax then lp (ds, i + 1, outer, d, inner)
-            else lp (ds, i + 1, outer, mid, inner * d)
-    in
-      lp (shp, 0, 1, 1, 1)
-    end
-
-  fun replaceAt (xs : 'a list, idx : int, v : 'a) : 'a list =
-    let
-      fun lp ([], _, acc) = List.rev acc
-        | lp (y :: ys, i, acc) =
-            lp (ys, i + 1, (if i = idx then v else y) :: acc)
-    in
-      lp (xs, 0, [])
-    end
-
-  fun removeAt (xs : 'a list, idx : int) : 'a list =
-    let
-      fun lp ([], _, acc) = List.rev acc
-        | lp (y :: ys, i, acc) =
-            lp (ys, i + 1, if i = idx then acc else y :: acc)
-    in
-      lp (xs, 0, [])
-    end
-
-  fun neumaierSum (n : int, f : int -> real) : real =
-    let
-      fun lp (i, s, c) =
-        if i >= n then s + c
-        else
-          let
-            val x = f i
-            val t = s + x
-            val c' = if Real.abs s >= Real.abs x then c + ((s - t) + x) else c + ((x - t) + s)
-          in
-            lp (i + 1, t, c')
-          end
-    in
-      lp (0, 0.0, 0.0)
-    end
-
-  fun sortRealArraySlice (arr : RealArray.array, start : int, len : int) : unit =
-    let
-      fun swap (i, j) =
-        let val tmp = RealArray.sub (arr, i)
-        in RealArray.update (arr, i, RealArray.sub (arr, j));
-           RealArray.update (arr, j, tmp)
-        end
-      fun insertionSort (lo, hi) =
-        let
-          fun outer i =
-            if i > hi then ()
-            else
-              let
-                val key = RealArray.sub (arr, i)
-                fun shift j =
-                  if j < lo then RealArray.update (arr, lo, key)
-                  else
-                    let val v = RealArray.sub (arr, j)
-                    in
-                      if v > key then (RealArray.update (arr, j + 1, v); shift (j - 1))
-                      else RealArray.update (arr, j + 1, key)
-                    end
-              in
-                shift (i - 1);
-                outer (i + 1)
-              end
-        in
-          outer (lo + 1)
-        end
-      fun qsort (lo, hi) =
-        if hi - lo < 16 then insertionSort (lo, hi)
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val a = RealArray.sub (arr, lo)
-            val b = RealArray.sub (arr, mid)
-            val c = RealArray.sub (arr, hi)
-            val pivot =
-              if (a <= b andalso b <= c) orelse (c <= b andalso b <= a) then b
-              else if (b <= a andalso a <= c) orelse (c <= a andalso a <= b) then a
-              else c
-            fun part (i, j) =
-              let
-                fun incI k = if RealArray.sub (arr, k) < pivot then incI (k + 1) else k
-                fun decJ k = if RealArray.sub (arr, k) > pivot then decJ (k - 1) else k
-                val i' = incI i
-                val j' = decJ j
-              in
-                if i' >= j' then j'
-                else (swap (i', j'); part (i' + 1, j' - 1))
-              end
-            val p = part (lo, hi)
-          in
-            qsort (lo, p);
-            qsort (p + 1, hi)
-          end
-    in
-      if len > 1 then qsort (start, start + len - 1) else ()
-    end
+  val normalizeAxis = FftUtil.normalizeAxis
+  val splitShapeAround = FftUtil.splitShapeAround
+  val replaceAt = FftUtil.replaceAt
+  val removeAt = FftUtil.removeAt
+  val neumaierSum = FftUtil.neumaierSum
 
   fun medianOfSlice (arr : RealArray.array, start : int, len : int) : real =
     if len <= 0 then 0.0
     else
       let
-        val () = sortRealArraySlice (arr, start, len)
-        val mid = start + len div 2
+        val sorted = Array.tabulate (len, fn i => RealArray.sub (arr, start + i))
+        val () = ArraySort.sortInPlace Real.compare sorted
+        val mid = len div 2
       in
-        if len mod 2 = 1 then RealArray.sub (arr, mid)
-        else 0.5 * (RealArray.sub (arr, mid - 1) + RealArray.sub (arr, mid))
+        if len mod 2 = 1 then Array.sub (sorted, mid)
+        else 0.5 * (Array.sub (sorted, mid - 1) + Array.sub (sorted, mid))
       end
 
   fun medianBias (nSegs : int) : real =
@@ -505,62 +393,6 @@ struct
     else if j = 0 then baseScale
     else if nfft mod 2 = 0 andalso j = nBins - 1 then baseScale
     else 2.0 * baseScale
-
-  (* ---- Chi-Square Quantiles via Incomplete Gamma Inversion ---- *)
-
-  fun chi2Quantile (nu : real, p : real) : real =
-    let
-      val a = 0.5 * nu
-    in
-      if Real.abs (a - 1.0) <= 1.0e~14 then
-        ~2.0 * Special.log1p (~p)
-      else
-        let
-          val logGa = Special.lgamma a
-          val zp = Math.sqrt 2.0 * Special.erfinv (2.0 * p - 1.0)
-          val c = 2.0 / (9.0 * nu)
-          val t = 1.0 - c + zp * Math.sqrt c
-          val x0 =
-            if t > 0.05 then 0.5 * nu * t * t * t
-            else Math.exp ((Math.ln p + Special.lgamma (a + 1.0)) / a)
-          val xInit = Real.max (1.0e~15, x0)
-          val qTarget = 1.0 - p
-          fun evalF x =
-            if p <= 0.5 then Special.regGammaP (a, x) - p
-            else qTarget - Special.regGammaQ (a, x)
-          fun findLo lo =
-            if evalF lo <= 0.0 orelse lo <= 1.0e~300 then lo
-            else findLo (0.25 * lo)
-          fun findHi hi =
-            if evalF hi >= 0.0 orelse hi >= 1.0e300 then hi
-            else findHi (2.0 * hi)
-          val lo0 = findLo (0.5 * xInit)
-          val hi0 = findHi (Real.max (2.0 * xInit, 1.0))
-          fun newton (iter, lo, hi, x) =
-            if iter >= 40 then x
-            else
-              let
-                val fx = evalF x
-              in
-                if Real.abs fx <= 1.0e~14 * Real.min (p, qTarget) orelse (hi - lo) <= 1.0e~14 * Real.max (1.0, x) then x
-                else
-                  let
-                    val (lo', hi') = if fx < 0.0 then (x, hi) else (lo, x)
-                    val logPdf = (a - 1.0) * Math.ln x - x - logGa
-                    val df = if logPdf < ~700.0 then 0.0 else Math.exp logPdf
-                    val cand = if df > 1.0e~300 then x - fx / df else 0.5 * (lo' + hi')
-                    val xNext =
-                      if cand > lo' andalso cand < hi' then cand
-                      else 0.5 * (lo' + hi')
-                  in
-                    newton (iter + 1, lo', hi', xNext)
-                  end
-              end
-          val xStar = newton (0, lo0, hi0, Real.max (lo0, Real.min (hi0, xInit)))
-        in
-          2.0 * xStar
-        end
-    end
 
   fun welchEffectiveDof (winVec : RealVector.vector, nperseg : int, noverlap : int, nSegs : int) : real =
     if nSegs <= 1 orelse noverlap = 0 then Real.fromInt (2 * nSegs)
@@ -942,8 +774,8 @@ struct
         | SOME alpha =>
             let
               val nu = welchEffectiveDof (winVec, nperseg, noverlap, nSegs)
-              val qLo = chi2Quantile (nu, 0.5 * alpha)
-              val qHi = chi2Quantile (nu, 1.0 - 0.5 * alpha)
+              val qLo = Dist.quantile (Dist.ChiSquare {df = nu}) (0.5 * alpha)
+              val qHi = Dist.quantile (Dist.ChiSquare {df = nu}) (1.0 - 0.5 * alpha)
               val facLo = nu / qHi
               val facHi = nu / qLo
               val loVec = RealVector.tabulate (outElems, fn i => RealVector.sub (psdVec, i) * facLo)

@@ -1,6 +1,6 @@
 # Polynomials
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Univariate and multivariate polynomials over `Z`, `Q`, static `RING` functors,
 and runtime `RingCtx` / `FieldCtx` / `FiniteFieldCtx` domains in pure Standard
@@ -26,16 +26,14 @@ ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
   over runtime `RingCtx.ring_ctx` and `RingCtx.field_ctx`, plus finite-field
   square-free (`factorSqf`), distinct-degree (`factorDdf`), Cantor-Zassenhaus
   (`factorCantor`), full factorization (`factorFiniteField`, `factorModPrime`,
-  `factorModCyclo`), Rabin irreducibility testing, root finding over `F_p` and
-  `F_{p^n}`, and radix-2 complex ball FFT / inverse FFT (`fft`, `fftInv`,
-  with `fftInv` normalized by `1/N`).
+  `factorModCyclo`), Rabin irreducibility testing, and root finding over `F_p`
+  and `F_{p^n}`.
 - `PolyFactor` (`POLY_FACTOR`): Exact univariate factorization over `Z[x]` and
-  `Q[x]` via quadratic Hensel lifting and self-contained van Hoeij LLL knapsack
+  `Q[x]` via quadratic Hensel lifting and van Hoeij LLL knapsack
   recombination, irreducibility testing, Fujiwara/Graeffe root bounds, Sturm
   exact real-root counting, VCA real root isolation with certified `RealBall.t`
-  refinement, certified complex root enclosures via Aberth-Ehrlich + Krawczyk /
-  Smith disks (`rootsComplex`, `rootsComplexBall`), continued fractions, and
-  rational / Pade approximation (`bestAppr`, `bestApprPade`).
+  refinement, and certified complex root enclosures via Aberth-Ehrlich +
+  Krawczyk / Smith disks (`rootsComplex`, `rootsComplexBall`).
 - `SpecialPoly` (`SPECIAL_POLY`): Exact cyclotomic (`cyclo`, `cycloFactors`,
   `isCyclo`, `isCycloProd`) and subcyclotomic (`subcyclo`, `subcycloFast`)
   polynomials, Chebyshev, Legendre, Hermite, Laguerre, Bernoulli, Euler,
@@ -48,9 +46,14 @@ ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
   complete multivariate integer polynomial factorization (`factorIntMPoly`) via
   subresultant GCD, Yun square-free decomposition, and monic ideal-adic Hensel
   lifting.
+- `GroebnerFn` (`GROEBNER`, with canonical `RatGroebner` and `Gf2Groebner`
+  structures): Multivariate polynomial Groebner bases (Buchberger's algorithm
+  with Gebauer-Moeller criteria and Sugar selection), reduced bases, cofactor
+  certificates, ideal membership, and elimination ideals over any `FIELD`.
 - `RatFunc` (`RAT_FUNC_CTX`): Canonical reduced univariate rational function fields
   `K(x)` over any `RingCtx.field_ctx` with Henrici GCD-reduced arithmetic,
-  formal derivatives, evaluation, and first-class `fieldCtx` exposure.
+  formal derivatives, evaluation, rational Pade approximation (`bestApprPade`),
+  and first-class `fieldCtx` exposure.
 - `PowerSeries` (`POWER_SERIES_CTX`): Truncated formal Laurent and power series
   `K((x))` over any `RingCtx.ring_ctx` / `RingCtx.field_ctx` with Karatsuba
   truncated multiplication, high-half Newton inversion, Brent-Kung composition,
@@ -59,6 +62,10 @@ ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
   expansion (`taylor`), `exp`/`log`/`sqrt`, minimal-degree algebraic and
   differential dependence detection (`algDep`, `diffDep`), and `valuedFieldCtx`
   exposure.
+- `Ntt` (`NTT`): Exact modular Number-Theoretic Transforms over prime fields
+  (zero-`IntInf`-allocation `Word64`/Montgomery NTT for primes `< 2^62`,
+  `IntInf` NTT for larger primes, mixed-radix / Bluestein) and exact or
+  arbitrary-modulus integer polynomial convolution via 3-prime Garner CRT.
 
 ## Quick start
 

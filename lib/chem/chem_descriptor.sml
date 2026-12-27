@@ -1684,16 +1684,11 @@ struct
                   iyz - m * y * z)
               end
           val (ixx, iyy, izz, ixy, ixz, iyz) = tensorLoop (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-          val mat =
-            LinAlg.fromRows (Vector.fromList [
-              Vector.fromList [ixx, ixy, ixz],
-              Vector.fromList [ixy, iyy, iyz],
-              Vector.fromList [ixz, iyz, izz]
-            ])
-          val {values, ...} = LinAlg.symEigen mat
-          val p1 = Real.max (0.0, Vector.sub (values, 0))
-          val p2 = Real.max (0.0, Vector.sub (values, 1))
-          val p3 = Real.max (0.0, Vector.sub (values, 2))
+          val {values = (v0, v1, v2), ...} =
+            Geom3d.symEigen3x3 ((ixx, ixy, ixz), (ixy, iyy, iyz), (ixz, iyz, izz))
+          val p1 = Real.max (0.0, v0)
+          val p2 = Real.max (0.0, v1)
+          val p3 = Real.max (0.0, v2)
           val r1 = if p3 > 1.0e~12 then p1 / p3 else 0.0
           val r2 = if p3 > 1.0e~12 then p2 / p3 else 0.0
         in

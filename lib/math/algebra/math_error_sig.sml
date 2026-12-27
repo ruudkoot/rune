@@ -1,7 +1,7 @@
 (* Structured error taxonomy, mathematical rigor markers, and proof-status
    types shared across all `lib/math/*` libraries.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `errname`, `factor_proven`; FLINT `truth_t`. *)
 signature MATH_ERROR =

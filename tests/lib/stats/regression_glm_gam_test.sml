@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for Regression (NIST StRD, sandwiches, diagnostics, robust M/MM,
    Quantile IPM + KKT), Glm (all 14 families, discrete choice/censored, profileCi,
    marginalEffects, IRLS score), and Gam (all 5 smooth specs + GCV/UBRE/REML). *)

@@ -5,7 +5,7 @@
    Equivalents: `numpy.fft`, `scipy.fft`, PyTorch `torch.fft`, FFTW
    `fftw_plan_dft` / `fftw_plan_dft_r2c`, and Julia `AbstractFFTs.jl`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT =
 sig
   (* Normalization convention shared with `FftPlan.norm`. *)

@@ -2,9 +2,12 @@
    n-gram backoff LM, HMM-GMM Viterbi and token-passing beam search, and CTC
    greedy and prefix beam search with LM shallow fusion.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
-   See also: `SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT` *)
+   Equivalents: Kaldi HMM-GMM decoders; KenLM / SRILM ARPA backoff LMs;
+   `torchaudio` / `flashlight` CTC beam search.
+
+   See also: `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT` *)
 signature SPEECH_ASR =
 sig
   (* ---- Sakoe-Chiba Banded DTW ---- *)
@@ -59,7 +62,7 @@ sig
   (* Loaded ARPA n-gram backoff language model storing base-10 log probabilities and backoff weights. *)
   type arpa_lm
 
-  (* `loadArpaString text` parses an ARPA `.arpa` language model under `SpeechError.defaults`.
+  (* `loadArpaString text` parses an ARPA `.arpa` language model under `SpeechLimits.default`.
 
      Raises: `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on invalid ARPA or exceeded caps.
 
@@ -70,8 +73,8 @@ sig
 
      Raises: `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on invalid ARPA or exceeded caps.
 
-     Example: `SpeechAsr.arpaHasWord (SpeechAsr.loadArpaStringWithLimits SpeechError.strict "\\data\\\nngram 1=1\n\n\\1-grams:\n-0.5\thello\n\n\\end\\\n") "hello"` *)
-  val loadArpaStringWithLimits : SpeechError.limits -> string -> arpa_lm
+     Example: `SpeechAsr.arpaHasWord (SpeechAsr.loadArpaStringWithLimits SpeechLimits.strict "\\data\\\nngram 1=1\n\n\\1-grams:\n-0.5\thello\n\n\\end\\\n") "hello"` *)
+  val loadArpaStringWithLimits : SpeechLimits.t -> string -> arpa_lm
 
   (* `loadArpaFile path` reads and parses an ARPA `.arpa` language model from `path`.
 
@@ -81,7 +84,7 @@ sig
   (* `loadArpaFileWithLimits lim path` reads and parses an ARPA `.arpa` model enforcing `lim`.
 
      Raises: `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on I/O, limit, or syntax failure. *)
-  val loadArpaFileWithLimits : SpeechError.limits -> string -> arpa_lm
+  val loadArpaFileWithLimits : SpeechLimits.t -> string -> arpa_lm
 
   (* `arpaOrder lm` returns the maximum n-gram order `N` of `lm`.
 
@@ -212,7 +215,7 @@ sig
     statePath : (string * int) vector
   }
 
-  (* `hmmBeamDecode opts lexicon feats` runs continuous token-passing beam decoding under `SpeechError.defaults`.
+  (* `hmmBeamDecode opts lexicon feats` runs continuous token-passing beam decoding under `SpeechLimits.default`.
 
      Raises: `SpeechError.Error` with `ModelFormat`, `AudioFormat`, `Decode`, or `LimitExceeded`. *)
   val hmmBeamDecode : hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result
@@ -220,7 +223,7 @@ sig
   (* `hmmBeamDecodeWithLimits lim opts lexicon feats` runs token-passing beam decoding enforcing `lim`.
 
      Raises: `SpeechError.Error` with `ModelFormat`, `AudioFormat`, `Decode`, or `LimitExceeded`. *)
-  val hmmBeamDecodeWithLimits : SpeechError.limits -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result
+  val hmmBeamDecodeWithLimits : SpeechLimits.t -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result
 
   (* ---- CTC Greedy & Prefix Beam Search Decoder ---- *)
 
@@ -267,7 +270,7 @@ sig
   (* `ctcGreedyWithLimits lim cfg vocab scores` runs greedy CTC decoding enforcing `lim`.
 
      Raises: `SpeechError.Error` with `Decode`, `AudioFormat`, or `LimitExceeded`. *)
-  val ctcGreedyWithLimits : SpeechError.limits -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result
+  val ctcGreedyWithLimits : SpeechLimits.t -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result
 
   (* `ctcPrefixBeam opts vocab scores` runs CTC prefix beam search over `[T, V]` `scores`.
 
@@ -282,7 +285,7 @@ sig
   (* `ctcPrefixBeamWithLimits lim opts vocab scores` runs CTC prefix beam search enforcing `lim`.
 
      Raises: `SpeechError.Error` with `Decode`, `AudioFormat`, or `LimitExceeded`. *)
-  val ctcPrefixBeamWithLimits : SpeechError.limits -> ctc_beam_options -> string vector -> real Tensor.t -> {
+  val ctcPrefixBeamWithLimits : SpeechLimits.t -> ctc_beam_options -> string vector -> real Tensor.t -> {
     best : ctc_result,
     nbest : ctc_result list
   }

@@ -1,7 +1,7 @@
 (* Evaluation metrics for machine translation, summarization, speech recognition,
    sequence labeling, dependency parsing, and language modeling.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_CORPUS`, `NLP_DOC`, `NLP_TAG`, `NLP_SIMILARITY` *)
 signature NLP_EVAL =

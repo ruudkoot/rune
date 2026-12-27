@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+CHEM_BIO	signature			required	declared	lib/chem/io/chem_bio_sig.sml
+CHEM_CIF	signature			required	declared	lib/chem/io/chem_cif_sig.sml
+CHEM_CRYSTAL_IO	signature			required	declared	lib/chem/io/chem_crystal_io_sig.sml
+CHEM_FORMAT	signature			required	declared	lib/chem/io/chem_format_sig.sml
+CHEM_INCHI	signature			required	declared	lib/chem/io/chem_inchi_sig.sml
+CHEM_MOLFILE	signature			required	declared	lib/chem/io/chem_molfile_sig.sml
+CHEM_QUANTUM_IO	signature			required	declared	lib/chem/io/chem_quantum_io_sig.sml
+CHEM_REACTION_IO	signature			required	declared	lib/chem/io/chem_reaction_io_sig.sml
+CHEM_REPL	signature			required	declared	lib/chem/io/chem_repl_sig.sml
+CHEM_SMILES	signature			required	declared	lib/chem/io/chem_smiles_sig.sml
+ChemBio	structure	CHEM_BIO		required	claimed	lib/chem/io/chem_bio.sml
+ChemCif	structure	CHEM_CIF		required	claimed	lib/chem/io/chem_cif.sml
+ChemCrystalIo	structure	CHEM_CRYSTAL_IO		required	claimed	lib/chem/io/chem_crystal_io.sml
+ChemFormat	structure	CHEM_FORMAT		required	claimed	lib/chem/io/chem_format.sml
+ChemInchi	structure	CHEM_INCHI		required	claimed	lib/chem/io/chem_inchi.sml
+ChemMolFile	structure	CHEM_MOLFILE		required	claimed	lib/chem/io/chem_molfile.sml
+ChemQuantumIo	structure	CHEM_QUANTUM_IO		required	claimed	lib/chem/io/chem_quantum_io.sml
+ChemReactionIo	structure	CHEM_REACTION_IO		required	claimed	lib/chem/io/chem_reaction_io.sml
+ChemRepl	structure	CHEM_REPL		required	claimed	lib/chem/io/chem_repl.sml
+ChemSmiles	structure	CHEM_SMILES		required	claimed	lib/chem/io/chem_smiles.sml

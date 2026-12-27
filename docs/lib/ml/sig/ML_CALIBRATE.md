@@ -1,6 +1,6 @@
 # signature ML_CALIBRATE
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_CALIBRATE**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_CALIBRATE**
 
 |  |  |
 | --- | --- |
@@ -25,9 +25,9 @@ Probability calibration (exact O(n) PAVA isotonic regression, Lin-Lin-Weng
 Platt sigmoid scaling, temperature scaling, cross-validated calibrators, and
 threshold tuning) and distribution-free split/CQR conformal prediction.
 
-External equivalents: scikit-learn sklearn.calibration,
-sklearn.isotonic, sklearn.model\_selection.TunedThresholdClassifierCV,
-Python MAPIE, R isoreg/conformalInference.
+**Equivalents** scikit-learn `sklearn.calibration`,
+`sklearn.isotonic`, `sklearn.model_selection.TunedThresholdClassifierCV`,
+Python `MAPIE`, R `isoreg`/`conformalInference`.
 
 ## Contents
 

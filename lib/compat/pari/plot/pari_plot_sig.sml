@@ -4,7 +4,7 @@
 
    No Rune library under `lib/` may ever depend on `lib/compat/*`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `plot`, `ploth`, `plothraw`, `plotexport`,
    `plothexport`, `plothrawexport`, `plotinit`, `plotkill`, `plotmove`,

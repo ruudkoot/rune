@@ -1,6 +1,6 @@
 # signature SPARSE_HB
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_HB**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_HB**
 
 |  |  |
 | --- | --- |
@@ -26,8 +26,8 @@ matrix reader and writer with Fortran `I`/`E`/`D`/`F` format descriptors,
 pre-allocation resource limits, pointer/index validation, finite-input
 checks, and optional dense right-hand side support.
 
-External equivalents: SciPy hb\_read and hb\_write, Harwell-Boeing /
-Rutherford-Boeing format, Julia HarwellRutherfordBoeing.
+**Equivalents** SciPy `hb_read` and `hb_write`, Harwell-Boeing /
+Rutherford-Boeing format, Julia `HarwellRutherfordBoeing`.
 
 ## Interface
 
@@ -55,13 +55,13 @@ sig
     <a href="#fld-header.nnz">nnz</a> : int,
     <a href="#fld-header.nrhs">nrhs</a> : int
   }
-  val <a href="#val-inspectsource">inspectSource</a> : SparseError.limits -&gt; ByteSource.source -&gt; header
-  val <a href="#val-readsource">readSource</a> : SparseError.limits -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; {
+  val <a href="#val-inspectsource">inspectSource</a> : SparseLimits.t -&gt; ByteSource.source -&gt; header
+  val <a href="#val-readsource">readSource</a> : SparseLimits.t -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; {
     header : header,
     mat : DynSparse.t,
     rhs : DynTensor.t option
   }
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; {
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; {
     header : header,
     mat : DynSparse.t,
     rhs : DynTensor.t option
@@ -142,7 +142,7 @@ Parsed 4-line or 5-line Harwell-Boeing / Rutherford-Boeing header metadata.
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : SparseError.limits -> ByteSource.source -> header
+val inspectSource : SparseLimits.t -> ByteSource.source -> header
 ```
 
 `inspectSource lim src` reads and validates the 4-line/5-line Harwell-Boeing header in O(1) entry memory.
@@ -150,13 +150,13 @@ val inspectSource : SparseError.limits -> ByteSource.source -> header
 Enforces `maxFormatBytes`, `maxDim`, `maxNnz`, Fortran format width bounds,
 and square shape for symmetric/Hermitian/skew matrices before allocating arrays.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, `NotSquare`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, `NotSquare`,
 or `UnsupportedOperation`).
 
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> {
+val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> {
   header : header,
   mat : DynSparse.t,
   rhs : DynTensor.t option
@@ -168,7 +168,7 @@ val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.sou
 Validates 1-based monotonic column pointers, in-bounds row indices, and
 finite scalar values, optionally expanding symmetric/Hermitian/skew triangles.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
 `NotSquare`, `NonFiniteInput`, or `UnsupportedOperation`).
 
 | Field | Type | Description |
@@ -178,7 +178,7 @@ finite scalar values, optionally expanding symmetric/Hermitian/skew triangles.
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> {
+val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> {
   header : header,
   mat : DynSparse.t,
   rhs : DynTensor.t option
@@ -187,7 +187,7 @@ val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> {
 
 `readFile lim {expandSymmetry} path` reads a Harwell-Boeing `.hb`/`.rb` file enforcing `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -204,7 +204,7 @@ val writeSink : {title : string, key : string, symmetry : hb_symmetry} -> ByteSi
 Emits assembled CSC storage with 1-based Fortran `(8I10)` pointers/indices
 and `(3E26.18)` or `(4I20)` numeric data.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, `NotSquare`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, `NotSquare`,
 `NotSymmetric`, `NotHermitian`, `DimensionMismatch`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -221,7 +221,7 @@ val writeFile : {title : string, key : string, symmetry : hb_symmetry} -> string
 
 `writeFile {title, key, symmetry} (path, mat, rhsOpt)` atomically writes HB output to `path`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |

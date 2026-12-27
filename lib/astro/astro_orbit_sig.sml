@@ -120,12 +120,6 @@ sig
   (* `formatTle gp` formats `gp` as canonical checksummed `(line1, line2)` NORAD TLE strings. *)
   val formatTle : gp_elements -> string * string
 
-  (* `parseOmmXml doc` parses CCSDS OMM (Orbit Mean-Elements Message) XML elements via `lib/xml`. *)
-  val parseOmmXml : Xml.document -> gp_elements list
-
-  (* `parseOmmJson v` parses CCSDS / Celestrak OMM JSON elements via `lib/json`. *)
-  val parseOmmJson : Json.value -> gp_elements list
-
   (* `initSgp4 (grav, gp)` initializes a Vallado SGP4 (near-Earth) or SDP4 (deep-space, period >= 225 min) propagator. *)
   val initSgp4 : sgp4_gravity * gp_elements -> sgp4_sat
 

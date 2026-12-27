@@ -13,7 +13,7 @@ publication color/typography themes ([`ChemDrawTheme`](str/ChemDrawTheme.md)) bu
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Graphics
+## Science and engineering
 
 | Signature |  |
 | --- | --- |

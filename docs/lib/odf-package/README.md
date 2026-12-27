@@ -1,4 +1,4 @@
-# lib/odf/package
+# OpenDocument Format Packaging
 
 OASIS OpenDocument Format (ODF 1.2 / 1.3 / 1.4) package, namespace, unit,
 metadata (`meta.xml`, `manifest.rdf`, RDFa), cryptographic container

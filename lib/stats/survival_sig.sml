@@ -2,7 +2,7 @@
    Aalen-Johansen), log-rank and Gray tests, Cox PH and Fine-Gray models,
    parametric AFT, and shared Gamma frailty models.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SURVIVAL =
 sig
   (* Weighting scheme for non-parametric multi-group survival comparisons (`survDiff`). *)

@@ -1,6 +1,6 @@
 (* Compact CSR/CSC graph topology, dense property maps, and zero-copy views.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_CSR =
 sig
   (* Edge directionality mode for a graph topology. *)

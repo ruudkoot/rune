@@ -13,8 +13,12 @@ exports (signature INT_POLY, structure IntPoly,
          signature POLY_FACTOR, structure PolyFactor,
          signature SPECIAL_POLY, structure SpecialPoly,
          signature MPOLY_CTX, structure MPoly,
+         signature GROEBNER, functor GroebnerFn,
+         structure RatGroebner, structure Gf2Groebner,
          signature RAT_FUNC_CTX, structure RatFunc,
-         signature POWER_SERIES_CTX, structure PowerSeries)
+         signature POWER_SERIES_CTX, structure PowerSeries,
+         signature NTT, structure Ntt,
+         signature MATH_POLY_REPL, structure MathPolyRepl)
 annotate "demand" in
   int_poly_sig.sml
   int_poly.sml
@@ -28,8 +32,14 @@ annotate "demand" in
   special_poly.sml
   mpoly_sig.sml
   mpoly.sml
+  groebner_sig.sml
+  groebner.sml
   rat_func_sig.sml
   rat_func.sml
   power_series_sig.sml
   power_series.sml
+  ntt_sig.sml
+  ntt.sml
+  math_poly_repl_sig.sml
+  math_poly_repl.sml
 end

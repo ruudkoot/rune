@@ -7,7 +7,7 @@
    Equivalents: `scipy.fft.set_backend`, FFTW planner backends, and
    `Blas.backend` / `Lapack.backend`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_BACKEND =
 sig
   (* Transform direction selector passed to complex 1-D backend callbacks. *)

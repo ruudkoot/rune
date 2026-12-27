@@ -134,30 +134,41 @@ struct
     maxY = Real.max (#minY b, #maxY b)
   }
 
+  fun themeForFont (tf : FontBook.typeface_pair, fontSizePt : real) : VizTheme.t =
+    let val base = VizTheme.publication
+    in
+      {
+        name = #name base,
+        background = #background base,
+        surface = #surface base,
+        foreground = #foreground base,
+        mutedForeground = #mutedForeground base,
+        borderColor = #borderColor base,
+        typeface = tf,
+        titleSizePt = #titleSizePt base,
+        subtitleSizePt = #subtitleSizePt base,
+        labelSizePt = fontSizePt,
+        smallSizePt = #smallSizePt base,
+        palette = #palette base,
+        colormap = #colormap base,
+        divergingColormap = #divergingColormap base
+      }
+    end
+
   fun layoutMixedPara ({book, typeface, fontSizePt, maxWidthPt} : {
         book : FontBook.t,
         typeface : FontBook.typeface_pair,
         fontSizePt : real,
         maxWidthPt : real option
       }) (text : string) : FontLayout.paragraph =
-    let
-      val wrapMode =
-        case maxWidthPt of
-          SOME _ => FontLayout.GreedyWrap
-        | NONE => FontLayout.NoWrap
-    in
-      FontLayout.layoutMixedMath {
-        book = book,
-        typeface = typeface,
-        sizePt = fontSizePt,
-        maxWidthPt = maxWidthPt,
-        lineHeightFactor = 1.15,
-        baseDir = FontBidi.DirAuto,
-        wrap = wrapMode,
-        align = FontLayout.AlignCenter,
-        tabularNums = true
-      } text
-    end
+    VizText.layoutText {
+      book = book,
+      theme = themeForFont (typeface, fontSizePt),
+      sizePt = fontSizePt,
+      maxWidthPt = maxWidthPt,
+      align = FontLayout.AlignCenter,
+      tabularNums = true
+    } text
 
   fun measureText cfg (text : string) : G.size =
     if text = "" then {width = 0.0, height = 0.0}
@@ -199,16 +210,6 @@ struct
     end
 
   (* ---- Geometry conflict scoring ---- *)
-
-  fun boxOverlapArea (a0 : G.box, b0 : G.box, pad : real) : real =
-    let
-      val a = normBox a0
-      val b = normBox b0
-      val ox = Real.max (0.0, Real.min (#maxX a + pad, #maxX b) - Real.max (#minX a - pad, #minX b))
-      val oy = Real.max (0.0, Real.min (#maxY a + pad, #maxY b) - Real.max (#minY a - pad, #minY b))
-    in
-      ox * oy
-    end
 
   fun segIntersectsBox (b0 : G.box, p0 : G.point, p1 : G.point) : bool =
     let
@@ -434,67 +435,78 @@ struct
       Vector.fromList (List.rev (!acc))
     end
 
-  fun scoreBox (nodeBoxes : G.box vector, nodeRt : Geom2dSpatial.rtree,
-                edgeSegs : (int * G.point * G.point * G.box) vector,
-                edgeRt : Geom2dSpatial.rtree,
-                placedBoxes : (int * G.box) list,
-                owner : GraphGeom.label_owner,
-                bx : G.box, pad : real, prefPenalty : real) : real =
+  fun solveWithVizLabel (items : label_item vector, nodeBoxes : G.box vector,
+                         edgeSegs : (int * G.point * G.point * G.box) vector,
+                         edgeRt : Geom2dSpatial.rtree,
+                         pad : real, annealIters : int, seed : Word64.word) : int =
     let
-      val qBox = G.padBox pad (normBox bx)
-      val nodeHits = Geom2dSpatial.queryRtreeBox (nodeRt, qBox)
-      val nodeOv = List.foldl (fn (ni, s) =>
-        s + boxOverlapArea (bx, Vector.sub (nodeBoxes, ni), pad)) 0.0 nodeHits
-      val edgeHits = Geom2dSpatial.queryRtreeBox (edgeRt, qBox)
-      val edgeCross = List.foldl (fn (si, c) =>
+      fun edgeCrossPenalty (bx : G.box) : real =
         let
-          val (_, a, b, _) = Vector.sub (edgeSegs, si)
-          val skip =
-            case owner of
-              GraphGeom.LabelPort _ => false
-            | _ => false
+          val qBox = G.padBox pad (normBox bx)
+          val edgeHits = Geom2dSpatial.queryRtreeBox (edgeRt, qBox)
+          val testBox = G.padBox (0.5 * pad) (normBox bx)
+          val crosses = List.foldl (fn (si, c) =>
+            let val (_, a, b, _) = Vector.sub (edgeSegs, si)
+            in if segIntersectsBox (testBox, a, b) then c + 1.0 else c end) 0.0 edgeHits
         in
-          if not skip andalso segIntersectsBox (G.padBox (0.5 * pad) bx, a, b) then c + 1.0 else c
-        end) 0.0 edgeHits
-      val lblOv = List.foldl (fn ((_, pb), s) =>
-        s + boxOverlapArea (bx, pb, pad)) 0.0 placedBoxes
-    in
-      120.0 * lblOv + 60.0 * nodeOv + 8.0 * edgeCross + prefPenalty
-    end
+          8.0 * crosses
+        end
 
-  fun solveGreedyProfit (items : label_item vector, nodeBoxes, nodeRt, edgeSegs, edgeRt, pad : real) : int =
-    let
-      val placed = ref ([] : (int * G.box) list)
+      fun itemPriority (it : label_item) : real =
+        if not (#movable it) then 1000.0
+        else
+          case #owner it of
+            GraphGeom.LabelNode _ => 30.0
+          | GraphGeom.LabelPort _ => 20.0
+          | GraphGeom.LabelEdge _ => 10.0
+          | GraphGeom.LabelCluster _ => 40.0
+
+      val vizItems = Vector.mapi (fn (i, it : label_item) =>
+        let
+          val cs =
+            if not (#movable it) then
+              let val c0 = Vector.sub (#candidates it, 0)
+              in
+                Vector.fromList [{
+                  origin = #anchor c0,
+                  bbox = normBox (#box c0),
+                  penalty = #prefPenalty c0
+                }]
+              end
+            else
+              Vector.map (fn c : cand => {
+                origin = #anchor c,
+                bbox = normBox (#box c),
+                penalty = #prefPenalty c + edgeCrossPenalty (#box c)
+              }) (#candidates it)
+        in
+          {
+            id = i,
+            priority = itemPriority it,
+            candidates = cs
+          }
+        end) items
+
+      val vizOpts : VizLabel.options = {
+        obstacles = nodeBoxes,
+        bounds = NONE,
+        paddingPt = pad,
+        annealIterations = annealIters,
+        seed = seed,
+        allowDrop = false
+      }
+      val placements = VizLabel.place vizOpts vizItems
       val moved = ref 0
-      (* Anchor immovable internal labels first. *)
-      val () = Vector.appi (fn (i, it : label_item) =>
-        if not (#movable it) then placed := (i, !(#curBox it)) :: !placed
-        else ()) items
-      val () = Vector.appi (fn (i, it : label_item) =>
-        if #movable it then
-          let
-            val nc = Vector.length (#candidates it)
-            fun bestCand (ci, bestIdx, bestScore) =
-              if ci >= nc then (bestIdx, bestScore)
-              else
-                let
-                  val c = Vector.sub (#candidates it, ci)
-                  val sc = scoreBox (nodeBoxes, nodeRt, edgeSegs, edgeRt, !placed,
-                                     #owner it, #box c, pad, #prefPenalty c)
-                in
-                  if sc < bestScore then bestCand (ci + 1, ci, sc)
-                  else bestCand (ci + 1, bestIdx, bestScore)
-                end
-            val (bi, _) = bestCand (0, 0, Real.posInf)
-            val chosen = Vector.sub (#candidates it, bi)
-          in
-            #chosenIdx it := bi;
-            #curBox it := #box chosen;
-            #curAnchor it := #anchor chosen;
-            if bi <> 0 then moved := !moved + 1 else ();
-            placed := (i, #box chosen) :: !placed
-          end
-        else ()) items
+      val () = List.app (fn {id, candidateIndex, ...} : VizLabel.placement =>
+        let
+          val it = Vector.sub (items, id)
+          val cand = Vector.sub (#candidates it, candidateIndex)
+        in
+          #chosenIdx it := candidateIndex;
+          #curBox it := #box cand;
+          #curAnchor it := #anchor cand;
+          if candidateIndex <> 0 then moved := !moved + 1 else ()
+        end) placements
     in
       !moved
     end
@@ -625,105 +637,6 @@ struct
       val () = if n > 0 then loop 0 else ()
     in
       Array.foldl (fn (b, s) => if b then s + 1 else s) 0 movedFlags
-    end
-
-  fun solveAnnealing (items : label_item vector, nodeBoxes, nodeRt, edgeSegs, edgeRt,
-                      pad : real, seed : Word64.word, maxIters : int) : int =
-    let
-      val _ = solveGreedyProfit (items, nodeBoxes, nodeRt, edgeSegs, edgeRt, pad)
-      val n = Vector.length items
-      val movableIdxs = Vector.fromList (List.filter (fn i => #movable (Vector.sub (items, i)))
-                                          (List.tabulate (n, fn i => i)))
-      val nm = Vector.length movableIdxs
-    in
-      if nm = 0 orelse maxIters <= 0 then
-        Vector.foldl (fn (it, c) => if !(#chosenIdx it) <> 0 then c + 1 else c) 0 items
-      else
-        let
-          val rngRef = ref (Random.fromSeed seed)
-          fun nextInt (lo, hi) =
-            let val (v, g') = Random.int (lo, hi) (!rngRef)
-            in rngRef := g'; v end
-          fun nextReal () =
-            let val (v, g') = Random.real (!rngRef)
-            in rngRef := g'; v end
-          fun totalCost () =
-            let
-              val placed = ref ([] : (int * G.box) list)
-              fun loop (i, acc) =
-                if i >= n then acc
-                else
-                  let
-                    val it = Vector.sub (items, i)
-                    val bx = !(#curBox it)
-                    val pp =
-                      if #movable it then
-                        #prefPenalty (Vector.sub (#candidates it, !(#chosenIdx it)))
-                      else 0.0
-                    val c = scoreBox (nodeBoxes, nodeRt, edgeSegs, edgeRt, !placed,
-                                      #owner it, bx, pad, pp)
-                    val () = placed := (i, bx) :: !placed
-                  in
-                    loop (i + 1, acc + c)
-                  end
-            in
-              loop (0, 0.0)
-            end
-          val curCost = ref (totalCost ())
-          val bestCost = ref (!curCost)
-          val bestBoxes = Array.tabulate (n, fn i => !(#curBox (Vector.sub (items, i))))
-          val bestAnchors = Array.tabulate (n, fn i => !(#curAnchor (Vector.sub (items, i))))
-          val bestChoices = Array.tabulate (n, fn i => !(#chosenIdx (Vector.sub (items, i))))
-          val steps = Int.max (20, maxIters)
-          fun anneal s =
-            if s >= steps orelse !bestCost <= 1.0e~6 then ()
-            else
-              let
-                val temp = 15.0 * (1.0 - Real.fromInt s / Real.fromInt steps) + 0.1
-                val mi = Vector.sub (movableIdxs, nextInt (0, nm - 1))
-                val it = Vector.sub (items, mi)
-                val nc = Vector.length (#candidates it)
-              in
-                if nc <= 1 then anneal (s + 1)
-                else
-                  let
-                    val oldIdx = !(#chosenIdx it)
-                    val oldBox = !(#curBox it)
-                    val oldAnc = !(#curAnchor it)
-                    val newIdx = nextInt (0, nc - 1)
-                    val cand = Vector.sub (#candidates it, newIdx)
-                    val () =
-                      (#chosenIdx it := newIdx;
-                       #curBox it := #box cand;
-                       #curAnchor it := #anchor cand)
-                    val newCost = totalCost ()
-                    val delta = newCost - !curCost
-                    val accept =
-                      delta <= 0.0 orelse nextReal () < Math.exp (~delta / temp)
-                  in
-                    if accept then
-                      (curCost := newCost;
-                       if newCost < !bestCost then
-                         (bestCost := newCost;
-                          Array.modifyi (fn (i, _) => !(#curBox (Vector.sub (items, i)))) bestBoxes;
-                          Array.modifyi (fn (i, _) => !(#curAnchor (Vector.sub (items, i)))) bestAnchors;
-                          Array.modifyi (fn (i, _) => !(#chosenIdx (Vector.sub (items, i)))) bestChoices)
-                       else ())
-                    else
-                      (#chosenIdx it := oldIdx;
-                       #curBox it := oldBox;
-                       #curAnchor it := oldAnc);
-                    anneal (s + 1)
-                  end
-              end
-          val () = anneal 0
-          val () = Vector.appi (fn (i, it : label_item) =>
-            (#curBox it := Array.sub (bestBoxes, i);
-             #curAnchor it := Array.sub (bestAnchors, i);
-             #chosenIdx it := Array.sub (bestChoices, i))) items
-        in
-          Vector.foldl (fn (it, c) => if !(#chosenIdx it) <> 0 then c + 1 else c) 0 items
-        end
     end
 
   (* ---- Public entry points ---- *)
@@ -898,12 +811,12 @@ struct
       val moved =
         case #solver opts of
           LabelGreedyProfit =>
-            solveGreedyProfit (items, nodeBoxes, nodeRt, edgeSegs, edgeRt, #paddingPt opts)
+            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, 0, #seed opts)
         | LabelAdjust =>
             solveLabelAdjust (items, nodeBoxes, nodeRt, #paddingPt opts, #maxIterations opts)
         | LabelAnnealing =>
-            solveAnnealing (items, nodeBoxes, nodeRt, edgeSegs, edgeRt, #paddingPt opts,
-                            #seed opts, #maxIterations opts)
+            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts,
+                               Int.max (20, #maxIterations opts), #seed opts)
 
       val labelsOut = Vector.map (fn it : label_item =>
         let val cand = Vector.sub (#candidates it, !(#chosenIdx it))
@@ -1003,12 +916,12 @@ struct
       val _ =
         case #solver opts of
           LabelGreedyProfit =>
-            solveGreedyProfit (items, nodeBoxes, nodeRt, edgeSegs, edgeRt, #paddingPt opts)
+            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts, 0, #seed opts)
         | LabelAdjust =>
             solveLabelAdjust (items, nodeBoxes, nodeRt, #paddingPt opts, #maxIterations opts)
         | LabelAnnealing =>
-            solveAnnealing (items, nodeBoxes, nodeRt, edgeSegs, edgeRt, #paddingPt opts,
-                            #seed opts, #maxIterations opts)
+            solveWithVizLabel (items, nodeBoxes, edgeSegs, edgeRt, #paddingPt opts,
+                               Int.max (20, #maxIterations opts), #seed opts)
 
       val labelsOut = Vector.map (fn it : label_item =>
         let val cand = Vector.sub (#candidates it, !(#chosenIdx it))
@@ -1075,7 +988,7 @@ struct
               end
       in
         case haloColor of
-          SOME hc => Draw.labelHalo {haloColor = hc, haloWidthPt = haloWidthPt, node = rawNode}
+          SOME hc => VizText.haloNode {haloColor = hc, haloWidthPt = haloWidthPt, node = rawNode}
         | NONE => rawNode
       end
 end

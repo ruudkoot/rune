@@ -1,6 +1,6 @@
 # signature GRAPH_HYPER
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_HYPER**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_HYPER**
 
 |  |  |
 | --- | --- |

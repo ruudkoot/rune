@@ -1,6 +1,6 @@
 # Statistical diagnostic plots
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Publication-ready statistical, regression, causal, survival, time-series, and
 Bayesian MCMC diagnostic visualizations built over `lib/stats`, `lib/plot`,

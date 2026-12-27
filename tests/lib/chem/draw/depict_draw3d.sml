@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property color font image geom2d geom3d draw svg chem chem/draw *)
+(* libraries: test/unit test/property color font image geom2d geom3d draw svg viz chem chem/io chem/draw *)
 (* Consolidated unit and QuickCheck property tests for lib/chem/draw:
    ChemDrawTheme, ChemDepict, and ChemDraw3d. *)
 structure ChemDrawDepict3dTests =
@@ -55,10 +55,18 @@ struct
         ))
         andalso Color.luminance (#background ChemDrawTheme.dark) < 0.1
         andalso Color.luminance (ChemDrawTheme.elementColor ChemDrawTheme.dark 6) > 0.2
+      val darkViaWithBase = ChemDrawTheme.withBase VizTheme.dark ChemDrawTheme.rdkitLight
+      val withBaseOk =
+        #name darkViaWithBase = "rdkitLight"
+        andalso #name (#base darkViaWithBase) = "dark"
+        andalso Color.luminance (#background darkViaWithBase) < 0.1
+        andalso Color.luminance (#foreground darkViaWithBase) > 0.7
+        andalso Color.luminance (#bondColor darkViaWithBase) > 0.7
     in
       check ("All 5 ChemDrawTheme presets have expected names", namesOk);
       check ("Monochrome and acs1996 themes use foreground ink", monoOk);
-      check ("RDKit/RSC/dark themes provide distinct element colors with dark contrast", cpkOk)
+      check ("RDKit/RSC/dark themes provide distinct element colors with dark contrast", cpkOk);
+      check ("ChemDrawTheme.withBase syncs base, background, foreground, and bondColor", withBaseOk)
     end
 
   fun testDepict2d () =
@@ -91,11 +99,11 @@ struct
         atomLabels = [], highlight = NONE
       }, {dpi = 72.0}) asp
 
-      val rxn = ChemReaction.parseSmirks "CC(=O)O.CN>[H+]>CC(=O)NC.O"
+      val rxn = ChemReactionIo.parseSmirks "CC(=O)O.CN>[H+]>CC(=O)NC.O"
       val scRxn = ChemDepict.reactionToDraw (book, ChemDepict.defaultOptions) rxn
 
       (* Gate 2 regression: multi-component reactionToDraw tight-canvas width fit *)
-      val tightRxn = ChemReaction.parseSmirks
+      val tightRxn = ChemReactionIo.parseSmirks
         "CC(=O)Oc1ccccc1C(=O)O.OCC.c1ccccc1>[Na+].[OH-]>CC(=O)OCC.Oc1ccccc1C(=O)O.c1ccccc1"
       val tightOpts : ChemDepict.options = {
         widthPt = 160.0, heightPt = 100.0,
@@ -222,10 +230,25 @@ struct
         andalso isNonEmptyFiniteBox (Draw.bounds (#root dOrb))
         andalso Option.isSome (#viewBox (#root svgOrb))
         andalso Image.width imgOrb = 48 andalso Image.height imgOrb = 36
+
+      val book = FontBook.default ()
+      val p2d = ChemDepict.toPanel ChemDepict.defaultOptions etohH
+      val sc3ForPanel = ChemDraw3d.molToScene3d {
+        style = ChemDraw3d.BallAndStick, theme = ChemDrawTheme.rdkitLight, confId = 0,
+        camera = NONE, viewport = {minX = 0.0, minY = 0.0, maxX = 160.0, maxY = 120.0}
+      } etoh3d
+      val p3d = ChemDraw3d.toPanel Draw3d.DepthSortPainter sc3ForPanel
+      val panelFig = VizFigure.row 8.0 [VizFigure.single p2d, VizFigure.single p3d]
+      val panelComp = VizFigure.compile book panelFig
+      val panelsOk =
+        Vector.length (#panels panelComp) = 2
+        andalso #widthPt (#scene panelComp) > 400.0
+        andalso isNonEmptyFiniteBox (Draw.bounds (#root (#scene panelComp)))
     in
       check ("molToScene3d projects finite 2D scenes for all 4 style3d modes", molScenesOk);
       check ("bioToScene3d projects finite 2D scenes for all 3 bio_style modes", bioOk);
-      check ("crystalToScene3d, orbitalToScene3d, toSvg, and rasterizeZBuffer toImage", crOrbImgOk)
+      check ("crystalToScene3d, orbitalToScene3d, toSvg, and rasterizeZBuffer toImage", crOrbImgOk);
+      check ("ChemDepict.toPanel and ChemDraw3d.toPanel compose cleanly in VizFigure", panelsOk)
     end
 
   val sampleMols = Vector.fromList [

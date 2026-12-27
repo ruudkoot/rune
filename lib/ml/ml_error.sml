@@ -21,7 +21,8 @@ struct
 
   type info = {code : error_code, message : string}
 
-  exception MlError of info
+  exception Error of info
+  exception MlError = Error
 
   type limits = {
     maxSamples : int,
@@ -76,5 +77,5 @@ struct
     "[" ^ codeToString code ^ "] " ^ message
 
   fun fail (code : error_code, message : string) : 'a =
-    raise MlError {code = code, message = message}
+    raise Error {code = code, message = message}
 end

@@ -741,21 +741,21 @@
      "kind": "val",
      "name": "hits",
      "spec": "val hits : eigen_options -> GraphCsr.view -> hits_result",
-     "doc": "`hits opts vw` computes Kleinberg hub and authority vectors via `GraphSparse` and `SparseMat`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (0, 2)]} val r = hits defaultEigen (GraphCsr.fullView g) in #converged r andalso Vector.sub (#hubs r, 0) > Vector.sub (#hubs r, 1) end`\n\n",
+     "doc": "`hits opts vw` computes Kleinberg hub and authority vectors via CSR power iteration.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (0, 2)]} val r = hits defaultEigen (GraphCsr.fullView g) in #converged r andalso Vector.sub (#hubs r, 0) > Vector.sub (#hubs r, 1) end`\n\n",
      "page": "sig/GRAPH_CENTRALITY.md#val-hits"
     },
     {
      "kind": "val",
      "name": "eigenvectorCentrality",
      "spec": "val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result",
-     "doc": "`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via `GraphSparse` and `SparseMat`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2), (0, 2)]} val r = eigenvectorCentrality defaultEigen (GraphCsr.fullView g) in #converged r andalso Real.abs (Vector.sub (#scores r, 0) - Vector.sub (#scores r, 1)) < 1.0e~8 end`\n\n",
+     "doc": "`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via shifted CSR power iteration.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2), (0, 2)]} val r = eigenvectorCentrality defaultEigen (GraphCsr.fullView g) in #converged r andalso Real.abs (Vector.sub (#scores r, 0) - Vector.sub (#scores r, 1)) < 1.0e~8 end`\n\n",
      "page": "sig/GRAPH_CENTRALITY.md#val-eigenvectorcentrality"
     },
     {
      "kind": "val",
      "name": "katzCentrality",
      "spec": "val katzCentrality : katz_options -> GraphCsr.view -> iterative_result",
-     "doc": "`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via `SparseKrylov.cg`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if options are invalid or the series diverges.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2)]} val r = katzCentrality defaultKatz (GraphCsr.fullView g) in #converged r andalso Vector.sub (#scores r, 1) > Vector.sub (#scores r, 0) end`\n\n",
+     "doc": "`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` over `GraphCsr.view`.\n\nUses Jacobi-preconditioned CSR conjugate gradient for undirected diagonally dominant systems and fixed-point CSR iteration otherwise.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if options are invalid or the series diverges.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2)]} val r = katzCentrality defaultKatz (GraphCsr.fullView g) in #converged r andalso Vector.sub (#scores r, 1) > Vector.sub (#scores r, 0) end`\n\n",
      "page": "sig/GRAPH_CENTRALITY.md#val-katzcentrality"
     },
     {
@@ -810,7 +810,7 @@
    ]
   },
   "GRAPH_COMMUNITY": {
-   "doc": "Community detection, spectral clustering, k-core/k-truss, triangles,\nstructural cohesion, link prediction, and multilevel coarsening.\n\n",
+   "doc": "Community detection, k-core/k-truss, triangles, structural cohesion,\nlink prediction, and multilevel coarsening (for Lanczos spectral clustering,\nsee `GraphCommunitySpectral` in `lib/graph/sparse`).\n\n",
    "page": "sig/GRAPH_COMMUNITY.md",
    "members": [
     {
@@ -917,20 +917,6 @@
      "spec": "val girvanNewman : {k : int option, weighted : bool} -> GraphCsr.view -> {\n  best : partition_result,\n  dendrogram : GraphHierarchy.t,\n  levels : {count : int, modularity : real, communityOf : int vector} list\n}",
      "doc": "`girvanNewman {k, weighted} vw` computes hierarchical community splits by iteratively removing maximum-betweenness edges.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid `k` or non-positive weights when `weighted` is true.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = girvanNewman {k = SOME 2, weighted = false} (GraphCsr.fullView g) in #count (#best r) = 2 end`\n\n",
      "page": "sig/GRAPH_COMMUNITY.md#val-girvannewman"
-    },
-    {
-     "kind": "val",
-     "name": "spectralBipartition",
-     "spec": "val spectralBipartition : {\n  normalized : bool,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word,\n  weighted : bool\n} -> GraphCsr.view -> partition_result",
-     "doc": "`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and `SparseEigen.eigsh`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = spectralBipartition {normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`\n\n",
-     "page": "sig/GRAPH_COMMUNITY.md#val-spectralbipartition"
-    },
-    {
-     "kind": "val",
-     "name": "spectralKWay",
-     "spec": "val spectralKWay : {\n  k : int,\n  normalized : bool,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word,\n  weighted : bool\n} -> GraphCsr.view -> partition_result",
-     "doc": "`spectralKWay opts vw` partitions `vw` into `k` communities via Laplacian eigenvectors and k-means clustering.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on `k <= 0`, invalid tolerances, or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)]} val r = spectralKWay {k = 2, normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) = Vector.sub (#communityOf r, 1) andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`\n\n",
-     "page": "sig/GRAPH_COMMUNITY.md#val-spectralkway"
     },
     {
      "kind": "val",
@@ -1798,82 +1784,6 @@
     }
    ]
   },
-  "GRAPH_EXACT": {
-   "doc": "Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for\nmaximum clique, chromatic coloring, traveling salesman, and minimum FAS.\n\n",
-   "page": "sig/GRAPH_EXACT.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "node_id",
-     "spec": "type node_id = GraphCsr.node_id",
-     "doc": "Dense 0-based vertex identifier shared with `GraphCsr`.\n\n",
-     "page": "sig/GRAPH_EXACT.md#type-node_id"
-    },
-    {
-     "kind": "type",
-     "name": "edge_id",
-     "spec": "type edge_id = GraphCsr.edge_id",
-     "doc": "Dense 0-based edge identifier shared with `GraphCsr`.\n\n",
-     "page": "sig/GRAPH_EXACT.md#type-edge_id"
-    },
-    {
-     "kind": "type",
-     "name": "clique_result",
-     "spec": "type clique_result = {\n  size : int,\n  nodes : node_id list\n}",
-     "doc": "Result of exact maximum clique (`maxClique`).\n\n",
-     "page": "sig/GRAPH_EXACT.md#type-clique_result"
-    },
-    {
-     "kind": "type",
-     "name": "coloring_result",
-     "spec": "type coloring_result = {\n  numColors : int,\n  colors : int vector\n}",
-     "doc": "Result of exact chromatic vertex coloring (`exactColoring`).\n\n",
-     "page": "sig/GRAPH_EXACT.md#type-coloring_result"
-    },
-    {
-     "kind": "type",
-     "name": "tsp_result",
-     "spec": "type tsp_result = {\n  tour : node_id list,\n  edges : edge_id list,\n  cost : real\n}",
-     "doc": "Result of exact minimum-cost Hamiltonian cycle (`exactTsp`).\n\n",
-     "page": "sig/GRAPH_EXACT.md#type-tsp_result"
-    },
-    {
-     "kind": "type",
-     "name": "fas_result",
-     "spec": "type fas_result = {\n  order : node_id list,\n  removedEdges : edge_id list,\n  removedWeight : real\n}",
-     "doc": "Result of exact minimum feedback arc set (`exactMinFas`).\n\n",
-     "page": "sig/GRAPH_EXACT.md#type-fas_result"
-    },
-    {
-     "kind": "val",
-     "name": "maxClique",
-     "spec": "val maxClique : GraphLimits.limits -> GraphCsr.view -> clique_result",
-     "doc": "`maxClique lim vw` finds a maximum-cardinality clique using Tomita MCQ/MCS branch-and-bound.\n\n**Raises** `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.\n\n**Example** `let val k4 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]}) in #size (maxClique GraphLimits.defaultLimits k4) = 4 end`\n\n",
-     "page": "sig/GRAPH_EXACT.md#val-maxclique"
-    },
-    {
-     "kind": "val",
-     "name": "exactColoring",
-     "spec": "val exactColoring : GraphLimits.limits -> GraphCsr.view -> coloring_result",
-     "doc": "`exactColoring lim vw` computes an optimal vertex coloring using DSATUR branch-and-bound and `FdSolver`.\n\n**Raises** `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.\n\n**Example** `let val c5 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 5, edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]}) in #numColors (exactColoring GraphLimits.defaultLimits c5) = 3 end`\n\n",
-     "page": "sig/GRAPH_EXACT.md#val-exactcoloring"
-    },
-    {
-     "kind": "val",
-     "name": "exactTsp",
-     "spec": "val exactTsp : GraphLimits.limits -> GraphCsr.view -> tsp_result option",
-     "doc": "`exactTsp lim vw` finds a minimum-weight Hamiltonian cycle via Held-Karp DP or subtour-cut ILP.\n\nReturns `NONE` if no Hamiltonian cycle exists across the active vertices.\n\n**Raises** `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on non-finite weights.\n\n**Example** `let val g = GraphCsr.fullView (GraphCsr.fromEdges {direction = GraphCsr.Undirected, nodeCount = 4, edges = [{src = 0, dst = 1, weight = 1.0, directed = false}, {src = 1, dst = 2, weight = 1.0, directed = false}, {src = 2, dst = 3, weight = 1.0, directed = false}, {src = 3, dst = 0, weight = 1.0, directed = false}, {src = 0, dst = 2, weight = 10.0, directed = false}]}) in case exactTsp GraphLimits.defaultLimits g of SOME r => Real.== (#cost r, 4.0) | NONE => false end`\n\n",
-     "page": "sig/GRAPH_EXACT.md#val-exacttsp"
-    },
-    {
-     "kind": "val",
-     "name": "exactMinFas",
-     "spec": "val exactMinFas : GraphLimits.limits -> GraphCsr.view -> fas_result",
-     "doc": "`exactMinFas lim vw` computes a minimum-weight feedback arc set via cycle-cut ILP over `FloatSimplex`.\n\n**Raises** `GraphError.GraphError` if `vw` has undirected edges, negative/non-finite weights, or exceeds `#exactBudget lim`.\n\n**Example** `let val g = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (1, 2), (2, 0)]}) in length (#removedEdges (exactMinFas GraphLimits.defaultLimits g)) = 1 end`\n\n",
-     "page": "sig/GRAPH_EXACT.md#val-exactminfas"
-    }
-   ]
-  },
   "GRAPH_FLOW": {
    "doc": "Maximum flow, minimum s-t cut, Stoer-Wagner global min-cut, Gomory-Hu cut\ntrees, Successive Shortest Path, and Network Simplex min-cost flow.\n\n",
    "page": "sig/GRAPH_FLOW.md",
@@ -2647,7 +2557,7 @@
    ]
   },
   "GRAPH_LIMITS": {
-   "doc": "Resource caps and solver budgets for `lib/graph`.\n\n",
+   "doc": "Resource caps and solver budgets for `lib/graph`.\n\n**Equivalents** `NetworkX` / `igraph` graph size guards; `Boost.Graph` resource bounds.\n\n",
    "page": "sig/GRAPH_LIMITS.md",
    "members": [
     {
@@ -2658,11 +2568,39 @@
      "page": "sig/GRAPH_LIMITS.md#type-limits"
     },
     {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = limits",
+     "doc": "Canonical alias for `limits` matching `<Lib>Limits.t`.\n\n",
+     "page": "sig/GRAPH_LIMITS.md#type-t"
+    },
+    {
      "kind": "val",
      "name": "defaultLimits",
      "spec": "val defaultLimits : limits",
      "doc": "Default resource limits permitting large networks while bounding runaway allocations.\n\n**Example** `#maxNodes defaultLimits > 0 andalso #maxEdges defaultLimits > 0`\n\n",
      "page": "sig/GRAPH_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Canonical default resource limits (`defaultLimits`).\n\n",
+     "page": "sig/GRAPH_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Tighter resource limits suitable for untrusted inputs or small-heap VMs.\n\n",
+     "page": "sig/GRAPH_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous resource limits for large trusted graphs.\n\n",
+     "page": "sig/GRAPH_LIMITS.md#val-unlimited"
     },
     {
      "kind": "val",
@@ -3146,58 +3084,65 @@
     }
    ]
   },
-  "GRAPH_SPARSE": {
-   "doc": "Bridges between `GraphCsr.view` graph projections and `SparseMat.f64` matrices\nfor adjacency, combinatorial and normalized Laplacians, incidence, and\nMarkov transition matrices, plus graph construction from sparse adjacency.\n\nExternal equivalents: NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,\n`normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,\nigraph `get_adjacency_sparse`.\n\n",
-   "page": "sig/GRAPH_SPARSE.md",
+  "GRAPH_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`('n, 'e) Graph.t` and `GraphCsr.t`.\n\nWhen `lib/graph` is loaded in `rune-repl`, `GraphRepl` automatically installs\ncustom pretty-printers directly over `Compiler.addPrettyPrinter` without\nrequiring `lib/pretty`. In batch programs compiled by `rune`, printer\nregistration is a zero-cost no-op.\n\n**Equivalents** `NetworkX` `G.__str__` / `nx.info`; `igraph` `summary()`;\n`Boost.Graph` `print_graph`.\n\n",
+   "page": "sig/GRAPH_REPL.md",
    "members": [
     {
-     "kind": "val",
-     "name": "adjacencyMatrix",
-     "spec": "val adjacencyMatrix : {weighted : bool, transpose : bool} -> GraphCsr.view -> SparseMat.f64",
-     "doc": "`adjacencyMatrix {weighted, transpose} vw` builds the `[n, n]` CSR adjacency matrix of `vw`.\n\nUndirected visible edges are symmetrized across `(u, v)` and `(v, u)`; directed\nedges emit `(u, v)` (or `(v, u)` when `transpose` is `true`). Parallel edges\nare summed.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge has a non-finite weight.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-adjacencymatrix"
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxNodes : int,\n  maxEdges : int,\n  showDegrees : bool,\n  showWeights : bool,\n  precision : int\n}",
+     "doc": "Formatting options controlling node/edge preview counts, degree display, and numeric precision.\n\n",
+     "page": "sig/GRAPH_REPL.md#type-print_options"
     },
     {
      "kind": "val",
-     "name": "laplacian",
-     "spec": "val laplacian : {normalized : bool, weighted : bool} -> GraphCsr.view -> SparseMat.f64",
-     "doc": "`laplacian {normalized, weighted} vw` builds the combinatorial (`D - A`) or normalized graph Laplacian.\n\nWhen `normalized` is `true`, delegates to `normalizedLaplacian {weighted} vw`.\nSelf-loops cancel in `D - A`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-laplacian"
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`maxNodes = 8`, `maxEdges = 12`, `showDegrees = true`, `showWeights = true`, `precision = 4`).\n\n",
+     "page": "sig/GRAPH_REPL.md#val-defaultoptions"
     },
     {
      "kind": "val",
-     "name": "normalizedLaplacian",
-     "spec": "val normalizedLaplacian : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
-     "doc": "`normalizedLaplacian {weighted} vw` builds the symmetric normalized Laplacian `I - D^(-1/2) A D^(-1/2)`.\n\nNon-isolated vertices have diagonal `1.0` and off-diagonal entries `-w / sqrt(d_u * d_v)`;\nisolated vertices have zero rows (Chung convention).\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-normalizedlaplacian"
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL graph print options.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-reploptions"
     },
     {
      "kind": "val",
-     "name": "randomWalkLaplacian",
-     "spec": "val randomWalkLaplacian : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
-     "doc": "`randomWalkLaplacian {weighted} vw` builds the random-walk Laplacian `I - D^(-1) A`.\n\nNon-isolated vertices have diagonal `1.0` and off-diagonal entries `-w / d_u`;\nisolated vertices have zero rows.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-randomwalklaplacian"
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-setprintoptions"
     },
     {
      "kind": "val",
-     "name": "incidenceMatrix",
-     "spec": "val incidenceMatrix : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
-     "doc": "`incidenceMatrix {weighted} vw` builds the `[n, m]` oriented node-by-edge incidence matrix of `vw`.\n\nEach visible non-loop edge `e` between `u` and `v` contributes `-s` at source `u`\nand `+s` at target `v` where `s = sqrt(w)` if `weighted` else `1.0`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-incidencematrix"
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-getprintoptions"
     },
     {
      "kind": "val",
-     "name": "transitionMatrix",
-     "spec": "val transitionMatrix : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
-     "doc": "`transitionMatrix {weighted} vw` builds the row-stochastic Markov transition matrix `D^(-1) A`.\n\nVertices with zero outgoing weight have zero rows.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-transitionmatrix"
+     "name": "prettyGraph",
+     "spec": "val prettyGraph : int -> ('n * int -> Compiler.pretty) * ('e * int -> Compiler.pretty) -> ('n, 'e) Graph.t -> Compiler.pretty",
+     "doc": "`prettyGraph depth (showNode, showEdge) g` formats `('n, 'e) Graph.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-prettygraph"
     },
     {
      "kind": "val",
-     "name": "fromSparseAdjacency",
-     "spec": "val fromSparseAdjacency : {direction : GraphCsr.direction, tol : real} -> SparseMat.f64 -> GraphCsr.t",
-     "doc": "`fromSparseAdjacency {direction, tol} mat` constructs a `GraphCsr.t` from square sparse matrix `mat`.\n\nEntries with `|v| > tol` become weighted edges. For `GraphCsr.Undirected`,\nsymmetric `(r, c)` / `(c, r)` pairs are deduplicated into one undirected edge.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `mat` is not square,\n`tol < 0.0`, or any stored entry is non-finite.\n\n",
-     "page": "sig/GRAPH_SPARSE.md#val-fromsparseadjacency"
+     "name": "prettyCsr",
+     "spec": "val prettyCsr : int -> unit -> GraphCsr.t -> Compiler.pretty",
+     "doc": "`prettyCsr depth args csr` formats `GraphCsr.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-prettycsr"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `Graph.t` and `GraphCsr.t`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-installprinters"
     }
    ]
   },
@@ -3643,7 +3588,6 @@
   "GraphDynamic": "GRAPH_DYNAMIC",
   "GraphEmbed": "GRAPH_EMBED",
   "GraphError": "GRAPH_ERROR",
-  "GraphExact": "GRAPH_EXACT",
   "GraphFlow": "GRAPH_FLOW",
   "GraphGen": "GRAPH_GEN",
   "GraphHierarchy": "GRAPH_HIERARCHY",
@@ -3653,7 +3597,7 @@
   "GraphMatch": "GRAPH_MATCH",
   "GraphPath": "GRAPH_PATH",
   "GraphPlanar": "GRAPH_PLANAR",
-  "GraphSparse": "GRAPH_SPARSE",
+  "GraphRepl": "GRAPH_REPL",
   "GraphStruct": "GRAPH_STRUCT",
   "GraphTraverse": "GRAPH_TRAVERSE"
  }

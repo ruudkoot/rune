@@ -1,10 +1,10 @@
 (* Post-training quantization (`PTQ` with MinMax, Percentile, and Entropy/KL
    calibration) and Quantization-Aware Training (`QAT` Straight-Through Estimator).
 
-   External equivalents: PyTorch torch.ao.quantization (`FakeQuantize`,
+   Equivalents: PyTorch torch.ao.quantization (`FakeQuantize`,
    `HistogramObserver`), TensorRT INT8 entropy calibration, JAX AQT.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_QUANT =
 sig
   (* Quantized integer target precision. *)

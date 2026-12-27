@@ -1,6 +1,6 @@
 # signature UNIFY
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](../README.md) &rsaquo; Logic and solvers &rsaquo; **UNIFY**
+[Logic, universal algebra, term rewriting, and unification](../README.md) &rsaquo; Logic and solvers &rsaquo; **UNIFY**
 
 |  |  |
 | --- | --- |

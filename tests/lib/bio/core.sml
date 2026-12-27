@@ -322,12 +322,58 @@ struct
         fn () => BioSeq.kmers {k = 33, canonical = true} kseq)
     end
 
+  fun testBioRepl () =
+    let
+      val () = BioLimits.validate BioLimits.default
+      val () = BioLimits.validate BioLimits.strict
+      val () = BioRepl.installPrinters ()
+      val saved = BioRepl.getPrintOptions ()
+      val () = BioRepl.setPrintOptions {ascii = true, maxSeqPreview = 6, maxItems = 4}
+      fun renderP p =
+        let val buf = ref []
+        in Compiler.prettyPrint (fn s => buf := s :: (!buf), 80) p;
+           String.concat (List.rev (!buf))
+        end
+      val s = BioSeq.fromString BioSeq.Dna "ACGTACGTACGT"
+      val reg = BioCoord.makeRegion {
+        chrom = "chr1",
+        span = BioCoord.fromZeroHalfOpen {start = i64 "0", stop = i64 "12"},
+        strand = BioCoord.Plus
+      }
+      val idx = BioInterval.build [{region = reg, data = 1}]
+      val m = BioMsa.fromRows {
+        alphabet = BioSeq.Dna,
+        rows = [{id = "s1", description = NONE, aligned = s}],
+        meta = NONE
+      }
+      val p = BioHmm.buildFromMsa {name = "demo", maxGapFrac = 0.5, pseudocount = 0.1} m
+      val nd = BioPhylo.Node {id = 0, name = SOME "tip", branchLength = SOME 0.25,
+                              support = NONE, meta = [], children = []}
+      val sStr = renderP (BioRepl.prettySeq 2 () s)
+      val rStr = renderP (BioRepl.prettyRegion 2 () reg)
+      val iStr = renderP (BioRepl.prettyIntervalIndex 2 (fn _ => Compiler.PrettyString "1") idx)
+      val pStr = renderP (BioRepl.prettyHmmProfile 2 () p)
+      val nStr = renderP (BioRepl.prettyPhyloNode 2 () nd)
+      val () = BioRepl.setPrintOptions saved
+    in
+      check ("BioError.codeToString matches kindName",
+             BioError.codeToString BioError.Format = BioError.kindName BioError.Format);
+      check ("BioRepl printers format core opaque types",
+             String.isSubstring "Seq(DNA | 12 bp | ACGTAC...)" sStr
+             andalso String.isSubstring "Region(chr1:1-12" rStr
+             andalso String.isSubstring "IntervalIndex(1 intervals" iStr
+             andalso String.isSubstring "HmmProfile(\"demo\"" pStr
+             andalso String.isSubstring "PhyloNode(\"tip\"" nStr
+             andalso #ascii (BioRepl.getPrintOptions ()) = false)
+    end
+
   val tests =
     Test.describe "bio/core"
       [Test.it "BioError" testBioError,
        Test.it "BioLimits" testBioLimits,
        Test.it "BioCoord" testBioCoord,
-       Test.it "BioSeq" testBioSeq]
+       Test.it "BioSeq" testBioSeq,
+       Test.it "BioRepl" testBioRepl]
 end
 
 structure BioCoreMain = Main (struct val name = "bio/core" val tests = BioCoreTests.tests end)

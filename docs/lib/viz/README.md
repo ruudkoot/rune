@@ -1,18 +1,23 @@
 # Visualization Primitives
 
-Shared pure-SML visualization scales, visual themes, legends, and
-heterogeneous multi-panel figure composition for plotting and graph diagrams.
+Shared pure-SML visualization scales, themes, text/halo helpers, legends,
+2D label placement, and heterogeneous multi-panel figure composition.
 
-Provides [`VizScale`](str/VizScale.md) for continuous (`Linear`, `Log10`, `LogBase`, `Symlog`,
-`Sqrt`, `Reverse`), perceptual Oklab color (`Sequential`, `Diverging`,
-`Categorical`), and size (`AreaLinear`, `RadiusLinear`, `LogSize`) scales
-with Talbot-Lin-Hanrahan (2010) Extended Wilkinson tick placement; [`VizTheme`](str/VizTheme.md)
-for shared typography, palettes, and curated presets (`publication`, `classic`,
-`minimal`, `ggplotGray`, `dark`, `tufte`, `tikz`); [`VizLegend`](str/VizLegend.md) for discrete
-swatch/shape/line legends, continuous vertical/horizontal Oklab colorbars, and
-nested bubble/node-size legends; and [`VizFigure`](str/VizFigure.md) for heterogeneous multi-panel
-figure composition (`grid`, `row`, `col`, `inset`) with extensible payloads.
-Pure native with zero external file format dependencies and Rune-only.
+Provides [`VizTheme`](str/VizTheme.md) for shared typography, palettes, and curated presets
+(`publication`, `classic`, `minimal`, `ggplotGray`, `dark`, `tufte`, `tikz`);
+[`VizText`](str/VizText.md) for shared mixed-math/prose `layoutText`, anchored `drawText`,
+stroked `haloNode` outlines, canonical `legend_pos`, and `image_options`;
+[`VizScale`](str/VizScale.md) for continuous (`Linear`, `Log10`, `LogBase`, `Symlog`, `Sqrt`,
+`Reverse`), perceptual Oklab color (`Sequential`, `Diverging`, `Categorical`,
+`Binned`), and size (`AreaLinear`, `RadiusLinear`, `LogSize`) scales with
+Talbot-Lin-Hanrahan (2010) Extended Wilkinson tick placement; [`VizLegend`](str/VizLegend.md) for
+discrete swatch/shape/line legends, continuous vertical/horizontal Oklab
+colorbars, nested bubble/node-size legends, and classified binned legends;
+[`VizFigure`](str/VizFigure.md) for heterogeneous multi-panel figure composition (`grid`, `row`,
+`col`, `inset`) with extensible payloads and supersampled rasterization; and
+[`VizLabel`](str/VizLabel.md) for deterministic `Geom2dSpatial` R-tree + simulated-annealing 2D
+collision-free label placement. Pure native with zero external file format
+dependencies and Rune-only.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -21,8 +26,10 @@ Pure native with zero external file format dependencies and Rune-only.
 | Signature |  |
 | --- | --- |
 | [`VIZ_FIGURE`](sig/VIZ_FIGURE.md) | Heterogeneous multi-panel figure layout composing any renderable panels into grids, rows, columns, insets, and titled compositions with shared coordinate viewports and extensible payloads. |
+| [`VIZ_LABEL`](sig/VIZ_LABEL.md) | Shared 2D collision-free label placement solver using `Geom2dSpatial` R-tree queries and deterministic greedy + simulated-annealing refinement. |
 | [`VIZ_LEGEND`](sig/VIZ_LEGEND.md) | Shared discrete swatch/shape/line legends, continuous Oklab colorbars, and nested bubble/node-size legends with interactive picking tags. |
 | [`VIZ_SCALE`](sig/VIZ_SCALE.md) | Continuous, logarithmic, symlog, square-root, perceptual colormap, and size scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson ticks. |
+| [`VIZ_TEXT`](sig/VIZ_TEXT.md) | Shared visualization text layout, legend positions, halos, and raster export options across `viz`, `plot`, `graphviz`, and `gis/viz`. |
 | [`VIZ_THEME`](sig/VIZ_THEME.md) | Shared base visual themes controlling typography, surface/foreground colors, colorblind-safe categorical palettes, and perceptual colormaps. |
 
 ---

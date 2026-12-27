@@ -1,6 +1,6 @@
 # structure OdfMeta
 
-[lib/odf/package](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **OdfMeta**
+[OpenDocument Format Packaging](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **OdfMeta**
 
 |  |  |
 | --- | --- |

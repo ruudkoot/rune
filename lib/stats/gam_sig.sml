@@ -2,7 +2,7 @@
    regression splines, natural cubic splines, thin-plate regression splines,
    2D tensor-product smooths, PIRLS, and GCV/UBRE/REML smoothing selection.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature GAM =
 sig
   (* Outer smoothing-parameter selection criterion. *)
@@ -66,7 +66,7 @@ sig
 
      Supports all exponential-dispersion `Glm.family` distributions and `Glm.link`
      functions with optional prior weights, offsets, parametric covariates, and
-     fixed or optimized smoothing parameters (`Optimize.lbfgsBTensor`).
+     fixed or optimized smoothing parameters (`TensorOptimize.lbfgsB`).
 
      Raises: `StatsError.Error` on non-finite/empty inputs, shape mismatch, invalid config, unsupported family, or convergence failure.
 

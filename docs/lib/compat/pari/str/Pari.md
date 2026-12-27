@@ -1,6 +1,6 @@
 # structure Pari
 
-[PARI/GP Compatibility Facade](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Pari**
+[PARI/GP Compatibility Facade](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Pari**
 
 |  |  |
 | --- | --- |

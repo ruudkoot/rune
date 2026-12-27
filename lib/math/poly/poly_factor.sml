@@ -1,7 +1,6 @@
 (* Exact univariate polynomial factorization over `Z[x]` and `Q[x]` (Hensel
    lifting + van Hoeij LLL recombination), Sturm root counting, VCA real root
-   isolation, certified complex roots (Aberth-Ehrlich + Krawczyk / Smith),
-   continued fractions, and Pade rational approximation.
+   isolation, and certified complex roots (Aberth-Ehrlich + Krawczyk / Smith).
 
    Implements: POLY_FACTOR *)
 
@@ -150,180 +149,8 @@ struct
       msort xs
     end
 
-  (* ---- Exact Integral LLL (Cohen Algorithm 2.6.7) ---- *)
-
-  (* Returns (reducedRows, exactD) where ||b_i^*||^2 = d[i+1] / d[i]. *)
   fun integralLll (rows : IntInf.int list list) : IntInf.int array array * IntInf.int array =
-    let
-      val m = List.length rows
-    in
-      if m = 0 then (Array.fromList [], Array.fromList [oneI])
-      else
-        let
-          val b = Array.fromList (List.map Array.fromList rows)
-          val ncols = Array.length (Array.sub (b, 0))
-          val d = Array.array (m + 1, oneI)
-          val lam = Array.tabulate (m, fn _ => Array.array (m, zeroI))
-
-          fun dotRow (i, j) : IntInf.int =
-            let
-              val ri = Array.sub (b, i)
-              val rj = Array.sub (b, j)
-              fun loop (c, acc) =
-                if c >= ncols then acc
-                else loop (c + 1, IntInf.+ (acc, IntInf.* (Array.sub (ri, c), Array.sub (rj, c))))
-            in
-              loop (0, zeroI)
-            end
-
-          fun initGs () =
-            let
-              fun outer i =
-                if i >= m then ()
-                else
-                  let
-                    fun inner j =
-                      if j > i then ()
-                      else
-                        let
-                          val u0 = dotRow (i, j)
-                          fun red (l, u) =
-                            if l >= j then u
-                            else
-                              let
-                                val dl = Array.sub (d, l)
-                                val dl1 = Array.sub (d, l + 1)
-                                val num = IntInf.- (IntInf.* (dl1, u),
-                                            IntInf.* (Array.sub (Array.sub (lam, i), l),
-                                                      Array.sub (Array.sub (lam, j), l)))
-                              in
-                                red (l + 1, IntInf.quot (num, dl))
-                              end
-                          val uFin = red (0, u0)
-                        in
-                          if j < i then
-                            Array.update (Array.sub (lam, i), j, uFin)
-                          else
-                            Array.update (d, i + 1, uFin);
-                          inner (j + 1)
-                        end
-                  in
-                    inner 0;
-                    outer (i + 1)
-                  end
-            in
-              Array.update (d, 0, oneI);
-              outer 0
-            end
-
-          fun redi (k, l) =
-            let
-              val dl1 = Array.sub (d, l + 1)
-              val lkl = Array.sub (Array.sub (lam, k), l)
-            in
-              if IntInf.> (IntInf.* (twoI, IntInf.abs lkl), dl1) then
-                let
-                  val q = roundDivNearest (lkl, dl1)
-                  val bk = Array.sub (b, k)
-                  val bl = Array.sub (b, l)
-                  fun subCols c =
-                    if c >= ncols then ()
-                    else
-                      (Array.update (bk, c, IntInf.- (Array.sub (bk, c), IntInf.* (q, Array.sub (bl, c))));
-                       subCols (c + 1))
-                  val lamK = Array.sub (lam, k)
-                  val lamL = Array.sub (lam, l)
-                  fun subLam i =
-                    if i >= l then ()
-                    else
-                      (Array.update (lamK, i, IntInf.- (Array.sub (lamK, i), IntInf.* (q, Array.sub (lamL, i))));
-                       subLam (i + 1))
-                in
-                  subCols 0;
-                  Array.update (lamK, l, IntInf.- (lkl, IntInf.* (q, dl1)));
-                  subLam 0
-                end
-              else ()
-            end
-
-          fun swapi k =
-            let
-              val tmpRow = Array.sub (b, k - 1)
-              val () = Array.update (b, k - 1, Array.sub (b, k))
-              val () = Array.update (b, k, tmpRow)
-              val lamKm1 = Array.sub (lam, k - 1)
-              val lamK = Array.sub (lam, k)
-              fun swapJ j =
-                if j >= k - 1 then ()
-                else
-                  let
-                    val t = Array.sub (lamKm1, j)
-                  in
-                    Array.update (lamKm1, j, Array.sub (lamK, j));
-                    Array.update (lamK, j, t);
-                    swapJ (j + 1)
-                  end
-              val () = swapJ 0
-              val tLam = Array.sub (lamK, k - 1)
-              val dk = Array.sub (d, k)
-              val dkm1 = Array.sub (d, k - 1)
-              val dkp1 = Array.sub (d, k + 1)
-              val bigB = IntInf.quot (IntInf.+ (IntInf.* (dkm1, dkp1), IntInf.* (tLam, tLam)), dk)
-              fun updateI i =
-                if i >= m then ()
-                else
-                  let
-                    val lamI = Array.sub (lam, i)
-                    val t = Array.sub (lamI, k)
-                    val likNew =
-                      IntInf.quot (IntInf.- (IntInf.* (dkp1, Array.sub (lamI, k - 1)),
-                                             IntInf.* (tLam, t)), dk)
-                    val likm1New =
-                      IntInf.quot (IntInf.+ (IntInf.* (bigB, t),
-                                             IntInf.* (tLam, likNew)), dkp1)
-                  in
-                    Array.update (lamI, k, likNew);
-                    Array.update (lamI, k - 1, likm1New);
-                    updateI (i + 1)
-                  end
-            in
-              updateI (k + 1);
-              Array.update (d, k, bigB)
-            end
-
-          val c99 = IntInf.fromInt 99
-          val c100 = IntInf.fromInt 100
-
-          fun loop (k, kMax) =
-            if k >= m then ()
-            else
-              let
-                val () = redi (k, k - 1)
-                val lhs = IntInf.* (c100,
-                            IntInf.+ (IntInf.* (Array.sub (d, k - 1), Array.sub (d, k + 1)),
-                                      IntInf.* (Array.sub (Array.sub (lam, k), k - 1),
-                                                Array.sub (Array.sub (lam, k), k - 1))))
-                val rhs = IntInf.* (c99, IntInf.* (Array.sub (d, k), Array.sub (d, k)))
-              in
-                if IntInf.< (lhs, rhs) then
-                  (swapi k;
-                   loop (Int.max (1, k - 1), kMax))
-                else
-                  let
-                    fun redRest l =
-                      if l < 0 then ()
-                      else (redi (k, l); redRest (l - 1))
-                  in
-                    redRest (k - 2);
-                    loop (k + 1, Int.max (kMax, k + 1))
-                  end
-              end
-        in
-          initGs ();
-          if m > 1 then loop (1, 1) else ();
-          (b, d)
-        end
-    end
+    ArithFn.integralLll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} rows
 
   (* ---- Root bound (Fujiwara + Graeffe) ---- *)
 
@@ -1363,16 +1190,11 @@ struct
       iso (p0, Rational.zero, Rational.one, [])
     end
 
-  fun evalIntPolyBigFloat (prec : int, p : IntPoly.t, x : BigFloat.t) : RealBall.t =
+  fun intPolyToRatList (p : IntPoly.t) : Rational.t list =
     let
-      val d = IntPoly.degree p
-      val xb = RealBall.fromBigFloat x
-      fun go (i, acc) =
-        if i < 0 then acc
-        else
-          go (i - 1, RealBall.fma prec (acc, xb, RealBall.fromIntInf (IntPoly.coeff (p, i))))
+      val cs = IntPoly.toCoeffs p
     in
-      go (d, RealBall.zero)
+      List.tabulate (Vector.length cs, fn i => Rational.fromIntInf (Vector.sub (cs, i)))
     end
 
   fun refineRealRoot (prec : int, p : IntPoly.t, lo0 : Rational.t, hi0 : Rational.t) : RealBall.t =
@@ -1380,95 +1202,16 @@ struct
     else
       let
         val wp = Int.max (prec + 40, 80)
-        val dp = IntPoly.deriv p
-        fun signAt (r : Rational.t) : int = evalIntPolySignAtRat (p, r)
-
-        fun bisect (lo : Rational.t, hi : Rational.t, sLo : int, sHi : int, iters : int)
-              : Rational.t * Rational.t =
-          let
-            val diff = Rational.- (hi, lo)
-            val widthGoal = Rational.make (oneI, IntInf.<< (oneI, Word.fromInt (prec + 6)))
-          in
-            if Rational.<= (diff, widthGoal) orelse iters <= 0 then (lo, hi)
-            else
-              let
-                val mid = Rational./ (Rational.+ (lo, hi), Rational.fromInt 2)
-                val sMid = signAt mid
-              in
-                if sMid = 0 then (mid, mid)
-                else if sMid = sLo then bisect (mid, hi, sMid, sHi, iters - 1)
-                else bisect (lo, mid, sLo, sMid, iters - 1)
-              end
-          end
-
-        val sLo0 = signAt lo0
-        val sHi0 = signAt hi0
-        val (lo1, hi1) = bisect (lo0, hi0, sLo0, sHi0, 24)
+        val bracket = RealBall.fromInterval wp
+          (BigFloat.fromRational (wp, BigFloat.ToNegInf, lo0),
+           BigFloat.fromRational (wp, BigFloat.ToPosInf, hi0))
+        val coeffs = intPolyToRatList p
+        val opts : BallCalc.root_opts = {tolBits = prec, maxIters = 128}
       in
-        if lo1 = hi1 then RealBall.fromRational prec lo1
-        else
-          let
-            val mid0 = BigFloat.fromRational (wp, BigFloat.ToNearestEven,
-                         Rational./ (Rational.+ (lo1, hi1), Rational.fromInt 2))
-            fun newton (xCur, step) =
-              if step >= 12 then xCur
-              else
-                let
-                  val fx = evalIntPolyBigFloat (wp, p, xCur)
-                  val dfx = evalIntPolyBigFloat (wp, dp, xCur)
-                in
-                  if RealBall.containsZero dfx then xCur
-                  else
-                    let
-                      val delta = RealBall.divide wp (fx, dfx)
-                      val xNext = BigFloat.sub (wp, BigFloat.ToNearestEven, xCur, RealBall.mid delta)
-                      val eps = BigFloat.from2Exp (IntInf.fromInt (~ (prec + 8)))
-                      val dMag = BigFloat.abs (BigFloat.sub (wp, BigFloat.ToNearestEven, xNext, xCur))
-                    in
-                      if BigFloat.le (dMag, eps) then xNext
-                      else newton (xNext, step + 1)
-                    end
-                end
-            val xCand = newton (mid0, 0)
-            val epsR = Rational.make (oneI, IntInf.<< (oneI, Word.fromInt (prec + 4)))
-            val candRatOpt = BigFloat.toRational xCand
-            val verifiedOpt =
-              case candRatOpt of
-                NONE => NONE
-              | SOME xR =>
-                  let
-                    val a = Rational.- (xR, epsR)
-                    val b = Rational.+ (xR, epsR)
-                  in
-                    if Rational.>= (a, lo0) andalso Rational.<= (b, hi0) then
-                      let
-                        val sa = signAt a
-                        val sb = signAt b
-                      in
-                        if sa = 0 then SOME (RealBall.fromRational prec a)
-                        else if sb = 0 then SOME (RealBall.fromRational prec b)
-                        else if sa <> sb then
-                          SOME (RealBall.fromInterval prec
-                            (BigFloat.fromRational (prec + 8, BigFloat.ToNegInf, a),
-                             BigFloat.fromRational (prec + 8, BigFloat.ToPosInf, b)))
-                        else NONE
-                      end
-                    else NONE
-                  end
-          in
-            case verifiedOpt of
-              SOME b => b
-            | NONE =>
-                let
-                  val (loF, hiF) = bisect (lo1, hi1, signAt lo1, signAt hi1, prec + 16)
-                in
-                  if loF = hiF then RealBall.fromRational prec loF
-                  else
-                    RealBall.fromInterval prec
-                      (BigFloat.fromRational (prec + 8, BigFloat.ToNegInf, loF),
-                       BigFloat.fromRational (prec + 8, BigFloat.ToPosInf, hiF))
-                end
-          end
+        case BallCalc.refinePolyRootReal prec opts (coeffs, bracket) of
+          BallCalc.UniqueRoot b => b
+        | BallCalc.Uncertified b => b
+        | BallCalc.NoRoot => RealBall.add prec (bracket, RealBall.zero)
       end
 
   fun rootsReal (prec : int) (p : RatPoly.t, rangeOpt : (Rational.t * Rational.t) option)
@@ -1496,27 +1239,55 @@ struct
               end
             else []
           else
-            rootsRealInterval prec (p, SOME (a, b))
-      | NONE => rootsRealInterval prec (p, NONE)
+            rootsRealInterval prec (p, a, b)
+      | NONE =>
+          let
+            val (ip0, _) = RatPoly.clearDenom p
+            val sqf = sqfIntPoly (IntPoly.primitivePart ip0)
+            val rawRoots =
+              List.concat (List.map (fn (g, mult) =>
+                let
+                  val rs = BallCalc.isolateRealPolyRoots prec (intPolyToRatList g)
+                in
+                  List.map (fn r => (r, mult)) rs
+                end) sqf)
+          in
+            sortRealRootPairs rawRoots
+          end
 
-  and rootsRealInterval (prec : int) (p : RatPoly.t, rangeOpt : (Rational.t * Rational.t) option)
+  and sortRealRootPairs (rawRoots : (RealBall.t * int) list) : (RealBall.t * int) list =
+    let
+      fun cmpBall ((b1, m1), (b2, m2)) =
+        case RealBall.compare (b1, b2) of
+          SOME ord => ord
+        | NONE =>
+            (case BigFloat.compare (RealBall.mid b1, RealBall.mid b2) of
+               EQUAL => Int.compare (m1, m2)
+             | ord => ord)
+      fun split [] = ([], [])
+        | split [x] = ([x], [])
+        | split (x :: y :: xs) =
+            let val (l, r) = split xs in (x :: l, y :: r) end
+      fun merge ([], ys) = ys
+        | merge (xs, []) = xs
+        | merge (x :: xs, y :: ys) =
+            case cmpBall (x, y) of
+              GREATER => y :: merge (x :: xs, ys)
+            | _ => x :: merge (xs, y :: ys)
+      fun msort [] = []
+        | msort [x] = [x]
+        | msort xs =
+            let val (l, r) = split xs in merge (msort l, msort r) end
+    in
+      msort rawRoots
+    end
+
+  and rootsRealInterval (prec : int) (p : RatPoly.t, aBound : Rational.t, bBound : Rational.t)
         : (RealBall.t * int) list =
     let
       val (ip0, _) = RatPoly.clearDenom p
       val pp = IntPoly.primitivePart ip0
       val sqf = sqfIntPoly pp
-      val (aBound, bBound) =
-        case rangeOpt of
-          SOME (a, b) => (a, b)
-        | NONE =>
-            let
-              val rb = rootsBound (Int.max (prec, 64)) p
-              val hi = BigFloat.ceil (RealBall.upper 64 rb)
-              val bInt = IntInf.+ (IntInf.max (oneI, hi), oneI)
-              val bR = Rational.fromIntInf bInt
-            in
-              (Rational.~ bR, bR)
-            end
       val width = Rational.- (bBound, aBound)
       val rawRoots =
         List.concat (List.map (fn (g, mult) =>
@@ -1552,29 +1323,8 @@ struct
           in
             endPts @ interior
           end) sqf)
-      fun cmpBall ((b1, m1), (b2, m2)) =
-        case RealBall.compare (b1, b2) of
-          SOME ord => ord
-        | NONE =>
-            (case BigFloat.compare (RealBall.mid b1, RealBall.mid b2) of
-               EQUAL => Int.compare (m1, m2)
-             | ord => ord)
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: xs) =
-            let val (l, r) = split xs in (x :: l, y :: r) end
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmpBall (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort xs =
-            let val (l, r) = split xs in merge (msort l, msort r) end
     in
-      msort rawRoots
+      sortRealRootPairs rawRoots
     end
 
   (* ---- Certified Complex Roots (Aberth-Ehrlich + Krawczyk + Smith) ---- *)
@@ -1737,7 +1487,7 @@ struct
       val d = Array.length zs
       val lc = Vector.sub (cs, d)
 
-      (* Try Krawczyk certification for root i *)
+      (* Try Krawczyk certification for root i via BallCalc.findRootComplex *)
       fun tryKrawczyk (i : int) : ComplexBall.t option =
         let
           val z0 = Array.sub (zs, i)
@@ -1750,35 +1500,16 @@ struct
               val w0 = ComplexBall.mul wp (y0, p0)
               val wAbs = BigFloat.magUpper (RealBall.mid (ComplexBall.abs 32 w0))
               val rInit = Mag.max (Mag.mul2Exp (wAbs, twoI), Mag.from2Exp (IntInf.fromInt (~ (wp - 8))))
+              val opts : BallCalc.root_opts = {tolBits = prec, maxIters = 64}
+              fun fJet p z = evalComplexPolyDeriv (p, cs, z)
               fun attempt rRad =
                 let
                   val zBall = ComplexBall.addError (z0, rRad)
-                  val (_, dpBall) = evalComplexPolyDeriv (wp, cs, zBall)
-                  val slope = ComplexBall.sub wp (ComplexBall.one, ComplexBall.mul wp (y0, dpBall))
-                  val kBall = ComplexBall.sub wp (z0, ComplexBall.sub wp (w0,
-                    ComplexBall.mul wp (slope, ComplexBall.sub wp (zBall, z0))))
                 in
-                  if ComplexBall.contains (zBall, kBall) then
-                    let
-                      val z1 = ballMidComplex kBall
-                      val (p1, dp1) = evalComplexPolyDeriv (wp, cs, z1)
-                      val finalBall =
-                        if ComplexBall.containsZero dp1 then kBall
-                        else
-                          let
-                            val y1 = ballMidComplex (ComplexBall.inv wp dp1)
-                            val w1 = ComplexBall.mul wp (y1, p1)
-                            val (_, dp2) = evalComplexPolyDeriv (wp, cs, kBall)
-                            val s2 = ComplexBall.sub wp (ComplexBall.one, ComplexBall.mul wp (y1, dp2))
-                            val k2 = ComplexBall.sub wp (z1, ComplexBall.sub wp (w1,
-                              ComplexBall.mul wp (s2, ComplexBall.sub wp (kBall, z1))))
-                          in
-                            if ComplexBall.contains (kBall, k2) then k2 else kBall
-                          end
-                    in
-                      SOME (ComplexBall.trim (ComplexBall.add prec (finalBall, ComplexBall.zero)))
-                    end
-                  else NONE
+                  case BallCalc.findRootComplex wp opts (fJet, zBall) of
+                    BallCalc.UniqueRoot b =>
+                      SOME (ComplexBall.trim (ComplexBall.add prec (b, ComplexBall.zero)))
+                  | _ => NONE
                 end
             in
               case attempt rInit of
@@ -2088,175 +1819,5 @@ struct
               let val (l, r) = split xs in merge (msort l, msort r) end
       in
         msort raw
-      end
-
-  (* ---- Continued fractions and Pade / rational approximation ---- *)
-
-  fun contFracRat (r : Rational.t) : IntInf.int list =
-    let
-      fun go (cur, acc) =
-        let
-          val a = Rational.floor cur
-          val rem = Rational.- (cur, Rational.fromIntInf a)
-        in
-          if Rational.isZero rem then List.rev (a :: acc)
-          else go (Rational.inv rem, a :: acc)
-        end
-    in
-      go (r, [])
-    end
-
-  fun contFracBall (x : RealBall.t, maxTerms : int) : IntInf.int list =
-    if not (RealBall.isFinite x) then []
-    else
-      let
-        val wp =
-          if RealBall.isExact x then
-            Int.max (BigFloat.bitLength (RealBall.mid x) + 16, 64)
-          else
-            Int.max (RealBall.relAccuracyBits x + 64, 128)
-        val loR = Option.valOf (BigFloat.toRational (RealBall.lower wp x))
-        val hiR = Option.valOf (BigFloat.toRational (RealBall.upper wp x))
-        val limit = if maxTerms <= 0 then 10000 else maxTerms
-        fun go (lo, hi, cnt, acc) =
-          if cnt >= limit then List.rev acc
-          else
-            let
-              val aLo = Rational.floor lo
-              val aHi = Rational.floor hi
-            in
-              if aLo <> aHi then List.rev acc
-              else
-                let
-                  val aRat = Rational.fromIntInf aLo
-                  val rLo = Rational.- (lo, aRat)
-                  val rHi = Rational.- (hi, aRat)
-                in
-                  if Rational.isZero rLo andalso Rational.isZero rHi then
-                    List.rev (aLo :: acc)
-                  else if Rational.<= (rLo, Rational.zero) then
-                    List.rev (aLo :: acc)
-                  else
-                    go (Rational.inv rHi, Rational.inv rLo, cnt + 1, aLo :: acc)
-                end
-            end
-      in
-        go (loR, hiR, 0, [])
-      end
-
-  fun contFracPnqn (terms : IntInf.int list, keepAll : bool) : (IntInf.int * IntInf.int) list =
-    case terms of
-      [] => []
-    | a0 :: rest =>
-        let
-          fun go ([], _, _, pCur, qCur, acc) =
-                if keepAll then List.rev acc else [(pCur, qCur)]
-            | go (a :: rs, pPrev, qPrev, pCur, qCur, acc) =
-                let
-                  val pNext = IntInf.+ (IntInf.* (a, pCur), pPrev)
-                  val qNext = IntInf.+ (IntInf.* (a, qCur), qPrev)
-                in
-                  go (rs, pCur, qCur, pNext, qNext, (pNext, qNext) :: acc)
-                end
-        in
-          go (rest, oneI, zeroI, a0, oneI, [(a0, oneI)])
-        end
-
-  fun bestAppr (x : RealBall.t, maxDenom : IntInf.int) : Rational.t =
-    if IntInf.< (maxDenom, oneI) then
-      MathError.raiseError (MathError.Domain, "PolyFactor.bestAppr", "maxDenom must be >= 1")
-    else if not (RealBall.isFinite x) then
-      MathError.raiseError (MathError.Domain, "PolyFactor.bestAppr", "input ball must be finite")
-    else
-      let
-        val r = Option.valOf (BigFloat.toRational (RealBall.mid x))
-        val cf = contFracRat r
-      in
-        case cf of
-          [] => Rational.zero
-        | a0 :: rest =>
-            let
-              fun go ([], _, _, pCur, qCur) = Rational.make (pCur, qCur)
-                | go (a :: rs, pPrev, qPrev, pCur, qCur) =
-                    let
-                      val pNext = IntInf.+ (IntInf.* (a, pCur), pPrev)
-                      val qNext = IntInf.+ (IntInf.* (a, qCur), qPrev)
-                    in
-                      if IntInf.<= (qNext, maxDenom) then
-                        go (rs, pCur, qCur, pNext, qNext)
-                      else
-                        let
-                          val m = IntInf.quot (IntInf.- (maxDenom, qPrev), qCur)
-                        in
-                          if IntInf.<= (m, zeroI) then Rational.make (pCur, qCur)
-                          else
-                            let
-                              val pSemi = IntInf.+ (pPrev, IntInf.* (m, pCur))
-                              val qSemi = IntInf.+ (qPrev, IntInf.* (m, qCur))
-                              val rConv = Rational.make (pCur, qCur)
-                              val rSemi = Rational.make (pSemi, qSemi)
-                            in
-                              if Rational.< (Rational.abs (Rational.- (r, rSemi)),
-                                             Rational.abs (Rational.- (r, rConv))) then
-                                rSemi
-                              else
-                                rConv
-                            end
-                        end
-                    end
-            in
-              go (rest, oneI, zeroI, a0, oneI)
-            end
-      end
-
-  fun bestApprPade {series : Rational.t vector, numDeg : int, denDeg : int} : RatPoly.t * RatPoly.t =
-    if numDeg < 0 orelse denDeg < 0 then
-      MathError.raiseError (MathError.Domain, "PolyFactor.bestApprPade", "degrees must be >= 0")
-    else if Vector.length series < numDeg + denDeg + 1 then
-      MathError.raiseError (MathError.Precision, "PolyFactor.bestApprPade",
-        "series length must be >= numDeg + denDeg + 1")
-    else
-      let
-        val total = numDeg + denDeg + 1
-        val sPoly = RatPoly.fromCoeffs (Vector.tabulate (total, fn i => Vector.sub (series, i)))
-      in
-        if RatPoly.isZero sPoly then (RatPoly.zero, RatPoly.one)
-        else
-          let
-            val xPow = RatPoly.fromCoeffs (Vector.tabulate (total + 1, fn i =>
-              if i = total then Rational.one else Rational.zero))
-            fun euclid (r0, r1, t0, t1) =
-              if RatPoly.degree r1 <= numDeg then (r1, t1)
-              else
-                let
-                  val (q, r2) = RatPoly.divRem (r0, r1)
-                  val t2 = RatPoly.sub (t0, RatPoly.mul (q, t1))
-                in
-                  euclid (r1, r2, t1, t2)
-                end
-            val (pRaw, qRaw) = euclid (xPow, sPoly, RatPoly.zero, RatPoly.one)
-            val g = RatPoly.gcd (pRaw, qRaw)
-            val (pRed, _) =
-              if RatPoly.degree g > 0 then RatPoly.divRem (pRaw, g) else (pRaw, RatPoly.zero)
-            val (qRed, _) =
-              if RatPoly.degree g > 0 then RatPoly.divRem (qRaw, g) else (qRaw, RatPoly.zero)
-            val q0 = RatPoly.coeff (qRed, 0)
-            val degOk = RatPoly.degree pRed <= numDeg andalso RatPoly.degree qRed <= denDeg
-            val diff = RatPoly.sub (pRed, RatPoly.mul (qRed, sPoly))
-            fun matchesSeries i =
-              if i >= total then true
-              else if not (Rational.isZero (RatPoly.coeff (diff, i))) then false
-              else matchesSeries (i + 1)
-          in
-            if Rational.isZero q0 orelse not degOk orelse not (matchesSeries 0) then
-              MathError.raiseError (MathError.Singular, "PolyFactor.bestApprPade",
-                "degenerate Pade block")
-            else
-              let
-                val invQ0 = Rational.inv q0
-              in
-                (RatPoly.scale (invQ0, pRed), RatPoly.scale (invQ0, qRed))
-              end
-          end
       end
 end

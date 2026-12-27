@@ -886,21 +886,29 @@ struct
           val bestKernel = ref kernel
           val bestLml = ref lml0
 
+          val loVec = Vector.tabulate (d, fn i =>
+            let val x = RealVector.sub (loRv, i)
+            in if Real.== (x, Real.negInf) then NONE else SOME x end)
+          val hiVec = Vector.tabulate (d, fn i =>
+            let val x = RealVector.sub (hiRv, i)
+            in if Real.== (x, Real.posInf) then NONE else SOME x end)
+
           fun tryCandidate (thInit : Tensor.f64) : unit =
             let
               val optRes =
-                SOME (Optimize.lbfgsBTensor {
+                SOME (TensorOptimize.lbfgsB {
                   objective = objFn,
                   grad = gradFn,
                   initial = thInit,
-                  lower = SOME loTen,
-                  upper = SOME hiTen,
+                  lower = loVec,
+                  upper = hiVec,
                   historySize = 10,
                   gradTol = 1.0e~6,
                   stepTol = 1.0e~12,
                   maxIter = 200
                 })
-                handle Optimize.OptimizationError _ => NONE
+                handle MathError.Error _ => NONE
+                     | TensorError.TensorError _ => NONE
                      | MlError.MlError _ => NONE
             in
               case optRes of
@@ -1230,52 +1238,24 @@ struct
 
   (* ---- Gaussian Process Classifier (GPC Laplace Approximation) ---- *)
 
-  val gh15Ref : (RealVector.vector * RealVector.vector) option ref = ref NONE
-
-  fun getGh15 () : RealVector.vector * RealVector.vector =
-    case !gh15Ref of
-      SOME p => p
-    | NONE =>
-        let
-          val m = 15
-          val jac = RealArray.array (m * m, 0.0)
-          fun fill k =
-            if k >= m - 1 then ()
-            else
-              let val v = Math.sqrt (0.5 * Real.fromInt (k + 1))
-              in
-                RealArray.update (jac, k * m + k + 1, v);
-                RealArray.update (jac, (k + 1) * m + k, v);
-                fill (k + 1)
-              end
-          val () = fill 0
-          val {values, vectors} =
-            Lapack.eigh {uplo = Lapack.Lower} (Tensor.fromRealVector ([m, m], RealArray.vector jac))
-          val nodes = Tensor.toRealVector (Tensor.contiguous values)
-          val vecRv = Tensor.toRealVector (Tensor.contiguous vectors)
-          val weights = RealVector.tabulate (m, fn k =>
-            let val v0k = RealVector.sub (vecRv, k)
-            in v0k * v0k end)
-          val res = (nodes, weights)
-        in
-          gh15Ref := SOME res;
-          res
-        end
+  val invSqrtPi : real = 1.0 / Math.sqrt Math.pi
+  val {nodes = gh15Nodes, weights = gh15RawWeights} = Integrate.gaussHermite 15
+  val gh15Weights : RealVector.vector =
+    RealVector.map (fn w => w * invSqrtPi) gh15RawWeights
 
   fun ghLogisticProb (mean : real, var : real) : real =
     if var <= 1.0e~14 then sigmoid mean
     else
       let
-        val (nodes, weights) = getGh15 ()
         val scale = Math.sqrt (2.0 * var)
-        val m = RealVector.length nodes
+        val m = RealVector.length gh15Nodes
         fun lp (i, acc) =
           if i >= m then acc
           else
             let
-              val z = mean + scale * RealVector.sub (nodes, i)
+              val z = mean + scale * RealVector.sub (gh15Nodes, i)
             in
-              lp (i + 1, acc + RealVector.sub (weights, i) * sigmoid z)
+              lp (i + 1, acc + RealVector.sub (gh15Weights, i) * sigmoid z)
             end
         val p = lp (0, 0.0)
       in

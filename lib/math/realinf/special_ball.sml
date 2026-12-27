@@ -385,9 +385,11 @@ struct
     end
 
   fun bernoulliRat (n : int) : Rational.t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "SpecialBall.bernoulliRat", "index must be non-negative")
     else if Int.> (n, maxBernoulliRatN) then
-      raise BigFloat.BudgetError ("SpecialBall.bernoulliRat: index exceeds maximum: " ^ Int.toString n)
+      MathError.raiseError (MathError.Budget, "SpecialBall.bernoulliRat",
+        "index exceeds maximum: " ^ Int.toString n)
     else if n = 0 then Rational.one
     else if n = 1 then Rational.make (IntInf.fromInt ~1, z2)
     else if Int.rem (n, 2) = 1 then Rational.zero
@@ -418,7 +420,9 @@ struct
                 in
                   case RealBall.roundInt scaled2 of
                     SOME num => Rational.make (num, den)
-                  | NONE => raise BigFloat.BudgetError "SpecialBall.bernoulliRat: insufficient precision for numerator rounding"
+                  | NONE =>
+                      MathError.raiseError (MathError.Precision, "SpecialBall.bernoulliRat",
+                        "insufficient precision for numerator rounding")
                 end
           end
       end
@@ -427,9 +431,11 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (n, 0) then raise Domain
+      if Int.< (n, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.bernoulli", "index must be non-negative")
       else if Int.> (n, maxBernoulliN) then
-        raise BigFloat.BudgetError ("SpecialBall.bernoulli: index exceeds maximum: " ^ Int.toString n)
+        MathError.raiseError (MathError.Budget, "SpecialBall.bernoulli",
+          "index exceeds maximum: " ^ Int.toString n)
       else if n = 0 then RealBall.one
       else if n = 1 then RealBall.neg (RealBall.fromMidRad (BigFloat.from2Exp (IntInf.~ z1), Mag.zero))
       else if Int.rem (n, 2) = 1 then RealBall.zero
@@ -1170,9 +1176,11 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (n, 0) then raise Domain
+      if Int.< (n, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.polygammaComplex", "order must be non-negative")
       else if Int.> (n, maxPolygammaN) then
-        raise BigFloat.BudgetError ("SpecialBall.polygammaComplex: order exceeds maximum: " ^ Int.toString n)
+        MathError.raiseError (MathError.Budget, "SpecialBall.polygammaComplex",
+          "order exceeds maximum: " ^ Int.toString n)
       else if not (ComplexBall.isFinite z) then ComplexBall.indeterminate
       else if complexContainsNonPosInt z then ComplexBall.indeterminate
       else
@@ -1243,9 +1251,11 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (n, 0) then raise Domain
+      if Int.< (n, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.polygammaReal", "order must be non-negative")
       else if Int.> (n, maxPolygammaN) then
-        raise BigFloat.BudgetError ("SpecialBall.polygammaReal: order exceeds maximum: " ^ Int.toString n)
+        MathError.raiseError (MathError.Budget, "SpecialBall.polygammaReal",
+          "order exceeds maximum: " ^ Int.toString n)
       else if not (RealBall.isFinite x) orelse ballContainsNonPosInt x then RealBall.indeterminate
       else ComplexBall.re (polygammaComplex prec (n, ComplexBall.fromRealBall x))
     end
@@ -1262,7 +1272,8 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (n, 0) then raise Domain
+      if Int.< (n, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.factorial", "n must be non-negative")
       else if Int.<= (n, 2000) then
         RealBall.add prec (RealBall.fromIntInf (factIntInf n), RealBall.zero)
       else
@@ -1345,7 +1356,8 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (k, 0) then raise Domain
+      if Int.< (k, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.binomialReal", "k must be non-negative")
       else if not (RealBall.isFinite x) then RealBall.indeterminate
       else if k = 0 then RealBall.one
       else if Int.<= (k, 2000) then
@@ -1839,7 +1851,8 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (n, 0) then raise Domain
+      if Int.< (n, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.expIntEn", "order n must be non-negative")
       else if not (ComplexBall.isFinite z) then ComplexBall.indeterminate
       else if n = 0 then
         if ComplexBall.containsZero z then ComplexBall.indeterminate
@@ -9801,7 +9814,7 @@ struct
         else bits (Int.quot (x, 2), Int.rem (x, 2) :: acc)
     in
       case bits (m, []) of
-        [] => raise Domain
+        [] => MathError.raiseError (MathError.Domain, "SpecialBall.zetaMultConvert", "index must be positive")
       | _ :: rest => (0 :: rest) @ [1]
     end
 
@@ -9812,7 +9825,8 @@ struct
         | dropLast [_] = []
         | dropLast (x :: xs) = x :: dropLast xs
     in
-      if len < 2 then raise Domain
+      if len < 2 then
+        MathError.raiseError (MathError.Domain, "SpecialBall.zetaMultConvert", "invalid evec length")
       else
         let
           val inner = List.tl (dropLast e)
@@ -9841,7 +9855,8 @@ struct
     end
 
   fun zetaMultConvert (sList : int list, formatFlag : int) : int list =
-    if Int.< (formatFlag, 0) orelse Int.> (formatFlag, 2) then raise Domain
+    if Int.< (formatFlag, 0) orelse Int.> (formatFlag, 2) then
+      MathError.raiseError (MathError.Domain, "SpecialBall.zetaMultConvert", "formatFlag must be 0, 1, or 2")
     else
       case sList of
         [] => []
@@ -9854,14 +9869,14 @@ struct
                 in
                   if Int.< (len, 2) orelse List.last sList <> 1 orelse
                      not (List.all (fn b => b = 0 orelse b = 1) sList) then
-                    raise Domain
+                    MathError.raiseError (MathError.Domain, "SpecialBall.zetaMultConvert", "invalid evec")
                   else sList
                 end
               else if x0 = 1 andalso List.null xs then
                 mToEvec 1
               else if Int.>= (x0, 2) andalso List.all (fn s => Int.>= (s, 1)) xs then
                 avecToEvec sList
-              else raise Domain
+              else MathError.raiseError (MathError.Domain, "SpecialBall.zetaMultConvert", "invalid MZV index tuple")
           in
             case formatFlag of
               0 => evec
@@ -10042,7 +10057,8 @@ struct
           let
             val avecOpt =
               if x0 = 0 then
-                (SOME (zetaMultConvert (sList, 1)) handle Domain => NONE)
+                (SOME (zetaMultConvert (sList, 1))
+                 handle MathError.Error {kind = MathError.Domain, ...} => NONE)
               else if Int.>= (x0, 2) andalso List.all (fn s => Int.>= (s, 1)) xs then
                 SOME sList
               else NONE
@@ -10056,7 +10072,8 @@ struct
                   val k = List.foldl Int.+ 0 avec
                 in
                   if Int.> (k, 1000) then
-                    raise BigFloat.BudgetError ("SpecialBall.zetaMult: weight exceeds maximum: " ^ Int.toString k)
+                    MathError.raiseError (MathError.Budget, "SpecialBall.zetaMult",
+                      "weight exceeds maximum: " ^ Int.toString k)
                   else
                     let
                       val evec = avecToEvec avec
@@ -10083,10 +10100,12 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (weight, 1) then raise Domain
+      if Int.< (weight, 1) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.zetaMultAll", "weight must be >= 1")
       else if weight = 1 then Vector.fromList []
       else if Int.> (weight, 20) then
-        raise BigFloat.BudgetError ("SpecialBall.zetaMultAll: weight exceeds maximum: " ^ Int.toString weight)
+        MathError.raiseError (MathError.Budget, "SpecialBall.zetaMultAll",
+          "weight exceeds maximum: " ^ Int.toString weight)
       else
         let
           val wp = workPrec (prec, Int.+ (weight, 24))
@@ -10676,7 +10695,9 @@ struct
     let
       val () = checkPrec prec
     in
-      if List.length sList <> List.length zList then raise Domain
+      if List.length sList <> List.length zList then
+        MathError.raiseError (MathError.DimensionMismatch, "SpecialBall.polylogMult",
+          "sList and zList must have equal length")
       else if List.null sList then ComplexBall.one
       else if not (List.all ComplexBall.isFinite zList) then ComplexBall.indeterminate
       else if List.exists ComplexBall.isZero zList then ComplexBall.zero
@@ -11497,7 +11518,8 @@ struct
       val d = List.length gammaShifts
     in
       if Int.< (derivOrder, 0) orelse d = 0 orelse not (List.all ComplexBall.isFinite gammaShifts) then
-        raise Domain
+        MathError.raiseError (MathError.Domain, "SpecialBall.gammaMellinInvInit",
+          "invalid gammaShifts or negative derivOrder")
       else
         let
           val wp = workPrec (prec, Int.* (2, derivOrder))
@@ -11660,7 +11682,8 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (kind, 0) orelse Int.> (kind, 2) then raise Domain
+      if Int.< (kind, 0) orelse Int.> (kind, 2) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.weber", "kind must be 0, 1, or 2")
       else if not (ComplexBall.isFinite tau) orelse not (RealBall.isPositive (ComplexBall.im tau)) then
         ComplexBall.indeterminate
       else
@@ -11696,7 +11719,8 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (k, 0) then raise Domain
+      if Int.< (k, 0) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.thetaNull", "derivative order k must be non-negative")
       else if not (ComplexBall.isFinite q) then ComplexBall.indeterminate
       else
         let
@@ -11795,7 +11819,8 @@ struct
     let
       val () = checkPrec prec
     in
-      if Int.< (n, 1) then raise Domain
+      if Int.< (n, 1) then
+        MathError.raiseError (MathError.Domain, "SpecialBall.rootsOf1", "order n must be >= 1")
       else if n = 1 then ComplexBall.one
       else if n = 2 then ComplexBall.neg ComplexBall.one
       else if n = 4 then ComplexBall.i

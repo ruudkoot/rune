@@ -1,6 +1,6 @@
 # signature NN_TOKENIZER
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_TOKENIZER**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_TOKENIZER**
 
 |  |  |
 | --- | --- |
@@ -19,13 +19,13 @@ structure NnTokenizer :> NN_TOKENIZER
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`NnTokenizer`](../str/NnTokenizer.md) | Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE, SentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from GGUF metadata or HuggingFace tokenizer.json. | [lib/nn/llm/nn\_tokenizer.sml](../../../../lib/nn/llm/nn_tokenizer.sml) |
+| [`NnTokenizer`](../str/NnTokenizer.md) | Pure Standard ML LLM tokenizer adapter over `lib/nlp/tokenizers` (`Tokenizer`, `BpeTokenizer`, `Tiktoken`, `TokenizerStream`), adding GGUF tokenizer metadata loading and chat-template formatting while fixing full Unicode NFKC (`Normalize.nfkc`) and HuggingFace `pre_tokenizer` / `Split` regex support. | [lib/nn/llm/nn\_tokenizer.sml](../../../../lib/nn/llm/nn_tokenizer.sml) |
 
 Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE,
 SentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from
 GGUF metadata or HuggingFace tokenizer.json.
 
-External equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
+**Equivalents** HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
 llama.cpp `llama_vocab`.
 
 ## Contents

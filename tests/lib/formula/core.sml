@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar math/stats *)
+(* libraries: test/unit calendar stats/core *)
 (* Unit tests for shared Formula library (ExcelA1 & OpenFormula dialects,
    canonical 0-based coordinates, A1<->R1C1, shift, referencedAreas,
    3 date epochs, error literals, and built-in spreadsheet functions). *)

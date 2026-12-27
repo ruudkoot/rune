@@ -34,15 +34,8 @@ sig
     | MarkerCross    (* Stroked diagonal cross marker. *)
     | MarkerNone     (* Suppresses point markers. *)
 
-  (* Legend box placement relative to the 2D plot area. *)
-  datatype legend_pos =
-      LegendAuto         (* Places legend automatically inside top-right or outside right when crowded. *)
-    | LegendTopRight     (* Inside upper-right corner of the plot panel. *)
-    | LegendTopLeft      (* Inside upper-left corner of the plot panel. *)
-    | LegendBottomRight  (* Inside lower-right corner of the plot panel. *)
-    | LegendBottomLeft   (* Inside lower-left corner of the plot panel. *)
-    | LegendOutsideRight (* Outside to the right of the plot panel in reserved margin space. *)
-    | LegendNone         (* Suppresses legend rendering even when series labels are present. *)
+  (* Legend box placement relative to the plot area, unified with `VizText.legend_pos`. *)
+  datatype legend_pos = datatype VizText.legend_pos
 
   (* ---- 2D Mathematical Function Layers (delayed adaptive sampling) ---- *)
 
@@ -1342,6 +1335,6 @@ sig
   (* `toDraw book fig` compiles `fig` and returns its pure native `Draw.scene`. *)
   val toDraw : FontBook.t -> figure -> Draw.scene
 
-  (* `toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t`. *)
-  val toImage : FontBook.t * {dpi : real} -> figure -> Image.t
+  (* `toImage (book, opts) fig` compiles `fig` and rasterizes it with `opts` via `VizFigure.toImage`. *)
+  val toImage : FontBook.t * VizText.image_options -> figure -> Image.t
 end

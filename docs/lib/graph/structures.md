@@ -22,7 +22,6 @@ the signature names and no others.
 | [`GraphDynamic`](str/GraphDynamic.md) | :> | [`GRAPH_DYNAMIC`](sig/GRAPH_DYNAMIC.md) |  |  | [lib/graph/graph\_dynamic.sml](../../../lib/graph/graph_dynamic.sml) |
 | [`GraphEmbed`](str/GraphEmbed.md) | :> | [`GRAPH_EMBED`](sig/GRAPH_EMBED.md) |  |  | [lib/graph/graph\_embed.sml](../../../lib/graph/graph_embed.sml) |
 | [`GraphError`](str/GraphError.md) | :> | [`GRAPH_ERROR`](sig/GRAPH_ERROR.md) |  |  | [lib/graph/graph\_error.sml](../../../lib/graph/graph_error.sml) |
-| [`GraphExact`](str/GraphExact.md) | :> | [`GRAPH_EXACT`](sig/GRAPH_EXACT.md) |  |  | [lib/graph/graph\_exact.sml](../../../lib/graph/graph_exact.sml) |
 | [`GraphFlow`](str/GraphFlow.md) | :> | [`GRAPH_FLOW`](sig/GRAPH_FLOW.md) |  |  | [lib/graph/graph\_flow.sml](../../../lib/graph/graph_flow.sml) |
 | [`GraphGen`](str/GraphGen.md) | :> | [`GRAPH_GEN`](sig/GRAPH_GEN.md) |  |  | [lib/graph/graph\_gen.sml](../../../lib/graph/graph_gen.sml) |
 | [`GraphHierarchy`](str/GraphHierarchy.md) | :> | [`GRAPH_HIERARCHY`](sig/GRAPH_HIERARCHY.md) |  |  | [lib/graph/graph\_hierarchy.sml](../../../lib/graph/graph_hierarchy.sml) |
@@ -32,7 +31,7 @@ the signature names and no others.
 | [`GraphMatch`](str/GraphMatch.md) | :> | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) |  |  | [lib/graph/graph\_match.sml](../../../lib/graph/graph_match.sml) |
 | [`GraphPath`](str/GraphPath.md) | :> | [`GRAPH_PATH`](sig/GRAPH_PATH.md) |  |  | [lib/graph/graph\_path.sml](../../../lib/graph/graph_path.sml) |
 | [`GraphPlanar`](str/GraphPlanar.md) | :> | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) |  |  | [lib/graph/graph\_planar.sml](../../../lib/graph/graph_planar.sml) |
-| [`GraphSparse`](str/GraphSparse.md) | :> | [`GRAPH_SPARSE`](sig/GRAPH_SPARSE.md) |  |  | [lib/graph/graph\_sparse.sml](../../../lib/graph/graph_sparse.sml) |
+| [`GraphRepl`](str/GraphRepl.md) | :> | [`GRAPH_REPL`](sig/GRAPH_REPL.md) |  |  | [lib/graph/graph\_repl.sml](../../../lib/graph/graph_repl.sml) |
 | [`GraphStruct`](str/GraphStruct.md) | :> | [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) |  |  | [lib/graph/graph\_struct.sml](../../../lib/graph/graph_struct.sml) |
 | [`GraphTraverse`](str/GraphTraverse.md) | :> | [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) |  |  | [lib/graph/graph\_traverse.sml](../../../lib/graph/graph_traverse.sml) |
 

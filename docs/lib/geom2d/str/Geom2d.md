@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Geom2d : GEOM2D
+structure Geom2d :> GEOM2D
 ```
 
 ## Members

@@ -1,4 +1,4 @@
-# lib/svg/draw
+# SVG Drawing and Rasterization
 
 Bidirectional SVG 1.1 / SVG 2 \<-\> `Draw.scene` bridge and pure-SML SVG
 software rasterizer ([`SvgDraw`](str/SvgDraw.md)), split out of `lib/svg` so core SVG DOM,

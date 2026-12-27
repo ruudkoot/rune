@@ -1,11 +1,10 @@
 (* Pure native 2D and 3D mathematical and statistical plotting library
-   (docs/plans/lib/plot.md, M12-M14; PlotCalendar bridge docs/plans/lib/calendar.md, M10;
-   unified onto lib/viz in docs/plans/lib/graphviz.md, M10). *)
-requires collections random color geom2d geom3d math/float math/stats font image draw viz calendar end
+   (docs/plans/lib/plot.md, M12-M14; unified onto lib/viz in
+   docs/plans/lib/graphviz.md, M10 and docs/plans/lib/lib-refactor4.md, D7 & D11). *)
+requires collections random color geom2d geom3d math/float stats/core font image draw viz end
 exports (structure PlotTheme, signature PLOT_THEME,
          structure Plot, signature PLOT,
-         structure PlotStat, signature PLOT_STAT,
-         structure PlotCalendar, signature PLOT_CALENDAR)
+         structure PlotStat, signature PLOT_STAT)
 annotate "demand" in
   plot_theme_sig.sml
   plot_theme.sml
@@ -17,6 +16,4 @@ annotate "demand" in
   plot.sml
   plot_stat_sig.sml
   plot_stat.sml
-  plot_calendar_sig.sml
-  plot_calendar.sml
 end

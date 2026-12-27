@@ -1,6 +1,6 @@
 # signature BNF
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BNF**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **BNF**
 
 |  |  |
 | --- | --- |

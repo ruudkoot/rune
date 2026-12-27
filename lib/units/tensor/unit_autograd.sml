@@ -287,6 +287,25 @@ struct
 
   (* ---- Second-Order Hyper-Dual Quantities ---- *)
 
+  fun hyperConst (q : Quantity.t) : hyper_qty =
+    {hyper = Dual.hyperConst (Quantity.value q), primalUnit = Quantity.unit q, seed1Unit = NONE, seed2Unit = NONE}
+
+  fun hyperScale (k : real, h : hyper_qty) : hyper_qty =
+    {
+      hyper = Dual.hyperScale (k, #hyper h),
+      primalUnit = #primalUnit h,
+      seed1Unit = #seed1Unit h,
+      seed2Unit = #seed2Unit h
+    }
+
+  fun hyperNeg (h : hyper_qty) : hyper_qty =
+    {
+      hyper = Dual.hyperNeg (#hyper h),
+      primalUnit = #primalUnit h,
+      seed1Unit = #seed1Unit h,
+      seed2Unit = #seed2Unit h
+    }
+
   fun alignHyperSeeds (opName : string, a : hyper_qty, b : hyper_qty)
       : Unit.t option * Unit.t option * Dual.hyper =
     let
@@ -375,6 +394,94 @@ struct
       }
     end
 
+  fun hyperSqrt (h : hyper_qty) : hyper_qty =
+    let
+      val hr = #hyper h
+      val x = Dual.hyperPrimal hr
+    in
+      if x < 0.0 then
+        UnitError.fail (UnitError.InvalidArgument,
+          "Square root of negative quantity in UnitAutograd.hyperSqrt")
+      else
+        let
+          val u' = Unit.powRat (#primalUnit h, Rational.make (1, 2))
+          val h' =
+            if Real.== (x, 0.0)
+               andalso Real.== (Dual.hyperD1 hr, 0.0)
+               andalso Real.== (Dual.hyperD2 hr, 0.0)
+               andalso Real.== (Dual.hyperD12 hr, 0.0)
+            then Dual.hyperConst 0.0
+            else Dual.hyperSqrt hr
+        in
+          {
+            hyper = h',
+            primalUnit = u',
+            seed1Unit = #seed1Unit h,
+            seed2Unit = #seed2Unit h
+          }
+        end
+    end
+
+  fun hyperSin (h : hyper_qty) : hyper_qty =
+    let
+      val () = ensureAngleOrPlain ("UnitAutograd.hyperSin", Unit.dimension (#primalUnit h))
+      val s = linearScaleFactor ("UnitAutograd.hyperSin", #primalUnit h, radUnit)
+      val hRad = if Real.== (s, 1.0) then #hyper h else Dual.hyperScale (s, #hyper h)
+    in
+      {
+        hyper = Dual.hyperSin hRad,
+        primalUnit = Unit.dimensionless,
+        seed1Unit = #seed1Unit h,
+        seed2Unit = #seed2Unit h
+      }
+    end
+
+  fun hyperCos (h : hyper_qty) : hyper_qty =
+    let
+      val () = ensureAngleOrPlain ("UnitAutograd.hyperCos", Unit.dimension (#primalUnit h))
+      val s = linearScaleFactor ("UnitAutograd.hyperCos", #primalUnit h, radUnit)
+      val hRad = if Real.== (s, 1.0) then #hyper h else Dual.hyperScale (s, #hyper h)
+    in
+      {
+        hyper = Dual.hyperCos hRad,
+        primalUnit = Unit.dimensionless,
+        seed1Unit = #seed1Unit h,
+        seed2Unit = #seed2Unit h
+      }
+    end
+
+  fun hyperExp (h : hyper_qty) : hyper_qty =
+    let
+      val () = ensurePlainDimensionless ("UnitAutograd.hyperExp", Unit.dimension (#primalUnit h))
+      val s = linearScaleFactor ("UnitAutograd.hyperExp", #primalUnit h, Unit.dimensionless)
+      val h1 = if Real.== (s, 1.0) then #hyper h else Dual.hyperScale (s, #hyper h)
+    in
+      {
+        hyper = Dual.hyperExp h1,
+        primalUnit = Unit.dimensionless,
+        seed1Unit = #seed1Unit h,
+        seed2Unit = #seed2Unit h
+      }
+    end
+
+  fun hyperLn (h : hyper_qty) : hyper_qty =
+    let
+      val () = ensurePlainDimensionless ("UnitAutograd.hyperLn", Unit.dimension (#primalUnit h))
+      val s = linearScaleFactor ("UnitAutograd.hyperLn", #primalUnit h, Unit.dimensionless)
+      val h1 = if Real.== (s, 1.0) then #hyper h else Dual.hyperScale (s, #hyper h)
+    in
+      if Dual.hyperPrimal h1 <= 0.0 then
+        UnitError.fail (UnitError.InvalidArgument,
+          "UnitAutograd.hyperLn requires strictly positive operand")
+      else
+        {
+          hyper = Dual.hyperLn h1,
+          primalUnit = Unit.dimensionless,
+          seed1Unit = #seed1Unit h,
+          seed2Unit = #seed2Unit h
+        }
+    end
+
   fun hyperDiff2 (f : hyper_qty * hyper_qty -> hyper_qty) (x : Quantity.t, y : Quantity.t)
       : {value : Quantity.t, dfDx : Quantity.t, dfDy : Quantity.t, d2fDxDy : Quantity.t} =
     let
@@ -412,7 +519,7 @@ struct
       }
     end
 
-  (* ---- Reverse-Mode Traced Unit Tensors (`Autograd.tape`) ---- *)
+  (* ---- Reverse-Mode Traced Unit Tensors ---- *)
 
   fun varFromTensor (tape : Autograd.tape) (ut : UnitTensor.f64) : var_qty =
     {var = Autograd.variable tape (UnitTensor.values ut), unit = UnitTensor.unit ut}
@@ -451,12 +558,12 @@ struct
   fun varSum (v : var_qty) : var_qty =
     {var = Autograd.sum {axes = NONE, keepdims = false} (#var v), unit = #unit v}
 
-  fun gradTensor (f : Autograd.tape -> var_qty -> var_qty) (x : UnitTensor.f64)
+  fun gradTensor (f : var_qty -> var_qty) (x : UnitTensor.f64)
       : {loss : Quantity.t, grad : UnitTensor.f64} =
     Autograd.withTape (fn tape =>
       let
         val xVar = varFromTensor tape x
-        val lossVar = f tape xVar
+        val lossVar = f xVar
         val lossTensor = Autograd.primal (#var lossVar)
         val () =
           if Tensor.size lossTensor <> 1 then

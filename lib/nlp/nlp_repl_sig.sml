@@ -1,13 +1,34 @@
-(* Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`
-   hooks for `NlpDoc.t`, `Tokenizer.encoding`, and `NlpParse.tree`, plus
-   Wadler-Lindig formatters for `NlpEval.classification_report`, activated upon
-   `rune-repl --library nlp` or `:load nlp`.
+(* Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for
+   `NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for
+   `NlpEval.classification_report`, activated upon `rune-repl --library nlp`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
-   See also: `NLP_DOC`, `TOKENIZER`, `NLP_PARSE`, `NLP_EVAL`, `Pretty`, `Compiler` *)
+   Equivalents: spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML
+   `PolyML.addPrettyPrinter`; `PrettyRepl`.
+
+   See also: `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `PrettyRepl`, `Pretty`, `Compiler` *)
 signature NLP_REPL =
 sig
+  (* Display options controlling token truncation, ASCII vs UTF-8 glyphs, and byte spans. *)
+  type print_options = {
+    maxTokens : int, (* Maximum tokens or entries displayed in REPL pretty output (`default: 24`). *)
+    ascii : bool,    (* When `true`, render 7-bit ASCII formatting instead of UTF-8 symbols (`default: false`). *)
+    showSpans : bool (* When `true`, show byte spans on formatted tokens and entities (`default: true`). *)
+  }
+
+  (* Default NLP REPL print options (`maxTokens = 24`, `ascii = false`, `showSpans = true`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL NLP print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` and legacy toggle refs to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the current synchronized REPL print options. *)
+  val getPrintOptions : unit -> print_options
+
   (* Maximum tokens or entries displayed in REPL pretty output (default `24`). *)
   val maxTokens : int ref
 
@@ -22,11 +43,6 @@ sig
      Example: `String.isSubstring "Doc:" (Pretty.render 80 (NlpRepl.prettyDoc (NlpSegment.segmentDoc NONE "Hello.")))` *)
   val prettyDoc : NlpDoc.t -> unit Pretty.doc
 
-  (* `prettyEncoding enc` formats `enc` as a `unit Pretty.doc` using `!ascii` and `!maxTokens`.
-
-     Example: `let val tok = Tokenizer.fromParts NlpLimits.strict {normalizer = NONE, preTokenizer = SOME Tokenizer.PreWhitespace, model = Tokenizer.ModelWordLevel {vocab = [("a", 0), ("<unk>", 1)], unkToken = "<unk>"}, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE} val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) "a" in String.isSubstring "Encoding:" (Pretty.render 80 (NlpRepl.prettyEncoding enc)) end` *)
-  val prettyEncoding : Tokenizer.encoding -> unit Pretty.doc
-
   (* `prettyParseTree tree` formats constituency `tree` as a `unit Pretty.doc` using `!ascii`.
 
      Example: `String.isSubstring "NP" (Pretty.render 80 (NlpRepl.prettyParseTree (NlpParse.Node ("NP", [NlpParse.Leaf ("NN", "dog")]))))` *)
@@ -37,8 +53,7 @@ sig
      Example: `String.isSubstring "Eval:" (Pretty.render 80 (NlpRepl.prettyEval (NlpEval.classificationMetrics {gold = ["A", "B"], pred = ["A", "B"]})))` *)
   val prettyEval : NlpEval.classification_report -> unit Pretty.doc
 
-  (* `installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for `NlpDoc.t`,
-     `Tokenizer.encoding`, and `NlpParse.tree`.
+  (* `installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for `NlpDoc.t` and `NlpParse.tree`.
 
      In batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.
 
