@@ -85,7 +85,11 @@ keep these invariants:
   Basis Library suite run. Bump `rbcVersion` in
   `src/isa/stack.sml` if the file layout changes; a change to the
   instructions or the primitives changes the fingerprint of the instruction
-  set by itself, which the `.rbc` and images carry.
+  set by itself, which the `.rbc` and images carry. The number of primitives
+  and the offsets of the VM's fields are part of the key of the layout that
+  native code is made for: after adding a primitive or a field, and after a
+  merge that brings one, run `make templates` as well as `make isa`, or the
+  VM refuses every program of `rune --native` (the test `native/templates`).
 * **A unit's basis and its Mid** are written, read, compared and fingerprinted
   by codecs generated from one description, `tools/codecs/compiler.sml`
   (`docs/units.md`, *Codecs*): a field added to a type it describes -- a
@@ -612,6 +616,11 @@ keep these invariants:
   (`make test-lib`), while `make test-lib-hosts`, the host builds, and `make
   check-cross` leave them out; `lib/net/addr`, nested in `lib/net`, stays
   portable to all six SML hosts and is in `tests/runner/libhosts.sml`.
+  The same Rune-only rule applies to the libraries of `lib/concurrent`
+  (`lock`, `channel`, `task`, `sync`, `scope`, `actor`, `polyml` and `stm`)
+  and their examples under `examples/concurrent/`, which are over `Fiber` and
+  `Atomic`, structures that no host has: `make test-lib-hosts`, the host
+  builds and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/scheme` and rscheme
   (`rscheme.build`, `src/rscheme`) (docs/plans/language/scheme.md, D17): Rune
   alone builds and tests them (`make test-rscheme`), while `make test-lib-hosts`,
@@ -626,6 +635,22 @@ keep these invariants:
   this extraction exception does not authorize workarounds in other
   libraries. Keep compiler adaptations documented and covered by the
   compiler's cross-host/bootstrap checks.
+* **The libraries of `lib/concurrent`** hold wherever a fiber's turn ends, and on
+  several workers. What fibers share is guarded by a `Lock`, taken after
+  `Lock.mask` and let go before any wait, or is one cell of `Atomic`; what is
+  read without the lock on the way to it is a hint, and is read again under it;
+  and a fiber waits through `Line.park`, `Line.parkUntil` or, where it has to
+  know what it was given though an exception came, `Line.hold`. Nothing that may
+  raise an exception runs under a lock: no function of the program, and no array
+  of a size that it chooses. In a function that foreign code has called back a
+  wait raises `Fail`, that for a lock too, and an operation has done nothing
+  then and holds nothing (`tests/lib/concurrent/sync/called.sml`). A suite of
+  theirs (`tests/lib/concurrent`) states what holds in every order:
+  `concurrent/PART/NAME` runs it at the slices, engines, collections and
+  backends of `tests/runner/concurrent.sml`, beside `lib/concurrent/...`,
+  which runs it once. A lock, a second look or a mask that is added gets a row
+  of `tests/concurrency/mutants.tsv` (the tier `library`), and an operation its
+  limit in `tests/perf/operations/operations.tsv`.
 * A `Law:` of lib/basis is Standard ML that runedoc elaborates and `make
   test-laws` runs at every structure that implements its signature, with its
   variables drawn by lib/test/property/basis, the arbitraries of the Basis

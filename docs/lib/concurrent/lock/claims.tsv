@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+LINE	signature			extension	declared	lib/concurrent/lock/line_sig.sml
+LOCK	signature			extension	declared	lib/concurrent/lock/lock_sig.sml
+Line	structure	LINE		extension	claimed	lib/concurrent/lock/line.sml
+Lock	structure	LOCK		extension	claimed	lib/concurrent/lock/lock.sml

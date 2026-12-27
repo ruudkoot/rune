@@ -112,24 +112,28 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M8, M10 to M13 and the first part of
-M14 have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but
-D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were
-accepted on 27 December. One question waits for G1: what fibers do that wait for each other's suspensions in a ring
-(M10). What landed, and where it differs from what is planned here, stands at the end of a milestone's section, under
-**Done**.
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13, M21 and the first part of M14
+have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
+and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were accepted
+on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults of
+master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
+budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*), which a roadmap after this one is to
+balance again. The owner answered G1's questions as well: the build with fibers is the default build (D2), and fibers
+that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asks
+nothing more, and is passed once M23 has landed with its figures within the standing gate. What landed, and where it
+differs from what is planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
-| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7, M8 and M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
+| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7 to M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | M11, M12, M13 and the first part of M14 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
-| L, libraries and examples | M21, M22 | | not started; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
+| L, libraries and examples | M21, M22 | | M21 done 2026-12-27; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
 What exists outside the tree, on the machine the roadmap was written on (*Measuring*, where the raw data is): the
 prototypes as patches against `f97c003e3`, the standalone prototypes and models, the raw results of eleven
@@ -9077,6 +9081,11 @@ platform.
 **Decided (owner, 2026-12-25).** B, as recommended: by the standing gate, asked at G1 and at G2 for each platform. A
 build without fibers raises at a spawn, as this section says.
 
+**Decided for G1 (owner, 2026-12-27).** The build with fibers is the default build: `bin/runevm` is the one with
+fibers wherever they are to be had, on 64-bit Linux, on Windows and on AArch64, and what rhc and the other compilers of
+the tree run on is that one too. The builds that have none, for 32 bits, for the big-endian PowerPC and of the stack
+VM, stay as they are. G2 asks again for what workers add.
+
 #### D3. Which engines
 
 Rune has four engines: the stack interpreter, the register interpreter, the JIT's two tiers, and the native code
@@ -12590,6 +12599,11 @@ generated cases, `UPDATE`'s order in C and in compiled code, and `contag` stays 
 (c). Optimised rhc making suspensions so few that neither cost matters. D34 going beyond form (0): a young suspension is
 then private, and the claim is needed only at a publish. Lands in M10 (one worker) and M17 (workers).
 
+**Decided (owner, 2026-12-27), for a ring.** Where fibers wait for each other's suspensions in a ring, `Loop` is raised
+as soon as the ring closes, in the fiber whose force would close it. GHC raises `NonTermination` where a full
+collection finds the blocked threads out of reach: not before one comes, and never where a live thread holds one of
+the suspensions `[run]` (GHC 9.4.7; `impl/G1/ghc-ring` of the drafts).
+
 **Decided (owner, 2026-12-25).** A with rule (a), as recommended. That settles the design. Whether a build that pays the
 claim becomes `runevm` for lazy programs is still asked at G2, on the cycles of M17's own build (D2, D68).
 
@@ -13917,6 +13931,12 @@ decision leaves it open: what another section proposes for it is a proposal. *Ru
 rule allows. Lands in M21.
 
 **Decided (owner, 2026-12-25).** A, as recommended.
+
+**Settled (owner, 2026-12-27): `par (f, g)` waits for both halves.** Where `f` raises, `g` is not stopped: `par` waits
+until `g` is over and raises `f`'s exception then, and where both raise, `f`'s. So what is raised is the same in
+whatever order the two run, and nothing that `par` began outlives it; the price is that an exception of `f` comes only
+once `g` has ended, and never where `g` never ends. Not taken: interrupting `g`, which is what a `Scope` does, and
+raising at once while `g` runs on, which is what E6's did. The library's documentation is to say so plainly (M21).
 
 #### D60. The example programs and the parallel benchmark suite
 
@@ -15730,6 +15750,37 @@ and the suite's fiber programs are the second, below.
   `lib/basis/runeexit.sml`, `lib/basis/posix_process.sml`; `tests/runner/oracles.sml`, `tests/perf/`;
   `docs/runtime.md`, `docs/language.md`; with D3's B, `runtime/stack/interp_cases.h` and `src/isa/stack.sml`.
 
+**Done** (2026-12-27, `13cbcb9ef0` to `d162103790`).
+- *Two triggers,* as planned. By default a monitor thread, which the first spawn starts, asks for a turn every 10 ms
+  through the word that an interrupt uses, and compiled code has nothing more than before. Under `runevm --slice=N`
+  the poll also compares the count of instructions; the interpreter's loop is compiled a second time for that, since
+  one more comparison in the one loop cost 1.2%. `--quantum=N` sets the clock's.
+- *One schedule on every engine:* the oracle `jit` holds every one of its modes, `odd`, `optodd`, `stress`, `deopt` and
+  `profile` among them, to the interpreter's output, counts and number of switches at slices of 2, 3, 7, 50, 1,000 and
+  100,000 instructions. The thirteen programs pass at each of them, with the collector's stress and under the JIT.
+- *The results' window:* 0 wrong of 7,200 checks. The mutant that also preempts at `RET` is wrong in 3,433 to 3,666,
+  the one that switches at a hand-back in about 885 (the prototype: 6,066 and 2).
+- *Interrupts:* pending and mask are a fiber's. An interrupt ends a wait at one place, `fiber_cut`; what is asked of a
+  worker at a poll is decided at one place, `fiber_asked`. What `errno` was comes back with the fiber.
+- *The ends:* `exit` runs its actions once, by the fiber that asked first; the others wait for the end. A fork's child
+  has the calling fiber alone, by the system's fork and by the emulated one. `save` with other fibers is refused. An
+  image keeps what a fiber owns beside its stack, and one that somebody wrote over is refused.
+- *The gate,* with the mode off, machine instructions against the base: medians of twenty-one strict programs 0.996
+  interpreted, 1.0001 at tier 1, 1.0003 at tier 2 and 1.0000 in native code; the compiler 0.995, 0.993, 0.992 and 0.987.
+  A program costs 8 bytecode instructions, 64 bytes and 4 objects more, since its end is run once `[counted]`.
+- *The mode's own cost,* no slice reached: 1.012 interpreted, 1.023 at tier 1, 1.030 at tier 2 and 1.026 under
+  `--jit=opt` in the median of ten programs, at worst 1.054; the compiler compiling itself 1.028, 1.019 and 1.025, tier 2
+  not measured `[counted]`. The prototype's 1.0038 for the interpreter was not reproduced, and why is not known.
+  Only a run that asks for the mode pays this.
+- *A request from the monitor* costs about 400 instructions with free cores and 700 on one: 0.0025% of a program at the
+  default quantum `[counted]`.
+- *Found on the way and mended:* `Runtime.restore` under the JIT left the return barrier of the world it replaced
+  (master's); a turn that looked at what is outside lost `errno`; every program that named `Fiber` loaded `TextIO`,
+  `Real` and `IntInf`.
+- *Not mended,* as planned: a callback that polls ends without its result in debug mode (`debug-callback`).
+- *Seldom run:* outside the REPL's tests the loop that ships, the one without the count, runs fibers in five tests
+  alone. The others use the loop compiled for slices.
+
 ### M10. Thunks claimed and waited for; lazy programs on fibers (F; M, about 500 lines [estimate], the prototype is +190 -15 in 10 files; after M7, before M9)
 
 * **What:**
@@ -15848,9 +15899,20 @@ and the suite's fiber programs are the second, below.
 - *Found on the way and mended:* the driver could enter compiled code again at the instruction it had just left to the
   interpreter, for ever; one that waited could overwrite the owner's name while a cycle marked, and the owner was
   lost.
-- *Left, for the owner:* fibers that wait for each other's suspensions in a ring are a deadlock, told as such where no
-  other fiber runs, and hang where another does. Following owner to awaited suspension to owner at each wait would
-  raise `Loop` there with no new field.
+- *Fibers that wait for each other's suspensions in a ring* were a deadlock, told as such where no other fiber ran, and
+  hung where another did. Since 27 December (the owner's word, D41) a fiber that is about to wait follows the owner of
+  the suspension to what that one waits for, and so on, and raises `Loop` where that leads back to itself (`circle`,
+  `runtime/fiber.c`). The others of the ring raise it by rule (a), or get their values where a handler inside the
+  suspension takes it. The walk alone made n fibers that join one line cost n * n / 2 steps: 2.6 thousand million
+  instructions for 20,000 of them, against 0.21 without it. A byte in the fiber that says whether anybody has waited for
+  it skips the walk where no ring can close, and the line costs what it did `[counted]`. In lazy ML, whose suspensions
+  run again when they are forced from inside, the one that would close a ring runs again, as the same forces in one
+  fiber do. A ring with a channel's or a lock's wait in it is not seen. Tests `tests/fibers/rings.sml` and
+  `lazyrings.sml`; four mutants. With several workers the walk is M17's to put right.
+- *Found and mended with it:* a suspension of lazy ML's that one fiber evaluated and another waited for, forced by a third
+  inside a callback from C, or after a collection had freed the evaluator, ended the program with "bad function index":
+  the word that names its code still named the fiber that waited (`tests/fibers/lazyagain.sml`). It was in this branch
+  since M10, never on master.
 
 ### M11. The I/O backend interface and a primitive that parks; epoll, the blocking pool, timers (I; XL, about 3,000 lines [estimate], no prototype in Rune; after M7 and M8)
 
@@ -15956,11 +16018,11 @@ and the suite's fiber programs are the second, below.
   the most, 1.016), `logic` at tier 2 (1.011), two in native code (1.014 at most) `[counted]`. The interpreter's
   median was 0.997 before the merge. The step is M10's: `word_bits` and `hash_mod` run 1.4% more instructions on its
   tree than on M8's, and on this milestone's the same as on M8's `[counted]`. Neither has a suspension or a fiber, so
-  it is what the C compiler makes of the loop with M10's `ENTER` in it `[inferred]`; it is to be looked at when M9,
-  which changes the loop again, is merged. The counts that moved are those that M14's first part moved, and the
-  compiler's, by 7.0 million instructions of 3.77 thousand million, 29 KB and 608 objects, for the new entries of its
-  tables. What the compiler writes of its own sources is two bytes longer: 22 calls of primitives that may wait now
-  have the two instructions, and nothing else differs but the fingerprint.
+  it is what the C compiler makes of the loop with M10's `ENTER` in it `[inferred]`. Since M9, which changed the loop
+  again, was merged the median is 0.996 and none of the four is over 1% `[counted]`. The counts that moved are those
+  that M14's first part moved, and the compiler's, by 7.0 million instructions of 3.77 thousand million, 29 KB and 608
+  objects, for the new entries of its tables. What the compiler writes of its own sources is two bytes longer: 22
+  calls of primitives that may wait now have the two instructions, and nothing else differs but the fingerprint.
 - *Found on the way and mended:* an interrupt that arrived between two primitives was lost where the worker then
   slept; a fiber of a fork's child could take a value given to a wait of its parent's for its operation's result;
   before Linux 6.5 a pipe cannot be tried without waiting by `preadv2`; the wrong end of a pipe says `EBADF` on
@@ -15969,7 +16031,7 @@ and the suite's fiber programs are the second, below.
 - *The closing suites* on `5ae7eadee1`: the register VM 3,589, the JIT and native code 5,424, AddressSanitizer 2,884,
   the heap's checker 6,624, the collections' stress 4,429, ThreadSanitizer 1,353, Windows 3,670, the Basis 572, none
   failed but `tags/register`, by the runner's own fault (*Appendix: defects*, `tags-directory`), which passed alone.
-  The 32-bit and big-endian machines and AArch64 were still running when this was written.
+  The 32-bit and big-endian machines and AArch64, on 27 December: 5,912, none failed.
 
 ### M12. The io_uring backend (I; L, about 1,200 lines [estimate], no prototype in Rune; after M11)
 
@@ -16625,7 +16687,7 @@ workers are M15's, all alike. What follows is kept for that day.
   program ends with "deadlock: no fiber can run" in 37 of 4,000 runs at two workers and 21 of 4,000 at four, and in
   0 of 8,000 with the two stores made exchanges `[counted]` (E11, `results/E11/b/sb/sb.tsv`).
 * **Rests on:** D58, D59, with D50. The order of cuts is D58's: transactions first, then the shim's asynchronous parts.
-  What `par (f, g)` does with `g` when `f` raises is not settled (D59). A library over the extension is Rune's alone and
+  `par (f, g)` waits for `g` when `f` raises (D59, settled on 2026-12-27). A library over the extension is Rune's alone and
   stays out of the hosts' runs, by the owner's rule of 2026-12-20 (`AGENTS.md`, *Build and verification*).
 * **Gate:** the libraries are not under the standing gate. Their own gate is D58's budgets, in machine instructions
   under the JIT against the same in C behind a primitive call `[counted, one worker]` (E6): channel 1.8 as measured
@@ -16654,6 +16716,38 @@ workers are M15's, all alike. What follows is kept for that day.
   - the two modules named `Mutex` are told apart.
 * **Touches:** new libraries under `lib/` (the prototype's proposal is `lib/concurrent/`), new suites under
   `tests/lib/`, `tests/lib/deviations.txt`, `tests/perf/`, `AGENTS.md`, `docs/lib/`, `docs/plans/hol4.md`.
+
+**Done** (2026-12-27, `8ecd7786a6` to `957db2c9cc`).
+- *Eight libraries* under `lib/concurrent`, 1,331 lines of SML beside 1,453 of signatures: `lock` (a lock, and the
+  line of those that wait, which the others are written with), `channel` (a rendezvous, a bounded buffer, a mailbox,
+  and the choice between channels and times), `task` (fork and join, `par`, a loop and a reduction with a grain,
+  promises), `sync` (a mutex, a condition, `MVar`), `scope` (cancellation, a deadline), `actor`, `polyml` (`Thread`,
+  `Mutex` and `ConditionVar`) and `stm`. None was cut. Of Poly/ML's shim `kill` and asynchronous delivery are left
+  out, since a thread ended anywhere leaves its locks held and its data half changed. Two examples over them.
+- *`par (f, g)` waits for both halves* (D59, the owner's word of 27 December): the signature says so first, the README
+  has a table of every case, and each row has a test.
+- *Every critical section masks the interrupt,* and the figures are with the mask. Machine instructions at tier 2 on
+  one worker, against the same in C behind a primitive call `[counted]`: channel 1.36, bounded buffer 0.93 to 1.11,
+  fork and join 1.02, choice 2.04 and 2.19, all within D58's budgets; a transaction of two variables 1,351, against
+  GHC's 1,894 to 2,007. Against a C that switches as cheaply as compiled code does, which was worked out and not
+  measured, the channel is at 2.42 and the choice at 3.33: the rows the owner accepted on 27 December. The limits are
+  in `tests/perf/operations/operations.tsv`, which the tree checks.
+- *What holds them:* each suite states what holds in every order, and runs at three levels of optimisation, at slices
+  from two instructions on, in every engine, under the collector's stress and by the clock. Forty-three mutants of the
+  libraries, each with a lock, a second look or a mask left out, are each seen by a suite of theirs; one more waits
+  for several workers.
+- *Inside a function that foreign code has called back* no fiber can wait: an operation that would have to raises
+  `Fail` there, has done nothing and holds nothing.
+- *At `-O0`* `Lock.mask` is a call, before which a poll may raise an interrupt, so a handler of the program's that
+  masks first may be left with nothing done. From `-O1` on, the default, nothing comes before the mask. `LOCK` says
+  so.
+- *Found on the way and mended,* all in these libraries: a scope interrupted at every turn never ended; an actor lost
+  a message given just as an interrupt came; a buffer whose array the heap had no room for left its lock held; in a
+  callback locks and masks stayed held.
+- *Left:* a `Lock` is not fair. At slices of 3 and 7 instructions, with the library as it was then, two fibers that
+  polled in step kept a third out for good; with today's it was not seen again, by the clock neither, and M15 decides
+  (`impl/M21/fair` of the drafts). Fork and join on two and four workers wait for M16. The pages of `docs/lib` are
+  made at the close.
 
 ### M22. The example programs, the documentation, what this roadmap leaves (L; M, about 1,000 lines of SML and the documents [estimate]; after M21 and M14, and closed last)
 
@@ -16725,8 +16819,8 @@ workers are M15's, all alike. What follows is kept for that day.
     that make, force or update a suspension are among them, so M10's protocol needs nothing here. A callback runs in the
     interpreter above its parked native caller, and D15 holds in it as elsewhere.
   - **A poll keeps what is in registers.** The poll of a jump back or of a branch loses it on master where its call
-    returns (*Appendix: defects*, `native-masked-poll`). The mend is the native-codegen roadmap's; this milestone
-    replaces that code, its poll keeps the values, and the reproducer is one of its tests.
+    returns (*Appendix: defects*, `native-masked-poll`). The mend is this milestone's, which
+    replaces that code: its poll keeps the values, and the reproducer is one of its tests.
   - **Small changes, and the rules written down.** The register allocator and much of the selector are replaced after
     this roadmap. So `select`, `items`, `emit`, `alloc` and `verify` change as little as the milestone allows, and
     `docs/native.md` says what a frame, a landing and a poll keep.
@@ -16796,7 +16890,8 @@ M14 and M23 and opens track P. Its exit, each line a test:
   fibers answering the fiber primitives as D2 rules;
 - no document claims that anything runs faster.
 
-**D2 is asked here,** platform by platform, on the gate's figures for one worker: does the concurrent build become
+**D2 is answered** (the owner, 2026-12-27): the build with fibers is `runevm` on every platform that has them. What was
+to be asked, platform by platform, on the gate's figures for one worker: does the concurrent build become
 `runevm` on this platform now, stay beside it, or wait for G2? On the figures there are, it could for strict SML,
 whose programs the barrier's package leaves inside the noise in cycles. For lazy code only M10's wait is in the build
 at this gate, 1.0090 of the instructions of unoptimised Haskell `[counted]` (E2) with no locked instruction; the
@@ -17927,9 +18022,9 @@ val async  : (unit -> 'a) -> 'a promise
   on the interpreter, and 16 bytes (`rx` against `r` in `data/jit-opt.tsv`, `main.tsv`). `par (f, g)` forks `g`, runs
   `f` in the caller and joins: the order a work-stealing scheduler wants, with `g` left for a thief
   (`programs/README.md`). A promise is one cell, pending with its waiters or settled (`src/models/promise.sml`).
-- **Not settled: `par` when `f` raises.** As prototyped the exception leaves `par` and nobody joins `g`, which runs
-  on (`src/a/fj.sml:25-28`; `conc.sml:97-103`). The rule is D59's, and D59 leaves it open: whether the library
-  waits for `g`, cancels it or lets it run, and which exception is raised when both halves raise.
+- **`par` when `f` raises.** As prototyped the exception leaves `par` and nobody joins `g`, which runs on
+  (`src/a/fj.sml:25-28`; `conc.sml:97-103`). The library waits for `g` and then raises `f`'s exception, also where
+  both raise (D59, settled on 2026-12-27).
 - **Must not assume one worker.** A task's two words are the pair that lost a wake-up on workers, in 37 of 4,000
   runs at two `[counted]` (E11b; the paragraph on what no library may assume in *What they stand on*). In the
   library they are atomic cells: the child's store of the result and the joiner's store of itself go through
@@ -18371,7 +18466,7 @@ cited was opened in the tree at `f97c003e3`, or at master for those three rows, 
 
 | Plan, and its state | What it says that bears on this roadmap | What this roadmap does about it |
 |---|---|---|
-| The native-codegen roadmap: being written (2026-12-26); it starts after this one | An object with raw fields, their number in the high four bits of the header's first byte; a register allocator and a selector of its own for native code; passes that forget what they know of mutable memory where another fiber may have run; the end of the stack bytecode and `runevm-stack`, which it will propose to the owner | **Leaves** it those four bits (D39; M16). **Takes** its rules for the walks over fields and for the copied header (M16, M17), and its findings of two defects on master (*Appendix: defects*), whose mends stay with it. **Asks** nothing. M23 keeps its changes to the back end small. D62 stands: the stack VM stays the oracle of programs without fibers until the owner decides otherwise, and nothing new is built on it |
+| The native-codegen roadmap: being written (2026-12-26); it starts after this one | An object with raw fields, their number in the high four bits of the header's first byte; a register allocator and a selector of its own for native code; passes that forget what they know of mutable memory where another fiber may have run; the end of the stack bytecode and `runevm-stack`, which it will propose to the owner | **Leaves** it those four bits (D39; M16). **Takes** its rules for the walks over fields and for the copied header (M16, M17), and its findings of two defects on master (*Appendix: defects*), of which M23 mends the first and the second's mend stays with it. **Asks** nothing. M23 keeps its changes to the back end small. D62 stands: the stack VM stays the oracle of programs without fibers until the owner decides otherwise, and nothing new is built on it |
 | `docs/plans/jit.md`: done, M1 to M12 (`:26-42`) | Beside what *Where we are* quotes (the driver, the polls, D13's compiling thread): a known call is patched to a direct call once its callee is compiled (`:976-978`); an entry is "published last, with one store" (`:978-979`); thresholds are counts of instructions, "so a run tiers the same way twice" (`:1027-1028`); invalidation clears native addresses "by a walk over the frames and handlers" (`:1828-1832`); D13 as decided: "none now, designed for" (`:1078`) | **Takes** the driver and the polls (D7, D10; M7, M9). **Supersedes** the patch under workers and takes the dual mapping (D56; M6). **Takes** its D13 as decided: no compiling thread (D57; M6, M17). **Leaves** delimited continuations (D61). See the paragraphs on jit.md's promises, below |
 | `docs/plans/native-frames.md`: done 2026-10-20 (`:32-48`) | Frames live in the value stack and the machine stack is untouched (D1 A, `:968-971`). The watermark is held by a return barrier, and "the real word is kept in the VM" (`:861-869`). Whatever wants compiled code to stop sets the stack's limit to 0, so that one compare is the room check and the poll (`:875-885`) | **Takes** its D1: a fiber is a value stack, and a switch moves no machine stack (D6, D7; M7). **Asks** of M5 and M6 that the watermark, the barrier's word and the native return words become a stack's own (D40, D57). **Corrects** the limit as the one way to stop compiled code: a request from another thread is a word of its own (D10; M9) |
 | `docs/plans/heap-layout.md`: done 2026-10-04 (`:39-58`) | Beside D8 (*Where we are*): slots describe themselves and no tier has a map (D5 A, `:4266-4274`), so "a captured stack segment is copied as data with no map" (`:4938-4940`); the allocation state is named the thread's, so that "a nursery per thread is a change of one struct later" (D6, `:4295-4297`); D8 leaves the kind of heap to "the multithreading roadmap" (`:4345-4348`) | **Takes** its D5 for a stack that grows by copying (D6; M7) and its D6 for nurseries per worker (D32; M16). Decides what its D8 left: one shared heap (D33, D34; M16, M17, M20), heaps per process being the follow-up's (D61). **Corrects** "nothing atomic in the fast paths" (`:4357-4358`): the thunk's claim and the forwarding word are atomic under workers (D41, D39; M17). A `ref` still gets no lock word: an atomic cell is a type of its own (D47; M8) |
@@ -19479,13 +19574,25 @@ minor collection (`runtime/gc/cycle.c:7-10`), then never runs, and every collect
 defect or the intended reading of the heap's size is the owner's to say; `docs/runtime.md:176-189` describes the two
 options without it. Found by E1, which lost a sweep to it.
 
-Two more were found on master by the native-codegen roadmap's experiments, which plans their mends; both were seen on
-this branch at `0c92539e8f` on 2026-12-26 with its reproducers `[counted]`.
+Two more were found on master by the native-codegen roadmap's experiments; both were seen on this branch at
+`0c92539e8f` on 2026-12-26 with its reproducers `[counted]`. The first is mended here, by M23; the second's mend is
+planned there.
 
 **`native-masked-poll`: a poll in native code loses the values in registers.** A loop runs with `rune --native` while
 an interrupt waits behind `Runtime.maskInterrupt`. It ends in a segmentation fault; the JIT prints what is expected.
 Cause `[read]`: `pollCode` (`lib/native/backend/select.sml`) tells the call that nothing beside the frame is live, so
-that what a jump back or a branch has in registers is gone where the call returns.
+that what a jump back or a branch has in registers is gone where the call returns. **Mended** in M23, in a commit of its
+own (187be049cc; test `tests/aot/maskedpoll.sml`). It reaches master with this roadmap and not before it (the owner,
+2026-12-27), and so does the next.
+
+**`native-frame-globals`: a full collection may free a global that native code still reads.** In a program with
+suspensions a full collection keeps a global only where code that may still run reads it, and for a frame it works
+that out by walking the bytecode from the frame's pc. The pc of a frame of native code only names the position of its
+call, and no instruction need begin there: the walk reads the bytecode from the middle, and may miss a global that the
+function reads after. The program crashes; the base of this branch does so at every level of optimisation `[run]`.
+Found on 27 December while M23 was built, and on master too. **Mended** in M23, in a commit of its own (799f9df236;
+test `tests/aot/frameglobals.sml`): such a frame keeps every global that its function reads, which cost no memory in
+the twelve nofib programs measured `[counted]`.
 
 **`debug-callback`: with debug mode on, a callback that polls ends without its result.** A `qsort` whose comparison is a
 function of the program leaves its array unsorted, and no comparison ends; the same at `--jit=off`, `baseline` and
@@ -19525,6 +19632,16 @@ write that it had moved nothing. Two sockets of one process show the first every
 (`impl/defects/zmtp/`) `[run]`. **Mended** in two commits of their own that name nothing of this roadmap (44f1b00457,
 bee5c952a8); tests `tests/lib/zmtp/zmtp.sml` (ready-at-once, flushed-in-part) and `tests/lib/net/loop.sml`
 (written-in-part), which fail without them.
+
+**`rprolog-store`: a Prolog program that was edited compiles to the old program** (found 2026-12-27 by M14, which ran
+an exit in every compiler). `rprolog -o` keeps what it makes in a store, `.rprolog` beside the program unless told
+otherwise, so it happens by default; `--no-store` avoids it. The link's key had the units' interfaces and not their
+code, since the units got objects of their own (`0ab2cff49b`), so an edited clause gave the linked program of before.
+Behind that, a unit's key left out the files that its module includes or loads and a second file of the same module,
+and an object's key left out which module an import is from `[run]`. The tests of `rprolog` ran without a store or
+edited only what they interpreted. rscheme and rlisp see such an edit `[run]`; rhc's key has each unit's code `[read]`.
+**Mended** in a commit of its own that names nothing of this roadmap (843aea7e87); test `tests/pl/unit/driver.sml`
+(edited-and-compiled-again), where each of the three has a case that fails without it `[run]`.
 
 ## Appendix: prototypes
 

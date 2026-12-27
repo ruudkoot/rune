@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+CONDITION	signature			extension	declared	lib/concurrent/sync/condition_sig.sml
+MUTEX	signature			extension	declared	lib/concurrent/sync/mutex_sig.sml
+MVAR	signature			extension	declared	lib/concurrent/sync/mvar_sig.sml
+Condition	structure	CONDITION		extension	claimed	lib/concurrent/sync/condition.sml
+MVar	structure	MVAR		extension	claimed	lib/concurrent/sync/mvar.sml
+Mutex	structure	MUTEX		extension	claimed	lib/concurrent/sync/mutex.sml

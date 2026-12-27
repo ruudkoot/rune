@@ -1,0 +1,7 @@
+(* Fibers that a part of a program begins and that are over when it is. *)
+requires concurrent/lock end
+exports (signature SCOPE, structure Scope)
+annotate "demand" in
+  scope_sig.sml
+  scope.sml
+end

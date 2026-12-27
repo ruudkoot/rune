@@ -1,0 +1,230 @@
+{
+ "signatures": {
+  "BUFFER": {
+   "doc": "Channels with room for so many values: who sends waits only while the buffer\nis full, and who receives only while it is empty.\n\nValues come out in the order they went in, and those who wait are served in\nthe order they came. The room is what keeps a fiber that makes values from\nrunning ahead of one that uses them by more than that.\n\nA fiber that waits here is interrupted as one that waits at a `CHANNEL` is,\nand in a function that foreign code has called back any operation may raise\n`Fail`, as there.\n\n**See also** `CHANNEL`, `MAILBOX`\n\n",
+   "page": "sig/BUFFER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "buffer",
+     "spec": "type 'a buffer",
+     "doc": "A buffer of values of type `'a`, which any number of fibers send to and\nreceive from.\n\n",
+     "page": "sig/BUFFER.md#type-buffer"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : int -> 'a buffer",
+     "doc": "`new n` is a buffer with room for `n` values, and nothing in it. It\ntakes the room when the first value is sent.\n\n**Raises** `Size` where `n` is below 1 or above `Array.maxLen`. A channel\nwithout room is a `Channel.channel`.\n\n",
+     "page": "sig/BUFFER.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : 'a buffer * 'a -> unit",
+     "doc": "`send (b, x)` puts `x` in `b`, once there is room for it.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; `x` was\nnot put in then.\n\n**Raises** `Size` where `x` is the first value and the heap has no room for as\nmany as `b` is to hold. Nothing was put in then, and the next `send` tries\nagain.\n\n**Example** `let val b = new 2 in send (b, 1); send (b, 2); (receive b, receive b) end = (1, 2)`\n\n",
+     "page": "sig/BUFFER.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "receive",
+     "spec": "val receive : 'a buffer -> 'a",
+     "doc": "`receive b` takes the first value out of `b`, once there is one. The\nbuffer may keep the value reachable until another takes its place.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; no\nvalue was taken then.\n\n",
+     "page": "sig/BUFFER.md#val-receive"
+    },
+    {
+     "kind": "val",
+     "name": "trySend",
+     "spec": "val trySend : 'a buffer * 'a -> bool",
+     "doc": "`trySend (b, x)` puts `x` in `b` and is `true` where there is room now,\nand is `false` where there is none.\n\n**Raises** `Size` where `send` does.\n\n**Example** `let val b = new 1 in (trySend (b, 1), trySend (b, 2), receive b) end = (true, false, 1)`\n\n",
+     "page": "sig/BUFFER.md#val-trysend"
+    },
+    {
+     "kind": "val",
+     "name": "tryReceive",
+     "spec": "val tryReceive : 'a buffer -> 'a option",
+     "doc": "`tryReceive b` is `SOME` of the first value of `b`, taken out, and `NONE`\nwhere it is empty.\n\n**Example** `let val b = new 1 val none = tryReceive b in send (b, 1); (none, tryReceive b) end = (NONE, SOME 1)`\n\n",
+     "page": "sig/BUFFER.md#val-tryreceive"
+    }
+   ]
+  },
+  "CHANNEL": {
+   "doc": "Channels on which two fibers meet: a value goes from who sends it to who\nreceives it once both are there.\n\nWhoever comes first waits, and those that wait on one side are served in the\norder they came. A channel holds nothing itself, so that a fiber that has\nsent a value knows that it was received. `BUFFER` has room between the two,\n`MAILBOX` as much as is wanted, and `EVENT` waits for whichever of several\nchannels, or a time, comes first.\n\n```sml\nval c = Channel.new ()\nval _ = Fiber.spawn (fn () => List.app (fn i => Channel.send (c, i)) [1, 2, 3])\nval sum = Channel.receive c + Channel.receive c + Channel.receive c\n```\n\nAn interrupt (`Fiber.interrupt`) is raised where a fiber waits here, and what\nit was to send or receive has not been then. The fiber that catches the\nuser's interrupt may have it raised at any call, so just after a value\nwent as well: one that has to know masks it (`Runtime.maskInterrupt`), as\nanywhere else. Where a fiber waits for good and nothing else runs the\nprogram ends, as `Fiber.park` says.\n\nIn a function that foreign code has called back, no other fiber runs until\nit returns (`Fiber.yield`). So what would wait here raises `Fail`, and what\nwould not may raise it too: where another fiber lost its turn in the middle\nof an operation on the same structure, nobody else can use that before the\nfiber goes on. Nothing has been sent or received then, no wait is left behind\nand the mask is as it was, but trying again in the same function is of no\nuse. Such a function sends to an `Actor` (`concurrent/actor`), whose `send`\nalways succeeds, or keeps what it has for its caller, which sends it once the\nforeign function has returned.\n\n**See also** `BUFFER`, `MAILBOX`, `EVENT`, `FIBER`\n\n",
+   "page": "sig/CHANNEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "channel",
+     "spec": "type 'a channel",
+     "doc": "A channel for values of type `'a`, which any number of fibers send to and\nreceive from.\n\n",
+     "page": "sig/CHANNEL.md#type-channel"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> 'a channel",
+     "doc": "`new ()` is a new channel.\n\n**Raises** `Overflow` where the program has made as many channels as there\nare integers of type `int`: each has a number that no other has.\n\n",
+     "page": "sig/CHANNEL.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : 'a channel * 'a -> unit",
+     "doc": "`send (c, x)` gives `x` to a fiber that receives from `c`, and returns once\none has taken it.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; `x` was\nnot received then.\n\n**Example** `let val c = new () in ignore (Fiber.spawn (fn () => send (c, \"a value\"))); receive c end = \"a value\"`\n\n",
+     "page": "sig/CHANNEL.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "receive",
+     "spec": "val receive : 'a channel -> 'a",
+     "doc": "`receive c` is the value that a fiber sends to `c`, once one does.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; no\nvalue was taken then.\n\n",
+     "page": "sig/CHANNEL.md#val-receive"
+    }
+   ]
+  },
+  "EVENT": {
+   "doc": "Things that may happen, of which a fiber waits for the first: the events of\nConcurrent ML, for channels and times.\n\nAn event is a value. It says what a fiber offers to do, `sync` does it, and\n`choose` makes one offer of several, of which one is done and the others are\nnot. So a server that reads from two channels until it is told to stop, or\nuntil nothing came for a second, is\n\n```sml\nfun serve () =\n  select [wrap (receive requests, fn r => (answer r; serve ())),\n          wrap (receive updates, fn u => (learn u; serve ())),\n          receive stop,\n          wrap (after (Time.fromSeconds 1), fn () => print \"nothing\\n\")]\n```\n\nWhere several can happen as `sync` is called it is the first of\nthem in the order they were given. A loop that is to serve all its channels\nevenly gives them in another order each time. Where none can the fiber waits,\nand it is the one that comes first.\n\nA time is an event that can happen from then on. So where it has\npassed as `sync` is called, it is taken if it stands before the others that\ncan happen, and not if it stands after them; where a value and the time come\ntogether while the fiber waits, it is the value.\n\nA choice may name one channel several times, to receive from it and to send\nto it even; it never meets itself.\n\nA fiber that waits here is interrupted as one that waits at a `CHANNEL` is,\nand then none of the events has happened. Nor has one where `sync` raises\n`Fail`, as it may in a function that foreign code has called back (`CHANNEL`).\n\nOf Concurrent ML's there is no `guard`, no `withNack`, and no event for the\nend of a fiber.\n\n**See also** `CHANNEL`\n\n",
+   "page": "sig/EVENT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "channel",
+     "spec": "type 'a channel",
+     "doc": "The channels of `CHANNEL`.\n\n",
+     "page": "sig/EVENT.md#type-channel"
+    },
+    {
+     "kind": "type",
+     "name": "event",
+     "spec": "type 'a event",
+     "doc": "Something that may happen, and that gives a value of type `'a` when it\ndoes.\n\n",
+     "page": "sig/EVENT.md#type-event"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : 'a channel * 'a -> unit event",
+     "doc": "`send (c, x)` is the event of `x` being given to a fiber that receives\nfrom `c`.\n\n",
+     "page": "sig/EVENT.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "receive",
+     "spec": "val receive : 'a channel -> 'a event",
+     "doc": "`receive c` is the event of a value being taken from a fiber that sends to\n`c`.\n\n**Example** `let val c = Channel.new () in ignore (Fiber.spawn (fn () => sync (send (c, 1)))); sync (receive c) end = 1`\n\n",
+     "page": "sig/EVENT.md#val-receive"
+    },
+    {
+     "kind": "val",
+     "name": "always",
+     "spec": "val always : 'a -> 'a event",
+     "doc": "`always x` can happen at any time, and gives `x`. At the end of a choice it\nis what is done where nothing before it can happen now.\n\n**Example** `select [never, always 1, always 2] = 1`\n\n**Example** `select [receive (Channel.new ()), always \"nobody\"] = \"nobody\"`\n\n",
+     "page": "sig/EVENT.md#val-always"
+    },
+    {
+     "kind": "val",
+     "name": "never",
+     "spec": "val never : 'a event",
+     "doc": "`never` does not happen.\n\n",
+     "page": "sig/EVENT.md#val-never"
+    },
+    {
+     "kind": "val",
+     "name": "at",
+     "spec": "val at : Time.time -> unit event",
+     "doc": "`at t` can happen once the clock of `Runtime.clock` has reached `t`.\n\n**Example** `select [wrap (at Time.zeroTime, fn () => \"late\"), always \"now\"] = \"late\"`\n\n",
+     "page": "sig/EVENT.md#val-at"
+    },
+    {
+     "kind": "val",
+     "name": "after",
+     "spec": "val after : Time.time -> unit event",
+     "doc": "`after d` can happen once `d` has gone by since the `sync` that waits for\nit was called. One that would end past the last time there is does not\nhappen.\n\n**Example** `select [wrap (receive (Channel.new ()), fn () => \"a value\"), wrap (after (Time.fromMilliseconds 1), fn () => \"too late\")] = \"too late\"`\n\n",
+     "page": "sig/EVENT.md#val-after"
+    },
+    {
+     "kind": "val",
+     "name": "wrap",
+     "spec": "val wrap : 'a event * ('a -> 'b) -> 'b event",
+     "doc": "`wrap (e, f)` is `e`, giving `f x` where `e` gives `x`. The function runs in\nthe fiber that synchronised, after the event has happened, and may wait\nitself.\n\n**Example** `sync (wrap (always 6, fn n => 7 * n)) = 42`\n\n",
+     "page": "sig/EVENT.md#val-wrap"
+    },
+    {
+     "kind": "val",
+     "name": "choose",
+     "spec": "val choose : 'a event list -> 'a event",
+     "doc": "`choose es` is the event of one of `es` happening. Of none it is `never`.\n\n**Example** `sync (choose [choose [], always 1]) = 1`\n\n",
+     "page": "sig/EVENT.md#val-choose"
+    },
+    {
+     "kind": "val",
+     "name": "sync",
+     "spec": "val sync : 'a event -> 'a",
+     "doc": "`sync e` waits until `e` can happen, does it, and is what it gives.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits, and what\na function given to `wrap` raises.\n\n**Complexity** in the number of the events of a choice, and no more where\nnone can happen than where one can.\n\n",
+     "page": "sig/EVENT.md#val-sync"
+    },
+    {
+     "kind": "val",
+     "name": "select",
+     "spec": "val select : 'a event list -> 'a",
+     "doc": "`select es` is `sync (choose es)`.\n\n",
+     "page": "sig/EVENT.md#val-select"
+    }
+   ]
+  },
+  "MAILBOX": {
+   "doc": "Channels with all the room that is wanted: who sends never waits.\n\nValues come out in the order they went in, and those who wait for one are\nserved in the order they came. Nothing holds back a fiber that sends faster\nthan others receive, and what waits in the mailbox is kept until then; where\nthat matters a `BUFFER` has a bound.\n\nA fiber that waits here is interrupted as one that waits at a `CHANNEL` is.\nIn a function that foreign code has called back any operation may raise `Fail`,\nas there, and `send` and `tryReceive` too, which wait for nobody elsewhere: it\nhas done nothing then. A `send` that always succeeds there is that of an\n`Actor` (`concurrent/actor`).\n\n**See also** `BUFFER`, `CHANNEL`\n\n",
+   "page": "sig/MAILBOX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mailbox",
+     "spec": "type 'a mailbox",
+     "doc": "A mailbox of values of type `'a`, which any number of fibers send to and\nreceive from.\n\n",
+     "page": "sig/MAILBOX.md#type-mailbox"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> 'a mailbox",
+     "doc": "`new ()` is a mailbox with nothing in it.\n\n",
+     "page": "sig/MAILBOX.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : 'a mailbox * 'a -> unit",
+     "doc": "`send (m, x)` puts `x` in `m`. It does not wait.\n\n**Raises** `Fail` in a function that foreign code has called back, where\nanother fiber is in the middle of an operation on `m`; `x` was not put in\nthen.\n\n**Example** `let val m = new () in send (m, 1); send (m, 2); (receive m, receive m) end = (1, 2)`\n\n",
+     "page": "sig/MAILBOX.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "receive",
+     "spec": "val receive : 'a mailbox -> 'a",
+     "doc": "`receive m` takes the first value out of `m`, once there is one.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; no\nvalue was taken then.\n\n",
+     "page": "sig/MAILBOX.md#val-receive"
+    },
+    {
+     "kind": "val",
+     "name": "receiveUntil",
+     "spec": "val receiveUntil : 'a mailbox * Time.time -> 'a option",
+     "doc": "`receiveUntil (m, t)` is `SOME` of the first value of `m`, taken out, and\n`NONE` where the clock of `Runtime.clock` reaches `t` before there is one.\n\nA value that is there is taken though the time has passed.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; no\nvalue was taken then.\n\n**Example** `let val m = new () in send (m, 1); (receiveUntil (m, Time.zeroTime), receiveUntil (m, Time.zeroTime)) end = (SOME 1, NONE)`\n\n",
+     "page": "sig/MAILBOX.md#val-receiveuntil"
+    },
+    {
+     "kind": "val",
+     "name": "tryReceive",
+     "spec": "val tryReceive : 'a mailbox -> 'a option",
+     "doc": "`tryReceive m` is `SOME` of the first value of `m`, taken out, and `NONE`\nwhere it is empty.\n\n**Example** `tryReceive (new () : int mailbox) = NONE`\n\n",
+     "page": "sig/MAILBOX.md#val-tryreceive"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Buffer": "BUFFER",
+  "Channel": "CHANNEL",
+  "Event": "EVENT",
+  "Mailbox": "MAILBOX"
+ }
+}

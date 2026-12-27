@@ -4,8 +4,8 @@
    forces it waits for the program and gets the value; raises, the same, and
    the body raises: Loop to the fiber that waits, as to every later force;
    left, one was left by a raise before the spawn: Loop at once, since it is
-   nobody's to wait for; ring, two fibers wait for each other's: no fiber can
-   run, and the program ends so. *)
+   nobody's to wait for; ring, two fibers wait for each other's: Loop to both
+   (rings.sml has more of them). *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
@@ -61,8 +61,8 @@ fun ring () =
     val a : int D.susp = D.delay (fn () => (Fiber.yield (); D.force (valOf (!cell)) + 1))
     val b : int D.susp = D.delay (fn () => (Fiber.yield (); D.force a + 1))
     val () = cell := SOME b
-    val _ = Fiber.spawn (fn () => print (forced a))
-    val _ = Fiber.spawn (fn () => print (forced b))
+    val _ = Fiber.spawn (fn () => print (forced a ^ "\n"))
+    val _ = Fiber.spawn (fn () => print (forced b ^ "\n"))
     val () = Fiber.drain ()
-  in print ("a ring: " ^ Int.toString (Fiber.stat Fiber.live) ^ " fibers\n"); print (forced a) end
+  in print ("a ring: " ^ Int.toString (Fiber.stat Fiber.live) ^ " fibers; later: " ^ forced a ^ "\n") end
 val () = case arg of "left" => left () | "raises" => evaluates true | "ring" => ring () | _ => evaluates false

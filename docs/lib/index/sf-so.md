@@ -1,6 +1,6 @@
 # Index: S (sf-so)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `sf` (val): [DIST](../math/stats/sig/DIST.md#val-sf) (`math/stats`)
 - `sfdp_options` (type): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#type-sfdp_options) (`graphviz`)
@@ -360,8 +360,9 @@
 - `sign` (type): [NUFFT](../fft/sig/NUFFT.md#type-sign) (`fft`)
 - `sign` (val): [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-sign) (`math/realinf`), [INTEGER](../basis/sig/INTEGER.md#val-sign) (`basis`), [JUPYTER](../jupyter/sig/JUPYTER.md#val-sign) (`jupyter`), [NF](../math/nf/sig/NF.md#val-sign) (`math/nf`), [ORDERED_FIELD](../math/algebra/sig/ORDERED_FIELD.md#val-sign) (`math/algebra`), [PARI](../compat/pari/sig/PARI-p2.md#val-sign) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-sign) (`compat/pari`), [PERM](../math/algebra/sig/PERM.md#val-sign) (`math/algebra`), [PKI_KEY](../pki/sig/PKI_KEY.md#val-sign) (`pki`), [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-sign) (`math/linalg`), [RATIONAL](../rational/sig/RATIONAL.md#val-sign) (`rational`), [REAL](../basis/sig/REAL.md#val-sign) (`basis`), [TENSOR](../tensor/sig/TENSOR.md#val-sign) (`tensor`)
 - `Signal` (str): [POSIX](../basis/sig/POSIX.md#str-signal) (`basis`)
+- `ConditionVar.signal` (val): [THREAD](../concurrent/polyml/sig/THREAD.md#val-conditionvar.signal) (`concurrent/polyml`)
 - `signal` (type): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#type-signal) (`basis`), [POSIX_SIGNAL](../basis/sig/POSIX_SIGNAL.md#type-signal) (`basis`), [UNIX](../basis/sig/UNIX.md#type-signal) (`basis`)
-- `signal` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-signal) (`language/lisp`), [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-signal) (`test/property/basis`)
+- `signal` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-signal) (`language/lisp`), [CONDITION](../concurrent/sync/sig/CONDITION.md#val-signal) (`concurrent/sync`), [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-signal) (`test/property/basis`)
 - `Signalled` (con): [SUPERVISOR](../test/runner/sig/SUPERVISOR.md#con-signalled) (`test/runner`)
 - `SignalTrack` (con): [BIO_VIZ_TRACK](../bio-viz/sig/BIO_VIZ_TRACK.md#con-signaltrack) (`bio/viz`)
 - `signAt` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-signat) (`math/realinf`)

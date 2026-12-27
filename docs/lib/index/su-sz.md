@@ -1,6 +1,6 @@
 # Index: S (su-sz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `SUB` (con): [A64](../aarch64/sig/A64.md#con-sub) (`aarch64`), [X64](../x64/sig/X64.md#con-sub) (`x64`)
 - `Sub` (con): [DOT_HTML](../dot/sig/DOT_HTML.md#con-sub) (`dot`), [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-sub) (`nlp/speech`), [ZMTP](../zmtp/sig/ZMTP.md#con-sub) (`zmtp`)
@@ -481,7 +481,7 @@
 - `symv` (val): [BLAS](../tensor/sig/BLAS.md#val-symv) (`tensor`)
 - `O.sync` (val): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#val-o.sync) (`basis`), [POSIX_IO](../basis/sig/POSIX_IO.md#val-o.sync) (`basis`)
 - `sync` (type): [NATIVE_IMAGE](../native/sig/NATIVE_IMAGE.md#type-sync) (`native`)
-- `sync` (val): [NET_DRIVER](../net/sig/NET_DRIVER.md#val-sync) (`net`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-sync) (`sqlite`)
+- `sync` (val): [EVENT](../concurrent/channel/sig/EVENT.md#val-sync) (`concurrent/channel`), [NET_DRIVER](../net/sig/NET_DRIVER.md#val-sync) (`net`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-sync) (`sqlite`)
 - `sync_mode` (type): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#type-sync_mode) (`sqlite`)
 - `SyncDataOnly` (con): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#con-syncdataonly) (`sqlite`)
 - `SyncExtra` (con): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#con-syncextra) (`sqlite`)

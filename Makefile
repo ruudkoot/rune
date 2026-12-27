@@ -374,8 +374,10 @@ all: vm boot runedoc runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational math/algebra math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io sparse sparse/io sparse/plot autograd fft fft/autograd fft/plot nn nn/onnx nn/llm ml ml/io ml/relation ml/plot stats stats/relation stats/io stats/plot bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp nlp/speech nlp/viz nlp/rel mesh mesh/io mesh/draw units units/tensor units/realinf units/relation units/plot
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot dot/viz graphio/viz binfmt/obj tensor/io sparse/io sparse/plot fft/autograd fft/plot nn/onnx nn/llm ml/io ml/relation ml/plot stats/relation stats/io stats/plot astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp/speech nlp/viz nlp/rel mesh/io mesh/draw units/tensor units/realinf units/relation units/plot
+# what fibers do together, each documented over the others
+CONCURRENT_LIBS := concurrent/lock concurrent/channel concurrent/task concurrent/sync concurrent/scope concurrent/actor concurrent/polyml concurrent/stm
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational math/algebra math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io sparse sparse/io sparse/plot autograd fft fft/autograd fft/plot nn nn/onnx nn/llm ml ml/io ml/relation ml/plot stats stats/relation stats/io stats/plot bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube concurrent/lock concurrent/channel concurrent/task concurrent/sync concurrent/scope concurrent/actor concurrent/polyml concurrent/stm zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp nlp/speech nlp/viz nlp/rel mesh mesh/io mesh/draw units units/tensor units/realinf units/relation units/plot
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot dot/viz graphio/viz binfmt/obj tensor/io sparse/io sparse/plot fft/autograd fft/plot nn/onnx nn/llm ml/io ml/relation ml/plot stats/relation stats/io stats/plot astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp/speech nlp/viz nlp/rel mesh/io mesh/draw units/tensor units/realinf units/relation units/plot $(CONCURRENT_LIBS)
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz gis/viz nlp/viz mesh/draw
 
@@ -2206,7 +2208,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/concurrent/*/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -2300,6 +2302,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_UNITS_REALINF) --check
 	$(RUNEDOC) $(DOCS_UNITS_RELATION) --check
 	$(RUNEDOC) $(DOCS_UNITS_PLOT) --check
+	$(foreach l,$(CONCURRENT_LIBS),$(RUNEDOC) $(call docs_concurrent,$(l)) --check &&) true
 	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
@@ -2564,6 +2567,9 @@ DOCS_LISP := --lib lib --library language/lisp --out docs/lib/language/lisp --ba
              --library-docs math/float ../../math/float --library-docs bdd ../../bdd --library-docs random ../../random \
              --library-docs io ../../io --library-docs sexpr ../../sexpr \
              --conventions ../../conventions.md
+docs_concurrent = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../../basis \
+                  $(foreach l,$(filter-out $(1),$(CONCURRENT_LIBS)),--library-docs $(l) ../$(notdir $(l))) \
+                  --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
 # README.md is its name, on its pages and in the overview below.
@@ -2749,6 +2755,14 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page xmldsig \
 	--library-page rdf \
 	--library-page rdf/http rdf-http \
+	--library-page concurrent/lock \
+	--library-page concurrent/channel \
+	--library-page concurrent/task \
+	--library-page concurrent/sync \
+	--library-page concurrent/scope \
+	--library-page concurrent/actor \
+	--library-page concurrent/polyml \
+	--library-page concurrent/stm \
 	--library-page net/addr net-addr \
 	--library-page net \
 	--library-page net/sim net-sim \
@@ -2988,6 +3002,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_UNITS_REALINF)
 	$(RUNEDOC) $(DOCS_UNITS_RELATION)
 	$(RUNEDOC) $(DOCS_UNITS_PLOT)
+	$(foreach l,$(CONCURRENT_LIBS),$(RUNEDOC) $(call docs_concurrent,$(l)) &&) true
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
 	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)
@@ -3350,7 +3365,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml tests/runner/inventorytests.sml tests/runner/benchmarks.sml \
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
-               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/runtimemutants.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
+               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
                tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \

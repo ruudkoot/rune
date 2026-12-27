@@ -1,0 +1,293 @@
+{
+ "signatures": {
+  "THREAD": {
+   "doc": "Poly/ML's threads, mutexes and condition variables, for programs that were\nwritten with them.\n\nA thread is a fiber, with what Poly/ML's have beside it: attributes, among\nthem what an interrupt does, and a store of its own. An exception that a\nthread does not handle ends that thread alone. What a program is to have\nthat is new is better written with `Task`, `Scope`, `Mutex` and `Channel`.\n\n> **Deviation** `THREAD/no-asynchronous-interrupts`. An interrupt is raised where\nits thread waits, or next comes to wait, and nowhere else, whatever the\ninterrupt state: `InterruptAsynch` and `InterruptAsynchOnce` are remembered,\nand do what `InterruptSynch` does. A thread that computes hears of one where\nit calls `testInterrupt`. The thread that catches the user's interrupt\n(`Runtime.catchInterrupt`) is the one that has interrupts raised while it\ncomputes.\n\n> **Deviation** `THREAD/no-kill`. There is no `kill`: a thread that is ended\nanywhere leaves what it holds locked and what it changes half changed.\n\nIn a function that foreign code has called back what waits raises `Fail`, since\nno other thread runs until it returns.\n\n**See also** `UNIVERSAL`, `FIBER`\n\n",
+   "page": "sig/THREAD.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "Thread",
+     "spec": "exception Thread of string",
+     "doc": "What the functions here raise where something is wrong, with what it is.\n\n",
+     "page": "sig/THREAD.md#exn-thread"
+    },
+    {
+     "kind": "structure",
+     "name": "Thread",
+     "spec": "structure Thread : sig ... end",
+     "doc": "Threads.\n\n",
+     "page": "sig/THREAD.md#str-thread"
+    },
+    {
+     "kind": "eqtype",
+     "name": "Thread.thread",
+     "spec": "eqtype thread",
+     "doc": "A thread. Two are equal where they are one.\n\n",
+     "page": "sig/THREAD.md#type-thread.thread"
+    },
+    {
+     "kind": "datatype",
+     "name": "Thread.threadAttribute",
+     "spec": "datatype threadAttribute =\n    EnableBroadcastInterrupt of bool\n  | InterruptState of interruptState\n  | MaximumMLStack of int option",
+     "doc": "What a thread has set.\n\n`EnableBroadcastInterrupt` says whether `broadcastInterrupt` is for it as\nwell, and `InterruptState` what an interrupt does. `MaximumMLStack` is\nremembered and does nothing: `runevm --stack-size` is the limit of\nevery fiber's stack.\n\n",
+     "page": "sig/THREAD.md#type-thread.threadattribute"
+    },
+    {
+     "kind": "datatype",
+     "name": "Thread.interruptState",
+     "spec": "datatype interruptState = InterruptDefer | InterruptSynch | InterruptAsynch | InterruptAsynchOnce",
+     "doc": "What an interrupt does: with `InterruptDefer` it waits until the thread\nhas another state, and else it is raised where the thread waits.\n\n",
+     "page": "sig/THREAD.md#type-thread.interruptstate"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.fork",
+     "spec": "val fork : (unit -> unit) * threadAttribute list -> thread",
+     "doc": "`fork (f, attributes)` is a new thread that does `f ()`. It is over as `f`\nreturns or raises an exception.\n\nWhat is not among the attributes is `EnableBroadcastInterrupt false`,\n`InterruptState InterruptSynch` and `MaximumMLStack NONE`.\n\n**Raises** `Thread` where an attribute is there twice, and where the program\nruns one fiber alone.\n\n",
+     "page": "sig/THREAD.md#val-thread.fork"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.exit",
+     "spec": "val exit : unit -> unit",
+     "doc": "`exit ()` ends the calling thread.\n\nIt raises an exception for that, which a handler for every exception\ntakes; and it does not end the thread that the program began with,\nwhere nothing handles it, but the program.\n\nIt raises an exception that has no name here.\n\n",
+     "page": "sig/THREAD.md#val-thread.exit"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.isActive",
+     "spec": "val isActive : thread -> bool",
+     "doc": "`isActive t` is whether `t` is not over. One that `fork` did not make is\nactive for good.\n\n",
+     "page": "sig/THREAD.md#val-thread.isactive"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.equal",
+     "spec": "val equal : thread * thread -> bool",
+     "doc": "`equal (t, u)` is `t = u`.\n\n**Example** `equal (self (), self ())`\n\n",
+     "page": "sig/THREAD.md#val-thread.equal"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.self",
+     "spec": "val self : unit -> thread",
+     "doc": "`self ()` is the calling thread. A fiber that `fork` did not make is one\nas well.\n\n",
+     "page": "sig/THREAD.md#val-thread.self"
+    },
+    {
+     "kind": "exception",
+     "name": "Thread.Interrupt",
+     "spec": "exception Interrupt",
+     "doc": "`SML90.Interrupt`, by the name that Poly/ML has for it here.\n\n",
+     "page": "sig/THREAD.md#exn-thread.interrupt"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.interrupt",
+     "spec": "val interrupt : thread -> unit",
+     "doc": "`interrupt t` has `Interrupt` raised in `t`, as its state says.\n\n**Raises** `Thread` where `t` is over.\n\n",
+     "page": "sig/THREAD.md#val-thread.interrupt"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.broadcastInterrupt",
+     "spec": "val broadcastInterrupt : unit -> unit",
+     "doc": "`broadcastInterrupt ()` is `interrupt t` for every thread `t` that has set\n`EnableBroadcastInterrupt true`.\n\n",
+     "page": "sig/THREAD.md#val-thread.broadcastinterrupt"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.testInterrupt",
+     "spec": "val testInterrupt : unit -> unit",
+     "doc": "`testInterrupt ()` raises `Interrupt` where one waits for the calling\nthread and is not deferred. It lets others that are ready run.\n\n**Raises** `Interrupt`.\n\n**Example** `(interrupt (self ()); testInterrupt (); false) handle Interrupt => true`\n\n",
+     "page": "sig/THREAD.md#val-thread.testinterrupt"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.getLocal",
+     "spec": "val getLocal : 'a Universal.tag -> 'a option",
+     "doc": "`getLocal t` is `SOME` of what the calling thread keeps under the tag `t`,\nand `NONE` where it has set nothing.\n\n",
+     "page": "sig/THREAD.md#val-thread.getlocal"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.setLocal",
+     "spec": "val setLocal : 'a Universal.tag * 'a -> unit",
+     "doc": "`setLocal (t, x)` has the calling thread keep `x` under the tag `t`.\n\n**Example** `let val t = Universal.tag () in setLocal (t, 1); setLocal (t, 2); getLocal t end = SOME 2`\n\n",
+     "page": "sig/THREAD.md#val-thread.setlocal"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.setAttributes",
+     "spec": "val setAttributes : threadAttribute list -> unit",
+     "doc": "`setAttributes attributes` changes those attributes of the calling\nthread, and leaves the others as they are.\n\n**Raises** `Thread` where one is there twice, and then changes none.\n\n**Raises** `Interrupt` where one waits and the state asks for it at once.\n\n",
+     "page": "sig/THREAD.md#val-thread.setattributes"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.getAttributes",
+     "spec": "val getAttributes : unit -> threadAttribute list",
+     "doc": "`getAttributes ()` is the attributes of the calling thread, each once.\n\n",
+     "page": "sig/THREAD.md#val-thread.getattributes"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.numProcessors",
+     "spec": "val numProcessors : unit -> int",
+     "doc": "`numProcessors ()` is how many threads run at the same moment\n(`Fiber.workers`).\n\n",
+     "page": "sig/THREAD.md#val-thread.numprocessors"
+    },
+    {
+     "kind": "val",
+     "name": "Thread.numPhysicalProcessors",
+     "spec": "val numPhysicalProcessors : unit -> int option",
+     "doc": "`numPhysicalProcessors ()` is `SOME` of how many processors the program may\nuse (`Runtime.processors`).\n\n",
+     "page": "sig/THREAD.md#val-thread.numphysicalprocessors"
+    },
+    {
+     "kind": "structure",
+     "name": "Mutex",
+     "spec": "structure Mutex : sig ... end",
+     "doc": "Mutexes. They are those of the structure `Mutex` of `concurrent/sync`, by\nPoly/ML's names.\n\n",
+     "page": "sig/THREAD.md#str-mutex"
+    },
+    {
+     "kind": "type",
+     "name": "Mutex.mutex",
+     "spec": "type mutex",
+     "doc": "What one thread at a time holds.\n\n",
+     "page": "sig/THREAD.md#type-mutex.mutex"
+    },
+    {
+     "kind": "val",
+     "name": "Mutex.mutex",
+     "spec": "val mutex : unit -> mutex",
+     "doc": "`mutex ()` is a mutex that nobody holds.\n\n",
+     "page": "sig/THREAD.md#val-mutex.mutex"
+    },
+    {
+     "kind": "val",
+     "name": "Mutex.lock",
+     "spec": "val lock : mutex -> unit",
+     "doc": "`lock m` waits until nobody else holds `m`, and has the caller hold it. No\ninterrupt ends that wait. A thread that holds `m` waits for itself, for\ngood.\n\n",
+     "page": "sig/THREAD.md#val-mutex.lock"
+    },
+    {
+     "kind": "val",
+     "name": "Mutex.unlock",
+     "spec": "val unlock : mutex -> unit",
+     "doc": "`unlock m` hands `m` to the first who waits for it, or leaves it to\nwhoever comes.\n\n**Raises** `Fail` where nobody holds `m`.\n\n",
+     "page": "sig/THREAD.md#val-mutex.unlock"
+    },
+    {
+     "kind": "val",
+     "name": "Mutex.trylock",
+     "spec": "val trylock : mutex -> bool",
+     "doc": "`trylock m` is whether the caller holds `m` now, which it does where nobody\nheld it.\n\n**Example** `let val m = mutex () in (trylock m, trylock m) end = (true, false)`\n\n",
+     "page": "sig/THREAD.md#val-mutex.trylock"
+    },
+    {
+     "kind": "structure",
+     "name": "ConditionVar",
+     "spec": "structure ConditionVar : sig ... end",
+     "doc": "Condition variables. They are the conditions of `concurrent/sync`, by\nPoly/ML's names.\n\n",
+     "page": "sig/THREAD.md#str-conditionvar"
+    },
+    {
+     "kind": "type",
+     "name": "ConditionVar.conditionVar",
+     "spec": "type conditionVar",
+     "doc": "Where threads wait for what a mutex guards to change.\n\n",
+     "page": "sig/THREAD.md#type-conditionvar.conditionvar"
+    },
+    {
+     "kind": "val",
+     "name": "ConditionVar.conditionVar",
+     "spec": "val conditionVar : unit -> conditionVar",
+     "doc": "`conditionVar ()` is one that nobody waits at.\n\n",
+     "page": "sig/THREAD.md#val-conditionvar.conditionvar"
+    },
+    {
+     "kind": "val",
+     "name": "ConditionVar.wait",
+     "spec": "val wait : conditionVar * Mutex.mutex -> unit",
+     "doc": "`wait (c, m)` unlocks `m`, waits for a signal at `c`, and locks `m`\nagain.\n\nThe caller holds `m` as it returns, and as it raises an exception.\n\n**Raises** `Thread.Interrupt` where an interrupt comes before the signal.\n\n**Raises** `Fail` where nobody holds `m`.\n\n",
+     "page": "sig/THREAD.md#val-conditionvar.wait"
+    },
+    {
+     "kind": "val",
+     "name": "ConditionVar.waitUntil",
+     "spec": "val waitUntil : conditionVar * Mutex.mutex * Time.time -> bool",
+     "doc": "`waitUntil (c, m, t)` is `wait (c, m)`, but for no longer than until\n`Time.now ()` is `t`, and is whether a signal came.\n\nThe time that is left is worked out as it begins, and setting the\nsystem's clock does not change it.\n\nIt raises what `wait (c, m)` does.\n\n",
+     "page": "sig/THREAD.md#val-conditionvar.waituntil"
+    },
+    {
+     "kind": "val",
+     "name": "ConditionVar.signal",
+     "spec": "val signal : conditionVar -> unit",
+     "doc": "`signal c` wakes the first who waits at `c`, where anybody does.\n\n",
+     "page": "sig/THREAD.md#val-conditionvar.signal"
+    },
+    {
+     "kind": "val",
+     "name": "ConditionVar.broadcast",
+     "spec": "val broadcast : conditionVar -> unit",
+     "doc": "`broadcast c` wakes all who wait at `c`.\n\n",
+     "page": "sig/THREAD.md#val-conditionvar.broadcast"
+    }
+   ]
+  },
+  "UNIVERSAL": {
+   "doc": "Poly/ML's union of all types: values that one table holds, each marked with\na tag that says of what type it is.\n\nA tag belongs to whoever has it, so that no two of them stand for one\nanother, of one type or of several.\n\n**See also** `THREAD`\n\n",
+   "page": "sig/UNIVERSAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "universal",
+     "spec": "type universal",
+     "doc": "A value of any type, with its tag.\n\n",
+     "page": "sig/UNIVERSAL.md#type-universal"
+    },
+    {
+     "kind": "type",
+     "name": "tag",
+     "spec": "type 'a tag",
+     "doc": "What marks values of the type `'a`.\n\n",
+     "page": "sig/UNIVERSAL.md#type-tag"
+    },
+    {
+     "kind": "val",
+     "name": "tag",
+     "spec": "val tag : unit -> 'a tag",
+     "doc": "`tag ()` is a tag that is no other.\n\n",
+     "page": "sig/UNIVERSAL.md#val-tag"
+    },
+    {
+     "kind": "val",
+     "name": "tagInject",
+     "spec": "val tagInject : 'a tag -> 'a -> universal",
+     "doc": "`tagInject t x` is `x` marked with `t`.\n\n",
+     "page": "sig/UNIVERSAL.md#val-taginject"
+    },
+    {
+     "kind": "val",
+     "name": "tagIs",
+     "spec": "val tagIs : 'a tag -> universal -> bool",
+     "doc": "`tagIs t u` is whether `u` was marked with `t`.\n\n**Example** `let val t : int tag = tag () and s = tag () in (tagIs t (tagInject s 1), tagIs s (tagInject s 1)) end = (false, true)`\n\n",
+     "page": "sig/UNIVERSAL.md#val-tagis"
+    },
+    {
+     "kind": "val",
+     "name": "tagProject",
+     "spec": "val tagProject : 'a tag -> universal -> 'a",
+     "doc": "`tagProject t u` is the value that was marked with `t`.\n\n**Raises** `Match` where `u` was marked with another tag.\n\n**Example** `let val t = tag () in tagProject t (tagInject t \"a\") end = \"a\"`\n\n",
+     "page": "sig/UNIVERSAL.md#val-tagproject"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Thread": "THREAD",
+  "Universal": "UNIVERSAL"
+ }
+}

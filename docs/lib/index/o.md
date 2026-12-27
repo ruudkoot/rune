@@ -1,6 +1,6 @@
 # Index: O
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) **o** [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) **o** [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `O` (str): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#str-o) (`basis`), [POSIX_IO](../basis/sig/POSIX_IO.md#str-o) (`basis`), [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-o) (`basis`)
 - `O` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-o) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-o) (`compat/pari`)
@@ -668,6 +668,7 @@
 - `OrdMapFn` (fun): [`collections`](../collections/fun/OrdMapFn.md)
 - `ordOps` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-ordops) (`tensor`)
 - `OrdSetFn` (fun): [`collections`](../collections/fun/OrdSetFn.md)
+- `orElse` (val): [STM](../concurrent/stm/sig/STM.md#val-orelse) (`concurrent/stm`)
 - `orf` (type): [BIO_SEQ](../bio/sig/BIO_SEQ.md#type-orf) (`bio`)
 - `organizationalUnitName` (val): [PKI_OID](../pki/sig/PKI_OID.md#val-organizationalunitname) (`pki`)
 - `organizationName` (val): [PKI_OID](../pki/sig/PKI_OID.md#val-organizationname) (`pki`)

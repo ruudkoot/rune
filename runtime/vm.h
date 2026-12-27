@@ -559,6 +559,7 @@ typedef struct Fiber {
                                 below again, its limit's exception pending or being handled */
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     uint8_t lined;           /* it is a line that it stands in (FiberLine) */
+    uint8_t awaited;         /* another has waited for a suspension that it evaluates (runtime/fiber.c, circle) */
     /* while it is not 0, what is to be raised in it waits (pending, and
        the user's interrupt, VM.interrupt); an image keeps it. 0 or 1, which
        compiled code gives as a bool */

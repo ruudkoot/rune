@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+THREAD	signature			extension	declared	lib/concurrent/polyml/thread_sig.sml
+UNIVERSAL	signature			extension	declared	lib/concurrent/polyml/universal_sig.sml
+Thread	structure	THREAD		extension	claimed	lib/concurrent/polyml/thread.sml
+Universal	structure	UNIVERSAL		extension	claimed	lib/concurrent/polyml/universal.sml

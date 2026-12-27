@@ -1,6 +1,6 @@
 # Index: S (sp-st)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) **sp-st** [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) **sp-st** [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `SP` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-sp) (`unicode`)
 - `Sp` (con): [CHEM_MOL](../chem/sig/CHEM_MOL.md#con-sp) (`chem`), [SENTENCE_BREAK](../unicode/sig/SENTENCE_BREAK.md#con-sp) (`unicode`)
@@ -188,7 +188,7 @@
 - `spatial_hash` (type): [GEOM2D_SPATIAL](../geom2d/sig/GEOM2D_SPATIAL.md#type-spatial_hash) (`geom2d`)
 - `SpatiaLite` (str): [`gis/sqlite`](../gis-sqlite/str/SpatiaLite.md)
 - `spatialJoin` (val): [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-spatialjoin) (`gis`)
-- `spawn` (val): [FIBER](../basis/sig/FIBER.md#val-spawn) (`basis`), [PTY](../basis/sig/PTY.md#val-spawn) (`basis`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-spawn) (`basis`)
+- `spawn` (val): [ACTOR](../concurrent/actor/sig/ACTOR.md#val-spawn) (`concurrent/actor`), [FIBER](../basis/sig/FIBER.md#val-spawn) (`basis`), [PTY](../basis/sig/PTY.md#val-spawn) (`basis`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-spawn) (`basis`)
 - `SpComponent` (con): [GRAPH_STRUCT](../graph/sig/GRAPH_STRUCT.md#con-spcomponent) (`graph`)
 - `speaker` (type): [AUDIO](../audio/sig/AUDIO.md#type-speaker) (`audio`)
 - `speakerMask` (val): [AUDIO](../audio/sig/AUDIO.md#val-speakermask) (`audio`)
@@ -825,6 +825,8 @@
 - `StlAscii` (con): [MESH_STL](../mesh-io/sig/MESH_STL.md#con-stlascii) (`mesh/io`)
 - `StlBinary` (con): [MESH_STL](../mesh-io/sig/MESH_STL.md#con-stlbinary) (`mesh/io`)
 - `stlPlot` (val): [STATS_PLOT](../stats-plot/sig/STATS_PLOT.md#val-stlplot) (`stats/plot`)
+- `STM` (sig): [`concurrent/stm`](../concurrent/stm/sig/STM.md)
+- `Stm` (str): [`concurrent/stm`](../concurrent/stm/str/Stm.md)
 - `stMagToFlam` (val): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#val-stmagtoflam) (`astro`)
 - `stmoc` (type): [ASTRO_MOC](../astro/sig/ASTRO_MOC.md#type-stmoc) (`astro`)
 - `stmocFromPairs` (val): [ASTRO_MOC](../astro/sig/ASTRO_MOC.md#val-stmocfrompairs) (`astro`)

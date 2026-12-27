@@ -1,0 +1,167 @@
+{
+ "signatures": {
+  "LINE": {
+   "doc": "The fibers that wait for something that a lock guards, first come, first\nserved.\n\nA fiber that has to wait begins a wait, puts it in the line under the lock,\nlets the lock go and parks. Whoever has what it waits for takes it out of the\nline under the lock and gives it that:\n\n```sml\n(* wait for the next value *)\nlet\n  val was = Lock.mask ()\n  val () = Lock.acquire (lock, was)\n  val w = Fiber.wait ()\n  val p = place ()\nin add (line, w, p); Lock.release lock; park (w, p, was) end\n\n(* serve the first who still waits *)\nfun serve x =\n  case take line of\n    NONE => false\n  | SOME w => Fiber.unpark (w, x) orelse serve x\n```\n\nA fiber may be in several lines at once with one wait, and may leave them\nunserved, as its time comes or an interrupt does. It has a place in them, by\nwhich it says that it has left. Who takes such an entry all the same is told\nby `Fiber.unpark`, which is false, and serves the next. Those that nobody\ntakes out go as the line grows, so that a line in which fibers come and give\nup holds no more than some multiple of those that wait.\n\n**See also** `LOCK`, `FIBER`\n\n",
+   "page": "sig/LINE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "line",
+     "spec": "type 'a line",
+     "doc": "A line of entries, each what somebody waits with: a wait, or a wait and\na value.\n\n",
+     "page": "sig/LINE.md#type-line"
+    },
+    {
+     "kind": "type",
+     "name": "place",
+     "spec": "type place",
+     "doc": "What says whether a fiber that got in line has left.\n\n",
+     "page": "sig/LINE.md#type-place"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> 'a line",
+     "doc": "`new ()` is a line with nobody in it.\n\n",
+     "page": "sig/LINE.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "place",
+     "spec": "val place : unit -> place",
+     "doc": "`place ()` is the place of a fiber that is about to get in line, in as\nmany lines as it likes.\n\n",
+     "page": "sig/LINE.md#val-place"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a line * 'a * place -> unit",
+     "doc": "`add (l, x, p)` puts `x` at the end of `l`, for who has the place `p`.\nThe caller holds the lock that guards `l`.\n\n**Complexity** constant, but for one call in as many as a multiple of the\nline's length, which goes through the line.\n\n",
+     "page": "sig/LINE.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : 'a line -> bool",
+     "doc": "`isEmpty l` is whether `l` has no entry, one of a fiber that has left\nincluded.\n\nIt is quicker than a `take` that finds nothing. The caller holds the lock\nthat guards `l`.\n\n",
+     "page": "sig/LINE.md#val-isempty"
+    },
+    {
+     "kind": "type",
+     "name": "count",
+     "spec": "type count",
+     "doc": "How many entries a line has, whatever they are.\n\n",
+     "page": "sig/LINE.md#type-count"
+    },
+    {
+     "kind": "val",
+     "name": "count",
+     "spec": "val count : 'a line -> count",
+     "doc": "`count l` is the count of `l`, which follows it from then on.\n\n",
+     "page": "sig/LINE.md#val-count"
+    },
+    {
+     "kind": "val",
+     "name": "none",
+     "spec": "val none : count -> bool",
+     "doc": "`none (count l)` is `isEmpty l`, and may be asked by who does not hold the\nlock as well.\n\nTo such a one it is a hint: another fiber may be about to change it, and\nwhat one did at the same time on another worker may not be seen yet. So\nit says where a look is worth taking the lock for, and before a fiber\nwaits it looks once more under the lock.\n\n**Example** `let val l = new () val c = count l val first = none c in add (l, 1, place ()); (first, none c) end = (true, false)`\n\n",
+     "page": "sig/LINE.md#val-none"
+    },
+    {
+     "kind": "val",
+     "name": "take",
+     "spec": "val take : 'a line -> 'a option",
+     "doc": "`take l` takes the first entry out of `l` whose fiber has not left. The\ncaller holds the lock that guards `l`.\n\n**Example** `let val l = new () val p = place () in add (l, 1, p); add (l, 2, place ()); leave p; (take l, take l) end = (SOME 2, NONE)`\n\n",
+     "page": "sig/LINE.md#val-take"
+    },
+    {
+     "kind": "val",
+     "name": "leave",
+     "spec": "val leave : place -> unit",
+     "doc": "`leave p` says that who has the place `p` waits no more.\n\n",
+     "page": "sig/LINE.md#val-leave"
+    },
+    {
+     "kind": "val",
+     "name": "park",
+     "spec": "val park : 'a Fiber.wait * place * bool -> 'a",
+     "doc": "`park (w, p, was)` is `Fiber.park w`, after the mask was given back that\n`Lock.mask` gave as `was`.\n\nThe caller, in line with the wait `w` at the place `p`, has let the lock go.\n\nAn exception that comes instead, an interrupt, ends the wait and leaves\nthe line, wherever between the two it is raised: a value that is given to\nthe wait afterwards is refused.\n\n**Raises** `SML90.Interrupt` where an interrupt comes first.\n\n",
+     "page": "sig/LINE.md#val-park"
+    },
+    {
+     "kind": "val",
+     "name": "parkUntil",
+     "spec": "val parkUntil : 'a Fiber.wait * Time.time * place * bool -> 'a option",
+     "doc": "`parkUntil (w, t, p, was)` is `Fiber.parkUntil (w, t)`, as `park (w, p, was)` is `Fiber.park w`.\n\n**Raises** `SML90.Interrupt` where an interrupt comes first.\n\n",
+     "page": "sig/LINE.md#val-parkuntil"
+    },
+    {
+     "kind": "val",
+     "name": "hold",
+     "spec": "val hold : 'a Fiber.wait * Time.time option * place * bool -> 'a option * exn option",
+     "doc": "`hold (w, until, p, was)` is `park (w, p, was)`, or `parkUntil (w, t, p, was)` where `until` is `SOME t`, without raising an exception.\n\nIt is for who has to know whether it was given something though an exception\ncame: a mutex that was handed to a fiber as it was interrupted has to be\nhanded on.\n\nIt gives what was given, `NONE` where nothing was, and the exception that\ncame, in place of raising it, `NONE` where none did; and as it returns the\nmask is on again, for the caller to give back as `was`. Neither is there\nwhere the time came.\n\n",
+     "page": "sig/LINE.md#val-hold"
+    }
+   ]
+  },
+  "LOCK": {
+   "doc": "A lock of a few instructions, for who writes a structure that fibers share.\n\nWhat two fibers use at once and is more than one word is guarded by a\nlock, held while the words are read and written and never while its holder\nwaits. A program that locks for longer, or waits for something while it\ndoes, takes a `Mutex` (`concurrent/sync`).\n\nAn exception must not leave the lock taken, and the fiber that catches the\nuser's interrupt may have it raised at any call. So the interrupt is masked\nfirst and the mask given back last, as it was: `mask`, `acquire`, what is\nto be done, `release`, `unmask`. One mask serves a whole operation, however\nmany locks that takes.\n\n```sml\nfun next (lock, count) =\n  let\n    val was = mask ()\n    val () = acquire (lock, was)\n    val n = !count\n  in count := n + 1; release lock; unmask was; n end\n```\n\nNothing under the mask may raise an exception of its own, and so nothing\nthere calls a function of the program or makes an array as large as the\nprogram asks: `Size` would leave the lock held.\n\nIn a function that foreign code has called back, no other fiber runs until\nit returns, so one that lost its turn with the lock cannot let it go.\n`acquire` raises `Fail` there, and has given the mask back.\n\n**See also** `LINE`, `FIBER`, `ATOMIC`\n\n",
+   "page": "sig/LOCK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lock",
+     "spec": "type lock",
+     "doc": "A lock, held or free.\n\n",
+     "page": "sig/LOCK.md#type-lock"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> lock",
+     "doc": "`new ()` is a lock that nobody holds.\n\n",
+     "page": "sig/LOCK.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "mask",
+     "spec": "val mask : unit -> bool",
+     "doc": "`mask ()` puts off what may interrupt the calling fiber, and is whether\nthat was put off already, for `unmask`.\n\nA handler that has something to give back masks first, as `handle e => (ignore (mask ()); ...)`. Compiled at `-O1`, which is the default, or\nabove, nothing comes before the mask. At `-O0` this is a call like any\nother, and an exception raised there leaves the handler with nothing done:\nan interrupt, in the fiber that catches the user's; and in any fiber an\nalarm that it set, a limit that the program catches, and an interrupt where\nit waits for the reader of what it printed.\n\n**Example** `let val was = mask () val again = mask () in unmask again; unmask was; (was, again) end = (false, true)`\n\n",
+     "page": "sig/LOCK.md#val-mask"
+    },
+    {
+     "kind": "val",
+     "name": "unmask",
+     "spec": "val unmask : bool -> unit",
+     "doc": "`unmask was` makes the mask what `mask ()` said it was.\n\n**Raises** `SML90.Interrupt` where an interrupt of the program's user waited\nfor it, and the exception of a limit that the program catches where that\ndid.\n\n",
+     "page": "sig/LOCK.md#val-unmask"
+    },
+    {
+     "kind": "val",
+     "name": "acquire",
+     "spec": "val acquire : lock * bool -> unit",
+     "doc": "`acquire (l, was)` takes `l`, once nobody else holds it.\n\nWhere another fiber does, it has lost its turn within its few\ninstructions: the caller gives its own turn away until the lock is free.\nThe caller has masked the interrupt, and `was` is what `mask ()` gave. A\nfiber that holds `l` and takes it again waits for itself for good.\n\n**Raises** `Fail` where another fiber has `l` and the caller is in a function\nthat foreign code has called back. The mask is then `was` again. A caller\nthat holds other locks lets them go.\n\n",
+     "page": "sig/LOCK.md#val-acquire"
+    },
+    {
+     "kind": "val",
+     "name": "tryAcquire",
+     "spec": "val tryAcquire : lock -> bool",
+     "doc": "`tryAcquire l` takes `l` where nobody holds it, and is whether it did. The\ncaller has masked the interrupt.\n\n**Example** `let val l = new () val was = mask () val a = tryAcquire l val b = tryAcquire l in release l; unmask was; (a, b) end = (true, false)`\n\n",
+     "page": "sig/LOCK.md#val-tryacquire"
+    },
+    {
+     "kind": "val",
+     "name": "release",
+     "spec": "val release : lock -> unit",
+     "doc": "`release l` lets `l`, which the caller holds, go. What the holder wrote is\nthere for the next one.\n\n**Example** `let val l = new () val was = mask () in acquire (l, was); release l; acquire (l, was); release l; unmask was; true end`\n\n",
+     "page": "sig/LOCK.md#val-release"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Line": "LINE",
+  "Lock": "LOCK"
+ }
+}

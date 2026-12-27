@@ -1,4 +1,4 @@
 benchmark fib-sequential normal
-instructions 1247475
-bytes 11096
-objects 470
+instructions 1247525
+bytes 13323
+objects 568

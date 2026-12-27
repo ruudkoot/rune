@@ -1008,6 +1008,7 @@ struct
     val canonicalAreas = [
       "The Basis Library",
       "Data structures, binary, and I/O",
+      "Concurrency",
       "Testing",
       "Text and terminals",
       "Data formats",

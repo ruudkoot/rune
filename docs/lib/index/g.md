@@ -1,6 +1,6 @@
 # Index: G
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) **g** [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) **g** [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `g` (val): [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-g) (`svg`)
 - `g0` (val): [PHYS_CONST](../units/sig/PHYS_CONST.md#val-g0) (`units`)
@@ -417,6 +417,7 @@
 - `GetAtom` (con): [WAM](../language/prolog/sig/WAM.md#con-getatom) (`language/prolog`)
 - `getAttr` (val): [HTML](../html/sig/HTML.md#val-getattr) (`html`), [PL_TERM](../language/prolog/sig/PL_TERM.md#val-getattr) (`language/prolog`)
 - `TC.getattr` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-tc.getattr) (`basis`)
+- `Thread.getAttributes` (val): [THREAD](../concurrent/polyml/sig/THREAD.md#val-thread.getattributes) (`concurrent/polyml`)
 - `getAttrNs` (val): [HTML](../html/sig/HTML.md#val-getattrns) (`html`)
 - `getBandReals` (val): [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#val-getbandreals) (`gis/raster`)
 - `getBaseCellNumber` (val): [H3](../gis/sig/H3.md#val-getbasecellnumber) (`gis`)
@@ -552,6 +553,7 @@
 - `getListener` (val): [NET_CONN](../net/sig/NET_CONN.md#val-getlistener) (`net`)
 - `getlk` (val): [POSIX_IO](../basis/sig/POSIX_IO.md#val-getlk) (`basis`)
 - `getLocal` (val): [FIBER](../basis/sig/FIBER.md#val-getlocal) (`basis`)
+- `Thread.getLocal` (val): [THREAD](../concurrent/polyml/sig/THREAD.md#val-thread.getlocal) (`concurrent/polyml`)
 - `getLocalized` (val): [INI](../ini/sig/INI.md#val-getlocalized) (`ini`)
 - `getLogicalTranslations` (val): [CL_PATHNAME](../language/lisp/sig/CL_PATHNAME.md#val-getlogicaltranslations) (`language/lisp`)
 - `getlogin` (val): [POSIX_PROC_ENV](../basis/sig/POSIX_PROC_ENV.md#val-getlogin) (`basis`)

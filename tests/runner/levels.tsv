@@ -39,7 +39,8 @@
 # what that of 94 and 32 tests of lib with a line was of the file's; lib/math/realinf/{@bomb-bound,security} too. All are
 # run as the level campaign does, their integers GMP's, but lib/fft's as make check does (RUNEVM_INTINF=sml), to which
 # realinf's two alone matter: 17 times the CPU.
-budget	12000.0
+# concurrent's and lib/concurrent's (the concurrent-runtime roadmap's M21): 2026-12-27, -j 8 on the machine shared, as measured.
+budget	13000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
 # their CPU
@@ -312,6 +313,21 @@ slow	compiler/lint-rules	6.0
 slow	compiler/mid-client	12.8
 slow	compiler/mid-readback	6.9
 slow	compiler/stack	13.8
+slow	concurrent/actor/actor	18.1
+slow	concurrent/channel/buffer	17.8
+slow	concurrent/channel/channel	16.0
+slow	concurrent/channel/event	45.2
+slow	concurrent/channel/mailbox	16.1
+slow	concurrent/lock/lock	15.3
+slow	concurrent/polyml/thread	23.5
+slow	concurrent/scope/scope	29.3
+slow	concurrent/stm/stm	38.8
+slow	concurrent/sync/caught	50.6
+slow	concurrent/sync/condition	28.5
+slow	concurrent/sync/mutex	17.7
+slow	concurrent/sync/mvar	15.7
+slow	concurrent/task/promise	17.6
+slow	concurrent/task/task	20.1
 slow	doc/figures-lifecycle	190.6
 slow	docs/figures	67.4
 slow	documentation/faults	85.5
@@ -946,6 +962,9 @@ slow	lib/compress/predictor	4.4
 slow	lib/compress/props	6.2
 slow	lib/compress/security	4.9
 slow	lib/compress/zlib_gzip	4.9
+slow	lib/concurrent/channel/@examples	6.7
+slow	lib/concurrent/lock/@examples	4.1
+slow	lib/concurrent/sync/@examples	5.5
 slow	lib/crypto/@examples	12.8
 slow	lib/crypto/asymmetric	5.9
 slow	lib/crypto/props	10.1

@@ -1051,6 +1051,11 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
         snprintf(err, errlen, "a bad fiber in the image");
         return 0;
     }
+    /* (what an uncaught exception leaves to be run: vm_last_words) */
+    if (vm->shared->uncaught && obj_kind(val_ptr(vm_handle_get(vm, vm->shared->uncaught - 1))) != K_CLOSURE) {
+        snprintf(err, errlen, "a bad function in the image");
+        return 0;
+    }
     /* An image carries code, and since Runtime.restore it comes from a file
        like any other: it is checked as a .rbc is, and then the places this
        world is stopped at are checked to be instructions of it. */
