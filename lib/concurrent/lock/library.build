@@ -1,0 +1,10 @@
+(* What the libraries of lib/concurrent are written with: a lock word with the
+   interrupt's mask, and the line of who waits for something that a lock
+   guards. *)
+exports (signature LOCK, structure Lock, signature LINE, structure Line)
+annotate "demand" in
+  lock_sig.sml
+  lock.sml
+  line_sig.sml
+  line.sml
+end
