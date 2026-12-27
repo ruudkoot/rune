@@ -66,7 +66,7 @@ structure Fibers =
 struct
   open Sh
 
-  val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "numbers", "caught", "handed"]
+  val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind", "lines", "inside"]   (* on Windows as well *)
