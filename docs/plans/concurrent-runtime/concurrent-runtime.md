@@ -112,19 +112,20 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M8, M12, M13 and the
-first parts of M11 and M14 have landed. Written 28
-November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so
-gate G0 is passed, and nothing is open with the owner; D26 was changed the same day (M13). What landed, and where it
-differs from what is planned here, stands at the end of a milestone's section, under **Done**.
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M8, M10 to M13 and the first part of
+M14 have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but
+D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were
+accepted on 27 December. One question waits for G1: what fibers do that wait for each other's suspensions in a ring
+(M10). What landed, and where it differs from what is planned here, stands at the end of a milestone's section, under
+**Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
-| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7 and M8 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1 | M12, M13 and the first parts of M11 and M14 done; prototypes in C outside Rune (E4) |
+| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7, M8 and M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1 | M11, M12, M13 and the first part of M14 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
@@ -13872,6 +13873,12 @@ than a tenth. D7's inline switch, which moves every ratio. The owner's word on H
 scope. The hosts are no longer a question: since the owner's rule of 2026-12-20 only the compiler and the libraries it
 needs must build with a compiler other than Rune (`AGENTS.md`, *Build and verification*).
 
+**The rows over their limit (owner, 2026-12-27)** are acceptable where they cannot be improved further. M8 measured
+three with the lock and the mask in: the bounded buffer at 1.23 and 1.26 against 1.2, a choice of 8 at 3.23 against 3
+(M8, **Done**). M21 first tries what is left, beginning with the 12 of the mask's 32 instructions that make a result
+nobody reads; a row that is still over then has its measured figure for its limit, and G1 does not ask again. A row that
+comes out worse than those figures is a new question.
+
 #### D59. Fork-join's grain
 
 A `par` that forks at every call of a recursive function costs far more than the call it replaces. Who keeps forks
@@ -15626,14 +15633,15 @@ and the suite's fiber programs are the second, below.
   | fork and join | 1.2 | 0.95 | 0.98 | no mask in it |
   | choice of 2, of 8 | 3 | 2.01, 2.45 | 2.24, 2.91 | 2.42, **3.23** |
 
-  Three rows pass their limit with the mask in, each by less than a tenth: M21 brings them under or the owner restates
-  the limit at G1. The mask is 32 instructions a lock, 12 of them for a result that nobody reads.
+  Three rows pass their limit with the mask in, each by less than a tenth: M21 brings them under, or they stay as they
+  are (D58, the owner's word of 27 December). The mask is 32 instructions a lock, 12 of them for a result that nobody
+  reads.
 - *The table is not like against like.* D58's limits were set against a C whose switch goes through the driver, as this
   C's does, while `Fiber`'s is in line in compiled code. Before that switch was in line the ratios with the lock were
   1.57, 1.57 and 1.53 for the channel, 1.17 and 1.33 for the buffer, 1.14 for fork and join, 2.70 and 3.34 for the
   choice `[counted]`: two over their limits. Were C's switch in line too, they would be about 1.91, 1.93 and 1.84 for the
   channel, 1.16 and 1.37 for the buffer, 1.16 for fork and join, 3.64 and 4.39 for the choice `[inferred]`: all over but
-  the buffer of one and one and fork and join. The owner has both comparisons at G1.
+  the buffer of one and one and fork and join.
 - *The suite's thirteen programs* print what their forms without fibers print, on three profiles, in every mode of the
   JIT and under the collectors' stresses, each with a budget of counts.
 - *The roadmap was wrong:* a wait cannot be an immediate (D50), since a parked fiber lives by an object that names it, of
@@ -15816,6 +15824,34 @@ and the suite's fiber programs are the second, below.
   `runtime/register/jit/emit.c`, `runtime/register/jit/masm.c`, `runtime/register/jit/masm.h`, `src/isa/regs.sml`,
   `tests/thunks/`, `docs/ir.md`, `docs/plans/lazy-evaluation.md`, `docs/plans/language/haskell98.md`.
 
+**Done** (2026-12-26, `c5d5cad9c7` to `41b33e7f93`).
+- *The claim* is `BLACKHOLE`, as planned: field 0 then names the evaluator and those that wait. `Fiber` has no new
+  field for it and there is no atomic instruction. One that waits is in a state of its own and goes on after its
+  `ENTER` with the value that `UPDATE` hands over.
+- *`Loop`* is raised where a fiber forces its own, where the suspension is nobody's since a raise left it, and where
+  the wait would be inside a foreign callback.
+- *Lazy ML (D55's last question):* its suspensions are not claimed at entry. A fiber that leaves the worker marks
+  those it is evaluating as held; another that forces a held one waits, the fiber's own force from inside runs it
+  again as ever, and after a raise the first that comes runs it. Nothing is paid at `ENTER`, and nothing by a program
+  of one fiber.
+- *The gate,* machine instructions against the base: twelve Haskell programs without fibers have a median of 0.996
+  interpreted (0.992 to 0.998), 0.986 at tier 1 (0.982 to 0.994), 0.986 at tier 2 (0.980 to 0.993) and 0.988 in native
+  code (0.970 to 1.0005); the plan had feared 1.009. `ENTER`'s test by itself is a gain of 1.2% at tier 2, since it
+  spares what followed. Twenty-two strict programs, this milestone alone: medians 0.9998 to 0.9999, at most 1.0038
+  (`boyer-large`, interpreted) `[counted]`. In cycles nothing was measured.
+- *With fibers:* a claim is 14 instructions compiled and 70 interpreted; a round with a wait 1,919 at tier 2, against
+  660 with a yield, since a wait from compiled code goes through the interpreter `[counted]`. A helper would save most
+  of that.
+- *Portability:* 5,884 of 5,886; the compiler compiling itself under qemu with an exit after every instruction ran out
+  of 7,200 s beside other work and passed alone in 5,331 s.
+- *An owner that ends* is not a case: no primitive ends a fiber, so an owner leaves by its return or by a raise.
+- *Found on the way and mended:* the driver could enter compiled code again at the instruction it had just left to the
+  interpreter, for ever; one that waited could overwrite the owner's name while a cycle marked, and the owner was
+  lost.
+- *Left, for the owner:* fibers that wait for each other's suspensions in a ring are a deadlock, told as such where no
+  other fiber runs, and hang where another does. Following owner to awaited suspension to owner at each wait would
+  raise `Loop` there with no new field.
+
 ### M11. The I/O backend interface and a primitive that parks; epoll, the blocking pool, timers (I; XL, about 3,000 lines [estimate], no prototype in Rune; after M7 and M8)
 
 * **What:**
@@ -15886,6 +15922,54 @@ and the suite's fiber programs are the second, below.
   `fiber.sml` (M8's), `lib/basis/os.sml`, `lib/basis/posix_process.sml`, `lib/basis/rune_foreign_sig.sml`,
   `lib/basis/rune_foreign.sml`; `tests/perf/`, new tests under `tests/runtime/` and `tests/basis/`;
   `docs/runtime.md`, `docs/bytecode.md`, `docs/ffi/contracts.md`, `docs/performance.md`.
+
+**Done** (2026-12-25 and 26, `36c84fcdba` to `dbed5b16cb` and `e508041852` to `5ae7eadee1`).
+- *The interface* (`36c84fcdba` to `dbed5b16cb`): `runtime/io_ops.h` is what is asked, `runtime/io_backend.h` what a
+  backend answers; `runtime/io.c`, `runtime/sys/io_posix.c` and a heap of timers stand behind it. `build/io_test`
+  holds every backend to it, eleven seeded faults of it are each caught.
+- *A primitive that waits* tries first without waiting. Where the system says that it would wait, it hands in a
+  record, leaves its arguments on its fiber's own stack and gives the worker away; once the record is over the same
+  primitive is called again on the same arguments with the finished record at hand. So its results, its `errno` and
+  what it raises are its ordinary code's, and a second wait is a call again and no deeper stack.
+- *Which wait so:* `time_sleep`, `posix_alarm`, `posix_read`, `posix_write`, `posix_waitpid`, `net_wait`,
+  `net_connect`, `net_accept`, `net_recv`, `net_send`, `net_send_bytes`, and the new `fiber_wait_until`
+  (`Fiber.parkUntil`) and `foreign_blocking`, a foreign call whose binding declares it blocking. They do once a fiber
+  was spawned. A program of one fiber, a callback from C, the stack VM, native code until M23 and the 32-bit machines
+  wait in place, by the calls they made before.
+- *The option:* `runevm --io=uring|epoll` and `RUNEVM_IO`; a name that the system refuses ends the program at its
+  start with the reason.
+- *The row that had no figure.* A call of a primitive that may wait is one bytecode instruction more, no byte and no
+  object more, and no budget of `tests/perf` had to move. In machine instructions at tier 2, for a call that does not
+  wait, before and after: a write 308 and 370, a read 529 and 609, a sleep of nothing 86 and 143, `net_wait` 653 and
+  751; the way through the driver is what they pay. On the interpreter they are within 10 of what they were but
+  `net_wait` (13 more), in native code within 23 `[counted]`.
+- *A timer:* arming and firing one is 641 machine instructions with the system's wait beside it, the heap's share 115
+  with one entry and 616 with 1,024, against the prototype's 337. A sleep of 1,000 fibers is 923 a turn on the ring
+  and 913 on epoll, a yield beside it 128 `[counted]`.
+- *The pool:* a cached read of 4 KiB by a helper takes 4.2 to 6.0 system calls, as E4 had it, and one in line
+  `[counted]`. *The copy* a waiting write makes is 14% of the operation at 64 KiB `[timed, load 47]`: an indication,
+  the machine was never still.
+- *The gate* of this milestone alone: strict medians 0.998, 1.000, 1.000 and 1.000 (interpreter, tier 1, tier 2,
+  native). An executable's start is 29,294 instructions dearer, since the archive holds the operations now (M23).
+- *The gate* of the merged tree (this and M10), cumulative: medians of the strict programs 1.003, 1.000, 1.000 and
+  1.000, of the compiler's three runs 1.004, 0.993, 0.992 and 0.987. Over 1%: four programs interpreted (`life-large`
+  the most, 1.016), `logic` at tier 2 (1.011), two in native code (1.014 at most) `[counted]`. The interpreter's
+  median was 0.997 before the merge. The step is M10's: `word_bits` and `hash_mod` run 1.4% more instructions on its
+  tree than on M8's, and on this milestone's the same as on M8's `[counted]`. Neither has a suspension or a fiber, so
+  it is what the C compiler makes of the loop with M10's `ENTER` in it `[inferred]`; it is to be looked at when M9,
+  which changes the loop again, is merged. The counts that moved are those that M14's first part moved, and the
+  compiler's, by 7.0 million instructions of 3.77 thousand million, 29 KB and 608 objects, for the new entries of its
+  tables. What the compiler writes of its own sources is two bytes longer: 22 calls of primitives that may wait now
+  have the two instructions, and nothing else differs but the fingerprint.
+- *Found on the way and mended:* an interrupt that arrived between two primitives was lost where the worker then
+  slept; a fiber of a fork's child could take a value given to a wait of its parent's for its operation's result;
+  before Linux 6.5 a pipe cannot be tried without waiting by `preadv2`; the wrong end of a pipe says `EBADF` on
+  Windows too.
+- *Left as it was:* `alarm` in a program that catches no interrupt still ends it by `SIGALRM`.
+- *The closing suites* on `5ae7eadee1`: the register VM 3,589, the JIT and native code 5,424, AddressSanitizer 2,884,
+  the heap's checker 6,624, the collections' stress 4,429, ThreadSanitizer 1,353, Windows 3,670, the Basis 572, none
+  failed but `tags/register`, by the runner's own fault (*Appendix: defects*, `tags-directory`), which passed alone.
+  The 32-bit and big-endian machines and AArch64 were still running when this was written.
 
 ### M12. The io_uring backend (I; L, about 1,200 lines [estimate], no prototype in Rune; after M11)
 
