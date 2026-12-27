@@ -1195,7 +1195,12 @@ void fiber_ends(VM *vm, Value ends) {
     s->ends = val_is_ptr(ends) ? vm_handle_new(vm, ends) + 1 : 0;
 }
 
-void fiber_ends_program(VM *vm) { if (vm->shared->sched.catches) vm->shared->sched.catches = vm->fiber; }
+void fiber_ends_program(VM *vm) {
+    Fibers *s = &vm->shared->sched;
+    if (s->catches) s->catches = vm->fiber;
+    s->over = 0;   /* (as after an end that another program came behind) */
+    s->ender = NULL;
+}
 void fiber_ends_waits(VM *vm) {
     Fiber *me = vm->fiber;
     if (vm->shared->sched.ender != me) me->pending &= (uint16_t)~(PENDING_POLLS | PENDING_WAITS);
@@ -1206,6 +1211,7 @@ void fiber_ends_waited(VM *vm) {
     vm->fiber->interrupt_mask = 1;
     vm_limit_mask(vm, 1);
     vm->shared->sched.over = 1;
+    vm->shared->sched.ender = NULL;
 }
 
 /* fiber_self () */

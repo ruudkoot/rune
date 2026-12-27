@@ -86,7 +86,7 @@ struct
      else may, and the VM then does what it can without one. A program of one
      fiber has the VM wait. *)
   val files_end = _prim "files_end" : bool -> unit
-  fun written () = if !RuneLock.fibers then files_end true handle _ => ignore (mask true) else ()
+  fun written () = if !RuneLock.fibers then files_end true handle _ => (ignore (mask true); files_end false) else ()
 
   (* In the child of a fork, where the fiber that asked for it is alone: what
      another left of the actions is for the child's own end. *)
@@ -113,4 +113,13 @@ struct
       | Begun => waits ()
       | By f => if f = self () then written () else waits ()
     end
+
+  (* The end of a program by its last declaration. Another program may come
+     behind: what rscheme, rlisp and rprolog compile is linked after the
+     library's units, the epilogue among them. It has an end of its own, for
+     the actions that it registers, and the mask that was there before this
+     one. Where nothing comes behind, no call is made from here to the end of
+     the run, so no interrupt is raised and no other fiber has a turn. *)
+  fun ended () =
+    (run (); ending := NotYet; let val _ = mask (!masked) in () end handle _ => ())
 end
