@@ -535,11 +535,13 @@ static void file_last(VM *vm, OpenFile *f) {
    process as good as always, and a message cut short is worse than a slow
    one. After an end in order (files_end) not they either: what they had been
    given by then has gone. A file that is no pipe, socket or device waits for
-   nobody, and is written whole. */
+   nobody, and is written whole. Nothing would raise the user's interrupt any
+   more, which ends the process from here on. */
 void files_last(VM *vm) {
     const Fibers *s = &vm->shared->sched;
     OpenFile *f;
     if (vm->fiber == s->first && !s->live) { files_flush(vm); return; }
+    if (s->catches) sys_interrupt_leave(&vm->interrupt);
     if (!s->over) files_flush_standard(vm);
     fiber_hears_over(vm);
     for (size_t i = 1; i < vm->shared->nfiles; i++) {

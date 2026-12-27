@@ -28,7 +28,14 @@ struct
   datatype ending = NotYet | Begun | By of unit ref
   val ending = ref NotYet
   val self = _prim "fiber_self" : unit -> unit ref
-  fun called f = (ending := By (self ()); f () handle _ => ())
+
+  (* No interrupt takes a fiber out of the end that it has begun, which would
+     leave the program without one: from then on it is masked, but in what it
+     calls. That has the mask which the program had, and an interrupt raised
+     there ends that alone. *)
+  val mask = _prim "rt_interrupt_mask" : bool -> bool
+  val masked = ref true
+  fun called f = (ending := By (self ()); (ignore (mask (!masked)); f ()) handle _ => (); ignore (mask true))
 
   val actions : (unit -> unit) list ref = ref []
 
@@ -63,9 +70,9 @@ struct
     in RuneLock.change (holding, fn hs => (drop hs, ())) end
 
   (* A fiber that asks for the end while another is at it -- by `exit`, or the
-     first by its return -- waits until that has come, whatever interrupts it.
-     In a function that foreign code called back no fiber can wait: the end is
-     at once. *)
+     first by its return -- waits until that has come, masked too. In a
+     function that foreign code called back no fiber can wait: the end is at
+     once. *)
   fun waits () =
     let
       val w = (_prim "fiber_wait" : unit -> unit ref) ()
@@ -75,8 +82,11 @@ struct
 
   (* The last of an end in order: this fiber waits until what the files have
      been given by now has gone, and the others go on meanwhile, one of which
-     may be who reads it. A program of one fiber has the VM wait. *)
-  fun written () = if !RuneLock.fibers then (_prim "files_end" : unit -> unit) () else ()
+     may be who reads it. The user's interrupt ends that wait, which nothing
+     else may, and the VM then does what it can without one. A program of one
+     fiber has the VM wait. *)
+  val files_end = _prim "files_end" : bool -> unit
+  fun written () = if !RuneLock.fibers then files_end true handle _ => ignore (mask true) else ()
 
   (* In the child of a fork, where the fiber that asked for it is alone: what
      another left of the actions is for the child's own end. *)
@@ -91,14 +101,16 @@ struct
      are run once, by the fiber that asks for the end first. An action that
      asks for it too has it at once, the rest of the actions left. *)
   fun run () =
-    case RuneLock.change (ending, fn NotYet => (Begun, NotYet) | e => (e, e)) of
-      NotYet =>
-        let
-          fun go () =
-            case first actions of
-              NONE => ()
-            | SOME f => (called f; go ())
-        in go (); flushAll (); written () end
-    | Begun => waits ()
-    | By f => if f = self () then written () else waits ()
+    let
+      val was = mask true
+      fun go () =
+        case first actions of
+          NONE => ()
+        | SOME f => (called f; go ())
+    in
+      case RuneLock.change (ending, fn NotYet => (Begun, NotYet) | e => (e, e)) of
+        NotYet => (masked := was; files_end false; go (); flushAll (); written ())
+      | Begun => waits ()
+      | By f => if f = self () then written () else waits ()
+    end
 end

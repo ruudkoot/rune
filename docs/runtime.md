@@ -1367,6 +1367,20 @@ fiber it is for (`fiber_interrupt_given`), and the one that found it goes on.
 It is a root of the collector, since the user may wake it. Once it has ended the interrupt is the system's
 again and ends the program, one that it left waiting too.
 
+From when a fiber ends the program, by `OS.Process.exit` or as the first at its
+last declaration, the user's interrupt is that one's, whoever asked for it
+(`fiber_ends_program`), and no interrupt takes the fiber out of the end that it
+has begun, with nobody left who would bring it about. So `exit` raises nothing
+and does not return, and the status is the one that it was given. The fiber
+masks itself (`RuneExit.run`), but in the actions of `OS.Process.atExit` and in
+the flush of a writer of the program's own, which are the program's code: they
+have the mask that the program had, and an interrupt that is raised there ends
+that one alone. Its last wait, for what the files were given (`files_end`), is
+ended by the user's and by an alarm of the program's, though the program had
+masked it, since nothing else may ever end it. A `fiber_interrupt` comes too
+late for that wait and is dropped, so another fiber cannot take from what is
+written (`tests/fibers/endcut.sml`).
+
 `fiber_interrupt (f, e)` is an interrupt of the program's own, for any fiber.
 What waits in a fiber are bits of `Fiber.pending`, one for each kind, so that
 several of a kind are one: the user's; one for the next poll, which an alarm
@@ -1909,7 +1923,8 @@ it waits for the disk alone.
   wait, and else dropped, on the standard output too. So a fiber that writes
   without end keeps no program from ending; but one that ends with a pipe of
   its own that holds more than it has room for, and that nobody reads any
-  more, waits until the user interrupts it;
+  more, waits until the user interrupts it ([Interrupts and
+  fibers](#interrupts-and-fibers)), and then ends as any other does;
 * *any other*: an uncaught exception, a deadlock, a limit, a fatal error, and
   `OS.Process.exit` in a foreign callback. No fiber runs any more. The thread
   waits for the standard output and error alone, whose reader is nearly
@@ -1917,7 +1932,8 @@ it waits for the disk alone.
   of what waits for another pipe, a terminal or a socket goes as much as goes
   without a wait (`sys_last_fd`), and the rest is dropped, since its reader
   may be a fiber. So such an end hangs only where the standard output itself
-  is a pipe that the program was to read.
+  is a pipe that the program was to read. The user's interrupt, which nothing
+  would raise any more, ends the process from then on.
 
 A regular file is written whole either way. Where no other fiber is left, as
 in every program that never spawned one, no fiber can be the reader: the thread

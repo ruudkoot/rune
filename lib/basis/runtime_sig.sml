@@ -288,7 +288,8 @@ sig
      In a program of several fibers it is for the one that called this last,
      whichever runs when it comes, and ends a wait that this fiber is in, as
      `Fiber.interrupt` does. Once that fiber has ended the interrupt ends the
-     program again.
+     program again; once a fiber ends the program (`OS.Process.exit`) it is
+     for that one.
 
      Implementation: `RUNTIME.catchInterrupt/polled`. The interrupt is
      looked at at a jump back and at a call, in the interpreters, in the

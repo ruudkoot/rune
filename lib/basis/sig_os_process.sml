@@ -90,6 +90,12 @@ sig
      end. An uncaught exception waits for the standard output and error
      alone, and the others run no more.
 
+     No interrupt keeps `exit` from ending the program: it raises nothing. A
+     `Fiber.interrupt` may cut short an `atExit` action that waits, and
+     nothing else of the end. The user's interrupt, where the program
+     catches it, is from then on for the fiber that calls `exit`, and also
+     ends the wait for what was written.
+
      Implementation: `OS.Process.exit/status-of-a-command`. The status of a
      command that `system` ran keeps its exit code, and one of a command that
      a signal ended, which no exit code can express, ends the program as

@@ -1323,7 +1323,7 @@ struct
             (* file_try_write *) ([1, 6], 1),
             (* posix_try_read *) ([1, 1], 6),
             (* posix_try_write *) ([1, 6], 1),
-            (* files_end *) ([8], 8)]);
+            (* files_end *) ([5], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -2485,7 +2485,7 @@ struct
              (* file_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
              (* posix_try_read *) ([Con ("int", []), Con ("int", [])], Con ("string", [])),
              (* posix_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
-             (* files_end *) ([Con ("unit", [])], Con ("unit", []))]
+             (* files_end *) ([Con ("bool", [])], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE
