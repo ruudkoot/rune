@@ -1734,6 +1734,7 @@ struct
   fun lock_try (_ : int ref) = true
   fun lock_take (_ : int ref, _ : exn * exn) = ()
   fun lock_give (_ : int ref) = ()
+  fun files_end (_ : bool) = ()
   (* a host's writes are over when they return *)
   fun file_wait (_ : int) = true
   (* what is ready a host's own library may tell, and these readers and

@@ -481,6 +481,7 @@ void fiber_hears(VM *vm) {
     (void)io_wait(vm->io, TIME_NEVER);
     hear(vm);
 }
+void fiber_hears_over(VM *vm) { while (vm->io && io_wait(vm->io, 0) & IO_OVER) hear(vm); }
 /* the interrupt's bits, read after what the worker wrote before: the handler
    sets its bit and then reads vm->io (vm_io) */
 static inline int interrupts(const VM *vm) {
@@ -1167,18 +1168,32 @@ void fiber_ends(VM *vm, Value ends) {
     s->ends = val_is_ptr(ends) ? vm_handle_new(vm, ends) + 1 : 0;
 }
 
+void fiber_ends_program(VM *vm) { if (vm->shared->sched.catches) vm->shared->sched.catches = vm->fiber; }
+void fiber_ends_waits(VM *vm) {
+    Fiber *me = vm->fiber;
+    if (vm->shared->sched.ender != me) me->pending &= (uint16_t)~(PENDING_POLLS | PENDING_WAITS);
+    vm->shared->sched.ender = me;
+    me->interrupt_mask = 0;
+}
+void fiber_ends_waited(VM *vm) {
+    vm->fiber->interrupt_mask = 1;
+    vm_limit_mask(vm, 1);
+    vm->shared->sched.over = 1;
+}
+
 /* fiber_self () */
 int fiber_self(VM *vm) { return answer(vm, 1, mk_ptr(fiber_object(vm, vm->fiber))); }
 
 /* fiber_interrupt (f, e): an interrupt for the fiber f, which raises e: one
-   for the whole program, as rt_interrupt_catch's is */
+   for the whole program, as rt_interrupt_catch's is. Nothing for one that is
+   over, or that has nothing left to do but to end the program */
 int fiber_interrupt(VM *vm) {
     Value w = vm->stack[vm->sp - 2];
     Obj *e = vm_expect_obj(vm, vm->stack[vm->sp - 1], K_EXN, "exception for an interrupt");
     if (!val_is_ptr(w) || !obj_is_fiber(val_ptr(w))) vm_fatal(vm, "expected a fiber");
     if (!vm->interrupt_exn) vm->interrupt_exn = e;
     Fiber *f = fiber_named(vm, val_ptr(w));
-    if (f) fiber_cut(vm, f, f == vm->shared->sched.catches ? PENDING_POLLS : PENDING_WAITS);
+    if (f && f != vm->shared->sched.ender) fiber_cut(vm, f, f == vm->shared->sched.catches ? PENDING_POLLS : PENDING_WAITS);
     return answer(vm, 2, mk_unit());
 }
 
@@ -1489,6 +1504,8 @@ static void alone(VM *vm) {
     s->nready = s->nidle = s->ntouched = s->nreached = s->nwaiting = s->nlined = s->bytes = 0;
     s->ended = s->created - s->collected;
     s->live = 0;
+    s->over = 0;   /* (another was at the end of the program, which goes on here) */
+    s->ender = NULL;
 }
 void fiber_forked(VM *vm) {
     Fibers *s = &vm->shared->sched;

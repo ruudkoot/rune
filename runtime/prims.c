@@ -3021,6 +3021,22 @@ static int p_exit(VM *vm) {
     vm_exit(vm, (int)val_imm(ARG(0)));
     return 0;
 }
+/* files_end false: the program ends in order, by this fiber. files_end true:
+   nothing of it is left to do but this. The fiber waits, where it may, for
+   what the files have been given by now, while the others go on, who may be
+   the ones that read it; what they give from then on, files_last writes or
+   gives up. So it does with all of it where the user ends the wait */
+static int p_files_end(VM *vm) {
+    check_tag(vm, ARG(0), T_CON0, "files_end");
+    if (!val_imm(ARG(0))) fiber_ends_program(vm);
+    else if (fiber_may_wait(vm)) {
+        fiber_ends_waits(vm);
+        int w = files_first(vm, PRIM_files_end, FILES_STREAMS);
+        if (w) return w;
+        fiber_ends_waited(vm);
+    }
+    return ret(vm, 1, mk_unit());
+}
 /* Posix.Process.exit: at once, with nothing flushed. */
 static int p_posix_exit(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_exit");

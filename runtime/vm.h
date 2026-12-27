@@ -641,6 +641,8 @@ typedef struct Fibers {
        where there is none; and that the first spawn has asked for one */
     struct Monitor *monitor;
     int monitored;
+    int over;                /* the program ends in order, and what the files had been given by then has gone (files_end) */
+    Fiber *ender;            /* the one that waits for that, or has: no fiber interrupts it (fiber_interrupt) */
     size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */
 } Fibers;
 
@@ -1466,6 +1468,7 @@ enum { FILES_STANDARD = 1,   /* the standard output and error alone */
 int files_first(VM *vm, int prim, int how);
 void files_share(VM *vm);                    /* before C of the program's own may run: with C's stdin and stdout */
 void files_flush(VM *vm);                    /* every file */
+void files_last(VM *vm);                     /* the same as the run ends, which waits for no fiber (runtime/files.c) */
 void files_give_back(VM *vm);                /* every file's file_read_back */
 void files_forget_heap(VM *vm);
 void files_release(VM *vm);

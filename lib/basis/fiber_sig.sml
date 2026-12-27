@@ -99,7 +99,8 @@ sig
      `parkUntil`, `yield`, a sleep, an operation of the system's that waits,
      or the force of a suspension that another fiber evaluates. A wait so
      ended is over, and an `unpark` of it is `false`. A fiber that waits for
-     nothing is let be until it does, and one that has ended for good.
+     nothing is let be until it does, and one that has ended for good, or
+     that has only to end the program (`OS.Process.exit`).
 
      In the fiber that catches the user's interrupt (`Runtime.catchInterrupt`)
      it is raised where that is: where the fiber next calls a function or

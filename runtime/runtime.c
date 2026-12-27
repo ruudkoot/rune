@@ -64,7 +64,7 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 
 void vm_stop(VM *vm, int status) {
     vm_isa_report(vm);
-    files_flush(vm);
+    files_last(vm);
     if (vm->shared->host) vm->shared->host->over(vm->shared->host, vm, status, 0);
     exit(status);
 }
@@ -1057,7 +1057,7 @@ int vm_destroy(VM *vm) {
 }
 
 void vm_exit(VM *vm, int status) {
-    files_flush(vm);
+    files_last(vm);
     CENSUS_EXIT(vm);
 #ifdef RUNE_PCCOV
     pccov_flush();

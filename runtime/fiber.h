@@ -146,6 +146,16 @@ int fiber_file_submits(VM *vm, OpenFile *f, struct IoOp *op);
 /* the thread waits, for something that may not wait as its fiber alone:
    until something has come from outside, which is seen to */
 void fiber_hears(VM *vm);
+/* The running fiber ends the program in order (files_end): the user's interrupt
+   is for it from here on, whoever asked for it last, since the end is what
+   the user would wait for. And its last wait, for what the files were given,
+   which that interrupt and the program's alarm end, though the fiber be
+   masked, but no other fiber's, which comes too late; once it is over
+   nothing interrupts the fiber any more */
+void fiber_ends_program(VM *vm);
+void fiber_ends_waits(VM *vm);
+void fiber_ends_waited(VM *vm);
+void fiber_hears_over(VM *vm);   /* what is over by now, and what the files go on with by that, without a wait */
 /* Whether a read or a write of descriptor fd that would have to wait is one
    that its fiber waits for: not of a file or a directory, which wait for the
    disk alone and are read and written in place, nor where the program has

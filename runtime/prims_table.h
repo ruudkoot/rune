@@ -563,6 +563,7 @@ enum Prim {
   PRIM_file_try_write = 557,
   PRIM_posix_try_read = 558,
   PRIM_posix_try_write = 559,
+  PRIM_files_end = 560,
   PRIM__COUNT
 };
 
@@ -1127,6 +1128,7 @@ static const char *const prim_names[] = {
   "file_try_write",
   "posix_try_read",
   "posix_try_write",
+  "files_end",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1690,6 +1692,7 @@ static const unsigned char prim_arity[] = {
   2,
   2,
   2,
+  1,
 };
 
 /* what each primitive's result is (the representations of
@@ -2256,6 +2259,7 @@ static const unsigned char prim_result[] = {
   1,
   6,
   1,
+  8,
 };
 
 /* whether a primitive may give the worker to another fiber (the effect
@@ -2310,6 +2314,7 @@ static inline int prim_switches(int prim) {
   case PRIM_lock_take:
   case PRIM_file_try_read:
   case PRIM_posix_try_read:
+  case PRIM_files_end:
     return 1;
   default: return 0;
   }
@@ -2875,6 +2880,7 @@ static inline int prim_switches(int prim) {
   X(file_try_read) \
   X(file_try_write) \
   X(posix_try_read) \
-  X(posix_try_write)
+  X(posix_try_write) \
+  X(files_end)
 
 #endif

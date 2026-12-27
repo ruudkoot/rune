@@ -1,8 +1,11 @@
 (* What a file has under way when the program leaves it (runtime/files.c): at
    every end of a run, before a fork and before another program takes the
    process, what fibers gave a file and it has not written is written first,
-   once and in order, however slowly it is read. The program has no fibers
-   itself: each case is a child of its own, whose output it reads slowly. *)
+   once and in order, however slowly it is read. But of a file that is not
+   the standard output or error, an end that is not in order writes what goes
+   without a wait, where other fibers are left. The program has no fibers
+   itself: each case is a child of its own, whose output it reads slowly, or
+   not before the child is over. *)
 structure IO = Posix.IO
 structure FS = Posix.FileSys
 structure P = Posix.Process
@@ -12,8 +15,33 @@ fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s 
 val big = again ("0123456789abcdef", 300000)
 val nap = Time.fromMilliseconds 200
 
-(* a child that writes by f and then leaves by g, and what is read of it *)
-fun child (name, f, g) =
+(* two fibers that write, and are left as they do *)
+val twos = big
+fun two out =
+  let
+    val _ = Fiber.spawn (fn () => TextIO.output (out, big))
+    val _ = Fiber.spawn (fn () => (TextIO.output (out, "behind\n"); TextIO.flushOut out))
+    val () = drain ()
+    (* one is under way, or the case shows nothing *)
+  in if stat 10 = 1 then () else P.exit 0w9 end
+(* one that has written as much as a pipe holds and ended, and what the stream
+   keeps behind that *)
+val nones = String.substring (big, 0, 65536)
+fun none out =
+  let
+    val over : unit Fiber.wait = Fiber.wait ()
+    val _ = Fiber.spawn (fn () => (TextIO.output (out, nones); ignore (Fiber.unpark (over, ()))))
+    val () = Fiber.park over
+    val () = drain ()
+  in TextIO.output (out, "behind\n") end
+
+(* who reads it slowly; one who does not mind whether the second fiber had its
+   turn, which it has once the first's bytes have gone, as the end has; and
+   one who reads when the child is over *)
+datatype reader = Slow | Either | AfterTheEnd
+(* a child that writes to what f gives, by w, `sent` first, and then leaves by
+   g; and what is read of it *)
+fun child (name, reader, f, (w, sent), g) =
   let
     val {infd, outfd} = IO.pipe ()
   in
@@ -25,24 +53,23 @@ fun child (name, f, g) =
           val () = IO.dup2 {old = null, new = FS.stderr}
           val () = IO.dup2 {old = outfd, new = FS.stdout}
           val () = IO.close outfd
-          val out = f ()
-          val _ = Fiber.spawn (fn () => TextIO.output (out, big))
-          val _ = Fiber.spawn (fn () => (TextIO.output (out, "behind\n"); TextIO.flushOut out))
-          val () = drain ()
-          (* one is under way, or the case shows nothing *)
-          val () = if stat 10 = 1 then () else P.exit 0w9
+          val () = w (f ())
         in g (); OS.Process.exit OS.Process.success end
     | SOME pid =>
         let
           val () = IO.close outfd
-          val () = OS.Process.sleep nap
+          fun ended () = case #2 (P.waitpid (P.W_CHILD pid, [])) of P.W_EXITED => "0" | P.W_EXITSTATUS w => Word8.toString w | _ => "WRONG"
+          val status = if reader = AfterTheEnd then ended () else (OS.Process.sleep nap; "")
           fun all got = case Byte.bytesToString (IO.readVec (infd, 60000)) of "" => String.concat (List.rev got) | s => all (s :: got)
           val got = all []
           val () = IO.close infd
-          val status = case #2 (P.waitpid (P.W_CHILD pid, [])) of P.W_EXITED => "0" | P.W_EXITSTATUS w => Word8.toString w | _ => "WRONG"
+          val status = if status = "" then ended () else status
           (* what comes after the first fiber's *)
-          val rest = if String.isPrefix big got then String.toString (String.extract (got, size big, NONE)) else "WRONG: " ^ Int.toString (size got)
-        in print (name ^ ": " ^ status ^ " \"" ^ rest ^ "\"\n") end
+          val rest = if reader = Either andalso (got = sent orelse got = sent ^ "behind\n") then "what was given by then"
+                     else if String.isPrefix sent got then "\"" ^ String.toString (String.extract (got, size sent, NONE)) ^ "\""
+                     else if reader = AfterTheEnd andalso size got > 1000 andalso String.isPrefix got sent then "what there was room for"
+                     else "WRONG: " ^ Int.toString (size got)
+        in print (name ^ ": " ^ status ^ " " ^ rest ^ "\n") end
   end
 
 fun standard () = TextIO.stdOut
@@ -50,10 +77,11 @@ fun standard () = TextIO.stdOut
    the second fiber waits for the first, and has written nothing yet where the
    program does not go on *)
 fun own () = TextIO.openOut "/dev/fd/1"
+fun fails () = raise Fail "nobody handles this"
+(* what is no wait, given a value *)
+fun fatal () = ignore ((_prim "fiber_wait_unpark" : unit ref * unit -> bool) (ref (), ()))
 val ways : (string * (unit -> unit)) list =
-  [("exit", fn () => ()),
-   ("an exception", fn () => raise Fail "nobody handles this"),
-   ("a deadlock", fn () => Fiber.park (Fiber.wait () : unit Fiber.wait)),
+  [("a deadlock", fn () => Fiber.park (Fiber.wait () : unit Fiber.wait)),
    ("fork", fn () =>
       case P.fork () of
         NONE => OS.Process.exit OS.Process.success
@@ -61,5 +89,9 @@ val ways : (string * (unit -> unit)) list =
       | SOME pid => (ignore (P.waitpid (P.W_CHILD pid, [])); drain ())),
    ("exec", fn () => P.exec ("/bin/echo", ["echo", "after"])),
    ("an image", fn () => ignore (Runtime.save "/dev/null") handle _ => ())]
-val () = List.app (fn (name, leave) => child (name, standard, leave)) ways
-val () = List.app (fn (name, leave) => child (name ^ ", of its own", own, leave)) ways
+val () = List.app (fn (name, leave) => child (name, Slow, standard, (two, twos), leave)) (ways @ [("exit", fn () => ()), ("an exception", fails), ("a fatal error", fatal)])
+val () = List.app (fn (name, leave) => child (name ^ ", of its own", Slow, own, (two, twos), leave)) ways
+val () = child ("exit, of its own", Either, own, (two, twos), fn () => ())
+val () = child ("an exception, of its own", AfterTheEnd, own, (two, twos), fails)
+val () = child ("a fatal error, of its own", AfterTheEnd, own, (two, twos), fatal)
+val () = child ("an exception, of its own, no other fiber left", Slow, own, (none, nones), fails)

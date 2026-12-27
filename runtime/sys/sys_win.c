@@ -1697,9 +1697,8 @@ static void change_flags(int fd, int these, int set) {
     if (fd < 0 || fd >= FD_TABLE) return;
     while (!__atomic_compare_exchange_n(&fd_flags[fd], &was, (was & ~these) | set, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) { }
 }
-/* the access of a handle, O_RDONLY, O_WRONLY or O_RDWR, from the rights it
-   was opened with (NtQueryInformationFile, FileAccessInformation) */
-static int access_of(HANDLE h) {
+/* NtQueryInformationFile: 0 where it answered */
+static LONG handle_says(HANDLE h, void *what, ULONG size, int class) {
     typedef LONG (WINAPI *QueryFn)(HANDLE, void *, void *, ULONG, int);
     static QueryFn found = NULL;   /* the same whichever thread looks for it */
     QueryFn query = __atomic_load_n(&found, __ATOMIC_RELAXED);
@@ -1708,8 +1707,13 @@ static int access_of(HANDLE h) {
         __atomic_store_n(&found, query, __ATOMIC_RELAXED);
     }
     struct { void *status; ULONG_PTR information; } io;
+    return query ? query(h, &io, what, size, class) : -1;
+}
+/* the access of a handle, O_RDONLY, O_WRONLY or O_RDWR, from the rights it
+   was opened with (FileAccessInformation) */
+static int access_of(HANDLE h) {
     ACCESS_MASK mask = 0;
-    if (!query || query(h, &io, &mask, sizeof mask, 8) != 0) return 2;
+    if (handle_says(h, &mask, sizeof mask, 8) != 0) return 2;
     int r = (mask & FILE_READ_DATA) != 0, w = (mask & (FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
     return r && w ? 2 : w ? 1 : 0;
 }
@@ -3082,6 +3086,45 @@ static void net_dontwait_end(Sock *s, int toggled) {
         ReleaseSRWLockExclusive(&dontwait_lock);
         WSASetLastError(e);
     }
+}
+
+/* A pipe that is asked not to wait takes a write whole or nothing of it. It
+   cannot be asked while it holds what nobody has read yet, but says then how
+   much room it has (FilePipeLocalInformation), which it understates only
+   where a reader waits, and so holds nothing. The mode is given back. That
+   of a standard descriptor stays as it is, since other processes have that
+   end as a rule: of those only the room is asked, and one whose reader waits
+   for as much as the pipe holds has none. */
+static int64_t pipe_last(int fd, HANDLE h, const char *buf, int64_t n) {
+    struct { ULONG type, configuration, most, instances, in, readable, out, room, state, end; } pipe;
+    int already = flags_of(fd) & FD_NONBLOCKING;
+    DWORD mode = PIPE_NOWAIT, went = 0, piece = (DWORD)(n < 65536 ? n : 65536);
+    int asked = already || (fd > 2 && SetNamedPipeHandleState(h, &mode, NULL, NULL));
+    if (!asked) {
+        if (handle_says(h, &pipe, sizeof pipe, 24) != 0 || !pipe.room) { errno = EAGAIN; return -1; }
+        if (piece > pipe.room) piece = pipe.room;
+    }
+    BOOL ok;
+    do ok = transfer(fd, h, (char *)(uintptr_t)buf, piece, &went, 1); while (asked && ok && !went && (piece /= 2));
+    DWORD error = ok ? 0 : GetLastError();
+    mode = PIPE_WAIT;
+    if (asked && !already) SetNamedPipeHandleState(h, &mode, NULL, NULL);
+    if (ok && went) return went;
+    errno = ok ? EAGAIN : errno_of_win(error);
+    return -1;
+}
+int64_t sys_last_fd(int fd, const char *buf, int64_t n) {
+    Sock *s = sock_of(fd);
+    if (s) {
+        int toggled = net_dontwait(s, NET_MSG_DONTWAIT);
+        int64_t r = sys_send(fd, buf, n, 0);
+        int e = errno;
+        net_dontwait_end(s, toggled);
+        errno = e;
+        return r;
+    }
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    return n > 0 && h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE ? pipe_last(fd, h, buf, n) : sys_write_fd(fd, buf, n);
 }
 
 int sys_net_socket(int domain, int kind, int protocol, int flags) {
