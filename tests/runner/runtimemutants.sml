@@ -278,13 +278,20 @@ struct
             end
         in {control = side ("control", fromRoot "lib"), mutant = side ("mutant", dir ^ "/lib")} end
       val {control, mutant} = if inLibrary m then ofLibrary () else ofRuntime ()
+      (* Two fibers of a library come to one thing at some slices and not at
+         others, and any change to it moves these: so each run after the first
+         has turns an instruction longer *)
+      fun later k opt =
+        case if inLibrary m andalso String.isPrefix "--slice=" opt then Int.fromString (String.extract (opt, 8, NONE)) else NONE of
+          SOME n => if n = 0 then opt else "--slice=" ^ Int.toString (n + k - 1)
+        | NONE => opt
       (* what is wrong with a run, if anything *)
       fun wrong (side, (vm, args)) k =
         let
           val here = dir ^ "/" ^ side ^ "-" ^ Int.toString k
           val () = mkdirs here
           val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'"))
-                         {cmd = [vm] @ options @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
+                         {cmd = [vm] @ List.map (later k) options @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
                           stderr = here ^ "/err", timeout = if inLibrary m then 60 else 300}
           fun failed () = List.find (fn l => String.isPrefix "FAIL" l) (lines (read (here ^ "/out")))
         in

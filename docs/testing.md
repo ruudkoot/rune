@@ -3954,7 +3954,9 @@ A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
 lock, a look repeated under it, a mask, or what is done for a fiber that an
 interrupt took away or that cannot wait where it is. Its edit is made in a copy of those libraries, a suite is
 compiled over them, at the level that the row's options name, and runs on the
-VM as it is, and has to fail or not to end.
+VM as it is, and has to fail or not to end. Each run after the first has a slice
+of one instruction more, since a change to a library moves the slices at which a
+suite sees something.
 
 A new rule gets a row with the change that brings it. A mutant that nothing
 kills is first a reason to write the test: `blackhole-shade`, the seed
