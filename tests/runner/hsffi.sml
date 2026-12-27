@@ -61,9 +61,7 @@
      configuration names the profile, and ForeignProfile's text keeps the
      units that read it apart.
 
-   Written again with --accept. Every job is pending, as the 2010 suites'
-   programs are, until bin/rhc checks a 2010 Main
-   (HsConformance.language2010). *)
+   Written again with --accept. *)
 structure HsFfiJobs =
 struct
   open Sh
@@ -593,13 +591,10 @@ struct
       val sizes = List.map (fn (p, _) => Tools.job ("profiles/sizes/" ^ p, ["hs-ffi-sizes", p], [], 600, 900)) profiles
       val snapshot = Tools.job ("profiles/snapshot", ["hs-ffi-snapshot"], [], 600, 900)
       val store = Tools.job ("profiles/store", ["hs-ffi-store"], [], 600, 1800)
-      (* pending, as the 2010 suites' programs are, until bin/rhc checks a
-         2010 Main *)
-      fun held t = case HsConformance.language2010 () of SOME why => Test.pending why t | NONE => t
     in
       tagged (["hs"] @ components)
         ((Test.requires ["ffi-runtime"] o Test.needs ["bin/rhc", "bin/runevm", "bin/runevm-stack"])
-           (Test.describe "hs/ffi" (List.map (held o tagged ["check"])
+           (Test.describe "hs/ffi" (List.map (tagged ["check"])
                                       (programs @ refused @ ending @ [cost] @ sizes @ [snapshot, store]))))
     end
 

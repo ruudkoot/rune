@@ -2784,18 +2784,21 @@ code from level 1 of the lint, the boundaries (*Levels*), by its cost: 4.2%
 of compiling the compiler, 1.6% of HaMLet, 0.8% of MLton. It runs after
 `registers` (`regverify`), so each unit once, when it is compiled
 ([plans/correctness/linting.md](plans/correctness/linting.md), M8); a unit
-taken from the cache was checked when its entry was made, which the
-entry's mark says, and `Link` checks the units' interfaces against each
-other at every level (M9; [units.md](units.md), *Linking*). The whole
-program a link makes is checked again only at level 2, or where
-`RUNE_REGVERIFY_LINK` is set and not empty (`regverify-link`, M16): an
-interface does not see a global misnumbered. Its
-rules are the tables `runeisa` writes from `src/isa/regs.sml` (`RegCodes`:
-what each instruction reads and writes, what it leaves and takes, what
-must follow it, which primitives it names), what Lower declares of the
-program (each function's result and its closures' captures, each global's
-representation, carried in `Code.meta`, `Code.program` and the unit's file),
-and a dataflow, one pass over each function:
+taken from the cache was checked when its entry was made, which the entry's
+mark says, and `Link` checks the units' interfaces against each other at
+every level (M9; [units.md](units.md), *Linking*). The whole program a link
+makes is checked again only at level 2, or where `RUNE_REGVERIFY_LINK` is
+set and not empty (`regverify-link`, M16): an interface does not see a
+global misnumbered. There a unit taken from the cache has its instructions
+in another form than one just compiled (an `Ops` of each, `UnitFile`), and
+the rules say the same of both (`RegVerify.opcodeOf`; `tests/units/tags`,
+and by hand `compiler/lint-rules`). Its rules are the tables `runeisa`
+writes from `src/isa/regs.sml` (`RegCodes`: what each instruction reads and
+writes, what it leaves and takes, what must follow it, which primitives it
+names), what Lower declares of the program (each function's result and its
+closures' captures, each global's representation, carried in `Code.meta`,
+`Code.program` and the unit's file), and a dataflow, one pass over each
+function:
 
 * **Representations:** a register holds its representation under the order
   x ≤ x, x ≤ any, con0 ≤ con, ptr ≤ con. A write of what is below the
