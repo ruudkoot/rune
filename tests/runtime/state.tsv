@@ -61,6 +61,7 @@ sys_win.c	creation_mask	windows	atomic	The process's umask.
 sys_win.c	interrupt_lock	windows	lock	Who catches the user's interrupt.
 sys_win.c	catchers	windows	under interrupt_lock	Which VMs do.
 sys_win.c	begun	windows	atomic	The console's handler and the watcher of the interrupt's event installed once (InitOnceExecuteOnce).
+sys_win.c	dontwait_lock	windows	lock	A socket's mode while one of its calls asks not to wait: another such call would give the mode back too early.
 sys_win.c	term_lock	windows	lock	A line editor's calls on the process's console, one at a time.
 sys_win.c	term	windows	under term_lock	The console's state, and what was read of it and not yet given.
 sys_win.c	term_raw_on	windows	atomic	Whether the console is to be put back, which an end of the process reads.
