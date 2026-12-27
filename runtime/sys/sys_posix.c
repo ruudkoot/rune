@@ -1324,6 +1324,7 @@ int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
     }
     return write ? sys_write_fd(fd, buf, n < PIPE_BUF ? n : PIPE_BUF) : sys_read_fd(fd, buf, n, NULL);
 }
+int64_t sys_last_fd(int fd, const char *buf, int64_t n) { return sys_try_fd(fd, (char *)(uintptr_t)buf, n, 1); }
 int sys_fd_tells(int fd) { (void)fd; return 3; }
 int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
     ssize_t k;

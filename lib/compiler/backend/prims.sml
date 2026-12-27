@@ -562,7 +562,8 @@ struct
     ("file_try_read", 556, 2),
     ("file_try_write", 557, 2),
     ("posix_try_read", 558, 2),
-    ("posix_try_write", 559, 2)
+    ("posix_try_write", 559, 2),
+    ("files_end", 560, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1321,7 +1322,8 @@ struct
             (* file_try_read *) ([1, 1], 6),
             (* file_try_write *) ([1, 6], 1),
             (* posix_try_read *) ([1, 1], 6),
-            (* posix_try_write *) ([1, 6], 1)]);
+            (* posix_try_write *) ([1, 6], 1),
+            (* files_end *) ([8], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1897,7 +1899,8 @@ struct
             (* file_try_read *) (79, 63, 63),
             (* file_try_write *) (79, 63, 63),
             (* posix_try_read *) (79, 63, 63),
-            (* posix_try_write *) (79, 63, 63)]);
+            (* posix_try_write *) (79, 63, 63),
+            (* files_end *) (79, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2481,7 +2484,8 @@ struct
              (* file_try_read *) ([Con ("int", []), Con ("int", [])], Con ("string", [])),
              (* file_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
              (* posix_try_read *) ([Con ("int", []), Con ("int", [])], Con ("string", [])),
-             (* posix_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", []))]
+             (* posix_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
+             (* files_end *) ([Con ("unit", [])], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

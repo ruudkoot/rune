@@ -73,6 +73,11 @@ struct
                   handle Option => false | _ => true
     in if again then waits () else () end
 
+  (* The last of an end in order: this fiber waits until what the files have
+     been given by now has gone, and the others go on meanwhile, one of which
+     may be who reads it. A program of one fiber has the VM wait. *)
+  fun written () = if !RuneLock.fibers then (_prim "files_end" : unit -> unit) () else ()
+
   (* In the child of a fork, where the fiber that asked for it is alone: what
      another left of the actions is for the child's own end. *)
   fun forked () =
@@ -93,7 +98,7 @@ struct
             case first actions of
               NONE => ()
             | SOME f => (called f; go ())
-        in go (); flushAll () end
+        in go (); flushAll (); written () end
     | Begun => waits ()
-    | By f => if f = self () then () else waits ()
+    | By f => if f = self () then written () else waits ()
 end

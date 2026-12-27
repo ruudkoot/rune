@@ -1213,7 +1213,9 @@ struct
          {name = "posix_try_read", arity = 2, ty = "int * int -> string", effects = Switches :: anything,
           doc = "posix_read where that need not wait, whatever the descriptor's mode; else \"\", and sys_errno says EAGAIN."},
          {name = "posix_try_write", arity = 2, ty = "int * string -> int", effects = anything,
-          doc = "Write as many of the bytes as go without a wait, whatever the descriptor's mode: how many, or ~1, where sys_errno says EAGAIN if none would go yet. Of no bytes 0, or ~1 where the system cannot tell of this descriptor."}]]
+          doc = "Write as many of the bytes as go without a wait, whatever the descriptor's mode: how many, or ~1, where sys_errno says EAGAIN if none would go yet. Of no bytes 0, or ~1 where the system cannot tell of this descriptor."},
+         {name = "files_end", arity = 1, ty = "unit -> unit", effects = Switches :: anything,
+          doc = "Wait until what every file has been given by now has gone, the other fibers running meanwhile, as the last thing that a program does which ends in order: what they give the files from then on is written where it goes without a wait, and else dropped. At once in a program of one fiber and in a foreign callback."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

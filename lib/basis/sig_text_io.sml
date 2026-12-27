@@ -245,9 +245,11 @@ sig
      specification asks. The stream keeps the block, 4,096 characters, and
      whatever ends the program writes it: its last declaration,
      `OS.Process.exit` or an uncaught exception, but not
-     `Posix.Process.exit`. The block of `stdOut` is one that `print` shares,
-     so what a program writes with `print` and what it writes to `stdOut`
-     come out in the order it wrote them.
+     `Posix.Process.exit`. An uncaught exception in a program that has other
+     fibers left (`Fiber`) waits for no reader: a pipe or a terminal then
+     gets what it has room for, a regular file all. The block of `stdOut` is
+     one that `print` shares, so what a program writes with `print` and what
+     it writes to `stdOut` come out in the order it wrote them.
 
      Raises: `IO.Io` if the file cannot be opened. *)
   val openOut : string -> outstream

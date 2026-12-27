@@ -481,6 +481,7 @@ void fiber_hears(VM *vm) {
     (void)io_wait(vm->io, TIME_NEVER);
     hear(vm);
 }
+void fiber_hears_over(VM *vm) { while (vm->io && io_wait(vm->io, 0) & IO_OVER) hear(vm); }
 /* the interrupt's bits, read after what the worker wrote before: the handler
    sets its bit and then reads vm->io (vm_io) */
 static inline int interrupts(const VM *vm) {

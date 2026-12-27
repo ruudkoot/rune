@@ -126,16 +126,20 @@ static int under_way(const VM *vm, const OpenFile *f) {
 }
 /* as much of n bytes as goes without a wait: where that is not all of them,
    errno says why, and would_wait whether it is because it would */
-static size_t write_now(const OpenFile *f, const char *p, size_t n) {
+static size_t write_tried(const OpenFile *f, const char *p, size_t n, int last) {
     size_t at = 0;
     while (at < n) {
-        int64_t k = sys_try_fd(f->fd, (char *)(uintptr_t)(p + at), (int64_t)(n - at), 1);
+        int64_t k = last ? sys_last_fd(f->fd, p + at, (int64_t)(n - at))
+                         : sys_try_fd(f->fd, (char *)(uintptr_t)(p + at), (int64_t)(n - at), 1);
         if (k <= 0) { if (k == 0) errno = EIO; break; }
         at += (size_t)k;
     }
     /* (nobody reads it any more: a signal, as from any write to a file) */
     return at < n && errno == EPIPE ? at + write_out(f, p + at, n - at) : at;
 }
+static size_t write_now(const OpenFile *f, const char *p, size_t n) { return write_tried(f, p, n, 0); }
+/* the same as the run ends, which Windows can do too */
+static size_t write_last(const OpenFile *f, const char *p, size_t n) { return write_tried(f, p, n, 1); }
 static int would_wait(int e) { return e == EAGAIN || e == ENOSYS; }
 /* what waits in f->out is written so: the errno, where f->nout says that not
    all of it went */
@@ -301,17 +305,26 @@ void file_room_soon(VM *vm, OpenFile *f) {
     if (file_behind(vm, f, &mark)) fiber_waits_soon(vm);
 }
 
-static int flush_stream(VM *vm, OpenFile *f, int may) {
+/* what the file's stream keeps in the heap: how many bytes, and where; and
+   the ref that says so */
+static size_t stream_keeps(VM *vm, const OpenFile *f, char **p, Obj **count) {
     if (!f->buffer) return 0;
     Value b = vm_handle_get(vm, f->buffer - 1), c = vm_handle_get(vm, f->waiting - 1);
     if (!val_is_ptr(b) || !val_is_ptr(c) || obj_kind(val_ptr(b)) != K_BYTES || obj_kind(val_ptr(c)) != K_REF) return 0;
-    char *p = obj_bytes(val_ptr(b));
     int64_t n = val_imm(obj_field(val_ptr(c), 0));
     if (n <= 0 || (uint64_t)n > obj_length(val_ptr(b))) return 0;
-    size_t took;
-    int r = write_all(vm, f, p, (size_t)n, may, &took, NULL);
-    if (took < (size_t)n) memmove(p, p + took, (size_t)n - took);
-    obj_set_field(vm, val_ptr(c), 0, mk_imm(n - (int64_t)took));
+    *p = obj_bytes(val_ptr(b));
+    *count = val_ptr(c);
+    return (size_t)n;
+}
+static int flush_stream(VM *vm, OpenFile *f, int may) {
+    char *p;
+    Obj *count;
+    size_t n = stream_keeps(vm, f, &p, &count), took;
+    if (!n) return 0;
+    int r = write_all(vm, f, p, n, may, &took, NULL);
+    if (took < n) memmove(p, p + took, n - took);
+    obj_set_field(vm, count, 0, mk_imm((int64_t)(n - took)));
     return r;
 }
 static int flush(VM *vm, OpenFile *f, int may) {
@@ -502,6 +515,39 @@ void files_flush(VM *vm) {
     files_flush_standard(vm);
     OpenFile *f;
     for (size_t i = 3; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i))) (void)file_flush(vm, f);
+}
+/* What waits for f is written as far as that goes without a wait, and given
+   up from there on */
+static void file_last(VM *vm, OpenFile *f) {
+    char *p = NULL;
+    Obj *count = NULL;
+    size_t n = stream_keeps(vm, f, &p, &count);
+    int goes = !under_way(vm, f);
+    while (goes && f->ops && f->ops->first) goes = first_wrote(vm, f->ops, write_last(f, f->ops->first->data, (size_t)f->ops->first->n)) == 0;
+    if (goes) goes = write_last(f, f->out, f->nout) == f->nout;
+    if (goes && n) (void)write_last(f, p, n);
+    f->nout = 0;
+    if (n) obj_set_field(vm, count, 0, mk_imm(0));
+}
+/* The run ends, and no fiber runs any more. Where there are others than the
+   one that ends it, one of them may be who reads what a file writes, so none
+   is waited for: but the standard output and error, whose reader is another
+   process as good as always, and a message cut short is worse than a slow
+   one. After an end in order (files_end) not they either: what they had been
+   given by then has gone. A file that is no pipe, socket or device waits for
+   nobody, and is written whole. */
+void files_last(VM *vm) {
+    const Fibers *s = &vm->shared->sched;
+    OpenFile *f;
+    if (vm->fiber == s->first && !s->live) { files_flush(vm); return; }
+    if (!s->over) files_flush_standard(vm);
+    fiber_hears_over(vm);
+    for (size_t i = 1; i < vm->shared->nfiles; i++) {
+        if (!(f = vm_file(vm, i)) || f->fd < 0) continue;
+        if (f->c || sys_desc_kind(f->fd) < 2) (void)flush(vm, f, 0); else file_last(vm, f);
+    }
+    fflush(stdout);
+    fflush(stderr);
 }
 /* Where the run ends because C had no memory, which may be in the middle of
    a collection: what waits in the heap cannot be told from what lies there. */

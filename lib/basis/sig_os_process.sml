@@ -82,6 +82,14 @@ sig
      writers a program supplied; what a stream on a file holds the VM writes
      itself, whatever ends the program.
 
+     Implementation: `OS.Process.exit/other-fibers`. In a program with
+     several fibers (`Fiber`) the others go on until what was written by the
+     time that the actions were over has been taken, as by a fiber that reads
+     a pipe of the program's own. What they write later is dropped where it
+     would have to wait. The same holds where the first fiber comes to its
+     end. An uncaught exception waits for the standard output and error
+     alone, and the others run no more.
+
      Implementation: `OS.Process.exit/status-of-a-command`. The status of a
      command that `system` ran keeps its exit code, and one of a command that
      a signal ended, which no exit code can express, ends the program as

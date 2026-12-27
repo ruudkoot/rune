@@ -866,8 +866,9 @@ the program writes there (docs/plans/repl.md, D18 and M10).
 A `raise` unwinds to the innermost handler, which is an entry recording the
 code position, the stack height and the frame. With no handler left, the VM
 writes what waits for the standard output, prints `runevm: uncaught exception
-Name payload` and the trace on standard error, writes what the streams hold
-(*The files*), and exits with status 1. The actions of `OS.Process.atExit` do
+Name payload` and the trace on standard error, writes what the streams hold,
+as far as it waits for them (*The files*, *The end of a run*), and exits with
+status 1. The actions of `OS.Process.atExit` do
 not run.
 
 A REPL catches what the code it runs raises, and by then the frames are
@@ -1809,7 +1810,8 @@ not taken, for the next flush to try again and to tell of.
 
 The end of a run writes what waits in every file, however it comes: the
 program's last declaration, `OS.Process.exit`, an uncaught exception, a limit,
-a fatal error. A run that ends because C had no memory loses what waits in the
+a fatal error; but not all of it where other fibers are left and a file has no
+room (*The end of a run*, below). A run that ends because C had no memory loses what waits in the
 heap, since it may end in the midst of a collection, and so does
 `Posix.Process.exit`, which writes nothing. A fork by image, `Runtime.save` and
 `Runtime.restore` write every file first; a `fork` of the system's writes the
@@ -1889,13 +1891,37 @@ waits hears of it. Every file has a queue of its own, but that the standard
 error comes after what is under way to the standard output.
 
 Where a fiber may not wait -- in a foreign callback, whether it writes there,
-forks or runs a command, in a program of one fiber, before an image, and at an
-end of the run -- the thread waits until what is under way has gone and then
-writes in place, so that the order is the same there. No fiber runs
-meanwhile, so what waits for another fiber of the same program to read it, in
-a pipe that the program has both ends of, waits for ever: a program that has
-one is to see the writing over before it ends. A regular file is written in place always:
+forks or runs a command, in a program of one fiber, and before an image --
+the thread waits until what is under way has gone and then writes in place, so
+that the order is the same there. No fiber runs meanwhile, so what waits for
+another fiber of the same program to read it, in a pipe that the program has
+both ends of, waits for ever. A regular file is written in place always:
 it waits for the disk alone.
+
+**The end of a run** that has other fibers left is of one of two kinds
+(`files_last`):
+
+* *in order*: the program's last declaration, or `OS.Process.exit`. The fiber
+  that ends the program waits, as before a `fork`, until what every file had
+  been given when it came to that has gone (`files_end`, which `RuneExit.run`
+  calls last), and the others go on meanwhile, one of which may be who reads
+  it. What they give a file after that is written where it goes without a
+  wait, and else dropped, on the standard output too. So a fiber that writes
+  without end keeps no program from ending; but one that ends with a pipe of
+  its own that holds more than it has room for, and that nobody reads any
+  more, waits until the user interrupts it;
+* *any other*: an uncaught exception, a deadlock, a limit, a fatal error, and
+  `OS.Process.exit` in a foreign callback. No fiber runs any more. The thread
+  waits for the standard output and error alone, whose reader is nearly
+  always another process, and a message cut short is worse than a slow one;
+  of what waits for another pipe, a terminal or a socket goes as much as goes
+  without a wait (`sys_last_fd`), and the rest is dropped, since its reader
+  may be a fiber. So such an end hangs only where the standard output itself
+  is a pipe that the program was to read.
+
+A regular file is written whole either way. Where no other fiber is left, as
+in every program that never spawned one, no fiber can be the reader: the thread
+waits for every file, however the run ends.
 
 **A read** that finds nothing is an operation of the file's too, and there is
 one of them at a time. A second fiber that reads the file meanwhile stands in
@@ -1917,7 +1943,10 @@ the readers and writers that the library makes. None of them changes the mode
 of a descriptor, which other processes may share: the system has a call that
 does not wait (`sys_try_fd`), or is asked first (`sys_poll`). It cannot say of
 the writing end of a pipe on Windows, and nothing on a system that is C's
-alone (`sys_fd_tells`), and there the entries are `NONE`.
+alone (`sys_fd_tells`), and there the entries are `NONE`. Only as the run ends
+is a pipe on Windows asked, by its end's mode (`PIPE_NOWAIT`), which another
+process may share, or, while it holds something and refuses that, for the room
+it has (`sys_last_fd`).
 
 ### The library's locks
 

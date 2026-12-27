@@ -3021,6 +3021,18 @@ static int p_exit(VM *vm) {
     vm_exit(vm, (int)val_imm(ARG(0)));
     return 0;
 }
+/* files_end (): the program ends in order, and nothing of it is left to do
+   but this. The fiber waits, where it may, for what the files have been given
+   by now, while the others go on, who may be the ones that read it; what
+   they give from then on, files_last writes or gives up */
+static int p_files_end(VM *vm) {
+    if (fiber_may_wait(vm)) {
+        int w = files_first(vm, PRIM_files_end, FILES_STREAMS);
+        if (w) return w;
+        vm->shared->sched.over = 1;
+    }
+    return ret(vm, 1, mk_unit());
+}
 /* Posix.Process.exit: at once, with nothing flushed. */
 static int p_posix_exit(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_exit");
