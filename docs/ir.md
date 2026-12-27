@@ -1668,7 +1668,10 @@ its own, and forcing one is one step.
   its value as above (D55): the body runs once where it does not raise. Its own fiber
   runs it again from inside, as ever, and the inner run's value is what those that wait
   get; and where a raise leaves it, the first of them that comes runs it again, and the
-  others wait for that. `tests/fibers/lazy.sml` holds this.
+  others wait for that. `tests/fibers/lazy.sml` holds this. The mark names no evaluator:
+  where that one is parked for good and nothing holds it, a force before the next full
+  collection waits, to the deadlock's message where no other fiber runs, and one after
+  it, which has freed the evaluator, runs the code again.
 * **What holds it** (the roadmap's D57, M26, whose checklist of six this is):
   the pin and the shortcut's guard, by those kernels; the rules `MidLint` adds,
   above; force on both targets, `tests/ir/susp.sml` at `-O2` on the register
