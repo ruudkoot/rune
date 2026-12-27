@@ -37,26 +37,32 @@
    finds that object whole, its header and its fields written before it. A
    read is relaxed: what it reads through the pointer depends on the
    pointer, which orders the two on every machine, and is all there is to
-   order. ThreadSanitizer knows no such dependency, so its build reads by an
-   acquire, which is the same move on x86-64.
+   order. It is written as a read of what is volatile, one move of the whole
+   word as well, which GCC folds into the instruction that uses the value
+   where it does not fold __atomic_load_n: by up to 1% of what the
+   interpreter runs. ThreadSanitizer knows no dependency and takes a volatile
+   read for a plain one, so its build reads by an acquire, which is the same
+   move on x86-64.
    A machine whose words are not of 64 bits has one worker (D4), and nothing
-   to order. */
-#if defined(__SANITIZE_THREAD__)
-#define SHARED_READ_ORDER __ATOMIC_ACQUIRE
-#elif defined(__has_feature)
-#if __has_feature(thread_sanitizer)
-#define SHARED_READ_ORDER __ATOMIC_ACQUIRE
-#endif
-#endif
-#ifndef SHARED_READ_ORDER
-#define SHARED_READ_ORDER __ATOMIC_RELAXED
-#endif
-#if UINTPTR_MAX > UINT32_MAX
-#define SHARED_READ(p) __atomic_load_n((p), SHARED_READ_ORDER)
-#define SHARED_WRITE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
-#else
+   to order. Nor has a loop that only a program of one worker runs
+   (RUNE_ONE_WORKER, which its file defines before it includes this:
+   runtime/register/interp.c): its accesses are plain, and cost what they
+   did. */
+#if defined(RUNE_ONE_WORKER) || UINTPTR_MAX == UINT32_MAX
 #define SHARED_READ(p) (*(p))
 #define SHARED_WRITE(p, v) ((void)(*(p) = (v)))
+#else
+#if defined(__SANITIZE_THREAD__)
+#define SHARED_READ(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define SHARED_READ(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#endif
+#endif
+#ifndef SHARED_READ
+#define SHARED_READ(p) (*(const volatile __typeof__(*(p)) *)(p))
+#endif
+#define SHARED_WRITE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 #endif
 
 enum Tag { T_UNIT = 0, T_INT, T_WORD, T_REAL, T_CHAR, T_CON0, T_PTR,

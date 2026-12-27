@@ -19,6 +19,11 @@
    the loop prints every instruction (--trace), so that the first need not
    ask, and a third asks at each poll whether the fiber's slice is over
    (--slice; slice_loop.c). */
+/* The loops here run the programs of one worker, whose accesses of what
+   workers share are plain (value.h). They are most of what an interpreted
+   program costs: with the others' accesses the strict programs of the gate
+   ran up to 1.5% more instructions, by what GCC then kept in registers. */
+#define RUNE_ONE_WORKER
 #include "loop_words.h"
 
 /* 0: on (the mask holds the interrupt, or nothing a jump back raises
