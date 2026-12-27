@@ -8,6 +8,7 @@ struct
   val ints = Expect.eq (fn l => String.concatWith " " (List.map Int.toString l))
   fun range (i, n) = List.tabulate (n, fn k => i + k)
   fun times (n, f) = List.app (fn _ => f ()) (range (0, n))
+  fun until f = if f () then () else (Fiber.yield (); until f)
   fun soon n = Time.+ (Runtime.clock (), Time.fromMilliseconds n)
   fun twice (label, f) = Expect.raises (label, fn Promise.Twice => true | _ => false, f)
 
@@ -93,10 +94,37 @@ struct
       int ("the promise", 4, fn () => Promise.await p)
     end
 
+  (* `first i` for i from 1 in a fiber whose turn ends one step later in it each
+     time, or before it, and `second i` in this one's next turn; before both,
+     `ready i` here. Each round is over in some turns, or it never is. *)
+  fun steps (n, ready, first, second) =
+    let
+      val begin = Atomic.new 0 and begun = Atomic.new 0 and over = Atomic.new 0
+      fun spin 0 = () | spin k = spin (k - 1)
+      fun within (0, f) = f () | within (k, f) = f () orelse (Fiber.yield (); within (k - 1, f))
+      fun reached (count, i) () = Atomic.get count >= i
+      fun one i =
+        (until (reached (begin, i)); Fiber.yield (); Atomic.set (begun, i); spin (n - i); first i; Atomic.set (over, i))
+      val _ = Fiber.spawn (fn () => List.app one (range (1, n)))
+    in
+      List.app (fn i =>
+        (ready i; Atomic.set (begin, i); until (reached (begun, i)); second i;
+         if within (5000, reached (over, i)) then () else raise Fail ("round " ^ Int.toString i ^ " is not over"))) (range (1, n))
+    end
+
+  (* a value that comes just as a fiber gets in line for it *)
+  fun justThen () =
+    let val ps = Vector.tabulate (151, fn _ => Promise.new ()) and sum = ref 0
+    in
+      steps (150, fn _ => (), fn i => sum := !sum + Promise.await (Vector.sub (ps, i)), fn i => Promise.fulfil (Vector.sub (ps, i), i));
+      int ("each value", 150 * 151 div 2, fn () => !sum)
+    end
+
   val tests =
     Test.describe "promise"
       [Test.it "once" once, Test.it "broken" broken, Test.it "many" many, Test.it "racing" racing, Test.it "async" async,
-       Test.it "until-a-time" untilATime, Test.it "interrupted" interrupted]
+       Test.it "until-a-time" untilATime, Test.it "interrupted" interrupted,
+       Test.it "just-then" justThen]
 end
 
 structure PromiseMain = Main (struct val name = "concurrent/task/promise" val tests = PromiseTest.tests end)

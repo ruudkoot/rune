@@ -206,11 +206,44 @@ struct
     let val m = Mutex.new () and n = M.mutex ()
     in Expect.that ("each by its name", Mutex.protect (m, fn () => (M.lock n; not (Mutex.tryLock m) andalso not (M.trylock n)))) end
 
+  (* `first i` for i from 1 in a fiber whose turn ends one step later in it each
+     time, or before it, and `second i` in this one's next turn; before both,
+     `ready i` here. Each round is over in some turns, or it never is. *)
+  fun steps (n, ready, first, second) =
+    let
+      val begin = Atomic.new 0 and begun = Atomic.new 0 and over = Atomic.new 0
+      fun spin 0 = () | spin k = spin (k - 1)
+      fun within (0, f) = f () | within (k, f) = f () orelse (Fiber.yield (); within (k - 1, f))
+      fun reached (count, i) () = Atomic.get count >= i
+      fun one i =
+        (until (reached (begin, i)); Fiber.yield (); Atomic.set (begun, i); spin (n - i); first i; Atomic.set (over, i))
+      val _ = Fiber.spawn (fn () => List.app one (range (1, n)))
+    in
+      List.app (fn i =>
+        (ready i; Atomic.set (begin, i); until (reached (begun, i)); second i;
+         if within (5000, reached (over, i)) then () else raise Fail ("round " ^ Int.toString i ^ " is not over"))) (range (1, n))
+    end
+
+  (* one thread wants no broadcast any more as another begins to want one *)
+  fun justThen () =
+    let
+      fun wants b = T.setAttributes [T.EnableBroadcastInterrupt b]
+      val heard = ref 0
+      fun hear _ =
+        (wants true; times (3, Fiber.yield); T.broadcastInterrupt (); T.testInterrupt (); wants false) handle T.Interrupt => (heard := !heard + 1; wants false)
+      (* two that want one meanwhile, for the list to be longer *)
+      val others = List.map (fn _ => T.fork (fn () => forGood (), [T.EnableBroadcastInterrupt true, T.InterruptState T.InterruptDefer])) (range (0, 2))
+    in
+      steps (150, fn _ => (), fn _ => (T.setAttributes [T.EnableBroadcastInterrupt true, T.InterruptState T.InterruptDefer]; wants false), hear);
+      int ("each time", 150, fn () => !heard)
+    end
+
   val tests =
     Test.describe "thread"
       [Test.it "threads" threads, Test.it "ends" ends, Test.it "attributes" attributes, Test.it "interrupts" interrupts,
        Test.it "broadcasts" broadcasts, Test.it "mutexes" mutexes, Test.it "conditions" conditions, Test.it "store" store,
-       Test.it "programs" programs, Test.it "both" both]
+       Test.it "programs" programs, Test.it "both" both,
+       Test.it "just-then" justThen]
 end
 
 structure ThreadMain = Main (struct val name = "concurrent/polyml/thread" val tests = ThreadTest.tests end)

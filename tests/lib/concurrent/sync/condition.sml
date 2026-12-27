@@ -138,10 +138,46 @@ struct
       isFree ("free after it", m)
     end
 
+  (* `first i` for i from 1 in a fiber whose turn ends one step later in it each
+     time, or before it, and `second i` in this one's next turn; before both,
+     `ready i` here. Each round is over in some turns, or it never is. *)
+  fun steps (n, ready, first, second) =
+    let
+      val begin = Atomic.new 0 and begun = Atomic.new 0 and over = Atomic.new 0
+      fun spin 0 = () | spin k = spin (k - 1)
+      fun within (0, f) = f () | within (k, f) = f () orelse (Fiber.yield (); within (k - 1, f))
+      fun reached (count, i) () = Atomic.get count >= i
+      fun one i =
+        (until (reached (begin, i)); Fiber.yield (); Atomic.set (begun, i); spin (n - i); first i; Atomic.set (over, i))
+      val _ = Fiber.spawn (fn () => List.app one (range (1, n)))
+    in
+      List.app (fn i =>
+        (ready i; Atomic.set (begin, i); until (reached (begun, i)); second i;
+         if within (5000, reached (over, i)) then () else raise Fail ("round " ^ Int.toString i ^ " is not over"))) (range (1, n))
+    end
+
+  (* two signals at once, and two that wait *)
+  fun justThen () =
+    let
+      val m = Mutex.new () and c = Condition.new () and round = ref 0 and waiting = ref 0 and woken = Atomic.new 0 and n = 150
+      fun wait i =
+        Mutex.protect (m, fn () =>
+          let fun look () = if !round >= i then () else (Condition.wait (c, m); look ())
+          in waiting := !waiting + 1; look (); ignore (Atomic.fetchAdd (woken, 1)) end)
+      val (_, over) = fibers (2, fn _ => List.app wait (range (1, n)))
+      fun ready i = (until (fn () => Mutex.protect (m, fn () => !waiting = 2 * i)); Mutex.protect (m, fn () => round := i))
+      fun both i = Atomic.get woken >= 2 * i
+    in
+      steps (n, ready, fn i => (Condition.signal c; until (fn () => both i)), fn _ => Condition.signal c);
+      over ();
+      int ("both, each time", 2 * n, fn () => Atomic.get woken)
+    end
+
   val tests =
     Test.describe "condition"
       [Test.it "monitor" monitor, Test.it "after" after, Test.it "broadcast" broadcast, Test.it "times" times',
-       Test.it "interrupted" interrupted, Test.it "many-interrupted" manyInterrupted, Test.it "unheld" unheld]
+       Test.it "interrupted" interrupted, Test.it "many-interrupted" manyInterrupted, Test.it "unheld" unheld,
+       Test.it "just-then" justThen]
 end
 
 structure ConditionMain = Main (struct val name = "concurrent/sync/condition" val tests = ConditionTest.tests end)
