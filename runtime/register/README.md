@@ -334,8 +334,11 @@ and rebuilt (deoptimisation).
 `PRIM_SWITCHED`, the VM then being another fiber's, at the `RESULT` of the
 primitive that one waited in or at the first instruction of `<fiber
 start>`. The interpreter takes its state from the VM again and goes on
-there, in native code where the function has some and may be entered
-(`RESUME_NATIVE`). Native code makes the switch of `fiber_yield` and of
+there, or hands the VM to the driver where that fiber left compiled code or
+its function has code that may be entered (`FIBER_GOES_ON`, whose work,
+`reg_goes_on`, is a function out of the loops' way: in the loops it cost an
+interpreted program that has no fibers up to half a per cent of its
+instructions, by what the C compiler then made of the rest). Native code makes the switch of `fiber_yield` and of
 `fiber_wait_park` itself (`switch_to_next`, `emit.c`), one sequence for both:
 its homes written back, the fields of `FIBER_RUNNING` moved out of the `VM`
 and the next fiber's into it, the queue changed, and a jump to the landing of

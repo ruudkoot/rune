@@ -61,6 +61,8 @@
      makes it a pause (runtime/debug.c), the instruction, len bytes back,
      left to the debug loop -- RESUME_NATIVE(f, pc),
      on in function f's code at pc where a run begins there,
+     FIBER_GOES_ON(), on where the fiber left that runs now in another's
+     place, in compiled code where it left that or its function has some,
      RETURN_LANDING(w, v), the value v returned into compiled code at the
      landing of the return word w where the loop runs code (else on in the
      interpreter), NEW_PROGRAM(), the JIT's view made again of a program

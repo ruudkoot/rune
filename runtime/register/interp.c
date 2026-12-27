@@ -47,6 +47,23 @@ int reg_poll_slow(VM *vm, uint32_t len, int call) {
     return 1;
 }
 
+/* Another fiber runs in the place of the one that did: whether it goes on in
+   compiled code, at vm->jit_own.at, for the driver -- where it left it
+   (Fiber.at), which of native code nothing else tells, or where a run begins
+   in its function's code -- or here. Out of the loops' way as well. */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+int reg_goes_on(VM *vm, JitProgram *jit) {
+    const CodeObject *co = &jit->codes[vm->func];
+    const void *at = vm->fiber->at;
+    if (at) vm->jit_own.handed_native++;
+    else if (co->entry && (at = jit_osr(co, vm->pc))) vm->jit_own.osr_entries++;
+    else return 0;
+    vm->jit_own.at = at;
+    return 1;
+}
+
 #define LOOP_NAME loop_fast
 #define TRACED 0
 #define SLICED 0

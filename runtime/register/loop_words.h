@@ -13,6 +13,7 @@
 int loop_debug(VM *vm, JitProgram *jit);    /* runtime/register/debug_loop.c */
 int loop_sliced(VM *vm, JitProgram *jit);   /* runtime/register/slice_loop.c */
 int reg_poll_slow(VM *vm, uint32_t len, int call);
+int reg_goes_on(VM *vm, JitProgram *jit);
 
 /* the frame on top handed to the driver, where function f has native code
    (runtime/register/jit.h): the VM made exact first */
@@ -101,11 +102,7 @@ int reg_poll_slow(VM *vm, uint32_t len, int call);
 /* another fiber in the running one's place, the VM reloaded: on where it left
    compiled code (Fiber.at), which of native code nothing else tells, or in
    its function's code at pc, or here */
-#define FIBER_GOES_ON() \
-    do { \
-        if (jit && vm->fiber->at) RETURN_NATIVE(vm->fiber->at); \
-        RESUME_NATIVE(vm->func, pc); \
-    } while (0)
+#define FIBER_GOES_ON() do { if (jit && reg_goes_on(vm, jit)) return RUN_NATIVE; } while (0)
 /* a return into compiled code, at the landing of the return word w, which
    takes the value v from the VM (the enter stub) with the frame that
    returns as it is: its landing pops it (native-frames.md, M4) */
