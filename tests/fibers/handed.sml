@@ -3,7 +3,8 @@
    makes what it keeps of it, and puts that away, with no call and no jump
    back in between; and an interrupt that comes in the middle of this is
    raised once that is done, so that none that was taken is lost. Here it
-   sends itself one there each third time. *)
+   sends itself one there each third time. The poll that comes next raises
+   it, whether the fiber's turn ends there too or not. *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 exception Blocked and Cut
 val spawn = fn f => (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
@@ -40,3 +41,5 @@ fun down ([], n) = n = many + 1
   | down ((m, _) :: l, n) = m = n andalso down (l, n + 1)
 val () = print (Int.toString (length (!kept)) ^ " kept of " ^ Int.toString many ^ (if down (!kept, 1) then ", each once" else ", NOT each once") ^ "; "
                 ^ Int.toString (!cuts) ^ " interrupts\n")
+(* what is kept after each is the first of a new start *)
+val () = print ("each raised at the next poll: " ^ Bool.toString (List.all (fn (n, k) => n mod 3 <> 2 orelse k = 0) (!kept)) ^ "\n")

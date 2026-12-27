@@ -162,6 +162,10 @@ otherwise. The code of any other program has nothing of what follows, and
 * **The fiber that goes on may be in another engine**: the answer of the call
   into C is its place (`nat_h_switch`, `nat_h_pollf`,
   `runtime/register/jit/aot.c`), the interpreter's where it has none.
+* **A poll at which a fiber left is over when it comes back.** The other
+  engines begin that instruction again, and so come to the poll again; native
+  code goes on past it, and what waits for the fiber by then is raised as it
+  comes back (`comes_back`; `tests/fibers/handed.sml`).
 * **An allocation is no poll**, as it is one in other native code: neither a
   turn ends at one nor is an interrupt raised there, and a loop that
   allocates and calls nothing polls at its jump back. An allocation may lie

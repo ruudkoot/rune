@@ -582,7 +582,16 @@ static int comes_back(VM *vm) {
             raised_at(vm, f);
             return PRIM_SWITCHED;
         }
-        if (!prim) return PRIM_SWITCHED;
+        if (!prim) {
+            /* Native code goes on past the poll that it left at, where the
+               other engines begin that instruction again and so come to the
+               poll again: what waits for the fiber by now is raised here */
+            if (again & AGAIN_ERRNO && f->at && vm_interrupted(vm)) {
+                vm_interrupt(vm);
+                raised_at(vm, f);
+            }
+            return PRIM_SWITCHED;
+        }
         s->answer = op;
         s->coming = 1;
         vm->landing = f->at;   /* (should it wait once more) */
