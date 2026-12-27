@@ -15628,8 +15628,21 @@ and the suite's fiber programs are the second, below.
 
   Three rows pass their limit with the mask in, each by less than a tenth: M21 brings them under or the owner restates
   the limit at G1. The mask is 32 instructions a lock, 12 of them for a result that nobody reads.
+- *The table is not like against like.* D58's limits were set against a C whose switch goes through the driver, as this
+  C's does, while `Fiber`'s is in line in compiled code. Before that switch was in line the ratios with the lock were
+  1.57, 1.57 and 1.53 for the channel, 1.17 and 1.33 for the buffer, 1.14 for fork and join, 2.70 and 3.34 for the
+  choice `[counted]`: two over their limits. Were C's switch in line too, they would be about 1.91, 1.93 and 1.84 for the
+  channel, 1.16 and 1.37 for the buffer, 1.16 for fork and join, 3.64 and 4.39 for the choice `[inferred]`: all over but
+  the buffer of one and one and fork and join. The owner has both comparisons at G1.
 - *The suite's thirteen programs* print what their forms without fibers print, on three profiles, in every mode of the
   JIT and under the collectors' stresses, each with a budget of counts.
+- *The roadmap was wrong:* a wait cannot be an immediate (D50), since a parked fiber lives by an object that names it, of
+  16 bytes; D60's lock by compare-and-set is dearer than one `Atomic.exchange`; and the mask is 16 instructions a call in
+  line, not 60 to 112.
+- *The closing suites* on `b578b32eed`: AddressSanitizer 2,872, the collections' stress 4,411, the heap's checker 6,594,
+  the JIT and native code 5,395, Windows 3,654, the 32-bit and big-endian machines and AArch64 5,886, the Basis 572; one
+  failed, `tags/native`, by the runner's own fault (*Appendix: defects*, `tags-directory`), and passed alone; 52 were
+  skipped, which native code or this machine has not what they need.
 
 ### M9. Preemption and the deterministic schedule; interrupts, cancellation, `exit`, `fork`, images (F; L, about 1,500 lines [estimate], the count's poll in compiled code is 74 lines in the prototype; after M10 and M8)
 
