@@ -661,7 +661,8 @@ refuses the other's file and image.
   `posix_write`, `posix_waitpid`, `net_connect`, `net_accept`, `net_recv`,
   `net_send`, `net_send_bytes`, `net_wait`, `foreign_blocking`,
   `file_read_vec`, `file_read_line`, `file_read_all`, `input_line`,
-  `input_all`, `file_wait`, `os_poll`, `os_system`, `posix_spawn`,
+  `input_all`, `file_wait`, `os_poll`, `os_system`, `posix_exec`,
+  `posix_exece`, `posix_spawn`,
   `proc_spawn`, `proc_wait`, `netdb_host_byname`, `netdb_host_byaddr`,
   `net_sendv`, `net_recvfrom`, `net_sendto`, `net_sendto_bytes`,
   `net_recvmsg`, `net_sendmsg`, `net_recvmmsg`, `net_sendmmsg`,
@@ -672,7 +673,7 @@ refuses the other's file and image.
   world another or may switch fibers (`Isa.imagePrimitive`), and the
   compiler's list of them (`RegCodes.imagePrims`) is generated from that,
   as is the VM's of those that may switch (`prim_switches`,
-  `runtime/prims_table.h`). A new primitive that may have to wait for the
+  `runtime/prims_table.h`), `posix_fork` among them. A new primitive that may have to wait for the
   system has the effect `Switches` in `src/isa/prims.sml` and waits as
   `runtime/fiber.h` says (*fibers that wait for what is outside the program*).
   Such a primitive answers `PRIM_NEW_WORLD` or `PRIM_SWITCHED` where the

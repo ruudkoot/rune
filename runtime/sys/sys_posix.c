@@ -2959,8 +2959,6 @@ static NetPoller *net_poller(int p) {
 }
 
 static void net_poller_free(NetPoller *q) {
-    /* a child closes its inherited copy of the epoll descriptor and no more */
-    if (q->epfd >= 0) close(q->epfd);
     free(q->fds);
     free(q->tokens);
     free(q);
@@ -2982,7 +2980,7 @@ int sys_net_poller_new(int portable) {
 #endif
     q->pid = (int64_t)getpid();
     int i = table_put(&net_pollers, -1, q);
-    if (i < 0) { net_poller_free(q); return -ENOMEM; }
+    if (i < 0) { if (q->epfd >= 0) close(q->epfd); net_poller_free(q); return -ENOMEM; }
     return i;
 }
 
@@ -3097,9 +3095,11 @@ int sys_net_poller_waits_for(int p, int *h, int *events, int cap) {
     return q->n;
 }
 
-int sys_net_poller_close(int p) {
+int sys_net_poller_close(int p, int *fd) {
     NetPoller *q = table_entry(&net_pollers, p, 1);
+    *fd = -1;
     if (!q) return -EBADF;
+    *fd = q->epfd;   /* (a child's is its inherited copy, and no more) */
     net_poller_free(q);
     return 0;
 }

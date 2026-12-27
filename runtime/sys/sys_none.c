@@ -454,7 +454,7 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const v
     (void)p; (void)out; (void)cap; (void)microseconds; (void)interrupt; return -ENOSYS;
 }
 int sys_net_poller_waits_for(int p, int *h, int *events, int cap) { (void)p; (void)h; (void)events; (void)cap; return -ENOSYS; }
-int sys_net_poller_close(int p) { (void)p; return -ENOSYS; }
+int sys_net_poller_close(int p, int *fd) { (void)p; *fd = -1; return -ENOSYS; }
 int sys_net_poller_backend(int p) { (void)p; return -ENOSYS; }
 char *sys_net_resolve(const char *host, const char *service, int family, int kind, int flags, int *n) {
     (void)host; (void)service; (void)family; (void)kind; (void)flags; return status_only(n);

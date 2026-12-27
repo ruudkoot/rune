@@ -8,4 +8,6 @@ at once: 1 2
 left: 1
 again: 4/1 4/1 4/1
 by itself: false, waited for: late
+a poller closed: 0, error ~9, error ~9, its number again; given: 1 of 4; in time: 0 true
+a list closed: 0, error ~9, error ~9, its number again; given: 1 of 4; in time: 0 true
 1 fiber is left, 0 waits

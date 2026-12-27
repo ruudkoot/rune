@@ -11,6 +11,17 @@ by another: exited
   an action at the end
 in what it evaluates: exited, exited
 raised: exited 1
+  the child has it
+  an action at the end
+a lock: exited
+the parent's: one another
+  an action at the end
+as another writes: exited
+  what it wrote: 0 left, then 0
+  before it
+  the program
+another program: exited
+a command, as another prints: exited 7
 the parent: fibers 6, ready 0, waits 2; the ready one ran 1
 the parked one is over
 the evaluator has 7

@@ -50,6 +50,14 @@ sig
 
      Pinned by: `OS.Process.system/*`
 
+     Limitation: `OS.Process.system/a-wait-for-any-child`. Of a program with
+     several fibers (`Fiber`) the others run while the command does, and it
+     is a child of the process like any other: a fiber that waits for any
+     child meanwhile (`Posix.Process.wait`) waits for this one too, and may
+     be given its end, of which `system` then hears nothing and raises
+     `OS.SysErr` (`ECHILD`). One that waits for a child of its own by its
+     number does not.
+
      Example: `isSuccess (system "true") = true`
 
      Example: `isSuccess (system "exit 3") = false` *)

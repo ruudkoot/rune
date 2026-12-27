@@ -442,12 +442,12 @@ static void write_image(VM *vm, Stream *s, int kind) {
     wflush(s);
 }
 
-/* Called by posix_fork before it pops its argument. What was written is
-   flushed, so that the child does not write it again, and each input that
-   can seek has its descriptor put where the program stopped reading, which
-   the child reads on from. What a pipe has buffered cannot follow. A child
-   that dies before it has read the image is still a child, whose status
-   says so: the pid comes back all the same. */
+/* Called by posix_fork before it pops its argument, and once files_first has
+   written what the files held, so that the child does not write it again.
+   Each input that can seek has its descriptor put where the program stopped
+   reading, which the child reads on from. What a pipe has buffered cannot
+   follow. A child that dies before it has read the image is still a child,
+   whose status says so: the pid comes back all the same. */
 /* Whether the heap holds an object of the length escape (value.h), which
    no image holds: its length is past an image's 32 bits (the lifting-limits
    roadmap's M6). Only a huge chunk's one object can be. */
@@ -467,14 +467,15 @@ static int has_escaped(VM *vm) {
 int64_t vm_fork(VM *vm) {
     if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
     if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
-    files_flush(vm);
     files_give_back(vm);
     fflush(NULL);
     SysFork child;
     FILE *out = sys_fork_start(&child);
     if (!out) return -1;
     Stream s = { out, 1, 0, 0, {0} };
+    fiber_locks_alone(vm, 1);
     write_image(vm, &s, IMAGE_FORK);
+    fiber_locks_alone(vm, 0);
     return sys_fork_finish(&child, out);
 }
 

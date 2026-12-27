@@ -86,6 +86,62 @@ val () = say ("in what it evaluates: " ^ !a ^ ", " ^ !b)
 (* an exception that the child's fiber does not handle *)
 val () = say ("raised: " ^ inOne (fn () => forked (fn () => raise Fail "in the child")))
 
+(* A lock that one has and another waits for: the word of it, which is then
+   not its owner's name, is in the child of an image as well *)
+type lock = int ref
+val refused = (Fail "alone", Fail "its own")
+fun take (l : lock) = (_prim "lock_take" : int ref * (exn * exn) -> unit) (l, refused)
+fun give (l : lock) = (_prim "lock_give" : int ref -> unit) l
+val l : lock = ref 0
+val order = ref ""
+fun mark s = order := !order ^ s
+val _ = Fiber.spawn (fn () => (take l; while not (!order = "ready") do Fiber.yield (); give l; mark " one"))
+val () = Fiber.yield ()
+val _ = Fiber.spawn (fn () => (take l; mark " another"; give l))
+val () = Fiber.yield ()
+val () = say ("a lock: " ^ forked (fn () => (take l; give l; take l; say "  the child has it"; give l; OS.Process.exit OS.Process.success)))
+val () = mark "ready"
+val () = (Fiber.yield (); take l; say ("the parent's:" ^ String.extract (!order, 5, NONE)); give l)
+
+(* What a fiber writes that waits for room, which another reads: the fork, a
+   command and another program wait for it as their fiber, so that it is read,
+   and nothing is written twice *)
+fun name fd = "/dev/fd/" ^ SysWord.fmt StringCvt.DEC (Posix.FileSys.fdToWord fd)
+fun much k = CharVector.tabulate (300000 + k, fn _ => #"x")
+fun reads (fd, n) = if n = 0 then 0 else case Word8Vector.length (IO.readVec (fd, Int.min (n, 65536))) of 0 => n | k => reads (fd, n - k)
+(* one that writes three times, each time more than there is room for, and one
+   that reads all of it; how much was not read, once it is over *)
+fun writing () =
+  let
+    val {infd, outfd} = IO.pipe ()
+    val out = TextIO.openOut (name outfd)
+    val left = ref ~1
+    val _ = Fiber.spawn (fn () => List.app (fn k => (TextIO.output (out, much k); TextIO.flushOut out)) [1, 2, 3])
+    val () = Fiber.yield ()
+    val _ = Fiber.spawn (fn () => left := reads (infd, 900006))
+  in
+    fn () => (while !left < 0 do Fiber.yield ();
+              TextIO.closeOut out; IO.close outfd;
+              Int.toString (!left) ^ " left, then " ^ Int.toString (1000 - reads (infd, 1000)) before IO.close infd)
+  end
+val left = writing ()
+val () = say ("as another writes: " ^ forked (fn () => OS.Process.exit OS.Process.success))
+val () = say ("  what it wrote: " ^ left ())
+val () = say ("another program: " ^ forked (fn () => (ignore (writing ()); print "  before it\n"; P.exec ("/bin/echo", ["echo", "  the program"]))))
+val () = say ("a command, as another prints: " ^ forked (fn () =>
+  let
+    val {infd, outfd} = IO.pipe ()
+    val () = IO.dup2 {old = outfd, new = Posix.FileSys.stdout}
+    val left = ref ~1
+    val _ = Fiber.spawn (fn () => List.app (print o much) [1, 2, 3])
+    val () = Fiber.yield ()
+    val _ = Fiber.spawn (fn () => left := reads (infd, 900006))
+    val ran = OS.Process.isSuccess (OS.Process.system "exit 0")
+  in
+    while !left < 0 do Fiber.yield ();
+    P.exit (if ran andalso !left = 0 then 0w7 else 0w1)
+  end))
+
 (* the parent is as it was *)
 val () = drain ()
 val () = say ("the parent: " ^ figures () ^ "; the ready one ran " ^ Int.toString (!ran))

@@ -475,12 +475,28 @@ void files_flush_standard(VM *vm) {
     fflush(stdout);
     fflush(stderr);
 }
-/* and before the process is another program's or has a child, what a file
-   took and has not written: a stream's own buffer stays the stream's */
-void files_settle(VM *vm) {
-    files_flush_standard(vm);
+/* the ith file, where files_first has something to do with it: */
+static OpenFile *concerned(VM *vm, size_t i, int how) {
+    OpenFile *f = vm_file(vm, i);
+    return f && f->fd >= 0 && (i < 3 || f->ops || how & FILES_STREAMS) ? f : NULL;
+}
+static int written(VM *vm, OpenFile *f, int how, int may) { return how & FILES_STREAMS ? flush(vm, f, may) : flush_own(vm, f, may); }
+int files_first(VM *vm, int prim, int how) {
+    Fiber *me = vm->fiber;
     OpenFile *f;
-    for (size_t i = 3; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i)) && f->ops) (void)flush_own(vm, f, 0);
+    size_t n = how & FILES_STANDARD ? 3 : vm->shared->nfiles;
+    int may = fiber_may_wait(vm), r;
+    for (size_t i = fiber_came(vm) && !(how & FILES_ALL) ? me->settled : 1; may && i < n; i++) {
+        me->settled = (uint32_t)i + 1;
+        if ((f = concerned(vm, i, how)) && written(vm, f, how, 1) == 1 && (r = file_waits(vm, f, prim)) > 0) return r;
+    }
+    /* what others gave meanwhile goes behind what they gave before, and is no
+       buffer's, which a child would write too; and where the fiber may not
+       wait, the thread has not yet */
+    for (size_t i = 1; i < n; i++) if ((f = concerned(vm, i, how))) (void)written(vm, f, how, may);
+    fflush(stdout);
+    fflush(stderr);
+    return 0;
 }
 void files_flush(VM *vm) {
     files_flush_standard(vm);
@@ -676,8 +692,9 @@ int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n) {
     return k || !n ? (int64_t)k : -1;
 }
 
-/* In the child of a fork, before which all was written that could be: a
-   write that failed is the parent's to try again. */
+/* In the child of a fork, before which was written what the program had given
+   by then (files_first): what others gave since is the parent's to go on
+   with, and so is a write that failed, to try again. */
 size_t files_forked(VM *vm) {
     size_t n = 0;
     OpenFile *f;

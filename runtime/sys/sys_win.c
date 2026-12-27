@@ -3868,8 +3868,9 @@ int sys_net_poller_waits_for(int p, int *h, int *events, int cap) {
     return q->n;
 }
 
-int sys_net_poller_close(int p) {
+int sys_net_poller_close(int p, int *fd) {
     NetPoller *q = table_look(&net_pollers, p, 1);
+    *fd = -1;
     if (!q) return -EBADF;
     free(q->hs);
     free(q->events);

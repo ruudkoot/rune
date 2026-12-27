@@ -2048,19 +2048,6 @@ static int p_netdb_serv_byport(VM *vm) {
     return push_entry(vm, packed, 2);
 }
 
-/* What files 1 and 2 hold is written before another program writes to them
-   too: 0, or what the primitive prim returns at once, which is called again
-   once what the fiber had to wait for has gone */
-static int output_first(VM *vm, int prim) {
-    if (fiber_may_wait(vm) && !fiber_came(vm))
-        for (int i = 1; i <= 2; i++) {
-            OpenFile *f = file_standard(vm, i);
-            int r = f && file_send(vm, f) == 1 ? file_waits(vm, f, prim) : 0;
-            if (r > 0) return r;
-        }
-    files_flush_standard(vm);
-    return 0;
-}
 static int64_t asks_system(void *a, int64_t room) {
     Asked *q = a;
     (void)room;
@@ -2072,7 +2059,7 @@ static int p_os_system(VM *vm) {
     IoOp *op = fiber_answer(vm);
     Asked here, *a = op ? (Asked *)(void *)op->data : &here;
     if (!op) {
-        int r = output_first(vm, PRIM_os_system);
+        int r = files_first(vm, PRIM_os_system, FILES_STANDARD);
         if (r) return r;
         memset(a, 0, sizeof *a);
         a->name = c_string(vm, ARG(0), "os_system");
@@ -2777,9 +2764,11 @@ static void free_array(char **a) {
 static int p_posix_fork(VM *vm) {
     check_obj(vm, ARG(0), K_CLOSURE, "posix_fork");
     if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
-    files_settle(vm);
+    int emulated = vm->shared->emulate_fork || !sys_has_fork();
+    int w = files_first(vm, PRIM_posix_fork, emulated ? FILES_STREAMS : 0);
+    if (w) return w;
     if (vm->shared->gc_log) fflush(vm->shared->gc_log);
-    if (vm->shared->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
+    if (emulated) return ret(vm, 1, mk_int(vm_fork(vm)));
     if (vm->io) io_fork_begin(vm->shared->io_hub);
     int64_t pid = sys_fork();
     int why = sys_errno();
@@ -2791,11 +2780,15 @@ static int p_posix_fork(VM *vm) {
     return ret(vm, 1, mk_int(pid));
 }
 
-static int exec_with(VM *vm, Value pathValue, Value argsValue, char **envp, int search, int arity) {
+/* prim (path, args, search) or, with an environment, (path, args, env) */
+static int exec_with(VM *vm, int prim) {
+    int search = prim == PRIM_posix_exec ? (int)val_imm(ARG(0)) : 0;
+    int w = files_first(vm, prim, FILES_ALL);
+    if (w) return w;
     fiber_alarm_given(vm);
-    char *path = c_string(vm, pathValue, "posix_exec");
-    char **argv = string_array(vm, argsValue, "posix_exec", NULL);
-    files_settle(vm);
+    char *path = c_string(vm, ARG(2), "posix_exec");
+    char **argv = string_array(vm, ARG(1), "posix_exec", NULL);
+    char **envp = prim == PRIM_posix_exece ? string_array(vm, ARG(0), "posix_exece", NULL) : NULL;
     /* the monitor's thread is none of the next program's: it ends first, also
        where the system's exec leaves this process waiting for another
        (sys_win.c), and is there again where there is no next one */
@@ -2808,12 +2801,12 @@ static int exec_with(VM *vm, Value pathValue, Value argsValue, char **envp, int 
     free(path);
     free_array(argv);
     free_array(envp);
-    return ret(vm, arity, mk_int(r));
+    return ret(vm, 3, mk_int(r));
 }
 
 static int p_posix_exec(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_exec");
-    return exec_with(vm, ARG(2), ARG(1), NULL, (int)val_imm(ARG(0)), 3);
+    return exec_with(vm, PRIM_posix_exec);
 }
 
 /* posix_spawn (path, args, env, flags, fds) */
@@ -2822,7 +2815,7 @@ static int p_posix_spawn(VM *vm) {
     int32_t given[3];
     if (int_list(ARG(0), given, 3) != 3) vm_fatal(vm, "primitive posix_spawn: malformed descriptors");
     int64_t flags = val_imm(ARG(1));
-    int w = output_first(vm, PRIM_posix_spawn);
+    int w = files_first(vm, PRIM_posix_spawn, FILES_STANDARD);
     if (w) return w;
     char *path = c_string(vm, ARG(4), "posix_spawn");
     char **argv = string_array(vm, ARG(3), "posix_spawn", NULL);
@@ -2835,10 +2828,7 @@ static int p_posix_spawn(VM *vm) {
     return ret(vm, 5, mk_int(pid));
 }
 
-static int p_posix_exece(VM *vm) {
-    char **envp = string_array(vm, ARG(0), "posix_exece", NULL);
-    return exec_with(vm, ARG(2), ARG(1), envp, 0, 3);
-}
+static int p_posix_exece(VM *vm) { return exec_with(vm, PRIM_posix_exece); }
 
 /* how long a fiber waits between two looks at children that it is not told of */
 #define CHILD_LOOK_NS 10000000
@@ -3916,7 +3906,7 @@ static int p_proc_spawn(VM *vm) {
     if (int_list(ARG(2), given, 3) != 3) vm_fatal(vm, "primitive proc_spawn: malformed descriptors");
     if (int64_list(ARG(0), limits, 4) != 4) vm_fatal(vm, "primitive proc_spawn: malformed limits");
     int64_t flags = val_imm(ARG(3));
-    int w = output_first(vm, PRIM_proc_spawn);
+    int w = files_first(vm, PRIM_proc_spawn, FILES_STANDARD);
     if (w) return w;
     char *path = c_string(vm, ARG(6), "proc_spawn");
     char **argv = string_array(vm, ARG(5), "proc_spawn", NULL);
@@ -4735,7 +4725,10 @@ static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_ne
 static int p_net_poller_ctl(VM *vm) {
     int p = net_int(vm, ARG(3), "net_poller_ctl"), h = net_int(vm, ARG(2), "net_poller_ctl");
     int ev = net_int(vm, ARG(1), "net_poller_ctl"), t = net_int(vm, ARG(0), "net_poller_ctl");
-    return ret(vm, 4, mk_int(sys_net_poller_ctl(p, h, ev, t)));
+    int r = sys_net_poller_ctl(p, h, ev, t);
+    /* one that is its sockets has others now: who waits for it waits for them */
+    if (r == 0 && sys_net_poller_backend(p) > 0) fiber_asks_again(vm, PRIM_net_poller_wait, 2, ARG(3), ARG(3));
+    return ret(vm, 4, mk_int(r));
 }
 static int p_net_poller_wait(VM *vm) {
     int p = net_int(vm, ARG(2), "net_poller_wait"), cap;
@@ -4745,13 +4738,16 @@ static int p_net_poller_wait(VM *vm) {
     IoOp *op = fiber_answer(vm);
     if (us != 0 && fiber_may_wait(vm)) {
         /* a fiber waits for what the poller waits for: where that is the
-           sockets themselves, for those that it has now */
-        int64_t until = op ? op->deadline : us < 0 || us >= (TIME_NEVER - start) / 1000 ? TIME_NEVER : start + 1000 * us;
-        int late = fiber_came(vm) && !op, r;
+           sockets themselves, for those that it has now, and is called again
+           where they become others or the poller is closed. Its last
+           argument is from then on the time at which its wait is over, -1
+           for none (one of 35 years) */
+        if (!fiber_came(vm)) ARG(0) = mk_int(us < 0 || us >> 50 ? -1 : start + 1000 * us);
+        int64_t until = val_imm(ARG(0)) < 0 ? TIME_NEVER : val_imm(ARG(0));
         io_op_free(op);
         for (;;) {
-            r = sys_net_poller_wait(p, obj_bytes(val_ptr(ARG(1))), cap, 0, NULL);
-            if (r != 0 || late || (start = sys_clock_ns()) >= until) return ret(vm, 3, mk_int(r));
+            int r = sys_net_poller_wait(p, obj_bytes(val_ptr(ARG(1))), cap, 0, NULL);
+            if (r != 0 || (start = sys_clock_ns()) >= until) return ret(vm, 3, mk_int(r));
             int n = sys_net_poller_waits_for(p, NULL, NULL, 0), w;
             if (n <= 0) w = fiber_waits_for(vm, PRIM_net_poller_wait, until - start);
             else {
@@ -4779,7 +4775,14 @@ static int p_net_poller_wait(VM *vm) {
         if (wait_cut(vm)) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
-static int p_net_poller_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_close(net_int(vm, ARG(0), "net_poller_close")))); }
+/* Whoever waits for it hears of it as of a socket's close, -EBADF: called
+   again for no poller, since the number may be another's by then */
+static int p_net_poller_close(VM *vm) {
+    int fd, r = sys_net_poller_close(net_int(vm, ARG(0), "net_poller_close"), &fd);
+    if (r == 0) fiber_asks_again(vm, PRIM_net_poller_wait, 2, ARG(0), mk_int(-1));
+    if (fd >= 0) (void)fiber_close_fd(vm, fd);
+    return ret(vm, 1, mk_int(r));
+}
 static int p_net_poller_backend(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_backend(net_int(vm, ARG(0), "net_poller_backend")))); }
 
 /* an answer of the layer's, freed, as a string; a status of ENOMEM where

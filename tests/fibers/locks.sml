@@ -48,6 +48,23 @@ fun writers (name, mode) =
     val ok = List.length got = 80 andalso List.all (fn l => List.exists (fn x => x = l) got) all
     val mixed = not (ListPair.allEq (op =) (got, all))
   in say (name ^ ": whole lines " ^ Bool.toString ok ^ ", of several at once " ^ Bool.toString mixed) end
+(* the lock itself: a fiber that an interrupt waits for asks for one that
+   another has and nobody waits for, and leaves it as it was *)
+val () =
+  let
+    val refused = (Fail "alone", Fail "its own")
+    val l = ref 0 and go = ref false
+    fun take () = (_prim "lock_take" : int ref * (exn * exn) -> unit) (l, refused)
+    fun give () = (_prim "lock_give" : int ref -> unit) l
+    val _ = Fiber.spawn (fn () => (take (); while not (!go) do Fiber.yield (); give ()))
+    val () = Fiber.yield ()
+    val a = later (fn () => (Fiber.interrupt (Fiber.self ()); take (); give (); "had it"))
+    val a = a ()
+    val b = later (fn () => (take (); give (); "had it"))
+    val () = Fiber.yield ()
+    val () = go := true
+    val b = b ()
+  in take (); say ("a lock: " ^ a ^ ", another " ^ b ^ ", and the first " ^ Bool.toString (!l <> 0)); give () end
 val () = writers ("no buffer", IO.NO_BUF)
 val () = writers ("a buffer of a line", IO.LINE_BUF)
 val () = writers ("a buffer", IO.BLOCK_BUF)

@@ -572,6 +572,7 @@ typedef struct Fiber {
        to pending, so that one comparison asks after both. */
     uint16_t again;
     int io_errno;            /* errno of the last failed file_open / file_write */
+    uint32_t settled;        /* where it waits in files_first: the file that comes next */
     int kept_errno;          /* C's errno as a poll took the worker from it (fiber_turn), which a primitive after that may ask for */
     uint32_t epoch;          /* the last full collection or cycle that reached it (Fibers.epoch) */
     uint64_t serial;         /* which of the program's fibers it is, no other's ever (Fibers.serials) */
@@ -1451,7 +1452,17 @@ void file_unread(OpenFile *f, size_t n);       /* and the n bytes before it */
 void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting, Value room);   /* the file has a stream that buffers in the heap */
 void files_shared(VM *vm);                   /* the program has fibers: each output to such a stream is to look first (streamio_fn.sml) */
 void files_flush_standard(VM *vm);
-void files_settle(VM *vm);
+/* What the files hold is written before another program writes to them too, or
+   the process has a child or is another program's: 0, or what the primitive
+   prim returns at once, which is called again. The fiber waits, where it may,
+   for one file after the other, until what that was given by then has gone:
+   not for what others give meanwhile, who may never cease. That is the
+   file's to go on with, but where nobody would (FILES_ALL): then the fiber
+   waits until nothing is under way. A stream's own buffer stays the stream's,
+   but where the child is to have it empty (FILES_STREAMS) */
+enum { FILES_STANDARD = 1,   /* the standard output and error alone */
+       FILES_ALL = 2, FILES_STREAMS = 4 };
+int files_first(VM *vm, int prim, int how);
 void files_share(VM *vm);                    /* before C of the program's own may run: with C's stdin and stdout */
 void files_flush(VM *vm);                    /* every file */
 void files_give_back(VM *vm);                /* every file's file_read_back */

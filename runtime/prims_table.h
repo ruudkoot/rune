@@ -2270,6 +2270,9 @@ static inline int prim_switches(int prim) {
   case PRIM_time_sleep:
   case PRIM_os_system:
   case PRIM_os_poll:
+  case PRIM_posix_fork:
+  case PRIM_posix_exec:
+  case PRIM_posix_exece:
   case PRIM_posix_spawn:
   case PRIM_posix_waitpid:
   case PRIM_posix_pause:

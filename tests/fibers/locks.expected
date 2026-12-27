@@ -1,3 +1,4 @@
+a lock: interrupted, another had it, and the first true
 no buffer: whole lines true, of several at once true
 a buffer of a line: whole lines true, of several at once true
 a buffer: whole lines true, of several at once true

@@ -1000,7 +1000,8 @@ by the structure `Fiber` of the Basis Library
   `false`, their stacks are freed, and what they were evaluating is
   under evaluation by nobody, so that a force of that raises `Loop`. What
   they held -- a lock of the program's own, which is only a cell -- stays
-  held. The child ends when that fiber does, by an exit with status 0
+  held, but for the library's own locks, which are free where another had
+  them. The child ends when that fiber does, by an exit with status 0
   where it was not the program's first: `posix_fork` takes the function
   that does this, since the frames of the top level are not on its stack.
 
@@ -1153,7 +1154,8 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `net_wait` | with a time of 0 | the event or the time |
 | `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
 | `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |
-| `os_system`, `posix_spawn`, `proc_spawn` | | first, what the standard output and error had not written |
+| `os_system`, `posix_spawn`, `proc_spawn` | | first, what the standard output and error had not written ([The files](#the-files)) |
+| `posix_fork`, `posix_exec`, `posix_exece` | | first, what every file had taken and not written |
 | `foreign_blocking` (`RuneForeign.blocking`) | | the call, which a helper's thread makes |
 | `file_read_vec`, and for a line or a whole file `input_line`, `input_all`, `file_read_line`, `file_read_all` | what was read ahead, then the read, without waiting | the file's next read, and for a line or a file one after another until it is there ([The files](#the-files)) |
 | `file_wait`, which the library calls after a write, a flush or a close that says the bytes are under way | the write, without waiting | until what it gave the file has gone ([The files](#the-files)) |
@@ -1171,7 +1173,8 @@ number may be another file's by then.
 
 What is left that holds up all of them: `net_sendfile` on a socket that waits
 (`lib/net` has its sockets not to), `win_wait`, the tables of protocols,
-services and interfaces, which are files of the machine, `fork`, and a write to
+services and interfaces, which are files of the machine, the making of a
+`fork`'s child, and a write to
 C's `stdout`, through which the standard output goes in a program that may run C
 of its own.
 
@@ -1203,8 +1206,10 @@ none is under way the fiber is made ready. What is so of the descriptors by
 then it asks the system once more, since another fiber may have taken what
 there was, and waits again if there is nothing, until the time it was given
 first. A poller of `NetSys` is a descriptor of the system's on Linux and waits
-as one; elsewhere it is a list of sockets and waits as `os_poll` does, for
-those that it had when the wait began.
+as one; elsewhere it is a list of sockets and waits as `os_poll` does. Where
+the list changes, or a poller of either sort is closed, whoever waits for it
+is sent to ask again (`fiber_asks_again`): it waits for the sockets that there
+are now, or hears `EBADF`, though the poller's number is another's by then.
 
 *What a helper does.* A name is looked up and a command run by a call that
 may take long and tells nobody of its end, so a helper's thread makes it
@@ -1858,6 +1863,17 @@ goes behind them all. So
   heap, or in a large object that the record holds where it is, and never at
   an address that a collection may change.
 
+**Before another program writes to them too**, or the process has a child or
+becomes another program, what the program has given its files is written
+(`files_first`): of the standard output and error for a command, a spawn and
+its like, of every file for a `fork` and an `exec`. The fiber that asks for it
+waits, and no other, for one file after the other, each until what it had been
+given by then has gone. For a `fork` and a command that is all: what others
+give a file meanwhile stays the file's, which the parent goes on to write and
+of which the child knows nothing, so that a fiber that writes without end
+keeps nobody from a `fork`. An `exec` leaves nobody to go on, and waits until
+nothing is under way.
+
 The write's primitive does not wait itself. `file_write`, `file_flush` and
 `file_close` say false with an error number of 0 where the bytes are under
 way, and the library then calls `file_wait`, which stands in the file's line
@@ -1871,10 +1887,13 @@ front of the queue, for the next to try again and to tell of, and whoever
 waits hears of it. Every file has a queue of its own, but that the standard
 error comes after what is under way to the standard output.
 
-Where a fiber may not wait -- in a foreign callback, in a program of one
-fiber, at an end of the run, before an image, a `fork` or an `exec` -- the
-thread waits until what is under way has gone and then writes in place, so
-that the order is the same there. A regular file is written in place always:
+Where a fiber may not wait -- in a foreign callback, whether it writes there,
+forks or runs a command, in a program of one fiber, before an image, and at an
+end of the run -- the thread waits until what is under way has gone and then
+writes in place, so that the order is the same there. No fiber runs
+meanwhile, so what waits for another fiber of the same program to read it, in
+a pipe that the program has both ends of, waits for ever: a program that has
+one is to see the writing over before it ends. A regular file is written in place always:
 it waits for the disk alone.
 
 **A read** that finds nothing is an operation of the file's too, and there is

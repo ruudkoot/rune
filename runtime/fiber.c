@@ -683,9 +683,26 @@ static void lines_up(VM *vm, FiberLine *l, uint64_t mark, int again) {
     l->last = me;
 }
 int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark) {
-    if (cut_first(vm)) return vm_interrupt(vm);
+    if (cut_first(vm)) {
+        /* a line that was made for it alone is as line_cut leaves one */
+        if (!l->first && l->op) io_cancel(vm->io, l->op);
+        if (!l->first && l->lock) lock_unlined(vm, l);
+        return vm_interrupt(vm);
+    }
     lines_up(vm, l, mark, prim + 1);
     return gives_way(vm);
+}
+void fiber_asks_again(VM *vm, int prim, size_t k, Value of, Value now) {
+    Fibers *s = &vm->shared->sched;
+    for (Fiber *f = s->nwaiting || s->nready ? vm->shared->fibers : NULL; f; f = f->next) {
+        if ((f->state != FIBER_ASKS && f->state != FIBER_READY) || f->again != prim + 1 || f->stack[f->sp - 2 - k] != of) continue;
+        f->stack[f->sp - 2 - k] = now;
+        if (f->state == FIBER_READY) continue;   /* (it was about to) */
+        if (!f->timed) { asks_cut(vm, word_by(f->stack[f->sp - 1])); continue; }
+        time_over(vm, f);
+        f->stack[f->sp++] = by_word(NULL);
+        ready(s, f);
+    }
 }
 int fiber_waits_for(VM *vm, int prim, int64_t ns) {
     if (cut_first(vm)) return vm_interrupt(vm);
@@ -1323,6 +1340,7 @@ int fiber_wait_unpark(VM *vm) {
    lock of the scheduler.) */
 #define LOCK_FREE mk_imm(0)
 static inline Value lock_word(const Fiber *f) { return mk_imm((int64_t)(f->serial + 1) * 4); }
+static inline Value line_word(const FiberLine *l) { return (Value)(uintptr_t)l | 5; }
 static inline FiberLine *lock_line(Value w) { return w & 4 ? (FiberLine *)(uintptr_t)(w - 5) : NULL; }
 static Obj *lock_of(VM *vm, Value v) {
     if (!val_is_ptr(v) || obj_kind(val_ptr(v)) != K_REF) vm_fatal(vm, "expected a lock");
@@ -1363,7 +1381,7 @@ int fiber_lock_take(VM *vm, int prim) {
         if (!(l = calloc(1, sizeof *l))) vm_no_memory(vm, "fibers");
         l->owner = w;
         l->lock = vm_handle_new(vm, mk_ptr(o)) + 1;
-        obj_set_field(vm, val_ptr(vm->stack[vm->sp - 2]), 0, (Value)(uintptr_t)l | 5);
+        obj_set_field(vm, val_ptr(vm->stack[vm->sp - 2]), 0, line_word(l));
     }
     return fiber_waits_in(vm, prim, l, 0);
 }
@@ -1376,6 +1394,12 @@ int fiber_lock_give(VM *vm) {
         if (!l->first) lock_unlined(vm, l);
     } else obj_set_field(vm, o, 0, LOCK_FREE);
     return answer(vm, 1, mk_unit());
+}
+void fiber_locks_alone(VM *vm, int alone) {
+    for (Fiber *f = vm->shared->sched.nlined ? vm->shared->fibers : NULL; f; f = f->next) {
+        FiberLine *l = f->lined ? word_by(f->stack[f->sp - 1]) : NULL;
+        if (l && l->lock) obj_set_field(vm, val_ptr(vm_handle_get(vm, l->lock - 1)), 0, alone ? l->owner : line_word(l));
+    }
 }
 
 void fiber_alarm_given(VM *vm) {

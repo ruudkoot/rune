@@ -123,6 +123,9 @@ struct IoOp *fiber_answer(VM *vm);
    went, by the e it is given, 0 for well */
 int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark);
 void fiber_line_over(VM *vm, FiberLine *l, uint64_t mark, int e);
+/* Those that wait in prim, for whom its argument k, counted from the last, is
+   `of`: their waits are over, and it is called again with `now` in its place */
+void fiber_asks_again(VM *vm, int prim, size_t k, Value of, Value now);
 /* in the child of a fork: nobody brings here what those in l wait for */
 void fiber_line_lost(VM *vm, FiberLine *l);
 /* a record whose data may lie in the heap (IoOp.pin) */
@@ -261,6 +264,10 @@ int fiber_interrupt(VM *vm);
 int fiber_lock_try(VM *vm);
 int fiber_lock_take(VM *vm, int prim);
 int fiber_lock_give(VM *vm);
+/* for the image that a child is made of: the words of the locks that others
+   wait for say whose each is, as where nobody waits, and then, alone 0, are
+   again what they were */
+void fiber_locks_alone(VM *vm, int alone);
 
 /* The wait w over: the fiber that it was a wait of, or NULL where it was
    over already. Whatever ends a wait ends it here and has won it where a

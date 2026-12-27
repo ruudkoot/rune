@@ -143,5 +143,55 @@ val () =
     val a = get ()
   in List.app S.close [c, d]; S.close l4; say ("by itself: " ^ Bool.toString nb ^ ", waited for: " ^ a) end
 val () = S.close l
+
+(* a poller of either sort that is closed while a fiber waits for it, its
+   number another's before the fiber runs again; one that is given a socket,
+   and one that is given its first, as a fiber waits; and that a time holds
+   which was begun before that *)
+structure P = NetSys.Poller
+val () =
+  let
+    val (a, b) = case pairOf (2, 0, 0) of [a, b] => (a, b) | _ => (~1, ~1)
+    val (c, d) = case pairOf (2, 0, 0) of [c, d] => (c, d) | _ => (~1, ~1)
+    fun waits (p, time) =
+      later (fn () =>
+        let
+          val records = Word8Array.array (64, 0w0)
+          val n = P.wait (p, records, Option.map Time.fromMilliseconds time)
+        in if n < 0 then "error " ^ Int.toString n else Int.toString n ^ (if n = 1 then " of " ^ Int.toString (LargeWord.toInt (PackWord32Big.subArr (records, 0))) else "") end)
+    fun has (p, h, token) = if P.control (p, h, NetSys.readable, token) = 0 then () else say "WRONG: no control"
+    fun both portable =
+      let
+        val p = P.create portable
+        val () = has (p, a, 1)
+        val closed = waits (p, NONE) and too = waits (p, SOME 100000000)
+        val () = drain ()
+        val r = P.close p
+        val q = P.create portable
+        val () = has (q, c, 2)
+        val _ = netSend (d, "x", 0, 1, 0)
+        val s = "closed: " ^ Int.toString r ^ ", " ^ closed () ^ ", " ^ too () ^ (if p = q then ", its number again" else "")
+        val () = ignore (P.close q)
+        val p = P.create portable
+        val first = waits (p, SOME 20000)
+        val () = drain ()
+        val () = has (p, a, 3)
+        val () = drain ()
+        val () = has (p, c, 4)
+        val s = s ^ "; given: " ^ first ()
+        val _ = netRecv (c, room, 0, 8, 0)
+        val start = Runtime.clock ()
+        val none = waits (p, SOME 60)
+        val () = drain ()
+        val () = has (p, c, 5)
+        val none = none ()
+        val took = Time.- (Runtime.clock (), start)
+        val () = ignore (P.close p)
+      in s ^ "; in time: " ^ none ^ " " ^ Bool.toString (Time.>= (took, Time.fromMilliseconds 60)) end
+  in
+    say ("a poller " ^ both false);
+    say ("a list " ^ both true);
+    List.app (ignore o netClose) [a, b, c, d]
+  end
 val () = drain ()
 val () = say (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits")

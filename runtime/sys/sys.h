@@ -619,7 +619,8 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const v
    the set itself, which is ready when one of its sockets is, elsewhere its
    sockets. -e */
 int sys_net_poller_waits_for(int p, int *h, int *events, int cap);
-int sys_net_poller_close(int p);
+/* freed. *fd: the descriptor that it waited by, the caller's to close, or -1 */
+int sys_net_poller_close(int p, int *fd);
 int sys_net_poller_backend(int p);                                            /* 0 epoll, 1 poll, 2 WSAPoll */
 /* The name lookups: malloc'd answers of *n bytes, which begin with a
    status (4 bytes, signed): 0, a code of the resolver's (1 no such name,

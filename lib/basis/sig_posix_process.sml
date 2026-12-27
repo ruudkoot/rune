@@ -146,6 +146,9 @@ sig
 
   (* `wait ()` waits for any child to end and is its number and how it ended.
 
+     A command that another fiber runs meanwhile is a child as well
+     (`OS.Process.system`).
+
      Raises: `OS.SysErr` if the process has no child. *)
   val wait : unit -> pid * exit_status
 
