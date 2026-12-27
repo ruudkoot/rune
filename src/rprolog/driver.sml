@@ -304,7 +304,7 @@ struct
                      usages = [],
                      wam = w,
                      definedPis = List.map #pi (#procs w),
-                     cached = false})
+                     sum = "", cached = false})
                     (ListPair.zip (progs, List.tabulate (List.length progs, fn i => i)))
               in
                 #1 (U.joinWamPrograms (opts, fakeUnits, "user", #ops (O.parserState opts), [], []))

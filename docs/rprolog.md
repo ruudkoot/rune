@@ -380,6 +380,9 @@ Compiled Prolog programs combine two prebuilt layers:
    overlay store (`.rprolog` beside the root file, unless overridden by
    `--store DIR`, `RPROLOG_STORE`, or `--no-store`), along with content-hashed
    link memos for `-o` bytecodes.
+   A module is compiled again when its file changes or a file that is no
+   module's own does: one that is included or loaded, or a second one of the
+   same module. A link is taken only where every unit's code is as it was.
 
 - `--whole` bypasses all stores, snapshots, and precompiled stdlib layers,
   compiling every standard and user unit from source; at `-O0` and `-O1`,

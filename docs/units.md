@@ -1505,7 +1505,8 @@ entries in a read-only layer stop the compile naming the layer. At `-o`,
 reachable WAM-lite units are joined deterministically into one `Wam.program`
 and lowered through `WamToMid` and `MidPipeline`, behind a content-hashed link
 memo keyed by `codeConfiguration` (which adds the ISA fingerprint, target,
-`-O` level, `occurs_check`, and `support.abi` digest) and the joined WAM hash.
+`-O` level, `occurs_check`, and `support.abi` digest) and each unit's interface,
+sources and WAM hash.
 `--whole` bypasses all stores and snapshots as the reference; `--verify-store`
 recompiles every unit and link fresh and enforces byte-for-byte equality with
 stored entries.
