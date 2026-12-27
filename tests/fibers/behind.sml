@@ -20,7 +20,9 @@ structure IO = Posix.IO
 val {infd, outfd} = IO.pipe ()
 val own = IO.dup Posix.FileSys.stdout
 fun bytes s = Word8VectorSlice.full (Byte.stringToBytes s)
-val page = bytes (String.implode (List.tabulate (4096, fn _ => #".")))
+(* (by few allocations, at each of which a run under stress collects) *)
+fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s ^ s, n)
+val page = bytes (again (".", 4096))
 (* the pipe as full as it gets: with how many bytes *)
 fun fill () =
   let
@@ -30,7 +32,8 @@ fun fill () =
   in IO.setfl (outfd, IO.O.flags []); n end
 fun taken () = Byte.bytesToString (IO.readVec (infd, 1048576))
 
-fun line i = StringCvt.padLeft #"0" 499 (Int.toString i) ^ "\n"
+val zeros = again ("0", 497)
+fun line i = (if i < 10 then zeros ^ "0" else zeros) ^ Int.toString i ^ "\n"
 val step = ref 0 and given = ref 0 and said = ref ""
 fun steps 0 = () | steps k = (step := !step + 1; steps (k - 1))
 fun write (n, between) =

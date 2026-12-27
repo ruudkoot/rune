@@ -22,7 +22,10 @@
    comes and is not compared. They run in every way at -O1 and in every
    engine at the other levels and, on each engine, with each backend of
    operations that wait that the system gives (--io=NAME). `interrupts`, which takes seconds for each run, runs in
-   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say.
+   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say. `behind`
+   waits for nothing but itself to read, so that one schedule is what it has in
+   every engine, and is of `slices` too; but it is over Posix, which counts at
+   its start what the system has.
 
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
@@ -55,8 +58,8 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos", "behind"] @ ordered
-  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
+                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
+  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind"]   (* on Windows as well *)
   val waiting = "children" :: "forks" :: "early" :: "streams" :: "cutfiles" :: "leavings" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
@@ -666,7 +669,7 @@ struct
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
               (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "interrupts"])
-               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: programs))]
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "behind" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
