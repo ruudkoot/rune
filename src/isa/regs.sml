@@ -273,11 +273,11 @@ struct
      rinst ("CON0", [("d", Writes (Is RCon0)), ("t", K Tag)], Next, "Register d := the nullary constructor with tag t.")
        ["R(a) = mk_con0(b);"],
      rinst ("GLOBAL", [("d", Writes (GlobalOf "g")), ("g", K Global)], Next, "Register d := global g.")
-       ["if (!p->global_set[b]) FATAL(\"global %d read before initialization\", b);",
-        "R(a) = p->globals[b];"],
+       ["if (!SHARED_READ(&p->global_set[b])) FATAL(\"global %d read before initialization\", b);",
+        "R(a) = SHARED_READ(&p->globals[b]);"],
      rinst ("SETGLOBAL", [("g", K Global), ("s", Reads (GlobalOf "g"))], Next, "Global g := register s.")
-       ["p->globals[a] = R(b);",
-        "p->global_set[a] = 1;"],
+       ["SHARED_WRITE(&p->globals[a], R(b));",
+        "SHARED_WRITE(&p->global_set[a], 1);"],
      implicitly [ReadsClosure]
        (rinst ("ENV", [("d", Writes (EnvOf "e")), ("e", K EnvSlot)], Next, "Register d := slot e of the current closure's environment.")
           ["/* the header's closure: a closure, a suspension whose code has not",

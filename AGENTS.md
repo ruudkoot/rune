@@ -477,13 +477,17 @@ keep these invariants:
   (which takes the VM) in C and `ms_set_field` or `ms_set_element` in
   compiled code, the store and the barrier together, which native code's
   sequences are made from (a fill of a fresh
-  object is `obj_fill_field` and `ms_store_field`): the header's first byte
-  holds four bits of the collector's beside the kind, zero in every build
-  but the one that tests them, and the barrier marks the card of an old
+  object is `obj_fill_field` and `ms_store_field`): the header's second
+  byte, `pad`, is the collector's, four bits of it zero in every build but
+  the one that tests them, and the first byte's high four are kept for the
+  native-codegen roadmap; a field, a byte or a real of an object that
+  another worker may write is read and written through `value.h`'s accessors
+  (`obj_field`, `obj_byte`, `obj_real` and their `set`), never through a
+  pointer into it; and the barrier marks the card of an old
   object's field that is given a pointer into the nursery, so that a store
   around it loses an object at the next minor collection. `make test-heap`
   (the tag `test-heap`, in the level campaign, a part of it in the
-  milestone) holds both, on a VM whose collector sets the bits,
+  milestone) holds both, on a VM whose collector sets the bits of `pad`,
   and runs the language's tests with the heap checked before and after
   every collection of a small heap and nursery (`runevm --gc-verify`),
   which finds a store the barrier did not see; run it for a change to the

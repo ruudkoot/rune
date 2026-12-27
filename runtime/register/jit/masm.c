@@ -69,28 +69,11 @@ static void conv_at(Masm *m, int what, uint32_t pc) {
 #define CONV(m, what) ((void)0)
 #endif
 
-/* The object at r is of the kind, else to unless. The header's first byte
-   is the kind and the collector's four bits (value.h), which are zero while
-   no collector sets one, so the byte is compared whole: one instruction.
-   Under RUNE_GC_BITS, the VM whose collector sets them, the kind's four
-   bits are tested alone and nothing else is touched: the bits the kind has
-   not must be clear, and each it has set. (A collector that used the bits
-   would load the byte and mask it, three instructions with a register this
-   does not ask for; what is here is the test that every reader is ready,
-   not that sequence's price.) */
+/* The object at r is of the kind, else to unless: the header's first byte
+   compared whole, as obj_kind reads it (value.h). */
 static void kind_is(Masm *m, int r, int kind, AsmLabel *unless) {
-#ifdef RUNE_GC_BITS
-    as_test8_mi(&m->a, r, (int32_t)offsetof(Obj, kind), OBJ_KIND_MASK & ~kind);
-    as_jcc(&m->a, CC_NE, unless);
-    for (int bit = 1; bit <= OBJ_KIND_MASK; bit <<= 1)
-        if (kind & bit) {
-            as_test8_mi(&m->a, r, (int32_t)offsetof(Obj, kind), bit);
-            as_jcc(&m->a, CC_E, unless);
-        }
-#else
     as_cmp8_mi(&m->a, r, (int32_t)offsetof(Obj, kind), kind);
     as_jcc(&m->a, CC_NE, unless);
-#endif
 }
 
 /* an emitter's mistake (masm.h) */
@@ -1314,12 +1297,7 @@ void ms_load_obj_tested(Masm *m, int r, int32_t s, int kind, AsmLabel *unless) {
     ms_load_obj(m, r, s, kind, unless);
     m->reps = reps;
 }
-void ms_load_kind(Masm *m, int r, int obj) {
-    as_ld8(&m->a, r, obj, (int32_t)offsetof(Obj, kind));
-#ifdef RUNE_GC_BITS
-    as_and_ri(&m->a, r, OBJ_KIND_MASK);
-#endif
-}
+void ms_load_kind(Masm *m, int r, int obj) { as_ld8(&m->a, r, obj, (int32_t)offsetof(Obj, kind)); }
 /* ---- suspensions (value.h: K_THUNK, K_IND, obj_become_thunk,
    obj_blackhole, obj_become_ind's kind; docs/ir.md, Suspensions) ---- */
 void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to) {
@@ -1328,7 +1306,7 @@ void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to) {
 }
 void ms_set_kind(Masm *m, int obj, int kind, int r) {
     as_ld8(&m->a, r, obj, (int32_t)offsetof(Obj, kind));
-    as_and_ri(&m->a, r, OBJ_GC_BITS);
+    as_and_ri(&m->a, r, OBJ_RAW_BITS);
     as_or_ri(&m->a, r, kind);
     as_st8(&m->a, obj, (int32_t)offsetof(Obj, kind), r);
 }
@@ -1337,13 +1315,14 @@ void ms_set_kind(Masm *m, int obj, int kind, int r) {
 _Static_assert(THUNK_UNEVALUATED == 0 && THUNK_BLACKHOLE > 0 && THUNK_BLACKHOLE < 256,
                "a suspension goes under evaluation by the low byte of its contag");
 void ms_blackhole(Masm *m, int obj) { as_st8i(&m->a, obj, (int32_t)offsetof(Obj, contag), THUNK_BLACKHOLE); }
-/* the header's first four bytes, which are the kind in the first, a byte
-   that is 0 and the contag */
+/* the header's first four bytes, which are the kind in the first, the
+   collector's marks, none of which a suspension has but where RUNE_GC_BITS
+   sets them, and the contag */
 _Static_assert(offsetof(Obj, kind) == 0 && offsetof(Obj, contag) == 2 && THUNK_UNEVALUATED == 0, "a suspension's kind and state in one word");
 void ms_unless_unentered(Masm *m, int obj, AsmLabel *to) {
 #ifdef RUNE_GC_BITS
     as_ld32(&m->a, R_S0, obj, 0);
-    as_and_ri(&m->a, R_S0, (int32_t)(0xffffff00u | OBJ_KIND_MASK));
+    as_and_ri(&m->a, R_S0, (int32_t)~((uint32_t)OBJ_GC_BITS << 8 * offsetof(Obj, pad)));
     as_cmp_ri(&m->a, R_S0, K_THUNK);
 #else
     as_cmp32_mi(&m->a, obj, 0, K_THUNK);

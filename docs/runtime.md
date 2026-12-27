@@ -728,16 +728,20 @@ old space and the short pauses of
 [plans/garbage-collector-v2.md](plans/garbage-collector-v2.md) to come --
 is a change to the collector and not to everything that touches the heap.
 
-* **Four bits of the header are the collector's:** two for an age or a
-  colour, one for "in the remembered set", one for "not to be moved"
-  (`runtime/value.h`). They are zero in every object: no collector sets
-  one, and none is planned to before the next collector's roadmap decides
-  whether its bits go there or in a table beside the heap. So a kind is
-  read as the whole byte, in C and in compiled code, which costs nothing.
-  `bin/runevm-gcbits` is a VM whose collector sets the bits on every
-  object it copies and whose readers take the kind's four bits alone, and
+* **The header's second byte is the collector's** (`pad`,
+  `runtime/value.h`): of an object that exists the program writes the kind
+  and the `contag`, the collector `pad` and the forwarding of an object it
+  has copied. Two of its bits are in use, for a closure that the frames
+  alone hold so far in a full collection (`PAD_CAF_ONLY`) and for an
+  indirection that a frame runs (`PAD_RUNNING`). Four are for a collector
+  to come: two for an age or a colour, one for "in the remembered set", one
+  for "not to be moved". They are zero in every object. `bin/runevm-gcbits`
+  is a VM whose collector sets them on every object it copies and whose
+  readers of the header's first four bytes at once leave them out, and
   `make test-heap` runs the language's tests on it: what a collector that
-  uses them would turn on. An image does not hold them.
+  uses them would turn on. An image does not hold them. The first byte is
+  the kind, read whole, in C and in compiled code; its high four bits are
+  zero and are kept for a count of an object's raw fields.
 * **A store into an object that exists goes through one operation,**
   `obj_set_field` in C and `ms_set_field` (`ms_set_element` for an
   array's element) in compiled code (and native code's `setField` and

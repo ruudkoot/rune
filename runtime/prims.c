@@ -2201,7 +2201,7 @@ static int p_array_to_vector(VM *vm) {
     /* each element read once and whole, while another fiber may store there
        (docs/ir.md, What fibers share): not a loop the C compiler may make a
        copy of bytes of */
-    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field_whole(a, i));
+    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
 /* The array Vector.tabulate has filled, which nothing else holds, made its
@@ -3711,7 +3711,7 @@ static int p_bytes_sub(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "bytes_sub");
     int64_t i = val_imm(ARG(0));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
-    return ret(vm, 2, mk_char((unsigned char)obj_bytes(a)[i]));
+    return ret(vm, 2, mk_char(obj_byte(a, (uint64_t)i)));
 }
 static int p_bytes_update(VM *vm) {
     Obj *a = check_obj(vm, ARG(2), K_BYTES, "bytes_update");
@@ -3719,7 +3719,7 @@ static int p_bytes_update(VM *vm) {
     check_tag(vm, ARG(0), T_CHAR, "bytes_update");
     int64_t i = val_imm(ARG(1));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
-    obj_bytes(a)[i] = (char)(val_imm(ARG(0)) & 255);
+    obj_set_byte(a, (uint64_t)i, (int)(val_imm(ARG(0)) & 255));
     return ret(vm, 3, mk_unit());
 }
 static int bytes_copy(VM *vm, int from, const char *name) {
@@ -3806,7 +3806,7 @@ static int p_reals_sub(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "reals_sub");
     int64_t i = val_imm(ARG(0));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
-    double x; memcpy(&x, obj_bytes(a) + 8 * (size_t)i, 8);
+    double x = obj_real(a, (uint64_t)i);
     return ret(vm, 2, mk_real(x));
 }
 static int p_reals_update(VM *vm) {
@@ -3815,8 +3815,7 @@ static int p_reals_update(VM *vm) {
     check_tag(vm, ARG(0), T_REAL, "reals_update");
     int64_t i = val_imm(ARG(1));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
-    double x = val_real(ARG(0));
-    memcpy(obj_bytes(a) + 8 * (size_t)i, &x, 8);
+    obj_set_real(a, (uint64_t)i, val_real(ARG(0)));
     return ret(vm, 3, mk_unit());
 }
 static int p_reals_blit(VM *vm) {

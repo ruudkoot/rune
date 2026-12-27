@@ -1409,8 +1409,9 @@ bin/runevm-rawhomes: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_INT64 -DRUNE_RAW_HOMES $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
 # The hooks for the collector to come (docs/plans/heap-layout.md, M7), each a
-# VM of its own to test or to measure with: the collector sets the header's
-# four bits on every object it copies and every reader of a kind masks them;
+# VM of its own to test or to measure with: the collector sets four bits of
+# the header's second byte on every object it copies, and whoever reads the
+# header's first word leaves them out;
 # and the barrier marks a card at every store into an object that exists.
 bin/runevm-gcbits: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
 	@mkdir -p bin
@@ -2026,13 +2027,13 @@ test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test build/cells_test
 # The collector and its hooks (docs/plans/heap-layout.md, M7;
 # docs/plans/garbage-collector-v2.md, M2 and M3). The C
 # test of them (tests/runtime/heap_test.c) on the runtime as built and as
-# built with each switch: the header's four bits set by the collector on
+# built with each switch: four bits of the header set by the collector on
 # every object it copies (RUNE_GC_BITS), and the barrier as a card mark
 # (RUNE_BARRIER_CARDS). Then tests/lang on the VM of the first, as it comes
 # and with every function compiled and a collection at every GC_STRESS-th
 # allocation, as make test-stress has it (101 by default; GC_STRESS=1 at
 # every one, which takes a quarter of an hour), so
-# that a reader of a kind that does not mask the bits fails, and on the VM
+# that a reader of a header's word that does not mask the bits fails, and on the VM
 # of the second; and on bin/runevm with the heap checked before and after
 # every collection of a heap of 64 KiB and a nursery of 8 KiB (--gc-verify),
 # the barrier's cards with it. The C tests are in make check (the level

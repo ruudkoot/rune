@@ -1,7 +1,7 @@
 /* The hooks the collector to come needs, as the copier of today keeps them
-   (docs/plans/heap-layout.md, M7): the header's four bits are zero, and
-   with RUNE_GC_BITS, the build whose collector sets them, they go with
-   their object and a kind is read through them; an object made an
+   (docs/plans/heap-layout.md, M7): the four bits kept for a collector to
+   come are zero, and with RUNE_GC_BITS, the build whose collector sets
+   them, they go with their object; an object made an
    indirection in place is followed through its first field alone; young is
    told by address; two VMs of a process collect independently; the roots
    listed in heap.c are all there; with RUNE_BARRIER_CARDS a store into an
@@ -54,9 +54,9 @@ static void list_onto(VM *vm, int n) {
 int main(void) {
     VM *vm = new_vm(1 << 16);
 
-    /* a collection moves an object whole; the header's four bits are zero
-       where no collector sets them, and where one does (RUNE_GC_BITS) a
-       kind is read through them and they go with the object */
+    /* a collection moves an object whole; the collector's four bits are zero
+       where no collector sets them, and where one does (RUNE_GC_BITS) they
+       are no part of the kind and go with the object */
     vm_push(vm, tuple(vm, 3, 10));
     vm_push(vm, tuple(vm, 1, 20));
     Obj *a = val_ptr(vm->stack[0]), *b = val_ptr(vm->stack[1]);
@@ -64,7 +64,7 @@ int main(void) {
 #ifdef RUNE_GC_BITS
     obj_set_gc_bits(a, 2 * OBJ_GC_AGE_ONE | OBJ_GC_PINNED);
     obj_set_gc_bits(b, OBJ_GC_REMEMBERED);
-    CHECK("a kind is read through the collector's bits", obj_kind(a) == K_TUPLE && obj_kind(b) == K_TUPLE);
+    CHECK("the collector's bits are no part of the kind", obj_kind(a) == K_TUPLE && obj_kind(b) == K_TUPLE);
     CHECK("an object with bits has its fields", obj_has_fields(a) && obj_len(a) == 3);
 #else
     CHECK("a fresh object has none of the collector's bits", obj_gc_bits(a) == 0 && obj_gc_bits(b) == 0);

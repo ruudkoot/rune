@@ -485,12 +485,11 @@ void ms_string_equal(Masm *m, int a, int b, AsmLabel *yes, AsmLabel *no, AsmLabe
    To longer, R_S0 and R_S2 kept, where both are longer. R_S1, R_S3 and
    R_S6 are clobbered. */
 void ms_string_order_short(Masm *m, AsmLabel *longer);
-/* r := the kind of the object in obj (its header's byte, without the
-   collector's bits where they are set: RUNE_GC_BITS) */
+/* r := the kind of the object in obj (its header's first byte) */
 void ms_load_kind(Masm *m, int r, int obj);
 /* suspensions (value.h, K_THUNK and K_IND) */
 void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to);            /* to `to` where the word in r is an immediate, no object */
-void ms_set_kind(Masm *m, int obj, int kind, int r);                 /* the object in obj of that kind, the collector's bits kept (obj_become_thunk, obj_become_ind); r clobbered */
+void ms_set_kind(Masm *m, int obj, int kind, int r);                 /* the object in obj of that kind, the bits beside the kind kept (obj_become_thunk, obj_become_ind); r clobbered */
 void ms_blackhole(Masm *m, int obj);                                 /* the suspension in obj under evaluation (obj_blackhole) */
 void ms_unless_unentered(Masm *m, int obj, AsmLabel *to);            /* to `to` where the object in obj is anything but an unevaluated suspension that is no selector (obj_is_unentered) */
 void ms_if_free_selector(Masm *m, int obj, int r, AsmLabel *to);     /* to `to` where it is an unevaluated selector that no fiber holds (obj_is_free_selector); r clobbered */

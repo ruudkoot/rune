@@ -26,6 +26,39 @@
 #include "sys/glibc_floor.h"
 
 
+/* MEMORY THAT WORKERS SHARE (the concurrent-runtime roadmap, D5, D46): what
+   one worker may write while another reads it -- a mutable field of an
+   object, a global, a byte of the card table -- is read and written by the
+   operations below, never by a plain access of C, which two threads may not
+   make of one place: a C compiler may make two reads of one or a copy of
+   bytes of a loop, and ThreadSanitizer (make vm-tsan) reports each. On
+   x86-64 each is the one move that the plain access was.
+   A store is a release: whoever finds in the field a pointer to an object
+   finds that object whole, its header and its fields written before it. A
+   read is relaxed: what it reads through the pointer depends on the
+   pointer, which orders the two on every machine, and is all there is to
+   order. ThreadSanitizer knows no such dependency, so its build reads by an
+   acquire, which is the same move on x86-64.
+   A machine whose words are not of 64 bits has one worker (D4), and nothing
+   to order. */
+#if defined(__SANITIZE_THREAD__)
+#define SHARED_READ_ORDER __ATOMIC_ACQUIRE
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define SHARED_READ_ORDER __ATOMIC_ACQUIRE
+#endif
+#endif
+#ifndef SHARED_READ_ORDER
+#define SHARED_READ_ORDER __ATOMIC_RELAXED
+#endif
+#if UINTPTR_MAX > UINT32_MAX
+#define SHARED_READ(p) __atomic_load_n((p), SHARED_READ_ORDER)
+#define SHARED_WRITE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#else
+#define SHARED_READ(p) (*(p))
+#define SHARED_WRITE(p, v) ((void)(*(p) = (v)))
+#endif
+
 enum Tag { T_UNIT = 0, T_INT, T_WORD, T_REAL, T_CHAR, T_CON0, T_PTR,
            T_INT64, T_WORD64 };   /* Int64.int and Word64.word: an immediate, or a K_BOX past 63 bits */
 
@@ -127,19 +160,13 @@ static inline int thunk_is_selector(unsigned contag) { return (contag & 255) >= 
 #define THUNK_WAITS ((Value)1 << 62)
 static inline Value thunk_owned(const void *fiber) { return (Value)(uintptr_t)fiber | THUNK_NOBODY; }
 static inline void *thunk_owner(Value w) { return w >> 63 ? (void *)(uintptr_t)(w & ~(THUNK_NOBODY | THUNK_WAITS)) : NULL; }
-/* A K_IND's contag: what the suspension's was (an update keeps it), or
-   IND_RUNNING once a collection found a frame running it as its closure
-   (gc_pin_running, runtime/gc/copy.c). Lazy ML's
-   suspension does not go under evaluation, so its code may outlive its own
-   update -- a force of it from inside updated it first -- and writes it
-   again through its frame's closure (UPDATE): such an indirection is never
-   given what it holds, or the second update would be lost or written over
-   the first value (the haskell98 roadmap's D57, M26; E14). */
-enum { IND_RUNNING = 2 };
 
+/* Who writes the header of an object that exists (the concurrent-runtime
+   roadmap, D39): the program the kind and the contag, the collector pad
+   and, over an object it has copied, K_FORWARD. */
 struct Obj {
     uint8_t kind;
-    uint8_t pad;    /* zero: kept free for a descriptor of raw fields (D1 B's second half, undecided) */
+    uint8_t pad;    /* the collector's marks (PAD_ and OBJ_GC_, below); zero in a fresh object */
     uint16_t contag;
     uint32_t len;   /* number of fields, or byte length for strings; 1 for a box */
 #ifdef RUNE_CENSUS
@@ -322,37 +349,57 @@ static inline int val_same_imm(Value a, Value b) {
 static inline int val_is_immediate(Value v) { return val_is_imm(v); }
 
 /* ---- an object: the header and the fields ---- */
-/* The header's first byte is the kind, in its low four bits, and four bits
-   that are the collector's (docs/plans/heap-layout.md, D4 A; named and
-   asserted from M7): an age or a colour in two, "in the remembered set",
-   and "not to be moved". No collector sets one, and none is planned to in
-   this roadmap: they are zero in every object, the copier carries them
-   with the header, and a reader of a kind reads the byte whole, in C
-   (obj_kind) and in compiled code (runtime/register/jit/masm.c, kind_is),
-   which costs nothing. A VM built with RUNE_GC_BITS is the test that a
-   collector to come may use them: its collector sets them on every object
-   it copies, and both readers take the low four bits alone. A collector
-   that sets them makes that the build. */
+/* The header's first byte is the kind, in its low four bits. The other four
+   are zero in every object, and nobody's to set: they are kept for a count
+   of an object's raw fields (the native-codegen roadmap), which is why a
+   write of the kind carries them along. A reader of a kind reads the byte
+   whole, in C (obj_kind) and in compiled code (runtime/register/jit/masm.c,
+   kind_is).
+   The second byte, pad, is the collector's (the concurrent-runtime
+   roadmap, D39): the program writes it once, zero, as it makes the object,
+   and it goes with the header where the object is copied. What is in it:
+   PAD_CAF_ONLY, within one full collection (runtime/gc/gc.h, caf_only_add);
+   PAD_RUNNING, of an indirection (below); and four bits for a collector to
+   come: an age or a colour in two, "in the remembered set", and "not to be
+   moved". No collector sets those four. A VM built with RUNE_GC_BITS is the
+   test that one may: its collector sets them on every object it copies, and
+   whoever reads the header's first four bytes at once (obj_is_unentered,
+   ms_unless_unentered) leaves the byte out there. A collector that sets
+   them makes that the build. */
 #define OBJ_KIND_MASK 0x0f
+#define OBJ_RAW_BITS 0xf0
+#define PAD_CAF_ONLY 0x01
+/* An indirection that a collection found a frame running as its closure
+   (gc_pin_running, runtime/gc/copy.c). Lazy ML's suspension does not go
+   under evaluation, so its code may outlive its own update -- a force of it
+   from inside updated it first -- and writes it again through its frame's
+   closure (UPDATE): such an indirection is never given what it holds, or
+   the second update would be lost or written over the first value (the
+   haskell98 roadmap's D57, M26; E14). It stays so. */
+#define PAD_RUNNING 0x02
 #define OBJ_GC_BITS 0xf0
 #define OBJ_GC_AGE 0x30          /* two bits: the collections survived, to three; or a colour */
 #define OBJ_GC_AGE_ONE 0x10
 #define OBJ_GC_REMEMBERED 0x40   /* in the remembered set: it holds a pointer the collector must find */
 #define OBJ_GC_PINNED 0x80       /* not to be moved (docs/plans/heap-layout.md, D9) */
-_Static_assert(offsetof(struct Obj, kind) == 0, "the kind and the collector's bits are the header's first byte");
-_Static_assert((OBJ_KIND_MASK & OBJ_GC_BITS) == 0 && (OBJ_KIND_MASK | OBJ_GC_BITS) == 0xff,
-               "the kind and the collector's bits share the byte and nothing else is in it");
+_Static_assert(offsetof(struct Obj, kind) == 0, "the kind is the header's first byte");
+_Static_assert((OBJ_KIND_MASK & OBJ_RAW_BITS) == 0 && (OBJ_KIND_MASK | OBJ_RAW_BITS) == 0xff,
+               "the kind and the bits kept beside it are the whole byte");
+_Static_assert(offsetof(struct Obj, pad) == 1, "the header's second byte is the collector's");
+_Static_assert((PAD_CAF_ONLY & PAD_RUNNING) == 0 && ((PAD_CAF_ONLY | PAD_RUNNING) & OBJ_GC_BITS) == 0,
+               "each of the collector's marks has bits of its own");
 _Static_assert((OBJ_GC_AGE | OBJ_GC_REMEMBERED | OBJ_GC_PINNED) == OBJ_GC_BITS &&
                (OBJ_GC_AGE & OBJ_GC_REMEMBERED) == 0 && (OBJ_GC_AGE & OBJ_GC_PINNED) == 0 &&
                (OBJ_GC_REMEMBERED & OBJ_GC_PINNED) == 0 && OBJ_GC_AGE == 3 * OBJ_GC_AGE_ONE,
                "the collector's four bits: two of age, remembered, pinned");
 _Static_assert(K_IND <= OBJ_KIND_MASK, "every kind fits the four bits the header has for it");
-static inline int obj_gc_bits(const Obj *o) { return o->kind & OBJ_GC_BITS; }
-#ifdef RUNE_GC_BITS
-static inline int obj_kind(const Obj *o) { return o->kind & OBJ_KIND_MASK; }
-static inline void obj_set_gc_bits(Obj *o, int bits) { o->kind = (uint8_t)((o->kind & OBJ_KIND_MASK) | (bits & OBJ_GC_BITS)); }
-#else
 static inline int obj_kind(const Obj *o) { return o->kind; }
+static inline int obj_pad_has(const Obj *o, int mark) { return o->pad & mark; }
+static inline void obj_pad_add(Obj *o, int mark) { o->pad = (uint8_t)(o->pad | mark); }
+static inline void obj_pad_take(Obj *o, int mark) { o->pad = (uint8_t)(o->pad & ~mark); }
+static inline int obj_gc_bits(const Obj *o) { return obj_pad_has(o, OBJ_GC_BITS); }
+#ifdef RUNE_GC_BITS
+static inline void obj_set_gc_bits(Obj *o, int bits) { obj_pad_take(o, OBJ_GC_BITS); obj_pad_add(o, bits & OBJ_GC_BITS); }
 #endif
 /* The header's len: the length below LEN_ESCAPE, else LEN_ESCAPE -- a
    bound, which is all a check of an index needs (a bound below the length is
@@ -393,7 +440,21 @@ static inline const Value *obj_fields_c(const Obj *o) { return (const Value *)((
 static inline char *obj_bytes(Obj *o) { return OBJ_BYTES(o); }
 static inline const char *obj_bytes_c(const Obj *o) { return (const char *)(o) + sizeof(Obj); }
 /* a field's index has 64 bits: an array of the length escape has more than 2^32 */
-static inline Value obj_field(const Obj *o, uint64_t i) { return obj_fields_c(o)[i]; }
+static inline Value obj_field(const Obj *o, uint64_t i) { return SHARED_READ(&obj_fields_c(o)[i]); }
+/* an element of an array of bytes, and one of an array of reals, as its bits */
+static inline unsigned char obj_byte(const Obj *o, uint64_t i) { return (unsigned char)SHARED_READ(&obj_bytes_c(o)[i]); }
+static inline void obj_set_byte(Obj *o, uint64_t i, int b) { SHARED_WRITE(&obj_bytes(o)[i], (char)b); }
+static inline double obj_real(const Obj *o, uint64_t i) {
+    uint64_t bits = SHARED_READ(&((const uint64_t *)(const void *)obj_bytes_c(o))[i]);
+    double x;
+    memcpy(&x, &bits, sizeof x);
+    return x;
+}
+static inline void obj_set_real(Obj *o, uint64_t i, double x) {
+    uint64_t bits;
+    memcpy(&bits, &x, sizeof bits);
+    SHARED_WRITE(&((uint64_t *)(void *)obj_bytes(o))[i], bits);
+}
 /* a field of a fresh object, being filled: no barrier */
 static inline void obj_fill_field(Obj *o, uint64_t i, Value v) { OBJ_FIELDS(o)[i] = v; }
 /* THE BARRIER: what a store into an object that exists does beside the
@@ -424,7 +485,7 @@ static inline void gc_barrier_code(struct VM *vm, Obj *o);
 static inline void obj_set_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
     Value *f = &OBJ_FIELDS(o)[i];
     gc_barrier(vm, o, f, v);
-    *f = v;
+    SHARED_WRITE(f, v);
 }
 
 /* A FIELD THAT FIBERS SHARE (the structure Atomic and its primitives,
@@ -435,23 +496,17 @@ static inline void obj_set_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
    through the barrier as obj_set_field's does. obj_swap_field compares the
    word, and nothing the word points to, and never fails where the field
    holds it. The JIT's (ms_exchange_field and the others,
-   runtime/register/jit/masm.c) are the same operations.
-   obj_field_whole is a read in no order at all, of a field that another
-   worker may be writing: one read of the whole word, where C may make of a
-   loop over plain ones a copy of bytes, which gives half of one value and
-   half of another. A machine whose words are not of 64 bits has one worker
-   (D4), and nothing to order. */
+   runtime/register/jit/masm.c) are the same operations. */
 #if UINTPTR_MAX > UINT32_MAX
-#define WORD_LOAD(f, order) __atomic_load_n(f, order)
+#define WORD_LOAD(f) __atomic_load_n(f, __ATOMIC_SEQ_CST)
 #define WORD_EXCHANGE(f, v) __atomic_exchange_n(f, v, __ATOMIC_SEQ_CST)
 #define WORD_SWAP(f, old, v) __atomic_compare_exchange_n(f, old, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
 #else
-#define WORD_LOAD(f, order) (*(f))
+#define WORD_LOAD(f) (*(f))
 static inline Value WORD_EXCHANGE(Value *f, Value v) { Value old = *f; *f = v; return old; }
 static inline int WORD_SWAP(Value *f, Value *old, Value v) { if (*f != *old) return 0; *f = v; return 1; }
 #endif
-static inline Value obj_field_whole(const Obj *o, uint64_t i) { return WORD_LOAD(&obj_fields_c(o)[i], __ATOMIC_RELAXED); }
-static inline Value obj_field_atomic(const Obj *o, uint64_t i) { return WORD_LOAD(&obj_fields_c(o)[i], __ATOMIC_SEQ_CST); }
+static inline Value obj_field_atomic(const Obj *o, uint64_t i) { return WORD_LOAD(&obj_fields_c(o)[i]); }
 static inline Value obj_exchange_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
     Value *f = &OBJ_FIELDS(o)[i];
     gc_barrier(vm, o, f, v);
@@ -501,7 +556,7 @@ static inline int obj_is_unentered(const Obj *o) {
     memcpy(&w, &want, sizeof w);
     memcpy(&h, o, sizeof h);
 #ifdef RUNE_GC_BITS
-    const Obj bits = {.kind = OBJ_KIND_MASK, .pad = 0xff, .contag = 0xffff};
+    const Obj bits = {.kind = 0xff, .pad = (uint8_t)~OBJ_GC_BITS, .contag = 0xffff};
     uint32_t m;
     memcpy(&m, &bits, sizeof m);
     h &= m;
@@ -512,13 +567,13 @@ static inline int obj_is_free_selector(const Obj *o) {
     return obj_kind(o) == K_THUNK && o->contag >= THUNK_SELECTOR && o->contag < THUNK_HELD;
 }
 /* A fresh closure becomes a suspension of the same fields, in place
-   (thunk_make): the kind rewritten beside the collector's bits. */
-static inline void obj_become_thunk(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_THUNK); }
+   (thunk_make): the kind rewritten, the bits beside it kept. */
+static inline void obj_become_thunk(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_RAW_BITS) | K_THUNK); }
 /* An array that nothing else holds becomes the vector of its fields, in
    place (array_freeze, which Vector.tabulate makes its vector with): the
-   kind rewritten beside the collector's bits. The two are laid out alike,
+   kind rewritten, the bits beside it kept. The two are laid out alike,
    and the fields were written through the barrier while it was an array. */
-static inline void obj_freeze(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_TUPLE); }
+static inline void obj_freeze(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_RAW_BITS) | K_TUPLE); }
 /* A suspension goes under evaluation (BLACKHOLE): a header write. What it
    held is let go; while the low-pause collector's cycle marks, the caller
    shades it first, as a store over it would (vm_blackhole, runtime/vm.h). */
@@ -532,7 +587,7 @@ static inline void obj_blackhole(Obj *o) { o->contag = THUNK_BLACKHOLE; }
    follows the first field alone, the others being dead from here on.
    (vm_update, runtime/vm.h, is what an UPDATE does.) */
 static inline void obj_is_ind(Obj *o, Value v) {
-    o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_IND);
+    o->kind = (uint8_t)((o->kind & OBJ_RAW_BITS) | K_IND);
     OBJ_FIELDS(o)[0] = v;
 }
 static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
@@ -567,7 +622,6 @@ static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
 #define PTR_SPARE_BITS ((Value)6)
 _Static_assert(PAYLOAD_ALIGN % 8 == 0 && PAYLOAD_MIN % 8 == 0 && sizeof(struct Obj) % 8 == 0,
                "an object is 8-aligned: bits 1 and 2 of a pointer are free");
-_Static_assert(offsetof(struct Obj, pad) == 1, "the header's second byte is the one kept free");
 static inline int ptr_spare_clear(Value v) { return (v & PTR_SPARE_BITS) == 0; }
 static inline size_t payload_size(size_t bytes) {
     size_t r = (bytes + PAYLOAD_ALIGN - 1) & ~(size_t)(PAYLOAD_ALIGN - 1);
@@ -630,7 +684,7 @@ static inline Obj *obj_forwarding(const Obj *o) { Obj *n; memcpy(&n, obj_bytes_c
 static inline void obj_forward(Obj *o, Obj *to) { o->kind = K_FORWARD; memcpy(OBJ_BYTES(o), &to, sizeof to); }
 
 /* Whether the collector may give a field that points to v what v holds:
-   v an indirection no frame runs (IND_RUNNING), whose value is no
+   v an indirection no frame runs (PAD_RUNNING), whose value is no
    suspension and no indirection itself -- looked at through its forwarding
    pointer where this collection has copied it already. A suspension's
    value may be a suspension ('a susp susp, which lazy ML has and Haskell
@@ -641,7 +695,7 @@ static inline void obj_forward(Obj *o, Obj *to) { o->kind = K_FORWARD; memcpy(OB
    indirection is shortcut, as before. */
 static inline int ind_may_shortcut(Value v) {
     const Obj *o = val_ptr(v);
-    if (obj_kind(o) != K_IND || obj_contag(o) == IND_RUNNING) return 0;
+    if (obj_kind(o) != K_IND || obj_pad_has(o, PAD_RUNNING)) return 0;
     Value w = OBJ_FIELDS(o)[0];
     if (!val_is_ptr(w)) return 1;
     const Obj *t = val_ptr(w);

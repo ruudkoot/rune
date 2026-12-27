@@ -65,8 +65,8 @@ static Obj *copy_obj(VM *vm, Obj *o) {
 #ifdef RUNE_GC_BITS
     /* The stress of the header's bits (value.h): every copy is a collection
        older, to three, and has the other two bits by what is at hand, so
-       that a reader of a kind that does not mask them, in C or in compiled
-       code, fails a suite. */
+       that a reader of the header's first word that takes them for part of
+       it, in C or in compiled code, fails a suite. */
     {
         int age = obj_gc_bits(n) & OBJ_GC_AGE;
         if (age != OBJ_GC_AGE) age += OBJ_GC_AGE_ONE;
@@ -498,7 +498,7 @@ static void pin_running(VM *vm, int full) {
     size_t nf = vm_frames_from(vm, full ? 0 : low < id ? low : id, &fr);
     for (size_t k = 0; k < nf; k++) {
         Obj *c = fr[k].closure;
-        if (c && obj_kind(c) == K_IND) obj_set_contag(c, IND_RUNNING);
+        if (c && obj_kind(c) == K_IND) obj_pad_add(c, PAD_RUNNING);
     }
 }
 void gc_pin_running(VM *vm, int full) {

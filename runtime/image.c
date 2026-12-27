@@ -605,7 +605,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         int kind = get_u8(s);
         uint16_t contag = get_u16(s);
         uint32_t len = get_u32(s);
-        /* the byte is a kind and nothing else: an image has none of the collector's bits */
+        /* the byte is a kind and nothing else */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
         if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
         size_t size = obj_size_of(kind, len);

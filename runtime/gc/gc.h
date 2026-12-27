@@ -238,7 +238,7 @@ void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (val
    runs, nor one whose value is a suspension or an indirection
    (ind_may_shortcut, runtime/value.h; D57, M26). */
 #define IND_HOPS 16
-/* the indirections that frames run as their closures pinned (IND_RUNNING),
+/* the indirections that frames run as their closures pinned (PAD_RUNNING),
    before a collection that shortcuts: where the program reruns, a lazy ML
    suspension's code may outlive its own update (copy.c). Every frame's of
    every stack (full), or those of the stacks that a minor collection takes,
@@ -318,13 +318,15 @@ static void gc_shortcut_walk(VM *vm, Value *v, int inds, int young, int guard) {
         if (++lam == power) { tortoise = *v; power <<= 1; lam = 0; }
     }
 }
-/* the card of field f of the old object o, its block's dirty byte (D6) and its chunk's summary */
+/* the card of field f of the old object o, its block's dirty byte (D6) and
+   its chunk's summary. Several workers may mark one card: each writes the
+   same byte, and only a collection, which no worker runs beside, clears it. */
 static inline void gc_remember(Obj *o, Value *f) {
     Chunk *c = chunk_of(o);
     uintptr_t at = (uintptr_t)((char *)f - (char *)c);
-    chunk_cards(c)[at >> GC_CARD_SHIFT] = 1;
-    chunk_dirty(c)[at >> GC_BLOCK_SHIFT] = 1;
-    c->dirty_any = 1;
+    SHARED_WRITE(&chunk_cards(c)[at >> GC_CARD_SHIFT], 1);
+    SHARED_WRITE(&chunk_dirty(c)[at >> GC_BLOCK_SHIFT], 1);
+    SHARED_WRITE(&c->dirty_any, 1);
 }
 /* a chunk's cards and dirty bytes cleared, where its summary says any is
    set, and the summary: no young object is left to need one (a full
@@ -581,13 +583,12 @@ void caf_stats(VM *vm, FILE *out);
 static inline int caf_runs(const Obj *o) {
     return obj_kind(o) == K_CLOSURE || (obj_kind(o) == K_THUNK && thunk_unevaluated(o->contag));
 }
-/* a closure the frames alone hold so far in a collection: a bit of the
-   header's free byte (Obj.pad), set and cleared within the collection
-   (caf_end clears what is left) */
-#define CAF_ONLY 1
-static inline void caf_only_add(Obj *o) { o->pad |= CAF_ONLY; }
-static inline int caf_only_has(const Obj *o) { return o->pad & CAF_ONLY; }
-static inline int caf_only_take(Obj *o) { if (!(o->pad & CAF_ONLY)) return 0; o->pad &= (uint8_t)~CAF_ONLY; return 1; }
+/* a closure the frames alone hold so far in a collection: a mark of the
+   collector's (value.h, PAD_CAF_ONLY), set and taken within the collection
+   (caf_end takes what is left) */
+static inline void caf_only_add(Obj *o) { obj_pad_add(o, PAD_CAF_ONLY); }
+static inline int caf_only_has(const Obj *o) { return obj_pad_has(o, PAD_CAF_ONLY); }
+static inline int caf_only_take(Obj *o) { if (!caf_only_has(o)) return 0; obj_pad_take(o, PAD_CAF_ONLY); return 1; }
 /* what caf_code reads first, in the collector's loop: whether an object's
    function's table is still to be taken in this collection (a group that
    reaches no global never is) */

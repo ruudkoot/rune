@@ -574,10 +574,7 @@ in the same frame, with every value in its slot.
   last, after the barrier: the slow path, which does the primitive again
   in C, is left for before it alone, and a swap's flags are the bool's
   that a branch is fused onto. A kind is tested by `kind_is`: the
-  header's first byte compared whole, as `obj_kind` reads it in C, since
-  the four bits it shares with the kind are the collector's and zero;
-  both take the kind's bits alone in the VM whose collector sets the
-  others (`bin/runevm-gcbits`, `RUNE_GC_BITS`). The arrays of bytes and
+  header's first byte compared whole, as `obj_kind` reads it in C. The arrays of bytes and
   of reals are in line as strings and arrays are (`bytes_length`,
   `bytes_sub`, `bytes_update`, `reals_length`, `reals_sub`,
   `reals_update`): an element of an array of reals is loaded into a
@@ -587,7 +584,7 @@ in the same frame, with every value in its slot.
   with the primitive for what an int does not hold and for a NaN. A
   suspension of a fresh closure (`thunk_make`, a lazy front end's) is in
   line: of one that captures, the closure's kind rewritten, the
-  collector's bits kept (`ms_set_kind`), as the loop has it; of one that
+  bits beside it kept (`ms_set_kind`), as the loop has it; of one that
   captures nothing, which may be a constant the program shares, a
   suspension of one field made beside it, its function's (an allocation
   in line, `FILL_SUSP`), as the primitive makes it. A selector's mark

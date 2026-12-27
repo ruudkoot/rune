@@ -458,22 +458,21 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
     case PRIM_bytes_length: OBJ_SHORT(x, K_BYTES); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_bytes_sub:
         OBJ(x, K_BYTES); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
-        r = mk_char((unsigned char)obj_bytes(val_ptr(*x))[val_imm(*y)]); break;
+        r = mk_char(obj_byte(val_ptr(*x), (uint64_t)val_imm(*y))); break;
     case PRIM_bytes_update:
         OBJ(x, K_BYTES); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         if (!val_is(*z, T_CHAR)) return 0;
-        obj_bytes(val_ptr(*x))[val_imm(*y)] = (char)(val_imm(*z) & 255); r = mk_unit(); break;
+        obj_set_byte(val_ptr(*x), (uint64_t)val_imm(*y), (int)(val_imm(*z) & 255)); r = mk_unit(); break;
     case PRIM_reals_length: OBJ_SHORT(x, K_REALS); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_reals_sub: {
         OBJ(x, K_REALS); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
-        double e; memcpy(&e, obj_bytes(val_ptr(*x)) + 8 * (size_t)val_imm(*y), 8);
+        double e = obj_real(val_ptr(*x), (uint64_t)val_imm(*y));
         FAST_REAL(e); break;
     }
     case PRIM_reals_update: {
         OBJ(x, K_REALS); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         if (!val_is(*z, T_REAL)) return 0;
-        double e = val_real(*z);
-        memcpy(obj_bytes(val_ptr(*x)) + 8 * (size_t)val_imm(*y), &e, 8); r = mk_unit(); break;
+        obj_set_real(val_ptr(*x), (uint64_t)val_imm(*y), val_real(*z)); r = mk_unit(); break;
     }
     case PRIM_vector_length: OBJ_SHORT(x, K_TUPLE); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_vector_sub:

@@ -59,8 +59,8 @@ CASE(GLOBAL) {
     TRACE(ROP_GLOBAL, a, b, 0);
     pc += 9;
     count++;
-    if (!p->global_set[b]) FATAL("global %d read before initialization", b);
-    R(a) = p->globals[b];
+    if (!SHARED_READ(&p->global_set[b])) FATAL("global %d read before initialization", b);
+    R(a) = SHARED_READ(&p->globals[b]);
     NEXT;
 }
 CASE(SETGLOBAL) {
@@ -69,8 +69,8 @@ CASE(SETGLOBAL) {
     TRACE(ROP_SETGLOBAL, a, b, 0);
     pc += 9;
     count++;
-    p->globals[a] = R(b);
-    p->global_set[a] = 1;
+    SHARED_WRITE(&p->globals[a], R(b));
+    SHARED_WRITE(&p->global_set[a], 1);
     NEXT;
 }
 CASE(ENV) {
