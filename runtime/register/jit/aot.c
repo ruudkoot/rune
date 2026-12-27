@@ -405,6 +405,7 @@ void nat_load(VM *vm, JitProgram *jit) {
             p += 4 * (size_t)nlands + 8 * (size_t)nsyncs;
         }
         if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(vm, path, "a function out of range");
+        if (!frame) nat_refuse(vm, path, "a frame of no slots");   /* (Function.native_slots says whether a function is native) */
         CodeObject *co = &jit->codes[fid];
         Function *fn = &vm->prog.funcs[fid];
         /* the top level (function 0), whose frame vm_frame_top_level made
