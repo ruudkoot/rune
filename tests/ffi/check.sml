@@ -158,7 +158,8 @@ struct
                 and leaves the VM to the process's (vm_exit): what --gc-verify
                 made for itself is then found by the leak checker *)
              ignore(command (OS.Path.file vm ^ "-blocking-left")
-               (vm :: List.filter (fn option=>option<>"--gc-verify") options @ [blockingOf output,subject,"leaves"])) end
+               (vm :: List.filter (fn option=>option<>"--gc-verify") options @ (if many then ["--slice=0"] else [])
+                @ [blockingOf output,subject,"leaves"])) end
         fun memory vm options output subject =
           need(String.isSubstring "PASS native memory marshalling:" (command (OS.Path.file vm ^ "-memory")
             (vm :: options @ [output,subject])),"native memory fixture did not finish")
