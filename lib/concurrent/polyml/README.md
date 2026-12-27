@@ -21,6 +21,6 @@ compiles, on one worker:
 
 | | instructions |
 |---|---:|
-| `Mutex.lock` and `Mutex.unlock`, nobody else there | 139 |
-| a thread forked, and waited for with a mutex and a condition | 3,296 |
-| a thread forked, and interrupted where it waits at a condition | 4,686 |
+| `Mutex.lock` and `Mutex.unlock`, nobody else there | 128 |
+| a thread forked, and waited for with a mutex and a condition | 3,366 |
+| a thread forked, and interrupted where it waits at a condition | 4,755 |

@@ -22,7 +22,7 @@ compiles, on one worker, everything included:
 
 | | instructions |
 |---|---:|
-| `Scope.run` that begins nothing | 1,341 |
-| `Scope.run` of four fibers | 10,414 |
-| `Scope.first` of four, three of them cancelled | 14,857 |
-| `Scope.runUntil` that begins nothing | 11,675 |
+| `Scope.run` that begins nothing | 1,340 |
+| `Scope.run` of four fibers | 10,510 |
+| `Scope.first` of four, three of them cancelled | 14,940 |
+| `Scope.runUntil` that begins nothing | 11,690 |

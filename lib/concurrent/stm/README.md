@@ -26,7 +26,7 @@ compiles, on one worker, everything included:
 |---|---:|
 | one variable read | 392 |
 | two variables read and written, no other transaction in the way | 1,351 |
-| a value through a variable that is empty or full, each side waiting by `retry` | 4,280 |
+| a value through a variable that is empty or full, each side waiting by `retry` | 4,279 |
 
 GHC's transactions take from 1,894 to 2,007 for the second row. Every write
 allocates, and a transaction looks for a variable among those that it has

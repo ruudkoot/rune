@@ -1602,22 +1602,22 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | of whichever of 8 | 360 | 17,646 | 3,748 | 2,703 | - |
 | a task forked and joined | 61 | 3,985 | 2,063 | 1,991 | - |
 | one of 100 fibers made and waited for together | 44.4 | 2,726 | 1,587 | 1,502 | - |
-| a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,616 | 2,694 | 1,996 | - |
-| the same over two of `Mailbox` | 241 | 11,955 | 2,624 | 1,930 | - |
+| a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,616 | 2,693 | 1,995 | - |
+| the same over two of `Mailbox` | 241 | 11,956 | 2,626 | 1,933 | - |
 | a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,864 | 1,244 | 918 | - |
 | a value through a `Buffer` of 16, a fiber on each side | 90.1 | 4,048 | 684 | 405 | - |
 | the same, four on each side | 97.8 | 4,493 | 791 | 491 | - |
-| `Event.sync` of a choice of 2 channels | 238 | 11,450 | 2,265 | 1,583 | - |
-| of a choice of 8 | 327 | 15,106 | 2,986 | 1,939 | - |
-| `Task.fork` and `Task.join` | 62 | 4,611 | 2,122 | 2,042 | - |
-| `Task.par` | 108 | 6,467 | 2,467 | 2,334 | - |
-| `Promise.async` and `Promise.await` | 157 | 9,469 | 2,796 | 2,404 | - |
+| `Event.sync` of a choice of 2 channels | 238 | 11,457 | 2,265 | 1,584 | - |
+| of a choice of 8 | 327 | 15,112 | 2,986 | 1,940 | - |
+| `Task.fork` and `Task.join` | 65 | 4,735 | 2,149 | 2,064 | - |
+| `Task.par` | 111 | 6,590 | 2,494 | 2,356 | - |
+| `Promise.async` and `Promise.await` | 160 | 9,588 | 2,823 | 2,426 | - |
 | `r := !r + 1` in `Mutex.lock` and `Mutex.unlock` | 35 | 1,418 | 218 | 134 | - |
 | the same in `Mutex.protect` | 45 | 1,761 | 297 | 200 | - |
-| a value through an `MVar` | 90 | 4,475 | 955 | 713 | - |
-| a value through a place, a `Mutex` and two of `Condition` | 371 | 17,257 | 3,277 | 2,384 | - |
-| `Scope.run` of four fibers | 740 | 43,826 | 11,909 | 10,368 | - |
-| a message to an `Actor` and one back | 141 | 7,092 | 1,934 | 1,640 | - |
+| a value through an `MVar` | 90 | 4,476 | 956 | 713 | - |
+| a value through a place, a `Mutex` and two of `Condition` | 371 | 17,257 | 3,277 | 2,386 | - |
+| `Scope.run` of four fibers | 752 | 44,302 | 12,014 | 10,445 | - |
+| a message to an `Actor` and one back | 141 | 7,093 | 1,934 | 1,641 | - |
 | `Stm.atomically` of two variables read and written | 276 | 13,719 | 2,195 | 1,362 | - |
 | of one variable read | 76 | 4,337 | 594 | 409 | - |
 

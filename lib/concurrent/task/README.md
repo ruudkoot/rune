@@ -21,9 +21,9 @@ which was not measured but worked out:
 
 | | instructions | over C | over that C |
 |---|---:|---:|---:|
-| `Task.fork` and `Task.join` | 1,962 | 1.01 | 1.2 |
-| `Task.par` | 2,336 | 1.20 | 1.4 |
-| `Promise.async` and `Promise.await` | 2,566 | | |
+| `Task.fork` and `Task.join` | 1,984 | 1.02 | 1.2 |
+| `Task.par` | 2,357 | 1.21 | 1.4 |
+| `Promise.async` and `Promise.await` | 2,588 | | |
 | `Task.par` past the limit, both in the caller | 204 | | |
 
 A call of a small function is about 26 of them, so a task has to be worth a
