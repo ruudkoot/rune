@@ -415,15 +415,21 @@ struct
               val own = Substring.size before' - 1
               fun part (p, n) = String.substring (image, own + 9 * p, n)
               val object = ~1 and local' = 0 and wait = 1 and value = 2 and ends = 3
-              fun written (name, p, new) =
+              (* nine bytes from byte i on *)
+              fun writtenAt (name, i, new) =
                 let val file = "written-" ^ name ^ ".img"
-                in CachePlant.writeBinary (dir ^ "/" ^ file) (String.substring (image, 0, own + 9 * p) ^ new ^ String.extract (image, own + 9 * (p + 1), NONE)); file end
-              fun refused why (name, p, new) =
-                let val code = at ["--restore", written (name, p, new)]
+                in CachePlant.writeBinary (dir ^ "/" ^ file) (String.substring (image, 0, i) ^ new ^ String.extract (image, i + 9, NONE)); file end
+              fun refusedFile why (name, file) =
+                let val code = at ["--restore", file]
                 in
                   if code = 2 andalso read (dir ^ "/stdout") = "" andalso String.isSubstring why (read (dir ^ "/stderr")) then ()
                   else fail (k, name ^ ": exit " ^ Int.toString code ^ ", prints " ^ String.toString (read (dir ^ "/stdout")) ^ ": " ^ firstNonEmpty (dir ^ "/stderr"))
                 end
+              fun refused why (name, p, new) = refusedFile why (name, writtenAt (name, own + 9 * p, new))
+              (* where the mark at the image's end begins, which it begins with too *)
+              val mark =
+                let val last = String.size image - 64
+                in last + Substring.size (#1 (Substring.position "runevm image" (Substring.extract (image, last, NONE)))) end
               val nowhere = String.implode (List.tabulate (8, fn _ => #"\255"))
             in
               if Substring.isEmpty rest then fail (k, "the fiber's own value is not in the image")
@@ -434,7 +440,9 @@ struct
                    [("object-string", object, part (value, 9)), ("object-number", object, part (local', 9)), ("object-nothing", object, part (value, 1) ^ nowhere),
                     ("object-of-none", object, part (wait, 9)), ("wait-string", wait, part (value, 9)), ("wait-number", wait, part (local', 9)),
                     ("wait-nothing", wait, part (value, 1) ^ nowhere), ("ends-string", ends, part (value, 9))];
-                 refused "the heap of the image is not sound" ("object-outside", object, part (value, 1) ^ bytes (8, 1000000008)))
+                 refused "the heap of the image is not sound" ("object-outside", object, part (value, 1) ^ bytes (8, 1000000008));
+                 (* what an uncaught exception leaves to be run: the last value, before the mark that an image begins and ends with *)
+                 refusedFile "a bad function in the image" ("uncaught-string", writtenAt ("uncaught-string", mark - 9, part (value, 9))))
             end
     end
 
