@@ -24,3 +24,8 @@ The rules that they keep, and that a structure built on them has to:
   of a fiber that has gone, and the next is served.
 - A cell that one fiber writes and another reads without the lock is an
   `Atomic.t`.
+- A lock keeps no line: who finds it taken gives its turn away and looks again.
+  A loop that takes the lock whenever something wakes it, and that may be woken
+  at every turn it has, gives a turn away without the lock each time round. Its
+  turns might all end while it has the lock otherwise, and nobody else would
+  ever get it.

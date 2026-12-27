@@ -202,7 +202,11 @@ struct
       Scope.run (fn s =>
         let
           val before' = live ()
-          fun go 0 = () | go k = (Scope.fork (s, fn () => ignore (Atomic.fetchAdd (done, 1))); until (fn () => Atomic.get done > 1000 - k); go (k - 1))
+          (* the yields let one that has done it leave, or many would be here at
+             once where this fiber's turns always end while it has the lock *)
+          fun go 0 = ()
+            | go k = (Scope.fork (s, fn () => ignore (Atomic.fetchAdd (done, 1))); until (fn () => Atomic.get done > 1000 - k);
+                      times (5, Fiber.yield); go (k - 1))
           val () = go 1000
           val more = live () - before'
         in Expect.that ("a thousand that have ended take " ^ Int.toString more ^ " bytes more", more < 40000) end)

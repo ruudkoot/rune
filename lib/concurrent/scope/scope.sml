@@ -110,7 +110,10 @@ struct
              Lock.release lock;
              case Line.hold (w, NONE, Line.place (), was) of
                (_, NONE) => finish raised
-             | (_, SOME e) => (cancel s; finish (SOME e))
+             | (_, SOME e) =>
+                 (* told as often as it has a turn, it would have the lock at the
+                    end of each, and no fiber of the scope could ever leave *)
+                 (cancel s; Fiber.yield (); finish (SOME e))
            end)
       val raised = finish NONE
     in
