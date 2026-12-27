@@ -173,12 +173,14 @@ val () =
         val s = "closed: " ^ Int.toString r ^ ", " ^ closed () ^ ", " ^ too () ^ (if p = q then ", its number again" else "")
         val () = ignore (P.close q)
         val p = P.create portable
+        val start = Runtime.clock ()
         val first = waits (p, SOME 20000)
         val () = drain ()
         val () = has (p, a, 3)
         val () = drain ()
         val () = has (p, c, 4)
         val s = s ^ "; given: " ^ first ()
+        val s = if Time.< (Time.- (Runtime.clock (), start), Time.fromMilliseconds 20000) then s else s ^ " as its time was over"
         val _ = netRecv (c, room, 0, 8, 0)
         val start = Runtime.clock ()
         val none = waits (p, SOME 60)

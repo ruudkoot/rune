@@ -49,7 +49,8 @@ fun writers (name, mode) =
     val mixed = not (ListPair.allEq (op =) (got, all))
   in say (name ^ ": whole lines " ^ Bool.toString ok ^ ", of several at once " ^ Bool.toString mixed) end
 (* the lock itself: a fiber that an interrupt waits for asks for one that
-   another has and nobody waits for, and leaves it as it was *)
+   another has and nobody waits for, and leaves it as it was, so that it is
+   given back as one is that nobody waits for *)
 val () =
   let
     val refused = (Fail "alone", Fail "its own")
@@ -60,10 +61,9 @@ val () =
     val () = Fiber.yield ()
     val a = later (fn () => (Fiber.interrupt (Fiber.self ()); take (); give (); "had it"))
     val a = a ()
-    val b = later (fn () => (take (); give (); "had it"))
-    val () = Fiber.yield ()
     val () = go := true
-    val b = b ()
+    val () = Fiber.yield ()
+    val b = later (fn () => (take (); give (); "had it")) ()
   in take (); say ("a lock: " ^ a ^ ", another " ^ b ^ ", and the first " ^ Bool.toString (!l <> 0)); give () end
 val () = writers ("no buffer", IO.NO_BUF)
 val () = writers ("a buffer of a line", IO.LINE_BUF)

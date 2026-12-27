@@ -57,7 +57,8 @@ val ways : (string * (unit -> unit)) list =
    ("fork", fn () =>
       case P.fork () of
         NONE => OS.Process.exit OS.Process.success
-      | SOME pid => ignore (P.waitpid (P.W_CHILD pid, []))),
+      (* (a child that is over already is not waited for) *)
+      | SOME pid => (ignore (P.waitpid (P.W_CHILD pid, [])); drain ())),
    ("exec", fn () => P.exec ("/bin/echo", ["echo", "after"])),
    ("an image", fn () => ignore (Runtime.save "/dev/null") handle _ => ())]
 val () = List.app (fn (name, leave) => child (name, standard, leave)) ways
