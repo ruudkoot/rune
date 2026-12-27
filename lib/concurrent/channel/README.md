@@ -22,6 +22,11 @@ Those who wait at one of these are served in the order in which they came. An
 interrupt (`Fiber.interrupt`) ends a wait, with nothing sent or received, and
 whoever comes later is not matched with a fiber that has gone.
 
+The fiber that catches the user's interrupt (`Runtime.catchInterrupt`) may have
+one at any call, one that comes just after a value was sent or received
+included. A value that is not to be lost to that is received and used with the
+interrupt masked (`Runtime.maskInterrupt`), and then none ends the wait either.
+
 What they cost, in machine instructions on x86-64 with the code that `runevm`
 compiles, on one worker, lock and mask included, beside the same written in C in
 the runtime; the second column is of a C that switches fibers as cheaply as

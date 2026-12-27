@@ -41,8 +41,7 @@ sig
 
      Where `f t` raises an exception none of them is kept, and it raises that.
 
-     Raises: what `f t` raises; `SML90.Interrupt` where an interrupt comes while
-     it waits (`retry`).
+     Raises: `SML90.Interrupt` where an interrupt comes while it waits (`retry`).
 
      Example: `let val v = new 1 in atomically (fn t => write (t, v, read (t, v) +
      1)); atomically (fn t => read (t, v)) end = 2`

@@ -46,7 +46,7 @@ sig
      interrupts of a fiber are kept apart, so one that somebody else sends the
      caller just as the scope is cancelled is taken for the scope's.
 
-     Raises: what the body or a fiber of the scope raises, and `Cancelled`.
+     Raises: `Cancelled` where `cancel` ended it.
 
      Example: `let val n = Atomic.new 0 in run (fn s => List.app (fn i => fork (s, fn
      () => ignore (Atomic.fetchAdd (n, i)))) [1, 2, 3]); Atomic.get n end = 6`
@@ -61,8 +61,9 @@ sig
      Where all have ended by then nothing comes of the time. Where `t` has passed
      before it begins, nothing is begun.
 
-     Raises: what `run body` does, and `Deadline` where the time came before
-     all had ended.
+     It raises what `run body` does.
+
+     Raises: `Deadline` where the time came before all had ended.
 
      Example: `(runUntil (Time.zeroTime, fn _ => Fiber.park (Fiber.wait ()))
      handle Deadline => "late") = "late"` *)
@@ -97,10 +98,10 @@ sig
   (* `first fs` does all of `fs` at once and is the value of the first that
      gives one; the others are cancelled, and have ended as it returns.
 
-     Where one raises an exception before any gives a value, it is that which
-     comes first.
+     Where one raises an exception before any gives a value, that comes first
+     and is raised.
 
-     Raises: what the first raises; `Empty` where `fs` is `[]`.
+     Raises: `Empty` where `fs` is `[]`.
 
      Example: `first [fn () => Fiber.park (Fiber.wait ()), fn () => 2] = 2` *)
   val first : (unit -> 'a) list -> 'a

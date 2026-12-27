@@ -44,15 +44,17 @@ sig
 
   (* `await p` is the value of `p`, once there is one.
 
-     Raises: the exception that `p` was given; `SML90.Interrupt` where an
-     interrupt comes while it waits. *)
+     It raises the exception that `p` was given.
+
+     Raises: `SML90.Interrupt` where an interrupt comes while it waits. *)
   val await : 'a promise -> 'a
 
   (* `awaitUntil (p, t)` is `SOME` of the value of `p`, and `NONE` where the clock
-     of `Runtime.clock` reaches `t` before there is one. A value that is there
-     is given though the time has passed.
+     of `Runtime.clock` reaches `t` before there is one.
 
-     Raises: what `await p` does.
+     A value that is there is given though the time has passed.
+
+     It raises what `await p` does.
 
      Example: `awaitUntil (new () : int promise, Time.zeroTime) = NONE` *)
   val awaitUntil : 'a promise * Time.time -> 'a option
@@ -60,7 +62,7 @@ sig
   (* `poll p` is `SOME` of the value of `p` where there is one, and `NONE` where
      there is none yet.
 
-     Raises: the exception that `p` was given. *)
+     It raises the exception that `p` was given. *)
   val poll : 'a promise -> 'a option
 
   (* `async f` is a promise of what `f ()` gives or raises, done in a fiber of its

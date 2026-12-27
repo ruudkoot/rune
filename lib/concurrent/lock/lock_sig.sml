@@ -27,6 +27,7 @@
    See also: `LINE`, `FIBER`, `ATOMIC` *)
 signature LOCK =
 sig
+  (* A lock, held or free. *)
   type lock
 
   (* `new ()` is a lock that nobody holds. *)

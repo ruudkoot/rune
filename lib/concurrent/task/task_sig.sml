@@ -60,8 +60,9 @@ sig
      have raised. A second interrupt ends this wait: that is the one case in
      which `par` raises an exception while `g` may still run.
 
-     Raises: what `f` or `g` raises, and `SML90.Interrupt` where an interrupt
-     comes while it waits.
+     It raises what `f` or `g` raises.
+
+     Raises: `SML90.Interrupt` where an interrupt comes while it waits.
 
      Example: `par (fn () => 1, fn () => "two") = (1, "two")`
 
@@ -75,31 +76,28 @@ sig
      A grain below 1 is 1. An exception is raised as by `par`, of the pieces
      that raise one that of the first.
 
-     Raises: what `f` raises.
-
      Example: `let val sum = Atomic.new 0 in parFor (0, 100, 10, fn i => ignore
      (Atomic.fetchAdd (sum, i))); Atomic.get sum end = 4950` *)
   val parFor : int * int * int * (int -> unit) -> unit
 
-  (* `parReduce (lo, hi, grain, piece, both)` divides the integers from `lo` up
-     to but not `hi` into pieces of at most `grain`, and puts together with `both`
-     what `piece (i, j)` gives for each, from `i` up to but not `j`.
+  (* `parReduce (lo, hi, grain, piece, both)` is what `piece` gives for the parts
+     of the integers from `lo` up to but not `hi`, put together with `both`.
 
-     Two neighbours are put together, the lower first, so that `both` need be
+     Each part has at most `grain` of them, and `piece (i, j)` is for those from
+     `i` up to but not `j`. Two neighbours are put together, the lower first, so that `both` need be
      associative and no more. Of no integers it is `piece (lo, hi)`. A grain
      below 1 is 1.
 
-     Raises: what `piece` or `both` raises.
+     It raises what `piece` or `both` raises.
 
      Example: `parReduce (0, 26, 4, fn (i, j) => CharVector.tabulate (j - i, fn
      k => chr (97 + i + k)), op ^) = "abcdefghijklmnopqrstuvwxyz"` *)
   val parReduce : int * int * int * (int * int -> 'a) * ('a * 'a -> 'a) -> 'a
 
   (* `limit n` lets `par`, and what is made of it, have at most `n` tasks under
-     way at a time in the whole program, and is what the limit was before. Past
-     it `par` does both of its functions itself.
+     way at a time in the whole program, and is what the limit was before.
 
-     It is 1000 at first: a bound on what a program takes that divides its work
+     Past it `par` does both of its functions itself. It is 1000 at first: a bound on what a program takes that divides its work
      too finely, and no care for the grain. With 0 nothing is done in a fiber of
      its own but what `fork` is given.
 

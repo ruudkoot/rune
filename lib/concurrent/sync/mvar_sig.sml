@@ -13,6 +13,7 @@
    See also: `MUTEX`, `CHANNEL` *)
 signature MVAR =
 sig
+  (* A cell for one value of the type `'a`. *)
   type 'a mvar
 
   (* `empty ()` is a cell without a value. *)
@@ -49,13 +50,14 @@ sig
 
   (* `modify (m, f)` takes the value `x` of `m` and puts `f x` in.
 
-     Where `f x` raises an exception `x` is put back, whatever exception that is.
+     Where `f x` raises an exception `x` is put back, whatever exception that is,
+     and it is raised.
      While `f` is done the cell is empty, and what others do to it waits, but
      that a `put` of theirs may come before this one's: it is one step where
      all who use the cell put in no more than they took.
 
-     Raises: what `f x` raises, and `SML90.Interrupt` where an interrupt comes
-     while it waits for the value.
+     Raises: `SML90.Interrupt` where an interrupt comes while it waits for the
+     value.
 
      Example: `let val m = new 1 in modify (m, fn x => x + 1); read m end = 2` *)
   val modify : 'a mvar * ('a -> 'a) -> unit

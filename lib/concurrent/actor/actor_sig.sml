@@ -60,14 +60,17 @@ sig
      not received yet, once there is one.
 
      Raises: `SML90.Interrupt` where an interrupt comes while it waits; no
-     message is lost to that. `Fail` where `a` is not the calling fiber. *)
+     message is lost to that.
+
+     Raises: `Fail` where `a` is not the calling fiber. *)
   val receive : 'm actor -> 'm
 
   (* `receiveUntil (a, t)` is `SOME` of what `receive a` is, and `NONE` where
-     the clock of `Runtime.clock` reaches `t` before there is a message. One
-     that is there is received though the time has passed.
+     the clock of `Runtime.clock` reaches `t` before there is a message.
 
-     Raises: what `receive a` does.
+     One that is there is received though the time has passed.
+
+     It raises what `receive a` does.
 
      Example: `let val me = self () in send (me, 1); (receiveUntil (me,
      Time.zeroTime), receiveUntil (me, Time.zeroTime)) end = (SOME 1, NONE)` *)

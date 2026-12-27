@@ -55,8 +55,10 @@ sig
   val add : 'a line * 'a * place -> unit
 
   (* `isEmpty l` is whether `l` has no entry, one of a fiber that has left
-     included. It is quicker than a `take` that finds nothing. The caller holds
-     the lock that guards `l`. *)
+     included.
+
+     It is quicker than a `take` that finds nothing. The caller holds the lock
+     that guards `l`. *)
   val isEmpty : 'a line -> bool
 
   (* How many entries a line has, whatever they are. *)
@@ -73,8 +75,8 @@ sig
      it says where a look is worth taking the lock for, and before a fiber
      waits it looks once more under the lock.
 
-     Example: `let val l = new () val c = count l val before = none c in
-     add (l, 1, place ()); (before, none c) end = (true, false)` *)
+     Example: `let val l = new () val c = count l val first = none c in
+     add (l, 1, place ()); (first, none c) end = (true, false)` *)
   val none : count -> bool
 
   (* `take l` takes the first entry out of `l` whose fiber has not left. The
@@ -88,8 +90,9 @@ sig
   val leave : place -> unit
 
   (* `park (w, p, was)` is `Fiber.park w`, after the mask was given back that
-     `Lock.mask` gave as `was`. The caller, in line with the wait `w` at
-     the place `p`, has let the lock go.
+     `Lock.mask` gave as `was`.
+
+     The caller, in line with the wait `w` at the place `p`, has let the lock go.
 
      An exception that comes instead, an interrupt, ends the wait and leaves
      the line, wherever between the two it is raised: a value that is given to
@@ -105,9 +108,11 @@ sig
   val parkUntil : 'a Fiber.wait * Time.time * place * bool -> 'a option
 
   (* `hold (w, until, p, was)` is `park (w, p, was)`, or `parkUntil (w, t, p,
-     was)` where `until` is `SOME t`, for who has to know whether it was given
-     something though an exception came: a mutex that was handed to a fiber as
-     it was interrupted has to be handed on.
+     was)` where `until` is `SOME t`, without raising an exception.
+
+     It is for who has to know whether it was given something though an exception
+     came: a mutex that was handed to a fiber as it was interrupted has to be
+     handed on.
 
      It gives what was given, `NONE` where nothing was, and the exception that
      came, in place of raising it, `NONE` where none did; and as it returns the

@@ -24,6 +24,7 @@
    See also: `MUTEX` *)
 signature CONDITION =
 sig
+  (* What fibers wait at. *)
   type condition
 
   (* The mutexes of `MUTEX`. *)
@@ -39,8 +40,9 @@ sig
      interrupt ends the wait for the signal, and not that for `m`. A signal that
      comes with an interrupt goes to the next who waits.
 
-     Raises: `SML90.Interrupt` where an interrupt comes while it waits;
-     `Fail` where nobody holds `m`. *)
+     Raises: `SML90.Interrupt` where an interrupt comes while it waits.
+
+     Raises: `Fail` where nobody holds `m`. *)
   val wait : condition * mutex -> unit
 
   (* `waitUntil (c, m, t)` is `wait (c, m)`, but for no longer than until the
@@ -48,7 +50,7 @@ sig
 
      Where `t` has passed it unlocks and locks `m` and is false.
 
-     Raises: what `wait (c, m)` does.
+     It raises what `wait (c, m)` does.
 
      Example: `let val m = Mutex.new () in Mutex.protect (m, fn () =>
      waitUntil (new (), m, Time.zeroTime)) end = false` *)

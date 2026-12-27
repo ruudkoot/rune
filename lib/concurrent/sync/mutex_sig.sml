@@ -20,6 +20,7 @@
    See also: `CONDITION`, `MVAR` *)
 signature MUTEX =
 sig
+  (* A mutex, held or free. *)
   type mutex
 
   (* `new ()` is a mutex that nobody holds. *)
@@ -28,8 +29,10 @@ sig
   (* `protect (m, f)` is `f ()`, done while the caller holds `m`, which it
      unlocks before it returns or raises an exception, whatever comes in between.
 
-     Raises: what `f` raises, and `SML90.Interrupt` where an interrupt comes
-     while it waits for `m`; `f` is not done then.
+     It raises what `f` raises.
+
+     Raises: `SML90.Interrupt` where an interrupt comes while it waits for `m`;
+     `f` is not done then.
 
      Example: `let val m = new () in ((protect (m, fn () => hd [])) handle Empty =>
      0, protect (m, fn () => 1)) end = (0, 1)` *)

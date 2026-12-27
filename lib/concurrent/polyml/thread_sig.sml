@@ -63,7 +63,7 @@ sig
        takes; and it does not end the thread that the program began with,
        where nothing handles it, but the program.
 
-       Raises: an exception that has no name here. *)
+       It raises an exception that has no name here. *)
     val exit : unit -> unit
 
     (* `isActive t` is whether `t` is not over. One that `fork` did not make is
@@ -113,8 +113,9 @@ sig
     (* `setAttributes attributes` changes those attributes of the calling
        thread, and leaves the others as they are.
 
-       Raises: `Thread` where one is there twice, and then changes none;
-       `Interrupt` where one waits and the state asks for it at once. *)
+       Raises: `Thread` where one is there twice, and then changes none.
+
+       Raises: `Interrupt` where one waits and the state asks for it at once. *)
     val setAttributes : threadAttribute list -> unit
 
     (* `getAttributes ()` is the attributes of the calling thread, each once. *)
@@ -173,16 +174,18 @@ sig
 
        The caller holds `m` as it returns, and as it raises an exception.
 
-       Raises: `Thread.Interrupt` where an interrupt comes before the signal;
-       `Fail` where nobody holds `m`. *)
+       Raises: `Thread.Interrupt` where an interrupt comes before the signal.
+
+       Raises: `Fail` where nobody holds `m`. *)
     val wait : conditionVar * Mutex.mutex -> unit
 
     (* `waitUntil (c, m, t)` is `wait (c, m)`, but for no longer than until
-       `Time.now ()` is `t`, and is whether a signal came. The time that is left
-       is worked out as it begins, and setting the system's clock does not
-       change it.
+       `Time.now ()` is `t`, and is whether a signal came.
 
-       Raises: what `wait (c, m)` does. *)
+       The time that is left is worked out as it begins, and setting the
+       system's clock does not change it.
+
+       It raises what `wait (c, m)` does. *)
     val waitUntil : conditionVar * Mutex.mutex * Time.time -> bool
 
     (* `signal c` wakes the first who waits at `c`, where anybody does. *)
