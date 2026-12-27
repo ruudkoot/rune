@@ -1876,11 +1876,11 @@ void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
    (64 bits each: a huge chunk's tables follow its object, at any size).
    Under RUNE_BARRIER_CARDS the measuring
    table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. The
-   value stored is read back from the
-   field, or, where val is a register, tested there, which spares the load
-   (the native back end's stores, M13 of the ir-and-optimization roadmap) and
-   lets the barrier come before the store (ms_exchange_field); val may be
-   R_S2, not the other two. */
+   value is tested in the register val that is stored, and never read back
+   from the field, where another worker may have stored a value of its own
+   by then, whose card is that worker's to mark (the concurrent-runtime
+   roadmap, D38); so the barrier may come before the store as well
+   (ms_exchange_field). val may be R_S2, not the other two. */
 static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     enum { S = R_S2, T = R_S3, U = R_S6 };
     AsmLabel done; as_label_init(&done);
@@ -1892,15 +1892,9 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_add_rm(&m->a, U, T, SHARED_OFF(jit_cards));
     as_st8i(&m->a, U, 0, 1);
 #endif
-    if (val < 0) {
-        as_ld64(&m->a, S, at, off);
-        as_test_ri(&m->a, S, 1);
-        as_jcc(&m->a, CC_NE, &done);             /* an immediate */
-    } else {
-        as_test_ri(&m->a, val, 1);
-        as_jcc(&m->a, CC_NE, &done);             /* an immediate */
-        as_mov_rr(&m->a, S, val);
-    }
+    as_test_ri(&m->a, val, 1);
+    as_jcc(&m->a, CC_NE, &done);                 /* an immediate */
+    if (val != S) as_mov_rr(&m->a, S, val);
     as_ld64(&m->a, U, VMR, OFF(view.young_from));
     as_sub_rr(&m->a, S, U);
     as_cmp_rm(&m->a, S, VMR, OFF(view.young_size));
@@ -1929,7 +1923,15 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_bind(&m->a, &done);
     as_label_free(&done);
 }
-static void barrier(Masm *m, int obj, int at, int32_t off) { barrier_of(m, obj, at, off, -1); }
+/* R(s) stored at [at + off], and the register that it was stored from: its
+   home, or R_S2 */
+static int store_kept(Masm *m, int at, int32_t off, int32_t s) {
+    const Home *h = ms_home(m, s);
+    int r = h && !is_raw(h) ? h->reg : R_S2;
+    if (r == R_S2) ms_load_bits(m, r, s);
+    as_st64(&m->a, at, off, r);
+    return r;
+}
 /* THE BARRIER's flag (vm.h, gc_barrier): to slow, where the store is the
    primitive's in C, through the barrier, while the low-pause collector's
    cycle marks -- before the store, the value it overwrites being what the
@@ -1955,8 +1957,8 @@ static int word_immediate(const Masm *m, int32_t s) {
     return h->tag == T_INT || h->tag == T_WORD || h->tag == T_CHAR || h->tag == T_CON0;
 }
 void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s) {
-    ms_store_field(m, obj, i, s);
-    if (!word_immediate(m, s)) barrier(m, obj, obj, FIELD_OFF(i));
+    if (word_immediate(m, s)) { ms_store_field(m, obj, i, s); return; }
+    barrier_of(m, obj, obj, FIELD_OFF(i), store_kept(m, obj, FIELD_OFF(i), s));
 }
 /* the same with the value in register r (the native back end's, M13 of
    the ir-and-optimization roadmap): imm, a value that is an immediate
@@ -1972,8 +1974,8 @@ void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm) {
 void ms_set_element(Masm *m, int obj, int index, int32_t s) {
     ms_scale_index(m, index);
     as_add_rr(&m->a, index, obj);
-    ms_store_value(m, index, FIELD_OFF(0), s);
-    if (!word_immediate(m, s)) barrier(m, obj, index, FIELD_OFF(0));
+    if (word_immediate(m, s)) { ms_store_value(m, index, FIELD_OFF(0), s); return; }
+    barrier_of(m, obj, index, FIELD_OFF(0), store_kept(m, index, FIELD_OFF(0), s));
 }
 /* the same with the value in register r (the native back end's): the
    element's address in one lea, the value tested in r */
