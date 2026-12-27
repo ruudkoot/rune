@@ -21,14 +21,17 @@ fun reads (fd, l : int list, x : real) =
   handle Size => "Size, beside " ^ Int.toString (foldl op+ 0 l) ^ " " ^ Real.toString (x * 2.0)
 val () = spawn (fn () => said := reads (from, List.tabulate (20, fn k => k), 1.25))
 val () = drain ()
-val block = CharVector.tabulate (50000, fn k => chr (k mod 256))
-val long = CharVector.tabulate (60000, fn k => chr (k mod 256))
+(* a page at a time: where the system has no pwritev2 (under qemu) a pipe that
+   is given more takes a page, the writer waits, and the reader goes on with
+   that page, which there is room for *)
+val page = CharVector.tabulate (4096, fn k => chr (k mod 256))
+fun pages (_, 0) = () | pages (fd, n) = (ignore (write (fd, page)); pages (fd, n - 1))
 (* room that is given back, for what is printed *)
 val spare = ref (CharVector.tabulate (8000, fn _ => #"s"))
-fun fill l = let val s = (ignore (write (more, block)); read (some, 50000)) in fill (s :: l) end handle Size => l
+fun fill l = let val s = (pages (more, 12); read (some, 60000)) in fill (s :: l) end handle Size => l
 val kept = fill []
 val () = spare := ""
-val () = ignore (write (to, long))
+val () = pages (to, 15)
 val () = over ()
 val () = print (!said ^ "\n")
 val () = print ("filled: " ^ Bool.toString (length kept > 20) ^ "\n")

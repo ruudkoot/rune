@@ -848,7 +848,10 @@ struct
       val () = if windows then (rmTree stage; mkdirs stage) else ()
       val program = if windows then WindowsDir.program (WindowsDir.directory ()) (fromRoot vm) else fromRoot vm
       val plain = String.translate (fn #"\r" => "" | c => str c)
-      (* a run's status, output and messages, the count its last *)
+      (* a run's status, output and messages, the count its last. Where it is
+         compared an IntInf is SML's, here and there: whether GMP does it is
+         each VM's *)
+      val counted = ["--intinf=sml"]
       fun go (name, opts, rbc, args) =
         let
           val stdout = dir ^ "/" ^ name ^ ".out" and stderr = dir ^ "/" ^ name ^ ".err"
@@ -870,11 +873,11 @@ struct
         | SOME rbc =>
             let
               val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
-              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", [calm, "--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])))
+              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", calm :: "--jit=off" :: counted, dir ^ "/" ^ k ^ "/O2.rbc", [])))
                          else ""
             in
               List.app (fn (w, opts) =>
-                          let val (status, out, err) = go (k ^ "-" ^ w, opts, rbc, [])
+                          let val (status, out, err) = go (k ^ "-" ^ w, if counts then counted @ opts else opts, rbc, [])
                           in
                             if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
                             else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)

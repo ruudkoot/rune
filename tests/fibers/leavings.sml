@@ -44,20 +44,25 @@ datatype reader = Slow | Either | AfterTheEnd
 fun child (name, reader, f, (w, sent), g) =
   let
     val {infd, outfd} = IO.pipe ()
+    (* the child closes `ready` once its fibers are where it leaves them,
+       however long that took; nobody reads before *)
+    val {infd = asks, outfd = ready} = IO.pipe ()
   in
     case P.fork () of
       NONE =>
         let
-          val () = IO.close infd
+          val () = (IO.close infd; IO.close asks)
           val null = FS.openf ("/dev/null", FS.O_WRONLY, FS.O.flags [])
           val () = IO.dup2 {old = null, new = FS.stderr}
           val () = IO.dup2 {old = outfd, new = FS.stdout}
           val () = IO.close outfd
           val () = w (f ())
+          val () = IO.close ready
         in g (); OS.Process.exit OS.Process.success end
     | SOME pid =>
         let
-          val () = IO.close outfd
+          val () = (IO.close outfd; IO.close ready)
+          val () = (ignore (IO.readVec (asks, 1)); IO.close asks)
           fun ended () = case #2 (P.waitpid (P.W_CHILD pid, [])) of P.W_EXITED => "0" | P.W_EXITSTATUS w => Word8.toString w | _ => "WRONG"
           val status = if reader = AfterTheEnd then ended () else (OS.Process.sleep nap; "")
           fun all got = case Byte.bytesToString (IO.readVec (infd, 60000)) of "" => String.concat (List.rev got) | s => all (s :: got)
