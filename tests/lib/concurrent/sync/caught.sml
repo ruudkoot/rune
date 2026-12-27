@@ -36,8 +36,9 @@ struct
       val stop = Atomic.new false
       fun hammer k = if Atomic.get stop then () else (poke (); times (k mod 13 + 1, Fiber.yield); hammer (k + 1))
       val over = fibers (1, fn _ => hammer 0)
-      (* the last is heard, and none is sent after it *)
-      fun quiet () = if Atomic.exchange (sent, true) then (open' Fiber.yield; quiet ()) else ()
+      (* the last is heard, and none is sent after it. One may wait that `sent`
+         no longer tells of, where two came together (hammeredMore). *)
+      fun quiet () = (open' Fiber.yield; if Atomic.exchange (sent, true) then quiet () else ())
     in times (n, fn () => open' f); Atomic.set (stop, true); over (); quiet (); ignore (Runtime.maskInterrupt false) end
   (* the same where one may be lost: no two of them are kept apart, and a scope
      takes one of somebody else's for its own where the two come together. The
