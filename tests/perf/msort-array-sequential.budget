@@ -1,4 +1,4 @@
 benchmark msort-array-sequential normal
-instructions 46973534
-bytes 1772038
-objects 487
+instructions 46973583
+bytes 1774264
+objects 585
