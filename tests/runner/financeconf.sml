@@ -57,11 +57,10 @@ struct
     String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.GEN (SOME 6)) x)
 
   fun approx (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (rel : real, absTol : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b
-    andalso Real.abs (a - b) <= Real.max (absTol, rel * Real.max (Real.abs a, Real.abs b))
+    ConfHarness.approxRel {rtol = rel, atol = absTol} (a, b)
 
   fun ymd (y : int, m : int, d : int) : CivilDate.t =
     CivilDate.fromYmd {year = y, month = m, day = d}
@@ -852,7 +851,13 @@ struct
     let
       fun buildData () =
         let
-          fun matFromLists rows = LinAlg.fromRows (Vector.fromList (List.map Vector.fromList rows))
+          fun matFromLists rows =
+            let
+              val r = List.length rows
+              val c = case rows of [] => 0 | row :: _ => List.length row
+            in
+              Tensor.fromList TensorDtype.f64 ([r, c], List.concat rows)
+            end
           val m3Raw = matFromLists [
             [1.0, 0.9, 0.9],
             [0.9, 1.0, ~0.9],
@@ -867,11 +872,11 @@ struct
           ]
           val cm3 = Market.nearestCorrelationMatrix {maxIters = 500, tol = 1.0e~13} (Vector.fromList ["A", "B", "C"], m3Raw)
           val cm5 = Market.nearestCorrelationMatrix {maxIters = 500, tol = 1.0e~13} (Vector.fromList ["F1", "F2", "F3", "F4", "F5"], m5Raw)
-          fun matToStr (m : LinAlg.mat) : string =
+          fun matToStr (m : Tensor.f64) : string =
             let
-              val n = LinAlg.rows m
+              val n = Tensor.dim (m, 0)
               val rows = List.tabulate (n, fn i =>
-                String.concatWith "," (List.tabulate (n, fn j => fmtReal (LinAlg.sub (m, i, j)))))
+                String.concatWith "," (List.tabulate (n, fn j => fmtReal (Tensor.get (m, [i, j])))))
             in
               String.concatWith ";" rows
             end
@@ -1853,11 +1858,11 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
-      val maxPrintRef : int ref = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

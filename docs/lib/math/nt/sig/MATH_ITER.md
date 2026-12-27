@@ -1,6 +1,6 @@
 # signature MATH_ITER
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_ITER**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_ITER**
 
 |  |  |
 | --- | --- |

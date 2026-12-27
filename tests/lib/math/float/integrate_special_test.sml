@@ -1,11 +1,11 @@
-(* libraries: test/unit tensor math/float *)
-(* Black-box acceptance tests for M1 math/float additions:
-   1. Special: trigamma, polygamma (orders 0..3, reflection, poles), erfcx,
-      logNdtr (including deep negative tail), log1mexp/log1pexp (Machler regimes),
-      logit/expit, owensT, besselI/besselIe/besselK/besselKe (Wronskian, half-int).
+(* libraries: test/unit math/float math/algebra *)
+(* Black-box acceptance tests for math/float Special and Integrate:
+   1. Special: clgamma, trigamma, polygamma (orders 0..3, reflection, poles),
+      erfcx, logNdtr (including deep negative tail), log1mexp/log1pexp (Machler
+      regimes), logit/expit, owensT, besselI/besselIe/besselK/besselKe.
    2. Integrate: adaptive Gauss-Kronrod quad (finite, singular, semi-infinite,
-      infinite, sign flip, a=b, invalid opts), gaussLegendre, gaussHermite,
-      gaussLaguerre polynomial exactness up to degree 2n - 1. *)
+      infinite, sign flip, a=b, MathError.Error opts), pure tridiagonal
+      Golub-Welsch gaussLegendre/gaussHermite/gaussLaguerre up to n = 64. *)
 structure MathIntegrateSpecialTests =
 struct
   val check = Expect.that
@@ -22,9 +22,14 @@ struct
     andalso List.all (fn i => approx (eps, Vector.sub (u, i), Vector.sub (v, i)))
       (List.tabulate (Vector.length u, fn i => i))
 
-  fun tensorApprox (eps : real, a : Tensor.f64, b : Tensor.f64) : bool =
-    Tensor.shape a = Tensor.shape b
-    andalso Tensor.allClose {rtol = 0.0, atol = eps, equalNan = false} (a, b)
+  fun approxC (eps : real, z : Complex.t, w : Complex.t) : bool =
+    approx (eps, #re z, #re w) andalso approx (eps, #im z, #im w)
+
+  fun approxCRel (rel : real, absTol : real, z : Complex.t, w : Complex.t) : bool =
+    approxRel (rel, absTol, #re z, #re w) andalso approxRel (rel, absTol, #im z, #im w)
+
+  fun isMathDomain (MathError.Error {kind = MathError.Domain, ...}) = true
+    | isMathDomain _ = false
 
   fun stdPhi (x : real) : real =
     0.5 * Special.erfc (~x / Math.sqrt 2.0)
@@ -374,16 +379,16 @@ struct
       check ("quad a = b returns 0.0",
         #converged rZero andalso Real.== (#value rZero, 0.0));
 
-      Expect.raises ("quad negative absTol raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("quad negative absTol raises MathError.Domain", isMathDomain,
         fn () => Integrate.quad {absTol = ~1.0e~6, relTol = 1.0e~8, maxSubdivisions = 50}
           (Math.sin, Integrate.Finite 0.0, Integrate.Finite 1.0));
-      Expect.raises ("quad negative relTol raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("quad negative relTol raises MathError.Domain", isMathDomain,
         fn () => Integrate.quad {absTol = 1.0e~8, relTol = ~1.0e~6, maxSubdivisions = 50}
           (Math.sin, Integrate.Finite 0.0, Integrate.Finite 1.0));
-      Expect.raises ("quad maxSubdivisions <= 0 raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("quad maxSubdivisions <= 0 raises MathError.Domain", isMathDomain,
         fn () => Integrate.quad {absTol = 1.0e~8, relTol = 1.0e~8, maxSubdivisions = 0}
           (Math.sin, Integrate.Finite 0.0, Integrate.Finite 1.0));
-      Expect.raises ("quad NaN Finite bound raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("quad NaN Finite bound raises MathError.Domain", isMathDomain,
         fn () => Integrate.quad opts (Math.sin, Integrate.Finite (0.0 / 0.0), Integrate.Finite 1.0));
 
       check ("gaussLegendre(6) ascending nodes & positive weights",
@@ -433,19 +438,174 @@ struct
             approxRel (1.0e~11, 1.0e~12, got, exact)
           end) (List.tabulate (12, fn d => d)));
 
-      Expect.raises ("gaussLegendre 0 raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("gaussLegendre 0 raises MathError.Domain", isMathDomain,
         fn () => Integrate.gaussLegendre 0);
-      Expect.raises ("gaussHermite -1 raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("gaussHermite -1 raises MathError.Domain", isMathDomain,
         fn () => Integrate.gaussHermite ~1);
-      Expect.raises ("gaussLaguerre alpha=-1 raises Domain", fn Domain => true | _ => false,
+      Expect.raises ("gaussLaguerre alpha=-1 raises MathError.Domain", isMathDomain,
         fn () => Integrate.gaussLaguerre (4, ~1.0))
+    end
+
+  fun testSpecialClgamma () =
+    let
+      val pi = Math.pi
+      val testPts = [
+        Complex.rect (1.7, 2.3),
+        Complex.rect (0.25, 1.5),
+        Complex.rect (0.25, ~1.5),
+        Complex.rect (~1.7, 25.0),
+        Complex.rect (~1.7, ~25.0),
+        Complex.rect (~3.3, 0.4),
+        Complex.rect (0.0, 1.0),
+        Complex.rect (12.5, ~4.2)
+      ]
+      val zRec = Complex.rect (2.4, ~1.3)
+      val recLhs = Special.clgamma (Complex.add (zRec, Complex.one))
+      val recRhs = Complex.add (Special.clgamma zRec, Complex.ln zRec)
+      (* Continuity across floor(x) seam at x = -1 and x = -2 away from poles, plus branch-cut approach *)
+      val imUpM1a = #im (Special.clgamma (Complex.rect (~0.99999, 0.5)))
+      val imUpM1b = #im (Special.clgamma (Complex.rect (~1.00001, 0.5)))
+      val imUpM2a = #im (Special.clgamma (Complex.rect (~1.99999, 0.5)))
+      val imUpM2b = #im (Special.clgamma (Complex.rect (~2.00001, 0.5)))
+      val imDnM1a = #im (Special.clgamma (Complex.rect (~0.99999, ~0.5)))
+      val imDnM1b = #im (Special.clgamma (Complex.rect (~1.00001, ~0.5)))
+      val imNearCut1 = #im (Special.clgamma (Complex.rect (~0.5, 1.0e~6)))
+      val imNearCut2 = #im (Special.clgamma (Complex.rect (~1.5, 1.0e~6)))
+    in
+      check ("clgamma(1) = 0, clgamma(2) = 0, clgamma(5) = ln 24",
+        approxC (1.0e~14, Special.clgamma Complex.one, Complex.zero)
+        andalso approxC (1.0e~14, Special.clgamma (Complex.fromReal 2.0), Complex.zero)
+        andalso approxC (1.0e~14, Special.clgamma (Complex.fromReal 5.0), Complex.fromReal (Math.ln 24.0)));
+      check ("clgamma(100) matches Special.lgamma",
+        approxC (1.0e~13, Special.clgamma (Complex.fromReal 100.0), Complex.fromReal (Special.lgamma 100.0)));
+      check ("clgamma(-0.5 + 0i) and Schwarz reflection (-0.5 - 0i)",
+        approxC (1.0e~14, Special.clgamma (Complex.rect (~0.5, 0.0)),
+          Complex.rect (Special.lgamma ~0.5, ~pi))
+        andalso approxC (1.0e~14, Special.clgamma (Complex.rect (~0.5, ~0.0)),
+          Complex.rect (Special.lgamma ~0.5, pi))
+        andalso approxC (1.0e~14, Special.clgamma (Complex.rect (~1.5, 0.0)),
+          Complex.rect (Special.lgamma ~1.5, ~2.0 * pi)));
+      List.app (fn z =>
+        check ("exp(clgamma z) = Complex.gamma z at (" ^ Real.toString (#re z) ^ "," ^ Real.toString (#im z) ^ ")",
+          approxCRel (1.0e~11, 1.0e~40, Complex.exp (Special.clgamma z), Complex.gamma z)))
+        testPts;
+      check ("clgamma(z+1) = clgamma(z) + ln(z) recurrence",
+        approxC (1.0e~13, recLhs, recRhs));
+      check ("clgamma imaginary part continuous across floor(x) seams and branch-cut approach",
+        Real.abs (imUpM1a - imUpM1b) < 1.0e~4
+        andalso Real.abs (imUpM2a - imUpM2b) < 1.0e~4
+        andalso Real.abs (imDnM1a - imDnM1b) < 1.0e~4
+        andalso approx (1.0e~13, imUpM1a, ~imDnM1a)
+        andalso approx (1.0e~4, imNearCut1, ~pi)
+        andalso approx (1.0e~4, imNearCut2, ~2.0 * pi));
+      check ("clgamma poles return +inf and NaN returns NaN",
+        not (Real.isFinite (#re (Special.clgamma Complex.zero)))
+        andalso #re (Special.clgamma Complex.zero) > 0.0
+        andalso not (Real.isFinite (#re (Special.clgamma (Complex.fromReal ~2.0))))
+        andalso Complex.isNan (Special.clgamma (Complex.rect (0.0 / 0.0, 1.0))))
+    end
+
+  fun testGolubWelschHighOrder () =
+    let
+      val pi = Math.pi
+      fun isStrictAsc (v : RealVector.vector) : bool =
+        let
+          val n = RealVector.length v
+          fun lp i =
+            if i + 1 >= n then true
+            else RealVector.sub (v, i) < RealVector.sub (v, i + 1) andalso lp (i + 1)
+        in lp 0 end
+      fun allPos (v : RealVector.vector) : bool =
+        RealVector.all (fn w => Real.isFinite w andalso w > 0.0) v
+      fun sumVec (v : RealVector.vector) : real =
+        RealVector.foldl (op +) 0.0 v
+      fun evalRule ({nodes, weights} : {nodes : RealVector.vector, weights : RealVector.vector},
+                    f : real -> real) : real =
+        let
+          val n = RealVector.length nodes
+          fun lp (i, acc) =
+            if i >= n then acc
+            else lp (i + 1, acc + RealVector.sub (weights, i) * f (RealVector.sub (nodes, i)))
+        in lp (0, 0.0) end
+      fun checkSym ({nodes, weights} : {nodes : RealVector.vector, weights : RealVector.vector}) : bool =
+        let
+          val n = RealVector.length nodes
+          fun lp i =
+            if i >= n div 2 then true
+            else
+              let val j = n - 1 - i
+              in
+                approx (1.0e~14, RealVector.sub (nodes, i), ~(RealVector.sub (nodes, j)))
+                andalso approx (1.0e~14, RealVector.sub (weights, i), RealVector.sub (weights, j))
+                andalso lp (i + 1)
+              end
+        in
+          lp 0 andalso (n mod 2 = 0 orelse Real.== (RealVector.sub (nodes, n div 2), 0.0))
+        end
+
+      val ns = [1, 2, 16, 32, 64]
+    in
+      List.app (fn n =>
+        let
+          val gl = Integrate.gaussLegendre n
+          val gh = Integrate.gaussHermite n
+          val la = Integrate.gaussLaguerre (n, 0.5)
+          val glCos = evalRule (gl, fn x => Math.cos (2.0 * x))
+          val glCosExact = Math.sin 2.0
+          val ghCos = evalRule (gh, fn x => Math.cos x)
+          val ghCosExact = Math.sqrt pi * Math.exp (~0.25)
+          (* integral_0^inf x^0.5 * exp(-x) / (1 + 0.1*x) * ... test polynomial exactness up to deg min(2n-1, 8) *)
+          val deg = Int.min (2 * n - 1, 8)
+          val laPow = evalRule (la, fn x => Math.pow (x, Real.fromInt deg))
+          val laPowExact = Special.gamma (Real.fromInt deg + 1.5)
+          val glPow = evalRule (gl, fn x => Math.pow (x, Real.fromInt (2 * (deg div 2))))
+          val glPowExact = 2.0 / Real.fromInt (2 * (deg div 2) + 1)
+          val ghPow = evalRule (gh, fn x => Math.pow (x, Real.fromInt (2 * (deg div 2))))
+          val ghPowExact = Special.gamma (0.5 * Real.fromInt (2 * (deg div 2) + 1))
+        in
+          check ("gaussLegendre(" ^ Int.toString n ^ ") nodes/weights/sym",
+            RealVector.length (#nodes gl) = n
+            andalso isStrictAsc (#nodes gl)
+            andalso allPos (#weights gl)
+            andalso checkSym gl
+            andalso approx (1.0e~13, sumVec (#weights gl), 2.0)
+            andalso approx (1.0e~12, glPow, glPowExact)
+            andalso (n < 16 orelse approx (1.0e~12, glCos, glCosExact)));
+          check ("gaussHermite(" ^ Int.toString n ^ ") nodes/weights/sym",
+            RealVector.length (#nodes gh) = n
+            andalso isStrictAsc (#nodes gh)
+            andalso allPos (#weights gh)
+            andalso checkSym gh
+            andalso approxRel (1.0e~12, 1.0e~13, sumVec (#weights gh), Math.sqrt pi)
+            andalso approxRel (1.0e~11, 1.0e~12, ghPow, ghPowExact)
+            andalso (n < 16 orelse approxRel (1.0e~11, 1.0e~12, ghCos, ghCosExact)));
+          check ("gaussLaguerre(" ^ Int.toString n ^ ", 0.5) nodes/weights/exact",
+            RealVector.length (#nodes la) = n
+            andalso isStrictAsc (#nodes la)
+            andalso allPos (#weights la)
+            andalso approxRel (1.0e~12, 1.0e~13, sumVec (#weights la), Special.gamma 1.5)
+            andalso approxRel (1.0e~11, 1.0e~12, laPow, laPowExact))
+        end) ns;
+      let
+        val la64 = Integrate.gaussLaguerre (64, 2.0)
+        val x4 = evalRule (la64, fn x => x * x * x * x)
+      in
+        check ("gaussLaguerre(64, 2.0) weight sum & x^4 exact",
+          RealVector.length (#nodes la64) = 64
+          andalso isStrictAsc (#nodes la64)
+          andalso allPos (#weights la64)
+          andalso approxRel (1.0e~11, 1.0e~12, sumVec (#weights la64), Special.gamma 3.0)
+          andalso approxRel (1.0e~10, 1.0e~11, x4, Special.gamma 7.0))
+      end
     end
 
   val tests =
     Test.describe "math/float/integrate_special"
       [Test.it "special-polygamma-and-tail-fns" testSpecialPolygammaAndTailFns,
        Test.it "special-owensT-and-bessel" testSpecialOwensTAndBessel,
-       Test.it "integrate-quad-and-orthogonal-rules" testIntegrateQuadAndOrthogonalRules]
+       Test.it "special-clgamma" testSpecialClgamma,
+       Test.it "integrate-quad-and-orthogonal-rules" testIntegrateQuadAndOrthogonalRules,
+       Test.it "integrate-golub-welsch-high-order" testGolubWelschHighOrder]
 end
 
 structure MathIntegrateSpecialTestsMain =

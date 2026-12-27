@@ -119,9 +119,57 @@
     {
      "kind": "val",
      "name": "toImage",
-     "spec": "val toImage : FontBook.t * {dpi : real} -> t -> Image.t",
-     "doc": "`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t`.\n\n",
+     "spec": "val toImage : FontBook.t * VizText.image_options -> t -> Image.t",
+     "doc": "`toImage (book, opts) fig` compiles `fig` and rasterizes it using `opts` into a pure native `Image.t`.\n\n**Raises** `DrawRaster.RasterLimitError` if `#dpi opts <= 0.0`, `#supersample opts < 1`, or dimensions exceed raster limits.\n\n",
      "page": "sig/VIZ_FIGURE.md#val-toimage"
+    }
+   ]
+  },
+  "VIZ_LABEL": {
+   "doc": "Shared 2D collision-free label placement solver using `Geom2dSpatial` R-tree\nqueries and deterministic greedy + simulated-annealing refinement.\n\n**Equivalents** D3 `d3-force` label placement; Mapbox/MapLibre collision index; Matplotlib `adjustText`; ggplot2 `ggrepel`.\n\n",
+   "page": "sig/VIZ_LABEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "candidate",
+     "spec": "type candidate = {\n  origin : Geom2d.point,\n  bbox : Geom2d.box,\n  penalty : real\n}",
+     "doc": "Candidate placement slot relative to an anchor point.\n\n",
+     "page": "sig/VIZ_LABEL.md#type-candidate"
+    },
+    {
+     "kind": "type",
+     "name": "item",
+     "spec": "type item = {\n  id : int,\n  priority : real,\n  candidates : candidate vector\n}",
+     "doc": "Input label placement request with pre-measured dimensions and ordered candidate slots.\n\n",
+     "page": "sig/VIZ_LABEL.md#type-item"
+    },
+    {
+     "kind": "type",
+     "name": "placement",
+     "spec": "type placement = {\n  id : int,\n  candidateIndex : int,\n  origin : Geom2d.point,\n  bbox : Geom2d.box\n}",
+     "doc": "Resolved placement selecting a winning candidate slot.\n\n",
+     "page": "sig/VIZ_LABEL.md#type-placement"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  obstacles : Geom2d.box vector,\n  bounds : Geom2d.box option,\n  paddingPt : real,\n  annealIterations : int,\n  seed : Word64.word,\n  allowDrop : bool\n}",
+     "doc": "Placement algorithm configuration.\n\n",
+     "page": "sig/VIZ_LABEL.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default deterministic placement options (`paddingPt = 2.0`, `annealIterations = 200`, `allowDrop = true`).\n\n**Example** `Real.== (#paddingPt defaultOptions, 2.0) andalso #annealIterations defaultOptions = 200 andalso #allowDrop defaultOptions`\n\n",
+     "page": "sig/VIZ_LABEL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "place",
+     "spec": "val place : options -> item vector -> placement list",
+     "doc": "`place opts items` solves 2D collision-free label placement over `items` respecting `opts`.\n\nReturns placed labels sorted by `#id`.\n\n**Example** `let val b0 = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0} val b1 = {minX = 25.0, minY = 0.0, maxX = 45.0, maxY = 10.0} val items = Vector.fromList [{id = 2, priority = 1.0, candidates = Vector.fromList [{origin = Geom2d.pt (0.0, 0.0), bbox = b0, penalty = 0.0}, {origin = Geom2d.pt (25.0, 0.0), bbox = b1, penalty = 1.0}]}, {id = 1, priority = 2.0, candidates = Vector.fromList [{origin = Geom2d.pt (0.0, 0.0), bbox = b0, penalty = 0.0}]}] val res = place defaultOptions items in List.length res = 2 andalso #id (List.nth (res, 0)) = 1 andalso #candidateIndex (List.nth (res, 1)) = 1 end`\n\n",
+     "page": "sig/VIZ_LABEL.md#val-place"
     }
    ]
   },
@@ -326,6 +374,54 @@
     }
    ]
   },
+  "VIZ_TEXT": {
+   "doc": "Shared visualization text layout, legend positions, halos, and raster\nexport options across `viz`, `plot`, `graphviz`, and `gis/viz`.\n\n**Equivalents** D3 `d3-text` / legend positioning; Matplotlib `Text` / `patheffects.withStroke`; ggplot2 `element_text`.\n\n",
+   "page": "sig/VIZ_TEXT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "legend_pos",
+     "spec": "datatype legend_pos =\n    LegendAuto\n  | LegendNone\n  | LegendTopRight\n  | LegendTopLeft\n  | LegendBottomRight\n  | LegendBottomLeft\n  | LegendOutsideRight\n  | LegendOutsideBottom",
+     "doc": "Canonical legend placement position shared by `Plot`, `GraphViz`, and `GeoMap`.\n\n",
+     "page": "sig/VIZ_TEXT.md#type-legend_pos"
+    },
+    {
+     "kind": "type",
+     "name": "image_options",
+     "spec": "type image_options = {\n  dpi : real,\n  supersample : int\n}",
+     "doc": "Standard raster export configuration shared across all visualization libraries.\n\n",
+     "page": "sig/VIZ_TEXT.md#type-image_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultImageOptions",
+     "spec": "val defaultImageOptions : image_options",
+     "doc": "Default raster export options (`dpi = 144.0`, `supersample = 1`).\n\n**Example** `Real.== (#dpi defaultImageOptions, 144.0) andalso #supersample defaultImageOptions = 1`\n\n",
+     "page": "sig/VIZ_TEXT.md#val-defaultimageoptions"
+    },
+    {
+     "kind": "val",
+     "name": "layoutText",
+     "spec": "val layoutText : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  sizePt : real,\n  maxWidthPt : real option,\n  align : FontLayout.align,\n  tabularNums : bool\n} -> string -> FontLayout.paragraph",
+     "doc": "`layoutText cfg text` shapes single-line or wrapped `text` using `FontLayout` under `theme`.\n\nSupports inline `$...$` LaTeX math via `FontLayout.layoutMixedMath` with plain-prose fallback.\n\n**Example** `let val p = layoutText {book = FontBook.default (), theme = VizTheme.publication, sizePt = 10.0, maxWidthPt = NONE, align = FontLayout.AlignLeft, tabularNums = true} \"Hello\" in #widthPt p > 0.0 andalso #heightPt p > 0.0 end`\n\n",
+     "page": "sig/VIZ_TEXT.md#val-layouttext"
+    },
+    {
+     "kind": "val",
+     "name": "drawText",
+     "spec": "val drawText : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  sizePt : real,\n  color : Color.t,\n  origin : Geom2d.point,\n  anchorX : real,\n  anchorY : real,\n  maxWidthPt : real option,\n  align : FontLayout.align,\n  tabularNums : bool\n} -> string -> Draw.node",
+     "doc": "`drawText cfg text` shapes and builds a positioned `Draw.node` anchored at `origin`.\n\nShifts origin by `(-anchorX * width, -anchorY * height)` where `0.0` is left/top, `0.5` is center, and `1.0` is right/bottom.\n\n**Example** `let val n = drawText {book = FontBook.default (), theme = VizTheme.publication, sizePt = 10.0, color = Color.black, origin = Geom2d.pt (50.0, 40.0), anchorX = 0.5, anchorY = 0.5, maxWidthPt = NONE, align = FontLayout.AlignCenter, tabularNums = true} \"Label\" in case Draw.bounds n of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/VIZ_TEXT.md#val-drawtext"
+    },
+    {
+     "kind": "val",
+     "name": "haloNode",
+     "spec": "val haloNode : {haloColor : Color.t, haloWidthPt : real, node : Draw.node} -> Draw.node",
+     "doc": "`haloNode cfg` wraps text `node` with a legible stroked outline halo in `haloColor`.\n\nSupports `Draw.Paragraph`, `DrawTextPath` outputs, `Draw.GlyphRun`, `Draw.Math`, and nested `Draw.Group` nodes.\n\n**Example** `let val n = drawText {book = FontBook.default (), theme = VizTheme.publication, sizePt = 10.0, color = Color.black, origin = Geom2d.pt (10.0, 10.0), anchorX = 0.0, anchorY = 0.0, maxWidthPt = NONE, align = FontLayout.AlignLeft, tabularNums = true} \"A\" in case haloNode {haloColor = Color.white, haloWidthPt = 1.5, node = n} of Draw.Group _ => true | _ => false end`\n\n",
+     "page": "sig/VIZ_TEXT.md#val-halonode"
+    }
+   ]
+  },
   "VIZ_THEME": {
    "doc": "Shared base visual themes controlling typography, surface/foreground\ncolors, colorblind-safe categorical palettes, and perceptual colormaps.\n\n",
    "page": "sig/VIZ_THEME.md",
@@ -391,8 +487,10 @@
  },
  "structures": {
   "VizFigure": "VIZ_FIGURE",
+  "VizLabel": "VIZ_LABEL",
   "VizLegend": "VIZ_LEGEND",
   "VizScale": "VIZ_SCALE",
+  "VizText": "VIZ_TEXT",
   "VizTheme": "VIZ_THEME"
  }
 }

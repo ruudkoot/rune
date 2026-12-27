@@ -35,8 +35,7 @@ struct
     String.translate (fn #"~" => "-" | c => String.str c)
       (Real.fmt (StringCvt.FIX (SOME digits)) r)
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun hasPyCdlls (libs : string list) : bool =
     isExec "/usr/bin/python3" andalso
@@ -1209,9 +1208,9 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef = ref true
-      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
       val helpRef = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

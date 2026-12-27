@@ -1,6 +1,6 @@
 # What depends on what
 
-[\`lib/json/path\`](README.md)
+[JSONPath](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node

@@ -25,13 +25,13 @@ What each means is on [`TOPO_JSON`](../sig/TOPO_JSON.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`build_options`](../sig/TOPO_JSON.md#type-build_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, quantize : int option}` |
+| type | [`build_options`](../sig/TOPO_JSON.md#type-build_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, quantize : int option}` |
 | datatype | [`geom_data`](../sig/TOPO_JSON.md#type-geom_data) | `NullGeom` &#124; `Point` &#124; `MultiPoint` &#124; `LineString` &#124; `MultiLineString` &#124; `Polygon` &#124; `MultiPolygon` &#124; `GeometryCollection` |
 | datatype | [`geom_obj`](../sig/TOPO_JSON.md#type-geom_obj) | `GeomObj` |
 | type | [`topology`](../sig/TOPO_JSON.md#type-topology) | `{arcs : {m : real option, x : real, y : real, z : real option} vector vector, bbox : {maxX : real, maxY : real, minX : real, minY : real} option, foreign : (string * Json.value) list, objects : (string * geom_obj) list, transform : transform option}` |
 | type | [`transform`](../sig/TOPO_JSON.md#type-transform) | `{scale : real * real, translate : real * real}` |
 | val | [`decode`](../sig/TOPO_JSON.md#val-decode) | `string -> topology` |
-| val | [`decodeWith`](../sig/TOPO_JSON.md#val-decodewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> topology` |
+| val | [`decodeWith`](../sig/TOPO_JSON.md#val-decodewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> topology` |
 | val | [`defaultBuildOptions`](../sig/TOPO_JSON.md#val-defaultbuildoptions) | `build_options` |
 | val | [`encode`](../sig/TOPO_JSON.md#val-encode) | `topology -> string` |
 | val | [`encodePretty`](../sig/TOPO_JSON.md#val-encodepretty) | `int -> topology -> string` |
@@ -39,7 +39,7 @@ What each means is on [`TOPO_JSON`](../sig/TOPO_JSON.md); the types are this str
 | val | [`fromFeaturesWith`](../sig/TOPO_JSON.md#val-fromfeatureswith) | `build_options -> string -> {bbox : {maxX : real, maxY : real, minX : real, minY : real} option, foreign : (string * Json.value) list, geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, id : GeoJson.feature_id option, properties : (string * Json.value) list} list -> topology` |
 | val | [`fromGeoJson`](../sig/TOPO_JSON.md#val-fromgeojson) | `(string * GeoJson.object) list -> topology` |
 | val | [`fromGeoJsonWith`](../sig/TOPO_JSON.md#val-fromgeojsonwith) | `build_options -> (string * GeoJson.object) list -> topology` |
-| val | [`fromJson`](../sig/TOPO_JSON.md#val-fromjson) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Json.value -> topology` |
+| val | [`fromJson`](../sig/TOPO_JSON.md#val-fromjson) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Json.value -> topology` |
 | val | [`merge`](../sig/TOPO_JSON.md#val-merge) | `topology * geom_obj list -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
 | val | [`mesh`](../sig/TOPO_JSON.md#val-mesh) | `topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
 | val | [`meshExterior`](../sig/TOPO_JSON.md#val-meshexterior) | `topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |

@@ -485,41 +485,47 @@ struct
 
   fun testBomb5GroebnerAndRobddBombs () : bool =
     let
-      fun ratI (n : int) : RatField.t = RatField.fromInt (IntInf.fromInt n)
-      fun mkMono (exps : int list) : int vector = Vector.fromList exps
+      fun ratI (n : int) : MathAlg.RatField.t = MathAlg.RatField.fromInt (IntInf.fromInt n)
+      fun mkMono (exps : int list) : MPoly.mono = Vector.fromList exps
+      fun ratVar (r : RatGroebner.ring, i : int) : RatGroebner.poly =
+        let val n = Vector.length (#vars (#spec r))
+        in RatGroebner.fromTerms (r, [(ratI 1, Vector.tabulate (n, fn k => if k = i then 1 else 0))]) end
+      fun gf2Var (r : Gf2Groebner.ring, i : int) : Gf2Groebner.poly =
+        let val n = Vector.length (#vars (#spec r))
+        in Gf2Groebner.fromTerms (r, [(MathAlg.Gf2Field.one, Vector.tabulate (n, fn k => if k = i then 1 else 0))]) end
 
       (* 5a. Cyclic-5 Lex over Q (classic doubly-exponential growth ideal) *)
       val rCyc5 : RatGroebner.ring = {
-        vars = Vector.fromList ["a", "b", "c", "d", "e"],
+        spec = {vars = Vector.fromList ["a", "b", "c", "d", "e"]},
         order = RatGroebner.Lex
       }
-      val pa = RatGroebner.varPoly (rCyc5, 0)
-      val pb = RatGroebner.varPoly (rCyc5, 1)
-      val pc = RatGroebner.varPoly (rCyc5, 2)
-      val pd = RatGroebner.varPoly (rCyc5, 3)
-      val pe = RatGroebner.varPoly (rCyc5, 4)
-      fun sumPs [] = RatGroebner.zeroPoly rCyc5
-        | sumPs (p :: ps) = List.foldl RatGroebner.addPoly p ps
-      fun prodPs [] = RatGroebner.constPoly (rCyc5, RatField.one)
-        | prodPs (p :: ps) = List.foldl RatGroebner.mulPoly p ps
+      val pa = ratVar (rCyc5, 0)
+      val pb = ratVar (rCyc5, 1)
+      val pc = ratVar (rCyc5, 2)
+      val pd = ratVar (rCyc5, 3)
+      val pe = ratVar (rCyc5, 4)
+      fun sumPs [] = RatGroebner.zero rCyc5
+        | sumPs (p :: ps) = List.foldl RatGroebner.add p ps
+      fun prodPs [] = RatGroebner.one rCyc5
+        | prodPs (p :: ps) = List.foldl RatGroebner.mul p ps
       val cyc5Gens = [
         sumPs [pa, pb, pc, pd, pe],
         sumPs [prodPs [pa, pb], prodPs [pb, pc], prodPs [pc, pd], prodPs [pd, pe], prodPs [pe, pa]],
         sumPs [prodPs [pa, pb, pc], prodPs [pb, pc, pd], prodPs [pc, pd, pe], prodPs [pd, pe, pa], prodPs [pe, pa, pb]],
         sumPs [prodPs [pa, pb, pc, pd], prodPs [pb, pc, pd, pe], prodPs [pc, pd, pe, pa], prodPs [pd, pe, pa, pb], prodPs [pe, pa, pb, pc]],
-        RatGroebner.subPoly (prodPs [pa, pb, pc, pd, pe], RatGroebner.constPoly (rCyc5, RatField.one))
+        RatGroebner.sub (prodPs [pa, pb, pc, pd, pe], RatGroebner.one rCyc5)
       ]
       val cyc5Bdg : RatGroebner.budget = {
         maxSPolys = 80, maxBasisSize = 24, maxDegree = 12, maxTerms = 1000
       }
       val cyc5Ok =
-        case RatGroebner.groebnerBasis cyc5Bdg (rCyc5, cyc5Gens) of
-          RatGroebner.BasisBudgetExhausted _ => true
+        case RatGroebner.groebnerWith cyc5Bdg (rCyc5, cyc5Gens) of
+          RatGroebner.BudgetExhausted _ => true
         | RatGroebner.ReducedBasis _ => false
 
       (* 5b. Each individual Buchberger cap (maxSPolys, maxBasisSize, maxDegree, maxTerms) on Cyclic-4 *)
       val rCyc4 : RatGroebner.ring = {
-        vars = Vector.fromList ["x", "y", "z", "w"],
+        spec = {vars = Vector.fromList ["x", "y", "z", "w"]},
         order = RatGroebner.GrevLex
       }
       val cyc4Gens = [
@@ -532,49 +538,53 @@ struct
         RatGroebner.fromTerms (rCyc4, [(ratI 1, mkMono [1, 1, 1, 1]), (ratI (~1), mkMono [0, 0, 0, 0])])
       ]
       fun isRatExhausted bdg =
-        case RatGroebner.groebnerBasis bdg (rCyc4, cyc4Gens) of
-          RatGroebner.BasisBudgetExhausted _ => true
+        case RatGroebner.groebnerWith bdg (rCyc4, cyc4Gens) of
+          RatGroebner.BudgetExhausted _ => true
         | RatGroebner.ReducedBasis _ => false
       val indivCapsOk =
         isRatExhausted {maxSPolys = 2, maxBasisSize = 256, maxDegree = 64, maxTerms = 20000}
         andalso isRatExhausted {maxSPolys = 5000, maxBasisSize = 4, maxDegree = 64, maxTerms = 20000}
         andalso isRatExhausted {maxSPolys = 5000, maxBasisSize = 256, maxDegree = 4, maxTerms = 20000}
         andalso isRatExhausted {maxSPolys = 5000, maxBasisSize = 256, maxDegree = 64, maxTerms = 10}
-        andalso raisesLogicError (fn () =>
-                  RatGroebner.groebnerBasis
-                    {maxSPolys = ~1, maxBasisSize = 10, maxDegree = 10, maxTerms = 100}
-                    (rCyc4, cyc4Gens))
+        andalso BombHarness.expectReject {
+                  name = "math-error-negative-budget",
+                  run = fn () =>
+                    RatGroebner.groebnerWith
+                      {maxSPolys = ~1, maxBasisSize = 10, maxDegree = 10, maxTerms = 100}
+                      (rCyc4, cyc4Gens),
+                  isExpected = fn MathError.Error _ => true | _ => false
+                }
 
       (* 5c. GF(2) high-variable ideal (PHP(4,3), 12 variables) capped strictly *)
       val rPhp43 : Gf2Groebner.ring = {
-        vars = Vector.tabulate (12, fn i => "p" ^ Int.toString i),
+        spec = {vars = Vector.tabulate (12, fn i => "p" ^ Int.toString i)},
         order = Gf2Groebner.GrevLex
       }
-      val f2One = Gf2Groebner.constPoly (rPhp43, Gf2Field.one)
-      fun f2V (p, h) = Gf2Groebner.varPoly (rPhp43, p * 3 + h)
-      fun f2Not q = Gf2Groebner.addPoly (q, f2One)
-      fun f2Or (u, v) = Gf2Groebner.addPoly (Gf2Groebner.addPoly (u, v), Gf2Groebner.mulPoly (u, v))
+      val f2One = Gf2Groebner.one rPhp43
+      fun f2V (p, h) = gf2Var (rPhp43, p * 3 + h)
+      fun f2Not q = Gf2Groebner.add (q, f2One)
+      fun f2Or (u, v) = Gf2Groebner.add (Gf2Groebner.add (u, v), Gf2Groebner.mul (u, v))
       val php43Field =
         List.tabulate (12, fn i =>
-          let val xi = Gf2Groebner.varPoly (rPhp43, i)
-          in Gf2Groebner.addPoly (Gf2Groebner.mulPoly (xi, xi), xi) end)
+          let val xi = gf2Var (rPhp43, i)
+          in Gf2Groebner.add (Gf2Groebner.mul (xi, xi), xi) end)
       val php43Al =
         List.tabulate (4, fn p =>
           f2Not (f2Or (f2V (p, 0), f2Or (f2V (p, 1), f2V (p, 2)))))
       val php43Am =
         List.concat
           (List.tabulate (3, fn h =>
-            [Gf2Groebner.mulPoly (f2V (0, h), f2V (1, h)),
-             Gf2Groebner.mulPoly (f2V (0, h), f2V (2, h)),
-             Gf2Groebner.mulPoly (f2V (0, h), f2V (3, h)),
-             Gf2Groebner.mulPoly (f2V (1, h), f2V (2, h)),
-             Gf2Groebner.mulPoly (f2V (1, h), f2V (3, h)),
-             Gf2Groebner.mulPoly (f2V (2, h), f2V (3, h))]))
+            [Gf2Groebner.mul (f2V (0, h), f2V (1, h)),
+             Gf2Groebner.mul (f2V (0, h), f2V (2, h)),
+             Gf2Groebner.mul (f2V (0, h), f2V (3, h)),
+             Gf2Groebner.mul (f2V (1, h), f2V (2, h)),
+             Gf2Groebner.mul (f2V (1, h), f2V (3, h)),
+             Gf2Groebner.mul (f2V (2, h), f2V (3, h))]))
       val f2BombOk =
-        case Gf2Groebner.groebnerBasis
+        case Gf2Groebner.groebnerWith
                {maxSPolys = 12, maxBasisSize = 18, maxDegree = 6, maxTerms = 150}
                (rPhp43, php43Field @ php43Al @ php43Am) of
-          Gf2Groebner.BasisBudgetExhausted _ => true
+          Gf2Groebner.BudgetExhausted _ => true
         | Gf2Groebner.ReducedBasis _ => false
 
       (* 5d. Adversarial ROBDD node bombs: interleaved /\_{i=1..k} (x_i <-> x_{i+k}) needs 2^k nodes *)

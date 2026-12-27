@@ -27,14 +27,11 @@ struct
   fun writeText (path, s) = FileIo.writeText (path, s)
 
   fun runShell cmd =
-    ConfHarness.withTempDir "zipconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
-        val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
-      in
-        (OS.Process.isSuccess status, output)
-      end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture ("{ " ^ cmd ^ " ; } 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout)
+    end
 
   fun detectGoTestdata () =
     let

@@ -1,6 +1,6 @@
 # signature INT_POLY
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **INT_POLY**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **INT_POLY**
 
 |  |  |
 | --- | --- |

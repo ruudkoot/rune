@@ -1,10 +1,10 @@
 (* Bit-exact GGML, K-Quant, IQ, and TQ block quantization, dequantization, and
    fused integer-activation quantized matrix multiplication kernels.
 
-   External equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
+   Equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
    `candle-core::quantized`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature GGUF_QUANT =
 sig
   (* GGML tensor storage and quantization format tag matching GGUF enum IDs. *)
@@ -70,7 +70,7 @@ sig
 
   (* `tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.
 
-     Raises: `NnError` with `ShapeMismatch` on negative dimensions or non-block-aligned inner dimension. *)
+     Raises: `NnError` with `ShapeMismatch` on negative dimensions or total element count not aligned to `blockSize qt`. *)
   val tensorBytes : ggml_type -> int list -> IntInf.int
 
   (* `isQuantized qt` returns `true` iff `qt` is a block-quantized format (`blockSize qt > 1`). *)

@@ -2,9 +2,9 @@
    GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,
    Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.
 
-   External equivalents: llama.cpp, HuggingFace `transformers`, `candle-transformers`.
+   Equivalents: llama.cpp, HuggingFace `transformers`, `candle-transformers`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature LLM_RUNTIME =
 sig
   (* Loaded quantized or float LLM weights, configuration, and optional tokenizer. *)

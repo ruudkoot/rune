@@ -2,7 +2,7 @@
    staggered DiD with Rademacher uniform bands, propensity matching, IPW, AIPW,
    sharp/fuzzy local-linear RDD with IK/CCT & McCrary, and synthetic control.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature CAUSAL =
 sig
   (* Control group selector for Callaway-Sant'Anna staggered difference-in-differences. *)

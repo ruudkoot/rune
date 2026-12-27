@@ -3,10 +3,10 @@
    1x1 and 2x2 pivoting, exact Sylvester inertia, overflow-safe `slogdet`,
    symbolic/numeric split, and optional iterative refinement.
 
-   External equivalents: SuiteSparse `LDL`, HSL `MA57`, `QDLDL`, `SPRAL`,
-   SciPy linalg.ldl, R Matrix BunchKaufman, Julia LDLFactorizations.
+   Equivalents: SuiteSparse `LDL`, HSL `MA57`, `QDLDL`, `SPRAL`,
+   SciPy `linalg.ldl`, R Matrix `BunchKaufman`, Julia `LDLFactorizations`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_LDLT =
 sig
   (* Pivoting mode for sparse symmetric/Hermitian LDL^T / LDL^H factorization. *)
@@ -33,7 +33,7 @@ sig
     ordering : SparseOrder.ordering,  (* Fill-reducing permutation ordering (`Amd` recommended). *)
     pivTol : real,                    (* Bunch-Kaufman pivot threshold in `[0.0, 1.0]`. *)
     refineSteps : int,                (* Number of iterative refinement sweeps after solve (`>= 0`). *)
-    limits : SparseError.limits       (* Resource and fill-in limits (`maxFactorNnz`, etc.). *)
+    limits : SparseLimits.t       (* Resource and fill-in limits (`maxFactorNnz`, etc.). *)
   }
 
   (* Default options using `LdltIndefinite`, `Amd` ordering, and threshold `(1 + sqrt 17) / 8`. *)
@@ -44,38 +44,38 @@ sig
      Validates dtype (`F64`, `F32`, `C128`, `C64`), squareness, finiteness,
      symmetry/Hermiticity, and `maxFactorNnz` in `limits`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `FillLimitExceeded`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `InvalidOption`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `FillLimitExceeded`). *)
   val analyze : options -> 'a SparseMat.t -> 'a symbolic
 
   (* `factorize (sym, a)` computes the numeric `L D L^H` factorization reusing `sym`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`). *)
   val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor
 
   (* `refactor (f, a)` re-factorizes `a` reusing the symbolic structure and options of `f`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`). *)
   val refactor : 'a factor * 'a SparseMat.t -> 'a factor
 
   (* `solveVec (f, b)` solves `A x = b` for a 1-D vector `b` using factor `f`.
 
      Applies `refineSteps` sweeps of iterative refinement when configured.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
   val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
   (* `solveDense (f, b)` solves `A X = B` for a 2-D matrix `B` using factor `f`.
 
      Applies `refineSteps` sweeps of iterative refinement when configured.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
   val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
   (* `solve opts (a, b)` factorizes `a` and solves `A x = b` or `A X = B` in one call.
 
      Accepts 1-D `[n]` or 2-D `[n, nrhs]` dense tensor `b`.
 
-     Raises: `SparseError.SparseError` on invalid inputs, non-symmetry, singularity, or fill limits. *)
+     Raises: `SparseError.Error` on invalid inputs, non-symmetry, singularity, or fill limits. *)
   val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
   (* `nnzFactor f` returns the total number of stored non-zeros in factors `L` and `D`. *)

@@ -1,10 +1,10 @@
 (* Structured diagnostic error codes, payload type, exception, and failure
    helpers for `lib/autograd`.
 
-   External equivalents: PyTorch `RuntimeError` autograd diagnostics,
+   Equivalents: PyTorch `RuntimeError` autograd diagnostics,
    JAX differentiation error checks.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature AUTOGRAD_ERROR =
 sig
   (* Diagnostic error classification for forward- and reverse-mode AD. *)
@@ -19,10 +19,13 @@ sig
     | GradCheckFailed     (* Finite-difference gradient verification exceeded tolerance. *)
     | InvalidArgument     (* Invalid configuration, axis, or parameter passed to AD. *)
 
-  (* Structured error payload carried by `AutogradError`. *)
+  (* Structured error payload carried by `Error` and `AutogradError`. *)
   type info = {code : error_code, message : string}
 
-  (* Exception raised on all automatic differentiation domain and graph errors. *)
+  (* Uniform exception raised on all automatic differentiation domain and graph errors. *)
+  exception Error of info
+
+  (* Backwards-compatible alias for `Error`. *)
   exception AutogradError of info
 
   (* `codeToString code` returns the canonical name of `code`. *)

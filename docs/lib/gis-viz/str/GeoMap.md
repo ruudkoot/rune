@@ -30,7 +30,7 @@ What each means is on [`GEO_MAP`](../sig/GEO_MAP.md); the types are this structu
 | type | [`compiled_map`](../sig/GEO_MAP.md#type-compiled_map) | *a type of its own* |
 | type | [`graticule_options`](../sig/GEO_MAP.md#type-graticule_options) | `{borderColor : Color.t option, drawBorder : bool, labelSizePt : real, latRangeDeg : real * real, latStepDeg : real, lonRangeDeg : real * real, lonStepDeg : real, majorColor : Color.t, majorWidthPt : real, minorColor : Color.t option, minorDivisions : int, showLabels : bool}` |
 | type | [`hit_result`](../sig/GEO_MAP.md#type-hit_result) | `{distancePt : real, featureId : string, layerId : string}` |
-| datatype | [`legend_pos`](../sig/GEO_MAP.md#type-legend_pos) | `LegendAuto` &#124; `LegendTopRight` &#124; `LegendTopLeft` &#124; `LegendBottomRight` &#124; `LegendBottomLeft` &#124; `LegendOutsideRight` &#124; `LegendNone` |
+| datatype | [`legend_pos`](../sig/GEO_MAP.md#type-legend_pos) | `LegendAuto` &#124; `LegendNone` &#124; `LegendTopRight` &#124; `LegendTopLeft` &#124; `LegendBottomRight` &#124; `LegendBottomLeft` &#124; `LegendOutsideRight` &#124; `LegendOutsideBottom` |
 | type | [`line_style`](../sig/GEO_MAP.md#type-line_style) | `{cap : DrawPath.line_cap, color : Color.t, dash : real list, join : DrawPath.line_join, widthPt : real}` |
 | type | [`map`](../sig/GEO_MAP.md#type-map) | *a type of its own* |
 | type | [`north_arrow_options`](../sig/GEO_MAP.md#type-north_arrow_options) | `{anchorLonLat : (real * real) option, fontSizePt : real, position : legend_pos, sizePt : real, style : north_style}` |

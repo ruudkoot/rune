@@ -191,8 +191,8 @@ struct
               Plot.fun2dRange ((0.0, 6.28), Math.sin),
               Plot.scatter (Vector.fromList [(1.0, 0.8), (3.0, 0.1), (5.0, ~0.9)])
             ])))
-      val im1 = Plot.toImage (book, {dpi = 72.0}) fig
-      val im2 = Plot.toImage (book, {dpi = 72.0}) fig
+      val im1 = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
+      val im2 = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
       val b1 = Image.toCompactBytes im1
       val b2 = Image.toCompactBytes im2
       val same =

@@ -32,7 +32,7 @@ struct
         ^ BombHarness.repeatStr ("[", 200) ^ "1" ^ BombHarness.repeatStr ("]", 200) ^ "}"
       val strictLim : L.limits = {
         maxCoords = 16, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
-        maxInputBytes = 4096, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 4096, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       val tinyOpts : GeoJson.options = {
         limits = strictLim, normalizeWinding = false, splitAntimeridian = false,
@@ -136,7 +136,7 @@ struct
       val overlapShpZip = makeOverlapZipBomb 40
       val strictLim : L.limits = {
         maxCoords = 100, maxRings = 100, maxParts = 100, maxNestingDepth = 16,
-        maxInputBytes = 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+        maxInputBytes = IntInf.fromInt 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
       }
       val strictOpts : Shapefile.read_options = {
         limits = strictLim,

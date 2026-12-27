@@ -28,7 +28,7 @@ struct
   }
 
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     resolver : resolver,
     triangulateMode : PolyMesh.triangulate_mode,
     flipV : bool,
@@ -53,115 +53,15 @@ struct
     MeshError.fail (MeshError.ExternalRef, "OBJ_EXTERNAL_DENIED",
       "external reference '" ^ refPath ^ "' denied by policy")
 
-  fun hasNullByte (s : string) : bool =
-    let
-      val n = String.size s
-      fun loop i =
-        if i >= n then false
-        else if Char.ord (String.sub (s, i)) = 0 then true
-        else loop (i + 1)
-    in
-      loop 0
-    end
-
-  fun hasWindowsDrive (s : string) : bool =
-    String.size s >= 2
-    andalso Char.isAlpha (String.sub (s, 0))
-    andalso String.sub (s, 1) = #":"
-
-  fun sandboxDirResolver (baseDir : string) : resolver =
-    let
-      val baseCanon =
-        OS.FileSys.fullPath baseDir
-        handle OS.SysErr (msg, _) =>
-          MeshError.fail (MeshError.ExternalRef, "OBJ_SANDBOX_BASE",
-            "invalid sandbox base directory '" ^ baseDir ^ "': " ^ msg)
-      val basePrefix =
-        if baseCanon = "/" then "/" else baseCanon ^ "/"
-      fun isInsideCanon (p : string) : bool =
-        String.isPrefix basePrefix p
-    in
-      fn (rawPath : string) =>
-        if rawPath = "" orelse hasNullByte rawPath then
-          MeshError.fail (MeshError.ExternalRef, "OBJ_INVALID_PATH",
-            "invalid external path")
-        else if OS.Path.isAbsolute rawPath
-                orelse String.sub (rawPath, 0) = #"/"
-                orelse String.sub (rawPath, 0) = #"\\"
-                orelse hasWindowsDrive rawPath
-        then
-          MeshError.fail (MeshError.ExternalRef, "OBJ_ABS_PATH_REJECTED",
-            "absolute or drive-qualified path '" ^ rawPath ^ "' rejected by sandbox")
-        else
-          let
-            val arcsRaw = String.fields (fn c => c = #"/" orelse c = #"\\") rawPath
-            fun norm ([], revAcc) = List.rev revAcc
-              | norm (a :: rest, revAcc) =
-                  if a = "" orelse a = "." then norm (rest, revAcc)
-                  else if a = ".." then
-                    (case revAcc of
-                       [] =>
-                         MeshError.fail (MeshError.ExternalRef, "OBJ_PATH_TRAVERSAL",
-                           "path '" ^ rawPath ^ "' escapes sandbox base directory")
-                     | _ :: tl => norm (rest, tl))
-                  else norm (rest, a :: revAcc)
-            val safeArcs = norm (arcsRaw, [])
-            val () =
-              if null safeArcs then
-                MeshError.fail (MeshError.ExternalRef, "OBJ_EMPTY_PATH",
-                  "empty relative path '" ^ rawPath ^ "' rejected")
-              else ()
-            fun walkPrefix (curDir, []) = curDir
-              | walkPrefix (curDir, arc :: rest) =
-                  let
-                    val nextPath = OS.Path.joinDirFile {dir = curDir, file = arc}
-                    val isLnk = OS.FileSys.isLink nextPath handle OS.SysErr _ => false
-                    val () =
-                      if isLnk then
-                        let
-                          val target =
-                            OS.FileSys.fullPath nextPath
-                            handle OS.SysErr (msg, _) =>
-                              MeshError.fail (MeshError.ExternalRef, "OBJ_SYMLINK_ESCAPE",
-                                "dangling or unreadable symlink '" ^ rawPath ^ "': " ^ msg)
-                        in
-                          if not (isInsideCanon target) then
-                            MeshError.fail (MeshError.ExternalRef, "OBJ_SYMLINK_ESCAPE",
-                              "symlink '" ^ rawPath ^ "' escapes sandbox base directory")
-                          else ()
-                        end
-                      else ()
-                  in
-                    walkPrefix (nextPath, rest)
-                  end
-            val candidate = walkPrefix (baseCanon, safeArcs)
-            val exists = OS.FileSys.access (candidate, []) handle OS.SysErr _ => false
-          in
-            if not exists then NONE
-            else
-              let
-                val resolved =
-                  OS.FileSys.fullPath candidate
-                  handle OS.SysErr (msg, _) =>
-                    MeshError.fail (MeshError.ExternalRef, "OBJ_SYMLINK_ESCAPE",
-                      "cannot resolve path '" ^ rawPath ^ "': " ^ msg)
-              in
-                if not (isInsideCanon resolved) then
-                  MeshError.fail (MeshError.ExternalRef, "OBJ_SYMLINK_ESCAPE",
-                    "resolved path '" ^ rawPath ^ "' escapes sandbox base directory")
-                else if (OS.FileSys.isDir resolved handle OS.SysErr _ => false) then
-                  NONE
-                else
-                  SOME (FileIo.readBytes resolved
-                        handle IO.Io {function, ...} =>
-                          MeshError.fail (MeshError.IoError, "OBJ_READ_FAILED",
-                            "failed reading '" ^ rawPath ^ "' (" ^ function ^ ")"))
-              end
-          end
-    end
+  val sandboxDirResolver : string -> resolver =
+    MeshIoUtil.sandboxDirResolver {
+      prefix = "OBJ",
+      percentDecode = false,
+      rejectUriScheme = false
+    }
 
   val defaultReadOptions : read_options = {
-    limits = MeshLimits.default,
+    limits = MeshIoLimits.default,
     resolver = denyExternal,
     triangulateMode = PolyMesh.Earcut,
     flipV = false,
@@ -178,12 +78,7 @@ struct
 
   (* ---- Logical line splitting (comments + backslash continuations) ---- *)
 
-  fun lineSpan (lineNo : int) : SourcePos.span =
-    let
-      val p = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = lineNo, column = 1}
-    in
-      {source = NONE, startPos = p, endPos = p}
-    end
+  val lineSpan = MeshIoError.lineSpan
 
   fun stripCommentAndCr (s : string) : string =
     let
@@ -256,17 +151,17 @@ struct
     case Real.fromString s of
       SOME r =>
         if Real.isFinite r then r
-        else MeshError.failAt (MeshError.Degenerate, "OBJ_NONFINITE_FLOAT", lineSpan lineNo,
+        else MeshIoError.failAt (MeshError.Degenerate, "OBJ_NONFINITE_FLOAT", lineSpan lineNo,
           "non-finite floating-point value '" ^ s ^ "'")
     | NONE =>
-        MeshError.failAt (MeshError.Syntax, "OBJ_BAD_FLOAT", lineSpan lineNo,
+        MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_FLOAT", lineSpan lineNo,
           "invalid floating-point value '" ^ s ^ "'")
 
   fun parseIntAt (lineNo : int, s : string) : int =
     case Int.fromString s of
       SOME k => k
     | NONE =>
-        MeshError.failAt (MeshError.Syntax, "OBJ_BAD_INT", lineSpan lineNo,
+        MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_INT", lineSpan lineNo,
           "invalid integer value '" ^ s ^ "'")
 
   fun splitSpaceTokens (s : string) : string list =
@@ -305,7 +200,7 @@ struct
     | rS :: gS :: bS :: _ =>
         (parseRealAt (lineNo, rS), parseRealAt (lineNo, gS), parseRealAt (lineNo, bS))
     | _ =>
-        MeshError.failAt (MeshError.Syntax, "MTL_BAD_RGB", lineSpan lineNo,
+        MeshIoError.failAt (MeshError.Syntax, "MTL_BAD_RGB", lineSpan lineNo,
           "expected RGB color values")
 
   fun extractMapFilename (toks : string list) : string option =
@@ -340,9 +235,10 @@ struct
       | _ => SOME (joinRestTokens rem)
     end
 
-  fun decodeMtl (limits : MeshLimits.limits) (text : string) : mtl_material list =
+  fun decodeMtl (limits : MeshIoLimits.limits) (text : string) : mtl_material list =
     let
-      val () = MeshLimits.checkBufferBytes (limits, IntInf.fromInt (String.size text))
+      val () = MeshIoLimits.validate limits
+      val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt (String.size text))
       val lines = logicalLines text
       fun updateMat (curOpt : mtl_material option, f : mtl_material -> mtl_material) =
         case curOpt of
@@ -363,7 +259,7 @@ struct
                       val name = joinRestTokens args
                       val nextRev = case curOpt of NONE => revAcc | SOME m => m :: revAcc
                       val () =
-                        if List.length nextRev >= #maxBuffers limits then
+                        if List.length nextRev >= #maxBuffers (MeshIoLimits.core limits) then
                           MeshError.fail (MeshError.LimitExceeded, "LIMIT_MTL_COUNT",
                             "MTL material count exceeds limit")
                         else ()
@@ -646,7 +542,7 @@ struct
       val idx = if rawIdx > 0 then rawIdx - 1 else if rawIdx < 0 then count + rawIdx else ~1
     in
       if idx < 0 orelse idx >= count then
-        MeshError.failAt (MeshError.InvalidIndex, "OBJ_INDEX_OOB", lineSpan lineNo,
+        MeshIoError.failAt (MeshError.InvalidIndex, "OBJ_INDEX_OOB", lineSpan lineNo,
           kind ^ " index " ^ Int.toString rawIdx ^ " out of bounds for count " ^ Int.toString count)
       else idx
     end
@@ -662,13 +558,13 @@ struct
       case parts of
         [vS] =>
           if vS = "" then
-            MeshError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
+            MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
               "empty vertex index in face")
           else
             (resolveIndex (lineNo, "vertex", parseIntAt (lineNo, vS), vCount), NONE, NONE)
       | [vS, vtS] =>
           if vS = "" then
-            MeshError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
+            MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
               "empty vertex index in face")
           else
             (resolveIndex (lineNo, "vertex", parseIntAt (lineNo, vS), vCount),
@@ -676,21 +572,22 @@ struct
              NONE)
       | [vS, vtS, vnS] =>
           if vS = "" then
-            MeshError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
+            MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
               "empty vertex index in face")
           else
             (resolveIndex (lineNo, "vertex", parseIntAt (lineNo, vS), vCount),
              optIdx ("texcoord", vtCount, vtS),
              optIdx ("normal", vnCount, vnS))
       | _ =>
-          MeshError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
+          MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_FACE_VERTEX", lineSpan lineNo,
             "malformed face vertex tuple '" ^ tok ^ "'")
     end
 
   fun parseObjText (opts : read_options, text : string) : parsed_obj =
     let
       val lim = #limits opts
-      val () = MeshLimits.checkBufferBytes (lim, IntInf.fromInt (String.size text))
+      val () = MeshIoLimits.validate lim
+      val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (String.size text))
       val posArr = DynArray.new (256, 0.0)
       val colArr = DynArray.new (256, 1.0)
       val hasColors = ref false
@@ -721,7 +618,7 @@ struct
             if kw = "v" then
               let
                 val nextV = !vCountRef + 1
-                val () = MeshLimits.checkVertices (lim, nextV)
+                val () = MeshIoLimits.checkVertices (lim, nextV)
                 val (x, y, z, colOpt) =
                   case args of
                     [xs, ys, zs] =>
@@ -745,7 +642,7 @@ struct
                        SOME (parseRealAt (ln, rs), parseRealAt (ln, gs), parseRealAt (ln, bs),
                              parseRealAt (ln, alS)))
                   | _ =>
-                      MeshError.failAt (MeshError.Syntax, "OBJ_BAD_VERTEX", lineSpan ln,
+                      MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_VERTEX", lineSpan ln,
                         "expected 'v x y z'")
               in
                 DynArray.push (posArr, x);
@@ -759,13 +656,13 @@ struct
             else if kw = "vt" then
               let
                 val nextVt = !vtCountRef + 1
-                val () = MeshLimits.checkVertices (lim, nextVt)
+                val () = MeshIoLimits.checkVertices (lim, nextVt)
                 val (u, v) =
                   case args of
                     [us] => (parseRealAt (ln, us), 0.0)
                   | us :: vs :: _ => (parseRealAt (ln, us), parseRealAt (ln, vs))
                   | _ =>
-                      MeshError.failAt (MeshError.Syntax, "OBJ_BAD_TEXCOORD", lineSpan ln,
+                      MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_TEXCOORD", lineSpan ln,
                         "expected 'vt u [v]'")
                 val vFinal = if #flipV opts then 1.0 - v else v
               in
@@ -776,13 +673,13 @@ struct
             else if kw = "vn" then
               let
                 val nextVn = !vnCountRef + 1
-                val () = MeshLimits.checkVertices (lim, nextVn)
+                val () = MeshIoLimits.checkVertices (lim, nextVn)
                 val (dx, dy, dz) =
                   case args of
                     dxS :: dyS :: dzS :: _ =>
                       (parseRealAt (ln, dxS), parseRealAt (ln, dyS), parseRealAt (ln, dzS))
                   | _ =>
-                      MeshError.failAt (MeshError.Syntax, "OBJ_BAD_NORMAL", lineSpan ln,
+                      MeshIoError.failAt (MeshError.Syntax, "OBJ_BAD_NORMAL", lineSpan ln,
                         "expected 'vn x y z'")
               in
                 DynArray.push (vnArr, dx);
@@ -793,8 +690,8 @@ struct
             else if kw = "f" then
               let
                 val arity = List.length args
-                val () = MeshLimits.checkPolygons (lim, DynArray.length facesArr + 1)
-                val () = MeshLimits.checkPolygonArity (lim, arity)
+                val () = MeshIoLimits.checkPolygons (lim, DynArray.length facesArr + 1)
+                val () = MeshIoLimits.checkPolygonArity (lim, arity)
                 val vc = !vCountRef
                 val vtc = !vtCountRef
                 val vnc = !vnCountRef
@@ -980,7 +877,7 @@ struct
 
   (* ---- Texture & Scene assembly ---- *)
 
-  fun decodeImageBytes (limits : MeshLimits.limits, path : string, bytes : Word8Vector.vector) : Image.t option =
+  fun decodeImageBytes (limits : MeshIoLimits.limits, path : string, bytes : Word8Vector.vector) : Image.t option =
     let
       val n = Word8Vector.length bytes
       val () =
@@ -1058,7 +955,7 @@ struct
                NONE => ()
              | SOME bytes =>
                  let
-                   val () = MeshLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
+                   val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
                    val mats = decodeMtl lim (Byte.bytesToString bytes)
                  in
                    loadedMtlsRev := List.revAppend (mats, !loadedMtlsRev)
@@ -1298,7 +1195,7 @@ struct
         skins = Vector.fromList [],
         animations = Vector.fromList []
       }
-      val () = MeshScene.validate lim scene
+      val () = MeshScene.validate (MeshIoLimits.core lim) scene
     in
       {
         scene = scene,
@@ -1500,6 +1397,7 @@ struct
   fun readFile (opts : read_options) (path : string) : loaded_obj =
     let
       val lim = #limits opts
+      val () = MeshIoLimits.validate lim
       val bytes =
         FileIo.readBytesBounded (#maxBufferBytes lim, path)
         handle FileIo.FileTooLarge {limit, ...} =>

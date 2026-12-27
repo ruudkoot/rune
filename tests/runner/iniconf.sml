@@ -25,25 +25,13 @@ struct
   fun writeText (path, content) = FileIo.writeText (path, content)
 
   fun runShell (cmd : string) : int * string =
-    ConfHarness.withTempDir "iniconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = Sh.exec {
-          cmd = ["/bin/sh", "-c", cmd],
-          dir = NONE,
-          stdin = "",
-          stdout = outFile,
-          stderr = outFile,
-          timeout = 60
-        }
-        val output = if exists outFile then readText outFile else ""
-      in
-        (status, output)
-      end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
+    end
 
-  fun hasTool cmd =
-    let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1")
-    in st = 0 end
+  fun hasTool cmd = Option.isSome (ConfHarness.whichTool cmd)
 
   fun oneBytePushEq (cfg : IniConfig.config, bytes : Word8Vector.vector) : bool =
     let
@@ -389,7 +377,7 @@ struct
 
   (* ---- 6. Five Pre-Installed Live Host Oracles ---- *)
 
-  fun runOraclePythonConfigParser (t : tally, configUpdaterDir : string) =
+  fun runOraclePythonConfigParser (t : tally, configUpdaterDirOpt : string option) =
     if not (hasTool "python3") then recordSkip (t, "oracle.python.configparser", "python3 missing")
     else
       let
@@ -450,32 +438,36 @@ struct
         val () = record (t, "oracle.python3.configparser.extended", okExt, "output=" ^ out2)
 
         (* Also cross-check ConfigUpdater test_setup.cfg live against CPython 3.12 configparser if present *)
-        val setupPath = configUpdaterDir ^ "/tests/test_setup.cfg"
         val () =
-          if exists setupPath then
-            let
-              val (st3, out3) = runShell (
-                "python3 -c " ^ shQuote (
-                  "import configparser, json, sys; cp = configparser.ConfigParser(); "
-                  ^ "cp.read(sys.argv[1], encoding='utf-8'); "
-                  ^ "print(json.dumps({s: {k: cp[s][k] for k in cp[s]} for s in cp.sections()}, sort_keys=True))"
-                ) ^ " " ^ shQuote setupPath)
-              val rDoc = Ini.parseFile IniConfig.python setupPath
-              val okSetup =
-                st3 = 0
-                andalso (let
-                           val j = Json.decode (trim out3)
-                           val metaObj = valOf (Json.member ("metadata", j))
-                           val optObj = valOf (Json.member ("options", j))
-                         in
-                           Json.member ("name", metaObj) = SOME (Json.String (valOf (Ini.get (rDoc, Ini.sec "metadata", "name"))))
-                           andalso Json.member ("classifiers", metaObj) = SOME (Json.String (valOf (Ini.get (rDoc, Ini.sec "metadata", "classifiers"))))
-                           andalso Json.member ("package_dir", optObj) = SOME (Json.String (valOf (Ini.get (rDoc, Ini.sec "options", "package_dir"))))
-                         end handle _ => false)
-            in
-              record (t, "oracle.python3.configparser.test_setup_cfg", okSetup, "mismatch vs CPython on test_setup.cfg")
-            end
-          else ()
+          case configUpdaterDirOpt of
+            NONE => ()
+          | SOME configUpdaterDir =>
+              let val setupPath = configUpdaterDir ^ "/tests/test_setup.cfg" in
+                if exists setupPath then
+                  let
+                    val (st3, out3) = runShell (
+                      "python3 -c " ^ shQuote (
+                        "import configparser, json, sys; cp = configparser.ConfigParser(); "
+                        ^ "cp.read(sys.argv[1], encoding='utf-8'); "
+                        ^ "print(json.dumps({s: {k: cp[s][k] for k in cp[s]} for s in cp.sections()}, sort_keys=True))"
+                      ) ^ " " ^ shQuote setupPath)
+                    val rDoc = Ini.parseFile IniConfig.python setupPath
+                    val okSetup =
+                      st3 = 0
+                      andalso (let
+                                 val j = Json.decode (trim out3)
+                                 val metaObj = valOf (Json.member ("metadata", j))
+                                 val optObj = valOf (Json.member ("options", j))
+                               in
+                                 Json.member ("name", metaObj) = SOME (Json.String (valOf (Ini.get (rDoc, Ini.sec "metadata", "name"))))
+                                 andalso Json.member ("classifiers", metaObj) = SOME (Json.String (valOf (Ini.get (rDoc, Ini.sec "metadata", "classifiers"))))
+                                 andalso Json.member ("package_dir", optObj) = SOME (Json.String (valOf (Ini.get (rDoc, Ini.sec "options", "package_dir"))))
+                               end handle _ => false)
+                  in
+                    record (t, "oracle.python3.configparser.test_setup_cfg", okSetup, "mismatch vs CPython on test_setup.cfg")
+                  end
+                else ()
+              end
       in
         ()
       end
@@ -687,18 +679,18 @@ struct
   fun run (args : string list) : unit =
     let
       val opts = ConfHarness.parseCli args
-      val inihDir = ref "/tmp/opencode/inih"
-      val goIniDir = ref "/tmp/opencode/go-ini"
-      val ecDir = ref "/tmp/opencode/editorconfig-core-test"
-      val cuDir = ref "/tmp/opencode/configupdater"
+      val inihDir = ref (OS.Process.getEnv "INI_INIH_DIR")
+      val goIniDir = ref (OS.Process.getEnv "INI_GO_INI_DIR")
+      val ecDir = ref (OS.Process.getEnv "INI_EDITORCONFIG_DIR")
+      val cuDir = ref (OS.Process.getEnv "INI_CONFIGUPDATER_DIR")
       val noOracle = ref false
       val only = ref (NONE : string option)
 
       fun parseArgs [] = ()
-        | parseArgs ("--inih" :: d :: rest) = (inihDir := d; parseArgs rest)
-        | parseArgs ("--go-ini" :: d :: rest) = (goIniDir := d; parseArgs rest)
-        | parseArgs ("--editorconfig" :: d :: rest) = (ecDir := d; parseArgs rest)
-        | parseArgs ("--configupdater" :: d :: rest) = (cuDir := d; parseArgs rest)
+        | parseArgs ("--inih" :: d :: rest) = (inihDir := SOME d; parseArgs rest)
+        | parseArgs ("--go-ini" :: d :: rest) = (goIniDir := SOME d; parseArgs rest)
+        | parseArgs ("--editorconfig" :: d :: rest) = (ecDir := SOME d; parseArgs rest)
+        | parseArgs ("--configupdater" :: d :: rest) = (cuDir := SOME d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
         | parseArgs ("--only" :: c :: rest) = (only := SOME c; parseArgs rest)
         | parseArgs (_ :: rest) = parseArgs rest
@@ -714,10 +706,10 @@ struct
             (case !only of NONE => true | SOME target => target = name)
             andalso ConfHarness.matchesFilter (opts, name)
           val () = if want "offline" then runOfflineVectors t else ()
-          val () = if want "inih" then runInihCorpus (t, !inihDir) else ()
-          val () = if want "go-ini" then runGoIniCorpus (t, !goIniDir) else ()
-          val () = if want "editorconfig" then runEditorConfigCorpus (t, !ecDir) else ()
-          val () = if want "configupdater" then runConfigUpdaterCorpus (t, !cuDir) else ()
+          val () = if want "inih" then (case !inihDir of SOME d => runInihCorpus (t, d) | NONE => recordSkip (t, "corpus.inih", "INI_INIH_DIR not set")) else ()
+          val () = if want "go-ini" then (case !goIniDir of SOME d => runGoIniCorpus (t, d) | NONE => recordSkip (t, "corpus.go-ini", "INI_GO_INI_DIR not set")) else ()
+          val () = if want "editorconfig" then (case !ecDir of SOME d => runEditorConfigCorpus (t, d) | NONE => recordSkip (t, "corpus.editorconfig", "INI_EDITORCONFIG_DIR not set")) else ()
+          val () = if want "configupdater" then (case !cuDir of SOME d => runConfigUpdaterCorpus (t, d) | NONE => recordSkip (t, "corpus.configupdater", "INI_CONFIGUPDATER_DIR not set")) else ()
           val () =
             if not (!noOracle) then
               (if want "oracle-python" then runOraclePythonConfigParser (t, !cuDir) else ();

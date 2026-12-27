@@ -2,7 +2,7 @@
    multiplication, subresultant PRS, half-GCD, resultants, discriminants,
    Hensel lifting, and symbolic calculus.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `Pol`, `Polrev`, `poldegree`, `pollead`, `polcoef`,
    `content`, `deriv`, `derivn`, `intformal`, `sumformal`, `eval`, `subst`,

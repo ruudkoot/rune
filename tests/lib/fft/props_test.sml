@@ -6,8 +6,7 @@
    3. All 8 DCT/DST `Ortho` Parseval energy conservation and invertibility.
    4. MDCT / IMDCT 50% overlap-add TDAC identity across Princen-Bradley windows.
    5. FWHT `Natural`/`Sequency`/`Dyadic` involution (`WHT(WHT(v)) = N * v`).
-   6. NTT modularity & 3-prime CRT `convolveExact` consistency.
-   7. Wavelet `dwt`/`idwt` and `wavedec`/`waverec` perfect reconstruction across
+   6. Wavelet `dwt`/`idwt` and `wavedec`/`waverec` perfect reconstruction across
       families and all 7 border modes. *)
 structure FftPropsTests =
 struct
@@ -196,28 +195,7 @@ struct
           end))
     end
 
-  (* Law 6: NTT CRT Consistency *)
-  fun lawNttCrt () =
-    let
-      val gen = Gen.triple (Gen.intRange (1, 16), Gen.intRange (1, 16), Gen.intRange (1, 100000))
-      fun show (na, nb, seed) =
-        "na=" ^ Int.toString na ^ " nb=" ^ Int.toString nb ^ " seed=" ^ Int.toString seed
-    in
-      runProp ("ntt-crt-mod-consistency", 25, 6,
-        Prop.forAllGen (gen, show) (fn (na, nb, seed) => Prop.holds
-          let
-            val a = Vector.tabulate (na, fn i => IntInf.fromInt ((seed + i * 131) mod 200000 - 100000))
-            val b = Vector.tabulate (nb, fn i => IntInf.fromInt ((seed + i * 257) mod 200000 - 100000))
-            val exact = Ntt.convolveExact (a, b)
-            val p = Ntt.modulusPrime Ntt.prime998244353
-            val exactModP = Vector.map (fn x => IntInf.mod (x, p)) exact
-            val nttModP = Ntt.convolveMod Ntt.prime998244353 (a, b)
-          in
-            exactModP = nttModP
-          end))
-    end
-
-  (* Law 7: Wavelet DWT & Wavedec Perfect Reconstruction *)
+  (* Law 6: Wavelet DWT & Wavedec Perfect Reconstruction *)
   fun lawWaveletPr () =
     let
       val fams = Vector.fromList [Wavelet.Haar, Wavelet.Db 2, Wavelet.Db 4, Wavelet.Sym 4, Wavelet.Coif 1, Wavelet.Bior (2, 2)]
@@ -251,7 +229,6 @@ struct
        Test.it "law-dct-dst-ortho" lawDctDstOrtho,
        Test.it "law-mdct-tdac" lawMdctTdac,
        Test.it "law-fwht-involution" lawFwhtInvolution,
-       Test.it "law-ntt-crt" lawNttCrt,
        Test.it "law-wavelet-pr" lawWaveletPr]
 end
 

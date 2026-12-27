@@ -5,8 +5,6 @@
 structure PolyPart1Test =
 struct
   structure R = Rational
-  structure RB = RealBall
-  structure CB = ComplexBall
   structure IP = IntPoly
   structure RP = RatPoly
   structure PC = PolyCtx
@@ -39,12 +37,6 @@ struct
 
   fun intListShow (xs : IntInf.int list) : string =
     "[" ^ String.concatWith ", " (List.map IntInf.toString xs) ^ "]"
-
-  fun cballEnclosesExact (label : string, prec : int, actual : CB.t, expected : CB.t) : unit =
-    (Expect.that (label ^ "-finite", CB.isFinite actual);
-     Expect.that (label ^ "-overlaps", CB.overlaps (actual, expected));
-     Expect.that (label ^ "-accurate",
-       CB.isExact actual orelse CB.relAccuracyBits actual >= prec div 2))
 
   (* Deterministic LCG for reproducible pseudo-random test polynomials *)
   fun nextRand (seed : IntInf.int) : IntInf.int =
@@ -852,68 +844,18 @@ struct
       val cycloProd = modPoly (prodIntPolys cycloFacs, z 5)
       val phi12 = IP.fromCoeffs (Vector.fromList [z 1, z 0, z ~1, z 0, z 1])
       val rtsMod5 = PC.rootsModPrime (z 5, IP.fromCoeffs (Vector.fromList [z 4, z 0, z ~1])) (* x^2 - 4 -> 2, 3 *)
-      val () = (
-        Expect.that ("polyctx-factorModPrime-reconstruct",
-          modPoly (mpProd, z 5) = modPoly (mpPoly, z 5));
-        expectMathError ("polyctx-factorModPrime-notprime", MathError.NotPrime,
-          fn () => PC.factorModPrime (z 15, mpPoly));
-        Expect.eq Int.toString ("polyctx-factorModCyclo-12-5-count", 2, fn () => List.length cycloFacs);
-        Expect.that ("polyctx-factorModCyclo-12-5-deg2",
-          List.all (fn f => IP.degree f = 2) cycloFacs);
-        Expect.that ("polyctx-factorModCyclo-12-5-prod",
-          cycloProd = modPoly (phi12, z 5));
-        Expect.equal (fn (a, b) => a = b, intListShow) ("polyctx-rootsModPrime-5",
-          [z 2, z 3], fn () => rtsMod5)
-      )
-
-      (* 3d. Complex FFT & fftInv *)
-      val prec = 128
-      val v8 = Vector.tabulate (8, fn j => CB.rect (RB.fromInt (j + 1), RB.fromInt ((j mod 3) - 1)))
-      val emptyRoots = Vector.fromList []
-      val fvEmpty = PC.fft prec (emptyRoots, v8)
-      val invEmpty = PC.fftInv prec (emptyRoots, fvEmpty)
-
-      (* Explicit N-th roots of unity for N = 8: w_k = exp(-2*pi*i*k/8) via sqrt(1/2) *)
-      val nFft = 8
-      val halfSqrt2 = RB.sqrt prec (RB.fromRational prec (q (1, 2)))
-      val w1Minus = CB.rect (halfSqrt2, RB.neg halfSqrt2)
-      val w1Plus = CB.rect (halfSqrt2, halfSqrt2)
-      fun cpow (b : CB.t, k : int) : CB.t =
-        let
-          fun go (m, acc) = if m <= 0 then acc else go (m - 1, CB.mul prec (acc, b))
-        in
-          go (k, CB.one)
-        end
-      val explicitRoots = Vector.tabulate (nFft, fn k => cpow (w1Minus, k))
-      val fvExplicit = PC.fft prec (explicitRoots, v8)
-      val invExplicit = PC.fftInv prec (explicitRoots, fvExplicit)
-
-      (* Exact DFT reference: X_k = sum_{j=0}^{N-1} v_j * root^(j*k) *)
-      fun exactDftElem (root : CB.t, k : int) : CB.t =
-        List.foldl
-          (fn (j, acc) =>
-            let
-              val w = cpow (root, (j * k) mod nFft)
-            in
-              CB.add prec (acc, CB.mul prec (Vector.sub (v8, j), w))
-            end)
-          CB.zero
-          (List.tabulate (nFft, fn j => j))
     in
-      Expect.eq Int.toString ("polyctx-fft-len", 8, fn () => Vector.length fvEmpty);
-      List.app
-        (fn k =>
-          (cballEnclosesExact ("polyctx-fft-empty-vs-dft-" ^ Int.toString k, prec,
-             Vector.sub (fvEmpty, k), exactDftElem (w1Plus, k));
-           cballEnclosesExact ("polyctx-fft-roundtrip-empty-" ^ Int.toString k, prec,
-             Vector.sub (invEmpty, k), Vector.sub (v8, k));
-           cballEnclosesExact ("polyctx-fft-explicit-vs-dft-" ^ Int.toString k, prec,
-             Vector.sub (fvExplicit, k), exactDftElem (w1Minus, k));
-           cballEnclosesExact ("polyctx-fft-roundtrip-explicit-" ^ Int.toString k, prec,
-             Vector.sub (invExplicit, k), Vector.sub (v8, k))))
-        (List.tabulate (nFft, fn k => k));
-      expectMathError ("polyctx-fft-nonpow2", MathError.Domain,
-        fn () => PC.fft prec (emptyRoots, Vector.fromList [CB.one, CB.one, CB.one]))
+      Expect.that ("polyctx-factorModPrime-reconstruct",
+        modPoly (mpProd, z 5) = modPoly (mpPoly, z 5));
+      expectMathError ("polyctx-factorModPrime-notprime", MathError.NotPrime,
+        fn () => PC.factorModPrime (z 15, mpPoly));
+      Expect.eq Int.toString ("polyctx-factorModCyclo-12-5-count", 2, fn () => List.length cycloFacs);
+      Expect.that ("polyctx-factorModCyclo-12-5-deg2",
+        List.all (fn f => IP.degree f = 2) cycloFacs);
+      Expect.that ("polyctx-factorModCyclo-12-5-prod",
+        cycloProd = modPoly (phi12, z 5));
+      Expect.equal (fn (a, b) => a = b, intListShow) ("polyctx-rootsModPrime-5",
+        [z 2, z 3], fn () => rtsMod5)
     end
 
   val tests =

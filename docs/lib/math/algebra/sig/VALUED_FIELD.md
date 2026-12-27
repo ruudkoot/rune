@@ -1,6 +1,6 @@
 # signature VALUED_FIELD
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **VALUED_FIELD**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **VALUED_FIELD**
 
 |  |  |
 | --- | --- |

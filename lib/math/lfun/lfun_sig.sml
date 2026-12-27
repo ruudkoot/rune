@@ -4,7 +4,7 @@
    quadratic forms, twists, symmetric powers, large-height evaluation, and
    reconstruction of modular forms from L-functions (`mffromlfun`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `lfuncreate`, `lfuninit`, `lfun`, `lfunan`,
    `lfunlambda`, `lfunhardy`, `lfunzeros`, `lfunorderzero`, `lfuncheckfeq`,

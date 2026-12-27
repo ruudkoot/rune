@@ -173,7 +173,7 @@ struct
   fun testOversizedTileBlobs () : bool =
     let
       val strictLim = L.strict
-      val bigTile = Word8Vector.tabulate (#maxInputBytes strictLim + 1, fn _ => 0w7)
+      val bigTile = Word8Vector.tabulate (IntInf.toInt (#maxInputBytes strictLim) + 1, fn _ => 0w7)
       val gpkgOk = GeoPackage.withMemory (fn gp0 =>
         let
           val gp = GeoPackage.fromDbWithLimits strictLim (GeoPackage.db gp0)

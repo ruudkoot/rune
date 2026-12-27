@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/chem\_reaction\_sig.sml](../../../../lib/chem/chem_reaction_sig.sml) |
 
@@ -21,16 +21,13 @@ structure ChemReaction :> CHEM_REACTION
 | --- | --- | --- |
 | [`ChemReaction`](../str/ChemReaction.md) | Chemical reactions, Reaction SMILES/SMIRKS parsing and execution, MDL RXN V2000/V3000 and RDfile codecs, and exact `Rational.t` stoichiometric equation balancing. | [lib/chem/chem\_reaction.sml](../../../../lib/chem/chem_reaction.sml) |
 
-Chemical reactions, Reaction SMILES/SMIRKS parsing and execution, MDL RXN
-V2000/V3000 and RDfile codecs, and exact [`Rational.t`](../../rational/sig/RATIONAL.md#type-t) stoichiometric
-equation balancing.
+Core chemical reactions, SMIRKS-template reaction execution, and exact
+[`Rational.t`](../../rational/sig/RATIONAL.md#type-t) stoichiometric equation balancing via [`RatMat`](../../math/linalg/str/RatMat.md).
 
 ## Contents
 
 [Types](#types) &middot;
 [Construction and accessors](#construction-and-accessors) &middot;
-[Reaction SMILES and SMIRKS](#reaction-smiles-and-smirks) &middot;
-[MDL RXN V2000, RXN V3000, and RDfile](#mdl-rxn-v2000-rxn-v3000-and-rdfile) &middot;
 [SMIRKS reaction execution](#smirks-reaction-execution) &middot;
 [Exact rational stoichiometry and reaction mass analysis](#exact-rational-stoichiometry-and-reaction-mass-analysis)
 
@@ -47,21 +44,27 @@ sig
     <a href="#fld-fromparts.props">props</a> : (string * string) list,
     <a href="#fld-fromparts.title">title</a> : string
   } -&gt; reaction
+  val <a href="#val-fromtemplates">fromTemplates</a> : {
+    <a href="#fld-fromtemplates.reactants">reactants</a> : ChemMol.t list,
+    <a href="#fld-fromtemplates.agents">agents</a> : ChemMol.t list,
+    <a href="#fld-fromtemplates.products">products</a> : ChemMol.t list,
+    <a href="#fld-fromtemplates.reactantsmarts">reactantSmarts</a> : string list option,
+    <a href="#fld-fromtemplates.agentsmarts">agentSmarts</a> : string list option,
+    <a href="#fld-fromtemplates.productsmarts">productSmarts</a> : string list option,
+    <a href="#fld-fromtemplates.props">props</a> : (string * string) list,
+    <a href="#fld-fromtemplates.title">title</a> : string
+  } -&gt; reaction
+  val <a href="#val-templatesmarts">templateSmarts</a> : reaction -&gt; {
+    <a href="#fld-templatesmarts.reactantsmarts">reactantSmarts</a> : string list option,
+    <a href="#fld-templatesmarts.agentsmarts">agentSmarts</a> : string list option,
+    <a href="#fld-templatesmarts.productsmarts">productSmarts</a> : string list option
+  }
+  val <a href="#val-templatemolfromsmarts">templateMolFromSmarts</a> : ChemLimits.limits -&gt; string -&gt; ChemMol.t
   val <a href="#val-reactants">reactants</a> : reaction -&gt; ChemMol.t list
   val <a href="#val-agents">agents</a> : reaction -&gt; ChemMol.t list
   val <a href="#val-products">products</a> : reaction -&gt; ChemMol.t list
   val <a href="#val-props">props</a> : reaction -&gt; (string * string) list
   val <a href="#val-title">title</a> : reaction -&gt; string
-  val <a href="#val-parsesmirks">parseSmirks</a> : string -&gt; reaction
-  val <a href="#val-parsesmirkswith">parseSmirksWith</a> : ChemLimits.limits -&gt; string -&gt; reaction
-  val <a href="#val-tosmirks">toSmirks</a> : reaction -&gt; string
-  val <a href="#val-parserxn">parseRxn</a> : string -&gt; reaction
-  val <a href="#val-parserxnwith">parseRxnWith</a> : ChemLimits.limits -&gt; string -&gt; reaction
-  val <a href="#val-torxnv2000">toRxnV2000</a> : reaction -&gt; string
-  val <a href="#val-torxnv3000">toRxnV3000</a> : reaction -&gt; string
-  val <a href="#val-parserdfile">parseRdfile</a> : string -&gt; reaction list
-  val <a href="#val-parserdfilewith">parseRdfileWith</a> : ChemLimits.limits -&gt; string -&gt; reaction list
-  val <a href="#val-tordfile">toRdfile</a> : reaction list -&gt; string
   val <a href="#val-runreactants">runReactants</a> : {<a href="#fld-runreactants.limits">limits</a> : ChemLimits.limits, <a href="#fld-runreactants.maxproducts">maxProducts</a> : int}
                      -&gt; reaction -&gt; ChemMol.t list -&gt; ChemMol.t list list
   val <a href="#val-balanceequation">balanceEquation</a> : {
@@ -126,6 +129,68 @@ val fromParts : {
 | <a name="fld-fromparts.props"></a>`props` | `(string * string) list` |  |
 | <a name="fld-fromparts.title"></a>`title` | `string` |  |
 
+### <a name="val-fromtemplates"></a>`fromTemplates`
+
+```sml
+val fromTemplates : {
+  reactants : ChemMol.t list,
+  agents : ChemMol.t list,
+  products : ChemMol.t list,
+  reactantSmarts : string list option,
+  agentSmarts : string list option,
+  productSmarts : string list option,
+  props : (string * string) list,
+  title : string
+} -> reaction
+```
+
+`fromTemplates cfg` constructs a [`reaction`](#type-reaction) carrying optional SMARTS template strings alongside component molecules.
+
+**Example** `title (fromTemplates {reactants = [], agents = [], products = [], reactantSmarts = NONE, agentSmarts = NONE, productSmarts = NONE, props = [], title = "t1"}) = "t1"`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fromtemplates.reactants"></a>`reactants` | `ChemMol.t list` |  |
+| <a name="fld-fromtemplates.agents"></a>`agents` | `ChemMol.t list` |  |
+| <a name="fld-fromtemplates.products"></a>`products` | `ChemMol.t list` |  |
+| <a name="fld-fromtemplates.reactantsmarts"></a>`reactantSmarts` | `string list option` |  |
+| <a name="fld-fromtemplates.agentsmarts"></a>`agentSmarts` | `string list option` |  |
+| <a name="fld-fromtemplates.productsmarts"></a>`productSmarts` | `string list option` |  |
+| <a name="fld-fromtemplates.props"></a>`props` | `(string * string) list` |  |
+| <a name="fld-fromtemplates.title"></a>`title` | `string` |  |
+
+### <a name="val-templatesmarts"></a>`templateSmarts`
+
+```sml
+val templateSmarts : reaction -> {
+  reactantSmarts : string list option,
+  agentSmarts : string list option,
+  productSmarts : string list option
+}
+```
+
+`templateSmarts rxn` returns the optional SMARTS template string lists stored on `rxn`.
+
+**Example** `#reactantSmarts (templateSmarts (fromParts {reactants = [], agents = [], products = [], props = [], title = ""})) = NONE`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-templatesmarts.reactantsmarts"></a>`reactantSmarts` | `string list option` |  |
+| <a name="fld-templatesmarts.agentsmarts"></a>`agentSmarts` | `string list option` |  |
+| <a name="fld-templatesmarts.productsmarts"></a>`productSmarts` | `string list option` |  |
+
+### <a name="val-templatemolfromsmarts"></a>`templateMolFromSmarts`
+
+```sml
+val templateMolFromSmarts : ChemLimits.limits -> string -> ChemMol.t
+```
+
+`templateMolFromSmarts lim s` parses a single reaction SMARTS component `s` into its skeleton [`ChemMol.t`](../sig/CHEM_MOL.md#type-t).
+
+**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax errors or exceeded `lim`.
+
+**Example** `ChemMol.atomCount (templateMolFromSmarts ChemLimits.defaults "[C:1](=[O:2])[OH]") = 3`
+
 ### <a name="val-reactants"></a>`reactants`
 
 ```sml
@@ -134,7 +199,7 @@ val reactants : reaction -> ChemMol.t list
 
 `reactants rxn` returns the reactant molecules or template representations of `rxn`.
 
-**Example** `List.length (reactants (parseSmirks "CC.O>>CCO")) = 2`
+**Example** `List.length (reactants (fromParts {reactants = [ChemMol.empty], agents = [], products = [], props = [], title = ""})) = 1`
 
 ### <a name="val-agents"></a>`agents`
 
@@ -144,7 +209,7 @@ val agents : reaction -> ChemMol.t list
 
 `agents rxn` returns the spectator/catalyst/solvent agent molecules of `rxn`.
 
-**Example** `List.length (agents (parseSmirks "CC=O>[NaBH4]>CCO")) = 1`
+**Example** `List.length (agents (fromParts {reactants = [], agents = [ChemMol.empty], products = [], props = [], title = ""})) = 1`
 
 ### <a name="val-products"></a>`products`
 
@@ -154,7 +219,7 @@ val products : reaction -> ChemMol.t list
 
 `products rxn` returns the product molecules or template representations of `rxn`.
 
-**Example** `List.length (products (parseSmirks "C.O>>CO")) = 1`
+**Example** `List.length (products (fromParts {reactants = [], agents = [], products = [ChemMol.empty], props = [], title = ""})) = 1`
 
 ### <a name="val-props"></a>`props`
 
@@ -172,127 +237,7 @@ val title : reaction -> string
 
 `title rxn` returns the reaction title string (`""` if unset).
 
-**Example** `title (parseSmirks "C>O>CO rxnA") = "rxnA"`
-
-## Reaction SMILES and SMIRKS
-
-### <a name="val-parsesmirks"></a>`parseSmirks`
-
-```sml
-val parseSmirks : string -> reaction
-```
-
-`parseSmirks s` parses a Reaction SMILES or SMIRKS string `reactants > agents > products` using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-Supports `.`\-separated components, atom maps `[:n]`, SMARTS primitives, and optional `|...|` CXSMILES suffixes.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax, reaction-arrow, or limit errors.
-
-**Example** `List.length (reactants (parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]")) = 2`
-
-### <a name="val-parsesmirkswith"></a>`parseSmirksWith`
-
-```sml
-val parseSmirksWith : ChemLimits.limits -> string -> reaction
-```
-
-`parseSmirksWith lim s` parses a Reaction SMILES or SMIRKS string enforcing resource limits `lim`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax, reaction-arrow, or exceeded `lim`.
-
-**Example** `List.length (products (parseSmirksWith ChemLimits.strict "C.O>>CO")) = 1`
-
-### <a name="val-tosmirks"></a>`toSmirks`
-
-```sml
-val toSmirks : reaction -> string
-```
-
-`toSmirks rxn` formats `rxn` as a Reaction SMILES/SMIRKS string `reactants>agents>products`.
-
-**Example** `String.isSubstring ">>" (toSmirks (parseSmirks "C.O>>CO"))`
-
-## MDL RXN V2000, RXN V3000, and RDfile
-
-### <a name="val-parserxn"></a>`parseRxn`
-
-```sml
-val parseRxn : string -> reaction
-```
-
-`parseRxn s` parses an MDL RXN V2000 or V3000 reaction block using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed headers, counts, CTAB blocks, or exceeded limits.
-
-**Example** `List.length (reactants (parseRxn (toRxnV2000 (parseSmirks "CC.O>>CCO")))) = 2`
-
-### <a name="val-parserxnwith"></a>`parseRxnWith`
-
-```sml
-val parseRxnWith : ChemLimits.limits -> string -> reaction
-```
-
-`parseRxnWith lim s` parses an MDL RXN V2000 or V3000 reaction block enforcing limits `lim`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed records or exceeded `lim`.
-
-**Example** `List.length (products (parseRxnWith ChemLimits.strict (toRxnV3000 (parseSmirks "C>O>CO")))) = 1`
-
-### <a name="val-torxnv2000"></a>`toRxnV2000`
-
-```sml
-val toRxnV2000 : reaction -> string
-```
-
-`toRxnV2000 rxn` formats `rxn` as an MDL RXN V2000 string delegating molecules to [`ChemMolFile.toMolV2000`](../sig/CHEM_MOLFILE.md#val-tomolv2000).
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if any molecule exceeds 999 atoms or 999 bonds.
-
-**Example** `String.isPrefix "$RXN\n" (toRxnV2000 (parseSmirks "C>>C"))`
-
-### <a name="val-torxnv3000"></a>`toRxnV3000`
-
-```sml
-val toRxnV3000 : reaction -> string
-```
-
-`toRxnV3000 rxn` formats `rxn` as an MDL RXN V3000 string delegating CTABs to [`ChemMolFile.toMolV3000`](../sig/CHEM_MOLFILE.md#val-tomolv3000).
-
-**Example** `String.isPrefix "$RXN V3000\n" (toRxnV3000 (parseSmirks "C>>C"))`
-
-### <a name="val-parserdfile"></a>`parseRdfile`
-
-```sml
-val parseRdfile : string -> reaction list
-```
-
-`parseRdfile s` parses all reactions and `$DTYPE`/`$DATUM` properties from an MDL RDfile using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed RDfile headers, reaction blocks, or exceeded limits.
-
-**Example** `List.length (parseRdfile (toRdfile [parseSmirks "C.O>>CO"])) = 1`
-
-### <a name="val-parserdfilewith"></a>`parseRdfileWith`
-
-```sml
-val parseRdfileWith : ChemLimits.limits -> string -> reaction list
-```
-
-`parseRdfileWith lim s` parses all reactions from an MDL RDfile enforcing limits `lim`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed RDfile records or exceeded `lim`.
-
-**Example** `List.null (parseRdfileWith ChemLimits.strict "$RDFILE 1\n$DATM 2026-12-21\n")`
-
-### <a name="val-tordfile"></a>`toRdfile`
-
-```sml
-val toRdfile : reaction list -> string
-```
-
-`toRdfile rxns` formats a list of reactions and their [`props`](#val-props) as an MDL RDfile string.
-
-**Example** `String.isPrefix "$RDFILE 1\n" (toRdfile [])`
+**Example** `title (fromParts {reactants = [], agents = [], products = [], props = [], title = "rxnA"}) = "rxnA"`
 
 ## SMIRKS reaction execution
 
@@ -312,7 +257,7 @@ sanitizes each product molecule.
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Reaction` on empty templates, reactant count mismatches, or negative `maxProducts`,
 or with `LimitExceeded` / `Valence` / `Aromaticity` if limits or sanitization fail.
 
-**Example** `List.length (runReactants {limits = ChemLimits.defaults, maxProducts = 16} (parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]") [ChemSmiles.parse "CC(=O)O", ChemSmiles.parse "CN"]) = 1`
+**Example** `let val rxn = fromTemplates {reactants = [templateMolFromSmarts ChemLimits.defaults "[C:1]=[O:2]"], agents = [], products = [templateMolFromSmarts ChemLimits.defaults "[C:1]-[O:2]"], reactantSmarts = SOME ["[C:1]=[O:2]"], agentSmarts = NONE, productSmarts = SOME ["[C:1]-[O:2]"], props = [], title = ""} val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val _ = ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Double, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) in List.length (runReactants {limits = ChemLimits.defaults, maxProducts = 4} rxn [ChemMol.Builder.freeze b]) = 1 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -335,10 +280,10 @@ val balanceEquation : {
 }
 ```
 
-`balanceEquation {reactants, products, reactantCharges, productCharges}` solves exact stoichiometric coefficients over [`Rational.t`](../../rational/sig/RATIONAL.md#type-t).
+`balanceEquation {reactants, products, reactantCharges, productCharges}` solves exact stoichiometric coefficients over [`Rational.t`](../../rational/sig/RATIONAL.md#type-t) via [`RatMat.ker`](../../math/linalg/sig/RAT_MAT.md#val-ker).
 
-Builds the `(E + 1) x (R + P)` element and charge conservation matrix, computes exact RREF and nullspace
-basis, and clears denominators via [`IntInf`](../../basis/str/IntInf.md) LCM/GCD to coprime positive integers.
+Builds the `(E + 1) x (R + P)` element and charge conservation matrix, computes exact nullspace
+basis via [`RatMat.ker`](../../math/linalg/sig/RAT_MAT.md#val-ker), and clears denominators via [`RatMat.clearDenom`](../../math/linalg/sig/RAT_MAT.md#val-cleardenom) and [`IntInf`](../../basis/str/IntInf.md) GCD to coprime positive integers.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Reaction` on empty sides, length mismatches, impossible equations, or `nullity <> 1`.
 
@@ -365,7 +310,7 @@ val reactionMassSummary : reaction -> {
 
 `reactionMassSummary rxn` computes aggregate reactant and product formulas, monoisotopic exact masses (Da), and percentage atom economy.
 
-**Example** `Real.abs (#atomEconomy (reactionMassSummary (parseSmirks "C=C.O>>CCO")) - 100.0) < 1.0e~6`
+**Example** `let val mk = fn fs => let val b = ChemMol.Builder.new () val _ = List.app (fn z => ignore (ChemMol.Builder.addAtom (b, {atomicNum = z, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}))) fs in ChemMol.Builder.freeze b end val rxn = fromParts {reactants = [mk [6], mk [8]], agents = [], products = [mk [6, 8]], props = [], title = ""} in Real.abs (#atomEconomy (reactionMassSummary rxn) - 100.0) < 1.0e~6 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -400,7 +345,7 @@ val limitingReagent : {
 
 ## See also
 
-[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_SMILES`](../sig/CHEM_SMILES.md), [`CHEM_SMARTS`](../sig/CHEM_SMARTS.md), [`CHEM_MOLFILE`](../sig/CHEM_MOLFILE.md), `Rational`
+[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_SMARTS`](../sig/CHEM_SMARTS.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), `Rational`, `RatMat`
 
 ---
 

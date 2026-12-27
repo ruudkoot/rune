@@ -852,4 +852,467 @@ struct
       in
         loop (1, ComplexBall.zero)
       end
+
+  (* ---- Rational continued fractions ---- *)
+
+  fun contFracRat (r : Rational.t) : IntInf.int list =
+    let
+      fun go (cur, acc) =
+        let
+          val a = Rational.floor cur
+          val rem = Rational.- (cur, Rational.fromIntInf a)
+        in
+          if Rational.isZero rem then List.rev (a :: acc)
+          else go (Rational.inv rem, a :: acc)
+        end
+    in
+      go (r, [])
+    end
+
+  fun contFracPnqn (terms : IntInf.int list, keepAll : bool) : (IntInf.int * IntInf.int) list =
+    case terms of
+      [] => []
+    | a0 :: rest =>
+        let
+          fun go ([], _, _, pCur, qCur, acc) =
+                if keepAll then List.rev acc else [(pCur, qCur)]
+            | go (a :: rs, pPrev, qPrev, pCur, qCur, acc) =
+                let
+                  val pNext = IntInf.+ (IntInf.* (a, pCur), pPrev)
+                  val qNext = IntInf.+ (IntInf.* (a, qCur), qPrev)
+                in
+                  go (rs, pCur, qCur, pNext, qNext, (pNext, qNext) :: acc)
+                end
+        in
+          go (rest, oneI, zeroI, a0, oneI, [(a0, oneI)])
+        end
+
+  (* ---- Shared exact integer LLL core (Cohen Algorithm 2.6.7 + 2.6.8 MLLL) ---- *)
+
+  local
+    fun checkDelta (oper : string, delta : Rational.t) : IntInf.int * IntInf.int =
+      let
+        val q14 = Rational.make (oneI, fourI)
+      in
+        if Rational.<= (delta, q14) orelse Rational.> (delta, Rational.one) then
+          MathError.raiseError (MathError.Domain, oper, "delta must satisfy 1/4 < delta <= 1")
+        else
+          (Rational.num delta, Rational.den delta)
+      end
+
+    fun roundDivNearest (num : IntInf.int, den : IntInf.int) : IntInf.int =
+      let
+        val twoNum = IntInf.* (twoI, num)
+        val shifted =
+          if IntInf.>= (num, zeroI) then IntInf.+ (twoNum, den)
+          else IntInf.- (twoNum, den)
+        val twoDen = IntInf.* (twoI, den)
+      in
+        IntInf.quot (shifted, twoDen)
+      end
+
+    fun lllGramImpl (oper : string, delta : Rational.t, gram : IntInf.int array array) : {
+      u : IntInf.int array array,
+      d : IntInf.int array,
+      lam : IntInf.int array array,
+      zeroCount : int
+    } =
+      let
+        val (aLov, bLov) = checkDelta (oper, delta)
+        val n = Array.length gram
+        fun checkSquare i =
+          if i >= n then ()
+          else if Array.length (Array.sub (gram, i)) <> n then
+            MathError.raiseError (MathError.DimensionMismatch, oper, "gram matrix must be square")
+          else checkSquare (i + 1)
+        val () = checkSquare 0
+        fun checkSym (i, j) =
+          if i >= n then ()
+          else if j >= n then checkSym (i + 1, i + 2)
+          else if Array.sub (Array.sub (gram, i), j) <> Array.sub (Array.sub (gram, j), i) then
+            MathError.raiseError (MathError.Domain, oper, "gram matrix must be symmetric")
+          else checkSym (i, j + 1)
+        val () = checkSym (0, 1)
+      in
+        if n = 0 then
+          {u = Array.fromList [],
+           d = Array.fromList [oneI],
+           lam = Array.fromList [],
+           zeroCount = 0}
+        else
+          let
+            val g = Array.tabulate (n, fn i =>
+              Array.tabulate (n, fn j => Array.sub (Array.sub (gram, i), j)))
+            val u = Array.tabulate (n, fn i =>
+              Array.tabulate (n, fn j => if i = j then oneI else zeroI))
+            val d = Array.array (n + 1, oneI)
+            val lam = Array.tabulate (n, fn _ => Array.array (n, zeroI))
+            val z = ref 0
+            val kmax = ref ~1
+
+            fun gSub (i, j) = Array.sub (Array.sub (g, i), j)
+            fun gSet (i, j, x) = Array.update (Array.sub (g, i), j, x)
+            fun uSub (i, j) = Array.sub (Array.sub (u, i), j)
+            fun uSet (i, j, x) = Array.update (Array.sub (u, i), j, x)
+
+            fun checkRowAllZero k =
+              let
+                fun go j =
+                  if j >= n then ()
+                  else if gSub (k, j) <> zeroI then
+                    MathError.raiseError (MathError.Domain, oper, "gram matrix is not positive semidefinite")
+                  else go (j + 1)
+              in
+                go 0
+              end
+
+            fun reduceCol (k, l, q) =
+              if q = zeroI then ()
+              else
+                let
+                  fun updU i =
+                    if i >= n then ()
+                    else (uSet (i, k, IntInf.- (uSub (i, k), IntInf.* (q, uSub (i, l)))); updU (i + 1))
+                  val gkk = gSub (k, k)
+                  val gkl = gSub (k, l)
+                  val gll = gSub (l, l)
+                  val newGkk =
+                    IntInf.+ (IntInf.- (gkk, IntInf.* (twoI, IntInf.* (q, gkl))),
+                              IntInf.* (IntInf.* (q, q), gll))
+                  fun updG j =
+                    if j >= n then ()
+                    else if j = k then updG (j + 1)
+                    else
+                      let
+                        val v = IntInf.- (gSub (k, j), IntInf.* (q, gSub (l, j)))
+                      in
+                        gSet (k, j, v);
+                        gSet (j, k, v);
+                        updG (j + 1)
+                      end
+                in
+                  updU 0;
+                  updG 0;
+                  gSet (k, k, newGkk)
+                end
+
+            fun swapCols (k, l) =
+              if k = l then ()
+              else
+                let
+                  fun swU i =
+                    if i >= n then ()
+                    else
+                      let val t = uSub (i, k) in
+                        uSet (i, k, uSub (i, l));
+                        uSet (i, l, t);
+                        swU (i + 1)
+                      end
+                  fun swRow i =
+                    if i >= n then ()
+                    else
+                      let val t = gSub (k, i) in
+                        gSet (k, i, gSub (l, i));
+                        gSet (l, i, t);
+                        swRow (i + 1)
+                      end
+                  fun swCol i =
+                    if i >= n then ()
+                    else
+                      let val t = gSub (i, k) in
+                        gSet (i, k, gSub (i, l));
+                        gSet (i, l, t);
+                        swCol (i + 1)
+                      end
+                in
+                  swU 0;
+                  swRow 0;
+                  swCol 0
+                end
+
+            fun moveZeroToFront k =
+              let
+                val z0 = !z
+                val km = !kmax
+                fun step j =
+                  if j <= z0 then ()
+                  else (swapCols (j, j - 1); step (j - 1))
+                fun shiftD j =
+                  if j <= z0 then ()
+                  else (Array.update (d, j + 1, Array.sub (d, j)); shiftD (j - 1))
+                fun shiftLam i =
+                  if i <= z0 + 1 then ()
+                  else
+                    let
+                      val rowDst = Array.sub (lam, i)
+                      val rowSrc = Array.sub (lam, i - 1)
+                      fun cp j =
+                        if j <= z0 then ()
+                        else (Array.update (rowDst, j, Array.sub (rowSrc, j - 1)); cp (j - 1))
+                    in
+                      cp (i - 1);
+                      shiftLam (i - 1)
+                    end
+              in
+                step k;
+                shiftD (km + 1);
+                Array.update (d, z0 + 1, oneI);
+                shiftLam (km + 1);
+                z := z0 + 1;
+                kmax := km + 1
+              end
+
+            fun redi (kIdx, l) =
+              let
+                val lamK = Array.sub (lam, kIdx)
+                val lamKL = Array.sub (lamK, l)
+                val dLp1 = Array.sub (d, l + 1)
+              in
+                if IntInf.> (IntInf.* (twoI, IntInf.abs lamKL), dLp1) then
+                  let
+                    val q = roundDivNearest (lamKL, dLp1)
+                    val lamL = Array.sub (lam, l)
+                    fun updLam i =
+                      if i >= l then ()
+                      else
+                        (Array.update (lamK, i, IntInf.- (Array.sub (lamK, i), IntInf.* (q, Array.sub (lamL, i))));
+                         updLam (i + 1))
+                  in
+                    reduceCol (kIdx, l, q);
+                    Array.update (lamK, l, IntInf.- (lamKL, IntInf.* (q, dLp1)));
+                    updLam (!z)
+                  end
+                else ()
+              end
+
+            fun swapi kIdx =
+              let
+                val () = swapCols (kIdx, kIdx - 1)
+                val lamK = Array.sub (lam, kIdx)
+                val lamKm1 = Array.sub (lam, kIdx - 1)
+                fun swapPrev j =
+                  if j >= kIdx - 1 then ()
+                  else
+                    let val t = Array.sub (lamK, j) in
+                      Array.update (lamK, j, Array.sub (lamKm1, j));
+                      Array.update (lamKm1, j, t);
+                      swapPrev (j + 1)
+                    end
+                val () = swapPrev (!z)
+                val lamVal = Array.sub (lamK, kIdx - 1)
+                val dKm1 = Array.sub (d, kIdx - 1)
+                val dK = Array.sub (d, kIdx)
+                val dKp1 = Array.sub (d, kIdx + 1)
+                val newDK = IntInf.quot (IntInf.+ (IntInf.* (dKp1, dKm1), IntInf.* (lamVal, lamVal)), dK)
+                val km = !kmax
+                fun updRest i =
+                  if i > km then ()
+                  else
+                    let
+                      val lamI = Array.sub (lam, i)
+                      val t = Array.sub (lamI, kIdx)
+                      val likm1 = Array.sub (lamI, kIdx - 1)
+                      val newLikm1 = IntInf.quot (IntInf.+ (IntInf.* (lamVal, likm1), IntInf.* (dKm1, t)), dK)
+                      val newLik = IntInf.quot (IntInf.- (IntInf.* (dKp1, likm1), IntInf.* (lamVal, t)), dK)
+                    in
+                      Array.update (lamI, kIdx - 1, newLikm1);
+                      Array.update (lamI, kIdx, newLik);
+                      updRest (i + 1)
+                    end
+              in
+                updRest (kIdx + 1);
+                Array.update (d, kIdx, newDK)
+              end
+
+            fun computeGS kIdx =
+              let
+                val z0 = !z
+                val lamK = Array.sub (lam, kIdx)
+                fun loopJ j =
+                  if j > kIdx then ()
+                  else
+                    let
+                      val lamJ = Array.sub (lam, j)
+                      fun inner (l, acc) =
+                        if l >= j then acc
+                        else
+                          let
+                            val num = IntInf.- (IntInf.* (Array.sub (d, l + 1), acc),
+                                                IntInf.* (Array.sub (lamK, l), Array.sub (lamJ, l)))
+                          in
+                            inner (l + 1, IntInf.quot (num, Array.sub (d, l)))
+                          end
+                      val uFinal = inner (z0, gSub (kIdx, j))
+                    in
+                      if j < kIdx then Array.update (lamK, j, uFinal)
+                      else Array.update (d, kIdx + 1, uFinal);
+                      loopJ (j + 1)
+                    end
+              in
+                loopJ z0
+              end
+
+            fun mainLoop kIdx =
+              if kIdx >= n then ()
+              else if kIdx > !kmax then
+                let
+                  val gkk = gSub (kIdx, kIdx)
+                in
+                  if IntInf.< (gkk, zeroI) then
+                    MathError.raiseError (MathError.Domain, oper, "gram matrix is not positive semidefinite")
+                  else if gkk = zeroI then
+                    (checkRowAllZero kIdx;
+                     moveZeroToFront kIdx;
+                     mainLoop (kIdx + 1))
+                  else
+                    let
+                      val () = computeGS kIdx
+                      val dKp1 = Array.sub (d, kIdx + 1)
+                    in
+                      if IntInf.< (dKp1, zeroI) then
+                        MathError.raiseError (MathError.Domain, oper, "gram matrix is not positive semidefinite")
+                      else if IntInf.> (dKp1, zeroI) then
+                        (kmax := kIdx;
+                         mainLoop kIdx)
+                      else
+                        let
+                          val z0 = !z
+                          fun redAll l =
+                            if l < z0 then ()
+                            else (redi (kIdx, l); redAll (l - 1))
+                          val () = redAll (kIdx - 1)
+                          val gkk2 = gSub (kIdx, kIdx)
+                        in
+                          if IntInf.< (gkk2, zeroI) then
+                            MathError.raiseError (MathError.Domain, oper, "gram matrix is not positive semidefinite")
+                          else if gkk2 = zeroI then
+                            (checkRowAllZero kIdx;
+                             moveZeroToFront kIdx;
+                             mainLoop (kIdx + 1))
+                          else
+                            let
+                              val lamK = Array.sub (lam, kIdx)
+                              val lamVal = Array.sub (lamK, kIdx - 1)
+                              val dK = Array.sub (d, kIdx)
+                              val () = swapCols (kIdx, kIdx - 1)
+                            in
+                              if lamVal = zeroI then
+                                (kmax := kIdx - 2;
+                                 Array.update (d, kIdx, oneI);
+                                 mainLoop (kIdx - 1))
+                              else
+                                let
+                                  val lamKm1 = Array.sub (lam, kIdx - 1)
+                                  fun cpJ j =
+                                    if j >= kIdx - 1 then ()
+                                    else (Array.update (lamKm1, j, Array.sub (lamK, j)); cpJ (j + 1))
+                                  val newDK = IntInf.quot (IntInf.* (lamVal, lamVal), dK)
+                                in
+                                  cpJ z0;
+                                  Array.update (d, kIdx, newDK);
+                                  kmax := kIdx - 1;
+                                  mainLoop (Int.max (z0 + 1, kIdx - 1))
+                                end
+                            end
+                        end
+                    end
+                end
+              else if kIdx <= !z then
+                mainLoop (!z + 1)
+              else
+                let
+                  val () = redi (kIdx, kIdx - 1)
+                  val lamVal = Array.sub (Array.sub (lam, kIdx), kIdx - 1)
+                  val lhs =
+                    IntInf.* (bLov,
+                      IntInf.+ (IntInf.* (Array.sub (d, kIdx + 1), Array.sub (d, kIdx - 1)),
+                                IntInf.* (lamVal, lamVal)))
+                  val rhs = IntInf.* (aLov, IntInf.* (Array.sub (d, kIdx), Array.sub (d, kIdx)))
+                in
+                  if IntInf.< (lhs, rhs) then
+                    (swapi kIdx;
+                     mainLoop (Int.max (!z + 1, kIdx - 1)))
+                  else
+                    let
+                      val z0 = !z
+                      fun redRest l =
+                        if l < z0 then ()
+                        else (redi (kIdx, l); redRest (l - 1))
+                    in
+                      redRest (kIdx - 2);
+                      mainLoop (kIdx + 1)
+                    end
+                end
+
+            val () = mainLoop 0
+          in
+            {u = u, d = d, lam = lam, zeroCount = !z}
+          end
+      end
+  in
+    fun lllGramCore {delta : Rational.t} (gram : IntInf.int array array) =
+      lllGramImpl ("ArithFn.lllGramCore", delta, gram)
+
+    fun integralLll {delta : Rational.t} (rows : IntInf.int list list)
+        : IntInf.int array array * IntInf.int array =
+      let
+        val _ = checkDelta ("ArithFn.integralLll", delta)
+        val m = List.length rows
+      in
+        if m = 0 then (Array.fromList [], Array.fromList [oneI])
+        else
+          let
+            val bIn = Array.fromList (List.map Array.fromList rows)
+            val ncols = Array.length (Array.sub (bIn, 0))
+            fun checkLen i =
+              if i >= m then ()
+              else if Array.length (Array.sub (bIn, i)) <> ncols then
+                MathError.raiseError
+                  (MathError.DimensionMismatch, "ArithFn.integralLll",
+                   "rows must have equal length")
+              else checkLen (i + 1)
+            val () = checkLen 1
+            fun dotRows (i, j) =
+              let
+                val ri = Array.sub (bIn, i)
+                val rj = Array.sub (bIn, j)
+                fun loop (c, acc) =
+                  if c >= ncols then acc
+                  else loop (c + 1, IntInf.+ (acc, IntInf.* (Array.sub (ri, c), Array.sub (rj, c))))
+              in
+                loop (0, zeroI)
+              end
+            val gram = Array.tabulate (m, fn _ => Array.array (m, zeroI))
+            fun fillGram (i, j) =
+              if i >= m then ()
+              else if j >= m then fillGram (i + 1, i + 1)
+              else
+                let
+                  val v = dotRows (i, j)
+                in
+                  Array.update (Array.sub (gram, i), j, v);
+                  Array.update (Array.sub (gram, j), i, v);
+                  fillGram (i, j + 1)
+                end
+            val () = fillGram (0, 0)
+            val {u, d, ...} = lllGramImpl ("ArithFn.integralLll", delta, gram)
+            val bOut =
+              Array.tabulate (m, fn i =>
+                Array.tabulate (ncols, fn c =>
+                  let
+                    fun sumR (r, acc) =
+                      if r >= m then acc
+                      else
+                        sumR (r + 1,
+                              IntInf.+ (acc,
+                                        IntInf.* (Array.sub (Array.sub (u, r), i),
+                                                  Array.sub (Array.sub (bIn, r), c))))
+                  in
+                    sumR (0, zeroI)
+                  end))
+          in
+            (bOut, d)
+          end
+      end
+  end
 end

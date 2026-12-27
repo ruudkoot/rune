@@ -107,7 +107,9 @@ struct
 
   (* ---- Validation Helpers ---- *)
 
-  fun failExn (whereName, msg) = Money.FinanceError (whereName ^ ": " ^ msg)
+  fun failExn (whereName, msg) =
+    let val full = whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidContract, full), message = full} end
 
   fun checkNonEmpty (whereName, fieldName, s) =
     ignore (FinanceUtil.checkNonEmpty failExn (whereName, fieldName, s))
@@ -123,7 +125,7 @@ struct
       NONE => ()
     | SOME td =>
         if CivilDate.compare (td, eff) = LESS then
-          raise Money.FinanceError (whereName ^ ": terminationDate precedes effectiveDate")
+          FinanceError.fail (FinanceError.InvalidDate, whereName ^ ": terminationDate precedes effectiveDate")
         else ()
 
   fun isDateActive (eff, termOpt, asOf) =
@@ -161,13 +163,15 @@ struct
       val _ = checkNonEmpty ("Legal.withMasterAgreement", "partyB", #partyB ma)
       val _ =
         if #partyA ma = #partyB ma then
-          raise Money.FinanceError ("Legal.withMasterAgreement: partyA and partyB must differ (" ^ #partyA ma ^ ")")
+          FinanceError.fail (FinanceError.InvalidContract,
+            "Legal.withMasterAgreement: partyA and partyB must differ (" ^ #partyA ma ^ ")")
         else ()
       val _ = checkDateWindow ("Legal.withMasterAgreement", #effectiveDate ma, #terminationDate ma)
       val _ =
         case smapFind (#masterAgreements b, #id ma) of
           SOME _ =>
-            raise Money.FinanceError ("Legal.withMasterAgreement: duplicate master agreement id: " ^ #id ma)
+            FinanceError.fail (FinanceError.InvalidContract,
+              "Legal.withMasterAgreement: duplicate master agreement id: " ^ #id ma)
         | NONE => ()
     in
       {
@@ -185,12 +189,14 @@ struct
       val _ =
         case smapFind (#masterAgreements b, #masterAgreementId annex) of
           NONE =>
-            raise Money.FinanceError ("Legal.withCsa: parent master agreement not found: " ^ #masterAgreementId annex)
+            FinanceError.fail (FinanceError.MissingMarketData,
+              "Legal.withCsa: parent master agreement not found: " ^ #masterAgreementId annex)
         | SOME _ => ()
       val _ =
         case smapFind (#csas b, #id annex) of
           SOME _ =>
-            raise Money.FinanceError ("Legal.withCsa: duplicate CSA id: " ^ #id annex)
+            FinanceError.fail (FinanceError.InvalidContract,
+              "Legal.withCsa: duplicate CSA id: " ^ #id annex)
         | NONE => ()
       val _ = checkNonNegReal ("Legal.withCsa", "thresholdCpty", #thresholdCpty annex)
       val _ = checkNonNegReal ("Legal.withCsa", "thresholdOwn", #thresholdOwn annex)
@@ -199,7 +205,8 @@ struct
       val _ = checkFinite ("Legal.withCsa", "independentAmount", #independentAmount annex)
       val _ =
         if #marginPeriodOfRiskDays annex < 0 then
-          raise Money.FinanceError "Legal.withCsa: marginPeriodOfRiskDays must be non-negative"
+          FinanceError.fail (FinanceError.InvalidContract,
+            "Legal.withCsa: marginPeriodOfRiskDays must be non-negative")
         else ()
       val _ = checkDateWindow ("Legal.withCsa", #effectiveDate annex, #terminationDate annex)
     in
@@ -213,17 +220,17 @@ struct
   fun party (b : book, pid : party_id) : party =
     case smapFind (#parties b, pid) of
       SOME p => p
-    | NONE => raise Money.FinanceError ("Legal.party: unknown party: " ^ pid)
+    | NONE => FinanceError.fail (FinanceError.MissingMarketData, "Legal.party: unknown party: " ^ pid)
 
   fun masterAgreement (b : book, maId : string) : master_agreement =
     case smapFind (#masterAgreements b, maId) of
       SOME ma => ma
-    | NONE => raise Money.FinanceError ("Legal.masterAgreement: unknown master agreement: " ^ maId)
+    | NONE => FinanceError.fail (FinanceError.MissingMarketData, "Legal.masterAgreement: unknown master agreement: " ^ maId)
 
   fun csa (b : book, csaId : string) : csa =
     case smapFind (#csas b, csaId) of
       SOME annex => annex
-    | NONE => raise Money.FinanceError ("Legal.csa: unknown CSA: " ^ csaId)
+    | NONE => FinanceError.fail (FinanceError.MissingMarketData, "Legal.csa: unknown CSA: " ^ csaId)
 
   fun isMasterActiveOn (ma : master_agreement, asOf : CivilDate.t) : bool =
     isDateActive (#effectiveDate ma, #terminationDate ma, asOf)
@@ -363,15 +370,18 @@ struct
           val _ =
             case smapFind (seen, tid) of
               SOME () =>
-                raise Money.FinanceError ("Legal.resolveNettingSets: duplicate tradeId: " ^ tid)
+                FinanceError.fail (FinanceError.InvalidContract,
+                  "Legal.resolveNettingSets: duplicate tradeId: " ^ tid)
             | NONE => ()
           val _ =
             if #ourParty tr <> ourParty then
-              raise Money.FinanceError ("Legal.resolveNettingSets: trade " ^ tid ^ " ourParty mismatch")
+              FinanceError.fail (FinanceError.InvalidContract,
+                "Legal.resolveNettingSets: trade " ^ tid ^ " ourParty mismatch")
             else ()
           val _ =
             if cpty = ourParty then
-              raise Money.FinanceError ("Legal.resolveNettingSets: trade " ^ tid ^ " counterparty equals ourParty")
+              FinanceError.fail (FinanceError.InvalidContract,
+                "Legal.resolveNettingSets: trade " ^ tid ^ " counterparty equals ourParty")
             else ()
           val _ = party (legalBook, cpty)
 
@@ -385,17 +395,19 @@ struct
                   val parentMa = masterAgreement (legalBook, #masterAgreementId annex)
                   val _ =
                     if not (connectsParties (parentMa, ourParty, cpty)) then
-                      raise Money.FinanceError ("Legal.resolveNettingSets: CSA " ^ cid
-                                                ^ " does not belong to parties (" ^ ourParty ^ ", " ^ cpty ^ ")")
+                      FinanceError.fail (FinanceError.InvalidContract,
+                        "Legal.resolveNettingSets: CSA " ^ cid
+                        ^ " does not belong to parties (" ^ ourParty ^ ", " ^ cpty ^ ")")
                     else ()
                   val _ =
                     case #masterAgreementId tr of
                       NONE => ()
                     | SOME mid =>
                         if #masterAgreementId annex <> mid then
-                          raise Money.FinanceError ("Legal.resolveNettingSets: CSA " ^ cid
-                                                    ^ " belongs to MA " ^ #masterAgreementId annex
-                                                    ^ ", not " ^ mid)
+                          FinanceError.fail (FinanceError.InvalidContract,
+                            "Legal.resolveNettingSets: CSA " ^ cid
+                            ^ " belongs to MA " ^ #masterAgreementId annex
+                            ^ ", not " ^ mid)
                         else ()
                 in
                   SOME annex
@@ -409,8 +421,9 @@ struct
                   val ma = masterAgreement (legalBook, mid)
                   val _ =
                     if not (connectsParties (ma, ourParty, cpty)) then
-                      raise Money.FinanceError ("Legal.resolveNettingSets: MA " ^ mid
-                                                ^ " does not connect (" ^ ourParty ^ ", " ^ cpty ^ ")")
+                      FinanceError.fail (FinanceError.InvalidContract,
+                        "Legal.resolveNettingSets: MA " ^ mid
+                        ^ " does not connect (" ^ ourParty ^ ", " ^ cpty ^ ")")
                     else ()
                 in
                   if isMasterActiveOn (ma, asOf)
@@ -445,9 +458,10 @@ struct
                   case explicitCsaOpt of
                     SOME annex =>
                       if #masterAgreementId annex <> #id ma then
-                        raise Money.FinanceError ("Legal.resolveNettingSets: CSA " ^ #id annex
-                                                  ^ " belongs to MA " ^ #masterAgreementId annex
-                                                  ^ ", not resolved MA " ^ #id ma)
+                        FinanceError.fail (FinanceError.InvalidContract,
+                          "Legal.resolveNettingSets: CSA " ^ #id annex
+                          ^ " belongs to MA " ^ #masterAgreementId annex
+                          ^ ", not resolved MA " ^ #id ma)
                       else if isCsaActiveOn (annex, asOf)
                               andalso productEligible (#eligibleProducts annex, #productClass tr)
                       then ("CSA:" ^ #id annex, SOME annex)

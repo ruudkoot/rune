@@ -1,12 +1,12 @@
 # structure SpeechTts
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechTts**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechTts**
 
 |  |  |
 | --- | --- |
 | Signature | [`SPEECH_TTS`](../sig/SPEECH_TTS.md) |
 | Status | required |
-| Members | 13 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/nlp/speech/speech\_tts.sml](../../../../lib/nlp/speech/speech_tts.sml) |
 
@@ -29,9 +29,11 @@ What each means is on [`SPEECH_TTS`](../sig/SPEECH_TTS.md); the types are this s
 | type | [`diphone_unit`](../sig/SPEECH_TTS.md#type-diphone_unit) | `{audio : Audio.t, boundaryFrame : int, epochFrames : int vector, leftIpa : string, rightIpa : string}` |
 | type | [`tts_backend`](../sig/SPEECH_TTS.md#type-tts_backend) | `{name : string, synthesize : voice_params -> string -> Audio.t option}` |
 | type | [`voice_params`](../sig/SPEECH_TTS.md#type-voice_params) | `{basePitchHz : real, breathiness : real, pitchRange : real, roughness : real, sampleRate : int, speakingRate : real}` |
+| val | [`currentBackend`](../sig/SPEECH_TTS.md#val-currentbackend) | `unit -> tts_backend` |
 | val | [`defaultDiphoneBank`](../sig/SPEECH_TTS.md#val-defaultdiphonebank) | `unit -> diphone_bank` |
 | val | [`defaultVoice`](../sig/SPEECH_TTS.md#val-defaultvoice) | `voice_params` |
 | val | [`makeDiphoneBank`](../sig/SPEECH_TTS.md#val-makediphonebank) | `diphone_unit list -> diphone_bank` |
+| val | [`pureBackend`](../sig/SPEECH_TTS.md#val-purebackend) | `tts_backend` |
 | val | [`registerBackend`](../sig/SPEECH_TTS.md#val-registerbackend) | `tts_backend -> unit` |
 | val | [`synthesizeKlattPhonemes`](../sig/SPEECH_TTS.md#val-synthesizeklattphonemes) | `voice_params -> {arpa : string option, features : {consonantal : bool, continuant : bool, height : SpeechPhoneme.height, manner : SpeechPhoneme.manner, nasal : bool, place : SpeechPhoneme.place, rounded : bool, sonorant : bool, strident : bool, syllabic : bool, tense : bool, voiced : bool}, ipa : string, stress : SpeechPhoneme.stress, xsampa : string} list -> Audio.t` |
 | val | [`synthesizePsolaDiphones`](../sig/SPEECH_TTS.md#val-synthesizepsoladiphones) | `diphone_bank -> voice_params -> {arpa : string option, features : {consonantal : bool, continuant : bool, height : SpeechPhoneme.height, manner : SpeechPhoneme.manner, nasal : bool, place : SpeechPhoneme.place, rounded : bool, sonorant : bool, strident : bool, syllabic : bool, tense : bool, voiced : bool}, ipa : string, stress : SpeechPhoneme.stress, xsampa : string} list -> Audio.t` |

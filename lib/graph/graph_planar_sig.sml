@@ -1,7 +1,7 @@
 (* Boyer-Myrvold O(V) planarity testing, Kuratowski witness extraction,
    combinatorial embedding, maximal planar subgraphs, and crossing planarization.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_PLANAR =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

@@ -1,7 +1,7 @@
 (* Prime generation, sieves, primality testing (BPSW, APR-CL, ECPP),
    independently verifiable primality certificates, and prime counting.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `isprime`, `ispseudoprime`, `isprimepower`,
    `ispseudoprimepower`, `primecert`, `primecertisvalid`, `primecertexport`,
@@ -108,4 +108,13 @@ sig
 
      Equivalents: PARI/GP `primeisregular`. *)
   val isRegularPrime : IntInf.int -> bool
+
+  (* ---- Modular square roots ---- *)
+
+  (* `sqrtMod (a, p)` computes a square root `r` of `a` modulo prime `p >= 2` (`r^2 = a (mod p)`), or `NONE` if non-residue.
+
+     Raises: `MathError.Error` with `NotPrime` if `p` is not prime.
+
+     Equivalents: PARI/GP `sqrt(Mod(a, p))`; SymPy `sqrt_mod`. *)
+  val sqrtMod : IntInf.int * IntInf.int -> IntInf.int option
 end

@@ -1,0 +1,17 @@
+(* Core probability distributions, descriptive statistics, structured errors,
+   and resource limits (docs/plans/lib/lib-refactor4.md D5, D12). *)
+requires collections random math/float end
+exports (signature STATS_ERROR, structure StatsError,
+         signature STATS_LIMITS, structure StatsLimits,
+         signature DIST, structure Dist,
+         signature STATS_DESC, structure Stats)
+annotate "demand" in
+  stats_error_sig.sml
+  stats_error.sml
+  stats_limits_sig.sml
+  stats_limits.sml
+  dist_sig.sml
+  dist.sml
+  stats_sig.sml
+  stats.sml
+end

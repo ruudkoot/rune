@@ -2015,7 +2015,7 @@
    ]
   },
   "GRAPH_VIZ": {
-   "doc": "Tier-1 fluent graph visualization builder over `Graph.t`, TikZ-inspired\ntopology combinators, cluster collapse, warm-start/pinned layout hooks,\ninteractive `compile` / `hitTestGraph` / `regionQuery`, and `VizFigure.panel` bridge.\n\n",
+   "doc": "Tier-1 fluent graph visualization builder over `Graph.t` with interactive\npicking and `VizFigure.panel` bridging.\n\nSupports TikZ-inspired topology combinators, cluster collapse,\nwarm-start/pinned layout hooks, and `compile` / `hitTestGraph` /\n`regionQuery`.\n\n",
    "page": "sig/GRAPH_VIZ.md",
    "members": [
     {
@@ -2028,8 +2028,8 @@
     {
      "kind": "datatype",
      "name": "legend_pos",
-     "spec": "datatype legend_pos =\n    LegendAuto\n  | LegendTopRight\n  | LegendTopLeft\n  | LegendBottomRight\n  | LegendBottomLeft\n  | LegendOutsideRight\n  | LegendNone",
-     "doc": "Legend placement relative to the graph viewport.\n\n",
+     "spec": "datatype legend_pos = datatype VizText.legend_pos",
+     "doc": "Legend placement relative to the graph viewport, unified with `VizText.legend_pos`.\n\n",
      "page": "sig/GRAPH_VIZ.md#type-legend_pos"
     },
     {
@@ -2441,14 +2441,14 @@
     {
      "kind": "val",
      "name": "toImage",
-     "spec": "val toImage : FontBook.t * {dpi : real} -> ('n, 'e) diagram -> Image.t",
-     "doc": "`toImage (book, cfg) d` compiles `d` and rasterizes it at `#dpi cfg` into an `Image.t`.\n\n**Raises** `GraphError.GraphError` on invalid options or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.\n\n**Example** `let val img = toImage (FontBook.default (), {dpi = 72.0}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end`\n\n",
+     "spec": "val toImage : FontBook.t * VizText.image_options -> ('n, 'e) diagram -> Image.t",
+     "doc": "`toImage (book, opts) d` compiles `d` and rasterizes it via `VizFigure.toImage`.\n\n**Raises** `GraphError.GraphError` on invalid options or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.\n\n**Example** `let val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end`\n\n",
      "page": "sig/GRAPH_VIZ.md#val-toimage"
     }
    ]
   },
   "GRAPH_VIZ_3D": {
-   "doc": "3D graph visualization supporting 3D Fruchterman-Reingold, 3D Stress\nMajorization, 3D Multilevel, and Spherical layouts lowered to Draw3d.scene3d\nwith BspExactVector / DepthSortPainter / rasterizeZBuffer, Billboard3d\nlabels, Tagged3d picking, and VizFigure.panel bridging.\n\n",
+   "doc": "3D graph visualization lowered to `Draw3d.scene3d` with `Billboard3d`\nlabels, `Tagged3d` picking, and `VizFigure.panel` bridging.\n\nSupports 3D Fruchterman-Reingold, 3D Stress Majorization, 3D Multilevel,\nand Spherical layouts with `BspExactVector`, `DepthSortPainter`, and\n`rasterizeZBuffer`.\n\n",
    "page": "sig/GRAPH_VIZ_3D.md",
    "members": [
     {
@@ -2650,14 +2650,14 @@
     {
      "kind": "val",
      "name": "toImage",
-     "spec": "val toImage : FontBook.t * {dpi : real, supersample : int} -> ('n, 'e) diagram3d -> Image.t",
-     "doc": "`toImage (book, cfg) d` renders `d` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.\n\n**Raises** `GraphError.GraphError` on invalid limits or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (40.0, 40.0) (diagram3d g)) in Image.width img = 40 andalso Image.height img = 40 end`\n\n",
+     "spec": "val toImage : FontBook.t * VizText.image_options -> ('n, 'e) diagram3d -> Image.t",
+     "doc": "`toImage (book, opts) d` renders `d` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.\n\n**Raises** `GraphError.GraphError` on invalid limits or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (40.0, 40.0) (diagram3d g)) in Image.width img = 40 andalso Image.height img = 40 end`\n\n",
      "page": "sig/GRAPH_VIZ_3D.md#val-toimage"
     }
    ]
   },
   "GRAPH_VIZ_STAT": {
-   "doc": "Tier-2 polymorphic typed ggraph and Gephi aesthetic projection layer over\nVizScale, VizLegend, VizFigure, and lib/graph analytics (community\ndetection, centrality sizing, and small-multiple node/edge faceting).\n\n",
+   "doc": "Tier-2 polymorphic statistical graph aesthetic layer over `VizScale`,\n`VizLegend`, `VizFigure`, and `lib/graph` analytics.\n\nSupports ggraph and Gephi node/edge mappings, community detection coloring,\ncentrality sizing, and small-multiple node/edge faceting.\n\n",
    "page": "sig/GRAPH_VIZ_STAT.md",
    "members": [
     {
@@ -2838,9 +2838,50 @@
     {
      "kind": "val",
      "name": "toImage",
-     "spec": "val toImage : FontBook.t * {dpi : real} -> ('n, 'e) t -> Image.t",
-     "doc": "`toImage (book, cfg) st` compiles and rasterizes `st` at `#dpi cfg` into an `Image.t`.\n\n",
+     "spec": "val toImage : FontBook.t * VizText.image_options -> ('n, 'e) t -> Image.t",
+     "doc": "`toImage (book, opts) st` compiles and rasterizes `st` via `VizFigure.toImage`.\n\n",
      "page": "sig/GRAPH_VIZ_STAT.md#val-toimage"
+    }
+   ]
+  },
+  "GRAPH_VIZ_TIKZ": {
+   "doc": "Standalone and embeddable TikZ/PGF `.tex` export for compiled `GraphViz`\ndiagrams and explicit `GraphGeom.layout` scenes.\n\n",
+   "page": "sig/GRAPH_VIZ_TIKZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tikz_options",
+     "spec": "type tikz_options = {\n  standalone : bool,\n  documentClass : string,\n  scale : real,\n  unit : string,\n  emitPreambleLibraries : bool,\n  nodeFillDefault : Color.t option,\n  nodeStrokeDefault : Color.t option,\n  edgeStrokeDefault : Color.t option,\n  useCalcCoords : bool,\n  flipY : bool,\n  showPorts : bool,\n  showClusters : bool,\n  title : string option\n}",
+     "doc": "Options controlling TikZ and PGF `.tex` code generation.\n\n",
+     "page": "sig/GRAPH_VIZ_TIKZ.md#type-tikz_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTikzOptions",
+     "spec": "val defaultTikzOptions : tikz_options",
+     "doc": "Default TikZ export options emitting an embeddable `tikzpicture` body.\n\n**Example** `not (#standalone defaultTikzOptions) andalso #flipY defaultTikzOptions`\n\n",
+     "page": "sig/GRAPH_VIZ_TIKZ.md#val-defaulttikzoptions"
+    },
+    {
+     "kind": "val",
+     "name": "standaloneTikzOptions",
+     "spec": "val standaloneTikzOptions : tikz_options",
+     "doc": "Standalone TikZ export options emitting a complete `.tex` document.\n\n**Example** `#standalone standaloneTikzOptions andalso #documentClass standaloneTikzOptions = \"article\"`\n\n",
+     "page": "sig/GRAPH_VIZ_TIKZ.md#val-standalonetikzoptions"
+    },
+    {
+     "kind": "val",
+     "name": "toTikz",
+     "spec": "val toTikz : tikz_options -> GraphViz.compiled_graph -> string",
+     "doc": "`toTikz opts cg` renders compiled graph `cg` to clean TikZ/PGF `.tex`\nsource using `opts`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#scale opts` is\nnon-positive or non-finite.\n\n**Example** `let val d = GraphViz.withNodeLabel (fn (_, s) => SOME s) (GraphViz.chain () [\"A\", \"B\"]) val cg = GraphViz.compile (FontBook.default ()) d val tex = toTikz defaultTikzOptions cg in String.isSubstring \"\\\\begin{tikzpicture}\" tex andalso String.isSubstring \"\\\\end{tikzpicture}\" tex end`\n\n",
+     "page": "sig/GRAPH_VIZ_TIKZ.md#val-totikz"
+    },
+    {
+     "kind": "val",
+     "name": "toTikzFromLayout",
+     "spec": "val toTikzFromLayout : tikz_options -> {\n  graph : ('n, 'e) Graph.t,\n  layout : GraphGeom.layout,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option\n} -> string",
+     "doc": "`toTikzFromLayout opts spec` renders an explicit `GraphGeom.layout` and\n`Graph.t` to TikZ/PGF `.tex` source.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#scale opts` is\nnon-positive or non-finite.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [\"N0\"], edges = []} val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 20.0}, center = Geom2d.pt (15.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val tex = toTikzFromLayout standaloneTikzOptions {graph = g, layout = lay, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE} in String.isSubstring \"\\\\documentclass\" tex end`\n\n",
+     "page": "sig/GRAPH_VIZ_TIKZ.md#val-totikzfromlayout"
     }
    ]
   },
@@ -2941,6 +2982,7 @@
   "GraphViz3d": "GRAPH_VIZ_3D",
   "GraphVizLimits": "GRAPHVIZ_LIMITS",
   "GraphVizStat": "GRAPH_VIZ_STAT",
+  "GraphVizTikz": "GRAPH_VIZ_TIKZ",
   "LayoutMetrics": "LAYOUT_METRICS"
  }
 }

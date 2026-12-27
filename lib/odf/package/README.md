@@ -1,4 +1,4 @@
-# lib/odf/package
+# OpenDocument Format Packaging
 
 <!-- Area: Data formats -->
 

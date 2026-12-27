@@ -184,7 +184,7 @@ struct
               A.mul (sf2, A.exp (A.mul (inv2Ell2, A.const sqDist))),
               A.mul (sn2, A.const eye))
           (* Exercise cholesky, slogdet, and solve together *)
-          val lChol = GL.cholesky kMat
+          val lChol = GL.cholesky {uplo = Lapack.Lower} kMat
           val {logabsdet, ...} = GL.slogdet kMat
           val alpha = GL.solve (kMat, A.const yCol)
           val quad = A.scale (0.5, A.sum {axes = NONE, keepdims = false} (A.mul (A.const yCol, alpha)))

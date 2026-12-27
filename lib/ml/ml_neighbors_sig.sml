@@ -2,12 +2,12 @@
    and sparse designs, k-NN and radius classifiers/regressors, and Nearest
    Centroid with optional shrinkage.
 
-   External equivalents: scikit-learn sklearn.neighbors (`NearestNeighbors`,
+   Equivalents: scikit-learn sklearn.neighbors (`NearestNeighbors`,
    `KNeighborsClassifier`, `KNeighborsRegressor`, `RadiusNeighborsClassifier`,
    `RadiusNeighborsRegressor`, `NearestCentroid`, `KDTree`, `BallTree`),
    SciPy scipy.spatial.cKDTree, Julia NearestNeighbors.jl.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_NEIGHBORS =
 sig
   (* Spatial search backend algorithm for neighbor index construction. *)

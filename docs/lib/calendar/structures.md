@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`BusinessCalendar`](str/BusinessCalendar.md) | :> | [`BUSINESS_CALENDAR`](sig/BUSINESS_CALENDAR.md) |  |  | [lib/calendar/business\_calendar.sml](../../../lib/calendar/business_calendar.sml) |
+| [`CalAstro`](str/CalAstro.md) | :> | [`CAL_ASTRO`](sig/CAL_ASTRO.md) |  |  | [lib/calendar/cal\_astro.sml](../../../lib/calendar/cal_astro.sml) |
 | [`CalendarFormat`](str/CalendarFormat.md) | :> | [`CALENDAR_FORMAT`](sig/CALENDAR_FORMAT.md) |  |  | [lib/calendar/calendar\_format.sml](../../../lib/calendar/calendar_format.sml) |
 | [`CalendarRecurrence`](str/CalendarRecurrence.md) | :> | [`CALENDAR_RECURRENCE`](sig/CALENDAR_RECURRENCE.md) |  |  | [lib/calendar/calendar\_recurrence.sml](../../../lib/calendar/calendar_recurrence.sml) |
 | [`CalendarSeries`](str/CalendarSeries.md) | :> | [`CALENDAR_SERIES`](sig/CALENDAR_SERIES.md) |  |  | [lib/calendar/calendar\_series.sml](../../../lib/calendar/calendar_series.sml) |

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for BayesModel, Mcmc (all 7 samplers), McmcDiag (Vehtari R-hat,
    Bulk/Tail-ESS, EBFMI, HDI, Geweke, HW, PSIS-LOO, WAIC, looCompare, Bridge
    Sampling, Bayes Factor, SBC), and Bayesian (all 6 conjugates, MAP, Laplace, ADVI). *)

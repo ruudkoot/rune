@@ -1,4 +1,4 @@
-(* libraries: test/unit io math/float random astro *)
+(* libraries: test/unit io math/float random astro astro/io astro/ephem astro/healpix *)
 (* Performance benchmark suite for lib/astro.
 
    Default invocation (no --bench argument) runs a fast (< 2.0 s) unit-test
@@ -272,14 +272,15 @@ struct
         end)
       val ((nSrc, nAp), ms) = timeMs (fn () =>
         let
+          val img2d = AstroIo.fitsArrayToImage2d img
           val bg = AstroPhot.estimateBackground {
             boxWidth = Int.min (dim, 64), boxHeight = Int.min (dim, 64),
             filterWidth = 3, filterHeight = 3, sigmaClip = 3.0, maxIters = 4
-          } {image = img, maskOpt = NONE}
-          val sub = AstroPhot.subtractBackground (img, bg)
+          } {image = img2d, maskOpt = NONE}
+          val sub = AstroPhot.subtractBackground (img2d, bg)
           val srcs = AstroPhot.daoStarFind {
             fwhm = 4.2, threshold = 10.0, sharpLo = 0.1, sharpHi = 1.5,
-            roundLo = ~1.0, roundHi = 1.0, excludeBorder = true, limits = AstroError.defaultLimits
+            roundLo = ~1.0, roundHi = 1.0, excludeBorder = true, limits = AstroLimits.default
           } {image = sub, maskOpt = NONE}
           val aps = Vector.map (fn s => AstroPhot.CircleAp {x = #x s, y = #y s, r = 4.0}) srcs
           val res = AstroPhot.aperturePhotometry {mode = AstroPhot.Exact, annulusOpt = NONE} {
@@ -321,7 +322,7 @@ struct
         scaleHiArcmin = 240.0,
         maxStarsPerCell = 60,
         maxQuadsPerCell = 120,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       } cat
       val wcsTrue = Wcs.makeCelestialTan {
         frame = AstroFrame.ICRS,
@@ -347,7 +348,7 @@ struct
         centerHintOpt = NONE, sipOrder = NONE,
         matchTolPix = 2.5, logOddsThreshold = 15.0,
         maxImageStars = 60, enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val ((resOpt, _), ms) = timeMs (fn () =>
         AstroSolve.solve cfg {indexes = [idx], stars = imgStars, rng = rng0})

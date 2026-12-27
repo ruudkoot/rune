@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 18 of 18 entries documented |
 | Tests | not listed |
 | Source | [lib/relation/rel\_repl\_sig.sml](../../../../lib/relation/rel_repl_sig.sml) |
 
@@ -25,11 +25,18 @@ Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../.
 hooks for [`Rel.t`](../sig/REL.md#type-t), [`Rel.ordered`](../sig/REL.md#type-ordered), and [`RelOltp.t`](../sig/REL_OLTP.md#type-t) activated upon
 `rune-repl --library relation` or `:load relation`.
 
+**Equivalents** `pandas` `DataFrame.__repr__`; `Polars` / `DuckDB` REPL table printers.
+
 ## Interface
 
 <pre>
 signature REL_REPL =
 sig
+  type <a href="#type-print_options">print_options</a> = RelFmt.options
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
   val <a href="#val-maxrows">maxRows</a> : int ref
   val <a href="#val-maxcols">maxCols</a> : int ref
   val <a href="#val-maxcellwidth">maxCellWidth</a> : int ref
@@ -42,8 +49,49 @@ sig
   val <a href="#val-doctoprettywith">docToPrettyWith</a> : ('role -&gt; string) -&gt; 'role Pretty.doc -&gt; Compiler.pretty
   val <a href="#val-unitdoctopretty">unitDocToPretty</a> : unit Pretty.doc -&gt; Compiler.pretty
   val <a href="#val-prettyoltp">prettyOltp</a> : int -&gt; RelOltp.t -&gt; Compiler.pretty
+  val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
 end
 </pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = RelFmt.options
+```
+
+Display options controlling row/column limits, cell truncation, ASCII borders, types, and FDs.
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default print options ([`RelFmt.defaultOptions`](../sig/REL_FMT.md#val-defaultoptions)).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference holding the active REPL relation print options.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` updates [`replOptions`](#val-reploptions) and legacy refs to `opts`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the synchronized active print options.
 
 ### <a name="val-maxrows"></a>`maxRows`
 
@@ -140,6 +188,14 @@ val prettyOltp : int -> RelOltp.t -> Compiler.pretty
 ```
 
 `prettyOltp depth tbl` formats `tbl` as a styled [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) document.
+
+### <a name="val-installprinters"></a>`installPrinters`
+
+```sml
+val installPrinters : unit -> unit
+```
+
+`installPrinters ()` re-installs [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`Rel.t`](../sig/REL.md#type-t), [`Rel.ordered`](../sig/REL.md#type-ordered), and [`RelOltp.t`](../sig/REL_OLTP.md#type-t).
 
 ---
 

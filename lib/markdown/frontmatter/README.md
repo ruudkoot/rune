@@ -1,4 +1,4 @@
-# `lib/markdown/frontmatter`
+# Markdown Frontmatter
 
 <!-- Area: Text and terminals -->
 

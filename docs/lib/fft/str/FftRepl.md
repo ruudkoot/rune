@@ -1,12 +1,12 @@
 # structure FftRepl
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **FftRepl**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **FftRepl**
 
 |  |  |
 | --- | --- |
 | Signature | [`FFT_REPL`](../sig/FFT_REPL.md) |
 | Status | required |
-| Members | 15 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/fft/fft\_repl.sml](../../../../lib/fft/fft_repl.sml) |
 
@@ -17,7 +17,7 @@ structure FftRepl :> FFT_REPL
 ```
 
 REPL display options and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
-FFT plans, NTT moduli, wavelet packet trees, streaming convolution/STFT
+FFT plans, wavelet packet trees, streaming convolution/STFT
 state, NUFFT plans, and Chirp-Z plans.
 
 ## Members
@@ -30,7 +30,6 @@ What each means is on [`FFT_REPL`](../sig/FFT_REPL.md); the types are this struc
 | val | [`installPrinters`](../sig/FFT_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`prettyC128Plan`](../sig/FFT_REPL.md#val-prettyc128plan) | `int -> unit -> FftPlan.c128_plan -> Compiler.pretty` |
 | val | [`prettyCztPlan`](../sig/FFT_REPL.md#val-prettycztplan) | `int -> unit -> Harmonic.czt_plan -> Compiler.pretty` |
-| val | [`prettyNttModulus`](../sig/FFT_REPL.md#val-prettynttmodulus) | `int -> unit -> Ntt.modulus -> Compiler.pretty` |
 | val | [`prettyNufftPlan1d`](../sig/FFT_REPL.md#val-prettynufftplan1d) | `int -> unit -> Nufft.plan1d -> Compiler.pretty` |
 | val | [`prettyNufftPlan2d`](../sig/FFT_REPL.md#val-prettynufftplan2d) | `int -> unit -> Nufft.plan2d -> Compiler.pretty` |
 | val | [`prettyNufftPlan3d`](../sig/FFT_REPL.md#val-prettynufftplan3d) | `int -> unit -> Nufft.plan3d -> Compiler.pretty` |

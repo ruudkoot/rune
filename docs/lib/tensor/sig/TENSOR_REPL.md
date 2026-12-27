@@ -1,6 +1,6 @@
 # signature TENSOR_REPL
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_REPL**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_REPL**
 
 |  |  |
 | --- | --- |
@@ -28,6 +28,9 @@ and [`TensorDtype.BFloat16.t`](../sig/TENSOR_DTYPE.md#type-bfloat16.t).
 When `lib/tensor` is loaded in `rune-repl`, [`TensorRepl`](../str/TensorRepl.md) automatically
 installs custom pretty-printers. In batch programs compiled by `rune`,
 printer registration is a zero-cost no-op.
+
+**Equivalents** NumPy `numpy.set_printoptions`; PyTorch `torch.set_printoptions`;
+Poly/ML `PolyML.addPrettyPrinter`.
 
 ## Interface
 

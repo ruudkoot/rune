@@ -7,10 +7,10 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`GEO_ISOCHRONE`](sig/GEO_ISOCHRONE.md) | 5 | 5 | 100% | 3 | 3 |
-| [`GEO_MAP_MATCH`](sig/GEO_MAP_MATCH.md) | 9 | 9 | 100% | 4 | 4 |
-| [`GEO_NETWORK`](sig/GEO_NETWORK.md) | 43 | 43 | 100% | 31 | 31 |
+| [`GEO_MAP_MATCH`](sig/GEO_MAP_MATCH.md) | 6 | 6 | 100% | 1 | 1 |
+| [`GEO_NETWORK`](sig/GEO_NETWORK.md) | 39 | 39 | 100% | 25 | 25 |
 | [`GEO_ROUTE`](sig/GEO_ROUTE.md) | 18 | 18 | 100% | 8 | 8 |
-| **all** | 75 | 75 | 100% | 46 | 46 |
+| **all** | 68 | 68 | 100% | 37 | 37 |
 
 ## Members a signature describes
 
@@ -19,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 75 members, of which 75 (100%) are described by a signature.
+4 structures have a page, with 68 members, of which 68 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`GEO_ISOCHRONE`](sig/GEO_ISOCHRONE.md) (3), [`GEO_MAP_MATCH`](sig/GEO_MAP_MATCH.md) (3), [`GEO_NETWORK`](sig/GEO_NETWORK.md) (5), [`GEO_ROUTE`](sig/GEO_ROUTE.md) (5).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 13 of them, in [`GEO_ISOCHRONE`](sig/GEO_ISOCHRONE.md) (3), [`GEO_MAP_MATCH`](sig/GEO_MAP_MATCH.md) (2), [`GEO_NETWORK`](sig/GEO_NETWORK.md) (3), [`GEO_ROUTE`](sig/GEO_ROUTE.md) (5).
 
 ---
 

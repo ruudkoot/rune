@@ -85,14 +85,14 @@ sig
   (* `inspectHeader bytes` parses and validates the 10-byte `DRACO` bitstream header without decoding payload. *)
   val inspectHeader : Word8Vector.vector -> draco_header
 
-  (* `decodePayload limits bytes` decodes a `.drc` bitstream into `draco_payload`, enforcing `MeshLimits.limits`. *)
-  val decodePayload : MeshLimits.limits -> Word8Vector.vector -> draco_payload
+  (* `decodePayload limits bytes` decodes a `.drc` bitstream into `draco_payload`, enforcing `MeshIoLimits.limits`. *)
+  val decodePayload : MeshIoLimits.limits -> Word8Vector.vector -> draco_payload
 
   (* `decodeMesh limits bytes` decodes a `.drc` triangle-mesh bitstream directly into `Mesh.t`. *)
-  val decodeMesh : MeshLimits.limits -> Word8Vector.vector -> Mesh.t
+  val decodeMesh : MeshIoLimits.limits -> Word8Vector.vector -> Mesh.t
 
   (* `decodePointCloud limits bytes` decodes a `.drc` point-cloud bitstream directly into `MeshPointCloud.t`. *)
-  val decodePointCloud : MeshLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
+  val decodePointCloud : MeshIoLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
 
   (* `encodeMesh opts m` encodes `Mesh.t` into a Draco v2.2 `.drc` bitstream and returns its attribute unique-ID mapping. *)
   val encodeMesh : encode_options -> Mesh.t -> {
@@ -104,7 +104,7 @@ sig
   val encodePointCloud : encode_options -> MeshPointCloud.t -> Word8Vector.vector
 
   (* `readMeshFile limits path` loads a standalone `.drc` file from disk into `Mesh.t`. *)
-  val readMeshFile : MeshLimits.limits -> string -> Mesh.t
+  val readMeshFile : MeshIoLimits.limits -> string -> Mesh.t
 
   (* `writeMeshFile opts path m` writes `m` as a standalone `.drc` file. *)
   val writeMeshFile : encode_options -> string -> Mesh.t -> unit

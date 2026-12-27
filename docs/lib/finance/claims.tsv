@@ -1,6 +1,10 @@
 name	kind	signature	realisations	status	origin	source
 CONTRACT	signature			required	declared	lib/finance/contract_sig.sml
 CREDIT_CURVE	signature			required	declared	lib/finance/credit_curve_sig.sml
+FINANCE_ERROR	signature			required	declared	lib/finance/finance_error_sig.sml
+FINANCE_LIMITS	signature			required	declared	lib/finance/finance_limits_sig.sml
+FINANCE_PRETTY	signature			required	declared	lib/finance/finance_pretty_sig.sml
+FINANCE_REPL	signature			required	declared	lib/finance/finance_repl_sig.sml
 INSTRUMENT	signature			required	declared	lib/finance/instrument_sig.sml
 LEGAL	signature			required	declared	lib/finance/legal_sig.sml
 MARKET	signature			required	declared	lib/finance/market_sig.sml
@@ -14,6 +18,10 @@ XVA	signature			required	declared	lib/finance/xva_sig.sml
 YIELD_CURVE	signature			required	declared	lib/finance/yield_curve_sig.sml
 Contract	structure	CONTRACT		required	claimed	lib/finance/contract.sml
 CreditCurve	structure	CREDIT_CURVE		required	claimed	lib/finance/credit_curve.sml
+FinanceError	structure	FINANCE_ERROR		required	claimed	lib/finance/finance_error.sml
+FinanceLimits	structure	FINANCE_LIMITS		required	claimed	lib/finance/finance_limits.sml
+FinancePretty	structure	FINANCE_PRETTY		required	claimed	lib/finance/finance_pretty.sml
+FinanceRepl	structure	FINANCE_REPL		required	claimed	lib/finance/finance_repl.sml
 Instrument	structure	INSTRUMENT		required	claimed	lib/finance/instrument.sml
 Legal	structure	LEGAL		required	claimed	lib/finance/legal.sml
 Market	structure	MARKET		required	claimed	lib/finance/market.sml

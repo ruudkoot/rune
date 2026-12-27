@@ -37,7 +37,7 @@ struct
           edgeGeom = SOME GVS.EdgeArc
         } (GV.withSizePt (320.0, 220.0) (GV.diagram g))
       val sc = GVS.toDraw book st
-      val img = GVS.toImage (book, {dpi = 72.0}) st
+      val img = GVS.toImage (book, {dpi = 72.0, supersample = 1}) st
       val geoms = [
         GVS.EdgeLink, GVS.EdgeArc, GVS.EdgeFan, GVS.EdgeBend,
         GVS.EdgeDiagonal, GVS.EdgeElbow, GVS.EdgeBundle, GVS.EdgeLoop

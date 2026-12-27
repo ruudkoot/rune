@@ -140,7 +140,7 @@ struct
       MbTiles.withMemory (fn mem =>
         let
           val strictM = MbTiles.fromDbWithLimits GisLimits.strict (MbTiles.db mem)
-          val bigTile = Word8Vector.tabulate (#maxInputBytes GisLimits.strict + 1, fn _ => 0w1)
+          val bigTile = Word8Vector.tabulate (IntInf.toInt (#maxInputBytes GisLimits.strict) + 1, fn _ => 0w1)
         in
           raises ("out-of-range zoom rejected", isCode E.InvalidGridCell, fn () =>
             MbTiles.putTileXyz (mem, {z = 30, x = 0, y = 0}, Byte.stringToBytes "x"));

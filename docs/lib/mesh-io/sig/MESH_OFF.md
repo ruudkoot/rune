@@ -35,7 +35,7 @@ STOFF, and binary OFF) reader and writer for [`Mesh.t`](../../mesh/sig/MESH.md#t
 signature MESH_OFF =
 sig
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-read_options.triangulatemode">triangulateMode</a> : PolyMesh.triangulate_mode
   }
   type <a href="#type-write_options">write_options</a> = {
@@ -61,7 +61,7 @@ end
 
 ```sml
 type read_options = {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   triangulateMode : PolyMesh.triangulate_mode
 }
 ```
@@ -70,7 +70,7 @@ OFF format read configuration.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-read_options.triangulatemode"></a>`triangulateMode` | `PolyMesh.triangulate_mode` |  |
 
 ### <a name="type-write_options"></a>`write_options`
@@ -101,7 +101,7 @@ OFF format write configuration.
 val defaultReadOptions : read_options
 ```
 
-Default OFF read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), `Earcut`).
+Default OFF read options ([`MeshIoLimits.default`](../sig/MESH_IO_LIMITS.md#val-default), `Earcut`).
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 

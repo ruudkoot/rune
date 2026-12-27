@@ -1,4 +1,4 @@
-(* libraries: test/unit compress io bio *)
+(* libraries: test/unit compress io bio bio/io *)
 (* Deterministic benchmark suite and fast smoke check for lib/bio (M19).
    Default (no --bench): runs fast (<2s) smoke checks under Test/Main.
    With --bench: runs production-scale deterministic workloads, prints

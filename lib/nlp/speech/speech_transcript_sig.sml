@@ -1,9 +1,12 @@
 (* Timed speech transcripts, SubRip (.srt) and WebVTT (.vtt) subtitle codecs,
    JSON serialization, forced word-timing alignment, and WER/CER evaluation.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
-   See also: `SPEECH_ERROR`, `SPEECH_ASR`, `NLP_EVAL` *)
+   Equivalents: OpenAI `whisper` segments/JSON; `pysrt`; `webvtt-py`;
+   `jiwer` WER/CER.
+
+   See also: `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_ASR`, `NLP_EVAL` *)
 signature SPEECH_TRANSCRIPT =
 sig
   (* Word-level timestamped recognition token within a transcript segment. *)
@@ -77,7 +80,7 @@ sig
      Example: `null (SpeechTranscript.wordTimings SpeechTranscript.empty)` *)
   val wordTimings : t -> word_timing list
 
-  (* `fromSrtString s` parses a SubRip (`.srt`) subtitle string under `SpeechError.defaults`.
+  (* `fromSrtString s` parses a SubRip (`.srt`) subtitle string under `SpeechLimits.default`.
 
      Raises: `SpeechError.Error` with `Decode` or `LimitExceeded` on malformed or oversized input.
 
@@ -88,8 +91,8 @@ sig
 
      Raises: `SpeechError.Error` with `Decode` or `LimitExceeded` on invalid cues or exceeded bounds.
 
-     Example: `List.length (SpeechTranscript.segments (SpeechTranscript.fromSrtStringWithLimits SpeechError.strict "1\n00:00:01,000 --> 00:00:02,000\nHi\n")) = 1` *)
-  val fromSrtStringWithLimits : SpeechError.limits -> string -> t
+     Example: `List.length (SpeechTranscript.segments (SpeechTranscript.fromSrtStringWithLimits SpeechLimits.strict "1\n00:00:01,000 --> 00:00:02,000\nHi\n")) = 1` *)
+  val fromSrtStringWithLimits : SpeechLimits.t -> string -> t
 
   (* `fromSrtFile path` reads and parses a SubRip (`.srt`) file from `path`.
 
@@ -101,7 +104,7 @@ sig
      Example: `String.isSubstring "00:00:00,000 --> 00:00:01,000" (SpeechTranscript.toSrtString (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = "Hi", speaker = NONE, confidence = NONE, words = []}]}))` *)
   val toSrtString : t -> string
 
-  (* `fromVttString s` parses a WebVTT (`.vtt`) subtitle string under `SpeechError.defaults`.
+  (* `fromVttString s` parses a WebVTT (`.vtt`) subtitle string under `SpeechLimits.default`.
 
      Supports `MM:SS.mmm` and `HH:MM:SS.mmm` timestamps, `NOTE` blocks, and `<v Speaker>` voice tags.
 
@@ -114,8 +117,8 @@ sig
 
      Raises: `SpeechError.Error` with `Decode` or `LimitExceeded` on invalid WebVTT or exceeded bounds.
 
-     Example: `SpeechTranscript.language (SpeechTranscript.fromVttStringWithLimits SpeechError.strict "WEBVTT\nLanguage: en\n\n00:00.000 --> 00:01.000\nHi\n") = SOME "en"` *)
-  val fromVttStringWithLimits : SpeechError.limits -> string -> t
+     Example: `SpeechTranscript.language (SpeechTranscript.fromVttStringWithLimits SpeechLimits.strict "WEBVTT\nLanguage: en\n\n00:00.000 --> 00:01.000\nHi\n") = SOME "en"` *)
+  val fromVttStringWithLimits : SpeechLimits.t -> string -> t
 
   (* `fromVttFile path` reads and parses a WebVTT (`.vtt`) file from `path`.
 
@@ -127,7 +130,7 @@ sig
      Example: `String.isPrefix "WEBVTT" (SpeechTranscript.toVttString SpeechTranscript.empty)` *)
   val toVttString : t -> string
 
-  (* `fromJsonString s` parses a transcript from Whisper-compatible JSON under `SpeechError.defaults`.
+  (* `fromJsonString s` parses a transcript from Whisper-compatible JSON under `SpeechLimits.default`.
 
      Raises: `SpeechError.Error` with `Decode` or `LimitExceeded` on malformed or oversized JSON.
 
@@ -138,8 +141,8 @@ sig
 
      Raises: `SpeechError.Error` with `Decode` or `LimitExceeded` on malformed JSON or exceeded limits.
 
-     Example: `SpeechTranscript.language (SpeechTranscript.fromJsonStringWithLimits SpeechError.strict "{\"language\":\"en\",\"segments\":[]}") = SOME "en"` *)
-  val fromJsonStringWithLimits : SpeechError.limits -> string -> t
+     Example: `SpeechTranscript.language (SpeechTranscript.fromJsonStringWithLimits SpeechLimits.strict "{\"language\":\"en\",\"segments\":[]}") = SOME "en"` *)
+  val fromJsonStringWithLimits : SpeechLimits.t -> string -> t
 
   (* `toJsonString tr` serializes `tr` to a Whisper-compatible JSON object string.
 

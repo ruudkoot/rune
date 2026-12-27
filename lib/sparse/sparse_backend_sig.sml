@@ -1,6 +1,9 @@
 (* Pluggable sparse accelerator backend hook registry with pure-SML fallback.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics
+
+   Equivalents: SciPy `scipy.sparse.linalg` accelerator backends; SuiteSparse /
+   MKL Sparse BLAS; `FftBackend` and `Blas.backend`. *)
 signature SPARSE_BACKEND =
 sig
   (* Contiguous CSR descriptor for `F64` matrices passed to native sparse backend hooks. *)
@@ -30,24 +33,24 @@ sig
     (* Minimum estimated flops required before dispatching SpMM/SpGEMM hooks. *)
     minFlops : IntInf.int,
     (* Optional `F64` SpMV hook `y = A * x`. *)
-    spmvF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
+    spmvF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
     (* Optional `F64` SpMM hook `Y = A * X`. *)
-    spmmF64 : (csr_f64_desc * Tensor.f64 -> Tensor.f64 option) option,
+    spmmF64 : csr_f64_desc * Tensor.f64 -> Tensor.f64 option,
     (* Optional `F64` SpGEMM hook `C = A * B`. *)
-    spgemmF64 : (csr_f64_desc * csr_f64_desc -> csr_f64_desc option) option,
+    spgemmF64 : csr_f64_desc * csr_f64_desc -> csr_f64_desc option,
     (* Optional `F64` sparse Cholesky solve hook. *)
-    cholSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
+    cholSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
     (* Optional `F64` sparse LU solve hook. *)
-    luSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
+    luSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
     (* Optional `F64` sparse QR solve hook. *)
-    qrSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
+    qrSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
     (* Optional `F64` symmetric eigensolver hook. *)
-    eigshF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option) option,
+    eigshF64 : {mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option,
     (* Optional `F64` general eigensolver hook. *)
-    eigsF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option) option
+    eigsF64 : {mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option
   }
 
-  (* Built-in 100% pure-SML sparse backend with all hooks disabled (`NONE`). *)
+  (* Built-in 100% pure-SML sparse backend with all hooks returning `NONE`. *)
   val pureBackend : backend
 
   (* `currentBackend ()` returns the currently active sparse backend. *)

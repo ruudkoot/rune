@@ -1,6 +1,6 @@
 # structure PariPlot
 
-[PARI/GP Plotting Compatibility Bridge](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **PariPlot**
+[PARI/GP Plotting Compatibility Bridge](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PariPlot**
 
 |  |  |
 | --- | --- |

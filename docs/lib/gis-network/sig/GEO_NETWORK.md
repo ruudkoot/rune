@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/gis/network/geo\_network\_sig.sml](../../../../lib/gis/network/geo_network_sig.sml) |
 
@@ -22,7 +22,9 @@ structure GeoNetwork :> GEO_NETWORK
 | [`GeoNetwork`](../str/GeoNetwork.md) | Topological road and waterway network builder backed by `GraphCsr`, `GeoIndex`, and OSM turn-restriction tables (docs/plans/lib/gis.md, M16). | [lib/gis/network/geo\_network.sml](../../../../lib/gis/network/geo_network.sml) |
 
 Topological road and waterway network builder backed by [`GraphCsr`](../../graph/str/GraphCsr.md),
-[`GeoIndex`](../../gis/str/GeoIndex.md), and OSM turn-restriction tables for `lib/gis/network`.
+[`GeoIndex`](../../gis/str/GeoIndex.md), and turn-restriction tables for `lib/gis/network`.
+
+**Equivalents** `osmnx` graph model; `pgRouting` topology; `GraphHopper` [`Graph`](../../graph/str/Graph.md).
 
 ## Contents
 
@@ -90,19 +92,35 @@ sig
     <a href="#fld-build_options.splitatintersections">splitAtIntersections</a> : bool,
     <a href="#fld-build_options.maxspeedclampkmh">maxSpeedClampKmh</a> : real
   }
+  type <a href="#type-segment_spec">segment_spec</a> = {
+    <a href="#fld-segment_spec.src">src</a> : node_id,
+    <a href="#fld-segment_spec.dst">dst</a> : node_id,
+    <a href="#fld-segment_spec.coords">coords</a> : GeoGeom.coord vector,
+    <a href="#fld-segment_spec.forward">forward</a> : bool,
+    <a href="#fld-segment_spec.reverse">reverse</a> : bool,
+    <a href="#fld-segment_spec.speedkmh">speedKmh</a> : real,
+    <a href="#fld-segment_spec.roadclass">roadClass</a> : string option,
+    <a href="#fld-segment_spec.name">name</a> : string option,
+    <a href="#fld-segment_spec.tags">tags</a> : (string * string) list,
+    <a href="#fld-segment_spec.wayid">wayId</a> : IntInf.int option
+  }
+  type <a href="#type-way_restriction">way_restriction</a> = {
+    <a href="#fld-way_restriction.fromway">fromWay</a> : IntInf.int,
+    <a href="#fld-way_restriction.vianode">viaNode</a> : node_id,
+    <a href="#fld-way_restriction.toway">toWay</a> : IntInf.int,
+    <a href="#fld-way_restriction.kind">kind</a> : restriction_kind
+  }
   type <a href="#type-t">t</a>
   val <a href="#val-defaultbuildoptions">defaultBuildOptions</a> : build_options
   val <a href="#val-defaultedgeattrs">defaultEdgeAttrs</a> : edge_attrs
-  val <a href="#val-fromosm">fromOsm</a> : Osm.document -&gt; t
-  val <a href="#val-fromosmwith">fromOsmWith</a> : build_options -&gt; Osm.document -&gt; t
-  val <a href="#val-fromosmpbf">fromOsmPbf</a> : Word8Vector.vector -&gt; t
-  val <a href="#val-fromosmpbfwith">fromOsmPbfWith</a> : build_options -&gt; Word8Vector.vector -&gt; t
-  val <a href="#val-fromosmxml">fromOsmXml</a> : string -&gt; t
-  val <a href="#val-fromosmxmlwith">fromOsmXmlWith</a> : build_options -&gt; string -&gt; t
-  val <a href="#val-fromosmfile">fromOsmFile</a> : Osm.format * string -&gt; t
-  val <a href="#val-fromosmfilewith">fromOsmFileWith</a> : build_options -&gt; Osm.format * string -&gt; t
   val <a href="#val-fromgeoms">fromGeoms</a> : (GeoGeom.t * edge_attrs) list -&gt; t
   val <a href="#val-fromgeomswith">fromGeomsWith</a> : build_options -&gt; (GeoGeom.t * edge_attrs) list -&gt; t
+  val <a href="#val-fromsegments">fromSegments</a> : {
+    <a href="#fld-fromsegments.nodes">nodes</a> : GeoGeom.coord vector,
+    <a href="#fld-fromsegments.segments">segments</a> : segment_spec list,
+    <a href="#fld-fromsegments.wayrestrictions">wayRestrictions</a> : way_restriction list
+  } -&gt; t
+  val <a href="#val-resolvespeedkmh">resolveSpeedKmh</a> : build_options * (string * string) list * string option -&gt; real
   val <a href="#val-addturnrestriction">addTurnRestriction</a> : t * turn_restriction -&gt; t
   val <a href="#val-addturnrestrictions">addTurnRestrictions</a> : t * turn_restriction list -&gt; t
   val <a href="#val-graph">graph</a> : t -&gt; GraphCsr.t
@@ -300,7 +318,7 @@ type build_options = {
 }
 ```
 
-Configuration for constructing a network from OSM or geometric linework.
+Configuration for constructing a network from linework or external importers.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -308,6 +326,58 @@ Configuration for constructing a network from OSM or geometric linework.
 | <a name="fld-build_options.defaultspeedkmh"></a>`defaultSpeedKmh` | `real` |  |
 | <a name="fld-build_options.splitatintersections"></a>`splitAtIntersections` | `bool` |  |
 | <a name="fld-build_options.maxspeedclampkmh"></a>`maxSpeedClampKmh` | `real` |  |
+
+### <a name="type-segment_spec"></a>`segment_spec`
+
+```sml
+type segment_spec = {
+  src : node_id,
+  dst : node_id,
+  coords : GeoGeom.coord vector,
+  forward : bool,
+  reverse : bool,
+  speedKmh : real,
+  roadClass : string option,
+  name : string option,
+  tags : (string * string) list,
+  wayId : IntInf.int option
+}
+```
+
+Pre-noded segment specification for external network importers such as `GeoNetworkIo`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-segment_spec.src"></a>`src` | `node_id` |  |
+| <a name="fld-segment_spec.dst"></a>`dst` | `node_id` |  |
+| <a name="fld-segment_spec.coords"></a>`coords` | `GeoGeom.coord vector` |  |
+| <a name="fld-segment_spec.forward"></a>`forward` | `bool` |  |
+| <a name="fld-segment_spec.reverse"></a>`reverse` | `bool` |  |
+| <a name="fld-segment_spec.speedkmh"></a>`speedKmh` | `real` |  |
+| <a name="fld-segment_spec.roadclass"></a>`roadClass` | `string option` |  |
+| <a name="fld-segment_spec.name"></a>`name` | `string option` |  |
+| <a name="fld-segment_spec.tags"></a>`tags` | `(string * string) list` |  |
+| <a name="fld-segment_spec.wayid"></a>`wayId` | `IntInf.int option` |  |
+
+### <a name="type-way_restriction"></a>`way_restriction`
+
+```sml
+type way_restriction = {
+  fromWay : IntInf.int,
+  viaNode : node_id,
+  toWay : IntInf.int,
+  kind : restriction_kind
+}
+```
+
+External way-level turn restriction referencing way IDs and a resolved via node.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-way_restriction.fromway"></a>`fromWay` | `IntInf.int` |  |
+| <a name="fld-way_restriction.vianode"></a>`viaNode` | `node_id` |  |
+| <a name="fld-way_restriction.toway"></a>`toWay` | `IntInf.int` |  |
+| <a name="fld-way_restriction.kind"></a>`kind` | `restriction_kind` |  |
 
 ### <a name="type-t"></a>`t`
 
@@ -339,88 +409,6 @@ Default attributes for generic `LineString` network edges (bidirectional, 50 km/
 
 ## Network builders
 
-### <a name="val-fromosm"></a>`fromOsm`
-
-```sml
-val fromOsm : Osm.document -> t
-```
-
-`fromOsm doc` builds a driving network from an [`Osm.document`](../../gis-io/sig/OSM.md#type-document) using [`defaultBuildOptions`](#val-defaultbuildoptions).
-
-**Example** `nodeCount (fromOsm Osm.empty) = 0`
-
-### <a name="val-fromosmwith"></a>`fromOsmWith`
-
-```sml
-val fromOsmWith : build_options -> Osm.document -> t
-```
-
-`fromOsmWith opts doc` builds a network from `doc` using explicit `opts`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) on invalid coordinates or build options.
-
-### <a name="val-fromosmpbf"></a>`fromOsmPbf`
-
-```sml
-val fromOsmPbf : Word8Vector.vector -> t
-```
-
-`fromOsmPbf bytes` decodes `.osm.pbf` bytes and builds a network using [`defaultBuildOptions`](#val-defaultbuildoptions).
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `FormatError` or `LimitExceeded`.
-
-### <a name="val-fromosmpbfwith"></a>`fromOsmPbfWith`
-
-```sml
-val fromOsmPbfWith : build_options -> Word8Vector.vector -> t
-```
-
-`fromOsmPbfWith opts bytes` decodes `.osm.pbf` bytes and builds a network under `opts`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `FormatError` or `LimitExceeded`.
-
-### <a name="val-fromosmxml"></a>`fromOsmXml`
-
-```sml
-val fromOsmXml : string -> t
-```
-
-`fromOsmXml xml` parses `.osm` XML text and builds a network using [`defaultBuildOptions`](#val-defaultbuildoptions).
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `FormatError` or `LimitExceeded`.
-
-**Example** `edgeCount (fromOsmXml "<osm version=\"0.6\"><node id=\"1\" lat=\"0.0\" lon=\"0.0\"/><node id=\"2\" lat=\"0.0\" lon=\"0.001\"/><way id=\"10\"><nd ref=\"1\"/><nd ref=\"2\"/><tag k=\"highway\" v=\"residential\"/></way></osm>") = 2`
-
-### <a name="val-fromosmxmlwith"></a>`fromOsmXmlWith`
-
-```sml
-val fromOsmXmlWith : build_options -> string -> t
-```
-
-`fromOsmXmlWith opts xml` parses `.osm` XML text and builds a network under `opts`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `FormatError` or `LimitExceeded`.
-
-### <a name="val-fromosmfile"></a>`fromOsmFile`
-
-```sml
-val fromOsmFile : Osm.format * string -> t
-```
-
-`fromOsmFile (fmt, path)` reads an `.osm.pbf` or `.osm` file and builds a network.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read or format failure.
-
-### <a name="val-fromosmfilewith"></a>`fromOsmFileWith`
-
-```sml
-val fromOsmFileWith : build_options -> Osm.format * string -> t
-```
-
-`fromOsmFileWith opts (fmt, path)` reads an `.osm.pbf` or `.osm` file under `opts`.
-
-**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read or format failure.
-
 ### <a name="val-fromgeoms"></a>`fromGeoms`
 
 ```sml
@@ -442,6 +430,36 @@ val fromGeomsWith : build_options -> (GeoGeom.t * edge_attrs) list -> t
 `fromGeomsWith opts lines` builds a network from `lines` under explicit `opts`.
 
 **Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `InvalidGeometry` on non-finite coordinates or options.
+
+### <a name="val-fromsegments"></a>`fromSegments`
+
+```sml
+val fromSegments : {
+  nodes : GeoGeom.coord vector,
+  segments : segment_spec list,
+  wayRestrictions : way_restriction list
+} -> t
+```
+
+`fromSegments spec` builds a network from pre-noded vertices, segments, and way restrictions.
+
+**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `InvalidGeometry` on invalid indices, coordinates, or speeds.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fromsegments.nodes"></a>`nodes` | `GeoGeom.coord vector` |  |
+| <a name="fld-fromsegments.segments"></a>`segments` | `segment_spec list` |  |
+| <a name="fld-fromsegments.wayrestrictions"></a>`wayRestrictions` | `way_restriction list` |  |
+
+### <a name="val-resolvespeedkmh"></a>`resolveSpeedKmh`
+
+```sml
+val resolveSpeedKmh : build_options * (string * string) list * string option -> real
+```
+
+`resolveSpeedKmh (opts, tags, roadClass)` computes a clamped speed in km/h from tags or road class.
+
+**Raises** [`GisError.GisError`](../../gis/sig/GIS_ERROR.md#exn-giserror) with `InvalidGeometry` if `opts` has invalid speeds.
 
 ### <a name="val-addturnrestriction"></a>`addTurnRestriction`
 
@@ -637,7 +655,7 @@ val nearestEdges : t * GeoGeom.coord * real -> snap_result list
 
 ## See also
 
-[`GEO_ROUTE`](../sig/GEO_ROUTE.md), [`GEO_ISOCHRONE`](../sig/GEO_ISOCHRONE.md), [`GEO_MAP_MATCH`](../sig/GEO_MAP_MATCH.md), `GRAPH_CSR`, `OSM`
+[`GEO_ROUTE`](../sig/GEO_ROUTE.md), [`GEO_ISOCHRONE`](../sig/GEO_ISOCHRONE.md), [`GEO_MAP_MATCH`](../sig/GEO_MAP_MATCH.md), `GRAPH_CSR`
 
 ---
 

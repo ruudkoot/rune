@@ -14,8 +14,8 @@
 
 ```sml
 signature SIMPLEX
-structure FloatSimplex : SIMPLEX where type F.num = real
-structure RationalSimplex : SIMPLEX where type F.num = Rational.t
+structure FloatSimplex :> SIMPLEX where type F.num = real
+structure RationalSimplex :> SIMPLEX where type F.num = Rational.t
 functor SimplexFn (...) :> SIMPLEX
 ```
 

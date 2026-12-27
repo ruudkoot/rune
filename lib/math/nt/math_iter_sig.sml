@@ -1,7 +1,7 @@
 (* Lazy mathematical streams and fold iterators covering all 12 pure-math
    number-theoretic and combinatorial `for*` generators from PARI/GP 2.19.1.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `forprime`, `forprimestep`, `forcomposite`, `fordiv`,
    `fordivfactored`, `forfactored`, `forsquarefree`, `forpart`, `forperm`,

@@ -1,6 +1,6 @@
 # structure TensorDual
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorDual**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorDual**
 
 |  |  |
 | --- | --- |

@@ -84,8 +84,9 @@ struct
                                  marker = VizLegend.MarkerNone, tagId = 0}
                               ] dConn)))))))))))
       val cg = GV.compile book dStyled
-      val img1 = GV.toImage (book, {dpi = 72.0}) dStyled
-      val img2 = GV.toImage (book, {dpi = 72.0}) dStyled
+      val img1 = GV.toImage (book, {dpi = 72.0, supersample = 1}) dStyled
+      val img2 = GV.toImage (book, {dpi = 72.0, supersample = 1}) dStyled
+      val cgBottom = GV.compile book (GV.withLegendPosition GV.LegendOutsideBottom dStyled)
       val b1 = Image.toCompactBytes img1
       val b2 = Image.toCompactBytes img2
       val sameImg =
@@ -109,7 +110,8 @@ struct
         Vector.length (#nodes (#layout cg)) = 4
         andalso Vector.length (#edges (#layout cg)) = 3
         andalso Image.width img1 = 320 andalso Image.height img1 = 220
-        andalso sameImg)
+        andalso sameImg
+        andalso #maxY (#screenRectPt (#view cgBottom)) < #maxY (#screenRectPt (#view cg)))
     end
 
   fun testPortsSwimlanesConstraintsAndVizFigure () =

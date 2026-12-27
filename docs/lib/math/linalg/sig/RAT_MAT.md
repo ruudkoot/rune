@@ -1,6 +1,6 @@
 # signature RAT_MAT
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RAT_MAT**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **RAT_MAT**
 
 |  |  |
 | --- | --- |

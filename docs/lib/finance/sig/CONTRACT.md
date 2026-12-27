@@ -1,6 +1,6 @@
 # signature CONTRACT
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CONTRACT**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **CONTRACT**
 
 |  |  |
 | --- | --- |
@@ -26,6 +26,8 @@ Composable multi-currency financial contract combinator language
 path functionals, credit default triggers, Bermudan/American exercise,
 static market-dependency extraction, algebraic simplification, and
 path-step residual reduction.
+
+**Equivalents** `Peyton Jones et al. Composing Contracts`; `QuantLib` payoff combinators.
 
 ## Interface
 
@@ -378,7 +380,7 @@ val validate : t -> unit
 
 `validate c` checks [`maxContractDepth`](#val-maxcontractdepth), [`maxContractNodes`](#val-maxcontractnodes), [`maxExerciseDates`](#val-maxexercisedates), and finiteness of all [`Const`](#con-const) scalars.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if any safety bound or invariant is violated.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if any safety bound or invariant is violated.
 
 ### <a name="val-nodecount"></a>`nodeCount`
 

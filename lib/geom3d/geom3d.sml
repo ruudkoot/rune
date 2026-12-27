@@ -20,6 +20,8 @@ struct
     m03 : real, m13 : real, m23 : real, m33 : real
   }
 
+  type mat3 = (real * real * real) * (real * real * real) * (real * real * real)
+
   datatype projection =
       Perspective of {fovYRad : real, aspect : real, near : real, far : real}
     | Orthographic of {left : real, right : real, bottom : real, top : real, near : real, far : real}
@@ -2052,6 +2054,373 @@ struct
                     end
                 end
             end
+        end
+    end
+
+  (* ---- 2x2 and 3x3 small matrix linear algebra ---- *)
+
+  val mat3Identity : mat3 =
+    ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+  fun mat3RotX (rad : real) : mat3 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      ((1.0, 0.0, 0.0),
+       (0.0, c,   ~s),
+       (0.0, s,   c))
+    end
+
+  fun mat3RotY (rad : real) : mat3 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      ((c,   0.0, s),
+       (0.0, 1.0, 0.0),
+       (~s,  0.0, c))
+    end
+
+  fun mat3RotZ (rad : real) : mat3 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      ((c,   ~s,  0.0),
+       (s,   c,   0.0),
+       (0.0, 0.0, 1.0))
+    end
+
+  fun mat3Mul (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : mat3,
+               ((b00, b01, b02), (b10, b11, b12), (b20, b21, b22)) : mat3) : mat3 =
+    ((a00 * b00 + a01 * b10 + a02 * b20,
+      a00 * b01 + a01 * b11 + a02 * b21,
+      a00 * b02 + a01 * b12 + a02 * b22),
+     (a10 * b00 + a11 * b10 + a12 * b20,
+      a10 * b01 + a11 * b11 + a12 * b21,
+      a10 * b02 + a11 * b12 + a12 * b22),
+     (a20 * b00 + a21 * b10 + a22 * b20,
+      a20 * b01 + a21 * b11 + a22 * b21,
+      a20 * b02 + a21 * b12 + a22 * b22))
+
+  fun mat3Transpose (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : mat3) : mat3 =
+    ((a00, a10, a20),
+     (a01, a11, a21),
+     (a02, a12, a22))
+
+  fun mat3ApplyVec3 (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : mat3,
+                     {dx, dy, dz} : vec3) : vec3 =
+    {
+      dx = a00 * dx + a01 * dy + a02 * dz,
+      dy = a10 * dx + a11 * dy + a12 * dz,
+      dz = a20 * dx + a21 * dy + a22 * dz
+    }
+
+  fun hypot2 (x : real, y : real) : real =
+    let
+      val ax = Real.abs x
+      val ay = Real.abs y
+      val hi = Real.max (ax, ay)
+      val lo = Real.min (ax, ay)
+    in
+      if Real.== (hi, 0.0) then 0.0
+      else if not (Real.isFinite hi) then hi
+      else
+        let val r = lo / hi
+        in hi * Math.sqrt (1.0 + r * r) end
+    end
+
+  fun det3x3 ((a00, a01, a02) : real * real * real,
+              (a10, a11, a12) : real * real * real,
+              (a20, a21, a22) : real * real * real) : real =
+    a00 * (a11 * a22 - a12 * a21)
+    - a01 * (a10 * a22 - a12 * a20)
+    + a02 * (a10 * a21 - a11 * a20)
+
+  fun svd2x2 (a : real, b : real, c : real, d : real) =
+    if not (finite4 (a, b, c, d)) then
+      raise Domain
+    else
+      let
+        val m = Real.max (Real.max (Real.abs a, Real.abs b), Real.max (Real.abs c, Real.abs d))
+      in
+        if Real.== (m, 0.0) then
+        {u = (1.0, 0.0, 0.0, 1.0), s1 = 0.0, s2 = 0.0, vt = (1.0, 0.0, 0.0, 1.0)}
+      else
+        let
+          val sa = a / m
+          val sb = b / m
+          val sc = c / m
+          val sd = d / m
+          val e = 0.5 * (sa + sd)
+          val f = 0.5 * (sa - sd)
+          val g = 0.5 * (sc + sb)
+          val h = 0.5 * (sc - sb)
+          val q = hypot2 (e, h)
+          val r = hypot2 (f, g)
+          val s1 = (q + r) * m
+          val s2 = Real.abs (q - r) * m
+          val a1 = Math.atan2 (g, f)
+          val a2 = Math.atan2 (h, e)
+          val theta = 0.5 * (a1 - a2)
+          val phi = 0.5 * (a1 + a2)
+          val cp = Math.cos phi
+          val sp = Math.sin phi
+          val ct = Math.cos theta
+          val st = Math.sin theta
+          val sgn = if q >= r then 1.0 else ~1.0
+        in
+          {u = (cp, ~sp * sgn, sp, cp * sgn),
+           s1 = s1,
+           s2 = s2,
+           vt = (ct, st, ~st, ct)}
+        end
+      end
+
+  fun symEigen3x3 (((a00, a01, a02),
+                    (a10, a11, a12),
+                    (a20, a21, a22)) : mat3)
+      : {values : real * real * real, vectors : mat3} =
+    let
+      val () =
+        if Real.isFinite a00 andalso Real.isFinite a01 andalso Real.isFinite a02
+           andalso Real.isFinite a10 andalso Real.isFinite a11 andalso Real.isFinite a12
+           andalso Real.isFinite a20 andalso Real.isFinite a21 andalso Real.isFinite a22
+        then ()
+        else raise Domain
+      fun symCheck (x, y) =
+        let val scale = Real.max (1.0, Real.abs x + Real.abs y)
+        in
+          if Real.abs (x - y) > 1.0e~9 * scale then raise Domain else ()
+        end
+      val () = (symCheck (a01, a10); symCheck (a02, a20); symCheck (a12, a21))
+      val s01 = 0.5 * (a01 + a10)
+      val s02 = 0.5 * (a02 + a20)
+      val s12 = 0.5 * (a12 + a21)
+      val maxAbs =
+        Real.max (
+          Real.max (Real.abs a00, Real.max (Real.abs a11, Real.abs a22)),
+          Real.max (Real.abs s01, Real.max (Real.abs s02, Real.abs s12)))
+    in
+      if Real.== (maxAbs, 0.0) then
+        {values = (0.0, 0.0, 0.0),
+         vectors = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))}
+      else
+        let
+          val a = Array.array (9, 0.0)
+          val v = Array.array (9, 0.0)
+          fun getA (r, c) = Array.sub (a, r * 3 + c)
+          fun setA (r, c, x) = Array.update (a, r * 3 + c, x)
+          fun getV (r, c) = Array.sub (v, r * 3 + c)
+          fun setV (r, c, x) = Array.update (v, r * 3 + c, x)
+          val () = (
+            setA (0, 0, a00 / maxAbs); setA (0, 1, s01 / maxAbs); setA (0, 2, s02 / maxAbs);
+            setA (1, 0, s01 / maxAbs); setA (1, 1, a11 / maxAbs); setA (1, 2, s12 / maxAbs);
+            setA (2, 0, s02 / maxAbs); setA (2, 1, s12 / maxAbs); setA (2, 2, a22 / maxAbs);
+            setV (0, 0, 1.0); setV (1, 1, 1.0); setV (2, 2, 1.0)
+          )
+          fun maxOffDiag () =
+            Real.max (Real.abs (getA (0, 1)),
+                      Real.max (Real.abs (getA (0, 2)), Real.abs (getA (1, 2))))
+          fun rotatePair (p, q) =
+            let val apq = getA (p, q)
+            in
+              if Real.abs apq <= 1.0e~16 then ()
+              else
+                let
+                  val app = getA (p, p)
+                  val aqq = getA (q, q)
+                  val tau = (aqq - app) / (2.0 * apq)
+                  val t =
+                    if tau >= 0.0 then 1.0 / (tau + Math.sqrt (1.0 + tau * tau))
+                    else ~1.0 / (~tau + Math.sqrt (1.0 + tau * tau))
+                  val c = 1.0 / Math.sqrt (1.0 + t * t)
+                  val s = t * c
+                  val rho = s / (1.0 + c)
+                  fun updA k =
+                    if k >= 3 then ()
+                    else (
+                      if k <> p andalso k <> q then
+                        let
+                          val g = getA (k, p)
+                          val h = getA (k, q)
+                          val g' = g - s * (h + rho * g)
+                          val h' = h + s * (g - rho * h)
+                        in
+                          setA (k, p, g'); setA (p, k, g');
+                          setA (k, q, h'); setA (q, k, h')
+                        end
+                      else ();
+                      updA (k + 1)
+                    )
+                  fun updV k =
+                    if k >= 3 then ()
+                    else
+                      let
+                        val g = getV (k, p)
+                        val h = getV (k, q)
+                      in
+                        setV (k, p, g - s * (h + rho * g));
+                        setV (k, q, h + s * (g - rho * h));
+                        updV (k + 1)
+                      end
+                in
+                  setA (p, p, app - t * apq);
+                  setA (q, q, aqq + t * apq);
+                  setA (p, q, 0.0);
+                  setA (q, p, 0.0);
+                  updA 0;
+                  updV 0
+                end
+            end
+          fun sweep iter =
+            if iter >= 50 orelse maxOffDiag () <= 1.0e~16 then ()
+            else (rotatePair (0, 1); rotatePair (0, 2); rotatePair (1, 2); sweep (iter + 1))
+          val () = sweep 0
+          fun pairFor col =
+            (getA (col, col) * maxAbs, (getV (0, col), getV (1, col), getV (2, col)))
+          fun sortAsc (p0 as (e0 : real, _), p1 as (e1 : real, _), p2 as (e2 : real, _)) =
+            let
+              val (a0, b0) = if e0 <= e1 then (p0, p1) else (p1, p0)
+              val (b1, c1) = if #1 b0 <= e2 then (b0, p2) else (p2, b0)
+              val (a1, b2) = if #1 a0 <= #1 b1 then (a0, b1) else (b1, a0)
+            in
+              (a1, b2, c1)
+            end
+          val ((l0, (v00, v10, v20)), (l1, (v01, v11, v21)), (l2, (v02, v12, v22))) =
+            sortAsc (pairFor 0, pairFor 1, pairFor 2)
+        in
+          {values = (l0, l1, l2),
+           vectors = ((v00, v01, v02), (v10, v11, v12), (v20, v21, v22))}
+        end
+    end
+
+  fun svd3x3 (((a00, a01, a02),
+               (a10, a11, a12),
+               (a20, a21, a22)) : mat3)
+      : {u : mat3, s : real * real * real, vt : mat3} =
+    let
+      val data = Vector.fromList [a00, a01, a02, a10, a11, a12, a20, a21, a22]
+      fun checkAll (k, mx) =
+        if k >= 9 then mx
+        else
+          let val v = Vector.sub (data, k)
+          in
+            if not (Real.isFinite v) then raise Domain
+            else checkAll (k + 1, Real.max (mx, Real.abs v))
+          end
+      val scale = checkAll (0, 0.0)
+      val id3 : mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    in
+      if Real.== (scale, 0.0) then
+        {u = id3, s = (0.0, 0.0, 0.0), vt = id3}
+      else
+        let
+          val b00 = a00 / scale val b01 = a01 / scale val b02 = a02 / scale
+          val b10 = a10 / scale val b11 = a11 / scale val b12 = a12 / scale
+          val b20 = a20 / scale val b21 = a21 / scale val b22 = a22 / scale
+          val ata00 = b00 * b00 + b10 * b10 + b20 * b20
+          val ata01 = b00 * b01 + b10 * b11 + b20 * b21
+          val ata02 = b00 * b02 + b10 * b12 + b20 * b22
+          val ata11 = b01 * b01 + b11 * b11 + b21 * b21
+          val ata12 = b01 * b02 + b11 * b12 + b21 * b22
+          val ata22 = b02 * b02 + b12 * b12 + b22 * b22
+          val {vectors = ((vx0, vx1, vx2), (vy0, vy1, vy2), (vz0, vz1, vz2)), ...} =
+            symEigen3x3 ((ata00, ata01, ata02), (ata01, ata11, ata12), (ata02, ata12, ata22))
+
+          fun dotT ((x0, y0, z0) : real * real * real, (x1, y1, z1) : real * real * real) : real =
+            x0 * x1 + y0 * y1 + z0 * z1
+          fun addT ((x0, y0, z0), (x1, y1, z1)) = (x0 + x1, y0 + y1, z0 + z1)
+          fun subT ((x0, y0, z0), (x1, y1, z1)) = (x0 - x1, y0 - y1, z0 - z1)
+          fun scaleT (s : real, (x, y, z)) = (s * x, s * y, s * z)
+          fun normT v = Math.sqrt (dotT (v, v))
+          fun crossT ((x0, y0, z0), (x1, y1, z1)) =
+            (y0 * z1 - z0 * y1, z0 * x1 - x0 * z1, x0 * y1 - y0 * x1)
+
+          fun mulB (vx, vy, vz) =
+            (b00 * vx + b01 * vy + b02 * vz,
+             b10 * vx + b11 * vy + b12 * vz,
+             b20 * vx + b21 * vy + b22 * vz)
+
+          fun orthUnit1 (u0 : real * real * real) : real * real * real =
+            let
+              val (ux, uy, uz) = u0
+              val ax = Real.abs ux
+              val ay = Real.abs uy
+              val az = Real.abs uz
+              val e =
+                if ax <= ay andalso ax <= az then (1.0, 0.0, 0.0)
+                else if ay <= az then (0.0, 1.0, 0.0)
+                else (0.0, 0.0, 1.0)
+              val w = subT (e, scaleT (dotT (u0, e), u0))
+              val nw = normT w
+            in
+              scaleT (1.0 / nw, w)
+            end
+
+          val v0 = (vx2, vy2, vz2)
+          val v1 = (vx1, vy1, vz1)
+          val v2 = (vx0, vy0, vz0)
+
+          val bv0 = mulB v0
+          val bv1 = mulB v1
+          val bv2 = mulB v2
+
+          val n0 = normT bv0
+          val u0 =
+            if n0 > 0.0 then scaleT (1.0 / n0, bv0)
+            else (1.0, 0.0, 0.0)
+          val sig0 = Real.max (0.0, dotT (u0, bv0))
+
+          val w1a = subT (bv1, scaleT (dotT (u0, bv1), u0))
+          val nw1a = normT w1a
+          val u1Raw =
+            if nw1a > 1.0e~14 then
+              let
+                val u1a = scaleT (1.0 / nw1a, w1a)
+                val w1b = subT (u1a, scaleT (dotT (u0, u1a), u0))
+                val nw1b = normT w1b
+              in
+                if nw1b > 1.0e~14 then scaleT (1.0 / nw1b, w1b)
+                else orthUnit1 u0
+              end
+            else
+              orthUnit1 u0
+          val d1 = dotT (u1Raw, bv1)
+          val (u1, sig1) =
+            if d1 < 0.0 then (scaleT (~1.0, u1Raw), ~d1)
+            else (u1Raw, d1)
+
+          val c2a = crossT (u0, u1)
+          val c2b = subT (c2a, addT (scaleT (dotT (u0, c2a), u0), scaleT (dotT (u1, c2a), u1)))
+          val nc2 = normT c2b
+          val c2 = if nc2 > 0.0 then scaleT (1.0 / nc2, c2b) else crossT (u0, u1)
+          val d2 = dotT (c2, bv2)
+          val (u2, sig2) =
+            if d2 < 0.0 then (scaleT (~1.0, c2), ~d2)
+            else (c2, d2)
+
+          fun sort3 (p0 as (sa : real, _, _), p1 as (sb : real, _, _), p2 as (sc : real, _, _)) =
+            let
+              val (a1, b1) = if sa >= sb then (p0, p1) else (p1, p0)
+              val (b2, c2') = if #1 b1 >= sc then (b1, p2) else (p2, b1)
+              val (a2, b3) = if #1 a1 >= #1 b2 then (a1, b2) else (b2, a1)
+            in
+              (a2, b3, c2')
+            end
+
+          val ((s0', u0', v0'), (s1', u1', v1'), (s2', u2', v2')) =
+            sort3 ((sig0, u0, v0), (sig1, u1, v1), (sig2, u2, v2))
+
+          fun colsToMat3 ((x0, y0, z0), (x1, y1, z1), (x2, y2, z2)) : mat3 =
+            ((x0, x1, x2), (y0, y1, y2), (z0, z1, z2))
+
+          fun rowsToMat3 (r0, r1, r2) : mat3 = (r0, r1, r2)
+        in
+          {u = colsToMat3 (u0', u1', u2'),
+           s = (scale * s0', scale * s1', scale * s2'),
+           vt = rowsToMat3 (v0', v1', v2')}
         end
     end
 end

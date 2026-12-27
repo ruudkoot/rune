@@ -2,7 +2,7 @@
    units, regulators, class groups via binary quadratic forms, Hilbert class
    fields, and ray class fields of quadratic fields.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `quaddisc`, `quadpoly`, `quadgen`, `quadunit`,
    `quadunitindex`, `quadunitnorm`, `quadregulator`, `quadclassunit`,

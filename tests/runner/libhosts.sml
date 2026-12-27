@@ -1,5 +1,8 @@
-(* The libraries on the native hosts' own Basis, M13. Each program is a
-   job; a host's final job rejects deviations matching none of its failures.
+(* The 17 mandatory compiler-portable libraries on the native hosts' own
+   Basis, M13 / D2 (aarch64, binary, binfmt, checksum, collections,
+   compiler, digest, ffi/model, io, json, language/c, link, native, pretty,
+   source, unicode, x64). Each program is a job; a host's final job
+   rejects deviations matching none of its failures.
    HOST-ABSENT here explains a build failure, as in the former shell suite;
    it does not skip the program. HOST-HANG does: a known hang (below). *)
 structure LibHosts =
@@ -10,12 +13,7 @@ struct
   fun unit () = random @ Hosts.portable "test/property" @ Hosts.portable "collections" @ Hosts.portable "test/unit"
   type test = {label : string, libraries : string list, source : string, judge : string}
   val tests =
-    [{label = "random.kat", libraries = [], source = "tests/lib/random/kat.sml", judge = "kat"},
-     {label = "random.props", libraries = ["unit"], source = "tests/lib/random/props.sml", judge = "props"},
-     {label = "property.core", libraries = ["property"], source = "tests/lib/property/core.sml", judge = "core"},
-     {label = "property.shrink", libraries = ["property"], source = "tests/lib/property/shrink.sml", judge = "props"},
-     {label = "unit.core", libraries = ["unit"], source = "tests/lib/unit/core.sml", judge = "props"}]
-    @ List.map (fn (label, libraries, source) => {label = label, libraries = "unit" :: libraries,
+    List.map (fn (label, libraries, source) => {label = label, libraries = "unit" :: libraries,
                                                source = "tests/lib/" ^ source ^ ".sml", judge = "props"})
       [("collections.collections", ["collections"], "collections/collections"),
        ("collections.props", ["collections"], "collections/props"),
@@ -45,81 +43,22 @@ struct
        ("json.suite", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/suite"),
        ("json.roundtrip", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/roundtrip"),
        ("json.dialects", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/dialects"),
-       ("json.rfc_suite", ["collections", "unicode", "pretty", "binary", "source", "io", "regex", "json", "json/path"], "json/rfc_suite"),
        ("json.update", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/update"),
        ("json.combinators", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/combinators"),
        ("json.props", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/props"),
-       ("idna.punycode", ["unicode", "idna"], "idna/punycode"),
-       ("idna.tables", ["unicode", "idna"], "idna/tables"),
-       ("idna.idna2008", ["unicode", "idna"], "idna/idna2008"),
-       ("idna.security", ["unicode", "idna"], "idna/security"),
-       ("idna.uts46", ["unicode", "idna"], "idna/uts46"),
-       ("idna.props", ["unicode", "idna"], "idna/props"),
-       ("uri.suite", ["unicode", "idna", "net/addr", "uri"], "uri/suite"),
-       ("uri.props", ["unicode", "idna", "net/addr", "uri"], "uri/props"),
-       ("regex.suite", ["collections", "unicode", "regex"], "regex/suite"),
-       ("regex.props", ["collections", "unicode", "regex"], "regex/props"),
-       ("markdown.combinators", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "markdown"], "markdown/combinators"),
-       ("markdown.emit", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "markdown"], "markdown/emit"),
-       ("markdown.gfm", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "markdown"], "markdown/gfm"),
-       ("markdown.spec", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "json", "markdown"], "markdown/spec"),
-       ("terminal.key", ["collections", "unicode", "binary", "io", "terminal"], "terminal/key"),
-       ("terminal.style", ["collections", "unicode", "binary", "io", "terminal"], "terminal/style"),
-       ("terminal.emulator", ["collections", "unicode", "binary", "io", "terminal"], "terminal/emulator"),
-       ("terminal.edit", ["collections", "unicode", "binary", "io", "terminal"], "terminal/edit"),
-       ("terminal.readkey", ["collections", "unicode", "binary", "io", "terminal"], "terminal/readkey"),
-       ("terminal.session", ["collections", "unicode", "binary", "io", "terminal"], "terminal/session"),
-       ("terminal.history", ["collections", "unicode", "binary", "io", "terminal"], "terminal/history"),
        ("digest.digest", ["binary", "digest"], "digest/digest"),
-       ("jsonrpc.jsonrpc", ["collections", "unicode", "pretty", "binary", "source", "io", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
-       ("lsp.protocol", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/protocol"),
-       ("lsp.position", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/position"),
-       ("lsp.uri", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/uri"),
        ("compiler.state", ["compiler-state"], "compiler/state"),
        ("compiler.api", ["unicode", "compiler"], "compiler/api"),
        ("compiler.syntax", ["unicode", "compiler"], "compiler/syntax"),
        ("compiler.analysis", ["unicode", "compiler"], "compiler/analysis"),
-       ("dap.dap", ["collections", "unicode", "pretty", "binary", "source", "io", "json", "jsonrpc", "dap"], "dap/dap"),
        ("pretty.pretty", ["unicode", "pretty"], "pretty/pretty"),
        ("language.c.frontend", ["collections", "binary", "io", "unicode", "language/c"], "language/c/frontend"),
        ("language.c.target", ["collections", "binary", "io", "unicode", "language/c"], "language/c/target"),
        ("language.c.analysis", ["collections", "binary", "io", "unicode", "language/c"], "language/c/analysis"),
-       ("language.cpp.cpp", ["collections", "binary", "io", "unicode", "language/c", "language/cpp"], "language/cpp/cpp"),
-       ("ffi.marshal.core", ["unicode", "binary", "ffi/marshal"], "ffi/marshal/core"),
        ("ffi.model.shim", Hosts.ffiModel, "ffi/model/shim"),
        ("ffi.model.target", Hosts.ffiModel, "ffi/model/target"),
        ("ffi.model.generate", Hosts.ffiModel, "ffi/model/generate"),
        ("ffi.model.policy", Hosts.ffiModel, "ffi/model/policy"),
-       ("ffi.win32.common", ["ffi/win32/common"], "ffi/win32/common/core"),
-       ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values"),
-       ("ffi.win32.mock", ["unicode", "ffi/win32/common", "ffi/win32/model", "ffi/win32/mock"], "ffi/win32/mock/core"),
-       ("net.addr.ip-addr", ["net/addr"], "net/addr/ip_addr"),
-       ("net.addr.sock-addr", ["net/addr"], "net/addr/sock_addr"),
-       ("net.addr.host-port", ["net/addr"], "net/addr/host_port"),
-       ("net.addr.mac-addr", ["net/addr"], "net/addr/mac_addr"),
-       ("net.addr.ip-prefix", ["net/addr"], "net/addr/ip_prefix"),
-       ("net.addr.ip-trie", ["net/addr"], "net/addr/ip_trie"),
-       ("net.addr.ip-set", ["net/addr"], "net/addr/ip_set"),
-       ("net.addr.registry", ["net/addr"], "net/addr/registry"),
-       ("net.addr.vectors", ["net/addr"], "net/addr/vectors"),
-       ("net.addr.props", ["net/addr"], "net/addr/props"),
-       ("encoding.suite", ["unicode", "encoding"], "encoding/suite"),
-       ("encoding.whatwg", ["unicode", "encoding"], "encoding/whatwg"),
-       ("encoding.props", ["unicode", "encoding"], "encoding/props"),
-       ("entities.suite", ["entities"], "entities/suite"),
-       ("entities.html5", ["entities"], "entities/html5"),
-       ("csv.csv", ["collections", "unicode", "source", "binary", "io", "csv"], "csv/csv"),
-       ("csv.props", ["collections", "unicode", "source", "binary", "io", "csv"], "csv/props"),
-       ("rational.rational", ["rational"], "rational/rational"),
-       ("rational.props", ["test/property/basis", "rational"], "rational/props"),
-       ("bdd.bdd", ["collections", "bdd"], "bdd/bdd"),
-       ("bdd.props", ["collections", "bdd"], "bdd/props"),
-       ("fd.fd", ["collections", "fd"], "fd/fd"),
-       ("fd.props", ["collections", "fd"], "fd/props"),
-       ("simplex.simplex", ["collections", "rational", "simplex"], "simplex/simplex"),
-       ("simplex.props", ["collections", "rational", "simplex"], "simplex/props"),
-       ("sexpr.sexpr", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/sexpr"),
-       ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props"),
        ("binfmt.elf_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/elf_core"),
        ("binfmt.pe_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/pe_core"),
        ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),
@@ -301,7 +240,7 @@ struct
      is not taken: the host runs again, and its output replaces the kept
      one where it is kept *)
   type output = {built : bool, status : int, output : string, messages : string}
-  val environment = [("terminal.session", ["TERM", "TERM_PROGRAM", "INSIDE_EMACS", "WT_SESSION"])]
+  val environment : (string * string list) list = []
 
   (* What a test reads that no string of its source names, by a path it
      makes as it runs, as a trace of every test's run on Poly/ML found
@@ -387,7 +326,7 @@ struct
         let
           val output = Hosts.libraryOutput host (#output result)
           val passed = accepts (#judge t) {built = #built result, status = #status result, output = output}
-                                 (read (out ^ "/random-kat.expected"))
+                                 (if #judge t = "kat" then read (out ^ "/random-kat.expected") else "")
                                  fingerprint
           val log = logEnd (if #built result then #output result else #messages result)
           val ended = #status result = 124 orelse #status result = 125
@@ -543,11 +482,10 @@ struct
   val tree = Test.tag "nightly" (Test.tag "library" (Test.tag "test-lib-hosts"
     (Test.tag "component:hosts"
       (Test.describe "lib-hosts"
-        (Test.requires ["cc"] (job ("@reference", ["lib-host-reference"], [], 100)) ::
-         List.map (fn host => HostSuites.suite host
+        (List.map (fn host => HostSuites.suite host
            (Test.describe host
              (List.map (fn t : test =>
-                let val j = job (#label t, ["lib-host-one", host, #label t], ["lib-hosts/@reference"], memoryOf (#label t))
+                let val j = job (#label t, ["lib-host-one", host, #label t], [], memoryOf (#label t))
                 in case hangs host (#label t) of SOME why => Test.pending why j | NONE => j end) tests
               (* MLKit's builds run side by side, as the other hosts' do:
                  each compiles copies of its sources in a directory of its
@@ -556,7 +494,7 @@ struct
                  the release lacks: its first build writes that cache into
                  MLKit's library, so -no_ri's builds take turns, the FFI
                  model's among them (the pool matrix) *)
-              @ (if host = "mlkit" then [jobIn ["matrix"] ("ffi.model.generate-no-ri", ["lib-host-generate-no-ri"], ["lib-hosts/@reference"], 2048)] else [])
+              @ (if host = "mlkit" then [jobIn ["matrix"] ("ffi.model.generate-no-ri", ["lib-host-generate-no-ri"], [], 2048)] else [])
               @ [job ("@stale", ["lib-host-stale", host], List.map (fn t : test => "lib-hosts/" ^ host ^ "/" ^ #label t) tests, 10)])))
            Hosts.names)))))
 end

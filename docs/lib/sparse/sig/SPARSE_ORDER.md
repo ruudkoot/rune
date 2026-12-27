@@ -1,6 +1,6 @@
 # signature SPARSE_ORDER
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_ORDER**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_ORDER**
 
 |  |  |
 | --- | --- |
@@ -26,9 +26,9 @@ Dissection), Dulmage-Mendelsohn BTF decomposition, MC64/Ruiz equilibration,
 and Davis symbolic elimination-tree analysis ([`etree`](#val-etree), [`postorder`](#val-postorder),
 [`colCounts`](#val-colcounts), [`rowCounts`](#val-rowcounts), [`reach`](#val-reach), [`symbolicCholesky`](#val-symboliccholesky), [`symbolicQr`](#val-symbolicqr)).
 
-External equivalents: SuiteSparse `AMD`, `COLAMD`, `CSparse` (`cs_amd`,
+**Equivalents** SuiteSparse `AMD`, `COLAMD`, `CSparse` (`cs_amd`,
 `cs_dmperm`, `cs_etree`, `cs_post`, `cs_counts`, `cs_reach`), `METIS`,
-HSL `MC64`, SciPy scipy.sparse.csgraph (`reverse_cuthill_mckee`,
+HSL `MC64`, SciPy `scipy.sparse.csgraph` (`reverse_cuthill_mckee`,
 `maximum_bipartite_matching`), R `Matrix::amd`, `Matrix::colamd`, `Matrix::dmperm`.
 
 ## Contents
@@ -143,7 +143,7 @@ Uses the Amestoy-Davis-Duff quotient graph with dense variable isolation,
 supervariable detection, mass elimination, aggressive element absorption,
 and assembly-tree postordering.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`) if `a` is not square.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`) if `a` is not square.
 
 ### <a name="val-colamdorder"></a>`colamdOrder`
 
@@ -167,7 +167,7 @@ val rcmOrder : 'a SparseMat.t -> int vector
 Uses a George-Liu pseudo-peripheral starting vertex and ascending-degree
 BFS per connected component, reversing each component's traversal order.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`) if `a` is not square.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`) if `a` is not square.
 
 ### <a name="val-ndorder"></a>`ndOrder`
 
@@ -180,7 +180,7 @@ val ndOrder : 'a SparseMat.t -> int vector
 Coarsens via Heavy-Edge Matching, computes a bipartite Koenig vertex
 separator, refines via Fiduccia-Mattheyses passes, and orders leaves with AMD.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`) if `a` is not square.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`) if `a` is not square.
 
 ### <a name="val-computeorder"></a>`computeOrder`
 
@@ -190,7 +190,7 @@ val computeOrder : ordering -> 'a SparseMat.t -> int vector
 
 `computeOrder ord a` computes or validates the column permutation specified by `ord`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).
 
 ## Dulmage-Mendelsohn &amp; Equilibration
 
@@ -237,7 +237,7 @@ val equilibrateRuiz : {maxSweeps : int, tol : real, symmetric : bool} -> 'a Spar
 
 Preserves symmetry (`rowScale = colScale`) when `symmetric = true`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `NotSquare`, `InvalidDtype`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `NotSquare`, `InvalidDtype`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ val equilibrateMc64 : 'a SparseMat.t -> {
 Finds a maximum-cardinality matching maximizing the product of matched
 magnitudes and dual potentials scaling matched entries to unit modulus.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ val etree : {ata : bool} -> 'a SparseMat.t -> int vector
 When `ata = false`, analyzes the upper triangle of square `a`; when
 `ata = true`, computes the column elimination tree of `A^T A`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`) if `ata = false` and `a` is not square.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`) if `ata = false` and `a` is not square.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -307,7 +307,7 @@ val postorder : int vector -> int vector
 
 `postorder parent` computes a postorder permutation of elimination forest `parent`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `InvalidOption`) if `parent` is out of range or cyclic.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `InvalidOption`) if `parent` is out of range or cyclic.
 
 ### <a name="val-colcounts"></a>`colCounts`
 
@@ -317,7 +317,7 @@ val colCounts : {ata : bool} -> 'a SparseMat.t * int vector * int vector -> int 
 
 `colCounts {ata} (a, parent, post)` computes Gilbert-Ng-Peyton factor column nonzero counts.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -331,7 +331,7 @@ val rowCounts : 'a SparseMat.t * int vector * int vector -> int vector
 
 `rowCounts (a, parent, post)` computes Cholesky factor row nonzero counts for square `a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).
 
 ### <a name="val-reach"></a>`reach`
 
@@ -344,7 +344,7 @@ val reach : {lower : 'a SparseMat.t, rhsCols : int vector, pinv : int vector opt
 Returns reachable row indices ordered so dependencies precede dependents
 for sparse forward substitution.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `IndexOutOfBounds`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `IndexOutOfBounds`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -367,7 +367,7 @@ val symbolicCholesky : ordering -> 'a SparseMat.t -> {
 
 `symbolicCholesky ord a` performs symbolic Cholesky analysis of `A + A^T` under `ord`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `FillLimitExceeded`, or invalid ordering errors).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `FillLimitExceeded`, or invalid ordering errors).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -394,7 +394,7 @@ val symbolicQr : ordering -> 'a SparseMat.t -> {
 
 `symbolicQr ord a` performs symbolic Householder QR analysis of `A` under column ordering `ord`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`FillLimitExceeded` or invalid ordering errors).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`FillLimitExceeded` or invalid ordering errors).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -438,7 +438,7 @@ val invertPerm : int vector -> int vector
 
 `invertPerm perm` returns the inverse permutation of `perm`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `InvalidOption`) if `perm` is not a valid permutation.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `InvalidOption`) if `perm` is not a valid permutation.
 
 ### <a name="val-isvalidperm"></a>`isValidPerm`
 

@@ -3,7 +3,7 @@
    decomposition, center, subalgebras, quotients, tensor products, group
    algebras, and isomorphism testing.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `algtableinit`, `algadd`, `algsub`, `algneg`, `algmul`,
    `algsqr`, `algpow`, `alginv`, `algdivl`, `algdivr`, `algpoleval`, `algdim`,

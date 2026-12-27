@@ -1,0 +1,8 @@
+(* Lossless bridge between `lib/tensor` and `lib/image` (`Image.t`)
+   supporting HWC/CHW axis orders and U8/F32/F64 pixel formats. *)
+requires tensor image end
+exports (signature TENSOR_IMAGE, structure TensorImage)
+annotate "demand" in
+  tensor_image_sig.sml
+  tensor_image.sml
+end

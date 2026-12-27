@@ -1,6 +1,6 @@
 # signature ODF_SIG
 
-[lib/odf/package](../README.md) &rsaquo; Data formats &rsaquo; **ODF_SIG**
+[OpenDocument Format Packaging](../README.md) &rsaquo; Data formats &rsaquo; **ODF_SIG**
 
 |  |  |
 | --- | --- |

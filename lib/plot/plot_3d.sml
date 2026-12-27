@@ -50,14 +50,11 @@ struct
   fun layoutMathNode (book : FontBook.t, theme : PlotTheme.t, sizePt : real,
                       color : Color.t, text : string) : Draw.node * real * real =
     let
-      val para = FontLayout.layoutMixedMath {
+      val para = VizText.layoutText {
         book = book,
-        typeface = #typeface (#base theme),
+        theme = #base theme,
         sizePt = sizePt,
         maxWidthPt = NONE,
-        lineHeightFactor = 1.15,
-        baseDir = FontBidi.DirLtr,
-        wrap = FontLayout.NoWrap,
         align = FontLayout.AlignLeft,
         tabularNums = true
       } text

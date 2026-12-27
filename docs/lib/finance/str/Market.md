@@ -1,6 +1,6 @@
 # structure Market
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Market**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Market**
 
 |  |  |
 | --- | --- |
@@ -32,11 +32,11 @@ What each means is on [`MARKET`](../sig/MARKET.md); the types are this structure
 | val | [`addFixings`](../sig/MARKET.md#val-addfixings) | `fixings * string * (CivilDate.t * real) list -> fixings` |
 | val | [`applyBump`](../sig/MARKET.md#val-applybump) | `t * (Money.risk_factor_key * bump_value) -> t * Money.market_id_set` |
 | val | [`asOf`](../sig/MARKET.md#val-asof) | `t -> CivilDate.t` |
-| val | [`choleskyFactor`](../sig/MARKET.md#val-choleskyfactor) | `correlation_matrix -> LinAlg.mat` |
+| val | [`choleskyFactor`](../sig/MARKET.md#val-choleskyfactor) | `correlation_matrix -> real Tensor.t` |
 | val | [`componentFingerprint`](../sig/MARKET.md#val-componentfingerprint) | `t * Money.market_id -> string` |
 | val | [`correlationFactors`](../sig/MARKET.md#val-correlationfactors) | `correlation_matrix -> string vector` |
-| val | [`correlationFromMatrix`](../sig/MARKET.md#val-correlationfrommatrix) | `string vector * LinAlg.mat -> correlation_matrix` |
-| val | [`correlationMatrix`](../sig/MARKET.md#val-correlationmatrix) | `correlation_matrix -> LinAlg.mat` |
+| val | [`correlationFromMatrix`](../sig/MARKET.md#val-correlationfrommatrix) | `string vector * real Tensor.t -> correlation_matrix` |
+| val | [`correlationMatrix`](../sig/MARKET.md#val-correlationmatrix) | `correlation_matrix -> real Tensor.t` |
 | val | [`correlationOf`](../sig/MARKET.md#val-correlationof) | `correlation_matrix * string * string -> real` |
 | val | [`correlations`](../sig/MARKET.md#val-correlations) | `t -> correlation_matrix` |
 | val | [`creditCurve`](../sig/MARKET.md#val-creditcurve) | `t * string -> CreditCurve.t` |
@@ -51,7 +51,7 @@ What each means is on [`MARKET`](../sig/MARKET.md); the types are this structure
 | val | [`identityCorrelation`](../sig/MARKET.md#val-identitycorrelation) | `string vector -> correlation_matrix` |
 | val | [`lookupDefault`](../sig/MARKET.md#val-lookupdefault) | `fixings * string -> {defaultDate : CivilDate.t, realizedRecovery : real} option` |
 | val | [`lookupFixing`](../sig/MARKET.md#val-lookupfixing) | `fixings * string * CivilDate.t -> real option` |
-| val | [`nearestCorrelationMatrix`](../sig/MARKET.md#val-nearestcorrelationmatrix) | `{maxIters : int, tol : real} -> string vector * LinAlg.mat -> correlation_matrix` |
+| val | [`nearestCorrelationMatrix`](../sig/MARKET.md#val-nearestcorrelationmatrix) | `{maxIters : int, tol : real} -> string vector * real Tensor.t -> correlation_matrix` |
 | val | [`recordDefault`](../sig/MARKET.md#val-recorddefault) | `fixings * string * {defaultDate : CivilDate.t, realizedRecovery : real} -> fixings` |
 | val | [`requireFixing`](../sig/MARKET.md#val-requirefixing) | `fixings * string * CivilDate.t -> real` |
 | val | [`riskFactors`](../sig/MARKET.md#val-riskfactors) | `t -> Money.risk_factor_key list` |

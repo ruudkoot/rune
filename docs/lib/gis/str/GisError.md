@@ -25,7 +25,7 @@ What each means is on [`GIS_ERROR`](../sig/GIS_ERROR.md); the types are this str
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`error`](../sig/GIS_ERROR.md#type-error) | `{code : error_code, detail : string option, message : string}` |
-| datatype | [`error_code`](../sig/GIS_ERROR.md#type-error_code) | `InvalidGeometry` &#124; `InvalidWkt` &#124; `InvalidWkb` &#124; `InvalidCrs` &#124; `ProjectionDomain` &#124; `DatumUnsupported` &#124; `InvalidGridCell` &#124; `TopologyError` &#124; `LimitExceeded` &#124; `FormatError` |
+| datatype | [`error_code`](../sig/GIS_ERROR.md#type-error_code) | `InvalidGeometry` &#124; `InvalidWkt` &#124; `InvalidWkb` &#124; `InvalidCrs` &#124; `ProjectionDomain` &#124; `DatumUnsupported` &#124; `InvalidGridCell` &#124; `TopologyError` &#124; `LimitExceeded` &#124; `FormatError` &#124; `InvalidConfig` &#124; `InvalidInput` |
 | exception | [`GisError`](../sig/GIS_ERROR.md#exn-giserror) | `of error` |
 | val | [`codeName`](../sig/GIS_ERROR.md#val-codename) | `error_code -> string` |
 | val | [`exnToString`](../sig/GIS_ERROR.md#val-exntostring) | `exn -> string` |

@@ -1,12 +1,12 @@
 # structure RealInf
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **RealInf**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **RealInf**
 
 |  |  |
 | --- | --- |
 | Signature | [`REAL_INF`](../sig/REAL_INF.md) |
 | Status | required |
-| Members | 161 |
+| Members | 160 |
 | Tests | not listed |
 | Source | [lib/math/realinf/real\_inf.sml](../../../../../lib/math/realinf/real_inf.sml) |
 
@@ -28,7 +28,6 @@ What each means is on [`REAL_INF`](../sig/REAL_INF.md); the types are this struc
 | val | [`+`](../sig/REAL_INF.md#val-op-plus) | `t * t -> t` |
 | val | [`-`](../sig/REAL_INF.md#val-op-minus) | `t * t -> t` |
 | val | [`/`](../sig/REAL_INF.md#val-op-slash) | `t * t -> t` |
-| exception | [`PrecisionLimit`](../sig/REAL_INF.md#exn-precisionlimit) | `of string` |
 | val | [`abs`](../sig/REAL_INF.md#val-abs) | `t -> t` |
 | val | [`acos`](../sig/REAL_INF.md#val-acos) | `t -> t` |
 | val | [`acosh`](../sig/REAL_INF.md#val-acosh) | `t -> t` |

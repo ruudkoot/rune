@@ -346,6 +346,85 @@ struct
     else
       Math.exp (lgammaPos x)
 
+  fun clgammaRight (z : Complex.t) : Complex.t =
+    let
+      val w = Complex.sub (z, Complex.one)
+      fun sumLoop (k, acc : Complex.t) =
+        if k >= 9 then acc
+        else
+          let
+            val pk = Vector.sub (MathInternal.lanczosP, k)
+            val denom = Complex.add (w, Complex.fromReal (Real.fromInt k))
+            val term = Complex.divide (Complex.fromReal pk, denom)
+          in
+            sumLoop (k + 1, Complex.add (acc, term))
+          end
+      val x = sumLoop (1, Complex.fromReal (Vector.sub (MathInternal.lanczosP, 0)))
+      val tVal = Complex.add (w, Complex.fromReal 7.5)
+      val wHalf = Complex.add (w, Complex.fromReal 0.5)
+    in
+      Complex.add (Complex.sub (Complex.mul (wHalf, Complex.ln tVal), tVal),
+                   Complex.add (Complex.fromReal lnSqrtTwoPi, Complex.ln x))
+    end
+
+  fun clgammaUpperHalf (z as {re = x, im = y} : Complex.t) : Complex.t =
+    if x >= 0.5 then clgammaRight z
+    else if Real.== (y, 0.0) then
+      let
+        val k = Real.realFloor x
+        val r = x - k
+        val lnSin = Math.ln (Math.sin (Math.pi * r))
+        val lgRef = lgammaPos (1.0 - x)
+      in
+        {re = Math.ln Math.pi - lnSin - lgRef, im = Math.pi * k}
+      end
+    else
+      let
+        val k = Real.realFloor x
+        val r = x - k
+        val logSinBase =
+          if y > 20.0 then
+            let
+              val twoPi = 2.0 * Math.pi
+              val e = Complex.exp {re = ~twoPi * y, im = twoPi * r}
+              val corr = Complex.ln (Complex.sub (Complex.one, e))
+            in
+              Complex.add (
+                {re = Math.pi * y - lnTwo, im = 0.5 * Math.pi - Math.pi * r},
+                corr
+              )
+            end
+          else
+            let
+              val pr = Math.pi * r
+              val py = Math.pi * y
+              val s = {
+                re = Math.sin pr * Math.cosh py,
+                im = Math.cos pr * Math.sinh py
+              }
+            in
+              Complex.ln s
+            end
+        val logSin = Complex.sub (logSinBase, {re = 0.0, im = Math.pi * k})
+        val lgRef = clgammaRight (Complex.sub (Complex.one, z))
+      in
+        Complex.sub (Complex.fromReal (Math.ln Math.pi), Complex.add (logSin, lgRef))
+      end
+
+  fun clgamma (z as {re = x, im = y} : Complex.t) : Complex.t =
+    if Complex.isNan z then {re = nan, im = nan}
+    else if Real.== (y, 0.0) andalso x <= 0.0 andalso Real.== (x, Real.realFloor x) then
+      {re = Real.posInf, im = 0.0}
+    else if not (Complex.isFinite z) then
+      if Real.== (y, 0.0) andalso x > 0.0 then {re = Real.posInf, im = 0.0}
+      else if Real.isFinite x then {re = Real.negInf, im = nan}
+      else if x > 0.0 then {re = Real.posInf, im = nan}
+      else {re = nan, im = nan}
+    else if Real.signBit y then
+      Complex.conj (clgammaUpperHalf (Complex.conj z))
+    else
+      clgammaUpperHalf z
+
   (* Stirling remainder: lgamma(x) - ((x - 0.5)*ln(x) - x + 0.5*ln(2*pi)) for x >= 10. *)
   fun stirlingCorr x =
     let

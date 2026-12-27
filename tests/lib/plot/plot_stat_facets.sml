@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math/float math/stats image font draw plot *)
+(* libraries: test/unit color geom2d math/float stats/core image font draw plot *)
 (* Unit tests for PlotStat polymorphic 'row Grammar-of-Graphics aesthetics
    (scatterBy, lineBy, histogramBy, kdeBy, boxplotBy, violinBy, ridgelineBy,
    smoothOlsBy, smoothLoessBy) and facetWrap / facetGrid small multiples with
@@ -144,7 +144,7 @@ struct
 
       val cfGS = Plot.compile book figGridShared
       val cfGF = Plot.compile book figGridFree
-      val imgWrap = Plot.toImage (book, {dpi = 72.0}) figWrapShared
+      val imgWrap = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figWrapShared
     in
       check ("facetWrap builds 3 panels with automatic facet strip titles",
         Vector.length (#panels2d cfShared) = 3

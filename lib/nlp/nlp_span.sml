@@ -218,7 +218,7 @@ struct
         go (#byteOff cp, #line cp, #col cp)
       end
 
-  fun byteToSourcePos (om : offset_map, _ : string option, byteOff : int) : SourcePos.pos =
+  fun byteToSourcePos (om : offset_map, byteOff : int) : SourcePos.pos =
     let
       val {line, col} = byteToLineCol (om, byteOff)
     in
@@ -228,6 +228,20 @@ struct
         line = line,
         column = col
       }
+    end
+
+  fun byteToSourceSpan (om : offset_map, source : string option, sp : byte_span) : SourcePos.span =
+    let
+      val lo = #startByte sp
+      val hi = #endByte sp
+    in
+      if lo < 0 orelse hi < lo orelse hi > #byteLen om then raise Subscript
+      else
+        {
+          source = source,
+          startPos = byteToSourcePos (om, lo),
+          endPos = byteToSourcePos (om, hi)
+        }
     end
 
   fun byteSpanToCharSpan (om : offset_map, sp : byte_span) : char_span =

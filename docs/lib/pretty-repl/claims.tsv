@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+PRETTY_REPL	signature			required	declared	lib/pretty/repl/pretty_repl_sig.sml
+PrettyRepl	structure	PRETTY_REPL		required	claimed	lib/pretty/repl/pretty_repl.sml

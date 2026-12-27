@@ -24,6 +24,7 @@ struct
   structure NS = NlpSegment
   structure NEv = NlpEval
   structure SE = SpeechError
+  structure SL = SpeechLimits
   structure SS = SpeechSsml
   structure SF = SpeechFeature
   structure SW = SpeechWhisper
@@ -39,14 +40,14 @@ struct
           else (print ("FAIL " ^ name ^ ": unexpected NlpError: " ^ NE.exnToString ex ^ "\n"); false)
       | _ => (print ("FAIL " ^ name ^ ": unexpected exception: " ^ General.exnMessage ex ^ "\n"); false)
 
-  fun raisesSpeech (name : string, cats : SE.category list, f : unit -> 'a) : bool =
+  fun raisesSpeech (name : string, cats : SE.error_code list, f : unit -> 'a) : bool =
     (ignore (f ());
      print ("FAIL " ^ name ^ ": expected rejection\n");
      false)
     handle ex =>
       case ex of
-        SE.Error {category, ...} =>
-          if List.exists (fn c => c = category) cats then true
+        SE.Error {code, ...} =>
+          if List.exists (fn c => c = code) cats then true
           else (print ("FAIL " ^ name ^ ": unexpected SpeechError: " ^ SE.exnToString ex ^ "\n"); false)
       | _ => (print ("FAIL " ^ name ^ ": unexpected exception: " ^ General.exnMessage ex ^ "\n"); false)
 
@@ -351,9 +352,9 @@ struct
         ^ "</speak>"
     in
       raisesSpeech ("ssml-billion-laughs", [SE.LimitExceeded, SE.SsmlSyntax], fn () =>
-        SS.parseWithLimits SE.strict lolXml)
+        SS.parseWithLimits SL.strict lolXml)
       andalso raisesSpeech ("ssml-depth-100", [SE.LimitExceeded], fn () =>
-        SS.parseWithLimits SE.defaults deepXml)
+        SS.parseWithLimits SL.default deepXml)
     end
 
   (* ---- 9. SpeechWhisper GGUF v3 10^9 tensors / 10^12 shape bombs ---- *)
@@ -395,11 +396,11 @@ struct
       )
     in
       raisesSpeech ("gguf-1e9-tensors", [SE.LimitExceeded], fn () =>
-        SW.loadGgufWithLimits SE.defaults (ByteBuf.toVector tensorCountBomb))
+        SW.loadGgufWithLimits SL.default (ByteBuf.toVector tensorCountBomb))
       andalso raisesSpeech ("gguf-1e12-shape", [SE.LimitExceeded], fn () =>
-        SW.loadGgufWithLimits SE.defaults (ByteBuf.toVector shapeBomb))
+        SW.loadGgufWithLimits SL.default (ByteBuf.toVector shapeBomb))
       andalso raisesSpeech ("gguf-1e9-kv", [SE.LimitExceeded], fn () =>
-        SW.loadGgufWithLimits SE.defaults (ByteBuf.toVector kvCountBomb))
+        SW.loadGgufWithLimits SL.default (ByteBuf.toVector kvCountBomb))
     end
 
   (* ---- 10. SpeechFeature oversized audio / STFT frame bombs ---- *)
@@ -414,11 +415,11 @@ struct
         frames = 2000, sampleRate = 16000, format = Audio.F32,
         layout = Audio.Mono, packing = Audio.Interleaved
       }
-      val strictFrames : SE.limits = {
+      val strictFrames : SL.t = {
         maxAudioFrames = 500,
         maxSampleRate = 48000,
         maxFftSize = 512,
-        maxModelBytes = 1024,
+        maxModelBytes = IntInf.fromInt 1024,
         maxTensors = 16,
         maxSsmlDepth = 8,
         maxBeamWidth = 4,

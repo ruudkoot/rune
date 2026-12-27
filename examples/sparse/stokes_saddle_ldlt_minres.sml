@@ -155,7 +155,7 @@ struct
         ordering = SparseOrder.Amd,
         pivTol = #pivTol dOpts,
         refineSteps = 2,
-        limits = SparseError.defaultLimits
+        limits = SparseLimits.default
       }
       val sym = SparseLdlt.analyze ldltOpts kMat
       val fac = SparseLdlt.factorize (sym, kMat)

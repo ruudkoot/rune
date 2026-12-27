@@ -934,24 +934,7 @@ struct
         {widthPt = cw, heightPt = ch, background = SOME (#background theme), root = Draw.Empty}
       else
         let
-          val isDark = Color.luminance (#background theme) < 0.2
-          val baseViz = if isDark then VizTheme.dark else VizTheme.publication
-          val vizTh : VizTheme.t = {
-            name = #name theme,
-            background = #background theme,
-            surface = #background theme,
-            foreground = #foreground theme,
-            mutedForeground = #mutedForeground baseViz,
-            borderColor = #borderColor baseViz,
-            typeface = #typeface theme,
-            titleSizePt = #titleSizePt baseViz,
-            subtitleSizePt = #subtitleSizePt baseViz,
-            labelSizePt = #labelSizePt baseViz,
-            smallSizePt = #smallSizePt baseViz,
-            palette = #palette baseViz,
-            colormap = #colormap baseViz,
-            divergingColormap = #divergingColormap baseViz
-          }
+          val vizTh = #base theme
           val labelSz = Real.max (6.5, Real.min (12.0, #fontSizePt theme * 0.9))
           val capH = if List.exists (fn (s, _) => s <> "") items then labelSz + 10.0 else 4.0
 
@@ -1012,5 +995,38 @@ struct
         in
           VizFigure.toDraw book fig
         end
+    end
+
+  fun toPanel (opts : options) (mol : ChemMol.t) : VizFigure.panel =
+    let
+      val nomW = clampDim (#widthPt opts, 320.0)
+      val nomH = clampDim (#heightPt opts, 240.0)
+    in
+      VizFigure.makePanel {
+        sizePt = (nomW, nomH),
+        render = fn book => fn {nextTag, overrideSizePt, ...} =>
+          let
+            val (w, h) =
+              case overrideSizePt of
+                SOME (ow, oh) => (clampDim (ow, nomW), clampDim (oh, nomH))
+              | NONE => (nomW, nomH)
+            val adjOpts : options = {
+              widthPt = w,
+              heightPt = h,
+              theme = #theme opts,
+              kekule = #kekule opts,
+              showExplicitH = #showExplicitH opts,
+              showAtomIndices = #showAtomIndices opts,
+              atomLabels = #atomLabels opts,
+              highlight = #highlight opts
+            }
+          in
+            {
+              scene = molToDraw (book, adjOpts) mol,
+              nextTag = nextTag,
+              payload = NONE
+            }
+          end
+      }
     end
 end

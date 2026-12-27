@@ -16,7 +16,7 @@ struct
   structure D = TensorDtype
   structure T = Tensor
 
-  val lim = E.defaultLimits
+  val lim = StatsLimits.default
 
   fun expectStats (name : string, codes : E.error_code list, f : unit -> 'a) : bool =
     BombHarness.expectReject {
@@ -26,7 +26,7 @@ struct
                     | _ => false
     }
 
-  fun withExactStateCap (base : E.limits, cap : int) : E.limits = {
+  fun withExactStateCap (base : StatsLimits.t, cap : int) : StatsLimits.t = {
     maxSamples = #maxSamples base,
     maxFeatures = #maxFeatures base,
     maxGroups = #maxGroups base,
@@ -43,7 +43,7 @@ struct
     maxJsonDepth = #maxJsonDepth base
   }
 
-  fun withFormulaTermsLimit (base : E.limits, mt : int) : E.limits = {
+  fun withFormulaTermsLimit (base : StatsLimits.t, mt : int) : StatsLimits.t = {
     maxSamples = #maxSamples base,
     maxFeatures = #maxFeatures base,
     maxGroups = #maxGroups base,
@@ -60,7 +60,7 @@ struct
     maxJsonDepth = #maxJsonDepth base
   }
 
-  fun withFeaturesLimit (base : E.limits, mf : int) : E.limits = {
+  fun withFeaturesLimit (base : StatsLimits.t, mf : int) : StatsLimits.t = {
     maxSamples = #maxSamples base,
     maxFeatures = mf,
     maxGroups = #maxGroups base,
@@ -77,7 +77,7 @@ struct
     maxJsonDepth = #maxJsonDepth base
   }
 
-  fun withDrawsLimit (base : E.limits, md : int) : E.limits = {
+  fun withDrawsLimit (base : StatsLimits.t, md : int) : StatsLimits.t = {
     maxSamples = #maxSamples base,
     maxFeatures = #maxFeatures base,
     maxGroups = #maxGroups base,
@@ -94,7 +94,7 @@ struct
     maxJsonDepth = #maxJsonDepth base
   }
 
-  fun withBytesLimit (base : E.limits, mb : IntInf.int) : E.limits = {
+  fun withBytesLimit (base : StatsLimits.t, mb : IntInf.int) : StatsLimits.t = {
     maxSamples = #maxSamples base,
     maxFeatures = #maxFeatures base,
     maxGroups = #maxGroups base,

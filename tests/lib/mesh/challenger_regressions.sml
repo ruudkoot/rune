@@ -1,4 +1,4 @@
-(* libraries: test/unit geom2d geom3d mesh *)
+(* libraries: test/unit geom2d geom3d mesh mesh/csg *)
 (* Challenger regression tests for M1 Geom2dMesh.triangulatePolygon and
    M8 MeshCsg.corefine / MeshCsg.union edge cases. *)
 structure MeshChallengerRegressions =

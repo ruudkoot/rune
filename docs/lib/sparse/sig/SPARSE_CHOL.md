@@ -1,6 +1,6 @@
 # signature SPARSE_CHOL
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_CHOL**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_CHOL**
 
 |  |  |
 | --- | --- |
@@ -27,9 +27,9 @@ supporting real (`F64`, `F32`) and complex (`C128`, `C64`) dtypes,
 symbolic/numeric split, iterative refinement, and Davis-Hager rank-1
 updates and downdates.
 
-External equivalents: SuiteSparse CHOLMOD, scikit-sparse cholmod,
-R Matrix::Cholesky and updown, Julia SuiteSparse.CHOLMOD.cholesky and
-lowrankupdate, Eigen SimplicialLLT.
+**Equivalents** SuiteSparse `CHOLMOD`, scikit-sparse `cholmod`,
+R `Matrix::Cholesky` and `updown`, Julia `SuiteSparse.CHOLMOD.cholesky` and
+`lowrankupdate`, Eigen `SimplicialLLT`.
 
 ## Contents
 
@@ -49,7 +49,7 @@ sig
     <a href="#fld-options.supernodal">supernodal</a> : bool,
     <a href="#fld-options.relaxmerge">relaxMerge</a> : int,
     <a href="#fld-options.refinesteps">refineSteps</a> : int,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-analyze">analyze</a> : options -&gt; 'a SparseMat.t -&gt; 'a symbolic
@@ -90,7 +90,7 @@ type options = {
   supernodal : bool,
   relaxMerge : int,
   refineSteps : int,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -102,7 +102,7 @@ Configuration record controlling ordering, supernodal BLAS-3 execution, refineme
 | <a name="fld-options.supernodal"></a>`supernodal` | `bool` | Enable BLAS-3 left-looking supernodal kernel when beneficial. |
 | <a name="fld-options.relaxmerge"></a>`relaxMerge` | `int` | Zero-fill tolerance for amalgamating adjacent supernodes. |
 | <a name="fld-options.refinesteps"></a>`refineSteps` | `int` | Number of iterative refinement steps during solves. |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and factor fill-in limits (`maxFactorNnz`). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and factor fill-in limits (`maxFactorNnz`). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 
@@ -125,7 +125,7 @@ val analyze : options -> 'a SparseMat.t -> 'a symbolic
 Validates supported dtype (`F64`, `F32`, `C128`, `C64`), finiteness, square shape,
 symmetry or Hermitian structure, and `#maxFactorNnz (#limits opts)` pre-allocation.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
 `NotSymmetric`, `NotHermitian`, `InvalidOption`, `LimitExceeded`, or `FillLimitExceeded`).
 
 ### <a name="val-factorize"></a>`factorize`
@@ -140,7 +140,7 @@ Selects left-looking BLAS-3 supernodal Cholesky via [`Blas`](../../tensor/str/Bl
 when `supernodal` is enabled, average supernode width is at least `1.5`, and `n > 64`,
 and simplicial up-looking Cholesky otherwise.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, `NotSquare`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, `NotSquare`,
 `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, or `NotPositiveDefinite`).
 
 ### <a name="val-refactor"></a>`refactor`
@@ -151,7 +151,7 @@ val refactor : 'a factor * 'a SparseMat.t -> 'a factor
 
 `refactor (fac, a)` recomputes numeric values of `L` reusing the symbolic structure of `fac`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, `NotSquare`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, `NotSquare`,
 `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, or `NotPositiveDefinite`).
 
 ## Triangular Solves &amp; Queries
@@ -164,7 +164,7 @@ val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 `solveVec (fac, b)` solves `A x = b` for 1-D [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `b` of length `n`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solvedense"></a>`solveDense`
 
@@ -174,7 +174,7 @@ val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 `solveDense (fac, b)` solves `A X = B` for 2-D `[n, k]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solve"></a>`solve`
 
@@ -184,7 +184,7 @@ val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
 `solve opts (a, b)` factorizes `a` and solves `A x = b` for 1-D or 2-D [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) on invalid inputs, non-SPD `a`, or fill limits.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) on invalid inputs, non-SPD `a`, or fill limits.
 
 ### <a name="val-nnzfactor"></a>`nnzFactor`
 
@@ -220,7 +220,7 @@ val cholUpdate : 'a factor * 'a Tensor.t -> 'a factor
 
 `cholUpdate (fac, w)` computes the Cholesky factor of `A + w w^H` via Davis-Hager updates.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
 or `FillLimitExceeded`).
 
 ### <a name="val-choldowndate"></a>`cholDowndate`
@@ -231,7 +231,7 @@ val cholDowndate : 'a factor * 'a Tensor.t -> 'a factor
 
 `cholDowndate (fac, w)` computes the Cholesky factor of `A - w w^H` via Davis-Hager downdates.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
 `NotPositiveDefinite`, or `FillLimitExceeded`).
 
 ---

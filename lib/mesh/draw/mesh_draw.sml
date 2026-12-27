@@ -323,7 +323,7 @@ struct
                    NONE => Vector.fromList [#surfaceColor theme]
                  | SOME mids =>
                      let
-                       val pal = #palette (#viz theme)
+                       val pal = #palette (#base theme)
                        val nPal = Vector.length pal
                      in
                        if nPal = 0 orelse Vector.length mids <> nT then
@@ -335,7 +335,7 @@ struct
                      end)
             | ScalarColormap {field, stops, range, ...} =>
                 let
-                  val stops' = if List.null stops then #colormap (#viz theme) else stops
+                  val stops' = if List.null stops then #colormap (#base theme) else stops
                   fun mapVec (expectedLen, label, vec) =
                     if RealVector.length vec <> expectedLen then
                       MeshError.fail (MeshError.InvalidAttribute, "DRAW_SCALAR_LEN",
@@ -874,7 +874,7 @@ struct
       {
         widthPt = w,
         heightPt = h,
-        background = SOME (#background (#viz th)),
+        background = SOME (#background (#base th)),
         camera = cam,
         lightDir = #keyLightDir th,
         ambient = #ambient th,
@@ -886,28 +886,21 @@ struct
                       : FontLayout.paragraph =
     let
       val sz = Real.max (7.0, Real.min (28.0, #subtitleSizePt viz))
-      val opts : FontLayout.paragraph_options = {
+    in
+      VizText.layoutText {
         book = book,
-        typeface = #typeface viz,
+        theme = viz,
         sizePt = sz,
         maxWidthPt = if maxW > 24.0 then SOME maxW else NONE,
-        lineHeightFactor = 1.15,
-        baseDir = FontBidi.DirLtr,
-        wrap = if maxW > 24.0 then FontLayout.KnuthPlassOptimal else FontLayout.NoWrap,
         align = FontLayout.AlignCenter,
         tabularNums = true
-      }
-    in
-      FontLayout.layoutMixedMath opts title
-      handle _ =>
-        (FontLayout.layoutParagraph opts title
-         handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8})
+      } title
     end
 
   fun toDraw (book : FontBook.t) (spec : view_spec) (m : Mesh.t) : Draw.scene =
     let
       val th = #theme spec
-      val viz = #viz th
+      val viz = #base th
       val totalW = safePos 320.0 (#widthPt spec)
       val totalH = safePos 240.0 (#heightPt spec)
       val titleOpt =
@@ -1064,7 +1057,7 @@ struct
         mkView ("Right", #right cams),
         mkView ("Isometric", #iso cams)
       ]
-      val themed = VizFigure.withTheme (#viz theme) g
+      val themed = VizFigure.withTheme (#base theme) g
     in
       case title of
         NONE => themed
@@ -1086,7 +1079,7 @@ struct
             VizFigure.single (VizFigure.fromScene {
               widthPt = pw,
               heightPt = ph,
-              background = SOME (#background (#viz theme)),
+              background = SOME (#background (#base theme)),
               root = Draw.Empty
             })
         | _ =>
@@ -1115,7 +1108,7 @@ struct
                   VizFigure.grid {rows = rows, cols = cols, gapPt = 8.0} panels
                 end
             end
-      val themed = VizFigure.withTheme (#viz theme) base
+      val themed = VizFigure.withTheme (#base theme) base
     in
       case title of
         NONE => themed

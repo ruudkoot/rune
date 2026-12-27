@@ -9,25 +9,24 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GRAPH`](sig/GRAPH.md) | 59 | 59 | 100% | 54 | 54 |
 | [`GRAPH_BUILDER`](sig/GRAPH_BUILDER.md) | 26 | 26 | 100% | 23 | 23 |
 | [`GRAPH_CENTRALITY`](sig/GRAPH_CENTRALITY.md) | 28 | 28 | 100% | 13 | 13 |
-| [`GRAPH_COMMUNITY`](sig/GRAPH_COMMUNITY.md) | 29 | 29 | 100% | 18 | 18 |
+| [`GRAPH_COMMUNITY`](sig/GRAPH_COMMUNITY.md) | 27 | 27 | 100% | 16 | 16 |
 | [`GRAPH_CSR`](sig/GRAPH_CSR.md) | 64 | 64 | 100% | 57 | 57 |
 | [`GRAPH_DYNAMIC`](sig/GRAPH_DYNAMIC.md) | 15 | 15 | 100% | 10 | 10 |
 | [`GRAPH_EMBED`](sig/GRAPH_EMBED.md) | 24 | 24 | 100% | 20 | 20 |
 | [`GRAPH_ERROR`](sig/GRAPH_ERROR.md) | 5 | 5 | 100% | 3 | 3 |
-| [`GRAPH_EXACT`](sig/GRAPH_EXACT.md) | 10 | 10 | 100% | 4 | 4 |
 | [`GRAPH_FLOW`](sig/GRAPH_FLOW.md) | 18 | 18 | 100% | 9 | 9 |
 | [`GRAPH_GEN`](sig/GRAPH_GEN.md) | 28 | 28 | 100% | 27 | 27 |
 | [`GRAPH_HIERARCHY`](sig/GRAPH_HIERARCHY.md) | 25 | 25 | 100% | 20 | 20 |
 | [`GRAPH_HYPER`](sig/GRAPH_HYPER.md) | 20 | 20 | 100% | 14 | 14 |
 | [`GRAPH_ISO`](sig/GRAPH_ISO.md) | 15 | 15 | 100% | 6 | 6 |
-| [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) | 5 | 5 | 100% | 3 | 3 |
+| [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) | 9 | 9 | 100% | 3 | 3 |
 | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) | 15 | 15 | 100% | 8 | 8 |
 | [`GRAPH_PATH`](sig/GRAPH_PATH.md) | 34 | 34 | 100% | 24 | 24 |
 | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) | 14 | 14 | 100% | 7 | 7 |
-| [`GRAPH_SPARSE`](sig/GRAPH_SPARSE.md) | 7 | 7 | 100% | 7 | 7 |
+| [`GRAPH_REPL`](sig/GRAPH_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) | 21 | 21 | 100% | 13 | 13 |
 | [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) | 39 | 39 | 100% | 22 | 22 |
-| **all** | 501 | 501 | 100% | 362 | 362 |
+| **all** | 494 | 494 | 100% | 354 | 354 |
 
 ## Members a signature describes
 
@@ -36,12 +35,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-21 structures have a page, with 501 members, of which 501 (100%) are described by a signature.
+20 structures have a page, with 494 members, of which 494 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 146 of them, in [`GRAPH`](sig/GRAPH.md) (6), [`GRAPH_BUILDER`](sig/GRAPH_BUILDER.md) (2), [`GRAPH_CENTRALITY`](sig/GRAPH_CENTRALITY.md) (13), [`GRAPH_COMMUNITY`](sig/GRAPH_COMMUNITY.md) (18), [`GRAPH_CSR`](sig/GRAPH_CSR.md) (4), [`GRAPH_DYNAMIC`](sig/GRAPH_DYNAMIC.md) (2), [`GRAPH_EMBED`](sig/GRAPH_EMBED.md) (1), [`GRAPH_ERROR`](sig/GRAPH_ERROR.md) (2), [`GRAPH_EXACT`](sig/GRAPH_EXACT.md) (4), [`GRAPH_FLOW`](sig/GRAPH_FLOW.md) (6), [`GRAPH_GEN`](sig/GRAPH_GEN.md) (25), [`GRAPH_HIERARCHY`](sig/GRAPH_HIERARCHY.md) (2), [`GRAPH_HYPER`](sig/GRAPH_HYPER.md) (5), [`GRAPH_ISO`](sig/GRAPH_ISO.md) (4), [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) (1), [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) (6), [`GRAPH_PATH`](sig/GRAPH_PATH.md) (15), [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) (5), [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) (11), [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) (14).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 140 of them, in [`GRAPH`](sig/GRAPH.md) (6), [`GRAPH_BUILDER`](sig/GRAPH_BUILDER.md) (2), [`GRAPH_CENTRALITY`](sig/GRAPH_CENTRALITY.md) (13), [`GRAPH_COMMUNITY`](sig/GRAPH_COMMUNITY.md) (16), [`GRAPH_CSR`](sig/GRAPH_CSR.md) (4), [`GRAPH_DYNAMIC`](sig/GRAPH_DYNAMIC.md) (2), [`GRAPH_EMBED`](sig/GRAPH_EMBED.md) (1), [`GRAPH_ERROR`](sig/GRAPH_ERROR.md) (2), [`GRAPH_FLOW`](sig/GRAPH_FLOW.md) (6), [`GRAPH_GEN`](sig/GRAPH_GEN.md) (25), [`GRAPH_HIERARCHY`](sig/GRAPH_HIERARCHY.md) (2), [`GRAPH_HYPER`](sig/GRAPH_HYPER.md) (5), [`GRAPH_ISO`](sig/GRAPH_ISO.md) (4), [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) (1), [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) (6), [`GRAPH_PATH`](sig/GRAPH_PATH.md) (15), [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) (5), [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) (11), [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) (14).
 
 ---
 

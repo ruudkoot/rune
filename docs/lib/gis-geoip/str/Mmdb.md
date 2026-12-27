@@ -33,9 +33,9 @@ What each means is on [`MMDB`](../sig/MMDB.md); the types are this structure's o
 | val | [`equalValue`](../sig/MMDB.md#val-equalvalue) | `value * value -> bool` |
 | val | [`foldNetworks`](../sig/MMDB.md#val-foldnetworks) | `(IpPrefix.t * value * 'a -> 'a) -> 'a -> t -> 'a` |
 | val | [`fromBytes`](../sig/MMDB.md#val-frombytes) | `Word8Vector.vector -> t` |
-| val | [`fromBytesWith`](../sig/MMDB.md#val-frombyteswith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Word8Vector.vector -> t` |
+| val | [`fromBytesWith`](../sig/MMDB.md#val-frombyteswith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Word8Vector.vector -> t` |
 | val | [`fromFile`](../sig/MMDB.md#val-fromfile) | `string -> t` |
-| val | [`fromFileWith`](../sig/MMDB.md#val-fromfilewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
+| val | [`fromFileWith`](../sig/MMDB.md#val-fromfilewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
 | val | [`fromIpTrie`](../sig/MMDB.md#val-fromiptrie) | `metadata_spec * value IpTrie.t -> t` |
 | val | [`lookup`](../sig/MMDB.md#val-lookup) | `t * IpAddr.t -> value option` |
 | val | [`lookupPrefix`](../sig/MMDB.md#val-lookupprefix) | `t * IpAddr.t -> (IpPrefix.t * value) option` |

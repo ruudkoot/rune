@@ -1,7 +1,7 @@
 (* Maximum flow, minimum s-t cut, Stoer-Wagner global min-cut, Gomory-Hu cut
    trees, Successive Shortest Path, and Network Simplex min-cost flow.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_FLOW =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

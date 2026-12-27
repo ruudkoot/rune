@@ -1,0 +1,13 @@
+(* lib/compat/pari REPL session: :mark, :load compat/pari, idempotent :load,
+   PariRepl automatic pretty-printing and print_options, and :reload! *);
+:mark
+:load compat/pari
+:load compat/pari
+PariGen.GInt (IntInf.fromInt 42);
+PariGen.GFrac (Rational.make (IntInf.fromInt 3, IntInf.fromInt 7));
+PariGen.GPol ("x", Vector.fromList [PariGen.GInt (IntInf.fromInt 1), PariGen.GInt (IntInf.fromInt ~2), PariGen.GInt (IntInf.fromInt 3)]);
+PariRepl.setPrintOptions {bitPrec = 64, seriesPrec = 8, maxChars = 24};
+PariGen.GVec (Vector.tabulate (40, fn i => PariGen.GInt (IntInf.fromInt i)));
+PariRepl.setPrintOptions PariRepl.defaultOptions;
+:reload!
+PariGen.GInt (IntInf.fromInt 1);

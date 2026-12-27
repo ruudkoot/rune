@@ -2,11 +2,11 @@
    composable kernel algebra with ARD length scales and analytical marginal
    likelihood gradients.
 
-   External equivalents: scikit-learn `GaussianProcessRegressor` /
+   Equivalents: scikit-learn `GaussianProcessRegressor` /
    `GaussianProcessClassifier` / `kernels`, GPflow, GPyTorch, Julia
    GaussianProcesses.jl.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_GP =
 sig
   (* Composable positive-semidefinite covariance kernel expression tree. *)

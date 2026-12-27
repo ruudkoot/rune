@@ -5,21 +5,61 @@
    Implements: REL_REPL *)
 structure RelRepl :> REL_REPL =
 struct
-  val maxRows : int ref = ref 20
-  val maxCols : int ref = ref 12
-  val maxCellWidth : int ref = ref 32
-  val ascii : bool ref = ref false
-  val showTypes : bool ref = ref true
-  val showFds : bool ref = ref true
+  type print_options = RelFmt.options
+  val defaultOptions : print_options = RelFmt.defaultOptions
 
-  fun currentOptions () : RelFmt.options = {
-    maxRows = !maxRows,
-    maxCols = !maxCols,
-    maxCellWidth = !maxCellWidth,
-    ascii = !ascii,
-    showTypes = !showTypes,
-    showFds = !showFds
-  }
+  val maxRows : int ref = ref (#maxRows defaultOptions)
+  val maxCols : int ref = ref (#maxCols defaultOptions)
+  val maxCellWidth : int ref = ref (#maxCellWidth defaultOptions)
+  val ascii : bool ref = ref (#ascii defaultOptions)
+  val showTypes : bool ref = ref (#showTypes defaultOptions)
+  val showFds : bool ref = ref (#showFds defaultOptions)
+  val replOptions : print_options ref = ref defaultOptions
+  val lastReplOptions : print_options ref = ref defaultOptions
+
+  fun syncOptions () : print_options =
+    let
+      val ro = !replOptions
+    in
+      if ro <> !lastReplOptions then
+        (maxRows := #maxRows ro;
+         maxCols := #maxCols ro;
+         maxCellWidth := #maxCellWidth ro;
+         ascii := #ascii ro;
+         showTypes := #showTypes ro;
+         showFds := #showFds ro;
+         lastReplOptions := ro;
+         ro)
+      else
+        let
+          val cur : print_options = {
+            maxRows = !maxRows,
+            maxCols = !maxCols,
+            maxCellWidth = !maxCellWidth,
+            ascii = !ascii,
+            showTypes = !showTypes,
+            showFds = !showFds
+          }
+        in
+          replOptions := cur;
+          lastReplOptions := cur;
+          cur
+        end
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    (maxRows := #maxRows opts;
+     maxCols := #maxCols opts;
+     maxCellWidth := #maxCellWidth opts;
+     ascii := #ascii opts;
+     showTypes := #showTypes opts;
+     showFds := #showFds opts;
+     replOptions := opts;
+     lastReplOptions := opts)
+
+  fun getPrintOptions () : print_options = syncOptions ()
+
+  fun currentOptions () : RelFmt.options = syncOptions ()
 
   fun roleToRepl (r : RelFmt.role) : string =
     case r of
@@ -30,73 +70,13 @@ struct
     | RelFmt.RoleNull => "faint"
     | RelFmt.RoleText => "text"
 
-  fun textNode (s : string) : Compiler.pretty =
-    let
-      val w = DisplayWidth.columns s
-    in
-      if w = String.size s then Compiler.PrettyString s
-      else Compiler.PrettyStringWithWidth (s, w)
-    end
-
-  fun docToPrettyWithWidth (width : int) (roleName : 'role -> string) (doc : 'role Pretty.doc) : Compiler.pretty =
-    let
-      val pieces = Pretty.layout width doc
-      fun spaces n =
-        if n <= 0 then ""
-        else CharVector.tabulate (n, fn _ => #" ")
-      fun pushItem (item : Compiler.pretty, (rlOpt, acc) :: rest) =
-            (rlOpt, item :: acc) :: rest
-        | pushItem (_, []) = []
-      fun loop ([], [(NONE, acc)]) =
-            Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop ([], (NONE, acc) :: rest) =
-            let
-              val blk = Compiler.PrettyBlock (0, true, [], List.rev acc)
-            in
-              loop ([], pushItem (blk, rest))
-            end
-        | loop ([], (SOME rl, acc) :: rest) =
-            let
-              val blk = Compiler.PrettyBlock (0, true, [Compiler.ContextProperty ("role", roleName rl)], List.rev acc)
-            in
-              loop ([], pushItem (blk, rest))
-            end
-        | loop ([], []) = Compiler.PrettyBlock (0, true, [], [])
-        | loop (p :: ps, stack) =
-            (case p of
-               Pretty.Text s =>
-                 loop (ps, pushItem (textNode s, stack))
-             | Pretty.Newline ind =>
-                 let
-                   val stack' = pushItem (Compiler.PrettyLineBreak, stack)
-                   val stack'' =
-                     if ind > 0 then pushItem (Compiler.PrettyString (spaces ind), stack')
-                     else stack'
-                 in
-                   loop (ps, stack'')
-                 end
-             | Pretty.Begin rl =>
-                 loop (ps, (SOME rl, []) :: stack)
-             | Pretty.End =>
-                 (case stack of
-                    (SOME rl, acc) :: parent =>
-                      let
-                        val blk =
-                          Compiler.PrettyBlock
-                            (0, true, [Compiler.ContextProperty ("role", roleName rl)], List.rev acc)
-                      in
-                        loop (ps, pushItem (blk, parent))
-                      end
-                  | _ => loop (ps, stack)))
-    in
-      loop (pieces, [(NONE, [])])
-    end
+  val textNode : string -> Compiler.pretty = PrettyRepl.textNode
 
   fun docToPrettyWith (roleName : 'role -> string) (doc : 'role Pretty.doc) : Compiler.pretty =
-    docToPrettyWithWidth 100000 roleName doc
+    PrettyRepl.docToPrettyWith {width = 100000, roleName = roleName} doc
 
   fun unitDocToPretty (doc : unit Pretty.doc) : Compiler.pretty =
-    docToPrettyWithWidth (Int.max (40, !Compiler.lineLength)) (fn () => "text") doc
+    PrettyRepl.unitDocToPrettyWith (Int.max (40, !Compiler.lineLength)) doc
 
   fun docToPretty (doc : RelFmt.role Pretty.doc) : Compiler.pretty =
     docToPrettyWith roleToRepl doc

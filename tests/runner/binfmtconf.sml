@@ -8,73 +8,23 @@
      --list               List available check groups *)
 structure BinfmtConf : sig val run : string list -> unit end =
 struct
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-  fun rmFile p = (OS.FileSys.remove p handle _ => ())
-
-  fun writeText (p, s) =
-    let val o1 = TextIO.openOut p
-        val () = (TextIO.output (o1, s); TextIO.closeOut o1) handle e => (TextIO.closeOut o1; raise e)
-    in () end
-
-  fun readText p =
-    let val i1 = TextIO.openIn p
-        val s = (TextIO.inputAll i1 handle e => (TextIO.closeIn i1; raise e))
-        val () = TextIO.closeIn i1
-    in s end handle _ => ""
-
-  fun writeBytes (p, v) =
-    let val o1 = BinIO.openOut p
-        val () = (BinIO.output (o1, v); BinIO.closeOut o1) handle e => (BinIO.closeOut o1; raise e)
-    in () end
-
-  fun readBytes p =
-    let val i1 = BinIO.openIn p
-        val v = (BinIO.inputAll i1 handle e => (BinIO.closeIn i1; raise e))
-        val () = BinIO.closeIn i1
-    in v end
-
-  fun mkTmpFile suffix = let val p = OS.FileSys.tmpName () val () = rmFile p in p ^ suffix end
-  fun mkTmpDir () = let val d = OS.FileSys.tmpName () val () = rmFile d val () = OS.FileSys.mkDir d in d end
-
-  fun rmTree path =
-    let
-      val isLnk = OS.FileSys.isLink path handle _ => false
-      val isD = (not isLnk) andalso (OS.FileSys.isDir path handle _ => false)
-    in
-      if isD then
-        let val ds = OS.FileSys.openDir path
-            fun lp () =
-              case OS.FileSys.readDir ds of
-                NONE => OS.FileSys.closeDir ds
-              | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-        in lp (); OS.FileSys.rmDir path handle _ => () end
-      else rmFile path
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val writeText = FileIo.writeText
+  fun readText p = FileIo.readText p handle IO.Io _ => ""
+  val writeBytes = FileIo.writeBytes
+  val readBytes = FileIo.readBytes
 
   fun runShellStdout cmd =
     let
-      val outF = mkTmpFile ".out"
-      val errF = mkTmpFile ".err"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
-      val out = readText outF
-      val err = readText errF
-      val () = (rmFile outF; rmFile errF)
-    in (OS.Process.isSuccess status, out, err) end
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout, stdout)
+    end
 
-  fun whichTool name =
-    let val (ok, out, _) = runShellStdout ("command -v " ^ shQuote name)
-    in if ok andalso trim out <> "" then SOME (trim out) else NONE end
+  val whichTool = ConfHarness.whichTool
 
   (* ---- Group 1: Offline Cross-Format Golden KATs ---- *)
   fun checkOfflineGolden () : bool * string =
@@ -336,92 +286,84 @@ struct
     else
       let
         val okCnt = ref 0 val failCnt = ref 0
-        fun walk d =
-          let val ds = OS.FileSys.openDir d
-              fun lp () =
-                case OS.FileSys.readDir ds of
-                  NONE => OS.FileSys.closeDir ds
-                | SOME n =>
-                    (if n <> "." andalso n <> ".." then
-                       let val fp = OS.Path.concat (d, n)
-                       in
-                         if isDir fp then walk fp
-                         else
-                           let val raw = readBytes fp
-                           in
-                             case BinfmtArch.detectFormat raw of
-                               SOME _ => ((ignore (BinfmtObj.parse BinfmtLimits.defaults raw); okCnt := !okCnt + 1) handle _ => failCnt := !failCnt + 1)
-                             | NONE => ()
-                           end
-                       end
-                     else (); lp ())
-          in lp () end handle _ => ()
-        val () = walk dir
+        val files = ConfHarness.walkFiles {root = dir, exts = []}
+        val () = List.app (fn fp =>
+          let val raw = readBytes fp
+          in
+            case BinfmtArch.detectFormat raw of
+              SOME _ => ((ignore (BinfmtObj.parse BinfmtLimits.defaults raw); okCnt := !okCnt + 1) handle _ => failCnt := !failCnt + 1)
+            | NONE => ()
+          end) files
       in (!failCnt = 0, "binfmt-corpus: " ^ Int.toString (!okCnt) ^ " passed, " ^ Int.toString (!failCnt) ^ " failed") end
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
       val corpusDir = ref (NONE : string option)
-      val listOnly = ref false
       fun parseArgs [] = ()
         | parseArgs ("--no-oracle" :: r) = (noOracle := true; parseArgs r)
         | parseArgs ("--require-oracles" :: r) = (reqOracles := true; parseArgs r)
-        | parseArgs ("--list" :: r) = (listOnly := true; parseArgs r)
         | parseArgs ("--only" :: g :: r) = (onlyRef := SOME g; parseArgs r)
         | parseArgs ("--binfmt-corpus" :: d :: r) = (corpusDir := SOME d; parseArgs r)
         | parseArgs (_ :: r) = parseArgs r
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
       val groups = [
         "offline-binfmt-golden", "gnu-binutils-link-and-exec",
         "llvm-10target-cross-oracle", "mingw-pe-coff-oracle", "gdb-dwarf-oracle", "binfmt-corpus"
       ]
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) groups
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) groups
       else
         let
-          val dir = mkTmpDir ()
-          val passes = ref 0 val fails = ref 0 val skips = ref 0
-          fun runGroup (name, f : unit -> bool option * string) =
-            let val shouldRun = case !onlyRef of SOME g => g = name | NONE => true
-            in
-              if not shouldRun then ()
-              else
-                case (f () handle BinfmtError.Error e => (SOME false, BinfmtError.toString e)
-                                 | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
-                  (SOME true, m) => (passes := !passes + 1; print ("PASS binfmtconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (SOME false, m) => (fails := !fails + 1; print ("FAIL binfmtconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (NONE, m) => (skips := !skips + 1; print ("SKIP binfmtconf/" ^ name ^ ": " ^ m ^ "\n"))
-            end
+          val tally = ConfHarness.newTally {suite = "binfmtconf", maxPrint = #maxPrint opts}
+          val () = ConfHarness.withTempDir "binfmtconf" (fn dir =>
+            let
+              fun runGroup (name, f : unit -> bool option * string) =
+                let
+                  val shouldRun =
+                    (case !onlyRef of SOME g => g = name | NONE => true)
+                    andalso ConfHarness.matchesFilter (opts, name)
+                in
+                  if not shouldRun then ()
+                  else
+                    case (f () handle BinfmtError.Error e => (SOME false, BinfmtError.toString e)
+                                     | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
+                      (SOME true, m) => (ConfHarness.recordPass (tally, name); print ("PASS binfmtconf/" ^ name ^ ": " ^ m ^ "\n"))
+                    | (SOME false, m) => (ConfHarness.recordFail (tally, name, m); print ("FAIL binfmtconf/" ^ name ^ ": " ^ m ^ "\n"))
+                    | (NONE, m) => (ConfHarness.recordSkip (tally, name, m); print ("SKIP binfmtconf/" ^ name ^ ": " ^ m ^ "\n"))
+                end
 
-          val () = runGroup ("offline-binfmt-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
-          val () = runGroup ("gnu-binutils-link-and-exec", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case (whichTool "gcc", whichTool "readelf") of
-              (SOME g, SOME r) => let val (ok, m) = checkGnuBinutils (g, r, dir) in (SOME ok, m) end
-            | _ => if !reqOracles then (SOME false, "gcc/readelf not found") else (NONE, "gcc/readelf not installed"))
-          val () = runGroup ("llvm-10target-cross-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case (whichTool "clang", whichTool "llvm-readobj", whichTool "llvm-dwarfdump") of
-              (SOME c, SOME r, SOME d) => let val (ok, m) = checkLlvm10Targets (c, r, d, dir) in (SOME ok, m) end
-            | _ => if !reqOracles then (SOME false, "clang/llvm-readobj/llvm-dwarfdump not found") else (NONE, "LLVM not installed"))
-          val () = runGroup ("mingw-pe-coff-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case (whichTool "x86_64-w64-mingw32-gcc", whichTool "i686-w64-mingw32-gcc", whichTool "x86_64-w64-mingw32-objdump") of
-              (SOME g64, SOME g32, SOME od) => let val (ok, m) = checkMingw (g64, g32, od, dir) in (SOME ok, m) end
-            | _ => if !reqOracles then (SOME false, "mingw-w64 not found") else (NONE, "mingw-w64 not installed"))
-          val () = runGroup ("gdb-dwarf-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "gdb" of
-              SOME g => let val (ok, m) = checkGdb (g, dir) in (SOME ok, m) end
-            | NONE => if !reqOracles then (SOME false, "gdb not found") else (NONE, "gdb not installed"))
-          val () = case !corpusDir of NONE => () | SOME d => runGroup ("binfmt-corpus", fn () => let val (ok, m) = checkCorpus d in (SOME ok, m) end)
-          val () = rmTree dir
-          val () = print ("binfmtconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, " ^ Int.toString (!skips) ^ " skipped\n")
+              val () = runGroup ("offline-binfmt-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
+              val () = runGroup ("gnu-binutils-link-and-exec", fn () =>
+                if !noOracle then (NONE, "--no-oracle")
+                else case (whichTool "gcc", whichTool "readelf") of
+                  (SOME g, SOME r) => let val (ok, m) = checkGnuBinutils (g, r, dir) in (SOME ok, m) end
+                | _ => if !reqOracles then (SOME false, "gcc/readelf not found") else (NONE, "gcc/readelf not installed"))
+              val () = runGroup ("llvm-10target-cross-oracle", fn () =>
+                if !noOracle then (NONE, "--no-oracle")
+                else case (whichTool "clang", whichTool "llvm-readobj", whichTool "llvm-dwarfdump") of
+                  (SOME c, SOME r, SOME d) => let val (ok, m) = checkLlvm10Targets (c, r, d, dir) in (SOME ok, m) end
+                | _ => if !reqOracles then (SOME false, "clang/llvm-readobj/llvm-dwarfdump not found") else (NONE, "LLVM not installed"))
+              val () = runGroup ("mingw-pe-coff-oracle", fn () =>
+                if !noOracle then (NONE, "--no-oracle")
+                else case (whichTool "x86_64-w64-mingw32-gcc", whichTool "i686-w64-mingw32-gcc", whichTool "x86_64-w64-mingw32-objdump") of
+                  (SOME g64, SOME g32, SOME od) => let val (ok, m) = checkMingw (g64, g32, od, dir) in (SOME ok, m) end
+                | _ => if !reqOracles then (SOME false, "mingw-w64 not found") else (NONE, "mingw-w64 not installed"))
+              val () = runGroup ("gdb-dwarf-oracle", fn () =>
+                if !noOracle then (NONE, "--no-oracle")
+                else case whichTool "gdb" of
+                  SOME g => let val (ok, m) = checkGdb (g, dir) in (SOME ok, m) end
+                | NONE => if !reqOracles then (SOME false, "gdb not found") else (NONE, "gdb not installed"))
+              val () = case !corpusDir of NONE => () | SOME d => runGroup ("binfmt-corpus", fn () => let val (ok, m) = checkCorpus d in (SOME ok, m) end)
+            in
+              ()
+            end)
+          val st = ConfHarness.finish tally
         in
-          if !fails > 0 then OS.Process.exit OS.Process.failure else ()
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
         end
     end
 end

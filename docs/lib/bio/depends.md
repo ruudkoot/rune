@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 267 requirements across 60 files become 30 nodes and 46 arrows.
+that what is left is the shape of the library and not a wall of lines: the 93 requirements across 28 files become 14 nodes and 18 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Science and engineering<br>(30)"]
+  a0["Science and engineering<br>(14)"]
 ```
 
 ## Science and engineering
@@ -34,78 +34,34 @@ flowchart TD
   n1["BioLimits : BIO_LIMITS"]
   n2["BioCoord : BIO_COORD"]
   n3["BioSeq : BIO_SEQ"]
-  n4["BioBgzf : BIO_BGZF"]
-  n5["BioIndex : BIO_INDEX"]
-  n6["BioFasta : BIO_FASTA"]
-  n7["BioFastq : BIO_FASTQ"]
-  n8["BioInterval : BIO_INTERVAL"]
-  n9["BioBed : BIO_BED"]
-  n10["BioGff : BIO_GFF"]
-  n11["BioBigWig : BIO_BIGWIG"]
-  n12["BioGenBank : BIO_GENBANK"]
-  n13["BioSam : BIO_SAM"]
-  n14["BioBam : BIO_BAM"]
-  n15["BioCram : BIO_CRAM"]
-  n16["BioVcf : BIO_VCF"]
-  n17["BioBcf : BIO_BCF"]
-  n18["BioPaf : BIO_PAF"]
-  n19["BioGfa : BIO_GFA"]
-  n20["BioMsa : BIO_MSA"]
-  n21["BioAlign : BIO_ALIGN"]
-  n22["BioFmIndex : BIO_FM_INDEX"]
-  n23["BioHmm : BIO_HMM"]
-  n24["BioPileup : BIO_PILEUP"]
-  n25["BioPopGen : BIO_POPGEN"]
-  n26["BioPhylo : BIO_PHYLO"]
-  n27["BioPhyloXml : BIO_PHYLO_XML"]
-  n28["BioPhyloInfer : BIO_PHYLO_INFER"]
-  n29["BioPretty : BIO_PRETTY"]
+  n4["BioInterval : BIO_INTERVAL"]
+  n5["BioMsa : BIO_MSA"]
+  n6["BioAlign : BIO_ALIGN"]
+  n7["BioFmIndex : BIO_FM_INDEX"]
+  n8["BioHmm : BIO_HMM"]
+  n9["BioPopGen : BIO_POPGEN"]
+  n10["BioPileup : BIO_PILEUP"]
+  n11["BioPhylo : BIO_PHYLO"]
+  n12["BioPhyloInfer : BIO_PHYLO_INFER"]
+  n13["BioRepl : BIO_REPL"]
   n1 --> n0
   n2 --> n0
   n3 --> n2
-  n4 --> n1
-  n5 --> n4
-  n5 --> n2
+  n4 --> n2
+  n5 --> n1
+  n5 --> n3
   n6 --> n5
-  n6 --> n3
-  n7 --> n4
-  n7 --> n3
-  n8 --> n2
-  n9 --> n5
-  n9 --> n8
+  n7 --> n6
+  n8 --> n5
+  n9 --> n4
   n10 --> n6
-  n10 --> n8
-  n11 --> n8
-  n11 --> n1
-  n12 --> n10
-  n13 --> n4
-  n13 --> n3
-  n14 --> n5
-  n14 --> n13
-  n15 --> n6
-  n15 --> n13
-  n16 --> n6
-  n17 --> n16
-  n18 --> n13
-  n19 --> n13
-  n20 --> n1
-  n20 --> n3
-  n21 --> n20
-  n21 --> n13
-  n22 --> n21
-  n23 --> n20
-  n24 --> n13
-  n24 --> n16
-  n25 --> n8
-  n25 --> n16
-  n26 --> n20
-  n27 --> n26
-  n28 --> n26
-  n29 --> n21
-  n29 --> n14
-  n29 --> n7
-  n29 --> n26
-  n29 --> n25
+  n10 --> n9
+  n11 --> n5
+  n12 --> n11
+  n13 --> n7
+  n13 --> n8
+  n13 --> n11
+  n13 --> n10
 ```
 
 ---

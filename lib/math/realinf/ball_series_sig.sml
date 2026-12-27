@@ -1,7 +1,9 @@
 (* Truncated power series (automatic differentiation jets) and dense polynomials
    over `RealBall.t` and `ComplexBall.t`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics
+
+   Equivalents: FLINT `arb_poly_t`, `acb_poly_t`. *)
 signature BALL_SERIES =
 sig
   (* ---- Types ---- *)
@@ -34,7 +36,9 @@ sig
   (* `realLength s` returns the truncation length `n` of `s`. *)
   val realLength : real_series -> int
 
-  (* `realCoeff (s, k)` returns coefficient `a_k`, or `RealBall.zero` if `k >= realLength s`. *)
+  (* `realCoeff (s, k)` returns coefficient `a_k`, or `RealBall.zero` if `k >= realLength s`.
+
+     Raises: `MathError.Error` with `Domain` if `k < 0`. *)
   val realCoeff : real_series * int -> RealBall.t
 
   (* `realTruncate (n, s)` truncates `s` to length `min (n, realLength s)`. *)

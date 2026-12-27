@@ -1,12 +1,12 @@
 # signature GRAPH_COMMUNITY
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_COMMUNITY**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_COMMUNITY**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 29 of 29 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/graph/graph\_community\_sig.sml](../../../../lib/graph/graph_community_sig.sml) |
 
@@ -19,10 +19,11 @@ structure GraphCommunity :> GRAPH_COMMUNITY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`GraphCommunity`](../str/GraphCommunity.md) | Community detection, spectral clustering, k-core/k-truss, triangles, structural cohesion, link prediction, and multilevel coarsening. | [lib/graph/graph\_community.sml](../../../../lib/graph/graph_community.sml) |
+| [`GraphCommunity`](../str/GraphCommunity.md) | Community detection, k-core/k-truss, triangles, structural cohesion, link prediction, and multilevel coarsening. | [lib/graph/graph\_community.sml](../../../../lib/graph/graph_community.sml) |
 
-Community detection, spectral clustering, k-core/k-truss, triangles,
-structural cohesion, link prediction, and multilevel coarsening.
+Community detection, k-core/k-truss, triangles, structural cohesion,
+link prediction, and multilevel coarsening (for Lanczos spectral clustering,
+see `GraphCommunitySpectral` in `lib/graph/sparse`).
 
 ## Interface
 
@@ -82,21 +83,6 @@ sig
     dendrogram : GraphHierarchy.t,
     levels : {count : int, modularity : real, communityOf : int vector} list
   }
-  val <a href="#val-spectralbipartition">spectralBipartition</a> : {
-    <a href="#fld-spectralbipartition.normalized">normalized</a> : bool,
-    <a href="#fld-spectralbipartition.tol">tol</a> : real,
-    <a href="#fld-spectralbipartition.maxiter">maxIter</a> : int,
-    <a href="#fld-spectralbipartition.seed">seed</a> : Word64.word,
-    <a href="#fld-spectralbipartition.weighted">weighted</a> : bool
-  } -&gt; GraphCsr.view -&gt; partition_result
-  val <a href="#val-spectralkway">spectralKWay</a> : {
-    <a href="#fld-spectralkway.k">k</a> : int,
-    <a href="#fld-spectralkway.normalized">normalized</a> : bool,
-    <a href="#fld-spectralkway.tol">tol</a> : real,
-    <a href="#fld-spectralkway.maxiter">maxIter</a> : int,
-    <a href="#fld-spectralkway.seed">seed</a> : Word64.word,
-    <a href="#fld-spectralkway.weighted">weighted</a> : bool
-  } -&gt; GraphCsr.view -&gt; partition_result
   val <a href="#val-kcore">kCore</a> : GraphCsr.view -&gt; {
     <a href="#fld-kcore.coreness">coreness</a> : int vector,
     <a href="#fld-kcore.maxcore">maxCore</a> : int,
@@ -362,60 +348,6 @@ val girvanNewman : {k : int option, weighted : bool} -> GraphCsr.view -> {
 | --- | --- | --- |
 | <a name="fld-girvannewman.k"></a>`k` | `int option` |  |
 | <a name="fld-girvannewman.weighted"></a>`weighted` | `bool` |  |
-
-### <a name="val-spectralbipartition"></a>`spectralBipartition`
-
-```sml
-val spectralBipartition : {
-  normalized : bool,
-  tol : real,
-  maxIter : int,
-  seed : Word64.word,
-  weighted : bool
-} -> GraphCsr.view -> partition_result
-```
-
-`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and [`SparseEigen.eigsh`](../../sparse/sig/SPARSE_EIGEN.md#val-eigsh).
-
-**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` on invalid options or negative weights.
-
-**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = spectralBipartition {normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-spectralbipartition.normalized"></a>`normalized` | `bool` |  |
-| <a name="fld-spectralbipartition.tol"></a>`tol` | `real` |  |
-| <a name="fld-spectralbipartition.maxiter"></a>`maxIter` | `int` |  |
-| <a name="fld-spectralbipartition.seed"></a>`seed` | `Word64.word` |  |
-| <a name="fld-spectralbipartition.weighted"></a>`weighted` | `bool` |  |
-
-### <a name="val-spectralkway"></a>`spectralKWay`
-
-```sml
-val spectralKWay : {
-  k : int,
-  normalized : bool,
-  tol : real,
-  maxIter : int,
-  seed : Word64.word,
-  weighted : bool
-} -> GraphCsr.view -> partition_result
-```
-
-`spectralKWay opts vw` partitions `vw` into `k` communities via Laplacian eigenvectors and k-means clustering.
-
-**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` on `k <= 0`, invalid tolerances, or negative weights.
-
-**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)]} val r = spectralKWay {k = 2, normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) = Vector.sub (#communityOf r, 1) andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-spectralkway.k"></a>`k` | `int` |  |
-| <a name="fld-spectralkway.normalized"></a>`normalized` | `bool` |  |
-| <a name="fld-spectralkway.tol"></a>`tol` | `real` |  |
-| <a name="fld-spectralkway.maxiter"></a>`maxIter` | `int` |  |
-| <a name="fld-spectralkway.seed"></a>`seed` | `Word64.word` |  |
-| <a name="fld-spectralkway.weighted"></a>`weighted` | `bool` |  |
 
 ### <a name="val-kcore"></a>`kCore`
 

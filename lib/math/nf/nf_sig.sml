@@ -5,7 +5,7 @@
    Hilbert symbols, Trager polynomial factorization, composita, splitting
    fields, Kluners-van Hoeij subfields, and Galois automorphisms.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `nfinit`, `nfbasis`, `nfdisc`, `nfdiscfactors`,
    `nfcertify`, `nfnewprec`, `polred`, `polredabs`, `polredbest`, `polredord`,

@@ -1,6 +1,6 @@
 # signature SPARSE_REPL
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_REPL**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_REPL**
 
 |  |  |
 | --- | --- |
@@ -27,6 +27,9 @@ REPL display options and automatic [`Compiler.addPrettyPrinter`](../../basis/sig
 When `lib/sparse` is loaded in `rune-repl`, [`SparseRepl`](../str/SparseRepl.md) automatically
 installs custom pretty-printers. In batch programs compiled by `rune`,
 printer registration is a zero-cost no-op.
+
+**Equivalents** SciPy `scipy.sparse` `__repr__` hooks; Poly/ML
+`PolyML.addPrettyPrinter`; [`TensorRepl`](../../tensor/str/TensorRepl.md).
 
 ## Interface
 

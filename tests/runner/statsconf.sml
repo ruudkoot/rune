@@ -128,7 +128,7 @@ struct
     String.concatWith " " (List.map (fn i => tildeToMinus (Int64.toString i)) xs)
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -139,7 +139,7 @@ struct
     List.map parseReal (tokenizeWords s)
 
   fun approx (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (tol : real, a : real, b : real) : bool =
     Real.isFinite a andalso Real.isFinite b
@@ -380,7 +380,6 @@ struct
 
   fun exnText (StatsError.Error info) = "StatsError: " ^ StatsError.format info
     | exnText (TensorError.TensorError info) = "TensorError: " ^ TensorError.format info
-    | exnText (Dist.DomainError s) = "Dist.DomainError: " ^ s
     | exnText ex = General.exnMessage ex
 
   fun runTier1 (c : ctx, name : string, f : unit -> bool * string) : unit =
@@ -448,7 +447,7 @@ struct
     let
       (* 1. StatsError + StatsDataset *)
       val errMsg = StatsError.format {code = StatsError.InvalidInput, message = "bad"}
-      val errOk = errMsg = "[InvalidInput] bad" andalso #maxChains StatsError.defaultLimits = 64
+      val errOk = errMsg = "[InvalidInput] bad" andalso #maxChains StatsLimits.default = 64
       val norris = StatsDataset.nistNorris ()
       val eight = StatsDataset.eightSchools ()
       val dsOk = T.shape (#x norris) = [36, 2] andalso T.shape (#y eight) = [8]
@@ -970,11 +969,11 @@ struct
         }
       }
       val rstatOls = StatsPersist.encodeOls olsFit
-      val hdrOls = StatsPersist.inspectHeader StatsError.defaultLimits rstatOls
-      val decOls = StatsPersist.decodeOls StatsError.defaultLimits rstatOls
+      val hdrOls = StatsPersist.inspectHeader StatsLimits.default rstatOls
+      val decOls = StatsPersist.decodeOls StatsLimits.default rstatOls
       val rstatId = StatsPersist.encodeInferenceData idata0
-      val decId = StatsPersist.decodeInferenceData StatsError.defaultLimits rstatId
-      val tinyLim : StatsError.limits = {
+      val decId = StatsPersist.decodeInferenceData StatsLimits.default rstatId
+      val tinyLim : StatsLimits.t = {
         maxSamples = 1, maxFeatures = 1, maxGroups = 1, maxChains = 1, maxDraws = 1,
         maxTreeDepth = 1, maxFormulaDepth = 1, maxFormulaTerms = 1, maxLag = 1,
         maxOrder = 1, maxIter = 1, maxExactStates = 1, maxBytes = 10, maxJsonDepth = 1
@@ -994,7 +993,7 @@ struct
       val csv1 = joinPath (dir, "chain1.csv")
       val csv2 = joinPath (dir, "chain2.csv")
       val () = StatsStanCsv.writeFiles {comments = ["model = demo"]} ([csv1, csv2], idata0)
-      val stanRead = StatsStanCsv.readFiles StatsError.defaultLimits [csv1, csv2]
+      val stanRead = StatsStanCsv.readFiles StatsLimits.default [csv1, csv2]
       val stanOk =
         #nChains (#idata stanRead) = 2
         andalso #nDraws (#idata stanRead) = 4
@@ -1002,9 +1001,9 @@ struct
 
       (* 3. StatsArvizJson JSON + .npz archive round-trip *)
       val azJson = StatsArvizJson.encode idata0
-      val azDec = StatsArvizJson.decode StatsError.defaultLimits azJson
+      val azDec = StatsArvizJson.decode StatsLimits.default azJson
       val azArch = StatsArvizJson.encodeArchive {compress = true} idata0
-      val azArchDec = StatsArvizJson.decodeArchive StatsError.defaultLimits azArch
+      val azArchDec = StatsArvizJson.decodeArchive StatsLimits.default azArch
       val arvizOk =
         #nChains azDec = 2 andalso #nDraws azDec = 4
         andalso #nChains azArchDec = 2 andalso #nDraws azArchDec = 4
@@ -1060,7 +1059,7 @@ struct
       val figTrace = StatsPlot.tracePlot StatsPlot.defaultOpts {idata = idata0, params = SOME ["mu"], maxParams = 2}
       val svgOls = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book figOls))
       val svgTrace = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book figTrace))
-      val pngKm = Png.encode (Plot.toImage (book, {dpi = 48.0}) figKm)
+      val pngKm = Png.encode (Plot.toImage (book, {dpi = 48.0, supersample = 1}) figKm)
       val plotOk =
         String.isSubstring "<svg" svgOls
         andalso String.isSubstring "<svg" svgTrace
@@ -1311,7 +1310,7 @@ struct
 
       val f22 = HypothesisTest.fisherExact2x2 {orNull = 1.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided} ((12, 5), (4, 11))
       val tblRxC = Vector.fromList [Vector.fromList [3, 1, 2], Vector.fromList [1, 4, 2]]
-      val frxc = HypothesisTest.fisherExactRxCWithLimits StatsError.defaultLimits {exactOnly = true, seed = 0w1} tblRxC
+      val frxc = HypothesisTest.fisherExactRxCWithLimits StatsLimits.default {exactOnly = true, seed = 0w1} tblRxC
       val chi2 = HypothesisTest.chiSqCont {correct = true, simulatePValue = false, nSim = 0, seed = 0w1}
                    (Vector.fromList [Vector.fromList [18, 12], Vector.fromList [9, 21]])
       val mcn = HypothesisTest.mcnemarTest {correct = true} ((20, 12), (4, 18))
@@ -1983,17 +1982,13 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val oracleRef = ref true
       val requireTier2Ref = ref false
       val requireTier3Ref = ref false
       val onlyRef = ref (NONE : string option)
       val helpRef = ref false
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMaxFlag then #maxPrint opts else 30)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

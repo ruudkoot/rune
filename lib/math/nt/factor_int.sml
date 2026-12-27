@@ -334,54 +334,6 @@ struct
       else go (IntInf.mod (a0, n0), n0, 1)
     end
 
-  fun sqrtModPOpt (a0 : IntInf.int, p : IntInf.int) : IntInf.int option =
-    let
-      val a = IntInf.mod (a0, p)
-    in
-      if a = zeroI then SOME zeroI
-      else if p = twoI then SOME a
-      else if jacobi (a, p) <> 1 then NONE
-      else if IntInf.andb (p, threeI) = threeI then
-        let
-          val r = powMod (a, IntInf.~>> (IntInf.+ (p, oneI), 0w2), p)
-        in
-          if IntInf.mod (IntInf.* (r, r), p) = a then SOME r else NONE
-        end
-      else
-        let
-          val (s, q) = tzCount (IntInf.- (p, oneI))
-          fun findZ z =
-            if jacobi (z, p) = ~1 then z else findZ (IntInf.+ (z, oneI))
-          val z = findZ twoI
-          val c0 = powMod (z, q, p)
-          val r0 = powMod (a, IntInf.~>> (IntInf.+ (q, oneI), 0w1), p)
-          val t0 = powMod (a, q, p)
-          fun loop (m, c, t, r) =
-            if t = zeroI then SOME zeroI
-            else if t = oneI then
-              if IntInf.mod (IntInf.* (r, r), p) = a then SOME r else NONE
-            else
-              let
-                fun findI (i, tt) =
-                  if i >= m then m
-                  else if tt = oneI then i
-                  else findI (i + 1, IntInf.mod (IntInf.* (tt, tt), p))
-                val i = findI (1, IntInf.mod (IntInf.* (t, t), p))
-              in
-                if i >= m then NONE
-                else
-                  let
-                    val b = powMod (c, IntInf.<< (oneI, Word.fromInt (m - i - 1)), p)
-                    val b2 = IntInf.mod (IntInf.* (b, b), p)
-                  in
-                    loop (i, b2, IntInf.mod (IntInf.* (t, b2), p), IntInf.mod (IntInf.* (r, b), p))
-                  end
-              end
-        in
-          loop (s, c0, t0, r0)
-        end
-    end
-
   (* ---- Factoring stages ---- *)
 
   (* Stage 1: Brent's Pollard rho with batched GCD. *)
@@ -792,7 +744,7 @@ struct
             if IntInf.rem (bigN, pI) = zeroI then
               collectFB (i + 1, (pInt, pI, zeroI, logp) :: acc, cnt + 1)
             else if jacobi (bigN, pI) = 1 then
-              case sqrtModPOpt (bigN, pI) of
+              case Prime.sqrtMod (bigN, pI) of
                 SOME r => collectFB (i + 1, (pInt, pI, r, logp) :: acc, cnt + 1)
               | NONE => collectFB (i + 1, acc, cnt)
             else

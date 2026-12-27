@@ -1,6 +1,6 @@
 # Automatic Differentiation
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML forward-mode dual numbers, witness-typed dynamic reverse-mode
 tapes, higher-order differentiation, and differentiable linear algebra.

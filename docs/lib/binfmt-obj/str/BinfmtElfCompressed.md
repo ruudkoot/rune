@@ -1,6 +1,6 @@
 # structure BinfmtElfCompressed
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **BinfmtElfCompressed**
+[Object Formats, Static Linker, and Binary Inspection](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **BinfmtElfCompressed**
 
 |  |  |
 | --- | --- |

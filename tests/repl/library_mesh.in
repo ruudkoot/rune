@@ -1,10 +1,10 @@
-(* lib/mesh REPL session: :mark, :load mesh, idempotent :load mesh,
+(* lib/mesh REPL session: :mark, :load mesh/geom, idempotent :load mesh/geom,
    automatic MeshRepl pretty-printing for Mesh.t, PolyMesh.t, HalfEdge.t,
    MeshBvh.t, and MeshPointCloud.t, explicit prettyScene/prettyReport
    formatters, MeshRepl.ascii/showDetails toggles, and :reload! *);
 :mark
-:load mesh
-:load mesh
+:load mesh/geom
+:load mesh/geom
 :load pretty
 val m = MeshPrim.box {width = 2.0, height = 1.0, depth = 1.0};
 val pm = MeshPrim.polyBox {width = 2.0, height = 1.0, depth = 1.0};

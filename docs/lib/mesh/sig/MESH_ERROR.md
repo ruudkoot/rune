@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/mesh/mesh\_error\_sig.sml](../../../../lib/mesh/mesh_error_sig.sml) |
 
@@ -21,8 +21,8 @@ structure MeshError :> MESH_ERROR
 | --- | --- | --- |
 | [`MeshError`](../str/MeshError.md) |  | [lib/mesh/mesh\_error.sml](../../../../lib/mesh/mesh_error.sml) |
 
-Structured diagnostic error categories, spans, and formatting for `lib/mesh`,
-`lib/mesh/io`, and `lib/mesh/draw`.
+Structured diagnostic error categories and formatting for `lib/mesh`,
+`lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.
 
 ## Contents
 
@@ -52,15 +52,12 @@ sig
   type <a href="#type-error">error</a> = {
     <a href="#fld-error.category">category</a> : category,
     <a href="#fld-error.code">code</a> : string,
-    <a href="#fld-error.message">message</a> : string,
-    <a href="#fld-error.span">span</a> : SourcePos.span option
+    <a href="#fld-error.message">message</a> : string
   }
   exception <a href="#exn-mesherror">MeshError</a> of error
   val <a href="#val-categorytostring">categoryToString</a> : category -&gt; string
   val <a href="#val-formaterror">formatError</a> : error -&gt; string
-  val <a href="#val-formaterrorwithsource">formatErrorWithSource</a> : string * error -&gt; string
   val <a href="#val-fail">fail</a> : category * string * string -&gt; 'a
-  val <a href="#val-failat">failAt</a> : category * string * SourcePos.span * string -&gt; 'a
 end
 </pre>
 
@@ -111,8 +108,7 @@ Structured error classification across geometry, topology, CSG, codecs, and rend
 type error = {
   category : category,
   code : string,
-  message : string,
-  span : SourcePos.span option
+  message : string
 }
 ```
 
@@ -123,7 +119,6 @@ Diagnostic payload carried by [`MeshError`](#exn-mesherror).
 | <a name="fld-error.category"></a>`category` | `category` |  |
 | <a name="fld-error.code"></a>`code` | `string` |  |
 | <a name="fld-error.message"></a>`message` | `string` |  |
-| <a name="fld-error.span"></a>`span` | `SourcePos.span option` |  |
 
 ### <a name="exn-mesherror"></a>`MeshError`
 
@@ -131,7 +126,7 @@ Diagnostic payload carried by [`MeshError`](#exn-mesherror).
 exception MeshError of error
 ```
 
-Unified exception raised by `lib/mesh`, `lib/mesh/io`, and `lib/mesh/draw`.
+Unified exception raised by `lib/mesh`, `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.
 
 ## Formatting and helpers
 
@@ -151,29 +146,13 @@ val formatError : error -> string
 
 `formatError err` renders `err` as a single human-readable diagnostic line.
 
-### <a name="val-formaterrorwithsource"></a>`formatErrorWithSource`
-
-```sml
-val formatErrorWithSource : string * error -> string
-```
-
-`formatErrorWithSource (src, err)` renders `err` with source excerpt and caret underline when `#span err` is present.
-
 ### <a name="val-fail"></a>`fail`
 
 ```sml
 val fail : category * string * string -> 'a
 ```
 
-`fail (cat, code, msg)` raises [`MeshError`](#exn-mesherror) with `span = NONE`.
-
-### <a name="val-failat"></a>`failAt`
-
-```sml
-val failAt : category * string * SourcePos.span * string -> 'a
-```
-
-`failAt (cat, code, span, msg)` raises [`MeshError`](#exn-mesherror) with `span = SOME span`.
+`fail (cat, code, msg)` raises [`MeshError`](#exn-mesherror).
 
 ---
 

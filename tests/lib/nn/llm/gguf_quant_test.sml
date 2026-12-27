@@ -291,12 +291,31 @@ struct
       }
       val srcFull = ByteSource.fromBytes
         (G.encodeWith {version = 3, order = Binary.LittleEndian, alignment = 64} payload)
+      (* 3D flat-block Q8_0 conv weights [8, 80, 3] (1920 elems, divisible by 32) *)
+      val convW = T.tabulate D.f32 ([8, 80, 3], fn [oC, iC, k] =>
+        r32 (Real.fromInt (oC * 7 + iC - k * 3) * 0.02) | _ => r32 0.0)
+      val convQt = GQ.quantize GQ.Q8_0 convW
+      val convGgufBytes = G.encode {metadata = [], tensors = [("conv1.weight", convQt)]}
+      val convSrc = ByteSource.fromBytes convGgufBytes
+      val convHdr = G.inspectSource L.defaultLimits convSrc
+      val convDec = G.decodeTensorF32 L.defaultLimits convSrc convHdr "conv1.weight"
+      val convErr =
+        ListPair.foldl (fn (a, b, mx) => Real.max (mx, Real.abs (r32To64 a - r32To64 b)))
+          0.0 (T.toList convW, T.toList convDec)
     in
       check ("inspectSource O(header) on 1 GiB virtual source does not read payload",
         not (!touchedBeyond)
         andalso G.getString hdrStream "general.name" = SOME "stream-test");
       check ("writeFileWith & readHeaderFile round-trip",
         T.shape fileF32 = [2, 4] andalso Option.isSome (G.findTensor hdrFile "w.q8"));
+      check ("3D Q8_0 [8, 80, 3] flat block alignment round-trip",
+        T.shape convDec = [8, 80, 3]
+        andalso GQ.tensorBytes GQ.Q8_0 [8, 80, 3] = IntInf.fromInt (60 * 34)
+        andalso convErr < 0.03);
+      Expect.raises ("rowBytes still requires row alignment", isErr E.ShapeMismatch,
+        fn () => ignore (GQ.rowBytes GQ.Q8_0 3));
+      Expect.raises ("tensorBytes rejects non-divisible total elements", isErr E.ShapeMismatch,
+        fn () => ignore (GQ.tensorBytes GQ.Q8_0 [3, 7, 5]));
       Expect.raises ("maxHeaderBytes bomb", isErr E.LimitExceeded,
         fn () => ignore (G.inspectSource tightLim srcFull));
       Expect.raises ("maxEntries bomb", isErr E.LimitExceeded,

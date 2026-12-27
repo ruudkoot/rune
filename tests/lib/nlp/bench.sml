@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode binary regex json nlp *)
+(* libraries: test/unit collections unicode binary regex json nlp nlp/tokenizers nlp/morph *)
 (* M18a scale benchmark suite for lib/nlp:
    1. 10,000+ tokens BpeTokenizer, Tiktoken, and Tokenizer encode
    2. 50,000-char SA-IS SuffixArray + DaTrie (20,000 lookups) + AhoCorasick searchAll

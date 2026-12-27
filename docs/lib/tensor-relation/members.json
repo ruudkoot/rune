@@ -1,0 +1,27 @@
+{
+ "signatures": {
+  "TENSOR_RELATION": {
+   "doc": "Zero-copy cross-library tensor bridge between `lib/tensor` and `lib/relation`\n(`RelCol.col_data`).\n\n**Equivalents** Pandas / Polars `to_numpy`; PyArrow NumPy zero-copy bridge.\n\n",
+   "page": "sig/TENSOR_RELATION.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromRelColF64",
+     "spec": "val fromRelColF64 : RelCol.col_data -> Tensor.f64",
+     "doc": "`fromRelColF64 d` wraps a non-null `RelCol.KReal` column as 1-D `f64` in O(1) zero-copy.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `InvalidFormat` if non-real or nullable.\n\n",
+     "page": "sig/TENSOR_RELATION.md#val-fromrelcolf64"
+    },
+    {
+     "kind": "val",
+     "name": "toRelColF64",
+     "spec": "val toRelColF64 : real RelCol.col * Tensor.f64 -> RelCol.col_data",
+     "doc": "`toRelColF64 (col, t)` wraps 1-D `f64` tensor `t` as a `RelCol.col_data` in O(1) if contiguous.\n\n**Raises** `TensorError` with `ShapeMismatch` if `t` is not 1-D.\n\n",
+     "page": "sig/TENSOR_RELATION.md#val-torelcolf64"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "TensorRelation": "TENSOR_RELATION"
+ }
+}

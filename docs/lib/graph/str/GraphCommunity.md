@@ -1,12 +1,12 @@
 # structure GraphCommunity
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GraphCommunity**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **GraphCommunity**
 
 |  |  |
 | --- | --- |
 | Signature | [`GRAPH_COMMUNITY`](../sig/GRAPH_COMMUNITY.md) |
 | Status | required |
-| Members | 29 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/graph/graph\_community.sml](../../../../lib/graph/graph_community.sml) |
 
@@ -16,8 +16,8 @@
 structure GraphCommunity :> GRAPH_COMMUNITY
 ```
 
-Community detection, spectral clustering, k-core/k-truss, triangles,
-structural cohesion, link prediction, and multilevel coarsening.
+Community detection, k-core/k-truss, triangles, structural cohesion,
+link prediction, and multilevel coarsening.
 
 ## Members
 
@@ -51,8 +51,6 @@ What each means is on [`GRAPH_COMMUNITY`](../sig/GRAPH_COMMUNITY.md); the types 
 | val | [`nmi`](../sig/GRAPH_COMMUNITY.md#val-nmi) | `int vector * int vector -> real` |
 | val | [`reciprocity`](../sig/GRAPH_COMMUNITY.md#val-reciprocity) | `GraphCsr.view -> real` |
 | val | [`richClub`](../sig/GRAPH_COMMUNITY.md#val-richclub) | `GraphCsr.view -> (int * real) list` |
-| val | [`spectralBipartition`](../sig/GRAPH_COMMUNITY.md#val-spectralbipartition) | `{maxIter : int, normalized : bool, seed : Word64.word, tol : real, weighted : bool} -> GraphCsr.view -> partition_result` |
-| val | [`spectralKWay`](../sig/GRAPH_COMMUNITY.md#val-spectralkway) | `{k : int, maxIter : int, normalized : bool, seed : Word64.word, tol : real, weighted : bool} -> GraphCsr.view -> partition_result` |
 | val | [`triangles`](../sig/GRAPH_COMMUNITY.md#val-triangles) | `GraphCsr.view -> {perNode : int vector, total : int}` |
 
 ---

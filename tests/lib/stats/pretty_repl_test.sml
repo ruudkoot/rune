@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random pretty tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random pretty tensor math/float stats/core autograd stats *)
 (* Unit tests for StatsPretty (formatters and stargazer in ASCII, Markdown,
    LaTeX, and HTML) and StatsRepl (options and Compiler.pretty printers). *)
 structure StatsPrettyReplTests =

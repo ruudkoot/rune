@@ -1,6 +1,6 @@
 # structure StatsRel
 
-[Stats Relation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **StatsRel**
+[Stats Relation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **StatsRel**
 
 |  |  |
 | --- | --- |

@@ -25,7 +25,7 @@ What each means is on [`WKB`](../sig/WKB.md); the types are this structure's own
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`byte_order`](../sig/WKB.md#type-byte_order) | `BigEndian` &#124; `LittleEndian` |
-| type | [`decode_options`](../sig/WKB.md#type-decode_options) | `{arcSegments : int, arcTolerance : real option, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
+| type | [`decode_options`](../sig/WKB.md#type-decode_options) | `{arcSegments : int, arcTolerance : real option, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
 | type | [`gpkg_decoded`](../sig/WKB.md#type-gpkg_decoded) | `{empty : bool, envelope : {maxX : real, maxY : real, minX : real, minY : real} option, geom : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}, mRange : (real * real) option, srid : int, zRange : (real * real) option}` |
 | val | [`decode`](../sig/WKB.md#val-decode) | `Word8Vector.vector -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
 | val | [`decodeGeoPackage`](../sig/WKB.md#val-decodegeopackage) | `Word8Vector.vector -> gpkg_decoded` |

@@ -24,9 +24,7 @@ struct
         val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
       in (OS.Process.isSuccess status, readText outF, readText errF) end)
 
-  fun whichTool name =
-    let val (ok, out, _) = runShellStdout ("command -v " ^ shQuote name)
-    in if ok andalso trim out <> "" then SOME (trim out) else NONE end
+  val whichTool = ConfHarness.whichTool
 
   fun makeTone (frames, rate, fmt, lay) : Audio.t =
     Audio.tabulate {frames = frames, sampleRate = rate, format = fmt, layout = lay, packing = Audio.Interleaved}

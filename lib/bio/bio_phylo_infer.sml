@@ -44,7 +44,7 @@ struct
 
   type dist_matrix = {
     labels : string vector,
-    matrix : LinAlg.mat
+    matrix : Tensor.f64
   }
 
   type ml_result = {
@@ -73,96 +73,15 @@ struct
   fun wrapExn (exn : exn) : 'a =
     case exn of
       BioError.BioError _ => raise exn
-    | LinAlg.DimensionMismatch msg => failBio (BioError.InvalidArgument, "DIMENSION_MISMATCH", msg)
-    | LinAlg.SingularMatrix msg => failBio (BioError.InvalidArgument, "SINGULAR_MATRIX", msg)
-    | Dist.DomainError msg => failBio (BioError.InvalidArgument, "DIST_DOMAIN_ERROR", msg)
-    | Optimize.OptimizationError msg => failBio (BioError.InvalidArgument, "OPTIMIZATION_ERROR", msg)
+    | TensorError.TensorError {message, ...} => failBio (BioError.InvalidArgument, "TENSOR_ERROR", message)
+    | StatsError.Error {message, ...} => failBio (BioError.InvalidArgument, "DIST_DOMAIN_ERROR", message)
+    | MathError.Error {msg, ...} => failBio (BioError.InvalidArgument, "OPTIMIZATION_ERROR", msg)
     | Subscript => failBio (BioError.Format, "SUBSCRIPT", "index out of bounds in BioPhyloInfer")
     | Size => failBio (BioError.LimitExceeded, "SIZE_EXCEEDED", "allocation size exceeded in BioPhyloInfer")
     | Overflow => failBio (BioError.Coordinate, "OVERFLOW", "integer overflow in BioPhyloInfer")
     | _ => failBio (BioError.InvalidArgument, "INFER_ERROR", exnMessage exn)
 
-  (* ---- 1D Brent Minimization (Brent 1973, Chapter 5) ---- *)
-
-  fun brentMinimize {f : real -> real, a : real, b : real, tol : real, maxIter : int} : real * real =
-    let
-      val cgold = 0.3819660112501051 (* (3 - sqrt 5) / 2 *)
-      val zeps = 1.0e~10
-      val lo = ref a
-      val hi = ref b
-      val x = ref (a + cgold * (b - a))
-      val w = ref (!x)
-      val v = ref (!x)
-      val fx = ref (f (!x))
-      val fw = ref (!fx)
-      val fv = ref (!fx)
-      val d = ref 0.0
-      val e = ref 0.0
-      val iter = ref 0
-      val done = ref false
-    in
-      while !iter < maxIter andalso not (!done) do
-        let
-          val xm = 0.5 * (!lo + !hi)
-          val tol1 = tol * Real.abs (!x) + zeps
-          val tol2 = 2.0 * tol1
-        in
-          if Real.abs (!x - xm) <= tol2 - 0.5 * (!hi - !lo) then
-            done := true
-          else
-            let
-              val useGolden = ref true
-              val () =
-                if Real.abs (!e) > tol1 then
-                  let
-                    val r = (!x - !w) * (!fx - !fv)
-                    val q0 = (!x - !v) * (!fx - !fw)
-                    val p0 = (!x - !v) * q0 - (!x - !w) * r
-                    val q1 = 2.0 * (q0 - r)
-                    val (p, q) = if q1 > 0.0 then (~p0, q1) else (p0, ~q1)
-                    val eTemp = !e
-                  in
-                    if Real.abs p < Real.abs (0.5 * q * eTemp) andalso
-                       p > q * (!lo - !x) andalso p < q * (!hi - !x)
-                    then
-                      (e := !d;
-                       d := p / q;
-                       let val u = !x + !d
-                       in
-                         if u - !lo < tol2 orelse !hi - u < tol2 then
-                           d := (if xm - !x >= 0.0 then tol1 else ~tol1)
-                         else ();
-                         useGolden := false
-                       end)
-                    else ()
-                  end
-                else ()
-              val () =
-                if !useGolden then
-                  (e := (if !x >= xm then !lo - !x else !hi - !x);
-                   d := cgold * (!e))
-                else ()
-              val u = if Real.abs (!d) >= tol1 then !x + !d
-                      else !x + (if !d >= 0.0 then tol1 else ~tol1)
-              val fu = f u
-            in
-              if fu <= !fx then
-                (if u >= !x then lo := !x else hi := !x;
-                 v := !w; fv := !fw;
-                 w := !x; fw := !fx;
-                 x := u; fx := fu)
-              else
-                (if u < !x then lo := u else hi := u;
-                 if fu <= !fw orelse Real.== (!w, !x) then
-                   (v := !w; fv := !fw; w := u; fw := fu)
-                 else if fu <= !fv orelse Real.== (!v, !x) orelse Real.== (!v, !w) then
-                   (v := u; fv := fu)
-                 else ());
-              iter := !iter + 1
-            end
-        end;
-      (!x, !fx)
-    end
+  (* ---- Evolutionary Distance Matrix Construction ---- *)
 
   (* ---- Alphabet / Symbol Encodings ---- *)
 
@@ -252,7 +171,7 @@ struct
     sqrtFreqs : real vector,
     invSqrtFreqs : real vector,
     evals : real vector,
-    evecs : LinAlg.mat
+    evecs : Tensor.f64
   }
 
   fun buildEigenModel (n : int, rawFreqs : real vector, exchFn : int * int -> real) : eigen_model =
@@ -288,10 +207,11 @@ struct
           end
       val scale = if !meanRate > 0.0 then 1.0 / (!meanRate) else 1.0
       (* Symmetric S = Pi^{1/2} * (Q * scale) * Pi^{-1/2} *)
-      val sMat = LinAlg.tabulate (n, n, fn (r, c) =>
-        Vector.sub (sqrtF, r) * (Array2.sub (qArr, r, c) * scale) * Vector.sub (invSqrtF, c))
-      val {values, vectors} = LinAlg.symEigen sMat
-      val clampedVals = Vector.map (fn v => if v > 0.0 then 0.0 else v) values
+      val sMat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [r, c] =>
+        Vector.sub (sqrtF, r) * (Array2.sub (qArr, r, c) * scale) * Vector.sub (invSqrtF, c)
+        | _ => 0.0)
+      val {values = valuesT, vectors} = Lapack.eigh {uplo = Lapack.Lower} sMat
+      val clampedVals = Vector.map (fn v => if v > 0.0 then 0.0 else v) (Tensor.toVector valuesT)
     in
       {
         nStates = n,
@@ -324,7 +244,7 @@ struct
               val acc = ref 0.0
             in
               while !k < n do
-                (acc := !acc + LinAlg.sub (u, !i, !k) * LinAlg.sub (u, !j, !k) * Vector.sub (exps, !k);
+                (acc := !acc + Tensor.get (u, [!i, !k]) * Tensor.get (u, [!j, !k]) * Vector.sub (exps, !k);
                  k := !k + 1);
               let val p = invSi * (!acc) * Vector.sub (s, !j)
               in Array2.update (out, !i, !j, if p < 0.0 then 0.0 else p)
@@ -337,18 +257,6 @@ struct
     end
 
   (* ---- Pairwise Distance Matrices ---- *)
-
-  fun det4x4 (m : real Array2.array) : real =
-    let
-      fun g (r, c) = Array2.sub (m, r, c)
-      fun det3 (a1,a2,a3, b1,b2,b3, c1,c2,c3) =
-        a1 * (b2 * c3 - b3 * c2) - a2 * (b1 * c3 - b3 * c1) + a3 * (b1 * c2 - b2 * c1)
-    in
-      g (0,0) * det3 (g(1,1),g(1,2),g(1,3), g(2,1),g(2,2),g(2,3), g(3,1),g(3,2),g(3,3)) -
-      g (0,1) * det3 (g(1,0),g(1,2),g(1,3), g(2,0),g(2,2),g(2,3), g(3,0),g(3,2),g(3,3)) +
-      g (0,2) * det3 (g(1,0),g(1,1),g(1,3), g(2,0),g(2,1),g(2,3), g(3,0),g(3,1),g(3,3)) -
-      g (0,3) * det3 (g(1,0),g(1,1),g(1,2), g(2,0),g(2,1),g(2,2), g(3,0),g(3,1),g(3,2))
-    end
 
   fun distanceMatrix (model : dist_model) (m : BioMsa.msa) : dist_matrix =
     let
@@ -668,15 +576,15 @@ struct
                   else
                     let
                       val fnV = Real.fromInt (!valid)
-                      val jMat = Array2.tabulate Array2.RowMajor (4, 4, fn (r, k) =>
-                        Real.fromInt (Array2.sub (cntMat, r, k)) / fnV)
-                      val detJ = det4x4 jMat
+                      val jTensor = Tensor.tabulate TensorDtype.f64 ([4, 4], fn [r, k] =>
+                        Real.fromInt (Array2.sub (cntMat, r, k)) / fnV | _ => 0.0)
+                      val detJ = Tensor.get (Lapack.det jTensor, [])
                       val rowMarg = Array.tabulate (4, fn r =>
-                        Array2.sub (jMat, r, 0) + Array2.sub (jMat, r, 1) +
-                        Array2.sub (jMat, r, 2) + Array2.sub (jMat, r, 3))
+                        Tensor.get (jTensor, [r, 0]) + Tensor.get (jTensor, [r, 1]) +
+                        Tensor.get (jTensor, [r, 2]) + Tensor.get (jTensor, [r, 3]))
                       val colMarg = Array.tabulate (4, fn k =>
-                        Array2.sub (jMat, 0, k) + Array2.sub (jMat, 1, k) +
-                        Array2.sub (jMat, 2, k) + Array2.sub (jMat, 3, k))
+                        Tensor.get (jTensor, [0, k]) + Tensor.get (jTensor, [1, k]) +
+                        Tensor.get (jTensor, [2, k]) + Tensor.get (jTensor, [3, k]))
                       val prodMarg = ref 0.0
                       val r = ref 0
                       val () =
@@ -749,7 +657,9 @@ struct
                             end) pairs;
                           !acc
                         end
-                      val (bestT, _) = brentMinimize {f = negLogL, a = 1.0e~6, b = 5.0, tol = 1.0e~6, maxIter = 50}
+                      val {argMin = bestT, ...} = Optimize.brentMin {
+                        f = negLogL, a = 1.0e~6, b = 5.0, tol = 1.0e~6, maxIter = 50
+                      }
                     in
                       Real.max (0.0, Real.min (maxDist, bestT))
                     end
@@ -773,7 +683,7 @@ struct
         end;
       {
         labels = labels,
-        matrix = LinAlg.tabulate (nSeq, nSeq, fn (i, j) => Array2.sub (arr, i, j))
+        matrix = Tensor.tabulate TensorDtype.f64 ([nSeq, nSeq], fn [i, j] => Array2.sub (arr, i, j) | _ => 0.0)
       }
     end
     handle exn => wrapExn exn
@@ -786,7 +696,7 @@ struct
     in
       if n = 0 then
         failBio (BioError.InvalidArgument, "EMPTY_DISTANCE_MATRIX", "distance matrix must not be empty")
-      else if LinAlg.rows matrix <> n orelse LinAlg.cols matrix <> n then
+      else if Tensor.shape matrix <> [n, n] then
         failBio (BioError.InvalidArgument, "NON_SQUARE_MATRIX", "distance matrix dimensions must match labels")
       else
         let
@@ -796,7 +706,7 @@ struct
             let val j = ref 0
             in
               while !j < n do
-                let val v = LinAlg.sub (matrix, !i, !j)
+                let val v = Tensor.get (matrix, [!i, !j])
                 in
                   if not (Real.isFinite v) orelse v < 0.0 then
                     failBio (BioError.InvalidArgument, "INVALID_DISTANCE",
@@ -887,7 +797,7 @@ struct
                let val j = ref 0
                in
                  while !j < n do
-                   (Array2.update (d, !i, !j, LinAlg.sub (matrix, !i, !j));
+                   (Array2.update (d, !i, !j, Tensor.get (matrix, [!i, !j]));
                     j := !j + 1)
                end;
                i := !i + 1)
@@ -970,7 +880,7 @@ struct
         {name = NONE, rooted = false, root = mkLeafNode (0, Vector.sub (labels, 0), NONE)}
       else if n = 2 then
         let
-          val half = LinAlg.sub (matrix, 0, 1) * 0.5
+          val half = Tensor.get (matrix, [0, 1]) * 0.5
           val c0 = mkLeafNode (1, Vector.sub (labels, 0), SOME half)
           val c1 = mkLeafNode (2, Vector.sub (labels, 1), SOME half)
           val r = BioPhylo.Node {id = 0, name = NONE, branchLength = NONE, support = NONE, meta = [], children = [c0, c1]}
@@ -992,7 +902,7 @@ struct
                let val j = ref 0
                in
                  while !j < n do
-                   let val distIJ = LinAlg.sub (matrix, !i, !j)
+                   let val distIJ = Tensor.get (matrix, [!i, !j])
                    in
                      Array2.update (d, !i, !j, distIJ);
                      Array2.update (v, !i, !j, distIJ);
@@ -2270,16 +2180,16 @@ struct
             while !i < 4 do
               let
                 val invSi = Vector.sub (invS, !i)
-                val u0i = LinAlg.sub (u, !i, 0) * e0
-                val u1i = LinAlg.sub (u, !i, 1) * e1
-                val u2i = LinAlg.sub (u, !i, 2) * e2
-                val u3i = LinAlg.sub (u, !i, 3) * e3
+                val u0i = Tensor.get (u, [!i, 0]) * e0
+                val u1i = Tensor.get (u, [!i, 1]) * e1
+                val u2i = Tensor.get (u, [!i, 2]) * e2
+                val u3i = Tensor.get (u, [!i, 3]) * e3
                 val j = ref 0
               in
                 while !j < 4 do
                   let
-                    val dot = u0i * LinAlg.sub (u, !j, 0) + u1i * LinAlg.sub (u, !j, 1) +
-                              u2i * LinAlg.sub (u, !j, 2) + u3i * LinAlg.sub (u, !j, 3)
+                    val dot = u0i * Tensor.get (u, [!j, 0]) + u1i * Tensor.get (u, [!j, 1]) +
+                              u2i * Tensor.get (u, [!j, 2]) + u3i * Tensor.get (u, [!j, 3])
                     val p = invSi * dot * Vector.sub (s, !j)
                   in
                     Array.update (p16, !i * 4 + !j, if p < 0.0 then 0.0 else p);
@@ -2865,8 +2775,13 @@ struct
               val () = computeDirectionalSubtree (pre, catRates, v, u, clArr, scArr)
               val curLen = Array.sub (#edgeLen ut, eId)
               val hi = Real.max (2.0, Real.min (10.0, curLen * 4.0 + 0.5))
-              fun obj t = ~(evalEdgePairLogL (pre, freqs, catRates, catWeights, pInv, u, v, clArr, scArr, t))
-              val (bestT, bestNegL) = brentMinimize {f = obj, a = 1.0e~6, b = hi, tol = 1.0e~5, maxIter = 30}
+              fun obj t =
+                let val ll = evalEdgePairLogL (pre, freqs, catRates, catWeights, pInv, u, v, clArr, scArr, t)
+                in if Real.isFinite ll then ~ll else 1.0e300
+                end
+              val {argMin = bestT, value = bestNegL, ...} = Optimize.brentMin {
+                f = obj, a = 1.0e~6, b = hi, tol = 1.0e~5, maxIter = 30
+              }
             in
               Array.update (#edgeLen ut, eId, bestT);
               ~bestNegL

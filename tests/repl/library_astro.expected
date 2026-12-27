@@ -1,0 +1,23 @@
+- = = - marked: :reload! comes back here
+- loaded lib/binary, lib/collections, lib/unicode, lib/rational, lib/io, lib/calendar, lib/pretty, lib/pretty/repl, lib/source, lib/units, lib/geom2d, lib/geom3d, lib/random, lib/math/algebra, lib/math/float, lib/stats/core, lib/tensor, lib/astro
+- already loaded astro
+- val ang = 45.000° : AstroConst.angle
+- val tm = AstroTime(UTC 2025-01-15T12:30:00.000 · JD=2460691.020833)
+  : AstroTime.t
+- val cosmo = Cosmo("Planck18" · H0=67.66 · Om0=0.310 · Ode0=0.689 · Ok0=0.000)
+  : AstroCosmo.t
+- val wcs = Wcs(naxis=2 · proj=TAN · frame=ICRS · scale=(1.000, 1.000)"/px)
+  : Wcs.t
+- val smoc = SMOC(order=1 · sky=2.083% · cells=1) : AstroMoc.smoc
+- val it = () : unit
+- val it = 45.00 deg : AstroConst.angle
+- val it = AstroTime(UTC 2025-01-15T12:30:00.00 | JD=2460691.020833) : AstroTime.t
+- val it = Cosmo("Planck18" | H0=67.66 | Om0=0.31 | Ode0=0.69 | Ok0=0.00)
+  : AstroCosmo.t
+- val it = Wcs(naxis=2 | proj=TAN | frame=ICRS | scale=(1.00, 1.00)"/px) : Wcs.t
+- val it = SMOC(order=1 | sky=2.08% | cells=1) : AstroMoc.smoc
+- val it = () : unit
+- val it = 45.000° : AstroConst.angle
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: AstroConst.deg
+- 

@@ -2,7 +2,7 @@
    profiled REML/ML, `glmer` via PIRLS with Laplace and Adaptive Gauss-Hermite
    Quadrature) and Generalized Estimating Equations (`fitGee`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature MIXED_EFFECTS =
 sig
   (* Covariance structure for multi-dimensional random effects within a grouping factor. *)

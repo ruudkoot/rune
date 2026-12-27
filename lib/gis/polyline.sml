@@ -111,7 +111,7 @@ struct
       val _ = GisLimits.validate limits
       val _ = checkPrecision p
       val len = String.size s
-      val _ = GisLimits.checkInputBytes (limits, len)
+      val _ = GisLimits.checkInputBytes (limits, IntInf.fromInt len)
       val scale = pow10Real p
       fun loop (i, latAcc : IntInf.int, lonAcc : IntInf.int, count, revPts) =
         if i >= len then Vector.fromList (List.rev revPts)

@@ -59,8 +59,8 @@ sig
     <a href="#fld-mass_properties.surfacearea">surfaceArea</a> : real,
     <a href="#fld-mass_properties.signedvolume">signedVolume</a> : real,
     <a href="#fld-mass_properties.centerofmass">centerOfMass</a> : Geom3d.point3,
-    <a href="#fld-mass_properties.inertiaorigin">inertiaOrigin</a> : LinAlg.mat,
-    <a href="#fld-mass_properties.inertiacentroid">inertiaCentroid</a> : LinAlg.mat,
+    <a href="#fld-mass_properties.inertiaorigin">inertiaOrigin</a> : Geom3d.mat3,
+    <a href="#fld-mass_properties.inertiacentroid">inertiaCentroid</a> : Geom3d.mat3,
     <a href="#fld-mass_properties.principalmoments">principalMoments</a> : real * real * real,
     <a href="#fld-mass_properties.principalaxes">principalAxes</a> : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3
   }
@@ -146,8 +146,8 @@ type mass_properties = {
   surfaceArea : real,
   signedVolume : real,
   centerOfMass : Geom3d.point3,
-  inertiaOrigin : LinAlg.mat,
-  inertiaCentroid : LinAlg.mat,
+  inertiaOrigin : Geom3d.mat3,
+  inertiaCentroid : Geom3d.mat3,
   principalMoments : real * real * real,
   principalAxes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3
 }
@@ -160,8 +160,8 @@ Exact closed-form polyhedral volume, centroid, and inertia tensor properties.
 | <a name="fld-mass_properties.surfacearea"></a>`surfaceArea` | `real` |  |
 | <a name="fld-mass_properties.signedvolume"></a>`signedVolume` | `real` |  |
 | <a name="fld-mass_properties.centerofmass"></a>`centerOfMass` | `Geom3d.point3` |  |
-| <a name="fld-mass_properties.inertiaorigin"></a>`inertiaOrigin` | `LinAlg.mat` |  |
-| <a name="fld-mass_properties.inertiacentroid"></a>`inertiaCentroid` | `LinAlg.mat` |  |
+| <a name="fld-mass_properties.inertiaorigin"></a>`inertiaOrigin` | `Geom3d.mat3` |  |
+| <a name="fld-mass_properties.inertiacentroid"></a>`inertiaCentroid` | `Geom3d.mat3` |  |
 | <a name="fld-mass_properties.principalmoments"></a>`principalMoments` | `real * real * real` |  |
 | <a name="fld-mass_properties.principalaxes"></a>`principalAxes` | `Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3` |  |
 

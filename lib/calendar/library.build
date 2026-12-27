@@ -10,7 +10,8 @@ exports (structure CivilDate, signature CIVIL_DATE,
          structure BusinessCalendar, signature BUSINESS_CALENDAR,
          structure CalendarRecurrence, signature CALENDAR_RECURRENCE,
          structure CalendarFormat, signature CALENDAR_FORMAT,
-         structure CalendarSeries, signature CALENDAR_SERIES)
+         structure CalendarSeries, signature CALENDAR_SERIES,
+         structure CalAstro, signature CAL_ASTRO)
 annotate "demand" in
   civil_date_sig.sml
   civil_date.sml
@@ -22,6 +23,7 @@ annotate "demand" in
   time_zone.sml
   date_range_sig.sml
   date_range.sml
+  cal_astro_sig.sml
   cal_astro.sml
   calendar_system_sig.sml
   calendar_system.sml

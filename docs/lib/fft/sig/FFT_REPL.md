@@ -1,12 +1,12 @@
 # signature FFT_REPL
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FFT_REPL**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **FFT_REPL**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/fft/fft\_repl\_sig.sml](../../../../lib/fft/fft_repl_sig.sml) |
 
@@ -19,10 +19,10 @@ structure FftRepl :> FFT_REPL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`FftRepl`](../str/FftRepl.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for FFT plans, NTT moduli, wavelet packet trees, streaming convolution/STFT state, NUFFT plans, and Chirp-Z plans. | [lib/fft/fft\_repl.sml](../../../../lib/fft/fft_repl.sml) |
+| [`FftRepl`](../str/FftRepl.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for FFT plans, wavelet packet trees, streaming convolution/STFT state, NUFFT plans, and Chirp-Z plans. | [lib/fft/fft\_repl.sml](../../../../lib/fft/fft_repl.sml) |
 
 REPL display options and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
-FFT plans, NTT moduli, wavelet packet trees, streaming convolution/STFT
+FFT plans, wavelet packet trees, streaming convolution/STFT
 state, NUFFT plans, and Chirp-Z plans.
 
 When `lib/fft` is loaded in `rune-repl`, [`FftRepl`](../str/FftRepl.md) installs custom
@@ -41,7 +41,6 @@ sig
   val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; FftPretty.print_options
   val <a href="#val-prettyc128plan">prettyC128Plan</a> : int -&gt; unit -&gt; FftPlan.c128_plan -&gt; Compiler.pretty
   val <a href="#val-prettyrfftplan">prettyRfftPlan</a> : int -&gt; unit -&gt; FftPlan.rfft_plan -&gt; Compiler.pretty
-  val <a href="#val-prettynttmodulus">prettyNttModulus</a> : int -&gt; unit -&gt; Ntt.modulus -&gt; Compiler.pretty
   val <a href="#val-prettywptree">prettyWpTree</a> : int -&gt; unit -&gt; Wavelet.wp_tree -&gt; Compiler.pretty
   val <a href="#val-prettypartitionedconv">prettyPartitionedConv</a> : int -&gt; unit -&gt; FftConv.PartitionedConv.state -&gt; Compiler.pretty
   val <a href="#val-prettystftanalyzer">prettyStftAnalyzer</a> : int -&gt; unit -&gt; Stft.StftStream.analyzer -&gt; Compiler.pretty
@@ -93,14 +92,6 @@ val prettyRfftPlan : int -> unit -> FftPlan.rfft_plan -> Compiler.pretty
 ```
 
 `prettyRfftPlan depth args plan` formats [`FftPlan.rfft_plan`](../sig/FFT_PLAN.md#type-rfft_plan) for [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter).
-
-### <a name="val-prettynttmodulus"></a>`prettyNttModulus`
-
-```sml
-val prettyNttModulus : int -> unit -> Ntt.modulus -> Compiler.pretty
-```
-
-`prettyNttModulus depth args m` formats [`Ntt.modulus`](../sig/NTT.md#type-modulus) for [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter).
 
 ### <a name="val-prettywptree"></a>`prettyWpTree`
 
@@ -172,7 +163,7 @@ val prettyCztPlan : int -> unit -> Harmonic.czt_plan -> Compiler.pretty
 val installPrinters : unit -> unit
 ```
 
-`installPrinters ()` registers all eleven `lib/fft` [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks.
+`installPrinters ()` registers all ten `lib/fft` [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks.
 
 ---
 

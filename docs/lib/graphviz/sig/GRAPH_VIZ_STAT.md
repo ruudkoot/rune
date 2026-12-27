@@ -21,9 +21,11 @@ structure GraphVizStat :> GRAPH_VIZ_STAT
 | --- | --- | --- |
 | [`GraphVizStat`](../str/GraphVizStat.md) | Tier-2 polymorphic typed ggraph and Gephi aesthetic projection layer over VizScale, VizLegend, VizFigure, and lib/graph analytics (M19). | [lib/graphviz/graphviz\_stat.sml](../../../../lib/graphviz/graphviz_stat.sml) |
 
-Tier-2 polymorphic typed ggraph and Gephi aesthetic projection layer over
-VizScale, VizLegend, VizFigure, and lib/graph analytics (community
-detection, centrality sizing, and small-multiple node/edge faceting).
+Tier-2 polymorphic statistical graph aesthetic layer over [`VizScale`](../../viz/str/VizScale.md),
+[`VizLegend`](../../viz/str/VizLegend.md), [`VizFigure`](../../viz/str/VizFigure.md), and `lib/graph` analytics.
+
+Supports ggraph and Gephi node/edge mappings, community detection coloring,
+centrality sizing, and small-multiple node/edge faceting.
 
 ## Contents
 
@@ -103,7 +105,7 @@ sig
   val <a href="#val-topanel">toPanel</a> : ('n, 'e) t -&gt; VizFigure.panel
   val <a href="#val-tofigure">toFigure</a> : ('n, 'e) t -&gt; VizFigure.t
   val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; ('n, 'e) t -&gt; Draw.scene
-  val <a href="#val-toimage">toImage</a> : FontBook.t * {<a href="#fld-toimage.dpi">dpi</a> : real} -&gt; ('n, 'e) t -&gt; Image.t
+  val <a href="#val-toimage">toImage</a> : FontBook.t * VizText.image_options -&gt; ('n, 'e) t -&gt; Image.t
 end
 </pre>
 
@@ -529,14 +531,10 @@ val toDraw : FontBook.t -> ('n, 'e) t -> Draw.scene
 ### <a name="val-toimage"></a>`toImage`
 
 ```sml
-val toImage : FontBook.t * {dpi : real} -> ('n, 'e) t -> Image.t
+val toImage : FontBook.t * VizText.image_options -> ('n, 'e) t -> Image.t
 ```
 
-`toImage (book, cfg) st` compiles and rasterizes `st` at `#dpi cfg` into an [`Image.t`](../../image/sig/IMAGE.md#type-t).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
+`toImage (book, opts) st` compiles and rasterizes `st` via [`VizFigure.toImage`](../../viz/sig/VIZ_FIGURE.md#val-toimage).
 
 ---
 

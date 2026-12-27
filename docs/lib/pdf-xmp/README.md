@@ -1,4 +1,4 @@
-# lib/pdf/xmp
+# PDF XMP Metadata
 
 ISO 16684-1 XMP packet and RDF/XML metadata graph bridge ([`PdfXmp`](str/PdfXmp.md)) over
 `lib/pdf` and `lib/rdf`, split out of `lib/pdf` so core PDF stays Tier B

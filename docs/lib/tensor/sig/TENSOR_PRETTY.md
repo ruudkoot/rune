@@ -1,6 +1,6 @@
 # signature TENSOR_PRETTY
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_PRETTY**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_PRETTY**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure TensorPretty :> TENSOR_PRETTY
 NumPy-style Pretty-printing for statically-typed `'a Tensor.t` and
 dynamically-typed [`DynTensor.t`](../sig/DYN_TENSOR.md#type-t) using `lib/pretty` layout documents.
 
-External equivalents: NumPy numpy.array2string / numpy.set\_printoptions,
-PyTorch torch.set\_printoptions.
+**Equivalents** NumPy `numpy.array2string` / `numpy.set_printoptions`,
+PyTorch `torch.set_printoptions`.
 
 ## Interface
 

@@ -1,10 +1,10 @@
 (* Declarative transformer architecture descriptor for multi-family LLM
    inference, parsed from GGUF metadata or HuggingFace config.json.
 
-   External equivalents: HuggingFace transformers.PretrainedConfig,
+   Equivalents: HuggingFace transformers.PretrainedConfig,
    llama.cpp `llama_hparams`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature LLM_CONFIG =
 sig
   (* Supported autoregressive transformer and MoE model families. *)

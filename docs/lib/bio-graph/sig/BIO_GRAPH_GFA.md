@@ -22,7 +22,7 @@ structure BioGraphGfa :> BIO_GRAPH_GFA
 | [`BioGraphGfa`](../str/BioGraphGfa.md) |  | [lib/bio/graph/bio\_graph\_gfa.sml](../../../../lib/bio/graph/bio_graph_gfa.sml) |
 
 Bidirectional bridge between GFA 1.0/1.1/2.0 sequence/pangenome graphs
-([`BioGfa.graph`](../../bio/sig/BIO_GFA.md#type-graph)) and Rune's general graph library (`lib/graph` [`Graph.t`](../../graph/sig/GRAPH.md#type-t) and
+([`BioGfa.graph`](../../bio-io/sig/BIO_GFA.md#type-graph)) and Rune's general graph library (`lib/graph` [`Graph.t`](../../graph/sig/GRAPH.md#type-t) and
 [`GraphCsr.t`](../../graph/sig/GRAPH_CSR.md#type-t)), plus bidirected bubble/superbubble detection, tip pruning,
 and shortest-walk queries.
 
@@ -125,7 +125,7 @@ Detected ultrabubble / superbubble bounded by entrance and exit oriented vertice
 val toDirectedGraph : BioGfa.graph -> (vertex_label, edge_label) Graph.t
 ```
 
-`toDirectedGraph g` converts bidirected [`BioGfa.graph`](../../bio/sig/BIO_GFA.md#type-graph) `g` into a double-stranded directed `(vertex_label, edge_label) Graph.t`.
+`toDirectedGraph g` converts bidirected [`BioGfa.graph`](../../bio-io/sig/BIO_GFA.md#type-graph) `g` into a double-stranded directed `(vertex_label, edge_label) Graph.t`.
 
 ### <a name="val-tocsr"></a>`toCsr`
 
@@ -149,7 +149,7 @@ val fromDirectedGraph : {
 } -> (vertex_label, edge_label) Graph.t -> BioGfa.graph
 ```
 
-`fromDirectedGraph {version, seqs} gr` projects a directed assembly graph back into a valid [`BioGfa.graph`](../../bio/sig/BIO_GFA.md#type-graph).
+`fromDirectedGraph {version, seqs} gr` projects a directed assembly graph back into a valid [`BioGfa.graph`](../../bio-io/sig/BIO_GFA.md#type-graph).
 
 | Field | Type | Description |
 | --- | --- | --- |

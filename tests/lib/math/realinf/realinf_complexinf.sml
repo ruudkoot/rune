@@ -1,4 +1,4 @@
-(* libraries: rational test/unit *)
+(* libraries: rational math/algebra test/unit *)
 (* Black-box tests for RealInf and ComplexInf (M12 of docs/plans/lib/realinf.md):
  * exact Rational / Gaussian-rational fast-path, demand-driven precision-cached
  * ball refinement, CAS lifting constructors (fromBallOracle, fromAdaptive,
@@ -131,16 +131,16 @@ struct
         | NONE => false);
 
       Expect.raises ("fromBigFloat inf Domain",
-        fn Domain => true | _ => false,
+        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
         fn () => RI.fromBigFloat BF.posInf);
       Expect.raises ("fromRealExact nan Domain",
-        fn Domain => true | _ => false,
+        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
         fn () => RI.fromRealExact (0.0 / 0.0));
       Expect.raises ("RI div exact zero",
-        fn Div => true | _ => false,
+        fn MathError.Error {kind = MathError.DivByZero, ...} => true | _ => false,
         fn () => RI./ (RI.one, RI.zero));
       Expect.raises ("RI inv exact zero",
-        fn Div => true | _ => false,
+        fn MathError.Error {kind = MathError.DivByZero, ...} => true | _ => false,
         fn () => RI.inv RI.zero);
 
       Expect.that ("g1 exact", CI.isExactGaussianRat g1);
@@ -159,7 +159,7 @@ struct
           SOME rq => R.compare (rq, q (289, 100)) = EQUAL
         | NONE => false);
       Expect.raises ("CI div exact zero",
-        fn Div => true | _ => false,
+        fn MathError.Error {kind = MathError.DivByZero, ...} => true | _ => false,
         fn () => CI./ (CI.one, CI.zero))
     end
 
@@ -281,8 +281,8 @@ struct
       Expect.that ("approxBigFloat pi overlaps",
         RB.contains (RI.approxBall 128 RI.pi, RB.fromBigFloat (RI.approxBigFloat 128 RI.pi)));
       expectApproxEq ("shared DAG 80-doubling = 2^80 * sqrt2", 128, dag80, RI.approxBall 128 dag80Ref);
-      Expect.raises ("deep DAG > 4096 raises PrecisionLimit",
-        fn RI.PrecisionLimit _ => true | _ => false,
+      Expect.raises ("deep DAG > 4096 raises Budget",
+        fn MathError.Error {kind = MathError.Budget, ...} => true | _ => false,
         fn () => RI.approxBall 64 (deepChain (4200, RI.zero)))
     end
 

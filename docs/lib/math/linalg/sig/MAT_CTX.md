@@ -1,12 +1,12 @@
 # signature MAT_CTX
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MAT_CTX**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **MAT_CTX**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 24 of 24 entries documented |
 | Tests | not listed |
 | Source | [lib/math/linalg/mat\_sig.sml](../../../../../lib/math/linalg/mat_sig.sml) |
 
@@ -36,6 +36,7 @@ signature MAT_CTX =
 sig
   type 'a <a href="#type-mat">mat</a> = 'a vector vector
   val <a href="#val-add">add</a> : 'a RingCtx.ring_ctx -&gt; 'a mat * 'a mat -&gt; 'a mat
+  val <a href="#val-submat">subMat</a> : 'a RingCtx.ring_ctx -&gt; 'a mat * 'a mat -&gt; 'a mat
   val <a href="#val-mul">mul</a> : 'a RingCtx.ring_ctx -&gt; 'a mat * 'a mat -&gt; 'a mat
   val <a href="#val-transpose">transpose</a> : 'a mat -&gt; 'a mat
   val <a href="#val-det">det</a> : 'a RingCtx.field_ctx -&gt; 'a mat -&gt; 'a
@@ -77,6 +78,14 @@ val add : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
 ```
 
 `add ctx (a, b)` computes `a + b` over `ctx`.
+
+### <a name="val-submat"></a>`subMat`
+
+```sml
+val subMat : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
+```
+
+`subMat ctx (a, b)` computes `a - b` over `ctx`.
 
 ### <a name="val-mul"></a>`mul`
 

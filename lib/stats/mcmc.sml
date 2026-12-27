@@ -56,43 +56,10 @@ struct
     seed = 0w42
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val twoPi = 2.0 * Math.pi
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | AutogradError.AutogradError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   AutogradError.ShapeMismatch => StatsError.ShapeMismatch
-                 | AutogradError.NonFiniteGradient => StatsError.NonFiniteInput
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Numeric & Vector Helpers ---- *)
 
@@ -132,43 +99,9 @@ struct
       let val m = Real.max (a, b)
       in m + Math.ln (Math.exp (a - m) + Math.exp (b - m)) end
 
-  fun randnPair (rng : Random.gen) : real * real * Random.gen =
-    let
-      val (u1Raw, rng1) = Random.real rng
-      val (u2, rng2) = Random.real rng1
-      val u1 = if u1Raw < 1.0e~300 then 1.0e~300 else u1Raw
-      val r = Math.sqrt (~2.0 * Math.ln u1)
-      val theta = twoPi * u2
-    in
-      (r * Math.cos theta, r * Math.sin theta, rng2)
-    end
-
-  fun randn (rng : Random.gen) : real * Random.gen =
-    let val (z1, _, rng') = randnPair rng
-    in (z1, rng') end
-
-  fun randnVec (d : int, rng : Random.gen) : RealVector.vector * Random.gen =
-    let
-      val arr = RealArray.array (d, 0.0)
-      fun loop (i, r) =
-        if i >= d then r
-        else if i + 1 < d then
-          let val (z1, z2, r') = randnPair r
-          in
-            RealArray.update (arr, i, z1);
-            RealArray.update (arr, i + 1, z2);
-            loop (i + 2, r')
-          end
-        else
-          let val (z1, r') = randn r
-          in
-            RealArray.update (arr, i, z1);
-            r'
-          end
-      val rng' = loop (0, rng)
-    in
-      (RealArray.vector arr, rng')
-    end
+  val randnPair = StatsInternal.randnPair
+  val randn = StatsInternal.randn
+  val randnVec = StatsInternal.randnVec
 
   fun splitChains (n : int, seed : Word64.word) : Random.gen vector =
     let

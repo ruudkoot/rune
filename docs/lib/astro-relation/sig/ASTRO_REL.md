@@ -22,7 +22,7 @@ structure AstroRel :> ASTRO_REL
 | [`AstroRel`](../str/AstroRel.md) | Bidirectional relational DataFrame bridge between `lib/astro` catalogs (`FitsTable.t`, `AstroVo.votable_table`, `AstroPhot.source`) and `lib/relation` (`Rel.t`), plus spherical spatial catalog cross-match joins. | [lib/astro/relation/astro\_rel.sml](../../../../lib/astro/relation/astro_rel.sml) |
 
 Bidirectional relational DataFrame bridge between `lib/astro` catalogs
-([`FitsTable.t`](../../astro/sig/FITS_TABLE.md#type-t), [`AstroVo.votable_table`](../../astro/sig/ASTRO_VO.md#type-votable_table), [`AstroPhot.source`](../../astro/sig/ASTRO_PHOT.md#type-source)) and
+([`FitsTable.t`](../../astro-io/sig/FITS_TABLE.md#type-t), [`AstroVo.votable_table`](../../astro-io/sig/ASTRO_VO.md#type-votable_table), [`AstroPhot.source`](../../astro/sig/ASTRO_PHOT.md#type-source)) and
 `lib/relation` ([`Rel.t`](../../relation/sig/REL.md#type-t)), plus spherical spatial catalog cross-match joins.
 
 ## Contents
@@ -73,7 +73,7 @@ val fitsTableToRel : FitsTable.t -> Rel.t
 val relToFitsTable : Rel.t -> FitsTable.t
 ```
 
-`relToFitsTable r` encodes a materialized [`Rel.t`](../../relation/sig/REL.md#type-t) into a FITS `BINTABLE`\-ready [`FitsTable.t`](../../astro/sig/FITS_TABLE.md#type-t).
+`relToFitsTable r` encodes a materialized [`Rel.t`](../../relation/sig/REL.md#type-t) into a FITS `BINTABLE`\-ready [`FitsTable.t`](../../astro-io/sig/FITS_TABLE.md#type-t).
 
 ### <a name="val-votabletorel"></a>`votableToRel`
 
@@ -81,7 +81,7 @@ val relToFitsTable : Rel.t -> FitsTable.t
 val votableToRel : AstroVo.votable_table -> Rel.t
 ```
 
-`votableToRel vt` converts an IVOA [`AstroVo.votable_table`](../../astro/sig/ASTRO_VO.md#type-votable_table) into a [`Rel.t`](../../relation/sig/REL.md#type-t).
+`votableToRel vt` converts an IVOA [`AstroVo.votable_table`](../../astro-io/sig/ASTRO_VO.md#type-votable_table) into a [`Rel.t`](../../relation/sig/REL.md#type-t).
 
 ### <a name="val-reltovotable"></a>`relToVotable`
 
@@ -93,7 +93,7 @@ val relToVotable : {
 } -> AstroVo.votable_table
 ```
 
-`relToVotable {name, coosys, rel}` converts a [`Rel.t`](../../relation/sig/REL.md#type-t) into an IVOA [`AstroVo.votable_table`](../../astro/sig/ASTRO_VO.md#type-votable_table).
+`relToVotable {name, coosys, rel}` converts a [`Rel.t`](../../relation/sig/REL.md#type-t) into an IVOA [`AstroVo.votable_table`](../../astro-io/sig/ASTRO_VO.md#type-votable_table).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ val skyJoin : {
 
 `skyJoin {left, right, leftRa, leftDec, rightRa, rightDec, maxSep, sepCol}` performs an angular cross-match inner join between two [`Rel.t`](../../relation/sig/REL.md#type-t) sky catalogs.
 
-Coordinates in `leftRa`/`leftDec` and `rightRa`/`rightDec` are in degrees and indexed via [`AstroVo`](../../astro/str/AstroVo.md) spherical KD-trees within `maxSep`, appending match separation in arcseconds as `sepCol`.
+Coordinates in `leftRa`/`leftDec` and `rightRa`/`rightDec` are in degrees and indexed via [`AstroVo`](../../astro-io/str/AstroVo.md) spherical KD-trees within `maxSep`, appending match separation in arcseconds as `sepCol`.
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # signature INSTRUMENT
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **INSTRUMENT**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **INSTRUMENT**
 
 |  |  |
 | --- | --- |
@@ -25,6 +25,8 @@ Strongly typed canonical financial instruments across Cash, FX, Equity,
 Fixed Income, Interest Rate Derivatives, Credit Default Swaps, and bespoke
 [`CustomContract`](#con-customcontract) payoffs, with lossless lowering to [`Contract.t`](../sig/CONTRACT.md#type-t), directed
 [`trade`](#type-trade) perspective, and [`portfolio`](#type-portfolio) containers.
+
+**Equivalents** QuantLib [`Instrument`](../str/Instrument.md) / `Swap` / `VanillaOption`; OpenGamma Strata `Trade` / `Product`.
 
 ## Interface
 
@@ -813,7 +815,7 @@ val toContract : {
 
 Realized `#fixings env` are substituted for resets prior to `#asOf env`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if required historical fixings or schedules are invalid.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if required historical fixings or schedules are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -829,7 +831,7 @@ val validatePortfolio : portfolio -> unit
 
 `validatePortfolio pf` checks unique trade IDs, consistent `ourParty`, [`maxPortfolioTrades`](#val-maxportfoliotrades), and valid underlying contracts.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if any portfolio invariant fails.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if any portfolio invariant fails.
 
 ### <a name="val-tolegalrefs"></a>`toLegalRefs`
 

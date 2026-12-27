@@ -5,10 +5,10 @@
    translate to 0-based `SparseMat.f64` column indices on read and back
    to 1-based indices on write.
 
-   External equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
+   Equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
    sklearn.datasets.load_svmlight_file / dump_svmlight_file.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_LIBSVM =
 sig
   (* `readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.

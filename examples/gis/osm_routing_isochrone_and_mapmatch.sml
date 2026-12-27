@@ -198,7 +198,7 @@ struct
           changesets = []
         }
         val pbfBytes = Osm.encodePbf osmDoc
-        val net = GeoNetwork.fromOsmPbf pbfBytes
+        val net = GeoNetworkIo.fromOsmPbf pbfBytes
         val () = need (GeoNetwork.nodeCount net = 9 andalso GeoNetwork.edgeCount net = 23 andalso
                        not (List.null (GeoNetwork.turnRestrictions net)),
                        "expected 9 nodes, 23 directed edges, and turn restriction")
@@ -266,7 +266,7 @@ struct
           waypoints = [], routes = [], tracks = [gpxTrack], extensions = []
         }
         val gpxParsed = Gpx.parse (Gpx.toString gpxDoc)
-        val matchRes = GeoMapMatch.matchGpxTrack net GeoMapMatch.defaultOptions
+        val matchRes = GeoMapMatchIo.matchGpxTrack net GeoMapMatch.defaultOptions
           (hd (#tracks gpxParsed))
         val () = need (List.length (#segments matchRes) = 1 andalso
                        List.null (#unmatchedIndices matchRes) andalso

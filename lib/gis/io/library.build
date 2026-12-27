@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 vector, tile, XML, and cloud-native geospatial format
    codecs (`lib/gis/io`, docs/plans/lib/gis.md). Rune-only (AGENTS.md). *)
-requires gis binary collections unicode encoding compress checksum json xml zip calendar io end
+requires gis binary collections unicode encoding compress checksum json xml zip calendar io protobuf end
 exports (signature GEO_JSON, structure GeoJson,
          signature TOPO_JSON, structure TopoJson,
          signature PROJ_JSON, structure ProjJson,

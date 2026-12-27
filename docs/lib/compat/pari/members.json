@@ -11490,11 +11490,67 @@
      "page": "sig/PARI_PART1-p1.md#val-znsubgroupgenerators"
     }
    ]
+  },
+  "PARI_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hook for\n`PariGen.t`.\n\nWhen `lib/compat/pari` is loaded in `rune-repl` via `--library compat/pari`\nor `:load compat/pari`, `PariRepl` automatically installs a custom\npretty-printer formatting `PariGen.t` values via `PariGen.formatGen`. In\nbatch programs compiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** PARI/GP `gp` interactive output (`GEN` formatter); SageMath\n`cypari2` `Gen.__repr__`.\n\n",
+   "page": "sig/PARI_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  bitPrec : int,\n  seriesPrec : int,\n  maxChars : int\n}",
+     "doc": "Formatting options controlling REPL display of dynamic PARI/GP values.\n\n",
+     "page": "sig/PARI_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default PARI REPL print options (`bitPrec = 128`, `seriesPrec = 16`, `maxChars = 512`).\n\n",
+     "page": "sig/PARI_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL PARI print options.\n\n",
+     "page": "sig/PARI_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/PARI_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/PARI_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPariGen",
+     "spec": "val prettyPariGen : int -> unit -> PariGen.t -> Compiler.pretty",
+     "doc": "`prettyPariGen depth args g` formats `PariGen.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PARI_REPL.md#val-prettyparigen"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs the `Compiler.addPrettyPrinter` hook for `PariGen.t`.\n\n",
+     "page": "sig/PARI_REPL.md#val-installprinters"
+    }
+   ]
   }
  },
  "structures": {
   "Pari": "PARI",
   "PariGen": "PARI_GEN",
-  "PariPart1": "PARI_PART1"
+  "PariPart1": "PARI_PART1",
+  "PariRepl": "PARI_REPL"
  }
 }

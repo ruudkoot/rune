@@ -1,19 +1,20 @@
 # Arbitrary-precision real and complex numbers
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML arbitrary-precision dyadic floating-point (`BigFloat`),
 rigorous midpoint-radius ball arithmetic (`Mag`, `RealBall`, `ComplexBall`),
 high-precision constants, elementary and special functions (including Jacobi
 theta and Weierstrass elliptic functions), truncated power series
-(`BallSeries`), arbitrary-precision linear algebra with LLL and PSLQ
-(`BallLinAlg`), certified numerical calculus (`BallCalc`), numerical integration,
-summation, and extrapolation (`BallAnalysis`), analytic functional-equation
-L-series (`LSeries`), demand-driven exact real and complex numbers (`RealInf`,
+(`BallSeries`), arbitrary-precision linear algebra (`BallLinAlg`), certified
+numerical calculus (`BallCalc`), numerical integration, summation, and
+extrapolation (`BallAnalysis`), analytic functional-equation L-series
+(`LSeries`), demand-driven exact real and complex numbers (`RealInf`,
 `ComplexInf`), and REPL pretty-printing (`RealInfRepl`).
 
-Built purely in Standard ML '97 over Rune's GMP-backed `IntInf` and
-`lib/rational`, with zero C FFI (`_prim`) and zero graphics dependencies.
+Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`,
+`lib/rational`, `lib/collections`, `lib/math/algebra`, `lib/pretty`, and
+`lib/pretty/repl`, with zero C FFI (`_prim`) and zero graphics dependencies.
 Compiled, documented, and executed exclusively with `rune` and `runevm` per
 `docs/plans/lib/realinf.md` `D13`.
 
@@ -43,7 +44,7 @@ Compiled, documented, and executed exclusively with `rune` and `runevm` per
   elliptic integrals, Jacobi theta, Weierstrass elliptic functions, and
   Lambert `W`.
 - `BallLinAlg` (`BALL_LINALG`): Certified dense real/complex linear algebra,
-  eigenvalues, arbitrary-precision `lllReduce`, and `pslq`.
+  Cholesky, Jacobi eigendecomposition, QR/Householder, eigenvalues, and L2/Lp norms.
 - `BallCalc` (`BALL_CALC`): Certified adaptive Gauss-Legendre and tanh-sinh
   quadrature, Euler-Maclaurin summation, interval Newton / Krawczyk roots, and
   exact polynomial root isolation.
@@ -66,6 +67,6 @@ Compiled, documented, and executed exclusively with `rune` and `runevm` per
 
 ## Quick start
 
-    (* Load via `rune --library rational --library math/realinf` or `:load math/realinf` in `rune-repl`. *)
+    (* Load via `rune --library rational --library collections --library math/algebra --library pretty --library pretty/repl --library math/realinf` or `:load math/realinf` in `rune-repl`. *)
     val b = BigFloat.sqrt (128, BigFloat.ToNearestEven, BigFloat.fromInt 2)
     val s = BigFloat.toDecimalString (20, BigFloat.ToNearestEven, b)

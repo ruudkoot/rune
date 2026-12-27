@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+GRAPH_COMMUNITY_SPECTRAL	signature			required	declared	lib/graph/sparse/graph_community_spectral_sig.sml
+GRAPH_SPARSE	signature			required	declared	lib/graph/sparse/graph_sparse_sig.sml
+GraphCommunitySpectral	structure	GRAPH_COMMUNITY_SPECTRAL		required	claimed	lib/graph/sparse/graph_community_spectral.sml
+GraphSparse	structure	GRAPH_SPARSE		required	claimed	lib/graph/sparse/graph_sparse.sml

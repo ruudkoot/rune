@@ -1,0 +1,8 @@
+(* Linear-time O(n) SA-IS suffix array, Kasai LCP array, and Burrows-Wheeler
+   Transform (docs/plans/lib/lib-refactor4.md). *)
+requires collections unicode end
+exports (signature SUFFIX_ARRAY, structure SuffixArray)
+annotate "demand" in
+  suffix_array_sig.sml
+  suffix_array.sml
+end

@@ -271,38 +271,12 @@ struct
     logFrailties : RealVector.vector
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
   val ln2Pi = Math.ln (2.0 * Math.pi)
   val invSqrt2Pi = 1.0 / Math.sqrt (2.0 * Math.pi)
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Validation & Common Helpers ---- *)
 
@@ -4898,7 +4872,7 @@ struct
           val initFull = if llW >= llLn then thW else thLn
 
           val {params = optTh, objective = negLl, iterations = iters, converged = conv} =
-            Optimize.lbfgsTensor {
+            TensorOptimize.lbfgs {
               objective = fn t => let val (ll, _) = evalFull (T.toRealVector t) in if Real.isFinite ll then ~ll else 1.0e300 end,
               grad = fn t => let val (_, g) = evalFull (T.toRealVector t) in T.fromRealVector ([nFull], RealVector.map (fn x => ~x) g) end,
               initial = T.fromRealVector ([nFull], initFull),

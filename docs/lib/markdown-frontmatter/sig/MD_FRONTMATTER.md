@@ -1,6 +1,6 @@
 # signature MD_FRONTMATTER
 
-[\`lib/markdown/frontmatter\`](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_FRONTMATTER**
+[Markdown Frontmatter](../README.md) &rsaquo; Text and terminals &rsaquo; **MD_FRONTMATTER**
 
 |  |  |
 | --- | --- |

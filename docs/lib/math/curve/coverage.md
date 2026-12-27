@@ -6,10 +6,10 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`ELL`](sig/ELL.md) | 108 | 108 | 100% | 95 | 95 |
-| [`ELL_DB`](sig/ELL_DB.md) | 7 | 7 | 100% | 6 | 6 |
+| [`ELL`](sig/ELL.md) | 111 | 111 | 100% | 95 | 95 |
+| [`ELL_DB`](sig/ELL_DB.md) | 8 | 8 | 100% | 6 | 6 |
 | [`HYPERELL`](sig/HYPERELL.md) | 27 | 27 | 100% | 22 | 22 |
-| **all** | 142 | 142 | 100% | 123 | 123 |
+| **all** | 146 | 146 | 100% | 123 | 123 |
 
 ## Members a signature describes
 
@@ -18,7 +18,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 142 members, of which 142 (100%) are described by a signature.
+3 structures have a page, with 146 members, of which 146 (100%) are described by a signature.
 
 ---
 

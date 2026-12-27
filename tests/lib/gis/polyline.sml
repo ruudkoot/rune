@@ -73,7 +73,7 @@ struct
       raises ("non-finite coord rejected by encode", isCode E.InvalidGeometry, fn () =>
         ignore (Polyline.encode (Vector.fromList [G.xy (Real.posInf, 0.0)])));
       raises ("decodeWith enforces maxInputBytes", isCode E.LimitExceeded, fn () =>
-        ignore (Polyline.decodeWith lim 5 (String.implode (List.tabulate (#maxInputBytes lim + 1, fn _ => #"?")))))
+        ignore (Polyline.decodeWith lim 5 (String.implode (List.tabulate (IntInf.toInt (#maxInputBytes lim) + 1, fn _ => #"?")))))
     end
 
   val tests =

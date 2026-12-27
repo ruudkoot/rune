@@ -20,20 +20,11 @@
 # ---- SML/NJ 110.99.9 built for 32 bits: a 64-bit literal loses bits 30 and
 # 31 of its low half (docs/bugreport/smlnj/Word64-low-half), and the 64-bit
 # arithmetic, shifts and conversions have the bugs of docs/bugreport/smlnj.
-native:smlnj32 | property.* | HOST-BUG | lib/test/property is written on lib/random (see random.*); with lib/random right (a native fixed point of 110.99.9), property.core still fails on other bugs of docs/bugreport/smlnj (Word64, Int64 and reals), and with all their fixes it passes
-native:smlnj32 | random.* | HOST-BUG | SplitMix64's 64-bit constants lose bits 30 and 31 of their low half (0wx40000000 : Word64.word is 0w0): the release's boot files are cross-compiled on amd64, which builds IntInf constants with 62-bit digits; smlnj/legacy #260, closed as fixed in 110.99.4, is still there in 110.99.9, and a native fixed point of 110.99.9 passes
 native:smlnj32 | digest.digest | HOST-BUG | Sha384 and Sha512 use Word64.<< and Word64.>> for FIPS 180-4 64-bit rotations and shifts, which produce silent wrong results on 32-bit SML/NJ 110.99.9 (docs/bugreport/smlnj/Word64/shifts-and-negation); SHA-1, SHA-256, MD5, FNV-1a, Murmur2 and all five other hosts pass
 
-# ---- SML/NJ 110.99.9 (both builds): Real.fromManExp is 0.0 at the bottom of
-# the range (tests/basis/deviations.txt, Real.fromManExp/minPos), and
-# Real.nextAfter steps from the least normal real to 0.0.
-native:smlnj-legacy | property.core | HOST-BUG | Real.fromManExp {man = 0.5, exp = ~1021} is 0.0, not the least normal real, and so is every subnormal, and Real.nextAfter (Real.minNormalPos, 0.0) is 0.0: lib/test/property decodes a real node's bits with fromManExp and draws that nextAfter as an edge case, so the fingerprint differs (docs/bugreport/smlnj/Real.fromManExp, Real.nextAfter); the 64-bit build also now and then loses a real in a garbage collection, as functions share GC code that does not save it (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit), or stops with "bogus fault" when the collector meets a raw Word64 in a record of arguments (docs/bugreport/smlnj/GC/spilled-word64-argument)
-native:smlnj-legacy | property.shrink | HOST-FLAKY | the 64-bit build now and then loses a real or a Word64 in a garbage collection (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit, spilled-word64-argument): functions/pure-has-no-effects failed in one of three runs of the same program, which passes on every other compiler and on the development line
+# ---- SML/NJ 110.99.9 (64-bit) and 2026.2: GC bugs with Word64 / reals.
 native:smlnj-legacy | unicode.normalize-props | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus overflow fault" (signal 11) after a few of the properties, at the same instruction each time: 4 runs of 45, and none of 20 with address randomisation off; lib/test/property draws its cases with Word64, as in the collector's faults of docs/bugreport/smlnj/GC (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj-legacy | unit.core | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus overflow fault" (signal 11) at that same instruction, the pc ending in 0659: 1 of 30 runs with @SMLalloc=512k, and the GitHub-hosted nightly of 2026-10-20 (run 39394299943); the nightly of 2026-10-19 passed, and so did mlton, smlnj32, smlnj-dev, polyml and mlkit of the failing run. The test draws its properties through lib/test/property, which uses Word64 (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj-legacy | binary.props | HOST-FLAKY | the 64-bit build now and then corrupts a real across GC in binary-float-f64-bits-roundtrip while direct evaluation of the same bit patterns and all five other hosts pass (docs/bugreport/smlnj/GC/real-corrupted-on-64-bit)
-native:smlnj-dev | property.core | HOST-BUG | Real.fromManExp {man = 0.5, exp = ~1021} is 0.0, not the least normal real, and so is every subnormal, and Real.nextAfter (Real.minNormalPos, 0.0) is 0.0: lib/test/property decodes a real node's bits with fromManExp and draws that nextAfter as an edge case, so the fingerprint differs (docs/bugreport/smlnj/Real.fromManExp, Real.nextAfter)
-native:smlnj-dev | property.shrink | HOST-FLAKY | 2026.2 sometimes stops with "Fatal error -- bogus fault not in ML" (signal 11) in planted/sort-drops-equals; the unchanged source failed in the first language-server host run of 2026-10-22 and passed in the next. Not reduced; perhaps the raw Word64 among pointers fixed in 2026.3 (smlnj/smlnj#394; docs/bugreport/smlnj/GC/spilled-word64-argument)
 native:smlnj-dev | unicode.normalize-props | HOST-FLAKY | 2026.2 exited with status 1 in nightly 44860744095 and passed the next nightly on the same commit, runner image and host cache key. The raw SML/NJ log was outside the artifact paths, so the cause is unknown (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj-dev | binary.props | HOST-FLAKY | 2026.2 now and then stops with "Fatal error -- bogus overflow fault" (signal 11) during QuickCheck runs using lib/test/property Word64 generators while re-runs and all other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 
@@ -48,15 +39,6 @@ native:mlkit | json.props | HOST-BUG | region inference hands the program values
 native:mlkit | pretty.pretty | HOST-BUG | region inference: the random documents end in SIGSEGV; built with -no_ri the test passes (docs/bugreport/mlkit/region-inference)
 native:mlkit | unicode.utf8 | HOST-FLAKY | MLKit keeps a region and a frame for every step of a loop whose tail call stands inside the let that makes a string, although --preserve_tail_calls is on (docs/bugreport/mlkit/preserve-tail-calls): the round trip of every scalar value takes 7.1 GB, and the test fails with "Cannot allocate memory" where the machine cannot give it that (under ulimit -v 14000000); it passes where it can, and passes in 3.5 MB built with -no_ri
 
-# Foreign marshalling: uses optional default-real PackRealBig / PackRealLittle
-# for primitive binary64 bitcasts on Rune and hosts that bind them.
-# (Removed Bug #32 resolved PackReal* line for smlnj* ffi.marshal.core.)
-
-# The public Win32 contract requires fixed-width Word16 and Int64. These
-# native-own-Basis jobs do not supply Rune extension witnesses.
-native:smlnj* | ffi.win32.* | HOST-ABSENT | the host Basis has no Word16 structure required by the public WIN32_TYPES and WIN32_VALUES signatures; native C oracles and Rune's own fixed-width Basis cover both Windows widths
-native:polyml | ffi.win32.* | HOST-ABSENT | the host Basis has no Int64 structure required by the public WIN32_TYPES and WIN32_VALUES signatures; native C oracles and Rune's own fixed-width Basis cover both Windows widths
-
 # Generator failure shapes are checked by LibHosts.generatorHostBug; these
 # expectations do not accept another assertion or an arbitrary crash.
 native:smlnj* | ffi.model.generate | HOST-BUG | polymorphic equality misses equal IntInf selector values after target conversion; only duplicate narrowed selectors rejected fails (31 of 32 pass), while specialized equality and IntInf.compare agree (docs/bugreport/smlnj/IntInf/normalized-selector-equality)
@@ -67,21 +49,5 @@ native:smlnj32 | ffi.model.policy | HOST-FLAKY | the 32-bit build now and then s
 native:smlnj32 | ffi.model.shim | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj32 | ffi.model.target | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj32 | json.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj32 | markdown.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj32 | lsp.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj32 | dap.dap | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj32 | compiler.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj* | regex.props | HOST-BUG | String.isSubstring "" "" is false on SML/NJ (tests/basis/deviations.txt, String.isSubstring/empty-empty), while Regex.isMatch correctly returns true; all 3 non-SML/NJ hosts pass
-native:smlnj-legacy | markdown.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
 native:smlnj-legacy | json.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) during compilation/loading after lib/random Word64 in lib/test/property while re-runs and all five other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj-legacy | lsp.* | HOST-FLAKY | the 64-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) under parallel host load while solo runs and all other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj32 | jsonrpc.* | HOST-FLAKY | the 32-bit build now and then stops with "Fatal error -- bogus fault not in ML" (signal 11) under parallel host load while solo runs pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-native:smlnj-dev | csv.* | HOST-FLAKY | 2026.2 now and then stops with "Fatal error -- bogus overflow fault" (signal 11) during QuickCheck runs using lib/test/property while re-runs and other hosts pass (docs/bugreport/smlnj/GC/bogus-overflow-fault)
-
-# ---- Promoted Tier-A libraries: missing Real32, Real.fmt EXACT roundtrip, and MLKit OOM.
-native:smlnj* | rational.* | HOST-ABSENT | the host Basis has no Real32 structure required by RATIONAL
-native:mlkit | rational.* | HOST-ABSENT | the host Basis has no Real32 structure required by RATIONAL
-native:smlnj* | simplex.* | HOST-ABSENT | the host Basis has no Real32 structure required by SIMPLEX
-native:mlkit | simplex.* | HOST-ABSENT | the host Basis has no Real32 structure required by SIMPLEX
-native:smlnj32 | sexpr.* | HOST-BUG | Real.fmt StringCvt.EXACT -> Real.fromString fails lossless roundtrip on ~1e~12 and ~1e~8 on 32-bit x87 SML/NJ 110.99.9 (docs/bugreport/smlnj/Real.fmt/exact-roundtrip-32bit); all five 64-bit hosts pass
-native:mlkit | encoding.* | HOST-FLAKY | MLKit region inference runs out of memory (Cannot allocate memory) compiling 99-whatwg_cjk_data.sml under the 2 GiB address limit (docs/bugreport/mlkit/region-inference)

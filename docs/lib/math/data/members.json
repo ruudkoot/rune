@@ -1,0 +1,160 @@
+{
+ "signatures": {
+  "MATH_DATA": {
+   "doc": "Bounded pure-SML loader for optional external mathematical data packages\n(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`),\nsupporting plain-text and bounded `.gz` files with zero hardcoded host paths.\n\nMoved out of `lib/math/algebra` into `lib/math/data` so all core `lib/math/*`\nlibraries remain free of `lib/io` and `lib/compress` dependencies.\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,\n`galdata`, `galpol`, `nflistdata`, `nftables`.\n\n",
+   "page": "sig/MATH_DATA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "datum",
+     "spec": "datatype datum =\n    DInt of IntInf.int\n  | DRat of Rational.t\n  | DStr of string\n  | DVec of datum vector\n  | DVecSmall of int vector\n  | DVar of string\n  | DAdd of datum * datum\n  | DSub of datum * datum\n  | DMul of datum * datum\n  | DPow of datum * int\n  | DNeg of datum",
+     "doc": "Minimal AST for plain-text GP literal expressions used across external math tables.\n\n",
+     "page": "sig/MATH_DATA.md#type-datum"
+    },
+    {
+     "kind": "datatype",
+     "name": "package",
+     "spec": "datatype package =\n    EllData\n  | SeaData\n  | GalData\n  | GalPol\n  | NfListData\n  | NfTables",
+     "doc": "Named optional external mathematical dataset packages.\n\n",
+     "page": "sig/MATH_DATA.md#type-package"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  dataDir : string option,\n  budget : MathBudget.t\n}",
+     "doc": "Data-directory configuration passed explicitly to database-backed queries.\n\n",
+     "page": "sig/MATH_DATA.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default configuration consulting `RUNE_MATH_DATA`, then `PARI_DATADIR`, with zero hardcoded local paths.\n\n",
+     "page": "sig/MATH_DATA.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "resolveDataDir",
+     "spec": "val resolveDataDir : config -> string option",
+     "doc": "`resolveDataDir cfg` resolves the active data root directory, or `NONE` if unavailable.\n\n",
+     "page": "sig/MATH_DATA.md#val-resolvedatadir"
+    },
+    {
+     "kind": "val",
+     "name": "packageName",
+     "spec": "val packageName : package -> string",
+     "doc": "`packageName pkg` returns the package subdirectory name (`\"elldata\"`, `\"seadata\"`, etc.).\n\n",
+     "page": "sig/MATH_DATA.md#val-packagename"
+    },
+    {
+     "kind": "val",
+     "name": "hasPackage",
+     "spec": "val hasPackage : config * package -> bool",
+     "doc": "`hasPackage (cfg, pkg)` returns `true` iff the package directory is present and readable.\n\n",
+     "page": "sig/MATH_DATA.md#val-haspackage"
+    },
+    {
+     "kind": "val",
+     "name": "parseDatum",
+     "spec": "val parseDatum : MathBudget.t * string -> datum",
+     "doc": "`parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on syntax or size violation.\n\n",
+     "page": "sig/MATH_DATA.md#val-parsedatum"
+    },
+    {
+     "kind": "val",
+     "name": "readPackageText",
+     "spec": "val readPackageText : config * package * string -> string",
+     "doc": "`readPackageText (cfg, pkg, relPath)` reads raw UTF-8/ASCII text from `<dataDir>/<pkg>/<relPath>`.\n\nTransparently decompresses `.gz` files bounded by `#maxDataBytes (#budget cfg)` before allocation.\n\n**Raises** `MathError.Error` with `DataMissing` if absent or `Budget` if compressed or uncompressed size exceeds budget.\n\n",
+     "page": "sig/MATH_DATA.md#val-readpackagetext"
+    },
+    {
+     "kind": "val",
+     "name": "loadPackageFile",
+     "spec": "val loadPackageFile : config * package * string -> datum",
+     "doc": "`loadPackageFile (cfg, pkg, relPath)` reads and parses `<dataDir>/<pkg>/<relPath>` (plain or `.gz`) under `cfg`.\n\n**Raises** `MathError.Error` with `DataMissing`, `Domain`, or `Budget`.\n\n",
+     "page": "sig/MATH_DATA.md#val-loadpackagefile"
+    },
+    {
+     "kind": "val",
+     "name": "loadPackageLines",
+     "spec": "val loadPackageLines : config * package * string -> datum list",
+     "doc": "`loadPackageLines (cfg, pkg, relPath)` reads non-empty lines from `<dataDir>/<pkg>/<relPath>` (plain or `.gz`) as data literals.\n\n**Raises** `MathError.Error` with `DataMissing`, `Domain`, or `Budget`.\n\n",
+     "page": "sig/MATH_DATA.md#val-loadpackagelines"
+    }
+   ]
+  },
+  "MATH_TABLES": {
+   "doc": "Consolidated pure-lookup hooks for optional external PARI/GP mathematical\ndata packages (`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`,\n`nftables`), bridging `MathData` (`lib/math/data`) to pure\n`lib/math/{poly,nf,curve}`.\n\n**Equivalents** PARI/GP `datadir`, `seadata`, `elldata`, `galdata`, `galpol`,\n`nflistdata`, `nftables`.\n\n",
+   "page": "sig/MATH_TABLES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sea_hook",
+     "spec": "type sea_hook = int -> IntInf.int vector vector option",
+     "doc": "Pure `seadata` lookup hook mapping prime level `ell` to coefficient rows of `Phi_ell(X, Y)`.\n\n",
+     "page": "sig/MATH_TABLES.md#type-sea_hook"
+    },
+    {
+     "kind": "type",
+     "name": "ell_entry_raw",
+     "spec": "type ell_entry_raw = {\n  name : string,\n  model : Rational.t list,\n  generators : (Rational.t * Rational.t) list\n}",
+     "doc": "Decoded `elldata` curve record `(name, [a1, a2, a3, a4, a6], [(x, y), ...])`.\n\n",
+     "page": "sig/MATH_TABLES.md#type-ell_entry_raw"
+    },
+    {
+     "kind": "type",
+     "name": "ell_hook",
+     "spec": "type ell_hook = int -> ell_entry_raw list option",
+     "doc": "Pure `elldata` lookup hook mapping conductor `N` to Cremona curve records.\n\n",
+     "page": "sig/MATH_TABLES.md#type-ell_hook"
+    },
+    {
+     "kind": "type",
+     "name": "gal_hook",
+     "spec": "type gal_hook = {\n  readBytes : string -> Word8Vector.vector option,\n  readNames : int -> string vector option,\n  readPolText : int * int * string -> string option\n}",
+     "doc": "Pure `galdata` / `galpol` lookup hook for `Galois`.\n\n",
+     "page": "sig/MATH_TABLES.md#type-gal_hook"
+    },
+    {
+     "kind": "type",
+     "name": "nf_hook",
+     "spec": "type nf_hook = {\n  readA5Bucket : int * int -> (IntInf.int * IntInf.int vector) list option,\n  readQtExprs : int * int * IntInf.int -> IntInf.int vector list option,\n  readNfTable : string -> (IntInf.int vector * IntInf.int) list option\n}",
+     "doc": "Pure `nflistdata` / `nftables` lookup hook for `NfTables`.\n\n",
+     "page": "sig/MATH_TABLES.md#type-nf_hook"
+    },
+    {
+     "kind": "val",
+     "name": "seaHook",
+     "spec": "val seaHook : MathData.config -> sea_hook",
+     "doc": "`seaHook cfg` returns a bounded `seadata` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-seahook"
+    },
+    {
+     "kind": "val",
+     "name": "ellHook",
+     "spec": "val ellHook : MathData.config -> ell_hook",
+     "doc": "`ellHook cfg` returns a bounded `elldata` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-ellhook"
+    },
+    {
+     "kind": "val",
+     "name": "galHook",
+     "spec": "val galHook : MathData.config -> gal_hook",
+     "doc": "`galHook cfg` returns a bounded `galdata`/`galpol` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-galhook"
+    },
+    {
+     "kind": "val",
+     "name": "nfHook",
+     "spec": "val nfHook : MathData.config -> nf_hook",
+     "doc": "`nfHook cfg` returns a bounded `nflistdata`/`nftables` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-nfhook"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MathData": "MATH_DATA",
+  "MathTables": "MATH_TABLES"
+ }
+}

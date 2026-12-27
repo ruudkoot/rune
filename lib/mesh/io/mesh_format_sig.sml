@@ -38,11 +38,11 @@ sig
   val detectBytes : {filenameHint : string option} -> Word8Vector.vector -> format option
 
   (* `loadMesh {limits, formatHint} bytes` auto-detects format (decompressing `.gz`/`.zst` under `limits`) and decodes into a single `Mesh.t`. *)
-  val loadMesh : {limits : MeshLimits.limits, formatHint : format option} -> Word8Vector.vector -> Mesh.t
+  val loadMesh : {limits : MeshIoLimits.limits, formatHint : format option} -> Word8Vector.vector -> Mesh.t
 
   (* `loadScene {limits, formatHint, resolver} bytes` auto-detects format and decodes full scene hierarchy, PBR materials, and images. *)
   val loadScene : {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     formatHint : format option,
     resolver : MeshGltf.resolver
   } -> Word8Vector.vector -> loaded_asset
@@ -54,10 +54,10 @@ sig
   val saveScene : format -> {scene : MeshScene.scene, images : Image.t option vector} -> Word8Vector.vector
 
   (* `loadMeshFile limits path` reads and decodes any supported 3D file (including `.gz`/`.zst` compressed files) from disk into `Mesh.t`. *)
-  val loadMeshFile : MeshLimits.limits -> string -> Mesh.t
+  val loadMeshFile : MeshIoLimits.limits -> string -> Mesh.t
 
   (* `loadSceneFile limits path` reads and decodes any supported 3D scene file from disk with sandboxed sibling-file resolution. *)
-  val loadSceneFile : MeshLimits.limits -> string -> loaded_asset
+  val loadSceneFile : MeshIoLimits.limits -> string -> loaded_asset
 
   (* `saveMeshFile path m` infers format from `path` extension and writes `m` to disk. *)
   val saveMeshFile : string -> Mesh.t -> unit

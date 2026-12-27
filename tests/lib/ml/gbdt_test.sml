@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlGbdt (HistGbdtClassifier, HistGbdtRegressor, HistGbdtRanker,
    Hist 256-bin + subtraction trick, Exact greedy, DepthWise + LeafWise,
    NaN routing, Fisher categorical splits, monotonic & interaction constraints,

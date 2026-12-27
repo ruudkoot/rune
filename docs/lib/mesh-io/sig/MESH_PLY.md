@@ -74,7 +74,7 @@ sig
     <a href="#fld-ply_document.elements">elements</a> : (string * prop_value vector vector) list
   }
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-read_options.triangulatemode">triangulateMode</a> : PolyMesh.triangulate_mode
   }
   type <a href="#type-write_options">write_options</a> = {
@@ -84,11 +84,11 @@ sig
   }
   val <a href="#val-defaultreadoptions">defaultReadOptions</a> : read_options
   val <a href="#val-defaultwriteoptions">defaultWriteOptions</a> : write_options
-  val <a href="#val-readheader">readHeader</a> : MeshLimits.limits -&gt; ByteSource.source -&gt; {<a href="#fld-readheader.header">header</a> : ply_header, <a href="#fld-readheader.dataoffset">dataOffset</a> : IntInf.int}
+  val <a href="#val-readheader">readHeader</a> : MeshIoLimits.limits -&gt; ByteSource.source -&gt; {<a href="#fld-readheader.header">header</a> : ply_header, <a href="#fld-readheader.dataoffset">dataOffset</a> : IntInf.int}
   val <a href="#val-decodemesh">decodeMesh</a> : read_options -&gt; Word8Vector.vector -&gt; Mesh.t
   val <a href="#val-decodepoly">decodePoly</a> : read_options -&gt; Word8Vector.vector -&gt; PolyMesh.t
-  val <a href="#val-decodepointcloud">decodePointCloud</a> : MeshLimits.limits -&gt; Word8Vector.vector -&gt; MeshPointCloud.t
-  val <a href="#val-decodedocument">decodeDocument</a> : MeshLimits.limits -&gt; Word8Vector.vector -&gt; ply_document
+  val <a href="#val-decodepointcloud">decodePointCloud</a> : MeshIoLimits.limits -&gt; Word8Vector.vector -&gt; MeshPointCloud.t
+  val <a href="#val-decodedocument">decodeDocument</a> : MeshIoLimits.limits -&gt; Word8Vector.vector -&gt; ply_document
   val <a href="#val-encodemesh">encodeMesh</a> : write_options -&gt; Mesh.t -&gt; Word8Vector.vector
   val <a href="#val-encodepoly">encodePoly</a> : write_options -&gt; PolyMesh.t -&gt; Word8Vector.vector
   val <a href="#val-encodepointcloud">encodePointCloud</a> : write_options -&gt; MeshPointCloud.t -&gt; Word8Vector.vector
@@ -254,7 +254,7 @@ Generic lossless PLY document preserving arbitrary custom elements and propertie
 
 ```sml
 type read_options = {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   triangulateMode : PolyMesh.triangulate_mode
 }
 ```
@@ -263,7 +263,7 @@ Options controlling PLY decoding.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-read_options.triangulatemode"></a>`triangulateMode` | `PolyMesh.triangulate_mode` |  |
 
 ### <a name="type-write_options"></a>`write_options`
@@ -292,7 +292,7 @@ Options controlling PLY encoding.
 val defaultReadOptions : read_options
 ```
 
-Default PLY read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), `Earcut`).
+Default PLY read options ([`MeshIoLimits.default`](../sig/MESH_IO_LIMITS.md#val-default), `Earcut`).
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 
@@ -305,7 +305,7 @@ Default binary little-endian float32 PLY write options.
 ### <a name="val-readheader"></a>`readHeader`
 
 ```sml
-val readHeader : MeshLimits.limits -> ByteSource.source -> {header : ply_header, dataOffset : IntInf.int}
+val readHeader : MeshIoLimits.limits -> ByteSource.source -> {header : ply_header, dataOffset : IntInf.int}
 ```
 
 `readHeader limits src` parses only the PLY header in O(1) memory, returning the header and byte offset of the payload.
@@ -336,15 +336,15 @@ val decodePoly : read_options -> Word8Vector.vector -> PolyMesh.t
 ### <a name="val-decodepointcloud"></a>`decodePointCloud`
 
 ```sml
-val decodePointCloud : MeshLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
+val decodePointCloud : MeshIoLimits.limits -> Word8Vector.vector -> MeshPointCloud.t
 ```
 
-`decodePointCloud limits bytes` decodes vertex positions, normals, colors, and custom properties into [`MeshPointCloud.t`](../../mesh/sig/MESH_POINT_CLOUD.md#type-t).
+`decodePointCloud limits bytes` decodes vertex positions, normals, colors, and custom properties into [`MeshPointCloud.t`](../../mesh-geom/sig/MESH_POINT_CLOUD.md#type-t).
 
 ### <a name="val-decodedocument"></a>`decodeDocument`
 
 ```sml
-val decodeDocument : MeshLimits.limits -> Word8Vector.vector -> ply_document
+val decodeDocument : MeshIoLimits.limits -> Word8Vector.vector -> ply_document
 ```
 
 `decodeDocument limits bytes` decodes an arbitrary PLY file losslessly into [`ply_document`](#type-ply_document).
@@ -371,7 +371,7 @@ val encodePoly : write_options -> PolyMesh.t -> Word8Vector.vector
 val encodePointCloud : write_options -> MeshPointCloud.t -> Word8Vector.vector
 ```
 
-`encodePointCloud opts pc` encodes [`MeshPointCloud.t`](../../mesh/sig/MESH_POINT_CLOUD.md#type-t) to PLY bytes.
+`encodePointCloud opts pc` encodes [`MeshPointCloud.t`](../../mesh-geom/sig/MESH_POINT_CLOUD.md#type-t) to PLY bytes.
 
 ### <a name="val-encodedocument"></a>`encodeDocument`
 

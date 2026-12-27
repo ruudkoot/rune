@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CHEM_REACTION`](../sig/CHEM_REACTION.md) |
 | Status | required |
-| Members | 21 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/chem/chem\_reaction.sml](../../../../lib/chem/chem_reaction.sml) |
 
@@ -30,23 +30,16 @@ What each means is on [`CHEM_REACTION`](../sig/CHEM_REACTION.md); the types are 
 | val | [`agents`](../sig/CHEM_REACTION.md#val-agents) | `reaction -> ChemMol.t list` |
 | val | [`balanceEquation`](../sig/CHEM_REACTION.md#val-balanceequation) | `{productCharges : int list, products : (int * int) list list, reactantCharges : int list, reactants : (int * int) list list} -> {productCoeffs : IntInf.int list, reactantCoeffs : IntInf.int list}` |
 | val | [`fromParts`](../sig/CHEM_REACTION.md#val-fromparts) | `{agents : ChemMol.t list, products : ChemMol.t list, props : (string * string) list, reactants : ChemMol.t list, title : string} -> reaction` |
+| val | [`fromTemplates`](../sig/CHEM_REACTION.md#val-fromtemplates) | `{agentSmarts : string list option, agents : ChemMol.t list, productSmarts : string list option, products : ChemMol.t list, props : (string * string) list, reactantSmarts : string list option, reactants : ChemMol.t list, title : string} -> reaction` |
 | val | [`limitingReagent`](../sig/CHEM_REACTION.md#val-limitingreagent) | `{molesAvailable : Rational.t list, stoichCoeffs : IntInf.int list} -> {limitingIndex : int, reactionExtent : Rational.t}` |
-| val | [`parseRdfile`](../sig/CHEM_REACTION.md#val-parserdfile) | `string -> reaction list` |
-| val | [`parseRdfileWith`](../sig/CHEM_REACTION.md#val-parserdfilewith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> reaction list` |
-| val | [`parseRxn`](../sig/CHEM_REACTION.md#val-parserxn) | `string -> reaction` |
-| val | [`parseRxnWith`](../sig/CHEM_REACTION.md#val-parserxnwith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> reaction` |
-| val | [`parseSmirks`](../sig/CHEM_REACTION.md#val-parsesmirks) | `string -> reaction` |
-| val | [`parseSmirksWith`](../sig/CHEM_REACTION.md#val-parsesmirkswith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> reaction` |
 | val | [`products`](../sig/CHEM_REACTION.md#val-products) | `reaction -> ChemMol.t list` |
 | val | [`props`](../sig/CHEM_REACTION.md#val-props) | `reaction -> (string * string) list` |
 | val | [`reactants`](../sig/CHEM_REACTION.md#val-reactants) | `reaction -> ChemMol.t list` |
 | val | [`reactionMassSummary`](../sig/CHEM_REACTION.md#val-reactionmasssummary) | `reaction -> {atomEconomy : real, productExactMass : real, productFormula : (int * int) list, reactantExactMass : real, reactantFormula : (int * int) list}` |
 | val | [`runReactants`](../sig/CHEM_REACTION.md#val-runreactants) | `{limits : {maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int}, maxProducts : int} -> reaction -> ChemMol.t list -> ChemMol.t list list` |
+| val | [`templateMolFromSmarts`](../sig/CHEM_REACTION.md#val-templatemolfromsmarts) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> ChemMol.t` |
+| val | [`templateSmarts`](../sig/CHEM_REACTION.md#val-templatesmarts) | `reaction -> {agentSmarts : string list option, productSmarts : string list option, reactantSmarts : string list option}` |
 | val | [`title`](../sig/CHEM_REACTION.md#val-title) | `reaction -> string` |
-| val | [`toRdfile`](../sig/CHEM_REACTION.md#val-tordfile) | `reaction list -> string` |
-| val | [`toRxnV2000`](../sig/CHEM_REACTION.md#val-torxnv2000) | `reaction -> string` |
-| val | [`toRxnV3000`](../sig/CHEM_REACTION.md#val-torxnv3000) | `reaction -> string` |
-| val | [`toSmirks`](../sig/CHEM_REACTION.md#val-tosmirks) | `reaction -> string` |
 
 ---
 

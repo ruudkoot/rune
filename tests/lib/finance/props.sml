@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math/float math/stats finance *)
+(* libraries: test/unit random digest calendar math/float stats/core tensor finance *)
 (* Deterministic QuickCheck-style randomized property laws for lib/finance
    (docs/plans/lib/finance.md, M11 & M12), driven by Random.gen:
      1. Money.bag Abelian group & linearity laws + Money.market_id_set
@@ -387,11 +387,11 @@ struct
 
   (* ---- Property Group 4: Higham PSD Projection, FX Consistency & Selective Bumps ---- *)
 
-  fun minSymEigenvalue (m : LinAlg.mat) : real =
+  fun minSymEigenvalue (m : Tensor.f64) : real =
     let
-      val n = LinAlg.rows m
+      val n = Tensor.dim (m, 0)
       val a : real Array.array = Array.tabulate (n * n, fn idx =>
-        LinAlg.sub (m, idx div n, idx mod n))
+        Tensor.get (m, [idx div n, idx mod n]))
       fun get (i, j) = Array.sub (a, i * n + j)
       fun set (i, j, v) = Array.update (a, i * n + j, v)
       fun sweep iter =
@@ -452,14 +452,14 @@ struct
       if n = 0 then 0.0 else findMin (1, get (0, 0))
     end
 
-  fun maxAbsDiffMat (a : LinAlg.mat, b : LinAlg.mat) : real =
+  fun maxAbsDiffMat (a : Tensor.f64, b : Tensor.f64) : real =
     let
-      val r = LinAlg.rows a
-      val c = LinAlg.cols a
+      val r = Tensor.dim (a, 0)
+      val c = Tensor.dim (a, 1)
       fun go (i, j, best) =
         if i >= r then best
         else if j >= c then go (i + 1, 0, best)
-        else go (i, j + 1, Real.max (best, Real.abs (LinAlg.sub (a, i, j) - LinAlg.sub (b, i, j))))
+        else go (i, j + 1, Real.max (best, Real.abs (Tensor.get (a, [i, j]) - Tensor.get (b, [i, j]))))
     in
       go (0, 0, 0.0)
     end
@@ -518,26 +518,26 @@ struct
                 fillMat (i, j + 1)
               end
           val () = fillMat (0, 0)
-          val rawMat = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (rawArr, i * n + j))
+          val rawMat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => Array.sub (rawArr, i * n + j) | _ => 0.0)
           val cm = Market.nearestCorrelationMatrix {maxIters = 300, tol = 1.0e~12} (factors, rawMat)
           val sigMat = Market.correlationMatrix cm
           val lMat = Market.choleskyFactor cm
-          val reconErr = maxAbsDiffMat (LinAlg.matMul (lMat, LinAlg.transpose lMat), sigMat)
+          val reconErr = maxAbsDiffMat (Blas.matmul (lMat, Tensor.transpose lMat), sigMat)
           val minEig = minSymEigenvalue sigMat
           fun checkSymUnit (i, j) =
             if i >= n then true
             else if j >= n then checkSymUnit (i + 1, 0)
             else
-              let val aij = LinAlg.sub (sigMat, i, j)
+              let val aij = Tensor.get (sigMat, [i, j])
               in
                 if i = j then approx (1.0e~13, aij, 1.0) andalso checkSymUnit (i, j + 1)
-                else approx (1.0e~13, aij, LinAlg.sub (sigMat, j, i))
+                else approx (1.0e~13, aij, Tensor.get (sigMat, [j, i]))
                      andalso aij >= ~1.0 - 1.0e~13 andalso aij <= 1.0 + 1.0e~13
                      andalso checkSymUnit (i, j + 1)
               end
           val validStrict =
             ((ignore (Market.correlationFromMatrix (factors, sigMat)); true)
-             handle Money.FinanceError _ => false)
+             handle FinanceError.Error _ => false)
 
           (* 2. FX triangular consistency & CIP forward parity *)
           val sEurUsd = randReal (r, 0.85, 1.35)

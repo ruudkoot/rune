@@ -1,6 +1,6 @@
 # signature MATRIX
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATRIX**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **MATRIX**
 
 |  |  |
 | --- | --- |

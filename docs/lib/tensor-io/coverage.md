@@ -6,10 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`TENSOR_BRIDGE`](sig/TENSOR_BRIDGE.md) | 16 | 16 | 100% | 15 | 15 |
+| [`TENSOR_BUNDLE`](sig/TENSOR_BUNDLE.md) | 8 | 8 | 100% | 5 | 5 |
+| [`TENSOR_NPY`](sig/TENSOR_NPY.md) | 11 | 11 | 100% | 10 | 10 |
 | [`TENSOR_NPZ`](sig/TENSOR_NPZ.md) | 5 | 5 | 100% | 5 | 5 |
 | [`TENSOR_SAFETENSORS`](sig/TENSOR_SAFETENSORS.md) | 8 | 8 | 100% | 6 | 6 |
-| **all** | 29 | 29 | 100% | 26 | 26 |
+| **all** | 32 | 32 | 100% | 26 | 26 |
 
 ## Members a signature describes
 
@@ -18,7 +19,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 29 members, of which 29 (100%) are described by a signature.
+4 structures have a page, with 32 members, of which 32 (100%) are described by a signature.
 
 ---
 

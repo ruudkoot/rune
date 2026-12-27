@@ -1,6 +1,6 @@
 # signature SPARSE_DIRECT
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_DIRECT**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_DIRECT**
 
 |  |  |
 | --- | --- |
@@ -26,8 +26,8 @@ Unified direct sparse solver dispatcher selecting among Supernodal Cholesky
 and KLU BTF-LU ([`SparseLu`](../str/SparseLu.md)), and sparse Householder QR ([`SparseQr`](../str/SparseQr.md)), with
 optional [`SparseBackend`](../str/SparseBackend.md) F64 solve hooks and 1-norm condition estimation.
 
-External equivalents: SciPy scipy.sparse.linalg.spsolve, MATLAB mldivide,
-Julia LinearAlgebra backslash on SparseMatrixCSC.
+**Equivalents** SciPy `scipy.sparse.linalg.spsolve`, MATLAB `mldivide`,
+Julia `LinearAlgebra` backslash on `SparseMatrixCSC`.
 
 ## Interface
 
@@ -48,7 +48,7 @@ sig
     <a href="#fld-options.equilibrate">equilibrate</a> : bool,
     <a href="#fld-options.pivtol">pivTol</a> : real,
     <a href="#fld-options.refinesteps">refineSteps</a> : int,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-factorize">factorize</a> : options -&gt; 'a SparseMat.t -&gt; 'a factor
@@ -97,7 +97,7 @@ type options = {
   equilibrate : bool,
   pivTol : real,
   refineSteps : int,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -111,7 +111,7 @@ Configuration options controlling method dispatch, ordering, BTF, scaling, pivot
 | <a name="fld-options.equilibrate"></a>`equilibrate` | `bool` | Enable MC64/Ruiz scaling when using [`SparseLu`](../str/SparseLu.md). |
 | <a name="fld-options.pivtol"></a>`pivTol` | `real` | Pivoting threshold in `[0.0, 1.0]` for [`SparseLdlt`](../str/SparseLdlt.md) and [`SparseLu`](../str/SparseLu.md). |
 | <a name="fld-options.refinesteps"></a>`refineSteps` | `int` | Number of iterative refinement sweeps (`>= 0`). |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and factor fill-in limits (`maxFactorNnz`). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and factor fill-in limits (`maxFactorNnz`). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 
@@ -134,7 +134,7 @@ symmetric/Hermitian matrices with strictly positive diagonal try [`Chol`](#con-c
 and fall back to [`Ldlt`](#con-ldlt) on `NotPositiveDefinite`, and remaining square
 matrices use [`Lu`](#con-lu).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) on invalid options, unsupported dtype,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) on invalid options, unsupported dtype,
 non-finite inputs, resource limits, structural mismatches, or singularity.
 
 ### <a name="val-solvewith"></a>`solveWith`
@@ -147,7 +147,7 @@ val solveWith : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 Accepts 1-D `[m]` or 2-D `[m, nrhs]` dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) right-hand side `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`,
 `NonFiniteInput`, or `SingularMatrix`).
 
 ### <a name="val-solve"></a>`solve`
@@ -162,7 +162,7 @@ Checks `cholSolveF64`, `luSolveF64`, or `qrSolveF64` from
 `SparseBackend.currentBackend ()` for 1-D `F64` systems meeting `minNnz`
 and `minFlops`, falling back to `solveWith (factorize opts a, b)`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) on invalid inputs, limits, or singularity.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) on invalid inputs, limits, or singularity.
 
 ### <a name="val-condest"></a>`condest`
 
@@ -174,7 +174,7 @@ val condest : 'a SparseMat.t -> real
 
 Returns `0.0` for `0 x 0` matrices and [`Real.posInf`](../../basis/sig/REAL.md#val-posinf) for singular or zero matrices.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, or `NonFiniteInput`).
 
 ---
 

@@ -19,14 +19,7 @@ struct
     | LayoutRelational of GraphRelational.options
     | LayoutFixed of GraphGeom.layout
 
-  datatype legend_pos =
-      LegendAuto
-    | LegendTopRight
-    | LegendTopLeft
-    | LegendBottomRight
-    | LegendBottomLeft
-    | LegendOutsideRight
-    | LegendNone
+  datatype legend_pos = datatype VizText.legend_pos
 
   datatype 'n tikz_tree =
       Leaf of 'n
@@ -1687,22 +1680,14 @@ struct
       fun layoutTitlePara (szPt : real, maxW : real, txt : string) : FontLayout.paragraph option =
         if txt = "" then NONE
         else
-          let
-            val opts : FontLayout.paragraph_options = {
-              book = book,
-              typeface = #typeface (#base theme),
-              sizePt = szPt,
-              maxWidthPt = if maxW > 30.0 then SOME maxW else NONE,
-              lineHeightFactor = 1.15,
-              baseDir = FontBidi.DirLtr,
-              wrap = if maxW > 30.0 then FontLayout.KnuthPlassOptimal else FontLayout.NoWrap,
-              align = FontLayout.AlignCenter,
-              tabularNums = true
-            }
-          in
-            SOME (FontLayout.layoutMixedMath opts txt
-                  handle _ => FontLayout.layoutParagraph opts txt)
-          end
+          SOME (VizText.layoutText {
+            book = book,
+            theme = #base theme,
+            sizePt = szPt,
+            maxWidthPt = if maxW > 30.0 then SOME maxW else NONE,
+            align = FontLayout.AlignCenter,
+            tabularNums = true
+          } txt)
 
       val hasLegendEntries = not (List.null (#legendEntries d))
       val hasCb = Option.isSome (#colorbar d)
@@ -1731,7 +1716,9 @@ struct
           })
         else NONE
       val legCardW = case legMeasuredOpt of SOME m => #widthPt m | NONE => 0.0
+      val legCardH = case legMeasuredOpt of SOME m => #heightPt m | NONE => 0.0
       val cbW = if showLegend andalso hasCb then 56.0 else 0.0
+      val cbBottomH = if showLegend andalso hasCb then 38.0 else 0.0
       val szLegInfoOpt =
         if showLegend then
           case #sizeLegend d of
@@ -1743,7 +1730,9 @@ struct
           | NONE => NONE
         else NONE
       val szLegW = case szLegInfoOpt of SOME r => #widthPt r | NONE => 0.0
+      val szLegH = case szLegInfoOpt of SOME r => #heightPt r | NONE => 0.0
       val rightLegW = Real.max (legCardW, Real.max (cbW, szLegW))
+      val bottomLegH = Real.max (legCardH, Real.max (cbBottomH, szLegH))
 
       val effectiveLegPos =
         if not showLegend then LegendNone
@@ -1753,6 +1742,9 @@ struct
       val rightReserved =
         if effectiveLegPos = LegendOutsideRight andalso rightLegW > 0.0 then rightLegW + 16.0
         else 0.0
+      val bottomReserved =
+        if effectiveLegPos = LegendOutsideBottom andalso bottomLegH > 0.0 then bottomLegH + 16.0
+        else 0.0
 
       val (canvasW, canvasH, screenRectPt) =
         case #sizePt d of
@@ -1761,18 +1753,18 @@ struct
               val rx0 = margin
               val ry0 = topPad
               val rx1 = Real.max (rx0 + 24.0, w - margin - rightReserved)
-              val ry1 = Real.max (ry0 + 24.0, h - margin)
+              val ry1 = Real.max (ry0 + 24.0, h - margin - bottomReserved)
             in
               (w, h, {minX = rx0, minY = ry0, maxX = rx1, maxY = ry1})
             end
         | NONE =>
             let
               val cw = Real.max (180.0, worldW + 2.0 * margin + rightReserved)
-              val ch = Real.max (120.0, worldH + topPad + margin)
+              val ch = Real.max (120.0, worldH + topPad + margin + bottomReserved)
               val rx0 = margin
               val ry0 = topPad
               val rx1 = Real.max (rx0 + 24.0, cw - margin - rightReserved)
-              val ry1 = Real.max (ry0 + 24.0, ch - margin)
+              val ry1 = Real.max (ry0 + 24.0, ch - margin - bottomReserved)
             in
               (cw, ch, {minX = rx0, minY = ry0, maxX = rx1, maxY = ry1})
             end
@@ -2191,15 +2183,19 @@ struct
         else
           let
             val legMargin = 8.0
-            val legX =
+            val isOutsideBottom = (effectiveLegPos = LegendOutsideBottom)
+            val legX0 =
               case effectiveLegPos of
                 LegendOutsideRight => #maxX screenRectPt + 10.0
+              | LegendOutsideBottom => margin
               | LegendTopLeft => #minX screenRectPt + legMargin
               | LegendBottomLeft => #minX screenRectPt + legMargin
               | _ => Real.max (margin, canvasW - margin - rightLegW)
+            val xCursorR = ref legX0
             val yCursorR = ref (
               case effectiveLegPos of
-                LegendBottomLeft => Real.max (topPad, canvasH - margin - 120.0)
+                LegendOutsideBottom => #maxY screenRectPt + 10.0
+              | LegendBottomLeft => Real.max (topPad, canvasH - margin - 120.0)
               | LegendBottomRight => Real.max (topPad, canvasH - margin - 120.0)
               | _ => topPad + 4.0)
             val nodesAcc = ref ([] : Draw.node list)
@@ -2209,10 +2205,11 @@ struct
                 NONE => ()
               | SOME m =>
                   let
+                    val origX = !xCursorR
                     val origY = !yCursorR
                     val mappedEntries = List.map (fn ent : VizLegend.entry =>
                       let
-                        val bx : G.box = {minX = legX, minY = origY, maxX = legX + #widthPt m, maxY = origY + #heightPt m}
+                        val bx : G.box = {minX = origX, minY = origY, maxX = origX + #widthPt m, maxY = origY + #heightPt m}
                         val tid = regHit (HitLegendItem (#label ent), bx)
                       in
                         {
@@ -2229,48 +2226,75 @@ struct
                       fontSizePt = #smallSizePt (#base theme), entries = mappedEntries
                     }
                     val legN = VizLegend.build {
-                      theme = #base theme, origin = G.pt (legX, origY),
+                      theme = #base theme, origin = G.pt (origX, origY),
                       fontSizePt = #smallSizePt (#base theme), measured = m'
                     }
                   in
                     nodesAcc := legN :: !nodesAcc;
-                    yCursorR := origY + #heightPt m' + 10.0
+                    if isOutsideBottom then xCursorR := origX + #widthPt m' + 14.0
+                    else yCursorR := origY + #heightPt m' + 10.0
                   end
 
             val () =
               case #colorbar d of
                 NONE => ()
               | SOME cbSpec =>
-                  let
-                    val origY = !yCursorR
-                    val cbH = Real.min (110.0, Real.max (48.0, canvasH - origY - margin - 10.0))
-                    val rect : G.box = {minX = legX, minY = origY, maxX = legX + 12.0, maxY = origY + cbH}
-                    val cbN = VizLegend.buildColorbar {
-                      book = book, theme = #base theme,
-                      rect = rect, fontSizePt = #smallSizePt (#base theme), spec = cbSpec
-                    }
-                    val lblStr = Option.getOpt (#label cbSpec, "Scale")
-                    val tid = regHit (HitLegendItem lblStr, {minX = legX, minY = origY, maxX = legX + 52.0, maxY = origY + cbH})
-                  in
-                    nodesAcc := Draw.Tagged {id = tid, role = "legend_item", child = cbN} :: !nodesAcc;
-                    yCursorR := origY + cbH + 14.0
-                  end
+                  if isOutsideBottom then
+                    let
+                      val origX = !xCursorR
+                      val origY = !yCursorR
+                      val cbLen = Real.min (120.0, Real.max (60.0, canvasW - origX - margin))
+                      val rect : G.box = {minX = origX, minY = origY + 2.0, maxX = origX + cbLen, maxY = origY + 14.0}
+                      val cbSpecH : VizLegend.colorbar_spec = {
+                        colorScale = #colorScale cbSpec,
+                        minVal = #minVal cbSpec,
+                        maxVal = #maxVal cbSpec,
+                        label = #label cbSpec,
+                        orientation = VizLegend.Horizontal
+                      }
+                      val cbN = VizLegend.buildColorbar {
+                        book = book, theme = #base theme,
+                        rect = rect, fontSizePt = #smallSizePt (#base theme), spec = cbSpecH
+                      }
+                      val lblStr = Option.getOpt (#label cbSpec, "Scale")
+                      val tid = regHit (HitLegendItem lblStr, {minX = origX, minY = origY, maxX = origX + cbLen, maxY = origY + 36.0})
+                    in
+                      nodesAcc := Draw.Tagged {id = tid, role = "legend_item", child = cbN} :: !nodesAcc;
+                      xCursorR := origX + cbLen + 14.0
+                    end
+                  else
+                    let
+                      val origX = !xCursorR
+                      val origY = !yCursorR
+                      val cbH = Real.min (110.0, Real.max (48.0, canvasH - origY - margin - 10.0))
+                      val rect : G.box = {minX = origX, minY = origY, maxX = origX + 12.0, maxY = origY + cbH}
+                      val cbN = VizLegend.buildColorbar {
+                        book = book, theme = #base theme,
+                        rect = rect, fontSizePt = #smallSizePt (#base theme), spec = cbSpec
+                      }
+                      val lblStr = Option.getOpt (#label cbSpec, "Scale")
+                      val tid = regHit (HitLegendItem lblStr, {minX = origX, minY = origY, maxX = origX + 52.0, maxY = origY + cbH})
+                    in
+                      nodesAcc := Draw.Tagged {id = tid, role = "legend_item", child = cbN} :: !nodesAcc;
+                      yCursorR := origY + cbH + 14.0
+                    end
 
             val () =
               case #sizeLegend d of
                 NONE => ()
               | SOME slSpec =>
                   let
+                    val origX = !xCursorR
                     val origY = !yCursorR
                     val slRes = VizLegend.buildSizeLegend {
                       book = book, theme = #base theme,
-                      origin = G.pt (legX, origY),
+                      origin = G.pt (origX, origY),
                       fontSizePt = #smallSizePt (#base theme), spec = slSpec
                     }
                     val lblStr = Option.getOpt (#title slSpec, "Size")
                     val tid = regHit (HitLegendItem lblStr, {
-                      minX = legX, minY = origY,
-                      maxX = legX + #widthPt slRes, maxY = origY + #heightPt slRes
+                      minX = origX, minY = origY,
+                      maxX = origX + #widthPt slRes, maxY = origY + #heightPt slRes
                     })
                   in
                     nodesAcc := Draw.Tagged {id = tid, role = "legend_item", child = #node slRes} :: !nodesAcc
@@ -2495,18 +2519,6 @@ struct
   fun toDraw (book : FontBook.t) (d : ('n, 'e) diagram) : Draw.scene =
     #scene (compile book d)
 
-  fun toImage (book : FontBook.t, {dpi : real}) (d : ('n, 'e) diagram) : Image.t =
-    let
-      val sc = toDraw book d
-      val opts : DrawRaster.options = {
-        dpi = dpi,
-        tolerancePx = 0.05,
-        hintText = FontRaster.HintNone,
-        lcdText = false,
-        clipRectPx = NONE,
-        limits = DrawRaster.defaultLimits
-      }
-    in
-      DrawRaster.rasterize opts sc
-    end
+  fun toImage (book : FontBook.t, opts : VizText.image_options) (d : ('n, 'e) diagram) : Image.t =
+    VizFigure.toImage (book, opts) (VizFigure.single (toPanel d))
 end

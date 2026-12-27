@@ -4,7 +4,7 @@ SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archives ([`SparseNp
 and streaming Gzip and Zstandard compressed Matrix Market, Harwell-Boeing, and
 FROSTT readers and writers ([`SparseCompressIo`](str/SparseCompressIo.md)).
 
-All decoders enforce `SparseError.limits` pre-allocation bounds on archive
+All decoders enforce `SparseLimits.t` pre-allocation bounds on archive
 entries, uncompressed stream sizes, matrix dimensions, non-zero counts, and
 non-finite scalar values.
 
@@ -13,7 +13,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Mathematics, time, and finance
+## Numerical computing and statistics
 
 | Signature |  |
 | --- | --- |

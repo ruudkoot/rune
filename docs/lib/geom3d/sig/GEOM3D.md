@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 104 of 104 entries documented |
+| Documentation | 116 of 116 entries documented |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d\_sig.sml](../../../../lib/geom3d/geom3d_sig.sml) |
 
@@ -38,7 +38,8 @@ homogeneous transforms, perspective/orthographic/isometric cameras,
 [Angles, rotations, and Kabsch alignment](#angles-rotations-and-kabsch-alignment) &middot;
 [Adaptive-exact 3D geometric predicates](#adaptive-exact-3d-geometric-predicates) &middot;
 [4x4 matrix construction, decomposition, and normal transforms](#4x4-matrix-construction-decomposition-and-normal-transforms) &middot;
-[3D primitive geometry and ray/closest-point queries](#3d-primitive-geometry-and-rayclosest-point-queries)
+[3D primitive geometry and ray/closest-point queries](#3d-primitive-geometry-and-rayclosest-point-queries) &middot;
+[2x2 and 3x3 small matrix linear algebra](#2x2-and-3x3-small-matrix-linear-algebra)
 
 ## Interface
 
@@ -55,6 +56,7 @@ sig
   type <a href="#type-plane3">plane3</a> = {<a href="#fld-plane3.normal">normal</a> : vec3, <a href="#fld-plane3.d">d</a> : real}
   type <a href="#type-ray3">ray3</a> = {<a href="#fld-ray3.origin">origin</a> : point3, <a href="#fld-ray3.dir">dir</a> : vec3}
   type <a href="#type-mat4">mat4</a>
+  type <a href="#type-mat3">mat3</a> = (real * real * real) * (real * real * real) * (real * real * real)
   datatype <a href="#type-projection">projection</a> =
       <a href="#con-perspective">Perspective</a> of {<a href="#fld-perspective.fovyrad">fovYRad</a> : real, <a href="#fld-perspective.aspect">aspect</a> : real, <a href="#fld-perspective.near">near</a> : real, <a href="#fld-perspective.far">far</a> : real}
     | <a href="#con-orthographic">Orthographic</a> of {<a href="#fld-orthographic.left">left</a> : real, <a href="#fld-orthographic.right">right</a> : real, <a href="#fld-orthographic.bottom">bottom</a> : real, <a href="#fld-orthographic.top">top</a> : real, <a href="#fld-orthographic.near">near</a> : real, <a href="#fld-orthographic.far">far</a> : real}
@@ -186,6 +188,29 @@ sig
     <a href="#fld-closestpointtriangle3.bary">bary</a> : real * real * real,
     <a href="#fld-closestpointtriangle3.distsq">distSq</a> : real
   }
+  val <a href="#val-mat3identity">mat3Identity</a> : mat3
+  val <a href="#val-mat3rotx">mat3RotX</a> : real -&gt; mat3
+  val <a href="#val-mat3roty">mat3RotY</a> : real -&gt; mat3
+  val <a href="#val-mat3rotz">mat3RotZ</a> : real -&gt; mat3
+  val <a href="#val-mat3mul">mat3Mul</a> : mat3 * mat3 -&gt; mat3
+  val <a href="#val-mat3transpose">mat3Transpose</a> : mat3 -&gt; mat3
+  val <a href="#val-mat3applyvec3">mat3ApplyVec3</a> : mat3 * vec3 -&gt; vec3
+  val <a href="#val-det3x3">det3x3</a> : mat3 -&gt; real
+  val <a href="#val-svd2x2">svd2x2</a> : real * real * real * real -&gt; {
+    <a href="#fld-svd2x2.u">u</a> : real * real * real * real,
+    <a href="#fld-svd2x2.s1">s1</a> : real,
+    <a href="#fld-svd2x2.s2">s2</a> : real,
+    <a href="#fld-svd2x2.vt">vt</a> : real * real * real * real
+  }
+  val <a href="#val-symeigen3x3">symEigen3x3</a> : mat3 -&gt; {
+    <a href="#fld-symeigen3x3.values">values</a> : real * real * real,
+    <a href="#fld-symeigen3x3.vectors">vectors</a> : mat3
+  }
+  val <a href="#val-svd3x3">svd3x3</a> : mat3 -&gt; {
+    <a href="#fld-svd3x3.u">u</a> : mat3,
+    <a href="#fld-svd3x3.s">s</a> : real * real * real,
+    <a href="#fld-svd3x3.vt">vt</a> : mat3
+  }
 end
 </pre>
 
@@ -299,6 +324,14 @@ type mat4
 ```
 
 A column-major 4x4 homogeneous transformation matrix operating on column vectors.
+
+### <a name="type-mat3"></a>`mat3`
+
+```sml
+type mat3 = (real * real * real) * (real * real * real) * (real * real * real)
+```
+
+A row-major 3x3 real matrix represented as a triple of row triples `((r0c0, r0c1, r0c2), (r1c0, r1c1, r1c2), (r2c0, r2c1, r2c2))`.
 
 ### <a name="type-projection"></a>`projection`
 
@@ -1424,6 +1457,156 @@ val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {
 | <a name="fld-closestpointtriangle3.point"></a>`point` | `point3` |  |
 | <a name="fld-closestpointtriangle3.bary"></a>`bary` | `real * real * real` |  |
 | <a name="fld-closestpointtriangle3.distsq"></a>`distSq` | `real` |  |
+
+## 2x2 and 3x3 small matrix linear algebra
+
+### <a name="val-mat3identity"></a>`mat3Identity`
+
+```sml
+val mat3Identity : mat3
+```
+
+The 3x3 row-major identity matrix.
+
+**Example** `let val v = mat3ApplyVec3 (mat3Identity, vec3 (1.0, 2.0, 3.0)) in Real.== (#dx v, 1.0) andalso Real.== (#dz v, 3.0) end`
+
+### <a name="val-mat3rotx"></a>`mat3RotX`
+
+```sml
+val mat3RotX : real -> mat3
+```
+
+`mat3RotX rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+X`.
+
+**Example** `Real.abs (#dz (mat3ApplyVec3 (mat3RotX (Math.pi / 2.0), unitY)) - 1.0) < 1.0e~12`
+
+### <a name="val-mat3roty"></a>`mat3RotY`
+
+```sml
+val mat3RotY : real -> mat3
+```
+
+`mat3RotY rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Y`.
+
+**Example** `Real.abs (#dx (mat3ApplyVec3 (mat3RotY (Math.pi / 2.0), unitZ)) - 1.0) < 1.0e~12`
+
+### <a name="val-mat3rotz"></a>`mat3RotZ`
+
+```sml
+val mat3RotZ : real -> mat3
+```
+
+`mat3RotZ rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Z`.
+
+**Example** `Real.abs (#dy (mat3ApplyVec3 (mat3RotZ (Math.pi / 2.0), unitX)) - 1.0) < 1.0e~12`
+
+### <a name="val-mat3mul"></a>`mat3Mul`
+
+```sml
+val mat3Mul : mat3 * mat3 -> mat3
+```
+
+`mat3Mul (a, b)` multiplies 3x3 row-major matrices `a` and `b` so `b` applies first and `a` applies second.
+
+**Example** `let val m = mat3Mul (mat3RotZ (Math.pi / 2.0), mat3RotX (Math.pi / 2.0)) val v = mat3ApplyVec3 (m, unitY) in Real.abs (#dz v - 1.0) < 1.0e~12 end`
+
+### <a name="val-mat3transpose"></a>`mat3Transpose`
+
+```sml
+val mat3Transpose : mat3 -> mat3
+```
+
+`mat3Transpose m` returns the transpose of 3x3 row-major matrix `m`.
+
+**Example** `Real.== (#dz (mat3ApplyVec3 (mat3Transpose ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)), unitY)), 1.0)`
+
+### <a name="val-mat3applyvec3"></a>`mat3ApplyVec3`
+
+```sml
+val mat3ApplyVec3 : mat3 * vec3 -> vec3
+```
+
+`mat3ApplyVec3 (m, v)` multiplies 3x3 row-major matrix `m` by column vector `v`.
+
+**Example** `Real.== (#dx (mat3ApplyVec3 (((2.0, 0.0, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 4.0)), vec3 (1.0, 2.0, 3.0))), 2.0)`
+
+### <a name="val-det3x3"></a>`det3x3`
+
+```sml
+val det3x3 : mat3 -> real
+```
+
+`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.
+
+**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`
+
+### <a name="val-svd2x2"></a>`svd2x2`
+
+```sml
+val svd2x2 : real * real * real * real -> {
+  u : real * real * real * real,
+  s1 : real,
+  s2 : real,
+  vt : real * real * real * real
+}
+```
+
+`svd2x2 (a, b, c, d)` computes the exact singular value decomposition `U * diag(s1, s2) * V^T` of the 2x2 row-major matrix `((a, b), (c, d))` with `s1 >= s2 >= 0`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if any entry is non-finite.
+
+**Example** `let val {s1, s2, ...} = svd2x2 (3.0, 0.0, 0.0, ~2.0) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-svd2x2.u"></a>`u` | `real * real * real * real` |  |
+| <a name="fld-svd2x2.s1"></a>`s1` | `real` |  |
+| <a name="fld-svd2x2.s2"></a>`s2` | `real` |  |
+| <a name="fld-svd2x2.vt"></a>`vt` | `real * real * real * real` |  |
+
+### <a name="val-symeigen3x3"></a>`symEigen3x3`
+
+```sml
+val symEigen3x3 : mat3 -> {
+  values : real * real * real,
+  vectors : mat3
+}
+```
+
+`symEigen3x3 m` computes ascending eigenvalues `(l0, l1, l2)` and orthonormal column eigenvectors `vectors` of a real symmetric 3x3 row-major matrix `m`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `m` is not symmetric or contains non-finite entries.
+
+**Example** `let val {values = (l0, l1, l2), ...} = symEigen3x3 ((6.0, ~2.0, 2.0), (~2.0, 3.0, ~1.0), (2.0, ~1.0, 3.0)) in Real.abs (l0 - 2.0) < 1.0e~12 andalso Real.abs (l1 - 2.0) < 1.0e~12 andalso Real.abs (l2 - 8.0) < 1.0e~12 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-symeigen3x3.values"></a>`values` | `real * real * real` |  |
+| <a name="fld-symeigen3x3.vectors"></a>`vectors` | `mat3` |  |
+
+### <a name="val-svd3x3"></a>`svd3x3`
+
+```sml
+val svd3x3 : mat3 -> {
+  u : mat3,
+  s : real * real * real,
+  vt : mat3
+}
+```
+
+`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 row-major matrix `m` with `s1 >= s2 >= s3 >= 0`.
+
+Returns row-major orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `m` contains non-finite entries.
+
+**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 ((3.0, 0.0, 0.0), (0.0, ~2.0, 0.0), (0.0, 0.0, 1.0)) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-svd3x3.u"></a>`u` | `mat3` |  |
+| <a name="fld-svd3x3.s"></a>`s` | `real * real * real` |  |
+| <a name="fld-svd3x3.vt"></a>`vt` | `mat3` |  |
 
 ---
 

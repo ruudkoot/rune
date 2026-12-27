@@ -1,15 +1,15 @@
 (* Pure Standard ML '97 Fast Fourier Transforms, discrete trigonometric and
-   harmonic transforms, NUFFT, exact modular NTT, spectral estimation,
+   harmonic transforms, NUFFT, spectral estimation,
    time-frequency analysis, and wavelets (docs/plans/lib/fft.md). *)
-requires pretty random math/float tensor end
+requires collections pretty pretty/repl random math/float tensor stats/core end
 exports (signature FFT_ERROR, structure FftError,
+         signature FFT_LIMITS, structure FftLimits,
          signature FFT_BACKEND, structure FftBackend,
          signature FFT_PLAN, structure FftPlan,
          signature FFT, structure Fft,
          signature DCT, structure Dct,
          signature HARMONIC, structure Harmonic,
          signature NUFFT, structure Nufft,
-         signature NTT, structure Ntt,
          signature SPECTRAL_WINDOW, structure SpectralWindow,
          signature FFT_CONV, structure FftConv,
          signature STFT, structure Stft,
@@ -20,8 +20,11 @@ exports (signature FFT_ERROR, structure FftError,
 annotate "demand" in
   fft_error_sig.sml
   fft_error.sml
+  fft_limits_sig.sml
+  fft_limits.sml
   fft_backend_sig.sml
   fft_backend.sml
+  fft_util.sml
   fft_kernels.sml
   fft_plan_sig.sml
   fft_plan.sml
@@ -33,8 +36,6 @@ annotate "demand" in
   harmonic.sml
   nufft_sig.sml
   nufft.sml
-  ntt_sig.sml
-  ntt.sml
   spectral_window_sig.sml
   spectral_window.sml
   fft_conv_sig.sml

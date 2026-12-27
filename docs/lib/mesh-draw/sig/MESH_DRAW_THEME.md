@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/mesh/draw/mesh\_draw\_theme\_sig.sml](../../../../lib/mesh/draw/mesh_draw_theme_sig.sml) |
 
@@ -37,7 +37,7 @@ signature MESH_DRAW_THEME =
 sig
   type <a href="#type-t">t</a> = {
     <a href="#fld-t.name">name</a> : string,
-    <a href="#fld-t.viz">viz</a> : VizTheme.t,
+    <a href="#fld-t.base">base</a> : VizTheme.t,
     <a href="#fld-t.surfacecolor">surfaceColor</a> : Color.t,
     <a href="#fld-t.wirecolor">wireColor</a> : Color.t,
     <a href="#fld-t.wirewidthpt">wireWidthPt</a> : real,
@@ -58,6 +58,7 @@ sig
   val <a href="#val-cadshaded">cadShaded</a> : t
   val <a href="#val-darkinspect">darkInspect</a> : t
   val <a href="#val-wireframepaper">wireframePaper</a> : t
+  val <a href="#val-withbase">withBase</a> : VizTheme.t -&gt; t -&gt; t
 end
 </pre>
 
@@ -68,7 +69,7 @@ end
 ```sml
 type t = {
   name : string,
-  viz : VizTheme.t,
+  base : VizTheme.t,
   surfaceColor : Color.t,
   wireColor : Color.t,
   wireWidthPt : real,
@@ -113,19 +114,19 @@ let
           {minX = 8.0, minY = y, maxX = w - 8.0, maxY = y + rowH - 4.0},
           3.0, 3.0),
         rule = Draw.NonZero,
-        fill = Draw.Solid (#surface (#viz th)),
+        fill = Draw.Solid (#surface (#base th)),
         style = {widthPt = 0.7, cap = DrawPath.CapButt, join = DrawPath.JoinRound, dash = [], dashOffset = 0.0},
-        stroke = Draw.Solid (#borderColor (#viz th))
+        stroke = Draw.Solid (#borderColor (#base th))
       }
       val para = FontLayout.layoutParagraph {
-        book = book, typeface = #typeface (#viz th), sizePt = 9.0,
+        book = book, typeface = #typeface (#base th), sizePt = 9.0,
         maxWidthPt = NONE, lineHeightFactor = 1.15, baseDir = FontBidi.DirLtr,
         wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true
       } label
       val lbl = Draw.Paragraph {
         origin = Geom2d.pt (16.0, y + 5.0),
         paragraph = para,
-        paint = Draw.Solid (#foreground (#viz th))
+        paint = Draw.Solid (#foreground (#base th))
       }
       val cols = [
         #surfaceColor th, #wireColor th, #boundaryColor th,
@@ -140,7 +141,7 @@ let
             rule = Draw.NonZero,
             fill = Draw.Solid (List.nth (cols, k)),
             style = {widthPt = 0.5, cap = DrawPath.CapButt, join = DrawPath.JoinMiter 4.0, dash = [], dashOffset = 0.0},
-            stroke = Draw.Solid (#borderColor (#viz th))
+            stroke = Draw.Solid (#borderColor (#base th))
           }
         end)
     in
@@ -161,7 +162,7 @@ end
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-t.name"></a>`name` | `string` |  |
-| <a name="fld-t.viz"></a>`viz` | `VizTheme.t` |  |
+| <a name="fld-t.base"></a>`base` | `VizTheme.t` |  |
 | <a name="fld-t.surfacecolor"></a>`surfaceColor` | `Color.t` |  |
 | <a name="fld-t.wirecolor"></a>`wireColor` | `Color.t` |  |
 | <a name="fld-t.wirewidthpt"></a>`wireWidthPt` | `real` |  |
@@ -186,7 +187,7 @@ val studio : t
 
 Clean neutral studio lighting over white paper for publication figures.
 
-**Example** `#name studio = "studio" andalso Color.luminance (#background (#viz studio)) > 0.9`
+**Example** `#name studio = "studio" andalso Color.luminance (#background (#base studio)) > 0.9`
 
 ### <a name="val-blueprint"></a>`blueprint`
 
@@ -196,7 +197,7 @@ val blueprint : t
 
 Technical CAD blueprint aesthetic with crisp white lines on deep Prussian blue.
 
-**Example** `#name blueprint = "blueprint" andalso Color.luminance (#background (#viz blueprint)) < 0.1`
+**Example** `#name blueprint = "blueprint" andalso Color.luminance (#background (#base blueprint)) < 0.1`
 
 ### <a name="val-clay"></a>`clay`
 
@@ -206,7 +207,7 @@ val clay : t
 
 Warm terracotta clay shading emphasizing curvature and silhouette flow.
 
-**Example** `#name clay = "clay" andalso Color.luminance (#background (#viz clay)) > 0.9`
+**Example** `#name clay = "clay" andalso Color.luminance (#background (#base clay)) > 0.9`
 
 ### <a name="val-cadshaded"></a>`cadShaded`
 
@@ -226,7 +227,7 @@ val darkInspect : t
 
 High-contrast dark-background diagnostic inspection theme with bright magenta/cyan highlights.
 
-**Example** `#name darkInspect = "darkInspect" andalso Color.luminance (#background (#viz darkInspect)) < 0.1`
+**Example** `#name darkInspect = "darkInspect" andalso Color.luminance (#background (#base darkInspect)) < 0.1`
 
 ### <a name="val-wireframepaper"></a>`wireframePaper`
 
@@ -237,6 +238,16 @@ val wireframePaper : t
 Monochrome ink-on-paper vector wireframe theme suited to LaTeX/PDF publication diagrams.
 
 **Example** `#name wireframePaper = "wireframePaper" andalso #ambient wireframePaper > 0.0`
+
+### <a name="val-withbase"></a>`withBase`
+
+```sml
+val withBase : VizTheme.t -> t -> t
+```
+
+`withBase viz theme` returns `theme` with its underlying [`VizTheme.t`](../../viz/sig/VIZ_THEME.md#type-t) replaced by `viz`.
+
+**Example** `#name (#base (withBase VizTheme.dark studio)) = "dark"`
 
 ## See also
 

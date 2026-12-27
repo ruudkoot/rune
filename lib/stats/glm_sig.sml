@@ -3,7 +3,7 @@
    likelihood confidence intervals, marginal effects, and discrete-choice /
    censored models (Multinomial Logit, Ordinal, Tobit, Heckman).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature GLM =
 sig
   (* Link function mapping response mean `mu` to linear predictor `eta`. *)

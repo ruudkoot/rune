@@ -6,7 +6,7 @@
    Equivalents: `scipy.signal.fftconvolve`, `scipy.signal.oaconvolve`,
    `scipy.signal.correlate`, `zita-convolver`, `MATLAB.deconvwnr`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_CONV =
 sig
   (* Output extent and boundary convention for FFT convolution and correlation. *)

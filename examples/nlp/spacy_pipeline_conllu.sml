@@ -67,7 +67,7 @@ struct
         |> (fn p => NlpPipeline.withSegmenter (SOME NlpSegment.defaultPunktEnglish) p)
         |> (fn p => NlpPipeline.withLangDetect det p)
         |> (fn p => NlpPipeline.withPosTagger (NlpPipeline.PosPerceptron posModel) p)
-        |> (fn p => NlpPipeline.withLemmatizer Lemmatizer.lemmatizeEnglish p)
+        |> (fn p => NlpPipeline.withStage ("lemmatizer", Lemmatizer.lemmatizeDoc Lemmatizer.lemmatizeEnglish) p)
         |> (fn p => NlpPipeline.withNerTagger (NlpPipeline.NerCrf (NlpTag.BIO, nerModel)) p)
         |> (fn p => NlpPipeline.withDepParser depModel p)
 

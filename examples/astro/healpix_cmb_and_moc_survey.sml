@@ -161,7 +161,7 @@ struct
       val hpDoc0 = Vector.fromList [Fits.primaryHdu (Fits.emptyHeader, NONE), hpHdu]
       val hpBytes = Fits.writeBytes {writeChecksums = true, gzipOutput = false} hpDoc0
       val hpDoc1 = Fits.readBytes {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = false,
@@ -205,17 +205,17 @@ struct
                      "SMOC difference identity failed")
 
       val asciiTxt = AstroMoc.smocToAscii smocUnion
-      val smocFromAsc = AstroMoc.smocFromAscii AstroError.defaultLimits asciiTxt
+      val smocFromAsc = AstroMoc.smocFromAscii AstroLimits.default asciiTxt
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromAsc, fU),
                      "SMOC ASCII round-trip failed")
 
-      val jsonVal = AstroMoc.smocToJson smocUnion
-      val smocFromJs = AstroMoc.smocFromJson AstroError.defaultLimits jsonVal
+      val jsonVal = AstroIo.smocToJson smocUnion
+      val smocFromJs = AstroIo.smocFromJson AstroLimits.default jsonVal
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromJs, fU),
                      "SMOC JSON round-trip failed")
 
-      val smocFitsHdu = AstroMoc.smocToFits smocUnion
-      val smocFromFt = AstroMoc.smocFromFits smocFitsHdu
+      val smocFitsHdu = AstroIo.smocToFits smocUnion
+      val smocFromFt = AstroIo.smocFromFits smocFitsHdu
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromFt, fU),
                      "SMOC FITS round-trip failed")
       val smocFitsBytes = Fits.writeBytes Fits.defaultWriteOptions
@@ -263,7 +263,7 @@ struct
       val book = FontBook.default ()
       val drawScene = VizFigure.toDraw book fig
       val svgText = Svg.toString (SvgDraw.fromDraw drawScene)
-      val rasterImg = VizFigure.toImage (book, {dpi = 110.0}) fig
+      val rasterImg = VizFigure.toImage (book, {dpi = 110.0, supersample = 1}) fig
       val pngBytes = Png.encode rasterImg
       val pngHdr = Png.inspectHeader pngBytes
       val () = need (#width pngHdr > 200 andalso #height pngHdr > 200, "unexpected PNG dimensions")

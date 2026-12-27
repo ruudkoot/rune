@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode io json xml tensor tensor/io math/float math/stats ml ml/io *)
+(* libraries: test/unit collections binary unicode io json xml tensor tensor/io math/float stats/core ml ml/io *)
 (* Regression tests ensuring integer overflow in untrusted LIBSVM .model and
    XGBoost JSON inputs raises MlError.MlError rather than uncaught Overflow. *)
 structure MlIoOverflowRegressionTest =

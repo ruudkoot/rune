@@ -1,4 +1,4 @@
-(* libraries: test/unit collections tensor math/float math/stats relation ml ml/relation *)
+(* libraries: test/unit collections tensor math/float stats/core relation ml ml/relation *)
 (* Unit tests for MlRel: feature extraction (zero-copy KReal fast path and
    nullable fallbacks), supervised dataset extraction, RelColumnTransformer,
    attachment helpers, and end-to-end GBDT + TreeSHAP tabular integration. *)

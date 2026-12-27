@@ -2134,14 +2134,13 @@ struct
                             else
                               let
                                 val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-                                val uLll = Lattice.lllBall {prec = prec, delta = delta} minkRaw
+                                val uLll = Lattice.lllBall prec {delta = delta} minkRaw
                                 val hRed = IntMat.mul (mHnf, uLll)
                                 val minkRed = buildMinkMFromH (prec, curK, hRed)
                               in
                                 (hRed, minkRed)
                               end
-                              handle BallLinAlg.LinAlgError _ => (mHnf, minkRaw)
-                                   | MathError.Error _ => (mHnf, minkRaw)
+                              handle MathError.Error _ => (mHnf, minkRaw)
                           val infNormOpt = ballUpperCeil (prec, BallLinAlg.realInfNorm prec minkWork)
                           val embsX0 = Nf.eltEmbed prec (curK, x0)
                           fun x0Max (i, accOpt) =
@@ -2468,7 +2467,7 @@ struct
               val hReal = BallLinAlg.realFromRows (Vector.tabulate (n, fn i =>
                 Vector.tabulate (n, fn j => RealBall.fromIntInf (IntMat.sub (h, i, j)))))
               val minkH = BallLinAlg.realMul prec (minkZk, hReal)
-              val u = Lattice.lllBall {prec = prec, delta = delta} minkH
+              val u = Lattice.lllBall prec {delta = delta} minkH
               val hu = IntMat.mul (h, u)
               val uReal = BallLinAlg.realFromRows (Vector.tabulate (n, fn i =>
                 Vector.tabulate (n, fn j => RealBall.fromIntInf (IntMat.sub (u, i, j)))))
@@ -2497,10 +2496,7 @@ struct
             end
           fun tryPrec prec =
             attempt prec
-            handle BallLinAlg.LinAlgError _ =>
-              if prec >= 1024 then colAsElt (h, den, 0)
-              else tryPrec (prec * 2)
-            | MathError.Error _ =>
+            handle MathError.Error _ =>
               if prec >= 1024 then colAsElt (h, den, 0)
               else tryPrec (prec * 2)
         in

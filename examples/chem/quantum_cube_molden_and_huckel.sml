@@ -40,9 +40,9 @@ struct
         "Psi4: An Open-Source Ab Initio Electronic Structure Package\n"
         ^ "@DF-RHF Final Energy:   -76.026772\n"
         ^ "Psi4 exiting successfully\n"
-      val rOrca = ChemQuantum.parseQcLog orcaSample
-      val rGauss = ChemQuantum.parseQcLog gaussSample
-      val rPsi4 = ChemQuantum.parseQcLog psi4Sample
+      val rOrca = ChemQuantumIo.parseQcLog orcaSample
+      val rGauss = ChemQuantumIo.parseQcLog gaussSample
+      val rPsi4 = ChemQuantumIo.parseQcLog psi4Sample
       val () = need (#program rOrca = "ORCA" andalso #converged rOrca
                      andalso Vector.length (#atomicNums rOrca) = 3
                      andalso #program rGauss = "Gaussian" andalso #converged rGauss
@@ -65,8 +65,8 @@ struct
         ^ "[MO]\n"
         ^ "Sym= 1sg\nEne= -0.59\nSpin= Alpha\nOccup= 2.0\n1 0.707107\n2 0.707107\n"
         ^ "Sym= 1su\nEne=  0.67\nSpin= Alpha\nOccup= 0.0\n1 0.707107\n2 -0.707107\n"
-      val mdoc = ChemQuantum.parseMolden moldenStr
-      val mdoc2 = ChemQuantum.parseMolden (ChemQuantum.toMolden mdoc)
+      val mdoc = ChemQuantumIo.parseMolden moldenStr
+      val mdoc2 = ChemQuantumIo.parseMolden (ChemQuantumIo.toMolden mdoc)
       val () = need (Vector.length (#atoms mdoc2) = 2 andalso List.length (#mos mdoc2) = 2,
                      "Molden round-trip failed")
 
@@ -79,7 +79,7 @@ struct
                 Geom3d.vec3 (0.0, 0.0, 0.40)),
         limits = ChemLimits.defaults
       } mdoc 1
-      val cubeRound = ChemQuantum.parseCube (ChemQuantum.toCube grid)
+      val cubeRound = ChemQuantumIo.parseCube (ChemQuantumIo.toCube grid)
       val isoPos = ChemQuantum.marchingCubes {isoLevel = 0.08} cubeRound
       val isoNeg = ChemQuantum.marchingCubes {isoLevel = ~0.08} cubeRound
       val () = need (Vector.length (#triangles isoPos) > 10

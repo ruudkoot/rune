@@ -1,6 +1,6 @@
 # structure PdfXmp
 
-[lib/pdf/xmp](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **PdfXmp**
+[PDF XMP Metadata](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **PdfXmp**
 
 |  |  |
 | --- | --- |

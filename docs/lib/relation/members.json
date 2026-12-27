@@ -3587,9 +3587,44 @@
    ]
   },
   "REL_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Rel.t`, `Rel.ordered`, and `RelOltp.t` activated upon\n`rune-repl --library relation` or `:load relation`.\n\n",
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Rel.t`, `Rel.ordered`, and `RelOltp.t` activated upon\n`rune-repl --library relation` or `:load relation`.\n\n**Equivalents** `pandas` `DataFrame.__repr__`; `Polars` / `DuckDB` REPL table printers.\n\n",
    "page": "sig/REL_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = RelFmt.options",
+     "doc": "Display options controlling row/column limits, cell truncation, ASCII borders, types, and FDs.\n\n",
+     "page": "sig/REL_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`RelFmt.defaultOptions`).\n\n",
+     "page": "sig/REL_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL relation print options.\n\n",
+     "page": "sig/REL_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy refs to `opts`.\n\n",
+     "page": "sig/REL_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the synchronized active print options.\n\n",
+     "page": "sig/REL_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "maxRows",
@@ -3673,6 +3708,13 @@
      "spec": "val prettyOltp : int -> RelOltp.t -> Compiler.pretty",
      "doc": "`prettyOltp depth tbl` formats `tbl` as a styled `Compiler.pretty` document.\n\n",
      "page": "sig/REL_REPL.md#val-prettyoltp"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `Rel.t`, `Rel.ordered`, and `RelOltp.t`.\n\n",
+     "page": "sig/REL_REPL.md#val-installprinters"
     }
    ]
   },

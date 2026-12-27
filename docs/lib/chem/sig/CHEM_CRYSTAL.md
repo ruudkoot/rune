@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/chem\_crystal\_sig.sml](../../../../lib/chem/chem_crystal_sig.sml) |
 
@@ -19,18 +19,18 @@ structure ChemCrystal :> CHEM_CRYSTAL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ChemCrystal`](../str/ChemCrystal.md) | Periodic crystal structures, exact rational symmetry operations, full 230 space groups, CIF/POSCAR/extXYZ codecs, Niggli reduction, supercells, surface slabs, PBC neighbor lists, RDF, and powder XRD. | [lib/chem/chem\_crystal.sml](../../../../lib/chem/chem_crystal.sml) |
+| [`ChemCrystal`](../str/ChemCrystal.md) | Periodic crystal structures, exact rational symmetry operations, full 230 space groups, Niggli reduction, supercells, surface slabs, PBC neighbor lists, RDF, and powder XRD. | [lib/chem/chem\_crystal.sml](../../../../lib/chem/chem_crystal.sml) |
 
 Periodic crystal structures, exact rational symmetry operations, full 230
-space groups, CIF/POSCAR/extXYZ codecs, Niggli reduction, supercells,
-surface slabs, PBC neighbor lists, RDF, and powder XRD.
+space groups, Niggli reduction, supercells, surface slabs, PBC neighbor
+lists, RDF, and powder XRD.
 
 ## Contents
 
 [Types](#types) &middot;
 [Unit cell and lattice geometry](#unit-cell-and-lattice-geometry) &middot;
 [Exact rational symmetry operations and 230 space groups](#exact-rational-symmetry-operations-and-230-space-groups) &middot;
-[Crystal file formats and ChemMol conversion](#crystal-file-formats-and-chemmol-conversion) &middot;
+[ChemMol conversion](#chemmol-conversion) &middot;
 [Materials science algorithms](#materials-science-algorithms)
 
 ## Interface
@@ -90,14 +90,13 @@ sig
   val <a href="#val-parsesymop">parseSymOp</a> : string -&gt; symop
   val <a href="#val-spacegroupsymops">spaceGroupSymOps</a> : int -&gt; symop list
   val <a href="#val-spacegroupbysymbol">spaceGroupBySymbol</a> : string -&gt; {<a href="#fld-spacegroupbysymbol.number">number</a> : int, <a href="#fld-spacegroupbysymbol.symbol">symbol</a> : string, <a href="#fld-spacegroupbysymbol.ops">ops</a> : symop list}
+  val <a href="#val-formatsymop">formatSymOp</a> : symop -&gt; string
+  val <a href="#val-lookupspacegroup">lookupSpaceGroup</a> : {
+    <a href="#fld-lookupspacegroup.hallnumber">hallNumber</a> : int option,
+    <a href="#fld-lookupspacegroup.symbol">symbol</a> : string option,
+    <a href="#fld-lookupspacegroup.number">number</a> : int option
+  } -&gt; {number : int, symbol : string, hallNumber : int, ops : symop list} option
   val <a href="#val-expandsymmetry">expandSymmetry</a> : {<a href="#fld-expandsymmetry.limits">limits</a> : ChemLimits.limits, <a href="#fld-expandsymmetry.tol">tol</a> : real} -&gt; crystal -&gt; symop list -&gt; crystal
-  val <a href="#val-parsecif">parseCif</a> : string -&gt; crystal
-  val <a href="#val-parsecifwith">parseCifWith</a> : ChemLimits.limits -&gt; string -&gt; crystal
-  val <a href="#val-tocif">toCif</a> : crystal -&gt; string
-  val <a href="#val-parseposcar">parsePoscar</a> : string -&gt; crystal
-  val <a href="#val-toposcar">toPoscar</a> : {<a href="#fld-toposcar.direct">direct</a> : bool} -&gt; crystal -&gt; string
-  val <a href="#val-parseextxyz">parseExtXyz</a> : string -&gt; crystal
-  val <a href="#val-toextxyz">toExtXyz</a> : crystal -&gt; string
   val <a href="#val-tochemmol">toChemMol</a> : ChemLimits.limits -&gt; crystal -&gt; ChemMol.t
   val <a href="#val-nigglireduce">niggliReduce</a> : {<a href="#fld-nigglireduce.tol">tol</a> : real} -&gt; crystal -&gt; crystal
   val <a href="#val-makesupercell">makeSupercell</a> : ChemLimits.limits -&gt; (int * int * int) -&gt; crystal -&gt; crystal
@@ -368,6 +367,36 @@ Supports short/full Hermann-Mauguin symbols (with optional `:choice` suffix) and
 | <a name="fld-spacegroupbysymbol.symbol"></a>`symbol` | `string` |  |
 | <a name="fld-spacegroupbysymbol.ops"></a>`ops` | `symop list` |  |
 
+### <a name="val-formatsymop"></a>`formatSymOp`
+
+```sml
+val formatSymOp : symop -> string
+```
+
+`formatSymOp op1` formats an exact crystallographic symmetry operation as an International Tables triplet string.
+
+**Example** `formatSymOp (parseSymOp "-x+1/2, y-1/2, z+1/4") = "-x+1/2, y-1/2, z+1/4"`
+
+### <a name="val-lookupspacegroup"></a>`lookupSpaceGroup`
+
+```sml
+val lookupSpaceGroup : {
+  hallNumber : int option,
+  symbol : string option,
+  number : int option
+} -> {number : int, symbol : string, hallNumber : int, ops : symop list} option
+```
+
+`lookupSpaceGroup {hallNumber, symbol, number}` resolves a space group by Hall number, symbol, or International Tables number.
+
+**Example** `case lookupSpaceGroup {hallNumber = NONE, symbol = SOME "P 1", number = NONE} of SOME sg => #number sg = 1 | NONE => false`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lookupspacegroup.hallnumber"></a>`hallNumber` | `int option` |  |
+| <a name="fld-lookupspacegroup.symbol"></a>`symbol` | `string option` |  |
+| <a name="fld-lookupspacegroup.number"></a>`number` | `int option` |  |
+
 ### <a name="val-expandsymmetry"></a>`expandSymmetry`
 
 ```sml
@@ -388,95 +417,7 @@ Cartesian distance `tol`, enforcing `#maxSymOps limits` and `#maxAtoms limits`.
 | <a name="fld-expandsymmetry.limits"></a>`limits` | `ChemLimits.limits` |  |
 | <a name="fld-expandsymmetry.tol"></a>`tol` | `real` |  |
 
-## Crystal file formats and ChemMol conversion
-
-### <a name="val-parsecif"></a>`parseCif`
-
-```sml
-val parseCif : string -> crystal
-```
-
-`parseCif s` parses a crystallographic CIF document using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults) and expands symmetry.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on CIF syntax, missing cell/site tags, invalid symmetry, or limit errors.
-
-**Example** `Vector.length (#sites (parseCif (toCif {title = "H", cell = fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = SOME "P1", hallNumber = SOME 1, sites = Vector.fromList [{atomicNum = 1, label = "H1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1`
-
-### <a name="val-parsecifwith"></a>`parseCifWith`
-
-```sml
-val parseCifWith : ChemLimits.limits -> string -> crystal
-```
-
-`parseCifWith lim s` parses a crystallographic CIF document enforcing resource bounds `lim`.
-
-Automatically expands asymmetric units when `_space_group_symop_operation_xyz`, `_symmetry_equiv_pos_as_xyz`,
-space-group symbol, or IT number tags are present.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax, symmetry, format, or exceeded `lim`.
-
-**Example** `Vector.length (#sites (parseCifWith ChemLimits.strict "data_p1\n_cell_length_a 3.0\n_cell_length_b 3.0\n_cell_length_c 3.0\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nH1 H 0.0 0.0 0.0\n")) = 1`
-
-### <a name="val-tocif"></a>`toCif`
-
-```sml
-val toCif : crystal -> string
-```
-
-`toCif cryst` serializes `cryst` to a CIF 1.1 string via [`ChemCif`](../str/ChemCif.md).
-
-**Example** `String.isSubstring "_cell_length_a" (toCif {title = "empty", cell = fromCellParams {a = 5.0, b = 5.0, c = 5.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []})`
-
-### <a name="val-parseposcar"></a>`parsePoscar`
-
-```sml
-val parsePoscar : string -> crystal
-```
-
-`parsePoscar s` parses a VASP 4 or VASP 5 POSCAR/CONTCAR coordinate file.
-
-Supports positive or negative (target-volume) scaling factors, optional `Selective dynamics`,
-and `Direct` or `Cartesian` coordinate modes.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed headers, unknown elements, or limit errors.
-
-**Example** `Vector.length (#sites (parsePoscar (toPoscar {direct = true} {title = "Cu", cell = fromCellParams {a = 3.6, b = 3.6, c = 3.6, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 29, label = "Cu1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1`
-
-### <a name="val-toposcar"></a>`toPoscar`
-
-```sml
-val toPoscar : {direct : bool} -> crystal -> string
-```
-
-`toPoscar {direct} cryst` formats `cryst` as a VASP 5 POSCAR string in Direct or Cartesian coordinates.
-
-**Example** `String.isSubstring "Direct" (toPoscar {direct = true} {title = "Cu", cell = fromCellParams {a = 3.6, b = 3.6, c = 3.6, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 29, label = "Cu1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]})`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toposcar.direct"></a>`direct` | `bool` |  |
-
-### <a name="val-parseextxyz"></a>`parseExtXyz`
-
-```sml
-val parseExtXyz : string -> crystal
-```
-
-`parseExtXyz s` parses an Extended XYZ crystal record containing a `Lattice="..."` header.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on missing/malformed `Lattice`, invalid elements, or limit errors.
-
-**Example** `Vector.length (#sites (parseExtXyz (toExtXyz {title = "Si", cell = fromCellParams {a = 5.43, b = 5.43, c = 5.43, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 14, label = "Si1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1`
-
-### <a name="val-toextxyz"></a>`toExtXyz`
-
-```sml
-val toExtXyz : crystal -> string
-```
-
-`toExtXyz cryst` formats `cryst` as an Extended XYZ string with `Lattice`, `Properties`, and `pbc`.
-
-**Example** `String.isSubstring "Lattice=" (toExtXyz {title = "empty", cell = fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []})`
+## ChemMol conversion
 
 ### <a name="val-tochemmol"></a>`toChemMol`
 
@@ -486,7 +427,7 @@ val toChemMol : ChemLimits.limits -> crystal -> ChemMol.t
 
 `toChemMol lim cryst` converts `cryst`'s unit cell to a 3D [`ChemMol.t`](../sig/CHEM_MOL.md#type-t) with perceived covalent bonds.
 
-Stores `"Lattice"` and `"pbc"` molecule properties and perceives bonds via [`ChemMolFile.perceiveBonds`](../sig/CHEM_MOLFILE.md#val-perceivebonds).
+Stores `"Lattice"` and `"pbc"` molecule properties and perceives bonds via [`ChemGeom3d.perceiveBonds`](../sig/CHEM_GEOM3D.md#val-perceivebonds).
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `LimitExceeded` if site count exceeds `#maxAtoms lim`.
 
@@ -626,7 +567,7 @@ and Gaussian peak broadening with width `fwhm` (degrees), normalizing max intens
 
 ## See also
 
-[`CHEM_CIF`](../sig/CHEM_CIF.md), [`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_ELEMENT`](../sig/CHEM_ELEMENT.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), [`CHEM_ERROR`](../sig/CHEM_ERROR.md), `Geom3dSpatial`, `Rational`
+[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_ELEMENT`](../sig/CHEM_ELEMENT.md), [`CHEM_GEOM3D`](../sig/CHEM_GEOM3D.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), [`CHEM_ERROR`](../sig/CHEM_ERROR.md), `Geom3dSpatial`, `Rational`
 
 ---
 

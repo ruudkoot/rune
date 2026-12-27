@@ -70,14 +70,14 @@ sig
   (* `toBase (reg, t)` converts `t` into coherent base units of `reg`. *)
   val toBase : UnitRegistry.t * f64 -> f64
 
-  (* `reshape (shape, t)` returns a reshaped view preserving `unit t`. *)
-  val reshape : int list * 'a t -> 'a t
+  (* `reshape (t, shape)` returns a reshaped view preserving `unit t`. *)
+  val reshape : 'a t * int list -> 'a t
 
   (* `transpose t` transposes the axes of `t` preserving `unit t`. *)
   val transpose : 'a t -> 'a t
 
-  (* `slice (items, t)` extracts a strided sub-tensor view preserving `unit t`. *)
-  val slice : Tensor.slice_item list * 'a t -> 'a t
+  (* `slice (t, items)` extracts a strided sub-tensor view preserving `unit t`. *)
+  val slice : 'a t * Tensor.slice_item list -> 'a t
 
   (* ---- Broadcasted Elementwise Arithmetic & Elementary Functions ---- *)
 
@@ -140,8 +140,8 @@ sig
   (* `mean t` averages all elements of `t` returning a scalar `Quantity.t` in `unit t`. *)
   val mean : f64 -> Quantity.t
 
-  (* `norm (kind, t)` computes tensor norm `kind` returning a scalar `Quantity.t` in `unit t`. *)
-  val norm : Tensor.norm_kind * f64 -> Quantity.t
+  (* `norm (t, kind)` computes tensor norm `kind` returning a scalar `Quantity.t` in `unit t`. *)
+  val norm : f64 * Tensor.norm_kind -> Quantity.t
 
   (* `solve (a, b)` solves linear system `A * X = B` returning `X` in unit `Unit.divOp (unit b, unit a)`. *)
   val solve : f64 * f64 -> f64

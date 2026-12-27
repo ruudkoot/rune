@@ -617,6 +617,42 @@ struct
         andalso raisesCalendarError (fn () => DateTime.parseLeapSecondsList "notanumber 10\n"))
     end
 
+  fun calAstroTests () =
+    let
+      fun approx (eps, a, b) = Real.abs (a - b) <= eps
+      val dt2000 = CalAstro.deltaTSeconds 2000.0
+      val dt1900 = CalAstro.deltaTSeconds 1900.0
+      val dt1950 = CalAstro.deltaTSeconds 1950.0
+      val dt2050 = CalAstro.deltaTSeconds 2050.0
+      val dtNeg600 = CalAstro.deltaTSeconds ~600.0
+      val dt2200 = CalAstro.deltaTSeconds 2200.0
+      val jde2000 = CalAstro.utToJde CalAstro.j2000
+      val utBack = CalAstro.jdeToUt jde2000
+      val nm0 = CalAstro.newMoonJdeForK 0
+      val eq2024 = CalAstro.solarLongitudeNear (CalAstro.rdToJdUt (CivilDate.toRataDie (ymd (2024, 3, 20))), 0.0)
+      val lonAtEq = CalAstro.solarLongitudeDeg eq2024
+      val rd2000 = CivilDate.toRataDie (ymd (2000, 1, 1))
+    in
+      check ("CalAstro.deltaTSeconds reference values",
+        approx (1.0e~9, dt2000, 63.86)
+        andalso approx (1.0e~9, dt1900, ~2.79)
+        andalso approx (1.0e~9, dt1950, 29.07)
+        andalso Real.isFinite dt2050
+        andalso Real.isFinite dtNeg600
+        andalso Real.isFinite dt2200);
+      check ("CalAstro.utToJde / jdeToUt round-trip",
+        approx (1.0e~6, utBack, CalAstro.j2000)
+        andalso approx (1.0e~9, jde2000 - CalAstro.j2000, dt2000 / 86400.0));
+      check ("CalAstro.rdToJdUt / jdUtToRdFloor",
+        CalAstro.jdUtToRdFloor (CalAstro.rdToJdUt rd2000 + 0.5) = rd2000);
+      check ("CalAstro.solarLongitudeNear / newMoonJdeForK",
+        (lonAtEq < 1.0e~6 orelse lonAtEq > 360.0 - 1.0e~6)
+        andalso approx (1.0, nm0, CalAstro.newMoonEpochJde)
+        andalso approx (1.0e~9, CalAstro.newMoonAtOrAfter (nm0 - 1.0), nm0)
+        andalso approx (1.0e~9, CalAstro.newMoonBefore (nm0 + 1.0), nm0)
+        andalso CalAstro.newMoonBefore nm0 < nm0)
+    end
+
   val tests =
     Test.describe "calendar/civil_time"
       [Test.it "civil-date-bijection" civilDateBijection,
@@ -624,7 +660,8 @@ struct
        Test.it "civil-date-periods-weekdays-basis" civilDatePeriodsWeekdaysAndBasis,
        Test.it "time-of-day" timeOfDayTests,
        Test.it "date-time-duration-plain-instant" dateTimeDurationPlainAndInstant,
-       Test.it "iers-leap-seconds" leapSecondTableTests]
+       Test.it "iers-leap-seconds" leapSecondTableTests,
+       Test.it "cal-astro" calAstroTests]
 end
 
 structure CalendarCivilTimeTestsMain =

@@ -175,7 +175,7 @@ struct
         equilibrate = true,
         pivTol = 0.1,
         refineSteps = 2,
-        limits = SparseError.defaultLimits
+        limits = SparseLimits.default
       }
       val sym = SparseLu.analyze luOpts y0
       val fac0 = SparseLu.factorize (sym, y0)

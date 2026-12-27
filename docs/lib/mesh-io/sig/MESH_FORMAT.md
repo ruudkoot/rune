@@ -53,16 +53,16 @@ sig
   val <a href="#val-formatname">formatName</a> : format -&gt; string
   val <a href="#val-detectbyextension">detectByExtension</a> : string -&gt; format option
   val <a href="#val-detectbytes">detectBytes</a> : {<a href="#fld-detectbytes.filenamehint">filenameHint</a> : string option} -&gt; Word8Vector.vector -&gt; format option
-  val <a href="#val-loadmesh">loadMesh</a> : {<a href="#fld-loadmesh.limits">limits</a> : MeshLimits.limits, <a href="#fld-loadmesh.formathint">formatHint</a> : format option} -&gt; Word8Vector.vector -&gt; Mesh.t
+  val <a href="#val-loadmesh">loadMesh</a> : {<a href="#fld-loadmesh.limits">limits</a> : MeshIoLimits.limits, <a href="#fld-loadmesh.formathint">formatHint</a> : format option} -&gt; Word8Vector.vector -&gt; Mesh.t
   val <a href="#val-loadscene">loadScene</a> : {
-    <a href="#fld-loadscene.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-loadscene.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-loadscene.formathint">formatHint</a> : format option,
     <a href="#fld-loadscene.resolver">resolver</a> : MeshGltf.resolver
   } -&gt; Word8Vector.vector -&gt; loaded_asset
   val <a href="#val-savemesh">saveMesh</a> : format -&gt; Mesh.t -&gt; Word8Vector.vector
   val <a href="#val-savescene">saveScene</a> : format -&gt; {<a href="#fld-savescene.scene">scene</a> : MeshScene.scene, <a href="#fld-savescene.images">images</a> : Image.t option vector} -&gt; Word8Vector.vector
-  val <a href="#val-loadmeshfile">loadMeshFile</a> : MeshLimits.limits -&gt; string -&gt; Mesh.t
-  val <a href="#val-loadscenefile">loadSceneFile</a> : MeshLimits.limits -&gt; string -&gt; loaded_asset
+  val <a href="#val-loadmeshfile">loadMeshFile</a> : MeshIoLimits.limits -&gt; string -&gt; Mesh.t
+  val <a href="#val-loadscenefile">loadSceneFile</a> : MeshIoLimits.limits -&gt; string -&gt; loaded_asset
   val <a href="#val-savemeshfile">saveMeshFile</a> : string -&gt; Mesh.t -&gt; unit
 end
 </pre>
@@ -149,21 +149,21 @@ val detectBytes : {filenameHint : string option} -> Word8Vector.vector -> format
 ### <a name="val-loadmesh"></a>`loadMesh`
 
 ```sml
-val loadMesh : {limits : MeshLimits.limits, formatHint : format option} -> Word8Vector.vector -> Mesh.t
+val loadMesh : {limits : MeshIoLimits.limits, formatHint : format option} -> Word8Vector.vector -> Mesh.t
 ```
 
 `loadMesh {limits, formatHint} bytes` auto-detects format (decompressing `.gz`/`.zst` under `limits`) and decodes into a single [`Mesh.t`](../../mesh/sig/MESH.md#type-t).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-loadmesh.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-loadmesh.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-loadmesh.formathint"></a>`formatHint` | `format option` |  |
 
 ### <a name="val-loadscene"></a>`loadScene`
 
 ```sml
 val loadScene : {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   formatHint : format option,
   resolver : MeshGltf.resolver
 } -> Word8Vector.vector -> loaded_asset
@@ -173,7 +173,7 @@ val loadScene : {
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-loadscene.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-loadscene.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-loadscene.formathint"></a>`formatHint` | `format option` |  |
 | <a name="fld-loadscene.resolver"></a>`resolver` | `MeshGltf.resolver` |  |
 
@@ -201,7 +201,7 @@ val saveScene : format -> {scene : MeshScene.scene, images : Image.t option vect
 ### <a name="val-loadmeshfile"></a>`loadMeshFile`
 
 ```sml
-val loadMeshFile : MeshLimits.limits -> string -> Mesh.t
+val loadMeshFile : MeshIoLimits.limits -> string -> Mesh.t
 ```
 
 `loadMeshFile limits path` reads and decodes any supported 3D file (including `.gz`/`.zst` compressed files) from disk into [`Mesh.t`](../../mesh/sig/MESH.md#type-t).
@@ -209,7 +209,7 @@ val loadMeshFile : MeshLimits.limits -> string -> Mesh.t
 ### <a name="val-loadscenefile"></a>`loadSceneFile`
 
 ```sml
-val loadSceneFile : MeshLimits.limits -> string -> loaded_asset
+val loadSceneFile : MeshIoLimits.limits -> string -> loaded_asset
 ```
 
 `loadSceneFile limits path` reads and decodes any supported 3D scene file from disk with sandboxed sibling-file resolution.

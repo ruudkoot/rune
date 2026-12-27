@@ -1,6 +1,6 @@
 # signature ONNX_RUNTIME
 
-[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ONNX_RUNTIME**
+[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ONNX_RUNTIME**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Pure Standard ML ONNX inference runtime session supporting \~140 standard,
 quantized INT8, recurrent, attention, and control-flow operators across
 opsets 11-21 with pluggable [`NnBackend`](../../nn/str/NnBackend.md) and custom-op dispatch.
 
-External equivalents: ONNX Runtime (onnxruntime.InferenceSession),
+**Equivalents** ONNX Runtime (onnxruntime.InferenceSession),
 Rust `ort::Session` / `tract`.
 
 ## Interface

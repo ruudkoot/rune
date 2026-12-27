@@ -10,7 +10,7 @@
    Pure SML '97; zero prim extensions, zero C FFI, zero non-ASCII bytes, zero
    top-level `open`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Implements: PARI *)
 
@@ -1261,7 +1261,7 @@ struct
       | SOME (HBid (_, _, bid)) => PG.GInt (AbelianGroup.order (Ideal.bidGroup bid))
       | SOME (HQuadClassUnit cu) => PG.GInt (AbelianGroup.order (#group cu))
       | SOME (HGalois (g, _)) => PG.GInt (IntInf.fromInt (Galois.order g))
-      | SOME (HEllFf (_, e, _)) => PG.GInt (AbelianGroup.order (#group (Ell.groupFf (#dataCfg c, e))))
+      | SOME (HEllFf (_, e, _)) => PG.GInt (AbelianGroup.order (#group (Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e))))
       | _ => PP.m_no c x
 
   fun m_cyc (c : PG.ctx) (x : PG.gen) : PG.gen =
@@ -1275,7 +1275,7 @@ struct
       | SOME (HQuadClassUnit cu) =>
           PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (#group cu))))
       | SOME (HEllFf (_, e, _)) =>
-          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (#group (Ell.groupFf (#dataCfg c, e))))))
+          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (#group (Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e))))))
       | _ => PP.m_cyc c x
 
   fun m_gen (c : PG.ctx) (x : PG.gen) : PG.gen =
@@ -1294,13 +1294,13 @@ struct
           PG.GVec (Vector.fromList (List.map permToGen (Galois.group g)))
       | SOME (HEllQ e) =>
           let
-            val (pts, _) = Ell.generators (#dataCfg c, e)
+            val (pts, _) = Ell.generators (SOME (MathTables.ellHook (#dataCfg c)), e)
           in
             PG.GVec (Vector.fromList (List.map (ellPointToGen ratToGen) pts))
           end
       | SOME (HEllFf (f, e, _)) =>
           let
-            val {gens, ...} = Ell.groupFf (#dataCfg c, e)
+            val {gens, ...} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e)
           in
             PG.GVec (Vector.fromList (List.map (ellPointToGen (fn a => PG.GFfElt (f, a))) gens))
           end
@@ -4792,7 +4792,7 @@ struct
       val gp = case xs of [p] => p | [p, _] => p | _ => argErr ("polgalois", "expected (T, [prec])")
       val (_, ip) = genToIntPoly "polgalois" gp
       val deg = IntPoly.degree ip
-      val {order, sign, index, name} = Galois.polGalois (#dataCfg c, ip)
+      val {order, sign, index, name} = Galois.polGalois (SOME (MathTables.galHook (#dataCfg c)), ip)
       val gpK =
         if deg <= 5 orelse deg = 7 then 1
         else if deg = 6 then (if index = 2 orelse index = 8 then 2 else 1)
@@ -4817,7 +4817,7 @@ struct
   fun galoisgetgroup (c : PG.ctx) (xs : args) : PG.gen =
     let
       val (go, gi) = expect2 "galoisgetgroup" xs
-      val gens = Galois.getGroup (#dataCfg c, asSmallInt "galoisgetgroup" go, asSmallInt "galoisgetgroup" gi)
+      val gens = Galois.getGroup (SOME (MathTables.galHook (#dataCfg c)), asSmallInt "galoisgetgroup" go, asSmallInt "galoisgetgroup" gi)
     in
       PG.GVec (Vector.fromList (List.map permToGen gens))
     end
@@ -4826,7 +4826,7 @@ struct
     let
       val (go, gi) = expect2 "galoisgetname" xs
     in
-      PG.GStr (Galois.getName (#dataCfg c, asSmallInt "galoisgetname" go, asSmallInt "galoisgetname" gi))
+      PG.GStr (Galois.getName (SOME (MathTables.galHook (#dataCfg c)), asSmallInt "galoisgetname" go, asSmallInt "galoisgetname" gi))
     end
 
   fun galoisgetpol (c : PG.ctx) (xs : args) : PG.gen =
@@ -4837,7 +4837,7 @@ struct
           | [a, b, s] => (a, b, SOME (asSmallInt "galoisgetpol" s))
           | _ => argErr ("galoisgetpol", "expected (a, b, [s])")
     in
-      intPolyToGen ("x", Galois.getPol (#dataCfg c, asSmallInt "galoisgetpol" go, asSmallInt "galoisgetpol" gi, subOpt))
+      intPolyToGen ("x", Galois.getPol (SOME (MathTables.galHook (#dataCfg c)), asSmallInt "galoisgetpol" go, asSmallInt "galoisgetpol" gi, subOpt))
     end
 
   fun galoisorder (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5264,7 +5264,7 @@ struct
         discMin = dMin,
         discMax = dMax,
         onlyReal = onlyR,
-        dataCfg = #dataCfg c
+        dataHook = SOME (MathTables.nfHook (#dataCfg c))
       }
     in
       PG.GVec (Vector.fromList (List.map (fn p => intPolyToGen ("x", p)) pols))
@@ -6024,7 +6024,7 @@ struct
     in
       case gx of
           PG.GStr name =>
-            (case EllDb.searchByName (#dataCfg c, name) of
+            (case EllDb.searchByName (SOME (MathTables.ellHook (#dataCfg c)), name) of
                  entry :: _ =>
                    (case domOpt of
                         NONE => wrapEllQ (Ell.initQ {model = #model entry, prec = prec})
@@ -6398,7 +6398,7 @@ struct
                   Ell.Inf => PG.GInt oneI
                 | _ =>
                     let
-                      val {group = grp, ...} = Ell.groupFf (#dataCfg c, e)
+                      val {group = grp, ...} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e)
                       val fCtx = FiniteField.fieldCtx f
                       val cyc = AbelianGroup.cyc grp
                       val ordBound =
@@ -6448,7 +6448,7 @@ struct
               val p = genToEllPoint "elllog" (genToFfElt "elllog" f) gp
               val base = genToEllPoint "elllog" (genToFfElt "elllog" f) gbase
             in
-              case Ell.logFf (#dataCfg c, e, p, base, ordOpt) of
+              case Ell.logFf (SOME (MathTables.seaHook (#dataCfg c)), e, p, base, ordOpt) of
                   SOME k => PG.GInt k
                 | NONE => PG.GVec (Vector.fromList [])
             end
@@ -6733,7 +6733,7 @@ struct
     case xs of
         [ge] =>
           (case unwrapOpt ge of
-               SOME (HEllFf (_, e, _)) => PG.GInt (Ell.traceFf (#dataCfg c, e))
+               SOME (HEllFf (_, e, _)) => PG.GInt (Ell.traceFf (SOME (MathTables.seaHook (#dataCfg c)), e))
              | _ => argErr ("ellap", "expected (E, p) or finite-field curve E"))
       | [ge, gp] =>
           let val e = unwrapEllQ c "ellap" ge
@@ -6752,14 +6752,14 @@ struct
     case xs of
         [ge] =>
           (case unwrapOpt ge of
-               SOME (HEllFf (_, e, _)) => PG.GInt (Ell.cardFf (#dataCfg c, e))
+               SOME (HEllFf (_, e, _)) => PG.GInt (Ell.cardFf (SOME (MathTables.seaHook (#dataCfg c)), e))
              | _ => argErr ("ellcard", "expected finite-field elliptic curve or (E, p)"))
       | [ge, gp] =>
           let
             val e = unwrapEllQ c "ellcard" ge
             val (_, eFf, _) = qCurveToFf "ellcard" e (asInt "ellcard" gp)
           in
-            PG.GInt (Ell.cardFf (#dataCfg c, eFf))
+            PG.GInt (Ell.cardFf (SOME (MathTables.seaHook (#dataCfg c)), eFf))
           end
       | _ => argErr ("ellcard", "expected (E, [p])")
 
@@ -6789,7 +6789,7 @@ struct
               let val (f, e, _) = qCurveToFf "ellgroup" (unwrapEllQ c "ellgroup" ge) p
               in (f, e) end
           | _ => argErr ("ellgroup", "expected finite-field curve or (E, p)")
-      val {group = grp, gens} = Ell.groupFf (#dataCfg c, eFf)
+      val {group = grp, gens} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), eFf)
       val cycG = PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
     in
       if flag = 1 then
@@ -6817,7 +6817,7 @@ struct
           | (_, SOME p) => #2 (qCurveToFf "ellcharpoly" (unwrapEllQ c "ellcharpoly" ge) p)
           | _ => argErr ("ellcharpoly", "expected finite-field curve or (E, p)")
     in
-      intPolyToGen (vname, Ell.charPolyFf (#dataCfg c, eFf))
+      intPolyToGen (vname, Ell.charPolyFf (SOME (MathTables.seaHook (#dataCfg c)), eFf))
     end
 
   fun ellmodulareqn (c : PG.ctx) (xs : args) : PG.gen =
@@ -6829,7 +6829,7 @@ struct
           | [n, gx, gy] => (n, optVarName "x" gx, optVarName "y" gy)
           | _ => argErr ("ellmodulareqn", "expected (N, [x], [y])")
       val _ = vy
-      val cols = Ell.modularEqn (#dataCfg c, asSmallInt "ellmodulareqn" gn)
+      val cols = Ell.modularEqn (SOME (MathTables.seaHook (#dataCfg c)), asSmallInt "ellmodulareqn" gn)
     in
       PG.GPol (vx, Vector.map (fn p => intPolyToGen (vy, p)) cols)
     end
@@ -7142,7 +7142,7 @@ struct
           | [e, gf] => (e, asSmallInt "ellgenerators" gf)
           | _ => argErr ("ellgenerators", "expected (E, [flag])")
       val e = unwrapEllQ c "ellgenerators" ge
-      val (pts, _) = Ell.generators (#dataCfg c, e)
+      val (pts, _) = Ell.generators (SOME (MathTables.ellHook (#dataCfg c)), e)
     in
       PG.GVec (Vector.fromList (List.map (ellPointToGen ratToGen) pts))
     end
@@ -7330,7 +7330,7 @@ struct
     let
       val e = unwrapEllQ c "ellidentify" (expect1 "ellidentify" xs)
     in
-      case EllDb.identify (#dataCfg c, e) of
+      case EllDb.identify (SOME (MathTables.ellHook (#dataCfg c)), e) of
           NONE => PG.GVec (Vector.fromList [])
         | SOME (entry, ch) =>
             let
@@ -7351,8 +7351,8 @@ struct
     let
       val entries =
         case expect1 "ellsearch" xs of
-            PG.GStr pat => EllDb.searchByName (#dataCfg c, pat)
-          | PG.GInt n => EllDb.searchByConductor (#dataCfg c, IntInf.toInt n handle Overflow => argErr ("ellsearch", "conductor overflow"))
+            PG.GStr pat => EllDb.searchByName (SOME (MathTables.ellHook (#dataCfg c)), pat)
+          | PG.GInt n => EllDb.searchByConductor (SOME (MathTables.ellHook (#dataCfg c)), IntInf.toInt n handle Overflow => argErr ("ellsearch", "conductor overflow"))
           | _ => argErr ("ellsearch", "expected name string or integer conductor")
       fun entryToGen (entry : EllDb.entry) : PG.gen =
         let val w = #model entry
@@ -7376,7 +7376,7 @@ struct
             [ga, gb] => (asSmallInt "forell" ga, asSmallInt "forell" gb, false)
           | [ga, gb, gf] => (asSmallInt "forell" ga, asSmallInt "forell" gb, asInt "forell" gf <> zeroI)
           | _ => argErr ("forell", "expected (a, b, [flag])")
-      val stream = EllDb.forEll (#dataCfg c, lo, hi, optOnly)
+      val stream = EllDb.forEll (SOME (MathTables.ellHook (#dataCfg c)), lo, hi, optOnly)
       fun entryToGen (entry : EllDb.entry) : PG.gen =
         let val w = #model entry
         in

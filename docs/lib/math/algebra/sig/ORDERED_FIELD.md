@@ -1,6 +1,6 @@
 # signature ORDERED_FIELD
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ORDERED_FIELD**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **ORDERED_FIELD**
 
 |  |  |
 | --- | --- |

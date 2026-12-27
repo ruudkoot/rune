@@ -1,5 +1,5 @@
-(* libraries: test/unit color geom2d geom3d math/float math/stats image font draw svg svg/draw pdf pdf/draw plot *)
-(* M17 performance benchmark suite for lib/geom3d, lib/math/float, lib/math/stats, lib/font, lib/draw,
+(* libraries: test/unit color geom2d geom3d math/float stats/core image font draw svg svg/draw pdf pdf/draw plot *)
+(* M17 performance benchmark suite for lib/geom3d, lib/math/float, lib/stats/core, lib/font, lib/draw,
    lib/svg (SvgDraw), lib/pdf (PdfDraw), and lib/plot.
 
    Default invocation (no --bench argument) runs a fast (< 2s) unit-test suite
@@ -579,7 +579,7 @@ struct
       val fig = buildMultiPanelFigure (160.0, 120.0, 16, 40)
       val cf = Plot.compile book fig
       val scene = Plot.toDraw book fig
-      val img = Plot.toImage (book, {dpi = 72.0}) fig
+      val img = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
       val svgStr = Svg.toString (SvgDraw.fromDraw scene)
       val pdfBytes = PdfDraw.fromDrawBytes (book, PdfDraw.defaultOptions) scene
       val parsedPdf = Pdf.parse pdfBytes
@@ -638,10 +638,10 @@ struct
       printMdRow ("math/ode-stiff-vdp (Rosenbrock23 mu=1000)", "[0, 2000]", vdpMs,
                   fmt 0 (ratePerSec (Real.fromInt steps, vdpMs)) ^ " step/s",
                   Int.toString steps ^ " steps, y0=" ^ fmt 5 (Vector.sub (yEnd, 0)));
-      printMdRow ("math/stats-kde1d (SheatherJones)", "n=1000, grid=256", kdeMs,
+      printMdRow ("stats/core-kde1d (SheatherJones)", "n=1000, grid=256", kdeMs,
                   fmt 1 (ratePerSec (1.0, kdeMs)) ^ " fit/s",
                   "bw=" ^ fmt 4 (#bw kde) ^ ", " ^ Int.toString (Vector.length (#densities kde)) ^ " pts");
-      printMdRow ("math/stats-loess (deg=1, robust=2)", "n=1000 + 200 eval", loessMs,
+      printMdRow ("stats/core-loess (deg=1, robust=2)", "n=1000 + 200 eval", loessMs,
                   fmt 1 (ratePerSec (1.0, loessMs)) ^ " fit/s",
                   "span=0.25, sum=" ^ fmt 2 evalSum);
       vdpMs + kdeMs + loessMs
@@ -780,7 +780,7 @@ struct
       val () = if Vector.length (#panels2d cf) = 4 then ()
                else raise Fail "Plot.compile panel count <> 4"
       val (scene, drawMs) = timeMs (fn () => Plot.toDraw book fig)
-      val (img, imgMs) = timeMs (fn () => Plot.toImage (book, {dpi = 96.0}) fig)
+      val (img, imgMs) = timeMs (fn () => Plot.toImage (book, {dpi = 96.0, supersample = 1}) fig)
       val ((svgDoc, svgStr), svgMs) = timeMs (fn () =>
         let val d = SvgDraw.fromDraw scene in (d, Svg.toString d) end)
       val (pdfBytes, pdfMs) = timeMs (fn () =>

@@ -1,4 +1,4 @@
-(* Internal value storage abstraction, algebraic traits, SplitMix64 helpers,
+(* Internal value storage abstraction, algebraic traits, Rademacher PRNG helper,
    and IntInf-safe limit validation for `lib/sparse`. *)
 structure SparseStorage =
 struct
@@ -6,6 +6,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
 
   datatype 'a storage =
       SReal64 of RealVector.vector
@@ -48,8 +49,8 @@ struct
 
   fun checkSameDtype (dt1 : 'a D.dtype, dt2 : 'b D.dtype) : unit =
     if sameId (D.id dt1, D.id dt2) then ()
-    else E.fail E.InvalidDtype
-      ("dtype mismatch: " ^ D.name dt1 ^ " vs " ^ D.name dt2)
+    else E.fail (E.InvalidDtype,
+      ("dtype mismatch: " ^ D.name dt1 ^ " vs " ^ D.name dt2))
 
   fun hypot (a : real, b : real) : real =
     let
@@ -69,98 +70,94 @@ struct
 
   (* ---- IntInf-Safe Limit Validation ---- *)
 
-  fun validateDim (lim : E.limits) (name : string) (d : int) : unit =
-    if d < 0 then
-      E.fail E.DimensionMismatch ("negative " ^ name ^ ": " ^ Int.toString d)
-    else if d > #maxDim lim then
-      E.fail E.LimitExceeded
-        (name ^ " " ^ Int.toString d ^ " exceeds maxDim " ^ Int.toString (#maxDim lim))
-    else ()
+  fun validateDim (lim : L.t) (name : string) (d : int) : unit =
+    let
+      val () = L.validate lim
+    in
+      if d < 0 then
+        E.fail (E.DimensionMismatch, ("negative " ^ name ^ ": " ^ Int.toString d))
+      else if d > #maxDim lim then
+        E.fail (E.LimitExceeded,
+          (name ^ " " ^ Int.toString d ^ " exceeds maxDim " ^ Int.toString (#maxDim lim)))
+      else ()
+    end
 
-  fun validateShape (lim : E.limits) (nrows : int, ncols : int) : unit =
+  fun validateShape (lim : L.t) (nrows : int, ncols : int) : unit =
     (validateDim lim "rows" nrows;
      validateDim lim "cols" ncols)
 
-  fun validateNnz (lim : E.limits) (n : int) : unit =
-    if n < 0 then
-      E.fail E.InvalidFormat ("negative nnz: " ^ Int.toString n)
-    else if n > #maxNnz lim then
-      E.fail E.LimitExceeded
-        ("nnz " ^ Int.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
-    else ()
+  fun validateNnz (lim : L.t) (n : int) : unit =
+    let
+      val () = L.validate lim
+    in
+      if n < 0 then
+        E.fail (E.InvalidFormat, ("negative nnz: " ^ Int.toString n))
+      else if n > #maxNnz lim then
+        E.fail (E.LimitExceeded,
+          ("nnz " ^ Int.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
+      else ()
+    end
 
-  fun validateNnzInf (lim : E.limits) (n : IntInf.int) : int =
-    if n < IntInf.fromInt 0 then
-      E.fail E.InvalidFormat ("negative nnz: " ^ IntInf.toString n)
-    else if IntInf.> (n, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (n, maxIntInf) then
-      E.fail E.LimitExceeded
-        ("nnz " ^ IntInf.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
-    else
-      IntInf.toInt n
+  fun validateNnzInf (lim : L.t) (n : IntInf.int) : int =
+    let
+      val () = L.validate lim
+    in
+      if n < IntInf.fromInt 0 then
+        E.fail (E.InvalidFormat, ("negative nnz: " ^ IntInf.toString n))
+      else if IntInf.> (n, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (n, maxIntInf) then
+        E.fail (E.LimitExceeded,
+          ("nnz " ^ IntInf.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
+      else
+        IntInf.toInt n
+    end
 
-  fun validateBlockSize (lim : E.limits) (br : int, bc : int) : unit =
-    if br <= 0 orelse bc <= 0 then
-      E.fail E.InvalidOption
-        ("blockShape must be positive, got (" ^ Int.toString br ^ ", " ^ Int.toString bc ^ ")")
-    else if br > #maxBlockSize lim orelse bc > #maxBlockSize lim then
-      E.fail E.LimitExceeded
-        ("blockShape (" ^ Int.toString br ^ ", " ^ Int.toString bc
-         ^ ") exceeds maxBlockSize " ^ Int.toString (#maxBlockSize lim))
-    else ()
+  fun validateBlockSize (lim : L.t) (br : int, bc : int) : unit =
+    let
+      val () = L.validate lim
+    in
+      if br <= 0 orelse bc <= 0 then
+        E.fail (E.InvalidOption,
+          ("blockShape must be positive, got (" ^ Int.toString br ^ ", " ^ Int.toString bc ^ ")"))
+      else if br > #maxBlockSize lim orelse bc > #maxBlockSize lim then
+        E.fail (E.LimitExceeded,
+          ("blockShape (" ^ Int.toString br ^ ", " ^ Int.toString bc
+           ^ ") exceeds maxBlockSize " ^ Int.toString (#maxBlockSize lim)))
+      else ()
+    end
 
   fun elemBytesForId (id : D.dtype_id) : int =
     case D.itemSize id of
       SOME b => b
     | NONE => 8
 
-  fun validateDenseBytes (lim : E.limits) (dt : 'a D.dtype) (nrows : int, ncols : int) : int =
+  fun validateDenseBytes (lim : L.t) (dt : 'a D.dtype) (nrows : int, ncols : int) : int =
     let
       val () = validateShape lim (nrows, ncols)
       val count = IntInf.* (IntInf.fromInt nrows, IntInf.fromInt ncols)
       val bytes = IntInf.* (count, IntInf.fromInt (elemBytesForId (D.id dt)))
     in
       if IntInf.> (bytes, #maxDenseBytes lim) then
-        E.fail E.LimitExceeded
+        E.fail (E.LimitExceeded,
           ("dense materialization of " ^ IntInf.toString bytes
-           ^ " bytes exceeds maxDenseBytes " ^ IntInf.toString (#maxDenseBytes lim))
+           ^ " bytes exceeds maxDenseBytes " ^ IntInf.toString (#maxDenseBytes lim)))
       else if IntInf.> (count, maxIntInf) then
-        E.fail E.LimitExceeded "dense element count exceeds int range"
+        E.fail (E.LimitExceeded, "dense element count exceeds int range")
       else
         IntInf.toInt count
     end
 
   fun validateFiniteTol (tol : real) : unit =
     if not (Real.isFinite tol) orelse tol < 0.0 then
-      E.fail E.InvalidOption ("tolerance must be finite and non-negative, got " ^ Real.toString tol)
+      E.fail (E.InvalidOption, ("tolerance must be finite and non-negative, got " ^ Real.toString tol))
     else ()
 
-  (* ---- SplitMix64 Deterministic PRNG Helpers ---- *)
+  (* ---- Rademacher PRNG Helper ---- *)
 
-  val smGamma : Word64.word = 0wx9E3779B97F4A7C15
-  val smMul1 : Word64.word = 0wxBF58476D1CE4E5B9
-  val smMul2 : Word64.word = 0wx94D049BB133111EB
-
-  fun splitMix64Mix (z0 : Word64.word) : Word64.word =
+  fun rademacher (g : Random.gen) : real * Random.gen =
     let
-      val z1 = Word64.* (Word64.xorb (z0, Word64.>> (z0, 0w30)), smMul1)
-      val z2 = Word64.* (Word64.xorb (z1, Word64.>> (z1, 0w27)), smMul2)
+      val (b, g') = Random.bool g
     in
-      Word64.xorb (z2, Word64.>> (z2, 0w31))
-    end
-
-  fun splitMix64Next (state : Word64.word) : Word64.word * Word64.word =
-    let
-      val s = Word64.+ (state, smGamma)
-    in
-      (splitMix64Mix s, s)
-    end
-
-  fun splitMix64Rademacher (state : Word64.word) : real * Word64.word =
-    let
-      val (w, s) = splitMix64Next state
-      val bit = Word64.andb (Word64.>> (w, 0w63), 0w1)
-    in
-      (if bit = 0w0 then 1.0 else ~1.0, s)
+      (if b then ~1.0 else 1.0, g')
     end
 
   (* ---- Storage Length, Allocation & Bulk Conversions ---- *)
@@ -203,7 +200,7 @@ struct
             in
               case DT.pack t of
                 DT.F64 tf => SReal64 (T.toRealVector tf)
-              | _ => E.fail E.InvalidDtype "internal F64 pack mismatch"
+              | _ => E.fail (E.InvalidDtype, "internal F64 pack mismatch")
             end
         | D.C128 =>
             let
@@ -228,7 +225,7 @@ struct
                   in
                     SC128 (RealArray.vector arr)
                   end
-              | _ => E.fail E.InvalidDtype "internal C128 pack mismatch"
+              | _ => E.fail (E.InvalidDtype, "internal C128 pack mismatch")
             end
         | id =>
             if D.isUnboxed id then
@@ -245,7 +242,7 @@ struct
   fun toRealVector (dt : 'a D.dtype) (st : 'a storage) : RealVector.vector =
     case (D.id dt, st) of
       (D.F64, SReal64 rv) => rv
-    | _ => E.fail E.InvalidDtype ("expected float64 storage, got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype, ("expected float64 storage, got " ^ D.name dt))
 
   fun toC128Vector (rv : RealVector.vector) : D.complex128 vector =
     let
@@ -309,7 +306,7 @@ struct
           D.F64 =>
             (case DT.pack t of
                DT.F64 tf => SReal64 (T.toRealVector tf)
-             | _ => E.fail E.InvalidDtype "internal F64 pack mismatch")
+             | _ => E.fail (E.InvalidDtype, "internal F64 pack mismatch"))
         | D.C128 =>
             (case DT.pack t of
                DT.C128 tc =>
@@ -330,7 +327,7 @@ struct
                  in
                    SC128 (RealArray.vector arr)
                  end
-             | _ => E.fail E.InvalidDtype "internal C128 pack mismatch")
+             | _ => E.fail (E.InvalidDtype, "internal C128 pack mismatch"))
         | id =>
             if D.isUnboxed id then SBytes (T.toCompactBytes t)
             else SBoxed (T.toVector t)
@@ -457,7 +454,7 @@ struct
                       cp 0;
                       loop (rest, pos + n)
                     end
-                | loop _ = E.fail E.InvalidDtype "storage mismatch in concat"
+                | loop _ = E.fail (E.InvalidDtype, "storage mismatch in concat")
               val () = loop (sts, 0)
             in
               SReal64 (RealArray.vector arr)
@@ -476,7 +473,7 @@ struct
                       cp 0;
                       loop (rest, pos + n2)
                     end
-                | loop _ = E.fail E.InvalidDtype "storage mismatch in concat"
+                | loop _ = E.fail (E.InvalidDtype, "storage mismatch in concat")
               val () = loop (sts, 0)
             in
               SC128 (RealArray.vector arr)
@@ -494,7 +491,7 @@ struct
                       in
                         loop (rest, pos + nb)
                       end
-                  | loop _ = E.fail E.InvalidDtype "storage mismatch in concat"
+                  | loop _ = E.fail (E.InvalidDtype, "storage mismatch in concat")
                 val () = loop (sts, 0)
               in
                 SBytes (Word8Array.vector arr)
@@ -635,7 +632,7 @@ struct
           loop 0
         end
     | (SBoxed v, MBoxed a) => Array.update (a, dstIdx, Vector.sub (v, srcIdx))
-    | _ => E.fail E.InvalidDtype "storage mismatch in mutCopyAt"
+    | _ => E.fail (E.InvalidDtype, "storage mismatch in mutCopyAt")
 
   (* ---- Elementwise Inspection (Zero, Finite, Magnitude, Conjugation) ---- *)
 
@@ -779,10 +776,10 @@ struct
             {
               zero = z,
               one = z,
-              add = fn _ => E.fail E.InvalidDtype ("dtype " ^ D.name dt ^ " has no ring addition"),
-              sub = fn _ => E.fail E.InvalidDtype ("dtype " ^ D.name dt ^ " has no ring subtraction"),
-              mul = fn _ => E.fail E.InvalidDtype ("dtype " ^ D.name dt ^ " has no ring multiplication"),
-              neg = fn _ => E.fail E.InvalidDtype ("dtype " ^ D.name dt ^ " has no ring negation"),
+              add = fn _ => E.fail (E.InvalidDtype, ("dtype " ^ D.name dt ^ " has no ring addition")),
+              sub = fn _ => E.fail (E.InvalidDtype, ("dtype " ^ D.name dt ^ " has no ring subtraction")),
+              mul = fn _ => E.fail (E.InvalidDtype, ("dtype " ^ D.name dt ^ " has no ring multiplication")),
+              neg = fn _ => E.fail (E.InvalidDtype, ("dtype " ^ D.name dt ^ " has no ring negation")),
               conj = fn x => x,
               eq = eqFn,
               isZero = fn x => eqFn (x, z),
@@ -826,7 +823,7 @@ struct
         in
           #isZero ops (Vector.sub (v, i))
         end
-    | _ => E.fail E.InvalidDtype "storage mismatch in isZeroAt"
+    | _ => E.fail (E.InvalidDtype, "storage mismatch in isZeroAt")
 
   fun absRealAt (dt : 'a D.dtype) (st : 'a storage, i : int) : real =
     case (D.id dt, st) of
@@ -858,7 +855,7 @@ struct
         in
           #absReal ops (Vector.sub (v, i))
         end
-    | _ => E.fail E.InvalidDtype "storage mismatch in absRealAt"
+    | _ => E.fail (E.InvalidDtype, "storage mismatch in absRealAt")
 
   fun isFiniteAt (dt : 'a D.dtype) (st : 'a storage, i : int) : bool =
     case (D.id dt, st) of
@@ -885,7 +882,7 @@ struct
       fun loop i =
         if i >= n then ()
         else if isFiniteAt dt (st, i) then loop (i + 1)
-        else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in sparse data"
+        else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in sparse data")
     in
       loop 0
     end
@@ -896,7 +893,7 @@ struct
       fun loop i =
         if i >= n then ()
         else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-        else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in float64 vector"
+        else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in float64 vector")
     in
       loop 0
     end
@@ -1008,7 +1005,7 @@ struct
   fun unwrapF64Val (dt : 'a D.dtype) (x : 'a) : real =
     case DT.pack (T.fromVector dt ([1], Vector.fromList [x])) of
       DT.F64 tf => T.item tf
-    | _ => E.fail E.InvalidDtype ("expected float64, got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype, ("expected float64, got " ^ D.name dt))
 
   fun wrapF64Val (dt : 'a D.dtype) (r : real) : 'a =
     T.item (DT.unpackExn dt (DT.F64 (T.fromRealVector ([1], RealVector.fromList [r]))))
@@ -1016,7 +1013,7 @@ struct
   fun unwrapC128Val (dt : 'a D.dtype) (x : 'a) : D.complex128 =
     case DT.pack (T.fromVector dt ([1], Vector.fromList [x])) of
       DT.C128 tc => T.item tc
-    | _ => E.fail E.InvalidDtype ("expected complex128, got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype, ("expected complex128, got " ^ D.name dt))
 
   fun wrapC128Val (dt : 'a D.dtype) (z : D.complex128) : 'a =
     T.item (DT.unpackExn dt (DT.C128 (T.fromVector D.c128 ([1], Vector.fromList [z]))))
@@ -1024,10 +1021,10 @@ struct
   fun unwrapF64Store (dt : 'a D.dtype) (st : 'a storage) : RealVector.vector =
     case (D.id dt, st) of
       (D.F64, SReal64 rv) => rv
-    | _ => E.fail E.InvalidDtype ("expected float64 storage, got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype, ("expected float64 storage, got " ^ D.name dt))
 
   fun unwrapC128Store (dt : 'a D.dtype) (st : 'a storage) : RealVector.vector =
     case (D.id dt, st) of
       (D.C128, SC128 rv) => rv
-    | _ => E.fail E.InvalidDtype ("expected complex128 storage, got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype, ("expected complex128 storage, got " ^ D.name dt))
 end

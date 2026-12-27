@@ -1,6 +1,6 @@
 # signature ML_PERSIST
 
-[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_PERSIST**
+[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_PERSIST**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure MlPersist :> ML_PERSIST
 Bomb-bounded versioned `.rml` model persistence combining RFC 8785 canonical
 JSON metadata with `.safetensors` binary tensor weights.
 
-External equivalents: Python `skops`, `joblib`/`safetensors`, Julia
+**Equivalents** Python `skops`, `joblib`/`safetensors`, Julia
 MLJ.save.
 
 ## Interface

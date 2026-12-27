@@ -80,7 +80,8 @@ struct
   (* ---- Numeric Utilities and Validation ---- *)
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError (whereName ^ ": " ^ msg)
+    let val full = whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidSurface, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))
@@ -477,7 +478,7 @@ struct
     in
       (#params res, 2.0 * #objective res)
     end
-    handle Optimize.OptimizationError _ => (uInit, vecSumSq (residuals uInit))
+    handle MathError.Error _ => (uInit, vecSumSq (residuals uInit))
 
   fun nelderMead (
     _ : int,
@@ -498,7 +499,7 @@ struct
     in
       (#params res, #objective res)
     end
-    handle Optimize.OptimizationError _ => (uInit, obj uInit)
+    handle MathError.Error _ => (uInit, obj uInit)
 
   (* ---- SVI Slice Calibration ---- *)
 
@@ -544,7 +545,7 @@ struct
   ) : svi_params option =
     let
       val n = Vector.length ks
-      val matX = LinAlg.tabulate (n, 3, fn (i, col) =>
+      val matX = Tensor.tabulate TensorDtype.f64 ([n, 3], fn [i, col] =>
         let
           val wt = 1.0 / (2.0 * expiry * Vector.sub (vols, i))
           val y = (Vector.sub (ks, i) - m) / sigma
@@ -553,13 +554,17 @@ struct
             0 => wt
           | 1 => wt * y
           | _ => wt * Math.sqrt (y * y + 1.0)
-        end)
-      val rhs = Vector.tabulate (n, fn i =>
-        Vector.sub (ws, i) / (2.0 * expiry * Vector.sub (vols, i)))
+        end | _ => 0.0)
+      val rhs = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        Vector.sub (ws, i) / (2.0 * expiry * Vector.sub (vols, i)) | _ => 0.0)
       val solOpt : real vector option =
-        (SOME (#coeffs (LinAlg.leastSquaresQr (matX, rhs))))
-        handle LinAlg.SingularMatrix _ => NONE
-             | LinAlg.DimensionMismatch _ => NONE
+        (let
+          val {solution, rank, ...} = Lapack.lstsq {rcond = NONE} (matX, rhs)
+         in
+          if Int64.toInt (Tensor.item rank) < 3 then NONE
+          else SOME (Tensor.toVector solution)
+         end)
+        handle TensorError.TensorError _ => NONE
     in
       case solOpt of
         NONE => NONE
@@ -959,7 +964,7 @@ struct
             let
               val sp =
                 (Spline.fit Spline.MonotonePchip (xs, ws))
-                handle Spline.SplineError msg => fail (whereName, msg)
+                handle MathError.Error {msg, ...} => fail (whereName, msg)
             in
               PchipW {
                 xMin = Vector.sub (xs, 0),

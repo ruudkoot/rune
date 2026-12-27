@@ -1,6 +1,6 @@
 # signature HYPERELL
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **HYPERELL**
+[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; **HYPERELL**
 
 |  |  |
 | --- | --- |

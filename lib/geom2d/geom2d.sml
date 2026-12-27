@@ -1,7 +1,7 @@
 (* 2D affine and curve geometry (docs/plans/lib/svg.md, M3). *)
 
 (* Implements: GEOM2D *)
-structure Geom2d : GEOM2D =
+structure Geom2d :> GEOM2D =
 struct
   type point = {x : real, y : real}
   type vec = {dx : real, dy : real}

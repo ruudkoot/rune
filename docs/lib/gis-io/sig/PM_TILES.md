@@ -295,7 +295,7 @@ val defaultReadOptions : read_options
 
 Default reader options enforcing [`GisLimits.defaults`](../../gis/sig/GIS_LIMITS.md#val-defaults).
 
-**Example** `#maxInputBytes (#limits PmTiles.defaultReadOptions) = 4194304`
+**Example** `#maxInputBytes (#limits PmTiles.defaultReadOptions) = IntInf.fromInt 4194304`
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 

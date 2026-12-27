@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for Bijector (all 14 constructors + GradCheck < 1e-7),
    LogProb (all 26 functions + GradCheck < 1e-7), and StatsFormula. *)
 structure StatsBijectorFormulaTests =
@@ -215,21 +215,21 @@ struct
       val bsRowSums = Tensor.sum {axes = SOME [1], keepdims = false} bsMat
 
       (* Formula bombs *)
-      val tightLim : StatsError.limits = {
-        maxSamples = #maxSamples StatsError.defaultLimits,
-        maxFeatures = #maxFeatures StatsError.defaultLimits,
-        maxGroups = #maxGroups StatsError.defaultLimits,
-        maxChains = #maxChains StatsError.defaultLimits,
-        maxDraws = #maxDraws StatsError.defaultLimits,
-        maxTreeDepth = #maxTreeDepth StatsError.defaultLimits,
+      val tightLim : StatsLimits.t = {
+        maxSamples = #maxSamples StatsLimits.default,
+        maxFeatures = #maxFeatures StatsLimits.default,
+        maxGroups = #maxGroups StatsLimits.default,
+        maxChains = #maxChains StatsLimits.default,
+        maxDraws = #maxDraws StatsLimits.default,
+        maxTreeDepth = #maxTreeDepth StatsLimits.default,
         maxFormulaDepth = 8,
         maxFormulaTerms = 16,
-        maxLag = #maxLag StatsError.defaultLimits,
-        maxOrder = #maxOrder StatsError.defaultLimits,
-        maxIter = #maxIter StatsError.defaultLimits,
-        maxExactStates = #maxExactStates StatsError.defaultLimits,
-        maxBytes = #maxBytes StatsError.defaultLimits,
-        maxJsonDepth = #maxJsonDepth StatsError.defaultLimits
+        maxLag = #maxLag StatsLimits.default,
+        maxOrder = #maxOrder StatsLimits.default,
+        maxIter = #maxIter StatsLimits.default,
+        maxExactStates = #maxExactStates StatsLimits.default,
+        maxBytes = #maxBytes StatsLimits.default,
+        maxJsonDepth = #maxJsonDepth StatsLimits.default
       }
       val bombTerms = "y ~ (a + b + c + d + e + f + g)^4"
       val bombDepth = "y ~ (((((((((x)))))))))"

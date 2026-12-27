@@ -1,5 +1,5 @@
-(* Structured diagnostic error codes, exception, and pre-allocation resource
-   limits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
+(* Structured diagnostic error codes and exception shared across
+   `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
    Implements: SPARSE_ERROR *)
 structure SparseError :> SPARSE_ERROR =
@@ -25,39 +25,10 @@ struct
 
   type info = {code : error_code, message : string}
 
-  exception SparseError of {code : error_code, message : string}
+  exception Error of info
+  exception SparseError = Error
 
-  type limits = {
-    maxDim : int,
-    maxNnz : int,
-    maxFactorNnz : int,
-    maxDenseBytes : IntInf.int,
-    maxFormatBytes : IntInf.int,
-    maxTensorRank : int,
-    maxBlockSize : int
-  }
-
-  val defaultLimits : limits = {
-    maxDim = 100000000,
-    maxNnz = 50000000,
-    maxFactorNnz = 50000000,
-    maxDenseBytes = IntInf.fromInt 268435456,
-    maxFormatBytes = IntInf.fromInt 268435456,
-    maxTensorRank = 16,
-    maxBlockSize = 256
-  }
-
-  val strictLimits : limits = {
-    maxDim = 10000000,
-    maxNnz = 2000000,
-    maxFactorNnz = 2000000,
-    maxDenseBytes = IntInf.fromInt 8388608,
-    maxFormatBytes = IntInf.fromInt 8388608,
-    maxTensorRank = 12,
-    maxBlockSize = 64
-  }
-
-  fun codeName (c : error_code) : string =
+  fun codeToString (c : error_code) : string =
     case c of
       DimensionMismatch => "DimensionMismatch"
     | IndexOutOfBounds => "IndexOutOfBounds"
@@ -77,9 +48,9 @@ struct
     | FillLimitExceeded => "FillLimitExceeded"
     | UnsupportedOperation => "UnsupportedOperation"
 
-  fun format ({code, message} : {code : error_code, message : string}) : string =
-    "[" ^ codeName code ^ "] " ^ message
+  fun format ({code, message} : info) : string =
+    "[" ^ codeToString code ^ "] " ^ message
 
-  fun fail (code : error_code) (message : string) : 'a =
-    raise SparseError {code = code, message = message}
+  fun fail (code : error_code, message : string) : 'a =
+    raise Error {code = code, message = message}
 end

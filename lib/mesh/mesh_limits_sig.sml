@@ -1,5 +1,5 @@
 (* Pre-allocation, recursion, and algorithmic complexity budgets protecting
-   parsers, CSG, voxelization, and compressed bitstream decoders against
+   mesh construction, BVH/octree traversal, CSG, and voxelization against
    adversarial inputs and out-of-memory bombs.
 
    Area: Graphics *)
@@ -18,11 +18,6 @@ sig
     maxSceneNodes : int,
     maxSceneDepth : int,
     maxBuffers : int,
-    maxBufferBytes : IntInf.int,
-    maxDecompressedBytes : IntInf.int,
-    maxTextureBytes : IntInf.int,
-    maxZipEntries : int,
-    maxDracoSymbols : int,
     maxBvhDepth : int,
     maxOctreeDepth : int,
     maxCsgTriangles : int,
@@ -43,7 +38,12 @@ sig
   (* Unbounded limits (only bounded by host memory) for trusted local offline tools. *)
   val unlimited : limits
 
-  (* ---- Pre-allocation guard helpers ---- *)
+  (* ---- Validation and pre-allocation guard helpers ---- *)
+
+  (* `validate lim` checks that every cap in `lim` is strictly positive (`> 0`).
+
+     Raises: `MeshError.MeshError` with `LimitExceeded` if any cap is `<= 0`. *)
+  val validate : limits -> unit
 
   (* `checkVertices (lim, n)` raises `MeshError.LimitExceeded` if `n < 0` or `n > #maxVertices lim`. *)
   val checkVertices : limits * int -> unit
@@ -57,18 +57,9 @@ sig
   (* `checkPolygonArity (lim, arity)` raises `MeshError.LimitExceeded` if `arity < 3` or `arity > #maxPolygonArity lim`. *)
   val checkPolygonArity : limits * int -> unit
 
-  (* `checkBufferBytes (lim, bytes)` raises `MeshError.LimitExceeded` if `bytes < 0` or `bytes > #maxBufferBytes lim`. *)
-  val checkBufferBytes : limits * IntInf.int -> unit
-
-  (* `checkDecompressedBytes (lim, bytes)` raises `MeshError.LimitExceeded` if `bytes < 0` or `bytes > #maxDecompressedBytes lim`. *)
-  val checkDecompressedBytes : limits * IntInf.int -> unit
-
-  (* `checkSceneDepth (lim, depth)` raises `MeshError.LimitExceeded` if `depth > #maxSceneDepth lim`. *)
+  (* `checkSceneDepth (lim, depth)` raises `MeshError.LimitExceeded` if `depth < 0` or `depth > #maxSceneDepth lim`. *)
   val checkSceneDepth : limits * int -> unit
 
   (* `checkVoxelCells (lim, nx, ny, nz)` checks overflow-safe `nx * ny * nz <= #maxVoxelCells lim`. *)
   val checkVoxelCells : limits * int * int * int -> unit
-
-  (* `checkDracoSymbols (lim, n)` raises `MeshError.LimitExceeded` if `n < 0` or `n > #maxDracoSymbols lim`. *)
-  val checkDracoSymbols : limits * int -> unit
 end

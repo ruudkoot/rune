@@ -1,6 +1,6 @@
 # signature GRAPH_ISO
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_ISO**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_ISO**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Logic, universal algebra, term rewriting, unification, and Groebner bases](README.md)
+[Logic, universal algebra, term rewriting, and unification](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -16,14 +16,10 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Completion`](str/Completion.md) | :> | [`COMPLETION`](sig/COMPLETION.md) |  |  | [lib/logic/completion.sml](../../../lib/logic/completion.sml) |
 | [`Fol`](str/Fol.md) | :> | [`FOL`](sig/FOL.md) |  |  | [lib/logic/fol.sml](../../../lib/logic/fol.sml) |
-| [`Gf2Field`](str/Gf2Field.md) | :> | [`COEFF_FIELD`](sig/COEFF_FIELD.md) | `where type t = bool` |  | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
-| [`Gf2Groebner`](str/Gf2Groebner.md) | : | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = Gf2Field.t` | an application of `GroebnerFn` | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
 | [`HoTerm`](str/HoTerm.md) | :> | [`HO_TERM`](sig/HO_TERM.md) |  |  | [lib/logic/ho\_term.sml](../../../lib/logic/ho_term.sml) |
 | [`Mixfix`](str/Mixfix.md) | :> | [`MIXFIX`](sig/MIXFIX.md) |  |  | [lib/logic/mixfix.sml](../../../lib/logic/mixfix.sml) |
 | [`Modal`](str/Modal.md) | :> | [`MODAL`](sig/MODAL.md) |  |  | [lib/logic/modal.sml](../../../lib/logic/modal.sml) |
 | [`ProofExport`](str/ProofExport.md) | :> | [`PROOF_EXPORT`](sig/PROOF_EXPORT.md) |  |  | [lib/logic/proof\_export.sml](../../../lib/logic/proof_export.sml) |
-| [`RatField`](str/RatField.md) | :> | [`COEFF_FIELD`](sig/COEFF_FIELD.md) | `where type t = Rational.t` |  | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
-| [`RatGroebner`](str/RatGroebner.md) | : | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = RatField.t` | an application of `GroebnerFn` | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
 | [`Rewrite`](str/Rewrite.md) | :> | [`REWRITE`](sig/REWRITE.md) |  |  | [lib/logic/rewrite.sml](../../../lib/logic/rewrite.sml) |
 | [`Sat`](str/Sat.md) | :> | [`SAT`](sig/SAT.md) |  |  | [lib/logic/sat.sml](../../../lib/logic/sat.sml) |
 | [`Signature`](str/Signature.md) | :> | [`SIGNATURE`](sig/SIGNATURE.md) |  |  | [lib/logic/signature.sml](../../../lib/logic/signature.sml) |

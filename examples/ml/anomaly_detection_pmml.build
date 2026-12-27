@@ -1,2 +1,2 @@
-libraries random io json xml tensor tensor/io math/float math/stats ml ml/io end
+libraries random io json xml tensor tensor/io math/float stats/core ml ml/io end
 files anomaly_detection_pmml.sml end

@@ -1,6 +1,6 @@
 # structure SparseNpz
 
-[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **SparseNpz**
+[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **SparseNpz**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure SparseNpz :> SPARSE_NPZ
 ```
 
 SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec
-built directly over `lib/zip` and [`TensorNpy`](../../tensor/str/TensorNpy.md), with zero-decompression
+built directly over `lib/zip` and [`TensorNpy`](../../tensor-io/str/TensorNpy.md), with zero-decompression
 header inspection and pre-allocation bomb limits.
 
 ## Members

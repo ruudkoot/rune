@@ -1,6 +1,6 @@
 # Spectral, time-frequency, and wavelet plots
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Publication-ready spectral, harmonic, time-frequency, and wavelet
 visualizations built over `lib/fft`, `lib/plot`, `lib/viz`, `lib/draw`,

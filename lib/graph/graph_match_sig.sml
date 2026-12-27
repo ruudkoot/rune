@@ -1,7 +1,7 @@
 (* Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,
    Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_MATCH =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

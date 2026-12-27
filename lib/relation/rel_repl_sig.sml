@@ -2,9 +2,26 @@
    hooks for `Rel.t`, `Rel.ordered`, and `RelOltp.t` activated upon
    `rune-repl --library relation` or `:load relation`.
 
-   Area: Databases *)
+   Area: Databases
+
+   Equivalents: `pandas` `DataFrame.__repr__`; `Polars` / `DuckDB` REPL table printers. *)
 signature REL_REPL =
 sig
+  (* Display options controlling row/column limits, cell truncation, ASCII borders, types, and FDs. *)
+  type print_options = RelFmt.options
+
+  (* Default print options (`RelFmt.defaultOptions`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL relation print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` and legacy refs to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the synchronized active print options. *)
+  val getPrintOptions : unit -> print_options
+
   (* Maximum rows printed by REPL table printers (default `20`). Display only. *)
   val maxRows : int ref
 
@@ -40,4 +57,7 @@ sig
 
   (* `prettyOltp depth tbl` formats `tbl` as a styled `Compiler.pretty` document. *)
   val prettyOltp : int -> RelOltp.t -> Compiler.pretty
+
+  (* `installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `Rel.t`, `Rel.ordered`, and `RelOltp.t`. *)
+  val installPrinters : unit -> unit
 end

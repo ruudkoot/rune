@@ -29,7 +29,7 @@ What each means is on [`KML`](../sig/KML.md); the types are this structure's own
 | type | [`extended_data`](../sig/KML.md#type-extended_data) | `{data : data_entry list, schemaData : (string * simple_data list) list}` |
 | datatype | [`feature`](../sig/KML.md#type-feature) | `Placemark` &#124; `Folder` &#124; `Document` |
 | datatype | [`kml_geom`](../sig/KML.md#type-kml_geom) | `KmlPoint` &#124; `KmlLineString` &#124; `KmlPolygon` &#124; `KmlMultiGeometry` |
-| type | [`parse_options`](../sig/KML.md#type-parse_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
+| type | [`parse_options`](../sig/KML.md#type-parse_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
 | type | [`placemark`](../sig/KML.md#type-placemark) | `{description : string option, extendedData : extended_data option, geometry : kml_geom option, id : string option, inlineStyle : style option, name : string option, styleUrl : string option, visibility : bool option}` |
 | type | [`simple_data`](../sig/KML.md#type-simple_data) | `{name : string, value : string}` |
 | type | [`style`](../sig/KML.md#type-style) | `{iconStyle : style_icon option, id : string option, lineStyle : style_line option, polyStyle : style_poly option}` |

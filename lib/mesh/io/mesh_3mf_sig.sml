@@ -18,7 +18,7 @@ sig
 
   (* Options controlling 3MF package decoding. *)
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     scaleToMeters : bool,
     loadTextures : bool
   }
@@ -41,7 +41,7 @@ sig
 
   (* ---- Codecs ---- *)
 
-  (* Default 3MF read options (`MeshLimits.default`, `scaleToMeters = false`, `loadTextures = true`). *)
+  (* Default 3MF read options (`MeshIoLimits.default`, `scaleToMeters = false`, `loadTextures = true`). *)
   val defaultReadOptions : read_options
 
   (* Default 3MF write options (`unit = Millimeter`, default Deflate compression). *)

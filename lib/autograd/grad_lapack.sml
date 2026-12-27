@@ -440,32 +440,37 @@ struct
 
   (* ---- cholesky ---- *)
 
-  fun cholesky (a : 'a A.var) : 'a A.var =
+  fun cholesky {uplo : Lapack.uplo} (a : 'a A.var) : 'a A.var =
     let
       val pa = A.primal a
       val () = checkLapackFloat ("cholesky", pa)
       val () = checkSquare ("cholesky", pa)
+      val isUpper = case uplo of Lapack.Upper => true | Lapack.Lower => false
     in
       A.customVjpHigherOrder {
         forward = (fn [xa] =>
           let
             val half = realScalarLike (xa, 0.5)
             val xaSym = Tensor.mul (half, Tensor.add (xa, Tensor.transpose2d xa))
-            val l = wrapLapack "cholesky" (fn () => Lapack.cholesky {uplo = Lapack.Lower} xaSym)
+            val fac = wrapLapack "cholesky" (fn () => Lapack.cholesky {uplo = uplo} xaSym)
           in
-            (l,
-             fn gL =>
-               if Tensor.size gL = 0 then [Tensor.zerosLike xa]
+            (fac,
+             fn gFac =>
+               if Tensor.size gFac = 0 then [Tensor.zerosLike xa]
                else
                  let
-                   val gLTril = Tensor.tril (gL, 0)
-                   val m = Blas.matmul (Tensor.transpose2d l, gLTril)
+                   val (lT, gLTril, triTrans) =
+                     if isUpper then
+                       (fac, Tensor.transpose2d (Tensor.triu (gFac, 0)), Blas.NoTrans)
+                     else
+                       (Tensor.transpose2d fac, Tensor.tril (gFac, 0), Blas.Trans)
+                   val m = Blas.matmul (lT, gLTril)
                    val phi = Tensor.mul (half, Tensor.add (Tensor.tril (m, 0), Tensor.tril (m, ~1)))
                    val y = wrapLapack "cholesky.bwd1" (fn () =>
-                     Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.Trans, unitDiag = false} (l, phi))
+                     Lapack.solveTriangular {uplo = uplo, trans = triTrans, unitDiag = false} (fac, phi))
                    val sT = wrapLapack "cholesky.bwd2" (fn () =>
-                     Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.Trans, unitDiag = false}
-                       (l, Tensor.transpose2d y))
+                     Lapack.solveTriangular {uplo = uplo, trans = triTrans, unitDiag = false}
+                       (fac, Tensor.transpose2d y))
                  in
                    [Tensor.mul (half, Tensor.add (sT, Tensor.transpose2d sT))]
                  end)
@@ -473,19 +478,23 @@ struct
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "cholesky: internal arity")),
         forwardVar = SOME (fn [va] =>
           let
-            val vl = cholesky va
+            val vFac = cholesky {uplo = uplo} va
             val half = A.const (realScalarLike (A.primal va, 0.5))
           in
-            (vl,
-             fn gL =>
-               if A.size gL = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+            (vFac,
+             fn gFac =>
+               if A.size gFac = 0 then [A.const (Tensor.zerosLike (A.primal va))]
                else
                  let
-                   val gLTril = A.tril (gL, 0)
-                   val m = A.matmul (A.transpose2d vl, gLTril)
+                   val (lT, gLTril, triTrans) =
+                     if isUpper then
+                       (vFac, A.transpose2d (A.triu (gFac, 0)), Blas.NoTrans)
+                     else
+                       (A.transpose2d vFac, A.tril (gFac, 0), Blas.Trans)
+                   val m = A.matmul (lT, gLTril)
                    val phi = A.mul (half, A.add (A.tril (m, 0), A.tril (m, ~1)))
-                   val y = solveTriangular {upper = false, trans = true, unitDiag = false} (vl, phi)
-                   val sT = solveTriangular {upper = false, trans = true, unitDiag = false} (vl, A.transpose2d y)
+                   val y = solveTriangular {uplo = uplo, trans = triTrans, unitDiag = false} (vFac, phi)
+                   val sT = solveTriangular {uplo = uplo, trans = triTrans, unitDiag = false} (vFac, A.transpose2d y)
                  in
                    [A.mul (half, A.add (sT, A.transpose2d sT))]
                  end)
@@ -496,7 +505,7 @@ struct
 
   (* ---- solveTriangular ---- *)
 
-  and solveTriangular {upper : bool, trans : bool, unitDiag : bool}
+  and solveTriangular {uplo : Lapack.uplo, trans : Blas.trans, unitDiag : bool}
                       (a : 'a A.var, b : 'a A.var) : 'a A.var =
     let
       val pa = A.primal a
@@ -508,16 +517,16 @@ struct
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
       val vecMode = isVecRhs (sa, sb)
-      val uplo = if upper then Lapack.Upper else Lapack.Lower
-      val blasTr = if trans then Blas.Trans else Blas.NoTrans
-      val oppTr = if trans then Blas.NoTrans else Blas.Trans
-      val triDiagOff = if unitDiag then (if upper then 1 else ~1) else 0
+      val isUpper = case uplo of Lapack.Upper => true | Lapack.Lower => false
+      val isTrans = case trans of Blas.NoTrans => false | Blas.Trans => true | Blas.ConjTrans => true
+      val oppTr = if isTrans then Blas.NoTrans else Blas.Trans
+      val triDiagOff = if unitDiag then (if isUpper then 1 else ~1) else 0
     in
       A.customVjpHigherOrder {
         forward = (fn [xa, xb] =>
           let
             val x = wrapLapack "solveTriangular" (fn () =>
-              Lapack.solveTriangular {uplo = uplo, trans = blasTr, unitDiag = unitDiag} (xa, xb))
+              Lapack.solveTriangular {uplo = uplo, trans = trans, unitDiag = unitDiag} (xa, xb))
           in
             (x,
              fn gX =>
@@ -529,10 +538,10 @@ struct
                    val gb2 = wrapLapack "solveTriangular.bwd" (fn () =>
                      Lapack.solveTriangular {uplo = uplo, trans = oppTr, unitDiag = unitDiag} (xa, gx2))
                    val gaUnmasked =
-                     Tensor.neg (if trans then Blas.matmul (x2, Tensor.transpose2d gb2)
+                     Tensor.neg (if isTrans then Blas.matmul (x2, Tensor.transpose2d gb2)
                                  else Blas.matmul (gb2, Tensor.transpose2d x2))
                    val gaTri =
-                     if upper then Tensor.triu (gaUnmasked, triDiagOff)
+                     if isUpper then Tensor.triu (gaUnmasked, triDiagOff)
                      else Tensor.tril (gaUnmasked, triDiagOff)
                    val gbRaw = if vecMode then Tensor.squeeze (gb2, SOME [Tensor.rank gb2 - 1]) else gb2
                  in
@@ -542,7 +551,7 @@ struct
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "solveTriangular: internal arity")),
         forwardVar = SOME (fn [va, vb] =>
           let
-            val vx = solveTriangular {upper = upper, trans = trans, unitDiag = unitDiag} (va, vb)
+            val vx = solveTriangular {uplo = uplo, trans = trans, unitDiag = unitDiag} (va, vb)
           in
             (vx,
              fn gX =>
@@ -552,12 +561,12 @@ struct
                  let
                    val x2 = if vecMode then A.unsqueeze (vx, A.rank vx) else vx
                    val gx2 = if vecMode then A.unsqueeze (gX, A.rank gX) else gX
-                   val gb2 = solveTriangular {upper = upper, trans = not trans, unitDiag = unitDiag} (va, gx2)
+                   val gb2 = solveTriangular {uplo = uplo, trans = oppTr, unitDiag = unitDiag} (va, gx2)
                    val gaUnmasked =
-                     A.neg (if trans then A.matmul (x2, A.transpose2d gb2)
+                     A.neg (if isTrans then A.matmul (x2, A.transpose2d gb2)
                             else A.matmul (gb2, A.transpose2d x2))
                    val gaTri =
-                     if upper then A.triu (gaUnmasked, triDiagOff)
+                     if isUpper then A.triu (gaUnmasked, triDiagOff)
                      else A.tril (gaUnmasked, triDiagOff)
                    val gbRaw = if vecMode then A.squeeze (gb2, SOME [A.rank gb2 - 1]) else gb2
                  in
@@ -641,14 +650,14 @@ struct
 
   (* ---- svd ---- *)
 
-  fun svd {fullMatrices : bool, broadening : real option} (a : 'a A.var)
+  fun svd {mode : Lapack.svd_mode, broadening : real option} (a : 'a A.var)
     : 'a A.var * 'a A.var * 'a A.var =
     let
       val pa = A.primal a
       val () = checkLapackFloat ("svd", pa)
       val () = checkMatrixRank ("svd", pa, 2)
       val dt = Tensor.dtype pa
-      val mode = if fullMatrices then Lapack.SvdFull else Lapack.SvdReduced
+      val fullMatrices = case mode of Lapack.SvdFull => true | Lapack.SvdReduced => false
       fun safeSInvTensor (s : 'a Tensor.t) : 'a Tensor.t =
         let
           val s64 = Tensor.cast TensorDtype.f64 s
@@ -743,7 +752,7 @@ struct
             val m = List.nth (shp, rk - 2)
             val n = List.nth (shp, rk - 1)
             val k = Int.min (m, n)
-            val (vu, vs, vvh) = svd {fullMatrices = fullMatrices, broadening = broadening} va
+            val (vu, vs, vvh) = svd {mode = mode, broadening = broadening} va
           in
             ([vu, vs, vvh],
              fn [gU, gS, gVh] =>

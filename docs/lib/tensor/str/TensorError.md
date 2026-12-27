@@ -1,12 +1,12 @@
 # structure TensorError
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorError**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorError**
 
 |  |  |
 | --- | --- |
 | Signature | [`TENSOR_ERROR`](../sig/TENSOR_ERROR.md) |
 | Status | required |
-| Members | 8 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_error.sml](../../../../lib/tensor/tensor_error.sml) |
 
@@ -28,6 +28,7 @@ What each means is on [`TENSOR_ERROR`](../sig/TENSOR_ERROR.md); the types are th
 | datatype | [`error_code`](../sig/TENSOR_ERROR.md#type-error_code) | `InvalidShape` &#124; `InvalidStride` &#124; `InvalidAxis` &#124; `ShapeMismatch` &#124; `BroadcastError` &#124; `DtypeMismatch` &#124; `UnsupportedDtype` &#124; `OutOfBounds` &#124; `NonContiguous` &#124; `NonFiniteInput` &#124; `SingularMatrix` &#124; `NotPositiveDefinite` &#124; `NotSymmetric` &#124; `ConvergenceFailure` &#124; `InvalidEinsum` &#124; `InvalidFormat` &#124; `LimitExceeded` &#124; `BackendFailure` |
 | type | [`info`](../sig/TENSOR_ERROR.md#type-info) | `{code : error_code, message : string}` |
 | type | [`limits`](../sig/TENSOR_ERROR.md#type-limits) | `{maxBytes : IntInf.int, maxEinsumOperands : int, maxElements : IntInf.int, maxEntries : int, maxHeaderBytes : int, maxLapackIter : int, maxRank : int}` |
+| exception | [`Error`](../sig/TENSOR_ERROR.md#exn-error) | `of info` |
 | exception | [`TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) | `of info` |
 | val | [`codeToString`](../sig/TENSOR_ERROR.md#val-codetostring) | `error_code -> string` |
 | val | [`defaultLimits`](../sig/TENSOR_ERROR.md#val-defaultlimits) | `limits` |

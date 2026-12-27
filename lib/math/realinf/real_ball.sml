@@ -798,7 +798,8 @@ struct
     let
       val _ = BigFloat.round (prec, BigFloat.ToZero, BigFloat.zero)
     in
-      if Int.< (n, 1) then raise Domain
+      if Int.< (n, 1) then
+        MathError.raiseError (MathError.Domain, "RealBall.rootN", "root order must be >= 1")
       else if n = 1 then add prec (x, zero)
       else if n = 2 then sqrt prec x
       else if isIndet x then indeterminate

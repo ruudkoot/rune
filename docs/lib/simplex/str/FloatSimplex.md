@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure FloatSimplex : SIMPLEX where type F.num = real
+structure FloatSimplex :> SIMPLEX where type F.num = real
 ```
 
 FloatSimplex: Simplex linear constraint solver over IEEE-754 [`real`](../../basis/sig/REAL.md#val-fromint) with

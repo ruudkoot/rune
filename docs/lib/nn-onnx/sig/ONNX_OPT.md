@@ -1,6 +1,6 @@
 # signature ONNX_OPT
 
-[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ONNX_OPT**
+[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ONNX_OPT**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure OnnxOpt :> ONNX_OPT
 Static shape and type inference, constant folding, dead-node and
 common-subexpression elimination, and inference operator fusion for ONNX graphs.
 
-External equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
+**Equivalents** ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
 Graph Optimizations (`GraphTransformer`).
 
 ## Interface

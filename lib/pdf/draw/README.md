@@ -1,4 +1,4 @@
-# lib/pdf/draw
+# PDF Vector Graphics Export
 
 <!-- Area: Graphics -->
 

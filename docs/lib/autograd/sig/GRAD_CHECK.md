@@ -1,6 +1,6 @@
 # signature GRAD_CHECK
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAD_CHECK**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **GRAD_CHECK**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure GradCheck :> GRAD_CHECK
 Central finite-difference gradient and Hessian verification utilities for
 `'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.
 
-External equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,
-JAX jax.test\_util.check\_grads.
+**Equivalents** PyTorch `torch.autograd.gradcheck` / `gradgradcheck`,
+JAX `jax.test_util.check_grads`.
 
 ## Interface
 

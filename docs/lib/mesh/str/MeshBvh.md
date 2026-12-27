@@ -29,7 +29,7 @@ What each means is on [`MESH_BVH`](../sig/MESH_BVH.md); the types are this struc
 | type | [`t`](../sig/MESH_BVH.md#type-t) | *a type of its own* |
 | val | [`bounds`](../sig/MESH_BVH.md#val-bounds) | `t -> Geom3d.bbox3` |
 | val | [`build`](../sig/MESH_BVH.md#val-build) | `build_mode -> Mesh.t -> t` |
-| val | [`buildWithLimits`](../sig/MESH_BVH.md#val-buildwithlimits) | `{maxAttributes : int, maxBufferBytes : IntInf.int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxDecompressedBytes : IntInf.int, maxDracoSymbols : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTextureBytes : IntInf.int, maxTriangles : int, maxVertices : int, maxVoxelCells : int, maxZipEntries : int} -> build_mode -> Mesh.t -> t` |
+| val | [`buildWithLimits`](../sig/MESH_BVH.md#val-buildwithlimits) | `{maxAttributes : int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTriangles : int, maxVertices : int, maxVoxelCells : int} -> build_mode -> Mesh.t -> t` |
 | val | [`closestPoint`](../sig/MESH_BVH.md#val-closestpoint) | `t * {x : real, y : real, z : real} -> closest_hit option` |
 | val | [`closestPointWithin`](../sig/MESH_BVH.md#val-closestpointwithin) | `t * {x : real, y : real, z : real} * real -> closest_hit option` |
 | val | [`defaultMode`](../sig/MESH_BVH.md#val-defaultmode) | `build_mode` |

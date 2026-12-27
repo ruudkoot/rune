@@ -1,6 +1,6 @@
 # signature STATS_REPL
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_REPL**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_REPL**
 
 |  |  |
 | --- | --- |
@@ -28,6 +28,9 @@ When `lib/stats` is loaded in `rune-repl`, [`StatsRepl`](../str/StatsRepl.md) au
 custom pretty-printers for [`Regression`](../str/Regression.md), [`Glm`](../str/Glm.md), [`Gam`](../str/Gam.md), [`MixedEffects`](../str/MixedEffects.md),
 [`Econometrics`](../str/Econometrics.md), [`Survival`](../str/Survival.md), [`TimeSeries`](../str/TimeSeries.md), and [`BayesModel`](../str/BayesModel.md) opaque model types.
 In batch programs compiled by `rune`, printer registration is a zero-cost no-op.
+
+**Equivalents** R `summary()`; Python `statsmodels` summary tables;
+Poly/ML `PolyML.addPrettyPrinter`; [`PrettyRepl`](../../pretty-repl/str/PrettyRepl.md).
 
 ## Interface
 

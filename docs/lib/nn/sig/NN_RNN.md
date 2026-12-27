@@ -1,6 +1,6 @@
 # signature NN_RNN
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_RNN**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_RNN**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure NnRnn :> NN_RNN
 Differentiable recurrent neural-network cells ([`rnnCell`](#val-rnncell), [`lstmCell`](#val-lstmcell),
 [`gruCell`](#val-grucell)) and multi-layer bidirectional sequence layers ([`rnn`](#val-rnn), [`lstm`](#val-lstm), [`gru`](#val-gru)).
 
-External equivalents: PyTorch torch.nn.RNN / LSTM / GRU,
-JAX flax.linen.RNN / LSTMCell / GRUCell.
+**Equivalents** PyTorch `torch.nn.RNN` / `LSTM` / `GRU`,
+JAX `flax.linen.RNN` / `LSTMCell` / `GRUCell`.
 
 ## Contents
 

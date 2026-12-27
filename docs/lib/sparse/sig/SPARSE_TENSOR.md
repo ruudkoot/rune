@@ -1,6 +1,6 @@
 # signature SPARSE_TENSOR
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_TENSOR**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_TENSOR**
 
 |  |  |
 | --- | --- |
@@ -26,8 +26,8 @@ with canonical sorting, duplicate summation, explicit zero preservation,
 mode-n unfolding/folding, tensor-times-vector ([`ttv`](#val-ttv)), tensor-times-matrix
 ([`ttm`](#val-ttm)), [`mttkrp`](#val-mttkrp) with CSF fiber-level product caching, and contractions.
 
-External equivalents: PyData sparse.COO, SPLATT / TACO Compressed
-Sparse Fiber (CSF), TensorLy sparse tensors.
+**Equivalents** PyData `sparse.COO`, SPLATT / TACO Compressed
+Sparse Fiber (`CSF`), TensorLy sparse tensors.
 
 ## Contents
 
@@ -54,12 +54,12 @@ sig
   type <a href="#type-q_t">q_t</a> = Rational.t t
   val <a href="#val-empty">empty</a> : 'a TensorDtype.dtype -&gt; int list -&gt; 'a t
   val <a href="#val-fromentries">fromEntries</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromentries.shape">shape</a> : int list, <a href="#fld-fromentries.entries">entries</a> : (int list * 'a) list} -&gt; 'a t
-  val <a href="#val-fromentrieswithlimits">fromEntriesWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromentrieswithlimits.shape">shape</a> : int list, <a href="#fld-fromentrieswithlimits.entries">entries</a> : (int list * 'a) list} -&gt; 'a t
+  val <a href="#val-fromentrieswithlimits">fromEntriesWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromentrieswithlimits.shape">shape</a> : int list, <a href="#fld-fromentrieswithlimits.entries">entries</a> : (int list * 'a) list} -&gt; 'a t
   val <a href="#val-fromcoords">fromCoords</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoords.shape">shape</a> : int list, <a href="#fld-fromcoords.coords">coords</a> : int vector list, <a href="#fld-fromcoords.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcoordswithlimits">fromCoordsWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoordswithlimits.shape">shape</a> : int list, <a href="#fld-fromcoordswithlimits.coords">coords</a> : int vector list, <a href="#fld-fromcoordswithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcoordswithlimits">fromCoordsWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoordswithlimits.shape">shape</a> : int list, <a href="#fld-fromcoordswithlimits.coords">coords</a> : int vector list, <a href="#fld-fromcoordswithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromtensor">fromTensor</a> : {<a href="#fld-fromtensor.tol">tol</a> : real} -&gt; 'a Tensor.t -&gt; 'a t
   val <a href="#val-totensor">toTensor</a> : 'a t -&gt; 'a Tensor.t
-  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseError.limits -&gt; 'a t -&gt; 'a Tensor.t
+  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseLimits.t -&gt; 'a t -&gt; 'a Tensor.t
   val <a href="#val-tocoo">toCoo</a> : 'a t -&gt; 'a t
   val <a href="#val-tocsf">toCsf</a> : int list -&gt; 'a t -&gt; 'a t
   val <a href="#val-rank">rank</a> : 'a t -&gt; int
@@ -188,7 +188,7 @@ val empty : 'a TensorDtype.dtype -> int list -> 'a t
 
 `empty dt shape` constructs an empty COO sparse tensor of dtype `dt` and shape `shape`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if any extent is negative or `shape` exceeds `defaultLimits`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if any extent is negative or `shape` exceeds [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 ### <a name="val-fromentries"></a>`fromEntries`
 
@@ -200,7 +200,7 @@ val fromEntries : 'a TensorDtype.dtype -> {shape : int list, entries : (int list
 
 Explicit structural zeros in `entries` are preserved.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) on invalid shape, out-of-bounds coordinates, or limit violation.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) on invalid shape, out-of-bounds coordinates, or limit violation.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -210,12 +210,12 @@ Explicit structural zeros in `entries` are preserved.
 ### <a name="val-fromentrieswithlimits"></a>`fromEntriesWithLimits`
 
 ```sml
-val fromEntriesWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t
+val fromEntriesWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t
 ```
 
 `fromEntriesWithLimits lim dt spec` builds a canonical COO tensor enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `lim`, shape, or coordinate bounds are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `lim`, shape, or coordinate bounds are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -230,7 +230,7 @@ val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector 
 
 `fromCoords dt {shape, coords, values}` constructs a COO tensor from per-axis coordinate vectors.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if vector lengths disagree, indices are out of bounds, or `defaultLimits` is exceeded.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if vector lengths disagree, indices are out of bounds, or [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default) is exceeded.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -241,12 +241,12 @@ val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector 
 ### <a name="val-fromcoordswithlimits"></a>`fromCoordsWithLimits`
 
 ```sml
-val fromCoordsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
+val fromCoordsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
 ```
 
 `fromCoordsWithLimits lim dt spec` constructs a COO tensor enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if limits, lengths, or coordinate bounds are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if limits, lengths, or coordinate bounds are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ val fromTensor : {tol : real} -> 'a Tensor.t -> 'a t
 
 `fromTensor {tol} t` builds a canonical COO tensor from dense `t`, keeping `|v| > tol` (or `<> 0` for exact/int/bool).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `NonFiniteInput`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `NonFiniteInput`, or `LimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -276,17 +276,17 @@ val toTensor : 'a t -> 'a Tensor.t
 
 `toTensor t` materializes sparse `t` as a dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`.
 
 ### <a name="val-totensorwithlimits"></a>`toTensorWithLimits`
 
 ```sml
-val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t
+val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t
 ```
 
 `toTensorWithLimits lim t` materializes sparse `t` as a dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) enforcing limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes lim`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes lim`.
 
 ### <a name="val-tocoo"></a>`toCoo`
 
@@ -304,7 +304,7 @@ val toCsf : int list -> 'a t -> 'a t
 
 `toCsf modeOrder t` converts `t` to canonical Compressed Sparse Fiber format ordered by `modeOrder`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`) if `modeOrder` is not a permutation of `0 .. rank t - 1`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`) if `modeOrder` is not a permutation of `0 .. rank t - 1`.
 
 ## Queries, Structural Inspection &amp; Explicit Zeros
 
@@ -372,7 +372,7 @@ val valuesReal : f64 -> RealVector.vector
 
 `valuesReal t` returns stored values of an [`f64`](#type-f64) tensor as an unboxed [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`) if `t` is not `F64`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`) if `t` is not `F64`.
 
 ### <a name="val-sub"></a>`sub`
 
@@ -382,7 +382,7 @@ val sub : 'a t * int list -> 'a
 
 `sub (t, idx)` returns the logical entry `T[idx]` (summing duplicates or returning zero if absent).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `IndexOutOfBounds`) if `idx` is invalid.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `IndexOutOfBounds`) if `idx` is invalid.
 
 ### <a name="val-canonicalize"></a>`canonicalize`
 
@@ -408,7 +408,7 @@ val prune : {tol : real} -> 'a t -> 'a t
 
 `prune {tol} t` removes stored entries with `|v| <= tol` while preserving tensor format.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`) if `tol` is negative or non-finite.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`) if `tol` is negative or non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -432,7 +432,7 @@ val slice : 'a t * Tensor.slice_item list -> 'a t
 
 `slice (t, items)` slices `t` using NumPy-style [`Tensor.slice_item`](../../tensor/sig/TENSOR.md#type-slice_item) descriptors.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `IndexOutOfBounds`, `InvalidOption`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `IndexOutOfBounds`, `InvalidOption`, or `LimitExceeded`).
 
 ### <a name="val-permute"></a>`permute`
 
@@ -442,7 +442,7 @@ val permute : 'a t * int list -> 'a t
 
 `permute (t, axes)` reorders the modes of `t` according to permutation `axes`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`) if `axes` is not a permutation of `0 .. rank t - 1`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`) if `axes` is not a permutation of `0 .. rank t - 1`.
 
 ### <a name="val-unfold"></a>`unfold`
 
@@ -452,7 +452,7 @@ val unfold : int -> 'a t -> 'a SparseMat.t
 
 `unfold mode t` matricizes `t` along `mode` into a canonical CSR [`SparseMat.t`](../sig/SPARSE_MAT.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, or `LimitExceeded`).
 
 ### <a name="val-fold"></a>`fold`
 
@@ -462,7 +462,7 @@ val fold : {mode : int, shape : int list} -> 'a SparseMat.t -> 'a t
 
 `fold {mode, shape} mat` folds a mode-`mode` matricized sparse matrix back into a canonical COO tensor.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, or `LimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -477,7 +477,7 @@ val add : 'a t * 'a t -> 'a t
 
 `add (a, b)` computes sparse `a + b` preserving explicit zeros at the union of coordinate patterns.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-scale"></a>`scale`
 
@@ -495,7 +495,7 @@ val hadamard : 'a t * 'a t -> 'a t
 
 `hadamard (a, b)` computes the elementwise product `a .* b` over the intersection of coordinate patterns.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-ttv"></a>`ttv`
 
@@ -505,7 +505,7 @@ val ttv : {mode : int} -> 'a t * 'a Tensor.t -> 'a t
 
 `ttv {mode} (t, v)` contracts `t` along `mode` with 1-D [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `v`, reducing rank by 1.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, or `InvalidDtype`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -519,7 +519,7 @@ val ttm : {mode : int} -> 'a t * 'a Tensor.t -> 'a t
 
 `ttm {mode} (t, u)` contracts `t` along `mode` with dense `[J, I_mode]` matrix `u`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -535,7 +535,7 @@ val mttkrp : {mode : int} -> 'a t * 'a Tensor.t list -> 'a Tensor.t
 
 `factors` has length `rank t`, where entry `mode` is ignored and each `k <> mode` has shape `[dim_k, R]`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, or `InvalidDtype`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -549,7 +549,7 @@ val contract : {axesA : int list, axesB : int list} -> 'a t * 'a t -> 'a t
 
 `contract {axesA, axesB} (a, b)` contracts sparse `a` along `axesA` with sparse `b` along `axesB`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -564,7 +564,7 @@ val contractDense : {axesA : int list, axesB : int list} -> 'a t * 'a Tensor.t -
 
 `contractDense {axesA, axesB} (a, b)` contracts sparse `a` along `axesA` with dense `b` along `axesB`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).
 
 | Field | Type | Description |
 | --- | --- | --- |

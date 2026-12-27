@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure S = SparseStorage
   structure ST = SparseTensor
 
@@ -22,14 +23,14 @@ struct
 
   (* ---- Streaming Line Reader via PullBuf ---- *)
 
-  fun sourceToPullBuf (lim : E.limits) (src : ByteSource.source) : PullBuf.t =
+  fun sourceToPullBuf (lim : L.t) (src : ByteSource.source) : PullBuf.t =
     let
       val total = ByteSource.size src
       val () =
         if IntInf.> (total, #maxFormatBytes lim) then
-          E.fail E.LimitExceeded
+          E.fail (E.LimitExceeded,
             ("TNS source size " ^ IntInf.toString total
-             ^ " exceeds maxFormatBytes " ^ IntInf.toString (#maxFormatBytes lim))
+             ^ " exceeds maxFormatBytes " ^ IntInf.toString (#maxFormatBytes lim)))
         else ()
       val pos = ref (IntInf.fromInt 0)
       val chunkSz = 16384
@@ -57,7 +58,7 @@ struct
       PullBuf.fromChunks {nextChunk = nextChunk, maxBytes = SOME (#maxFormatBytes lim)}
     end
 
-  fun streamLines (lim : E.limits)
+  fun streamLines (lim : L.t)
                   (src : ByteSource.source)
                   (onLine : Word8Vector.vector * int * int -> unit) : unit =
     let
@@ -75,8 +76,8 @@ struct
           val nextLen = !carryLen + slLen
         in
           if nextLen > lineLimit then
-            E.fail E.LimitExceeded
-              ("TNS line length exceeds bounded line buffer limit " ^ Int.toString lineLimit)
+            E.fail (E.LimitExceeded,
+              ("TNS line length exceeds bounded line buffer limit " ^ Int.toString lineLimit))
           else
             (carry := sl :: !carry;
              carryLen := nextLen)
@@ -90,8 +91,8 @@ struct
             val tailLen = e - s
             val () =
               if !carryLen + tailLen > lineLimit then
-                E.fail E.LimitExceeded
-                  ("TNS line length exceeds bounded line buffer limit " ^ Int.toString lineLimit)
+                E.fail (E.LimitExceeded,
+                  ("TNS line length exceeds bounded line buffer limit " ^ Int.toString lineLimit))
               else ()
             val tail =
               if tailLen = 0 then Word8Vector.fromList []
@@ -108,8 +109,8 @@ struct
           val chunk =
             PullBuf.takeUpTo (pb, 16384)
             handle PullBuf.StreamLimitExceeded {limit} =>
-              E.fail E.LimitExceeded
-                ("TNS stream exceeded maxFormatBytes " ^ IntInf.toString limit)
+              E.fail (E.LimitExceeded,
+                ("TNS stream exceeded maxFormatBytes " ^ IntInf.toString limit))
           val clen = Word8Vector.length chunk
         in
           if clen = 0 then
@@ -182,8 +183,8 @@ struct
   fun sliceStr (buf : Word8Vector.vector, s : int, e : int) : string =
     Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (buf, s, SOME (e - s))))
 
-  fun parsePositiveCoord (lim : E.limits) (shapeBoundOpt : int option) (buf : Word8Vector.vector, s : int, e : int) : int =
-    if s >= e then E.fail E.InvalidFormat "empty TNS coordinate token"
+  fun parsePositiveCoord (lim : L.t) (shapeBoundOpt : int option) (buf : Word8Vector.vector, s : int, e : int) : int =
+    if s >= e then E.fail (E.InvalidFormat, "empty TNS coordinate token")
     else
       let
         val maxDimInf = IntInf.fromInt (#maxDim lim)
@@ -193,7 +194,7 @@ struct
           else s
         val () =
           if start >= e then
-            E.fail E.InvalidFormat ("invalid TNS coordinate: '" ^ sliceStr (buf, s, e) ^ "'")
+            E.fail (E.InvalidFormat, ("invalid TNS coordinate: '" ^ sliceStr (buf, s, e) ^ "'"))
           else ()
         fun scan (i : int, acc : IntInf.int) : IntInf.int =
           if i >= e then acc
@@ -206,22 +207,22 @@ struct
                   val acc' = IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), IntInf.fromInt (b - 48))
                 in
                   if not negSign andalso IntInf.> (acc', maxDimInf) then
-                    E.fail E.LimitExceeded
-                      ("TNS 1-based coordinate exceeds maxDim " ^ Int.toString (#maxDim lim))
+                    E.fail (E.LimitExceeded,
+                      ("TNS 1-based coordinate exceeds maxDim " ^ Int.toString (#maxDim lim)))
                   else scan (i + 1, acc')
                 end
               else
-                E.fail E.InvalidFormat ("invalid TNS coordinate: '" ^ sliceStr (buf, s, e) ^ "'")
+                E.fail (E.InvalidFormat, ("invalid TNS coordinate: '" ^ sliceStr (buf, s, e) ^ "'"))
             end
         val raw = scan (start, IntInf.fromInt 0)
         val idx1 = if negSign then IntInf.~ raw else raw
       in
         if IntInf.<= (idx1, IntInf.fromInt 0) then
-          E.fail E.IndexOutOfBounds
-            ("TNS 1-based coordinate must be >= 1, got " ^ IntInf.toString idx1)
+          E.fail (E.IndexOutOfBounds,
+            ("TNS 1-based coordinate must be >= 1, got " ^ IntInf.toString idx1))
         else if IntInf.> (idx1, maxDimInf) orelse IntInf.> (idx1, S.maxIntInf) then
-          E.fail E.LimitExceeded
-            ("TNS coordinate " ^ IntInf.toString idx1 ^ " exceeds maxDim " ^ Int.toString (#maxDim lim))
+          E.fail (E.LimitExceeded,
+            ("TNS coordinate " ^ IntInf.toString idx1 ^ " exceeds maxDim " ^ Int.toString (#maxDim lim)))
         else
           let
             val idxInt = IntInf.toInt idx1
@@ -229,9 +230,9 @@ struct
             case shapeBoundOpt of
               SOME bound =>
                 if idxInt > bound then
-                  E.fail E.IndexOutOfBounds
+                  E.fail (E.IndexOutOfBounds,
                     ("TNS 1-based coordinate " ^ Int.toString idxInt
-                     ^ " exceeds shape bound " ^ Int.toString bound)
+                     ^ " exceeds shape bound " ^ Int.toString bound))
                 else idxInt
             | NONE => idxInt
           end
@@ -249,26 +250,26 @@ struct
   fun parseRealStr (tok : string) : real =
     let
       val n = String.size tok
-      val () = if n = 0 then E.fail E.InvalidFormat "empty TNS value token" else ()
+      val () = if n = 0 then E.fail (E.InvalidFormat, "empty TNS value token") else ()
       val sNorm =
         if String.sub (tok, 0) = #"+" then String.extract (tok, 1, NONE)
         else tok
     in
       if isNonFiniteToken tok then
-        E.fail E.NonFiniteInput ("non-finite value in TNS input: '" ^ tok ^ "'")
+        E.fail (E.NonFiniteInput, ("non-finite value in TNS input: '" ^ tok ^ "'"))
       else
         case Real.fromString sNorm of
           SOME r =>
             if Real.isFinite r then r
-            else E.fail E.NonFiniteInput ("non-finite value in TNS input: '" ^ tok ^ "'")
+            else E.fail (E.NonFiniteInput, ("non-finite value in TNS input: '" ^ tok ^ "'"))
         | NONE =>
-            E.fail E.InvalidFormat ("invalid real token in TNS input: '" ^ tok ^ "'")
+            E.fail (E.InvalidFormat, ("invalid real token in TNS input: '" ^ tok ^ "'"))
     end
 
   fun parseIntInfStr (tok : string) : IntInf.int =
     let
       val n = String.size tok
-      val () = if n = 0 then E.fail E.InvalidFormat "empty TNS integer token" else ()
+      val () = if n = 0 then E.fail (E.InvalidFormat, "empty TNS integer token") else ()
       val s0 =
         if String.sub (tok, 0) = #"+" then String.extract (tok, 1, NONE)
         else tok
@@ -277,14 +278,14 @@ struct
       case IntInf.scan StringCvt.DEC Substring.getc (Substring.full sNorm) of
         SOME (v, rem) =>
           if Substring.isEmpty rem then v
-          else E.fail E.InvalidFormat ("invalid integer token in TNS input: '" ^ tok ^ "'")
-      | NONE => E.fail E.InvalidFormat ("invalid integer token in TNS input: '" ^ tok ^ "'")
+          else E.fail (E.InvalidFormat, ("invalid integer token in TNS input: '" ^ tok ^ "'"))
+      | NONE => E.fail (E.InvalidFormat, ("invalid integer token in TNS input: '" ^ tok ^ "'"))
     end
 
   fun parseComplexStr (tok : string) : D.complex128 =
     let
       val n = String.size tok
-      val () = if n = 0 then E.fail E.InvalidFormat "empty TNS complex token" else ()
+      val () = if n = 0 then E.fail (E.InvalidFormat, "empty TNS complex token") else ()
     in
       if String.sub (tok, 0) = #"(" andalso String.sub (tok, n - 1) = #")" then
         let
@@ -292,7 +293,7 @@ struct
         in
           case String.fields (fn c => c = #",") inner of
             [reStr, imStr] => {re = parseRealStr reStr, im = parseRealStr imStr}
-          | _ => E.fail E.InvalidFormat ("invalid complex token in TNS input: '" ^ tok ^ "'")
+          | _ => E.fail (E.InvalidFormat, ("invalid complex token in TNS input: '" ^ tok ^ "'"))
         end
       else
         let
@@ -351,10 +352,10 @@ struct
           val q = parseIntInfStr denStr
         in
           if q = IntInf.fromInt 0 then
-            E.fail E.InvalidFormat ("zero denominator in rational token: '" ^ tok ^ "'")
+            E.fail (E.InvalidFormat, ("zero denominator in rational token: '" ^ tok ^ "'"))
           else Rational.make (p, q)
         end
-    | _ => E.fail E.InvalidFormat ("invalid rational token in TNS input: '" ^ tok ^ "'")
+    | _ => E.fail (E.InvalidFormat, ("invalid rational token in TNS input: '" ^ tok ^ "'"))
 
   fun parseBoolStr (tok : string) : bool =
     let
@@ -362,7 +363,7 @@ struct
     in
       if lower = "1" orelse lower = "true" orelse lower = "t" then true
       else if lower = "0" orelse lower = "false" orelse lower = "f" then false
-      else E.fail E.InvalidFormat ("invalid boolean token in TNS input: '" ^ tok ^ "'")
+      else E.fail (E.InvalidFormat, ("invalid boolean token in TNS input: '" ^ tok ^ "'"))
     end
 
   fun makeScalarParser (dt : 'a D.dtype) : string -> 'a =
@@ -378,7 +379,7 @@ struct
             val r32 = Real32.fromLarge IEEEReal.TO_NEAREST r
           in
             if not (Real.isFinite (Real32.toLarge r32)) then
-              E.fail E.NonFiniteInput ("value overflows float32 to Inf in TNS input: '" ^ tok ^ "'")
+              E.fail (E.NonFiniteInput, ("value overflows float32 to Inf in TNS input: '" ^ tok ^ "'"))
             else
               T.item (DT.unpackExn dt (DT.F32 (T.scalar D.f32 r32)))
           end)
@@ -389,7 +390,7 @@ struct
             val h = D.Float16.fromReal r
           in
             if not (D.Float16.isFinite h) then
-              E.fail E.NonFiniteInput ("value overflows float16 to Inf in TNS input: '" ^ tok ^ "'")
+              E.fail (E.NonFiniteInput, ("value overflows float16 to Inf in TNS input: '" ^ tok ^ "'"))
             else
               T.item (DT.unpackExn dt (DT.F16 (T.scalar D.f16 h)))
           end)
@@ -400,7 +401,7 @@ struct
             val b = D.BFloat16.fromReal r
           in
             if not (D.BFloat16.isFinite b) then
-              E.fail E.NonFiniteInput ("value overflows bfloat16 to Inf in TNS input: '" ^ tok ^ "'")
+              E.fail (E.NonFiniteInput, ("value overflows bfloat16 to Inf in TNS input: '" ^ tok ^ "'"))
             else
               T.item (DT.unpackExn dt (DT.BF16 (T.scalar D.bf16 b)))
           end)
@@ -415,7 +416,7 @@ struct
           in
             if not (Real.isFinite (Real32.toLarge re32))
                orelse not (Real.isFinite (Real32.toLarge im32)) then
-              E.fail E.NonFiniteInput ("complex value overflows complex64 in TNS input: '" ^ tok ^ "'")
+              E.fail (E.NonFiniteInput, ("complex value overflows complex64 in TNS input: '" ^ tok ^ "'"))
             else
               T.item (DT.unpackExn dt (DT.C64 (T.scalar D.c64 {re = re32, im = im32})))
           end)
@@ -440,16 +441,16 @@ struct
               val casted =
                 T.cast dt tInf
                 handle Overflow =>
-                  E.fail E.InvalidFormat ("integer out of range for " ^ D.name dt ^ ": '" ^ tok ^ "'")
+                  E.fail (E.InvalidFormat, ("integer out of range for " ^ D.name dt ^ ": '" ^ tok ^ "'"))
             in
               T.item casted
             end)
         else
-          E.fail E.InvalidDtype ("SparseTns does not support parsing dtype " ^ D.name dt)
+          E.fail (E.InvalidDtype, ("SparseTns does not support parsing dtype " ^ D.name dt))
 
   (* ---- Public `inspectSource` ---- *)
 
-  fun inspectSource (lim : E.limits) (src : ByteSource.source) : header =
+  fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
       val rankRef = ref (~1 : int)
       val maxDimsRef = ref (Array.array (0, 0))
@@ -463,30 +464,30 @@ struct
               val nToks = List.length toks
               val () =
                 if nToks < 2 then
-                  E.fail E.InvalidFormat
-                    "TNS data line must contain at least 1 coordinate and 1 value"
+                  E.fail (E.InvalidFormat,
+                    "TNS data line must contain at least 1 coordinate and 1 value")
                 else ()
               val lineRank = nToks - 1
               val () =
                 if lineRank > #maxTensorRank lim then
-                  E.fail E.LimitExceeded
+                  E.fail (E.LimitExceeded,
                     ("TNS rank " ^ Int.toString lineRank ^ " exceeds maxTensorRank "
-                     ^ Int.toString (#maxTensorRank lim))
+                     ^ Int.toString (#maxTensorRank lim)))
                 else ()
               val () =
                 if !rankRef < 0 then
                   (rankRef := lineRank;
                    maxDimsRef := Array.array (lineRank, 0))
                 else if !rankRef <> lineRank then
-                  E.fail E.InvalidFormat
+                  E.fail (E.InvalidFormat,
                     ("TNS inconsistent rank on line: expected " ^ Int.toString (!rankRef)
-                     ^ ", got " ^ Int.toString lineRank)
+                     ^ ", got " ^ Int.toString lineRank))
                 else ()
               val nextNnz = !nnzRef + 1
               val () =
                 if nextNnz > #maxNnz lim then
-                  E.fail E.LimitExceeded
-                    ("TNS entry count exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+                  E.fail (E.LimitExceeded,
+                    ("TNS entry count exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
                 else ()
               val maxArr = !maxDimsRef
               fun parseCoords (_, []) = ()
@@ -521,7 +522,7 @@ struct
       val nextCap = Int.min (maxCap, Int.max (64, Array.length arr * 2))
       val () =
         if nextCap <= curLen then
-          E.fail E.LimitExceeded ("TNS entry count exceeds maxNnz " ^ Int.toString maxCap)
+          E.fail (E.LimitExceeded, ("TNS entry count exceeds maxNnz " ^ Int.toString maxCap))
         else ()
       val next = Array.array (nextCap, 0)
       fun cp i = if i >= curLen then () else (Array.update (next, i, Array.sub (arr, i)); cp (i + 1))
@@ -550,7 +551,7 @@ struct
       next
     end
 
-  fun readSource (lim : E.limits)
+  fun readSource (lim : L.t)
                  (dt : 'a D.dtype)
                  {shape = shapeOpt : int list option}
                  (src : ByteSource.source) : 'a ST.t =
@@ -563,17 +564,17 @@ struct
               val r = List.length sh
               val () =
                 if r > #maxTensorRank lim then
-                  E.fail E.LimitExceeded
+                  E.fail (E.LimitExceeded,
                     ("TNS shape rank " ^ Int.toString r ^ " exceeds maxTensorRank "
-                     ^ Int.toString (#maxTensorRank lim))
+                     ^ Int.toString (#maxTensorRank lim)))
                 else ()
               fun chk (ax, []) = ()
                 | chk (ax, d :: rest) =
                     (if d < 0 then
-                       E.fail E.DimensionMismatch ("TNS negative shape extent at axis " ^ Int.toString ax)
+                       E.fail (E.DimensionMismatch, ("TNS negative shape extent at axis " ^ Int.toString ax))
                      else if d > #maxDim lim then
-                       E.fail E.LimitExceeded
-                         ("TNS shape extent " ^ Int.toString d ^ " exceeds maxDim " ^ Int.toString (#maxDim lim))
+                       E.fail (E.LimitExceeded,
+                         ("TNS shape extent " ^ Int.toString d ^ " exceeds maxDim " ^ Int.toString (#maxDim lim)))
                      else ();
                      chk (ax + 1, rest))
             in
@@ -633,37 +634,37 @@ struct
               val nToks = List.length toks
               val () =
                 if nToks < 2 then
-                  E.fail E.InvalidFormat
-                    "TNS data line must contain at least 1 coordinate and 1 value"
+                  E.fail (E.InvalidFormat,
+                    "TNS data line must contain at least 1 coordinate and 1 value")
                 else ()
               val lineRank = nToks - 1
               val () =
                 if lineRank > #maxTensorRank lim then
-                  E.fail E.LimitExceeded
+                  E.fail (E.LimitExceeded,
                     ("TNS rank " ^ Int.toString lineRank ^ " exceeds maxTensorRank "
-                     ^ Int.toString (#maxTensorRank lim))
+                     ^ Int.toString (#maxTensorRank lim)))
                 else ()
               val () =
                 if !rankRef < 0 then
                   (case expectedRankOpt of
                      SOME er =>
                        if lineRank <> er then
-                         E.fail E.DimensionMismatch
+                         E.fail (E.DimensionMismatch,
                            ("TNS file rank " ^ Int.toString lineRank
-                            ^ " does not match expected shape rank " ^ Int.toString er)
+                            ^ " does not match expected shape rank " ^ Int.toString er))
                        else ()
                    | NONE => ();
                    initBuffers lineRank)
                 else if !rankRef <> lineRank then
-                  E.fail E.InvalidFormat
+                  E.fail (E.InvalidFormat,
                     ("TNS inconsistent rank on line: expected " ^ Int.toString (!rankRef)
-                     ^ ", got " ^ Int.toString lineRank)
+                     ^ ", got " ^ Int.toString lineRank))
                 else ()
               val k = !nnzRef
               val () =
                 if k + 1 > maxNnzLim then
-                  E.fail E.LimitExceeded
-                    ("TNS entry count exceeds maxNnz " ^ Int.toString maxNnzLim)
+                  E.fail (E.LimitExceeded,
+                    ("TNS entry count exceeds maxNnz " ^ Int.toString maxNnzLim))
                 else ()
               val () = ensureCap (k + 1)
               val coordArrs = !coordArrsRef
@@ -740,7 +741,7 @@ struct
         end
     end
 
-  fun readFile (lim : E.limits)
+  fun readFile (lim : L.t)
                (dt : 'a D.dtype)
                (opts : {shape : int list option})
                (path : string) : 'a ST.t =
@@ -755,14 +756,14 @@ struct
 
   fun fmtReal (x : real) : string =
     if not (Real.isFinite x) then
-      E.fail E.NonFiniteInput "cannot write non-finite real value in TNS output"
+      E.fail (E.NonFiniteInput, "cannot write non-finite real value in TNS output")
     else if Real.== (x, 0.0) then "0"
     else
       String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 17)) x)
 
   fun fmtComplex ({re, im} : D.complex128) : string =
     if not (Real.isFinite re) orelse not (Real.isFinite im) then
-      E.fail E.NonFiniteInput "cannot write non-finite complex value in TNS output"
+      E.fail (E.NonFiniteInput, "cannot write non-finite complex value in TNS output")
     else if Real.== (im, 0.0) then fmtReal re
     else if im < 0.0 then fmtReal re ^ "-" ^ fmtReal (~im) ^ "j"
     else fmtReal re ^ "+" ^ fmtReal im ^ "j"
@@ -773,34 +774,34 @@ struct
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
             DT.F64 tf => fmtReal (T.item tf)
-          | _ => E.fail E.InvalidDtype "internal F64 mismatch")
+          | _ => E.fail (E.InvalidDtype, "internal F64 mismatch"))
     | D.F32 =>
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
             DT.F32 tf => fmtReal (Real32.toLarge (T.item tf))
-          | _ => E.fail E.InvalidDtype "internal F32 mismatch")
+          | _ => E.fail (E.InvalidDtype, "internal F32 mismatch"))
     | D.F16 =>
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
             DT.F16 tf => fmtReal (D.Float16.toReal (T.item tf))
-          | _ => E.fail E.InvalidDtype "internal F16 mismatch")
+          | _ => E.fail (E.InvalidDtype, "internal F16 mismatch"))
     | D.BF16 =>
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
             DT.BF16 tf => fmtReal (D.BFloat16.toReal (T.item tf))
-          | _ => E.fail E.InvalidDtype "internal BF16 mismatch")
+          | _ => E.fail (E.InvalidDtype, "internal BF16 mismatch"))
     | D.C128 =>
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
             DT.C128 tc => fmtComplex (T.item tc)
-          | _ => E.fail E.InvalidDtype "internal C128 mismatch")
+          | _ => E.fail (E.InvalidDtype, "internal C128 mismatch"))
     | D.C64 =>
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
             DT.C64 tc =>
               let val {re, im} = T.item tc
               in fmtComplex {re = Real32.toLarge re, im = Real32.toLarge im} end
-          | _ => E.fail E.InvalidDtype "internal C64 mismatch")
+          | _ => E.fail (E.InvalidDtype, "internal C64 mismatch"))
     | D.Bool =>
         (fn v =>
           case DT.pack (T.fromVector dt ([1], Vector.fromList [v])) of
@@ -816,7 +817,7 @@ struct
     in
       if r = 0 then
         if n = 0 then ()
-        else E.fail E.InvalidFormat "FROSTT .tns format requires rank >= 1 for non-empty tensors"
+        else E.fail (E.InvalidFormat, "FROSTT .tns format requires rank >= 1 for non-empty tensors")
       else if n = 0 then ()
       else
         let

@@ -1,0 +1,26 @@
+- = = - marked: :reload! comes back here
+- loaded lib/unicode, lib/random, lib/digest, lib/checksum, lib/collections, lib/rational, lib/math/algebra, lib/math/float, lib/stats/core, lib/binary, lib/pretty, lib/pretty/repl, lib/tensor, lib/io, lib/calendar, lib/finance
+- already loaded finance
+- val d0 = ? : CivilDate.t
+- val ccy = USD : Money.currency
+- val bag = MoneyBag(50.00 EUR, 100.00 USD) : Money.bag
+- val yc = YieldCurve "USD-OIS": USD · asOf=2026-01-05 · LogLinearDiscount · 1 pillar(s)
+           2027-01-05 (t=1.000y): df=0.9608, z=4.0000% : YieldCurve.t
+- val cc = CreditCurve "ACME": USD · asOf=2026-01-05 · R=0.40 · 1 knot(s)
+           2027-01-05: hazard=200.0000 bps : CreditCurve.t
+- val vs = VolSurface "SPX": LognormalBlack · asOf=2026-01-05 : VolSurface.t
+- val mkt = Market(asOf=2026-01-05 · 3 risk factor(s) · fp=2be40f2427d3)
+            RATE:USD-OIS:ALL
+            VOL:SPX:ALL:ALL
+            CR:ACME:ALL : Market.t
+- val inst = Cash(250.0000 USD, settle=2026-01-05) : Instrument.t
+- val it = () : unit
+- val it = YieldCurve "USD-OIS": USD | asOf=2026-01-05 | LogLinearDiscount | 1 pillar(s)
+  : YieldCurve.t
+- val it = Cash(250.00 USD, settle=2026-01-05) : Instrument.t
+- val it = () : unit
+- val it = YieldCurve "USD-OIS": USD · asOf=2026-01-05 · LogLinearDiscount · 1 pillar(s)
+           2027-01-05 (t=1.000y): df=0.9608, z=4.0000% : YieldCurve.t
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Money.usd
+- 

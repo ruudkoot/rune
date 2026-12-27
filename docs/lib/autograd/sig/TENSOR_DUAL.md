@@ -1,6 +1,6 @@
 # signature TENSOR_DUAL
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_DUAL**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_DUAL**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure TensorDual :> TENSOR_DUAL
 Forward-mode dual tensors pairing primal and tangent `'a Tensor.t` values
 for exact Jacobian-vector products ([`jvp`](#val-jvp)) and forward-mode Jacobians ([`jacfwd`](#val-jacfwd)).
 
-External equivalents: JAX jax.jvp / jax.jacfwd / custom\_jvp,
-PyTorch torch.func.jvp / torch.func.jacfwd.
+**Equivalents** JAX `jax.jvp` / `jax.jacfwd` / `custom_jvp`,
+PyTorch `torch.func.jvp` / `torch.func.jacfwd`.
 
 ## Contents
 

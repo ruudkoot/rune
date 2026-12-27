@@ -307,13 +307,13 @@ struct
 
       (* lllBall on scrambled real matrix and near-rational matrix *)
       val bBall = realBallMatFromIntMat (128, bSkew)
-      val uBall = Lattice.lllBall {prec = 128, delta = delta99} bBall
+      val uBall = Lattice.lllBall 128 {delta = delta99} bBall
       val rBall = IntMat.mul (bSkew, uBall)
       val bTransRat = ratMatFromList
         [[R.one, R.zero, q (314159, 100000)],
          [R.zero, R.one, q (271828, 100000)],
          [R.zero, R.zero, q (1, 10000)]]
-      val uBall2 = Lattice.lllBall {prec = 128, delta = delta99} (realBallMatFromRatMat (128, bTransRat))
+      val uBall2 = Lattice.lllBall 128 {delta = delta99} (realBallMatFromRatMat (128, bTransRat))
     in
       (* Full rank lll *)
       Expect.eq IntInf.toString ("lll-unimod-34", z 1, fn () => IntInf.abs (IntMat.det u34));
@@ -493,8 +493,8 @@ struct
       val atan15 = RB.fromRational prec (atanInv (5, 70))
       val atan1239 = RB.fromRational prec (atanInv (239, 25))
       val machinVec = Vector.fromList [CB.fromRealBall atan15, CB.fromRealBall atan1239, CB.fromRealBall pi4]
-      val relMachin = Lattice.linDep {prec = prec, bitDrop = NONE} machinVec
-      val relMachinBD = Lattice.linDep {prec = prec, bitDrop = SOME 16} machinVec
+      val relMachin = Lattice.linDep prec {bitDrop = NONE} machinVec
+      val relMachinBD = Lattice.linDep prec {bitDrop = SOME 16} machinVec
       val expectedPos = infVecFromList [4, ~1, ~1]
       val expectedNeg = infVecFromList [~4, 1, 1]
 
@@ -503,25 +503,25 @@ struct
       val ln32 = RB.fromRational prec (logFrac (1, 5, 70))
       val ln43 = RB.fromRational prec (logFrac (1, 7, 60))
       val lnVec = Vector.fromList [CB.fromRealBall ln2, CB.fromRealBall ln32, CB.fromRealBall ln43]
-      val relLn = Lattice.linDep {prec = prec, bitDrop = NONE} lnVec
+      val relLn = Lattice.linDep prec {bitDrop = NONE} lnVec
 
       (* algDep: sqrt(2) -> x^2 - 2 *)
       val sqrt2Rat = ratSqrt (2, q (3, 2), 9)
       val sqrt2 = RB.fromRational prec sqrt2Rat
-      val pSqrt2 = Lattice.algDep {prec = prec, degree = 4, bitDrop = NONE} (CB.fromRealBall sqrt2)
+      val pSqrt2 = Lattice.algDep prec {degree = 4, bitDrop = NONE} (CB.fromRealBall sqrt2)
       val expSqrt2A = IntPoly.fromCoeffs (infVecFromList [~2, 0, 1])
       val expSqrt2B = IntPoly.fromCoeffs (infVecFromList [2, 0, ~1])
 
       (* algDep: sqrt(2) + sqrt(3) -> x^4 - 10x^2 + 1 *)
       val sqrt3Rat = ratSqrt (3, q (7, 4), 9)
       val alpha = RB.fromRational prec (R.+ (sqrt2Rat, sqrt3Rat))
-      val pAlpha = Lattice.algDep {prec = prec, degree = 6, bitDrop = NONE} (CB.fromRealBall alpha)
+      val pAlpha = Lattice.algDep prec {degree = 6, bitDrop = NONE} (CB.fromRealBall alpha)
       val expAlphaA = IntPoly.fromCoeffs (infVecFromList [1, 0, ~10, 0, 1])
       val expAlphaB = IntPoly.fromCoeffs (infVecFromList [~1, 0, 10, 0, ~1])
 
       (* algDep complex: 1 + i -> x^2 - 2x + 2 *)
       val onePlusI = cball (200, RB.one, RB.one)
-      val pComplex = Lattice.algDep {prec = 200, degree = 4, bitDrop = NONE} onePlusI
+      val pComplex = Lattice.algDep 200 {degree = 4, bitDrop = NONE} onePlusI
       val expCplxA = IntPoly.fromCoeffs (infVecFromList [2, ~2, 1])
       val expCplxB = IntPoly.fromCoeffs (infVecFromList [~2, 2, ~1])
       fun isIntSquare (n : IntInf.int) : bool =
@@ -895,7 +895,7 @@ struct
       Expect.that ("sign-zero", QuadForm.sign degZero = (0, 0))
     end
 
-  (* ---- 6. QuadForm: cholesky, jacobi, matQr, matHouseholder, matEigen, normL2, normLp ---- *)
+  (* ---- 6. BallLinAlg: cholesky, jacobi, matQr, matHouseholder, matEigen, normL2, normLp ---- *)
   fun testQuadFormNumerical () =
     let
       val prec = 128
@@ -904,7 +904,7 @@ struct
       val negDef = realBallMatFromIntMat (prec, intMatFromList [[~2, 0], [0, ~3]])
 
       val trid = realBallMatFromIntMat (prec, intMatFromList [[2, 1, 0], [1, 2, 1], [0, 1, 2]])
-      val {values = jVals, vectors = jVecs} = QuadForm.jacobi prec trid
+      val {values = jVals, vectors = jVecs} = BallLinAlg.jacobi prec trid
       val jVtV = BallLinAlg.realMul prec (BallLinAlg.realTranspose jVecs, jVecs)
       val jVtGV = BallLinAlg.realMul prec (BallLinAlg.realTranspose jVecs, BallLinAlg.realMul prec (trid, jVecs))
 
@@ -913,24 +913,24 @@ struct
         [Vector.fromList [cball (prec, RB.fromInt 1, RB.fromInt 1), cball (prec, RB.fromInt 2, RB.fromInt ~1)],
          Vector.fromList [cball (prec, RB.fromInt 0, RB.fromInt 2), cball (prec, RB.fromInt 1, RB.fromInt 3)],
          Vector.fromList [cball (prec, RB.fromInt ~1, RB.fromInt 0), cball (prec, RB.fromInt 0, RB.fromInt 1)]])
-      val {q = qMat, r = rMat} = QuadForm.matQr prec cMat
+      val {q = qMat, r = rMat} = BallLinAlg.matQr prec cMat
       val qhQ = BallLinAlg.complexMul prec (BallLinAlg.complexConjTranspose qMat, qMat)
       val qrProd = BallLinAlg.complexMul prec (qMat, rMat)
-      val hhTest = QuadForm.matHouseholder prec (qMat, cMat)
+      val hhTest = BallLinAlg.matHouseholder prec (qMat, cMat)
 
       (* matEigen on 3x3 matrix with known eigenvalues 1, 2+i, 3-2i *)
       val eigMat = BallLinAlg.complexFromRows (Vector.fromList
         [Vector.fromList [CB.fromInt 1, cball (prec, RB.fromInt 1, RB.fromInt 0), CB.fromInt 0],
          Vector.fromList [CB.fromInt 0, cball (prec, RB.fromInt 2, RB.fromInt 1), CB.fromInt 1],
          Vector.fromList [CB.fromInt 0, CB.fromInt 0, cball (prec, RB.fromInt 3, RB.fromInt ~2)]])
-      val {values = eVals, vectors = eVecs} = QuadForm.matEigen prec eigMat
+      val {values = eVals, vectors = eVecs} = BallLinAlg.matEigen prec eigMat
 
       (* normL2 and normLp *)
       val vNorm = Vector.fromList [cball (prec, RB.fromInt 3, RB.fromInt 4), cball (prec, RB.fromInt 12, RB.zero)]
-      val nL2 = QuadForm.normL2 prec vNorm
-      val nL1 = QuadForm.normLp prec (vNorm, SOME RB.one)
-      val nLp2 = QuadForm.normLp prec (vNorm, SOME (RB.fromInt 2))
-      val nLinf = QuadForm.normLp prec (vNorm, NONE)
+      val nL2 = BallLinAlg.normL2 prec vNorm
+      val nL1 = BallLinAlg.normLp prec (vNorm, SOME RB.one)
+      val nLp2 = BallLinAlg.normLp prec (vNorm, SOME (RB.fromInt 2))
+      val nLinf = BallLinAlg.normLp prec (vNorm, NONE)
 
       (* Huge/tiny scale overflow/underflow safety *)
       val pow2_1000 = IntInf.pow (z 2, 1000)
@@ -938,12 +938,12 @@ struct
       val smallScale = RB.fromRational prec (R.make (z 1, pow2_1000))
       val vBig = Vector.map (fn c => CB.mul prec (c, CB.fromRealBall bigScale)) vNorm
       val vSmall = Vector.map (fn c => CB.mul prec (c, CB.fromRealBall smallScale)) vNorm
-      val nBig1 = QuadForm.normLp prec (vBig, SOME RB.one)
-      val nSmall1 = QuadForm.normLp prec (vSmall, SOME RB.one)
-      val nBig2 = QuadForm.normLp prec (vBig, SOME (RB.fromInt 2))
-      val nSmall2 = QuadForm.normLp prec (vSmall, SOME (RB.fromInt 2))
-      val nBigInf = QuadForm.normLp prec (vBig, NONE)
-      val nSmallInf = QuadForm.normLp prec (vSmall, NONE)
+      val nBig1 = BallLinAlg.normLp prec (vBig, SOME RB.one)
+      val nSmall1 = BallLinAlg.normLp prec (vSmall, SOME RB.one)
+      val nBig2 = BallLinAlg.normLp prec (vBig, SOME (RB.fromInt 2))
+      val nSmall2 = BallLinAlg.normLp prec (vSmall, SOME (RB.fromInt 2))
+      val nBigInf = BallLinAlg.normLp prec (vBig, NONE)
+      val nSmallInf = BallLinAlg.normLp prec (vSmall, NONE)
 
       fun ballMatEnclosesEq (a : BallLinAlg.real_mat, b : BallLinAlg.real_mat) : bool =
         let
@@ -976,7 +976,7 @@ struct
         end
     in
       (* cholesky *)
-      (case QuadForm.cholesky prec pd of
+      (case BallLinAlg.cholesky prec pd of
          NONE => Expect.fail "cholesky-pd"
        | SOME r =>
            let val rtr = BallLinAlg.realMul prec (BallLinAlg.realTranspose r, r)
@@ -987,8 +987,8 @@ struct
                rbContainsZero (BallLinAlg.realSub (r, 2, 1)));
              Expect.that ("cholesky-R^T*R=G", ballMatEnclosesEq (rtr, pd))
            end);
-      Expect.that ("cholesky-indef-NONE", not (Option.isSome (QuadForm.cholesky prec indef)));
-      Expect.that ("cholesky-negdef-NONE", not (Option.isSome (QuadForm.cholesky prec negDef)));
+      Expect.that ("cholesky-indef-NONE", not (Option.isSome (BallLinAlg.cholesky prec indef)));
+      Expect.that ("cholesky-negdef-NONE", not (Option.isSome (BallLinAlg.cholesky prec negDef)));
 
       (* jacobi *)
       Expect.that ("jacobi-V^T*V=I", ballMatEnclosesEq (jVtV, realBallMatFromIntMat (prec, IntMat.identity 3)));
@@ -1238,7 +1238,7 @@ struct
       expectMathError ("err-param-noniso", MathError.Domain,
         fn () => QuadForm.param (IntMat.identity 3, infVecFromList [1, 0, 0], false));
       expectMathError ("err-normLp-p0", MathError.Domain,
-        fn () => QuadForm.normLp 128 (Vector.fromList [CB.one], SOME RB.zero))
+        fn () => BallLinAlg.normLp 128 (Vector.fromList [CB.one], SOME RB.zero))
     end
 
   val tests =

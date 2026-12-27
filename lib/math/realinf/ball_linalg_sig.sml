@@ -1,19 +1,19 @@
-(* Certified arbitrary-precision real and complex dense linear algebra, plus
-   arbitrary-precision LLL lattice reduction and PSLQ integer-relation finding.
+(* Certified arbitrary-precision real and complex dense linear algebra,
+   eigenvalues, Cholesky/Jacobi/QR decompositions, and vector norms.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics
+
+   Equivalents: FLINT `arb_mat_t`, `acb_mat_t`; PARI/GP `qfcholesky`, `qfjacobi`,
+   `matqr`, `mathouseholder`, `mateigen`, `norml2`, `normlp`. *)
 signature BALL_LINALG =
 sig
-  (* ---- Types and exceptions ---- *)
+  (* ---- Types and bounds ---- *)
 
   (* Certified dense matrix over `RealBall.t`. *)
   type real_mat
 
   (* Certified dense matrix over `ComplexBall.t`. *)
   type complex_mat
-
-  (* Raised on dimension mismatch, out-of-bounds indices, or `maxMatrixDim` budget exceeded. *)
-  exception LinAlgError of string
 
   (* Default maximum matrix dimension (`512`) to prevent quadratic/cubic DoS allocation. *)
   val maxMatrixDim : int
@@ -22,21 +22,21 @@ sig
 
   (* `realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.
 
-     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.
+     Raises: `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.
 
      Example: `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1` *)
   val realFromRows : RealBall.t vector vector -> real_mat
 
   (* `realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.
 
-     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.
+     Raises: `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.
 
      Example: `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1` *)
   val realFromLists : RealBall.t list list -> real_mat
 
   (* `realMat rows` constructs a real ball matrix from non-empty rectangular row lists (`realFromLists`).
 
-     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.
+     Raises: `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.
 
      Example: `realRows (realIdentity 3) = 3 andalso realCols (realIdentity 3) = 3` *)
   val realMat : RealBall.t list list -> real_mat
@@ -55,7 +55,7 @@ sig
 
   (* `realSub (a, r, c)` returns entry `(r, c)` of `a` (0-indexed).
 
-     Raises: `LinAlgError` if `(r, c)` is out of bounds. *)
+     Raises: `MathError.Error` with `Domain` if `(r, c)` is out of bounds. *)
   val realSub : real_mat * int * int -> RealBall.t
 
   (* `realToLists a` extracts the row-major entries of `a`. *)
@@ -119,7 +119,7 @@ sig
 
   (* `complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.
 
-     Raises: `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`. *)
+     Raises: `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`. *)
   val complexFromRows : ComplexBall.t vector vector -> complex_mat
 
   (* `complexFromLists rows` constructs a complex ball matrix from non-empty rectangular row lists. *)
@@ -203,13 +203,42 @@ sig
   (* `complexEigenvalues prec a` computes certified eigenvalue enclosures of square matrix `a`. *)
   val complexEigenvalues : int -> complex_mat -> ComplexBall.t list
 
-  (* ---- Arbitrary-precision lattice reduction and integer relations ---- *)
+  (* ---- Decompositions, eigensystems, and vector norms ---- *)
 
-  (* `lllReduce {prec, delta} basis` computes a certified unimodular `delta`-LLL reduced basis of integer rows.
+  (* `cholesky prec g` computes upper-triangular Cholesky factor `R` (`R^T * R = g`) of positive-definite `g`.
 
-     Raises: `LinAlgError` if `delta` is not in `(1/4, 1)` or `basis` is ragged. *)
-  val lllReduce : {prec : int, delta : Rational.t} -> IntInf.int list list -> IntInf.int list list
+     Equivalents: PARI/GP `qfcholesky`. *)
+  val cholesky : int -> real_mat -> real_mat option
 
-  (* `pslq {prec, maxSteps, maxCoeffBits} xs` searches for a nonzero integer vector `m` with `sum m_i x_i = 0`. *)
-  val pslq : {prec : int, maxSteps : int, maxCoeffBits : int} -> RealBall.t list -> IntInf.int list option
+  (* `jacobi prec g` computes certified eigenvalues and orthonormal eigenvectors of real symmetric `g`.
+
+     Raises: `MathError.Error` with `Domain` if `g` is not symmetric or `DimensionMismatch` if non-square.
+
+     Equivalents: PARI/GP `qfjacobi`. *)
+  val jacobi : int -> real_mat -> {values : RealBall.t vector, vectors : real_mat}
+
+  (* `matQr prec a` computes certified QR factorization `(Q, R)` of complex ball matrix `a`.
+
+     Equivalents: PARI/GP `matqr`. *)
+  val matQr : int -> complex_mat -> {q : complex_mat, r : complex_mat}
+
+  (* `matHouseholder prec (qFactor, rhs)` applies a Householder/unitary factor `qFactor` to `rhs` (`Q^H * rhs`).
+
+     Equivalents: PARI/GP `mathouseholder`. *)
+  val matHouseholder : int -> complex_mat * complex_mat -> complex_mat
+
+  (* `matEigen prec a` computes certified eigenvalues and eigenvectors of square complex matrix `a`.
+
+     Equivalents: PARI/GP `mateigen`. *)
+  val matEigen : int -> complex_mat -> {values : ComplexBall.t list, vectors : complex_mat}
+
+  (* `normL2 prec xs` computes the squared Euclidean norm `sum |x_i|^2` (matching PARI's `norml2`).
+
+     Equivalents: PARI/GP `norml2`. *)
+  val normL2 : int -> ComplexBall.t vector -> RealBall.t
+
+  (* `normLp prec (xs, pOpt)` computes the `L^p` norm (`L^oo` when `pOpt = NONE`).
+
+     Equivalents: PARI/GP `normlp`. *)
+  val normLp : int -> ComplexBall.t vector * RealBall.t option -> RealBall.t
 end

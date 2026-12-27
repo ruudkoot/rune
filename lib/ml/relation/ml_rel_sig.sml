@@ -2,11 +2,11 @@
    `lib/ml`: feature extraction, mixed-type `RelColumnTransformer`, and
    attaching model outputs back onto `Rel.t`.
 
-   External equivalents: Python `scikit-learn` (`ColumnTransformer` on
+   Equivalents: Python `scikit-learn` (`ColumnTransformer` on
    pandas.DataFrame), R `recipes` / `yardstick`, Julia MLJ.jl +
    DataFrames.jl.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_REL =
 sig
   (* ---- Feature & Supervised Dataset Extraction ---- *)

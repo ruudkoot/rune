@@ -11,12 +11,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CALENDAR_RECURRENCE`](sig/CALENDAR_RECURRENCE.md) | 12 | 12 | 100% | 6 | 6 |
 | [`CALENDAR_SERIES`](sig/CALENDAR_SERIES.md) | 14 | 14 | 100% | 10 | 10 |
 | [`CALENDAR_SYSTEM`](sig/CALENDAR_SYSTEM.md) | 25 | 25 | 100% | 17 | 17 |
+| [`CAL_ASTRO`](sig/CAL_ASTRO.md) | 30 | 30 | 100% | 23 | 23 |
 | [`CIVIL_DATE`](sig/CIVIL_DATE.md) | 57 | 57 | 100% | 45 | 45 |
 | [`DATE_RANGE`](sig/DATE_RANGE.md) | 47 | 47 | 100% | 40 | 40 |
 | [`DATE_TIME`](sig/DATE_TIME.md) | 57 | 57 | 100% | 48 | 48 |
 | [`TIME_OF_DAY`](sig/TIME_OF_DAY.md) | 32 | 32 | 100% | 21 | 21 |
 | [`TIME_ZONE`](sig/TIME_ZONE.md) | 30 | 30 | 100% | 20 | 20 |
-| **all** | 350 | 350 | 100% | 260 | 260 |
+| **all** | 380 | 380 | 100% | 283 | 283 |
 
 ## Members a signature describes
 
@@ -25,12 +26,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 350 members, of which 350 (100%) are described by a signature.
+11 structures have a page, with 380 members, of which 380 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 49 of them, in [`BUSINESS_CALENDAR`](sig/BUSINESS_CALENDAR.md) (3), [`CALENDAR_FORMAT`](sig/CALENDAR_FORMAT.md) (4), [`CALENDAR_RECURRENCE`](sig/CALENDAR_RECURRENCE.md) (2), [`CALENDAR_SERIES`](sig/CALENDAR_SERIES.md) (1), [`CALENDAR_SYSTEM`](sig/CALENDAR_SYSTEM.md) (3), [`CIVIL_DATE`](sig/CIVIL_DATE.md) (17), [`DATE_RANGE`](sig/DATE_RANGE.md) (4), [`DATE_TIME`](sig/DATE_TIME.md) (7), [`TIME_OF_DAY`](sig/TIME_OF_DAY.md) (6), [`TIME_ZONE`](sig/TIME_ZONE.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 50 of them, in [`BUSINESS_CALENDAR`](sig/BUSINESS_CALENDAR.md) (3), [`CALENDAR_FORMAT`](sig/CALENDAR_FORMAT.md) (4), [`CALENDAR_RECURRENCE`](sig/CALENDAR_RECURRENCE.md) (2), [`CALENDAR_SERIES`](sig/CALENDAR_SERIES.md) (1), [`CALENDAR_SYSTEM`](sig/CALENDAR_SYSTEM.md) (3), [`CAL_ASTRO`](sig/CAL_ASTRO.md) (1), [`CIVIL_DATE`](sig/CIVIL_DATE.md) (17), [`DATE_RANGE`](sig/DATE_RANGE.md) (4), [`DATE_TIME`](sig/DATE_TIME.md) (7), [`TIME_OF_DAY`](sig/TIME_OF_DAY.md) (6), [`TIME_ZONE`](sig/TIME_ZONE.md) (2).
 
 ---
 

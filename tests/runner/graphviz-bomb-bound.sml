@@ -314,9 +314,9 @@ struct
       val d3 = GV3.diagram3d g3
     in
       raisesRasterLimit ("graphviz-gigapixel-100k", fn () =>
-        GV.toImage (book, {dpi = 72.0}) (GV.withSizePt (100000.0, 100000.0) dSmall))
+        GV.toImage (book, {dpi = 72.0, supersample = 1}) (GV.withSizePt (100000.0, 100000.0) dSmall))
       andalso raisesRasterLimit ("graphviz-huge-dpi-1e8", fn () =>
-        GV.toImage (book, {dpi = 1.0e8}) (GV.withSizePt (100.0, 100.0) dSmall))
+        GV.toImage (book, {dpi = 1.0e8, supersample = 1}) (GV.withSizePt (100.0, 100.0) dSmall))
       andalso raisesRasterLimit ("graphviz3d-gigapixel-100k", fn () =>
         GV3.toImage (book, {dpi = 72.0, supersample = 1}) (GV3.withSizePt (100000.0, 100000.0) d3))
       andalso raisesGraphCode ("graphviz-zero-size", GraphError.InvalidArgument, fn () =>

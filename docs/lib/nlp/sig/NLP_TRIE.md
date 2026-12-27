@@ -1,6 +1,6 @@
 # signature NLP_TRIE
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_TRIE**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_TRIE**
 
 |  |  |
 | --- | --- |

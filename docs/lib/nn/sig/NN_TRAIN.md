@@ -1,6 +1,6 @@
 # signature NN_TRAIN
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_TRAIN**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_TRAIN**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure NnTrain :> NN_TRAIN
 High-level pure-functional training steps, AMP mixed-precision step driver,
 evaluation loops, and epoch trainer with early stopping, EMA, and checkpoints.
 
-External equivalents: PyTorch Lightning Trainer, Flax TrainState,
-HuggingFace Trainer.
+**Equivalents** PyTorch Lightning `Trainer`, Flax `TrainState`,
+HuggingFace `Trainer`.
 
 ## Interface
 

@@ -1,12 +1,12 @@
 # signature WCS
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **WCS**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **WCS**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 29 of 29 entries documented |
 | Tests | not listed |
 | Source | [lib/astro/wcs\_sig.sml](../../../../lib/astro/wcs_sig.sml) |
 
@@ -76,12 +76,21 @@ sig
       }
   datatype <a href="#type-origin">origin</a> = <a href="#con-zerobased">ZeroBased</a> | <a href="#con-fitsonebased">FitsOneBased</a>
   type <a href="#type-t">t</a>
-  val <a href="#val-fromfitsheader">fromFitsHeader</a> : {
-    <a href="#fld-fromfitsheader.header">header</a> : Fits.header,
-    <a href="#fld-fromfitsheader.alt">alt</a> : char option,
-    <a href="#fld-fromfitsheader.docopt">docOpt</a> : Fits.document option
+  datatype <a href="#type-header_val">header_val</a> =
+      <a href="#con-hdrlogical">HdrLogical</a> of bool
+    | <a href="#con-hdrint">HdrInt</a> of IntInf.int
+    | <a href="#con-hdrreal">HdrReal</a> of real
+    | <a href="#con-hdrstring">HdrString</a> of string
+  type <a href="#type-header_card">header_card</a> = string * header_val
+  type <a href="#type-tab_table">tab_table</a> = {
+    <a href="#fld-tab_table.columns">columns</a> : (string * real vector) list
+  }
+  val <a href="#val-fromheadercards">fromHeaderCards</a> : {
+    <a href="#fld-fromheadercards.cards">cards</a> : header_card list,
+    <a href="#fld-fromheadercards.alt">alt</a> : char option,
+    <a href="#fld-fromheadercards.resolvetab">resolveTab</a> : {extName : string, extVer : int option} -&gt; tab_table option
   } -&gt; t
-  val <a href="#val-tofitsheader">toFitsHeader</a> : {<a href="#fld-tofitsheader.wcs">wcs</a> : t, <a href="#fld-tofitsheader.alt">alt</a> : char option} -&gt; Fits.header
+  val <a href="#val-toheadercards">toHeaderCards</a> : {<a href="#fld-toheadercards.wcs">wcs</a> : t, <a href="#fld-toheadercards.alt">alt</a> : char option} -&gt; header_card list
   val <a href="#val-makecelestialtan">makeCelestialTan</a> : {
     <a href="#fld-makecelestialtan.frame">frame</a> : AstroFrame.frame,
     <a href="#fld-makecelestialtan.crpix">crpix</a> : real * real,
@@ -285,40 +294,81 @@ type t
 
 Compiled immutable FITS WCS transformation object (supporting 1D..N-D mixed celestial, spectral, time, and linear axes).
 
-## Parsing, Building &amp; Serialization
-
-### <a name="val-fromfitsheader"></a>`fromFitsHeader`
+### <a name="type-header_val"></a>`header_val`
 
 ```sml
-val fromFitsHeader : {
-  header : Fits.header,
+datatype header_val =
+    HdrLogical of bool
+  | HdrInt of IntInf.int
+  | HdrReal of real
+  | HdrString of string
+```
+
+Pure FITS-independent header keyword value used by [`fromHeaderCards`](#val-fromheadercards) and [`toHeaderCards`](#val-toheadercards).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-hdrlogical"></a>`HdrLogical` | `bool` |  |
+| <a name="con-hdrint"></a>`HdrInt` | `IntInf.int` |  |
+| <a name="con-hdrreal"></a>`HdrReal` | `real` |  |
+| <a name="con-hdrstring"></a>`HdrString` | `string` |  |
+
+### <a name="type-header_card"></a>`header_card`
+
+```sml
+type header_card = string * header_val
+```
+
+Pure `(keyword, value)` FITS WCS header card.
+
+### <a name="type-tab_table"></a>`tab_table`
+
+```sml
+type tab_table = {
+  columns : (string * real vector) list
+}
+```
+
+Pure numeric table columns resolved for `-TAB` or `CPDIS`/`D2IM` distortion extensions.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-tab_table.columns"></a>`columns` | `(string * real vector) list` |  |
+
+## Parsing, Building &amp; Serialization
+
+### <a name="val-fromheadercards"></a>`fromHeaderCards`
+
+```sml
+val fromHeaderCards : {
+  cards : header_card list,
   alt : char option,
-  docOpt : Fits.document option
+  resolveTab : {extName : string, extVer : int option} -> tab_table option
 } -> t
 ```
 
-`fromFitsHeader {header, alt, docOpt}` parses a primary or alternating WCS from `header`.
+`fromHeaderCards {cards, alt, resolveTab}` parses a primary or alternating WCS from pure header `cards`.
 
-Uses `alt = NONE` for primary or `SOME #"A"..#"Z"` for alternating WCS, and `docOpt` to resolve `-TAB` / `CPDIS` lookup BINTABLE extensions.
+Uses `alt = NONE` for primary or `SOME #"A"..#"Z"` for alternating WCS, and `resolveTab` to resolve `-TAB` / `CPDIS` lookup extensions.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-fromfitsheader.header"></a>`header` | `Fits.header` |  |
-| <a name="fld-fromfitsheader.alt"></a>`alt` | `char option` |  |
-| <a name="fld-fromfitsheader.docopt"></a>`docOpt` | `Fits.document option` |  |
+| <a name="fld-fromheadercards.cards"></a>`cards` | `header_card list` |  |
+| <a name="fld-fromheadercards.alt"></a>`alt` | `char option` |  |
+| <a name="fld-fromheadercards.resolvetab"></a>`resolveTab` | `{extName : string, extVer : int option} -> tab_table option` |  |
 
-### <a name="val-tofitsheader"></a>`toFitsHeader`
+### <a name="val-toheadercards"></a>`toHeaderCards`
 
 ```sml
-val toFitsHeader : {wcs : t, alt : char option} -> Fits.header
+val toHeaderCards : {wcs : t, alt : char option} -> header_card list
 ```
 
-`toFitsHeader {wcs, alt}` emits canonical FITS WCS keywords (`CTYPEi`, `CRPIXi`, `CRVALi`, `CDi_j`/`PCi_j`, `PVi_m`, `SIP`, `RADESYS`, `EQUINOX`).
+`toHeaderCards {wcs, alt}` emits canonical FITS WCS `(keyword, value)` cards (`CTYPEi`, `CRPIXi`, `CRVALi`, `CDi_j`/`PCi_j`, `PVi_m`, `SIP`, `RADESYS`, `EQUINOX`).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-tofitsheader.wcs"></a>`wcs` | `t` |  |
-| <a name="fld-tofitsheader.alt"></a>`alt` | `char option` |  |
+| <a name="fld-toheadercards.wcs"></a>`wcs` | `t` |  |
+| <a name="fld-toheadercards.alt"></a>`alt` | `char option` |  |
 
 ### <a name="val-makecelestialtan"></a>`makeCelestialTan`
 

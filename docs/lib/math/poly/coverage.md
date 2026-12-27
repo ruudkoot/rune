@@ -6,16 +6,19 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`GROEBNER`](sig/GROEBNER.md) | 26 | 26 | 100% | 17 | 17 |
 | [`INT_POLY`](sig/INT_POLY.md) | 41 | 41 | 100% | 36 | 36 |
+| [`MATH_POLY_REPL`](sig/MATH_POLY_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`MPOLY_CTX`](sig/MPOLY_CTX.md) | 17 | 17 | 100% | 14 | 14 |
+| [`NTT`](sig/NTT.md) | 17 | 17 | 100% | 11 | 11 |
 | [`POLY`](sig/POLY.md) | 19 | 19 | 100% | 14 | 14 |
-| [`POLY_CTX`](sig/POLY_CTX.md) | 30 | 30 | 100% | 29 | 29 |
-| [`POLY_FACTOR`](sig/POLY_FACTOR.md) | 14 | 14 | 100% | 14 | 14 |
+| [`POLY_CTX`](sig/POLY_CTX.md) | 28 | 28 | 100% | 27 | 27 |
+| [`POLY_FACTOR`](sig/POLY_FACTOR.md) | 9 | 9 | 100% | 9 | 9 |
 | [`POWER_SERIES_CTX`](sig/POWER_SERIES_CTX.md) | 28 | 28 | 100% | 27 | 27 |
-| [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) | 13 | 13 | 100% | 12 | 12 |
+| [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) | 14 | 14 | 100% | 13 | 13 |
 | [`RAT_POLY`](sig/RAT_POLY.md) | 37 | 37 | 100% | 32 | 32 |
 | [`SPECIAL_POLY`](sig/SPECIAL_POLY.md) | 18 | 18 | 100% | 17 | 17 |
-| **all** | 217 | 217 | 100% | 195 | 195 |
+| **all** | 262 | 262 | 100% | 222 | 222 |
 
 ## Members a signature describes
 
@@ -24,7 +27,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 198 members, of which 198 (100%) are described by a signature.
+12 structures have a page, with 269 members, of which 269 (100%) are described by a signature.
+
+## Examples that are run
+
+Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 4 of them, in [`NTT`](sig/NTT.md) (4).
 
 ---
 

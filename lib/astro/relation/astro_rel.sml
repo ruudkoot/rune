@@ -8,7 +8,7 @@ struct
   (* ---- General Helpers ---- *)
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
 
@@ -124,7 +124,7 @@ struct
                     (CalendarFormat.fromIsoPlain DateTime.ValidateIersTable t))
             handle CivilDate.CalendarError _ =>
               (SOME (AstroTime.toCalendarInstant AstroTime.defaultContext (AstroTime.fromIsoUtc t))
-               handle AstroError.AstroError _ => NONE
+               handle AstroError.Error _ => NONE
                     | CivilDate.CalendarError _ => NONE)))
     end
 

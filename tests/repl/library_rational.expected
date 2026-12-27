@@ -1,0 +1,13 @@
+- = - marked: :reload! comes back here
+- loaded lib/rational
+- already loaded rational
+- val it = 42 : Rational.t
+- val it = -3/4 : Rational.t
+- val it = () : unit
+- val it = 42/1 : Rational.t
+- val it = 100000...0000/7 : Rational.t
+- val it = () : unit
+- val it = 42 : Rational.t
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Rational.fromInt
+- 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 45 of 45 entries documented |
 | Tests | not listed |
 | Source | [lib/units/tensor/unit\_autograd\_sig.sml](../../../../lib/units/tensor/unit_autograd_sig.sml) |
 
@@ -21,16 +21,16 @@ structure UnitAutograd :> UNIT_AUTOGRAD
 | --- | --- | --- |
 | [`UnitAutograd`](../str/UnitAutograd.md) | Unit-aware forward-mode (`Dual`) and reverse-mode (`Autograd` tape) automatic differentiation automatically computing exact derivative units `d(y)/d(x) : unit(y) / unit(x)` and second-derivative units `d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`. | [lib/units/tensor/unit\_autograd.sml](../../../../lib/units/tensor/unit_autograd.sml) |
 
-Unit-aware forward-mode ([`Dual`](../../autograd/str/Dual.md)) and reverse-mode ([`Autograd`](../../autograd/str/Autograd.md) tape)
-automatic differentiation automatically computing exact derivative units
-`d(y)/d(x) : unit(y) / unit(x)` and second-derivative units
-`d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.
+Unit-aware forward-mode ([`Dual`](../../autograd/str/Dual.md)), second-order hyper-dual ([`hyper_qty`](#type-hyper_qty)), and
+reverse-mode ([`Autograd`](../../autograd/str/Autograd.md)) automatic differentiation automatically computing
+exact derivative units `d(y)/d(x) : unit(y) / unit(x)` and second-derivative
+units `d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.
 
 ## Contents
 
 [Forward-Mode Scalar Dual Quantities](#forward-mode-scalar-dual-quantities) &middot;
 [Second-Order Hyper-Dual Quantities](#second-order-hyper-dual-quantities) &middot;
-[Reverse-Mode Traced Unit Tensors (\`Autograd.tape\`)](#reverse-mode-traced-unit-tensors-autogradtape)
+[Reverse-Mode Traced Unit Tensors](#reverse-mode-traced-unit-tensors)
 
 ## Interface
 
@@ -58,18 +58,25 @@ sig
   val <a href="#val-dualexp">dualExp</a> : dual_qty -&gt; dual_qty
   val <a href="#val-dualln">dualLn</a> : dual_qty -&gt; dual_qty
   val <a href="#val-diffscalar">diffScalar</a> : (dual_qty -&gt; dual_qty) -&gt; Quantity.t -&gt; {<a href="#fld-diffscalar.value">value</a> : Quantity.t, <a href="#fld-diffscalar.deriv">deriv</a> : Quantity.t}
+  val <a href="#val-hyperconst">hyperConst</a> : Quantity.t -&gt; hyper_qty
+  val <a href="#val-hyperscale">hyperScale</a> : real * hyper_qty -&gt; hyper_qty
+  val <a href="#val-hyperneg">hyperNeg</a> : hyper_qty -&gt; hyper_qty
+  val <a href="#val-hyperadd">hyperAdd</a> : hyper_qty * hyper_qty -&gt; hyper_qty
+  val <a href="#val-hypersub">hyperSub</a> : hyper_qty * hyper_qty -&gt; hyper_qty
+  val <a href="#val-hypermul">hyperMul</a> : hyper_qty * hyper_qty -&gt; hyper_qty
+  val <a href="#val-hyperdiv">hyperDiv</a> : hyper_qty * hyper_qty -&gt; hyper_qty
+  val <a href="#val-hyperpow">hyperPow</a> : hyper_qty * int -&gt; hyper_qty
+  val <a href="#val-hypersqrt">hyperSqrt</a> : hyper_qty -&gt; hyper_qty
+  val <a href="#val-hypersin">hyperSin</a> : hyper_qty -&gt; hyper_qty
+  val <a href="#val-hypercos">hyperCos</a> : hyper_qty -&gt; hyper_qty
+  val <a href="#val-hyperexp">hyperExp</a> : hyper_qty -&gt; hyper_qty
+  val <a href="#val-hyperln">hyperLn</a> : hyper_qty -&gt; hyper_qty
   val <a href="#val-hyperdiff2">hyperDiff2</a> : (hyper_qty * hyper_qty -&gt; hyper_qty) -&gt; Quantity.t * Quantity.t -&gt; {
     <a href="#fld-hyperdiff2.value">value</a> : Quantity.t,
     <a href="#fld-hyperdiff2.dfdx">dfDx</a> : Quantity.t,
     <a href="#fld-hyperdiff2.dfdy">dfDy</a> : Quantity.t,
     <a href="#fld-hyperdiff2.d2fdxdy">d2fDxDy</a> : Quantity.t
   }
-  val <a href="#val-hyperadd">hyperAdd</a> : hyper_qty * hyper_qty -&gt; hyper_qty
-  val <a href="#val-hypersub">hyperSub</a> : hyper_qty * hyper_qty -&gt; hyper_qty
-  val <a href="#val-hypermul">hyperMul</a> : hyper_qty * hyper_qty -&gt; hyper_qty
-  val <a href="#val-hyperdiv">hyperDiv</a> : hyper_qty * hyper_qty -&gt; hyper_qty
-  val <a href="#val-hyperpow">hyperPow</a> : hyper_qty * int -&gt; hyper_qty
-  val <a href="#val-varfromtensor">varFromTensor</a> : Autograd.tape -&gt; UnitTensor.f64 -&gt; var_qty
   val <a href="#val-varconst">varConst</a> : UnitTensor.f64 -&gt; var_qty
   val <a href="#val-varprimal">varPrimal</a> : var_qty -&gt; UnitTensor.f64
   val <a href="#val-varunit">varUnit</a> : var_qty -&gt; Unit.t
@@ -79,7 +86,7 @@ sig
   val <a href="#val-vardiv">varDiv</a> : var_qty * var_qty -&gt; var_qty
   val <a href="#val-varmatmul">varMatmul</a> : var_qty * var_qty -&gt; var_qty
   val <a href="#val-varsum">varSum</a> : var_qty -&gt; var_qty
-  val <a href="#val-gradtensor">gradTensor</a> : (Autograd.tape -&gt; var_qty -&gt; var_qty) -&gt; UnitTensor.f64 -&gt; {
+  val <a href="#val-gradtensor">gradTensor</a> : (var_qty -&gt; var_qty) -&gt; UnitTensor.f64 -&gt; {
     <a href="#fld-gradtensor.loss">loss</a> : Quantity.t,
     <a href="#fld-gradtensor.grad">grad</a> : UnitTensor.f64
   }
@@ -263,25 +270,29 @@ val diffScalar : (dual_qty -> dual_qty) -> Quantity.t -> {value : Quantity.t, de
 
 ## Second-Order Hyper-Dual Quantities
 
-### <a name="val-hyperdiff2"></a>`hyperDiff2`
+### <a name="val-hyperconst"></a>`hyperConst`
 
 ```sml
-val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {
-  value : Quantity.t,
-  dfDx : Quantity.t,
-  dfDy : Quantity.t,
-  d2fDxDy : Quantity.t
-}
+val hyperConst : Quantity.t -> hyper_qty
 ```
 
-`hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`.
+`hyperConst q` lifts a constant physical quantity `q` with zero first and second derivatives.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-hyperdiff2.value"></a>`value` | `Quantity.t` |  |
-| <a name="fld-hyperdiff2.dfdx"></a>`dfDx` | `Quantity.t` |  |
-| <a name="fld-hyperdiff2.dfdy"></a>`dfDy` | `Quantity.t` |  |
-| <a name="fld-hyperdiff2.d2fdxdy"></a>`d2fDxDy` | `Quantity.t` |  |
+### <a name="val-hyperscale"></a>`hyperScale`
+
+```sml
+val hyperScale : real * hyper_qty -> hyper_qty
+```
+
+`hyperScale (k, h)` scales `h` by dimensionless constant `k`.
+
+### <a name="val-hyperneg"></a>`hyperNeg`
+
+```sml
+val hyperNeg : hyper_qty -> hyper_qty
+```
+
+`hyperNeg h` negates `h`.
 
 ### <a name="val-hyperadd"></a>`hyperAdd`
 
@@ -323,15 +334,67 @@ val hyperPow : hyper_qty * int -> hyper_qty
 
 `hyperPow (h, n)` raises hyper-dual quantity `h` to integer power `n`.
 
-## Reverse-Mode Traced Unit Tensors (\`Autograd.tape\`)
-
-### <a name="val-varfromtensor"></a>`varFromTensor`
+### <a name="val-hypersqrt"></a>`hyperSqrt`
 
 ```sml
-val varFromTensor : Autograd.tape -> UnitTensor.f64 -> var_qty
+val hyperSqrt : hyper_qty -> hyper_qty
 ```
 
-`varFromTensor tape ut` registers `ut` as a tracked leaf variable on `tape`.
+`hyperSqrt h` computes `sqrt(h)` halving primal unit exponents.
+
+### <a name="val-hypersin"></a>`hyperSin`
+
+```sml
+val hyperSin : hyper_qty -> hyper_qty
+```
+
+`hyperSin h` computes `sin(h)` for an angular or dimensionless hyper-dual quantity.
+
+### <a name="val-hypercos"></a>`hyperCos`
+
+```sml
+val hyperCos : hyper_qty -> hyper_qty
+```
+
+`hyperCos h` computes `cos(h)` for an angular or dimensionless hyper-dual quantity.
+
+### <a name="val-hyperexp"></a>`hyperExp`
+
+```sml
+val hyperExp : hyper_qty -> hyper_qty
+```
+
+`hyperExp h` computes `exp(h)` for a plain dimensionless hyper-dual quantity.
+
+### <a name="val-hyperln"></a>`hyperLn`
+
+```sml
+val hyperLn : hyper_qty -> hyper_qty
+```
+
+`hyperLn h` computes `ln(h)` for a plain dimensionless hyper-dual quantity.
+
+### <a name="val-hyperdiff2"></a>`hyperDiff2`
+
+```sml
+val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {
+  value : Quantity.t,
+  dfDx : Quantity.t,
+  dfDy : Quantity.t,
+  d2fDxDy : Quantity.t
+}
+```
+
+`hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-hyperdiff2.value"></a>`value` | `Quantity.t` |  |
+| <a name="fld-hyperdiff2.dfdx"></a>`dfDx` | `Quantity.t` |  |
+| <a name="fld-hyperdiff2.dfdy"></a>`dfDy` | `Quantity.t` |  |
+| <a name="fld-hyperdiff2.d2fdxdy"></a>`d2fDxDy` | `Quantity.t` |  |
+
+## Reverse-Mode Traced Unit Tensors
 
 ### <a name="val-varconst"></a>`varConst`
 
@@ -408,13 +471,15 @@ val varSum : var_qty -> var_qty
 ### <a name="val-gradtensor"></a>`gradTensor`
 
 ```sml
-val gradTensor : (Autograd.tape -> var_qty -> var_qty) -> UnitTensor.f64 -> {
+val gradTensor : (var_qty -> var_qty) -> UnitTensor.f64 -> {
   loss : Quantity.t,
   grad : UnitTensor.f64
 }
 ```
 
-`gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss : Quantity.t, grad : UnitTensor.f64}` with `unit(grad) = unit(loss) / unit(x)`.
+`gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss, grad}` with `unit(grad) = unit(loss) / unit(x)`.
+
+Hides internal [`Autograd.tape`](../../autograd/sig/AUTOGRAD.md#type-tape) handles from user callbacks.
 
 | Field | Type | Description |
 | --- | --- | --- |

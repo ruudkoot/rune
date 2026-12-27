@@ -123,7 +123,7 @@ struct
         supernodal = true,
         relaxMerge = 4,
         refineSteps = 1,
-        limits = SparseError.defaultLimits
+        limits = SparseLimits.default
       }
       val ords = [
         ("Natural", SparseOrder.Natural),

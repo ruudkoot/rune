@@ -1,6 +1,6 @@
 # signature FIELD
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FIELD**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **FIELD**
 
 |  |  |
 | --- | --- |

@@ -384,8 +384,6 @@ struct
       (* ================================================================== *)
       (* 5. Galois Group Identification & Character Table                   *)
       (* ================================================================== *)
-      val fallbackCfg : MathData.config =
-        {dataDir = SOME "/nonexistent_pari_data_dir", budget = MathBudget.default}
       val pS3 = intPolyDesc [1, 0, 0, 0, 0, 0, 108]
       val gS3 = Option.valOf (Galois.init (pS3, NONE))
       val () = need (Galois.order gS3 = 6 andalso Galois.identify gS3 = (6, 1)
@@ -397,8 +395,8 @@ struct
       val () = need (Galois.order gD4 = 8 andalso Galois.identify gD4 = (8, 3),
                      "D4 splittingInit failed")
 
-      val gidA5 = Galois.polGalois (fallbackCfg, intPolyDesc [1, 0, 0, 0, 20, 16])
-      val gidL32 = Galois.polGalois (fallbackCfg, intPolyDesc [1, 0, 0, 0, 0, 0, ~7, 3])
+      val gidA5 = Galois.polGalois (NONE, intPolyDesc [1, 0, 0, 0, 20, 16])
+      val gidL32 = Galois.polGalois (NONE, intPolyDesc [1, 0, 0, 0, 0, 0, ~7, 3])
       val () = need (#order gidA5 = 60 andalso #order gidL32 = 168,
                      "polGalois A5/L32 failed")
 

@@ -2,9 +2,9 @@
    metadata with `.safetensors` tensor payloads across `lib/stats` models and
    `Mcmc.inference_data`.
 
-   External equivalents: Python `skops`, `safetensors`, `arviz` persistence.
+   Equivalents: Python `skops`, `safetensors`, `arviz` persistence.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_PERSIST =
 sig
   (* Snapshot of a fitted OLS, WLS, or GLS linear regression model (`Regression.ols_fit`). *)
@@ -283,39 +283,39 @@ sig
   (* `inspectHeader lim bytes` parses and validates the `.rstat` header and tensor directory without decoding payloads.
 
      Raises: `StatsError.Error` on invalid container header, malformed JSON, or exceeded limits. *)
-  val inspectHeader : StatsError.limits -> Word8Vector.vector -> rstat_header
+  val inspectHeader : StatsLimits.t -> Word8Vector.vector -> rstat_header
 
   (* `inspectSource lim src` reads and validates only the `.rstat` header and `.safetensors` directory from `src`.
 
      Raises: `StatsError.Error` on invalid format or exceeded limits, or `IO.Io` on read error. *)
-  val inspectSource : StatsError.limits -> ByteSource.source -> rstat_header
+  val inspectSource : StatsLimits.t -> ByteSource.source -> rstat_header
 
   (* `inspectFile lim path` inspects the `.rstat` header at `path` in bounded memory.
 
      Raises: `StatsError.Error` on invalid format or exceeded limits, or `IO.Io` if `path` cannot be opened. *)
-  val inspectFile : StatsError.limits -> string -> rstat_header
+  val inspectFile : StatsLimits.t -> string -> rstat_header
 
   (* `encode m` serializes `m` as a versioned `.rstat` byte vector combining canonical JSON and `.safetensors` weights.
 
      Raises: `StatsError.Error` if `m` contains non-finite values or cannot be serialized.
 
-     Example: `let val idata = {nChains = 1, nDraws = 2, posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val bytes = encode (InferenceData idata) val hdr = inspectHeader StatsError.defaultLimits bytes in #version hdr = 1 andalso #modelType hdr = "InferenceData" end` *)
+     Example: `let val idata = {nChains = 1, nDraws = 2, posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val bytes = encode (InferenceData idata) val hdr = inspectHeader StatsLimits.default bytes in #version hdr = 1 andalso #modelType hdr = "InferenceData" end` *)
   val encode : model -> Word8Vector.vector
 
   (* `decode lim bytes` validates limits and reconstructs a `model` from `.rstat` `bytes`.
 
      Raises: `StatsError.Error` on invalid format, exceeded limits, non-finite weights, or shape mismatch. *)
-  val decode : StatsError.limits -> Word8Vector.vector -> model
+  val decode : StatsLimits.t -> Word8Vector.vector -> model
 
   (* `readSource lim src` validates limits and reconstructs a `model` from random-access `src`.
 
      Raises: `StatsError.Error` on invalid or oversized payload, or `IO.Io` on truncated input. *)
-  val readSource : StatsError.limits -> ByteSource.source -> model
+  val readSource : StatsLimits.t -> ByteSource.source -> model
 
   (* `readFile lim path` reads and reconstructs a `model` from `.rstat` file `path` under `lim`.
 
      Raises: `StatsError.Error` on invalid or oversized payload, or `IO.Io` if `path` cannot be opened. *)
-  val readFile : StatsError.limits -> string -> model
+  val readFile : StatsLimits.t -> string -> model
 
   (* `writeFile (path, m)` atomically encodes and writes `m` as `.rstat` to `path`.
 
@@ -362,7 +362,7 @@ sig
   (* `decodeOls lim bytes` decodes an OLS `.rstat` payload into `ols_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeOls : StatsError.limits -> Word8Vector.vector -> ols_snapshot
+  val decodeOls : StatsLimits.t -> Word8Vector.vector -> ols_snapshot
 
   (* `encodeGlm fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -372,7 +372,7 @@ sig
   (* `decodeGlm lim bytes` decodes a GLM `.rstat` payload into `glm_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeGlm : StatsError.limits -> Word8Vector.vector -> glm_snapshot
+  val decodeGlm : StatsLimits.t -> Word8Vector.vector -> glm_snapshot
 
   (* `encodeGam fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -382,7 +382,7 @@ sig
   (* `decodeGam lim bytes` decodes a GAM `.rstat` payload into `gam_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeGam : StatsError.limits -> Word8Vector.vector -> gam_snapshot
+  val decodeGam : StatsLimits.t -> Word8Vector.vector -> gam_snapshot
 
   (* `encodeLmer fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -392,7 +392,7 @@ sig
   (* `decodeLmer lim bytes` decodes an `lmer` `.rstat` payload into `lmer_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeLmer : StatsError.limits -> Word8Vector.vector -> lmer_snapshot
+  val decodeLmer : StatsLimits.t -> Word8Vector.vector -> lmer_snapshot
 
   (* `encodeGlmer fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -402,7 +402,7 @@ sig
   (* `decodeGlmer lim bytes` decodes a `glmer` `.rstat` payload into `glmer_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeGlmer : StatsError.limits -> Word8Vector.vector -> glmer_snapshot
+  val decodeGlmer : StatsLimits.t -> Word8Vector.vector -> glmer_snapshot
 
   (* `encodeCox fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -412,7 +412,7 @@ sig
   (* `decodeCox lim bytes` decodes a Cox PH `.rstat` payload into `cox_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeCox : StatsError.limits -> Word8Vector.vector -> cox_snapshot
+  val decodeCox : StatsLimits.t -> Word8Vector.vector -> cox_snapshot
 
   (* `encodeAft fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -422,7 +422,7 @@ sig
   (* `decodeAft lim bytes` decodes an AFT `.rstat` payload into `aft_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeAft : StatsError.limits -> Word8Vector.vector -> aft_snapshot
+  val decodeAft : StatsLimits.t -> Word8Vector.vector -> aft_snapshot
 
   (* `encodeArima fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -432,7 +432,7 @@ sig
   (* `decodeArima lim bytes` decodes an ARIMA/SARIMAX `.rstat` payload into `arima_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeArima : StatsError.limits -> Word8Vector.vector -> arima_snapshot
+  val decodeArima : StatsLimits.t -> Word8Vector.vector -> arima_snapshot
 
   (* `encodeVar fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -442,7 +442,7 @@ sig
   (* `decodeVar lim bytes` decodes a VAR/VARX `.rstat` payload into `var_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeVar : StatsError.limits -> Word8Vector.vector -> var_snapshot
+  val decodeVar : StatsLimits.t -> Word8Vector.vector -> var_snapshot
 
   (* `encodeGarch fit` encodes `fit` directly into `.rstat` bytes.
 
@@ -452,7 +452,7 @@ sig
   (* `decodeGarch lim bytes` decodes a GARCH `.rstat` payload into `garch_snapshot`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeGarch : StatsError.limits -> Word8Vector.vector -> garch_snapshot
+  val decodeGarch : StatsLimits.t -> Word8Vector.vector -> garch_snapshot
 
   (* `encodeInferenceData idata` encodes `idata` directly into `.rstat` bytes.
 
@@ -462,12 +462,12 @@ sig
   (* `decodeInferenceData lim bytes` decodes an `InferenceData` `.rstat` payload into `Mcmc.inference_data`.
 
      Raises: `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values. *)
-  val decodeInferenceData : StatsError.limits -> Word8Vector.vector -> Mcmc.inference_data
+  val decodeInferenceData : StatsLimits.t -> Word8Vector.vector -> Mcmc.inference_data
 
   (* `readInferenceDataFile lim path` reads and decodes `Mcmc.inference_data` from `.rstat` file `path`.
 
      Raises: `StatsError.Error` on invalid or oversized payload, or `IO.Io` if `path` cannot be opened. *)
-  val readInferenceDataFile : StatsError.limits -> string -> Mcmc.inference_data
+  val readInferenceDataFile : StatsLimits.t -> string -> Mcmc.inference_data
 
   (* `writeInferenceDataFile (path, idata)` atomically writes `idata` as `.rstat` to `path`.
 

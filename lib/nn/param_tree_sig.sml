@@ -2,9 +2,9 @@
    (`'a var_tree`) with dot-separated PyTorch/Safetensors keys, `Autograd`
    differentiation, and `.npy` directory checkpointing.
 
-   External equivalents: JAX PyTree, Equinox Module trees, PyTorch `state_dict`.
+   Equivalents: JAX PyTree, Equinox Module trees, PyTorch `state_dict`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature PARAM_TREE =
 sig
   (* Immutable ordered map from dot-separated parameter paths to `'a Tensor.t` leaves. *)

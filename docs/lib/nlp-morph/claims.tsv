@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+HUNSPELL	signature			required	declared	lib/nlp/morph/hunspell_sig.sml
+LEMMATIZER	signature			required	declared	lib/nlp/morph/lemmatizer_sig.sml
+SPELLCHECK	signature			required	declared	lib/nlp/morph/spellcheck_sig.sml
+STEMMER	signature			required	declared	lib/nlp/morph/stemmer_sig.sml
+Hunspell	structure	HUNSPELL		required	claimed	lib/nlp/morph/hunspell.sml
+Lemmatizer	structure	LEMMATIZER		required	claimed	lib/nlp/morph/lemmatizer.sml
+Spellcheck	structure	SPELLCHECK		required	claimed	lib/nlp/morph/spellcheck.sml
+Stemmer	structure	STEMMER		required	claimed	lib/nlp/morph/stemmer.sml

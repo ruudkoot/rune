@@ -5,10 +5,13 @@
    (docs/plans/math/pari.md, M12). *)
 requires rational math/algebra math/nt math/poly end
 exports (signature PADIC, structure Padic,
-         signature PADIC_POLY, structure PadicPoly)
+         signature PADIC_POLY, structure PadicPoly,
+         signature MATH_PADIC_REPL, structure MathPadicRepl)
 annotate "demand" in
   padic_sig.sml
   padic.sml
   padic_poly_sig.sml
   padic_poly.sml
+  math_padic_repl_sig.sml
+  math_padic_repl.sml
 end

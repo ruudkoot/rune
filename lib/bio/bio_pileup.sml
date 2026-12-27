@@ -6,6 +6,81 @@
 (* Implements: BIO_PILEUP *)
 structure BioPileup :> BIO_PILEUP =
 struct
+  (* ---- Shared Alignment Data Model Types ---- *)
+
+  datatype sort_order =
+      SortUnknown
+    | SortUnsorted
+    | SortQueryname
+    | SortCoordinate
+
+  type ref_seq = {
+    name : string,
+    length : Int64.int,
+    md5 : string option,
+    uri : string option,
+    extra : (string * string) list
+  }
+
+  type read_group = {
+    id : string,
+    tags : (string * string) list
+  }
+
+  type program = {
+    id : string,
+    tags : (string * string) list
+  }
+
+  type sam_header = {
+    version : string,
+    sortOrder : sort_order,
+    groupOrder : string option,
+    refSeqs : ref_seq vector,
+    readGroups : read_group list,
+    programs : program list,
+    comments : string list
+  }
+
+  datatype aux_array =
+      ArrI8 of int vector
+    | ArrU8 of Word8Vector.vector
+    | ArrI16 of int vector
+    | ArrU16 of int vector
+    | ArrI32 of Int32.int vector
+    | ArrU32 of Word32.word vector
+    | ArrF32 of real vector
+
+  datatype aux_value =
+      AuxChar of char
+    | AuxInt of Int64.int
+    | AuxFloat of real
+    | AuxString of string
+    | AuxHex of Word8Vector.vector
+    | AuxArray of aux_array
+
+  type aux_tag = string * aux_value
+
+  type sam_record = {
+    qname : string,
+    flag : Word16.word,
+    refId : int option,
+    pos : BioCoord.pos option,
+    mapq : int option,
+    cigar : BioAlign.cigar_op list,
+    mateRefId : int option,
+    matePos : BioCoord.pos option,
+    tlen : Int64.int,
+    seq : BioSeq.seq option,
+    qual : BioSeq.qual option,
+    aux : aux_tag list
+  }
+
+  type ref_source = {
+    contigLength : string -> Int64.int option,
+    fetch : BioCoord.region -> BioSeq.seq
+  }
+
   (* ---- Types ---- *)
 
   type base_call = {
@@ -33,7 +108,7 @@ struct
     excludeFlags : Word16.word,
     maxDepth : int,
     skipZeroDepth : bool,
-    reference : BioFasta.indexed option
+    reference : ref_source option
   }
 
   type locus_call = {
@@ -58,7 +133,7 @@ struct
   }
 
   type active_read = {
-    ops : BioSam.cigar_op list,
+    ops : BioAlign.cigar_op list,
     opOffset : int,
     qpos : int,
     nextRefPos : Int64.int,
@@ -77,11 +152,10 @@ struct
 
   type engine = {
     cfg : config,
-    header : BioSam.header,
-    nextRecord : unit -> BioSam.record option,
-    faiLengths : Int64.int StringMap.map,
+    header : sam_header,
+    nextRecord : unit -> sam_record option,
     refCache : ref_cache option ref,
-    lookahead : (int * Int64.int * BioSam.record) option ref,
+    lookahead : (int * Int64.int * sam_record) option ref,
     lastOrder : (int * Int64.int) option ref,
     seenUnplaced : bool ref,
     eof : bool ref,
@@ -118,12 +192,79 @@ struct
   val one64 : Int64.int = Int64.fromInt 1
   val refChunkLen64 : Int64.int = Int64.fromInt 4096
 
+  val flagUnmapped  : Word16.word = 0wx0004
+  val flagReverse   : Word16.word = 0wx0010
+  val flagSecondary : Word16.word = 0wx0100
+  val flagQcFail    : Word16.word = 0wx0200
+  val flagDuplicate : Word16.word = 0wx0400
+
+  fun hasFlag (flags : Word16.word, bit : Word16.word) : bool =
+    Word16.andb (flags, bit) = bit
+
+  fun isMapped (item : sam_record) : bool =
+    not (hasFlag (#flag item, flagUnmapped))
+    andalso Option.isSome (#refId item)
+    andalso Option.isSome (#pos item)
+
+  fun isReverse (item : sam_record) : bool =
+    hasFlag (#flag item, flagReverse)
+
+  fun findRefId (hdr : sam_header, name : string) : int option =
+    let
+      val refs = #refSeqs hdr
+      val n = Vector.length refs
+      fun go i =
+        if i >= n then NONE
+        else if #name (Vector.sub (refs, i)) = name then SOME i
+        else go (i + 1)
+    in
+      go 0
+    end
+
+  fun cigarRefLength (ops : BioAlign.cigar_op list) : Int64.int =
+    let
+      fun addOp (cigarOp : BioAlign.cigar_op, acc : Int64.int) : Int64.int =
+        let
+          val n =
+            case cigarOp of
+              BioAlign.Match k => Int64.fromInt k
+            | BioAlign.Del k => Int64.fromInt k
+            | BioAlign.RefSkip k => Int64.fromInt k
+            | BioAlign.SeqMatch k => Int64.fromInt k
+            | BioAlign.SeqDiff k => Int64.fromInt k
+            | _ => Int64.fromInt 0
+        in
+          Int64.+ (acc, n)
+        end
+    in
+      List.foldl addOp zero64 ops
+    end
+
+  fun cigarQueryLength (ops : BioAlign.cigar_op list) : int =
+    let
+      fun addOp (cigarOp : BioAlign.cigar_op, acc : Int64.int) : Int64.int =
+        let
+          val n =
+            case cigarOp of
+              BioAlign.Match k => Int64.fromInt k
+            | BioAlign.Ins k => Int64.fromInt k
+            | BioAlign.SoftClip k => Int64.fromInt k
+            | BioAlign.SeqMatch k => Int64.fromInt k
+            | BioAlign.SeqDiff k => Int64.fromInt k
+            | _ => Int64.fromInt 0
+        in
+          Int64.+ (acc, n)
+        end
+    in
+      Int64.toInt (List.foldl addOp zero64 ops)
+    end
+
   val defaultConfig : config = {
     minMapq = 0,
     minBaseQual = 13,
-    excludeFlags = Word16.orb (BioSam.flagUnmapped,
-                     Word16.orb (BioSam.flagSecondary,
-                       Word16.orb (BioSam.flagQcFail, BioSam.flagDuplicate))),
+    excludeFlags = Word16.orb (flagUnmapped,
+                     Word16.orb (flagSecondary,
+                       Word16.orb (flagQcFail, flagDuplicate))),
     maxDepth = 8000,
     skipZeroDepth = true,
     reference = NONE
@@ -138,26 +279,15 @@ struct
       failBio (BioError.InvalidArgument, "INVALID_MAX_DEPTH", "maxDepth must be >= 0")
     else ()
 
-  fun buildFaiLengthMap (refOpt : BioFasta.indexed option) : Int64.int StringMap.map =
-    case refOpt of
-      NONE => StringMap.empty
-    | SOME idx =>
-        let
-          val fai = BioFasta.indexOf idx
-        in
-          Vector.foldl (fn (e, acc) => StringMap.insert (acc, #name e, #length e))
-            StringMap.empty (#entries fai)
-        end
-
   (* ---- Reference Caching ---- *)
 
   fun fetchRefRange (eng : engine, chrom : string, start0 : Int64.int, len : int) : string option =
     case #reference (#cfg eng) of
       NONE => NONE
-    | SOME idx =>
+    | SOME refSrc =>
         if len <= 0 then SOME ""
         else
-          (case StringMap.find (#faiLengths eng, chrom) of
+          (case #contigLength refSrc chrom of
              NONE => NONE
            | SOME contigLen =>
                if Int64.< (start0, zero64) orelse Int64.>= (start0, contigLen) then NONE
@@ -192,7 +322,7 @@ struct
                                  span = BioCoord.fromZeroHalfOpen {start = start0, stop = fetchStop},
                                  strand = BioCoord.Unstranded
                                }
-                               val s = BioFasta.fetch (idx, reg)
+                               val s = #fetch refSrc reg
                              in
                                let val c = {chrom = chrom, start = start0, seq = s}
                                in
@@ -214,36 +344,36 @@ struct
 
   (* ---- CIGAR Cursor Helpers ---- *)
 
-  fun normalizeCursor (ops : BioSam.cigar_op list, opOffset : int, qpos : int, nextRefPos : Int64.int)
-      : BioSam.cigar_op list * int * int * Int64.int =
+  fun normalizeCursor (ops : BioAlign.cigar_op list, opOffset : int, qpos : int, nextRefPos : Int64.int)
+      : BioAlign.cigar_op list * int * int * Int64.int =
     case ops of
       [] => ([], 0, qpos, nextRefPos)
     | cigarOp :: rest =>
         (case cigarOp of
-           BioSam.HardClip _ => normalizeCursor (rest, 0, qpos, nextRefPos)
-         | BioSam.Pad _ => normalizeCursor (rest, 0, qpos, nextRefPos)
-         | BioSam.SoftClip n => normalizeCursor (rest, 0, qpos + n, nextRefPos)
-         | BioSam.Ins n => normalizeCursor (rest, 0, qpos + n, nextRefPos)
-         | BioSam.RefSkip n => normalizeCursor (rest, 0, qpos, Int64.+ (nextRefPos, Int64.fromInt n))
-         | BioSam.Match n =>
+           BioAlign.HardClip _ => normalizeCursor (rest, 0, qpos, nextRefPos)
+         | BioAlign.Pad _ => normalizeCursor (rest, 0, qpos, nextRefPos)
+         | BioAlign.SoftClip n => normalizeCursor (rest, 0, qpos + n, nextRefPos)
+         | BioAlign.Ins n => normalizeCursor (rest, 0, qpos + n, nextRefPos)
+         | BioAlign.RefSkip n => normalizeCursor (rest, 0, qpos, Int64.+ (nextRefPos, Int64.fromInt n))
+         | BioAlign.Match n =>
              if opOffset >= n then normalizeCursor (rest, 0, qpos, nextRefPos)
              else (ops, opOffset, qpos, nextRefPos)
-         | BioSam.SeqMatch n =>
+         | BioAlign.SeqMatch n =>
              if opOffset >= n then normalizeCursor (rest, 0, qpos, nextRefPos)
              else (ops, opOffset, qpos, nextRefPos)
-         | BioSam.SeqDiff n =>
+         | BioAlign.SeqDiff n =>
              if opOffset >= n then normalizeCursor (rest, 0, qpos, nextRefPos)
              else (ops, opOffset, qpos, nextRefPos)
-         | BioSam.Del n =>
+         | BioAlign.Del n =>
              if opOffset >= n then normalizeCursor (rest, 0, qpos, nextRefPos)
              else (ops, opOffset, qpos, nextRefPos))
 
-  fun lookaheadIndel (eng : engine, chrom : string, ops : BioSam.cigar_op list,
+  fun lookaheadIndel (eng : engine, chrom : string, ops : BioAlign.cigar_op list,
                       seqOpt : BioSeq.seq option, qpos : int, refPosAfter : Int64.int) : string option =
     case ops of
       [] => NONE
-    | BioSam.Pad _ :: rest => lookaheadIndel (eng, chrom, rest, seqOpt, qpos, refPosAfter)
-    | BioSam.Ins k :: _ =>
+    | BioAlign.Pad _ :: rest => lookaheadIndel (eng, chrom, rest, seqOpt, qpos, refPosAfter)
+    | BioAlign.Ins k :: _ =>
         let
           val insStr =
             case seqOpt of
@@ -252,7 +382,7 @@ struct
         in
           SOME ("+" ^ insStr)
         end
-    | BioSam.Del k :: _ =>
+    | BioAlign.Del k :: _ =>
         let
           val delStr =
             case fetchRefRange (eng, chrom, refPosAfter, k) of
@@ -265,9 +395,9 @@ struct
         end
     | _ => NONE
 
-  fun validateRecordForPileup (header : BioSam.header, item : BioSam.record) : unit =
+  fun validateRecordForPileup (header : sam_header, item : sam_record) : unit =
     let
-      val qlen = BioSam.cigarQueryLength (#cigar item)
+      val qlen = cigarQueryLength (#cigar item)
       val () =
         case #seq item of
           NONE => ()
@@ -294,8 +424,8 @@ struct
       ()
     end
 
-  fun makeActiveRead (item : BioSam.record, pos0 : Int64.int) : active_read option =
-    if Int64.<= (BioSam.cigarRefLength (#cigar item), zero64) then NONE
+  fun makeActiveRead (item : sam_record, pos0 : Int64.int) : active_read option =
+    if Int64.<= (cigarRefLength (#cigar item), zero64) then NONE
     else
       let
         val (ops', off', qpos', refPos') = normalizeCursor (#cigar item, 0, 0, pos0)
@@ -305,7 +435,7 @@ struct
         | _ =>
             let
               val mq = case #mapq item of SOME m => m | NONE => 0
-              val st = if BioSam.isReverse item then BioCoord.Minus else BioCoord.Plus
+              val st = if isReverse item then BioCoord.Minus else BioCoord.Plus
               val qb = Option.map BioSeq.qualToPhred (#qual item)
             in
               SOME {
@@ -324,7 +454,7 @@ struct
 
   (* ---- Reading & Coordinate Sort Enforcement ---- *)
 
-  fun pullNextPassing (eng : engine) : (int * Int64.int * BioSam.record) option =
+  fun pullNextPassing (eng : engine) : (int * Int64.int * sam_record) option =
     if !(#eof eng) then NONE
     else
       let
@@ -336,14 +466,14 @@ struct
           | SOME item =>
               (case (#refId item, #pos item) of
                  (NONE, _) =>
-                   if not (BioSam.hasFlag (#flag item, BioSam.flagUnmapped)) then
+                   if not (hasFlag (#flag item, flagUnmapped)) then
                      failBio (BioError.Format, "MAPPED_WITHOUT_REFID",
                               "mapped SAM record missing refId for " ^ #qname item)
                    else
                      (#seenUnplaced eng := true;
                       loop ())
                | (SOME _, NONE) =>
-                   if not (BioSam.hasFlag (#flag item, BioSam.flagUnmapped)) then
+                   if not (hasFlag (#flag item, flagUnmapped)) then
                      failBio (BioError.Format, "MAPPED_WITHOUT_POS",
                               "mapped SAM record missing pos for " ^ #qname item)
                    else
@@ -373,21 +503,21 @@ struct
                      val () = #lastOrder eng := SOME (rid, p0)
                      val mq = case #mapq item of SOME m => m | NONE => 0
                      val passes =
-                       BioSam.isMapped item
+                       isMapped item
                        andalso Word16.andb (#flag item, #excludeFlags cfg) = 0w0
                        andalso mq >= #minMapq cfg
                    in
                      if not passes then loop ()
                      else
                        (validateRecordForPileup (#header eng, item);
-                        if Int64.<= (BioSam.cigarRefLength (#cigar item), zero64) then loop ()
+                        if Int64.<= (cigarRefLength (#cigar item), zero64) then loop ()
                         else SOME (rid, p0, item))
                    end)
       in
         loop ()
       end
 
-  fun peekNextPassing (eng : engine) : (int * Int64.int * BioSam.record) option =
+  fun peekNextPassing (eng : engine) : (int * Int64.int * sam_record) option =
     case !(#lookahead eng) of
       SOME x => SOME x
     | NONE =>
@@ -438,7 +568,7 @@ struct
             val qpos = #qpos ar
             val (baseOpt, qualVal, len, qpos') =
               case cigarOp of
-                BioSam.Match n =>
+                BioAlign.Match n =>
                   let
                     val b = case #seq ar of SOME s => BioSeq.sub (s, qpos) | NONE => #"N"
                     val q = case #qualBytes ar of
@@ -447,7 +577,7 @@ struct
                   in
                     (SOME b, q, n, qpos + 1)
                   end
-              | BioSam.SeqMatch n =>
+              | BioAlign.SeqMatch n =>
                   let
                     val b = case #seq ar of SOME s => BioSeq.sub (s, qpos) | NONE => #"N"
                     val q = case #qualBytes ar of
@@ -456,7 +586,7 @@ struct
                   in
                     (SOME b, q, n, qpos + 1)
                   end
-              | BioSam.SeqDiff n =>
+              | BioAlign.SeqDiff n =>
                   let
                     val b = case #seq ar of SOME s => BioSeq.sub (s, qpos) | NONE => #"N"
                     val q = case #qualBytes ar of
@@ -465,7 +595,7 @@ struct
                   in
                     (SOME b, q, n, qpos + 1)
                   end
-              | BioSam.Del n =>
+              | BioAlign.Del n =>
                   let
                     val q = case #qualBytes ar of
                               SOME qb =>
@@ -618,16 +748,14 @@ struct
 
   (* ---- Public Streaming API ---- *)
 
-  fun openEngine (cfg : config) {header : BioSam.header, nextRecord : unit -> BioSam.record option} : engine =
+  fun openEngine (cfg : config) {header : sam_header, nextRecord : unit -> sam_record option} : engine =
     let
       val () = validateConfig cfg
-      val faiMap = buildFaiLengthMap (#reference cfg)
     in
       {
         cfg = cfg,
         header = header,
         nextRecord = nextRecord,
-        faiLengths = faiMap,
         refCache = ref NONE,
         lookahead = ref NONE,
         lastOrder = ref NONE,
@@ -932,9 +1060,9 @@ struct
     end
     handle exn => wrapExn exn
 
-  (* ---- Bridge to BioVcf.record ---- *)
+  (* ---- Bridge to BioPopGen.variant_record ---- *)
 
-  fun locusCallToVcf (hdr : BioVcf.header, sampleName : string, call : locus_call) : BioVcf.record =
+  fun locusCallToVcf (hdr : BioPopGen.vcf_header, sampleName : string, call : locus_call) : BioPopGen.variant_record =
     let
       val pls = #phredLikelihoods call
       val m = List.length (#altBases call)
@@ -972,10 +1100,10 @@ struct
         {allele = SOME bestB, phased = false}
       ]
       val sampleFields = [
-        ("GT", BioVcf.ValGenotype gt),
-        ("DP", BioVcf.ValInts [SOME (#depth call)]),
-        ("GQ", BioVcf.ValInts [SOME secondPl]),
-        ("PL", BioVcf.ValInts (List.map SOME pls))
+        ("GT", BioPopGen.ValGenotype gt),
+        ("DP", BioPopGen.ValInts [SOME (#depth call)]),
+        ("GQ", BioPopGen.ValInts [SOME secondPl]),
+        ("PL", BioPopGen.ValInts (List.map SOME pls))
       ]
       val hdrSamples = #samples hdr
       val nHdr = Vector.length hdrSamples
@@ -1003,10 +1131,10 @@ struct
         pos = #pos call,
         ids = [],
         refAllele = Char.toString (#refBase call),
-        altAlleles = List.map (fn c => BioVcf.AltBases (Char.toString c)) (#altBases call),
+        altAlleles = List.map (fn c => BioPopGen.AltBases (Char.toString c)) (#altBases call),
         qual = SOME (#qualPhred call),
         filters = ["PASS"],
-        info = [("DP", BioVcf.ValInts [SOME (#depth call)])],
+        info = [("DP", BioPopGen.ValInts [SOME (#depth call)])],
         formatKeys = ["GT", "DP", "GQ", "PL"],
         samples = samplesVec
       }
@@ -1024,7 +1152,7 @@ struct
       val zeroInf = IntInf.fromInt 0
       val oneInf = IntInf.fromInt 1
     in
-      case BioSam.findRefId (#header eng, chrom) of
+      case findRefId (#header eng, chrom) of
         NONE =>
           {
             region = region,

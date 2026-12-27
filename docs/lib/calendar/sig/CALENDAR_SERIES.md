@@ -1,6 +1,6 @@
 # signature CALENDAR_SERIES
 
-[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CALENDAR_SERIES**
+[Dates, times, and calendars](../README.md) &rsaquo; Time and finance &rsaquo; **CALENDAR_SERIES**
 
 |  |  |
 | --- | --- |

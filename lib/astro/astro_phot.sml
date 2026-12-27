@@ -8,6 +8,18 @@ structure AstroPhot :> ASTRO_PHOT =
 struct
   (* ---- Types ---- *)
 
+  type image2d = {
+    width : int,
+    height : int,
+    data : real vector
+  }
+
+  type seg_map = {
+    width : int,
+    height : int,
+    data : int vector
+  }
+
   type bg_config = {
     boxWidth : int,
     boxHeight : int,
@@ -18,8 +30,8 @@ struct
   }
 
   type background = {
-    backMap : FitsArray.t,
-    rmsMap : FitsArray.t,
+    backMap : image2d,
+    rmsMap : image2d,
     globalBack : real,
     globalRms : real
   }
@@ -49,7 +61,7 @@ struct
     roundLo : real,
     roundHi : real,
     excludeBorder : bool,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   type seg_config = {
@@ -58,7 +70,7 @@ struct
     connectivity : int,
     deblendLevels : int,
     deblendContrast : real,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   datatype overlap_mode =
@@ -127,7 +139,7 @@ struct
   }
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -137,28 +149,30 @@ struct
     if Real.isFinite x then ()
     else fail (AstroError.InvalidArgument, ctx, name ^ " must be finite")
 
-  fun extract2d (ctx : string, img : FitsArray.t) : int * int * real vector =
-    case FitsArray.shape img of
-      [w, h] =>
-        if w < 1 orelse h < 1 then
-          fail (AstroError.InvalidArgument, ctx, "2D image dimensions must be >= 1")
-        else
-          (w, h, FitsArray.toPhysicalReals img)
-    | _ =>
-        fail (AstroError.InvalidArgument, ctx, "expected a 2D FitsArray.t")
+  fun extract2d (ctx : string, img : image2d) : int * int * real vector =
+    let
+      val w = #width img
+      val h = #height img
+      val data = #data img
+    in
+      if w < 1 orelse h < 1 then
+        fail (AstroError.InvalidArgument, ctx, "2D image dimensions must be >= 1")
+      else if Vector.length data <> w * h then
+        fail (AstroError.InvalidArgument, ctx, "2D image data length does not match width * height")
+      else
+        (w, h, data)
+    end
 
-  fun extract2dMatch (ctx : string, name : string, w : int, h : int, opt : FitsArray.t option) : real vector option =
+  fun extract2dMatch (ctx : string, name : string, w : int, h : int, opt : image2d option) : real vector option =
     case opt of
       NONE => NONE
     | SOME arr =>
-        (case FitsArray.shape arr of
-           [aw, ah] =>
-             if aw = w andalso ah = h then
-               SOME (FitsArray.toPhysicalReals arr)
-             else
-               fail (AstroError.InvalidArgument, ctx, name ^ " shape does not match image shape")
-         | _ =>
-             fail (AstroError.InvalidArgument, ctx, name ^ " must be a 2D FitsArray.t"))
+        if #width arr <> w orelse #height arr <> h then
+          fail (AstroError.InvalidArgument, ctx, name ^ " shape does not match image shape")
+        else if Vector.length (#data arr) <> w * h then
+          fail (AstroError.InvalidArgument, ctx, name ^ " data length does not match width * height")
+        else
+          SOME (#data arr)
 
   fun isMaskPixel (maskOpt : real vector option, idx : int) : bool =
     case maskOpt of
@@ -170,32 +184,11 @@ struct
           not (Real.isFinite m) orelse Real.!= (m, 0.0)
         end
 
-  fun makeF64Image (w : int, h : int, data : real vector) : FitsArray.t =
-    FitsArray.fromRealVector {shape = [w, h], bitpix = FitsArray.F64} data
+  fun makeF64Image (w : int, h : int, data : real vector) : image2d =
+    {width = w, height = h, data = data}
 
-  fun makeI32Image (w : int, h : int, segs : int array) : FitsArray.t =
-    FitsArray.Buffer.withBuffer
-      {bitpix = FitsArray.I32, shape = [w, h], scaling = FitsArray.unitScaling}
-      (fn buf =>
-        let
-          fun loopY y =
-            if y >= h then ()
-            else
-              let
-                val rowOff = y * w
-                fun loopX x =
-                  if x >= w then ()
-                  else (
-                    FitsArray.Buffer.setRawInt64 (buf, [x, y], Int64.fromInt (Array.sub (segs, rowOff + x)));
-                    loopX (x + 1)
-                  )
-              in
-                loopX 0;
-                loopY (y + 1)
-              end
-        in
-          loopY 0
-        end)
+  fun makeI32Image (w : int, h : int, segs : int array) : seg_map =
+    {width = w, height = h, data = Array.vector segs}
 
   (* ---- Sorting, Median, and Sigma-Clipped Statistics Helpers ---- *)
 
@@ -204,14 +197,10 @@ struct
       val k = hi - lo
     in
       if k <= 0 then 0.0
-      else if k mod 2 = 1 then
-        Array.sub (arr, lo + k div 2)
+      else if k mod 2 = 1 then Array.sub (arr, lo + k div 2)
       else
-        let
-          val mid = lo + k div 2
-        in
-          0.5 * (Array.sub (arr, mid - 1) + Array.sub (arr, mid))
-        end
+        let val mid = lo + k div 2
+        in 0.5 * (Array.sub (arr, mid - 1) + Array.sub (arr, mid)) end
     end
 
   fun sliceMoments (arr : real array, lo : int, hi : int) : real * real =
@@ -219,19 +208,22 @@ struct
       val k = hi - lo
     in
       if k <= 0 then (0.0, 0.0)
+      else if k = 1 then (Array.sub (arr, lo), 0.0)
       else
         let
           fun loop (i, n, mean, m2) =
-            if i >= hi then (mean, Math.sqrt (m2 / Real.fromInt k))
+            if i >= hi then
+              let val popVar = m2 / Real.fromInt n
+              in (mean, Math.sqrt (Real.max (0.0, popVar))) end
             else
               let
                 val x = Array.sub (arr, i)
-                val n1 = n + 1
-                val d1 = x - mean
-                val mean' = mean + d1 / Real.fromInt n1
-                val d2 = x - mean'
+                val n' = n + 1
+                val delta = x - mean
+                val mean' = mean + delta / Real.fromInt n'
+                val delta2 = x - mean'
               in
-                loop (i + 1, n1, mean', m2 + d1 * d2)
+                loop (i + 1, n', mean', m2 + delta * delta2)
               end
         in
           loop (lo, 0, 0.0, 0.0)
@@ -286,10 +278,12 @@ struct
 
   fun medianOfArray (arr : real array, n : int) : real =
     if n <= 0 then 0.0
-    else (
-      ArraySort.sortSlice Real.compare (arr, 0, n);
-      sortedMedianSlice (arr, 0, n)
-    )
+    else
+      let
+        val () = ArraySort.sortSlice Real.compare (arr, 0, n)
+      in
+        sortedMedianSlice (arr, 0, n)
+      end
 
   (* ---- Catmull-Rom 1D & 2D Bicubic Interpolation ---- *)
 
@@ -476,8 +470,8 @@ struct
         if vc = 0 then
           fail (AstroError.InvalidArgument, ctx, "image contains no finite unmasked pixels")
         else ()
-      val globalBack = medianOfArray (validBackList, vc)
-      val globalRms = medianOfArray (validRmsList, vc)
+      val globalBack = Stats.quantile Stats.R7 (Vector.tabulate (vc, fn i => Array.sub (validBackList, i)), 0.5)
+      val globalRms = Stats.quantile Stats.R7 (Vector.tabulate (vc, fn i => Array.sub (validRmsList, i)), 0.5)
 
       (* Fill completely masked mesh cells from nearest valid cell (else globalBack/Rms). *)
       val () =
@@ -644,7 +638,7 @@ struct
       }
     end
 
-  fun subtractBackground (image : FitsArray.t, bg : background) : FitsArray.t =
+  fun subtractBackground (image : image2d, bg : background) : image2d =
     let
       val ctx = "AstroPhot.subtractBackground"
       val (w, h, pix) = extract2d (ctx, image)
@@ -746,7 +740,7 @@ struct
   fun daoStarFind (cfg : dao_config) {image, maskOpt} : source vector =
     let
       val ctx = "AstroPhot.daoStarFind"
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val (w, h, pix) = extract2d (ctx, image)
       val mOpt = extract2dMatch (ctx, "maskOpt", w, h, maskOpt)
       val fwhm = #fwhm cfg
@@ -1236,10 +1230,10 @@ struct
 
   (* ---- SExtractor Connected-Components & Saddle Deblending ---- *)
 
-  fun detectSources (cfg : seg_config) {image, rmsOpt, maskOpt} : {sources : source vector, segMap : FitsArray.t} =
+  fun detectSources (cfg : seg_config) {image, rmsOpt, maskOpt} : {sources : source vector, segMap : seg_map} =
     let
       val ctx = "AstroPhot.detectSources"
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val (w, h, pix) = extract2d (ctx, image)
       val rOpt = extract2dMatch (ctx, "rmsOpt", w, h, rmsOpt)
       val mOpt = extract2dMatch (ctx, "maskOpt", w, h, maskOpt)
@@ -2125,7 +2119,7 @@ struct
         in
           Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
         end)
-      val jtJ = LinAlg.tabulate (dim, dim, fn (r, c) =>
+      val jtJ = Tensor.tabulate TensorDtype.f64 ([dim, dim], fn [r, c] =>
         let
           val cr = Vector.sub (jacCols, r)
           val cc = Vector.sub (jacCols, c)
@@ -2134,17 +2128,16 @@ struct
             else dot (i + 1, acc + Vector.sub (cr, i) * Vector.sub (cc, i))
         in
           dot (0, 0.0)
-        end)
-      val ej = Vector.tabulate (dim, fn i => if i = colIdx then 1.0 else 0.0)
+        end | _ => 0.0)
+      val ej = Tensor.tabulate TensorDtype.f64 ([dim], fn [i] => if i = colIdx then 1.0 else 0.0 | _ => 0.0)
       val solOpt =
-        (SOME (LinAlg.solveLu (jtJ, ej)))
-        handle LinAlg.SingularMatrix _ => NONE
-             | LinAlg.DimensionMismatch _ => NONE
+        (SOME (Lapack.solve (jtJ, ej)))
+        handle TensorError.TensorError _ => NONE
     in
       case solOpt of
         NONE => 0.0
       | SOME sol =>
-          let val v = Vector.sub (sol, colIdx) * scaleFactor
+          let val v = Tensor.get (sol, [colIdx]) * scaleFactor
           in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else 0.0 end
     end
 
@@ -2258,7 +2251,7 @@ struct
           tol = 1.0e~9,
           maxIter = 200
         }
-        handle Optimize.OptimizationError msg =>
+        handle MathError.Error {msg, ...} =>
           fail (AstroError.ConvergenceFailure, ctx, msg)
       val best = #params res
       val rFinal = residuals best
@@ -2844,7 +2837,7 @@ struct
                   val valArr = Array.fromList (!vals)
                   val () = ArraySort.sort Real.compare valArr
                   val bgFallback = Array.sub (valArr, Int.max (0, nSamp div 5))
-                  val designMat = LinAlg.tabulate (nSamp, k + 1, fn (row, col) =>
+                  val designMat = Tensor.tabulate TensorDtype.f64 ([nSamp, k + 1], fn [row, col] =>
                     if col = k then 1.0
                     else
                       let
@@ -2852,12 +2845,16 @@ struct
                         val (sx, sy) = Vector.sub (stars, Vector.sub (grpVec, col))
                       in
                         evalEpsf (e, px - sx, py - sy)
-                      end)
-                  val rhs = Vector.tabulate (nSamp, fn row => #3 (Vector.sub (sampVec, row)))
+                      end | _ => 0.0)
+                  val rhs = Tensor.tabulate TensorDtype.f64 ([nSamp], fn [row] => #3 (Vector.sub (sampVec, row)) | _ => 0.0)
                   val linInitOpt =
-                    (SOME (#coeffs (LinAlg.leastSquaresQr (designMat, rhs))))
-                    handle LinAlg.SingularMatrix _ => NONE
-                         | LinAlg.DimensionMismatch _ => NONE
+                    (let
+                      val {solution, rank, ...} = Lapack.lstsq {rcond = NONE} (designMat, rhs)
+                     in
+                      if Int64.toInt (Tensor.item rank) < k + 1 then NONE
+                      else SOME (Tensor.toVector solution)
+                     end)
+                    handle TensorError.TensorError _ => NONE
                   val initFluxBg =
                     case linInitOpt of
                       SOME v => v
@@ -2917,7 +2914,7 @@ struct
                       tol = 1.0e~8,
                       maxIter = 200
                     }
-                    handle Optimize.OptimizationError msg =>
+                    handle MathError.Error {msg, ...} =>
                       fail (AstroError.ConvergenceFailure, ctx, msg)
                   val best = #params res
                   val rFinal = residuals best
@@ -2954,53 +2951,5 @@ struct
         in
           Array.vector results
         end
-    end
-
-  (* ---- FITS Table Export ---- *)
-
-  fun makeColSpec (name : string, ct : FitsTable.col_type, unitOpt : string option) : FitsTable.column_spec = {
-    name = name,
-    colType = ct,
-    repeat = FitsTable.Fixed 1,
-    tdim = NONE,
-    unit = unitOpt,
-    tscale = NONE,
-    tzero = NONE,
-    tnull = NONE,
-    tdisp = NONE,
-    comment = NONE
-  }
-
-  fun sourcesToFitsTable (srcs : source vector) : FitsTable.t =
-    let
-      fun i32Col (name, unitOpt, proj) = {
-        spec = makeColSpec (name, FitsTable.ColInt32, unitOpt),
-        cells = Vector.map (fn s => FitsTable.Int32Cell (Vector.fromList [Int32.fromInt (proj s)])) srcs
-      }
-      fun i64Col (name, unitOpt, proj) = {
-        spec = makeColSpec (name, FitsTable.ColInt64, unitOpt),
-        cells = Vector.map (fn s => FitsTable.Int64Cell (Vector.fromList [proj s])) srcs
-      }
-      fun f64Col (name, unitOpt, proj) = {
-        spec = makeColSpec (name, FitsTable.ColFloat64, unitOpt),
-        cells = Vector.map (fn s => FitsTable.Float64Cell (Vector.fromList [proj s])) srcs
-      }
-    in
-      FitsTable.fromColumns [
-        i32Col ("id",          NONE,        #id),
-        f64Col ("x",           SOME "pix",  #x),
-        f64Col ("y",           SOME "pix",  #y),
-        f64Col ("flux",        NONE,        #flux),
-        f64Col ("peak",        NONE,        #peak),
-        f64Col ("fwhm",        SOME "pix",  #fwhm),
-        f64Col ("semi_major",  SOME "pix",  #semiMajor),
-        f64Col ("semi_minor",  SOME "pix",  #semiMinor),
-        f64Col ("theta_rad",   SOME "rad",  #thetaRad),
-        f64Col ("kron_radius", NONE,        #kronRadius),
-        f64Col ("sharpness",   NONE,        #sharpness),
-        f64Col ("roundness",   NONE,        #roundness),
-        i32Col ("npix",        NONE,        #npix),
-        i64Col ("flags",       NONE,        fn s => Int64.fromLarge (Word32.toLargeInt (#flags s)))
-      ]
     end
 end

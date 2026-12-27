@@ -1,7 +1,7 @@
 (* Analytic conjugate Bayesian posterior families, MAP optimization, Laplace
    approximation, and Mean-Field / Full-Rank ADVI with PSIS-k diagnostics.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature BAYESIAN =
 sig
   (* ---- Conjugate Posterior Result Types ---- *)

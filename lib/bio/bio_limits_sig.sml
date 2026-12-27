@@ -1,7 +1,12 @@
 (* Pre-allocation and streaming resource caps guarding every `lib/bio` parser,
    decompressor, alignment matrix, and tree reader against adversarial inputs.
 
-   Area: Science and engineering *)
+   Area: Science and engineering
+
+   Equivalents: HTSlib `hts_open` / `samtools` buffer caps; Biopython `SeqIO`
+   bounded stream readers.
+
+   See also: `BIO_ERROR` *)
 signature BIO_LIMITS =
 sig
   (* ---- Types ---- *)
@@ -21,13 +26,22 @@ sig
     maxAuxTags : int option                        (* Maximum auxiliary tags per SAM/BAM/CRAM/PAF/GFA record. *)
   }
 
+  (* Canonical D12 alias for `limits`. *)
+  type t = limits
+
   (* ---- Presets & Validation ---- *)
 
   (* Balanced default limits suitable for production genomics workloads while stopping bomb payloads. *)
   val defaultLimits : limits
 
+  (* Canonical D12 alias for `defaultLimits`. *)
+  val default : t
+
   (* Tighter limits intended for untrusted network or user-submitted inputs. *)
   val strictLimits : limits
+
+  (* Canonical D12 alias for `strictLimits`. *)
+  val strict : t
 
   (* Uncapped limits (`NONE` everywhere) for trusted local corpora where callers accept full allocation. *)
   val unlimited : limits

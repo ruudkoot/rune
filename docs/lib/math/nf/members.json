@@ -388,6 +388,13 @@
      "page": "sig/GALOIS.md#type-char_table"
     },
     {
+     "kind": "type",
+     "name": "gal_hook",
+     "spec": "type gal_hook = {\n  readBytes : string -> Word8Vector.vector option,\n  readNames : int -> string vector option,\n  readPolText : int * int * string -> string option\n}",
+     "doc": "Pure external table lookup hook for `galdata` (`polGalois`) and `galpol` (`getGroup`/`getName`/`getPol`).\n\n",
+     "page": "sig/GALOIS.md#type-gal_hook"
+    },
+    {
      "kind": "val",
      "name": "init",
      "spec": "val init : IntPoly.t * IntInf.int option -> t option",
@@ -404,8 +411,8 @@
     {
      "kind": "val",
      "name": "polGalois",
-     "spec": "val polGalois : MathData.config * IntPoly.t -> group_id",
-     "doc": "`polGalois (dataCfg, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` for `8 <= deg <= 11`).\n\n**Equivalents** PARI/GP `polgalois`.\n\n",
+     "spec": "val polGalois : gal_hook option * IntPoly.t -> group_id",
+     "doc": "`polGalois (hookOpt, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` via `hookOpt` for `8 <= deg <= 11`).\n\n**Equivalents** PARI/GP `polgalois`.\n\n",
      "page": "sig/GALOIS.md#val-polgalois"
     },
     {
@@ -418,22 +425,22 @@
     {
      "kind": "val",
      "name": "getGroup",
-     "spec": "val getGroup : MathData.config * int * int -> Perm.t list",
-     "doc": "`getGroup (dataCfg, order, index)` retrieves generators of abstract group `(order, index)` from `galpol`.\n\n**Equivalents** PARI/GP `galoisgetgroup`.\n\n",
+     "spec": "val getGroup : gal_hook option * int * int -> Perm.t list",
+     "doc": "`getGroup (hookOpt, order, index)` retrieves generators of abstract group `(order, index)` from `galpol` via `hookOpt` or built-in tables.\n\n**Equivalents** PARI/GP `galoisgetgroup`.\n\n",
      "page": "sig/GALOIS.md#val-getgroup"
     },
     {
      "kind": "val",
      "name": "getName",
-     "spec": "val getName : MathData.config * int * int -> string",
-     "doc": "`getName (dataCfg, order, index)` returns the human-readable name of group `(order, index)` from `galpol`.\n\n**Equivalents** PARI/GP `galoisgetname`.\n\n",
+     "spec": "val getName : gal_hook option * int * int -> string",
+     "doc": "`getName (hookOpt, order, index)` returns the human-readable name of group `(order, index)` from `galpol` via `hookOpt` or built-in tables.\n\n**Equivalents** PARI/GP `galoisgetname`.\n\n",
      "page": "sig/GALOIS.md#val-getname"
     },
     {
      "kind": "val",
      "name": "getPol",
-     "spec": "val getPol : MathData.config * int * int * int option -> IntPoly.t",
-     "doc": "`getPol (dataCfg, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol`.\n\n**Equivalents** PARI/GP `galoisgetpol`.\n\n",
+     "spec": "val getPol : gal_hook option * int * int * int option -> IntPoly.t",
+     "doc": "`getPol (hookOpt, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol` via `hookOpt` or built-in tables.\n\n**Equivalents** PARI/GP `galoisgetpol`.\n\n",
      "page": "sig/GALOIS.md#val-getpol"
     },
     {
@@ -1463,8 +1470,15 @@
    "members": [
     {
      "kind": "type",
+     "name": "nf_hook",
+     "spec": "type nf_hook = {\n  readA5Bucket : int * int -> (IntInf.int * IntInf.int vector) list option,\n  readQtExprs : int * int * IntInf.int -> IntInf.int vector list option,\n  readNfTable : string -> (IntInf.int vector * IntInf.int) list option\n}",
+     "doc": "Pure external table lookup hook for `nflistdata` and `nftables` (`nfList`).\n\n",
+     "page": "sig/NF_TABLES.md#type-nf_hook"
+    },
+    {
+     "kind": "type",
      "name": "list_query",
-     "spec": "type list_query = {\n  groupName : string,\n  discMin : IntInf.int,\n  discMax : IntInf.int,\n  onlyReal : bool option,\n  dataCfg : MathData.config\n}",
+     "spec": "type list_query = {\n  groupName : string,\n  discMin : IntInf.int,\n  discMax : IntInf.int,\n  onlyReal : bool option,\n  dataHook : nf_hook option\n}",
      "doc": "Specification for enumerating number fields of given Galois group and discriminant range (`nflist`).\n\n",
      "page": "sig/NF_TABLES.md#type-list_query"
     },

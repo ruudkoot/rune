@@ -494,6 +494,39 @@ struct
       val dt = A.dtype input
       val inShp = A.shape input
       val (bRows, dCols) = checkNormalizedShape (opName, normalizedShape, inShp)
+      val tracked =
+        A.isGradEnabled ()
+        andalso (A.isTracked input
+                 orelse (case weight of SOME w => A.isTracked w | NONE => false)
+                 orelse (case bias of SOME b => A.isTracked b | NONE => false))
+    in
+      if not tracked
+         andalso (List.length normalizedShape = 1
+                  orelse Option.isSome weight orelse Option.isSome bias) then
+        let
+          val () =
+            case weight of
+              NONE => ()
+            | SOME w =>
+                let val () = checkSameDtypeVar (opName, dt, w)
+                in if A.shape w = normalizedShape then ()
+                   else NnError.shapeError (opName, "weight shape does not match normalizedShape")
+                end
+          val () =
+            case bias of
+              NONE => ()
+            | SOME b =>
+                let val () = checkSameDtypeVar (opName, dt, b)
+                in if A.shape b = normalizedShape then ()
+                   else NnError.shapeError (opName, "bias shape does not match normalizedShape")
+                end
+        in
+          A.const (NnOps.layerNorm {eps = eps,
+                                    weight = Option.map A.primal weight,
+                                    bias = Option.map A.primal bias} (A.primal input))
+        end
+      else
+      let
       val xNorm = layerNormRowsVjp (opName, inShp, bRows, dCols, eps, input)
       val y1 =
         case weight of
@@ -519,6 +552,7 @@ struct
           in
             A.add (y1, b)
           end
+    end
     end
 
   fun layerNorm {normalizedShape : int list, eps : real, elementwiseAffine : bool}
@@ -565,6 +599,27 @@ struct
       val dt = A.dtype input
       val inShp = A.shape input
       val (bRows, dCols) = checkNormalizedShape (opName, normalizedShape, inShp)
+      val tracked =
+        A.isGradEnabled ()
+        andalso (A.isTracked input
+                 orelse (case weight of SOME w => A.isTracked w | NONE => false))
+    in
+      if not tracked andalso Real.== (offset, 0.0)
+         andalso (List.length normalizedShape = 1 orelse Option.isSome weight) then
+        let
+          val () =
+            case weight of
+              NONE => ()
+            | SOME w =>
+                let val () = checkSameDtypeVar (opName, dt, w)
+                in if A.shape w = normalizedShape then ()
+                   else NnError.shapeError (opName, "weight shape does not match normalizedShape")
+                end
+        in
+          A.const (NnOps.rmsNorm {eps = eps, weight = Option.map A.primal weight} (A.primal input))
+        end
+      else
+      let
       val xNorm =
         A.customVjp {
           forward = (fn [px] =>
@@ -657,6 +712,7 @@ struct
             A.mul (xNorm, effW)
           end
     end
+    end
 
   fun rmsNorm {normalizedShape : int list, eps : real, elementwiseAffine : bool, offset : real}
     : ('a, unit) NnLayer.module =
@@ -693,6 +749,18 @@ struct
       {input : 'a A.var, weight : 'a A.var option, bias : 'a A.var option} : 'a A.var =
     let
       val opName = "NnNorm.groupNorm"
+      val tracked =
+        A.isGradEnabled ()
+        andalso (A.isTracked input
+                 orelse (case weight of SOME w => A.isTracked w | NONE => false)
+                 orelse (case bias of SOME b => A.isTracked b | NONE => false))
+    in
+      if not tracked then
+        A.const (NnOps.groupNorm {numGroups = numGroups, eps = eps,
+                                  weight = Option.map A.primal weight,
+                                  bias = Option.map A.primal bias} (A.primal input))
+      else
+      let
       val () = checkFloat (opName, input)
       val () = checkEps (opName, eps)
       val () =
@@ -719,6 +787,7 @@ struct
       val xNorm = layerNormRowsVjp (opName, inShp, bRows, dCols, eps, input)
     in
       applyChannelAffine (opName, xNorm, c, rk - 2, weight, bias)
+    end
     end
 
   fun groupNorm {numGroups : int, numChannels : int, eps : real, affine : bool}

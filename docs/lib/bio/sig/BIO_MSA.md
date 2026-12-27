@@ -79,7 +79,7 @@ sig
   val <a href="#val-stripgapcolumns">stripGapColumns</a> : {<a href="#fld-stripgapcolumns.maxgapfraction">maxGapFraction</a> : real} -&gt; msa -&gt; msa
   val <a href="#val-columnprofiles">columnProfiles</a> : msa -&gt; column_profile vector
   val <a href="#val-consensus">consensus</a> : {<a href="#fld-consensus.gapthreshold">gapThreshold</a> : real} -&gt; msa -&gt; BioSeq.seq
-  val <a href="#val-pairwiseidentitymatrix">pairwiseIdentityMatrix</a> : msa -&gt; LinAlg.mat
+  val <a href="#val-pairwiseidentitymatrix">pairwiseIdentityMatrix</a> : msa -&gt; Tensor.f64
   val <a href="#val-parse">parse</a> : {
     <a href="#fld-parse.format">format</a> : format,
     <a href="#fld-parse.alphabet">alphabet</a> : BioSeq.alphabet,
@@ -299,7 +299,7 @@ val consensus : {gapThreshold : real} -> msa -> BioSeq.seq
 ### <a name="val-pairwiseidentitymatrix"></a>`pairwiseIdentityMatrix`
 
 ```sml
-val pairwiseIdentityMatrix : msa -> LinAlg.mat
+val pairwiseIdentityMatrix : msa -> Tensor.f64
 ```
 
 `pairwiseIdentityMatrix m` computes the symmetric `N x N` fraction-identity matrix ignoring double-gap columns.

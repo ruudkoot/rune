@@ -11,8 +11,9 @@ struct
   structure ST = SpeechTts
   structure SF = SpeechFeature
   structure SE = SpeechError
+  structure SL = SpeechLimits
 
-  fun isCat cat (SE.Error {category = c, ...}) = c = cat
+  fun isCat cat (SE.Error {code = c, ...}) = c = cat
     | isCat _ _ = false
 
   fun testPhonemeInventoryAndRoundTrips () =
@@ -150,7 +151,7 @@ struct
       val plain = SS.toPlainText doc
       val segs = SS.flatten doc
 
-      (* Depth bomb: 20 nested <prosody> exceeding SpeechError.strict.maxSsmlDepth = 16 *)
+      (* Depth bomb: 20 nested <prosody> exceeding SpeechLimits.strict.maxSsmlDepth = 16 *)
       fun nestProsody 0 inner = inner
         | nestProsody k inner = "<prosody rate=\"1.0\">" ^ nestProsody (k - 1) inner ^ "</prosody>"
       val deepXml = "<speak>" ^ nestProsody 20 "boom" ^ "</speak>"
@@ -164,7 +165,7 @@ struct
         ^ "<!ENTITY d \"&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;\">"
         ^ "]><speak>&d;</speak>"
 
-      fun isSsmlOrLimit (SE.Error {category = c, ...}) =
+      fun isSsmlOrLimit (SE.Error {code = c, ...}) =
             c = SE.LimitExceeded orelse c = SE.SsmlSyntax
         | isSsmlOrLimit _ = false
     in
@@ -175,9 +176,9 @@ struct
       check ("ssml flatten has pauses and phonemes",
         List.length segs >= 6);
       raises ("ssml depth bomb rejected", isCat SE.LimitExceeded, fn () =>
-        SS.parseWithLimits SE.strict deepXml);
+        SS.parseWithLimits SL.strict deepXml);
       raises ("ssml billion-laughs rejected", isSsmlOrLimit, fn () =>
-        SS.parseWithLimits SE.strict lolXml);
+        SS.parseWithLimits SL.strict lolXml);
       raises ("ssml non-speak root rejected", isCat SE.SsmlSyntax, fn () =>
         SS.parse "<p>nope</p>");
       raises ("ssml missing sub alias rejected", isCat SE.SsmlSyntax, fn () =>
@@ -309,6 +310,12 @@ struct
         synthesize = fn _ => fn txt =>
           if txt = "intercept me" then SOME mockMarker else NONE
       }
+      val initialBackendName = #name (ST.currentBackend ())
+      val () = ST.registerBackend mockBackend
+      val regHit = ST.synthesizeText ST.defaultVoice "intercept me"
+      val () = ST.registerBackend ST.pureBackend
+      val afterReset = ST.synthesizeText ST.defaultVoice "intercept me"
+
       val (hooked, fellBack) =
         ST.withBackend mockBackend (fn () =>
           (ST.synthesizeText ST.defaultVoice "intercept me",
@@ -362,6 +369,11 @@ struct
         Audio.peakAmplitude textAudio > 0.05 andalso Audio.clippedCount textAudio = 0);
       check ("synthesizeSsml non-silent and unclipped",
         Audio.peakAmplitude ssmlAudio > 0.05 andalso Audio.clippedCount ssmlAudio = 0);
+      check ("currentBackend starts as pure-sml",
+        initialBackendName = "pure-sml" andalso #name ST.pureBackend = "pure-sml");
+      check ("registerBackend activates and pureBackend resets",
+        Audio.frameCount regHit = 321 andalso Audio.sampleRate regHit = 22050
+        andalso Audio.sampleRate afterReset = 16000 andalso Audio.peakAmplitude afterReset > 0.05);
       check ("withBackend intercepts matching text",
         Audio.frameCount hooked = 321 andalso Audio.sampleRate hooked = 22050);
       check ("withBackend falls back when NONE",

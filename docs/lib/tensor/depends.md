@@ -1,13 +1,13 @@
 # What depends on what
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](README.md)
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 61 requirements across 22 files become 11 nodes and 10 arrows.
+that what is left is the shape of the library and not a wall of lines: the 53 requirements across 22 files become 11 nodes and 10 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,33 +23,33 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(11)"]
+  a0["Numerical computing and statistics<br>(11)"]
 ```
 
-## Mathematics, time, and finance
+## Numerical computing and statistics
 
 ```mermaid
 flowchart TD
   n0["TensorError : TENSOR_ERROR"]
-  n1["TensorDtype : TENSOR_DTYPE"]
-  n2["Tensor : TENSOR"]
-  n3["DynTensor : DYN_TENSOR"]
-  n4["Blas : BLAS"]
-  n5["Einsum : EINSUM"]
-  n6["Lapack : LAPACK"]
-  n7["ExactLinAlg : EXACT_LIN_ALG"]
-  n8["TensorNpy : TENSOR_NPY"]
+  n1["TensorLimits : TENSOR_LIMITS"]
+  n2["TensorDtype : TENSOR_DTYPE"]
+  n3["Tensor : TENSOR"]
+  n4["DynTensor : DYN_TENSOR"]
+  n5["Blas : BLAS"]
+  n6["Einsum : EINSUM"]
+  n7["Lapack : LAPACK"]
+  n8["TensorOptimize : TENSOR_OPTIMIZE"]
   n9["TensorPretty : TENSOR_PRETTY"]
   n10["TensorRepl : TENSOR_REPL"]
   n1 --> n0
-  n2 --> n1
+  n2 --> n0
   n3 --> n2
-  n4 --> n2
-  n5 --> n4
-  n6 --> n4
-  n7 --> n2
+  n4 --> n3
+  n5 --> n3
+  n6 --> n5
+  n7 --> n5
   n8 --> n3
-  n9 --> n3
+  n9 --> n4
   n10 --> n9
 ```
 

@@ -1,0 +1,23 @@
+- = = - marked: :reload! comes back here
+- loaded lib/binary, lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/geom2d, lib/rational, lib/math/algebra, lib/math/float, lib/gis
+- already loaded gis
+- val gm = POINT (1.5 2.5) : GeoGeom.geom
+- val pt = {dim = ?, geom = POINT (1.5 2.5), srid = NONE}
+  : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}
+- val crs = CRS("WGS 84" [EPSG:4326], Geographic, unit=degree) : Crs.t
+- val prep = Prepared(Point, coords=1, bbox=[1.500000, 2.500000, 1.500000, 2.500000])
+  : GeoPrepared.t
+- val s2 = S2Cell(8085809e8e8d8c61, level=30) : S2Cell.t
+- val h3 = H3(8928308280fffff, res=9) : H3.t
+- val idx = GeoIndex(size=1, bounds=[1.500000, 2.500000, 1.500000, 2.500000])
+  : string GeoIndex.t
+- val it = () : unit
+- val it = POINT (1.5 2.5) : GeoGeom.geom
+- val it = CRS("WGS 84" [EPSG:4326], Geographic) : Crs.t
+- val it = Prepared(Point, coords=1, bbox=[1.50, 2.50, 1.50, 2.50])
+  : GeoPrepared.t
+- val it = GeoIndex(size=1, bounds=[1.50, 2.50, 1.50, 2.50]) : string GeoIndex.t
+- val it = () : unit
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Crs.wgs84
+- 

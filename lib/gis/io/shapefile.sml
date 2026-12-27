@@ -456,7 +456,7 @@ struct
         case shapeTypeFromCode stCode of
           SOME s => s
         | NONE => failFmtDet ("unsupported Shapefile shape type", Int.toString stCode)
-      val _ = L.checkInputBytes (lim, 100)
+      val _ = L.checkInputBytes (lim, IntInf.fromInt 100)
       val minX = BinaryFloat.getF64LE (hdr, 36)
       val minY = BinaryFloat.getF64LE (hdr, 44)
       val maxX = BinaryFloat.getF64LE (hdr, 52)
@@ -854,7 +854,7 @@ struct
                 val _ =
                   if contentBytesInf > rem then
                     failFmt "Shapefile record length exceeds remaining .shp bytes"
-                  else if contentBytesInf > IntInf.fromInt (#maxInputBytes limits) then
+                  else if contentBytesInf > #maxInputBytes limits then
                     failLim "Shapefile record exceeds GisLimits.maxInputBytes"
                   else ()
                 val contentBytes = IntInf.toInt contentBytesInf
@@ -901,7 +901,7 @@ struct
               if offWords < IntInf.fromInt 50 orelse lenWords < IntInf.fromInt 2
                  orelse offBytes + IntInf.fromInt 8 + lenBytesInf > shpSize
               then failFmt "Shapefile .shx entry points out of bounds"
-              else if lenBytesInf > IntInf.fromInt (#maxInputBytes limits) then
+              else if lenBytesInf > #maxInputBytes limits then
                 failLim "Shapefile record exceeds GisLimits.maxInputBytes"
               else ()
             val rhdr = ByteSource.readExact (shp, offBytes, 8)
@@ -1465,7 +1465,7 @@ struct
   fun zipReadOpts (lim : L.limits) : Zip.read_options =
     let
       val _ = L.validate lim
-      val maxB = IntInf.fromInt (#maxInputBytes lim)
+      val maxB = #maxInputBytes lim
       val def = Zip.defaultLimits
       val zlim : Zip.limits = {
         maxEntries = SOME 1024,
@@ -1565,7 +1565,7 @@ struct
   fun readZipBytesWith opts bytes =
     let
       val _ = L.validate (#limits opts)
-      val _ = L.checkInputBytes (#limits opts, Word8Vector.length bytes)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
     in
       readZipSource opts (ByteSource.fromBytes bytes)
     end

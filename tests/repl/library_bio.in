@@ -1,0 +1,22 @@
+(* lib/bio REPL session: :mark, :load bio, idempotent :load,
+   BioRepl automatic pretty-printing for pos, span, region, seq, dna2bit,
+   genetic_code, msa, phylo node, ascii/preview toggles, and :reload! *);
+:mark
+:load bio
+:load bio
+val p = BioCoord.posFromZero 42;
+val sp = BioCoord.fromZeroHalfOpen {start = 10, stop = 50};
+val reg = BioCoord.makeRegion {chrom = "chr1", span = sp, strand = BioCoord.Plus};
+val seq = BioSeq.fromString BioSeq.Dna "ACGTACGTACGT";
+val b2 = BioSeq.packDna2Bit seq;
+val gc = BioSeq.standardCode;
+val msa = BioMsa.fromRows {alphabet = BioSeq.Dna, rows = [{id = "s1", description = NONE, aligned = seq}, {id = "s2", description = NONE, aligned = seq}], meta = NONE};
+val nd = BioPhylo.Node {id = 1, name = SOME "tipA", branchLength = SOME 0.125, support = NONE, meta = [], children = []};
+BioRepl.setPrintOptions {ascii = true, maxSeqPreview = 6, maxItems = 4};
+seq;
+reg;
+nd;
+BioRepl.setPrintOptions BioRepl.defaultOptions;
+seq;
+:reload!
+BioSeq.standardCode;

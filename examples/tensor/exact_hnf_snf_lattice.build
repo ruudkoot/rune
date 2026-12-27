@@ -1,2 +1,2 @@
-libraries rational tensor end
+libraries rational math/poly math/linalg tensor end
 files exact_hnf_snf_lattice.sml end

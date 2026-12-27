@@ -1,0 +1,8 @@
+(* Bidirectional conversion between Graphviz DOT AST and `lib/graph`
+   (docs/plans/lib/graphviz.md, M11 / lib-refactor4 D7). *)
+requires collections dot graph end
+exports (signature DOT_GRAPH, structure DotGraph)
+annotate "demand" in
+  dot_graph_sig.sml
+  dot_graph.sml
+end

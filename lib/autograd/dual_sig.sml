@@ -1,10 +1,10 @@
 (* First-order dual numbers (`t`) and second-order hyper-dual numbers (`hyper`)
    for exact forward-mode scalar differentiation.
 
-   External equivalents: JAX jax.jvp scalar duals, Julia ForwardDiff.Dual,
+   Equivalents: JAX `jax.jvp` scalar duals, Julia `ForwardDiff.Dual`,
    Fike & Alonso (2011) hyper-dual numbers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature DUAL =
 sig
   (* First-order scalar dual number `(primal, tangent)`. *)

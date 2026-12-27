@@ -81,7 +81,7 @@ sig
 
   (* Default reader options enforcing `GisLimits.defaults`.
 
-     Example: `#maxInputBytes (#limits PmTiles.defaultReadOptions) = 4194304` *)
+     Example: `#maxInputBytes (#limits PmTiles.defaultReadOptions) = IntInf.fromInt 4194304` *)
   val defaultReadOptions : read_options
 
   (* Default writer options using `Gzip` internal and tile compression for `Mvt` tiles.

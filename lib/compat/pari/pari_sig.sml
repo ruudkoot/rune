@@ -6,7 +6,7 @@
 
    No library under `lib/` may ever depend on `lib/compat/*`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `2.19.1`. *)
 signature PARI =

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats ml *)
+(* libraries: test/unit collections random tensor math/float stats/core ml *)
 (* Unit tests for MlCalibrate (exact O(n) PAVA isotonic regression, Lin-Lin-Weng
    Platt scaling, temperature scaling, CalibratedClassifierCV, TunedThresholdClassifier,
    and distribution-free Split & CQR Conformal Prediction). *)

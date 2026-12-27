@@ -1,12 +1,12 @@
 # signature BALL_ANALYSIS
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BALL_ANALYSIS**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **BALL_ANALYSIS**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 42 of 42 entries documented |
+| Documentation | 46 of 46 entries documented |
 | Tests | not listed |
 | Source | [lib/math/realinf/ball\_analysis\_sig.sml](../../../../../lib/math/realinf/ball_analysis_sig.sml) |
 
@@ -21,9 +21,8 @@ structure BallAnalysis :> BALL_ANALYSIS
 | --- | --- | --- |
 | [`BallAnalysis`](../str/BallAnalysis.md) |  | [lib/math/realinf/ball\_analysis.sml](../../../../../lib/math/realinf/ball_analysis.sml) |
 
-Arbitrary-precision numerical integration, infinite sums and products,
-limit and asymptotic extrapolation, numerical differentiation, continued
-fractions, and real root finding on [`RealBall.t`](../sig/REAL_BALL.md#type-t) / [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t).
+Arbitrary-precision numerical integration, sums, limits, derivatives,
+roots, FFT, and continued fractions on [`RealBall.t`](../sig/REAL_BALL.md#type-t) and [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t).
 
 Functions that use heuristic acceleration without a formal truncation proof
 return `{value, rigor}` tagged [`MathError.Heuristic`](../../algebra/sig/MATH_ERROR.md#con-heuristic) alongside certified
@@ -32,14 +31,16 @@ routines tagged [`MathError.Certified`](../../algebra/sig/MATH_ERROR.md#con-cert
 **Equivalents** PARI/GP `intnum*`, `intcirc`, `sumalt`, `sumpos`, `sumnum*`,
 `sumeulerrat`, `suminf`, `prodeuler`, `prodeulerrat`, `prodinf`,
 `prodnumrat`, `limitnum`, `asympnum`, `asympnumraw`, `derivnum`, `solve`,
-`solvestep`, `contfracinit`, `contfraceval`, `laurentseries`.
+`solvestep`, `contfracinit`, `contfraceval`, `laurentseries`, [`fft`](#val-fft),
+`fftinv`, `contfrac`, `bestappr`; FLINT `acb_dft`.
 
 ## Contents
 
 [Types](#types) &middot;
 [Numerical integration](#numerical-integration) &middot;
 [Infinite sums and products](#infinite-sums-and-products) &middot;
-[Limits, asymptotics, numerical derivatives, roots, and continued fractions](#limits-asymptotics-numerical-derivatives-roots-and-continued-fractions)
+[Limits, asymptotics, numerical derivatives, roots, and continued fractions](#limits-asymptotics-numerical-derivatives-roots-and-continued-fractions) &middot;
+[Complex Fast Fourier Transform and ball continued fractions](#complex-fast-fourier-transform-and-ball-continued-fractions)
 
 ## Interface
 
@@ -96,6 +97,10 @@ sig
   val <a href="#val-contfracinit">contFracInit</a> : RealBall.t vector * int option -&gt; cf_tab
   val <a href="#val-contfraceval">contFracEval</a> : int -&gt; cf_tab * ComplexBall.t -&gt; ComplexBall.t
   val <a href="#val-laurentseries">laurentSeries</a> : int -&gt; (int -&gt; ComplexBall.t -&gt; ComplexBall.t) * ComplexBall.t * int -&gt; {<a href="#fld-laurentseries.valuation">valuation</a> : int, <a href="#fld-laurentseries.coeffs">coeffs</a> : ComplexBall.t vector} approx
+  val <a href="#val-fft">fft</a> : int -&gt; ComplexBall.t vector * ComplexBall.t vector -&gt; ComplexBall.t vector
+  val <a href="#val-fftinv">fftInv</a> : int -&gt; ComplexBall.t vector * ComplexBall.t vector -&gt; ComplexBall.t vector
+  val <a href="#val-contfracball">contFracBall</a> : RealBall.t * int -&gt; IntInf.int list
+  val <a href="#val-bestappr">bestAppr</a> : RealBall.t * IntInf.int -&gt; Rational.t
 end
 </pre>
 
@@ -542,6 +547,52 @@ val laurentSeries : int -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall
 | --- | --- | --- |
 | <a name="fld-laurentseries.valuation"></a>`valuation` | `int` |  |
 | <a name="fld-laurentseries.coeffs"></a>`coeffs` | `ComplexBall.t vector` |  |
+
+## Complex Fast Fourier Transform and ball continued fractions
+
+### <a name="val-fft"></a>`fft`
+
+```sml
+val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
+```
+
+`fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if length is not a power of 2.
+
+**Equivalents** PARI/GP [`fft`](#val-fft); FLINT `acb_dft`.
+
+### <a name="val-fftinv"></a>`fftInv`
+
+```sml
+val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
+```
+
+`fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.
+
+**Equivalents** PARI/GP `fftinv`.
+
+### <a name="val-contfracball"></a>`contFracBall`
+
+```sml
+val contFracBall : RealBall.t * int -> IntInf.int list
+```
+
+`contFracBall (x, maxTerms)` extracts provably determined simple continued fraction quotients of `x`.
+
+**Equivalents** PARI/GP `contfrac`.
+
+### <a name="val-bestappr"></a>`bestAppr`
+
+```sml
+val bestAppr : RealBall.t * IntInf.int -> Rational.t
+```
+
+`bestAppr (x, maxDenom)` finds the best rational approximation `p/q` (`1 <= q <= maxDenom`) to `x`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `maxDenom < 1` or `x` is non-finite.
+
+**Equivalents** PARI/GP `bestappr`.
 
 ---
 

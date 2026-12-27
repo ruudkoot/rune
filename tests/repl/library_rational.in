@@ -1,0 +1,14 @@
+(* lib/rational REPL session: :mark, :load rational, idempotent :load,
+   RationalRepl automatic pretty-printing and print_options, :reload! *);
+:mark
+:load rational
+:load rational
+Rational.fromInt 42;
+Rational.make (IntInf.fromInt ~3, IntInf.fromInt 4);
+RationalRepl.setPrintOptions {maxDigits = 16, showUnitDen = true};
+Rational.fromInt 42;
+Rational.make (IntInf.pow (IntInf.fromInt 10, 40), IntInf.fromInt 7);
+RationalRepl.setPrintOptions RationalRepl.defaultOptions;
+Rational.fromInt 42;
+:reload!
+Rational.fromInt 1;

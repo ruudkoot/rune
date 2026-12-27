@@ -17,7 +17,7 @@ structure AstroRel :> ASTRO_REL
 ```
 
 Bidirectional relational DataFrame bridge between `lib/astro` catalogs
-([`FitsTable.t`](../../astro/sig/FITS_TABLE.md#type-t), [`AstroVo.votable_table`](../../astro/sig/ASTRO_VO.md#type-votable_table), [`AstroPhot.source`](../../astro/sig/ASTRO_PHOT.md#type-source)) and
+([`FitsTable.t`](../../astro-io/sig/FITS_TABLE.md#type-t), [`AstroVo.votable_table`](../../astro-io/sig/ASTRO_VO.md#type-votable_table), [`AstroPhot.source`](../../astro/sig/ASTRO_PHOT.md#type-source)) and
 `lib/relation` ([`Rel.t`](../../relation/sig/REL.md#type-t)), plus spherical spatial catalog cross-match joins.
 
 ## Members

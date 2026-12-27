@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BIO_ALIGN`](../sig/BIO_ALIGN.md) |
 | Status | required |
-| Members | 28 |
+| Members | 29 |
 | Tests | not listed |
 | Source | [lib/bio/bio\_align.sml](../../../../lib/bio/bio_align.sml) |
 
@@ -24,11 +24,12 @@ What each means is on [`BIO_ALIGN`](../sig/BIO_ALIGN.md); the types are this str
 | --- | --- | --- |
 | type | [`align_config`](../sig/BIO_ALIGN.md#type-align_config) | `{gaps : gap_model, limits : {maxAlignmentCells : IntInf.int option, maxAuxTags : int option, maxBgzfDecompressedBytes : IntInf.int option, maxBigWigZoomLevels : int option, maxCramSliceRecords : int option, maxHeaderBytes : IntInf.int option, maxIndexBins : int option, maxLineBytes : int option, maxRecordBytes : IntInf.int option, maxSequenceBytes : IntInf.int option, maxTreeDepth : int option}, matrix : subst_matrix, mode : align_mode, strategy : strategy}` |
 | datatype | [`align_mode`](../sig/BIO_ALIGN.md#type-align_mode) | `Global` &#124; `Local` &#124; `SemiGlobal` &#124; `Overlap` |
-| type | [`alignment`](../sig/BIO_ALIGN.md#type-alignment) | `{cigar : BioSam.cigar_op list, gaps : int, matches : int, mismatches : int, queryStart : int, queryStop : int, score : int, targetStart : int, targetStop : int}` |
+| type | [`alignment`](../sig/BIO_ALIGN.md#type-alignment) | `{cigar : cigar_op list, gaps : int, matches : int, mismatches : int, queryStart : int, queryStop : int, score : int, targetStart : int, targetStop : int}` |
+| datatype | [`cigar_op`](../sig/BIO_ALIGN.md#type-cigar_op) | `Match` &#124; `Ins` &#124; `Del` &#124; `RefSkip` &#124; `SoftClip` &#124; `HardClip` &#124; `Pad` &#124; `SeqMatch` &#124; `SeqDiff` |
 | datatype | [`gap_model`](../sig/BIO_ALIGN.md#type-gap_model) | `LinearGap` &#124; `AffineGap` &#124; `DualAffineGap` |
 | type | [`karlin_altschul`](../sig/BIO_ALIGN.md#type-karlin_altschul) | `{bitScore : real, eValue : real, k : real, lambda : real}` |
 | datatype | [`myers_mode`](../sig/BIO_ALIGN.md#type-myers_mode) | `MyersGlobal` &#124; `MyersInfix` &#124; `MyersPrefix` |
-| type | [`myers_result`](../sig/BIO_ALIGN.md#type-myers_result) | `{cigar : BioSam.cigar_op list option, editDistance : int, targetStart : int, targetStop : int}` |
+| type | [`myers_result`](../sig/BIO_ALIGN.md#type-myers_result) | `{cigar : cigar_op list option, editDistance : int, targetStart : int, targetStop : int}` |
 | datatype | [`strategy`](../sig/BIO_ALIGN.md#type-strategy) | `ExactDp` &#124; `Hirschberg` &#124; `Banded` &#124; `XDrop` &#124; `Wavefront` |
 | type | [`subst_matrix`](../sig/BIO_ALIGN.md#type-subst_matrix) | *a type of its own* |
 | val | [`align`](../sig/BIO_ALIGN.md#val-align) | `align_config -> BioSeq.seq * BioSeq.seq -> alignment` |

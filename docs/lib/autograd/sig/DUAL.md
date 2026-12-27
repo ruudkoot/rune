@@ -1,6 +1,6 @@
 # signature DUAL
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **DUAL**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **DUAL**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure Dual :> DUAL
 First-order dual numbers ([`t`](#type-t)) and second-order hyper-dual numbers ([`hyper`](#type-hyper))
 for exact forward-mode scalar differentiation.
 
-External equivalents: JAX jax.jvp scalar duals, Julia ForwardDiff.Dual,
+**Equivalents** JAX `jax.jvp` scalar duals, Julia `ForwardDiff.Dual`,
 Fike &amp; Alonso (2011) hyper-dual numbers.
 
 ## Contents

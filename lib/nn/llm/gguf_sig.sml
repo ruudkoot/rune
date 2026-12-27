@@ -2,10 +2,10 @@
    inspection, pre-allocation bomb limits, endianness handling, and typed
    metadata/tensor queries.
 
-   External equivalents: llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),
+   Equivalents: llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),
    `candle-core::quantized::gguf_file`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature GGUF =
 sig
   (* GGML tensor storage and quantization format tag shared with `GgufQuant.ggml_type`. *)

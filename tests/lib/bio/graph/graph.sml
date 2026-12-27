@@ -1,4 +1,4 @@
-(* libraries: test/unit graph bio bio/graph *)
+(* libraries: test/unit graph bio bio/io bio/graph *)
 (* Unit tests for lib/bio/graph: BioGraphGfa and BioGraphDebruijn. *)
 structure BioGraphTests =
 struct

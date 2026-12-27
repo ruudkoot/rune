@@ -1,6 +1,6 @@
 # signature ML_HPO
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_HPO**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_HPO**
 
 |  |  |
 | --- | --- |
@@ -19,13 +19,13 @@ structure MlHpo :> ML_HPO
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MlHpo`](../str/MlHpo.md) | Hyperparameter optimization over [`MlPipe`](../str/MlPipe.md) specs and [`MlSelect`](../str/MlSelect.md) CV splits: grid search, random search, successive halving, and GP-surrogate Bayesian optimization with `Optimize.lbfgsBTensor` acquisition maximization. | [lib/ml/ml\_hpo.sml](../../../../lib/ml/ml_hpo.sml) |
+| [`MlHpo`](../str/MlHpo.md) | Hyperparameter optimization over [`MlPipe`](../str/MlPipe.md) specs and [`MlSelect`](../str/MlSelect.md) CV splits: grid search, random search, successive halving, and GP-surrogate Bayesian optimization with `TensorOptimize.lbfgsB` acquisition maximization. | [lib/ml/ml\_hpo.sml](../../../../lib/ml/ml_hpo.sml) |
 
 Hyperparameter optimization over [`MlPipe`](../str/MlPipe.md) specs and [`MlSelect`](../str/MlSelect.md) CV splits:
 grid search, random search, successive halving, and GP-surrogate Bayesian
-optimization with [`Optimize.lbfgsBTensor`](../../math/float/sig/OPTIMIZE.md#val-lbfgsbtensor) acquisition maximization.
+optimization with [`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb) acquisition maximization.
 
-External equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
+**Equivalents** scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
 `HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize
 `BayesSearchCV`, Optuna, Julia MLJTuning.jl.
 
@@ -575,7 +575,7 @@ val bayesSearchClass : {
 
 `bayesSearchClass spec` optimizes classification hyperparameters using a Matern-5/2 ARD GP surrogate.
 
-Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and [`Optimize.lbfgsBTensor`](../../math/float/sig/OPTIMIZE.md#val-lbfgsbtensor).
+Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and [`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb).
 
 **Raises** [`MlError.MlError`](../sig/ML_ERROR.md#exn-mlerror) on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure.
 
@@ -613,7 +613,7 @@ val bayesSearchReg : {
 
 `bayesSearchReg spec` optimizes regression hyperparameters using a Matern-5/2 ARD GP surrogate.
 
-Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and [`Optimize.lbfgsBTensor`](../../math/float/sig/OPTIMIZE.md#val-lbfgsbtensor).
+Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and [`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb).
 
 **Raises** [`MlError.MlError`](../sig/ML_ERROR.md#exn-mlerror) on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure.
 

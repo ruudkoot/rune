@@ -23,28 +23,28 @@ struct
     name : string,
     minNnz : int,
     minFlops : IntInf.int,
-    spmvF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
-    spmmF64 : (csr_f64_desc * Tensor.f64 -> Tensor.f64 option) option,
-    spgemmF64 : (csr_f64_desc * csr_f64_desc -> csr_f64_desc option) option,
-    cholSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
-    luSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
-    qrSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,
-    eigshF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option) option,
-    eigsF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option) option
+    spmvF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
+    spmmF64 : csr_f64_desc * Tensor.f64 -> Tensor.f64 option,
+    spgemmF64 : csr_f64_desc * csr_f64_desc -> csr_f64_desc option,
+    cholSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
+    luSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
+    qrSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,
+    eigshF64 : {mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option,
+    eigsF64 : {mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option
   }
 
   val pureBackend : backend = {
     name = "pure-sml",
     minNnz = 0,
     minFlops = IntInf.fromInt 0,
-    spmvF64 = NONE,
-    spmmF64 = NONE,
-    spgemmF64 = NONE,
-    cholSolveF64 = NONE,
-    luSolveF64 = NONE,
-    qrSolveF64 = NONE,
-    eigshF64 = NONE,
-    eigsF64 = NONE
+    spmvF64 = fn _ => NONE,
+    spmmF64 = fn _ => NONE,
+    spgemmF64 = fn _ => NONE,
+    cholSolveF64 = fn _ => NONE,
+    luSolveF64 = fn _ => NONE,
+    qrSolveF64 = fn _ => NONE,
+    eigshF64 = fn _ => NONE,
+    eigsF64 = fn _ => NONE
   }
 
   val activeRef : backend ref = ref pureBackend

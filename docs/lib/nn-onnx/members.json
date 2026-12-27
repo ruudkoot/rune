@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ONNX": {
-   "doc": "Pure Standard ML ONNX IR v3-v10 protobuf codec, bounded streaming inspector,\ncanonical external-data resolver, graph validator, and `DynTensor.t` bridge.\n\nExternal equivalents: ONNX Python onnx.ModelProto / onnx.load /\nonnx.save / onnx.checker, Rust `tract-onnx` / `ort`.\n\n",
+   "doc": "Pure Standard ML ONNX IR v3-v10 protobuf codec, bounded streaming inspector,\ncanonical external-data resolver, graph validator, and `DynTensor.t` bridge.\n\n**Equivalents** ONNX Python onnx.ModelProto / onnx.load /\nonnx.save / onnx.checker, Rust `tract-onnx` / `ort`.\n\n",
    "page": "sig/ONNX.md",
    "members": [
     {
@@ -238,7 +238,7 @@
    ]
   },
   "ONNX_EXPORT": {
-   "doc": "Explicit ONNX graph builder DSL, symbolic proxy tracer (`trace` \\+ `TraceOps`),\nand declarative `ParamTree` sequential exporter (`exportSequential`).\n\nExternal equivalents: PyTorch torch.onnx.export, JAX `jax2onnx`.\n\n",
+   "doc": "Explicit ONNX graph builder DSL, symbolic proxy tracer (`trace` \\+ `TraceOps`),\nand declarative `ParamTree` sequential exporter (`exportSequential`).\n\n**Equivalents** PyTorch torch.onnx.export, JAX `jax2onnx`.\n\n",
    "page": "sig/ONNX_EXPORT.md",
    "members": [
     {
@@ -636,7 +636,7 @@
    ]
   },
   "ONNX_OPT": {
-   "doc": "Static shape and type inference, constant folding, dead-node and\ncommon-subexpression elimination, and inference operator fusion for ONNX graphs.\n\nExternal equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime\nGraph Optimizations (`GraphTransformer`).\n\n",
+   "doc": "Static shape and type inference, constant folding, dead-node and\ncommon-subexpression elimination, and inference operator fusion for ONNX graphs.\n\n**Equivalents** ONNX Optimizer (`onnxoptimizer`), ONNX Runtime\nGraph Optimizations (`GraphTransformer`).\n\n",
    "page": "sig/ONNX_OPT.md",
    "members": [
     {
@@ -698,7 +698,7 @@
    ]
   },
   "ONNX_RUNTIME": {
-   "doc": "Pure Standard ML ONNX inference runtime session supporting \\~140 standard,\nquantized INT8, recurrent, attention, and control-flow operators across\nopsets 11-21 with pluggable `NnBackend` and custom-op dispatch.\n\nExternal equivalents: ONNX Runtime (onnxruntime.InferenceSession),\nRust `ort::Session` / `tract`.\n\n",
+   "doc": "Pure Standard ML ONNX inference runtime session supporting \\~140 standard,\nquantized INT8, recurrent, attention, and control-flow operators across\nopsets 11-21 with pluggable `NnBackend` and custom-op dispatch.\n\n**Equivalents** ONNX Runtime (onnxruntime.InferenceSession),\nRust `ort::Session` / `tract`.\n\n",
    "page": "sig/ONNX_RUNTIME.md",
    "members": [
     {

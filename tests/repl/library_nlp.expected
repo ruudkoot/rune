@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/encoding, lib/binary, lib/random, lib/regex, lib/pretty, lib/source, lib/io, lib/json, lib/digest, lib/checksum, lib/compress, lib/nlp
+- loaded lib/collections, lib/unicode, lib/suffix, lib/binary, lib/random, lib/regex, lib/pretty, lib/source, lib/io, lib/json, lib/pretty/repl, lib/nlp
 - already loaded nlp
 - already loaded pretty
 - val seg = Doc: 6 tokens · 1 sentences · 0 entities
@@ -25,7 +25,7 @@
           ├─ 2   "quick" [4..9) lemma=quick
           ├─ 3   "brown" [10..15) lemma=brown
           ├─ 4   "fox" [16..19) lemma=fox
-          ├─ 5   "jumped" [20..26) lemma=jumped
+          ├─ 5   "jumped" [20..26) lemma=jump
           ├─ 6   "in" [27..29) lemma=in
           ├─ 7   "2026" [30..34) lemma=2026
           └─ 8   "." [34..35) lemma=.
@@ -36,19 +36,11 @@
          ├─ 2   "quick" [4..9) lemma=quick
          ├─ 3   "brown" [10..15) lemma=brown
          ├─ 4   "fox" [16..19) lemma=fox
-         ├─ 5   "jumped" [20..26) lemma=jumped
+         ├─ 5   "jumped" [20..26) lemma=jump
          ├─ 6   "in" [27..29) lemma=in
          ├─ 7   "2026" [30..34) lemma=2026
          └─ 8   "." [34..35) lemma=.
          Entities: YEAR[6..7) [30..34) : NlpDoc.t
-- val it = "generous" : string
-- val tok = ? : Tokenizer.t
-- val enc = Encoding: 2 tokens
-          ├─ 0   id=0      "the" [0..3) type=0 mask=1
-          └─ 1   id=1      "fox" [4..7) type=0 mask=1 : Tokenizer.encoding
-- val it = Encoding: 2 tokens
-         ├─ 0   id=0      "the" [0..3) type=0 mask=1
-         └─ 1   id=1      "fox" [4..7) type=0 mask=1 : Tokenizer.encoding
 - val tree = S
            ├─ NP
            │  ├─ DT "The"

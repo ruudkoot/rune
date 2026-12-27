@@ -40,12 +40,7 @@ struct
   fun clSym (name : string) : C.sym_ref =
     {pkg = SOME "COMMON-LISP", name = name}
 
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
+  val trim = Ascii.trim
 
   fun splitWords (s : string) : string list =
     String.tokens Char.isSpace s

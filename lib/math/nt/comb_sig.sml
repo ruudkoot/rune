@@ -1,7 +1,7 @@
 (* Exact combinatorics: factorials, binomials, Fibonacci, Stirling numbers,
    harmonic numbers, Bernoulli and Euler numbers, and integer partitions.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `factorial`, `binomial`, `fibonacci`, `stirling`,
    `harmonic`, `bernfrac`, `bernreal`, `bernvec`, `eulerfrac`, `eulerreal`,

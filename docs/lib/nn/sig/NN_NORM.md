@@ -1,6 +1,6 @@
 # signature NN_NORM
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_NORM**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_NORM**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure NnNorm :> NN_NORM
 Differentiable normalization layers (`BatchNorm1d`/`2d`, `LayerNorm`,
 `RMSNorm`, `GroupNorm`, `InstanceNorm`) with fused analytic VJPs.
 
-External equivalents: PyTorch torch.nn.BatchNorm1d/2d / LayerNorm / RMSNorm /
-GroupNorm / InstanceNorm, JAX flax.linen normalization layers.
+**Equivalents** PyTorch `torch.nn.BatchNorm1d`/`2d` / `LayerNorm` / `RMSNorm` /
+`GroupNorm` / `InstanceNorm`, JAX `flax.linen` normalization layers.
 
 ## Contents
 

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "GRAPH_IO_VIZ": {
-   "doc": "Bidirectional visual-geometry codecs between `lib/graphio` formats and\n`lib/graphviz`, plus TikZ/PGF `.tex` export and GEXF dynamic animation.\n\n",
+   "doc": "Bidirectional visual-geometry codecs between `lib/graphio` formats and\n`lib/graphviz` plus GEXF dynamic animation.\n\n",
    "page": "sig/GRAPH_IO_VIZ.md",
    "members": [
     {
@@ -17,13 +17,6 @@
      "spec": "type edge_style = {\n  stroke : Color.t option,\n  widthPt : real option,\n  label : string option,\n  curved : bool\n}",
      "doc": "Extracted per-edge visual styling attributes from a graph format.\n\n",
      "page": "sig/GRAPH_IO_VIZ.md#type-edge_style"
-    },
-    {
-     "kind": "type",
-     "name": "tikz_options",
-     "spec": "type tikz_options = {\n  standalone : bool,\n  documentClass : string,\n  scale : real,\n  unit : string,\n  emitPreambleLibraries : bool,\n  nodeFillDefault : Color.t option,\n  nodeStrokeDefault : Color.t option,\n  edgeStrokeDefault : Color.t option,\n  useCalcCoords : bool,\n  flipY : bool,\n  showPorts : bool,\n  showClusters : bool,\n  title : string option\n}",
-     "doc": "Options controlling TikZ and PGF `.tex` code generation.\n\n",
-     "page": "sig/GRAPH_IO_VIZ.md#type-tikz_options"
     },
     {
      "kind": "val",
@@ -143,34 +136,6 @@
      "spec": "val elkToDiagram : ElkIo.elk_node -> (ElkIo.elk_node, ElkIo.elk_edge) GraphViz.diagram",
      "doc": "`elkToDiagram root` converts an `ElkIo.elk_node` into a styled\n`GraphViz.diagram`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid ELK references.\n\n**Example** `let val elk = ElkIo.decodeJson \"{\\\"id\\\":\\\"root\\\",\\\"children\\\":[{\\\"id\\\":\\\"a\\\",\\\"x\\\":0,\\\"y\\\":0,\\\"width\\\":40,\\\"height\\\":20}]}\" val cg = GraphViz.compile (FontBook.default ()) (elkToDiagram elk) in Vector.length (#nodes (#layout cg)) = 1 end`\n\n",
      "page": "sig/GRAPH_IO_VIZ.md#val-elktodiagram"
-    },
-    {
-     "kind": "val",
-     "name": "defaultTikzOptions",
-     "spec": "val defaultTikzOptions : tikz_options",
-     "doc": "Default TikZ export options emitting an embeddable `tikzpicture` body.\n\n**Example** `not (#standalone defaultTikzOptions) andalso #flipY defaultTikzOptions`\n\n",
-     "page": "sig/GRAPH_IO_VIZ.md#val-defaulttikzoptions"
-    },
-    {
-     "kind": "val",
-     "name": "standaloneTikzOptions",
-     "spec": "val standaloneTikzOptions : tikz_options",
-     "doc": "Standalone TikZ export options emitting a complete `.tex` document.\n\n**Example** `#standalone standaloneTikzOptions andalso #documentClass standaloneTikzOptions = \"article\"`\n\n",
-     "page": "sig/GRAPH_IO_VIZ.md#val-standalonetikzoptions"
-    },
-    {
-     "kind": "val",
-     "name": "toTikz",
-     "spec": "val toTikz : tikz_options -> GraphViz.compiled_graph -> string",
-     "doc": "`toTikz opts cg` renders compiled graph `cg` to clean TikZ/PGF `.tex`\nsource using `opts`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#scale opts` is\nnon-positive or non-finite.\n\n**Example** `let val d = GraphViz.withNodeLabel (fn (_, s) => SOME s) (GraphViz.chain () [\"A\", \"B\"]) val cg = GraphViz.compile (FontBook.default ()) d val tex = toTikz defaultTikzOptions cg in String.isSubstring \"\\\\begin{tikzpicture}\" tex andalso String.isSubstring \"\\\\end{tikzpicture}\" tex end`\n\n",
-     "page": "sig/GRAPH_IO_VIZ.md#val-totikz"
-    },
-    {
-     "kind": "val",
-     "name": "toTikzFromLayout",
-     "spec": "val toTikzFromLayout : tikz_options -> {\n  graph : ('n, 'e) Graph.t,\n  layout : GraphGeom.layout,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option\n} -> string",
-     "doc": "`toTikzFromLayout opts spec` renders an explicit `GraphGeom.layout` and\n`Graph.t` to TikZ/PGF `.tex` source.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#scale opts` is\nnon-positive or non-finite.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [\"N0\"], edges = []} val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 20.0}, center = Geom2d.pt (15.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val tex = toTikzFromLayout standaloneTikzOptions {graph = g, layout = lay, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE} in String.isSubstring \"\\\\documentclass\" tex end`\n\n",
-     "page": "sig/GRAPH_IO_VIZ.md#val-totikzfromlayout"
     }
    ]
   }

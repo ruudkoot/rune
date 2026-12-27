@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty random digest bdd logic *)
+(* libraries: test/unit unicode pretty random digest bdd logic rational math/algebra math/nt math/realinf math/poly *)
 (* Milestone M14 security & DoS bomb-resistance negative test suite covering
    all 6 adversarial resource-exhaustion classes under a fixed 16 MiB VM heap
    (docs/plans/lib/logic.md, Security & M14). *)
@@ -405,12 +405,12 @@ struct
 
   fun testClass5BuchbergerAndRobddBombs () =
     let
-      fun ratI n = RatField.fromInt (IntInf.fromInt n)
+      fun ratI n = MathAlg.RatField.fromInt (IntInf.fromInt n)
       fun mkMono xs = Vector.fromList xs
 
       (* Cyclic-4 ideal over Q (non-trivial Buchberger expansion) *)
       val rC4 : RatGroebner.ring = {
-        vars = Vector.fromList ["x", "y", "z", "w"], order = RatGroebner.Lex
+        spec = {vars = Vector.fromList ["x", "y", "z", "w"]}, order = RatGroebner.Lex
       }
       val c4Gens = [
         RatGroebner.fromTerms (rC4, [(ratI 1, mkMono [1, 0, 0, 0]), (ratI 1, mkMono [0, 1, 0, 0]),
@@ -422,48 +422,50 @@ struct
         RatGroebner.fromTerms (rC4, [(ratI 1, mkMono [1, 1, 1, 1]), (ratI (~1), mkMono [0, 0, 0, 0])])
       ]
 
-      fun isExhausted (RatGroebner.BasisBudgetExhausted _) = true
+      fun isExhausted (RatGroebner.BudgetExhausted _) = true
         | isExhausted (RatGroebner.ReducedBasis _) = false
 
       (* 5a. Exercise each individual Buchberger budget guard *)
-      val () = check ("Buchberger maxSPolys=2 cap triggers BasisBudgetExhausted",
-        isExhausted (RatGroebner.groebnerBasis
+      val () = check ("Buchberger maxSPolys=2 cap triggers BudgetExhausted",
+        isExhausted (RatGroebner.groebnerWith
           {maxSPolys = 2, maxBasisSize = 256, maxDegree = 64, maxTerms = 20000}
           (rC4, c4Gens)))
 
-      val () = check ("Buchberger maxBasisSize=4 cap triggers BasisBudgetExhausted",
-        isExhausted (RatGroebner.groebnerBasis
+      val () = check ("Buchberger maxBasisSize=4 cap triggers BudgetExhausted",
+        isExhausted (RatGroebner.groebnerWith
           {maxSPolys = 5000, maxBasisSize = 4, maxDegree = 64, maxTerms = 20000}
           (rC4, c4Gens)))
 
-      val () = check ("Buchberger maxDegree=3 cap triggers BasisBudgetExhausted",
-        isExhausted (RatGroebner.groebnerBasis
+      val () = check ("Buchberger maxDegree=3 cap triggers BudgetExhausted",
+        isExhausted (RatGroebner.groebnerWith
           {maxSPolys = 5000, maxBasisSize = 256, maxDegree = 3, maxTerms = 20000}
           (rC4, c4Gens)))
 
-      val () = check ("Buchberger maxTerms=6 cap triggers BasisBudgetExhausted",
-        isExhausted (RatGroebner.groebnerBasis
+      val () = check ("Buchberger maxTerms=6 cap triggers BudgetExhausted",
+        isExhausted (RatGroebner.groebnerWith
           {maxSPolys = 5000, maxBasisSize = 256, maxDegree = 64, maxTerms = 6}
           (rC4, c4Gens)))
 
       (* Also verify Gf2Groebner budget cap on a 6-var Boolean ideal *)
       val rGf2 : Gf2Groebner.ring = {
-        vars = Vector.fromList ["x0", "x1", "x2", "x3", "x4", "x5"], order = Gf2Groebner.Lex
+        spec = {vars = Vector.fromList ["x0", "x1", "x2", "x3", "x4", "x5"]}, order = Gf2Groebner.Lex
       }
+      fun gf2Var i =
+        Gf2Groebner.fromTerms (rGf2, [(MathAlg.Gf2Field.one, Vector.tabulate (6, fn k => if k = i then 1 else 0))])
       val gf2Gens =
         List.tabulate (6, fn i =>
-          let val xi = Gf2Groebner.varPoly (rGf2, i)
-          in Gf2Groebner.addPoly (Gf2Groebner.mulPoly (xi, xi), xi) end)
-        @ [Gf2Groebner.addPoly
-             (Gf2Groebner.mulPoly (Gf2Groebner.varPoly (rGf2, 0), Gf2Groebner.varPoly (rGf2, 3)),
-              Gf2Groebner.addPoly
-                (Gf2Groebner.mulPoly (Gf2Groebner.varPoly (rGf2, 1), Gf2Groebner.varPoly (rGf2, 4)),
-                 Gf2Groebner.mulPoly (Gf2Groebner.varPoly (rGf2, 2), Gf2Groebner.varPoly (rGf2, 5))))]
-      val () = check ("Gf2Groebner tight maxSPolys=1 cap triggers BasisBudgetExhausted",
-        case Gf2Groebner.groebnerBasis
+          let val xi = gf2Var i
+          in Gf2Groebner.add (Gf2Groebner.mul (xi, xi), xi) end)
+        @ [Gf2Groebner.add
+             (Gf2Groebner.mul (gf2Var 0, gf2Var 3),
+              Gf2Groebner.add
+                (Gf2Groebner.mul (gf2Var 1, gf2Var 4),
+                 Gf2Groebner.mul (gf2Var 2, gf2Var 5)))]
+      val () = check ("Gf2Groebner tight maxSPolys=1 cap triggers BudgetExhausted",
+        case Gf2Groebner.groebnerWith
                {maxSPolys = 1, maxBasisSize = 128, maxDegree = 32, maxTerms = 5000}
                (rGf2, gf2Gens) of
-          Gf2Groebner.BasisBudgetExhausted _ => true
+          Gf2Groebner.BudgetExhausted _ => true
         | Gf2Groebner.ReducedBasis _ => false)
 
       (* 5b. Adversarial ROBDD node-explosion bomb:

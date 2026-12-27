@@ -61,6 +61,13 @@
      "page": "sig/GEOM3D.md#type-mat4"
     },
     {
+     "kind": "type",
+     "name": "mat3",
+     "spec": "type mat3 = (real * real * real) * (real * real * real) * (real * real * real)",
+     "doc": "A row-major 3x3 real matrix represented as a triple of row triples `((r0c0, r0c1, r0c2), (r1c0, r1c1, r1c2), (r2c0, r2c1, r2c2))`.\n\n",
+     "page": "sig/GEOM3D.md#type-mat3"
+    },
+    {
      "kind": "datatype",
      "name": "projection",
      "spec": "datatype projection =\n    Perspective of {fovYRad : real, aspect : real, near : real, far : real}\n  | Orthographic of {left : real, right : real, bottom : real, top : real, near : real, far : real}\n  | Isometric of {scale : real, aspect : real, near : real, far : real}",
@@ -731,26 +738,117 @@
      "spec": "val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {\n  point : point3,\n  bary : real * real * real,\n  distSq : real\n}",
      "doc": "`closestPointTriangle3 ((a, b, c), p)` returns the exact closest point on triangle `(a, b, c)` to `p`, its barycentrics, and squared distance.\n\n",
      "page": "sig/GEOM3D.md#val-closestpointtriangle3"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Identity",
+     "spec": "val mat3Identity : mat3",
+     "doc": "The 3x3 row-major identity matrix.\n\n**Example** `let val v = mat3ApplyVec3 (mat3Identity, vec3 (1.0, 2.0, 3.0)) in Real.== (#dx v, 1.0) andalso Real.== (#dz v, 3.0) end`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3identity"
+    },
+    {
+     "kind": "val",
+     "name": "mat3RotX",
+     "spec": "val mat3RotX : real -> mat3",
+     "doc": "`mat3RotX rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+X`.\n\n**Example** `Real.abs (#dz (mat3ApplyVec3 (mat3RotX (Math.pi / 2.0), unitY)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3rotx"
+    },
+    {
+     "kind": "val",
+     "name": "mat3RotY",
+     "spec": "val mat3RotY : real -> mat3",
+     "doc": "`mat3RotY rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Y`.\n\n**Example** `Real.abs (#dx (mat3ApplyVec3 (mat3RotY (Math.pi / 2.0), unitZ)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3roty"
+    },
+    {
+     "kind": "val",
+     "name": "mat3RotZ",
+     "spec": "val mat3RotZ : real -> mat3",
+     "doc": "`mat3RotZ rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Z`.\n\n**Example** `Real.abs (#dy (mat3ApplyVec3 (mat3RotZ (Math.pi / 2.0), unitX)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3rotz"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Mul",
+     "spec": "val mat3Mul : mat3 * mat3 -> mat3",
+     "doc": "`mat3Mul (a, b)` multiplies 3x3 row-major matrices `a` and `b` so `b` applies first and `a` applies second.\n\n**Example** `let val m = mat3Mul (mat3RotZ (Math.pi / 2.0), mat3RotX (Math.pi / 2.0)) val v = mat3ApplyVec3 (m, unitY) in Real.abs (#dz v - 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3mul"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Transpose",
+     "spec": "val mat3Transpose : mat3 -> mat3",
+     "doc": "`mat3Transpose m` returns the transpose of 3x3 row-major matrix `m`.\n\n**Example** `Real.== (#dz (mat3ApplyVec3 (mat3Transpose ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)), unitY)), 1.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3transpose"
+    },
+    {
+     "kind": "val",
+     "name": "mat3ApplyVec3",
+     "spec": "val mat3ApplyVec3 : mat3 * vec3 -> vec3",
+     "doc": "`mat3ApplyVec3 (m, v)` multiplies 3x3 row-major matrix `m` by column vector `v`.\n\n**Example** `Real.== (#dx (mat3ApplyVec3 (((2.0, 0.0, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 4.0)), vec3 (1.0, 2.0, 3.0))), 2.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3applyvec3"
+    },
+    {
+     "kind": "val",
+     "name": "det3x3",
+     "spec": "val det3x3 : mat3 -> real",
+     "doc": "`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.\n\n**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`\n\n",
+     "page": "sig/GEOM3D.md#val-det3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd2x2",
+     "spec": "val svd2x2 : real * real * real * real -> {\n  u : real * real * real * real,\n  s1 : real,\n  s2 : real,\n  vt : real * real * real * real\n}",
+     "doc": "`svd2x2 (a, b, c, d)` computes the exact singular value decomposition `U * diag(s1, s2) * V^T` of the 2x2 row-major matrix `((a, b), (c, d))` with `s1 >= s2 >= 0`.\n\n**Raises** `Domain` if any entry is non-finite.\n\n**Example** `let val {s1, s2, ...} = svd2x2 (3.0, 0.0, 0.0, ~2.0) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 end`\n\n",
+     "page": "sig/GEOM3D.md#val-svd2x2"
+    },
+    {
+     "kind": "val",
+     "name": "symEigen3x3",
+     "spec": "val symEigen3x3 : mat3 -> {\n  values : real * real * real,\n  vectors : mat3\n}",
+     "doc": "`symEigen3x3 m` computes ascending eigenvalues `(l0, l1, l2)` and orthonormal column eigenvectors `vectors` of a real symmetric 3x3 row-major matrix `m`.\n\n**Raises** `Domain` if `m` is not symmetric or contains non-finite entries.\n\n**Example** `let val {values = (l0, l1, l2), ...} = symEigen3x3 ((6.0, ~2.0, 2.0), (~2.0, 3.0, ~1.0), (2.0, ~1.0, 3.0)) in Real.abs (l0 - 2.0) < 1.0e~12 andalso Real.abs (l1 - 2.0) < 1.0e~12 andalso Real.abs (l2 - 8.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-symeigen3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd3x3",
+     "spec": "val svd3x3 : mat3 -> {\n  u : mat3,\n  s : real * real * real,\n  vt : mat3\n}",
+     "doc": "`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 row-major matrix `m` with `s1 >= s2 >= s3 >= 0`.\n\nReturns row-major orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.\n\n**Raises** `Domain` if `m` contains non-finite entries.\n\n**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 ((3.0, 0.0, 0.0), (0.0, ~2.0, 0.0), (0.0, 0.0, 1.0)) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/GEOM3D.md#val-svd3x3"
     }
    ]
   },
   "GEOM3D_SPATIAL": {
-   "doc": "3D uniform spatial hash grid and periodic triclinic neighbor indexing.\n\nAll spatial hash keys use `Word32` / bounded 31-bit-safe integers so\n`lib/geom3d` remains portable across 31-bit and 64-bit Standard ML hosts.\n\n",
+   "doc": "3D spatial acceleration structures: uniform spatial hash grid, periodic\ntriclinic neighbor grid, exact median-split 3D KD-tree, and adaptive 3D\npoint/bounding-box Octree shared by `lib/geom3d`, `lib/mesh`, `lib/astro`,\nand `lib/chem`.\n\nAll spatial hash keys use `Word32` / bounded 31-bit-safe integers so\n`lib/geom3d` remains portable across 31-bit and 64-bit Standard ML hosts.\n\n**Equivalents** SciPy `scipy.spatial.cKDTree`; CGAL `Kd_tree` / `Octree`;\nnanoflann; `lib/geom2d` `Geom2dSpatial`.\n\n",
    "page": "sig/GEOM3D_SPATIAL.md",
    "members": [
     {
      "kind": "type",
      "name": "cell_grid",
      "spec": "type cell_grid",
-     "doc": "A 3D spatial index over `(id, point3)` pairs supporting radius, box, pair, and k-NN queries.\n\n",
+     "doc": "Uniform voxel hash grid over 3D `(id, point3)` items.\n\n",
      "page": "sig/GEOM3D_SPATIAL.md#type-cell_grid"
     },
     {
      "kind": "type",
      "name": "periodic_grid",
      "spec": "type periodic_grid",
-     "doc": "A 3D periodic spatial index over `(id, point3)` pairs in a triclinic unit cell.\n\n",
+     "doc": "Periodic triclinic neighbor grid over 3D `(id, point3)` items.\n\n",
      "page": "sig/GEOM3D_SPATIAL.md#type-periodic_grid"
+    },
+    {
+     "kind": "type",
+     "name": "kdtree",
+     "spec": "type kdtree",
+     "doc": "Balanced 3D KD-tree over `(id, point3)` items supporting exact k-NN and radius queries.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-kdtree"
+    },
+    {
+     "kind": "type",
+     "name": "octree",
+     "spec": "type octree",
+     "doc": "Adaptive 3D Octree over `(id, box3)` items supporting ray, box, and sphere queries.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-octree"
     },
     {
      "kind": "type",
@@ -807,6 +905,83 @@
      "spec": "val queryPeriodicPairs : periodic_grid * real -> {\n  i : int, j : int, shift : int * int * int, dist : real\n} list",
      "doc": "`queryPeriodicPairs (grid, cutoff)` returns canonical periodic half-pairs `{i, j, shift, dist}` within `cutoff`.\n\nEach pair satisfies `dist = ||(pos[j] + sx*a + sy*b + sz*c) - pos[i]|| <= cutoff` and preserves self-images\nwhen `cutoff` reaches across a periodic cell boundary without double-counting.\n\n**Raises** `Domain` if `cutoff < 0.0` or is non-finite.\n\n**Example** `let val box : cell_box = {a = Geom3d.vec3 (3.0, 0.0, 0.0), b = Geom3d.vec3 (0.0, 10.0, 0.0), c = Geom3d.vec3 (0.0, 0.0, 10.0), periodic = (true, false, false)} val g = buildPeriodicGrid (box, 1.5) (Vector.fromList [(1, Geom3d.origin3)]) in case queryPeriodicPairs (g, 3.2) of [{i = 1, j = 1, shift = (1, 0, 0), dist}] => Real.abs (dist - 3.0) < 1.0e~12 | _ => false end`\n\n",
      "page": "sig/GEOM3D_SPATIAL.md#val-queryperiodicpairs"
+    },
+    {
+     "kind": "val",
+     "name": "buildKdTree",
+     "spec": "val buildKdTree : (int * Geom3d.point3) vector -> kdtree",
+     "doc": "`buildKdTree pts` builds a balanced median-split 3D KD-tree over `(id, point3)` items.\n\n**Raises** `Domain` if any point contains non-finite coordinates.\n\n**Equivalents** SciPy `scipy.spatial.cKDTree`; nanoflann `KDTreeSingleIndexAdaptor`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-buildkdtree"
+    },
+    {
+     "kind": "val",
+     "name": "kdSize",
+     "spec": "val kdSize : kdtree -> int",
+     "doc": "`kdSize tree` returns the number of indexed points in `tree`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdsize"
+    },
+    {
+     "kind": "val",
+     "name": "kdNearest",
+     "spec": "val kdNearest : kdtree * Geom3d.point3 -> (int * real) option",
+     "doc": "`kdNearest (tree, query)` returns `SOME (id, dist)` for the closest point to `query`, or `NONE` if `tree` is empty.\n\n**Raises** `Domain` if `query` has non-finite coordinates.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdnearest"
+    },
+    {
+     "kind": "val",
+     "name": "kdNearestK",
+     "spec": "val kdNearestK : kdtree * Geom3d.point3 * int -> (int * real) list",
+     "doc": "`kdNearestK (tree, query, k)` returns up to `k` nearest `(id, dist)` pairs sorted ascending by distance.\n\n**Raises** `Domain` if `k < 0` or `query` is non-finite.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdnearestk"
+    },
+    {
+     "kind": "val",
+     "name": "kdQueryRadius",
+     "spec": "val kdQueryRadius : kdtree * Geom3d.point3 * real -> (int * real) list",
+     "doc": "`kdQueryRadius (tree, center, radius)` returns all `(id, dist)` pairs with Euclidean distance `<= radius` sorted ascending.\n\n**Raises** `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` is non-finite.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdqueryradius"
+    },
+    {
+     "kind": "val",
+     "name": "kdQueryBox",
+     "spec": "val kdQueryBox : kdtree * Geom3d.box3 -> int list",
+     "doc": "`kdQueryBox (tree, box)` returns sorted caller IDs of all points contained in `box`.\n\n**Raises** `Domain` if any coordinate of `box` is NaN.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdquerybox"
+    },
+    {
+     "kind": "val",
+     "name": "buildOctree",
+     "spec": "val buildOctree : {maxDepth : int, maxLeafItems : int} -> (int * Geom3d.box3) vector -> octree",
+     "doc": "`buildOctree {maxDepth, maxLeafItems} items` builds an adaptive 3D Octree over `(id, box3)` items.\n\n**Raises** `Domain` if `maxDepth <= 0`, `maxLeafItems <= 0`, or any box contains non-finite or inverted coordinates.\n\n**Equivalents** CGAL `Octree`; PCL `OctreePointCloud`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-buildoctree"
+    },
+    {
+     "kind": "val",
+     "name": "octreeBounds",
+     "spec": "val octreeBounds : octree -> Geom3d.box3 option",
+     "doc": "`octreeBounds tree` returns the root bounding box of `tree`, or `NONE` if empty.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreebounds"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQueryBox",
+     "spec": "val octreeQueryBox : octree * Geom3d.box3 -> int list",
+     "doc": "`octreeQueryBox (tree, box)` returns sorted deduplicated caller IDs whose bounds intersect `box`.\n\n**Raises** `Domain` if any coordinate of `box` is NaN.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreequerybox"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQuerySphere",
+     "spec": "val octreeQuerySphere : octree * Geom3d.point3 * real -> int list",
+     "doc": "`octreeQuerySphere (tree, center, radius)` returns sorted deduplicated caller IDs whose bounds intersect `(center, radius)`.\n\n**Raises** `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` is non-finite.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreequerysphere"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQueryRay",
+     "spec": "val octreeQueryRay : octree * Geom3d.point3 * Geom3d.vec3 * real -> int list",
+     "doc": "`octreeQueryRay (tree, origin, dir, tMax)` returns candidate caller IDs whose boxes are hit by ray `origin + t * dir` for `0 <= t <= tMax`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreequeryray"
     }
    ]
   }

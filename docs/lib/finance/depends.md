@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 108 requirements across 26 files become 13 nodes and 17 arrows.
+that what is left is the shape of the library and not a wall of lines: the 170 requirements across 34 files become 17 nodes and 23 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,43 +23,53 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(13)"]
+  a0["Time and finance<br>(17)"]
 ```
 
-## Mathematics, time, and finance
+## Time and finance
 
 ```mermaid
 flowchart TD
-  n0["Money : MONEY"]
-  n1["YieldCurve : YIELD_CURVE"]
-  n2["CreditCurve : CREDIT_CURVE"]
-  n3["VolSurface : VOL_SURFACE"]
-  n4["Market : MARKET"]
-  n5["SyntheticMarket : SYNTHETIC_MARKET"]
-  n6["Legal : LEGAL"]
-  n7["Contract : CONTRACT"]
-  n8["Instrument : INSTRUMENT"]
-  n9["MonteCarlo : MONTE_CARLO"]
-  n10["Pricing : PRICING"]
-  n11["Xva : XVA"]
-  n12["Risk : RISK"]
+  n0["FinanceError : FINANCE_ERROR"]
+  n1["FinanceLimits : FINANCE_LIMITS"]
+  n2["Money : MONEY"]
+  n3["YieldCurve : YIELD_CURVE"]
+  n4["CreditCurve : CREDIT_CURVE"]
+  n5["VolSurface : VOL_SURFACE"]
+  n6["Market : MARKET"]
+  n7["SyntheticMarket : SYNTHETIC_MARKET"]
+  n8["Legal : LEGAL"]
+  n9["Contract : CONTRACT"]
+  n10["Instrument : INSTRUMENT"]
+  n11["MonteCarlo : MONTE_CARLO"]
+  n12["Pricing : PRICING"]
+  n13["Xva : XVA"]
+  n14["Risk : RISK"]
+  n15["FinancePretty : FINANCE_PRETTY"]
+  n16["FinanceRepl : FINANCE_REPL"]
   n1 --> n0
-  n2 --> n1
-  n3 --> n0
-  n4 --> n2
+  n2 --> n0
+  n3 --> n1
+  n3 --> n2
   n4 --> n3
-  n5 --> n4
-  n6 --> n0
-  n7 --> n0
-  n8 --> n7
-  n8 --> n6
-  n8 --> n4
-  n9 --> n7
-  n9 --> n4
-  n10 --> n8
+  n5 --> n2
+  n6 --> n4
+  n6 --> n5
+  n7 --> n6
+  n8 --> n2
+  n9 --> n2
   n10 --> n9
-  n11 --> n10
+  n10 --> n8
+  n10 --> n6
+  n11 --> n9
+  n11 --> n6
+  n12 --> n10
   n12 --> n11
+  n13 --> n12
+  n14 --> n13
+  n15 --> n10
+  n15 --> n11
+  n16 --> n15
 ```
 
 ---

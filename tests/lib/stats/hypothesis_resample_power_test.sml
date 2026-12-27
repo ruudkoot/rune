@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for HypothesisTest, Resample, and Power. *)
 structure StatsHypothesisResamplePowerTests =
 struct
@@ -168,21 +168,21 @@ struct
         cdf = Dist.cdf (Dist.Normal {mu = 0.0, sigma = 1.0})
       } normVec
 
-      val tightLim : StatsError.limits = {
-        maxSamples = #maxSamples StatsError.defaultLimits,
-        maxFeatures = #maxFeatures StatsError.defaultLimits,
-        maxGroups = #maxGroups StatsError.defaultLimits,
-        maxChains = #maxChains StatsError.defaultLimits,
-        maxDraws = #maxDraws StatsError.defaultLimits,
-        maxTreeDepth = #maxTreeDepth StatsError.defaultLimits,
-        maxFormulaDepth = #maxFormulaDepth StatsError.defaultLimits,
-        maxFormulaTerms = #maxFormulaTerms StatsError.defaultLimits,
-        maxLag = #maxLag StatsError.defaultLimits,
-        maxOrder = #maxOrder StatsError.defaultLimits,
-        maxIter = #maxIter StatsError.defaultLimits,
+      val tightLim : StatsLimits.t = {
+        maxSamples = #maxSamples StatsLimits.default,
+        maxFeatures = #maxFeatures StatsLimits.default,
+        maxGroups = #maxGroups StatsLimits.default,
+        maxChains = #maxChains StatsLimits.default,
+        maxDraws = #maxDraws StatsLimits.default,
+        maxTreeDepth = #maxTreeDepth StatsLimits.default,
+        maxFormulaDepth = #maxFormulaDepth StatsLimits.default,
+        maxFormulaTerms = #maxFormulaTerms StatsLimits.default,
+        maxLag = #maxLag StatsLimits.default,
+        maxOrder = #maxOrder StatsLimits.default,
+        maxIter = #maxIter StatsLimits.default,
         maxExactStates = 5,
-        maxBytes = #maxBytes StatsError.defaultLimits,
-        maxJsonDepth = #maxJsonDepth StatsError.defaultLimits
+        maxBytes = #maxBytes StatsLimits.default,
+        maxJsonDepth = #maxJsonDepth StatsLimits.default
       }
       val bigTable = Vector.fromList [
         Vector.fromList [10, 10, 10],
@@ -330,21 +330,21 @@ struct
         nResamples = 200, alternative = HypothesisTest.TwoSided, seed = 0w9
       } (fn (x, y) => meanFn y - meanFn x) (gA, gB)
 
-      val tightLim : StatsError.limits = {
-        maxSamples = #maxSamples StatsError.defaultLimits,
-        maxFeatures = #maxFeatures StatsError.defaultLimits,
-        maxGroups = #maxGroups StatsError.defaultLimits,
-        maxChains = #maxChains StatsError.defaultLimits,
-        maxDraws = #maxDraws StatsError.defaultLimits,
-        maxTreeDepth = #maxTreeDepth StatsError.defaultLimits,
-        maxFormulaDepth = #maxFormulaDepth StatsError.defaultLimits,
-        maxFormulaTerms = #maxFormulaTerms StatsError.defaultLimits,
-        maxLag = #maxLag StatsError.defaultLimits,
-        maxOrder = #maxOrder StatsError.defaultLimits,
-        maxIter = #maxIter StatsError.defaultLimits,
+      val tightLim : StatsLimits.t = {
+        maxSamples = #maxSamples StatsLimits.default,
+        maxFeatures = #maxFeatures StatsLimits.default,
+        maxGroups = #maxGroups StatsLimits.default,
+        maxChains = #maxChains StatsLimits.default,
+        maxDraws = #maxDraws StatsLimits.default,
+        maxTreeDepth = #maxTreeDepth StatsLimits.default,
+        maxFormulaDepth = #maxFormulaDepth StatsLimits.default,
+        maxFormulaTerms = #maxFormulaTerms StatsLimits.default,
+        maxLag = #maxLag StatsLimits.default,
+        maxOrder = #maxOrder StatsLimits.default,
+        maxIter = #maxIter StatsLimits.default,
         maxExactStates = 5,
-        maxBytes = #maxBytes StatsError.defaultLimits,
-        maxJsonDepth = #maxJsonDepth StatsError.defaultLimits
+        maxBytes = #maxBytes StatsLimits.default,
+        maxJsonDepth = #maxJsonDepth StatsLimits.default
       }
 
       (* Effect sizes & Power *)

@@ -1,0 +1,8 @@
+(* Certified ball linear algebra bridge between `lib/tensor` and
+   `lib/math/realinf` (`RealBall.t`, `ComplexBall.t`, and `BallLinAlg`). *)
+requires tensor math/algebra math/realinf end
+exports (signature TENSOR_REALINF, structure TensorRealInf)
+annotate "demand" in
+  tensor_realinf_sig.sml
+  tensor_realinf.sml
+end

@@ -1,6 +1,6 @@
 # signature GRAD_FFT
 
-[Differentiable Spectral and Wavelet Transforms](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAD_FFT**
+[Differentiable Spectral and Wavelet Transforms](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **GRAD_FFT**
 
 |  |  |
 | --- | --- |

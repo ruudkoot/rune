@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[Csv](README.md)
+[CSV](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

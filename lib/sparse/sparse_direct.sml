@@ -8,6 +8,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure B = SparseBackend
   structure M = SparseMat
   structure DS = DynSparse
@@ -35,7 +36,7 @@ struct
     equilibrate : bool,
     pivTol : real,
     refineSteps : int,
-    limits : E.limits
+    limits : L.t
   }
 
   val defaultOptions : options = {
@@ -45,7 +46,7 @@ struct
     equilibrate = true,
     pivTol = 0.1,
     refineSteps = 1,
-    limits = E.defaultLimits
+    limits = L.default
   }
 
   (* ---- Dtype, Option & Input Validation ---- *)
@@ -63,13 +64,13 @@ struct
     | D.F32 => false
     | D.C128 => true
     | D.C64 => true
-    | _ => E.fail E.InvalidDtype
-        ("SparseDirect supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+        ("SparseDirect supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun checkSameDtype (dt1 : 'a D.dtype, dt2 : 'b D.dtype, who : string) : unit =
     if sameDtypeId (D.id dt1, D.id dt2) then ()
-    else E.fail E.InvalidDtype
-      (who ^ ": dtype mismatch (" ^ D.name dt1 ^ " vs " ^ D.name dt2 ^ ")")
+    else E.fail (E.InvalidDtype,
+      (who ^ ": dtype mismatch (" ^ D.name dt1 ^ " vs " ^ D.name dt2 ^ ")"))
 
   fun validateOptions (opts : options) : unit =
     let
@@ -78,13 +79,13 @@ struct
       val lim = #limits opts
     in
       if not (Real.isFinite tol) orelse tol < 0.0 orelse tol > 1.0 then
-        E.fail E.InvalidOption
-          ("SparseDirect: pivTol must be finite and in [0.0, 1.0], got " ^ Real.toString tol)
+        E.fail (E.InvalidOption,
+          ("SparseDirect: pivTol must be finite and in [0.0, 1.0], got " ^ Real.toString tol))
       else if refSteps < 0 then
-        E.fail E.InvalidOption
-          ("SparseDirect: refineSteps must be >= 0, got " ^ Int.toString refSteps)
+        E.fail (E.InvalidOption,
+          ("SparseDirect: refineSteps must be >= 0, got " ^ Int.toString refSteps))
       else if #maxDim lim < 0 orelse #maxNnz lim < 0 orelse #maxFactorNnz lim < 0 then
-        E.fail E.InvalidOption "SparseDirect: negative resource limit in options"
+        E.fail (E.InvalidOption, "SparseDirect: negative resource limit in options")
       else ()
     end
 
@@ -99,7 +100,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
           in
             loop 0
           end
@@ -112,7 +113,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
           in
             loop 0
           end
@@ -128,7 +129,7 @@ struct
                 let val {re, im} = Vector.sub (cv, i)
                 in
                   if Real.isFinite re andalso Real.isFinite im then loop (i + 1)
-                  else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
                 end
           in
             loop 0
@@ -145,12 +146,12 @@ struct
                 let val {re, im} = Vector.sub (cv, i)
                 in
                   if Real.isFinite re andalso Real.isFinite im then loop (i + 1)
-                  else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
                 end
           in
             loop 0
           end
-      | _ => E.fail E.InvalidDtype (who ^ ": unsupported dtype " ^ D.name (M.dtype mat))
+      | _ => E.fail (E.InvalidDtype, (who ^ ": unsupported dtype " ^ D.name (M.dtype mat)))
     end
 
   fun checkFiniteTensor (t : 'a T.t, who : string) : unit =
@@ -158,22 +159,22 @@ struct
       val fin = T.all {axes = NONE, keepdims = false} (T.isFinite t)
     in
       if T.item fin then ()
-      else E.fail E.NonFiniteInput (who ^ ": non-finite value in right-hand side")
+      else E.fail (E.NonFiniteInput, (who ^ ": non-finite value in right-hand side"))
     end
 
-  fun checkMatrixLimits (lim : E.limits, a : 'a M.t, who : string) : unit =
+  fun checkMatrixLimits (lim : L.t, a : 'a M.t, who : string) : unit =
     let
       val m = M.rows a
       val n = M.cols a
       val nnz = M.nnz a
     in
       if m > #maxDim lim orelse n > #maxDim lim then
-        E.fail E.LimitExceeded
+        E.fail (E.LimitExceeded,
           (who ^ ": matrix dimension (" ^ Int.toString m ^ " x "
-           ^ Int.toString n ^ ") exceeds maxDim " ^ Int.toString (#maxDim lim))
+           ^ Int.toString n ^ ") exceeds maxDim " ^ Int.toString (#maxDim lim)))
       else if nnz > #maxNnz lim then
-        E.fail E.LimitExceeded
-          (who ^ ": nnz " ^ Int.toString nnz ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+        E.fail (E.LimitExceeded,
+          (who ^ ": nnz " ^ Int.toString nnz ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
       else ()
     end
 
@@ -313,7 +314,7 @@ struct
                Qr => runQr ()
              | Chol =>
                  (runChol ()
-                  handle E.SparseError {code = E.NotPositiveDefinite, ...} => runLdlt ())
+                  handle E.Error {code = E.NotPositiveDefinite, ...} => runLdlt ())
              | _ => runLu ())
     in
       {dtype = dt, m = m, n = n, inner = inner}
@@ -338,21 +339,21 @@ struct
       val () =
         if r = 1 then
           if T.size b <> m then
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               (who ^ ": expected 1-D vector of length " ^ Int.toString m
-               ^ ", got " ^ Int.toString (T.size b))
+               ^ ", got " ^ Int.toString (T.size b)))
           else ()
         else if r = 2 then
           case T.shape b of
             [rows, _] =>
               if rows <> m then
-                E.fail E.DimensionMismatch
-                  (who ^ ": expected " ^ Int.toString m ^ " rows, got " ^ Int.toString rows)
+                E.fail (E.DimensionMismatch,
+                  (who ^ ": expected " ^ Int.toString m ^ " rows, got " ^ Int.toString rows))
               else ()
-          | _ => E.fail E.DimensionMismatch (who ^ ": invalid 2-D rhs shape")
+          | _ => E.fail (E.DimensionMismatch, (who ^ ": invalid 2-D rhs shape"))
         else
-          E.fail E.DimensionMismatch
-            (who ^ ": expected rank-1 or rank-2 rhs tensor, got rank " ^ Int.toString r)
+          E.fail (E.DimensionMismatch,
+            (who ^ ": expected rank-1 or rank-2 rhs tensor, got rank " ^ Int.toString r))
       val () = checkFiniteTensor (b, who)
     in
       r
@@ -399,35 +400,34 @@ struct
                   case #method opts of
                     Auto => resolveAutoMethod (csr, isCpx)
                   | mtd => mtd
-                val hookOpt =
+                val hook =
                   case effMethod of
                     Chol => #cholSolveF64 bk
                   | Lu => #luSolveF64 bk
                   | Qr => #qrSolveF64 bk
-                  | _ => NONE
+                  | _ => fn _ => NONE
               in
-                case hookOpt of
-                  SOME hook =>
-                    let
-                      val csr64 =
-                        case DS.pack csr of
-                          DS.F64 mf => mf
-                        | _ => E.fail E.InvalidDtype "internal F64 mismatch"
-                      val desc : B.csr_f64_desc = {
-                        nrows = m,
-                        ncols = n,
-                        rowPtr = M.rowPtr csr64,
-                        colIdx = M.colIdx csr64,
-                        values = M.valuesReal csr64
-                      }
-                      val bRv =
-                        case DT.pack (T.contiguous b) of
-                          DT.F64 tf => T.toRealVector tf
-                        | _ => E.fail E.InvalidDtype "internal F64 mismatch"
-                    in
-                      hook (desc, bRv)
-                    end
-                | NONE => NONE
+                if #name bk = "pure-sml" then NONE
+                else
+                  let
+                    val csr64 =
+                      case DS.pack csr of
+                        DS.F64 mf => mf
+                      | _ => E.fail (E.InvalidDtype, "internal F64 mismatch")
+                    val desc : B.csr_f64_desc = {
+                      nrows = m,
+                      ncols = n,
+                      rowPtr = M.rowPtr csr64,
+                      colIdx = M.colIdx csr64,
+                      values = M.valuesReal csr64
+                    }
+                    val bRv =
+                      case DT.pack (T.contiguous b) of
+                        DT.F64 tf => T.toRealVector tf
+                      | _ => E.fail (E.InvalidDtype, "internal F64 mismatch")
+                  in
+                    hook (desc, bRv)
+                  end
               end
             else NONE
           end
@@ -436,9 +436,9 @@ struct
       case hookRes of
         SOME xRv =>
           if RealVector.length xRv <> n then
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               ("SparseDirect.solve: backend hook returned vector length "
-               ^ Int.toString (RealVector.length xRv) ^ " <> cols " ^ Int.toString n)
+               ^ Int.toString (RealVector.length xRv) ^ " <> cols " ^ Int.toString n))
           else
             DT.unpackExn dt (DT.F64 (T.fromRealVector ([n], xRv)))
       | NONE => solveWith (factorizeCsr (opts, csr, isCpx), b)
@@ -452,9 +452,9 @@ struct
       val n = M.cols a
       val () =
         if m <> n then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("SparseDirect.condest: expected square matrix, got "
-             ^ Int.toString m ^ " x " ^ Int.toString n)
+             ^ Int.toString m ^ " x " ^ Int.toString n))
         else ()
       val csr = M.toCsr a
       val () = checkFiniteValues (csr, "SparseDirect.condest")
@@ -468,6 +468,6 @@ struct
          in
            SparseLu.condest (fac, csr)
          end
-         handle E.SparseError {code = E.SingularMatrix, ...} => Real.posInf)
+         handle E.Error {code = E.SingularMatrix, ...} => Real.posInf)
     end
 end

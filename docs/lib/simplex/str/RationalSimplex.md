@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure RationalSimplex : SIMPLEX where type F.num = Rational.t
+structure RationalSimplex :> SIMPLEX where type F.num = Rational.t
 ```
 
 RationalSimplex: exact Simplex linear constraint solver over rationals.

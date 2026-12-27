@@ -1,6 +1,6 @@
 # structure FftPlotTheme
 
-[Spectral, time-frequency, and wavelet plots](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **FftPlotTheme**
+[Spectral, time-frequency, and wavelet plots](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **FftPlotTheme**
 
 |  |  |
 | --- | --- |

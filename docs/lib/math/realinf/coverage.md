@@ -6,11 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`BALL_ANALYSIS`](sig/BALL_ANALYSIS.md) | 42 | 42 | 100% | 35 | 35 |
+| [`BALL_ANALYSIS`](sig/BALL_ANALYSIS.md) | 46 | 46 | 100% | 39 | 39 |
 | [`BALL_CALC`](sig/BALL_CALC.md) | 14 | 14 | 100% | 9 | 9 |
-| [`BALL_LINALG`](sig/BALL_LINALG.md) | 61 | 61 | 100% | 57 | 57 |
+| [`BALL_LINALG`](sig/BALL_LINALG.md) | 65 | 65 | 100% | 62 | 62 |
 | [`BALL_SERIES`](sig/BALL_SERIES.md) | 54 | 54 | 100% | 50 | 50 |
-| [`BIG_FLOAT`](sig/BIG_FLOAT.md) | 59 | 59 | 100% | 47 | 47 |
+| [`BIG_FLOAT`](sig/BIG_FLOAT.md) | 58 | 58 | 100% | 47 | 47 |
 | [`COMPLEX_BALL`](sig/COMPLEX_BALL.md) | 52 | 52 | 100% | 47 | 47 |
 | [`COMPLEX_ELEM`](sig/COMPLEX_ELEM.md) | 34 | 34 | 100% | 34 | 34 |
 | [`COMPLEX_INF`](sig/COMPLEX_INF.md) | 115 | 115 | 100% | 111 | 111 |
@@ -19,10 +19,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`REAL_BALL`](sig/REAL_BALL.md) | 81 | 81 | 100% | 72 | 72 |
 | [`REAL_CONST`](sig/REAL_CONST.md) | 17 | 17 | 100% | 17 | 17 |
 | [`REAL_ELEM`](sig/REAL_ELEM.md) | 44 | 44 | 100% | 44 | 44 |
-| [`REAL_INF`](sig/REAL_INF.md) | 161 | 161 | 100% | 138 | 138 |
-| [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) | 14 | 14 | 100% | 14 | 14 |
+| [`REAL_INF`](sig/REAL_INF.md) | 160 | 160 | 100% | 138 | 138 |
+| [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) | 19 | 19 | 100% | 16 | 16 |
 | [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) | 118 | 118 | 100% | 117 | 117 |
-| **all** | 926 | 926 | 100% | 843 | 843 |
+| **all** | 937 | 937 | 100% | 854 | 854 |
 
 ## Members a signature describes
 
@@ -31,7 +31,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-16 structures have a page, with 926 members, of which 926 (100%) are described by a signature.
+16 structures have a page, with 937 members, of which 937 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -1,6 +1,9 @@
-(* Tier-1 fluent graph visualization builder over `Graph.t`, TikZ-inspired
-   topology combinators, cluster collapse, warm-start/pinned layout hooks,
-   interactive `compile` / `hitTestGraph` / `regionQuery`, and `VizFigure.panel` bridge.
+(* Tier-1 fluent graph visualization builder over `Graph.t` with interactive
+   picking and `VizFigure.panel` bridging.
+
+   Supports TikZ-inspired topology combinators, cluster collapse,
+   warm-start/pinned layout hooks, and `compile` / `hitTestGraph` /
+   `regionQuery`.
 
    Area: Graphics *)
 signature GRAPH_VIZ =
@@ -19,15 +22,8 @@ sig
     | LayoutRelational of GraphRelational.options      (* Arc, chord ribbon, hive plot, adjacency matrix, or focus rings. *)
     | LayoutFixed of GraphGeom.layout                  (* Uses caller-supplied precomputed `GraphGeom.layout` directly. *)
 
-  (* Legend placement relative to the graph viewport. *)
-  datatype legend_pos =
-      LegendAuto         (* Places legend outside right when space permits or top-right otherwise. *)
-    | LegendTopRight     (* Inside upper-right corner of the scene. *)
-    | LegendTopLeft      (* Inside upper-left corner of the scene. *)
-    | LegendBottomRight  (* Inside lower-right corner of the scene. *)
-    | LegendBottomLeft   (* Inside lower-left corner of the scene. *)
-    | LegendOutsideRight (* Reserved column to the right of the graph viewport. *)
-    | LegendNone         (* Suppresses legend rendering. *)
+  (* Legend placement relative to the graph viewport, unified with `VizText.legend_pos`. *)
+  datatype legend_pos = datatype VizText.legend_pos
 
   (* Recursive tree specification for the TikZ-inspired `tree` combinator. *)
   datatype 'n tikz_tree =
@@ -396,10 +392,10 @@ sig
      Example: `let val sc = toDraw (FontBook.default ()) (chain () [0, 1]) in #widthPt sc > 0.0 andalso #heightPt sc > 0.0 end` *)
   val toDraw : FontBook.t -> ('n, 'e) diagram -> Draw.scene
 
-  (* `toImage (book, cfg) d` compiles `d` and rasterizes it at `#dpi cfg` into an `Image.t`.
+  (* `toImage (book, opts) d` compiles `d` and rasterizes it via `VizFigure.toImage`.
 
      Raises: `GraphError.GraphError` on invalid options or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.
 
-     Example: `let val img = toImage (FontBook.default (), {dpi = 72.0}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end` *)
-  val toImage : FontBook.t * {dpi : real} -> ('n, 'e) diagram -> Image.t
+     Example: `let val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end` *)
+  val toImage : FontBook.t * VizText.image_options -> ('n, 'e) diagram -> Image.t
 end

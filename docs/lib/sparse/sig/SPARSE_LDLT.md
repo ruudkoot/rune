@@ -1,6 +1,6 @@
 # signature SPARSE_LDLT
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_LDLT**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_LDLT**
 
 |  |  |
 | --- | --- |
@@ -26,8 +26,8 @@ Sparse symmetric and Hermitian indefinite LDL^T / LDL^H factorization
 1x1 and 2x2 pivoting, exact Sylvester inertia, overflow-safe [`slogdet`](#val-slogdet),
 symbolic/numeric split, and optional iterative refinement.
 
-External equivalents: SuiteSparse `LDL`, HSL `MA57`, `QDLDL`, `SPRAL`,
-SciPy linalg.ldl, R Matrix BunchKaufman, Julia LDLFactorizations.
+**Equivalents** SuiteSparse `LDL`, HSL `MA57`, `QDLDL`, `SPRAL`,
+SciPy `linalg.ldl`, R Matrix `BunchKaufman`, Julia `LDLFactorizations`.
 
 ## Interface
 
@@ -49,7 +49,7 @@ sig
     <a href="#fld-options.ordering">ordering</a> : SparseOrder.ordering,
     <a href="#fld-options.pivtol">pivTol</a> : real,
     <a href="#fld-options.refinesteps">refineSteps</a> : int,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-analyze">analyze</a> : options -&gt; 'a SparseMat.t -&gt; 'a symbolic
@@ -122,7 +122,7 @@ type options = {
   ordering : SparseOrder.ordering,
   pivTol : real,
   refineSteps : int,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -134,7 +134,7 @@ Configuration options for sparse `L D L^H` analysis, factorization, and refineme
 | <a name="fld-options.ordering"></a>`ordering` | `SparseOrder.ordering` | Fill-reducing permutation ordering (`Amd` recommended). |
 | <a name="fld-options.pivtol"></a>`pivTol` | `real` | Bunch-Kaufman pivot threshold in `[0.0, 1.0]`. |
 | <a name="fld-options.refinesteps"></a>`refineSteps` | `int` | Number of iterative refinement sweeps after solve (`>= 0`). |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and fill-in limits (`maxFactorNnz`, etc.). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and fill-in limits (`maxFactorNnz`, etc.). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 
@@ -155,7 +155,7 @@ val analyze : options -> 'a SparseMat.t -> 'a symbolic
 Validates dtype (`F64`, `F32`, `C128`, `C64`), squareness, finiteness,
 symmetry/Hermiticity, and `maxFactorNnz` in `limits`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `FillLimitExceeded`).
 
 ### <a name="val-factorize"></a>`factorize`
 
@@ -165,7 +165,7 @@ val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor
 
 `factorize (sym, a)` computes the numeric `L D L^H` factorization reusing `sym`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`).
 
 ### <a name="val-refactor"></a>`refactor`
 
@@ -175,7 +175,7 @@ val refactor : 'a factor * 'a SparseMat.t -> 'a factor
 
 `refactor (f, a)` re-factorizes `a` reusing the symbolic structure and options of `f`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`).
 
 ### <a name="val-solvevec"></a>`solveVec`
 
@@ -187,7 +187,7 @@ val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 Applies `refineSteps` sweeps of iterative refinement when configured.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solvedense"></a>`solveDense`
 
@@ -199,7 +199,7 @@ val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 Applies `refineSteps` sweeps of iterative refinement when configured.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solve"></a>`solve`
 
@@ -211,7 +211,7 @@ val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
 Accepts 1-D `[n]` or 2-D `[n, nrhs]` dense tensor `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) on invalid inputs, non-symmetry, singularity, or fill limits.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) on invalid inputs, non-symmetry, singularity, or fill limits.
 
 ### <a name="val-nnzfactor"></a>`nnzFactor`
 

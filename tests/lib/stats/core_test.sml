@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for StatsError, StatsDataset, and StatsDist. *)
 structure StatsCoreTests =
 struct
@@ -18,7 +18,7 @@ struct
 
   fun testStatsError () =
     let
-      val lim = StatsError.defaultLimits
+      val lim = StatsLimits.default
       val codes = [
         (StatsError.InvalidConfig, "InvalidConfig"),
         (StatsError.InvalidInput, "InvalidInput"),

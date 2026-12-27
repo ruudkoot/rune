@@ -73,38 +73,12 @@ struct
     pValue : real
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val sqrtTwo = Math.sqrt 2.0
   val invSqrtTwoPi = 1.0 / Math.sqrt (2.0 * Math.pi)
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun clampProb p =
     if Real.isNan p then StatsError.fail (StatsError.InvalidInput, "NaN probability")
@@ -170,14 +144,7 @@ struct
       Array.vector arr
     end
 
-  fun medianSorted (s : real vector) : real =
-    let
-      val n = Vector.length s
-      val mid = n div 2
-    in
-      if n mod 2 = 1 then Vector.sub (s, mid)
-      else 0.5 * (Vector.sub (s, mid - 1) + Vector.sub (s, mid))
-    end
+  val medianSorted = StatsInternal.medianSortedVec
 
   fun twoSidedCdf (cdfFn : real -> real, sfFn : real -> real, x : real) : real =
     clampProb (2.0 * Real.min (cdfFn x, sfFn x))
@@ -2596,7 +2563,7 @@ struct
       IntInf.max (singleBest, IntInf.max (row0Choices, col0Choices))
     end
 
-  fun fisherExactRxCWithLimits (lim : StatsError.limits) {exactOnly, seed} tbl =
+  fun fisherExactRxCWithLimits (lim : StatsLimits.t) {exactOnly, seed} tbl =
     translateBoundary (fn () =>
       let
         val (r, c, rowSums, colSums, total) = validateTable ("fisherExactRxC", tbl)

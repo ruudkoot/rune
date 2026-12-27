@@ -8,7 +8,8 @@ exports (signature INT_MAT, structure IntMat,
          signature MATRIX, signature MAT_CTX,
          structure MatCtx, functor MatFn,
          signature LATTICE, structure Lattice,
-         signature QUAD_FORM, structure QuadForm)
+         signature QUAD_FORM, structure QuadForm,
+         signature MATH_LINALG_REPL, structure MathLinalgRepl)
 annotate "demand" in
   int_mat_sig.sml
   int_mat.sml
@@ -20,4 +21,6 @@ annotate "demand" in
   lattice.sml
   quad_form_sig.sml
   quad_form.sml
+  math_linalg_repl_sig.sml
+  math_linalg_repl.sml
 end

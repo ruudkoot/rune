@@ -1,4 +1,4 @@
-(* libraries: test/unit rational color font calendar plot *)
+(* libraries: test/unit rational color font calendar plot calendar/plot *)
 (* M13 performance benchmark suite for lib/calendar and PlotCalendar
    (docs/plans/lib/calendar.md).
 

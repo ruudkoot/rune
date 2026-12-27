@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CHEM_QUANTUM`](../sig/CHEM_QUANTUM.md) |
 | Status | required |
-| Members | 25 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/chem/chem\_quantum.sml](../../../../lib/chem/chem_quantum.sml) |
 
@@ -16,9 +16,9 @@
 structure ChemQuantum :> CHEM_QUANTUM
 ```
 
-Gaussian Cube volumetric I/O, 256-case Marching Cubes isosurface
-extraction, Molden GTO/MO/frequency evaluation, streaming ORCA/Gaussian/Psi4
-log parsers, and Huckel molecular orbital solver.
+Core quantum chemistry volumetric grids, triclinic Marching Cubes via
+[`MeshImplicit`](../../mesh/str/MeshImplicit.md), Molden GTO/MO grid evaluation, CODATA 2022 constants via
+[`PhysConst`](../../units/str/PhysConst.md), and Huckel molecular orbital solver.
 
 ## Members
 
@@ -34,23 +34,15 @@ What each means is on [`CHEM_QUANTUM`](../sig/CHEM_QUANTUM.md); the types are th
 | type | [`isosurface`](../sig/CHEM_QUANTUM.md#type-isosurface) | `{normals : {dx : real, dy : real, dz : real} vector, triangles : (int * int * int) vector, vertices : {x : real, y : real, z : real} vector}` |
 | type | [`mo_orbital`](../sig/CHEM_QUANTUM.md#type-mo_orbital) | `{coeffs : real vector, energy : real, occupation : real, spin : string, symmetry : string}` |
 | type | [`molden_doc`](../sig/CHEM_QUANTUM.md#type-molden_doc) | `{atoms : {atomicNum : int, pos : {x : real, y : real, z : real}, symbol : string} vector, mos : mo_orbital list, shells : gto_shell list, spherical : {d : bool, f : bool, g : bool}, vibFreqs : real list, vibModes : {dx : real, dy : real, dz : real} vector list}` |
-| type | [`qc_result`](../sig/CHEM_QUANTUM.md#type-qc_result) | `{atomicNums : int vector, basisCount : int, converged : bool, coords : {x : real, y : real, z : real} vector, dipole : {dx : real, dy : real, dz : real} option, homoIndex : int option, lowdinCharges : real vector option, moEnergies : real vector, mulCharges : real vector option, program : string, scfEnergies : real list, vibFreqs : real vector}` |
+| val | [`angToBohr`](../sig/CHEM_QUANTUM.md#val-angtobohr) | `real` |
+| val | [`auToDebye`](../sig/CHEM_QUANTUM.md#val-autodebye) | `real` |
+| val | [`bohrToAng`](../sig/CHEM_QUANTUM.md#val-bohrtoang) | `real` |
+| val | [`checkGridBounds`](../sig/CHEM_QUANTUM.md#val-checkgridbounds) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} * IntInf.int * IntInf.int * IntInf.int -> int * int * int` |
 | val | [`evaluateMoOnGrid`](../sig/CHEM_QUANTUM.md#val-evaluatemoongrid) | `{axes : {dx : real, dy : real, dz : real} * {dx : real, dy : real, dz : real} * {dx : real, dy : real, dz : real}, counts : int * int * int, limits : {maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int}, origin : {x : real, y : real, z : real}} -> molden_doc -> int -> cube_grid` |
 | val | [`huckelMo`](../sig/CHEM_QUANTUM.md#val-huckelmo) | `{alpha : real, beta : real} -> ChemMol.t -> huckel_result` |
 | val | [`marchingCubes`](../sig/CHEM_QUANTUM.md#val-marchingcubes) | `{isoLevel : real} -> cube_grid -> isosurface` |
-| val | [`parseCube`](../sig/CHEM_QUANTUM.md#val-parsecube) | `string -> cube_grid` |
-| val | [`parseCubeWith`](../sig/CHEM_QUANTUM.md#val-parsecubewith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> cube_grid` |
-| val | [`parseGaussianLog`](../sig/CHEM_QUANTUM.md#val-parsegaussianlog) | `string -> qc_result` |
-| val | [`parseGaussianLogWith`](../sig/CHEM_QUANTUM.md#val-parsegaussianlogwith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> qc_result` |
-| val | [`parseMolden`](../sig/CHEM_QUANTUM.md#val-parsemolden) | `string -> molden_doc` |
-| val | [`parseMoldenWith`](../sig/CHEM_QUANTUM.md#val-parsemoldenwith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> molden_doc` |
-| val | [`parseOrcaLog`](../sig/CHEM_QUANTUM.md#val-parseorcalog) | `string -> qc_result` |
-| val | [`parseOrcaLogWith`](../sig/CHEM_QUANTUM.md#val-parseorcalogwith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> qc_result` |
-| val | [`parsePsi4Log`](../sig/CHEM_QUANTUM.md#val-parsepsi4log) | `string -> qc_result` |
-| val | [`parsePsi4LogWith`](../sig/CHEM_QUANTUM.md#val-parsepsi4logwith) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> string -> qc_result` |
-| val | [`parseQcLog`](../sig/CHEM_QUANTUM.md#val-parseqclog) | `string -> qc_result` |
-| val | [`toCube`](../sig/CHEM_QUANTUM.md#val-tocube) | `cube_grid -> string` |
-| val | [`toMolden`](../sig/CHEM_QUANTUM.md#val-tomolden) | `molden_doc -> string` |
+| val | [`shellBasisCount`](../sig/CHEM_QUANTUM.md#val-shellbasiscount) | `{d : bool, f : bool, g : bool} -> gto_shell_kind -> int` |
+| val | [`totalAoCount`](../sig/CHEM_QUANTUM.md#val-totalaocount) | `{d : bool, f : bool, g : bool} -> gto_shell list -> int` |
 
 ---
 

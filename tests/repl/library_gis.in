@@ -1,0 +1,21 @@
+(* lib/gis REPL session: :mark, :load gis, idempotent :load,
+   GisRepl automatic pretty-printing for GeoGeom.geom, Crs.t, GeoPrepared.t,
+   S2Cell.t, H3.t, GeoIndex.t, print_options toggles, and :reload! *);
+:mark
+:load gis
+:load gis
+val gm = GeoGeom.Point (SOME (GeoGeom.xy (1.5, 2.5)));
+val pt = GeoGeom.point (GeoGeom.xy (1.5, 2.5));
+val crs = Crs.wgs84;
+val prep = GeoPrepared.prepare pt;
+val s2 = S2Cell.fromLonLatDeg (~122.4194, 37.7749);
+val h3 = H3.latLngToCell ({latDeg = 37.7767, lonDeg = ~122.4185}, 9);
+val idx = GeoIndex.bulkLoad (Vector.fromList [("sf", pt)]);
+GisRepl.setPrintOptions {precision = 2, maxCoords = 2, maxWidth = 60, showSrid = false, showDetails = false};
+gm;
+crs;
+prep;
+idx;
+GisRepl.setPrintOptions GisRepl.defaultOptions;
+:reload!
+Crs.wgs84;

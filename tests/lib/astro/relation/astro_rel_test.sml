@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar relation astro astro/relation *)
+(* libraries: test/unit calendar relation astro astro/io astro/relation *)
 (* Unit tests for AstroRel (FitsTable/VOTable/AstroPhot <-> Rel.t, DateTime/
    CivilDate columns, and skyJoin including RA=0/360 wrap, nulls, and
    colliding column names). *)
@@ -11,7 +11,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   fun colSpec (name, ct, rep, tnull) : FitsTable.column_spec = {
     name = name,
@@ -96,8 +96,8 @@ struct
         in 1000.0 * Math.exp (~0.2 * (dx * dx + dy * dy)) end)
       val {sources, ...} = AstroPhot.detectSources {
         threshold = 10.0, minArea = 3, connectivity = 8,
-        deblendLevels = 0, deblendContrast = 0.005, limits = AstroError.defaultLimits
-      } {image = img, rmsOpt = NONE, maskOpt = NONE}
+        deblendLevels = 0, deblendContrast = 0.005, limits = AstroLimits.default
+      } {image = AstroIo.fitsArrayToImage2d img, rmsOpt = NONE, maskOpt = NONE}
       val rSrc = AstroRel.sourcesToRel sources
 
       (* skyJoin with RA = 0/360 wraparound, nulls, and colliding column names ("id", "mag") *)

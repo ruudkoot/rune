@@ -1,6 +1,6 @@
 # signature ML_SVM
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_SVM**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_SVM**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure MlSvm :> ML_SVM
 Support vector machines: LIBSVM SMO (`Svc`, `NuSvc`, `Svr`, `NuSvr`,
 `OneClassSvm`) and LIBLINEAR coordinate descent (`LinearSvc`, `LinearSvr`).
 
-External equivalents: `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,
+**Equivalents** `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,
 R `e1071::svm`, Julia LIBSVM.jl, Rust `linfa-svm`.
 
 ## Contents

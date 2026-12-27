@@ -66,6 +66,7 @@
 structure SparseConf : sig val run : string list -> unit end =
 struct
   structure SE = SparseError
+  structure SLIM = SparseLimits
   structure TD = TensorDtype
   structure T = Tensor
   structure B = Blas
@@ -152,7 +153,7 @@ struct
     String.concatWith " " (List.map (fn {re, im} => fmtReal re ^ " " ^ fmtReal im) xs)
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -268,22 +269,10 @@ struct
       List.foldl (fn (x, acc) => ins x acc) [] xs
     end
 
-  val keepSeq = ref 0
-
   fun withWorkDir (keep : bool) (prefix : string) (f : string -> 'a) : 'a =
-    if not keep then ConfHarness.withTempDir prefix f
-    else
-      let
-        val id = !keepSeq
-        val () = keepSeq := id + 1
-        val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-        val clean = if prefix = "" then "sparseconf" else prefix
-        val dir = "/tmp/" ^ clean ^ "_keep_" ^ Int.toString pid ^ "_" ^ Int.toString id
-        val () = FileIo.mkdirs dir
-        val () = print ("  [keep] preserved temp dir: " ^ dir ^ "\n")
-      in
-        f dir
-      end
+    ConfHarness.withWorkDir {prefix = prefix, keep = keep} (fn dir =>
+      (if keep then print ("  [keep] preserved temp dir: " ^ dir ^ "\n") else ();
+       f dir))
 
   fun runShellCapture (dir : string, tag : string, cmd : string) : int * string * string =
     let
@@ -462,8 +451,8 @@ struct
   fun runOfflineCase (c : ctx, name : string, f : unit -> bool * string) : unit =
     let
       val () = #totalN c := !(#totalN c) + 1
-      val (ok, detail) = f () handle SE.SparseError info => (false, "SparseError: " ^ SE.format info)
-                                   | TensorError.TensorError info => (false, "TensorError: " ^ TensorError.format info)
+      val (ok, detail) = f () handle SE.Error info => (false, "SparseError: " ^ SE.format info)
+                                   | TensorError.Error info => (false, "TensorError: " ^ TensorError.format info)
                                    | exn => (false, "exception: " ^ General.exnMessage exn)
     in
       if ok then
@@ -504,8 +493,8 @@ struct
             end
           else
             let
-              val (ok, msg) = liveFn () handle SE.SparseError info => (false, "SparseError: " ^ SE.format info)
-                                             | TensorError.TensorError info => (false, "TensorError: " ^ TensorError.format info)
+              val (ok, msg) = liveFn () handle SE.Error info => (false, "SparseError: " ^ SE.format info)
+                                             | TensorError.Error info => (false, "TensorError: " ^ TensorError.format info)
                                              | exn => (false, "exception: " ^ General.exnMessage exn)
             in
               if ok then
@@ -737,10 +726,10 @@ struct
       val aGrid = makePoisson2d (9, 9)
       val bGrid = makeRhsVec 81
       val optsSimp : SC.options = {
-        ordering = SO.Amd, supernodal = false, relaxMerge = 4, refineSteps = 1, limits = SE.defaultLimits
+        ordering = SO.Amd, supernodal = false, relaxMerge = 4, refineSteps = 1, limits = SLIM.default
       }
       val optsSup : SC.options = {
-        ordering = SO.Amd, supernodal = true, relaxMerge = 4, refineSteps = 1, limits = SE.defaultLimits
+        ordering = SO.Amd, supernodal = true, relaxMerge = 4, refineSteps = 1, limits = SLIM.default
       }
       val xSimp = SC.solve optsSimp (aGrid, bGrid)
       val symSup = SC.analyze optsSup aGrid
@@ -819,7 +808,7 @@ struct
       val aBtf = SB.CooBuilder.toCsr SB.Sum cbBtf
       val bBtf = makeRhsVec 12
       val luNoBtf : SU.options = {
-        ordering = SO.Colamd, btf = false, equilibrate = true, pivTol = 0.1, refineSteps = 1, limits = SE.defaultLimits
+        ordering = SO.Colamd, btf = false, equilibrate = true, pivTol = 0.1, refineSteps = 1, limits = SLIM.default
       }
       val facLuBtf = SU.factorize (SU.analyze SU.defaultOptions aBtf, aBtf)
       val facLuNoBtf = SU.factorize (SU.analyze luNoBtf aBtf, aBtf)
@@ -1209,24 +1198,24 @@ struct
       val tnsZst = joinPath (workDir, "rt.tns.zst")
 
       val () = MTX.writeFile {symmetry = MTX.Symmetric, comments = ["sparseconf"]} (mtxPath, dyn)
-      val (_, mtxRt) = MTX.readFile SE.defaultLimits {expandSymmetry = true} mtxPath
+      val (_, mtxRt) = MTX.readFile SLIM.default {expandSymmetry = true} mtxPath
       val () = HB.writeFile {title = "sparseconf", key = "SPCONF", symmetry = HB.HbSymmetric} (hbPath, dyn, NONE)
-      val {mat = hbRt, ...} = HB.readFile SE.defaultLimits {expandSymmetry = true} hbPath
+      val {mat = hbRt, ...} = HB.readFile SLIM.default {expandSymmetry = true} hbPath
       val () = TNS.writeFile (tnsPath, tCoo)
-      val tnsRt = TNS.readFile SE.defaultLimits TD.f64 {shape = SOME shape3} tnsPath
+      val tnsRt = TNS.readFile SLIM.default TD.f64 {shape = SOME shape3} tnsPath
       val () = NPZ.writeFile {compress = true} (npzPath, dyn)
-      val npzRt = NPZ.readFile SE.defaultLimits npzPath
+      val npzRt = NPZ.readFile SLIM.default npzPath
 
       val () = CIO.writeMtxGzip {symmetry = MTX.General, comments = []} (mtxGz, dyn)
-      val (_, mtxGzRt) = CIO.readMtxGzip SE.defaultLimits {expandSymmetry = false} mtxGz
+      val (_, mtxGzRt) = CIO.readMtxGzip SLIM.default {expandSymmetry = false} mtxGz
       val () = CIO.writeMtxZstd {symmetry = MTX.General, comments = []} (mtxZst, dyn)
-      val (_, mtxZstRt) = CIO.readMtxZstd SE.defaultLimits {expandSymmetry = false} mtxZst
+      val (_, mtxZstRt) = CIO.readMtxZstd SLIM.default {expandSymmetry = false} mtxZst
       val () = CIO.writeHbGzip {title = "gz", key = "SPGZ", symmetry = HB.HbUnsymmetric} (hbGz, dyn, NONE)
-      val {mat = hbGzRt, ...} = CIO.readHbGzip SE.defaultLimits {expandSymmetry = false} hbGz
+      val {mat = hbGzRt, ...} = CIO.readHbGzip SLIM.default {expandSymmetry = false} hbGz
       val () = CIO.writeTnsGzip (tnsGz, tCoo)
-      val tnsGzRt = CIO.readTnsGzip SE.defaultLimits TD.f64 {shape = SOME shape3} tnsGz
+      val tnsGzRt = CIO.readTnsGzip SLIM.default TD.f64 {shape = SOME shape3} tnsGz
       val () = CIO.writeTnsZstd (tnsZst, tCoo)
-      val tnsZstRt = CIO.readTnsZstd SE.defaultLimits TD.f64 {shape = SOME shape3} tnsZst
+      val tnsZstRt = CIO.readTnsZstd SLIM.default TD.f64 {shape = SOME shape3} tnsZst
 
       val dRef = SM.toTensor mat
       val ioOk =
@@ -1549,13 +1538,13 @@ struct
         let
           val refDense = SM.toTensor aBlock
           val refPosHb = SM.toTensor aPosHb
-          val (_, rMtx) = MTX.readFile SE.defaultLimits {expandSymmetry = true} pyMtx
-          val {mat = rHb, ...} = HB.readFile SE.defaultLimits {expandSymmetry = true} pyHb
-          val rCsr = NPZ.readFile SE.defaultLimits pyCsrNpz
-          val rCsc = NPZ.readFile SE.defaultLimits pyCscNpz
-          val rCoo = NPZ.readFile SE.defaultLimits pyCooNpz
-          val rBsr = NPZ.readFile SE.defaultLimits pyBsrNpz
-          val rDia = NPZ.readFile SE.defaultLimits pyDiaNpz
+          val (_, rMtx) = MTX.readFile SLIM.default {expandSymmetry = true} pyMtx
+          val {mat = rHb, ...} = HB.readFile SLIM.default {expandSymmetry = true} pyHb
+          val rCsr = NPZ.readFile SLIM.default pyCsrNpz
+          val rCsc = NPZ.readFile SLIM.default pyCscNpz
+          val rCoo = NPZ.readFile SLIM.default pyCooNpz
+          val rBsr = NPZ.readFile SLIM.default pyBsrNpz
+          val rDia = NPZ.readFile SLIM.default pyDiaNpz
           fun errD (refT, dyn) = frobResidual (SM.toTensor (DS.unpackExn TD.f64 dyn), refT)
           val eMtx = errD (refDense, rMtx)
           val eHb = errD (refPosHb, rHb)
@@ -1585,7 +1574,7 @@ struct
       val w36 = T.fromVector TD.f64 ([36], Vector.tabulate (36, fn i => 0.15 * Math.sin (Real.fromInt (i + 1))))
 
       val cholOpts : SC.options = {
-        ordering = SO.Amd, supernodal = false, relaxMerge = 4, refineSteps = 1, limits = SE.defaultLimits
+        ordering = SO.Amd, supernodal = false, relaxMerge = 4, refineSteps = 1, limits = SLIM.default
       }
       val sym = SC.analyze cholOpts aSpd
       val fac = SC.factorize (sym, aSpd)
@@ -1669,7 +1658,7 @@ struct
       if not rOk then (false, rMsg)
       else
         let
-          val (_, rMatRt) = MTX.readFile SE.defaultLimits {expandSymmetry = false} rWriteMtx
+          val (_, rMatRt) = MTX.readFile SLIM.default {expandSymmetry = false} rWriteMtx
           val rtOk = frobResidual (SM.toTensor (DS.unpackExn TD.f64 rMatRt), SM.toTensor aRect) < 1.0e~12
         in
           (rtOk, if rtOk then rMsg else "R writeMM -> Rune SparseMtx.readFile mismatch")
@@ -1830,17 +1819,13 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val oracleRef = ref true
       val strictRef = ref false
       val keepRef = ref false
       val onlyRef = ref (NONE : string option)
       val helpRef = ref false
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMaxFlag then #maxPrint opts else 30)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

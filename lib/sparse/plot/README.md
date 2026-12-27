@@ -1,6 +1,6 @@
 # Sparse Matrix & Solver Visualizations
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Publication-grade sparse matrix and solver diagnostics (`SparsePlotTheme`,
 `SparsePlot`) built over `lib/plot` and `lib/viz`, producing composable

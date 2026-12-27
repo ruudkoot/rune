@@ -1,6 +1,6 @@
 # signature PARI_PLOT
 
-[PARI/GP Plotting Compatibility Bridge](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **PARI_PLOT**
+[PARI/GP Plotting Compatibility Bridge](../README.md) &rsaquo; Mathematics &rsaquo; **PARI_PLOT**
 
 |  |  |
 | --- | --- |

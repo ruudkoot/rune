@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit test/property collections random tensor math/float stats/core autograd stats *)
 (* QuickCheck algebraic laws and invariance properties for lib/stats:
    1. Dist & StatsDist CDF monotonicity and quantile round-trip.
    2. Bijector.inverse o Bijector.forward = id across bijector families.
@@ -258,21 +258,21 @@ struct
       runProp ("stats-formula-depth-and-roundtrip", 20, 6,
         Prop.forAllGen (gen, show) (fn (depth, k) =>
           let
-            val lim : StatsError.limits = {
-              maxSamples = #maxSamples StatsError.defaultLimits,
-              maxFeatures = #maxFeatures StatsError.defaultLimits,
-              maxGroups = #maxGroups StatsError.defaultLimits,
-              maxChains = #maxChains StatsError.defaultLimits,
-              maxDraws = #maxDraws StatsError.defaultLimits,
-              maxTreeDepth = #maxTreeDepth StatsError.defaultLimits,
+            val lim : StatsLimits.t = {
+              maxSamples = #maxSamples StatsLimits.default,
+              maxFeatures = #maxFeatures StatsLimits.default,
+              maxGroups = #maxGroups StatsLimits.default,
+              maxChains = #maxChains StatsLimits.default,
+              maxDraws = #maxDraws StatsLimits.default,
+              maxTreeDepth = #maxTreeDepth StatsLimits.default,
               maxFormulaDepth = 16,
               maxFormulaTerms = 32,
-              maxLag = #maxLag StatsError.defaultLimits,
-              maxOrder = #maxOrder StatsError.defaultLimits,
-              maxIter = #maxIter StatsError.defaultLimits,
-              maxExactStates = #maxExactStates StatsError.defaultLimits,
-              maxBytes = #maxBytes StatsError.defaultLimits,
-              maxJsonDepth = #maxJsonDepth StatsError.defaultLimits
+              maxLag = #maxLag StatsLimits.default,
+              maxOrder = #maxOrder StatsLimits.default,
+              maxIter = #maxIter StatsLimits.default,
+              maxExactStates = #maxExactStates StatsLimits.default,
+              maxBytes = #maxBytes StatsLimits.default,
+              maxJsonDepth = #maxJsonDepth StatsLimits.default
             }
             val src = "y ~ " ^ wrapParens (depth, "a + b + c") ^ " + x" ^ Int.toString k
             val depthOk =

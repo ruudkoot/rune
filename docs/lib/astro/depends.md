@@ -1,13 +1,13 @@
 # What depends on what
 
-[Astronomy and astrophysics](README.md)
+[Astronomy and astrophysics (core)](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 128 requirements across 36 files become 18 nodes and 24 arrows.
+that what is left is the shape of the library and not a wall of lines: the 85 requirements across 26 files become 13 nodes and 17 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Science and engineering<br>(18)"]
+  a0["Science and engineering<br>(13)"]
 ```
 
 ## Science and engineering
@@ -31,47 +31,35 @@ flowchart LR
 ```mermaid
 flowchart TD
   n0["AstroError : ASTRO_ERROR"]
-  n1["AstroConst : ASTRO_CONST"]
-  n2["AstroTime : ASTRO_TIME"]
-  n3["AstroFrame : ASTRO_FRAME"]
-  n4["AstroEphem : ASTRO_EPHEM"]
+  n1["AstroLimits : ASTRO_LIMITS"]
+  n2["AstroConst : ASTRO_CONST"]
+  n3["AstroTime : ASTRO_TIME"]
+  n4["AstroFrame : ASTRO_FRAME"]
   n5["AstroOrbit : ASTRO_ORBIT"]
-  n6["FitsArray : FITS_ARRAY"]
-  n7["FitsTable : FITS_TABLE"]
-  n8["Fits : FITS"]
-  n9["FitsStream : FITS_STREAM"]
-  n10["Wcs : WCS"]
-  n11["Healpix : HEALPIX"]
-  n12["AstroMoc : ASTRO_MOC"]
-  n13["AstroCosmo : ASTRO_COSMO"]
-  n14["AstroSpec : ASTRO_SPEC"]
-  n15["AstroVo : ASTRO_VO"]
-  n16["AstroPhot : ASTRO_PHOT"]
-  n17["AstroSolve : ASTRO_SOLVE"]
+  n6["Wcs : WCS"]
+  n7["AstroMoc : ASTRO_MOC"]
+  n8["AstroCosmo : ASTRO_COSMO"]
+  n9["AstroSpec : ASTRO_SPEC"]
+  n10["AstroPhot : ASTRO_PHOT"]
+  n11["AstroSolve : ASTRO_SOLVE"]
+  n12["AstroRepl : ASTRO_REPL"]
   n1 --> n0
-  n2 --> n1
+  n2 --> n0
   n3 --> n2
+  n3 --> n1
   n4 --> n3
-  n5 --> n3
-  n6 --> n0
-  n7 --> n0
-  n8 --> n6
-  n8 --> n7
-  n9 --> n8
-  n10 --> n3
-  n10 --> n8
-  n11 --> n1
-  n11 --> n8
-  n12 --> n2
+  n5 --> n4
+  n6 --> n4
+  n7 --> n3
+  n8 --> n2
+  n9 --> n4
+  n10 --> n1
+  n11 --> n10
+  n11 --> n6
+  n12 --> n8
+  n12 --> n7
+  n12 --> n5
   n12 --> n11
-  n13 --> n1
-  n14 --> n4
-  n15 --> n10
-  n16 --> n6
-  n16 --> n7
-  n17 --> n16
-  n17 --> n11
-  n17 --> n10
 ```
 
 ---

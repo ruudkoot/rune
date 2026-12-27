@@ -246,7 +246,7 @@ struct
     converged : bool
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val nan = 0.0 / 0.0
   val ln2Pi = Math.ln (2.0 * Math.pi)
   val invSqrt2Pi = 1.0 / Math.sqrt (2.0 * Math.pi)
@@ -255,54 +255,9 @@ struct
   val sqrtPi = Math.sqrt Math.pi
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | SparseError.SparseError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   SparseError.NonFiniteInput => StatsError.NonFiniteInput
-                 | SparseError.DimensionMismatch => StatsError.ShapeMismatch
-                 | SparseError.IndexOutOfBounds => StatsError.ShapeMismatch
-                 | SparseError.NotSquare => StatsError.ShapeMismatch
-                 | SparseError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | SparseError.SingularMatrix => StatsError.SingularMatrix
-                 | SparseError.Breakdown => StatsError.SingularMatrix
-                 | SparseError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | SparseError.LimitExceeded => StatsError.LimitExceeded
-                 | SparseError.FillLimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
-  fun clamp (lo : real, hi : real, x : real) : real =
-    if x < lo then lo else if x > hi then hi else x
+  val clamp = StatsInternal.clamp
 
   fun safeExp x =
     if Real.isNan x then nan
@@ -1749,17 +1704,21 @@ struct
           if Real.isFinite y andalso y < !bestObj then (bestObj := y; bestParams := v) else ();
           y
         end
-      val loT = T.fromRealVector ([d], lower)
-      val hiT = T.fromRealVector ([d], upper)
+      val loOpt = Vector.tabulate (d, fn j =>
+        let val x = RealVector.sub (lower, j)
+        in if Real.== (x, Real.negInf) then NONE else SOME x end)
+      val hiOpt = Vector.tabulate (d, fn j =>
+        let val x = RealVector.sub (upper, j)
+        in if Real.== (x, Real.posInf) then NONE else SOME x end)
 
       fun runLbfgs (start : RealVector.vector, stepScale : real, gTol : real, sTol : real, mIt : int) : int =
         let
-          val res = Optimize.lbfgsBTensor {
+          val res = TensorOptimize.lbfgsB {
             objective = fn t => evalObj (T.toRealVector t),
             grad = fn t => T.fromRealVector ([d], gradCentralBounded (objective, T.toRealVector t, lower, upper, stepScale)),
             initial = T.fromRealVector ([d], start),
-            lower = SOME loT,
-            upper = SOME hiT,
+            lower = loOpt,
+            upper = hiOpt,
             historySize = 10,
             gradTol = gTol,
             stepTol = sTol,
@@ -1771,7 +1730,8 @@ struct
           if Real.isFinite oV andalso oV < !bestObj then (bestObj := oV; bestParams := pV) else ();
           #iterations res
         end
-        handle Optimize.OptimizationError _ => 0
+        handle MathError.Error _ => 0
+             | TensorError.TensorError _ => 0
 
       val it1 = runLbfgs (initial, 1.0e~5, gradTol, stepTol, Int.max (maxIter, 400))
 
@@ -1815,7 +1775,7 @@ struct
           else ();
           #iterations nmRes
         end
-        handle Optimize.OptimizationError _ => 0
+        handle MathError.Error _ => 0
 
       (* Tight L-BFGS-B polish after Nelder-Mead *)
       val it3 = runLbfgs (!bestParams, 1.0e~5, Real.min (gradTol, 1.0e~10), 1.0e~14, 150)
@@ -2037,7 +1997,7 @@ struct
       fun evalObj (th : RealVector.vector) : real =
         #deviance (evalLmerCore (reml, n, p, q, xv, yAdj, wOpt, sumLogW, terms, tmpl,
                                  ztWx, ztWy, xtWx, xtWy, ytWy, th))
-        handle LinAlg.SingularMatrix _ => 1.0e30
+        handle SparseError.SparseError _ => 1.0e30
              | TensorError.TensorError _ => 1.0e30
              | Domain => 1.0e30
 
@@ -3268,7 +3228,8 @@ struct
             fun obj th =
               #deviance (evalLmerCore (#reml f, n, #p f, #q f, #x f, yAdjStar, #weights f, #sumLogW f,
                                        #terms f, #template f, #ztWx f, ztWyStar, #xtWx f, xtWyStar, ytWyStar, th))
-              handle LinAlg.SingularMatrix _ => 1.0e30
+              handle SparseError.SparseError _ => 1.0e30
+                   | TensorError.TensorError _ => 1.0e30
                    | Domain => 1.0e30
             val {objective = devStar, ...} =
               runBoxedOptimization {
@@ -3441,17 +3402,7 @@ struct
 
   (* ---- Shared GLM Family & Link Helpers for GLMER & GEE ---- *)
 
-  datatype eff_link =
-      ELIdentity
-    | ELLog
-    | ELLogit
-    | ELProbit
-    | ELCloglog
-    | ELCauchit
-    | ELInverse
-    | ELInverseSq
-    | ELSqrt
-    | ELPower of real
+  datatype eff_link = datatype StatsInternal.eff_link
 
   fun isUnitIntervalFamily (fam : Glm.family) : bool =
     case fam of
@@ -3497,43 +3448,8 @@ struct
         | _ => ()
     in el end
 
-  fun linkInv (el : eff_link, eta : real) : real option =
-    if not (Real.isFinite eta) then NONE
-    else
-      case el of
-        ELIdentity => SOME eta
-      | ELLog =>
-          if eta > 500.0 orelse eta < ~500.0 then NONE
-          else SOME (Math.exp eta)
-      | ELLogit => SOME (clamp (1.0e~15, 1.0 - 1.0e~15, Special.expit eta))
-      | ELProbit => SOME (clamp (1.0e~15, 1.0 - 1.0e~15, 0.5 * Special.erfc (~eta / sqrt2)))
-      | ELCloglog =>
-          if eta > 3.6 then SOME (1.0 - 1.0e~15)
-          else if eta < ~500.0 then SOME 1.0e~15
-          else SOME (clamp (1.0e~15, 1.0 - 1.0e~15, ~(Special.expm1 (~(Math.exp eta)))))
-      | ELCauchit => SOME (clamp (1.0e~15, 1.0 - 1.0e~15, 0.5 + Math.atan eta / Math.pi))
-      | ELInverse => if Real.abs eta <= 1.0e~300 then NONE else SOME (1.0 / eta)
-      | ELInverseSq => if eta <= 0.0 then NONE else SOME (1.0 / Math.sqrt eta)
-      | ELSqrt => if eta <= 0.0 then NONE else SOME (eta * eta)
-      | ELPower q =>
-          if eta <= 0.0 then NONE
-          else let val v = Math.pow (eta, 1.0 / q) in if Real.isFinite v andalso v > 0.0 then SOME v else NONE end
-
-  fun linkDeriv (el : eff_link, eta : real, mu : real) : real =
-    case el of
-      ELIdentity => 1.0
-    | ELLog => mu
-    | ELLogit => let val p = Special.expit eta in Real.max (1.0e~30, p * (1.0 - p)) end
-    | ELProbit => Real.max (1.0e~300, invSqrt2Pi * safeExp (~0.5 * eta * eta))
-    | ELCloglog =>
-        if eta > 3.6 then 1.0e~30
-        else if eta < ~500.0 then 0.0
-        else Real.max (1.0e~300, Math.exp (eta - Math.exp eta))
-    | ELCauchit => 1.0 / (Math.pi * (1.0 + eta * eta))
-    | ELInverse => ~(mu * mu)
-    | ELInverseSq => ~0.5 * mu * mu * mu
-    | ELSqrt => 2.0 * eta
-    | ELPower q => mu / (q * eta)
+  val linkInv = StatsInternal.linkInv
+  val linkDeriv = StatsInternal.linkDeriv
 
   fun varianceFn (fam : Glm.family, mu : real) : real =
     case fam of

@@ -1,6 +1,6 @@
 # signature NN_CHECKPOINT
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_CHECKPOINT**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_CHECKPOINT**
 
 |  |  |
 | --- | --- |
@@ -19,13 +19,13 @@ structure NnCheckpoint :> NN_CHECKPOINT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`NnCheckpoint`](../str/NnCheckpoint.md) | Atomic HuggingFace `.safetensors` \+ JSON training checkpoint persistence for `ParamTree.t` parameters and structured training state. | [lib/nn/llm/nn\_checkpoint.sml](../../../../lib/nn/llm/nn_checkpoint.sml) |
+| [`NnCheckpoint`](../str/NnCheckpoint.md) | Atomic `TensorBundle` (`"RNN1"` JSON + `.safetensors`) training checkpoint persistence for `ParamTree.t` parameters and structured training state. | [lib/nn/llm/nn\_checkpoint.sml](../../../../lib/nn/llm/nn_checkpoint.sml) |
 
-Atomic HuggingFace `.safetensors` \+ JSON training checkpoint persistence
-for [`ParamTree.t`](../../nn/sig/PARAM_TREE.md#type-t) parameters and structured training state.
+Atomic [`TensorBundle`](../../tensor-io/str/TensorBundle.md) (`"RNN1"` JSON + `.safetensors`) training checkpoint
+persistence for [`ParamTree.t`](../../nn/sig/PARAM_TREE.md#type-t) parameters and structured training state.
 
-External equivalents: safetensors.torch.save\_file + JSON training state,
-HuggingFace Trainer checkpoints.
+**Equivalents** `safetensors` \+ JSON training state, HuggingFace Trainer
+checkpoints.
 
 ## Interface
 
@@ -60,7 +60,7 @@ val save : {
 } -> unit
 ```
 
-`save opts` atomically writes `<path>.safetensors` weights and `<path>.json` metadata.
+`save opts` atomically writes a [`TensorBundle`](../../tensor-io/str/TensorBundle.md) (`"RNN1"`) checkpoint containing `params`, `metadata`, `epoch`, and `step` to `path`.
 
 **Raises** [`NnError`](../../nn/str/NnError.md) with `InvalidArgument`, `UnsupportedOp`, or `IoError`.
 
@@ -83,9 +83,11 @@ val load :
       step : int}
 ```
 
-`load lim dt path` loads and validates `<path>.safetensors` and `<path>.json` under `lim`.
+`load lim dt path` loads and validates a [`TensorBundle`](../../tensor-io/str/TensorBundle.md) (`"RNN1"`) checkpoint at `path` under `lim`.
 
-**Raises** [`NnError`](../../nn/str/NnError.md) with `FormatError`, `LimitExceeded`, `DtypeMismatch`, or `IoError`.
+Falls back to legacy `<path>.json` \+ `<path>.safetensors` pairs when `path` is absent.
+
+**Raises** [`NnError`](../../nn/str/NnError.md) with `FormatError`, `LimitExceeded`, `DtypeMismatch`, `UnsupportedOp`, or `IoError`.
 
 | Field | Type | Description |
 | --- | --- | --- |

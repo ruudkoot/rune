@@ -1,6 +1,6 @@
 # signature RESAMPLE
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RESAMPLE**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **RESAMPLE**
 
 |  |  |
 | --- | --- |
@@ -55,7 +55,7 @@ sig
   val <a href="#val-parametricbootstrap">parametricBootstrap</a> : {<a href="#fld-parametricbootstrap.nresamples">nResamples</a> : int, <a href="#fld-parametricbootstrap.seed">seed</a> : Word64.word} -&gt; (Random.gen -&gt; RealVector.vector * Random.gen) -&gt; (RealVector.vector -&gt; real) -&gt; RealVector.vector -&gt; boot_result
   val <a href="#val-jackknife">jackknife</a> : (RealVector.vector -&gt; real) -&gt; RealVector.vector -&gt; jackknife_result
   val <a href="#val-permutationtest">permutationTest</a> : {<a href="#fld-permutationtest.nresamples">nResamples</a> : int, <a href="#fld-permutationtest.alternative">alternative</a> : HypothesisTest.alternative, <a href="#fld-permutationtest.seed">seed</a> : Word64.word} -&gt; (RealVector.vector * RealVector.vector -&gt; real) -&gt; RealVector.vector * RealVector.vector -&gt; HypothesisTest.test_result
-  val <a href="#val-permutationtestwithlimits">permutationTestWithLimits</a> : StatsError.limits -&gt; {<a href="#fld-permutationtestwithlimits.exactonly">exactOnly</a> : bool, <a href="#fld-permutationtestwithlimits.nresamples">nResamples</a> : int, <a href="#fld-permutationtestwithlimits.alternative">alternative</a> : HypothesisTest.alternative, <a href="#fld-permutationtestwithlimits.seed">seed</a> : Word64.word} -&gt; (RealVector.vector * RealVector.vector -&gt; real) -&gt; RealVector.vector * RealVector.vector -&gt; HypothesisTest.test_result
+  val <a href="#val-permutationtestwithlimits">permutationTestWithLimits</a> : StatsLimits.t -&gt; {<a href="#fld-permutationtestwithlimits.exactonly">exactOnly</a> : bool, <a href="#fld-permutationtestwithlimits.nresamples">nResamples</a> : int, <a href="#fld-permutationtestwithlimits.alternative">alternative</a> : HypothesisTest.alternative, <a href="#fld-permutationtestwithlimits.seed">seed</a> : Word64.word} -&gt; (RealVector.vector * RealVector.vector -&gt; real) -&gt; RealVector.vector * RealVector.vector -&gt; HypothesisTest.test_result
 end
 </pre>
 
@@ -130,7 +130,7 @@ val bootstrap : {nResamples : int, seed : Word64.word} -> (RealVector.vector -> 
 
 `bootstrap opts stat data` draws `#nResamples opts` i.i.d. resamples with replacement and evaluates `stat`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `data` is empty, contains non-finite values, `#nResamples opts` is invalid, or `stat` returns non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `data` is empty, contains non-finite values, `#nResamples opts` is invalid, or `stat` returns non-finite values.
 
 **Example** `RealVector.length (#replicates (bootstrap {nResamples = 20, seed = 0w1} (fn v => RealVector.sub (v, 0)) (RealVector.fromList [1.0, 2.0, 3.0]))) = 20`
 
@@ -147,7 +147,7 @@ val bootstrapCi : {kind : boot_ci_kind, confLevel : real} -> (RealVector.vector 
 
 `bootstrapCi opts stat data boot` computes a bootstrap confidence interval `(lo, hi)` of kind `#kind opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `confLevel` is outside `(0, 1)`, `data` is insufficient, or `boot` replicates are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `confLevel` is outside `(0, 1)`, `data` is insufficient, or `boot` replicates are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -162,7 +162,7 @@ val blockBootstrap : {blockLen : int, circular : bool, nResamples : int, seed : 
 
 `blockBootstrap opts stat data` performs circular or moving block bootstrap resampling for dependent series.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `data` is empty, `blockLen` is outside `[1, n]`, or `nResamples` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `data` is empty, `blockLen` is outside `[1, n]`, or `nResamples` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -179,7 +179,7 @@ val parametricBootstrap : {nResamples : int, seed : Word64.word} -> (Random.gen 
 
 `parametricBootstrap opts sampler stat data` simulates `#nResamples opts` datasets via `sampler` and evaluates `stat`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `data` is empty, `#nResamples opts` is invalid, or any evaluation is non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `data` is empty, `#nResamples opts` is invalid, or any evaluation is non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ val jackknife : (RealVector.vector -> real) -> RealVector.vector -> jackknife_re
 
 `jackknife stat data` computes leave-one-out estimates, jackknife bias, standard error, and pseudo-values.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `data` has fewer than 2 observations or contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `data` has fewer than 2 observations or contains non-finite values.
 
 **Example** `Real.abs (#estimate (jackknife (fn v => RealVector.foldl (op +) 0.0 v / Real.fromInt (RealVector.length v)) (RealVector.fromList [1.0, 2.0, 3.0])) - 2.0) < 1.0e~14`
 
@@ -204,9 +204,9 @@ val jackknife : (RealVector.vector -> real) -> RealVector.vector -> jackknife_re
 val permutationTest : {nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result
 ```
 
-`permutationTest opts stat (xs, ys)` tests `stat (xs, ys)` via exact enumeration when small or Monte Carlo shuffles up to `defaultLimits`.
+`permutationTest opts stat (xs, ys)` tests `stat (xs, ys)` via exact enumeration when small or Monte Carlo shuffles up to [`StatsLimits.default`](../../stats-core/sig/STATS_LIMITS.md#val-default).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either sample is empty, contains non-finite values, or `#nResamples opts` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample is empty, contains non-finite values, or `#nResamples opts` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -217,14 +217,14 @@ val permutationTest : {nResamples : int, alternative : HypothesisTest.alternativ
 ### <a name="val-permutationtestwithlimits"></a>`permutationTestWithLimits`
 
 ```sml
-val permutationTestWithLimits : StatsError.limits -> {exactOnly : bool, nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result
+val permutationTestWithLimits : StatsLimits.t -> {exactOnly : bool, nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result
 ```
 
 `permutationTestWithLimits lim opts stat (xs, ys)` runs a two-sample permutation test for `stat` under state-budget limits `lim`.
 
-When `exactOnly = true` and combinations exceed `#maxExactStates lim`, it raises [`StatsError.LimitExceeded`](../sig/STATS_ERROR.md#con-limitexceeded) before allocation.
+When `exactOnly = true` and combinations exceed `#maxExactStates lim`, it raises [`StatsError.LimitExceeded`](../../stats-core/sig/STATS_ERROR.md#con-limitexceeded) before allocation.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) (`LimitExceeded`, `EmptyData`, `NonFiniteInput`, or `InvalidConfig`) on invalid inputs or exceeded state limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) (`LimitExceeded`, `EmptyData`, `NonFiniteInput`, or `InvalidConfig`) on invalid inputs or exceeded state limits.
 
 | Field | Type | Description |
 | --- | --- | --- |

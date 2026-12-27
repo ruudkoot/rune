@@ -1,10 +1,10 @@
 (* Bomb-bounded versioned `.rml` model persistence combining RFC 8785 canonical
    JSON metadata with `.safetensors` binary tensor weights.
 
-   External equivalents: Python `skops`, `joblib`/`safetensors`, Julia
+   Equivalents: Python `skops`, `joblib`/`safetensors`, Julia
    MLJ.save.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_PERSIST =
 sig
   (* Persistable `lib/ml` fitted model, transformer, or calibrator values. *)

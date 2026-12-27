@@ -183,9 +183,9 @@ struct
         nutation = AstroFrame.Iau2006_2000A
       }
       val target = AstroFrame.icrsDeg (279.2347, ~23.5)
-      val bvc = AstroSpec.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx target
-      val hvc = AstroSpec.heliocentricVelCorr AstroEphem.BuiltInEpv00 obsCtx target
-      val btc = AstroSpec.barycentricTimeCorr AstroEphem.BuiltInEpv00 obsCtx target
+      val bvc = AstroEphem.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx target
+      val hvc = AstroEphem.heliocentricVelCorr AstroEphem.BuiltInEpv00 obsCtx target
+      val btc = AstroEphem.barycentricTimeCorr AstroEphem.BuiltInEpv00 obsCtx target
       val () = need (Real.abs bvc < 35000.0 andalso Real.abs hvc < 35000.0
                      andalso Real.abs btc < 550.0,
                      "barycentric correction outside physical bounds")

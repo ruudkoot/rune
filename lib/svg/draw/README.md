@@ -1,4 +1,4 @@
-# lib/svg/draw
+# SVG Drawing and Rasterization
 
 <!-- Area: Graphics -->
 

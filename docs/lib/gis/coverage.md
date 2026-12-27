@@ -19,6 +19,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GEO_VALID`](sig/GEO_VALID.md) | 10 | 10 | 100% | 8 | 8 |
 | [`GIS_ERROR`](sig/GIS_ERROR.md) | 8 | 8 | 100% | 5 | 5 |
 | [`GIS_LIMITS`](sig/GIS_LIMITS.md) | 10 | 10 | 100% | 6 | 6 |
+| [`GIS_REPL`](sig/GIS_REPL.md) | 16 | 16 | 100% | 13 | 13 |
 | [`H3`](sig/H3.md) | 42 | 42 | 100% | 40 | 40 |
 | [`POLYLINE`](sig/POLYLINE.md) | 9 | 9 | 100% | 9 | 9 |
 | [`PROJ`](sig/PROJ.md) | 29 | 29 | 100% | 24 | 24 |
@@ -26,7 +27,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`TILE_GRID`](sig/TILE_GRID.md) | 24 | 24 | 100% | 20 | 20 |
 | [`WKB`](sig/WKB.md) | 12 | 12 | 100% | 8 | 8 |
 | [`WKT`](sig/WKT.md) | 10 | 10 | 100% | 6 | 6 |
-| **all** | 599 | 599 | 100% | 472 | 472 |
+| **all** | 615 | 615 | 100% | 485 | 485 |
 
 ## Members a signature describes
 
@@ -35,7 +36,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-20 structures have a page, with 599 members, of which 599 (100%) are described by a signature.
+21 structures have a page, with 615 members, of which 615 (100%) are described by a signature.
 
 ## Examples that are run
 

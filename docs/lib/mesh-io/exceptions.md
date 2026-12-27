@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `MeshError.MeshError`: [`validate`](sig/MESH_IO_LIMITS.md#val-validate) of MESH_IO_LIMITS
 
 ---
 

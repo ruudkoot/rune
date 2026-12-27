@@ -2,10 +2,10 @@
    dense/embedding/dropout/flatten layers, structural combinators, activation
    checkpointing, and parameter summaries.
 
-   External equivalents: Equinox Module, Flax nnx.Module, PyTorch nn.Module /
-   Sequential / Linear / Embedding / Dropout.
+   Equivalents: Equinox `Module`, Flax `nnx.Module`, PyTorch `nn.Module` /
+   `Sequential` / `Linear` / `Embedding` / `Dropout`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_LAYER =
 sig
   (* Composable pure-functional layer threading explicit parameters and state. *)

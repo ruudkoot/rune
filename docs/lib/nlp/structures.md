@@ -14,10 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`BpeTokenizer`](str/BpeTokenizer.md) | :> | [`BPE_TOKENIZER`](sig/BPE_TOKENIZER.md) |  |  | [lib/nlp/bpe\_tokenizer.sml](../../../lib/nlp/bpe_tokenizer.sml) |
-| [`Hunspell`](str/Hunspell.md) | :> | [`HUNSPELL`](sig/HUNSPELL.md) |  |  | [lib/nlp/hunspell.sml](../../../lib/nlp/hunspell.sml) |
 | [`LangDetect`](str/LangDetect.md) | :> | [`LANG_DETECT`](sig/LANG_DETECT.md) |  |  | [lib/nlp/lang\_detect.sml](../../../lib/nlp/lang_detect.sml) |
-| [`Lemmatizer`](str/Lemmatizer.md) | :> | [`LEMMATIZER`](sig/LEMMATIZER.md) |  |  | [lib/nlp/lemmatizer.sml](../../../lib/nlp/lemmatizer.sml) |
 | [`NlpCorpus`](str/NlpCorpus.md) | :> | [`NLP_CORPUS`](sig/NLP_CORPUS.md) |  |  | [lib/nlp/nlp\_corpus.sml](../../../lib/nlp/nlp_corpus.sml) |
 | [`NlpDoc`](str/NlpDoc.md) | :> | [`NLP_DOC`](sig/NLP_DOC.md) |  |  | [lib/nlp/nlp\_doc.sml](../../../lib/nlp/nlp_doc.sml) |
 | [`NlpError`](str/NlpError.md) | :> | [`NLP_ERROR`](sig/NLP_ERROR.md) |  |  | [lib/nlp/nlp\_error.sml](../../../lib/nlp/nlp_error.sml) |
@@ -36,11 +33,6 @@ the signature names and no others.
 | [`NlpTrie.AhoCorasick`](str/NlpTrie.AhoCorasick.md) | *in* | [`NLP_TRIE`](sig/NLP_TRIE.md) |  |  | [lib/nlp/nlp\_trie.sml](../../../lib/nlp/nlp_trie.sml) |
 | [`NlpTrie.DaTrie`](str/NlpTrie.DaTrie.md) | *in* | [`NLP_TRIE`](sig/NLP_TRIE.md) |  |  | [lib/nlp/nlp\_trie.sml](../../../lib/nlp/nlp_trie.sml) |
 | [`NlpTrie.SuffixArray`](str/NlpTrie.SuffixArray.md) | *in* | [`NLP_TRIE`](sig/NLP_TRIE.md) |  |  | [lib/nlp/nlp\_trie.sml](../../../lib/nlp/nlp_trie.sml) |
-| [`SentencePiece`](str/SentencePiece.md) | :> | [`SENTENCE_PIECE`](sig/SENTENCE_PIECE.md) |  |  | [lib/nlp/sentence\_piece.sml](../../../lib/nlp/sentence_piece.sml) |
-| [`Spellcheck`](str/Spellcheck.md) | :> | [`SPELLCHECK`](sig/SPELLCHECK.md) |  |  | [lib/nlp/spellcheck.sml](../../../lib/nlp/spellcheck.sml) |
-| [`Stemmer`](str/Stemmer.md) | :> | [`STEMMER`](sig/STEMMER.md) |  |  | [lib/nlp/stemmer.sml](../../../lib/nlp/stemmer.sml) |
-| [`Tiktoken`](str/Tiktoken.md) | :> | [`TIKTOKEN`](sig/TIKTOKEN.md) |  |  | [lib/nlp/tiktoken.sml](../../../lib/nlp/tiktoken.sml) |
-| [`Tokenizer`](str/Tokenizer.md) | :> | [`TOKENIZER`](sig/TOKENIZER.md) |  |  | [lib/nlp/tokenizer.sml](../../../lib/nlp/tokenizer.sml) |
 
 ---
 

@@ -4,7 +4,8 @@
    exact solar-longitude crossing solver, and Ch. 49 true lunar conjunction
    (new moon) solver (docs/plans/lib/calendar.md, M6). *)
 
-structure CalAstro =
+(* Implements: CAL_ASTRO *)
+structure CalAstro :> CAL_ASTRO =
 struct
   val pi : real = Math.pi
   val degToRadFactor : real = pi / 180.0

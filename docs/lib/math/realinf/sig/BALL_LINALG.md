@@ -1,12 +1,12 @@
 # signature BALL_LINALG
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BALL_LINALG**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **BALL_LINALG**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 61 of 61 entries documented |
+| Documentation | 65 of 65 entries documented |
 | Tests | not listed |
 | Source | [lib/math/realinf/ball\_linalg\_sig.sml](../../../../../lib/math/realinf/ball_linalg_sig.sml) |
 
@@ -21,15 +21,18 @@ structure BallLinAlg :> BALL_LINALG
 | --- | --- | --- |
 | [`BallLinAlg`](../str/BallLinAlg.md) |  | [lib/math/realinf/ball\_linalg.sml](../../../../../lib/math/realinf/ball_linalg.sml) |
 
-Certified arbitrary-precision real and complex dense linear algebra, plus
-arbitrary-precision LLL lattice reduction and PSLQ integer-relation finding.
+Certified arbitrary-precision real and complex dense linear algebra,
+eigenvalues, Cholesky/Jacobi/QR decompositions, and vector norms.
+
+**Equivalents** FLINT `arb_mat_t`, `acb_mat_t`; PARI/GP `qfcholesky`, `qfjacobi`,
+`matqr`, `mathouseholder`, `mateigen`, `norml2`, `normlp`.
 
 ## Contents
 
-[Types and exceptions](#types-and-exceptions) &middot;
+[Types and bounds](#types-and-bounds) &middot;
 [Real dense matrices](#real-dense-matrices) &middot;
 [Complex dense matrices](#complex-dense-matrices) &middot;
-[Arbitrary-precision lattice reduction and integer relations](#arbitrary-precision-lattice-reduction-and-integer-relations)
+[Decompositions, eigensystems, and vector norms](#decompositions-eigensystems-and-vector-norms)
 
 ## Interface
 
@@ -38,7 +41,6 @@ signature BALL_LINALG =
 sig
   type <a href="#type-real_mat">real_mat</a>
   type <a href="#type-complex_mat">complex_mat</a>
-  exception <a href="#exn-linalgerror">LinAlgError</a> of string
   val <a href="#val-maxmatrixdim">maxMatrixDim</a> : int
   val <a href="#val-realfromrows">realFromRows</a> : RealBall.t vector vector -&gt; real_mat
   val <a href="#val-realfromlists">realFromLists</a> : RealBall.t list list -&gt; real_mat
@@ -95,12 +97,17 @@ sig
   val <a href="#val-complexcholesky">complexCholesky</a> : int -&gt; complex_mat -&gt; complex_mat option
   val <a href="#val-complexexpmat">complexExpMat</a> : int -&gt; complex_mat -&gt; complex_mat
   val <a href="#val-complexeigenvalues">complexEigenvalues</a> : int -&gt; complex_mat -&gt; ComplexBall.t list
-  val <a href="#val-lllreduce">lllReduce</a> : {<a href="#fld-lllreduce.prec">prec</a> : int, <a href="#fld-lllreduce.delta">delta</a> : Rational.t} -&gt; IntInf.int list list -&gt; IntInf.int list list
-  val <a href="#val-pslq">pslq</a> : {<a href="#fld-pslq.prec">prec</a> : int, <a href="#fld-pslq.maxsteps">maxSteps</a> : int, <a href="#fld-pslq.maxcoeffbits">maxCoeffBits</a> : int} -&gt; RealBall.t list -&gt; IntInf.int list option
+  val <a href="#val-cholesky">cholesky</a> : int -&gt; real_mat -&gt; real_mat option
+  val <a href="#val-jacobi">jacobi</a> : int -&gt; real_mat -&gt; {<a href="#fld-jacobi.values">values</a> : RealBall.t vector, <a href="#fld-jacobi.vectors">vectors</a> : real_mat}
+  val <a href="#val-matqr">matQr</a> : int -&gt; complex_mat -&gt; {<a href="#fld-matqr.q">q</a> : complex_mat, <a href="#fld-matqr.r">r</a> : complex_mat}
+  val <a href="#val-mathouseholder">matHouseholder</a> : int -&gt; complex_mat * complex_mat -&gt; complex_mat
+  val <a href="#val-mateigen">matEigen</a> : int -&gt; complex_mat -&gt; {<a href="#fld-mateigen.values">values</a> : ComplexBall.t list, <a href="#fld-mateigen.vectors">vectors</a> : complex_mat}
+  val <a href="#val-norml2">normL2</a> : int -&gt; ComplexBall.t vector -&gt; RealBall.t
+  val <a href="#val-normlp">normLp</a> : int -&gt; ComplexBall.t vector * RealBall.t option -&gt; RealBall.t
 end
 </pre>
 
-## Types and exceptions
+## Types and bounds
 
 ### <a name="type-real_mat"></a>`real_mat`
 
@@ -117,14 +124,6 @@ type complex_mat
 ```
 
 Certified dense matrix over [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t).
-
-### <a name="exn-linalgerror"></a>`LinAlgError`
-
-```sml
-exception LinAlgError of string
-```
-
-Raised on dimension mismatch, out-of-bounds indices, or [`maxMatrixDim`](#val-maxmatrixdim) budget exceeded.
 
 ### <a name="val-maxmatrixdim"></a>`maxMatrixDim`
 
@@ -144,7 +143,7 @@ val realFromRows : RealBall.t vector vector -> real_mat
 
 `realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.
 
-**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding [`maxMatrixDim`](#val-maxmatrixdim).
 
 **Example** `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1`
 
@@ -156,7 +155,7 @@ val realFromLists : RealBall.t list list -> real_mat
 
 `realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.
 
-**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding [`maxMatrixDim`](#val-maxmatrixdim).
 
 **Example** `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1`
 
@@ -168,7 +167,7 @@ val realMat : RealBall.t list list -> real_mat
 
 `realMat rows` constructs a real ball matrix from non-empty rectangular row lists ([`realFromLists`](#val-realfromlists)).
 
-**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding [`maxMatrixDim`](#val-maxmatrixdim).
 
 **Example** `realRows (realIdentity 3) = 3 andalso realCols (realIdentity 3) = 3`
 
@@ -212,7 +211,7 @@ val realSub : real_mat * int * int -> RealBall.t
 
 `realSub (a, r, c)` returns entry `(r, c)` of `a` (0-indexed).
 
-**Raises** [`LinAlgError`](#exn-linalgerror) if `(r, c)` is out of bounds.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `(r, c)` is out of bounds.
 
 ### <a name="val-realtolists"></a>`realToLists`
 
@@ -388,7 +387,7 @@ val complexFromRows : ComplexBall.t vector vector -> complex_mat
 
 `complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.
 
-**Raises** [`LinAlgError`](#exn-linalgerror) on empty input, ragged rows, or dimension exceeding [`maxMatrixDim`](#val-maxmatrixdim).
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding [`maxMatrixDim`](#val-maxmatrixdim).
 
 ### <a name="val-complexfromlists"></a>`complexFromLists`
 
@@ -618,36 +617,94 @@ val complexEigenvalues : int -> complex_mat -> ComplexBall.t list
 
 `complexEigenvalues prec a` computes certified eigenvalue enclosures of square matrix `a`.
 
-## Arbitrary-precision lattice reduction and integer relations
+## Decompositions, eigensystems, and vector norms
 
-### <a name="val-lllreduce"></a>`lllReduce`
+### <a name="val-cholesky"></a>`cholesky`
 
 ```sml
-val lllReduce : {prec : int, delta : Rational.t} -> IntInf.int list list -> IntInf.int list list
+val cholesky : int -> real_mat -> real_mat option
 ```
 
-`lllReduce {prec, delta} basis` computes a certified unimodular `delta`\-LLL reduced basis of integer rows.
+`cholesky prec g` computes upper-triangular Cholesky factor `R` (`R^T * R = g`) of positive-definite `g`.
 
-**Raises** [`LinAlgError`](#exn-linalgerror) if `delta` is not in `(1/4, 1)` or `basis` is ragged.
+**Equivalents** PARI/GP `qfcholesky`.
+
+### <a name="val-jacobi"></a>`jacobi`
+
+```sml
+val jacobi : int -> real_mat -> {values : RealBall.t vector, vectors : real_mat}
+```
+
+`jacobi prec g` computes certified eigenvalues and orthonormal eigenvectors of real symmetric `g`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `g` is not symmetric or `DimensionMismatch` if non-square.
+
+**Equivalents** PARI/GP `qfjacobi`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-lllreduce.prec"></a>`prec` | `int` |  |
-| <a name="fld-lllreduce.delta"></a>`delta` | `Rational.t` |  |
+| <a name="fld-jacobi.values"></a>`values` | `RealBall.t vector` |  |
+| <a name="fld-jacobi.vectors"></a>`vectors` | `real_mat` |  |
 
-### <a name="val-pslq"></a>`pslq`
+### <a name="val-matqr"></a>`matQr`
 
 ```sml
-val pslq : {prec : int, maxSteps : int, maxCoeffBits : int} -> RealBall.t list -> IntInf.int list option
+val matQr : int -> complex_mat -> {q : complex_mat, r : complex_mat}
 ```
 
-`pslq {prec, maxSteps, maxCoeffBits} xs` searches for a nonzero integer vector `m` with `sum m_i x_i = 0`.
+`matQr prec a` computes certified QR factorization `(Q, R)` of complex ball matrix `a`.
+
+**Equivalents** PARI/GP `matqr`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-pslq.prec"></a>`prec` | `int` |  |
-| <a name="fld-pslq.maxsteps"></a>`maxSteps` | `int` |  |
-| <a name="fld-pslq.maxcoeffbits"></a>`maxCoeffBits` | `int` |  |
+| <a name="fld-matqr.q"></a>`q` | `complex_mat` |  |
+| <a name="fld-matqr.r"></a>`r` | `complex_mat` |  |
+
+### <a name="val-mathouseholder"></a>`matHouseholder`
+
+```sml
+val matHouseholder : int -> complex_mat * complex_mat -> complex_mat
+```
+
+`matHouseholder prec (qFactor, rhs)` applies a Householder/unitary factor `qFactor` to `rhs` (`Q^H * rhs`).
+
+**Equivalents** PARI/GP `mathouseholder`.
+
+### <a name="val-mateigen"></a>`matEigen`
+
+```sml
+val matEigen : int -> complex_mat -> {values : ComplexBall.t list, vectors : complex_mat}
+```
+
+`matEigen prec a` computes certified eigenvalues and eigenvectors of square complex matrix `a`.
+
+**Equivalents** PARI/GP `mateigen`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mateigen.values"></a>`values` | `ComplexBall.t list` |  |
+| <a name="fld-mateigen.vectors"></a>`vectors` | `complex_mat` |  |
+
+### <a name="val-norml2"></a>`normL2`
+
+```sml
+val normL2 : int -> ComplexBall.t vector -> RealBall.t
+```
+
+`normL2 prec xs` computes the squared Euclidean norm `sum |x_i|^2` (matching PARI's `norml2`).
+
+**Equivalents** PARI/GP `norml2`.
+
+### <a name="val-normlp"></a>`normLp`
+
+```sml
+val normLp : int -> ComplexBall.t vector * RealBall.t option -> RealBall.t
+```
+
+`normLp prec (xs, pOpt)` computes the `L^p` norm (`L^oo` when `pOpt = NONE`).
+
+**Equivalents** PARI/GP `normlp`.
 
 ---
 

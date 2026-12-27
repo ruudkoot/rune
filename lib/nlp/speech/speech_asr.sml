@@ -54,7 +54,7 @@ struct
         if d <= 0 orelse t <= 0 then
           failAudio (name ^ ": feature matrix dimensions must be positive")
         else
-          (SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, t);
+          (SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, t);
            (d, t, Tensor.toRealVector (Tensor.contiguous m)))
     | _ => failAudio (name ^ ": expected 2-D [nFeatures, nFrames] feature matrix")
 
@@ -264,11 +264,19 @@ struct
       else NONE
     end
 
-  fun loadArpaStringWithLimits (lim : SpeechError.limits) (raw : string) : arpa_lm =
+  fun loadArpaStringWithLimits (lim : SpeechLimits.t) (raw : string) : arpa_lm =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("arpaBytes", #maxModelBytes lim, String.size raw)
-      val maxNgrams = Int.max (1, #maxModelBytes lim div 16)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCapInf ("arpaBytes", #maxModelBytes lim, IntInf.fromInt (String.size raw))
+      val maxInt31 =
+        case Int.maxInt of
+          SOME m => Int.min (m, 1073741823)
+        | NONE => 1073741823
+      val ngramsCapInf = IntInf.div (#maxModelBytes lim, IntInf.fromInt 16)
+      val maxNgrams =
+        Int.max (1,
+          if IntInf.> (ngramsCapInf, IntInf.fromInt maxInt31) then maxInt31
+          else IntInf.toInt ngramsCapInf)
       val lines = String.fields (fn c => c = #"\n") raw
 
       val wordToId : int StringTable.table = StringTable.new 64
@@ -313,7 +321,7 @@ struct
                               if ord < 1 orelse ord > 16 then
                                 failModel ("ARPA order out of range (1..16): " ^ ordStr)
                               else ()
-                            val () = SpeechError.checkCap ("arpaNgramCount", maxNgrams, cnt)
+                            val () = SpeechLimits.checkCap ("arpaNgramCount", maxNgrams, cnt)
                           in
                             parseCounts (rest, (ord, cnt) :: acc)
                           end
@@ -327,7 +335,7 @@ struct
       val () = if null ordCounts then failModel "ARPA \\data\\ declared zero n-gram orders" else ()
       val maxOrder = List.foldl (fn ((ord, _), mx) => Int.max (ord, mx)) 0 ordCounts
       val totalDeclared = List.foldl (fn ((_, cnt), acc) => acc + cnt) 0 ordCounts
-      val () = SpeechError.checkCap ("arpaTotalNgrams", maxNgrams, totalDeclared)
+      val () = SpeechLimits.checkCap ("arpaTotalNgrams", maxNgrams, totalDeclared)
       val countsArr = Array.array (maxOrder, 0)
       val () = List.app (fn (ord, cnt) => Array.update (countsArr, ord - 1, cnt)) ordCounts
 
@@ -358,7 +366,7 @@ struct
                     else
                       let
                         val () = totalParsed := !totalParsed + 1
-                        val () = SpeechError.checkCap ("arpaParsedEntries", maxNgrams, !totalParsed)
+                        val () = SpeechLimits.checkCap ("arpaParsedEntries", maxNgrams, !totalParsed)
                         val toks = String.tokens isSpaceChar t
                       in
                         if List.length toks < curOrder + 1 orelse List.length toks > curOrder + 2 then
@@ -417,13 +425,13 @@ struct
       }
     end
 
-  fun loadArpaString s = loadArpaStringWithLimits SpeechError.defaults s
+  fun loadArpaString s = loadArpaStringWithLimits SpeechLimits.default s
 
-  fun loadArpaFileWithLimits (lim : SpeechError.limits) (path : string) : arpa_lm =
+  fun loadArpaFileWithLimits (lim : SpeechLimits.t) (path : string) : arpa_lm =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
       val text =
-        FileIo.readTextBounded (IntInf.fromInt (#maxModelBytes lim), path)
+        FileIo.readTextBounded (#maxModelBytes lim, path)
         handle FileIo.FileTooLarge _ =>
                  SpeechError.fail (SpeechError.LimitExceeded, "ARPA file exceeds maxModelBytes: " ^ path)
              | IO.Io {name, ...} =>
@@ -432,7 +440,7 @@ struct
       loadArpaStringWithLimits lim text
     end
 
-  fun loadArpaFile path = loadArpaFileWithLimits SpeechError.defaults path
+  fun loadArpaFile path = loadArpaFileWithLimits SpeechLimits.default path
 
   fun arpaOrder (lm : arpa_lm) : int = #maxOrder lm
   fun arpaCounts (lm : arpa_lm) : int list = #counts lm
@@ -1098,18 +1106,18 @@ struct
       loop (bpOpt, [])
     end
 
-  fun hmmBeamDecodeWithLimits (lim : SpeechError.limits) (opts : hmm_beam_options)
+  fun hmmBeamDecodeWithLimits (lim : SpeechLimits.t) (opts : hmm_beam_options)
       (units : word_hmm list) (feats : real Tensor.t) : hmm_beam_result =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("beamWidth", #maxBeamWidth lim, #beamWidth opts)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCap ("beamWidth", #maxBeamWidth lim, #beamWidth opts)
       val () =
         if #beamWidth opts < 1 then failDecode "hmmBeamDecode: beamWidth must be >= 1"
         else if not (Real.isFinite (#beamThreshold opts)) orelse #beamThreshold opts <= 0.0 then
           failDecode "hmmBeamDecode: beamThreshold must be positive and finite"
         else ()
       val (d, tFrames, featsVec) = extractFeatureMatrix ("hmmBeamDecode", feats)
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, tFrames)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, tFrames)
       val vUnits = validateWordUnits (units, d)
       val nUnits = Vector.length vUnits
       val beamW = #beamWidth opts
@@ -1361,13 +1369,13 @@ struct
                 (hd finished) (tl finished)
             val aligns = unwindBp bestBp
             val words = List.map #word aligns
-            val () = SpeechError.checkCap ("decodeTokens", #maxDecodeTokens lim, List.length words)
+            val () = SpeechLimits.checkCap ("decodeTokens", #maxDecodeTokens lim, List.length words)
           in
             {words = words, logLikelihood = bestSc, alignments = aligns}
           end
     end
 
-  fun hmmBeamDecode opts units feats = hmmBeamDecodeWithLimits SpeechError.defaults opts units feats
+  fun hmmBeamDecode opts units feats = hmmBeamDecodeWithLimits SpeechLimits.default opts units feats
 
   (* ---- CTC Greedy & Prefix Beam Search Decoder ---- *)
 
@@ -1406,7 +1414,7 @@ struct
     wordDelimiter = NONE
   }
 
-  fun prepareCtcMatrix (lim : SpeechError.limits, blankId : int, isLogits : bool,
+  fun prepareCtcMatrix (lim : SpeechLimits.t, blankId : int, isLogits : bool,
                         vocab : string vector, scores : real Tensor.t) : int * int * RealVector.vector =
     let
       val vLen = Vector.length vocab
@@ -1424,7 +1432,7 @@ struct
               failAudio "CTC frame count must be non-negative"
             else (t, v)
         | _ => failAudio "CTC score matrix must be 2-D [T, V]"
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, tFrames)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, tFrames)
       val logProbs =
         if isLogits andalso tFrames > 0 then Tensor.logSoftmax {axis = 1} scores
         else scores
@@ -1467,10 +1475,10 @@ struct
       hasDelim 0
     end
 
-  fun ctcGreedyWithLimits (lim : SpeechError.limits) ({blankId, isLogits} : {blankId : int, isLogits : bool})
+  fun ctcGreedyWithLimits (lim : SpeechLimits.t) ({blankId, isLogits} : {blankId : int, isLogits : bool})
       (vocab : string vector) (scores : real Tensor.t) : ctc_result =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
       val (tFrames, vDim, vec) = prepareCtcMatrix (lim, blankId, isLogits, vocab, scores)
 
       fun frameLoop (t, prevRaw, totalSc, spansAcc) =
@@ -1499,7 +1507,7 @@ struct
           end
 
       val (score, spans) = frameLoop (0, ~1, 0.0, [])
-      val () = SpeechError.checkCap ("decodeTokens", #maxDecodeTokens lim, List.length spans)
+      val () = SpeechLimits.checkCap ("decodeTokens", #maxDecodeTokens lim, List.length spans)
       val tokenIds = List.map #tokenId spans
       val tokens = List.map #token spans
       val text = renderCtcText (inferWordDelim (vocab, blankId), tokens)
@@ -1507,7 +1515,7 @@ struct
       {tokens = tokens, tokenIds = tokenIds, text = text, score = score, spans = spans}
     end
 
-  fun ctcGreedy cfg vocab scores = ctcGreedyWithLimits SpeechError.defaults cfg vocab scores
+  fun ctcGreedy cfg vocab scores = ctcGreedyWithLimits SpeechLimits.default cfg vocab scores
 
   type ctc_beam_entry = {
     prefixIdsRev : int list,
@@ -1521,11 +1529,11 @@ struct
     spansRev : ctc_token_span list
   }
 
-  fun ctcPrefixBeamWithLimits (lim : SpeechError.limits) (opts : ctc_beam_options)
+  fun ctcPrefixBeamWithLimits (lim : SpeechLimits.t) (opts : ctc_beam_options)
       (vocab : string vector) (scores : real Tensor.t) : {best : ctc_result, nbest : ctc_result list} =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("beamWidth", #maxBeamWidth lim, #beamWidth opts)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCap ("beamWidth", #maxBeamWidth lim, #beamWidth opts)
       val () = if #beamWidth opts < 1 then failDecode "ctcPrefixBeam: beamWidth must be >= 1" else ()
       val blankId = #blankId opts
       val beamW = #beamWidth opts
@@ -1780,12 +1788,12 @@ struct
         case finalized of
           b :: _ => b
         | [] => {tokens = [], tokenIds = [], text = "", score = negInf, spans = []}
-      val () = SpeechError.checkCap ("decodeTokens", #maxDecodeTokens lim, List.length (#tokens best))
+      val () = SpeechLimits.checkCap ("decodeTokens", #maxDecodeTokens lim, List.length (#tokens best))
     in
       {best = best, nbest = finalized}
     end
 
-  fun ctcPrefixBeam opts vocab scores = ctcPrefixBeamWithLimits SpeechError.defaults opts vocab scores
+  fun ctcPrefixBeam opts vocab scores = ctcPrefixBeamWithLimits SpeechLimits.default opts vocab scores
 
   (* ---- Transcript Converters ---- *)
 

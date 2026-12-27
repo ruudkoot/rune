@@ -1,12 +1,12 @@
 # signature TENSOR_ERROR
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_ERROR**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_ERROR**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_error\_sig.sml](../../../../lib/tensor/tensor_error_sig.sml) |
 
@@ -23,6 +23,9 @@ structure TensorError :> TENSOR_ERROR
 
 Structured diagnostic error codes, exception, and pre-allocation resource
 limits shared across `lib/tensor` and `lib/tensor/io`.
+
+**Equivalents** NumPy / PyTorch tensor exception diagnostics (`ValueError`,
+`RuntimeError`, `LinAlgError`); `SparseError` and `StatsError`.
 
 ## Interface
 
@@ -49,6 +52,7 @@ sig
     | <a href="#con-limitexceeded">LimitExceeded</a>
     | <a href="#con-backendfailure">BackendFailure</a>
   type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.message">message</a> : string}
+  exception <a href="#exn-error">Error</a> of info
   exception <a href="#exn-tensorerror">TensorError</a> of info
   type <a href="#type-limits">limits</a> = {
     <a href="#fld-limits.maxrank">maxRank</a> : int,
@@ -119,12 +123,20 @@ Diagnostic error classification for tensor operations and codecs.
 type info = {code : error_code, message : string}
 ```
 
-Structured error payload carried by [`TensorError`](#exn-tensorerror).
+Structured error payload carried by [`Error`](#exn-error) and [`TensorError`](#exn-tensorerror).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-info.code"></a>`code` | `error_code` |  |
 | <a name="fld-info.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform exception raised on all tensor domain, shape, dtype, format, and limit errors.
 
 ### <a name="exn-tensorerror"></a>`TensorError`
 
@@ -132,7 +144,7 @@ Structured error payload carried by [`TensorError`](#exn-tensorerror).
 exception TensorError of info
 ```
 
-Exception raised on all tensor domain, shape, dtype, format, and limit errors.
+Backwards-compatible alias for [`Error`](#exn-error).
 
 ### <a name="type-limits"></a>`limits`
 

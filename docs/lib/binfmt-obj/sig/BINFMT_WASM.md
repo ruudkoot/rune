@@ -1,6 +1,6 @@
 # signature BINFMT_WASM
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_WASM**
+[Object Formats, Static Linker, and Binary Inspection](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_WASM**
 
 |  |  |
 | --- | --- |

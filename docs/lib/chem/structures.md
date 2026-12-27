@@ -14,8 +14,6 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`ChemBio`](str/ChemBio.md) | :> | [`CHEM_BIO`](sig/CHEM_BIO.md) |  |  | [lib/chem/chem\_bio.sml](../../../lib/chem/chem_bio.sml) |
-| [`ChemCif`](str/ChemCif.md) | :> | [`CHEM_CIF`](sig/CHEM_CIF.md) |  |  | [lib/chem/chem\_cif.sml](../../../lib/chem/chem_cif.sml) |
 | [`ChemCoord2d`](str/ChemCoord2d.md) | :> | [`CHEM_COORD2D`](sig/CHEM_COORD2D.md) |  |  | [lib/chem/chem\_coord2d.sml](../../../lib/chem/chem_coord2d.sml) |
 | [`ChemCrystal`](str/ChemCrystal.md) | :> | [`CHEM_CRYSTAL`](sig/CHEM_CRYSTAL.md) |  |  | [lib/chem/chem\_crystal.sml](../../../lib/chem/chem_crystal.sml) |
 | [`ChemDescriptor`](str/ChemDescriptor.md) | :> | [`CHEM_DESCRIPTOR`](sig/CHEM_DESCRIPTOR.md) |  |  | [lib/chem/chem\_descriptor.sml](../../../lib/chem/chem_descriptor.sml) |
@@ -23,20 +21,14 @@ the signature names and no others.
 | [`ChemError`](str/ChemError.md) | :> | [`CHEM_ERROR`](sig/CHEM_ERROR.md) |  |  | [lib/chem/chem\_error.sml](../../../lib/chem/chem_error.sml) |
 | [`ChemFingerprint`](str/ChemFingerprint.md) | :> | [`CHEM_FINGERPRINT`](sig/CHEM_FINGERPRINT.md) |  |  | [lib/chem/chem\_fingerprint.sml](../../../lib/chem/chem_fingerprint.sml) |
 | [`ChemForceField`](str/ChemForceField.md) | :> | [`CHEM_FORCEFIELD`](sig/CHEM_FORCEFIELD.md) |  |  | [lib/chem/chem\_forcefield.sml](../../../lib/chem/chem_forcefield.sml) |
-| [`ChemFormat`](str/ChemFormat.md) | :> | [`CHEM_FORMAT`](sig/CHEM_FORMAT.md) |  |  | [lib/chem/chem\_format.sml](../../../lib/chem/chem_format.sml) |
 | [`ChemGeom3d`](str/ChemGeom3d.md) | :> | [`CHEM_GEOM3D`](sig/CHEM_GEOM3D.md) |  |  | [lib/chem/chem\_geom3d.sml](../../../lib/chem/chem_geom3d.sml) |
-| [`ChemInchi`](str/ChemInchi.md) | :> | [`CHEM_INCHI`](sig/CHEM_INCHI.md) |  |  | [lib/chem/chem\_inchi.sml](../../../lib/chem/chem_inchi.sml) |
 | [`ChemLimits`](str/ChemLimits.md) | :> | [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) |  |  | [lib/chem/chem\_limits.sml](../../../lib/chem/chem_limits.sml) |
 | [`ChemMol`](str/ChemMol.md) | :> | [`CHEM_MOL`](sig/CHEM_MOL.md) |  |  | [lib/chem/chem\_mol.sml](../../../lib/chem/chem_mol.sml) |
 | [`ChemMol.Builder`](str/ChemMol.Builder.md) | *in* | [`CHEM_MOL`](sig/CHEM_MOL.md) |  |  | [lib/chem/chem\_mol.sml](../../../lib/chem/chem_mol.sml) |
-| [`ChemMolFile`](str/ChemMolFile.md) | :> | [`CHEM_MOLFILE`](sig/CHEM_MOLFILE.md) |  |  | [lib/chem/chem\_molfile.sml](../../../lib/chem/chem_molfile.sml) |
-| [`ChemMolFile.SdfStream`](str/ChemMolFile.SdfStream.md) | *in* | [`CHEM_MOLFILE`](sig/CHEM_MOLFILE.md) |  |  | [lib/chem/chem\_molfile.sml](../../../lib/chem/chem_molfile.sml) |
 | [`ChemPerceive`](str/ChemPerceive.md) | :> | [`CHEM_PERCEIVE`](sig/CHEM_PERCEIVE.md) |  |  | [lib/chem/chem\_perceive.sml](../../../lib/chem/chem_perceive.sml) |
 | [`ChemQuantum`](str/ChemQuantum.md) | :> | [`CHEM_QUANTUM`](sig/CHEM_QUANTUM.md) |  |  | [lib/chem/chem\_quantum.sml](../../../lib/chem/chem_quantum.sml) |
 | [`ChemReaction`](str/ChemReaction.md) | :> | [`CHEM_REACTION`](sig/CHEM_REACTION.md) |  |  | [lib/chem/chem\_reaction.sml](../../../lib/chem/chem_reaction.sml) |
-| [`ChemRepl`](str/ChemRepl.md) | :> | [`CHEM_REPL`](sig/CHEM_REPL.md) |  |  | [lib/chem/chem\_repl.sml](../../../lib/chem/chem_repl.sml) |
 | [`ChemSmarts`](str/ChemSmarts.md) | :> | [`CHEM_SMARTS`](sig/CHEM_SMARTS.md) |  |  | [lib/chem/chem\_smarts.sml](../../../lib/chem/chem_smarts.sml) |
-| [`ChemSmiles`](str/ChemSmiles.md) | :> | [`CHEM_SMILES`](sig/CHEM_SMILES.md) |  |  | [lib/chem/chem\_smiles.sml](../../../lib/chem/chem_smiles.sml) |
 | [`ChemStandardize`](str/ChemStandardize.md) | :> | [`CHEM_STANDARDIZE`](sig/CHEM_STANDARDIZE.md) |  |  | [lib/chem/chem\_standardize.sml](../../../lib/chem/chem_standardize.sml) |
 
 ---

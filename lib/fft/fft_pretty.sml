@@ -1,5 +1,5 @@
 (* Structured `lib/pretty` layout formatters and string summaries for FFT
-   plans, resource limits, backend descriptors, NTT moduli, window metrics,
+   plans, resource limits, backend descriptors, window metrics,
    wavelet families and packet trees, streaming state, and spectral peak
    tables.
 
@@ -145,6 +145,7 @@ struct
     | SpectralWindow.Triangular => "Triangular"
     | SpectralWindow.Bartlett => "Bartlett"
     | SpectralWindow.Hann => "Hann"
+    | SpectralWindow.Povey => "Povey"
     | SpectralWindow.Hamming => "Hamming"
     | SpectralWindow.Blackman => "Blackman"
     | SpectralWindow.BlackmanHarris => "BlackmanHarris"
@@ -309,7 +310,7 @@ struct
   fun formatBackend (b : FftBackend.backend) : string =
     renderWith defaultOptions (docBackend defaultOptions b)
 
-  (* ---- Harmonic, NUFFT & NTT Summaries ---- *)
+  (* ---- Harmonic & NUFFT Summaries ---- *)
 
   fun docCztPlan (opts : print_options) (pl : Harmonic.czt_plan) : unit Pretty.doc =
     let
@@ -348,30 +349,6 @@ struct
 
   fun formatNufftPlan3d (pl : Nufft.plan3d) : string =
     renderWith defaultOptions (docNufftPlan3d defaultOptions pl)
-
-  val two62I : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w62)
-
-  fun docNttModulus (_ : print_options) (m : Ntt.modulus) : unit Pretty.doc =
-    let
-      val p = Ntt.modulusPrime m
-      val g = Ntt.primitiveRoot m
-      val bits = IntInf.log2 p + 1
-      val tier = if IntInf.< (p, two62I) then "Word64" else "IntInf"
-    in
-      Pretty.group (Pretty.concat [
-        Pretty.text "NttModulus(",
-        Pretty.align (Pretty.concat [
-          Pretty.text ("p=" ^ IntInf.toString p ^ ","), Pretty.line,
-          Pretty.text ("root=" ^ IntInf.toString g ^ ","), Pretty.line,
-          Pretty.text ("bits=" ^ Int.toString bits ^ ","), Pretty.line,
-          Pretty.text ("arith=" ^ tier)
-        ]),
-        Pretty.text ")"
-      ])
-    end
-
-  fun formatNttModulus (m : Ntt.modulus) : string =
-    renderWith defaultOptions (docNttModulus defaultOptions m)
 
   (* ---- Spectral Window Metrics ---- *)
 
@@ -630,26 +607,6 @@ struct
         v
       end
 
-  fun mergeSortPeaks ([] : spectral_peak list) : spectral_peak list = []
-    | mergeSortPeaks [x] = [x]
-    | mergeSortPeaks xs =
-        let
-          val mid = List.length xs div 2
-          val left = mergeSortPeaks (List.take (xs, mid))
-          val right = mergeSortPeaks (List.drop (xs, mid))
-          fun cmp (a : spectral_peak, b : spectral_peak) =
-            if Real.> (#magnitude a, #magnitude b) then true
-            else if Real.< (#magnitude a, #magnitude b) then false
-            else #bin a <= #bin b
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs', y :: ys') =
-                if cmp (x, y) then x :: merge (xs', y :: ys')
-                else y :: merge (x :: xs', ys')
-        in
-          merge (left, right)
-        end
-
   val ln10 : real = Math.ln 10.0
 
   fun extractPeaks {freqs : Tensor.f64, spectrum : Tensor.f64, isPower : bool,
@@ -723,7 +680,11 @@ struct
                 else collect (i + 1, acc)
               end
             else collect (i + 1, acc)
-          val sorted = mergeSortPeaks (collect (0, []))
+          fun cmpPeak (a : spectral_peak, b : spectral_peak) : order =
+            case Real.compare (#magnitude b, #magnitude a) of
+              EQUAL => Int.compare (#bin a, #bin b)
+            | ord => ord
+          val sorted = ListSort.sort cmpPeak (collect (0, []))
         in
           if List.length sorted > maxPeaks then List.take (sorted, maxPeaks)
           else sorted

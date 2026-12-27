@@ -2,7 +2,7 @@
    GMM, weak-IV & overidentification diagnostics), SUR/3SLS systems, and panel
    models (multi-way FE, Swamy-Arora/Nerlove RE, FD, Between, Arellano-Bond).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature ECONOMETRICS =
 sig
   (* GMM estimator variant for linear instrumental-variables models. *)

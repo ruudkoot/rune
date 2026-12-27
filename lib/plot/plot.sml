@@ -24,14 +24,7 @@ struct
     | MarkerCross
     | MarkerNone
 
-  datatype legend_pos =
-      LegendAuto
-    | LegendTopRight
-    | LegendTopLeft
-    | LegendBottomRight
-    | LegendBottomLeft
-    | LegendOutsideRight
-    | LegendNone
+  datatype legend_pos = datatype VizText.legend_pos
 
   type style2d = {
     label : string option,
@@ -1157,16 +1150,20 @@ struct
         + (case yLabPara of SOME yp => #heightPt yp + 6.0 | NONE => 0.0)
         + Real.min (safeW * 0.35, maxYTickW) + 8.0
 
-      val bottomM =
-        10.0
-        + (case xLabPara of SOME xp => #heightPt xp + 5.0 | NONE => 0.0)
-        + (#tickLabelSizePt theme * 1.45) + 8.0
-
       val cbarReserve = if Option.isSome (!needColorbarR) then 58.0 else 0.0
       val legRightReserve =
         case effectiveLegendPos of
           LegendOutsideRight => legW + 14.0
         | _ => 0.0
+      val legBottomReserve =
+        case effectiveLegendPos of
+          LegendOutsideBottom => legH + 12.0
+        | _ => 0.0
+      val bottomM =
+        10.0
+        + (case xLabPara of SOME xp => #heightPt xp + 5.0 | NONE => 0.0)
+        + (#tickLabelSizePt theme * 1.45) + 8.0
+        + legBottomReserve
       val rightM = Real.min (safeW * 0.42, 12.0 + cbarReserve + legRightReserve)
 
       val plotMinX = Real.min (safeW - 28.0, leftM)
@@ -2855,7 +2852,7 @@ struct
           NONE => Draw.Empty
         | SOME xp =>
             L.textNode (G2.pt (plotMinX + 0.5 * plotW - 0.5 * #widthPt xp,
-                               safeH - #heightPt xp - 5.0), xp, fg)
+                               safeH - legBottomReserve - #heightPt xp - 5.0), xp, fg)
 
       val yLabelNode =
         case yLabPara of
@@ -2894,6 +2891,9 @@ struct
         | LegendBottomRight => SOME (G2.pt (plotMaxX - legW - 7.0, plotMaxY - legH - 7.0))
         | LegendBottomLeft => SOME (G2.pt (plotMinX + 7.0, plotMaxY - legH - 7.0))
         | LegendOutsideRight => SOME (G2.pt (plotMaxX + cbarReserve + 8.0, plotMinY))
+        | LegendOutsideBottom =>
+            SOME (G2.pt (Real.max (8.0, plotMinX + 0.5 * (plotW - legW)),
+                         Real.max (plotMaxY + 6.0, safeH - legH - 6.0)))
         | LegendAuto => SOME (G2.pt (plotMaxX - legW - 7.0, plotMinY + 7.0))
 
       val legendNode =
@@ -3179,8 +3179,11 @@ struct
           let val (w, h, m) = L.measureLegend (book, theme, legEntries)
           in (w, h, SOME m) end
       val outsideRight = (#legend p = LegendOutsideRight) andalso Option.isSome legMeasuredOpt
+      val outsideBottom = (#legend p = LegendOutsideBottom) andalso Option.isSome legMeasuredOpt
       val vpW = if outsideRight then Real.max (60.0, safeW - legBoxW - 14.0) else safeW
-      val vpH = Real.max (40.0, safeH - topOffset)
+      val vpH =
+        if outsideBottom then Real.max (40.0, safeH - topOffset - legBoxH - 12.0)
+        else Real.max (40.0, safeH - topOffset)
       val aspect = vpW / vpH
       val camCfg = #cameraCfg p
       val dist = if Real.isFinite (#distance camCfg) andalso #distance camCfg > 0.5 then #distance camCfg else 4.2
@@ -3240,6 +3243,7 @@ struct
               val orig =
                 case #legend p of
                   LegendOutsideRight => G2.pt (vpW + 6.0, topOffset + margin)
+                | LegendOutsideBottom => G2.pt (Real.max (margin, 0.5 * (vpW - legBoxW)), topOffset + vpH + 4.0)
                 | LegendTopLeft => G2.pt (margin, topOffset + margin)
                 | LegendBottomRight => G2.pt (Real.max (margin, vpW - legBoxW - margin), Real.max (topOffset, topOffset + vpH - legBoxH - margin))
                 | LegendBottomLeft => G2.pt (margin, Real.max (topOffset, topOffset + vpH - legBoxH - margin))
@@ -3565,7 +3569,7 @@ struct
           in
             #panelId pv = pid
             andalso #x pt >= #minX b - pad
-            andalso #y pt >= #minY b - pad andalso #y pt <= #maxY b + pad
+            andalso #y pt >= #minY b - pad
           end) (#panels2d cf)
         orelse
         Vector.exists (fn pv : panel3d_view =>
@@ -3573,7 +3577,7 @@ struct
           in
             #panelId pv = pid
             andalso #x pt >= #minX b - pad
-            andalso #y pt >= #minY b - pad andalso #y pt <= #maxY b + pad
+            andalso #y pt >= #minY b - pad
           end) (#panels3d cf)
       fun hitInPanelBounds (t : hit_target) : bool =
         case t of
@@ -3603,6 +3607,6 @@ struct
   fun toDraw (book : FontBook.t) (fig : figure) : Draw.scene =
     VizFigure.toDraw book fig
 
-  fun toImage (book : FontBook.t, {dpi : real}) (fig : figure) : Image.t =
-    VizFigure.toImage (book, {dpi = dpi}) fig
+  fun toImage (book : FontBook.t, opts : VizText.image_options) (fig : figure) : Image.t =
+    VizFigure.toImage (book, opts) fig
 end

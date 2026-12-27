@@ -4,48 +4,42 @@
    Implements: NN_REPL *)
 structure NnRepl :> NN_REPL =
 struct
+  type print_options = {
+    precision : int,
+    lineWidth : int
+  }
+
+  val defaultOptions : print_options = {
+    precision = 5,
+    lineWidth = 80
+  }
+
+  val replOptions : print_options ref = ref defaultOptions
+
+  fun setPrintOptions (opts : print_options) : unit =
+    replOptions := opts
+
+  fun getPrintOptions () : print_options = !replOptions
+
   val dots : Compiler.pretty =
     Compiler.PrettyBlock
       (0, false, [Compiler.ContextProperty ("role", "repl.ui")],
        [Compiler.PrettyString "..."])
 
-  fun unitDocToPretty (width : int) (doc : unit Pretty.doc) : Compiler.pretty =
-    let
-      val pieces = Pretty.layout width doc
-      fun spaces n = if n <= 0 then "" else CharVector.tabulate (n, fn _ => #" ")
-      fun loop ([], acc) = Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop (p :: ps, acc) =
-            (case p of
-               Pretty.Text s => loop (ps, Compiler.PrettyString s :: acc)
-             | Pretty.Newline ind =>
-                 let
-                   val acc' = Compiler.PrettyLineBreak :: acc
-                   val acc'' =
-                     if ind > 0 then Compiler.PrettyString (spaces ind) :: acc'
-                     else acc'
-                 in
-                   loop (ps, acc'')
-                 end
-             | Pretty.Begin _ => loop (ps, acc)
-             | Pretty.End => loop (ps, acc))
-    in
-      loop (pieces, [])
-    end
-
   fun effWidth () : int =
-    Int.max (20, Int.min (#lineWidth (!TensorRepl.replOptions), !Compiler.lineLength))
+    Int.max (20, Int.min (#lineWidth (!replOptions), !Compiler.lineLength))
 
   fun prettyError (depth : int) () (info : NnError.info) : Compiler.pretty =
     if depth <= 0 then dots
     else
-      Compiler.PrettyBlock (0, false, [], [Compiler.PrettyString ("nn_error(" ^ NnError.format info ^ ")")])
+      Compiler.PrettyBlock (0, false, [], [PrettyRepl.textNode ("nn_error(" ^ NnError.format info ^ ")")])
 
   fun prettyParamTree (depth : int) (showElem : 'a * int -> Compiler.pretty)
       (tree : 'a ParamTree.t) : Compiler.pretty =
     let val _ = showElem
     in
       if depth <= 0 then dots
-      else unitDocToPretty (effWidth ()) (NnLayer.summary tree)
+      else PrettyRepl.unitDocToPrettyWith (effWidth ()) (NnLayer.summary tree)
     end
 
   fun prettyContext (depth : int) () (ctx : NnContext.t) : Compiler.pretty =
@@ -58,13 +52,14 @@ struct
             NONE => "none"
           | SOME NnContext.AmpF16 => "F16"
           | SOME NnContext.AmpBF16 => "BF16"
+        val prec = Int.max (1, Int.min (17, #precision (!replOptions)))
         val scStr =
           case NnContext.scaler ctx of
             NONE => "none"
-          | SOME s => Real.fmt (StringCvt.GEN (SOME 5)) (#scale s)
+          | SOME s => Real.fmt (StringCvt.GEN (SOME prec)) (#scale s)
         val txt = "nn_context(mode=" ^ modeStr ^ ", amp=" ^ ampStr ^ ", scale=" ^ scStr ^ ")"
       in
-        Compiler.PrettyBlock (0, false, [], [Compiler.PrettyString txt])
+        Compiler.PrettyBlock (0, false, [], [PrettyRepl.textNode txt])
       end
 
   fun prettyQParams (depth : int) () (qp : NnQuant.qparams) : Compiler.pretty =
@@ -85,7 +80,7 @@ struct
         val symStr = if #symmetric qp then "sym" else "asym"
         val txt = "qparams(" ^ qdtStr ^ ", " ^ symStr ^ ", " ^ schStr ^ ")"
       in
-        Compiler.PrettyBlock (0, false, [], [Compiler.PrettyString txt])
+        Compiler.PrettyBlock (0, false, [], [PrettyRepl.textNode txt])
       end
 
   fun installPrinters () : unit =

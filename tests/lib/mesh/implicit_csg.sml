@@ -1,4 +1,4 @@
-(* libraries: test/unit geom3d mesh *)
+(* libraries: test/unit geom3d mesh mesh/csg *)
 (* Unit tests for MeshImplicit (SDFs, Marching Cubes 33, Dual Contouring,
    voxelization) and MeshCsg (ExactCorefine booleans, VoxelSdf, plane slicing). *)
 structure MeshImplicitCsgTests =
@@ -203,9 +203,108 @@ struct
         andalso approx (1.0e~9, MeshRepair.signedVolume clipped, vFront))
     end
 
+  fun testAffineTriclinicMc33 () =
+    let
+      val n = 22
+      val span = 3.6
+      val h = span / Real.fromInt (n - 1)
+      val ax = Geom3d.vec3 (h, 0.0, 0.0)
+      val ay = Geom3d.vec3 (0.35 * h, h, 0.0)
+      val az = Geom3d.vec3 (0.2 * h, ~0.25 * h, h)
+      val origin = Geom3d.vec3 (
+        ~0.5 * Real.fromInt (n - 1) * (#dx ax + #dx ay + #dx az),
+        ~0.5 * Real.fromInt (n - 1) * (#dy ax + #dy ay + #dy az),
+        ~0.5 * Real.fromInt (n - 1) * (#dz ax + #dz ay + #dz az)
+      )
+      fun sampleGrid (axV, ayV, azV, orgV) =
+        RealVector.tabulate (n * n * n, fn idx =>
+          let
+            val ix = idx mod n
+            val rem = idx div n
+            val iy = rem mod n
+            val iz = rem div n
+            val fx = Real.fromInt ix
+            val fy = Real.fromInt iy
+            val fz = Real.fromInt iz
+            val px = #dx orgV + fx * #dx axV + fy * #dx ayV + fz * #dx azV
+            val py = #dy orgV + fx * #dy axV + fy * #dy ayV + fz * #dy azV
+            val pz = #dz orgV + fx * #dz axV + fy * #dz ayV + fz * #dz azV
+          in
+            Math.sqrt (px * px + py * py + pz * pz) - 1.0
+          end)
+      val valsPos = sampleGrid (ax, ay, az, origin)
+      val mPos = MeshImplicit.marchingCubesAffine {isoLevel = 0.0} {
+        counts = (n, n, n),
+        origin = origin,
+        axes = (ax, ay, az),
+        values = valsPos,
+        limits = MeshLimits.default
+      }
+      val repPos = MeshRepair.inspect {checkSelfIntersections = false} mPos
+      val volPos = MeshRepair.signedVolume mPos
+      val expectedVol = 4.0 / 3.0 * Math.pi
+      val nvPos = Mesh.vertexCount mPos
+      val radOk =
+        nvPos > 0 andalso
+        List.all (fn i =>
+          let val p = Mesh.vertexPos (mPos, i)
+          in Real.abs (Geom3d.dist3 (p, Geom3d.origin3) - 1.0) < 0.08 end)
+          (List.tabulate (nvPos, fn i => i))
+
+      (* Negative-determinant left-handed triclinic basis should still orient outward (+vol) *)
+      val axNeg = Geom3d.vec3 (~h, 0.0, 0.0)
+      val orgNeg = Geom3d.vec3 (
+        ~0.5 * Real.fromInt (n - 1) * (#dx axNeg + #dx ay + #dx az),
+        ~0.5 * Real.fromInt (n - 1) * (#dy axNeg + #dy ay + #dy az),
+        ~0.5 * Real.fromInt (n - 1) * (#dz axNeg + #dz ay + #dz az)
+      )
+      val valsNeg = sampleGrid (axNeg, ay, az, orgNeg)
+      val mNeg = MeshImplicit.marchingCubesAffine {isoLevel = 0.0} {
+        counts = (n, n, n),
+        origin = orgNeg,
+        axes = (axNeg, ay, az),
+        values = valsNeg,
+        limits = MeshLimits.default
+      }
+      val repNeg = MeshRepair.inspect {checkSelfIntersections = false} mNeg
+      val volNeg = MeshRepair.signedVolume mNeg
+
+      val singularErr =
+        (ignore (MeshImplicit.marchingCubesAffine {isoLevel = 0.0} {
+           counts = (2, 2, 2),
+           origin = Geom3d.zeroVec3,
+           axes = (Geom3d.unitX, Geom3d.unitX, Geom3d.unitZ),
+           values = RealVector.tabulate (8, fn _ => 1.0),
+           limits = MeshLimits.default
+         }); false)
+        handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true
+
+      val limitErr =
+        (ignore (MeshImplicit.marchingCubesAffine {isoLevel = 0.0} {
+           counts = (1000, 1000, 1000),
+           origin = Geom3d.zeroVec3,
+           axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
+           values = RealVector.fromList [0.0],
+           limits = MeshLimits.default
+         }); false)
+        handle MeshError.MeshError {category = MeshError.LimitExceeded, ...} => true
+    in
+      check ("marchingCubesAffine skewed triclinic sphere is watertight, manifold, and accurate",
+        #isWatertight repPos andalso #isManifold repPos
+        andalso #boundaryEdges repPos = 0 andalso #nonManifoldEdges repPos = 0
+        andalso Real.abs (volPos - expectedVol) < 0.35
+        andalso radOk);
+      check ("marchingCubesAffine negative-det triclinic basis keeps outward winding",
+        #isWatertight repNeg andalso #isManifold repNeg
+        andalso Real.abs (volNeg - expectedVol) < 0.35);
+      check ("marchingCubesAffine rejects singular axes & overflow grid limits",
+        singularErr andalso limitErr)
+    end
+
   val tests =
     Test.describe "mesh/implicit_csg"
       [Test.it "MeshImplicit-SDF-MC33-DualContouring" testImplicitSdfAndExtraction,
+       Test.it "MeshImplicit-marchingCubesAffine-triclinic" testAffineTriclinicMc33,
        Test.it "MeshCsg-exact-corefine-and-plane-slicing" testExactCsgAndSlicing]
 end
 

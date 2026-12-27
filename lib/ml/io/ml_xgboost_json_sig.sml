@@ -2,10 +2,10 @@
    `MlGbdt.classifier_model`) with pre-allocation `MlError.limits`, nesting depth,
    and tree acyclicity verification.
 
-   External equivalents: `XGBoost` (Booster.save_model / load_model JSON
+   Equivalents: `XGBoost` (Booster.save_model / load_model JSON
    format).
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_XGBOOST_JSON =
 sig
   (* `encodeRegressor model` serializes `model` in official XGBoost JSON format.

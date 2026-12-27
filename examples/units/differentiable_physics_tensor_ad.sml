@@ -125,7 +125,7 @@ struct
       val xEqM = UnitTensor.solve (kUT, fUT)
       val xEqMm = UnitTensor.convert (xEqM, SiUnits.millimeter)
       val resid = UnitTensor.sub (UnitTensor.matmul (kUT, xEqM), fUT)
-      val residNorm = UnitTensor.norm (Tensor.NormL2, resid)
+      val residNorm = UnitTensor.norm (resid, Tensor.NormL2)
       val () = need (Dimension.equal (UnitTensor.dimension xEqM, Dimension.length),
                      "solve displacement dimension != length")
       val () = need (Quantity.value residNorm < 1.0e~12,
@@ -147,7 +147,7 @@ struct
          U(x) = 0.5 * x^T K x - F^T x (in N*m, converted to J),
          grad U(x) = K x - F (in J/m = N), so F_restoring = -grad U(x) *)
       val halfUT = UnitTensor.make (Tensor.fromList TensorDtype.f64 ([1, 1], [0.5]), Unit.dimensionless)
-      fun potentialEnergy _ xVar =
+      fun potentialEnergy xVar =
         let
           val kVar = UnitAutograd.varConst kUT
           val fVar = UnitAutograd.varConst fUT
@@ -166,7 +166,7 @@ struct
       val uProbeJ = Quantity.toWith UnitConvert.ignoreKindsPolicy (uProbe, SiUnits.joule)
       val forceRestoring = UnitTensor.neg gradProbe
       val forceExpected = UnitTensor.sub (fUT, UnitTensor.matmul (kUT, xProbe))
-      val forceErr = UnitTensor.norm (Tensor.NormL2, UnitTensor.sub (forceRestoring, forceExpected))
+      val forceErr = UnitTensor.norm (UnitTensor.sub (forceRestoring, forceExpected), Tensor.NormL2)
       val () = need (Dimension.equal (UnitTensor.dimension gradProbe, Dimension.force),
                      "gradTensor force gradient dimension != force")
       val () = need (Quantity.value forceErr < 1.0e~12,
@@ -175,7 +175,7 @@ struct
       (* Verify stationarity grad U(x_eq) = 0 N *)
       val {loss = uEq, grad = gradEq} = UnitAutograd.gradTensor potentialEnergy xEqM
       val uEqJ = Quantity.toWith UnitConvert.ignoreKindsPolicy (uEq, SiUnits.joule)
-      val gradEqNorm = UnitTensor.norm (Tensor.NormL2, gradEq)
+      val gradEqNorm = UnitTensor.norm (gradEq, Tensor.NormL2)
       val () = need (Quantity.value gradEqNorm < 1.0e~11,
                      "equilibrium gradient non-zero")
 

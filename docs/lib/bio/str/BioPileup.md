@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BIO_PILEUP`](../sig/BIO_PILEUP.md) |
 | Status | required |
-| Members | 12 |
+| Members | 22 |
 | Tests | not listed |
 | Source | [lib/bio/bio\_pileup.sml](../../../../lib/bio/bio_pileup.sml) |
 
@@ -22,17 +22,27 @@ What each means is on [`BIO_PILEUP`](../sig/BIO_PILEUP.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`aux_array`](../sig/BIO_PILEUP.md#type-aux_array) | `ArrI8` &#124; `ArrU8` &#124; `ArrI16` &#124; `ArrU16` &#124; `ArrI32` &#124; `ArrU32` &#124; `ArrF32` |
+| type | [`aux_tag`](../sig/BIO_PILEUP.md#type-aux_tag) | `string * aux_value` |
+| datatype | [`aux_value`](../sig/BIO_PILEUP.md#type-aux_value) | `AuxChar` &#124; `AuxInt` &#124; `AuxFloat` &#124; `AuxString` &#124; `AuxHex` &#124; `AuxArray` |
 | type | [`base_call`](../sig/BIO_PILEUP.md#type-base_call) | `{base : char option, indelAfter : string option, isReadEnd : bool, isReadStart : bool, mapq : int, qual : int, strand : BioCoord.strand}` |
 | type | [`column`](../sig/BIO_PILEUP.md#type-column) | `{calls : base_call vector, chrom : string, depth : int, pos : BioCoord.pos, refBase : char option, refId : int}` |
-| type | [`config`](../sig/BIO_PILEUP.md#type-config) | `{excludeFlags : Word16.word, maxDepth : int, minBaseQual : int, minMapq : int, reference : BioFasta.indexed option, skipZeroDepth : bool}` |
+| type | [`config`](../sig/BIO_PILEUP.md#type-config) | `{excludeFlags : Word16.word, maxDepth : int, minBaseQual : int, minMapq : int, reference : ref_source option, skipZeroDepth : bool}` |
 | type | [`depth_summary`](../sig/BIO_PILEUP.md#type-depth_summary) | `{coveredBases : Int64.int, fractionAtLeast : (int * real) list, maxDepth : int, meanDepth : real, medianDepth : real, region : BioCoord.region, totalBases : Int64.int}` |
 | type | [`engine`](../sig/BIO_PILEUP.md#type-engine) | *a type of its own* |
 | type | [`locus_call`](../sig/BIO_PILEUP.md#type-locus_call) | `{altBases : char list, chrom : string, consensusBase : char, depth : int, phredLikelihoods : int list, pos : BioCoord.pos, qualPhred : real, refBase : char}` |
+| type | [`program`](../sig/BIO_PILEUP.md#type-program) | `{id : string, tags : (string * string) list}` |
+| type | [`read_group`](../sig/BIO_PILEUP.md#type-read_group) | `{id : string, tags : (string * string) list}` |
+| type | [`ref_seq`](../sig/BIO_PILEUP.md#type-ref_seq) | `{extra : (string * string) list, length : Int64.int, md5 : string option, name : string, uri : string option}` |
+| type | [`ref_source`](../sig/BIO_PILEUP.md#type-ref_source) | `{contigLength : string -> Int64.int option, fetch : BioCoord.region -> BioSeq.seq}` |
+| type | [`sam_header`](../sig/BIO_PILEUP.md#type-sam_header) | `{comments : string list, groupOrder : string option, programs : program list, readGroups : program list, refSeqs : ref_seq vector, sortOrder : sort_order, version : string}` |
+| type | [`sam_record`](../sig/BIO_PILEUP.md#type-sam_record) | `{aux : aux_tag list, cigar : BioAlign.cigar_op list, flag : Word16.word, mapq : int option, matePos : BioCoord.pos option, mateRefId : int option, pos : BioCoord.pos option, qname : string, qual : BioSeq.qual option, refId : int option, seq : BioSeq.seq option, tlen : Int64.int}` |
+| datatype | [`sort_order`](../sig/BIO_PILEUP.md#type-sort_order) | `SortUnknown` &#124; `SortUnsorted` &#124; `SortQueryname` &#124; `SortCoordinate` |
 | val | [`callLocus`](../sig/BIO_PILEUP.md#val-calllocus) | `{priorHet : real} -> column -> locus_call` |
 | val | [`defaultConfig`](../sig/BIO_PILEUP.md#val-defaultconfig) | `config` |
-| val | [`locusCallToVcf`](../sig/BIO_PILEUP.md#val-locuscalltovcf) | `{alts : {description : string, extra : (string * string) list, id : string} list, contigs : {extra : (string * string) list, id : string, length : Int64.int option} vector, fileFormat : string, filters : {description : string, extra : (string * string) list, id : string} list, formats : {description : string, extra : (string * string) list, fieldType : BioVcf.field_type, id : string, number : BioVcf.field_number} list, infos : {description : string, extra : (string * string) list, fieldType : BioVcf.field_type, id : string, number : BioVcf.field_number} list, otherMeta : (string * string) list, samples : string vector} * string * locus_call -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector}` |
+| val | [`locusCallToVcf`](../sig/BIO_PILEUP.md#val-locuscalltovcf) | `{alts : {description : string, extra : (string * string) list, id : string} list, contigs : {extra : (string * string) list, id : string, length : Int64.int option} vector, fileFormat : string, filters : {description : string, extra : (string * string) list, id : string} list, formats : {description : string, extra : (string * string) list, fieldType : BioPopGen.field_type, id : string, number : BioPopGen.field_number} list, infos : {description : string, extra : (string * string) list, fieldType : BioPopGen.field_type, id : string, number : BioPopGen.field_number} list, otherMeta : (string * string) list, samples : string vector} * string * locus_call -> {altAlleles : BioPopGen.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioPopGen.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioPopGen.field_value) list vector}` |
 | val | [`nextColumn`](../sig/BIO_PILEUP.md#val-nextcolumn) | `engine -> column option` |
-| val | [`openEngine`](../sig/BIO_PILEUP.md#val-openengine) | `config -> {header : {comments : string list, groupOrder : string option, programs : {id : string, tags : (string * string) list} list, readGroups : {id : string, tags : (string * string) list} list, refSeqs : {extra : (string * string) list, length : Int64.int, md5 : string option, name : string, uri : string option} vector, sortOrder : BioSam.sort_order, version : string}, nextRecord : unit -> {aux : (string * BioSam.aux_value) list, cigar : BioSam.cigar_op list, flag : Word16.word, mapq : int option, matePos : BioCoord.pos option, mateRefId : int option, pos : BioCoord.pos option, qname : string, qual : BioSeq.qual option, refId : int option, seq : BioSeq.seq option, tlen : Int64.int} option} -> engine` |
+| val | [`openEngine`](../sig/BIO_PILEUP.md#val-openengine) | `config -> {header : sam_header, nextRecord : unit -> sam_record option} -> engine` |
 | val | [`summarizeDepth`](../sig/BIO_PILEUP.md#val-summarizedepth) | `{thresholds : int list} -> engine * BioCoord.region -> depth_summary` |
 
 ---

@@ -3,7 +3,7 @@
    Uses arbitrary-precision exact rational arithmetic with zero rounding error.
 
    Implements: SIMPLEX where type F.num = Rational.t *)
-structure RationalSimplex : SIMPLEX where type F.num = Rational.t =
+structure RationalSimplex :> SIMPLEX where type F.num = Rational.t =
   SimplexFn (
     struct
       type num = Rational.t

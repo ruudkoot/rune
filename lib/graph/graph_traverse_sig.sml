@@ -1,7 +1,7 @@
 (* Iterative graph traversals, topological ordering, connectivity, BC/SPQR
    decomposition, Lengauer-Tarjan dominators, O(1) LCA, Eulerian trails, and FAS.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_TRAVERSE =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

@@ -597,7 +597,7 @@ struct
             if not (RealBall.containsZero (ComplexBall.im ci)) then NONE
             else
               let
-                val r = PolyFactor.bestAppr (ComplexBall.re ci, maxDenom)
+                val r = BallAnalysis.bestAppr (ComplexBall.re ci, maxDenom)
               in
                 loop (i + 1, r :: acc)
               end

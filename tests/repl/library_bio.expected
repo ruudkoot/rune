@@ -1,0 +1,20 @@
+- = = - marked: :reload! comes back here
+- loaded lib/binary, lib/collections, lib/unicode, lib/rational, lib/math/algebra, lib/math/float, lib/random, lib/stats/core, lib/pretty, lib/pretty/repl, lib/tensor, lib/suffix, lib/bio
+- already loaded bio
+- val p = Pos(0-based=42, 1-based=43) : BioCoord.pos
+- val sp = Span[10, 50) (40 bp) : BioCoord.span
+- val reg = Region(chr1:11-50:+ · 40 bp) : BioCoord.region
+- val seq = Seq(DNA · 12 bp · ACGTACGTACGT) : BioSeq.seq
+- val b2 = Dna2Bit(12 bp) : BioSeq.dna2bit
+- val gc = GeneticCode(1: Standard) : BioSeq.genetic_code
+- val msa = MSA(DNA · 2 seqs · 12 cols) : BioMsa.msa
+- val nd = PhyloNode("tipA" · leaf · len=0.125) : BioPhylo.node
+- val it = () : unit
+- val it = Seq(DNA | 12 bp | ACGTAC...) : BioSeq.seq
+- val it = Region(chr1:11-50:+ | 40 bp) : BioCoord.region
+- val it = PhyloNode("tipA" | leaf | len=0.125) : BioPhylo.node
+- val it = () : unit
+- val it = Seq(DNA · 12 bp · ACGTACGTACGT) : BioSeq.seq
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: BioSeq.standardCode
+- 

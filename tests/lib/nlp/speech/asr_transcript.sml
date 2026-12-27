@@ -6,13 +6,14 @@ struct
   val raises = Expect.raises
 
   structure SE = SpeechError
+  structure SL = SpeechLimits
   structure SF = SpeechFeature
   structure ST = SpeechTranscript
   structure SA = SpeechAsr
   structure SP = SpeechPhoneme
   structure STts = SpeechTts
 
-  fun isCat cat (SE.Error {category = c, ...}) = c = cat
+  fun isCat cat (SE.Error {code = c, ...}) = c = cat
     | isCat _ _ = false
 
   fun approx (a : real, b : real, tol : real) : bool =
@@ -457,11 +458,11 @@ struct
         ~5.0, ~0.1, ~5.0,
         ~5.0, ~5.0, ~0.1
       ])
-      val tightLim : SE.limits = {
+      val tightLim : SL.t = {
         maxAudioFrames = 4,
         maxSampleRate = 16000,
         maxFftSize = 512,
-        maxModelBytes = 4096,
+        maxModelBytes = IntInf.fromInt 4096,
         maxTensors = 16,
         maxSsmlDepth = 16,
         maxBeamWidth = 4,
@@ -469,13 +470,13 @@ struct
       }
     in
       raises ("arpa \\data\\ count bomb rejected", isCat SE.LimitExceeded, fn () =>
-        SA.loadArpaStringWithLimits SE.strict arpaCountBomb);
+        SA.loadArpaStringWithLimits SL.strict arpaCountBomb);
       raises ("json nesting depth bomb rejected", isCat SE.LimitExceeded, fn () =>
-        ST.fromJsonStringWithLimits SE.strict jsonDepthBomb);
+        ST.fromJsonStringWithLimits SL.strict jsonDepthBomb);
       raises ("srt byte cap bomb rejected", isCat SE.LimitExceeded, fn () =>
         ST.fromSrtStringWithLimits tightLim (String.implode (List.tabulate (5000, fn _ => #"a"))));
       raises ("ctcPrefixBeam rejects beamWidth > maxBeamWidth", isCat SE.LimitExceeded, fn () =>
-        SA.ctcPrefixBeamWithLimits SE.strict {
+        SA.ctcPrefixBeamWithLimits SL.strict {
           blankId = 0, beamWidth = 32, isLogits = false,
           lm = NONE, lmWeight = 0.0, wordInsertionBonus = 0.0, wordDelimiter = NONE
         } tinyVocab ctcTen);
@@ -484,7 +485,7 @@ struct
       raises ("ctcGreedy rejects decoded token count > maxDecodeTokens", isCat SE.LimitExceeded, fn () =>
         SA.ctcGreedyWithLimits {
           maxAudioFrames = 100, maxSampleRate = 16000, maxFftSize = 512,
-          maxModelBytes = 4096, maxTensors = 16, maxSsmlDepth = 16,
+          maxModelBytes = IntInf.fromInt 4096, maxTensors = 16, maxSsmlDepth = 16,
           maxBeamWidth = 4, maxDecodeTokens = 3
         } {blankId = 0, isLogits = false} tinyVocab ctcTen)
     end

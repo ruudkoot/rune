@@ -21,6 +21,8 @@ struct
     maxConformers : int
   }
 
+  type t = limits
+
   val defaults : limits = {
     maxAtoms = 100000,
     maxBonds = 250000,
@@ -39,6 +41,8 @@ struct
     maxConformers = 500
   }
 
+  val default : t = defaults
+
   val strict : limits = {
     maxAtoms = 10000,
     maxBonds = 25000,
@@ -56,4 +60,59 @@ struct
     maxSymOps = 192,
     maxConformers = 50
   }
+
+  local
+    val maxInt31 : int =
+      case Int.maxInt of
+        SOME m => Int.min (m, 1073741823)
+      | NONE => 1073741823
+    val oneTiB : IntInf.int = IntInf.* (IntInf.fromInt 1024, IntInf.fromInt 1073741824)
+  in
+    val unlimited : t = {
+      maxAtoms = maxInt31,
+      maxBonds = maxInt31,
+      maxRings = maxInt31,
+      maxRingSize = 1024,
+      maxSmilesBranchDepth = 65536,
+      maxRecursiveSmartsDepth = 256,
+      maxMatchStates = maxInt31,
+      maxMcsStates = maxInt31,
+      maxInputBytes = oneTiB,
+      maxDecompressedBytes = oneTiB,
+      maxCifColumns = maxInt31,
+      maxCifRows = maxInt31,
+      maxCubeGridPoints = oneTiB,
+      maxSymOps = 65536,
+      maxConformers = maxInt31
+    }
+  end
+
+  fun checkPosInt (name : string, v : int) : unit =
+    if v <= 0 then
+      ChemError.fail (ChemError.Format, "LIM-INVALID",
+        "ChemLimits." ^ name ^ " must be strictly positive, got " ^ Int.toString v)
+    else ()
+
+  fun checkPosIntInf (name : string, v : IntInf.int) : unit =
+    if IntInf.<= (v, IntInf.fromInt 0) then
+      ChemError.fail (ChemError.Format, "LIM-INVALID",
+        "ChemLimits." ^ name ^ " must be strictly positive, got " ^ IntInf.toString v)
+    else ()
+
+  fun validate (lim : limits) : unit =
+    (checkPosInt ("maxAtoms", #maxAtoms lim);
+     checkPosInt ("maxBonds", #maxBonds lim);
+     checkPosInt ("maxRings", #maxRings lim);
+     checkPosInt ("maxRingSize", #maxRingSize lim);
+     checkPosInt ("maxSmilesBranchDepth", #maxSmilesBranchDepth lim);
+     checkPosInt ("maxRecursiveSmartsDepth", #maxRecursiveSmartsDepth lim);
+     checkPosInt ("maxMatchStates", #maxMatchStates lim);
+     checkPosInt ("maxMcsStates", #maxMcsStates lim);
+     checkPosIntInf ("maxInputBytes", #maxInputBytes lim);
+     checkPosIntInf ("maxDecompressedBytes", #maxDecompressedBytes lim);
+     checkPosInt ("maxCifColumns", #maxCifColumns lim);
+     checkPosInt ("maxCifRows", #maxCifRows lim);
+     checkPosIntInf ("maxCubeGridPoints", #maxCubeGridPoints lim);
+     checkPosInt ("maxSymOps", #maxSymOps lim);
+     checkPosInt ("maxConformers", #maxConformers lim))
 end

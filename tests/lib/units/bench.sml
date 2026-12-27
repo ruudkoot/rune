@@ -279,7 +279,7 @@ struct
         else
           let
             val prod = UnitTensor.matmul (aUt, bUt)
-            val {loss, grad} = UnitAutograd.gradTensor (fn _ => fn x =>
+            val {loss, grad} = UnitAutograd.gradTensor (fn x =>
               UnitAutograd.varSum (UnitAutograd.varMatmul (x, UnitAutograd.varConst bUt))) aUt
           in
             loop (i + 1, acc + Quantity.value (UnitTensor.sum prod)

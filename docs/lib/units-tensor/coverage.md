@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`UNIT_AUTOGRAD`](sig/UNIT_AUTOGRAD.md) | 38 | 38 | 100% | 35 | 35 |
+| [`UNIT_AUTOGRAD`](sig/UNIT_AUTOGRAD.md) | 45 | 45 | 100% | 42 | 42 |
 | [`UNIT_TENSOR`](sig/UNIT_TENSOR.md) | 46 | 46 | 100% | 41 | 41 |
-| **all** | 84 | 84 | 100% | 76 | 76 |
+| **all** | 91 | 91 | 100% | 83 | 83 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 84 members, of which 84 (100%) are described by a signature.
+2 structures have a page, with 91 members, of which 91 (100%) are described by a signature.
 
 ---
 

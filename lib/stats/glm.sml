@@ -48,17 +48,7 @@ struct
     | ResidAnscombe
     | ResidQuantile
 
-  datatype eff_link =
-      ELIdentity
-    | ELLog
-    | ELLogit
-    | ELProbit
-    | ELCloglog
-    | ELCauchit
-    | ELInverse
-    | ELInverseSq
-    | ELSqrt
-    | ELPower of real
+  datatype eff_link = datatype StatsInternal.eff_link
 
   type glm_fit = {
     family : family,
@@ -164,7 +154,7 @@ struct
     converged : bool
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val nan = 0.0 / 0.0
   val ln2Pi = Math.ln (2.0 * Math.pi)
   val invSqrt2Pi = 1.0 / Math.sqrt (2.0 * Math.pi)
@@ -172,33 +162,7 @@ struct
   val sqrt2OverPi = Math.sqrt (2.0 / Math.pi)
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun safeExp x =
     if Real.isNan x then nan
@@ -214,7 +178,7 @@ struct
     : {params : RealVector.vector, objective : real, iterations : int, converged : bool} =
     let
       val d = RealVector.length initial
-      val res = Optimize.lbfgsTensor {
+      val res = TensorOptimize.lbfgs {
         objective = fn t => objective (T.toRealVector t),
         grad = fn t => T.fromRealVector ([d], grad (T.toRealVector t)),
         initial = T.fromRealVector ([d], initial),
@@ -365,17 +329,7 @@ struct
       chkCol 0
     end
 
-  fun isColConstant (n : int, p : int, xv : RealVector.vector, j : int) : bool =
-    let
-      val v0 = RealVector.sub (xv, j)
-      val tol = 1.0e~12 * Real.max (1.0, Real.abs v0)
-      fun loop i =
-        if i >= n then true
-        else if Real.abs (RealVector.sub (xv, i * p + j) - v0) <= tol then loop (i + 1)
-        else false
-    in
-      loop 1
-    end
+  val isColConstant = StatsInternal.isColConstant
 
   type qr_sol = {
     rank : int,
@@ -387,131 +341,27 @@ struct
 
   (* Solve weighted least squares min || diag(sqrtW) (X * beta - y) ||_2 via column-equilibrated pivoted QR *)
   fun solveWeightedQr (n : int, p : int, xv : RealVector.vector, yv : RealVector.vector, sqrtW : RealVector.vector) : qr_sol =
-    if p = 0 then
-      {
-        rank = 0,
-        aliased = Vector.fromList [],
-        beta = RealVector.fromList [],
-        bMat = RealVector.fromList [],
-        leverage = RealVector.tabulate (n, fn _ => 0.0)
+    let
+      val r = StatsInternal.qrLeastSquares {
+        n = n,
+        p = p,
+        x = xv,
+        y = yv,
+        sqrtWeights = SOME sqrtW,
+        scaleMode = StatsInternal.ColNorm,
+        rankTolFloor = 1.0e~12,
+        checkR00Floor = false,
+        computeFit = false
       }
-    else
-      let
-        val xw = RealVector.tabulate (n * p, fn idx =>
-          RealVector.sub (sqrtW, idx div p) * RealVector.sub (xv, idx))
-        val yw = RealVector.tabulate (n, fn i =>
-          RealVector.sub (sqrtW, i) * RealVector.sub (yv, i))
-        val colScale = RealVector.tabulate (p, fn j =>
-          let
-            fun loop (i, ss) =
-              if i >= n then Math.sqrt ss
-              else let val v = RealVector.sub (xw, i * p + j) in loop (i + 1, ss + v * v) end
-          in
-            loop (0, 0.0)
-          end)
-        val xScaled = T.fromRealVector ([n, p], RealVector.tabulate (n * p, fn idx =>
-          let val s = RealVector.sub (colScale, idx mod p)
-          in if Real.== (s, 0.0) then 0.0 else RealVector.sub (xw, idx) / s end))
-        val {q, r, perm} = L.qrPivoted {mode = L.QrReduced} xScaled
-        val permV = T.toVector perm
-        val permVec = Vector.tabulate (p, fn j => Int64.toInt (Vector.sub (permV, j)))
-        val rv = T.toRealVector r
-        val kMax = Int.min (n, p)
-        val r00Abs = Real.abs (RealVector.sub (rv, 0))
-        val rankTol = Real.max (1.0e~12, Real.fromInt (Int.max (n, p)) * 2.220446049250313e~14)
-        val rank =
-          if Real.== (r00Abs, 0.0) then 0
-          else
-            let
-              fun cnt k =
-                if k >= kMax then kMax
-                else if Real.abs (RealVector.sub (rv, k * p + k)) <= rankTol * r00Abs then k
-                else cnt (k + 1)
-            in
-              cnt 0
-            end
-        val aliasedArr = Array.array (p, true)
-        val () =
-          let fun m j = if j >= rank then () else (Array.update (aliasedArr, Vector.sub (permVec, j), false); m (j + 1))
-          in m 0 end
-        val aliasedVec = Array.vector aliasedArr
-        val betaArr = RealArray.array (p, 0.0)
-        val bArr = RealArray.array (p * p, 0.0)
-        val levArr = RealArray.array (n, 0.0)
-        val () =
-          if rank = 0 then ()
-          else
-            let
-              val qRed = T.slice (q, [T.All, T.Range {start = SOME 0, stop = SOME rank, step = SOME 1}])
-              val rRed = T.slice (r, [T.Range {start = SOME 0, stop = SOME rank, step = SOME 1},
-                                       T.Range {start = SOME 0, stop = SOME rank, step = SOME 1}])
-              val yTen = T.fromRealVector ([n], yw)
-              val qty = B.mv (T.transpose2d qRed, yTen)
-              val bP = L.solveTriangular {uplo = L.Upper, trans = B.NoTrans, unitDiag = false} (rRed, qty)
-              val bpV = T.toRealVector bP
-              fun fillB j =
-                if j >= rank then ()
-                else
-                  let
-                    val orig = Vector.sub (permVec, j)
-                    val s = RealVector.sub (colScale, orig)
-                  in
-                    RealArray.update (betaArr, orig, if Real.== (s, 0.0) then 0.0 else RealVector.sub (bpV, j) / s);
-                    fillB (j + 1)
-                  end
-              val () = fillB 0
-              val eyeR = T.identity D.f64 rank
-              val rInv = L.solveTriangular {uplo = L.Upper, trans = B.NoTrans, unitDiag = false} (rRed, eyeR)
-              val rInvV = T.toRealVector rInv
-              val rInvUnscaled = T.fromRealVector ([rank, rank], RealVector.tabulate (rank * rank, fn idx =>
-                let
-                  val row = idx div rank
-                  val s = RealVector.sub (colScale, Vector.sub (permVec, row))
-                in
-                  if Real.== (s, 0.0) then 0.0 else RealVector.sub (rInvV, idx) / s
-                end))
-              val bActive = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0,
-                                    a = rInvUnscaled, b = rInvUnscaled, beta = 0.0, c = NONE}
-              val baV = T.toRealVector bActive
-              fun fillBMat a =
-                if a >= rank then ()
-                else
-                  let
-                    val oa = Vector.sub (permVec, a)
-                    fun fillC c =
-                      if c >= rank then ()
-                      else
-                        let val oc = Vector.sub (permVec, c)
-                        in
-                          RealArray.update (bArr, oa * p + oc, RealVector.sub (baV, a * rank + c));
-                          fillC (c + 1)
-                        end
-                  in fillC 0; fillBMat (a + 1) end
-              val () = fillBMat 0
-              val qRedV = T.toRealVector qRed
-              fun fillLev i =
-                if i >= n then ()
-                else
-                  let
-                    fun ss (k, acc) =
-                      if k >= rank then acc
-                      else let val v = RealVector.sub (qRedV, i * rank + k) in ss (k + 1, acc + v * v) end
-                  in
-                    RealArray.update (levArr, i, clamp (0.0, 1.0, ss (0, 0.0)));
-                    fillLev (i + 1)
-                  end
-            in
-              fillLev 0
-            end
-      in
-        {
-          rank = rank,
-          aliased = aliasedVec,
-          beta = RealArray.vector betaArr,
-          bMat = RealArray.vector bArr,
-          leverage = RealArray.vector levArr
-        }
-      end
+    in
+      {
+        rank = #rank r,
+        aliased = #aliased r,
+        beta = #beta r,
+        bMat = #bMat r,
+        leverage = #leverage r
+      }
+    end
 
   fun invertSymPd (p : int, matVec : RealVector.vector) : RealVector.vector =
     if p = 0 then RealVector.fromList []
@@ -1101,94 +951,10 @@ struct
       el
     end
 
-  fun linkEta (el : eff_link, mu : real) : real =
-    case el of
-      ELIdentity => mu
-    | ELLog => Math.ln mu
-    | ELLogit => Special.logit mu
-    | ELProbit => Dist.quantile stdNormal mu
-    | ELCloglog => Math.ln (~(Special.log1p (~mu)))
-    | ELCauchit => Math.tan (Math.pi * (mu - 0.5))
-    | ELInverse => 1.0 / mu
-    | ELInverseSq => 1.0 / (mu * mu)
-    | ELSqrt => Math.sqrt mu
-    | ELPower q => Math.pow (mu, q)
-
-  (* Inverse link with domain checking *)
-  fun linkInv (el : eff_link, eta : real) : real option =
-    if not (Real.isFinite eta) then NONE
-    else
-      case el of
-        ELIdentity => SOME eta
-      | ELLog =>
-          if eta > 500.0 orelse eta < ~500.0 then NONE
-          else SOME (Math.exp eta)
-      | ELLogit =>
-          let val mu = Special.expit eta
-          in SOME (clamp (1.0e~15, 1.0 - 1.0e~15, mu)) end
-      | ELProbit =>
-          let val mu = 0.5 * Special.erfc (~eta / sqrt2)
-          in SOME (clamp (1.0e~15, 1.0 - 1.0e~15, mu)) end
-      | ELCloglog =>
-          if eta > 3.6 then SOME (1.0 - 1.0e~15)
-          else if eta < ~500.0 then SOME 1.0e~15
-          else
-            let val mu = ~(Special.expm1 (~(Math.exp eta)))
-            in SOME (clamp (1.0e~15, 1.0 - 1.0e~15, mu)) end
-      | ELCauchit =>
-          let val mu = 0.5 + Math.atan eta / Math.pi
-          in SOME (clamp (1.0e~15, 1.0 - 1.0e~15, mu)) end
-      | ELInverse =>
-          if Real.abs eta <= 1.0e~300 then NONE
-          else SOME (1.0 / eta)
-      | ELInverseSq =>
-          if eta <= 0.0 then NONE
-          else SOME (1.0 / Math.sqrt eta)
-      | ELSqrt =>
-          if eta <= 0.0 then NONE
-          else SOME (eta * eta)
-      | ELPower q =>
-          if eta <= 0.0 then NONE
-          else
-            let val v = Math.pow (eta, 1.0 / q)
-            in if Real.isFinite v andalso v > 0.0 then SOME v else NONE end
-
-  fun linkDeriv (el : eff_link, eta : real, mu : real) : real =
-    case el of
-      ELIdentity => 1.0
-    | ELLog => mu
-    | ELLogit =>
-        let val p = Special.expit eta
-        in Real.max (1.0e~30, p * (1.0 - p)) end
-    | ELProbit => Real.max (1.0e~300, invSqrt2Pi * safeExp (~0.5 * eta * eta))
-    | ELCloglog =>
-        if eta > 3.6 then 1.0e~30
-        else if eta < ~500.0 then 0.0
-        else Real.max (1.0e~300, Math.exp (eta - Math.exp eta))
-    | ELCauchit => 1.0 / (Math.pi * (1.0 + eta * eta))
-    | ELInverse => ~(mu * mu)
-    | ELInverseSq => ~0.5 * mu * mu * mu
-    | ELSqrt => 2.0 * eta
-    | ELPower q => (mu / (q * eta))
-
-  fun linkSecondDeriv (el : eff_link, eta : real, mu : real) : real =
-    case el of
-      ELIdentity => 0.0
-    | ELLog => mu
-    | ELLogit =>
-        let val p = Special.expit eta
-        in p * (1.0 - p) * (1.0 - 2.0 * p) end
-    | ELProbit => ~(eta * invSqrt2Pi * safeExp (~0.5 * eta * eta))
-    | ELCloglog =>
-        if eta > 3.6 orelse eta < ~500.0 then 0.0
-        else let val e = Math.exp eta in (1.0 - e) * Math.exp (eta - e) end
-    | ELCauchit =>
-        let val d = 1.0 + eta * eta
-        in ~2.0 * eta / (Math.pi * d * d) end
-    | ELInverse => 2.0 * mu * mu * mu
-    | ELInverseSq => 0.75 * mu * mu * mu * mu * mu
-    | ELSqrt => 2.0
-    | ELPower q => ((1.0 - q) / (q * q)) * Math.pow (mu, 1.0 - 2.0 * q)
+  val linkEta = StatsInternal.linkEta
+  val linkInv = StatsInternal.linkInv
+  val linkDeriv = StatsInternal.linkDeriv
+  val linkSecondDeriv = StatsInternal.linkSecondDeriv
 
   (* Stable (dmu/deta) / V(mu) avoiding 0/0 in extreme Binomial tails *)
   fun binomialRatio (el : eff_link, eta : real, mu : real) : real =
@@ -2707,14 +2473,14 @@ struct
           }
         else
           let
-            val loT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j => if j = pBeta then ~12.0 else Real.negInf))
-            val hiT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j => if j = pBeta then 12.0 else Real.posInf))
-            val res = Optimize.lbfgsBTensor {
+            val loOpt = Vector.tabulate (pOpt, fn j => if j = pBeta then SOME ~12.0 else NONE)
+            val hiOpt = Vector.tabulate (pOpt, fn j => if j = pBeta then SOME 12.0 else NONE)
+            val res = TensorOptimize.lbfgsB {
               objective = fn t => #1 (evalModel (T.toRealVector t)),
               grad = fn t => T.fromRealVector ([pOpt], #2 (evalModel (T.toRealVector t))),
               initial = T.fromRealVector ([pOpt], initVec),
-              lower = SOME loT,
-              upper = SOME hiT,
+              lower = loOpt,
+              upper = hiOpt,
               historySize = 12,
               gradTol = Real.min (tol, 1.0e~10),
               stepTol = 1.0e~12,
@@ -5362,20 +5128,20 @@ struct
                 (~ll, RealArray.vector gArr)
               end
 
-            val loT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j =>
-              if j = pOut + pSel then ~15.0
-              else if j = pOut + pSel + 1 then ~8.0
-              else Real.negInf))
-            val hiT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j =>
-              if j = pOut + pSel then 15.0
-              else if j = pOut + pSel + 1 then 8.0
-              else Real.posInf))
-            val optRes = Optimize.lbfgsBTensor {
+            val loOpt = Vector.tabulate (pOpt, fn j =>
+              if j = pOut + pSel then SOME ~15.0
+              else if j = pOut + pSel + 1 then SOME ~8.0
+              else NONE)
+            val hiOpt = Vector.tabulate (pOpt, fn j =>
+              if j = pOut + pSel then SOME 15.0
+              else if j = pOut + pSel + 1 then SOME 8.0
+              else NONE)
+            val optRes = TensorOptimize.lbfgsB {
               objective = fn th => #1 (evalMle (T.toRealVector th)),
               grad = fn th => T.fromRealVector ([pOpt], #2 (evalMle (T.toRealVector th))),
               initial = T.fromRealVector ([pOpt], initTheta),
-              lower = SOME loT,
-              upper = SOME hiT,
+              lower = loOpt,
+              upper = hiOpt,
               historySize = 12,
               gradTol = 1.0e~10,
               stepTol = 1.0e~12,

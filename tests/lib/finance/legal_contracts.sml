@@ -6,7 +6,7 @@ struct
   val check = Expect.that
 
   fun raisesFinanceError f =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
 

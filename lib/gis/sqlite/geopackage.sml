@@ -1125,7 +1125,7 @@ struct
   fun putTile (g : t, tableName : string, {zoom, col, row, data}) : unit =
     let
       val tbl = checkIdent ("tileTableName", tableName)
-      val _ = L.checkInputBytes (#lim g, Word8Vector.length data)
+      val _ = L.checkInputBytes (#lim g, IntInf.fromInt (Word8Vector.length data))
     in
       Sqlite.execParams (#conn g,
         "INSERT OR REPLACE INTO " ^ quoteIdent tbl ^
@@ -1150,7 +1150,7 @@ struct
       | SOME r =>
           let
             val blob = Sqlite.colBlob (r, 0)
-            val _ = L.checkInputBytes (#lim g, Word8Vector.length blob)
+            val _ = L.checkInputBytes (#lim g, IntInf.fromInt (Word8Vector.length blob))
           in
             SOME blob
           end

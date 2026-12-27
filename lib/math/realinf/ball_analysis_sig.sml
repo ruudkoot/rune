@@ -1,17 +1,17 @@
-(* Arbitrary-precision numerical integration, infinite sums and products,
-   limit and asymptotic extrapolation, numerical differentiation, continued
-   fractions, and real root finding on `RealBall.t` / `ComplexBall.t`.
+(* Arbitrary-precision numerical integration, sums, limits, derivatives,
+   roots, FFT, and continued fractions on `RealBall.t` and `ComplexBall.t`.
 
    Functions that use heuristic acceleration without a formal truncation proof
    return `{value, rigor}` tagged `MathError.Heuristic` alongside certified
    routines tagged `MathError.Certified`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `intnum*`, `intcirc`, `sumalt`, `sumpos`, `sumnum*`,
    `sumeulerrat`, `suminf`, `prodeuler`, `prodeulerrat`, `prodinf`,
    `prodnumrat`, `limitnum`, `asympnum`, `asympnumraw`, `derivnum`, `solve`,
-   `solvestep`, `contfracinit`, `contfraceval`, `laurentseries`. *)
+   `solvestep`, `contfracinit`, `contfraceval`, `laurentseries`, `fft`,
+   `fftinv`, `contfrac`, `bestappr`; FLINT `acb_dft`. *)
 signature BALL_ANALYSIS =
 sig
   (* ---- Types ---- *)
@@ -225,4 +225,30 @@ sig
 
      Equivalents: PARI/GP `laurentseries`. *)
   val laurentSeries : int -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * int -> {valuation : int, coeffs : ComplexBall.t vector} approx
+
+  (* ---- Complex Fast Fourier Transform and ball continued fractions ---- *)
+
+  (* `fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.
+
+     Raises: `MathError.Error` with `Domain` if length is not a power of 2.
+
+     Equivalents: PARI/GP `fft`; FLINT `acb_dft`. *)
+  val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
+
+  (* `fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.
+
+     Equivalents: PARI/GP `fftinv`. *)
+  val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
+
+  (* `contFracBall (x, maxTerms)` extracts provably determined simple continued fraction quotients of `x`.
+
+     Equivalents: PARI/GP `contfrac`. *)
+  val contFracBall : RealBall.t * int -> IntInf.int list
+
+  (* `bestAppr (x, maxDenom)` finds the best rational approximation `p/q` (`1 <= q <= maxDenom`) to `x`.
+
+     Raises: `MathError.Error` with `Domain` if `maxDenom < 1` or `x` is non-finite.
+
+     Equivalents: PARI/GP `bestappr`. *)
+  val bestAppr : RealBall.t * IntInf.int -> Rational.t
 end

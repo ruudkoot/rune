@@ -1,6 +1,6 @@
 # signature LLM_KV_CACHE
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **LLM_KV_CACHE**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **LLM_KV_CACHE**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure LlmKvCache :> LLM_KV_CACHE
 Per-layer key/value attention cache supporting FP32, FP16, and Q8\_0
 storage with copy-on-write prefix rollback and sliding-window eviction.
 
-External equivalents: llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /
+**Equivalents** llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /
 `QuantizedCache`.
 
 ## Interface

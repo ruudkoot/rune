@@ -11,12 +11,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ML_CLUSTER`](sig/ML_CLUSTER.md) | 116 | 116 | 100% | 70 | 70 |
 | [`ML_DATASET`](sig/ML_DATASET.md) | 16 | 16 | 100% | 14 | 14 |
 | [`ML_DIM_REDUCE`](sig/ML_DIM_REDUCE.md) | 131 | 131 | 100% | 74 | 74 |
-| [`ML_ERROR`](sig/ML_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
+| [`ML_ERROR`](sig/ML_ERROR.md) | 9 | 9 | 100% | 3 | 3 |
 | [`ML_EXPLAIN`](sig/ML_EXPLAIN.md) | 13 | 13 | 100% | 11 | 11 |
 | [`ML_FEATURE`](sig/ML_FEATURE.md) | 63 | 63 | 100% | 57 | 57 |
 | [`ML_GBDT`](sig/ML_GBDT.md) | 30 | 30 | 100% | 20 | 20 |
 | [`ML_GP`](sig/ML_GP.md) | 20 | 20 | 100% | 13 | 13 |
 | [`ML_HPO`](sig/ML_HPO.md) | 16 | 16 | 100% | 10 | 10 |
+| [`ML_LIMITS`](sig/ML_LIMITS.md) | 6 | 6 | 100% | 1 | 1 |
 | [`ML_LINEAR`](sig/ML_LINEAR.md) | 109 | 109 | 100% | 87 | 87 |
 | [`ML_MATRIX`](sig/ML_MATRIX.md) | 14 | 14 | 100% | 13 | 13 |
 | [`ML_METRICS`](sig/ML_METRICS.md) | 61 | 61 | 100% | 46 | 46 |
@@ -28,7 +29,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ML_SELECT`](sig/ML_SELECT.md) | 24 | 24 | 100% | 23 | 23 |
 | [`ML_SVM`](sig/ML_SVM.md) | 51 | 51 | 100% | 35 | 35 |
 | [`ML_TREE`](sig/ML_TREE.md) | 72 | 72 | 100% | 54 | 54 |
-| **all** | 1042 | 1042 | 100% | 747 | 747 |
+| **all** | 1049 | 1049 | 100% | 748 | 748 |
 
 ## Members a signature describes
 
@@ -37,7 +38,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-22 structures have a page, with 1042 members, of which 1042 (100%) are described by a signature.
+23 structures have a page, with 1049 members, of which 1049 (100%) are described by a signature.
+
+## Examples that are run
+
+Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 1 of them, in [`ML_LIMITS`](sig/ML_LIMITS.md) (1).
 
 ---
 

@@ -1,6 +1,6 @@
 # structure CsvPos
 
-[Csv](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **CsvPos**
+[CSV](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **CsvPos**
 
 |  |  |
 | --- | --- |

@@ -2,11 +2,11 @@
    regularization paths, discriminant analysis, online SGD learners, and Naive
    Bayes classifiers with dense and sparse CSR support.
 
-   External equivalents: scikit-learn sklearn.linear_model,
+   Equivalents: scikit-learn sklearn.linear_model,
    sklearn.discriminant_analysis, sklearn.naive_bayes, sklearn.kernel_ridge,
    `LIBLINEAR`, R `glmnet`/`MASS::lda`, Julia MLJLinearModels.jl.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_LINEAR =
 sig
   (* ---- Configuration Types & Abstract Models ---- *)

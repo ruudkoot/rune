@@ -114,7 +114,7 @@ struct
       val ((y, gSpd), ms) = timeMs (fn () =>
         A.valueAndGrad (fn vk =>
           let
-            val l = GL.cholesky vk
+            val l = GL.cholesky {uplo = Lapack.Lower} vk
             val {logabsdet, ...} = GL.slogdet vk
             val sol = GL.solve (vk, A.const rhs)
           in

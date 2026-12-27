@@ -1,6 +1,6 @@
 # signature FINITE_FIELD_MOD
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FINITE_FIELD_MOD**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **FINITE_FIELD_MOD**
 
 |  |  |
 | --- | --- |

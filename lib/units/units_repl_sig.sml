@@ -3,9 +3,30 @@
    `ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated
    upon `rune-repl --library units` or `:load units`.
 
-   Area: Science and engineering *)
+   Area: Science and engineering
+
+   Equivalents: `Pint` / `Astropy Units` / Julia `Unitful.jl` REPL display. *)
 signature UNITS_REPL =
 sig
+  (* Display options controlling ASCII vs UTF-8 output, vector preview count, and significant digits. *)
+  type print_options = {
+    ascii : bool,
+    maxVecPreview : int,
+    sigDigits : int option
+  }
+
+  (* Default print options (`ascii = false`, `maxVecPreview = 8`, `sigDigits = NONE`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL units print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` and legacy refs to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the synchronized active print options. *)
+  val getPrintOptions : unit -> print_options
+
   (* When `true`, render 7-bit ASCII unit formatting instead of UTF-8 symbols (default `false`). *)
   val ascii : bool ref
 

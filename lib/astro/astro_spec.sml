@@ -44,21 +44,21 @@ struct
     (2.0 * AstroConst.gmSun) / (AstroConst.c * AstroConst.c * AstroConst.c)
 
   fun invalidArg (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.InvalidArgument,
       context = ctx,
       message = msg
     }
 
   fun outOfRange (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.OutOfRange,
       context = ctx,
       message = msg
     }
 
   fun convFailure (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.ConvergenceFailure,
       context = ctx,
       message = msg
@@ -398,24 +398,10 @@ struct
       (unitVec, #distancePc icrsCoord)
     end
 
-  fun toTdbTime (obsCtx : AstroFrame.obs_context) =
+  fun observerPosVelFromEarthState (obsCtx : AstroFrame.obs_context, posKm : AstroConst.vec3, velKmS : AstroConst.vec3) =
     let
-      val tm = #time obsCtx
-    in
-      if AstroTime.scaleOf tm = AstroTime.TDB then tm
-      else AstroTime.convert (#timeCtx obsCtx) AstroTime.TDB tm
-    end
-
-  fun observerPosVelM (prov, obsCtx : AstroFrame.obs_context, originBody : AstroEphem.body, tdbTime) =
-    let
-      val {state = earthState, ...} = AstroEphem.stateRelative prov {
-        target = AstroEphem.Earth,
-        observer = originBody,
-        time = tdbTime,
-        mode = AstroEphem.Geometric
-      }
-      val earthPosM = AstroConst.vecScale (1000.0, #posKm earthState)
-      val earthVelMS = AstroConst.vecScale (1000.0, #velKmS earthState)
+      val earthPosM = AstroConst.vecScale (1000.0, posKm)
+      val earthVelMS = AstroConst.vecScale (1000.0, velKmS)
     in
       case #location obsCtx of
         NONE => (earthPosM, earthVelMS)
@@ -435,12 +421,11 @@ struct
           end
     end
 
-  fun barycentricVelCorr prov obsCtx target =
+  fun barycentricVelCorrFromState {earthBaryState = {posKm, velKmS}} obsCtx target =
     let
-      val ctx = "AstroSpec.barycentricVelCorr"
+      val ctx = "AstroSpec.barycentricVelCorrFromState"
       val (nHat, _) = targetIcrsUnit (ctx, obsCtx, target)
-      val tdbTime = toTdbTime obsCtx
-      val (_, vObsMS) = observerPosVelM (prov, obsCtx, AstroEphem.SolarSystemBarycenter, tdbTime)
+      val (_, vObsMS) = observerPosVelFromEarthState (obsCtx, posKm, velKmS)
       val beta = AstroConst.vecScale (1.0 / AstroConst.c, vObsMS)
       val betaSq = AstroConst.vecDot (beta, beta)
       val betaProj = AstroConst.vecDot (beta, nHat)
@@ -452,29 +437,21 @@ struct
       AstroConst.c * zB
     end
 
-  fun heliocentricVelCorr prov obsCtx target =
+  fun heliocentricVelCorrFromState {earthHelioState = {posKm, velKmS}} obsCtx target =
     let
-      val ctx = "AstroSpec.heliocentricVelCorr"
+      val ctx = "AstroSpec.heliocentricVelCorrFromState"
       val (nHat, _) = targetIcrsUnit (ctx, obsCtx, target)
-      val tdbTime = toTdbTime obsCtx
-      val (_, vObsMS) = observerPosVelM (prov, obsCtx, AstroEphem.Sun, tdbTime)
+      val (_, vObsMS) = observerPosVelFromEarthState (obsCtx, posKm, velKmS)
     in
       AstroConst.vecDot (vObsMS, nHat)
     end
 
-  fun barycentricTimeCorr prov obsCtx target =
+  fun barycentricTimeCorrFromState {earthBaryPosKm, sunBaryPosKm} obsCtx target =
     let
-      val ctx = "AstroSpec.barycentricTimeCorr"
+      val ctx = "AstroSpec.barycentricTimeCorrFromState"
       val (nHat, distOpt) = targetIcrsUnit (ctx, obsCtx, target)
-      val tdbTime = toTdbTime obsCtx
-      val (rObsM, _) = observerPosVelM (prov, obsCtx, AstroEphem.SolarSystemBarycenter, tdbTime)
-      val {state = sunState, ...} = AstroEphem.stateRelative prov {
-        target = AstroEphem.Sun,
-        observer = AstroEphem.SolarSystemBarycenter,
-        time = tdbTime,
-        mode = AstroEphem.Geometric
-      }
-      val rSunM = AstroConst.vecScale (1000.0, #posKm sunState)
+      val (rObsM, _) = observerPosVelFromEarthState (obsCtx, earthBaryPosKm, AstroConst.vec3 (0.0, 0.0, 0.0))
+      val rSunM = AstroConst.vecScale (1000.0, sunBaryPosKm)
       val roemerSec =
         case distOpt of
           NONE => AstroConst.vecDot (rObsM, nHat) / AstroConst.c

@@ -1,6 +1,6 @@
 (* Pure-SML Numerical Analysis, Statistical Computing, and 2D/3D Plotting
    Conformance Runner (docs/plans/lib/plot.md, M15). Cross-checks lib/math/float,
-   lib/math/stats, and lib/plot against installed NumPy 1.26, SciPy 1.11,
+   lib/stats/core, and lib/plot against installed NumPy 1.26, SciPy 1.11,
    Matplotlib 3.6, librsvg-2, MuPDF, and Ghostscript 10.02:
      1. Numerical core (Complex, Special, Spline, Ode stiff VdP/Robertson,
         Dist all 10 families, Stats R1..R9 quantiles, KDE, OLS/LOESS, NIST StRD)
@@ -32,18 +32,16 @@ struct
   fun writeBytesFile (path : string, bytes : Word8Vector.vector) : unit = FileIo.writeBytes (path, bytes)
   val withTempDir = ConfHarness.withTempDir
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtSci (x : real) : string =
     String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.SCI (SOME 4)) x)
 
   fun approxRel (rel : real, absTol : real, got : real, refVal : real) : bool =
-    Real.isFinite got andalso Real.isFinite refVal
-    andalso Real.abs (got - refVal) <= Real.max (absTol, rel * Real.max (Real.abs got, Real.abs refVal))
+    ConfHarness.approxRel {rtol = rel, atol = absTol} (got, refVal)
 
   fun approxAbs (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun runCmdCapture (cmd : string, outFile : string) : bool * string =
     let
@@ -567,10 +565,10 @@ struct
                     andalso #se (#eval loessFit 5.5) > 0.0
                     andalso approxRel (1.0e~12, 1.0e~14, Stats.corPearson (ox, oy), getRef "cor_pearson")
                     andalso approxRel (1.0e~12, 1.0e~14, Stats.corSpearman (tx, ty), getRef "cor_spearman")
-                    andalso approxRel (1.0e~12, 1.0e~14, LinAlg.sub (cm, 0, 0), getRef "cov_00")
-                    andalso approxRel (1.0e~12, 1.0e~14, LinAlg.sub (cm, 0, 1), getRef "cov_01")
-                    andalso approxRel (1.0e~12, 1.0e~14, LinAlg.sub (cm, 1, 1), getRef "cov_11")
-                  val () = recordBool (c, "math/stats-r1-r9-kde-ols-loess", statsOk,
+                    andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 0), getRef "cov_00")
+                    andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 1), getRef "cov_01")
+                    andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 1), 1), getRef "cov_11")
+                  val () = recordBool (c, "stats/core-r1-r9-kde-ols-loess", statsOk,
                     "Hyndman-Fan R1..R9 (63 checks), KDE, OLS + 95% CI, LOESS, Pearson/Spearman/Cov match NumPy/SciPy")
 
                   (* 2g. Plot algorithms vs Matplotlib: ticks, histogram, boxplot, ECDF/QQ, Marching Squares *)
@@ -849,7 +847,7 @@ struct
             end) figs
 
         (* Also verify pure-native Plot.toImage -> Png & Tiff round-trip *)
-        val imgStat = Plot.toImage (book, {dpi = 72.0}) fStatSingle
+        val imgStat = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fStatSingle
         val pngDec = Png.decode (Png.encode imgStat)
         val tiffDec = Tiff.decode (Tiff.encode imgStat)
         val rasterRtOk =
@@ -941,9 +939,9 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef = ref true
-      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
       val helpRef = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

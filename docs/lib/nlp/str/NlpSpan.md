@@ -1,12 +1,12 @@
 # structure NlpSpan
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NlpSpan**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **NlpSpan**
 
 |  |  |
 | --- | --- |
 | Signature | [`NLP_SPAN`](../sig/NLP_SPAN.md) |
 | Status | required |
-| Members | 18 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/nlp/nlp\_span.sml](../../../../lib/nlp/nlp_span.sml) |
 
@@ -34,7 +34,8 @@ What each means is on [`NLP_SPAN`](../sig/NLP_SPAN.md); the types are this struc
 | val | [`byteSpanToCharSpan`](../sig/NLP_SPAN.md#val-bytespantocharspan) | `offset_map * byte_span -> char_span` |
 | val | [`byteToChar`](../sig/NLP_SPAN.md#val-bytetochar) | `offset_map * int -> int` |
 | val | [`byteToLineCol`](../sig/NLP_SPAN.md#val-bytetolinecol) | `offset_map * int -> {col : int, line : int}` |
-| val | [`byteToSourcePos`](../sig/NLP_SPAN.md#val-bytetosourcepos) | `offset_map * string option * int -> {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
+| val | [`byteToSourcePos`](../sig/NLP_SPAN.md#val-bytetosourcepos) | `offset_map * int -> {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
+| val | [`byteToSourceSpan`](../sig/NLP_SPAN.md#val-bytetosourcespan) | `offset_map * string option * byte_span -> {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}` |
 | val | [`byteToUtf16`](../sig/NLP_SPAN.md#val-bytetoutf16) | `offset_map * int -> int` |
 | val | [`charLength`](../sig/NLP_SPAN.md#val-charlength) | `offset_map -> int` |
 | val | [`charSpan`](../sig/NLP_SPAN.md#val-charspan) | `int * int -> char_span` |

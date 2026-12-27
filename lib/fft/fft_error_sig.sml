@@ -4,7 +4,7 @@
    Equivalents: `scipy.fft` / `numpy.fft` `ValueError` checks, FFTW plan
    validation, and `TensorError` resource bounds.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_ERROR =
 sig
   (* Diagnostic error classification for spectral, harmonic, and wavelet operations. *)
@@ -21,8 +21,14 @@ sig
     | UnsupportedWavelet (* Requested wavelet family or order is unknown or unsupported. *)
     | BackendError       (* Registered external `FftBackend` callback reported a failure. *)
 
-  (* Structured exception raised on all `lib/fft` domain, shape, limit, and backend errors. *)
-  exception FftError of {code : error_code, context : string, message : string}
+  (* Structured error payload carried by `Error` and `FftError`. *)
+  type info = {code : error_code, context : string, message : string}
+
+  (* Uniform structured exception raised on all `lib/fft` domain, shape, limit, and backend errors. *)
+  exception Error of info
+
+  (* Backwards-compatible alias for `Error`. *)
+  exception FftError of info
 
   (* Pre-allocation resource bounds enforced before allocating large plans or grids. *)
   type limits = {

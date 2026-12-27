@@ -24,14 +24,7 @@ struct
 
   val readAllBytes = FileIo.readBytes
 
-  fun sortedEntries dir =
-    let
-      val d = OS.FileSys.openDir dir
-      fun go acc =
-        case OS.FileSys.readDir d of
-          NONE => (OS.FileSys.closeDir d; ListSort.sort String.compare acc)
-        | SOME f => if f = "." orelse f = ".." then go acc else go (f :: acc)
-    in go [] end
+  fun sortedEntries dir = sort (entries dir)
 
   fun pushOneByte (cfg, bytes) =
     let
@@ -46,7 +39,7 @@ struct
     in go (0, JsonStream.pushDecoder cfg, []) end
 
   (* 1. nst/JSONTestSuite *)
-  fun runJsonTestSuite (suiteDir, passRef, failRef, verbose) =
+  fun runJsonTestSuite (suiteDir, tally, verbose) =
     let
       val files = List.filter (String.isSuffix ".json") (sortedEntries suiteDir)
       fun checkOne name =
@@ -84,9 +77,9 @@ struct
                 ((ignore (Json.parse text); true) handle JsonPos.JsonError _ => true | _ => false)
             | _ => true
         in
-          if passed then passRef := !passRef + 1
-          else (failRef := !failRef + 1;
-                if verbose orelse !failRef <= 30 then say ("  FAIL JSONTestSuite: " ^ name ^ "\n") else ())
+          if passed then ConfHarness.recordPass (tally, "JSONTestSuite/" ^ name)
+          else (ConfHarness.recordFail (tally, "JSONTestSuite/" ^ name, "parse/reject mismatch");
+                if verbose then say ("  FAIL JSONTestSuite: " ^ name ^ "\n") else ())
         end
     in
       List.app checkOne files;
@@ -94,7 +87,7 @@ struct
     end
 
   (* 2. Official RFC 9535 jsonpath-compliance-test-suite *)
-  fun runCts (ctsDir, passRef, failRef, verbose) =
+  fun runCts (ctsDir, tally, verbose) =
     let
       val ctsPath = ctsDir ^ "/cts.json"
       val root = Json.parseFile JsonConfig.rfc8259 ctsPath
@@ -146,11 +139,9 @@ struct
               end
               handle _ => false
         in
-          if passed then passRef := !passRef + 1
-          else (failRef := !failRef + 1;
-                if verbose orelse !failRef <= 30 then
-                  say ("  FAIL CTS: " ^ name ^ " [" ^ sel ^ "]\n")
-                else ())
+          if passed then ConfHarness.recordPass (tally, "CTS/" ^ name)
+          else (ConfHarness.recordFail (tally, "CTS/" ^ name, sel);
+                if verbose then say ("  FAIL CTS: " ^ name ^ " [" ^ sel ^ "]\n") else ())
         end
     in
       List.app checkOne tests;
@@ -158,7 +149,7 @@ struct
     end
 
   (* 3. Official RFC 6902 json-patch-tests *)
-  fun runPatchSuite (patchDir, passRef, failRef, verbose) =
+  fun runPatchSuite (patchDir, tally, verbose) =
     let
       val files = ["spec_tests.json", "tests.json"]
       val total = ref 0
@@ -206,11 +197,9 @@ struct
                          | NONE => Json.equal (gotVal, gotDoc)
                        end handle _ => false)
                 in
-                  if passed then passRef := !passRef + 1
-                  else (failRef := !failRef + 1;
-                        if verbose orelse !failRef <= 30 then
-                          say ("  FAIL RFC6902-Patch (" ^ fname ^ "): " ^ comment ^ "\n")
-                        else ())
+                  if passed then ConfHarness.recordPass (tally, "RFC6902/" ^ comment)
+                  else (ConfHarness.recordFail (tally, "RFC6902/" ^ comment, fname);
+                        if verbose then say ("  FAIL RFC6902-Patch (" ^ fname ^ "): " ^ comment ^ "\n") else ())
                 end
             end
           fun loop (_, []) = ()
@@ -224,7 +213,7 @@ struct
     end
 
   (* 4. Official RFC 8785 JCS testdata *)
-  fun runJcsSuite (jcsDir, passRef, failRef, verbose) =
+  fun runJcsSuite (jcsDir, tally, verbose) =
     let
       val inDir = jcsDir ^ "/testdata/input"
       val outDir = jcsDir ^ "/testdata/output"
@@ -238,11 +227,9 @@ struct
             handle e => "ERR:" ^ General.exnMessage e
           val exp = Byte.bytesToString expBytes
         in
-          if got = exp then passRef := !passRef + 1
-          else (failRef := !failRef + 1;
-                if verbose orelse !failRef <= 30 then
-                  say ("  FAIL RFC8785-JCS: " ^ name ^ "\n    got: " ^ got ^ "\n    exp: " ^ exp ^ "\n")
-                else ())
+          if got = exp then ConfHarness.recordPass (tally, "JCS/" ^ name)
+          else (ConfHarness.recordFail (tally, "JCS/" ^ name, "canonical mismatch");
+                if verbose then say ("  FAIL RFC8785-JCS: " ^ name ^ "\n    got: " ^ got ^ "\n    exp: " ^ exp ^ "\n") else ())
         end
     in
       List.app checkOne files;
@@ -250,7 +237,7 @@ struct
     end
 
   (* 5. Official json5-tests *)
-  fun runJson5Suite (j5Dir, passRef, failRef, verbose) =
+  fun runJson5Suite (j5Dir, tally, verbose) =
     let
       val subdirs = List.filter (fn d => d <> "todo" andalso not (String.isPrefix "." d) andalso isDir (j5Dir ^ "/" ^ d))
                       (sortedEntries j5Dir)
@@ -285,11 +272,9 @@ struct
                         ((ignore (Json.parseWith JsonConfig.json5 text); false)
                          handle JsonPos.JsonError _ => true | _ => false)
                   in
-                    if passed then passRef := !passRef + 1
-                    else (failRef := !failRef + 1;
-                          if verbose orelse !failRef <= 30 then
-                            say ("  FAIL JSON5: " ^ sub ^ "/" ^ name ^ "\n")
-                          else ())
+                    if passed then ConfHarness.recordPass (tally, "JSON5/" ^ sub ^ "/" ^ name)
+                    else (ConfHarness.recordFail (tally, "JSON5/" ^ sub ^ "/" ^ name, "parse/reject mismatch");
+                          if verbose then say ("  FAIL JSON5: " ^ sub ^ "/" ^ name ^ "\n") else ())
                   end
             end
         in List.app checkOne files end
@@ -300,7 +285,7 @@ struct
 
   (* 6. Live pre-installed differential oracles: jq 1.7, Python json + jsonpatch,
         Node.js v18 (RFC 8785 ES6 numbers & UTF-16 sort), Ruby 3.2, Go 1.22 *)
-  fun runOracles (passRef, failRef, verbose) =
+  fun runOracles (tally, verbose) =
     ConfHarness.withTempDir "jsonconf_oracles" (fn tmpDir =>
       let
         fun runCmd (cmd : string list, stdinText : string) : (int * string) =
@@ -312,9 +297,9 @@ struct
             val st = exec {cmd = cmd, dir = NONE, stdin = inF, stdout = outF, stderr = errF, timeout = 30}
           in (st, Sh.trim (read outF)) end
       fun checkOracle (label, ok) =
-        if ok then passRef := !passRef + 1
-        else (failRef := !failRef + 1;
-              if verbose orelse !failRef <= 30 then say ("  FAIL oracle: " ^ label ^ "\n") else ())
+        if ok then ConfHarness.recordPass (tally, "oracle/" ^ label)
+        else (ConfHarness.recordFail (tally, "oracle/" ^ label, "oracle mismatch");
+              if verbose then say ("  FAIL oracle: " ^ label ^ "\n") else ())
 
       val sampleDoc = "{\"z\":1,\"a\":[true,false,null,\"hello\\nworld\",\"\240\159\152\128\"],\"n\":123.45}"
       val sampleVal = Json.parse sampleDoc
@@ -429,11 +414,11 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
-      val ctsDir = ref (if isDir "/tmp/opencode/jsonpath-compliance-test-suite" then SOME "/tmp/opencode/jsonpath-compliance-test-suite" else NONE)
-      val patchDir = ref (if isDir "/tmp/opencode/json-patch-tests" then SOME "/tmp/opencode/json-patch-tests" else NONE)
-      val jcsDir = ref (if isDir "/tmp/opencode/json-canonicalization" then SOME "/tmp/opencode/json-canonicalization" else NONE)
-      val j5Dir = ref (if isDir "/tmp/opencode/json5-tests" then SOME "/tmp/opencode/json5-tests" else NONE)
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
+      val ctsDir = ref (OS.Process.getEnv "JSON_CTS_DIR")
+      val patchDir = ref (OS.Process.getEnv "JSON_PATCH_SUITE_DIR")
+      val jcsDir = ref (OS.Process.getEnv "JSON_JCS_SUITE_DIR")
+      val j5Dir = ref (OS.Process.getEnv "JSON5_SUITE_DIR")
       val useOracles = ref true
       fun parse [] = ()
         | parse ("--cts" :: d :: rest) = (ctsDir := SOME d; parse rest)
@@ -443,19 +428,40 @@ struct
         | parse ("--no-oracle" :: rest) = (useOracles := false; parse rest)
         | parse (arg :: _) = raise Fail ("jsonconf: unknown option " ^ arg)
       val () = parse (#rest opts)
-      val passCount = ref 0
-      val failCount = ref 0
-      val () = runJsonTestSuite (fromRoot "tests/lib/json/parsing", passCount, failCount, #verbose opts)
-      val () = case !ctsDir of SOME d => if isDir d then runCts (d, passCount, failCount, #verbose opts) else () | NONE => ()
-      val () = case !patchDir of SOME d => if isDir d then runPatchSuite (d, passCount, failCount, #verbose opts) else () | NONE => ()
-      val () = case !jcsDir of SOME d => if isDir d then runJcsSuite (d, passCount, failCount, #verbose opts) else () | NONE => ()
-      val () = case !j5Dir of SOME d => if isDir d then runJson5Suite (d, passCount, failCount, #verbose opts) else () | NONE => ()
-      val () = if !useOracles then runOracles (passCount, failCount, #verbose opts) else ()
-      val total = !passCount + !failCount
+      val groups = ["JSONTestSuite", "RFC9535-CTS", "RFC6902-Patch", "RFC8785-JCS", "JSON5", "oracles"]
     in
-      say ("jsonconf: " ^ Int.toString (!passCount) ^ " passed, " ^ Int.toString (!failCount)
-           ^ " failed (" ^ Int.toString total ^ " total)\n");
-      if !failCount = 0 then say ("PASS jsonconf (" ^ Int.toString (!passCount) ^ "/" ^ Int.toString total ^ ")\n")
-      else (say ("FAIL jsonconf (" ^ Int.toString (!failCount) ^ " failures)\n"); Posix.Process.exit 0w1)
+      if #listOnly opts then
+        List.app (fn g => print (g ^ "\n")) groups
+      else
+        let
+          val tally = ConfHarness.newTally {suite = "jsonconf", maxPrint = #maxPrint opts}
+          val () =
+            if ConfHarness.matchesFilter (opts, "JSONTestSuite") then
+              runJsonTestSuite (fromRoot "tests/lib/json/parsing", tally, #verbose opts)
+            else ()
+          val () =
+            if ConfHarness.matchesFilter (opts, "RFC9535-CTS") then
+              (case !ctsDir of SOME d => if isDir d then runCts (d, tally, #verbose opts) else () | NONE => ())
+            else ()
+          val () =
+            if ConfHarness.matchesFilter (opts, "RFC6902-Patch") then
+              (case !patchDir of SOME d => if isDir d then runPatchSuite (d, tally, #verbose opts) else () | NONE => ())
+            else ()
+          val () =
+            if ConfHarness.matchesFilter (opts, "RFC8785-JCS") then
+              (case !jcsDir of SOME d => if isDir d then runJcsSuite (d, tally, #verbose opts) else () | NONE => ())
+            else ()
+          val () =
+            if ConfHarness.matchesFilter (opts, "JSON5") then
+              (case !j5Dir of SOME d => if isDir d then runJson5Suite (d, tally, #verbose opts) else () | NONE => ())
+            else ()
+          val () =
+            if !useOracles andalso ConfHarness.matchesFilter (opts, "oracles") then
+              runOracles (tally, #verbose opts)
+            else ()
+          val st = ConfHarness.finish tally
+        in
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
+        end
     end
 end

@@ -76,14 +76,13 @@ struct
   (* ---- Error Helpers ---- *)
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun outOfRange (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
   fun formatErr (ctx, msg) = fail (AstroError.FormatError, ctx, msg)
   fun limitErr (ctx, msg) = fail (AstroError.LimitExceeded, ctx, msg)
   fun missingErr (ctx, msg) = fail (AstroError.MissingData, ctx, msg)
-  fun ioErr (ctx, msg) = fail (AstroError.IoError, ctx, msg)
 
   fun canonZero r = if Real.== (r, 0.0) then 0.0 else r
 
@@ -417,73 +416,10 @@ struct
         }
       end)
 
-  (* ---- Historical Delta T (Espenak & Meeus 2006) ---- *)
+  (* ---- Historical Delta T (Espenak & Meeus 2006, delegated to CalAstro) ---- *)
 
   fun deltaTSeconds year =
-    let
-      val y = ensureFinite ("AstroTime.deltaTSeconds", "year", year)
-    in
-      if y < ~500.0 then
-        let val u = (y - 1820.0) / 100.0
-        in ~20.0 + 32.0 * u * u end
-      else if y < 500.0 then
-        let val u = y / 100.0
-        in
-          10583.6 + u * (~1014.41 + u * (33.78311 + u * (~5.952053 +
-            u * (~0.1798452 + u * (0.022174192 + u * 0.0090316521)))))
-        end
-      else if y < 1600.0 then
-        let val u = (y - 1000.0) / 100.0
-        in
-          1574.2 + u * (~556.01 + u * (71.23472 + u * (0.319781 +
-            u * (~0.8503463 + u * (~0.005050998 + u * 0.0083572073)))))
-        end
-      else if y < 1700.0 then
-        let val t = y - 1600.0
-        in 120.0 + t * (~0.9808 + t * (~0.01532 + t / 7129.0)) end
-      else if y < 1800.0 then
-        let val t = y - 1700.0
-        in 8.83 + t * (0.1603 + t * (~0.0059285 + t * (0.00013336 - t / 1174000.0))) end
-      else if y < 1860.0 then
-        let val t = y - 1800.0
-        in
-          13.72 + t * (~0.332447 + t * (0.0068612 + t * (0.0041116 +
-            t * (~0.00037436 + t * (0.0000121272 + t * (~0.0000001699 + t * 0.000000000875))))))
-        end
-      else if y < 1900.0 then
-        let val t = y - 1860.0
-        in
-          7.62 + t * (0.5737 + t * (~0.251754 + t * (0.01680668 +
-            t * (~0.0004473624 + t / 233174.0))))
-        end
-      else if y < 1920.0 then
-        let val t = y - 1900.0
-        in ~2.79 + t * (1.494119 + t * (~0.0598939 + t * (0.0061966 - t * 0.000197))) end
-      else if y < 1941.0 then
-        let val t = y - 1920.0
-        in 21.20 + t * (0.84493 + t * (~0.076100 + t * 0.0020936)) end
-      else if y < 1961.0 then
-        let val t = y - 1950.0
-        in 29.07 + t * (0.407 + t * (~1.0 / 233.0 + t / 2547.0)) end
-      else if y < 1986.0 then
-        let val t = y - 1975.0
-        in 45.45 + t * (1.067 + t * (~1.0 / 260.0 - t / 718.0)) end
-      else if y < 2005.0 then
-        let val t = y - 2000.0
-        in
-          63.86 + t * (0.3345 + t * (~0.060374 + t * (0.0017275 +
-            t * (0.000651814 + t * 0.00002373599))))
-        end
-      else if y < 2050.0 then
-        let val t = y - 2000.0
-        in 62.92 + t * (0.32217 + t * 0.005589) end
-      else if y < 2150.0 then
-        let val u = (y - 1820.0) / 100.0
-        in ~20.0 + 32.0 * u * u - 0.5628 * (2150.0 - y) end
-      else
-        let val u = (y - 1820.0) / 100.0
-        in ~20.0 + 32.0 * u * u end
-    end
+    CalAstro.deltaTSeconds (ensureFinite ("AstroTime.deltaTSeconds", "year", year))
 
   (* ---- Two-Part JD <-> MJD / CivilDate Decomposition ---- *)
 
@@ -894,51 +830,41 @@ struct
         | NONE => formatErr (ctx, "invalid numeric field: " ^ t)
     end
 
-  fun streamLines (ctx, lim : AstroError.limits, src : ByteSource.source, onLine : string * 'a -> 'a, init : 'a) : 'a =
+  fun foldTextLines (ctx, lim : AstroLimits.t, text : string, onLine : string -> unit) : unit =
     let
-      val _ = AstroError.validateLimits lim
-      val totalSize = ByteSource.size src
-        handle IO.Io {name, ...} => ioErr (ctx, "ByteSource.size failed: " ^ name)
+      val _ = AstroLimits.validate lim
+      val n = size text
       val _ =
-        if totalSize > #maxFileBytes lim then
-          limitErr (ctx, "file size exceeds maxFileBytes")
+        if IntInf.fromInt n > #maxFileBytes lim then
+          limitErr (ctx, "text size exceeds maxFileBytes")
         else ()
-      val chunkSize = 65536
-      fun loop (offset : IntInf.int, carry : string, state : 'a) =
-        if offset >= totalSize then
-          if carry = "" then state
-          else onLine (carry, state)
-        else
+      fun scan (start, i) =
+        if i >= n then
+          if start < n then
+            let
+              val raw = String.substring (text, start, n - start)
+              val line =
+                if size raw > 0 andalso String.sub (raw, size raw - 1) = #"\r"
+                then String.substring (raw, 0, size raw - 1)
+                else raw
+            in
+              onLine line
+            end
+          else ()
+        else if String.sub (text, i) = #"\n" then
           let
-            val rem = totalSize - offset
-            val toRead = if rem < IntInf.fromInt chunkSize then IntInf.toInt rem else chunkSize
-            val bytes = ByteSource.readExact (src, offset, toRead)
-              handle IO.Io {name, ...} => ioErr (ctx, "ByteSource.readExact failed: " ^ name)
-                   | Subscript => ioErr (ctx, "ByteSource.readExact subscript error")
-            val chunkStr = Byte.bytesToString bytes
-            val combined = carry ^ chunkStr
-            val n = size combined
-            fun scanLines (start, i, st) =
-              if i >= n then
-                (String.extract (combined, start, NONE), st)
-              else if String.sub (combined, i) = #"\n" then
-                let
-                  val rawLine = String.substring (combined, start, i - start)
-                  val line =
-                    if size rawLine > 0 andalso String.sub (rawLine, size rawLine - 1) = #"\r"
-                    then String.substring (rawLine, 0, size rawLine - 1)
-                    else rawLine
-                  val st' = onLine (line, st)
-                in
-                  scanLines (i + 1, i + 1, st')
-                end
-              else scanLines (start, i + 1, st)
-            val (nextCarry, nextState) = scanLines (0, 0, state)
+            val raw = String.substring (text, start, i - start)
+            val line =
+              if size raw > 0 andalso String.sub (raw, size raw - 1) = #"\r"
+              then String.substring (raw, 0, size raw - 1)
+              else raw
           in
-            loop (offset + IntInf.fromInt toRead, nextCarry, nextState)
+            onLine line;
+            scan (i + 1, i + 1)
           end
+        else scan (start, i + 1)
     in
-      loop (0, "", init)
+      scan (0, 0)
     end
 
   fun sliceField (line, start0, len) =
@@ -954,12 +880,15 @@ struct
         end
     end
 
-  fun parseIersFinals2000A lim src =
+  fun parseIersFinals2000ALines lim feedLines =
     let
-      val ctx = "AstroTime.parseIersFinals2000A"
+      val ctx = "AstroTime.parseIersFinals2000ALines"
+      val _ = AstroLimits.validate lim
       val maxRows = #maxTableRows lim
-      fun onLine (line, (count, acc)) =
-        if trimStr line = "" then (count, acc)
+      val countRef = ref 0
+      val accRef : eop_entry list ref = ref []
+      fun onLine line =
+        if trimStr line = "" then ()
         else if size line < 15 then
           formatErr (ctx, "truncated finals2000A line")
         else
@@ -971,10 +900,10 @@ struct
             val dut1Str = sliceField (line, 58, 10)
           in
             (* Trailing future prediction lines in finals2000A.all have blank PM/UT1 *)
-            if xpStr = "" andalso ypStr = "" andalso dut1Str = "" then (count, acc)
+            if xpStr = "" andalso ypStr = "" andalso dut1Str = "" then ()
             else
               let
-                val count' = count + 1
+                val count' = !countRef + 1
                 val _ = if count' > maxRows then limitErr (ctx, "row count exceeds maxTableRows") else ()
                 val xp = parseStrictReal (ctx, xpStr)
                 val yp = parseStrictReal (ctx, ypStr)
@@ -992,15 +921,20 @@ struct
                   dYMas = dY
                 }
               in
-                (count', entry :: acc)
+                countRef := count';
+                accRef := entry :: (!accRef)
               end
           end
-      val (_, revEntries) = streamLines (ctx, lim, src, onLine, (0, []))
+      val () = feedLines onLine
     in
-      case revEntries of
+      case !accRef of
         [] => formatErr (ctx, "no valid EOP records found")
-      | _ => eopFromEntries (List.rev revEntries)
+      | revEntries => eopFromEntries (List.rev revEntries)
     end
+
+  fun parseIersFinals2000AText lim text =
+    parseIersFinals2000ALines lim (fn onLine =>
+      foldTextLines ("AstroTime.parseIersFinals2000AText", lim, text, onLine))
 
   fun splitWs line =
     let
@@ -1023,22 +957,25 @@ struct
   fun isDigitsOnly s =
     size s > 0 andalso CharVector.all (fn c => c >= #"0" andalso c <= #"9") s
 
-  fun parseIersEopc04 lim src =
+  fun parseIersEopc04Lines lim feedLines =
     let
-      val ctx = "AstroTime.parseIersEopc04"
+      val ctx = "AstroTime.parseIersEopc04Lines"
+      val _ = AstroLimits.validate lim
       val maxRows = #maxTableRows lim
       (* formatKind: NONE = autodetect, SOME true = 20 C04 (with HH), SOME false = 14 C04 *)
-      fun onLine (line, (fmtOpt, count, acc)) =
+      val fmtRef : bool option ref = ref NONE
+      val countRef = ref 0
+      val accRef : eop_entry list ref = ref []
+      fun onLine line =
         let
           val trimmed = trimStr line
         in
-          if trimmed = "" then (fmtOpt, count, acc)
+          if trimmed = "" then ()
           else if String.sub (trimmed, 0) = #"#" then
             let
               val hasHh = String.isSubstring "HH" trimmed
-              val fmtOpt' = if hasHh then SOME true else fmtOpt
             in
-              (fmtOpt', count, acc)
+              if hasHh then fmtRef := SOME true else ()
             end
           else
             let
@@ -1049,16 +986,15 @@ struct
                   if not (isDigitsOnly t0) then
                     let
                       val hasHh = List.exists (fn tok => tok = "HH" orelse tok = "Hour") toks
-                      val fmtOpt' = if hasHh then SOME true else fmtOpt
                     in
-                      (fmtOpt', count, acc)
+                      if hasHh then fmtRef := SOME true else ()
                     end
                   else
                     let
                       val vec = Vector.fromList toks
                       val nt = Vector.length vec
                       val is20C04 =
-                        case fmtOpt of
+                        case !fmtRef of
                           SOME b => b
                         | NONE =>
                             if nt >= 20 then true
@@ -1073,7 +1009,7 @@ struct
                             else false
                       val minCols = if is20C04 then 10 else 10
                       val _ = if nt < minCols then formatErr (ctx, "too few columns in eopc04 row") else ()
-                      val count' = count + 1
+                      val count' = !countRef + 1
                       val _ = if count' > maxRows then limitErr (ctx, "row count exceeds maxTableRows") else ()
                       val (mjdIdx, xIdx, yIdx, dut1Idx, dxIdx, dyIdx) =
                         if is20C04 then (4, 5, 6, 7, 8, 9)
@@ -1094,17 +1030,23 @@ struct
                         dYMas = dY
                       }
                     in
-                      (SOME is20C04, count', entry :: acc)
+                      fmtRef := SOME is20C04;
+                      countRef := count';
+                      accRef := entry :: (!accRef)
                     end
-              | [] => (fmtOpt, count, acc)
+              | [] => ()
             end
         end
-      val (_, _, revEntries) = streamLines (ctx, lim, src, onLine, (NONE, 0, []))
+      val () = feedLines onLine
     in
-      case revEntries of
+      case !accRef of
         [] => formatErr (ctx, "no valid EOP records found")
-      | _ => eopFromEntries (List.rev revEntries)
+      | revEntries => eopFromEntries (List.rev revEntries)
     end
+
+  fun parseIersEopc04Text lim text =
+    parseIersEopc04Lines lim (fn onLine =>
+      foldTextLines ("AstroTime.parseIersEopc04Text", lim, text, onLine))
 
   (* ---- Scale Conversions (Core Engine) ---- *)
 
@@ -1511,7 +1453,7 @@ struct
           year = year, month = month, day = day,
           hour = hour, minute = minute, second = second
         })
-        handle AstroError.AstroError {code = AstroError.InvalidArgument, message, ...} =>
+        handle AstroError.Error {code = AstroError.InvalidArgument, message, ...} =>
           formatErr (ctx, message)
     in
       if tzOffsetSec = 0 then tm

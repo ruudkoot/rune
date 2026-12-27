@@ -1,6 +1,6 @@
 # signature SURVIVAL
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SURVIVAL**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SURVIVAL**
 
 |  |  |
 | --- | --- |
@@ -822,7 +822,7 @@ val kaplanMeier : {
 
 Supports right-censoring, left-truncation (`entry`), observation weights, and Brookmeyer-Crowley median CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `event`/`entry`/`weights`, or invalid `confLevel`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `event`/`entry`/`weights`, or invalid `confLevel`.
 
 **Example** `let val t = Tensor.fromRealVector ([4], RealVector.fromList [1.0, 2.0, 3.0, 4.0]) val e = Tensor.fromList TensorDtype.i64 ([4], [1, 0, 1, 1]) val km = kaplanMeier {time = t, event = e, entry = NONE, weights = NONE, confLevel = 0.95} in Real.== (Option.valOf (#median km), 3.0) end`
 
@@ -842,7 +842,7 @@ val rmst : {tau : real} -> km_fit -> {rmst : real, se : real, ciLo : real, ciHi 
 
 `rmst opts km` computes restricted mean survival time up to horizon `#tau opts` with Greenwood SE and CI.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `#tau opts` is non-finite or `<= 0`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `#tau opts` is non-finite or `<= 0`.
 
 **Example** `let val t = Tensor.fromRealVector ([2], RealVector.fromList [2.0, 4.0]) val e = Tensor.fromList TensorDtype.i64 ([2], [1, 1]) val km = kaplanMeier {time = t, event = e, entry = NONE, weights = NONE, confLevel = 0.95} in Real.abs (#rmst (rmst {tau = 4.0} km) - 3.0) < 1.0e~12 end`
 
@@ -864,7 +864,7 @@ val nelsonAalen : {
 
 `nelsonAalen spec` computes the Nelson-Aalen cumulative hazard estimator with Aalen variance and CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `event`/`entry`/`weights`, or invalid `confLevel`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `event`/`entry`/`weights`, or invalid `confLevel`.
 
 **Example** `let val t = Tensor.fromRealVector ([2], RealVector.fromList [1.0, 2.0]) val e = Tensor.fromList TensorDtype.i64 ([2], [1, 1]) val na = nelsonAalen {time = t, event = e, entry = NONE, weights = NONE, confLevel = 0.95} in Real.abs (Tensor.get (#cumHazard na, [1]) - 1.5) < 1.0e~12 end`
 
@@ -891,7 +891,7 @@ val turnbullEm : {
 
 Exact events satisfy `left = right` and right-censored observations use `right = Real.posInf`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/mismatched inputs, `NaN`, [`Real.posInf`](../../basis/sig/REAL.md#val-posinf) in `left`, `right < left`, or invalid `maxIter`/`tol`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/mismatched inputs, `NaN`, [`Real.posInf`](../../basis/sig/REAL.md#val-posinf) in `left`, `right < left`, or invalid `maxIter`/`tol`.
 
 **Example** `let val l = Tensor.fromRealVector ([2], RealVector.fromList [1.0, 3.0]) val r = Tensor.fromRealVector ([2], RealVector.fromList [2.0, 4.0]) val tb = turnbullEm {left = l, right = r, maxIter = 200, tol = 1.0e~10} in #converged tb andalso Real.abs (Tensor.get (#mass tb, [0]) - 0.5) < 1.0e~8 end`
 
@@ -918,7 +918,7 @@ val aalenJohansen : {
 
 `event = 0` denotes right-censoring and positive integers `>= 1` denote distinct event causes.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, negative event codes, shape mismatch, or invalid `confLevel`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, negative event codes, shape mismatch, or invalid `confLevel`.
 
 **Example** `let val t = Tensor.fromRealVector ([2], RealVector.fromList [1.0, 2.0]) val e = Tensor.fromList TensorDtype.i64 ([2], [1, 2]) val aj = aalenJohansen {time = t, event = e, entry = NONE, weights = NONE, confLevel = 0.95} in Real.abs (Tensor.get (#cif aj, [1, 0]) - 0.5) < 1.0e~12 end`
 
@@ -946,7 +946,7 @@ val survDiff : {
 
 `survDiff spec` tests equality of survival curves across groups using weighted log-rank or Fleming-Harrington statistics.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if inputs are non-finite/mismatched, fewer than 2 groups exist, no events occur, or `rho < 0`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if inputs are non-finite/mismatched, fewer than 2 groups exist, no events occur, or `rho < 0`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -969,7 +969,7 @@ val grayTest : {
 
 `grayTest spec` performs Gray's (1988) K-sample test comparing cumulative incidence for `#cause spec` across groups.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if inputs are non-finite/mismatched, `#cause spec <= 0`, fewer than 2 groups exist, or no target events occur.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if inputs are non-finite/mismatched, `#cause spec <= 0`, fewer than 2 groups exist, or no target events occur.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1006,7 +1006,7 @@ val fitCoxPh : {
 
 Supports Breslow/Efron/Exact ties, `(startTime, time, event)` intervals, stratification, L2 ridge, and robust/clustered SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid options, zero events, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid options, zero events, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1114,7 +1114,7 @@ val coxPredict : cox_fit -> {xNew : Tensor.f64, offsetNew : Tensor.f64 option} -
 
 `coxPredict fit spec` computes centered linear predictors, relative risk scores, and SEs at `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xNew` or `offsetNew` has wrong shape or non-finite entries.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xNew` or `offsetNew` has wrong shape or non-finite entries.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1137,7 +1137,7 @@ val coxZph : {transform : zph_transform} -> cox_fit -> cox_zph_result
 
 `coxZph opts fit` runs the Grambsch-Therneau proportional hazards test under `#transform opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `fit` has too few events or singular residual covariance.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `fit` has too few events or singular residual covariance.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1167,7 +1167,7 @@ val concordance : {
 
 `concordance opts data` computes Harrell's C-index or Uno's IPCW C-index with standard error.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid weights, or zero comparable pairs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid weights, or zero comparable pairs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1194,7 +1194,7 @@ val fitFineGray : {
 
 `fitFineGray spec` fits a Fine-Gray (1999) subdistribution hazard Cox model with IPCW censoring weights.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `cause`, zero target events, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `cause`, zero target events, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1290,7 +1290,7 @@ val fitAft : {
 
 `fitAft spec` fits a parametric AFT model matching `survival::survreg` (`log T = X beta + sigma * eps`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, `time <= 0`, shape mismatch, zero events, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, `time <= 0`, shape mismatch, zero events, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1399,7 +1399,7 @@ val aftPredict : aft_fit -> {xNew : Tensor.f64, offsetNew : Tensor.f64 option, p
 
 `aftPredict fit spec` predicts linear predictors, median times, and `#p spec`\-quantiles at `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xNew` or `offsetNew` mismatches shape, has non-finite values, or `p` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xNew` or `offsetNew` mismatches shape, has non-finite values, or `p` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1428,7 +1428,7 @@ val fitGammaFrailty : {
 
 `fitGammaFrailty spec` fits a shared Gamma frailty Cox model via penalized partial likelihood EM.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid options, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid options, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |

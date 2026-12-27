@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode regex nlp *)
+(* libraries: test/unit collections unicode regex sparse nlp *)
 (* Unit tests for NlpSegment, NlpStopwordsData, and NlpStats (M4). *)
 structure NlpSegmentStatsTests =
 struct
@@ -227,16 +227,22 @@ struct
       check ("vocab maxFeatures keeps highest total TF",
         St.vocabTerms vTop1 = Vector.fromList ["cat"]
         orelse St.vocabTerms vTop1 = Vector.fromList ["the"]);
-      check ("TF-IDF smooth L2 doc0 matches exact sklearn values",
-        #numRows csrL2 = 3 andalso #numCols csrL2 = 4
-        andalso List.length row0 = 3
-        andalso #1 (List.nth (row0, 0)) = 0
-        andalso #1 (List.nth (row0, 1)) = 2
-        andalso #1 (List.nth (row0, 2)) = 3
-        andalso approxEq 1e~9 (#2 (List.nth (row0, 0)), 0.6198053799406072)
-        andalso approxEq 1e~9 (#2 (List.nth (row0, 1)), 0.6198053799406072)
-        andalso approxEq 1e~9 (#2 (List.nth (row0, 2)), 0.48133416873660545)
-        andalso approxEq 1e~9 (Vector.sub (Vector.sub (denseL2, 0), 1), 0.0));
+      check ("TF-IDF smooth L2 doc0 matches exact sklearn values and SparseMat.fromCsrReal handoff",
+        let
+          val spMat = SparseMat.fromCsrReal csrL2
+        in
+          #rows csrL2 = 3 andalso #cols csrL2 = 4
+          andalso SparseMat.shape spMat = (3, 4)
+          andalso SparseMat.nnz spMat = RealVector.length (#values csrL2)
+          andalso List.length row0 = 3
+          andalso #1 (List.nth (row0, 0)) = 0
+          andalso #1 (List.nth (row0, 1)) = 2
+          andalso #1 (List.nth (row0, 2)) = 3
+          andalso approxEq 1e~9 (#2 (List.nth (row0, 0)), 0.6198053799406072)
+          andalso approxEq 1e~9 (#2 (List.nth (row0, 1)), 0.6198053799406072)
+          andalso approxEq 1e~9 (#2 (List.nth (row0, 2)), 0.48133416873660545)
+          andalso approxEq 1e~9 (Vector.sub (Vector.sub (denseL2, 0), 1), 0.0)
+        end);
       check ("TF-IDF sublinearTf L2 doc2 matches exact sklearn values",
         List.length row2Sub = 2
         andalso approxEq 1e~9 (#2 (List.nth (row2Sub, 0)), 0.9089502251190739)
@@ -296,6 +302,12 @@ struct
         ["good", "morning", "world"]
       ]
       val extracted = St.extractCollocations St.Pmi {minFreq = 2, topK = 3} docs
+      val nulDocs = [
+        ["a\000b", "c\000d", "e"],
+        ["a\000b", "c\000d", "f"],
+        ["x", "y", "z"]
+      ]
+      val nulExtracted = St.extractCollocations St.Pmi {minFreq = 2, topK = 3} nulDocs
     in
       check ("PMI matches exact log2",
         approxEq 1e~9 (St.collocationScore St.Pmi counts, 1.0));
@@ -310,6 +322,10 @@ struct
       check ("extractCollocations finds ('new', 'york')",
         case extracted of
           [(("new", "york"), sc)] => sc > 0.0
+        | _ => false);
+      check ("extractCollocations preserves tokens containing NUL bytes (B25)",
+        case nulExtracted of
+          [(("a\000b", "c\000d"), sc)] => sc > 0.0
         | _ => false);
       raises ("collocationScore rejects c12 > c1", isErr E.Format, fn () =>
         St.collocationScore St.Pmi {c12 = 15, c1 = 10, c2 = 20, n = 100})

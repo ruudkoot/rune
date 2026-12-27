@@ -308,7 +308,7 @@ struct
       val csvPaths = List.tabulate (4, fn c =>
         OS.Path.concat (dir, "eight_schools_chain_" ^ Int.toString (c + 1) ^ ".csv"))
       val () = StatsStanCsv.writeFiles {comments = ["model = eight_schools_nc"]} (csvPaths, idNc)
-      val csvRead = StatsStanCsv.readFiles StatsError.defaultLimits csvPaths
+      val csvRead = StatsStanCsv.readFiles StatsLimits.default csvPaths
       val () = need (#nChains (#idata csvRead) = 4 andalso #nDraws (#idata csvRead) = 300,
                      "CmdStan CSV multi-chain round-trip mismatch")
 
@@ -316,8 +316,8 @@ struct
       val arvizNpzPath = OS.Path.concat (dir, "eight_schools.arviz.npz")
       val () = StatsArvizJson.writeFile (arvizJsonPath, idNc)
       val () = StatsArvizJson.writeArchiveFile {compress = false} (arvizNpzPath, idNc)
-      val idJsonRt = StatsArvizJson.readFile StatsError.defaultLimits arvizJsonPath
-      val idNpzRt = StatsArvizJson.readArchiveFile StatsError.defaultLimits arvizNpzPath
+      val idJsonRt = StatsArvizJson.readFile StatsLimits.default arvizJsonPath
+      val idNpzRt = StatsArvizJson.readArchiveFile StatsLimits.default arvizNpzPath
       val () = need (#nChains idJsonRt = 4 andalso #nDraws idNpzRt = 300,
                      "ArviZ JSON/.npz round-trip mismatch")
 

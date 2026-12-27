@@ -1,12 +1,12 @@
 # structure NlpRepl
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NlpRepl**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **NlpRepl**
 
 |  |  |
 | --- | --- |
 | Signature | [`NLP_REPL`](../sig/NLP_REPL.md) |
 | Status | required |
-| Members | 8 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/nlp/nlp\_repl.sml](../../../../lib/nlp/nlp_repl.sml) |
 
@@ -17,8 +17,8 @@ structure NlpRepl :> NLP_REPL
 ```
 
 Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter)
-hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t), [`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus
-Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report).
+hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters
+for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report).
 
 ## Members
 
@@ -26,13 +26,17 @@ What each means is on [`NLP_REPL`](../sig/NLP_REPL.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/NLP_REPL.md#type-print_options) | `{ascii : bool, maxTokens : int, showSpans : bool}` |
 | val | [`ascii`](../sig/NLP_REPL.md#val-ascii) | `bool ref` |
+| val | [`defaultOptions`](../sig/NLP_REPL.md#val-defaultoptions) | `print_options` |
+| val | [`getPrintOptions`](../sig/NLP_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`installPrinters`](../sig/NLP_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`maxTokens`](../sig/NLP_REPL.md#val-maxtokens) | `int ref` |
 | val | [`prettyDoc`](../sig/NLP_REPL.md#val-prettydoc) | `NlpDoc.t -> unit Pretty.doc` |
-| val | [`prettyEncoding`](../sig/NLP_REPL.md#val-prettyencoding) | `Tokenizer.encoding -> unit Pretty.doc` |
 | val | [`prettyEval`](../sig/NLP_REPL.md#val-prettyeval) | `{accuracy : real, confusion : int vector vector, kappa : real, labels : string vector, macroF1 : real, microF1 : real, perClass : {f1 : real, label : string, precision : real, recall : real, support : int} list, weightedF1 : real} -> unit Pretty.doc` |
 | val | [`prettyParseTree`](../sig/NLP_REPL.md#val-prettyparsetree) | `NlpParse.tree -> unit Pretty.doc` |
+| val | [`replOptions`](../sig/NLP_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/NLP_REPL.md#val-setprintoptions) | `print_options -> unit` |
 | val | [`showSpans`](../sig/NLP_REPL.md#val-showspans) | `bool ref` |
 
 ---

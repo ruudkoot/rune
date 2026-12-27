@@ -1,6 +1,6 @@
 # signature BLAS
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BLAS**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BLAS**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64`, and 
 
 Provides batched 3D+ [`matmul`](#val-matmul)/[`bmm`](#val-bmm), in-place `*Into` entry points, `F16`/`BF16` mixed-precision `F64` accumulation with single-step RNE rounding, and pluggable `BLAS_BACKEND` hooks for future native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).
 
-External equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
+**Equivalents** Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
 `cgemm`, `dtrsm`, `dsyrk`, ...), NumPy [`matmul`](#val-matmul)/[`dot`](#val-dot), Julia LinearAlgebra.BLAS.
 
 ## Contents

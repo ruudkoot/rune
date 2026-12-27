@@ -44,7 +44,7 @@ struct
       val () = need (not (List.null colls), "Expected repeated bigram 'natural language' in collocations")
     in
       print ("  Stats & IR: vocab=" ^ Int.toString (NlpStats.vocabSize (NlpStats.tfidfVocab tfidfModel))
-             ^ ", tfidfRows=" ^ Int.toString (#numRows tfidfMat)
+             ^ ", tfidfRows=" ^ Int.toString (#rows tfidfMat)
              ^ ", topBM25=doc" ^ Int.toString (#1 (List.hd topBm25))
              ^ " (" ^ fmt2 (#2 (List.hd topBm25)) ^ ")"
              ^ ", PMI=" ^ fmt2 pmi ^ "\n")

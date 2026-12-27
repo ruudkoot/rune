@@ -201,9 +201,13 @@ end
 library rational lib/rational
   form header
   export signature RATIONAL
+  export signature RATIONAL_REPL
   export structure Rational
+  export structure RationalRepl
   unit rational:rational_sig.sml lib/rational/rational_sig.sml ascii demand
   unit rational:rational.sml lib/rational/rational.sml ascii demand
+  unit rational:rational_repl_sig.sml lib/rational/rational_repl_sig.sml ascii demand
+  unit rational:rational_repl.sml lib/rational/rational_repl.sml ascii demand
 end
 library bdd lib/bdd
   form header
@@ -762,7 +766,7 @@ provenance
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
-  input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
+  input lib/rational/library.build fc5f324d27b55f395457e94f2eb72a68e5fdabfba5d9da03ccfef5fbba08fdc8
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
   input lib/simplex/library.build 60e0207abed63d10623f317db4dd1dde52ed7fba0a7e0ae924fa8b080fff48eb
   input lib/fd/library.build ab2d71d89b2490fefe036e0ba4a8f42f3e67f610a7cc34f561f01de75370b510

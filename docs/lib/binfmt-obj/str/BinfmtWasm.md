@@ -1,6 +1,6 @@
 # structure BinfmtWasm
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **BinfmtWasm**
+[Object Formats, Static Linker, and Binary Inspection](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **BinfmtWasm**
 
 |  |  |
 | --- | --- |

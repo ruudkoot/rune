@@ -1,6 +1,6 @@
 # signature ML_GBDT
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_GBDT**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_GBDT**
 
 |  |  |
 | --- | --- |
@@ -26,7 +26,7 @@ Histogram and exact gradient-boosted decision trees (`HistGbdtClassifier`,
 depth-wise and leaf-wise growth, native `NaN` and categorical splits,
 monotonic and interaction constraints, and LambdaMART ranking.
 
-External equivalents: `XGBoost`, `LightGBM`, scikit-learn
+**Equivalents** `XGBoost`, `LightGBM`, scikit-learn
 `HistGradientBoostingClassifier` / `HistGradientBoostingRegressor`.
 
 ## Contents

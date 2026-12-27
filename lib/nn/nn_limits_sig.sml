@@ -1,10 +1,10 @@
 (* Pre-allocation resource limits and tensor size validation for `lib/nn`
    and downstream ONNX, GGUF, tokenizer, and LLM runtimes.
 
-   External equivalents: TensorError.limits, ONNX Runtime / llama.cpp
+   Equivalents: `TensorLimits`, ONNX Runtime / `llama.cpp`
    deserialization bounds.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_LIMITS =
 sig
   (* Resource bounds enforced before decoding graphs, weights, or vocabularies. *)
@@ -24,11 +24,28 @@ sig
     maxKvSeqLen : int            (* Maximum KV-cache sequence length. *)
   }
 
+  (* Canonical D12 alias for `limits`. *)
+  type t = limits
+
   (* Default resource bounds permitting large models while blocking bomb payloads. *)
   val defaultLimits : limits
 
+  (* Canonical D12 alias for `defaultLimits`. *)
+  val default : t
+
   (* Conservative resource bounds suitable for untrusted inputs and capped heaps. *)
   val strictLimits : limits
+
+  (* Canonical D12 alias for `strictLimits`. *)
+  val strict : t
+
+  (* Generous positive resource bounds for trusted large-scale neural-network workloads. *)
+  val unlimited : t
+
+  (* `validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).
+
+     Raises: `NnError.Error` with `InvalidArgument` if any cap is `<= 0`. *)
+  val validate : t -> unit
 
   (* `toTensorLimits lim` converts `lim` into a `TensorError.limits` record. *)
   val toTensorLimits : limits -> TensorError.limits

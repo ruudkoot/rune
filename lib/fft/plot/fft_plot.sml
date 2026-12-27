@@ -201,28 +201,14 @@ struct
   fun layoutText (book : FontBook.t, pt : PlotTheme.t, sizePt : real,
                   maxWidthPt : real option, align : FontLayout.align, text : string)
       : FontLayout.paragraph =
-    let
-      val sz = Real.max (4.0, Real.min (96.0, sizePt))
-      val opts : FontLayout.paragraph_options = {
-        book = book,
-        typeface = #typeface (#base pt),
-        sizePt = sz,
-        maxWidthPt = maxWidthPt,
-        lineHeightFactor = 1.16,
-        baseDir = FontBidi.DirLtr,
-        wrap =
-          case maxWidthPt of
-            SOME _ => FontLayout.KnuthPlassOptimal
-          | NONE => FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      }
-    in
-      FontLayout.layoutMixedMath opts text
-      handle _ =>
-        (FontLayout.layoutParagraph opts text
-         handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8})
-    end
+    VizText.layoutText {
+      book = book,
+      theme = #base pt,
+      sizePt = sizePt,
+      maxWidthPt = maxWidthPt,
+      align = align,
+      tabularNums = true
+    } text
 
   fun textNode (origin : G2.point, para : FontLayout.paragraph, col : Color.t) : Draw.node =
     Draw.Paragraph {origin = origin, paragraph = para, paint = Draw.Solid col}
@@ -1361,12 +1347,4 @@ struct
         coiOpt = NONE
       }
     end
-
-  (* ---- Rendering Convenience ---- *)
-
-  fun toDraw (book : FontBook.t) (fig : Plot.figure) : Draw.scene =
-    Plot.toDraw book fig
-
-  fun toImage (book : FontBook.t, cfg : {dpi : real}) (fig : Plot.figure) : Image.t =
-    Plot.toImage (book, cfg) fig
 end

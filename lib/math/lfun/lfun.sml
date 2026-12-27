@@ -738,7 +738,7 @@ struct
       val dl = GChar.dualLog 128 (gc, chi)
       val lenDl = Vector.length dl
       val normSBall = Vector.sub (dl, lenDl - 1)
-      val normSRat = PolyFactor.bestAppr (normSBall, IntInf.fromInt 1000000)
+      val normSRat = BallAnalysis.bestAppr (normSBall, IntInf.fromInt 1000000)
       val twoS = Rational.* (Rational.fromInt (~2), normSRat)
       val () =
         if Rational.isInt twoS then ()
@@ -2486,7 +2486,7 @@ struct
             val a6F = FiniteField.ofInt (ff, IntInf.* (IntInf.fromInt (~54), c6Use))
             val eFf = Ell.initFf (ff, {a1 = FiniteField.zero ff, a2 = FiniteField.zero ff,
                                         a3 = FiniteField.zero ff, a4 = a4F, a6 = a6F})
-            val apTwist = Ell.traceFf (MathData.defaultConfig, eFf)
+            val apTwist = Ell.traceFf (NONE, eFf)
           in
             symPowAbelian (p, apTwist, m, oOrder)
           end
@@ -3202,7 +3202,7 @@ struct
                                 else
                                   let
                                     val cRats = List.tabulate (dimB, fn i =>
-                                      PolyFactor.bestAppr (RealBall.add 96 (ComplexBall.re (Vector.sub (cVec, i)), RealBall.zero),
+                                      BallAnalysis.bestAppr (RealBall.add 96 (ComplexBall.re (Vector.sub (cVec, i)), RealBall.zero),
                                                            IntInf.fromInt 100000))
                                     val candF = ModForm.linear (bForms, cRats)
                                     val candCs = ModForm.coefs (candF, checkN, NONE)

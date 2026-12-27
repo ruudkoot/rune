@@ -2,7 +2,7 @@
    fixed-step HMC, Haario-Saksman-Tamminen Adaptive MH, block/Metropolis-within-
    Gibbs, Neal Slice, Goodman-Weare Ensemble (`emcee`), and Tempered SMC.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature MCMC =
 sig
   (* Mass matrix adaptation structure for Hamiltonian Monte Carlo samplers. *)

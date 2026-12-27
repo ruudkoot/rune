@@ -2,7 +2,7 @@
    (`Truncated`, `Censored`, `Mixture`), information theory and MLE/MoM fitting,
    multivariate distributions, and parametric copulas.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_DIST =
 sig
   (* Extended continuous and discrete univariate probability distribution families. *)

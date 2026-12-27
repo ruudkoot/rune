@@ -4,7 +4,7 @@
    Borel-Laplace transform (`serlaplace`), Taylor expansion, `exp`/`log`/`sqrt`,
    and algebraic/differential dependence detection (`seralgdep`/`serdiffdep`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `Ser`, `O`, `serprec`, `serchop`, `serreverse`,
    `serconvol`, `serlaplace`, `seralgdep`, `serdiffdep`, `taylor`, `truncate`;

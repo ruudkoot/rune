@@ -15,8 +15,10 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`VizFigure`](str/VizFigure.md) | :> | [`VIZ_FIGURE`](sig/VIZ_FIGURE.md) |  |  | [lib/viz/viz\_figure.sml](../../../lib/viz/viz_figure.sml) |
+| [`VizLabel`](str/VizLabel.md) | :> | [`VIZ_LABEL`](sig/VIZ_LABEL.md) |  |  | [lib/viz/viz\_label.sml](../../../lib/viz/viz_label.sml) |
 | [`VizLegend`](str/VizLegend.md) | :> | [`VIZ_LEGEND`](sig/VIZ_LEGEND.md) |  |  | [lib/viz/viz\_legend.sml](../../../lib/viz/viz_legend.sml) |
 | [`VizScale`](str/VizScale.md) | :> | [`VIZ_SCALE`](sig/VIZ_SCALE.md) |  |  | [lib/viz/viz\_scale.sml](../../../lib/viz/viz_scale.sml) |
+| [`VizText`](str/VizText.md) | :> | [`VIZ_TEXT`](sig/VIZ_TEXT.md) |  |  | [lib/viz/viz\_text.sml](../../../lib/viz/viz_text.sml) |
 | [`VizTheme`](str/VizTheme.md) | :> | [`VIZ_THEME`](sig/VIZ_THEME.md) |  |  | [lib/viz/viz\_theme.sml](../../../lib/viz/viz_theme.sml) |
 
 ---

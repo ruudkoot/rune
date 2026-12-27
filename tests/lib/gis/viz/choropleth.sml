@@ -165,11 +165,20 @@ struct
       val img2 = GM.toImage {widthPx = 220, heightPx = 115} mSeq
       val legSeq = valOf (findTagged "legend" (#root (GM.toDraw mSeq)))
       val legDiv = valOf (findTagged "legend" (#root (GM.toDraw mDiv)))
+      val cmBot = GM.compile (GM.withLegend GM.LegendOutsideBottom (GM.withLegendEntries [
+        {label = "Region A", color = Color.black, dash = [], isPatch = true, marker = VizLegend.MarkerNone, tagId = 1}
+      ] (GM.withSize (420.0, 260.0) GM.empty)))
+      val legBot = valOf (findTagged "legend" (#root (GM.scene cmBot)))
+      val legBotOk =
+        case Draw.bounds legBot of
+          G2.Box lb => #minY lb > #maxY (GM.viewport cmBot)
+        | G2.EmptyBox => false
     in
       check ("Sequential and Diverging choropleths build colorbar legends",
         (case (Draw.bounds legSeq, Draw.bounds legDiv) of
            (G2.Box _, G2.Box _) => true
          | _ => false));
+      check ("LegendOutsideBottom reserves bottom margin and renders below map viewport", legBotOk);
       check ("Categorical choropleth renders cleanly",
         case Draw.bounds (#root (GM.toDraw mCat)) of G2.Box _ => true | G2.EmptyBox => false);
       check ("toImage produces deterministic exact-size RGBA8 image",

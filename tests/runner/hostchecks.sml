@@ -88,7 +88,7 @@ struct
       val () = check ("matching failure uses deviation", null (LibHosts.unused ls "mlton" ["random.kat"]))
       val () = check ("stale strict deviation", length (LibHosts.unused ls "mlton" []) = 1)
       val () = check ("another host's deviation", null (LibHosts.unused ls "smlnj32" []))
-      val () = check ("library inventory", length LibHosts.tests = 121)
+      val () = check ("library inventory", length LibHosts.tests = 57)
       val () = check ("C frontend host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "language.c.frontend" andalso #libraries t = ["unit", "collections", "binary", "io", "unicode", "language/c"]
         andalso #source t = "tests/lib/language/c/frontend.sml") LibHosts.tests)
@@ -99,9 +99,9 @@ struct
         #label t = "ffi.model.policy"
         andalso #libraries t = "unit" :: Hosts.ffiModel
         andalso #source t = "tests/lib/ffi/model/policy.sml") LibHosts.tests)
-      val () = check ("C preprocessor host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.cpp.cpp" andalso #libraries t = ["unit", "collections", "binary", "io", "unicode", "language/c", "language/cpp"]
-        andalso #source t = "tests/lib/language/cpp/cpp.sml") LibHosts.tests)
+      val () = check ("native host coverage", List.exists (fn t : LibHosts.test =>
+        #label t = "native.image" andalso #libraries t = ["unit", "binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"]
+        andalso #source t = "tests/lib/native/image.sml") LibHosts.tests)
       (* The hosts have no library.build: a host's source list names each
          library after those its library.build requires or is written on.
          lib/json came to require collections, unicode, pretty and regex,

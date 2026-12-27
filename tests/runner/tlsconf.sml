@@ -22,16 +22,13 @@ struct
   fun readText p = FileIo.readText p handle _ => ""
 
   fun runShellCapture cmd =
-    ConfHarness.withTempDir "tlsconf_sh" (fn dir =>
-      let
-        val outF = dir ^ "/out.txt"
-        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
-        val out = readText outF
-      in (OS.Process.isSuccess status, out) end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout)
+    end
 
-  fun whichTool name =
-    let val (ok, out) = runShellCapture ("command -v " ^ shQuote name)
-    in if ok andalso trim out <> "" then SOME (trim out) else NONE end
+  val whichTool = ConfHarness.whichTool
 
   fun spawnSh (cmd : string, stdinPath : string option, outPath : string) : Subprocess.pid =
     let

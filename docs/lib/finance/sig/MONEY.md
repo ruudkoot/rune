@@ -1,12 +1,12 @@
 # signature MONEY
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MONEY**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **MONEY**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 62 of 62 entries documented |
+| Documentation | 61 of 61 entries documented |
 | Tests | not listed |
 | Source | [lib/finance/money\_sig.sml](../../../../lib/finance/money_sig.sml) |
 
@@ -25,12 +25,13 @@ Currency-safe ISO 4217 monetary amounts, multi-currency cash bags, typed
 market dependency identifiers, structured risk-factor pillar keys, and
 ISDA SIMM / Basel III FRTB risk-class taxonomy.
 
+**Equivalents** QuantLib [`Money`](../str/Money.md) / `Currency`; OpenGamma Strata `CurrencyAmount` / `MultiCurrencyAmount`.
+
 ## Interface
 
 <pre>
 signature MONEY =
 sig
-  exception <a href="#exn-financeerror">FinanceError</a> of string
   eqtype <a href="#type-currency">currency</a>
   type <a href="#type-amount">amount</a> = {<a href="#fld-amount.currency">currency</a> : currency, <a href="#fld-amount.amount">amount</a> : real}
   type <a href="#type-bag">bag</a>
@@ -113,14 +114,6 @@ sig
   val <a href="#val-riskfactortostring">riskFactorToString</a> : risk_factor_key -&gt; string
 end
 </pre>
-
-### <a name="exn-financeerror"></a>`FinanceError`
-
-```sml
-exception FinanceError of string
-```
-
-Unified domain, calibration, pricing, currency-mismatch, and DoS-guard exception.
 
 ### <a name="type-currency"></a>`currency`
 
@@ -387,7 +380,7 @@ val currencyFromCode : string -> currency
 
 `currencyFromCode code` looks up a built-in uppercase 3-letter ISO 4217 currency code.
 
-**Raises** [`FinanceError`](#exn-financeerror) if `code` is not a recognized built-in currency code.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `code` is not a recognized built-in currency code.
 
 **Example** `currencyFromCode "USD" = usd`
 
@@ -399,7 +392,7 @@ val customCurrency : {code : string, minorUnits : int, spotLagDays : int} -> cur
 
 `customCurrency spec` constructs a custom 3-letter uppercase ISO currency with validated [`minorUnits`](#val-minorunits) (`0..6`) and [`spotLagDays`](#val-spotlagdays) (`0..5`).
 
-**Raises** [`FinanceError`](#exn-financeerror) if `code` is not 3 ASCII uppercase letters or counts are out of range.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `code` is not 3 ASCII uppercase letters or counts are out of range.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -449,7 +442,7 @@ val money : currency * real -> amount
 
 `money (c, x)` constructs a finite currency-tagged [`amount`](#type-amount).
 
-**Raises** [`FinanceError`](#exn-financeerror) if `x` is NaN or infinite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `x` is NaN or infinite.
 
 ### <a name="val-zero"></a>`zero`
 
@@ -467,7 +460,7 @@ val add : amount * amount -> amount
 
 `add (a, b)` adds two same-currency monetary amounts.
 
-**Raises** [`FinanceError`](#exn-financeerror) if `#currency a <> #currency b` or the sum is non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#currency a <> #currency b` or the sum is non-finite.
 
 **Example** `Real.abs (#amount (add (money (usd, 10.0), money (usd, 2.5))) - 12.5) < 1.0e~12`
 
@@ -479,7 +472,7 @@ val sub : amount * amount -> amount
 
 `sub (a, b)` subtracts `b` from `a` in the same currency.
 
-**Raises** [`FinanceError`](#exn-financeerror) if `#currency a <> #currency b` or the difference is non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#currency a <> #currency b` or the difference is non-finite.
 
 ### <a name="val-neg"></a>`neg`
 
@@ -497,7 +490,7 @@ val scale : real * amount -> amount
 
 `scale (k, a)` multiplies the amount of `a` by finite scalar `k`.
 
-**Raises** [`FinanceError`](#exn-financeerror) if `k` or the product is non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `k` or the product is non-finite.
 
 ### <a name="val-roundminor"></a>`roundMinor`
 
@@ -515,7 +508,7 @@ val convert : (currency * currency -> real) -> currency -> amount -> amount
 
 `convert fxRate target a` converts `a` into `target` currency using `fxRate (source, target)` (quote-per-base multiplier).
 
-**Raises** [`FinanceError`](#exn-financeerror) if the FX rate is non-positive or non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if the FX rate is non-positive or non-finite.
 
 ### <a name="val-formatamount"></a>`formatAmount`
 
@@ -597,7 +590,7 @@ val scaleBag : real * bag -> bag
 
 `scaleBag (k, b)` multiplies every balance in `b` by finite scalar `k`.
 
-**Raises** [`FinanceError`](#exn-financeerror) if `k` is non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `k` is non-finite.
 
 ### <a name="val-valuein"></a>`valueIn`
 

@@ -27,7 +27,7 @@ What each means is on [`GEO_GML`](../sig/GEO_GML.md); the types are this structu
 | --- | --- | --- |
 | datatype | [`axis_order_mode`](../sig/GEO_GML.md#type-axis_order_mode) | `AuthorityOrder` &#124; `ForceLonLat` |
 | type | [`feature_collection`](../sig/GEO_GML.md#type-feature_collection) | `{bounds : {maxX : real, maxY : real, minX : real, minY : real} option, features : {geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, id : string option, props : (string * string) list} list, id : string option, srid : int option}` |
-| type | [`parse_options`](../sig/GEO_GML.md#type-parse_options) | `{arcSegments : int, arcTolerance : real option, axisOrder : axis_order_mode, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
+| type | [`parse_options`](../sig/GEO_GML.md#type-parse_options) | `{arcSegments : int, arcTolerance : real option, axisOrder : axis_order_mode, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
 | datatype | [`srs_format`](../sig/GEO_GML.md#type-srs_format) | `UrnOgc` &#124; `HttpOgc` &#124; `ShortEpsg` |
 | type | [`srs_info`](../sig/GEO_GML.md#type-srs_info) | `{crs : Crs.t option, srid : int option, swapAxes : bool}` |
 | type | [`write_options`](../sig/GEO_GML.md#type-write_options) | `{axisOrder : axis_order_mode, emitBoundedBy : bool, idPrefix : string, pretty : bool, srsFormat : srs_format, writeXmlDecl : bool}` |

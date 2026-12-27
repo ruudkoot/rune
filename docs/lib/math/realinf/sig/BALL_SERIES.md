@@ -1,6 +1,6 @@
 # signature BALL_SERIES
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BALL_SERIES**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **BALL_SERIES**
 
 |  |  |
 | --- | --- |
@@ -23,6 +23,8 @@ structure BallSeries :> BALL_SERIES
 
 Truncated power series (automatic differentiation jets) and dense polynomials
 over [`RealBall.t`](../sig/REAL_BALL.md#type-t) and [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t).
+
+**Equivalents** FLINT `arb_poly_t`, `acb_poly_t`.
 
 ## Contents
 
@@ -169,6 +171,8 @@ val realCoeff : real_series * int -> RealBall.t
 ```
 
 `realCoeff (s, k)` returns coefficient `a_k`, or [`RealBall.zero`](../sig/REAL_BALL.md#val-zero) if `k >= realLength s`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `k < 0`.
 
 ### <a name="val-realtruncate"></a>`realTruncate`
 

@@ -857,6 +857,10 @@ struct
     in
       Expect.that (tag ^ "-transpose-invol",
         ctxEqMat rctx (MatCtx.transpose (MatCtx.transpose matInv), matInv));
+      Expect.that (tag ^ "-add-subMat",
+        ctxEqMat rctx (MatCtx.subMat rctx (MatCtx.add rctx (matInv, matFrob1), matFrob1), matInv));
+      Expect.that (tag ^ "-subMat-self-zero",
+        ctxIsZeroMat rctx (MatCtx.subMat rctx (matInv, matInv)));
       Expect.that (tag ^ "-det-inv", #equal rctx (MatCtx.det fctx matInv, one));
       Expect.eq Int.toString (tag ^ "-rank-inv", 3, fn () => MatCtx.rank fctx matInv);
       (case MatCtx.invOpt fctx matInv of
@@ -1107,6 +1111,8 @@ struct
 
       expectDomainOrDim ("err-matctx-q-det-rect",
         fn () => MatCtx.det qctx (RatMat.toRows rr23));
+      expectMathError ("err-matctx-subMat-dim", MathError.DimensionMismatch,
+        fn () => MatCtx.subMat (#ring qctx) (RatMat.toRows rsq, RatMat.toRows rr23));
       expectMathError ("err-matctx-detMod-d0", MathError.Domain,
         fn () => MatCtx.detMod (sq, z 0));
       expectMathError ("err-matctx-invMod-d0", MathError.Domain,

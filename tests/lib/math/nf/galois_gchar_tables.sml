@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/nt math/poly math/linalg math/realinf math/nf *)
+(* libraries: test/unit rational random math/algebra math/data math/nt math/poly math/linalg math/realinf math/nf *)
 (* M20 black-box acceptance tests for lib/math/nf Part 6: Galois, GChar, NfTables. *)
 
 structure GaloisGCharTablesTest =
@@ -116,8 +116,7 @@ struct
       go ps
     end
 
-  val fallbackCfg : MathData.config =
-    {dataDir = SOME "/nonexistent_pari_data_dir", budget = MathBudget.default}
+  val fallbackHook : Galois.gal_hook option = NONE
 
   val usrShareCfg : MathData.config =
     {dataDir = SOME "/usr/share/pari", budget = MathBudget.default}
@@ -492,9 +491,9 @@ struct
       ]
 
       (* Built-in galpol tests + regression check across all builtinGalpols *)
-      val nameS3 = Galois.getName (fallbackCfg, 6, 1)
-      val grpQ8 = Galois.getGroup (fallbackCfg, 8, 4)
-      val polA4 = Galois.getPol (fallbackCfg, 12, 3, NONE)
+      val nameS3 = Galois.getName (fallbackHook, 6, 1)
+      val grpQ8 = Galois.getGroup (fallbackHook, 8, 4)
+      val polA4 = Galois.getPol (fallbackHook, 12, 3, NONE)
       val gA4Deg12Init = Galois.init (polA4, NONE)
       val builtinPairs = [
         (1, 1), (2, 1), (3, 1), (4, 1), (4, 2), (5, 1),
@@ -504,10 +503,10 @@ struct
       val builtinOk =
         List.all (fn (ord, idx) =>
           let
-            val nm = Galois.getName (fallbackCfg, ord, idx)
-            val gs = Galois.getGroup (fallbackCfg, ord, idx)
-            val pReal = Galois.getPol (fallbackCfg, ord, idx, NONE)
-            val pCpx = Galois.getPol (fallbackCfg, ord, idx, SOME 2)
+            val nm = Galois.getName (fallbackHook, ord, idx)
+            val gs = Galois.getGroup (fallbackHook, ord, idx)
+            val pReal = Galois.getPol (fallbackHook, ord, idx, NONE)
+            val pCpx = Galois.getPol (fallbackHook, ord, idx, SOME 2)
             val irrOk =
               if ord = 1 then IntPoly.degree pReal = 1 andalso IntPoly.degree pCpx = 1
               else PolyFactor.isIrreducibleInt pReal andalso PolyFactor.isIrreducibleInt pCpx
@@ -541,6 +540,7 @@ struct
           val () = writeTxt (grpF, "[[Vecsmall([2, 3, 4, 5, 1])], Vecsmall([5])]\n")
           val () = writeTxt (realF, "Pol([1, 1, -4, -3, 3, 1])\n")
           val tmpCfg : MathData.config = {dataDir = SOME root, budget = MathBudget.default}
+          val tmpHook = SOME (MathTables.galHook tmpCfg)
           fun cleanup () =
             (OS.FileSys.remove nameF handle OS.SysErr _ => ();
              OS.FileSys.remove grpF handle OS.SysErr _ => ();
@@ -551,11 +551,11 @@ struct
              OS.FileSys.rmDir root handle OS.SysErr _ => ())
         in
           (Expect.eq (fn s => s) ("tmp galpol getName", "C5_fixture",
-             fn () => Galois.getName (tmpCfg, 5, 1));
+             fn () => Galois.getName (tmpHook, 5, 1));
            Expect.eq Int.toString ("tmp galpol getGroup len", 1,
-             fn () => List.length (Galois.getGroup (tmpCfg, 5, 1)));
+             fn () => List.length (Galois.getGroup (tmpHook, 5, 1)));
            Expect.eq Int.toString ("tmp galpol getPol deg", 5,
-             fn () => IntPoly.degree (Galois.getPol (tmpCfg, 5, 1, NONE)));
+             fn () => IntPoly.degree (Galois.getPol (tmpHook, 5, 1, NONE)));
            cleanup ())
           handle ex => (cleanup (); raise ex)
         end
@@ -583,7 +583,7 @@ struct
       checkCharTable ("charTable-A4", gA4);
 
       List.app (fn (lbl, poly, expOrd, expSign) =>
-        let val gid = Galois.polGalois (fallbackCfg, poly) in
+        let val gid = Galois.polGalois (fallbackHook, poly) in
           Expect.eq Int.toString ("polGalois " ^ lbl ^ " order", expOrd, fn () => #order gid);
           Expect.eq Int.toString ("polGalois " ^ lbl ^ " sign", expSign, fn () => #sign gid)
         end) deg1to7Cases;
@@ -591,6 +591,7 @@ struct
       (* Degrees 8..11 via external galdata when available *)
       if MathData.hasPackage (usrShareCfg, MathData.GalData) then
         let
+          val usrGalHook = SOME (MathTables.galHook usrShareCfg)
           val deg8to11Cases = [
             ("deg8-x8m2", intPolyDesc [1, 0, 0, 0, 0, 0, 0, 0, ~2], 16, ~1, 8),
             ("deg9-x9m2", intPolyDesc [1, 0, 0, 0, 0, 0, 0, 0, 0, ~2], 54, 1, 10),
@@ -600,7 +601,7 @@ struct
           ]
         in
           List.app (fn (lbl, poly, expOrd, expSign, expIdx) =>
-            let val gid = Galois.polGalois (usrShareCfg, poly) in
+            let val gid = Galois.polGalois (usrGalHook, poly) in
               Expect.eq Int.toString ("polGalois(galdata) " ^ lbl ^ " order", expOrd, fn () => #order gid);
               Expect.eq Int.toString ("polGalois(galdata) " ^ lbl ^ " sign", expSign, fn () => #sign gid);
               Expect.eq Int.toString ("polGalois(galdata) " ^ lbl ^ " index", expIdx, fn () => #index gid)
@@ -626,18 +627,18 @@ struct
       Expect.eq Int.toString ("nfResolvent(S4) cubic deg", 3, fn () => IntPoly.degree resS4);
       Expect.that ("nfResolvent(S4) cubic irreducible", PolyFactor.isIrreducibleInt resS4);
       Expect.eq Int.toString ("nfResolvent(S4) cubic Galois order = 6", 6,
-        fn () => #order (Galois.polGalois (fallbackCfg, resS4)));
+        fn () => #order (Galois.polGalois (fallbackHook, resS4)));
       Expect.eq Int.toString ("nfResolvent(S4, spec=3) Ferrari cubic deg", 3,
         fn () => IntPoly.degree resS4Ferrari);
       Expect.eq Int.toString ("nfResolvent(S4, spec=3) Ferrari cubic Galois order = 6", 6,
-        fn () => #order (Galois.polGalois (fallbackCfg, resS4Ferrari)));
+        fn () => #order (Galois.polGalois (fallbackHook, resS4Ferrari)));
 
       Expect.eq Int.toString ("subcyclo(15, idx 2) deg", 2, fn () => IntPoly.degree polSub15);
       Expect.that ("subcyclo(15, idx 2) irreducible", PolyFactor.isIrreducibleInt polSub15);
       Expect.eq Int.toString ("subcyclo(13, idx 4) deg", 4, fn () => IntPoly.degree polSub13);
       Expect.that ("subcyclo(13, idx 4) irreducible", PolyFactor.isIrreducibleInt polSub13);
       Expect.eq Int.toString ("subcyclo(13, idx 4) Galois order = 4", 4,
-        fn () => #order (Galois.polGalois (fallbackCfg, polSub13)))
+        fn () => #order (Galois.polGalois (fallbackHook, polSub13)))
     end
 
   (* ======================================================================== *)
@@ -881,30 +882,30 @@ struct
 
   fun testNfTables () =
     let
-      fun qList (cfg, grp, dMin, dMax, onlyReal) =
+      fun qList (hookOpt, grp, dMin, dMax, onlyReal) =
         NfTables.nfList {
           groupName = grp,
           discMin = z dMin,
           discMax = z dMax,
           onlyReal = onlyReal,
-          dataCfg = cfg
+          dataHook = hookOpt
         }
 
-      val c3List = qList (fallbackCfg, "C3", 1, 1000, NONE)
-      val s3All = qList (fallbackCfg, "S3", 1, 60, NONE)
-      val s3Real = qList (fallbackCfg, "S3", 140, 155, SOME true)
-      val s3Imag = qList (fallbackCfg, "S3", 1, 60, SOME false)
-      val d4Small = qList (fallbackCfg, "D4", 115, 120, NONE)
+      val c3List = qList (NONE, "C3", 1, 1000, NONE)
+      val s3All = qList (NONE, "S3", 1, 60, NONE)
+      val s3Real = qList (NONE, "S3", 140, 155, SOME true)
+      val s3Imag = qList (NONE, "S3", 1, 60, SOME false)
+      val d4Small = qList (NONE, "D4", 115, 120, NONE)
       val d4Sign =
         case d4Small of
           p :: _ => Nf.sign (Nf.init {poly = p, prec = 64, partialMaxOrder = true})
         | [] => (0, 0)
-      val a4All = qList (fallbackCfg, "A4", 1, 5000, NONE)
-      val a4Real = qList (fallbackCfg, "A4", 3136, 3136, SOME true)
-      val a4Imag = qList (fallbackCfg, "A4", 3136, 3136, SOME false)
-      val s4All = qList (fallbackCfg, "S4", 1, 500, NONE)
-      val s4Real = qList (fallbackCfg, "S4", 229, 229, SOME true)
-      val s4Imag = qList (fallbackCfg, "S4", 229, 229, SOME false)
+      val a4All = qList (NONE, "A4", 1, 5000, NONE)
+      val a4Real = qList (NONE, "A4", 3136, 3136, SOME true)
+      val a4Imag = qList (NONE, "A4", 3136, 3136, SOME false)
+      val s4All = qList (NONE, "S4", 1, 500, NONE)
+      val s4Real = qList (NONE, "S4", 229, 229, SOME true)
+      val s4Imag = qList (NONE, "S4", 229, 229, SOME false)
 
       (* Temp nflistdata + nftables fixture test for A5 (5/4/0/0) and M11 *)
       fun testTempNfData () =
@@ -935,10 +936,11 @@ struct
           val () = writeTxt (a5Table, "[[16, 20, 0, 0, 0, 1], 207360000]\n")
           val () = writeTxt (m11Table, "[[-1, 0, 1, 0, -2, 0, 1, 0, 0, 0, 0, 1], 1000000]\n")
           val tmpCfg : MathData.config = {dataDir = SOME root, budget = MathBudget.default}
-          val a5ResAll = qList (tmpCfg, "A5", 1, 300000000, NONE)
-          val a5ResReal = qList (tmpCfg, "A5", 1, 300000000, SOME true)
-          val a5ResImag = qList (tmpCfg, "A5", 1, 300000000, SOME false)
-          val m11Res = qList (tmpCfg, "M11", 1, 2000000, NONE)
+          val tmpNfHook = SOME (MathTables.nfHook tmpCfg)
+          val a5ResAll = qList (tmpNfHook, "A5", 1, 300000000, NONE)
+          val a5ResReal = qList (tmpNfHook, "A5", 1, 300000000, SOME true)
+          val a5ResImag = qList (tmpNfHook, "A5", 1, 300000000, SOME false)
+          val m11Res = qList (tmpNfHook, "M11", 1, 2000000, NONE)
           fun cleanup () =
             (OS.FileSys.remove a5File handle OS.SysErr _ => ();
              OS.FileSys.remove a5Table handle OS.SysErr _ => ();
@@ -952,7 +954,7 @@ struct
         in
           (Expect.that ("tmp nflistdata/nftables A5 NONE non-empty", not (List.null a5ResAll));
            Expect.that ("tmp A5 result has polGalois A5 (order 60)",
-             List.all (fn p => #order (Galois.polGalois (fallbackCfg, p)) = 60) a5ResAll);
+             List.all (fn p => #order (Galois.polGalois (fallbackHook, p)) = 60) a5ResAll);
            Expect.that ("tmp A5 SOME false non-empty and disjoint from SOME true",
              not (List.null a5ResImag) andalso
              List.length a5ResReal + List.length a5ResImag = List.length a5ResAll);
@@ -964,7 +966,7 @@ struct
       (* Real nflistdata / nftables if installed *)
       val () =
         if MathData.hasPackage (usrShareCfg, MathData.NfListData) then
-          let val a5Ext = qList (usrShareCfg, "A5", 1, 3000000, NONE) in
+          let val a5Ext = qList (SOME (MathTables.nfHook usrShareCfg), "A5", 1, 3000000, NONE) in
             Expect.that ("usrShare nflistdata A5 all deg 5",
               List.all (fn p => IntPoly.degree p = 5) a5Ext)
           end
@@ -985,7 +987,7 @@ struct
       val iw23_2 = NfTables.subcycloIwasawa (z 2, z 23, sub23Quad)
       val iw31 = NfTables.subcycloIwasawa (z 3, z 31, sub31Quad)
       val iw47 = NfTables.subcycloIwasawa (z 5, z 47, sub47Quad)
-      val m11Small = qList (fallbackCfg, "M11", 1, 1000, NONE)
+      val m11Small = qList (NONE, "M11", 1, 1000, NONE)
 
       val pcl23_3 = NfTables.subcycloPClGp (z 3, z 23, sub23Quad)
       val pcl31_3 = NfTables.subcycloPClGp (z 3, z 31, sub31Quad)
@@ -997,7 +999,7 @@ struct
         List.all (fn p =>
           let
             val d = IntInf.abs (Nf.disc {poly = p, maxPrimeOpt = NONE})
-            val gid = Galois.polGalois (fallbackCfg, p)
+            val gid = Galois.polGalois (fallbackHook, p)
           in
             IntPoly.degree p = 3 andalso #order gid = 3 andalso
             IntInf.>= (d, z 1) andalso IntInf.<= (d, z 1000)
@@ -1093,15 +1095,15 @@ struct
       expectAnyMathError ("err-galois-splittingInit-degbound", [MathError.Domain, MathError.Budget],
         fn () => Galois.splittingInit (intPolyDesc [1, 0, 0, 1, 1], SOME 12));
       expectAnyMathError ("err-galois-polGalois-reducible", [MathError.NotIrreducible, MathError.Domain],
-        fn () => Galois.polGalois (fallbackCfg, redPol));
+        fn () => Galois.polGalois (fallbackHook, redPol));
       expectMathError ("err-galois-polGalois-deg8-missing", MathError.DataMissing,
-        fn () => Galois.polGalois (fallbackCfg, intPolyDesc [1, 0, 0, 0, 0, 0, 0, 0, ~2]));
+        fn () => Galois.polGalois (fallbackHook, intPolyDesc [1, 0, 0, 0, 0, 0, 0, 0, ~2]));
       expectMathError ("err-galois-getGroup-domain", MathError.Domain,
-        fn () => Galois.getGroup (fallbackCfg, 0, 1));
+        fn () => Galois.getGroup (fallbackHook, 0, 1));
       expectMathError ("err-galois-getName-missing", MathError.DataMissing,
-        fn () => Galois.getName (fallbackCfg, 99, 1));
+        fn () => Galois.getName (fallbackHook, 99, 1));
       expectMathError ("err-galois-getPol-missing", MathError.DataMissing,
-        fn () => Galois.getPol (fallbackCfg, 99, 1, NONE));
+        fn () => Galois.getPol (fallbackHook, 99, 1, NONE));
       expectMathError ("err-galois-export-fmt", MathError.Domain,
         fn () => Galois.export (gS3, "unknown_fmt"));
       expectAnyMathError ("err-galois-nfResolvent-deg1", [MathError.Domain],
@@ -1130,16 +1132,16 @@ struct
       (* NfTables errors & empty ranges *)
       expectAnyMathError ("err-nftables-nfList-unknown-group", [MathError.Domain, MathError.DataMissing, MathError.Unsupported],
         fn () => NfTables.nfList {groupName = "NO_SUCH_GROUP_Z99", discMin = z 1, discMax = z 100,
-                                  onlyReal = NONE, dataCfg = fallbackCfg});
+                                  onlyReal = NONE, dataHook = NONE});
       expectAnyMathError ("err-nftables-nfList-empty-group", [MathError.Domain, MathError.Unsupported],
         fn () => NfTables.nfList {groupName = "", discMin = z 1, discMax = z 100,
-                                  onlyReal = NONE, dataCfg = fallbackCfg});
+                                  onlyReal = NONE, dataHook = NONE});
       Expect.eq Int.toString ("nfList 9T30 without data returns empty", 0,
         fn () => List.length (NfTables.nfList {groupName = "9T30", discMin = z 1, discMax = z 1000,
-                                              onlyReal = NONE, dataCfg = fallbackCfg}));
+                                              onlyReal = NONE, dataHook = NONE}));
       Expect.eq Int.toString ("nfList inverted disc range empty", 0,
         fn () => List.length (NfTables.nfList {groupName = "C3", discMin = z 500, discMax = z 100,
-                                              onlyReal = NONE, dataCfg = fallbackCfg}));
+                                              onlyReal = NONE, dataHook = NONE}));
       expectAnyMathError ("err-nftables-hminus-domain", [MathError.Domain],
         fn () => NfTables.subcycloHMinus (z 0, sub23Full));
       expectAnyMathError ("err-nftables-iwasawa-nonprime", [MathError.NotPrime, MathError.Domain],

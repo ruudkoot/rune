@@ -235,35 +235,49 @@ struct
 
   (* ---- Rational & GF(2) Polynomial Helpers ---- *)
 
-  fun ratI (n : int) : RatField.t =
-    RatField.fromInt (IntInf.fromInt n)
+  fun ratI (n : int) : MathAlg.RatField.t =
+    MathAlg.RatField.fromInt (IntInf.fromInt n)
 
-  fun ratQ (n : int, d : int) : RatField.t =
-    RatField.divF (ratI n, ratI d)
+  fun ratQ (n : int, d : int) : MathAlg.RatField.t =
+    MathAlg.RatField.divF (ratI n, ratI d)
 
-  fun mkMono (exps : int list) : int vector = Vector.fromList exps
+  fun mkMono (exps : int list) : MPoly.mono = Vector.fromList exps
 
   fun ratRing (vs : string list, ord : RatGroebner.mono_order) : RatGroebner.ring =
-    {vars = Vector.fromList vs, order = ord}
+    {spec = {vars = Vector.fromList vs}, order = ord}
+
+  fun ratVar (r : RatGroebner.ring, i : int) : RatGroebner.poly =
+    let val n = Vector.length (#vars (#spec r))
+    in RatGroebner.fromTerms (r, [(ratI 1, Vector.tabulate (n, fn k => if k = i then 1 else 0))]) end
+
+  fun gf2Var (r : Gf2Groebner.ring, i : int) : Gf2Groebner.poly =
+    let val n = Vector.length (#vars (#spec r))
+    in Gf2Groebner.fromTerms (r, [(MathAlg.Gf2Field.one, Vector.tabulate (n, fn k => if k = i then 1 else 0))]) end
+
+  fun eqRatPoly (a : RatGroebner.poly, b : RatGroebner.poly) : bool =
+    RatGroebner.toTerms a = RatGroebner.toTerms b
+
+  fun eqGf2Poly (a : Gf2Groebner.poly, b : Gf2Groebner.poly) : bool =
+    Gf2Groebner.toTerms a = Gf2Groebner.toTerms b
 
   fun ratBasisTotalTerms (basis : RatGroebner.poly list) : int =
     List.foldl (fn (p, acc) => acc + List.length (RatGroebner.toTerms p)) 0 basis
 
   fun runRatGb (r : RatGroebner.ring, gens : RatGroebner.poly list, label : string)
                : {basis : RatGroebner.poly list, sPolys : int, skipped : int, terms : int} =
-    case RatGroebner.groebnerBasis RatGroebner.defaultBudget (r, gens) of
-      RatGroebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
-        {basis = basis, sPolys = sPolysReduced, skipped = criteriaSkipped,
+    case RatGroebner.groebnerWith RatGroebner.defaultBudget (r, gens) of
+      RatGroebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
+        {basis = basis, sPolys = sPolysReduced, skipped = pairsSkipped,
          terms = ratBasisTotalTerms basis}
-    | RatGroebner.BasisBudgetExhausted {reason, ...} =>
+    | RatGroebner.BudgetExhausted {reason, ...} =>
         raise Fail ("RatGroebner budget exhausted on " ^ label ^ ": " ^ reason)
 
   fun runGf2Gb (r : Gf2Groebner.ring, gens : Gf2Groebner.poly list, label : string)
                : {basis : Gf2Groebner.poly list, sPolys : int, skipped : int} =
-    case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (r, gens) of
-      Gf2Groebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
-        {basis = basis, sPolys = sPolysReduced, skipped = criteriaSkipped}
-    | Gf2Groebner.BasisBudgetExhausted {reason, ...} =>
+    case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (r, gens) of
+      Gf2Groebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
+        {basis = basis, sPolys = sPolysReduced, skipped = pairsSkipped}
+    | Gf2Groebner.BudgetExhausted {reason, ...} =>
         raise Fail ("Gf2Groebner budget exhausted on " ^ label ^ ": " ^ reason)
 
   fun runExample (outOpt : string option) : unit =
@@ -513,12 +527,11 @@ struct
       (* Certified ideal membership: y^3 - z^2 in <y - x^2, z - x^3> *)
       val tcMemberPoly =
         RatGroebner.fromTerms (rTcGrev, [(ratI 1, mkMono [0, 3, 0]), (ratI (~1), mkMono [0, 0, 2])])
-      val () =
-        case RatGroebner.idealMembership RatGroebner.defaultBudget (rTcGrev, tcGrevG, tcMemberPoly) of
-          (true, SOME cert) =>
-            need (RatGroebner.verifyCofactorCert cert andalso RatGroebner.isZeroPoly (#remainder cert),
-                  "twisted cubic cofactor cert invalid")
-        | _ => raise Fail "y^3 - z^2 must be in twisted cubic ideal"
+      val tcCert = RatGroebner.divMod (tcMemberPoly, #basis gbTcGrev)
+      val () = need (RatGroebner.isMember (#basis gbTcGrev, tcMemberPoly)
+                     andalso RatGroebner.verifyCofactor tcCert
+                     andalso RatGroebner.isZero (#remainder tcCert),
+                     "twisted cubic cofactor cert invalid")
 
       (* 3b. Circle-hyperbola <x^2 + y^2 - 1, x*y - 1/2> in Lex, GrLex, GrevLex *)
       fun circleHyp (ord : RatGroebner.mono_order) =
@@ -583,19 +596,19 @@ struct
       (* 3e. Graph 3-Coloring over Q: K3 colorable vs K4 non-3-colorable with cofactor cert *)
       fun edgePoly (r : RatGroebner.ring, i : int, j : int) : RatGroebner.poly =
         let
-          val vi = RatGroebner.varPoly (r, i)
-          val vj = RatGroebner.varPoly (r, j)
+          val vi = ratVar (r, i)
+          val vj = ratVar (r, j)
         in
-          RatGroebner.addPoly
-            (RatGroebner.addPoly (RatGroebner.mulPoly (vi, vi), RatGroebner.mulPoly (vi, vj)),
-             RatGroebner.mulPoly (vj, vj))
+          RatGroebner.add
+            (RatGroebner.add (RatGroebner.mul (vi, vi), RatGroebner.mul (vi, vj)),
+             RatGroebner.mul (vj, vj))
         end
       fun vertexPoly (r : RatGroebner.ring, i : int) : RatGroebner.poly =
         let
-          val vi = RatGroebner.varPoly (r, i)
+          val vi = ratVar (r, i)
         in
-          RatGroebner.subPoly (RatGroebner.mulPoly (vi, RatGroebner.mulPoly (vi, vi)),
-                               RatGroebner.constPoly (r, RatField.one))
+          RatGroebner.sub (RatGroebner.mul (vi, RatGroebner.mul (vi, vi)),
+                           RatGroebner.one r)
         end
 
       val rColK3 = ratRing (["x", "y", "z"], RatGroebner.GrevLex)
@@ -613,77 +626,76 @@ struct
         edgePoly (rColK4, 1, 2), edgePoly (rColK4, 1, 3), edgePoly (rColK4, 2, 3)
       ]
       val gbK4Col = runRatGb (rColK4, k4ColGens, "K4-3col")
-      val oneK4 = RatGroebner.constPoly (rColK4, RatField.one)
+      val oneK4 = RatGroebner.one rColK4
       val () = need (List.length (#basis gbK4Col) = 1
-                     andalso RatGroebner.equalPoly (List.hd (#basis gbK4Col), oneK4),
+                     andalso eqRatPoly (List.hd (#basis gbK4Col), oneK4),
                      "K4 must be non-3-colorable (GB = [1])")
-      val () =
-        case RatGroebner.idealMembership RatGroebner.defaultBudget (rColK4, k4ColGens, oneK4) of
-          (true, SOME cert) =>
-            need (RatGroebner.verifyCofactorCert cert andalso RatGroebner.isZeroPoly (#remainder cert),
-                  "K4 non-3-colorability cofactor cert invalid")
-        | _ => raise Fail "K4 non-3-colorability cofactor certificate missing"
+      val k4Cert = RatGroebner.divMod (oneK4, #basis gbK4Col)
+      val () = need (RatGroebner.isMember (#basis gbK4Col, oneK4)
+                     andalso RatGroebner.verifyCofactor k4Cert
+                     andalso RatGroebner.isZero (#remainder k4Cert),
+                     "K4 non-3-colorability cofactor cert invalid")
 
       (* 3f. F2 Boolean-Ring SAT & Graph 3-Coloring via Gf2Groebner *)
-      fun bOne (r : Gf2Groebner.ring) = Gf2Groebner.constPoly (r, Gf2Field.one)
-      fun bNot (r : Gf2Groebner.ring, p : Gf2Groebner.poly) = Gf2Groebner.addPoly (p, bOne r)
-      fun bAnd (p, q) = Gf2Groebner.mulPoly (p, q)
-      fun bOr (p, q) = Gf2Groebner.addPoly (Gf2Groebner.addPoly (p, q), Gf2Groebner.mulPoly (p, q))
-      fun bImp (r, p, q) = Gf2Groebner.addPoly (Gf2Groebner.addPoly (Gf2Groebner.mulPoly (p, q), p), bOne r)
+      fun bOne (r : Gf2Groebner.ring) = Gf2Groebner.one r
+      fun bNot (r : Gf2Groebner.ring, p : Gf2Groebner.poly) = Gf2Groebner.add (p, bOne r)
+      fun bAnd (p, q) = Gf2Groebner.mul (p, q)
+      fun bOr (p, q) = Gf2Groebner.add (Gf2Groebner.add (p, q), Gf2Groebner.mul (p, q))
+      fun bImp (r, p, q) = Gf2Groebner.add (Gf2Groebner.add (Gf2Groebner.mul (p, q), p), bOne r)
       fun fieldPolys (r : Gf2Groebner.ring, n : int) =
         List.tabulate (n, fn i =>
-          let val xi = Gf2Groebner.varPoly (r, i)
-          in Gf2Groebner.addPoly (Gf2Groebner.mulPoly (xi, xi), xi) end)
+          let val xi = gf2Var (r, i)
+          in Gf2Groebner.add (Gf2Groebner.mul (xi, xi), xi) end)
 
       (* Peirce's law tautology over F2 with cofactor cert *)
-      val rPeirce : Gf2Groebner.ring = {vars = Vector.fromList ["p", "q"], order = Gf2Groebner.GrevLex}
-      val bp = Gf2Groebner.varPoly (rPeirce, 0)
-      val bq = Gf2Groebner.varPoly (rPeirce, 1)
+      val rPeirce : Gf2Groebner.ring = {spec = {vars = Vector.fromList ["p", "q"]}, order = Gf2Groebner.GrevLex}
+      val bp = gf2Var (rPeirce, 0)
+      val bq = gf2Var (rPeirce, 1)
       val peirce = bImp (rPeirce, bImp (rPeirce, bImp (rPeirce, bp, bq), bp), bp)
-      val () =
-        case Gf2Groebner.idealMembership Gf2Groebner.defaultBudget
-               (rPeirce, fieldPolys (rPeirce, 2), bNot (rPeirce, peirce)) of
-          (true, SOME cert) =>
-            need (Gf2Groebner.verifyCofactorCert cert andalso Gf2Groebner.isZeroPoly (#remainder cert),
-                  "Peirce F2 cofactor cert invalid")
-        | _ => raise Fail "Peirce's law must be a tautology in F2"
+      val gbPeirce = runGf2Gb (rPeirce, fieldPolys (rPeirce, 2), "F2-Peirce")
+      val peirceNeg = bNot (rPeirce, peirce)
+      val peirceCert = Gf2Groebner.divMod (peirceNeg, #basis gbPeirce)
+      val () = need (Gf2Groebner.isMember (#basis gbPeirce, peirceNeg)
+                     andalso Gf2Groebner.verifyCofactor peirceCert
+                     andalso Gf2Groebner.isZero (#remainder peirceCert),
+                     "Peirce F2 cofactor cert invalid")
 
       (* K3 3-coloring in F2 (2 bits per vertex, color (1,1) forbidden -> SAT, GB <> [1]) *)
       val rF2Col3 : Gf2Groebner.ring =
-        {vars = Vector.fromList ["a0", "b0", "a1", "b1", "a2", "b2"], order = Gf2Groebner.GrevLex}
+        {spec = {vars = Vector.fromList ["a0", "b0", "a1", "b1", "a2", "b2"]}, order = Gf2Groebner.GrevLex}
       fun f2ForbidSameColor (r, u, v) =
         let
-          val au = Gf2Groebner.varPoly (r, 2 * u)
-          val bu = Gf2Groebner.varPoly (r, 2 * u + 1)
-          val av = Gf2Groebner.varPoly (r, 2 * v)
-          val bv = Gf2Groebner.varPoly (r, 2 * v + 1)
-          val eqA = bNot (r, Gf2Groebner.addPoly (au, av))
-          val eqB = bNot (r, Gf2Groebner.addPoly (bu, bv))
+          val au = gf2Var (r, 2 * u)
+          val bu = gf2Var (r, 2 * u + 1)
+          val av = gf2Var (r, 2 * v)
+          val bv = gf2Var (r, 2 * v + 1)
+          val eqA = bNot (r, Gf2Groebner.add (au, av))
+          val eqB = bNot (r, Gf2Groebner.add (bu, bv))
         in
           bAnd (eqA, eqB)
         end
       val f2K3ColGens =
         fieldPolys (rF2Col3, 6)
-        @ [bAnd (Gf2Groebner.varPoly (rF2Col3, 0), Gf2Groebner.varPoly (rF2Col3, 1)),
-           bAnd (Gf2Groebner.varPoly (rF2Col3, 2), Gf2Groebner.varPoly (rF2Col3, 3)),
-           bAnd (Gf2Groebner.varPoly (rF2Col3, 4), Gf2Groebner.varPoly (rF2Col3, 5)),
+        @ [bAnd (gf2Var (rF2Col3, 0), gf2Var (rF2Col3, 1)),
+           bAnd (gf2Var (rF2Col3, 2), gf2Var (rF2Col3, 3)),
+           bAnd (gf2Var (rF2Col3, 4), gf2Var (rF2Col3, 5)),
            f2ForbidSameColor (rF2Col3, 0, 1),
            f2ForbidSameColor (rF2Col3, 1, 2),
            f2ForbidSameColor (rF2Col3, 0, 2)]
       val gbF2K3Col = runGf2Gb (rF2Col3, f2K3ColGens, "F2-K3-3col")
       val () = need (not (List.length (#basis gbF2K3Col) = 1
-                          andalso Gf2Groebner.equalPoly (List.hd (#basis gbF2K3Col), bOne rF2Col3)),
+                          andalso eqGf2Poly (List.hd (#basis gbF2K3Col), bOne rF2Col3)),
                      "F2 K3 3-coloring must be satisfiable (GB <> [1])")
 
       (* Pigeonhole PHP(3,2) UNSAT in F2 -> GB = [1] with verified cofactor cert! *)
       val rPhp : Gf2Groebner.ring =
-        {vars = Vector.fromList ["p00", "p01", "p10", "p11", "p20", "p21"], order = Gf2Groebner.GrevLex}
-      val p00 = Gf2Groebner.varPoly (rPhp, 0)
-      val p01 = Gf2Groebner.varPoly (rPhp, 1)
-      val p10 = Gf2Groebner.varPoly (rPhp, 2)
-      val p11 = Gf2Groebner.varPoly (rPhp, 3)
-      val p20 = Gf2Groebner.varPoly (rPhp, 4)
-      val p21 = Gf2Groebner.varPoly (rPhp, 5)
+        {spec = {vars = Vector.fromList ["p00", "p01", "p10", "p11", "p20", "p21"]}, order = Gf2Groebner.GrevLex}
+      val p00 = gf2Var (rPhp, 0)
+      val p01 = gf2Var (rPhp, 1)
+      val p10 = gf2Var (rPhp, 2)
+      val p11 = gf2Var (rPhp, 3)
+      val p20 = gf2Var (rPhp, 4)
+      val p21 = gf2Var (rPhp, 5)
       val phpIdeal =
         fieldPolys (rPhp, 6)
         @ [bNot (rPhp, bOr (p00, p01)),
@@ -693,14 +705,13 @@ struct
            bAnd (p01, p11), bAnd (p01, p21), bAnd (p11, p21)]
       val gbPhp = runGf2Gb (rPhp, phpIdeal, "F2-PHP32")
       val () = need (List.length (#basis gbPhp) = 1
-                     andalso Gf2Groebner.equalPoly (List.hd (#basis gbPhp), bOne rPhp),
+                     andalso eqGf2Poly (List.hd (#basis gbPhp), bOne rPhp),
                      "PHP(3,2) in F2 must give GB = [1]")
-      val () =
-        case Gf2Groebner.idealMembership Gf2Groebner.defaultBudget (rPhp, phpIdeal, bOne rPhp) of
-          (true, SOME cert) =>
-            need (Gf2Groebner.verifyCofactorCert cert andalso Gf2Groebner.isZeroPoly (#remainder cert),
-                  "PHP(3,2) F2 cofactor cert invalid")
-        | _ => raise Fail "PHP(3,2) F2 cofactor certificate missing"
+      val phpCert = Gf2Groebner.divMod (bOne rPhp, #basis gbPhp)
+      val () = need (Gf2Groebner.isMember (#basis gbPhp, bOne rPhp)
+                     andalso Gf2Groebner.verifyCofactor phpCert
+                     andalso Gf2Groebner.isZero (#remainder phpCert),
+                     "PHP(3,2) F2 cofactor cert invalid")
 
       (* ================================================================== *)
       (* 4. Publication-Grade 2x2 Figure via lib/plot                       *)

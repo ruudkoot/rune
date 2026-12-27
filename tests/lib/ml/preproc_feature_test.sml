@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float stats/core ml *)
 (* Unit tests for MlPreproc (scalers, power/quantile, poly/splines, encoders,
    imputers/MICE) and MlFeature (VarianceThreshold, ANOVA F, chi2, Kraskov/Ross
    KdTree MI, SelectKBest/Percentile/FromModel, RFE/RFECV) plus MlPipe integration. *)

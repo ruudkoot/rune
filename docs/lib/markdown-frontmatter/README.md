@@ -1,4 +1,4 @@
-# \`lib/markdown/frontmatter\`
+# Markdown Frontmatter
 
 Typed YAML (`Yaml`/`YamlDoc`), TOML (`Toml`/`TomlDoc`), and JSON
 (`Json`/`JsonDoc`) frontmatter bridges, lossless CST frontmatter updaters,

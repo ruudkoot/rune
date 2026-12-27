@@ -1,6 +1,6 @@
 # PARI/GP Compatibility Facade
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Shallow PARI/GP 2.19.1 compatibility layer over Rune's strongly typed Layer 1
 `lib/math/*` libraries (`PariGen`, `PariPart1`, and full 1,101-function `Pari`),

@@ -1,7 +1,7 @@
 (* Combinatorial planar half-edge (DCEL) embedding with iterative face
    traversal, Euler verification, and dual graph construction.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_EMBED =
 sig
   (* Dense 0-based vertex identifier in `0 .. nodeCount e - 1`. *)

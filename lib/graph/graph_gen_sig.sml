@@ -1,7 +1,7 @@
 (* Classic, tree/DAG/planar, and huge-network random graph generators
    producing compact `GraphCsr.t` topologies via deterministic `Random.gen`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_GEN =
 sig
   (* Platonic solid polyhedron skeletons. *)

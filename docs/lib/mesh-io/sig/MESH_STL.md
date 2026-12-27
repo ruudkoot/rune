@@ -47,7 +47,7 @@ sig
     <a href="#fld-facet.attr">attr</a> : Word16.word
   }
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-read_options.weldtolerance">weldTolerance</a> : real option,
     <a href="#fld-read_options.decodeviscamcolors">decodeVisCamColors</a> : bool,
     <a href="#fld-read_options.strictcounts">strictCounts</a> : bool
@@ -117,7 +117,7 @@ Single raw STL triangle facet with stored normal and 16-bit binary attribute wor
 
 ```sml
 type read_options = {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   weldTolerance : real option,
   decodeVisCamColors : bool,
   strictCounts : bool
@@ -128,7 +128,7 @@ Options controlling STL reading.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-read_options.weldtolerance"></a>`weldTolerance` | `real option` |  |
 | <a name="fld-read_options.decodeviscamcolors"></a>`decodeVisCamColors` | `bool` |  |
 | <a name="fld-read_options.strictcounts"></a>`strictCounts` | `bool` |  |
@@ -159,7 +159,7 @@ Options controlling STL writing.
 val defaultReadOptions : read_options
 ```
 
-Default STL read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), exact vertex welding `SOME 0.0`, `strictCounts = true`).
+Default STL read options ([`MeshIoLimits.default`](../sig/MESH_IO_LIMITS.md#val-default), exact vertex welding `SOME 0.0`, `strictCounts = true`).
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 

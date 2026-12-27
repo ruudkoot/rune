@@ -393,7 +393,7 @@ struct
       val () = need (hitSurfOk, "hitTestFigure failed to pick 3D sombrero surface")
 
       (* 2. Pure-native raster output: Plot.toImage -> Png.encode & Tiff.encode. *)
-      val rasterImg = Plot.toImage (book, {dpi = 72.0}) galleryFig
+      val rasterImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) galleryFig
       val imgW = Image.width rasterImg
       val imgH = Image.height rasterImg
       val () = need (imgW > 400 andalso imgH > 300, "gallery raster dimensions too small")

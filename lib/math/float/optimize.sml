@@ -1,14 +1,20 @@
-(* 1D root-finding and nonlinear optimization: safeguarded Brent,
+(* Zero-tensor 1D root-finding, bounded 1D scalar minimization, and multivariate
+   nonlinear optimization: safeguarded Brent, Brent minimization,
    Levenberg-Marquardt nonlinear least squares, Nelder-Mead simplex search,
-   L-BFGS, L-BFGS-B, OWL-QN, Polak-Ribiere+ conjugate gradient, and Tensor.f64 solvers. *)
+   L-BFGS, L-BFGS-B, OWL-QN, and Polak-Ribiere+ conjugate gradient. *)
 
 (* Implements: OPTIMIZE *)
 structure Optimize :> OPTIMIZE =
 struct
-  exception OptimizationError of string
-
   type root_result = {
     root : real,
+    value : real,
+    iterations : int,
+    converged : bool
+  }
+
+  type min1d_result = {
+    argMin : real,
     value : real,
     iterations : int,
     converged : bool
@@ -21,18 +27,11 @@ struct
     converged : bool
   }
 
-  type tensor_opt_result = {
-    params : Tensor.f64,
-    objective : real,
-    iterations : int,
-    converged : bool
-  }
-
   val epsMach = 2.220446049250313e~16
 
   fun checkFinite (whereName : string, x : real) : real =
     if Real.isFinite x then x
-    else raise OptimizationError (whereName ^ ": non-finite value")
+    else MathError.raiseError (MathError.Domain, whereName, "non-finite value")
 
   fun checkFiniteVec (whereName : string, v : real vector) : unit =
     let
@@ -40,7 +39,7 @@ struct
       fun loop i =
         if i >= n then ()
         else if not (Real.isFinite (Vector.sub (v, i))) then
-          raise OptimizationError (whereName ^ ": non-finite vector entry")
+          MathError.raiseError (MathError.Domain, whereName, "non-finite vector entry")
         else loop (i + 1)
     in
       loop 0
@@ -100,22 +99,24 @@ struct
 
   fun brent {f : real -> real, a : real, b : real, tol : real, maxIter : int} : root_result =
     let
-      val a0 = checkFinite ("brent", a)
-      val b0 = checkFinite ("brent", b)
-      val tol0 = checkFinite ("brent", tol)
+      val a0 = checkFinite ("Optimize.brent", a)
+      val b0 = checkFinite ("Optimize.brent", b)
+      val tol0 = checkFinite ("Optimize.brent", tol)
       val () =
-        if tol0 < 0.0 then raise OptimizationError "brent: negative tolerance"
-        else if maxIter < 0 then raise OptimizationError "brent: negative maxIter"
+        if tol0 < 0.0 then
+          MathError.raiseError (MathError.Domain, "Optimize.brent", "negative tolerance")
+        else if maxIter < 0 then
+          MathError.raiseError (MathError.Domain, "Optimize.brent", "negative maxIter")
         else ()
-      val fa0 = checkFinite ("brent", f a0)
-      val fb0 = checkFinite ("brent", f b0)
+      val fa0 = checkFinite ("Optimize.brent", f a0)
+      val fb0 = checkFinite ("Optimize.brent", f b0)
     in
       if Real.== (fa0, 0.0) then
         {root = a0, value = fa0, iterations = 0, converged = true}
       else if Real.== (fb0, 0.0) then
         {root = b0, value = fb0, iterations = 0, converged = true}
       else if (fa0 > 0.0 andalso fb0 > 0.0) orelse (fa0 < 0.0 andalso fb0 < 0.0) then
-        raise OptimizationError "brent: root is not bracketed"
+        MathError.raiseError (MathError.Domain, "Optimize.brent", "root is not bracketed")
       else
         let
           fun loop (
@@ -174,7 +175,7 @@ struct
                   val bNext =
                     if Real.abs d2 > tol1 then b2 + d2
                     else b2 + (if xm > 0.0 then tol1 else ~tol1)
-                  val fbNext = checkFinite ("brent", f bNext)
+                  val fbNext = checkFinite ("Optimize.brent", f bNext)
                 in
                   loop (iter + 1, b2, fb2, bNext, fbNext, c2, fc2, d2, e2)
                 end
@@ -183,6 +184,201 @@ struct
           loop (0, a0, fa0, b0, fb0, a0, fa0, b0 - a0, b0 - a0)
         end
     end
+
+  (* ---- Safeguarded Brent (1973, Ch. 5) 1D bounded minimization ---- *)
+
+  fun brentMin {f : real -> real, a : real, b : real, tol : real, maxIter : int} : min1d_result =
+    let
+      val a0 = checkFinite ("Optimize.brentMin", a)
+      val b0 = checkFinite ("Optimize.brentMin", b)
+      val tol0 = checkFinite ("Optimize.brentMin", tol)
+      val () =
+        if a0 >= b0 then
+          MathError.raiseError (MathError.Domain, "Optimize.brentMin", "require a < b")
+        else if tol0 <= 0.0 then
+          MathError.raiseError (MathError.Domain, "Optimize.brentMin", "tolerance must be positive")
+        else if maxIter <= 0 then
+          MathError.raiseError (MathError.Domain, "Optimize.brentMin", "maxIter must be positive")
+        else ()
+      val cgold = 0.3819660112501051 (* (3 - sqrt 5) / 2 *)
+      val xInit = a0 + cgold * (b0 - a0)
+      val fxInit = checkFinite ("Optimize.brentMin", f xInit)
+      fun loop (iter : int, lo : real, hi : real,
+                x : real, fx : real,
+                w : real, fw : real,
+                v : real, fv : real,
+                d : real, e : real) : min1d_result =
+        let
+          val xm = 0.5 * (lo + hi)
+          val tol1 = 2.0 * epsMach * Real.abs x + 0.5 * tol0
+          val tol2 = 2.0 * tol1
+        in
+          if Real.abs (x - xm) <= tol2 - 0.5 * (hi - lo) then
+            {argMin = x, value = fx, iterations = iter, converged = true}
+          else if iter >= maxIter then
+            {argMin = x, value = fx, iterations = iter, converged = false}
+          else
+            let
+              val paraOpt =
+                if Real.abs e > tol1 then
+                  let
+                    val r = (x - w) * (fx - fv)
+                    val q0 = (x - v) * (fx - fw)
+                    val p0 = (x - v) * q0 - (x - w) * r
+                    val q1 = 2.0 * (q0 - r)
+                    val (p, q) = if q1 > 0.0 then (~p0, q1) else (p0, ~q1)
+                  in
+                    if Real.abs p < Real.abs (0.5 * q * e)
+                       andalso p > q * (lo - x)
+                       andalso p < q * (hi - x) then
+                      let
+                        val dCand = p / q
+                        val uCand = x + dCand
+                        val dFinal =
+                          if uCand - lo < tol2 orelse hi - uCand < tol2 then
+                            if xm - x >= 0.0 then tol1 else ~tol1
+                          else dCand
+                      in
+                        SOME (dFinal, d)
+                      end
+                    else NONE
+                  end
+                else NONE
+              val (dNext, eNext) =
+                case paraOpt of
+                  SOME (d', e') => (d', e')
+                | NONE =>
+                    let val e' = if x >= xm then lo - x else hi - x
+                    in (cgold * e', e') end
+              val u =
+                if Real.abs dNext >= tol1 then x + dNext
+                else x + (if dNext >= 0.0 then tol1 else ~tol1)
+              val fu = checkFinite ("Optimize.brentMin", f u)
+            in
+              if fu <= fx then
+                let
+                  val (lo', hi') = if u >= x then (x, hi) else (lo, x)
+                in
+                  loop (iter + 1, lo', hi', u, fu, x, fx, w, fw, dNext, eNext)
+                end
+              else
+                let
+                  val (lo', hi') = if u < x then (u, hi) else (lo, u)
+                in
+                  if fu <= fw orelse Real.== (w, x) then
+                    loop (iter + 1, lo', hi', x, fx, u, fu, w, fw, dNext, eNext)
+                  else if fu <= fv orelse Real.== (v, x) orelse Real.== (v, w) then
+                    loop (iter + 1, lo', hi', x, fx, w, fw, u, fu, dNext, eNext)
+                  else
+                    loop (iter + 1, lo', hi', x, fx, w, fw, v, fv, dNext, eNext)
+                end
+            end
+        end
+    in
+      loop (0, a0, b0, xInit, fxInit, xInit, fxInit, xInit, fxInit, 0.0, 0.0)
+    end
+
+  fun solveSmallLu (mat : RealArray.array, rhs : RealArray.array, sz : int) : RealArray.array option =
+    if sz = 0 then SOME (RealArray.array (0, 0.0))
+    else
+      let
+        val lu = RealArray.tabulate (sz * sz, fn i => RealArray.sub (mat, i))
+        val b = RealArray.tabulate (sz, fn i => RealArray.sub (rhs, i))
+        val maxScale =
+          let
+            fun lp (k, mx) =
+              if k >= sz * sz then mx
+              else lp (k + 1, Real.max (mx, Real.abs (RealArray.sub (lu, k))))
+          in lp (0, 0.0) end
+      in
+        if not (Real.isFinite maxScale) orelse maxScale <= 1.0e~300 then NONE
+        else
+          let
+            val epsPiv = 1.0e~14 * maxScale
+            fun elim col =
+              if col >= sz then true
+              else
+                let
+                  fun findPiv (r, bestR, bestV) =
+                    if r >= sz then (bestR, bestV)
+                    else
+                      let val v = Real.abs (RealArray.sub (lu, r * sz + col))
+                      in if v > bestV then findPiv (r + 1, r, v) else findPiv (r + 1, bestR, bestV) end
+                  val (pivRow, pivVal) = findPiv (col, col, ~1.0)
+                in
+                  if not (Real.isFinite pivVal) orelse pivVal <= epsPiv then false
+                  else
+                    let
+                      val () =
+                        if pivRow <> col then
+                          let
+                            fun sw j =
+                              if j >= sz then ()
+                              else
+                                let
+                                  val ia = col * sz + j
+                                  val ib = pivRow * sz + j
+                                  val t = RealArray.sub (lu, ia)
+                                in
+                                  RealArray.update (lu, ia, RealArray.sub (lu, ib));
+                                  RealArray.update (lu, ib, t);
+                                  sw (j + 1)
+                                end
+                            val tb = RealArray.sub (b, col)
+                          in
+                            sw col;
+                            RealArray.update (b, col, RealArray.sub (b, pivRow));
+                            RealArray.update (b, pivRow, tb)
+                          end
+                        else ()
+                      val piv = RealArray.sub (lu, col * sz + col)
+                      fun subRows r =
+                        if r >= sz then ()
+                        else
+                          let
+                            val fac = RealArray.sub (lu, r * sz + col) / piv
+                            fun subCols j =
+                              if j >= sz then ()
+                              else
+                                (RealArray.update (lu, r * sz + j,
+                                   RealArray.sub (lu, r * sz + j) - fac * RealArray.sub (lu, col * sz + j));
+                                 subCols (j + 1))
+                          in
+                            if not (Real.== (fac, 0.0)) then
+                              (subCols (col + 1);
+                               RealArray.update (b, r, RealArray.sub (b, r) - fac * RealArray.sub (b, col)))
+                            else ();
+                            subRows (r + 1)
+                          end
+                    in
+                      subRows (col + 1);
+                      elim (col + 1)
+                    end
+                end
+          in
+            if not (elim 0) then NONE
+            else
+              let
+                val x = RealArray.array (sz, 0.0)
+                fun bwd r =
+                  if r < 0 then ()
+                  else
+                    let
+                      val rowOff = r * sz
+                      fun sumCols (j, acc) =
+                        if j >= sz then acc
+                        else sumCols (j + 1, acc + RealArray.sub (lu, rowOff + j) * RealArray.sub (x, j))
+                      val v = (RealArray.sub (b, r) - sumCols (r + 1, 0.0)) / RealArray.sub (lu, rowOff + r)
+                    in
+                      RealArray.update (x, r, v);
+                      bwd (r - 1)
+                    end
+              in
+                bwd (sz - 1);
+                if RealArray.all Real.isFinite x then SOME x else NONE
+              end
+          end
+      end
 
   (* ---- Levenberg-Marquardt nonlinear least squares ---- *)
 
@@ -195,18 +391,20 @@ struct
     let
       val dim = Vector.length initial
       val () =
-        if dim = 0 then raise OptimizationError "levenbergMarquardt: empty initial vector"
+        if dim = 0 then
+          MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "empty initial vector")
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          raise OptimizationError "levenbergMarquardt: invalid tolerance"
+          MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "invalid tolerance")
         else if maxIter < 0 then
-          raise OptimizationError "levenbergMarquardt: negative maxIter"
-        else checkFiniteVec ("levenbergMarquardt", initial)
+          MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "negative maxIter")
+        else checkFiniteVec ("Optimize.levenbergMarquardt", initial)
       val r0 = residuals initial
       val nRes = Vector.length r0
       val () =
-        if nRes = 0 then raise OptimizationError "levenbergMarquardt: empty residual vector"
-        else checkFiniteVec ("levenbergMarquardt", r0)
-      val sse0 = checkFinite ("levenbergMarquardt", vecSumSq r0)
+        if nRes = 0 then
+          MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "empty residual vector")
+        else checkFiniteVec ("Optimize.levenbergMarquardt", r0)
+      val sse0 = checkFinite ("Optimize.levenbergMarquardt", vecSumSq r0)
       val invN = 1.0 / Real.fromInt nRes
 
       fun evalResidualsStrict (u : real vector) : real vector =
@@ -214,8 +412,9 @@ struct
           val rv = residuals u
           val () =
             if Vector.length rv <> nRes then
-              raise OptimizationError "levenbergMarquardt: inconsistent residual vector length"
-            else checkFiniteVec ("levenbergMarquardt", rv)
+              MathError.raiseError (MathError.DimensionMismatch, "Optimize.levenbergMarquardt",
+                "inconsistent residual vector length")
+            else checkFiniteVec ("Optimize.levenbergMarquardt", rv)
         in
           rv
         end
@@ -276,16 +475,20 @@ struct
                   if tries >= 10 orelse lam > 1.0e12 then NONE
                   else
                     let
-                      val mat = LinAlg.tabulate (dim, dim, fn (row, col) =>
-                        let val base = Array.sub (aData, row * dim + col)
+                      val mat = RealArray.tabulate (dim * dim, fn k =>
+                        let
+                          val row = k div dim
+                          val col = k mod dim
+                          val base = Array.sub (aData, k)
                         in
                           if row = col then base + lam * Real.max (1.0, base)
                           else base
                         end)
+                      val rhsArr = RealArray.tabulate (dim, fn i => Vector.sub (rhs, i))
                       val stepOpt : real vector option =
-                        (SOME (LinAlg.solveLu (mat, rhs)))
-                        handle LinAlg.SingularMatrix _ => NONE
-                             | LinAlg.DimensionMismatch _ => NONE
+                        case solveSmallLu (mat, rhsArr, dim) of
+                          NONE => NONE
+                        | SOME sol => SOME (Vector.tabulate (dim, fn i => RealArray.sub (sol, i)))
                     in
                       case stepOpt of
                         NONE => tryStep (tries + 1, lam * 10.0)
@@ -337,19 +540,21 @@ struct
     let
       val dim = Vector.length initial
       val () =
-        if dim = 0 then raise OptimizationError "nelderMead: empty initial vector"
+        if dim = 0 then
+          MathError.raiseError (MathError.Domain, "Optimize.nelderMead", "empty initial vector")
         else if Vector.length step <> dim then
-          raise OptimizationError "nelderMead: step length does not match initial vector"
+          MathError.raiseError (MathError.DimensionMismatch, "Optimize.nelderMead",
+            "step length does not match initial vector")
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          raise OptimizationError "nelderMead: invalid tolerance"
+          MathError.raiseError (MathError.Domain, "Optimize.nelderMead", "invalid tolerance")
         else if maxIter < 0 then
-          raise OptimizationError "nelderMead: negative maxIter"
+          MathError.raiseError (MathError.Domain, "Optimize.nelderMead", "negative maxIter")
         else
-          (checkFiniteVec ("nelderMead", initial);
-           checkFiniteVec ("nelderMead", step))
+          (checkFiniteVec ("Optimize.nelderMead", initial);
+           checkFiniteVec ("Optimize.nelderMead", step))
 
       fun evalObj (u : real vector) : real =
-        checkFinite ("nelderMead", objective u)
+        checkFinite ("Optimize.nelderMead", objective u)
 
       val nVerts = dim + 1
       val f0 = evalObj initial
@@ -475,7 +680,7 @@ struct
 
   fun checkFiniteRv (whereName : string, v : RealVector.vector) : unit =
     if RealVector.all Real.isFinite v then ()
-    else raise OptimizationError (whereName ^ ": non-finite vector entry")
+    else MathError.raiseError (MathError.Domain, whereName, "non-finite vector entry")
 
   fun rvNormInf (v : RealVector.vector) : real =
     RealVector.foldl (fn (x : real, acc : real) => Real.max (acc, Real.abs x)) 0.0 v
@@ -553,7 +758,7 @@ struct
           val g = grad x
           val () =
             if RealVector.length g <> dim then
-              raise OptimizationError (whereName ^ ": gradient length mismatch")
+              MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
             else ()
         in
           if Real.isFinite f andalso RealVector.all Real.isFinite g then SOME (x, f, g)
@@ -643,7 +848,7 @@ struct
             NONE =>
               if shrinks >= 50 orelse aCurr <= 1.0e~15 then
                 if step = 0 then
-                  raise OptimizationError (whereName ^ ": non-finite objective or gradient")
+                  MathError.raiseError (MathError.Domain, whereName, "non-finite objective or gradient")
                 else if aPrev > 0.0 then
                   SOME (aPrev, xPrev, phiPrev, gPrev)
                 else
@@ -690,13 +895,15 @@ struct
     let
       val dim = RealVector.length initial
       val () =
-        if dim = 0 then raise OptimizationError (whereName ^ ": empty initial input")
-        else if historySize < 1 then raise OptimizationError (whereName ^ ": historySize must be >= 1")
-        else if maxIter < 0 then raise OptimizationError (whereName ^ ": negative maxIter")
+        if dim = 0 then MathError.raiseError (MathError.Domain, whereName, "empty initial input")
+        else if historySize < 1 then
+          MathError.raiseError (MathError.Domain, whereName, "historySize must be >= 1")
+        else if maxIter < 0 then
+          MathError.raiseError (MathError.Domain, whereName, "negative maxIter")
         else if not (Real.isFinite gradTol) orelse gradTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid gradTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid gradTol")
         else if not (Real.isFinite stepTol) orelse stepTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid stepTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid stepTol")
         else checkFiniteRv (whereName, initial)
 
       val m = Int.max (1, historySize)
@@ -704,7 +911,7 @@ struct
       val g0 = grad initial
       val () =
         if RealVector.length g0 <> dim then
-          raise OptimizationError (whereName ^ ": gradient length mismatch")
+          MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
         else checkFiniteRv (whereName, g0)
 
       fun takePrefix (0, _) = []
@@ -1100,13 +1307,15 @@ struct
     let
       val dim = RealVector.length initial
       val () =
-        if dim = 0 then raise OptimizationError (whereName ^ ": empty initial input")
-        else if historySize < 1 then raise OptimizationError (whereName ^ ": historySize must be >= 1")
-        else if maxIter < 0 then raise OptimizationError (whereName ^ ": negative maxIter")
+        if dim = 0 then MathError.raiseError (MathError.Domain, whereName, "empty initial input")
+        else if historySize < 1 then
+          MathError.raiseError (MathError.Domain, whereName, "historySize must be >= 1")
+        else if maxIter < 0 then
+          MathError.raiseError (MathError.Domain, whereName, "negative maxIter")
         else if not (Real.isFinite gradTol) orelse gradTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid gradTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid gradTol")
         else if not (Real.isFinite stepTol) orelse stepTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid stepTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid stepTol")
         else checkFiniteRv (whereName, initial)
 
       val m = Int.max (1, historySize)
@@ -1116,7 +1325,7 @@ struct
       val g0 = grad x0
       val () =
         if RealVector.length g0 <> dim then
-          raise OptimizationError (whereName ^ ": gradient length mismatch")
+          MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
         else checkFiniteRv (whereName, g0)
 
       fun clampVec (v : RealVector.vector) : RealVector.vector =
@@ -1620,151 +1829,151 @@ struct
               val x = clampVec (rvAddScaled (x0, alpha, p))
               val f = objective x
               val g = grad x
-              val () =
-                if RealVector.length g <> dim then
-                  raise OptimizationError (whereName ^ ": gradient length mismatch")
-                else ()
-            in
-              if Real.isFinite f andalso RealVector.all Real.isFinite g then SOME (x, f, g)
-              else NONE
-            end
-
-          fun interpStep (aLo, phiLo, dphiLo, aHi, phiHi, dphiHi) =
-            let
-              val loA = Real.min (aLo, aHi)
-              val hiA = Real.max (aLo, aHi)
-              val span = hiA - loA
-              val mid = 0.5 * (loA + hiA)
-              val loSafe = loA + 0.1 * span
-              val hiSafe = hiA - 0.1 * span
-              val cand =
-                if not (Real.isFinite phiLo) orelse not (Real.isFinite phiHi)
-                   orelse not (Real.isFinite dphiLo) orelse not (Real.isFinite dphiHi)
-                   orelse Real.abs (aHi - aLo) <= 1.0e~300 then
-                  mid
-                else
-                  let
-                    val d1 = dphiLo + dphiHi - 3.0 * (phiLo - phiHi) / (aLo - aHi)
-                    val disc = d1 * d1 - dphiLo * dphiHi
-                  in
-                    if Real.isFinite d1 andalso Real.isFinite disc andalso disc >= 0.0 then
-                      let
-                        val d2Raw = Math.sqrt disc
-                        val d2 = if aHi < aLo then ~d2Raw else d2Raw
-                        val denom = dphiHi - dphiLo + 2.0 * d2
-                      in
-                        if Real.abs denom > 1.0e~300 then
-                          aHi - (aHi - aLo) * ((dphiHi + d2 - d1) / denom)
-                        else mid
-                      end
-                    else mid
-                  end
-            in
-              if Real.isFinite cand andalso cand >= loSafe andalso cand <= hiSafe then cand
-              else mid
-            end
-
-          fun approxWolfeOk (xC, fC, gC, dphiC) =
-            fC <= f0 + 1.0e~13 * Real.abs f0
-            andalso Real.abs dphiC <= curThresh
-            andalso projGradNormInf (xC, gC) < 0.5 * projGradNormInf (x0, g0)
-
-          fun zoom (iter, aLo, xLo, phiLo, gLo, dphiLo, aHi, xHi, phiHi, gHi, dphiHi) =
-            if iter >= 40 orelse Real.abs (aHi - aLo) <= 1.0e~15 * Real.max (1.0, Real.max (aLo, aHi)) then
-              if aLo > 0.0 andalso Real.isFinite phiLo andalso phiLo <= f0 + c1 * aLo * dphi0 then
-                SOME (aLo, xLo, phiLo, gLo)
-              else NONE
-            else
-              let val aJ = interpStep (aLo, phiLo, dphiLo, aHi, phiHi, dphiHi)
+                val () =
+                  if RealVector.length g <> dim then
+                    MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
+                  else ()
               in
-                case evalSafe aJ of
-                  NONE => zoom (iter + 1, aLo, xLo, phiLo, gLo, dphiLo, aJ, xHi, Real.posInf, gHi, 0.0)
-                | SOME (xJ, phiJ, gJ) =>
-                    let val dphiJ = rvDot (gJ, p)
-                    in
-                      if phiJ <= f0 + c1 * aJ * dphi0 andalso Real.abs dphiJ <= curThresh then
-                        SOME (aJ, xJ, phiJ, gJ)
-                      else if approxWolfeOk (xJ, phiJ, gJ, dphiJ) then
-                        SOME (aJ, xJ, phiJ, gJ)
-                      else if phiJ > f0 + c1 * aJ * dphi0 orelse phiJ >= phiLo then
-                        zoom (iter + 1, aLo, xLo, phiLo, gLo, dphiLo, aJ, xJ, phiJ, gJ, dphiJ)
-                      else if dphiJ * (aHi - aLo) >= 0.0 then
-                        zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ, aLo, xLo, phiLo, gLo, dphiLo)
-                      else
-                        zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ, aHi, xHi, phiHi, gHi, dphiHi)
-                    end
+                if Real.isFinite f andalso RealVector.all Real.isFinite g then SOME (x, f, g)
+                else NONE
               end
 
-          fun bracket (step, shrinks, aPrev, xPrev, phiPrev, gPrev, dphiPrev, aCurr) =
-            if step >= 35 then
-              if aPrev > 0.0 then SOME (aPrev, xPrev, phiPrev, gPrev) else NONE
-            else
-              case evalSafe aCurr of
-                NONE =>
-                  if shrinks >= 45 orelse aCurr <= 1.0e~15 then
-                    if step = 0 then
-                      raise OptimizationError (whereName ^ ": non-finite objective or gradient")
-                    else if aPrev > 0.0 then SOME (aPrev, xPrev, phiPrev, gPrev)
-                    else NONE
-                  else if step = 0 then
-                    bracket (0, shrinks + 1, aPrev, xPrev, phiPrev, gPrev, dphiPrev, 0.5 * aCurr)
-                  else
-                    zoom (0, aPrev, xPrev, phiPrev, gPrev, dphiPrev, aCurr, xPrev, Real.posInf, gPrev, 0.0)
-              | SOME (xCurr, phiCurr, gCurr) =>
-                  let val dphiCurr = rvDot (gCurr, p)
-                  in
-                    if phiCurr <= f0 + c1 * aCurr * dphi0 andalso Real.abs dphiCurr <= curThresh then
-                      SOME (aCurr, xCurr, phiCurr, gCurr)
-                    else if approxWolfeOk (xCurr, phiCurr, gCurr, dphiCurr) then
-                      SOME (aCurr, xCurr, phiCurr, gCurr)
-                    else if phiCurr > f0 + c1 * aCurr * dphi0 orelse (step > 0 andalso phiCurr >= phiPrev) then
-                      zoom (0, aPrev, xPrev, phiPrev, gPrev, dphiPrev, aCurr, xCurr, phiCurr, gCurr, dphiCurr)
-                    else if dphiCurr >= 0.0 then
-                      zoom (0, aCurr, xCurr, phiCurr, gCurr, dphiCurr, aPrev, xPrev, phiPrev, gPrev, dphiPrev)
-                    else if aCurr >= alphaMax then
-                      (* Box boundary reached with negative directional derivative: valid constrained step *)
-                      SOME (aCurr, xCurr, phiCurr, gCurr)
-                    else
-                      bracket (step + 1, shrinks, aCurr, xCurr, phiCurr, gCurr, dphiCurr,
-                               Real.min (alphaMax, 2.0 * aCurr))
-                  end
-
-          fun armijoBacktrack (step, a) =
-            if step >= 50 orelse a <= 1.0e~16 then NONE
-            else
-              case evalSafe a of
-                NONE => armijoBacktrack (step + 1, 0.5 * a)
-              | SOME (xC, fC, gC) =>
-                  let val actStep = rvSub (xC, x0)
-                      val slope = rvDot (g0, actStep)
-                  in
-                    if slope < 0.0 andalso fC <= f0 + c1 * slope then SOME (a, xC, fC, gC)
-                    else armijoBacktrack (step + 1, 0.5 * a)
-                  end
-        in
-          case bracket (0, 0, 0.0, x0, f0, g0, dphi0, Real.min (alphaMax, alphaInit)) of
-            SOME res => SOME res
-          | NONE => armijoBacktrack (0, Real.min (alphaMax, alphaInit))
-        end
-
-      fun projBacktrack (x0 : RealVector.vector, f0 : real, g0 : RealVector.vector)
-                        : (real * RealVector.vector * real * RealVector.vector) option =
-        let
-          val gn = rvNorm2 g0
-          val a0 = if gn > 1.0 then 1.0 / gn else 1.0
-          fun lp (step, a) =
-            if step >= 60 orelse a <= 1.0e~18 then NONE
-            else
+            fun interpStep (aLo, phiLo, dphiLo, aHi, phiHi, dphiHi) =
               let
-                val xC = clampVec (rvAddScaled (x0, ~a, g0))
-                val s = rvSub (xC, x0)
-                val slope = rvDot (g0, s)
-                val fC = objective xC
-                val gC = grad xC
-                val () =
-                  if RealVector.length gC <> dim then
-                    raise OptimizationError (whereName ^ ": gradient length mismatch")
-                  else ()
+                val loA = Real.min (aLo, aHi)
+                val hiA = Real.max (aLo, aHi)
+                val span = hiA - loA
+                val mid = 0.5 * (loA + hiA)
+                val loSafe = loA + 0.1 * span
+                val hiSafe = hiA - 0.1 * span
+                val cand =
+                  if not (Real.isFinite phiLo) orelse not (Real.isFinite phiHi)
+                     orelse not (Real.isFinite dphiLo) orelse not (Real.isFinite dphiHi)
+                     orelse Real.abs (aHi - aLo) <= 1.0e~300 then
+                    mid
+                  else
+                    let
+                      val d1 = dphiLo + dphiHi - 3.0 * (phiLo - phiHi) / (aLo - aHi)
+                      val disc = d1 * d1 - dphiLo * dphiHi
+                    in
+                      if Real.isFinite d1 andalso Real.isFinite disc andalso disc >= 0.0 then
+                        let
+                          val d2Raw = Math.sqrt disc
+                          val d2 = if aHi < aLo then ~d2Raw else d2Raw
+                          val denom = dphiHi - dphiLo + 2.0 * d2
+                        in
+                          if Real.abs denom > 1.0e~300 then
+                            aHi - (aHi - aLo) * ((dphiHi + d2 - d1) / denom)
+                          else mid
+                        end
+                      else mid
+                    end
+              in
+                if Real.isFinite cand andalso cand >= loSafe andalso cand <= hiSafe then cand
+                else mid
+              end
+
+            fun approxWolfeOk (xC, fC, gC, dphiC) =
+              fC <= f0 + 1.0e~13 * Real.abs f0
+              andalso Real.abs dphiC <= curThresh
+              andalso projGradNormInf (xC, gC) < 0.5 * projGradNormInf (x0, g0)
+
+            fun zoom (iter, aLo, xLo, phiLo, gLo, dphiLo, aHi, xHi, phiHi, gHi, dphiHi) =
+              if iter >= 40 orelse Real.abs (aHi - aLo) <= 1.0e~15 * Real.max (1.0, Real.max (aLo, aHi)) then
+                if aLo > 0.0 andalso Real.isFinite phiLo andalso phiLo <= f0 + c1 * aLo * dphi0 then
+                  SOME (aLo, xLo, phiLo, gLo)
+                else NONE
+              else
+                let val aJ = interpStep (aLo, phiLo, dphiLo, aHi, phiHi, dphiHi)
+                in
+                  case evalSafe aJ of
+                    NONE => zoom (iter + 1, aLo, xLo, phiLo, gLo, dphiLo, aJ, xHi, Real.posInf, gHi, 0.0)
+                  | SOME (xJ, phiJ, gJ) =>
+                      let val dphiJ = rvDot (gJ, p)
+                      in
+                        if phiJ <= f0 + c1 * aJ * dphi0 andalso Real.abs dphiJ <= curThresh then
+                          SOME (aJ, xJ, phiJ, gJ)
+                        else if approxWolfeOk (xJ, phiJ, gJ, dphiJ) then
+                          SOME (aJ, xJ, phiJ, gJ)
+                        else if phiJ > f0 + c1 * aJ * dphi0 orelse phiJ >= phiLo then
+                          zoom (iter + 1, aLo, xLo, phiLo, gLo, dphiLo, aJ, xJ, phiJ, gJ, dphiJ)
+                        else if dphiJ * (aHi - aLo) >= 0.0 then
+                          zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ, aLo, xLo, phiLo, gLo, dphiLo)
+                        else
+                          zoom (iter + 1, aJ, xJ, phiJ, gJ, dphiJ, aHi, xHi, phiHi, gHi, dphiHi)
+                      end
+                end
+
+            fun bracket (step, shrinks, aPrev, xPrev, phiPrev, gPrev, dphiPrev, aCurr) =
+              if step >= 35 then
+                if aPrev > 0.0 then SOME (aPrev, xPrev, phiPrev, gPrev) else NONE
+              else
+                case evalSafe aCurr of
+                  NONE =>
+                    if shrinks >= 45 orelse aCurr <= 1.0e~15 then
+                      if step = 0 then
+                        MathError.raiseError (MathError.Domain, whereName, "non-finite objective or gradient")
+                      else if aPrev > 0.0 then SOME (aPrev, xPrev, phiPrev, gPrev)
+                      else NONE
+                    else if step = 0 then
+                      bracket (0, shrinks + 1, aPrev, xPrev, phiPrev, gPrev, dphiPrev, 0.5 * aCurr)
+                    else
+                      zoom (0, aPrev, xPrev, phiPrev, gPrev, dphiPrev, aCurr, xPrev, Real.posInf, gPrev, 0.0)
+                | SOME (xCurr, phiCurr, gCurr) =>
+                    let val dphiCurr = rvDot (gCurr, p)
+                    in
+                      if phiCurr <= f0 + c1 * aCurr * dphi0 andalso Real.abs dphiCurr <= curThresh then
+                        SOME (aCurr, xCurr, phiCurr, gCurr)
+                      else if approxWolfeOk (xCurr, phiCurr, gCurr, dphiCurr) then
+                        SOME (aCurr, xCurr, phiCurr, gCurr)
+                      else if phiCurr > f0 + c1 * aCurr * dphi0 orelse (step > 0 andalso phiCurr >= phiPrev) then
+                        zoom (0, aPrev, xPrev, phiPrev, gPrev, dphiPrev, aCurr, xCurr, phiCurr, gCurr, dphiCurr)
+                      else if dphiCurr >= 0.0 then
+                        zoom (0, aCurr, xCurr, phiCurr, gCurr, dphiCurr, aPrev, xPrev, phiPrev, gPrev, dphiPrev)
+                      else if aCurr >= alphaMax then
+                        (* Box boundary reached with negative directional derivative: valid constrained step *)
+                        SOME (aCurr, xCurr, phiCurr, gCurr)
+                      else
+                        bracket (step + 1, shrinks, aCurr, xCurr, phiCurr, gCurr, dphiCurr,
+                                 Real.min (alphaMax, 2.0 * aCurr))
+                    end
+
+            fun armijoBacktrack (step, a) =
+              if step >= 50 orelse a <= 1.0e~16 then NONE
+              else
+                case evalSafe a of
+                  NONE => armijoBacktrack (step + 1, 0.5 * a)
+                | SOME (xC, fC, gC) =>
+                    let val actStep = rvSub (xC, x0)
+                        val slope = rvDot (g0, actStep)
+                    in
+                      if slope < 0.0 andalso fC <= f0 + c1 * slope then SOME (a, xC, fC, gC)
+                      else armijoBacktrack (step + 1, 0.5 * a)
+                    end
+          in
+            case bracket (0, 0, 0.0, x0, f0, g0, dphi0, Real.min (alphaMax, alphaInit)) of
+              SOME res => SOME res
+            | NONE => armijoBacktrack (0, Real.min (alphaMax, alphaInit))
+          end
+
+        fun projBacktrack (x0 : RealVector.vector, f0 : real, g0 : RealVector.vector)
+                          : (real * RealVector.vector * real * RealVector.vector) option =
+          let
+            val gn = rvNorm2 g0
+            val a0 = if gn > 1.0 then 1.0 / gn else 1.0
+            fun lp (step, a) =
+              if step >= 60 orelse a <= 1.0e~18 then NONE
+              else
+                let
+                  val xC = clampVec (rvAddScaled (x0, ~a, g0))
+                  val s = rvSub (xC, x0)
+                  val slope = rvDot (g0, s)
+                  val fC = objective xC
+                  val gC = grad xC
+                  val () =
+                    if RealVector.length gC <> dim then
+                      MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
+                    else ()
               in
                 if Real.isFinite fC andalso RealVector.all Real.isFinite gC
                    andalso slope < 0.0 andalso fC <= f0 + 1.0e~4 * slope then
@@ -1897,32 +2106,36 @@ struct
     let
       val dim = Vector.length initial
       val () =
-        if dim = 0 then raise OptimizationError "lbfgsB: empty initial vector"
+        if dim = 0 then
+          MathError.raiseError (MathError.Domain, "Optimize.lbfgsB", "empty initial vector")
         else if Vector.length lower <> dim then
-          raise OptimizationError "lbfgsB: lower bounds length mismatch"
+          MathError.raiseError (MathError.DimensionMismatch, "Optimize.lbfgsB",
+            "lower bounds length mismatch")
         else if Vector.length upper <> dim then
-          raise OptimizationError "lbfgsB: upper bounds length mismatch"
+          MathError.raiseError (MathError.DimensionMismatch, "Optimize.lbfgsB",
+            "upper bounds length mismatch")
         else ()
       val loRv = RealVector.tabulate (dim, fn i =>
         case Vector.sub (lower, i) of
           NONE => Real.negInf
         | SOME v =>
             if Real.isNan v orelse Real.== (v, Real.posInf) then
-              raise OptimizationError "lbfgsB: invalid lower bound"
+              MathError.raiseError (MathError.Domain, "Optimize.lbfgsB", "invalid lower bound")
             else v)
       val hiRv = RealVector.tabulate (dim, fn i =>
         case Vector.sub (upper, i) of
           NONE => Real.posInf
         | SOME v =>
             if Real.isNan v orelse Real.== (v, Real.negInf) then
-              raise OptimizationError "lbfgsB: invalid upper bound"
+              MathError.raiseError (MathError.Domain, "Optimize.lbfgsB", "invalid upper bound")
             else v)
       val () =
         let
           fun chk i =
             if i >= dim then ()
             else if RealVector.sub (loRv, i) > RealVector.sub (hiRv, i) then
-              raise OptimizationError "lbfgsB: lower bound exceeds upper bound"
+              MathError.raiseError (MathError.Domain, "Optimize.lbfgsB",
+                "lower bound exceeds upper bound")
             else chk (i + 1)
         in chk 0 end
       val res =
@@ -1961,19 +2174,23 @@ struct
     let
       val dim = RealVector.length initial
       val () =
-        if dim = 0 then raise OptimizationError (whereName ^ ": empty initial input")
+        if dim = 0 then MathError.raiseError (MathError.Domain, whereName, "empty initial input")
         else if RealVector.length l1Weights <> dim then
-          raise OptimizationError (whereName ^ ": l1Weights length mismatch")
-        else if historySize < 1 then raise OptimizationError (whereName ^ ": historySize must be >= 1")
-        else if maxIter < 0 then raise OptimizationError (whereName ^ ": negative maxIter")
+          MathError.raiseError (MathError.DimensionMismatch, whereName, "l1Weights length mismatch")
+        else if historySize < 1 then
+          MathError.raiseError (MathError.Domain, whereName, "historySize must be >= 1")
+        else if maxIter < 0 then
+          MathError.raiseError (MathError.Domain, whereName, "negative maxIter")
         else if not (Real.isFinite gradTol) orelse gradTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid gradTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid gradTol")
         else if not (Real.isFinite stepTol) orelse stepTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid stepTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid stepTol")
         else
           (checkFiniteRv (whereName, initial);
            if RealVector.all (fn w => Real.isFinite w andalso w >= 0.0) l1Weights then ()
-           else raise OptimizationError (whereName ^ ": l1Weights must be finite and non-negative"))
+           else
+             MathError.raiseError (MathError.Domain, whereName,
+               "l1Weights must be finite and non-negative"))
 
       val m = Int.max (1, historySize)
 
@@ -1997,7 +2214,7 @@ struct
           val g = grad x
           val () =
             if RealVector.length g <> dim then
-              raise OptimizationError (whereName ^ ": gradient length mismatch")
+              MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
             else checkFiniteRv (whereName, g)
         in g end
 
@@ -2113,7 +2330,8 @@ struct
                             val gTrial = grad xTrial
                             val () =
                               if RealVector.length gTrial <> dim then
-                                raise OptimizationError (whereName ^ ": gradient length mismatch")
+                                MathError.raiseError (MathError.DimensionMismatch, whereName,
+                                  "gradient length mismatch")
                               else ()
                           in
                             if RealVector.all Real.isFinite gTrial then
@@ -2229,17 +2447,18 @@ struct
     let
       val dim = RealVector.length initial
       val () =
-        if dim = 0 then raise OptimizationError (whereName ^ ": empty initial input")
-        else if maxIter < 0 then raise OptimizationError (whereName ^ ": negative maxIter")
+        if dim = 0 then MathError.raiseError (MathError.Domain, whereName, "empty initial input")
+        else if maxIter < 0 then
+          MathError.raiseError (MathError.Domain, whereName, "negative maxIter")
         else if not (Real.isFinite gradTol) orelse gradTol < 0.0 then
-          raise OptimizationError (whereName ^ ": invalid gradTol")
+          MathError.raiseError (MathError.Domain, whereName, "invalid gradTol")
         else checkFiniteRv (whereName, initial)
 
       val f0 = checkFinite (whereName, objective initial)
       val g0 = grad initial
       val () =
         if RealVector.length g0 <> dim then
-          raise OptimizationError (whereName ^ ": gradient length mismatch")
+          MathError.raiseError (MathError.DimensionMismatch, whereName, "gradient length mismatch")
         else checkFiniteRv (whereName, g0)
 
       fun loop (iter : int,
@@ -2360,7 +2579,7 @@ struct
     let
       val res =
         conjugateGradientCore {
-          whereName = "conjugateGradient",
+          whereName = "Optimize.conjugateGradient",
           objective = fn rv => objective (rvToBoxed rv),
           grad = fn rv => boxedToRv (grad (rvToBoxed rv)),
           initial = boxedToRv initial,
@@ -2369,189 +2588,6 @@ struct
         }
     in
       {params = rvToBoxed (#params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
-
-  (* ---- Unboxed Tensor.f64 optimizer variants (zero real-vector boxing) ---- *)
-
-  fun tensorToRvChecked (whereName : string, t : Tensor.f64) : RealVector.vector =
-    Tensor.toRealVector t
-    handle TensorError.TensorError {message, ...} =>
-      raise OptimizationError (whereName ^ ": " ^ message)
-
-  fun rvToTensorChecked (whereName : string, shp : int list, rv : RealVector.vector) : Tensor.f64 =
-    Tensor.fromRealVector (shp, rv)
-    handle TensorError.TensorError {message, ...} =>
-      raise OptimizationError (whereName ^ ": " ^ message)
-
-  fun wrapTensorGrad (whereName : string, shp : int list, grad : Tensor.f64 -> Tensor.f64)
-                     (rv : RealVector.vector) : RealVector.vector =
-    let
-      val gTen = grad (rvToTensorChecked (whereName, shp, rv))
-    in
-      if Tensor.shape gTen <> shp then
-        raise OptimizationError (whereName ^ ": gradient tensor shape mismatch")
-      else
-        tensorToRvChecked (whereName, gTen)
-    end
-
-  fun lbfgsTensor {
-      objective : Tensor.f64 -> real,
-      grad : Tensor.f64 -> Tensor.f64,
-      initial : Tensor.f64,
-      historySize : int,
-      gradTol : real,
-      stepTol : real,
-      maxIter : int
-    } : tensor_opt_result =
-    let
-      val shp = Tensor.shape initial
-      val initRv = tensorToRvChecked ("lbfgsTensor", initial)
-      val res =
-        lbfgsCore {
-          whereName = "lbfgsTensor",
-          objective = fn rv => objective (rvToTensorChecked ("lbfgsTensor", shp, rv)),
-          grad = wrapTensorGrad ("lbfgsTensor", shp, grad),
-          initial = initRv,
-          historySize = historySize,
-          gradTol = gradTol,
-          stepTol = stepTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToTensorChecked ("lbfgsTensor", shp, #params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
-
-  fun lbfgsBTensor {
-      objective : Tensor.f64 -> real,
-      grad : Tensor.f64 -> Tensor.f64,
-      initial : Tensor.f64,
-      lower : Tensor.f64 option,
-      upper : Tensor.f64 option,
-      historySize : int,
-      gradTol : real,
-      stepTol : real,
-      maxIter : int
-    } : tensor_opt_result =
-    let
-      val shp = Tensor.shape initial
-      val initRv = tensorToRvChecked ("lbfgsBTensor", initial)
-      val dim = RealVector.length initRv
-      val loRv =
-        case lower of
-          NONE => RealVector.tabulate (dim, fn _ => Real.negInf)
-        | SOME loTen =>
-            if Tensor.shape loTen <> shp then
-              raise OptimizationError "lbfgsBTensor: lower bound tensor shape mismatch"
-            else
-              let val rv = tensorToRvChecked ("lbfgsBTensor", loTen)
-              in
-                if RealVector.all (fn v => not (Real.isNan v) andalso not (Real.== (v, Real.posInf))) rv then rv
-                else raise OptimizationError "lbfgsBTensor: invalid lower bound entry"
-              end
-      val hiRv =
-        case upper of
-          NONE => RealVector.tabulate (dim, fn _ => Real.posInf)
-        | SOME hiTen =>
-            if Tensor.shape hiTen <> shp then
-              raise OptimizationError "lbfgsBTensor: upper bound tensor shape mismatch"
-            else
-              let val rv = tensorToRvChecked ("lbfgsBTensor", hiTen)
-              in
-                if RealVector.all (fn v => not (Real.isNan v) andalso not (Real.== (v, Real.negInf))) rv then rv
-                else raise OptimizationError "lbfgsBTensor: invalid upper bound entry"
-              end
-      val () =
-        let
-          fun chk i =
-            if i >= dim then ()
-            else if RealVector.sub (loRv, i) > RealVector.sub (hiRv, i) then
-              raise OptimizationError "lbfgsBTensor: lower bound exceeds upper bound"
-            else chk (i + 1)
-        in chk 0 end
-      val res =
-        lbfgsBCore {
-          whereName = "lbfgsBTensor",
-          objective = fn rv => objective (rvToTensorChecked ("lbfgsBTensor", shp, rv)),
-          grad = wrapTensorGrad ("lbfgsBTensor", shp, grad),
-          initial = initRv,
-          lo = loRv,
-          hi = hiRv,
-          historySize = historySize,
-          gradTol = gradTol,
-          stepTol = stepTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToTensorChecked ("lbfgsBTensor", shp, #params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
-
-  fun owlqnTensor {
-      objective : Tensor.f64 -> real,
-      grad : Tensor.f64 -> Tensor.f64,
-      initial : Tensor.f64,
-      l1Weights : Tensor.f64,
-      historySize : int,
-      gradTol : real,
-      stepTol : real,
-      maxIter : int
-    } : tensor_opt_result =
-    let
-      val shp = Tensor.shape initial
-      val initRv = tensorToRvChecked ("owlqnTensor", initial)
-      val () =
-        if Tensor.shape l1Weights <> shp then
-          raise OptimizationError "owlqnTensor: l1Weights tensor shape mismatch"
-        else ()
-      val wRv = tensorToRvChecked ("owlqnTensor", l1Weights)
-      val res =
-        owlqnCore {
-          whereName = "owlqnTensor",
-          objective = fn rv => objective (rvToTensorChecked ("owlqnTensor", shp, rv)),
-          grad = wrapTensorGrad ("owlqnTensor", shp, grad),
-          initial = initRv,
-          l1Weights = wRv,
-          historySize = historySize,
-          gradTol = gradTol,
-          stepTol = stepTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToTensorChecked ("owlqnTensor", shp, #params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
-
-  fun conjugateGradientTensor {
-      objective : Tensor.f64 -> real,
-      grad : Tensor.f64 -> Tensor.f64,
-      initial : Tensor.f64,
-      gradTol : real,
-      maxIter : int
-    } : tensor_opt_result =
-    let
-      val shp = Tensor.shape initial
-      val initRv = tensorToRvChecked ("conjugateGradientTensor", initial)
-      val res =
-        conjugateGradientCore {
-          whereName = "conjugateGradientTensor",
-          objective = fn rv => objective (rvToTensorChecked ("conjugateGradientTensor", shp, rv)),
-          grad = wrapTensorGrad ("conjugateGradientTensor", shp, grad),
-          initial = initRv,
-          gradTol = gradTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToTensorChecked ("conjugateGradientTensor", shp, #params res),
        objective = #objective res,
        iterations = #iterations res,
        converged = #converged res}

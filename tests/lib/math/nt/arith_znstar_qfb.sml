@@ -386,6 +386,186 @@ struct
       end
     end
 
+  (* ---- 1b. ArithFn: continued fractions & shared exact integer LLL ---- *)
+  fun testArithCfAndLll () =
+    let
+      fun pairListShow ps =
+        "[" ^ String.concatWith ", " (List.map infPairShow ps) ^ "]"
+      fun dotArr (a : IntInf.int array, b : IntInf.int array) : IntInf.int =
+        let
+          val n = Array.length a
+          fun go (i, acc) =
+            if i >= n then acc
+            else go (i + 1, IntInf.+ (acc, IntInf.* (Array.sub (a, i), Array.sub (b, i))))
+        in
+          go (0, z 0)
+        end
+      fun matMul (a : IntInf.int array array, b : IntInf.int array array) : IntInf.int array array =
+        let
+          val r = Array.length a
+          val kLen = Array.length b
+          val c = if kLen = 0 then 0 else Array.length (Array.sub (b, 0))
+        in
+          Array.tabulate (r, fn i =>
+            Array.tabulate (c, fn j =>
+              let
+                fun go (k, acc) =
+                  if k >= kLen then acc
+                  else go (k + 1, IntInf.+ (acc, IntInf.* (Array.sub (Array.sub (a, i), k),
+                                                           Array.sub (Array.sub (b, k), j))))
+              in
+                go (0, z 0)
+              end))
+        end
+      fun transpose (a : IntInf.int array array) : IntInf.int array array =
+        let
+          val r = Array.length a
+          val c = if r = 0 then 0 else Array.length (Array.sub (a, 0))
+        in
+          Array.tabulate (c, fn j =>
+            Array.tabulate (r, fn i => Array.sub (Array.sub (a, i), j)))
+        end
+      fun matEq (a : IntInf.int array array, b : IntInf.int array array) : bool =
+        let
+          val r = Array.length a
+        in
+          r = Array.length b andalso
+          let
+            fun checkRow i =
+              if i >= r then true
+              else
+                let
+                  val ra = Array.sub (a, i)
+                  val rb = Array.sub (b, i)
+                  val c = Array.length ra
+                  fun checkCol j =
+                    if j >= c then true
+                    else Array.sub (ra, j) = Array.sub (rb, j) andalso checkCol (j + 1)
+                in
+                  c = Array.length rb andalso checkCol 0 andalso checkRow (i + 1)
+                end
+          in
+            checkRow 0
+          end
+        end
+    in
+      (* contFracRat & contFracPnqn *)
+      Expect.equal (fn (x, y) => x = y, intListShow) ("cf-0", [z 0],
+        fn () => ArithFn.contFracRat R.zero);
+      Expect.equal (fn (x, y) => x = y, intListShow) ("cf-5", [z 5],
+        fn () => ArithFn.contFracRat (R.fromInt 5));
+      Expect.equal (fn (x, y) => x = y, intListShow) ("cf-neg3", [z ~3],
+        fn () => ArithFn.contFracRat (R.fromInt ~3));
+      Expect.equal (fn (x, y) => x = y, intListShow) ("cf-355/113", [z 3, z 7, z 16],
+        fn () => ArithFn.contFracRat (q (355, 113)));
+      Expect.equal (fn (x, y) => x = y, intListShow) ("cf-415/93", [z 4, z 2, z 6, z 7],
+        fn () => ArithFn.contFracRat (q (415, 93)));
+      Expect.equal (fn (x, y) => x = y, intListShow) ("cf-neg7/3", [z ~3, z 1, z 2],
+        fn () => ArithFn.contFracRat (q (~7, 3)));
+      Expect.equal (fn (x, y) => x = y, pairListShow) ("pnqn-empty", [],
+        fn () => ArithFn.contFracPnqn ([], true));
+      Expect.equal (fn (x, y) => x = y, pairListShow) ("pnqn-3-7-15-1-all",
+        [(z 3, z 1), (z 22, z 7), (z 333, z 106), (z 355, z 113)],
+        fn () => ArithFn.contFracPnqn ([z 3, z 7, z 15, z 1], true));
+      Expect.equal (fn (x, y) => x = y, pairListShow) ("pnqn-3-7-15-1-last",
+        [(z 355, z 113)],
+        fn () => ArithFn.contFracPnqn ([z 3, z 7, z 15, z 1], false));
+      List.app
+        (fn r =>
+          let
+            val cf = ArithFn.contFracRat r
+          in
+            case ArithFn.contFracPnqn (cf, false) of
+              [(p, qv)] =>
+                Expect.eq R.toString ("cf-pnqn-roundtrip-" ^ R.toString r, r, fn () => R.make (p, qv))
+            | _ => Expect.fail ("cf-pnqn-roundtrip-unexpected-len-" ^ R.toString r)
+          end)
+        [R.zero, R.one, R.fromInt ~7, q (1, 13), q (~29, 17), q (104348, 33215)];
+
+      (* integralLll: empty, single row, full-rank 3x3 with delta=3/4 and 99/100, rank-deficient *)
+      let
+        val d34 = q (3, 4)
+        val d99 = q (99, 100)
+        val (eRows, eD) = ArithFn.integralLll {delta = d34} []
+        val (sRows, sD) = ArithFn.integralLll {delta = d34} [[z 3, z 4]]
+        val rows3 = [[z 1, z 1, z 1], [z ~1, z 0, z 2], [z 3, z 5, z 6]]
+        val (red34, dArr34) = ArithFn.integralLll {delta = d34} rows3
+        val (red99, dArr99) = ArithFn.integralLll {delta = d99} rows3
+        val rankDef = [[z 1, z 2, z 3], [z 2, z 4, z 6], [z 0, z 1, z 1]]
+        val (redDef, dDef) = ArithFn.integralLll {delta = d34} rankDef
+      in
+        Expect.eq Int.toString ("integralLll-empty-rows", 0, fn () => Array.length eRows);
+        Expect.eq IntInf.toString ("integralLll-empty-d0", z 1, fn () => Array.sub (eD, 0));
+        Expect.eq IntInf.toString ("integralLll-single-d1", z 25, fn () => Array.sub (sD, 1));
+        Expect.eq IntInf.toString ("integralLll-3x3-34-detSq", z 9, fn () => Array.sub (dArr34, 3));
+        Expect.eq IntInf.toString ("integralLll-3x3-99-detSq", z 9, fn () => Array.sub (dArr99, 3));
+        Expect.that ("integralLll-3x3-reduced-norm",
+          IntInf.<= (dotArr (Array.sub (red34, 0), Array.sub (red34, 0)), z 2)
+          andalso IntInf.<= (dotArr (Array.sub (red99, 0), Array.sub (red99, 0)), z 2));
+        (* Rank-deficient: first row is zero, remaining two are nonzero and orthogonal/short *)
+        Expect.eq IntInf.toString ("integralLll-rankDef-row0", z 0,
+          fn () => dotArr (Array.sub (redDef, 0), Array.sub (redDef, 0)));
+        Expect.that ("integralLll-rankDef-nonzero",
+          IntInf.> (dotArr (Array.sub (redDef, 1), Array.sub (redDef, 1)), z 0)
+          andalso IntInf.> (Array.sub (dDef, 3), z 0))
+      end;
+
+      (* lllGramCore: empty, full-rank Gram, rank-deficient PSD Gram, error validation *)
+      let
+        val d34 = q (3, 4)
+        val res0 = ArithFn.lllGramCore {delta = d34} (Array.fromList [])
+        val gram3 =
+          Array.fromList
+            [Array.fromList [z 3, z 1, z 14],
+             Array.fromList [z 1, z 5, z 9],
+             Array.fromList [z 14, z 9, z 70]]
+        val res3 = ArithFn.lllGramCore {delta = d34} gram3
+        val gRed3 = matMul (transpose (#u res3), matMul (gram3, #u res3))
+        val gramRank1 =
+          Array.fromList
+            [Array.fromList [z 4, z 2, z 6],
+             Array.fromList [z 2, z 1, z 3],
+             Array.fromList [z 6, z 3, z 9]]
+        val resR1 = ArithFn.lllGramCore {delta = d34} gramRank1
+        val gRedR1 = matMul (transpose (#u resR1), matMul (gramRank1, #u resR1))
+      in
+        Expect.eq Int.toString ("lllGramCore-empty-z", 0, fn () => #zeroCount res0);
+        Expect.eq Int.toString ("lllGramCore-3x3-z", 0, fn () => #zeroCount res3);
+        Expect.that ("lllGramCore-3x3-reduced-diag",
+          IntInf.<= (Array.sub (Array.sub (gRed3, 0), 0), z 5));
+        Expect.eq IntInf.toString ("lllGramCore-3x3-d1-matches-g00",
+          Array.sub (Array.sub (gRed3, 0), 0), fn () => Array.sub (#d res3, 1));
+        Expect.eq Int.toString ("lllGramCore-rank1-z", 2, fn () => #zeroCount resR1);
+        Expect.eq IntInf.toString ("lllGramCore-rank1-g22", z 1,
+          fn () => Array.sub (Array.sub (gRedR1, 2), 2));
+        Expect.that ("lllGramCore-rank1-zeroCols",
+          Array.sub (Array.sub (gRedR1, 0), 0) = z 0
+          andalso Array.sub (Array.sub (gRedR1, 1), 1) = z 0);
+        Expect.that ("lllGramCore-does-not-mutate-input",
+          matEq (gram3,
+            Array.fromList
+              [Array.fromList [z 3, z 1, z 14],
+               Array.fromList [z 1, z 5, z 9],
+               Array.fromList [z 14, z 9, z 70]]))
+      end;
+
+      (* LLL validation errors *)
+      expectMathError ("integralLll-delta-1/4", MathError.Domain,
+        fn () => ArithFn.integralLll {delta = q (1, 4)} []);
+      expectMathError ("integralLll-delta-5/4", MathError.Domain,
+        fn () => ArithFn.integralLll {delta = q (5, 4)} []);
+      expectMathError ("integralLll-ragged", MathError.DimensionMismatch,
+        fn () => ArithFn.integralLll {delta = q (3, 4)} [[z 1, z 2], [z 3]]);
+      expectMathError ("lllGramCore-nonSquare", MathError.DimensionMismatch,
+        fn () => ArithFn.lllGramCore {delta = q (3, 4)} (Array.fromList [Array.fromList [z 1, z 2]]));
+      expectMathError ("lllGramCore-asym", MathError.Domain,
+        fn () => ArithFn.lllGramCore {delta = q (3, 4)}
+                   (Array.fromList [Array.fromList [z 1, z 2], Array.fromList [z 3, z 4]]));
+      expectMathError ("lllGramCore-nonPSD", MathError.Domain,
+        fn () => ArithFn.lllGramCore {delta = q (3, 4)}
+                   (Array.fromList [Array.fromList [z 1, z 2], Array.fromList [z 2, z 1]]))
+    end
+
   (* ---- 2. ZnStar ---- *)
   fun testZnStar () =
     let
@@ -1017,6 +1197,7 @@ struct
   val tests =
     Test.describe "math/nt/arith_znstar_qfb"
       [Test.it "arith-fn" testArithFn,
+       Test.it "arith-cf-lll" testArithCfAndLll,
        Test.it "zn-star" testZnStar,
        Test.it "comb" testComb,
        Test.it "math-iter" testMathIter,

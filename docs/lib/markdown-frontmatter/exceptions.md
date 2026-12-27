@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[\`lib/markdown/frontmatter\`](README.md)
+[Markdown Frontmatter](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

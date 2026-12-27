@@ -1,6 +1,6 @@
 # signature TENSOR
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR**
 
 |  |  |
 | --- | --- |
@@ -26,7 +26,7 @@ mutable tensor buffers (`'a Mut.t`), NumPy Array API indexing/broadcasting,
 elementwise ufuncs, pairwise-compensated reductions, sorting, random
 initializers, and shared numerical/ML helpers.
 
-External equivalents: NumPy `ndarray`, PyTorch torch.Tensor,
+**Equivalents** NumPy `ndarray`, PyTorch torch.Tensor,
 Julia `AbstractArray`/[`Array`](../../basis/str/Array.md), Rust `ndarray::ArrayBase`.
 
 ## Contents

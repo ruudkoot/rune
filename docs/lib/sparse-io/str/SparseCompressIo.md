@@ -1,6 +1,6 @@
 # structure SparseCompressIo
 
-[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **SparseCompressIo**
+[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **SparseCompressIo**
 
 |  |  |
 | --- | --- |

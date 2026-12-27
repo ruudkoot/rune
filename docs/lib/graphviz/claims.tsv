@@ -18,6 +18,7 @@ GRAPH_TREE	signature			required	declared	lib/graphviz/graph_tree_sig.sml
 GRAPH_VIZ	signature			required	declared	lib/graphviz/graphviz_sig.sml
 GRAPH_VIZ_3D	signature			required	declared	lib/graphviz/graphviz_3d_sig.sml
 GRAPH_VIZ_STAT	signature			required	declared	lib/graphviz/graphviz_stat_sig.sml
+GRAPH_VIZ_TIKZ	signature			required	declared	lib/graphviz/graphviz_tikz_sig.sml
 LAYOUT_METRICS	signature			required	declared	lib/graphviz/layout_metrics_sig.sml
 GraphAnim	structure	GRAPH_ANIM		required	claimed	lib/graphviz/graph_anim.sml
 GraphCircular	structure	GRAPH_CIRCULAR		required	claimed	lib/graphviz/graph_circular.sml
@@ -38,4 +39,5 @@ GraphViz	structure	GRAPH_VIZ		required	claimed	lib/graphviz/graphviz.sml
 GraphViz3d	structure	GRAPH_VIZ_3D		required	claimed	lib/graphviz/graphviz_3d.sml
 GraphVizLimits	structure	GRAPHVIZ_LIMITS		required	claimed	lib/graphviz/graphviz_limits.sml
 GraphVizStat	structure	GRAPH_VIZ_STAT		required	claimed	lib/graphviz/graphviz_stat.sml
+GraphVizTikz	structure	GRAPH_VIZ_TIKZ		required	claimed	lib/graphviz/graphviz_tikz.sml
 LayoutMetrics	structure	LAYOUT_METRICS		required	claimed	lib/graphviz/layout_metrics.sml

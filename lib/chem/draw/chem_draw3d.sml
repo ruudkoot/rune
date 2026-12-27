@@ -1019,6 +1019,71 @@ struct
   fun toSvg (hsr : Draw3d.hsr_mode) (sc : Draw3d.scene3d) : Svg.document =
     SvgDraw.fromDraw (Draw3d.projectTo2d hsr sc)
 
-  fun toImage (cfg : {dpi : real, supersample : int}) (sc : Draw3d.scene3d) : Image.t =
+  fun toImage (cfg : VizText.image_options) (sc : Draw3d.scene3d) : Image.t =
     Draw3d.rasterizeZBuffer cfg sc
+
+  fun resizeScene3d (w : real, h : real, sc : Draw3d.scene3d) : Draw3d.scene3d =
+    let
+      val cam0 = #camera sc
+      val asp = w / Real.max (1.0e~6, h)
+      val proj1 =
+        case #projection cam0 of
+          G3.Perspective {fovYRad, near, far, ...} =>
+            G3.Perspective {fovYRad = fovYRad, aspect = asp, near = near, far = far}
+        | G3.Isometric {scale, near, far, ...} =>
+            G3.Isometric {scale = scale, aspect = asp, near = near, far = far}
+        | G3.Orthographic {left, right, bottom, top, near, far} =>
+            let
+              val midX = 0.5 * (left + right)
+              val halfH = 0.5 * Real.abs (top - bottom)
+              val halfW = halfH * asp
+            in
+              G3.Orthographic {
+                left = midX - halfW, right = midX + halfW,
+                bottom = bottom, top = top, near = near, far = far
+              }
+            end
+      val cam1 : G3.camera = {
+        eye = #eye cam0,
+        target = #target cam0,
+        up = #up cam0,
+        projection = proj1
+      }
+    in
+      {
+        widthPt = w,
+        heightPt = h,
+        background = #background sc,
+        camera = cam1,
+        lightDir = #lightDir sc,
+        ambient = #ambient sc,
+        root = #root sc
+      }
+    end
+
+  fun toPanel (hsr : Draw3d.hsr_mode) (sc : Draw3d.scene3d) : VizFigure.panel =
+    let
+      val nomW = if Real.isFinite (#widthPt sc) andalso #widthPt sc > 1.0 then #widthPt sc else 160.0
+      val nomH = if Real.isFinite (#heightPt sc) andalso #heightPt sc > 1.0 then #heightPt sc else 120.0
+    in
+      VizFigure.makePanel {
+        sizePt = (nomW, nomH),
+        render = fn _ => fn {nextTag, overrideSizePt, ...} =>
+          let
+            val scUse =
+              case overrideSizePt of
+                SOME (ow, oh) =>
+                  if Real.isFinite ow andalso ow > 1.0 andalso Real.isFinite oh andalso oh > 1.0
+                  then resizeScene3d (ow, oh, sc)
+                  else sc
+              | NONE => sc
+          in
+            {
+              scene = Draw3d.projectTo2d hsr scUse,
+              nextTag = nextTag,
+              payload = NONE
+            }
+          end
+      }
+    end
 end

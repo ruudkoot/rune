@@ -1,4 +1,4 @@
-(* libraries: test/unit graph collections random tensor sparse *)
+(* libraries: test/unit graph collections random *)
 (* Unit, differential, analytical, and 10k-node scale tests for GraphCentrality. *)
 structure GraphCentralityTests =
 struct
@@ -161,7 +161,7 @@ struct
         #converged evDisc andalso allNonNeg);
       check ("katzCentrality solves (I - alpha A^T)x = beta on directed graph",
         #converged kzDir andalso eqDir);
-      check ("katzCentrality solves (I - alpha A)x = beta via SparseKrylov.cg on undirected graph",
+      check ("katzCentrality solves (I - alpha A)x = beta via CSR CG on undirected graph",
         #converged kzUndir andalso eqUndir)
     end
 

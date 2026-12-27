@@ -3,11 +3,11 @@
    polynomial-time TreeSHAP and TreeSHAP pairwise interactions, analytical
    LinearSHAP, and model-agnostic KernelSHAP.
 
-   External equivalents: scikit-learn sklearn.inspection, Python `shap`
+   Equivalents: scikit-learn sklearn.inspection, Python `shap`
    (`TreeExplainer`, `LinearExplainer`, `KernelExplainer`), R `treeshap`/`iml`,
    XGBoost `pred_contribs`/`pred_interactions`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_EXPLAIN =
 sig
   (* Feature perturbation model for TreeSHAP attribution. *)

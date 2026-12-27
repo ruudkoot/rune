@@ -1,6 +1,6 @@
 # signature LLM_CONFIG
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **LLM_CONFIG**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **LLM_CONFIG**
 
 |  |  |
 | --- | --- |
@@ -24,7 +24,7 @@ structure LlmConfig :> LLM_CONFIG
 Declarative transformer architecture descriptor for multi-family LLM
 inference, parsed from GGUF metadata or HuggingFace config.json.
 
-External equivalents: HuggingFace transformers.PretrainedConfig,
+**Equivalents** HuggingFace transformers.PretrainedConfig,
 llama.cpp `llama_hparams`.
 
 ## Interface

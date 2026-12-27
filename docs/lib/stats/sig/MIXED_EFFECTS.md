@@ -1,6 +1,6 @@
 # signature MIXED_EFFECTS
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MIXED_EFFECTS**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **MIXED_EFFECTS**
 
 |  |  |
 | --- | --- |
@@ -443,7 +443,7 @@ val fitLmer : {
 
 `fitLmer spec` fits a linear mixed-effects model by sparse-Cholesky profiled REML or ML.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, rank-deficient `x`, invalid config, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, rank-deficient `x`, invalid config, or convergence failure.
 
 **Example** `let val d = StatsDataset.makeMixedData {nGroups = 6, nPerGroup = 5, nFeatures = 2, randomSlope = false, tau0 = 1.0, tau1 = 0.0, sigma = 0.5, seed = 0w1} val f = fitLmer {reml = true, x = #x d, y = #y d, random = [RandomIntercept {name = "grp", group = #group d}], weights = NONE, offset = NONE, featureNames = NONE, maxIter = 200, tol = 1.0e~8, alpha = 0.05} in #converged (summaryLmer f) end`
 
@@ -468,7 +468,7 @@ val fixedEffects : df_method -> lmer_fit -> fixed_effect_row vector
 
 `fixedEffects method fit` returns fixed-effect estimates, SEs, df, statistics, p-values, and CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if degrees-of-freedom covariance computation fails numerically.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if degrees-of-freedom covariance computation fails numerically.
 
 ### <a name="val-randomeffects"></a>`randomEffects`
 
@@ -515,7 +515,7 @@ val lrtLmer : lmer_fit * lmer_fit -> {stat : real, df : int, pValue : real}
 
 `lrtLmer (fit1, fit2)` compares two nested linear mixed-effects models by chi-square likelihood ratio test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if sample sizes differ or parameter counts are equal.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if sample sizes differ or parameter counts are equal.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -534,7 +534,7 @@ val bootstrapLrtLmer : {nBoot : int, seed : Word64.word} -> {
 
 `bootstrapLrtLmer cfg pair` runs a parametric bootstrap LRT simulating under `nullFit` and refitting both models.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `nBoot <= 0`, `nBoot` exceeds limits, or models differ in sample size.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `nBoot <= 0`, `nBoot` exceeds limits, or models differ in sample size.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -554,7 +554,7 @@ val predictLmer : lmer_fit -> {
 
 `predictLmer fit spec` predicts marginal (`fixedOnly`) and conditional (`mean`) responses with fixed-effect SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite inputs, or unseen group levels when `allowNewLevels = false`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite inputs, or unseen group levels when `allowNewLevels = false`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -617,7 +617,7 @@ val lmerCovParams : df_method -> lmer_fit -> Tensor.f64
 
 `lmerCovParams method fit` returns the `[p, p]` fixed-effect covariance matrix under `method`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if Kenward-Roger covariance adjustment fails numerically.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if Kenward-Roger covariance adjustment fails numerically.
 
 ### <a name="val-lmerfitted"></a>`lmerFitted`
 
@@ -659,7 +659,7 @@ val fitGlmer : {
 
 `fitGlmer spec` fits a generalized linear mixed model via inner PIRLS and outer Laplace or AGHQ.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid family/link/`nAgq`, non-finite inputs, shape mismatch, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid family/link/`nAgq`, non-finite inputs, shape mismatch, or convergence failure.
 
 **Example** `let val x = Tensor.fromList TensorDtype.f64 ([6, 2], [1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0]) val y = Tensor.fromList TensorDtype.f64 ([6], [0.0, 1.0, 0.0, 1.0, 1.0, 1.0]) val g = Tensor.fromList TensorDtype.i64 ([6], [0, 0, 1, 1, 2, 2]) val f = fitGlmer {family = Glm.FamBinomial, link = Glm.LinkCanonical, nAgq = 1, x = x, y = y, trials = NONE, weights = NONE, offset = NONE, random = [RandomIntercept {name = "g", group = g}], featureNames = NONE, maxIter = 100, tol = 1.0e~6, alpha = 0.05} in #n (glmerSummary f) = 6 end`
 
@@ -753,7 +753,7 @@ val predictGlmer : glmer_fit -> {
 
 `predictGlmer fit spec` predicts marginal (`fixedOnly`) and conditional (`value`) responses or link predictors.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `kind`, shape mismatch, non-finite inputs, or unseen groups.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `kind`, shape mismatch, non-finite inputs, or unseen groups.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -788,7 +788,7 @@ val fitGee : {
 
 `fitGee spec` fits marginal GEE regression with working correlation `corrStruct` and Liang-Zeger sandwich SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid config, non-finite/empty inputs, shape mismatch, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid config, non-finite/empty inputs, shape mismatch, or convergence failure.
 
 **Example** `let val x = Tensor.fromList TensorDtype.f64 ([6, 2], [1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0]) val y = Tensor.fromList TensorDtype.f64 ([6], [1.0, 2.0, 1.5, 2.5, 1.2, 2.2]) val g = Tensor.fromList TensorDtype.i64 ([6], [0, 0, 1, 1, 2, 2]) val f = fitGee {family = Glm.FamGaussian, link = Glm.LinkCanonical, corrStruct = Exch, x = x, y = y, group = g, time = NONE, trials = NONE, weights = NONE, offset = NONE, featureNames = NONE, maxIter = 50, tol = 1.0e~8, alpha = 0.05} in #converged (geeSummary f) end`
 
@@ -902,7 +902,7 @@ val predictGee : gee_fit -> {
 
 `predictGee fit spec` computes marginal `"response"` or `"link"` predictions and Liang-Zeger sandwich SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `kind`, shape mismatch, or non-finite inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `kind`, shape mismatch, or non-finite inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |

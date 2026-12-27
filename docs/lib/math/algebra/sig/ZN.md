@@ -1,6 +1,6 @@
 # signature ZN
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ZN**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **ZN**
 
 |  |  |
 | --- | --- |

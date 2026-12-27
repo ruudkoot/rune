@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 Geospatial and GIS library (docs/plans/lib/gis.md).
    Rune-only (AGENTS.md). *)
-requires binary collections unicode pretty geom2d math/float end
+requires binary collections unicode pretty pretty/repl geom2d math/float end
 exports (signature GIS_ERROR, structure GisError,
          signature GIS_LIMITS, structure GisLimits,
          signature GEO_GEOM, structure GeoGeom,
@@ -20,7 +20,8 @@ exports (signature GIS_ERROR, structure GisError,
          signature TILE_GRID, structure TileGrid,
          signature S2_CELL, structure S2Cell,
          signature H3, structure H3,
-         signature GEO_INDEX, structure GeoIndex)
+         signature GEO_INDEX, structure GeoIndex,
+         signature GIS_REPL, structure GisRepl)
 annotate "demand" in
   gis_error_sig.sml
   gis_error.sml
@@ -64,4 +65,6 @@ annotate "demand" in
   h3.sml
   geo_index_sig.sml
   geo_index.sml
+  gis_repl_sig.sml
+  gis_repl.sml
 end

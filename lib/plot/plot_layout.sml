@@ -8,47 +8,24 @@ struct
   structure G2 = Geom2d
   structure P = DrawPath
 
-  val maxLabelBytes : int = 512
-
   fun clamp01 (x : real) : real =
     if not (Real.isFinite x) then 0.0
     else if x <= 0.0 then 0.0
     else if x >= 1.0 then 1.0
     else x
 
-  fun clampStr (s : string) : string =
-    if String.size s <= maxLabelBytes then s
-    else String.substring (s, 0, maxLabelBytes)
-
-  (* Layout prose or inline `$...$` LaTeX math on a single shared baseline via
-     FontLayout.layoutMixedMath, gracefully falling back to plain prose on
-     malformed LaTeX syntax or recursion-bomb inputs. *)
+  (* Layout prose or inline `$...$` LaTeX math via shared `VizText.layoutText`. *)
   fun layoutText (book : FontBook.t, theme : PlotTheme.t, sizePt : real,
                   maxWidthPt : real option, align : FontLayout.align,
                   rawText : string) : FontLayout.paragraph =
-    let
-      val text = clampStr rawText
-      val sz = Real.max (4.0, Real.min (96.0, if Real.isFinite sizePt then sizePt else 10.0))
-      val opts : FontLayout.paragraph_options = {
-        book = book,
-        typeface = #typeface (#base theme),
-        sizePt = sz,
-        maxWidthPt = maxWidthPt,
-        lineHeightFactor = 1.18,
-        baseDir = FontBidi.DirLtr,
-        wrap =
-          case maxWidthPt of
-            SOME _ => FontLayout.KnuthPlassOptimal
-          | NONE => FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      }
-    in
-      FontLayout.layoutMixedMath opts text
-      handle _ =>
-        (FontLayout.layoutParagraph opts text
-         handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8})
-    end
+    VizText.layoutText {
+      book = book,
+      theme = #base theme,
+      sizePt = sizePt,
+      maxWidthPt = maxWidthPt,
+      align = align,
+      tabularNums = true
+    } rawText
 
   fun textNode (origin : G2.point, para : FontLayout.paragraph, col : Color.t) : Draw.node =
     Draw.Paragraph {

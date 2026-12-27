@@ -1,6 +1,6 @@
 # structure AstroFrame
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroFrame**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroFrame**
 
 |  |  |
 | --- | --- |

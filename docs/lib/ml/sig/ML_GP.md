@@ -1,6 +1,6 @@
 # signature ML_GP
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_GP**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_GP**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Gaussian process regression and Laplace-approximated classification over a
 composable kernel algebra with ARD length scales and analytical marginal
 likelihood gradients.
 
-External equivalents: scikit-learn `GaussianProcessRegressor` /
+**Equivalents** scikit-learn `GaussianProcessRegressor` /
 `GaussianProcessClassifier` / `kernels`, GPflow, GPyTorch, Julia
 GaussianProcesses.jl.
 

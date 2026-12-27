@@ -1,7 +1,9 @@
 (* Single-name credit survival and piecewise-constant hazard-rate curves
    bootstrapped from ISDA standard par CDS spread quotes.
 
-   Area: Mathematics, time, and finance *)
+   Area: Time and finance
+
+   Equivalents: QuantLib `DefaultProbabilityTermStructure` / `IsdaCdsEngine`; OpenGamma Strata `IsdaCreditCurve`. *)
 signature CREDIT_CURVE =
 sig
   (* Immutable calibrated credit survival curve for a reference entity or counterparty. *)
@@ -25,7 +27,7 @@ sig
 
   (* `flat spec` builds a constant-hazard credit curve `S(0, t) = exp(-hazardRate * t)` with `#recoveryRate spec` in `[0, 1)`.
 
-     Raises: `Money.FinanceError` if `hazardRate < 0.0` or `recoveryRate` is outside `[0.0, 1.0)`.
+     Raises: `FinanceError.Error` if `hazardRate < 0.0` or `recoveryRate` is outside `[0.0, 1.0)`.
 
      Example: `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val cc = flat {entityId = "ACME", currency = Money.usd, asOf = d0, hazardRate = 0.02, recoveryRate = 0.4, dayCount = BusinessCalendar.Act365Fixed} in Real.abs (survivalAtTime (cc, 1.0) - Math.exp ~0.02) < 1.0e~14 end` *)
   val flat : {
@@ -39,7 +41,7 @@ sig
 
   (* `fromPiecewiseHazard spec` builds a credit curve from strictly increasing knot dates and non-negative piecewise-constant hazard intensities.
 
-     Raises: `Money.FinanceError` if knots are empty, unsorted, exceed `maxKnots`, contain negative hazard rates, or have invalid recovery. *)
+     Raises: `FinanceError.Error` if knots are empty, unsorted, exceed `maxKnots`, contain negative hazard rates, or have invalid recovery. *)
   val fromPiecewiseHazard : {
     entityId : string,
     currency : Money.currency,
@@ -51,7 +53,7 @@ sig
 
   (* `bootstrapCds spec` sequentially strips piecewise-constant hazard rates from `#quotes spec` discounted on `#discountCurve spec` under the ISDA standard CDS integral.
 
-     Raises: `Money.FinanceError` on invalid quotes, non-positive spreads, or negative implied hazard intensity. *)
+     Raises: `FinanceError.Error` on invalid quotes, non-positive spreads, or negative implied hazard intensity. *)
   val bootstrapCds : {
     entityId : string,
     currency : Money.currency,
@@ -78,7 +80,7 @@ sig
 
   (* `survival (c, d)` evaluates the survival probability `S(asOf, d)` in `(0, 1]`.
 
-     Raises: `Money.FinanceError` if `d < asOf c`. *)
+     Raises: `FinanceError.Error` if `d < asOf c`. *)
   val survival : t * CivilDate.t -> real
 
   (* `survivalAtTime (c, tYears)` evaluates `S(0, tYears)` for `tYears >= 0.0`. *)

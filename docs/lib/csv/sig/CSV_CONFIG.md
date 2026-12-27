@@ -1,6 +1,6 @@
 # signature CSV_CONFIG
 
-[Csv](../README.md) &rsaquo; Data formats &rsaquo; **CSV_CONFIG**
+[CSV](../README.md) &rsaquo; Data formats &rsaquo; **CSV_CONFIG**
 
 |  |  |
 | --- | --- |

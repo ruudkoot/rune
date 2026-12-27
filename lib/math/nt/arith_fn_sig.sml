@@ -1,13 +1,15 @@
 (* Classical multiplicative arithmetic functions, quadratic/Hilbert symbols,
-   Dedekind sums, Ramanujan tau, and finite Dirichlet series arithmetic.
+   Dedekind sums, Ramanujan tau, finite Dirichlet series arithmetic, rational
+   continued fractions, and shared exact integer LLL lattice reduction.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `eulerphi`, `moebius`, `sigma`, `numdiv`, `omega`,
    `bigomega`, `core`, `coredisc`, `isfundamental`, `issquarefree`,
    `ispowerful`, `istotient`, `kronecker`, `hilbert`, `sumdedekind`,
    `ramanujantau`, `dirmul`, `dirdiv`, `direuler`, `dirpowers`,
-   `dirpowerssum`, `sumdiv`, `sumdivmult`; FLINT `arith.h`; SymPy `ntheory`. *)
+   `dirpowerssum`, `sumdiv`, `sumdivmult`, `contfrac`, `contfracpnqn`,
+   `qflll`, `qflllgram`; FLINT `arith.h`, `fmpz_lll.h`; SymPy `ntheory`. *)
 signature ARITH_FN =
 sig
   (* ---- Classical arithmetic functions ---- *)
@@ -138,4 +140,37 @@ sig
 
      Equivalents: PARI/GP `dirpowerssum`. *)
   val dirPowersSum : int -> int * ComplexBall.t * (IntInf.int -> ComplexBall.t) option -> ComplexBall.t
+
+  (* ---- Rational continued fractions ---- *)
+
+  (* `contFracRat r` returns the exact canonical finite simple continued fraction `[a_0, a_1, ..., a_k]` of rational `r`.
+
+     Equivalents: PARI/GP `contfrac`. *)
+  val contFracRat : Rational.t -> IntInf.int list
+
+  (* `contFracPnqn (terms, keepAll)` computes convergents `(p_k, q_k)` from partial quotients `terms`.
+
+     Equivalents: PARI/GP `contfracpnqn`. *)
+  val contFracPnqn : IntInf.int list * bool -> (IntInf.int * IntInf.int) list
+
+  (* ---- Exact integer LLL lattice reduction ---- *)
+
+  (* `integralLll {delta} rows` applies exact Cohen/de Weger `delta`-LLL to integer row vectors, returning `(reducedRows, exactD)` with `||b_i^*||^2 = d[i+1]/d[i]`.
+
+     Raises: `MathError.Error` with `Domain` if `delta` is not in `(1/4, 1]` or `DimensionMismatch` if rows have unequal lengths.
+
+     Equivalents: PARI/GP `qflll`; FLINT `fmpz_lll`. *)
+  val integralLll : {delta : Rational.t} -> IntInf.int list list -> IntInf.int array array * IntInf.int array
+
+  (* `lllGramCore {delta} gram` runs exact integral MLLL on a symmetric PSD Gram matrix, returning transform `u` and orthogonalization metadata.
+
+     Raises: `MathError.Error` with `DimensionMismatch` if `gram` is not square or `Domain` if `delta` is not in `(1/4, 1]`, asymmetric, or non-PSD.
+
+     Equivalents: PARI/GP `qflllgram`. *)
+  val lllGramCore : {delta : Rational.t} -> IntInf.int array array -> {
+    u : IntInf.int array array,
+    d : IntInf.int array,
+    lam : IntInf.int array array,
+    zeroCount : int
+  }
 end

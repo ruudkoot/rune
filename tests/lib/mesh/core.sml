@@ -1,4 +1,4 @@
-(* libraries: test/unit geom2d geom3d source mesh *)
+(* libraries: test/unit geom2d geom3d mesh *)
 (* Unit tests for MeshError, MeshLimits, Mesh, PolyMesh, and MeshPrim. *)
 structure MeshCoreTests =
 struct
@@ -71,24 +71,7 @@ struct
         (MeshError.fail (MeshError.Topology, "E_TOPO", "bad edge"); false)
         handle MeshError.MeshError e =>
           #category e = MeshError.Topology andalso #code e = "E_TOPO"
-          andalso #span e = NONE
           andalso String.isSubstring "E_TOPO" (MeshError.formatError e)
-
-      val src = "v 0 0 0\nf 1 2 99\n"
-      val sp : SourcePos.span = {
-        source = SOME "test.obj",
-        startPos = {byteOffset = 8, bitOffset = 0, line = 2, column = 1},
-        endPos = {byteOffset = 16, bitOffset = 0, line = 2, column = 9}
-      }
-      val spanErr =
-        (MeshError.failAt (MeshError.InvalidIndex, "E_IDX", sp, "index out of range"); false)
-        handle MeshError.MeshError e =>
-          let val formatted = MeshError.formatErrorWithSource (src, e)
-          in
-            isSome (#span e)
-            andalso String.isSubstring "E_IDX" formatted
-            andalso String.isSubstring "f 1 2 99" formatted
-          end
 
       val strict = MeshLimits.strict
       val def = MeshLimits.default
@@ -103,16 +86,37 @@ struct
         (f (); false)
         handle MeshError.MeshError {category = MeshError.LimitExceeded, ...} => true
 
+      val badZeroLim : MeshLimits.limits = {
+        maxVertices = 0,
+        maxTriangles = #maxTriangles strict,
+        maxPolygons = #maxPolygons strict,
+        maxPolygonArity = #maxPolygonArity strict,
+        maxAttributes = #maxAttributes strict,
+        maxMorphTargets = #maxMorphTargets strict,
+        maxSceneNodes = #maxSceneNodes strict,
+        maxSceneDepth = #maxSceneDepth strict,
+        maxBuffers = #maxBuffers strict,
+        maxBvhDepth = #maxBvhDepth strict,
+        maxOctreeDepth = #maxOctreeDepth strict,
+        maxCsgTriangles = #maxCsgTriangles strict,
+        maxVoxelCells = #maxVoxelCells strict
+      }
+
+      val validateOk =
+        (MeshLimits.validate strict;
+         MeshLimits.validate def;
+         MeshLimits.validate perm;
+         MeshLimits.validate unlim;
+         true)
+        andalso expectLimit (fn () => MeshLimits.validate badZeroLim)
+
       val guardsOk =
         (MeshLimits.checkVertices (strict, #maxVertices strict);
          MeshLimits.checkTriangles (strict, #maxTriangles strict);
          MeshLimits.checkPolygons (strict, #maxPolygons strict);
          MeshLimits.checkPolygonArity (strict, 3);
-         MeshLimits.checkBufferBytes (strict, #maxBufferBytes strict);
-         MeshLimits.checkDecompressedBytes (strict, #maxDecompressedBytes strict);
          MeshLimits.checkSceneDepth (strict, #maxSceneDepth strict);
          MeshLimits.checkVoxelCells (strict, 4, 4, 4);
-         MeshLimits.checkDracoSymbols (strict, #maxDracoSymbols strict);
          true)
         andalso expectLimit (fn () => MeshLimits.checkVertices (strict, ~1))
         andalso expectLimit (fn () => MeshLimits.checkVertices (strict, #maxVertices strict + 1))
@@ -120,16 +124,13 @@ struct
         andalso expectLimit (fn () => MeshLimits.checkPolygons (strict, #maxPolygons strict + 1))
         andalso expectLimit (fn () => MeshLimits.checkPolygonArity (strict, 2))
         andalso expectLimit (fn () => MeshLimits.checkPolygonArity (strict, #maxPolygonArity strict + 1))
-        andalso expectLimit (fn () => MeshLimits.checkBufferBytes (strict, #maxBufferBytes strict + 1))
-        andalso expectLimit (fn () => MeshLimits.checkDecompressedBytes (strict, #maxDecompressedBytes strict + 1))
         andalso expectLimit (fn () => MeshLimits.checkSceneDepth (strict, #maxSceneDepth strict + 1))
         andalso expectLimit (fn () => MeshLimits.checkVoxelCells (strict, 100000, 100000, 100000))
-        andalso expectLimit (fn () => MeshLimits.checkDracoSymbols (strict, #maxDracoSymbols strict + 1))
     in
       check ("MeshError categories", catOk);
       check ("MeshError fail and formatError", failRaised);
-      check ("MeshError failAt and formatErrorWithSource", spanErr);
       check ("MeshLimits presets ordering", presetOrder);
+      check ("MeshLimits validate rejects zero/negative caps", validateOk);
       check ("MeshLimits pre-allocation guards and overflow safety", guardsOk)
     end
 

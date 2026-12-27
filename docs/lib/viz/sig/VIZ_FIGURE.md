@@ -70,7 +70,7 @@ sig
   val <a href="#val-withtheme">withTheme</a> : VizTheme.t -&gt; t -&gt; t
   val <a href="#val-compile">compile</a> : FontBook.t -&gt; t -&gt; compiled
   val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; t -&gt; Draw.scene
-  val <a href="#val-toimage">toImage</a> : FontBook.t * {<a href="#fld-toimage.dpi">dpi</a> : real} -&gt; t -&gt; Image.t
+  val <a href="#val-toimage">toImage</a> : FontBook.t * VizText.image_options -&gt; t -&gt; Image.t
 end
 </pre>
 
@@ -341,14 +341,12 @@ val toDraw : FontBook.t -> t -> Draw.scene
 ### <a name="val-toimage"></a>`toImage`
 
 ```sml
-val toImage : FontBook.t * {dpi : real} -> t -> Image.t
+val toImage : FontBook.t * VizText.image_options -> t -> Image.t
 ```
 
-`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native [`Image.t`](../../image/sig/IMAGE.md#type-t).
+`toImage (book, opts) fig` compiles `fig` and rasterizes it using `opts` into a pure native [`Image.t`](../../image/sig/IMAGE.md#type-t).
 
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
+**Raises** [`DrawRaster.RasterLimitError`](../../draw/sig/DRAW_RASTER.md#exn-rasterlimiterror) if `#dpi opts <= 0.0`, `#supersample opts < 1`, or dimensions exceed raster limits.
 
 ---
 

@@ -1,0 +1,141 @@
+(* libraries: test/unit graph graph/sparse sparse tensor collections random *)
+(* Unit tests for `GraphSparse` matrix bridges and `GraphCommunitySpectral`
+   Lanczos spectral clustering (`spectralBipartition`, `spectralKWay`). *)
+structure GraphSparseCommunityTests =
+struct
+  val check = Expect.that
+
+  fun approx (eps, a, b) =
+    if Real.== (a, b) then true
+    else Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+
+  fun makeSbm (seed : Word64.word, k : int, blkSz : int, pIn : real, pOut : real) : GraphCsr.t * int vector =
+    let
+      val n = k * blkSz
+      val es = ref ([] : (int * int) list)
+      val rng = ref (Random.fromSeed seed)
+      fun lpU u =
+        if u >= n then ()
+        else
+          let
+            val cu = u div blkSz
+            fun lpV v =
+              if v >= n then ()
+              else
+                let
+                  val cv = v div blkSz
+                  val p = if cu = cv then pIn else pOut
+                  val (r, g') = Random.real (!rng)
+                  val () = rng := g'
+                in
+                  if r < p then es := (u, v) :: !es else ();
+                  lpV (v + 1)
+                end
+          in lpV (u + 1); lpU (u + 1) end
+      val () = lpU 0
+      val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = n, edges = !es}
+      val truth = Vector.tabulate (n, fn u => u div blkSz)
+    in
+      (g, truth)
+    end
+
+  fun testGraphSparseBridges () =
+    let
+      val g = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 2.0, directed = false},
+          {src = 1, dst = 2, weight = 1.0, directed = false},
+          {src = 2, dst = 3, weight = 3.0, directed = false},
+          {src = 3, dst = 0, weight = 1.0, directed = false}
+        ]
+      }
+      val vw = GraphCsr.fullView g
+      val adj = GraphSparse.adjacencyMatrix {weighted = true, transpose = false} vw
+      val lap = GraphSparse.laplacian {normalized = false, weighted = true} vw
+      val lNorm = GraphSparse.normalizedLaplacian {weighted = true} vw
+      val lRw = GraphSparse.randomWalkLaplacian {weighted = true} vw
+      val inc = GraphSparse.incidenceMatrix {weighted = true} vw
+      val trans = GraphSparse.transitionMatrix {weighted = true} vw
+      val bbt = SparseMat.matMul (inc, SparseMat.transpose inc)
+      val lapDiff = SparseMat.normFro (SparseMat.subMat (bbt, lap))
+      val rt = GraphSparse.fromSparseAdjacency {direction = GraphCsr.Undirected, tol = 1.0e~12} adj
+      val rowSums =
+        let
+          val x = Tensor.ones TensorDtype.f64 [4]
+          val y = SparseMat.matVec (trans, x)
+          val v = Tensor.toVector y
+        in
+          Vector.foldl (fn (s, ok) => ok andalso approx (1.0e~12, s, 1.0)) true v
+        end
+    in
+      check ("GraphSparse.laplacian equals B * B^T from incidenceMatrix",
+        lapDiff < 1.0e~12);
+      check ("GraphSparse.normalizedLaplacian is symmetric",
+        SparseMat.isSymmetric {tol = 1.0e~12} lNorm);
+      check ("GraphSparse.randomWalkLaplacian has zero row sums",
+        let
+          val y = Tensor.toVector (SparseMat.matVec (lRw, Tensor.ones TensorDtype.f64 [4]))
+        in
+          Vector.foldl (fn (s, ok) => ok andalso approx (1.0e~12, s, 0.0)) true y
+        end);
+      check ("GraphSparse.transitionMatrix is row-stochastic", rowSums);
+      check ("GraphSparse.fromSparseAdjacency round-trips edge count",
+        GraphCsr.nodeCount rt = 4 andalso GraphCsr.edgeCount rt = 4)
+    end
+
+  fun testSpectralClustering () =
+    let
+      (* Two K4 cliques joined by 1 bridge edge (3, 4) *)
+      val twoCliques = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 8,
+        edges = [
+          (0,1),(0,2),(0,3),(1,2),(1,3),(2,3),
+          (4,5),(4,6),(4,7),(5,6),(5,7),(6,7),
+          (3,4)
+        ]
+      }
+      val tvw = GraphCsr.fullView twoCliques
+      val truth2 = Vector.fromList [0, 0, 0, 0, 1, 1, 1, 1]
+      val sp2 = GraphCommunitySpectral.spectralBipartition {
+        normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false
+      } tvw
+
+      (* Filtered-node view exercises materialize path inside GraphCommunitySpectral *)
+      val filtVw = GraphCsr.filterNodes (fn u => u <> 7) tvw
+      val spFilt = GraphCommunitySpectral.spectralBipartition {
+        normalized = false, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false
+      } filtVw
+
+      (* Larger > 64 node graph testing Thick-Restart Lanczos path in SparseEigen.eigsh *)
+      val (sbm80, truth80) = makeSbm (0w999, 2, 40, 0.55, 0.02)
+      val sp80 = GraphCommunitySpectral.spectralBipartition {
+        normalized = true, tol = 1.0e~9, maxIter = 800, seed = 0w7, weighted = false
+      } (GraphCsr.fullView sbm80)
+
+      val (sbm90, truth90) = makeSbm (0w555, 3, 30, 0.65, 0.015)
+      val sp90 = GraphCommunitySpectral.spectralKWay {
+        k = 3, normalized = true, tol = 1.0e~9, maxIter = 800, seed = 0w3, weighted = false
+      } (GraphCsr.fullView sbm90)
+    in
+      check ("spectralBipartition cuts single bridge between two K4 cliques",
+        Real.== (GraphCommunity.ari (#communityOf sp2, truth2), 1.0));
+      check ("spectralBipartition handles filtered views cleanly",
+        #count spFilt = 2 andalso Vector.sub (#communityOf spFilt, 7) = ~1);
+      check ("spectralBipartition separates 80-node 2-block SBM via Lanczos",
+        GraphCommunity.ari (#communityOf sp80, truth80) > 0.90);
+      check ("spectralKWay separates 90-node 3-block SBM via Lanczos + k-means++",
+        GraphCommunity.ari (#communityOf sp90, truth90) > 0.90)
+    end
+
+  val tests =
+    Test.describe "graph/sparse/community_spectral"
+      [Test.it "graph-sparse-bridges" testGraphSparseBridges,
+       Test.it "spectral-clustering" testSpectralClustering]
+end
+
+structure GraphSparseCommunityTestsMain =
+  Main (struct val name = "graph/sparse/community_spectral" val tests = GraphSparseCommunityTests.tests end)
+val () = GraphSparseCommunityTestsMain.main ()

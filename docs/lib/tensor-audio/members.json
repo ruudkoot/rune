@@ -1,0 +1,34 @@
+{
+ "signatures": {
+  "TENSOR_AUDIO": {
+   "doc": "Lossless cross-library tensor bridge between `lib/tensor` and `lib/audio`\n(`Audio.t`) supporting interleaved `[frames, ch]` and planar `[ch, frames]`\nlayouts.\n\n**Equivalents** PyTorch `torchaudio.load` / `torchaudio.save`;\nSciPy `scipy.io.wavfile`.\n\n",
+   "page": "sig/TENSOR_AUDIO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromAudioF64",
+     "spec": "val fromAudioF64 : Audio.t -> Tensor.f64",
+     "doc": "`fromAudioF64 a` extracts normalized `f64` samples (`[frames, ch]` or `[ch, frames]`).\n\n",
+     "page": "sig/TENSOR_AUDIO.md#val-fromaudiof64"
+    },
+    {
+     "kind": "val",
+     "name": "fromAudioF32",
+     "spec": "val fromAudioF32 : Audio.t -> Tensor.f32",
+     "doc": "`fromAudioF32 a` extracts normalized `f32` samples (`[frames, ch]` or `[ch, frames]`).\n\n",
+     "page": "sig/TENSOR_AUDIO.md#val-fromaudiof32"
+    },
+    {
+     "kind": "val",
+     "name": "toAudioF64",
+     "spec": "val toAudioF64 : {\n  sampleRate : int,\n  layout : Audio.channel_layout,\n  packing : Audio.packing\n} -> Tensor.f64 -> Audio.t",
+     "doc": "`toAudioF64 {sampleRate, layout, packing} t` converts a 2-D `f64` tensor to `Audio.t`.\n\n**Raises** `TensorError` with `ShapeMismatch` or `InvalidShape` on invalid rank or rate.\n\n",
+     "page": "sig/TENSOR_AUDIO.md#val-toaudiof64"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "TensorAudio": "TENSOR_AUDIO"
+ }
+}

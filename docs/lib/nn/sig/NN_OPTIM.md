@@ -1,6 +1,6 @@
 # signature NN_OPTIM
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_OPTIM**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_OPTIM**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Pure-functional Optax-composable gradient transforms, optimizers (`SGD`,
 `Adam`, `AdamW`, `RMSprop`, `Adagrad`, `Adadelta`, `Lion`, `Muon`, `L-BFGS`),
 gradient accumulation, and `ModelEma`.
 
-External equivalents: Optax ([`chain`](#val-chain), `multi_transform`, `adamw`, [`lion`](#val-lion), [`muon`](#val-muon)),
+**Equivalents** Optax ([`chain`](#val-chain), `multi_transform`, `adamw`, [`lion`](#val-lion), [`muon`](#val-muon)),
 PyTorch torch.optim.{SGD, AdamW, RMSprop, Adagrad, Adadelta, LBFGS}.
 
 ## Contents

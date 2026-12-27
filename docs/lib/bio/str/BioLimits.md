@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BIO_LIMITS`](../sig/BIO_LIMITS.md) |
 | Status | required |
-| Members | 5 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/bio/bio\_limits.sml](../../../../lib/bio/bio_limits.sml) |
 
@@ -16,6 +16,8 @@
 structure BioLimits :> BIO_LIMITS
 ```
 
+Pre-allocation and streaming resource caps for lib/bio parsers and engines.
+
 ## Members
 
 What each means is on [`BIO_LIMITS`](../sig/BIO_LIMITS.md); the types are this structure's own.
@@ -23,10 +25,13 @@ What each means is on [`BIO_LIMITS`](../sig/BIO_LIMITS.md); the types are this s
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`limits`](../sig/BIO_LIMITS.md#type-limits) | `{maxAlignmentCells : IntInf.int option, maxAuxTags : int option, maxBgzfDecompressedBytes : IntInf.int option, maxBigWigZoomLevels : int option, maxCramSliceRecords : int option, maxHeaderBytes : IntInf.int option, maxIndexBins : int option, maxLineBytes : int option, maxRecordBytes : IntInf.int option, maxSequenceBytes : IntInf.int option, maxTreeDepth : int option}` |
-| val | [`defaultLimits`](../sig/BIO_LIMITS.md#val-defaultlimits) | `limits` |
-| val | [`strictLimits`](../sig/BIO_LIMITS.md#val-strictlimits) | `limits` |
-| val | [`unlimited`](../sig/BIO_LIMITS.md#val-unlimited) | `limits` |
-| val | [`validate`](../sig/BIO_LIMITS.md#val-validate) | `limits -> unit` |
+| type | [`t`](../sig/BIO_LIMITS.md#type-t) | `{maxAlignmentCells : IntInf.int option, maxAuxTags : int option, maxBgzfDecompressedBytes : IntInf.int option, maxBigWigZoomLevels : int option, maxCramSliceRecords : int option, maxHeaderBytes : IntInf.int option, maxIndexBins : int option, maxLineBytes : int option, maxRecordBytes : IntInf.int option, maxSequenceBytes : IntInf.int option, maxTreeDepth : int option}` |
+| val | [`default`](../sig/BIO_LIMITS.md#val-default) | `t` |
+| val | [`defaultLimits`](../sig/BIO_LIMITS.md#val-defaultlimits) | `t` |
+| val | [`strict`](../sig/BIO_LIMITS.md#val-strict) | `t` |
+| val | [`strictLimits`](../sig/BIO_LIMITS.md#val-strictlimits) | `t` |
+| val | [`unlimited`](../sig/BIO_LIMITS.md#val-unlimited) | `t` |
+| val | [`validate`](../sig/BIO_LIMITS.md#val-validate) | `t -> unit` |
 
 ---
 

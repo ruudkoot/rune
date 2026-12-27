@@ -1,6 +1,6 @@
 # signature NLP_SIMILARITY
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_SIMILARITY**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_SIMILARITY**
 
 |  |  |
 | --- | --- |
@@ -248,7 +248,7 @@ val doubleMetaphone : string -> string * string
 
 ## See also
 
-[`NLP_ERROR`](../sig/NLP_ERROR.md), [`HUNSPELL`](../sig/HUNSPELL.md), [`SPELLCHECK`](../sig/SPELLCHECK.md)
+[`NLP_ERROR`](../sig/NLP_ERROR.md), `HUNSPELL`, `SPELLCHECK`
 
 ---
 

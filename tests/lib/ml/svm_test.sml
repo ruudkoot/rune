@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float stats/core ml *)
 (* Unit tests for MlSvm (LIBSVM SMO Svc/NuSvc/Svr/NuSvr/OneClassSvm across
    all 5 kernels + Platt calibration + KKT certificates, LIBLINEAR LinearSvc/
    LinearSvr over dense & sparse CSR, from*Spec round-trips, NonFiniteInput

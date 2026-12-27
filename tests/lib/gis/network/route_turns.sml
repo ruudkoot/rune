@@ -1,4 +1,4 @@
-(* libraries: test/unit graph geom2d gis gis/io gis/network *)
+(* libraries: test/unit graph geom2d gis gis/network *)
 (* Unit tests for GeoRoute (geodesic A* vs Dijkstra optimality and exploredCount,
    edge-expanded turn restrictions, configurable turn penalties, snapped routing,
    maneuvers, and OD matrices) (docs/plans/lib/gis.md, M16). *)
@@ -97,35 +97,43 @@ struct
 
   fun testTurnRestrictionsNoLeftAndOnlyStraight () =
     let
-      (* Build a 3x3 city block around center (0.01, 0.01) via OSM XML.
-         Intersection node 5 at (0.01, 0.01):
-           West 4 (0.00, 0.01) -> Center 5 -> North 8 (0.01, 0.02)
-           Detour around east block: 5 -> East 6 (0.02, 0.01) -> NE 9 (0.02, 0.02) -> North 8 (0.01, 0.02)
-           And South 2 (0.01, 0.00) -> 5. *)
-      val xmlNoLeft =
-        "<osm version=\"0.6\">" ^
-        "  <node id=\"2\" lat=\"0.00\" lon=\"0.01\"/>" ^
-        "  <node id=\"4\" lat=\"0.01\" lon=\"0.00\"/>" ^
-        "  <node id=\"5\" lat=\"0.01\" lon=\"0.01\"/>" ^
-        "  <node id=\"6\" lat=\"0.01\" lon=\"0.02\"/>" ^
-        "  <node id=\"8\" lat=\"0.02\" lon=\"0.01\"/>" ^
-        "  <node id=\"9\" lat=\"0.02\" lon=\"0.02\"/>" ^
-        "  <way id=\"10\"><nd ref=\"4\"/><nd ref=\"5\"/><nd ref=\"6\"/><tag k=\"highway\" v=\"primary\"/><tag k=\"name\" v=\"Oak Ave\"/></way>" ^
-        "  <way id=\"11\"><nd ref=\"2\"/><nd ref=\"5\"/><nd ref=\"8\"/><tag k=\"highway\" v=\"primary\"/><tag k=\"name\" v=\"Pine St\"/></way>" ^
-        "  <way id=\"12\"><nd ref=\"6\"/><nd ref=\"9\"/><nd ref=\"8\"/><tag k=\"highway\" v=\"residential\"/><tag k=\"name\" v=\"Loop Rd\"/></way>" ^
-        "  <relation id=\"100\">" ^
-        "    <member type=\"way\" ref=\"10\" role=\"from\"/>" ^
-        "    <member type=\"node\" ref=\"5\" role=\"via\"/>" ^
-        "    <member type=\"way\" ref=\"11\" role=\"to\"/>" ^
-        "    <tag k=\"type\" v=\"restriction\"/>" ^
-        "    <tag k=\"restriction\" v=\"no_left_turn\"/>" ^
-        "  </relation>" ^
-        "</osm>"
-      val net = GN.fromOsmXml xmlNoLeft
-      val nWest = nodeAt (net, 0.00, 0.01)
-      val nCenter = nodeAt (net, 0.01, 0.01)
-      val nEast = nodeAt (net, 0.02, 0.01)
-      val nNorth = nodeAt (net, 0.01, 0.02)
+      (* Build a 3x3 city block around center (0.01, 0.01) via GeoNetwork.fromSegments:
+         Intersection node 2 at (0.01, 0.01):
+           West 1 (0.00, 0.01) -> Center 2 -> North 4 (0.01, 0.02)
+           Detour around east block: 2 -> East 3 (0.02, 0.01) -> NE 5 (0.02, 0.02) -> North 4 (0.01, 0.02)
+           And South 0 (0.01, 0.00) -> 2. *)
+      val nodes = Vector.fromList [
+        G.xy (0.01, 0.00), (* 0: South *)
+        G.xy (0.00, 0.01), (* 1: West *)
+        G.xy (0.01, 0.01), (* 2: Center *)
+        G.xy (0.02, 0.01), (* 3: East *)
+        G.xy (0.01, 0.02), (* 4: North *)
+        G.xy (0.02, 0.02)  (* 5: NE *)
+      ]
+      fun mkSeg (s, d, bidir, wid, nm) : GN.segment_spec = {
+        src = s, dst = d,
+        coords = Vector.fromList [Vector.sub (nodes, s), Vector.sub (nodes, d)],
+        forward = true, reverse = bidir, speedKmh = 50.0,
+        roadClass = SOME "primary", name = SOME nm, tags = [], wayId = SOME (IntInf.fromInt wid)
+      }
+      val net = GN.fromSegments {
+        nodes = nodes,
+        segments = [
+          mkSeg (1, 2, true, 10, "Oak Ave"),
+          mkSeg (2, 3, true, 10, "Oak Ave"),
+          mkSeg (0, 2, true, 11, "Pine St"),
+          mkSeg (2, 4, true, 11, "Pine St"),
+          mkSeg (3, 5, true, 12, "Loop Rd"),
+          mkSeg (5, 4, true, 12, "Loop Rd")
+        ],
+        wayRestrictions = [
+          {fromWay = IntInf.fromInt 10, viaNode = 2, toWay = IntInf.fromInt 11, kind = GN.NoLeftTurn}
+        ]
+      }
+      val nWest = 1
+      val nCenter = 2
+      val nEast = 3
+      val nNorth = 4
       val optsRestr : GR.route_options = {
         costMode = GR.Distance, algorithm = GR.AStar,
         respectTurnRestrictions = true, turnPenalties = NONE, maxSnapDistMeters = 500.0
@@ -138,27 +146,32 @@ struct
       val rFree = GR.routeNodes net optsFree (nWest, nNorth)
 
       (* Also test only_straight_on on an intersection with no alternative detour -> NONE *)
-      val xmlOnlyStraight =
-        "<osm version=\"0.6\">" ^
-        "  <node id=\"1\" lat=\"0.00\" lon=\"0.00\"/>" ^
-        "  <node id=\"2\" lat=\"0.00\" lon=\"0.01\"/>" ^
-        "  <node id=\"3\" lat=\"0.00\" lon=\"0.02\"/>" ^
-        "  <node id=\"4\" lat=\"0.01\" lon=\"0.01\"/>" ^
-        "  <way id=\"10\"><nd ref=\"1\"/><nd ref=\"2\"/><tag k=\"highway\" v=\"primary\"/></way>" ^
-        "  <way id=\"11\"><nd ref=\"2\"/><nd ref=\"3\"/><tag k=\"highway\" v=\"primary\"/><tag k=\"oneway\" v=\"yes\"/></way>" ^
-        "  <way id=\"12\"><nd ref=\"2\"/><nd ref=\"4\"/><tag k=\"highway\" v=\"primary\"/></way>" ^
-        "  <relation id=\"200\">" ^
-        "    <member type=\"way\" ref=\"10\" role=\"from\"/>" ^
-        "    <member type=\"node\" ref=\"2\" role=\"via\"/>" ^
-        "    <member type=\"way\" ref=\"11\" role=\"to\"/>" ^
-        "    <tag k=\"type\" v=\"restriction\"/>" ^
-        "    <tag k=\"restriction\" v=\"only_straight_on\"/>" ^
-        "  </relation>" ^
-        "</osm>"
-      val netOnly = GN.fromOsmXml xmlOnlyStraight
-      val m1 = nodeAt (netOnly, 0.00, 0.00)
-      val m3 = nodeAt (netOnly, 0.02, 0.00)
-      val m4 = nodeAt (netOnly, 0.01, 0.01)
+      val nodesOnly = Vector.fromList [
+        G.xy (0.00, 0.00), (* 0 *)
+        G.xy (0.01, 0.00), (* 1 *)
+        G.xy (0.02, 0.00), (* 2 *)
+        G.xy (0.01, 0.01)  (* 3 *)
+      ]
+      fun mkSegOnly (s, d, bidir, wid) : GN.segment_spec = {
+        src = s, dst = d,
+        coords = Vector.fromList [Vector.sub (nodesOnly, s), Vector.sub (nodesOnly, d)],
+        forward = true, reverse = bidir, speedKmh = 50.0,
+        roadClass = SOME "primary", name = NONE, tags = [], wayId = SOME (IntInf.fromInt wid)
+      }
+      val netOnly = GN.fromSegments {
+        nodes = nodesOnly,
+        segments = [
+          mkSegOnly (0, 1, true, 10),
+          mkSegOnly (1, 2, false, 11),
+          mkSegOnly (1, 3, true, 12)
+        ],
+        wayRestrictions = [
+          {fromWay = IntInf.fromInt 10, viaNode = 1, toWay = IntInf.fromInt 11, kind = GN.OnlyStraightOn}
+        ]
+      }
+      val m1 = 0
+      val m3 = 2
+      val m4 = 3
     in
       case (rRestr, rFree) of
         (SOME rr, SOME rf) =>

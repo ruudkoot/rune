@@ -8,7 +8,7 @@ sig
 
   (* OFF format read configuration. *)
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     triangulateMode : PolyMesh.triangulate_mode
   }
 
@@ -22,7 +22,7 @@ sig
 
   (* ---- Codecs ---- *)
 
-  (* Default OFF read options (`MeshLimits.default`, `Earcut`). *)
+  (* Default OFF read options (`MeshIoLimits.default`, `Earcut`). *)
   val defaultReadOptions : read_options
 
   (* Default ASCII OFF write options. *)

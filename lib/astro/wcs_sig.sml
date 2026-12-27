@@ -64,19 +64,34 @@ sig
   (* Compiled immutable FITS WCS transformation object (supporting 1D..N-D mixed celestial, spectral, time, and linear axes). *)
   type t
 
+  (* Pure FITS-independent header keyword value used by `fromHeaderCards` and `toHeaderCards`. *)
+  datatype header_val =
+      HdrLogical of bool
+    | HdrInt of IntInf.int
+    | HdrReal of real
+    | HdrString of string
+
+  (* Pure `(keyword, value)` FITS WCS header card. *)
+  type header_card = string * header_val
+
+  (* Pure numeric table columns resolved for `-TAB` or `CPDIS`/`D2IM` distortion extensions. *)
+  type tab_table = {
+    columns : (string * real vector) list
+  }
+
   (* ---- Parsing, Building & Serialization ---- *)
 
-  (* `fromFitsHeader {header, alt, docOpt}` parses a primary or alternating WCS from `header`.
+  (* `fromHeaderCards {cards, alt, resolveTab}` parses a primary or alternating WCS from pure header `cards`.
 
-     Uses `alt = NONE` for primary or `SOME #"A"..#"Z"` for alternating WCS, and `docOpt` to resolve `-TAB` / `CPDIS` lookup BINTABLE extensions. *)
-  val fromFitsHeader : {
-    header : Fits.header,
+     Uses `alt = NONE` for primary or `SOME #"A"..#"Z"` for alternating WCS, and `resolveTab` to resolve `-TAB` / `CPDIS` lookup extensions. *)
+  val fromHeaderCards : {
+    cards : header_card list,
     alt : char option,
-    docOpt : Fits.document option
+    resolveTab : {extName : string, extVer : int option} -> tab_table option
   } -> t
 
-  (* `toFitsHeader {wcs, alt}` emits canonical FITS WCS keywords (`CTYPEi`, `CRPIXi`, `CRVALi`, `CDi_j`/`PCi_j`, `PVi_m`, `SIP`, `RADESYS`, `EQUINOX`). *)
-  val toFitsHeader : {wcs : t, alt : char option} -> Fits.header
+  (* `toHeaderCards {wcs, alt}` emits canonical FITS WCS `(keyword, value)` cards (`CTYPEi`, `CRPIXi`, `CRVALi`, `CDi_j`/`PCi_j`, `PVi_m`, `SIP`, `RADESYS`, `EQUINOX`). *)
+  val toHeaderCards : {wcs : t, alt : char option} -> header_card list
 
   (* `makeCelestialTan spec` constructs a standard 2D tangent-plane (`TAN`) celestial WCS directly in SML. *)
   val makeCelestialTan : {

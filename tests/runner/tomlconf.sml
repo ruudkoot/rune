@@ -24,26 +24,13 @@ struct
   val writeText = FileIo.writeText
 
   fun runShell (cmd : string) : int * string =
-    ConfHarness.withTempDir "tomlconf_sh" (fn dir =>
-      let
-        val outFile = OS.Path.concat (dir, "out.txt")
-        val status = Sh.exec {
-          cmd = ["/bin/sh", "-c", cmd],
-          dir = NONE,
-          stdin = "",
-          stdout = outFile,
-          stderr = outFile,
-          timeout = 60
-        }
-        val output = if exists outFile then readText outFile else ""
-      in
-        (status, output)
-      end)
-
-  fun hasTool cmd =
-    let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1") in
-      st = 0
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
     end
+
+  fun hasTool cmd = Option.isSome (ConfHarness.whichTool cmd)
 
   fun lines s =
     List.filter (fn l => String.size l > 0)

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode io json xml tensor tensor/io sparse math/float math/stats ml ml/io *)
+(* libraries: test/unit collections binary unicode io json xml tensor tensor/io sparse math/float stats/core ml ml/io *)
 (* Comprehensive unit and bomb-resistance tests for lib/ml/io:
    MlPersist (.rml across all 45 model variants + header/source inspection + bomb bounds),
    MlXgboostJson (regressor, binary/multiclass classifier, NaN & categorical splits, limits),

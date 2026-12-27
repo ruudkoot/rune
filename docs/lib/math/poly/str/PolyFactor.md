@@ -1,12 +1,12 @@
 # structure PolyFactor
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **PolyFactor**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PolyFactor**
 
 |  |  |
 | --- | --- |
 | Signature | [`POLY_FACTOR`](../sig/POLY_FACTOR.md) |
 | Status | required |
-| Members | 14 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/math/poly/poly\_factor.sml](../../../../../lib/math/poly/poly_factor.sml) |
 
@@ -22,11 +22,6 @@ What each means is on [`POLY_FACTOR`](../sig/POLY_FACTOR.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`bestAppr`](../sig/POLY_FACTOR.md#val-bestappr) | `RealBall.t * IntInf.int -> Rational.t` |
-| val | [`bestApprPade`](../sig/POLY_FACTOR.md#val-bestapprpade) | `{denDeg : int, numDeg : int, series : Rational.t vector} -> RatPoly.t * RatPoly.t` |
-| val | [`contFracBall`](../sig/POLY_FACTOR.md#val-contfracball) | `RealBall.t * int -> IntInf.int list` |
-| val | [`contFracPnqn`](../sig/POLY_FACTOR.md#val-contfracpnqn) | `IntInf.int list * bool -> (IntInf.int * IntInf.int) list` |
-| val | [`contFracRat`](../sig/POLY_FACTOR.md#val-contfracrat) | `Rational.t -> IntInf.int list` |
 | val | [`factorIntPoly`](../sig/POLY_FACTOR.md#val-factorintpoly) | `IntPoly.t -> IntInf.int * (IntPoly.t * int) list` |
 | val | [`factorRatPoly`](../sig/POLY_FACTOR.md#val-factorratpoly) | `RatPoly.t -> Rational.t * (RatPoly.t * int) list` |
 | val | [`isIrreducibleInt`](../sig/POLY_FACTOR.md#val-isirreducibleint) | `IntPoly.t -> bool` |

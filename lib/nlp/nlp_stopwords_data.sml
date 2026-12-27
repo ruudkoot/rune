@@ -1,7 +1,7 @@
 (* Curated multi-language stopword lists for 32 languages (docs/plans/lib/nlp.md, M4).
    Internal demand-loaded data module for `NlpSegment`; not exported directly.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 structure NlpStopwordsData =
 struct
   val supportedLanguages : string list = [

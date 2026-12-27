@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty random digest bdd logic *)
+(* libraries: test/unit unicode pretty random digest bdd logic rational math/algebra math/nt math/realinf math/poly *)
 (* M15 performance benchmark suite for lib/logic
    (docs/plans/lib/logic.md).
 
@@ -1163,10 +1163,15 @@ struct
 
   (* ---- Domain 7: Buchberger Groebner Bases (RatGroebner & Gf2Groebner + GM Savings) ---- *)
 
-  fun ratI (n : int) : RatField.t = RatField.fromInt (IntInf.fromInt n)
-  fun rat (n : int, d : int) : RatField.t =
-    RatField.divF (ratI n, ratI d)
-  fun mkMono (exps : int list) : int vector = Vector.fromList exps
+  fun ratI (n : int) : MathAlg.RatField.t = MathAlg.RatField.fromInt (IntInf.fromInt n)
+  fun rat (n : int, d : int) : MathAlg.RatField.t =
+    MathAlg.RatField.divF (ratI n, ratI d)
+  fun mkMono (exps : int list) : MPoly.mono = Vector.fromList exps
+  fun mkSpec (vs : string list) : MPoly.ring_spec = {vars = Vector.fromList vs}
+
+  fun gf2Var (r : Gf2Groebner.ring, i : int) : Gf2Groebner.poly =
+    let val n = Vector.length (#vars (#spec r))
+    in Gf2Groebner.fromTerms (r, [(MathAlg.Gf2Field.one, Vector.tabulate (n, fn k => if k = i then 1 else 0))]) end
 
   fun fmtGmSavings (sPolys : int, skipped : int) : string =
     let
@@ -1184,22 +1189,22 @@ struct
     sPolysPerPass : int, skippedPerPass : int
   } =
     let
-      val rTcGrev : RatGroebner.ring = {vars = Vector.fromList ["x", "y", "z"], order = RatGroebner.GrevLex}
+      val rTcGrev : RatGroebner.ring = {spec = mkSpec ["x", "y", "z"], order = RatGroebner.GrevLex}
       val tcGrev = [
         RatGroebner.fromTerms (rTcGrev, [(ratI 1, mkMono [0, 1, 0]), (ratI (~1), mkMono [2, 0, 0])]),
         RatGroebner.fromTerms (rTcGrev, [(ratI 1, mkMono [0, 0, 1]), (ratI (~1), mkMono [3, 0, 0])])
       ]
-      val rTcLex : RatGroebner.ring = {vars = Vector.fromList ["x", "y", "z"], order = RatGroebner.Lex}
+      val rTcLex : RatGroebner.ring = {spec = mkSpec ["x", "y", "z"], order = RatGroebner.Lex}
       val tcLex = [
         RatGroebner.fromTerms (rTcLex, [(ratI 1, mkMono [0, 1, 0]), (ratI (~1), mkMono [2, 0, 0])]),
         RatGroebner.fromTerms (rTcLex, [(ratI 1, mkMono [0, 0, 1]), (ratI (~1), mkMono [3, 0, 0])])
       ]
-      val rChLex : RatGroebner.ring = {vars = Vector.fromList ["x", "y"], order = RatGroebner.Lex}
+      val rChLex : RatGroebner.ring = {spec = mkSpec ["x", "y"], order = RatGroebner.Lex}
       val chLex = [
         RatGroebner.fromTerms (rChLex, [(ratI 1, mkMono [2, 0]), (ratI 1, mkMono [0, 2]), (ratI (~1), mkMono [0, 0])]),
         RatGroebner.fromTerms (rChLex, [(ratI 1, mkMono [1, 1]), (rat (~1, 2), mkMono [0, 0])])
       ]
-      val rChGrev : RatGroebner.ring = {vars = Vector.fromList ["x", "y"], order = RatGroebner.GrevLex}
+      val rChGrev : RatGroebner.ring = {spec = mkSpec ["x", "y"], order = RatGroebner.GrevLex}
       val chGrev = [
         RatGroebner.fromTerms (rChGrev, [(ratI 1, mkMono [2, 0]), (ratI 1, mkMono [0, 2]), (ratI (~1), mkMono [0, 0])]),
         RatGroebner.fromTerms (rChGrev, [(ratI 1, mkMono [1, 1]), (rat (~1, 2), mkMono [0, 0])])
@@ -1208,32 +1213,33 @@ struct
         RatGroebner.fromTerms (rTcGrev, [(ratI 1, mkMono [0, 3, 0]), (ratI (~1), mkMono [0, 0, 2])])
 
       fun solveOne (r, gens, expLen) =
-        case RatGroebner.groebnerBasis RatGroebner.defaultBudget (r, gens) of
-          RatGroebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
-            if List.length basis = expLen then (List.length basis, sPolysReduced, criteriaSkipped)
+        case RatGroebner.groebnerWith RatGroebner.defaultBudget (r, gens) of
+          RatGroebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
+            if List.length basis = expLen then (basis, sPolysReduced, pairsSkipped)
             else raise Fail "RatGroebner classic unexpected basis length"
-        | RatGroebner.BasisBudgetExhausted _ => raise Fail "RatGroebner classic exhausted"
+        | RatGroebner.BudgetExhausted _ => raise Fail "RatGroebner classic exhausted"
 
-      fun loop (k, lastSp, lastSk, tcL, chL) =
+      fun loop (k, lastSp, lastSk, tcL, chL, tcBasisLast) =
         if k >= nPasses then
-          {tcBasisLen = tcL, chBasisLen = chL, sPolysPerPass = lastSp, skippedPerPass = lastSk}
+          (tcBasisLast, {tcBasisLen = tcL, chBasisLen = chL, sPolysPerPass = lastSp, skippedPerPass = lastSk})
         else
           let
-            val (l1, sp1, sk1) = solveOne (rTcGrev, tcGrev, 3)
+            val (b1, sp1, sk1) = solveOne (rTcGrev, tcGrev, 3)
             val (_, sp2, sk2) = solveOne (rTcLex, tcLex, 4)
-            val (l3, sp3, sk3) = solveOne (rChLex, chLex, 2)
+            val (b3, sp3, sk3) = solveOne (rChLex, chLex, 2)
             val (_, sp4, sk4) = solveOne (rChGrev, chGrev, 3)
           in
-            loop (k + 1, sp1 + sp2 + sp3 + sp4, sk1 + sk2 + sk3 + sk4, l1, l3)
+            loop (k + 1, sp1 + sp2 + sp3 + sp4, sk1 + sk2 + sk3 + sk4, List.length b1, List.length b3, b1)
           end
 
-      val res = loop (0, 0, 0, 0, 0)
+      val (tcBasis, res) = loop (0, 0, 0, 0, 0, [])
+      val cert = RatGroebner.divMod (tcMember, tcBasis)
       val () =
-        case RatGroebner.idealMembership RatGroebner.defaultBudget (rTcGrev, tcGrev, tcMember) of
-          (true, SOME cert) =>
-            if RatGroebner.verifyCofactorCert cert andalso RatGroebner.isZeroPoly (#remainder cert) then ()
-            else raise Fail "twisted cubic cofactor cert invalid"
-        | _ => raise Fail "twisted cubic idealMembership failed"
+        if RatGroebner.isMember (tcBasis, tcMember)
+           andalso RatGroebner.verifyCofactor cert
+           andalso RatGroebner.isZero (#remainder cert)
+        then ()
+        else raise Fail "twisted cubic cofactor cert invalid"
     in
       res
     end
@@ -1243,7 +1249,7 @@ struct
   } =
     let
       val rC4 : RatGroebner.ring = {
-        vars = Vector.fromList ["x", "y", "z", "w"],
+        spec = mkSpec ["x", "y", "z", "w"],
         order = RatGroebner.GrevLex
       }
       val c4Gens = [
@@ -1258,12 +1264,12 @@ struct
       fun loop (k, bLen, sp, sk) =
         if k >= nPasses then {basisLen = bLen, sPolysReduced = sp, criteriaSkipped = sk}
         else
-          case RatGroebner.groebnerBasis RatGroebner.defaultBudget (rC4, c4Gens) of
-            RatGroebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
-              if List.length basis = 7 andalso criteriaSkipped > 0 then
-                loop (k + 1, List.length basis, sPolysReduced, criteriaSkipped)
+          case RatGroebner.groebnerWith RatGroebner.defaultBudget (rC4, c4Gens) of
+            RatGroebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
+              if List.length basis = 7 andalso pairsSkipped > 0 then
+                loop (k + 1, List.length basis, sPolysReduced, pairsSkipped)
               else raise Fail "Cyclic-4 unexpected reduced basis"
-          | RatGroebner.BasisBudgetExhausted _ => raise Fail "Cyclic-4 exhausted"
+          | RatGroebner.BudgetExhausted _ => raise Fail "Cyclic-4 exhausted"
     in
       loop (0, 0, 0, 0)
     end
@@ -1273,14 +1279,14 @@ struct
     sPolysPerPass : int, skippedPerPass : int
   } =
     let
-      fun bOne (r : Gf2Groebner.ring) = Gf2Groebner.constPoly (r, Gf2Field.one)
-      fun bNot (r, p) = Gf2Groebner.addPoly (p, bOne r)
-      fun bAnd (p, q) = Gf2Groebner.mulPoly (p, q)
-      fun bOr (p, q) = Gf2Groebner.addPoly (Gf2Groebner.addPoly (p, q), Gf2Groebner.mulPoly (p, q))
+      fun bOne (r : Gf2Groebner.ring) = Gf2Groebner.one r
+      fun bNot (r, p) = Gf2Groebner.add (p, bOne r)
+      fun bAnd (p, q) = Gf2Groebner.mul (p, q)
+      fun bOr (p, q) = Gf2Groebner.add (Gf2Groebner.add (p, q), Gf2Groebner.mul (p, q))
       fun fieldPolys (r : Gf2Groebner.ring, n : int) =
         List.tabulate (n, fn i =>
-          let val xi = Gf2Groebner.varPoly (r, i)
-          in Gf2Groebner.addPoly (Gf2Groebner.mulPoly (xi, xi), xi) end)
+          let val xi = gf2Var (r, i)
+          in Gf2Groebner.add (Gf2Groebner.mul (xi, xi), xi) end)
 
       (* Graph 3-coloring in F_2: 2 bits (a_v, b_v) per vertex; forbid (1,1) via a_v*b_v = 0;
          forbid equal colors on edge (u,v) via (1 + a_u + a_v)*(1 + b_u + b_v) = 0. *)
@@ -1289,17 +1295,17 @@ struct
         let
           val nVars = 2 * nVerts
           val r : Gf2Groebner.ring = {
-            vars = Vector.tabulate (nVars, fn i =>
-              (if i mod 2 = 0 then "a" else "b") ^ Int.toString (i div 2)),
+            spec = {vars = Vector.tabulate (nVars, fn i =>
+              (if i mod 2 = 0 then "a" else "b") ^ Int.toString (i div 2))},
             order = Gf2Groebner.GrevLex
           }
-          fun va v = Gf2Groebner.varPoly (r, 2 * v)
-          fun vb v = Gf2Groebner.varPoly (r, 2 * v + 1)
+          fun va v = gf2Var (r, 2 * v)
+          fun vb v = gf2Var (r, 2 * v + 1)
           val colorValid = List.tabulate (nVerts, fn v => bAnd (va v, vb v))
           val edgePolys =
             List.map (fn (u, v) =>
-              bAnd (bNot (r, Gf2Groebner.addPoly (va u, va v)),
-                    bNot (r, Gf2Groebner.addPoly (vb u, vb v)))) edges
+              bAnd (bNot (r, Gf2Groebner.add (va u, va v)),
+                    bNot (r, Gf2Groebner.add (vb u, vb v)))) edges
         in
           (r, fieldPolys (r, nVars) @ colorValid @ edgePolys)
         end
@@ -1309,15 +1315,15 @@ struct
 
       (* Boolean SAT in F_2: PHP(3,2) UNSAT (6 vars) *)
       val rPhp : Gf2Groebner.ring = {
-        vars = Vector.fromList ["p00", "p01", "p10", "p11", "p20", "p21"],
+        spec = mkSpec ["p00", "p01", "p10", "p11", "p20", "p21"],
         order = Gf2Groebner.GrevLex
       }
-      val p00 = Gf2Groebner.varPoly (rPhp, 0)
-      val p01 = Gf2Groebner.varPoly (rPhp, 1)
-      val p10 = Gf2Groebner.varPoly (rPhp, 2)
-      val p11 = Gf2Groebner.varPoly (rPhp, 3)
-      val p20 = Gf2Groebner.varPoly (rPhp, 4)
-      val p21 = Gf2Groebner.varPoly (rPhp, 5)
+      val p00 = gf2Var (rPhp, 0)
+      val p01 = gf2Var (rPhp, 1)
+      val p10 = gf2Var (rPhp, 2)
+      val p11 = gf2Var (rPhp, 3)
+      val p20 = gf2Var (rPhp, 4)
+      val p21 = gf2Var (rPhp, 5)
       val phpIdeal =
         fieldPolys (rPhp, 6)
         @ [bNot (rPhp, bOr (p00, p01)),
@@ -1328,47 +1334,49 @@ struct
 
       fun isUnitBasis (r, basis) =
         case basis of
-          [b] => Gf2Groebner.equalPoly (b, bOne r)
+          [b] => Gf2Groebner.toTerms b = Gf2Groebner.toTerms (bOne r)
         | _ => false
 
-      fun loop (k, k3L, k4L, phpL, lastSp, lastSk) =
+      fun loop (k, k3L, k4L, phpL, lastSp, lastSk, phpBasisLast) =
         if k >= nPasses then
-          {k3BasisLen = k3L, k4BasisLen = k4L, phpBasisLen = phpL,
-           sPolysPerPass = lastSp, skippedPerPass = lastSk}
+          (phpBasisLast,
+           {k3BasisLen = k3L, k4BasisLen = k4L, phpBasisLen = phpL,
+            sPolysPerPass = lastSp, skippedPerPass = lastSk})
         else
           let
             val (l1, sp1, sk1) =
-              case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (rK3, k3Ideal) of
-                Gf2Groebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
+              case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (rK3, k3Ideal) of
+                Gf2Groebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
                   if not (isUnitBasis (rK3, basis)) then
-                    (List.length basis, sPolysReduced, criteriaSkipped)
+                    (List.length basis, sPolysReduced, pairsSkipped)
                   else raise Fail "F2 K3 should be 3-colorable"
-              | Gf2Groebner.BasisBudgetExhausted _ => raise Fail "F2 K3 exhausted"
+              | Gf2Groebner.BudgetExhausted _ => raise Fail "F2 K3 exhausted"
             val (l2, sp2, sk2) =
-              case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (rK4, k4Ideal) of
-                Gf2Groebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
+              case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (rK4, k4Ideal) of
+                Gf2Groebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
                   if isUnitBasis (rK4, basis) then
-                    (List.length basis, sPolysReduced, criteriaSkipped)
+                    (List.length basis, sPolysReduced, pairsSkipped)
                   else raise Fail "F2 K4 should NOT be 3-colorable"
-              | Gf2Groebner.BasisBudgetExhausted _ => raise Fail "F2 K4 exhausted"
-            val (l3, sp3, sk3) =
-              case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (rPhp, phpIdeal) of
-                Gf2Groebner.ReducedBasis {basis, sPolysReduced, criteriaSkipped} =>
+              | Gf2Groebner.BudgetExhausted _ => raise Fail "F2 K4 exhausted"
+            val (b3, sp3, sk3) =
+              case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (rPhp, phpIdeal) of
+                Gf2Groebner.ReducedBasis {basis, sPolysReduced, pairsSkipped} =>
                   if isUnitBasis (rPhp, basis) then
-                    (List.length basis, sPolysReduced, criteriaSkipped)
+                    (basis, sPolysReduced, pairsSkipped)
                   else raise Fail "F2 PHP(3,2) should be UNSAT"
-              | Gf2Groebner.BasisBudgetExhausted _ => raise Fail "F2 PHP(3,2) exhausted"
+              | Gf2Groebner.BudgetExhausted _ => raise Fail "F2 PHP(3,2) exhausted"
           in
-            loop (k + 1, l1, l2, l3, sp1 + sp2 + sp3, sk1 + sk2 + sk3)
+            loop (k + 1, l1, l2, List.length b3, sp1 + sp2 + sp3, sk1 + sk2 + sk3, b3)
           end
 
-      val res = loop (0, 0, 0, 0, 0, 0)
+      val (phpBasis, res) = loop (0, 0, 0, 0, 0, 0, [])
+      val cert = Gf2Groebner.divMod (bOne rPhp, phpBasis)
       val () =
-        case Gf2Groebner.idealMembership Gf2Groebner.defaultBudget (rPhp, phpIdeal, bOne rPhp) of
-          (true, SOME cert) =>
-            if Gf2Groebner.verifyCofactorCert cert andalso Gf2Groebner.isZeroPoly (#remainder cert) then ()
-            else raise Fail "F2 PHP(3,2) cofactor cert invalid"
-        | _ => raise Fail "F2 PHP(3,2) idealMembership failed"
+        if Gf2Groebner.isMember (phpBasis, bOne rPhp)
+           andalso Gf2Groebner.verifyCofactor cert
+           andalso Gf2Groebner.isZero (#remainder cert)
+        then ()
+        else raise Fail "F2 PHP(3,2) cofactor cert invalid"
     in
       res
     end

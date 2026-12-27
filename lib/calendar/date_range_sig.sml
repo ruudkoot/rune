@@ -1,7 +1,7 @@
 (* Discrete civil date ranges, canonical coalesced range sets, continuous
    half-open date-time intervals, and Allen's 13 Interval Algebra relations.
 
-   Area: Mathematics, time, and finance *)
+   Area: Time and finance *)
 signature DATE_RANGE =
 sig
   (* Closed discrete civil date range `[first .. last]` or empty. *)

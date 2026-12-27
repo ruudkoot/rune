@@ -16,38 +16,7 @@ struct
   val halfLnTwoOverPi = 0.5 * Math.ln (2.0 / Math.pi)
   val lnTwoOverPi = Math.ln (2.0 / Math.pi)
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | AutogradError.AutogradError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   AutogradError.ShapeMismatch => StatsError.ShapeMismatch
-                 | AutogradError.NonFiniteGradient => StatsError.NonFiniteInput
-                 | AutogradError.DegenerateSpectrum => StatsError.SingularMatrix
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun scalarC (r : real) : A.f64 =
     A.const (T.scalar D.f64 r)
@@ -563,7 +532,7 @@ struct
     translateBoundary (fn () =>
       let
         val (d, nObs, diff2) = mvPrep ("mvNormalCholesky", mean, chol, x)
-        val z = GL.solveTriangular {upper = false, trans = false, unitDiag = false}
+        val z = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false}
                   (chol, A.transpose2d diff2)
         val mahaSum = sumAll (A.mul (z, z))
         val diagL = extractDiagVar (chol, d)
@@ -585,7 +554,7 @@ struct
         val dfSc = A.reshape (df, [])
         val (d, nObs, diff2) = mvPrep ("mvStudentTCholesky", mean, chol, x)
         val fd = Real.fromInt d
-        val z = GL.solveTriangular {upper = false, trans = false, unitDiag = false}
+        val z = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false}
                   (chol, A.transpose2d diff2)
         val qVec = A.sum {axes = SOME [0], keepdims = false} (A.mul (z, z)) (* [nObs] *)
         val halfDf = A.scale (0.5, dfSc)
@@ -686,7 +655,7 @@ struct
             StatsError.fail (StatsError.InvalidDistribution, "wishartCholesky requires finite df > d - 1")
           else ()
         val fd = Real.fromInt d
-        val w = GL.solveTriangular {upper = false, trans = false, unitDiag = false} (scaleChol, cholX)
+        val w = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (scaleChol, cholX)
         val trVal = sumAll (A.mul (w, w))
         val diagS = extractDiagVar (scaleChol, d)
         val diagX = extractDiagVar (cholX, d)
@@ -712,7 +681,7 @@ struct
             StatsError.fail (StatsError.InvalidDistribution, "invWishartCholesky requires finite df > d - 1")
           else ()
         val fd = Real.fromInt d
-        val w = GL.solveTriangular {upper = false, trans = false, unitDiag = false} (cholX, scaleChol)
+        val w = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (cholX, scaleChol)
         val trVal = sumAll (A.mul (w, w))
         val diagS = extractDiagVar (scaleChol, d)
         val diagX = extractDiagVar (cholX, d)

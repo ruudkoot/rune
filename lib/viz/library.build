@@ -1,18 +1,25 @@
-(* Shared visualization primitives: continuous/color/size scales, visual themes,
-   legends/colorbars/size legends, and heterogeneous multi-panel figures
-   (docs/plans/lib/graphviz.md, M10). *)
-requires collections color geom2d font image draw end
-exports (structure VizScale, signature VIZ_SCALE,
-         structure VizTheme, signature VIZ_THEME,
+(* Shared visualization primitives: visual themes, shared text/halo helpers,
+   continuous/color/size scales, legends/colorbars/size legends, heterogeneous
+   multi-panel figures, and 2D collision-free label placement
+   (docs/plans/lib/graphviz.md, M10; lib-refactor4.md, M7). *)
+requires collections random color geom2d font image draw end
+exports (structure VizTheme, signature VIZ_THEME,
+         structure VizText, signature VIZ_TEXT,
+         structure VizScale, signature VIZ_SCALE,
          structure VizLegend, signature VIZ_LEGEND,
-         structure VizFigure, signature VIZ_FIGURE)
+         structure VizFigure, signature VIZ_FIGURE,
+         structure VizLabel, signature VIZ_LABEL)
 annotate "demand" in
-  viz_scale_sig.sml
-  viz_scale.sml
   viz_theme_sig.sml
   viz_theme.sml
+  viz_text_sig.sml
+  viz_text.sml
+  viz_scale_sig.sml
+  viz_scale.sml
   viz_legend_sig.sml
   viz_legend.sml
   viz_figure_sig.sml
   viz_figure.sml
+  viz_label_sig.sml
+  viz_label.sml
 end

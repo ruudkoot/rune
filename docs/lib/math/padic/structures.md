@@ -14,6 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`MathPadicRepl`](str/MathPadicRepl.md) | :> | [`MATH_PADIC_REPL`](sig/MATH_PADIC_REPL.md) |  |  | [lib/math/padic/math\_padic\_repl.sml](../../../../lib/math/padic/math_padic_repl.sml) |
 | [`Padic`](str/Padic.md) | :> | [`PADIC`](sig/PADIC.md) |  |  | [lib/math/padic/padic.sml](../../../../lib/math/padic/padic.sml) |
 | [`PadicPoly`](str/PadicPoly.md) | :> | [`PADIC_POLY`](sig/PADIC_POLY.md) |  |  | [lib/math/padic/padic\_poly.sml](../../../../lib/math/padic/padic_poly.sml) |
 

@@ -15,7 +15,7 @@
         - Quantitative LayoutMetrics comparison across canonical DAGs,
           clusters, trees, and networks for all 8 engines.
      3. Required live LuaLaTeX + PGF/TikZ (/usr/bin/lualatex):
-        compiles GraphIoViz.toTikz & GraphIoViz.toTikzFromLayout .tex exports
+        compiles GraphVizTikz.toTikz & GraphVizTikz.toTikzFromLayout .tex exports
         to valid PDF with 0 TeX errors.
      4. Optional auto-detected hooks: ELK CLI (--elk / --elk-cli PATH) and
         OGDF binary (--ogdf / --ogdf-bin PATH). *)
@@ -45,51 +45,24 @@ struct
   fun fixturePath (rel : string) : string =
     joinPath (repoRoot (), rel)
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtFix (d : int) (x : real) : string =
     String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.FIX (SOME d)) x)
 
-  val keepSeq = ref 0
-
   fun withWorkDir (keep : bool) (prefix : string) (f : string -> 'a) : 'a =
-    if not keep then ConfHarness.withTempDir prefix f
-    else
-      let
-        val id = !keepSeq
-        val () = keepSeq := id + 1
-        val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-        val clean = if prefix = "" then "graphvizconf" else prefix
-        val dir = "/tmp/" ^ clean ^ "_keep_" ^ Int.toString pid ^ "_" ^ Int.toString id
-        val () = FileIo.mkdirs dir
-        val () = print ("  [keep] preserved temp dir: " ^ dir ^ "\n")
-      in
-        f dir
-      end
+    ConfHarness.withWorkDir {prefix = prefix, keep = keep} (fn dir =>
+      (if keep then print ("  [keep] preserved temp dir: " ^ dir ^ "\n") else ();
+       f dir))
 
-  fun runShellCapture (dir : string, tag : string, cmd : string) : bool * string =
+  fun runShellCapture (_ : string, _ : string, cmd : string) : bool * string =
     let
-      val outFile = joinPath (dir, tag ^ ".out")
-      val ok = OS.Process.isSuccess (OS.Process.system (cmd ^ " > " ^ shQuote outFile ^ " 2>&1"))
-      val out = if isReadable outFile then readTextFile outFile else ""
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
     in
-      (ok, out)
+      (OS.Process.isSuccess status, stdout)
     end
 
-  fun findOnPath (binName : string) : string option =
-    let
-      val pEnv = Option.getOpt (OS.Process.getEnv "PATH", "/usr/bin:/bin:/usr/local/bin")
-      val dirs = String.fields (fn c => c = #":") pEnv
-      fun search [] = NONE
-        | search (d :: ds) =
-            if d = "" then search ds
-            else
-              let val cand = joinPath (d, binName)
-              in if isExec cand then SOME cand else search ds end
-    in
-      search dirs
-    end
+  val findOnPath = ConfHarness.whichTool
 
   type ctx = {
     oracleEnabled : bool,
@@ -631,9 +604,9 @@ struct
                 val cg3 = GraphViz.compile book d3
 
                 val texSpecs = [
-                  ("clusters_elk", GraphIoViz.toTikz GraphIoViz.standaloneTikzOptions cg1),
-                  ("barbell_force", GraphIoViz.toTikz GraphIoViz.standaloneTikzOptions cg2),
-                  ("shapes_layout", GraphIoViz.toTikzFromLayout GraphIoViz.standaloneTikzOptions {
+                  ("clusters_elk", GraphVizTikz.toTikz GraphVizTikz.standaloneTikzOptions cg1),
+                  ("barbell_force", GraphVizTikz.toTikz GraphVizTikz.standaloneTikzOptions cg2),
+                  ("shapes_layout", GraphVizTikz.toTikzFromLayout GraphVizTikz.standaloneTikzOptions {
                     graph = g3, layout = #layout cg3,
                     nodeLabel = fn (_, s) => SOME s, edgeLabel = fn (_, s) => SOME s
                   })
@@ -658,7 +631,7 @@ struct
                 val allOk = List.all compileTex texSpecs
               in
                 recordBool (c, "lualatex/tikz-compile", allOk,
-                  "3 GraphIoViz.toTikz standalone .tex exports compiled with lualatex to valid PDF (0 TeX errors)")
+                  "3 GraphVizTikz.toTikz standalone .tex exports compiled with lualatex to valid PDF (0 TeX errors)")
               end
               handle ex => recordFail (c, "lualatex/tikz-compile", General.exnMessage ex))
       end
@@ -728,17 +701,14 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef = ref true
       val keepRef = ref false
       val allRef = ref false
       val reqElkRef = ref (NONE : string option)
       val reqOgdfRef = ref (NONE : string option)
       val helpRef = ref false
-      val hasMax = List.exists (fn a =>
-        a = "--max-print" orelse a = "--max-errors"
-        orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMax then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

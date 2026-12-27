@@ -986,172 +986,9 @@ struct
       dedup (raw, [])
     end
 
-  (* ---- Coppersmith small-root method with exact integer de Weger LLL ---- *)
+  (* ---- Coppersmith small-root method with shared exact integer LLL ---- *)
 
   local
-    fun lllReduce (rowsIn : IntInf.int array array) : IntInf.int array array =
-      let
-        val n = Array.length rowsIn
-      in
-        if n <= 1 then rowsIn
-        else
-          let
-            val m = Array.length (Array.sub (rowsIn, 0))
-            val b = Array.tabulate (n, fn i => Array.tabulate (m, fn j => Array.sub (Array.sub (rowsIn, i), j)))
-            val d = Array.array (n + 1, oneI)
-            val lam = Array.tabulate (n, fn _ => Array.array (n, zeroI))
-            fun dot (r1, r2) =
-              let
-                val a1 = Array.sub (b, r1)
-                val a2 = Array.sub (b, r2)
-                fun go (j, acc) =
-                  if j >= m then acc
-                  else go (j + 1, IntInf.+ (acc, IntInf.* (Array.sub (a1, j), Array.sub (a2, j))))
-              in
-                go (0, zeroI)
-              end
-            fun initGS i =
-              if i >= n then ()
-              else
-                let
-                  fun loopJ j =
-                    if j > i then ()
-                    else
-                      let
-                        val u0 = dot (i, j)
-                        fun loopK (k, u) =
-                          if k >= j then u
-                          else
-                            let
-                              val u' =
-                                IntInf.quot
-                                  (IntInf.-
-                                     (IntInf.* (Array.sub (d, k + 1), u),
-                                      IntInf.* (Array.sub (Array.sub (lam, i), k),
-                                                Array.sub (Array.sub (lam, j), k))),
-                                   Array.sub (d, k))
-                            in
-                              loopK (k + 1, u')
-                            end
-                        val uFinal = loopK (0, u0)
-                      in
-                        if j < i then Array.update (Array.sub (lam, i), j, uFinal)
-                        else Array.update (d, i + 1, if uFinal = zeroI then oneI else uFinal);
-                        loopJ (j + 1)
-                      end
-                in
-                  loopJ 0;
-                  initGS (i + 1)
-                end
-            val () = initGS 0
-            fun roundDiv (num : IntInf.int, den : IntInf.int) : IntInf.int =
-              let
-                val s = IntInf.>= (num, zeroI)
-                val a = IntInf.abs num
-                val q = IntInf.quot (IntInf.+ (IntInf.* (twoI, a), den), IntInf.* (twoI, den))
-              in
-                if s then q else IntInf.~ q
-              end
-            fun redi (k, l) =
-              let
-                val lkl = Array.sub (Array.sub (lam, k), l)
-                val dl1 = Array.sub (d, l + 1)
-              in
-                if IntInf.> (IntInf.* (twoI, IntInf.abs lkl), dl1) then
-                  let
-                    val q = roundDiv (lkl, dl1)
-                    val bk = Array.sub (b, k)
-                    val bl = Array.sub (b, l)
-                    fun subVec j =
-                      if j >= m then ()
-                      else
-                        (Array.update (bk, j, IntInf.- (Array.sub (bk, j), IntInf.* (q, Array.sub (bl, j))));
-                         subVec (j + 1))
-                    val () = subVec 0
-                    val () = Array.update (Array.sub (lam, k), l, IntInf.- (lkl, IntInf.* (q, dl1)))
-                    fun subLam j =
-                      if j >= l then ()
-                      else
-                        let
-                          val lkj = Array.sub (Array.sub (lam, k), j)
-                          val llj = Array.sub (Array.sub (lam, l), j)
-                        in
-                          Array.update (Array.sub (lam, k), j, IntInf.- (lkj, IntInf.* (q, llj)));
-                          subLam (j + 1)
-                        end
-                  in
-                    subLam 0
-                  end
-                else ()
-              end
-            fun swapg k =
-              let
-                val tmpRow = Array.sub (b, k)
-                val () = Array.update (b, k, Array.sub (b, k - 1))
-                val () = Array.update (b, k - 1, tmpRow)
-                fun swapL j =
-                  if j >= k - 1 then ()
-                  else
-                    let
-                      val tmp = Array.sub (Array.sub (lam, k), j)
-                    in
-                      Array.update (Array.sub (lam, k), j, Array.sub (Array.sub (lam, k - 1), j));
-                      Array.update (Array.sub (lam, k - 1), j, tmp);
-                      swapL (j + 1)
-                    end
-                val () = swapL 0
-                val mu = Array.sub (Array.sub (lam, k), k - 1)
-                val dk = Array.sub (d, k)
-                val dkm1 = Array.sub (d, k - 1)
-                val dkp1 = Array.sub (d, k + 1)
-                val bigB = IntInf.quot (IntInf.+ (IntInf.* (dkm1, dkp1), IntInf.* (mu, mu)), dk)
-                fun updI i =
-                  if i >= n then ()
-                  else
-                    let
-                      val ti = Array.sub (Array.sub (lam, i), k)
-                      val lim1 = Array.sub (Array.sub (lam, i), k - 1)
-                      val newLik = IntInf.quot (IntInf.- (IntInf.* (dkp1, lim1), IntInf.* (mu, ti)), dk)
-                      val newLikm1 = IntInf.quot (IntInf.+ (IntInf.* (mu, lim1), IntInf.* (dkm1, ti)), dk)
-                    in
-                      Array.update (Array.sub (lam, i), k, newLik);
-                      Array.update (Array.sub (lam, i), k - 1, newLikm1);
-                      updI (i + 1)
-                    end
-              in
-                updI (k + 1);
-                Array.update (d, k, if bigB = zeroI then oneI else bigB)
-              end
-            fun lllLoop (k, iters) =
-              if k >= n then ()
-              else if iters > #maxIters MathBudget.default then ()
-              else
-                let
-                  val () = redi (k, k - 1)
-                  val mu = Array.sub (Array.sub (lam, k), k - 1)
-                  val dk = Array.sub (d, k)
-                  val lhs = IntInf.* (fourI, IntInf.+ (IntInf.* (Array.sub (d, k + 1), Array.sub (d, k - 1)), IntInf.* (mu, mu)))
-                  val rhs = IntInf.* (threeI, IntInf.* (dk, dk))
-                in
-                  if IntInf.< (lhs, rhs) then
-                    (swapg k;
-                     lllLoop (Int.max (1, k - 1), iters + 1))
-                  else
-                    let
-                      fun redRest l =
-                        if l < 0 then ()
-                        else (redi (k, l); redRest (l - 1))
-                    in
-                      redRest (k - 2);
-                      lllLoop (k + 1, iters + 1)
-                    end
-                end
-          in
-            lllLoop (1, 0);
-            b
-          end
-      end
-
     fun evalPolyZ (cs : IntInf.int list, x : IntInf.int) : IntInf.int =
       List.foldr (fn (c, acc) => IntInf.+ (c, IntInf.* (x, acc))) zeroI cs
 
@@ -1215,7 +1052,7 @@ struct
                   fun checkBallClean b =
                     let
                       val bRef =
-                        case BallCalc.refinePolyRootReal opts (ratCs, b) of
+                        case BallCalc.refinePolyRootReal 64 opts (ratCs, b) of
                           BallCalc.UniqueRoot r => r
                         | BallCalc.Uncertified r => r
                         | BallCalc.NoRoot => b
@@ -1395,7 +1232,8 @@ struct
                         fillRows (rowIdx + 1, i, j + 1)
                       end
                   val () = fillRows (0, 0, 0)
-                  val reduced = lllReduce rows
+                  val rowsList = List.tabulate (dim, fn i => Array.foldr (op ::) [] (Array.sub (rows, i)))
+                  val (reduced, _) = ArithFn.integralLll {delta = Rational.make (threeI, fourI)} rowsList
                   fun extractPoly rIdx =
                     let
                       val rArr = Array.sub (reduced, rIdx)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CHEM_GEOM3D`](../sig/CHEM_GEOM3D.md) |
 | Status | required |
-| Members | 11 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/chem/chem\_geom3d.sml](../../../../lib/chem/chem_geom3d.sml) |
 
@@ -34,6 +34,7 @@ What each means is on [`CHEM_GEOM3D`](../sig/CHEM_GEOM3D.md); the types are this
 | val | [`embedMultiple`](../sig/CHEM_GEOM3D.md#val-embedmultiple) | `{limits : {maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int}, numConfs : int, pruneRmsd : real option, seed : Word64.word} -> ChemMol.t -> ChemMol.t` |
 | val | [`fromZMatrix`](../sig/CHEM_GEOM3D.md#val-fromzmatrix) | `zmatrix_row vector -> {x : real, y : real, z : real} vector` |
 | val | [`kabschRmsd`](../sig/CHEM_GEOM3D.md#val-kabschrmsd) | `{x : real, y : real, z : real} vector * {x : real, y : real, z : real} vector -> real` |
+| val | [`perceiveBonds`](../sig/CHEM_GEOM3D.md#val-perceivebonds) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int} -> ChemMol.t -> ChemMol.t` |
 | val | [`setDihedral`](../sig/CHEM_GEOM3D.md#val-setdihedral) | `ChemMol.t * {x : real, y : real, z : real} vector * int * int * int * int * real -> {x : real, y : real, z : real} vector` |
 | val | [`toZMatrix`](../sig/CHEM_GEOM3D.md#val-tozmatrix) | `ChemMol.t * {x : real, y : real, z : real} vector -> zmatrix_row vector` |
 

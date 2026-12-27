@@ -1,12 +1,12 @@
 # signature REAL_INF_REPL
 
-[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **REAL_INF_REPL**
+[Arbitrary-precision real and complex numbers](../README.md) &rsaquo; Mathematics &rsaquo; **REAL_INF_REPL**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 19 of 19 entries documented |
 | Tests | not listed |
 | Source | [lib/math/realinf/real\_inf\_repl\_sig.sml](../../../../../lib/math/realinf/real_inf_repl_sig.sml) |
 
@@ -19,21 +19,35 @@ structure RealInfRepl :> REAL_INF_REPL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`RealInfRepl`](../str/RealInfRepl.md) |  | [lib/math/realinf/real\_inf\_repl.sml](../../../../../lib/math/realinf/real_inf_repl.sml) |
+| [`RealInfRepl`](../str/RealInfRepl.md) | REPL display precision controls, canonical [`print_options`](#type-print_options), and `Compiler.addPrettyPrinter` hooks for [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t), [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t) backed by `PrettyRepl`. | [lib/math/realinf/real\_inf\_repl.sml](../../../../../lib/math/realinf/real_inf_repl.sml) |
 
-REPL display precision controls and [`Compiler.addPrettyPrinter`](../../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
-[`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t), [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t).
+REPL display precision controls, canonical [`print_options`](#type-print_options), and
+[`Compiler.addPrettyPrinter`](../../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t),
+[`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t) backed by [`PrettyRepl`](../../../pretty-repl/str/PrettyRepl.md).
 
 When `lib/math/realinf` is loaded in `rune-repl` via `--library math/realinf` or
 `:load math/realinf`, [`RealInfRepl`](../str/RealInfRepl.md) automatically installs custom pretty-printers
 for all five numeric types. In batch programs compiled by `rune`, printer
 registration is a zero-cost no-op.
 
+**Equivalents** Arb `arb_printn` / `acb_printn`; SymPy `mpmath.mp.dps` REPL
+display; Python `decimal.getcontext().prec`.
+
 ## Interface
 
 <pre>
 signature REAL_INF_REPL =
 sig
+  type <a href="#type-print_options">print_options</a> = {
+    <a href="#fld-print_options.digits">digits</a> : int,
+    <a href="#fld-print_options.maxbits">maxBits</a> : int,
+    <a href="#fld-print_options.style">style</a> : RealInf.repl_style,
+    <a href="#fld-print_options.ascii">ascii</a> : bool
+  }
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
   val <a href="#val-setdigits">setDigits</a> : int -&gt; unit
   val <a href="#val-getdigits">getDigits</a> : unit -&gt; int
   val <a href="#val-setmaxbits">setMaxBits</a> : int -&gt; unit
@@ -50,6 +64,58 @@ sig
   val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
 end
 </pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = {
+  digits : int,
+  maxBits : int,
+  style : RealInf.repl_style,
+  ascii : bool
+}
+```
+
+Formatting options controlling REPL display precision, budget, style, and ASCII mode.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-print_options.digits"></a>`digits` | `int` | Decimal digits shown (`[1, 100000]`, default `20`). |
+| <a name="fld-print_options.maxbits"></a>`maxBits` | `int` | Refinement bit budget (`[64, 1048576]`, default `1024`). |
+| <a name="fld-print_options.style"></a>`style` | `RealInf.repl_style` | Active [`RealInf.repl_style`](../sig/REAL_INF.md#type-repl_style) (`StyleAuto` by default). |
+| <a name="fld-print_options.ascii"></a>`ascii` | `bool` | When `true`, emit ASCII `+/-` instead of UTF-8 plus-minus (`false` by default). |
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default realinf REPL print options (`digits = 20`, `maxBits = 1024`, `style = StyleAuto`, `ascii = false`).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference synchronized with `RealInf.repl*` display controls.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` clamps and applies `opts` to [`replOptions`](#val-reploptions) and `RealInf.repl*`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the active print options synchronized from `RealInf.repl*`.
 
 ### <a name="val-setdigits"></a>`setDigits`
 

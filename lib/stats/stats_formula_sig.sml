@@ -1,7 +1,7 @@
 (* Wilkinson/R/lme4/survival statistical formula AST, depth- and term-bounded
    parser, contrast matrices, and polynomial/spline basis builders.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_FORMULA =
 sig
   (* Categorical factor contrast encoding strategy. *)
@@ -63,7 +63,7 @@ sig
 
   (* ---- Parsing & Inspection ---- *)
 
-  (* `parse s` parses Wilkinson formula string `s` under `StatsError.defaultLimits`.
+  (* `parse s` parses Wilkinson formula string `s` under `StatsLimits.default`.
 
      Raises: `StatsError.Error` with `InvalidFormula` or `LimitExceeded`.
 
@@ -73,7 +73,7 @@ sig
   (* `parseWithLimits lim s` parses `s` enforcing pre-allocation depth and term limits `lim`.
 
      Raises: `StatsError.Error` with `InvalidFormula` or `LimitExceeded`. *)
-  val parseWithLimits : StatsError.limits -> string -> formula
+  val parseWithLimits : StatsLimits.t -> string -> formula
 
   (* `toString f` renders `f` in canonical Wilkinson formula syntax.
 

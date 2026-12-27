@@ -4,7 +4,9 @@
    Upper-bound operations round strictly upward in O(1) time; `*Lower` helpers
    round strictly downward for denominator bounds and separation checks.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics
+
+   Equivalents: FLINT `mag_t`. *)
 signature MAG =
 sig
   (* ---- Types ---- *)
@@ -114,7 +116,7 @@ sig
 
   (* `pow (r, n)` returns an upper bound for `r^n` with `n >= 0`.
 
-     Raises: `Domain` if `n < 0`. *)
+     Raises: `MathError.Error` with `Domain` if `n < 0`. *)
   val pow : t * int -> t
 
   (* ---- Transcendental error bounds ---- *)
@@ -133,7 +135,7 @@ sig
 
   (* `geomSeries (c, n)` returns an upper bound for `sum_{k >= n} c^k`, or `posInf` if `c >= 1`.
 
-     Raises: `Domain` if `n < 0`. *)
+     Raises: `MathError.Error` with `Domain` if `n < 0`. *)
   val geomSeries : t * int -> t
 
   (* ---- Formatting ---- *)

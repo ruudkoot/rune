@@ -154,7 +154,7 @@ struct
       val envCut = Option.valOf (G.envelope polyCut)
       val tightLim : L.limits = {
         maxCoords = 100, maxRings = 10, maxParts = 10, maxNestingDepth = 10,
-        maxInputBytes = 1024, maxGridCells = 100, maxBufferSegments = 100, maxOverlayNodes = 2
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 100, maxBufferSegments = 100, maxOverlayNodes = 2
       }
       val grid1 = wkt "MULTILINESTRING ((0 0, 10 0), (0 2, 10 2), (0 4, 10 4))"
       val grid2 = wkt "MULTILINESTRING ((2 -1, 2 5), (4 -1, 4 5), (6 -1, 6 5))"

@@ -24,25 +24,13 @@ struct
   fun writeText (path, content) = FileIo.writeText (path, content)
 
   fun runShell (cmd : string) : int * string =
-    ConfHarness.withTempDir "sgmlconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = Sh.exec {
-          cmd = ["/bin/sh", "-c", cmd],
-          dir = NONE,
-          stdin = "",
-          stdout = outFile,
-          stderr = outFile,
-          timeout = 60
-        }
-        val output = if exists outFile then readText outFile else ""
-      in
-        (status, output)
-      end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
+    end
 
-  fun hasBinary name =
-    let val (st, _) = runShell ("command -v " ^ shQuote name ^ " >/dev/null 2>&1")
-    in st = 0 end
+  fun hasBinary name = Option.isSome (ConfHarness.whichTool name)
 
   fun checkOneBytePush (cfg : SgmlConfig.config, src : string) : bool =
     let
@@ -89,14 +77,14 @@ struct
   fun run (args : string list) : unit =
     let
       val opts = ConfHarness.parseCli args
-      val openspDir = ref "/tmp/opencode/opensp"
-      val w3cDir = ref "/tmp/opencode/w3c-markup-validator"
+      val openspDir = ref (OS.Process.getEnv "SGML_OPENSP_DIR")
+      val w3cDir = ref (OS.Process.getEnv "SGML_W3C_DIR")
       val noOracle = ref false
       val only = ref (NONE : string option)
 
       fun parseArgs [] = ()
-        | parseArgs ("--opensp" :: d :: rest) = (openspDir := d; parseArgs rest)
-        | parseArgs ("--w3c-validator" :: d :: rest) = (w3cDir := d; parseArgs rest)
+        | parseArgs ("--opensp" :: d :: rest) = (openspDir := SOME d; parseArgs rest)
+        | parseArgs ("--w3c-validator" :: d :: rest) = (w3cDir := SOME d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
         | parseArgs ("--only" :: c :: rest) = (only := SOME c; parseArgs rest)
         | parseArgs (_ :: rest) = parseArgs rest
@@ -225,7 +213,8 @@ struct
         if not (want "opensp_upstream") then ()
         else
           let
-            val hasUpstream = isDir (!openspDir ^ "/tests")
+            val hasUpstream =
+              case !openspDir of SOME d => isDir (d ^ "/tests") | NONE => false
             val tag = if hasUpstream then "opensp-checkout" else "embedded-opensp"
 
             (* onsgmls-1 *)
@@ -242,11 +231,15 @@ struct
 
             (* catalog-1: DTDDECL overrides SGMLDECL (xml.dcl -> html.dcl allows OMITTAG; unmatched DTDDECL falls back to SGMLDECL xml.dcl and rejects omitted end-tag!) *)
             val htmlDclPath =
-              if exists (!openspDir ^ "/pubtext/html.dcl") then !openspDir ^ "/pubtext/html.dcl"
-              else "/usr/share/sgml/html/dtd/4.01/HTML4.decl"
+              case !openspDir of
+                SOME d => if exists (d ^ "/pubtext/html.dcl") then d ^ "/pubtext/html.dcl"
+                          else "/usr/share/sgml/html/dtd/4.01/HTML4.decl"
+              | NONE => "/usr/share/sgml/html/dtd/4.01/HTML4.decl"
             val xmlDclPath =
-              if exists (!openspDir ^ "/pubtext/xml.dcl") then !openspDir ^ "/pubtext/xml.dcl"
-              else "/usr/share/sgml/declaration/xml.dcl"
+              case !openspDir of
+                SOME d => if exists (d ^ "/pubtext/xml.dcl") then d ^ "/pubtext/xml.dcl"
+                          else "/usr/share/sgml/declaration/xml.dcl"
+              | NONE => "/usr/share/sgml/declaration/xml.dcl"
             val cat1Input = "<!DOCTYPE html PUBLIC \"-//xxx//DTD yyy//EN\" [\n<!ELEMENT html - o (#PCDATA)>\n]>\n<html>\n"
             val cat1Ok =
               if exists htmlDclPath andalso exists xmlDclPath then
@@ -480,10 +473,12 @@ struct
       val () =
         if not (want "w3c_validator_sgml") then ()
         else
-          case (sysCatOpt, isDir (!w3cDir ^ "/htdocs/dev/tests")) of
-            (SOME cat, true) =>
+          case (sysCatOpt, !w3cDir) of
+            (SOME cat, SOME wDir) =>
+              if not (isDir (wDir ^ "/htdocs/dev/tests")) then ()
+              else
               let
-                val dir = !w3cDir ^ "/htdocs/dev/tests/"
+                val dir = wDir ^ "/htdocs/dev/tests/"
                 val w3cSysOverlay =
                   SgmlCatalog.parse {baseUri = NONE}
                     ("SYSTEM \"http://www.w3.org/TR/html4/strict.dtd\" \"/usr/share/sgml/html/dtd/4.01/strict.dtd\"\n" ^

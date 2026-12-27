@@ -1,16 +1,13 @@
-(* General n-ary quadratic forms and arbitrary-precision numerical matrix
-   decompositions over `BallLinAlg`.
+(* General n-ary quadratic forms over exact integers and rationals.
 
-   Provides Gauss reduction, signature, Cholesky, Jacobi eigendecomposition,
-   determinant minimization, Simon's `qfsolve` isotropic vector solver,
-   `qfparam` conic parametrization, and QR / Householder / eigenvalue / Lp-norm
-   wrappers.
+   Provides evaluation, Lagrange/Gauss diagonalization, Sylvester signature,
+   determinant minimization, Simon's `qfsolve` isotropic vector solver, and
+   `qfparam` conic parametrization.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `qfbil`, `qfeval`, `qfnorm`, `qfgaussred`, `qfsign`,
-   `qfcholesky`, `qfjacobi`, `qfminimize`, `qfsolve`, `qfparam`, `matqr`,
-   `mathouseholder`, `mateigen`, `norml2`, `normlp`; SageMath `QuadraticForm`. *)
+   `qfminimize`, `qfsolve`, `qfparam`; SageMath `QuadraticForm`. *)
 signature QUAD_FORM =
 sig
   (* Outcome of Simon's `qfsolve` over `Q`: isotropic vector or local obstruction prime / `~1` for `oo`. *)
@@ -18,7 +15,7 @@ sig
       Isotropic of IntInf.int vector    (* Nonzero integer solution `x` with `x^T * G * x = 0`. *)
     | LocalObstruction of IntInf.int    (* Prime `p` (or `~1` for real place) where `G` is anisotropic. *)
 
-  (* ---- Evaluation, Gauss reduction, signature, Cholesky, Jacobi ---- *)
+  (* ---- Evaluation, Gauss reduction, and signature ---- *)
 
   (* `bil (g, x, y)` evaluates the symmetric bilinear form `x^T * g * y`.
 
@@ -43,16 +40,6 @@ sig
      Equivalents: PARI/GP `qfsign`. *)
   val sign : RatMat.t -> int * int
 
-  (* `cholesky prec g` computes the upper-triangular Cholesky factor `R` (`R^T * R = g`) of positive-definite `g`.
-
-     Equivalents: PARI/GP `qfcholesky`. *)
-  val cholesky : int -> BallLinAlg.real_mat -> BallLinAlg.real_mat option
-
-  (* `jacobi prec g` computes certified eigenvalues and orthonormal eigenvectors of real symmetric `g`.
-
-     Equivalents: PARI/GP `qfjacobi`. *)
-  val jacobi : int -> BallLinAlg.real_mat -> {values : RealBall.t vector, vectors : BallLinAlg.real_mat}
-
   (* ---- Minimization, isotropic solving (Simon), and parametrization ---- *)
 
   (* `minimize g` minimizes the determinant of symmetric integer matrix `g`, returning `(minG, transform, scale)`.
@@ -69,31 +56,4 @@ sig
 
      Equivalents: PARI/GP `qfparam`. *)
   val param : IntMat.t * IntInf.int vector * bool -> IntPoly.t vector
-
-  (* ---- Arbitrary-precision QR, Householder, eigenvalues, and Lp norms ---- *)
-
-  (* `matQr prec a` computes certified QR factorization `(Q, R)` of real/complex ball matrix `a`.
-
-     Equivalents: PARI/GP `matqr`. *)
-  val matQr : int -> BallLinAlg.complex_mat -> {q : BallLinAlg.complex_mat, r : BallLinAlg.complex_mat}
-
-  (* `matHouseholder prec (qFactor, rhs)` applies a Householder reflector decomposition to `rhs`.
-
-     Equivalents: PARI/GP `mathouseholder`. *)
-  val matHouseholder : int -> BallLinAlg.complex_mat * BallLinAlg.complex_mat -> BallLinAlg.complex_mat
-
-  (* `matEigen prec a` computes certified eigenvalues and eigenvectors of complex matrix `a`.
-
-     Equivalents: PARI/GP `mateigen`. *)
-  val matEigen : int -> BallLinAlg.complex_mat -> {values : ComplexBall.t list, vectors : BallLinAlg.complex_mat}
-
-  (* `normL2 prec xs` computes the squared Euclidean norm `sum |x_i|^2` (matching PARI's `norml2`).
-
-     Equivalents: PARI/GP `norml2`. *)
-  val normL2 : int -> ComplexBall.t vector -> RealBall.t
-
-  (* `normLp prec (xs, pOpt)` computes the `L^p` norm (`L^oo` when `pOpt = NONE`).
-
-     Equivalents: PARI/GP `normlp`. *)
-  val normLp : int -> ComplexBall.t vector * RealBall.t option -> RealBall.t
 end

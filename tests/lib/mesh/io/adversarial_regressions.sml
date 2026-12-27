@@ -38,7 +38,7 @@ struct
       ]
       val triReject = expectMeshError (fn () =>
         MeshOptCodec.decodeIndexBuffer {
-          limits = MeshLimits.default, indexCount = 6, indexSize = 4
+          limits = MeshIoLimits.default, indexCount = 6, indexSize = 4
         } triBad)
 
       (* ModeIndices: three +0x3FFFFFFF deltas overflowing signed Int32 *)
@@ -50,7 +50,7 @@ struct
       ]
       val seqReject = expectMeshError (fn () =>
         MeshOptCodec.decodeBuffer {
-          limits = MeshLimits.default, count = 3, byteStride = 4,
+          limits = MeshIoLimits.default, count = 3, byteStride = 4,
           mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone
         } seqBad)
     in
@@ -66,7 +66,7 @@ struct
       val mutated = Word8Vector.tabulate (Word8Vector.length bytes, fn j =>
         if j = 174 then 0w0 else Word8Vector.sub (bytes, j))
       val rejected = expectMeshError (fn () =>
-        MeshDraco.decodeMesh MeshLimits.default mutated)
+        MeshDraco.decodeMesh MeshIoLimits.default mutated)
     in
       check ("MeshDraco rejects corrupted AttrPosition with non-3 components via MeshError", rejected)
     end

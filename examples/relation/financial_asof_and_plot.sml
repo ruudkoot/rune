@@ -1,5 +1,5 @@
 (* Standalone Rune-only example: Financial As-Of Joins, Rolling Windows & Plotting.
-   Demonstrates lib/calendar (CivilDate), lib/math/stats (Stats), lib/plot (SVG 2 & PNG
+   Demonstrates lib/calendar (CivilDate), lib/stats/core (Stats), lib/plot (SVG 2 & PNG
    figure generation to a temp dir or --out DIR), Rel.orderBy, Rel.window
    (Win.rolling, Win.lag, Win.cumsum), and unboxed Rel.asofJoin (Order.backward,
    Order.withTolerance) on financial quotes and trades.
@@ -316,7 +316,7 @@ struct
                        andalso List.all Option.isSome (List.tl acmeRollStd),
                        "Win.rolling RollStd minPeriods=2 mismatch")
 
-        (* 4. Cross-check lib/math/stats (Stats.summarize & Stats.corPearson) with Rel *)
+        (* 4. Cross-check lib/stats/core (Stats.summarize & Stats.corPearson) with Rel *)
         val acmePxVec = Rel.orderedGetCol cPx acmeWin
         val acmeMidVec =
           Vector.fromList
@@ -396,7 +396,7 @@ struct
         val cf = Plot.compile book figure
         val () = need (Vector.length (#panels2d cf) = 2, "expected 2 plot panels")
 
-        val rasterImg = Plot.toImage (book, {dpi = 72.0}) figure
+        val rasterImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figure
         val imgW = Image.width rasterImg
         val imgH = Image.height rasterImg
         val pngBytes = Png.encode rasterImg

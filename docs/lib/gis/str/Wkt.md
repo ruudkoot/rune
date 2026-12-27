@@ -24,7 +24,7 @@ What each means is on [`WKT`](../sig/WKT.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`parse_options`](../sig/WKT.md#type-parse_options) | `{arcSegments : int, arcTolerance : real option, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
+| type | [`parse_options`](../sig/WKT.md#type-parse_options) | `{arcSegments : int, arcTolerance : real option, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
 | type | [`write_options`](../sig/WKT.md#type-write_options) | `{ewkt : bool, precision : int, prettyWidth : int option}` |
 | val | [`defaultParseOptions`](../sig/WKT.md#val-defaultparseoptions) | `parse_options` |
 | val | [`defaultWriteOptions`](../sig/WKT.md#val-defaultwriteoptions) | `write_options` |

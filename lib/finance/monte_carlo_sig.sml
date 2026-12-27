@@ -4,7 +4,9 @@
    defaults, counter-based CRN (`Random.hash`), antithetic variates, and
    Longstaff-Schwartz (`LSM`) backward QR regression.
 
-   Area: Mathematics, time, and finance *)
+   Area: Time and finance
+
+   Equivalents: QuantLib `MonteCarloModel` / `PathGenerator`; OpenGamma Strata `MonteCarloMarketData`. *)
 signature MONTE_CARLO =
 sig
   (* Maximum `(numPaths * numSteps * numFactors)` simulation cell budget (`25000000`) to prevent allocation bombs. *)
@@ -65,7 +67,7 @@ sig
 
      Includes all `#requiredDates spec` and subdivides long gaps according to `#maxStepsPerYear spec`.
 
-     Raises: `Money.FinanceError` if `#horizon spec < #asOf spec` or `#maxStepsPerYear spec < 1`.
+     Raises: `FinanceError.Error` if `#horizon spec < #asOf spec` or `#maxStepsPerYear spec < 1`.
 
      Example: `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val d1 = CivilDate.fromYmd {year = 2027, month = 1, day = 1} val g = buildTimeGrid {asOf = d0, horizon = d1, requiredDates = Vector.fromList [d1], maxStepsPerYear = 4} in Vector.length g >= 5 andalso Vector.sub (g, 0) = d0 end` *)
   val buildTimeGrid : {
@@ -75,10 +77,29 @@ sig
     maxStepsPerYear : int
   } -> CivilDate.t vector
 
+  (* `buildTimeGridWithLimits lim spec` builds a simulation date grid enforcing explicit resource bounds `lim`.
+
+     Raises: `FinanceError.Error` if `lim` is invalid, `#horizon spec < #asOf spec`, or `#maxGridDates lim` is exceeded. *)
+  val buildTimeGridWithLimits : FinanceLimits.t -> {
+    asOf : CivilDate.t,
+    horizon : CivilDate.t,
+    requiredDates : CivilDate.t vector,
+    maxStepsPerYear : int
+  } -> CivilDate.t vector
+
   (* `simulate cfg spec` generates a correlated joint `scenario_cube` covering all factors in `#dependencies spec` across `#dates spec` using counter-based `CRN` draws.
 
-     Raises: `Money.FinanceError` if cell count exceeds `maxScenarioCells` or model parameters are invalid. *)
+     Raises: `FinanceError.Error` if cell count exceeds `maxScenarioCells` or model parameters are invalid. *)
   val simulate : config -> {
+    market : Market.t,
+    dependencies : Money.market_id_set,
+    dates : CivilDate.t vector
+  } -> scenario_cube
+
+  (* `simulateWithLimits lim cfg spec` generates a correlated joint `scenario_cube` enforcing `lim`.
+
+     Raises: `FinanceError.Error` if `lim` is invalid, `#numPaths cfg > #maxPaths lim`, or cell count exceeds `#maxScenarioCells lim`. *)
+  val simulateWithLimits : FinanceLimits.t -> config -> {
     market : Market.t,
     dependencies : Money.market_id_set,
     dates : CivilDate.t vector
@@ -129,6 +150,16 @@ sig
 
   (* `priceContract cfg env` prices any `Contract.t` (including path-dependent and Bermudan/American `Anytime` contracts via `LSM`) under `cfg`. *)
   val priceContract : config -> {
+    market : Market.t,
+    fixings : Market.fixings,
+    reportingCurrency : Money.currency,
+    contract : Contract.t
+  } -> mc_estimate
+
+  (* `priceContractWithLimits lim cfg env` prices `Contract.t` under `cfg` while enforcing explicit `FinanceLimits.t` ceilings `lim`.
+
+     Raises: `FinanceError.Error` if `lim` is invalid or any cap in `lim` is exceeded. *)
+  val priceContractWithLimits : FinanceLimits.t -> config -> {
     market : Market.t,
     fixings : Market.fixings,
     reportingCurrency : Money.currency,

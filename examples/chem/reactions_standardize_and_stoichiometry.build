@@ -1,2 +1,2 @@
-libraries rational chem end
+libraries rational chem chem/io end
 files reactions_standardize_and_stoichiometry.sml end

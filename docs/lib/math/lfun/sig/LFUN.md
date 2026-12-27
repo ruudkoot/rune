@@ -1,6 +1,6 @@
 # signature LFUN
 
-[Motivic L-Functions and Hypergeometric Motives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LFUN**
+[Motivic L-Functions and Hypergeometric Motives](../README.md) &rsaquo; Mathematics &rsaquo; **LFUN**
 
 |  |  |
 | --- | --- |

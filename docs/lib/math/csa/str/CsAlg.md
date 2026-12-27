@@ -1,6 +1,6 @@
 # structure CsAlg
 
-[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **CsAlg**
+[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **CsAlg**
 
 |  |  |
 | --- | --- |

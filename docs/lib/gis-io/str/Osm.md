@@ -36,7 +36,7 @@ What each means is on [`OSM`](../sig/OSM.md); the types are this structure's own
 | datatype | [`member_type`](../sig/OSM.md#type-member_type) | `NodeMember` &#124; `WayMember` &#124; `RelationMember` |
 | type | [`node`](../sig/OSM.md#type-node) | `{id : IntInf.int, info : info option, lat : real, lon : real, tags : (string * string) list}` |
 | type | [`pbf_write_options`](../sig/OSM.md#type-pbf_write_options) | `{blockSize : int, compression : compression, dateGranularity : int, granularity : int, useDenseNodes : bool}` |
-| type | [`read_options`](../sig/OSM.md#type-read_options) | `{includeInfo : bool, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
+| type | [`read_options`](../sig/OSM.md#type-read_options) | `{includeInfo : bool, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
 | type | [`relation`](../sig/OSM.md#type-relation) | `{id : IntInf.int, info : info option, members : relation_member list, tags : (string * string) list}` |
 | type | [`relation_member`](../sig/OSM.md#type-relation_member) | `{memberType : member_type, refId : IntInf.int, role : string}` |
 | type | [`stream_reader`](../sig/OSM.md#type-stream_reader) | *a type of its own* |

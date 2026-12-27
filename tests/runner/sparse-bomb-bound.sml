@@ -13,6 +13,7 @@
 structure SparseBombBound =
 struct
   structure E = SparseError
+  structure SLIM = SparseLimits
   structure D = TensorDtype
   structure T = Tensor
   structure SM = SparseMat
@@ -33,13 +34,13 @@ struct
   structure NPZ = SparseNpz
   structure SCI = SparseCompressIo
 
-  val lim = E.defaultLimits
+  val lim = SLIM.default
 
   fun expectCode (name : string, codes : E.error_code list, f : unit -> 'a) : bool =
     BombHarness.expectReject {
       name = name,
       run = f,
-      isExpected = fn E.SparseError {code, ...} => List.exists (fn c => c = code) codes
+      isExpected = fn E.Error {code, ...} => List.exists (fn c => c = code) codes
                     | _ => false
     }
 
@@ -157,7 +158,7 @@ struct
     let
       val rank20 = Byte.stringToBytes (String.concat (List.tabulate (20, fn _ => "1 ")) ^ "1.0\n")
       val bigDim = Byte.stringToBytes "200000000 1 1 1.0\n"
-      val tightLim : E.limits = {
+      val tightLim : SLIM.t = {
         maxDim = 1000, maxNnz = 2, maxFactorNnz = 100,
         maxDenseBytes = IntInf.fromInt 10000, maxFormatBytes = IntInf.fromInt 10000,
         maxTensorRank = 16, maxBlockSize = 16
@@ -202,7 +203,7 @@ struct
         {header = Zip.makeEntryHeader "indices.npy", data = bigIdx},
         {header = Zip.makeEntryHeader "data.npy", data = bigZeros}
       ]
-      val tightLim : E.limits = {
+      val tightLim : SLIM.t = {
         maxDim = 1000, maxNnz = 200000, maxFactorNnz = 100,
         maxDenseBytes = IntInf.fromInt 65536, maxFormatBytes = IntInf.fromInt 65536,
         maxTensorRank = 8, maxBlockSize = 16
@@ -235,7 +236,7 @@ struct
         val zstPath = dir ^ "/bomb.mtx.zst"
         val () = SCI.writeMtxGzip {symmetry = MTX.General, comments = []} (gzPath, DS.pack (SM.toCsr m))
         val () = SCI.writeMtxZstd {symmetry = MTX.General, comments = []} (zstPath, DynSparse.pack m)
-        val tightLim : E.limits = {
+        val tightLim : SLIM.t = {
           maxDim = 100, maxNnz = 100, maxFactorNnz = 100,
           maxDenseBytes = IntInf.fromInt 1000, maxFormatBytes = IntInf.fromInt 32,
           maxTensorRank = 8, maxBlockSize = 16
@@ -255,7 +256,7 @@ struct
       val spokes = List.concat (List.tabulate (n - 1, fn k =>
         let val i = k + 1 in [(0, i, ~1.0), (i, 0, ~1.0)] end))
       val arrow = SM.fromTriplets D.f64 {rows = n, cols = n, entries = diag @ spokes}
-      val tightFill : E.limits = {
+      val tightFill : SLIM.t = {
         maxDim = 10000, maxNnz = 10000, maxFactorNnz = 500,
         maxDenseBytes = IntInf.fromInt 1000000, maxFormatBytes = IntInf.fromInt 1000000,
         maxTensorRank = 8, maxBlockSize = 16

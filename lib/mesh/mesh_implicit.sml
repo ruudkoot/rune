@@ -21,6 +21,14 @@ struct
     occupied : Word8Vector.vector
   }
 
+  type affine_sdf_grid = {
+    counts : int * int * int,
+    origin : Geom3d.vec3,
+    axes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3,
+    values : RealVector.vector,
+    limits : MeshLimits.limits
+  }
+
   (* ---- Numeric and validation helpers ---- *)
 
   fun clamp (lo : real, hi : real, x : real) : real =
@@ -28,6 +36,9 @@ struct
 
   fun isFinitePt3 ({x, y, z} : Geom3d.point3) : bool =
     Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
+
+  fun isFiniteVec3 ({dx, dy, dz} : Geom3d.vec3) : bool =
+    Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz
 
   fun isFiniteBox3 ({minX, minY, minZ, maxX, maxY, maxZ} : Geom3d.box3) : bool =
     Real.isFinite minX andalso Real.isFinite minY andalso Real.isFinite minZ
@@ -187,6 +198,7 @@ struct
 
   fun sampleSdf {limits, bounds, nx, ny, nz} (f : Geom3d.point3 -> real) : sdf_grid =
     let
+      val () = MeshLimits.validate limits
       val () = MeshLimits.checkVoxelCells (limits, nx, ny, nz)
       val () = checkGridDims ("IMPLICIT_GRID_DIM", nx, ny, nz)
       val () = checkBox3 ("IMPLICIT_GRID_BOUNDS", bounds)
@@ -332,6 +344,7 @@ struct
 
   fun meshToSdf {limits, resolution, padding, bounds} (bvh : MeshBvh.t) : sdf_grid =
     let
+      val () = MeshLimits.validate limits
       val () = MeshLimits.checkVoxelCells (limits, resolution, resolution, resolution)
       val () =
         if resolution < 2 then
@@ -434,6 +447,7 @@ struct
 
   fun voxelize {limits, resolution, solid} (m : Mesh.t) : voxel_grid =
     let
+      val () = MeshLimits.validate limits
       val () = MeshLimits.checkVoxelCells (limits, resolution, resolution, resolution)
       val () =
         if resolution < 1 then
@@ -890,6 +904,7 @@ struct
   fun mcExtractCell (cornerVals : real array,
                      edgePos : Geom3d.point3 array,
                      edgeVertId : int array,
+                     flipWinding : bool,
                      builder : Mesh.builder) : unit =
     let
       (* Build bitmask of strictly negative vertices (< 0.0) *)
@@ -1064,7 +1079,7 @@ struct
           val cycles = extractCycles (0, [])
 
           fun emitTri (eA, eB, eC) =
-            if complement then Mesh.addTriangle (builder, eA, eC, eB)
+            if complement <> flipWinding then Mesh.addTriangle (builder, eA, eC, eB)
             else Mesh.addTriangle (builder, eA, eB, eC)
 
           fun vid e = Array.sub (edgeVertId, e)
@@ -1382,6 +1397,190 @@ struct
         end
     end
 
+  fun marchScalarField (nx : int, ny : int, nz : int,
+                        vPos : int * int * int -> Geom3d.point3,
+                        vals : RealVector.vector,
+                        isoLevel : real,
+                        flipWinding : bool) : Mesh.t =
+    let
+      val totalVerts = nx * ny * nz
+      val shifted = Array.array (totalVerts, 0.0)
+      fun initShifted i =
+        if i >= totalVerts then ()
+        else
+          let
+            val d = RealVector.sub (vals, i) - isoLevel
+          in
+            if not (Real.isFinite d) then
+              MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_SDF",
+                "sdf_grid contains non-finite scalar value")
+            else
+              let val s = if Real.== (d, 0.0) then 1.0e~12 else d
+              in Array.update (shifted, i, s); initShifted (i + 1) end
+          end
+      val () = initShifted 0
+
+      val builder = Mesh.newBuilder ()
+
+      (* Exact edge-ID vertex caches along X, Y, Z grid edges *)
+      val edgeCacheX = Array.array ((nx - 1) * ny * nz, ~1)
+      val edgeCacheY = Array.array (nx * (ny - 1) * nz, ~1)
+      val edgeCacheZ = Array.array (nx * ny * (nz - 1), ~1)
+
+      fun getEdgeVertex (axis : int, ix : int, iy : int, iz : int,
+                         p0 : Geom3d.point3, p1 : Geom3d.point3,
+                         f0 : real, f1 : real) : int * Geom3d.point3 =
+        let
+          val (cache, idx) =
+            case axis of
+              0 => (edgeCacheX, ix + (nx - 1) * (iy + ny * iz))
+            | 1 => (edgeCacheY, ix + nx * (iy + (ny - 1) * iz))
+            | _ => (edgeCacheZ, ix + nx * (iy + ny * iz))
+          val t = clamp (1.0e~7, 1.0 - 1.0e~7, f0 / (f0 - f1))
+          val pt = Geom3d.lerp3 (p0, p1, t)
+          val existing = Array.sub (cache, idx)
+        in
+          if existing >= 0 then (existing, pt)
+          else
+            let val vid = Mesh.addVertex (builder, pt)
+            in Array.update (cache, idx, vid); (vid, pt) end
+        end
+
+      val cornerVals = Array.array (8, 0.0)
+      val cornerPts = Array.array (8, Geom3d.origin3)
+      val edgePos = Array.array (12, Geom3d.origin3)
+      val edgeVertId = Array.array (12, ~1)
+
+      fun cellEdgeCoord (ix, iy, iz, e) =
+        case e of
+          0  => (0, ix,     iy,     iz)
+        | 1  => (1, ix + 1, iy,     iz)
+        | 2  => (0, ix,     iy + 1, iz)
+        | 3  => (1, ix,     iy,     iz)
+        | 4  => (0, ix,     iy,     iz + 1)
+        | 5  => (1, ix + 1, iy,     iz + 1)
+        | 6  => (0, ix,     iy + 1, iz + 1)
+        | 7  => (1, ix,     iy,     iz + 1)
+        | 8  => (2, ix,     iy,     iz)
+        | 9  => (2, ix + 1, iy,     iz)
+        | 10 => (2, ix + 1, iy + 1, iz)
+        | _  => (2, ix,     iy + 1, iz)
+
+      fun marchCells (iz, iy, ix) =
+        if iz >= nz - 1 then ()
+        else if iy >= ny - 1 then marchCells (iz + 1, 0, 0)
+        else if ix >= nx - 1 then marchCells (iz, iy + 1, 0)
+        else
+          let
+            fun loadCorner (c, cx, cy, cz) =
+              let val idx = gridIndex (nx, ny, cx, cy, cz)
+              in
+                Array.update (cornerVals, c, Array.sub (shifted, idx));
+                Array.update (cornerPts, c, vPos (cx, cy, cz))
+              end
+            val () = (
+              loadCorner (0, ix,     iy,     iz);
+              loadCorner (1, ix + 1, iy,     iz);
+              loadCorner (2, ix + 1, iy + 1, iz);
+              loadCorner (3, ix,     iy + 1, iz);
+              loadCorner (4, ix,     iy,     iz + 1);
+              loadCorner (5, ix + 1, iy,     iz + 1);
+              loadCorner (6, ix + 1, iy + 1, iz + 1);
+              loadCorner (7, ix,     iy + 1, iz + 1)
+            )
+            fun anyPosNeg (i, hasPos, hasNeg) =
+              if i >= 8 then hasPos andalso hasNeg
+              else
+                let val v = Array.sub (cornerVals, i)
+                in anyPosNeg (i + 1, hasPos orelse v >= 0.0, hasNeg orelse v < 0.0) end
+          in
+            if anyPosNeg (0, false, false) then
+              let
+                fun resolveEdge e =
+                  if e >= 12 then ()
+                  else
+                    let
+                      val (c0, c1) = Vector.sub (mcEdgeVerts, e)
+                      val f0 = Array.sub (cornerVals, c0)
+                      val f1 = Array.sub (cornerVals, c1)
+                    in
+                      if (f0 < 0.0) <> (f1 < 0.0) then
+                        let
+                          val (axis, ex, ey, ez) = cellEdgeCoord (ix, iy, iz, e)
+                          val (vid, pt) = getEdgeVertex (
+                            axis, ex, ey, ez,
+                            Array.sub (cornerPts, c0), Array.sub (cornerPts, c1),
+                            f0, f1)
+                        in
+                          Array.update (edgeVertId, e, vid);
+                          Array.update (edgePos, e, pt)
+                        end
+                      else Array.update (edgeVertId, e, ~1);
+                      resolveEdge (e + 1)
+                    end
+              in
+                resolveEdge 0;
+                mcExtractCell (cornerVals, edgePos, edgeVertId, flipWinding, builder)
+              end
+            else ();
+            marchCells (iz, iy, ix + 1)
+          end
+      val () = marchCells (0, 0, 0)
+    in
+      Mesh.finishBuilder (SOME "marching_cubes") builder
+    end
+
+  fun marchingCubesAffine {isoLevel : real} (grid : affine_sdf_grid) : Mesh.t =
+    let
+      val limits = #limits grid
+      val () = MeshLimits.validate limits
+      val (nx, ny, nz) = #counts grid
+      val () = checkGridDims ("IMPLICIT_GRID_DIM", nx, ny, nz)
+      val () = MeshLimits.checkVoxelCells (limits, nx, ny, nz)
+      val total = IntInf.* (IntInf.fromInt nx, IntInf.* (IntInf.fromInt ny, IntInf.fromInt nz))
+      val vLen = IntInf.fromInt (RealVector.length (#values grid))
+      val () =
+        if total = vLen then ()
+        else MeshError.fail (MeshError.InvalidAttribute, "IMPLICIT_GRID_LENGTH",
+               "affine_sdf_grid values length does not match nx * ny * nz")
+      val origin = #origin grid
+      val (ax, ay, az) = #axes grid
+      val () =
+        if isFiniteVec3 origin andalso isFiniteVec3 ax andalso isFiniteVec3 ay andalso isFiniteVec3 az then ()
+        else MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_AXES",
+               "affine_sdf_grid origin and axes must be finite")
+      val det = Geom3d.det3x3 (
+        (#dx ax, #dx ay, #dx az),
+        (#dy ax, #dy ay, #dy az),
+        (#dz ax, #dz ay, #dz az)
+      )
+      val () =
+        if Real.isFinite det andalso Real.abs det > 1.0e~18 then ()
+        else MeshError.fail (MeshError.Degenerate, "IMPLICIT_SINGULAR_AXES",
+               "affine_sdf_grid axes are singular or degenerate")
+      val () =
+        if Real.isFinite isoLevel then ()
+        else MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_ISO",
+               "marchingCubesAffine isoLevel must be finite")
+    in
+      if nx < 2 orelse ny < 2 orelse nz < 2 then Mesh.empty
+      else
+        let
+          fun vPos (ix, iy, iz) : Geom3d.point3 =
+            let
+              val fx = Real.fromInt ix
+              val fy = Real.fromInt iy
+              val fz = Real.fromInt iz
+            in {
+              x = #dx origin + fx * #dx ax + fy * #dx ay + fz * #dx az,
+              y = #dy origin + fx * #dy ax + fy * #dy ay + fz * #dy az,
+              z = #dz origin + fx * #dz ax + fy * #dz ay + fz * #dz az
+            } end
+        in
+          marchScalarField (nx, ny, nz, vPos, #values grid, isoLevel, det < 0.0)
+        end
+    end
+
   fun marchingCubes {isoLevel : real} (grid : sdf_grid) : Mesh.t =
     let
       val () = checkSdfGrid grid
@@ -1397,143 +1596,17 @@ struct
       else
         let
           val b = #bounds grid
-          val vals = #values grid
-          val totalVerts = nx * ny * nz
-          val shifted = Array.array (totalVerts, 0.0)
-          fun initShifted i =
-            if i >= totalVerts then ()
-            else
-              let
-                val d = RealVector.sub (vals, i) - isoLevel
-              in
-                if not (Real.isFinite d) then
-                  MeshError.fail (MeshError.Degenerate, "IMPLICIT_NONFINITE_SDF",
-                    "sdf_grid contains non-finite scalar value")
-                else
-                  let val s = if Real.== (d, 0.0) then 1.0e~12 else d
-                  in Array.update (shifted, i, s); initShifted (i + 1) end
-              end
-          val () = initShifted 0
-
-          val builder = Mesh.newBuilder ()
-
-          (* Exact edge-ID vertex caches along X, Y, Z grid edges *)
-          val edgeCacheX = Array.array ((nx - 1) * ny * nz, ~1)
-          val edgeCacheY = Array.array (nx * (ny - 1) * nz, ~1)
-          val edgeCacheZ = Array.array (nx * ny * (nz - 1), ~1)
-
           val minX = #minX b val minY = #minY b val minZ = #minZ b
           val dx = (#maxX b - minX) / Real.fromInt (nx - 1)
           val dy = (#maxY b - minY) / Real.fromInt (ny - 1)
           val dz = (#maxZ b - minZ) / Real.fromInt (nz - 1)
-
           fun vPos (ix, iy, iz) : Geom3d.point3 = {
             x = minX + Real.fromInt ix * dx,
             y = minY + Real.fromInt iy * dy,
             z = minZ + Real.fromInt iz * dz
           }
-
-          fun getEdgeVertex (axis : int, ix : int, iy : int, iz : int,
-                             p0 : Geom3d.point3, p1 : Geom3d.point3,
-                             f0 : real, f1 : real) : int * Geom3d.point3 =
-            let
-              val (cache, idx) =
-                case axis of
-                  0 => (edgeCacheX, ix + (nx - 1) * (iy + ny * iz))
-                | 1 => (edgeCacheY, ix + nx * (iy + (ny - 1) * iz))
-                | _ => (edgeCacheZ, ix + nx * (iy + ny * iz))
-              val t = clamp (1.0e~7, 1.0 - 1.0e~7, f0 / (f0 - f1))
-              val pt = Geom3d.lerp3 (p0, p1, t)
-              val existing = Array.sub (cache, idx)
-            in
-              if existing >= 0 then (existing, pt)
-              else
-                let val vid = Mesh.addVertex (builder, pt)
-                in Array.update (cache, idx, vid); (vid, pt) end
-            end
-
-          val cornerVals = Array.array (8, 0.0)
-          val cornerPts = Array.array (8, Geom3d.origin3)
-          val edgePos = Array.array (12, Geom3d.origin3)
-          val edgeVertId = Array.array (12, ~1)
-
-          fun cellEdgeCoord (ix, iy, iz, e) =
-            case e of
-              0  => (0, ix,     iy,     iz)
-            | 1  => (1, ix + 1, iy,     iz)
-            | 2  => (0, ix,     iy + 1, iz)
-            | 3  => (1, ix,     iy,     iz)
-            | 4  => (0, ix,     iy,     iz + 1)
-            | 5  => (1, ix + 1, iy,     iz + 1)
-            | 6  => (0, ix,     iy + 1, iz + 1)
-            | 7  => (1, ix,     iy,     iz + 1)
-            | 8  => (2, ix,     iy,     iz)
-            | 9  => (2, ix + 1, iy,     iz)
-            | 10 => (2, ix + 1, iy + 1, iz)
-            | _  => (2, ix,     iy + 1, iz)
-
-          fun marchCells (iz, iy, ix) =
-            if iz >= nz - 1 then ()
-            else if iy >= ny - 1 then marchCells (iz + 1, 0, 0)
-            else if ix >= nx - 1 then marchCells (iz, iy + 1, 0)
-            else
-              let
-                fun loadCorner (c, cx, cy, cz) =
-                  let val idx = gridIndex (nx, ny, cx, cy, cz)
-                  in
-                    Array.update (cornerVals, c, Array.sub (shifted, idx));
-                    Array.update (cornerPts, c, vPos (cx, cy, cz))
-                  end
-                val () = (
-                  loadCorner (0, ix,     iy,     iz);
-                  loadCorner (1, ix + 1, iy,     iz);
-                  loadCorner (2, ix + 1, iy + 1, iz);
-                  loadCorner (3, ix,     iy + 1, iz);
-                  loadCorner (4, ix,     iy,     iz + 1);
-                  loadCorner (5, ix + 1, iy,     iz + 1);
-                  loadCorner (6, ix + 1, iy + 1, iz + 1);
-                  loadCorner (7, ix,     iy + 1, iz + 1)
-                )
-                fun anyPosNeg (i, hasPos, hasNeg) =
-                  if i >= 8 then hasPos andalso hasNeg
-                  else
-                    let val v = Array.sub (cornerVals, i)
-                    in anyPosNeg (i + 1, hasPos orelse v >= 0.0, hasNeg orelse v < 0.0) end
-              in
-                if anyPosNeg (0, false, false) then
-                  let
-                    fun resolveEdge e =
-                      if e >= 12 then ()
-                      else
-                        let
-                          val (c0, c1) = Vector.sub (mcEdgeVerts, e)
-                          val f0 = Array.sub (cornerVals, c0)
-                          val f1 = Array.sub (cornerVals, c1)
-                        in
-                          if (f0 < 0.0) <> (f1 < 0.0) then
-                            let
-                              val (axis, ex, ey, ez) = cellEdgeCoord (ix, iy, iz, e)
-                              val (vid, pt) = getEdgeVertex (
-                                axis, ex, ey, ez,
-                                Array.sub (cornerPts, c0), Array.sub (cornerPts, c1),
-                                f0, f1)
-                            in
-                              Array.update (edgeVertId, e, vid);
-                              Array.update (edgePos, e, pt)
-                            end
-                          else Array.update (edgeVertId, e, ~1);
-                          resolveEdge (e + 1)
-                        end
-                  in
-                    resolveEdge 0;
-                    mcExtractCell (cornerVals, edgePos, edgeVertId, builder)
-                  end
-                else ();
-                marchCells (iz, iy, ix + 1)
-              end
-          val () = marchCells (0, 0, 0)
         in
-          Mesh.finishBuilder (SOME "marching_cubes") builder
+          marchScalarField (nx, ny, nz, vPos, #values grid, isoLevel, false)
         end
     end
 
@@ -1580,7 +1653,7 @@ struct
               in Array.update (cellVertId, cid, newId); newId end
           end
 
-        (* Solve 3x3 QEF around mass point via LinAlg.svd3x3 *)
+        (* Solve 3x3 QEF around mass point via Geom3d.svd3x3 *)
         fun solveQef (crossings : (Geom3d.point3 * Geom3d.vec3) list,
                       cellMin : Geom3d.point3, cellMax : Geom3d.point3) : Geom3d.point3 =
           let
@@ -1629,31 +1702,35 @@ struct
             if !nCount = 0 then mass
             else
               let
-                val ata = LinAlg.fromRows (Vector.fromList [
-                  Vector.fromList [!a00, !a01, !a02],
-                  Vector.fromList [!a01, !a11, !a12],
-                  Vector.fromList [!a02, !a12, !a22]
-                ])
-                val atb = Vector.fromList [!b0, !b1, !b2]
+                val ata : Geom3d.mat3 =
+                  ((!a00, !a01, !a02),
+                   (!a01, !a11, !a12),
+                   (!a02, !a12, !a22))
+                val (bx, by, bz) = (!b0, !b1, !b2)
                 val sol =
                   (let
-                    val {u, s = (s1, s2, s3), vt} = LinAlg.svd3x3 ata
+                    val {u = ((u00, u01, u02), (u10, u11, u12), (u20, u21, u22)),
+                         s = (s1, s2, s3),
+                         vt = ((v00, v01, v02), (v10, v11, v12), (v20, v21, v22))} =
+                      Geom3d.svd3x3 ata
                    in
                     if not (Real.isFinite s1) orelse s1 <= 1.0e~12 then mass
                     else
                       let
                         val cut = Real.max (Real.max (svdThreshold, 0.0) * s1, 1.0e~12)
-                        val utb = LinAlg.matVec (LinAlg.transpose u, atb)
+                        val y0 = u00 * bx + u10 * by + u20 * bz
+                        val y1 = u01 * bx + u11 * by + u21 * bz
+                        val y2 = u02 * bx + u12 * by + u22 * bz
                         fun invTerm (si, yi) = if si > cut then yi / si else 0.0
-                        val invUtb = Vector.fromList [
-                          invTerm (s1, Vector.sub (utb, 0)),
-                          invTerm (s2, Vector.sub (utb, 1)),
-                          invTerm (s3, Vector.sub (utb, 2))
-                        ]
-                        val d = LinAlg.matVec (LinAlg.transpose vt, invUtb)
-                        val px = #x mass + Vector.sub (d, 0)
-                        val py = #y mass + Vector.sub (d, 1)
-                        val pz = #z mass + Vector.sub (d, 2)
+                        val z0 = invTerm (s1, y0)
+                        val z1 = invTerm (s2, y1)
+                        val z2 = invTerm (s3, y2)
+                        val d0 = v00 * z0 + v10 * z1 + v20 * z2
+                        val d1 = v01 * z0 + v11 * z1 + v21 * z2
+                        val d2 = v02 * z0 + v12 * z1 + v22 * z2
+                        val px = #x mass + d0
+                        val py = #y mass + d1
+                        val pz = #z mass + d2
                       in
                         if Real.isFinite px andalso Real.isFinite py andalso Real.isFinite pz then
                           {
@@ -1664,8 +1741,7 @@ struct
                         else mass
                       end
                    end)
-                  handle LinAlg.SingularMatrix _ => mass
-                       | LinAlg.DimensionMismatch _ => mass
+                  handle Domain => mass
               in
                 sol
               end

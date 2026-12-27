@@ -1,7 +1,7 @@
 (* Exact integer bit, radix-digit, shift, valuation, and integer-root
    operations over Rune's GMP-backed `IntInf.int`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `binary`, `digits`, `fromdigits`, `bitand`, `bitor`,
    `bitxor`, `bitneg`, `bitnegimply`, `bittest`, `bitset`, `bitclear`,

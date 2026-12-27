@@ -1,4 +1,4 @@
-(* libraries: test/unit io geom2d geom3d chem *)
+(* libraries: test/unit io geom2d geom3d chem chem/io *)
 (* Consolidated unit tests for ChemCoord2d, ChemGeom3d, ChemForceField,
    ChemCif, ChemBio, ChemCrystal, and ChemQuantum. *)
 structure ChemGeomBioCrystalQcTests =
@@ -510,9 +510,9 @@ struct
         andalso Vector.length (#sites qtz) = 9
         andalso #number (ChemCrystal.spaceGroupBySymbol "Fm-3m") = 225
 
-      val naclCifRt = ChemCrystal.parseCif (ChemCrystal.toCif nacl)
-      val naclPoscarRt = ChemCrystal.parsePoscar (ChemCrystal.toPoscar {direct = true} nacl)
-      val naclExtXyzRt = ChemCrystal.parseExtXyz (ChemCrystal.toExtXyz nacl)
+      val naclCifRt = ChemCrystalIo.parseCif (ChemCrystalIo.toCif nacl)
+      val naclPoscarRt = ChemCrystalIo.parsePoscar (ChemCrystalIo.toPoscar {direct = true} nacl)
+      val naclExtXyzRt = ChemCrystalIo.parseExtXyz (ChemCrystalIo.toExtXyz nacl)
       val codecsOk =
         Vector.length (#sites naclCifRt) = 8
         andalso Vector.length (#sites naclPoscarRt) = 8
@@ -564,8 +564,8 @@ struct
         ^ "2 0.0 0.0 1.0\n"
         ^ "1 1.0 0.0 0.0 0.0\n"
         ^ "-1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0\n"
-      val grid = ChemQuantum.parseCube cubeTxt
-      val gridRt = ChemQuantum.parseCube (ChemQuantum.toCube grid)
+      val grid = ChemQuantumIo.parseCube cubeTxt
+      val gridRt = ChemQuantumIo.parseCube (ChemQuantumIo.toCube grid)
       val iso = ChemQuantum.marchingCubes {isoLevel = 0.0} grid
       val cubeOk =
         #counts gridRt = (2, 2, 2)
@@ -583,8 +583,8 @@ struct
         ^ "1.0 1.0\n\n"
         ^ "[MO]\n"
         ^ "Sym= 1a\nEne= -0.5\nSpin= Alpha\nOccup= 2.0\n1 1.0\n"
-      val mdoc = ChemQuantum.parseMolden moldenTxt
-      val mdocRt = ChemQuantum.parseMolden (ChemQuantum.toMolden mdoc)
+      val mdoc = ChemQuantumIo.parseMolden moldenTxt
+      val mdocRt = ChemQuantumIo.parseMolden (ChemQuantumIo.toMolden mdoc)
       val moGrid = ChemQuantum.evaluateMoOnGrid {
         origin = Geom3d.origin3,
         counts = (2, 2, 2),
@@ -614,9 +614,9 @@ struct
         "Psi4: An Open-Source Ab Initio Electronic Structure Package\n"
         ^ "@DF-RHF Final Energy:   -76.026772\n"
         ^ "Psi4 exiting successfully\n"
-      val rOrca = ChemQuantum.parseQcLog orcaLog
-      val rGauss = ChemQuantum.parseQcLog gaussLog
-      val rPsi4 = ChemQuantum.parseQcLog psi4Log
+      val rOrca = ChemQuantumIo.parseQcLog orcaLog
+      val rGauss = ChemQuantumIo.parseQcLog gaussLog
+      val rPsi4 = ChemQuantumIo.parseQcLog psi4Log
       val logsOk =
         #program rOrca = "ORCA" andalso #converged rOrca andalso Vector.length (#coords rOrca) = 3
         andalso #program rGauss = "Gaussian" andalso #converged rGauss

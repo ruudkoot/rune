@@ -1,7 +1,7 @@
 (* Shortest paths, all-pairs paths, k-shortest paths, iFub diameter, minimum
    spanning trees, arborescences, and 2-approximate Steiner trees.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_PATH =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 154 requirements across 44 files become 22 nodes and 34 arrows.
+that what is left is the shape of the library and not a wall of lines: the 156 requirements across 46 files become 23 nodes and 35 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,69 +23,71 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Machine learning, NLP, and vision<br>(22)"]
+  a0["Machine learning and NLP<br>(23)"]
 ```
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 ```mermaid
 flowchart TD
   n0["MlError : ML_ERROR"]
-  n1["MlMatrix : ML_MATRIX"]
-  n2["MlDataset : ML_DATASET"]
-  n3["MlMetrics : ML_METRICS"]
-  n4["MlPipe : ML_PIPE"]
-  n5["MlNeighbors : ML_NEIGHBORS"]
-  n6["MlLinear : ML_LINEAR"]
-  n7["MlPreproc : ML_PREPROC"]
-  n8["MlFeature : ML_FEATURE"]
-  n9["MlTree : ML_TREE"]
-  n10["MlGbdt : ML_GBDT"]
-  n11["MlSvm : ML_SVM"]
-  n12["MlGp : ML_GP"]
-  n13["MlCluster : ML_CLUSTER"]
-  n14["MlAnomaly : ML_ANOMALY"]
-  n15["MlDimReduce : ML_DIM_REDUCE"]
-  n16["MlSelect : ML_SELECT"]
-  n17["MlHpo : ML_HPO"]
-  n18["MlCalibrate : ML_CALIBRATE"]
-  n19["MlExplain : ML_EXPLAIN"]
-  n20["MlPretty : ML_PRETTY"]
-  n21["MlRepl : ML_REPL"]
+  n1["MlLimits : ML_LIMITS"]
+  n2["MlMatrix : ML_MATRIX"]
+  n3["MlDataset : ML_DATASET"]
+  n4["MlMetrics : ML_METRICS"]
+  n5["MlPipe : ML_PIPE"]
+  n6["MlNeighbors : ML_NEIGHBORS"]
+  n7["MlLinear : ML_LINEAR"]
+  n8["MlPreproc : ML_PREPROC"]
+  n9["MlFeature : ML_FEATURE"]
+  n10["MlTree : ML_TREE"]
+  n11["MlGbdt : ML_GBDT"]
+  n12["MlSvm : ML_SVM"]
+  n13["MlGp : ML_GP"]
+  n14["MlCluster : ML_CLUSTER"]
+  n15["MlAnomaly : ML_ANOMALY"]
+  n16["MlDimReduce : ML_DIM_REDUCE"]
+  n17["MlSelect : ML_SELECT"]
+  n18["MlHpo : ML_HPO"]
+  n19["MlCalibrate : ML_CALIBRATE"]
+  n20["MlExplain : ML_EXPLAIN"]
+  n21["MlPretty : ML_PRETTY"]
+  n22["MlRepl : ML_REPL"]
   n1 --> n0
-  n2 --> n1
-  n3 --> n1
-  n4 --> n1
-  n5 --> n4
-  n6 --> n4
-  n7 --> n6
+  n2 --> n0
+  n3 --> n2
+  n4 --> n2
+  n5 --> n2
+  n6 --> n5
   n7 --> n5
+  n8 --> n7
   n8 --> n6
-  n8 --> n3
-  n8 --> n5
+  n9 --> n7
   n9 --> n4
-  n10 --> n4
-  n11 --> n4
-  n12 --> n4
+  n9 --> n6
+  n10 --> n5
+  n11 --> n5
+  n12 --> n5
   n13 --> n5
-  n14 --> n5
-  n14 --> n11
-  n15 --> n5
-  n16 --> n3
-  n16 --> n4
-  n17 --> n12
-  n17 --> n16
-  n18 --> n3
-  n18 --> n4
-  n19 --> n10
-  n19 --> n9
-  n20 --> n13
-  n20 --> n15
-  n20 --> n19
-  n20 --> n17
-  n20 --> n6
+  n14 --> n6
+  n15 --> n6
+  n15 --> n12
+  n16 --> n6
+  n17 --> n4
+  n17 --> n5
+  n18 --> n13
+  n18 --> n17
+  n19 --> n4
+  n19 --> n5
   n20 --> n11
+  n20 --> n10
+  n21 --> n14
+  n21 --> n16
   n21 --> n20
+  n21 --> n18
+  n21 --> n7
+  n21 --> n12
+  n22 --> n21
 ```
 
 ---

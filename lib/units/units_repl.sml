@@ -6,18 +6,68 @@
    Implements: UNITS_REPL *)
 structure UnitsRepl :> UNITS_REPL =
 struct
-  val ascii : bool ref = ref false
-  val maxVecPreview : int ref = ref 8
-  val sigDigits : int option ref = ref NONE
+  type print_options = {
+    ascii : bool,
+    maxVecPreview : int,
+    sigDigits : int option
+  }
 
-  fun currentCfg () : UnitFormat.fmt_config = {
-    style = if !ascii then UnitFormat.StyleAscii else UnitFormat.StyleUnicode,
-    sigDigits = !sigDigits,
-    uncStyle = if !ascii then UnitFormat.UncPlusMinusAscii else UnitFormat.UncPlusMinus,
+  val defaultOptions : print_options = {
+    ascii = false,
+    maxVecPreview = 8,
+    sigDigits = NONE
+  }
+
+  val ascii : bool ref = ref (#ascii defaultOptions)
+  val maxVecPreview : int ref = ref (#maxVecPreview defaultOptions)
+  val sigDigits : int option ref = ref (#sigDigits defaultOptions)
+  val replOptions : print_options ref = ref defaultOptions
+  val lastReplOptions : print_options ref = ref defaultOptions
+
+  fun syncOptions () : print_options =
+    let
+      val ro = !replOptions
+    in
+      if ro <> !lastReplOptions then
+        (ascii := #ascii ro;
+         maxVecPreview := #maxVecPreview ro;
+         sigDigits := #sigDigits ro;
+         lastReplOptions := ro;
+         ro)
+      else
+        let
+          val cur : print_options = {
+            ascii = !ascii,
+            maxVecPreview = !maxVecPreview,
+            sigDigits = !sigDigits
+          }
+        in
+          replOptions := cur;
+          lastReplOptions := cur;
+          cur
+        end
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    (ascii := #ascii opts;
+     maxVecPreview := #maxVecPreview opts;
+     sigDigits := #sigDigits opts;
+     replOptions := opts;
+     lastReplOptions := opts)
+
+  fun getPrintOptions () : print_options = syncOptions ()
+
+  fun cfgFrom (opts : print_options) : UnitFormat.fmt_config = {
+    style = if #ascii opts then UnitFormat.StyleAscii else UnitFormat.StyleUnicode,
+    sigDigits = #sigDigits opts,
+    uncStyle = if #ascii opts then UnitFormat.UncPlusMinusAscii else UnitFormat.UncPlusMinus,
     uncDigits = 2,
     useSlash = true,
     showKind = false
   }
+
+  fun currentCfg () : UnitFormat.fmt_config =
+    cfgFrom (syncOptions ())
 
   fun prettyDim (d : Dimension.t) : unit Pretty.doc =
     Pretty.text (UnitFormat.formatDimension (currentCfg ()) d)
@@ -39,16 +89,17 @@ struct
 
   fun prettyVec (v : QuantityVec.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val n = QuantityVec.length v
-      val lim = Int.max (1, !maxVecPreview)
+      val lim = Int.max (1, #maxVecPreview opts)
       val showN = Int.min (n, lim)
       val raw = QuantityVec.toVector v
-      val cfg = currentCfg ()
+      val cfg = cfgFrom opts
       fun fmtElem i =
         let
           val x = RealVector.sub (raw, i)
           val s =
-            case !sigDigits of
+            case #sigDigits opts of
               NONE => Real.toString x
             | SOME k => Real.fmt (StringCvt.GEN (SOME (Int.max (1, k)))) x
         in
@@ -63,40 +114,8 @@ struct
       Pretty.text ("[" ^ body ^ "] (" ^ Int.toString n ^ ") " ^ uStr)
     end
 
-  fun textNode (s : string) : Compiler.pretty =
-    let
-      val w = DisplayWidth.columns s
-    in
-      if w = String.size s then Compiler.PrettyString s
-      else Compiler.PrettyStringWithWidth (s, w)
-    end
-
   fun docToPretty (doc : unit Pretty.doc) : Compiler.pretty =
-    let
-      val width = Int.max (40, !Compiler.lineLength)
-      val pieces = Pretty.layout width doc
-      fun spaces n =
-        if n <= 0 then ""
-        else CharVector.tabulate (n, fn _ => #" ")
-      fun loop ([], acc) =
-            Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop (p :: ps, acc) =
-            case p of
-              Pretty.Text s => loop (ps, textNode s :: acc)
-            | Pretty.Newline ind =>
-                let
-                  val acc' = Compiler.PrettyLineBreak :: acc
-                  val acc'' =
-                    if ind > 0 then Compiler.PrettyString (spaces ind) :: acc'
-                    else acc'
-                in
-                  loop (ps, acc'')
-                end
-            | Pretty.Begin () => loop (ps, acc)
-            | Pretty.End => loop (ps, acc)
-    in
-      loop (pieces, [])
-    end
+    PrettyRepl.unitDocToPrettyWith (Int.max (40, !Compiler.lineLength)) doc
 
   val dots : Compiler.pretty =
     Compiler.PrettyBlock

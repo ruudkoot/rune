@@ -4,6 +4,7 @@
 structure ChemDrawTheme :> CHEM_DRAW_THEME =
 struct
   type t = {
+    base : VizTheme.t,
     name : string,
     background : Color.t,
     foreground : Color.t,
@@ -17,7 +18,25 @@ struct
     typeface : FontBook.typeface_pair
   }
 
+  fun mkBase (viz : VizTheme.t, name : string, bg : Color.t, fg : Color.t, tf : FontBook.typeface_pair) : VizTheme.t = {
+    name = name,
+    background = bg,
+    surface = bg,
+    foreground = fg,
+    mutedForeground = #mutedForeground viz,
+    borderColor = #borderColor viz,
+    typeface = tf,
+    titleSizePt = #titleSizePt viz,
+    subtitleSizePt = #subtitleSizePt viz,
+    labelSizePt = #labelSizePt viz,
+    smallSizePt = #smallSizePt viz,
+    palette = #palette viz,
+    colormap = #colormap viz,
+    divergingColormap = #divergingColormap viz
+  }
+
   val acs1996 : t = {
+    base = mkBase (VizTheme.classic, "acs1996", Color.white, Color.black, FontBook.latinModernPair),
     name = "acs1996",
     background = Color.white,
     foreground = Color.black,
@@ -32,6 +51,7 @@ struct
   }
 
   val rsc : t = {
+    base = mkBase (VizTheme.publication, "rsc", Color.white, Color.fromRgb8 (20, 22, 26), FontBook.latinModernPair),
     name = "rsc",
     background = Color.white,
     foreground = Color.fromRgb8 (20, 22, 26),
@@ -46,6 +66,7 @@ struct
   }
 
   val rdkitLight : t = {
+    base = mkBase (VizTheme.publication, "rdkitLight", Color.white, Color.fromRgb8 (24, 24, 28), FontBook.latinModernPair),
     name = "rdkitLight",
     background = Color.white,
     foreground = Color.fromRgb8 (24, 24, 28),
@@ -60,6 +81,7 @@ struct
   }
 
   val dark : t = {
+    base = mkBase (VizTheme.dark, "dark", Color.fromRgb8 (18, 22, 30), Color.fromRgb8 (234, 238, 244), FontBook.latinModernPair),
     name = "dark",
     background = Color.fromRgb8 (18, 22, 30),
     foreground = Color.fromRgb8 (234, 238, 244),
@@ -74,6 +96,7 @@ struct
   }
 
   val monochrome : t = {
+    base = mkBase (VizTheme.tikz, "monochrome", Color.white, Color.black, FontBook.latinModernPair),
     name = "monochrome",
     background = Color.white,
     foreground = Color.black,
@@ -133,4 +156,28 @@ struct
               else darkenForLight base
           end
       end
+
+  fun withBase (viz : VizTheme.t) (th : t) : t =
+    let
+      val bc =
+        if Color.approxEqual 1.0e~3 (#bondColor th, #foreground th)
+           orelse Color.contrastRatio (#background viz, #bondColor th) < 2.5
+        then #foreground viz
+        else #bondColor th
+    in
+      {
+        base = viz,
+        name = #name th,
+        background = #background viz,
+        foreground = #foreground viz,
+        bondColor = bc,
+        fontSizePt = #fontSizePt th,
+        bondWidthPt = #bondWidthPt th,
+        doubleBondOffsetPt = #doubleBondOffsetPt th,
+        wedgeWidthPt = #wedgeWidthPt th,
+        paddingPt = #paddingPt th,
+        colorByElement = #colorByElement th,
+        typeface = #typeface viz
+      }
+    end
 end

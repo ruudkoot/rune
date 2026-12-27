@@ -1,2 +1,2 @@
-libraries binary nlp end
+libraries binary nlp nlp/tokenizers end
 files llm_tokenizers.sml end

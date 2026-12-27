@@ -2,7 +2,7 @@
    UDUNITS-2 / CF-Conventions, CODATA 2022 constants, GUM uncertainty
    propagation, exact rational and concrete-phantom static quantities,
    and Buckingham Pi dimensional analysis (docs/plans/lib/units.md). *)
-requires collections unicode rational pretty source calendar end
+requires collections unicode rational pretty pretty/repl source calendar end
 exports (signature UNIT_ERROR, structure UnitError,
          signature UNIT_LIMITS, structure UnitLimits,
          signature DIMENSION, structure Dimension,

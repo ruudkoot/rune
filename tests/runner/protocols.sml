@@ -118,10 +118,14 @@ struct
       if n = 0 then s else String.concat (go (Substring.full s, []))
     end
 
+  fun replSpec "-off-1of2" = SOME (["--jit=off"], SOME (0, 2))
+    | replSpec "-off-2of2" = SOME (["--jit=off"], SOME (1, 2))
+    | replSpec s = Option.map (fn (_, vmopts) => (vmopts, NONE)) (List.find (fn (w, _) => w = s) replWays)
+
   fun repl suffix =
-    case List.find (fn (s, _) => s = suffix) replWays of
+    case replSpec suffix of
       NONE => fail ("repl: no way " ^ suffix)
-    | SOME (_, vmopts) =>
+    | SOME (vmopts, shardOpt) =>
         let
           (* where run.sh wrote: the transcripts that save an image name it.
              The four ways run at once. A transcript writes the files it
@@ -136,7 +140,12 @@ struct
                      o setEnv ("RUNE_CACHE", cache) o unsetEnv ["FORCE_COLOR", "CLICOLOR_FORCE"]
           fun vm args = ["bin/runevm"] @ vmopts @ ["--heap-size", "67108864", "--restore"] @ args
           (* the transcripts in order, which share the cache *)
-          val transcripts = List.map basename (List.filter (fn f => String.isSuffix ".in" f) (glob ("tests/repl", ".in")))
+          val allInputs = glob ("tests/repl", ".in")
+          val inputs =
+            case shardOpt of
+              NONE => allInputs
+            | SOME (k, n) =>
+                List.rev (#2 (List.foldl (fn (f, (i, acc)) => (i + 1, if i mod n = k then f :: acc else acc)) (0, []) allInputs))
           fun name t = String.substring (OS.Path.file t, 0, size (OS.Path.file t) - 3)
           (* what the REPL printed, with this way's directory written as the
              directory the expected transcript names *)
@@ -177,7 +186,7 @@ struct
                 end
               else ()
             end
-        in List.app one (glob ("tests/repl", ".in")) end
+        in List.app one inputs end
 
   (* the REPL's exit status where a file of its command line fails
      (big-adts, defect 7): a failure after -e's text and at the end of its
@@ -488,11 +497,13 @@ struct
           ran beside another read the other's (make check, 2026-10-18) *)
        tagged ["check", "test-repl", "component:repl"]
          (Test.describe "repl"
-            (List.map (fn (s, _) => jobIn ["repl-files"]
-                                          (if s = "" then "default" else String.extract (s, 1, NONE), ["repl", if s = "" then "-" else s],
-                                           [], 1000, 1800))
-                      replWays
-             @ [job ("status", ["repl-status"], [], 1000, 1800)])),
+            [jobIn ["repl-files"] ("default", ["repl", "-"], [], 1000, 1800),
+             Test.describe "off"
+               [jobIn ["repl-files"] ("1of2", ["repl", "-off-1of2"], [], 1000, 1800),
+                jobIn ["repl-files"] ("2of2", ["repl", "-off-2of2"], [], 1000, 1800)],
+             jobIn ["repl-files"] ("all", ["repl", "-all"], [], 1000, 1800),
+             jobIn ["repl-files"] ("tier2", ["repl", "-tier2"], [], 1000, 1800),
+             job ("status", ["repl-status"], [], 1000, 1800)]),
        tagged ["check", "test-diagnostics", "component:compiler"]
          (Test.describe "diagnostics" (List.map (fn f => job (basename f, ["diagnostics-one", basename f], [], 300, 600))
                                                 (glob ("tests/diagnostics", ".sml"))

@@ -44,8 +44,8 @@ struct
   type correlation_matrix = {
     factors : string vector,
     indexMap : int StringMap.map,
-    mat : LinAlg.mat,
-    chol : LinAlg.mat,
+    mat : Tensor.f64,
+    chol : Tensor.f64,
     digest : string
   }
 
@@ -117,7 +117,8 @@ struct
   val maxHighamIters : int = 10000
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("Market." ^ whereName ^ ": " ^ msg)
+    let val full = "Market." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidAmount, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))
@@ -197,7 +198,7 @@ struct
   fun lookupDefault (fx : fixings, entityId : string) : default_info option =
     StringMap.find (#defaults fx, entityId)
 
-  (* ---- Correlation Matrix: LinAlg.symEigen, Higham (2002), LinAlg.psdLowerFactor ---- *)
+  (* ---- Correlation Matrix: Lapack.eigh, Higham (2002), Lapack.cholesky / LQ PSD factor ---- *)
 
   fun buildFactorIndexMap (whereName : string, factors : string vector) : int StringMap.map =
     let
@@ -220,7 +221,7 @@ struct
       go (0, StringMap.empty)
     end
 
-  fun hashCorrelation (factors : string vector, mat : LinAlg.mat) : string =
+  fun hashCorrelation (factors : string vector, mat : Tensor.f64) : string =
     let
       val n = Vector.length factors
       fun collectFactors (i, acc) =
@@ -229,15 +230,33 @@ struct
       fun collectMat (i, j, acc) =
         if i >= n then acc
         else if j >= n then collectMat (i + 1, 0, acc)
-        else collectMat (i, j + 1, "," :: fmtCanonReal (LinAlg.sub (mat, i, j)) :: acc)
+        else collectMat (i, j + 1, "," :: fmtCanonReal (Tensor.get (mat, [i, j])) :: acc)
       val parts = List.rev (collectMat (0, 0, collectFactors (0, ["CM|", Int.toString n])))
     in
       sha256Parts parts
     end
 
-  fun makeCorrObject (factors : string vector, idxMap : int StringMap.map, mat : LinAlg.mat) : correlation_matrix =
+  fun psdLowerFactor (mat : Tensor.f64) : Tensor.f64 =
     let
-      val chol = LinAlg.psdLowerFactor mat
+      val n = Tensor.dim (mat, 0)
+    in
+      if n = 0 then Tensor.zeros TensorDtype.f64 [0, 0]
+      else
+        Lapack.cholesky {uplo = Lapack.Lower} mat
+        handle TensorError.TensorError _ =>
+          let
+            val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} mat
+            val sqrts = Tensor.sqrt (Tensor.maximum (values, Tensor.scalar TensorDtype.f64 0.0))
+            val b = Tensor.mul (vectors, Tensor.reshape (sqrts, [1, n]))
+            val {l, ...} = Lapack.lq {mode = Lapack.QrROnly} b
+          in
+            Tensor.tril (l, 0)
+          end
+    end
+
+  fun makeCorrObject (factors : string vector, idxMap : int StringMap.map, mat : Tensor.f64) : correlation_matrix =
+    let
+      val chol = psdLowerFactor mat
       val digest = hashCorrelation (factors, mat)
     in
       {
@@ -253,7 +272,7 @@ struct
     let
       val idxMap = buildFactorIndexMap ("identityCorrelation", factors)
       val n = Vector.length factors
-      val mat = LinAlg.identity n
+      val mat = Tensor.identity TensorDtype.f64 n
       val digest = hashCorrelation (factors, mat)
     in
       {
@@ -265,13 +284,13 @@ struct
       }
     end
 
-  fun correlationFromMatrix (factors : string vector, mat : LinAlg.mat) : correlation_matrix =
+  fun correlationFromMatrix (factors : string vector, mat : Tensor.f64) : correlation_matrix =
     let
       val whereName = "correlationFromMatrix"
       val n = Vector.length factors
       val idxMap = buildFactorIndexMap (whereName, factors)
       val () =
-        if LinAlg.rows mat <> n orelse LinAlg.cols mat <> n then
+        if Tensor.shape mat <> [n, n] then
           fail (whereName, "matrix dimensions do not match factor vector length")
         else ()
     in
@@ -284,7 +303,7 @@ struct
             else if j >= n then validateAndCopy (i + 1, 0)
             else
               let
-                val aij = checkFinite (whereName, "entry", LinAlg.sub (mat, i, j))
+                val aij = checkFinite (whereName, "entry", Tensor.get (mat, [i, j]))
               in
                 if i = j then
                   if Real.abs (aij - 1.0) > 1.0e~10 then
@@ -292,7 +311,7 @@ struct
                   else (Array.update (sArr, i * n + i, 1.0); validateAndCopy (i, j + 1))
                 else if j > i then
                   let
-                    val aji = checkFinite (whereName, "entry", LinAlg.sub (mat, j, i))
+                    val aji = checkFinite (whereName, "entry", Tensor.get (mat, [j, i]))
                   in
                     if Real.abs (aij - aji) > 1.0e~10 then
                       fail (whereName, "correlation matrix must be symmetric")
@@ -310,9 +329,9 @@ struct
                 else validateAndCopy (i, j + 1)
               end
           val () = validateAndCopy (0, 0)
-          val symMat = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (sArr, i * n + j))
-          val {values = vals, ...} = LinAlg.symEigen symMat
-          val minEig = Vector.sub (vals, 0)
+          val symMat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => Array.sub (sArr, i * n + j) | _ => 0.0)
+          val {values = vals, ...} = Lapack.eigh {uplo = Lapack.Lower} symMat
+          val minEig = Tensor.get (vals, [0])
           val () =
             if not (Real.isFinite minEig) orelse minEig < ~1.0e~10 then
               fail (whereName, "correlation matrix is not positive semidefinite (min eigenvalue " ^ fmtCanonReal minEig ^ ")")
@@ -324,7 +343,7 @@ struct
 
   fun nearestCorrelationMatrix
       ({maxIters, tol} : {maxIters : int, tol : real})
-      (factors : string vector, mat : LinAlg.mat) : correlation_matrix =
+      (factors : string vector, mat : Tensor.f64) : correlation_matrix =
     let
       val whereName = "nearestCorrelationMatrix"
       val n = Vector.length factors
@@ -334,14 +353,14 @@ struct
           fail (whereName, "maxIters must be in 1.." ^ Int.toString maxHighamIters)
         else if not (Real.isFinite tol) orelse tol <= 0.0 then
           fail (whereName, "tol must be finite and strictly positive")
-        else if LinAlg.rows mat <> n orelse LinAlg.cols mat <> n then
+        else if Tensor.shape mat <> [n, n] then
           fail (whereName, "matrix dimensions do not match factor vector length")
         else ()
     in
       if n = 0 then identityCorrelation factors
       else if n = 1 then
         let
-          val _ = checkFinite (whereName, "entry", LinAlg.sub (mat, 0, 0))
+          val _ = checkFinite (whereName, "entry", Tensor.get (mat, [0, 0]))
         in
           identityCorrelation factors
         end
@@ -354,8 +373,8 @@ struct
             else if j >= n then initY (i + 1, 0)
             else
               let
-                val aij = checkFinite (whereName, "entry", LinAlg.sub (mat, i, j))
-                val aji = checkFinite (whereName, "entry", LinAlg.sub (mat, j, i))
+                val aij = checkFinite (whereName, "entry", Tensor.get (mat, [i, j]))
+                val aji = checkFinite (whereName, "entry", Tensor.get (mat, [j, i]))
                 val s = 0.5 * (aij + aji)
               in
                 Array.update (yArr, i * n + j, s);
@@ -391,9 +410,9 @@ struct
                 val () = buildR (0, 0)
 
                 (* X = P_S(R) = V * diag(max(lambda, 0)) * V^T *)
-                val rMat = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (rArr, i * n + j))
-                val {values = vals, vectors = vMat} = LinAlg.symEigen rMat
-                val posVals = Vector.map (fn ev => Real.max (0.0, ev)) vals
+                val rMat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => Array.sub (rArr, i * n + j) | _ => 0.0)
+                val {values = vals, vectors = vMat} = Lapack.eigh {uplo = Lapack.Lower} rMat
+                val posVals = Vector.tabulate (n, fn k => Real.max (0.0, Tensor.get (vals, [k])))
                 fun buildX (i, j) =
                   if i >= n then ()
                   else if j >= n then buildX (i + 1, i + 1)
@@ -407,7 +426,7 @@ struct
                           in
                             if Real.== (wk, 0.0) then dot (k + 1, acc)
                             else
-                              dot (k + 1, acc + LinAlg.sub (vMat, i, k) * wk * LinAlg.sub (vMat, j, k))
+                              dot (k + 1, acc + Tensor.get (vMat, [i, k]) * wk * Tensor.get (vMat, [j, k]))
                           end
                       val xij = dot (0, 0.0)
                     in
@@ -457,17 +476,17 @@ struct
               end
           val () = cleanSym (0, 0)
 
-          val yMat0 = LinAlg.tabulate (n, n, fn (i, j) => Array.sub (yArr, i * n + j))
-          val {values = finalVals, ...} = LinAlg.symEigen yMat0
-          val minEig = Vector.sub (finalVals, 0)
+          val yMat0 = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => Array.sub (yArr, i * n + j) | _ => 0.0)
+          val {values = finalVals, ...} = Lapack.eigh {uplo = Lapack.Lower} yMat0
+          val minEig = Tensor.get (finalVals, [0])
           val finalMat =
             if minEig < ~1.0e~14 then
               let
                 val alpha = clamp ((~minEig + 1.0e~13) / (1.0 - minEig), 0.0, 1.0)
                 val oneMinusA = 1.0 - alpha
               in
-                LinAlg.tabulate (n, n, fn (i, j) =>
-                  if i = j then 1.0 else oneMinusA * Array.sub (yArr, i * n + j))
+                Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] =>
+                  if i = j then 1.0 else oneMinusA * Array.sub (yArr, i * n + j) | _ => 0.0)
               end
             else yMat0
         in
@@ -476,8 +495,8 @@ struct
     end
 
   fun correlationFactors (cm : correlation_matrix) : string vector = #factors cm
-  fun correlationMatrix (cm : correlation_matrix) : LinAlg.mat = #mat cm
-  fun choleskyFactor (cm : correlation_matrix) : LinAlg.mat = #chol cm
+  fun correlationMatrix (cm : correlation_matrix) : Tensor.f64 = #mat cm
+  fun choleskyFactor (cm : correlation_matrix) : Tensor.f64 = #chol cm
 
   fun parseFxFactor (f : string) : (string * string) option =
     if not (String.isPrefix "FX:" f) then NONE
@@ -531,7 +550,7 @@ struct
       case (resolveFactorIndex (#indexMap cm, factorA), resolveFactorIndex (#indexMap cm, factorB)) of
         (SOME (i, sA), SOME (j, sB)) =>
           if i = j then sA * sB
-          else sA * sB * LinAlg.sub (#mat cm, i, j)
+          else sA * sB * Tensor.get (#mat cm, [i, j])
       | _ => 0.0
 
   (* ---- Canonical Fingerprinting Helpers ---- *)
@@ -627,7 +646,7 @@ struct
                 let
                   val v =
                     (VolSurface.impliedVolNormal s {expiry = t, forward = 0.05, strike = 0.05 + dk})
-                    handle Money.FinanceError _ =>
+                    handle FinanceError.Error _ =>
                       VolSurface.impliedVolNormal s {expiry = t, forward = 0.05, strike = 0.05}
                 in
                   "," :: fmtCanonReal v :: accK
@@ -1180,7 +1199,7 @@ struct
         if b = q then sha256Parts ["FX|SAME|", Money.currencyCode b]
         else
           let
-            val rateOpt = (SOME (fxSpot (m, b, q))) handle Money.FinanceError _ => NONE
+            val rateOpt = (SOME (fxSpot (m, b, q))) handle FinanceError.Error _ => NONE
           in
             case rateOpt of
               SOME r => sha256Parts ["FX|", Money.currencyCode b, "/", Money.currencyCode q, "|", fmtCanonReal r]
@@ -1516,7 +1535,7 @@ struct
                     val st = Vector.sub (strikeVec, j)
                     val v0 =
                       (VolSurface.impliedVolNormal s {expiry = ti, forward = refFwd, strike = st})
-                      handle Money.FinanceError _ =>
+                      handle FinanceError.Error _ =>
                         VolSurface.impliedVolNormal s {expiry = ti, forward = refFwd, strike = refFwd}
                   in
                     Real.max (1.0e~4, transform (ti, dk, v0))
@@ -1805,8 +1824,8 @@ struct
                   if c1 = c2 then acc2
                   else
                     let
-                      val rOld = (SOME (fxSpot (m, c1, c2))) handle Money.FinanceError _ => NONE
-                      val rNew = (SOME (fxSpot (m', c1, c2))) handle Money.FinanceError _ => NONE
+                      val rOld = (SOME (fxSpot (m, c1, c2))) handle FinanceError.Error _ => NONE
+                      val rNew = (SOME (fxSpot (m', c1, c2))) handle FinanceError.Error _ => NONE
                     in
                       case (rOld, rNew) of
                         (SOME a, SOME b) =>
@@ -2057,7 +2076,7 @@ struct
             if i = j then fail ("applyBump", "cannot bump diagonal/self correlation factor")
             else ()
           val oldMat = #mat cm
-          val curCorr = sA * sB * LinAlg.sub (oldMat, i, j)
+          val curCorr = sA * sB * Tensor.get (oldMat, [i, j])
           val rawNew = applyScalarBump ("applyBump", curCorr, bump)
           val bumpedCorr =
             case bump of
@@ -2068,12 +2087,12 @@ struct
             | _ => clamp (rawNew, ~0.999999, 0.999999)
           val storedVal = sA * sB * bumpedCorr
           val n = Vector.length (#factors cm)
-          val mat' = LinAlg.tabulate (n, n, fn (r, c) =>
+          val mat' = Tensor.tabulate TensorDtype.f64 ([n, n], fn [r, c] =>
             if (r = i andalso c = j) orelse (r = j andalso c = i) then storedVal
-            else LinAlg.sub (oldMat, r, c))
+            else Tensor.get (oldMat, [r, c]) | _ => 0.0)
           val cm' =
             (correlationFromMatrix (#factors cm, mat'))
-            handle Money.FinanceError _ =>
+            handle FinanceError.Error _ =>
               nearestCorrelationMatrix {maxIters = 200, tol = 1.0e~12} (#factors cm, mat')
           val m' = withCorrelations (m, cm')
         in
@@ -2174,7 +2193,7 @@ struct
                 let
                   val v =
                     (VolSurface.impliedVolNormal s {expiry = t, forward = 0.05, strike = 0.05 + dk})
-                    handle Money.FinanceError _ => vRef
+                    handle FinanceError.Error _ => vRef
                 in
                   Real.abs (v - vRef) < 1.0e~14
                 end)

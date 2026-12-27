@@ -1,10 +1,10 @@
 (* Pure Standard ML ONNX IR v3-v10 protobuf codec, bounded streaming inspector,
    canonical external-data resolver, graph validator, and `DynTensor.t` bridge.
 
-   External equivalents: ONNX Python onnx.ModelProto / onnx.load /
+   Equivalents: ONNX Python onnx.ModelProto / onnx.load /
    onnx.save / onnx.checker, Rust `tract-onnx` / `ort`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ONNX =
 sig
   (* ---- ONNX IR Types & Schema AST ---- *)

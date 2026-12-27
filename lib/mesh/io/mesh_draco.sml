@@ -146,11 +146,11 @@ struct
       v
     end
 
-  fun readBytesVec (c : cursor, limits : MeshLimits.limits, n : int) : Word8Vector.vector =
+  fun readBytesVec (c : cursor, limits : MeshIoLimits.limits, n : int) : Word8Vector.vector =
     if n < 0 then failComp ("DRACO_NEG_LEN", "negative byte slice length")
     else
       let
-        val () = MeshLimits.checkBufferBytes (limits, IntInf.fromInt n)
+        val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt n)
         val () = ensureBytes (c, n, "DRACO_EOF_BYTES")
         val p = !(#pos c)
         val sl = Word8VectorSlice.slice (#bytes c, p, SOME n)
@@ -292,12 +292,12 @@ struct
       ByteBuf.pushByte (buf, flags)
     end
 
-  fun skipMetadata (c : cursor, limits : MeshLimits.limits, depth : int) : unit =
+  fun skipMetadata (c : cursor, limits : MeshIoLimits.limits, depth : int) : unit =
     let
-      val () = MeshLimits.checkSceneDepth (limits, depth)
+      val () = MeshIoLimits.checkSceneDepth (limits, depth)
       val nEntries = readVarUint32 c
       val () =
-        if nEntries < 0 orelse nEntries > #maxSceneNodes limits then
+        if nEntries < 0 orelse nEntries > #maxSceneNodes (MeshIoLimits.core limits) then
           failLim ("DRACO_META_ENTRIES", "Draco metadata entry count exceeds limit")
         else ()
       fun skipEntries i =
@@ -314,7 +314,7 @@ struct
       val () = skipEntries 0
       val nSub = readVarUint32 c
       val () =
-        if nSub < 0 orelse nSub > #maxSceneNodes limits then
+        if nSub < 0 orelse nSub > #maxSceneNodes (MeshIoLimits.core limits) then
           failLim ("DRACO_META_SUB", "Draco sub-metadata count exceeds limit")
         else ()
       fun skipSubs i =
@@ -603,11 +603,11 @@ struct
       ByteBuf.toVector outBuf
     end
 
-  fun ransDecodeSymbolsRaw (c : cursor, limits : MeshLimits.limits, numSymbols : int) : int vector =
+  fun ransDecodeSymbolsRaw (c : cursor, limits : MeshIoLimits.limits, numSymbols : int) : int vector =
     if numSymbols = 0 then Vector.fromList []
     else
       let
-        val () = MeshLimits.checkDracoSymbols (limits, numSymbols)
+        val () = MeshIoLimits.checkDracoSymbols (limits, numSymbols)
         val precisionBits = readU8 c
         val () =
           if precisionBits < 1 orelse precisionBits > 16 then
@@ -763,9 +763,9 @@ struct
         end
     end
 
-  fun decodeSymbols (c : cursor, limits : MeshLimits.limits, numSymbols : int) : int vector =
+  fun decodeSymbols (c : cursor, limits : MeshIoLimits.limits, numSymbols : int) : int vector =
     let
-      val () = MeshLimits.checkDracoSymbols (limits, numSymbols)
+      val () = MeshIoLimits.checkDracoSymbols (limits, numSymbols)
     in
       if numSymbols = 0 then
         let val _ = readU8 c in Vector.fromList [] end
@@ -1267,7 +1267,7 @@ struct
         end
     end
 
-  fun decodeEdgeBreakerConnectivity (c : cursor, limits : MeshLimits.limits)
+  fun decodeEdgeBreakerConnectivity (c : cursor, limits : MeshIoLimits.limits)
       : int * int vector =
     let
       val travType = readU8 c
@@ -1276,25 +1276,25 @@ struct
           failUnsup ("DRACO_EB_TRAV", "unsupported EdgeBreaker traversal type " ^ Int.toString travType)
         else ()
       val numEncVerts = readVarUint32 c
-      val () = MeshLimits.checkVertices (limits, numEncVerts)
+      val () = MeshIoLimits.checkVertices (limits, numEncVerts)
       val numFaces = readVarUint32 c
-      val () = MeshLimits.checkTriangles (limits, numFaces)
+      val () = MeshIoLimits.checkTriangles (limits, numFaces)
       val numAttrData = readU8 c
       val () =
-        if numAttrData < 0 orelse numAttrData > #maxAttributes limits then
+        if numAttrData < 0 orelse numAttrData > #maxAttributes (MeshIoLimits.core limits) then
           failLim ("DRACO_EB_ATTRS", "EdgeBreaker attribute data count exceeds limit")
         else ()
       val numSyms = readVarUint32 c
-      val () = MeshLimits.checkDracoSymbols (limits, numSyms)
+      val () = MeshIoLimits.checkDracoSymbols (limits, numSyms)
       val numSplits = readVarUint32 c
-      val () = MeshLimits.checkDracoSymbols (limits, numSplits)
+      val () = MeshIoLimits.checkDracoSymbols (limits, numSplits)
     in
       if numFaces = 0 then
         (numEncVerts, Vector.fromList [])
       else
         let
           val nStart = readVarUint32 c
-          val () = MeshLimits.checkTriangles (limits, nStart)
+          val () = MeshIoLimits.checkTriangles (limits, nStart)
           val startFaces = Array.tabulate (nStart, fn _ =>
             let
               val mask = readU8 c
@@ -1315,7 +1315,7 @@ struct
               (k, v)
             end)
           val nBnd = readVarUint32 c
-          val () = MeshLimits.checkDracoSymbols (limits, nBnd)
+          val () = MeshIoLimits.checkDracoSymbols (limits, nBnd)
           val bndLen = readVarUint32 c
           val bndBuf = readBytesVec (c, limits, bndLen)
           val bndDec = makeRansBitDecoder bndBuf
@@ -1616,12 +1616,12 @@ struct
       end
     end
 
-  fun decodeSequentialConnectivity (c : cursor, limits : MeshLimits.limits) : int * int vector =
+  fun decodeSequentialConnectivity (c : cursor, limits : MeshIoLimits.limits) : int * int vector =
     let
       val numFaces = readVarUint32 c
-      val () = MeshLimits.checkTriangles (limits, numFaces)
+      val () = MeshIoLimits.checkTriangles (limits, numFaces)
       val numVerts = readVarUint32 c
-      val () = MeshLimits.checkVertices (limits, numVerts)
+      val () = MeshIoLimits.checkVertices (limits, numVerts)
       val method = readU8 c
     in
       if numFaces = 0 then (numVerts, Vector.fromList [])
@@ -2252,7 +2252,7 @@ struct
       encodeSymbols (buf, Array.vector residuals)
     end
 
-  fun decodeIntAttrWithPred (c : cursor, limits : MeshLimits.limits,
+  fun decodeIntAttrWithPred (c : cursor, limits : MeshIoLimits.limits,
                              numVerts : int, comps : int,
                              para : (int * int * int) list array,
                              posOpt : RealVector.vector option, geomNormalsOpt : RealVector.vector option,
@@ -2260,7 +2260,7 @@ struct
     let
       val pred = byteToPred (readU8 c)
       val nAux = readVarUint32 c
-      val () = MeshLimits.checkDracoSymbols (limits, nAux)
+      val () = MeshIoLimits.checkDracoSymbols (limits, nAux)
       val auxDecOpt =
         if nAux = 0 then NONE
         else
@@ -2535,7 +2535,7 @@ struct
       Array.vector perm
     end
 
-  fun decodeKdTreePositions (c : cursor, limits : MeshLimits.limits, numPoints : int, bits : int) : int array =
+  fun decodeKdTreePositions (c : cursor, limits : MeshIoLimits.limits, numPoints : int, bits : int) : int array =
     let
       val rawLen = readVarUint32 c
       val raw = readBytesVec (c, limits, rawLen)
@@ -2753,7 +2753,7 @@ struct
             end
     end
 
-  fun decodeSingleAttr (c : cursor, limits : MeshLimits.limits, numVerts : int,
+  fun decodeSingleAttr (c : cursor, limits : MeshIoLimits.limits, numVerts : int,
                         para : (int * int * int) list array,
                         posOpt : RealVector.vector option, geomNormalsOpt : RealVector.vector option)
       : draco_attribute * RealVector.vector option =
@@ -2777,7 +2777,7 @@ struct
             let
               val count = numVerts * comps
               val need = IntInf.* (IntInf.fromInt count, IntInf.fromInt 4)
-              val () = MeshLimits.checkBufferBytes (limits, need)
+              val () = MeshIoLimits.checkBufferBytes (limits, need)
               val () =
                 if need > IntInf.fromInt (remaining c) then
                   failComp ("DRACO_ATTR_F32_EOF", "truncated raw float32 attribute")
@@ -2853,9 +2853,10 @@ struct
 
   (* ---- Public Decode Functions ---- *)
 
-  fun decodePayload (limits : MeshLimits.limits) (bytes : Word8Vector.vector) : draco_payload =
+  fun decodePayload (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : draco_payload =
     let
-      val () = MeshLimits.checkBufferBytes (limits, IntInf.fromInt (Word8Vector.length bytes))
+      val () = MeshIoLimits.validate limits
+      val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt (Word8Vector.length bytes))
       val hdr = inspectHeader bytes
       val c = makeCursor bytes
       val () = (#pos c) := 10
@@ -2867,7 +2868,7 @@ struct
             val (numVerts, indices) = decodeEdgeBreakerConnectivity (c, limits)
             val nDecs = readU8 c
             val () =
-              if nDecs < 0 orelse nDecs > #maxAttributes limits then
+              if nDecs < 0 orelse nDecs > #maxAttributes (MeshIoLimits.core limits) then
                 failLim ("DRACO_NUM_ATTRS", "attribute count exceeds maxAttributes")
               else ()
             val para = computeParallelograms (numVerts, SOME indices)
@@ -2901,7 +2902,7 @@ struct
             val (numVerts, indices) = decodeSequentialConnectivity (c, limits)
             val nDecs = readU8 c
             val () =
-              if nDecs < 0 orelse nDecs > #maxAttributes limits then
+              if nDecs < 0 orelse nDecs > #maxAttributes (MeshIoLimits.core limits) then
                 failLim ("DRACO_NUM_ATTRS", "attribute count exceeds maxAttributes")
               else ()
             val para = computeParallelograms (numVerts, SOME indices)
@@ -2933,10 +2934,10 @@ struct
       | (DracoPointCloud, MethodSequential) =>
           let
             val numVerts = readVarUint32 c
-            val () = MeshLimits.checkVertices (limits, numVerts)
+            val () = MeshIoLimits.checkVertices (limits, numVerts)
             val nDecs = readU8 c
             val () =
-              if nDecs < 0 orelse nDecs > #maxAttributes limits then
+              if nDecs < 0 orelse nDecs > #maxAttributes (MeshIoLimits.core limits) then
                 failLim ("DRACO_NUM_ATTRS", "attribute count exceeds maxAttributes")
               else ()
             val emptyPara = Array.array (numVerts, [])
@@ -2962,10 +2963,10 @@ struct
       | (DracoPointCloud, MethodKdTree) =>
           let
             val numVerts = readVarUint32 c
-            val () = MeshLimits.checkVertices (limits, numVerts)
+            val () = MeshIoLimits.checkVertices (limits, numVerts)
             val nDecs = readU8 c
             val () =
-              if nDecs < 1 orelse nDecs > #maxAttributes limits then
+              if nDecs < 1 orelse nDecs > #maxAttributes (MeshIoLimits.core limits) then
                 failLim ("DRACO_NUM_ATTRS", "attribute count out of range for KD-tree")
               else ()
             (* First attribute is KD-tree quantized positions *)
@@ -3039,7 +3040,7 @@ struct
       RealArray.vector out
     end
 
-  fun decodeMesh (limits : MeshLimits.limits) (bytes : Word8Vector.vector) : Mesh.t =
+  fun decodeMesh (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : Mesh.t =
     let
       val p = decodePayload limits bytes
       val indices =
@@ -3116,7 +3117,7 @@ struct
       }
     end
 
-  fun decodePointCloud (limits : MeshLimits.limits) (bytes : Word8Vector.vector) : MeshPointCloud.t =
+  fun decodePointCloud (limits : MeshIoLimits.limits) (bytes : Word8Vector.vector) : MeshPointCloud.t =
     let
       val p = decodePayload limits bytes
       val posOpt = ref (NONE : RealVector.vector option)
@@ -3371,7 +3372,7 @@ struct
 
   (* ---- File I/O ---- *)
 
-  fun readFileBounded (limits : MeshLimits.limits, path : string) : Word8Vector.vector =
+  fun readFileBounded (limits : MeshIoLimits.limits, path : string) : Word8Vector.vector =
     let
       val ins =
         BinIO.openIn path
@@ -3390,7 +3391,7 @@ struct
             let
               val nextTotal = IntInf.+ (!total, IntInf.fromInt n)
               val () =
-                MeshLimits.checkBufferBytes (limits, nextTotal)
+                MeshIoLimits.checkBufferBytes (limits, nextTotal)
                 handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
             in
               total := nextTotal;

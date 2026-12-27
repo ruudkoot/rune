@@ -1,0 +1,32 @@
+(* Chemical file formats, line notations, macromolecular I/O, crystallographic
+   and quantum parsers, unified format dispatch, and REPL pretty-printing built
+   over `lib/chem` (docs/plans/lib/lib-refactor4.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections unicode binary digest
+  graph geom3d pretty pretty/repl source io compress json xml chem
+end
+exports (
+  signature CHEM_SMILES,      structure ChemSmiles,
+  signature CHEM_INCHI,       structure ChemInchi,
+  signature CHEM_MOLFILE,     structure ChemMolFile,
+  signature CHEM_REACTION_IO, structure ChemReactionIo,
+  signature CHEM_CIF,         structure ChemCif,
+  signature CHEM_BIO,         structure ChemBio,
+  signature CHEM_CRYSTAL_IO,  structure ChemCrystalIo,
+  signature CHEM_QUANTUM_IO,  structure ChemQuantumIo,
+  signature CHEM_FORMAT,      structure ChemFormat,
+  signature CHEM_REPL,        structure ChemRepl
+)
+annotate "demand" in
+  chem_smiles_sig.sml       chem_smiles.sml
+  chem_inchi_sig.sml        chem_inchi.sml
+  chem_molfile_sig.sml      chem_molfile.sml
+  chem_reaction_io_sig.sml  chem_reaction_io.sml
+  chem_cif_sig.sml          chem_cif.sml
+  chem_bio_sig.sml          chem_bio.sml
+  chem_crystal_io_sig.sml   chem_crystal_io.sml
+  chem_quantum_io_sig.sml   chem_quantum_io.sml
+  chem_format_sig.sml       chem_format.sml
+  chem_repl_sig.sml         chem_repl.sml
+end

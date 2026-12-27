@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlCluster and MlAnomaly: Elkan/Lloyd parity, MiniBatchKMeans,
    FasterPAM KMedoids, DBSCAN, OPTICS, HDBSCAN (MST/condensed tree/EOM/Leaf/GLOSH),
    NN-chain Agglomerative + linkage/cutTree, GMM (Full/Tied/Diag/Spherical +

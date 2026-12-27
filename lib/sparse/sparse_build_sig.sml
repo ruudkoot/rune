@@ -1,10 +1,10 @@
 (* Incremental mutable sparse matrix builders (`CooBuilder`, `Dok`, `Lil`)
    producing immutable `SparseMat.t` matrices.
 
-   External equivalents: SciPy `dok_array` / `lil_array`, Eigen `Triplet`
+   Equivalents: SciPy `dok_array` / `lil_array`, Eigen `Triplet`
    assembly, Julia `spzeros` incremental builders.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_BUILD =
 sig
   (* Policy governing duplicate `(row, col)` entries when freezing a builder. *)
@@ -21,27 +21,27 @@ sig
 
     (* `create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.
 
-       Raises: `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`. *)
+       Raises: `SparseError.Error` if dimensions are negative or exceed `SparseLimits.default`. *)
     val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `createWithLimits lim dt (rows, cols)` creates an empty builder enforcing resource limits `lim`.
 
-       Raises: `SparseError.SparseError` if dimensions are negative or exceed `#maxDim lim`. *)
-    val createWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> int * int -> 'a t
+       Raises: `SparseError.Error` if dimensions are negative or exceed `#maxDim lim`. *)
+    val createWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `reserve (b, cap)` ensures `b` has capacity for at least `cap` entries without exceeding `maxNnz`.
 
-       Raises: `SparseError.SparseError` (`InvalidOption` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`InvalidOption` or `LimitExceeded`). *)
     val reserve : 'a t * int -> unit
 
     (* `push (b, r, c, v)` appends triplet `(r, c, v)` to `b` (preserving explicit zeros).
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds` or `LimitExceeded`). *)
     val push : 'a t * int * int * 'a -> unit
 
     (* `pushMany (b, xs)` appends all `(r, c, v)` triplets in `xs` to `b`.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds` or `LimitExceeded`). *)
     val pushMany : 'a t * (int * int * 'a) list -> unit
 
     (* `nnz b` returns the number of triplets currently pushed into `b`. *)
@@ -49,12 +49,12 @@ sig
 
     (* `toCsr policy b` freezes `b` into a canonical CSR `SparseMat.t` using `policy` for duplicates.
 
-       Raises: `SparseError.SparseError` (`InvalidFormat`) if `policy = Reject` and duplicates exist. *)
+       Raises: `SparseError.Error` (`InvalidFormat`) if `policy = Reject` and duplicates exist. *)
     val toCsr : duplicate_policy -> 'a t -> 'a SparseMat.t
 
     (* `toCsc policy b` freezes `b` into a canonical CSC `SparseMat.t` using `policy` for duplicates.
 
-       Raises: `SparseError.SparseError` (`InvalidFormat`) if `policy = Reject` and duplicates exist. *)
+       Raises: `SparseError.Error` (`InvalidFormat`) if `policy = Reject` and duplicates exist. *)
     val toCsc : duplicate_policy -> 'a t -> 'a SparseMat.t
 
     (* `toCoo b` freezes `b` into an immutable COO `SparseMat.t` preserving insertion order. *)
@@ -62,7 +62,7 @@ sig
 
     (* `toBsr blockShape policy b` freezes `b` into a canonical BSR `SparseMat.t` with tile `blockShape`.
 
-       Raises: `SparseError.SparseError` if `blockShape` or duplicate policy is violated. *)
+       Raises: `SparseError.Error` if `blockShape` or duplicate policy is violated. *)
     val toBsr : int * int -> duplicate_policy -> 'a t -> 'a SparseMat.t
   end
 
@@ -74,32 +74,32 @@ sig
 
     (* `create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.
 
-       Raises: `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`. *)
+       Raises: `SparseError.Error` if dimensions are negative or exceed `SparseLimits.default`. *)
     val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `get (d, r, c)` returns the stored value at `(r, c)` or zero if absent.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
     val get : 'a t * int * int -> 'a
 
     (* `set (d, r, c, v)` inserts or overwrites `(r, c)` with `v` (preserving explicit zeros).
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds` or `LimitExceeded`). *)
     val set : 'a t * int * int * 'a -> unit
 
     (* `addTo (d, r, c, v)` adds `v` to `(r, c)` (inserting `v` if `(r, c)` is absent).
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds` or `LimitExceeded`). *)
     val addTo : 'a t * int * int * 'a -> unit
 
     (* `delete (d, r, c)` removes `(r, c)` from `d` if present.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
     val delete : 'a t * int * int -> unit
 
     (* `contains (d, r, c)` returns `true` iff `(r, c)` is explicitly stored in `d`.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
     val contains : 'a t * int * int -> bool
 
     (* `nnz d` returns the number of keys currently stored in `d`. *)
@@ -123,27 +123,27 @@ sig
 
     (* `create dt (rows, cols)` creates an empty LIL builder of dtype `dt` and shape `(rows, cols)`.
 
-       Raises: `SparseError.SparseError` if dimensions are negative or exceed limits. *)
+       Raises: `SparseError.Error` if dimensions are negative or exceed limits. *)
     val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `get (l, r, c)` returns the entry at `(r, c)` or zero if absent.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds`) if `(r, c)` is out of bounds. *)
     val get : 'a t * int * int -> 'a
 
     (* `set (l, r, c, v)` inserts or replaces `(r, c)` with `v` in sorted row `r`.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds` or `LimitExceeded`). *)
     val set : 'a t * int * int * 'a -> unit
 
     (* `rowEntries (l, r)` returns the stored `(col, val)` pairs of row `r` in ascending column order.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds`) if `r` is out of bounds. *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds`) if `r` is out of bounds. *)
     val rowEntries : 'a t * int -> (int * 'a) list
 
     (* `setRow (l, r, entries)` replaces row `r` with `(col, val)` pairs sorted by column.
 
-       Raises: `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`). *)
+       Raises: `SparseError.Error` (`IndexOutOfBounds` or `LimitExceeded`). *)
     val setRow : 'a t * int * (int * 'a) list -> unit
 
     (* `nnz l` returns the total number of entries currently stored in `l`. *)

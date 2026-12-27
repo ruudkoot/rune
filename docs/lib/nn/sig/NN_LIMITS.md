@@ -1,12 +1,12 @@
 # signature NN_LIMITS
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_LIMITS**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_LIMITS**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/nn/nn\_limits\_sig.sml](../../../../lib/nn/nn_limits_sig.sml) |
 
@@ -24,7 +24,7 @@ structure NnLimits :> NN_LIMITS
 Pre-allocation resource limits and tensor size validation for `lib/nn`
 and downstream ONNX, GGUF, tokenizer, and LLM runtimes.
 
-External equivalents: TensorError.limits, ONNX Runtime / llama.cpp
+**Equivalents** [`TensorLimits`](../../tensor/str/TensorLimits.md), ONNX Runtime / `llama.cpp`
 deserialization bounds.
 
 ## Interface
@@ -47,8 +47,13 @@ sig
     <a href="#fld-limits.maxmerges">maxMerges</a> : int,
     <a href="#fld-limits.maxkvseqlen">maxKvSeqLen</a> : int
   }
+  type <a href="#type-t">t</a> = limits
   val <a href="#val-defaultlimits">defaultLimits</a> : limits
+  val <a href="#val-default">default</a> : t
   val <a href="#val-strictlimits">strictLimits</a> : limits
+  val <a href="#val-strict">strict</a> : t
+  val <a href="#val-unlimited">unlimited</a> : t
+  val <a href="#val-validate">validate</a> : t -&gt; unit
   val <a href="#val-totensorlimits">toTensorLimits</a> : limits -&gt; TensorError.limits
   val <a href="#val-validatetensorsize">validateTensorSize</a> : limits -&gt; int list -&gt; int -&gt; unit
 end
@@ -92,6 +97,14 @@ Resource bounds enforced before decoding graphs, weights, or vocabularies.
 | <a name="fld-limits.maxmerges"></a>`maxMerges` | `int` | Maximum BPE merge rule count. |
 | <a name="fld-limits.maxkvseqlen"></a>`maxKvSeqLen` | `int` | Maximum KV-cache sequence length. |
 
+### <a name="type-t"></a>`t`
+
+```sml
+type t = limits
+```
+
+Canonical D12 alias for [`limits`](#type-limits).
+
 ### <a name="val-defaultlimits"></a>`defaultLimits`
 
 ```sml
@@ -100,6 +113,14 @@ val defaultLimits : limits
 
 Default resource bounds permitting large models while blocking bomb payloads.
 
+### <a name="val-default"></a>`default`
+
+```sml
+val default : t
+```
+
+Canonical D12 alias for [`defaultLimits`](#val-defaultlimits).
+
 ### <a name="val-strictlimits"></a>`strictLimits`
 
 ```sml
@@ -107,6 +128,32 @@ val strictLimits : limits
 ```
 
 Conservative resource bounds suitable for untrusted inputs and capped heaps.
+
+### <a name="val-strict"></a>`strict`
+
+```sml
+val strict : t
+```
+
+Canonical D12 alias for [`strictLimits`](#val-strictlimits).
+
+### <a name="val-unlimited"></a>`unlimited`
+
+```sml
+val unlimited : t
+```
+
+Generous positive resource bounds for trusted large-scale neural-network workloads.
+
+### <a name="val-validate"></a>`validate`
+
+```sml
+val validate : t -> unit
+```
+
+`validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).
+
+**Raises** [`NnError.Error`](../sig/NN_ERROR.md#exn-error) with `InvalidArgument` if any cap is `<= 0`.
 
 ### <a name="val-totensorlimits"></a>`toTensorLimits`
 

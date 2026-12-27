@@ -27,7 +27,7 @@ What each means is on [`POLYLINE`](../sig/POLYLINE.md); the types are this struc
 | val | [`decode`](../sig/POLYLINE.md#val-decode) | `string -> {m : real option, x : real, y : real, z : real option} vector` |
 | val | [`decode6`](../sig/POLYLINE.md#val-decode6) | `string -> {m : real option, x : real, y : real, z : real option} vector` |
 | val | [`decodeToGeom`](../sig/POLYLINE.md#val-decodetogeom) | `int -> string -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
-| val | [`decodeWith`](../sig/POLYLINE.md#val-decodewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> int -> string -> {m : real option, x : real, y : real, z : real option} vector` |
+| val | [`decodeWith`](../sig/POLYLINE.md#val-decodewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> int -> string -> {m : real option, x : real, y : real, z : real option} vector` |
 | val | [`decodeWithPrecision`](../sig/POLYLINE.md#val-decodewithprecision) | `int -> string -> {m : real option, x : real, y : real, z : real option} vector` |
 | val | [`encode`](../sig/POLYLINE.md#val-encode) | `{m : real option, x : real, y : real, z : real option} vector -> string` |
 | val | [`encode6`](../sig/POLYLINE.md#val-encode6) | `{m : real option, x : real, y : real, z : real option} vector -> string` |

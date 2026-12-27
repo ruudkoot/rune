@@ -24,7 +24,7 @@ sig
 
   (* Options controlling glTF 2.0 / GLB decoding. *)
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     resolver : resolver,
     decodeImages : bool,
     decodeCompressed : bool,
@@ -70,7 +70,7 @@ sig
   (* `sandboxDirResolver baseDir` returns a resolver permitting relative paths strictly inside `baseDir`. *)
   val sandboxDirResolver : string -> resolver
 
-  (* Default glTF read options (`MeshLimits.default`, `denyExternal`, `decodeImages = true`, `decodeCompressed = true`, `strictSpec = false`). *)
+  (* Default glTF read options (`MeshIoLimits.default`, `denyExternal`, `decodeImages = true`, `decodeCompressed = true`, `strictSpec = false`). *)
   val defaultReadOptions : read_options
 
   (* Default binary GLB write options (`binaryGlb = true`, `EncodePng`, `CompressNone`). *)

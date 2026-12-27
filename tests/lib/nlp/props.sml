@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections unicode binary regex json nlp *)
+(* libraries: test/unit test/property collections unicode binary regex json nlp nlp/tokenizers *)
 (* QuickCheck property tests for lib/nlp invariants (M18a). *)
 structure NlpPropsTests =
 struct

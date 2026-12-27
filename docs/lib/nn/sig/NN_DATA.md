@@ -1,6 +1,6 @@
 # signature NN_DATA
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_DATA**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_DATA**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ structure NnData :> NN_DATA
 Immutable dataset abstractions ([`Dataset`](#str-dataset)) and deterministic batched
 iteration ([`DataLoader`](#str-dataloader)) using [`Random.gen`](../../random/sig/RANDOM.md#type-gen).
 
-External equivalents: PyTorch torch.utils.data.{Dataset, DataLoader},
-TensorFlow tf.data.Dataset.
+**Equivalents** PyTorch `torch.utils.data.Dataset` / [`DataLoader`](#str-dataloader),
+TensorFlow `tf.data.Dataset`.
 
 ## Interface
 

@@ -568,7 +568,7 @@ struct
             val pdfOk =
               PdfValidate.isValid PdfValidate.ProfilePdf2_0 pdfDoc
               andalso Byte.unpackStringVec (Word8VectorSlice.slice (pdfBytes, 0, SOME 8)) = "%PDF-2.0"
-            val img = Plot.toImage (book, {dpi = 72.0}) fig
+            val img = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
             val pngDec = Png.decode (Png.encode img)
             val pngOk = Image.width pngDec = Image.width img andalso Image.height pngDec = Image.height img
           in
@@ -1079,9 +1079,9 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef = ref true
-      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
       val helpRef = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

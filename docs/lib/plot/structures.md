@@ -15,7 +15,6 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Plot`](str/Plot.md) | :> | [`PLOT`](sig/PLOT.md) |  |  | [lib/plot/plot.sml](../../../lib/plot/plot.sml) |
-| [`PlotCalendar`](str/PlotCalendar.md) | :> | [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) |  |  | [lib/plot/plot\_calendar.sml](../../../lib/plot/plot_calendar.sml) |
 | [`PlotStat`](str/PlotStat.md) | :> | [`PLOT_STAT`](sig/PLOT_STAT.md) |  |  | [lib/plot/plot\_stat.sml](../../../lib/plot/plot_stat.sml) |
 | [`PlotTheme`](str/PlotTheme.md) | :> | [`PLOT_THEME`](sig/PLOT_THEME.md) |  |  | [lib/plot/plot\_theme.sml](../../../lib/plot/plot_theme.sml) |
 

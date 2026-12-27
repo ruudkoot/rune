@@ -373,7 +373,7 @@ struct
                      "layout_gallery SVG 2 validation failed")
       val svgText = Svg.toString svgDoc
 
-      val img = VizFigure.toImage (book, {dpi = 72.0}) galleryFig
+      val img = VizFigure.toImage (book, {dpi = 72.0, supersample = 1}) galleryFig
       val pngBytes = Png.encode img
       val pngHdr = Png.inspectHeader pngBytes
       val () = need (#width pngHdr = Image.width img andalso #height pngHdr = Image.height img,

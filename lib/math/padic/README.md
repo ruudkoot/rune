@@ -1,6 +1,6 @@
 # p-adic Numbers and Local Fields
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Arbitrary-precision `p`-adic arithmetic over `Q_p`, Teichmuller lifts,
 elementary and special functions, and `p`-adic polynomial factorization and

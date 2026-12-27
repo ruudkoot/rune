@@ -6,10 +6,10 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`CHEM_DEPICT`](sig/CHEM_DEPICT.md) | 8 | 8 | 100% | 5 | 5 |
-| [`CHEM_DRAW3D`](sig/CHEM_DRAW3D.md) | 9 | 9 | 100% | 7 | 7 |
-| [`CHEM_DRAW_THEME`](sig/CHEM_DRAW_THEME.md) | 7 | 7 | 100% | 1 | 1 |
-| **all** | 24 | 24 | 100% | 13 | 13 |
+| [`CHEM_DEPICT`](sig/CHEM_DEPICT.md) | 9 | 9 | 100% | 6 | 6 |
+| [`CHEM_DRAW3D`](sig/CHEM_DRAW3D.md) | 10 | 10 | 100% | 8 | 8 |
+| [`CHEM_DRAW_THEME`](sig/CHEM_DRAW_THEME.md) | 8 | 8 | 100% | 2 | 2 |
+| **all** | 27 | 27 | 100% | 16 | 16 |
 
 ## Members a signature describes
 
@@ -18,12 +18,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 24 members, of which 24 (100%) are described by a signature.
+3 structures have a page, with 27 members, of which 27 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 19 of them, in [`CHEM_DEPICT`](sig/CHEM_DEPICT.md) (6), [`CHEM_DRAW3D`](sig/CHEM_DRAW3D.md) (7), [`CHEM_DRAW_THEME`](sig/CHEM_DRAW_THEME.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`CHEM_DEPICT`](sig/CHEM_DEPICT.md) (7), [`CHEM_DRAW3D`](sig/CHEM_DRAW3D.md) (8), [`CHEM_DRAW_THEME`](sig/CHEM_DRAW_THEME.md) (7).
 
 ---
 

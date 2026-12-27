@@ -1,12 +1,12 @@
 # signature SPECIAL
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPECIAL**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **SPECIAL**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 33 of 33 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/math/float/special\_sig.sml](../../../../../lib/math/float/special_sig.sml) |
 
@@ -36,6 +36,7 @@ sig
   val <a href="#val-logndtr">logNdtr</a> : real -&gt; real
   val <a href="#val-gamma">gamma</a> : real -&gt; real
   val <a href="#val-lgamma">lgamma</a> : real -&gt; real
+  val <a href="#val-clgamma">clgamma</a> : Complex.t -&gt; Complex.t
   val <a href="#val-digamma">digamma</a> : real -&gt; real
   val <a href="#val-trigamma">trigamma</a> : real -&gt; real
   val <a href="#val-polygamma">polygamma</a> : int * real -&gt; real
@@ -132,6 +133,18 @@ val lgamma : real -> real
 ```
 
 `lgamma x` evaluates `ln |Gamma(x)|` accurately without overflow for large arguments.
+
+### <a name="val-clgamma"></a>`clgamma`
+
+```sml
+val clgamma : Complex.t -> Complex.t
+```
+
+`clgamma z` evaluates the principal complex log-gamma function `ln Gamma(z)` via Lanczos (`g = 7, N = 9`) and Euler reflection.
+
+The imaginary part is continuous along negative real segments between poles.
+
+**Example** `Complex.abs (Complex.sub (Complex.exp (clgamma (Complex.rect (0.25, 1.5))), Complex.gamma (Complex.rect (0.25, 1.5)))) < 1.0e~12`
 
 ### <a name="val-digamma"></a>`digamma`
 

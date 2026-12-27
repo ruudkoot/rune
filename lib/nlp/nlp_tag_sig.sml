@@ -2,7 +2,7 @@
    Averaged Structured Perceptron, HMM, First-Order Linear-Chain CRF with
    L-BFGS + L2 regularization, and Aho-Corasick / PcreLite entity matchers.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_SPAN`, `NLP_TRIE`, `NLP_LIMITS` *)
 signature NLP_TAG =

@@ -1,7 +1,7 @@
 (* Unit-checked N-dimensional tensors and forward/reverse automatic
-   differentiation over `lib/units`, `lib/tensor`, `lib/autograd`, and
-   `lib/math/float` (docs/plans/lib/units.md). *)
-requires units rational tensor autograd math/float end
+   differentiation over `lib/units`, `lib/tensor`, and `lib/autograd`
+   (docs/plans/lib/units.md). *)
+requires units rational tensor autograd end
 exports (signature UNIT_TENSOR, structure UnitTensor,
          signature UNIT_AUTOGRAD, structure UnitAutograd)
 annotate "demand" in

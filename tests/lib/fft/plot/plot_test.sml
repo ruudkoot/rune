@@ -22,11 +22,11 @@ struct
 
   fun verifyFigure (book : FontBook.t, name : string, fig : Plot.figure) : bool =
     let
-      val sc = FP.toDraw book fig
+      val sc = Plot.toDraw book fig
       val svgDoc = SvgDraw.fromDraw sc
       val svgStr = Svg.toString svgDoc
       val hasSvg = String.isSubstring "<svg" svgStr andalso String.size svgStr > 100
-      val img = FP.toImage (book, {dpi = 48.0}) fig
+      val img = Plot.toImage (book, {dpi = 48.0, supersample = 1}) fig
       val pngBytes = Png.encode img
       val pngOk =
         Image.width img > 20 andalso Image.height img > 20

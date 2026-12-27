@@ -5161,9 +5161,44 @@
    ]
   },
   "UNITS_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,\n`ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated\nupon `rune-repl --library units` or `:load units`.\n\n",
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,\n`ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated\nupon `rune-repl --library units` or `:load units`.\n\n**Equivalents** `Pint` / `Astropy Units` / Julia `Unitful.jl` REPL display.\n\n",
    "page": "sig/UNITS_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  ascii : bool,\n  maxVecPreview : int,\n  sigDigits : int option\n}",
+     "doc": "Display options controlling ASCII vs UTF-8 output, vector preview count, and significant digits.\n\n",
+     "page": "sig/UNITS_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`ascii = false`, `maxVecPreview = 8`, `sigDigits = NONE`).\n\n",
+     "page": "sig/UNITS_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL units print options.\n\n",
+     "page": "sig/UNITS_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy refs to `opts`.\n\n",
+     "page": "sig/UNITS_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the synchronized active print options.\n\n",
+     "page": "sig/UNITS_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "ascii",

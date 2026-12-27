@@ -1,10 +1,10 @@
 (* Static shape and type inference, constant folding, dead-node and
    common-subexpression elimination, and inference operator fusion for ONNX graphs.
 
-   External equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
+   Equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
    Graph Optimizations (`GraphTransformer`).
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ONNX_OPT =
 sig
   (* Optimization level controlling graph transformation passes. *)

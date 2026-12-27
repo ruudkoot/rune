@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `DrawRaster.RasterLimitError`: [`toImage`](sig/VIZ_FIGURE.md#val-toimage) of VIZ_FIGURE
 
 ---
 

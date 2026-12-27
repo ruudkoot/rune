@@ -1,0 +1,13 @@
+(* Pure-SML Whisper Encoder-Decoder Transformer, GGUF v2/v3 (with K-quants) &
+   legacy GGML binary reader, HuggingFace .safetensors loader, KV-cached
+   greedy/beam decoding, and language detection (docs/plans/lib/lib-refactor4.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections binary io json audio tensor tensor/io nlp nlp/tokenizers nlp/speech nn nn/llm
+end
+exports (
+  signature SPEECH_WHISPER, structure SpeechWhisper
+)
+annotate "demand" in
+  speech_whisper_sig.sml speech_whisper.sml
+end

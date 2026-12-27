@@ -122,7 +122,7 @@ sig
 
      Raises: `ChemError.Error` if `radius < 0`, `nBits <= 0`, or sanitization fails.
 
-     Example: `popcount (morgan {radius = 2, nBits = 2048, useChirality = false, useBondTypes = true, featureMode = false} (ChemSmiles.parse "c1ccccc1")) > 0` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in popcount (morgan {radius = 2, nBits = 2048, useChirality = false, useBondTypes = true, featureMode = false} (ChemMol.Builder.freeze b)) > 0 end` *)
   val morgan : {
     radius : int,
     nBits : int,
@@ -137,7 +137,7 @@ sig
 
      Raises: `ChemError.Error` if `radius < 0` or sanitization fails.
 
-     Example: `countTotal (morganCount {radius = 2, useChirality = false, useBondTypes = true, featureMode = false} (ChemSmiles.parse "CCO")) > 0` *)
+     Example: `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in countTotal (morganCount {radius = 2, useChirality = false, useBondTypes = true, featureMode = false} (ChemMol.Builder.freeze b)) > 0 end` *)
   val morganCount : {
     radius : int,
     useChirality : bool,
@@ -151,7 +151,7 @@ sig
 
      Raises: `ChemError.Error` if `radius < 0`, `nBits <= 0`, or sanitization fails.
 
-     Example: `let val r = morganWithBitInfo {radius = 1, nBits = 1024, useChirality = false, useBondTypes = true, featureMode = false} (ChemSmiles.parse "CCO") in length (#bitInfo r) = popcount (#fp r) end` *)
+     Example: `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val r = morganWithBitInfo {radius = 1, nBits = 1024, useChirality = false, useBondTypes = true, featureMode = false} (ChemMol.Builder.freeze b) in length (#bitInfo r) = popcount (#fp r) end` *)
   val morganWithBitInfo : {
     radius : int,
     nBits : int,
@@ -168,7 +168,7 @@ sig
 
      Raises: `ChemError.Error` if sanitization or SMARTS matching fails.
 
-     Example: `numBits (maccs166 (ChemSmiles.parse "CNO")) = 167 andalso getBit (maccs166 (ChemSmiles.parse "CNO"), 161)` *)
+     Example: `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 7, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val m = ChemMol.Builder.freeze b in numBits (maccs166 m) = 167 andalso getBit (maccs166 m, 161) end` *)
   val maccs166 : ChemMol.t -> bit_vect
 
   (* ---- RDKit Path, Atom Pair, and Topological Torsion fingerprints ---- *)
@@ -179,7 +179,7 @@ sig
 
      Raises: `ChemError.Error` if `minPath < 1`, `maxPath < minPath`, `nBits <= 0`, or sanitization fails.
 
-     Example: `popcount (rdkitPath {minPath = 1, maxPath = 7, nBits = 2048} (ChemSmiles.parse "CC(=O)O")) > 0` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in popcount (rdkitPath {minPath = 1, maxPath = 7, nBits = 2048} (ChemMol.Builder.freeze b)) > 0 end` *)
   val rdkitPath : {minPath : int, maxPath : int, nBits : int} -> ChemMol.t -> bit_vect
 
   (* `atomPair cfg mol` computes Carhart atom-pair descriptors for topological distances in `minLen .. maxLen`.
@@ -188,7 +188,7 @@ sig
 
      Raises: `ChemError.Error` if `minLen < 1`, `maxLen < minLen`, `nBits <= 0`, or sanitization fails.
 
-     Example: `popcount (atomPair {minLen = 1, maxLen = 30, nBits = 2048} (ChemSmiles.parse "CCCO")) > 0` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in popcount (atomPair {minLen = 1, maxLen = 30, nBits = 2048} (ChemMol.Builder.freeze b)) > 0 end` *)
   val atomPair : {minLen : int, maxLen : int, nBits : int} -> ChemMol.t -> bit_vect
 
   (* `topologicalTorsion cfg mol` hashes all simple 4-atom heavy-atom paths (torsion quadruples) into `nBits`.
@@ -197,7 +197,7 @@ sig
 
      Raises: `ChemError.Error` if `nBits <= 0` or sanitization fails.
 
-     Example: `popcount (topologicalTorsion {nBits = 2048} (ChemSmiles.parse "CCCC")) > 0` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] in popcount (topologicalTorsion {nBits = 2048} (ChemMol.Builder.freeze b)) > 0 end` *)
   val topologicalTorsion : {nBits : int} -> ChemMol.t -> bit_vect
 
   (* ---- Similarity, clustering, and diversity picking ---- *)

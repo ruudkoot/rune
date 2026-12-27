@@ -1,6 +1,6 @@
 # signature SPARSE_MAT
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_MAT**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_MAT**
 
 |  |  |
 | --- | --- |
@@ -26,9 +26,9 @@ Witness-typed multi-format 2-D sparse matrices (`CSR`, `CSC`, `COO`, `BSR`,
 explicit structural zero preservation, Gustavson SpGEMM, SpADD, SpMV/SpMM,
 Kronecker products, slicing, and matrix norms.
 
-External equivalents: SciPy scipy.sparse (`csr_array`, `csc_array`,
+**Equivalents** SciPy `scipy.sparse` (`csr_array`, `csc_array`,
 `coo_array`, `bsr_array`, `dia_array`), Eigen `SparseMatrix`, Julia
-SparseArrays.SparseMatrixCSC.
+`SparseArrays.SparseMatrixCSC`.
 
 ## Contents
 
@@ -62,22 +62,22 @@ sig
   val <a href="#val-eye">eye</a> : 'a TensorDtype.dtype -&gt; int -&gt; 'a t
   val <a href="#val-diags">diags</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-diags.shape">shape</a> : int * int, <a href="#fld-diags.offsets">offsets</a> : int vector, <a href="#fld-diags.diags">diags</a> : 'a Tensor.t list} -&gt; 'a t
   val <a href="#val-fromtriplets">fromTriplets</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromtriplets.rows">rows</a> : int, <a href="#fld-fromtriplets.cols">cols</a> : int, <a href="#fld-fromtriplets.entries">entries</a> : (int * int * 'a) list} -&gt; 'a t
-  val <a href="#val-fromtripletswithlimits">fromTripletsWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromtripletswithlimits.rows">rows</a> : int, <a href="#fld-fromtripletswithlimits.cols">cols</a> : int, <a href="#fld-fromtripletswithlimits.entries">entries</a> : (int * int * 'a) list} -&gt; 'a t
+  val <a href="#val-fromtripletswithlimits">fromTripletsWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromtripletswithlimits.rows">rows</a> : int, <a href="#fld-fromtripletswithlimits.cols">cols</a> : int, <a href="#fld-fromtripletswithlimits.entries">entries</a> : (int * int * 'a) list} -&gt; 'a t
   val <a href="#val-fromcoo">fromCoo</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoo.rows">rows</a> : int, <a href="#fld-fromcoo.cols">cols</a> : int, <a href="#fld-fromcoo.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcoo.colidx">colIdx</a> : int vector, <a href="#fld-fromcoo.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcoowithlimits">fromCooWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoowithlimits.rows">rows</a> : int, <a href="#fld-fromcoowithlimits.cols">cols</a> : int, <a href="#fld-fromcoowithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcoowithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcoowithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcoowithlimits">fromCooWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoowithlimits.rows">rows</a> : int, <a href="#fld-fromcoowithlimits.cols">cols</a> : int, <a href="#fld-fromcoowithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcoowithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcoowithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromcsr">fromCsr</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsr.rows">rows</a> : int, <a href="#fld-fromcsr.cols">cols</a> : int, <a href="#fld-fromcsr.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsr.colidx">colIdx</a> : int vector, <a href="#fld-fromcsr.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcsrwithlimits">fromCsrWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsrwithlimits.rows">rows</a> : int, <a href="#fld-fromcsrwithlimits.cols">cols</a> : int, <a href="#fld-fromcsrwithlimits.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrwithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrwithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcsrwithlimits">fromCsrWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsrwithlimits.rows">rows</a> : int, <a href="#fld-fromcsrwithlimits.cols">cols</a> : int, <a href="#fld-fromcsrwithlimits.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrwithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrwithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromcsrreal">fromCsrReal</a> : {<a href="#fld-fromcsrreal.rows">rows</a> : int, <a href="#fld-fromcsrreal.cols">cols</a> : int, <a href="#fld-fromcsrreal.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrreal.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrreal.values">values</a> : RealVector.vector} -&gt; f64
   val <a href="#val-fromcsc">fromCsc</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsc.rows">rows</a> : int, <a href="#fld-fromcsc.cols">cols</a> : int, <a href="#fld-fromcsc.colptr">colPtr</a> : int vector, <a href="#fld-fromcsc.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcsc.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcscwithlimits">fromCscWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcscwithlimits.rows">rows</a> : int, <a href="#fld-fromcscwithlimits.cols">cols</a> : int, <a href="#fld-fromcscwithlimits.colptr">colPtr</a> : int vector, <a href="#fld-fromcscwithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcscwithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcscwithlimits">fromCscWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcscwithlimits.rows">rows</a> : int, <a href="#fld-fromcscwithlimits.cols">cols</a> : int, <a href="#fld-fromcscwithlimits.colptr">colPtr</a> : int vector, <a href="#fld-fromcscwithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcscwithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromcscreal">fromCscReal</a> : {<a href="#fld-fromcscreal.rows">rows</a> : int, <a href="#fld-fromcscreal.cols">cols</a> : int, <a href="#fld-fromcscreal.colptr">colPtr</a> : int vector, <a href="#fld-fromcscreal.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcscreal.values">values</a> : RealVector.vector} -&gt; f64
   val <a href="#val-frombsr">fromBsr</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsr.rows">rows</a> : int, <a href="#fld-frombsr.cols">cols</a> : int, <a href="#fld-frombsr.blockshape">blockShape</a> : int * int, <a href="#fld-frombsr.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsr.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsr.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
-  val <a href="#val-frombsrwithlimits">fromBsrWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsrwithlimits.rows">rows</a> : int, <a href="#fld-frombsrwithlimits.cols">cols</a> : int, <a href="#fld-frombsrwithlimits.blockshape">blockShape</a> : int * int, <a href="#fld-frombsrwithlimits.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsrwithlimits.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsrwithlimits.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
+  val <a href="#val-frombsrwithlimits">fromBsrWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsrwithlimits.rows">rows</a> : int, <a href="#fld-frombsrwithlimits.cols">cols</a> : int, <a href="#fld-frombsrwithlimits.blockshape">blockShape</a> : int * int, <a href="#fld-frombsrwithlimits.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsrwithlimits.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsrwithlimits.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
   val <a href="#val-frombsc">fromBsc</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsc.rows">rows</a> : int, <a href="#fld-frombsc.cols">cols</a> : int, <a href="#fld-frombsc.blockshape">blockShape</a> : int * int, <a href="#fld-frombsc.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsc.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsc.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
   val <a href="#val-fromdia">fromDia</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromdia.rows">rows</a> : int, <a href="#fld-fromdia.cols">cols</a> : int, <a href="#fld-fromdia.offsets">offsets</a> : int vector, <a href="#fld-fromdia.diags">diags</a> : 'a Tensor.t} -&gt; 'a t
   val <a href="#val-fromtensor">fromTensor</a> : {<a href="#fld-fromtensor.tol">tol</a> : real} -&gt; 'a Tensor.t -&gt; 'a t
   val <a href="#val-totensor">toTensor</a> : 'a t -&gt; 'a Tensor.t
-  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseError.limits -&gt; 'a t -&gt; 'a Tensor.t
+  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseLimits.t -&gt; 'a t -&gt; 'a Tensor.t
   val <a href="#val-tocsr">toCsr</a> : 'a t -&gt; 'a t
   val <a href="#val-tocsc">toCsc</a> : 'a t -&gt; 'a t
   val <a href="#val-tocoo">toCoo</a> : 'a t -&gt; 'a t
@@ -144,7 +144,7 @@ sig
   val <a href="#val-axpby">axpby</a> : {<a href="#fld-axpby.alpha">alpha</a> : 'a, <a href="#fld-axpby.a">a</a> : 'a t, <a href="#fld-axpby.beta">beta</a> : 'a, <a href="#fld-axpby.b">b</a> : 'a t} -&gt; 'a t
   val <a href="#val-hadamard">hadamard</a> : 'a t * 'a t -&gt; 'a t
   val <a href="#val-matmul">matMul</a> : 'a t * 'a t -&gt; 'a t
-  val <a href="#val-matmulwithlimits">matMulWithLimits</a> : SparseError.limits -&gt; 'a t * 'a t -&gt; 'a t
+  val <a href="#val-matmulwithlimits">matMulWithLimits</a> : SparseLimits.t -&gt; 'a t * 'a t -&gt; 'a t
   val <a href="#val-matvec">matVec</a> : 'a t * 'a Tensor.t -&gt; 'a Tensor.t
   val <a href="#val-matvect">matVecT</a> : 'a t * 'a Tensor.t -&gt; 'a Tensor.t
   val <a href="#val-matvech">matVecH</a> : 'a t * 'a Tensor.t -&gt; 'a Tensor.t
@@ -266,7 +266,7 @@ val empty : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `empty dt (rows, cols)` constructs an empty `rows x cols` CSR sparse matrix of dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `rows < 0`, `cols < 0`, or dimensions exceed `defaultLimits`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `rows < 0`, `cols < 0`, or dimensions exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 ### <a name="val-eye"></a>`eye`
 
@@ -276,7 +276,7 @@ val eye : 'a TensorDtype.dtype -> int -> 'a t
 
 `eye dt n` constructs an `n x n` sparse identity matrix in CSR format.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `n < 0`, exceeds `defaultLimits`, or `dt` has no identity `1`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `n < 0`, exceeds [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default), or `dt` has no identity `1`.
 
 ### <a name="val-diags"></a>`diags`
 
@@ -288,7 +288,7 @@ val diags : 'a TensorDtype.dtype -> {shape : int * int, offsets : int vector, di
 
 Positive offsets select superdiagonals (`c - r > 0`) and negative offsets select subdiagonals.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if shapes, offsets, or diagonal lengths are invalid.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if shapes, offsets, or diagonal lengths are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -306,7 +306,7 @@ val fromTriplets : 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (i
 
 Explicit structural zeros in `entries` are preserved.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions or indices are out of bounds or exceed `defaultLimits`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if dimensions or indices are out of bounds or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -317,12 +317,12 @@ Explicit structural zeros in `entries` are preserved.
 ### <a name="val-fromtripletswithlimits"></a>`fromTripletsWithLimits`
 
 ```sml
-val fromTripletsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
+val fromTripletsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
 ```
 
 `fromTripletsWithLimits lim dt spec` builds a canonical CSR matrix enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if limits, dimensions, or indices are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if limits, dimensions, or indices are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -338,7 +338,7 @@ val fromCoo : 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vect
 
 `fromCoo dt {rows, cols, rowIdx, colIdx, values}` builds an immutable COO matrix preserving entries.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if vector lengths disagree or indices are out of bounds.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if vector lengths disagree or indices are out of bounds.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -351,12 +351,12 @@ val fromCoo : 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vect
 ### <a name="val-fromcoowithlimits"></a>`fromCooWithLimits`
 
 ```sml
-val fromCooWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t
+val fromCooWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t
 ```
 
 `fromCooWithLimits lim dt spec` builds a COO matrix enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if limits, lengths, or indices are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if limits, lengths, or indices are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -374,7 +374,7 @@ val fromCsr : 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vect
 
 `fromCsr dt {rows, cols, rowPtr, colIdx, values}` validates raw CSR arrays and wraps them.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if pointers are non-monotonic, indices are out of bounds, or lengths disagree.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if pointers are non-monotonic, indices are out of bounds, or lengths disagree.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -387,12 +387,12 @@ val fromCsr : 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vect
 ### <a name="val-fromcsrwithlimits"></a>`fromCsrWithLimits`
 
 ```sml
-val fromCsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t
+val fromCsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t
 ```
 
 `fromCsrWithLimits lim dt spec` builds a validated CSR matrix enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if limits or CSR invariants are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if limits or CSR invariants are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -410,7 +410,7 @@ val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vec
 
 `fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds an [`f64`](#type-f64) CSR matrix in O(1) over unboxed [`RealVector`](../../basis/str/RealVector.md).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if CSR invariants or `defaultLimits` are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if CSR invariants or [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default) are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -428,7 +428,7 @@ val fromCsc : 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vect
 
 `fromCsc dt {rows, cols, colPtr, rowIdx, values}` validates raw CSC arrays and wraps them.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if pointers are non-monotonic, indices are out of bounds, or lengths disagree.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if pointers are non-monotonic, indices are out of bounds, or lengths disagree.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -441,12 +441,12 @@ val fromCsc : 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vect
 ### <a name="val-fromcscwithlimits"></a>`fromCscWithLimits`
 
 ```sml
-val fromCscWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t
+val fromCscWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t
 ```
 
 `fromCscWithLimits lim dt spec` builds a validated CSC matrix enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if limits or CSC invariants are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if limits or CSC invariants are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -464,7 +464,7 @@ val fromCscReal : {rows : int, cols : int, colPtr : int vector, rowIdx : int vec
 
 `fromCscReal {rows, cols, colPtr, rowIdx, values}` builds an [`f64`](#type-f64) CSC matrix in O(1) over unboxed [`RealVector`](../../basis/str/RealVector.md).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if CSC invariants or `defaultLimits` are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if CSC invariants or [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default) are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -482,7 +482,7 @@ val fromBsr : 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int 
 
 `fromBsr dt {rows, cols, blockShape, blockPtr, blockIdx, blocks}` builds a validated BSR matrix.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if block dimensions do not divide `(rows, cols)` or pointers/blocks are invalid.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if block dimensions do not divide `(rows, cols)` or pointers/blocks are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -496,12 +496,12 @@ val fromBsr : 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int 
 ### <a name="val-frombsrwithlimits"></a>`fromBsrWithLimits`
 
 ```sml
-val fromBsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t
+val fromBsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t
 ```
 
 `fromBsrWithLimits lim dt spec` builds a validated BSR matrix enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if limits or BSR invariants are violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if limits or BSR invariants are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -520,7 +520,7 @@ val fromBsc : 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int 
 
 `fromBsc dt {rows, cols, blockShape, blockPtr, blockIdx, blocks}` builds a validated BSC matrix.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if block dimensions do not divide `(rows, cols)` or pointers/blocks are invalid.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if block dimensions do not divide `(rows, cols)` or pointers/blocks are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -539,7 +539,7 @@ val fromDia : 'a TensorDtype.dtype -> {rows : int, cols : int, offsets : int vec
 
 `fromDia dt {rows, cols, offsets, diags}` constructs a validated DIA matrix from raw diagonal arrays.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `diags` is not rank-2 `[numDiags, L]` or offsets are invalid or duplicated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `diags` is not rank-2 `[numDiags, L]` or offsets are invalid or duplicated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -556,7 +556,7 @@ val fromTensor : {tol : real} -> 'a Tensor.t -> 'a t
 
 `fromTensor {tol} t` builds a CSR matrix from rank-2 dense `t`, keeping entries with `|v| > tol` (or `<> 0` for exact/int/bool).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -570,17 +570,17 @@ val toTensor : 'a t -> 'a Tensor.t
 
 `toTensor a` materializes sparse `a` as a dense `[rows a, cols a]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`.
 
 ### <a name="val-totensorwithlimits"></a>`toTensorWithLimits`
 
 ```sml
-val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t
+val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t
 ```
 
 `toTensorWithLimits lim a` materializes sparse `a` as a dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) enforcing limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `maxDenseBytes`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`) if dense size exceeds `maxDenseBytes`.
 
 ### <a name="val-tocsr"></a>`toCsr`
 
@@ -614,7 +614,7 @@ val toBsr : int * int -> 'a t -> 'a t
 
 `toBsr blockShape a` converts `a` to BSR format with tile size `blockShape`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `blockShape` is invalid or does not divide `shape a`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `blockShape` is invalid or does not divide `shape a`.
 
 ### <a name="val-tobsc"></a>`toBsc`
 
@@ -624,7 +624,7 @@ val toBsc : int * int -> 'a t -> 'a t
 
 `toBsc blockShape a` converts `a` to BSC format with tile size `blockShape`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `blockShape` is invalid or does not divide `shape a`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `blockShape` is invalid or does not divide `shape a`.
 
 ### <a name="val-todia"></a>`toDia`
 
@@ -756,7 +756,7 @@ val rowPtr : 'a t -> int vector
 
 `rowPtr a` returns the CSR row pointer vector of length `rows a + 1`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Csr`](#con-csr) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Csr`](#con-csr) format.
 
 ### <a name="val-colidx"></a>`colIdx`
 
@@ -766,7 +766,7 @@ val colIdx : 'a t -> int vector
 
 `colIdx a` returns the CSR column index vector of length `nnz a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Csr`](#con-csr) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Csr`](#con-csr) format.
 
 ### <a name="val-colptr"></a>`colPtr`
 
@@ -776,7 +776,7 @@ val colPtr : 'a t -> int vector
 
 `colPtr a` returns the CSC column pointer vector of length `cols a + 1`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Csc`](#con-csc) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Csc`](#con-csc) format.
 
 ### <a name="val-rowidx"></a>`rowIdx`
 
@@ -786,7 +786,7 @@ val rowIdx : 'a t -> int vector
 
 `rowIdx a` returns the CSC row index vector of length `nnz a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Csc`](#con-csc) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Csc`](#con-csc) format.
 
 ### <a name="val-coorows"></a>`cooRows`
 
@@ -796,7 +796,7 @@ val cooRows : 'a t -> int vector
 
 `cooRows a` returns the COO row index vector of length `nnz a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Coo`](#con-coo) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Coo`](#con-coo) format.
 
 ### <a name="val-coocols"></a>`cooCols`
 
@@ -806,7 +806,7 @@ val cooCols : 'a t -> int vector
 
 `cooCols a` returns the COO column index vector of length `nnz a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Coo`](#con-coo) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Coo`](#con-coo) format.
 
 ### <a name="val-blockptr"></a>`blockPtr`
 
@@ -816,7 +816,7 @@ val blockPtr : 'a t -> int vector
 
 `blockPtr a` returns the BSR/BSC block pointer vector.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Bsr`](#con-bsr) or [`Bsc`](#con-bsc) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Bsr`](#con-bsr) or [`Bsc`](#con-bsc) format.
 
 ### <a name="val-blockidx"></a>`blockIdx`
 
@@ -826,7 +826,7 @@ val blockIdx : 'a t -> int vector
 
 `blockIdx a` returns the BSR/BSC minor block index vector.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Bsr`](#con-bsr) or [`Bsc`](#con-bsc) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Bsr`](#con-bsr) or [`Bsc`](#con-bsc) format.
 
 ### <a name="val-blocks"></a>`blocks`
 
@@ -836,7 +836,7 @@ val blocks : 'a t -> 'a Tensor.t
 
 `blocks a` returns the rank-3 `[nblocks, br, bc]` block data tensor of a BSR/BSC matrix.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Bsr`](#con-bsr) or [`Bsc`](#con-bsc) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Bsr`](#con-bsr) or [`Bsc`](#con-bsc) format.
 
 ### <a name="val-blockshape"></a>`blockShape`
 
@@ -854,7 +854,7 @@ val diaOffsets : 'a t -> int vector
 
 `diaOffsets a` returns the DIA diagonal offset vector.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Dia`](#con-dia) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Dia`](#con-dia) format.
 
 ### <a name="val-diadata"></a>`diaData`
 
@@ -864,7 +864,7 @@ val diaData : 'a t -> 'a Tensor.t
 
 `diaData a` returns the rank-2 `[numDiags, L]` diagonal values tensor of a DIA matrix.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `a` is not in [`Dia`](#con-dia) format.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `a` is not in [`Dia`](#con-dia) format.
 
 ### <a name="val-valuesreal"></a>`valuesReal`
 
@@ -874,7 +874,7 @@ val valuesReal : f64 -> RealVector.vector
 
 `valuesReal a` returns raw stored values in `a`'s current format as an unboxed [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`) if `a` is not `F64`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`) if `a` is not `F64`.
 
 ### <a name="val-values"></a>`values`
 
@@ -892,7 +892,7 @@ val sub : 'a t * int * int -> 'a
 
 `sub (a, r, c)` returns the logical entry `A[r, c]` across any format (or zero if absent).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `r` or `c` is out of range.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `r` or `c` is out of range.
 
 ### <a name="val-rowentries"></a>`rowEntries`
 
@@ -902,7 +902,7 @@ val rowEntries : 'a t * int -> (int * 'a) list
 
 `rowEntries (a, r)` returns the stored `(col, val)` pairs of row `r` in ascending column order.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `r` is out of range.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `r` is out of range.
 
 ### <a name="val-colentries"></a>`colEntries`
 
@@ -912,7 +912,7 @@ val colEntries : 'a t * int -> (int * 'a) list
 
 `colEntries (a, c)` returns the stored `(row, val)` pairs of column `c` in ascending row order.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `c` is out of range.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `c` is out of range.
 
 ### <a name="val-diag"></a>`diag`
 
@@ -954,7 +954,7 @@ val prune : {tol : real} -> 'a t -> 'a t
 
 `prune {tol} a` strips stored entries with `|v| <= tol`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`) if `tol` is negative or non-finite.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`) if `tol` is negative or non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1010,7 +1010,7 @@ val sliceRows : 'a t * int vector -> 'a t
 
 `sliceRows (a, idxs)` constructs a matrix whose rows are rows `idxs` of `a` in order.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if any index is outside `[0, rows a)`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if any index is outside `[0, rows a)`.
 
 ### <a name="val-slicecols"></a>`sliceCols`
 
@@ -1020,7 +1020,7 @@ val sliceCols : 'a t * int vector -> 'a t
 
 `sliceCols (a, idxs)` constructs a matrix whose columns are columns `idxs` of `a` in order.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if any index is outside `[0, cols a)`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if any index is outside `[0, cols a)`.
 
 ### <a name="val-permute"></a>`permute`
 
@@ -1030,7 +1030,7 @@ val permute : {rowPerm : int vector option, colPerm : int vector option} -> 'a t
 
 `permute {rowPerm, colPerm} a` reorders rows and/or columns as `A[p, q]`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`, `DimensionMismatch`, or `InvalidOption`) on invalid permutations.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`, `DimensionMismatch`, or `InvalidOption`) on invalid permutations.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1045,7 +1045,7 @@ val scaleRows : 'a t * 'a Tensor.t -> 'a t
 
 `scaleRows (a, w)` scales row `r` of `a` by `w[r]` for 1-D [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `w` of length `rows a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `NonFiniteInput`).
 
 ### <a name="val-scalecols"></a>`scaleCols`
 
@@ -1055,7 +1055,7 @@ val scaleCols : 'a t * 'a Tensor.t -> 'a t
 
 `scaleCols (a, w)` scales column `c` of `a` by `w[c]` for 1-D [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `w` of length `cols a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `NonFiniteInput`).
 
 ### <a name="val-colnormssq"></a>`colNormsSq`
 
@@ -1081,7 +1081,7 @@ val hstack : 'a t list -> 'a t
 
 `hstack ms` horizontally concatenates matrices with equal row counts.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).
 
 ### <a name="val-vstack"></a>`vstack`
 
@@ -1091,7 +1091,7 @@ val vstack : 'a t list -> 'a t
 
 `vstack ms` vertically concatenates matrices with equal column counts.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).
 
 ### <a name="val-blockdiag"></a>`blockDiag`
 
@@ -1101,7 +1101,7 @@ val blockDiag : 'a t list -> 'a t
 
 `blockDiag ms` constructs the block-diagonal sparse matrix from `ms`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption` or `InvalidDtype`).
 
 ### <a name="val-bmat"></a>`bmat`
 
@@ -1111,7 +1111,7 @@ val bmat : 'a t option list list -> 'a t
 
 `bmat grid` constructs a block sparse matrix from a 2-D grid of optional blocks.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).
 
 ### <a name="val-kron"></a>`kron`
 
@@ -1121,7 +1121,7 @@ val kron : 'a t * 'a t -> 'a t
 
 `kron (a, b)` computes the Kronecker product `A (x) B` of shape `(ma*mb, na*nb)`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `LimitExceeded`).
 
 ### <a name="val-kronsum"></a>`kronsum`
 
@@ -1131,7 +1131,7 @@ val kronsum : 'a t * 'a t -> 'a t
 
 `kronsum (a, b)` computes the Kronecker sum `A (+) B = A (x) I_nb + I_na (x) B` for square `a` and `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`NotSquare`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`NotSquare`, `InvalidDtype`, or `LimitExceeded`).
 
 ## Sparse Arithmetic, SpMV, SpMM, SpGEMM &amp; Norms
 
@@ -1159,7 +1159,7 @@ val add : 'a t * 'a t -> 'a t
 
 `add (a, b)` computes sparse `A + B` preserving explicit zeros at the union of patterns.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-submat"></a>`subMat`
 
@@ -1169,7 +1169,7 @@ val subMat : 'a t * 'a t -> 'a t
 
 `subMat (a, b)` computes sparse `A - B`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-axpby"></a>`axpby`
 
@@ -1179,7 +1179,7 @@ val axpby : {alpha : 'a, a : 'a t, beta : 'a, b : 'a t} -> 'a t
 
 `axpby {alpha, a, beta, b}` computes `alpha * A + beta * B` via single-pass sparse merge.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1196,7 +1196,7 @@ val hadamard : 'a t * 'a t -> 'a t
 
 `hadamard (a, b)` computes the elementwise product `A .* B` over the intersection of patterns.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matmul"></a>`matMul`
 
@@ -1206,17 +1206,17 @@ val matMul : 'a t * 'a t -> 'a t
 
 `matMul (a, b)` computes sparse `A * B` via Gustavson O(flops) SpGEMM.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-matmulwithlimits"></a>`matMulWithLimits`
 
 ```sml
-val matMulWithLimits : SparseError.limits -> 'a t * 'a t -> 'a t
+val matMulWithLimits : SparseLimits.t -> 'a t * 'a t -> 'a t
 ```
 
 `matMulWithLimits lim (a, b)` computes sparse `A * B` enforcing pre-allocation limit `#maxNnz lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-matvec"></a>`matVec`
 
@@ -1226,7 +1226,7 @@ val matVec : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matVec (a, x)` computes `A * x` for 1-D `[cols a]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `x`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matvect"></a>`matVecT`
 
@@ -1236,7 +1236,7 @@ val matVecT : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matVecT (a, y)` computes `A^T * y` for 1-D `[rows a]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `y`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matvech"></a>`matVecH`
 
@@ -1246,7 +1246,7 @@ val matVecH : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matVecH (a, y)` computes conjugate-transposed `A^H * y` for 1-D `[rows a]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `y`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matvecreal"></a>`matVecReal`
 
@@ -1256,7 +1256,7 @@ val matVecReal : f64 * RealVector.vector -> RealVector.vector
 
 `matVecReal (a, x)` computes `A * x` directly over unboxed [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`).
 
 ### <a name="val-matvectreal"></a>`matVecTReal`
 
@@ -1266,7 +1266,7 @@ val matVecTReal : f64 * RealVector.vector -> RealVector.vector
 
 `matVecTReal (a, y)` computes `A^T * y` directly over unboxed [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`).
 
 ### <a name="val-matmuldense"></a>`matMulDense`
 
@@ -1276,7 +1276,7 @@ val matMulDense : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matMulDense (a, x)` computes `A * X` for 2-D `[cols a, k]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `X`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matmuldenset"></a>`matMulDenseT`
 
@@ -1286,7 +1286,7 @@ val matMulDenseT : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matMulDenseT (a, x)` computes `A^T * X` for 2-D `[rows a, k]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `X`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matmuldenseh"></a>`matMulDenseH`
 
@@ -1296,7 +1296,7 @@ val matMulDenseH : 'a t * 'a Tensor.t -> 'a Tensor.t
 
 `matMulDenseH (a, x)` computes `A^H * X` for 2-D `[rows a, k]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) `X`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-normfro"></a>`normFro`
 

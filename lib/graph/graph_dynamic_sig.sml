@@ -1,7 +1,7 @@
 (* Temporal evolving graphs over time intervals and event streams with
    snapshots, time windows, and earliest-arrival temporal shortest paths.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_DYNAMIC =
 sig
   (* Vertex identifier within a temporal graph. *)

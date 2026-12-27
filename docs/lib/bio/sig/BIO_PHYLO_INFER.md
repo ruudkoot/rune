@@ -71,7 +71,7 @@ sig
     | <a href="#con-searchspr">SearchSpr</a>
   type <a href="#type-dist_matrix">dist_matrix</a> = {
     <a href="#fld-dist_matrix.labels">labels</a> : string vector,
-    <a href="#fld-dist_matrix.matrix">matrix</a> : LinAlg.mat
+    <a href="#fld-dist_matrix.matrix">matrix</a> : Tensor.f64
   }
   type <a href="#type-ml_result">ml_result</a> = {
     <a href="#fld-ml_result.tree">tree</a> : BioPhylo.tree,
@@ -218,7 +218,7 @@ Topology search heuristic for Maximum Likelihood inference.
 ```sml
 type dist_matrix = {
   labels : string vector,
-  matrix : LinAlg.mat
+  matrix : Tensor.f64
 }
 ```
 
@@ -227,7 +227,7 @@ Named symmetric distance matrix used by UPGMA, NJ, and BioNJ.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-dist_matrix.labels"></a>`labels` | `string vector` |  |
-| <a name="fld-dist_matrix.matrix"></a>`matrix` | `LinAlg.mat` |  |
+| <a name="fld-dist_matrix.matrix"></a>`matrix` | `Tensor.f64` |  |
 
 ### <a name="type-ml_result"></a>`ml_result`
 

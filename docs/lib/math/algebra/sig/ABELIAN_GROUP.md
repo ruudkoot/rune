@@ -1,6 +1,6 @@
 # signature ABELIAN_GROUP
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ABELIAN_GROUP**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **ABELIAN_GROUP**
 
 |  |  |
 | --- | --- |
@@ -22,12 +22,11 @@ structure AbelianGroup :> ABELIAN_GROUP
 | [`AbelianGroup`](../str/AbelianGroup.md) |  | [lib/math/algebra/abelian\_group.sml](../../../../../lib/math/algebra/abelian_group.sml) |
 
 Finite abelian groups (elementary divisors, subgroup lattice enumeration,
-character duality) and finite permutations ([`Perm`](../str/Perm.md)).
+and character duality).
 
 **Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,
-`chargalois`, `charker`, `charmul`, `charorder`, `charpow`, `numtoperm`,
-`permtonum`, `permcycles`, `permorder`, `permsign`; SageMath
-`AdditiveAbelianGroup`, `Permutation`.
+`chargalois`, `charker`, `charmul`, `charorder`, `charpow`; SageMath
+`AdditiveAbelianGroup`.
 
 ## Contents
 

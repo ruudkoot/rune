@@ -116,11 +116,13 @@ struct
 
   fun bumpNode (d, n) =
     if d > maxContractDepth then
-      raise Money.FinanceError ("Contract.validate: AST depth exceeds maxContractDepth ("
-                                ^ Int.toString maxContractDepth ^ ")")
+      FinanceError.fail (FinanceError.LimitExceeded,
+        "Contract.validate: AST depth exceeds maxContractDepth ("
+        ^ Int.toString maxContractDepth ^ ")")
     else if n + 1 > maxContractNodes then
-      raise Money.FinanceError ("Contract.validate: AST node count exceeds maxContractNodes ("
-                                ^ Int.toString maxContractNodes ^ ")")
+      FinanceError.fail (FinanceError.LimitExceeded,
+        "Contract.validate: AST node count exceeds maxContractNodes ("
+        ^ Int.toString maxContractNodes ^ ")")
     else
       n + 1
 
@@ -129,9 +131,10 @@ struct
       val len = Vector.length dates
       val _ =
         if len > maxExerciseDates then
-          raise Money.FinanceError ("Contract.validate: Anytime exerciseDates length ("
-                                    ^ Int.toString len ^ ") exceeds maxExerciseDates ("
-                                    ^ Int.toString maxExerciseDates ^ ")")
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "Contract.validate: Anytime exerciseDates length ("
+            ^ Int.toString len ^ ") exceeds maxExerciseDates ("
+            ^ Int.toString maxExerciseDates ^ ")")
         else ()
       fun go i =
         if i >= len then ()
@@ -140,7 +143,8 @@ struct
             val cur = Vector.sub (dates, i)
             val _ =
               if not (DateRange.contains (window, cur)) then
-                raise Money.FinanceError "Contract.validate: Anytime exercise date lies outside window"
+                FinanceError.fail (FinanceError.InvalidDate,
+                  "Contract.validate: Anytime exercise date lies outside window")
               else ()
             val _ =
               if i > 0 then
@@ -148,7 +152,8 @@ struct
                   val prev = Vector.sub (dates, i - 1)
                 in
                   if CivilDate.compare (prev, cur) <> LESS then
-                    raise Money.FinanceError "Contract.validate: Anytime exerciseDates must be strictly increasing"
+                    FinanceError.fail (FinanceError.InvalidDate,
+                      "Contract.validate: Anytime exerciseDates must be strictly increasing")
                   else ()
                 end
               else ()
@@ -167,7 +172,8 @@ struct
       case ob of
         Const x =>
           if Real.isFinite x then n1
-          else raise Money.FinanceError "Contract.validate: non-finite Const observable"
+          else FinanceError.fail (FinanceError.InvalidAmount,
+                 "Contract.validate: non-finite Const observable")
       | DaysSince _ => n1
       | EquitySpotObs _ => n1
       | FxRateObs _ => n1
@@ -177,15 +183,18 @@ struct
       | SurvivalObs _ => n1
       | RunningMaxObs {underlying, dates} =>
           if Vector.length dates > maxContractNodes then
-            raise Money.FinanceError "Contract.validate: RunningMaxObs dates vector exceeds maxContractNodes"
+            FinanceError.fail (FinanceError.LimitExceeded,
+              "Contract.validate: RunningMaxObs dates vector exceeds maxContractNodes")
           else valObs (d1, n1, underlying)
       | RunningMinObs {underlying, dates} =>
           if Vector.length dates > maxContractNodes then
-            raise Money.FinanceError "Contract.validate: RunningMinObs dates vector exceeds maxContractNodes"
+            FinanceError.fail (FinanceError.LimitExceeded,
+              "Contract.validate: RunningMinObs dates vector exceeds maxContractNodes")
           else valObs (d1, n1, underlying)
       | RunningAvgObs {underlying, dates} =>
           if Vector.length dates > maxContractNodes then
-            raise Money.FinanceError "Contract.validate: RunningAvgObs dates vector exceeds maxContractNodes"
+            FinanceError.fail (FinanceError.LimitExceeded,
+              "Contract.validate: RunningAvgObs dates vector exceeds maxContractNodes")
           else valObs (d1, n1, underlying)
       | NegObs a => valObs (d1, n1, a)
       | AbsObs a => valObs (d1, n1, a)
@@ -924,7 +933,7 @@ struct
     let
       val _ =
         if CivilDate.compare (toDate, fromDate) = LESS then
-          raise Money.FinanceError "Contract.advance: toDate precedes fromDate"
+          FinanceError.fail (FinanceError.InvalidDate, "Contract.advance: toDate precedes fromDate")
         else ()
 
       fun isAfterLower (d, lower, strictLower) =
@@ -948,7 +957,8 @@ struct
               val k = evalObsAt (evalDate, ob)
               val _ =
                 if Real.isFinite k then ()
-                else raise Money.FinanceError "Contract.advance: evalObsAt returned non-finite scalar"
+                else FinanceError.fail (FinanceError.InvalidAmount,
+                       "Contract.advance: evalObsAt returned non-finite scalar")
             in
               if isZero k then (Money.emptyBag, Zero)
               else

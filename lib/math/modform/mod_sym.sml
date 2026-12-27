@@ -2975,7 +2975,7 @@ struct
                         val sqrtD = RealBall.sqrt prec (RealBall.fromIntInf (IntInf.abs dCand))
                         val lhs = RealBall.divide prec (RealBall.mul prec (sqrtD, lVal), om)
                         val ratioBall = RealBall.divide prec (lhs, RealBall.fromRational prec sv)
-                        val approxRat = PolyFactor.bestAppr (ratioBall, IntInf.fromInt 1000000)
+                        val approxRat = BallAnalysis.bestAppr (ratioBall, IntInf.fromInt 1000000)
                       in
                         if Rational.isZero approxRat then findNonZeroTwist (k + 1)
                         else (dCand, approxRat)
@@ -3135,8 +3135,8 @@ struct
         let
           val (eiMin, _) = Ell.minimalModel ei
           val (omPlusI, omMinusI) = omegaPlusMinus (prec, eiMin)
-          val ratioPlus = PolyFactor.bestAppr (RealBall.divide prec (omPlusI, omPlus0), maxDeg)
-          val ratioMinus = PolyFactor.bestAppr (RealBall.divide prec (omMinusI, omMinus0), maxDeg)
+          val ratioPlus = BallAnalysis.bestAppr (RealBall.divide prec (omPlusI, omPlus0), maxDeg)
+          val ratioMinus = BallAnalysis.bestAppr (RealBall.divide prec (omMinusI, omMinus0), maxDeg)
           val discI = #disc (Ell.invariantsCtx RingCtx.ratFieldCtx (Ell.modelQ eiMin))
           val isPosDisc = Rational.> (discI, r0)
           (* Period lattice L_i in basis (omPlus0, i*omMinus0):

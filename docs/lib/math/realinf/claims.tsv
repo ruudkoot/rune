@@ -29,5 +29,5 @@ RealBall	structure	REAL_BALL		required	ascribed	lib/math/realinf/real_ball.sml
 RealConst	structure	REAL_CONST		required	ascribed	lib/math/realinf/real_const.sml
 RealElem	structure	REAL_ELEM		required	ascribed	lib/math/realinf/real_elem.sml
 RealInf	structure	REAL_INF		required	ascribed	lib/math/realinf/real_inf.sml
-RealInfRepl	structure	REAL_INF_REPL		required	ascribed	lib/math/realinf/real_inf_repl.sml
+RealInfRepl	structure	REAL_INF_REPL		required	claimed	lib/math/realinf/real_inf_repl.sml
 SpecialBall	structure	SPECIAL_BALL		required	ascribed	lib/math/realinf/special_ball.sml

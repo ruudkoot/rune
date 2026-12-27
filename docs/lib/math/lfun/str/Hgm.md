@@ -1,6 +1,6 @@
 # structure Hgm
 
-[Motivic L-Functions and Hypergeometric Motives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Hgm**
+[Motivic L-Functions and Hypergeometric Motives](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Hgm**
 
 |  |  |
 | --- | --- |

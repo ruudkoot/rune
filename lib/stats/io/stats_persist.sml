@@ -496,7 +496,7 @@ struct
       (tensors, names)
     end
 
-  fun unpackCoefTable (lim : StatsError.limits, prefix : string, namesJson : Json.value,
+  fun unpackCoefTable (lim : StatsLimits.t, prefix : string, namesJson : Json.value,
                        tbl : (string * DynTensor.t) list) : Regression.coef_row vector =
     let
       val names =
@@ -582,7 +582,7 @@ struct
       (tensors, names)
     end
 
-  fun unpackFixedEffects (lim : StatsError.limits, prefix : string, namesJson : Json.value,
+  fun unpackFixedEffects (lim : StatsLimits.t, prefix : string, namesJson : Json.value,
                           tbl : (string * DynTensor.t) list) : MixedEffects.fixed_effect_row vector =
     let
       val names =
@@ -677,7 +677,7 @@ struct
       (reT @ vcT, reJ, vcJ)
     end
 
-  fun unpackMixedBlocks (lim : StatsError.limits, reJson : Json.value, vcJson : Json.value,
+  fun unpackMixedBlocks (lim : StatsLimits.t, reJson : Json.value, vcJson : Json.value,
                          tbl : (string * DynTensor.t) list)
       : MixedEffects.random_effect_block vector * MixedEffects.var_comp_row vector =
     let
@@ -1245,7 +1245,7 @@ struct
 
   (* ---- Pre-Allocation Limit Validation ---- *)
 
-  fun checkParamsLimits (lim : StatsError.limits, modelType : string, params : Json.value) : unit =
+  fun checkParamsLimits (lim : StatsLimits.t, modelType : string, params : Json.value) : unit =
     let
       val () =
         case optInt (params, "n_samples") of
@@ -1281,7 +1281,7 @@ struct
       ()
     end
 
-  fun makeTensorLimits (lim : StatsError.limits) : TensorError.limits =
+  fun makeTensorLimits (lim : StatsLimits.t) : TensorError.limits =
     let
       val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 64,
         IntInf.min (IntInf.fromInt 67108864, #maxBytes lim)))
@@ -1303,7 +1303,7 @@ struct
       }
     end
 
-  fun checkEntryLimits (lim : StatsError.limits, modelType : string,
+  fun checkEntryLimits (lim : StatsLimits.t, modelType : string,
                         entries : TensorSafetensors.entry_info list) : unit =
     let
       val maxDim = Int.max (#maxSamples lim,
@@ -1334,7 +1334,7 @@ struct
 
   (* ---- Model Reconstruction ---- *)
 
-  fun reconstructModel (lim : StatsError.limits, modelType : string, params : Json.value,
+  fun reconstructModel (lim : StatsLimits.t, modelType : string, params : Json.value,
                         tbl : (string * DynTensor.t) list) : model =
     case modelType of
       "Ols" =>
@@ -1860,7 +1860,7 @@ struct
 
   (* ---- Container Header Parsing & Validation ---- *)
 
-  fun jsonLimitsFor (lim : StatsError.limits, maxInBytes : int) : JsonConfig.config =
+  fun jsonLimitsFor (lim : StatsLimits.t, maxInBytes : int) : JsonConfig.config =
     let
       val jlim : JsonConfig.limits = {
         maxDepth = SOME (#maxJsonDepth lim),
@@ -1875,40 +1875,30 @@ struct
       JsonConfig.withLimits jlim JsonConfig.default
     end
 
-  fun parseRstatHeaderAndMeta (lim : StatsError.limits, src : ByteSource.source)
+  val bundleSpec : TensorBundle.format_spec = {
+    magic = magicTag,
+    version = formatVersion,
+    formatName = ".rstat"
+  }
+
+  fun mapTensorErr (ex : exn) : 'a =
+    case ex of
+      TensorError.TensorError {code = TensorError.LimitExceeded, message} =>
+        StatsError.fail (StatsError.LimitExceeded, message)
+    | TensorError.TensorError {message, ...} =>
+        StatsError.fail (StatsError.InvalidFormat, message)
+    | _ => raise ex
+
+  fun parseRstatHeaderAndMeta (lim : StatsLimits.t, src : ByteSource.source)
       : {version : int, modelType : string, params : Json.value, metaLen : int, weightsLen : IntInf.int,
          stHdrOpt : TensorSafetensors.file_header option} =
     let
-      val totalSize = ByteSource.size src
-      val () =
-        if IntInf.> (totalSize, #maxBytes lim) then
-          StatsError.fail (StatsError.LimitExceeded,
-            ".rstat payload size " ^ IntInf.toString totalSize ^ " exceeds maxBytes")
-        else if IntInf.< (totalSize, IntInf.fromInt headerFixedBytes) then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat payload shorter than 24-byte header")
-        else ()
-      val hdrBytes =
-        ByteSource.readExact (src, IntInf.fromInt 0, headerFixedBytes)
-        handle IO.Io _ => StatsError.fail (StatsError.InvalidFormat, "truncated .rstat header")
-      val magic = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (hdrBytes, 0, SOME 4)))
-      val ver = Word32.toInt (Binary.getU32LE (hdrBytes, 4))
-                handle Overflow => StatsError.fail (StatsError.InvalidFormat, "invalid .rstat version")
-      val metaLenInf = Binary.getU64LE (hdrBytes, 8)
-      val weightsLenInf = Binary.getU64LE (hdrBytes, 16)
-      val () =
-        if magic <> magicTag then
-          StatsError.fail (StatsError.InvalidFormat, "invalid .rstat magic bytes")
-        else if ver <> formatVersion then
-          StatsError.fail (StatsError.InvalidFormat, "unsupported .rstat format version " ^ Int.toString ver)
-        else if IntInf.<= (metaLenInf, IntInf.fromInt 0) then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat JSON metadata length must be positive")
-        else if IntInf.< (weightsLenInf, IntInf.fromInt 0) then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat weights length cannot be negative")
-        else if IntInf.> (metaLenInf, #maxBytes lim) orelse IntInf.> (weightsLenInf, #maxBytes lim) then
-          StatsError.fail (StatsError.LimitExceeded, ".rstat section length exceeds maxBytes")
-        else if IntInf.+ (IntInf.fromInt headerFixedBytes, IntInf.+ (metaLenInf, weightsLenInf)) <> totalSize then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat header lengths do not match total size")
-        else ()
+      val tLim = makeTensorLimits lim
+      val hdr =
+        TensorBundle.inspectSource bundleSpec tLim src
+        handle ex as TensorError.TensorError _ => mapTensorErr ex
+      val metaLenInf = #jsonBytes hdr
+      val weightsLenInf = #safetensorsBytes hdr
       val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
       val () =
         if IntInf.> (metaLenInf, maxIntInf) then
@@ -1954,21 +1944,16 @@ struct
                   end,
               close = fn () => ()
             }
-            val tLim = makeTensorLimits lim
             val stHdr =
               TensorSafetensors.inspectSource tLim subSrc
-              handle TensorError.TensorError {code, message} =>
-                if code = TensorError.LimitExceeded then
-                  StatsError.fail (StatsError.LimitExceeded, message)
-                else
-                  StatsError.fail (StatsError.InvalidFormat, message)
+              handle ex as TensorError.TensorError _ => mapTensorErr ex
             val () = checkEntryLimits (lim, modelType, #entries stHdr)
           in
             SOME stHdr
           end
     in
       {
-        version = ver,
+        version = #version hdr,
         modelType = modelType,
         params = params,
         metaLen = metaLen,
@@ -1977,9 +1962,22 @@ struct
       }
     end
 
+  fun toBundlePayload (m : model) : TensorBundle.payload =
+    let
+      val (modelType, paramFields, tensors) = serializeModel m
+      val metaJson = Json.Object [
+        ("format", Json.String "rstat"),
+        ("version", Json.int formatVersion),
+        ("model_type", Json.String modelType),
+        ("params", Json.Object paramFields)
+      ]
+    in
+      {meta = metaJson, tensors = tensors}
+    end
+
   (* ---- Public API ---- *)
 
-  fun inspectSource (lim : StatsError.limits) (src : ByteSource.source) : rstat_header =
+  fun inspectSource (lim : StatsLimits.t) (src : ByteSource.source) : rstat_header =
     let
       val parsed = parseRstatHeaderAndMeta (lim, src)
       val (metaList, tensors) =
@@ -1995,7 +1993,7 @@ struct
       }
     end
 
-  fun inspectHeader (lim : StatsError.limits) (bytes : Word8Vector.vector) : rstat_header =
+  fun inspectHeader (lim : StatsLimits.t) (bytes : Word8Vector.vector) : rstat_header =
     let
       val src = ByteSource.fromBytes bytes
       val res = inspectSource lim src handle ex => (ByteSource.close src; raise ex)
@@ -2004,7 +2002,7 @@ struct
       res
     end
 
-  fun inspectFile (lim : StatsError.limits) (path : string) : rstat_header =
+  fun inspectFile (lim : StatsLimits.t) (path : string) : rstat_header =
     let
       val src = ByteSource.fromFile path
       val res = inspectSource lim src handle ex => (ByteSource.close src; raise ex)
@@ -2014,42 +2012,10 @@ struct
     end
 
   fun encode (m : model) : Word8Vector.vector =
-    let
-      val (modelType, paramFields, tensors) = serializeModel m
-      val metaJson = Json.Object [
-        ("format", Json.String "rstat"),
-        ("version", Json.int formatVersion),
-        ("model_type", Json.String modelType),
-        ("params", Json.Object paramFields)
-      ]
-      val metaStr =
-        Json.encodeCanonical metaJson
-        handle JsonPos.JsonError err =>
-          StatsError.fail (StatsError.InvalidFormat, "canonical JSON encoding failed: " ^ #message err)
-      val metaBytes = Byte.stringToBytes metaStr
-      val weightsBytes =
-        if List.null tensors then Word8Vector.fromList []
-        else
-          TensorSafetensors.encode {
-            metadata = [("format", "rstat"), ("rstat_version", Int.toString formatVersion), ("model_type", modelType)],
-            tensors = tensors
-          }
-          handle TensorError.TensorError {message, ...} =>
-            StatsError.fail (StatsError.InvalidFormat, "safetensors encoding failed: " ^ message)
-      val hdr = Word8Array.array (headerFixedBytes, 0w0)
-      val () =
-        let
-          val mBytes = Byte.stringToBytes magicTag
-          fun cp i = if i >= 4 then () else (Word8Array.update (hdr, i, Word8Vector.sub (mBytes, i)); cp (i + 1))
-        in cp 0 end
-      val () = Binary.setU32LE (hdr, 4, Word32.fromInt formatVersion)
-      val () = Binary.setU64LE (hdr, 8, IntInf.fromInt (Word8Vector.length metaBytes))
-      val () = Binary.setU64LE (hdr, 16, IntInf.fromInt (Word8Vector.length weightsBytes))
-    in
-      Word8Vector.concat [Word8Array.vector hdr, metaBytes, weightsBytes]
-    end
+    TensorBundle.encode bundleSpec (toBundlePayload m)
+    handle ex as TensorError.TensorError _ => mapTensorErr ex
 
-  fun readSource (lim : StatsError.limits) (src : ByteSource.source) : model =
+  fun readSource (lim : StatsLimits.t) (src : ByteSource.source) : model =
     let
       val parsed = parseRstatHeaderAndMeta (lim, src)
       val wLenInf = #weightsLen parsed
@@ -2070,9 +2036,7 @@ struct
             val tLim = makeTensorLimits lim
             val decoded =
               TensorSafetensors.decode tLim wBytes
-              handle TensorError.TensorError {code, message} =>
-                if code = TensorError.LimitExceeded then StatsError.fail (StatsError.LimitExceeded, message)
-                else StatsError.fail (StatsError.InvalidFormat, message)
+              handle ex as TensorError.TensorError _ => mapTensorErr ex
           in
             #tensors decoded
           end
@@ -2080,7 +2044,7 @@ struct
       reconstructModel (lim, #modelType parsed, #params parsed, tbl)
     end
 
-  fun decode (lim : StatsError.limits) (bytes : Word8Vector.vector) : model =
+  fun decode (lim : StatsLimits.t) (bytes : Word8Vector.vector) : model =
     let
       val src = ByteSource.fromBytes bytes
       val res = readSource lim src handle ex => (ByteSource.close src; raise ex)
@@ -2089,7 +2053,7 @@ struct
       res
     end
 
-  fun readFile (lim : StatsError.limits) (path : string) : model =
+  fun readFile (lim : StatsLimits.t) (path : string) : model =
     let
       val src = ByteSource.fromFile path
       val res = readSource lim src handle ex => (ByteSource.close src; raise ex)
@@ -2099,7 +2063,8 @@ struct
     end
 
   fun writeFile (path : string, m : model) : unit =
-    FileIo.writeBytesAtomic (path, encode m)
+    TensorBundle.writeAtomic bundleSpec (path, toBundlePayload m)
+    handle ex as TensorError.TensorError _ => mapTensorErr ex
 
   (* ---- Per-Model Convenience Functions ---- *)
 

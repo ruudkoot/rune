@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+PLOT_CALENDAR	signature			required	declared	lib/calendar/plot/plot_calendar_sig.sml
+PlotCalendar	structure	PLOT_CALENDAR		required	claimed	lib/calendar/plot/plot_calendar.sml

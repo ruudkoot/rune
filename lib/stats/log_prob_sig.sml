@@ -1,7 +1,7 @@
 (* Differentiable scalar total log-probability functions over `Autograd.f64`
    for univariate, discrete-observation, and multivariate distributions.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature LOG_PROB =
 sig
   (* ---- Univariate Continuous Log-Densities ---- *)

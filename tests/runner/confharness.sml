@@ -25,8 +25,9 @@ struct
       SOME n => if n > 0 then n else fallback
     | NONE => fallback
 
-  fun parseCli (args : string list) : cli_options =
+  fun parseCliWith {defaultMaxPrint : int} (args : string list) : cli_options =
     let
+      val initMaxPrint = if defaultMaxPrint >= 0 then defaultMaxPrint else 20
       fun loop ([], filter, maxPrint, listOnly, verbose, restRev) =
             {
               filter = filter,
@@ -70,8 +71,11 @@ struct
             else
               loop (rest, filter, maxPrint, listOnly, verbose, a :: restRev)
     in
-      loop (args, NONE, 20, false, false, [])
+      loop (args, NONE, initMaxPrint, false, false, [])
     end
+
+  fun parseCli (args : string list) : cli_options =
+    parseCliWith {defaultMaxPrint = 20} args
 
   fun newTally {suite : string, maxPrint : int} : tally =
     {
@@ -100,6 +104,10 @@ struct
 
   fun isDirPath (p : string) : bool =
     OS.FileSys.isDir p handle OS.SysErr _ => false
+
+  fun isExecFile (p : string) : bool =
+    not (isDirPath p)
+    andalso (OS.FileSys.access (p, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false)
 
   fun listSortedDir (dir : string) : string list =
     let
@@ -147,21 +155,101 @@ struct
         List.rev (!accRev)
       end
 
-  fun withTempDir (prefix : string) (f : string -> 'a) : 'a =
+  fun withWorkDir {prefix : string, keep : bool} (f : string -> 'a) : 'a =
     let
       val id = !tmpSeq
       val () = tmpSeq := id + 1
       val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
       val cleanPrefix = if prefix = "" then "conf" else prefix
-      val dir = "/tmp/" ^ cleanPrefix ^ "_" ^ Int.toString pid ^ "_" ^ Int.toString id
+      val baseTmp =
+        case OS.Process.getEnv "TMPDIR" of
+          SOME d => if d <> "" then d else "/tmp"
+        | NONE => "/tmp"
+      val dir = OS.Path.concat (baseTmp, cleanPrefix ^ "_" ^ Int.toString pid ^ "_" ^ Int.toString id)
       val () = FileIo.mkdirs dir
-      val res =
-        f dir
-        handle ex => (FileIo.removeTree dir handle _ => (); raise ex)
-      val () = FileIo.removeTree dir handle _ => ()
     in
-      res
+      if keep then f dir
+      else
+        let
+          val res =
+            f dir
+            handle ex => (FileIo.removeTree dir handle _ => (); raise ex)
+          val () = FileIo.removeTree dir handle _ => ()
+        in
+          res
+        end
     end
+
+  fun withTempDir (prefix : string) (f : string -> 'a) : 'a =
+    withWorkDir {prefix = prefix, keep = false} f
+
+  fun whichTool (name : string) : string option =
+    if name = "" then NONE
+    else if CharVector.exists (fn c => c = #"/") name then
+      if isExecFile name then SOME name else NONE
+    else
+      let
+        val pathEnv = Option.getOpt (OS.Process.getEnv "PATH", "")
+        val dirs = String.fields (fn c => c = #":") pathEnv
+        fun search [] = NONE
+          | search (d :: ds) =
+              let
+                val dir = if d = "" then "." else d
+                val cand = OS.Path.concat (dir, name)
+              in
+                if isExecFile cand then SOME cand else search ds
+              end
+      in
+        search dirs
+      end
+
+  fun runShellCapture (cmd : string) : {status : OS.Process.status, stdout : string} =
+    withTempDir "conf_sh" (fn dir =>
+      let
+        val outFile = OS.Path.concat (dir, "stdout.txt")
+        val full = "{ " ^ cmd ^ "\n} > " ^ Sh.quote outFile
+        val status = OS.Process.system full
+        val stdout = FileIo.readText outFile handle IO.Io _ => ""
+      in
+        {status = status, stdout = stdout}
+      end)
+
+  fun parseReal (s : string) : real option =
+    let
+      val t = Ascii.trim s
+      val low = Ascii.toLower t
+    in
+      if t = "" then NONE
+      else if low = "nan" orelse low = "-nan" orelse low = "+nan" then SOME (0.0 / 0.0)
+      else if low = "inf" orelse low = "+inf" orelse low = "infinity" orelse low = "+infinity" then SOME (1.0 / 0.0)
+      else if low = "-inf" orelse low = "-infinity" then SOME (~1.0 / 0.0)
+      else
+        let
+          val noLeadPlus =
+            if String.isPrefix "+" t then String.extract (t, 1, NONE) else t
+          val n = String.size noLeadPlus
+          fun normChar i =
+            let val c = String.sub (noLeadPlus, i)
+            in
+              if c = #"-" then "~"
+              else if c = #"+" andalso i > 0 andalso
+                      (String.sub (noLeadPlus, i - 1) = #"e" orelse String.sub (noLeadPlus, i - 1) = #"E") then ""
+              else String.str c
+            end
+          val norm = String.concat (List.tabulate (n, normChar))
+        in
+          case Real.scan Substring.getc (Substring.full norm) of
+            SOME (x, rest) => if Substring.isEmpty rest then SOME x else NONE
+          | NONE => NONE
+        end
+    end
+
+  fun approxAbs (tol : real) (actual : real, expected : real) : bool =
+    Real.isFinite actual andalso Real.isFinite expected andalso Real.abs (actual - expected) <= tol
+
+  fun approxRel {rtol : real, atol : real} (actual : real, expected : real) : bool =
+    Real.isFinite actual andalso Real.isFinite expected
+    andalso Real.abs (actual - expected) <= atol + rtol * Real.abs expected
 
   fun finish (t : tally) : OS.Process.status =
     let

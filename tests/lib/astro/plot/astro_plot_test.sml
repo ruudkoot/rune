@@ -1,4 +1,4 @@
-(* libraries: test/unit color image font viz plot astro astro/plot *)
+(* libraries: test/unit color image font viz plot astro astro/io astro/healpix astro/plot *)
 (* Unit tests for AstroImage and AstroPlot. *)
 structure AstroPlotTests =
 struct
@@ -9,7 +9,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   fun makeSyntheticSkyImage () : FitsArray.t =
     FitsArray.fromReals2d {width = 64, height = 64, bitpix = FitsArray.F64} (fn (x, y) =>
@@ -113,7 +113,7 @@ struct
         matchedStars = []
       } {image = imgArr, wcs = w, obsCtx = obsCtx}
       val wcsScene = VizFigure.toDraw book (VizFigure.single wcsPanel)
-      val wcsImg = VizFigure.toImage (book, {dpi = 72.0}) (VizFigure.single wcsPanel)
+      val wcsImg = VizFigure.toImage (book, {dpi = 72.0, supersample = 1}) (VizFigure.single wcsPanel)
 
       (* HEALPix all 5 projections *)
       val nside = Int64.fromInt 4
@@ -211,7 +211,7 @@ struct
         List.all (fn ch =>
           let val sc = Plot.toDraw book (Plot.single ch)
           in #widthPt sc > 0.0 andalso #heightPt sc > 0.0 end) charts
-      val visImg = Plot.toImage (book, {dpi = 72.0}) (Plot.single pHr)
+      val visImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) (Plot.single pHr)
     in
       check ("wcsImagePanel renders to Draw.scene and Image.t",
         #widthPt wcsScene > 300.0 andalso Image.width wcsImg > 200 andalso Image.height wcsImg > 150);

@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure B = SparseBackend
   structure S = SparseStorage
 
@@ -80,132 +81,21 @@ struct
   (* ---- Small Internal Utilities ---- *)
 
   fun sortPairsAsc (arr : (int * int) array, lo : int, hi : int) : unit =
-    let
-      fun ins (i) =
-        if i >= hi then ()
-        else
-          let
-            val key as (kc, _) = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let
-                  val prev as (pc, _) = Array.sub (arr, j - 1)
-                in
-                  if pc > kc then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a as (ca, ia) = Vector.sub (left, il)
-                  val b as (cb, ib) = Vector.sub (right, ir)
-                in
-                  if ca < cb orelse (ca = cb andalso ia <= ib) then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then ()
-      else mergeSort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else
+      ArraySort.sortSlice
+        (fn ((c1, i1), (c2, i2)) =>
+           case Int.compare (c1, c2) of
+             EQUAL => Int.compare (i1, i2)
+           | ord => ord)
+        (arr, lo, hi - lo)
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let
-                  val prev = Array.sub (arr, j - 1)
-                in
-                  if prev > key then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a = Vector.sub (left, il)
-                  val b = Vector.sub (right, ir)
-                in
-                  if a <= b then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then ()
-      else mergeSort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
 
   fun sortAssocAsc (xs : (int * 'a) list) : (int * 'a) list =
-    let
-      fun split ([], a, b) = (a, b)
-        | split (x :: rest, a, b) = split (rest, b, x :: a)
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            if #1 x <= #1 y then x :: merge (xs, y :: ys)
-            else y :: merge (x :: xs, ys)
-      fun msort [] = []
-        | msort [x] = [x]
-        | msort l =
-            let val (a, b) = split (l, [], [])
-            in merge (msort a, msort b) end
-    in
-      msort xs
-    end
+    ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) xs
 
   fun bsearch (idxVec : int vector, lo : int, hi : int, target : int) : int option =
     let
@@ -271,25 +161,25 @@ struct
       if nrows <= 0 orelse ncols <= 0 then 0 else loop (0, 0)
     end
 
-  fun validateCompressed (lim : E.limits) (major : int, minor : int, ptr : int vector, idx : int vector, valLen : int, name : string) : bool =
+  fun validateCompressed (lim : L.t) (major : int, minor : int, ptr : int vector, idx : int vector, valLen : int, name : string) : bool =
     let
       val () =
         if Vector.length ptr <> major + 1 then
-          E.fail E.InvalidFormat (name ^ " pointer length mismatch: expected " ^ Int.toString (major + 1) ^ ", got " ^ Int.toString (Vector.length ptr))
+          E.fail (E.InvalidFormat, (name ^ " pointer length mismatch: expected " ^ Int.toString (major + 1) ^ ", got " ^ Int.toString (Vector.length ptr)))
         else ()
       val nnz = Vector.length idx
       val () = S.validateNnz lim nnz
       val () =
         if valLen <> nnz then
-          E.fail E.InvalidFormat (name ^ " values length " ^ Int.toString valLen ^ " does not match index length " ^ Int.toString nnz)
+          E.fail (E.InvalidFormat, (name ^ " values length " ^ Int.toString valLen ^ " does not match index length " ^ Int.toString nnz))
         else ()
       val () =
         if Vector.sub (ptr, 0) <> 0 then
-          E.fail E.InvalidFormat (name ^ " pointer[0] must be 0")
+          E.fail (E.InvalidFormat, (name ^ " pointer[0] must be 0"))
         else ()
       val () =
         if Vector.sub (ptr, major) <> nnz then
-          E.fail E.InvalidFormat (name ^ " pointer[last] " ^ Int.toString (Vector.sub (ptr, major)) ^ " <> nnz " ^ Int.toString nnz)
+          E.fail (E.InvalidFormat, (name ^ " pointer[last] " ^ Int.toString (Vector.sub (ptr, major)) ^ " <> nnz " ^ Int.toString nnz))
         else ()
       fun checkRows (r, canon) =
         if r >= major then canon
@@ -299,7 +189,7 @@ struct
             val e = Vector.sub (ptr, r + 1)
             val () =
               if e < s orelse s < 0 orelse e > nnz then
-                E.fail E.InvalidFormat (name ^ " pointers not monotonic at " ^ Int.toString r)
+                E.fail (E.InvalidFormat, (name ^ " pointers not monotonic at " ^ Int.toString r))
               else ()
             fun checkCols (k, prev, rowCanon) =
               if k >= e then rowCanon
@@ -308,7 +198,7 @@ struct
                   val c = Vector.sub (idx, k)
                 in
                   if c < 0 orelse c >= minor then
-                    E.fail E.IndexOutOfBounds (name ^ " index " ^ Int.toString c ^ " out of range [0, " ^ Int.toString minor ^ ")")
+                    E.fail (E.IndexOutOfBounds, (name ^ " index " ^ Int.toString c ^ " out of range [0, " ^ Int.toString minor ^ ")"))
                   else
                     checkCols (k + 1, c, rowCanon andalso (prev < c))
                 end
@@ -367,50 +257,50 @@ struct
   fun rowPtr (a : 'a t) : int vector =
     case #repr a of
       RCsr {rowPtr, ...} => rowPtr
-    | _ => E.fail E.InvalidFormat "rowPtr requires Csr format"
+    | _ => E.fail (E.InvalidFormat, "rowPtr requires Csr format")
 
   fun colIdx (a : 'a t) : int vector =
     case #repr a of
       RCsr {colIdx, ...} => colIdx
-    | _ => E.fail E.InvalidFormat "colIdx requires Csr format"
+    | _ => E.fail (E.InvalidFormat, "colIdx requires Csr format")
 
   fun colPtr (a : 'a t) : int vector =
     case #repr a of
       RCsc {colPtr, ...} => colPtr
-    | _ => E.fail E.InvalidFormat "colPtr requires Csc format"
+    | _ => E.fail (E.InvalidFormat, "colPtr requires Csc format")
 
   fun rowIdx (a : 'a t) : int vector =
     case #repr a of
       RCsc {rowIdx, ...} => rowIdx
-    | _ => E.fail E.InvalidFormat "rowIdx requires Csc format"
+    | _ => E.fail (E.InvalidFormat, "rowIdx requires Csc format")
 
   fun cooRows (a : 'a t) : int vector =
     case #repr a of
       RCoo {rowIdx, ...} => rowIdx
-    | _ => E.fail E.InvalidFormat "cooRows requires Coo format"
+    | _ => E.fail (E.InvalidFormat, "cooRows requires Coo format")
 
   fun cooCols (a : 'a t) : int vector =
     case #repr a of
       RCoo {colIdx, ...} => colIdx
-    | _ => E.fail E.InvalidFormat "cooCols requires Coo format"
+    | _ => E.fail (E.InvalidFormat, "cooCols requires Coo format")
 
   fun blockPtr (a : 'a t) : int vector =
     case #repr a of
       RBsr {blockPtr, ...} => blockPtr
     | RBsc {blockPtr, ...} => blockPtr
-    | _ => E.fail E.InvalidFormat "blockPtr requires Bsr or Bsc format"
+    | _ => E.fail (E.InvalidFormat, "blockPtr requires Bsr or Bsc format")
 
   fun blockIdx (a : 'a t) : int vector =
     case #repr a of
       RBsr {blockIdx, ...} => blockIdx
     | RBsc {blockIdx, ...} => blockIdx
-    | _ => E.fail E.InvalidFormat "blockIdx requires Bsr or Bsc format"
+    | _ => E.fail (E.InvalidFormat, "blockIdx requires Bsr or Bsc format")
 
   fun blocks (a : 'a t) : 'a T.t =
     case #repr a of
       RBsr {blocks, ...} => blocks
     | RBsc {blocks, ...} => blocks
-    | _ => E.fail E.InvalidFormat "blocks requires Bsr or Bsc format"
+    | _ => E.fail (E.InvalidFormat, "blocks requires Bsr or Bsc format")
 
   fun blockShape (a : 'a t) : (int * int) option =
     case #repr a of
@@ -421,12 +311,12 @@ struct
   fun diaOffsets (a : 'a t) : int vector =
     case #repr a of
       RDia {offsets, ...} => offsets
-    | _ => E.fail E.InvalidFormat "diaOffsets requires Dia format"
+    | _ => E.fail (E.InvalidFormat, "diaOffsets requires Dia format")
 
   fun diaData (a : 'a t) : 'a T.t =
     case #repr a of
       RDia {diags, ...} => diags
-    | _ => E.fail E.InvalidFormat "diaData requires Dia format"
+    | _ => E.fail (E.InvalidFormat, "diaData requires Dia format")
 
   fun rawStorage (a : 'a t) : 'a S.storage =
     case #repr a of
@@ -447,7 +337,7 @@ struct
 
   fun empty (dt : 'a D.dtype) (nrows : int, ncols : int) : 'a t =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
     in
       {
         dtype = dt,
@@ -462,7 +352,7 @@ struct
       }
     end
 
-  fun fromCooWithLimits (lim : E.limits) (dt : 'a D.dtype)
+  fun fromCooWithLimits (lim : L.t) (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} : 'a t =
     let
       val () = S.validateShape lim (nrows, ncols)
@@ -470,7 +360,7 @@ struct
       val () = S.validateNnz lim n
       val () =
         if Vector.length colIdx <> n orelse Vector.length values <> n then
-          E.fail E.DimensionMismatch "fromCoo: rowIdx, colIdx, and values must have equal length"
+          E.fail (E.DimensionMismatch, "fromCoo: rowIdx, colIdx, and values must have equal length")
         else ()
       fun check (i, canon, prevR, prevC) =
         if i >= n then canon
@@ -480,9 +370,9 @@ struct
             val c = Vector.sub (colIdx, i)
           in
             if r < 0 orelse r >= nrows orelse c < 0 orelse c >= ncols then
-              E.fail E.IndexOutOfBounds
+              E.fail (E.IndexOutOfBounds,
                 ("fromCoo index (" ^ Int.toString r ^ ", " ^ Int.toString c
-                 ^ ") out of bounds for (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")")
+                 ^ ") out of bounds for (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")"))
             else
               let
                 val ordered =
@@ -506,9 +396,9 @@ struct
       }
     end
 
-  fun fromCoo dt spec = fromCooWithLimits E.defaultLimits dt spec
+  fun fromCoo dt spec = fromCooWithLimits L.default dt spec
 
-  fun cooArraysToCsr (lim : E.limits) (dt : 'a D.dtype) (nrows : int, ncols : int)
+  fun cooArraysToCsr (lim : L.t) (dt : 'a D.dtype) (nrows : int, ncols : int)
       (rVec : int vector, cVec : int vector, st : 'a S.storage, sumDups : bool) : 'a t =
     let
       val n = Vector.length rVec
@@ -538,9 +428,9 @@ struct
                 val c = Vector.sub (cVec, i)
                 val () =
                   if r < 0 orelse r >= nrows orelse c < 0 orelse c >= ncols then
-                    E.fail E.IndexOutOfBounds
+                    E.fail (E.IndexOutOfBounds,
                       ("sparse index (" ^ Int.toString r ^ ", " ^ Int.toString c
-                       ^ ") out of bounds for (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")")
+                       ^ ") out of bounds for (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")"))
                   else ()
               in
                 Array.update (counts, r, Array.sub (counts, r) + 1);
@@ -776,7 +666,7 @@ struct
         end
     end
 
-  fun fromTripletsWithLimits (lim : E.limits) (dt : 'a D.dtype)
+  fun fromTripletsWithLimits (lim : L.t) (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, entries : (int * int * 'a) list} : 'a t =
     let
       val n = List.length entries
@@ -797,9 +687,9 @@ struct
       cooArraysToCsr lim dt (nrows, ncols) (Array.vector rArr, Array.vector cArr, st, true)
     end
 
-  fun fromTriplets dt spec = fromTripletsWithLimits E.defaultLimits dt spec
+  fun fromTriplets dt spec = fromTripletsWithLimits L.default dt spec
 
-  fun fromCsrWithLimits (lim : E.limits) (dt : 'a D.dtype)
+  fun fromCsrWithLimits (lim : L.t) (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} : 'a t =
     let
       val () = S.validateShape lim (nrows, ncols)
@@ -818,12 +708,12 @@ struct
       }
     end
 
-  fun fromCsr dt spec = fromCsrWithLimits E.defaultLimits dt spec
+  fun fromCsr dt spec = fromCsrWithLimits L.default dt spec
 
   fun fromCsrReal {rows = nrows : int, cols = ncols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} : f64 =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
-      val canon = validateCompressed E.defaultLimits (nrows, ncols, rowPtr, colIdx, RealVector.length values, "CSR")
+      val () = S.validateShape L.default (nrows, ncols)
+      val canon = validateCompressed L.default (nrows, ncols, rowPtr, colIdx, RealVector.length values, "CSR")
     in
       {
         dtype = D.f64,
@@ -838,7 +728,7 @@ struct
       }
     end
 
-  fun fromCscWithLimits (lim : E.limits) (dt : 'a D.dtype)
+  fun fromCscWithLimits (lim : L.t) (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} : 'a t =
     let
       val () = S.validateShape lim (nrows, ncols)
@@ -857,12 +747,12 @@ struct
       }
     end
 
-  fun fromCsc dt spec = fromCscWithLimits E.defaultLimits dt spec
+  fun fromCsc dt spec = fromCscWithLimits L.default dt spec
 
   fun fromCscReal {rows = nrows : int, cols = ncols : int, colPtr : int vector, rowIdx : int vector, values : RealVector.vector} : f64 =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
-      val canon = validateCompressed E.defaultLimits (ncols, nrows, colPtr, rowIdx, RealVector.length values, "CSC")
+      val () = S.validateShape L.default (nrows, ncols)
+      val canon = validateCompressed L.default (ncols, nrows, colPtr, rowIdx, RealVector.length values, "CSC")
     in
       {
         dtype = D.f64,
@@ -877,7 +767,7 @@ struct
       }
     end
 
-  fun validateBlockArgs (lim : E.limits) (dt : 'a D.dtype)
+  fun validateBlockArgs (lim : L.t) (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, blockShape = (br, bc),
        blockPtr : int vector, blockIdx : int vector, blocks : 'a T.t, isBsr : bool} : bool =
     let
@@ -886,9 +776,9 @@ struct
       val () = S.checkSameDtype (dt, T.dtype blocks)
       val () =
         if nrows mod br <> 0 orelse ncols mod bc <> 0 then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("blockShape (" ^ Int.toString br ^ ", " ^ Int.toString bc
-             ^ ") must divide matrix shape (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")")
+             ^ ") must divide matrix shape (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")"))
         else ()
       val mb = nrows div br
       val nb = ncols div bc
@@ -896,22 +786,22 @@ struct
       val nblocks = Vector.length blockIdx
       val () =
         if T.rank blocks <> 3 then
-          E.fail E.InvalidFormat "blocks tensor must have rank 3 [nblocks, br, bc]"
+          E.fail (E.InvalidFormat, "blocks tensor must have rank 3 [nblocks, br, bc]")
         else ()
       val () =
         case T.shape blocks of
           [nb2, br2, bc2] =>
             if nb2 <> nblocks orelse br2 <> br orelse bc2 <> bc then
-              E.fail E.InvalidFormat "blocks tensor shape does not match [nblocks, br, bc]"
+              E.fail (E.InvalidFormat, "blocks tensor shape does not match [nblocks, br, bc]")
             else ()
-        | _ => E.fail E.InvalidFormat "blocks tensor shape mismatch"
+        | _ => E.fail (E.InvalidFormat, "blocks tensor shape mismatch")
       val totalNnzInf = IntInf.* (IntInf.fromInt nblocks, IntInf.* (IntInf.fromInt br, IntInf.fromInt bc))
       val _ = S.validateNnzInf lim totalNnzInf
     in
       validateCompressed lim (major, minor, blockPtr, blockIdx, nblocks, if isBsr then "BSR" else "BSC")
     end
 
-  fun fromBsrWithLimits (lim : E.limits) (dt : 'a D.dtype)
+  fun fromBsrWithLimits (lim : L.t) (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, blockShape = (br, bc),
        blockPtr : int vector, blockIdx : int vector, blocks : 'a T.t} : 'a t =
     let
@@ -931,13 +821,13 @@ struct
       }
     end
 
-  fun fromBsr dt spec = fromBsrWithLimits E.defaultLimits dt spec
+  fun fromBsr dt spec = fromBsrWithLimits L.default dt spec
 
   fun fromBsc (dt : 'a D.dtype)
       {rows = nrows : int, cols = ncols : int, blockShape = (br, bc),
        blockPtr : int vector, blockIdx : int vector, blocks : 'a T.t} : 'a t =
     let
-      val canon = validateBlockArgs E.defaultLimits dt {
+      val canon = validateBlockArgs L.default dt {
         rows = nrows, cols = ncols, blockShape = (br, bc),
         blockPtr = blockPtr, blockIdx = blockIdx, blocks = blocks, isBsr = false
       }
@@ -955,17 +845,17 @@ struct
 
   fun fromDia (dt : 'a D.dtype) {rows = nrows : int, cols = ncols : int, offsets : int vector, diags : 'a T.t} : 'a t =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
       val () = S.checkSameDtype (dt, T.dtype diags)
       val () =
         if T.rank diags <> 2 then
-          E.fail E.InvalidFormat "fromDia: diags tensor must have rank 2 [numDiags, L]"
+          E.fail (E.InvalidFormat, "fromDia: diags tensor must have rank 2 [numDiags, L]")
         else ()
       val nd = Vector.length offsets
       val (nd2, l) = case T.shape diags of [a, b] => (a, b) | _ => (0, 0)
       val () =
         if nd2 <> nd then
-          E.fail E.DimensionMismatch "fromDia: offsets length does not match diags rows"
+          E.fail (E.DimensionMismatch, "fromDia: offsets length does not match diags rows")
         else ()
       fun checkOffsets i =
         if i >= nd then ()
@@ -974,14 +864,14 @@ struct
             val k = Vector.sub (offsets, i)
             val () =
               if nrows > 0 andalso ncols > 0 andalso (k <= ~nrows orelse k >= ncols) then
-                E.fail E.IndexOutOfBounds ("fromDia: offset " ^ Int.toString k ^ " out of bounds")
+                E.fail (E.IndexOutOfBounds, ("fromDia: offset " ^ Int.toString k ^ " out of bounds"))
               else if (nrows = 0 orelse ncols = 0) andalso nd > 0 then
-                E.fail E.IndexOutOfBounds "fromDia: non-empty offsets for empty matrix"
+                E.fail (E.IndexOutOfBounds, "fromDia: non-empty offsets for empty matrix")
               else ()
             fun checkDup j =
               if j >= nd then ()
               else if Vector.sub (offsets, j) = k then
-                E.fail E.InvalidFormat ("fromDia: duplicate offset " ^ Int.toString k)
+                E.fail (E.InvalidFormat, ("fromDia: duplicate offset " ^ Int.toString k))
               else checkDup (j + 1)
           in
             checkDup (i + 1);
@@ -989,7 +879,7 @@ struct
           end
       val () = checkOffsets 0
       val nnzCount = computeDiaNnz (nrows, ncols, l, offsets)
-      val () = S.validateNnz E.defaultLimits nnzCount
+      val () = S.validateNnz L.default nnzCount
     in
       {
         dtype = dt,
@@ -1005,12 +895,12 @@ struct
 
   fun eye (dt : 'a D.dtype) (n : int) : 'a t =
     let
-      val () = S.validateDim E.defaultLimits "n" n
+      val () = S.validateDim L.default "n" n
       val ops = S.algOps dt
       val one = #one ops
       val () =
         if D.id dt <> D.Bool andalso not (Option.isSome (D.ringOps dt)) then
-          E.fail E.InvalidDtype ("eye: dtype " ^ D.name dt ^ " has no multiplicative identity")
+          E.fail (E.InvalidDtype, ("eye: dtype " ^ D.name dt ^ " has no multiplicative identity"))
         else ()
     in
       if n = 0 then empty dt (0, 0)
@@ -1036,11 +926,11 @@ struct
 
   fun diags (dt : 'a D.dtype) {shape = (nrows, ncols), offsets : int vector, diags : 'a T.t list} : 'a t =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
       val nd = Vector.length offsets
       val () =
         if nd <> List.length diags then
-          E.fail E.DimensionMismatch "diags: offsets length must match diags list length"
+          E.fail (E.DimensionMismatch, "diags: offsets length must match diags list length")
         else ()
       val l = diaMaxLen (nrows, ncols, offsets)
       val arr = S.mutZero dt (nd * l)
@@ -1050,7 +940,7 @@ struct
               val () = S.checkSameDtype (dt, T.dtype dTen)
               val () =
                 if T.rank dTen <> 1 then
-                  E.fail E.DimensionMismatch "diags: each diagonal tensor must be 1-D"
+                  E.fail (E.DimensionMismatch, "diags: each diagonal tensor must be 1-D")
                 else ()
               val k = Vector.sub (offsets, dIdx)
               val actualLen =
@@ -1059,9 +949,9 @@ struct
                 else Int.max (0, Int.min (nrows + k, ncols))
               val () =
                 if T.size dTen <> actualLen then
-                  E.fail E.DimensionMismatch
+                  E.fail (E.DimensionMismatch,
                     ("diags: diagonal at offset " ^ Int.toString k ^ " requires length "
-                     ^ Int.toString actualLen ^ ", got " ^ Int.toString (T.size dTen))
+                     ^ Int.toString actualLen ^ ", got " ^ Int.toString (T.size dTen)))
                 else ()
               val st = S.fromTensorFlat (T.contiguous dTen)
               val cStart = if k >= 0 then k else 0
@@ -1375,7 +1265,7 @@ struct
             }
           }
         end
-    | _ => E.fail E.InvalidFormat "internal csrToCscCanonical expects CSR"
+    | _ => E.fail (E.InvalidFormat, "internal csrToCscCanonical expects CSR")
 
   fun toCsr (a : 'a t) : 'a t =
     case #repr a of
@@ -1386,7 +1276,7 @@ struct
         in
           case #repr coo of
             RCoo {rowIdx, colIdx, values, ...} =>
-              cooArraysToCsr E.defaultLimits (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
+              cooArraysToCsr L.default (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
           | _ => a
         end
     | RCsc {canonical = true, colPtr, rowIdx, values, ...} =>
@@ -1412,7 +1302,7 @@ struct
         in
           case #repr coo of
             RCoo {rowIdx, colIdx, values, ...} =>
-              cooArraysToCsr E.defaultLimits (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
+              cooArraysToCsr L.default (#dtype a) (#nrows a, #ncols a) (rowIdx, colIdx, values, true)
           | _ => a
         end
 
@@ -1520,18 +1410,18 @@ struct
           val dt = #dtype a
           val nrows = #nrows a
           val ncols = #ncols a
-          val () = S.validateBlockSize E.defaultLimits (br, bc)
+          val () = S.validateBlockSize L.default (br, bc)
           val () =
             if nrows mod br <> 0 orelse ncols mod bc <> 0 then
-              E.fail E.DimensionMismatch
+              E.fail (E.DimensionMismatch,
                 ("toBsr: blockShape (" ^ Int.toString br ^ ", " ^ Int.toString bc
-                 ^ ") does not divide (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")")
+                 ^ ") does not divide (" ^ Int.toString nrows ^ ", " ^ Int.toString ncols ^ ")"))
             else ()
           val csr = toCsr a
           val (rp, ci, st) =
             case #repr csr of
               RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR expected"
+            | _ => E.fail (E.InvalidFormat, "internal CSR expected")
           val mb = nrows div br
           val nb = ncols div bc
           val bSize = br * bc
@@ -1568,7 +1458,7 @@ struct
           val () = countB (0, 0)
           val nblocks = Array.sub (bpArr, mb)
           val totalNnzInf = IntInf.* (IntInf.fromInt nblocks, IntInf.fromInt bSize)
-          val totalNnz = S.validateNnzInf E.defaultLimits totalNnzInf
+          val totalNnz = S.validateNnzInf L.default totalNnzInf
           val bIdxArr = Array.array (nblocks, 0)
           val blockSlot = Array.array (nb, ~1)
           val blockBuf = Array.array (totalNnz, D.zeroOf dt)
@@ -1680,7 +1570,7 @@ struct
           val (rp, ci, st) =
             case #repr csr of
               RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR expected"
+            | _ => E.fail (E.InvalidFormat, "internal CSR expected")
           val nnz = Vector.length ci
         in
           if nnz = 0 orelse nrows = 0 orelse ncols = 0 then
@@ -1717,7 +1607,7 @@ struct
               val nd = Vector.length offsets
               val l = diaMaxLen (nrows, ncols, offsets)
               val totalSlots = IntInf.* (IntInf.fromInt nd, IntInf.fromInt l)
-              val _ = S.validateNnzInf E.defaultLimits totalSlots
+              val _ = S.validateNnzInf L.default totalSlots
               val outArr = S.mutZero dt (nd * l)
               fun fillRow r =
                 if r >= nrows then ()
@@ -1783,10 +1673,10 @@ struct
       val () = S.validateFiniteTol tol
       val () =
         if T.rank t <> 2 then
-          E.fail E.DimensionMismatch ("fromTensor requires a rank-2 tensor, got rank " ^ Int.toString (T.rank t))
+          E.fail (E.DimensionMismatch, ("fromTensor requires a rank-2 tensor, got rank " ^ Int.toString (T.rank t)))
         else ()
       val (nrows, ncols) = case T.shape t of [r, c] => (r, c) | _ => (0, 0)
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
       val dt = T.dtype t
       val id = D.id dt
       val tc = T.contiguous t
@@ -1816,7 +1706,7 @@ struct
               end
           val () = countRows (0, 0)
           val nnz = Array.sub (rpArr, nrows)
-          val () = S.validateNnz E.defaultLimits nnz
+          val () = S.validateNnz L.default nnz
           val ciArr = Array.array (nnz, 0)
           val outArr = S.mutZero dt nnz
           fun fillRows (r, dst) =
@@ -1850,7 +1740,7 @@ struct
         end
     end
 
-  fun toTensorWithLimits (lim : E.limits) (a : 'a t) : 'a T.t =
+  fun toTensorWithLimits (lim : L.t) (a : 'a t) : 'a T.t =
     let
       val dt = #dtype a
       val nrows = #nrows a
@@ -1864,7 +1754,7 @@ struct
           val (rp, ci, st) =
             case #repr csr of
               RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR expected"
+            | _ => E.fail (E.InvalidFormat, "internal CSR expected")
         in
           case (D.id dt, st) of
             (D.F64, S.SReal64 rv) =>
@@ -1916,7 +1806,7 @@ struct
         end
     end
 
-  fun toTensor a = toTensorWithLimits E.defaultLimits a
+  fun toTensor a = toTensorWithLimits L.default a
 
   (* ---- Structural Inspection & Explicit Zeros ---- *)
 
@@ -2153,7 +2043,7 @@ struct
       val nrows = #nrows a
       val () =
         if r < 0 orelse r >= nrows then
-          E.fail E.IndexOutOfBounds ("rowEntries: row " ^ Int.toString r ^ " out of bounds")
+          E.fail (E.IndexOutOfBounds, ("rowEntries: row " ^ Int.toString r ^ " out of bounds"))
         else ()
       val dt = #dtype a
     in
@@ -2200,7 +2090,7 @@ struct
       val ncols = #ncols a
       val () =
         if c < 0 orelse c >= ncols then
-          E.fail E.IndexOutOfBounds ("colEntries: col " ^ Int.toString c ^ " out of bounds")
+          E.fail (E.IndexOutOfBounds, ("colEntries: col " ^ Int.toString c ^ " out of bounds"))
         else ()
       val dt = #dtype a
     in
@@ -2248,8 +2138,8 @@ struct
       val ncols = #ncols a
       val () =
         if r < 0 orelse r >= nrows orelse c < 0 orelse c >= ncols then
-          E.fail E.IndexOutOfBounds
-            ("sub (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ") out of bounds")
+          E.fail (E.IndexOutOfBounds,
+            ("sub (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ") out of bounds"))
         else ()
       val dt = #dtype a
       val ops = S.algOps dt
@@ -2327,7 +2217,7 @@ struct
           val (rp, ci, st) =
             case #repr csr of
               RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR expected"
+            | _ => E.fail (E.InvalidFormat, "internal CSR expected")
           val outArr = S.mutZero dt len
           val rStart = if k >= 0 then 0 else IntInf.toInt (IntInf.~ kInf)
           fun loop i =
@@ -2376,10 +2266,10 @@ struct
           val csc = toCsc csr
           val (rp, ci, stR) =
             case #repr csr of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR"
+            | _ => E.fail (E.InvalidFormat, "internal CSR")
           val (cp, ri, stC) =
             case #repr csc of RCsc {colPtr, rowIdx, values, ...} => (colPtr, rowIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSC"
+            | _ => E.fail (E.InvalidFormat, "internal CSC")
           val n = #nrows a
           val ops = S.algOps dt
           val subOp = #sub ops
@@ -2619,7 +2509,7 @@ struct
       val (rp, ci, st) =
         case #repr csr of
           RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val newRp = Array.array (outRows + 1, 0)
       fun countOut (i, acc) =
         if i >= outRows then Array.update (newRp, outRows, acc)
@@ -2628,7 +2518,7 @@ struct
             val r = Vector.sub (idxs, i)
             val () =
               if r < 0 orelse r >= nrows then
-                E.fail E.IndexOutOfBounds ("sliceRows: index " ^ Int.toString r ^ " out of bounds")
+                E.fail (E.IndexOutOfBounds, ("sliceRows: index " ^ Int.toString r ^ " out of bounds"))
               else ()
             val () = Array.update (newRp, i, acc)
             val len = Vector.sub (rp, r + 1) - Vector.sub (rp, r)
@@ -2637,7 +2527,7 @@ struct
           end
       val () = countOut (0, 0)
       val outNnz = Array.sub (newRp, outRows)
-      val () = S.validateNnz E.defaultLimits outNnz
+      val () = S.validateNnz L.default outNnz
       val newCi = Array.array (outNnz, 0)
       val outArr = S.mutZero dt outNnz
       fun fillOut (i, dst) =
@@ -2678,7 +2568,7 @@ struct
     let
       val () =
         if Vector.length p <> n then
-          E.fail E.DimensionMismatch (label ^ " length " ^ Int.toString (Vector.length p) ^ " <> " ^ Int.toString n)
+          E.fail (E.DimensionMismatch, (label ^ " length " ^ Int.toString (Vector.length p) ^ " <> " ^ Int.toString n))
         else ()
       val inv = Array.array (n, ~1)
       fun loop i =
@@ -2688,9 +2578,9 @@ struct
             val v = Vector.sub (p, i)
           in
             if v < 0 orelse v >= n then
-              E.fail E.IndexOutOfBounds (label ^ " index " ^ Int.toString v ^ " out of bounds")
+              E.fail (E.IndexOutOfBounds, (label ^ " index " ^ Int.toString v ^ " out of bounds"))
             else if Array.sub (inv, v) <> ~1 then
-              E.fail E.InvalidOption (label ^ " is not a valid permutation (duplicate " ^ Int.toString v ^ ")")
+              E.fail (E.InvalidOption, (label ^ " is not a valid permutation (duplicate " ^ Int.toString v ^ ")"))
             else
               (Array.update (inv, v, i); loop (i + 1))
           end
@@ -2720,7 +2610,7 @@ struct
             val (rp, ci, st) =
               case #repr csr of
                 RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-              | _ => E.fail E.InvalidFormat "internal CSR"
+              | _ => E.fail (E.InvalidFormat, "internal CSR")
             val nnz = Vector.length ci
             val pairs = Array.array (nnz, (0, 0))
             fun mapCol i =
@@ -2757,7 +2647,7 @@ struct
       val () = S.checkSameDtype (dt, T.dtype w)
       val () =
         if T.rank w <> 1 orelse T.size w <> #nrows a then
-          E.fail E.DimensionMismatch "scaleRows: weight tensor must be 1-D of length rows"
+          E.fail (E.DimensionMismatch, "scaleRows: weight tensor must be 1-D of length rows")
         else ()
       val () = S.checkFiniteTensor w
       val csr = toCsr a
@@ -2765,7 +2655,7 @@ struct
       val (rp, ci, st) =
         case #repr csr of
           RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val nnz = Vector.length ci
       val wC = T.contiguous w
       val newSt =
@@ -2832,7 +2722,7 @@ struct
       val () = S.checkSameDtype (dt, T.dtype w)
       val () =
         if T.rank w <> 1 orelse T.size w <> #ncols a then
-          E.fail E.DimensionMismatch "scaleCols: weight tensor must be 1-D of length cols"
+          E.fail (E.DimensionMismatch, "scaleCols: weight tensor must be 1-D of length cols")
         else ()
       val () = S.checkFiniteTensor w
       val csr = toCsr a
@@ -2840,7 +2730,7 @@ struct
       val (rp, ci, st) =
         case #repr csr of
           RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val nnz = Vector.length ci
       val wC = T.contiguous w
       val newSt =
@@ -2941,7 +2831,7 @@ struct
 
   fun hstack (ms : 'a t list) : 'a t =
     case ms of
-      [] => E.fail E.InvalidOption "hstack requires a non-empty list of matrices"
+      [] => E.fail (E.InvalidOption, "hstack requires a non-empty list of matrices")
     | m0 :: rest =>
         let
           val dt = #dtype m0
@@ -2951,19 +2841,19 @@ struct
               val () = S.checkSameDtype (dt, #dtype m)
               val () =
                 if #nrows m <> nrows then
-                  E.fail E.DimensionMismatch "hstack: all matrices must have identical row count"
+                  E.fail (E.DimensionMismatch, "hstack: all matrices must have identical row count")
                 else ()
             in
               toCsr m
             end) ms
           val totalColsInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (#ncols m))) (IntInf.fromInt 0) csrs
           val () =
-            if IntInf.> (totalColsInf, IntInf.fromInt (#maxDim E.defaultLimits)) orelse IntInf.> (totalColsInf, S.maxIntInf) then
-              E.fail E.LimitExceeded "hstack total columns exceed maxDim"
+            if IntInf.> (totalColsInf, IntInf.fromInt (#maxDim L.default)) orelse IntInf.> (totalColsInf, S.maxIntInf) then
+              E.fail (E.LimitExceeded, "hstack total columns exceed maxDim")
             else ()
           val totalCols = IntInf.toInt totalColsInf
           val totalNnzInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (nnz m))) (IntInf.fromInt 0) csrs
-          val totalNnz = S.validateNnzInf E.defaultLimits totalNnzInf
+          val totalNnz = S.validateNnzInf L.default totalNnzInf
           val newRp = Array.array (nrows + 1, 0)
           val newCi = Array.array (totalNnz, 0)
           val outArr = S.mutZero dt totalNnz
@@ -3009,7 +2899,7 @@ struct
 
   fun vstack (ms : 'a t list) : 'a t =
     case ms of
-      [] => E.fail E.InvalidOption "vstack requires a non-empty list of matrices"
+      [] => E.fail (E.InvalidOption, "vstack requires a non-empty list of matrices")
     | m0 :: _ =>
         let
           val dt = #dtype m0
@@ -3019,19 +2909,19 @@ struct
               val () = S.checkSameDtype (dt, #dtype m)
               val () =
                 if #ncols m <> ncols then
-                  E.fail E.DimensionMismatch "vstack: all matrices must have identical column count"
+                  E.fail (E.DimensionMismatch, "vstack: all matrices must have identical column count")
                 else ()
             in
               toCsr m
             end) ms
           val totalRowsInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (#nrows m))) (IntInf.fromInt 0) csrs
           val () =
-            if IntInf.> (totalRowsInf, IntInf.fromInt (#maxDim E.defaultLimits)) orelse IntInf.> (totalRowsInf, S.maxIntInf) then
-              E.fail E.LimitExceeded "vstack total rows exceed maxDim"
+            if IntInf.> (totalRowsInf, IntInf.fromInt (#maxDim L.default)) orelse IntInf.> (totalRowsInf, S.maxIntInf) then
+              E.fail (E.LimitExceeded, "vstack total rows exceed maxDim")
             else ()
           val totalRows = IntInf.toInt totalRowsInf
           val totalNnzInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (nnz m))) (IntInf.fromInt 0) csrs
-          val totalNnz = S.validateNnzInf E.defaultLimits totalNnzInf
+          val totalNnz = S.validateNnzInf L.default totalNnzInf
           val newRp = Array.array (totalRows + 1, 0)
           fun buildRp ([] : 'a t list, _ : int, nnzOff : int, ciAcc : int vector list, stAcc : 'a S.storage list) : int vector * 'a S.storage =
                 (Array.update (newRp, totalRows, nnzOff);
@@ -3066,7 +2956,7 @@ struct
 
   fun blockDiag (ms : 'a t list) : 'a t =
     case ms of
-      [] => E.fail E.InvalidOption "blockDiag requires a non-empty list of matrices"
+      [] => E.fail (E.InvalidOption, "blockDiag requires a non-empty list of matrices")
     | m0 :: _ =>
         let
           val dt = #dtype m0
@@ -3074,13 +2964,13 @@ struct
           val totalRowsInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (#nrows m))) (IntInf.fromInt 0) csrs
           val totalColsInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (#ncols m))) (IntInf.fromInt 0) csrs
           val () =
-            if IntInf.> (totalRowsInf, IntInf.fromInt (#maxDim E.defaultLimits)) orelse IntInf.> (totalColsInf, IntInf.fromInt (#maxDim E.defaultLimits)) then
-              E.fail E.LimitExceeded "blockDiag dimensions exceed maxDim"
+            if IntInf.> (totalRowsInf, IntInf.fromInt (#maxDim L.default)) orelse IntInf.> (totalColsInf, IntInf.fromInt (#maxDim L.default)) then
+              E.fail (E.LimitExceeded, "blockDiag dimensions exceed maxDim")
             else ()
           val totalRows = IntInf.toInt totalRowsInf
           val totalCols = IntInf.toInt totalColsInf
           val totalNnzInf = List.foldl (fn (m, acc) => IntInf.+ (acc, IntInf.fromInt (nnz m))) (IntInf.fromInt 0) csrs
-          val totalNnz = S.validateNnzInf E.defaultLimits totalNnzInf
+          val totalNnz = S.validateNnzInf L.default totalNnzInf
           val newRp = Array.array (totalRows + 1, 0)
           val newCi = Array.array (totalNnz, 0)
           fun fill ([] : 'a t list, _ : int, _ : int, nnzOff : int, stAcc : 'a S.storage list) : 'a S.storage =
@@ -3122,12 +3012,12 @@ struct
   fun bmat (grid : 'a t option list list) : 'a t =
     let
       val nBlockRows = List.length grid
-      val () = if nBlockRows = 0 then E.fail E.InvalidOption "bmat requires a non-empty grid" else ()
+      val () = if nBlockRows = 0 then E.fail (E.InvalidOption, "bmat requires a non-empty grid") else ()
       val nBlockCols = List.length (hd grid)
-      val () = if nBlockCols = 0 then E.fail E.InvalidOption "bmat requires non-empty grid rows" else ()
+      val () = if nBlockCols = 0 then E.fail (E.InvalidOption, "bmat requires non-empty grid rows") else ()
       val () =
         if List.exists (fn row => List.length row <> nBlockCols) grid then
-          E.fail E.DimensionMismatch "bmat grid rows must have equal length"
+          E.fail (E.DimensionMismatch, "bmat grid rows must have equal length")
         else ()
       val rowHeights = Array.array (nBlockRows, ~1)
       val colWidths = Array.array (nBlockCols, ~1)
@@ -3147,11 +3037,11 @@ struct
                       val wc = Array.sub (colWidths, ci)
                       val () =
                         if hr = ~1 then Array.update (rowHeights, ri, #nrows m)
-                        else if hr <> #nrows m then E.fail E.DimensionMismatch "bmat row height mismatch"
+                        else if hr <> #nrows m then E.fail (E.DimensionMismatch, "bmat row height mismatch")
                         else ()
                       val () =
                         if wc = ~1 then Array.update (colWidths, ci, #ncols m)
-                        else if wc <> #ncols m then E.fail E.DimensionMismatch "bmat column width mismatch"
+                        else if wc <> #ncols m then E.fail (E.DimensionMismatch, "bmat column width mismatch")
                         else ()
                     in
                       checkRow (ci + 1, remCols)
@@ -3164,13 +3054,13 @@ struct
       val dt =
         case !dtOpt of
           SOME d => d
-        | NONE => E.fail E.InvalidOption "bmat grid must contain at least one SOME block"
+        | NONE => E.fail (E.InvalidOption, "bmat grid must contain at least one SOME block")
       fun checkResolved (arr, n, label) =
         let
           fun loop i =
             if i >= n then ()
             else if Array.sub (arr, i) < 0 then
-              E.fail E.DimensionMismatch ("bmat " ^ label ^ " " ^ Int.toString i ^ " is completely NONE")
+              E.fail (E.DimensionMismatch, ("bmat " ^ label ^ " " ^ Int.toString i ^ " is completely NONE"))
             else loop (i + 1)
         in
           loop 0
@@ -3225,7 +3115,7 @@ struct
       val dt = #dtype a
       val () =
         if not (Option.isSome (D.ringOps dt)) then
-          E.fail E.InvalidDtype ("neg: dtype " ^ D.name dt ^ " has no additive inverse")
+          E.fail (E.InvalidDtype, ("neg: dtype " ^ D.name dt ^ " has no additive inverse"))
         else ()
       val newRepr =
         case #repr a of
@@ -3251,9 +3141,9 @@ struct
       val () = S.checkSameDtype (dt, #dtype b)
       val () =
         if #nrows a <> #nrows b orelse #ncols a <> #ncols b then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("axpby shape mismatch: (" ^ Int.toString (#nrows a) ^ ", " ^ Int.toString (#ncols a)
-             ^ ") vs (" ^ Int.toString (#nrows b) ^ ", " ^ Int.toString (#ncols b) ^ ")")
+             ^ ") vs (" ^ Int.toString (#nrows b) ^ ", " ^ Int.toString (#ncols b) ^ ")"))
         else ()
       val nrows = #nrows a
       val ncols = #ncols a
@@ -3261,10 +3151,10 @@ struct
       val bC = toCsr b
       val (rpA, ciA, stA) =
         case #repr aC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val (rpB, ciB, stB) =
         case #repr bC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val outRp = Array.array (nrows + 1, 0)
       fun countRow (r, outPos) =
         if r >= nrows then Array.update (outRp, nrows, outPos)
@@ -3292,7 +3182,7 @@ struct
           end
       val () = countRow (0, 0)
       val outNnz = Array.sub (outRp, nrows)
-      val () = S.validateNnz E.defaultLimits outNnz
+      val () = S.validateNnz L.default outNnz
       val outCi = Array.array (outNnz, 0)
       val outSt =
         case (D.id dt, stA, stB) of
@@ -3502,7 +3392,7 @@ struct
       val dt = #dtype a
       val () =
         if not (Option.isSome (D.ringOps dt)) then
-          E.fail E.InvalidDtype ("subMat: dtype " ^ D.name dt ^ " has no additive inverse")
+          E.fail (E.InvalidDtype, ("subMat: dtype " ^ D.name dt ^ " has no additive inverse"))
         else ()
       val ops = S.algOps dt
     in
@@ -3515,7 +3405,7 @@ struct
       val () = S.checkSameDtype (dt, #dtype b)
       val () =
         if #nrows a <> #nrows b orelse #ncols a <> #ncols b then
-          E.fail E.DimensionMismatch "hadamard: matrix shapes must match"
+          E.fail (E.DimensionMismatch, "hadamard: matrix shapes must match")
         else ()
       val nrows = #nrows a
       val ncols = #ncols a
@@ -3523,10 +3413,10 @@ struct
       val bC = toCsr b
       val (rpA, ciA, stA) =
         case #repr aC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val (rpB, ciB, stB) =
         case #repr bC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-        | _ => E.fail E.InvalidFormat "internal CSR"
+        | _ => E.fail (E.InvalidFormat, "internal CSR")
       val outRp = Array.array (nrows + 1, 0)
       val pairs = ref ([] : (int * int * int) list)
       fun scan (r, outPos) =
@@ -3644,15 +3534,15 @@ struct
       loopR (0, IntInf.fromInt 0)
     end
 
-  fun matMulWithLimits (lim : E.limits) (a : 'a t, b : 'a t) : 'a t =
+  fun matMulWithLimits (lim : L.t) (a : 'a t, b : 'a t) : 'a t =
     let
       val dt = #dtype a
       val () = S.checkSameDtype (dt, #dtype b)
       val () =
         if #ncols a <> #nrows b then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("matMul dimension mismatch: (" ^ Int.toString (#nrows a) ^ ", " ^ Int.toString (#ncols a)
-             ^ ") * (" ^ Int.toString (#nrows b) ^ ", " ^ Int.toString (#ncols b) ^ ")")
+             ^ ") * (" ^ Int.toString (#nrows b) ^ ", " ^ Int.toString (#ncols b) ^ ")"))
         else ()
       val nrows = #nrows a
       val inner = #ncols a
@@ -3667,21 +3557,21 @@ struct
         let
           val (rpA, ciA, stA) =
             case #repr aC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR"
+            | _ => E.fail (E.InvalidFormat, "internal CSR")
           val (rpB, ciB, stB) =
             case #repr bC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR"
+            | _ => E.fail (E.InvalidFormat, "internal CSR")
           val bk = B.currentBackend ()
           val hookRes =
-            case (D.id dt, #spgemmF64 bk, stA, stB) of
-              (D.F64, SOME hook, S.SReal64 rvA, S.SReal64 rvB) =>
+            case (D.id dt, stA, stB) of
+              (D.F64, S.SReal64 rvA, S.SReal64 rvB) =>
                 if Vector.length ciA >= #minNnz bk andalso Vector.length ciB >= #minNnz bk then
                   let
                     val flops = IntInf.* (IntInf.fromInt 2, estimateSpgemmFlops (rpA, ciA, rpB))
                   in
                     if IntInf.>= (flops, #minFlops bk) then
-                      hook ({nrows = nrows, ncols = inner, rowPtr = rpA, colIdx = ciA, values = rvA},
-                            {nrows = inner, ncols = ncols, rowPtr = rpB, colIdx = ciB, values = rvB})
+                      #spgemmF64 bk ({nrows = nrows, ncols = inner, rowPtr = rpA, colIdx = ciA, values = rvA},
+                                     {nrows = inner, ncols = ncols, rowPtr = rpB, colIdx = ciB, values = rvB})
                     else NONE
                   end
                 else NONE
@@ -3735,9 +3625,9 @@ struct
                       val nextAcc = IntInf.+ (accInf, IntInf.fromInt rowLen)
                       val () =
                         if IntInf.> (nextAcc, maxNnzInf) orelse IntInf.> (nextAcc, S.maxIntInf) then
-                          E.fail E.LimitExceeded
+                          E.fail (E.LimitExceeded,
                             ("SpGEMM nnz " ^ IntInf.toString nextAcc
-                             ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+                             ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
                         else ()
                       val () = Array.update (outRp, i, IntInf.toInt accInf)
                     in
@@ -3953,7 +3843,7 @@ struct
         end
     end
 
-  fun matMul (a : 'a t, b : 'a t) : 'a t = matMulWithLimits E.defaultLimits (a, b)
+  fun matMul (a : 'a t, b : 'a t) : 'a t = matMulWithLimits L.default (a, b)
 
   (* ---- Kronecker Product & Kronecker Sum ---- *)
 
@@ -3967,28 +3857,28 @@ struct
       val nb = #ncols b
       val outRowsInf = IntInf.* (IntInf.fromInt ma, IntInf.fromInt mb)
       val outColsInf = IntInf.* (IntInf.fromInt na, IntInf.fromInt nb)
-      val maxDimInf = IntInf.fromInt (#maxDim E.defaultLimits)
+      val maxDimInf = IntInf.fromInt (#maxDim L.default)
       val () =
         if IntInf.> (outRowsInf, maxDimInf) orelse IntInf.> (outColsInf, maxDimInf)
            orelse IntInf.> (outRowsInf, S.maxIntInf) orelse IntInf.> (outColsInf, S.maxIntInf) then
-          E.fail E.LimitExceeded "kron output dimensions exceed maxDim"
+          E.fail (E.LimitExceeded, "kron output dimensions exceed maxDim")
         else ()
       val outRows = IntInf.toInt outRowsInf
       val outCols = IntInf.toInt outColsInf
       val aC = toCsr a
       val bC = toCsr b
       val nnzInf = IntInf.* (IntInf.fromInt (nnz aC), IntInf.fromInt (nnz bC))
-      val outNnz = S.validateNnzInf E.defaultLimits nnzInf
+      val outNnz = S.validateNnzInf L.default nnzInf
     in
       if outNnz = 0 then empty dt (outRows, outCols)
       else
         let
           val (rpA, ciA, stA) =
             case #repr aC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR"
+            | _ => E.fail (E.InvalidFormat, "internal CSR")
           val (rpB, ciB, stB) =
             case #repr bC of RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-            | _ => E.fail E.InvalidFormat "internal CSR"
+            | _ => E.fail (E.InvalidFormat, "internal CSR")
           val outRp = Array.array (outRows + 1, 0)
           val outCi = Array.array (outNnz, 0)
           fun buildIdx (ra, rb, outPos) =
@@ -4145,7 +4035,7 @@ struct
       val () = S.checkSameDtype (dt, #dtype b)
       val () =
         if #nrows a <> #ncols a orelse #nrows b <> #ncols b then
-          E.fail E.NotSquare "kronsum requires two square matrices"
+          E.fail (E.NotSquare, "kronsum requires two square matrices")
         else ()
     in
       add (kron (a, eye dt (#nrows b)), kron (eye dt (#nrows a), b))
@@ -4159,29 +4049,28 @@ struct
       val ncols = #ncols a
       val () =
         if RealVector.length x <> ncols then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("matVecReal: vector length " ^ Int.toString (RealVector.length x)
-             ^ " <> cols " ^ Int.toString ncols)
+             ^ " <> cols " ^ Int.toString ncols))
         else ()
       val bk = B.currentBackend ()
       val hookRes =
-        case (#spmvF64 bk, #repr a) of
-          (SOME hook, RCsr {rowPtr, colIdx, values = S.SReal64 rv, ...}) =>
+        case #repr a of
+          RCsr {rowPtr, colIdx, values = S.SReal64 rv, ...} =>
             if Vector.length colIdx >= #minNnz bk then
-              hook ({nrows = nrows, ncols = ncols, rowPtr = rowPtr, colIdx = colIdx, values = rv}, x)
+              #spmvF64 bk ({nrows = nrows, ncols = ncols, rowPtr = rowPtr, colIdx = colIdx, values = rv}, x)
             else NONE
-        | (SOME hook, _) =>
-            if nnz a >= #minNnz bk then
+        | _ =>
+            if #name bk <> "pure-sml" andalso nnz a >= #minNnz bk then
               let
                 val c = toCsr a
               in
                 case #repr c of
                   RCsr {rowPtr, colIdx, values = S.SReal64 rv, ...} =>
-                    hook ({nrows = nrows, ncols = ncols, rowPtr = rowPtr, colIdx = colIdx, values = rv}, x)
+                    #spmvF64 bk ({nrows = nrows, ncols = ncols, rowPtr = rowPtr, colIdx = colIdx, values = rv}, x)
                 | _ => NONE
               end
             else NONE
-        | (NONE, _) => NONE
     in
       case hookRes of
         SOME y => y
@@ -4376,8 +4265,8 @@ struct
       val () = S.checkSameDtype (dt, T.dtype x)
       val () =
         if T.rank x <> 1 orelse T.size x <> #ncols a then
-          E.fail E.DimensionMismatch
-            ("matVec: expected 1-D tensor of length " ^ Int.toString (#ncols a))
+          E.fail (E.DimensionMismatch,
+            ("matVec: expected 1-D tensor of length " ^ Int.toString (#ncols a)))
         else ()
       val nrows = #nrows a
     in
@@ -4414,7 +4303,7 @@ struct
               val (rp, ci, rv) =
                 case #repr csr of
                   RCsr {rowPtr, colIdx, values = S.SC128 rv, ...} => (rowPtr, colIdx, rv)
-                | _ => E.fail E.InvalidDtype "expected C128"
+                | _ => E.fail (E.InvalidDtype, "expected C128")
               val xVec = T.toVector (DT.unpackExn D.c128 (DT.pack (T.contiguous x)))
               val yArr = Array.array (nrows, {re = 0.0, im = 0.0})
               fun loopR r =
@@ -4449,7 +4338,7 @@ struct
               val (rp, ci, st) =
                 case #repr csr of
                   RCsr {rowPtr, colIdx, values, ...} => (rowPtr, colIdx, values)
-                | _ => E.fail E.InvalidFormat "internal CSR"
+                | _ => E.fail (E.InvalidFormat, "internal CSR")
               val ops = S.algOps dt
               val addOp = #add ops
               val mulOp = #mul ops
@@ -4487,18 +4376,15 @@ struct
     let
       val bk = B.currentBackend ()
       val hookRes =
-        case #spmmF64 bk of
-          SOME hook =>
-            if Vector.length ci >= #minNnz bk then
-              let
-                val flops = IntInf.* (IntInf.fromInt 2, IntInf.* (IntInf.fromInt (Vector.length ci), IntInf.fromInt kCols))
-              in
-                if IntInf.>= (flops, #minFlops bk) then
-                  hook ({nrows = nrows, ncols = ncols, rowPtr = rp, colIdx = ci, values = rv}, x)
-                else NONE
-              end
+        if Vector.length ci >= #minNnz bk then
+          let
+            val flops = IntInf.* (IntInf.fromInt 2, IntInf.* (IntInf.fromInt (Vector.length ci), IntInf.fromInt kCols))
+          in
+            if IntInf.>= (flops, #minFlops bk) then
+              #spmmF64 bk ({nrows = nrows, ncols = ncols, rowPtr = rp, colIdx = ci, values = rv}, x)
             else NONE
-        | NONE => NONE
+          end
+        else NONE
     in
       case hookRes of
         SOME y => y
@@ -4582,13 +4468,13 @@ struct
       val () = S.checkSameDtype (dt, T.dtype x)
       val () =
         if T.rank x <> 2 then
-          E.fail E.DimensionMismatch ("matMulDense: x must be rank-2, got rank " ^ Int.toString (T.rank x))
+          E.fail (E.DimensionMismatch, ("matMulDense: x must be rank-2, got rank " ^ Int.toString (T.rank x)))
         else ()
       val (xRows, kCols) = case T.shape x of [r, k] => (r, k) | _ => (0, 0)
       val () =
         if xRows <> #ncols a then
-          E.fail E.DimensionMismatch
-            ("matMulDense: x rows " ^ Int.toString xRows ^ " <> cols " ^ Int.toString (#ncols a))
+          E.fail (E.DimensionMismatch,
+            ("matMulDense: x rows " ^ Int.toString xRows ^ " <> cols " ^ Int.toString (#ncols a)))
         else ()
       val nrows = #nrows a
     in

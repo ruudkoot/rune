@@ -31,6 +31,7 @@ indexing, discrete global grid systems, and wire codecs.
 | [`GEO_VALID`](sig/GEO_VALID.md) | OGC validity checking with witness diagnostics, geometry repair, polyline/polygon simplification, and segmentization for `lib/gis`. |
 | [`GIS_ERROR`](sig/GIS_ERROR.md) | Structured error codes and exceptions for `lib/gis`. |
 | [`GIS_LIMITS`](sig/GIS_LIMITS.md) | Resource limits and adversarial DoS bounds for `lib/gis`. |
+| [`GIS_REPL`](sig/GIS_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`GeoGeom.geom`](sig/GEO_GEOM.md#type-geom), [`Crs.t`](sig/CRS.md#type-t), [`Proj.t`](sig/PROJ.md#type-t), [`Proj.shift_grid`](sig/PROJ.md#type-shift_grid), [`GeoPrepared.t`](sig/GEO_PREPARED.md#type-t), [`S2Cell.t`](sig/S2_CELL.md#type-t), [`H3.t`](sig/H3.md#type-t), `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`. |
 | [`H3`](sig/H3.md) | Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15, 122 base cells, 12 pentagons, grid traversal, compaction, polyfill, directed edges, and vertices) for `lib/gis`. |
 | [`POLYLINE`](sig/POLYLINE.md) | Google Encoded Polyline (precision 5) and Valhalla/OSRM Polyline6 (precision 6) coordinate sequence codec for `lib/gis`. |
 | [`PROJ`](sig/PROJ.md) | Composable PROJ transformation pipelines, 3/7/14-parameter Helmert and Molodensky datum shifts, NTv2 shift-grid evaluation, 40 map projections, and Tissot distortion metrics for `lib/gis`. |

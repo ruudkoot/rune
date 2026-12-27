@@ -1,10 +1,10 @@
 (* Transformer encoder/decoder layers and multi-layer stacks with Pre/Post-Norm,
    LayerNorm/RMSNorm, GQA/MQA, RoPE/ALiBi, SwiGLU/GeGLU FFN, and KV-cache.
 
-   External equivalents: PyTorch torch.nn.TransformerEncoderLayer /
-   TransformerDecoderLayer, HuggingFace Llama/Qwen/GPT decoder stacks.
+   Equivalents: PyTorch `torch.nn.TransformerEncoderLayer` /
+   `TransformerDecoderLayer`, HuggingFace Llama/Qwen/GPT decoder stacks.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_TRANSFORMER =
 sig
   (* Normalization kind used at attention and FFN residual boundaries. *)

@@ -17,7 +17,6 @@ RESAMPLE	signature			required	declared	lib/stats/resample_sig.sml
 STATE_SPACE	signature			required	declared	lib/stats/state_space_sig.sml
 STATS_DATASET	signature			required	declared	lib/stats/stats_dataset_sig.sml
 STATS_DIST	signature			required	declared	lib/stats/stats_dist_sig.sml
-STATS_ERROR	signature			required	declared	lib/stats/stats_error_sig.sml
 STATS_FORMULA	signature			required	declared	lib/stats/stats_formula_sig.sml
 STATS_PRETTY	signature			required	declared	lib/stats/stats_pretty_sig.sml
 STATS_REPL	signature			required	declared	lib/stats/stats_repl_sig.sml
@@ -41,7 +40,6 @@ Resample	structure	RESAMPLE		required	claimed	lib/stats/resample.sml
 StateSpace	structure	STATE_SPACE		required	claimed	lib/stats/state_space.sml
 StatsDataset	structure	STATS_DATASET		required	claimed	lib/stats/stats_dataset.sml
 StatsDist	structure	STATS_DIST		required	claimed	lib/stats/stats_dist.sml
-StatsError	structure	STATS_ERROR		required	claimed	lib/stats/stats_error.sml
 StatsFormula	structure	STATS_FORMULA		required	claimed	lib/stats/stats_formula.sml
 StatsPretty	structure	STATS_PRETTY		required	claimed	lib/stats/stats_pretty.sml
 StatsRepl	structure	STATS_REPL		required	claimed	lib/stats/stats_repl.sml

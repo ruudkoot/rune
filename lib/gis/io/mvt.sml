@@ -125,7 +125,7 @@ struct
   fun decodeValue (lim : L.limits, cur : PW.cursor) : prop_value =
     let
       fun loop (c, vOpt) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case vOpt of
                SOME v => v
@@ -391,7 +391,7 @@ struct
         | decodeGeomType 3 = PolygonGeom
         | decodeGeomType t = failFmt ("unknown MVT GeomType: " ^ Int.toString t)
       fun loop (c, idOpt, tagIdxs, gt, geomInts) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             {id = idOpt,
              tags = decodeTags (tagIdxs, []),
@@ -431,7 +431,7 @@ struct
     let
       val maxFeats = Int.max (#maxParts lim, 65536)
       fun collect (c, verOpt, nameOpt, featCursRev, keysRev, valsRev, extOpt) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => (verOpt, nameOpt, List.rev featCursRev, List.rev keysRev, List.rev valsRev, extOpt)
         | SOME (15, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid MVT Layer.version"
@@ -489,7 +489,7 @@ struct
       val cur = PW.fromVector lim bytes
       val maxLayers = Int.max (#maxParts lim, 4096)
       fun loop (c, acc) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => {layers = List.rev acc}
         | SOME (3, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid MVT Tile.layers"

@@ -21,26 +21,13 @@ struct
   val writeText = FileIo.writeText
 
   fun runShell (cmd : string) : int * string =
-    ConfHarness.withTempDir "mdconf_sh" (fn dir =>
-      let
-        val outFile = OS.Path.concat (dir, "out.txt")
-        val status = Sh.exec {
-          cmd = ["/bin/sh", "-c", cmd],
-          dir = NONE,
-          stdin = "",
-          stdout = outFile,
-          stderr = outFile,
-          timeout = 60
-        }
-        val output = if exists outFile then readText outFile else ""
-      in
-        (status, output)
-      end)
-
-  fun hasTool cmd =
-    let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1") in
-      st = 0
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
     end
+
+  fun hasTool cmd = Option.isSome (ConfHarness.whichTool cmd)
 
   fun push1Byte (cfg : MdConfig.config, bytes : Word8Vector.vector) =
     let
@@ -288,43 +275,53 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val gfmDir = ref (NONE : string option)
       val noOracle = ref false
-      val listOnly = ref false
       fun parseArgs [] = ()
         | parseArgs ("--gfm-spec" :: d :: rest) = (gfmDir := SOME d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
-        | parseArgs ("--list" :: rest) = (listOnly := true; parseArgs rest)
         | parseArgs (a :: rest) =
             if not (String.isPrefix "-" a) andalso isDir a then (gfmDir := SOME a; parseArgs rest)
             else parseArgs rest
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
+      val groups = ["commonmark-0.31.2", "gfm-0.29", "markdown-it-py", "optional-oracles", "offline-goldens"]
     in
-      if !listOnly then
-        print "commonmark-0.31.2\ngfm-0.29\nmarkdown-it-py\noptional-oracles\noffline-goldens\n"
+      if #listOnly opts then
+        List.app (fn g => print (g ^ "\n")) groups
       else
         let
-          val totalPass = ref 0
-          val totalFail = ref 0
+          val tally = ConfHarness.newTally {suite = "mdconf", maxPrint = #maxPrint opts}
           fun add (label, (p, f, ms)) =
-            (totalPass := !totalPass + p;
-             totalFail := !totalFail + f;
-             print ((if f = 0 then "PASS " else "FAIL ") ^ label ^ ": "
-                    ^ Int.toString p ^ " pass, " ^ Int.toString f ^ " fail\n");
-             List.app (fn m => print ("  " ^ m ^ "\n")) ms)
+            let
+              fun nPass 0 = () | nPass k = (ConfHarness.recordPass (tally, label); nPass (k - 1))
+              val skipMsgs = List.filter (String.isPrefix "SKIP ") ms
+              val failMsgs = List.filter (fn m => not (String.isPrefix "SKIP " m)) ms
+              fun nSkip [] = () | nSkip (m :: r) = (ConfHarness.recordSkip (tally, label, m); nSkip r)
+              fun nFail [] = () | nFail (m :: r) = (ConfHarness.recordFail (tally, label, m); nFail r)
+            in
+              nPass p;
+              nSkip skipMsgs;
+              nFail failMsgs;
+              print ((if f = 0 then "PASS " else "FAIL ") ^ label ^ ": "
+                     ^ Int.toString p ^ " pass, " ^ Int.toString f ^ " fail\n");
+              List.app (fn m => print ("  " ^ m ^ "\n")) ms
+            end
 
-          val () = add ("commonmark-0.31.2", runCommonMark312 ())
-          val () = case !gfmDir of SOME d => add ("gfm-0.29", runGfmSpec d) | NONE => ()
+          val () = if ConfHarness.matchesFilter (opts, "commonmark-0.31.2") then add ("commonmark-0.31.2", runCommonMark312 ()) else ()
+          val () =
+            if ConfHarness.matchesFilter (opts, "gfm-0.29") then
+              (case !gfmDir of SOME d => add ("gfm-0.29", runGfmSpec d) | NONE => ())
+            else ()
           val () =
             if not (!noOracle) then
-              (add ("markdown-it-py", runMarkdownItPy ());
-               add ("optional-oracles", runOptionalOracles ()))
+              (if ConfHarness.matchesFilter (opts, "markdown-it-py") then add ("markdown-it-py", runMarkdownItPy ()) else ();
+               if ConfHarness.matchesFilter (opts, "optional-oracles") then add ("optional-oracles", runOptionalOracles ()) else ())
             else ()
-          val () = add ("offline-goldens", runOfflineGoldens ())
+          val () = if ConfHarness.matchesFilter (opts, "offline-goldens") then add ("offline-goldens", runOfflineGoldens ()) else ()
+          val st = ConfHarness.finish tally
         in
-          print ((if !totalFail = 0 then "PASS" else "FAIL") ^ " mdconf: "
-                 ^ Int.toString (!totalPass) ^ " pass, " ^ Int.toString (!totalFail) ^ " fail\n");
-          if !totalFail = 0 then () else OS.Process.exit OS.Process.failure
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
         end
     end
 end

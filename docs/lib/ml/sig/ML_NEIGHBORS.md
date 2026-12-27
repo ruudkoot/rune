@@ -1,6 +1,6 @@
 # signature ML_NEIGHBORS
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_NEIGHBORS**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_NEIGHBORS**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Spatial neighbor search indexes ([`Brute`](#con-brute), [`KdTree`](#con-kdtree),
 and sparse designs, k-NN and radius classifiers/regressors, and Nearest
 Centroid with optional shrinkage.
 
-External equivalents: scikit-learn sklearn.neighbors (`NearestNeighbors`,
+**Equivalents** scikit-learn sklearn.neighbors (`NearestNeighbors`,
 `KNeighborsClassifier`, `KNeighborsRegressor`, `RadiusNeighborsClassifier`,
 `RadiusNeighborsRegressor`, `NearestCentroid`, `KDTree`, [`BallTree`](#con-balltree)),
 SciPy scipy.spatial.cKDTree, Julia NearestNeighbors.jl.

@@ -25,8 +25,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GRAPH_VIZ`](sig/GRAPH_VIZ.md) | 61 | 61 | 100% | 54 | 54 |
 | [`GRAPH_VIZ_3D`](sig/GRAPH_VIZ_3D.md) | 29 | 29 | 100% | 23 | 23 |
 | [`GRAPH_VIZ_STAT`](sig/GRAPH_VIZ_STAT.md) | 26 | 26 | 100% | 22 | 22 |
+| [`GRAPH_VIZ_TIKZ`](sig/GRAPH_VIZ_TIKZ.md) | 5 | 5 | 100% | 2 | 2 |
 | [`LAYOUT_METRICS`](sig/LAYOUT_METRICS.md) | 10 | 10 | 100% | 9 | 9 |
-| **all** | 400 | 400 | 100% | 219 | 219 |
+| **all** | 405 | 405 | 100% | 221 | 221 |
 
 ## Members a signature describes
 
@@ -35,12 +36,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-20 structures have a page, with 400 members, of which 400 (100%) are described by a signature.
+21 structures have a page, with 405 members, of which 405 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 224 of them, in [`GRAPHVIZ_LIMITS`](sig/GRAPHVIZ_LIMITS.md) (5), [`GRAPH_ANIM`](sig/GRAPH_ANIM.md) (8), [`GRAPH_CIRCULAR`](sig/GRAPH_CIRCULAR.md) (6), [`GRAPH_FORCE`](sig/GRAPH_FORCE.md) (23), [`GRAPH_GEOM`](sig/GRAPH_GEOM.md) (15), [`GRAPH_HIERARCHY_LAYOUT`](sig/GRAPH_HIERARCHY_LAYOUT.md) (13), [`GRAPH_LABEL`](sig/GRAPH_LABEL.md) (7), [`GRAPH_LAYERED`](sig/GRAPH_LAYERED.md) (10), [`GRAPH_ORTHO`](sig/GRAPH_ORTHO.md) (7), [`GRAPH_OVERLAP`](sig/GRAPH_OVERLAP.md) (4), [`GRAPH_PORT`](sig/GRAPH_PORT.md) (12), [`GRAPH_RELATIONAL`](sig/GRAPH_RELATIONAL.md) (8), [`GRAPH_ROUTE`](sig/GRAPH_ROUTE.md) (12), [`GRAPH_SHAPE`](sig/GRAPH_SHAPE.md) (14), [`GRAPH_THEME`](sig/GRAPH_THEME.md) (10), [`GRAPH_TREE`](sig/GRAPH_TREE.md) (9), [`GRAPH_VIZ`](sig/GRAPH_VIZ.md) (26), [`GRAPH_VIZ_3D`](sig/GRAPH_VIZ_3D.md) (10), [`GRAPH_VIZ_STAT`](sig/GRAPH_VIZ_STAT.md) (16), [`LAYOUT_METRICS`](sig/LAYOUT_METRICS.md) (9).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 228 of them, in [`GRAPHVIZ_LIMITS`](sig/GRAPHVIZ_LIMITS.md) (5), [`GRAPH_ANIM`](sig/GRAPH_ANIM.md) (8), [`GRAPH_CIRCULAR`](sig/GRAPH_CIRCULAR.md) (6), [`GRAPH_FORCE`](sig/GRAPH_FORCE.md) (23), [`GRAPH_GEOM`](sig/GRAPH_GEOM.md) (15), [`GRAPH_HIERARCHY_LAYOUT`](sig/GRAPH_HIERARCHY_LAYOUT.md) (13), [`GRAPH_LABEL`](sig/GRAPH_LABEL.md) (7), [`GRAPH_LAYERED`](sig/GRAPH_LAYERED.md) (10), [`GRAPH_ORTHO`](sig/GRAPH_ORTHO.md) (7), [`GRAPH_OVERLAP`](sig/GRAPH_OVERLAP.md) (4), [`GRAPH_PORT`](sig/GRAPH_PORT.md) (12), [`GRAPH_RELATIONAL`](sig/GRAPH_RELATIONAL.md) (8), [`GRAPH_ROUTE`](sig/GRAPH_ROUTE.md) (12), [`GRAPH_SHAPE`](sig/GRAPH_SHAPE.md) (14), [`GRAPH_THEME`](sig/GRAPH_THEME.md) (10), [`GRAPH_TREE`](sig/GRAPH_TREE.md) (9), [`GRAPH_VIZ`](sig/GRAPH_VIZ.md) (26), [`GRAPH_VIZ_3D`](sig/GRAPH_VIZ_3D.md) (10), [`GRAPH_VIZ_STAT`](sig/GRAPH_VIZ_STAT.md) (16), [`GRAPH_VIZ_TIKZ`](sig/GRAPH_VIZ_TIKZ.md) (4), [`LAYOUT_METRICS`](sig/LAYOUT_METRICS.md) (9).
 
 ---
 

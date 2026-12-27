@@ -57,7 +57,7 @@ sig
     <a href="#fld-mtl_material.mapemissive">mapEmissive</a> : string option
   }
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-read_options.resolver">resolver</a> : resolver,
     <a href="#fld-read_options.triangulatemode">triangulateMode</a> : PolyMesh.triangulate_mode,
     <a href="#fld-read_options.flipv">flipV</a> : bool,
@@ -82,7 +82,7 @@ sig
   val <a href="#val-decodepoly">decodePoly</a> : read_options -&gt; string -&gt; PolyMesh.t
   val <a href="#val-decodemesh">decodeMesh</a> : read_options -&gt; string -&gt; Mesh.t
   val <a href="#val-decodescene">decodeScene</a> : read_options -&gt; string -&gt; loaded_obj
-  val <a href="#val-decodemtl">decodeMtl</a> : MeshLimits.limits -&gt; string -&gt; mtl_material list
+  val <a href="#val-decodemtl">decodeMtl</a> : MeshIoLimits.limits -&gt; string -&gt; mtl_material list
   val <a href="#val-encodemesh">encodeMesh</a> : write_options -&gt; Mesh.t -&gt; string
   val <a href="#val-encodepoly">encodePoly</a> : write_options -&gt; PolyMesh.t -&gt; string
   val <a href="#val-encodemtl">encodeMtl</a> : mtl_material list -&gt; string
@@ -151,7 +151,7 @@ Parsed Wavefront `.mtl` material entry (classic Phong + PBR extensions).
 
 ```sml
 type read_options = {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   resolver : resolver,
   triangulateMode : PolyMesh.triangulate_mode,
   flipV : bool,
@@ -163,7 +163,7 @@ Options controlling OBJ/MTL decoding.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-read_options.resolver"></a>`resolver` | `resolver` |  |
 | <a name="fld-read_options.triangulatemode"></a>`triangulateMode` | `PolyMesh.triangulate_mode` |  |
 | <a name="fld-read_options.flipv"></a>`flipV` | `bool` |  |
@@ -233,7 +233,7 @@ val sandboxDirResolver : string -> resolver
 val defaultReadOptions : read_options
 ```
 
-Default OBJ read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), [`denyExternal`](#val-denyexternal), `Earcut`, `flipV = false`).
+Default OBJ read options ([`MeshIoLimits.default`](../sig/MESH_IO_LIMITS.md#val-default), [`denyExternal`](#val-denyexternal), `Earcut`, `flipV = false`).
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 
@@ -272,7 +272,7 @@ val decodeScene : read_options -> string -> loaded_obj
 ### <a name="val-decodemtl"></a>`decodeMtl`
 
 ```sml
-val decodeMtl : MeshLimits.limits -> string -> mtl_material list
+val decodeMtl : MeshIoLimits.limits -> string -> mtl_material list
 ```
 
 `decodeMtl limits text` parses a Wavefront `.mtl` library into `mtl_material list`.

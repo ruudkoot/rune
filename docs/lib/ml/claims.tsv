@@ -10,6 +10,7 @@ ML_FEATURE	signature			required	declared	lib/ml/ml_feature_sig.sml
 ML_GBDT	signature			required	declared	lib/ml/ml_gbdt_sig.sml
 ML_GP	signature			required	declared	lib/ml/ml_gp_sig.sml
 ML_HPO	signature			required	declared	lib/ml/ml_hpo_sig.sml
+ML_LIMITS	signature			required	declared	lib/ml/ml_limits_sig.sml
 ML_LINEAR	signature			required	declared	lib/ml/ml_linear_sig.sml
 ML_MATRIX	signature			required	declared	lib/ml/ml_matrix_sig.sml
 ML_METRICS	signature			required	declared	lib/ml/ml_metrics_sig.sml
@@ -32,6 +33,7 @@ MlFeature	structure	ML_FEATURE		required	claimed	lib/ml/ml_feature.sml
 MlGbdt	structure	ML_GBDT		required	claimed	lib/ml/ml_gbdt.sml
 MlGp	structure	ML_GP		required	claimed	lib/ml/ml_gp.sml
 MlHpo	structure	ML_HPO		required	claimed	lib/ml/ml_hpo.sml
+MlLimits	structure	ML_LIMITS		required	claimed	lib/ml/ml_limits.sml
 MlLinear	structure	ML_LINEAR		required	claimed	lib/ml/ml_linear.sml
 MlMatrix	structure	ML_MATRIX		required	claimed	lib/ml/ml_matrix.sml
 MlMetrics	structure	ML_METRICS		required	claimed	lib/ml/ml_metrics.sml

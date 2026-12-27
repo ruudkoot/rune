@@ -1,7 +1,7 @@
 (* Grapheme-to-phoneme conversion (CMUdict + NRL/Elovitz English LTS rules)
    and spoken-form text normalization.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `SPEECH_PHONEME`, `SPEECH_SSML`, `SPEECH_TTS` *)
 signature SPEECH_G2P =

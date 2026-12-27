@@ -448,9 +448,10 @@ struct
       }
       val () = rmRf hfDir
 
-      (* 3. NnCheckpoint .safetensors + JSON round-trip *)
+      (* 3. NnCheckpoint TensorBundle ("RNN1") round-trip, magic/limits & legacy fallback *)
       val ckptPrefix = "/tmp/test_nn_ckpt_prefix"
-      val () = (OS.FileSys.remove (ckptPrefix ^ ".safetensors") handle _ => ();
+      val () = (OS.FileSys.remove ckptPrefix handle _ => ();
+                OS.FileSys.remove (ckptPrefix ^ ".safetensors") handle _ => ();
                 OS.FileSys.remove (ckptPrefix ^ ".json") handle _ => ())
       val pSave = PT.fromList [
         ("w", T.fromList D.f64 ([2, 2], [1.0, ~2.0, 3.5, 4.25])),
@@ -463,9 +464,45 @@ struct
         epoch = 7,
         step = 1234
       }
+      val bundleSpec : TensorBundle.format_spec = {
+        magic = "RNN1", version = 1, formatName = "NnCheckpoint"
+      }
+      val bundleSrc = ByteSource.fromFile ckptPrefix
+      val bundleHdr =
+        TensorBundle.inspectSource bundleSpec (L.toTensorLimits L.defaultLimits) bundleSrc
+        before ByteSource.close bundleSrc
       val ckLoaded = Ckpt.load L.defaultLimits D.f64 ckptPrefix
-      val () = (OS.FileSys.remove (ckptPrefix ^ ".safetensors") handle _ => ();
-                OS.FileSys.remove (ckptPrefix ^ ".json") handle _ => ())
+      val tightHdrLim : L.limits = {
+        maxProtoDepth = 4, maxMetadataDepth = 8, maxNodes = 10,
+        maxTensorBytes = IntInf.fromInt 1000000, maxHeaderBytes = 4,
+        maxStringBytes = 1000, maxElements = IntInf.fromInt 1000,
+        maxEntries = 100, maxRank = 8, maxArrayLen = 100,
+        maxTokens = 10, maxMerges = 10, maxKvSeqLen = 10
+      }
+      val sidecarAbsent =
+        not (OS.FileSys.access (ckptPrefix ^ ".safetensors", []))
+        andalso not (OS.FileSys.access (ckptPrefix ^ ".json", []))
+      val () = OS.FileSys.remove ckptPrefix handle _ => ()
+
+      (* 4. Scaled RoPE (LinearPI + SplitHalf) prefill == decode parity *)
+      val cfgScaled = {
+        arch = Cfg.Llama, vocabSize = 8, hiddenSize = 8, intermediateSize = 12,
+        numLayers = 2, numHeads = 2, numKvHeads = 1, headDim = 4,
+        maxPositionEmbeddings = 16, rmsNormEps = 1.0e~5, ropeTheta = 10000.0,
+        ropeLayout = NnAttention.SplitHalf,
+        ropeScaling = NnAttention.LinearPI 2.0,
+        partialRotaryFactor = 1.0, slidingWindow = NONE, slidingWindowEvery = NONE,
+        attnLogitSoftcap = NONE, finalLogitSoftcap = NONE,
+        embedScale = 1.0, normOffset = 0.0, qkvBias = false, mlpBias = false,
+        tieWordEmbeddings = false, numExperts = NONE, numExpertsPerTok = NONE,
+        sharedExpertIntermediateSize = NONE, normTopkProb = true,
+        parallelResidual = false, hasPrePostNorm = false,
+        bosTokenId = SOME 1, eosTokenIds = [2]
+      }
+      val mScaled = RT.fromWeightMap cfgScaled NONE (buildWeightsForCfg cfgScaled)
+      val (scLogPre, _) = RT.forward (mScaled, RT.newKvCache KV.KvF32 16 mScaled, [1, 3, 5])
+      val (_, scKv1) = RT.forward (mScaled, RT.newKvCache KV.KvF32 16 mScaled, [1, 3])
+      val (scLogInc, _) = RT.forward (mScaled, scKv1, [5])
     in
       check ("loadGguf & generateText with streaming",
         #arch (RT.config mGguf) = Cfg.Llama
@@ -476,13 +513,28 @@ struct
         #arch (RT.config mHf) = Cfg.Gpt2
         andalso Option.isSome (RT.tokenizer mHf)
         andalso List.length (#tokens resHf) = 2);
-      check ("NnCheckpoint save/load .safetensors + JSON round-trip",
-        #epoch ckLoaded = 7
+      check ("NnCheckpoint save/load TensorBundle RNN1 round-trip",
+        #magic bundleHdr = "RNN1"
+        andalso #version bundleHdr = 1
+        andalso sidecarAbsent
+        andalso #epoch ckLoaded = 7
         andalso #step ckLoaded = 1234
         andalso PT.keys (#params ckLoaded) = ["b", "w"]
         andalso List.length (#metadata ckLoaded) = 2
         andalso ListPair.all Real.== (T.toList (PT.lookup (#params ckLoaded, "w")), T.toList (PT.lookup (pSave, "w")))
-        andalso ListPair.all Real.== (T.toList (PT.lookup (#params ckLoaded, "b")), T.toList (PT.lookup (pSave, "b"))))
+        andalso ListPair.all Real.== (T.toList (PT.lookup (#params ckLoaded, "b")), T.toList (PT.lookup (pSave, "b"))));
+      check ("LlmRuntime LinearPI scaled RoPE prefill==decode",
+        f32Approx (2.0e~5, scLogPre, scLogInc));
+      Expect.raises ("NnCheckpoint maxHeaderBytes bomb raises LimitExceeded",
+        isErr E.LimitExceeded,
+        fn () =>
+          let
+            val p2 = "/tmp/test_nn_ckpt_bomb"
+            val () = Ckpt.save {path = p2, params = pSave, metadata = [], epoch = 1, step = 1}
+          in
+            (ignore (Ckpt.load tightHdrLim D.f64 p2)
+             handle ex => (OS.FileSys.remove p2 handle _ => (); raise ex))
+          end)
     end
 
   val tests =

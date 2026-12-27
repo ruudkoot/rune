@@ -1,6 +1,6 @@
 # structure SpeechAsr
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechAsr**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechAsr**
 
 |  |  |
 | --- | --- |
@@ -44,9 +44,9 @@ What each means is on [`SPEECH_ASR`](../sig/SPEECH_ASR.md); the types are this s
 | val | [`arpaOrder`](../sig/SPEECH_ASR.md#val-arpaorder) | `arpa_lm -> int` |
 | val | [`arpaPerplexity`](../sig/SPEECH_ASR.md#val-arpaperplexity) | `arpa_lm -> {addBos : bool, addEos : bool} -> string list -> real` |
 | val | [`ctcGreedy`](../sig/SPEECH_ASR.md#val-ctcgreedy) | `{blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result` |
-| val | [`ctcGreedyWithLimits`](../sig/SPEECH_ASR.md#val-ctcgreedywithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result` |
+| val | [`ctcGreedyWithLimits`](../sig/SPEECH_ASR.md#val-ctcgreedywithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result` |
 | val | [`ctcPrefixBeam`](../sig/SPEECH_ASR.md#val-ctcprefixbeam) | `ctc_beam_options -> string vector -> real Tensor.t -> {best : ctc_result, nbest : ctc_result list}` |
-| val | [`ctcPrefixBeamWithLimits`](../sig/SPEECH_ASR.md#val-ctcprefixbeamwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> ctc_beam_options -> string vector -> real Tensor.t -> {best : ctc_result, nbest : ctc_result list}` |
+| val | [`ctcPrefixBeamWithLimits`](../sig/SPEECH_ASR.md#val-ctcprefixbeamwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> ctc_beam_options -> string vector -> real Tensor.t -> {best : ctc_result, nbest : ctc_result list}` |
 | val | [`ctcToTranscript`](../sig/SPEECH_ASR.md#val-ctctotranscript) | `{frameShiftSec : real, language : string option} -> ctc_result -> SpeechTranscript.t` |
 | val | [`defaultCtcBeamOptions`](../sig/SPEECH_ASR.md#val-defaultctcbeamoptions) | `ctc_beam_options` |
 | val | [`defaultDtwOptions`](../sig/SPEECH_ASR.md#val-defaultdtwoptions) | `dtw_options` |
@@ -56,14 +56,14 @@ What each means is on [`SPEECH_ASR`](../sig/SPEECH_ASR.md); the types are this s
 | val | [`gmmComponents`](../sig/SPEECH_ASR.md#val-gmmcomponents) | `gmm -> int` |
 | val | [`gmmDim`](../sig/SPEECH_ASR.md#val-gmmdim) | `gmm -> int` |
 | val | [`hmmBeamDecode`](../sig/SPEECH_ASR.md#val-hmmbeamdecode) | `hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result` |
-| val | [`hmmBeamDecodeWithLimits`](../sig/SPEECH_ASR.md#val-hmmbeamdecodewithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result` |
+| val | [`hmmBeamDecodeWithLimits`](../sig/SPEECH_ASR.md#val-hmmbeamdecodewithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result` |
 | val | [`hmmDecode`](../sig/SPEECH_ASR.md#val-hmmdecode) | `word_hmm list -> real Tensor.t -> hmm_decode_result` |
 | val | [`hmmForcedAlign`](../sig/SPEECH_ASR.md#val-hmmforcedalign) | `word_hmm list -> real Tensor.t -> {alignments : hmm_word_alignment list, logLikelihood : real, statePath : (string * int) vector}` |
 | val | [`hmmToTranscript`](../sig/SPEECH_ASR.md#val-hmmtotranscript) | `{frameShiftSec : real, language : string option} -> hmm_beam_result -> SpeechTranscript.t` |
 | val | [`loadArpaFile`](../sig/SPEECH_ASR.md#val-loadarpafile) | `string -> arpa_lm` |
-| val | [`loadArpaFileWithLimits`](../sig/SPEECH_ASR.md#val-loadarpafilewithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> arpa_lm` |
+| val | [`loadArpaFileWithLimits`](../sig/SPEECH_ASR.md#val-loadarpafilewithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> arpa_lm` |
 | val | [`loadArpaString`](../sig/SPEECH_ASR.md#val-loadarpastring) | `string -> arpa_lm` |
-| val | [`loadArpaStringWithLimits`](../sig/SPEECH_ASR.md#val-loadarpastringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> arpa_lm` |
+| val | [`loadArpaStringWithLimits`](../sig/SPEECH_ASR.md#val-loadarpastringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> arpa_lm` |
 | val | [`makeGmm`](../sig/SPEECH_ASR.md#val-makegmm) | `{means : real Tensor.t, vars : real Tensor.t, weights : real vector} -> gmm` |
 | val | [`recognizeDtw`](../sig/SPEECH_ASR.md#val-recognizedtw) | `dtw_options -> (string * real Tensor.t) list -> real Tensor.t -> dtw_result` |
 | val | [`scoreArpaNgram`](../sig/SPEECH_ASR.md#val-scorearpangram) | `arpa_lm -> string list -> real` |

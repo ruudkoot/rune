@@ -279,7 +279,6 @@ struct
       val pDepth0 = Fr.prettyC128Plan 0 () cPlan
       val pDepth1 = Fr.prettyC128Plan 1 () cPlan
       val pRfft1 = Fr.prettyRfftPlan 1 () rPlan
-      val pNtt1 = Fr.prettyNttModulus 1 () Ntt.prime998244353
       val pWp1 = Fr.prettyWpTree 1 () wpT
       val pPc1 = Fr.prettyPartitionedConv 1 () pConv
       val pAna1 = Fr.prettyStftAnalyzer 1 () sAna
@@ -300,6 +299,7 @@ struct
         Fp.algorithmToString P.SplitRadix = "SplitRadix"
         andalso Fp.normToString P.Ortho = "Ortho"
         andalso Fp.windowKindToString (SpectralWindow.GeneralGaussian {p = 2.0, sigma = 3.0}) <> ""
+        andalso Fp.windowKindToString SpectralWindow.Povey = "Povey"
         andalso Fp.symmetryToString SpectralWindow.Periodic = "Periodic"
         andalso Fp.waveletFamilyToString (Wv.Db 4) = "db4"
         andalso Fp.borderModeToString Wv.Symmetric = "Symmetric"
@@ -312,7 +312,6 @@ struct
         andalso String.isSubstring "NufftPlan1D" (Fp.formatNufftPlan1d nu1)
         andalso String.isSubstring "NufftPlan2D" (Fp.formatNufftPlan2d nu2)
         andalso String.isSubstring "NufftPlan3D" (Fp.formatNufftPlan3d nu3)
-        andalso String.isSubstring "998244353" (Fp.formatNttModulus Ntt.prime998244353)
         andalso String.isSubstring "taps=8" (Fp.formatWaveletFamily (Wv.Db 4))
         andalso String.isSubstring "WaveletPacketTree" (Fp.formatWpTree wpT)
         andalso String.isSubstring "PartitionedConv" (Fp.formatPartitionedConv pConv)
@@ -327,7 +326,7 @@ struct
         andalso String.isSubstring "100.0000" pkTable);
       check ("FftRepl Compiler.pretty hooks at depth 0 and 1",
         isDots pDepth0
-        andalso List.all nonEmptyPretty [pDepth1, pRfft1, pNtt1, pWp1, pPc1, pAna1, pSyn1, pNu1, pNu2, pNu3, pCzt1])
+        andalso List.all nonEmptyPretty [pDepth1, pRfft1, pWp1, pPc1, pAna1, pSyn1, pNu1, pNu2, pNu3, pCzt1])
     end
 
   val tests =

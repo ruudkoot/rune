@@ -265,13 +265,13 @@ struct
       val mcmcPath = OS.Path.concat (dir, "logistic_bayes.rstat")
       val () = StatsPersist.writeFile (glmPath, StatsPersist.Glm (StatsPersist.snapshotGlm mleGlm))
       val () = StatsPersist.writeFile (mcmcPath, StatsPersist.InferenceData idata)
-      val hdrGlm = StatsPersist.inspectFile StatsError.defaultLimits glmPath
-      val hdrMcmc = StatsPersist.inspectFile StatsError.defaultLimits mcmcPath
+      val hdrGlm = StatsPersist.inspectFile StatsLimits.default glmPath
+      val hdrMcmc = StatsPersist.inspectFile StatsLimits.default mcmcPath
       val glmRt =
-        case StatsPersist.readFile StatsError.defaultLimits glmPath of
+        case StatsPersist.readFile StatsLimits.default glmPath of
           StatsPersist.Glm s => s
         | _ => raise Fail "expected Glm snapshot from .rstat"
-      val idRt = StatsPersist.readInferenceDataFile StatsError.defaultLimits mcmcPath
+      val idRt = StatsPersist.readInferenceDataFile StatsLimits.default mcmcPath
       val () = need (#modelType hdrGlm = "Glm" andalso #modelType hdrMcmc = "InferenceData",
                      ".rstat header modelType mismatch")
       val () = need (Real.abs (#logLik (#summary glmRt) - #logLik (Glm.summary mleGlm)) < 1.0e~12,

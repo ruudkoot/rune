@@ -248,21 +248,13 @@ struct
       val elems = prodShape (opName, shp)
     in
       if elems = IntInf.fromInt 0 then IntInf.fromInt 0
+      else if IntInf.mod (elems, IntInf.fromInt bs) <> IntInf.fromInt 0 then
+        NnError.shapeError (opName,
+          "element count " ^ IntInf.toString elems
+          ^ " is not a multiple of block size " ^ Int.toString bs
+          ^ " for " ^ typeName qt)
       else
-        let
-          val innerDim =
-            case shp of
-              [] => 1
-            | _ => List.last shp
-        in
-          if innerDim mod bs <> 0 then
-            NnError.shapeError (opName,
-              "innermost dimension " ^ Int.toString innerDim
-              ^ " is not a multiple of block size " ^ Int.toString bs
-              ^ " for " ^ typeName qt)
-          else
-            IntInf.* (IntInf.div (elems, IntInf.fromInt bs), IntInf.fromInt bb)
-        end
+        IntInf.* (IntInf.div (elems, IntInf.fromInt bs), IntInf.fromInt bb)
     end
 
   (* ---- Low-Level Scalar & Half-Precision Helpers ---- *)

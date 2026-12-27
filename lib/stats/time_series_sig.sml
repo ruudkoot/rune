@@ -2,7 +2,7 @@
    forecasting, VAR/SVAR/IRF/FEVD/Johansen/VECM multivariate analysis, and
    ARCH-LM, GARCH/EGARCH/GJR-GARCH/APARCH, and DCC-GARCH volatility models.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TIME_SERIES =
 sig
   (* Deterministic trend specification for unit-root tests and VAR/VECM models. *)
@@ -229,7 +229,7 @@ sig
     cycle : Tensor.f64
   }
 
-  (* `periodogram opts y` computes the one-sided FFT periodogram power spectral density using `StatsFft`.
+  (* `periodogram opts y` computes the one-sided FFT periodogram power spectral density via `Spectral.periodogram` (`lib/fft`).
 
      Raises: `StatsError.Error` if `y` is empty, non-finite, or uses an unsupported window name. *)
   val periodogram : {detrend : bool, window : string option} -> Tensor.f64 -> {
@@ -237,7 +237,7 @@ sig
     power : Tensor.f64
   }
 
-  (* `welchPsd opts y` computes Welch's averaged modified periodogram power spectral density using `StatsFft`.
+  (* `welchPsd opts y` computes Welch's averaged modified periodogram power spectral density via `Spectral.welch` (`lib/fft`).
 
      Raises: `StatsError.Error` if `y` is non-finite or shorter than `nPerSeg`, or if segment/window options are invalid. *)
   val welchPsd : {nPerSeg : int, nOverlap : int option, window : string} -> Tensor.f64 -> {

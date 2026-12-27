@@ -4,13 +4,13 @@
    2. Ode linear harmonic system conservation (y1^2 + y2^2 = const) and exact accuracy.
    3. Optimize.brent root residual |f(r)| < eps on bracketed functions.
    4. Optimize.nelderMead minimum lower than or equal to bracket endpoints.
-   5. PolyCtx.fft / fftInv Parseval identity and roundtrip ifft(fft x) = x. *)
+   5. BallAnalysis.fft / fftInv Parseval identity and roundtrip ifft(fft x) = x. *)
 structure FloatPropsTests =
 struct
   structure R = Rational
   structure RB = RealBall
   structure CB = ComplexBall
-  structure PC = PolyCtx
+  structure BA = BallAnalysis
 
   fun runProp (name : string, cases : int, prop : Prop.prop) : unit =
     let
@@ -218,7 +218,7 @@ struct
           end))
     end
 
-  (* Law 5: PolyCtx.fft / fftInv Parseval identity & roundtrip *)
+  (* Law 5: BallAnalysis.fft / fftInv Parseval identity & roundtrip *)
   fun lawFftParsevalAndRoundtrip () =
     let
       val lens = Vector.fromList [2, 4, 8, 16]
@@ -234,8 +234,8 @@ struct
               let val v = ((seed * 37 + idx * 73 + off * 19) mod 41) - 20
               in RB.fromRational prec (R.make (IntInf.fromInt v, IntInf.fromInt 4)) end
             val xs = Vector.tabulate (n, fn j => CB.rect (mkCoord (j, 0), mkCoord (j, 1)))
-            val ys = PC.fft prec (emptyRoots, xs)
-            val xsBack = PC.fftInv prec (emptyRoots, ys)
+            val ys = BA.fft prec (emptyRoots, xs)
+            val xsBack = BA.fftInv prec (emptyRoots, ys)
             val roundtripOk =
               Vector.length xsBack = n andalso
               List.all (fn j =>

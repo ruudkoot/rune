@@ -258,11 +258,11 @@ struct
       search 0
     end
 
-  fun readBoundedText (lim : SpeechError.limits, label : string, path : string) : string =
+  fun readBoundedText (lim : SpeechLimits.t, label : string, path : string) : string =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
     in
-      FileIo.readTextBounded (IntInf.fromInt (#maxModelBytes lim), path)
+      FileIo.readTextBounded (#maxModelBytes lim, path)
       handle FileIo.FileTooLarge _ =>
                SpeechError.fail (SpeechError.LimitExceeded, label ^ " file exceeds maxModelBytes: " ^ path)
            | IO.Io {name, ...} =>
@@ -286,12 +286,12 @@ struct
       loop (lines, [], [])
     end
 
-  fun fromSrtStringWithLimits (lim : SpeechError.limits) (raw : string) : t =
+  fun fromSrtStringWithLimits (lim : SpeechLimits.t) (raw : string) : t =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("srtBytes", #maxModelBytes lim, String.size raw)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCapInf ("srtBytes", #maxModelBytes lim, IntInf.fromInt (String.size raw))
       val blocks = groupBlocks (splitLines raw)
-      val () = SpeechError.checkCap ("srtSegments", #maxDecodeTokens lim, List.length blocks)
+      val () = SpeechLimits.checkCap ("srtSegments", #maxDecodeTokens lim, List.length blocks)
 
       fun parseBlock (blk : string list, idx : int) : segment =
         let
@@ -348,10 +348,10 @@ struct
       fromSegments {language = NONE, segments = segs}
     end
 
-  fun fromSrtString s = fromSrtStringWithLimits SpeechError.defaults s
+  fun fromSrtString s = fromSrtStringWithLimits SpeechLimits.default s
 
   fun fromSrtFile path =
-    fromSrtString (readBoundedText (SpeechError.defaults, "SRT", path))
+    fromSrtString (readBoundedText (SpeechLimits.default, "SRT", path))
 
   fun toSrtString (tr : t) : string =
     let
@@ -446,10 +446,10 @@ struct
         (NONE, payload)
     end
 
-  fun fromVttStringWithLimits (lim : SpeechError.limits) (raw : string) : t =
+  fun fromVttStringWithLimits (lim : SpeechLimits.t) (raw : string) : t =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("vttBytes", #maxModelBytes lim, String.size raw)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCapInf ("vttBytes", #maxModelBytes lim, IntInf.fromInt (String.size raw))
       val lines = splitLines raw
       val (headerBlk, bodyLines) =
         let
@@ -487,7 +487,7 @@ struct
         case blk of
           [] => false
         | l0 :: _ => not (isNoteOrMetaBlock l0)) blocks
-      val () = SpeechError.checkCap ("vttSegments", #maxDecodeTokens lim, List.length cueBlocks)
+      val () = SpeechLimits.checkCap ("vttSegments", #maxDecodeTokens lim, List.length cueBlocks)
 
       fun parseCue (blk : string list, idx : int) : segment =
         let
@@ -541,10 +541,10 @@ struct
       fromSegments {language = langOpt, segments = segs}
     end
 
-  fun fromVttString s = fromVttStringWithLimits SpeechError.defaults s
+  fun fromVttString s = fromVttStringWithLimits SpeechLimits.default s
 
   fun fromVttFile path =
-    fromVttString (readBoundedText (SpeechError.defaults, "WebVTT", path))
+    fromVttString (readBoundedText (SpeechLimits.default, "WebVTT", path))
 
   fun toVttString (tr : t) : string =
     let
@@ -584,7 +584,7 @@ struct
     else if c >= #"A" andalso c <= #"F" then SOME (10 + Char.ord c - Char.ord #"A")
     else NONE
 
-  fun parseJsonWithLimits (lim : SpeechError.limits) (s : string) : json =
+  fun parseJsonWithLimits (lim : SpeechLimits.t) (s : string) : json =
     let
       val n = String.size s
       val maxDepth = #maxSsmlDepth lim
@@ -674,7 +674,7 @@ struct
 
       fun parseVal (depth : int, i0 : int) : json * int =
         let
-          val () = SpeechError.checkCap ("jsonDepth", maxDepth, depth)
+          val () = SpeechLimits.checkCap ("jsonDepth", maxDepth, depth)
           val i = skipWs i0
         in
           if i >= n then failDecode "unexpected end of JSON input"
@@ -840,7 +840,7 @@ struct
         }
     | _ => failDecode "expected JSON object for word timing"
 
-  fun parseSegJson (lim : SpeechError.limits, idx : int, j : json) : segment =
+  fun parseSegJson (lim : SpeechLimits.t, idx : int, j : json) : segment =
     case j of
       JObj fs =>
         let
@@ -854,7 +854,7 @@ struct
               NONE => []
             | SOME JNull => []
             | SOME (JArr xs) =>
-                (SpeechError.checkCap ("jsonWordCount", #maxDecodeTokens lim, List.length xs);
+                (SpeechLimits.checkCap ("jsonWordCount", #maxDecodeTokens lim, List.length xs);
                  List.map parseWordJson xs)
             | SOME _ => failDecode "expected array for segment words in JSON"
         in
@@ -870,10 +870,10 @@ struct
         end
     | _ => failDecode "expected JSON object for segment"
 
-  fun fromJsonStringWithLimits (lim : SpeechError.limits) (raw : string) : t =
+  fun fromJsonStringWithLimits (lim : SpeechLimits.t) (raw : string) : t =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("jsonBytes", #maxModelBytes lim, String.size raw)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCapInf ("jsonBytes", #maxModelBytes lim, IntInf.fromInt (String.size raw))
       val root = parseJsonWithLimits lim raw
     in
       case root of
@@ -885,7 +885,7 @@ struct
               case objField (fs, "segments") of
                 SOME (JArr xs) =>
                   let
-                    val () = SpeechError.checkCap ("jsonSegments", #maxDecodeTokens lim, List.length xs)
+                    val () = SpeechLimits.checkCap ("jsonSegments", #maxDecodeTokens lim, List.length xs)
                     fun mapSeg (_, [], acc) = List.rev acc
                       | mapSeg (i, x :: rest, acc) = mapSeg (i + 1, rest, parseSegJson (lim, i, x) :: acc)
                   in
@@ -914,7 +914,7 @@ struct
       | _ => failDecode "JSON transcript root must be an object"
     end
 
-  fun fromJsonString s = fromJsonStringWithLimits SpeechError.defaults s
+  fun fromJsonString s = fromJsonStringWithLimits SpeechLimits.default s
 
   fun fmtReal3 (x : real) : string =
     Real.fmt (StringCvt.FIX (SOME 3)) x

@@ -1,7 +1,6 @@
 (* Computational logic, universal algebra, term rewriting, unification theory,
-   automated theorem proving, and Buchberger Groebner bases
-   (docs/plans/lib/logic.md). *)
-requires collections binary unicode pretty digest rational bdd source dot math/algebra end
+   and automated theorem proving (docs/plans/lib/logic.md). *)
+requires collections binary unicode pretty digest bdd source dot end
 exports (structure Signature, signature SIGNATURE,
          structure Term, signature TERM,
          structure HoTerm, signature HO_TERM,
@@ -14,10 +13,6 @@ exports (structure Signature, signature SIGNATURE,
          structure Sat, signature SAT,
          structure Fol, signature FOL,
          structure Modal, signature MODAL,
-         signature COEFF_FIELD, signature GROEBNER,
-         structure RatField, structure Gf2Field,
-         functor PrimeFieldFn, functor GroebnerFn,
-         structure RatGroebner, structure Gf2Groebner,
          structure Theories, signature THEORIES,
          structure ProofExport, signature PROOF_EXPORT)
 annotate "demand" in
@@ -46,8 +41,6 @@ annotate "demand" in
   fol.sml
   modal_sig.sml
   modal.sml
-  groebner_sig.sml
-  groebner.sml
   theories_sig.sml
   theories.sml
   proof_export_sig.sml

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "GGUF": {
-   "doc": "Pure Standard ML GGUF v2/v3 binary format codec with O(header) streaming\ninspection, pre-allocation bomb limits, endianness handling, and typed\nmetadata/tensor queries.\n\nExternal equivalents: llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),\n`candle-core::quantized::gguf_file`.\n\n",
+   "doc": "Pure Standard ML GGUF v2/v3 binary format codec with O(header) streaming\ninspection, pre-allocation bomb limits, endianness handling, and typed\nmetadata/tensor queries.\n\n**Equivalents** llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),\n`candle-core::quantized::gguf_file`.\n\n",
    "page": "sig/GGUF.md",
    "members": [
     {
@@ -231,7 +231,7 @@
    ]
   },
   "GGUF_QUANT": {
-   "doc": "Bit-exact GGML, K-Quant, IQ, and TQ block quantization, dequantization, and\nfused integer-activation quantized matrix multiplication kernels.\n\nExternal equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),\n`candle-core::quantized`.\n\n",
+   "doc": "Bit-exact GGML, K-Quant, IQ, and TQ block quantization, dequantization, and\nfused integer-activation quantized matrix multiplication kernels.\n\n**Equivalents** llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),\n`candle-core::quantized`.\n\n",
    "page": "sig/GGUF_QUANT.md",
    "members": [
     {
@@ -301,7 +301,7 @@
      "kind": "val",
      "name": "tensorBytes",
      "spec": "val tensorBytes : ggml_type -> int list -> IntInf.int",
-     "doc": "`tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` on negative dimensions or non-block-aligned inner dimension.\n\n",
+     "doc": "`tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` on negative dimensions or total element count not aligned to `blockSize qt`.\n\n",
      "page": "sig/GGUF_QUANT.md#val-tensorbytes"
     },
     {
@@ -384,7 +384,7 @@
    ]
   },
   "LLM_CONFIG": {
-   "doc": "Declarative transformer architecture descriptor for multi-family LLM\ninference, parsed from GGUF metadata or HuggingFace config.json.\n\nExternal equivalents: HuggingFace transformers.PretrainedConfig,\nllama.cpp `llama_hparams`.\n\n",
+   "doc": "Declarative transformer architecture descriptor for multi-family LLM\ninference, parsed from GGUF metadata or HuggingFace config.json.\n\n**Equivalents** HuggingFace transformers.PretrainedConfig,\nllama.cpp `llama_hparams`.\n\n",
    "page": "sig/LLM_CONFIG.md",
    "members": [
     {
@@ -439,7 +439,7 @@
    ]
   },
   "LLM_KV_CACHE": {
-   "doc": "Per-layer key/value attention cache supporting FP32, FP16, and Q8\\_0\nstorage with copy-on-write prefix rollback and sliding-window eviction.\n\nExternal equivalents: llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /\n`QuantizedCache`.\n\n",
+   "doc": "Per-layer key/value attention cache supporting FP32, FP16, and Q8\\_0\nstorage with copy-on-write prefix rollback and sliding-window eviction.\n\n**Equivalents** llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /\n`QuantizedCache`.\n\n",
    "page": "sig/LLM_KV_CACHE.md",
    "members": [
     {
@@ -543,7 +543,7 @@
    ]
   },
   "LLM_RUNTIME": {
-   "doc": "Multi-family pure Standard ML autoregressive LLM inference runtime loading\nGGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,\nGemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.\n\nExternal equivalents: llama.cpp, HuggingFace `transformers`, `candle-transformers`.\n\n",
+   "doc": "Multi-family pure Standard ML autoregressive LLM inference runtime loading\nGGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,\nGemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.\n\n**Equivalents** llama.cpp, HuggingFace `transformers`, `candle-transformers`.\n\n",
    "page": "sig/LLM_RUNTIME.md",
    "members": [
     {
@@ -626,7 +626,7 @@
    ]
   },
   "LLM_SAMPLER": {
-   "doc": "Composable pure-functional token sampling pipeline over deterministic\n`Random.gen`, including greedy, temperature, top-k, top-p, min-p,\ntypical-p, Mirostat v2, penalties, logit bias, and grammar masking.\n\nExternal equivalents: llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.\n\n",
+   "doc": "Composable pure-functional token sampling pipeline over deterministic\n`Random.gen`, including greedy, temperature, top-k, top-p, min-p,\ntypical-p, Mirostat v2, penalties, logit bias, and grammar masking.\n\n**Equivalents** llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.\n\n",
    "page": "sig/LLM_SAMPLER.md",
    "members": [
     {
@@ -660,27 +660,27 @@
    ]
   },
   "NN_CHECKPOINT": {
-   "doc": "Atomic HuggingFace `.safetensors` \\+ JSON training checkpoint persistence\nfor `ParamTree.t` parameters and structured training state.\n\nExternal equivalents: safetensors.torch.save\\_file + JSON training state,\nHuggingFace Trainer checkpoints.\n\n",
+   "doc": "Atomic `TensorBundle` (`\"RNN1\"` JSON + `.safetensors`) training checkpoint\npersistence for `ParamTree.t` parameters and structured training state.\n\n**Equivalents** `safetensors` \\+ JSON training state, HuggingFace Trainer\ncheckpoints.\n\n",
    "page": "sig/NN_CHECKPOINT.md",
    "members": [
     {
      "kind": "val",
      "name": "save",
      "spec": "val save : {\n  path : string,\n  params : 'a ParamTree.t,\n  metadata : (string * Json.value) list,\n  epoch : int,\n  step : int\n} -> unit",
-     "doc": "`save opts` atomically writes `<path>.safetensors` weights and `<path>.json` metadata.\n\n**Raises** `NnError` with `InvalidArgument`, `UnsupportedOp`, or `IoError`.\n\n",
+     "doc": "`save opts` atomically writes a `TensorBundle` (`\"RNN1\"`) checkpoint containing `params`, `metadata`, `epoch`, and `step` to `path`.\n\n**Raises** `NnError` with `InvalidArgument`, `UnsupportedOp`, or `IoError`.\n\n",
      "page": "sig/NN_CHECKPOINT.md#val-save"
     },
     {
      "kind": "val",
      "name": "load",
      "spec": "val load :\n  NnLimits.limits -> 'a TensorDtype.dtype -> string\n  -> {params : 'a ParamTree.t,\n      metadata : (string * Json.value) list,\n      epoch : int,\n      step : int}",
-     "doc": "`load lim dt path` loads and validates `<path>.safetensors` and `<path>.json` under `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, or `IoError`.\n\n",
+     "doc": "`load lim dt path` loads and validates a `TensorBundle` (`\"RNN1\"`) checkpoint at `path` under `lim`.\n\nFalls back to legacy `<path>.json` \\+ `<path>.safetensors` pairs when `path` is absent.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, `UnsupportedOp`, or `IoError`.\n\n",
      "page": "sig/NN_CHECKPOINT.md#val-load"
     }
    ]
   },
   "NN_TOKENIZER": {
-   "doc": "Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE,\nSentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from\nGGUF metadata or HuggingFace tokenizer.json.\n\nExternal equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,\nllama.cpp `llama_vocab`.\n\n",
+   "doc": "Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE,\nSentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from\nGGUF metadata or HuggingFace tokenizer.json.\n\n**Equivalents** HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,\nllama.cpp `llama_vocab`.\n\n",
    "page": "sig/NN_TOKENIZER.md",
    "members": [
     {

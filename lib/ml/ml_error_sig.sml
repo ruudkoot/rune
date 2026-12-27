@@ -2,7 +2,9 @@
    limits shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and
    `lib/ml/plot`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP
+
+   Equivalents: scikit-learn `exceptions`; `StatsError` and `TensorError`. *)
 signature ML_ERROR =
 sig
   (* Diagnostic error classification for machine learning operations and codecs. *)
@@ -20,10 +22,13 @@ sig
     | InvalidFormat        (* Corrupted or unsupported serialized model or dataset payload. *)
     | UnsupportedOperation (* Requested operation is not supported for this model or mode. *)
 
-  (* Structured error payload carried by `MlError`. *)
+  (* Structured error payload carried by `Error` and `MlError`. *)
   type info = {code : error_code, message : string}
 
-  (* Exception raised on all machine learning domain, shape, convergence, and limit errors. *)
+  (* Uniform exception raised on all machine learning domain, shape, convergence, and limit errors. *)
+  exception Error of info
+
+  (* Backwards-compatible alias for `Error`. *)
   exception MlError of info
 
   (* Pre-allocation resource bounds protecting against oversized payloads and bombs. *)
@@ -53,8 +58,8 @@ sig
   (* `format info` formats `info` as `"[<codeToString>] <message>"`. *)
   val format : info -> string
 
-  (* `fail (code, msg)` raises `MlError {code = code, message = msg}`.
+  (* `fail (code, msg)` raises `Error {code = code, message = msg}`.
 
-     Raises: `MlError` unconditionally. *)
+     Raises: `Error` unconditionally. *)
   val fail : error_code * string -> 'a
 end

@@ -483,14 +483,20 @@ struct
   fun decodeWith lim s =
     let
       val _ = L.validate lim
-      val _ = L.checkInputBytes (lim, String.size s)
+      val _ = L.checkInputBytes (lim, IntInf.fromInt (String.size s))
+      val maxPlatInt =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+      val maxB =
+        IntInf.toInt (IntInf.min (maxPlatInt, IntInf.max (IntInf.fromInt 0, #maxInputBytes lim)))
       val jlim : JsonConfig.limits = {
         maxDepth = SOME (#maxNestingDepth lim),
-        maxStringBytes = SOME (#maxInputBytes lim),
+        maxStringBytes = SOME maxB,
         maxNumberBytes = SOME 256,
         maxArrayItems = SOME (Int.max (#maxCoords lim, #maxParts lim) + 64),
         maxObjectMembers = SOME (Int.max (#maxParts lim, 4096)),
-        maxInputBytes = SOME (#maxInputBytes lim),
+        maxInputBytes = SOME maxB,
         maxPatchCopyNodes = NONE
       }
       val cfg = JsonConfig.withLimits jlim JsonConfig.rfc8259

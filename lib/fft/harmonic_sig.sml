@@ -8,7 +8,7 @@
    `scipy.signal.czt_points`, FFTW `FFTW_DHT`, `sympy.fwht`, `sympy.ifwht`,
    `scipy.fft.fht`, `scipy.fft.ifht`, and `scipy.fft.fhtoffset`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature HARMONIC =
 sig
   (* Walsh-Hadamard basis row ordering for power-of-two transforms. *)

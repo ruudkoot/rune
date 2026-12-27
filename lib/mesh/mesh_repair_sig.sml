@@ -33,8 +33,8 @@ sig
     surfaceArea : real,
     signedVolume : real,
     centerOfMass : Geom3d.point3,
-    inertiaOrigin : LinAlg.mat,
-    inertiaCentroid : LinAlg.mat,
+    inertiaOrigin : Geom3d.mat3,
+    inertiaCentroid : Geom3d.mat3,
     principalMoments : real * real * real,
     principalAxes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3
   }

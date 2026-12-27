@@ -1,6 +1,6 @@
 # ML Relation
 
-<!-- Area: Machine learning, NLP, and vision -->
+<!-- Area: Machine learning and NLP -->
 
 Zero-copy columnar DataFrame bridges between `lib/relation` (`Rel.t`) and
 `lib/ml`, providing feature matrix extraction, named mixed-type

@@ -226,6 +226,75 @@ struct
       props = #props at
     }
 
+  (* ---- Canonical Graph Key (SMILES-free isomorphism invariant) ---- *)
+
+  fun canonicalGraphKey (mol0 : ChemMol.t) : string =
+    let
+      val n = ChemMol.atomCount mol0
+    in
+      if n = 0 then ""
+      else
+        let
+          val mol = ensureSanitized mol0
+          val ranks = ChemPerceive.canonicalRanks {breakTies = true, includeStereo = false} mol
+          val inv = Array.array (n, 0)
+          val () = Vector.appi (fn (a, r) => Array.update (inv, r, a)) ranks
+          val buf = CharBuf.new 128
+          fun emitAtoms r =
+            if r >= n then ()
+            else
+              let
+                val a = Array.sub (inv, r)
+                val at = ChemMol.atom (mol, a)
+                val totH = #explicitH at + #implicitH at
+              in
+                CharBuf.pushString (buf,
+                  Int.toString (#atomicNum at) ^ "," ^ Int.toString (#formalCharge at)
+                  ^ "," ^ Int.toString totH ^ "," ^ (if #aromatic at then "1" else "0") ^ ";");
+                emitAtoms (r + 1)
+              end
+          val () = emitAtoms 0
+          val m = ChemMol.bondCount mol
+          fun ordInt ChemMol.Single = 1
+            | ordInt ChemMol.Double = 2
+            | ordInt ChemMol.Triple = 3
+            | ordInt ChemMol.Quadruple = 4
+            | ordInt ChemMol.Aromatic = 5
+            | ordInt ChemMol.Dative = 6
+            | ordInt ChemMol.Hydrogen = 7
+            | ordInt ChemMol.BondAny = 8
+          val bonds =
+            List.tabulate (m, fn b =>
+              let
+                val bd = ChemMol.bond (mol, b)
+                val ru = Vector.sub (ranks, #src bd)
+                val rv = Vector.sub (ranks, #dst bd)
+                val (u, v) = if ru <= rv then (ru, rv) else (rv, ru)
+              in
+                (u, v, ordInt (#order bd), if #aromatic bd then 1 else 0)
+              end)
+          val sortedBonds =
+            ListSort.sort (fn ((u1, v1, o1, a1), (u2, v2, o2, a2)) =>
+              case Int.compare (u1, u2) of
+                EQUAL =>
+                  (case Int.compare (v1, v2) of
+                     EQUAL =>
+                       (case Int.compare (o1, o2) of
+                          EQUAL => Int.compare (a1, a2)
+                        | ord => ord)
+                   | ord => ord)
+              | ord => ord) bonds
+          val () = CharBuf.pushChar (buf, #"|")
+          val () =
+            List.app (fn (u, v, o1, a1) =>
+              CharBuf.pushString (buf,
+                Int.toString u ^ "-" ^ Int.toString v ^ ":" ^ Int.toString o1 ^ ":" ^ Int.toString a1 ^ ";"))
+              sortedBonds
+        in
+          CharBuf.toString buf
+        end
+    end
+
   (* ---- 1. largestFragment ---- *)
 
   fun cmpFragmentBetter (m1 : ChemMol.t, m2 : ChemMol.t) : order =
@@ -234,10 +303,7 @@ struct
         (case Int.compare (ChemMol.atomCount m2, ChemMol.atomCount m1) of
            EQUAL =>
              (case Int.compare (ChemMol.bondCount m2, ChemMol.bondCount m1) of
-                EQUAL =>
-                  String.compare (
-                    ChemSmiles.toSmiles {isomeric = false, canonical = true, kekule = false} m1,
-                    ChemSmiles.toSmiles {isomeric = false, canonical = true, kekule = false} m2)
+                EQUAL => String.compare (canonicalGraphKey m1, canonicalGraphKey m2)
               | ord => ord)
          | ord => ord)
     | ord => ord
@@ -258,55 +324,158 @@ struct
 
   (* ---- 2. stripSalts ---- *)
 
-  val commonSaltSmilesList : string list = [
-    (* Inorganic acids / bases / ions *)
-    "F", "Cl", "Br", "I", "O", "N", "S",
-    "[H+]", "[OH-]", "[O-2]", "[NH4+]", "[SH-]", "[S-2]",
-    "O=C=O", "O=C(O)O", "O=C([O-])O", "O=C([O-])[O-]",
-    "O=S(=O)(O)O", "O=S(=O)([O-])O", "O=S(=O)([O-])[O-]",
-    "O=S(O)O", "O=S([O-])O", "O=S([O-])[O-]",
-    "O=P(O)(O)O", "O=P([O-])(O)O", "O=P([O-])([O-])O", "O=P([O-])([O-])[O-]",
-    "O=[N+]([O-])O", "O=[N+]([O-])[O-]", "O=NO", "O=N[O-]",
-    "O=Cl(=O)(=O)O", "O=Cl(=O)(=O)[O-]",
-    "O=Cl(=O)O", "O=Cl(=O)[O-]",
-    "O=Br(=O)(=O)O", "O=Br(=O)(=O)[O-]",
-    "O=I(=O)(=O)O", "O=I(=O)(=O)[O-]",
-    "F[B-](F)(F)F", "F[P-](F)(F)(F)(F)F",
-    "OB(O)O", "[N-]=[N+]=[N-]",
-    "C#N", "[C-]#N", "N#CS", "N#C[S-]", "N#CO", "N#C[O-]",
-    "N#N", "O=O",
-    (* Organic counterions (acids & bases) *)
-    "C(=O)O", "C(=O)[O-]",
-    "CC(=O)O", "CC(=O)[O-]",
-    "CCC(=O)O", "CCC(=O)[O-]",
-    "FC(F)(F)C(=O)O", "FC(F)(F)C(=O)[O-]",
-    "ClC(Cl)(Cl)C(=O)O", "ClC(Cl)(Cl)C(=O)[O-]",
-    "O=C(O)C(=O)O", "O=C([O-])C(=O)O", "O=C([O-])C(=O)[O-]",
-    "O=C(O)CC(=O)O", "O=C([O-])CC(=O)O", "O=C([O-])CC(=O)[O-]",
-    "O=C(O)CCC(=O)O", "O=C([O-])CCC(=O)O", "O=C([O-])CCC(=O)[O-]",
-    "O=C(O)C=CC(=O)O", "O=C([O-])C=CC(=O)O", "O=C([O-])C=CC(=O)[O-]",
-    "O=C(O)/C=C/C(=O)O", "O=C(O)/C=C\\C(=O)O",
-    "O=C(O)CC(O)(C(=O)O)CC(=O)O",
-    "O=C(O)C(O)C(O)C(=O)O",
-    "O=C(O)c1ccccc1", "O=C([O-])c1ccccc1",
-    "O=C(O)c1ccccc1O", "O=C([O-])c1ccccc1O",
-    "CS(=O)(=O)O", "CS(=O)(=O)[O-]",
-    "FC(F)(F)S(=O)(=O)O", "FC(F)(F)S(=O)(=O)[O-]",
-    "c1ccc(S(=O)(=O)O)cc1", "c1ccc(S(=O)(=O)[O-])cc1",
-    "Cc1ccc(S(=O)(=O)O)cc1", "Cc1ccc(S(=O)(=O)[O-])cc1",
-    "CC(O)C(=O)O", "CC(O)C(=O)[O-]",
-    "O=C(O)C(=O)C(=O)O",
-    "CN", "C[NH3+]", "CNC", "C[NH2+]C", "CN(C)C", "C[NH+](C)C",
-    "CCN", "CC[NH3+]", "CCN(CC)CC", "CC[NH+](CC)CC",
-    "NCCN", "[NH3+]CCN[NH3+]",
-    (* Common laboratory solvents *)
-    "CO", "CCO", "CCCO", "CC(C)O", "OCCO",
-    "CC(=O)C", "CC(=O)CC", "CC#N",
-    "CS(C)=O", "CN(C)C=O", "CC(=O)N(C)C",
-    "C1CCOC1", "C1COCCO1", "CCOCC", "COCCOC",
-    "ClCCl", "ClC(Cl)Cl", "ClC(Cl)(Cl)Cl",
-    "CCCCCC", "C1CCCCC1", "CC(=O)OCC"
+  val commonSaltSpecs : ((int * int * int * bool) list * (int * int * int * bool) list) list = [
+    ([(9,0,0,false)],[]),
+    ([(17,0,0,false)],[]),
+    ([(35,0,0,false)],[]),
+    ([(53,0,0,false)],[]),
+    ([(8,0,0,false)],[]),
+    ([(7,0,0,false)],[]),
+    ([(16,0,0,false)],[]),
+    ([(1,1,0,false)],[]),
+    ([(8,~1,1,false)],[]),
+    ([(8,~2,0,false)],[]),
+    ([(7,1,4,false)],[]),
+    ([(16,~1,1,false)],[]),
+    ([(16,~2,0,false)],[]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(16,0,0,false),(8,0,0,false),(8,~1,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(16,0,0,false),(8,0,0,false),(8,~1,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(16,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(16,0,0,false),(8,~1,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(16,0,0,false),(8,~1,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(15,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(15,0,0,false),(8,~1,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(15,0,0,false),(8,~1,0,false),(8,~1,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(15,0,0,false),(8,~1,0,false),(8,~1,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(1,4,1,false)]),
+    ([(8,0,0,false),(7,1,0,false),(8,~1,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(7,1,0,false),(8,~1,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(7,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false)]),
+    ([(8,0,0,false),(7,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false)]),
+    ([(8,0,0,false),(17,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(8,0,0,false),(17,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(8,0,0,false),(17,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,1,false)]),
+    ([(8,0,0,false),(17,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,1,false)]),
+    ([(8,0,0,false),(35,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(8,0,0,false),(35,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(8,0,0,false),(53,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(8,0,0,false),(53,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(9,0,0,false),(5,~1,0,false),(9,0,0,false),(9,0,0,false),(9,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false)]),
+    ([(9,0,0,false),(15,~1,0,false),(9,0,0,false),(9,0,0,false),(9,0,0,false),(9,0,0,false),(9,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(1,5,1,false),(1,6,1,false)]),
+    ([(8,0,0,false),(5,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false)]),
+    ([(7,~1,0,false),(7,1,0,false),(7,~1,0,false)],[(0,1,2,false),(1,2,2,false)]),
+    ([(6,0,0,false),(7,0,0,false)],[(0,1,3,false)]),
+    ([(6,~1,0,false),(7,0,0,false)],[(0,1,3,false)]),
+    ([(7,0,0,false),(6,0,0,false),(16,0,0,false)],[(0,1,3,false),(1,2,1,false)]),
+    ([(7,0,0,false),(6,0,0,false),(16,~1,0,false)],[(0,1,3,false),(1,2,1,false)]),
+    ([(7,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,3,false),(1,2,1,false)]),
+    ([(7,0,0,false),(6,0,0,false),(8,~1,0,false)],[(0,1,3,false),(1,2,1,false)]),
+    ([(7,0,0,false),(7,0,0,false)],[(0,1,3,false)]),
+    ([(8,0,0,false),(8,0,0,false)],[(0,1,2,false)]),
+    ([(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(0,2,1,false)]),
+    ([(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(0,2,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,2,false),(2,4,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,2,false),(2,4,1,false)]),
+    ([(9,0,0,false),(6,0,0,false),(9,0,0,false),(9,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(9,0,0,false),(6,0,0,false),(9,0,0,false),(9,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(17,0,0,false),(6,0,0,false),(17,0,0,false),(17,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(17,0,0,false),(6,0,0,false),(17,0,0,false),(17,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(3,5,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(3,5,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(3,5,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,2,false),(4,6,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(4,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(4,5,1,false),(4,6,1,false),(6,7,2,false),(6,8,1,false),(4,9,1,false),(9,10,1,false),(10,11,2,false),(10,12,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,1,false),(3,5,1,false),(5,6,1,false),(5,7,1,false),(7,8,2,false),(7,9,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,5,true),(4,5,5,true),(5,6,5,true),(6,7,5,true),(7,8,5,true),(8,3,5,true)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,5,true),(4,5,5,true),(5,6,5,true),(6,7,5,true),(7,8,5,true),(8,3,5,true)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,5,true),(4,5,5,true),(5,6,5,true),(6,7,5,true),(7,8,5,true),(8,3,5,true),(8,9,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,~1,0,false),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,5,true),(4,5,5,true),(5,6,5,true),(6,7,5,true),(7,8,5,true),(8,3,5,true),(8,9,1,false)]),
+    ([(6,0,0,false),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(6,0,0,false),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,2,false),(1,4,1,false)]),
+    ([(9,0,0,false),(6,0,0,false),(9,0,0,false),(9,0,0,false),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(4,5,2,false),(4,6,2,false),(4,7,1,false)]),
+    ([(9,0,0,false),(6,0,0,false),(9,0,0,false),(9,0,0,false),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false),(4,5,2,false),(4,6,2,false),(4,7,1,false)]),
+    ([(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false),(6,0,0,true),(6,0,0,true)],[(0,1,5,true),(1,2,5,true),(2,3,5,true),(3,4,1,false),(4,5,2,false),(4,6,2,false),(4,7,1,false),(3,8,5,true),(8,9,5,true),(9,0,5,true)]),
+    ([(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false),(6,0,0,true),(6,0,0,true)],[(0,1,5,true),(1,2,5,true),(2,3,5,true),(3,4,1,false),(4,5,2,false),(4,6,2,false),(4,7,1,false),(3,8,5,true),(8,9,5,true),(9,0,5,true)]),
+    ([(6,0,0,false),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,0,0,false),(6,0,0,true),(6,0,0,true)],[(0,1,1,false),(1,2,5,true),(2,3,5,true),(3,4,5,true),(4,5,1,false),(5,6,2,false),(5,7,2,false),(5,8,1,false),(4,9,5,true),(9,10,5,true),(10,1,5,true)]),
+    ([(6,0,0,false),(6,0,0,true),(6,0,0,true),(6,0,0,true),(6,0,0,true),(16,0,0,false),(8,0,0,false),(8,0,0,false),(8,~1,0,false),(6,0,0,true),(6,0,0,true)],[(0,1,1,false),(1,2,5,true),(2,3,5,true),(3,4,5,true),(4,5,1,false),(5,6,2,false),(5,7,2,false),(5,8,1,false),(4,9,5,true),(9,10,5,true),(10,1,5,true)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(3,5,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,~1,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(3,5,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false)],[(0,1,2,false),(1,2,1,false),(1,3,1,false),(3,4,2,false),(3,5,1,false),(5,6,2,false),(5,7,1,false)]),
+    ([(6,0,0,false),(7,0,0,false)],[(0,1,1,false)]),
+    ([(6,0,0,false),(7,1,3,false)],[(0,1,1,false)]),
+    ([(6,0,0,false),(7,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false)]),
+    ([(6,0,0,false),(7,1,2,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false)]),
+    ([(6,0,0,false),(7,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false)]),
+    ([(6,0,0,false),(7,1,1,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(7,0,0,false)],[(0,1,1,false),(1,2,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(7,1,3,false)],[(0,1,1,false),(1,2,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(7,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(2,5,1,false),(5,6,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(7,1,1,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(2,5,1,false),(5,6,1,false)]),
+    ([(7,0,0,false),(6,0,0,false),(6,0,0,false),(7,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false)]),
+    ([(7,1,3,false),(6,0,0,false),(6,0,0,false),(7,0,0,false),(7,1,3,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false)]),
+    ([(6,0,0,false),(8,0,0,false)],[(0,1,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false)]),
+    ([(8,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,1,false),(3,4,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(7,0,0,false)],[(0,1,1,false),(1,2,3,false)]),
+    ([(6,0,0,false),(16,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,2,false)]),
+    ([(6,0,0,false),(7,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(3,4,2,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(7,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,1,false),(3,4,1,false),(3,5,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(4,0,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(4,5,1,false),(5,0,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false)]),
+    ([(6,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false),(8,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(4,5,1,false)]),
+    ([(17,0,0,false),(6,0,0,false),(17,0,0,false)],[(0,1,1,false),(1,2,1,false)]),
+    ([(17,0,0,false),(6,0,0,false),(17,0,0,false),(17,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false)]),
+    ([(17,0,0,false),(6,0,0,false),(17,0,0,false),(17,0,0,false),(17,0,0,false)],[(0,1,1,false),(1,2,1,false),(1,3,1,false),(1,4,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(4,5,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,1,false),(2,3,1,false),(3,4,1,false),(4,5,1,false),(5,0,1,false)]),
+    ([(6,0,0,false),(6,0,0,false),(8,0,0,false),(8,0,0,false),(6,0,0,false),(6,0,0,false)],[(0,1,1,false),(1,2,2,false),(1,3,1,false),(3,4,1,false),(4,5,1,false)])
   ]
+
+  fun buildSaltMol (atomsSpec, bondsSpec) : ChemMol.t =
+    let
+      val b = ChemMol.Builder.new ()
+      fun decOrd 1 = ChemMol.Single
+        | decOrd 2 = ChemMol.Double
+        | decOrd 3 = ChemMol.Triple
+        | decOrd 4 = ChemMol.Quadruple
+        | decOrd 5 = ChemMol.Aromatic
+        | decOrd _ = ChemMol.Single
+      val () = List.app (fn (z, q, eh, ar) =>
+        ignore (ChemMol.Builder.addAtom (b, {
+          atomicNum = z, formalCharge = q, isotope = NONE,
+          explicitH = eh, implicitH = 0, radicals = 0, aromatic = ar,
+          hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone,
+          cip = NONE, atomMap = NONE, props = []
+        }))) atomsSpec
+      val () = List.app (fn (u, v, oCode, ar) =>
+        ignore (ChemMol.Builder.addBond (b, {
+          src = u, dst = v, order = decOrd oCode, aromatic = ar, conjugated = ar,
+          stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE
+        }))) bondsSpec
+    in
+      ChemPerceive.sanitize ChemPerceive.defaultOptions (ChemMol.Builder.freeze b)
+    end
 
   val saltCanonSetRef : unit StringMap.map option ref = ref NONE
 
@@ -316,19 +485,15 @@ struct
     | NONE =>
         let
           val mp =
-            List.foldl (fn (smi, acc) =>
+            List.foldl (fn (spec, acc) =>
               let
-                val mol = ChemSmiles.parse smi
-                val key = ChemSmiles.toSmiles {
-                  isomeric = false,
-                  canonical = true,
-                  kekule = false
-                } mol
+                val mol = buildSaltMol spec
+                val key = canonicalGraphKey mol
               in
                 StringMap.insert (acc, key, ())
               end
               handle ChemError.Error _ => acc)
-              StringMap.empty commonSaltSmilesList
+              StringMap.empty commonSaltSpecs
         in
           saltCanonSetRef := SOME mp;
           mp
@@ -348,7 +513,7 @@ struct
               let val z = #atomicNum (ChemMol.atom (frag, a))
               in
                 if z = 1 then findHeavy (a + 1)
-                else z <> 6 (* all single-heavy-atom inorganic ions/halides/metals *)
+                else z <> 6
               end
         in
           findHeavy 0
@@ -356,11 +521,7 @@ struct
       else
         let
           val fSan = ensureSanitized frag
-          val key = ChemSmiles.toSmiles {
-            isomeric = false,
-            canonical = true,
-            kekule = false
-          } fSan
+          val key = canonicalGraphKey fSan
           val saltSet = getSaltCanonSet ()
         in
           Option.isSome (StringMap.find (saltSet, key))
@@ -1412,7 +1573,7 @@ struct
             {keepChiral = false, keepIsotopes = true, keepMapped = true} molSan
           val molStartSan = ensureSanitized molStart
 
-          fun canonKey m = ChemSmiles.toCanonicalSmiles m
+          fun canonKey m = canonicalGraphKey m
 
           val k0 = canonKey molStartSan
           val seenRef = ref (StringMap.insert (StringMap.empty, k0, ()))
@@ -1552,7 +1713,7 @@ struct
           loopA (0, 0)
         end
 
-      val smi = ChemSmiles.toCanonicalSmiles mol
+      val smi = canonicalGraphKey mol
     in
       (aromScore + bondScore + atomScore, smi)
     end
@@ -1762,9 +1923,9 @@ struct
 
   fun cleaveBondsWithDummies (mol : ChemMol.t,
                               cuts : (ChemMol.bond_id * int option * int option) list)
-      : string list =
+      : ChemMol.t list =
     if ChemMol.atomCount mol = 0 then []
-    else if List.null cuts then [ChemSmiles.toCanonicalSmiles mol]
+    else if List.null cuts then [ensureSanitized mol]
     else
       let
         val n = ChemMol.atomCount mol
@@ -1840,16 +2001,18 @@ struct
 
         val fragMol = ChemMol.Builder.freeze bld
         val frags = ChemMol.splitFragments fragMol
-        val smiSet =
+        val dedup =
           List.foldl (fn (f, mp) =>
             let
               val fSan = ChemPerceive.sanitize ChemPerceive.defaultOptions f
-              val s = ChemSmiles.toCanonicalSmiles fSan
+              val k = canonicalGraphKey fSan
             in
-              StringMap.insert (mp, s, ())
+              case StringMap.find (mp, k) of
+                SOME _ => mp
+              | NONE => StringMap.insert (mp, k, fSan)
             end) StringMap.empty frags
       in
-        ListSort.sort String.compare (StringMap.keys smiSet)
+        List.map #2 (StringMap.toList dedup)
       end
 
   (* ---- 11. bricsDecompose (Degen et al. 2008, 16 chemical environments) ---- *)
@@ -2027,7 +2190,7 @@ struct
       findFirst e1s
     end
 
-  fun bricsDecompose (mol0 : ChemMol.t) : string list =
+  fun bricsFragments (mol0 : ChemMol.t) : ChemMol.t list =
     if ChemMol.atomCount mol0 = 0 then []
     else
       let
@@ -2058,13 +2221,20 @@ struct
                 case findBricsPair (Vector.sub (envVec, u), Vector.sub (envVec, v), ord) of
                   NONE => collectCuts (b + 1, acc)
                 | SOME (eu, ev) =>
-                    (* Exclude terminal non-ring single-carbon methyl/methylene check already handled by hDeg <= 1 *)
                     collectCuts (b + 1, (b, SOME eu, SOME ev) :: acc)
             end
         val cuts = collectCuts (0, [])
       in
         cleaveBondsWithDummies (mol, cuts)
       end
+
+  fun bricsDecomposeWith (fmt : ChemMol.t -> string) (mol0 : ChemMol.t) : string list =
+    let
+      val frags = bricsFragments mol0
+      val mp = List.foldl (fn (f, acc) => StringMap.insert (acc, fmt f, ())) StringMap.empty frags
+    in
+      ListSort.sort String.compare (StringMap.keys mp)
+    end
 
   (* ---- 12. recapDecompose (Lewell et al. 1998, 11 bond-cleavage rules) ---- *)
 
@@ -2132,7 +2302,7 @@ struct
       orelse checkDir (v, av, dv, rv, u, au, du, ru)
     end
 
-  fun recapDecompose (mol0 : ChemMol.t) : string list =
+  fun recapFragments (mol0 : ChemMol.t) : ChemMol.t list =
     if ChemMol.atomCount mol0 = 0 then []
     else
       let
@@ -2159,4 +2329,12 @@ struct
       in
         cleaveBondsWithDummies (mol, cuts)
       end
+
+  fun recapDecomposeWith (fmt : ChemMol.t -> string) (mol0 : ChemMol.t) : string list =
+    let
+      val frags = recapFragments mol0
+      val mp = List.foldl (fn (f, acc) => StringMap.insert (acc, fmt f, ())) StringMap.empty frags
+    in
+      ListSort.sort String.compare (StringMap.keys mp)
+    end
 end

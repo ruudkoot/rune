@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 40 requirements across 20 files become 10 nodes and 10 arrows.
+that what is left is the shape of the library and not a wall of lines: the 42 requirements across 20 files become 10 nodes and 10 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,33 +23,33 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Machine learning, NLP, and vision<br>(10)"]
+  a0["Machine learning and NLP<br>(10)"]
 ```
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 ```mermaid
 flowchart TD
   n0["SpeechError : SPEECH_ERROR"]
-  n1["SpeechFeature : SPEECH_FEATURE"]
-  n2["SpeechVad : SPEECH_VAD"]
-  n3["SpeechPhoneme : SPEECH_PHONEME"]
-  n4["SpeechG2p : SPEECH_G2P"]
-  n5["SpeechSsml : SPEECH_SSML"]
-  n6["SpeechTts : SPEECH_TTS"]
-  n7["SpeechTranscript : SPEECH_TRANSCRIPT"]
-  n8["SpeechAsr : SPEECH_ASR"]
-  n9["SpeechWhisper : SPEECH_WHISPER"]
+  n1["SpeechLimits : SPEECH_LIMITS"]
+  n2["SpeechFeature : SPEECH_FEATURE"]
+  n3["SpeechVad : SPEECH_VAD"]
+  n4["SpeechPhoneme : SPEECH_PHONEME"]
+  n5["SpeechG2p : SPEECH_G2P"]
+  n6["SpeechSsml : SPEECH_SSML"]
+  n7["SpeechTts : SPEECH_TTS"]
+  n8["SpeechTranscript : SPEECH_TRANSCRIPT"]
+  n9["SpeechAsr : SPEECH_ASR"]
   n1 --> n0
   n2 --> n1
-  n3 --> n0
-  n4 --> n3
+  n3 --> n1
+  n4 --> n0
+  n5 --> n1
   n5 --> n4
   n6 --> n5
-  n7 --> n0
-  n8 --> n7
-  n9 --> n1
-  n9 --> n7
+  n7 --> n6
+  n8 --> n1
+  n9 --> n8
 ```
 
 ---

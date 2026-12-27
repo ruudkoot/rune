@@ -1937,7 +1937,7 @@ struct
         if i = 0 then ComplexBall.fromRealBall target
         else ComplexBall.fromRealBall (Vector.sub (wReals, i - 1)))
       val bitDrop = Int.max (16, wp div 6)
-      val rel = Lattice.linDep {prec = wp, bitDrop = SOME bitDrop} inputVec
+      val rel = Lattice.linDep wp {bitDrop = SOME bitDrop} inputVec
       val m0 = Vector.sub (rel, 0)
     in
       if m0 = zeroI then NONE

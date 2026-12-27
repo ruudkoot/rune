@@ -1,6 +1,6 @@
 # signature STATE_SPACE
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATE_SPACE**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATE_SPACE**
 
 |  |  |
 | --- | --- |
@@ -393,7 +393,7 @@ val kalmanFilter : ssm_spec -> Tensor.f64 -> kalman_result
 
 `kalmanFilter spec y` runs the Joseph-stabilized Kalman filter with exact `NaN` projection and diffuse initialization.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatches, non-finite system matrices, `Inf` in `y`, or singular innovation covariance.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatches, non-finite system matrices, `Inf` in `y`, or singular innovation covariance.
 
 **Example** `let val sp = {Z = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), T = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), R = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), Q = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), H = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), d = NONE, c = NONE, a1 = Tensor.zeros TensorDtype.f64 [1], P1 = Tensor.ones TensorDtype.f64 [1, 1], diffuse = false} val y = Tensor.fromRealVector ([3, 1], RealVector.fromList [1.0, 2.0, 3.0]) in Real.isFinite (#logLik (kalmanFilter sp y)) end`
 
@@ -405,7 +405,7 @@ val rtsSmooth : ssm_spec -> Tensor.f64 -> smooth_result
 
 `rtsSmooth spec y` runs the Rauch-Tung-Striebel state smoother and Durbin-Koopman disturbance smoother on `y`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatches, non-finite system matrices, `Inf` in `y`, or singular covariances.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatches, non-finite system matrices, `Inf` in `y`, or singular covariances.
 
 **Example** `let val sp = {Z = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), T = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), R = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), Q = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), H = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), d = NONE, c = NONE, a1 = Tensor.zeros TensorDtype.f64 [1], P1 = Tensor.ones TensorDtype.f64 [1, 1], diffuse = false} val y = Tensor.fromRealVector ([2, 1], RealVector.fromList [1.0, 2.0]) in Tensor.shape (#smoothedStates (rtsSmooth sp y)) = [2, 1] end`
 
@@ -421,7 +421,7 @@ val simulationSmooth : ssm_spec -> Tensor.f64 -> int * Random.gen -> {
 
 `simulationSmooth spec y (nDraws, gen)` draws `nDraws` posterior trajectories via Durbin-Koopman simulation smoothing.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `nDraws`, shape mismatches, non-finite system matrices, or singular covariances.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `nDraws`, shape mismatches, non-finite system matrices, or singular covariances.
 
 **Example** `let val sp = {Z = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), T = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), R = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), Q = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), H = TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]), d = NONE, c = NONE, a1 = Tensor.zeros TensorDtype.f64 [1], P1 = Tensor.ones TensorDtype.f64 [1, 1], diffuse = false} val y = Tensor.fromRealVector ([2, 1], RealVector.fromList [1.0, 2.0]) val (res, _) = simulationSmooth sp y (2, Random.fromSeed 0w1) in Tensor.shape (#states res) = [2, 2, 1] end`
 
@@ -441,7 +441,7 @@ val fitStructural : structural_kind -> Tensor.f64 -> structural_fit
 
 `fitStructural kind y` fits a diffuse structural state-space model ([`LocalLevel`](#con-locallevel), [`LocalLinearTrend`](#con-locallineartrend), or [`BstsSeasonal`](#con-bstsseasonal)).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` has insufficient non-missing data, `Inf` entries, invalid seasonal period, or optimization fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` has insufficient non-missing data, `Inf` entries, invalid seasonal period, or optimization fails.
 
 ### <a name="val-forecaststructural"></a>`forecastStructural`
 
@@ -456,7 +456,7 @@ val forecastStructural : structural_fit -> int -> {
 
 `forecastStructural fit horizon` computes `horizon`\-step ahead out-of-sample forecast means, variances, and 95% intervals.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 0` or `horizon` exceeds `maxSamples`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 0` or `horizon` exceeds `maxSamples`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -475,7 +475,7 @@ val defaultMarkovSpec : int -> markov_switching_spec
 
 `defaultMarkovSpec k` returns a default `K`\-regime mean-variance Markov-switching specification (`arOrder = 0`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 1` or `k` exceeds `maxOrder`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 1` or `k` exceeds `maxOrder`.
 
 **Example** `#kRegimes (defaultMarkovSpec 2) = 2`
 
@@ -487,7 +487,7 @@ val fitMarkovSwitching : markov_switching_spec -> Tensor.f64 -> markov_switching
 
 `fitMarkovSwitching spec y` fits a `K`\-regime Markov-switching autoregressive model via Hamilton filter and Kim smoother.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `spec` is invalid, `y` is non-finite or too short, or estimation fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `spec` is invalid, `y` is non-finite or too short, or estimation fails.
 
 ---
 

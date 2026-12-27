@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 144 requirements across 46 files become 23 nodes and 29 arrows.
+that what is left is the shape of the library and not a wall of lines: the 165 requirements across 48 files become 24 nodes and 30 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,65 +23,67 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(23)"]
+  a0["Numerical computing and statistics<br>(24)"]
 ```
 
-## Mathematics, time, and finance
+## Numerical computing and statistics
 
 ```mermaid
 flowchart TD
   n0["SparseError : SPARSE_ERROR"]
-  n1["SparseBackend : SPARSE_BACKEND"]
-  n2["SparseMat : SPARSE_MAT"]
-  n3["SparseBuild : SPARSE_BUILD"]
-  n4["DynSparse : DYN_SPARSE"]
-  n5["LinearOp : LINEAR_OP"]
-  n6["SparseTensor : SPARSE_TENSOR"]
-  n7["SparseTns : SPARSE_TNS"]
-  n8["SparseOrder : SPARSE_ORDER"]
-  n9["SparseChol : SPARSE_CHOL"]
-  n10["SparseLdlt : SPARSE_LDLT"]
-  n11["SparseLu : SPARSE_LU"]
-  n12["SparseQr : SPARSE_QR"]
-  n13["SparseDirect : SPARSE_DIRECT"]
-  n14["SparsePrecond : SPARSE_PRECOND"]
-  n15["SparseKrylov : SPARSE_KRYLOV"]
-  n16["SparseEigen : SPARSE_EIGEN"]
-  n17["SparseFunc : SPARSE_FUNC"]
-  n18["SparseExact : SPARSE_EXACT"]
-  n19["SparseMtx : SPARSE_MTX"]
-  n20["SparseHb : SPARSE_HB"]
-  n21["SparsePretty : SPARSE_PRETTY"]
-  n22["SparseRepl : SPARSE_REPL"]
-  n2 --> n1
-  n2 --> n0
+  n1["SparseLimits : SPARSE_LIMITS"]
+  n2["SparseBackend : SPARSE_BACKEND"]
+  n3["SparseMat : SPARSE_MAT"]
+  n4["SparseBuild : SPARSE_BUILD"]
+  n5["DynSparse : DYN_SPARSE"]
+  n6["LinearOp : LINEAR_OP"]
+  n7["SparseTensor : SPARSE_TENSOR"]
+  n8["SparseTns : SPARSE_TNS"]
+  n9["SparseOrder : SPARSE_ORDER"]
+  n10["SparseChol : SPARSE_CHOL"]
+  n11["SparseLdlt : SPARSE_LDLT"]
+  n12["SparseLu : SPARSE_LU"]
+  n13["SparseQr : SPARSE_QR"]
+  n14["SparseDirect : SPARSE_DIRECT"]
+  n15["SparsePrecond : SPARSE_PRECOND"]
+  n16["SparseKrylov : SPARSE_KRYLOV"]
+  n17["SparseEigen : SPARSE_EIGEN"]
+  n18["SparseFunc : SPARSE_FUNC"]
+  n19["SparseExact : SPARSE_EXACT"]
+  n20["SparseMtx : SPARSE_MTX"]
+  n21["SparseHb : SPARSE_HB"]
+  n22["SparsePretty : SPARSE_PRETTY"]
+  n23["SparseRepl : SPARSE_REPL"]
+  n1 --> n0
   n3 --> n2
-  n4 --> n2
-  n5 --> n2
-  n6 --> n2
-  n7 --> n6
-  n8 --> n4
-  n9 --> n8
-  n10 --> n8
-  n11 --> n5
-  n11 --> n8
-  n12 --> n8
+  n3 --> n1
+  n4 --> n3
+  n5 --> n3
+  n6 --> n3
+  n7 --> n3
+  n8 --> n7
+  n9 --> n5
+  n10 --> n9
+  n11 --> n9
+  n12 --> n6
+  n12 --> n9
   n13 --> n9
-  n13 --> n10
-  n13 --> n11
-  n13 --> n12
+  n14 --> n10
+  n14 --> n11
+  n14 --> n12
   n14 --> n13
-  n15 --> n5
-  n16 --> n13
-  n16 --> n15
-  n17 --> n4
-  n17 --> n5
-  n18 --> n2
-  n19 --> n4
-  n20 --> n4
-  n21 --> n4
-  n21 --> n6
-  n22 --> n21
+  n15 --> n14
+  n16 --> n6
+  n17 --> n14
+  n17 --> n16
+  n18 --> n5
+  n18 --> n6
+  n19 --> n3
+  n20 --> n5
+  n21 --> n5
+  n22 --> n5
+  n22 --> n7
+  n23 --> n22
 ```
 
 ---

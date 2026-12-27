@@ -24,7 +24,7 @@ structure BioGraphDebruijn :> BIO_GRAPH_DEBRUIJN
 Compacted canonical de Bruijn sequence assembly graph builder over [`BioSeq`](../../bio/str/BioSeq.md)
 and `lib/graph`: k-mer abundance filtering, maximal non-branching unitig
 compaction, dead-end tip &amp; simple bubble popping, [`Graph.t`](../../graph/sig/GRAPH.md#type-t) export, and
-direct [`BioGfa.graph`](../../bio/sig/BIO_GFA.md#type-graph) and [`BioFasta.record`](../../bio/sig/BIO_FASTA.md#type-record) contig emission.
+direct [`BioGfa.graph`](../../bio-io/sig/BIO_GFA.md#type-graph) and [`BioFasta.record`](../../bio-io/sig/BIO_FASTA.md#type-record) contig emission.
 
 ## Contents
 
@@ -163,7 +163,7 @@ val toGraph : dbg -> (unitig, {overlapLen : int}) Graph.t
 val toGfa : dbg -> BioGfa.graph
 ```
 
-`toGfa g` exports `g` as a valid GFA 1.0 [`BioGfa.graph`](../../bio/sig/BIO_GFA.md#type-graph) with `(k - 1)M` link overlaps and `KC:i` coverage tags.
+`toGfa g` exports `g` as a valid GFA 1.0 [`BioGfa.graph`](../../bio-io/sig/BIO_GFA.md#type-graph) with `(k - 1)M` link overlaps and `KC:i` coverage tags.
 
 ### <a name="val-tofasta"></a>`toFasta`
 
@@ -171,7 +171,7 @@ val toGfa : dbg -> BioGfa.graph
 val toFasta : dbg -> BioFasta.record list
 ```
 
-`toFasta g` exports all unitigs of `g` as [`BioFasta.record`](../../bio/sig/BIO_FASTA.md#type-record) contigs.
+`toFasta g` exports all unitigs of `g` as [`BioFasta.record`](../../bio-io/sig/BIO_FASTA.md#type-record) contigs.
 
 ---
 

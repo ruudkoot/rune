@@ -1,8 +1,8 @@
 (* libraries: test/unit random math/float tensor autograd *)
 (* Black-box acceptance & GradCheck tests for GradLapack: solve (2D/1D/3D),
-   inv, slogdet, det (invertible & singular rank-(n-1)), cholesky,
-   solveTriangular (all 8 flag combinations), eigh (distinct & broadened),
-   svd (square/tall/wide, fullMatrices true/false, broadened), 2nd-order
+   inv, slogdet, det (invertible & singular rank-(n-1)), cholesky (Lower & Upper),
+   solveTriangular (uplo x trans x unitDiag combinations), eigh (distinct & broadened),
+   svd (square/tall/wide, SvdFull/SvdReduced, broadened), 2nd-order
    gradWithGraph over solve/inv/cholesky, F32 checks, and error codes. *)
 structure AutogradLapackTests =
 struct
@@ -159,32 +159,42 @@ struct
       ])
       val triB = T.fromList D.f64 ([3, 2], [0.9, ~0.4, 1.2, 0.5, ~0.7, 0.8])
       val w32 = T.fromList D.f64 ([3, 2], [0.4, 0.8, ~0.5, 0.3, 1.1, ~0.6])
+      val uplos = [(Lapack.Lower, "Lower"), (Lapack.Upper, "Upper")]
+      val transes = [(Blas.NoTrans, "NoTrans"), (Blas.Trans, "Trans"), (Blas.ConjTrans, "ConjTrans")]
       val bools = [false, true]
     in
-      checkGrad64 ("cholesky 2D", 1.0e~7,
-        fn [va] => A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky va, A.const w33))
+      checkGrad64 ("cholesky Lower 2D", 1.0e~7,
+        fn [va] => A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Lower} va, A.const w33))
          | _ => raise Fail "arity",
         [m1]);
-      checkGrad64 ("cholesky batched 3D", 1.0e~7,
-        fn [va] => A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky va, A.const wBatch))
+      checkGrad64 ("cholesky Upper 2D", 1.0e~7,
+        fn [va] => A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Upper} va, A.const w33))
+         | _ => raise Fail "arity",
+        [m1]);
+      checkGrad64 ("cholesky Lower batched 3D", 1.0e~7,
+        fn [va] => A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Lower} va, A.const wBatch))
          | _ => raise Fail "arity",
         [spdBatch]);
-      List.app (fn u =>
-        List.app (fn tr =>
+      checkGrad64 ("cholesky Upper batched 3D", 1.0e~7,
+        fn [va] => A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Upper} va, A.const wBatch))
+         | _ => raise Fail "arity",
+        [spdBatch]);
+      List.app (fn (u, uName) =>
+        List.app (fn (tr, trName) =>
           List.app (fn ud =>
             let
               val tag =
-                "solveTriangular u=" ^ Bool.toString u
-                ^ " tr=" ^ Bool.toString tr ^ " ud=" ^ Bool.toString ud
+                "solveTriangular uplo=" ^ uName
+                ^ " trans=" ^ trName ^ " ud=" ^ Bool.toString ud
             in
               checkGrad64 (tag, 1.0e~7,
                 fn [va, vb] =>
                   A.sum {axes = NONE, keepdims = false}
-                    (A.mul (GL.solveTriangular {upper = u, trans = tr, unitDiag = ud} (va, vb),
+                    (A.mul (GL.solveTriangular {uplo = u, trans = tr, unitDiag = ud} (va, vb),
                             A.const w32))
                  | _ => raise Fail "arity",
                 [triA, triB])
-            end) bools) bools) bools
+            end) bools) transes) uplos
     end
 
   fun testEighAndSvd () =
@@ -244,9 +254,9 @@ struct
       ])
       val mWide = T.transpose mTall
 
-      fun svdLoss (full : bool, broad : real option, k : int, m : int, n : int) ([va] : A.f64 list) : A.f64 =
+      fun svdLoss (mode : Lapack.svd_mode, broad : real option, k : int, m : int, n : int) ([va] : A.f64 list) : A.f64 =
         let
-          val (u, s, vh) = GL.svd {fullMatrices = full, broadening = broad} va
+          val (u, s, vh) = GL.svd {mode = mode, broadening = broad} va
           val uk = A.slice (u, [T.All, T.Range {start = SOME 0, stop = SOME k, step = NONE}])
           val vhk = A.slice (vh, [T.Range {start = SOME 0, stop = SOME k, step = NONE}, T.All])
           val cK = A.const (T.tabulate D.f64 ([k, k], fn [i, j] =>
@@ -271,21 +281,21 @@ struct
         0.01, 2.06, 0.0,
         0.0,  0.0,  3.4
       ])
-      val degSvdGrad = A.grad (fn va => svdLoss (false, SOME 1.0e~4, 3, 3, 3) [va]) mExactDeg
+      val degSvdGrad = A.grad (fn va => svdLoss (Lapack.SvdReduced, SOME 1.0e~4, 3, 3, 3) [va]) mExactDeg
     in
       checkGrad64 ("eigh distinct (broadening=NONE)", 1.0e~7, eighLoss NONE, [symDistinct]);
       check ("eigh close eigenvalues (broadening=SOME 1e-5) GradCheck",
         #ok (GC.check optsBroad (eighLoss (SOME 1.0e~5)) [symClose]));
       check ("eigh exact degenerate (broadening=SOME 1e-4) finite gradient",
         List.all Real.isFinite (T.toList degEighGrad));
-      checkGrad64 ("svd square full=false", 1.0e~7, svdLoss (false, NONE, 3, 3, 3), [mSq]);
-      checkGrad64 ("svd square full=true", 1.0e~7, svdLoss (true, NONE, 3, 3, 3), [mSq]);
-      checkGrad64 ("svd tall [4,2] full=false", 1.0e~7, svdLoss (false, NONE, 2, 4, 2), [mTall]);
-      checkGrad64 ("svd tall [4,2] full=true", 1.0e~7, svdLoss (true, NONE, 2, 4, 2), [mTall]);
-      checkGrad64 ("svd wide [2,4] full=false", 1.0e~7, svdLoss (false, NONE, 2, 2, 4), [mWide]);
-      checkGrad64 ("svd wide [2,4] full=true", 1.0e~7, svdLoss (true, NONE, 2, 2, 4), [mWide]);
+      checkGrad64 ("svd square SvdReduced", 1.0e~7, svdLoss (Lapack.SvdReduced, NONE, 3, 3, 3), [mSq]);
+      checkGrad64 ("svd square SvdFull", 1.0e~7, svdLoss (Lapack.SvdFull, NONE, 3, 3, 3), [mSq]);
+      checkGrad64 ("svd tall [4,2] SvdReduced", 1.0e~7, svdLoss (Lapack.SvdReduced, NONE, 2, 4, 2), [mTall]);
+      checkGrad64 ("svd tall [4,2] SvdFull", 1.0e~7, svdLoss (Lapack.SvdFull, NONE, 2, 4, 2), [mTall]);
+      checkGrad64 ("svd wide [2,4] SvdReduced", 1.0e~7, svdLoss (Lapack.SvdReduced, NONE, 2, 2, 4), [mWide]);
+      checkGrad64 ("svd wide [2,4] SvdFull", 1.0e~7, svdLoss (Lapack.SvdFull, NONE, 2, 2, 4), [mWide]);
       check ("svd close singular values (broadening=SOME 1e-5) GradCheck",
-        #ok (GC.check optsBroad (svdLoss (false, SOME 1.0e~5, 3, 3, 3)) [mClose]));
+        #ok (GC.check optsBroad (svdLoss (Lapack.SvdReduced, SOME 1.0e~5, 3, 3, 3)) [mClose]));
       check ("svd exact degenerate (broadening=SOME 1e-4) finite gradient",
         List.all Real.isFinite (T.toList degSvdGrad))
     end
@@ -302,13 +312,16 @@ struct
         A.sum {axes = NONE, keepdims = false} (A.mul (GL.inv va, A.const w22))) aInv
       val rSolve2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (fn va =>
         A.sum {axes = NONE, keepdims = false} (A.mul (GL.solve (va, A.const bVec), A.const w21))) aInv
-      val rChol2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (fn va =>
-        A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky va, A.const w22))) aSpd
+      val rCholLower2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (fn va =>
+        A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Lower} va, A.const w22))) aSpd
+      val rCholUpper2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (fn va =>
+        A.sum {axes = NONE, keepdims = false} (A.mul (GL.cholesky {uplo = Lapack.Upper} va, A.const w22))) aSpd
     in
       check ("2nd-order gradWithGraph over inv/solve/cholesky",
         #ok rInv2 andalso #maxAbsErr rInv2 < 1.0e~4
         andalso #ok rSolve2 andalso #maxAbsErr rSolve2 < 1.0e~4
-        andalso #ok rChol2 andalso #maxAbsErr rChol2 < 1.0e~4);
+        andalso #ok rCholLower2 andalso #maxAbsErr rCholLower2 < 1.0e~4
+        andalso #ok rCholUpper2 andalso #maxAbsErr rCholUpper2 < 1.0e~4);
       Expect.raises ("GradLapack.inv rejects non-square", isErr E.ShapeMismatch,
         fn () => ignore (GL.inv (A.const (T.ones D.f64 [2, 3]))));
       Expect.raises ("GradLapack.det rejects rank < 2 (1D)", isErr E.ShapeMismatch,
@@ -316,13 +329,13 @@ struct
       Expect.raises ("GradLapack.det rejects rank < 2 (0D)", isErr E.ShapeMismatch,
         fn () => ignore (GL.det (A.const (T.scalar D.f64 1.0))));
       Expect.raises ("GradLapack.svd rejects rank < 2 (1D)", isErr E.ShapeMismatch,
-        fn () => ignore (GL.svd {fullMatrices = false, broadening = NONE} (A.const (T.ones D.f64 [2]))));
+        fn () => ignore (GL.svd {mode = Lapack.SvdReduced, broadening = NONE} (A.const (T.ones D.f64 [2]))));
       Expect.raises ("GradLapack.svd rejects rank < 2 (0D)", isErr E.ShapeMismatch,
-        fn () => ignore (GL.svd {fullMatrices = true, broadening = NONE} (A.const (T.scalar D.f64 1.0))));
+        fn () => ignore (GL.svd {mode = Lapack.SvdFull, broadening = NONE} (A.const (T.scalar D.f64 1.0))));
       Expect.raises ("GradLapack.solve rejects shape mismatch", isErr E.ShapeMismatch,
         fn () => ignore (GL.solve (A.const (T.identity D.f64 2), A.const (T.ones D.f64 [3, 2]))));
       Expect.raises ("GradLapack.cholesky rejects non-SPD", isErr E.InvalidArgument,
-        fn () => ignore (GL.cholesky (A.const (T.fromList D.f64 ([2, 2], [1.0, 2.0, 2.0, 1.0])))));
+        fn () => ignore (GL.cholesky {uplo = Lapack.Lower} (A.const (T.fromList D.f64 ([2, 2], [1.0, 2.0, 2.0, 1.0])))));
       Expect.raises ("GradLapack.inv rejects f16", isErr E.UnsupportedDtype,
         fn () => ignore (GL.inv (A.const (T.ones D.f16 [2, 2]))))
     end

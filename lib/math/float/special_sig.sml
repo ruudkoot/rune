@@ -1,7 +1,7 @@
 (* Special mathematical functions: error functions, gamma/beta/polygamma families,
    regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature SPECIAL =
 sig
   (* `erf x` evaluates the Gauss error function `(2 / sqrt pi) * integral_0^x exp(-t^2) dt` via Cody's rational Chebyshev approximations.
@@ -36,6 +36,13 @@ sig
 
   (* `lgamma x` evaluates `ln |Gamma(x)|` accurately without overflow for large arguments. *)
   val lgamma : real -> real
+
+  (* `clgamma z` evaluates the principal complex log-gamma function `ln Gamma(z)` via Lanczos (`g = 7, N = 9`) and Euler reflection.
+
+     The imaginary part is continuous along negative real segments between poles.
+
+     Example: `Complex.abs (Complex.sub (Complex.exp (clgamma (Complex.rect (0.25, 1.5))), Complex.gamma (Complex.rect (0.25, 1.5)))) < 1.0e~12` *)
+  val clgamma : Complex.t -> Complex.t
 
   (* `digamma x` evaluates the logarithmic derivative `psi(x) = Gamma'(x) / Gamma(x)`. *)
   val digamma : real -> real

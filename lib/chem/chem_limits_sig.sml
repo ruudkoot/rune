@@ -3,6 +3,9 @@
 
    Area: Science and engineering
 
+   Equivalents: RDKit `MolFromSmiles` / `SDMolSupplier` guardrails; OpenBabel
+   `OBConversion` bounded SDF/MOL readers.
+
    See also: `CHEM_ERROR` *)
 signature CHEM_LIMITS =
 sig
@@ -25,13 +28,29 @@ sig
     maxConformers : int              (* Maximum conformers generated or stored per molecule. *)
   }
 
+  (* Canonical D12 alias for `limits`. *)
+  type t = limits
+
   (* Production defaults for normal small-molecule, macromolecular, and materials workloads.
 
      Example: `#maxAtoms defaults = 100000 andalso #maxRings defaults = 4096` *)
   val defaults : limits
 
+  (* Canonical D12 alias for `defaults`. *)
+  val default : t
+
   (* Tight resource caps suitable for untrusted public inputs and 16 MiB fixed-heap environments.
 
      Example: `#maxAtoms strict <= #maxAtoms defaults andalso IntInf.<= (#maxInputBytes strict, #maxInputBytes defaults)` *)
   val strict : limits
+
+  (* Generous positive resource bounds for trusted large-scale chemistry workloads. *)
+  val unlimited : t
+
+  (* `validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).
+
+     Raises: `ChemError.Error` with `Format` if any cap in `lim` is zero or negative.
+
+     Example: `(validate defaults; validate strict; true)` *)
+  val validate : limits -> unit
 end

@@ -585,7 +585,7 @@ struct
         in
           #params res
         end
-        handle Optimize.OptimizationError _ => startVec
+        handle MathError.Error _ => startVec
 
       fun layoutScore (v : real vector) : real =
         let
@@ -1705,7 +1705,7 @@ struct
                     stepTol = 1.0e~6,
                     maxIter = 150
                   }))
-                  handle Optimize.OptimizationError _ => initV
+                  handle MathError.Error _ => initV
               in
                 Vector.appi (fn (i, a) =>
                   Array.update (pos, a, Geom2d.pt (Vector.sub (optParams, 2 * i),

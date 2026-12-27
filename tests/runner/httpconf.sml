@@ -23,15 +23,13 @@ struct
     in "/tmp/httpconf_" ^ Int.toString (SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))) ^ "_" ^ Int.toString id ^ suffix end
 
   fun runShellCapture cmd =
-    ConfHarness.withTempDir "httpconf_sh" (fn dir =>
-      let
-        val outF = OS.Path.concat (dir, "out")
-        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
-      in (OS.Process.isSuccess status, readText outF) end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout)
+    end
 
-  fun whichTool name =
-    let val (ok, out) = runShellCapture ("command -v " ^ shQuote name)
-    in if ok andalso trim out <> "" then SOME (trim out) else NONE end
+  val whichTool = ConfHarness.whichTool
 
   fun spawnSh (cmd : string, outPath : string) : Subprocess.pid =
     Subprocess.spawn {

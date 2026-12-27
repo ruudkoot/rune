@@ -76,7 +76,7 @@ struct
       val c = PJ.fromString geodSphere
       val tinyLim : L.limits = {
         maxCoords = 10, maxRings = 4, maxParts = 4, maxNestingDepth = 2,
-        maxInputBytes = 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+        maxInputBytes = IntInf.fromInt 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
       }
     in
       check ("GeodeticCRS sphere radius parsed",

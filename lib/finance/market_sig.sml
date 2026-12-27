@@ -3,7 +3,9 @@
    PSD correlation matrices (Higham 2002 repair), Sha256 component fingerprints,
    and selective incremental recalibration on factor bumps.
 
-   Area: Mathematics, time, and finance *)
+   Area: Time and finance
+
+   Equivalents: QuantLib `Quote` / `RelinkableHandle`; OpenGamma Strata `MarketData` / `ImmutableMarketData`. *)
 signature MARKET =
 sig
   (* Immutable store of past rate/FX/equity fixings and past credit default events strictly prior to `asOf`. *)
@@ -40,7 +42,7 @@ sig
 
   (* `addFixing (fx, indexId, date, value)` records a historical fixing observation for `(indexId, date)`.
 
-     Raises: `Money.FinanceError` if `value` is non-finite.
+     Raises: `FinanceError.Error` if `value` is non-finite.
 
      Example: `let val d = CivilDate.fromYmd {year = 2026, month = 1, day = 2} val fx = addFixing (emptyFixings, "USD-SOFR", d, 0.0425) in case lookupFixing (fx, "USD-SOFR", d) of SOME v => Real.abs (v - 0.0425) < 1.0e~15 | NONE => false end` *)
   val addFixing : fixings * string * CivilDate.t * real -> fixings
@@ -51,12 +53,12 @@ sig
   (* `lookupFixing (fx, indexId, date)` looks up a recorded fixing for `(indexId, date)`. *)
   val lookupFixing : fixings * string * CivilDate.t -> real option
 
-  (* `requireFixing (fx, indexId, date)` returns the recorded fixing or raises `Money.FinanceError` if missing. *)
+  (* `requireFixing (fx, indexId, date)` returns the recorded fixing or raises `FinanceError.Error` if missing. *)
   val requireFixing : fixings * string * CivilDate.t -> real
 
   (* `recordDefault (fx, entityId, info)` records a historical credit default event prior to `asOf`.
 
-     Raises: `Money.FinanceError` if `#realizedRecovery info` is outside `[0.0, 1.0]`. *)
+     Raises: `FinanceError.Error` if `#realizedRecovery info` is outside `[0.0, 1.0]`. *)
   val recordDefault : fixings * string * {defaultDate : CivilDate.t, realizedRecovery : real} -> fixings
 
   (* `lookupDefault (fx, entityId)` returns `SOME` historical default event if `entityId` has already defaulted. *)
@@ -64,18 +66,18 @@ sig
 
   (* `identityCorrelation factors` creates an identity correlation matrix over distinct `factors`.
 
-     Raises: `Money.FinanceError` if `factors` contains duplicate names. *)
+     Raises: `FinanceError.Error` if `factors` contains duplicate names. *)
   val identityCorrelation : string vector -> correlation_matrix
 
   (* `correlationFromMatrix (factors, mat)` validates symmetry, unit diagonal, `[-1, 1]` bounds, and positive-semidefiniteness of `mat`.
 
-     Raises: `Money.FinanceError` if `mat` is not a valid PSD correlation matrix. *)
-  val correlationFromMatrix : string vector * LinAlg.mat -> correlation_matrix
+     Raises: `FinanceError.Error` if `mat` is not a valid PSD correlation matrix. *)
+  val correlationFromMatrix : string vector * Tensor.f64 -> correlation_matrix
 
   (* `nearestCorrelationMatrix opts (factors, mat)` projects `mat` onto the nearest PSD unit-diagonal correlation matrix via Higham (2002).
 
-     Raises: `Money.FinanceError` if `mat` is not square, non-finite, or `factors` mismatches dimension. *)
-  val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * LinAlg.mat -> correlation_matrix
+     Raises: `FinanceError.Error` if `mat` is not square, non-finite, or `factors` mismatches dimension. *)
+  val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * Tensor.f64 -> correlation_matrix
 
   (* `correlationFactors cm` returns the ordered factor name vector of `cm`. *)
   val correlationFactors : correlation_matrix -> string vector
@@ -83,11 +85,11 @@ sig
   (* `correlationOf (cm, factorA, factorB)` returns the pairwise correlation (`1.0` if `factorA = factorB`, `0.0` if absent). *)
   val correlationOf : correlation_matrix * string * string -> real
 
-  (* `correlationMatrix cm` returns the dense `LinAlg.mat` view of `cm`. *)
-  val correlationMatrix : correlation_matrix -> LinAlg.mat
+  (* `correlationMatrix cm` returns the dense `Tensor.f64` view of `cm`. *)
+  val correlationMatrix : correlation_matrix -> Tensor.f64
 
   (* `choleskyFactor cm` returns the lower-triangular Cholesky / pivoted-PSD factor `L` satisfying `L * L^T = cm`. *)
-  val choleskyFactor : correlation_matrix -> LinAlg.mat
+  val choleskyFactor : correlation_matrix -> Tensor.f64
 
   (* `empty asOf` creates an empty market snapshot anchored at `asOf`. *)
   val empty : CivilDate.t -> t
@@ -109,7 +111,7 @@ sig
 
   (* `withBootstrappedProjectionCurve (m, spec)` bootstraps a projection curve against `#discountCurveId spec`, records its recipe, and installs it in `m`.
 
-     Raises: `Money.FinanceError` if `#discountCurveId spec` is missing or forms a dependency cycle. *)
+     Raises: `FinanceError.Error` if `#discountCurveId spec` is missing or forms a dependency cycle. *)
   val withBootstrappedProjectionCurve : t * {
     id : string,
     currency : Money.currency,
@@ -124,22 +126,22 @@ sig
 
   (* `yieldCurve (m, curveId)` retrieves the calibrated yield curve `curveId`.
 
-     Raises: `Money.FinanceError` if `curveId` is not present in `m`. *)
+     Raises: `FinanceError.Error` if `curveId` is not present in `m`. *)
   val yieldCurve : t * string -> YieldCurve.t
 
   (* `discountCurveForCurrency (m, ccy)` retrieves the default OIS discount curve bound to `ccy`.
 
-     Raises: `Money.FinanceError` if no default discount curve is registered for `ccy`. *)
+     Raises: `FinanceError.Error` if no default discount curve is registered for `ccy`. *)
   val discountCurveForCurrency : t * Money.currency -> YieldCurve.t
 
   (* `withFxSpot (m, base, quote, rate)` registers spot exchange rate `rate` (quote units per 1 base unit).
 
-     Raises: `Money.FinanceError` if `base = quote` or `rate <= 0.0` or non-finite. *)
+     Raises: `FinanceError.Error` if `base = quote` or `rate <= 0.0` or non-finite. *)
   val withFxSpot : t * Money.currency * Money.currency * real -> t
 
   (* `fxSpot (m, base, quote)` returns `1.0` when `base = quote`, direct or inverse spot, or triangular cross rate via available hub currencies.
 
-     Raises: `Money.FinanceError` if no FX path connects `base` and `quote`. *)
+     Raises: `FinanceError.Error` if no FX path connects `base` and `quote`. *)
   val fxSpot : t * Money.currency * Money.currency -> real
 
   (* `fxForward (m, base, quote, maturity)` computes the covered-interest-parity outright FX forward `S * P_base(0, T) / P_quote(0, T)`. *)
@@ -147,12 +149,12 @@ sig
 
   (* `withEquity (m, eq)` installs equity spot, dividend yield, discrete dividends, and curve/vol bindings in `m`.
 
-     Raises: `Money.FinanceError` if `#spot eq <= 0.0` or non-finite. *)
+     Raises: `FinanceError.Error` if `#spot eq <= 0.0` or non-finite. *)
   val withEquity : t * equity_data -> t
 
   (* `equity (m, ticker)` retrieves equity market data for `ticker`.
 
-     Raises: `Money.FinanceError` if `ticker` is absent. *)
+     Raises: `FinanceError.Error` if `ticker` is absent. *)
   val equity : t * string -> equity_data
 
   (* `equityForward (m, ticker, maturity)` computes the no-arbitrage forward equity price adjusted for continuous dividend yield and discrete ex-date cash dividends. *)
@@ -163,7 +165,7 @@ sig
 
   (* `volSurface (m, surfaceId)` retrieves volatility surface `surfaceId`.
 
-     Raises: `Money.FinanceError` if `surfaceId` is absent. *)
+     Raises: `FinanceError.Error` if `surfaceId` is absent. *)
   val volSurface : t * string -> VolSurface.t
 
   (* `withCreditCurve (m, cc)` installs pre-built credit curve `cc` under `CreditCurve.entityId cc`. *)
@@ -180,7 +182,7 @@ sig
 
   (* `creditCurve (m, entityId)` retrieves the credit survival curve for `entityId`.
 
-     Raises: `Money.FinanceError` if `entityId` is absent. *)
+     Raises: `FinanceError.Error` if `entityId` is absent. *)
   val creditCurve : t * string -> CreditCurve.t
 
   (* `withCorrelations (m, cm)` installs global cross-factor correlation matrix `cm` in `m`. *)
@@ -200,13 +202,13 @@ sig
 
   (* `applyBump (m, (factor, bump))` applies `bump` to `factor`, selectively re-bootstraps ONLY curves/surfaces depending on `factor`, and returns `(bumpedMarket, dirtyIds)`.
 
-     Raises: `Money.FinanceError` if `factor` is unknown or the bumped quote violates positivity/arbitrage bounds. *)
+     Raises: `FinanceError.Error` if `factor` is unknown or the bumped quote violates positivity/arbitrage bounds. *)
   val applyBump : t * (Money.risk_factor_key * bump_value) -> t * Money.market_id_set
 
   (* `rollAsOf (m, newAsOf)` advances `asOf m` to `newAsOf >= asOf m` for Theta calculation.
 
      Term-structure zero rates and implied vols are held fixed by residual tenor.
 
-     Raises: `Money.FinanceError` if `newAsOf < asOf m`. *)
+     Raises: `FinanceError.Error` if `newAsOf < asOf m`. *)
   val rollAsOf : t * CivilDate.t -> t
 end

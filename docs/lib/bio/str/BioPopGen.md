@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BIO_POPGEN`](../sig/BIO_POPGEN.md) |
 | Status | required |
-| Members | 14 |
+| Members | 25 |
 | Tests | not listed |
 | Source | [lib/bio/bio\_popgen.sml](../../../../lib/bio/bio_popgen.sml) |
 
@@ -22,20 +22,31 @@ What each means is on [`BIO_POPGEN`](../sig/BIO_POPGEN.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`alt_allele`](../sig/BIO_POPGEN.md#type-alt_allele) | `AltBases` &#124; `AltSymbolic` &#124; `AltBreakend` &#124; `AltSpanningDel` &#124; `AltNonRef` |
+| type | [`contig_meta`](../sig/BIO_POPGEN.md#type-contig_meta) | `{extra : (string * string) list, id : string, length : Int64.int option}` |
 | type | [`diversity_stats`](../sig/BIO_POPGEN.md#type-diversity_stats) | `{pi : real, piPerSite : real, region : BioCoord.region, sampleChromosomes : int, segregatingSites : int, tajimasD : real option, wattersonTheta : real}` |
+| type | [`field_meta`](../sig/BIO_POPGEN.md#type-field_meta) | `{description : string, extra : (string * string) list, fieldType : field_type, id : string, number : field_number}` |
+| datatype | [`field_number`](../sig/BIO_POPGEN.md#type-field_number) | `NumFixed` &#124; `NumAllele` &#124; `NumRefAllele` &#124; `NumGenotype` &#124; `NumUnknown` |
+| datatype | [`field_type`](../sig/BIO_POPGEN.md#type-field_type) | `TypeInteger` &#124; `TypeFloat` &#124; `TypeFlag` &#124; `TypeCharacter` &#124; `TypeString` |
+| datatype | [`field_value`](../sig/BIO_POPGEN.md#type-field_value) | `ValFlag` &#124; `ValInts` &#124; `ValFloats` &#124; `ValChars` &#124; `ValStrings` &#124; `ValGenotype` |
 | type | [`fst_result`](../sig/BIO_POPGEN.md#type-fst_result) | `{hudson : real, sitesUsed : int, weirCockerham : real}` |
+| type | [`genotype`](../sig/BIO_POPGEN.md#type-genotype) | `gt_allele list` |
+| type | [`gt_allele`](../sig/BIO_POPGEN.md#type-gt_allele) | `{allele : int option, phased : bool}` |
 | type | [`gwas_hit`](../sig/BIO_POPGEN.md#type-gwas_hit) | `{beta : real, chrom : string, id : string option, maf : real, nSamples : int, negLog10P : real, pValue : real, pos : BioCoord.pos, se : real, stat : real}` |
 | type | [`ld_result`](../sig/BIO_POPGEN.md#type-ld_result) | `{d : real, dPrime : real, nGametes : int, rSquared : real}` |
+| type | [`simple_meta`](../sig/BIO_POPGEN.md#type-simple_meta) | `{description : string, extra : (string * string) list, id : string}` |
 | type | [`site_stats`](../sig/BIO_POPGEN.md#type-site_stats) | `{alleleCounts : int vector, alleleFreqs : real vector, calledChromosomes : int, calledSamples : int, chrom : string, expectedHet : real, hwePValue : real option, maf : real, observedHet : real, pos : BioCoord.pos}` |
-| val | [`diversity`](../sig/BIO_POPGEN.md#val-diversity) | `{records : {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list, region : BioCoord.region} -> diversity_stats` |
-| val | [`fst`](../sig/BIO_POPGEN.md#val-fst) | `{pop1Samples : int list, pop2Samples : int list} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> fst_result` |
+| type | [`variant_record`](../sig/BIO_POPGEN.md#type-variant_record) | `{altAlleles : alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * field_value) list vector}` |
+| type | [`vcf_header`](../sig/BIO_POPGEN.md#type-vcf_header) | `{alts : simple_meta list, contigs : contig_meta vector, fileFormat : string, filters : simple_meta list, formats : field_meta list, infos : field_meta list, otherMeta : (string * string) list, samples : string vector}` |
+| val | [`diversity`](../sig/BIO_POPGEN.md#val-diversity) | `{records : variant_record list, region : BioCoord.region} -> diversity_stats` |
+| val | [`fst`](../sig/BIO_POPGEN.md#val-fst) | `{pop1Samples : int list, pop2Samples : int list} -> variant_record list -> fst_result` |
 | val | [`genomicInflationLambda`](../sig/BIO_POPGEN.md#val-genomicinflationlambda) | `real vector -> real` |
-| val | [`gwasCaseControl`](../sig/BIO_POPGEN.md#val-gwascasecontrol) | `{cases : bool option vector, minMaf : real} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> gwas_hit list` |
-| val | [`gwasQuantitative`](../sig/BIO_POPGEN.md#val-gwasquantitative) | `{minMaf : real, phenotypes : real option vector} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> gwas_hit list` |
+| val | [`gwasCaseControl`](../sig/BIO_POPGEN.md#val-gwascasecontrol) | `{cases : bool option vector, minMaf : real} -> variant_record list -> gwas_hit list` |
+| val | [`gwasQuantitative`](../sig/BIO_POPGEN.md#val-gwasquantitative) | `{minMaf : real, phenotypes : real option vector} -> variant_record list -> gwas_hit list` |
 | val | [`hweExact`](../sig/BIO_POPGEN.md#val-hweexact) | `{het : int, homAlt : int, homRef : int} -> real` |
-| val | [`linkageDisequilibrium`](../sig/BIO_POPGEN.md#val-linkagedisequilibrium) | `{altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} * {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} -> ld_result option` |
-| val | [`siteStats`](../sig/BIO_POPGEN.md#val-sitestats) | `{altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} -> site_stats` |
-| val | [`slidingWindowDiversity`](../sig/BIO_POPGEN.md#val-slidingwindowdiversity) | `{chromSizes : (string * Int64.int) list, stepSize : Int64.int, windowSize : Int64.int} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> diversity_stats list` |
+| val | [`linkageDisequilibrium`](../sig/BIO_POPGEN.md#val-linkagedisequilibrium) | `variant_record * variant_record -> ld_result option` |
+| val | [`siteStats`](../sig/BIO_POPGEN.md#val-sitestats) | `variant_record -> site_stats` |
+| val | [`slidingWindowDiversity`](../sig/BIO_POPGEN.md#val-slidingwindowdiversity) | `{chromSizes : (string * Int64.int) list, stepSize : Int64.int, windowSize : Int64.int} -> variant_record list -> diversity_stats list` |
 
 ---
 

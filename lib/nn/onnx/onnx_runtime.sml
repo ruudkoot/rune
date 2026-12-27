@@ -699,8 +699,9 @@ struct
               (nthOr (ps, i, 0), nthOr (ps, rank + i, 0)))
     end
 
-  fun evalConvF64 (attrs : Onnx.attribute list, x : Tensor.f64, w : Tensor.f64, bOpt : Tensor.f64 option)
-    : Tensor.f64 =
+  fun evalConvTyped (dt : 'a D.dtype, attrs : Onnx.attribute list,
+                     x : 'a Tensor.t, w : 'a Tensor.t, bOpt : 'a Tensor.t option)
+    : 'a Tensor.t =
     let
       val opName = "OnnxRuntime.Conv"
       val xShp = Tensor.shape x
@@ -732,70 +733,79 @@ struct
         | NONE => List.tabulate (spRank, fn _ => 1)
       val padPairs = computeOnnxPads (spIn, spK, strides, dilations, explicitPads, autoPad)
       val symPads = List.all (fn (a, b) => a = b) padPairs
+      val zeroVal = Tensor.item (Tensor.cast dt (Tensor.scalar D.f64 0.0))
       val xPadded =
         if symPads then x
         else
           let val widths = (0, 0) :: (0, 0) :: padPairs
-          in Tensor.padConstant {widths = widths, value = 0.0} x end
+          in Tensor.padConstant {widths = widths, value = zeroVal} x end
       val usePads =
         if symPads then List.map #1 padPairs
         else List.tabulate (spRank, fn _ => 0)
-      val mPerG = cOut div groups
-      val kFlat = cInG * prodShape spK
-      val outSpatial =
-        List.tabulate (spRank, fn i =>
-          let
-            val n = List.nth (spIn, i)
-            val (pB, pE) = List.nth (padPairs, i)
-            val s = List.nth (strides, i)
-            val d = List.nth (dilations, i)
-            val k = List.nth (spK, i)
-            val effK = d * (k - 1) + 1
-          in
-            (n + pB + pE - effK) div s + 1
-          end)
-      val lOut = prodShape outSpatial
-
-      fun im2colND (xg : Tensor.f64) : Tensor.f64 =
-        case (spRank, spK, strides, usePads, dilations) of
-          (1, [k0], [s0], [p0], [d0]) =>
-            Tensor.im2col1d {kernel = k0, stride = s0, padding = p0, dilation = d0} xg
-        | (2, [k0, k1], [s0, s1], [p0, p1], [d0, d1]) =>
-            Tensor.im2col {kernel = (k0, k1), stride = (s0, s1), padding = (p0, p1), dilation = (d0, d1)} xg
-        | (3, [k0, k1, k2], [s0, s1, s2], [p0, p1, p2], [d0, d1, d2]) =>
-            Tensor.im2col3d {kernel = (k0, k1, k2), stride = (s0, s1, s2), padding = (p0, p1, p2), dilation = (d0, d1, d2)} xg
-        | _ => E.unsupportedError (opName, "Conv supports 1D, 2D, and 3D spatial ranks")
-
-      val xGroups = Tensor.split {axis = 1, sizes = List.tabulate (groups, fn _ => cInG)} xPadded
-      val wGroups = Tensor.split {axis = 0, sizes = List.tabulate (groups, fn _ => mPerG)} w
-      val yGroups =
-        ListPair.map (fn (xg, wg) =>
-          let
-            val cols = im2colND xg (* [N, kFlat, lOut] *)
-            val w2 = Tensor.reshape (wg, [mPerG, kFlat])
-            val batchOuts =
-              List.tabulate (nBatch, fn b =>
-                let
-                  val cb = Tensor.slice (cols, [Tensor.Idx b, Tensor.All, Tensor.All])
-                in
-                  Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans,
-                             alpha = 1.0, a = w2, b = cb, beta = 0.0, c = NONE}
-                end)
-            val stacked = Tensor.stack {axis = 0} batchOuts
-          in
-            Tensor.reshape (stacked, nBatch :: mPerG :: outSpatial)
-          end) (xGroups, wGroups)
-      val yOut = if groups = 1 then List.hd yGroups else Tensor.concat {axis = 1} yGroups
     in
-      case bOpt of
-        NONE => yOut
-      | SOME b =>
+      case (spRank, strides, usePads, dilations) of
+        (1, [s0], [p0], [d0]) =>
+          NnOps.conv1d {stride = s0, padding = p0, dilation = d0, groups = groups} (xPadded, w, bOpt)
+      | (2, [s0, s1], [p0, p1], [d0, d1]) =>
+          NnOps.conv2d {stride = (s0, s1), padding = (p0, p1), dilation = (d0, d1), groups = groups}
+            (xPadded, w, bOpt)
+      | (3, [k0, k1, k2], _, _) =>
           let
-            val bShp = 1 :: cOut :: List.tabulate (spRank, fn _ => 1)
+            val _ = (k0, k1, k2)
+            val mPerG = cOut div groups
+            val kFlat = cInG * prodShape spK
+            val outSpatial =
+              List.tabulate (spRank, fn i =>
+                let
+                  val n = List.nth (spIn, i)
+                  val (pB, pE) = List.nth (padPairs, i)
+                  val s = List.nth (strides, i)
+                  val d = List.nth (dilations, i)
+                  val k = List.nth (spK, i)
+                  val effK = d * (k - 1) + 1
+                in
+                  (n + pB + pE - effK) div s + 1
+                end)
+            val im2col3d =
+              case (spK, strides, usePads, dilations) of
+                ([k0, k1, k2], [s0, s1, s2], [p0, p1, p2], [d0, d1, d2]) =>
+                  Tensor.im2col3d {kernel = (k0, k1, k2), stride = (s0, s1, s2),
+                                   padding = (p0, p1, p2), dilation = (d0, d1, d2)}
+              | _ => E.unsupportedError (opName, "Conv3D attribute mismatch")
+            val oneVal = Tensor.item (Tensor.cast dt (Tensor.scalar D.f64 1.0))
+            val xGroups = Tensor.split {axis = 1, sizes = List.tabulate (groups, fn _ => cInG)} xPadded
+            val wGroups = Tensor.split {axis = 0, sizes = List.tabulate (groups, fn _ => mPerG)} w
+            val yGroups =
+              ListPair.map (fn (xg, wg) =>
+                let
+                  val cols = im2col3d xg
+                  val w2 = Tensor.reshape (wg, [mPerG, kFlat])
+                  val batchOuts =
+                    List.tabulate (nBatch, fn b =>
+                      let
+                        val cb = Tensor.slice (cols, [Tensor.Idx b, Tensor.All, Tensor.All])
+                      in
+                        Blas.gemm {transA = Blas.NoTrans, transB = Blas.NoTrans,
+                                   alpha = oneVal, a = w2, b = cb, beta = zeroVal, c = NONE}
+                      end)
+                  val stacked = Tensor.stack {axis = 0} batchOuts
+                in
+                  Tensor.reshape (stacked, nBatch :: mPerG :: outSpatial)
+                end) (xGroups, wGroups)
+            val yOut = if groups = 1 then List.hd yGroups else Tensor.concat {axis = 1} yGroups
           in
-            Tensor.add (yOut, Tensor.reshape (b, bShp))
+            case bOpt of
+              NONE => yOut
+            | SOME b =>
+                let val bShp = 1 :: cOut :: List.tabulate (spRank, fn _ => 1)
+                in Tensor.add (yOut, Tensor.reshape (b, bShp)) end
           end
+      | _ => E.unsupportedError (opName, "Conv supports 1D, 2D, and 3D spatial ranks")
     end
+
+  fun evalConvF64 (attrs : Onnx.attribute list, x : Tensor.f64, w : Tensor.f64, bOpt : Tensor.f64 option)
+    : Tensor.f64 =
+    evalConvTyped (D.f64, attrs, x, w, bOpt)
 
   fun evalConvTransposeF64 (attrs : Onnx.attribute list, x : Tensor.f64, w : Tensor.f64, bOpt : Tensor.f64 option)
     : Tensor.f64 =
@@ -1778,27 +1788,71 @@ struct
             let
               val a0 = reqIn 0
               val b0 = reqIn 1
+              val cOpt = optIn 2
               val did = DynTensor.dtypeId a0
               val tA = getAttrInt (attrs, "transA", 0) <> 0
               val tB = getAttrInt (attrs, "transB", 0) <> 0
               val alpha = getAttrFloat (attrs, "alpha", 1.0)
               val beta = getAttrFloat (attrs, "beta", 1.0)
-              val af = dynToF64 (opName, a0)
-              val bf = dynToF64 (opName, b0)
-              val cfOpt = Option.map (fn c => dynToF64 (opName, c)) (optIn 2)
-              val ab = Blas.gemm {
-                transA = if tA then Blas.Trans else Blas.NoTrans,
-                transB = if tB then Blas.Trans else Blas.NoTrans,
-                alpha = alpha, a = af, b = bf, beta = 0.0, c = NONE
-              }
-              val res =
-                case cfOpt of
-                  NONE => ab
-                | SOME cf =>
-                    if Real.== (beta, 0.0) then ab
-                    else Tensor.add (ab, Tensor.mul (Tensor.scalar D.f64 beta, cf))
+              val canUseNnLinear =
+                not tA andalso tB
+                andalso Real.== (alpha, 1.0)
+                andalso DynTensor.dtypeId b0 = did
+                andalso (case cOpt of
+                           NONE => true
+                         | SOME c => Real.== (beta, 1.0)
+                                     andalso DynTensor.dtypeId c = did
+                                     andalso List.length (DynTensor.shape c) = 1)
             in
-              [fromF64ToId (did, res)]
+              if canUseNnLinear then
+                case (a0, b0, cOpt) of
+                  (DynTensor.F64 ta, DynTensor.F64 tb, NONE) =>
+                    [DynTensor.F64 (NnOps.linear {weight = tb, bias = NONE} ta)]
+                | (DynTensor.F64 ta, DynTensor.F64 tb, SOME (DynTensor.F64 tc)) =>
+                    [DynTensor.F64 (NnOps.linear {weight = tb, bias = SOME tc} ta)]
+                | (DynTensor.F32 ta, DynTensor.F32 tb, NONE) =>
+                    [DynTensor.F32 (NnOps.linear {weight = tb, bias = NONE} ta)]
+                | (DynTensor.F32 ta, DynTensor.F32 tb, SOME (DynTensor.F32 tc)) =>
+                    [DynTensor.F32 (NnOps.linear {weight = tb, bias = SOME tc} ta)]
+                | (DynTensor.F16 ta, DynTensor.F16 tb, NONE) =>
+                    [DynTensor.F16 (NnOps.linear {weight = tb, bias = NONE} ta)]
+                | (DynTensor.F16 ta, DynTensor.F16 tb, SOME (DynTensor.F16 tc)) =>
+                    [DynTensor.F16 (NnOps.linear {weight = tb, bias = SOME tc} ta)]
+                | (DynTensor.BF16 ta, DynTensor.BF16 tb, NONE) =>
+                    [DynTensor.BF16 (NnOps.linear {weight = tb, bias = NONE} ta)]
+                | (DynTensor.BF16 ta, DynTensor.BF16 tb, SOME (DynTensor.BF16 tc)) =>
+                    [DynTensor.BF16 (NnOps.linear {weight = tb, bias = SOME tc} ta)]
+                | _ =>
+                    let
+                      val af = dynToF64 (opName, a0)
+                      val bf = dynToF64 (opName, b0)
+                      val cfOpt = Option.map (fn c => dynToF64 (opName, c)) cOpt
+                      val ab = Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans,
+                                          alpha = alpha, a = af, b = bf, beta = 0.0, c = NONE}
+                      val res =
+                        case cfOpt of
+                          NONE => ab
+                        | SOME cf => Tensor.add (ab, Tensor.mul (Tensor.scalar D.f64 beta, cf))
+                    in [fromF64ToId (did, res)] end
+              else
+                let
+                  val af = dynToF64 (opName, a0)
+                  val bf = dynToF64 (opName, b0)
+                  val cfOpt = Option.map (fn c => dynToF64 (opName, c)) cOpt
+                  val ab = Blas.gemm {
+                    transA = if tA then Blas.Trans else Blas.NoTrans,
+                    transB = if tB then Blas.Trans else Blas.NoTrans,
+                    alpha = alpha, a = af, b = bf, beta = 0.0, c = NONE
+                  }
+                  val res =
+                    case cfOpt of
+                      NONE => ab
+                    | SOME cf =>
+                        if Real.== (beta, 0.0) then ab
+                        else Tensor.add (ab, Tensor.mul (Tensor.scalar D.f64 beta, cf))
+                in
+                  [fromF64ToId (did, res)]
+                end
             end
         | "Einsum" =>
             let
@@ -1843,10 +1897,33 @@ struct
         | "Conv" =>
             let
               val x0 = reqIn 0
+              val w0 = reqIn 1
+              val b0Opt = optIn 2
               val did = DynTensor.dtypeId x0
-              val res = evalConvF64 (attrs, dynToF64 (opName, x0), dynToF64 (opName, reqIn 1),
-                                     Option.map (fn d => dynToF64 (opName, d)) (optIn 2))
-            in [fromF64ToId (did, res)] end
+            in
+              case (x0, w0, b0Opt) of
+                (DynTensor.F64 tx, DynTensor.F64 tw, NONE) =>
+                  [DynTensor.F64 (evalConvTyped (D.f64, attrs, tx, tw, NONE))]
+              | (DynTensor.F64 tx, DynTensor.F64 tw, SOME (DynTensor.F64 tb)) =>
+                  [DynTensor.F64 (evalConvTyped (D.f64, attrs, tx, tw, SOME tb))]
+              | (DynTensor.F32 tx, DynTensor.F32 tw, NONE) =>
+                  [DynTensor.F32 (evalConvTyped (D.f32, attrs, tx, tw, NONE))]
+              | (DynTensor.F32 tx, DynTensor.F32 tw, SOME (DynTensor.F32 tb)) =>
+                  [DynTensor.F32 (evalConvTyped (D.f32, attrs, tx, tw, SOME tb))]
+              | (DynTensor.F16 tx, DynTensor.F16 tw, NONE) =>
+                  [DynTensor.F16 (evalConvTyped (D.f16, attrs, tx, tw, NONE))]
+              | (DynTensor.F16 tx, DynTensor.F16 tw, SOME (DynTensor.F16 tb)) =>
+                  [DynTensor.F16 (evalConvTyped (D.f16, attrs, tx, tw, SOME tb))]
+              | (DynTensor.BF16 tx, DynTensor.BF16 tw, NONE) =>
+                  [DynTensor.BF16 (evalConvTyped (D.bf16, attrs, tx, tw, NONE))]
+              | (DynTensor.BF16 tx, DynTensor.BF16 tw, SOME (DynTensor.BF16 tb)) =>
+                  [DynTensor.BF16 (evalConvTyped (D.bf16, attrs, tx, tw, SOME tb))]
+              | _ =>
+                  let
+                    val res = evalConvF64 (attrs, dynToF64 (opName, x0), dynToF64 (opName, w0),
+                                           Option.map (fn d => dynToF64 (opName, d)) b0Opt)
+                  in [fromF64ToId (did, res)] end
+            end
         | "ConvTranspose" =>
             let
               val x0 = reqIn 0
@@ -1929,38 +2006,111 @@ struct
         | "LayerNormalization" =>
             let
               val x0 = reqIn 0
+              val sc0 = reqIn 1
+              val b0Opt = optIn 2
               val did = DynTensor.dtypeId x0
-              val xf = dynToF64 (opName, x0)
-              val rk = Tensor.rank xf
+              val xShp = DynTensor.shape x0
+              val rk = List.length xShp
               val ax = normAxis (opName, rk, getAttrInt (attrs, "axis", ~1))
               val eps = getAttrFloat (attrs, "epsilon", 1e~5)
-              val axes = List.tabulate (rk - ax, fn i => ax + i)
-              val mn = Tensor.mean {axes = SOME axes, keepdims = true} xf
-              val diff = Tensor.sub (xf, mn)
-              val vr = Tensor.mean {axes = SOME axes, keepdims = true} (Tensor.mul (diff, diff))
-              val invStd = Tensor.div (Tensor.scalar D.f64 1.0, Tensor.sqrt (Tensor.add (vr, Tensor.scalar D.f64 eps)))
-              val norm = Tensor.mul (diff, invStd)
-              val sc = dynToF64 (opName, reqIn 1)
-              val scaled = Tensor.mul (norm, sc)
-              val y = case optIn 2 of SOME b => Tensor.add (scaled, dynToF64 (opName, b)) | NONE => scaled
+              val trailing = List.drop (xShp, ax)
+              val canUseNnOps =
+                List.length (#output nd) <= 1
+                andalso DynTensor.dtypeId sc0 = did
+                andalso DynTensor.shape sc0 = trailing
+                andalso (case b0Opt of
+                           NONE => true
+                         | SOME b0 => DynTensor.dtypeId b0 = did andalso DynTensor.shape b0 = trailing)
             in
-              [fromF64ToId (did, y), fromF64ToId (did, mn), fromF64ToId (did, invStd)]
+              if canUseNnOps then
+                case (x0, sc0, b0Opt) of
+                  (DynTensor.F64 tx, DynTensor.F64 ts, NONE) =>
+                    [DynTensor.F64 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = NONE} tx)]
+                | (DynTensor.F64 tx, DynTensor.F64 ts, SOME (DynTensor.F64 tb)) =>
+                    [DynTensor.F64 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | (DynTensor.F32 tx, DynTensor.F32 ts, NONE) =>
+                    [DynTensor.F32 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = NONE} tx)]
+                | (DynTensor.F32 tx, DynTensor.F32 ts, SOME (DynTensor.F32 tb)) =>
+                    [DynTensor.F32 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | (DynTensor.F16 tx, DynTensor.F16 ts, NONE) =>
+                    [DynTensor.F16 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = NONE} tx)]
+                | (DynTensor.F16 tx, DynTensor.F16 ts, SOME (DynTensor.F16 tb)) =>
+                    [DynTensor.F16 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | (DynTensor.BF16 tx, DynTensor.BF16 ts, NONE) =>
+                    [DynTensor.BF16 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = NONE} tx)]
+                | (DynTensor.BF16 tx, DynTensor.BF16 ts, SOME (DynTensor.BF16 tb)) =>
+                    [DynTensor.BF16 (NnOps.layerNorm {eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | _ =>
+                    let
+                      val xf = dynToF64 (opName, x0)
+                      val sc = dynToF64 (opName, sc0)
+                      val bOpt = Option.map (fn b => dynToF64 (opName, b)) b0Opt
+                    in [fromF64ToId (did, NnOps.layerNorm {eps = eps, weight = SOME sc, bias = bOpt} xf)] end
+              else
+                let
+                  val xf = dynToF64 (opName, x0)
+                  val axes = List.tabulate (rk - ax, fn i => ax + i)
+                  val mn = Tensor.mean {axes = SOME axes, keepdims = true} xf
+                  val diff = Tensor.sub (xf, mn)
+                  val vr = Tensor.mean {axes = SOME axes, keepdims = true} (Tensor.mul (diff, diff))
+                  val invStd = Tensor.div (Tensor.scalar D.f64 1.0, Tensor.sqrt (Tensor.add (vr, Tensor.scalar D.f64 eps)))
+                  val norm = Tensor.mul (diff, invStd)
+                  val sc = dynToF64 (opName, sc0)
+                  val scaled = Tensor.mul (norm, sc)
+                  val y = case b0Opt of SOME b => Tensor.add (scaled, dynToF64 (opName, b)) | NONE => scaled
+                in
+                  [fromF64ToId (did, y), fromF64ToId (did, mn), fromF64ToId (did, invStd)]
+                end
             end
         | "RMSNormalization" =>
             let
               val x0 = reqIn 0
+              val sc0Opt = optIn 1
               val did = DynTensor.dtypeId x0
-              val xf = dynToF64 (opName, x0)
-              val rk = Tensor.rank xf
+              val xShp = DynTensor.shape x0
+              val rk = List.length xShp
               val ax = normAxis (opName, rk, getAttrInt (attrs, "axis", ~1))
               val eps = getAttrFloat (attrs, "epsilon", 1e~5)
-              val axes = List.tabulate (rk - ax, fn i => ax + i)
-              val sqMean = Tensor.mean {axes = SOME axes, keepdims = true} (Tensor.mul (xf, xf))
-              val invRms = Tensor.div (Tensor.scalar D.f64 1.0, Tensor.sqrt (Tensor.add (sqMean, Tensor.scalar D.f64 eps)))
-              val norm = Tensor.mul (xf, invRms)
-              val y = case optIn 1 of SOME sc => Tensor.mul (norm, dynToF64 (opName, sc)) | NONE => norm
+              val trailing = List.drop (xShp, ax)
+              val canUseNnOps =
+                case sc0Opt of
+                  NONE => ax = rk - 1
+                | SOME sc0 => DynTensor.dtypeId sc0 = did andalso DynTensor.shape sc0 = trailing
             in
-              [fromF64ToId (did, y)]
+              if canUseNnOps then
+                case (x0, sc0Opt) of
+                  (DynTensor.F64 tx, NONE) =>
+                    [DynTensor.F64 (NnOps.rmsNorm {eps = eps, weight = NONE} tx)]
+                | (DynTensor.F64 tx, SOME (DynTensor.F64 ts)) =>
+                    [DynTensor.F64 (NnOps.rmsNorm {eps = eps, weight = SOME ts} tx)]
+                | (DynTensor.F32 tx, NONE) =>
+                    [DynTensor.F32 (NnOps.rmsNorm {eps = eps, weight = NONE} tx)]
+                | (DynTensor.F32 tx, SOME (DynTensor.F32 ts)) =>
+                    [DynTensor.F32 (NnOps.rmsNorm {eps = eps, weight = SOME ts} tx)]
+                | (DynTensor.F16 tx, NONE) =>
+                    [DynTensor.F16 (NnOps.rmsNorm {eps = eps, weight = NONE} tx)]
+                | (DynTensor.F16 tx, SOME (DynTensor.F16 ts)) =>
+                    [DynTensor.F16 (NnOps.rmsNorm {eps = eps, weight = SOME ts} tx)]
+                | (DynTensor.BF16 tx, NONE) =>
+                    [DynTensor.BF16 (NnOps.rmsNorm {eps = eps, weight = NONE} tx)]
+                | (DynTensor.BF16 tx, SOME (DynTensor.BF16 ts)) =>
+                    [DynTensor.BF16 (NnOps.rmsNorm {eps = eps, weight = SOME ts} tx)]
+                | _ =>
+                    let
+                      val xf = dynToF64 (opName, x0)
+                      val scOpt = Option.map (fn s => dynToF64 (opName, s)) sc0Opt
+                    in [fromF64ToId (did, NnOps.rmsNorm {eps = eps, weight = scOpt} xf)] end
+              else
+                let
+                  val xf = dynToF64 (opName, x0)
+                  val axes = List.tabulate (rk - ax, fn i => ax + i)
+                  val sqMean = Tensor.mean {axes = SOME axes, keepdims = true} (Tensor.mul (xf, xf))
+                  val invRms = Tensor.div (Tensor.scalar D.f64 1.0, Tensor.sqrt (Tensor.add (sqMean, Tensor.scalar D.f64 eps)))
+                  val norm = Tensor.mul (xf, invRms)
+                  val y = case sc0Opt of SOME sc => Tensor.mul (norm, dynToF64 (opName, sc)) | NONE => norm
+                in
+                  [fromF64ToId (did, y)]
+                end
             end
         | "SimplifiedLayerNormalization" =>
             let
@@ -2001,36 +2151,63 @@ struct
         | "GroupNormalization" =>
             let
               val x0 = reqIn 0
+              val sc0 = reqIn 1
+              val bs0 = reqIn 2
               val did = DynTensor.dtypeId x0
-              val xf = dynToF64 (opName, x0)
-              val xShp = Tensor.shape xf
+              val xShp = DynTensor.shape x0
               val numGroups = getAttrInt (attrs, "num_groups", 1)
               val eps = getAttrFloat (attrs, "epsilon", 1e~5)
               val (nB, cIn, sp) = case xShp of n :: c :: s => (n, c, s) | _ => E.shapeError (opName, "expected >=2D")
-              val gShp = nB :: numGroups :: (cIn div numGroups) :: sp
-              val xg = Tensor.reshape (xf, gShp)
-              val axes = List.tabulate (List.length gShp - 2, fn i => i + 2)
-              val mn = Tensor.mean {axes = SOME axes, keepdims = true} xg
-              val diff = Tensor.sub (xg, mn)
-              val vr = Tensor.mean {axes = SOME axes, keepdims = true} (Tensor.mul (diff, diff))
-              val norm = Tensor.reshape (Tensor.div (diff, Tensor.sqrt (Tensor.add (vr, Tensor.scalar D.f64 eps))), xShp)
-              val sc = dynToF64 (opName, reqIn 1)
-              val bs = dynToF64 (opName, reqIn 2)
-              val scSz = Tensor.size sc
-              val (scB, bsB) =
-                if scSz = numGroups then
-                  let val sp1 = List.tabulate (List.length sp, fn _ => 1)
-                  in (Tensor.reshape (sc, 1 :: numGroups :: 1 :: sp1), Tensor.reshape (bs, 1 :: numGroups :: 1 :: sp1)) end
-                else
-                  let val sp1 = List.tabulate (List.length sp, fn _ => 1)
-                  in (Tensor.reshape (sc, 1 :: cIn :: sp1), Tensor.reshape (bs, 1 :: cIn :: sp1)) end
-              val y =
-                if scSz = numGroups then
-                  Tensor.reshape (Tensor.add (Tensor.mul (Tensor.reshape (norm, gShp), scB), bsB), xShp)
-                else
-                  Tensor.add (Tensor.mul (norm, scB), bsB)
+              val scSz = DynTensor.size sc0
+              val canUseNnOps =
+                scSz = cIn
+                andalso DynTensor.shape sc0 = [cIn]
+                andalso DynTensor.shape bs0 = [cIn]
+                andalso DynTensor.dtypeId sc0 = did
+                andalso DynTensor.dtypeId bs0 = did
             in
-              [fromF64ToId (did, y)]
+              if canUseNnOps then
+                case (x0, sc0, bs0) of
+                  (DynTensor.F64 tx, DynTensor.F64 ts, DynTensor.F64 tb) =>
+                    [DynTensor.F64 (NnOps.groupNorm {numGroups = numGroups, eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | (DynTensor.F32 tx, DynTensor.F32 ts, DynTensor.F32 tb) =>
+                    [DynTensor.F32 (NnOps.groupNorm {numGroups = numGroups, eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | (DynTensor.F16 tx, DynTensor.F16 ts, DynTensor.F16 tb) =>
+                    [DynTensor.F16 (NnOps.groupNorm {numGroups = numGroups, eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | (DynTensor.BF16 tx, DynTensor.BF16 ts, DynTensor.BF16 tb) =>
+                    [DynTensor.BF16 (NnOps.groupNorm {numGroups = numGroups, eps = eps, weight = SOME ts, bias = SOME tb} tx)]
+                | _ =>
+                    let
+                      val xf = dynToF64 (opName, x0)
+                      val sc = dynToF64 (opName, sc0)
+                      val bs = dynToF64 (opName, bs0)
+                    in [fromF64ToId (did, NnOps.groupNorm {numGroups = numGroups, eps = eps, weight = SOME sc, bias = SOME bs} xf)] end
+              else
+                let
+                  val xf = dynToF64 (opName, x0)
+                  val gShp = nB :: numGroups :: (cIn div numGroups) :: sp
+                  val xg = Tensor.reshape (xf, gShp)
+                  val axes = List.tabulate (List.length gShp - 2, fn i => i + 2)
+                  val mn = Tensor.mean {axes = SOME axes, keepdims = true} xg
+                  val diff = Tensor.sub (xg, mn)
+                  val vr = Tensor.mean {axes = SOME axes, keepdims = true} (Tensor.mul (diff, diff))
+                  val norm = Tensor.reshape (Tensor.div (diff, Tensor.sqrt (Tensor.add (vr, Tensor.scalar D.f64 eps))), xShp)
+                  val sc = dynToF64 (opName, sc0)
+                  val bs = dynToF64 (opName, bs0)
+                  val sp1 = List.tabulate (List.length sp, fn _ => 1)
+                  val (scB, bsB) =
+                    if scSz = numGroups then
+                      (Tensor.reshape (sc, 1 :: numGroups :: 1 :: sp1), Tensor.reshape (bs, 1 :: numGroups :: 1 :: sp1))
+                    else
+                      (Tensor.reshape (sc, 1 :: cIn :: sp1), Tensor.reshape (bs, 1 :: cIn :: sp1))
+                  val y =
+                    if scSz = numGroups then
+                      Tensor.reshape (Tensor.add (Tensor.mul (Tensor.reshape (norm, gShp), scB), bsB), xShp)
+                    else
+                      Tensor.add (Tensor.mul (norm, scB), bsB)
+                in
+                  [fromF64ToId (did, y)]
+                end
             end
         | "InstanceNormalization" =>
             let
@@ -2101,7 +2278,13 @@ struct
             end
 
           (* ---- Activations ---- *)
-        | "Relu" => [runF64Unary (opName, fn t => Tensor.maximum (t, Tensor.scalar D.f64 0.0), reqIn 0)]
+        | "Relu" =>
+            (case reqIn 0 of
+               DynTensor.F64 t => [DynTensor.F64 (NnOps.relu t)]
+             | DynTensor.F32 t => [DynTensor.F32 (NnOps.relu t)]
+             | DynTensor.F16 t => [DynTensor.F16 (NnOps.relu t)]
+             | DynTensor.BF16 t => [DynTensor.BF16 (NnOps.relu t)]
+             | d => E.dtypeError (opName, "expected float tensor, got " ^ D.idName (DynTensor.dtypeId d)))
         | "LeakyRelu" =>
             let val a = getAttrFloat (attrs, "alpha", 0.01)
             in [runF64Unary (opName, fn t => Tensor.map D.f64 (fn x => if x >= 0.0 then x else a * x) t, reqIn 0)] end
@@ -2121,17 +2304,25 @@ struct
             in [runF64Unary (opName, fn t => Tensor.map D.f64 (fn x => Real.max (0.0, x) + Real.min (0.0, a * (Math.exp (x / a) - 1.0))) t, reqIn 0)] end
         | "Gelu" =>
             let
-              val approx = getAttrString (attrs, "approximate", "none")
-              val invSqrt2 = 0.70710678118654752440
-              val c = Math.sqrt (2.0 / Math.pi)
-              fun f x =
-                if approx = "tanh" then 0.5 * x * (1.0 + Math.tanh (c * (x + 0.044715 * x * x * x)))
-                else 0.5 * x * (1.0 + Special.erf (x * invSqrt2))
-            in [runF64Unary (opName, Tensor.map D.f64 f, reqIn 0)] end
+              val approx = getAttrString (attrs, "approximate", "none") = "tanh"
+            in
+              case reqIn 0 of
+                DynTensor.F64 t => [DynTensor.F64 (NnOps.gelu {approximate = approx} t)]
+              | DynTensor.F32 t => [DynTensor.F32 (NnOps.gelu {approximate = approx} t)]
+              | DynTensor.F16 t => [DynTensor.F16 (NnOps.gelu {approximate = approx} t)]
+              | DynTensor.BF16 t => [DynTensor.BF16 (NnOps.gelu {approximate = approx} t)]
+              | d => E.dtypeError (opName, "expected float tensor, got " ^ D.idName (DynTensor.dtypeId d))
+            end
         | "QuickGelu" =>
             let val a = getAttrFloat (attrs, "alpha", 1.702)
             in [runF64Unary (opName, Tensor.map D.f64 (fn x => x * sigmoidR (a * x)), reqIn 0)] end
-        | "Sigmoid" => [runF64Unary (opName, Tensor.map D.f64 sigmoidR, reqIn 0)]
+        | "Sigmoid" =>
+            (case reqIn 0 of
+               DynTensor.F64 t => [DynTensor.F64 (NnOps.sigmoid t)]
+             | DynTensor.F32 t => [DynTensor.F32 (NnOps.sigmoid t)]
+             | DynTensor.F16 t => [DynTensor.F16 (NnOps.sigmoid t)]
+             | DynTensor.BF16 t => [DynTensor.BF16 (NnOps.sigmoid t)]
+             | d => E.dtypeError (opName, "expected float tensor, got " ^ D.idName (DynTensor.dtypeId d)))
         | "HardSigmoid" =>
             let
               val a = getAttrFloat (attrs, "alpha", 0.2)
@@ -2153,7 +2344,14 @@ struct
             in [runF64Unary (opName, Tensor.map D.f64 (fn x => if x > a then x else 0.0), reqIn 0)] end
         | "Softmax" =>
             let val ax = getAttrInt (attrs, "axis", ~1)
-            in [runF64Unary (opName, Tensor.softmax {axis = ax}, reqIn 0)] end
+            in
+              case reqIn 0 of
+                DynTensor.F64 t => [DynTensor.F64 (NnOps.softmax {axis = ax} t)]
+              | DynTensor.F32 t => [DynTensor.F32 (NnOps.softmax {axis = ax} t)]
+              | DynTensor.F16 t => [DynTensor.F16 (NnOps.softmax {axis = ax} t)]
+              | DynTensor.BF16 t => [DynTensor.BF16 (NnOps.softmax {axis = ax} t)]
+              | d => E.dtypeError (opName, "expected float tensor, got " ^ D.idName (DynTensor.dtypeId d))
+            end
         | "LogSoftmax" =>
             let val ax = getAttrInt (attrs, "axis", ~1)
             in [runF64Unary (opName, Tensor.logSoftmax {axis = ax}, reqIn 0)] end
@@ -2853,16 +3051,8 @@ struct
               val kH = Tensor.permute (Tensor.reshape (k0, [nB, sLen, numHeads, headDim]), [0, 2, 1, 3])
               val vH = Tensor.permute (Tensor.reshape (v0, [nB, sLen, numHeads, headDim]), [0, 2, 1, 3])
               val sc = getAttrFloat (attrs, "scale", 1.0 / Math.sqrt (Real.fromInt headDim))
-              val scores = Tensor.mul (Blas.matmul (qH, Tensor.transpose2d kH), Tensor.scalar D.f64 sc)
               val unidir = getAttrInt (attrs, "unidirectional", 0) <> 0
-              val scoresM =
-                if unidir then
-                  let
-                    val mask = Tensor.triu (Tensor.full D.f64 ([sLen, sLen], ~1.0e30), 1)
-                  in Tensor.add (scores, mask) end
-                else scores
-              val attn = Tensor.softmax {axis = ~1} scoresM
-              val ctx = Blas.matmul (attn, vH)
+              val ctx = NnOps.scaledDotProductAttention {scale = SOME sc, mask = NONE, causal = unidir} (qH, kH, vH)
               val out = Tensor.reshape (Tensor.permute (ctx, [0, 2, 1, 3]), [nB, sLen, dModel])
             in
               [fromF64ToId (did, out)]

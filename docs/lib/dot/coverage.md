@@ -10,14 +10,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`DOT_ATTR`](sig/DOT_ATTR.md) | 36 | 36 | 100% | 18 | 18 |
 | [`DOT_DOC`](sig/DOT_DOC.md) | 19 | 19 | 100% | 17 | 17 |
 | [`DOT_ERROR`](sig/DOT_ERROR.md) | 6 | 6 | 100% | 4 | 4 |
-| [`DOT_GRAPH`](sig/DOT_GRAPH.md) | 6 | 6 | 100% | 5 | 5 |
 | [`DOT_HTML`](sig/DOT_HTML.md) | 18 | 18 | 100% | 5 | 5 |
 | [`DOT_LEX`](sig/DOT_LEX.md) | 5 | 5 | 100% | 3 | 3 |
 | [`DOT_LIMITS`](sig/DOT_LIMITS.md) | 12 | 12 | 100% | 10 | 10 |
 | [`DOT_PARSE`](sig/DOT_PARSE.md) | 2 | 2 | 100% | 2 | 2 |
 | [`DOT_PRINT`](sig/DOT_PRINT.md) | 10 | 10 | 100% | 7 | 7 |
 | [`DOT_XDOT`](sig/DOT_XDOT.md) | 5 | 5 | 100% | 3 | 3 |
-| **all** | 140 | 140 | 100% | 82 | 82 |
+| **all** | 134 | 134 | 100% | 77 | 77 |
 
 ## Members a signature describes
 
@@ -26,12 +25,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 140 members, of which 140 (100%) are described by a signature.
+10 structures have a page, with 134 members, of which 134 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 35 of them, in [`DOT_AST`](sig/DOT_AST.md) (8), [`DOT_ATTR`](sig/DOT_ATTR.md) (7), [`DOT_DOC`](sig/DOT_DOC.md) (1), [`DOT_ERROR`](sig/DOT_ERROR.md) (2), [`DOT_GRAPH`](sig/DOT_GRAPH.md) (2), [`DOT_HTML`](sig/DOT_HTML.md) (4), [`DOT_LEX`](sig/DOT_LEX.md) (2), [`DOT_LIMITS`](sig/DOT_LIMITS.md) (1), [`DOT_PARSE`](sig/DOT_PARSE.md) (1), [`DOT_PRINT`](sig/DOT_PRINT.md) (5), [`DOT_XDOT`](sig/DOT_XDOT.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 33 of them, in [`DOT_AST`](sig/DOT_AST.md) (8), [`DOT_ATTR`](sig/DOT_ATTR.md) (7), [`DOT_DOC`](sig/DOT_DOC.md) (1), [`DOT_ERROR`](sig/DOT_ERROR.md) (2), [`DOT_HTML`](sig/DOT_HTML.md) (4), [`DOT_LEX`](sig/DOT_LEX.md) (2), [`DOT_LIMITS`](sig/DOT_LIMITS.md) (1), [`DOT_PARSE`](sig/DOT_PARSE.md) (1), [`DOT_PRINT`](sig/DOT_PRINT.md) (5), [`DOT_XDOT`](sig/DOT_XDOT.md) (2).
 
 ---
 

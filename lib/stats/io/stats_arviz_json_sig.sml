@@ -1,18 +1,18 @@
 (* ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over
-   `lib/json` and `lib/tensor/io` with pre-allocation `StatsError.limits`
+   `lib/json` and `lib/tensor/io` with pre-allocation `StatsLimits.t`
    enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).
 
-   External equivalents: Python ArviZ InferenceData JSON and NetCDF/NPZ
+   Equivalents: Python ArviZ `InferenceData` JSON and NetCDF/NPZ
    archive interchange.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_ARVIZ_JSON =
 sig
   (* `encode idata` serializes `idata` as compact ArviZ-compatible `InferenceData` JSON.
 
      Raises: `StatsError.Error` on non-finite values, invalid shapes, or serialization failure.
 
-     Example: `let val idata = {nChains = 1, nDraws = 2, posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val back = decode StatsError.defaultLimits (encode idata) in #nChains back = 1 andalso #nDraws back = 2 end` *)
+     Example: `let val idata = {nChains = 1, nDraws = 2, posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val back = decode StatsLimits.default (encode idata) in #nChains back = 1 andalso #nDraws back = 2 end` *)
   val encode : Mcmc.inference_data -> string
 
   (* `encodePretty idata` serializes `idata` as indented human-readable ArviZ JSON.
@@ -26,12 +26,12 @@ sig
      before allocating tensor storage and rejects non-finite numeric entries.
 
      Raises: `StatsError.Error` on malformed JSON, exceeded limits, non-finite values, or shape mismatch. *)
-  val decode : StatsError.limits -> string -> Mcmc.inference_data
+  val decode : StatsLimits.t -> string -> Mcmc.inference_data
 
   (* `readFile lim path` reads and decodes an ArviZ JSON file at `path` under `lim`.
 
      Raises: `StatsError.Error` on invalid or oversized input, or `IO.Io` if `path` cannot be opened. *)
-  val readFile : StatsError.limits -> string -> Mcmc.inference_data
+  val readFile : StatsLimits.t -> string -> Mcmc.inference_data
 
   (* `writeFile (path, idata)` atomically encodes and writes `idata` as ArviZ JSON to `path`.
 
@@ -51,7 +51,7 @@ sig
   (* `decodeNpz lim bundle` decodes paired ArviZ JSON metadata and `.npz` bytes under `lim`.
 
      Raises: `StatsError.Error` on invalid format, ZIP/JSON bombs, exceeded limits, or non-finite tensors. *)
-  val decodeNpz : StatsError.limits -> {
+  val decodeNpz : StatsLimits.t -> {
     json : string,
     npz : Word8Vector.vector
   } -> Mcmc.inference_data
@@ -59,7 +59,7 @@ sig
   (* `readNpzFiles lim paths` reads and decodes paired `{jsonPath, npzPath}` files under `lim`.
 
      Raises: `StatsError.Error` on invalid or oversized inputs, or `IO.Io` if either file cannot be opened. *)
-  val readNpzFiles : StatsError.limits -> {
+  val readNpzFiles : StatsLimits.t -> {
     jsonPath : string,
     npzPath : string
   } -> Mcmc.inference_data
@@ -80,12 +80,12 @@ sig
   (* `decodeArchive lim bytes` decodes a self-contained `.npz` `InferenceData` archive under `lim`.
 
      Raises: `StatsError.Error` on invalid format, ZIP/shape bombs, exceeded limits, or non-finite tensors. *)
-  val decodeArchive : StatsError.limits -> Word8Vector.vector -> Mcmc.inference_data
+  val decodeArchive : StatsLimits.t -> Word8Vector.vector -> Mcmc.inference_data
 
   (* `readArchiveFile lim path` reads and decodes a `.npz` `InferenceData` archive from `path` under `lim`.
 
      Raises: `StatsError.Error` on invalid or oversized input, or `IO.Io` if `path` cannot be opened. *)
-  val readArchiveFile : StatsError.limits -> string -> Mcmc.inference_data
+  val readArchiveFile : StatsLimits.t -> string -> Mcmc.inference_data
 
   (* `writeArchiveFile opts (path, idata)` atomically writes a self-contained `.npz` `InferenceData` archive to `path`.
 

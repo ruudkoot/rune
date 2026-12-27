@@ -1,10 +1,10 @@
 (* Pluggable accelerator hook registry for convolutions, Flash attention,
    quantized GEMV/GEMM, and ONNX operator dispatch.
 
-   External equivalents: Blas.backend / Lapack.backend in `lib/tensor`,
+   Equivalents: Blas.backend / Lapack.backend in `lib/tensor`,
    PyTorch custom C++/CUDA dispatch backends.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_BACKEND =
 sig
   (* Pluggable accelerator hook record; hooks returning `NONE` fall back to pure SML. *)

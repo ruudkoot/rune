@@ -1,0 +1,8 @@
+(* Zero-copy cross-library bridge between `lib/tensor` (`Tensor.f64`) and
+   `lib/relation` (`RelCol.col_data`). *)
+requires tensor relation end
+exports (signature TENSOR_RELATION, structure TensorRelation)
+annotate "demand" in
+  tensor_relation_sig.sml
+  tensor_relation.sml
+end

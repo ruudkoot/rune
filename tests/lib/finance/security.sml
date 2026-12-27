@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math/float math/stats finance *)
+(* libraries: test/unit random digest calendar math/float stats/core tensor finance *)
 (* Security, DoS hardening, and resource-bound negative tests across all six
    adversarial bomb classes of lib/finance (docs/plans/lib/finance.md, D10 & M12),
    designed to pass cleanly inside a 16 MiB fixed heap
@@ -25,7 +25,7 @@ struct
   val check = Expect.that
 
   fun raisesFinanceError (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun ymd (y : int, m : int, d : int) : CivilDate.t =
     CivilDate.fromYmd {year = y, month = m, day = d}
@@ -385,14 +385,14 @@ struct
         interp = YieldCurve.LogLinearDiscount, discountCurveId = "CURVE-A", helpers = dep1y
       })
 
-      val nonPsdMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 0.9, 0.9],
-        Vector.fromList [0.9, 1.0, ~0.9],
-        Vector.fromList [0.9, ~0.9, 1.0]
+      val nonPsdMat = Tensor.fromList TensorDtype.f64 ([3, 3], [
+        1.0, 0.9, 0.9,
+        0.9, 1.0, ~0.9,
+        0.9, ~0.9, 1.0
       ])
-      val nanMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, nanVal],
-        Vector.fromList [nanVal, 1.0]
+      val nanMat = Tensor.fromList TensorDtype.f64 ([2, 2], [
+        1.0, nanVal,
+        nanVal, 1.0
       ])
     in
       check ("Class 4a: YieldCurve > 512 pillars & CreditCurve > 256 knots / negative hazard / recovery >= 1 rejected",
@@ -664,6 +664,65 @@ struct
         andalso raisesFinanceError (fn () => Market.applyBump (m, (Money.EquitySpotFactor {ticker = "UNKNOWN"}, Market.ShiftRelative 0.01))))
     end
 
+  fun testFinanceLimitsEnforcement () =
+    let
+      val asOf = ymd (2026, 1, 5)
+      val d1Y = CivilDate.addDays (asOf, 365)
+      val dc = BusinessCalendar.Act365Fixed
+      val yc = YieldCurve.flat {
+        id = "USD-OIS", currency = Money.usd, asOf = asOf, continuousRate = 0.04, dayCount = dc
+      }
+      val m0 = Market.withCurrencyDiscountCurve (Market.withYieldCurve (Market.empty asOf, yc), Money.usd, "USD-OIS")
+      val eqVol = VolSurface.flatBlack {id = "EQA-VOL", asOf = asOf, dayCount = dc, vol = 0.22}
+      val m = Market.withEquity (Market.withVolSurface (m0, eqVol), {
+        ticker = "EQA", currency = Money.usd, spot = 100.0, dividendYield = 0.0,
+        discreteDividends = [], discountCurveId = "USD-OIS", volSurfaceId = "EQA-VOL"
+      })
+      val tinyLim : FinanceLimits.t = {
+        maxScenarioCells = IntInf.fromInt 100,
+        maxPaths = 16,
+        maxGridDates = 8,
+        maxPdeSpaceNodes = 32,
+        maxPdeTimeSteps = 32,
+        maxLsmDegree = 2,
+        maxBootstrapIters = 50,
+        maxCurvePillars = 16
+      }
+      val badLim : FinanceLimits.t = {
+        maxScenarioCells = IntInf.fromInt 100,
+        maxPaths = ~1,
+        maxGridDates = 8,
+        maxPdeSpaceNodes = 32,
+        maxPdeTimeSteps = 32,
+        maxLsmDegree = 2,
+        maxBootstrapIters = 50,
+        maxCurvePillars = 16
+      }
+      val optInst = Instrument.EquityOption {
+        ticker = "EQA", optionKind = Instrument.Call,
+        exercise = Instrument.EuropeanExercise, barrier = NONE, asian = NONE,
+        contracts = 1.0, strike = 100.0, expiryDate = d1Y, settlementDate = d1Y
+      }
+      fun raisesLimit f =
+        (ignore (f ()); false)
+        handle FinanceError.Error {code = FinanceError.LimitExceeded, ...} => true
+             | _ => false
+    in
+      check ("FinanceLimits enforces maxPaths, maxPdeSpaceNodes, and positive validate",
+        raisesLimit (fn () => MonteCarlo.priceContractWithLimits tinyLim {
+          numPaths = 32, antithetic = true, seed = 0w1, timeGrid = NONE,
+          maxStepsPerYear = 4, model = MonteCarlo.defaultModelSpec
+        } {
+          market = m, fixings = Market.emptyFixings, reportingCurrency = Money.usd,
+          contract = Contract.cashflow (d1Y, Money.usd, 100.0)
+        })
+        andalso raisesLimit (fn () => Pricing.priceInstrumentWithLimits tinyLim (Pricing.Pde1d {
+          spaceNodes = 64, timeSteps = 16, rannacherSteps = 2, stdDevs = 6.0
+        }) {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.usd} optInst)
+        andalso raisesLimit (fn () => Pricing.priceInstrumentWithLimits badLim Pricing.Analytical
+          {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.usd} optInst))
+    end
+
   val tests =
     Test.describe "finance/security"
       [Test.it "class1-contract-ast-dag-exercise-and-nan" bombClass1ContractAstAndDag,
@@ -671,7 +730,8 @@ struct
        Test.it "class3-pde1d-grid-and-pricing-domain-guards" bombClass3PdeGridAndPricingGuards,
        Test.it "class4-curves-vol-market-cycles-and-money" bombClass4CurvesVolSurfaceMarketAndMoney,
        Test.it "class5-portfolio-and-legal-guards" bombClass5PortfolioAndLegalGuards,
-       Test.it "class6-risk-bump-cap-and-quote-injection" bombClass6RiskBumpCapAndQuoteInjection]
+       Test.it "class6-risk-bump-cap-and-quote-injection" bombClass6RiskBumpCapAndQuoteInjection,
+       Test.it "finance-limits-enforcement" testFinanceLimitsEnforcement]
 end
 
 structure FinanceSecurityTestsMain =
