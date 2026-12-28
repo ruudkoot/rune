@@ -739,6 +739,114 @@ struct
       check ("QuickCheck 6-format round-trip", Check.passed res)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. RDia transpose with truncated L < diaMaxLen must recompute nnzCount cleanly *)
+      val diaTrunc0 = SM.fromDia D.f64 {
+        rows = 4, cols = 6,
+        offsets = Vector.fromList [0],
+        diags = T.fromList D.f64 ([1, 2], [3.0, 5.0])
+      }
+      val diaTrunc0T = SM.transpose diaTrunc0
+      val diaTruncShift = SM.fromDia D.f64 {
+        rows = 4, cols = 6,
+        offsets = Vector.fromList [1],
+        diags = T.fromList D.f64 ([1, 3], [0.0, 7.0, 9.0])
+      }
+      val diaTruncShiftT = SM.transpose diaTruncShift
+
+      (* 2. prune zeroes dropped elements inside kept BSR/BSC blocks & DIA diagonals *)
+      val mPruneBase = SM.fromTriplets D.f64 {
+        rows = 4, cols = 4,
+        entries = [(0, 0, 2.0), (0, 1, 0.05), (1, 1, 0.02), (2, 2, 3.0), (3, 3, 0.01)]
+      }
+      val refPruned = SM.toTensor (SM.prune {tol = 0.1} mPruneBase)
+      val bsrPruned = SM.prune {tol = 0.1} (SM.toBsr (2, 2) mPruneBase)
+      val bscPruned = SM.prune {tol = 0.1} (SM.toBsc (2, 2) mPruneBase)
+      val diaPruned = SM.prune {tol = 0.1} (SM.toDia mPruneBase)
+
+      (* 3. diags pre-allocation OOM guard and duplicate/OOB offset validation *)
+      val bigOffs = Vector.tabulate (10, fn i => i)
+      val dummyDiags = List.tabulate (10, fn _ => T.zeros D.f64 [0])
+
+      (* 4. toDia & toBsr on huge column extent (no O(ncols) OOM allocation) *)
+      val wideDiaSrc = SM.fromTriplets D.f64 {
+        rows = 100, cols = 50000000,
+        entries = [(99, 0, 4.5)]
+      }
+      val wideDia = SM.toDia wideDiaSrc
+      val wideBsrSrc = SM.fromTriplets D.f64 {
+        rows = 2, cols = 50000000,
+        entries = [(1, 49999998, 6.25)]
+      }
+      val wideBsr = SM.toBsr (2, 2) wideBsrSrc
+
+      (* 5. isSymmetric on U8 (no unsigned wraparound) & C128 fast path *)
+      val u8Mat = SM.fromTriplets D.u8 {
+        rows = 2, cols = 2,
+        entries = [(0, 1, Word8.fromInt 1), (1, 0, Word8.fromInt 2)]
+      }
+      val c128Sym = SM.fromTriplets D.c128 {
+        rows = 2, cols = 2,
+        entries = [
+          (0, 0, {re = 1.0, im = 2.0}),
+          (0, 1, {re = 3.0, im = ~4.0}),
+          (1, 0, {re = 3.0, im = ~4.0})
+        ]
+      }
+
+      (* 6. scale on Bool across all 6 formats *)
+      val boolMat = SM.fromTriplets D.bool {
+        rows = 2, cols = 2,
+        entries = [(0, 0, true), (1, 1, true)]
+      }
+      val boolScaledBsr = SM.scale (false, SM.toBsr (2, 2) boolMat)
+      val boolScaledDia = SM.scale (false, SM.toDia boolMat)
+
+      (* 7. Incompatible cast raises SparseError.InvalidDtype (not TensorError) *)
+      val gf7 = mkGf7 ()
+      val mGf7 = SM.fromTriplets gf7 {rows = 2, cols = 2, entries = [(0, 0, 3), (1, 1, 5)]}
+      val dGf7 = DS.pack mGf7
+      val vGf7 = DT.pack (T.fromList gf7 ([2], [2, 4]))
+      val yGf7 = DT.unpackExn gf7 (DS.matVec (dGf7, vGf7))
+    in
+      check ("RDia truncated transpose matches dense transpose without Subscript",
+        tensorEqBy Real.== (SM.toTensor diaTrunc0T, T.transpose (SM.toTensor diaTrunc0))
+        andalso tensorEqBy Real.== (SM.toTensor diaTruncShiftT, T.transpose (SM.toTensor diaTruncShift))
+        andalso SM.nnz (SM.toCoo diaTrunc0T) = SM.nnz diaTrunc0T
+        andalso SM.nnz (SM.toCoo diaTruncShiftT) = SM.nnz diaTruncShiftT);
+      check ("prune zeroes sub-threshold entries inside kept BSR/BSC blocks & DIA diagonals",
+        tensorEqBy Real.== (SM.toTensor bsrPruned, refPruned)
+        andalso tensorEqBy Real.== (SM.toTensor bscPruned, refPruned)
+        andalso tensorEqBy Real.== (SM.toTensor diaPruned, refPruned)
+        andalso Real.== (SM.sub (bsrPruned, 0, 1), 0.0)
+        andalso Real.== (SM.sub (diaPruned, 3, 3), 0.0));
+      expectSparseErr ("diags huge nd*L rejected pre-allocation", E.LimitExceeded,
+        fn () => SM.diags D.f64 {shape = (10000000, 10000000), offsets = bigOffs, diags = dummyDiags});
+      expectSparseErr ("diags duplicate offset rejected", E.InvalidFormat,
+        fn () => SM.diags D.f64 {
+          shape = (3, 3), offsets = Vector.fromList [0, 0],
+          diags = [T.ones D.f64 [3], T.ones D.f64 [3]]
+        });
+      check ("toDia & toBsr handle 50M columns without O(ncols) OOM",
+        SM.format wideDia = SM.Dia
+        andalso Real.== (SM.sub (wideDia, 99, 0), 4.5)
+        andalso SM.format wideBsr = SM.Bsr (2, 2)
+        andalso Real.== (SM.sub (wideBsr, 1, 49999998), 6.25));
+      check ("isSymmetric handles U8 without wraparound & C128 fast path",
+        SM.isSymmetric {tol = 1.0} u8Mat
+        andalso not (SM.isSymmetric {tol = 0.5} u8Mat)
+        andalso SM.isSymmetric {tol = 1.0e~12} c128Sym
+        andalso not (SM.isHermitian {tol = 1.0e~12} c128Sym));
+      check ("scale Bool false zeroes BSR & DIA entries cleanly",
+        not (SM.sub (boolScaledBsr, 0, 0))
+        andalso not (SM.sub (boolScaledDia, 1, 1)));
+      expectSparseErr ("SparseMat.cast boxed->f64 raises SparseError.InvalidDtype", E.InvalidDtype,
+        fn () => SM.cast D.f64 mGf7);
+      check ("DynSparse.matVec on Boxed GF(7) succeeds",
+        T.get (yGf7, [0]) = 6 andalso T.get (yGf7, [1]) = 6)
+    end
+
   val tests =
     Test.describe "sparse/mat_formats"
       [Test.it "sparse-error" testSparseError,
@@ -748,6 +856,7 @@ struct
        Test.it "explicit-zeros-vs-prune" testExplicitZerosVsPrune,
        Test.it "error-guards" testErrorGuards,
        Test.it "dyn-sparse" testDynSparse,
+       Test.it "audit-regressions" testAuditRegressions,
        Test.it "format-round-trip-property" testFormatRoundTripProperty]
 end
 

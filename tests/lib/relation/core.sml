@@ -695,6 +695,213 @@ struct
               | _ => false))
     end
 
+  (* ---- 8. Audit Regression Tests ---- *)
+  fun testAuditRegressions () =
+    let
+      (* 8a. HashMulti lookup/lookupRow/lookupRows across KInt64, KBool, KInstant, KRational, KList, KCustom *)
+      val cK64 = RelCol.int64 "k64"
+      val cKB = RelCol.bool "kb"
+      val cKT = RelCol.instant "kt"
+      val cKQ = RelCol.rational "kq"
+      val cKL = RelCol.listOf ("kl", RelCol.int "elem")
+      val cTag = RelCol.string "tag"
+      datatype box_id = BoxId of int
+      val boxOrd : box_id OrdHash.t = {
+        compare = fn (BoxId a, BoxId b) => Int.compare (a, b),
+        hash = fn BoxId a => #hash OrdHash.int a,
+        show = fn BoxId a => "Box(" ^ Int.toString a ^ ")"
+      }
+      val cKC = RelCol.custom {name = "kc", ordHash = boxOrd}
+      val cKCOut = RelCol.rename (cKC, "kc_out")
+      val cKCDistinct = RelCol.custom {name = "kc_other", ordHash = boxOrd}
+      val t1 = DateTime.instantFromEpochSeconds (IntInf.fromInt 1000, 0)
+      val t2 = DateTime.instantFromEpochSeconds (IntInf.fromInt 2000, 0)
+      val q1 = Rational.make (IntInf.fromInt 1, IntInf.fromInt 3)
+      val q2 = Rational.make (IntInf.fromInt 2, IntInf.fromInt 5)
+      val rMulti =
+        Rel.fromColumns
+          [RelCol.fromList cK64 [Int64.fromInt 10, Int64.fromInt 20, Int64.fromInt 10],
+           RelCol.fromList cKB [true, false, true],
+           RelCol.fromList cKT [t1, t2, t1],
+           RelCol.fromList cKQ [q1, q2, q1],
+           RelCol.fromList cKL [[1, 2], [3], [1, 2]],
+           RelCol.fromList cKC [BoxId 7, BoxId 8, BoxId 7],
+           RelCol.fromList cTag ["r0", "r1", "r2"]]
+
+      (* 8b. Rel.describe IEEE-754 NaN, +inf, -inf, and extreme finite overflow *)
+      val cX = RelCol.real "x"
+      val nanV = 0.0 / 0.0
+      val posInfV = 1.0 / 0.0
+      val negInfV = ~1.0 / 0.0
+      val dNan = hd (Rel.describe (Rel.fromColumns [RelCol.fromList cX [1.0, nanV, 3.0]]))
+      val dPInf = hd (Rel.describe (Rel.fromColumns [RelCol.fromList cX [1.0, posInfV, posInfV]]))
+      val dNInf = hd (Rel.describe (Rel.fromColumns [RelCol.fromList cX [negInfV, negInfV]]))
+      val dBothInf = hd (Rel.describe (Rel.fromColumns [RelCol.fromList cX [posInfV, negInfV]]))
+      val dExtreme = hd (Rel.describe (Rel.fromColumns [RelCol.fromList cX [1.0E200, ~1.0E200]]))
+
+      (* 8c. Rel.pivot: type check on empty table, Neumaier sum cancellation, extreme finite mean *)
+      val cGrp = RelCol.string "g"
+      val cPiv = RelCol.string "p"
+      val cValR = RelCol.real "v"
+      val cValS = RelCol.string "vs"
+      val rEmptyPiv = Rel.empty [RelCol.any cGrp, RelCol.any cPiv, RelCol.any cValS]
+      val rCancel =
+        Rel.fromColumns
+          [RelCol.fromList cGrp ["A", "A", "A"],
+           RelCol.fromList cPiv ["c1", "c1", "c1"],
+           RelCol.fromList cValR [1.0E16, 1.0, ~1.0E16]]
+      val pCancel = Rel.pivot {index = [RelCol.any cGrp], columns = RelCol.any cPiv,
+                               values = RelCol.any cValR, agg = Rel.PivotSum} rCancel
+      val rBigMean =
+        Rel.fromColumns
+          [RelCol.fromList cGrp ["A", "A"],
+           RelCol.fromList cPiv ["c1", "c1"],
+           RelCol.fromList cValR [1.0E308, 1.0E308]]
+      val pBigMean = Rel.pivot {index = [RelCol.any cGrp], columns = RelCol.any cPiv,
+                                values = RelCol.any cValR, agg = Rel.PivotMean} rBigMean
+
+      (* 8d. Rel.windowOrdered FD invalidation when overwriting key column & lag overflow/custom prism *)
+      val cId = RelCol.int "id"
+      val cScore = RelCol.int "score"
+      val cRn = RelCol.int "rn"
+      val rKeyed =
+        Rel.fromColumnsWithKey [RelCol.any cId]
+          [RelCol.fromList cId [1, 2, 3],
+           RelCol.fromList cScore [10, 20, 30]]
+      val ordKeyed = Rel.orderBy [RelExpr.Order.asc cId] rKeyed
+      val wAdd = Rel.windowOrdered [] [RelExpr.Win.rowNumber cRn] ordKeyed
+      val wOverwrite = Rel.windowOrdered [] [RelExpr.Win.cumsumInt (cId, cScore)] ordKeyed
+      val maxIntVal = case Int.maxInt of SOME m => m | NONE => 1000000000
+      val rCustWin = Rel.fromColumns [RelCol.fromList cId [1, 2], RelCol.fromList cKC [BoxId 1, BoxId 2]]
+      val wLagExtreme =
+        Rel.window [] [RelExpr.Order.asc cId]
+          [RelExpr.Win.lag {out = cKCOut, src = cKC, offset = maxIntVal, default = NONE},
+           RelExpr.Win.lead {out = RelCol.int "id_lead", src = cId, offset = maxIntVal, default = NONE}]
+          rCustWin
+      val wLagPrism =
+        Rel.window [] [RelExpr.Order.asc cId]
+          [RelExpr.Win.lag {out = cKCOut, src = cKC, offset = 1, default = NONE}]
+          rCustWin
+
+      (* 8e. RelIo: parseRealSlice trailing dot scientific notation & ASCII minus CSV round-trip *)
+      val csvSci = "id,x\n1,1.e5\n2,-1.E-3\n3,1234567890123456.e5\n"
+      val rSci = RelIo.fromCsvString {schema = [RelCol.any cId, RelCol.any cX], options = Csv.defaultOptions} csvSci
+      val xsSci = vecToList (Rel.getCol cX rSci)
+
+      val rNeg =
+        Rel.fromColumns
+          [RelCol.fromList cId [~5, 0, 7],
+           RelCol.fromList cK64 [Int64.fromInt ~100, Int64.fromInt 200, Int64.fromInt ~300],
+           RelCol.fromList cX [~1.5, 1.0E~5, ~2.25],
+           RelCol.fromList cTag ["~keep", "plain", "-dash"]]
+      val negCsvText = RelIo.toCsvString Csv.defaultOptions rNeg
+      val rNegInf = RelIo.fromCsvInfer {options = Csv.defaultOptions, sampleRows = 10} negCsvText
+
+      (* 8f. RelFmt.sanitizeCell C1 controls (U+009B CSI, U+0085 NEL) vs printable UTF-8 *)
+      val sanC1 = RelFmt.sanitizeCell "a\194\155[31mb\194\133c\194\169caf\195\169"
+
+      (* 8g. FdSet: is3nf BCNF fast-path & multi-key 3NF & canonicalCover empty-LHS *)
+      val uBcnf20 = FdSet.setFromList (List.tabulate (20, fn i => "k" ^ Int.toString i))
+      val fdsBcnf20 =
+        FdSet.fromKeys {
+          universe = uBcnf20,
+          keys = List.tabulate (20, fn i => FdSet.setFromList ["k" ^ Int.toString i])
+        }
+      val eqPairs6 =
+        List.concat
+          (List.tabulate (6, fn i =>
+            let
+              val a = "p" ^ Int.toString i
+              val b = "q" ^ Int.toString i
+            in
+              [{lhs = FdSet.setFromList [a], rhs = FdSet.setFromList [b]},
+               {lhs = FdSet.setFromList [b], rhs = FdSet.setFromList [a]}]
+            end))
+      val u12 = FdSet.setFromList (List.concat (List.tabulate (6, fn i => ["p" ^ Int.toString i, "q" ^ Int.toString i])))
+      val fdsEq6 = FdSet.fromList eqPairs6
+      val fdsConstCov = FdSet.canonicalCover (FdSet.fromList [
+        {lhs = FdSet.setEmpty, rhs = FdSet.setFromList ["a"]},
+        {lhs = FdSet.setFromList ["a"], rhs = FdSet.setFromList ["b"]},
+        {lhs = FdSet.setFromList ["a", "b"], rhs = FdSet.setFromList ["c"]}
+      ])
+    in
+      check ("HashMulti lookupRows/lookupRow works on int64, bool, instant, rational, list, custom",
+             List.length (Rel.lookupRows (cK64, Int64.fromInt 10) rMulti) = 2
+             andalso (case Rel.lookupRow (cK64, Int64.fromInt 20) rMulti of
+                        SOME rw => Rel.rowGet cTag rw = "r1"
+                      | NONE => false)
+             andalso List.length (Rel.lookupRows (cKB, true) rMulti) = 2
+             andalso List.length (Rel.lookupRows (cKB, false) rMulti) = 1
+             andalso List.length (Rel.lookupRows (cKT, t1) rMulti) = 2
+             andalso List.length (Rel.lookupRows (cKQ, q2) rMulti) = 1
+             andalso List.length (Rel.lookupRows (cKL, [1, 2]) rMulti) = 2
+             andalso List.length (Rel.lookupRows (cKC, BoxId 7) rMulti) = 2
+             andalso Rel.nrows (Rel.lookup (cKC, BoxId 8) rMulti) = 1
+             andalso List.null (Rel.lookupRows (cKC, BoxId 999) rMulti));
+
+      check ("Rel.describe IEEE-754 NaN/inf/extreme finite std & mean",
+             (case (#mean dNan, #std dNan) of (SOME m, SOME s) => Real.isNan m andalso Real.isNan s | _ => false)
+             andalso (case (#mean dPInf, #std dPInf) of (SOME m, SOME s) => not (Real.isFinite m) andalso m > 0.0 andalso Real.isNan s | _ => false)
+             andalso (case (#mean dNInf, #std dNInf) of (SOME m, SOME s) => not (Real.isFinite m) andalso m < 0.0 andalso Real.isNan s | _ => false)
+             andalso (case (#mean dBothInf, #std dBothInf) of (SOME m, SOME s) => Real.isNan m andalso Real.isNan s | _ => false)
+             andalso (case (#mean dExtreme, #std dExtreme) of
+                        (SOME m, SOME s) => Real.abs m <= 1.0E185 andalso Real.isFinite s
+                                            andalso Real.abs (s / 1.4142135623730951E200 - 1.0) < 1.0E~9
+                      | _ => false));
+
+      Expect.raises ("Rel.pivot PivotSum on empty string column raises TypeMismatch",
+        fn RelCol.TypeMismatch _ => true | _ => false,
+        fn () => Rel.pivot {index = [RelCol.any cGrp], columns = RelCol.any cPiv,
+                            values = RelCol.any cValS, agg = Rel.PivotSum} rEmptyPiv);
+      Expect.raises ("Rel.pivot PivotMean on empty string column raises TypeMismatch",
+        fn RelCol.TypeMismatch _ => true | _ => false,
+        fn () => Rel.pivot {index = [RelCol.any cGrp], columns = RelCol.any cPiv,
+                            values = RelCol.any cValS, agg = Rel.PivotMean} rEmptyPiv);
+      check ("Rel.pivot Neumaier sum cancels 1e16 + 1 - 1e16 = 1.0 and PivotMean avoids 1e308 overflow",
+             approx (Vector.sub (Rel.getCol (RelCol.real "c1") pCancel, 0), 1.0)
+             andalso Real.isFinite (Vector.sub (Rel.getCol (RelCol.real "c1") pBigMean, 0))
+             andalso Real.abs (Vector.sub (Rel.getCol (RelCol.real "c1") pBigMean, 0) / 1.0E308 - 1.0) < 1.0E~9);
+
+      check ("Rel.windowOrdered preserves FDs when additive and drops invalidated FDs on overwrite",
+             not (FdSet.isEmpty (Rel.fds (Rel.toRel wAdd)))
+             andalso FdSet.isEmpty (Rel.fds (Rel.toRel wOverwrite)));
+      check ("Rel.window lag/lead extreme offset avoids Overflow and preserves renamed custom prism",
+             List.all (not o Option.isSome) (vecToList (Rel.orderedGetColOpt cKCOut wLagExtreme))
+             andalso List.all (not o Option.isSome) (vecToList (Rel.orderedGetColOpt (RelCol.int "id_lead") wLagExtreme))
+             andalso (case vecToList (Rel.orderedGetColOpt cKCOut wLagPrism) of
+                        [NONE, SOME (BoxId 1)] => true
+                      | _ => false));
+      Expect.raises ("RelExpr.Win.lag rejects distinct generative custom prism with TypeMismatch",
+        fn RelCol.TypeMismatch _ => true | _ => false,
+        fn () => RelExpr.Win.lag {out = cKCDistinct, src = cKC, offset = 1, default = NONE});
+
+      check ("RelIo.fromCsvString parses trailing-dot scientific notation accurately",
+             List.length xsSci = 3
+             andalso approx (List.nth (xsSci, 0), 100000.0)
+             andalso approx (List.nth (xsSci, 1), ~0.001)
+             andalso Real.abs (List.nth (xsSci, 2) / 1.234567890123456E20 - 1.0) < 1.0E~12);
+      check ("RelIo.toCsvString uses ASCII minus for numerics, preserves tilde in strings, round-trips fromCsvInfer",
+             String.isSubstring "-5" negCsvText
+             andalso String.isSubstring "-1.5" negCsvText
+             andalso String.isSubstring "~keep" negCsvText
+             andalso not (String.isSubstring "~5" negCsvText)
+             andalso Rel.colKind (rNegInf, "id") = RelCol.KInt
+             andalso Rel.colKind (rNegInf, "x") = RelCol.KReal
+             andalso vecToList (Rel.getCol cTag rNegInf) = ["~keep", "plain", "-dash"]);
+
+      check ("RelFmt.sanitizeCell strips UTF-8 C1 controls while preserving printable UTF-8",
+             sanC1 = "a [31mb c\194\169caf\195\169");
+
+      check ("FdSet is3nf BCNF fast-path, 64-key 3NF, and canonicalCover empty-LHS",
+             FdSet.isBcnf {universe = uBcnf20, fds = fdsBcnf20}
+             andalso FdSet.is3nf {universe = uBcnf20, fds = fdsBcnf20}
+             andalso not (FdSet.isBcnf {universe = u12, fds = fdsEq6})
+             andalso FdSet.is3nf {universe = u12, fds = fdsEq6}
+             andalso List.length (FdSet.candidateKeys {universe = u12, fds = fdsEq6, maxKeys = 100}) = 64
+             andalso FdSet.implies (fdsConstCov, {lhs = FdSet.setEmpty, rhs = FdSet.setFromList ["a", "b", "c"]})
+             andalso List.length (FdSet.toList fdsConstCov) = 1)
+    end
+
   val tests =
     Test.describe "relation/core"
       [Test.it "OrdHash" testOrdHash,
@@ -703,7 +910,8 @@ struct
        Test.it "RelExpr-2v-3v-Kleene-Ops-Agg" testRelExpr,
        Test.it "Rel-algebra-lookups-ranges-bcnf" testRelCore,
        Test.it "RelRecord-and-RelTableFn" testRecordAndTable,
-       Test.it "RelIo-RelFmt-and-RelRepl" testIoFmtRepl]
+       Test.it "RelIo-RelFmt-and-RelRepl" testIoFmtRepl,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure RelationCoreMain = Main (struct val name = "relation/core" val tests = RelationCoreTest.tests end)

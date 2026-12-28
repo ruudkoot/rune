@@ -50,20 +50,45 @@ struct
 
   fun scale (c : real, (x, dx) : t) : t = (c * x, c * dx)
 
+  fun mulTangent (df : real, dt : real) : real =
+    if Real.== (dt, 0.0) andalso not (Real.isNan df) then 0.0
+    else df * dt
+
+  fun sech2Real (x : real) : real =
+    let
+      val e = Math.exp (~2.0 * Real.abs x)
+      val d = 1.0 + e
+    in
+      4.0 * e / (d * d)
+    end
+
   fun powReal ((x, dx) : t, p : real) : t =
     if Real.== (p, 0.0) then (1.0, 0.0)
     else if Real.== (p, 1.0) then (x, dx)
-    else (Math.pow (x, p), p * Math.pow (x, p - 1.0) * dx)
+    else
+      let
+        val v = Math.pow (x, p)
+        val dv =
+          if Real.== (dx, 0.0) andalso Real.isFinite v then 0.0
+          else p * Math.pow (x, p - 1.0) * dx
+      in
+        (v, dv)
+      end
 
   fun pow ((x, dx) : t, (y, dy) : t) : t =
     if Real.== (dy, 0.0) then powReal ((x, dx), y)
     else
       let
         val v = Math.pow (x, y)
-        val dfdx = if Real.== (y, 0.0) then 0.0 else y * Math.pow (x, y - 1.0)
-        val dfdy = if x > 0.0 then v * Math.ln x else 0.0
+        val t1 =
+          if Real.== (y, 0.0) orelse (Real.== (dx, 0.0) andalso Real.isFinite v) then 0.0
+          else y * Math.pow (x, y - 1.0) * dx
+        val dfdy =
+          if x > 0.0 then v * Math.ln x
+          else if Real.== (x, 0.0) andalso y > 0.0 then 0.0
+          else v * Math.ln x
       in
-        (v, dfdx * dx + dfdy * dy)
+        (v, t1 + dfdy * dy)
       end
 
   fun exp ((x, dx) : t) : t =
@@ -80,8 +105,14 @@ struct
     (Special.log1p x, dx / (1.0 + x))
 
   fun sqrt ((x, dx) : t) : t =
-    let val s = Math.sqrt x
-    in (s, 0.5 * dx / s) end
+    let
+      val s = Math.sqrt x
+      val ds =
+        if Real.== (dx, 0.0) andalso Real.isFinite s then 0.0
+        else 0.5 * dx / s
+    in
+      (s, ds)
+    end
 
   fun sin ((x, dx) : t) : t =
     (Math.sin x, Math.cos x * dx)
@@ -94,16 +125,34 @@ struct
     in (Math.tan x, dx / (c * c)) end
 
   fun asin ((x, dx) : t) : t =
-    (Math.asin x, dx / Math.sqrt (1.0 - x * x))
+    (Math.asin x, dx / Math.sqrt ((1.0 - x) * (1.0 + x)))
 
   fun acos ((x, dx) : t) : t =
-    (Math.acos x, ~dx / Math.sqrt (1.0 - x * x))
+    (Math.acos x, ~dx / Math.sqrt ((1.0 - x) * (1.0 + x)))
 
   fun atan ((x, dx) : t) : t =
     (Math.atan x, dx / (1.0 + x * x))
 
   fun atan2 ((y, dy) : t, (x, dx) : t) : t =
-    (Math.atan2 (y, x), (x * dy - y * dx) / (x * x + y * y))
+    let
+      val m = Real.max (Real.abs x, Real.abs y)
+      val dt =
+        if Real.== (m, 0.0) then
+          if Real.== (dx, 0.0) andalso Real.== (dy, 0.0) then 0.0
+          else (x * dy - y * dx) / 0.0
+        else if not (Real.isFinite m) then
+          (x * dy - y * dx) / (x * x + y * y)
+        else
+          let
+            val xm = x / m
+            val ym = y / m
+            val r2 = xm * xm + ym * ym
+          in
+            ((xm * dy - ym * dx) / r2) / m
+          end
+    in
+      (Math.atan2 (y, x), dt)
+    end
 
   fun sinh ((x, dx) : t) : t =
     (Math.sinh x, Math.cosh x * dx)
@@ -112,8 +161,7 @@ struct
     (Math.cosh x, Math.sinh x * dx)
 
   fun tanh ((x, dx) : t) : t =
-    let val th = Math.tanh x
-    in (th, (1.0 - th * th) * dx) end
+    (Math.tanh x, sech2Real x * dx)
 
   fun erf ((x, dx) : t) : t =
     (Special.erf x, twoOverSqrtPi * Math.exp (~(x * x)) * dx)
@@ -122,15 +170,19 @@ struct
     (Special.lgamma x, Special.digamma x * dx)
 
   fun sigmoid ((x, dx) : t) : t =
-    let val s = Special.expit x
-    in (s, s * (1.0 - s) * dx) end
+    let
+      val s = Special.expit x
+      val ds = s * Special.expit (~x)
+    in
+      (s, ds * dx)
+    end
 
   fun softplus ((x, dx) : t) : t =
     (Special.log1pexp x, Special.expit x * dx)
 
   fun gelu ((x, dx) : t) : t =
     let
-      val cdf = 0.5 * (1.0 + Special.erf (x * invSqrt2))
+      val cdf = 0.5 * Special.erfc (~x * invSqrt2)
       val pdf = invSqrt2Pi * Math.exp (~0.5 * x * x)
     in
       (x * cdf, (cdf + x * pdf) * dx)
@@ -143,9 +195,9 @@ struct
       val (y0, fp, fpp) = f x
     in
       {primal = y0,
-       d1 = fp * d1,
-       d2 = fp * d2,
-       d12 = fp * d12 + fpp * d1 * d2}
+       d1 = mulTangent (fp, d1),
+       d2 = mulTangent (fp, d2),
+       d12 = mulTangent (fp, d12) + mulTangent (fpp, d1 * d2)}
     end
 
   fun hyperAdd (a : hyper, b : hyper) : hyper =
@@ -166,17 +218,16 @@ struct
      d2 = #d2 a * #primal b + #primal a * #d2 b,
      d12 = #d12 a * #primal b + #d1 a * #d2 b + #d2 a * #d1 b + #primal a * #d12 b}
 
-  fun hyperInv (b : hyper) : hyper =
-    hyperLift (fn x =>
-      let
-        val inv = 1.0 / x
-        val inv2 = inv * inv
-      in
-        (inv, ~inv2, 2.0 * inv * inv2)
-      end) b
-
   fun hyperDiv (a : hyper, b : hyper) : hyper =
-    hyperMul (a, hyperInv b)
+    let
+      val b0 = #primal b
+      val q0 = #primal a / b0
+      val q1 = (#d1 a - q0 * #d1 b) / b0
+      val q2 = (#d2 a - q0 * #d2 b) / b0
+      val q12 = (#d12 a - q1 * #d2 b - q2 * #d1 b - q0 * #d12 b) / b0
+    in
+      {primal = q0, d1 = q1, d2 = q2, d12 = q12}
+    end
 
   fun hyperNeg (a : hyper) : hyper =
     {primal = ~(#primal a), d1 = ~(#d1 a), d2 = ~(#d2 a), d12 = ~(#d12 a)}
@@ -196,6 +247,8 @@ struct
   fun hyperPowReal (a : hyper, p : real) : hyper =
     if Real.== (p, 0.0) then hyperConst 1.0
     else if Real.== (p, 1.0) then a
+    else if Real.== (p, 2.0) then
+      hyperLift (fn x => (x * x, 2.0 * x, 2.0)) a
     else
       hyperLift (fn x =>
         let
@@ -225,13 +278,16 @@ struct
   fun hyperPow (a : hyper, b : hyper) : hyper =
     if Real.== (#d1 b, 0.0) andalso Real.== (#d2 b, 0.0) andalso Real.== (#d12 b, 0.0) then
       hyperPowReal (a, #primal b)
+    else if Real.== (#primal a, 0.0) andalso #primal b > 0.0
+            andalso Real.== (#d1 a, 0.0) andalso Real.== (#d2 a, 0.0) andalso Real.== (#d12 a, 0.0) then
+      hyperConst 0.0
     else
       hyperExp (hyperMul (b, hyperLn a))
 
   fun hyperSqrt (a : hyper) : hyper =
     hyperLift (fn x =>
       let val s = Math.sqrt x
-      in (s, 0.5 / s, ~0.25 / (x * s)) end) a
+      in (s, 0.5 / s, (~0.25 / s) / x) end) a
 
   fun hyperSin (a : hyper) : hyper =
     hyperLift (fn x =>
@@ -256,19 +312,19 @@ struct
   fun hyperAsin (a : hyper) : hyper =
     hyperLift (fn x =>
       let
-        val omx2 = 1.0 - x * x
+        val omx2 = (1.0 - x) * (1.0 + x)
         val d = Math.sqrt omx2
       in
-        (Math.asin x, 1.0 / d, x / (omx2 * d))
+        (Math.asin x, 1.0 / d, (x / omx2) / d)
       end) a
 
   fun hyperAcos (a : hyper) : hyper =
     hyperLift (fn x =>
       let
-        val omx2 = 1.0 - x * x
+        val omx2 = (1.0 - x) * (1.0 + x)
         val d = Math.sqrt omx2
       in
-        (Math.acos x, ~1.0 / d, ~x / (omx2 * d))
+        (Math.acos x, ~1.0 / d, (~x / omx2) / d)
       end) a
 
   fun hyperAtan (a : hyper) : hyper =
@@ -286,16 +342,37 @@ struct
       val x1 = #d1 x
       val x2 = #d2 x
       val x12 = #d12 x
-      val d = x0 * x0 + y0 * y0
-      val num1 = x0 * y1 - y0 * x1
-      val num2 = x0 * y2 - y0 * x2
-      val num1_d2 = x2 * y1 + x0 * y12 - y2 * x1 - y0 * x12
-      val d_d2 = 2.0 * (x0 * x2 + y0 * y2)
+      val m = Real.max (Real.abs x0, Real.abs y0)
     in
-      {primal = Math.atan2 (y0, x0),
-       d1 = num1 / d,
-       d2 = num2 / d,
-       d12 = (num1_d2 * d - num1 * d_d2) / (d * d)}
+      if Real.== (m, 0.0) orelse not (Real.isFinite m) then
+        let
+          val d = x0 * x0 + y0 * y0
+          val num1 = x0 * y1 - y0 * x1
+          val num2 = x0 * y2 - y0 * x2
+          val num1_d2 = x2 * y1 + x0 * y12 - y2 * x1 - y0 * x12
+          val d_d2 = 2.0 * (x0 * x2 + y0 * y2)
+        in
+          {primal = Math.atan2 (y0, x0),
+           d1 = num1 / d,
+           d2 = num2 / d,
+           d12 = (num1_d2 * d - num1 * d_d2) / (d * d)}
+        end
+      else
+        let
+          val xm = x0 / m
+          val ym = y0 / m
+          val r2 = xm * xm + ym * ym
+          val d1 = ((xm * y1 - ym * x1) / r2) / m
+          val d2 = ((xm * y2 - ym * x2) / r2) / m
+          val term1 = ((xm * y12 - ym * x12) / r2) / m
+          val term2 = (((x2 * y1 - y2 * x1) / r2) / m) / m
+          val term3 = ((2.0 * d1 * (xm * x2 + ym * y2)) / r2) / m
+        in
+          {primal = Math.atan2 (y0, x0),
+           d1 = d1,
+           d2 = d2,
+           d12 = term1 + term2 - term3}
+        end
     end
 
   fun hyperSinh (a : hyper) : hyper =
@@ -312,7 +389,7 @@ struct
     hyperLift (fn x =>
       let
         val th = Math.tanh x
-        val sech2 = 1.0 - th * th
+        val sech2 = sech2Real x
       in
         (th, sech2, ~2.0 * th * sech2)
       end) a
@@ -330,20 +407,20 @@ struct
     hyperLift (fn x =>
       let
         val s = Special.expit x
-        val ds = s * (1.0 - s)
+        val ds = s * Special.expit (~x)
       in
-        (s, ds, ds * (1.0 - 2.0 * s))
+        (s, ds, ~(Math.tanh (0.5 * x)) * ds)
       end) a
 
   fun hyperSoftplus (a : hyper) : hyper =
     hyperLift (fn x =>
       let val s = Special.expit x
-      in (Special.log1pexp x, s, s * (1.0 - s)) end) a
+      in (Special.log1pexp x, s, s * Special.expit (~x)) end) a
 
   fun hyperGelu (a : hyper) : hyper =
     hyperLift (fn x =>
       let
-        val cdf = 0.5 * (1.0 + Special.erf (x * invSqrt2))
+        val cdf = 0.5 * Special.erfc (~x * invSqrt2)
         val pdf = invSqrt2Pi * Math.exp (~0.5 * x * x)
       in
         (x * cdf, cdf + x * pdf, (2.0 - x * x) * pdf)
@@ -375,7 +452,6 @@ struct
 
   fun gradScalar (f : t list -> t) (xs : real list) : real list =
     let
-      val base = List.map const xs
       fun evalAt i =
         let
           fun build (_, []) = []
@@ -384,7 +460,7 @@ struct
         in
           tangent (f (build (0, xs)))
         end
-      val n = List.length base
+      val n = List.length xs
     in
       List.tabulate (n, evalAt)
     end

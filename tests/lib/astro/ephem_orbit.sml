@@ -730,7 +730,40 @@ struct
         approxRel (1.0e~12, 0.0, h0, h1)
         andalso approxRel (1.0e~12, 0.0, eps0, eps1));
       check ("solveLambert 0-rev matches original velocity and finds multi-rev branch",
-        lam0Err < 1.0e~6 andalso List.length lamMulti >= 1)
+        lam0Err < 1.0e~6 andalso List.length lamMulti >= 1);
+      (* Regression: huge |M| in solveKeplerElliptic, multi-thousand-orbit propagateKepler, huge dt Lambert maxRevs=0 *)
+      let
+        val eHugeM = AstroOrbit.solveKeplerElliptic (1.0e18, 0.5)
+        val aEll = #periapsisKm kep0 / (1.0 - #eccentricity kep0)
+        val periodSec = AstroConst.twoPi * Math.sqrt ((aEll * aEll * aEll) / mu)
+        val stLong = AstroOrbit.propagateKepler {muKm3S2 = mu, state = st0, dtSec = 10000.0 * periodSec}
+        val longPosErr = AstroConst.vecNorm (AstroConst.vecSub (#posKm stLong, #posKm st0))
+        val longVelErr = AstroConst.vecNorm (AstroConst.vecSub (#velKmS stLong, #velKmS st0))
+        val lamHuge = AstroOrbit.solveLambert {
+          muKm3S2 = mu,
+          r1Km = #posKm st0,
+          r2Km = #posKm stEnd,
+          dtSec = 1.0e23,
+          prograde = true,
+          maxRevs = 0
+        }
+      in
+        check ("solveKeplerElliptic handles huge M=1e18 cleanly", Real.isFinite eHugeM);
+        check ("propagateKepler accurate across 10000 elliptic orbits",
+          longPosErr < 1.0e~4 andalso longVelErr < 1.0e~7);
+        check ("solveLambert maxRevs=0 with huge dt=1e23 does not overflow Int",
+          List.length lamHuge = 1);
+        Expect.raises ("solveLambert unbracketable dt=1e30 raises ConvergenceFailure",
+          isAstroErr AstroError.ConvergenceFailure,
+          fn () => AstroOrbit.solveLambert {
+            muKm3S2 = mu,
+            r1Km = #posKm st0,
+            r2Km = #posKm stEnd,
+            dtSec = 1.0e30,
+            prograde = true,
+            maxRevs = 0
+          })
+      end
     end
 
   fun propKeplerEllipticAndPropConservation () =
@@ -949,7 +982,63 @@ struct
       check ("propagateSgp4Time and predictPasses",
         AstroConst.vecNorm (#itrsKm sgpTime) > 6500.0
         andalso List.length passes >= 1
-        andalso List.all (fn p => AstroConst.toDeg (#maxElevation p) >= 5.0) passes)
+        andalso List.all (fn p => AstroConst.toDeg (#maxElevation p) >= 5.0) passes);
+      (* Regressions: SGP4 negative-inclination deep-space flip continuity, dspace DoS guard,
+         formatTle overflow guards, and predictPasses tiny-stepSec guard *)
+      let
+        val geoL1 = "1 99999U 20001A   24001.00000000  .00000000  00000-0  00000-0 0  9995"
+        val geoL2 = "2 99999   0.0010 120.0000 0002000  45.0000  10.0000  1.00270000    14"
+        val gpGeo = AstroOrbit.parseTle {line0 = NONE, line1 = geoL1, line2 = geoL2}
+        val satGeo = AstroOrbit.initSgp4 (AstroOrbit.Sgp4Wgs72, gpGeo)
+        fun checkGeoContinuity (stepIdx, prevPos, maxJump) =
+          if stepIdx > 360 then maxJump
+          else
+            let
+              val st = AstroOrbit.propagateSgp4Minutes (satGeo, Real.fromInt (stepIdx * 60))
+              val jump = AstroConst.vecNorm (AstroConst.vecSub (#posKm st, prevPos))
+            in
+              checkGeoContinuity (stepIdx + 1, #posKm st, Real.max (maxJump, jump))
+            end
+        val geoPos0 = #posKm (AstroOrbit.propagateSgp4Minutes (satGeo, 0.0))
+        val maxGeoJump = checkGeoContinuity (1, geoPos0, 0.0)
+        val badEpochGp : AstroOrbit.gp_elements = {
+          objectName = NONE,
+          intlDesignator = "00001A",
+          noradId = 1,
+          classification = #"U",
+          ephemerisType = 0,
+          elementSetNo = 1,
+          epoch = AstroTime.fromJd (AstroTime.UTC, 1.0e15),
+          meanMotionDot = 0.0,
+          meanMotionDdot = 0.0,
+          bstar = 0.0,
+          inclinationDeg = 51.6,
+          raanDeg = 0.0,
+          eccentricity = 0.001,
+          argPeriapsisDeg = 0.0,
+          meanAnomalyDeg = 0.0,
+          meanMotionRevDay = 15.5,
+          revAtEpoch = 1
+        }
+      in
+        check ("SGP4 deep-space near-equatorial GEO continuous across xinc < 0 flip (no antipodal jump)",
+          AstroOrbit.isDeepSpace satGeo andalso maxGeoJump < 15000.0);
+        Expect.raises ("SGP4 deep-space huge tsinceMin=1e20 rejected without hanging",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroOrbit.propagateSgp4Minutes (satDeep, 1.0e20));
+        Expect.raises ("formatTle extreme epoch raises OutOfRange (never Overflow)",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroOrbit.formatTle badEpochGp);
+        Expect.raises ("predictPasses rejects tiny stepSec=1e-12 without hanging",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroOrbit.predictPasses obsCtx {
+            sat = satNear,
+            start = tPass0,
+            stop = AstroTime.addDays (tPass0, 1.0),
+            minElevation = AstroConst.deg 5.0,
+            stepSec = 1.0e~12
+          })
+      end
     end
 
   fun wrapDiag (f : unit -> unit) : unit =

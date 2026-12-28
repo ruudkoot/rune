@@ -9,7 +9,6 @@ struct
   (* ---- Public Constants & Types ---- *)
 
   val maxPdeGridNodes : int = #maxPdeSpaceNodes FinanceLimits.default
-  val maxPdeCells : int = #maxPdeSpaceNodes FinanceLimits.default * 100
 
   type pde_config = {
     spaceNodes : int,
@@ -190,44 +189,87 @@ struct
           val dfQ = Math.exp (~q * t)
           val sqrtT = Math.sqrt t
           val vSqrtT = v * sqrtT
-          val d1 = (Math.ln (s / k) + (r - q + 0.5 * v * v) * t) / vSqrtT
-          val d2 = d1 - vSqrtT
-          val nd1 = normPdf d1
-          val cdfD1 = normCdf d1
-          val cdfNegD1 = normSf d1
-          val cdfD2 = normCdf d2
-          val cdfNegD2 = normSf d2
-          val gamma = dfQ * nd1 / (s * vSqrtT)
-          val vega = s * dfQ * nd1 * sqrtT
-          val vanna = ~(dfQ * nd1 * d2 / v)
-          val volga = vega * d1 * d2 / v
-          val commonTheta = ~(s * dfQ * nd1 * v / (2.0 * sqrtT))
-          val (px, dlt, annTheta, rhoVal, fRhoVal) =
-            case optionKind of
-              Instrument.Call =>
-                (Real.max (0.0, s * dfQ * cdfD1 - k * dfR * cdfD2),
-                 dfQ * cdfD1,
-                 commonTheta + q * s * dfQ * cdfD1 - r * k * dfR * cdfD2,
-                 k * t * dfR * cdfD2,
-                 ~(s * t * dfQ * cdfD1))
-            | Instrument.Put =>
-                (Real.max (0.0, k * dfR * cdfNegD2 - s * dfQ * cdfNegD1),
-                 ~(dfQ * cdfNegD1),
-                 commonTheta - q * s * dfQ * cdfNegD1 + r * k * dfR * cdfNegD2,
-                 ~(k * t * dfR * cdfNegD2),
-                 s * t * dfQ * cdfNegD1)
         in
-          {
-            price = px,
-            delta = dlt,
-            gamma = gamma,
-            vega = vega,
-            thetaPerDay = annTheta / 365.0,
-            rho = rhoVal,
-            foreignRho = if includeForeignRho then SOME fRhoVal else NONE,
-            vanna = vanna,
-            volga = volga
-          }
+          if vSqrtT <= 0.0 then
+            let
+              val sDisc = s * dfQ
+              val kDisc = k * dfR
+              val (px, dlt, annTheta, rhoVal, fRhoVal) =
+                case optionKind of
+                  Instrument.Call =>
+                    let
+                      val ind = if sDisc > kDisc then 1.0 else if sDisc < kDisc then 0.0 else 0.5
+                    in
+                      (Real.max (0.0, sDisc - kDisc),
+                       dfQ * ind,
+                       (q * sDisc - r * kDisc) * ind,
+                       k * t * dfR * ind,
+                       ~(s * t * dfQ * ind))
+                    end
+                | Instrument.Put =>
+                    let
+                      val ind = if sDisc < kDisc then 1.0 else if sDisc > kDisc then 0.0 else 0.5
+                    in
+                      (Real.max (0.0, kDisc - sDisc),
+                       ~(dfQ * ind),
+                       (r * kDisc - q * sDisc) * ind,
+                       ~(k * t * dfR * ind),
+                       s * t * dfQ * ind)
+                    end
+            in
+              {
+                price = px,
+                delta = dlt,
+                gamma = 0.0,
+                vega = 0.0,
+                thetaPerDay = annTheta / 365.0,
+                rho = rhoVal,
+                foreignRho = if includeForeignRho then SOME fRhoVal else NONE,
+                vanna = 0.0,
+                volga = 0.0
+              }
+            end
+          else
+            let
+              val d1 = (Math.ln (s / k) + (r - q + 0.5 * v * v) * t) / vSqrtT
+              val d2 = d1 - vSqrtT
+              val nd1 = normPdf d1
+              val cdfD1 = normCdf d1
+              val cdfNegD1 = normSf d1
+              val cdfD2 = normCdf d2
+              val cdfNegD2 = normSf d2
+              val gamma = dfQ * nd1 / (s * vSqrtT)
+              val vega = s * dfQ * nd1 * sqrtT
+              val vanna = ~(dfQ * nd1 * d2 / v)
+              val volga = vega * d1 * d2 / v
+              val commonTheta = ~(s * dfQ * nd1 * v / (2.0 * sqrtT))
+              val (px, dlt, annTheta, rhoVal, fRhoVal) =
+                case optionKind of
+                  Instrument.Call =>
+                    (Real.max (0.0, s * dfQ * cdfD1 - k * dfR * cdfD2),
+                     dfQ * cdfD1,
+                     commonTheta + q * s * dfQ * cdfD1 - r * k * dfR * cdfD2,
+                     k * t * dfR * cdfD2,
+                     ~(s * t * dfQ * cdfD1))
+                | Instrument.Put =>
+                    (Real.max (0.0, k * dfR * cdfNegD2 - s * dfQ * cdfNegD1),
+                     ~(dfQ * cdfNegD1),
+                     commonTheta - q * s * dfQ * cdfNegD1 + r * k * dfR * cdfNegD2,
+                     ~(k * t * dfR * cdfNegD2),
+                     s * t * dfQ * cdfNegD1)
+            in
+              {
+                price = px,
+                delta = dlt,
+                gamma = gamma,
+                vega = vega,
+                thetaPerDay = annTheta / 365.0,
+                rho = rhoVal,
+                foreignRho = if includeForeignRho then SOME fRhoVal else NONE,
+                vanna = vanna,
+                volga = volga
+              }
+            end
         end
     end
 
@@ -268,21 +310,38 @@ struct
         let
           val sqrtT = Math.sqrt t
           val vSqrtT = v * sqrtT
-          val d1 = (Math.ln (f / k) + 0.5 * v * v * t) / vSqrtT
-          val d2 = d1 - vSqrtT
-          val nd1 = normPdf d1
-          val gammaFwd = df * nd1 / (f * vSqrtT)
-          val vega = df * f * nd1 * sqrtT
-          val (px, deltaFwd) =
-            case optionKind of
-              Instrument.Call =>
-                (Real.max (0.0, df * (f * normCdf d1 - k * normCdf d2)),
-                 df * normCdf d1)
-            | Instrument.Put =>
-                (Real.max (0.0, df * (k * normSf d2 - f * normSf d1)),
-                 ~(df * normSf d1))
         in
-          {price = px, deltaFwd = deltaFwd, gammaFwd = gammaFwd, vega = vega}
+          if vSqrtT <= 0.0 then
+            let
+              val (px, dlt) =
+                case optionKind of
+                  Instrument.Call =>
+                    (df * Real.max (f - k, 0.0),
+                     df * (if f > k then 1.0 else if f < k then 0.0 else 0.5))
+                | Instrument.Put =>
+                    (df * Real.max (k - f, 0.0),
+                     df * (if f < k then ~1.0 else if f > k then 0.0 else ~0.5))
+            in
+              {price = px, deltaFwd = dlt, gammaFwd = 0.0, vega = 0.0}
+            end
+          else
+            let
+              val d1 = (Math.ln (f / k) + 0.5 * v * v * t) / vSqrtT
+              val d2 = d1 - vSqrtT
+              val nd1 = normPdf d1
+              val gammaFwd = df * nd1 / (f * vSqrtT)
+              val vega = df * f * nd1 * sqrtT
+              val (px, deltaFwd) =
+                case optionKind of
+                  Instrument.Call =>
+                    (Real.max (0.0, df * (f * normCdf d1 - k * normCdf d2)),
+                     df * normCdf d1)
+                | Instrument.Put =>
+                    (Real.max (0.0, df * (k * normSf d2 - f * normSf d1)),
+                     ~(df * normSf d1))
+            in
+              {price = px, deltaFwd = deltaFwd, gammaFwd = gammaFwd, vega = vega}
+            end
         end
     end
 
@@ -317,20 +376,37 @@ struct
         let
           val sqrtT = Math.sqrt t
           val s = v * sqrtT
-          val d = (f - k) / s
-          val nd = normPdf d
-          val gammaFwd = df * nd / s
-          val normalVega = df * sqrtT * nd
-          val (px, deltaFwd) =
-            case optionKind of
-              Instrument.Call =>
-                (Real.max (0.0, df * ((f - k) * normCdf d + s * nd)),
-                 df * normCdf d)
-            | Instrument.Put =>
-                (Real.max (0.0, df * ((k - f) * normSf d + s * nd)),
-                 ~(df * normSf d))
         in
-          {price = px, deltaFwd = deltaFwd, gammaFwd = gammaFwd, normalVega = normalVega}
+          if s <= 0.0 then
+            let
+              val (px, dlt) =
+                case optionKind of
+                  Instrument.Call =>
+                    (df * Real.max (f - k, 0.0),
+                     df * (if f > k then 1.0 else if f < k then 0.0 else 0.5))
+                | Instrument.Put =>
+                    (df * Real.max (k - f, 0.0),
+                     df * (if f < k then ~1.0 else if f > k then 0.0 else ~0.5))
+            in
+              {price = px, deltaFwd = dlt, gammaFwd = 0.0, normalVega = 0.0}
+            end
+          else
+            let
+              val d = (f - k) / s
+              val nd = normPdf d
+              val gammaFwd = df * nd / s
+              val normalVega = df * sqrtT * nd
+              val (px, deltaFwd) =
+                case optionKind of
+                  Instrument.Call =>
+                    (Real.max (0.0, df * ((f - k) * normCdf d + s * nd)),
+                     df * normCdf d)
+                | Instrument.Put =>
+                    (Real.max (0.0, df * ((k - f) * normSf d + s * nd)),
+                     ~(df * normSf d))
+            in
+              {price = px, deltaFwd = deltaFwd, gammaFwd = gammaFwd, normalVega = normalVega}
+            end
         end
     end
 
@@ -511,10 +587,14 @@ struct
             | integrateEdges ((a0, b0) :: rest, total) =
                 let
                   val span = b0 - a0
-                  val nSubRaw =
+                  val nSub =
                     if absX <= 1.0e~12 then 1
-                    else Real.ceil (absX * span / 16.0)
-                  val nSub = Int.min (32, Int.max (1, nSubRaw))
+                    else
+                      let val scaled = absX * span / 16.0
+                      in
+                        if not (Real.isFinite scaled) orelse scaled >= 32.0 then 32
+                        else Int.max (1, Real.ceil scaled)
+                      end
                   val h = span / Real.fromInt nSub
                   fun subLoop (sIdx, acc) =
                     if sIdx >= nSub then acc
@@ -634,11 +714,12 @@ struct
             ^ ") exceeds maxPdeTimeSteps (" ^ Int.toString maxNt ^ ")")
         else ()
       val totalCells = IntInf.* (IntInf.fromInt spaceNodes, IntInf.fromInt timeSteps)
+      val cellCap = IntInf.* (IntInf.fromInt maxNx, IntInf.fromInt 100)
     in
-      if IntInf.> (totalCells, IntInf.fromInt maxPdeCells) then
+      if IntInf.> (totalCells, cellCap) then
         FinanceError.fail (FinanceError.LimitExceeded,
           "Pricing." ^ whereName ^ ": PDE grid cell count (" ^ IntInf.toString totalCells
-          ^ ") exceeds maximum (" ^ Int.toString maxPdeCells ^ ")")
+          ^ ") exceeds maximum (" ^ IntInf.toString cellCap ^ ")")
       else ()
     end
 
@@ -656,12 +737,24 @@ struct
         rebate : real,
         obsTaus : real list
       }
+    | PdeDiscBarrierIn of {
+        kind : Instrument.barrier_kind,
+        level : real,
+        rebate : real,
+        obsTaus : real list,
+        snaps : (real * real vector) list
+      }
     | PdeContKnockInActiveBdry of {
         isDown : bool,
         level : real,
         rebate : real,
         bdryFn : real -> real
       }
+
+  datatype pde_record_mode =
+      PdeRecordNone
+    | PdeRecordPoint of real
+    | PdeRecordGrids of real list
 
   datatype pde_exercise_mode =
       PdeEuropean
@@ -754,8 +847,10 @@ struct
     ) : real * real * real =
     let
       val pos = (x0 - xMin) / dx
-      val idxRaw = Real.floor pos
-      val idx = Int.max (0, Int.min (n - 1, idxRaw))
+      val idx =
+        if not (Real.isFinite pos) orelse pos <= 0.0 then 0
+        else if pos >= Real.fromInt (n - 1) then n - 1
+        else Real.floor pos
       val halfWin = 3
       val start0 = Int.max (0, idx - halfWin)
       val stop0 = Int.min (n, start0 + 2 * halfWin)
@@ -856,6 +951,7 @@ struct
       case barrierMode of
         PdeNoBarrier => (loDefault, hiDefault)
       | PdeDiscBarrierOut _ => (loDefault, hiDefault)
+      | PdeDiscBarrierIn _ => (loDefault, hiDefault)
       | PdeContDownOut {level, ...} => (lnBarrier level, Real.max (hiDefault, lnBarrier level + halfW))
       | PdeContUpOut {level, ...} => (Real.min (loDefault, lnBarrier level - halfW), lnBarrier level)
       | PdeContDoubleOut {lower, upper, ...} =>
@@ -875,8 +971,9 @@ struct
     end
 
   (* Core 1D Crank-Nicolson + Rannacher + Thomas/PSOR PDE engine on log-spot x = ln(S).
-     Optionally records boundary trajectory at recordXOpt (used for American Knock-In). *)
+     Optionally records boundary trajectory or full spatial grids (used for American/Bermudan Knock-In). *)
   fun solvePde1dCore {
+      lim : FinanceLimits.t,
       whereName : string,
       cfg : pde_config,
       optionKind : Instrument.call_put,
@@ -890,10 +987,10 @@ struct
       barrierMode : pde_barrier_mode,
       dividends : (real * real) list, (* (tauDiv, cashAmount) sorted ascending by tauDiv *)
       fixedDomainOpt : (real * real) option,
-      recordXOpt : real option
-    } : pde_result * (real * real) list =
+      recordMode : pde_record_mode
+    } : pde_result * (real * real) list * (real * real vector) list =
     let
-      val () = validatePdeConfig (whereName, cfg)
+      val () = validatePdeConfigWithLimits (lim, whereName, cfg)
       val n = #spaceNodes cfg
       val x0 = Math.ln spot
       val xK = Math.ln strike
@@ -917,11 +1014,48 @@ struct
           PdeAmerican => true
         | _ => false
 
+      val tauTol = 1.0e~8 * Real.max (1.0, expiry)
+
+      fun findSnapAt (tau : real, snaps : (real * real vector) list) : real vector option =
+        case snaps of
+          [] => NONE
+        | (tSnap, vec) :: rest =>
+            if Real.abs (tSnap - tau) <= tauTol then SOME vec
+            else findSnapAt (tau, rest)
+
+      fun findPrevSnap (tau : real, snaps : (real * real vector) list) : (real * real vector) option =
+        let
+          fun go ([], best) = best
+            | go ((pair as (tSnap, _)) :: rest, best) =
+                if tSnap <= tau + tauTol then go (rest, SOME pair)
+                else best
+        in
+          go (snaps, NONE)
+        end
+
       fun lowerBoundaryVal (tau : real) : real =
         case barrierMode of
           PdeContDownOut {rebate, ...} => rebate * Math.exp (~rate * tau)
         | PdeContDoubleOut {rebate, ...} => rebate * Math.exp (~rate * tau)
         | PdeContKnockInActiveBdry {isDown = true, bdryFn, ...} => bdryFn tau
+        | PdeDiscBarrierIn {kind, rebate, snaps, ...} =>
+            (case kind of
+               Instrument.DownAndIn =>
+                 (case findPrevSnap (tau, snaps) of
+                    NONE => rebate * Math.exp (~rate * tau)
+                  | SOME (tSnap, gridVec) =>
+                      let
+                        val dtN = Real.max (0.0, tau - tSnap)
+                        val s0 = Vector.sub (sGrid, 0)
+                        val s1 = Vector.sub (sGrid, 1)
+                        val v0 = Vector.sub (gridVec, 0)
+                        val v1 = Vector.sub (gridVec, 1)
+                        val slope = (v1 - v0) / (s1 - s0)
+                        val intercept = v0 - slope * s0
+                      in
+                        Real.max (0.0, slope * s0 * Math.exp (~divYield * dtN) + intercept * Math.exp (~rate * dtN))
+                      end)
+             | _ => rebate * Math.exp (~rate * tau))
         | _ =>
             (case optionKind of
                Instrument.Call => 0.0
@@ -938,6 +1072,24 @@ struct
           PdeContUpOut {rebate, ...} => rebate * Math.exp (~rate * tau)
         | PdeContDoubleOut {rebate, ...} => rebate * Math.exp (~rate * tau)
         | PdeContKnockInActiveBdry {isDown = false, bdryFn, ...} => bdryFn tau
+        | PdeDiscBarrierIn {kind, rebate, snaps, ...} =>
+            (case kind of
+               Instrument.UpAndIn =>
+                 (case findPrevSnap (tau, snaps) of
+                    NONE => rebate * Math.exp (~rate * tau)
+                  | SOME (tSnap, gridVec) =>
+                      let
+                        val dtN = Real.max (0.0, tau - tSnap)
+                        val sN1 = Vector.sub (sGrid, n - 1)
+                        val sN = Vector.sub (sGrid, n)
+                        val vN1 = Vector.sub (gridVec, n - 1)
+                        val vN = Vector.sub (gridVec, n)
+                        val slope = (vN - vN1) / (sN - sN1)
+                        val intercept = vN - slope * sN
+                      in
+                        Real.max (0.0, slope * sN * Math.exp (~divYield * dtN) + intercept * Math.exp (~rate * dtN))
+                      end)
+             | _ => rebate * Math.exp (~rate * tau))
         | _ =>
             (case optionKind of
                Instrument.Put => 0.0
@@ -959,6 +1111,16 @@ struct
       val () =
         case barrierMode of
           PdeContKnockInActiveBdry {rebate, ...} =>
+            let
+              fun fillReb j =
+                if j > n then ()
+                else (Array.update (vArr, j, rebate); fillReb (j + 1))
+            in
+              fillReb 0;
+              Array.update (vArr, 0, lowerBoundaryVal 0.0);
+              Array.update (vArr, n, upperBoundaryVal 0.0)
+            end
+        | PdeDiscBarrierIn {rebate, ...} =>
             let
               fun fillReb j =
                 if j > n then ()
@@ -1009,17 +1171,21 @@ struct
           val barTaus =
             case barrierMode of
               PdeDiscBarrierOut {obsTaus, ...} => obsTaus
+            | PdeDiscBarrierIn {obsTaus, ...} => obsTaus
             | _ => []
           val exTaus =
             case exerciseMode of
               PdeBermudan ts => ts
             | _ => []
+          val recTaus =
+            case recordMode of
+              PdeRecordGrids ts => ts
+            | _ => []
         in
-          divTaus @ barTaus @ exTaus
+          divTaus @ barTaus @ exTaus @ recTaus
         end
 
       val steps = buildPdeSchedule (expiry, #timeSteps cfg, #rannacherSteps cfg, eventTaus)
-      val tauTol = 1.0e~8 * Real.max (1.0, expiry)
       val psorTol = 1.0e~10 * Real.max (1.0, strike)
 
       fun copyToPrev () =
@@ -1060,6 +1226,8 @@ struct
                         (case barrierMode of
                            PdeContDownOut {rebate, ...} => rebate * Math.exp (~rate * tau)
                          | PdeContDoubleOut {rebate, ...} => rebate * Math.exp (~rate * tau)
+                         | PdeContKnockInActiveBdry {isDown = true, bdryFn, ...} => bdryFn tau
+                         | PdeDiscBarrierIn _ => lowerBoundaryVal tau
                          | _ =>
                              (case optionKind of
                                 Instrument.Call => 0.0
@@ -1110,6 +1278,23 @@ struct
               in
                 scan 0
               end
+            else ()
+        | PdeDiscBarrierIn {kind, level, obsTaus, snaps, ...} =>
+            if List.exists (fn u => Real.abs (u - tau) <= tauTol) obsTaus then
+              (case findSnapAt (tau, snaps) of
+                 NONE => ()
+               | SOME gridVec =>
+                   let
+                     fun scan j =
+                       if j > n then ()
+                       else
+                         (if barrierBreached (kind, level, Vector.sub (sGrid, j)) then
+                            Array.update (vArr, j, Vector.sub (gridVec, j))
+                          else ();
+                          scan (j + 1))
+                   in
+                     scan 0
+                   end)
             else ()
         | _ => ()
 
@@ -1209,22 +1394,39 @@ struct
           iterLoop 0
         end
 
-      fun recordVal (tau : real, acc : (real * real) list) : (real * real) list =
-        case recordXOpt of
-          NONE => acc
-        | SOME xRec =>
+      fun recordVal (
+          tau : real,
+          ptAcc : (real * real) list,
+          gridAcc : (real * real vector) list
+        ) : (real * real) list * (real * real vector) list =
+        case recordMode of
+          PdeRecordNone => (ptAcc, gridAcc)
+        | PdeRecordPoint xRec =>
             let
               val (vRec, _, _) = evalGridLocalDerivs (xMin, dx, n, vArr, xRec)
             in
-              (tau, vRec) :: acc
+              ((tau, vRec) :: ptAcc, gridAcc)
             end
+        | PdeRecordGrids ts =>
+            if List.exists (fn u => Real.abs (u - tau) <= tauTol) ts then
+              (ptAcc, (tau, Vector.tabulate (n + 1, fn j => Array.sub (vArr, j))) :: gridAcc)
+            else (ptAcc, gridAcc)
 
       val () = applyDividendsAt 0.0
-      val rec0 = recordVal (0.0, [])
+      val () =
+        case barrierMode of
+          PdeDiscBarrierIn _ => applyDiscreteBarrierAt 0.0
+        | _ => ()
+      val (recPt0, recGrid0) = recordVal (0.0, [], [])
 
-      fun march ([], lastDt : real, recAcc : (real * real) list) : real * (real * real) list =
-            (lastDt, List.rev recAcc)
-        | march (PdeStep {tauFrom, tauTo, theta} :: rest, _, recAcc) =
+      fun march (
+          [],
+          lastDt : real,
+          ptAcc : (real * real) list,
+          gridAcc : (real * real vector) list
+        ) : real * (real * real) list * (real * real vector) list =
+            (lastDt, List.rev ptAcc, List.rev gridAcc)
+        | march (PdeStep {tauFrom, tauTo, theta} :: rest, _, ptAcc, gridAcc) =
             let
               val dt = tauTo - tauFrom
               val () = copyToPrev ()
@@ -1246,8 +1448,10 @@ struct
                       rL * Array.sub (vPrev, j - 1)
                       + rC * Array.sub (vPrev, j)
                       + rU * Array.sub (vPrev, j + 1)
-                    val r1 = if j = 1 then r0 - lA * vLoNew else r0
-                    val r2 = if j = m then r1 - uA * vHiNew else r1
+                    (* PSOR reads Dirichlet vArr[0]/vArr[n] directly during Gauss-Seidel sweeps;
+                       only Thomas (European/Bermudan) requires boundary terms folded into rhsArr. *)
+                    val r1 = if not isAmerican andalso j = 1 then r0 - lA * vLoNew else r0
+                    val r2 = if not isAmerican andalso j = m then r1 - uA * vHiNew else r1
                   in
                     Array.update (rhsArr, j, r2);
                     buildRhs (j + 1)
@@ -1258,15 +1462,19 @@ struct
               val () =
                 if isAmerican then psorStep (lA, dA, uA)
                 else thomasStep (lA, dA, uA)
-              val () = applyDiscreteBarrierAt tauTo
-              val () = applyDividendsAt tauTo
+              val () =
+                case barrierMode of
+                  PdeDiscBarrierIn _ =>
+                    (applyDividendsAt tauTo; applyDiscreteBarrierAt tauTo)
+                | _ =>
+                    (applyDiscreteBarrierAt tauTo; applyDividendsAt tauTo)
               val () = applyBermudanAt tauTo
-              val recNext = recordVal (tauTo, recAcc)
+              val (ptNext, gridNext) = recordVal (tauTo, ptAcc, gridAcc)
             in
-              march (rest, dt, recNext)
+              march (rest, dt, ptNext, gridNext)
             end
 
-      val (lastDt, recorded) = march (steps, expiry, rec0)
+      val (lastDt, recPts, recGrids) = march (steps, expiry, recPt0, recGrid0)
       val (v0, vx, vxx) = evalGridLocalDerivs (xMin, dx, n, vArr, x0)
       val (vBefore, _, _) = evalGridLocalDerivs (xMin, dx, n, vPrev, x0)
       val px = Real.max (0.0, v0)
@@ -1276,7 +1484,7 @@ struct
         if lastDt <= 1.0e~15 then 0.0
         else (vBefore - v0) / (lastDt * 365.0)
     in
-      ({price = px, delta = delta, gamma = gamma, thetaPerDay = thetaPerDay}, recorded)
+      ({price = px, delta = delta, gamma = gamma, thetaPerDay = thetaPerDay}, recPts, recGrids)
     end
 
   fun interpTrajectory (pts : (real * real) list) : real -> real =
@@ -1300,9 +1508,10 @@ struct
           end
     end
 
-  (* High-level 1D PDE entry handling barriers (including Knock-In parity & American Knock-In)
+  (* High-level 1D PDE entry handling barriers (including Knock-In parity & American/Bermudan Knock-In)
      and expired/already-knocked-out states. *)
   fun solvePde1dOption {
+      lim : FinanceLimits.t,
       whereName : string,
       cfg : pde_config,
       optionKind : Instrument.call_put,
@@ -1320,7 +1529,7 @@ struct
       fixedDomainOpt : (real * real) option
     } : pde_result =
     let
-      val () = validatePdeConfig (whereName, cfg)
+      val () = validatePdeConfigWithLimits (lim, whereName, cfg)
       val s = checkPos (whereName, "spot", spot)
       val k = checkPos (whereName, "strike", strike)
       val r = checkFinite (whereName, "rate", rate)
@@ -1337,8 +1546,9 @@ struct
           {price = px, delta = 0.0, gamma = 0.0, thetaPerDay = th}
         end
 
-      fun runCore (exMode, barMode, domOpt, recOpt) =
+      fun runCore (exMode, barMode, domOpt, recMode) =
         solvePde1dCore {
+          lim = lim,
           whereName = whereName,
           cfg = cfg,
           optionKind = optionKind,
@@ -1352,8 +1562,15 @@ struct
           barrierMode = barMode,
           dividends = dividends,
           fixedDomainOpt = domOpt,
-          recordXOpt = recOpt
+          recordMode = recMode
         }
+
+      fun safeVanillaDom () =
+        case fixedDomainOpt of
+          SOME (lo, hi) =>
+            let val x0 = Math.ln s
+            in if lo < x0 andalso x0 < hi then fixedDomainOpt else NONE end
+        | NONE => NONE
     in
       if Real.== (t, 0.0) then
         let
@@ -1393,7 +1610,7 @@ struct
       else
         case barrier of
           NONE =>
-            #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, NONE))
+            #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, PdeRecordNone))
         | SOME {kind, level, rebate, observationDates} =>
             let
               val isOut =
@@ -1408,65 +1625,82 @@ struct
                   (* Discrete barrier monitoring *)
                   if histBarrierHit then
                     if isOut then rebateResult rebate
-                    else #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, NONE))
+                    else #1 (runCore (exerciseMode, PdeNoBarrier, safeVanillaDom (), PdeRecordNone))
                   else
                     let
                       val obsTaus = case discBarrierObsTaus of SOME ts => ts | NONE => []
+                      val startTol = 1.0e~9 * Real.max (1.0, t)
                       val hitAtStart =
-                        List.exists (fn u => Real.abs (u - t) <= 1.0e~9 * Real.max (1.0, t)) obsTaus
+                        List.exists (fn u => Real.abs (u - t) <= startTol) obsTaus
                         andalso barrierBreached (kind, level, s)
+                      val futObsTaus = List.filter (fn u => u < t - startTol) obsTaus
                     in
                       if hitAtStart then
                         if isOut then rebateResult rebate
-                        else #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, NONE))
-                      else if List.null obsTaus then
-                        if isOut then #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, NONE))
+                        else #1 (runCore (exerciseMode, PdeNoBarrier, safeVanillaDom (), PdeRecordNone))
+                      else if List.null futObsTaus then
+                        if isOut then #1 (runCore (exerciseMode, PdeNoBarrier, safeVanillaDom (), PdeRecordNone))
                         else rebateResult rebate
                       else if isOut then
                         #1 (runCore (exerciseMode, PdeDiscBarrierOut {
-                          kind = kind, level = level, rebate = rebate, obsTaus = obsTaus
-                        }, fixedDomainOpt, NONE))
+                          kind = kind, level = level, rebate = rebate, obsTaus = futObsTaus
+                        }, fixedDomainOpt, PdeRecordNone))
                       else
-                        (* Discrete Knock-In via exact In-Out parity: V_KI(R) = V_van + R*df - V_KO(R) *)
-                        let
-                          val koKind =
-                            case kind of
-                              Instrument.UpAndIn => Instrument.UpAndOut
-                            | Instrument.DownAndIn => Instrument.DownAndOut
-                            | _ => kind
-                          val rVan = #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, NONE))
-                          val rKo = #1 (runCore (exerciseMode, PdeDiscBarrierOut {
-                            kind = koKind, level = level, rebate = rebate, obsTaus = obsTaus
-                          }, fixedDomainOpt, NONE))
-                          val rebRes = rebateResult rebate
-                        in
-                          {
-                            price = Real.max (0.0, #price rVan + #price rebRes - #price rKo),
-                            delta = #delta rVan - #delta rKo,
-                            gamma = #gamma rVan - #gamma rKo,
-                            thetaPerDay = #thetaPerDay rVan + #thetaPerDay rebRes - #thetaPerDay rKo
-                          }
-                        end
+                        (case exerciseMode of
+                           PdeEuropean =>
+                             (* European Discrete Knock-In via exact In-Out parity: V_KI(R) = V_van + R*df - V_KO(R) *)
+                             let
+                               val koKind =
+                                 case kind of
+                                   Instrument.UpAndIn => Instrument.UpAndOut
+                                 | Instrument.DownAndIn => Instrument.DownAndOut
+                                 | _ => kind
+                               val rVan = #1 (runCore (PdeEuropean, PdeNoBarrier, fixedDomainOpt, PdeRecordNone))
+                               val rKo = #1 (runCore (PdeEuropean, PdeDiscBarrierOut {
+                                 kind = koKind, level = level, rebate = rebate, obsTaus = futObsTaus
+                               }, fixedDomainOpt, PdeRecordNone))
+                               val rebRes = rebateResult rebate
+                             in
+                               {
+                                 price = Real.max (0.0, #price rVan + #price rebRes - #price rKo),
+                                 delta = #delta rVan - #delta rKo,
+                                 gamma = #gamma rVan - #gamma rKo,
+                                 thetaPerDay = #thetaPerDay rVan + #thetaPerDay rebRes - #thetaPerDay rKo
+                               }
+                             end
+                         | _ =>
+                             (* American/Bermudan Discrete Knock-In: 2-pass exact PDE (no early exercise before knock-in). *)
+                             let
+                               val dom =
+                                 case fixedDomainOpt of
+                                   SOME d => d
+                                 | NONE => computePdeDomain (s, k, v, t, #stdDevs cfg, PdeNoBarrier)
+                               val (_, _, snaps) = runCore (exerciseMode, PdeNoBarrier, SOME dom, PdeRecordGrids futObsTaus)
+                             in
+                               #1 (runCore (PdeEuropean, PdeDiscBarrierIn {
+                                 kind = kind, level = level, rebate = rebate, obsTaus = futObsTaus, snaps = snaps
+                               }, SOME dom, PdeRecordNone))
+                             end)
                     end
               | NONE =>
                   (* Continuous barrier monitoring *)
                   if barrierBreached (kind, level, s) then
                     if isOut then rebateResult rebate
-                    else #1 (runCore (exerciseMode, PdeNoBarrier, fixedDomainOpt, NONE))
+                    else #1 (runCore (exerciseMode, PdeNoBarrier, safeVanillaDom (), PdeRecordNone))
                   else
                     (case kind of
                        Instrument.DownAndOut =>
-                         #1 (runCore (exerciseMode, PdeContDownOut {level = level, rebate = rebate}, fixedDomainOpt, NONE))
+                         #1 (runCore (exerciseMode, PdeContDownOut {level = level, rebate = rebate}, fixedDomainOpt, PdeRecordNone))
                      | Instrument.UpAndOut =>
-                         #1 (runCore (exerciseMode, PdeContUpOut {level = level, rebate = rebate}, fixedDomainOpt, NONE))
+                         #1 (runCore (exerciseMode, PdeContUpOut {level = level, rebate = rebate}, fixedDomainOpt, PdeRecordNone))
                      | Instrument.DoubleKnockOut upper =>
-                         #1 (runCore (exerciseMode, PdeContDoubleOut {lower = level, upper = upper, rebate = rebate}, fixedDomainOpt, NONE))
+                         #1 (runCore (exerciseMode, PdeContDoubleOut {lower = level, upper = upper, rebate = rebate}, fixedDomainOpt, PdeRecordNone))
                      | Instrument.DownAndIn =>
                          (case exerciseMode of
                             PdeEuropean =>
                               let
-                                val rVan = #1 (runCore (PdeEuropean, PdeNoBarrier, NONE, NONE))
-                                val rKo = #1 (runCore (PdeEuropean, PdeContDownOut {level = level, rebate = rebate}, fixedDomainOpt, NONE))
+                                val rVan = #1 (runCore (PdeEuropean, PdeNoBarrier, NONE, PdeRecordNone))
+                                val rKo = #1 (runCore (PdeEuropean, PdeContDownOut {level = level, rebate = rebate}, fixedDomainOpt, PdeRecordNone))
                                 val rebRes = rebateResult rebate
                               in
                                 {
@@ -1479,19 +1713,19 @@ struct
                           | _ =>
                               let
                                 val xBar = Math.ln level
-                                val (_, traj) = runCore (exerciseMode, PdeNoBarrier, NONE, SOME xBar)
+                                val (_, traj, _) = runCore (exerciseMode, PdeNoBarrier, NONE, PdeRecordPoint xBar)
                                 val bdryFn = interpTrajectory traj
                               in
                                 #1 (runCore (PdeEuropean, PdeContKnockInActiveBdry {
                                   isDown = true, level = level, rebate = rebate, bdryFn = bdryFn
-                                }, fixedDomainOpt, NONE))
+                                }, fixedDomainOpt, PdeRecordNone))
                               end)
                      | Instrument.UpAndIn =>
                          (case exerciseMode of
                             PdeEuropean =>
                               let
-                                val rVan = #1 (runCore (PdeEuropean, PdeNoBarrier, NONE, NONE))
-                                val rKo = #1 (runCore (PdeEuropean, PdeContUpOut {level = level, rebate = rebate}, fixedDomainOpt, NONE))
+                                val rVan = #1 (runCore (PdeEuropean, PdeNoBarrier, NONE, PdeRecordNone))
+                                val rKo = #1 (runCore (PdeEuropean, PdeContUpOut {level = level, rebate = rebate}, fixedDomainOpt, PdeRecordNone))
                                 val rebRes = rebateResult rebate
                               in
                                 {
@@ -1504,12 +1738,12 @@ struct
                           | _ =>
                               let
                                 val xBar = Math.ln level
-                                val (_, traj) = runCore (exerciseMode, PdeNoBarrier, NONE, SOME xBar)
+                                val (_, traj, _) = runCore (exerciseMode, PdeNoBarrier, NONE, PdeRecordPoint xBar)
                                 val bdryFn = interpTrajectory traj
                               in
                                 #1 (runCore (PdeEuropean, PdeContKnockInActiveBdry {
                                   isDown = false, level = level, rebate = rebate, bdryFn = bdryFn
-                                }, fixedDomainOpt, NONE))
+                                }, fixedDomainOpt, PdeRecordNone))
                               end))
             end
     end
@@ -1560,8 +1794,9 @@ struct
                 else
                   let
                     val pA = YieldCurve.discountAtTime (discCurve, a)
-                    val pB = YieldCurve.discountAtTime (discCurve, b)
-                    val f = (Math.ln pA - Math.ln pB) / dt
+                    val f =
+                      (b * YieldCurve.zeroRateAtTime (discCurve, b)
+                       - a * YieldCurve.zeroRateAtTime (discCurve, a)) / dt
                     val mid = 0.5 * (a + b)
                     val lam = CreditCurve.hazardRateAtTime (cc, mid)
                     val sA = CreditCurve.survivalAtTime (cc, a)
@@ -1763,26 +1998,66 @@ struct
                             end
 
                           fun ytmObj y = priceAtYtm y - dirtyPv
-                          (* Strictly decreasing in y on (-m, +inf). *)
-                          fun bracketYtmLo (lo : real, steps : int) : real * real =
-                            let
-                              val flo = ytmObj lo
-                            in
-                              if flo >= 0.0 then (lo, flo)
-                              else if steps <= 0 then fail (whereName, "unable to bracket lower YTM")
-                              else bracketYtmLo (0.5 * (lo - 0.999 * m), steps - 1)
-                            end
-                          fun bracketYtmHi (hi : real, steps : int) : real * real =
-                            let
-                              val fhi = ytmObj hi
-                            in
-                              if fhi <= 0.0 then (hi, fhi)
-                              else if steps <= 0 then fail (whereName, "unable to bracket upper YTM")
-                              else bracketYtmHi (2.0 * hi + 0.5, steps - 1)
-                            end
-                          val (yLo, fyLo) = bracketYtmLo (~0.5 * m, 30)
-                          val (yHi, fyHi) = bracketYtmHi (1.0, 30)
-                          val ySol = brentSolve (whereName ^ " (YTM)", ytmObj, yLo, fyLo, yHi, fyHi, 1.0e~14, 150)
+                          val f0 = ytmObj 0.0
+                          (* Strictly decreasing in y on (-m, +inf); start at y = 0.0 and bisect on overflow. *)
+                          val ySol =
+                            if Real.abs f0 <= 1.0e~13 * dirtyPv then 0.0
+                            else if f0 > 0.0 then
+                              let
+                                fun bracketYtmHi (hi : real, steps : int) : real * real =
+                                  let val fhi = ytmObj hi
+                                  in
+                                    if Real.isFinite fhi andalso fhi <= 0.0 then (hi, fhi)
+                                    else if steps <= 0 then fail (whereName, "unable to bracket upper YTM")
+                                    else bracketYtmHi (2.0 * hi + 0.05, steps - 1)
+                                  end
+                                val (yHi, fyHi) = bracketYtmHi (0.05, 40)
+                              in
+                                brentSolve (whereName ^ " (YTM)", ytmObj, 0.0, f0, yHi, fyHi, 1.0e~14, 150)
+                              end
+                            else
+                              let
+                                val yMinLimit = ~0.999999 * m
+                                fun bisectYtmOverflow (loInf : real, hiFin : real, fHiFin : real, steps : int)
+                                    : real * real * real * real =
+                                  if steps <= 0 then fail (whereName, "unable to bracket lower YTM")
+                                  else
+                                    let
+                                      val mid = 0.5 * (loInf + hiFin)
+                                      val fm = ytmObj mid
+                                    in
+                                      if not (Real.isFinite fm) then
+                                        bisectYtmOverflow (mid, hiFin, fHiFin, steps - 1)
+                                      else if fm >= 0.0 then
+                                        (mid, fm, hiFin, fHiFin)
+                                      else
+                                        bisectYtmOverflow (loInf, mid, fm, steps - 1)
+                                    end
+                                fun bracketYtmLo (lo : real, hiFin : real, fHiFin : real, stepSz : real, steps : int)
+                                    : real * real * real * real =
+                                  let val flo = ytmObj lo
+                                  in
+                                    if not (Real.isFinite flo) then
+                                      bisectYtmOverflow (lo, hiFin, fHiFin, 80)
+                                    else if flo >= 0.0 then
+                                      (lo, flo, hiFin, fHiFin)
+                                    else if steps <= 0 then
+                                      fail (whereName, "unable to bracket lower YTM")
+                                    else
+                                      let
+                                        val nextStep = 2.0 * stepSz
+                                        val nextLo =
+                                          if lo - nextStep <= yMinLimit then 0.5 * (lo + yMinLimit)
+                                          else lo - nextStep
+                                      in
+                                        bracketYtmLo (nextLo, lo, flo, nextStep, steps - 1)
+                                      end
+                                  end
+                                val initStep = Real.min (0.01, 0.25 * m)
+                                val (yLo, fyLo, yHi, fyHi) = bracketYtmLo (~initStep, 0.0, f0, initStep, 40)
+                              in
+                                brentSolve (whereName ^ " (YTM)", ytmObj, yLo, fyLo, yHi, fyHi, 1.0e~14, 150)
+                              end
 
                           val u = 1.0 + ySol / m
                           val (sumTPv, sumConvPv) =
@@ -1805,27 +2080,54 @@ struct
                                   fun zObj (z : real) : real =
                                     List.foldl (fn ((_, t, amt, df), acc) =>
                                       acc + amt * df * Math.exp (~z * t)) 0.0 cfFlows - dirtyPv
-                                  val f0 = zObj 0.0
+                                  val fZ0 = zObj 0.0
                                 in
-                                  if Real.abs f0 <= 1.0e~13 * dirtyPv then 0.0
-                                  else
+                                  if Real.abs fZ0 <= 1.0e~13 * dirtyPv then 0.0
+                                  else if fZ0 > 0.0 then
                                     let
-                                      fun findZLo (lo : real, steps : int) : real * real =
-                                        let val flo = zObj lo
-                                        in
-                                          if flo >= 0.0 then (lo, flo)
-                                          else if steps <= 0 then fail (whereName, "unable to bracket lower Z-spread")
-                                          else findZLo (2.0 * lo - 0.5, steps - 1)
-                                        end
                                       fun findZHi (hi : real, steps : int) : real * real =
                                         let val fhi = zObj hi
                                         in
-                                          if fhi <= 0.0 then (hi, fhi)
+                                          if Real.isFinite fhi andalso fhi <= 0.0 then (hi, fhi)
                                           else if steps <= 0 then fail (whereName, "unable to bracket upper Z-spread")
-                                          else findZHi (2.0 * hi + 0.5, steps - 1)
+                                          else findZHi (2.0 * hi + 0.05, steps - 1)
                                         end
-                                      val (zLo, fzLo) = if f0 >= 0.0 then (0.0, f0) else findZLo (~0.1, 30)
-                                      val (zHi, fzHi) = if f0 <= 0.0 then (0.0, f0) else findZHi (0.5, 30)
+                                      val (zHi, fzHi) = findZHi (0.05, 40)
+                                    in
+                                      brentSolve (whereName ^ " (Z-spread)", zObj, 0.0, fZ0, zHi, fzHi, 1.0e~14, 150)
+                                    end
+                                  else
+                                    let
+                                      fun bisectZOverflow (loInf : real, hiFin : real, fHiFin : real, steps : int)
+                                          : real * real * real * real =
+                                        if steps <= 0 then fail (whereName, "unable to bracket lower Z-spread")
+                                        else
+                                          let
+                                            val mid = 0.5 * (loInf + hiFin)
+                                            val fm = zObj mid
+                                          in
+                                            if not (Real.isFinite fm) then
+                                              bisectZOverflow (mid, hiFin, fHiFin, steps - 1)
+                                            else if fm >= 0.0 then
+                                              (mid, fm, hiFin, fHiFin)
+                                            else
+                                              bisectZOverflow (loInf, mid, fm, steps - 1)
+                                          end
+                                      fun findZLo (lo : real, hiFin : real, fHiFin : real, stepSz : real, steps : int)
+                                          : real * real * real * real =
+                                        let val flo = zObj lo
+                                        in
+                                          if not (Real.isFinite flo) then
+                                            bisectZOverflow (lo, hiFin, fHiFin, 80)
+                                          else if flo >= 0.0 then
+                                            (lo, flo, hiFin, fHiFin)
+                                          else if steps <= 0 then
+                                            fail (whereName, "unable to bracket lower Z-spread")
+                                          else
+                                            let val nextStep = 2.0 * stepSz
+                                            in findZLo (lo - nextStep, lo, flo, nextStep, steps - 1) end
+                                        end
+                                      val (zLo, fzLo, zHi, fzHi) = findZLo (~0.01, 0.0, fZ0, 0.01, 40)
                                     in
                                       brentSolve (whereName ^ " (Z-spread)", zObj, zLo, fzLo, zHi, fzHi, 1.0e~14, 150)
                                     end
@@ -2013,8 +2315,9 @@ struct
                               else
                                 let
                                   val pA = YieldCurve.discountAtTime (discCurve, a)
-                                  val pB = YieldCurve.discountAtTime (discCurve, b)
-                                  val f = (Math.ln pA - Math.ln pB) / dt
+                                  val f =
+                                    (b * YieldCurve.zeroRateAtTime (discCurve, b)
+                                     - a * YieldCurve.zeroRateAtTime (discCurve, a)) / dt
                                   val mid = 0.5 * (a + b)
                                   val lam = CreditCurve.hazardRateAtTime (cc, mid)
                                   val sA = CreditCurve.survivalAtTime (cc, a)
@@ -2116,18 +2419,7 @@ struct
     let
       val bCode = Money.currencyCode bCcy
       val qCode = Money.currencyCode qCcy
-      val cands = [
-        (bCode ^ qCode ^ "-VOL", false),
-        (qCode ^ bCode ^ "-VOL", true),
-        (bCode ^ "/" ^ qCode ^ "-VOL", false),
-        (qCode ^ "/" ^ bCode ^ "-VOL", true),
-        (bCode ^ qCode, false),
-        (qCode ^ bCode, true),
-        ("FX-" ^ bCode ^ qCode, false),
-        ("FX-" ^ qCode ^ bCode, true),
-        ("FX:" ^ bCode ^ "/" ^ qCode, false),
-        ("FX:" ^ qCode ^ "/" ^ bCode, true)
-      ]
+      val cands = FinanceUtil.fxVolCandidates (bCode, qCode)
       fun tryList [] = 0.10
         | tryList ((sid, isInv) :: rest) =
             (case tryOpt (fn () => Market.volSurface (market, sid)) of
@@ -2167,7 +2459,21 @@ struct
       val nTotal = Vector.length obsDates
       val () =
         if nTotal = 0 then fail (whereName, "Asian observation dates must be non-empty")
-        else ()
+        else
+          let
+            fun checkAsc i =
+              if i >= nTotal then ()
+              else
+                let val d = Vector.sub (obsDates, i) in
+                  if CivilDate.compare (d, expiryDate) = GREATER then
+                    fail (whereName, "Asian observation date exceeds expiryDate")
+                  else if i > 0 andalso CivilDate.compare (Vector.sub (obsDates, i - 1), d) <> LESS then
+                    fail (whereName, "Asian observation dates must be strictly increasing")
+                  else checkAsc (i + 1)
+                end
+          in
+            checkAsc 0
+          end
     in
       if CivilDate.compare (expiryDate, asOf) = LESS then
         (ccy, 0.0)
@@ -2830,15 +3136,19 @@ struct
                    (case observationDates of
                       SOME _ => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeNoBarrier))
                     | NONE =>
-                        (case kind of
-                           Instrument.DownAndOut => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContDownOut {level = level, rebate = rebate}))
-                         | Instrument.UpAndOut => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContUpOut {level = level, rebate = rebate}))
-                         | Instrument.DoubleKnockOut upper => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContDoubleOut {lower = level, upper = upper, rebate = rebate}))
-                         | Instrument.DownAndIn => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContDownOut {level = level, rebate = rebate}))
-                         | Instrument.UpAndIn => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContUpOut {level = level, rebate = rebate})))))
+                        if barrierBreached (kind, level, s) then
+                          SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeNoBarrier))
+                        else
+                          (case kind of
+                             Instrument.DownAndOut => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContDownOut {level = level, rebate = rebate}))
+                           | Instrument.UpAndOut => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContUpOut {level = level, rebate = rebate}))
+                           | Instrument.DoubleKnockOut upper => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContDoubleOut {lower = level, upper = upper, rebate = rebate}))
+                           | Instrument.DownAndIn => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContDownOut {level = level, rebate = rebate}))
+                           | Instrument.UpAndIn => SOME (computePdeDomain (s, k, v + dv, t, #stdDevs cfg, PdeContUpOut {level = level, rebate = rebate})))))
 
           fun evalAt (r0, q0, v0) =
             solvePde1dOption {
+              lim = FinanceLimits.default,
               whereName = whereName,
               cfg = cfg,
               optionKind = #optionKind ctx,
@@ -3071,6 +3381,7 @@ struct
             else
               let
                 val res = solvePde1dOption {
+                  lim = lim,
                   whereName = whereName,
                   cfg = cfg,
                   optionKind = #optionKind ctx,

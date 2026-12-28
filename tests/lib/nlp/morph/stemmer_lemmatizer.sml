@@ -348,13 +348,97 @@ struct
         lemmas = ["the", "child", "be", "run", "quickly", "!"])
     end
 
+  fun testAuditRegressions () =
+    let
+      fun repeatStr (s, k) = String.concat (List.tabulate (k, fn _ => s))
+      val snowPairs = [
+        (* Porter1 y -> Y after non-initial vowels *)
+        (S.Porter1, "conveyance", "convey"),
+        (S.Porter1, "annoyance", "annoy"),
+        (S.Porter1, "enjoyment", "enjoy"),
+        (S.Porter1, "deployment", "deploy"),
+        (S.Porter1, "employment", "employ"),
+        (* French amment/emment -> verb fallback + aigue *)
+        (S.French, "constamment", "const"),
+        (S.French, "couramment", "cour"),
+        (S.French, "\195\169videmment", "\195\169vident"),
+        (S.French, "aigu\195\171", "aigu"),
+        (* Spanish RV on V-C and C-V words *)
+        (S.Spanish, "abriendo", "abriend"),
+        (S.Spanish, "amando", "amand"),
+        (S.Spanish, "orar", "orar"),
+        (S.Spanish, "usar", "usar"),
+        (S.Spanish, "ve\195\173a", "vei"),
+        (S.Spanish, "peor", "peor"),
+        (S.Spanish, "dici\195\169ndoselo", "dic"),
+        (* Portuguese RV + residual_form *)
+        (S.Portuguese, "grande", "grand"),
+        (S.Portuguese, "verde", "verd"),
+        (S.Portuguese, "fique", "fiqu"),
+        (S.Portuguese, "cegue", "ceg"),
+        (S.Portuguese, "ceguei", "cegu"),
+        (S.Portuguese, "a\195\169reo", "a\195\169r"),
+        (S.Portuguese, "amando", "amand"),
+        (S.Portuguese, "orar", "orar"),
+        (S.Portuguese, "ague", "agu"),
+        (* Italian RV *)
+        (S.Italian, "aprendo", "aprend"),
+        (S.Italian, "amando", "amand"),
+        (S.Italian, "orare", "orar"),
+        (S.Italian, "vendendoglielo", "vend"),
+        (* Finnish VI (V + i) check for siin/den + possessive/case backtracking *)
+        (S.Finnish, "taloisiin", "talo"),
+        (S.Finnish, "kapasiin", "kapas"),
+        (S.Finnish, "taloosiin", "taloos"),
+        (S.Finnish, "vapaiden", "vapa"),
+        (S.Finnish, "talossaan", "talo"),
+        (S.Finnish, "talolleen", "talo"),
+        (S.Finnish, "talotta", "talot"),
+        (S.Finnish, "opettaja", "opettaj"),
+        (* Lancaster city3s. rule *)
+        (S.Lancaster, "analytic", "analys")
+      ]
+      val longEs = repeatStr ("\195\159", 2000)
+      val longAtilde = repeatStr ("\195\163", 2000)
+      val longEdia = repeatStr ("\195\171", 2000)
+      fun scarfLookup (L.Noun, "scarf") = true
+        | scarfLookup _ = false
+      fun unicodeStem w = if w = "caf\195\169s" then ["caf\195\169"] else []
+    in
+      List.app (fn (lang, w, e) => check ("Audit Snowball " ^ w, S.stem lang w = e)) snowPairs;
+      check ("O(n) long German eszett", String.size (S.stem S.German longEs) = 4000);
+      check ("O(n) long Portuguese atilde", String.size (S.stem S.Portuguese longAtilde) = 4000);
+      check ("O(n) long French ediaeresis", String.size (S.stem S.French longEdia) = 3998);
+      check ("Lemmatizer -ying verbs",
+        L.lemmatizeEnglish L.Verb "playing" = "play"
+        andalso L.lemmatizeEnglish L.Verb "studying" = "study"
+        andalso L.lemmatizeEnglish L.Verb "crying" = "cry"
+        andalso L.lemmatizeEnglish L.Verb "flying" = "fly"
+        andalso L.lemmatizeEnglish L.Verb "trying" = "try"
+        andalso L.lemmatizeEnglish L.Verb "saying" = "say"
+        andalso L.lemmatizeEnglish L.Verb "dying" = "die"
+        andalso L.lemmatizeEnglish L.Verb "died" = "die"
+        andalso L.lemmatizeEnglish L.Verb "lied" = "lie"
+        andalso L.lemmatizeEnglish L.Verb "tied" = "tie");
+      check ("Lemmatizer -men non-man nouns",
+        L.lemmatizeEnglish L.Noun "omen" = "omen"
+        andalso L.lemmatizeEnglish L.Noun "specimen" = "specimen"
+        andalso L.lemmatizeEnglish L.Noun "abdomen" = "abdomen"
+        andalso L.lemmatizeEnglish L.Noun "firemen" = "fireman");
+      check ("Lemmatizer Unicode case-folding and morphy -ves",
+        L.lemmatizeEnglish L.Other "CAF\195\137" = "caf\195\169"
+        andalso L.fromStemFn unicodeStem L.Noun "CAF\195\137S" = "caf\195\169"
+        andalso L.morphy {lookup = scarfLookup} L.Noun "scarves" = "scarf")
+    end
+
   val tests =
     Test.describe "nlp/stemmer_lemmatizer"
       [Test.it "registry-and-bcp47" testRegistryAndBcp47,
        Test.it "english-classical-and-snowball" testEnglishClassicalAndSnowball,
        Test.it "germanic-and-romance" testGermanicAndRomance,
        Test.it "slavic-uralic-and-world" testSlavicUralicAndWorld,
-       Test.it "lemmatizer" testLemmatizer]
+       Test.it "lemmatizer" testLemmatizer,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure StemmerLemmatizerMain = Main (struct val name = "nlp/stemmer_lemmatizer" val tests = StemmerLemmatizerTests.tests end)

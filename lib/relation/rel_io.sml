@@ -964,6 +964,38 @@ struct
           end
       end
 
+  fun normalizeDotForSmlReal (sub : string) : string =
+    let
+      val n = String.size sub
+      fun findDot i =
+        if i >= n then ~1
+        else if String.sub (sub, i) = #"." then i
+        else findDot (i + 1)
+      val dotIdx = findDot 0
+    in
+      if dotIdx < 0 then sub
+      else if dotIdx + 1 >= n then
+        sub ^ "0"
+      else
+        let val nextC = String.sub (sub, dotIdx + 1)
+        in
+          if nextC = #"e" orelse nextC = #"E" then
+            String.substring (sub, 0, dotIdx + 1) ^ "0" ^ String.extract (sub, dotIdx + 1, NONE)
+          else sub
+        end
+    end
+
+  fun parseRealFallback (s : string, off : int, len : int) : real option =
+    if not (isValidFloatSlice (s, off, len)) then NONE
+    else
+      let
+        val norm = normalizeDotForSmlReal (String.substring (s, off, len))
+      in
+        case Real.scan Substring.getc (Substring.full norm) of
+          SOME (v, rest) => if Substring.isEmpty rest then SOME v else NONE
+        | NONE => NONE
+      end
+
   fun parseRealSlice (s : string, off : int, len : int) : real option =
     if len <= 0 then NONE
     else
@@ -994,9 +1026,7 @@ struct
                   val totalDigs' = totalDigs + 1
                 in
                   if totalDigs' > 15 then
-                    if isValidFloatSlice (s, off, len) then
-                      Real.fromString (String.substring (s, off, len))
-                    else NONE
+                    parseRealFallback (s, off, len)
                   else
                     scanFast (i + 1, mant * 10 + digitVal c, totalDigs',
                               if sawDot then fracDigs + 1 else fracDigs, sawDot)
@@ -1004,9 +1034,7 @@ struct
               else if c = #"." andalso not sawDot then
                 scanFast (i + 1, mant, totalDigs, fracDigs, true)
               else
-                if isValidFloatSlice (s, off, len) then
-                  Real.fromString (String.substring (s, off, len))
-                else NONE
+                parseRealFallback (s, off, len)
             end
       in
         if start >= finish then NONE
@@ -1405,12 +1433,24 @@ struct
         else fromCsvFile {schema = schema, options = options} path
       end
 
+  fun smlNumToAscii (s : string) : string =
+    if CharVector.exists (fn c => c = #"~") s then
+      String.map (fn #"~" => #"-" | c => c) s
+    else s
+
   fun toCsvTable (opts : Csv.options) (r : Rel.t) : Csv.table =
     let
       val cols = RelInternal.colVecOf r
       val nr = Rel.nrows r
       val nc = Vector.length cols
       val headers = Vector.tabulate (nc, fn j => RelCol.dataName (Vector.sub (cols, j)))
+      val isSmlNum =
+        Vector.tabulate (nc, fn j =>
+          case RelCol.dataKind (Vector.sub (cols, j)) of
+            RelCol.KInt => true
+          | RelCol.KInt64 => true
+          | RelCol.KReal => true
+          | _ => false)
       val missingTok =
         case #missingTokens opts of
           [] => ""
@@ -1420,7 +1460,7 @@ struct
           Vector.tabulate (nc, fn j =>
             case RelCol.showOptAt (Vector.sub (cols, j), i) of
               NONE => missingTok
-            | SOME s => s))
+            | SOME s => if Vector.sub (isSmlNum, j) then smlNumToAscii s else s))
     in
       {headers = headers, rows = rows}
     end

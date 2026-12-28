@@ -253,39 +253,28 @@ struct
         fun toFds rules =
           List.map (fn (l, b) => {lhs = l, rhs = [b]}) rules
 
-        (* Step 2: eliminate extraneous LHS attributes *)
-        fun reduceRule (l, b, allRules) =
+        (* Step 2: eliminate extraneous LHS attributes.
+           Replacing `(l, b)` with `(l \ {a}, b)` whenever `fds |= (l \ {a}) -> b`
+           preserves `F^+` identically, and closure monotonicity guarantees an
+           attribute that cannot be dropped from `curL` cannot be dropped from any
+           subset of `curL`, so one pass against canonical `fds` is exact. *)
+        fun reduceRule (l, b) =
           let
-            fun tryDrop ([], curL, changed) = (curL, changed)
-              | tryDrop (a :: rest, curL, changed) =
+            fun tryDrop ([], curL) = curL
+              | tryDrop (a :: rest, curL) =
                   let
                     val candL = deleteAttr (curL, a)
                   in
-                    if setMember (closure (toFds allRules, candL), b) then
-                      tryDrop (rest, candL, true)
+                    if setMember (closure (fds, candL), b) then
+                      tryDrop (rest, candL)
                     else
-                      tryDrop (rest, curL, changed)
+                      tryDrop (rest, curL)
                   end
           in
-            tryDrop (l, l, false)
+            (tryDrop (l, l), b)
           end
 
-        fun reduceAll rules =
-          let
-            fun pass ([], revAcc, anyChanged) = (List.rev revAcc, anyChanged)
-              | pass ((l, b) :: rest, revAcc, anyChanged) =
-                  let
-                    val curAll = List.revAppend (revAcc, (l, b) :: rest)
-                    val (l', changed) = reduceRule (l, b, curAll)
-                  in
-                    pass (rest, (l', b) :: revAcc, anyChanged orelse changed)
-                  end
-            val (rules', changed) = pass (rules, [], false)
-          in
-            if changed then reduceAll rules' else rules'
-          end
-
-        val reduced = reduceAll unitRules
+        val reduced = List.map reduceRule unitRules
 
         (* Deduplicate unit rules after LHS minimization *)
         val deduped =
@@ -351,6 +340,8 @@ struct
               let
                 val uList = usefulLhs
                 val out : fd list ref = ref outInit
+                val pairBudget = 4096
+                val pairCount = ref 0
 
                 fun addClosure lhs =
                   let
@@ -364,10 +355,20 @@ struct
                 (* Singletons *)
                 val () = List.app (fn a => addClosure [a]) uList
 
-                (* Pairs *)
+                (* Pairs (bounded to avoid O(m^2 * |F|) blowup on very wide schemas) *)
                 fun doPairs [] = ()
                   | doPairs (a :: rest) =
-                      (List.app (fn b => addClosure [a, b]) rest; doPairs rest)
+                      if !pairCount >= pairBudget then ()
+                      else
+                        let
+                          fun step [] = ()
+                            | step (b :: bs) =
+                                if !pairCount >= pairBudget then ()
+                                else (pairCount := !pairCount + 1; addClosure [a, b]; step bs)
+                        in
+                          step rest;
+                          doPairs rest
+                        end
                 val () = doPairs uList
 
                 (* Original FDs whose LHS lies inside keep (preserves composite keys > 24 cols) *)
@@ -459,7 +460,7 @@ struct
 
                 val () = initSize1 0
 
-                fun subsetBits (mask : word) : word list =
+                fun subsetBits (mask : word) : (int * word) list =
                   let
                     fun go (i, acc) =
                       if i >= k then acc
@@ -467,7 +468,7 @@ struct
                         let
                           val b = Word.<< (0w1, Word.fromInt i)
                         in
-                          if Word.andb (mask, b) <> 0w0 then go (i + 1, b :: acc)
+                          if Word.andb (mask, b) <> 0w0 then go (i + 1, (i, b) :: acc)
                           else go (i + 1, acc)
                         end
                   in
@@ -477,7 +478,7 @@ struct
                 fun allSubsetsSurviveAndNonRedundant (mask : word, prevMap : word IntTable.table) : bool =
                   let
                     fun check [] = true
-                      | check (b :: rest) =
+                      | check ((uIdx, b) :: rest) =
                           let
                             val sub = Word.xorb (mask, b)
                           in
@@ -486,11 +487,6 @@ struct
                             | SOME subCMask =>
                                 (* Check if the dropped attribute is already in sub's closure! *)
                                 let
-                                  (* Find index of bit b in uVec? Easier: convert sub's keepBit check *)
-                                  fun bitIdx (idx, w) =
-                                    if w = 0w1 then idx
-                                    else bitIdx (idx + 1, Word.>> (w, 0w1))
-                                  val uIdx = bitIdx (0, b)
                                   val kBit = Vector.sub (uToKeepBit, uIdx)
                                 in
                                   if Word.andb (subCMask, kBit) <> 0w0 then false
@@ -627,13 +623,14 @@ struct
 
             val k0 = minimize workUniverse
             val found : attr_set list ref = ref [k0]
+            val foundCount : int ref = ref 1
             val q : attr_set Queue.t ref = ref (Queue.fromList [k0])
 
             fun containsAnyFound (s : attr_set) : bool =
               List.exists (fn k => setSubset (k, s)) (!found)
 
             fun loop () =
-              if List.length (!found) >= maxKeys then ()
+              if !foundCount >= maxKeys then ()
               else
                 case Queue.dequeue (!q) of
                   NONE => ()
@@ -642,7 +639,7 @@ struct
                       val () = q := qRest
                       fun stepRules [] = ()
                         | stepRules ((lhs, b) :: rest) =
-                            if List.length (!found) >= maxKeys then ()
+                            if !foundCount >= maxKeys then ()
                             else if not (setMember (k, b)) then
                               stepRules rest
                             else
@@ -656,6 +653,7 @@ struct
                                   in
                                     if not (containsAnyFound kNew) then
                                       (found := kNew :: !found;
+                                       foundCount := !foundCount + 1;
                                        q := Queue.enqueue (!q, kNew))
                                     else ();
                                     stepRules rest
@@ -700,19 +698,29 @@ struct
   fun is3nf {universe : attr_set, fds : t} : bool =
     let
       val fds' = restrictToUniverse (universe, fds)
-      val keys = candidateKeys {universe = universe, fds = fds', maxKeys = 10000}
-      val primes = List.foldl setUnion setEmpty keys
+      val nonBcnfRhs : attr_set list =
+        List.foldr
+          (fn ({lhs, rhs}, acc) =>
+             let
+               val rhsNonTrivial = setDiff (rhs, lhs)
+             in
+               if List.null rhsNonTrivial
+                  orelse isSuperkey ({universe = universe, fds = fds'}, lhs) then
+                 acc
+               else
+                 rhsNonTrivial :: acc
+             end)
+          []
+          fds'
     in
-      List.all
-        (fn {lhs, rhs} =>
-           let
-             val rhsNonTrivial = setDiff (rhs, lhs)
-           in
-             List.null rhsNonTrivial
-             orelse isSuperkey ({universe = universe, fds = fds'}, lhs)
-             orelse setSubset (rhsNonTrivial, primes)
-           end)
-        fds'
+      if List.null nonBcnfRhs then true
+      else
+        let
+          val keys = candidateKeys {universe = universe, fds = fds', maxKeys = 10000}
+          val primes = List.foldl setUnion setEmpty keys
+        in
+          List.all (fn rhsNT => setSubset (rhsNT, primes)) nonBcnfRhs
+        end
     end
 
   (* ---- Remaining Darwen (1998) Algebraic Propagation Operators ---- *)

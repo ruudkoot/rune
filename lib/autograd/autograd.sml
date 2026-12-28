@@ -213,6 +213,22 @@ struct
         end
     end
 
+  fun safeMulGrad (g : 'a Tensor.t, d : 'a Tensor.t, y : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val z = Tensor.zerosLike g
+      val zeroG = Tensor.logicalAnd (Tensor.eq (g, z), Tensor.logicalNot (Tensor.isNan y))
+    in
+      Tensor.where' (zeroG, z, Tensor.mul (g, d))
+    end
+
+  fun safeDivGrad (g : 'a Tensor.t, denom : 'a Tensor.t, y : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val z = Tensor.zerosLike g
+      val zeroG = Tensor.logicalAnd (Tensor.eq (g, z), Tensor.logicalNot (Tensor.isNan y))
+    in
+      Tensor.where' (zeroG, z, Tensor.div (g, denom))
+    end
+
   (* ---- Tape Lifecycle & Gradient Context ---- *)
 
   fun newTape () : tape =
@@ -672,19 +688,19 @@ struct
       val pa = primal a
       val pb = primal b
       val () = checkSameDtype ("add", pa, pb)
-      val yVal = Tensor.add (pa, pb)
     in
-      if not (!gradEnabled) then Const yVal
+      if not (!gradEnabled) then Const (Tensor.add (pa, pb))
       else
         case pickTargetTape [tapeOfVar a, tapeOfVar b] of
-          NONE => Const yVal
+          NONE => Const (Tensor.add (pa, pb))
         | SOME t =>
             let
-              val yOuterOpt =
+              val (yPrimal, yOuterOpt) =
                 if #createGraph t then
-                  SOME (add (outerOrSelf t a, outerOrSelf t b))
-                else NONE
-              val yPrimal = case yOuterOpt of SOME yo => primal yo | NONE => yVal
+                  let val yo = add (outerOrSelf t a, outerOrSelf t b)
+                  in (primal yo, SOME yo) end
+                else
+                  (Tensor.add (pa, pb), NONE)
               val yVar = allocVar (t, yPrimal, yOuterOpt)
               val sa = Tensor.shape pa
               val sb = Tensor.shape pb
@@ -694,114 +710,6 @@ struct
                 | SOME gY =>
                     (if isOnTape t a then accumTensorGrad t (a, unbroadcastTensor (gY, sa)) else ();
                      if isOnTape t b then accumTensorGrad t (b, unbroadcastTensor (gY, sb)) else ())
-              fun sumAxesGraph (axesOpt, kdims, gv : 'a var) : 'a var =
-                if not (!gradEnabled) then Const (Tensor.sum {axes = axesOpt, keepdims = kdims} (primal gv))
-                else
-                  case tapeOfVar gv of
-                    NONE => Const (Tensor.sum {axes = axesOpt, keepdims = kdims} (primal gv))
-                  | SOME gt =>
-                      let
-                        val saG = shape gv
-                        val yOutOpt =
-                          if #createGraph gt then SOME (sumAxesGraph (axesOpt, kdims, outerOrSelf gt gv))
-                          else NONE
-                        val yP = case yOutOpt of SOME yo => primal yo | NONE => Tensor.sum {axes = axesOpt, keepdims = kdims} (primal gv)
-                        val yV = allocVar (gt, yP, yOutOpt)
-                        fun tBwd () =
-                          case readTensorGrad gt yV of
-                            NONE => ()
-                          | SOME gOut =>
-                              accumTensorGrad gt (gv, Tensor.broadcastTo (restoreReducedTensor (saG, axesOpt, kdims, gOut), saG))
-                        fun gBwd () =
-                          case readGraphGrad gt yV of
-                            NONE => ()
-                          | SOME gOut =>
-                              let
-                                val gk =
-                                  if kdims then gOut
-                                  else reshapeGraph (gOut, restoreReducedShape (saG, axesOpt, false))
-                              in
-                                accumGraphGradWith add gt (gv, broadcastGraph (gk, saG))
-                              end
-                        val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
-                      in
-                        yV
-                      end
-              and reshapeGraph (gv : 'a var, tgt : int list) : 'a var =
-                if not (!gradEnabled) then Const (Tensor.reshape (primal gv, tgt))
-                else
-                  case tapeOfVar gv of
-                    NONE => Const (Tensor.reshape (primal gv, tgt))
-                  | SOME gt =>
-                      let
-                        val saG = shape gv
-                        val yOutOpt =
-                          if #createGraph gt then SOME (reshapeGraph (outerOrSelf gt gv, tgt))
-                          else NONE
-                        val yP = case yOutOpt of SOME yo => primal yo | NONE => Tensor.reshape (primal gv, tgt)
-                        val yV = allocVar (gt, yP, yOutOpt)
-                        fun tBwd () =
-                          case readTensorGrad gt yV of
-                            NONE => ()
-                          | SOME gOut => accumTensorGrad gt (gv, Tensor.reshape (gOut, saG))
-                        fun gBwd () =
-                          case readGraphGrad gt yV of
-                            NONE => ()
-                          | SOME gOut => accumGraphGradWith add gt (gv, reshapeGraph (gOut, saG))
-                        val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
-                      in
-                        yV
-                      end
-              and broadcastGraph (gv : 'a var, tgt : int list) : 'a var =
-                if not (!gradEnabled) then Const (Tensor.broadcastTo (primal gv, tgt))
-                else
-                  case tapeOfVar gv of
-                    NONE => Const (Tensor.broadcastTo (primal gv, tgt))
-                  | SOME gt =>
-                      let
-                        val saG = shape gv
-                        val yOutOpt =
-                          if #createGraph gt then SOME (broadcastGraph (outerOrSelf gt gv, tgt))
-                          else NONE
-                        val yP = case yOutOpt of SOME yo => primal yo | NONE => Tensor.broadcastTo (primal gv, tgt)
-                        val yV = allocVar (gt, yP, yOutOpt)
-                        fun tBwd () =
-                          case readTensorGrad gt yV of
-                            NONE => ()
-                          | SOME gOut => accumTensorGrad gt (gv, unbroadcastTensor (gOut, saG))
-                        fun gBwd () =
-                          case readGraphGrad gt yV of
-                            NONE => ()
-                          | SOME gOut => accumGraphGradWith add gt (gv, unbVar (gOut, saG))
-                        val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
-                      in
-                        yV
-                      end
-              and unbVar (gv : 'a var, tgt : int list) : 'a var =
-                if shape gv = tgt then gv
-                else if null tgt then sumAxesGraph (NONE, false, gv)
-                else
-                  let
-                    val gs = shape gv
-                    val rg = List.length gs
-                    val rt = List.length tgt
-                    val lead = rg - rt
-                    val gv1 =
-                      if lead = 0 then gv
-                      else sumAxesGraph (SOME (List.tabulate (lead, fn i => i)), false, gv)
-                    val gv1s = shape gv1
-                    fun collect (_, [], [], acc) = List.rev acc
-                      | collect (i, d0 :: ds0, d1 :: ds1, acc) =
-                          collect (i + 1, ds0, ds1, if d0 = 1 andalso d1 <> 1 then i :: acc else acc)
-                      | collect _ = []
-                    val uax = collect (0, tgt, gv1s, [])
-                    val gv2 =
-                      if null uax then gv1
-                      else sumAxesGraph (SOME uax, true, gv1)
-                  in
-                    if shape gv2 = tgt then gv2
-                    else reshapeGraph (gv2, tgt)
-                  end
               fun graphBwd () =
                 case readGraphGrad t yVar of
                   NONE => ()
@@ -813,6 +721,120 @@ struct
               yVar
             end
     end
+  and sumAxesGraph (axesOpt : int list option, kdims : bool, gv : 'a var) : 'a var =
+    if not (!gradEnabled) then Const (Tensor.sum {axes = axesOpt, keepdims = kdims} (primal gv))
+    else
+      case tapeOfVar gv of
+        NONE => Const (Tensor.sum {axes = axesOpt, keepdims = kdims} (primal gv))
+      | SOME gt =>
+          let
+            val saG = shape gv
+            val (yP, yOutOpt) =
+              if #createGraph gt then
+                let val yo = sumAxesGraph (axesOpt, kdims, outerOrSelf gt gv)
+                in (primal yo, SOME yo) end
+              else
+                (Tensor.sum {axes = axesOpt, keepdims = kdims} (primal gv), NONE)
+            val yV = allocVar (gt, yP, yOutOpt)
+            fun tBwd () =
+              case readTensorGrad gt yV of
+                NONE => ()
+              | SOME gOut =>
+                  accumTensorGrad gt (gv, Tensor.broadcastTo (restoreReducedTensor (saG, axesOpt, kdims, gOut), saG))
+            fun gBwd () =
+              case readGraphGrad gt yV of
+                NONE => ()
+              | SOME gOut =>
+                  let
+                    val gk =
+                      if kdims then gOut
+                      else reshapeGraph (gOut, restoreReducedShape (saG, axesOpt, false))
+                  in
+                    accumGraphGradWith add gt (gv, broadcastGraph (gk, saG))
+                  end
+            val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
+          in
+            yV
+          end
+  and reshapeGraph (gv : 'a var, tgt : int list) : 'a var =
+    if not (!gradEnabled) then Const (Tensor.reshape (primal gv, tgt))
+    else
+      case tapeOfVar gv of
+        NONE => Const (Tensor.reshape (primal gv, tgt))
+      | SOME gt =>
+          let
+            val saG = shape gv
+            val (yP, yOutOpt) =
+              if #createGraph gt then
+                let val yo = reshapeGraph (outerOrSelf gt gv, tgt)
+                in (primal yo, SOME yo) end
+              else
+                (Tensor.reshape (primal gv, tgt), NONE)
+            val yV = allocVar (gt, yP, yOutOpt)
+            fun tBwd () =
+              case readTensorGrad gt yV of
+                NONE => ()
+              | SOME gOut => accumTensorGrad gt (gv, Tensor.reshape (gOut, saG))
+            fun gBwd () =
+              case readGraphGrad gt yV of
+                NONE => ()
+              | SOME gOut => accumGraphGradWith add gt (gv, reshapeGraph (gOut, saG))
+            val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
+          in
+            yV
+          end
+  and broadcastGraph (gv : 'a var, tgt : int list) : 'a var =
+    if not (!gradEnabled) then Const (Tensor.broadcastTo (primal gv, tgt))
+    else
+      case tapeOfVar gv of
+        NONE => Const (Tensor.broadcastTo (primal gv, tgt))
+      | SOME gt =>
+          let
+            val saG = shape gv
+            val (yP, yOutOpt) =
+              if #createGraph gt then
+                let val yo = broadcastGraph (outerOrSelf gt gv, tgt)
+                in (primal yo, SOME yo) end
+              else
+                (Tensor.broadcastTo (primal gv, tgt), NONE)
+            val yV = allocVar (gt, yP, yOutOpt)
+            fun tBwd () =
+              case readTensorGrad gt yV of
+                NONE => ()
+              | SOME gOut => accumTensorGrad gt (gv, unbroadcastTensor (gOut, saG))
+            fun gBwd () =
+              case readGraphGrad gt yV of
+                NONE => ()
+              | SOME gOut => accumGraphGradWith add gt (gv, unbVar (gOut, saG))
+            val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
+          in
+            yV
+          end
+  and unbVar (gv : 'a var, tgt : int list) : 'a var =
+    if shape gv = tgt then gv
+    else if null tgt then sumAxesGraph (NONE, false, gv)
+    else
+      let
+        val gs = shape gv
+        val rg = List.length gs
+        val rt = List.length tgt
+        val lead = rg - rt
+        val gv1 =
+          if lead = 0 then gv
+          else sumAxesGraph (SOME (List.tabulate (lead, fn i => i)), false, gv)
+        val gv1s = shape gv1
+        fun collect (_, [], [], acc) = List.rev acc
+          | collect (i, d0 :: ds0, d1 :: ds1, acc) =
+              collect (i + 1, ds0, ds1, if d0 = 1 andalso d1 <> 1 then i :: acc else acc)
+          | collect _ = []
+        val uax = collect (0, tgt, gv1s, [])
+        val gv2 =
+          if null uax then gv1
+          else sumAxesGraph (SOME uax, true, gv1)
+      in
+        if shape gv2 = tgt then gv2
+        else reshapeGraph (gv2, tgt)
+      end
 
   fun customVjpHigherOrder
       {forward : 'a Tensor.t list -> 'b Tensor.t * ('b Tensor.t -> 'a Tensor.t list),
@@ -1190,8 +1212,8 @@ struct
                let
                  val cb = if isC then Tensor.conj xb else xb
                  val cy = if isC then Tensor.conj y else y
-                 val ga = Tensor.div (g, cb)
-                 val gb = Tensor.neg (Tensor.mul (ga, cy))
+                 val ga = safeDivGrad (g, cb, y)
+                 val gb = Tensor.neg (safeMulGrad (ga, cy, y))
                in
                  [unbroadcastTensor (ga, sa), unbroadcastTensor (gb, sb)]
                end)
@@ -1319,7 +1341,8 @@ struct
               val zb = Tensor.zerosLike xb
               val onesB = Tensor.onesLike xb
               val bZero = Tensor.eq (xb, zb)
-              val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (xb, onesB)))
+              val safeB = Tensor.where' (bZero, onesB, xb)
+              val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (safeB, onesB)))
               val da = Tensor.where' (bZero, zb, daRaw)
               val za = Tensor.zerosLike xa
               val onesA = Tensor.onesLike xa
@@ -1329,8 +1352,8 @@ struct
             in
               (y,
                fn g =>
-                 [unbroadcastTensor (Tensor.mul (g, Tensor.conj da), sa),
-                  unbroadcastTensor (Tensor.mul (g, Tensor.conj db), sb)])
+                 [unbroadcastTensor (safeMulGrad (g, Tensor.conj da, y), sa),
+                  unbroadcastTensor (safeMulGrad (g, Tensor.conj db, y), sb)])
             end
             | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
           forwardVar = SOME (fn [va, vb] =>
@@ -1347,7 +1370,8 @@ struct
             in
               (y, fn g =>
                 let
-                  val daRaw = mul (vb, pow (va, sub (vb, Const onesB)))
+                  val safeB = whereOp (bZero, Const onesB, vb)
+                  val daRaw = mul (vb, pow (va, sub (safeB, Const onesB)))
                   val da = whereOp (bZero, Const zb, daRaw)
                   val safeA = whereOp (aZero, Const onesA, va)
                   val db = whereOp (aZero, Const za, mul (y, ln safeA))
@@ -1366,7 +1390,8 @@ struct
               val z = Tensor.zerosLike xb
               val ones = Tensor.onesLike xb
               val bZero = Tensor.eq (xb, z)
-              val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (xb, ones)))
+              val safeB = Tensor.where' (bZero, ones, xb)
+              val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (safeB, ones)))
               val da = Tensor.where' (bZero, z, daRaw)
               val za = Tensor.zerosLike xa
               val onesA = Tensor.onesLike xa
@@ -1376,8 +1401,8 @@ struct
             in
               (y,
                fn g =>
-                 [unbroadcastTensor (Tensor.mul (g, da), sa),
-                  unbroadcastTensor (Tensor.mul (g, db), sb)])
+                 [unbroadcastTensor (safeMulGrad (g, da, y), sa),
+                  unbroadcastTensor (safeMulGrad (g, db, y), sb)])
             end
             | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
           forwardVar = SOME (fn [va, vb] =>
@@ -1394,7 +1419,8 @@ struct
             in
               (y, fn g =>
                 let
-                  val daRaw = mul (vb, pow (va, sub (vb, Const onesB)))
+                  val safeB = whereOp (bZero, Const onesB, vb)
+                  val daRaw = mul (vb, pow (va, sub (safeB, Const onesB)))
                   val da = whereOp (bZero, Const zb, daRaw)
                   val safeA = whereOp (posA, va, Const onesA)
                   val db = whereOp (posA, mul (y, ln safeA), Const za)
@@ -1412,7 +1438,8 @@ struct
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
-          (Tensor.ln pa, fn g => [Tensor.div (g, if isC then Tensor.conj pa else pa)])
+          let val y = Tensor.ln pa
+          in (y, fn g => [safeDivGrad (g, if isC then Tensor.conj pa else pa, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let val y = ln va
@@ -1436,6 +1463,7 @@ struct
           NONE => Tensor.full TensorDtype.bool (shp, true)
         | SOME hi => Tensor.le (pa, Tensor.scalar dt hi)
       val inBounds = Tensor.logicalAnd (mLo, mHi)
+      val nanP = Tensor.isNan pa
     in
       customVjpHigherOrder {
         forward = (fn [xa] =>
@@ -1443,7 +1471,7 @@ struct
             val y = Tensor.clip {min = minOpt, max = maxOpt} xa
             val z = Tensor.zerosLike xa
           in
-            (y, fn g => [Tensor.where' (inBounds, g, z)])
+            (y, fn g => [Tensor.where' (nanP, xa, Tensor.where' (inBounds, g, z))])
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
@@ -1451,7 +1479,7 @@ struct
             val y = clip {min = minOpt, max = maxOpt} va
             val z = Const (Tensor.zerosLike (primal va))
           in
-            (y, fn g => [whereOp (inBounds, g, z)])
+            (y, fn g => [whereOp (nanP, Const pa, whereOp (inBounds, g, z))])
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a]
@@ -1475,13 +1503,14 @@ struct
             val eqM = Tensor.eq (xa, xb)
             val gtM = Tensor.gt (xa, xb)
             val ltM = Tensor.lt (xa, xb)
+            val nanY = Tensor.isNan y
           in
             (y,
              fn g =>
                let
                  val gHalf = Tensor.mul (half, g)
-                 val ga = Tensor.where' (eqM, gHalf, Tensor.where' (gtM, g, z))
-                 val gb = Tensor.where' (eqM, gHalf, Tensor.where' (ltM, g, z))
+                 val ga = Tensor.where' (nanY, y, Tensor.where' (eqM, gHalf, Tensor.where' (gtM, g, z)))
+                 val gb = Tensor.where' (nanY, y, Tensor.where' (eqM, gHalf, Tensor.where' (ltM, g, z)))
                in
                  [unbroadcastTensor (ga, sa), unbroadcastTensor (gb, sb)]
                end)
@@ -1492,17 +1521,19 @@ struct
             val y = maximum (va, vb)
             val xa = primal va
             val xb = primal vb
-            val half = Const (realScalarLike (primal y, 0.5))
-            val z = Const (Tensor.zerosLike (primal y))
+            val py = primal y
+            val half = Const (realScalarLike (py, 0.5))
+            val z = Const (Tensor.zerosLike py)
             val eqM = Tensor.eq (xa, xb)
             val gtM = Tensor.gt (xa, xb)
             val ltM = Tensor.lt (xa, xb)
+            val nanY = Tensor.isNan py
           in
             (y, fn g =>
               let
                 val gHalf = mul (half, g)
-                val ga = whereOp (eqM, gHalf, whereOp (gtM, g, z))
-                val gb = whereOp (eqM, gHalf, whereOp (ltM, g, z))
+                val ga = whereOp (nanY, Const py, whereOp (eqM, gHalf, whereOp (gtM, g, z)))
+                val gb = whereOp (nanY, Const py, whereOp (eqM, gHalf, whereOp (ltM, g, z)))
               in
                 [unbroadcastVar (ga, sa), unbroadcastVar (gb, sb)]
               end)
@@ -1529,13 +1560,14 @@ struct
             val eqM = Tensor.eq (xa, xb)
             val ltM = Tensor.lt (xa, xb)
             val gtM = Tensor.gt (xa, xb)
+            val nanY = Tensor.isNan y
           in
             (y,
              fn g =>
                let
                  val gHalf = Tensor.mul (half, g)
-                 val ga = Tensor.where' (eqM, gHalf, Tensor.where' (ltM, g, z))
-                 val gb = Tensor.where' (eqM, gHalf, Tensor.where' (gtM, g, z))
+                 val ga = Tensor.where' (nanY, y, Tensor.where' (eqM, gHalf, Tensor.where' (ltM, g, z)))
+                 val gb = Tensor.where' (nanY, y, Tensor.where' (eqM, gHalf, Tensor.where' (gtM, g, z)))
                in
                  [unbroadcastTensor (ga, sa), unbroadcastTensor (gb, sb)]
                end)
@@ -1546,17 +1578,19 @@ struct
             val y = minimum (va, vb)
             val xa = primal va
             val xb = primal vb
-            val half = Const (realScalarLike (primal y, 0.5))
-            val z = Const (Tensor.zerosLike (primal y))
+            val py = primal y
+            val half = Const (realScalarLike (py, 0.5))
+            val z = Const (Tensor.zerosLike py)
             val eqM = Tensor.eq (xa, xb)
             val ltM = Tensor.lt (xa, xb)
             val gtM = Tensor.gt (xa, xb)
+            val nanY = Tensor.isNan py
           in
             (y, fn g =>
               let
                 val gHalf = mul (half, g)
-                val ga = whereOp (eqM, gHalf, whereOp (ltM, g, z))
-                val gb = whereOp (eqM, gHalf, whereOp (gtM, g, z))
+                val ga = whereOp (nanY, Const py, whereOp (eqM, gHalf, whereOp (ltM, g, z)))
+                val gb = whereOp (nanY, Const py, whereOp (eqM, gHalf, whereOp (gtM, g, z)))
               in
                 [unbroadcastVar (ga, sa), unbroadcastVar (gb, sb)]
               end)
@@ -1825,7 +1859,7 @@ struct
       customVjpHigherOrder {
         forward = (fn [pa] =>
           let val y = Tensor.exp pa
-          in (y, fn g => [Tensor.mul (g, if isC then Tensor.conj y else y)]) end
+          in (y, fn g => [safeMulGrad (g, if isC then Tensor.conj y else y, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let val y = exp va
@@ -1840,7 +1874,7 @@ struct
       customVjpHigherOrder {
         forward = (fn [pa] =>
           let val y = Tensor.expm1 pa
-          in (y, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.exp pa) else Tensor.exp pa)]) end
+          in (y, fn g => [safeMulGrad (g, if isC then Tensor.conj (Tensor.exp pa) else Tensor.exp pa, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let val y = expm1 va
@@ -1854,8 +1888,10 @@ struct
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
-          let val denom = Tensor.add (Tensor.onesLike pa, pa)
-          in (Tensor.log1p pa, fn g => [Tensor.div (g, if isC then Tensor.conj denom else denom)]) end
+          let
+            val y = Tensor.log1p pa
+            val denom = Tensor.add (Tensor.onesLike pa, pa)
+          in (y, fn g => [safeDivGrad (g, if isC then Tensor.conj denom else denom, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
@@ -1876,7 +1912,7 @@ struct
             val y = Tensor.sqrt pa
             val two = realScalarLike (y, 2.0)
             val denom = Tensor.mul (two, y)
-          in (y, fn g => [Tensor.div (g, if isC then Tensor.conj denom else denom)]) end
+          in (y, fn g => [safeDivGrad (g, if isC then Tensor.conj denom else denom, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
@@ -1922,9 +1958,10 @@ struct
       customVjpHigherOrder {
         forward = (fn [pa] =>
           let
+            val y = Tensor.tan pa
             val c = Tensor.cos pa
             val c2 = Tensor.mul (c, c)
-          in (Tensor.tan pa, fn g => [Tensor.div (g, if isC then Tensor.conj c2 else c2)]) end
+          in (y, fn g => [safeDivGrad (g, if isC then Tensor.conj c2 else c2, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
@@ -1944,15 +1981,39 @@ struct
           let
             val y = Tensor.tanh pa
             val ones = Tensor.onesLike y
-            val d = Tensor.sub (ones, Tensor.mul (y, y))
-          in (y, fn g => [Tensor.mul (g, if isC then Tensor.conj d else d)]) end
+            val d =
+              if isC then Tensor.conj (Tensor.sub (ones, Tensor.mul (y, y)))
+              else
+                let
+                  val negTwo = realScalarLike (pa, ~2.0)
+                  val four = realScalarLike (pa, 4.0)
+                  val e = Tensor.exp (Tensor.mul (negTwo, Tensor.abs pa))
+                  val denom = Tensor.add (ones, e)
+                in
+                  Tensor.div (Tensor.mul (four, e), Tensor.mul (denom, denom))
+                end
+          in (y, fn g => [Tensor.mul (g, d)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
             val y = tanh va
-            val ones = Const (Tensor.onesLike (primal y))
-            val d = sub (ones, mul (y, y))
-          in (y, fn g => [mul (g, if isC then conj d else d)]) end
+            val pa = primal va
+            val ones = Const (Tensor.onesLike pa)
+            val d =
+              if isC then conj (sub (ones, mul (y, y)))
+              else
+                let
+                  val z = Tensor.zerosLike pa
+                  val nonNeg = Tensor.ge (pa, z)
+                  val negAbs = whereOp (nonNeg, neg va, va)
+                  val two = Const (realScalarLike (pa, 2.0))
+                  val four = Const (realScalarLike (pa, 4.0))
+                  val e = exp (mul (two, negAbs))
+                  val denom = add (ones, e)
+                in
+                  divOp (mul (four, e), mul (denom, denom))
+                end
+          in (y, fn g => [mul (g, d)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a]
     end
@@ -1962,7 +2023,8 @@ struct
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
-          (Tensor.sinh pa, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.cosh pa) else Tensor.cosh pa)])
+          let val y = Tensor.sinh pa
+          in (y, fn g => [safeMulGrad (g, if isC then Tensor.conj (Tensor.cosh pa) else Tensor.cosh pa, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let val y = sinh va
@@ -1976,7 +2038,8 @@ struct
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
-          (Tensor.cosh pa, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.sinh pa) else Tensor.sinh pa)])
+          let val y = Tensor.cosh pa
+          in (y, fn g => [safeMulGrad (g, if isC then Tensor.conj (Tensor.sinh pa) else Tensor.sinh pa, y)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let val y = cosh va
@@ -2040,7 +2103,7 @@ struct
           val y = mapRealUnary (fn x => Special.polygamma (n, x)) pa
           val d = mapRealUnary (fn x => Special.polygamma (n + 1, x)) pa
         in
-          (y, fn g => [Tensor.mul (g, d)])
+          (y, fn g => [safeMulGrad (g, d, y)])
         end
         | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
       forwardVar = SOME (fn [va] =>
@@ -2066,7 +2129,7 @@ struct
             val y = mapRealUnary Special.lgamma pa
             val d = mapRealUnary Special.digamma pa
           in
-            (y, fn g => [Tensor.mul (g, d)])
+            (y, fn g => [safeMulGrad (g, d, y)])
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
@@ -2112,8 +2175,8 @@ struct
           in
             (y,
              fn g =>
-               [unbroadcastTensor (Tensor.mul (g, da), sa),
-                unbroadcastTensor (Tensor.mul (g, db), sb)])
+               [unbroadcastTensor (safeMulGrad (g, da, y), sa),
+                unbroadcastTensor (safeMulGrad (g, db, y), sb)])
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va, vb] =>
@@ -2142,7 +2205,7 @@ struct
             val ones = Tensor.onesLike pa
             val denom = Tensor.mul (pa, Tensor.sub (ones, pa))
           in
-            (y, fn g => [Tensor.div (g, denom)])
+            (y, fn g => [safeDivGrad (g, denom, y)])
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
@@ -2162,6 +2225,22 @@ struct
     else if x > 38.0 then 0.0
     else Math.exp (~halfLnTwoPi - 0.5 * x * x - Special.logNdtr x)
 
+  fun logNdtrDerivVar (a : 'a var) : 'a var =
+    customVjpHigherOrder {
+      forward = (fn [pa] =>
+        let
+          val r = mapRealUnary logNdtrDerivReal pa
+          val d = Tensor.neg (Tensor.mul (r, Tensor.add (pa, r)))
+        in
+          (r, fn g => [safeMulGrad (g, d, r)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [va] =>
+        let val r = logNdtrDerivVar va
+        in (r, fn g => [mul (g, neg (mul (r, add (va, r))))]) end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [a]
+
   fun logNdtr (a : 'a var) : 'a var =
     let
       val () = checkRealFloat ("logNdtr", primal a)
@@ -2172,27 +2251,42 @@ struct
             val y = mapRealUnary Special.logNdtr pa
             val d = mapRealUnary logNdtrDerivReal pa
           in
-            (y, fn g => [Tensor.mul (g, d)])
+            (y, fn g => [safeMulGrad (g, d, y)])
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
-          let
-            val y = logNdtr va
-            val pa = primal va
-            val negHalf = Const (realScalarLike (pa, ~0.5))
-            val negHalfLn2Pi = Const (realScalarLike (pa, ~halfLnTwoPi))
-            val logPhi = add (negHalfLn2Pi, mul (negHalf, mul (va, va)))
-            val ratio = exp (sub (logPhi, y))
-          in
-            (y, fn g => [mul (g, ratio)])
-          end
+          let val y = logNdtr va
+          in (y, fn g => [mul (g, logNdtrDerivVar va)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a]
     end
 
-  fun sigmoidTensor (pa : 'a Tensor.t) : 'a Tensor.t =
+  fun sigmoidAndDerivTensor (pa : 'a Tensor.t) : 'a Tensor.t * 'a Tensor.t =
     if Tensor.dtypeId pa = TensorDtype.F64 then
-      mapRealUnary sigmoidReal pa
+      let
+        val dt = Tensor.dtype pa
+        val v = Tensor.toRealVector (Tensor.cast TensorDtype.f64 pa)
+        val n = RealVector.length v
+        val sArr = RealArray.array (n, 0.0)
+        val dArr = RealArray.array (n, 0.0)
+        fun loop i =
+          if i >= n then ()
+          else
+            let
+              val x = RealVector.sub (v, i)
+              val s = sigmoidReal x
+              val ds = s * sigmoidReal (~x)
+            in
+              RealArray.update (sArr, i, s);
+              RealArray.update (dArr, i, ds);
+              loop (i + 1)
+            end
+        val () = loop 0
+        val shp = Tensor.shape pa
+      in
+        (Tensor.cast dt (Tensor.fromRealVector (shp, RealArray.vector sArr)),
+         Tensor.cast dt (Tensor.fromRealVector (shp, RealArray.vector dArr)))
+      end
     else
       let
         val z = Tensor.zerosLike pa
@@ -2200,25 +2294,28 @@ struct
         val pos = Tensor.ge (pa, z)
         val expNeg = Tensor.exp (Tensor.neg (Tensor.abs pa))
         val denom = Tensor.add (ones, expNeg)
+        val s = Tensor.where' (pos, Tensor.div (ones, denom), Tensor.div (expNeg, denom))
+        val ds = Tensor.div (expNeg, Tensor.mul (denom, denom))
       in
-        Tensor.where' (pos, Tensor.div (ones, denom), Tensor.div (expNeg, denom))
+        (s, ds)
       end
+
+  fun sigmoidTensor (pa : 'a Tensor.t) : 'a Tensor.t =
+    #1 (sigmoidAndDerivTensor pa)
 
   fun sigmoid (a : 'a var) : 'a var =
     let val () = checkRealFloat ("sigmoid", primal a)
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
-          let
-            val s = sigmoidTensor pa
-            val ones = Tensor.onesLike s
-          in (s, fn g => [Tensor.mul (g, Tensor.mul (s, Tensor.sub (ones, s)))]) end
+          let val (s, ds) = sigmoidAndDerivTensor pa
+          in (s, fn g => [Tensor.mul (g, ds)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
             val s = sigmoid va
-            val ones = Const (Tensor.onesLike (primal s))
-          in (s, fn g => [mul (g, mul (s, sub (ones, s)))]) end
+            val ds = mul (s, sigmoid (neg va))
+          in (s, fn g => [mul (g, ds)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a]
     end
@@ -2253,14 +2350,17 @@ struct
             val z = Tensor.zerosLike pa
             val y = Tensor.maximum (pa, z)
             val pos = Tensor.gt (pa, z)
-          in (y, fn g => [Tensor.where' (pos, g, z)]) end
+            val nanP = Tensor.isNan pa
+          in (y, fn g => [Tensor.where' (nanP, pa, Tensor.where' (pos, g, z))]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
             val y = relu va
-            val z = Tensor.zerosLike (primal va)
-            val pos = Tensor.gt (primal va, z)
-          in (y, fn g => [whereOp (pos, g, Const z)]) end
+            val pa = primal va
+            val z = Tensor.zerosLike pa
+            val pos = Tensor.gt (pa, z)
+            val nanP = Tensor.isNan pa
+          in (y, fn g => [whereOp (nanP, Const pa, whereOp (pos, g, Const z))]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a]
     end
@@ -2282,7 +2382,7 @@ struct
               else
                 let
                   val x = RealVector.sub (v, i)
-                  val cdf = 0.5 * (1.0 + Special.erf (x * invSqrt2))
+                  val cdf = 0.5 * Special.erfc (~x * invSqrt2)
                   val pdf = invSqrt2Pi * Math.exp (~0.5 * x * x)
                 in
                   RealArray.update (yArr, i, x * cdf);
@@ -2299,10 +2399,9 @@ struct
         else
           let
             val half = realScalarLike (pa, 0.5)
-            val ones = Tensor.onesLike pa
             val s1 = realScalarLike (pa, invSqrt2)
             val s2 = realScalarLike (pa, invSqrt2Pi)
-            val cdf = Tensor.mul (half, Tensor.add (ones, mapRealUnary Special.erf (Tensor.mul (pa, s1))))
+            val cdf = Tensor.mul (half, mapRealUnary Special.erfc (Tensor.mul (Tensor.neg pa, s1)))
             val pdf = Tensor.mul (s2, Tensor.exp (Tensor.mul (Tensor.neg half, Tensor.mul (pa, pa))))
             val y = Tensor.mul (pa, cdf)
             val d = Tensor.add (cdf, Tensor.mul (pa, pdf))
@@ -2314,10 +2413,9 @@ struct
         let
           val pa = primal va
           val half = Const (realScalarLike (pa, 0.5))
-          val ones = Const (Tensor.onesLike pa)
           val s1 = Const (realScalarLike (pa, invSqrt2))
           val s2 = Const (realScalarLike (pa, invSqrt2Pi))
-          val cdf = mul (half, add (ones, erf (mul (va, s1))))
+          val cdf = mul (half, erfc (mul (neg va, s1)))
           val pdf = mul (s2, exp (mul (neg half, mul (va, va))))
           val y = mul (va, cdf)
         in
@@ -2333,18 +2431,17 @@ struct
       customVjpHigherOrder {
         forward = (fn [pa] =>
           let
-            val s = sigmoidTensor pa
-            val ones = Tensor.onesLike s
+            val (s, ds) = sigmoidAndDerivTensor pa
             val y = Tensor.mul (pa, s)
-            val d = Tensor.mul (s, Tensor.add (ones, Tensor.mul (pa, Tensor.sub (ones, s))))
+            val d = Tensor.add (s, Tensor.mul (pa, ds))
           in (y, fn g => [Tensor.mul (g, d)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va] =>
           let
             val s = sigmoid va
-            val ones = Const (Tensor.onesLike (primal s))
+            val ds = mul (s, sigmoid (neg va))
             val y = mul (va, s)
-            val d = mul (s, add (ones, mul (va, sub (ones, s))))
+            val d = add (s, mul (va, ds))
           in (y, fn g => [mul (g, d)]) end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a]
@@ -2796,13 +2893,24 @@ struct
   fun permute (a : 'a var, axes : int list) : 'a var =
     let
       val rk = rank a
-      val norm = List.map (fn ax => let val n = if ax < 0 then rk + ax else ax in n end) axes
+      val () =
+        if List.length axes <> rk then
+          AutogradError.fail (AutogradError.InvalidArgument,
+            "permute: expected " ^ Int.toString rk ^ " axes, got " ^ Int.toString (List.length axes))
+        else ()
+      val norm = List.map (fn ax => if ax < 0 then rk + ax else ax) axes
       val invArr = Array.array (rk, 0)
+      val seen = Array.array (rk, false)
       fun fillInv (_, []) = ()
         | fillInv (pos, ax :: rest) =
-            if ax >= 0 andalso ax < rk then
-              (Array.update (invArr, ax, pos); fillInv (pos + 1, rest))
-            else AutogradError.fail (AutogradError.InvalidArgument, "permute: axis out of bounds")
+            if ax < 0 orelse ax >= rk then
+              AutogradError.fail (AutogradError.InvalidArgument, "permute: axis out of bounds")
+            else if Array.sub (seen, ax) then
+              AutogradError.fail (AutogradError.InvalidArgument, "permute: duplicate axis")
+            else
+              (Array.update (seen, ax, true);
+               Array.update (invArr, ax, pos);
+               fillInv (pos + 1, rest))
       val () = fillInv (0, norm)
       val invAxes = List.tabulate (rk, fn i => Array.sub (invArr, i))
     in
@@ -3035,6 +3143,10 @@ struct
       val pa = primal a
       val rk = Tensor.rank pa
       val ax = if axis < 0 then rk + axis else axis
+      val () =
+        if ax < 0 orelse ax >= rk then
+          AutogradError.fail (AutogradError.InvalidArgument, "indexSelect: axis out of bounds")
+        else ()
       val m = Vector.length indices
       val sa = Tensor.shape pa
       val idxShp = List.tabulate (rk, fn i => if i = ax then m else 1)
@@ -3087,28 +3199,23 @@ struct
     let
       val srcDt = dtype a
       val targetIsDiff = isDiffDtype (TensorDtype.id targetDt)
+      fun goFwd (x : 'a var) : 'b var =
+        customVjpHigherOrder {
+          forward = (fn [px] => (Tensor.cast targetDt px, fn g => [Tensor.cast srcDt g])
+                      | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+          forwardVar = SOME (fn [vx] => (goFwd vx, fn g => [goBwd g])
+                              | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+        } [x]
+      and goBwd (g : 'b var) : 'a var =
+        customVjpHigherOrder {
+          forward = (fn [pg] => (Tensor.cast srcDt pg, fn dx => [Tensor.cast targetDt dx])
+                      | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+          forwardVar = SOME (fn [vg] => (goBwd vg, fn dx => [goFwd dx])
+                              | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+        } [g]
     in
       if not targetIsDiff then Const (Tensor.cast targetDt (primal a))
-      else
-        customVjpHigherOrder {
-          forward = (fn [pa] => (Tensor.cast targetDt pa, fn g => [Tensor.cast srcDt g])
-                      | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-          forwardVar = SOME (fn [va] =>
-            let
-              val y = customVjp {
-                forward = (fn [pa] => (Tensor.cast targetDt pa, fn g => [Tensor.cast srcDt g])
-                            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-              } [va]
-              fun pb g =
-                [customVjp {
-                   forward = (fn [pg] => (Tensor.cast srcDt pg, fn dx => [Tensor.cast targetDt dx])
-                               | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-                 } [g]]
-            in
-              (y, pb)
-            end
-            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-        } [a]
+      else goFwd a
     end
 
   fun im2col1d (params as {kernel, stride, padding, dilation}) (a : 'a var) : 'a var =
@@ -3746,6 +3853,44 @@ struct
       end
   end
 
+  fun diagScatterTensor (gUnique : 'a Tensor.t, dt : 'a TensorDtype.dtype,
+                         bShp : int list, nU : int, uDims : int vector,
+                         mapIdx : int list) : 'a Tensor.t =
+    let
+      val bSize = List.foldl op * 1 bShp
+    in
+      if bSize = 0 then Tensor.zeros dt bShp
+      else
+        let
+          val outM = Tensor.Mut.zeros dt bShp
+          val coords = Array.array (nU, 0)
+          val totalU = Tensor.size gUnique
+          fun bump k =
+            if k < 0 then ()
+            else
+              let val next = Array.sub (coords, k) + 1
+              in
+                if next < Vector.sub (uDims, k) then Array.update (coords, k, next)
+                else (Array.update (coords, k, 0); bump (k - 1))
+              end
+          fun loop i =
+            if i >= totalU then ()
+            else
+              let
+                val uCoords = List.tabulate (nU, fn k => Array.sub (coords, k))
+                val v = Tensor.get (gUnique, uCoords)
+                val dstCoords = List.map (fn k => Array.sub (coords, k)) mapIdx
+              in
+                Tensor.Mut.set (outM, dstCoords, v);
+                bump (nU - 1);
+                loop (i + 1)
+              end
+          val () = loop 0
+        in
+          Tensor.Mut.freeze outM
+        end
+    end
+
   fun einsum (expr : string, xs : 'a var list) : 'a var =
     case xs of
       [] => AutogradError.fail (AutogradError.InvalidArgument, "einsum: empty operand list")
@@ -3753,82 +3898,123 @@ struct
         let
           val () = List.app (fn x => checkSameDtype ("einsum", primal x0, primal x)) xs
           val pxs = List.map primal xs
-          val _ = Einsum.einsum (expr, pxs)
-          val shapes = List.map Tensor.shape pxs
-          val (inLabelsList, outLabels, getExt, bcastShapes) = resolveEinsumLabels (expr, shapes)
-          val k = List.length xs
-          val alphaChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-          fun allLabels [] acc = acc
-            | allLabels (ls :: rest) acc = allLabels rest (ls @ acc)
-          val uniqAll =
-            let
-              val raw = allLabels (outLabels :: inLabelsList) []
-              fun dedup ([], acc) = List.rev acc
-                | dedup (l :: ls, acc) =
-                    if List.exists (fn u => u = l) acc then dedup (ls, acc)
-                    else dedup (ls, l :: acc)
-            in dedup (raw, []) end
-          val canVarGrad = List.length uniqAll <= String.size alphaChars
-          fun labelChar l =
-            let
-              fun find (i, u :: us) =
-                    if u = l then String.str (String.sub (alphaChars, i))
-                    else find (i + 1, us)
-                | find _ = "a"
-            in find (0, uniqAll) end
-          fun labelsStr ls = String.concat (List.map labelChar ls)
-          fun hasDup [] = false
-            | hasDup (l :: ls) = List.exists (fn u => u = l) ls orelse hasDup ls
-          fun memIntLocal (x : int, ls : int list) = List.exists (fn y => y = x) ls
-          fun uniqueLocal ls =
-            let
-              fun go ([], acc) = List.rev acc
-                | go (y :: ys, acc) = if memIntLocal (y, acc) then go (ys, acc) else go (ys, y :: acc)
-            in go (ls, []) end
-          fun einsumGradVar (vxs : 'a var list, gY : 'a var, idx : int) : 'a var =
-            let
-              val vI = List.nth (vxs, idx)
-              val isC = TensorDtype.isComplex (Tensor.dtypeId (primal vI))
-              val origShp = shape vI
-              val bShp = List.nth (bcastShapes, idx)
-              val labelsI = List.nth (inLabelsList, idx)
-            in
-              if not canVarGrad orelse hasDup labelsI then
-                Const (einsumOperandGrad (List.map primal vxs, inLabelsList, outLabels,
-                                          getExt, bcastShapes, primal gY, idx))
-              else
-                let
-                  val uniqueI = uniqueLocal labelsI
-                  fun collectOthers (_, [], [], acc) = List.rev acc
-                    | collectOthers (j, v :: vr, ls :: lr, acc) =
-                        if j = idx then collectOthers (j + 1, vr, lr, acc)
-                        else collectOthers (j + 1, vr, lr, ((if isC then conj v else v), ls) :: acc)
-                    | collectOthers (_, _, _, acc) = List.rev acc
-                  val otherPairs = collectOthers (0, vxs, inLabelsList, []) @ [(gY, outLabels)]
-                  val otherLabelSet = List.concat (List.map #2 otherPairs)
-                  val keptLabels = List.filter (fn l => memIntLocal (l, otherLabelSet)) uniqueI
-                  val subExpr =
-                    String.concatWith "," (List.map (labelsStr o #2) otherPairs) ^ "->" ^ labelsStr keptLabels
-                  val g0 = einsum (subExpr, List.map #1 otherPairs)
-                  val expandedShp =
-                    List.map (fn l => if memIntLocal (l, keptLabels) then getExt l else 1) labelsI
-                  val g1 = reshape (g0, expandedShp)
-                  val g2 = broadcastTo (g1, bShp)
-                in
-                  unbroadcastVar (g2, origShp)
-                end
-            end
         in
-          customVjpHigherOrder {
-            forward = fn curPxs =>
-              (Einsum.einsum (expr, curPxs),
-               fn g =>
-                 List.tabulate (k, fn i =>
-                   einsumOperandGrad (curPxs, inLabelsList, outLabels, getExt, bcastShapes, g, i))),
-            forwardVar = SOME (fn curVxs =>
-              let val y = einsum (expr, curVxs)
-              in (y, fn g => List.tabulate (k, fn i => einsumGradVar (curVxs, g, i))) end)
-          } xs
+          if not (!gradEnabled) then Const (Einsum.einsum (expr, pxs))
+          else
+            case pickTargetTape (List.map tapeOfVar xs) of
+              NONE => Const (Einsum.einsum (expr, pxs))
+            | SOME _ =>
+                let
+                  val y0 = Einsum.einsum (expr, pxs)
+                  val shapes = List.map Tensor.shape pxs
+                  val (inLabelsList, outLabels, getExt, bcastShapes) = resolveEinsumLabels (expr, shapes)
+                  val k = List.length xs
+                  val alphaChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                  fun allLabels [] acc = acc
+                    | allLabels (ls :: rest) acc = allLabels rest (ls @ acc)
+                  val uniqAll =
+                    let
+                      val raw = allLabels (outLabels :: inLabelsList) []
+                      fun dedup ([], acc) = List.rev acc
+                        | dedup (l :: ls, acc) =
+                            if List.exists (fn u => u = l) acc then dedup (ls, acc)
+                            else dedup (ls, l :: acc)
+                    in dedup (raw, []) end
+                  val canVarGrad = List.length uniqAll <= String.size alphaChars
+                  fun labelChar l =
+                    let
+                      fun find (i, u :: us) =
+                            if u = l then String.str (String.sub (alphaChars, i))
+                            else find (i + 1, us)
+                        | find _ = "a"
+                    in find (0, uniqAll) end
+                  fun labelsStr ls = String.concat (List.map labelChar ls)
+                  fun hasDup [] = false
+                    | hasDup (l :: ls) = List.exists (fn u => u = l) ls orelse hasDup ls
+                  fun memIntLocal (x : int, ls : int list) = List.exists (fn y => y = x) ls
+                  fun uniqueLocal ls =
+                    let
+                      fun go ([], acc) = List.rev acc
+                        | go (y :: ys, acc) = if memIntLocal (y, acc) then go (ys, acc) else go (ys, y :: acc)
+                    in go (ls, []) end
+                  fun einsumGradVar (vxs : 'a var list, gY : 'a var, idx : int) : 'a var =
+                    let
+                      val vI = List.nth (vxs, idx)
+                      val isC = TensorDtype.isComplex (Tensor.dtypeId (primal vI))
+                      val origShp = shape vI
+                      val bShp = List.nth (bcastShapes, idx)
+                      val labelsI = List.nth (inLabelsList, idx)
+                    in
+                      if not canVarGrad then
+                        Const (einsumOperandGrad (List.map primal vxs, inLabelsList, outLabels,
+                                                  getExt, bcastShapes, primal gY, idx))
+                      else
+                        let
+                          val uniqueI = uniqueLocal labelsI
+                          fun collectOthers (_, [], [], acc) = List.rev acc
+                            | collectOthers (j, v :: vr, ls :: lr, acc) =
+                                if j = idx then collectOthers (j + 1, vr, lr, acc)
+                                else collectOthers (j + 1, vr, lr, ((if isC then conj v else v), ls) :: acc)
+                            | collectOthers (_, _, _, acc) = List.rev acc
+                          val otherPairs = collectOthers (0, vxs, inLabelsList, []) @ [(gY, outLabels)]
+                          val otherLabelSet = List.concat (List.map #2 otherPairs)
+                          val keptLabels = List.filter (fn l => memIntLocal (l, otherLabelSet)) uniqueI
+                          val subExpr =
+                            String.concatWith "," (List.map (labelsStr o #2) otherPairs) ^ "->" ^ labelsStr keptLabels
+                          val g0 = einsum (subExpr, List.map #1 otherPairs)
+                        in
+                          if not (hasDup labelsI) then
+                            let
+                              val expandedShp =
+                                List.map (fn l => if memIntLocal (l, keptLabels) then getExt l else 1) labelsI
+                              val g1 = reshape (g0, expandedShp)
+                              val g2 = broadcastTo (g1, bShp)
+                            in
+                              unbroadcastVar (g2, origShp)
+                            end
+                          else if List.foldl op * 1 bShp = 0 then
+                            Const (Tensor.zeros (dtype vI) origShp)
+                          else
+                            let
+                              val dt = dtype vI
+                              val expandedUniqueShp =
+                                List.map (fn l => if memIntLocal (l, keptLabels) then getExt l else 1) uniqueI
+                              val uniqueShp = List.map getExt uniqueI
+                              val gUnique = broadcastTo (reshape (g0, expandedUniqueShp), uniqueShp)
+                              val nU = List.length uniqueI
+                              val uDims = Vector.fromList uniqueShp
+                              fun findUIdx (l, pos) =
+                                if List.nth (uniqueI, pos) = l then pos else findUIdx (l, pos + 1)
+                              val mapIdx = List.map (fn l => findUIdx (l, 0)) labelsI
+                              val extractExpr = labelsStr labelsI ^ "->" ^ labelsStr uniqueI
+                              val extractSp = Einsum.makeSpec {inputs = [labelsI], output = uniqueI}
+                              fun diagScatterVar (vg : 'a var) : 'a var =
+                                customVjpHigherOrder {
+                                  forward = (fn [pg] =>
+                                    (diagScatterTensor (pg, dt, bShp, nU, uDims, mapIdx),
+                                     fn dM => [Einsum.contract {strategy = Einsum.Greedy} (extractSp, [dM])])
+                                    | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+                                  forwardVar = SOME (fn [vvg] =>
+                                    (diagScatterVar vvg, fn dM => [einsum (extractExpr, [dM])])
+                                    | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+                                } [vg]
+                            in
+                              unbroadcastVar (diagScatterVar gUnique, origShp)
+                            end
+                        end
+                    end
+                in
+                  customVjpHigherOrder {
+                    forward = fn curPxs =>
+                      (y0,
+                       fn g =>
+                         List.tabulate (k, fn i =>
+                           einsumOperandGrad (curPxs, inLabelsList, outLabels, getExt, bcastShapes, g, i))),
+                    forwardVar = SOME (fn curVxs =>
+                      let val y = einsum (expr, curVxs)
+                      in (y, fn g => List.tabulate (k, fn i => einsumGradVar (curVxs, g, i))) end)
+                  } xs
+                end
         end
 
   (* ---- Higher-Order AD & Checkpointing ---- *)
@@ -3885,19 +4071,7 @@ struct
           val () = clearGraphGrads tInner
           val () =
             ListPair.app (fn (y, c) =>
-              case y of
-                Const _ => ()
-              | Tracked r =>
-                  (case #unpackExn r (#packExn r c) of
-                     SOME _ =>
-                       (case DynArray.sub (#graphGrads tInner, #id r) of
-                          NONE => DynArray.update (#graphGrads tInner, #id r, SOME (#packExn r c))
-                        | SOME prevEx =>
-                            (case #unpackExn r prevEx of
-                               SOME prevC =>
-                                 DynArray.update (#graphGrads tInner, #id r, SOME (#packExn r (add (prevC, c))))
-                             | NONE => ()))
-                   | NONE => ())) (ysInner, cotangents)
+              accumGraphGradWith add tInner (y, c)) (ysInner, cotangents)
           val entries = #entries tInner
           fun loop i =
             if i < 0 then ()

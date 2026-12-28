@@ -350,6 +350,9 @@ struct
 
   type 'a t = {
     ast : expr_ast,
+    depth : int,
+    deps : FdSet.attr_set,
+    pushable : bool,
     ordHash : 'a OrdHash.t option,
     toSqlLit : ('a -> RelColInternal.sql_lit) option,
     conjExn : exn option,
@@ -364,87 +367,9 @@ struct
 
   fun astOf (e : 'a t) : expr_ast = #ast e
 
-  fun astDepth (a : expr_ast) : int =
-    case a of
-      ECol _ => 1
-    | ELit _ => 1
-    | EOpaqueLit _ => 1
-    | EIf (c, t, f) => 1 + Int.max (astDepth c, Int.max (astDepth t, astDepth f))
-    | ERealBin (_, x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | ERealNeg x => 1 + astDepth x
-    | ERealAbs x => 1 + astDepth x
-    | EIntBin (_, x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EIntNeg x => 1 + astDepth x
-    | EIntAbs x => 1 + astDepth x
-    | EInt64Bin (_, x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EIntToReal x => 1 + astDepth x
-    | EInt64ToReal x => 1 + astDepth x
-    | ERealToInt x => 1 + astDepth x
-    | EStrConcat (x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EStrLen x => 1 + astDepth x
-    | EStrUpper x => 1 + astDepth x
-    | EStrLower x => 1 + astDepth x
-    | EStrContains (x, _) => 1 + astDepth x
-    | ECmp2 (_, x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | ECmp3 (_, x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EEqMissing (x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EAnd2 (x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EOr2 (x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | ENot2 x => 1 + astDepth x
-    | EAnd3 (x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | EOr3 (x, y) => 1 + Int.max (astDepth x, astDepth y)
-    | ENot3 x => 1 + astDepth x
-    | EIsTrue x => 1 + astDepth x
-    | EIsNull x => 1 + astDepth x
-    | EIsNotNull x => 1 + astDepth x
-    | ECoalesce xs => 1 + List.foldl (fn (x, m) => Int.max (m, astDepth x)) 0 xs
-    | EIn (x, _) => 1 + astDepth x
-    | EInOpaque (x, _) => 1 + astDepth x
-    | EBetween (x, lo, hi) => 1 + Int.max (astDepth x, Int.max (astDepth lo, astDepth hi))
-    | EUdf (_, xs) => 1 + List.foldl (fn (x, m) => Int.max (m, astDepth x)) 0 xs
+  fun exprDepth (e : 'a t) : int = #depth e
 
-  fun exprDepth (e : 'a t) : int = astDepth (#ast e)
-
-  fun astDeps (a : expr_ast) : FdSet.attr_set =
-    case a of
-      ECol {name, ...} => FdSet.setFromList [name]
-    | ELit _ => FdSet.setEmpty
-    | EOpaqueLit _ => FdSet.setEmpty
-    | EIf (c, t, f) => FdSet.setUnion (astDeps c, FdSet.setUnion (astDeps t, astDeps f))
-    | ERealBin (_, x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | ERealNeg x => astDeps x
-    | ERealAbs x => astDeps x
-    | EIntBin (_, x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EIntNeg x => astDeps x
-    | EIntAbs x => astDeps x
-    | EInt64Bin (_, x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EIntToReal x => astDeps x
-    | EInt64ToReal x => astDeps x
-    | ERealToInt x => astDeps x
-    | EStrConcat (x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EStrLen x => astDeps x
-    | EStrUpper x => astDeps x
-    | EStrLower x => astDeps x
-    | EStrContains (x, _) => astDeps x
-    | ECmp2 (_, x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | ECmp3 (_, x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EEqMissing (x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EAnd2 (x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EOr2 (x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | ENot2 x => astDeps x
-    | EAnd3 (x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | EOr3 (x, y) => FdSet.setUnion (astDeps x, astDeps y)
-    | ENot3 x => astDeps x
-    | EIsTrue x => astDeps x
-    | EIsNull x => astDeps x
-    | EIsNotNull x => astDeps x
-    | ECoalesce xs => List.foldl (fn (x, acc) => FdSet.setUnion (astDeps x, acc)) FdSet.setEmpty xs
-    | EIn (x, _) => astDeps x
-    | EInOpaque (x, _) => astDeps x
-    | EBetween (x, lo, hi) => FdSet.setUnion (astDeps x, FdSet.setUnion (astDeps lo, astDeps hi))
-    | EUdf (_, xs) => List.foldl (fn (x, acc) => FdSet.setUnion (astDeps x, acc)) FdSet.setEmpty xs
-
-  fun deps (e : 'a t) : FdSet.attr_set = astDeps (#ast e)
+  fun deps (e : 'a t) : FdSet.attr_set = #deps e
 
   fun kindPushable (k : RelCol.col_kind) : bool =
     case k of
@@ -459,46 +384,7 @@ struct
     | RelCol.KList _ => false
     | RelCol.KCustom _ => false
 
-  fun astPushable (a : expr_ast) : bool =
-    case a of
-      ECol {kind, ...} => kindPushable kind
-    | ELit _ => true
-    | EOpaqueLit _ => false
-    | EIf (c, t, f) => astPushable c andalso astPushable t andalso astPushable f
-    | ERealBin (_, x, y) => astPushable x andalso astPushable y
-    | ERealNeg x => astPushable x
-    | ERealAbs x => astPushable x
-    | EIntBin (_, x, y) => astPushable x andalso astPushable y
-    | EIntNeg x => astPushable x
-    | EIntAbs x => astPushable x
-    | EInt64Bin (_, x, y) => astPushable x andalso astPushable y
-    | EIntToReal x => astPushable x
-    | EInt64ToReal x => astPushable x
-    | ERealToInt x => astPushable x
-    | EStrConcat (x, y) => astPushable x andalso astPushable y
-    | EStrLen x => astPushable x
-    | EStrUpper x => astPushable x
-    | EStrLower x => astPushable x
-    | EStrContains (x, _) => astPushable x
-    | ECmp2 (_, x, y) => astPushable x andalso astPushable y
-    | ECmp3 (_, x, y) => astPushable x andalso astPushable y
-    | EEqMissing (x, y) => astPushable x andalso astPushable y
-    | EAnd2 (x, y) => astPushable x andalso astPushable y
-    | EOr2 (x, y) => astPushable x andalso astPushable y
-    | ENot2 x => astPushable x
-    | EAnd3 (x, y) => astPushable x andalso astPushable y
-    | EOr3 (x, y) => astPushable x andalso astPushable y
-    | ENot3 x => astPushable x
-    | EIsTrue x => astPushable x
-    | EIsNull x => astPushable x
-    | EIsNotNull x => astPushable x
-    | ECoalesce xs => List.all astPushable xs
-    | EIn (x, _) => astPushable x
-    | EInOpaque _ => false
-    | EBetween (x, lo, hi) => astPushable x andalso astPushable lo andalso astPushable hi
-    | EUdf _ => false
-
-  fun isPushable (e : 'a t) : bool = astPushable (#ast e)
+  fun isPushable (e : 'a t) : bool = #pushable e
 
   fun isNonNullLitAst (a : expr_ast) : bool =
     case a of
@@ -645,56 +531,47 @@ struct
       | EUdf (tag, xs) => EUdf (tag, List.map r xs)
     end
 
-  fun renameBoolExpr (mapping : (string * string) list) (e : bool t) : bool t =
-    if List.null mapping then e
-    else
-      let
-        val fwd = StringTable.new (List.length mapping * 2 + 4)
-        val rev = StringTable.new (List.length mapping * 2 + 4)
-        val () =
-          List.app (fn (oldN, newN) =>
-            (StringTable.insert (fwd, oldN, newN);
-             StringTable.insert (rev, newN, oldN))) mapping
-        fun findFwd nm = case StringTable.find (fwd, nm) of SOME x => x | NONE => nm
-        fun findRev nm = case StringTable.find (rev, nm) of SOME x => x | NONE => nm
-        fun renBool b =
-          {
-            ast = renameAst findFwd (#ast b),
-            ordHash = #ordHash b,
-            toSqlLit = #toSqlLit b,
-            conjExn =
-              (case #conjExn b of
-                 SOME (ConjPairExn (x, y)) => SOME (ConjPairExn (renBool x, renBool y))
-               | _ => NONE),
-            compile = fn lookupCol => #compile b (fn nm => lookupCol (findRev nm))
-          }
-      in
-        renBool e
-      end
+  fun renameDepsSet (findFwd : string -> string, ds : FdSet.attr_set) : FdSet.attr_set =
+    FdSet.setFromList (List.map findFwd (FdSet.setToList ds))
+
+  fun renameBoolWith (findFwd : string -> string) (b : bool t) : bool t =
+    {
+      ast = renameAst findFwd (#ast b),
+      depth = #depth b,
+      deps = renameDepsSet (findFwd, #deps b),
+      pushable = #pushable b,
+      ordHash = #ordHash b,
+      toSqlLit = #toSqlLit b,
+      conjExn =
+        (case #conjExn b of
+           SOME (ConjPairExn (x, y)) =>
+             SOME (ConjPairExn (renameBoolWith findFwd x, renameBoolWith findFwd y))
+         | _ => NONE),
+      compile = fn lookupCol => #compile b (fn nm => lookupCol (findFwd nm))
+    }
 
   fun renameExpr (mapping : (string * string) list) (e : 'a t) : 'a t =
     if List.null mapping then e
     else
       let
         val fwd = StringTable.new (List.length mapping * 2 + 4)
-        val rev = StringTable.new (List.length mapping * 2 + 4)
         val () =
-          List.app (fn (oldN, newN) =>
-            (StringTable.insert (fwd, oldN, newN);
-             StringTable.insert (rev, newN, oldN))) mapping
+          List.app (fn (oldN, newN) => StringTable.insert (fwd, oldN, newN)) mapping
         fun findFwd nm = case StringTable.find (fwd, nm) of SOME x => x | NONE => nm
-        fun findRev nm = case StringTable.find (rev, nm) of SOME x => x | NONE => nm
       in
         {
           ast = renameAst findFwd (#ast e),
+          depth = #depth e,
+          deps = renameDepsSet (findFwd, #deps e),
+          pushable = #pushable e,
           ordHash = #ordHash e,
           toSqlLit = #toSqlLit e,
           conjExn =
             (case #conjExn e of
                SOME (ConjPairExn (a, b)) =>
-                 SOME (ConjPairExn (renameBoolExpr mapping a, renameBoolExpr mapping b))
+                 SOME (ConjPairExn (renameBoolWith findFwd a, renameBoolWith findFwd b))
              | _ => NONE),
-          compile = fn lookupCol => #compile e (fn nm => lookupCol (findRev nm))
+          compile = fn lookupCol => #compile e (fn nm => lookupCol (findFwd nm))
         }
       end
 
@@ -703,6 +580,9 @@ struct
   fun col (c : 'a RelCol.col) : 'a t =
     {
       ast = ECol {name = RelCol.name c, kind = RelCol.kind c, prismId = RelCol.prismId c},
+      depth = 1,
+      deps = FdSet.setFromList [RelCol.name c],
+      pushable = kindPushable (RelCol.kind c),
       ordHash = SOME (RelCol.ordHash c),
       toSqlLit = RelColInternal.toSqlLitFn c,
       conjExn = NONE,
@@ -717,6 +597,9 @@ struct
   fun lit (x : 'a) : 'a t =
     {
       ast = EOpaqueLit "<lit>",
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = false,
       ordHash = NONE,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -726,6 +609,9 @@ struct
   fun litTyped (w : 'a OrdHash.t, x : 'a) : 'a t =
     {
       ast = EOpaqueLit (#show w x),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = false,
       ordHash = SOME w,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -743,6 +629,9 @@ struct
     in
       {
         ast = ast,
+        depth = 1,
+        deps = FdSet.setEmpty,
+        pushable = Option.isSome sqlOpt,
         ordHash = SOME w,
         toSqlLit = sqlOpt,
         conjExn = NONE,
@@ -753,6 +642,9 @@ struct
   fun litInt (n : int) : int t =
     {
       ast = ELit (RelColInternal.SLInt n),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = SOME OrdHash.int,
       toSqlLit = SOME RelColInternal.SLInt,
       conjExn = NONE,
@@ -762,6 +654,9 @@ struct
   fun litInt64 (n : Int64.int) : Int64.int t =
     {
       ast = ELit (RelColInternal.SLInt64 n),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = SOME OrdHash.int64,
       toSqlLit = SOME RelColInternal.SLInt64,
       conjExn = NONE,
@@ -771,6 +666,9 @@ struct
   fun litReal (x : real) : real t =
     {
       ast = ELit (RelColInternal.SLReal x),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = SOME OrdHash.realTotal,
       toSqlLit = SOME RelColInternal.SLReal,
       conjExn = NONE,
@@ -780,6 +678,9 @@ struct
   fun litBool (b : bool) : bool t =
     {
       ast = ELit (RelColInternal.SLBool b),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -789,6 +690,9 @@ struct
   fun litStr (s : string) : string t =
     {
       ast = ELit (RelColInternal.SLStr s),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = SOME OrdHash.string,
       toSqlLit = SOME RelColInternal.SLStr,
       conjExn = NONE,
@@ -798,6 +702,9 @@ struct
   fun litDate (d : CivilDate.t) : CivilDate.t t =
     {
       ast = ELit (RelColInternal.SLDate d),
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = SOME OrdHash.civilDate,
       toSqlLit = SOME RelColInternal.SLDate,
       conjExn = NONE,
@@ -807,6 +714,9 @@ struct
   fun litNull () : 'a t =
     {
       ast = ELit RelColInternal.SLNull,
+      depth = 1,
+      deps = FdSet.setEmpty,
+      pushable = true,
       ordHash = NONE,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -816,6 +726,9 @@ struct
   fun map (f : 'a -> 'b) (e : 'a t) : 'b t =
     {
       ast = EUdf ("map", [#ast e]),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = false,
       ordHash = NONE,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -827,6 +740,9 @@ struct
   fun map2 (f : 'a * 'b -> 'c) (e1 : 'a t, e2 : 'b t) : 'c t =
     {
       ast = EUdf ("map2", [#ast e1, #ast e2]),
+      depth = 1 + Int.max (#depth e1, #depth e2),
+      deps = FdSet.setUnion (#deps e1, #deps e2),
+      pushable = false,
       ordHash = NONE,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -843,6 +759,9 @@ struct
   fun mapOpt (f : 'a option -> 'b option) (e : 'a t) : 'b t =
     {
       ast = EUdf ("mapOpt", [#ast e]),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = false,
       ordHash = NONE,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -854,6 +773,9 @@ struct
   fun map2Opt (f : 'a option * 'b option -> 'c option) (e1 : 'a t, e2 : 'b t) : 'c t =
     {
       ast = EUdf ("map2Opt", [#ast e1, #ast e2]),
+      depth = 1 + Int.max (#depth e1, #depth e2),
+      deps = FdSet.setUnion (#deps e1, #deps e2),
+      pushable = false,
       ordHash = NONE,
       toSqlLit = NONE,
       conjExn = NONE,
@@ -871,6 +793,9 @@ struct
   fun ifThenElse (cond : bool t, tExp : 'a t, fExp : 'a t) : 'a t =
     {
       ast = EIf (#ast cond, #ast tExp, #ast fExp),
+      depth = 1 + Int.max (#depth cond, Int.max (#depth tExp, #depth fExp)),
+      deps = FdSet.setUnion (#deps cond, FdSet.setUnion (#deps tExp, #deps fExp)),
+      pushable = #pushable cond andalso #pushable tExp andalso #pushable fExp,
       ordHash = pickOrd (tExp, fExp),
       toSqlLit = pickSql (tExp, fExp),
       conjExn = NONE,
@@ -892,6 +817,9 @@ struct
   fun realBin (opR : arith_real_op, f : real * real -> real) (a : real t, b : real t) : real t =
     {
       ast = ERealBin (opR, #ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.realTotal,
       toSqlLit = SOME RelColInternal.SLReal,
       conjExn = NONE,
@@ -913,6 +841,9 @@ struct
   fun neg (a : real t) : real t =
     {
       ast = ERealNeg (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.realTotal,
       toSqlLit = SOME RelColInternal.SLReal,
       conjExn = NONE,
@@ -924,6 +855,9 @@ struct
   fun abs (a : real t) : real t =
     {
       ast = ERealAbs (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.realTotal,
       toSqlLit = SOME RelColInternal.SLReal,
       conjExn = NONE,
@@ -935,6 +869,9 @@ struct
   fun intBin (opI : arith_int_op, f : int * int -> int) (a : int t, b : int t) : int t =
     {
       ast = EIntBin (opI, #ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.int,
       toSqlLit = SOME RelColInternal.SLInt,
       conjExn = NONE,
@@ -957,6 +894,9 @@ struct
   fun negInt (a : int t) : int t =
     {
       ast = EIntNeg (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.int,
       toSqlLit = SOME RelColInternal.SLInt,
       conjExn = NONE,
@@ -968,6 +908,9 @@ struct
   fun absInt (a : int t) : int t =
     {
       ast = EIntAbs (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.int,
       toSqlLit = SOME RelColInternal.SLInt,
       conjExn = NONE,
@@ -980,6 +923,9 @@ struct
         (a : Int64.int t, b : Int64.int t) : Int64.int t =
     {
       ast = EInt64Bin (opI, #ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.int64,
       toSqlLit = SOME RelColInternal.SLInt64,
       conjExn = NONE,
@@ -1001,6 +947,9 @@ struct
   fun toReal (e : int t) : real t =
     {
       ast = EIntToReal (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.realTotal,
       toSqlLit = SOME RelColInternal.SLReal,
       conjExn = NONE,
@@ -1012,6 +961,9 @@ struct
   fun int64ToReal (e : Int64.int t) : real t =
     {
       ast = EInt64ToReal (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.realTotal,
       toSqlLit = SOME RelColInternal.SLReal,
       conjExn = NONE,
@@ -1023,6 +975,9 @@ struct
   fun realToInt (e : real t) : int t =
     {
       ast = ERealToInt (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.int,
       toSqlLit = SOME RelColInternal.SLInt,
       conjExn = NONE,
@@ -1034,6 +989,9 @@ struct
   fun strConcat (a : string t, b : string t) : string t =
     {
       ast = EStrConcat (#ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.string,
       toSqlLit = SOME RelColInternal.SLStr,
       conjExn = NONE,
@@ -1050,6 +1008,9 @@ struct
   fun strLen (e : string t) : int t =
     {
       ast = EStrLen (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.int,
       toSqlLit = SOME RelColInternal.SLInt,
       conjExn = NONE,
@@ -1067,6 +1028,9 @@ struct
   fun strUpper (e : string t) : string t =
     {
       ast = EStrUpper (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.string,
       toSqlLit = SOME RelColInternal.SLStr,
       conjExn = NONE,
@@ -1078,6 +1042,9 @@ struct
   fun strLower (e : string t) : string t =
     {
       ast = EStrLower (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.string,
       toSqlLit = SOME RelColInternal.SLStr,
       conjExn = NONE,
@@ -1089,6 +1056,9 @@ struct
   fun strContains (e : string t, subStr : string) : bool t =
     {
       ast = EStrContains (#ast e, subStr),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1116,6 +1086,9 @@ struct
   fun cmp2 (opC : cmp_op) (a : 'a t, b : 'a t) : bool t =
     {
       ast = ECmp2 (opC, #ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1135,6 +1108,9 @@ struct
   fun cmp3 (opC : cmp_op) (a : 'a t, b : 'a t) : bool t =
     {
       ast = ECmp3 (opC, #ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1168,6 +1144,9 @@ struct
   fun eqMissing (a : 'a t, b : 'a t) : bool t =
     {
       ast = EEqMissing (#ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1188,6 +1167,9 @@ struct
   fun andb (a : bool t, b : bool t) : bool t =
     {
       ast = EAnd2 (#ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = SOME (ConjPairExn (a, b)),
@@ -1204,6 +1186,9 @@ struct
   fun orb (a : bool t, b : bool t) : bool t =
     {
       ast = EOr2 (#ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1220,6 +1205,9 @@ struct
   fun notb (a : bool t) : bool t =
     {
       ast = ENot2 (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1231,6 +1219,9 @@ struct
   fun and3 (a : bool t, b : bool t) : bool t =
     {
       ast = EAnd3 (#ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = SOME (ConjPairExn (a, b)),
@@ -1251,6 +1242,9 @@ struct
   fun or3 (a : bool t, b : bool t) : bool t =
     {
       ast = EOr3 (#ast a, #ast b),
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1271,6 +1265,9 @@ struct
   fun not3 (a : bool t) : bool t =
     {
       ast = ENot3 (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1287,6 +1284,9 @@ struct
   fun isTrue (a : bool t) : bool t =
     {
       ast = EIsTrue (#ast a),
+      depth = 1 + #depth a,
+      deps = #deps a,
+      pushable = #pushable a,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn =
@@ -1301,6 +1301,9 @@ struct
   fun isNull (e : 'a t) : bool t =
     {
       ast = EIsNull (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1312,6 +1315,9 @@ struct
   fun isNotNull (e : 'a t) : bool t =
     {
       ast = EIsNotNull (#ast e),
+      depth = 1 + #depth e,
+      deps = #deps e,
+      pushable = #pushable e,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -1323,6 +1329,9 @@ struct
   fun coalesce (a : 'a t, b : 'a t) : 'a t =
     {
       ast = ECoalesce [#ast a, #ast b],
+      depth = 1 + Int.max (#depth a, #depth b),
+      deps = FdSet.setUnion (#deps a, #deps b),
+      pushable = #pushable a andalso #pushable b,
       ordHash = pickOrd (a, b),
       toSqlLit = pickSql (a, b),
       conjExn = NONE,
@@ -1340,6 +1349,9 @@ struct
     in
       {
         ast = ECoalesce (List.map #ast es),
+        depth = 1 + List.foldl (fn (e, m) => Int.max (m, #depth e)) 0 es,
+        deps = List.foldl (fn (e, acc) => FdSet.setUnion (#deps e, acc)) FdSet.setEmpty es,
+        pushable = List.all #pushable es,
         ordHash = findOrd es,
         toSqlLit = findSql es,
         conjExn = NONE,
@@ -1359,28 +1371,48 @@ struct
 
   fun isIn (e : 'a t, xs : 'a list) : bool t =
     let
-      val ast =
+      val (ast, pushable) =
         case #toSqlLit e of
-          SOME f => EIn (#ast e, List.map f xs)
-        | NONE => EInOpaque (#ast e, List.length xs)
+          SOME f => (EIn (#ast e, List.map f xs), #pushable e)
+        | NONE => (EInOpaque (#ast e, List.length xs), false)
     in
       {
         ast = ast,
+        depth = 1 + #depth e,
+        deps = #deps e,
+        pushable = pushable,
         ordHash = SOME OrdHash.bool,
         toSqlLit = SOME RelColInternal.SLBool,
         conjExn = NONE,
         compile = fn lookupCol =>
           let
             val ev = #compile e lookupCol
-            val cmp =
-              case #ordHash e of
-                SOME w => #compare w
-              | NONE => fn _ => raise Fail "RelExpr.isIn: comparison requires an OrdHash witness"
           in
-            fn i =>
-              case ev i of
-                NONE => SOME false
-              | SOME v => SOME (List.exists (fn x => cmp (v, x) = EQUAL) xs)
+            if List.null xs then
+              fn _ => SOME false
+            else
+              let
+                val cmp =
+                  case #ordHash e of
+                    SOME w => #compare w
+                  | NONE => fn _ => raise Fail "RelExpr.isIn: comparison requires an OrdHash witness"
+                val m = List.length xs
+              in
+                if m > 8 then
+                  let
+                    val sortedVec = Vector.fromList (ListSort.sortUnique cmp xs)
+                  in
+                    fn i =>
+                      case ev i of
+                        NONE => SOME false
+                      | SOME v => SOME (Option.isSome (BinarySearch.find cmp (sortedVec, v)))
+                  end
+                else
+                  fn i =>
+                    case ev i of
+                      NONE => SOME false
+                    | SOME v => SOME (List.exists (fn x => cmp (v, x) = EQUAL) xs)
+              end
           end
       }
     end
@@ -1388,6 +1420,9 @@ struct
   fun between (e : 'a t, lo : 'a t, hi : 'a t) : bool t =
     {
       ast = EBetween (#ast e, #ast lo, #ast hi),
+      depth = 1 + Int.max (#depth e, Int.max (#depth lo, #depth hi)),
+      deps = FdSet.setUnion (#deps e, FdSet.setUnion (#deps lo, #deps hi)),
+      pushable = #pushable e andalso #pushable lo andalso #pushable hi,
       ordHash = SOME OrdHash.bool,
       toSqlLit = SOME RelColInternal.SLBool,
       conjExn = NONE,
@@ -2055,7 +2090,7 @@ struct
             RelCol.tabulateOpt out (Vector.length groups) (fn g =>
               case welfordGroup (getR, Vector.sub (groups, g)) of
                 NONE => NONE
-              | SOME (_, v) => SOME (Math.sqrt (Real.max (0.0, v))))
+              | SOME (_, v) => SOME (if Real.isNan v then v else Math.sqrt (if v < 0.0 then 0.0 else v)))
           end
       }
 
@@ -2097,8 +2132,8 @@ struct
                       val arr = Array.tabulate (n, fn i => DynArray.sub (dyn, i))
                       val () = ArraySort.sort cmpReal arr
                       val pos = q * Real.fromInt (n - 1)
-                      val lo = Real.floor pos
-                      val hi = Real.ceil pos
+                      val lo = Int.max (0, Int.min (n - 1, Real.floor pos))
+                      val hi = Int.max (0, Int.min (n - 1, Real.ceil pos))
                     in
                       if lo = hi then SOME (Array.sub (arr, lo))
                       else
@@ -2107,7 +2142,13 @@ struct
                           val vhi = Array.sub (arr, hi)
                           val frac = pos - Real.fromInt lo
                         in
-                          SOME (vlo + frac * (vhi - vlo))
+                          if Real.== (vlo, vhi) then SOME vlo
+                          else
+                            let val diff = vhi - vlo
+                            in
+                              if Real.isFinite diff then SOME (vlo + frac * diff)
+                              else SOME ((1.0 - frac) * vlo + frac * vhi)
+                            end
                         end
                     end
                 end)
@@ -2423,52 +2464,230 @@ struct
            rollOpName aggOp ^ "_RANGE(" ^ RelCol.anyName src ^ " BY " ^ RelCol.anyName by ^ ")")
     end
 
-  fun computeRollingAgg (opR : rolling_op, vals : real option vector, lo : int, hi : int, minP : int) : real option =
+  fun safeSqrt (v : real) : real =
+    if Real.isNan v then v else Math.sqrt (if v < 0.0 then 0.0 else v)
+
+  val realNanVal : real = Real.posInf - Real.posInf
+
+  (* Two-stack sliding-window monoid queue (SWAG): O(1) amortized push/pop/query
+     with zero subtraction (immune to +inf/-inf/NaN poisoning and cancellation). *)
+  type 's swag_queue = {
+    front : ('s * 's) list ref,
+    back : ('s * 's) list ref,
+    ident : 's,
+    combine : 's * 's -> 's
+  }
+
+  fun swagNew (ident : 's, combine : 's * 's -> 's) : 's swag_queue =
+    {front = ref [], back = ref [], ident = ident, combine = combine}
+
+  fun swagPush (q : 's swag_queue, x : 's) : unit =
     let
-      val cnt = ref 0
-      val sumV = ref 0.0
-      val minV = ref 0.0
-      val maxV = ref 0.0
-      val meanV = ref 0.0
-      val m2 = ref 0.0
-      fun loop j =
-        if j > hi then ()
-        else
-          (case Vector.sub (vals, j) of
-             NONE => ()
-           | SOME x =>
-               let
-                 val c0 = !cnt
-                 val c1 = c0 + 1
-               in
-                 cnt := c1;
-                 sumV := !sumV + x;
-                 if c0 = 0 then (minV := x; maxV := x)
-                 else
-                   (if #compare OrdHash.realTotal (x, !minV) = LESS then minV := x else ();
-                    if #compare OrdHash.realTotal (x, !maxV) = GREATER then maxV := x else ());
-                 let
-                   val delta = x - !meanV
-                   val m1 = !meanV + delta / Real.fromInt c1
-                   val delta2 = x - m1
-                 in
-                   meanV := m1;
-                   m2 := !m2 + delta * delta2
-                 end
-               end;
-           loop (j + 1))
-      val () = loop lo
-      val c = !cnt
+      val b = !(#back q)
+      val agg =
+        case b of
+          [] => x
+        | (_, prevAgg) :: _ => #combine q (prevAgg, x)
     in
-      if c < minP then NONE
-      else
-        case opR of
-          RollSum => if c = 0 then (if minP = 0 then SOME 0.0 else NONE) else SOME (!sumV)
-        | RollMean => if c = 0 then NONE else SOME (!sumV / Real.fromInt c)
-        | RollMin => if c = 0 then NONE else SOME (!minV)
-        | RollMax => if c = 0 then NONE else SOME (!maxV)
-        | RollStd => if c < 2 then NONE else SOME (Math.sqrt (Real.max (0.0, !m2 / Real.fromInt (c - 1))))
+      #back q := (x, agg) :: b
     end
+
+  fun swagPop (q : 's swag_queue) : unit =
+    let
+      fun flip ([], acc) = acc
+        | flip ((v, _) :: rest, acc) =
+            let
+              val agg =
+                case acc of
+                  [] => v
+                | (_, prevAgg) :: _ => #combine q (v, prevAgg)
+            in
+              flip (rest, (v, agg) :: acc)
+            end
+    in
+      case !(#front q) of
+        _ :: rest => #front q := rest
+      | [] =>
+          (case flip (!(#back q), []) of
+             [] => ()
+           | _ :: rest => (#back q := []; #front q := rest))
+    end
+
+  fun swagQuery (q : 's swag_queue) : 's =
+    case (!(#front q), !(#back q)) of
+      ([], []) => #ident q
+    | ((_, fAgg) :: _, []) => fAgg
+    | ([], (_, bAgg) :: _) => bAgg
+    | ((_, fAgg) :: _, (_, bAgg) :: _) => #combine q (fAgg, bAgg)
+
+  fun runSwagFixed (ident : 's, combine : 's * 's -> 's,
+                    elemOf : real option -> 's, finalize : 's -> real option,
+                    vals : real option vector, start : int, len : int,
+                    windowSize : int, arr : real option array) : unit =
+    let
+      val q = swagNew (ident, combine)
+      fun loop k =
+        if k >= len then ()
+        else
+          let
+            val i = start + k
+          in
+            swagPush (q, elemOf (Vector.sub (vals, i)));
+            if k >= windowSize then swagPop q else ();
+            Array.update (arr, i, finalize (swagQuery q));
+            loop (k + 1)
+          end
+    in
+      loop 0
+    end
+
+  fun runSwagRange (ident : 's, combine : 's * 's -> 's,
+                    elemOf : real option -> 's, finalize : 's -> real option,
+                    vals : real option vector, byD : RelCol.col_data,
+                    inWin : int * int -> bool, start : int, len : int,
+                    arr : real option array) : unit =
+    let
+      val q = swagNew (ident, combine)
+      fun loop (k, leftPtr) =
+        if k >= len then ()
+        else
+          let
+            val i = start + k
+            val byNull = RelCol.isNullAt (byD, i)
+            val pushedVal = if byNull then NONE else Vector.sub (vals, i)
+            val () = swagPush (q, elemOf pushedVal)
+          in
+            if byNull then
+              (Array.update (arr, i, NONE);
+               loop (k + 1, leftPtr))
+            else
+              let
+                fun adv j =
+                  if j > i then j
+                  else if not (inWin (j, i)) then
+                    (swagPop q; adv (j + 1))
+                  else j
+                val lo = adv leftPtr
+                val res = if lo > i then NONE else finalize (swagQuery q)
+              in
+                Array.update (arr, i, res);
+                loop (k + 1, lo)
+              end
+          end
+    in
+      loop (0, start)
+    end
+
+  fun combineSum ((c1, s1) : int * real, (c2, s2) : int * real) : int * real =
+    (c1 + c2, s1 + s2)
+
+  fun combineMin (a as (c1, m1) : int * real, b as (c2, m2) : int * real) : int * real =
+    if c1 = 0 then b
+    else if c2 = 0 then a
+    else (c1 + c2, if #compare OrdHash.realTotal (m1, m2) = GREATER then m2 else m1)
+
+  fun combineMax (a as (c1, m1) : int * real, b as (c2, m2) : int * real) : int * real =
+    if c1 = 0 then b
+    else if c2 = 0 then a
+    else (c1 + c2, if #compare OrdHash.realTotal (m1, m2) = LESS then m2 else m1)
+
+  fun combineVar (a as (na, ma, m2a) : int * real * real,
+                  b as (nb, mb, m2b) : int * real * real) : int * real * real =
+    if na = 0 then b
+    else if nb = 0 then a
+    else
+      let
+        val n = na + nb
+      in
+        if not (Real.isFinite ma) orelse not (Real.isFinite mb) then
+          (n, realNanVal, realNanVal)
+        else
+          let
+            val delta = mb - ma
+            val rn = Real.fromInt n
+            val rna = Real.fromInt na
+            val rnb = Real.fromInt nb
+            val m = ma + delta * (rnb / rn)
+            val m2 = m2a + m2b + delta * delta * (rna * rnb / rn)
+          in
+            (n, m, m2)
+          end
+      end
+
+  fun elemPair (NONE : real option) : int * real = (0, 0.0)
+    | elemPair (SOME x) = (1, x)
+
+  fun elemVar (NONE : real option) : int * real * real = (0, 0.0, 0.0)
+    | elemVar (SOME x) = (1, x, 0.0)
+
+  fun evalRollingPartition (aggOp : rolling_op, vals : real option vector,
+                            start : int, len : int, windowSize : int, minP : int,
+                            arr : real option array) : unit =
+    if windowSize = 0 then
+      let
+        val res = if minP = 0 andalso aggOp = RollSum then SOME 0.0 else NONE
+        fun fillZero k =
+          if k >= len then ()
+          else (Array.update (arr, start + k, res); fillZero (k + 1))
+      in
+        fillZero 0
+      end
+    else
+      case aggOp of
+        RollSum =>
+          runSwagFixed ((0, 0.0), combineSum, elemPair,
+            fn (c, s) =>
+              if c < minP then NONE
+              else if c = 0 then (if minP = 0 then SOME 0.0 else NONE)
+              else SOME s,
+            vals, start, len, windowSize, arr)
+      | RollMean =>
+          runSwagFixed ((0, 0.0), combineSum, elemPair,
+            fn (c, s) =>
+              if c < minP orelse c = 0 then NONE
+              else SOME (s / Real.fromInt c),
+            vals, start, len, windowSize, arr)
+      | RollMin =>
+          runSwagFixed ((0, 0.0), combineMin, elemPair,
+            fn (c, m) => if c < minP orelse c = 0 then NONE else SOME m,
+            vals, start, len, windowSize, arr)
+      | RollMax =>
+          runSwagFixed ((0, 0.0), combineMax, elemPair,
+            fn (c, m) => if c < minP orelse c = 0 then NONE else SOME m,
+            vals, start, len, windowSize, arr)
+      | RollStd =>
+          runSwagFixed ((0, 0.0, 0.0), combineVar, elemVar,
+            fn (c, _, m2) =>
+              if c < minP orelse c < 2 then NONE
+              else SOME (safeSqrt (m2 / Real.fromInt (c - 1))),
+            vals, start, len, windowSize, arr)
+
+  fun evalRollingRangePartition (aggOp : rolling_op, vals : real option vector,
+                                 byD : RelCol.col_data, inWin : int * int -> bool,
+                                 start : int, len : int, arr : real option array) : unit =
+    case aggOp of
+      RollSum =>
+        runSwagRange ((0, 0.0), combineSum, elemPair,
+          fn (c, s) => if c < 1 then NONE else SOME s,
+          vals, byD, inWin, start, len, arr)
+    | RollMean =>
+        runSwagRange ((0, 0.0), combineSum, elemPair,
+          fn (c, s) => if c < 1 then NONE else SOME (s / Real.fromInt c),
+          vals, byD, inWin, start, len, arr)
+    | RollMin =>
+        runSwagRange ((0, 0.0), combineMin, elemPair,
+          fn (c, m) => if c < 1 then NONE else SOME m,
+          vals, byD, inWin, start, len, arr)
+    | RollMax =>
+        runSwagRange ((0, 0.0), combineMax, elemPair,
+          fn (c, m) => if c < 1 then NONE else SOME m,
+          vals, byD, inWin, start, len, arr)
+    | RollStd =>
+        runSwagRange ((0, 0.0, 0.0), combineVar, elemVar,
+          fn (c, _, m2) =>
+            if c < 2 then NONE
+            else SOME (safeSqrt (m2 / Real.fromInt (c - 1))),
+          vals, byD, inWin, start, len, arr)
 
   structure Win =
   struct
@@ -2963,23 +3182,8 @@ struct
                 else
                   let
                     val (start, len) = Vector.sub (partRanges, p)
-                    fun fillRow k =
-                      if k >= len then ()
-                      else
-                        let
-                          val i = start + k
-                          val res =
-                            if windowSize = 0 then
-                              if minPeriods = 0 andalso aggOp = RollSum then SOME 0.0 else NONE
-                            else
-                              let val lo = Int.max (start, i - windowSize + 1)
-                              in computeRollingAgg (aggOp, vals, lo, i, minPeriods) end
-                        in
-                          Array.update (arr, i, res);
-                          fillRow (k + 1)
-                        end
                   in
-                    fillRow 0;
+                    evalRollingPartition (aggOp, vals, start, len, windowSize, minPeriods, arr);
                     fillPart (p + 1)
                   end
               val () = fillPart 0
@@ -3012,32 +3216,8 @@ struct
                 else
                   let
                     val (start, len) = Vector.sub (partRanges, p)
-                    fun fillRow (k, leftPtr) =
-                      if k >= len then ()
-                      else
-                        let
-                          val i = start + k
-                        in
-                          if RelCol.isNullAt (byD, i) then
-                            (Array.update (arr, i, NONE);
-                             fillRow (k + 1, i + 1))
-                          else
-                            let
-                              fun adv j =
-                                if j > i then j
-                                else if not (inWin (j, i)) then adv (j + 1)
-                                else j
-                              val lo = adv leftPtr
-                              val res =
-                                if lo > i then NONE
-                                else computeRollingAgg (aggOp, vals, lo, i, 1)
-                            in
-                              Array.update (arr, i, res);
-                              fillRow (k + 1, lo)
-                            end
-                        end
                   in
-                    fillRow (0, start);
+                    evalRollingRangePartition (aggOp, vals, byD, inWin, start, len, arr);
                     fillPart (p + 1)
                   end
               val () = fillPart 0

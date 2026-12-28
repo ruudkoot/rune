@@ -33,6 +33,9 @@ struct
     f ()
     handle AstroError.Error e => Expect.fail (AstroError.format e)
 
+  fun isAstroErr expectedCode (AstroError.Error {code, ...}) = (code = expectedCode)
+    | isAstroErr _ _ = false
+
   (* ---- Healpix ---- *)
 
   fun testHealpixGeometryAndFits () =
@@ -325,7 +328,53 @@ struct
         andalso AstroMoc.smocContains (qSpace, {lon = AstroConst.deg 120.0, lat = AstroConst.deg 30.0})
         andalso AstroMoc.tmocContains (qTime, tMid)
         andalso AstroMoc.smocContains (AstroMoc.stmocQuerySpace (stI, tMid),
-          {lon = AstroConst.deg 120.0, lat = AstroConst.deg 30.0}))
+          {lon = AstroConst.deg 120.0, lat = AstroConst.deg 30.0}));
+      (* Audit regressions: wide cone effRad > pi, cone lat validation, ASCII maxFileBytes & huge int DoS, extreme TMOC JD *)
+      let
+        val wideCone = AstroMoc.smocFromCone {
+          order = 1,
+          lon = AstroConst.deg 0.0,
+          lat = AstroConst.deg 0.0,
+          radius = AstroConst.deg 150.0
+        }
+        val tightBytesLim : AstroLimits.t = {
+          maxFileBytes = IntInf.fromInt 16,
+          maxHeaderCards = #maxHeaderCards AstroLimits.default,
+          maxHdus = #maxHdus AstroLimits.default,
+          maxAxes = #maxAxes AstroLimits.default,
+          maxElements = #maxElements AstroLimits.default,
+          maxHeapBytes = #maxHeapBytes AstroLimits.default,
+          maxTileBytes = #maxTileBytes AstroLimits.default,
+          maxTableRows = #maxTableRows AstroLimits.default,
+          maxTableCols = #maxTableCols AstroLimits.default,
+          maxSpkSegments = #maxSpkSegments AstroLimits.default,
+          maxMocRanges = #maxMocRanges AstroLimits.default,
+          maxSources = #maxSources AstroLimits.default,
+          maxXmlDepth = #maxXmlDepth AstroLimits.default
+        }
+        val hugeDigits = "29/0-" ^ CharVector.tabulate (100, fn _ => #"9")
+      in
+        check ("wide smocFromCone (effRad > pi) covers far hemisphere without cosine wrap",
+          AstroMoc.smocContains (wideCone, {lon = AstroConst.deg 145.0, lat = AstroConst.deg 0.0})
+          andalso AstroMoc.smocSkyFraction wideCone >= 0.93);
+        Expect.raises ("smocFromCone rejects lat > 90 deg",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroMoc.smocFromCone {
+            order = 2, lon = AstroConst.deg 0.0, lat = AstroConst.deg 95.0, radius = AstroConst.deg 5.0
+          });
+        Expect.raises ("smocFromAscii enforces maxFileBytes",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => AstroMoc.smocFromAscii tightBytesLim "0/0 1 2 3 4 5 6 7 8 9 10 11");
+        Expect.raises ("tmocFromAscii enforces maxFileBytes",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => AstroMoc.tmocFromAscii tightBytesLim "t10/0 1 2 3 4 5 6 7 8 9");
+        Expect.raises ("smocFromAscii rejects 100-digit integer token without bignum DoS",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroMoc.smocFromAscii AstroLimits.default hugeDigits);
+        Expect.raises ("tmocContains rejects extreme JD 1e308 with OutOfRange (never Overflow)",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroMoc.tmocContains (tm1, AstroTime.fromJd (AstroTime.TCB, 1.0e308)))
+      end
     end
 
   fun propMocBooleanRing () =
@@ -439,7 +488,29 @@ struct
       check ("curved & w0wa distances positive and zAtValue recovers z=1.0",
         AstroCosmo.luminosityDistanceMpc curved 1.0 > 0.0
         andalso AstroCosmo.comovingDistanceMpc w0wa 1.0 > 0.0
-        andalso approx (1.0e~7, zBack, 1.0))
+        andalso approx (1.0e~7, zBack, 1.0));
+      (* Audit regressions: stiff w0=0.5, phantom w0=-1.5, and positive-wa CPL models as s -> 0 *)
+      let
+        fun mkDe (nm, tcmb, neff, de) = AstroCosmo.make {
+          name = nm, h0 = 70.0, omegaM0 = 0.3, omegaDe0 = 0.7, omegaB0 = NONE,
+          tCmb0K = tcmb, nEff = neff, mNuEv = [], darkEnergy = de
+        }
+        val stiffRad = mkDe ("stiffRad", 2.7255, 3.046, AstroCosmo.ConstantW 0.5)
+        val stiffNoRad = mkDe ("stiffNoRad", 0.0, 0.0, AstroCosmo.ConstantW 0.5)
+        val phantRad = mkDe ("phantRad", 2.7255, 3.046, AstroCosmo.ConstantW ~1.5)
+        val cplPosWa = mkDe ("cplPosWa", 2.7255, 3.046, AstroCosmo.ChevallierPolarskiLinder {w0 = ~0.8, wa = 1.5})
+        val cplNoRad = mkDe ("cplNoRad", 0.0, 0.0, AstroCosmo.ChevallierPolarskiLinder {w0 = ~0.8, wa = 1.5})
+      in
+        check ("stiff/phantom/CPL ageGyr and high-z comovingDistanceMpc match scipy oracle (no s->0 NaN)",
+          approx (1.0e~4, AstroCosmo.ageGyr stiffRad 0.0, 6.63838318)
+          andalso approx (1.0e~2, AstroCosmo.comovingDistanceMpc stiffRad 20.0, 3671.151707)
+          andalso approx (1.0e~4, AstroCosmo.ageGyr stiffNoRad 0.0, 6.63850163)
+          andalso approx (1.0e~4, AstroCosmo.ageGyr phantRad 0.0, 14.26792365)
+          andalso approx (1.0e~2, AstroCosmo.comovingDistanceMpc phantRad 20.0, 11167.120874)
+          andalso approx (1.0e~4, AstroCosmo.ageGyr cplPosWa 0.0, 10.65750937)
+          andalso approx (1.0e~2, AstroCosmo.comovingDistanceMpc cplPosWa 20.0, 7176.276799)
+          andalso approx (1.0e~4, AstroCosmo.ageGyr cplNoRad 0.0, 10.65842704))
+      end
     end
 
   (* ---- AstroSpec ---- *)
@@ -534,7 +605,35 @@ struct
         andalso approx (1.0e~12, AstroSpec.airmass (AstroSpec.PlaneParallel, alt30), 2.0)
         andalso approx (0.05, AstroSpec.airmass (AstroSpec.Pickering2002, alt30), 2.0)
         andalso approx (0.05, AstroSpec.airmass (AstroSpec.Young1994, alt30), 2.0));
-      check ("CCM89, OD94, F99, Calzetti00 dust laws monotonic UV > V > IR", extOk)
+      check ("CCM89, OD94, F99, Calzetti00 dust laws monotonic UV > V > IR", extOk);
+      (* Audit regressions: Planck Rayleigh-Jeans & tiny-T underflow, NaN state vector validation, deredden overflow *)
+      let
+        val bNuRj = AstroSpec.planckBnu {tempK = 1.0e300, freqHz = 1.0e~100}
+        val bNuRjExpected = (2.0 * AstroConst.kBoltzmann * 1.0e300 * 1.0e~200) / (AstroConst.c * AstroConst.c)
+        val bLamRj = AstroSpec.planckBlambda {tempK = 1.0e300, wavelengthM = 1.0e50}
+        val bLamRjExpected = (2.0 * AstroConst.c * AstroConst.kBoltzmann * 1.0e300) / 1.0e200
+        val bNuTinyT = AstroSpec.planckBnu {tempK = 1.0e~300, freqHz = 1.0e~290}
+        val nanVec = AstroConst.vec3 (0.0 / 0.0, 0.0, 0.0)
+        val zeroVec = AstroConst.vec3 (0.0, 0.0, 0.0)
+      in
+        check ("planckBnu and planckBlambda exact in extreme Rayleigh-Jeans and tiny-T regimes",
+          approxRel (1.0e~12, 0.0, bNuRj, bNuRjExpected)
+          andalso approxRel (1.0e~12, 0.0, bLamRj, bLamRjExpected)
+          andalso Real.isFinite bNuTinyT andalso bNuTinyT >= 0.0);
+        Expect.raises ("barycentricVelCorrFromState rejects NaN state vector",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => AstroSpec.barycentricVelCorrFromState {
+            earthBaryState = {posKm = zeroVec, velKmS = nanVec}
+          } obsCtx eclTarget);
+        Expect.raises ("barycentricTimeCorrFromState rejects NaN sunBaryPosKm",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => AstroSpec.barycentricTimeCorrFromState {
+            earthBaryPosKm = zeroVec, sunBaryPosKm = nanVec
+          } obsCtx eclTarget);
+        Expect.raises ("dereddenFlux huge ebv product overflow raises OutOfRange",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroSpec.dereddenFlux (AstroSpec.Ccm89 {rv = 3.1}, 100.0, 5500.0, 1.0e250))
+      end
     end
 
   val tests =

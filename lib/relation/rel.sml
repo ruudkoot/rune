@@ -368,7 +368,7 @@ struct
               val m = makeMatData {
                 cols = #cols res,
                 fds = #fds res,
-                rejectNaN = #rejectNaN res,
+                rejectNaN = #rejectNaN lr,
                 telemetry = #telemetry res
               }
             in
@@ -773,7 +773,7 @@ struct
           fromMaterialized {
             cols = #cols res,
             fds = #fds res,
-            rejectNaN = #rejectNaN res,
+            rejectNaN = #rejectNaN lr,
             telemetry = #telemetry res
           }
         end
@@ -1028,7 +1028,16 @@ struct
                   end
             end
 
-          val pieces = decompose (u, f)
+          val f0 =
+            let
+              val allFdAttrs =
+                List.foldl (fn ({lhs, rhs}, acc) => FdSet.setUnion (FdSet.setUnion (lhs, rhs), acc))
+                  FdSet.setEmpty (FdSet.toList f)
+            in
+              if FdSet.setSubset (allFdAttrs, u) then f
+              else FdSet.propagateProject {universe = FdSet.setUnion (u, allFdAttrs), keep = u, fds = f}
+            end
+          val pieces = decompose (u, f0)
           val nr = #nrows m
         in
           List.map (fn (leafAttrs, leafFds) =>
@@ -1059,7 +1068,9 @@ struct
           fds = #fds m,
           rejectNaN = flag,
           telemetry = #telemetry m,
-          indexes = ref (!(#indexes m))
+          indexes =
+            if flag andalso not (#rejectNaN m) then ref emptyIndexCache
+            else ref (!(#indexes m))
         }
     | Lazy lr =>
         Lazy {
@@ -1211,7 +1222,11 @@ struct
       val sch = schemaOfLazyOrMat r
       val () = List.app (fn (oldN, _) => ignore (lookupSchemaKind (sch, oldN))) mapping
       val tbl = StringTable.new (List.length mapping * 2 + 4)
-      val () = List.app (fn (oldN, newN) => StringTable.insert (tbl, oldN, newN)) mapping
+      val () =
+        List.app (fn (oldN, newN) =>
+          if StringTable.member (tbl, oldN) then
+            raise SchemaError ("renameCols: duplicate source column '" ^ oldN ^ "' in mapping")
+          else StringTable.insert (tbl, oldN, newN)) mapping
       val seen = StringTable.new (List.length sch * 2 + 4)
       val () =
         List.app (fn (nm, _) =>
@@ -1679,8 +1694,22 @@ struct
   fun groupingSets (sets : RelCol.any_col list list) (aggs : RelExpr.agg list) (r : t) : t =
     makeGroupingSetsPlan (sets, aggs, false, r)
 
+  fun checkUniqueGroupingArg (ctx : string, cols : RelCol.any_col list) : unit =
+    let
+      val seen = StringTable.new (List.length cols * 2 + 4)
+    in
+      List.app (fn c =>
+        let val nm = RelCol.anyName c
+        in
+          if StringTable.member (seen, nm) then
+            raise SchemaError (ctx ^ ": duplicate grouping column '" ^ nm ^ "'")
+          else StringTable.insert (seen, nm, ())
+        end) cols
+    end
+
   fun rollup (cols : RelCol.any_col list) (aggs : RelExpr.agg list) (r : t) : t =
     let
+      val () = checkUniqueGroupingArg ("rollup", cols)
       val k = List.length cols
       val sets = List.tabulate (k + 1, fn i => List.take (cols, k - i))
     in
@@ -1689,6 +1718,7 @@ struct
 
   fun cube (cols : RelCol.any_col list) (aggs : RelExpr.agg list) (r : t) : t =
     let
+      val () = checkUniqueGroupingArg ("cube", cols)
       val k = List.length cols
       val () =
         if k > RelPlanInternal.maxCubeDims then
@@ -1894,7 +1924,7 @@ struct
                         (if hasNulls andalso RelCol.isNullAt (d, r) then ()
                          else
                            let
-                             val h = rowHash (kv, r)
+                             val h = Word.toIntX (RelColInternal.hashAt (d, r))
                              val prev = case IntTable.find (tbl, h) of SOME xs => xs | NONE => []
                            in
                              IntTable.insert (tbl, h, r :: prev)
@@ -2962,7 +2992,7 @@ struct
       orderedFromCols {
         cols = #cols res,
         fds = #fds res,
-        rejectNaN = #rejectNaN res
+        rejectNaN = rejectNaN r
       }
     end
 
@@ -2996,7 +3026,7 @@ struct
     let
       val nr = #nrows ord
     in
-      if start < 0 orelse len < 0 orelse start + len > nr then raise Subscript
+      if start < 0 orelse len < 0 orelse start > nr orelse len > nr - start then raise Subscript
       else
         orderedFromCols {
           cols = List.map (fn c => RelColInternal.slice (c, start, len)) (#cols ord),
@@ -3210,6 +3240,20 @@ struct
       val partData =
         List.map (fn c =>
           Vector.sub (#colVec ord, findColIdxInCtx (#rowCtx ord, RelCol.anyName c))) partBy
+      val winOutNames =
+        FdSet.setFromList (List.map (fn sp => RelCol.anyName (RelExprInternal.winOutCol sp)) specs)
+      val existingNames = FdSet.setFromList (List.map RelCol.dataName (#cols ord))
+      val overwritten = FdSet.setInter (winOutNames, existingNames)
+      val outFds =
+        if attrSetIsEmpty overwritten then #fds ord
+        else
+          FdSet.fromList
+            (List.foldr (fn ({lhs, rhs}, acc) =>
+               if not (attrSetIsEmpty (FdSet.setInter (lhs, overwritten))) then acc
+               else
+                 let val rhs' = FdSet.setDiff (rhs, overwritten)
+                 in if attrSetIsEmpty rhs' then acc else {lhs = lhs, rhs = rhs'} :: acc end)
+               [] (FdSet.toList (#fds ord)))
       fun isPeer (i, j) = i = j
     in
       if nr = 0 orelse List.null partData then
@@ -3220,7 +3264,7 @@ struct
             List.map (fn sp => RelExprInternal.evalWinPartitions sp lookupFn nr partRanges isPeer) specs
           val outCols = mergeWinColumns (#cols ord, winCols)
         in
-          orderedFromCols {cols = outCols, fds = #fds ord, rejectNaN = #rejectNaN ord}
+          orderedFromCols {cols = outCols, fds = outFds, rejectNaN = #rejectNaN ord}
         end
       else
         let
@@ -3266,7 +3310,7 @@ struct
                 List.map (fn sp => RelExprInternal.evalWinPartitions sp lookupFn nr partRanges isPeer) specs
               val outCols = mergeWinColumns (#cols ord, winCols)
             in
-              orderedFromCols {cols = outCols, fds = #fds ord, rejectNaN = #rejectNaN ord}
+              orderedFromCols {cols = outCols, fds = outFds, rejectNaN = #rejectNaN ord}
             end
           else
             let
@@ -3292,7 +3336,7 @@ struct
                 List.map (fn wc => RelColInternal.gather (wc, invPerm)) winColsPerm
               val outCols = mergeWinColumns (#cols ord, winCols)
             in
-              orderedFromCols {cols = outCols, fds = #fds ord, rejectNaN = #rejectNaN ord}
+              orderedFromCols {cols = outCols, fds = outFds, rejectNaN = #rejectNaN ord}
             end
         end
     end
@@ -3403,7 +3447,9 @@ struct
                       let val p = lb lKey
                       in if p < m then p else ~1 end
                   | RelExprInternal.AsofNearest dist =>
-                      let val p1 = lb lKey and p0 = lb lKey - 1
+                      let
+                        val p1 = lb lKey
+                        val p0 = p1 - 1
                       in
                         if p0 < 0 andalso p1 >= m then ~1
                         else if p0 < 0 then p1
@@ -3519,7 +3565,9 @@ struct
                                     RelExprInternal.AsofBackward => ub k - 1
                                   | RelExprInternal.AsofForward => let val p = lb k in if p < rN then p else ~1 end
                                   | RelExprInternal.AsofNearest dist =>
-                                      let val p1 = lb k and p0 = lb k - 1
+                                      let
+                                        val p1 = lb k
+                                        val p0 = p1 - 1
                                       in
                                         if p0 < 0 andalso p1 >= rN then ~1
                                         else if p0 < 0 then p1
@@ -4243,7 +4291,9 @@ struct
                                        let val p = lb (gLo, gHi, lk)
                                        in if p < gHi then p else ~1 end
                                    | RelExprInternal.AsofNearest dist =>
-                                       let val p1 = lb (gLo, gHi, lk) and p0 = lb (gLo, gHi, lk) - 1
+                                       let
+                                         val p1 = lb (gLo, gHi, lk)
+                                         val p0 = p1 - 1
                                        in
                                          if p0 < gLo andalso p1 >= gHi then ~1
                                          else if p0 < gLo then p1
@@ -4489,6 +4539,106 @@ struct
 
       val valKind = RelCol.dataKind valColData
 
+      val () =
+        case agg of
+          PivotSum =>
+            (case valKind of
+               RelCol.KInt => () | RelCol.KInt64 => () | RelCol.KReal => ()
+             | _ => raise RelCol.TypeMismatch ("pivot: PivotSum requires numeric column, got '" ^ RelCol.kindToString valKind ^ "'"))
+        | PivotMean =>
+            (case valKind of
+               RelCol.KInt => () | RelCol.KInt64 => () | RelCol.KReal => ()
+             | _ => raise RelCol.TypeMismatch ("pivot: PivotMean requires numeric column, got '" ^ RelCol.kindToString valKind ^ "'"))
+        | _ => ()
+
+      fun neumaierSum (getR : int -> real option, rows : int list) : real option =
+        let
+          fun go ([], sum, comp, nonFin, hasNonFin, c) =
+                if c = 0 then NONE
+                else if hasNonFin then SOME nonFin
+                else SOME (sum + comp)
+            | go (rowI :: rest, sum, comp, nonFin, hasNonFin, c) =
+                case getR rowI of
+                  NONE => go (rest, sum, comp, nonFin, hasNonFin, c)
+                | SOME x =>
+                    if hasNonFin then
+                      go (rest, sum, comp, nonFin + x, true, c + 1)
+                    else if not (Real.isFinite x) then
+                      go (rest, sum, comp, (sum + comp) + x, true, c + 1)
+                    else
+                      let val t = sum + x
+                      in
+                        if not (Real.isFinite t) then
+                          go (rest, sum, comp, t, true, c + 1)
+                        else
+                          let
+                            val comp' =
+                              if Real.abs sum >= Real.abs x then comp + ((sum - t) + x)
+                              else comp + ((x - t) + sum)
+                          in
+                            go (rest, t, comp', nonFin, false, c + 1)
+                          end
+                      end
+        in
+          go (rows, 0.0, 0.0, 0.0, false, 0)
+        end
+
+      fun robustRealMean (getR : int -> real option, rows : int list) : real option =
+        let
+          fun welfordMean ([], meanV, c) =
+                if c = 0 then NONE else SOME meanV
+            | welfordMean (rowI :: rest, meanV, c) =
+                case getR rowI of
+                  NONE => welfordMean (rest, meanV, c)
+                | SOME x =>
+                    let
+                      val c' = c + 1
+                      val cf = Real.fromInt c'
+                      val delta = x - meanV
+                      val mean' =
+                        if Real.isFinite delta then meanV + delta / cf
+                        else meanV * (Real.fromInt (c' - 1) / cf) + x / cf
+                    in
+                      welfordMean (rest, mean', c')
+                    end
+          fun go ([], sum, comp, c, sawNan, sawPInf, sawNInf, overflowed) =
+                if c = 0 then NONE
+                else if sawNan orelse (sawPInf andalso sawNInf) then SOME (0.0 / 0.0)
+                else if sawPInf then SOME (1.0 / 0.0)
+                else if sawNInf then SOME (~1.0 / 0.0)
+                else if overflowed then welfordMean (rows, 0.0, 0)
+                else SOME ((sum + comp) / Real.fromInt c)
+            | go (rowI :: rest, sum, comp, c, sawNan, sawPInf, sawNInf, overflowed) =
+                case getR rowI of
+                  NONE => go (rest, sum, comp, c, sawNan, sawPInf, sawNInf, overflowed)
+                | SOME x =>
+                    let val c' = c + 1
+                    in
+                      if Real.isNan x then
+                        go (rest, sum, comp, c', true, sawPInf, sawNInf, overflowed)
+                      else if not (Real.isFinite x) then
+                        go (rest, sum, comp, c', sawNan, sawPInf orelse x > 0.0, sawNInf orelse x < 0.0, overflowed)
+                      else if sawNan orelse sawPInf orelse sawNInf orelse overflowed then
+                        go (rest, sum, comp, c', sawNan, sawPInf, sawNInf, overflowed)
+                      else
+                        let val t = sum + x
+                        in
+                          if not (Real.isFinite t) then
+                            go (rest, sum, comp, c', false, false, false, true)
+                          else
+                            let
+                              val comp' =
+                                if Real.abs sum >= Real.abs x then comp + ((sum - t) + x)
+                                else comp + ((x - t) + sum)
+                            in
+                              go (rest, t, comp', c', false, false, false, false)
+                            end
+                        end
+                    end
+        in
+          go (rows, 0.0, 0.0, 0, false, false, false, false)
+        end
+
       fun buildPivotCol (p : int) : RelCol.col_data =
         let
           val outNm = Vector.sub (pivNames, p)
@@ -4545,15 +4695,7 @@ struct
                      val getR = RelColInternal.fastGetOpt rc valColData
                    in
                      RelCol.tabulateOpt (RelCol.real outNm) ng (fn g =>
-                       let
-                         fun go ([], acc, c) = if c = 0 then NONE else SOME acc
-                           | go (rowI :: rest, acc, c) =
-                               case getR rowI of
-                                 NONE => go (rest, acc, c)
-                               | SOME x => go (rest, acc + x, c + 1)
-                       in
-                         go (Array.sub (gBuckets, g), 0.0, 0)
-                       end)
+                       neumaierSum (getR, Array.sub (gBuckets, g)))
                    end
                | _ => raise RelCol.TypeMismatch ("pivot: PivotSum requires numeric column, got '" ^ RelCol.kindToString valKind ^ "'"))
           | PivotMean =>
@@ -4596,15 +4738,7 @@ struct
                      val getR = RelColInternal.fastGetOpt rc valColData
                    in
                      RelCol.tabulateOpt (RelCol.real outNm) ng (fn g =>
-                       let
-                         fun go ([], acc, c) = if c = 0 then NONE else SOME (acc / Real.fromInt c)
-                           | go (rowI :: rest, acc, c) =
-                               case getR rowI of
-                                 NONE => go (rest, acc, c)
-                               | SOME x => go (rest, acc + x, c + 1)
-                       in
-                         go (Array.sub (gBuckets, g), 0.0, 0)
-                       end)
+                       robustRealMean (getR, Array.sub (gBuckets, g)))
                    end
                | _ => raise RelCol.TypeMismatch ("pivot: PivotMean requires numeric column, got '" ^ RelCol.kindToString valKind ^ "'"))
           | PivotMin =>
@@ -4815,27 +4949,69 @@ struct
             if cnt = 0 then (NONE, NONE)
             else
               let
+                val nanVal = 0.0 / 0.0
+                val posInfVal = 1.0 / 0.0
+                val negInfVal = ~1.0 / 0.0
                 fun welford (getRealOpt : int -> real option) =
                   let
-                    fun loop (i, c, meanV, m2) =
+                    fun loop (i, c, meanV, m2, maxAbs, sawNan, sawPInf, sawNInf) =
                       if i >= nr then
                         if c = 0 then (NONE, NONE)
-                        else if c < 2 then (SOME meanV, NONE)
-                        else (SOME meanV, SOME (Math.sqrt (Real.max (0.0, m2 / Real.fromInt (c - 1)))))
+                        else if sawNan orelse (sawPInf andalso sawNInf) then
+                          (SOME nanVal, if c < 2 then NONE else SOME nanVal)
+                        else if sawPInf then
+                          (SOME posInfVal, if c < 2 then NONE else SOME nanVal)
+                        else if sawNInf then
+                          (SOME negInfVal, if c < 2 then NONE else SOME nanVal)
+                        else if c < 2 then
+                          (SOME meanV, NONE)
+                        else if Real.isFinite m2 then
+                          (SOME meanV, SOME (Math.sqrt (if m2 < 0.0 then 0.0 else m2 / Real.fromInt (c - 1))))
+                        else if maxAbs <= 0.0 then
+                          (SOME meanV, SOME 0.0)
+                        else
+                          let
+                            fun sumSq (k, acc) =
+                              if k >= nr then acc
+                              else
+                                case getRealOpt k of
+                                  NONE => sumSq (k + 1, acc)
+                                | SOME x =>
+                                    let val d = (x - meanV) / maxAbs
+                                    in sumSq (k + 1, acc + d * d) end
+                            val scaledSum = sumSq (0, 0.0)
+                          in
+                            (SOME meanV, SOME (maxAbs * Math.sqrt (scaledSum / Real.fromInt (c - 1))))
+                          end
                       else
                         case getRealOpt i of
-                          NONE => loop (i + 1, c, meanV, m2)
+                          NONE => loop (i + 1, c, meanV, m2, maxAbs, sawNan, sawPInf, sawNInf)
                         | SOME x =>
-                            let
-                              val c' = c + 1
-                              val delta = x - meanV
-                              val mean' = meanV + delta / Real.fromInt c'
-                              val delta2 = x - mean'
+                            let val c' = c + 1
                             in
-                              loop (i + 1, c', mean', m2 + delta * delta2)
+                              if Real.isNan x then
+                                loop (i + 1, c', meanV, m2, maxAbs, true, sawPInf, sawNInf)
+                              else if not (Real.isFinite x) then
+                                loop (i + 1, c', meanV, m2, maxAbs, sawNan,
+                                      sawPInf orelse x > 0.0, sawNInf orelse x < 0.0)
+                              else if sawNan orelse sawPInf orelse sawNInf then
+                                loop (i + 1, c', meanV, m2, maxAbs, sawNan, sawPInf, sawNInf)
+                              else
+                                let
+                                  val ax = Real.abs x
+                                  val maxAbs' = if ax > maxAbs then ax else maxAbs
+                                  val cf = Real.fromInt c'
+                                  val delta = x - meanV
+                                  val mean' =
+                                    if Real.isFinite delta then meanV + delta / cf
+                                    else meanV * (Real.fromInt (c' - 1) / cf) + x / cf
+                                  val delta2 = x - mean'
+                                in
+                                  loop (i + 1, c', mean', m2 + delta * delta2, maxAbs', false, false, false)
+                                end
                             end
                   in
-                    loop (0, 0, 0.0, 0.0)
+                    loop (0, 0, 0.0, 0.0, 0.0, false, false, false)
                   end
               in
                 case #repr (RelColInternal.inspect d) of
@@ -4932,10 +5108,12 @@ struct
                     else raise RelCol.TypeMismatch ("concat: column '" ^ nm ^ "' type mismatch")
                   end) cols0
               end) ms
+          val cols0Vec = Vector.fromList cols0
+          val alignedVecs = List.map Vector.fromList alignedPerRel
           val outCols =
             List.tabulate (nc0, fn colIdx =>
-              let val nm = RelCol.dataName (List.nth (cols0, colIdx))
-              in RelColInternal.concat (nm, List.map (fn cs => List.nth (cs, colIdx)) alignedPerRel) end)
+              let val nm = RelCol.dataName (Vector.sub (cols0Vec, colIdx))
+              in RelColInternal.concat (nm, List.map (fn v => Vector.sub (v, colIdx)) alignedVecs) end)
           val rej = List.exists #rejectNaN ms
         in
           fromMaterialized {

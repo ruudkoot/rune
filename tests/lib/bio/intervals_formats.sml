@@ -136,6 +136,18 @@ struct
       val shifted = BioInterval.shift {sizes = sizes, delta = i64 "10"}
         [mkReg ("chr2", "45", "50", BioCoord.Plus)]
       val tiled = BioInterval.tile {windowSize = i64 "100", stepSize = i64 "50"} [("chr1", i64 "150")]
+      val jaccStrandA = [
+        mkReg ("chr1", "10", "20", BioCoord.Minus),
+        mkReg ("chr1", "30", "40", BioCoord.Plus)
+      ]
+      val jaccStrandB = [
+        mkReg ("chr1", "30", "40", BioCoord.Plus)
+      ]
+      val jaccStrand = BioInterval.jaccard {strandAware = true} (jaccStrandA, jaccStrandB)
+      val ptQuery = {region = mkReg ("chr1", "25", "25", BioCoord.Unstranded), data = "pt"}
+      val ptClosest = BioInterval.closest {strandAware = false, ignoreOverlaps = true} ([ptQuery], entries)
+      val ptGap = {region = mkReg ("chr1", "60", "60", BioCoord.Unstranded), data = "gap"}
+      val ptGapClosest = BioInterval.closest {strandAware = false, ignoreOverlaps = true} ([ptGap], entries)
     in
       check ("BioInterval index metadata & NCList query vs brute force",
              BioInterval.size BioInterval.empty = 0
@@ -160,6 +172,11 @@ struct
              andalso #intersectionBases jacc = IntInf.fromInt 20
              andalso #unionBases jacc = IntInf.fromInt 50
              andalso approx (#jaccard jacc, 0.4)
+             andalso #intersectionBases jaccStrand = IntInf.fromInt 10
+             andalso #unionBases jaccStrand = IntInf.fromInt 20
+             andalso approx (#jaccard jaccStrand, 0.5)
+             andalso List.length ptClosest >= 1
+             andalso (case ptGapClosest of [h] => #data (#target h) = "b" andalso #distance h = i64 "10" | _ => false)
              andalso List.length flanked = 4
              andalso BioCoord.regionSpan (hd slopped) = BioCoord.fromZeroHalfOpen {start = i64 "0", stop = i64 "200"}
              andalso List.length tiled >= 2);

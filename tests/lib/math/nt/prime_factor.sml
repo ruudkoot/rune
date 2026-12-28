@@ -781,6 +781,50 @@ struct
       expectMathError ("divRem-0", MathError.DivByZero, fn () => FactorInt.divRem (z 5, z 0))
     end
 
+  (* ---- 7. Audit regression tests ---- *)
+  fun testAuditRegressions () =
+    let
+      fun checkExt (label : string, a : IntInf.int, b : IntInf.int) : unit =
+        let
+          val {g, u, v} = FactorInt.gcdExt (a, b)
+          val g0 = FactorInt.gcd (a, b)
+          val lhs = IntInf.+ (IntInf.* (u, a), IntInf.* (v, b))
+        in
+          Expect.eq IntInf.toString (label ^ "-g", g0, fn () => g);
+          Expect.that (label ^ "-nonneg", IntInf.>= (g, z 0));
+          Expect.eq IntInf.toString (label ^ "-bezout", g, fn () => lhs)
+        end
+
+      (* Lehmer gcdExt when bitLength r1 >> bitLength r0 (previously overflowed IntLarge) *)
+      val smallBig = IntInf.+ (zpow2 260, z 3)
+      val hugeBig = IntInf.+ (zpow2 400, z 7)
+      val () = checkExt ("gcdExt-asymmetric-260-400", smallBig, hugeBig)
+      val () = checkExt ("gcdExt-asymmetric-neg", IntInf.~ smallBig, hugeBig)
+
+      (* primePi and firstPrimes budget guards *)
+      val () = expectMathError ("primePi-budget-1e15", MathError.Budget,
+        fn () => Prime.primePi (zs "1000000000000000"))
+      val () = expectMathError ("firstPrimes-budget-60M", MathError.Budget,
+        fn () => Prime.firstPrimes 60000000)
+
+      (* primesInRange large-hi odd-only fallback *)
+      val p12 = Prime.primesInRange (zs "1000000000001", zs "1000000000100")
+      val p12Exp =
+        Vector.fromList [zs "1000000000039", zs "1000000000061", zs "1000000000063", zs "1000000000091"]
+      val () = Expect.that ("primesInRange-1e12-fallback", p12 = p12Exp)
+
+      (* nthPrime beyond smallPrimeBound with hoisted wheelTbl *)
+      val () = Expect.eq IntInf.toString ("nthPrime-5000", z 48611, fn () => Prime.nthPrime 5000)
+      val () = Expect.eq IntInf.toString ("nthPrime-10000", z 104729, fn () => Prime.nthPrime 10000)
+
+      (* isRegularPrime single-inversion regression *)
+      val () = Expect.eq Bool.toString ("isRegularPrime-149", false, fn () => Prime.isRegularPrime (z 149))
+      val () = Expect.eq Bool.toString ("isRegularPrime-157", false, fn () => Prime.isRegularPrime (z 157))
+      val () = Expect.eq Bool.toString ("isRegularPrime-163", true, fn () => Prime.isRegularPrime (z 163))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/nt/prime_factor"
       [Test.it "prime-testing" testPrimeTesting,
@@ -789,7 +833,8 @@ struct
        Test.it "prime-enum-count" testPrimeEnumAndCount,
        Test.it "factor-int-rational" testFactoring,
        Test.it "divisors" testDivisors,
-       Test.it "gcd-halfgcd-divrem" testGcdAndDivRem]
+       Test.it "gcd-halfgcd-divrem" testGcdAndDivRem,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure PrimeFactorTestMain =

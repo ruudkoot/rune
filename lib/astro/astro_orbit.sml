@@ -265,12 +265,11 @@ struct
       else
         let
           (* Reduce M to [-pi, pi] while tracking 2*pi*k offset *)
-          val k = Real.realRound (m / twoPi)
-          val mRed = m - k * twoPi
+          val mRem = Real.rem (m, twoPi)
           val mRed' =
-            if mRed > pi then mRed - twoPi
-            else if mRed < ~pi then mRed + twoPi
-            else mRed
+            if mRem > pi then mRem - twoPi
+            else if mRem < ~pi then mRem + twoPi
+            else mRem
           val kShift = m - mRed'
           (* Bracket [lo, hi] in [-pi, pi]: f(E) = E - e*sin(E) - mRed' is strictly increasing *)
           val lo0 = Real.max (~pi, mRed' - e - 1.0e~12)
@@ -662,36 +661,20 @@ struct
           val sqrtMu = Math.sqrt mu
           val vr0OverSqrtMu = rDotV0 / sqrtMu
           val alpha = 2.0 / r0 - v0Sq / mu
-          val target = sqrtMu * dt
+          val dtEff =
+            if alpha > 1.0e~12 then
+              let
+                val period = twoPi / (sqrtMu * alpha * Math.sqrt alpha)
+              in
+                if Real.isFinite period andalso period > 0.0 andalso Real.abs dt >= period then
+                  Real.rem (dt, period)
+                else dt
+              end
+            else dt
+          val target = sqrtMu * dtEff
 
-          fun evalChi chi =
-            let
-              val chi2 = chi * chi
-              val psi = alpha * chi2
-              val (c2, c3) = stumpffC2C3 psi
-              val f = vr0OverSqrtMu * chi2 * c2 + (1.0 - alpha * r0) * chi2 * chi * c3 + r0 * chi - target
-              val r = chi2 * c2 + vr0OverSqrtMu * chi * (1.0 - psi * c3) + r0 * (1.0 - psi * c2)
-              val fp = r
-              val fpp = (1.0 - alpha * r0) * chi * (1.0 - psi * c2) + vr0OverSqrtMu * (1.0 - psi * c2 - psi * c3 + psi * (1.0 - psi * c3))
-              (* Exact dr/dchi = (1 - alpha*r0)*chi*c2_something? Better: r' = vr0OverSqrtMu*(1 - psi*c2) + (1 - alpha*r0)*chi*(1 - psi*c3)... *)
-              val _ = fpp
-            in
-              (f, fp, c2, c3, psi, r)
-            end
-
-          (* Note exact dr/dchi = vr0OverSqrtMu*(1 - psi*c2) + (1 - alpha*r0)*chi*(1 - psi*c3)? Wait:
-             From f'(chi) = r(chi) and f''(chi) = dr/dchi:
-             Using d/dchi(chi^2 c2) = chi (1 - psi c3), d/dchi(chi^3 c3) = chi^2 c2,
-             d/dchi(r0 (1 - psi c2) + vr0*chi*(1 - psi c3) + chi^2 c2)
-             Wait: 1 - psi c2 = c0, 1 - psi c3 = c1!
-             dc0/dchi = -alpha * chi * c1, dc1/dchi = -alpha * chi * c2!
-             Actually dc1/dchi = c0? No: chi * c1 = chi - alpha*chi^3*c3 => d/dchi(chi*c1) = 1 - alpha*chi^2*c2 = c0!
-             And d/dchi(chi^2*c2) = chi*c1!
-             And d/dchi(c0) = -alpha*chi*c1!
-             Therefore dr/dchi = vr0OverSqrtMu * c0 + (1 - alpha * r0) * chi * c1!
-             Let's double check:
-             r(chi) = r0*c0 + vr0OverSqrtMu*(chi*c1) + (chi^2*c2).
-             dr/dchi = r0*(-alpha*chi*c1) + vr0OverSqrtMu*c0 + chi*c1 = vr0OverSqrtMu*c0 + (1 - alpha*r0)*chi*c1! *)
+          (* Exact dr/dchi = vr0OverSqrtMu*c0 + (1 - alpha*r0)*chi*c1 where
+             c0 = 1 - psi*c2 and c1 = 1 - psi*c3. *)
           fun evalAll chi =
             let
               val chi2 = chi * chi
@@ -711,10 +694,10 @@ struct
               target * alpha
             else if alpha < ~1.0e~6 then
               let
-                val sgn = if dt >= 0.0 then 1.0 else ~1.0
+                val sgn = if dtEff >= 0.0 then 1.0 else ~1.0
                 val aNeg = 1.0 / alpha
                 val denom = rDotV0 + sgn * Math.sqrt (~mu * aNeg) * (1.0 - r0 * alpha)
-                val arg = (~2.0 * mu * alpha * dt) / denom
+                val arg = (~2.0 * mu * alpha * dtEff) / denom
               in
                 if arg > 1.0 then sgn * Math.sqrt (~aNeg) * Math.ln arg
                 else sgn * Math.sqrt (~aNeg) * asinh (Real.abs target * Math.sqrt (~alpha) / r0)
@@ -722,7 +705,7 @@ struct
             else
               (* Near-parabolic Barker approximation *)
               let
-                val sgn = if dt >= 0.0 then 1.0 else ~1.0
+                val sgn = if dtEff >= 0.0 then 1.0 else ~1.0
               in
                 sgn * Math.pow (6.0 * Real.abs target, 1.0 / 3.0)
               end
@@ -820,7 +803,7 @@ struct
 
           val chi2 = chi * chi
           val fLag = 1.0 - (chi2 / r0) * c2
-          val gLag = dt - (chi2 * chi / sqrtMu) * c3
+          val gLag = dtEff - (chi2 * chi / sqrtMu) * c3
           val rVec = AstroConst.vecAdd (AstroConst.vecScale (fLag, r0Vec), AstroConst.vecScale (gLag, v0Vec))
           val rMag = AstroConst.vecNorm rVec
           val _ = if rMag <= 0.0 then singularErr (ctx, "impact / zero radius after propagation") else ()
@@ -1028,10 +1011,14 @@ struct
             fun expandLo (x, k) =
               if x2tof (x, 0) >= tTarget orelse k <= 0 then x
               else expandLo (~1.0 + 0.1 * (x + 1.0), k - 1)
-            val loBound = expandLo (~0.99, 60)
+            val loBound = Real.max (lo, expandLo (~0.99, 60))
+            val _ =
+              if x2tof (loBound, 0) < tTarget then
+                convErr (ctx, "failed to bracket Lambert zero-rev transfer")
+              else ()
             val guess = ~(tTarget - t00) / (tTarget - t00 + 4.0)
           in
-            solveMonotone (0, Real.max (lo, loBound), 0.0, guess, false)
+            solveMonotone (0, loBound, 0.0, guess, false)
           end
         else if tTarget <= t1 then
           let
@@ -1039,6 +1026,10 @@ struct
               if x2tof (x, 0) <= tTarget orelse k <= 0 then x
               else expandHi (1.0 + 2.0 * (x - 1.0), k - 1)
             val hiBound = expandHi (2.0, 80)
+            val _ =
+              if x2tof (hiBound, 0) > tTarget then
+                convErr (ctx, "failed to bracket Lambert hyperbolic transfer")
+              else ()
             val guess =
               if tTarget > 0.0 then 1.0 + 0.5 * (t1 / tTarget - 1.0)
               else 2.0
@@ -1056,8 +1047,14 @@ struct
           end
 
       (* Multi-rev solutions for M = 1 .. Mmax *)
-      val nMaxByTime = Real.floor (tTarget / pi)
-      val mMax = Int.min (maxRevs, nMaxByTime)
+      val mMax =
+        if maxRevs <= 0 then 0
+        else
+          let val q = tTarget / pi in
+            if not (Real.isFinite q) orelse q >= Real.fromInt maxRevs then maxRevs
+            else if q < 0.0 then 0
+            else Real.floor q
+          end
 
       fun findTMin nRev =
         (* Find x in (-1, 1) where dT/dx = 0 using bracketed Halley + bisection *)
@@ -1163,16 +1160,62 @@ struct
         end
     end
 
+  fun parseStrictRealOpt (s : string) : real option =
+    let
+      val n = size s
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (s, i)) then scanDigs (i + 1) else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val i0 =
+            let val c0 = String.sub (s, 0) in
+              if c0 = #"+" orelse c0 = #"-" orelse c0 = #"~" then 1 else 0
+            end
+          val i1 = scanDigs i0
+          val hasInt = i1 > i0
+          val (i2, hasDot, hasFrac) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = scanDigs (i1 + 1) in (j, true, j > i1 + 1) end
+            else (i1, false, false)
+          val i3 =
+            if i2 < n andalso (let val c = String.sub (s, i2) in c = #"e" orelse c = #"E" orelse c = #"d" orelse c = #"D" end) then
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (let val c = String.sub (s, e0) in c = #"+" orelse c = #"-" orelse c = #"~" end)
+                  then e0 + 1 else e0
+                val e2 = scanDigs e1
+              in
+                if e2 > e1 then e2 else ~1
+              end
+            else i2
+        in
+          if not (hasInt orelse hasFrac) orelse i3 <> n then NONE
+          else
+            let
+              val sFixedDot =
+                if hasDot andalso not hasFrac then
+                  String.substring (s, 0, i1 + 1) ^ "0" ^ String.extract (s, i1 + 1, NONE)
+                else s
+              val norm = String.map (fn #"-" => #"~" | #"d" => #"e" | #"D" => #"e" | c => c) sFixedDot
+            in
+              case Real.fromString norm of
+                SOME r => if Real.isFinite r then SOME r else NONE
+              | NONE => NONE
+            end
+        end
+    end
+
   fun parseRealStrict (ctx, fieldName, text) =
     let
       val s = trimStr text
     in
       if s = "" then formatErr (ctx, "missing numeric field " ^ fieldName)
       else
-        case Real.fromString s of
-          SOME r =>
-            if Real.isFinite r then r
-            else formatErr (ctx, "non-finite field " ^ fieldName)
+        case parseStrictRealOpt s of
+          SOME r => r
         | NONE => formatErr (ctx, "invalid float in field " ^ fieldName ^ ": " ^ s)
     end
 
@@ -1182,22 +1225,35 @@ struct
     in
       if s = "" then NONE
       else
-        case Real.fromString s of
-          SOME r =>
-            if Real.isFinite r then SOME r
-            else formatErr (ctx, "non-finite field " ^ fieldName)
+        case parseStrictRealOpt s of
+          SOME r => SOME r
         | NONE => formatErr (ctx, "invalid float in field " ^ fieldName ^ ": " ^ s)
     end
 
   fun parseIntStrict (ctx, fieldName, text) =
     let
       val s = trimStr text
+      val n = size s
+      fun isDig c = c >= #"0" andalso c <= #"9"
     in
-      if s = "" then formatErr (ctx, "missing integer field " ^ fieldName)
+      if n = 0 then formatErr (ctx, "missing integer field " ^ fieldName)
       else
-        case Int.fromString s of
-          SOME i => i
-        | NONE => formatErr (ctx, "invalid integer in field " ^ fieldName ^ ": " ^ s)
+        let
+          val i0 =
+            let val c0 = String.sub (s, 0) in
+              if c0 = #"+" orelse c0 = #"-" orelse c0 = #"~" then 1 else 0
+            end
+          fun allDigs i = if i >= n then true else isDig (String.sub (s, i)) andalso allDigs (i + 1)
+        in
+          if i0 >= n orelse not (allDigs i0) then
+            formatErr (ctx, "invalid integer in field " ^ fieldName ^ ": " ^ s)
+          else
+            let val norm = String.map (fn #"-" => #"~" | c => c) s in
+              case (Int.fromString norm handle Overflow => NONE) of
+                SOME i => i
+              | NONE => formatErr (ctx, "integer overflow in field " ^ fieldName ^ ": " ^ s)
+            end
+        end
     end
 
   (* ---- Minor Planet Center (MPC) Parsers ---- *)
@@ -1302,6 +1358,10 @@ struct
       val year = parseIntStrict (ctx, "perihelionYear", sliceField (line, 14, 4))
       val month = parseIntStrict (ctx, "perihelionMonth", sliceField (line, 19, 2))
       val dayReal = parseRealStrict (ctx, "perihelionDay", sliceField (line, 22, 7))
+      val _ =
+        if dayReal < 1.0 orelse dayReal >= 32.0 then
+          formatErr (ctx, "invalid MPC comet perihelion day")
+        else ()
       val dayInt = Real.floor dayReal
       val fracDay = dayReal - Real.fromInt dayInt
       val _ =
@@ -1588,27 +1648,34 @@ struct
         let
           val signChar = if v < 0.0 then #"-" else #" "
           val av = Real.abs v
-          (* Represent av as 0.mmmmm * 10^exp where 0.1 <= 0.mmmmm < 1.0 *)
-          val log10v = Math.ln av / Math.ln 10.0
-          val e0 = Real.floor log10v + 1
-          val scaled0 = av / Math.pow (10.0, Real.fromInt e0)
-          val m0 = Real.round (scaled0 * 100000.0)
-          val (m, e) =
-            if m0 >= 100000 then (m0 div 10, e0 + 1)
-            else if m0 < 10000 andalso m0 > 0 then (m0 * 10, e0 - 1)
-            else (m0, e0)
         in
-          if m = 0 then " 00000-0"
-          else if e < ~9 orelse e > 9 then
-            if e < ~9 then " 00000-0"
-            else outOfRange (ctx, fieldName ^ " exponent out of TLE range [-9, 9]")
+          if av < 1.0e~15 then " 00000-0"
+          else if av >= 1.0e10 then
+            outOfRange (ctx, fieldName ^ " exponent out of TLE range [-9, 9]")
           else
             let
-              val mStr = padLeft (5, #"0", Int.toString m)
-              val eSgn = if e < 0 then #"-" else #"+"
-              val eDig = Int.toString (Int.abs e)
+              (* Represent av as 0.mmmmm * 10^exp where 0.1 <= 0.mmmmm < 1.0 *)
+              val log10v = Math.ln av / Math.ln 10.0
+              val e0 = Real.floor log10v + 1
+              val scaled0 = av / Math.pow (10.0, Real.fromInt e0)
+              val m0 = Real.round (scaled0 * 100000.0)
+              val (m, e) =
+                if m0 >= 100000 then (m0 div 10, e0 + 1)
+                else if m0 < 10000 andalso m0 > 0 then (m0 * 10, e0 - 1)
+                else (m0, e0)
             in
-              String.str signChar ^ mStr ^ String.str eSgn ^ eDig
+              if m = 0 then " 00000-0"
+              else if e < ~9 orelse e > 9 then
+                if e < ~9 then " 00000-0"
+                else outOfRange (ctx, fieldName ^ " exponent out of TLE range [-9, 9]")
+              else
+                let
+                  val mStr = padLeft (5, #"0", Int.toString m)
+                  val eSgn = if e < 0 then #"-" else #"+"
+                  val eDig = Int.toString (Int.abs e)
+                in
+                  String.str signChar ^ mStr ^ String.str eSgn ^ eDig
+                end
             end
         end
     end
@@ -1617,7 +1684,12 @@ struct
     let
       val _ = ensureFinite ("AstroOrbit.formatTle", "meanMotionDot", v)
       val neg = v < 0.0
-      val ticks = Real.round (Real.abs v * 1.0e8)
+      val av = Real.abs v
+      val _ =
+        if av >= 1.0 then
+          outOfRange ("AstroOrbit.formatTle", "meanMotionDot magnitude >= 1.0")
+        else ()
+      val ticks = Real.round (av * 1.0e8)
     in
       if ticks = 0 then " .00000000"
       else if ticks >= 100000000 then
@@ -1647,6 +1719,10 @@ struct
       val idStr = formatNoradId (ctx, #noradId gp)
       val utcEpoch = AstroTime.convert AstroTime.defaultContext AstroTime.UTC (#epoch gp)
       val (m1, m2) = AstroTime.toMjd2 utcEpoch
+      val _ =
+        if m1 < 35000.0 orelse m1 > 73000.0 then
+          outOfRange (ctx, "TLE epoch outside valid [1957, 2056] range")
+        else ()
       val (mjdDay0, fd0) =
         if m2 < 0.0 then (Real.round m1 - 1, 1.0 + m2)
         else (Real.round m1, m2)
@@ -1654,11 +1730,14 @@ struct
         if fd0 >= 1.0 then (mjdDay0 + 1, fd0 - 1.0)
         else if fd0 < 0.0 then (mjdDay0 - 1, fd0 + 1.0)
         else (mjdDay0, fd0)
-      val baseDate = CivilDate.fromMjd mjdDay
+      val baseDate =
+        CivilDate.fromMjd mjdDay
+        handle CivilDate.CalendarError msg => outOfRange (ctx, msg)
       val fracTicks0 = Real.round (fd * 1.0e8)
       val (dateFinal, fracTicks) =
         if fracTicks0 >= 100000000 then
-          (CivilDate.addDays (baseDate, 1), fracTicks0 - 100000000)
+          (CivilDate.addDays (baseDate, 1) handle CivilDate.CalendarError msg => outOfRange (ctx, msg),
+           fracTicks0 - 100000000)
         else if fracTicks0 < 0 then
           (baseDate, 0)
         else
@@ -1687,7 +1766,12 @@ struct
 
       val incStr = formatFixedWidth (ctx, 8, 4, #inclinationDeg gp)
       val raanStr = formatFixedWidth (ctx, 8, 4, #raanDeg gp)
-      val eccTicks = Real.round (#eccentricity gp * 1.0e7)
+      val eccVal = ensureFinite (ctx, "eccentricity", #eccentricity gp)
+      val _ =
+        if eccVal < 0.0 orelse eccVal >= 1.0 then
+          outOfRange (ctx, "TLE eccentricity out of [0, 1)")
+        else ()
+      val eccTicks = Real.round (eccVal * 1.0e7)
       val _ =
         if eccTicks < 0 orelse eccTicks >= 10000000 then
           outOfRange (ctx, "TLE eccentricity out of [0, 1)")
@@ -2251,7 +2335,8 @@ struct
                 (xndot2, xldot2, xnddt2 * xldot2)
               end
 
-          fun integrate (atime, xli, xni) =
+          val maxDspaceSteps = 500000
+          fun integrate (stepsLeft, atime, xli, xni) =
             let
               val (xndot, xldot, xnddt) = evalDeriv (xli, xni, atime)
               val iretn =
@@ -2260,10 +2345,16 @@ struct
             in
               if iretn then
                 let
+                  val atime' = atime + delt
+                  val _ =
+                    if stepsLeft <= 0 orelse Real.== (atime', atime) then
+                      outOfRange ("AstroOrbit.propagateSgp4Minutes",
+                        "deep-space resonance integration time span out of range")
+                    else ()
                   val xli' = xli + xldot * delt + xndot * step2
                   val xni' = xni + xndot * delt + xnddt * step2
                 in
-                  integrate (atime + delt, xli', xni')
+                  integrate (stepsLeft - 1, atime', xli', xni')
                 end
               else
                 let
@@ -2281,7 +2372,7 @@ struct
                 end
             end
         in
-          integrate (0.0, #xli sat, #xni sat)
+          integrate (maxDspaceSteps, 0.0, #xli sat, #xni sat)
         end
     end
 
@@ -2575,13 +2666,13 @@ struct
 
       val am = Math.pow (#xke sat / nm1, x2o3) * tempa * tempa
       val _ =
-        if am < 0.95 then
+        if not (Real.isFinite am) orelse am < 0.95 then
           outOfRange (ctx, "satellite semi-major axis < 0.95 Earth radii (decayed)")
         else ()
       val nm2 = #xke sat / Math.pow (am, 1.5)
       val em2 = em1 - tempe
       val _ =
-        if em2 >= 1.0 orelse em2 < ~0.001 then
+        if not (Real.isFinite em2) orelse em2 >= 1.0 orelse em2 < ~0.001 then
           outOfRange (ctx, "satellite eccentricity out of range (" ^ Real.toString em2 ^ ")")
         else ()
       val em3 = if em2 < 1.0e~6 then 1.0e~6 else em2
@@ -2599,7 +2690,7 @@ struct
               dpper (sat, t, xinc1, em3, nodem2, argpm3, mm4)
           in
             if xinc' < 0.0 then
-              (~xinc', ep', nodem' + pi, argpm' - pi, mm' + pi)
+              (~xinc', ep', nodem' + pi, argpm' - pi, mm')
             else
               (xinc', ep', nodem', argpm', mm')
           end
@@ -2607,7 +2698,7 @@ struct
           (xinc1, em3, nodem2, argpm3, mm4)
 
       val _ =
-        if ep < 0.0 orelse ep >= 1.0 then
+        if not (Real.isFinite ep) orelse ep < 0.0 orelse ep >= 1.0 then
           outOfRange (ctx, "satellite perturbed eccentricity out of range")
         else ()
 
@@ -2625,6 +2716,13 @@ struct
       val aynl = ep * Math.sin argpm + temp * aycof
       val xl = mm + argpm + nodem + temp * xlcof * axnl
 
+      val el2 = axnl * axnl + aynl * aynl
+      val pl = am * (1.0 - el2)
+      val _ =
+        if not (Real.isFinite el2) orelse el2 >= 1.0 orelse not (Real.isFinite pl) orelse pl <= 0.0 then
+          outOfRange (ctx, "satellite semi-latus rectum <= 0 (decayed)")
+        else ()
+
       (* Solve Kepler's equation u = xl - nodem = E + aynl*cos(E) - axnl*sin(E) *)
       val u = wrap0To2Pi (xl - nodem)
       fun keplerLoop (k, eo1, sineo1, coseo1) =
@@ -2632,6 +2730,10 @@ struct
           val s = Math.sin eo1
           val c = Math.cos eo1
           val tem5 = 1.0 - c * axnl - s * aynl
+          val _ =
+            if not (Real.isFinite tem5) orelse Real.abs tem5 <= 1.0e~15 then
+              outOfRange (ctx, "singular SGP4 Kepler derivative (decayed)")
+            else ()
           val tem5' = (u - aynl * c + axnl * s - eo1) / tem5
           val step = if Real.abs tem5' >= 0.95 then (if tem5' > 0.0 then 0.95 else ~0.95) else tem5'
           val eoNext = eo1 + step
@@ -2645,12 +2747,6 @@ struct
       (* Short-period preliminary quantities *)
       val ecose = axnl * coseo1 + aynl * sineo1
       val esine = axnl * sineo1 - aynl * coseo1
-      val el2 = axnl * axnl + aynl * aynl
-      val pl = am * (1.0 - el2)
-      val _ =
-        if pl < 0.0 then
-          outOfRange (ctx, "satellite semi-latus rectum < 0 (decayed)")
-        else ()
 
       val rl = am * (1.0 - ecose)
       val rdotl = Math.sqrt am * esine / rl
@@ -2700,7 +2796,7 @@ struct
           end
 
       val _ =
-        if mrt < 1.0 then
+        if not (Real.isFinite mrt) orelse mrt < 1.0 then
           outOfRange (ctx, "satellite decayed (r < 1.0 Earth radii)")
         else ()
 
@@ -2771,6 +2867,8 @@ struct
       val totalSec = AstroTime.diffSeconds timeCtx (stop, start)
       val _ =
         if totalSec < 0.0 then invalidArg (ctx, "stop must be >= start")
+        else if totalSec > 0.0 andalso totalSec / stepSec > 2.0e6 then
+          outOfRange (ctx, "pass prediction requires too many time steps")
         else ()
 
       val obsItrsKm = AstroConst.vecScale (0.001, AstroFrame.geodeticToItrs loc)
@@ -2873,6 +2971,10 @@ struct
       fun scan (tCur, prevT, prevEl, activeAosOpt, acc) =
         let
           val tNext = Real.min (totalSec, tCur + stepSec)
+          val _ =
+            if tNext <= tCur then
+              outOfRange (ctx, "stepSec too small to advance pass prediction time")
+            else ()
           val (elNext, _) = evalAt tNext
           val (active1, acc1) =
             case activeAosOpt of

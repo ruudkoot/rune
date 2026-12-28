@@ -415,13 +415,104 @@ struct
           andalso vecToList (Rel.getCol cDistCnt nullCntAgg) = [1])
       end)
 
+  fun testSecurityAndPushdownRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        val (empMem, _) = seedDb db
+        val empDb = RelSqlite.scanTable (db, "emp", empCols)
+
+        fun isSchemaError (Rel.SchemaError _) = true | isSchemaError _ = false
+        fun isExecError (Rel.ExecError _) = true | isExecError _ = false
+
+        (* 1. Reject empty & NUL-byte SQL identifiers *)
+        val () = Expect.raises ("reject empty tableName in scanTable", isSchemaError,
+          fn () => RelSqlite.scanTable (db, "", empCols))
+        val () = Expect.raises ("reject NUL byte tableName in scanTable", isSchemaError,
+          fn () => RelSqlite.scanTable (db, "emp\000; DROP TABLE emp", empCols))
+        val () = Expect.raises ("reject NUL byte tableName in toTable", isSchemaError,
+          fn () => RelSqlite.toTable (db, "bad\000name", empMem))
+        val () = Expect.raises ("reject NUL byte colName in fromTable", isSchemaError,
+          fn () => RelSqlite.fromTable (db, "emp", [RelCol.any (RelCol.int "id\000x")]))
+
+        (* 2. Quoted identifiers with embedded double quotes and spaces *)
+        val cWeirdCol = RelCol.string "col \"one\""
+        val rWeird = Rel.fromColumns [
+          RelCol.fromList cId [1, 2],
+          RelCol.fromList cWeirdCol ["a'b; DROP TABLE emp; --", "normal"]
+        ]
+        val weirdTbl = "weird \"table\" name"
+        val () = RelSqlite.toTable (db, weirdTbl, rWeird)
+        val weirdScan = RelSqlite.scanTable (db, weirdTbl, [RelCol.any cId, RelCol.any cWeirdCol])
+        val injProbe =
+          weirdScan
+          |> Rel.select (RelExpr.eq (RelExpr.col cWeirdCol, RelExpr.litStr "a'b; DROP TABLE emp; --"))
+          |> Rel.materialize
+        val injNoMatch =
+          empDb
+          |> Rel.select (RelExpr.eq (RelExpr.col cName, RelExpr.litStr "alice' OR '1'='1"))
+          |> Rel.materialize
+        val containsQuote =
+          weirdScan
+          |> Rel.select (RelExpr.strContains (RelExpr.col cWeirdCol, "'"))
+          |> Rel.materialize
+        val inQuotes =
+          weirdScan
+          |> Rel.select (RelExpr.isIn (RelExpr.col cWeirdCol, ["a'b; DROP TABLE emp; --", "x'y"]))
+          |> Rel.materialize
+
+        (* 3. Non-finite float literal (+inf / -inf) must not emit invalid SQL `Inf` column *)
+        val posInf = 1.0 / 0.0
+        val negInf = ~1.0 / 0.0
+        val infDb = empDb |> Rel.select (RelExpr.lt (RelExpr.col cAmt, RelExpr.litReal posInf)) |> Rel.materialize
+        val negInfDb = empDb |> Rel.select (RelExpr.gt (RelExpr.col cAmt, RelExpr.litReal negInf)) |> Rel.materialize
+
+        (* 4. Negative divInt / modInt must preserve SML floor semantics (~7 div 2 = ~4, ~7 mod 2 = 1) *)
+        val () = Sqlite.exec (db, "CREATE TABLE negs (id INTEGER, x INTEGER); INSERT INTO negs VALUES (1, -7), (2, -6), (3, 7);")
+        val cX = RelCol.int "x"
+        val negCols = [RelCol.any cId, RelCol.any cX]
+        val negDb = RelSqlite.scanTable (db, "negs", negCols)
+        val negMem = RelSqlite.fromTable (db, "negs", negCols)
+        val divPred = RelExpr.eq (RelExpr.divInt (RelExpr.col cX, RelExpr.litInt 2), RelExpr.litInt ~4)
+        val modPred = RelExpr.eq (RelExpr.modInt (RelExpr.col cX, RelExpr.litInt 2), RelExpr.litInt 1)
+        val divResDb = negDb |> Rel.select divPred |> Rel.materialize
+        val divResMem = negMem |> Rel.select divPred |> Rel.materialize
+        val modResDb = negDb |> Rel.select modPred |> Rel.materialize
+        val modResMem = negMem |> Rel.select modPred |> Rel.materialize
+
+        (* 5. Invalid date string >= 10 chars raises Rel.ExecError cleanly *)
+        val () = Sqlite.exec (db, "CREATE TABLE bad_dates (dt TEXT); INSERT INTO bad_dates VALUES ('not-a-valid-date-at-all');")
+        val cDt = RelCol.date "dt"
+      in
+        check ("parameterized filter matches quote/injection payload without interpolating it",
+          Rel.nrows injProbe = 1
+          andalso vecToList (Rel.getCol cId injProbe) = [1]
+          andalso #pushedFilter (Rel.lastTelemetry injProbe)
+          andalso not (String.isSubstring "DROP TABLE" (RelSqlite.lastSql injProbe))
+          andalso Rel.nrows injNoMatch = 0
+          andalso Rel.nrows (RelSqlite.fromTable (db, "emp", empCols)) = 6);
+        check ("parameterized strContains and isIn handle single quotes",
+          vecToList (Rel.getCol cId containsQuote) = [1]
+          andalso vecToList (Rel.getCol cId inQuotes) = [1]);
+        check ("non-finite float literal (+inf/-inf) falls back safely",
+          Rel.nrows infDb = 6 andalso Rel.nrows negInfDb = 6);
+        check ("negative divInt and modInt match SML floor semantics on SQLite scan",
+          vecToList (Rel.getCol cId divResDb) = [1]
+          andalso vecToList (Rel.getCol cId divResDb) = vecToList (Rel.getCol cId divResMem)
+          andalso ListSort.sort Int.compare (vecToList (Rel.getCol cId modResDb))
+                  = ListSort.sort Int.compare (vecToList (Rel.getCol cId modResMem))
+          andalso ListSort.sort Int.compare (vecToList (Rel.getCol cId modResDb)) = [1, 3]);
+        Expect.raises ("invalid date text >= 10 chars raises Rel.ExecError", isExecError,
+          fn () => RelSqlite.fromTable (db, "bad_dates", [RelCol.any cDt]))
+      end)
+
   val tests =
     Test.describe "relation/sqlite"
       [Test.it "scan-from-to-table-and-last-sql" testScanFromToTableAndLastSql,
        Test.it "full-sql-pushdown-telemetry-and-parity" testFullSqlPushdownTelemetryAndParity,
        Test.it "hybrid-sql-udf-predicate-splitting" testHybridSqlUdfPredicateSplitting,
        Test.it "cross-db-memory-isolation" testCrossDbMemoryIsolation,
-       Test.it "empty-table-and-null-handling" testEmptyTableAndNullHandling]
+       Test.it "empty-table-and-null-handling" testEmptyTableAndNullHandling,
+       Test.it "security-and-pushdown-regressions" testSecurityAndPushdownRegressions]
 end
 
 structure RelSqliteSuiteMain = Main (struct val name = "relation/sqlite" val tests = RelSqliteSuite.tests end)

@@ -98,7 +98,10 @@ struct
         val () =
           if n >= curCap then
             let
-              val nextCap = Int.min (maxN, if curCap = 0 then 16 else curCap * 2)
+              val nextCap =
+                if curCap = 0 then Int.min (maxN, 16)
+                else if curCap >= maxN div 2 then maxN
+                else Int.min (maxN, curCap * 2)
             in
               reserve (b, Int.max (nextCap, n + 1))
             end
@@ -112,7 +115,14 @@ struct
 
     fun pushMany (b : 'a t, xs : (int * int * 'a) list) : unit =
       let
-        val needed = !(#len b) + List.length xs
+        val cur = !(#len b)
+        val addLen = List.length xs
+        val maxN = #maxNnz (#limits b)
+        val () =
+          if addLen > maxN - cur then
+            E.fail (E.LimitExceeded, ("CooBuilder.pushMany exceeds maxNnz " ^ Int.toString maxN))
+          else ()
+        val needed = cur + addLen
         val () = if needed > Array.length (!(#rows b)) then reserve (b, needed) else ()
       in
         List.app (fn (r, c, v) => push (b, r, c, v)) xs
@@ -147,6 +157,15 @@ struct
         case policy of
           Sum => M.toCsr (toCoo b)
         | _ =>
+            if n = 0 then
+              M.fromCsrWithLimits (#limits b) dt {
+                rows = nrows,
+                cols = ncols,
+                rowPtr = Vector.tabulate (nrows + 1, fn _ => 0),
+                colIdx = Vector.fromList [],
+                values = Vector.fromList []
+              }
+            else
             let
               (* Group by row, sort (col, seq) ascending, then resolve duplicates *)
               val counts = Array.array (nrows, 0)
@@ -339,13 +358,11 @@ struct
         val cap = Array.length b
         val slot = Word.toInt (Word.andb (hashKey (r, c), Word.fromInt (cap - 1)))
         val bucket = Array.sub (b, slot)
-        fun replace [] = (false, [])
-          | replace ((e as (rr, cc, _)) :: rest) =
-              if rr = r andalso cc = c then (true, (r, c, v) :: rest)
-              else
-                let val (found, rest') = replace rest
-                in (found, e :: rest') end
-        val (found, bucket') = replace bucket
+        fun replace ([], acc) = (false, [])
+          | replace ((e as (rr, cc, _)) :: rest, acc) =
+              if rr = r andalso cc = c then (true, List.revAppend (acc, (r, c, v) :: rest))
+              else replace (rest, e :: acc)
+        val (found, bucket') = replace (bucket, [])
       in
         if found then Array.update (b, slot, bucket')
         else
@@ -359,7 +376,7 @@ struct
           in
             Array.update (b, slot, (r, c, v) :: bucket);
             #count d := n + 1;
-            if (n + 1) * 4 >= cap * 3 then rehash d else ()
+            if n + 1 >= (cap div 4) * 3 andalso cap <= maxN div 2 then rehash d else ()
           end
       end
 
@@ -374,13 +391,11 @@ struct
         val cap = Array.length b
         val slot = Word.toInt (Word.andb (hashKey (r, c), Word.fromInt (cap - 1)))
         val bucket = Array.sub (b, slot)
-        fun upd [] = (false, [])
-          | upd ((e as (rr, cc, oldV)) :: rest) =
-              if rr = r andalso cc = c then (true, (r, c, addFn (oldV, v)) :: rest)
-              else
-                let val (found, rest') = upd rest
-                in (found, e :: rest') end
-        val (found, bucket') = upd bucket
+        fun upd ([], acc) = (false, [])
+          | upd ((e as (rr, cc, oldV)) :: rest, acc) =
+              if rr = r andalso cc = c then (true, List.revAppend (acc, (r, c, addFn (oldV, v)) :: rest))
+              else upd (rest, e :: acc)
+        val (found, bucket') = upd (bucket, [])
       in
         if found then Array.update (b, slot, bucket')
         else
@@ -394,7 +409,7 @@ struct
           in
             Array.update (b, slot, (r, c, v) :: bucket);
             #count d := n + 1;
-            if (n + 1) * 4 >= cap * 3 then rehash d else ()
+            if n + 1 >= (cap div 4) * 3 andalso cap <= maxN div 2 then rehash d else ()
           end
       end
 
@@ -404,13 +419,11 @@ struct
         val b = !(#buckets d)
         val slot = Word.toInt (Word.andb (hashKey (r, c), Word.fromInt (Array.length b - 1)))
         val bucket = Array.sub (b, slot)
-        fun del [] = (false, [])
-          | del ((e as (rr, cc, _)) :: rest) =
-              if rr = r andalso cc = c then (true, rest)
-              else
-                let val (found, rest') = del rest
-                in (found, e :: rest') end
-        val (found, bucket') = del bucket
+        fun del ([], acc) = (false, [])
+          | del ((e as (rr, cc, _)) :: rest, acc) =
+              if rr = r andalso cc = c then (true, List.revAppend (acc, rest))
+              else del (rest, e :: acc)
+        val (found, bucket') = del (bucket, [])
       in
         if found then (Array.update (b, slot, bucket'); #count d := !(#count d) - 1)
         else ()
@@ -518,14 +531,12 @@ struct
       let
         val () = checkIdx (l, r, c)
         val oldRow = Array.sub (#rowsData l, r)
-        fun ins [] = (true, [(c, v)])
-          | ins (xs as ((col, oldV) :: rest)) =
-              if col = c then (false, (c, v) :: rest)
-              else if col > c then (true, (c, v) :: xs)
-              else
-                let val (added, rest') = ins rest
-                in (added, (col, oldV) :: rest') end
-        val (added, newRow) = ins oldRow
+        fun ins ([], acc) = (true, List.revAppend (acc, [(c, v)]))
+          | ins (xs as ((col, oldV) :: rest), acc) =
+              if col = c then (false, List.revAppend (acc, (c, v) :: rest))
+              else if col > c then (true, List.revAppend (acc, (c, v) :: xs))
+              else ins (rest, (col, oldV) :: acc)
+        val (added, newRow) = ins (oldRow, [])
       in
         if added then
           let
@@ -555,13 +566,13 @@ struct
               E.fail (E.IndexOutOfBounds, ("Lil.setRow col " ^ Int.toString c ^ " out of bounds"))
             else ()) entries
         (* Merge-sort ascending by (col, seq) so later entries win on duplicates *)
-        fun tagSeq (_, []) = []
-          | tagSeq (i, (c, v) :: rest) = (c, i, v) :: tagSeq (i + 1, rest)
-        fun dedupKeepLast [] = []
-          | dedupKeepLast [(c, _, v)] = [(c, v)]
-          | dedupKeepLast ((c1, _, v1) :: (rest as ((c2, _, _) :: _))) =
-              if c1 = c2 then dedupKeepLast rest
-              else (c1, v1) :: dedupKeepLast rest
+        fun tagSeq (_, [], acc) = List.rev acc
+          | tagSeq (i, (c, v) :: rest, acc) = tagSeq (i + 1, rest, (c, i, v) :: acc)
+        fun dedupKeepLast ([], acc) = List.rev acc
+          | dedupKeepLast ([(c, _, v)], acc) = List.rev ((c, v) :: acc)
+          | dedupKeepLast ((c1, _, v1) :: (rest as ((c2, _, _) :: _)), acc) =
+              if c1 = c2 then dedupKeepLast (rest, acc)
+              else dedupKeepLast (rest, (c1, v1) :: acc)
         val sorted =
           dedupKeepLast
             (ListSort.sort
@@ -569,18 +580,21 @@ struct
                   case Int.compare (c1, c2) of
                     EQUAL => Int.compare (i1, i2)
                   | ord => ord)
-               (tagSeq (0, entries)))
+               (tagSeq (0, entries, [])),
+             [])
         val oldLen = List.length (Array.sub (#rowsData l, r))
         val newLen = List.length sorted
-        val newNnz = !(#count l) - oldLen + newLen
+        val newNnzInf =
+          IntInf.+ (IntInf.- (IntInf.fromInt (!(#count l)), IntInf.fromInt oldLen),
+                    IntInf.fromInt newLen)
         val maxN = #maxNnz L.default
         val () =
-          if newNnz > maxN then
+          if IntInf.> (newNnzInf, IntInf.fromInt maxN) orelse IntInf.> (newNnzInf, S.maxIntInf) then
             E.fail (E.LimitExceeded, ("Lil.setRow exceeds maxNnz " ^ Int.toString maxN))
           else ()
       in
         Array.update (#rowsData l, r, sorted);
-        #count l := newNnz
+        #count l := IntInf.toInt newNnzInf
       end
 
     fun nnz (l : 'a t) : int = !(#count l)

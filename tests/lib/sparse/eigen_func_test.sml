@@ -563,13 +563,236 @@ struct
         fn () => SF.expmv SF.defaultExpmvOptions {a = sym, t = 1.0, v = T.fromList D.f64 ([4], [0.0 / 0.0, 1.0, 1.0, 1.0])})
     end
 
+  fun testAuditRegressions () =
+    let
+      val sym8 = makeSymMat 8
+      val refSym8 = sortAsc (T.toList (L.eigvalsh {uplo = L.Lower} (SM.toTensor sym8)))
+
+      (* 1. LOBPCG on F32 (regression for DT.unpackExn crash) *)
+      val sym8F32 = SM.cast D.f32 sym8
+      val lobF32 = SE.lobpcg {k = 2, largest = false, tol = 1.0e~4, maxIter = 150, seed = 0w19}
+        {a = LO.fromSparse sym8F32, b = NONE, precond = NONE, x0 = NONE}
+
+      (* 2. Generalized LOBPCG residual normalization with B = 100 * I *)
+      val bScale100 = SM.scale (100.0, SM.eye D.f64 8)
+      val lobB100 = SE.lobpcg {k = 2, largest = false, tol = 1.0e~8, maxIter = 200, seed = 0w23}
+        {a = LO.fromSparse sym8, b = SOME (LO.fromSparse bScale100), precond = NONE, x0 = NONE}
+      val lobB100ResMatch =
+        List.all (fn x => x) (List.tabulate (2, fn j =>
+          let
+            val lam = T.get (#values lobB100, [j])
+            val reported = T.get (#residuals lobB100, [j])
+            val v = T.slice (#vectors lobB100, [T.All, T.Idx j])
+            val av = SM.matVec (sym8, v)
+            val bv = SM.matVec (bScale100, v)
+            val trueRes = B.nrm2 (T.map2 D.f64 (fn (u, w) => u - lam * w) (av, bv))
+          in
+            approx (1.0e~9 * Real.max (1.0, trueRes) + 1.0e~12, reported, trueRes)
+          end))
+
+      (* 3. Indefinite & singular B guards in lobpcg / eigshOp *)
+      val indefB4 = SM.fromTriplets D.f64 {
+        rows = 4, cols = 4,
+        entries = [(0, 0, 1.0), (1, 1, ~1.0), (2, 2, 1.0), (3, 3, 1.0)]
+      }
+      val singB4 = SM.fromTriplets D.f64 {
+        rows = 4, cols = 4,
+        entries = [(0, 0, 1.0)]
+      }
+      val sym4 = makeSymMat 4
+
+      (* 4. eigs on defective Jordan blocks (tests swapRealBlocks Jordan safety & m=k+1 pTarget) *)
+      val jordan5 = SM.fromTriplets D.f64 {
+        rows = 5, cols = 5,
+        entries = [(0, 0, 2.0), (0, 1, 1.0), (1, 1, 2.0), (2, 2, 5.0), (3, 3, 1.0), (4, 4, 0.3)]
+      }
+      val jordan4 = SM.fromTriplets D.f64 {
+        rows = 4, cols = 4,
+        entries = [(0, 0, 2.0), (0, 1, 1.0), (1, 1, 2.0), (2, 2, 5.0), (3, 3, 1.0)]
+      }
+      val rJordan5LM = SE.eigs {
+        k = 3, which = SE.LM, tol = 1.0e~10, maxIter = 200, ncv = SOME 4, sigma = NONE, seed = 0w31
+      } {a = jordan5, b = NONE}
+      val rJordan4SM = SE.eigs {
+        k = 3, which = SE.SM, tol = 1.0e~10, maxIter = 50, ncv = SOME 4, sigma = NONE, seed = 0w31
+      } {a = jordan4, b = NONE}
+      val rJordanSplitLM = SE.eigs {
+        k = 2, which = SE.LM, tol = 1.0e~12, maxIter = 200, ncv = SOME 3, sigma = NONE, seed = 0w31
+      } {a = jordan4, b = NONE}
+      val jordanPool = [
+        {re = 1.0, im = 0.0}, {re = 2.0, im = 0.0}, {re = 5.0, im = 0.0}
+      ]
+
+      (* 5. eigs on tiny-scale 1e-15 2x2 rotation block (scale-relative subdiag check) *)
+      val tinyRot = SM.fromTriplets D.f64 {
+        rows = 3, cols = 3,
+        entries = [(0, 1, 1.0e~15), (1, 0, ~1.0e~15), (2, 2, 2.0e~15)]
+      }
+      val rTinyRot = SE.eigs {
+        k = 3, which = SE.LM, tol = 1.0e~8, maxIter = 50, ncv = SOME 3, sigma = NONE, seed = 0w37
+      } {a = tinyRot, b = NONE}
+      val tinyVals = T.toList (#values rTinyRot)
+      val tinyHasImag = List.exists (fn {im, ...} => Real.abs (Real.abs im - 1.0e~15) <= 1.0e~18) tinyVals
+
+      (* 6. powerIteration zero matrix unit vector & small-norm convergence; inverseIteration scale *)
+      val zeroOp4 = LO.fromFn D.f64 {
+        shape = (4, 4),
+        matvec = fn _ => T.zeros D.f64 [4],
+        rmatvec = SOME (fn _ => T.zeros D.f64 [4]),
+        matmat = NONE, rmatmat = NONE
+      }
+      val pwrZero = SE.powerIteration {tol = 1.0e~8, maxIter = 20, seed = 0w41} zeroOp4
+      val smallDiag3 = SM.fromTriplets D.f64 {
+        rows = 3, cols = 3,
+        entries = [(0, 0, 1.0e~9), (1, 1, 2.0e~9), (2, 2, 3.0e~9)]
+      }
+      val largeDiag3 = SM.fromTriplets D.f64 {
+        rows = 3, cols = 3,
+        entries = [(0, 0, 1.0e6), (1, 1, 2.0e6), (2, 2, 3.0e6)]
+      }
+      val pwrSmall = SE.powerIteration {tol = 1.0e~8, maxIter = 200, seed = 0w43} (LO.fromSparse smallDiag3)
+      val invSmall = SE.inverseIteration {shift = 0.0, tol = 1.0e~8, maxIter = 100, seed = 0w47} smallDiag3
+      val invLarge = SE.inverseIteration {shift = 0.0, tol = 1.0e~8, maxIter = 100, seed = 0w53} largeDiag3
+
+      (* 7. SparseFunc.expmvOp forward-only LinearOp (rmatvec = NONE) with large ||t A|| *)
+      val aBig = SM.scale (2.5, makeNonsymReal 8)
+      val fwdBigOp = LO.fromFn D.f64 {
+        shape = (8, 8),
+        matvec = fn x => SM.matVec (aBig, x),
+        rmatvec = NONE, matmat = NONE, rmatmat = NONE
+      }
+      val v8 = #1 (Tensor.randUniform {low = ~1.0, high = 1.0} [8] (Random.fromSeed 0w61))
+      val tBig = 1.0
+      val refExpBig = B.gemv {
+        trans = B.NoTrans, alpha = 1.0,
+        a = L.expm (SM.toTensor aBig), x = v8, beta = 0.0, y = NONE
+      }
+      val yFwdBig = SF.expmvOp SF.defaultExpmvOptions {
+        a = fwdBigOp, trace = SOME (SM.trace aBig), t = tBig, v = v8
+      }
+
+      (* 8. SparseFunc.expmv: t = 0, v = 0, and traceShift stepScale overflow guard (800 * I) *)
+      val yT0 = SF.expmv SF.defaultExpmvOptions {a = sym8, t = 0.0, v = v8}
+      val yV0 = SF.expmv SF.defaultExpmvOptions {a = sym8, t = 1.5, v = T.zeros D.f64 [8]}
+      val bigShiftMat = SM.scale (800.0, SM.eye D.f64 3)
+      val vSub = T.fromList D.f64 ([3], [0.0, 1.0e~200, 2.0e~200])
+      val yBigShift = SF.expmv SF.defaultExpmvOptions {a = bigShiftMat, t = 1.0, v = vSub}
+      val exp800Scaled = Math.exp (800.0 - 200.0 * Math.ln 10.0)
+
+      (* 9. SparseFunc.action: t = 0 fast-paths, subnormal v no Subscript crash, adaptive Exp & incremental Phi *)
+      val actT0Exp = SF.action SF.defaultActionOptions {a = LO.fromSparse sym8, func = SF.Exp, t = 0.0, v = v8}
+      val actT0Phi2 = SF.action SF.defaultActionOptions {a = LO.fromSparse sym8, func = SF.Phi 2, t = 0.0, v = v8}
+      val actT0Sqrt = SF.action SF.defaultActionOptions {a = LO.fromSparse sym8, func = SF.Sqrt, t = 0.0, v = v8}
+      val actT0Cos = SF.action SF.defaultActionOptions {a = LO.fromSparse sym8, func = SF.CosSqrt, t = 0.0, v = v8}
+      val actT0Sinc = SF.action SF.defaultActionOptions {a = LO.fromSparse sym8, func = SF.SincSqrt, t = 0.0, v = v8}
+      val vSubnormal = T.fromList D.f64 ([4], [1.0e~310, 0.0, 0.0, 0.0])
+      val actSubPhi = SF.action SF.defaultActionOptions {a = LO.fromSparse sym4, func = SF.Phi 1, t = 1.0, v = vSubnormal}
+
+      val sym16 = makeSymMat 16
+      val v16 = #1 (Tensor.randUniform {low = ~1.0, high = 1.0} [16] (Random.fromSeed 0w71))
+      val tStep = 1.5
+      val {values = ev16, vectors = eq16} = L.eigh {uplo = L.Lower} (SM.toTensor sym16)
+      val qTv16 = B.gemv {trans = B.Trans, alpha = 1.0, a = eq16, x = v16, beta = 0.0, y = NONE}
+      fun specRef16 f =
+        B.gemv {
+          trans = B.NoTrans, alpha = 1.0, a = eq16,
+          x = T.tabulate D.f64 ([16], fn [i] => f (T.get (ev16, [i])) * T.get (qTv16, [i]) | _ => 0.0),
+          beta = 0.0, y = NONE
+        }
+      val refExp16 = specRef16 (fn lam => Math.exp (tStep * lam))
+      val refPhi1_16 = specRef16 (fn lam => (Math.exp (tStep * lam) - 1.0) / (tStep * lam))
+      val actExpSmallK = SF.action {tol = 1.0e~9, krylovDim = 8, maxRestarts = 40, seed = 0w73}
+        {a = LO.fromSparse sym16, func = SF.Exp, t = tStep, v = v16}
+      val actPhiSmallK = SF.action {tol = 1.0e~9, krylovDim = 4, maxRestarts = 10, seed = 0w79}
+        {a = LO.fromSparse sym16, func = SF.Phi 1, t = tStep, v = v16}
+    in
+      check ("LOBPCG F32 converges and matches reference",
+        #converged lobF32
+        andalso setContainsApprox (1.0e~3, List.take (refSym8, 2), T.toList (#values lobF32)));
+      check ("Generalized LOBPCG reports exact Euclidean-normalized residuals for B = 100*I",
+        #converged lobB100 andalso lobB100ResMatch);
+      expectSparseErr ("LOBPCG rejects indefinite B", E.NotPositiveDefinite,
+        fn () => SE.lobpcg {k = 2, largest = false, tol = 1.0e~6, maxIter = 50, seed = 0w1}
+          {a = LO.fromSparse sym4, b = SOME (LO.fromSparse indefB4), precond = NONE, x0 = NONE});
+      expectSparseErr ("LOBPCG rejects singular rank-1 B without hanging", E.NotPositiveDefinite,
+        fn () => SE.lobpcg {k = 2, largest = false, tol = 1.0e~6, maxIter = 50, seed = 0w1}
+          {a = LO.fromSparse sym4, b = SOME (LO.fromSparse singB4), precond = NONE, x0 = NONE});
+      expectSparseErr ("eigshOp rejects indefinite bOp", E.NotPositiveDefinite,
+        fn () => SE.eigshOp {
+          k = 1, which = SE.LargestAlg, tol = 1.0e~6, maxIter = 50,
+          ncv = SOME 3, mode = SE.ModeRegular, seed = 0w1
+        } {a = LO.fromSparse sym4, bOp = SOME (LO.fromSparse indefB4)});
+      expectSparseErr ("eigsh rejects ncv = k when k < n", E.InvalidOption,
+        fn () => SE.eigsh {
+          k = 2, which = SE.LargestMag, tol = 1.0e~6, maxIter = 50,
+          ncv = SOME 2, mode = SE.ModeRegular, seed = 0w1
+        } {a = sym8, b = NONE});
+      expectSparseErr ("eigs rejects ncv = k when k < n", E.InvalidOption,
+        fn () => SE.eigs {
+          k = 2, which = SE.LM, tol = 1.0e~6, maxIter = 50,
+          ncv = SOME 2, sigma = NONE, seed = 0w1
+        } {a = sym8, b = NONE});
+      expectSparseErr ("svds rejects ncv = k when k < min(m, n)", E.InvalidOption,
+        fn () => SE.svds {
+          k = 2, which = SE.SvdLargest, tol = 1.0e~6, maxIter = 50,
+          ncv = SOME 2, seed = 0w1
+        } sym8);
+      check ("eigs handles defective Jordan block safely without Schur corruption",
+        #converged rJordan5LM
+        andalso c128SetContainsApprox (1.0e~5, jordanPool, T.toList (#values rJordan5LM))
+        andalso List.all (fn r => Real.isFinite r andalso r <= 1.0e~8) (T.toList (#residuals rJordan5LM))
+        andalso #converged rJordan4SM
+        andalso c128SetContainsApprox (1.0e~6, jordanPool, T.toList (#values rJordan4SM))
+        andalso List.all (fn r => Real.isFinite r andalso r <= 1.0e~10) (T.toList (#residuals rJordan4SM))
+        andalso c128SetContainsApprox (1.0e~2, jordanPool, T.toList (#values rJordanSplitLM))
+        andalso List.all Real.isFinite (T.toList (#residuals rJordanSplitLM)));
+      check ("eigs preserves tiny-scale 1e-15 2x2 real Schur rotation block",
+        tinyHasImag);
+      check ("powerIteration zero matrix returns unit eigenvector, small-norm converges accurately",
+        #converged pwrZero
+        andalso approx (1.0e~12, #value pwrZero, 0.0)
+        andalso approx (1.0e~12, B.nrm2 (#vector pwrZero), 1.0)
+        andalso #converged pwrSmall
+        andalso approx (1.0e~15, #value pwrSmall, 3.0e~9));
+      check ("inverseIteration accurate on both 1e-9 and 1e6 scale matrices",
+        #converged invSmall andalso approx (1.0e~15, #value invSmall, 1.0e~9)
+        andalso #converged invLarge andalso approx (1.0e~1, #value invLarge, 1.0e6));
+      check ("expmvOp accurate on forward-only LinearOp (rmatvec = NONE) with large ||t A||",
+        T.allClose {rtol = 1.0e~9, atol = 1.0e~9, equalNan = false} (yFwdBig, refExpBig));
+      check ("expmv handles t=0, v=0, and 800*I traceShift without Inf/NaN overflow",
+        T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (yT0, v8)
+        andalso Real.== (B.nrm2 yV0, 0.0)
+        andalso Real.== (T.get (yBigShift, [0]), 0.0)
+        andalso approx (1.0e~11 * exp800Scaled, T.get (yBigShift, [1]), exp800Scaled)
+        andalso approx (2.0e~11 * exp800Scaled, T.get (yBigShift, [2]), 2.0 * exp800Scaled));
+      expectSparseErr ("expmv rejects absurdly large ||t A|| with LimitExceeded", E.LimitExceeded,
+        fn () => SF.expmv SF.defaultExpmvOptions {a = sym4, t = 1.0e20, v = T.ones D.f64 [4]});
+      check ("action t=0 fast paths & subnormal v guard",
+        #matvecs actT0Exp = 0 andalso T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (#result actT0Exp, v8)
+        andalso #matvecs actT0Phi2 = 0
+        andalso T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false}
+          (#result actT0Phi2, T.map D.f64 (fn x => 0.5 * x) v8)
+        andalso #matvecs actT0Sqrt = 0 andalso Real.== (B.nrm2 (#result actT0Sqrt), 0.0)
+        andalso #matvecs actT0Cos = 0 andalso T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (#result actT0Cos, v8)
+        andalso #matvecs actT0Sinc = 0 andalso T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (#result actT0Sinc, v8)
+        andalso #converged actSubPhi andalso Real.== (B.nrm2 (#result actSubPhi), 0.0));
+      check ("action adaptive Exp time-stepping & incremental non-Exp Krylov extension",
+        #converged actExpSmallK
+        andalso #matvecs actExpSmallK > 8
+        andalso B.nrm2 (T.sub (#result actExpSmallK, refExp16)) <= 1.0e~7 * B.nrm2 refExp16
+        andalso #converged actPhiSmallK
+        andalso #matvecs actPhiSmallK <= 16
+        andalso B.nrm2 (T.sub (#result actPhiSmallK, refPhi1_16)) <= 1.0e~7 * B.nrm2 refPhi1_16)
+    end
+
   val tests =
     Test.describe "sparse/eigen_func"
       [Test.it "eigsh-and-lobpcg" testEigshAndLobpcg,
        Test.it "eigs-krylov-schur" testEigsKrylovSchur,
        Test.it "svds-basic-spectral-and-hooks" testSvdsBasicSpectralAndHooks,
        Test.it "sparse-func-expmv-and-action" testSparseFuncExpmvAndAction,
-       Test.it "eigen-func-error-guards" testEigenFuncErrorGuards]
+       Test.it "eigen-func-error-guards" testEigenFuncErrorGuards,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SparseEigenFuncTestsMain =

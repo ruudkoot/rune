@@ -338,7 +338,7 @@ struct
             end
         | SOME wv =>
             let
-              val lnW = Complex.ln wv
+              val lnW = if maxNM > 1 then Complex.ln wv else Complex.zero
               fun fill k =
                 if k >= maxNM then ()
                 else if k = 0 then (
@@ -365,7 +365,7 @@ struct
           copyRealsArr (wk2Arr, 0, awk2Arr, 0, 2 * n)
         else
           let
-            val lnA = Complex.ln a
+            val lnA = if n > 1 then Complex.ln a else Complex.zero
             fun fill k =
               if k >= n then ()
               else
@@ -792,9 +792,9 @@ struct
 
   (* ---- Discrete Hartley Transform ---- *)
 
-  fun dhtArrayAxisPass (ctx : string, forward : bool, nOpt : int option, ax : int,
-                        nm : FftPlan.norm, lim : FftError.limits)
-                       (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
+  fun dhtArrayAxisPassPrebuilt (ctx : string, forward : bool, nOpt : int option, ax : int,
+                                nm : FftPlan.norm, lim : FftError.limits, prebuilt : FftKernels.rfft_plan option)
+                               (shp : int list, srcVec : RealVector.vector) : int list * RealVector.vector =
     let
       val (outerProd, inLen, innerProd) = splitShapeAround (shp, ax)
       val n = case nOpt of SOME v => v | NONE => inLen
@@ -805,12 +805,15 @@ struct
         else ()
       val outShp = replaceAt (shp, ax, n)
       val outElems = checkOutShapeLimits (ctx, lim, outShp, 1)
-      val rfftPl = FftPlan.planRfftWithLimits lim n
+      val rfftPl =
+        case prebuilt of
+          SOME pl => pl
+        | NONE => FftKernels.planRfftWithLimits lim n
     in
       if outElems = 0 then (outShp, RealVector.fromList [])
       else
         let
-          val sc = FftPlan.allocRfftScratch rfftPl
+          val sc = FftKernels.allocRfftScratch rfftPl
           val half = n div 2 + 1
           val scFac = scaleFactor (n, forward, nm)
           val copyLen = Int.min (inLen, n)
@@ -821,8 +824,8 @@ struct
             let
               val () = zeroReals (inFiber, copyLen, n - copyLen)
               val () =
-                FftPlan.execRfftInto (rfftPl, sc) {norm = FftPlan.Unnormalized}
-                  {src = RealArray.vector inFiber, dst = cplxBuf}
+                FftKernels.execRfftArrayInto (rfftPl, sc) {norm = FftKernels.Unnormalized}
+                  {src = inFiber, dst = cplxBuf}
             in
               ()
             end
@@ -895,6 +898,10 @@ struct
         end
     end
 
+  fun dhtArrayAxisPass (ctx : string, forward : bool, nOpt : int option, ax : int,
+                        nm : FftPlan.norm, lim : FftError.limits) =
+    dhtArrayAxisPassPrebuilt (ctx, forward, nOpt, ax, nm, lim, NONE)
+
   fun dht1dCore (ctx : string, forward : bool, opts : Fft.opts1d, x : Tensor.f64) : Tensor.f64 =
     let
       val shp = Tensor.shape x
@@ -927,8 +934,8 @@ struct
       if null specs then Tensor.copy x
       else
         let
-          fun precheck ([], curShp) = curShp
-            | precheck ((ax, nOpt) :: rest, curShp) =
+          fun precheck ([], curShp, acc) = (curShp, List.rev acc)
+            | precheck ((ax, nOpt) :: rest, curShp, acc) =
                 let
                   val inLen = List.nth (curShp, ax)
                   val n = case nOpt of SOME v => v | NONE => inLen
@@ -939,20 +946,20 @@ struct
                     else ()
                   val nextShp = replaceAt (curShp, ax, n)
                   val _ = checkOutShapeLimits (ctx, lim, nextShp, 1)
-                  val _ = FftPlan.planRfftWithLimits lim n
+                  val pl = FftKernels.planRfftWithLimits lim n
                 in
-                  precheck (rest, nextShp)
+                  precheck (rest, nextShp, (ax, SOME n, pl) :: acc)
                 end
-          val finalShp = precheck (specs, shp)
+          val (finalShp, plannedSpecs) = precheck (specs, shp, [])
           val finalElems = checkOutShapeLimits (ctx, lim, finalShp, 1)
         in
           if finalElems = 0 then Tensor.zeros TensorDtype.f64 finalShp
           else
             let
               val (_, outVec) =
-                List.foldl (fn ((ax, nOpt), (curShp, curVec)) =>
-                  dhtArrayAxisPass (ctx, forward, nOpt, ax, #norm opts, lim) (curShp, curVec))
-                  (shp, Tensor.toRealVector x) specs
+                List.foldl (fn ((ax, nOpt, pl), (curShp, curVec)) =>
+                  dhtArrayAxisPassPrebuilt (ctx, forward, nOpt, ax, #norm opts, lim, SOME pl) (curShp, curVec))
+                  (shp, Tensor.toRealVector x) plannedSpecs
             in
               Tensor.fromRealVector (finalShp, outVec)
             end
@@ -1280,15 +1287,17 @@ struct
       val npXm = isNonPosInt xm
     in
       if npXp andalso npXm then
-        let
-          val a = Real.round (~xp)
-          val b = Real.round (~xm)
-          val sgn = if ((b - a) mod 2) = 0 then 1.0 else ~1.0
-          val ratio = Math.exp (Special.lgamma (Real.fromInt (b + 1))
-                                - Special.lgamma (Real.fromInt (a + 1)))
-        in
-          Math.exp (ln2 * q) * sgn * ratio
-        end
+        if Real.== (xp, xm) then Math.exp (ln2 * q)
+        else
+          let
+            val diff = Real.realRound (xp - xm)
+            val rem2 = Real.abs (Real.rem (diff, 2.0))
+            val sgn = if rem2 < 0.5 then 1.0 else ~1.0
+            val ratio = Math.exp (Special.lgamma (1.0 - xm)
+                                  - Special.lgamma (1.0 - xp))
+          in
+            Math.exp (ln2 * q) * sgn * ratio
+          end
       else if npXp then
         Real.posInf
       else if npXm then

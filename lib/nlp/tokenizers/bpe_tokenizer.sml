@@ -52,7 +52,7 @@ struct
     idToTok : id_table,
     merges : (int * int) PairTable.table,
     unkId : int option,
-    byteIds : int vector option
+    byteIds : int option vector option
   }
 
   type wordpiece_model = {
@@ -202,18 +202,8 @@ struct
       "<0x" ^ String.implode [hi, lo] ^ ">"
     end
 
-  fun buildByteFallbackIds (tokToId : int StringTable.table) : int vector option =
-    let
-      val arr = Array.array (256, ~1)
-      fun check i =
-        if i >= 256 then SOME (Array.vector arr)
-        else
-          case StringTable.find (tokToId, hexByteToken i) of
-            SOME id => (Array.update (arr, i, id); check (i + 1))
-          | NONE => NONE
-    in
-      check 0
-    end
+  fun buildByteFallbackIds (tokToId : int StringTable.table) : int option vector =
+    Vector.tabulate (256, fn i => StringTable.find (tokToId, hexByteToken i))
 
   fun checkDropout (NONE : real option) = ()
     | checkDropout (SOME p) =
@@ -258,7 +248,7 @@ struct
              addMerges (rest, rank + 1))
       val () = addMerges (#merges cfg, 0)
       val byteIds =
-        if #byteFallback cfg then buildByteFallbackIds tokToId else NONE
+        if #byteFallback cfg then SOME (buildByteFallbackIds tokToId) else NONE
     in
       {
         limits = limits,
@@ -271,8 +261,12 @@ struct
       }
     end
 
-  fun splitLines (s : string) : string list =
+  fun stripUtf8Bom (s : string) : string =
+    if String.isPrefix "\239\187\191" s then String.extract (s, 3, NONE) else s
+
+  fun splitLines (s0 : string) : string list =
     let
+      val s = stripUtf8Bom s0
       val n = String.size s
       fun trimCR line =
         let val m = String.size line
@@ -317,7 +311,7 @@ struct
               val a = String.substring (line, 0, sp)
               val b = String.substring (line, sp + 1, n - sp - 1)
             in
-              if a = "" orelse b = "" then
+              if a = "" orelse b = "" orelse CharVector.exists (fn c => c = #" ") b then
                 NlpError.fail (NlpError.Format, "malformed BPE merge line: '" ^ line ^ "'")
               else
                 SOME (a, b)
@@ -329,7 +323,7 @@ struct
       val () = NlpLimits.validate limits
       val () = NlpLimits.checkCap ("vocabJson", #maxInputBytes limits, String.size vocabJson)
       val () = NlpLimits.checkCap ("mergesTxt", #maxInputBytes limits, String.size mergesTxt)
-      val jv = Json.parse vocabJson
+      val jv = Json.parse (stripUtf8Bom vocabJson)
         handle JsonPos.JsonError {message, ...} =>
           NlpError.fail (NlpError.Format, "invalid GPT-2 vocab JSON: " ^ message)
       val fields =
@@ -413,12 +407,6 @@ struct
         let
           val cfg = #config m
           val tokToId = #tokToId m
-          val idToTok = #idToTok m
-          val merges = #merges m
-          val unkId = #unkId m
-          val pfxOpt = #continuingSubwordPrefix cfg
-          val sfxOpt = #endOfWordSuffix cfg
-          val fuseUnk = #fuseUnk cfg
         in
           if #ignoreMerges cfg then
             case StringTable.find (tokToId, s) of
@@ -461,15 +449,31 @@ struct
         else
           (id, sb, eb) :: acc
 
-      fun pushBytes (raw, sb, eb, byteVec, idx, rawLen, acc) =
-        if idx >= rawLen then acc
-        else
-          let
-            val b = Char.ord (String.sub (raw, idx))
-            val bid = Vector.sub (byteVec, b)
-          in
-            pushBytes (raw, sb, eb, byteVec, idx + 1, rawLen, (bid, sb, eb) :: acc)
-          end
+      fun tryPushBytes (raw, sb, eb, byteVec, acc) =
+        let
+          val rawLen = String.size raw
+          fun go (idx, a) =
+            if idx >= rawLen then SOME a
+            else
+              let
+                val b = Char.ord (String.sub (raw, idx))
+              in
+                case Vector.sub (byteVec, b) of
+                  SOME bid => go (idx + 1, (bid, sb, eb) :: a)
+                | NONE => NONE
+              end
+        in
+          go (0, acc)
+        end
+
+      fun fallbackUnk (symStr, sb, eb, acc) =
+        case unkId of
+          SOME uid => pushInitialSym (uid, sb, eb, acc)
+        | NONE =>
+            NlpError.fail (
+              NlpError.Vocab,
+              "unknown BPE symbol '" ^ symStr ^ "' and no unkToken configured"
+            )
 
       fun buildInit ([], _, acc) = List.rev acc
         | buildInit ((sb, eb) :: rest, isFirst, acc) =
@@ -490,15 +494,10 @@ struct
                 | NONE =>
                     (case #byteIds m of
                        SOME bVec =>
-                         pushBytes (raw, sb, eb, bVec, 0, String.size raw, acc)
-                     | NONE =>
-                         (case unkId of
-                            SOME uid => pushInitialSym (uid, sb, eb, acc)
-                          | NONE =>
-                              NlpError.fail (
-                                NlpError.Vocab,
-                                "unknown BPE symbol '" ^ symStr ^ "' and no unkToken configured"
-                              )))
+                         (case tryPushBytes (raw, sb, eb, bVec, acc) of
+                            SOME withBytes => withBytes
+                          | NONE => fallbackUnk (symStr, sb, eb, acc))
+                     | NONE => fallbackUnk (symStr, sb, eb, acc))
             in
               buildInit (rest, false, acc')
             end
@@ -514,6 +513,7 @@ struct
           cmpScore = Int.compare,
           dropout = Option.map (fn p => {prob = p, seed = seed}) (#dropout cfg)
         }
+      val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits m), List.length merged)
     in
       List.map (fn {sym = id, startByte, endByte} =>
         let
@@ -532,16 +532,28 @@ struct
 
   fun decodeBpe (m : bpe_model) (ids : int list) : string =
     let
+      val lim = #limits m
+      val maxToks = #maxTokens lim
+      val maxOut = Int.max (#maxInputBytes lim, #maxDecompressedBytes lim)
       val buf = CharBuf.new 64
       val idToTok = #idToTok m
-      fun go [] = CharBuf.toString buf
-        | go (id :: rest) =
-            (case lookupId (idToTok, id) of
-               SOME tok => CharBuf.pushString (buf, tok)
-             | NONE => NlpError.fail (NlpError.Vocab, "unknown token id " ^ Int.toString id);
-             go rest)
+      fun go ([], _, _) = CharBuf.toString buf
+        | go (id :: rest, cnt, outBytes) =
+            let
+              val cnt' = cnt + 1
+              val () = NlpLimits.checkCap ("tokens", maxToks, cnt')
+              val tok =
+                case lookupId (idToTok, id) of
+                  SOME t => t
+                | NONE => NlpError.fail (NlpError.Vocab, "unknown token id " ^ Int.toString id)
+              val outBytes' = outBytes + String.size tok
+              val () = NlpLimits.checkCap ("decompressedBytes", maxOut, outBytes')
+            in
+              CharBuf.pushString (buf, tok);
+              go (rest, cnt', outBytes')
+            end
     in
-      go ids
+      go (ids, 0, 0)
     end
 
   (* ---- WordPiece construction, BERT loader & inference ---- *)
@@ -572,10 +584,11 @@ struct
       }
     end
 
-  fun fromBertVocabString (limits : NlpLimits.t) (vocabTxt : string) : wordpiece_model =
+  fun fromBertVocabString (limits : NlpLimits.t) (vocabTxt0 : string) : wordpiece_model =
     let
       val () = NlpLimits.validate limits
-      val () = NlpLimits.checkCap ("bertVocab", #maxInputBytes limits, String.size vocabTxt)
+      val () = NlpLimits.checkCap ("bertVocab", #maxInputBytes limits, String.size vocabTxt0)
+      val vocabTxt = stripUtf8Bom vocabTxt0
       val n = String.size vocabTxt
       fun trimCR line =
         let val m = String.size line
@@ -674,7 +687,12 @@ struct
                     | NONE => [{id = unkId, token = unkTok, startByte = 0, endByte = n}]
                   end
             in
-              greedy (0, [])
+              let
+                val out = greedy (0, [])
+                val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits m), List.length out)
+              in
+                out
+              end
             end
         end
     end
@@ -683,28 +701,37 @@ struct
 
   fun decodeWordPiece (m : wordpiece_model) (ids : int list) : string =
     let
+      val lim = #limits m
+      val maxToks = #maxTokens lim
+      val maxOut = Int.max (#maxInputBytes lim, #maxDecompressedBytes lim)
       val cfg = #config m
       val pfx = #continuingSubwordPrefix cfg
       val pfxLen = String.size pfx
       val idToTok = #idToTok m
       val buf = CharBuf.new 64
-      fun go ([], _) = CharBuf.toString buf
-        | go (id :: rest, first) =
+      fun go ([], _, _, _) = CharBuf.toString buf
+        | go (id :: rest, first, cnt, outBytes) =
             let
+              val cnt' = cnt + 1
+              val () = NlpLimits.checkCap ("tokens", maxToks, cnt')
               val tok =
                 case lookupId (idToTok, id) of
                   SOME t => t
                 | NONE => NlpError.fail (NlpError.Vocab, "unknown WordPiece id " ^ Int.toString id)
+              val (addSpace, piece) =
+                if pfxLen > 0 andalso String.isPrefix pfx tok then
+                  (false, String.extract (tok, pfxLen, NONE))
+                else
+                  (not first, tok)
+              val outBytes' = outBytes + (if addSpace then 1 else 0) + String.size piece
+              val () = NlpLimits.checkCap ("decompressedBytes", maxOut, outBytes')
             in
-              if pfxLen > 0 andalso String.isPrefix pfx tok then
-                CharBuf.pushString (buf, String.extract (tok, pfxLen, NONE))
-              else
-                (if not first then CharBuf.pushChar (buf, #" ") else ();
-                 CharBuf.pushString (buf, tok));
-              go (rest, false)
+              if addSpace then CharBuf.pushChar (buf, #" ") else ();
+              CharBuf.pushString (buf, piece);
+              go (rest, false, cnt', outBytes')
             end
     in
-      go (ids, true)
+      go (ids, true, 0, 0)
     end
 
   (* ---- Pure-SML BPE & WordPiece corpus trainers ---- *)
@@ -1151,8 +1178,16 @@ struct
       val pairOccs : IntSet.set PairTable.table = PairTable.new 1024
       val activePairs = DynArray.new (256, (0, 0))
       val activeKnown = PairTable.new 1024
+      val symPairs : (int * int) list IntTable.table = IntTable.new 256
 
-      fun addPairCount (pair : int * int, delta : int, wi : int) =
+      fun indexSymPair (sym : int, pair : int * int) =
+        let
+          val cur = Option.getOpt (IntTable.find (symPairs, sym), [])
+        in
+          IntTable.insert (symPairs, sym, pair :: cur)
+        end
+
+      fun addPairCount (pair as (pa, pb) : int * int, delta : int, wi : int) =
         let
           val prev = Option.getOpt (PairTable.find (pairCounts, pair), 0)
           val next = prev + delta
@@ -1165,7 +1200,10 @@ struct
             in
               PairTable.insert (pairOccs, pair, IntSet.add (s0, wi));
               if not (PairTable.member (activeKnown, pair)) then
-                (PairTable.insert (activeKnown, pair, ()); DynArray.push (activePairs, pair))
+                (PairTable.insert (activeKnown, pair, ());
+                 DynArray.push (activePairs, pair);
+                 indexSymPair (pa, pair);
+                 if pb <> pa then indexSymPair (pb, pair) else ())
               else ()
             end
           else ()
@@ -1273,7 +1311,7 @@ struct
               let
                 val cur = pairScore p
               in
-                if Real.abs (cur - sc) > 1e~12 then
+                if Real.!= (cur, sc) then
                   (if cur > 0.0 then PriorityQueue.push (pq, (cur, p)) else ();
                    trainLoop ())
                 else if cur <= 0.0 then
@@ -1297,25 +1335,21 @@ struct
                     val dirty = ref []
                     val () = IntSet.app (fn wi => replaceInWord (wi, idA, idB, newId, dirty)) occSet
                     val pushed = PairTable.new 16
-                    val () = List.app (fn dp =>
-                      if PairTable.member (pushed, dp) then ()
+                    fun refreshPair ap =
+                      if PairTable.member (pushed, ap) then ()
                       else
-                        let val dsc = pairScore dp
-                        in
-                          PairTable.insert (pushed, dp, ());
-                          if dsc > 0.0 then PriorityQueue.push (pq, (dsc, dp)) else ()
-                        end) (!dirty)
-                    (* Also refresh active pairs containing idA or idB since their symFreq decreased *)
-                    val () = DynArray.app (fn ap as (x, y) =>
-                      if (x = idA orelse y = idA orelse x = idB orelse y = idB)
-                         andalso not (PairTable.member (pushed, ap))
-                      then
                         let val asc = pairScore ap
                         in
                           PairTable.insert (pushed, ap, ());
                           if asc > 0.0 then PriorityQueue.push (pq, (asc, ap)) else ()
                         end
-                      else ()) activePairs
+                    val () = List.app refreshPair (!dirty)
+                    (* Refresh only pairs incident to idA or idB via adjacency index *)
+                    val () = List.app refreshPair (Option.getOpt (IntTable.find (symPairs, idA), []))
+                    val () =
+                      if idB <> idA then
+                        List.app refreshPair (Option.getOpt (IntTable.find (symPairs, idB), []))
+                      else ()
                   in
                     trainLoop ()
                   end

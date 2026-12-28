@@ -960,7 +960,144 @@ struct
           fn () => AstroIo.wcsFromFitsHeader {header = cpdisHdr, alt = NONE, docOpt = SOME cpdisDoc});
         Expect.raises ("-TAB COORDS with NaN rejected with FormatError",
           isAstroErr AstroError.FormatError,
-          fn () => AstroIo.wcsFromFitsHeader {header = tabHdr, alt = NONE, docOpt = SOME tabNanDoc})
+          fn () => AstroIo.wcsFromFitsHeader {header = tabHdr, alt = NONE, docOpt = SOME tabNanDoc});
+
+        (* Audit regressions: AIR derivative/Taylor series, Euler r=0 degeneracy, 3D cube cdMatrix2d,
+           date-only DATEREF, AP_ORDER DoS, HPX overflow, and -TAB binary search *)
+        let
+          val airCases = [
+            (90.0, 0.3, 89.9999 * AstroConst.degToRad),
+            (90.0, 0.5, 89.5 * AstroConst.degToRad),
+            (45.0, ~0.7, 89.995 * AstroConst.degToRad),
+            (45.0, 1.1, 10.0 * AstroConst.degToRad),
+            (0.0, ~0.4, 89.999 * AstroConst.degToRad),
+            (0.0, 0.8, ~30.0 * AstroConst.degToRad)
+          ]
+          val airOk =
+            List.all (fn (tb, phi, th) =>
+              let
+                val (xd, yd) = Wcs.projectNative (Wcs.AIR, [(1, tb)]) (phi, th)
+                val (phi2, th2) = Wcs.deprojectNative (Wcs.AIR, [(1, tb)]) (xd, yd)
+              in
+                Real.abs (Math.sin (0.5 * (phi2 - phi))) < 1.0e~12
+                andalso Real.abs (th2 - th) < 1.0e~12
+              end) airCases
+
+          (* Degenerate Euler pole: CAR (theta0=0) at CRVAL=(0,0) with LONPOLE=90, LATPOLE=30 *)
+          val wDegen = Wcs.fromHeaderCards {
+            cards = [
+              ("WCSAXES", Wcs.HdrInt 2),
+              ("CTYPE1", Wcs.HdrString "RA---CAR"),
+              ("CTYPE2", Wcs.HdrString "DEC--CAR"),
+              ("CRPIX1", Wcs.HdrReal 10.0),
+              ("CRPIX2", Wcs.HdrReal 10.0),
+              ("CRVAL1", Wcs.HdrReal 0.0),
+              ("CRVAL2", Wcs.HdrReal 0.0),
+              ("CDELT1", Wcs.HdrReal ~0.1),
+              ("CDELT2", Wcs.HdrReal 0.1),
+              ("LONPOLE", Wcs.HdrReal 90.0),
+              ("LATPOLE", Wcs.HdrReal 30.0)
+            ],
+            alt = NONE,
+            resolveTab = fn _ => NONE
+          }
+          val skyDegen = Wcs.pixToSky Wcs.FitsOneBased wDegen (15.0, 12.0)
+          val (pxDegen, pyDegen) = Wcs.skyToPix Wcs.FitsOneBased ctx wDegen skyDegen
+
+          (* 3D spectral-celestial cube (FREQ, RA, DEC): celestial axes at indices (1, 2) *)
+          val wCube3d = Wcs.fromHeaderCards {
+            cards = [
+              ("WCSAXES", Wcs.HdrInt 3),
+              ("CTYPE1", Wcs.HdrString "FREQ"),
+              ("CTYPE2", Wcs.HdrString "RA---TAN"),
+              ("CTYPE3", Wcs.HdrString "DEC--TAN"),
+              ("CRPIX1", Wcs.HdrReal 1.0),
+              ("CRPIX2", Wcs.HdrReal 50.0),
+              ("CRPIX3", Wcs.HdrReal 50.0),
+              ("CRVAL1", Wcs.HdrReal 1.42e9),
+              ("CRVAL2", Wcs.HdrReal 180.0),
+              ("CRVAL3", Wcs.HdrReal 30.0),
+              ("CDELT1", Wcs.HdrReal 1.0e5),
+              ("CDELT2", Wcs.HdrReal ~0.001),
+              ("CDELT3", Wcs.HdrReal 0.001)
+            ],
+            alt = NONE,
+            resolveTab = fn _ => NONE
+          }
+          val (sc3x, sc3y) = Wcs.pixelScaleArcsec wCube3d
+
+          (* Paper IV date-only DATEREF *)
+          val wDateOnly = Wcs.fromHeaderCards {
+            cards = [
+              ("WCSAXES", Wcs.HdrInt 1),
+              ("CTYPE1", Wcs.HdrString "TIME"),
+              ("TIMESYS", Wcs.HdrString "TT"),
+              ("TIMEUNIT", Wcs.HdrString "s"),
+              ("DATEREF", Wcs.HdrString "2020-01-01"),
+              ("CRPIX1", Wcs.HdrReal 1.0),
+              ("CRVAL1", Wcs.HdrReal 0.0),
+              ("CDELT1", Wcs.HdrReal 60.0)
+            ],
+            alt = NONE,
+            resolveTab = fn _ => NONE
+          }
+          val tDateOnly = Wcs.pixToTime Wcs.FitsOneBased wDateOnly 2.0
+
+          (* 100-point non-uniform -TAB binary search round-trip *)
+          val tab100 = Wcs.fromHeaderCards {
+            cards = [
+              ("WCSAXES", Wcs.HdrInt 1),
+              ("CTYPE1", Wcs.HdrString "WAVE-TAB"),
+              ("CRPIX1", Wcs.HdrReal 1.0),
+              ("CRVAL1", Wcs.HdrReal 0.0),
+              ("CDELT1", Wcs.HdrReal 1.0),
+              ("PS1_0", Wcs.HdrString "WCS-TAB"),
+              ("PS1_1", Wcs.HdrString "COORDS")
+            ],
+            alt = NONE,
+            resolveTab = fn _ => SOME {
+              columns = [("COORDS", Vector.tabulate (100, fn i => 4000.0 + Real.fromInt i * 10.0 + 0.05 * Real.fromInt (i * i)))]
+            }
+          }
+          val wTab57 = Wcs.pixToWorld Wcs.FitsOneBased tab100 (Vector.fromList [57.3])
+          val pTab57 = Wcs.worldToPix Wcs.FitsOneBased tab100 wTab57
+        in
+          check ("AIR projection small-angle & general round-trip < 1e-12 rad", airOk);
+          check ("computeEulerPole degenerate r=0 case finite and invertible",
+            approx (1.0e~9, pxDegen, 15.0) andalso approx (1.0e~9, pyDegen, 12.0));
+          check ("3D cube (FREQ, RA, DEC) pixelScaleArcsec reads celestial columns (1, 2)",
+            approx (1.0e~6, sc3x, 3.6) andalso approx (1.0e~6, sc3y, 3.6));
+          check ("Paper IV date-only DATEREF parsed cleanly",
+            approx (1.0e~9, AstroTime.toMjd tDateOnly, 58849.0 + 60.0 / 86400.0));
+          check ("100-point -TAB binary search round-trips",
+            approx (1.0e~9, Vector.sub (pTab57, 0), 57.3));
+          Expect.raises ("SIP huge AP_ORDER=1000000 rejected with FormatError (no DoS)",
+            isAstroErr AstroError.FormatError,
+            fn () => Wcs.fromHeaderCards {
+              cards = [
+                ("WCSAXES", Wcs.HdrInt 2),
+                ("CTYPE1", Wcs.HdrString "RA---TAN-SIP"),
+                ("CTYPE2", Wcs.HdrString "DEC--TAN-SIP"),
+                ("CRPIX1", Wcs.HdrReal 10.0), ("CRPIX2", Wcs.HdrReal 10.0),
+                ("CRVAL1", Wcs.HdrReal 0.0), ("CRVAL2", Wcs.HdrReal 0.0),
+                ("CD1_1", Wcs.HdrReal ~0.001), ("CD2_2", Wcs.HdrReal 0.001),
+                ("A_ORDER", Wcs.HdrInt 2), ("B_ORDER", Wcs.HdrInt 2),
+                ("AP_ORDER", Wcs.HdrInt 1000000)
+              ],
+              alt = NONE,
+              resolveTab = fn _ => NONE
+            });
+          Expect.raises ("HPX huge PV2_1=1e20 raises SingularTransform (never Overflow)",
+            isAstroErr AstroError.SingularTransform,
+            fn () => Wcs.projectNative (Wcs.HPX, [(1, 1.0e20), (2, 3.0)]) (0.1, 0.2));
+          Expect.raises ("huge WCSAXES IntInf raises OutOfRange (never Overflow)",
+            isAstroErr AstroError.OutOfRange,
+            fn () => Wcs.fromHeaderCards {
+              cards = [("WCSAXES", Wcs.HdrInt (IntInf.pow (10, 30)))],
+              alt = NONE,
+              resolveTab = fn _ => NONE
+            })
+        end
       end
     end
 

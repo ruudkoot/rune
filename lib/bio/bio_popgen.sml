@@ -1161,11 +1161,15 @@ struct
 
   (* ---- Genomic Control Inflation Factor (lambda_GC) ---- *)
 
+  val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
+
   fun pValueToChi2 (p : real) : real =
     if p >= 1.0 then 0.0
     else if p <= 0.0 then 1500.0
-    else if p >= 1.0e~15 then
-      Dist.quantile (Dist.ChiSquare {df = 1.0}) (1.0 - p)
+    else if p >= 1.0e~300 then
+      let val z = Dist.quantile stdNormal (0.5 * p) in
+        z * z
+      end
     else
       let
         val x0 = ~2.0 * Math.ln p

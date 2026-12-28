@@ -369,16 +369,16 @@ struct
       val ctx = "AstroPhot.estimateBackground"
       val (w, h, pix) = extract2d (ctx, image)
       val mOpt = extract2dMatch (ctx, "maskOpt", w, h, maskOpt)
-      val bw = #boxWidth cfg
-      val bh = #boxHeight cfg
-      val fw = #filterWidth cfg
-      val fh = #filterHeight cfg
+      val bwRaw = #boxWidth cfg
+      val bhRaw = #boxHeight cfg
+      val fwRaw = #filterWidth cfg
+      val fhRaw = #filterHeight cfg
       val sigClip = #sigmaClip cfg
       val maxIters = #maxIters cfg
       val () =
-        if bw < 1 orelse bh < 1 then
+        if bwRaw < 1 orelse bhRaw < 1 then
           fail (AstroError.InvalidArgument, ctx, "boxWidth and boxHeight must be >= 1")
-        else if fw < 1 orelse fh < 1 then
+        else if fwRaw < 1 orelse fhRaw < 1 then
           fail (AstroError.InvalidArgument, ctx, "filterWidth and filterHeight must be >= 1")
         else if not (Real.isFinite sigClip) orelse sigClip <= 0.0 then
           fail (AstroError.InvalidArgument, ctx, "sigmaClip must be finite and positive")
@@ -386,9 +386,13 @@ struct
           fail (AstroError.InvalidArgument, ctx, "maxIters must be >= 0")
         else ()
 
+      val bw = Int.min (bwRaw, w)
+      val bh = Int.min (bhRaw, h)
       val nx = (w + bw - 1) div bw
       val ny = (h + bh - 1) div bh
       val nCells = nx * ny
+      val fw = Int.min (fwRaw, 2 * nx + 1)
+      val fh = Int.min (fhRaw, 2 * ny + 1)
       val cellBack = Array.array (nCells, 0.0)
       val cellRms = Array.array (nCells, 0.0)
       val cellValid = Array.array (nCells, false)
@@ -540,8 +544,10 @@ struct
       val hfh = fh div 2
       val filtBack = Array.array (nCells, 0.0)
       val filtRms = Array.array (nCells, 0.0)
-      val medTmpB = Array.array (fw * fh, 0.0)
-      val medTmpR = Array.array (fw * fh, 0.0)
+      val medTmpCap = IntInf.toInt (IntInf.min (IntInf.fromInt nCells,
+        IntInf.* (IntInf.fromInt fw, IntInf.fromInt fh)))
+      val medTmpB = Array.array (medTmpCap, 0.0)
+      val medTmpR = Array.array (medTmpCap, 0.0)
 
       fun filterMesh () =
         if fw = 1 andalso fh = 1 then (
@@ -767,8 +773,17 @@ struct
 
       val sigma = fwhm * fwhmToSigma
       val radius = Real.max (2.0, 1.5 * sigma)
+      val maxDimR = Real.fromInt (Int.max (w, h))
+      val () =
+        if radius > Real.max (1024.0, maxDimR) then
+          fail (AstroError.LimitExceeded, ctx, "fwhm kernel radius exceeds image/limit bounds")
+        else ()
       val nhalf = Real.floor (radius + 0.5)
       val ksize = 2 * nhalf + 1
+      val () =
+        if IntInf.* (IntInf.fromInt ksize, IntInf.fromInt ksize) > #maxElements (#limits cfg) then
+          fail (AstroError.LimitExceeded, ctx, "fwhm kernel size exceeds limits.maxElements")
+        else ()
 
       (* Build circularly masked 2D Gaussian values g(dx, dy). *)
       val r2Max = radius * radius
@@ -1491,7 +1506,7 @@ struct
                       val nLeaves = Vector.length leafStats
                       val leafBuckets = Array.tabulate (nLeaves, fn _ => [])
                       val stamp = !nextStamp
-                      val () = nextStamp := stamp + 1
+                      val () = nextStamp := stamp + nLeaves
                       fun markLeaf (li, []) = ()
                         | markLeaf (li, p :: rest) = (
                             Array.update (compMark, p, stamp + li);
@@ -1629,7 +1644,7 @@ struct
     let
       val cross = ax * by - ay * bx
     in
-      if Real.abs cross <= 1.0e~15 then 0.0
+      if Real.== (cross, 0.0) then 0.0
       else
         let
           val dx = bx - ax
@@ -1650,7 +1665,7 @@ struct
                 0.5 * Math.atan2 (c, px * qx + py * qy)
             end
         in
-          if disc <= 0.0 orelse d2 <= 1.0e~24 then
+          if disc <= 0.0 orelse d2 <= 1.0e~300 then
             0.5 * Math.atan2 (cross, ax * bx + ay * by)
           else
             let
@@ -1757,6 +1772,21 @@ struct
         else ()
       )
 
+  fun clampFloor (loI : int, hiI : int, v : real) : int =
+    if v <= Real.fromInt loI then loI
+    else if v >= Real.fromInt hiI then hiI
+    else Real.floor v
+
+  fun clampCeil (loI : int, hiI : int, v : real) : int =
+    if v <= Real.fromInt loI then loI
+    else if v >= Real.fromInt hiI then hiI
+    else Real.ceil v
+
+  fun clampRound (loI : int, hiI : int, v : real) : int =
+    if v <= Real.fromInt loI then loI
+    else if v >= Real.fromInt hiI then hiI
+    else Real.round v
+
   fun apertureBounds (w : int, h : int, ap : aperture) : int * int * int * int =
     let
       val (cx, cy, maxR) =
@@ -1765,10 +1795,10 @@ struct
         | EllipseAp {x, y, a, b, ...} => (x, y, Real.max (a, b))
         | CircularAnnulus {x, y, rOut, ...} => (x, y, rOut)
         | EllipticalAnnulus {x, y, aOut, bOut, ...} => (x, y, Real.max (aOut, bOut))
-      val xLo = Int.max (0, Real.floor (cx - maxR - 0.5))
-      val xHi = Int.min (w - 1, Real.ceil (cx + maxR + 0.5))
-      val yLo = Int.max (0, Real.floor (cy - maxR - 0.5))
-      val yHi = Int.min (h - 1, Real.ceil (cy + maxR + 0.5))
+      val xLo = clampFloor (0, w, cx - maxR - 0.5)
+      val xHi = clampCeil (~1, w - 1, cx + maxR + 0.5)
+      val yLo = clampFloor (0, h, cy - maxR - 0.5)
+      val yHi = clampCeil (~1, h - 1, cy + maxR + 0.5)
     in
       (xLo, xHi, yLo, yHi)
     end
@@ -1919,7 +1949,9 @@ struct
       val () =
         case mode of
           Subpixel n =>
-            if n < 1 then fail (AstroError.InvalidArgument, ctx, "Subpixel n must be >= 1") else ()
+            if n < 1 orelse n > 256 then
+              fail (AstroError.InvalidArgument, ctx, "Subpixel n must be in [1, 256]")
+            else ()
         | _ => ()
       val nAp = Vector.length apertures
       val () =
@@ -2141,6 +2173,45 @@ struct
           in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else 0.0 end
     end
 
+  fun estimateCovarianceDiagAll (residuals : real vector -> real vector, p : real vector, scaleFactor : real) : real vector =
+    let
+      val dim = Vector.length p
+      val r0 = residuals p
+      val nRes = Vector.length r0
+      val jacCols = Vector.tabulate (dim, fn j =>
+        let
+          val pj = Vector.sub (p, j)
+          val h = 1.0e~6 * Real.max (1.0, Real.abs pj)
+          val pPlus = Vector.tabulate (dim, fn i => if i = j then pj + h else Vector.sub (p, i))
+          val pMinus = Vector.tabulate (dim, fn i => if i = j then pj - h else Vector.sub (p, i))
+          val rP = residuals pPlus
+          val rM = residuals pMinus
+          val inv2h = 0.5 / h
+        in
+          Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
+        end)
+      val jtJ = Tensor.tabulate TensorDtype.f64 ([dim, dim], fn [r, c] =>
+        let
+          val cr = Vector.sub (jacCols, r)
+          val cc = Vector.sub (jacCols, c)
+          fun dot (i, acc) =
+            if i >= nRes then acc
+            else dot (i + 1, acc + Vector.sub (cr, i) * Vector.sub (cc, i))
+        in
+          dot (0, 0.0)
+        end | _ => 0.0)
+      val invOpt =
+        (SOME (Lapack.inv jtJ))
+        handle TensorError.TensorError _ => NONE
+    in
+      case invOpt of
+        NONE => Vector.tabulate (dim, fn _ => 0.0)
+      | SOME cov =>
+          Vector.tabulate (dim, fn j =>
+            let val v = Tensor.get (cov, [j, j]) * scaleFactor
+            in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else 0.0 end)
+    end
+
   fun fitPsfStar {model, fitBoxSize, gainOpt} {image, errorOpt, initX, initY} : psf_fit =
     let
       val ctx = "AstroPhot.fitPsfStar"
@@ -2320,8 +2391,8 @@ struct
       val () = Vector.app (fn (sx, sy) =>
         let
           val () = (checkFinite (ctx, "star x", sx); checkFinite (ctx, "star y", sy))
-          val ix0 = Real.round sx
-          val iy0 = Real.round sy
+          val ix0 = clampRound (~1 - halfI, w + halfI, sx)
+          val iy0 = clampRound (~1 - halfI, h + halfI, sy)
         in
           if ix0 - halfI < 0 orelse ix0 + halfI >= w orelse iy0 - halfI < 0 orelse iy0 + halfI >= h then
             ()
@@ -2764,10 +2835,10 @@ struct
                 List.foldl (fn (si, (x0, x1, y0, y1)) =>
                   let val (sx, sy) = Vector.sub (stars, si)
                   in
-                    (Int.min (x0, Int.max (0, Real.floor (sx - fitRadius))),
-                     Int.max (x1, Int.min (w - 1, Real.ceil (sx + fitRadius))),
-                     Int.min (y0, Int.max (0, Real.floor (sy - fitRadius))),
-                     Int.max (y1, Int.min (h - 1, Real.ceil (sy + fitRadius))))
+                    (Int.min (x0, clampFloor (0, w, sx - fitRadius)),
+                     Int.max (x1, clampCeil (~1, w - 1, sx + fitRadius)),
+                     Int.min (y0, clampFloor (0, h, sy - fitRadius)),
+                     Int.max (y1, clampCeil (~1, h - 1, sy + fitRadius)))
                   end) (w - 1, 0, h - 1, 0) grp
 
               val samples : (real * real * real * real) list ref = ref []
@@ -2865,8 +2936,8 @@ struct
                             let
                               val (sx, sy) = Vector.sub (stars, Vector.sub (grpVec, col))
                               val p0 = Real.max (1.0e~6, evalEpsf (e, 0.0, 0.0))
-                              val ix = Int.max (0, Int.min (w - 1, Real.round sx))
-                              val iy = Int.max (0, Int.min (h - 1, Real.round sy))
+                              val ix = clampRound (0, w - 1, sx)
+                              val iy = clampRound (0, h - 1, sy)
                               val v0 = Vector.sub (pix, iy * w + ix)
                             in
                               if Real.isFinite v0 then (v0 - bgFallback) / p0 else 1.0
@@ -2923,13 +2994,14 @@ struct
                   val chi2Red = chi2 / Real.fromInt dof
                   val covScale = if isSome eOpt then 1.0 else chi2Red
                   val bgFit = Vector.sub (best, 3 * k)
+                  val paramErrs = estimateCovarianceDiagAll (residuals, best, covScale)
 
                   fun storeStar si =
                     if si >= k then ()
                     else
                       let
                         val origIdx = Vector.sub (grpVec, si)
-                        val fluxErr = estimateCovarianceDiag (residuals, best, 3 * si + 2, covScale)
+                        val fluxErr = Vector.sub (paramErrs, 3 * si + 2)
                       in
                         Array.update (results, origIdx, {
                           x = Vector.sub (best, 3 * si),

@@ -111,4 +111,22 @@ struct
     in
       lp (0, 0.0, 0.0)
     end
+
+  (* Overflow-safe ratio `I_0(x) / I_0(beta)` using the exponentially scaled
+     modified Bessel function `besselIe(0, z) = exp(-|z|) * I_0(z)`. *)
+  fun besselI0Ratio (x : real, beta : real) : real =
+    let
+      val ax = Real.abs x
+      val ab = Real.abs beta
+      val diff = ax - ab
+    in
+      if ab < 700.0 andalso ax < 700.0 then
+        Special.besselI0 ax / Special.besselI0 ab
+      else if diff < ~745.0 then
+        0.0
+      else if diff > 709.0 then
+        Real.posInf
+      else
+        (Special.besselIe (0.0, ax) / Special.besselIe (0.0, ab)) * Math.exp diff
+    end
 end

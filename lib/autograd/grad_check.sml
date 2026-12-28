@@ -142,14 +142,18 @@ struct
                 else
                   let
                     val xi = elemToReal dt (Vector.sub (baseVec, i))
+                    val xpElem = realToElem dt (xi + eps)
+                    val xmElem = realToElem dt (xi - eps)
+                    val denom = elemToReal dt xpElem - elemToReal dt xmElem
                     val vp = Vector.tabulate (n, fn j =>
-                      if j = i then realToElem dt (xi + eps) else Vector.sub (baseVec, j))
+                      if j = i then xpElem else Vector.sub (baseVec, j))
                     val vm = Vector.tabulate (n, fn j =>
-                      if j = i then realToElem dt (xi - eps) else Vector.sub (baseVec, j))
+                      if j = i then xmElem else Vector.sub (baseVec, j))
                     val fp = evalScalar (Tensor.fromVector dt (shp, vp))
                     val fm = evalScalar (Tensor.fromVector dt (shp, vm))
+                    val deriv = if Real.== (denom, 0.0) then 0.0 else (fp - fm) / denom
                   in
-                    Array.update (numArr, i, realToElem dt ((fp - fm) / (2.0 * eps)));
+                    Array.update (numArr, i, realToElem dt deriv);
                     loop (i + 1)
                   end
               val () = loop 0
@@ -222,6 +226,10 @@ struct
       val () =
         if Tensor.dtypeId x = D.F64 then ()
         else AutogradError.fail (AutogradError.UnsupportedDtype, "checkSecondOrder: expected float64 tensor")
+      val () =
+        if #eps opts <= 0.0 orelse not (Real.isFinite (#eps opts)) then
+          AutogradError.fail (AutogradError.InvalidArgument, "checkSecondOrder: eps must be positive and finite")
+        else ()
       val eps = #eps opts
       val rtol = #rtol opts
       val atol = #atol opts
@@ -291,10 +299,19 @@ struct
               if k >= n then ()
               else
                 let
-                  val d = Real.abs (RealVector.sub (hv, k) - RealVector.sub (expected, k))
-                  val tol = atol + rtol * Real.abs (RealVector.sub (expected, k))
+                  val eVal = RealVector.sub (expected, k)
+                  val d = Real.abs (RealVector.sub (hv, k) - eVal)
+                  val tol = atol + rtol * Real.abs eVal
                 in
-                  if not (Real.isFinite d) orelse d > tol then okRef := false else ();
+                  if not (Real.isFinite d) then
+                    (okRef := false; maxAbsRef := Real.posInf; maxRelRef := Real.posInf)
+                  else
+                    let val relE = d / Real.max (1.0e~12, Real.abs eVal)
+                    in
+                      if d > !maxAbsRef then maxAbsRef := d else ();
+                      if relE > !maxRelRef then maxRelRef := relE else ();
+                      if d > tol then okRef := false else ()
+                    end;
                   chk (k + 1)
                 end
           in
@@ -330,6 +347,7 @@ struct
       val mn = Real.min (ax, ay)
     in
       if Real.== (mx, 0.0) then 0.0
+      else if not (Real.isFinite mx) then mx
       else let val r = mn / mx in mx * Math.sqrt (1.0 + r * r) end
     end
 
@@ -422,14 +440,18 @@ struct
                 else
                   let
                     val xi = elemToReal dt (Vector.sub (baseVec, i))
+                    val xpElem = realToElem dt (xi + eps)
+                    val xmElem = realToElem dt (xi - eps)
+                    val denom = elemToReal dt xpElem - elemToReal dt xmElem
                     val vp = Vector.tabulate (n, fn j =>
-                      if j = i then realToElem dt (xi + eps) else Vector.sub (baseVec, j))
+                      if j = i then xpElem else Vector.sub (baseVec, j))
                     val vm = Vector.tabulate (n, fn j =>
-                      if j = i then realToElem dt (xi - eps) else Vector.sub (baseVec, j))
+                      if j = i then xmElem else Vector.sub (baseVec, j))
                     val fp = evalScalar (Tensor.fromVector dt (shp, vp))
                     val fm = evalScalar (Tensor.fromVector dt (shp, vm))
+                    val deriv = if Real.== (denom, 0.0) then 0.0 else (fp - fm) / denom
                   in
-                    Array.update (numArr, i, realToElem dt ((fp - fm) / (2.0 * eps)));
+                    Array.update (numArr, i, realToElem dt deriv);
                     loop (i + 1)
                   end
               val () = loop 0
@@ -656,10 +678,19 @@ struct
                   if k >= n then ()
                   else
                     let
-                      val d = Real.abs (RealVector.sub (hv, k) - RealVector.sub (expected, k))
-                      val tol = atol + rtol * Real.abs (RealVector.sub (expected, k))
+                      val eVal = RealVector.sub (expected, k)
+                      val d = Real.abs (RealVector.sub (hv, k) - eVal)
+                      val tol = atol + rtol * Real.abs eVal
                     in
-                      if not (Real.isFinite d) orelse d > tol then okRef := false else ();
+                      if not (Real.isFinite d) then
+                        (okRef := false; maxAbsRef := Real.posInf; maxRelRef := Real.posInf)
+                      else
+                        let val relE = d / Real.max (1.0e~12, Real.abs eVal)
+                        in
+                          if d > !maxAbsRef then maxAbsRef := d else ();
+                          if relE > !maxRelRef then maxRelRef := relE else ();
+                          if d > tol then okRef := false else ()
+                        end;
                       chk (k + 1)
                     end
               in chk 0 end
@@ -743,10 +774,19 @@ struct
                             val hi = RealVector.sub (hessV, 2 * (j * n + c) + 1)
                             val vr = RealVector.sub (hvRow, 2 * c)
                             val vi = RealVector.sub (hvRow, 2 * c + 1)
+                            val vMag = cHypot (vr, vi)
                             val d = cHypot (hr - vr, hi - vi)
-                            val tol = atol + rtol * cHypot (vr, vi)
+                            val tol = atol + rtol * vMag
                           in
-                            if not (Real.isFinite d) orelse d > tol then okRef := false else ();
+                            if not (Real.isFinite d) then
+                              (okRef := false; maxAbsRef := Real.posInf; maxRelRef := Real.posInf)
+                            else
+                              let val relE = d / Real.max (1.0e~12, vMag)
+                              in
+                                if d > !maxAbsRef then maxAbsRef := d else ();
+                                if relE > !maxRelRef then maxRelRef := relE else ();
+                                if d > tol then okRef := false else ()
+                              end;
                             chkCol (c + 1)
                           end
                     in

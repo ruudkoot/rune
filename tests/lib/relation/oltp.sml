@@ -491,6 +491,69 @@ struct
         String.isSubstring "alpha" sRepl andalso String.isSubstring "beta" sRepl)
     end
 
+  (* Custom key with controlled hash values to exercise HAMT collision splitting *)
+  datatype coll_key = CollKey of {id : int, h : word}
+
+  val collKeyOrdHash : coll_key OrdHash.t = {
+    compare = fn (CollKey a, CollKey b) => Int.compare (#id a, #id b),
+    hash = fn CollKey a => #h a,
+    show = fn CollKey a => "CK(" ^ Int.toString (#id a) ^ ")"
+  }
+
+  val cCollKey = RelCol.customTyped {name = "ck", typeName = "coll_key", ordHash = collKeyOrdHash}
+
+  fun testHamtCollisionRegression () =
+    let
+      val k1 = CollKey {id = 1, h = 0w0}
+      val k2 = CollKey {id = 2, h = 0w0}
+      val k3 = CollKey {id = 3, h = 0w0}
+      val k4 = CollKey {id = 4, h = 0wx10}
+      val k5 = CollKey {id = 5, h = 0wx20}
+      val k6 = CollKey {id = 6, h = 0wx01}
+
+      val t0 =
+        RelOltp.empty {
+          cols = [RelCol.any cCollKey, RelCol.any cId],
+          keyCols = [RelCol.any cCollKey],
+          fds = FdSet.empty,
+          rejectNaN = false
+        }
+      (* 1. Create GHCollision(0w0, [k1, k2, k3]), collapse by deleting k3,
+         then insert distinct-hash k4 (0wx10), delete k1 & k2, then insert k5 (0wx20) & k6 (0wx01). *)
+      val tMid =
+        t0
+        |> RelOltp.insert [RelOltp.cell (cCollKey, k1), RelOltp.cell (cId, 101)]
+        |> RelOltp.insert [RelOltp.cell (cCollKey, k2), RelOltp.cell (cId, 102)]
+        |> RelOltp.insert [RelOltp.cell (cCollKey, k3), RelOltp.cell (cId, 103)]
+        |> RelOltp.delete (cCollKey, k3)
+        |> RelOltp.insert [RelOltp.cell (cCollKey, k4), RelOltp.cell (cId, 104)]
+      val t1 =
+        tMid
+        |> RelOltp.delete (cCollKey, k1)
+        |> RelOltp.delete (cCollKey, k2)
+        |> RelOltp.insert [RelOltp.cell (cCollKey, k5), RelOltp.cell (cId, 105)]
+        |> RelOltp.insert [RelOltp.cell (cCollKey, k6), RelOltp.cell (cId, 106)]
+
+      fun lookupVal k tbl =
+        Option.map (RelOltp.get cId) (RelOltp.lookup (cCollKey, k) tbl)
+
+      val t2 = RelOltp.delete (cCollKey, k4) t1
+      val rel1 = RelOltp.toRel t1
+    in
+      check ("coexisting collision keys k1/k2 and distinct k4 all found",
+        lookupVal k1 tMid = SOME 101 andalso lookupVal k2 tMid = SOME 102 andalso lookupVal k4 tMid = SOME 104);
+      Expect.eq Int.toString ("collision table size = 3", 3, fn () => RelOltp.size t1);
+      check ("lookup k4 after collision collapse + split = SOME 104", lookupVal k4 t1 = SOME 104);
+      check ("lookup k5 = SOME 105", lookupVal k5 t1 = SOME 105);
+      check ("lookup k6 = SOME 106", lookupVal k6 t1 = SOME 106);
+      check ("deleted k1/k2/k3 return NONE",
+        lookupVal k1 t1 = NONE andalso lookupVal k2 t1 = NONE andalso lookupVal k3 t1 = NONE);
+      Expect.eq Int.toString ("toRel collision table nrows = 3", 3, fn () => Rel.nrows rel1);
+      Expect.eq Int.toString ("delete k4 leaves size = 2", 2, fn () => RelOltp.size t2);
+      check ("k4 deleted cleanly, k5 & k6 intact",
+        lookupVal k4 t2 = NONE andalso lookupVal k5 t2 = SOME 105 andalso lookupVal k6 t2 = SOME 106)
+    end
+
   val tests =
     Test.describe "relation/oltp"
       [Test.it "empty-schema-and-row-access" testEmptySchemaAndRowAccess,
@@ -500,7 +563,8 @@ struct
        Test.it "snapshot-isolation" testSnapshotIsolation,
        Test.it "nan-key-and-custom-payloads" testNanKeyAndCustomPayloads,
        Test.it "overlay-compaction" testOverlayCompaction,
-       Test.it "formatting-and-repl" testFormattingAndRepl]
+       Test.it "formatting-and-repl" testFormattingAndRepl,
+       Test.it "hamt-collision-regression" testHamtCollisionRegression]
 end
 
 structure RelOltpSuiteMain = Main (struct val name = "relation/oltp" val tests = RelOltpSuite.tests end)

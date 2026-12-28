@@ -540,6 +540,46 @@ struct
 
       val eng2 = BioPileup.openEngine cfg {header = hdr, nextRecord = streamFrom reads ()}
       val depthSum = BioPileup.summarizeDepth {thresholds = [1, 3, 5]} (eng2, mkReg ("chr1", "0", "10", BioCoord.Unstranded))
+
+      (* Audit regressions: GQ delta on unnormalized PL, invalid CIGAR op <= 0, huge indel lookahead OOM bomb *)
+      val shiftedCall : BioPileup.locus_call = {
+        chrom = "chr1",
+        pos = BioCoord.posFromZero (i64 "2"),
+        refBase = #"G",
+        altBases = [#"A"],
+        depth = 4,
+        consensusBase = #"G",
+        phredLikelihoods = [10, 25, 80],
+        qualPhred = 15.0
+      }
+      val shiftedVcf = BioPileup.locusCallToVcf (vcfHdr, "S1", shiftedCall)
+      val shiftedGq =
+        case List.find (fn (k, _) => k = "GQ") (Vector.sub (#samples shiftedVcf, 0)) of
+          SOME (_, BioPopGen.ValInts [SOME g]) => g
+        | _ => ~1
+      val badZeroCigarRead : BioSam.record = {
+        qname = "badZero", flag = 0w0, refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "0")), mapq = SOME 60,
+        cigar = [BioAlign.Match 0],
+        mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna ""),
+        qual = NONE, aux = []
+      }
+      val bombIndelRead : BioSam.record = {
+        qname = "bombDel", flag = 0w0, refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "0")), mapq = SOME 60,
+        cigar = [BioAlign.Match 1, BioAlign.Del 500000000],
+        mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna "A"),
+        qual = SOME (BioSeq.qualFromString BioSeq.Phred33 "I"),
+        aux = []
+      }
+      val cfgNoRef : BioPileup.config = {
+        minMapq = 0, minBaseQual = 13,
+        excludeFlags = #excludeFlags BioPileup.defaultConfig,
+        maxDepth = 100, skipZeroDepth = true,
+        reference = NONE
+      }
       val () = BioFasta.closeIndexed fasta
     in
       check ("BioPileup column count and indelAfter",
@@ -548,10 +588,21 @@ struct
       check ("BioPileup diploid PL calling & locusCallToVcf",
              #depth col2 = 4
              andalso #consensusBase lc = #"A"
-             andalso #refAllele vcfRec = "G");
+             andalso #refAllele vcfRec = "G"
+             andalso shiftedGq = 15);
       check ("BioPileup summarizeDepth",
              #coveredBases depthSum = i64 "6"
-             andalso #maxDepth depthSum = 4)
+             andalso #maxDepth depthSum = 4);
+      Expect.raises ("BioPileup rejects zero-length CIGAR op",
+        isBioErrorKind BioError.Format,
+        fn () => BioPileup.nextColumn (BioPileup.openEngine cfgNoRef {
+          header = hdr, nextRecord = streamFrom [badZeroCigarRead] ()
+        }));
+      Expect.raises ("BioPileup rejects huge untrusted deletion lookahead before allocation",
+        isBioErrorKind BioError.LimitExceeded,
+        fn () => BioPileup.nextColumn (BioPileup.openEngine cfgNoRef {
+          header = hdr, nextRecord = streamFrom [bombIndelRead] ()
+        }))
     end
 
   (* ---- 6. BioPopGen ---- *)
@@ -591,6 +642,9 @@ struct
         minMaf = 0.05
       } recs
       val lam = BioPopGen.genomicInflationLambda (Vector.fromList [0.5, 0.5, 0.5, 0.1])
+      val lam15 = BioPopGen.genomicInflationLambda (Vector.fromList [1.0E~15])
+      val lam20 = BioPopGen.genomicInflationLambda (Vector.fromList [1.0E~20])
+      val lam50 = BioPopGen.genomicInflationLambda (Vector.fromList [1.0E~50])
     in
       check ("BioPopGen hweExact KATs and N=10^6 without overflow",
              approxTol 1.0E~6 (pPerf, 1.0)
@@ -606,12 +660,15 @@ struct
              andalso #weirCockerham fstRes > 0.2
              andalso #hudson fstRes > 0.2
              andalso (case ldRes of SOME l => #rSquared l > 0.3 | NONE => false));
-      check ("BioPopGen GWAS quantitative, case-control, and lambda_GC",
+      check ("BioPopGen GWAS quantitative, case-control, and extreme-p lambda_GC",
              List.length gwasQ = 3
              andalso #beta (List.nth (gwasQ, 2)) > 0.5
              andalso List.length gwasCC = 3
              andalso #pValue (List.nth (gwasCC, 2)) < 0.05
-             andalso lam >= 0.0)
+             andalso lam >= 0.0
+             andalso approxTol 1.0E~9 (lam15, 141.625203535724)
+             andalso approxTol 1.0E~9 (lam20, 191.591020189652)
+             andalso approxTol 1.0E~9 (lam50, 493.222210655622))
     end
 
   val tests =

@@ -340,13 +340,114 @@ struct
         fn () => ignore (GL.inv (A.const (T.ones D.f16 [2, 2]))))
     end
 
+  fun testAuditLapackRegressions () =
+    let
+      (* 1. 2nd-order eigh verifying fMat is differentiated w.r.t. eigenvalues *)
+      val sym3 = T.fromList D.f64 ([3, 3], [
+        3.2, 0.5, ~0.4,
+        0.5, 1.9, 0.7,
+        ~0.4, 0.7, 4.5
+      ])
+      val cVec = T.fromList D.f64 ([3], [1.0, 2.5, 4.0])
+      val w33 = T.fromList D.f64 ([3, 3], [
+        0.3, ~0.5, 0.7,
+        0.8, 0.1, ~0.4,
+        ~0.2, 0.6, 0.9
+      ])
+      fun eigh2Loss (va : A.f64) : A.f64 =
+        let
+          val (w, vecs) = GL.eigh {broadening = NONE} va
+          val eye3 = A.const (T.identity D.f64 3)
+          val diagC = A.mul (A.unsqueeze (A.const cVec, 1), eye3)
+          val proj = A.matmul (vecs, A.matmul (diagC, A.transpose2d vecs))
+        in
+          A.add (A.sum {axes = NONE, keepdims = false} (A.mul (w, w)),
+                 A.sum {axes = NONE, keepdims = false} (A.mul (proj, A.const w33)))
+        end
+      val rEigh2 = GC.checkSecondOrder GC.defaultSecondOrderOpts eigh2Loss sym3
+
+      (* 2. 2nd-order svd (square & rectangular) verifying fMat & sInvDiag differentiation *)
+      val mSq2 = T.fromList D.f64 ([2, 2], [1.8, ~0.5, 0.4, 2.7])
+      val mTall32 = T.fromList D.f64 ([3, 2], [1.2, ~0.3, 0.5, 1.9, ~0.4, 0.8])
+      val mWide23 = T.transpose mTall32
+      fun svd2Loss (m : int, n : int, k : int) (va : A.f64) : A.f64 =
+        let
+          val (u, s, vh) = GL.svd {mode = Lapack.SvdReduced, broadening = NONE} va
+          val cK = A.const (T.tabulate D.f64 ([k, k], fn [i, j] =>
+            if i = j then Real.fromInt (i + 1) * 1.4 else 0.0 | _ => 0.0))
+          val recM = A.matmul (u, A.matmul (cK, vh))
+          val wMN = A.const (T.tabulate D.f64 ([m, n], fn [i, j] =>
+            Real.fromInt (i * 3 - j + 1) * 0.25 | _ => 0.0))
+        in
+          A.add (A.sum {axes = NONE, keepdims = false} (A.mul (s, s)),
+                 A.sum {axes = NONE, keepdims = false} (A.mul (recM, wMN)))
+        end
+      val rSvdSq2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (svd2Loss (2, 2, 2)) mSq2
+      val rSvdTall2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (svd2Loss (3, 2, 2)) mTall32
+      val rSvdWide2 = GC.checkSecondOrder GC.defaultSecondOrderOpts (svd2Loss (2, 3, 2)) mWide23
+
+      (* 3. SvdFull nullspace projection losses U_perp @ U_perp^T (tall) and Vh_perp^T @ Vh_perp (wide) *)
+      val mTall42 = T.fromList D.f64 ([4, 2], [1.2, ~0.3, 0.5, 1.7, ~0.4, 0.8, 0.9, ~0.6])
+      val mWide24 = T.transpose mTall42
+      val w44 = T.tabulate D.f64 ([4, 4], fn [i, j] => Real.fromInt ((i + 1) * (j + 2)) * 0.15 | _ => 0.0)
+      val w44Sym = T.mul (T.scalar D.f64 0.5, T.add (w44, T.transpose w44))
+      fun svdFullTallNull ([va] : A.f64 list) : A.f64 =
+        let
+          val (u, _, _) = GL.svd {mode = Lapack.SvdFull, broadening = NONE} va
+          val up = A.slice (u, [T.All, T.Range {start = SOME 2, stop = SOME 4, step = NONE}])
+          val pNull = A.matmul (up, A.transpose2d up)
+        in
+          A.sum {axes = NONE, keepdims = false} (A.mul (pNull, A.const w44Sym))
+        end
+        | svdFullTallNull _ = raise Fail "arity"
+      fun svdFullWideNull ([va] : A.f64 list) : A.f64 =
+        let
+          val (_, _, vh) = GL.svd {mode = Lapack.SvdFull, broadening = NONE} va
+          val vhp = A.slice (vh, [T.Range {start = SOME 2, stop = SOME 4, step = NONE}, T.All])
+          val pNull = A.matmul (A.transpose2d vhp, vhp)
+        in
+          A.sum {axes = NONE, keepdims = false} (A.mul (pNull, A.const w44Sym))
+        end
+        | svdFullWideNull _ = raise Fail "arity"
+
+      (* 4. broadening = SOME 0.0 must not produce 0 * NaN = NaN *)
+      val gEighZeroBroad = A.grad (fn va =>
+        let val (w, vecs) = GL.eigh {broadening = SOME 0.0} va
+        in A.add (A.sum {axes = NONE, keepdims = false} (A.mul (w, w)),
+                  A.sum {axes = NONE, keepdims = false}
+                    (A.mul (A.matmul (vecs, A.transpose2d vecs), A.const w33))) end) sym3
+      val gSvdZeroBroad = A.grad (fn va =>
+        let val (u, s, vh) = GL.svd {mode = Lapack.SvdReduced, broadening = SOME 0.0} va
+        in A.add (A.sum {axes = NONE, keepdims = false} (A.mul (s, s)),
+                  A.sum {axes = NONE, keepdims = false} (A.matmul (u, vh))) end) mSq2
+    in
+      check ("2nd-order GradLapack.eigh (differentiating F matrix)",
+        #ok rEigh2 andalso #maxAbsErr rEigh2 < 1.0e~3);
+      check ("2nd-order GradLapack.svd square/tall/wide (differentiating F & S^-1)",
+        #ok rSvdSq2 andalso #maxAbsErr rSvdSq2 < 1.0e~3
+        andalso #ok rSvdTall2 andalso #maxAbsErr rSvdTall2 < 1.0e~3
+        andalso #ok rSvdWide2 andalso #maxAbsErr rSvdWide2 < 1.0e~3);
+      checkGrad64 ("svd SvdFull tall nullspace U_perp projection", 1.0e~7, svdFullTallNull, [mTall42]);
+      checkGrad64 ("svd SvdFull wide nullspace Vh_perp projection", 1.0e~7, svdFullWideNull, [mWide24]);
+      check ("broadening = SOME 0.0 yields finite gradients for eigh & svd",
+        List.all Real.isFinite (T.toList gEighZeroBroad)
+        andalso List.all Real.isFinite (T.toList gSvdZeroBroad));
+      Expect.raises ("eigh rejects negative broadening", isErr E.InvalidArgument,
+        fn () => ignore (GL.eigh {broadening = SOME (~1.0e~4)} (A.const sym3)));
+      Expect.raises ("svd rejects negative broadening", isErr E.InvalidArgument,
+        fn () => ignore (GL.svd {mode = Lapack.SvdReduced, broadening = SOME (~1.0e~4)} (A.const mSq2)));
+      Expect.raises ("eigh rejects NaN broadening", isErr E.InvalidArgument,
+        fn () => ignore (GL.eigh {broadening = SOME (Real.posInf - Real.posInf)} (A.const sym3)))
+    end
+
   val tests =
     Test.describe "autograd/grad-lapack"
       [Test.it "solve-and-inv" testSolveAndInv,
        Test.it "slogdet-and-det" testSlogdetAndDet,
        Test.it "cholesky-and-solveTriangular" testCholeskyAndSolveTriangular,
        Test.it "eigh-and-svd" testEighAndSvd,
-       Test.it "second-order-and-errors" testSecondOrderLapackAndErrors]
+       Test.it "second-order-and-errors" testSecondOrderLapackAndErrors,
+       Test.it "audit-lapack-regressions" testAuditLapackRegressions]
 end
 
 structure AutogradLapackTestsMain =

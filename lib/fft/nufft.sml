@@ -23,16 +23,18 @@ struct
   val maxRealArrCplxInf : IntInf.int = IntInf.fromInt (RealArray.maxLen div 2)
   val maxRealVecCplxInf : IntInf.int = IntInf.fromInt (RealVector.maxLen div 2)
 
-  (* ---- 32-Point Gauss-Legendre Nodes & Weights Mapped to [0, 1] ---- *)
+  (* ---- 64-Point Gauss-Legendre Nodes & Weights Mapped to [0, 1] ---- *)
 
-  (* Computes 32-point Gauss-Legendre quadrature on [-1, 1], maps to [0, 1],
+  (* Computes 64-point Gauss-Legendre quadrature on [-1, 1], maps to [0, 1],
      and applies the smooth substitution z = sin(theta), theta in [0, pi/2]
      so int_{-1}^{1} psi(z) cos(xi z) dz
       = 2 * int_{0}^{pi/2} psi(sin theta) cos(xi sin theta) cos(theta) dtheta
       = sum_q (pi * wt_q * cos(theta_q)) * psi(sin theta_q) * cos(xi * sin theta_q). *)
+  val glOrder : int = 64
+
   val (glSinNodes, glTrigWeights) : RealVector.vector * RealVector.vector =
     let
-      val {nodes = glX, weights = glW} = Integrate.gaussLegendre 32
+      val {nodes = glX, weights = glW} = Integrate.gaussLegendre glOrder
       val n = RealVector.length glX
       val halfPi = 0.5 * Math.pi
       val sinNodes = RealVector.tabulate (n, fn q =>
@@ -74,14 +76,14 @@ struct
       val (w, beta) =
         if sigma >= 1.99 then
           let
-            val w0 = Int.min (16, Int.max (2, Real.ceil d + 2))
+            val w0 = Int.min (18, Int.max (2, Real.ceil d + 2))
           in
             (w0, 2.30 * Real.fromInt w0)
           end
         else
           let
             val rate = Math.pi * Math.sqrt (1.0 - 1.0 / sigma) / Math.ln 10.0
-            val w0 = Int.min (18, Int.max (2, Real.ceil (d / rate) + 2))
+            val w0 = Int.min (48, Int.max (2, Real.ceil (d / rate) + 2))
             val beta0 = 0.976 * Math.pi * (1.0 - 0.5 / sigma) * Real.fromInt w0
           in
             (w0, beta0)
@@ -122,7 +124,7 @@ struct
     end
 
   fun makeGlPsiWeights (beta : real) : RealVector.vector =
-    RealVector.tabulate (32, fn q =>
+    RealVector.tabulate (glOrder, fn q =>
       let
         val z = RealVector.sub (glSinNodes, q)
         val wt = RealVector.sub (glTrigWeights, q)
@@ -133,7 +135,7 @@ struct
   fun hatPsiAt (glPsi : RealVector.vector, xi : real) : real =
     let
       fun lp (q, acc) =
-        if q >= 32 then acc
+        if q >= glOrder then acc
         else
           let
             val z = RealVector.sub (glSinNodes, q)
@@ -163,15 +165,12 @@ struct
 
   fun wrapTwoPi (x : real) : real =
     let
-      val q = Real.realFloor (x / twoPi)
-      val r = x - q * twoPi
+      val r = Real.rem (x, twoPi)
     in
       if r < 0.0 then
         let val r' = r + twoPi
         in if r' >= twoPi then 0.0 else r' end
-      else if r >= twoPi then
-        let val r' = r - twoPi
-        in if r' >= twoPi then 0.0 else r' end
+      else if r >= twoPi then 0.0
       else r
     end
 
@@ -2147,21 +2146,34 @@ struct
     let
       val (xMin, xMax) = minMaxVec xv
       val (sMin, sMax) = minMaxVec sv
-      val x0 = 0.5 * (xMin + xMax)
-      val halfX = 0.5 * (xMax - xMin)
-      val s0 = 0.5 * (sMin + sMax)
-      val halfS = 0.5 * (sMax - sMin)
+      val x0 = 0.5 * xMin + 0.5 * xMax
+      val halfX = 0.5 * xMax - 0.5 * xMin
+      val s0 = 0.5 * sMin + 0.5 * sMax
+      val halfS = 0.5 * sMax - 0.5 * sMin
+      val piOverSigma = Math.pi / sigma
       val gamma =
         if halfS <= 0.0 then Real.max (1.0, halfX)
-        else (Math.pi / sigma) / (halfS * 1.10)
-      val xp = halfX / gamma
+        else
+          let val g0 = (piOverSigma / 1.10) / halfS
+          in if Real.isFinite g0 then g0 else 1.0 end
+      val () =
+        if not (Real.isFinite gamma) orelse gamma <= 0.0 then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "Type-3 coordinate scaling exceeds finite floating-point range")
+        else ()
+      val xp = if halfX <= 0.0 then 0.0 else halfX / gamma
       val maxAllowedInf =
         IntInf.min (#maxNufftGrid lim, IntInf.min (#maxElements lim, maxRealArrCplxInf))
       val maxAllowedReal = Real.fromLargeInt maxAllowedInf
       val nModesReal0 = Real.realCeil (2.0 * xp) + Real.fromInt w + 4.0
+      val () =
+        if not (Real.isFinite xp) orelse not (Real.isFinite nModesReal0) then
+          FftError.fail (FftError.LimitExceeded, ctx,
+            "Type-3 mode grid size exceeds NUFFT limits")
+        else ()
       val nModesReal = Real.max (4.0, nModesReal0)
       val () =
-        if not (Real.isFinite nModesReal) orelse nModesReal > maxAllowedReal
+        if nModesReal > maxAllowedReal
            orelse nModesReal > Real.fromLargeInt maxIntInf then
           FftError.fail (FftError.LimitExceeded, ctx,
             "Type-3 mode grid size exceeds NUFFT limits")
@@ -2170,9 +2182,9 @@ struct
       val nModes = if nModes0 mod 2 = 1 then nModes0 + 1 else nModes0
       val nf = chooseOversampledSize (ctx, lim, sigma, w, nModes)
       val xPrime = RealVector.tabulate (RealVector.length xv, fn j =>
-        (RealVector.sub (xv, j) - x0) / gamma)
+        if halfX <= 0.0 then 0.0 else (RealVector.sub (xv, j) - x0) / gamma)
       val sPrime = RealVector.tabulate (RealVector.length sv, fn m =>
-        gamma * (RealVector.sub (sv, m) - s0))
+        if halfS <= 0.0 then 0.0 else gamma * (RealVector.sub (sv, m) - s0))
       val invDeconv2 = computeInvDeconv1d (w, glPsi, nModes, nf)
       val halfW = 0.5 * Real.fromInt w
       val invDeconv1S = RealVector.tabulate (RealVector.length sv, fn m =>

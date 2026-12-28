@@ -665,6 +665,156 @@ struct
       end
     end
 
+  fun testAuditRegressions () =
+    let
+      val ms = "\226\150\129"
+      val empty = Word8Vector.fromList []
+      val charmap = buildSyntheticCharmapAtoTilde ()
+      val tightLim : L.t = {
+        maxInputBytes = 1024,
+        maxTokens = 64,
+        maxVocabSize = 64,
+        maxMerges = 64,
+        maxAffixRules = 4,
+        maxCompoundDepth = 2,
+        maxSuggestions = 2,
+        maxChartLen = 8,
+        maxBeamWidth = 4,
+        maxDecompressedBytes = 400
+      }
+
+      (* 1. SentencePiece rejects NaN piece score & out-of-range negative bosId *)
+      val nanProto = buildSyntheticModelProto {
+        pieces = [("<unk>", 0.0, 2), ("a", 0.0 / 0.0, 1)],
+        modelType = 1, vocabSize = 2, byteFallback = false,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = false, removeExtraWs = false, escapeWs = false
+      }
+      val negBosProto = buildSyntheticModelProto {
+        pieces = [("<unk>", 0.0, 2), ("a", ~1.0, 1)],
+        modelType = 1, vocabSize = 2, byteFallback = false,
+        unkId = 0, bosId = ~2, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = false, removeExtraWs = false, escapeWs = false
+      }
+
+      (* 2. Precompiled charmap handles NUL bytes safely & enforces maxDecompressedBytes *)
+      val cmProto = buildSyntheticModelProto {
+        pieces = [
+          ("<unk>", 0.0, 2), (ms, ~5.0, 1), ("tilde", ~1.0, 1),
+          (ms ^ "tilde", ~1.0, 1), ("\000", ~2.0, 1)
+        ],
+        modelType = 1, vocabSize = 5, byteFallback = false,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "nmt_nfkc", charmap = charmap,
+        addDummyPrefix = false, removeExtraWs = false, escapeWs = false
+      }
+      val spCm = SP.fromModelBytes tightLim cmProto
+      val nulIds = SP.encodeIds spCm "A\000A"
+      val manyAs = String.implode (List.tabulate (100, fn _ => #"A")) (* 100 -> 500 bytes > 400 *)
+
+      (* 3. encodeSample rejects non-finite alpha & handles huge finite alpha cleanly *)
+      val spSampleProto = buildSyntheticModelProto {
+        pieces = [
+          ("<unk>", 0.0, 2), (ms ^ "hello", ~1.0, 1), (ms ^ "he", ~2.2, 1),
+          ("llo", ~2.3, 1), (ms, ~5.0, 1)
+        ],
+        modelType = 1, vocabSize = 5, byteFallback = false,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = true, removeExtraWs = true, escapeWs = true
+      }
+      val spSample = SP.fromModelBytes L.strict spSampleProto
+      val viterbiHello = SP.encodeIds spSample "hello"
+      val hugeAlphaFfbs = SP.encodeSample spSample {nbestSize = ~1, alpha = 1.0e305, seed = 0w7} "hello"
+      val hugeAlphaAstar = SP.encodeSample spSample {nbestSize = 5, alpha = 1.0e305, seed = 0w7} "hello"
+
+      (* 4. Partial byte-fallback in SentencePiece falls back cleanly to <unk> without partial bytes *)
+      val partialBfProto = buildSyntheticModelProto {
+        pieces = [
+          ("<unk>", 0.0, 2), (ms ^ "hi", ~1.0, 1),
+          ("<0xF0>", ~4.0, 6), ("<0x9F>", ~4.0, 6)
+        ],
+        modelType = 1, vocabSize = 4, byteFallback = true,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = true, removeExtraWs = true, escapeWs = true
+      }
+      val spPartialBf = SP.fromModelBytes L.strict partialBfProto
+      val partialBfIds = SP.encodeIds spPartialBf "hi\240\159\152\128"
+
+      (* 5. SentencePiece Word model with escapeWs=false splits on spaces *)
+      val wordNoEscProto = buildSyntheticModelProto {
+        pieces = [("<unk>", 0.0, 2), ("cat", 0.0, 1), ("dog", 0.0, 1)],
+        modelType = 3, vocabSize = 3, byteFallback = false,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = false, removeExtraWs = true, escapeWs = false
+      }
+      val spWordNoEsc = SP.fromModelBytes L.strict wordNoEscProto
+      val wordNoEscIds = SP.encodeIds spWordNoEsc "cat   dog"
+
+      (* 6. SentencePiece BPE toTokenizer emits all valid splits for multi-way merge pieces *)
+      val bpeMultiProto = buildSyntheticModelProto {
+        pieces = [
+          ("<unk>", 0.0, 2), ("a", ~10.0, 1), ("b", ~10.0, 1), ("c", ~10.0, 1),
+          ("ab", ~1.0, 1), ("bc", ~5.0, 1), ("abc", ~2.0, 1)
+        ],
+        modelType = 2, vocabSize = 7, byteFallback = false,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = false, removeExtraWs = false, escapeWs = false
+      }
+      val spBpeMulti = SP.fromModelBytes L.strict bpeMultiProto
+      val tokBpeMulti = SP.toTokenizer spBpeMulti
+      val encBpeMulti = T.encode (tokBpeMulti, {addSpecialTokens = false, truncation = NONE, padding = NONE}) "abc"
+
+      (* 7. SentencePiece decodeIds enforces maxDecompressedBytes *)
+      val bigPiece = String.implode (List.tabulate (100, fn _ => #"x"))
+      val bigPieceProto = buildSyntheticModelProto {
+        pieces = [("<unk>", 0.0, 2), (bigPiece, ~1.0, 1)],
+        modelType = 1, vocabSize = 2, byteFallback = false,
+        unkId = 0, bosId = ~1, eosId = ~1, padId = ~1,
+        normName = "identity", charmap = empty,
+        addDummyPrefix = false, removeExtraWs = false, escapeWs = false
+      }
+      val spBigPiece = SP.fromModelBytes tightLim bigPieceProto
+
+      (* 8. Tiktoken UTF-8 BOM parsing & decodeBytes output bomb cap *)
+      val bomTk = TK.fromRankString {
+        limits = tightLim,
+        pattern = TK.presetPattern TK.R50kBase,
+        specialTokens = []
+      } ("\239\187\191" ^ Base64.encodeString bigPiece ^ " 0\nYQ== 1\n")
+    in
+      raises ("SentencePiece rejects NaN piece score", isErr E.Format, fn () =>
+        SP.fromModelBytes L.strict nanProto);
+      raises ("SentencePiece rejects bosId < ~1", isErr E.Model, fn () =>
+        SP.fromModelBytes L.strict negBosProto);
+      check ("SentencePiece precompiled charmap safely handles NUL bytes",
+        vecToList nulIds = [2, 4, 2]);
+      raises ("SentencePiece precompiled charmap rejects expansion > maxDecompressedBytes",
+        isErr E.LimitExceeded, fn () => SP.encodeIds spCm manyAs);
+      raises ("SentencePiece encodeSample rejects +inf alpha", isErr E.Format, fn () =>
+        SP.encodeSample spSample {nbestSize = ~1, alpha = Real.posInf, seed = 0w1} "hello");
+      check ("SentencePiece FFBS and A* handle huge finite alpha without unreachable crash",
+        hugeAlphaFfbs = viterbiHello andalso hugeAlphaAstar = viterbiHello);
+      check ("SentencePiece partial byte-fallback reverts cleanly to <unk> without partial bytes",
+        vecToList partialBfIds = [1, 0]);
+      check ("SentencePiece Word model with escapeWs=false splits on whitespace",
+        vecToList wordNoEscIds = [1, 2]);
+      check ("SentencePiece BPE toTokenizer handles secondary split ('ab' + 'c' -> 'abc')",
+        vecToList (SP.encodeIds spBpeMulti "abc") = [6]
+        andalso vecToList (T.ids encBpeMulti) = [6]);
+      raises ("SentencePiece decodeIds rejects expansion > maxDecompressedBytes",
+        isErr E.LimitExceeded, fn () => SP.decodeIds spBigPiece (Vector.fromList [1, 1, 1, 1, 1]));
+      check ("Tiktoken strips UTF-8 BOM from rank table",
+        vecToList (TK.encode bomTk "a") = [1]);
+      raises ("Tiktoken decodeBytes rejects expansion > maxDecompressedBytes",
+        isErr E.LimitExceeded, fn () => TK.decodeBytes bomTk (Vector.fromList [0, 0, 0, 0, 0]))
+    end
+
   val tests =
     Test.describe "nlp/sentencepiece-tiktoken"
       [Test.it "sentencepiece-protobuf-viterbi-ffbs-tokenizer" testSentencePieceProtobufAndViterbi,
@@ -672,7 +822,8 @@ struct
        Test.it "sentencepiece-unigram-em-trainer" testSentencePieceUnigramTrainer,
        Test.it "sentencepiece-protobuf-and-charmap-bombs" testSentencePieceBombs,
        Test.it "tiktoken-presets-pq-bpe-offsets-specials" testTiktokenPresetsAndBpe,
-       Test.it "tiktoken-validation-and-limits" testTiktokenValidationAndLimits]
+       Test.it "tiktoken-validation-and-limits" testTiktokenValidationAndLimits,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SentencePieceTiktokenMain =

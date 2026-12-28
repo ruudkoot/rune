@@ -1201,6 +1201,187 @@ struct
         andalso raisesFinanceError (fn () => Pricing.optionGreeks Pricing.Analytical {market = m, fixings = Market.emptyFixings} instIrs))
     end
 
+  fun testAuditRegressions () =
+    let
+      val asOf = ymd (2026, 1, 5)
+      val d1y = ymd (2027, 1, 5)
+      val dc = BusinessCalendar.Act365Fixed
+      val ycPos = YieldCurve.flat {
+        id = "USD-OIS", currency = Money.usd, asOf = asOf,
+        continuousRate = 0.05, dayCount = dc
+      }
+      val ycNeg = YieldCurve.flat {
+        id = "USD-NEG", currency = Money.usd, asOf = asOf,
+        continuousRate = ~0.01, dayCount = dc
+      }
+      val vol25 = VolSurface.flatBlack {id = "EQ-VOL", asOf = asOf, dayCount = dc, vol = 0.25}
+      fun mkEqMarket (spot : real) : Market.t =
+        Market.withEquity (
+          Market.withVolSurface (
+            Market.withCurrencyDiscountCurve (
+              Market.withYieldCurve (
+                Market.withYieldCurve (Market.empty asOf, ycPos),
+                ycNeg),
+              Money.usd, "USD-OIS"),
+            vol25),
+          {
+            ticker = "EQ", currency = Money.usd, spot = spot, dividendYield = 0.0,
+            discreteDividends = [], discountCurveId = "USD-OIS", volSurfaceId = "EQ-VOL"
+          })
+
+      val m100 = mkEqMarket 100.0
+      val m85 = mkEqMarket 85.0
+      val m115 = mkEqMarket 115.0
+      val env100 = {market = m100, fixings = Market.emptyFixings, reportingCurrency = Money.usd}
+      val env85 = {market = m85, fixings = Market.emptyFixings, reportingCurrency = Money.usd}
+      val env115 = {market = m115, fixings = Market.emptyFixings, reportingCurrency = Money.usd}
+      val pdeCfg : Pricing.pde_config = {spaceNodes = 200, timeSteps = 200, rannacherSteps = 4, stdDevs = 5.0}
+      val narrowCfg : Pricing.pde_config = {spaceNodes = 200, timeSteps = 200, rannacherSteps = 4, stdDevs = 3.0}
+
+      (* 1. PSOR boundary double-subtraction regressions *)
+      val amerCallNarrow = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Call,
+        exercise = Instrument.AmericanExercise {gridSteps = 64},
+        barrier = NONE, asian = NONE, contracts = 1.0, strike = 100.0,
+        expiryDate = d1y, settlementDate = d1y
+      }
+      val eurCallNarrow = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Call,
+        exercise = Instrument.EuropeanExercise,
+        barrier = NONE, asian = NONE, contracts = 1.0, strike = 100.0,
+        expiryDate = d1y, settlementDate = d1y
+      }
+      val pvAmerNarrow = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d narrowCfg) env100 amerCallNarrow))
+      val pvEurNarrow = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d narrowCfg) env100 eurCallNarrow))
+
+      val amerDoCallReb = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Call,
+        exercise = Instrument.AmericanExercise {gridSteps = 64},
+        barrier = SOME {kind = Instrument.DownAndOut, level = 80.0, rebate = 10.0, observationDates = NONE},
+        asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val eurDoCallReb = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Call,
+        exercise = Instrument.EuropeanExercise,
+        barrier = SOME {kind = Instrument.DownAndOut, level = 80.0, rebate = 10.0, observationDates = NONE},
+        asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val pvAmerDoReb = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d pdeCfg) env85 amerDoCallReb))
+      val pvEurDoReb = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d pdeCfg) env85 eurDoCallReb))
+
+      val amerUoPutReb = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Put,
+        exercise = Instrument.AmericanExercise {gridSteps = 64},
+        barrier = SOME {kind = Instrument.UpAndOut, level = 120.0, rebate = 10.0, observationDates = NONE},
+        asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val pvAmerUoPut = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d pdeCfg) env115 amerUoPutReb))
+
+      (* 2. Discrete American Down-and-In Put (2-pass PDE vs European In-Out parity bug) *)
+      val qObs = Vector.fromList [addMonths (asOf, 3), addMonths (asOf, 6), addMonths (asOf, 9), d1y]
+      val amerDiscDiPut = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Put,
+        exercise = Instrument.AmericanExercise {gridSteps = 64},
+        barrier = SOME {kind = Instrument.DownAndIn, level = 90.0, rebate = 0.0, observationDates = SOME qObs},
+        asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val eurDiscDiPut = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Put,
+        exercise = Instrument.EuropeanExercise,
+        barrier = SOME {kind = Instrument.DownAndIn, level = 90.0, rebate = 0.0, observationDates = SOME qObs},
+        asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val amerVanPut = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Put,
+        exercise = Instrument.AmericanExercise {gridSteps = 64},
+        barrier = NONE, asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val pvAmerDiscDi = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d pdeCfg) env100 amerDiscDiPut))
+      val pvEurDiscDi = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d pdeCfg) env100 eurDiscDiPut))
+      val pvAmerVanPut = #amount (#npv (Pricing.priceInstrument (Pricing.Pde1d pdeCfg) env100 amerVanPut))
+
+      (* 3. Already-breached Continuous Down-and-In PDE price and Greeks match vanilla *)
+      val breachedDiPut = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Put,
+        exercise = Instrument.AmericanExercise {gridSteps = 64},
+        barrier = SOME {kind = Instrument.DownAndIn, level = 90.0, rebate = 0.0, observationDates = NONE},
+        asian = NONE, contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val gBreached = Pricing.optionGreeks (Pricing.Pde1d pdeCfg) {market = m85, fixings = Market.emptyFixings} breachedDiPut
+      val gVan85 = Pricing.optionGreeks (Pricing.Pde1d pdeCfg) {market = m85, fixings = Market.emptyFixings} amerVanPut
+
+      (* 4. 100-year monthly bond YTM convergence (positive and negative yield) *)
+      val d100y = addYears (asOf, 100)
+      val sched100 = makeSched (asOf, d100y, BusinessCalendar.TenorMonths 1,
+        BusinessCalendar.isoWeekends, BusinessCalendar.Following)
+      val bond100Pos = Instrument.Bond {
+        currency = Money.usd, notional = 1000.0, issueDate = asOf, maturityDate = d100y,
+        discountCurveId = "USD-OIS", issuerEntityId = NONE,
+        coupon = Instrument.FixedCouponBond {couponRate = 0.05, schedule = sched100, dayCount = dc}
+      }
+      val bond100Neg = Instrument.Bond {
+        currency = Money.usd, notional = 1000.0, issueDate = asOf, maturityDate = d100y,
+        discountCurveId = "USD-NEG", issuerEntityId = NONE,
+        coupon = Instrument.FixedCouponBond {couponRate = 0.005, schedule = sched100, dayCount = dc}
+      }
+      val bm100Pos = Pricing.bondMetrics {market = m100, fixings = Market.emptyFixings} bond100Pos
+      val bm100Neg = Pricing.bondMetrics {market = m100, fixings = Market.emptyFixings} bond100Neg
+
+      (* 5. Heston extreme rate/spot overflow guard *)
+      val hestExt = Pricing.hestonEuropean {v0 = 0.04, kappa = 1.5, theta = 0.04, xi = 0.3, rho = ~0.5} {
+        optionKind = Instrument.Call, spot = 100.0, strike = 1.0, rate = 10.0, divYield = 0.0, expiry = 100.0
+      }
+
+      (* 6. BSM / Black-76 / Bachelier underflow guards (v * sqrt(T) -> 0.0) *)
+      val gBsmTiny = Pricing.blackScholes {
+        optionKind = Instrument.Call, spot = 110.0, strike = 100.0,
+        rate = 0.05, divYield = 0.0, vol = 1.0e~200, expiry = 1.0e~250
+      }
+      val gB76Tiny = Pricing.black76 {
+        optionKind = Instrument.Call, forward = 110.0, strike = 100.0,
+        discountFactor = 1.0, vol = 1.0e~200, expiry = 1.0e~250
+      }
+      val gBachTiny = Pricing.bachelier {
+        optionKind = Instrument.Call, forward = 110.0, strike = 100.0,
+        discountFactor = 1.0, normalVol = 1.0e~200, expiry = 1.0e~250
+      }
+
+      (* 7. Unsorted Geometric Asian observation dates rejected *)
+      val badAsian = Instrument.EquityOption {
+        ticker = "EQ", optionKind = Instrument.Call,
+        exercise = Instrument.EuropeanExercise, barrier = NONE,
+        asian = SOME (Instrument.GeometricAverage, Vector.fromList [addMonths (asOf, 9), addMonths (asOf, 3), d1y]),
+        contracts = 1.0, strike = 100.0, expiryDate = d1y, settlementDate = d1y
+      }
+    in
+      check ("PSOR fix: narrow-domain American Call (q=0) matches European PDE without boundary double-subtraction",
+        approxEq (pvAmerNarrow, pvEurNarrow, 1.0e~4));
+      check ("PSOR fix: American Down-and-Out Call with rebate=10 matches European PDE (q=0)",
+        approxEq (pvAmerDoReb, pvEurDoReb, 0.02));
+      check ("PSOR fix: American Up-and-Out Put with rebate=10 matches CRR benchmark (~9.86)",
+        approxEq (pvAmerUoPut, 9.86, 0.15));
+      check ("Discrete American Down-and-In Put 2-pass PDE matches CRR benchmark (~7.54) and exceeds European DI",
+        pvAmerDiscDi > 7.35 andalso pvAmerDiscDi < 7.75
+        andalso pvAmerDiscDi > pvEurDiscDi + 0.30
+        andalso pvAmerDiscDi < pvAmerVanPut);
+      check ("Already-breached continuous Down-and-In PDE price and Greeks match vanilla American Put",
+        approxEq (#price gBreached, #price gVan85, 1.0e~6)
+        andalso approxEq (#delta gBreached, #delta gVan85, 1.0e~6)
+        andalso approxEq (#gamma gBreached, #gamma gVan85, 1.0e~6)
+        andalso approxEq (#vega gBreached, #vega gVan85, 1.0e~6));
+      check ("100-year monthly bond YTM converges for both positive and negative yields without pow overflow",
+        approxEq (#ytm bm100Pos, 0.0501, 2.0e~3)
+        andalso approxEq (#ytm bm100Neg, ~0.01, 2.0e~3));
+      check ("hestonEuropean guards Real.ceil against Overflow on extreme parameters",
+        Real.isFinite hestExt andalso hestExt >= 0.0);
+      check ("BSM, Black-76, and Bachelier guard v*sqrt(T) underflow without NaN",
+        approxEq (#price gBsmTiny, 10.0, 1.0e~9) andalso approxEq (#delta gBsmTiny, 1.0, 1.0e~9)
+        andalso approxEq (#price gB76Tiny, 10.0, 1.0e~9) andalso approxEq (#deltaFwd gB76Tiny, 1.0, 1.0e~9)
+        andalso approxEq (#price gBachTiny, 10.0, 1.0e~9) andalso approxEq (#deltaFwd gBachTiny, 1.0, 1.0e~9));
+      check ("priceGeometricAsian rejects unsorted observation dates",
+        raisesFinanceError (fn () => Pricing.priceInstrument Pricing.Analytical env100 badAsian))
+    end
+
   val tests =
     Test.describe "finance/pricing_engines"
       [Test.it "black-scholes-and-garman-kohlhagen-greeks" testBsmAndGarmanKohlhagen,
@@ -1208,7 +1389,8 @@ struct
        Test.it "heston-fourier-and-mc-qe-parity" testHestonFourierAndMcQe,
        Test.it "pde1d-european-american-barriers-dividends-and-guards" testPde1dAndBombGuards,
        Test.it "bond-swap-cds-swaption-capfloor-and-multi-asset" testFixedIncomeSwapsCdsAndMultiAsset,
-       Test.it "toContract-mc-parity-trades-and-dispatch" testToContractParityTradesAndDispatch]
+       Test.it "toContract-mc-parity-trades-and-dispatch" testToContractParityTradesAndDispatch,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FinancePricingEnginesTestsMain =

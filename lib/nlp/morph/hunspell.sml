@@ -105,7 +105,9 @@ struct
     maxPfxAppendLen : int,
     maxSfxAppendLen : int,
     flagIds : int StringTable.table,
-    flagNames : string vector
+    flagNames : string vector,
+    flagAliases : int vector vector,
+    morphAliases : (string * string) list vector
   }
 
   type dict = {
@@ -286,12 +288,45 @@ struct
   fun trimAsciiWs (s : string) : string =
     Ascii.trimWith (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") s
 
+  fun isAllAsciiDigits (s : string) : bool =
+    let
+      val n = String.size s
+      fun go i =
+        if i >= n then true
+        else if Ascii.isDigit (String.sub (s, i)) then go (i + 1)
+        else false
+    in
+      n > 0 andalso go 0
+    end
+
+  fun isNegAsciiInt (s : string) : bool =
+    String.size s >= 2
+    andalso (String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"~")
+    andalso isAllAsciiDigits (String.extract (s, 1, NONE))
+
+  fun parseNonNegIntWithCat (
+    what : string,
+    tok : string,
+    overflowCat : NlpError.category
+  ) : int =
+    if isNegAsciiInt tok then
+      NlpError.fail (NlpError.Affix, what ^ " must be non-negative: " ^ tok)
+    else if not (isAllAsciiDigits tok) then
+      NlpError.fail (NlpError.Affix, "invalid integer for " ^ what ^ ": " ^ tok)
+    else
+      ((case Int.fromString tok of
+          SOME n =>
+            if n < 0 then NlpError.fail (NlpError.Affix, what ^ " must be non-negative: " ^ tok)
+            else n
+        | NONE => NlpError.fail (NlpError.Affix, "invalid integer for " ^ what ^ ": " ^ tok))
+       handle Overflow =>
+         NlpError.fail (overflowCat, what ^ " integer exceeds limit: " ^ tok))
+
   fun parseNonNegInt (what : string, tok : string) : int =
-    case Int.fromString tok of
-      SOME n =>
-        if n < 0 then NlpError.fail (NlpError.Affix, what ^ " must be non-negative: " ^ tok)
-        else n
-    | NONE => NlpError.fail (NlpError.Affix, "invalid integer for " ^ what ^ ": " ^ tok)
+    parseNonNegIntWithCat (what, tok, NlpError.Affix)
+
+  fun parseCountInt (what : string, tok : string) : int =
+    parseNonNegIntWithCat (what, tok, NlpError.LimitExceeded)
 
   (* ---- Charset resolution (SET directive) ---- *)
 
@@ -354,7 +389,7 @@ struct
               scan (nxt, linesChecked + 1)
             else
               case splitWsTokens trimmed of
-                [kw, encName] =>
+                kw :: encName :: _ =>
                   if Ascii.toUpper kw = "SET" then resolveEncodingName encName
                   else scan (nxt, linesChecked + 1)
               | _ => scan (nxt, linesChecked + 1)
@@ -388,14 +423,21 @@ struct
             fun checkPart p =
               if p = "" then
                 NlpError.fail (NlpError.Affix, "empty numeric flag in: " ^ raw)
+              else if not (isAllAsciiDigits p) then
+                NlpError.fail (NlpError.Affix, "invalid numeric flag: " ^ p)
               else
-                case Int.fromString p of
-                  SOME v =>
-                    if v < 0 orelse v > 65535 then
+                let
+                  val v =
+                    (case Int.fromString p of
+                       SOME n => n
+                     | NONE => NlpError.fail (NlpError.Affix, "invalid numeric flag: " ^ p))
+                    handle Overflow =>
                       NlpError.fail (NlpError.Affix, "numeric flag out of range: " ^ p)
-                    else Int.toString v
-                | NONE =>
-                    NlpError.fail (NlpError.Affix, "invalid numeric flag: " ^ p)
+                in
+                  if v < 0 orelse v > 65535 then
+                    NlpError.fail (NlpError.Affix, "numeric flag out of range: " ^ p)
+                  else Int.toString v
+                end
           in
             List.map checkPart parts
           end
@@ -469,7 +511,7 @@ struct
                     if j >= n then
                       NlpError.fail (NlpError.Affix, "unclosed character class in condition: " ^ condStr)
                     else if Vector.sub (cps, j) = rbr andalso not (null chars) then
-                      (Vector.fromList (List.rev chars), j + 1)
+                      (dedupIntsSorted chars, j + 1)
                     else
                       scanClose (j + 1, Vector.sub (cps, j) :: chars)
                   val (setVec, nxt) = scanClose (startIdx, [])
@@ -703,10 +745,62 @@ struct
       fun addRuleCount (what : string, cnt : int) : unit =
         let
           val _ = if cnt < 0 then NlpError.fail (NlpError.Affix, what ^ " count < 0") else ()
-          val nextTotal = !totalRulesRef + cnt
-          val () = NlpLimits.checkCap ("maxAffixRules", #maxAffixRules limits, nextTotal)
+          val cap = #maxAffixRules limits
+          val cur = !totalRulesRef
         in
-          totalRulesRef := nextTotal
+          if cnt > cap - cur then
+            NlpError.fail (
+              NlpError.LimitExceeded,
+              "maxAffixRules limit exceeded while adding " ^ what ^ " (" ^ Int.toString cnt ^ ", cap " ^ Int.toString cap ^ ")"
+            )
+          else
+            totalRulesRef := cur + cnt
+        end
+
+      val afDyn : int vector DynArray.t = DynArray.new (16, Vector.fromList [])
+      val amDyn : (string * string) list DynArray.t = DynArray.new (16, [])
+
+      fun resolveFlagStrAff (rawFlags : string) : int vector =
+        if rawFlags = "" then Vector.fromList []
+        else if DynArray.length afDyn > 0 then
+          if rawFlags = "0" then Vector.fromList []
+          else
+            let
+              val idx = parseNonNegInt ("AF alias index", rawFlags)
+            in
+              if idx >= 1 andalso idx <= DynArray.length afDyn then
+                DynArray.sub (afDyn, idx - 1)
+              else
+                NlpError.fail (NlpError.Affix, "AF alias index out of range: " ^ rawFlags)
+            end
+        else
+          dedupIntsSorted (List.map internFlag (splitFlags (!flagModeRef, rawFlags)))
+
+      fun resolveMorphTokensAff (toks : string list) : (string * string) list =
+        let
+          val hasAm = DynArray.length amDyn > 0
+          fun go ([], acc) = List.rev acc
+            | go (tok :: rest, acc) =
+                if String.isPrefix "#" tok then List.rev acc
+                else if isMorphFieldToken tok then
+                  let
+                    val k = String.substring (tok, 0, 2)
+                    val v = String.extract (tok, 3, NONE)
+                  in
+                    go (rest, (k, v) :: acc)
+                  end
+                else if hasAm andalso isAllAsciiDigits tok then
+                  let
+                    val idx = parseNonNegInt ("AM alias index", tok)
+                  in
+                    if idx >= 1 andalso idx <= DynArray.length amDyn then
+                      go (rest, List.rev (DynArray.sub (amDyn, idx - 1)) @ acc)
+                    else
+                      go (rest, acc)
+                  end
+                else go (rest, acc)
+        in
+          go (toks, [])
         end
 
       val pfxRulesRev : affix_rule list ref = ref []
@@ -751,7 +845,7 @@ struct
                       loop (remCount, tail)
                     else
                       case splitWsTokens line of
-                        kw :: ftok :: stripTok :: appendTok :: condTok :: morphToks =>
+                        kw :: ftok :: stripTok :: appendTok :: rest =>
                           let
                             val kwU = Ascii.toUpper kw
                             val expectedKw = if isSfx then "SFX" else "PFX"
@@ -761,16 +855,21 @@ struct
                               ls
                             else
                               let
+                                val (condTok, morphToks) =
+                                  case rest of
+                                    [] => (".", [])
+                                  | c :: m =>
+                                      if String.isPrefix "#" c then (".", [])
+                                      else (c, m)
                                 val strip = if stripTok = "0" then "" else unescapeSlash stripTok
                                 val (appBase, contRawOpt) = splitAtUnescapedSlash appendTok
                                 val append = if appBase = "0" then "" else appBase
                                 val contFlags =
                                   case contRawOpt of
                                     NONE => Vector.fromList []
-                                  | SOME cr =>
-                                      dedupIntsSorted (List.map internFlag (splitFlags (!flagModeRef, cr)))
+                                  | SOME cr => resolveFlagStrAff cr
                                 val cond = compileCondition condTok
-                                val morph = parseMorphTokens morphToks
+                                val morph = resolveMorphTokensAff morphToks
                                 val rule : affix_rule = {
                                   flag = fid,
                                   flagName = flagStr,
@@ -931,11 +1030,45 @@ struct
                       | "MAXDIFF" =>
                           (case args of c :: _ => maxDiffRef := parseNonNegInt ("MAXDIFF", c) | [] => ();
                            parseLines tail)
+                      | "AF" =>
+                          (case args of
+                             cntTok :: _ =>
+                               let
+                                 val cnt = parseCountInt ("AF", cntTok)
+                                 val () = addRuleCount ("AF", cnt)
+                                 val rem = parseBlock ("AF", cnt, tail, fn a =>
+                                   case a of
+                                     flTok :: _ =>
+                                       if flTok = "0" orelse String.isPrefix "#" flTok then
+                                         DynArray.push (afDyn, Vector.fromList [])
+                                       else
+                                         let
+                                           val fids = dedupIntsSorted (List.map internFlag (splitFlags (!flagModeRef, flTok)))
+                                         in
+                                           DynArray.push (afDyn, fids)
+                                         end
+                                   | [] => DynArray.push (afDyn, Vector.fromList []))
+                               in
+                                 parseLines rem
+                               end
+                           | [] => parseLines tail)
+                      | "AM" =>
+                          (case args of
+                             cntTok :: _ =>
+                               let
+                                 val cnt = parseCountInt ("AM", cntTok)
+                                 val () = addRuleCount ("AM", cnt)
+                                 val rem = parseBlock ("AM", cnt, tail, fn a =>
+                                   DynArray.push (amDyn, parseMorphTokens a))
+                               in
+                                 parseLines rem
+                               end
+                           | [] => parseLines tail)
                       | "PFX" =>
                           (case args of
                              f :: crossTok :: cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("PFX", cntTok)
+                                 val cnt = parseCountInt ("PFX", cntTok)
                                  val () = addRuleCount ("PFX", cnt)
                                  val cross = Ascii.toUpper crossTok = "Y"
                                  val rem = parseAffixBody (false, f, cross, cnt, tail)
@@ -947,7 +1080,7 @@ struct
                           (case args of
                              f :: crossTok :: cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("SFX", cntTok)
+                                 val cnt = parseCountInt ("SFX", cntTok)
                                  val () = addRuleCount ("SFX", cnt)
                                  val cross = Ascii.toUpper crossTok = "Y"
                                  val rem = parseAffixBody (true, f, cross, cnt, tail)
@@ -959,7 +1092,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("ICONV", cntTok)
+                                 val cnt = parseCountInt ("ICONV", cntTok)
                                  val () = addRuleCount ("ICONV", cnt)
                                  val rem = parseBlock ("ICONV", cnt, tail, fn a =>
                                    case a of
@@ -975,7 +1108,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("OCONV", cntTok)
+                                 val cnt = parseCountInt ("OCONV", cntTok)
                                  val () = addRuleCount ("OCONV", cnt)
                                  val rem = parseBlock ("OCONV", cnt, tail, fn a =>
                                    case a of
@@ -991,7 +1124,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("BREAK", cntTok)
+                                 val cnt = parseCountInt ("BREAK", cntTok)
                                  val () = addRuleCount ("BREAK", cnt)
                                  val items : string list ref = ref []
                                  val rem = parseBlock ("BREAK", cnt, tail, fn a =>
@@ -1007,7 +1140,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("REP", cntTok)
+                                 val cnt = parseCountInt ("REP", cntTok)
                                  val () = addRuleCount ("REP", cnt)
                                  val rem = parseBlock ("REP", cnt, tail, fn a =>
                                    case a of
@@ -1032,7 +1165,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("MAP", cntTok)
+                                 val cnt = parseCountInt ("MAP", cntTok)
                                  val () = addRuleCount ("MAP", cnt)
                                  val rem = parseBlock ("MAP", cnt, tail, fn a =>
                                    case a of
@@ -1046,7 +1179,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("PHONE", cntTok)
+                                 val cnt = parseCountInt ("PHONE", cntTok)
                                  val () = addRuleCount ("PHONE", cnt)
                                  val rem = parseBlock ("PHONE", cnt, tail, fn a =>
                                    case a of
@@ -1063,7 +1196,7 @@ struct
                           (case args of
                              cntTok :: _ =>
                                let
-                                 val cnt = parseNonNegInt ("COMPOUNDRULE", cntTok)
+                                 val cnt = parseCountInt ("COMPOUNDRULE", cntTok)
                                  val () = addRuleCount ("COMPOUNDRULE", cnt)
                                  val rem = parseBlock ("COMPOUNDRULE", cnt, tail, fn a =>
                                    case a of
@@ -1181,8 +1314,12 @@ struct
         keyGroups = !keyGroupsRef,
         wordChars = !wordCharsRef,
         ignoreChars = !ignoreCharsRef,
-        iconv = List.rev (!iconvRef),
-        oconv = List.rev (!oconvRef),
+        iconv =
+          ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a))
+            (List.rev (!iconvRef)),
+        oconv =
+          ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a))
+            (List.rev (!oconvRef)),
         breaks = breaks,
         reps = List.rev (!repsRef),
         maps = List.rev (!mapsRef),
@@ -1209,7 +1346,9 @@ struct
         maxPfxAppendLen = !maxPfxLen,
         maxSfxAppendLen = !maxSfxLen,
         flagIds = flagIds,
-        flagNames = DynArray.toVector flagNamesDyn
+        flagNames = DynArray.toVector flagNamesDyn,
+        flagAliases = DynArray.toVector afDyn,
+        morphAliases = DynArray.toVector amDyn
       }
     end
 
@@ -1300,19 +1439,65 @@ struct
       val (declaredCap, dataStartPos) =
         if headerLine = "" then (0, startPos)
         else
-          case Int.fromString (hd (splitWsTokens headerLine)) of
-            SOME cnt =>
-              if cnt < 0 then NlpError.fail (NlpError.Format, "negative Hunspell .dic word count")
-              else
-                (NlpLimits.checkCap ("maxVocabSize", #maxVocabSize limits, cnt);
-                 (cnt, startPos))
-          | NONE =>
+          let
+            val firstTok = hd (splitWsTokens headerLine)
+          in
+            if isNegAsciiInt firstTok then
+              NlpError.fail (NlpError.Format, "negative Hunspell .dic word count")
+            else if isAllAsciiDigits firstTok then
+              let
+                val cnt =
+                  (case Int.fromString firstTok of
+                     SOME v => v
+                   | NONE => NlpError.fail (NlpError.Format, "invalid Hunspell .dic word count"))
+                  handle Overflow =>
+                    NlpError.fail (NlpError.LimitExceeded, "Hunspell .dic word count exceeds limit: " ^ firstTok)
+              in
+                NlpLimits.checkCap ("maxVocabSize", #maxVocabSize limits, cnt);
+                (cnt, startPos)
+              end
+            else
               (* Some minimal synthetic dictionaries omit the count line; treat as entry *)
               (16, 0)
+          end
 
       val table = StringTable.new (Int.max (64, Int.min (declaredCap, #maxVocabSize limits)))
       val wordsDyn = DynArray.new (Int.max (16, Int.min (declaredCap, 4096)), "")
       val entryCount = ref 0
+      val afAliases = #flagAliases aff
+      val amAliases = #morphAliases aff
+      val hasAf = Vector.length afAliases > 0
+      val hasAm = Vector.length amAliases > 0
+
+      fun resolveDicMorph (toks : string list) : (string * string) list =
+        let
+          fun go ([], acc) = List.rev acc
+            | go (tok :: rest, acc) =
+                if String.isPrefix "#" tok then List.rev acc
+                else if isMorphFieldToken tok then
+                  let
+                    val k = String.substring (tok, 0, 2)
+                    val v = String.extract (tok, 3, NONE)
+                  in
+                    go (rest, (k, v) :: acc)
+                  end
+                else if hasAm andalso isAllAsciiDigits tok then
+                  let
+                    val idx = parseNonNegInt ("AM alias index", tok)
+                  in
+                    if idx >= 1 andalso idx <= Vector.length amAliases then
+                      go (rest, List.rev (Vector.sub (amAliases, idx - 1)) @ acc)
+                    else go (rest, acc)
+                  end
+                else go (rest, acc)
+        in
+          go (toks, [])
+        end
+
+      fun isDicMorphOrCommentTok (tok : string) : bool =
+        String.isPrefix "#" tok
+        orelse isMorphFieldToken tok
+        orelse (hasAm andalso isAllAsciiDigits tok)
 
       fun splitDicLine (line : string) : string * (string * string) list =
         let
@@ -1325,22 +1510,47 @@ struct
           case findTab 0 of
             SOME ti =>
               let
-                val headPart = String.substring (line, 0, ti)
+                val headPart = trimAsciiWs (String.substring (line, 0, ti))
                 val tailPart = String.extract (line, ti + 1, NONE)
               in
-                (headPart, parseMorphTokens (splitWsTokens tailPart))
+                (headPart, resolveDicMorph (splitWsTokens tailPart))
               end
           | NONE =>
-              let val toks = splitWsTokens line
+              let
+                fun skipWs i =
+                  if i < len andalso isAsciiSpace (String.sub (line, i)) then skipWs (i + 1) else i
+                fun scanEnd i =
+                  if i < len andalso not (isAsciiSpace (String.sub (line, i))) then scanEnd (i + 1) else i
+                val firstSt = skipWs 0
               in
-                case toks of
-                  [] => ("", [])
-                | [w] => (w, [])
-                | w :: rest =>
-                    if List.exists isMorphFieldToken rest then
-                      (w, parseMorphTokens rest)
-                    else
-                      (line, [])
+                if firstSt >= len then ("", [])
+                else
+                  let
+                    val firstEn = scanEnd firstSt
+                    fun findMorphStart pos =
+                      let val st = skipWs pos
+                      in
+                        if st >= len then NONE
+                        else
+                          let
+                            val en = scanEnd st
+                            val tok = String.substring (line, st, en - st)
+                          in
+                            if isDicMorphOrCommentTok tok then SOME st
+                            else findMorphStart en
+                          end
+                      end
+                  in
+                    case findMorphStart firstEn of
+                      NONE => (trimAsciiWs line, [])
+                    | SOME mStart =>
+                        let
+                          val headPart = trimAsciiWs (String.substring (line, 0, mStart))
+                          val tailPart = String.extract (line, mStart, NONE)
+                        in
+                          (headPart, resolveDicMorph (splitWsTokens tailPart))
+                        end
+                  end
               end
         end
 
@@ -1365,12 +1575,23 @@ struct
                   case flagsOpt of
                     NONE => Vector.fromList []
                   | SOME fstr =>
-                      let
-                        val fnames = splitFlags (#flagMode aff, fstr)
-                        val mapped = List.mapPartial (fn nm => internFlagExistingOrNew (#flagIds aff, nm)) fnames
-                      in
-                        dedupIntsSorted mapped
-                      end
+                      if hasAf then
+                        if fstr = "" orelse fstr = "0" then Vector.fromList []
+                        else
+                          let val idx = parseNonNegInt ("AF alias index", fstr)
+                          in
+                            if idx >= 1 andalso idx <= Vector.length afAliases then
+                              Vector.sub (afAliases, idx - 1)
+                            else
+                              NlpError.fail (NlpError.Affix, "AF alias index out of range in .dic: " ^ fstr)
+                          end
+                      else
+                        let
+                          val fnames = splitFlags (#flagMode aff, fstr)
+                          val mapped = List.mapPartial (fn nm => internFlagExistingOrNew (#flagIds aff, nm)) fnames
+                        in
+                          dedupIntsSorted mapped
+                        end
                 val entry : dic_entry = {word = word, flags = fids, morph = morph}
               in
                 (case StringTable.find (table, word) of
@@ -1730,12 +1951,24 @@ struct
       andalso circumOk andalso needAffixOk andalso compoundPermitOk
     end
 
+  fun isExplicitForbidden (d : dict, w : string) : bool =
+    let
+      val aff = #aff d
+    in
+      case #forbiddenFlag aff of
+        NONE => false
+      | SOME f =>
+          List.exists (fn e => hasFlag (#flags e, f)) (lookupEntries (d, w))
+    end
+
   fun matchExactCase (
     d : dict,
     w : string,
     inCompound : bool,
     rejectKeepCase : bool
   ) : raw_match list =
+    if isExplicitForbidden (d, w) then []
+    else
     let
       val aff = #aff d
       val matches = ref ([] : raw_match list)
@@ -1750,7 +1983,7 @@ struct
       val sfxs1 = matchingSuffixes (aff, w)
       val pfxs1 = matchingPrefixes (aff, w)
 
-      (* 1. Single suffix & 2-level suffix & suffix->prefix continuation *)
+      (* 1. Single suffix & 2-level suffix & prefix->suffix continuation (p1 applied before s1) *)
       val () = List.app (fn (s1, stem1) =>
         (List.app (fn e =>
            if hasFlag (#flags e, #flag s1) then emit (e, [], [s1]) else ())
@@ -1762,19 +1995,17 @@ struct
                if hasFlag (#flags e, #flag s2) then emit (e, [], [s1, s2]) else ())
                (lookupEntries (d, stem2))
            else ()) (matchingSuffixes (aff, stem1));
-         (* Suffix s1 with prefix p1 where s1 contFlags has p1 OR p1 contFlags has s1 *)
-         List.app (fn (p1, stem2) =>
-           if hasFlag (#contFlags s1, #flag p1) then
-             List.app (fn e =>
-               if hasFlag (#flags e, #flag s1) then emit (e, [p1], [s1]) else ())
-               (lookupEntries (d, stem2))
-           else if hasFlag (#contFlags p1, #flag s1) then
-             List.app (fn e =>
-               if hasFlag (#flags e, #flag p1) then emit (e, [p1], [s1]) else ())
-               (lookupEntries (d, stem2))
-           else ()) (matchingPrefixes (aff, stem1)))) sfxs1
+         (* Prefix p1 with continuation flag s1 (requires cross-product on both) *)
+         if #crossProduct s1 then
+           List.app (fn (p1, stem2) =>
+             if #crossProduct p1 andalso hasFlag (#contFlags p1, #flag s1) then
+               List.app (fn e =>
+                 if hasFlag (#flags e, #flag p1) then emit (e, [p1], [s1]) else ())
+                 (lookupEntries (d, stem2))
+             else ()) (matchingPrefixes (aff, stem1))
+         else ())) sfxs1
 
-      (* 2. Single prefix & 2-level prefix & prefix->suffix continuation *)
+      (* 2. Single prefix & 2-level prefix & suffix->prefix continuation (s1 applied before p1) *)
       val () = List.app (fn (p1, stem1) =>
         (List.app (fn e =>
            if hasFlag (#flags e, #flag p1) then emit (e, [p1], []) else ())
@@ -1785,7 +2016,16 @@ struct
              List.app (fn e =>
                if hasFlag (#flags e, #flag p2) then emit (e, [p1, p2], []) else ())
                (lookupEntries (d, stem2))
-           else ()) (matchingPrefixes (aff, stem1)))) pfxs1
+           else ()) (matchingPrefixes (aff, stem1));
+         (* Suffix s1 with continuation flag p1 (requires cross-product on both) *)
+         if #crossProduct p1 then
+           List.app (fn (s1, stem2) =>
+             if #crossProduct s1 andalso hasFlag (#contFlags s1, #flag p1) then
+               List.app (fn e =>
+                 if hasFlag (#flags e, #flag s1) then emit (e, [p1], [s1]) else ())
+                 (lookupEntries (d, stem2))
+             else ()) (matchingSuffixes (aff, stem1))
+         else ())) pfxs1
 
       (* 3. Cross-product: prefix p1 + suffix s1 (and optional inner s2 / inner p2) *)
       val () = List.app (fn (p1, stemAfterPfx) =>
@@ -1826,15 +2066,16 @@ struct
       List.rev (!matches)
     end
 
-  fun isExplicitForbidden (d : dict, w : string) : bool =
-    let
-      val aff = #aff d
-    in
-      case #forbiddenFlag aff of
-        NONE => false
-      | SOME f =>
-          List.exists (fn e => hasFlag (#flags e, f)) (lookupEntries (d, w))
-    end
+  fun isForbiddenWithCase (d : dict, w : string) : bool =
+    if isExplicitForbidden (d, w) then true
+    else
+      case classifyCase w of
+        CaseLower => false
+      | CaseMixed => false
+      | CaseInitCap => isExplicitForbidden (d, toLowerFirst w)
+      | CaseAllUpper =>
+          isExplicitForbidden (d, CaseFold.toLowerString w)
+          orelse isExplicitForbidden (d, toInitCap w)
 
   fun matchWordWithCase (d : dict, w : string, inCompound : bool) : raw_match list =
     if w = "" then []
@@ -2021,10 +2262,18 @@ struct
             end
           val steps = ref 0
           val maxSteps = 4096
-          (* Memoize failed (startScalar, depth) states *)
+          val hasBoundaryChecks =
+            #checkCompoundDup aff
+            orelse #checkCompoundCase aff
+            orelse #checkCompoundTriple aff
+            orelse #checkCompoundRep aff
+          (* Memoize failed (startScalar, depth) states only when independent of prevOpt *)
           val failed = Array.array ((nScalars + 1) * (maxDepth + 1), false)
-          fun isFailed (s, dep) = Array.sub (failed, s * (maxDepth + 1) + dep)
-          fun markFailed (s, dep) = Array.update (failed, s * (maxDepth + 1) + dep, true)
+          fun canMemo dep = (not hasBoundaryChecks) orelse dep = 0
+          fun isFailed (s, dep) =
+            canMemo dep andalso Array.sub (failed, s * (maxDepth + 1) + dep)
+          fun markFailed (s, dep) =
+            if canMemo dep then Array.update (failed, s * (maxDepth + 1) + dep, true) else ()
 
           fun dfs (startIdx : int, depth : int, prevOpt : string option) : string list option =
             if !steps >= maxSteps orelse depth > maxDepth then NONE
@@ -2111,7 +2360,8 @@ struct
       val rules = #compoundRules aff
       val minChars = Int.max (1, #compoundMin aff)
       val maxDepth = #maxCompoundDepth (#limits d)
-      val maxBytes = Int.max (128, maxDepth * 32)
+      val maxScalars = 128
+      val maxBytes = Int.min (512, Int.max (128, maxDepth * 32))
     in
       if null rules orelse String.size w > maxBytes then NONE
       else
@@ -2119,7 +2369,7 @@ struct
           val sv = toScalarVec w
           val nScalars = Vector.length sv
         in
-          if nScalars < 2 * minChars then NONE
+          if nScalars < 2 * minChars orelse nScalars > maxScalars then NONE
           else
             let
               val byteOffs =
@@ -2158,46 +2408,62 @@ struct
                         ms
                       end
                 end
-              fun segHasAnyFlag (lo, hi, fids : int vector) : bool =
+              fun innerAffixOk [] = true
+                | innerAffixOk rs =
+                    case #compoundPermitFlag aff of
+                      NONE => false
+                    | SOME pf =>
+                        List.all (fn r =>
+                          hasFlag (#contFlags r, pf)
+                          andalso not (hasOptFlag (#contFlags r, #compoundForbidFlag aff))) rs
+              fun segHasAnyFlag (lo, hi, fids : int vector, isFirst : bool, isLast : bool) : bool =
                 let
                   val ms = getSeg (lo, hi)
                   val nf = Vector.length fids
                   fun checkFlag rm =
                     let
+                      val affOk =
+                        (isFirst orelse innerAffixOk (#pfxs rm))
+                        andalso (isLast orelse innerAffixOk (#sfxs rm))
                       fun go k =
                         if k >= nf then false
                         else if hasFlag (#flags (#entry rm), Vector.sub (fids, k)) then true
                         else go (k + 1)
                     in
-                      go 0
+                      affOk andalso go 0
                     end
                 in
                   List.exists checkFlag ms
                 end
 
+              val steps = ref 0
+              val maxSteps = 4096
+
               fun runRule (atoms : compound_rule_atom list) : string list option =
                 let
                   val atomVec = Vector.fromList atoms
                   val numAtoms = Vector.length atomVec
-                  val memo = Array.array ((nScalars + 1) * (numAtoms + 1), ~1)
+                  (* Store minimum failed depth at (pos, ai); maxDepth + 1 = unfailed *)
+                  val memo = Array.array ((nScalars + 1) * (numAtoms + 1), maxDepth + 1)
                   fun matchAt (pos : int, ai : int, depth : int) : string list option =
-                    if depth > maxDepth then NONE
+                    if !steps >= maxSteps orelse depth > maxDepth then NONE
                     else if pos = nScalars andalso ai = numAtoms then SOME []
                     else if ai >= numAtoms then NONE
                     else
                       let
                         val mIdx = pos * (numAtoms + 1) + ai
                       in
-                        if Array.sub (memo, mIdx) = 1 then NONE
+                        if depth >= Array.sub (memo, mIdx) then NONE
                         else
                           let
+                            val _ = steps := !steps + 1
                             val atom = Vector.sub (atomVec, ai)
                             val fids = #flags atom
                             fun tryConsume (nxtAi : int) : string list option =
                               let
                                 fun loop endPos =
-                                  if endPos > nScalars then NONE
-                                  else if segHasAnyFlag (pos, endPos, fids) then
+                                  if endPos > nScalars orelse !steps >= maxSteps then NONE
+                                  else if segHasAnyFlag (pos, endPos, fids, pos = 0, endPos = nScalars) then
                                     case matchAt (endPos, nxtAi, depth + 1) of
                                       SOME rest => SOME (sliceScalars (pos, endPos) :: rest)
                                     | NONE => loop (endPos + 1)
@@ -2219,7 +2485,11 @@ struct
                           in
                             case res of
                               SOME _ => res
-                            | NONE => (Array.update (memo, mIdx, 1); NONE)
+                            | NONE =>
+                                (if !steps < maxSteps andalso depth < Array.sub (memo, mIdx) then
+                                   Array.update (memo, mIdx, depth)
+                                 else ();
+                                 NONE)
                           end
                       end
                 in
@@ -2228,10 +2498,12 @@ struct
 
               fun tryRules [] = NONE
                 | tryRules (r :: rs) =
-                    case runRule r of
-                      SOME parts =>
-                        if List.length parts >= 2 then SOME parts else tryRules rs
-                    | NONE => tryRules rs
+                    if !steps >= maxSteps then NONE
+                    else
+                      case runRule r of
+                        SOME parts =>
+                          if List.length parts >= 2 then SOME parts else tryRules rs
+                      | NONE => tryRules rs
             in
               tryRules rules
             end
@@ -2241,6 +2513,7 @@ struct
   fun checkDirectOrCompound (d : dict, w : string) : bool =
     if w = "" then true
     else if checkSingleWord (d, w, false) then true
+    else if isForbiddenWithCase (d, w) then false
     else
       case checkCompoundRule (d, w) of
         SOME _ => true
@@ -2598,10 +2871,23 @@ struct
         val ms = matchWordWithCase (d, w, false)
       in
         if not (null ms) then List.exists (fn rm => isSuggestibleMatch (aff, rm)) ms
+        else if isForbiddenWithCase (d, w) then false
         else
           isSome (checkCompoundRule (d, w))
           orelse isSome (checkFlagCompound (d, w))
       end
+
+  fun checkSuggestiblePhrase (d : dict, cand : string) : bool =
+    if checkSuggestible (d, cand) then true
+    else if CharVector.exists (fn c => c = #" ") cand then
+      let
+        val parts = String.tokens (fn c => c = #" ") cand
+      in
+        case parts of
+          _ :: _ :: _ => List.all (fn p => checkSuggestible (d, p)) parts
+        | _ => false
+      end
+    else false
 
   fun phoneEncode (rules : phone_rule list, s : string) : string =
     if null rules then NlpSimilarity.metaphone s
@@ -2642,54 +2928,87 @@ struct
           val seen = StringTable.new 64
           val outRev : string list ref = ref []
           val countRef = ref 0
+          val checksRef = ref 0
+          val maxChecks = 4096
+          val maxPermLen = 64
+
+          fun full () = !countRef >= cap
+          fun canWork () = not (full ()) andalso !checksRef < maxChecks
+
           fun addSug (cand : string) : unit =
-            if !countRef >= cap then ()
+            if not (canWork ()) then ()
             else
-              let val oconvCand = applyConv (#oconv aff, cand)
+              let
+                val _ = checksRef := !checksRef + 1
+                val oconvCand = applyConv (#oconv aff, cand)
               in
                 if StringTable.member (seen, oconvCand) then ()
-                else if checkSuggestible (d, cand) then
+                else if checkSuggestiblePhrase (d, cand) then
                   (StringTable.insert (seen, oconvCand, ());
                    outRev := oconvCand :: !outRev;
                    countRef := !countRef + 1)
                 else ()
               end
 
-          fun full () = !countRef >= cap
+          val wBytes = String.size w
+          val (chars, byteOffs) =
+            let
+              fun scan (b, chAcc, offAcc) =
+                if b >= wBytes then
+                  (Vector.fromList (List.rev chAcc),
+                   Vector.fromList (List.rev (wBytes :: offAcc)))
+                else
+                  let val (_, wd) = Utf8.next (w, b)
+                  in scan (b + wd, String.substring (w, b, wd) :: chAcc, b :: offAcc) end
+            in
+              scan (0, [], [])
+            end
+          val nChars = Vector.length chars
+          fun sliceRange (lo, hi) =
+            let
+              val b0 = Vector.sub (byteOffs, lo)
+              val b1 = Vector.sub (byteOffs, hi)
+            in
+              String.substring (w, b0, b1 - b0)
+            end
+          fun sliceBefore i = String.substring (w, 0, Vector.sub (byteOffs, i))
+          fun sliceFrom i = String.extract (w, Vector.sub (byteOffs, i), NONE)
 
-          (* Stage 1: Case variants (InitCap, AllUpper) *)
+          (* Stage 1: Case variants (InitCap, AllUpper, AllLower) *)
           val () =
-            (addSug (toInitCap w);
-             addSug (CaseFold.toUpperString w);
-             addSug (CaseFold.toLowerString w))
+            if nChars <= 256 then
+              (addSug (toInitCap w);
+               addSug (CaseFold.toUpperString w);
+               addSug (CaseFold.toLowerString w))
+            else ()
 
           (* Stage 2: REP substitutions *)
           val () =
-            if full () then ()
+            if not (canWork ()) orelse nChars > 256 then ()
             else
               List.app (fn (rr : rep_rule) =>
-                if full () then ()
+                if not (canWork ()) then ()
                 else
                   let
                     val pat = #pattern rr
                     val plen = String.size pat
-                    val wlen = String.size w
                   in
-                    if plen = 0 orelse plen > wlen then ()
+                    if plen = 0 orelse plen > wBytes then ()
                     else if #anchorStart rr andalso #anchorEnd rr then
                       if w = pat then addSug (#replacement rr) else ()
+                    else if nChars > maxPermLen then ()
                     else if #anchorStart rr then
                       if String.isPrefix pat w then
                         addSug (#replacement rr ^ String.extract (w, plen, NONE))
                       else ()
                     else if #anchorEnd rr then
                       if String.isSuffix pat w then
-                        addSug (String.substring (w, 0, wlen - plen) ^ #replacement rr)
+                        addSug (String.substring (w, 0, wBytes - plen) ^ #replacement rr)
                       else ()
                     else
                       let
                         fun scan i =
-                          if i + plen > wlen orelse full () then ()
+                          if i + plen > wBytes orelse not (canWork ()) then ()
                           else
                             (if String.substring (w, i, plen) = pat then
                                addSug (String.substring (w, 0, i)
@@ -2702,31 +3021,26 @@ struct
                       end
                   end) (#reps aff)
 
-          (* Stage 3: MAP character-class permutations (single & bounded multi) *)
-          val chars = Vector.fromList (scalarSlices w)
-          val nChars = Vector.length chars
+          (* Stage 3: MAP character-class permutations *)
           val () =
-            if full () orelse null (#maps aff) then ()
+            if not (canWork ()) orelse null (#maps aff) orelse nChars > maxPermLen then ()
             else
               let
                 fun mapMatches ch =
                   List.filter (fn grp => List.exists (fn g => g = ch) grp) (#maps aff)
                 fun tryPos i =
-                  if i >= nChars orelse full () then ()
+                  if i >= nChars orelse not (canWork ()) then ()
                   else
                     let
                       val ch = Vector.sub (chars, i)
                       val grps = mapMatches ch
+                      val left = sliceBefore i
+                      val right = sliceFrom (i + 1)
                     in
                       List.app (fn grp =>
                         List.app (fn alt =>
-                          if alt <> ch andalso not (full ()) then
-                            let
-                              val left = String.concat (List.tabulate (i, fn k => Vector.sub (chars, k)))
-                              val right = String.concat (List.tabulate (nChars - i - 1, fn k => Vector.sub (chars, i + 1 + k)))
-                            in
-                              addSug (left ^ alt ^ right)
-                            end
+                          if alt <> ch andalso canWork () then
+                            addSug (left ^ alt ^ right)
                           else ()) grp) grps;
                       tryPos (i + 1)
                     end
@@ -2736,33 +3050,27 @@ struct
 
           (* Stage 4: Adjacent swaps (transpose) & single deletions *)
           val () =
-            if full () orelse nChars < 2 then ()
+            if not (canWork ()) orelse nChars < 2 orelse nChars > maxPermLen then ()
             else
               let
                 fun swaps i =
-                  if i + 1 >= nChars orelse full () then ()
+                  if i + 1 >= nChars orelse not (canWork ()) then ()
                   else
                     let
                       val cand =
-                        String.concat (List.tabulate (nChars, fn k =>
-                          if k = i then Vector.sub (chars, i + 1)
-                          else if k = i + 1 then Vector.sub (chars, i)
-                          else Vector.sub (chars, k)))
+                        sliceBefore i
+                        ^ Vector.sub (chars, i + 1)
+                        ^ Vector.sub (chars, i)
+                        ^ sliceFrom (i + 2)
                     in
                       addSug cand;
                       swaps (i + 1)
                     end
                 fun omits i =
-                  if i >= nChars orelse full () then ()
+                  if i >= nChars orelse not (canWork ()) then ()
                   else
-                    let
-                      val cand =
-                        String.concat (List.tabulate (nChars, fn k =>
-                          if k = i then "" else Vector.sub (chars, k)))
-                    in
-                      addSug cand;
-                      omits (i + 1)
-                    end
+                    (addSug (sliceBefore i ^ sliceFrom (i + 1));
+                     omits (i + 1))
               in
                 swaps 0;
                 omits 0
@@ -2770,7 +3078,7 @@ struct
 
           (* Stage 5: KEY keyboard adjacency substitutions *)
           val () =
-            if full () orelse null (#keyGroups aff) then ()
+            if not (canWork ()) orelse null (#keyGroups aff) orelse nChars > maxPermLen then ()
             else
               let
                 fun neighborsOf (ch : string) : string list =
@@ -2796,15 +3104,15 @@ struct
                     List.foldl scanGroup [] (#keyGroups aff)
                   end
                 fun tryKey i =
-                  if i >= nChars orelse full () then ()
+                  if i >= nChars orelse not (canWork ()) then ()
                   else
                     let
                       val ch = Vector.sub (chars, i)
                       val alts = neighborsOf ch
-                      val left = String.concat (List.tabulate (i, fn k => Vector.sub (chars, k)))
-                      val right = String.concat (List.tabulate (nChars - i - 1, fn k => Vector.sub (chars, i + 1 + k)))
+                      val left = sliceBefore i
+                      val right = sliceFrom (i + 1)
                     in
-                      List.app (fn a => if not (full ()) then addSug (left ^ a ^ right) else ()) alts;
+                      List.app (fn a => if canWork () then addSug (left ^ a ^ right) else ()) alts;
                       tryKey (i + 1)
                     end
               in
@@ -2813,15 +3121,16 @@ struct
 
           (* Stage 6: Word splits ("alot" -> "a lot") *)
           val () =
-            if full () orelse #noSplitSugs aff orelse nChars < 2 then ()
+            if not (canWork ()) orelse #noSplitSugs aff orelse nChars < 2 orelse nChars > maxPermLen then ()
             else
               let
                 fun trySplit i =
-                  if i >= nChars orelse full () then ()
+                  if i >= nChars orelse not (canWork ()) then ()
                   else
                     let
-                      val left = String.concat (List.tabulate (i, fn k => Vector.sub (chars, k)))
-                      val right = String.concat (List.tabulate (nChars - i, fn k => Vector.sub (chars, i + k)))
+                      val _ = checksRef := !checksRef + 1
+                      val left = sliceRange (0, i)
+                      val right = sliceRange (i, nChars)
                     in
                       if checkSuggestible (d, left) andalso checkSuggestible (d, right) then
                         let val joined = applyConv (#oconv aff, left ^ " " ^ right)
@@ -2839,35 +3148,35 @@ struct
                 trySplit 1
               end
 
-          (* Stage 7: TRY character substitutions, insertions, and distant swaps *)
+          (* Stage 7: TRY character substitutions and insertions *)
           val tryList =
             if not (null (#tryChars aff)) then #tryChars aff
             else ["e","t","a","o","i","n","s","h","r","d","l","c","u","m","w","f","g","y","p","b","v","k","j","x","q","z"]
           val () =
-            if full () then ()
+            if not (canWork ()) orelse nChars > maxPermLen then ()
             else
               let
                 fun tryReplace i =
-                  if i >= nChars orelse full () then ()
+                  if i >= nChars orelse not (canWork ()) then ()
                   else
                     let
                       val ch = Vector.sub (chars, i)
-                      val left = String.concat (List.tabulate (i, fn k => Vector.sub (chars, k)))
-                      val right = String.concat (List.tabulate (nChars - i - 1, fn k => Vector.sub (chars, i + 1 + k)))
+                      val left = sliceBefore i
+                      val right = sliceFrom (i + 1)
                     in
                       List.app (fn t =>
-                        if t <> ch andalso not (full ()) then addSug (left ^ t ^ right) else ()) tryList;
+                        if t <> ch andalso canWork () then addSug (left ^ t ^ right) else ()) tryList;
                       tryReplace (i + 1)
                     end
                 fun tryInsert i =
-                  if i > nChars orelse full () then ()
+                  if i > nChars orelse not (canWork ()) then ()
                   else
                     let
-                      val left = String.concat (List.tabulate (i, fn k => Vector.sub (chars, k)))
-                      val right = String.concat (List.tabulate (nChars - i, fn k => Vector.sub (chars, i + k)))
+                      val left = sliceBefore i
+                      val right = sliceFrom i
                     in
                       List.app (fn t =>
-                        if not (full ()) then addSug (left ^ t ^ right) else ()) tryList;
+                        if canWork () then addSug (left ^ t ^ right) else ()) tryList;
                       tryInsert (i + 1)
                     end
               in
@@ -2877,7 +3186,7 @@ struct
 
           (* Stage 8: N-gram / edit-distance / PHONE fallback if still short of suggestions *)
           val () =
-            if !countRef >= Int.min (cap, 3) orelse #maxNgramSugs aff = 0 then ()
+            if !countRef >= Int.min (cap, 3) orelse #maxNgramSugs aff = 0 orelse nChars > maxPermLen then ()
             else
               let
                 val wLower = CaseFold.toLowerString w
@@ -2887,32 +3196,42 @@ struct
                 val baseVec = #baseWords d
                 val nBase = Vector.length baseVec
                 val maxScan = Int.min (nBase, 100000)
+                val ngramChecks = ref 0
+                val maxNgramChecks = 4096
                 fun scoreWord (cand : string) : unit =
-                  let
-                    val clen = String.size cand
-                    val wlen = String.size w
-                  in
-                    if Int.abs (clen - wlen) > maxEd + 2 then ()
-                    else if not (checkSuggestible (d, cand)) then ()
-                    else
-                      let
-                        val d1 = NlpSimilarity.damerauLevenshtein (wLower, CaseFold.toLowerString cand)
-                      in
-                        if d1 <= maxEd then
-                          let
-                            val ng = NlpSimilarity.ngramJaccard 2 (wLower, CaseFold.toLowerString cand)
-                            val phBonus =
-                              if wPhone <> "" andalso phoneEncode (#phones aff, cand) = wPhone then 1.5
-                              else 0.0
-                            val sc = Real.fromInt d1 - ng - phBonus
-                          in
-                            cands := (sc, cand) :: !cands
-                          end
-                        else ()
-                      end
-                  end
+                  if !ngramChecks >= maxNgramChecks then ()
+                  else
+                    let
+                      val clen = String.size cand
+                    in
+                      if Int.abs (clen - wBytes) > (maxEd + 2) * 4 then ()
+                      else
+                        let val cScalars = scalarCount cand
+                        in
+                          if Int.abs (cScalars - nChars) > maxEd + 2 then ()
+                          else if not (checkSuggestible (d, cand)) then ()
+                          else
+                            let
+                              val _ = ngramChecks := !ngramChecks + 1
+                              val candLower = CaseFold.toLowerString cand
+                              val d1 = NlpSimilarity.damerauLevenshtein (wLower, candLower)
+                            in
+                              if d1 <= maxEd then
+                                let
+                                  val ng = NlpSimilarity.ngramJaccard 2 (wLower, candLower)
+                                  val phBonus =
+                                    if wPhone <> "" andalso phoneEncode (#phones aff, cand) = wPhone then 1.5
+                                    else 0.0
+                                  val sc = Real.fromInt d1 - ng - phBonus
+                                in
+                                  cands := (sc, cand) :: !cands
+                                end
+                              else ()
+                            end
+                        end
+                    end
                 fun scanBase i =
-                  if i >= maxScan then ()
+                  if i >= maxScan orelse !ngramChecks >= maxNgramChecks then ()
                   else (scoreWord (Vector.sub (baseVec, i)); scanBase (i + 1))
               in
                 scanBase 0;
@@ -2922,8 +3241,18 @@ struct
                     case Real.compare (s1, s2) of
                       EQUAL => String.compare (w1, w2)
                     | ord => ord) (!cands)
+                  val ngramAdded = ref 0
+                  val ngramCap = #maxNgramSugs aff
                 in
-                  List.app (fn (_, cand) => addSug cand) sorted
+                  List.app (fn (_, cand) =>
+                    if !ngramAdded < ngramCap andalso not (full ()) then
+                      let val prevCount = !countRef
+                      in
+                        checksRef := 0;
+                        addSug cand;
+                        if !countRef > prevCount then ngramAdded := !ngramAdded + 1 else ()
+                      end
+                    else ()) sorted
                 end
               end
         in

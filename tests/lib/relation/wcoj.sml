@@ -413,13 +413,97 @@ struct
         fn () => RelWcoj.transitiveClosure {edges = edgesInt, srcCol = cSrc, dstCol = cDst, maxIters = 1})
     end
 
+  fun testEdgeCasesAndRegressions () =
+    let
+      (* 1. Repeated variable within an atom even when projected out of `vars` *)
+      val tr3 = RelWcoj.fromTuples {arity = 3, ord = OrdHash.int,
+        tuples = [vec [1, 5, 5], vec [2, 5, 6], vec [3, 7, 7]]}
+      val projSelfEq =
+        RelWcoj.wcoj {vars = ["a"], atoms = [RelWcoj.atom (tr3, ["a", "b", "b"])]}
+      val tr2NoDiag = RelWcoj.fromTuples {arity = 2, ord = OrdHash.int,
+        tuples = [vec [1, 2], vec [3, 4]]}
+      val zeroVarNoMatch =
+        RelWcoj.wcojCount {vars = [], atoms = [RelWcoj.atom (tr2NoDiag, ["x", "x"])]}
+      val () = (
+        check ("dropped repeated var enforces col1=col2",
+               List.map vecToList (RelWcoj.toTuples projSelfEq) = [[1], [3]]);
+        Expect.eq Int.toString ("0-var repeated var non-match count = 0", 0, fn () => zeroVarNoMatch)
+      )
+
+      (* 2. Cyclic triangle + chained ears + bag duplicates: opt == unopt *)
+      fun mkEdgeRel (c1, c2, pairs) =
+        Rel.fromColumns [RelCol.fromList c1 (List.map #1 pairs),
+                         RelCol.fromList c2 (List.map #2 pairs)]
+      val cE = RelCol.int "e"
+      val cF = RelCol.int "f"
+      val rTri = mkEdgeRel (cA, cB, [(1, 2), (1, 2), (2, 3)])
+      val sTri = mkEdgeRel (cB, cC, [(2, 3), (3, 1)])
+      val tTri = mkEdgeRel (cA, cC, [(1, 3), (2, 1)])
+      val ear1 = mkEdgeRel (cC, cD, [(3, 30), (3, 30)])
+      val ear2 = mkEdgeRel (cD, cE, [(30, 300)])
+      val cyclicWithEars =
+        Rel.equijoin [RelCol.any cD]
+          (Rel.equijoin [RelCol.any cC]
+             (Rel.equijoin [RelCol.any cA, RelCol.any cC]
+                (Rel.equijoin [RelCol.any cB] (rTri, sTri), tTri),
+              ear1),
+           ear2)
+      val earOpt = Rel.materialize cyclicWithEars
+      val earUnopt = Rel.materializeWith unoptConfig cyclicWithEars
+      val () = (
+        check ("cyclic core + chained ears usesCyclicWcoj", RelPlan.usesCyclicWcoj (Rel.optimizePlan cyclicWithEars));
+        (* Multiplicity: rTri has (1,2) twice, ear1 has (3,30) twice -> 2 * 2 = 4 rows *)
+        Expect.eq Int.toString ("cyclic + ears preserves duplicate multiplicity = 4", 4, fn () => Rel.nrows earOpt);
+        check ("cyclic + ears opt == unopt",
+               extractIntRows [cA, cB, cC, cD, cE] earOpt
+               = extractIntRows [cA, cB, cC, cD, cE] earUnopt)
+      )
+
+      (* 3. 4-clique collapses into single 6-atom WcojNode without trailing binary Join *)
+      val k4Pairs = [(1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]
+      val k4 =
+        mkEdgeRel (cA, cB, k4Pairs)
+        |> (fn x => Rel.equijoin [RelCol.any cB] (x, mkEdgeRel (cB, cC, k4Pairs)))
+        |> (fn x => Rel.equijoin [RelCol.any cC] (x, mkEdgeRel (cC, cD, k4Pairs)))
+        |> (fn x => Rel.equijoin [RelCol.any cA, RelCol.any cD] (x, mkEdgeRel (cA, cD, k4Pairs)))
+        |> (fn x => Rel.equijoin [RelCol.any cA, RelCol.any cC] (x, mkEdgeRel (cA, cC, k4Pairs)))
+        |> (fn x => Rel.equijoin [RelCol.any cB, RelCol.any cD] (x, mkEdgeRel (cB, cD, k4Pairs)))
+      val k4PlanStr = RelPlan.toString (Rel.optimizePlan k4)
+      val () =
+        check ("4-clique collapses into single WcojNode with no outer Join",
+               String.isSubstring "WcojNode" k4PlanStr
+               andalso not (String.isSubstring "Join(" k4PlanStr))
+
+      (* 4. wcojRel rejects shared variable omitted from varOrder *)
+      val () =
+        Expect.raises ("wcojRel rejects shared variable omitted from varOrder",
+          fn Rel.SchemaError _ => true | _ => false,
+          fn () =>
+            RelWcoj.wcojRel {
+              atoms = [(["a", "b"], rTri), (["b", "c"], sTri)],
+              varOrder = ["a", "c"]
+            })
+
+      (* 5. wcojRel with extra zero-overlap payload atom *)
+      val payloadRel = Rel.fromColumns [RelCol.fromList cF [99]]
+      val withPayload =
+        RelWcoj.wcojRel {
+          atoms = [(["a", "b"], mkEdgeRel (cA, cB, [(1, 2)])), (["f"], payloadRel)],
+          varOrder = ["a", "b"]
+        }
+    in
+      check ("wcojRel with zero-overlap payload atom",
+             extractIntRows [cA, cB, cF] withPayload = [[1, 2, 99]])
+    end
+
   val tests =
     Test.describe "relation/wcoj"
       [Test.it "trie-and-permute" testTrieAndPermute,
        Test.it "leapfrog-wcoj-and-rel" testLeapfrogWcojAndRel,
        Test.it "automatic-cyclic-dispatch-and-parity" testAutomaticCyclicDispatchAndParity,
        Test.it "stratified-datalog" testStratifiedDatalog,
-       Test.it "transitive-closure" testTransitiveClosure]
+       Test.it "transitive-closure" testTransitiveClosure,
+       Test.it "edge-cases-and-regressions" testEdgeCasesAndRegressions]
 end
 
 structure RelWcojSuiteMain = Main (struct val name = "relation/wcoj" val tests = RelWcojSuite.tests end)

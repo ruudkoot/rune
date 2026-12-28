@@ -122,7 +122,7 @@ struct
     else if #refineSteps opts < 0 then
       E.fail (E.InvalidOption,
         ("SparseChol: refineSteps must be >= 0, got " ^ Int.toString (#refineSteps opts)))
-    else ()
+    else L.validate (#limits opts)
 
   fun checkLimitsMatrix (lim : L.t, a : 'a M.t) : int =
     let
@@ -232,6 +232,20 @@ struct
       val cp = M.colPtr csc
       val ri = M.rowIdx csc
       val tol = if isSingle then 1.0e~5 else 1.0e~11
+      val matMax =
+        let
+          val nnz = M.nnz csr
+          fun scanReal (i, mx) =
+            if i >= nnz then mx
+            else scanReal (i + 1, Real.max (mx, Real.abs (RealVector.sub (valsR, i))))
+          fun scanCpx (i, mx) =
+            if i >= nnz then mx
+            else scanCpx (i + 1, Real.max (mx, hypot (RealVector.sub (valsR, 2 * i), RealVector.sub (valsR, 2 * i + 1))))
+        in
+          case kind of
+            KReal => scanReal (0, 0.0)
+          | KComplex => scanCpx (0, 0.0)
+        end
     in
       if n = 0 then (0, Vector.fromList [0], Vector.fromList [], RealVector.fromList [])
       else
@@ -268,7 +282,7 @@ struct
                       val c = Vector.sub (ci, kr)
                       val v1 = RealVector.sub (valsR, kr)
                     in
-                      if Real.abs v1 > tol * (1.0 + Real.abs v1) then
+                      if Real.abs v1 > tol * Real.max (matMax, Real.abs v1) then
                         E.fail (E.NotSymmetric,
                           ("SparseChol: matrix is not symmetric at (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ")"))
                       else ();
@@ -280,7 +294,7 @@ struct
                       val c = Vector.sub (ri, kc)
                       val v2 = RealVector.sub (valsC, kc)
                     in
-                      if Real.abs v2 > tol * (1.0 + Real.abs v2) then
+                      if Real.abs v2 > tol * Real.max (matMax, Real.abs v2) then
                         E.fail (E.NotSymmetric,
                           ("SparseChol: matrix is not symmetric at (" ^ Int.toString c ^ ", " ^ Int.toString r ^ ")"))
                       else ();
@@ -293,13 +307,13 @@ struct
                       val v1 = RealVector.sub (valsR, kr)
                       val v2 = RealVector.sub (valsC, kc)
                       val diff = Real.abs (v1 - v2)
-                      val scale = 1.0 + Real.max (Real.abs v1, Real.abs v2)
+                      val scale = Real.max (matMax, Real.max (Real.abs v1, Real.abs v2))
                     in
                       if diff > tol * scale then
                         E.fail (E.NotSymmetric,
                           ("SparseChol: matrix is not symmetric at (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ")"))
                       else ();
-                      emitReal (c, 0.5 * (v1 + v2));
+                      emitReal (c, 0.5 * v1 + 0.5 * v2);
                       mergeReal (kr + 1, kc + 1)
                     end
 
@@ -312,7 +326,7 @@ struct
                       val vi = RealVector.sub (valsR, 2 * kr + 1)
                       val mag = hypot (vr, vi)
                     in
-                      if mag > tol * (1.0 + mag) then
+                      if mag > tol * Real.max (matMax, mag) then
                         E.fail (E.NotHermitian,
                           ("SparseChol: matrix is not Hermitian at (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ")"))
                       else ();
@@ -326,7 +340,7 @@ struct
                       val vi = RealVector.sub (valsC, 2 * kc + 1)
                       val mag = hypot (vr, vi)
                     in
-                      if mag > tol * (1.0 + mag) then
+                      if mag > tol * Real.max (matMax, mag) then
                         E.fail (E.NotHermitian,
                           ("SparseChol: matrix is not Hermitian at (" ^ Int.toString c ^ ", " ^ Int.toString r ^ ")"))
                       else ();
@@ -341,16 +355,16 @@ struct
                       val vr2 = RealVector.sub (valsC, 2 * kc)
                       val vi2 = RealVector.sub (valsC, 2 * kc + 1)
                       val diff = hypot (vr1 - vr2, vi1 + vi2)
-                      val scale = 1.0 + Real.max (hypot (vr1, vi1), hypot (vr2, vi2))
+                      val scale = Real.max (matMax, Real.max (hypot (vr1, vi1), hypot (vr2, vi2)))
                     in
                       if diff > tol * scale then
                         E.fail (E.NotHermitian,
                           ("SparseChol: matrix is not Hermitian at (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ")"))
                       else ();
                       if r = c then
-                        emitCpx (c, 0.5 * (vr1 + vr2), 0.0)
+                        emitCpx (c, 0.5 * vr1 + 0.5 * vr2, 0.0)
                       else
-                        emitCpx (c, 0.5 * (vr1 + vr2), 0.5 * (vi1 - vi2));
+                        emitCpx (c, 0.5 * vr1 + 0.5 * vr2, 0.5 * vi1 - 0.5 * vi2);
                       mergeCpx (kr + 1, kc + 1)
                     end
               in
@@ -607,25 +621,28 @@ struct
             if p = ~1 then ~1 else Array.sub (colToFund, p)
           end
 
-        fun fundNnz (cs, ce) =
+        fun fundNnz (cs, ce) : IntInf.int =
           let
-            val w = ce - cs
-            val len = Vector.sub (colCounts, cs)
-            val tail = len - w
+            val w = IntInf.fromInt (ce - cs)
+            val len = IntInf.fromInt (Vector.sub (colCounts, cs))
+            val tail = IntInf.- (len, w)
           in
-            (w * (w + 1)) div 2 + tail * w
+            IntInf.+ (IntInf.div (IntInf.* (w, IntInf.+ (w, IntInf.fromInt 1)), IntInf.fromInt 2),
+                      IntInf.* (tail, w))
           end
 
-        val initialNnz =
+        val initialNnz : IntInf.int =
           let
             fun acc (s, tot) =
               if s >= nFund then tot
-              else acc (s + 1, tot + fundNnz (Vector.sub (fundVec, s)))
+              else acc (s + 1, IntInf.+ (tot, fundNnz (Vector.sub (fundVec, s))))
           in
-            acc (0, 0)
+            acc (0, IntInf.fromInt 0)
           end
 
         (* Step 2: relax amalgamation of adjacent parent-child supernodes *)
+        val maxFInf = IntInf.fromInt maxFactorNnz
+        val relaxInf = IntInf.fromInt relaxMerge
         val mergedRev = ref ([] : (int * int) list)
         val totalNnzRef = ref initialNnz
         fun relaxLoop (s, curStart, curEnd, curLen) =
@@ -639,16 +656,17 @@ struct
                 let val p = Vector.sub (parent, curEnd - 1)
                 in if p = ~1 then ~1 else Array.sub (colToFund, p) end
               val nextLen = Vector.sub (colCounts, ns)
-              val addedZeros = wCur * (nextLen - (curLen - wCur))
+              val addedZeros =
+                IntInf.* (IntInf.fromInt wCur, IntInf.fromInt (nextLen - (curLen - wCur)))
             in
               if relaxMerge > 0
                  andalso curEnd = ns
                  andalso pCur = s
-                 andalso addedZeros >= 0
-                 andalso addedZeros <= relaxMerge
-                 andalso !totalNnzRef + addedZeros <= maxFactorNnz
+                 andalso IntInf.>= (addedZeros, IntInf.fromInt 0)
+                 andalso IntInf.<= (addedZeros, relaxInf)
+                 andalso IntInf.<= (IntInf.+ (!totalNnzRef, addedZeros), maxFInf)
               then
-                (totalNnzRef := !totalNnzRef + addedZeros;
+                (totalNnzRef := IntInf.+ (!totalNnzRef, addedZeros);
                  relaxLoop (s + 1, curStart, ne, wCur + nextLen))
               else
                 (mergedRev := (curStart, curEnd) :: !mergedRev;
@@ -677,14 +695,19 @@ struct
             {cStart = cs, cEnd = ce, rows = rows}
           end
         val sups = Vector.tabulate (nSup, mkSup)
-        val finalNnz =
+        val finalNnzInf =
           Vector.foldl (fn ({cStart, cEnd, rows}, acc) =>
             let
-              val w = cEnd - cStart
-              val m = Vector.length rows
+              val w = IntInf.fromInt (cEnd - cStart)
+              val m = IntInf.fromInt (Vector.length rows)
             in
-              acc + (w * (w + 1)) div 2 + (m - w) * w
-            end) 0 sups
+              IntInf.+ (acc,
+                IntInf.+ (IntInf.div (IntInf.* (w, IntInf.+ (w, IntInf.fromInt 1)), IntInf.fromInt 2),
+                          IntInf.* (IntInf.- (m, w), w)))
+            end) (IntInf.fromInt 0) sups
+        val finalNnz =
+          if IntInf.> (finalNnzInf, maxFInf) then maxFactorNnz + 1
+          else IntInf.toInt finalNnzInf
       in
         (sups, Array.vector colToSup, finalNnz)
       end
@@ -2438,29 +2461,69 @@ struct
       RealArray.vector y
     end
 
+  fun maxAbsRealVec (v : RealVector.vector) : real =
+    let
+      val len = RealVector.length v
+      fun lp (i, mx) =
+        if i >= len then mx
+        else lp (i + 1, Real.max (mx, Real.abs (RealVector.sub (v, i))))
+    in
+      lp (0, 0.0)
+    end
+
+  fun maxAbsCpxVec (v : RealVector.vector) : real =
+    let
+      val n = RealVector.length v div 2
+      fun lp (i, mx) =
+        if i >= n then mx
+        else lp (i + 1, Real.max (mx, hypot (RealVector.sub (v, 2 * i), RealVector.sub (v, 2 * i + 1))))
+    in
+      lp (0, 0.0)
+    end
+
   fun solveRealVecWithRefine (fac : 'a factor, b : RealVector.vector) : RealVector.vector =
     let
       val sym = #sym fac
       val n = #n sym
       val steps = #refineSteps (#opts sym)
       val x0 = solvePermutedReal (fac, b)
-      fun refine (k, x) =
+      fun compRes x =
+        let
+          val ax = applyOrigReal (n, #origMat fac, #rank1History fac, x)
+          val r = RealVector.tabulate (n, fn i => RealVector.sub (b, i) - RealVector.sub (ax, i))
+        in
+          (r, maxAbsRealVec r)
+        end
+      fun refine (k, x, rOpt) =
         if k >= steps then x
         else
           let
-            val ax = applyOrigReal (n, #origMat fac, #rank1History fac, x)
-            val r = RealVector.tabulate (n, fn i => RealVector.sub (b, i) - RealVector.sub (ax, i))
-            val dx = solvePermutedReal (fac, r)
-            val allFin =
-              let fun chk i = if i >= n then true else Real.isFinite (RealVector.sub (dx, i)) andalso chk (i + 1)
-              in chk 0 end
+            val (r, rNorm) =
+              case rOpt of
+                SOME pair => pair
+              | NONE => compRes x
           in
-            if not allFin then x
+            if Real.== (rNorm, 0.0) orelse not (Real.isFinite rNorm) then x
             else
-              refine (k + 1, RealVector.tabulate (n, fn i => RealVector.sub (x, i) + RealVector.sub (dx, i)))
+              let
+                val dx = solvePermutedReal (fac, r)
+                val cand = RealVector.tabulate (n, fn i => RealVector.sub (x, i) + RealVector.sub (dx, i))
+                val allFin =
+                  let fun chk i = if i >= n then true else Real.isFinite (RealVector.sub (cand, i)) andalso chk (i + 1)
+                  in chk 0 end
+              in
+                if not allFin then x
+                else
+                  let val (rNew, newNorm) = compRes cand
+                  in
+                    if Real.isFinite newNorm andalso newNorm < rNorm then
+                      refine (k + 1, cand, SOME (rNew, newNorm))
+                    else x
+                  end
+              end
           end
     in
-      refine (0, x0)
+      if steps = 0 then x0 else refine (0, x0, NONE)
     end
 
   fun solveCpxVecWithRefine (fac : 'a factor, b : RealVector.vector) : RealVector.vector =
@@ -2469,23 +2532,43 @@ struct
       val n = #n sym
       val steps = #refineSteps (#opts sym)
       val x0 = solvePermutedCpx (fac, b)
-      fun refine (k, x) =
+      fun compRes x =
+        let
+          val ax = applyOrigCpx (n, #origMat fac, #rank1History fac, x)
+          val r = RealVector.tabulate (2 * n, fn i => RealVector.sub (b, i) - RealVector.sub (ax, i))
+        in
+          (r, maxAbsCpxVec r)
+        end
+      fun refine (k, x, rOpt) =
         if k >= steps then x
         else
           let
-            val ax = applyOrigCpx (n, #origMat fac, #rank1History fac, x)
-            val r = RealVector.tabulate (2 * n, fn i => RealVector.sub (b, i) - RealVector.sub (ax, i))
-            val dx = solvePermutedCpx (fac, r)
-            val allFin =
-              let fun chk i = if i >= 2 * n then true else Real.isFinite (RealVector.sub (dx, i)) andalso chk (i + 1)
-              in chk 0 end
+            val (r, rNorm) =
+              case rOpt of
+                SOME pair => pair
+              | NONE => compRes x
           in
-            if not allFin then x
+            if Real.== (rNorm, 0.0) orelse not (Real.isFinite rNorm) then x
             else
-              refine (k + 1, RealVector.tabulate (2 * n, fn i => RealVector.sub (x, i) + RealVector.sub (dx, i)))
+              let
+                val dx = solvePermutedCpx (fac, r)
+                val cand = RealVector.tabulate (2 * n, fn i => RealVector.sub (x, i) + RealVector.sub (dx, i))
+                val allFin =
+                  let fun chk i = if i >= 2 * n then true else Real.isFinite (RealVector.sub (cand, i)) andalso chk (i + 1)
+                  in chk 0 end
+              in
+                if not allFin then x
+                else
+                  let val (rNew, newNorm) = compRes cand
+                  in
+                    if Real.isFinite newNorm andalso newNorm < rNorm then
+                      refine (k + 1, cand, SOME (rNew, newNorm))
+                    else x
+                  end
+              end
           end
     in
-      refine (0, x0)
+      if steps = 0 then x0 else refine (0, x0, NONE)
     end
 
   fun tensorToRealVec1D (b : 'a T.t) : RealVector.vector =
@@ -2939,15 +3022,46 @@ struct
                 val idxL = Array.sub (colsIdx, j)
                 val valL = Array.sub (colsVal, j)
                 val d = case valL of v0 :: _ => v0 | [] => 0.0
-                val dNewSq = d * d + sigma * uj * uj
-                val () =
-                  if not (Real.isFinite dNewSq) orelse dNewSq <= 0.0 then
-                    E.fail (E.NotPositiveDefinite,
-                      ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
-                  else ()
-                val dNew = Math.sqrt dNewSq
-                val c = d / dNew
-                val s = uj / dNew
+                val isUpdate = sigma > 0.0
+                val (dNew, cOrGamma, sOrTau) =
+                  if isUpdate then
+                    let
+                      val dn = hypot (d, uj)
+                    in
+                      if not (Real.isFinite dn) orelse dn <= 0.0 then
+                        E.fail (E.NotPositiveDefinite,
+                          ("SparseChol.cholUpdate: non-finite diagonal at step " ^ Int.toString j))
+                      else (dn, d / dn, uj / dn)
+                    end
+                  else
+                    let
+                      val uMag = Real.abs uj
+                    in
+                      if not (Real.isFinite d) orelse not (Real.isFinite uMag)
+                         orelse d <= 0.0 orelse uMag >= d
+                      then
+                        E.fail (E.NotPositiveDefinite,
+                          ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
+                      else
+                        let
+                          val r = uMag / d
+                          val t = (1.0 - r) * (1.0 + r)
+                        in
+                          if not (Real.isFinite t) orelse t <= 0.0 then
+                            E.fail (E.NotPositiveDefinite,
+                              ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
+                          else
+                            let
+                              val gamma = Math.sqrt t
+                              val dn = d * gamma
+                            in
+                              if not (Real.isFinite dn) orelse dn <= 0.0 then
+                                E.fail (E.NotPositiveDefinite,
+                                  ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
+                              else (dn, gamma, uj / d)
+                            end
+                        end
+                    end
                 val snapLen = !hSize
 
                 val toPush = ref ([] : int list)
@@ -2956,9 +3070,21 @@ struct
                   | updCol (i :: ir, lij :: vr, accV) =
                       let
                         val ui = Array.sub (u, i)
-                        val lNew = c * lij + sigma * s * ui
-                        val uNew = c * ui - s * lij
+                        val (lNew, uNew) =
+                          if isUpdate then
+                            (cOrGamma * lij + sOrTau * ui, cOrGamma * ui - sOrTau * lij)
+                          else
+                            let
+                              val ln = (lij - sOrTau * ui) / cOrGamma
+                              val un = cOrGamma * ui - sOrTau * ln
+                            in
+                              (ln, un)
+                            end
                       in
+                        if not (Real.isFinite lNew) orelse not (Real.isFinite uNew) then
+                          E.fail (E.NotPositiveDefinite,
+                            ("SparseChol.rank1: numerical breakdown at step " ^ Int.toString j))
+                        else ();
                         Array.update (mark, i, j);
                         Array.update (u, i, uNew);
                         if not (Real.== (uNew, 0.0)) then toPush := i :: !toPush else ();
@@ -2980,11 +3106,21 @@ struct
                       else
                         let
                           val ui = Array.sub (u, i)
-                          val lNew = sigma * s * ui
-                          val uNew = c * ui
                         in
-                          Array.update (u, i, uNew);
-                          scanExtra (q + 1, (i, lNew) :: exAcc)
+                          if Real.== (ui, 0.0) then scanExtra (q + 1, exAcc)
+                          else
+                            let
+                              val (lNew, uNew) =
+                                if isUpdate then (sOrTau * ui, cOrGamma * ui)
+                                else (~ (sOrTau * ui) / cOrGamma, ui / cOrGamma)
+                            in
+                              if not (Real.isFinite lNew) orelse not (Real.isFinite uNew) then
+                                E.fail (E.NotPositiveDefinite,
+                                  ("SparseChol.rank1: numerical breakdown at step " ^ Int.toString j))
+                              else ();
+                              Array.update (u, i, uNew);
+                              scanExtra (q + 1, (i, lNew) :: exAcc)
+                            end
                         end
                     end
                 val extra = sortExtra (scanExtra (0, []))
@@ -3186,33 +3322,76 @@ struct
                 val idxL = Array.sub (colsIdx, j)
                 val valL = Array.sub (colsVal, j)
                 val d = case valL of (d0, _) :: _ => d0 | [] => 0.0
-                val uMagSq = ujr * ujr + uji * uji
-                val dNewSq = d * d + sigma * uMagSq
-                val () =
-                  if not (Real.isFinite dNewSq) orelse dNewSq <= 0.0 then
-                    E.fail (E.NotPositiveDefinite,
-                      ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
-                  else ()
-                val dNew = Math.sqrt dNewSq
-                val c = d / dNew
-                val sr = ujr / dNew
-                val si = uji / dNew
+                val uMag = hypot (ujr, uji)
+                val isUpdate = sigma > 0.0
+                val (dNew, cOrGamma, srOrTr, siOrTi) =
+                  if isUpdate then
+                    let val dn = hypot (d, uMag)
+                    in
+                      if not (Real.isFinite dn) orelse dn <= 0.0 then
+                        E.fail (E.NotPositiveDefinite,
+                          ("SparseChol.cholUpdate: non-finite diagonal at step " ^ Int.toString j))
+                      else (dn, d / dn, ujr / dn, uji / dn)
+                    end
+                  else
+                    if not (Real.isFinite d) orelse not (Real.isFinite uMag)
+                       orelse d <= 0.0 orelse uMag >= d
+                    then
+                      E.fail (E.NotPositiveDefinite,
+                        ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
+                    else
+                      let
+                        val r = uMag / d
+                        val t = (1.0 - r) * (1.0 + r)
+                      in
+                        if not (Real.isFinite t) orelse t <= 0.0 then
+                          E.fail (E.NotPositiveDefinite,
+                            ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
+                        else
+                          let
+                            val gamma = Math.sqrt t
+                            val dn = d * gamma
+                          in
+                            if not (Real.isFinite dn) orelse dn <= 0.0 then
+                              E.fail (E.NotPositiveDefinite,
+                                ("SparseChol.cholDowndate: non-positive diagonal at step " ^ Int.toString j))
+                            else (dn, gamma, ujr / d, uji / d)
+                          end
+                      end
                 val snapLen = !hSize
 
                 val toPush = ref ([] : int list)
 
-                (* L'_ij = c * L_ij + sigma * conj(s) * u_i
-                   u'_i  = c * u_i - s * L_ij *)
+                (* Update: L'_ij = c * L_ij + conj(s) * u_i, u'_i = c * u_i - s * L_ij
+                   Downdate (Chambers mixed stable):
+                     L'_ij = (L_ij - conj(tau) * u_i) / gamma
+                     u'_i  = gamma * u_i - tau * L'_ij *)
                 fun updCol ([], [], accV) = List.rev accV
                   | updCol (i :: ir, (lr, li) :: vr, accV) =
                       let
                         val uir = Array.sub (ur, i)
                         val uii = Array.sub (ui, i)
-                        val lnR = c * lr + sigma * (sr * uir + si * uii)
-                        val lnI = c * li + sigma * (sr * uii - si * uir)
-                        val unR = c * uir - (sr * lr - si * li)
-                        val unI = c * uii - (sr * li + si * lr)
+                        val (lnR, lnI, unR, unI) =
+                          if isUpdate then
+                            (cOrGamma * lr + (srOrTr * uir + siOrTi * uii),
+                             cOrGamma * li + (srOrTr * uii - siOrTi * uir),
+                             cOrGamma * uir - (srOrTr * lr - siOrTi * li),
+                             cOrGamma * uii - (srOrTr * li + siOrTi * lr))
+                          else
+                            let
+                              val lnR0 = (lr - (srOrTr * uir + siOrTi * uii)) / cOrGamma
+                              val lnI0 = (li - (srOrTr * uii - siOrTi * uir)) / cOrGamma
+                              val unR0 = cOrGamma * uir - (srOrTr * lnR0 - siOrTi * lnI0)
+                              val unI0 = cOrGamma * uii - (srOrTr * lnI0 + siOrTi * lnR0)
+                            in
+                              (lnR0, lnI0, unR0, unI0)
+                            end
                       in
+                        if not (Real.isFinite lnR andalso Real.isFinite lnI
+                                andalso Real.isFinite unR andalso Real.isFinite unI) then
+                          E.fail (E.NotPositiveDefinite,
+                            ("SparseChol.rank1: numerical breakdown at step " ^ Int.toString j))
+                        else ();
                         Array.update (mark, i, j);
                         Array.update (ur, i, unR);
                         Array.update (ui, i, unI);
@@ -3238,12 +3417,32 @@ struct
                         let
                           val uir = Array.sub (ur, i)
                           val uii = Array.sub (ui, i)
-                          val lnR = sigma * (sr * uir + si * uii)
-                          val lnI = sigma * (sr * uii - si * uir)
                         in
-                          Array.update (ur, i, c * uir);
-                          Array.update (ui, i, c * uii);
-                          scanExtra (q + 1, (i, (lnR, lnI)) :: exAcc)
+                          if Real.== (uir, 0.0) andalso Real.== (uii, 0.0) then
+                            scanExtra (q + 1, exAcc)
+                          else
+                            let
+                              val (lnR, lnI, unR, unI) =
+                                if isUpdate then
+                                  (srOrTr * uir + siOrTi * uii,
+                                   srOrTr * uii - siOrTi * uir,
+                                   cOrGamma * uir,
+                                   cOrGamma * uii)
+                                else
+                                  (~ (srOrTr * uir + siOrTi * uii) / cOrGamma,
+                                   ~ (srOrTr * uii - siOrTi * uir) / cOrGamma,
+                                   uir / cOrGamma,
+                                   uii / cOrGamma)
+                            in
+                              if not (Real.isFinite lnR andalso Real.isFinite lnI
+                                      andalso Real.isFinite unR andalso Real.isFinite unI) then
+                                E.fail (E.NotPositiveDefinite,
+                                  ("SparseChol.rank1: numerical breakdown at step " ^ Int.toString j))
+                              else ();
+                              Array.update (ur, i, unR);
+                              Array.update (ui, i, unI);
+                              scanExtra (q + 1, (i, (lnR, lnI)) :: exAcc)
+                            end
                         end
                     end
                 val extra = sortExtra (scanExtra (0, []))

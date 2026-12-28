@@ -665,6 +665,62 @@ struct
       check ("QuickCheck sparse algebra laws", Check.passed res)
     end
 
+  fun testAuditAlgebraRegressions () =
+    let
+      (* 1. SpGEMM active-column compression avoids O(ncols) OOM when ncols >> nnz(B) *)
+      val smallA = SM.fromTriplets D.f64 {rows = 2, cols = 2, entries = [(0, 1, 2.5), (1, 0, ~3.0)]}
+      val wideB = SM.fromTriplets D.f64 {
+        rows = 2, cols = 50000000,
+        entries = [(0, 1234567, 4.0), (1, 49999999, 6.0)]
+      }
+      val wideProd = SM.matMul (smallA, wideB)
+
+      (* 2. matMulDense pre-allocation dense-bytes guard *)
+      val tallCsc = SM.fromCsc D.f64 {
+        rows = 50000000, cols = 1,
+        colPtr = Vector.fromList [0, 0],
+        rowIdx = Vector.fromList [],
+        values = Vector.fromList []
+      }
+
+      (* 3. scaleRows / scaleCols C128 fast path *)
+      val cm = SM.fromTriplets D.c128 {
+        rows = 2, cols = 2,
+        entries = [(0, 1, {re = 1.0, im = 2.0}), (1, 0, {re = 3.0, im = ~1.0})]
+      }
+      val wC = T.fromList D.c128 ([2], [{re = 0.0, im = 1.0}, {re = 2.0, im = 0.0}])
+      val cmRowScaled = SM.scaleRows (cm, wC)
+      val cmColScaled = SM.scaleCols (cm, wC)
+
+      (* 4. 0x0, 0x3, 3x0 empty-dimension algebra edge cases *)
+      val e30 = SM.empty D.f64 (3, 0)
+      val e04 = SM.empty D.f64 (0, 4)
+      val e34 = SM.matMul (e30, e04)
+      val v0 = T.zeros D.f64 [0]
+      val m02 = T.zeros D.f64 [0, 2]
+    in
+      check ("SpGEMM on 2x2 * 2x50M succeeds via active-column compression",
+        SM.shape wideProd = (2, 50000000)
+        andalso SM.nnz wideProd = 2
+        andalso Real.== (SM.sub (wideProd, 0, 49999999), 15.0)
+        andalso Real.== (SM.sub (wideProd, 1, 1234567), ~12.0));
+      expectSparseErr ("matMulDense rejects huge dense output pre-allocation", E.LimitExceeded,
+        fn () => SM.matMulDense (tallCsc, T.ones D.f64 [1, 10]));
+      check ("C128 scaleRows & scaleCols fast paths",
+        c128Approx (1.0e~12, SM.sub (cmRowScaled, 0, 1), {re = ~2.0, im = 1.0})
+        andalso c128Approx (1.0e~12, SM.sub (cmRowScaled, 1, 0), {re = 6.0, im = ~2.0})
+        andalso c128Approx (1.0e~12, SM.sub (cmColScaled, 0, 1), {re = 2.0, im = 4.0})
+        andalso c128Approx (1.0e~12, SM.sub (cmColScaled, 1, 0), {re = 1.0, im = 3.0}));
+      check ("0xN and Nx0 algebra edge cases",
+        SM.shape e34 = (3, 4) andalso SM.nnz e34 = 0
+        andalso T.shape (SM.matVec (e30, v0)) = [3]
+        andalso T.shape (SM.matMulDense (e30, m02)) = [3, 2]
+        andalso Real.== (SM.normFro e30, 0.0)
+        andalso Real.== (SM.norm1 e04, 0.0)
+        andalso Real.== (SM.normInf e30, 0.0)
+        andalso Real.== (SM.trace e30, 0.0))
+    end
+
   val tests =
     Test.describe "sparse/mat_algebra"
       [Test.it "spgemm-and-limits" testSpGemmAndLimits,
@@ -674,6 +730,7 @@ struct
        Test.it "norms-and-trace" testNormsAndTrace,
        Test.it "linear-op-algebra-and-onenormest" testLinearOpAlgebraAndOnenormest,
        Test.it "sparse-backend-hooks" testSparseBackendHooks,
+       Test.it "audit-algebra-regressions" testAuditAlgebraRegressions,
        Test.it "algebra-laws-property" testAlgebraLawsProperty]
 end
 

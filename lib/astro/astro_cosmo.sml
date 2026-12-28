@@ -94,14 +94,14 @@ struct
 
   (* ---- Core Physics Helpers ---- *)
 
-  fun nuRelativeDensityFrom (nuFactorMassless, nuPrefMassive, nuY0) zp1 =
+  fun nuRelativeDensityAtScaleFactor (nuFactorMassless, nuPrefMassive, nuY0) a =
     if List.null nuY0 then nuFactorMassless
     else
       let
         fun sumMassive ([], acc) = acc
           | sumMassive (y0 :: rest, acc) =
               let
-                val arg = komatsuK * y0 / zp1
+                val arg = komatsuK * y0 * a
                 val term =
                   if arg <= 0.0 then 1.0
                   else if arg > 1.0e15 then arg
@@ -113,6 +113,9 @@ struct
         nuFactorMassless + nuPrefMassive * sumMassive (nuY0, 0.0)
       end
 
+  fun nuRelativeDensityFrom (nuFactorMassless, nuPrefMassive, nuY0) zp1 =
+    nuRelativeDensityAtScaleFactor (nuFactorMassless, nuPrefMassive, nuY0) (1.0 / zp1)
+
   fun deDensityScale (darkEnergy : dark_energy) z =
     case darkEnergy of
       Lambda => 1.0
@@ -123,6 +126,51 @@ struct
           val zp1 = 1.0 + z
         in
           Math.exp (3.0 * (1.0 + w0 + wa) * Special.log1p z - 3.0 * wa * z / zp1)
+        end
+
+  (* Evaluate a^k * f_de(a) directly in scale-factor space a = 1/(1+z) >= 0,
+     avoiding 0 * (+inf) and (+inf)/(+inf) NaN as a -> 0. *)
+  fun deScalePowA (darkEnergy : dark_energy, k : real, a : real) : real =
+    case darkEnergy of
+      Lambda =>
+        if a <= 0.0 then 0.0
+        else if Real.== (k, 4.0) then let val a2 = a * a in a2 * a2 end
+        else if Real.== (k, 3.0) then a * a * a
+        else if Real.== (k, 2.0) then a * a
+        else Math.pow (a, k)
+    | ConstantW w0 =>
+        let
+          val p = k - 3.0 * (1.0 + w0)
+        in
+          if a <= 0.0 then
+            if p > 0.0 then 0.0
+            else if Real.== (p, 0.0) then 1.0
+            else Real.posInf
+          else
+            let
+              val expo = p * Math.ln a
+            in
+              if expo < ~745.0 then 0.0
+              else if expo > 709.0 then Real.posInf
+              else Math.exp expo
+            end
+        end
+    | ChevallierPolarskiLinder {w0, wa} =>
+        let
+          val p = k - 3.0 * (1.0 + w0 + wa)
+        in
+          if a <= 0.0 then
+            if p > 0.0 then 0.0
+            else if Real.== (p, 0.0) then Math.exp (~3.0 * wa)
+            else Real.posInf
+          else
+            let
+              val expo = p * Math.ln a - 3.0 * wa * (1.0 - a)
+            in
+              if expo < ~745.0 then 0.0
+              else if expo > 709.0 then Real.posInf
+              else Math.exp expo
+            end
         end
 
   fun buildCosmo (ctx, p : params, flatOverride : bool) : t =
@@ -384,27 +432,28 @@ struct
       3.0 * hzSi * hzSi / (8.0 * AstroConst.pi * AstroConst.gravConst)
     end
 
-  (* Integrand factor sqrt(Omega_gamma0*(1+nu) + Omega_m0*s^2 + Omega_k0*s^4 + Omega_de0*s^8*f_de(1/s^2 - 1))
-     where s = 1 / sqrt(1 + z'). *)
+  (* Integrand factor sqrt(Omega_gamma0*(1+nu) + Omega_m0*s^2 + Omega_k0*s^4 + Omega_de0*s^8*f_de(s^2))
+     where s = 1 / sqrt(1 + z') and a = s^2. Returns +inf if stiff positive DE diverges as s -> 0. *)
   fun scaledSqrtS (ctx, c : t, s : real) : real =
     let
       val p = #params c
       val s2 = s * s
       val s4 = s2 * s2
-      val s8 = s4 * s4
-      val zp1 = 1.0 / s2
-      val z = zp1 - 1.0
-      val nuRel = nuRelativeDensityFrom (#nuFactorMassless c, #nuPrefMassive c, #nuY0 c) zp1
+      val nuRel = nuRelativeDensityAtScaleFactor (#nuFactorMassless c, #nuPrefMassive c, #nuY0 c) s2
       val radTerm = #omegaGamma0 c * (1.0 + nuRel)
       val matTerm = #omegaM0 p * s2
       val curvTerm = #omegaK0 c * s4
       val deTerm =
         if Real.== (#omegaDe0 p, 0.0) then 0.0
-        else #omegaDe0 p * s8 * deDensityScale (#darkEnergy p) z
+        else #omegaDe0 p * deScalePowA (#darkEnergy p, 4.0, s2)
       val rad = radTerm + matTerm + curvTerm + deTerm
     in
-      if Real.isFinite rad andalso rad > 0.0 then Math.sqrt rad
-      else outOfRange (ctx, "E(z)^2 is non-positive or non-finite")
+      if Real.isNan rad orelse rad <= 0.0 then
+        outOfRange (ctx, "E(z)^2 is non-positive or non-finite")
+      else if not (Real.isFinite rad) then
+        Real.posInf
+      else
+        Math.sqrt rad
     end
 
   fun comovingDistanceIntegral (ctx, c : t, z1 : real, z2 : real) : real =
@@ -416,7 +465,12 @@ struct
         val s1 = 1.0 / Math.sqrt (1.0 + z1)
         val s2 = 1.0 / Math.sqrt (1.0 + z2)
       in
-        adaptiveQuad (ctx, fn s => 2.0 * s / scaledSqrtS (ctx, c, s), s2, s1)
+        adaptiveQuad (ctx, fn s =>
+          if s <= 0.0 then 0.0
+          else
+            let val sq = scaledSqrtS (ctx, c, s) in
+              if Real.isFinite sq then 2.0 * s / sq else 0.0
+            end, s2, s1)
       end
 
   fun comovingDistanceMpc c z =
@@ -564,7 +618,11 @@ struct
             val sMin = 1.0 / Math.sqrt (1.0 + z)
           in
             adaptiveQuad ("AstroCosmo.lookbackTimeGyr", fn s =>
-              2.0 * s * s * s / scaledSqrtS ("AstroCosmo.lookbackTimeGyr", c, s),
+              if s <= 0.0 then 0.0
+              else
+                let val sq = scaledSqrtS ("AstroCosmo.lookbackTimeGyr", c, s) in
+                  if Real.isFinite sq then 2.0 * s * s * s / sq else 0.0
+                end,
               sMin, 1.0)
           end
     in
@@ -579,38 +637,58 @@ struct
       val integral =
         if #omegaGamma0 c > 0.0 then
           adaptiveQuad ("AstroCosmo.ageGyr", fn s =>
-            2.0 * s * s * s / scaledSqrtS ("AstroCosmo.ageGyr", c, s),
+            if s <= 0.0 then 0.0
+            else
+              let val sq = scaledSqrtS ("AstroCosmo.ageGyr", c, s) in
+                if Real.isFinite sq then 2.0 * s * s * s / sq else 0.0
+              end,
             0.0, sMax)
         else if #omegaM0 p > 0.0 then
           adaptiveQuad ("AstroCosmo.ageGyr", fn s =>
-            let
-              val s2 = s * s
-              val s6 = s2 * s2 * s2
-              val zp1 = 1.0 / s2
-              val deTerm =
-                if Real.== (#omegaDe0 p, 0.0) then 0.0
-                else #omegaDe0 p * s6 * deDensityScale (#darkEnergy p) (zp1 - 1.0)
-              val rad = #omegaM0 p + #omegaK0 c * s2 + deTerm
-            in
-              if Real.isFinite rad andalso rad > 0.0 then 2.0 * s2 / Math.sqrt rad
-              else outOfRange ("AstroCosmo.ageGyr", "E(z)^2 is non-positive or non-finite")
-            end,
+            if s <= 0.0 then 0.0
+            else
+              let
+                val s2 = s * s
+                val deTerm =
+                  if Real.== (#omegaDe0 p, 0.0) then 0.0
+                  else #omegaDe0 p * deScalePowA (#darkEnergy p, 3.0, s2)
+                val rad = #omegaM0 p + #omegaK0 c * s2 + deTerm
+              in
+                if Real.isNan rad orelse rad <= 0.0 then
+                  outOfRange ("AstroCosmo.ageGyr", "E(z)^2 is non-positive or non-finite")
+                else if not (Real.isFinite rad) then 0.0
+                else 2.0 * s2 / Math.sqrt rad
+              end,
             0.0, sMax)
         else if #omegaK0 c > 0.0 then
           let
             val uMax = 1.0 / (1.0 + z)
           in
             adaptiveQuad ("AstroCosmo.ageGyr", fn u =>
-              let
-                val zp1 = 1.0 / u
-                val deTerm =
-                  if Real.== (#omegaDe0 p, 0.0) then 0.0
-                  else #omegaDe0 p * u * u * deDensityScale (#darkEnergy p) (zp1 - 1.0)
-                val rad = #omegaK0 c + deTerm
-              in
-                if Real.isFinite rad andalso rad > 0.0 then 1.0 / Math.sqrt rad
-                else outOfRange ("AstroCosmo.ageGyr", "E(z)^2 is non-positive or non-finite")
-              end,
+              if u <= 0.0 then
+                let
+                  val deTerm =
+                    if Real.== (#omegaDe0 p, 0.0) then 0.0
+                    else #omegaDe0 p * deScalePowA (#darkEnergy p, 2.0, 0.0)
+                  val rad = #omegaK0 c + deTerm
+                in
+                  if Real.isNan rad orelse rad <= 0.0 then
+                    outOfRange ("AstroCosmo.ageGyr", "E(z)^2 is non-positive or non-finite")
+                  else if not (Real.isFinite rad) then 0.0
+                  else 1.0 / Math.sqrt rad
+                end
+              else
+                let
+                  val deTerm =
+                    if Real.== (#omegaDe0 p, 0.0) then 0.0
+                    else #omegaDe0 p * deScalePowA (#darkEnergy p, 2.0, u)
+                  val rad = #omegaK0 c + deTerm
+                in
+                  if Real.isNan rad orelse rad <= 0.0 then
+                    outOfRange ("AstroCosmo.ageGyr", "E(z)^2 is non-positive or non-finite")
+                  else if not (Real.isFinite rad) then 0.0
+                  else 1.0 / Math.sqrt rad
+                end,
               0.0, uMax)
           end
         else

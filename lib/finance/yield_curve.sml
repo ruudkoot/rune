@@ -686,16 +686,32 @@ struct
                 else ()
               val r =
                 if CivilDate.compare (d1, anchor) = LESS then
-                  (case lookup d1 of
-                     SOME v => checkFinite ("compoundedRfr", v)
-                   | NONE =>
-                       let
-                         val {year, month, day} = CivilDate.toYmd d1
-                       in
-                         fail ("compoundedRfr: missing historical fixing for "
-                               ^ Int.toString year ^ "-" ^ Int.toString month
-                               ^ "-" ^ Int.toString day)
-                       end)
+                  let
+                    val fixOpt =
+                      case lookup d1 of
+                        SOME v => SOME v
+                      | NONE =>
+                          if BusinessCalendar.isBusinessDay (cal, d1) then NONE
+                          else
+                            let
+                              val prevBiz =
+                                BusinessCalendar.prevBusinessDay (cal, d1)
+                                handle CivilDate.CalendarError msg => fail ("compoundedRfr: " ^ msg)
+                            in
+                              lookup prevBiz
+                            end
+                  in
+                    case fixOpt of
+                      SOME v => checkFinite ("compoundedRfr", v)
+                    | NONE =>
+                        let
+                          val {year, month, day} = CivilDate.toYmd d1
+                        in
+                          fail ("compoundedRfr: missing historical fixing for "
+                                ^ Int.toString year ^ "-" ^ Int.toString month
+                                ^ "-" ^ Int.toString day)
+                        end
+                  end
                 else
                   forwardRate (c, dc, d1, d2)
               val factor = 1.0 + r * delta
@@ -791,76 +807,75 @@ struct
       val zMax = Real.min (10.0, maxAbsLogDf / tYears)
       val g = Real.max (zMin, Real.min (zMax, zGuess))
       val fgOpt = evalFiniteOpt (f, g)
-    in
-      case fgOpt of
-        SOME fg =>
-          if Real.abs fg <= 1.0e~14 then g
-          else
-            let
-              val widths = [1.0e~4, 1.0e~3, 1.0e~2, 5.0e~2, 0.2, 0.5, 1.0, 2.5, 5.0, 11.0]
-              fun tryWidths [] = NONE
-                | tryWidths (w :: ws) =
-                    let
-                      val lo = Real.max (zMin, g - w)
-                      val hi = Real.min (zMax, g + w)
-                    in
-                      case (evalFiniteOpt (f, lo), evalFiniteOpt (f, hi)) of
-                        (SOME flo, SOME fhi) =>
-                          if Real.abs flo <= 1.0e~14 then SOME (lo, flo, lo, flo)
-                          else if Real.abs fhi <= 1.0e~14 then SOME (hi, fhi, hi, fhi)
-                          else if oppositeSign (flo, fg) then SOME (lo, flo, g, fg)
-                          else if oppositeSign (fg, fhi) then SOME (g, fg, hi, fhi)
-                          else if oppositeSign (flo, fhi) then SOME (lo, flo, hi, fhi)
-                          else tryWidths ws
-                      | (SOME flo, NONE) =>
-                          if oppositeSign (flo, fg) then SOME (lo, flo, g, fg)
-                          else tryWidths ws
-                      | (NONE, SOME fhi) =>
-                          if oppositeSign (fg, fhi) then SOME (g, fg, hi, fhi)
-                          else tryWidths ws
-                      | (NONE, NONE) => tryWidths ws
-                    end
-              fun scanGrid () =
-                let
-                  val steps = 64
-                  val h = (zMax - zMin) / Real.fromInt steps
-                  fun go (i, prevX, prevFOpt) =
-                    if i > steps then NONE
+      fun scanGrid () =
+        let
+          val steps = 64
+          val h = (zMax - zMin) / Real.fromInt steps
+          fun go (i, prevX, prevFOpt) =
+            if i > steps then NONE
+            else
+              let
+                val curX = if i = steps then zMax else zMin + Real.fromInt i * h
+                val curFOpt = evalFiniteOpt (f, curX)
+              in
+                case (prevFOpt, curFOpt) of
+                  (_, SOME cf) =>
+                    if Real.abs cf <= 1.0e~14 then SOME (curX, cf, curX, cf)
                     else
+                      (case prevFOpt of
+                         SOME pf =>
+                           if oppositeSign (pf, cf) then SOME (prevX, pf, curX, cf)
+                           else go (i + 1, curX, curFOpt)
+                       | NONE => go (i + 1, curX, curFOpt))
+                | _ => go (i + 1, curX, curFOpt)
+              end
+        in
+          go (1, zMin, evalFiniteOpt (f, zMin))
+        end
+      val bracketOpt =
+        case fgOpt of
+          SOME fg =>
+            if Real.abs fg <= 1.0e~14 then SOME (g, fg, g, fg)
+            else
+              let
+                val widths = [1.0e~4, 1.0e~3, 1.0e~2, 5.0e~2, 0.2, 0.5, 1.0, 2.5, 5.0, 11.0]
+                fun tryWidths [] = NONE
+                  | tryWidths (w :: ws) =
                       let
-                        val curX = if i = steps then zMax else zMin + Real.fromInt i * h
-                        val curFOpt = evalFiniteOpt (f, curX)
+                        val lo = Real.max (zMin, g - w)
+                        val hi = Real.min (zMax, g + w)
                       in
-                        case (prevFOpt, curFOpt) of
-                          (_, SOME cf) =>
-                            if Real.abs cf <= 1.0e~14 then SOME (curX, cf, curX, cf)
-                            else
-                              (case prevFOpt of
-                                 SOME pf =>
-                                   if oppositeSign (pf, cf) then SOME (prevX, pf, curX, cf)
-                                   else go (i + 1, curX, curFOpt)
-                               | NONE => go (i + 1, curX, curFOpt))
-                        | _ => go (i + 1, curX, curFOpt)
+                        case (evalFiniteOpt (f, lo), evalFiniteOpt (f, hi)) of
+                          (SOME flo, SOME fhi) =>
+                            if Real.abs flo <= 1.0e~14 then SOME (lo, flo, lo, flo)
+                            else if Real.abs fhi <= 1.0e~14 then SOME (hi, fhi, hi, fhi)
+                            else if oppositeSign (flo, fg) then SOME (lo, flo, g, fg)
+                            else if oppositeSign (fg, fhi) then SOME (g, fg, hi, fhi)
+                            else if oppositeSign (flo, fhi) then SOME (lo, flo, hi, fhi)
+                            else tryWidths ws
+                        | (SOME flo, NONE) =>
+                            if oppositeSign (flo, fg) then SOME (lo, flo, g, fg)
+                            else tryWidths ws
+                        | (NONE, SOME fhi) =>
+                            if oppositeSign (fg, fhi) then SOME (g, fg, hi, fhi)
+                            else tryWidths ws
+                        | (NONE, NONE) => tryWidths ws
                       end
-                in
-                  go (1, zMin, evalFiniteOpt (f, zMin))
-                end
-              val bracketOpt =
+              in
                 case tryWidths widths of
                   SOME b => SOME b
                 | NONE => scanGrid ()
-            in
-              case bracketOpt of
-                NONE =>
-                  fail (whereName ^ ": unable to bracket root for helper " ^ label
-                        ^ " (possible arbitrage or inconsistent quote)")
-              | SOME (a, fa, b, fb) =>
-                  if Real.== (a, b) then a
-                  else brentSolve (whereName ^ " (" ^ label ^ ")", f, a, fa, b, fb, 1.0e~14,
-                         #maxBootstrapIters FinanceLimits.default)
-            end
-      | NONE =>
-          fail (whereName ^ ": objective evaluation failed for helper " ^ label)
+              end
+        | NONE => scanGrid ()
+    in
+      case bracketOpt of
+        NONE =>
+          fail (whereName ^ ": unable to bracket root for helper " ^ label
+                ^ " (possible arbitrage or inconsistent quote)")
+      | SOME (a, fa, b, fb) =>
+          if Real.== (a, b) then a
+          else brentSolve (whereName ^ " (" ^ label ^ ")", f, a, fa, b, fb, 1.0e~14,
+                 #maxBootstrapIters FinanceLimits.default)
     end
 
   (* ---- Prepared Helpers & Pricing Equations ---- *)
@@ -1104,10 +1119,12 @@ struct
         val coupon =
           if CivilDate.compare (d1, anchor) <> LESS then
             let
-              val p1 = discount (projCurve, d1)
-              val p2 = discount (projCurve, d2)
+              val t1 = if d1 = anchor then 0.0 else safeYearFrac ("evalFloatLeg", #dayCount projCurve, anchor, d1)
+              val t2 = safeYearFrac ("evalFloatLeg", #dayCount projCurve, anchor, d2)
+              val ld1 = evalLogDf (projCurve, t1)
+              val ld2 = evalLogDf (projCurve, t2)
             in
-              (p1 / p2 - 1.0) * dfDisc
+              expm1 (ld1 - ld2) * dfDisc
             end
           else
             let
@@ -1150,10 +1167,12 @@ struct
                  List.foldl (fn ((d1, d2, _), acc) =>
                    let
                      val s = CivilDate.max (d1, anchor)
-                     val p1 = discount (calCurve, s)
-                     val p2 = discount (calCurve, d2)
+                     val t1 = if s = anchor then 0.0 else safeYearFrac ("evalHelperResidual", #dayCount calCurve, anchor, s)
+                     val t2 = safeYearFrac ("evalHelperResidual", #dayCount calCurve, anchor, d2)
+                     val ld1 = evalLogDf (calCurve, t1)
+                     val ld2 = evalLogDf (calCurve, t2)
                    in
-                     acc + (p1 / p2 - 1.0) * discount (discCurve, d2)
+                     acc + expm1 (ld1 - ld2) * discount (discCurve, d2)
                    end) 0.0 floatPeriods
              in
                floatPv - fixedPv

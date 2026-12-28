@@ -952,6 +952,272 @@ struct
         TokenizerStream.feedToken (st0, 999))
     end
 
+  fun testAuditRegressions () =
+    let
+      val ms = "\226\150\129"
+      val noSpec = {addSpecialTokens = false, truncation = NONE, padding = NONE}
+
+      (* 1. BpeTokenizer partial byteFallback + BOM stripping + 3-token merge rejection *)
+      val partialFbBpe = B.newBpe L.strict {
+        vocab = [
+          ("a", 0), ("<unk>", 1),
+          ("<0xF0>", 2), ("<0x9F>", 3), ("<0x98>", 4), ("<0x80>", 5)
+        ],
+        merges = [],
+        unkToken = SOME "<unk>",
+        continuingSubwordPrefix = NONE,
+        endOfWordSuffix = NONE,
+        fuseUnk = false,
+        byteFallback = true,
+        dropout = NONE,
+        ignoreMerges = false
+      }
+      val partialFbHit = B.encodeBpe partialFbBpe "a\240\159\152\128"
+      val partialFbMiss = B.encodeBpe partialFbBpe "a\195\169"
+      val bomGpt2 = B.fromGpt2Strings L.strict {
+        vocabJson = "\239\187\191{\"a\":0,\"b\":1,\"ab\":2}",
+        mergesTxt = "\239\187\191#version: 0.2\na b\n"
+      }
+      val bomBert = B.fromBertVocabString L.strict "\239\187\191[UNK]\nhello\n"
+
+      (* 2. Tokenizer Unigram emitUnk preserves prior tokens on partial byte table *)
+      val uniPartialTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = NONE,
+        model = T.ModelUnigram {
+          vocab = Vector.fromList [
+            ("<unk>", 0.0), ("hi", ~1.0), ("<0xF0>", ~4.0)
+          ],
+          unkId = SOME 0,
+          byteFallback = true
+        },
+        postProcessor = NONE,
+        decoder = NONE,
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+      val uniPartialEnc = T.encode (uniPartialTok, noSpec) "hi\240\159\152\128"
+
+      (* 3. PreSequence containing PreMetaspace prependScheme="first" prepends only to first piece *)
+      val preSeqTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = SOME (T.PreSequence [
+          T.PreDigits {individualDigits = false},
+          T.PreMetaspace {replacement = ms, prependScheme = "first", split = false}
+        ]),
+        model = T.ModelWordLevel {
+          vocab = [(ms ^ "a", 0), ("12", 1), ("b", 2), (ms ^ "12", 3), (ms ^ "b", 4), ("[UNK]", 5)],
+          unkToken = "[UNK]"
+        },
+        postProcessor = NONE,
+        decoder = NONE,
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+      val preSeqEnc = T.encode (preSeqTok, noSpec) "a12b"
+
+      (* 4. PostSequence preserves inline special added tokens *)
+      val postSeqTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = SOME T.PreWhitespaceSplit,
+        model = T.ModelWordLevel {
+          vocab = [("<s>", 0), ("</s>", 1), ("hi", 2), ("there", 3), ("[UNK]", 4)],
+          unkToken = "[UNK]"
+        },
+        postProcessor = SOME (T.PostSequence [
+          T.PostByteLevel {trimOffsets = true},
+          T.PostBert {cls = ("<s>", 0), sep = ("</s>", 1)}
+        ]),
+        decoder = NONE,
+        addedTokens = [{
+          id = 9, content = "<MASK>", singleWord = true,
+          lstrip = false, rstrip = false, normalized = false, special = true
+        }],
+        truncation = NONE,
+        padding = NONE
+      }
+      val postSeqEnc = T.encode (postSeqTok, T.defaultEncodeOptions) "hi <MASK> there"
+
+      (* 5. Truncation LongestFirst + stride when BOTH A and B are truncated *)
+      val truncPairTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = SOME T.PreWhitespaceSplit,
+        model = T.ModelWordLevel {
+          vocab = [("[CLS]", 0), ("[SEP]", 1), ("a", 2), ("b", 3), ("c", 4), ("d", 5), ("x", 6), ("y", 7), ("z", 8), ("[UNK]", 9)],
+          unkToken = "[UNK]"
+        },
+        postProcessor = SOME (T.PostBert {cls = ("[CLS]", 0), sep = ("[SEP]", 1)}),
+        decoder = NONE,
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+      val truncPairEnc = T.encodePair (truncPairTok, {
+        addSpecialTokens = true,
+        truncation = SOME {maxLength = 7, strategy = T.LongestFirst, stride = 1},
+        padding = NONE
+      }) ("a b c d", "x y z")
+      val truncPairOvfs = T.overflowing truncPairEnc
+
+      (* 6. Exponential NormReplace bomb caught by transformChunks decompressedBytes cap *)
+      val bombLim : L.t = {
+        maxInputBytes = 128, maxTokens = 64, maxVocabSize = 32, maxMerges = 16,
+        maxAffixRules = 4, maxCompoundDepth = 2, maxSuggestions = 2,
+        maxChartLen = 8, maxBeamWidth = 4, maxDecompressedBytes = 128
+      }
+      val doubleNorm = T.NormReplace {pattern = "a", isRegex = false, content = "aa"}
+      val bombTok = T.fromParts bombLim {
+        normalizer = SOME (T.NormSequence (List.tabulate (12, fn _ => doubleNorm))),
+        preTokenizer = NONE,
+        model = T.ModelWordLevel {vocab = [("a", 0), ("[UNK]", 1)], unkToken = "[UNK]"},
+        postProcessor = NONE,
+        decoder = NONE,
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+
+      (* 7. Aho-Corasick addedTokens matcher with 200 tokens, overlapping prefixes, lstrip/rstrip/singleWord *)
+      val manyAdded =
+        {id = 1000, content = "<A>", singleWord = true, lstrip = true, rstrip = false, normalized = false, special = true}
+        :: {id = 1001, content = "<AB>", singleWord = true, lstrip = false, rstrip = true, normalized = false, special = true}
+        :: List.tabulate (200, fn i => {
+             id = 2000 + i,
+             content = "<TOK_" ^ Int.toString i ^ ">",
+             singleWord = false, lstrip = false, rstrip = false, normalized = false, special = true
+           })
+      val acTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = SOME T.PreWhitespaceSplit,
+        model = T.ModelWordLevel {vocab = [("x", 0), ("y", 1), ("[UNK]", 2)], unkToken = "[UNK]"},
+        postProcessor = NONE,
+        decoder = NONE,
+        addedTokens = manyAdded,
+        truncation = NONE,
+        padding = NONE
+      }
+      val acEnc = T.encode (acTok, noSpec) "x  <A> <AB>  <TOK_199> y"
+
+      (* 8. BOM JSON & malformed TemplateProcessing special_tokens *)
+      val bomJsonTok = T.fromJsonString L.strict
+        "\239\187\191{\"added_tokens\":[],\"model\":{\"type\":\"WordLevel\",\"unk_token\":\"[UNK]\",\"vocab\":{\"[UNK]\":0,\"hi\":1}}}"
+      val badTplJson = String.concat [
+        "{\"added_tokens\":[],\"model\":{\"type\":\"WordLevel\",\"unk_token\":\"[UNK]\",\"vocab\":{\"[UNK]\":0,\"hi\":1}},",
+        "\"post_processor\":{\"type\":\"TemplateProcessing\",\"single\":[],\"pair\":[],",
+        "\"special_tokens\":{\"<s>\":{\"id\":\"<s>\",\"ids\":[0,1],\"tokens\":[\"<s>\"]}}}}"
+      ]
+
+      (* 9. TokenizerStream ByteFallback invalid lead + valid 4-byte emoji + flushStream isolation *)
+      val bfStreamTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = NONE,
+        model = T.ModelUnigram {
+          vocab = Vector.fromList [
+            ("<unk>", 0.0), (ms, ~2.0), (ms ^ "a", ~1.0),
+            ("<0xC2>", ~3.0), ("<0xF0>", ~3.0), ("<0x9F>", ~3.0),
+            ("<0x98>", ~3.0), ("<0x80>", ~3.0)
+          ],
+          unkId = SOME 0,
+          byteFallback = true
+        },
+        postProcessor = NONE,
+        decoder = SOME (T.DecSequence [
+          T.DecReplace {pattern = ms, isRegex = false, content = " "},
+          T.DecByteFallback,
+          T.DecFuse,
+          T.DecStrip {content = " ", startCount = 1, stopCount = 0}
+        ]),
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+      val sBf0 = TokenizerStream.newStream {skipSpecialTokens = true} bfStreamTok
+      (* Invalid <0xC2> followed by valid 4-byte emoji <0xF0><0x9F><0x98><0x80> *)
+      val (sBfOut, sBf1) = TokenizerStream.feedTokens (sBf0, [3, 4, 5, 6, 7])
+      val (sBfEnd, _) = TokenizerStream.flushStream sBf1
+      val expectedBfFull = T.decode (bfStreamTok, {skipSpecialTokens = true}) [3, 4, 5, 6, 7]
+
+      (* Leading DecStrip-stripped metaspace token followed by metaspace+a *)
+      val (sStripOut, sStrip1) = TokenizerStream.feedTokens (sBf0, [1, 2])
+      val (sStripEnd, _) = TokenizerStream.flushStream sStrip1
+      val expectedStripFull = T.decode (bfStreamTok, {skipSpecialTokens = true}) [1, 2]
+
+      (* flushStream resets truncated <0xC2> so a subsequent <0x80> does NOT fuse into U+0080 *)
+      val (sIso1, sIsoSt1) = TokenizerStream.feedToken (sBf0, 3)
+      val (sIsoFlush, sIsoSt2) = TokenizerStream.flushStream sIsoSt1
+      val (sIsoAfter, _) = TokenizerStream.feedToken (sIsoSt2, 7)
+
+      (* 10. TokenizerStream DecCtc across <pad> *)
+      val ctcStreamTok = T.fromParts L.strict {
+        normalizer = NONE,
+        preTokenizer = NONE,
+        model = T.ModelWordLevel {
+          vocab = [("<pad>", 0), ("h", 1), ("|", 2), ("a", 3), ("[UNK]", 4)],
+          unkToken = "[UNK]"
+        },
+        postProcessor = NONE,
+        decoder = SOME (T.DecCtc {padToken = "<pad>", wordDelimiterToken = "|", cleanup = true}),
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+      val (ctcOut, ctcSt1) = TokenizerStream.feedTokens (TokenizerStream.newStream {skipSpecialTokens = false} ctcStreamTok, [1, 1, 0, 1, 2, 3])
+      val (ctcEnd, _) = TokenizerStream.flushStream ctcSt1
+    in
+      check ("BpeTokenizer partial byteFallback encodes present bytes and falls back cleanly on missing bytes",
+        partialFbHit = [0, 2, 3, 4, 5] andalso partialFbMiss = [0, 1]);
+      check ("fromGpt2Strings and fromBertVocabString strip UTF-8 BOM",
+        B.encodeBpe bomGpt2 "ab" = [2] andalso B.encodeWordPiece bomBert "hello" = [1]);
+      raises ("fromGpt2Strings rejects 3-token merge line", isErr E.Format, fn () =>
+        B.fromGpt2Strings L.strict {vocabJson = "{\"a\":0,\"b\":1}", mergesTxt = "a b c\n"});
+      check ("Unigram emitUnk preserves preceding tokens when partial byteFallback misses a byte",
+        vecToList (T.ids uniPartialEnc) = [1, 0]);
+      raises ("Tokenizer ModelUnigram rejects NaN score", isErr E.Format, fn () =>
+        T.fromParts L.strict {
+          normalizer = NONE, preTokenizer = NONE,
+          model = T.ModelUnigram {vocab = Vector.fromList [("<unk>", 0.0), ("a", 0.0 / 0.0)], unkId = SOME 0, byteFallback = false},
+          postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE
+        });
+      check ("PreSequence PreMetaspace prependScheme='first' prepends only to first piece",
+        vecToList (T.ids preSeqEnc) = [0, 1, 2]);
+      check ("PostSequence preserves inline special added tokens",
+        vecToList (T.ids postSeqEnc) = [0, 2, 9, 3, 1]);
+      check ("LongestFirst + stride truncating both A and B keeps overflow chunks <= maxLength",
+        vecToList (T.ids truncPairEnc) = [0, 2, 3, 1, 6, 7, 1]
+        andalso List.length truncPairOvfs = 2
+        andalso List.all (fn e => T.encodingLength e <= 7) truncPairOvfs
+        andalso vecToList (T.ids (List.nth (truncPairOvfs, 0))) = [0, 3, 4, 1, 6, 7, 1]);
+      raises ("computePadLength raises LimitExceeded (not Overflow) on huge length + padToMultipleOf",
+        isErr E.LimitExceeded, fn () =>
+          T.encode (truncPairTok, {
+            addSpecialTokens = false,
+            truncation = NONE,
+            padding = SOME {
+              direction = T.PadRight, padId = SOME 0, padTypeId = 0, padToken = SOME "[CLS]",
+              length = SOME (Option.getOpt (Int.maxInt, 1073741823) - 1),
+              padToMultipleOf = SOME 4
+            }
+          }) "a");
+      raises ("Exponential NormReplace bomb caught by decompressedBytes limit",
+        isErr E.LimitExceeded, fn () => T.encode (bombTok, noSpec) "a");
+      check ("Aho-Corasick addedTokens matcher handles 200+ tokens with lstrip/rstrip/singleWord",
+        vecToList (T.ids acEnc) = [0, 1000, 1001, 2199, 1]);
+      check ("fromJsonString strips UTF-8 BOM",
+        vecToList (T.ids (T.encode (bomJsonTok, noSpec) "hi")) = [1]);
+      raises ("fromJsonString rejects TemplateProcessing ids/tokens length mismatch",
+        isErr E.Format, fn () => T.fromJsonString L.strict badTplJson);
+      check ("TokenizerStream ByteFallback recovers valid emoji after invalid UTF-8 lead byte",
+        sBfOut ^ sBfEnd = expectedBfFull andalso expectedBfFull = "\239\191\189\240\159\152\128");
+      check ("TokenizerStream preserves leading space when first token strips to empty string",
+        sStripOut ^ sStripEnd = expectedStripFull andalso expectedStripFull = " a");
+      check ("TokenizerStream flushStream prevents truncated lead byte from fusing with later continuation",
+        sIso1 = "" andalso sIsoFlush = "\239\191\189" andalso sIsoAfter = "\239\191\189");
+      check ("TokenizerStream DecCtc emits repeated token separated by <pad>",
+        ctcOut ^ ctcEnd = "hh a")
+    end
+
   val tests =
     Test.describe "nlp/tokenizers-hf"
       [Test.it "bpe-byte-level-bijection" testByteLevelBijection,
@@ -963,7 +1229,8 @@ struct
        Test.it "pretokenizers-and-decoders" testPreTokenizersAndDecoders,
        Test.it "truncation-padding-overflow-added" testTruncationPaddingOverflowAndAdded,
        Test.it "limits-and-bomb-rejection" testLimitsAndBombs,
-       Test.it "tokenizer-stream-utf8" testTokenizerStream]
+       Test.it "tokenizer-stream-utf8" testTokenizerStream,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure TokenizersHfMain = Main (struct val name = "nlp/tokenizers-hf" val tests = TokenizersHfTests.tests end)

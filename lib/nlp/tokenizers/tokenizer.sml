@@ -226,6 +226,11 @@ struct
     | CDecReplaceRe of {re : Regex.regex, content : string}
     | CDecSequence of c_decoder list
 
+  type added_matcher = {
+    ac : NlpTrie.AhoCorasick.t,
+    toks : added_token vector
+  }
+
   type t = {
     limits : NlpLimits.t,
     rawNormalizer : normalizer option,
@@ -238,8 +243,8 @@ struct
     cModel : c_model,
     cDecoder : c_decoder option,
     addedTokens : added_token list,
-    rawAddedTokens : added_token list,
-    normAddedTokens : added_token list,
+    rawAddedMatcher : added_matcher option,
+    normAddedMatcher : added_matcher option,
     addedById : added_token IntTable.table,
     addedByStr : added_token StringTable.table,
     truncation : truncation_options option,
@@ -360,16 +365,17 @@ struct
       val hasFinite = ref false
       val () =
         Vector.appi (fn (i, (tok, sc)) =>
-          (Array.update (idToTokArr, i, tok);
+          (if not (Real.isFinite sc) then
+             NlpError.fail (NlpError.Format, "Unigram piece '" ^ tok ^ "' has non-finite score")
+           else ();
+           Array.update (idToTokArr, i, tok);
            Array.update (scoreArr, i, sc);
            if not (StringTable.member (tokToId, tok)) then
              (StringTable.insert (tokToId, tok, i);
-              triePairs := ((tok, i) :: !triePairs))
+              if tok <> "" then triePairs := ((tok, i) :: !triePairs) else ())
            else ();
-           if Real.isFinite sc then
-             (if not (!hasFinite) orelse sc < !minScore then
-                (minScore := sc; hasFinite := true)
-              else ())
+           if not (!hasFinite) orelse sc < !minScore then
+             (minScore := sc; hasFinite := true)
            else ())) vocab
       val () =
         case unkId of
@@ -464,6 +470,35 @@ struct
            SOME m => if m <= 0 then NlpError.fail (NlpError.Format, "padToMultipleOf must be positive") else ()
          | NONE => ())
 
+  fun buildAddedMatcher (ats : added_token list) : added_matcher option =
+    case ats of
+      [] => NONE
+    | first :: _ =>
+        let
+          val count = List.length ats
+          val seen = StringTable.new (Int.max (16, count * 2))
+          val toksDyn = DynArray.new (Int.max (8, count), first)
+          val pairsRev = ref ([] : (string * int) list)
+          val () =
+            List.app (fn at =>
+              let val pat = #content at
+              in
+                if StringTable.member (seen, pat) then ()
+                else
+                  let val pid = DynArray.length toksDyn
+                  in
+                    StringTable.insert (seen, pat, ());
+                    DynArray.push (toksDyn, at);
+                    pairsRev := ((pat, pid) :: !pairsRev)
+                  end
+              end) ats
+        in
+          SOME {
+            ac = NlpTrie.AhoCorasick.buildWithIds (List.rev (!pairsRev)),
+            toks = DynArray.toVector toksDyn
+          }
+        end
+
   fun fromParts (limits : NlpLimits.t) parts : t =
     let
       val () = NlpLimits.validate limits
@@ -481,6 +516,8 @@ struct
         | ModelWordLevel wl => CModelWordLevel (compileWordLevel limits wl (#addedTokens parts))
       val rawAts = List.filter (fn a => not (#normalized a)) (#addedTokens parts)
       val normAts = List.filter (fn a => #normalized a) (#addedTokens parts)
+      val rawMatcher = buildAddedMatcher rawAts
+      val normMatcher = buildAddedMatcher normAts
     in
       {
         limits = limits,
@@ -494,8 +531,8 @@ struct
         cModel = cMod,
         cDecoder = cDec,
         addedTokens = #addedTokens parts,
-        rawAddedTokens = rawAts,
-        normAddedTokens = normAts,
+        rawAddedMatcher = rawMatcher,
+        normAddedMatcher = normMatcher,
         addedById = addedById,
         addedByStr = addedByStr,
         truncation = #truncation parts,
@@ -574,8 +611,8 @@ struct
         cModel = #cModel tok,
         cDecoder = #cDecoder tok,
         addedTokens = #addedTokens tok,
-        rawAddedTokens = #rawAddedTokens tok,
-        normAddedTokens = #normAddedTokens tok,
+        rawAddedMatcher = #rawAddedMatcher tok,
+        normAddedMatcher = #normAddedMatcher tok,
         addedById = #addedById tok,
         addedByStr = #addedByStr tok,
         truncation = trunc,
@@ -599,8 +636,8 @@ struct
         cModel = #cModel tok,
         cDecoder = #cDecoder tok,
         addedTokens = #addedTokens tok,
-        rawAddedTokens = #rawAddedTokens tok,
-        normAddedTokens = #normAddedTokens tok,
+        rawAddedMatcher = #rawAddedMatcher tok,
+        normAddedMatcher = #normAddedMatcher tok,
         addedById = #addedById tok,
         addedByStr = #addedByStr tok,
         truncation = #truncation tok,
@@ -615,10 +652,11 @@ struct
     origStart : int vector,
     origEnd : int vector,
     origBase : int,
-    origLen : int
+    origLen : int,
+    maxBytes : int
   }
 
-  fun initNormStr (s : string, origBase : int) : norm_str =
+  fun initNormStr (s : string, origBase : int, maxBytes : int) : norm_str =
     let
       val n = String.size s
       val os = Array.array (n, 0)
@@ -644,7 +682,8 @@ struct
         origStart = Array.vector os,
         origEnd = Array.vector oe,
         origBase = origBase,
-        origLen = n
+        origLen = n,
+        maxBytes = maxBytes
       }
     end
 
@@ -691,12 +730,19 @@ struct
       val s = #text ns
       val os = #origStart ns
       val oe = #origEnd ns
-      val buf = CharBuf.new (if String.size s < 16 then 16 else String.size s)
-      val osDyn = DynArray.new (if String.size s < 16 then 16 else String.size s, 0)
-      val oeDyn = DynArray.new (if String.size s < 16 then 16 else String.size s, 0)
+      val maxOut = #maxBytes ns
+      val initCap = Int.min (maxOut, if String.size s < 16 then 16 else String.size s)
+      val buf = CharBuf.new (if initCap < 16 then 16 else initCap)
+      val osDyn = DynArray.new (if initCap < 16 then 16 else initCap, 0)
+      val oeDyn = DynArray.new (if initCap < 16 then 16 else initCap, 0)
+      val outLen = ref 0
       fun pushRep (oLo, oHi, rep) =
-        let val m = String.size rep
+        let
+          val m = String.size rep
+          val nextLen = !outLen + m
+          val () = NlpLimits.checkCap ("decompressedBytes", maxOut, nextLen)
         in
+          outLen := nextLen;
           CharBuf.pushString (buf, rep);
           let fun k i = if i >= m then () else (DynArray.push (osDyn, oLo); DynArray.push (oeDyn, oHi); k (i + 1))
           in k 0 end
@@ -705,6 +751,9 @@ struct
         if hi <= lo then ()
         else
           let
+            val nextLen = !outLen + (hi - lo)
+            val () = NlpLimits.checkCap ("decompressedBytes", maxOut, nextLen)
+            val () = outLen := nextLen
             val () = CharBuf.pushString (buf, String.substring (s, lo, hi - lo))
             fun k i =
               if i >= hi then ()
@@ -730,7 +779,8 @@ struct
         origStart = DynArray.toVector osDyn,
         origEnd = DynArray.toVector oeDyn,
         origBase = #origBase ns,
-        origLen = #origLen ns
+        origLen = #origLen ns,
+        maxBytes = maxOut
       }
     end
 
@@ -1114,14 +1164,16 @@ struct
     text : string,
     origStart : int vector,
     origEnd : int vector,
-    origBase : int
+    origBase : int,
+    maxBytes : int
   }
 
   fun normStrToPiece (ns : norm_str) : pre_piece = {
     text = #text ns,
     origStart = #origStart ns,
     origEnd = #origEnd ns,
-    origBase = #origBase ns
+    origBase = #origBase ns,
+    maxBytes = #maxBytes ns
   }
 
   fun subPiece (p : pre_piece, lo : int, hi : int) : pre_piece =
@@ -1135,7 +1187,8 @@ struct
         text = String.substring (#text p, lo, len),
         origStart = os,
         origEnd = oe,
-        origBase = base
+        origBase = base,
+        maxBytes = #maxBytes p
       }
     end
 
@@ -1144,10 +1197,10 @@ struct
       val buf = CharBuf.new 32
       val osDyn = DynArray.new (32, 0)
       val oeDyn = DynArray.new (32, 0)
-      val base =
+      val (base, maxB) =
         case ps of
-          p :: _ => #origBase p
-        | [] => 0
+          p :: _ => (#origBase p, #maxBytes p)
+        | [] => (0, 0)
       val () =
         List.app (fn p =>
           (CharBuf.pushString (buf, #text p);
@@ -1158,7 +1211,8 @@ struct
         text = CharBuf.toString buf,
         origStart = DynArray.toVector osDyn,
         origEnd = DynArray.toVector oeDyn,
-        origBase = base
+        origBase = base,
+        maxBytes = maxB
       }
     end
 
@@ -1167,7 +1221,8 @@ struct
     origStart = #origStart p,
     origEnd = #origEnd p,
     origBase = #origBase p,
-    origLen = String.size (#text p)
+    origLen = String.size (#text p),
+    maxBytes = #maxBytes p
   }
 
   fun splitByMatches (p : pre_piece, matches : (int * int) list, behavior : split_delimiter_behavior, invert : bool)
@@ -1238,7 +1293,7 @@ struct
     if cp < 0x80 then cp >= 48 andalso cp <= 57
     else CodePoint.category cp = CodePoint.DecimalNumber
 
-  fun runPreSingle (cp : c_pre_tokenizer) (p : pre_piece) : pre_piece list =
+  fun runPreSingle (cp : c_pre_tokenizer) (isFirst : bool) (p : pre_piece) : pre_piece list =
     let
       val s = #text p
       val n = String.size s
@@ -1287,8 +1342,10 @@ struct
                 in
                   transformChunks (ns0, go (0, []))
                 end
+              val shouldPrepend =
+                prependScheme = "always" orelse (prependScheme = "first" andalso isFirst)
               val ns1 =
-                if prependScheme = "always" andalso not (String.isPrefix replacement (#text repChar0)) then
+                if shouldPrepend andalso not (String.isPrefix replacement (#text repChar0)) then
                   applyPrepend replacement repChar0
                 else repChar0
               val p1 = normStrToPiece ns1
@@ -1451,7 +1508,17 @@ struct
 
         | CPreSequence seq =>
             List.foldl (fn (sub, pieces) =>
-              List.concat (List.map (runPreSingle sub) pieces)) [p] seq
+              let
+                val firstRef = ref isFirst
+              in
+                List.concat (List.map (fn piece =>
+                  let
+                    val f = !firstRef
+                    val () = firstRef := false
+                  in
+                    runPreSingle sub f piece
+                  end) pieces)
+              end) [p] seq
     end
 
   fun runPreTokenizer (cpOpt : c_pre_tokenizer option, ns : norm_str) : pre_piece list =
@@ -1462,15 +1529,7 @@ struct
       else
         case cpOpt of
           NONE => [base]
-        | SOME (CPreMetaspace {replacement, prependScheme, split}) =>
-            let
-              (* Handle prependScheme = "first" on the whole segment once *)
-              val effScheme = if prependScheme = "first" then "always" else prependScheme
-              val cp' = CPreMetaspace {replacement = replacement, prependScheme = effScheme, split = split}
-            in
-              runPreSingle cp' base
-            end
-        | SOME cp => runPreSingle cp base
+        | SOME cp => runPreSingle cp true base
     end
 
   (* ---- Model encoding over pre_piece ---- *)
@@ -1497,46 +1556,47 @@ struct
           val unkScore = #unkScore u
 
           fun emitUnk (sb, eb, acc) =
-            case #byteIds u of
-              SOME bVec =>
-                let
-                  fun pushB (i, a) =
-                    if i >= eb then a
-                    else
-                      let val b = Char.ord (String.sub (w, i))
-                      in
-                        case Vector.sub (bVec, b) of
-                          SOME bid =>
-                            pushB (i + 1, {
-                              id = bid,
-                              token = Vector.sub (#idToTok u, bid),
-                              startByte = sb,
-                              endByte = eb
-                            } :: a)
-                        | NONE =>
-                            (case unkIdOpt of
-                               SOME uid =>
-                                 [{id = uid, token = Vector.sub (#idToTok u, uid), startByte = sb, endByte = eb}]
-                             | NONE =>
-                                 NlpError.fail (NlpError.Vocab, "Unigram missing byteFallback or unkId"))
-                      end
-                in
-                  pushB (sb, acc)
-                end
-            | NONE =>
-                (case unkIdOpt of
-                   SOME uid =>
-                     let val unkTok = Vector.sub (#idToTok u, uid)
-                     in
-                       case acc of
-                         prev :: rest =>
-                           if #id prev = uid andalso #endByte prev = sb then
-                             {id = uid, token = unkTok, startByte = #startByte prev, endByte = eb} :: rest
-                           else
-                             {id = uid, token = unkTok, startByte = sb, endByte = eb} :: acc
-                       | [] => [{id = uid, token = unkTok, startByte = sb, endByte = eb}]
-                     end
-                 | NONE => NlpError.fail (NlpError.Vocab, "Unigram missing unkId for unknown scalar"))
+            let
+              fun pushUnk () =
+                case unkIdOpt of
+                  SOME uid =>
+                    let val unkTok = Vector.sub (#idToTok u, uid)
+                    in
+                      case acc of
+                        prev :: rest =>
+                          if #id prev = uid andalso #endByte prev = sb then
+                            {id = uid, token = unkTok, startByte = #startByte prev, endByte = eb} :: rest
+                          else
+                            {id = uid, token = unkTok, startByte = sb, endByte = eb} :: acc
+                      | [] => [{id = uid, token = unkTok, startByte = sb, endByte = eb}]
+                    end
+                | NONE => NlpError.fail (NlpError.Vocab, "Unigram missing unkId for unknown scalar")
+            in
+              case #byteIds u of
+                SOME bVec =>
+                  let
+                    fun tryBytes (i, a) =
+                      if i >= eb then SOME a
+                      else
+                        let val b = Char.ord (String.sub (w, i))
+                        in
+                          case Vector.sub (bVec, b) of
+                            SOME bid =>
+                              tryBytes (i + 1, {
+                                id = bid,
+                                token = Vector.sub (#idToTok u, bid),
+                                startByte = sb,
+                                endByte = eb
+                              } :: a)
+                          | NONE => NONE
+                        end
+                  in
+                    case tryBytes (sb, acc) of
+                      SOME a' => a'
+                    | NONE => pushUnk ()
+                  end
+              | NONE => pushUnk ()
+            end
 
           val segs =
             TokenizerUtil.unigramViterbi {
@@ -1622,124 +1682,111 @@ struct
         SOME cp
       end
 
-  fun splitOnAddedTokens (ats : added_token list, s : string, base : int) : seg_part list =
+  fun splitOnAddedTokens (matcherOpt : added_matcher option, s : string, base : int) : seg_part list =
     let
       val n = String.size s
-      fun checkSingleWord (matchStart, matchEnd) =
-        let
-          val okLeft =
-            case scalarBefore (s, matchStart) of
-              NONE => true
-            | SOME cp => not (isWordCharCp cp)
-          val okRight =
-            if matchEnd >= n then true
-            else
-              let val (cp, _) = Utf8.next (s, matchEnd)
-              in not (isWordCharCp cp) end
-        in
-          okLeft andalso okRight
-        end
-
-      fun findNextMatch (fromPos : int) : (added_token * int * int * int) option =
-        (* Returns (at, spanStart, matchStart, spanEnd) for earliest start, longest match *)
-        let
-          fun scan i =
-            if i >= n then NONE
-            else
-              let
-                fun tryTokens ([], best) = best
-                  | tryTokens (at :: rest, best) =
-                      let
-                        val pat = #content at
-                        val m = String.size pat
-                        fun matchesAt () =
-                          i + m <= n
-                          andalso String.substring (s, i, m) = pat
-                          andalso (not (#singleWord at) orelse checkSingleWord (i, i + m))
-                      in
-                        if matchesAt () then
-                          let
-                            val isBetter =
-                              case best of
-                                NONE => true
-                              | SOME (_, _, _, bestEnd) => i + m > bestEnd
-                            val best' =
-                              if isBetter then SOME (at, i, i, i + m) else best
-                          in
-                            tryTokens (rest, best')
-                          end
-                        else tryTokens (rest, best)
-                      end
-              in
-                case tryTokens (ats, NONE) of
-                  SOME (at, _, ms, me) =>
-                    let
-                      fun expandLeft p =
-                        if p <= fromPos then fromPos
-                        else
-                          case scalarBefore (s, p) of
-                            SOME cp =>
-                              if CodePoint.isWhiteSpace cp then
-                                let
-                                  fun findLead j =
-                                    let val b = Char.ord (String.sub (s, j))
-                                    in if b >= 0x80 andalso b < 0xC0 then findLead (j - 1) else j end
-                                in
-                                  expandLeft (findLead (p - 1))
-                                end
-                              else p
-                          | NONE => p
-                      fun expandRight p =
-                        if p >= n then n
-                        else
-                          let val (cp, w) = Utf8.next (s, p)
-                          in if CodePoint.isWhiteSpace cp then expandRight (p + w) else p end
-                      val spanStart = if #lstrip at then expandLeft ms else ms
-                      val spanEnd = if #rstrip at then expandRight me else me
-                    in
-                      SOME (at, spanStart, ms, spanEnd)
-                    end
-                | NONE =>
-                    let val (_, w) = Utf8.next (s, i)
-                    in scan (i + w) end
-              end
-        in
-          scan fromPos
-        end
-
-      fun go (pos, acc) =
-        if pos >= n then List.rev acc
-        else
-          case findNextMatch pos of
-            NONE => List.rev (TextPart {text = String.substring (s, pos, n - pos), base = base + pos} :: acc)
-          | SOME (at, spStart, _, spEnd) =>
-              let
-                val acc1 =
-                  if spStart > pos then
-                    TextPart {text = String.substring (s, pos, spStart - pos), base = base + pos} :: acc
-                  else acc
-                val acc2 =
-                  AddedPart {at = at, span = {startByte = base + spStart, endByte = base + spEnd}} :: acc1
-              in
-                go (spEnd, acc2)
-              end
     in
-      if List.null ats orelse n = 0 then
-        if n = 0 then [] else [TextPart {text = s, base = base}]
+      if n = 0 then []
       else
-        go (0, [])
+        case matcherOpt of
+          NONE => [TextPart {text = s, base = base}]
+        | SOME {ac, toks} =>
+            let
+              fun checkSingleWord (matchStart, matchEnd) =
+                let
+                  val okLeft =
+                    case scalarBefore (s, matchStart) of
+                      NONE => true
+                    | SOME cp => not (isWordCharCp cp)
+                  val okRight =
+                    if matchEnd >= n then true
+                    else
+                      let val (cp, _) = Utf8.next (s, matchEnd)
+                      in not (isWordCharCp cp) end
+                in
+                  okLeft andalso okRight
+                end
+
+              val rawMatches = NlpTrie.AhoCorasick.searchAll (ac, s)
+              val validMatches =
+                List.filter (fn m =>
+                  let val at = Vector.sub (toks, #patternId m)
+                  in not (#singleWord at) orelse checkSingleWord (#startByte m, #endByte m) end)
+                  rawMatches
+              val sortedMatches =
+                ListSort.sort (fn (a, b) =>
+                  case Int.compare (#startByte a, #startByte b) of
+                    EQUAL =>
+                      (case Int.compare (#endByte b, #endByte a) of
+                         EQUAL => Int.compare (#patternId a, #patternId b)
+                       | ord => ord)
+                  | ord => ord) validMatches
+
+              fun expandLeft (fromPos, p) =
+                if p <= fromPos then fromPos
+                else
+                  case scalarBefore (s, p) of
+                    SOME cp =>
+                      if CodePoint.isWhiteSpace cp then
+                        let
+                          fun findLead j =
+                            if j <= fromPos then fromPos
+                            else
+                              let val b = Char.ord (String.sub (s, j))
+                              in if b >= 0x80 andalso b < 0xC0 then findLead (j - 1) else j end
+                        in
+                          expandLeft (fromPos, findLead (p - 1))
+                        end
+                      else p
+                  | NONE => p
+
+              fun expandRight p =
+                if p >= n then n
+                else
+                  let val (cp, w) = Utf8.next (s, p)
+                  in if CodePoint.isWhiteSpace cp then expandRight (p + w) else p end
+
+              fun walk ([], pos, acc) =
+                    if pos < n then
+                      List.rev (TextPart {text = String.substring (s, pos, n - pos), base = base + pos} :: acc)
+                    else List.rev acc
+                | walk (m :: rest, pos, acc) =
+                    let
+                      val ms = #startByte m
+                      val me = #endByte m
+                    in
+                      if ms < pos then walk (rest, pos, acc)
+                      else
+                        let
+                          val at = Vector.sub (toks, #patternId m)
+                          val spStart = if #lstrip at then expandLeft (pos, ms) else ms
+                          val spEnd = if #rstrip at then expandRight me else me
+                          val acc1 =
+                            if spStart > pos then
+                              TextPart {text = String.substring (s, pos, spStart - pos), base = base + pos} :: acc
+                            else acc
+                          val acc2 =
+                            AddedPart {at = at, span = {startByte = base + spStart, endByte = base + spEnd}} :: acc1
+                        in
+                          walk (rest, spEnd, acc2)
+                        end
+                    end
+            in
+              walk (sortedMatches, 0, [])
+            end
     end
 
   fun encodeSingleRaw (tok : t) (seqIdx : int) (s : string) : tok_item list =
     let
-      val () = NlpLimits.checkCap ("inputBytes", #maxInputBytes (#limits tok), String.size s)
-      val rawSegs = splitOnAddedTokens (#rawAddedTokens tok, s, 0)
+      val lim = #limits tok
+      val maxNormBytes = Int.max (#maxInputBytes lim, #maxDecompressedBytes lim)
+      val () = NlpLimits.checkCap ("inputBytes", #maxInputBytes lim, String.size s)
+      val rawSegs = splitOnAddedTokens (#rawAddedMatcher tok, s, 0)
       val wordCounter = ref 0
 
       fun processNormalizedPart (ns : norm_str) : tok_item list =
         let
-          val normAts = #normAddedTokens tok
-          val subParts = splitOnAddedTokens (normAts, #text ns, 0)
+          val subParts = splitOnAddedTokens (#normAddedMatcher tok, #text ns, 0)
         in
           List.concat (List.map (fn sp =>
             case sp of
@@ -1763,7 +1810,14 @@ struct
                         val os = Vector.tabulate (len, fn i => Vector.sub (#origStart ns, base + i))
                         val oe = Vector.tabulate (len, fn i => Vector.sub (#origEnd ns, base + i))
                       in
-                        {text = text, origStart = os, origEnd = oe, origBase = #origBase ns, origLen = len}
+                        {
+                          text = text,
+                          origStart = os,
+                          origEnd = oe,
+                          origBase = #origBase ns,
+                          origLen = len,
+                          maxBytes = #maxBytes ns
+                        }
                       end
                   val pieces = runPreTokenizer (#cPreTokenizer tok, subNs)
                 in
@@ -1779,7 +1833,7 @@ struct
 
       fun processRawPart (TextPart {text, base}) =
             let
-              val ns0 = initNormStr (text, base)
+              val ns0 = initNormStr (text, base, maxNormBytes)
               val ns1 =
                 case #cNormalizer tok of
                   NONE => ns0
@@ -1935,8 +1989,8 @@ struct
                     else step (rest, cur)
                 | step (p :: rest, cur) =
                     let
-                      val aPart = List.filter (fn it => #seqId it = SOME 0 andalso not (#special it)) cur
-                      val bPart = List.filter (fn it => #seqId it = SOME 1 andalso not (#special it)) cur
+                      val aPart = List.filter (fn it => #seqId it = SOME 0) cur
+                      val bPart = List.filter (fn it => #seqId it = SOME 1) cur
                       val nextCur =
                         case curBOpt of
                           NONE => runOne p aPart NONE
@@ -1979,8 +2033,8 @@ struct
           if total <= maxLength then (items, [])
           else
             let
-              val seqACount = List.length (List.filter (fn it => #seqId it = SOME 0 andalso not (#special it)) items)
-              val seqBCount = List.length (List.filter (fn it => #seqId it = SOME 1 andalso not (#special it)) items)
+              val seqACount = List.length (List.filter (fn it => #seqId it = SOME 0) items)
+              val seqBCount = List.length (List.filter (fn it => #seqId it = SOME 1) items)
               val numSpecial = total - seqACount - seqBCount
               val () =
                 if maxLength < numSpecial then
@@ -1990,7 +2044,6 @@ struct
                     ^ ") smaller than special token count (" ^ Int.toString numSpecial ^ ")"
                   )
                 else ()
-              val maxContent = maxLength - numSpecial
               val excess = total - maxLength
 
               fun computeKeep (a, b, rem) =
@@ -2014,14 +2067,14 @@ struct
 
               fun takeKeep ([], _, _, acc) = List.rev acc
                 | takeKeep (it :: rest, aLeft, bLeft, acc) =
-                    if #special it then takeKeep (rest, aLeft, bLeft, it :: acc)
-                    else if #seqId it = SOME 0 then
-                      if aLeft > 0 then takeKeep (rest, aLeft - 1, bLeft, it :: acc)
-                      else takeKeep (rest, 0, bLeft, acc)
-                    else if #seqId it = SOME 1 then
-                      if bLeft > 0 then takeKeep (rest, aLeft, bLeft - 1, it :: acc)
-                      else takeKeep (rest, aLeft, 0, acc)
-                    else takeKeep (rest, aLeft, bLeft, it :: acc)
+                    case #seqId it of
+                      SOME 0 =>
+                        if aLeft > 0 then takeKeep (rest, aLeft - 1, bLeft, it :: acc)
+                        else takeKeep (rest, 0, bLeft, acc)
+                    | SOME 1 =>
+                        if bLeft > 0 then takeKeep (rest, aLeft, bLeft - 1, it :: acc)
+                        else takeKeep (rest, aLeft, 0, acc)
+                    | _ => takeKeep (rest, aLeft, bLeft, it :: acc)
 
               val mainItems = takeKeep (items, keepA, keepB, [])
 
@@ -2029,8 +2082,8 @@ struct
                 if stride <= 0 then []
                 else
                   let
-                    val allA = List.filter (fn it => #seqId it = SOME 0 andalso not (#special it)) items
-                    val allB = List.filter (fn it => #seqId it = SOME 1 andalso not (#special it)) items
+                    val allA = List.filter (fn it => #seqId it = SOME 0) items
+                    val allB = List.filter (fn it => #seqId it = SOME 1) items
                     val aTruncated = keepA < seqACount
                     val bTruncated = keepB < seqBCount
 
@@ -2038,13 +2091,12 @@ struct
                       let
                         fun walk ([], _, acc) = List.rev acc
                           | walk (it :: rest, inserted, acc) =
-                              if #special it then walk (rest, inserted, it :: acc)
-                              else if #seqId it = SOME seqTag then
+                              if #seqId it = SOME seqTag then
                                 if inserted then walk (rest, true, acc)
                                 else walk (rest, true, List.revAppend (sliceItems, acc))
                               else walk (rest, inserted, it :: acc)
                       in
-                        walk (items, false, [])
+                        walk (mainItems, false, [])
                       end
 
                     fun makeWindows (seqVec : tok_item vector, winLen : int, seqTag : int) =
@@ -2150,20 +2202,28 @@ struct
         end
     end
 
-  fun computePadLength (curLen : int) (pad : padding_options) : int =
+  fun computePadLength (maxTokens : int) (curLen : int) (pad : padding_options) : int =
     let
       val len1 =
         case #length pad of
           SOME L => Int.max (curLen, L)
         | NONE => curLen
-      val len2 =
+      val () = NlpLimits.checkCap ("tokens", maxTokens, len1)
+      val len2Inf =
         case #padToMultipleOf pad of
           SOME m =>
-            if m > 0 andalso len1 mod m <> 0 then ((len1 div m) + 1) * m
-            else len1
-        | NONE => len1
+            if m > 0 andalso len1 mod m <> 0 then
+              IntInf.* (IntInf.+ (IntInf.div (IntInf.fromInt len1, IntInf.fromInt m), IntInf.fromInt 1), IntInf.fromInt m)
+            else IntInf.fromInt len1
+        | NONE => IntInf.fromInt len1
     in
-      len2
+      if IntInf.> (len2Inf, IntInf.fromInt maxTokens) then
+        NlpError.fail (
+          NlpError.LimitExceeded,
+          "tokens limit exceeded: " ^ IntInf.toString len2Inf ^ " (cap " ^ Int.toString maxTokens ^ ")"
+        )
+      else
+        IntInf.toInt len2Inf
     end
 
   fun encodeCommon (tok : t, opts : encode_options) (s1 : string, s2Opt : string option) (applyPadNow : bool) : encoding =
@@ -2191,7 +2251,7 @@ struct
         | SOME pad =>
             let
               val Encoding r = rawEnc
-              val targetLen = computePadLength (Vector.length (#ids r)) pad
+              val targetLen = computePadLength (#maxTokens (#limits tok)) (Vector.length (#ids r)) pad
             in
               padSingleToTarget tok pad targetLen rawEnc
             end
@@ -2214,7 +2274,7 @@ struct
           let
             val maxLen =
               List.foldl (fn (Encoding r, acc) => Int.max (acc, Vector.length (#ids r))) 0 encs
-            val targetLen = computePadLength maxLen pad
+            val targetLen = computePadLength (#maxTokens (#limits tok)) maxLen pad
           in
             List.map (padSingleToTarget tok pad targetLen) encs
           end
@@ -2392,31 +2452,48 @@ struct
 
   fun decode (tok : t, {skipSpecialTokens}) (idsList : int list) : string =
     let
+      val lim = #limits tok
+      val maxToks = #maxTokens lim
+      val maxOut = Int.max (#maxInputBytes lim, #maxDecompressedBytes lim)
       fun isSpecialId id =
         case IntTable.find (#addedById tok, id) of
           SOME at => #special at
         | NONE => false
-      fun resolve [] acc = List.rev acc
-        | resolve (id :: rest) acc =
-            if skipSpecialTokens andalso isSpecialId id then
-              resolve rest acc
-            else
-              case idToToken (tok, id) of
-                SOME s => resolve rest (s :: acc)
-              | NONE => NlpError.fail (NlpError.Vocab, "unknown token id " ^ Int.toString id)
-      val strs = resolve idsList []
+      fun resolve ([], _, _, acc) = List.rev acc
+        | resolve (id :: rest, cnt, outBytes, acc) =
+            let
+              val cnt' = cnt + 1
+              val () = NlpLimits.checkCap ("tokens", maxToks, cnt')
+            in
+              if skipSpecialTokens andalso isSpecialId id then
+                resolve (rest, cnt', outBytes, acc)
+              else
+                case idToToken (tok, id) of
+                  SOME s =>
+                    let
+                      val outBytes' = outBytes + String.size s
+                      val () = NlpLimits.checkCap ("decompressedBytes", maxOut, outBytes')
+                    in
+                      resolve (rest, cnt', outBytes', s :: acc)
+                    end
+                | NONE => NlpError.fail (NlpError.Vocab, "unknown token id " ^ Int.toString id)
+            end
+      val strs = resolve (idsList, 0, 0, [])
+      val out =
+        case #cDecoder tok of
+          SOME cd => String.concat (runDecoderChain cd strs)
+        | NONE =>
+            (case #cModel tok of
+               CModelWordPiece m =>
+                 let
+                   val pfx = #continuingSubwordPrefix (BpeTokenizer.wordPieceConfig m)
+                 in
+                   String.concat (runDecoderChain (CDecWordPiece {prefix = pfx, cleanup = true}) strs)
+                 end
+             | _ => String.concatWith " " strs)
+      val () = NlpLimits.checkCap ("decompressedBytes", maxOut, String.size out)
     in
-      case #cDecoder tok of
-        SOME cd => String.concat (runDecoderChain cd strs)
-      | NONE =>
-          (case #cModel tok of
-             CModelWordPiece m =>
-               let
-                 val pfx = #continuingSubwordPrefix (BpeTokenizer.wordPieceConfig m)
-               in
-                 String.concat (runDecoderChain (CDecWordPiece {prefix = pfx, cleanup = true}) strs)
-               end
-           | _ => String.concatWith " " strs)
+      out
     end
 
   fun decodeBatch (tok, opts) batch = List.map (decode (tok, opts)) batch
@@ -2716,7 +2793,9 @@ struct
     case v of
       Json.Array [a, b] =>
         (case (Json.toStringVal a, Json.toInt b) of
-           (SOME s, SOME i) => (s, i)
+           (SOME s, SOME i) =>
+             if i < 0 then jsonErr ("negative token id in [string, int] pair for '" ^ s ^ "'")
+             else (s, i)
          | _ => jsonErr "expected [string, int] pair")
     | _ => jsonErr "expected [string, int] array"
 
@@ -2764,13 +2843,20 @@ struct
                         val idsArr =
                           case Json.getField ("ids", sv) of
                             SOME (Json.Array xs) =>
-                              List.map (fn x => Option.getOpt (Json.toInt x, 0)) xs
+                              List.map (fn x =>
+                                case Json.toInt x of
+                                  SOME i => if i < 0 then jsonErr "negative id in special_tokens" else i
+                                | NONE => jsonErr "expected int id in special_tokens") xs
                           | _ => jsonErr "special_tokens entry missing ids"
                         val toksArr =
                           case Json.getField ("tokens", sv) of
                             SOME (Json.Array xs) =>
                               List.map (fn x => case Json.toStringVal x of SOME s => s | NONE => jsonErr "expected string token") xs
                           | _ => jsonErr "special_tokens entry missing tokens"
+                        val () =
+                          if List.length idsArr <> List.length toksArr then
+                            jsonErr ("special_tokens entry '" ^ idStr ^ "' ids/tokens length mismatch")
+                          else ()
                       in
                         {id = idStr, ids = idsArr, tokens = toksArr}
                       end) stObj
@@ -2999,7 +3085,14 @@ struct
                       fun findSp i =
                         if i >= n then jsonErr ("malformed BPE merge string: '" ^ s ^ "'")
                         else if String.sub (s, i) = #" " then
-                          (String.substring (s, 0, i), String.substring (s, i + 1, n - i - 1))
+                          let
+                            val a = String.substring (s, 0, i)
+                            val b = String.substring (s, i + 1, n - i - 1)
+                          in
+                            if a = "" orelse b = "" then
+                              jsonErr ("malformed BPE merge string: '" ^ s ^ "'")
+                            else (a, b)
+                          end
                         else findSp (i + 1)
                     in
                       findSp 0
@@ -3221,10 +3314,13 @@ struct
           }
         end
 
-  fun fromJsonString (limits : NlpLimits.t) (jsonStr : string) : t =
+  fun fromJsonString (limits : NlpLimits.t) (jsonStr0 : string) : t =
     let
       val () = NlpLimits.validate limits
-      val () = NlpLimits.checkCap ("inputBytes", #maxInputBytes limits, String.size jsonStr)
+      val () = NlpLimits.checkCap ("inputBytes", #maxInputBytes limits, String.size jsonStr0)
+      val jsonStr =
+        if String.isPrefix "\239\187\191" jsonStr0 then String.extract (jsonStr0, 3, NONE)
+        else jsonStr0
       val root =
         Json.parse jsonStr
           handle JsonPos.JsonError {message, ...} =>

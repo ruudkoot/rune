@@ -311,8 +311,12 @@ struct
               end;
             if !tot = 0 then Vector.fromList [0.25, 0.25, 0.25, 0.25]
             else
-              let val ft = Real.fromInt (!tot)
-              in Vector.tabulate (4, fn i => Real.max (1.0e~6, Real.fromInt (Array.sub (cnts, i)) / ft))
+              let
+                val ft = Real.fromInt (!tot)
+                val raw = Vector.tabulate (4, fn i => Real.max (1.0e~6, Real.fromInt (Array.sub (cnts, i)) / ft))
+                val fSum = Vector.foldl op+ 0.0 raw
+              in
+                Vector.map (fn x => x / fSum) raw
               end
           end
         else Vector.fromList [0.25, 0.25, 0.25, 0.25]
@@ -559,6 +563,7 @@ struct
                 let
                   val cntMat = Array2.array (4, 4, 0)
                   val valid = ref 0
+                  val diff = ref 0
                   val c = ref 0
                 in
                   while !c < nCols do
@@ -568,11 +573,12 @@ struct
                     in
                       if a >= 0 andalso b >= 0 then
                         (Array2.update (cntMat, a, b, Array2.sub (cntMat, a, b) + 1);
-                         valid := !valid + 1)
+                         valid := !valid + 1;
+                         if a <> b then diff := !diff + 1 else ())
                       else ();
                       c := !c + 1
                     end;
-                  if !valid = 0 then 0.0
+                  if !valid = 0 orelse !diff = 0 then 0.0
                   else
                     let
                       val fnV = Real.fromInt (!valid)
@@ -963,8 +969,10 @@ struct
                 val ci = !bestI
                 val cj = !bestJ
                 val dij = Array2.sub (d, ci, cj)
-                val li = Real.max (0.0, 0.5 * dij + (Array.sub (rowSums, ci) - Array.sub (rowSums, cj)) / (2.0 * rReal))
-                val lj = Real.max (0.0, dij - li)
+                val rawLi = 0.5 * dij + (Array.sub (rowSums, ci) - Array.sub (rowSums, cj)) / (2.0 * rReal)
+                val rawLj = dij - rawLi
+                val li = Real.max (0.0, rawLi)
+                val lj = Real.max (0.0, rawLj)
                 val u = !nextC
                 val childI = setLen (Array.sub (nodes, ci), SOME li)
                 val childJ = setLen (Array.sub (nodes, cj), SOME lj)
@@ -1007,8 +1015,8 @@ struct
                          if not isBioNj then
                            Real.max (0.0, 0.5 * (Array2.sub (d, ci, !k) + Array2.sub (d, cj, !k) - dij))
                          else
-                           Real.max (0.0, lam * (Array2.sub (d, ci, !k) - li) +
-                                          (1.0 - lam) * (Array2.sub (d, cj, !k) - lj))
+                           Real.max (0.0, lam * (Array2.sub (d, ci, !k) - rawLi) +
+                                          (1.0 - lam) * (Array2.sub (d, cj, !k) - rawLj))
                        val vk =
                          Real.max (0.0, lam * Array2.sub (v, ci, !k) +
                                         (1.0 - lam) * Array2.sub (v, cj, !k) -
@@ -1357,10 +1365,13 @@ struct
           else ()
         end
       val () = List.app addChar baseChars
-      val () = Vector.app (fn pat =>
-        let val i = ref 0 val len = String.size pat
-        in while !i < len do (addChar (String.sub (pat, !i)); i := !i + 1)
-        end) (#patterns cm)
+      val () =
+        if alpha = BioSeq.Custom then
+          Vector.app (fn pat =>
+            let val i = ref 0 val len = String.size pat
+            in while !i < len do (addChar (String.sub (pat, !i)); i := !i + 1)
+            end) (#patterns cm)
+        else ()
       val states = Vector.fromList (List.rev (!charSet))
       val kStates = Vector.length states
       val charToState = Array.array (128, ~1)
@@ -1406,7 +1417,8 @@ struct
                (case DynArray.sub (postNodes, !u) of
                   SLeaf rIdx =>
                     let
-                      val ch = String.sub (pat, rIdx)
+                      val chRaw = String.sub (pat, rIdx)
+                      val ch = if alpha = BioSeq.Custom then chRaw else Ascii.toUpperChar chRaw
                       val ord = Char.ord ch
                       val st = if ord >= 0 andalso ord < 128 then Array.sub (charToState, ord) else ~1
                       val masks4 =
@@ -1419,6 +1431,14 @@ struct
                             if st >= 0 then !s = st
                             else if (alpha = BioSeq.Dna orelse alpha = BioSeq.Rna) andalso !s < 4 then
                               Word32.andb (masks4, Word32.<< (0w1, Word.fromInt (!s))) <> 0w0
+                            else if alpha = BioSeq.Protein then
+                              (case ch of
+                                 #"B" => !s = 2 orelse !s = 3    (* N or D *)
+                               | #"Z" => !s = 5 orelse !s = 6    (* Q or E *)
+                               | #"J" => !s = 9 orelse !s = 10   (* I or L *)
+                               | #"U" => !s = 4                  (* Sec -> C *)
+                               | #"O" => !s = 11                 (* Pyl -> K *)
+                               | _ => true)
                             else true
                         in
                           Array2.update (dp, !u, !s, if allowed then 0 else infCost);
@@ -1599,7 +1619,10 @@ struct
               (topId, Option.getOpt (branchLength, 0.05))
             end
 
-      val BioPhylo.Node {children = rootKids, ...} = #root t
+      fun unwrapRoot (nd as BioPhylo.Node {children = [only], ...}) = unwrapRoot only
+        | unwrapRoot nd = nd
+
+      val BioPhylo.Node {children = rootKids, ...} = unwrapRoot (#root t)
       val () =
         case rootKids of
           [c1, c2] =>
@@ -1689,8 +1712,7 @@ struct
         end
       else
         let
-          val bestTreeRef : BioPhylo.tree option ref = ref NONE
-          val bestScoreRef : int ref = ref 1000000000
+          val bestResRef : (BioPhylo.tree * int) option ref = ref NONE
           val genRef = ref (Random.fromSeed seed)
 
           fun scoreUtree (ut : utree) : int =
@@ -1821,7 +1843,12 @@ struct
                             (case DynArray.sub (pArr, !u) of
                                PLeaf rIdx =>
                                  let val ch = String.sub (pat, rIdx)
-                                 in Array.update (sets, !u, if ch = #"-" orelse ch = #"." then [] else [ch])
+                                 in
+                                   Array.update (sets, !u,
+                                     if ch = #"-" orelse ch = #"." orelse ch = #"?" orelse
+                                        (alpha = BioSeq.Protein andalso Ascii.toUpperChar ch = #"X")
+                                     then []
+                                     else [ch])
                                  end
                              | PInternal cs =>
                                  let
@@ -1861,7 +1888,7 @@ struct
                   val newInt = !curNodes
                   val nE = !curEdges
                   val bestEdge = ref 0
-                  val bestSc = ref 1000000000
+                  val bestScOpt : int option ref = ref NONE
                   val e = ref 0
                 in
                   activeTax := newTax :: (!activeTax);
@@ -1880,9 +1907,14 @@ struct
                       replaceAdjNeighbor (adj, v, u, newInt, nE);
                       Array.update (adj, newInt, [(u, !e), (v, nE), (newTax, nE + 1)]);
                       Array.update (adj, newTax, [(newInt, nE + 1)]);
-                      let val sc = scorePartial (nE + 2, !activeTax)
+                      let
+                        val sc = scorePartial (nE + 2, !activeTax)
+                        val isBetter =
+                          case !bestScOpt of
+                            NONE => true
+                          | SOME b => sc < b
                       in
-                        if sc < !bestSc then (bestSc := sc; bestEdge := !e) else ()
+                        if isBetter then (bestScOpt := SOME sc; bestEdge := !e) else ()
                       end;
                       (* Restore *)
                       Array.update (edgeV, !e, v);
@@ -1975,14 +2007,19 @@ struct
           val r = ref 0
         in
           while !r < nRestarts do
-            let val (t, sc) = singleRestart ()
+            let
+              val (t, sc) = singleRestart ()
+              val isBetter =
+                case !bestResRef of
+                  NONE => true
+                | SOME (_, b) => sc < b
             in
-              if sc < !bestScoreRef then
-                (bestScoreRef := sc; bestTreeRef := SOME t)
-              else ();
+              if isBetter then bestResRef := SOME (t, sc) else ();
               r := !r + 1
             end;
-          {tree = valOf (!bestTreeRef), score = !bestScoreRef}
+          case !bestResRef of
+            SOME (t, sc) => {tree = t, score = sc}
+          | NONE => failBio (BioError.Format, "PARSIMONY_FAILED", "no parsimony restart completed")
         end
     end
     handle exn => wrapExn exn
@@ -2904,6 +2941,7 @@ struct
               if List.null initList then ()
               else
                 let
+                  val oldLL = logLikelihood {model = !curModel, rates = !curRates} (treeNow, m)
                   val initVec = Vector.fromList initList
                   val stepVec = Vector.map (fn _ => 0.25) initVec
                   val {params, ...} = Optimize.nelderMead {
@@ -2917,9 +2955,11 @@ struct
                     maxIter = 80
                   }
                   val (bestMd, bestRt) = unpackModel params
+                  val newLL = logLikelihood {model = bestMd, rates = bestRt} (treeNow, m)
                 in
-                  curModel := bestMd;
-                  curRates := bestRt
+                  if Real.isFinite newLL andalso newLL > oldLL then
+                    (curModel := bestMd; curRates := bestRt)
+                  else ()
                 end
             end
 
@@ -3253,6 +3293,12 @@ struct
               end)
           val repMsa = BioMsa.fromRows {alphabet = alpha, rows = resampledRows, meta = NONE}
           val repTree = infer repMsa
+          val repLeaves = ListSort.sort String.compare (BioPhylo.leafNames repTree)
+          val () =
+            if repLeaves <> refLeaves then
+              failBio (BioError.InvalidArgument, "TAXA_MISMATCH",
+                       "bootstrap replicate tree leaf set does not match refTree")
+            else ()
           val () = repTreesRev := repTree :: (!repTreesRev)
           (* Deduplicate splits per replicate (e.g. across degree-2 root) *)
           val repSet =

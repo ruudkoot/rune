@@ -228,14 +228,24 @@ struct
       val _ = if ec2 <= 0.0 then invalidArg (ctx, "invalid ellipsoid eccentricity") else ()
       val ec = Math.sqrt ec2
       val b = a * ec
-      val p2 = x * x + y * y
-      val elon = if p2 > 0.0 then Math.atan2 (y, x) else 0.0
+      val p = hypot2 (x, y)
+      val elon = if p > 0.0 then Math.atan2 (y, x) else 0.0
       val absz = Real.abs z
-      val aeps2 = a * a * 1.0e~32
+      val rMax = Real.max (p, absz)
       val (phiAbs, height) =
-        if p2 > aeps2 then
+        if p <= a * 1.0e~16 then
+          (halfPi, absz - b)
+        else if rMax > a * 1.0e15 then
           let
-            val p = Math.sqrt p2
+            val r = hypot2 (p, absz)
+            val phi0 = Math.atan2 (absz, p)
+            val s = Math.sin phi0
+            val h0 = r - a * Math.sqrt (1.0 - e2 * s * s)
+          in
+            (phi0, h0)
+          end
+        else
+          let
             val s0 = absz / a
             val pn = p / a
             val zc = ec * s0
@@ -259,8 +269,6 @@ struct
           in
             (phi0, h0)
           end
-        else
-          (halfPi, absz - b)
       val phi = if z < 0.0 then ~phiAbs else phiAbs
     in
       {
@@ -1826,8 +1834,14 @@ struct
             Math.pow (10.0, (0.7859 + 0.03477 * t) / (1.0 + 0.00412 * t)) *
             (1.0 + p * (4.5e~6 + 6.0e~10 * t * t))
           val pw =
-            if p > 0.0 then r * ps / (1.0 - (1.0 - r) * ps / p)
-            else 0.0
+            if p <= 0.0 orelse Real.== (r, 0.0) then 0.0
+            else
+              let
+                val denom = 1.0 - (1.0 - r) * ps / p
+              in
+                if denom <= 0.0 then p
+                else Real.min (p, r * ps / denom)
+              end
           val g =
             if optic then
               let

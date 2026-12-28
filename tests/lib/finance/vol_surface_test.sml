@@ -680,6 +680,35 @@ struct
         VolSurface.impliedVolBlackAtDate s0 {expiryDate = asOfDate, forward = 100.0, strike = 100.0})
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. SABR zOverX continuity across z = 1e-5 crossover without cancellation jump *)
+      val sabrP = {alpha = 0.20, beta = 1.0, rho = ~0.70, nu = 0.50}
+      val vBelow = VolSurface.sabrImpliedVolBlack sabrP {forward = 100.0, strike = 99.99961, expiry = 1.0}
+      val vMid = VolSurface.sabrImpliedVolBlack sabrP {forward = 100.0, strike = 99.99960, expiry = 1.0}
+      val vAbove = VolSurface.sabrImpliedVolBlack sabrP {forward = 100.0, strike = 99.99959, expiry = 1.0}
+      val vAtm = VolSurface.sabrImpliedVolBlack sabrP {forward = 100.0, strike = 100.0, expiry = 1.0}
+
+      (* 2. Extreme blackToNormalVol round-trip (large sigma * sqrt(T)) *)
+      val fbHigh = VolSurface.flatBlack {id = "HIGH-B", asOf = asOfDate, dayCount = dc, vol = 1.5}
+      val vnHigh = VolSurface.impliedVolNormal fbHigh {expiry = 10.0, forward = 100.0, strike = 50.0}
+      val fnHigh = VolSurface.flatNormal {id = "HIGH-N", asOf = asOfDate, dayCount = dc, normalVol = vnHigh}
+      val vbHighRt = VolSurface.impliedVolBlack fnHigh {expiry = 10.0, forward = 100.0, strike = 50.0}
+
+      (* 3. Tiny normalToBlackVol (< 1e-8) not clamped at 1e-8 *)
+      val fnTiny = VolSurface.flatNormal {id = "TINY-N", asOf = asOfDate, dayCount = dc, normalVol = 1.0e~10}
+      val vbTiny = VolSurface.impliedVolBlack fnTiny {expiry = 1.0, forward = 100.0, strike = 100.0}
+    in
+      check ("SABR zOverX crossover at z=1e-5 is smooth and accurate",
+        vBelow < vMid andalso vMid < vAbove
+        andalso Real.abs (vBelow - 2.0 * vMid + vAbove) < 1.0e~13
+        andalso approx (1.0e~6, vBelow, vAtm));
+      check ("blackToNormalVol converges accurately for extreme variance (sigma=1.5, T=10)",
+        approx (1.0e~5, vbHighRt, 1.5));
+      check ("normalToBlackVol handles implied Black vol below 1e-8 without clamping",
+        approx (1.0e~16, vbTiny, 1.0e~12))
+    end
+
   val tests =
     Test.describe "finance/vol_surface" [
       Test.it "flat-and-conversions" testFlatAndConversions,
@@ -689,7 +718,8 @@ struct
       Test.it "fx-delta-smile" testFxDeltaSmile,
       Test.it "dupire-local-vol" testDupireLocalVol,
       Test.it "arbitrage-diagnostics" testArbitrageDiagnostics,
-      Test.it "parallel-shift-and-validation" testParallelShiftAndValidation
+      Test.it "parallel-shift-and-validation" testParallelShiftAndValidation,
+      Test.it "audit-regressions" testAuditRegressions
     ]
 end
 
