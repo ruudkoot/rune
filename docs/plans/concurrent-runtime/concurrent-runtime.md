@@ -102,6 +102,10 @@ brief did not ask.
 - **M19 waits for a machine to test on, as M20 does.** It groups the workers by the machine's levels, which nothing here
   can show to help. Until then the scheduler is M15's, which treats all workers alike.
 
+**What the owner left out while M15 was being built,** on 28 December:
+- **No spare worker takes the core of one that waits in C** (D14, M15). The watchdog stays: the others take the stuck
+  worker's completions and its fibers. A foreign call that waits is to be declared `blocking`, and then holds no worker.
+
 **The order:** tools to measure and test, and a runtime with no process-wide state (tracks T, R); fibers and
 asynchronous I/O on one worker, which is concurrency without parallelism and useful by itself (F, I; gate G1); workers
 behind a global stop (P; gate G2); concurrent marking (G); the demonstration libraries and programs (L). What needs a
@@ -120,8 +124,9 @@ master's native code that M23 mends land with this roadmap and not before it (*A
 budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*), which a roadmap after this one is to
 balance again. The owner answered G1's questions as well: the build with fibers is the default build (D2), and fibers
 that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asked
-nothing more, and was passed on 27 December when M23 landed with its figures within the standing gate. What landed, and where it
-differs from what is planned here, stands at the end of a milestone's section, under **Done**.
+nothing more, and was passed on 27 December when M23 landed with its figures within the standing gate. On 28 December
+the owner left the spare worker of D14 out of M15. What landed, and where it differs from what is planned here, stands
+at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -292,6 +297,9 @@ by readiness, which departs from D26: "yes, keep it that way for windows".
 
 On 2026-12-26, while M11 and M12 were being built, the owner asked: "have a command line option in the vm to select
 io_uring or epoll (default to io_uring if available)". D25 and M11 have it.
+
+On 2026-12-28, while M15 was being built, the owner was asked whether D14's spare worker may be left out, and answered:
+"yes, leave the spare worker out of M15. document in the roadmap". D14 and M15 have it.
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -8685,7 +8693,8 @@ idle:   say so in its group's idle set, look once more, then sleep in its own ri
   while its owner is stuck `[counted]` (E4), so Go's handing of a worker to a spare thread has no form here. A foreign
   call declared blocking runs on a pool thread; one that is not runs on the worker (D15). A worker stuck past a
   threshold is signalled by a watchdog, its handler enters the ring once, and idle workers take its completions and its
-  queues while a spare worker keeps the core busy; on Windows another thread simply asks the stuck worker's port.
+  queues; on Windows another thread simply asks the stuck worker's port. Its core stays idle for as long as it waits: no
+  spare worker takes it (D14, as the owner changed it on 2026-12-28).
 
 ### Asynchronous I/O
 
@@ -8825,7 +8834,7 @@ How to read the table below:
 | D11 | How a fiber ends; cancellation | No kill; a pending interrupt and a mask per fiber, at suspension points; the user's interrupt keeps delivery at polls | read; counted (E6's census of HOL4); the pending interrupt and its mask per fiber not built | G0 for HOL4's scope | B |
 | D12 | An uncaught exception; `exit` | The program ends with message and trace; exit actions run once | read (precedents split) | G0 | A, (i) |
 | D13 | A table of all fibers | None: a fiber nothing can wake is collected | read; the prototype has the table | | B |
-| D14 | What blocks | The ring never moves and what may block moves: a pool thread for blocking calls, an "in C" state, a watchdog for a worker stuck in C; no worker is handed on | counted (E4, E9) | | A, C by case |
+| D14 | What blocks | The ring never moves and what may block moves: a pool thread for blocking calls, an "in C" state, a watchdog for a worker stuck in C; no worker is handed on | counted (E4, E9) | | A, C by case; no spare worker (2026-12-28) |
 | D15 | Foreign calls and callbacks | A callback pins its fiber to its thread; a foreign call runs inline unless declared blocking; a fiber may be bound to one OS thread | timed (E4: the pool's round trip, in the guest and on the host); precedents split; the bound fiber not built | G0 for the default class | B, C, F |
 | | **The JIT** | | | | |
 | D56 | Placing and patching code | A region mapped twice; published code never patched | counted and timed (E12) | | C, F |
@@ -9995,6 +10004,20 @@ stuck worker among several).
 
 **Decided (owner, 2026-12-25).** As recommended: A for a primitive that blocks, the declared class for a foreign call
 (D15), C for a long primitive, with the watchdog; no worker is handed on.
+
+**Changed (owner, 2026-12-28): no spare worker.** The recommendation above has "a spare worker uses the core where the
+stuck thread is not computing". It is left out of M15; the rest of the watchdog is built as decided: a worker stuck past
+the threshold is signalled, its completions are posted, and the other workers take them and its queues.
+- *What is lost.* The core of a stuck worker is idle while its call waits, one core for each worker that is stuck. The
+  fibers that were that worker's go on at the others, all on fewer cores. With one worker there are no others, and an
+  undeclared call holds every fiber, as D15 has it. It concerns only what holds a worker and does not compute: a foreign
+  call that waits and was not declared `blocking` (D15), a page fault, a call on a slow file system that is made in
+  line. A foreign call that is declared runs on the pool and holds no worker.
+- *Why.* Each spare is a further VM with a ring and a piece of the nursery of its own, and how many workers may be awake
+  becomes a bound that the idle protocol has to keep, which is the part of the scheduler that the models check (D18,
+  D64). That is much for a rare case with a remedy at hand `[judgement]`; what a spare would gain was not measured.
+- *What would bring it back.* Programs in which cores stand idle behind calls that cannot be declared. M15's watchdog is
+  to be built so that a spare worker can be added to it.
 
 #### D15. Foreign calls and callbacks
 
@@ -16307,11 +16330,11 @@ processes wait as their fiber alone.
     with fewer workers than hardware threads, distinct cores are the operating system's doing while workers are
     unbound; one per core is a setting, and so is binding (D22). `Fiber.workers` answers the count.
   - **The monitor thread's second duty, the watchdog** (D14): a worker stuck in C past a threshold, two quanta
-    `[estimate]`, is signalled; its handler enters its ring once so that the completions are posted, idle workers take
-    them, and a spare worker keeps the core busy. On Windows another thread asks the stuck worker's port. Which signal
-    it is, and what it means for a program that uses `Posix.Signal`, is decided and tested here. The candidate is
-    `SIGURG`, which Go uses for its preemption because nothing else does `[read]`
-    (*Schedulers, fibers and asynchronous I/O*).
+    `[estimate]`, is signalled; its handler enters its ring once so that the completions are posted, and idle workers
+    take them. On Windows another thread asks the stuck worker's port. No spare worker keeps the core busy meanwhile:
+    the owner left it out on 2026-12-28 (D14). Which signal it is, and what it means for a program that uses
+    `Posix.Signal`, is decided and tested here. The candidate is `SIGURG`, which Go uses for its preemption because
+    nothing else does `[read]` (*Schedulers, fibers and asynchronous I/O*).
   - **A fiber bound to one OS thread** (D15), the main thread or a pool thread of its own, for foreign state that
     belongs to the thread that made it.
   - **Workers on x86-64 Linux and Windows** (D4). On aarch64 the count stays 1 until the barriers the models name
@@ -16320,8 +16343,9 @@ processes wait as their fiber alone.
   and parking, on which this machine has no finding: a wake of a sleeping thread takes 17.4 microseconds in the
   waker's call and 25.1 until the sleeper runs in the guest, where the host takes 2.0 and 8.3
   `[timed, QUIET; medians]` (E3, `results/E3/micro/futexlat-linux.txt`, `futexlat-windows.txt`): GH; an idle worker
-  running a busy one's expired timers; a worker handed on to a spare thread, which a ring per worker forbids; the
-  quota read again while running.
+  running a busy one's expired timers; a worker handed on to a spare thread, which a ring per worker forbids; a spare
+  worker for the core that a stuck one leaves idle (D14, as the owner changed it on 2026-12-28); the quota read again
+  while running.
 * **Starts from:** `results/E3/src/`: `sched.c` (1,156 lines), `deque.h` (174), `plat.h`, with `bench.c` and
   `dqtest.c`. It schedules C tasks with no stack switch and no collector: a floor, not a peer. On its final source it
   is clean under ThreadSanitizer in 113 runs, loses and duplicates nothing in 5 million elements under 3 to 15
