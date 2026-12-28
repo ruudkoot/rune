@@ -4,7 +4,8 @@
    some are interrupted as they wait, and leave the line. Then two that meet
    before each time that they take it, so that one often comes as the other takes
    it or gives it back. No count is lost, and nobody is left waiting for a lock
-   that is free. *)
+   that is free. And a fiber that nothing can wake goes with a collection, but
+   the lock that it had stays held: nobody is let in to what it left half done. *)
 exception Blocked and Own
 val lock = ref 0 and cell = ref 0
 val take = _prim "lock_take" : int ref * (exn * exn) -> unit
@@ -45,3 +46,16 @@ val () = Fiber.park over
 val () = if !twice = 2 * meetings then () else print ("LOST of those that meet: " ^ Int.toString (2 * meetings - !twice) ^ "\n")
 val () = print ((if !cell = Atomic.get counted then "every count is there" else "LOST: " ^ Int.toString (!cell) ^ " of " ^ Int.toString (Atomic.get counted))
                 ^ ", and the lock is " ^ (if !lock = 0 then "free" else "WRONG") ^ "\n")
+
+val stat = _prim "fiber_stat" : int -> int
+val collected = 4
+val lost = ref 0 and has = Atomic.new false and heard = Atomic.new false
+fun until f = if f () then () else (Fiber.yield (); until f)
+val was = stat collected
+val () = ignore (Fiber.spawn (fn () => (take (lost, (Blocked, Own)); Atomic.set (has, true); Fiber.park (Fiber.wait () : unit Fiber.wait))))
+val () = until (fn () => Atomic.get has)
+val () = until (fn () => (Runtime.collect (); stat collected > was))
+val waits = Fiber.spawn (fn () => (take (lost, (Blocked, Own)); print "WRONG: the lock was given on\n") handle SML90.Interrupt => Atomic.set (heard, true))
+val () = (Fiber.yield (); Runtime.collect ())
+val () = until (fn () => (Fiber.interrupt waits; Atomic.get heard))
+val () = print ("a lock whose fiber has gone stays held: " ^ Bool.toString (not (try lost)) ^ "\n")

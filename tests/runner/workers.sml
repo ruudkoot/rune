@@ -64,8 +64,9 @@ struct
      live data (msort-list-fibers) at every hundredth *)
   fun suiteWays "heap" = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 2)]
     | suiteWays tier = ways tier
-  (* written.sml and called.sml say themselves what a collection has damaged
-     while a worker was in C: many collections, and few of them checked *)
+  (* written.sml, called.sml, locked.sml and aside.sml say themselves what a
+     collection has damaged while a worker was in C or waited: many collections,
+     and few of them checked *)
   fun keptWays "heap" = [("minor", ["--gc-stress", "5"], 2), ("each", ["--gc-stress", "1"], 1), ("checked", ["--gc-verify", "--gc-stress", "997"], 1),
                          ("full", ["--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 1)]
     | keptWays tier = ways tier
@@ -75,6 +76,8 @@ struct
     | waysOf ("born", "heap") = waysOf ("fifo", "heap")
     | waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     | waysOf ("written", tier) = keptWays tier
+    | waysOf ("locked", tier) = keptWays tier
+    | waysOf ("aside", tier) = keptWays tier
     (* with epoll a socket that a fiber connected is one that does not wait,
        and a call in place waits for it before it is made again *)
     | waysOf ("called", tier) =

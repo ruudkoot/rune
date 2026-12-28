@@ -2461,6 +2461,13 @@ has, by a reader or a writer that uses its own stream, is told so by an
 exception, as is one that would have to wait in a function that foreign code
 called back.
 
+A fiber that nothing can wake any more goes with a collection (*Fibers*), and
+the lock that it had stays held. What the lock guards was left half done, as a
+stream is in the middle of a read; and without the collection the fiber would
+have waited for good, with the lock, so nothing depends on when one comes. Who
+wants the lock waits, and can be interrupted; where nobody else can go on, the
+program says that no fiber can run.
+
 Among several workers the word is changed by one compare-and-swap, which is all
 that a lock costs where nobody waits for it. A line is made, joined and left with the scheduler's
 lock ([What the workers share](#what-the-workers-share)), and while there is one
