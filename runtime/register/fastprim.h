@@ -450,7 +450,9 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
     /* the interrupt's mask (runtime/prims.c, p_rt_interrupt_mask), where no
        interrupt and no limit's exception waits, for either of which the
        primitive raises or keeps the poll's word: one that comes after the
-       test is seen by the next poll, which reads the mask set here */
+       test is seen by the next poll, which reads the mask set here. Nor where
+       the end of the turn was put off until the mask goes, which the primitive
+       asks for then: that is in Fiber.pending too (PENDING_TURN) */
     case PRIM_rt_interrupt_mask:
         if (!val_is(*x, T_CON0) || vm_asked(vm) || fiber_pending(vm->fiber)) return 0;
         r = mk_bool(vm->fiber->interrupt_mask != 0); fiber_masks(vm->fiber, val_imm(*x) != 0); break;

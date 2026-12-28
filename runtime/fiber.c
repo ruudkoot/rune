@@ -97,7 +97,7 @@ FiberCounts fibers_counted(const VM *vm) {
 #else
 #define ADDED(what) all.what += n->what
 #endif
-        ADDED(created); ADDED(ended); ADDED(switches); ADDED(waits); ADDED(preempted); ADDED(put_off); ADDED(live); ADDED(nwaiting); ADDED(nlined);
+        ADDED(created); ADDED(ended); ADDED(switches); ADDED(waits); ADDED(preempted); ADDED(put_off); ADDED(late); ADDED(live); ADDED(nwaiting); ADDED(nlined);
 #undef ADDED
     }
     return all;
@@ -278,6 +278,15 @@ static void polls_again(VM *vm) {
     vm_alloc_limit(vm);
 }
 void fiber_polls(VM *vm) { if (vm_asked(vm) | fiber_pending(vm->fiber)) polls_again(vm); }
+/* the same as the fiber begins a turn: of the one before, put off or not,
+   nothing is left */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static void polls_anew(VM *vm) {
+    if (fiber_pending(vm->fiber) & (PENDING_TURN | PENDING_LATE)) fiber_pends_not(vm->fiber, PENDING_TURN | PENDING_LATE);
+    polls_again(vm);
+}
 static int comes_back(VM *vm);
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
@@ -297,7 +306,7 @@ static void fiber_on(VM *vm, Fiber *f) {
 #endif
     fiber_slice(vm);
     if (!vm->own) vm->shared->sched.polled = 0;
-    if (vm_asked(vm) | fiber_pending(f)) polls_again(vm);
+    if (vm_asked(vm) | fiber_pending(f)) polls_anew(vm);
     FIBER_COUNT(vm, switches, 1);
     EVENT(vm, EV_RUNS, f->serial, 0);
 }
@@ -1965,21 +1974,25 @@ void fiber_alone(VM *vm, int alone) {
 
 /* The end of the running fiber's turn put off, of several workers: where it has
    its mask on, as whoever has a lock of the library's does for the few
-   instructions of that, others that run beside it may wait for it. It ends as
-   the mask goes (fiber_mask_goes), or at the next request, a quantum later,
-   whatever the mask says then */
+   instructions of that, others that run beside it may wait for it. It ends at
+   the first poll once the mask has gone, for which who takes that off asks
+   (fiber_mask_goes), or at the next request, a quantum later, whatever the mask
+   says then */
 static int puts_off(VM *vm) {
-    Worker *own = vm->own;
     Fiber *me = vm->fiber;
-    int before = own && own->put_off == me->serial + 1;
-    if (!worlds(vm) || !me->interrupt_mask) return 0;
-    own->put_off = before ? 0 : me->serial + 1;
-    if (!before) FIBER_COUNT(vm, put_off, 1);
-    return !before;
+    if (!worlds(vm)) return 0;
+    int before = fiber_pending(me) & (PENDING_TURN | PENDING_LATE);
+    if (before) fiber_pends_not(me, before);
+    if (before & PENDING_LATE) FIBER_COUNT(vm, late, 1);
+    if (before || !me->interrupt_mask) return 0;
+    fiber_pends(me, PENDING_TURN);
+    FIBER_COUNT(vm, put_off, 1);
+    return 1;
 }
 void fiber_mask_goes(VM *vm) {
-    if (vm->own->put_off == vm->fiber->serial + 1) vm_ask_turn(vm);
-    vm->own->put_off = 0;
+    fiber_pends_not(vm->fiber, PENDING_TURN);
+    fiber_pends(vm->fiber, PENDING_LATE);
+    vm_ask_turn(vm);
 }
 int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
@@ -2607,6 +2620,7 @@ int fiber_stat(VM *vm) {
     case 11: n = all.waits; break;          /* the times a fiber waited for a suspension */
     case 12: n = vm->shared->nheld; break; /* the objects that operations under way hold where they are */
     case 13: n = all.put_off; break;       /* the ends of a turn that were put off under a mask */
+    case 14: n = all.late; break;          /* and those of them that came as the mask went */
     default: n = 0; break;
     }
     return answer(vm, 1, mk_int((int64_t)n));

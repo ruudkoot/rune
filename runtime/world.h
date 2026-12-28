@@ -113,7 +113,6 @@ typedef struct Worker {
     size_t nidle;
     struct FiberTime *times;
     uint64_t serial, serials_end;   /* the serial it gave last, and the last of those it took */
-    uint64_t put_off;        /* the serial, plus 1, of the fiber whose turn is to end once its mask goes (puts_off); 0: of none */
     /* what --stats says (world_report). Its stops: how many, the time until all the others were outside, in all and at
        most, and the time from then to the end; written by it, in its stop. And the others' that waited for it: how many, and
        how long until it was outside, in all and at most; written by who stops the world, in its stop */

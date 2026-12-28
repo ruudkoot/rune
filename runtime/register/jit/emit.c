@@ -1015,7 +1015,9 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         set_bool(j, d, CC_E);
         break;
     /* the interrupt's mask, where no interrupt and no limit's exception
-       waits (fastprim.h) */
+       waits (fastprim.h), nor, among several workers, the end of a turn that
+       was put off until the mask goes: whatever is to be done as it goes is
+       in one of these two words */
     case PRIM_rt_interrupt_mask:
         ms_check_tag(M, x, T_CON0, slow);
         as_cmp32_mi(A, VMR, OFF(interrupt), 0);

@@ -307,7 +307,7 @@ void fiber_alarm_given(VM *vm);
    slice (Fibers.polls), each asking for the next, the same ones in every
    run. */
 int fiber_turn(VM *vm, uint32_t len);
-void fiber_mask_goes(VM *vm);   /* the running fiber's mask goes, of a worker that has put the end of a turn off (Worker.put_off) */
+void fiber_mask_goes(VM *vm);   /* the running fiber's mask goes, the end of whose turn was put off (PENDING_TURN) */
 /* rt_alone: no other fiber runs until the same with 0: the world stopped,
    and no turn given. What is so already stays so */
 void fiber_alone(VM *vm, int alone);

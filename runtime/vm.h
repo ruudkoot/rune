@@ -570,10 +570,14 @@ typedef struct StackSeen {
 /* Fiber.pending: the limits passed, a bit each (1 << LIMIT_STACK, 1 <<
    LIMIT_HEAP); the user's interrupt, which another fiber's poll found; one
    for its next poll, an alarm's or, in the fiber that catches the user's, a
-   Fiber.interrupt; a Fiber.interrupt in any other, for its next wait; and
-   that it wrote to the standard output or the standard error more than those
-   are to be behind, for which it waits at its next poll (fiber_asked) */
-enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16, PENDING_BEHIND = 32,
+   Fiber.interrupt; a Fiber.interrupt in any other, for its next wait; that
+   it wrote to the standard output or the standard error more than those are to
+   be behind, for which it waits at its next poll (fiber_asked); and that the
+   end of its turn was put off until its mask goes, and that the mask has gone
+   since (puts_off). Those two are here so that who takes the mask off need ask
+   for nothing more than whether anything waits, which the loop and compiled
+   code do before they set it themselves (fastprim.h; emit.c) */
+enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16, PENDING_BEHIND = 32, PENDING_TURN = 64, PENDING_LATE = 128,
        PENDING_INTERRUPT = PENDING_USER | PENDING_POLLS | PENDING_WAITS };
 
 /* A program has as many of these as it has fibers, so what is here is
@@ -656,6 +660,7 @@ typedef struct FiberCounts {
     uint64_t created, ended, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
     uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
     uint64_t put_off;        /* the ends of a turn that were put off under a mask (puts_off) */
+    uint64_t late;           /* those of them that came as the mask went */
     int64_t live;            /* spawned, and neither ended nor collected */
     int64_t nwaiting;        /* what the program waits for from outside: how many operations and times, an alarm among them, and pauses */
     int64_t nlined;          /* the fibers that stand in lines */
@@ -1723,7 +1728,7 @@ void vm_clean_stack(VM *vm);
 void vm_poll_soon(VM *vm);
 /* INTERRUPT_PENDING where it is to be set, else 0 */
 static inline int vm_pending_bit(const VM *vm) {
-    int pending = fiber_pending(vm->fiber) & ~PENDING_WAITS;
+    int pending = fiber_pending(vm->fiber) & ~(PENDING_WAITS | PENDING_TURN | PENDING_LATE);
     return pending && (!vm->fiber->interrupt_mask || (pending & PENDING_BEHIND)) ? INTERRUPT_PENDING : 0;
 }
 /* the stack's room made again where its clean part ends (VM.stack_room),
