@@ -57,6 +57,11 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
    or UINT32_MAX */
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r);
 
+/* What a poll of a loop does where VM.interrupt says anything (isa_regs.c),
+   before the instruction of len bytes that ends at vm->pc; call: a call's
+   poll, not a jump back's */
+int reg_poll_slow(VM *vm, uint32_t len, int call);
+
 /* The byte length of the instruction at code, or 0 for an invalid opcode. */
 static inline uint32_t rop_length(const uint8_t *code) {
     uint8_t op = code[0];

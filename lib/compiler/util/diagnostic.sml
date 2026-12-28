@@ -199,7 +199,7 @@ struct
         let val (t, m) = (!theme, !mode)
         in theme := NONE; mode := Full; (render (level, sp, msg) before (theme := t; mode := m)) end
     in
-      {severity = level, message = msg, path = file,
+      {severity = level, message = msg, path = Source.pathOf file,
        startByte = start, endByte = stop, range = range, rendered = plain}
     end
 

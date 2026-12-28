@@ -320,11 +320,13 @@ static void alerted(void) {
     if (vm && LOOK(vm->own->outside) && !LOOK(vm->own->in_context) && vm->io) io_alerted(vm->io);
 }
 static void alert(VM *k) { if (sys_alert(k->own->me, alerted)) __atomic_fetch_add(&k->own->alerted, 1, __ATOMIC_RELAXED); }
+static int rests_no_more(VM *k) { int rests = 2; return __atomic_compare_exchange_n(&k->own->rests, &rests, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); }
 void world_looks(VM *k, int user) {
-    int rests = 2;
     ask(k);
-    if (user && __atomic_compare_exchange_n(&k->own->rests, &rests, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) alert(k);
+    if (user && rests_no_more(k)) alert(k);
 }
+/* (the thread that waits holds its signals back for a moment before, and then another has this one) */
+void world_interrupted(VM *first) { if (rests_no_more(first) && here != first && first->own->me) alert(first); }
 static int away(const VM *k) { return LOOK(k->own->outside) && !LOOK(k->own->in_context); }
 void world_watch(VM *vm) {
     World *w = vm->shared->world;
@@ -720,6 +722,7 @@ void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
 void world_looks(VM *k, int user) { (void)k; (void)user; }
+void world_interrupted(VM *first) { (void)first; }
 void world_watch(VM *vm) { (void)vm; }
 void world_watched(VM *vm) { (void)vm; }
 void world_nobody(VM *vm) { (void)vm; }

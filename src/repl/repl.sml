@@ -18,15 +18,30 @@
    on, so that an interrupt waits for what the user asked to run, and a
    declaration's running and the wait for a line with it off: an
    interrupt ends the declaration, which is reported and binds nothing, or
-   what has been typed of one. *)
+   what has been typed of one.
+
+   What of the REPL's work is not the running is done with the session taken
+   (ReplSession.alone), so that several fibers may use files at once, each
+   declaration compiled whole (docs/repl.md, Several fibers). *)
 structure ReplLoop =
 struct
   fun err s =
     (TextIO.flushOut TextIO.stdOut; RuneReplFront.freshLine (); TextIO.output (TextIO.stdErr, s); TextIO.flushOut TextIO.stdErr)
 
-  (* The frames the last exception that left the code the REPL ran went
-     through, innermost first (:bt) *)
-  val lastTrace : Runtime.frame list ref = ref []
+  (* What each fiber has of its own: how many of its uses of a file are under
+     way, one inside another, and how many runs of declarations, more than one
+     inside a declaration's that uses a file; the frames the last exception
+     that left the code the REPL ran for it went through, innermost first
+     (:bt); and whether a pause was made for it that its text's end is to
+     withdraw (pauseHook) *)
+  type own = {uses : int ref, runs : int ref, trace : Runtime.frame list ref, pausing : bool ref}
+  val ownKey : own Fiber.key = Fiber.key ()
+  fun own () : own =
+    case Fiber.getLocal ownKey of
+      SOME o' => o'
+    | NONE =>
+        let val o' = {uses = ref 0, runs = ref 0, trace = ref [], pausing = ref false}
+        in Fiber.setLocal (ownKey, o'); o' end
 
   (* an error at a place, as the diagnostics show it (Diagnostic, with the
      excerpt where stderr is a terminal); only kept where Error is silent
@@ -56,13 +71,17 @@ struct
   fun whereRaised (e : exn) =
     if not (!RuneReplFront.editing) then ()
     else
-      case List.find (fn {file, ...} : Runtime.frame => file <> "") (!lastTrace) of
-        SOME {function, file, line, column} =>
-          err (RuneReplFront.paint "repl.ui" ((case e of SML90.Interrupt => "  interrupted in " | _ => "  raised in ")
-                                          ^ function ^ " at " ^ Source.shownPlace (file, line, column)
-                                          ^ (if List.length (!lastTrace) > 1 then " (:bt for the rest)" else ""))
-               ^ "\n")
-      | NONE => ()
+      let val trace = !(#trace (own ()))
+      in
+        case List.find (fn {file, ...} : Runtime.frame => file <> "") trace of
+          SOME {function, file, line, column} =>
+            err (RuneReplFront.paint "repl.ui" ((case e of SML90.Interrupt => "  interrupted in " | _ => "  raised in ")
+                                            ^ function ^ " at "
+                                            ^ ReplSession.alone (fn () => Source.shownPlace (file, line, column))
+                                            ^ (if List.length trace > 1 then " (:bt for the rest)" else ""))
+                 ^ "\n")
+        | NONE => ()
+      end
 
   (* f () with the interrupt's mask on, and as it was after, which raises
      an interrupt that waited where the mask was off *)
@@ -94,15 +113,11 @@ struct
     end
 
   (* run (), the code the REPL compiled, inside a handler of the REPL's own
-     whose raises record the frames they leave (RuneRuntime.raiseMark): what
+     whose raises record the frames they leave (RuneRuntime.raiseTraced): what
      escapes run is traced, and what run handles itself costs nothing more *)
   fun runUser (run : unit -> unit) : unit =
-    let val prior = ref 0
-    in
-      lastTrace := [];
-      (prior := RuneRuntime.raiseMark ~1; run (); ignore (RuneRuntime.raiseMark (!prior)))
-      handle e => (ignore (RuneRuntime.raiseMark (!prior)); lastTrace := RuneRuntime.raiseTrace (); raise e)
-    end
+    let val trace = #trace (own ())
+    in trace := []; RuneRuntime.raiseTraced (run, fn frames => trace := frames) end
 
   (* where Ctrl-C pauses the program (ReplDebug.pauseAhead): `!pauseHook
      true` makes the interrupt that waited for a run, while the REPL
@@ -111,20 +126,17 @@ struct
      entry, withdraws one that no line of it made *)
   val pauseHook : (bool -> bool) ref = ref (fn _ => false)
 
-  (* how many runs of declarations are under way: more than one inside a
-     declaration's that uses a file *)
-  val runDepth = ref 0
-
   (* runUser run with the mask off, and on again after: an interrupt that
      waited for it is the run's, raised as the mask goes, or a pause at its
      first line where Ctrl-C pauses the program (pauseHook) *)
   fun runUnmasked (run : unit -> unit) : unit =
     let
+      val {runs, pausing, ...} = own ()
       val () = ignore (Runtime.maskInterrupt false)
-               handle SML90.Interrupt => if !pauseHook true then () else raise SML90.Interrupt
-      fun after () = (ignore (Runtime.maskInterrupt true); runDepth := !runDepth - 1)
+               handle SML90.Interrupt => if !pauseHook true then pausing := true else raise SML90.Interrupt
+      fun after () = (ignore (Runtime.maskInterrupt true); runs := !runs - 1)
     in
-      runDepth := !runDepth + 1;
+      runs := !runs + 1;
       (runUser run before after ()) handle e => (after (); raise e)
     end
     handle e => (ignore (Runtime.maskInterrupt true); raise e)
@@ -132,13 +144,20 @@ struct
   (* What a text is to the parser: declarations, more to read, or an error *)
   datatype parsed = Decs of Ast.dec list * Fixity.env | More | Wrong of Source.span * string
 
-  (* The declarations of a text, if it ends with a `;` that ends one; the
-     text is the source name's from its line `line` on, read in mode. *)
-  fun parseAt (mode : Source.mode, name : string, text : string, line : int) : parsed =
+  (* The declarations of a text, if it ends with a `;` that ends one, and
+     the name of its source (ReplSession.source), which is gone where there
+     is more to read; the text is path's from its line `line` on, read in
+     mode. With the session taken (ReplSession.alone), as all that follows on
+     a parse: the fixity it leaves, the report of what is wrong. *)
+  fun parseAt (mode : Source.mode, path : string, text : string, line : int) : parsed * string =
     let
-      val file = Source.fromStringAt (mode, name, text, line)
-      val () = Source.register file
+      val file = ReplSession.source (mode, path, text, line)
+      val parsed = parseSource file
     in
+      case parsed of More => ReplSession.sourceGone (#name file) | _ => Source.registerPath file;
+      (parsed, #name file)
+    end
+  and parseSource (file : Source.file) : parsed =
       (let
          val toks = Lexer.tokenize file
          val n = Vector.length toks
@@ -157,12 +176,22 @@ struct
            once (D12) *)
         if String.isSubstring "unterminated" msg andalso not (String.isSubstring "string literal" msg) then More
         else Wrong (sp, msg)
-    end
-  (* what was typed, which is UTF-8 under --unicode (ReplSession.typedMode) *)
-  fun parse (name : string, text : string) : parsed = parseAt (ReplSession.typedMode (), name, text, 1)
+  (* What a text that is typed is, asked before it is entered: read as what
+     is typed is, UTF-8 under --unicode (ReplSession.typedMode) *)
+  fun parse (text : string) : parsed =
+    ReplSession.alone (fn () => ReplQuery.withSource text parseSource)
+
+  (* the same, to be run: the session has the fixity that the declarations
+     leave, and what is wrong is reported *)
+  fun entered (parsed : parsed, source : string) : parsed * string =
+    (case parsed of
+       Decs (_, fx) => ReplSession.fixity := fx
+     | Wrong e => report e
+     | More => ();
+     (parsed, source))
 
   (* run (decs, name, text, cached, stopping): each declaration of the text
-     of source name compiled and run in turn; false at the first that fails,
+     whose source is name (parseAt) compiled and run in turn; false at the first that fails,
      where stopping says so. cached is SOME (stem, n, names) where the text
      is a file's, or a part of one (compileReader): stem names the text, n
      is the place of the first declaration in it and names what parsing it
@@ -174,10 +203,10 @@ struct
   fun run (decs : Ast.dec list, name : string, text : string, cached : (string * int * string list) option,
            stopping : bool) : bool =
     let
+      val {runs, pausing, ...} = own ()
       fun groups () = runGroups (topdecs decs, name, text, cached, stopping)
-      fun ended () = if !runDepth = 0 then ignore (!pauseHook false) else ()
+      fun ended () = if !pausing andalso !runs = 0 then (pausing := false; ignore (!pauseHook false)) else ()
     in
-      Lexer.report name;
       (groups () before ended ()) handle e => (ended (); raise e)
     end
 
@@ -206,54 +235,66 @@ struct
             else go (rest, d :: cur, acc)
     in go (decs, [], []) end
 
+  (* whether a declaration bound more than the `it` of an expression *)
+  and bindsNames (delta : Env.env) : bool =
+    not (StringMap.isEmpty (Env.tys delta) andalso StringMap.isEmpty (Env.strs delta)
+         andalso List.all (fn (n, _) => n = "it") (ReplSession.bound delta))
+
   and runGroups (groups : Ast.dec list list, name : string, text : string,
                  cached : (string * int * string list) option, stopping : bool) : bool =
     case groups of
       [] => true
     | d :: rest =>
         let
+          fun compiled () =
+            ((* what was written before reaches the file before what the
+                compile reports *)
+             TextIO.flushOut TextIO.stdOut;
+             (* what the lexer has to say of the text, with the first *)
+             Lexer.report name;
+             (* an error is the declaration's, or the compiler's own *)
+             SOME (timed compiling (fn () => ReplSession.compile (d, name, text, cached)), !ReplSession.restarts)
+             handle Error.CompileError (sp, msg) => (report (sp, msg); NONE)
+                  | ReplSession.Reported => NONE
+                  | Error.Bug msg => (err ("rune-repl: " ^ msg ^ "\n"); NONE)
+                  | Fail msg => (err ("rune-repl: " ^ msg ^ "\n"); NONE))
+          (* what the declaration bound made the session's, once it has run *)
+          fun bound {run = _, delta, declared, bind} =
+            (ReplSession.env := Env.plus (!ReplSession.env, delta);
+             bind ();
+             (* where its names were bound, for :info and :edit *)
+             (case d of
+                first :: _ =>
+                  let val sp = Ast.spanOfDec first
+                  in ReplSession.noteDefined (delta, Source.pathOf (#file sp),
+                                              case Source.findFile (#file sp) of
+                                                SOME f => #1 (Source.lineCol (f, #start sp))
+                                              | NONE => 0)
+                  end
+              | [] => ());
+             (* what is not a value, in feedback normal and verbose *)
+             if !RuneCompiler.printDepth > 0 andalso not (!ReplSession.quiet)
+                andalso (!RuneCompiler.feedback = "normal" orelse !RuneCompiler.feedback = "verbose")
+             then (case !uncaughtHook of
+                     SOME _ => !declaredHook declared
+                   | NONE => (RuneReplFront.freshLine ();
+                              List.app (fn s => print (ReplHighlight.paint (!ReplSession.env, s, ReplHighlight.code) ^ "\n"))
+                                       declared))
+             else ())
           fun one () =
-            let
-              (* what was written before reaches the file before what the
-                 compile reports *)
-              val () = TextIO.flushOut TextIO.stdOut
-              (* compiled: an error is the declaration's, or the compiler's own *)
-              val compiled =
-                SOME (timed compiling (fn () => ReplSession.compile (d, name, text, cached)))
-                handle Error.CompileError (sp, msg) => (report (sp, msg); NONE)
-                     | ReplSession.Reported => NONE
-                     | Error.Bug msg => (err ("rune-repl: " ^ msg ^ "\n"); NONE)
-                     | Fail msg => (err ("rune-repl: " ^ msg ^ "\n"); NONE)
-            in
-              (* run: what it raises is the program's, and use passes it on *)
-              case compiled of
-                NONE => false
-              | SOME {run, delta, declared, bind} =>
-                  ((RuneReplFront.running (); timed running (fn () => runUnmasked run); RuneReplFront.freshLine ();
-                    ReplSession.env := Env.plus (!ReplSession.env, delta);
-                    bind ();
-                    (* where its names were bound, for :info and :edit *)
-                    (case d of
-                       first :: _ =>
-                         let val sp = Ast.spanOfDec first
-                         in ReplSession.noteDefined (delta, #file sp,
-                                                     case Source.findFile (#file sp) of
-                                                       SOME f => #1 (Source.lineCol (f, #start sp))
-                                                     | NONE => 0)
-                         end
-                     | [] => ());
-                    (* what is not a value, in feedback normal and verbose *)
-                    if !RuneCompiler.printDepth > 0 andalso not (!ReplSession.quiet)
-                       andalso (!RuneCompiler.feedback = "normal" orelse !RuneCompiler.feedback = "verbose")
-                    then (case !uncaughtHook of
-                            SOME _ => !declaredHook declared
-                          | NONE => (RuneReplFront.freshLine ();
-                                     List.app (fn s => print (ReplHighlight.paint (!ReplSession.env, s, ReplHighlight.code) ^ "\n"))
-                                              declared))
-                    else ();
-                    true)
-                   handle e => if stopping then raise e else (uncaught e; whereRaised e; false))
-            end
+            case ReplSession.alone compiled of
+              NONE => false
+            | SOME (made as {run, delta, ...}, restarts) =>
+                (* run, with the session free: what it raises is the
+                   program's, and use passes it on *)
+                ((RuneReplFront.running (); timed running (fn () => runUnmasked run); RuneReplFront.freshLine ();
+                  ReplSession.alone (fn () =>
+                    if restarts = !ReplSession.restarts then bound made
+                    else if bindsNames delta then
+                      raise Fail "the session went back to its start or mark while this declaration ran, and has none of its names"
+                    else ());
+                  true)
+                 handle e => if stopping then raise e else (uncaught e; whereRaised e; false))
           val ok = masked one
         in
           if ok orelse not stopping
@@ -265,11 +306,11 @@ struct
      compile ending it, the exception of one that raises going on *)
   (* ---- the files of the session (docs/plans/repl.md, D19 and M9) ----
      Each file used from the top -- at the prompt, by a command, the init
-     file, the command line; not by another file, which its user uses again
-     -- in the order they were last used, with its text and its time then. *)
+     file, the command line, a fiber that was not using one itself; not by
+     another file, which its user uses again -- in the order they were last
+     used, with its text and its time then. *)
   type used = {file : string, text : string, time : Time.time}
   val usedFiles : used list ref = ref []
-  val useDepth = ref 0
 
   fun modTime (file : string) : Time.time = OS.FileSys.modTime file handle OS.SysErr _ => Time.zeroTime
 
@@ -289,21 +330,23 @@ struct
       val () = lastUsed := SOME file
       (* a file that cannot be read raises IO.Io, as Poly/ML's use does *)
       val text = #text (Source.readFile (!ReplSession.mode, file))
-      val top = !useDepth = 0
-      val () = if top then noteUsed (file, text) else ()
-      val () = useDepth := !useDepth + 1
-      (* compiled, the file's lines are what the session keeps of it *)
-      fun done () = (useDepth := !useDepth - 1; Source.keepLines file)
-    in
+      val {uses, ...} = own ()
       (* parsed, what the parse looked up recorded: each declaration's
          usages have it (ReplSession.compile) *)
-      (case Usage.record (fn () => parseAt (!ReplSession.mode, file, text ^ "\n;", 1)) of
-         (Decs (decs, fx), names) =>
-           (ReplSession.fixity := fx;
-            if run (decs, file, text ^ "\n;", SOME (ReplSession.stem file, 0, names), true) then ()
-            else raise Fail ("use: " ^ file ^ " has errors"))
-       | (More, _) => raise Fail ("use: " ^ file ^ " ends in the middle of a declaration")
-       | (Wrong e, _) => (report e; raise Fail ("use: " ^ file ^ " has errors")))
+      fun parsed () =
+        (if !uses = 0 then noteUsed (file, text) else ();
+         Usage.record (fn () => entered (parseAt (!ReplSession.mode, file, text ^ "\n;", 1))))
+      val ((first, source), names) = ReplSession.alone parsed
+      (* compiled, the file's lines are what the session keeps of it *)
+      fun done () = (uses := !uses - 1; ReplSession.alone (fn () => ReplSession.sourceDone source))
+      val () = uses := !uses + 1
+    in
+      (case first of
+         Decs (decs, _) =>
+           if run (decs, source, text ^ "\n;", SOME (ReplSession.stem file, 0, names), true) then ()
+           else raise Fail ("use: " ^ file ^ " has errors")
+       | More => raise Fail ("use: " ^ file ^ " ends in the middle of a declaration")
+       | Wrong _ => raise Fail ("use: " ^ file ^ " has errors"))
       handle e => (done (); raise e);
       done ()
     end
@@ -326,21 +369,26 @@ struct
                    SOME m => m
                  | NONE => raise Fail ("Compiler.compileIn: the mode is ascii, unicode, unicode=utf8 or unicode=latin1, not "
                                        ^ mode)
-      fun static msg = (err (msg ^ "\n"); raise Fail ("Static errors in " ^ file))
-      fun wrong e = (report e; raise Fail ("Static errors in " ^ file))
+      fun failed () = raise Fail ("Static errors in " ^ file)
+      fun static msg = (err (msg ^ "\n"); failed ())
       val isFile = (OS.FileSys.access (file, [OS.FileSys.A_READ]) andalso not (OS.FileSys.isDir file))
                    handle OS.SysErr _ => false
-      fun run' (decs, fx, text, names) =
-        (ReplSession.fixity := fx;
-         fn () =>
-           let
-             val cached = if isFile then SOME (ReplSession.stem file ^ ":" ^ Int.toString line, 0, names) else NONE
-             val ok = run (decs, file, text, cached, true) handle e => (Source.keepLines file; raise e)
-           in
-             Source.keepLines file;
-             if ok then () else raise Fail ("Static errors in " ^ file)
-           end)
-      fun parsed text = Usage.record (fn () => parseAt (mode, file, text, line))
+      (* the declarations may be run again, and are then compiled again:
+         where each topdec ends is kept with them *)
+      fun run' (decs, text, names, source) =
+        let
+          val endings = Parser.endings source
+          fun kept () = ReplSession.alone (fn () => ReplSession.sourceDone source)
+        in
+          fn () =>
+            let
+              val cached = if isFile then SOME (ReplSession.stem file ^ ":" ^ Int.toString line, 0, names) else NONE
+              val () = ReplSession.alone (fn () => Parser.setEndings (source, endings))
+              val ok = run (decs, source, text, cached, true) handle e => (kept (); raise e)
+            in kept (); if ok then () else failed () end
+        end
+      (* with the session taken, and free again while read is asked for more *)
+      fun parsed text = ReplSession.alone (fn () => Usage.record (fn () => entered (parseAt (mode, file, text, line))))
       (* what read gives is the file's bytes: a Latin-1 file's made UTF-8,
          as Source.readFile makes them *)
       fun textOf acc =
@@ -359,9 +407,9 @@ struct
               if CharVector.all Char.isSpace text then (fn () => ())
               else
                 case parsed (text ^ "\n;") of
-                  (Decs (decs, fx), names) => run' (decs, fx, text ^ "\n;", names)
-                | (More, _) => static (file ^ ": the text ends in the middle of a declaration")
-                | (Wrong e, _) => wrong e
+                  ((Decs (decs, _), source), names) => run' (decs, text ^ "\n;", names, source)
+                | ((More, _), _) => static (file ^ ": the text ends in the middle of a declaration")
+                | ((Wrong _, _), _) => failed ()
             end
         | SOME #";" =>
             let
@@ -373,9 +421,9 @@ struct
                 let val text = textOf acc
                 in
                   case parsed text of
-                    (Decs (decs, fx), names) => run' (decs, fx, text, names)
-                  | (More, _) => gather acc
-                  | (Wrong e, _) => wrong e
+                    ((Decs (decs, _), source), names) => run' (decs, text, names, source)
+                  | ((More, _), _) => gather acc
+                  | ((Wrong _, _), _) => failed ()
                 end
             end
         | SOME c => (ReplScan.char (scan, c); gather (c :: acc))
@@ -397,13 +445,13 @@ struct
 
   (* the names a text names: its identifiers, and the first part of each
      long one; NONE where it does not lex *)
-  fun namesIn (text : string) : string list option =
+  fun namesIn (text : string) : string list option = ReplSession.alone (fn () =>
     SOME (Vector.foldr (fn ((Token.ID n, _), acc) => n :: acc
                          | ((Token.LONGID (p :: _, _), _), acc) => p :: acc
                          | ((Token.LONGID ([], n), _), acc) => n :: acc
                          | (_, acc) => acc)
                        [] (Lexer.tokenize (Source.fromStringIn (!ReplSession.mode, "<reload>", text))))
-    handle Error.CompileError _ => NONE
+    handle Error.CompileError _ => NONE)
 
   (* the session's names a file bound at the top *)
   fun boundBy (file : string) : string list =
@@ -452,10 +500,10 @@ struct
   (* the times of the files used whose text is the same taken again: a file
      whose time changed and whose text did not is not a change, at the next
      prompt either (:set watch on) *)
-  fun retime () : unit =
+  fun retime () : unit = ReplSession.alone (fn () =>
     usedFiles := List.map (fn u as {file, text, ...} : used =>
                              if hasChanged u then u else {file = file, text = text, time = modTime file})
-                          (!usedFiles)
+                          (!usedFiles))
 
   fun reload () : unit =
     case toReload (!usedFiles) of
@@ -481,10 +529,10 @@ struct
                files : used list, atStart : bool}
   val marked : mark option ref = ref NONE
 
-  fun mark (atStart : bool) : unit =
+  fun mark (atStart : bool) : unit = ReplSession.alone (fn () =>
     (ReplSession.markLibraries ();
      marked := SOME {start = UnitBasis.begin (!ReplSession.env, !ReplSession.fixity), env = !ReplSession.env,
-                     fixity = !ReplSession.fixity, defined = !ReplSession.defined, files = !usedFiles, atStart = atStart})
+                     fixity = !ReplSession.fixity, defined = !ReplSession.defined, files = !usedFiles, atStart = atStart}))
 
   (* :reload!: the session as it was at the mark, and the files used since
      used again, as DrScheme's Run does *)
@@ -493,15 +541,21 @@ struct
       NONE => raise Fail "there is no mark to come back to"
     | SOME {start, env, fixity, defined, files, atStart} =>
         let
-          val replay = List.filter (fn u => not (List.exists (fn v => #file v = #file u) files)) (!usedFiles)
+          fun back () =
+            let val replay = List.filter (fn u => not (List.exists (fn v => #file v = #file u) files)) (!usedFiles)
+            in
+              UnitBasis.undo start;
+              ReplSession.restarts := !ReplSession.restarts + 1;
+              ReplSession.restoreMarkedLibraries ();
+              ReplSession.env := env;
+              ReplSession.fixity := fixity;
+              ReplSession.defined := defined;
+              usedFiles := files;
+              ReplHighlight.reset ();
+              replay
+            end
+          val replay = ReplSession.alone back
         in
-          UnitBasis.undo start;
-          ReplSession.restoreMarkedLibraries ();
-          ReplSession.env := env;
-          ReplSession.fixity := fixity;
-          ReplSession.defined := defined;
-          usedFiles := files;
-          ReplHighlight.reset ();
           ui ("back to the " ^ (if atStart then "start" else "mark")
               ^ (if List.null replay then "" else "; using " ^ String.concatWith ", " (List.map #file replay)));
           List.app (fn {file, ...} => use file handle e => uncaught e) replay
@@ -552,18 +606,22 @@ struct
     else if RuneReplFront.isCommand text then (true, !commandHook text)
     else
       let
-        val name = case !nextName of SOME n => (nextName := NONE; n) | NONE => entryName ()
+        val path = case !nextName of SOME n => (nextName := NONE; n) | NONE => entryName ()
         val () = (compiling := Time.zeroTime; running := Time.zeroTime)
         val w0 = Time.now ()
         val cpu = Timer.startCPUTimer ()
         val s0 = Runtime.stats ()
+        val (parsed, source) =
+          ReplSession.alone (fn () => entered (parseAt (ReplSession.typedMode (), path, text, 1)))
         val result =
-          case parse (name, text) of
-            Decs (decs, fx) =>
-              (ReplSession.fixity := fx;
-               (true, case !evalHook (name, text, decs) of SOME ok => ok | NONE => run (decs, name, text, NONE, false)))
+          case parsed of
+            Decs (decs, _) =>
+              (true, case !evalHook (source, text, decs) of SOME ok => ok | NONE => run (decs, source, text, NONE, false))
           | More => (last, false)
-          | Wrong e => (report e; (true, false))
+          | Wrong _ => (true, false)
+        (* an entry with a number keeps its text, which the debugger shows *)
+        val () = ReplSession.alone (fn () =>
+                   if path = "stdIn" then ReplSession.sourceDone source else Parser.setEndings (source, NONE))
       in
         if #1 result then
           (entryCount := !entryCount + 1;
@@ -610,7 +668,7 @@ struct
   (* whether the parser takes a text as whole: what the editor asks at
      Enter, once the scanner says it may be *)
   fun isWhole (text : string) : bool =
-    case parse ("stdIn", text) of More => false | _ => true
+    case parse text of More => false | _ => true
 
   (* The loop on the editor (RuneReplFront): an entry at a time, run with the
      terminal held quiet; ended at Ctrl-D on an empty entry *)
@@ -787,8 +845,8 @@ struct
          image is saved *)
       ReplSession.quiet := true;
       List.app (fn text =>
-                  case parse ("<repl>", text) of
-                    Decs (decs, _) => ignore (run (decs, "<repl>", text, NONE, true))
+                  case parseAt (ReplSession.typedMode (), "<repl>", text, 1) of
+                    (Decs (decs, _), source) => (ignore (run (decs, source, text, NONE, true)); ReplSession.sourceDone source)
                   | _ => ())
                ["val use = Compiler.use;", basisExceptions];
       ReplSession.quiet := false;

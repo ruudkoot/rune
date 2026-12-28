@@ -452,8 +452,7 @@ int fiber_close_fd(VM *vm, int fd) {
 void fiber_interrupted(void *vm) {
 #if defined(__GNUC__)
     Io *io = __atomic_load_n(&((VM *)vm)->io, __ATOMIC_SEQ_CST);
-    int waits = 2;
-    if (((VM *)vm)->own) __atomic_compare_exchange_n(&((VM *)vm)->own->rests, &waits, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    if (((VM *)vm)->own) world_interrupted(vm);
 #else
     Io *io = ((VM *)vm)->io;
 #endif
@@ -748,7 +747,7 @@ static inline int cut_first(const VM *vm) {
 }
 const volatile int *fiber_rests(VM *vm, int begins) {
 #if defined(__GNUC__)
-    if (!vm->own) return NULL;
+    if (!vm->own) return vm->fiber->interrupt_mask ? NULL : &vm->interrupt;
     __atomic_store_n(&vm->own->rests, begins ? 2 : 0, __ATOMIC_SEQ_CST);
     if (begins && (cut_first(vm) || vm_interrupted(vm))) __atomic_store_n(&vm->own->rests, 3, __ATOMIC_SEQ_CST);
     return &vm->own->rests;
@@ -1153,7 +1152,7 @@ IoOp *fiber_op(VM *vm, int kind, int64_t room) {
 static void fiber_let_go(VM *vm, IoOp *op) { vm_let_go(vm, op->pin); op->pin = 0; }
 void fiber_op_free(VM *vm, IoOp *op) {
     if (op) fiber_let_go(vm, op);
-    io_op_free(op);
+    io_op_keep(vm->io, op);
 }
 IoOp *fiber_answer(VM *vm) {
     IoOp *op = vm->answer;

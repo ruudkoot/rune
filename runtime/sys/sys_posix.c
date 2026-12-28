@@ -26,6 +26,8 @@
 #include <sys/mman.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#else
+#include <sys/select.h>
 #endif
 #include "glibc_floor.h"   /* (strtol, sscanf, fscanf: _GNU_SOURCE) */
 
@@ -575,24 +577,45 @@ static int interrupted(const volatile int *flag) {
    the program waits for: a wait that every signal ends goes on after it. */
 static __thread volatile sig_atomic_t called;
 void sys_alerted(void) { called = 1; }
-/* poll for so many milliseconds, or below 0 for as long as it takes, which any
-   other signal ends. This one is let in while the thread waits and at no
-   other time, so that it is known which wait it ended; what is left of that
-   follows, unless it was sent for the user's interrupt, which another thread
-   had */
+/* poll, and while it waits the signals of `during` held back and no others, in
+   one step */
+static int poll_letting(struct pollfd *q, nfds_t n, const struct timespec *left, const sigset_t *during) {
+#if defined(__linux__)
+    return ppoll(q, n, left, during);
+#else
+    fd_set in;
+    int most = -1;
+    FD_ZERO(&in);
+    for (nfds_t i = 0; i < n; i++) {   /* (its callers want to read alone) */
+        if (q[i].fd < 0) continue;     /* (and it is none, for poll) */
+        if (q[i].fd >= FD_SETSIZE) { errno = EINVAL; return -1; }
+        FD_SET(q[i].fd, &in);
+        if (q[i].fd > most) most = q[i].fd;
+    }
+    int r = pselect(most + 1, &in, NULL, NULL, left, during);
+    for (nfds_t i = 0; i < n; i++) q[i].revents = r > 0 && q[i].fd >= 0 && FD_ISSET(q[i].fd, &in) ? POLLIN : 0;
+    return r;
+#endif
+}
+/* until something can be read, for so many milliseconds or below 0 for as long
+   as it takes, and no longer than until another signal than this one. What is
+   left of the time follows this one, unless that was sent for the user's
+   interrupt, which another thread had. The thread takes signals while it waits
+   and at no other time, so that none comes between the look at *interrupt and
+   the wait, and it is known which wait this one ended. (Another that comes with
+   it, in the same wait, is taken for it: the system does not say) */
 static int poll_on(struct pollfd *q, nfds_t n, int64_t ms, const volatile int *interrupt) {
     int64_t until = ms < 0 ? 0 : sys_clock_ns() + 1000000 * ms;
-    sigset_t ours, was;
-    sigemptyset(&ours);
-    sigaddset(&ours, SIGURG);
-    pthread_sigmask(SIG_BLOCK, &ours, &was);
+    sigset_t all, was;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &was);
     int r = -1, e = EINTR;
     while (!interrupted(interrupt)) {
         int64_t ns = ms < 0 ? 0 : until - sys_clock_ns();
         if (ns < 0) ns = 0;
         struct timespec left = { (time_t)(ns / 1000000000), (long)(ns % 1000000000) };
         called = 0;
-        r = ppoll(q, n, ms < 0 ? NULL : &left, &was);
+        r = poll_letting(q, n, ms < 0 ? NULL : &left, &was);
         e = errno;
         if (r >= 0 || e != EINTR || !called) break;
     }

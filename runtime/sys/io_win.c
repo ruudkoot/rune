@@ -675,7 +675,7 @@ static void polled(Io *io, IoOp *op, PortDesc *k) {
         if (own(o)->how != WAITS) continue;
         if (o->why) own(o)->u.told = -ECANCELED;
         else if (r != 0) own(o)->u.told = r;
-        else if (told && try_once(o)) own(o)->u.told = 0;
+        else if (told && ((o->kind == IO_RECV && io_ready(o, told)) || try_once(o))) own(o)->u.told = 0;   /* (of no IO_READ: nothing reads one without waiting, sys_try_fd) */
         /* somebody else has taken what there was, but it was there */
         else if (told && o->kind == IO_POLL) { o->result = told; own(o)->u.told = 0; }
         else continue;

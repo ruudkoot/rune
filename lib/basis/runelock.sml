@@ -19,11 +19,12 @@ struct
                  Fail "a stream used by its own reader or writer")
 
   (* f () by the fiber that has the lock; where that is not to be had at once,
-     and there is an `other`, that. `mine` says that the lock is had. The
+     and there is an `other`, that; `refused` is what it raises as above, in
+     the words of what the lock is of. `mine` says that the lock is had. The
      primitives set it and unset it, with no call between them and those that
      take the lock and give it, and so no poll: an exception that comes at a
      poll finds the lock had and `mine` true, or neither. *)
-  fun run (l : lock, f, other) =
+  fun run (l : lock, refused : exn * exn, f, other) =
     let val mine = ref false
     in
       (if (_prim "lock_try" : int ref -> bool) l then (_prim "ref_set" : bool ref * bool -> unit) (mine, true)
@@ -39,8 +40,9 @@ struct
        else valOf other)
       handle e => (if !mine then (_prim "lock_give" : int ref -> unit) l else (); raise e)
     end
-  fun holding (l, f) = if !fibers then run (l, f, NONE) else f ()
-  fun trying (l, f, other) = if !fibers then run (l, f, SOME other) else f ()
+  fun holdingElse (l, refused, f) = if !fibers then run (l, refused, f, NONE) else f ()
+  fun holding (l, f) = holdingElse (l, refused, f)
+  fun trying (l, f, other) = if !fibers then run (l, refused, f, SOME other) else f ()
 
   (* change (r, f): what r holds becomes what f gives of it, and the answer is
      what f gives beside; f is applied again where another fiber changed r

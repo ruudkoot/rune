@@ -15,5 +15,19 @@ int io_posix_try(IoOp *op);
 int io_posix_process(int pid);
 /* how often one without is asked about, in ns */
 enum { IO_POSIX_ASKS = 5000000 };
+/* ThreadSanitizer runs a signal's handler once the thread comes to something
+   that it knows, and of a call by its number (syscall) it knows nothing: one
+   that comes just before the thread sleeps in such a call would not be run,
+   nor end the sleep. So its build sleeps otherwise: 1 */
+#if defined(__SANITIZE_THREAD__)
+#define UNDER_TSAN 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define UNDER_TSAN 1
+#endif
+#endif
+#ifndef UNDER_TSAN
+#define UNDER_TSAN 0
+#endif
 
 #endif
