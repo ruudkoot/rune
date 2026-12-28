@@ -54,6 +54,7 @@ static int epoll_open(Io *io) {
     Epoll *p = io->own;
     struct epoll_event e;
     p->set = epoll_create1(EPOLL_CLOEXEC);
+    p->by_ms = UNDER_TSAN;   /* (which knows epoll_wait) */
     p->bell = p->set < 0 ? -1 : eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     /* each ring is an event of its own, so the bell is never read */
     e.events = EPOLLIN | EPOLLET;

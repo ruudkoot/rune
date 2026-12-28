@@ -3670,6 +3670,12 @@ reports are in files `tsan.PID` of the test's directory (`TSAN_OPTIONS`,
 `log_path`); the failure names each race's place and how often it came. No
 kind of report is expected or suppressed: the build is held clean.
 
+ThreadSanitizer runs a signal's handler only once the thread comes to
+something that it knows, and a call of the system by its number is nothing it
+knows. A thread that sleeps in one would miss a signal that came just before,
+and what the handler wakes with it, so the backends of io_uring and epoll
+sleep otherwise in that build (`UNDER_TSAN`, `runtime/sys/io_posix.h`).
+
 `concurrency/tsan/planted-race` is the control. `bin/runevm-tsan-race` is
 the same objects with `tests/concurrency/planted_race.c` linked in, whose
 second thread reads the count of bytes allocated while the program's thread

@@ -33,6 +33,7 @@
 
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -555,7 +556,21 @@ static long enter(Uring *p, uint32_t n, uint32_t least, uint32_t flags, int64_t 
         t.ns = ns % 1000000000;
         a.time = address(&t);
     }
+#if UNDER_TSAN
+    /* a signal comes before this, or while the call sleeps, which it ends */
+    sigset_t all, was;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &was);
+    a.mask = address(&was);
+    a.mask_size = 8;   /* the kernel's own size of one */
+    long r = syscall(SYS_io_uring_enter, p->entered, n, least, flags | ENTER_EXT_ARG | p->enter_flags, &a, sizeof a);
+    int e = errno;
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+    errno = e;
+    return r;
+#else
     return syscall(SYS_io_uring_enter, p->entered, n, least, flags | ENTER_EXT_ARG | p->enter_flags, &a, sizeof a);
+#endif
 }
 
 /* ---------------------------------------------------------------- an operation, from its start to its end */
