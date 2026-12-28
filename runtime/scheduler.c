@@ -37,15 +37,16 @@ static int exchanged(int *p, int v) { int was = *p; *p = v; return was; }
 #define AT(s, me, place) ((void)0)
 #endif
 
-/* ---- the numbers. Those marked [measure] are to be found on the suite with
-   the VM around them (M15b); here they are those of the runtimes read */
+/* ---- the numbers: those of the runtimes that were read. SLOT_ROW from 1 to 8
+   and SCHED_LONG from 16 to 64 change the counts of ten loads at 4 and at 16
+   workers, but not in a direction that the loads have in common */
 #ifndef SCHED_ROOM
 #define SCHED_ROOM 256           /* tasks in a queue of a worker's, a power of two */
 #endif
-#define SLOT_ROW 3               /* tasks from the slot one after another, before the other queues have a turn [measure] */
+#define SLOT_ROW 3               /* tasks from the slot one after another, before the other queues have a turn */
 #define JUSTICE 61               /* every so many tasks a worker begins once with LATER, and once with the injection queue */
 #ifndef SCHED_LONG
-#define SCHED_LONG 32            /* from a deque with more than this a thief takes half, else one [measure] */
+#define SCHED_LONG 32            /* from a deque with more than this a thief takes half, else one */
 #endif
 #define TRIES 4                  /* at one victim, where another thief was faster */
 #define APART 128                /* bytes: two lines, which a processor may fetch together */
