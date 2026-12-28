@@ -274,6 +274,10 @@ int nursery_draw(VM *vm) {
 /* A collection over, or a nursery made: every piece in the pool, empty */
 void nursery_emptied(VM *vm) {
     GcState *g = &vm->gc;
+    if (vm->gc_stress) {   /* (what still reads an object where it was finds nothing that looks like one) */
+        nursery_settle(vm);
+        for (size_t k = 0; k < g->npieces; k++) memset(piece_at(vm, k), 0xDA, g->pieces[k].used);
+    }
     if (g->npieces > 1) memset(g->pieces, 0, g->npieces * sizeof *g->pieces);
     g->next_piece = 0;
     g->left_used = 0;

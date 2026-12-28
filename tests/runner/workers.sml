@@ -17,7 +17,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "sleeps", "sockets",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -31,8 +31,8 @@ struct
                 "rings", "selectors", "spins", "thunkdead", "thunkfirst", "thunkorder", "thunks"]
   (* a program that grows, by the units of another (grows, below), and one
      whose collections are counted (skewed); one whose heap has a limit
-     (limited); a --slice of their own; and what the tests of one worker give options and arguments *)
-  val otherwise = ["grows", "skew", "room"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked"]
+     (limited); one that ends as it cannot go on (stuck); a --slice of their own; and what the tests of one worker give options and arguments *)
+  val otherwise = ["grows", "skew", "room", "alone_waits"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked"]
 
   fun listed () =
     let
@@ -54,9 +54,19 @@ struct
      live data (msort-list-fibers) at every hundredth *)
   fun suiteWays "heap" = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 2)]
     | suiteWays tier = ways tier
+  (* written.sml and called.sml say themselves what a collection has damaged
+     while a worker was in C: many collections, and few of them checked *)
+  fun keptWays "heap" = [("minor", ["--gc-stress", "5"], 2), ("each", ["--gc-stress", "1"], 1), ("checked", ["--gc-verify", "--gc-stress", "997"], 1),
+                         ("full", ["--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 1)]
+    | keptWays tier = ways tier
   (* what fifo.sml makes while another waits is 200 MB, whoever checks the
      heap: there with fewer collections *)
   fun waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
+    | waysOf ("written", tier) = keptWays tier
+    (* with epoll a socket that a fiber connected is one that does not wait,
+       and a call in place waits for it before it is made again *)
+    | waysOf ("called", tier) =
+        let val l = keptWays tier in l @ List.map (fn (w, opts, n) => (w ^ "-epoll", "--io=epoll" :: opts, n)) (List.filter (fn (w, _, _) => w <> "full") l) end
     | waysOf (_, tier) = ways tier
   fun vmOf tier = if tier = "tsan" then "bin/runevm-tsan" else "bin/runevm"
 
@@ -182,6 +192,32 @@ struct
       | NONE => ()
     end
 
+  (* A program whose only fiber waits for ever is told so, as on one worker, in
+     the same words and with the same exit; and so is the child of a fork that
+     has spawned none *)
+  fun stuck (tier, n) =
+    let
+      val k = "alone_waits"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
+      val () = scratch dir
+      fun words (what, status, out, err) =
+        if status = 124 then (fail (k, what ^ ": it does not end"); "")
+        else if status <> 2 orelse read out <> "begins\n" then (fail (k, what ^ ": exit " ^ Int.toString status ^ ", prints " ^ String.toString (read out)); "")
+        else read err
+      val alone = ref ""
+      fun same (what, status, out, err) =
+        if words (what, status, out, err) = !alone then () else fail (k, what ^ ": is told otherwise than on one worker: " ^ firstNonEmpty err)
+      fun first (n, name, judge) = runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", ["first"], "", [("first", [], 1)], judge)
+    in
+      case compiled (k, dir, ["tests/fibers/" ^ k ^ ".sml"]) of
+        SOME rbc =>
+          (first (1, "one", fn r => alone := words r);
+           if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, "one worker is not told of a deadlock");
+           first (n, "several", same);
+           runs (tier, n, dir, rbc, "", ways tier, judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected"))))
+      | NONE => ()
+    end
+
   (* a program of the suite, on each of its argument lines, or on the
      smallest where the run is a long one *)
   fun suite (tier, n) name =
@@ -227,7 +263,7 @@ struct
   fun tests (tier, n) =
     let fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "skewed" "skew", each "limited" "room"]),
+      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits"]),
        Test.describe "lib" (List.map (each "library") librarySuites),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
@@ -251,6 +287,7 @@ struct
          | ("workers-grows", SOME n) => SOME (fn () => grows (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
+         | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))
          | ("workers-library", SOME n) => SOME (fn () => library (tier, n) k)
          | ("workers-suite", SOME n) => SOME (fn () => suite (tier, n) k)
          | _ => NONE)

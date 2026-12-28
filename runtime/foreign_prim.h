@@ -175,7 +175,9 @@ static int p_foreign(VM *vm) {
         /* 1 and 20 are the only doors to C of the program's own: a symbol
            is a library's, and what is called is a symbol, a callback of
            the program's or an address that C gave */
-        case 1: files_share(vm); result_id = foreign_library(vm->shared->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
+        case 1:
+            files_share(vm);   /* (which may wait, and the name's bytes be elsewhere by then) */
+            result_id = foreign_library(vm->shared->foreign, obj_bytes(val_ptr(ARG(1))), nmeta); ok = result_id != 0; break;
         case 2: result_id = foreign_symbol(vm->shared->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 3:
             if (auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
@@ -214,11 +216,12 @@ static int p_foreign(VM *vm) {
             ForeignValue *arguments = foreign_wire_arguments(data, ninput, &count, &error), result;
             if (!arguments) { ok = 0; break; }
             int disposed = 0;
+            ForeignFailure failure = operation == 9 ? (ForeignFailure)0 : (ForeignFailure)metadata[0];
             /* (its arguments are C's, and a callback comes back to the program first: vm_callback_apply) */
             IN_C(vm, ok = operation == 16 ?
-                foreign_consume_handle(vm->shared->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
+                foreign_consume_handle(vm->shared->foreign, auxiliary, id, arguments, count, failure, &result, &error, &disposed) == 0 :
                 operation == 12 ?
-                foreign_dispose(vm->shared->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
+                foreign_dispose(vm->shared->foreign, auxiliary, id, arguments, count, failure, &result, &error, &disposed) == 0 :
                 foreign_call(vm->shared->foreign, id, arguments, count, &result, &error) == 0);
             free(arguments);
             if (ok) {

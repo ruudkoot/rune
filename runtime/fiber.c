@@ -623,11 +623,11 @@ static Fiber *idle_among(VM *vm) {
     for (Fiber *f;;) {
         if (interrupts(vm->shared->workers) & 1) fiber_interrupt_given(vm);
         if ((f = next_ready(s))) return f;
-        if (w->nidle == w->n - 1 && !s->nwaiting && !user_may_wake(s)) deadlock(vm);
+        if (w->nidle == world_runs(w) - 1 && !s->nwaiting && !user_may_wake(s)) deadlock(vm);
         if (!vm->io) { (void)fiber_io(vm); continue; }
         own->idle = 1;
         own->woken = 0;
-        if (++w->nidle == w->n && s->monitor) fiber_monitor_asleep(s->monitor);
+        if (++w->nidle == world_runs(w) && s->monitor) fiber_monitor_asleep(s->monitor);
         fiber_serves(vm);
         if (s->monitor) fiber_monitor_awake(s->monitor);
         own->idle = 0;

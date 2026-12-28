@@ -157,6 +157,7 @@ static size_t pool_keep(const VM *vm) {
    system, being of a size and a layout the next may not want -- whatever its
    size, CHUNK_SIZE too. */
 void chunk_give(VM *vm, Chunk *c) {
+    if (vm->gc_stress && !c->huge) memset(chunk_payload(c), 0xDA, chunk_extent(vm, c));   /* (as nursery_emptied does) */
     free(c->lines);
     c->lines = NULL;
     if (!c->huge && vm->gc.pooled <= pool_keep(vm)) {

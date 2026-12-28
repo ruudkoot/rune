@@ -3,7 +3,7 @@
    out (tests/concurrency/models/Stop.tla, the seeds check_then_set,
    safe_no_recheck, loser_spins, ack_before_clear and hs_no_claim), what
    world_go says of who calls it, and then threads that stop one another as
-   fast as they can.
+   fast as they can; and what a worker is that has loaded a unit, or forked.
 
    world.c is compiled with its places (RUNE_PLACES): world_at below holds a
    worker there until the others are where the schedule has them, so that a
@@ -175,8 +175,33 @@ static void went_b(void) {
     polls(B);
 }
 
+/* 7. B puts another program in the place of this one (Runtime.restore,
+   vm_become), and A comes out of its context meanwhile: what a worker reads
+   before it waits is its own, and nothing of the program's. */
+static void other_a(void) {
+    world_to_context(A);
+    NOTE(now.turned = 1);
+    UNTIL(now.stopped == B);
+    world_from_context(A);
+    runs(A);
+    NOTE(now.ran = 1);
+    polls(A);
+}
+static void other_b(void) {
+    UNTIL(now.turned);
+    if (!world_stop(B)) fail("nobody else stops the world, and it was stopped by another");
+    World *w = B->shared->world;
+    B->shared->world = NULL;
+    NOTE(now.stopped = B);
+    UNTIL(now.ran || now.came[0][AT_SLEEPS]);
+    B->shared->world = w;
+    NOTE(now.stopped = NULL);
+    world_go(B);
+    NOTE(now.over = 1);
+}
+
 static void (*const schedules[][2])(void) = {
-    {back_a, back_b}, {again_a, again_b}, {loser_a, loser_b}, {ack_a, ack_b}, {behalf_a, behalf_b}, {went_a, went_b}};
+    {back_a, back_b}, {again_a, again_b}, {loser_a, loser_b}, {ack_a, ack_b}, {behalf_a, behalf_b}, {went_a, went_b}, {other_a, other_b}};
 
 static void part(SysThread *self, void *arg) { (void)self; (*(void (*const *)(void))arg)(); }
 static void both(int k) {
@@ -289,6 +314,24 @@ static void stays(VM *vm) {
     free(behind);
 }
 
+/* The child of a fork has one worker, the one that forked, and that is its
+   first; and an interrupt of the user's that had come and that nobody had
+   heard yet is that worker's to hear of. (No process is made: what is asked is
+   what world_forked leaves, once no worker's thread runs any more.) */
+static void forked(VM *vm, VM *forks) {
+    vm->shared->sched.catches = vm->fiber;
+    if (sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, NULL, NULL) != 0) { fail("no interrupt of the user's to catch"); return; }
+    vm_interrupt_bits(vm, 0, 1);
+    world_forked(forks);
+    int n = 0;
+    FOR_WORKERS(forks, k) n++;
+    if (forks->shared->workers != forks || forks->own->number != 0 || n != WORKERS) fail("the worker that forked is not the child's first");
+    if (!(vm_asked(forks) & 1)) fail("an interrupt that had come before a fork is lost in the child");
+    if (vm_asked(vm) & 1) fail("an interrupt is heard twice in the child of a fork");
+    sys_interrupt_leave(&forks->interrupt);
+    forks->shared->sched.catches = NULL;
+}
+
 /* a stop that never comes: said after a minute, in place of a test that hangs */
 static int done;
 static void watch(SysThread *self, void *arg) {
@@ -320,14 +363,15 @@ int main(void) {
         SysThread *t[WORKERS];
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(hammer, vms[i], (size_t)1 << 20);
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
-        /* (6 schedules, three of them of two stops) */
+        /* (7 schedules, three of them of two stops) */
         if (under_stop != won) fail("a stop was counted twice, or two were at once");
-        if (vm->shared->world->stops != won + 9) fail("the world's count of its stops is another");
+        if (vm->shared->world->stops != won + 10) fail("the world's count of its stops is another");
         taken = won > 0 && under_lock > 0;
         if (!taken) fail("nobody stopped the world");
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(passes, vms[i], (size_t)1 << 20);
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
         stays(vm);
+        forked(vm, vms[2]);
     }
     __atomic_store_n(&done, 1, __ATOMIC_SEQ_CST);
     sys_thread_join(watcher);

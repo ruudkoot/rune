@@ -65,6 +65,8 @@ typedef struct Worker {
     int cuts;                /* interrupts for the fiber it runs, of the kinds of Fiber.pending, from other workers */
     char apart[120];
     /* its own */
+    struct World *world;     /* VMShared.world, which is another for a moment while an image takes the place of all that is shared:
+                                for a worker that is outside */
     int number;              /* from 0, the program's first */
     int held;                /* how many times it has taken the scheduler's lock */
     int heap_held;
@@ -74,6 +76,8 @@ typedef struct Worker {
     int idle;                /* asleep, or about to be, until a fiber is ready */
     int woken;               /* ... and told that one is */
     int retired;             /* the program has ended (world_retires) */
+    size_t went;             /* --gc-stress: how often it went into C or stopped the world; and whether it collects for that */
+    int stressed;
     int hears;               /* its fiber waits in place for what another's context may bring (fiber_hears) */
     int in_context;          /* outside, and at work in its context or asleep there: atomic (world_quiet) */
     struct IoOp **cut;       /* operations in its context that others want ended (world_cut_op) */
@@ -99,13 +103,17 @@ typedef struct World {
     SysLock *heap;
     int n;                   /* the workers */
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
-    int started;             /* the threads of all but the first run */
-    int nidle;               /* the workers that are idle */
+    int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
+    int nidle;               /* the workers that are idle, of those that run (world_runs) */
     /* what --stats says, written while the world is stopped */
     uint64_t stops;
     int64_t waited_ns, longest_ns, stopped_ns;   /* from a request until all were outside, in all and at most; and from then to the end */
     int64_t asked_at, stopped_at;
 } World;
+
+/* how many workers run, of which any may bring a fiber that is ready: before
+   the first spawn, and in a fork's child before its own, the one alone */
+static inline int world_runs(const World *w) { return w->started ? w->n : 1; }
 
 /* n workers for the program of vm, which has not begun, each of which runs it
    by `loop` (vm_loop): NULL, or why not */

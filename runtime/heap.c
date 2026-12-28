@@ -359,6 +359,13 @@ Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len) {
     return o;
 }
 
+/* the collection of --gc-stress alone, for no allocation (world.c) */
+void heap_stressed(VM *vm) {
+    world_stopped(vm);
+    if (!vm->gc.nursery || vm->gc.stress_full) (void)full_for(vm, 0, 1); else collect_minor(vm);
+    world_go(vm);
+}
+
 int vm_try_room(VM *vm, uint8_t kind, uint64_t len) {
     size_t size = request_size(kind, len);
     if (size == SIZE_MAX) return 0;

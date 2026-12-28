@@ -2480,7 +2480,6 @@ static int p_utf8_decode(VM *vm) {
    (docs/plans/repl.md, D18 and M10; runtime/files.c) */
 static inline int print_to(VM *vm, int i, const char *prim) {
     OpenFile *f = file_standard(vm, i);
-    file_waited(vm, f);
     Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     if (file_put(vm, f, obj_bytes(s), obj_length(s), s) > 0) file_room_soon(vm, f);
     return ret(vm, 1, mk_unit());
@@ -2511,7 +2510,8 @@ static int read_until(VM *vm, OpenFile *f, int prim, int line, size_t *n) {
         const char *end = line && *n > seen ? memchr(f->in + f->in_at + seen, '\n', *n - seen) : NULL;
         if (end) *n = (size_t)(end - (f->in + f->in_at)) + 1;
         if (end || ends) return 0;
-        seen = *n;
+        /* (a function that C called back waits in place, and another worker's fiber may take of what was seen) */
+        seen = worlds(vm) && !fiber_may_wait(vm) ? 0 : *n;
         int64_t k = file_more(vm, f, fiber_may_wait(vm));
         if (k == FILE_WAITS) {
             int r = file_reads(vm, f, prim, 4096);
@@ -2619,7 +2619,6 @@ static int p_file_wait(VM *vm) {
 }
 static int p_file_write(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_write");
-    if (f) file_waited(vm, f);
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_write");
     if (!f) { vm->fiber->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     if (f->nin) file_read_back(f);
@@ -2741,7 +2740,7 @@ static int p_file_try_read(VM *vm) {
 static int p_file_try_write(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_try_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_try_write");
-    int64_t k = f ? file_try_write(vm, f, obj_bytes(s), obj_length(s)) : -1;
+    int64_t k = f ? file_try_write(vm, f, obj_bytes(s), obj_length(s), s) : -1;
     if (k < 0) vm->fiber->io_errno = !f ? EBADF : errno == EAGAIN ? -1 : errno;
     return ret(vm, 2, mk_int(k));
 }
@@ -4475,19 +4474,30 @@ static int p_net_nonblocking(VM *vm) {
 /* A call in place, where fibers may not wait, that gave -EAGAIN of a socket
    that waits for all that the program knows, but that the interface took the
    mode of for an accept or a connect (io_waits): 1 once the socket is ready,
-   for the call to be made again */
+   for the call to be made again -- by the primitive from its beginning, since
+   the bytes it was made with may lie elsewhere after the wait (IN_C_LONG) */
 static int net_again(VM *vm, int h, int events, int64_t r) {
     if (r != -EAGAIN || !vm->io || io_waits(vm->io, h) != 1) return 0;
     IN_C_LONG(vm, r = sys_net_wait(h, events, -1, NULL));
     return r >= 0;
+}
+/* The same before a call that would wait in place, of a function that C
+   called back among several workers: the socket is waited for in C, and not in
+   the call, whose bytes lie in the heap and which a stop would wait for. To be
+   asked before the bytes are looked for */
+static void net_ready(VM *vm, int h, int f, int events) {
+    if (!worlds(vm) || !vm->callback_depth || (f & NET_MSG_DONTWAIT) || !socket_waits(vm, h)) return;
+    int r;
+    IN_C_LONG(vm, r = sys_net_wait(h, events, -1, NULL));
+    (void)r;   /* (a socket in error: the call says which) */
 }
 /* A call that has no operation of its own is tried without waiting by a
    fiber that may wait, f being what the program gave it: *w is 0, and the
    flags to try with are given. Where the socket was closed while the fiber
    waited for it, its number may be another's by now, and *w is -EBADF. What
    the try gave, r, says net_tried: 0, the result; negative, the call is to
-   be made again; or what the primitive returns at once, which is called
-   again once h is ready */
+   be made again, by the primitive from its beginning (net_again); or what the
+   primitive returns at once, which is called again once h is ready */
 static int net_try(VM *vm, int f, int *w) {
     IoOp *op = fiber_answer(vm);
     *w = op && op->ended == IO_CLOSED ? -EBADF : 0;
@@ -4541,13 +4551,16 @@ static int p_net_listen(VM *vm) {
 static int p_net_connect_result(VM *vm) { return ret(vm, 1, mk_int(sys_net_connect_result(net_int(vm, ARG(0), "net_connect_result")))); }
 static int p_net_accept(VM *vm) {
     int h = net_int(vm, ARG(2), "net_accept"), f = net_int(vm, ARG(1), "net_accept"), cap;
+    net_ready(vm, h, 0, NET_EV_READ);
+again:;
     char *addr = net_out(vm, ARG(0), &cap, "net_accept");
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (cap < NET_ADDR_MAX) return raise_with(vm, 3, EXN_SUBSCRIPT);
     if (!op) {
         if (!fiber_may_wait(vm) || !socket_waits(vm, h)) {
-            do r = sys_net_accept(h, f, addr, cap); while (net_again(vm, h, NET_EV_READ, r));
+            r = sys_net_accept(h, f, addr, cap);
+            if (net_again(vm, h, NET_EV_READ, r)) goto again;
             return ret(vm, 3, mk_int(r));
         }
         op = fiber_op(vm, IO_ACCEPT, 0);
@@ -4564,13 +4577,16 @@ static int p_net_accept(VM *vm) {
 static int p_net_recv(VM *vm) {
     int h = net_int(vm, ARG(4), "net_recv"), f = net_int(vm, ARG(0), "net_recv");
     int64_t n;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     char *buf = net_run(vm, ARG(3), K_BYTES, ARG(2), ARG(1), &n, "net_recv");
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (!op) {
         if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
-            do r = sys_net_recv(h, buf, n, f); while (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_READ, r));
+            r = sys_net_recv(h, buf, n, f);
+            if (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_READ, r)) goto again;
             return ret(vm, 5, mk_int(r));
         }
         /* one try, where the system has a call that does not wait and some
@@ -4599,13 +4615,16 @@ static int p_net_recv(VM *vm) {
 static int net_send_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(4), prim), f = net_int(vm, ARG(0), prim);
     int64_t n;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     char *buf = net_run(vm, ARG(3), kind, ARG(2), ARG(1), &n, prim);
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (!op) {
         if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
-            do r = sys_net_send(h, buf, n, f); while (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_WRITE, r));
+            r = sys_net_send(h, buf, n, f);
+            if (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_WRITE, r)) goto again;
             return ret(vm, 5, mk_int(r));
         }
         int try = sys_net_dontwait();
@@ -4657,10 +4676,16 @@ static int p_net_sendv(VM *vm) {
     int h = net_int(vm, ARG(3), "net_sendv"), f = net_int(vm, ARG(0), "net_sendv"), count;
     const char **bufs;
     int64_t *lens;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     if (net_pieces(vm, ARG(2), ARG(1), &bufs, &lens, &count, "net_sendv") != 0) return raise_with(vm, 4, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendv(h, bufs, lens, count, g); while ((w = net_tried(vm, PRIM_net_sendv, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendv(h, bufs, lens, count, g);
+        w = net_tried(vm, PRIM_net_sendv, h, f, NET_EV_WRITE, r);
+        if (w < 0) { free(bufs); free(lens); goto again; }
+    }
     free(bufs);
     free(lens);
     return w > 0 ? w : ret(vm, 4, mk_int(r));
@@ -4668,17 +4693,25 @@ static int p_net_sendv(VM *vm) {
 static int p_net_recvfrom(VM *vm) {
     int h = net_int(vm, ARG(5), "net_recvfrom"), f = net_int(vm, ARG(1), "net_recvfrom"), cap, alen = 0;
     int64_t n;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvfrom");
     char *addr = net_out(vm, ARG(0), &cap, "net_recvfrom");
     if (!buf || cap < NET_ADDR_MAX) return raise_with(vm, 6, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_recvfrom(h, buf, n, g, addr, cap, &alen); while ((w = net_tried(vm, PRIM_net_recvfrom, h, f, NET_EV_READ, r)) < 0);
+    if (!w) {
+        r = sys_net_recvfrom(h, buf, n, g, addr, cap, &alen);
+        w = net_tried(vm, PRIM_net_recvfrom, h, f, NET_EV_READ, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int net_sendto_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(5), prim), f = net_int(vm, ARG(1), prim);
     int64_t n;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     char *buf = net_run(vm, ARG(4), kind, ARG(3), ARG(2), &n, prim);
     Obj *a = check_obj(vm, ARG(0), K_STRING, prim);
     if (!buf) return raise_with(vm, 6, EXN_SUBSCRIPT);
@@ -4686,7 +4719,11 @@ static int net_sendto_from(VM *vm, int kind, int self, const char *prim) {
     if (an > NET_ADDR_MAX) return ret(vm, 6, mk_int(-EINVAL));
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendto(h, buf, n, g, obj_bytes(a), (int)an); while ((w = net_tried(vm, self, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendto(h, buf, n, g, obj_bytes(a), (int)an);
+        w = net_tried(vm, self, h, f, NET_EV_WRITE, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int p_net_sendto(VM *vm) { return net_sendto_from(vm, K_STRING, PRIM_net_sendto, "net_sendto"); }
@@ -4694,24 +4731,36 @@ static int p_net_sendto_bytes(VM *vm) { return net_sendto_from(vm, K_BYTES, PRIM
 static int p_net_recvmsg(VM *vm) {
     int h = net_int(vm, ARG(5), "net_recvmsg"), f = net_int(vm, ARG(1), "net_recvmsg"), cap, mlen = 0;
     int64_t n;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvmsg");
     char *meta = net_out(vm, ARG(0), &cap, "net_recvmsg");
     if (!buf || cap < NET_ADDR_MAX + 2) return raise_with(vm, 6, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_recvmsg(h, buf, n, g, meta, cap, &mlen); while ((w = net_tried(vm, PRIM_net_recvmsg, h, f, NET_EV_READ, r)) < 0);
+    if (!w) {
+        r = sys_net_recvmsg(h, buf, n, g, meta, cap, &mlen);
+        w = net_tried(vm, PRIM_net_recvmsg, h, f, NET_EV_READ, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int p_net_sendmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_sendmsg"), f = net_int(vm, ARG(1), "net_sendmsg"), count;
     const char **bufs;
     int64_t *lens;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     Obj *meta = check_obj(vm, ARG(0), K_STRING, "net_sendmsg");
     if (obj_length(meta) > 4096) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendmsg(h, bufs, lens, count, g, obj_bytes(meta), (int)obj_length(meta)); while ((w = net_tried(vm, PRIM_net_sendmsg, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendmsg(h, bufs, lens, count, g, obj_bytes(meta), (int)obj_length(meta));
+        w = net_tried(vm, PRIM_net_sendmsg, h, f, NET_EV_WRITE, r);
+        if (w < 0) { free(bufs); free(lens); goto again; }
+    }
     free(bufs);
     free(lens);
     return w > 0 ? w : ret(vm, 5, mk_int(r));
@@ -4719,6 +4768,8 @@ static int p_net_sendmsg(VM *vm) {
 /* the runs of a batch, (offset, length) after one another, each in buf */
 static int p_net_recvmmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_recvmmsg"), f = net_int(vm, ARG(1), "net_recvmmsg"), cap;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     Obj *buf = check_obj(vm, ARG(3), K_BYTES, "net_recvmmsg");
     char *meta = net_out(vm, ARG(0), &cap, "net_recvmmsg");
     int64_t m = list_length(ARG(2));
@@ -4738,13 +4789,19 @@ static int p_net_recvmmsg(VM *vm) {
     }
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, g, meta, cap); while ((w = net_tried(vm, PRIM_net_recvmmsg, h, f, NET_EV_READ, r)) < 0);
+    if (!w) {
+        r = sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, g, meta, cap);
+        w = net_tried(vm, PRIM_net_recvmmsg, h, f, NET_EV_READ, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 5, mk_int(r));
 }
 static int p_net_sendmmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_sendmmsg"), f = net_int(vm, ARG(1), "net_sendmmsg"), count;
     const char **bufs;
     int64_t *lens;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
     int64_t na = list_length(ARG(0));
     if (na != count || count < 1 || count > 64) { free(bufs); free(lens); return raise_with(vm, 5, EXN_SUBSCRIPT); }
@@ -4761,7 +4818,11 @@ static int p_net_sendmmsg(VM *vm) {
     }
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendmmsg(h, bufs, lens, count, g, addrs, alens); while ((w = net_tried(vm, PRIM_net_sendmmsg, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendmmsg(h, bufs, lens, count, g, addrs, alens);
+        w = net_tried(vm, PRIM_net_sendmmsg, h, f, NET_EV_WRITE, r);
+        if (w < 0) { free(bufs); free(lens); goto again; }
+    }
     free(bufs);
     free(lens);
     return w > 0 ? w : ret(vm, 5, mk_int(r));

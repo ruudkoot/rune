@@ -1435,6 +1435,7 @@ void vm_unpin(VM *vm, size_t h, void *copy);
    space: its bytes are then to be copied. */
 size_t vm_hold(VM *vm, Obj *o);
 void vm_let_go(VM *vm, size_t held);
+void heap_stressed(VM *vm);   /* a collection, as --gc-stress makes it */
 #ifdef RUNE_BARRIER_CARDS
 void heap_cards(VM *vm);
 #endif
@@ -1471,11 +1472,6 @@ int file_waits(VM *vm, OpenFile *f, int prim);
    fiber at its next poll; or here, by the thread, where no fiber may wait */
 void file_room_soon(VM *vm, OpenFile *f);
 void file_room(VM *vm, OpenFile *f);
-/* Of several workers: before a primitive takes the place of what it writes to
-   f, which another worker's collection may move while this waits: what the
-   thread itself would have to wait for first, it waits for here */
-void file_waited_for(VM *vm, OpenFile *f);
-static inline void file_waited(VM *vm, OpenFile *f) { if (vm->shared->world) file_waited_for(vm, f); }
 /* more than that behind: the line that a fiber waits in until it is not, and
    in *mark what it waits for there; or NULL */
 struct FiberLine *file_behind(const VM *vm, OpenFile *f, uint64_t *mark);
@@ -1498,7 +1494,7 @@ int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n);
    EAGAIN where it is because it would */
 int file_ready(VM *vm, OpenFile *f, int what);
 void file_asks(VM *vm, int fd);              /* before a wait until fd can be read: a question is written, as before a read */
-int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n);
+int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of);
 int64_t file_more(VM *vm, OpenFile *f, int may);
 void file_took(OpenFile *f, size_t n);
 /* The fiber waits until more of the file was read ahead, by a read of n
@@ -1532,7 +1528,7 @@ void files_give_back(VM *vm);                /* every file's file_read_back */
 void files_forget_heap(VM *vm);
 void files_release(VM *vm);
 /* n bytes into the file's buffer, or where they go (file_put_slowly); of the
-   object `of` where they lie in the heap, else NULL */
+   object `of` where they lie in the heap, which they do not after it, else NULL */
 static inline int file_put(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
     if (n - 1 >= f->left) return file_put_slowly(vm, f, p, n, of);
     memcpy(f->out + f->nout, p, n);

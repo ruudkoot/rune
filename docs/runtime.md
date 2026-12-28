@@ -666,7 +666,8 @@ what `Runtime.stats` says is live.
   several workers make of a nursery. An object of a quarter of a piece is a
   large one. The low-pause collector's nursery stays whole.
 * `runevm --gc-stress N` collects before every *N*th allocation, a minor
-  collection where there is a nursery; with `--gc-stress-cycles` too, under
+  collection where there is a nursery, and among several workers each *N*th
+  time that a worker goes into C ([In C](#in-c)); with `--gc-stress-cycles` too, under
   the low-pause collector, every such collection begins a cycle where none
   marks, and every slice marks a few hundred bytes, a slice coming every 64
   bytes allocated, so that `make test-gc` and `make test-stress` run every
@@ -1378,8 +1379,19 @@ concurrent-runtime roadmap): in a call of the system's that may wait for the
 disk or longer, or in long arithmetic on numbers that were copied out of the
 heap. A primitive says so round the call alone, and touches no value and
 nothing of the `VM` in it; as it comes back it waits for the end of a stop
-that stands. A string that is written is copied first, or, where it is a large
-object, held where it lies (`vm_hold`).
+that stands. The stop may have been a collection's: an address of the heap that
+was taken before is not used in the call, nor after it, by the primitive or by
+any C between the primitive and the call. A string that is written is copied
+first, or, where it is a large object, held where it lies (`keep`,
+`runtime/files.c`; `vm_hold`); every other primitive has copied what it gives
+to C, and asks for its arguments again where it goes on with them.
+
+That rule is held by `--gc-stress N`: a worker that goes into C, that waits for
+what another's context may bring, or that stops the world makes a collection
+itself each *N*th time, whatever the other workers do just then, and the bytes
+that a minor collection leaves behind are overwritten. A primitive that keeps an
+address across is wrong then every time that the address was a young object's,
+as one that keeps it across an allocation is.
 
 * `IN_C` keeps the scheduler's lock: a read and a write of a file, whose
   order with those of the other fibers the lock is, a product or a quotient of
@@ -2436,7 +2448,9 @@ What is each worker's and yet for everyone to see is taken through the list
 of the workers (`FOR_WORKERS`): a collection takes the return area of each
 for roots, empties the room each allocates in, and makes the copies of each
 again; `--count`, `--stats`, `Runtime.stats` and an image have the sum of
-their counts (`vm_totals`). An open file stays where it is from the first
+their counts (`vm_totals`). `Runtime.stats` reads its numbers one after
+another, and another worker may allocate or collect between two of them.
+An open file stays where it is from the first
 use of its handle on, so that a worker may use one while another opens the
 next (`vm_file`).
 
