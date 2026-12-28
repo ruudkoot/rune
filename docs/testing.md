@@ -4045,7 +4045,10 @@ A program of `tests/fibers` is in one of the lists of
 `tests/runner/workers.sml`: right on any number of workers, or why not, which
 `concurrency/workers/listed` holds to the folder. One that counts what its fibers did counts it by
 `Atomic`, and one that says what order they ran in says it of one worker.
-`fibers/skew` has half of the
+`fibers/events` holds what `runevm --events` writes of four programs to what can be
+(a worker answers after it is asked, the collector runs while the world stands, a
+fiber runs on one worker at a time) and to the figures of `--stats`, and a run of one
+worker with the trace to the counts of one without. `fibers/skew` has half of the
 fibers allocate four times more slowly, and as many collections as the nursery
 asks for and no more.
 

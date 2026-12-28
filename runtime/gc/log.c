@@ -2,6 +2,7 @@
    pass of the collector, in the columns its header names, and lines at
    exit that agree with --count and --stats. */
 #include "gc/gc.h"
+#include "events.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -19,9 +20,11 @@ void log_pass_begin(VM *vm, PassMark *m) {
     m->used_before = USED_STOCK(vm);
     m->cpu0 = vm->shared->gc_log ? sys_thread_time_ns() : 0;
     m->t0 = sys_clock_ns();
+    EVENT_AT(vm, EV_COLLECTS, m->t0, 0, 0);
 }
 
 void log_pass_end(VM *vm, const PassMark *m, const char *kind, int64_t pause) {
+    EVENT_AT(vm, EV_COLLECTED, m->t0 + pause, kind[0] == 'f' ? EVENT_FULL : kind[1] == 'i' ? EVENT_MINOR : EVENT_MARK, USED_STOCK(vm));
     if (!vm->shared->gc_log) return;
     int64_t cpu = sys_thread_time_ns() - m->cpu0;
     uint64_t resident, peak_resident, peak_virtual;

@@ -84,6 +84,12 @@ typedef struct Worker {
     size_t ncut, cut_cap;
     struct FiberTime *dead;  /* times in its context that nobody waits for any more */
     size_t ndead;
+    /* what --stats says (world_report). Its stops: how many, the time until all the others were outside, in all and at
+       most, and the time from then to the end; written by it, in its stop. And the others' that waited for it: how many, and
+       how long until it was outside, in all and at most; written by who stops the world, in its stop */
+    uint64_t stops, awaited;
+    int64_t waited_ns, longest_ns, stopped_ns, answered_ns, slowest_ns;
+    int seen;                /* who stops the world has found it outside */
     /* the nursery's pieces that are its home, and how many were drawn there, by anybody (gc/nursery.c) */
     uint32_t home, homes, drawn;
 } Worker;
@@ -105,10 +111,7 @@ typedef struct World {
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
     int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
     int nidle;               /* the workers that are idle, of those that run (world_runs) */
-    /* what --stats says, written while the world is stopped */
-    uint64_t stops;
-    int64_t waited_ns, longest_ns, stopped_ns;   /* from a request until all were outside, in all and at most; and from then to the end */
-    int64_t asked_at, stopped_at;
+    int64_t stopped_at;      /* since when it is, by the clock */
 } World;
 
 /* how many workers run, of which any may bring a fiber that is ready: before
@@ -179,6 +182,8 @@ void world_heap_give(VM *vm);
 /* and in a worker that finds the program ended: it keeps to its context until
    the process is gone */
 VM_NORETURN void world_retires(VM *vm);
+/* --stats: the stops, of all the workers and of each */
+void world_report(const VM *vm, FILE *out);
 /* a fiber was made ready: a worker that sleeps told, if there is one; and
    something came to this worker's context, for one that waits in place */
 void world_ready(VM *vm);

@@ -688,13 +688,22 @@ void vm_intinf_version(FILE *out) {
     fputs("GMP disabled; SML arithmetic\n", out);
 #endif
 }
+/* (of several workers the sums: what they had at the most is then no more
+   than the peak that is told, each one's having been at a time of its own) */
 void vm_intinf_report(const VM *vm, FILE *out) {
+    uint64_t calls = 0, allocations = 0, allocated = 0;
+    size_t peak = 0, live = 0;
+    FOR_WORKERS(vm, w) {
+        calls += w->intinf_gmp_calls;
+        allocations += w->intinf_gmp_allocations;
+        allocated += w->intinf_gmp_allocated;
+        peak += w->intinf_gmp_peak;
+        live += w->intinf_gmp_live;
+    }
     fprintf(out, "runevm: intinf: %s, max %zu bits, GMP memory limit %zu, "
             "%llu GMP calls, %llu GMP allocations, %llu GMP bytes requested, %zu GMP peak, %zu GMP live\n",
             vm_intinf_available(vm) ? "gmp" : "sml", vm_intinf_max_bits(vm), vm_intinf_gmp_memory(vm),
-            (unsigned long long)vm->intinf_gmp_calls, (unsigned long long)vm->intinf_gmp_allocations,
-            (unsigned long long)vm->intinf_gmp_allocated,
-            vm->intinf_gmp_peak, vm->intinf_gmp_live);
+            (unsigned long long)calls, (unsigned long long)allocations, (unsigned long long)allocated, peak, live);
 }
 
 /* ---- the entry points of IntInf.int's primitives (intinf.h) ---- */

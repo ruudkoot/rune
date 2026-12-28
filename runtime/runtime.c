@@ -5,6 +5,7 @@
 #include "gc/gc.h"
 #include "fiber.h"
 #include "world.h"
+#include "events.h"
 #include "io_ops.h"
 #include "sys/sys.h"
 #include "intinf.h"
@@ -68,6 +69,7 @@ void vm_stop(VM *vm, int status) {
     world_ends(vm);
     vm_isa_report(vm);
     files_last(vm);
+    events_close(vm);
     if (vm->shared->host) vm->shared->host->over(vm->shared->host, vm, status, 0);
     exit(status);
 }
@@ -1084,6 +1086,7 @@ void vm_exit(VM *vm, int status) {
 #ifdef RUNE_PCCOV
     pccov_flush();
 #endif
+    events_close(vm);
     if (vm->shared->intinf_stats) vm_intinf_report(vm, stderr);
     Totals made = vm_totals(vm);
     if (vm->shared->count)
@@ -1111,6 +1114,7 @@ void vm_exit(VM *vm, int status) {
     if (vm->shared->stats && vm->gc.cycles + vm->gc.slices)   /* the low-pause collector's (runtime/gc/cycle.c) */
         fprintf(stderr, "runevm: %llu cycles of incremental marking, in %llu slices\n",
                 (unsigned long long)vm->gc.cycles, (unsigned long long)vm->gc.slices);
+    if (vm->shared->stats && worlds(vm)) world_report(vm, stderr);
     if (vm->shared->stats && vm->io)
         fprintf(stderr, "runevm: operations that wait: %s\n", io_backend(vm->io));
     if (vm->shared->stats && made.boxes)   /* the representation's own, which --count leaves out (vm.h) */

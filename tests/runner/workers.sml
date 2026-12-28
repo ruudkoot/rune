@@ -170,6 +170,140 @@ struct
       else ()
     end
 
+  (* The trace of what the workers do (runevm --events; docs/runtime.md, The
+     events) says what --stats says, and nothing that cannot be. Of the stops:
+     one is over before the next is asked for, who asks sees every other worker
+     outside once before the world stands, a worker answers between the request
+     and that, and the collector runs while the world stands and by who stopped
+     it; and their number, the waits and the times stopped are the counters', to
+     the nanosecond. Of the fibers: each is made ready once before it runs, and
+     runs on one worker at a time *)
+  fun traced (n, says) (file, err) =
+    let
+      fun number s = getOpt (LargeInt.fromString s, ~1) and small s = getOpt (Int.fromString s, ~1)
+      (* who stops the world, since when, whom it has seen, and since when the world stands *)
+      val stop : {by : int, asked : LargeInt.int, seen : int list, stands : LargeInt.int option} option ref = ref NONE
+      val stops = ref 0 and waited = ref (0 : LargeInt.int) and most = ref (0 : LargeInt.int) and stopped = ref (0 : LargeInt.int)
+      val collections = ref 0
+      (* of each fiber, by its serial: ready, or the worker that runs it *)
+      datatype place = Away | Ready | On of int
+      val places = Array.array (100000, Away)
+      val () = Array.update (places, 0, On 0)
+      fun nothing () = ()
+      (* why an event cannot be the next, if it cannot, and what holds after it *)
+      fun event (at, w, name, about) : string option * (unit -> unit) =
+        let
+          val t = number at and w = small w
+          fun within f = case !stop of SOME s => f s | NONE => (SOME "no stop was asked for", nothing)
+          (* the collector's, which has the world stopped where there are others *)
+          fun alone act = if n = 1 then (NONE, act) else within (fn {by, stands, ...} => (if by = w andalso isSome stands then NONE else SOME "the world does not stand", act))
+          fun fiber f = case about of k :: _ => f (small k) | [] => (SOME "of no fiber", nothing)
+          fun runsHere f = case Array.sub (places, f) of
+                             On k => if k = w then NONE else SOME "it runs on another"
+                           | _ => SOME "it does not run"
+          fun now (f, place) () = Array.update (places, f, place)
+        in
+          case name of
+            "stop-asks" => (if isSome (!stop) then SOME "another stop is not over" else NONE,
+                            fn () => stop := SOME {by = w, asked = t, seen = [], stands = NONE})
+          | "stop-answers" => within (fn {by, seen, stands, ...} =>
+              (if by = w orelse isSome stands orelse List.exists (fn k => k = w) seen then SOME "it was not asked, or was outside" else NONE, nothing))
+          | "stop-sees" => within (fn {by, asked, seen, stands} =>
+              let val k = case about of k :: _ => small k | [] => ~1
+              in
+                (if by <> w orelse k = by orelse isSome stands orelse List.exists (fn j => j = k) seen then SOME "seen before, or by another" else NONE,
+                 fn () => stop := SOME {by = by, asked = asked, seen = k :: seen, stands = stands})
+              end)
+          | "stop-stands" => within (fn {by, asked, seen, stands} =>
+              (if by <> w orelse isSome stands orelse length seen <> n - 1 then SOME "not every other worker was seen" else NONE,
+               fn () => (stops := !stops + 1; waited := !waited + (t - asked); most := LargeInt.max (!most, t - asked);
+                         stop := SOME {by = by, asked = asked, seen = seen, stands = SOME t})))
+          | "stop-ends" => within (fn {by, stands, ...} =>
+              (if by <> w then SOME "by another" else if isSome stands then NONE else SOME "the world does not stand",
+               fn () => (Option.app (fn s => stopped := !stopped + (t - s)) stands; stop := NONE)))
+          | "collects" => alone nothing
+          | "collected" => alone (fn () => collections := !collections + 1)
+          | "ready" => fiber (fn f => (if Array.sub (places, f) = Ready then SOME "it is ready already" else NONE, now (f, Ready)))
+          | "runs" => fiber (fn f => (if Array.sub (places, f) = Ready then NONE else SOME "it was not ready", now (f, On w)))
+          | "leaves" => fiber (fn f => if Array.sub (places, f) = Ready then (NONE, nothing)   (* (which it was made before: a turn, a yield) *)
+                                       else (runsHere f, now (f, Away)))
+          | "ends" => fiber (fn f => (runsHere f, now (f, Away)))
+          | _ => (if List.exists (fn x => x = name) ["spawns", "sleeps", "wakes", "submits", "completes"] then NONE else SOME "of no kind", nothing)
+        end
+      fun wrong ((at, w, name, about), what) = says ("the event " ^ String.concatWith " " (at :: w :: name :: about) ^ ": " ^ what)
+      (* Those of one time, which the clock may give to several workers one after
+         the other: in an order that can be, each worker's in its own. What lets
+         another go on and is no news of it itself, an answer before it is seen,
+         goes first where it can be: it makes no other of them impossible *)
+      fun together [] = ()
+        | together (es as first :: _) =
+            let
+              fun heads (_, []) = []
+                | heads (had, (e as (_, w, _, _)) :: es) = if List.exists (fn v => v = w) had then heads (had, es) else e :: heads (w :: had, es)
+              fun without (_, []) = []
+                | without (e, d :: ds) = if d = e then ds else d :: without (e, ds)
+              val (before', after) = List.partition (fn (_, _, name, _) => name = "stop-answers" orelse name = "leaves") (heads ([], es))
+              val next = case List.find (fn e => not (isSome (#1 (event e)))) (before' @ after) of SOME e => e | NONE => first
+              val (why, act) = event next
+            in Option.app (fn what => wrong (next, what)) why; act (); together (without (next, es)) end
+      fun inTime (_, []) = ()
+        | inTime (last, es as (e as (at, _, _, _)) :: _) =
+            let
+              fun split (es as (d as (t, _, _, _)) :: ds) = if t = at then let val (a, b) = split ds in (d :: a, b) end else ([], es)
+                | split [] = ([], [])
+              val (now, later) = split es
+            in
+              if number at < last then wrong (e, "earlier than the one before") else ();
+              together now; inTime (number at, later)
+            end
+      fun parsed l = case String.tokens Char.isSpace l of
+                       t :: w :: name :: about => SOME (t, w, name, about)
+                     | _ => (says ("the event " ^ l ^ ": not of the form"); NONE)
+      val () = inTime (0, List.mapPartial parsed (List.filter (fn l => not (String.isPrefix "#" l)) (lines (read file))))
+      val told = List.filter (String.isSubstring " workers: ") (lines (read err))
+      val counted = "runevm: " ^ Int.toString n ^ " workers: " ^ Int.toString (!stops) ^ " stops, " ^ LargeInt.toString (!waited) ^ " ns until all stood, "
+                    ^ LargeInt.toString (!most) ^ " ns at most, " ^ LargeInt.toString (!stopped) ^ " ns stopped"
+    in
+      if isSome (!stop) then says "a stop that does not end" else ();
+      if n = 1 orelse told = [counted] then () else says ("the events add up to " ^ counted ^ ", and --stats says " ^ String.concatWith "; " told);
+      if !collections = 0 then says "it has no collection" else ()
+    end
+  (* and it changes nothing that one worker counts, on each engine *)
+  fun counts (dir, name, rbc) =
+    let
+      val () = scratch dir
+      fun counted (w, opts) =
+        let
+          val err = dir ^ "/" ^ w ^ ".err"
+          val status = exec {cmd = [fromRoot "bin/runevm", "--count", "--slice=0"] @ opts @ [rbc], dir = SOME dir, stdin = "", stdout = dir ^ "/" ^ w ^ ".out",
+                             stderr = err, timeout = 60}
+        in (status, List.filter (String.isPrefix "runevm: count: ") (lines (read err))) end
+      fun same (w, opts) =
+        let val a = counted (w, opts) and b = counted (w ^ "-traced", ["--events", w ^ ".trace"] @ opts)
+        in
+          if #1 a <> 0 then fail (name, w ^ ": exit " ^ Int.toString (#1 a))
+          else if a = b then () else fail (name, w ^ ": with --events " ^ String.concatWith "; " (#2 b) ^ ", and without it " ^ String.concatWith "; " (#2 a))
+        end
+    in List.app same [("interpreter", ["--jit=off"]), ("tier2", ["--jit=all", "--jit-tier=2"])] end
+  fun events (tier, n) =
+    let
+      val k = "events"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
+      val () = scratch dir
+      fun one name =
+        case compiled (name, dir, ["--allow-prim", "tests/fibers/" ^ name ^ ".sml"]) of
+          NONE => ()
+        | SOME rbc =>
+            runsOf (tier, n, dir ^ "/" ^ name, rbc, [], "", [("traced", ["--stats", "--events", "trace", "--heap-size", "65536", "--nursery", "65536"], 2)],
+                    fn (what, status, out, err) =>
+                      (judged (name, fromRoot ("tests/fibers/" ^ name ^ ".expected")) (what, status, out, err);
+                       traced (n, fn s => fail (name, what ^ ": " ^ s)) (OS.Path.dir out ^ "/trace", err)))
+      fun counting name = Option.app (fn rbc => counts (dir ^ "/" ^ name ^ "-counts", name, rbc)) (compiled (name, dir, ["--allow-prim", "tests/fibers/" ^ name ^ ".sml"]))
+    in
+      List.app one ["pipes", "sleeps", "sockets", "waits"];
+      if tier = "workers" then List.app counting ["cells", "deep", "results"] else ()
+    end
+
   (* Half of its fibers allocate four times more slowly than the others, and
      yet no more collections come than the nursery asks for: a stop for each
      time that all of it is used, and at most a tenth more *)
@@ -276,7 +410,7 @@ struct
   fun tests (tier, n) =
     let fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits"]),
+      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "events" "events", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits"]),
        Test.describe "lib" (List.map (each "library") librarySuites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
@@ -299,6 +433,7 @@ struct
         (case (what, Int.fromString n) of
            ("workers-one", SOME n) => SOME (fn () => one (tier, n) k)
          | ("workers-grows", SOME n) => SOME (fn () => grows (tier, n))
+         | ("workers-events", SOME n) => SOME (fn () => events (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))

@@ -28,6 +28,7 @@
    and the fiber it runs, whose state is in its VM (fiber_cut). */
 #include "fiber.h"
 #include "world.h"
+#include "events.h"
 #include "gc/gc.h"
 #include "io_ops.h"
 #include <errno.h>
@@ -78,7 +79,17 @@ static inline void ready(VM *vm, Fiber *f) {
     if (s->tail) s->tail->queue = f; else s->head = f;
     s->tail = f;
     s->nready++;
+    EVENT(vm, EV_READY, f->serial, 0);
     if (worlds(vm)) world_ready(vm);
+}
+static inline int submits(VM *vm, IoOp *op) {
+    EVENT(vm, EV_SUBMITS, (uint64_t)op->kind, 0);
+    return io_submit(vm->io, op);
+}
+/* the fiber that ran, whose context is saved and which waits for what its
+   state says, noted; nothing of a worker that had none, or of one that ended */
+static inline void left(VM *vm, const Fiber *f) {
+    if (vm->events && f->state != FIBER_RUNS && f->state != FIBER_ENDED) EVENT(vm, EV_LEAVES, f->serial, f->state);
 }
 static inline Fiber *next_ready(Fibers *s) {
     Fiber *f = s->head;
@@ -123,6 +134,7 @@ static void fiber_on(VM *vm, Fiber *f) {
     vm->shared->sched.polled = 0;
     if (vm_asked(vm) | f->pending) polls_again(vm);
     vm->shared->sched.switches++;
+    EVENT(vm, EV_RUNS, f->serial, 0);
 }
 static inline int fiber_run(VM *vm, Fiber *f) {
     fiber_on(vm, f);
@@ -565,6 +577,7 @@ static void hear(VM *vm) {
         ready(vm, f);
     }
     for (IoOp *op; (op = io_take(io));) {
+        EVENT(vm, EV_COMPLETES, (uint64_t)op->kind, 0);
         if (op->who & 2) {
             IoOp *g = (IoOp *)(uintptr_t)(op->who - 2);
             group_heard(vm, g, op);
@@ -628,7 +641,9 @@ static Fiber *idle_among(VM *vm) {
         own->idle = 1;
         own->woken = 0;
         if (++w->nidle == world_runs(w) && s->monitor) fiber_monitor_asleep(s->monitor);
+        EVENT(vm, EV_SLEEPS, 0, 0);
         fiber_serves(vm);
+        EVENT(vm, EV_WAKES, 0, 0);
         if (s->monitor) fiber_monitor_awake(s->monitor);
         own->idle = 0;
         if (!own->woken) w->nidle--;
@@ -652,7 +667,9 @@ static Fiber *idle(VM *vm) {
         if (!s->nwaiting && !user_may_wake(s)) deadlock(vm);
         if (!vm->io) { (void)fiber_io(vm); continue; }   /* (one that came before found nothing to wake) */
         if (s->monitor) fiber_monitor_asleep(s->monitor);
+        EVENT(vm, EV_SLEEPS, 0, 0);
         (void)io_wait(vm->io, TIME_NEVER);
+        EVENT(vm, EV_WAKES, 0, 0);
         if (s->monitor) fiber_monitor_awake(s->monitor);
         hear(vm);
     }
@@ -672,6 +689,7 @@ static inline void turn(VM *vm) { if (--vm->turns <= 0) look(vm); }
 /* the fiber to run after the running one, whose context is saved, or which
    is over */
 static inline Fiber *next_fiber(VM *vm) {
+    left(vm, vm->fiber);
     turn(vm);
     Fiber *f = next_ready(&vm->shared->sched);
     return f ? f : idle(vm);
@@ -774,7 +792,7 @@ int fiber_waits(VM *vm, int prim, IoOp *op) {
     me->again = (uint16_t)(prim + 1);
     me->state = FIBER_ASKS;
     one_waits(vm);
-    if (!io_submit(vm->io, op)) return gives_way(vm);
+    if (!submits(vm, op)) return gives_way(vm);
     s->nwaiting--;
     me->state = FIBER_RUNS;
     me->again = 0;
@@ -805,7 +823,7 @@ int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, in
         op->who = (uint64_t)(uintptr_t)g | 2;
         if (q->n == 0) op->deadline = deadline;   /* (that of all) */
         q->of[q->n++] = op;
-        if (!io_submit(vm->io, op)) { q->left++; continue; }
+        if (!submits(vm, op)) { q->left++; continue; }
         group_heard(vm, g, op);
     }
     if (q->left) return gives_way(vm);
@@ -821,7 +839,7 @@ int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, in
 int fiber_file_submits(VM *vm, OpenFile *f, IoOp *op) {
     op->who = (uint64_t)(uintptr_t)f | 1;
     one_waits(vm);
-    if (!io_submit(vm->io, op)) return 0;
+    if (!submits(vm, op)) return 0;
     vm->shared->sched.nwaiting--;
     return 1;
 }
@@ -1229,6 +1247,7 @@ int fiber_spawn(VM *vm) {
     s->live++;
     s->created++;
     f->serial = ++s->serials;
+    EVENT(vm, EV_SPAWNS, f->serial, 0);
     ready(vm, f);
     return answer(vm, 2, mk_ptr(o));
 }
@@ -1274,6 +1293,7 @@ int fiber_end(VM *vm) {
     if (s->alarm_of == me) s->alarm_of = NULL;
     if (s->catches == me) catches_no_more(vm);
     s->ended++;
+    EVENT(vm, EV_ENDS, me->serial, 0);
     if (worlds(vm)) {
         /* over before this worker sleeps, should no other fiber be ready */
         world_nobody(vm);
@@ -1324,6 +1344,7 @@ int fiber_turn(VM *vm, uint32_t len) {
     me->again = AGAIN_ERRNO;
     ready(vm, me);
     s->preempted++;
+    left(vm, me);
     return fiber_run(vm, f);
 }
 
@@ -1438,6 +1459,7 @@ int fiber_yield(VM *vm) {
     fiber_leaves(vm, me);
     ready(vm, me);
     me->state = FIBER_YIELDS;
+    left(vm, me);
     return fiber_run(vm, f);
 }
 
@@ -1744,6 +1766,7 @@ void fiber_forked(VM *vm) {
     Fibers *s = &vm->shared->sched;
     IoHub *hub = vm->shared->io_hub;
     fiber_monitor_forked(vm);
+    events_forget(vm);
     world_forked(vm);
     /* times that were set with the contexts of others, which go */
     if (s->alarm) time_mine(vm, s->alarm);

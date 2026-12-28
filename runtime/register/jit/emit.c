@@ -2818,7 +2818,8 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     (void)pc; (void)n;
     AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
     int in_line = !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
-        && !j->vm->shared->native_code;  /* (and native code's have a raw area each, which a switch in line does not move) */
+        && !j->vm->shared->native_code   /* (and native code's have a raw area each, which a switch in line does not move) */
+        && !j->vm->events;               /* (and C says what happens: --events) */
     if (in_line && a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
     else if (in_line && a == PRIM_fiber_wait_park) wait_park_in_line(j, read_i32(L), &slow);
     as_bind(A, &slow);

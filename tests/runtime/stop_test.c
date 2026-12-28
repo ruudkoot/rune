@@ -365,7 +365,9 @@ int main(void) {
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
         /* (7 schedules, three of them of two stops) */
         if (under_stop != won) fail("a stop was counted twice, or two were at once");
-        if (vm->shared->world->stops != won + 10) fail("the world's count of its stops is another");
+        uint64_t stops = 0;
+        FOR_WORKERS(vm, k) stops += k->own->stops;
+        if (stops != won + 10) fail("the workers' counts of their stops are others");
         taken = won > 0 && under_lock > 0;
         if (!taken) fail("nobody stopped the world");
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(passes, vms[i], (size_t)1 << 20);

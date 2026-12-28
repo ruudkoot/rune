@@ -429,7 +429,8 @@ What it is and is not:
   taken for a pointer that is not one, and nothing is scanned
   conservatively.
 * **Stop-the-world, in pieces.** The program does not run during a
-  collection, and there is no second thread. A minor collection copies
+  collection: one worker makes it, and the others, where there are any, stand
+  meanwhile ([Workers](#workers)). A minor collection copies
   what of the nursery is live; the throughput collector's full collection
   marks all that is live, the data that has been live since the program
   started with it, in one pause; the low-pause collector's marking is cut
@@ -1486,6 +1487,52 @@ an instance of its own (`runtime/register/many_loop.c`).
 exception -- stops the world once more and takes it for itself: the others run no fiber
 any more, and serve their contexts until the process is gone, so that what
 was written still reaches its file.
+
+### What is counted, and the events
+
+Each worker counts what it does; `--count`, `Runtime.stats` and the figures of
+GMP and of the general path of calls are the sums, taken while the world stands
+or once it has ended. `--stats` says beside them, for the stops of all the
+workers and of each: how many it made, how long it waited until all the others
+were outside, in all and at most, and how long the world stood; and how often
+and how long the others waited for it. A worker that was outside when it was
+asked is not one that was waited for.
+
+`runevm --events FILE` writes what happens in each worker, and when, into a
+buffer of the worker's own, without a lock (`runtime/events.h`), and all of
+them into FILE in the order of time as the program ends: the first
+16,777,216 of each worker, and how many came after. Without the option an event costs a look at
+one word, and with it a program of one worker counts what it counts without.
+Its times are the clock's and so another in every run. A program that is
+replaced (`Posix.Process.exec`) writes nothing, nor does the child of a fork.
+
+    # rune-events 1 workers=4 dropped=0
+    # ns worker event: stop-asks, stop-answers, stop-sees worker, ...
+    33124900 2 stop-asks
+    33125100 0 stop-answers
+    33125300 2 stop-sees 0
+
+A line is the time in nanoseconds since the file was opened, the worker, the
+event, and what it is about. A fiber goes by its number, 0 the program's first
+and the others in the order in which they were spawned. Lines of one time, which
+a clock with steps of 100 ns gives to what several workers do one after the
+other, are in the order of the workers and not of what came first.
+
+| Event | What has happened |
+|---|---|
+| `stop-asks` | the worker is to stop the world: from here on the others are asked |
+| `stop-answers` | a worker that was inside has found that, and is outside next |
+| `stop-sees K` | who asked has seen that worker K is outside. The time from `stop-asks` is the time to stop of that worker |
+| `stop-stands`, `stop-ends` | all are outside; they go on |
+| `collects`, `collected PASS BYTES` | a pass of the collector (`minor`, `full`, or a `mark`ing slice), and the bytes in the heap after it |
+| `spawns F`, `ends F` | a fiber is made, and is over |
+| `ready F` | it may run: it was made, or what it waited for is there, or its turn is over |
+| `runs F`, `leaves F STATE` | the worker runs it, and does no more: it is `ready` again, `yields`, is `parked` in a wait, `waits` for a suspension, `asks` for something outside the program or `pauses` until an interrupt |
+| `sleeps`, `wakes` | the worker has no fiber to run |
+| `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`) |
+
+While events are written compiled code switches fibers in C and not in line,
+or it would say nothing of it.
 
 ## Interrupts
 
