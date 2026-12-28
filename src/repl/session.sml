@@ -19,8 +19,27 @@ struct
      independent one of a top-level declaration (Elaborate.recover, D17) *)
   exception Reported
 
+  (* ---- the session of several fibers (docs/repl.md, Several fibers) ----
+     The compiler is one state, and so is what the session keeps, below: a
+     fiber has them alone from before it parses until what it made of that
+     is linked, or undone, and again while what a declaration bound becomes
+     the session's. What the program runs -- a declaration, the reader of
+     Compiler.compile -- runs with the session free, so that it may use a
+     file itself, and may wait for a fiber that does.
+
+     alone f: f () by the fiber that has the session, masked, so that an
+     interrupt finds nothing half done: it waits for what runs next. f calls
+     no code of the program's, and nothing that is alone itself. *)
+  val lock = RuneLock.lock ()
+  val refused = (Fail "the session is another fiber's, in a function that foreign code called back",
+                 Fail "the session taken twice by one fiber")
+  fun alone (f : unit -> 'a) : 'a = ReplFront.masked (fn () => RuneLock.holdingElse (lock, refused, f))
+
   val env : Env.env ref = ref Env.initial
   val fixity : Fixity.env ref = ref Fixity.initial
+  (* how often the session went back to a mark (ReplLoop.restart): what was
+     compiled before that is of names that are gone, and binds nothing *)
+  val restarts : int ref = ref 0
   (* the declarations compiled so far, for the names of their units and of
      their printers' sources *)
   val count : int ref = ref 0
@@ -555,7 +574,10 @@ struct
       handle e => (UnitBasis.undo start; Source.unregister echoName; raise e)
     end
 
-  fun loadLibrary (name : string) : string list =
+  (* the session's names are the library's while its files are loaded, whose
+     top level runs with the session taken *)
+  fun loadLibrary (name : string) : string list = alone (fn () => load name)
+  and load (name : string) : string list =
     let
       val root = !libRoot
       val closure = LibraryIndex.libraries (root, [name])
@@ -763,7 +785,7 @@ struct
 
   (* the text elaborated against the session, every error reported, and then
      undone: the declarations, their variables resolved and typed (the
-     engine's typeAt and check) *)
+     engine's typeAt and check); with the session taken (ReplSession.alone) *)
   fun elaborated (text : string) : Ast.dec list =
     let
       val decs = declarations text
@@ -783,7 +805,8 @@ struct
       handle e => (undo (); raise e)
     end
 
-  fun typeOf (text : string) : Types.ty =
+  fun typeOf (text : string) : Types.ty = ReplSession.alone (fn () => typeOf' text)
+  and typeOf' (text : string) : Types.ty =
     let
       (* the expression lexed by itself, so that an error points into it,
          behind the tokens of `val it =` *)

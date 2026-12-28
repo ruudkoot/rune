@@ -178,7 +178,7 @@ struct
     "  in " ^ function ^ (if file = "" then "" else " at " ^ Source.shownPlace (file, line, column))
 
   fun backtrace () : string =
-    case !ReplLoop.lastTrace of
+    case !(#trace (ReplLoop.own ())) of
       [] => "no trace: nothing has raised an exception that the REPL caught\n"
     | frames => String.concat (List.map (fn f => frame f ^ "\n") frames)
 

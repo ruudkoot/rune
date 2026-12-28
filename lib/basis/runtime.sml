@@ -176,14 +176,25 @@ struct
 
     fun catchHeapLimit (n, e) = catchHeapLimit' (n, e)
 
-    (* The REPL's: `raiseMark ~1` makes the handler pushed last the one whose
-       raises -- those that leave the code the REPL runs -- record the
-       frames they leave, and `raiseMark m` puts back a mark it gave before;
-       `raiseTrace ()` is those frames, innermost first (rt_raise_mark,
-       rt_raise_trace) *)
-    fun raiseMark m = raiseMark' m
-    fun raiseTrace () : frame list =
-      List.map (fn (f, file, l, c) => {function = f, file = file, line = l, column = c}) (raiseTrace' ())
+    (* The REPL's: `raiseTraced (f, keep)` is `f ()`, and where a raise leaves
+       that, `keep` is given the frames it left, innermost first, before it
+       goes on. `rt_raise_mark ~1` makes the handler pushed last the one whose
+       raises record the frames they leave, and with another number puts back
+       a mark it gave before. The worker has room for one raise's, whichever
+       fiber's is the last, so `rt_raise_trace` is asked for them before
+       anything is called, where the fiber's turn may end. *)
+    fun raiseTraced (f, keep) =
+      let val prior = ref 0
+      in
+        (prior := raiseMark' ~1; let val r = f () in ignore (raiseMark' (!prior)); r end)
+        handle e =>
+          let val left = raiseTrace' ()
+          in
+            ignore (raiseMark' (!prior));
+            keep (List.map (fn (f, file, l, c) => {function = f, file = file, line = l, column = c} : frame) left);
+            raise e
+          end
+      end
 
     (* The REPL's debugger (the REPL roadmap's D22 and M12; runtime/debug.c,
        the rt_debug primitives).

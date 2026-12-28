@@ -10,14 +10,16 @@
 #   model        the configurations that must fail without the rule (models/configurations.tsv), or `litmus` and a test whose
 #                wrong outcome is allowed without it (litmus/verdicts.tsv)
 #   file, text, replacement   the one edit of the C, of the native back end (lib/native), which the compiler is built with, or of
-#                a library's Standard ML: the text is in the file exactly once (\n a line break, \t a tab, \\ a backslash)
+#                a library's or the REPL's Standard ML: the text is in the file exactly once (\n a line break, \t a tab, \\ a
+#                backslash)
 #   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers, suite,
 #                a test on one worker, whose fibers give way at polls where its options have a --slice, io,
 #                tests/runtime/io_test.c under the address sanitizer, windows, the same test on Windows, or library, a suite of
-#                lib/concurrent compiled over the edited library, whose fibers give way as its --slice says
+#                lib/concurrent compiled over the edited library, whose fibers give way as its --slice says, or repl, a
+#                transcript typed to the REPL built with the edit
 #   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, after the level to
 #                compile it at (-O0) where that is not the default, and the options of runevm
-#                (--native is the compiler's too). A library's runs after the first
+#                (--native is the compiler's too). A library's and the REPL's runs after the first
 #                have a --slice of one more each
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
 card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
@@ -279,3 +281,6 @@ fork-interrupt	the user's interrupt that had come before a fork and was not hear
 runs-alone	before the first spawn, and in a fork's child before its own, the workers that may bring a ready fiber are one	killed	-	runtime/world.h	return w->started ? w->n : 1;	return w->n;	workers	1	tests/fibers/alone_waits.sml --workers=4	-
 lib-scope-late	a fiber begun in a scope that was cancelled is interrupted, so that its first wait ends it	killed	-	lib/concurrent/scope/scope.sml	(if told then Fiber.interrupt (Fiber.self ()) else (); f ())	f ()	library	1	tests/lib/concurrent/scope/scope.sml --slice=7	it waits for ever
 lib-scope-first	`first` begins no more once there is a value	killed	-	lib/concurrent/scope/scope.sml	start (s, fn () => win (s, f ()), false)	fork (s, fn () => win (s, f ()))	library	1	tests/lib/concurrent/scope/scope.sml --slice=7	-
+repl-session-lock	a fiber has the REPL's session alone while it parses, compiles and binds	killed	-	src/repl/session.sml	ReplFront.masked (fn () => RuneLock.holdingElse (lock, refused, f))	ReplFront.masked f	repl	1	tests/repl/together/uses.in --slice=1009	-
+repl-session-mask	an interrupt waits while a fiber waits for the session or has it	killed	-	src/repl/session.sml	ReplFront.masked (fn () => RuneLock.holdingElse (lock, refused, f))	RuneLock.holdingElse (lock, refused, f)	repl	3	tests/repl/together/uses.in --slice=1009	-
+repl-restarts	what was compiled before the session went back to a mark binds nothing	killed	-	src/repl/repl.sml	if restarts = !ReplSession.restarts then bound made	if restarts >= 0 then bound made	repl	1	tests/repl/together/reload.in --slice=1009	-

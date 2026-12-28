@@ -40,7 +40,9 @@ keep these invariants:
   made of where a closure is too dear, or by the one fiber that has a
   `RuneLock.lock` (`lib/basis/runelock.sml`; docs/runtime.md, *The library's
   locks*), and costs a program without fibers one look at
-  `RuneLock.fibers` at most.
+  `RuneLock.fibers` at most. The compiler's state and the session's, in the
+  REPL, are used inside `ReplSession.alone` (`src/repl/session.sml`;
+  docs/repl.md, *Several fibers*), which holds no code of the program's.
 * When adding a basis structure, add a `basis.<name>` row listing its members
   and add the file to `lib/basis/library.build` in a block of its class
   (`docs/build.md`). What it provides and requires is worked out from the

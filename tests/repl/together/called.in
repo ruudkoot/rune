@@ -1,0 +1,26 @@
+(* A function that foreign code calls back cannot wait for the session while
+   another fiber has it, and says so (docs/repl.md, Several fibers); where
+   nobody has it, it asks what it likes. No unit is linked there, so a `use`
+   compiles nothing in one either way (Runtime.link) *)
+(Compiler.printDepth := 0; Compiler.prompt1 := ""; Compiler.prompt2 := "");
+fun calling f =
+  let
+    open RuneForeign
+    val sort = prepare {symbol = symbol (openLibrary "libc.so.6", "qsort"), abi = 0, result = Void, arguments = [Pointer, UInt64, UInt64, Pointer]}
+    val space = allocate 0w8
+    val () = write (space, 0w0, "bbbbaaaa")
+    val back = callback {abi = 0, result = SInt32, arguments = [Pointer, Pointer], failure = Default (Signed 0),
+                         function = fn _ => (f (); Signed 0)}
+  in fn () => ignore (invoke (sort, [Address (SOME space), Unsigned 0w2, Unsigned 0w4, Address (SOME back)])) end;
+val said = ref "";
+val calls = calling (fn () => said := Repl.typeOf "1" handle e => said := General.exnMessage e);
+calls ();
+val alone = !said;
+val over = ref false;
+ignore (Fiber.spawn (fn () => (use "tests/repl/together/shapes.sml"; over := true)));
+fun tries () = if !over then "never refused" else (calls (); if !said = "int" then (Fiber.yield (); tries ()) else !said);
+val met = tries ();
+while not (!over) do Fiber.yield ();
+Compiler.printDepth := 20;
+(alone, met);
+(shapes, flat);
