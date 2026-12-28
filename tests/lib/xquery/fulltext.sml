@@ -155,11 +155,54 @@ struct
         evalBoolCfg (ftCfg, SOME doc, qScoreBounds))
     end
 
+  fun expectError (label, cfg, src, expectedCode) =
+    let
+      val got =
+        (ignore (XQuery.evaluate XPath.defaultDynamic (XQuery.compile cfg src)); NONE)
+        handle XQuery.XQueryError {code, ...} => SOME (#localName code)
+    in
+      check (label ^ " (expected " ^ expectedCode ^ ", got " ^ Option.getOpt (got, "OK") ^ ")",
+        got = SOME expectedCode)
+    end
+
+  fun testFullTextHardeningAndEdgeCases () =
+    let
+      val manyA = String.concatWith " " (List.tabulate (12, fn _ => "a"))
+      val qBomb = "'" ^ manyA ^ "' contains text 'a' ftand 'a' ftand 'a' ftand 'a' ftand 'a'"
+    in
+      expectError ("empty wildcard quantifier .{} raises FTDY0020",
+        ftCfg, "'abc' contains text 'a.{}b' using wildcards", "FTDY0020");
+      expectError ("inverted wildcard quantifier .{5,2} raises FTDY0020",
+        ftCfg, "'abc' contains text 'a.{5,2}b' using wildcards", "FTDY0020");
+      expectError ("trailing lone backslash in wildcard raises FTDY0020",
+        ftCfg, "'abc' contains text 'abc\\' using wildcards", "FTDY0020");
+      expectError ("oversized wildcard quantifier .{1,9999999} raises FTDY0020",
+        ftCfg, "'abc' contains text 'a.{1,9999999}b' using wildcards", "FTDY0020");
+      check ("huge window size with ftnot completes cleanly in O(|E|^2)",
+        evalBoolCfg (ftCfg, NONE, "'alpha beta gamma' contains text 'alpha' ftand 'gamma' ftand ftnot 'delta' window 1000000000 words") andalso
+        not (evalBoolCfg (ftCfg, NONE, "'alpha beta gamma' contains text 'alpha' ftand 'gamma' ftand ftnot 'beta' window 1000000000 words")));
+      expectError ("exponential AllMatches ftand bomb hits cap (FOER0000)",
+        ftCfg, qBomb, "FOER0000");
+      check ("FTDistance sentences measures sentence difference (0 = same, 1 = adjacent, 2 = one between)",
+        evalBoolCfg (ftCfg, NONE, "'Alpha beta. Gamma. Delta.' contains text 'alpha' ftand 'beta' distance exactly 0 sentences") andalso
+        evalBoolCfg (ftCfg, NONE, "'Alpha beta. Gamma. Delta.' contains text 'alpha' ftand 'gamma' distance exactly 1 sentences") andalso
+        evalBoolCfg (ftCfg, NONE, "'Alpha beta. Gamma. Delta.' contains text 'alpha' ftand 'delta' distance exactly 2 sentences") andalso
+        not (evalBoolCfg (ftCfg, NONE, "'Alpha beta. Gamma. Delta.' contains text 'alpha' ftand 'delta' distance exactly 1 sentences")));
+      check ("excludes respected in at start, at end, and entire content",
+        evalBoolCfg (ftCfg, NONE, "'hello world' contains text ftnot 'world' at start") andalso
+        not (evalBoolCfg (ftCfg, NONE, "'hello world' contains text ftnot 'hello' at start")) andalso
+        evalBoolCfg (ftCfg, NONE, "'hello world' contains text ftnot 'hello' at end") andalso
+        not (evalBoolCfg (ftCfg, NONE, "'hello world' contains text ftnot 'world' at end")) andalso
+        evalBoolCfg (ftCfg, NONE, "'hello world' contains text ftnot 'hello' entire content") andalso
+        not (evalBoolCfg (ftCfg, NONE, "'hello' contains text ftnot 'hello' entire content")))
+    end
+
   val tests =
     Test.describe "xquery/fulltext"
       [Test.it "boolean-and-positional-algebra" testBooleanAndPositionalAlgebra,
        Test.it "match-options-diacritics-wildcards-porter2" testMatchOptionsDiacriticsWildcardsStemming,
-       Test.it "pluggable-linguistic-and-bm25-scoring" testPluggableLinguisticAndBm25Scoring]
+       Test.it "pluggable-linguistic-and-bm25-scoring" testPluggableLinguisticAndBm25Scoring,
+       Test.it "fulltext-hardening-and-edge-cases" testFullTextHardeningAndEdgeCases]
 end
 
 structure XQueryFullTextTestsMain = Main (struct val name = "xquery/fulltext" val tests = XQueryFullTextTests.tests end)

@@ -791,6 +791,7 @@ struct
   fun tree (eData : 'e) (rootTree : 'n tikz_tree) : ('n, 'e) diagram =
     let
       (* Iterative explicit-stack flattening to prevent call-stack overflow. *)
+      val maxN = #maxNodes GraphVizLimits.defaultLimits
       val nodesRev = ref ([] : 'n list)
       val edgesRev = ref ([] : (int * int * 'e) list)
       val nextIdR = ref 0
@@ -798,6 +799,10 @@ struct
         | loop ((parentOpt, nodeT) :: rest) =
             let
               val id = !nextIdR
+              val () =
+                if id >= maxN then
+                  GraphVizLimits.checkNodes (GraphVizLimits.defaultLimits, id + 1)
+                else ()
               val () = nextIdR := id + 1
               val (lbl, children) =
                 case nodeT of
@@ -828,8 +833,20 @@ struct
       diagram (Graph.empty Graph.Undirected)
     else
       let
-        val () = GraphVizLimits.checkNodes (GraphVizLimits.defaultLimits, rows * cols)
-        val nodes = List.tabulate (rows * cols, fn idx => mkNode (idx div cols, idx mod cols))
+        val lim = GraphVizLimits.defaultLimits
+        val maxN = #maxNodes lim
+        val () =
+          if rows > maxN orelse cols > maxN orelse rows > maxN div cols then
+            raise GraphError.GraphError {
+              code = GraphError.LimitExceeded,
+              message = "GraphViz.grid: rows * cols exceeds maxNodes " ^ Int.toString maxN
+            }
+          else ()
+        val nNodes = rows * cols
+        val () = GraphVizLimits.checkNodes (lim, nNodes)
+        val nEdges = rows * (cols - 1) + (rows - 1) * cols
+        val () = GraphVizLimits.checkEdges (lim, nEdges)
+        val nodes = List.tabulate (nNodes, fn idx => mkNode (idx div cols, idx mod cols))
         val hEdges = List.concat (List.tabulate (rows, fn r =>
           List.tabulate (Int.max (0, cols - 1), fn c =>
             (r * cols + c, r * cols + c + 1, edgeData))))
@@ -851,58 +868,63 @@ struct
     in
       if nSlots = 0 then d
       else
-        case #hierarchy d of
-          NONE =>
-            let
-              val h = GraphHierarchy.flat nSlots
-              val d1 = withClusters h d
-            in
-              withClusterLabel (fn 0 => SOME name
-                                 | c => Option.mapPartial (fn f => f c) (#clusterLabel d)) d1
-            end
-        | SOME h0 =>
-            let
-              val c0 = GraphHierarchy.clusterCount h0
-            in
-              if c0 = 0 then
-                let
-                  val h = GraphHierarchy.flat nSlots
-                  val d1 = withClusters h d
-                in
-                  withClusterLabel (fn 0 => SOME name | _ => NONE) d1
-                end
-              else
-                (* Wrap existing hierarchy under new root cluster 0; old clusters shift by +1. *)
-                let
-                  val oldRoot = GraphHierarchy.root h0
-                  val parents = Vector.tabulate (c0 + 1, fn i =>
-                    if i = 0 then NONE
-                    else
-                      case GraphHierarchy.parent (h0, i - 1) of
-                        NONE => SOME 0
-                      | SOME p => SOME (p + 1))
-                  val hN = GraphHierarchy.nodeCount h0
-                  val nTotal = Int.max (hN, nSlots)
-                  val nClusters = Vector.tabulate (nTotal, fn u =>
-                    if u < hN then GraphHierarchy.nodeCluster (h0, u) + 1 else 0)
-                  val hNew = GraphHierarchy.fromParentArray {
-                    clusterCount = c0 + 1,
-                    clusterParents = parents,
-                    nodeClusters = nClusters
-                  }
-                  val _ = oldRoot
-                  val d1 = withClusters hNew d
-                  val oldLbl = #clusterLabel d
-                  val oldFill = #clusterFill d
-                in
-                  withClusterFill (fn c =>
-                    if c = 0 then #clusterFill (#theme d)
-                    else case oldFill of SOME f => f (c - 1) | NONE => #clusterFill (#theme d))
-                    (withClusterLabel (fn c =>
-                      if c = 0 then SOME name
-                      else case oldLbl of SOME f => f (c - 1) | NONE => NONE) d1)
-                end
-            end
+        let
+          val () = GraphVizLimits.checkNodes (#limits d, nSlots)
+        in
+          case #hierarchy d of
+            NONE =>
+              let
+                val h = GraphHierarchy.flat nSlots
+                val d1 = withClusters h d
+              in
+                withClusterLabel (fn 0 => SOME name
+                                   | c => Option.mapPartial (fn f => f c) (#clusterLabel d)) d1
+              end
+          | SOME h0 =>
+              let
+                val c0 = GraphHierarchy.clusterCount h0
+              in
+                if c0 = 0 then
+                  let
+                    val h = GraphHierarchy.flat nSlots
+                    val d1 = withClusters h d
+                  in
+                    withClusterLabel (fn 0 => SOME name | _ => NONE) d1
+                  end
+                else
+                  (* Wrap existing hierarchy under new root cluster 0; old clusters shift by +1. *)
+                  let
+                    val oldRoot = GraphHierarchy.root h0
+                    val parents = Vector.tabulate (c0 + 1, fn i =>
+                      if i = 0 then NONE
+                      else
+                        case GraphHierarchy.parent (h0, i - 1) of
+                          NONE => SOME 0
+                        | SOME p => SOME (p + 1))
+                    val hN = GraphHierarchy.nodeCount h0
+                    val nTotal = Int.max (hN, nSlots)
+                    val () = GraphVizLimits.checkNodes (#limits d, nTotal)
+                    val nClusters = Vector.tabulate (nTotal, fn u =>
+                      if u < hN then GraphHierarchy.nodeCluster (h0, u) + 1 else 0)
+                    val hNew = GraphHierarchy.fromParentArray {
+                      clusterCount = c0 + 1,
+                      clusterParents = parents,
+                      nodeClusters = nClusters
+                    }
+                    val _ = oldRoot
+                    val d1 = withClusters hNew d
+                    val oldLbl = #clusterLabel d
+                    val oldFill = #clusterFill d
+                  in
+                    withClusterFill (fn c =>
+                      if c = 0 then #clusterFill (#theme d)
+                      else case oldFill of SOME f => f (c - 1) | NONE => #clusterFill (#theme d))
+                      (withClusterLabel (fn c =>
+                        if c = 0 then SOME name
+                        else case oldLbl of SOME f => f (c - 1) | NONE => NONE) d1)
+                  end
+              end
+        end
     end
 
   fun connect (d1 : ('n, 'e) diagram, d2 : ('n, 'e) diagram)
@@ -910,6 +932,8 @@ struct
     let
       val g1 = #graph d1
       val g2 = #graph d2
+      val () = GraphVizLimits.checkNodes (#limits d1, Graph.nodeCount g1 + Graph.nodeCount g2)
+      val () = GraphVizLimits.checkEdges (#limits d1, Graph.edgeCount g1 + Graph.edgeCount g2 + List.length bridges)
       val () = List.app (fn (u1, v2, _) =>
         (if Graph.hasNode (g1, u1) then ()
          else raise GraphError.GraphError {
@@ -925,7 +949,8 @@ struct
       val nIds1 = Graph.nodeIds g1
       val nIds2 = Graph.nodeIds g2
       val max1 = List.foldl Int.max ~1 nIds1
-      val off = max1 + 1
+      val min2 = List.foldl Int.min 0 nIds2
+      val off = if min2 < 0 then max1 - min2 + 1 else max1 + 1
       val dir =
         case (Graph.direction g1, Graph.direction g2) of
           (Graph.Directed, Graph.Directed) => Graph.Directed
@@ -938,9 +963,9 @@ struct
       val gWithN = List.foldl (fn ((v, lbl), acc) =>
         Graph.addNodeWithId (acc, v + off, lbl)) gWithN1 (Graph.nodes g2)
 
-      val eMap1 = ref IntMap.empty
-      val eMap2 = ref IntMap.empty
-      fun addE (acc, src, dst, data, directed, originFlag) =
+      val eMap1 = ref (IntMap.empty : Graph.edge_id IntMap.map)
+      val eMap2 = ref (IntMap.empty : Graph.edge_id IntMap.map)
+      fun addE (acc, src, dst, data, directed, originFlag, origEid) =
         let
           val (acc', eid) =
             case dir of
@@ -950,23 +975,23 @@ struct
             | _ => Graph.addEdge (acc, {src = src, dst = dst, data = data})
           val () =
             case originFlag of
-              1 => eMap1 := IntMap.insert (!eMap1, eid, true)
-            | 2 => eMap2 := IntMap.insert (!eMap2, eid, true)
+              1 => eMap1 := IntMap.insert (!eMap1, eid, origEid)
+            | 2 => eMap2 := IntMap.insert (!eMap2, eid, origEid)
             | _ => ()
         in
           acc'
         end
 
-      val gE1 = List.foldl (fn ((_, info), acc) =>
-        addE (acc, #src info, #dst info, #data info, #directed info, 1)) gWithN (Graph.edges g1)
-      val gE2 = List.foldl (fn ((_, info), acc) =>
-        addE (acc, #src info + off, #dst info + off, #data info, #directed info, 2)) gE1 (Graph.edges g2)
+      val gE1 = List.foldl (fn ((origEid, info), acc) =>
+        addE (acc, #src info, #dst info, #data info, #directed info, 1, origEid)) gWithN (Graph.edges g1)
+      val gE2 = List.foldl (fn ((origEid, info), acc) =>
+        addE (acc, #src info + off, #dst info + off, #data info, #directed info, 2, origEid)) gE1 (Graph.edges g2)
       val defDir = (dir <> Graph.Undirected)
       val gFinal = List.foldl (fn ((u1, v2, ed), acc) =>
-        addE (acc, u1, v2 + off, ed, defDir, 0)) gE2 bridges
+        addE (acc, u1, v2 + off, ed, defDir, 0, ~1)) gE2 bridges
 
       fun dispatchNode (f1Opt, f2Opt) (id, nd) =
-        if id < off then
+        if id <= max1 then
           (case f1Opt of SOME f => SOME (f (id, nd)) | NONE => NONE)
         else
           (case f2Opt of SOME f => SOME (f (id - off, nd)) | NONE => NONE)
@@ -980,7 +1005,7 @@ struct
         case (f1Opt, f2Opt) of
           (NONE, NONE) => NONE
         | _ => SOME (fn (id, nd) =>
-            if id < off then
+            if id <= max1 then
               (case f1Opt of SOME f => f (id, nd) | NONE => NONE)
             else
               (case f2Opt of SOME f => f (id - off, nd) | NONE => NONE))
@@ -993,11 +1018,12 @@ struct
         case (f1Opt, f2Opt) of
           (NONE, NONE) => NONE
         | _ => SOME (fn (eid, ed) =>
-            if IntMap.member (em1, eid) then
-              (case f1Opt of SOME f => f (eid, ed) | NONE => NONE)
-            else if IntMap.member (em2, eid) then
-              (case f2Opt of SOME f => f (eid, ed) | NONE => NONE)
-            else NONE)
+            case IntMap.find (em1, eid) of
+              SOME orig1 => (case f1Opt of SOME f => f (orig1, ed) | NONE => NONE)
+            | NONE =>
+                (case IntMap.find (em2, eid) of
+                   SOME orig2 => (case f2Opt of SOME f => f (orig2, ed) | NONE => NONE)
+                 | NONE => NONE))
 
       val maxAll = List.foldl Int.max ~1 (Graph.nodeIds gFinal)
       val nTotal = maxAll + 1
@@ -1006,9 +1032,11 @@ struct
           (NONE, NONE) => (NONE, #clusterLabel d1, #clusterFill d1)
         | (h1Opt, h2Opt) =>
             let
+              val () = GraphVizLimits.checkNodes (#limits d1, nTotal)
               val c1 = case h1Opt of SOME h => GraphHierarchy.clusterCount h | NONE => 1
               val c2 = case h2Opt of SOME h => GraphHierarchy.clusterCount h | NONE => 1
               val totC = 1 + c1 + c2
+              val () = GraphVizLimits.checkNodes (#limits d1, nTotal + totC)
               val parents = Vector.tabulate (totC, fn cid =>
                 if cid = 0 then NONE
                 else if cid <= c1 then
@@ -1026,10 +1054,10 @@ struct
                         | SOME p => SOME (p + 1 + c1))
                    | NONE => SOME 0))
               val nodeClus = Vector.tabulate (nTotal, fn u =>
-                if u < off then
+                if u <= max1 then
                   (case h1Opt of
                      SOME h =>
-                       if u < GraphHierarchy.nodeCount h then GraphHierarchy.nodeCluster (h, u) + 1
+                       if u >= 0 andalso u < GraphHierarchy.nodeCount h then GraphHierarchy.nodeCluster (h, u) + 1
                        else 1
                    | NONE => 1)
                 else
@@ -1037,7 +1065,7 @@ struct
                   in
                     case h2Opt of
                       SOME h =>
-                        if v < GraphHierarchy.nodeCount h then GraphHierarchy.nodeCluster (h, v) + 1 + c1
+                        if v >= 0 andalso v < GraphHierarchy.nodeCount h then GraphHierarchy.nodeCluster (h, v) + 1 + c1
                         else 1 + c1
                     | NONE => 1 + c1
                   end)
@@ -1108,11 +1136,13 @@ struct
               else ()) cids
             val colSet = List.foldl (fn (c, s) => IntSet.add (s, c)) IntSet.empty cids
             (* Keep only maximal collapsed clusters (no ancestor also collapsed). *)
-            fun hasCollapsedAncestor c =
-              case GraphHierarchy.parent (h, c) of
-                NONE => false
-              | SOME p => IntSet.member (colSet, p) orelse hasCollapsedAncestor p
-            val maximal = List.filter (fn c => not (hasCollapsedAncestor c))
+            fun hasCollapsedAncestor (c, steps) =
+              if steps > cCount then false
+              else
+                case GraphHierarchy.parent (h, c) of
+                  NONE => false
+                | SOME p => IntSet.member (colSet, p) orelse hasCollapsedAncestor (p, steps + 1)
+            val maximal = List.filter (fn c => not (hasCollapsedAncestor (c, 0)))
               (IntSet.toList colSet)
             val maxNode = List.foldl Int.max ~1 (Graph.nodeIds g)
             val nextProxyR = ref (maxNode + 1)
@@ -1172,6 +1202,7 @@ struct
               if Graph.nodeCount g3 = 0 orelse List.null maximal then NONE
               else
                 let
+                  val () = GraphVizLimits.checkNodes (#limits d, remainingMax + 1)
                   val hN = GraphHierarchy.nodeCount h
                   val cParentVec = Vector.tabulate (cCount, fn c => GraphHierarchy.parent (h, c))
                   val nClusVec = Vector.tabulate (remainingMax + 1, fn u =>
@@ -1211,9 +1242,66 @@ struct
         val roots = List.filter (fn u => Graph.inDegree (g, u) = 0) nIds
         val okDeg = List.all (fn u => Graph.inDegree (g, u) <= 1) nIds
       in
-        okDeg andalso List.length roots = 1
+        if not okDeg then false
+        else
+          case roots of
+            [r] =>
+              let
+                fun bfs ([] : Graph.node_id list, vis : IntSet.set) : bool = IntSet.size vis = n
+                  | bfs (u :: qs, vis) =
+                      let
+                        val (qs', vis') = List.foldl (fn ((_, v, _), (qAcc, vAcc)) =>
+                          if IntSet.member (vAcc, v) then (qAcc, vAcc)
+                          else (v :: qAcc, IntSet.add (vAcc, v))) (qs, vis) (Graph.outEdges (g, u))
+                      in
+                        bfs (qs', vis')
+                      end
+              in
+                bfs ([r], IntSet.add (IntSet.empty, r))
+              end
+          | _ => false
       end
     end
+
+  fun tightenLimits (a : GraphVizLimits.limits, b : GraphVizLimits.limits) : GraphVizLimits.limits = {
+    maxNodes = Int.min (#maxNodes a, #maxNodes b),
+    maxEdges = Int.min (#maxEdges a, #maxEdges b),
+    maxDummyNodes = Int.min (#maxDummyNodes a, #maxDummyNodes b),
+    maxQuadtreeDepth = Int.min (#maxQuadtreeDepth a, #maxQuadtreeDepth b),
+    maxCrossings = Int.min (#maxCrossings a, #maxCrossings b),
+    maxIterations = Int.min (#maxIterations a, #maxIterations b),
+    minSoftening = Real.max (#minSoftening a, #minSoftening b)
+  }
+
+  fun withRouteLimits (lim : GraphVizLimits.limits, r : GraphRoute.options) : GraphRoute.options = {
+    mode = #mode r,
+    curved = #curved r,
+    edgeCurve = #edgeCurve r,
+    selfLoop = #selfLoop r,
+    edgeSelfLoop = #edgeSelfLoop r,
+    fanSpacingPt = #fanSpacingPt r,
+    obstaclePaddingPt = #obstaclePaddingPt r,
+    portStubPt = #portStubPt r,
+    bendPenaltyPt = #bendPenaltyPt r,
+    crossingPenaltyPt = #crossingPenaltyPt r,
+    splineTension = #splineTension r,
+    clipEndpoints = #clipEndpoints r,
+    edgePorts = #edgePorts r,
+    limits = tightenLimits (lim, #limits r)
+  }
+
+  fun withOverlapLimits (lim : GraphVizLimits.limits, ov : GraphOverlap.options) : GraphOverlap.options = {
+    algorithm = #algorithm ov,
+    paddingPt = #paddingPt ov,
+    maxIterations = #maxIterations ov,
+    preserveOrder = #preserveOrder ov,
+    stepScale = #stepScale ov,
+    limits = tightenLimits (lim, #limits ov)
+  }
+
+  fun isFiniteBox (b : G.box) : bool =
+    Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+    andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
 
   fun isTableShape (s : GraphShape.t) : bool =
     case s of
@@ -1274,7 +1362,13 @@ struct
 
       fun nodeSizeFor (u : Graph.node_id) : G.size =
         case (#nodeSize d, Graph.findNode (g, u)) of
-          (SOME f, SOME nd) => f (u, nd)
+          (SOME f, SOME nd) =>
+            let val sz = f (u, nd)
+            in
+              if Real.isFinite (#width sz) andalso #width sz > 0.0
+                 andalso Real.isFinite (#height sz) andalso #height sz > 0.0 then sz
+              else {width = 36.0, height = 24.0}
+            end
         | _ =>
             let
               val shp = nodeShapeFor u
@@ -1315,6 +1409,9 @@ struct
                     end
             end
 
+      val () = List.app (fn (_, pt) =>
+        if G.isFinitePoint pt then ()
+        else raiseInvalid "GraphViz.compile: pinned position must be finite") (#pinned d)
       val remappedPins = List.map (fn (u, pt) => (repOf u, pt)) (#pinned d)
       val pinMap = List.foldl (fn ((u, pt), m) => IntMap.insert (m, u, pt)) IntMap.empty remappedPins
       fun isPinned u = IntMap.member (pinMap, u)
@@ -1364,7 +1461,7 @@ struct
         clusterPaddingPt = #clusterPaddingPt opts,
         defaultNodeSize = #defaultNodeSize opts,
         defaultNodeShape = nodeShapeFor 0,
-        nodeSize = fn u => case #nodeSize d of SOME _ => nodeSizeFor u | NONE => nodeSizeFor u,
+        nodeSize = nodeSizeFor,
         nodeShape = nodeShapeFor,
         nodePorts = case #nodePorts d of SOME _ => nPortsFn | NONE => #nodePorts opts,
         edgePorts = case #edgePorts d of SOME _ => ePortsFn | NONE => #edgePorts opts,
@@ -1566,9 +1663,14 @@ struct
                | NONE => GraphHierarchyLayout.layout (injectHierarchy opts) g)
           | LayoutRelational opts => GraphRelational.layout (injectRelational opts) g
           | LayoutFixed fixedLay =>
-              if Graph.edgeCount g > 0 andalso Vector.length (#edges fixedLay) = 0 then
-                GraphRoute.routeEdges GraphRoute.defaultOptions (g, fixedLay)
-              else fixedLay
+              let
+                val () = GraphVizLimits.checkNodes (#limits d, Vector.length (#nodes fixedLay))
+                val () = GraphVizLimits.checkEdges (#limits d, Vector.length (#edges fixedLay))
+              in
+                if Graph.edgeCount g > 0 andalso Vector.length (#edges fixedLay) = 0 then
+                  GraphRoute.routeEdges (withRouteLimits (#limits d, GraphRoute.defaultOptions)) (g, fixedLay)
+                else fixedLay
+              end
 
       (* 2. Optional overlap removal *)
       val lay1 =
@@ -1576,22 +1678,22 @@ struct
           NONE => lay0
         | SOME ovOpts =>
             let
-              val layOv = GraphOverlap.removeOverlaps ovOpts lay0
+              val layOv = GraphOverlap.removeOverlaps (withOverlapLimits (#limits d, ovOpts)) lay0
             in
               if not (Option.isSome (#routing d)) andalso not (Option.isSome (#bundling d))
                  andalso Graph.edgeCount g > 0 then
-                GraphRoute.routeEdges GraphRoute.defaultOptions (g, layOv)
+                GraphRoute.routeEdges (withRouteLimits (#limits d, GraphRoute.defaultOptions)) (g, layOv)
               else layOv
             end
 
       (* 3. Optional edge routing & bundling *)
       val lay2 =
         case (#routing d, #bundling d) of
-          (SOME rOpts, _) => GraphRoute.routeEdges rOpts (g, lay1)
+          (SOME rOpts, _) => GraphRoute.routeEdges (withRouteLimits (#limits d, rOpts)) (g, lay1)
         | (NONE, SOME bOpts) =>
             (case hier of
                SOME h => GraphRoute.bundleHierarchical bOpts (g, h, lay1)
-             | NONE => GraphRoute.routeEdges GraphRoute.defaultOptions (g, lay1))
+             | NONE => GraphRoute.routeEdges (withRouteLimits (#limits d, GraphRoute.defaultOptions)) (g, lay1))
         | (NONE, NONE) => lay1
 
       (* 4. Label placement *)
@@ -1672,7 +1774,9 @@ struct
       (* 5. Compute worldBox, title/subtitle, legends, screenRectPt, and exact affine view *)
       val worldBox : G.box =
         case #bounds lay3 of
-          G.Box b => b
+          G.Box b =>
+            if isFiniteBox b then b
+            else {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 80.0}
         | G.EmptyBox => {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 80.0}
       val worldW = Real.max (1.0e~6, #maxX worldBox - #minX worldBox)
       val worldH = Real.max (1.0e~6, #maxY worldBox - #minY worldBox)
@@ -1811,7 +1915,18 @@ struct
           nextTagR := tid + 1;
           hitIdxR := idx + 1;
           hitsRev := (tid, tgt) :: !hitsRev;
-          rtreeRev := (idx, bx) :: !rtreeRev;
+          if isFiniteBox bx then
+            let
+              val nb = {
+                minX = Real.min (#minX bx, #maxX bx),
+                minY = Real.min (#minY bx, #maxY bx),
+                maxX = Real.max (#minX bx, #maxX bx),
+                maxY = Real.max (#minY bx, #maxY bx)
+              }
+            in
+              rtreeRev := (idx, nb) :: !rtreeRev
+            end
+          else ();
           tid
         end
 
@@ -1958,7 +2073,9 @@ struct
             | _ => #edgeStroke theme
           val lw =
             case (#edgeWidth d, edgeInfoOpt) of
-              (SOME f, SOME info) => Real.max (0.2, f (eid, #data info))
+              (SOME f, SOME info) =>
+                let val w0 = f (eid, #data info)
+                in if Real.isFinite w0 then Real.max (0.2, w0) else #edgeWidthPt theme end
             | _ => #edgeWidthPt theme
           val dash =
             case (#edgeDash d, edgeInfoOpt) of
@@ -2333,29 +2450,43 @@ struct
   fun compile (book : FontBook.t) (d : ('n, 'e) diagram) : compiled_graph =
     #1 (compileInternal book d)
 
+  fun hitTargetKey (h : hit_target) : string =
+    case h of
+      HitNode u => "N:" ^ Int.toString u
+    | HitEdge e => "E:" ^ Int.toString e
+    | HitPort {node, port} => "P:" ^ Int.toString node ^ ":" ^ port
+    | HitCluster c => "C:" ^ Int.toString c
+    | HitNodeLabel u => "NL:" ^ Int.toString u
+    | HitEdgeLabel e => "EL:" ^ Int.toString e
+    | HitLegendItem s => "L:" ^ s
+
   fun dedupHits (xs : hit_target list) : hit_target list =
     let
-      fun same (a : hit_target, b : hit_target) = a = b
-      fun go ([], acc) = List.rev acc
-        | go (h :: rest, acc) =
-            if List.exists (fn y => same (h, y)) acc then go (rest, acc)
-            else go (rest, h :: acc)
+      fun go ([], _, acc) = List.rev acc
+        | go (h :: rest, seen, acc) =
+            let val k = hitTargetKey h
+            in
+              if StringSet.member (seen, k) then go (rest, seen, acc)
+              else go (rest, StringSet.add (seen, k), h :: acc)
+            end
     in
-      go (xs, [])
+      go (xs, StringSet.empty, [])
     end
 
   fun hitTestGraph (cg : compiled_graph, pt : G.point, tolPt : real) : hit_target list =
-    let
-      val ids = Draw.hitTest (#scene cg, pt, tolPt)
-      val hitsVec = #hits cg
-      fun lookup id =
-        case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
-          SOME i => SOME (#2 (Vector.sub (hitsVec, i)))
-        | NONE => NONE
-    in
-      if Vector.length hitsVec = 0 then []
-      else dedupHits (List.mapPartial lookup ids)
-    end
+    if not (G.isFinitePoint pt) orelse not (Real.isFinite tolPt) orelse tolPt < 0.0 then []
+    else
+      let
+        val ids = Draw.hitTest (#scene cg, pt, tolPt)
+        val hitsVec = #hits cg
+        fun lookup id =
+          case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
+            SOME i => SOME (#2 (Vector.sub (hitsVec, i)))
+          | NONE => NONE
+      in
+        if Vector.length hitsVec = 0 then []
+        else dedupHits (List.mapPartial lookup ids)
+      end
 
   fun regionQuery (cg : compiled_graph, bx : G.box) : hit_target list =
     if not (Real.isFinite (#minX bx) andalso Real.isFinite (#minY bx)

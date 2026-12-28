@@ -76,13 +76,14 @@ struct
                       else failAt (RdfError.SyntaxError, "RDF-NT-IRI", line, i + 2, "invalid escape in IRIREF")
                     val enc = Utf8.encode cp
                 in
-                  if cp <= 0x20 orelse cp = 0x3C orelse cp = 0x3E orelse cp = 0x22
+                  if cp <= 0x20 orelse (cp >= 0x7F andalso cp <= 0x9F)
+                     orelse cp = 0x3C orelse cp = 0x3E orelse cp = 0x22
                      orelse cp = 0x7B orelse cp = 0x7D orelse cp = 0x7C orelse cp = 0x5E
                      orelse cp = 0x60 orelse cp = 0x5C then
                     failAt (RdfError.IriError, "RDF-NT-IRICHAR", line, i + 1, "disallowed escaped character in IRIREF")
                   else lp (nextI, enc :: acc, len + String.size enc)
                 end
-            else if b <= 0x20 orelse c = #"<" orelse c = #"\"" orelse c = #"{" orelse c = #"}"
+            else if b <= 0x20 orelse b = 0x7F orelse c = #"<" orelse c = #"\"" orelse c = #"{" orelse c = #"}"
                     orelse c = #"|" orelse c = #"^" orelse c = #"`" then
               failAt (RdfError.IriError, "RDF-NT-IRICHAR", line, i + 1, "invalid character in IRIREF")
             else lp (i + 1, String.str c :: acc, len + 1)
@@ -105,11 +106,13 @@ struct
     orelse (cp >= 0xFDF0 andalso cp <= 0xFFFD) orelse (cp >= 0x10000 andalso cp <= 0xEFFFF)
     orelse (not isFirst andalso ((cp >= 0x0300 andalso cp <= 0x036F) orelse (cp >= 0x203F andalso cp <= 0x2040)))
 
-  fun parseBlank (line : int, s : string, i0 : int) : string * int =
+  fun parseBlank (opts : parse_options, line : int, s : string, i0 : int) : string * int =
     let
       val n = String.size s
+      val maxLen = #maxIriBytes (#limits opts)
       fun lp (i, isFirst) =
-        if i >= n then i
+        if i - (i0 + 2) > maxLen then failAt (RdfError.LimitExceeded, "RDF-NT-BNLEN", line, i + 1, "blank node label exceeds maxIriBytes")
+        else if i >= n then i
         else
           case Utf8.decode (s, i) of
             NONE => failAt (RdfError.SyntaxError, "RDF-NT-UTF8", line, i + 1, "invalid UTF-8 in blank node")
@@ -117,12 +120,14 @@ struct
               if isBnodeChar (cp, isFirst) then lp (i + len, false) else i
       val start = i0 + 2
       val endI = lp (start, true)
+      val effEnd =
+        if endI > start andalso String.sub (s, endI - 1) = #"." then endI - 1
+        else endI
     in
-      if endI <= start then failAt (RdfError.SyntaxError, "RDF-NT-BN", line, i0 + 1, "empty blank node label")
-      else if String.sub (s, endI - 1) = #"." then
-        if endI - 1 <= start then failAt (RdfError.SyntaxError, "RDF-NT-BN", line, i0 + 1, "blank node label cannot end with '.'")
-        else (String.substring (s, start, endI - 1 - start), endI - 1)
-      else (String.substring (s, start, endI - start), endI)
+      if effEnd <= start then failAt (RdfError.SyntaxError, "RDF-NT-BN", line, i0 + 1, "empty or invalid blank node label")
+      else if String.sub (s, effEnd - 1) = #"." then
+        failAt (RdfError.SyntaxError, "RDF-NT-BN", line, effEnd, "blank node label cannot end with '.'")
+      else (String.substring (s, start, effEnd - start), effEnd)
     end
 
   fun parseStringLit (opts : parse_options, line : int, s : string, i0 : int) : string * int =
@@ -159,6 +164,10 @@ struct
                         val enc = Utf8.encode cp
                     in lp (nxt, enc :: acc, len + String.size enc) end
                 | _ => failAt (RdfError.SyntaxError, "RDF-NT-ESC", line, i + 2, "invalid string escape")
+            else if Char.ord c >= 0x80 then
+              (case Utf8.decode (s, i) of
+                 NONE => failAt (RdfError.SyntaxError, "RDF-NT-UTF8", line, i + 1, "invalid UTF-8 in string literal")
+               | SOME (_, sz) => lp (i + sz, String.substring (s, i, sz) :: acc, len + sz))
             else lp (i + 1, String.str c :: acc, len + 1)
           end
     in lp (i0 + 1, [], 0) end
@@ -198,7 +207,7 @@ struct
               in (T.Iri u, nxt) end
           | #"_" =>
               if i + 1 < n andalso String.sub (s, i + 1) = #":" then
-                let val (id, nxt) = parseBlank (line, s, i)
+                let val (id, nxt) = parseBlank (opts, line, s, i)
                 in (T.Blank id, nxt) end
               else failAt (RdfError.SyntaxError, "RDF-NT-BN", line, i + 1, "expected '_:' for blank node")
           | #"\"" =>
@@ -296,23 +305,83 @@ struct
       NONE => ()
     | SOME q => emit q
 
+  fun collectBlanksInTerm (t : T.term, acc : StringSet.set) : StringSet.set =
+    case t of
+      T.Blank id => StringSet.add (acc, id)
+    | T.TripleTerm (s, p, obj) => collectBlanksInTerm (obj, collectBlanksInTerm (p, collectBlanksInTerm (s, acc)))
+    | _ => acc
+
+  fun splitLines (s : string) : string list =
+    let
+      val n = String.size s
+      fun lp (i, start, acc) =
+        if i >= n then List.rev (String.substring (s, start, n - start) :: acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\n" then lp (i + 1, i + 1, String.substring (s, start, i - start) :: acc)
+            else if c = #"\r" then
+              let val nextI = if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then i + 2 else i + 1
+              in lp (nextI, nextI, String.substring (s, start, i - start) :: acc) end
+            else lp (i + 1, start, acc)
+          end
+    in lp (0, 0, []) end
+
   fun streamNTriples opts ins emit =
     let
+      val maxBytes = #maxInputBytes (#limits opts)
+      val maxT = #maxTriples (#limits opts)
+      val bytesRead = ref 0
+      val cnt = ref 0
       fun lp lineNo =
         case TextIO.inputLine ins of
           NONE => ()
-        | SOME ln => (streamNTriplesLine opts lineNo ln emit; lp (lineNo + 1))
+        | SOME ln =>
+            let
+              val b = !bytesRead + String.size ln
+            in
+              bytesRead := b;
+              if b > maxBytes then RdfError.fail (RdfError.LimitExceeded, "RDF-NT-SIZE", "input exceeds maxInputBytes")
+              else
+                (List.app (fn subLn =>
+                   streamNTriplesLine opts lineNo subLn (fn tr =>
+                     let val c = !cnt + 1
+                     in
+                       cnt := c;
+                       if c > maxT then RdfError.fail (RdfError.LimitExceeded, "RDF-NT-MAXT", "triple limit exceeded")
+                       else emit tr
+                     end)) (splitLines ln);
+                 lp (lineNo + 1))
+            end
     in lp 1 end
 
   fun streamNQuads opts ins emit =
     let
+      val maxBytes = #maxInputBytes (#limits opts)
+      val maxT = #maxTriples (#limits opts)
+      val bytesRead = ref 0
+      val cnt = ref 0
       fun lp lineNo =
         case TextIO.inputLine ins of
           NONE => ()
-        | SOME ln => (streamNQuadsLine opts lineNo ln emit; lp (lineNo + 1))
+        | SOME ln =>
+            let
+              val b = !bytesRead + String.size ln
+            in
+              bytesRead := b;
+              if b > maxBytes then RdfError.fail (RdfError.LimitExceeded, "RDF-NQ-SIZE", "input exceeds maxInputBytes")
+              else
+                (List.app (fn subLn =>
+                   streamNQuadsLine opts lineNo subLn (fn q =>
+                     let val c = !cnt + 1
+                     in
+                       cnt := c;
+                       if c > maxT then RdfError.fail (RdfError.LimitExceeded, "RDF-NQ-MAXQ", "quad limit exceeded")
+                       else emit q
+                     end)) (splitLines ln);
+                 lp (lineNo + 1))
+            end
     in lp 1 end
-
-  fun splitLines (s : string) : string list = String.fields (fn c => c = #"\n") s
 
   fun parseNTriples opts s =
     if String.size s > #maxInputBytes (#limits opts) then
@@ -320,15 +389,21 @@ struct
     else
       let
         val maxT = #maxTriples (#limits opts)
+        val maxB = #maxBlankNodes (#limits opts)
         val cnt = ref 0
+        val bSet = ref StringSet.empty
         val gRef = ref G.empty
         fun lp (_, []) = !gRef
           | lp (ln, line :: rest) =
-              (streamNTriplesLine opts ln line (fn tr =>
-                 let val c = !cnt + 1
+              (streamNTriplesLine opts ln line (fn tr as {s, p, obj} =>
+                 let
+                   val c = !cnt + 1
+                   val bs = collectBlanksInTerm (obj, collectBlanksInTerm (p, collectBlanksInTerm (s, !bSet)))
                  in
                    cnt := c;
+                   bSet := bs;
                    if c > maxT then RdfError.fail (RdfError.LimitExceeded, "RDF-NT-MAXT", "triple limit exceeded")
+                   else if StringSet.size bs > maxB then RdfError.fail (RdfError.LimitExceeded, "RDF-NT-MAXB", "blank node limit exceeded")
                    else gRef := G.add (tr, !gRef)
                  end);
                lp (ln + 1, rest))
@@ -340,15 +415,22 @@ struct
     else
       let
         val maxT = #maxTriples (#limits opts)
+        val maxB = #maxBlankNodes (#limits opts)
         val cnt = ref 0
+        val bSet = ref StringSet.empty
         val dRef = ref G.emptyDataset
         fun lp (_, []) = !dRef
           | lp (ln, line :: rest) =
-              (streamNQuadsLine opts ln line (fn q =>
-                 let val c = !cnt + 1
+              (streamNQuadsLine opts ln line (fn q as {s, p, obj, g} =>
+                 let
+                   val c = !cnt + 1
+                   val bs0 = collectBlanksInTerm (obj, collectBlanksInTerm (p, collectBlanksInTerm (s, !bSet)))
+                   val bs = case g of T.DefaultGraph => bs0 | T.NamedGraph gt => collectBlanksInTerm (gt, bs0)
                  in
                    cnt := c;
+                   bSet := bs;
                    if c > maxT then RdfError.fail (RdfError.LimitExceeded, "RDF-NQ-MAXQ", "quad limit exceeded")
+                   else if StringSet.size bs > maxB then RdfError.fail (RdfError.LimitExceeded, "RDF-NQ-MAXB", "blank node limit exceeded")
                    else dRef := G.addQuad (q, !dRef)
                  end);
                lp (ln + 1, rest))

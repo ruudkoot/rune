@@ -484,7 +484,9 @@ struct
   fun pairUnitDir (i : int, j : int) : real * real =
     let
       val (a, b, sgn) = if i < j then (i, j, 1.0) else (j, i, ~1.0)
-      val h = ((a * 73 + b * 179 + 17) mod 1021 + 1021) mod 1021
+      val a' = a mod 1021
+      val b' = b mod 1021
+      val h = ((a' * 73 + b' * 179 + 17) mod 1021 + 1021) mod 1021
       val ang = twoPi * Real.fromInt h / 1021.0
     in
       (sgn * Math.cos ang, sgn * Math.sin ang)
@@ -492,13 +494,30 @@ struct
 
   fun nodeNudgeDir (i : int) : real * real =
     let
-      val h = ((i * 265443 + 37) mod 4099 + 4099) mod 4099
+      val i' = i mod 4099
+      val h = ((i' * 265443 + 37) mod 4099 + 4099) mod 4099
       val ang = twoPi * Real.fromInt h / 4099.0
     in
       (Math.cos ang, Math.sin ang)
     end
 
-  (* Separates coincident unpinned nodes deterministically in O(n log n) so
+  fun safeHypot (dx : real, dy : real) : real =
+    if not (Real.isFinite dx andalso Real.isFinite dy) then Real.posInf
+    else
+      let
+        val ax = Real.abs dx
+        val ay = Real.abs dy
+        val m = Real.max (ax, ay)
+      in
+        if m <= 0.0 then 0.0
+        else if m <= 1.0e100 andalso m >= 1.0e~100 then
+          Math.sqrt (dx * dx + dy * dy)
+        else
+          let val sx = ax / m val sy = ay / m
+          in m * Math.sqrt (sx * sx + sy * sy) end
+      end
+
+  (* Separates coincident unpinned nodes deterministically in O(n log n + k) so
      Barnes-Hut quadtrees never collapse multiple distinct nodes into one point. *)
   fun separateCoincident (n : int, pinned : bool vector, minSoft : real,
                           xArr : real array, yArr : real array) : unit =
@@ -506,44 +525,63 @@ struct
     else
       let
         val eps = minSoft * 0.25
+        val xOrig = Array.vector xArr
+        val yOrig = Array.vector yArr
         val order = Array.tabulate (n, fn i => i)
         val () = ArraySort.sort (fn (i, j) =>
-          case Real.compare (Array.sub (xArr, i), Array.sub (xArr, j)) of
+          case Real.compare (Vector.sub (xOrig, i), Vector.sub (xOrig, j)) of
             EQUAL =>
-              (case Real.compare (Array.sub (yArr, i), Array.sub (yArr, j)) of
+              (case Real.compare (Vector.sub (yOrig, i), Vector.sub (yOrig, j)) of
                  EQUAL => Int.compare (i, j)
                | ord => ord)
           | ord => ord) order
+        val moved = Array.array (n, false)
+        val dupCount = ref 0
+        fun nudge (u : int) =
+          let
+            val k = !dupCount + 1
+            val () = dupCount := k
+            val rad = minSoft * (1.0 + 0.05 * Real.fromInt k)
+            val (ux, uy) = nodeNudgeDir u
+          in
+            Array.update (xArr, u, Array.sub (xArr, u) + rad * ux);
+            Array.update (yArr, u, Array.sub (yArr, u) + rad * uy);
+            Array.update (moved, u, true)
+          end
         fun scan idx =
           if idx + 1 >= n then ()
           else
             let
               val i = Array.sub (order, idx)
-              val j = Array.sub (order, idx + 1)
-              val dx = Array.sub (xArr, j) - Array.sub (xArr, i)
-              val dy = Array.sub (yArr, j) - Array.sub (yArr, i)
             in
-              if Real.abs dx <= eps andalso Real.abs dy <= eps then
+              if Array.sub (moved, i) then scan (idx + 1)
+              else
                 let
+                  val xi = Vector.sub (xOrig, i)
+                  val yi = Vector.sub (yOrig, i)
                   val pi = Vector.sub (pinned, i)
-                  val pj = Vector.sub (pinned, j)
+                  fun inner jdx =
+                    if jdx >= n then ()
+                    else
+                      let
+                        val j = Array.sub (order, jdx)
+                        val xj = Vector.sub (xOrig, j)
+                      in
+                        if xj - xi > eps then ()
+                        else
+                          (if not (Array.sub (moved, j))
+                              andalso Real.abs (Vector.sub (yOrig, j) - yi) <= eps
+                           then
+                             if not (Vector.sub (pinned, j)) then nudge j
+                             else if not pi andalso not (Array.sub (moved, i)) then nudge i
+                             else ()
+                           else ();
+                           inner (jdx + 1))
+                      end
                 in
-                  if not pj then
-                    let val (ux, uy) = nodeNudgeDir j
-                    in
-                      Array.update (xArr, j, Array.sub (xArr, j) + minSoft * ux);
-                      Array.update (yArr, j, Array.sub (yArr, j) + minSoft * uy)
-                    end
-                  else if not pi then
-                    let val (ux, uy) = nodeNudgeDir i
-                    in
-                      Array.update (xArr, i, Array.sub (xArr, i) + minSoft * ux);
-                      Array.update (yArr, i, Array.sub (yArr, i) + minSoft * uy)
-                    end
-                  else ()
+                  inner (idx + 1);
+                  scan (idx + 1)
                 end
-              else ();
-              scan (idx + 1)
             end
       in
         scan 0
@@ -569,17 +607,36 @@ struct
     end
 
   fun clampDisp (dx : real, dy : real, maxStep : real) : real * real =
-    let
-      val d2 = dx * dx + dy * dy
-    in
-      if d2 <= 1.0e~30 then (0.0, 0.0)
-      else
-        let val d = Math.sqrt d2
-        in
-          if d <= maxStep then (dx, dy)
-          else (dx * (maxStep / d), dy * (maxStep / d))
-        end
-    end
+    if not (Real.isFinite dx) orelse not (Real.isFinite dy)
+       orelse not (Real.isFinite maxStep) orelse maxStep <= 0.0
+    then (0.0, 0.0)
+    else
+      let
+        val m = Real.max (Real.abs dx, Real.abs dy)
+      in
+        if m <= 1.0e100 andalso m >= 1.0e~100 then
+          let val d2 = dx * dx + dy * dy
+          in
+            if d2 <= 1.0e~30 then (0.0, 0.0)
+            else
+              let val d = Math.sqrt d2
+              in
+                if d <= maxStep then (dx, dy)
+                else (dx * (maxStep / d), dy * (maxStep / d))
+              end
+          end
+        else if m <= 1.0e~15 then (0.0, 0.0)
+        else
+          let
+            val sx = dx / m
+            val sy = dy / m
+            val r = Math.sqrt (sx * sx + sy * sy)
+            val d = m * r
+          in
+            if Real.isFinite d andalso d <= maxStep then (dx, dy)
+            else (sx * (maxStep / r), sy * (maxStep / r))
+          end
+      end
 
   (* ---- Validation and context construction ---- *)
 
@@ -780,28 +837,18 @@ struct
         case #warmStart opts of
           NONE => ()
         | SOME lay =>
-            let
-              fun applyWarm i =
-                if i >= n then ()
-                else
-                  let val u = Vector.sub (nodeIds, i)
+            Vector.app (fn ng =>
+              case nodeToDense (#node ng) of
+                SOME i =>
+                  let val c = #center ng
                   in
-                    (case GraphGeom.findNode (lay, u) of
-                       SOME ng =>
-                         let val c = #center ng
-                         in
-                           if G.isFinitePoint c then
-                             (Array.update (xArr, i, #x c);
-                              Array.update (yArr, i, #y c);
-                              Array.update (hasPos, i, true))
-                           else ()
-                         end
-                     | NONE => ());
-                    applyWarm (i + 1)
+                    if G.isFinitePoint c then
+                      (Array.update (xArr, i, #x c);
+                       Array.update (yArr, i, #y c);
+                       Array.update (hasPos, i, true))
+                    else ()
                   end
-            in
-              applyWarm 0
-            end
+              | NONE => ()) (#nodes lay)
 
       val () =
         case #initialPositions opts of
@@ -1225,6 +1272,11 @@ struct
   fun computeApspMatrix (ctx : context, fallbackScale : real) : real vector * real =
     let
       val n = #n ctx
+      val () =
+        if n > 4096 then
+          GraphError.fail (GraphError.LimitExceeded,
+            "dense all-pairs shortest paths exceeds 4096-node memory limit")
+        else ()
       val adj = #adj ctx
       val weighted = isWeightedGraph ctx
       val mat = Array.array (n * n, 0.0)
@@ -1436,9 +1488,9 @@ struct
                         accum (j + 1, gx', gy', hxx', hxy', hyy')
                       end
                   val (gx, gy, hxx0, hxy, hyy0) = accum (0, 0.0, 0.0, 0.0, 0.0, 0.0)
-                  val gNorm = Math.sqrt (gx * gx + gy * gy)
+                  val gNorm = safeHypot (gx, gy)
                 in
-                  if gNorm <= 1.0e~10 then (mx, my)
+                  if not (Real.isFinite gNorm) orelse gNorm <= 1.0e~10 then (mx, my)
                   else
                     let
                       (* Ensure positive-definite damped 2x2 Hessian *)
@@ -1447,13 +1499,14 @@ struct
                       val trace = hxx + hyy
                       val det0 = hxx * hyy - hxy * hxy
                       val (a11, a22) =
-                        if det0 > 1.0e~8 * trace * trace then (hxx, hyy)
+                        if Real.isFinite det0 andalso det0 > 1.0e~8 * trace * trace then (hxx, hyy)
                         else
                           let val shift = Real.abs hxy + 0.1 * trace + 1.0e~4
                           in (hxx + shift, hyy + shift) end
                       val det = a11 * a22 - hxy * hxy
-                      val stepX = ~(a22 * gx - hxy * gy) / det
-                      val stepY = ~(~hxy * gx + a11 * gy) / det
+                      val (stepX, stepY) =
+                        if not (Real.isFinite det) orelse det <= 1.0e~30 then (~gx, ~gy)
+                        else (~(a22 * gx - hxy * gy) / det, ~(~hxy * gx + a11 * gy) / det)
                       val (sdx, sdy) = clampDisp (stepX, stepY, 4.0 * edgeLen)
                       val e0 = localEnergy (m, mx, my)
                       fun backtrack (alpha, tries) =
@@ -1462,8 +1515,9 @@ struct
                           let
                             val nx = mx + alpha * sdx
                             val ny = my + alpha * sdy
+                            val eCand = localEnergy (m, nx, ny)
                           in
-                            if localEnergy (m, nx, ny) <= e0 + 1.0e~14 then (nx, ny)
+                            if Real.isFinite eCand andalso eCand <= e0 + 1.0e~14 then (nx, ny)
                             else backtrack (0.5 * alpha, tries + 1)
                           end
                       val (mx', my') = backtrack (1.0, 0)
@@ -1549,7 +1603,10 @@ struct
                        let
                          val d = Real.max (minSoft, Vector.sub (distMat, i * n + j))
                          val del = edgeLen * d
-                         val w = Math.pow (d, ~alpha)
+                         val wRaw = Math.pow (d, ~alpha)
+                         val w =
+                           if Real.isFinite wRaw then Real.min (1.0e12, Real.max (1.0e~12, wRaw))
+                           else if d < 1.0 then 1.0e12 else 1.0e~12
                        in
                          Array.update (targetMat, i * n + j, del);
                          Array.update (weightMat, i * n + j, w)
@@ -1570,6 +1627,7 @@ struct
       val pinned = #pinned ctx
       val fixNode0 = not (#hasAnyPinned ctx) andalso n > 0
       val freeList = ref ([] : int list)
+      val freeCnt = ref 0
       val origToFreeArr = Array.array (n, ~1)
       val () =
         let
@@ -1577,8 +1635,9 @@ struct
             if i >= n then ()
             else
               (if not (Vector.sub (pinned, i)) andalso not (fixNode0 andalso i = 0) then
-                 let val fIdx = List.length (!freeList)
+                 let val fIdx = !freeCnt
                  in
+                   freeCnt := fIdx + 1;
                    Array.update (origToFreeArr, i, fIdx);
                    freeList := i :: !freeList
                  end
@@ -1643,29 +1702,36 @@ struct
     let
       val nf = SparseMat.rows mat
       val bTen = Tensor.fromVector TensorDtype.f64 ([nf], rhs)
+      fun runCg () =
+        let
+          val dOpts = SparseKrylov.defaultOptions
+          val cgOpts : SparseKrylov.options = {
+            rtol = tol, atol = 0.0, maxIter = Int.min (20000, Int.max (100, 4 * nf)),
+            restart = #restart dOpts, outerK = #outerK dOpts,
+            s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+            btol = #btol dOpts, conlim = #conlim dOpts,
+            precondSide = #precondSide dOpts, callback = NONE
+          }
+          val precond = SparsePrecond.build SparsePrecond.PrecondJacobi mat
+          val x0Ten = Tensor.fromVector TensorDtype.f64 ([nf], x0)
+        in
+          Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+            a = LinearOp.fromSparse mat, b = bTen, x0 = SOME x0Ten, precond = SOME precond
+          }))
+        end
     in
       if nf = 0 then Vector.fromList []
       else
-        case solver of
-          SolveCg =>
-            let
-              val dOpts = SparseKrylov.defaultOptions
-              val cgOpts : SparseKrylov.options = {
-                rtol = tol, atol = 0.0, maxIter = Int.max (100, 4 * nf),
-                restart = #restart dOpts, outerK = #outerK dOpts,
-                s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
-                btol = #btol dOpts, conlim = #conlim dOpts,
-                precondSide = #precondSide dOpts, callback = NONE
-              }
-              val precond = SparsePrecond.build SparsePrecond.PrecondJacobi mat
-              val x0Ten = Tensor.fromVector TensorDtype.f64 ([nf], x0)
-            in
-              Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
-                a = LinearOp.fromSparse mat, b = bTen, x0 = SOME x0Ten, precond = SOME precond
-              }))
-            end
-        | SolveSparseSym =>
-            Tensor.toVector (SparseChol.solve SparseChol.defaultOptions (mat, bTen))
+        let
+          val sol =
+            case solver of
+              SolveCg => runCg ()
+            | SolveSparseSym =>
+                ((Tensor.toVector (SparseChol.solve SparseChol.defaultOptions (mat, bTen)))
+                 handle _ => runCg ())
+        in
+          if Vector.all Real.isFinite sol then sol else x0
+        end
     end
 
   fun stepStressMaj (ctx : context, x0 : real vector, y0 : real vector, iter : int,
@@ -1902,7 +1968,11 @@ struct
                    sAcc + dx * py - dy * px)
                 end) (0.0, 0.0, 0.0) ps
             val (a, b) =
-              if varS > 1.0e~18 then (numC / varS, numS / varS)
+              if Real.isFinite varS andalso varS > 1.0e~18
+                 andalso Real.isFinite numC andalso Real.isFinite numS
+              then
+                let val a0 = numC / varS val b0 = numS / varS
+                in if Real.isFinite a0 andalso Real.isFinite b0 then (a0, b0) else (1.0, 0.0) end
               else (1.0, 0.0)
             fun applyAll i =
               if i >= n then ()
@@ -1932,6 +2002,11 @@ struct
       val edgeLen = #edgeLengthPt pm
       val refine = #refineIterations pm
       val k = Int.min (n, #pivots pm)
+      val () =
+        if k > 2048 orelse (n > 0 andalso k > 20000000 div n) then
+          GraphError.fail (GraphError.LimitExceeded,
+            "PivotMds n * pivots exceeds memory safety limit")
+        else ()
       val adj = #adj ctx
       val weighted = isWeightedGraph ctx
     in
@@ -2119,11 +2194,12 @@ struct
                 val pinned = #pinned ctx
                 val fixNode0 = not (#hasAnyPinned ctx) andalso n > 0
                 val fl = ref ([] : int list)
+                val fCnt = ref 0
                 val o2f = Array.array (n, ~1)
                 val () =
                   let fun sc i = if i >= n then () else
                         (if not (Vector.sub (pinned, i)) andalso not (fixNode0 andalso i = 0) then
-                           (Array.update (o2f, i, List.length (!fl)); fl := i :: !fl)
+                           (Array.update (o2f, i, !fCnt); fCnt := !fCnt + 1; fl := i :: !fl)
                          else (); sc (i + 1))
                   in sc 0 end
                 val fVec = Vector.fromList (List.rev (!fl))
@@ -2496,15 +2572,18 @@ struct
       val (repX, numGX) = buildAlignmentGroups (n, #nodeToDense ctx, List.rev (!alignXs))
       val (repY, numGY) = buildAlignmentGroups (n, #nodeToDense ctx, List.rev (!alignYs))
 
-      val sepX = List.map (fn {left, right, gap} =>
+      val rawSepX0 = List.map (fn {left, right, gap} =>
         {left = Vector.sub (repX, left), right = Vector.sub (repX, right), gap = gap}) (List.rev (!rawSepX))
-      val sepY = List.map (fn {top, bottom, gap} =>
+      val rawSepY0 = List.map (fn {top, bottom, gap} =>
         {top = Vector.sub (repY, top), bottom = Vector.sub (repY, bottom), gap = gap}) (List.rev (!rawSepY))
 
       val () = List.app (fn {left, right, gap} =>
-        if left = right andalso gap > 0.0 then failArg "infeasible aligned SepX constraint" else ()) sepX
+        if left = right andalso gap > 0.0 then failArg "infeasible aligned SepX constraint" else ()) rawSepX0
       val () = List.app (fn {top, bottom, gap} =>
-        if top = bottom andalso gap > 0.0 then failArg "infeasible aligned SepY constraint" else ()) sepY
+        if top = bottom andalso gap > 0.0 then failArg "infeasible aligned SepY constraint" else ()) rawSepY0
+
+      val sepX = List.filter (fn {left, right, ...} => left <> right) rawSepX0
+      val sepY = List.filter (fn {top, bottom, ...} => top <> bottom) rawSepY0
 
       val topoRankX = topoRankDag (numGX, List.map (fn {left, right, ...} => (left, right)) sepX)
       val topoRankY = topoRankDag (numGY, List.map (fn {top, bottom, ...} => (top, bottom)) sepY)
@@ -2535,9 +2614,51 @@ struct
                scan (i + 1))
         in scan 0 end
 
-      (* Validate feasibility of user constraints immediately via VPSC *)
+      (* Validate feasibility of user & pinned constraints immediately *)
       val _ =
         let
+          fun checkPinnedFeasible (numG : int, topoRank : int vector, gPin : (real option) array,
+                                   seps : {left : int, right : int, gap : real} list,
+                                   axisName : string) : unit =
+            if numG <= 0 orelse null seps then ()
+            else
+              let
+                val outAdj = Array.array (numG, ([] : (int * real) list))
+                val () = List.app (fn {left, right, gap} =>
+                  Array.update (outAdj, left, (right, gap) :: Array.sub (outAdj, left))) seps
+                val order = Array.tabulate (numG, fn g => g)
+                val () = ArraySort.sort (fn (a, b) =>
+                  Int.compare (Vector.sub (topoRank, a), Vector.sub (topoRank, b))) order
+                val lb = Array.tabulate (numG, fn g =>
+                  case Array.sub (gPin, g) of SOME p => p | NONE => Real.negInf)
+                fun sweep idx =
+                  if idx >= numG then ()
+                  else
+                    let
+                      val u = Array.sub (order, idx)
+                      val lu = Array.sub (lb, u)
+                    in
+                      (case Array.sub (gPin, u) of
+                         SOME pu =>
+                           if Real.isFinite lu andalso lu > pu + 1.0e~6 then
+                             failArg ("infeasible pinned IPSep-CoLa " ^ axisName ^ " constraints")
+                           else ()
+                       | NONE => ());
+                      if Real.isFinite lu then
+                        List.app (fn (v, gap) =>
+                          let val cand = lu + gap
+                          in
+                            if cand > Array.sub (lb, v) then Array.update (lb, v, cand) else ()
+                          end) (Array.sub (outAdj, u))
+                      else ();
+                      sweep (idx + 1)
+                    end
+              in
+                sweep 0
+              end
+          val sy = List.map (fn {top, bottom, gap} => {left = top, right = bottom, gap = gap}) sepY
+          val () = checkPinnedFeasible (numGX, topoRankX, gPinX, sepX, "X")
+          val () = checkPinnedFeasible (numGY, topoRankY, gPinY, sy, "Y")
           val vx = Vector.tabulate (numGX, fn g =>
             case Array.sub (gPinX, g) of
               SOME px => {desired = px, weight = 1.0e8}
@@ -2546,7 +2667,6 @@ struct
             case Array.sub (gPinY, g) of
               SOME py => {desired = py, weight = 1.0e8}
             | NONE => {desired = 0.0, weight = 1.0})
-          val sy = List.map (fn {top, bottom, gap} => {left = top, right = bottom, gap = gap}) sepY
         in
           (ignore (Geom2dMesh.vpscSolve {vars = vx, sepConstraints = sepX});
            ignore (Geom2dMesh.vpscSolve {vars = vy, sepConstraints = sy}))
@@ -2719,7 +2839,7 @@ struct
       val minSoft = #minSoftening (#limits (#opts ctx))
       val edgeLen = #edgeLengthPt (#cola (#opts ctx))
     in
-      if n = 0 then
+      if n <= 1 then
         State {
           ctx = ctx, x = x0, y = y0, iter = iter + 1, curEnergy = 0.0, isConverged = true,
           eng = StCola {
@@ -2862,16 +2982,14 @@ struct
                     curOffsetX := !curOffsetX + scale * 0.5
                   end
                 else if nc = 2 then
-                  let
-                    val u = List.nth (nodes, 0)
-                    val v = List.nth (nodes, 1)
-                  in
-                    Array.update (xArr, u, !curOffsetX - 0.25 * scale);
-                    Array.update (yArr, u, 0.0);
-                    Array.update (xArr, v, !curOffsetX + 0.25 * scale);
-                    Array.update (yArr, v, 0.0);
-                    curOffsetX := !curOffsetX + scale
-                  end
+                  (case nodes of
+                     [u, v] =>
+                       (Array.update (xArr, u, !curOffsetX - 0.25 * scale);
+                        Array.update (yArr, u, 0.0);
+                        Array.update (xArr, v, !curOffsetX + 0.25 * scale);
+                        Array.update (yArr, v, 0.0);
+                        curOffsetX := !curOffsetX + scale)
+                   | _ => ())
                 else
                   let
                     val localIdx = Array.array (n, ~1)
@@ -2923,76 +3041,111 @@ struct
                       in addRows (0, nodes) end
                     val lap = SparseMat.fromTriplets TensorDtype.f64 {rows = nc, cols = nc, entries = !trips}
                     val kReq = Int.min (nc, 4)
+                    val eigMaxIt = Int.min (Int.max (1, #eigenMaxIter sp),
+                      Int.max (1000, #maxIterations (#limits (#opts ctx))))
                     val eig = SparseEigen.eigsh {
                       k = kReq,
                       which = SparseEigen.SmallestAlg,
                       tol = #eigenTol sp,
-                      maxIter = Int.max (1, #eigenMaxIter sp),
+                      maxIter = eigMaxIt,
                       ncv = NONE,
                       mode = SparseEigen.ModeRegular,
                       seed = #seed (#opts ctx)
                     } {a = lap, b = NONE}
                     val vals = Tensor.toVector (#values eig)
                     val vecsTen = #vectors eig
-                    val vecs = Vector.tabulate (kReq, fn j =>
+                    val nCols = Int.min (Vector.length vals, Tensor.dim (vecsTen, 1))
+                    val vecs = Vector.tabulate (nCols, fn j =>
                       Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx j]))))
-                    val lenV = Vector.length vals
                     fun unnorm (idx, v) =
                       if #normalized sp andalso Array.sub (deg, idx) > 1.0e~12 then
                         v / Math.sqrt (Array.sub (deg, idx))
                       else v
-                    (* Pick first two non-constant eigenvectors *)
+                    fun vecAllFinite (v : real vector) : bool =
+                      Vector.all Real.isFinite v
+                    (* Pick first two finite non-constant eigenvectors *)
                     fun findNonTriv (idx, picked) =
-                      if idx >= lenV orelse List.length picked >= 2 then List.rev picked
+                      if idx >= nCols orelse List.length picked >= 2 then List.rev picked
                       else
                         let
                           val lam = Vector.sub (vals, idx)
                           val vec = Vector.sub (vecs, idx)
-                          val v0 = unnorm (0, Vector.sub (vec, 0))
-                          val (mn, mx) = Vector.foldli (fn (j, v, (a, b)) =>
-                            let val u = unnorm (j, v)
-                            in (Real.min (a, u), Real.max (b, u)) end) (v0, v0) vec
                         in
-                          if Real.abs lam <= 1.0e~7 orelse mx - mn <= 1.0e~5 then
+                          if not (Real.isFinite lam) orelse not (vecAllFinite vec) then
                             findNonTriv (idx + 1, picked)
                           else
-                            findNonTriv (idx + 1, idx :: picked)
+                            let
+                              val v0 = unnorm (0, Vector.sub (vec, 0))
+                              val (mn, mx) = Vector.foldli (fn (j, v, (a, b)) =>
+                                let val u = unnorm (j, v)
+                                in (Real.min (a, u), Real.max (b, u)) end) (v0, v0) vec
+                            in
+                              if Real.abs lam <= 1.0e~7 orelse mx - mn <= 1.0e~5 then
+                                findNonTriv (idx + 1, picked)
+                              else
+                                findNonTriv (idx + 1, idx :: picked)
+                            end
                         end
                     val chosen = findNonTriv (0, [])
-                    val (i1, i2) =
-                      case chosen of
-                        a :: b :: _ => (a, b)
-                      | [a] => (a, a)
-                      | [] => (if lenV >= 2 then 1 else 0, if lenV >= 3 then 2 else if lenV >= 2 then 1 else 0)
-                    val vxRaw = Vector.sub (vecs, i1)
-                    val vyRaw = Vector.sub (vecs, i2)
-                    val maxSpan = ref 0.0
-                    val () =
+                    fun placeCircle () =
                       let
-                        fun calcSpan (idx, []) = ()
-                          | calcSpan (idx, _ :: us) =
-                              let
-                                val px = Real.abs (unnorm (idx, Vector.sub (vxRaw, idx)))
-                                val py = Real.abs (unnorm (idx, Vector.sub (vyRaw, idx)))
-                              in
-                                maxSpan := Real.max (!maxSpan, Real.max (px, py));
-                                calcSpan (idx + 1, us)
-                              end
-                      in calcSpan (0, nodes) end
-                    val sFac = if !maxSpan > 1.0e~12 then (0.5 * scale) / !maxSpan else scale
-                    val () =
-                      let
-                        fun wr (idx, []) = ()
+                        val rad = 0.5 * scale
+                        fun wr (_, []) = ()
                           | wr (idx, u :: us) =
-                              let
-                                val px = !curOffsetX + sFac * unnorm (idx, Vector.sub (vxRaw, idx))
-                                val py = sFac * (if i1 = i2 then Real.fromInt idx / Real.fromInt nc - 0.5 else unnorm (idx, Vector.sub (vyRaw, idx)))
+                              let val ang = twoPi * Real.fromInt idx / Real.fromInt nc
                               in
-                                Array.update (xArr, u, px);
-                                Array.update (yArr, u, py);
+                                Array.update (xArr, u, !curOffsetX + rad * Math.cos ang);
+                                Array.update (yArr, u, rad * Math.sin ang);
                                 wr (idx + 1, us)
                               end
                       in wr (0, nodes) end
+                    val () =
+                      if nCols = 0 then placeCircle ()
+                      else
+                        let
+                          val (i1, i2) =
+                            case chosen of
+                              a :: b :: _ => (a, b)
+                            | [a] => (a, a)
+                            | [] => (if nCols >= 2 then 1 else 0,
+                                     if nCols >= 3 then 2 else if nCols >= 2 then 1 else 0)
+                          val vxRaw = Vector.sub (vecs, i1)
+                          val vyRaw = Vector.sub (vecs, i2)
+                        in
+                          if not (vecAllFinite vxRaw) orelse not (vecAllFinite vyRaw) then
+                            placeCircle ()
+                          else
+                            let
+                              val maxSpan = ref 0.0
+                              val () =
+                                let
+                                  fun calcSpan (idx, []) = ()
+                                    | calcSpan (idx, _ :: us) =
+                                        let
+                                          val px = Real.abs (unnorm (idx, Vector.sub (vxRaw, idx)))
+                                          val py = Real.abs (unnorm (idx, Vector.sub (vyRaw, idx)))
+                                        in
+                                          maxSpan := Real.max (!maxSpan, Real.max (px, py));
+                                          calcSpan (idx + 1, us)
+                                        end
+                                in calcSpan (0, nodes) end
+                              val sFac =
+                                if Real.isFinite (!maxSpan) andalso !maxSpan > 1.0e~12 then
+                                  (0.5 * scale) / !maxSpan
+                                else scale
+                              fun wr (idx, []) = ()
+                                | wr (idx, u :: us) =
+                                    let
+                                      val px = !curOffsetX + sFac * unnorm (idx, Vector.sub (vxRaw, idx))
+                                      val py = sFac * (if i1 = i2 then Real.fromInt idx / Real.fromInt nc - 0.5
+                                                       else unnorm (idx, Vector.sub (vyRaw, idx)))
+                                    in
+                                      Array.update (xArr, u, if Real.isFinite px then px else !curOffsetX);
+                                      Array.update (yArr, u, if Real.isFinite py then py else 0.0);
+                                      wr (idx + 1, us)
+                                    end
+                            in wr (0, nodes) end
+                        end
                     val () = curOffsetX := !curOffsetX + 1.3 * scale
                   in
                     ()
@@ -3217,7 +3370,7 @@ struct
       : ml_level vector * int * real vector * real vector * real =
     let
       val n = #n ctx
-      val (targetN, maxLvls, baseIdeal) =
+      val (targetN, maxLvlsRaw, baseIdeal) =
         if isFmmm then
           (#coarsenTargetNodes (#fmmm (#opts ctx)),
            #coarsenMaxLevels (#fmmm (#opts ctx)),
@@ -3226,6 +3379,7 @@ struct
           (#coarsenTargetNodes (#sfdp (#opts ctx)),
            #coarsenMaxLevels (#sfdp (#opts ctx)),
            #idealLengthPt (#sfdp (#opts ctx)))
+      val maxLvls = Int.min (maxLvlsRaw, 64)
       val strategy = Vector.sub (coarsenStrategies, if isFmmm then 1 else 0)
       val (hier, graphs) = GraphCommunity.coarsen {
         strategy = strategy,
@@ -3463,7 +3617,10 @@ struct
 
           val fx = Array.array (nc, 0.0)
           val fy = Array.array (nc, 0.0)
-          val cRep = repStr * 0.25 * Math.pow (k, 1.0 + repExp)
+          val cRepRaw = repStr * 0.25 * Math.pow (k, 1.0 + repExp)
+          val cRep =
+            if Real.isFinite cRepRaw then Real.min (1.0e12, Real.max (0.0, cRepRaw))
+            else 1.0e12
 
           (* Barnes-Hut / Multipole repulsion *)
           val () =
@@ -3483,12 +3640,17 @@ struct
                           val dy = #y pi - #y (#pos fnNode)
                           val d2 = #distSq fnNode
                         in
-                          if dx * dx + dy * dy <= 1.0e~24 then (ax, ay)
+                          if dx * dx + dy * dy <= 1.0e~24 orelse not (Real.isFinite d2) then (ax, ay)
                           else
                             let
                               val mOther = #mass fnNode
                               val denom = Math.pow (d2, 0.5 * (repExp + 2.0))
-                              val monoCoef = cRep * mi * mOther / denom
+                              val monoRaw =
+                                if Real.isFinite denom andalso denom > 1.0e~30 then
+                                  cRep * mi * mOther / denom
+                                else 0.0
+                              val monoCoef =
+                                if Real.isFinite monoRaw then Real.min (1.0e12, monoRaw) else 0.0
                               val (qx, qy) =
                                 case #quadrupole fnNode of
                                   NONE => (0.0, 0.0)
@@ -3498,15 +3660,23 @@ struct
                                       val s = qxx * dx * dx + 2.0 * qxy * dx * dy + qyy * dy * dy
                                       val r4 = d2 * d2
                                       val r6 = r4 * d2
-                                      val qScale = cRep * mi / Real.max (1.0e~12, mOther)
-                                      val gx = ~(tr * dx) / r4 - 2.0 * (qxx * dx + qxy * dy) / r4 + 4.0 * s * dx / r6
-                                      val gy = ~(tr * dy) / r4 - 2.0 * (qxy * dx + qyy * dy) / r4 + 4.0 * s * dy / r6
-                                      val lim = 0.5 * monoCoef * Math.sqrt d2
-                                      val qm = Math.sqrt (gx * gx + gy * gy) * qScale
                                     in
-                                      if qm > lim andalso qm > 1.0e~18 then
-                                        (qScale * gx * (lim / qm), qScale * gy * (lim / qm))
-                                      else (qScale * gx, qScale * gy)
+                                      if not (Real.isFinite r6) orelse r6 <= 1.0e~30 then (0.0, 0.0)
+                                      else
+                                        let
+                                          val qScale = cRep * mi / Real.max (1.0e~12, mOther)
+                                          val gx = ~(tr * dx) / r4 - 2.0 * (qxx * dx + qxy * dy) / r4 + 4.0 * s * dx / r6
+                                          val gy = ~(tr * dy) / r4 - 2.0 * (qxy * dx + qyy * dy) / r4 + 4.0 * s * dy / r6
+                                          val lim = 0.5 * monoCoef * Math.sqrt d2
+                                          val qm = safeHypot (gx, gy) * qScale
+                                          val (rxQ, ryQ) =
+                                            if Real.isFinite qm andalso qm > lim andalso qm > 1.0e~18 then
+                                              (qScale * gx * (lim / qm), qScale * gy * (lim / qm))
+                                            else (qScale * gx, qScale * gy)
+                                        in
+                                          if Real.isFinite rxQ andalso Real.isFinite ryQ then (rxQ, ryQ)
+                                          else (0.0, 0.0)
+                                        end
                                     end
                             in
                               (ax + dx * monoCoef + qx, ay + dy * monoCoef + qy)
@@ -3866,10 +4036,13 @@ struct
         in
           if d > 1.0e~12 andalso (not preventOv orelse dEff > 0.0) then
             let
-              val ew =
+              val ewRaw =
                 if Real.abs ewi <= 1.0e~12 then 1.0
                 else if Real.abs (ewi - 1.0) <= 1.0e~12 then weight
                 else Math.pow (weight, ewi)
+              val ew =
+                if Real.isFinite ewRaw then Real.min (1.0e12, Real.max (1.0e~12, ewRaw))
+                else if weight >= 1.0 then 1.0e12 else 1.0e~12
               val baseAttr =
                 if linLog then Math.ln (1.0 + dEff) / d
                 else dEff / d
@@ -3901,21 +4074,25 @@ struct
                 val trx = fxCur + fxPrev
                 val try_ = fyCur + fyPrev
                 val mi = Vector.sub (masses, i)
+                val dSw = mi * safeHypot (swx, swy)
+                val dTr = 0.5 * mi * safeHypot (trx, try_)
               in
                 acc (i + 1,
-                     sw + mi * Math.sqrt (swx * swx + swy * swy),
-                     tr + 0.5 * mi * Math.sqrt (trx * trx + try_ * try_))
+                     if Real.isFinite dSw then sw + dSw else sw,
+                     if Real.isFinite dTr then tr + dTr else tr)
               end
         in
           acc (0, 0.0, 0.0)
         end
 
       val targetSpeed =
-        if totSwing > 1.0e~12 then
+        if Real.isFinite totSwing andalso Real.isFinite totTraction andalso totSwing > 1.0e~12 then
           #jitterTolerance fa * #jitterTolerance fa * (totTraction / totSwing)
         else globalSpeed * 1.5
       val newGlobalSpeed =
-        Real.max (1.0e~4, Real.min (10.0, Real.min (targetSpeed, globalSpeed * 1.5)))
+        if Real.isFinite targetSpeed then
+          Real.max (1.0e~4, Real.min (10.0, Real.min (targetSpeed, globalSpeed * 1.5)))
+        else globalSpeed
 
       val () =
         let
@@ -3928,7 +4105,8 @@ struct
                    val fyCur = Array.sub (fy, i)
                    val swx = fxCur - Vector.sub (prevFx, i)
                    val swy = fyCur - Vector.sub (prevFy, i)
-                   val sw = Math.sqrt (swx * swx + swy * swy)
+                   val swRaw = safeHypot (swx, swy)
+                   val sw = if Real.isFinite swRaw then swRaw else 0.0
                    val factor = #speedRatio fa * newGlobalSpeed / (1.0 + newGlobalSpeed * Math.sqrt sw)
                    val maxFactor = if preventOv then 0.25 else 2.0
                    val s = Real.min (factor, maxFactor)
@@ -4316,47 +4494,149 @@ struct
                   let val l = GraphHierarchy.lca (h, c1, c2)
                   in l <> c1 andalso l <> c2 end
 
+            val activeRev = ref ([] : int list)
             val () =
               let
-                fun clusA a =
-                  if a >= cc then ()
-                  else if Array.sub (cCnt, a) = 0 then clusA (a + 1)
+                fun collectA c =
+                  if c >= cc then ()
                   else
-                    let
-                      val ax = Array.sub (cxSum, a) / Real.fromInt (Array.sub (cCnt, a))
-                      val ay = Array.sub (cySum, a) / Real.fromInt (Array.sub (cCnt, a))
-                      fun clusB b =
-                        if b >= cc then ()
-                        else if Array.sub (cCnt, b) = 0 orelse not (disjointClusters (a, b)) then clusB (b + 1)
-                        else
-                          let
-                            val bx = Array.sub (cxSum, b) / Real.fromInt (Array.sub (cCnt, b))
-                            val by = Array.sub (cySum, b) / Real.fromInt (Array.sub (cCnt, b))
-                            val ox = Real.min (Array.sub (cMaxX, a), Array.sub (cMaxX, b))
-                                   - Real.max (Array.sub (cMinX, a), Array.sub (cMinX, b))
-                            val oy = Real.min (Array.sub (cMaxY, a), Array.sub (cMaxY, b))
-                                   - Real.max (Array.sub (cMinY, a), Array.sub (cMinY, b))
-                            val dx0 = ax - bx
-                            val dy0 = ay - by
-                            val d = Math.sqrt (dx0 * dx0 + dy0 * dy0)
-                            val (ux, uy) = if d > minSoft then (dx0 / d, dy0 / d) else pairUnitDir (a, b)
-                            val mag =
-                              if ox > 0.0 andalso oy > 0.0 then
-                                cRep * (Real.min (ox, oy) + k)
-                              else
-                                cRep * k2 / Real.max (minSoft * minSoft, d * d)
-                          in
-                            Array.update (cForceX, a, Array.sub (cForceX, a) + ux * mag);
-                            Array.update (cForceY, a, Array.sub (cForceY, a) + uy * mag);
-                            Array.update (cForceX, b, Array.sub (cForceX, b) - ux * mag);
-                            Array.update (cForceY, b, Array.sub (cForceY, b) - uy * mag);
-                            clusB (b + 1)
-                          end
+                    (if Array.sub (cCnt, c) > 0 then activeRev := c :: !activeRev else ();
+                     collectA (c + 1))
+              in collectA 0 end
+            val activeVec = Vector.fromList (List.rev (!activeRev))
+            val activeCount = Vector.length activeVec
+
+            val () =
+              if activeCount <= 128 then
+                let
+                  fun clusA a =
+                    if a >= cc then ()
+                    else if Array.sub (cCnt, a) = 0 then clusA (a + 1)
+                    else
+                      let
+                        val ax = Array.sub (cxSum, a) / Real.fromInt (Array.sub (cCnt, a))
+                        val ay = Array.sub (cySum, a) / Real.fromInt (Array.sub (cCnt, a))
+                        fun clusB b =
+                          if b >= cc then ()
+                          else if Array.sub (cCnt, b) = 0 orelse not (disjointClusters (a, b)) then clusB (b + 1)
+                          else
+                            let
+                              val bx = Array.sub (cxSum, b) / Real.fromInt (Array.sub (cCnt, b))
+                              val by = Array.sub (cySum, b) / Real.fromInt (Array.sub (cCnt, b))
+                              val ox = Real.min (Array.sub (cMaxX, a), Array.sub (cMaxX, b))
+                                     - Real.max (Array.sub (cMinX, a), Array.sub (cMinX, b))
+                              val oy = Real.min (Array.sub (cMaxY, a), Array.sub (cMaxY, b))
+                                     - Real.max (Array.sub (cMinY, a), Array.sub (cMinY, b))
+                              val dx0 = ax - bx
+                              val dy0 = ay - by
+                              val d = Math.sqrt (dx0 * dx0 + dy0 * dy0)
+                              val (ux, uy) = if d > minSoft then (dx0 / d, dy0 / d) else pairUnitDir (a, b)
+                              val mag =
+                                if ox > 0.0 andalso oy > 0.0 then
+                                  cRep * (Real.min (ox, oy) + k)
+                                else
+                                  cRep * k2 / Real.max (minSoft * minSoft, d * d)
+                            in
+                              Array.update (cForceX, a, Array.sub (cForceX, a) + ux * mag);
+                              Array.update (cForceY, a, Array.sub (cForceY, a) + uy * mag);
+                              Array.update (cForceX, b, Array.sub (cForceX, b) - ux * mag);
+                              Array.update (cForceY, b, Array.sub (cForceY, b) - uy * mag);
+                              clusB (b + 1)
+                            end
+                      in
+                        clusB (a + 1);
+                        clusA (a + 1)
+                      end
+                in clusA 0 end
+              else
+                (* For large cluster counts (> 128), avoid O(C^2) via Barnes-Hut centroid repulsion
+                   plus X-sorted box overlap sweep. *)
+                let
+                  val cPosX = Array.array (cc, 0.0)
+                  val cPosY = Array.array (cc, 0.0)
+                  val () = Vector.app (fn c =>
+                    let val cnt = Real.fromInt (Array.sub (cCnt, c))
                     in
-                      clusB (a + 1);
-                      clusA (a + 1)
-                    end
-              in clusA 0 end
+                      Array.update (cPosX, c, Array.sub (cxSum, c) / cnt);
+                      Array.update (cPosY, c, Array.sub (cySum, c) / cnt)
+                    end) activeVec
+                  val cBodies = Vector.tabulate (activeCount, fn idx =>
+                    let val c = Vector.sub (activeVec, idx)
+                    in {id = c, pos = G.pt (Array.sub (cPosX, c), Array.sub (cPosY, c)), mass = 1.0} end)
+                  val cQt = Geom2dSpatial.buildQuadtree {quadrupole = false} cBodies
+                  val cTheta = Real.max (0.5, #barnesHutTheta co)
+                  val () = Vector.app (fn a =>
+                    let
+                      val pa = G.pt (Array.sub (cPosX, a), Array.sub (cPosY, a))
+                      val (rx, ry) = Geom2dSpatial.foldForces
+                        {theta = cTheta, softening = minSoft} cQt pa
+                        (fn (fnNode, (accX, accY)) =>
+                          let
+                            val dx = #x pa - #x (#pos fnNode)
+                            val dy = #y pa - #y (#pos fnNode)
+                            val d2 = #distSq fnNode
+                          in
+                            if dx * dx + dy * dy <= 1.0e~24 then (accX, accY)
+                            else
+                              let
+                                val d = Math.sqrt d2
+                                val coef = cRep * k2 * #mass fnNode / (d2 * d)
+                              in (accX + dx * coef, accY + dy * coef) end
+                          end) (0.0, 0.0)
+                    in
+                      Array.update (cForceX, a, Array.sub (cForceX, a) + rx);
+                      Array.update (cForceY, a, Array.sub (cForceY, a) + ry)
+                    end) activeVec
+                  val boxOrd = Array.tabulate (activeCount, fn i => Vector.sub (activeVec, i))
+                  val () = ArraySort.sort (fn (a, b) =>
+                    case Real.compare (Array.sub (cMinX, a), Array.sub (cMinX, b)) of
+                      EQUAL => Int.compare (a, b)
+                    | ord => ord) boxOrd
+                  fun sweepA idx =
+                    if idx >= activeCount then ()
+                    else
+                      let
+                        val a = Array.sub (boxOrd, idx)
+                        val aMaxX = Array.sub (cMaxX, a)
+                        val ax = Array.sub (cPosX, a)
+                        val ay = Array.sub (cPosY, a)
+                        fun sweepB jdx =
+                          if jdx >= activeCount then ()
+                          else
+                            let val b = Array.sub (boxOrd, jdx)
+                            in
+                              if Array.sub (cMinX, b) >= aMaxX then ()
+                              else
+                                (if disjointClusters (a, b) then
+                                   let
+                                     val ox = Real.min (aMaxX, Array.sub (cMaxX, b))
+                                            - Real.max (Array.sub (cMinX, a), Array.sub (cMinX, b))
+                                     val oy = Real.min (Array.sub (cMaxY, a), Array.sub (cMaxY, b))
+                                            - Real.max (Array.sub (cMinY, a), Array.sub (cMinY, b))
+                                   in
+                                     if ox > 0.0 andalso oy > 0.0 then
+                                       let
+                                         val dx0 = ax - Array.sub (cPosX, b)
+                                         val dy0 = ay - Array.sub (cPosY, b)
+                                         val d = Math.sqrt (dx0 * dx0 + dy0 * dy0)
+                                         val (ux, uy) = if d > minSoft then (dx0 / d, dy0 / d) else pairUnitDir (a, b)
+                                         val mag = cRep * (Real.min (ox, oy) + k)
+                                       in
+                                         Array.update (cForceX, a, Array.sub (cForceX, a) + ux * mag);
+                                         Array.update (cForceY, a, Array.sub (cForceY, a) + uy * mag);
+                                         Array.update (cForceX, b, Array.sub (cForceX, b) - ux * mag);
+                                         Array.update (cForceY, b, Array.sub (cForceY, b) - uy * mag)
+                                       end
+                                     else ()
+                                   end
+                                 else ();
+                                 sweepB (jdx + 1))
+                            end
+                      in
+                        sweepB (idx + 1);
+                        sweepA (idx + 1)
+                      end
+                in sweepA 0 end
 
             val () =
               let

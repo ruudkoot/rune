@@ -216,12 +216,74 @@ struct
       check ("maxNodes limit exceeded rejected with LimitExceeded", limRejected)
     end
 
+  fun testCoincidentZeroSizeAndNanOverrides () =
+    let
+      val nan : real = 0.0 / 0.0
+      val g = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1],
+        edges = [(0, 1, ()), (0, 0, ())]
+      }
+      val lay0 = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 50.0, 50.0, 0.0, 0.0, GraphShape.Box),
+          mkNode (1, 50.0, 50.0, 0.0, 0.0, GraphShape.Circle)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      fun allEdgesFinite (lay : GG.layout) : bool =
+        Vector.length (#edges lay) = 2
+        andalso Vector.all (fn eg : GG.edge_geom =>
+          not (List.null (#segments eg))
+          andalso List.all (fn s =>
+            G.isFinitePoint (G.segmentStart s) andalso G.isFinitePoint (G.segmentEnd s)) (#segments eg)) (#edges lay)
+
+      val modes = [
+        GR.RouteStraight, GR.RouteCurved, GR.RouteParallelFan,
+        GR.RouteSelfLoop, GR.RouteVisibility, GR.RouteFunnelSpline
+      ]
+      val coincOk = List.all (fn m =>
+        allEdgesFinite (GR.routeEdges (GR.withMode m GR.defaultOptions) (g, lay0))) modes
+
+      val nanCbOpts : GR.options = {
+        mode = GR.RouteCurved,
+        curved = GR.defaultCurved,
+        edgeCurve = fn _ => SOME {
+          inAngleDeg = SOME nan, outAngleDeg = SOME nan,
+          bendLeftDeg = SOME nan, bendRightDeg = NONE, looseness = nan
+        },
+        selfLoop = GR.defaultSelfLoop,
+        edgeSelfLoop = fn _ => SOME {
+          compass = NONE, angleDeg = SOME nan, radiusPt = nan, spreadDeg = nan
+        },
+        fanSpacingPt = 14.0, obstaclePaddingPt = 6.0, portStubPt = 10.0,
+        bendPenaltyPt = 18.0, crossingPenaltyPt = 40.0, splineTension = 0.85,
+        clipEndpoints = true, edgePorts = fn _ => NONE,
+        limits = GraphVizLimits.defaultLimits
+      }
+      val laySep = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 20.0, 40.0, 20.0, 20.0, GraphShape.Box),
+          mkNode (1, 120.0, 40.0, 20.0, 20.0, GraphShape.Box)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val layNanCb = GR.routeEdges nanCbOpts (g, laySep)
+    in
+      check ("coincident zero-size endpoints and self-loop route with finite segments in all spline modes",
+        coincOk);
+      check ("NaN per-edge curve and self-loop callback overrides are sanitized to finite paths",
+        allEdgesFinite layNanCb)
+    end
+
   val tests =
     Test.describe "graphviz/routing-splines"
       [Test.it "straight-curved-fan-and-loops" testStraightCurvedFanAndLoops,
        Test.it "tikz-angles-and-ports" testTikzAnglesAndPorts,
        Test.it "visibility-and-funnel-obstacle-avoidance" testVisibilityAndFunnelObstacleAvoidance,
-       Test.it "limits-and-validation" testLimitsAndValidation]
+       Test.it "limits-and-validation" testLimitsAndValidation,
+       Test.it "coincident-zero-size-and-nan-overrides" testCoincidentZeroSizeAndNanOverrides]
 end
 
 structure GraphRouteSplinesTestsMain =

@@ -232,6 +232,19 @@ struct
       hops
     end
 
+  fun buildHopLookup (mol : ChemMol.t, cutoffOpt : real option) : int * int -> int =
+    case cutoffOpt of
+      SOME _ => computeSparseHopLookup mol
+    | NONE =>
+        let val n = ChemMol.atomCount mol
+        in
+          if n <= 512 then
+            let val hops = computeHopTable mol
+            in fn (i, j) => Array.sub (hops, i * n + j)
+            end
+          else computeSparseHopLookup mol
+        end
+
   (* ---- Shared Analytic Derivative Helpers ---- *)
 
   fun addGradVec (g : real array, idx : int, v : Geom3d.vec3) : unit =
@@ -249,9 +262,9 @@ struct
   fun clampCos (c : real) : real =
     if c > 1.0 then 1.0 else if c < ~1.0 then ~1.0 else c
 
-  (* Angle gradient wrt cos(theta) *)
+  (* Angle cos(theta), sin(theta), theta, and gradient wrt cos(theta) *)
   fun angleCosAndGrad (pi : Geom3d.point3, pj : Geom3d.point3, pk : Geom3d.point3)
-      : (real * real * Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3) option =
+      : (real * real * real * Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3) option =
     let
       val uVec = Geom3d.diff3 (pi, pj)
       val vVec = Geom3d.diff3 (pk, pj)
@@ -270,7 +283,7 @@ struct
           val dCdK = Geom3d.scale3 (1.0 / r2, Geom3d.subVec3 (u, Geom3d.scale3 (c, v)))
           val dCdJ = Geom3d.negVec3 (Geom3d.addVec3 (dCdI, dCdK))
         in
-          SOME (c, th, dCdI, dCdJ, dCdK)
+          SOME (c, sinT, th, dCdI, dCdJ, dCdK)
         end
     end
 
@@ -417,8 +430,8 @@ struct
       Real.max (0.6, rSum + rBO - rEN)
     end
 
-  fun evalUff (mol : ChemMol.t, coords : Geom3d.point3 vector,
-               cutoffOpt : real option, g : real array) : real =
+  fun prepareUff (mol : ChemMol.t, cutoffOpt : real option)
+      : Geom3d.point3 vector * real array -> real =
     let
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
@@ -432,76 +445,80 @@ struct
         in
           uffEquilBondLen (p1, p2, Vector.sub (boVec, b))
         end)
-      val totalE = ref 0.0
-
-      (* 1. Bond stretch *)
-      val () =
+      val hopOf = buildHopLookup (mol, cutoffOpt)
+    in
+      fn (coords : Geom3d.point3 vector, g : real array) =>
         let
-          fun loopB b =
-            if b >= m then ()
-            else
-              let
-                val bd = ChemMol.bond (mol, b)
-                val i = #src bd
-                val j = #dst bd
-                val p1 = Vector.sub (uffTypes, i)
-                val p2 = Vector.sub (uffTypes, j)
-                val r0 = Vector.sub (r0Vec, b)
-                val k = 664.12 * (#z1 p1) * (#z1 p2) / (r0 * r0 * r0)
-                val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
-                val r = Geom3d.norm3 dv
-              in
-                if r > 1.0e~12 then
+          val totalE = ref 0.0
+
+          (* 1. Bond stretch *)
+          val () =
+            let
+              fun loopB b =
+                if b >= m then ()
+                else
                   let
+                    val bd = ChemMol.bond (mol, b)
+                    val i = #src bd
+                    val j = #dst bd
+                    val p1 = Vector.sub (uffTypes, i)
+                    val p2 = Vector.sub (uffTypes, j)
+                    val r0 = Vector.sub (r0Vec, b)
+                    val k = 664.12 * (#z1 p1) * (#z1 p2) / (r0 * r0 * r0)
+                    val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
+                    val r = Geom3d.norm3 dv
                     val dr = r - r0
                     val e = 0.5 * k * dr * dr
-                    val dEdr = k * dr
-                    val gv = Geom3d.scale3 (dEdr / r, dv)
                   in
                     totalE := !totalE + e;
-                    addGradVec (g, i, gv);
-                    addGradVec (g, j, Geom3d.negVec3 gv)
+                    if r > 1.0e~12 then
+                      let
+                        val dEdr = k * dr
+                        val gv = Geom3d.scale3 (dEdr / r, dv)
+                      in
+                        addGradVec (g, i, gv);
+                        addGradVec (g, j, Geom3d.negVec3 gv)
+                      end
+                    else ();
+                    loopB (b + 1)
                   end
-                else ();
-                loopB (b + 1)
-              end
-        in
-          loopB 0
-        end
+            in
+              loopB 0
+            end
 
-      (* 2. Angle bend *)
-      val () =
-        let
-          fun loopJ j =
-            if j >= n then ()
-            else
-              let
-                val pJ = Vector.sub (uffTypes, j)
-                val nbrs = ChemMol.neighbors (mol, j)
-                val degJ = List.length nbrs
-                val th0Deg = #theta0 pJ
-                val th0 = th0Deg * radPerDeg
-                val c0 = Math.cos th0
-                val s0Sq = 1.0 - c0 * c0
-                fun pairs [] = ()
-                  | pairs ((i, bij) :: rest) =
-                      (List.app (fn (k, bjk) =>
-                         let
-                           val pI = Vector.sub (uffTypes, i)
-                           val pK = Vector.sub (uffTypes, k)
-                           val rij0 = Vector.sub (r0Vec, bij)
-                           val rjk0 = Vector.sub (r0Vec, bjk)
-                           val rikSq = rij0 * rij0 + rjk0 * rjk0 - 2.0 * rij0 * rjk0 * c0
-                           val rik0 = Math.sqrt (Real.max (0.25, rikSq))
-                           val rik5 = rik0 * rik0 * rik0 * rik0 * rik0
-                           val kIJK =
-                             664.12 * (#z1 pI) * (#z1 pK) / rik5
-                             * (3.0 * rij0 * rjk0 * s0Sq - rikSq * c0)
-                           val kVal = Real.max (10.0, kIJK)
-                         in
-                           case angleCosAndGrad (ptAt (coords, i), ptAt (coords, j), ptAt (coords, k)) of
-                             NONE => ()
-                           | SOME (c, _, dCdI, dCdJ, dCdK) =>
+          (* 2. Angle bend *)
+          val () =
+            let
+              fun loopJ j =
+                if j >= n then ()
+                else
+                  let
+                    val pJ = Vector.sub (uffTypes, j)
+                    val nbrs = ChemMol.neighbors (mol, j)
+                    val degJ = List.length nbrs
+                    val th0Deg = #theta0 pJ
+                    val th0 = th0Deg * radPerDeg
+                    val c0 = Math.cos th0
+                    val s0Sq = 1.0 - c0 * c0
+                    fun pairs [] = ()
+                      | pairs ((i, bij) :: rest) =
+                          (List.app (fn (k, bjk) =>
+                             let
+                               val pI = Vector.sub (uffTypes, i)
+                               val pK = Vector.sub (uffTypes, k)
+                               val rij0 = Vector.sub (r0Vec, bij)
+                               val rjk0 = Vector.sub (r0Vec, bjk)
+                               val rikSq = rij0 * rij0 + rjk0 * rjk0 - 2.0 * rij0 * rjk0 * c0
+                               val rik0 = Math.sqrt (Real.max (0.25, rikSq))
+                               val rik5 = rik0 * rik0 * rik0 * rik0 * rik0
+                               val kIJK =
+                                 664.12 * (#z1 pI) * (#z1 pK) / rik5
+                                 * (3.0 * rij0 * rjk0 * s0Sq - rikSq * c0)
+                               val kVal = Real.max (10.0, kIJK)
+                             in
+                               case angleCosAndGrad (ptAt (coords, i), ptAt (coords, j), ptAt (coords, k)) of
+                                 NONE => ()
+                               | SOME (c, _, _, dCdI, dCdJ, dCdK) =>
                                let
                                  val (e, dEdC) =
                                    if Real.abs (th0Deg - 180.0) < 1.0 then
@@ -688,36 +705,57 @@ struct
         end
 
       (* 5. Nonbonded LJ 12-6 vdW for pairs at topological distance >= 3 *)
-      fun evalPair (hopOf : int * int -> int) (i : int, j : int, dv : Geom3d.vec3, r : real) =
+      fun evalPair (i : int, j : int, dv : Geom3d.vec3, r : real) =
         let
           val hd = hopOf (i, j)
         in
           if hd < 3 then ()
-          else if r <= 1.0e~6 then ()
           else
             let
               val pI = Vector.sub (uffTypes, i)
               val pJ = Vector.sub (uffTypes, j)
               val xIJ = Math.sqrt (#x1 pI * #x1 pJ)
               val dIJ = Math.sqrt (#d1 pI * #d1 pJ)
-              val ratio = xIJ / r
-              val r2 = ratio * ratio
-              val u = r2 * r2 * r2
-              val e = dIJ * (u * u - 2.0 * u)
-              val dEdr = dIJ * (~12.0 * (u * u - u) / r)
-              val gv = Geom3d.scale3 (dEdr / r, dv)
+              val rMin = Real.max (0.05, 0.05 * xIJ)
             in
-              totalE := !totalE + e;
-              addGradVec (g, i, gv);
-              addGradVec (g, j, Geom3d.negVec3 gv)
+              if r < rMin then
+                (* C1-continuous linear repulsive wall below rMin avoids r = 0 singularity / overflow *)
+                let
+                  val ratio = xIJ / rMin
+                  val r2 = ratio * ratio
+                  val u = r2 * r2 * r2
+                  val eMin = dIJ * (u * u - 2.0 * u)
+                  val dEdrMin = dIJ * (~12.0 * (u * u - u) / rMin)
+                  val e = eMin + dEdrMin * (r - rMin)
+                in
+                  totalE := !totalE + e;
+                  if r > 1.0e~12 then
+                    let val gv = Geom3d.scale3 (dEdrMin / r, dv)
+                    in
+                      addGradVec (g, i, gv);
+                      addGradVec (g, j, Geom3d.negVec3 gv)
+                    end
+                  else ()
+                end
+              else
+                let
+                  val ratio = xIJ / r
+                  val r2 = ratio * ratio
+                  val u = r2 * r2 * r2
+                  val e = dIJ * (u * u - 2.0 * u)
+                  val dEdr = dIJ * (~12.0 * (u * u - u) / r)
+                  val gv = Geom3d.scale3 (dEdr / r, dv)
+                in
+                  totalE := !totalE + e;
+                  addGradVec (g, i, gv);
+                  addGradVec (g, j, Geom3d.negVec3 gv)
+                end
             end
         end
       val () =
         case cutoffOpt of
           NONE =>
             let
-              val hops = computeHopTable mol
-              fun hopOf (i, j) = Array.sub (hops, i * n + j)
               fun lpI i =
                 if i >= n then ()
                 else
@@ -729,7 +767,7 @@ struct
                           val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
                           val r = Geom3d.norm3 dv
                         in
-                          evalPair hopOf (i, j, dv, r);
+                          evalPair (i, j, dv, r);
                           lpJ (j + 1)
                         end
                   in
@@ -741,19 +779,23 @@ struct
             end
         | SOME rCut =>
             let
-              val hopOf = computeSparseHopLookup mol
               val cellSz = Real.max (1.0, rCut * 0.5)
               val pts = Vector.tabulate (n, fn i => (i, Vector.sub (coords, i)))
-              val grid = Geom3dSpatial.buildCellGrid cellSz pts
+              val grid =
+                (Geom3dSpatial.buildCellGrid cellSz pts)
+                handle Domain =>
+                  ChemError.fail (ChemError.Format, "FF-COORDS",
+                    "coordinates out of supported spatial grid range")
               val pairs = Geom3dSpatial.queryPairsWithin (grid, rCut)
             in
               List.app (fn (i, j, r) =>
                 let val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
-                in evalPair hopOf (i, j, dv, r)
+                in evalPair (i, j, dv, r)
                 end) pairs
             end
-    in
-      !totalE
+        in
+          !totalE
+        end
     end
 
   (* ---- MMFF94 Atom Typing & Evaluation ---- *)
@@ -816,26 +858,31 @@ struct
                  val pq = #formalCharge pAt
                in
                  if pz = 8 then
-                   if ChemMol.totalHydrogens (mol, p) >= 2 andalso ChemMol.degree (mol, p) = 0 then 31
-                   else
-                     let
-                       val pNbrs = ChemMol.neighbors (mol, p)
-                       val onC = List.find (fn (x, _) => #atomicNum (ChemMol.atom (mol, x)) = 6) pNbrs
-                     in
-                       case onC of
-                         SOME (c, _) =>
-                           let
-                             val cAt = ChemMol.atom (mol, c)
-                             val hasCO = List.exists (fn (y, by) =>
-                               #atomicNum (ChemMol.atom (mol, y)) = 8 andalso
-                               #order (ChemMol.bond (mol, by)) = ChemMol.Double) (ChemMol.neighbors (mol, c))
-                           in
-                             if hasCO then 24
-                             else if #aromatic cAt orelse #hybridization cAt = ChemMol.Sp2 then 29
-                             else 21
-                           end
-                       | NONE => 21
-                     end
+                   let
+                     val pNbrs = ChemMol.neighbors (mol, p)
+                     val pAllH = List.all (fn (x, _) => #atomicNum (ChemMol.atom (mol, x)) = 1) pNbrs
+                   in
+                     if pq > 0 then 50
+                     else if pq = 0 andalso ChemMol.totalHydrogens (mol, p) = 2 andalso pAllH then 31
+                     else
+                       let
+                         val onC = List.find (fn (x, _) => #atomicNum (ChemMol.atom (mol, x)) = 6) pNbrs
+                       in
+                         case onC of
+                           SOME (c, _) =>
+                             let
+                               val cAt = ChemMol.atom (mol, c)
+                               val hasCO = List.exists (fn (y, by) =>
+                                 #atomicNum (ChemMol.atom (mol, y)) = 8 andalso
+                                 #order (ChemMol.bond (mol, by)) = ChemMol.Double) (ChemMol.neighbors (mol, c))
+                             in
+                               if hasCO then 24
+                               else if #aromatic cAt orelse #hybridization cAt = ChemMol.Sp2 then 29
+                               else 21
+                             end
+                         | NONE => 21
+                       end
+                   end
                  else if pz = 7 then
                    if pq > 0 then 36
                    else if List.exists (fn (x, _) =>
@@ -899,29 +946,47 @@ struct
           else if hyb = ChemMol.Sp2 orelse hasDblTo 6 orelse hasDblTo 8 then 9
           else 8
       | 8 =>
-          if arom then (if q > 0 then 85 else 59)
-          else if q < 0 then
-            let
-              val onC = List.exists (fn (x, _) =>
+          let
+            fun isOnNitroN () =
+              deg = 1 andalso List.exists (fn (x, _) =>
+                let val ax = ChemMol.atom (mol, x)
+                in
+                  #atomicNum ax = 7 andalso #formalCharge ax > 0 andalso
+                  List.length (List.filter (fn (y, _) =>
+                    #atomicNum (ChemMol.atom (mol, y)) = 8) (ChemMol.neighbors (mol, x))) >= 2
+                end) nbrs
+            fun isOnCarboxylateC () =
+              deg = 1 andalso List.exists (fn (x, _) =>
                 #atomicNum (ChemMol.atom (mol, x)) = 6 andalso
-                List.exists (fn (y, by) =>
-                  #atomicNum (ChemMol.atom (mol, y)) = 8 andalso
-                  #order (ChemMol.bond (mol, by)) = ChemMol.Double) (ChemMol.neighbors (mol, x))) nbrs
-            in
-              if onC then 32 else 35
-            end
-          else if q > 0 then 49
-          else if deg = 1 andalso hasDblTo 6 then 7
-          else if deg = 1 andalso hasDblTo 16 then 82
-          else if deg = 1 andalso hasDblTo 15 then 83
-          else if deg = 1 andalso hasDblTo 7 then 47
-          else if List.exists (fn (x, _) =>
-            let val ax = ChemMol.atom (mol, x)
-            in #atomicNum ax = 7 andalso #formalCharge ax > 0
-            end) nbrs
-          then 47
-          else if ChemMol.totalHydrogens (mol, a) >= 2 andalso deg = 0 then 70
-          else 6
+                let
+                  val xNbrs = ChemMol.neighbors (mol, x)
+                  val hasO2 = List.exists (fn (y, by) =>
+                    #atomicNum (ChemMol.atom (mol, y)) = 8 andalso
+                    #order (ChemMol.bond (mol, by)) = ChemMol.Double) xNbrs
+                  val hasOminus = List.exists (fn (y, _) =>
+                    #atomicNum (ChemMol.atom (mol, y)) = 8 andalso
+                    #formalCharge (ChemMol.atom (mol, y)) < 0) xNbrs
+                in
+                  hasO2 andalso hasOminus
+                end) nbrs
+            val allHNbrs = List.all (fn (x, _) => #atomicNum (ChemMol.atom (mol, x)) = 1) nbrs
+          in
+            if arom then (if q > 0 then 85 else 59)
+            else if isOnCarboxylateC () orelse isOnNitroN () then 32
+            else if q < 0 then 35
+            else if q > 0 then 49
+            else if deg = 1 andalso hasDblTo 6 then 7
+            else if deg = 1 andalso hasDblTo 16 then 82
+            else if deg = 1 andalso hasDblTo 15 then 83
+            else if deg = 1 andalso hasDblTo 7 then 47
+            else if List.exists (fn (x, _) =>
+              let val ax = ChemMol.atom (mol, x)
+              in #atomicNum ax = 7 andalso #formalCharge ax > 0
+              end) nbrs
+            then 47
+            else if q = 0 andalso ChemMol.totalHydrogens (mol, a) = 2 andalso allHNbrs then 70
+            else 6
+          end
       | 9 => if deg = 0 andalso q < 0 then 89 else 11
       | 11 => 93
       | 12 => 99
@@ -949,8 +1014,8 @@ struct
       | _ => 1
     end
 
-  fun evalMmff94 (mol : ChemMol.t, coords : Geom3d.point3 vector,
-                  cutoffOpt : real option, g : real array) : real =
+  fun prepareMmff94 (mol : ChemMol.t, cutoffOpt : real option)
+      : Geom3d.point3 vector * real array -> real =
     let
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
@@ -966,50 +1031,14 @@ struct
         in
           ChemFfMmffData.bondParams (t1, t2, bo, #aromatic bd)
         end)
-      val totalE = ref 0.0
       val cs = ~2.0
       val cbRad = ~0.007 * degPerRad
       val mdynToKcal = 143.9325
 
-      (* 1. Quartic bond stretch *)
-      val rActualArr = Array.array (m, 0.0)
-      val () =
+      (* Precompute MMFF94 angle & stretch-bend terms once per topology *)
+      val angleTerms =
         let
-          fun loopB b =
-            if b >= m then ()
-            else
-              let
-                val bd = ChemMol.bond (mol, b)
-                val i = #src bd
-                val j = #dst bd
-                val (kb, r0) = Vector.sub (bondParamsVec, b)
-                val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
-                val r = Geom3d.norm3 dv
-              in
-                Array.update (rActualArr, b, r);
-                if r > 1.0e~12 then
-                  let
-                    val dr = r - r0
-                    val e = 0.5 * mdynToKcal * kb * dr * dr *
-                            (1.0 + cs * dr + (7.0 / 12.0) * cs * cs * dr * dr)
-                    val dEdr = mdynToKcal * kb * dr *
-                               (1.0 + 1.5 * cs * dr + (7.0 / 6.0) * cs * cs * dr * dr)
-                    val gv = Geom3d.scale3 (dEdr / r, dv)
-                  in
-                    totalE := !totalE + e;
-                    addGradVec (g, i, gv);
-                    addGradVec (g, j, Geom3d.negVec3 gv)
-                  end
-                else ();
-                loopB (b + 1)
-              end
-        in
-          loopB 0
-        end
-
-      (* 2. Cubic angle bend + linear handling + 3. Stretch-bend coupling *)
-      val () =
-        let
+          val acc = ref ([] : (int * int * int * int * int * real * real * bool * real * real) list)
           fun loopJ j =
             if j >= n then ()
             else
@@ -1026,72 +1055,7 @@ struct
                            val (ka, th0Deg, isLin) = ChemFfMmffData.angleParams (tI, tJ, tK, rsz)
                            val (kbaIJ, kbaJK) = ChemFfMmffData.stretchBendParams (tI, tJ, tK, isLin)
                          in
-                           case angleCosAndGrad (ptAt (coords, i), ptAt (coords, j), ptAt (coords, k)) of
-                             NONE => ()
-                           | SOME (c, thRad, dCdI, dCdJ, dCdK) =>
-                               if isLin then
-                                 let
-                                   val e = mdynToKcal * ka * (1.0 + c)
-                                   val dEdC = mdynToKcal * ka
-                                 in
-                                   totalE := !totalE + e;
-                                   addGradVec (g, i, Geom3d.scale3 (dEdC, dCdI));
-                                   addGradVec (g, j, Geom3d.scale3 (dEdC, dCdJ));
-                                   addGradVec (g, k, Geom3d.scale3 (dEdC, dCdK))
-                                 end
-                               else
-                                 let
-                                   val dth = thRad - th0Deg * radPerDeg
-                                   val eAng = 0.5 * mdynToKcal * ka * dth * dth * (1.0 + cbRad * dth)
-                                   val dEAngdTh = mdynToKcal * ka * dth * (1.0 + 1.5 * cbRad * dth)
-
-                                   val (_, r0IJ) = Vector.sub (bondParamsVec, bij)
-                                   val (_, r0JK) = Vector.sub (bondParamsVec, bjk)
-                                   val rIJ = Array.sub (rActualArr, bij)
-                                   val rJK = Array.sub (rActualArr, bjk)
-                                   val drIJ = rIJ - r0IJ
-                                   val drJK = rJK - r0JK
-                                   val sbForce = kbaIJ * drIJ + kbaJK * drJK
-                                   val eSb = mdynToKcal * sbForce * dth
-                                   val dESbdTh = mdynToKcal * sbForce
-
-                                   val dEdTh = dEAngdTh + dESbdTh
-                                   val sinT = Math.sqrt (Real.max (0.0, 1.0 - c * c))
-                                   val () = totalE := !totalE + eAng + eSb
-                                   val () =
-                                     if sinT > 1.0e~8 then
-                                       let val dEdC = ~(dEdTh / sinT)
-                                       in
-                                         addGradVec (g, i, Geom3d.scale3 (dEdC, dCdI));
-                                         addGradVec (g, j, Geom3d.scale3 (dEdC, dCdJ));
-                                         addGradVec (g, k, Geom3d.scale3 (dEdC, dCdK))
-                                       end
-                                     else ()
-                                   val () =
-                                     if rIJ > 1.0e~12 andalso Real.abs kbaIJ > 0.0 then
-                                       let
-                                         val dEdR = mdynToKcal * kbaIJ * dth
-                                         val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
-                                         val gv = Geom3d.scale3 (dEdR / rIJ, dv)
-                                       in
-                                         addGradVec (g, i, gv);
-                                         addGradVec (g, j, Geom3d.negVec3 gv)
-                                       end
-                                     else ()
-                                   val () =
-                                     if rJK > 1.0e~12 andalso Real.abs kbaJK > 0.0 then
-                                       let
-                                         val dEdR = mdynToKcal * kbaJK * dth
-                                         val dv = Geom3d.diff3 (ptAt (coords, k), ptAt (coords, j))
-                                         val gv = Geom3d.scale3 (dEdR / rJK, dv)
-                                       in
-                                         addGradVec (g, k, gv);
-                                         addGradVec (g, j, Geom3d.negVec3 gv)
-                                       end
-                                     else ()
-                                 in
-                                   ()
-                                 end
+                           acc := (i, j, k, bij, bjk, ka, th0Deg, isLin, kbaIJ, kbaJK) :: !acc
                          end) rest;
                        pairs rest)
               in
@@ -1099,8 +1063,178 @@ struct
                 loopJ (j + 1)
               end
         in
-          loopJ 0
+          loopJ 0;
+          Vector.fromList (List.rev (!acc))
         end
+
+      (* Partial charges via formal charges (conserving total charge), resonance symmetrization, and empirical BCIs *)
+      val charges = Array.tabulate (n, fn a =>
+        Real.fromInt (#formalCharge (ChemMol.atom (mol, a))))
+      val () =
+        let
+          fun symCenter c =
+            if c >= n then ()
+            else
+              let
+                val cz = #atomicNum (ChemMol.atom (mol, c))
+              in
+                if cz = 6 orelse cz = 7 orelse cz = 15 orelse cz = 16 then
+                  let
+                    val termOs = List.filter (fn (x, _) =>
+                      let val tx = Vector.sub (mTypes, x)
+                      in
+                        #atomicNum (ChemMol.atom (mol, x)) = 8
+                        andalso ChemMol.degree (mol, x) = 1
+                        andalso (tx = 32 orelse tx = 82 orelse tx = 83 orelse tx = 84)
+                      end) (ChemMol.neighbors (mol, c))
+                    val kO = List.length termOs
+                  in
+                    if kO >= 2 then
+                      let
+                        val sumQ = List.foldl (fn ((x, _), acc) => acc + Array.sub (charges, x)) 0.0 termOs
+                        val avgQ = sumQ / Real.fromInt kO
+                      in
+                        List.app (fn (x, _) => Array.update (charges, x, avgQ)) termOs
+                      end
+                    else ()
+                  end
+                else ();
+                symCenter (c + 1)
+              end
+        in
+          symCenter 0
+        end
+      val () =
+        let
+          fun loopB b =
+            if b >= m then ()
+            else
+              let
+                val bd = ChemMol.bond (mol, b)
+                val i = #src bd
+                val j = #dst bd
+                val ti = Vector.sub (mTypes, i)
+                val tj = Vector.sub (mTypes, j)
+                val dQ = ChemFfMmffData.bci (ti, tj)
+              in
+                Array.update (charges, i, Array.sub (charges, i) + dQ);
+                Array.update (charges, j, Array.sub (charges, j) - dQ);
+                loopB (b + 1)
+              end
+        in
+          loopB 0
+        end
+      val chargesVec = Array.vector charges
+      val hopOf = buildHopLookup (mol, cutoffOpt)
+    in
+      fn (coords : Geom3d.point3 vector, g : real array) =>
+        let
+          val totalE = ref 0.0
+
+          (* 1. Quartic bond stretch *)
+          val rActualArr = Array.array (m, 0.0)
+          val () =
+            let
+              fun loopB b =
+                if b >= m then ()
+                else
+                  let
+                    val bd = ChemMol.bond (mol, b)
+                    val i = #src bd
+                    val j = #dst bd
+                    val (kb, r0) = Vector.sub (bondParamsVec, b)
+                    val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
+                    val r = Geom3d.norm3 dv
+                    val dr = r - r0
+                    val e = 0.5 * mdynToKcal * kb * dr * dr *
+                            (1.0 + cs * dr + (7.0 / 12.0) * cs * cs * dr * dr)
+                  in
+                    Array.update (rActualArr, b, r);
+                    totalE := !totalE + e;
+                    if r > 1.0e~12 then
+                      let
+                        val dEdr = mdynToKcal * kb * dr *
+                                   (1.0 + 1.5 * cs * dr + (7.0 / 6.0) * cs * cs * dr * dr)
+                        val gv = Geom3d.scale3 (dEdr / r, dv)
+                      in
+                        addGradVec (g, i, gv);
+                        addGradVec (g, j, Geom3d.negVec3 gv)
+                      end
+                    else ();
+                    loopB (b + 1)
+                  end
+            in
+              loopB 0
+            end
+
+          (* 2. Cubic angle bend + linear handling + 3. Stretch-bend coupling *)
+          val () =
+            Vector.app (fn (i, j, k, bij, bjk, ka, th0Deg, isLin, kbaIJ, kbaJK) =>
+              case angleCosAndGrad (ptAt (coords, i), ptAt (coords, j), ptAt (coords, k)) of
+                NONE => ()
+              | SOME (c, sinT, thRad, dCdI, dCdJ, dCdK) =>
+                  if isLin then
+                    let
+                      val e = mdynToKcal * ka * (1.0 + c)
+                      val dEdC = mdynToKcal * ka
+                    in
+                      totalE := !totalE + e;
+                      addGradVec (g, i, Geom3d.scale3 (dEdC, dCdI));
+                      addGradVec (g, j, Geom3d.scale3 (dEdC, dCdJ));
+                      addGradVec (g, k, Geom3d.scale3 (dEdC, dCdK))
+                    end
+                  else
+                    let
+                      val dth = thRad - th0Deg * radPerDeg
+                      val eAng = 0.5 * mdynToKcal * ka * dth * dth * (1.0 + cbRad * dth)
+                      val dEAngdTh = mdynToKcal * ka * dth * (1.0 + 1.5 * cbRad * dth)
+
+                      val (_, r0IJ) = Vector.sub (bondParamsVec, bij)
+                      val (_, r0JK) = Vector.sub (bondParamsVec, bjk)
+                      val rIJ = Array.sub (rActualArr, bij)
+                      val rJK = Array.sub (rActualArr, bjk)
+                      val drIJ = rIJ - r0IJ
+                      val drJK = rJK - r0JK
+                      val sbForce = kbaIJ * drIJ + kbaJK * drJK
+                      val eSb = mdynToKcal * sbForce * dth
+                      val dESbdTh = mdynToKcal * sbForce
+
+                      val dEdTh = dEAngdTh + dESbdTh
+                      val () = totalE := !totalE + eAng + eSb
+                      val () =
+                        if sinT > 1.0e~8 then
+                          let val dEdC = ~(dEdTh / sinT)
+                          in
+                            addGradVec (g, i, Geom3d.scale3 (dEdC, dCdI));
+                            addGradVec (g, j, Geom3d.scale3 (dEdC, dCdJ));
+                            addGradVec (g, k, Geom3d.scale3 (dEdC, dCdK))
+                          end
+                        else ()
+                      val () =
+                        if rIJ > 1.0e~12 andalso Real.abs kbaIJ > 0.0 then
+                          let
+                            val dEdR = mdynToKcal * kbaIJ * dth
+                            val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
+                            val gv = Geom3d.scale3 (dEdR / rIJ, dv)
+                          in
+                            addGradVec (g, i, gv);
+                            addGradVec (g, j, Geom3d.negVec3 gv)
+                          end
+                        else ()
+                      val () =
+                        if rJK > 1.0e~12 andalso Real.abs kbaJK > 0.0 then
+                          let
+                            val dEdR = mdynToKcal * kbaJK * dth
+                            val dv = Geom3d.diff3 (ptAt (coords, k), ptAt (coords, j))
+                            val gv = Geom3d.scale3 (dEdR / rJK, dv)
+                          in
+                            addGradVec (g, k, gv);
+                            addGradVec (g, j, Geom3d.negVec3 gv)
+                          end
+                        else ()
+                    in
+                      ()
+                    end) angleTerms
 
       (* 4. Proper 3-term Fourier torsions *)
       val () =
@@ -1201,52 +1335,23 @@ struct
           loopJ 0
         end
 
-      (* 6. Partial charges via empirical BCIs *)
-      val charges = Array.tabulate (n, fn a =>
-        let
-          val fc = Real.fromInt (#formalCharge (ChemMol.atom (mol, a)))
-          val bc = #baseCharge (Vector.sub (mProps, a))
-        in
-          if Real.abs fc > 0.0 then fc else bc
-        end)
-      val () =
-        let
-          fun loopB b =
-            if b >= m then ()
-            else
-              let
-                val bd = ChemMol.bond (mol, b)
-                val i = #src bd
-                val j = #dst bd
-                val ti = Vector.sub (mTypes, i)
-                val tj = Vector.sub (mTypes, j)
-                val dQ = ChemFfMmffData.bci (ti, tj)
-              in
-                Array.update (charges, i, Array.sub (charges, i) + dQ);
-                Array.update (charges, j, Array.sub (charges, j) - dQ);
-                loopB (b + 1)
-              end
-        in
-          loopB 0
-        end
-
-      (* 7. Nonbonded buffered Coulomb + buffered 14-7 vdW *)
+      (* 6. Nonbonded buffered Coulomb + buffered 14-7 vdW *)
       val coulombConst = 332.0716
       val elecDelta = 0.05
 
-      fun evalNonbonded (hopOf : int * int -> int) (i : int, j : int, dv : Geom3d.vec3, r : real) =
+      fun evalNonbonded (i : int, j : int, dv : Geom3d.vec3, r : real) =
         let
           val hd = hopOf (i, j)
         in
-          if hd < 3 orelse r <= 1.0e~9 then ()
+          if hd < 3 then ()
           else
             let
               val pI = Vector.sub (mProps, i)
               val pJ = Vector.sub (mProps, j)
 
               (* Electrostatics: 1-4 scaled by 0.75, >=1-5 by 1.0 *)
-              val qi = Array.sub (charges, i)
-              val qj = Array.sub (charges, j)
+              val qi = Vector.sub (chargesVec, i)
+              val qj = Vector.sub (chargesVec, j)
               val sElec = if hd = 3 then 0.75 else 1.0
               val rPlusD = r + elecDelta
               val eElec = sElec * coulombConst * qi * qj / rPlusD
@@ -1288,11 +1393,15 @@ struct
               val dEVdwDr = epsIJ * (dt1Pow7Dr * (t2 - 2.0) + t1Pow7 * dt2Dr)
 
               val dEdr = dEElecDr + dEVdwDr
-              val gv = Geom3d.scale3 (dEdr / r, dv)
             in
               totalE := !totalE + eElec + eVdw;
-              addGradVec (g, i, gv);
-              addGradVec (g, j, Geom3d.negVec3 gv)
+              if r > 1.0e~12 then
+                let val gv = Geom3d.scale3 (dEdr / r, dv)
+                in
+                  addGradVec (g, i, gv);
+                  addGradVec (g, j, Geom3d.negVec3 gv)
+                end
+              else ()
             end
         end
 
@@ -1300,8 +1409,6 @@ struct
         case cutoffOpt of
           NONE =>
             let
-              val hops = computeHopTable mol
-              fun hopOf (i, j) = Array.sub (hops, i * n + j)
               fun lpI i =
                 if i >= n then ()
                 else
@@ -1313,7 +1420,7 @@ struct
                           val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
                           val r = Geom3d.norm3 dv
                         in
-                          evalNonbonded hopOf (i, j, dv, r);
+                          evalNonbonded (i, j, dv, r);
                           lpJ (j + 1)
                         end
                   in
@@ -1325,19 +1432,23 @@ struct
             end
         | SOME rCut =>
             let
-              val hopOf = computeSparseHopLookup mol
               val cellSz = Real.max (1.0, rCut * 0.5)
               val pts = Vector.tabulate (n, fn i => (i, Vector.sub (coords, i)))
-              val grid = Geom3dSpatial.buildCellGrid cellSz pts
+              val grid =
+                (Geom3dSpatial.buildCellGrid cellSz pts)
+                handle Domain =>
+                  ChemError.fail (ChemError.Format, "FF-COORDS",
+                    "coordinates out of supported spatial grid range")
               val pairs = Geom3dSpatial.queryPairsWithin (grid, rCut)
             in
               List.app (fn (i, j, r) =>
                 let val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
-                in evalNonbonded hopOf (i, j, dv, r)
+                in evalNonbonded (i, j, dv, r)
                 end) pairs
             end
-    in
-      !totalE
+        in
+          !totalE
+        end
     end
 
   (* ---- Flat-Bottom Harmonic Restraints ---- *)
@@ -1352,32 +1463,38 @@ struct
               val dv = Geom3d.diff3 (ptAt (coords, i), ptAt (coords, j))
               val d = Geom3d.norm3 dv
             in
-              if d > 1.0e~12 then
-                if d < minDist then
-                  let
-                    val diff = d - minDist
-                    val gv = Geom3d.scale3 (k * diff / d, dv)
-                  in
-                    totalE := !totalE + 0.5 * k * diff * diff;
-                    addGradVec (g, i, gv);
-                    addGradVec (g, j, Geom3d.negVec3 gv)
-                  end
-                else if d > maxDist then
-                  let
-                    val diff = d - maxDist
-                    val gv = Geom3d.scale3 (k * diff / d, dv)
-                  in
-                    totalE := !totalE + 0.5 * k * diff * diff;
-                    addGradVec (g, i, gv);
-                    addGradVec (g, j, Geom3d.negVec3 gv)
-                  end
-                else ()
+              if d < minDist then
+                let
+                  val diff = d - minDist
+                in
+                  totalE := !totalE + 0.5 * k * diff * diff;
+                  if d > 1.0e~12 then
+                    let val gv = Geom3d.scale3 (k * diff / d, dv)
+                    in
+                      addGradVec (g, i, gv);
+                      addGradVec (g, j, Geom3d.negVec3 gv)
+                    end
+                  else ()
+                end
+              else if d > maxDist then
+                let
+                  val diff = d - maxDist
+                in
+                  totalE := !totalE + 0.5 * k * diff * diff;
+                  if d > 1.0e~12 then
+                    let val gv = Geom3d.scale3 (k * diff / d, dv)
+                    in
+                      addGradVec (g, i, gv);
+                      addGradVec (g, j, Geom3d.negVec3 gv)
+                    end
+                  else ()
+                end
               else ()
             end
         | AngleRestraint {i, j, kIdx, minDeg, maxDeg, k} =>
             (case angleCosAndGrad (ptAt (coords, i), ptAt (coords, j), ptAt (coords, kIdx)) of
                NONE => ()
-             | SOME (c, thRad, dCdI, dCdJ, dCdK) =>
+             | SOME (_, sinT, thRad, dCdI, dCdJ, dCdK) =>
                  let
                    val thDeg = thRad * degPerRad
                    val diffDeg =
@@ -1386,19 +1503,15 @@ struct
                      else 0.0
                  in
                    if Real.abs diffDeg > 0.0 then
-                     let
-                       val sinT = Math.sqrt (Real.max (0.0, 1.0 - c * c))
-                     in
-                       totalE := !totalE + 0.5 * k * diffDeg * diffDeg;
-                       if sinT > 1.0e~8 then
-                         let val dEdC = ~(k * diffDeg * degPerRad / sinT)
-                         in
-                           addGradVec (g, i, Geom3d.scale3 (dEdC, dCdI));
-                           addGradVec (g, j, Geom3d.scale3 (dEdC, dCdJ));
-                           addGradVec (g, kIdx, Geom3d.scale3 (dEdC, dCdK))
-                         end
-                       else ()
-                     end
+                     (totalE := !totalE + 0.5 * k * diffDeg * diffDeg;
+                      if sinT > 1.0e~8 then
+                        let val dEdC = ~(k * diffDeg * degPerRad / sinT)
+                        in
+                          addGradVec (g, i, Geom3d.scale3 (dEdC, dCdI));
+                          addGradVec (g, j, Geom3d.scale3 (dEdC, dCdJ));
+                          addGradVec (g, kIdx, Geom3d.scale3 (dEdC, dCdK))
+                        end
+                      else ())
                    else ()
                  end)
         | TorsionRestraint {i, j, kIdx, l, minDeg, maxDeg, k} =>
@@ -1469,29 +1582,46 @@ struct
 
   (* ---- Public Entry Points ---- *)
 
+  fun validateCutoff (cutoffOpt : real option) : unit =
+    case cutoffOpt of
+      NONE => ()
+    | SOME r =>
+        if not (Real.isFinite r) orelse r < 0.0 then
+          ChemError.fail (ChemError.Format, "FF-CUTOFF", "invalid nonbondedCutoff")
+        else ()
+
+  fun prepareForceField (kind : ff_kind, mol : ChemMol.t, cutoffOpt : real option)
+      : Geom3d.point3 vector * real array -> real =
+    case kind of
+      UFF => prepareUff (mol, cutoffOpt)
+    | MMFF94 => prepareMmff94 (mol, cutoffOpt)
+
+  fun vecEqBits (a : real vector, b : real vector) : bool =
+    let
+      val na = Vector.length a
+      fun lp i =
+        if i >= na then true
+        else if Real.== (Vector.sub (a, i), Vector.sub (b, i)) then lp (i + 1)
+        else false
+    in
+      na = Vector.length b andalso lp 0
+    end
+
   fun energyAndGrad {kind : ff_kind, nonbondedCutoff : real option, restraints : restraint list}
       (mol0 : ChemMol.t) (coords : Geom3d.point3 vector) : real * Geom3d.vec3 vector =
     let
       val mol = ensureSanitized mol0
       val n = ChemMol.atomCount mol
       val () = checkMolCoords (mol, coords)
-      val () =
-        case nonbondedCutoff of
-          NONE => ()
-        | SOME r =>
-            if not (Real.isFinite r) orelse r < 0.0 then
-              ChemError.fail (ChemError.Format, "FF-CUTOFF", "invalid nonbondedCutoff")
-            else ()
+      val () = validateCutoff nonbondedCutoff
       val () = validateRestraints (n, restraints)
     in
       if n = 0 then (0.0, Vector.fromList [])
       else
         let
+          val evalBase = prepareForceField (kind, mol, nonbondedCutoff)
           val gArr = Array.array (3 * n, 0.0)
-          val eBase =
-            case kind of
-              UFF => evalUff (mol, coords, nonbondedCutoff, gArr)
-            | MMFF94 => evalMmff94 (mol, coords, nonbondedCutoff, gArr)
+          val eBase = evalBase (coords, gArr)
           val eRestr = evalRestraints (coords, restraints, gArr)
           val gradVec = Vector.tabulate (n, fn i =>
             Geom3d.vec3 (Array.sub (gArr, 3 * i),
@@ -1519,6 +1649,7 @@ struct
       val conf = findConformer (mol, confId)
       val coords0 = #coords conf
       val () = checkMolCoords (mol, coords0)
+      val () = validateCutoff nonbondedCutoff
       val () = validateRestraints (n, restraints)
       val () =
         if maxIter < 0 orelse not (Real.isFinite gradTol) orelse gradTol < 0.0 then
@@ -1536,31 +1667,60 @@ struct
           fun vecToPts (v : real vector) : Geom3d.point3 vector =
             Vector.tabulate (n, fn i =>
               Geom3d.pt3 (Vector.sub (v, 3 * i), Vector.sub (v, 3 * i + 1), Vector.sub (v, 3 * i + 2)))
-          val cfg = {kind = kind, nonbondedCutoff = nonbondedCutoff, restraints = restraints}
-          fun objFn v = #1 (energyAndGrad cfg mol (vecToPts v))
-          fun gradFn v =
+          val evalBase = prepareForceField (kind, mol, nonbondedCutoff)
+          val gScratch = Array.array (3 * n, 0.0)
+          fun evalFresh (v : real vector) : real * real vector =
             let
-              val (_, gv) = energyAndGrad cfg mol (vecToPts v)
+              val () = Array.modify (fn _ => 0.0) gScratch
+              val pts = vecToPts v
+              val eBase = evalBase (pts, gScratch)
+              val eRestr = evalRestraints (pts, restraints, gScratch)
             in
-              Vector.tabulate (3 * n, fn idx =>
-                let val g3 = Vector.sub (gv, idx div 3)
-                in case idx mod 3 of 0 => #dx g3 | 1 => #dy g3 | _ => #dz g3
-                end)
+              (eBase + eRestr, Array.vector gScratch)
             end
-          val res =
-            Optimize.lbfgs {
-              objective = objFn,
-              grad = gradFn,
+          val lastX : real vector option ref = ref NONE
+          val lastEG : (real * real vector) ref = ref (0.0, x0)
+          fun evalCached (v : real vector) : real * real vector =
+            case !lastX of
+              SOME prev =>
+                if vecEqBits (v, prev) then !lastEG
+                else
+                  let val eg = evalFresh v
+                  in lastX := SOME v; lastEG := eg; eg
+                  end
+            | NONE =>
+                let val eg = evalFresh v
+                in lastX := SOME v; lastEG := eg; eg
+                end
+          val resOpt =
+            SOME (Optimize.lbfgs {
+              objective = fn v => #1 (evalCached v),
+              grad = fn v => #2 (evalCached v),
               initial = x0,
               historySize = Int.min (80, Int.max (30, 3 * n)),
               gradTol = gradTol,
               stepTol = 1.0e~12,
               maxIter = maxIter
-            }
-          val finalPts = vecToPts (#params res)
-          val molOut = ChemMol.withConformer (mol, {id = confId, is3d = true, coords = finalPts})
+            })
+            handle MathError.Error _ => NONE
         in
-          {mol = molOut, energy = #objective res, converged = #converged res, iterations = #iterations res}
+          case resOpt of
+            SOME res =>
+              if Real.isFinite (#objective res) andalso Vector.all Real.isFinite (#params res) then
+                let
+                  val finalPts = vecToPts (#params res)
+                  val molOut = ChemMol.withConformer (mol, {id = confId, is3d = true, coords = finalPts})
+                in
+                  {mol = molOut, energy = #objective res, converged = #converged res, iterations = #iterations res}
+                end
+              else
+                let val (e0, _) = evalFresh x0
+                in {mol = mol, energy = e0, converged = false, iterations = #iterations res}
+                end
+          | NONE =>
+              let val (e0, _) = evalFresh x0
+              in {mol = mol, energy = e0, converged = false, iterations = 0}
+              end
         end
     end
 
@@ -1664,14 +1824,43 @@ struct
           val pxArr = Array.tabulate (n, fn i => #x (Vector.sub (coords0, i)))
           val pyArr = Array.tabulate (n, fn i => #y (Vector.sub (coords0, i)))
           val pzArr = Array.tabulate (n, fn i => #z (Vector.sub (coords0, i)))
-          val cfg = {kind = kind, nonbondedCutoff = NONE, restraints = []}
+          val evalBase = prepareForceField (kind, mol, NONE)
+          val gScratch = Array.array (3 * n, 0.0)
 
-          fun evalAtCurrent () =
+          fun evalAtCurrent () : Geom3d.vec3 vector =
             let
               val pts = Vector.tabulate (n, fn i =>
-                Geom3d.pt3 (Array.sub (pxArr, i), Array.sub (pyArr, i), Array.sub (pzArr, i)))
+                let
+                  val x = Array.sub (pxArr, i)
+                  val y = Array.sub (pyArr, i)
+                  val z = Array.sub (pzArr, i)
+                in
+                  if Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z then
+                    Geom3d.pt3 (x, y, z)
+                  else
+                    ChemError.fail (ChemError.Convergence, "FF-MD-BLOWUP",
+                      "molecular dynamics coordinates diverged to non-finite values")
+                end)
+              val () = Array.modify (fn _ => 0.0) gScratch
+              val e = evalBase (pts, gScratch)
+              val () =
+                if not (Real.isFinite e) then
+                  ChemError.fail (ChemError.Convergence, "FF-MD-BLOWUP",
+                    "molecular dynamics energy diverged to non-finite value")
+                else ()
             in
-              #2 (energyAndGrad cfg mol pts)
+              Vector.tabulate (n, fn i =>
+                let
+                  val gx = Array.sub (gScratch, 3 * i)
+                  val gy = Array.sub (gScratch, 3 * i + 1)
+                  val gz = Array.sub (gScratch, 3 * i + 2)
+                in
+                  if Real.isFinite gx andalso Real.isFinite gy andalso Real.isFinite gz then
+                    Geom3d.vec3 (gx, gy, gz)
+                  else
+                    ChemError.fail (ChemError.Convergence, "FF-MD-BLOWUP",
+                      "molecular dynamics forces diverged to non-finite values")
+                end)
             end
 
           val halfDt = 0.5 * dtFs

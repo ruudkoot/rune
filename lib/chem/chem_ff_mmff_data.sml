@@ -178,11 +178,16 @@ struct
     ((18, 82, 1), (10.500, 1.440)), (* SO2=O2S *)
     ((20, 20, 0), (4.100, 1.545)),  (* CR4R-CR4R *)
     ((22, 22, 0), (4.200, 1.509)),  (* CR3R-CR3R *)
+    ((31, 70, 0), (7.880, 0.969)),  (* HOH-OH2 water *)
+    ((32, 41, 0), (9.500, 1.258)),  (* O2CM-CO2M *)
     ((32, 41, 1), (9.500, 1.258)),  (* O2CM-CO2M *)
+    ((32, 45, 0), (9.420, 1.233)),  (* O2CM-NO2 *)
+    ((32, 45, 1), (9.420, 1.233)),  (* O2CM-NO2 *)
     ((37, 37, 0), (6.450, 1.394)),  (* CB-CB aromatic *)
     ((37, 37, 1), (6.450, 1.394)),  (* CB-CB aromatic *)
     ((37, 39, 0), (6.950, 1.342)),  (* CB-NPYD *)
     ((37, 45, 0), (4.600, 1.472)),  (* CB-NO2 *)
+    ((45, 47, 0), (10.200, 1.225)), (* NO2-O=N *)
     ((45, 47, 1), (10.200, 1.225))  (* NO2-O=N *)
   ]
 
@@ -356,10 +361,17 @@ struct
 
   (* Polar bond charge increment overrides: bci(ti, tj) added to q_i, subtracted from q_j *)
   fun bci (tI : int, tJ : int) : real =
-    let
-      val pI = getProp tI
-      val pJ = getProp tJ
-    in
-      #pbci pJ - #pbci pI
-    end
+    if tI = 70 andalso tJ = 31 then ~0.43
+    else if tI = 31 andalso tJ = 70 then 0.43
+    else if tI = 41 andalso tJ = 32 then 0.40
+    else if tI = 32 andalso tJ = 41 then ~0.40
+    else if tI = 45 andalso tJ = 32 then 0.02
+    else if tI = 32 andalso tJ = 45 then ~0.02
+    else
+      let
+        val pI = getProp tI
+        val pJ = getProp tJ
+      in
+        #pbci pJ - #pbci pI
+      end
 end

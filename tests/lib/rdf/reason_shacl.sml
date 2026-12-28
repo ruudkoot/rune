@@ -81,10 +81,82 @@ struct
              andalso RdfGraph.contains (repGraph, {s = RdfTerm.Blank "report", p = RdfTerm.Iri (RdfVocab.sh "conforms"), obj = RdfTerm.boolLit false}))
     end
 
+  fun testReasonAndShaclHardening () =
+    let
+      (* Reasoner: transitive clique respects maxInferredTriples mid-step *)
+      val chainTs = List.tabulate (25, fn i =>
+        {s = RdfTerm.Iri ("http://ex/n" ^ Int.toString i),
+         p = RdfTerm.Iri "http://ex/r",
+         obj = RdfTerm.Iri ("http://ex/n" ^ Int.toString (i + 1))})
+        @ [{s = RdfTerm.Iri "http://ex/r", p = RdfTerm.Iri RdfVocab.rdfType, obj = RdfTerm.Iri RdfVocab.owlTransitiveProperty}]
+      val tightLim : RdfLimits.limits = {
+        maxTriples = 1000, maxInputBytes = 65536, maxNestingDepth = 16,
+        maxLiteralBytes = 4096, maxIriBytes = 1024, maxBlankNodes = 500,
+        maxCanonWork = 1000, maxJsonLdContextDepth = 8,
+        maxReasonIterations = 32, maxInferredTriples = 50,
+        maxSparqlSteps = 10000, maxSparqlResultRows = 1000, maxShaclDepth = 16
+      }
+      val reasonCapped =
+        (ignore (RdfReason.materialize {regime = RdfReason.Owl2Rl, limits = tightLim} (RdfGraph.fromTriples chainTs)); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+
+      (* Reasoner: D-entailment value equality + owl:AllDifferent + owl:maxCardinality 1 literals *)
+      val dPrem = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions "@prefix ex: <http://ex/> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> . ex:a ex:n \"01\"^^xsd:integer ."
+      val dConc = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions "@prefix ex: <http://ex/> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> . ex:a ex:n \"1\"^^xsd:integer ."
+      val dEntails = RdfReason.entails {regime = RdfReason.DEntailment, limits = RdfLimits.defaults} {premise = dPrem, conclusion = dConc}
+
+      val allDiffBad = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions (
+        "@prefix ex: <http://ex/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+        ^ "_:d a owl:AllDifferent ; owl:members ( ex:a ex:b ) . ex:a owl:sameAs ex:b ."
+      )
+      val allDiffInconsistent = not (RdfReason.isConsistent {regime = RdfReason.Owl2Rl, limits = RdfLimits.defaults} allDiffBad)
+
+      (* SHACL: cyclic sh:inversePath rejected cleanly, compound sh:inversePath over sequence works *)
+      val cycPathShapes = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions (
+        "@prefix ex: <http://ex/> . @prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+        ^ "ex:S a sh:NodeShape ; sh:targetNode ex:a ; sh:property [ sh:path _:p1 ; sh:minCount 1 ] .\n"
+        ^ "_:p1 sh:inversePath _:p2 . _:p2 sh:inversePath _:p1 ."
+      )
+      val cycPathRejected =
+        (ignore (RdfShacl.validate {shapes = cycPathShapes, data = RdfGraph.empty, limits = RdfLimits.strict}); false)
+        handle RdfError.Error _ => true
+
+      val compInvShapes = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions (
+        "@prefix ex: <http://ex/> . @prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+        ^ "ex:S a sh:NodeShape ; sh:targetNode ex:c ; sh:property [ sh:path [ sh:inversePath ( ex:p ex:q ) ] ; sh:hasValue ex:a ] ."
+      )
+      val compInvData = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions "@prefix ex: <http://ex/> . ex:a ex:p ex:b . ex:b ex:q ex:c ."
+      val compInvOk = RdfShacl.conforms {shapes = compInvShapes, data = compInvData, limits = RdfLimits.defaults}
+
+      (* SHACL: ill-typed integer fails sh:minInclusive, uniqueLang reports 1 result per dup tag, huge minCount doesn't Overflow *)
+      val edgeShapes = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions (
+        "@prefix ex: <http://ex/> . @prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+        ^ "ex:S a sh:NodeShape ; sh:targetNode ex:x ;\n"
+        ^ "  sh:property [ sh:path ex:n ; sh:minInclusive 5 ] ;\n"
+        ^ "  sh:property [ sh:path ex:lbl ; sh:uniqueLang true ] ;\n"
+        ^ "  sh:property [ sh:path ex:many ; sh:minCount 99999999999999999999999 ] ."
+      )
+      val edgeData = RdfTurtle.parseTurtle RdfTurtle.defaultParseOptions (
+        "@prefix ex: <http://ex/> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n"
+        ^ "ex:x ex:n \"abc\"^^xsd:integer ; ex:lbl \"a\"@en, \"b\"@en, \"c\"@en ."
+      )
+      val edgeRep = RdfShacl.validate {shapes = edgeShapes, data = edgeData, limits = RdfLimits.defaults}
+      val uniqCount = length (List.filter (fn r => #sourceConstraintComponent r = RdfVocab.sh "UniqueLangConstraintComponent") (#results edgeRep))
+      val minIncCount = length (List.filter (fn r => #sourceConstraintComponent r = RdfVocab.sh "MinInclusiveConstraintComponent") (#results edgeRep))
+    in
+      check ("Reasoner enforces maxInferredTriples mid-step, D-entails 01=1, and detects owl:AllDifferent",
+             reasonCapped andalso dEntails andalso allDiffInconsistent);
+      check ("SHACL rejects cyclic property paths and evaluates compound inverse sequence paths",
+             cycPathRejected andalso compInvOk);
+      check ("SHACL rejects ill-typed literal on minInclusive, emits 1 uniqueLang error per tag, and avoids minCount Overflow",
+             not (#conforms edgeRep) andalso uniqCount = 1 andalso minIncCount = 1)
+    end
+
   val tests =
     Test.describe "rdf/reason_shacl"
       [Test.it "rdfs-and-owl2-rl" testRdfsAndOwl2Rl,
-       Test.it "shacl-core" testShaclCore]
+       Test.it "shacl-core" testShaclCore,
+       Test.it "reason-and-shacl-hardening" testReasonAndShaclHardening]
 end
 
 structure RdfReasonShaclMain = Main (struct val name = "rdf/reason_shacl" val tests = RdfReasonShaclTests.tests end)

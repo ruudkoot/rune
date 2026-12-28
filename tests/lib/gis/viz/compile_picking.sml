@@ -158,11 +158,80 @@ struct
       | _ => check ("Expected 1 extracted GeoMap panel", false)
     end
 
+  fun testHardeningRegressions () =
+    let
+      (* 1. Polygon with hole: point inside hole near inner boundary must report distancePt > 0.0 *)
+      val donut = Wkt.fromString
+        "POLYGON ((-10 -10, 10 -10, 10 10, -10 10, -10 -10), (-4 -4, 4 -4, 4 4, -4 4, -4 -4))"
+      val mDonut = GM.addPolygons {
+        id = "donut",
+        features = [{id = "ring", geometry = donut, style = NONE}],
+        defaultStyle = {
+          fill = SOME (Color.fromRgb8 (80, 130, 190)),
+          stroke = SOME Color.black,
+          strokeWidthPt = 1.0,
+          dash = []
+        }
+      } (GM.withExtent {minX = ~20.0, minY = ~20.0, maxX = 20.0, maxY = 20.0}
+        (GM.withSize (240.0, 240.0) (GM.withCrs C.crs84 GM.empty)))
+      val cmDonut = GM.compile mDonut
+      val pHoleEdge = valOf (GM.lonLatToScreen cmDonut (3.8, 0.0))
+      val pHoleCenter = valOf (GM.lonLatToScreen cmDonut (0.0, 0.0))
+      val pSolid = valOf (GM.lonLatToScreen cmDonut (7.0, 0.0))
+      val hitsHoleEdge = GM.hitTestMap cmDonut pHoleEdge
+      val hitsHoleCenter = GM.hitTestMap cmDonut pHoleCenter
+      val hitsSolid = GM.hitTestMap cmDonut pSolid
+
+      (* 2. Zero-offset VizFigure panel with shifted tagOff > 0 must keep regionQuery working *)
+      val sq = Wkt.fromString "POLYGON ((-5 -5, 5 -5, 5 5, -5 5, -5 -5))"
+      val mBox = GM.addPolygons {
+        id = "p",
+        features = [{id = "center", geometry = sq, style = NONE}],
+        defaultStyle = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.5, dash = []}
+      } (GM.withExtent {minX = ~20.0, minY = ~10.0, maxX = 20.0, maxY = 10.0}
+        (GM.withSize (160.0, 100.0) (GM.withCrs C.crs84 GM.empty)))
+      val taggedSpacer = VizFigure.makePanel {
+        sizePt = (160.0, 100.0),
+        render = fn _ => fn {nextTag, ...} => {
+          scene = {
+            widthPt = 160.0, heightPt = 100.0, background = NONE,
+            root = Draw.Tagged {id = nextTag, role = "spacer", child = Draw.Empty}
+          },
+          nextTag = nextTag + 10,
+          payload = NONE
+        }
+      }
+      val stacked = VizFigure.inset {
+        parent = VizFigure.single taggedSpacer,
+        overlay = GM.toPanel mBox,
+        rectFrac = {minX = 0.0, minY = 0.0, maxX = 1.0, maxY = 1.0}
+      }
+      val compStacked = VizFigure.compile (FontBook.default ()) stacked
+      val extractedStacked = GM.extractPanels compStacked
+    in
+      check ("Solid part of donut hits with distancePt = 0.0",
+        case hitsSolid of
+          [{layerId = "donut", featureId = "ring", distancePt}] => Real.== (distancePt, 0.0)
+        | _ => false);
+      check ("Center of donut hole does not hit",
+        List.null hitsHoleCenter);
+      check ("Point inside donut hole near inner edge reports positive distancePt > 0.0",
+        case hitsHoleEdge of
+          [{layerId = "donut", featureId = "ring", distancePt}] => distancePt > 0.1
+        | [] => true
+        | _ => false);
+      check ("Stacked zero-offset GeoMap panel with shifted tagOff preserves regionQuery",
+        case extractedStacked of
+          [cmS] => List.length (GM.regionQuery cmS (GM.viewport cmS)) = 1
+        | _ => false)
+    end
+
   val tests =
     Test.describe "gis/viz/compile_picking"
       [Test.it "coordinate-inversion" testCoordinateInversion,
        Test.it "hit-testing-and-rtree" testHitTestingAndRegionQuery,
-       Test.it "vizfigure-panel-extraction" testVizFigurePanelExtraction]
+       Test.it "vizfigure-panel-extraction" testVizFigurePanelExtraction,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizCompilePickingMain = Main (struct val name = "gis/viz/compile_picking" val tests = GisVizCompilePickingTests.tests end)

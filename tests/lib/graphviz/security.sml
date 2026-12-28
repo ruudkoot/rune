@@ -98,10 +98,65 @@ struct
         Vector.length (#panels compNodes) <= 64 andalso Vector.length (#panels compNodes) > 0)
     end
 
+  fun testGridOverflowFixedLimitsAndNanCallbacks () =
+    let
+      val book = FontBook.default ()
+      val tightLim : GraphVizLimits.limits = {
+        maxNodes = 2, maxEdges = 2, maxDummyNodes = 5,
+        maxQuadtreeDepth = 32, maxCrossings = 10, maxIterations = 5,
+        minSoftening = 1.0e~4
+      }
+      val g2 = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1],
+        edges = [(0, 1, ())]
+      }
+      val fixedLay = GraphGeom.makeLayout {
+        nodes = Vector.tabulate (4, fn i => {
+          node = i,
+          box = {minX = Real.fromInt i * 30.0, minY = 0.0,
+                 maxX = Real.fromInt i * 30.0 + 20.0, maxY = 20.0},
+          center = Geom2d.pt (Real.fromInt i * 30.0 + 10.0, 10.0),
+          shape = GraphShape.Box
+        }),
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val dFixed =
+        GV.withLimits tightLim (
+          GV.withOverlap GraphOverlap.defaultOptions (
+            GV.withRouting GraphRoute.defaultOptions (
+              GV.withLayout (GV.LayoutFixed fixedLay) (GV.diagram g2))))
+
+      val dBadCb =
+        GV.withNodeSize (fn _ => {width = nan, height = posInf}) (
+          GV.withEdgeWidth (fn _ => nan) (GV.chain () ["A", "B"]))
+      val cgBadCb = GV.compile book dBadCb
+      val badCbFinite =
+        Vector.length (#nodes (#layout cgBadCb)) = 2
+        andalso Vector.all (fn ng : GraphGeom.node_geom =>
+          Geom2d.isFinitePoint (#center ng)
+          andalso Real.isFinite (#minX (#box ng))
+          andalso Real.isFinite (#maxY (#box ng))) (#nodes (#layout cgBadCb))
+        andalso Real.isFinite (#widthPt (#scene cgBadCb))
+    in
+      check ("GraphViz.grid 100000x100000 rejects pre-overflow with LimitExceeded",
+        raisesGraphError (GraphError.LimitExceeded, fn () =>
+          GV.grid {rows = 100000, cols = 100000, edgeData = ()} (fn _ => 0)));
+      check ("GraphViz.compile enforces tightened limits across LayoutFixed, withOverlap, and withRouting",
+        raisesGraphError (GraphError.LimitExceeded, fn () =>
+          GV.compile book dFixed));
+      check ("withPinned rejects non-finite coordinates with InvalidArgument",
+        raisesGraphError (GraphError.InvalidArgument, fn () =>
+          GV.compile book (GV.withPinned [(0, Geom2d.pt (nan, 0.0))] (GV.chain () [0, 1]))));
+      check ("NaN/Inf nodeSize and edgeWidth callbacks are sanitized cleanly",
+        badCbFinite)
+    end
+
   val tests =
     Test.describe "graphviz/security"
       [Test.it "limits-and-invalid-inputs" testLimitsAndInvalidInputs,
-       Test.it "deep-tree-and-facet-cap" testDeepTreeAndFacetCapUnderBoundedHeap]
+       Test.it "deep-tree-and-facet-cap" testDeepTreeAndFacetCapUnderBoundedHeap,
+       Test.it "grid-overflow-fixed-limits-and-nan-callbacks" testGridOverflowFixedLimitsAndNanCallbacks]
 end
 
 structure GraphVizSecurityTestsMain =

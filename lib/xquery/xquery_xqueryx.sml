@@ -71,8 +71,13 @@ struct
             val s' = if CharVector.exists (fn c => c = #".") s then s else s ^ ".0"
         in xqxE ("decimalConstantExpr", [xqxText ("value", s')]) end
     | LitDbl r =>
-        let val raw = Real.fmt (StringCvt.SCI NONE) r
-            val s = String.translate (fn #"~" => "-" | c => str c) raw
+        let
+          val s =
+            if Real.isNan r then "NaN"
+            else if not (Real.isFinite r) then (if r < 0.0 then "-INF" else "INF")
+            else
+              let val raw = Real.fmt (StringCvt.SCI NONE) r
+              in String.translate (fn #"~" => "-" | c => str c) raw end
         in xqxE ("doubleConstantExpr", [xqxText ("value", s)]) end
     | LitStr s =>
         xqxE ("stringConstantExpr", [xqxText ("value", s)])
@@ -769,6 +774,42 @@ struct
         enableUpdate = true, enableFullText = true,
         extraNamespaces = extraNs, defaultElementNs = NONE, defaultFunctionNs = NONE
       })
+      val decDepth = ref 0
+      val maxDecDepth = 256
+
+      fun withDecDepth (f : unit -> 'a) : 'a =
+        let val d = !decDepth + 1
+        in
+          if d > maxDecDepth then
+            fail ("XPST0003", "XQueryX nesting exceeds maximum depth (" ^ Int.toString maxDecDepth ^ ")", NONE)
+          else
+            (decDepth := d;
+             let val r = f () handle ex => (decDepth := d - 1; raise ex)
+             in decDepth := d - 1; r end)
+        end
+
+      fun reqOpt (SOME e) = e
+        | reqOpt NONE = fail ("XPST0003", "Missing required XQueryX child element", NONE)
+
+      fun checkDupParams (params : (XmlName.qname * XPathEval.sequence_type option) list) : unit =
+        let
+          fun chk [] = ()
+            | chk ((p, _) :: rest) =
+                if List.exists (fn (q, _) => XmlName.equalExpanded (p, q)) rest then
+                  fail ("XQST0039", "Duplicate parameter '$" ^ XmlName.qualifiedName p ^ "' in XQueryX", NONE)
+                else chk rest
+        in chk params end
+
+      fun checkXqxNsDecl (prefOpt : string option, u : string) : unit =
+        case prefOpt of
+          NONE =>
+            if u = xmlNs orelse u = XmlName.xmlnsNamespace then
+              fail ("XQST0070", "Cannot bind default namespace to reserved URI '" ^ u ^ "'", NONE)
+            else ()
+        | SOME p =>
+            if p = "xmlns" orelse (p = "xml" andalso u <> xmlNs) orelse (p <> "xml" andalso u = xmlNs) orelse u = XmlName.xmlnsNamespace then
+              fail ("XQST0070", "Invalid reserved namespace declaration '" ^ p ^ "' = '" ^ u ^ "'", NONE)
+            else ()
 
       fun decQName (defUri : string option) (el : Xml.element) : XmlName.qname =
         let
@@ -783,7 +824,7 @@ struct
                 (case prefOpt of
                    SOME p =>
                      (case XQueryParser.lookupNs (!nsEnv, p) of
-                        SOME "" => NONE
+                        SOME "" => fail ("XPST0081", "Unbound prefix '" ^ p ^ "' in XQueryX", NONE)
                       | SOME u => SOME u
                       | NONE => fail ("XPST0081", "Unbound prefix '" ^ p ^ "' in XQueryX", NONE))
                  | NONE => defUri)
@@ -815,19 +856,23 @@ struct
                  SOME d => LitDec d
                | NONE => fail ("XPST0003", "Invalid XQueryX decimal '" ^ vStr ^ "'", NONE))
           | "doubleConstantExpr" =>
-              let val s = String.translate (fn #"-" => "~" | c => str c) vStr
-              in
-                case Real.fromString s of
-                  SOME r => LitDbl r
-                | NONE => fail ("XPST0003", "Invalid XQueryX double '" ^ vStr ^ "'", NONE)
-              end
+              if vStr = "NaN" then LitDbl (0.0 / 0.0)
+              else if vStr = "INF" orelse vStr = "+INF" then LitDbl Real.posInf
+              else if vStr = "-INF" then LitDbl Real.negInf
+              else
+                let val s = String.translate (fn #"-" => "~" | c => str c) vStr
+                in
+                  case Real.fromString s of
+                    SOME r => LitDbl r
+                  | NONE => fail ("XPST0003", "Invalid XQueryX double '" ^ vStr ^ "'", NONE)
+                end
           | "stringConstantExpr" => LitStr vStr
           | _ => fail ("XPST0003", "Unknown XQueryX literal <" ^ loc ^ ">", NONE)
         end
 
       fun decAnnotation (el : Xml.element) : annotation =
         let
-          val nmEl = Option.valOf (findChild (el, "annotationName"))
+          val nmEl = reqOpt (findChild (el, "annotationName"))
           val args =
             case findChild (el, "arguments") of
               NONE => []
@@ -880,6 +925,7 @@ struct
         | other => fail ("XPST0003", "Unknown XQueryX kind test <" ^ other ^ ">", NONE)
 
       fun decItemType (el : Xml.element) : XPathEval.item_type =
+        withDecDepth (fn () =>
         case #localName (#name el) of
           "anyItemType" => XPathEval.ItemAny
         | "atomicType" => XPathEval.ItemAtomic (decElemQ el)
@@ -900,16 +946,16 @@ struct
         | "anyMapTest" => XPathEval.ItemMapAny
         | "typedMapTest" =>
             let
-              val kEl = Option.valOf (findChild (el, "atomicType"))
-              val vEl = Option.valOf (findChild (el, "sequenceType"))
+              val kEl = reqChild (el, "atomicType")
+              val vEl = reqChild (el, "sequenceType")
             in
               XPathEval.ItemMap {key = decElemQ kEl, value = decSeqType vEl}
             end
         | "anyArrayTest" => XPathEval.ItemArrayAny
         | "typedArrayTest" =>
-            let val vEl = Option.valOf (findChild (el, "sequenceType"))
+            let val vEl = reqChild (el, "sequenceType")
             in XPathEval.ItemArray (decSeqType vEl) end
-        | _ => XPathEval.ItemKind (decKindTest el)
+        | _ => XPathEval.ItemKind (decKindTest el))
 
       and decSeqType (el : Xml.element) : XPathEval.sequence_type =
         case findChild (el, "voidSequenceType") of
@@ -974,7 +1020,7 @@ struct
 
       and decTypedVar (el : Xml.element) : XmlName.qname * XPathEval.sequence_type option =
         let
-          val v = decVarQ (Option.valOf (findChild (el, "varName")))
+          val v = decVarQ (reqOpt (findChild (el, "varName")))
           val vt = Option.map decSeqType (findChild (el, "typeDeclaration"))
         in (v, vt) end
 
@@ -985,7 +1031,7 @@ struct
             case wvOpt of
               NONE => NONE
             | SOME wv => Option.map decVarQ (findChild (wv, tag))
-          val whenE = decExpr (singleChild (Option.valOf (findChild (el, "winWhenExpr")), "winWhenExpr"))
+          val whenE = decExpr (singleChild (reqOpt (findChild (el, "winWhenExpr")), "winWhenExpr"))
         in
           {curItem = getOpt "currentItem",
            posVar = getOpt "positionalVariableBinding",
@@ -999,11 +1045,11 @@ struct
           "forClause" =>
             ForClause (List.map (fn itemEl =>
               let
-                val (v, vt) = decTypedVar (Option.valOf (findChild (itemEl, "typedVariableBinding")))
+                val (v, vt) = decTypedVar (reqOpt (findChild (itemEl, "typedVariableBinding")))
                 val ae = Option.isSome (findChild (itemEl, "allowingEmpty"))
                 val pv = Option.map decVarQ (findChild (itemEl, "positionalVariableBinding"))
                 val sv = Option.map decVarQ (findChild (itemEl, "scoreVariableBinding"))
-                val ex = decExpr (singleChild (Option.valOf (findChild (itemEl, "forExpr")), "forExpr"))
+                val ex = decExpr (singleChild (reqOpt (findChild (itemEl, "forExpr")), "forExpr"))
               in
                 {var = v, varType = vt, allowingEmpty = ae, posVar = pv, scoreVar = sv, expr = ex}
               end) (findChildren (el, "forClauseItem")))
@@ -1015,7 +1061,7 @@ struct
                     SOME tv => let val (v, vt) = decTypedVar tv in (SOME v, vt) end
                   | NONE => (NONE, NONE)
                 val sv = Option.map decVarQ (findChild (itemEl, "scoreVariableBinding"))
-                val ex = decExpr (singleChild (Option.valOf (findChild (itemEl, "letExpr")), "letExpr"))
+                val ex = decExpr (singleChild (reqOpt (findChild (itemEl, "letExpr")), "letExpr"))
               in
                 {var = vOpt, varType = vtOpt, scoreVar = sv, expr = ex}
               end) (findChildren (el, "letClauseItem")))
@@ -1023,9 +1069,9 @@ struct
             let
               val inner = singleChild (el, "windowClause")
               val tumbling = #localName (#name inner) = "tumblingWindowClause"
-              val (v, vt) = decTypedVar (Option.valOf (findChild (inner, "typedVariableBinding")))
-              val srcE = decExpr (singleChild (Option.valOf (findChild (inner, "winSourceExpr")), "winSourceExpr"))
-              val sc = decWindowCond (Option.valOf (findChild (inner, "winStartCondition")))
+              val (v, vt) = decTypedVar (reqOpt (findChild (inner, "typedVariableBinding")))
+              val srcE = decExpr (singleChild (reqOpt (findChild (inner, "winSourceExpr")), "winSourceExpr"))
+              val sc = decWindowCond (reqOpt (findChild (inner, "winStartCondition")))
               val ec =
                 case findChild (inner, "winEndCondition") of
                   NONE => NONE
@@ -1044,7 +1090,7 @@ struct
         | "groupByClause" =>
             GroupByClause (List.map (fn spEl =>
               let
-                val v = decVarQ (Option.valOf (findChild (spEl, "varName")))
+                val v = decVarQ (reqOpt (findChild (spEl, "varName")))
                 val (vt, initE) =
                   case findChild (spEl, "groupVarInitialize") of
                     NONE => (NONE, NONE)
@@ -1061,7 +1107,7 @@ struct
               val specs =
                 List.map (fn spEl =>
                   let
-                    val ex = decExpr (singleChild (Option.valOf (findChild (spEl, "orderByExpr")), "orderByExpr"))
+                    val ex = decExpr (singleChild (reqOpt (findChild (spEl, "orderByExpr")), "orderByExpr"))
                     val (asc, emp, colOpt) =
                       case findChild (spEl, "orderModifier") of
                         NONE => (true, NONE, NONE)
@@ -1077,10 +1123,11 @@ struct
             in
               OrderByClause {stable = stable, specs = specs}
             end
-        | "countClause" => CountClause (decVarQ (Option.valOf (findChild (el, "varName"))))
+        | "countClause" => CountClause (decVarQ (reqOpt (findChild (el, "varName"))))
         | other => fail ("XPST0003", "Unknown XQueryX FLWOR clause <" ^ other ^ ">", NONE)
 
       and decDirElem (el : Xml.element) : dir_elem =
+        withDecDepth (fn () =>
         let
           val savedNs = !nsEnv
           val attrListKids =
@@ -1093,8 +1140,17 @@ struct
                 let
                   val pOpt = Option.map textContent (findChild (ch, "prefix"))
                   val u = case findChild (ch, "uri") of SOME ue => textContent ue | NONE => ""
+                  val () = checkXqxNsDecl (pOpt, u)
                 in SOME (pOpt, u) end
               else NONE) attrListKids
+          val () =
+            let
+              fun chkNs [] = ()
+                | chkNs ((p, _) :: rest) =
+                    if List.exists (fn (q, _) => p = q) rest then
+                      fail ("XQST0071", "Duplicate namespace declaration on XQueryX elementConstructor", NONE)
+                    else chkNs rest
+            in chkNs nsDecls end
           val () =
             List.app (fn (pOpt, u) =>
               case pOpt of
@@ -1102,12 +1158,12 @@ struct
               | SOME p => nsEnv := XQueryParser.bindNs (!nsEnv, p, u)) nsDecls
           val res =
             let
-              val tagName = decElemQ (Option.valOf (findChild (el, "tagName")))
+              val tagName = decElemQ (reqChild (el, "tagName"))
               val attrs =
                 List.mapPartial (fn ch =>
                   if #localName (#name ch) = "attributeConstructor" then
                     let
-                      val an = decAttrQ (Option.valOf (findChild (ch, "attributeName")))
+                      val an = decAttrQ (reqChild (ch, "attributeName"))
                       val parts =
                         case findChild (ch, "attributeValue") of
                           SOME av => [DirAttrText (textContent av)]
@@ -1121,6 +1177,14 @@ struct
                                    else DirAttrExpr (decExpr p)) (elemChildren ave))
                     in SOME {name = an, parts = parts} end
                   else NONE) attrListKids
+              val () =
+                let
+                  fun chkA [] = ()
+                    | chkA (a :: rest) =
+                        if List.exists (fn b => XmlName.equalExpanded (#name a, #name b)) rest then
+                          fail ("XQST0040", "Duplicate attribute '" ^ XmlName.qualifiedName (#name a) ^ "' in XQueryX", NONE)
+                        else chkA rest
+                in chkA attrs end
               val content =
                 case findChild (el, "elementContent") of
                   NONE => []
@@ -1146,7 +1210,7 @@ struct
           val () = nsEnv := savedNs
         in
           res
-        end
+        end)
 
       and decFTRange (el : Xml.element) : ft_range =
         let
@@ -1232,6 +1296,7 @@ struct
         end
 
       and decFTSelection (el : Xml.element) : ft_selection =
+        withDecDepth (fn () =>
         case #localName (#name el) of
           "ftOr" => FTOr (List.map decFTSelection (elemChildren el))
         | "ftAnd" => FTAnd (List.map decFTSelection (elemChildren el))
@@ -1247,7 +1312,7 @@ struct
                   SOME g => FTGroup (decFTSelection (singleChild (g, "ftGroup")))
                 | NONE =>
                     let
-                      val wEl = Option.valOf (findChild (el, "ftWords"))
+                      val wEl = reqChild (el, "ftWords")
                       val aa =
                         case attrVal (wEl, "anyAll") of
                           SOME "all" => FTAll | SOME "anyWord" => FTAnyWord
@@ -1270,9 +1335,10 @@ struct
             (case elemChildren el of
                inner :: fs => FTPosFilter {inner = decFTSelection inner, filters = List.map decFTPosFilter fs}
              | _ => fail ("XPST0003", "Malformed ftPosFilter", NONE))
-        | other => fail ("XPST0003", "Unknown XQueryX FT selection <" ^ other ^ ">", NONE)
+        | other => fail ("XPST0003", "Unknown XQueryX FT selection <" ^ other ^ ">", NONE))
 
       and decExpr (el : Xml.element) : expr =
+        withDecDepth (fn () =>
         let
           val loc = #localName (#name el)
         in
@@ -1281,7 +1347,7 @@ struct
           | "decimalConstantExpr" => ELit (decLiteral el)
           | "doubleConstantExpr" => ELit (decLiteral el)
           | "stringConstantExpr" => ELit (decLiteral el)
-          | "varRef" => EVar (decVarQ (Option.valOf (findChild (el, "name"))))
+          | "varRef" => EVar (decVarQ (reqChild (el, "name")))
           | "contextItemExpr" => EContextItem
           | "sequenceExpr" => ESeq (List.map decExpr (elemChildren el))
           | "flworExpr" =>
@@ -1292,8 +1358,12 @@ struct
                     if #localName (#name ch) = "returnClause" then
                       (cs, SOME (decExpr (singleChild (ch, "returnClause"))))
                     else (decFlworClause ch :: cs, r)) ([], NONE) kids
+                val retE =
+                  case retOpt of
+                    SOME r => r
+                  | NONE => fail ("XPST0003", "Missing <xqx:returnClause> in XQueryX flworExpr", NONE)
               in
-                EFlwor {clauses = List.rev clausesRev, ret = Option.valOf retOpt}
+                EFlwor {clauses = List.rev clausesRev, ret = retE}
               end
           | "quantifiedExpr" =>
               let
@@ -1301,36 +1371,36 @@ struct
                 val bs =
                   List.map (fn ic =>
                     let
-                      val (v, vt) = decTypedVar (Option.valOf (findChild (ic, "typedVariableBinding")))
-                      val ex = decExpr (singleChild (Option.valOf (findChild (ic, "sourceExpr")), "sourceExpr"))
+                      val (v, vt) = decTypedVar (reqOpt (findChild (ic, "typedVariableBinding")))
+                      val ex = decExpr (singleChild (reqOpt (findChild (ic, "sourceExpr")), "sourceExpr"))
                     in (v, vt, ex) end) (findChildren (el, "quantifiedExprInClause"))
-                val sat = decExpr (singleChild (Option.valOf (findChild (el, "predicateExpr")), "predicateExpr"))
+                val sat = decExpr (singleChild (reqOpt (findChild (el, "predicateExpr")), "predicateExpr"))
               in
                 EQuant {every = every, bindings = bs, sat = sat}
               end
           | "ifThenElseExpr" =>
               EIf {
-                cond = decExpr (singleChild (Option.valOf (findChild (el, "ifClause")), "ifClause")),
-                thenE = decExpr (singleChild (Option.valOf (findChild (el, "thenClause")), "thenClause")),
-                elseE = decExpr (singleChild (Option.valOf (findChild (el, "elseClause")), "elseClause"))
+                cond = decExpr (singleChild (reqOpt (findChild (el, "ifClause")), "ifClause")),
+                thenE = decExpr (singleChild (reqOpt (findChild (el, "thenClause")), "thenClause")),
+                elseE = decExpr (singleChild (reqOpt (findChild (el, "elseClause")), "elseClause"))
               }
           | "switchExpr" =>
               let
-                val target = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
+                val target = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
                 val cases =
                   List.map (fn cc =>
                     let
                       val ops = List.map (fn oE => decExpr (singleChild (oE, "switchCaseExpr"))) (findChildren (cc, "switchCaseExpr"))
-                      val r = decExpr (singleChild (Option.valOf (findChild (cc, "resultExpr")), "resultExpr"))
+                      val r = decExpr (singleChild (reqOpt (findChild (cc, "resultExpr")), "resultExpr"))
                     in (ops, r) end) (findChildren (el, "switchExprCaseClause"))
-                val defEl = Option.valOf (findChild (el, "switchExprDefaultClause"))
-                val defE = decExpr (singleChild (Option.valOf (findChild (defEl, "resultExpr")), "resultExpr"))
+                val defEl = reqOpt (findChild (el, "switchExprDefaultClause"))
+                val defE = decExpr (singleChild (reqOpt (findChild (defEl, "resultExpr")), "resultExpr"))
               in
                 ESwitch {expr = target, cases = cases, default = defE}
               end
           | "typeswitchExpr" =>
               let
-                val target = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
+                val target = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
                 val cases =
                   List.map (fn cc =>
                     let
@@ -1339,17 +1409,17 @@ struct
                         case findChild (cc, "sequenceTypeUnion") of
                           SOME u => List.map decSeqType (findChildren (u, "sequenceType"))
                         | NONE => List.map decSeqType (findChildren (cc, "sequenceType"))
-                      val b = decExpr (singleChild (Option.valOf (findChild (cc, "resultExpr")), "resultExpr"))
+                      val b = decExpr (singleChild (reqOpt (findChild (cc, "resultExpr")), "resultExpr"))
                     in {var = vOpt, types = ts, body = b} end) (findChildren (el, "typeswitchExprCaseClause"))
-                val defEl = Option.valOf (findChild (el, "typeswitchExprDefaultClause"))
+                val defEl = reqOpt (findChild (el, "typeswitchExprDefaultClause"))
                 val defV = Option.map decVarQ (findChild (defEl, "variableBinding"))
-                val defB = decExpr (singleChild (Option.valOf (findChild (defEl, "resultExpr")), "resultExpr"))
+                val defB = decExpr (singleChild (reqOpt (findChild (defEl, "resultExpr")), "resultExpr"))
               in
                 ETypeswitch {expr = target, cases = cases, default = {var = defV, body = defB}}
               end
           | "tryCatchExpr" =>
               let
-                val body = decExpr (singleChild (Option.valOf (findChild (el, "tryClause")), "tryClause"))
+                val body = decExpr (singleChild (reqOpt (findChild (el, "tryClause")), "tryClause"))
                 val catches =
                   List.map (fn cc =>
                     let
@@ -1357,7 +1427,7 @@ struct
                         case findChild (cc, "catchErrorList") of
                           NONE => [WildAny]
                         | SOME cel => List.map decNameTest (elemChildren cel)
-                      val cb = decExpr (singleChild (Option.valOf (findChild (cc, "catchExpr")), "catchExpr"))
+                      val cb = decExpr (singleChild (reqOpt (findChild (cc, "catchExpr")), "catchExpr"))
                     in {codes = codes, body = cb} end) (findChildren (el, "catchClause"))
               in
                 ETryCatch {body = body, catches = catches}
@@ -1371,18 +1441,18 @@ struct
                       (case findChild (el, "validationMode") of
                          SOME vm => if textContent vm = "lax" then ValLax else ValStrict
                        | NONE => ValStrict)
-                val ex = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
+                val ex = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
               in
                 EValidate {mode = mode, expr = ex}
               end
-          | "orderedExpr" => EOrdered (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr")))
-          | "unorderedExpr" => EUnordered (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr")))
-          | "unaryPlusOp" => EUnary (UPlus, decExpr (singleChild (Option.valOf (findChild (el, "operand")), "operand")))
-          | "unaryMinusOp" => EUnary (UMinus, decExpr (singleChild (Option.valOf (findChild (el, "operand")), "operand")))
+          | "orderedExpr" => EOrdered (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr")))
+          | "unorderedExpr" => EUnordered (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr")))
+          | "unaryPlusOp" => EUnary (UPlus, decExpr (singleChild (reqOpt (findChild (el, "operand")), "operand")))
+          | "unaryMinusOp" => EUnary (UMinus, decExpr (singleChild (reqOpt (findChild (el, "operand")), "operand")))
           | "rangeSequenceExpr" =>
               EBinOp (OpRange,
-                decExpr (singleChild (Option.valOf (findChild (el, "startExpr")), "startExpr")),
-                decExpr (singleChild (Option.valOf (findChild (el, "endExpr")), "endExpr")))
+                decExpr (singleChild (reqOpt (findChild (el, "startExpr")), "startExpr")),
+                decExpr (singleChild (reqOpt (findChild (el, "endExpr")), "endExpr")))
           | "simpleMapExpr" =>
               (case elemChildren el of
                  [a, b] => ESimpleMap (decExpr (singleChild (a, "simpleMapExpr")), decExpr (singleChild (b, "simpleMapExpr")))
@@ -1428,15 +1498,15 @@ struct
                    end)
           | "postfixLookup" =>
               let
-                val base = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
-                val kEl = singleChild (Option.valOf (findChild (el, "lookup")), "lookup")
+                val base = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
+                val kEl = singleChild (reqOpt (findChild (el, "lookup")), "lookup")
               in
                 EPostfix (base, [PLookup (decLookupKey kEl)])
               end
           | "unaryLookup" => EUnaryLookup (decLookupKey (singleChild (el, "unaryLookup")))
           | "dynamicFunctionInvocationExpr" =>
               let
-                val base = decExpr (singleChild (Option.valOf (findChild (el, "functionItem")), "functionItem"))
+                val base = decExpr (singleChild (reqOpt (findChild (el, "functionItem")), "functionItem"))
                 val args =
                   case findChild (el, "arguments") of
                     NONE => []
@@ -1446,12 +1516,12 @@ struct
               end
           | "arrowExpr" =>
               let
-                val base = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
-                val specEl = singleChild (Option.valOf (findChild (el, "arrowFunctionSpecifier")), "arrowFunctionSpecifier")
+                val base = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
+                val specEl = singleChild (reqOpt (findChild (el, "arrowFunctionSpecifier")), "arrowFunctionSpecifier")
                 val tgt =
                   case #localName (#name specEl) of
                     "EQName" => ArrowQName (decFuncQ specEl)
-                  | "varRef" => ArrowVar (decVarQ (Option.valOf (findChild (specEl, "name"))))
+                  | "varRef" => ArrowVar (decVarQ (reqOpt (findChild (specEl, "name"))))
                   | _ => ArrowExpr (decExpr specEl)
                 val args =
                   case findChild (el, "arguments") of
@@ -1462,7 +1532,7 @@ struct
               end
           | "functionCallExpr" =>
               let
-                val fnName = decFuncQ (Option.valOf (findChild (el, "functionName")))
+                val fnName = decFuncQ (reqOpt (findChild (el, "functionName")))
                 val args =
                   case findChild (el, "arguments") of
                     NONE => []
@@ -1472,11 +1542,16 @@ struct
               end
           | "namedFunctionRef" =>
               let
-                val fnName = decFuncQ (Option.valOf (findChild (el, "functionName")))
+                val fnName = decFuncQ (reqChild (el, "functionName"))
                 val arity =
                   case findChild (el, "integerConstantExpr") of
-                    SOME ie => (case decLiteral ie of LitInt iv => IntInf.toInt iv | _ => 0)
-                  | NONE => 0
+                    SOME ie =>
+                      (case decLiteral ie of
+                         LitInt iv =>
+                           let val a = IntInf.toInt iv handle Overflow => ~1
+                           in if a < 0 then fail ("XPST0003", "Invalid namedFunctionRef arity", NONE) else a end
+                       | _ => fail ("XPST0003", "namedFunctionRef arity must be an integer", NONE))
+                  | NONE => fail ("XPST0003", "Missing arity in XQueryX namedFunctionRef", NONE)
               in
                 ENamedFuncRef {name = fnName, arity = arity}
               end
@@ -1488,8 +1563,9 @@ struct
                     NONE => []
                   | SOME pl =>
                       List.map (fn p =>
-                        (decVarQ (Option.valOf (findChild (p, "varName"))),
+                        (decVarQ (reqChild (p, "varName")),
                          Option.map decSeqType (findChild (p, "typeDeclaration")))) (findChildren (pl, "param"))
+                val () = checkDupParams params
                 val retType = Option.map decSeqType (findChild (el, "typeDeclaration"))
                 val body =
                   case findChild (el, "functionBody") of
@@ -1504,8 +1580,8 @@ struct
               end
           | "mapConstructor" =>
               EMapCtor (List.map (fn entry =>
-                (decExpr (singleChild (Option.valOf (findChild (entry, "mapKeyExpr")), "mapKeyExpr")),
-                 decExpr (singleChild (Option.valOf (findChild (entry, "mapValueExpr")), "mapValueExpr"))))
+                (decExpr (singleChild (reqOpt (findChild (entry, "mapKeyExpr")), "mapKeyExpr")),
+                 decExpr (singleChild (reqOpt (findChild (entry, "mapValueExpr")), "mapValueExpr"))))
                 (findChildren (el, "mapConstructorEntry")))
           | "arrayConstructor" =>
               let val inner = singleChild (el, "arrayConstructor")
@@ -1516,23 +1592,23 @@ struct
                   EArrayCurly (case elemChildren inner of [] => ESeq [] | [x] => decExpr x | xs => ESeq (List.map decExpr xs))
               end
           | "instanceOfExpr" =>
-              EInstanceOf (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr")),
-                decSeqType (Option.valOf (findChild (el, "sequenceType"))))
+              EInstanceOf (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr")),
+                decSeqType (reqOpt (findChild (el, "sequenceType"))))
           | "treatExpr" =>
-              ETreatAs (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr")),
-                decSeqType (Option.valOf (findChild (el, "sequenceType"))))
+              ETreatAs (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr")),
+                decSeqType (reqOpt (findChild (el, "sequenceType"))))
           | "castableExpr" =>
               let
-                val ex = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
-                val st = Option.valOf (findChild (el, "singleType"))
-                val tn = decElemQ (Option.valOf (findChild (st, "atomicType")))
+                val ex = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
+                val st = reqOpt (findChild (el, "singleType"))
+                val tn = decElemQ (reqOpt (findChild (st, "atomicType")))
                 val opt = Option.isSome (findChild (st, "optional"))
               in ECastableAs (ex, tn, opt) end
           | "castExpr" =>
               let
-                val ex = decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "argExpr"))
-                val st = Option.valOf (findChild (el, "singleType"))
-                val tn = decElemQ (Option.valOf (findChild (st, "atomicType")))
+                val ex = decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "argExpr"))
+                val st = reqOpt (findChild (el, "singleType"))
+                val tn = decElemQ (reqOpt (findChild (st, "atomicType")))
                 val opt = Option.isSome (findChild (st, "optional"))
               in ECastAs (ex, tn, opt) end
           | "elementConstructor" => EDirElem (decDirElem el)
@@ -1542,13 +1618,13 @@ struct
               EDirPI {target = case findChild (el, "piTarget") of SOME t => textContent t | NONE => "",
                       data = case findChild (el, "piValue") of SOME d => textContent d | NONE => ""}
           | "computedDocumentConstructor" =>
-              ECompCtor (CompDoc (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "computedDocumentConstructor"))))
+              ECompCtor (CompDoc (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "computedDocumentConstructor"))))
           | "computedElementConstructor" =>
               let
                 val nm =
                   case findChild (el, "tagName") of
                     SOME tn => CompNameStatic (decElemQ tn)
-                  | NONE => CompNameExpr (decExpr (singleChild (Option.valOf (findChild (el, "tagNameExpr")), "tagNameExpr")))
+                  | NONE => CompNameExpr (decExpr (singleChild (reqOpt (findChild (el, "tagNameExpr")), "tagNameExpr")))
                 val content = Option.map (fn ce => decExpr (singleChild (ce, "contentExpr"))) (findChild (el, "contentExpr"))
               in ECompCtor (CompElem {name = nm, content = content}) end
           | "computedAttributeConstructor" =>
@@ -1556,7 +1632,7 @@ struct
                 val nm =
                   case findChild (el, "tagName") of
                     SOME tn => CompNameStatic (decAttrQ tn)
-                  | NONE => CompNameExpr (decExpr (singleChild (Option.valOf (findChild (el, "tagNameExpr")), "tagNameExpr")))
+                  | NONE => CompNameExpr (decExpr (singleChild (reqOpt (findChild (el, "tagNameExpr")), "tagNameExpr")))
                 val content = Option.map (fn ve => decExpr (singleChild (ve, "valueExpr"))) (findChild (el, "valueExpr"))
               in ECompCtor (CompAttr {name = nm, content = content}) end
           | "computedNamespaceConstructor" =>
@@ -1564,19 +1640,19 @@ struct
                 val pref =
                   case findChild (el, "prefix") of
                     SOME p => CompNameStatic {uri = NONE, localName = textContent p, prefix = NONE}
-                  | NONE => CompNameExpr (decExpr (singleChild (Option.valOf (findChild (el, "prefixExpr")), "prefixExpr")))
-                val uriE = decExpr (singleChild (Option.valOf (findChild (el, "URIExpr")), "URIExpr"))
+                  | NONE => CompNameExpr (decExpr (singleChild (reqOpt (findChild (el, "prefixExpr")), "prefixExpr")))
+                val uriE = decExpr (singleChild (reqOpt (findChild (el, "URIExpr")), "URIExpr"))
               in ECompCtor (CompNs {prefix = pref, uri = uriE}) end
           | "computedTextConstructor" =>
-              ECompCtor (CompText (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "computedTextConstructor"))))
+              ECompCtor (CompText (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "computedTextConstructor"))))
           | "computedCommentConstructor" =>
-              ECompCtor (CompComment (decExpr (singleChild (Option.valOf (findChild (el, "argExpr")), "computedCommentConstructor"))))
+              ECompCtor (CompComment (decExpr (singleChild (reqOpt (findChild (el, "argExpr")), "computedCommentConstructor"))))
           | "computedPIConstructor" =>
               let
                 val tgt =
                   case findChild (el, "piTarget") of
                     SOME t => CompNameStatic {uri = NONE, localName = textContent t, prefix = NONE}
-                  | NONE => CompNameExpr (decExpr (singleChild (Option.valOf (findChild (el, "piTargetExpr")), "piTargetExpr")))
+                  | NONE => CompNameExpr (decExpr (singleChild (reqOpt (findChild (el, "piTargetExpr")), "piTargetExpr")))
                 val content = Option.map (fn ve => decExpr (singleChild (ve, "piValueExpr"))) (findChild (el, "piValueExpr"))
               in ECompCtor (CompPI {target = tgt, content = content}) end
           | "stringConstructor" =>
@@ -1589,8 +1665,8 @@ struct
                   | exs => StrCtorInterp (SOME (ESeq (List.map decExpr exs)))) (elemChildren el))
           | "insertExpr" =>
               let
-                val srcE = decExpr (singleChild (Option.valOf (findChild (el, "sourceExpr")), "sourceExpr"))
-                val tgtE = decExpr (singleChild (Option.valOf (findChild (el, "targetExpr")), "targetExpr"))
+                val srcE = decExpr (singleChild (reqOpt (findChild (el, "sourceExpr")), "sourceExpr"))
+                val tgtE = decExpr (singleChild (reqOpt (findChild (el, "targetExpr")), "targetExpr"))
                 val posK =
                   case findChild (el, "insertBefore") of
                     SOME _ => InsertBefore
@@ -1606,52 +1682,52 @@ struct
                             | NONE => InsertInto))
               in EUpdate (UpdInsert {source = srcE, pos = posK, target = tgtE}) end
           | "deleteExpr" =>
-              EUpdate (UpdDelete (decExpr (singleChild (Option.valOf (findChild (el, "targetExpr")), "deleteExpr"))))
+              EUpdate (UpdDelete (decExpr (singleChild (reqOpt (findChild (el, "targetExpr")), "deleteExpr"))))
           | "replaceExpr" =>
               EUpdate (UpdReplaceNode {
-                target = decExpr (singleChild (Option.valOf (findChild (el, "targetExpr")), "replaceExpr")),
-                replacement = decExpr (singleChild (Option.valOf (findChild (el, "replacementExpr")), "replaceExpr"))
+                target = decExpr (singleChild (reqOpt (findChild (el, "targetExpr")), "replaceExpr")),
+                replacement = decExpr (singleChild (reqOpt (findChild (el, "replacementExpr")), "replaceExpr"))
               })
           | "replaceValueExpr" =>
               EUpdate (UpdReplaceValue {
-                target = decExpr (singleChild (Option.valOf (findChild (el, "targetExpr")), "replaceValueExpr")),
-                replacement = decExpr (singleChild (Option.valOf (findChild (el, "replacementExpr")), "replaceValueExpr"))
+                target = decExpr (singleChild (reqOpt (findChild (el, "targetExpr")), "replaceValueExpr")),
+                replacement = decExpr (singleChild (reqOpt (findChild (el, "replacementExpr")), "replaceValueExpr"))
               })
           | "renameExpr" =>
               EUpdate (UpdRename {
-                target = decExpr (singleChild (Option.valOf (findChild (el, "targetExpr")), "renameExpr")),
-                newName = decExpr (singleChild (Option.valOf (findChild (el, "newNameExpr")), "renameExpr"))
+                target = decExpr (singleChild (reqOpt (findChild (el, "targetExpr")), "renameExpr")),
+                newName = decExpr (singleChild (reqOpt (findChild (el, "newNameExpr")), "renameExpr"))
               })
           | "transformExpr" =>
               let
-                val copiesEl = Option.valOf (findChild (el, "transformCopies"))
+                val copiesEl = reqOpt (findChild (el, "transformCopies"))
                 val copies =
                   List.map (fn tc =>
-                    (decVarQ (Option.valOf (findChild (tc, "varName"))),
-                     decExpr (singleChild (Option.valOf (findChild (tc, "copySource")), "copySource"))))
+                    (decVarQ (reqOpt (findChild (tc, "varName"))),
+                     decExpr (singleChild (reqOpt (findChild (tc, "copySource")), "copySource"))))
                     (findChildren (copiesEl, "transformCopy"))
-                val modE = decExpr (singleChild (Option.valOf (findChild (el, "modifyExpr")), "modifyExpr"))
-                val retE = decExpr (singleChild (Option.valOf (findChild (el, "returnExpr")), "returnExpr"))
+                val modE = decExpr (singleChild (reqOpt (findChild (el, "modifyExpr")), "modifyExpr"))
+                val retE = decExpr (singleChild (reqOpt (findChild (el, "returnExpr")), "returnExpr"))
               in EUpdate (UpdTransform {copies = copies, modify = modE, ret = retE}) end
           | "transformWithExpr" =>
               EUpdate (UpdTransformWith {
-                source = decExpr (singleChild (Option.valOf (findChild (el, "sourceExpr")), "transformWithExpr")),
-                modify = decExpr (singleChild (Option.valOf (findChild (el, "modifyExpr")), "transformWithExpr"))
+                source = decExpr (singleChild (reqOpt (findChild (el, "sourceExpr")), "transformWithExpr")),
+                modify = decExpr (singleChild (reqOpt (findChild (el, "modifyExpr")), "transformWithExpr"))
               })
           | "ftContainsExpr" =>
               EFTContains {
-                source = decExpr (singleChild (Option.valOf (findChild (el, "ftRangeExpr")), "ftRangeExpr")),
-                selection = decFTSelection (singleChild (Option.valOf (findChild (el, "ftSelection")), "ftSelection")),
+                source = decExpr (singleChild (reqOpt (findChild (el, "ftRangeExpr")), "ftRangeExpr")),
+                selection = decFTSelection (singleChild (reqOpt (findChild (el, "ftSelection")), "ftSelection")),
                 ignore = Option.map (fn ig => decExpr (singleChild (ig, "ftIgnoreOption"))) (findChild (el, "ftIgnoreOption"))
               }
           | other =>
               (case tagToBinOp other of
                  SOME oper =>
                    EBinOp (oper,
-                     decExpr (singleChild (Option.valOf (findChild (el, "firstOperand")), other)),
-                     decExpr (singleChild (Option.valOf (findChild (el, "secondOperand")), other)))
+                     decExpr (singleChild (reqOpt (findChild (el, "firstOperand")), other)),
+                     decExpr (singleChild (reqOpt (findChild (el, "secondOperand")), other)))
                | NONE => fail ("XPST0003", "Unsupported XQueryX element <" ^ other ^ ">", NONE))
-        end
+        end)
 
       fun decPrologDecl (el : Xml.element) : prolog_decl =
         case #localName (#name el) of
@@ -1659,6 +1735,7 @@ struct
             let
               val cat = case findChild (el, "defaultNamespaceCategory") of SOME c => textContent c | NONE => "element"
               val u = case findChild (el, "uri") of SOME ue => textContent ue | NONE => ""
+              val () = checkXqxNsDecl (NONE, u)
             in
               if cat = "function" then
                 (nsEnv := XQueryParser.setDefaultFuncNs (!nsEnv, u); DeclDefaultFunctionNs u)
@@ -1667,8 +1744,12 @@ struct
             end
         | "namespaceDecl" =>
             let
-              val p = textContent (Option.valOf (findChild (el, "prefix")))
+              val p = textContent (reqChild (el, "prefix"))
               val u = case findChild (el, "uri") of SOME ue => textContent ue | NONE => ""
+              val () =
+                if p = "xml" orelse p = "xmlns" then
+                  fail ("XQST0070", "Cannot redeclare reserved prefix '" ^ p ^ "'", NONE)
+                else checkXqxNsDecl (SOME p, u)
               val () = nsEnv := XQueryParser.bindNs (!nsEnv, p, u)
             in DeclNamespace (p, u) end
         | "boundarySpaceDecl" =>
@@ -1695,8 +1776,8 @@ struct
               val nm = Option.map decElemQ (findChild (el, "decimalFormatName"))
               val ps =
                 List.map (fn p =>
-                  (textContent (Option.valOf (findChild (p, "decimalFormatParamName"))),
-                   textContent (Option.valOf (findChild (p, "decimalFormatParamValue")))))
+                  (textContent (reqOpt (findChild (p, "decimalFormatParamName"))),
+                   textContent (reqOpt (findChild (p, "decimalFormatParamValue")))))
                   (findChildren (el, "decimalFormatParam"))
             in DeclDecimalFormat {name = nm, props = ps} end
         | "schemaImport" =>
@@ -1714,7 +1795,15 @@ struct
         | "moduleImport" =>
             let
               val pOpt = Option.map textContent (findChild (el, "namespacePrefix"))
-              val targetNs = textContent (Option.valOf (findChild (el, "targetNamespace")))
+              val targetNs = textContent (reqChild (el, "targetNamespace"))
+              val () =
+                if targetNs = "" then fail ("XQST0088", "Imported module target namespace cannot be empty", NONE)
+                else
+                  case pOpt of
+                    SOME p =>
+                      if p = "xml" orelse p = "xmlns" then fail ("XQST0070", "Cannot bind reserved prefix '" ^ p ^ "'", NONE)
+                      else checkXqxNsDecl (SOME p, targetNs)
+                  | NONE => checkXqxNsDecl (NONE, targetNs)
               val locs = List.map textContent (findChildren (el, "targetLocation"))
               val () =
                 case pOpt of
@@ -1739,13 +1828,13 @@ struct
             end
         | "optionDecl" =>
             DeclOption {
-              name = decQName (SOME fnNs) (Option.valOf (findChild (el, "optionName"))),
+              name = decQName (SOME fnNs) (reqOpt (findChild (el, "optionName"))),
               value = case findChild (el, "optionContents") of SOME c => textContent c | NONE => ""
             }
         | "varDecl" =>
             let
               val anns = List.map decAnnotation (findChildren (el, "annotation"))
-              val v = decVarQ (Option.valOf (findChild (el, "varName")))
+              val v = decVarQ (reqOpt (findChild (el, "varName")))
               val vt = Option.map decSeqType (findChild (el, "typeDeclaration"))
             in
               case findChild (el, "external") of
@@ -1763,14 +1852,15 @@ struct
         | "functionDecl" =>
             let
               val anns = List.map decAnnotation (findChildren (el, "annotation"))
-              val fnName = decFuncQ (Option.valOf (findChild (el, "functionName")))
+              val fnName = decFuncQ (reqChild (el, "functionName"))
               val params =
                 case findChild (el, "paramList") of
                   NONE => []
                 | SOME pl =>
                     List.map (fn p =>
-                      (decVarQ (Option.valOf (findChild (p, "varName"))),
+                      (decVarQ (reqChild (p, "varName")),
                        Option.map decSeqType (findChild (p, "typeDeclaration")))) (findChildren (pl, "param"))
+              val () = checkDupParams params
               val retType = Option.map decSeqType (findChild (el, "typeDeclaration"))
               val ext = Option.isSome (findChild (el, "externalDefinition"))
               val body =
@@ -1817,9 +1907,13 @@ struct
             (case findChild (root, "libraryModule") of
                SOME lm =>
                  let
-                   val md = Option.valOf (findChild (lm, "moduleDecl"))
-                   val p = textContent (Option.valOf (findChild (md, "prefix")))
-                   val u = textContent (Option.valOf (findChild (md, "uri")))
+                   val md = reqChild (lm, "moduleDecl")
+                   val p = textContent (reqChild (md, "prefix"))
+                   val u = textContent (reqChild (md, "uri"))
+                   val () =
+                     if u = "" then fail ("XQST0088", "Module target namespace cannot be empty", NONE)
+                     else if p = "xml" orelse p = "xmlns" then fail ("XQST0070", "Cannot bind reserved prefix '" ^ p ^ "'", NONE)
+                     else checkXqxNsDecl (SOME p, u)
                    val () = nsEnv := XQueryParser.bindNs (!nsEnv, p, u)
                    val prolog =
                      case findChild (lm, "prolog") of

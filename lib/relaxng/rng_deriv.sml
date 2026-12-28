@@ -113,6 +113,8 @@ struct
     hasAttr : bool DynArray.t,
     intern : int TriTable.table,
     maxNodes : int,
+    derivSteps : int ref,
+    maxDerivSteps : int,
     limitHit : bool ref
   }
 
@@ -134,6 +136,9 @@ struct
       val () = DynArray.push (nullable, true)
       val () = DynArray.push (needsTextBuf, false)
       val () = DynArray.push (hasAttr, false)
+      val maxSteps =
+        if maxNodes > 200000000 then 1000000000
+        else Int.max (1000000, maxNodes * 4)
     in
       {
         nodes = nodes,
@@ -142,12 +147,20 @@ struct
         hasAttr = hasAttr,
         intern = TriTable.new 256,
         maxNodes = maxNodes,
+        derivSteps = ref 0,
+        maxDerivSteps = maxSteps,
         limitHit = ref false
       }
     end
 
   fun cloneArenaFromSchema (cs : compiled_schema) : arena =
     let
+      val lim = RngConfig.limitsOf (#config cs)
+      val maxNodes = #maxPatternNodes lim
+      val maxList = #maxListTokens lim
+      val maxSteps =
+        if maxNodes > 100000000 orelse maxList > 50000000 then 500000000
+        else Int.max (500000, Int.max (maxNodes * 4, maxList * 8))
       val n = Vector.length (#baseNodes cs)
       val cap = Int.max (64, n + 64)
       val nodes = DynArray.new (cap, PNotAllowed)
@@ -185,10 +198,25 @@ struct
         needsTextBuf = needsTextBuf,
         hasAttr = hasAttr,
         intern = intern,
-        maxNodes = #maxPatternNodes (RngConfig.limitsOf (#config cs)),
+        maxNodes = maxNodes,
+        derivSteps = ref 0,
+        maxDerivSteps = maxSteps,
         limitHit = ref false
       }
     end
+
+  fun resetEventSteps (ar : arena) : unit =
+    #derivSteps ar := 0
+
+  fun tickArena (ar : arena) : bool =
+    if ! (#limitHit ar) then false
+    else
+      let val s = ! (#derivSteps ar) + 1
+      in
+        #derivSteps ar := s;
+        if s > #maxDerivSteps ar then (#limitHit ar := true; false)
+        else true
+      end
 
   fun nodeOf (ar : arena, id : int) : pnode = DynArray.sub (#nodes ar, id)
   fun isNullable (ar : arena, id : int) : bool = DynArray.sub (#nullable ar, id)
@@ -219,57 +247,129 @@ struct
           id
         end
 
-  (* ---- Algebraic Smart Constructors ---- *)
+  (* ---- Canonical Algebraic Smart Constructors ---- *)
 
   fun mkElemRef (ar : arena, eid : int) : int =
-    internKey (ar, (1, eid, 0), PElemRef eid, false, false, false)
+    if ! (#limitHit ar) then idNotAllowed
+    else internKey (ar, (1, eid, 0), PElemRef eid, false, false, false)
 
-  fun mkChoice (ar : arena, a : int, b : int) : int =
-    if a = idNotAllowed then b
-    else if b = idNotAllowed then a
+  fun mkChoiceRaw (ar : arena, x : int, y : int) : int =
+    if ! (#limitHit ar) then idNotAllowed
+    else
+      internKey (ar, (2, x, y), PChoice (x, y),
+        isNullable (ar, x) orelse isNullable (ar, y),
+        needsTextBuf (ar, x) orelse needsTextBuf (ar, y),
+        hasAttr (ar, x) orelse hasAttr (ar, y))
+
+  fun headTailChoice (ar : arena, p : int) : int * int option =
+    case nodeOf (ar, p) of
+      PChoice (h, t) => (h, SOME t)
+    | _ => (p, NONE)
+
+  fun mergeChoice (ar : arena, a : int, b : int) : int =
+    if ! (#limitHit ar) then idNotAllowed
     else if a = b then a
     else
       let
-        val (x, y) = if a < b then (a, b) else (b, a)
-        (* Dedup immediate nested choice x | (x | z) => x | z *)
-        val redundant =
-          case nodeOf (ar, y) of
-            PChoice (y1, y2) => x = y1 orelse x = y2
-          | _ => false
+        val (ha, taOpt) = headTailChoice (ar, a)
+        val (hb, tbOpt) = headTailChoice (ar, b)
       in
-        if redundant then y
+        if ha = hb then
+          case (taOpt, tbOpt) of
+            (NONE, NONE) => ha
+          | (SOME _, NONE) => a
+          | (NONE, SOME _) => b
+          | (SOME ta, SOME tb) => mkChoiceRaw (ar, ha, mergeChoice (ar, ta, tb))
+        else if ha < hb then
+          case taOpt of
+            NONE => mkChoiceRaw (ar, ha, b)
+          | SOME ta => mkChoiceRaw (ar, ha, mergeChoice (ar, ta, b))
         else
-          internKey (ar, (2, x, y), PChoice (x, y),
-            isNullable (ar, x) orelse isNullable (ar, y),
-            needsTextBuf (ar, x) orelse needsTextBuf (ar, y),
-            hasAttr (ar, x) orelse hasAttr (ar, y))
+          case tbOpt of
+            NONE => mkChoiceRaw (ar, hb, a)
+          | SOME tb => mkChoiceRaw (ar, hb, mergeChoice (ar, a, tb))
       end
 
+  (* Canonical ACI (associative, commutative, idempotent) right-associative sorted choice. *)
+  fun mkChoice (ar : arena, a : int, b : int) : int =
+    if ! (#limitHit ar) then idNotAllowed
+    else if a = idNotAllowed then b
+    else if b = idNotAllowed then a
+    else if a = b then a
+    else mergeChoice (ar, a, b)
+
+  (* Canonical right-associative group with idText idempotence. *)
   fun mkGroup (ar : arena, a : int, b : int) : int =
-    if a = idNotAllowed orelse b = idNotAllowed then idNotAllowed
+    if ! (#limitHit ar) then idNotAllowed
+    else if a = idNotAllowed orelse b = idNotAllowed then idNotAllowed
     else if a = idEmpty then b
     else if b = idEmpty then a
+    else if a = idText andalso b = idText then idText
     else
-      internKey (ar, (3, a, b), PGroup (a, b),
-        isNullable (ar, a) andalso isNullable (ar, b),
-        needsTextBuf (ar, a) orelse needsTextBuf (ar, b),
-        hasAttr (ar, a) orelse hasAttr (ar, b))
+      case nodeOf (ar, a) of
+        PGroup (a1, a2) => mkGroup (ar, a1, mkGroup (ar, a2, b))
+      | _ =>
+          let
+            val redundantText =
+              a = idText andalso
+              (case nodeOf (ar, b) of PGroup (b1, _) => b1 = idText | _ => false)
+          in
+            if redundantText then b
+            else
+              internKey (ar, (3, a, b), PGroup (a, b),
+                isNullable (ar, a) andalso isNullable (ar, b),
+                needsTextBuf (ar, a) orelse needsTextBuf (ar, b),
+                hasAttr (ar, a) orelse hasAttr (ar, b))
+          end
 
+  fun mkInterRaw (ar : arena, x : int, y : int) : int =
+    if ! (#limitHit ar) then idNotAllowed
+    else
+      internKey (ar, (4, x, y), PInterleave (x, y),
+        isNullable (ar, x) andalso isNullable (ar, y),
+        needsTextBuf (ar, x) orelse needsTextBuf (ar, y),
+        hasAttr (ar, x) orelse hasAttr (ar, y))
+
+  fun headTailInter (ar : arena, p : int) : int * int option =
+    case nodeOf (ar, p) of
+      PInterleave (h, t) => (h, SOME t)
+    | _ => (p, NONE)
+
+  fun mergeInter (ar : arena, a : int, b : int) : int =
+    if ! (#limitHit ar) then idNotAllowed
+    else
+      let
+        val (ha, taOpt) = headTailInter (ar, a)
+        val (hb, tbOpt) = headTailInter (ar, b)
+      in
+        if ha = idText andalso hb = idText then
+          case (taOpt, tbOpt) of
+            (NONE, NONE) => idText
+          | (SOME _, NONE) => a
+          | (NONE, SOME _) => b
+          | (SOME ta, SOME tb) => mkInterRaw (ar, idText, mergeInter (ar, ta, tb))
+        else if ha <= hb then
+          case taOpt of
+            NONE => mkInterRaw (ar, ha, b)
+          | SOME ta => mkInterRaw (ar, ha, mergeInter (ar, ta, b))
+        else
+          case tbOpt of
+            NONE => mkInterRaw (ar, hb, a)
+          | SOME tb => mkInterRaw (ar, hb, mergeInter (ar, a, tb))
+      end
+
+  (* Canonical AC (associative, commutative) sorted interleave with idText deduplication. *)
   fun mkInterleave (ar : arena, a : int, b : int) : int =
-    if a = idNotAllowed orelse b = idNotAllowed then idNotAllowed
+    if ! (#limitHit ar) then idNotAllowed
+    else if a = idNotAllowed orelse b = idNotAllowed then idNotAllowed
     else if a = idEmpty then b
     else if b = idEmpty then a
-    else
-      let val (x, y) = if a <= b then (a, b) else (b, a)
-      in
-        internKey (ar, (4, x, y), PInterleave (x, y),
-          isNullable (ar, x) andalso isNullable (ar, y),
-          needsTextBuf (ar, x) orelse needsTextBuf (ar, y),
-          hasAttr (ar, x) orelse hasAttr (ar, y))
-      end
+    else if a = idText andalso b = idText then idText
+    else mergeInter (ar, a, b)
 
   fun mkOneOrMore (ar : arena, a : int) : int =
-    if a = idNotAllowed then idNotAllowed
+    if ! (#limitHit ar) then idNotAllowed
+    else if a = idNotAllowed then idNotAllowed
     else if a = idEmpty then idEmpty
     else if a = idText then idText
     else
@@ -277,11 +377,13 @@ struct
         isNullable (ar, a), needsTextBuf (ar, a), hasAttr (ar, a))
 
   fun mkList (ar : arena, a : int) : int =
-    if a = idNotAllowed then idNotAllowed
+    if ! (#limitHit ar) then idNotAllowed
+    else if a = idNotAllowed then idNotAllowed
     else internKey (ar, (6, a, 0), PList a, false, true, false)
 
   fun mkAfter (ar : arena, a : int, b : int) : int =
-    if a = idNotAllowed orelse b = idNotAllowed then idNotAllowed
+    if ! (#limitHit ar) then idNotAllowed
+    else if a = idNotAllowed orelse b = idNotAllowed then idNotAllowed
     else
       internKey (ar, (7, a, b), PAfter (a, b),
         false, needsTextBuf (ar, a), hasAttr (ar, a))
@@ -341,6 +443,14 @@ struct
       val elems =
         Vector.map (fn ed =>
           {id = #id ed, name = #name ed, nc = #nc ed, bodyPat = lower (#body ed)}) (#defs sg)
+      val () =
+        if ! (#limitHit ar) then
+          raise A.SchemaError {
+            code = "RNG-LIMIT-STATES",
+            message = "Compiled schema exceeded maxPatternNodes (" ^ Int.toString (#maxNodes ar) ^ ")",
+            span = NONE
+          }
+        else ()
       val n = DynArray.length (#nodes ar)
     in
       {
@@ -377,7 +487,7 @@ struct
     maxTextBytes : int,
     maxIdEntries : int,
     maxErrors : int,
-    qnameIntern : int StringTable.table,
+    qnameIntern : int StringTable.table ref,
     nextQId : int ref,
     startTagMemo : int PairTable.table ref,
     startTagMemoCount : int ref,
@@ -387,9 +497,13 @@ struct
     endTagMemoCount : int ref,
     errorsRev : validation_error list ref,
     errorCount : int ref,
+    limitReported : bool ref,
     (* DTD Compatibility ID/IDREF tables *)
     declaredIds : (XmlPos.span option * string) StringTable.table,
     declaredIdCount : int ref,
+    referencedIds : unit StringTable.table,
+    referencedIdCount : int ref,
+    refIdLimitReported : bool ref,
     referencedIdsRev : (string * XmlPos.span option * string) list ref,
     unparsedEntities : string list ref,
     notations : string list ref
@@ -406,7 +520,7 @@ struct
         maxTextBytes = #maxTextBytes lim,
         maxIdEntries = #maxIdEntries lim,
         maxErrors = #maxErrors lim,
-        qnameIntern = StringTable.new 64,
+        qnameIntern = ref (StringTable.new 64),
         nextQId = ref 0,
         startTagMemo = ref (PairTable.new 256),
         startTagMemoCount = ref 0,
@@ -416,8 +530,12 @@ struct
         endTagMemoCount = ref 0,
         errorsRev = ref [],
         errorCount = ref 0,
+        limitReported = ref false,
         declaredIds = StringTable.new 64,
         declaredIdCount = ref 0,
+        referencedIds = StringTable.new 64,
+        referencedIdCount = ref 0,
+        refIdLimitReported = ref false,
         referencedIdsRev = ref [],
         unparsedEntities = ref [],
         notations = ref []
@@ -430,16 +548,37 @@ struct
       (#errorCount st := ! (#errorCount st) + 1;
        #errorsRev st := err :: ! (#errorsRev st))
 
+  fun reportLimitOnce (st : session, sp : XmlPos.span option, path : string) : unit =
+    if ! (#limitReported st) then ()
+    else
+      (#limitReported st := true;
+       addError (st, {
+         code = "RNG-LIMIT-STATES",
+         message = "Derivative state/step count exceeded limits (maxPatternNodes=" ^
+                   Int.toString (#maxNodes (#ar st)) ^ ")",
+         expected = [],
+         span = sp,
+         path = path
+       }))
+
   fun internQName (st : session, uri : string, loc : string) : int =
     let val key = uri ^ "\000" ^ loc
     in
-      case StringTable.find (#qnameIntern st, key) of
+      case StringTable.find (! (#qnameIntern st), key) of
         SOME qid => qid
       | NONE =>
-          let val qid = ! (#nextQId st)
+          let
+            val () =
+              if ! (#nextQId st) >= #maxMemo st then
+                (#qnameIntern st := StringTable.new 64;
+                 #nextQId st := 0;
+                 #startTagMemo st := PairTable.new 256;
+                 #startTagMemoCount st := 0)
+              else ()
+            val qid = ! (#nextQId st)
           in
             #nextQId st := qid + 1;
-            StringTable.insert (#qnameIntern st, key, qid);
+            StringTable.insert (! (#qnameIntern st), key, qid);
             qid
           end
     end
@@ -479,15 +618,19 @@ struct
   (* ---- Core Clark Derivatives ---- *)
 
   fun applyAfter (ar : arena, f : int -> int, p : int) : int =
-    case nodeOf (ar, p) of
-      PAfter (h, t) => mkAfter (ar, h, f t)
-    | PChoice (a, b) => mkChoice (ar, applyAfter (ar, f, a), applyAfter (ar, f, b))
-    | _ => idNotAllowed
+    if not (tickArena ar) then idNotAllowed
+    else
+      case nodeOf (ar, p) of
+        PAfter (h, t) => mkAfter (ar, h, f t)
+      | PChoice (a, b) => mkChoice (ar, applyAfter (ar, f, a), applyAfter (ar, f, b))
+      | _ => idNotAllowed
 
   fun startTagOpenDeriv (st : session, p : int, q as {uri, localName} : {uri : string, localName : string}, qid : int) : int =
     let val ar = #ar st
     in
-      case nodeOf (ar, p) of
+      if not (tickArena ar) then idNotAllowed
+      else
+        case nodeOf (ar, p) of
         PAfter (h, t) =>
           let val dh = startTagOpenDeriv (st, h, q, qid)
           in applyAfter (ar, fn hRest => mkAfter (ar, hRest, t), dh) end
@@ -564,7 +707,9 @@ struct
   fun textOnlyDeriv (st : session, ctx : DT.context, p : int, s : string, sp : XmlPos.span option, path : string) : int =
     let val ar = #ar st
     in
-      case nodeOf (ar, p) of
+      if not (tickArena ar) then idNotAllowed
+      else
+        case nodeOf (ar, p) of
         PAfter (h, t) => mkAfter (ar, textOnlyDeriv (st, ctx, h, s, sp, path), t)
       | PText => idText
       | PChoice (a, b) =>
@@ -628,7 +773,8 @@ struct
                 sp : XmlPos.span option, path : string) : int =
     let val ar = #ar st
     in
-      if not (hasAttr (ar, p)) then idNotAllowed
+      if not (tickArena ar) then idNotAllowed
+      else if not (hasAttr (ar, p)) then idNotAllowed
       else
         case nodeOf (ar, p) of
           PAfter (h, t) => mkAfter (ar, attDeriv (st, ctx, h, q, v, sp, path), t)
@@ -653,7 +799,8 @@ struct
   fun attRecoverNameDeriv (st : session, p : int, q : {uri : string, localName : string}) : int =
     let val ar = #ar st
     in
-      if not (hasAttr (ar, p)) then idNotAllowed
+      if not (tickArena ar) then idNotAllowed
+      else if not (hasAttr (ar, p)) then idNotAllowed
       else
         case nodeOf (ar, p) of
           PAfter (h, t) => mkAfter (ar, attRecoverNameDeriv (st, h, q), t)
@@ -672,7 +819,8 @@ struct
     end
 
   fun stripAttrsRecover (ar : arena, p : int) : int =
-    if not (hasAttr (ar, p)) then p
+    if not (tickArena ar) then idNotAllowed
+    else if not (hasAttr (ar, p)) then p
     else
       case nodeOf (ar, p) of
         PAfter (h, t) => mkAfter (ar, stripAttrsRecover (ar, h), t)
@@ -686,7 +834,8 @@ struct
   fun startTagCloseDeriv (st : session, p : int) : int =
     let val ar = #ar st
     in
-      if not (hasAttr (ar, p)) then p
+      if not (tickArena ar) then idNotAllowed
+      else if not (hasAttr (ar, p)) then p
       else
         case nodeOf (ar, p) of
           PAfter (h, t) => mkAfter (ar, startTagCloseDeriv (st, h), t)
@@ -720,37 +869,63 @@ struct
   fun endTagDeriv (st : session, p : int) : int =
     let val ar = #ar st
     in
-      case IntTable.find (! (#endTagMemo st), p) of
-        SOME res => res
-      | NONE =>
-          let
-            val res =
-              case nodeOf (ar, p) of
-                PChoice (a, b) => mkChoice (ar, endTagDeriv (st, a), endTagDeriv (st, b))
-              | PAfter (h, t) => if isNullable (ar, h) then t else idNotAllowed
-              | _ => idNotAllowed
-            val () =
-              if ! (#endTagMemoCount st) >= #maxMemo st then
-                (#endTagMemo st := IntTable.new 256; #endTagMemoCount st := 0)
-              else ()
-            val () =
-              if not (! (#limitHit ar)) then
-                (IntTable.insert (! (#endTagMemo st), p, res);
-                 #endTagMemoCount st := ! (#endTagMemoCount st) + 1)
-              else ()
-          in
-            res
-          end
+      if not (tickArena ar) then idNotAllowed
+      else
+        case IntTable.find (! (#endTagMemo st), p) of
+          SOME res => res
+        | NONE =>
+            let
+              val res =
+                case nodeOf (ar, p) of
+                  PChoice (a, b) => mkChoice (ar, endTagDeriv (st, a), endTagDeriv (st, b))
+                | PAfter (h, t) => if isNullable (ar, h) then t else idNotAllowed
+                | _ => idNotAllowed
+              val () =
+                if ! (#endTagMemoCount st) >= #maxMemo st then
+                  (#endTagMemo st := IntTable.new 256; #endTagMemoCount st := 0)
+                else ()
+              val () =
+                if not (! (#limitHit ar)) then
+                  (IntTable.insert (! (#endTagMemo st), p, res);
+                   #endTagMemoCount st := ! (#endTagMemoCount st) + 1)
+                else ()
+            in
+              res
+            end
     end
 
   (* Recovery helper when EndElement fails: advance past PAfter regardless of nullability. *)
   fun forceEndTagDeriv (ar : arena, p : int) : int =
-    case nodeOf (ar, p) of
-      PChoice (a, b) => mkChoice (ar, forceEndTagDeriv (ar, a), forceEndTagDeriv (ar, b))
-    | PAfter (_, t) => t
-    | _ => idNotAllowed
+    if not (tickArena ar) then idNotAllowed
+    else
+      case nodeOf (ar, p) of
+        PChoice (a, b) => mkChoice (ar, forceEndTagDeriv (ar, a), forceEndTagDeriv (ar, b))
+      | PAfter (_, t) => t
+      | _ => idNotAllowed
 
   (* ---- DTD Compatibility ID/IDREF Recording ---- *)
+
+  fun recordRefId (st : session, tok : string, sp : XmlPos.span option, path : string) : unit =
+    if tok = "" then ()
+    else
+      case StringTable.find (#referencedIds st, tok) of
+        SOME () => ()
+      | NONE =>
+          if ! (#referencedIdCount st) >= #maxIdEntries st then
+            if ! (#refIdLimitReported st) then ()
+            else
+              (#refIdLimitReported st := true;
+               addError (st, {
+                 code = "RNG-LIMIT-IDS",
+                 message = "Referenced ID count exceeded maxIdEntries (" ^ Int.toString (#maxIdEntries st) ^ ")",
+                 expected = [],
+                 span = sp,
+                 path = path
+               }))
+          else
+            (StringTable.insert (#referencedIds st, tok, ());
+             #referencedIdCount st := ! (#referencedIdCount st) + 1;
+             #referencedIdsRev st := (tok, sp, path) :: ! (#referencedIdsRev st))
 
   fun recordAttrIds (st : session, elemQ : {uri : string, localName : string},
                      attrQ : {uri : string, localName : string}, v : string,
@@ -790,17 +965,23 @@ struct
                      #declaredIdCount st := ! (#declaredIdCount st) + 1)
           end
       | DT.IdRefType =>
-          let val norm = DT.normalizeToken v
-          in
-            if norm = "" then ()
-            else #referencedIdsRev st := (norm, sp, path) :: ! (#referencedIdsRev st)
-          end
+          recordRefId (st, DT.normalizeToken v, sp, path)
       | DT.IdRefsType =>
           let
-            val toks = String.tokens isXmlSpace v
+            val n = size v
+            fun scan i =
+              if i >= n orelse ! (#refIdLimitReported st) then ()
+              else if isXmlSpace (String.sub (v, i)) then scan (i + 1)
+              else
+                let
+                  fun toEnd j = if j < n andalso not (isXmlSpace (String.sub (v, j))) then toEnd (j + 1) else j
+                  val j = toEnd (i + 1)
+                in
+                  recordRefId (st, String.substring (v, i, j - i), sp, path);
+                  scan j
+                end
           in
-            List.app (fn tok =>
-              #referencedIdsRev st := (tok, sp, path) :: ! (#referencedIdsRev st)) toks
+            scan 0
           end
 
   fun verifyIdRefs (st : session) : unit =
@@ -902,7 +1083,9 @@ struct
                   else
                     textOnlyDeriv (st, ctx, p0, s, sp, path)
               in
-                if p1 = idNotAllowed andalso p0 <> idNotAllowed then
+                if ! (#limitHit ar) then
+                  (reportLimitOnce (st, sp, path); #pat ss := idNotAllowed)
+                else if p1 = idNotAllowed andalso p0 <> idNotAllowed then
                   addError (st, {
                     code = "RNG-TEXT-INVALID",
                     message = "Invalid character content '" ^ (if size s > 64 then String.substring (s, 0, 64) ^ "..." else s) ^ "'",
@@ -924,7 +1107,9 @@ struct
                 else
                   let val p1 = textOnlyDeriv (st, ctx, p0, s, sp, path)
                   in
-                    if p1 = idNotAllowed andalso p0 <> idNotAllowed then
+                    if ! (#limitHit ar) then
+                      (reportLimitOnce (st, sp, path); #pat ss := idNotAllowed)
+                    else if p1 = idNotAllowed andalso p0 <> idNotAllowed then
                       addError (st, {
                         code = "RNG-TEXT-INVALID",
                         message = "Unexpected character content",
@@ -968,111 +1153,136 @@ struct
     in
       if ! (#skipDepth ss) > 0 then
         #skipDepth ss := ! (#skipDepth ss) + 1
+      else if ! (#limitHit ar) then
+        #skipDepth ss := 1
       else
         let
+          val () = resetEventSteps ar
           val () = flushTextBeforeChild (ss, false)
           val parentPath = currentPath ss
           val elemUri = Option.getOpt (#uri name, "")
           val elemLoc = #localName name
           val elemPath = if parentPath = "/" then "/" ^ elemLoc else parentPath ^ "/" ^ elemLoc
-          val parentNs =
-            case ! (#stack ss) of
-              fr :: _ => #inScopeNs fr
-            | [] => [(SOME "xml", XmlName.xmlNamespace)]
-          val inScope = mergeNs (parentNs, namespaces)
-          val q = {uri = elemUri, localName = elemLoc}
-          val qid = internQName (st, elemUri, elemLoc)
-          val p0 = ! (#pat ss)
-          val pOpen = startTagOpenDeriv (st, p0, q, qid)
         in
           if ! (#limitHit ar) then
-            (addError (st, {
-               code = "RNG-LIMIT-STATES",
-               message = "Derivative state count exceeded maxPatternNodes (" ^ Int.toString (#maxNodes ar) ^ ")",
-               expected = [],
-               span = sp,
-               path = elemPath
-             });
-             #skipDepth ss := 1)
-          else if pOpen = idNotAllowed then
-            (if p0 <> idNotAllowed then
-               addError (st, {
-                 code = "RNG-ELEM-UNEXPECTED",
-                 message = "Element <" ^ fmtQ (elemUri, elemLoc) ^ "> not allowed here",
-                 expected = collectExpected (st, p0),
-                 span = sp,
-                 path = elemPath
-               })
-             else ();
-             #skipDepth ss := 1)
+            (reportLimitOnce (st, sp, elemPath); #skipDepth ss := 1)
           else
             let
-              val () = #pat ss := pOpen
-              val ctx : DT.context = {
-                namespaces = inScope,
-                unparsedEntities = ! (#unparsedEntities st),
-                notations = ! (#notations st)
-              }
-              (* Process supplied attributes *)
-              fun stepAttr (aq : XmlName.qname, av : string) =
-                let
-                  val au = Option.getOpt (#uri aq, "")
-                  val al = #localName aq
-                  val attrQ = {uri = au, localName = al}
-                  val attrPath = elemPath ^ "/@" ^ al
-                  val () = recordAttrIds (st, q, attrQ, av, sp, attrPath)
-                  val curP = ! (#pat ss)
-                  val nextP = attDeriv (st, ctx, curP, attrQ, av, sp, attrPath)
-                in
-                  if nextP = idNotAllowed then
-                    let
-                      val () = addError (st, {
-                        code = "RNG-ATTR-INVALID",
-                        message = "Attribute @" ^ fmtQ (au, al) ^ "=\"" ^ av ^ "\" not allowed or invalid on <" ^ fmtQ (elemUri, elemLoc) ^ ">",
-                        expected = collectExpected (st, curP),
-                        span = sp,
-                        path = attrPath
-                      })
-                      val recP = attRecoverNameDeriv (st, curP, attrQ)
-                    in
-                      if recP <> idNotAllowed then #pat ss := recP else ()
-                    end
-                  else #pat ss := nextP
-                end
-              val () = List.app stepAttr attributes
-              (* Close start tag (check required attributes) *)
-              val pBeforeClose = ! (#pat ss)
-              val pClosed = startTagCloseDeriv (st, pBeforeClose)
-              val () =
-                if pClosed = idNotAllowed then
-                  (addError (st, {
-                     code = "RNG-ATTR-MISSING",
-                     message = "Element <" ^ fmtQ (elemUri, elemLoc) ^ "> is missing required attribute(s)",
-                     expected = collectExpected (st, pBeforeClose),
+              val () = resetEventSteps ar
+              val parentNs =
+                case ! (#stack ss) of
+                  fr :: _ => #inScopeNs fr
+                | [] => [(SOME "xml", XmlName.xmlNamespace)]
+              val inScope = mergeNs (parentNs, namespaces)
+              val q = {uri = elemUri, localName = elemLoc}
+              val qid = internQName (st, elemUri, elemLoc)
+              val p0 = ! (#pat ss)
+              val pOpen = startTagOpenDeriv (st, p0, q, qid)
+            in
+              if ! (#limitHit ar) then
+                (reportLimitOnce (st, sp, elemPath);
+                 #skipDepth ss := 1)
+              else if pOpen = idNotAllowed then
+                (if p0 <> idNotAllowed then
+                   addError (st, {
+                     code = "RNG-ELEM-UNEXPECTED",
+                     message = "Element <" ^ fmtQ (elemUri, elemLoc) ^ "> not allowed here",
+                     expected = collectExpected (st, p0),
                      span = sp,
                      path = elemPath
-                   });
-                   #pat ss := stripAttrsRecover (ar, pBeforeClose))
-                else #pat ss := pClosed
-              val fr : elem_frame = {
-                path = elemPath,
-                inScopeNs = inScope,
-                hasChildElem = false,
-                hasText = false,
-                nonWsSeen = false,
-                textBuf = NONE,
-                textBytes = 0,
-                textOverflow = false,
-                textSpan = NONE
-              }
-            in
-              #stack ss := fr :: ! (#stack ss)
+                   })
+                 else ();
+                 #skipDepth ss := 1)
+              else
+                let
+                  val () = #pat ss := pOpen
+                  val ctx : DT.context = {
+                    namespaces = inScope,
+                    unparsedEntities = ! (#unparsedEntities st),
+                    notations = ! (#notations st)
+                  }
+                  (* Process supplied attributes *)
+                  fun stepAttr (aq : XmlName.qname, av : string) =
+                    if ! (#limitHit ar) then ()
+                    else
+                      let
+                        val au = Option.getOpt (#uri aq, "")
+                        val al = #localName aq
+                        val attrQ = {uri = au, localName = al}
+                        val attrPath = elemPath ^ "/@" ^ al
+                        val () = recordAttrIds (st, q, attrQ, av, sp, attrPath)
+                        val curP = ! (#pat ss)
+                        val nextP = attDeriv (st, ctx, curP, attrQ, av, sp, attrPath)
+                      in
+                        if ! (#limitHit ar) then
+                          (reportLimitOnce (st, sp, attrPath); #pat ss := idNotAllowed)
+                        else if nextP = idNotAllowed then
+                          let
+                            val () = addError (st, {
+                              code = "RNG-ATTR-INVALID",
+                              message = "Attribute @" ^ fmtQ (au, al) ^ "=\"" ^ av ^ "\" not allowed or invalid on <" ^ fmtQ (elemUri, elemLoc) ^ ">",
+                              expected = collectExpected (st, curP),
+                              span = sp,
+                              path = attrPath
+                            })
+                            val recP = attRecoverNameDeriv (st, curP, attrQ)
+                          in
+                            if ! (#limitHit ar) then
+                              (reportLimitOnce (st, sp, attrPath); #pat ss := idNotAllowed)
+                            else if recP <> idNotAllowed then #pat ss := recP else ()
+                          end
+                        else #pat ss := nextP
+                      end
+                  val () = List.app stepAttr attributes
+                in
+                  if ! (#limitHit ar) then
+                    (reportLimitOnce (st, sp, elemPath); #skipDepth ss := 1)
+                  else
+                    let
+                      (* Close start tag (check required attributes) *)
+                      val pBeforeClose = ! (#pat ss)
+                      val pClosed = startTagCloseDeriv (st, pBeforeClose)
+                    in
+                      if ! (#limitHit ar) then
+                        (reportLimitOnce (st, sp, elemPath); #skipDepth ss := 1)
+                      else
+                        let
+                          val () =
+                            if pClosed = idNotAllowed then
+                              (addError (st, {
+                                 code = "RNG-ATTR-MISSING",
+                                 message = "Element <" ^ fmtQ (elemUri, elemLoc) ^ "> is missing required attribute(s)",
+                                 expected = collectExpected (st, pBeforeClose),
+                                 span = sp,
+                                 path = elemPath
+                               });
+                               #pat ss := stripAttrsRecover (ar, pBeforeClose))
+                            else #pat ss := pClosed
+                          val fr : elem_frame = {
+                            path = elemPath,
+                            inScopeNs = inScope,
+                            hasChildElem = false,
+                            hasText = false,
+                            nonWsSeen = false,
+                            textBuf = NONE,
+                            textBytes = 0,
+                            textOverflow = false,
+                            textSpan = NONE
+                          }
+                        in
+                          if ! (#limitHit ar) then
+                            (reportLimitOnce (st, sp, elemPath); #skipDepth ss := 1)
+                          else
+                            #stack ss := fr :: ! (#stack ss)
+                        end
+                    end
+                end
             end
         end
     end
 
   fun feedCharacters (ss : stream_state, text : string, sp : XmlPos.span option) : unit =
-    if ! (#skipDepth ss) > 0 orelse size text = 0 then ()
+    if ! (#skipDepth ss) > 0 orelse size text = 0 orelse ! (#limitHit (#ar (#st ss))) then ()
     else
       case ! (#stack ss) of
         [] => ()
@@ -1082,13 +1292,12 @@ struct
             val ar = #ar st
             val needBuf = needsTextBuf (ar, ! (#pat ss))
             val nonWs = #nonWsSeen fr orelse not (isXmlWhitespace text)
-            val newBytes = #textBytes fr + size text
-            val (bufOpt, overflow) =
+            val (bufOpt, newBytes, overflow) =
               if not needBuf then
                 (* Zero-buffer O(1)-space streaming fast path for <text/> and element-only models! *)
-                (NONE, false)
-              else if #textOverflow fr orelse newBytes > #maxTextBytes st then
-                (NONE, true)
+                (NONE, 0, false)
+              else if #textOverflow fr orelse size text > #maxTextBytes st - #textBytes fr then
+                (NONE, #maxTextBytes st, true)
               else
                 let
                   val buf =
@@ -1097,7 +1306,7 @@ struct
                     | NONE => CharBuf.new (Int.max (32, size text))
                   val () = CharBuf.pushString (buf, text)
                 in
-                  (SOME buf, false)
+                  (SOME buf, #textBytes fr + size text, false)
                 end
             val fr' : elem_frame = {
               path = #path fr,
@@ -1119,25 +1328,40 @@ struct
       #skipDepth ss := ! (#skipDepth ss) - 1
     else
       let
-        val () = flushTextBeforeChild (ss, true)
         val st = #st ss
         val ar = #ar st
         val path = currentPath ss
-        val p0 = ! (#pat ss)
-        val p1 = endTagDeriv (st, p0)
         val () =
-          if p1 = idNotAllowed then
-            (if p0 <> idNotAllowed then
-               addError (st, {
-                 code = "RNG-END-INCOMPLETE",
-                 message = "Incomplete content at end of element " ^ path,
-                 expected = collectExpected (st, p0),
-                 span = sp,
-                 path = path
-               })
-             else ();
-             #pat ss := forceEndTagDeriv (ar, p0))
-          else #pat ss := p1
+          if ! (#limitHit ar) then ()
+          else
+            let
+              val () = resetEventSteps ar
+              val () = flushTextBeforeChild (ss, true)
+            in
+              if ! (#limitHit ar) then
+                reportLimitOnce (st, sp, path)
+              else
+                let
+                  val () = resetEventSteps ar
+                  val p0 = ! (#pat ss)
+                  val p1 = endTagDeriv (st, p0)
+                in
+                  if ! (#limitHit ar) then
+                    (reportLimitOnce (st, sp, path); #pat ss := idNotAllowed)
+                  else if p1 = idNotAllowed then
+                    (if p0 <> idNotAllowed then
+                       addError (st, {
+                         code = "RNG-END-INCOMPLETE",
+                         message = "Incomplete content at end of element " ^ path,
+                         expected = collectExpected (st, p0),
+                         span = sp,
+                         path = path
+                       })
+                     else ();
+                     #pat ss := forceEndTagDeriv (ar, p0))
+                  else #pat ss := p1
+                end
+            end
       in
         case ! (#stack ss) of
           _ :: rest => #stack ss := rest
@@ -1151,7 +1375,7 @@ struct
       val () = verifyIdRefs st
       val pFinal = ! (#pat ss)
       val () =
-        if null (! (#errorsRev st)) andalso not (isNullable (ar, pFinal)) then
+        if null (! (#errorsRev st)) andalso not (! (#limitHit ar)) andalso not (isNullable (ar, pFinal)) then
           addError (st, {
             code = "RNG-DOC-INCOMPLETE",
             message = "Document did not match schema start pattern",

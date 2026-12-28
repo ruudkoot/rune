@@ -103,10 +103,68 @@ struct
         andalso #minX (#viewBoxPt (List.nth (extracted, 1))) > #maxX (#viewBoxPt (List.nth (extracted, 0))))
     end
 
+  fun testCameraSingularitiesCallbacksAndMultilevel () =
+    let
+      val nan : real = 0.0 / 0.0
+      val posInf : real = 1.0 / 0.0
+      val book = FontBook.default ()
+      val g = mkCube ()
+      val camPolarN : GV3.camera_config = {azimuthDeg = 0.0, elevationDeg = 90.0, distance = 4.2, fovYDeg = 42.0}
+      val camPolarS : GV3.camera_config = {azimuthDeg = 45.0, elevationDeg = ~90.0, distance = 1.0e308, fovYDeg = 42.0}
+      val camNan : GV3.camera_config = {azimuthDeg = nan, elevationDeg = nan, distance = posInf, fovYDeg = nan}
+      val scPolarN = GV3.toDraw book (GV3.withCamera camPolarN (GV3.diagram3d g))
+      val scPolarS = GV3.toDraw book (GV3.withCamera camPolarS (GV3.diagram3d g))
+      val scNan = GV3.toDraw book (GV3.withCamera camNan (GV3.diagram3d g))
+
+      val dBadCb =
+        GV3.withNodeRadius (fn _ => nan) (
+          GV3.withEdgeWidth (fn _ => posInf) (GV3.diagram3d g))
+      val layBadCb = GV3.layout3d dBadCb
+      val compBadCb = GV3.compile book dBadCb
+
+      val g48 = Graph.fromEdges Graph.Undirected {
+        nodes = List.tabulate (48, fn i => i),
+        edges =
+          List.tabulate (48, fn i => (i, (i + 1) mod 48, ()))
+          @ List.tabulate (24, fn i => (i, (i + 24) mod 48, ()))
+      }
+      val layMl = GV3.layout3d (GV3.withIterations 60 (GV3.withAlgorithm GV3.Multilevel3d (GV3.diagram3d g48)))
+      val p0 = #pos (Vector.sub (#nodes layMl, 0))
+      val p24 = #pos (Vector.sub (#nodes layMl, 24))
+      val spreadOk =
+        Real.abs (#x p0 - #x p24) + Real.abs (#y p0 - #y p24) + Real.abs (#z p0 - #z p24) > 1.0e~4
+
+      val negIterRejected =
+        (ignore (GV3.layout3d (GV3.withIterations ~1 (GV3.diagram3d g))); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+      val hugeIterRejected =
+        (ignore (GV3.layout3d (GV3.withIterations 100000 (GV3.diagram3d g))); false)
+        handle GraphError.GraphError {code = GraphError.LimitExceeded, ...} => true
+             | _ => false
+    in
+      check ("polar elevation +-90, huge 1e308 distance, and NaN camera fields project cleanly",
+        Real.isFinite (#widthPt scPolarN)
+        andalso Real.isFinite (#widthPt scPolarS)
+        andalso Real.isFinite (#widthPt scNan));
+      check ("NaN/Inf nodeRadius and edgeWidth callbacks are sanitized",
+        allFiniteLay3d layBadCb
+        andalso List.null (GV3.hitTest3d (compBadCb, G2.pt (nan, 0.0), 4.0))
+        andalso List.null (GV3.hitTest3d (compBadCb, G2.pt (100.0, 100.0), ~1.0)));
+      check ("Multilevel3d prolongs coarsening hierarchy cleanly on 48-node graph",
+        Vector.length (#nodes layMl) = 48
+        andalso Vector.length (#edges layMl) = 72
+        andalso allFiniteLay3d layMl
+        andalso spreadOk);
+      check ("negative and excessive iterations raise InvalidArgument and LimitExceeded",
+        negIterRejected andalso hugeIterRejected)
+    end
+
   val tests =
     Test.describe "graphviz/graph3d"
       [Test.it "algorithms-and-hsr-modes" testAlgorithmsAndHsrModes,
-       Test.it "picking-and-vizfigure-panel" testPickingAndVizFigurePanel]
+       Test.it "picking-and-vizfigure-panel" testPickingAndVizFigurePanel,
+       Test.it "camera-singularities-callbacks-and-multilevel" testCameraSingularitiesCallbacksAndMultilevel]
 end
 
 structure GraphViz3dTestsMain =

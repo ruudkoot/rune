@@ -423,6 +423,99 @@ struct
              pmiErrOk andalso sasaErrOk)
     end
 
+  fun testSliceBHardening () =
+    let
+      fun rejectsWith (cat : ChemError.category) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle ChemError.Error err => #category err = cat
+             | _ => false
+
+      (* Fingerprint bit-size guards and 0/0 empty bitset similarity *)
+      val fpCapsOk =
+        rejectsWith ChemError.Format (fn () => ChemFingerprint.emptyBitVect 0)
+        andalso rejectsWith ChemError.Format (fn () => ChemFingerprint.emptyBitVect ~8)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemFingerprint.emptyBitVect 20000000)
+
+      val e64 = ChemFingerprint.emptyBitVect 64
+      val emptySimOk =
+        approx (1.0e~12, ChemFingerprint.tanimoto (e64, e64), 1.0)
+        andalso approx (1.0e~12, ChemFingerprint.dice (e64, e64), 0.0)
+        andalso approx (1.0e~12, ChemFingerprint.cosine (e64, e64), 0.0)
+        andalso approx (1.0e~12, ChemFingerprint.tversky {alpha = 1.0, beta = 1.0} (e64, e64), 1.0)
+
+      (* countTanimoto/countDice normalize unsorted/duplicate inputs and reject negative counts *)
+      val unsortedCv : ChemFingerprint.count_vect = [(0w5, 1), (0w1, 1), (0w1, 1)]
+      val canonicalCv : ChemFingerprint.count_vect = [(0w1, 2), (0w5, 1)]
+      val countNormOk =
+        approx (1.0e~12, ChemFingerprint.countTanimoto (unsortedCv, canonicalCv), 1.0)
+        andalso approx (1.0e~12, ChemFingerprint.countDice (unsortedCv, canonicalCv), 1.0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemFingerprint.countTanimoto ([(0w1, ~1)], canonicalCv))
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemFingerprint.countDice (canonicalCv, [(0w2, ~3)]))
+
+      (* Morgan early-exit on huge radius & RDKit path termination when minPath > diameter *)
+      val benz = ChemSmiles.parse "c1ccccc1"
+      val fpR10 = ChemFingerprint.morgan {
+        radius = 10, nBits = 1024, useChirality = false, useBondTypes = true, featureMode = false
+      } benz
+      val fpR10k = ChemFingerprint.morgan {
+        radius = 10000, nBits = 1024, useChirality = false, useBondTypes = true, featureMode = false
+      } benz
+      val fpHighMin = ChemFingerprint.rdkitPath {minPath = 20, maxPath = 25, nBits = 512} benz
+      val fpPerfOk =
+        ChemFingerprint.onBits fpR10 = ChemFingerprint.onBits fpR10k
+        andalso ChemFingerprint.popcount fpHighMin = 0
+
+      (* ChemDescriptor: thiol HBD, triangle-corrected Kappa3, BFS Wiener index, Gasteiger huge nIter & noble gas *)
+      val thiolHbd = ChemDescriptor.hbd (ChemSmiles.parse "CCS")
+      val k3MeCycProp = ChemDescriptor.kappa3 (ChemSmiles.parse "CC1CC1")
+      val k3Bicyclo = ChemDescriptor.kappa3 (ChemSmiles.parse "C12CC1C2")
+      val wiBenz = ChemDescriptor.wienerIndex benz
+      val wiIsobut = ChemDescriptor.wienerIndex (ChemSmiles.parse "CC(C)C")
+      val wiDisconn = ChemDescriptor.wienerIndex (ChemSmiles.parse "C.C")
+
+      val eth = ChemSmiles.parse "CCO"
+      val g200 = ChemDescriptor.gasteigerCharges {nIter = 200} eth
+      val g1M = ChemDescriptor.gasteigerCharges {nIter = 1000000} eth
+      val gAr = ChemDescriptor.gasteigerCharges {nIter = 12} (ChemSmiles.parse "[Ar]")
+      val gastOk =
+        Vector.length g200 = Vector.length g1M
+        andalso approx (1.0e~12, Vector.sub (g200, 0), Vector.sub (g1M, 0))
+        andalso approx (1.0e~12, Vector.sub (g200, 2), Vector.sub (g1M, 2))
+        andalso Vector.length gAr = 1 andalso approx (1.0e~12, Vector.sub (gAr, 0), 0.0)
+
+      (* PMI scaling avoids intermediate overflow on 1e80 coordinates; SASA caps nSpherePoints & probeRadius *)
+      val ccBig = ChemMol.withConformer (ChemSmiles.parse "CC", {
+        id = 0, is3d = true,
+        coords = Vector.fromList [Geom3d.pt3 (0.0, 0.0, 0.0), Geom3d.pt3 (1.0e80, 0.0, 0.0)]
+      })
+      val pmiBig = ChemDescriptor.pmi ccBig 0
+      val pmiScaleOk =
+        Real.isFinite (#pmi1 pmiBig) andalso Real.isFinite (#pmi2 pmiBig) andalso Real.isFinite (#pmi3 pmiBig)
+        andalso approx (1.0e~9, #npr1 pmiBig, 0.0)
+        andalso approx (1.0e~9, #npr2 pmiBig, 1.0)
+
+      val sasaCapsOk =
+        rejectsWith ChemError.LimitExceeded (fn () =>
+          ChemDescriptor.sasa {probeRadius = 1.4, nSpherePoints = 2000000} ccBig 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemDescriptor.sasa {probeRadius = 1.0e9, nSpherePoints = 92} ccBig 0)
+    in
+      check ("ChemFingerprint nBits caps and 0/0 empty bitset similarities", fpCapsOk andalso emptySimOk);
+      check ("ChemFingerprint countTanimoto/countDice normalization and negative-count rejection", countNormOk);
+      check ("ChemFingerprint Morgan huge-radius early exit and RDKit high-minPath termination", fpPerfOk);
+      check ("ChemDescriptor thiol HBD, triangle-corrected Kappa3, and exact Wiener index",
+             thiolHbd = 1
+             andalso approx (1.0e~6, k3MeCycProp, 2.0 / 9.0)
+             andalso approx (1.0e~6, k3Bicyclo, 0.03125)
+             andalso wiBenz = IntInf.fromInt 27
+             andalso wiIsobut = IntInf.fromInt 9
+             andalso wiDisconn = IntInf.fromInt 0);
+      check ("ChemDescriptor Gasteiger early termination, noble gas, PMI scaling, and SASA caps",
+             gastOk andalso pmiScaleOk andalso sasaCapsOk)
+    end
+
   val tests =
     Test.describe "chem/formats_fp_desc"
       [Test.it "molfile-and-codecs" testMolFileAndCodecs,
@@ -433,7 +526,8 @@ struct
        Test.it "fingerprints-butina-and-maxmin" testMolecularFingerprintsClusteringAndMaxMin,
        Test.it "physicochemical-and-alerts" testPhysicochemicalAndAlerts,
        Test.it "topological-gasteiger-pmi-sasa" testTopologicalElectronicAnd3d,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "slice-b-hardening" testSliceBHardening]
 end
 
 structure ChemFormatsFpDescMain =

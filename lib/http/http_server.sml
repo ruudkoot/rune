@@ -72,6 +72,17 @@ struct
     scheme = "https"
   }
 
+  fun isNoBodyStatus (st : int) : bool =
+    (st >= 100 andalso st < 200) orelse st = 204 orelse st = 304
+
+  fun addVaryAcceptEncoding (h : HttpTypes.headers) : HttpTypes.headers =
+    let
+      val hasIt = List.exists (fn v =>
+        List.exists (fn tok => Ascii.toLower (Ascii.trim tok) = "accept-encoding")
+          (String.fields (fn c => c = #",") v))
+        (HttpTypes.getAllHeaders (h, "vary"))
+    in if hasIt then h else HttpTypes.addHeader (h, "Vary", "Accept-Encoding") end
+
   fun finalizeResponse (cfg : server_config, altSvcPort : int option, req : HttpTypes.request, resp0 : HttpTypes.response) : HttpTypes.response =
     let
       val h0 =
@@ -86,7 +97,7 @@ struct
         | NONE => h0
       val (finalHdrs, finalBody) =
         if #autoCompress cfg andalso not (HttpTypes.hasHeader (h1, "content-encoding"))
-           andalso #method req <> HttpTypes.Head then
+           andalso #method req <> HttpTypes.Head andalso not (isNoBodyStatus (#status resp0)) then
           (case HttpTypes.getHeader (#headers req, "accept-encoding") of
              NONE => (h1, #body resp0)
            | SOME ae =>
@@ -104,7 +115,7 @@ struct
                            val comp = HttpBody.compressBytes (enc, raw)
                            val h2 = HttpTypes.setHeader (h1, "Content-Encoding", HttpBody.encodingToString enc)
                            val h3 = HttpTypes.setHeader (h2, "Content-Length", Int.toString (Word8Vector.length comp))
-                           val h4 = HttpTypes.addHeader (h3, "Vary", "Accept-Encoding")
+                           val h4 = addVaryAcceptEncoding h3
                          in (h4, HttpTypes.Bytes comp) end
                      end
                end)
@@ -169,11 +180,15 @@ struct
             remoteAddr = #remoteAddr tr,
             tlsInfo = #tlsInfo tr
           }
-          val resp = safeCallHandler (cfg, altSvcPort, handler, req)
-          val respBytes =
-            if #method req = HttpTypes.Head orelse #status resp = 204 orelse #status resp = 304 then
-              (HttpTypes.closeBody (#body resp); Word8Vector.fromList [])
-            else HttpTypes.readBodyBytes {maxBytes = #maxBodyBytes (#limits cfg)} (#body resp)
+          val resp0 = safeCallHandler (cfg, altSvcPort, handler, req)
+          val (resp, respBytes) =
+            if #method req = HttpTypes.Head orelse isNoBodyStatus (#status resp0) then
+              (HttpTypes.closeBody (#body resp0); (resp0, Word8Vector.fromList []))
+            else
+              (resp0, HttpTypes.readBodyBytes {maxBytes = #maxBodyBytes (#limits cfg)} (#body resp0))
+              handle HttpError.Error _ =>
+                let val errR = HttpTypes.textResponse (HttpTypes.statusInternalServerError, "Internal Server Error")
+                in (errR, Byte.stringToBytes "Internal Server Error") end
           val hasData = Word8Vector.length respBytes > 0
           val hasTr = isSome (!(#trailers resp))
         in
@@ -267,25 +282,47 @@ struct
           ]
         in #write tr (wire, fn _ => #close tr ()) end
 
-      fun serializeFullResponse (req : HttpTypes.request, resp : HttpTypes.response, keepAlive : bool) : Word8Vector.vector =
+      fun serializeFullResponse (req : HttpTypes.request, resp0 : HttpTypes.response, keepAlive : bool) : Word8Vector.vector =
         let
-          val noBody = #method req = HttpTypes.Head orelse #status resp = 204 orelse #status resp = 304
-          val bodyBytes =
-            if noBody then (HttpTypes.closeBody (#body resp); Word8Vector.fromList [])
-            else HttpTypes.readBodyBytes {maxBytes = #maxBodyBytes (#limits cfg)} (#body resp)
+          val noBody0 = #method req = HttpTypes.Head orelse isNoBodyStatus (#status resp0)
+          val (resp, bodyBytes) =
+            if noBody0 then (HttpTypes.closeBody (#body resp0); (resp0, Word8Vector.fromList []))
+            else
+              (resp0, HttpTypes.readBodyBytes {maxBytes = #maxBodyBytes (#limits cfg)} (#body resp0))
+              handle HttpError.Error _ =>
+                let val errR = HttpTypes.textResponse (HttpTypes.statusInternalServerError, "Internal Server Error")
+                in (errR, Byte.stringToBytes "Internal Server Error") end
+          val noBody = #method req = HttpTypes.Head orelse isNoBodyStatus (#status resp)
           val h0 =
             if keepAlive then #headers resp
             else HttpTypes.setHeader (#headers resp, "Connection", "close")
-          val h1 =
-            if noBody orelse HttpTypes.hasHeader (h0, "content-length") orelse HttpTypes.hasHeader (h0, "transfer-encoding") then h0
-            else HttpTypes.setHeader (h0, "Content-Length", Int.toString (Word8Vector.length bodyBytes))
-          val rFinal : HttpTypes.response = {
-            version = #version resp, status = #status resp, reason = #reason resp,
-            headers = h1, body = if Word8Vector.length bodyBytes = 0 then HttpTypes.Empty else HttpTypes.Bytes bodyBytes,
-            trailers = #trailers resp
-          }
-          val headWire = Http1.serializeResponseHead rFinal
-        in if noBody then headWire else Word8Vector.concat [headWire, bodyBytes] end
+          val useChunked = (not noBody) andalso isSome (!(#trailers resp)) andalso #version resp <> HttpTypes.Http10
+        in
+          if useChunked then
+            let
+              val h1 = HttpTypes.setHeader (HttpTypes.removeHeader (h0, "content-length"), "Transfer-Encoding", "chunked")
+              val rFinal : HttpTypes.response = {
+                version = #version resp, status = #status resp, reason = #reason resp,
+                headers = h1, body = HttpTypes.Empty, trailers = #trailers resp
+              }
+              val headWire = Http1.serializeResponseHead rFinal
+              val chunkWire = Http1.encodeChunk bodyBytes
+              val endWire = Http1.finalChunk (!(#trailers resp))
+            in Word8Vector.concat [headWire, chunkWire, endWire] end
+          else
+            let
+              val hClean = HttpTypes.removeHeader (h0, "transfer-encoding")
+              val h1 =
+                if noBody then hClean
+                else HttpTypes.setHeader (hClean, "Content-Length", Int.toString (Word8Vector.length bodyBytes))
+              val rFinal : HttpTypes.response = {
+                version = #version resp, status = #status resp, reason = #reason resp,
+                headers = h1, body = if Word8Vector.length bodyBytes = 0 then HttpTypes.Empty else HttpTypes.Bytes bodyBytes,
+                trailers = ref NONE
+              }
+              val headWire = Http1.serializeResponseHead rFinal
+            in if noBody then headWire else Word8Vector.concat [headWire, bodyBytes] end
+        end
 
       fun readLoop () =
         #read tr (Word8ArraySlice.full rxBuf, fn opt =>
@@ -316,6 +353,8 @@ struct
                   else false
               in
                 if switchedToH2 then ()
+                else if not (#enableHttp1 cfg) then
+                  sendErrorAndClose (HttpTypes.statusHttpVersionNotSupported, "HTTP/1.1 disabled")
                 else
                   let
                     val feedBytes =
@@ -329,42 +368,48 @@ struct
                       (let val evs = Http1.feedRequest (parser, Word8VectorSlice.full feedBytes)
                        in
                          List.app (fn ev =>
-                           case ev of
-                             Http1.Head h =>
-                               (curHead := SOME h; ByteBuf.clear curBody; curTrailers := NONE)
-                           | Http1.BodyChunk c => ByteBuf.pushBytes (curBody, c)
-                           | Http1.Trailers trs => curTrailers := SOME trs
-                           | Http1.MessageDone =>
-                               (case !curHead of
-                                  NONE => ()
-                                | SOME h =>
-                                    let
-                                      val bVec = ByteBuf.toVector curBody
-                                      val auth = Option.getOpt (HttpTypes.getHeader (#headers h, "host"), "")
-                                      val req : HttpTypes.request = {
-                                        version = #version h,
-                                        method = #method h,
-                                        scheme = #scheme tr,
-                                        authority = auth,
-                                        target = #target h,
-                                        headers = #headers h,
-                                        body = if Word8Vector.length bVec = 0 then HttpTypes.Empty else HttpTypes.Bytes bVec,
-                                        trailers = ref (!curTrailers),
-                                        remoteAddr = #remoteAddr tr,
-                                        tlsInfo = #tlsInfo tr
-                                      }
-                                      val resp = safeCallHandler (cfg, altSvcPort, handler, req)
-                                      val ka = #keepAlive h
-                                      val wire = serializeFullResponse (req, resp, ka)
-                                    in
-                                      outRev := wire :: !outRev;
-                                      curHead := NONE;
-                                      ByteBuf.clear curBody;
-                                      if not ka then keepOpen := false else ()
-                                    end)) evs
+                           if not (!keepOpen) then ()
+                           else
+                             case ev of
+                               Http1.Head h =>
+                                 (curHead := SOME h; ByteBuf.clear curBody; curTrailers := NONE)
+                             | Http1.BodyChunk c => ByteBuf.pushBytes (curBody, c)
+                             | Http1.Trailers trs => curTrailers := SOME trs
+                             | Http1.MessageDone =>
+                                 (case !curHead of
+                                    NONE => ()
+                                  | SOME h =>
+                                      let
+                                        val bVec = ByteBuf.toVector curBody
+                                        val auth = Option.getOpt (HttpTypes.getHeader (#headers h, "host"), "")
+                                        val req : HttpTypes.request = {
+                                          version = #version h,
+                                          method = #method h,
+                                          scheme = #scheme tr,
+                                          authority = auth,
+                                          target = #target h,
+                                          headers = #headers h,
+                                          body = if Word8Vector.length bVec = 0 then HttpTypes.Empty else HttpTypes.Bytes bVec,
+                                          trailers = ref (!curTrailers),
+                                          remoteAddr = #remoteAddr tr,
+                                          tlsInfo = #tlsInfo tr
+                                        }
+                                        val resp = safeCallHandler (cfg, altSvcPort, handler, req)
+                                        val ka = #keepAlive h
+                                        val wire = serializeFullResponse (req, resp, ka)
+                                      in
+                                        outRev := wire :: !outRev;
+                                        curHead := NONE;
+                                        ByteBuf.clear curBody;
+                                        if not ka then keepOpen := false else ()
+                                      end)) evs
                        end
-                       handle HttpError.Error {kind = HttpError.LimitExceeded, message, ...} =>
-                         errStatus := SOME (HttpTypes.statusRequestHeaderFieldsTooLarge, message)
+                       handle HttpError.Error {kind = HttpError.LimitExceeded, code, message} =>
+                         let val st =
+                               if code = "HTTP1-BODY-LIMIT" then HttpTypes.statusPayloadTooLarge
+                               else if code = "HTTP1-LINE-LIMIT" then HttpTypes.statusUriTooLong
+                               else HttpTypes.statusRequestHeaderFieldsTooLarge
+                         in errStatus := SOME (st, message) end
                        | HttpError.Error {message, ...} =>
                          errStatus := SOME (HttpTypes.statusBadRequest, message))
                   in
@@ -476,11 +521,15 @@ struct
                   remoteAddr = SOME (Quic.loopPeer c),
                   tlsInfo = QuicConn.connectionInfo (Quic.loopConn c)
                 }
-                val resp = safeCallHandler (config, NONE, handler, req)
-                val rBytes =
-                  if #method req = HttpTypes.Head orelse #status resp = 204 orelse #status resp = 304 then
-                    (HttpTypes.closeBody (#body resp); Word8Vector.fromList [])
-                  else HttpTypes.readBodyBytes {maxBytes = #maxBodyBytes (#limits config)} (#body resp)
+                val resp0 = safeCallHandler (config, NONE, handler, req)
+                val (resp, rBytes) =
+                  if #method req = HttpTypes.Head orelse isNoBodyStatus (#status resp0) then
+                    (HttpTypes.closeBody (#body resp0); (resp0, Word8Vector.fromList []))
+                  else
+                    (resp0, HttpTypes.readBodyBytes {maxBytes = #maxBodyBytes (#limits config)} (#body resp0))
+                    handle HttpError.Error _ =>
+                      let val errR = HttpTypes.textResponse (HttpTypes.statusInternalServerError, "Internal Server Error")
+                      in (errR, Byte.stringToBytes "Internal Server Error") end
                 val hasData = Word8Vector.length rBytes > 0
                 val hasTr = isSome (!(#trailers resp))
               in

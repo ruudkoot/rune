@@ -88,16 +88,31 @@ struct
     case bbox of
       Geom3d.EmptyBox3 => (Geom3d.origin3, 1.0)
     | Geom3d.Box3 b =>
-        let
-          val center = Geom3d.boxCenter3 b
-          val dx = #maxX b - #minX b
-          val dy = #maxY b - #minY b
-          val dz = #maxZ b - #minZ b
-          val r = 0.5 * Math.sqrt (dx * dx + dy * dy + dz * dz)
-          val radius = if Real.isFinite r andalso r > 1.0e~6 then r else 1.0
-        in
-          (center, radius)
-        end
+        if not (Real.isFinite (#minX b) andalso Real.isFinite (#minY b) andalso Real.isFinite (#minZ b)
+                andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b) andalso Real.isFinite (#maxZ b)) then
+          (Geom3d.origin3, 1.0)
+        else
+          let
+            val cx = 0.5 * #minX b + 0.5 * #maxX b
+            val cy = 0.5 * #minY b + 0.5 * #maxY b
+            val cz = 0.5 * #minZ b + 0.5 * #maxZ b
+            val center =
+              if Real.isFinite cx andalso Real.isFinite cy andalso Real.isFinite cz then
+                Geom3d.pt3 (cx, cy, cz)
+              else Geom3d.origin3
+            val hx = Real.abs (0.5 * #maxX b - 0.5 * #minX b)
+            val hy = Real.abs (0.5 * #maxY b - 0.5 * #minY b)
+            val hz = Real.abs (0.5 * #maxZ b - 0.5 * #minZ b)
+            val hi = Real.max (hx, Real.max (hy, hz))
+            val r =
+              if not (Real.isFinite hi) orelse hi <= 0.0 then 0.0
+              else
+                let val sx = hx / hi; val sy = hy / hi; val sz = hz / hi
+                in hi * Math.sqrt (sx * sx + sy * sy + sz * sz) end
+            val radius = if Real.isFinite r andalso r > 1.0e~6 then r else 1.0
+          in
+            (center, radius)
+          end
 
   (* ---- Camera framing ---- *)
 
@@ -112,7 +127,8 @@ struct
       val (center, baseRadius) = bboxCenterAndRadius bbox
       val asp = safePos 1.0 aspect
       val marg = if Real.isFinite margin andalso margin > 0.0 then margin else 1.15
-      val r = baseRadius * marg
+      val rRaw = baseRadius * marg
+      val r = if Real.isFinite rRaw andalso rRaw > 1.0e~6 then rRaw else baseRadius
       val elDeg = clamp (~89.9, 89.9) elevationDeg
       val azDeg = if Real.isFinite azimuthDeg then azimuthDeg else 35.0
       val azRad = azDeg * Math.pi / 180.0
@@ -129,9 +145,14 @@ struct
             val tanHalfY = Math.tan (0.5 * fov)
             val tanHalfMin = Real.min (tanHalfY, tanHalfY * asp)
             val sinHalfMin = tanHalfMin / Math.sqrt (1.0 + tanHalfMin * tanHalfMin)
-            val dist = r / Real.max (1.0e~4, sinHalfMin)
-            val near = Real.max (1.0e~4, dist - 2.0 * r)
-            val far = dist + 2.5 * r
+            val distRaw = r / Real.max (1.0e~4, sinHalfMin)
+            val dist = if Real.isFinite distRaw andalso distRaw > 0.0 then distRaw else 3.0 * r
+            val nearFloor = 1.0e~4 * Real.min (1.0, r)
+            val near = Real.max (nearFloor, dist - 2.0 * r)
+            val farRaw = dist + 2.5 * r
+            val far =
+              if Real.isFinite farRaw andalso farRaw > near then farRaw
+              else near + 4.5 * r
             val eye = Geom3d.add3 (center, Geom3d.scale3 (dist, dir))
           in
             {
@@ -179,7 +200,8 @@ struct
       val (center, baseRadius) = bboxCenterAndRadius bbox
       val asp = safePos 1.0 aspect
       val marg = if Real.isFinite margin andalso margin > 0.0 then margin else 1.15
-      val r = baseRadius * marg
+      val rRaw = baseRadius * marg
+      val r = if Real.isFinite rRaw andalso rRaw > 1.0e~6 then rRaw else baseRadius
       val scale = if asp >= 1.0 then r else r / asp
       val dist = 3.0 * r
       val proj = Geom3d.Isometric {
@@ -331,11 +353,14 @@ struct
                        else
                          Vector.tabulate (nT, fn t =>
                            let val mid = Vector.sub (mids, t)
-                           in Vector.sub (pal, Int.abs mid mod nPal) end)
+                           in Vector.sub (pal, Int.mod (mid, nPal)) end)
                      end)
             | ScalarColormap {field, stops, range, ...} =>
                 let
-                  val stops' = if List.null stops then #colormap (#base theme) else stops
+                  val stops' =
+                    if not (List.null stops) then stops
+                    else if not (List.null (#colormap (#base theme))) then #colormap (#base theme)
+                    else ColorPalette.viridis
                   fun mapVec (expectedLen, label, vec) =
                     if RealVector.length vec <> expectedLen then
                       MeshError.fail (MeshError.InvalidAttribute, "DRAW_SCALAR_LEN",
@@ -344,14 +369,19 @@ struct
                     else
                       let
                         val (lo, hi) = resolveScalarRange (range, vec)
-                        val invSpan = 1.0 / Real.max (1.0e~15, hi - lo)
+                        val span = hi - lo
+                        val useHalf = not (Real.isFinite span)
+                        val invSpan =
+                          if useHalf then 1.0 / Real.max (1.0e~15, 0.5 * hi - 0.5 * lo)
+                          else 1.0 / Real.max (1.0e~15, span)
                       in
                         Vector.tabulate (expectedLen, fn i =>
                           let
                             val v = RealVector.sub (vec, i)
                             val t =
-                              if Real.isFinite v then clamp01 ((v - lo) * invSpan)
-                              else 0.0
+                              if not (Real.isFinite v) then 0.0
+                              else if useHalf then clamp01 ((0.5 * v - 0.5 * lo) * invSpan)
+                              else clamp01 ((v - lo) * invSpan)
                           in
                             ColorPalette.ramp ColorPalette.InterpOklab stops' t
                           end)
@@ -469,10 +499,13 @@ struct
             opacity = 1.0
           }
 
+      val visited = Array.array (nNodes, false)
+
       fun visitNode (u : int, acc : Draw3d.node3d list) : Draw3d.node3d list =
-        if u < 0 orelse u >= nNodes then acc
+        if u < 0 orelse u >= nNodes orelse Array.sub (visited, u) then acc
         else
           let
+            val () = Array.update (visited, u, true)
             val node = Vector.sub (nodes, u)
             val mw =
               if u < nMorphs then Vector.sub (poseMorphs, u)
@@ -602,12 +635,13 @@ struct
           if nE = 0 then Draw3d.Empty3d
           else
             let
+              val safeW = safePos 0.8 widthPt
               val () = ArraySort.sortSliceInPlace cmpEdge (edges, 0, nE)
               fun segNode (u, v) =
                 Draw3d.Polyline3d {
                   points = Vector.fromList [Mesh.vertexPos (m, u), Mesh.vertexPos (m, v)],
                   color = color,
-                  widthPt = widthPt,
+                  widthPt = safeW,
                   dash = []
                 }
               fun scan (i, acc) =
@@ -662,7 +696,7 @@ struct
           else
             let
               val step = Int.max (1, stride)
-              val count = (nV + step - 1) div step
+              val count = 1 + (nV - 1) div step
               val arrows = Vector.tabulate (count, fn k =>
                 let
                   val vi = k * step
@@ -715,8 +749,9 @@ struct
 
   fun bvhOverlay {color : Color.t, maxDepth : int, widthPt : real} (bvh : MeshBvh.t) : Draw3d.node3d =
     let
+      val safeW = safePos 0.8 widthPt
       val boxes = MeshBvh.nodeBoxes {maxDepth = Int.max (0, maxDepth)} bvh
-      val segs = List.concat (List.map (fn (_, box) => boxWireframeSegments (box, color, widthPt)) boxes)
+      val segs = List.concat (List.map (fn (_, box) => boxWireframeSegments (box, color, safeW)) boxes)
     in
       case segs of
         [] => Draw3d.Empty3d
@@ -725,13 +760,14 @@ struct
 
   fun obbOverlay {color : Color.t, widthPt : real} (obb : MeshHull.obb) : Draw3d.node3d =
     let
+      val safeW = safePos 0.8 widthPt
       val cs = MeshHull.obbCorners obb
       fun p i = Vector.sub (cs, i)
       fun seg (i, j) =
         Draw3d.Polyline3d {
           points = Vector.fromList [p i, p j],
           color = color,
-          widthPt = widthPt,
+          widthPt = safeW,
           dash = []
         }
     in
@@ -929,7 +965,10 @@ struct
               let
                 val vec = case field of VertexScalar v => v | FaceScalar v => v
                 val (lo, hi) = resolveScalarRange (range, vec)
-                val stops' = if List.null stops then #colormap viz else stops
+                val stops' =
+                  if not (List.null stops) then stops
+                  else if not (List.null (#colormap viz)) then #colormap viz
+                  else ColorPalette.viridis
               in
                 SOME (lo, hi, stops', label)
               end

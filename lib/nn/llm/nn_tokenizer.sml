@@ -85,14 +85,25 @@ struct
       fun findSpace i =
         if i >= n then NnError.formatError (opName, "invalid BPE merge entry '" ^ s ^ "'")
         else if String.sub (s, i) = #" " then
-          (String.substring (s, 0, i), String.substring (s, i + 1, n - i - 1))
+          if i = 0 orelse i + 1 >= n then
+            NnError.formatError (opName, "empty token in BPE merge entry '" ^ s ^ "'")
+          else
+            (String.substring (s, 0, i), String.substring (s, i + 1, n - i - 1))
         else findSpace (i + 1)
     in
       findSpace 0
     end
 
+  fun compareScoreDesc (s1 : real, s2 : real) : order =
+    case (Real.isNan s1, Real.isNan s2) of
+      (true, true) => EQUAL
+    | (true, false) => GREATER
+    | (false, true) => LESS
+    | (false, false) => Real.compare (s2, s1)
+
   fun synthesizeScoreMerges (tokens : string vector, scores : real vector,
-                             isSpecialAt : int -> bool, tokToId : int StringTable.table)
+                             isSpecialAt : int -> bool, tokToId : int StringTable.table,
+                             maxOut : int)
       : (string * string) list =
     let
       val nToks = Vector.length tokens
@@ -106,35 +117,41 @@ struct
           end) (List.tabulate (nToks, fn i => i))
       val sorted =
         ListSort.sort (fn ((id1, _, s1), (id2, _, s2)) =>
-          case Real.compare (s2, s1) of
+          case compareScoreDesc (s1, s2) of
             EQUAL => Int.compare (id1, id2)
           | ord => ord) cands
       val acc = ref []
+      val count = ref 0
       val () =
         List.app (fn (_, s, _) =>
-          let
-            val len = String.size s
-            fun splits pos =
-              if pos >= len then ()
-              else
-                let val (_, cw) = Utf8.next (s, pos)
-                in
-                  if pos + cw < len then
-                    let
-                      val l = String.substring (s, 0, pos + cw)
-                      val r = String.substring (s, pos + cw, len - pos - cw)
-                    in
-                      if StringTable.member (tokToId, l)
-                         andalso StringTable.member (tokToId, r) then
-                        acc := ((l, r) :: !acc)
-                      else ();
-                      splits (pos + cw)
-                    end
-                  else ()
-                end
-          in
-            splits 0
-          end) sorted
+          if !count >= maxOut then ()
+          else
+            let
+              val len = String.size s
+              fun splits pos =
+                if pos >= len orelse !count >= maxOut then ()
+                else
+                  let
+                    val (_, cw0) = Utf8.next (s, pos)
+                    val cw = if cw0 <= 0 then 1 else cw0
+                  in
+                    if pos + cw < len then
+                      let
+                        val l = String.substring (s, 0, pos + cw)
+                        val r = String.substring (s, pos + cw, len - pos - cw)
+                      in
+                        if StringTable.member (tokToId, l)
+                           andalso StringTable.member (tokToId, r) then
+                          (acc := ((l, r) :: !acc);
+                           count := !count + 1)
+                        else ();
+                        splits (pos + cw)
+                      end
+                    else ()
+                  end
+            in
+              splits 0
+            end) sorted
     in
       List.rev (!acc)
     end
@@ -275,12 +292,29 @@ struct
         if kind = SpmBpe andalso List.null mergesExplicit then
           case scoresOpt of
             SOME ss =>
-              synthesizeScoreMerges (tokVec, Vector.fromList ss, fn i => Vector.sub (specialVec, i), tokToId)
+              let
+                val maxSynth = Int.max (1024, Int.max (#maxMerges lim, nToks * 4))
+              in
+                synthesizeScoreMerges (tokVec, Vector.fromList ss, fn i => Vector.sub (specialVec, i), tokToId, maxSynth)
+              end
           | NONE => []
         else mergesExplicit
       val nlpLim = toNlpLimits lim (if List.null mergesExplicit then List.length mergesList else 0)
 
       val unkStrOpt = Option.map (fn uid => Vector.sub (tokVec, uid)) unkId
+      val wpExtraUnkOpt =
+        if kind = WordPiece then
+          let val wpUnk = Option.getOpt (unkStrOpt, "[UNK]")
+          in if StringTable.member (tokToId, wpUnk) then NONE else SOME wpUnk end
+        else NONE
+      val tokVecFinal =
+        case wpExtraUnkOpt of
+          NONE => tokVec
+        | SOME wpUnk => Vector.tabulate (nToks + 1, fn i => if i < nToks then Vector.sub (tokVec, i) else wpUnk)
+      val unkIdFinal =
+        case wpExtraUnkOpt of
+          NONE => unkId
+        | SOME _ => SOME nToks
       val normOpt =
         case kind of
           ByteBpe => NONE
@@ -322,6 +356,22 @@ struct
               SOME (Tokenizer.DecSequence fullDecs)
             end
 
+      val tokLim =
+        if Option.isSome wpExtraUnkOpt then
+          {
+            maxInputBytes = #maxInputBytes nlpLim,
+            maxTokens = #maxTokens nlpLim + 1,
+            maxVocabSize = #maxVocabSize nlpLim + 1,
+            maxMerges = #maxMerges nlpLim,
+            maxAffixRules = #maxAffixRules nlpLim,
+            maxCompoundDepth = #maxCompoundDepth nlpLim,
+            maxSuggestions = #maxSuggestions nlpLim,
+            maxChartLen = #maxChartLen nlpLim,
+            maxBeamWidth = #maxBeamWidth nlpLim,
+            maxDecompressedBytes = #maxDecompressedBytes nlpLim
+          }
+        else nlpLim
+
       val model =
         (case kind of
            ByteBpe =>
@@ -352,10 +402,11 @@ struct
              let
                val wpUnk = Option.getOpt (unkStrOpt, "[UNK]")
                val wpVocab =
-                 if StringTable.member (tokToId, wpUnk) then uniqueVocabPairs
-                 else uniqueVocabPairs @ [(wpUnk, nToks)]
+                 case wpExtraUnkOpt of
+                   NONE => uniqueVocabPairs
+                 | SOME _ => uniqueVocabPairs @ [(wpUnk, nToks)]
              in
-               Tokenizer.ModelWordPiece (BpeTokenizer.newWordPiece nlpLim {
+               Tokenizer.ModelWordPiece (BpeTokenizer.newWordPiece tokLim {
                  vocab = wpVocab,
                  unkToken = wpUnk,
                  continuingSubwordPrefix = "##",
@@ -366,7 +417,7 @@ struct
              let
                val scVec =
                  case scoresOpt of
-                   SOME ss => Vector.fromList ss
+                   SOME ss => Vector.fromList (List.map (fn r => if Real.isNan r then ~1.0e30 else r) ss)
                  | NONE => Vector.tabulate (nToks, fn _ => 0.0)
              in
                Tokenizer.ModelUnigram {
@@ -378,7 +429,7 @@ struct
         handle ex => mapNlpError (opName, ex)
 
       val tok =
-        Tokenizer.fromParts nlpLim {
+        Tokenizer.fromParts tokLim {
           normalizer = normOpt,
           preTokenizer = preOpt,
           model = model,
@@ -393,12 +444,12 @@ struct
       {
         tok = tok,
         kind = kind,
-        vocabVec = SOME tokVec,
+        vocabVec = SOME tokVecFinal,
         specialSet = specialSet,
         bosId = bosId,
         eosId = eosId,
         padId = padId,
-        unkId = unkId,
+        unkId = unkIdFinal,
         addBos = addBos,
         addEos = addEos,
         chatTmpl = chatTmpl
@@ -617,12 +668,26 @@ struct
                 end
         end
 
-      val nlpLim = toNlpLimits lim 0
+      val nlpLim0 = toNlpLimits lim 0
+      val effBytes = Int.max (#maxInputBytes nlpLim0, String.size effectiveJson)
+      val nlpLim : NlpLimits.t = {
+        maxInputBytes = effBytes,
+        maxTokens = #maxTokens nlpLim0,
+        maxVocabSize = #maxVocabSize nlpLim0,
+        maxMerges = #maxMerges nlpLim0,
+        maxAffixRules = #maxAffixRules nlpLim0,
+        maxCompoundDepth = #maxCompoundDepth nlpLim0,
+        maxSuggestions = #maxSuggestions nlpLim0,
+        maxChartLen = #maxChartLen nlpLim0,
+        maxBeamWidth = #maxBeamWidth nlpLim0,
+        maxDecompressedBytes = Int.max (#maxDecompressedBytes nlpLim0, effBytes)
+      }
       val tok =
         Tokenizer.fromJsonString nlpLim effectiveJson
         handle ex => mapNlpError (opName, ex)
+      val vSize = Tokenizer.vocabSize tok
       val () =
-        if Tokenizer.vocabSize tok <= 0 then
+        if vSize <= 0 then
           NnError.formatError (opName, "empty tokenizer vocabulary")
         else ()
 
@@ -633,7 +698,10 @@ struct
         | SOME items =>
             List.app (fn av =>
               case (jsonIntField ("id", av), jsonBoolField ("special", av)) of
-                (SOME tid, SOME true) => IntTable.insert (specialSet, tid, ())
+                (SOME tid, SOME true) =>
+                  if tid >= 0 andalso Option.isSome (Tokenizer.idToToken (tok, tid)) then
+                    IntTable.insert (specialSet, tid, ())
+                  else ()
               | _ => ()) items
 
       fun findFirstId [] = NONE
@@ -647,7 +715,9 @@ struct
       val padId = findFirstId ["<pad>", "[PAD]", "<|finetune_right_pad_id|>"]
       val unkId =
         case jsonIntField ("unk_id", modelObj) of
-          SOME uid => SOME uid
+          SOME uid =>
+            if uid >= 0 andalso Option.isSome (Tokenizer.idToToken (tok, uid)) then SOME uid
+            else NONE
         | NONE =>
             (case jsonStrField ("unk_token", modelObj) of
                SOME u => findFirstId [u]

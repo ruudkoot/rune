@@ -65,8 +65,10 @@ struct
       val appHandler = HttpRouter.toHandler r3
 
       val othSawAuth = ref true
+      val othSawHost = ref ""
       val othHandler : HttpServer.handler = fn req =>
         (othSawAuth := (HttpTypes.hasHeader (#headers req, "authorization") orelse HttpTypes.hasHeader (#headers req, "cookie"));
+         othSawHost := Option.getOpt (HttpTypes.getHeader (#headers req, "host"), "");
          HttpTypes.textResponse (HttpTypes.statusOk, "arrived-at-other"))
 
       val sCfg0 = HttpServer.defaultConfig ()
@@ -120,15 +122,28 @@ struct
             val ok3 = #status r3 = 200 andalso #version r3 = HttpTypes.Http3
                       andalso String.isPrefix "user=99;ver=HTTP/3;" b3
 
-            (* 3. Cross-origin redirect must strip Authorization and Cookie! *)
+            (* 3. Cross-origin redirect must strip Authorization, Cookie, explicit Host, AND defaultHeaders credentials! *)
+            val c0d = HttpClient.defaultConfig ()
+            val cliCredDefault = HttpClient.new {
+              tls = SOME cTls, quicVersion = TlsQuic.quicVersion1, resolver = res,
+              protocolPolicy = HttpClient.Http1Only, enableAltSvc = false, cookieJar = NONE,
+              proxy = HttpClient.NoProxy, followRedirects = true, maxRedirects = 5,
+              autoDecompress = true,
+              defaultHeaders = HttpTypes.headersFromList [("User-Agent", "rune-http/1.0"), ("Authorization", "Bearer default-secret")],
+              connectTimeout = Time.fromSeconds (IntInf.fromInt 10),
+              requestTimeout = Time.fromSeconds (IntInf.fromInt 10),
+              limits = #limits c0d, clock = fn () => tNow
+            }
             val redirReq = HttpTypes.makeRequest {
               method = HttpTypes.Get, url = "https://app.rune.test:8443/redir-cross",
-              headers = HttpTypes.headersFromList [("Authorization", "Bearer top-secret"), ("Cookie", "sid=1")],
+              headers = HttpTypes.headersFromList [("Host", "app.rune.test:8443"), ("Authorization", "Bearer top-secret"), ("Cookie", "sid=1")],
               body = HttpTypes.Empty
             }
-            val rRedir = HttpClient.send (cli1, redirReq)
+            val rRedir = HttpClient.send (cliCredDefault, redirReq)
             val bRedir = HttpTypes.readBodyText {maxBytes = 4096} (#body rRedir)
-            val okRedir = #status rRedir = 200 andalso bRedir = "arrived-at-other" andalso not (!othSawAuth)
+            val okRedir = #status rRedir = 200 andalso bRedir = "arrived-at-other"
+                          andalso not (!othSawAuth)
+                          andalso !othSawHost = "other.rune.test:8081"
           in (ok1, ok2, ok3, okRedir) end)
 
       val () = NetDriver.using (SimNet.driver (w, appHost), fn () => HttpServer.shutdown appSrv)
@@ -151,12 +166,16 @@ struct
       val () = BinIO.closeOut out
 
       val r =
-        HttpRouter.use (HttpRouter.basicAuth {realm = "test", verify = fn {user, password} => user = "u" andalso password = "p"})
-          (HttpRouter.get ("/files/*path", HttpRouter.staticDir {root = dir, indexFile = NONE}) HttpRouter.empty)
+        HttpRouter.use (HttpRouter.basicAuth {realm = "test\"quote\r\nEvil: 1", verify = fn {user, password} => user = "u" andalso password = "p"})
+          (HttpRouter.head ("/items", fn _ => HttpTypes.makeResponse {status = 200, headers = HttpTypes.headersFromList [("X-Head", "explicit")], body = HttpTypes.Empty})
+            (HttpRouter.get ("/items", fn _ => HttpTypes.textResponse (200, "get-items"))
+              (HttpRouter.get ("/files/*path", HttpRouter.staticDir {root = dir, indexFile = NONE}) HttpRouter.empty)))
       val h = HttpRouter.toHandler r
 
       val reqNoAuth = HttpTypes.makeRequest {method = HttpTypes.Get, url = "http://x/files/hello.txt", headers = HttpTypes.emptyHeaders, body = HttpTypes.Empty}
       val authHdr = HttpTypes.headersFromList [("Authorization", HttpBody.basicAuthHeader {user = "u", password = "p"})]
+      val reqHeadItems = HttpTypes.makeRequest {method = HttpTypes.Head, url = "http://x/items", headers = authHdr, body = HttpTypes.Empty}
+      val respHeadItems = h reqHeadItems
       val reqTrav = HttpTypes.makeRequest {method = HttpTypes.Get, url = "http://x/files/../etc/passwd", headers = authHdr, body = HttpTypes.Empty}
       val reqOk = HttpTypes.makeRequest {method = HttpTypes.Get, url = "http://x/files/hello.txt", headers = authHdr, body = HttpTypes.Empty}
       val respOk = h reqOk
@@ -170,13 +189,17 @@ struct
         headers = HttpTypes.addHeader (authHdr, "Range", "bytes=5-9"), body = HttpTypes.Empty
       }
       val resp206 = h req206
-      val rNoAuthSt = #status (h reqNoAuth)
+      val respNoAuth = h reqNoAuth
+      val rNoAuthSt = #status respNoAuth
+      val realmEscaped = HttpTypes.getHeader (#headers respNoAuth, "www-authenticate") = SOME "Basic realm=\"test\\\"quoteEvil: 1\""
       val rTravSt = #status (h reqTrav)
       val r304St = #status (h req304)
       val b206 = HttpTypes.readBodyText {maxBytes = 100} (#body resp206)
       val () = (OS.FileSys.remove fPath handle _ => (); OS.FileSys.rmDir dir handle _ => ())
     in
-      check ("Basic auth blocks unauthenticated requests (401)", rNoAuthSt = 401);
+      check ("Basic auth blocks unauthenticated requests (401) & escapes realm quotes/CRLF + explicit HEAD route priority",
+             rNoAuthSt = 401 andalso realmEscaped
+             andalso HttpTypes.getHeader (#headers respHeadItems, "x-head") = SOME "explicit");
       check ("Static file server strictly blocks path traversal (403)", rTravSt = 403);
       check ("Static file server serves 200, 304 Not Modified on ETag, and 206 Partial Content on Range",
              #status respOk = 200

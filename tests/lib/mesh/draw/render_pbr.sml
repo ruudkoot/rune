@@ -694,6 +694,180 @@ struct
         } {scene = sc, images = Vector.fromList []})
     end
 
+  fun allPixelsFinite (img : Image.t) : bool =
+    let
+      val w = Image.width img
+      val h = Image.height img
+      fun loopY y =
+        if y >= h then true
+        else
+          let
+            fun loopX x =
+              if x >= w then true
+              else
+                let val (r, g, b, a) = Image.getChannelsF64 (img, x, y)
+                in
+                  Real.isFinite r andalso Real.isFinite g
+                  andalso Real.isFinite b andalso Real.isFinite a
+                  andalso loopX (x + 1)
+                end
+          in
+            loopX 0 andalso loopY (y + 1)
+          end
+    in
+      loopY 0
+    end
+
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val quad = makeFrontQuad (1.0, 0.0)
+      val bvh = MeshBvh.build MeshBvh.defaultMode quad
+      val cam = frontOrthoCam 1.0
+
+      (* 1. OOM / Int overflow caps reject oversized width*height cleanly *)
+      val hugeRc : MeshRender.raster_config = {
+        width = 100000, height = 100000, supersample = 4, camera = cam,
+        background = SOME Color.black, skyColor = Color.white, groundColor = Color.black,
+        envIntensity = 1.0, mode = MeshRender.RenderPbr, tonemap = MeshRender.TonemapAces,
+        exposure = 1.0, hdrOutput = false, backfaceCull = true
+      }
+      val hugeRt : MeshRender.raytrace_config = {
+        width = 100000, height = 100000, samplesPerPixel = 1, maxBounces = 1,
+        aoSamples = 0, aoRadius = 0.5, softShadowRadius = 0.0, camera = cam,
+        background = Color.black, skyColor = Color.white, groundColor = Color.black,
+        envIntensity = 1.0, tonemap = MeshRender.TonemapAces, exposure = 1.0,
+        hdrOutput = false, seed = 0w1
+      }
+
+      (* 2. Degenerate cameras (near <= 0, fov = 0, NaN eye) raise MeshError.InvalidAttribute *)
+      val badCamNear : G3.camera = {
+        eye = G3.pt3 (0.0, 0.0, 3.0), target = G3.origin3, up = G3.unitY,
+        projection = G3.Perspective {fovYRad = 0.8, aspect = 1.0, near = ~0.1, far = 10.0}
+      }
+      val badCamFov : G3.camera = {
+        eye = G3.pt3 (0.0, 0.0, 3.0), target = G3.origin3, up = G3.unitY,
+        projection = G3.Perspective {fovYRad = 0.0, aspect = 1.0, near = 0.1, far = 10.0}
+      }
+      val badCamNan : G3.camera = {
+        eye = G3.pt3 (nan, 0.0, 3.0), target = G3.origin3, up = G3.unitY,
+        projection = G3.Perspective {fovYRad = 0.8, aspect = 1.0, near = 0.1, far = 10.0}
+      }
+      fun rcWithCam c : MeshRender.raster_config = {
+        width = 8, height = 8, supersample = 1, camera = c,
+        background = SOME Color.black, skyColor = Color.white, groundColor = Color.black,
+        envIntensity = 1.0, mode = MeshRender.RenderPbr, tonemap = MeshRender.TonemapAces,
+        exposure = 1.0, hdrOutput = false, backfaceCull = false
+      }
+      fun rtWithCam c : MeshRender.raytrace_config = {
+        width = 6, height = 6, samplesPerPixel = 1, maxBounces = 1,
+        aoSamples = 0, aoRadius = 0.5, softShadowRadius = 0.0, camera = c,
+        background = Color.black, skyColor = Color.white, groundColor = Color.black,
+        envIntensity = 1.0, tonemap = MeshRender.TonemapAces, exposure = 1.0,
+        hdrOutput = false, seed = 0w1
+      }
+
+      (* 3. Extreme PBR params, huge UVs (1e20), NaN HDR texture, negative/Inf lights *)
+      val hugeUvRaw = Mesh.toRaw quad
+      val hugeUvQuad = Mesh.fromRaw {
+        name = #name hugeUvRaw, positions = #positions hugeUvRaw, indices = #indices hugeUvRaw,
+        normals = #normals hugeUvRaw, tangents = #tangents hugeUvRaw,
+        texcoords0 = SOME (RealVector.fromList [~1.0e20, 1.0e20, 1.0e20, 1.0e20, 1.0e20, ~1.0e20, ~1.0e20, ~1.0e20]),
+        texcoords1 = NONE, colors = NONE, joints = NONE, weights = NONE, materialIds = NONE,
+        morphTargets = Vector.fromList [], customVertexAttrs = [], customFaceAttrs = []
+      }
+      val nanHdrTex = Image.tabulate {
+        width = 4, height = 4, layout = Image.Float32x4,
+        colorSpace = Image.LinearSRgb, alpha = Image.Unassociated
+      } (fn (x, _) => if x = 0 then (nan, posInf, ~1.0, 1.0) else (0.5, 0.5, 0.5, 1.0))
+      val extremeMat : MeshScene.pbr_material = {
+        name = NONE,
+        baseColorFactor = (1.0, 1.0, 1.0, 1.0),
+        baseColorTexture = SOME {textureIndex = 0, texCoord = 0, scale = 1.0, transform = NONE},
+        metallicFactor = 1.0,
+        roughnessFactor = 0.0,
+        metallicRoughnessTexture = NONE,
+        normalTexture = SOME {textureIndex = 0, texCoord = 0, scale = nan, transform = NONE},
+        occlusionTexture = NONE,
+        emissiveFactor = (1.0, 0.0, 0.0),
+        emissiveStrength = posInf,
+        emissiveTexture = NONE,
+        alphaMode = MeshScene.AlphaOpaque,
+        doubleSided = true,
+        unlit = false,
+        ior = posInf,
+        specularFactor = 1.0,
+        specularColorFactor = (nan, 2.0, ~1.0),
+        transmissionFactor = 0.0,
+        clearcoatFactor = 1.0,
+        clearcoatRoughnessFactor = 0.0,
+        sheenColorFactor = (5.0, nan, ~1.0),
+        sheenRoughnessFactor = 0.0
+      }
+      val nastyScene : MeshScene.scene = {
+        name = NONE,
+        meshes = Vector.fromList [hugeUvQuad],
+        materials = Vector.fromList [extremeMat],
+        images = Vector.fromList [],
+        textures = Vector.fromList [{name = NONE, imageIndex = 0, samplerIndex = SOME 0}],
+        samplers = Vector.fromList [{
+          magFilter = SOME MeshScene.FilterLinear,
+          minFilter = SOME MeshScene.FilterLinearMipmapLinear,
+          wrapS = MeshScene.WrapMirroredRepeat,
+          wrapT = MeshScene.WrapRepeat
+        }],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [
+          MeshScene.LightDirectional {name = NONE, color = (~1.0, nan, posInf), intensity = ~5.0},
+          MeshScene.LightPoint {name = NONE, color = (1.0, 1.0, 1.0), intensity = posInf, range = SOME nan}
+        ],
+        nodes = Vector.fromList [
+          {name = SOME "q", transform = MeshScene.identityTransform, children = Vector.fromList [],
+           meshIndex = SOME 0, skinIndex = NONE, cameraIndex = NONE, lightIndex = NONE,
+           morphWeights = NONE, instanceTransforms = NONE},
+          {name = SOME "l0", transform = MeshScene.identityTransform, children = Vector.fromList [],
+           meshIndex = NONE, skinIndex = NONE, cameraIndex = NONE, lightIndex = SOME 0,
+           morphWeights = NONE, instanceTransforms = NONE},
+          {name = SOME "l1", transform = MeshScene.identityTransform, children = Vector.fromList [],
+           meshIndex = NONE, skinIndex = NONE, cameraIndex = NONE, lightIndex = SOME 1,
+           morphWeights = NONE, instanceTransforms = NONE}
+        ],
+        roots = Vector.fromList [0, 1, 2],
+        skins = Vector.fromList [],
+        animations = Vector.fromList []
+      }
+      val pose = MeshScene.restPose nastyScene
+      val imgs = Vector.fromList [SOME nanHdrTex]
+      val rastPbr = MeshRender.rasterizeScene (rcWithCam cam) {scene = nastyScene, pose = pose, images = imgs}
+      val rastUv = MeshRender.rasterizeMesh {
+        width = 8, height = 8, supersample = 1, camera = cam,
+        background = SOME Color.black, skyColor = Color.white, groundColor = Color.black,
+        envIntensity = 1.0, mode = MeshRender.RenderUvChecker, tonemap = MeshRender.TonemapReinhard,
+        exposure = 1.0, hdrOutput = false, backfaceCull = false
+      } {mesh = hugeUvQuad, material = extremeMat, images = imgs}
+      val rtImg = MeshRender.rayTraceScene {
+        width = 6, height = 6, samplesPerPixel = 1, maxBounces = 200,
+        aoSamples = 1, aoRadius = 0.5, softShadowRadius = 0.0, camera = cam,
+        background = Color.black, skyColor = Color.white, groundColor = Color.black,
+        envIntensity = 1.0, tonemap = MeshRender.TonemapAgx, exposure = 1.0,
+        hdrOutput = true, seed = 0w1
+      } {scene = nastyScene, pose = pose, images = imgs}
+    in
+      Expect.raises ("rasterizeMesh rejects OOM/overflow width*height", isInvalidAttr, fn () =>
+        MeshRender.rasterizeMesh hugeRc {mesh = quad, material = MeshScene.defaultMaterial, images = Vector.fromList []});
+      Expect.raises ("rayTraceMesh rejects OOM/overflow width*height", isInvalidAttr, fn () =>
+        MeshRender.rayTraceMesh hugeRt {bvh = bvh, material = MeshScene.defaultMaterial, images = Vector.fromList []});
+      Expect.raises ("rasterizeMesh rejects near <= 0 with MeshError.InvalidAttribute", isInvalidAttr, fn () =>
+        MeshRender.rasterizeMesh (rcWithCam badCamNear) {mesh = quad, material = MeshScene.defaultMaterial, images = Vector.fromList []});
+      Expect.raises ("rasterizeMesh rejects fov = 0 with MeshError.InvalidAttribute", isInvalidAttr, fn () =>
+        MeshRender.rasterizeMesh (rcWithCam badCamFov) {mesh = quad, material = MeshScene.defaultMaterial, images = Vector.fromList []});
+      Expect.raises ("rayTraceMesh rejects NaN camera eye with MeshError.InvalidAttribute", isInvalidAttr, fn () =>
+        MeshRender.rayTraceMesh (rtWithCam badCamNan) {bvh = bvh, material = MeshScene.defaultMaterial, images = Vector.fromList []});
+      check ("extreme PBR params, huge UVs, NaN HDR texels, bad lights, and high maxBounces yield all-finite pixels",
+        allPixelsFinite rastPbr andalso allPixelsFinite rastUv andalso allPixelsFinite rtImg)
+    end
+
   val tests =
     Test.describe "mesh/draw/render_pbr"
       [Test.it "config-defaults-and-validation" testConfigDefaultsAndValidation,
@@ -702,7 +876,8 @@ struct
        Test.it "white-furnace-energy-conservation" testWhiteFurnaceEnergyConservation,
        Test.it "procedural-textures-transform-normal-and-alpha" testProceduralTexturesTransformNormalMapAndAlpha,
        Test.it "scene-lights-and-deterministic-seed" testSceneLightsAndDeterministicSeed,
-       Test.it "turntable-and-animation" testTurntableAndAnimation]
+       Test.it "turntable-and-animation" testTurntableAndAnimation,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure MeshRenderPbrTestsMain =

@@ -572,10 +572,189 @@ struct
         ()
       end
 
+  fun testHardeningRegressions () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val negInf = ~1.0 / 0.0
+      val img2 = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (12, fn i => Word8.fromInt (i * 20))
+      }
+
+      (* 1. Nearly-coincident gradient stops and sharp steps produce valid strictly-increasing /Bounds *)
+      val tightStopsScene : Draw.scene = {
+        widthPt = 100.0, heightPt = 80.0, background = SOME Color.white,
+        root = Draw.Group [
+          Draw.Fill {
+            contours = P.rect {minX = 5.0, minY = 5.0, maxX = 45.0, maxY = 45.0},
+            rule = Draw.NonZero,
+            paint = Draw.LinearGradient {
+              p0 = G.pt (5.0, 5.0), p1 = G.pt (45.0, 45.0),
+              space = ColorPalette.InterpSrgb,
+              stops = [
+                {offset = 0.0, color = Color.fromRgb8 (255, 0, 0)},
+                {offset = 1.0e~7, color = Color.fromRgb8 (200, 50, 0)},
+                {offset = 0.5, color = Color.fromRgb8 (0, 255, 0)},
+                {offset = 0.5 + 1.0e~7, color = Color.fromRgb8 (0, 128, 255)},
+                {offset = 0.9999999, color = Color.fromRgb8 (0, 0, 200)},
+                {offset = 1.0, color = Color.fromRgb8 (0, 0, 255)}
+              ]
+            }
+          },
+          Draw.Fill {
+            contours = P.rect {minX = 50.0, minY = 5.0, maxX = 95.0, maxY = 45.0},
+            rule = Draw.NonZero,
+            paint = Draw.LinearGradient {
+              p0 = G.pt (50.0, 5.0), p1 = G.pt (95.0, 45.0),
+              space = ColorPalette.InterpSrgb,
+              stops = [
+                {offset = 0.0, color = Color.fromRgb8 (255, 0, 0)},
+                {offset = 0.5, color = Color.fromRgb8 (255, 0, 0)},
+                {offset = 0.5, color = Color.fromRgb8 (0, 0, 255)},
+                {offset = 1.0, color = Color.fromRgb8 (0, 0, 255)}
+              ]
+            }
+          }
+        ]
+      }
+      val tightBytes = PdfDraw.fromDrawBytes (book, PdfDraw.defaultOptions) tightStopsScene
+      val tightDoc = Pdf.parse tightBytes
+      val tightDiags = PdfValidate.validate PdfValidate.ProfilePdf2_0 tightDoc
+
+      (* 2. Extreme/overflowing coordinates in gradients, strokes, rasters, glyphs, and deep nesting *)
+      val sampleGlyphs = FontShape.shapeRun (book, FontBook.defaultQuery, FontShape.defaultOptions 12.0, "A")
+      val badGlyphs =
+        case sampleGlyphs of
+          [] => []
+        | g :: _ =>
+            [
+              {font = #font g, glyphId = ~1, codepoint = #codepoint g, cluster = 0,
+               sizePt = 12.0, xAdvancePt = 6.0, yAdvancePt = 0.0, xOffsetPt = 0.0, yOffsetPt = 0.0},
+              {font = #font g, glyphId = 999999, codepoint = #codepoint g, cluster = 0,
+               sizePt = 12.0, xAdvancePt = 6.0, yAdvancePt = 0.0, xOffsetPt = 0.0, yOffsetPt = 0.0},
+              {font = #font g, glyphId = #glyphId g, codepoint = #codepoint g, cluster = 0,
+               sizePt = ~12.0, xAdvancePt = 6.0, yAdvancePt = 0.0, xOffsetPt = 0.0, yOffsetPt = 0.0},
+              {font = #font g, glyphId = #glyphId g, codepoint = #codepoint g, cluster = 0,
+               sizePt = nan, xAdvancePt = posInf, yAdvancePt = negInf, xOffsetPt = nan, yOffsetPt = 0.0}
+            ]
+      fun wrapDeep (0, n) = n
+        | wrapDeep (k, n) = wrapDeep (k - 1, Draw.Transform (G.translate (0.1, 0.1), n))
+      val extremeScene : Draw.scene = {
+        widthPt = 100.0, heightPt = 100.0, background = SOME Color.white,
+        root = Draw.Group [
+          Draw.Fill {
+            contours = P.rect {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0},
+            rule = Draw.NonZero,
+            paint = Draw.LinearGradient {
+              p0 = G.pt (~1.0e308, 0.0), p1 = G.pt (1.0e308, 0.0),
+              space = ColorPalette.InterpSrgb,
+              stops = [{offset = 0.0, color = Color.black}, {offset = 1.0, color = Color.white}]
+            }
+          },
+          Draw.Fill {
+            contours = P.rect {minX = 20.0, minY = 0.0, maxX = 40.0, maxY = 20.0},
+            rule = Draw.NonZero,
+            paint = Draw.RadialGradient {
+              center = G.pt (1.0e308, 0.0), focal = G.pt (~1.0e308, 0.0), radius = 10.0,
+              space = ColorPalette.InterpSrgb,
+              stops = [{offset = 0.0, color = Color.black}, {offset = 1.0, color = Color.white}]
+            }
+          },
+          Draw.Stroke {
+            contours = P.rect {minX = 5.0, minY = 25.0, maxX = 35.0, maxY = 45.0},
+            style = {widthPt = 2.0, cap = P.CapButt, join = P.JoinMiter nan,
+                     dash = [1.0e308, 1.0e308], dashOffset = nan},
+            paint = Draw.Solid Color.black
+          },
+          Draw.Raster {
+            image = img2,
+            dest = {minX = ~1.0e308, minY = 0.0, maxX = 1.0e308, maxY = 20.0},
+            bilinear = false
+          },
+          Draw.GlyphRun {origin = G.pt (10.0, 60.0), glyphs = badGlyphs, paint = Draw.Solid Color.black},
+          wrapDeep (300, Draw.Fill {
+            contours = P.rect {minX = 1.0, minY = 1.0, maxX = 5.0, maxY = 5.0},
+            rule = Draw.NonZero, paint = Draw.Solid Color.black
+          })
+        ]
+      }
+      val extBytes = PdfDraw.fromDrawBytes (book, PdfDraw.defaultOptions) extremeScene
+      val extDoc = Pdf.parse extBytes
+      val extDiags = PdfValidate.validate PdfValidate.ProfilePdf2_0 extDoc
+      val extOutBytes = PdfDraw.fromDrawBytes (book, {
+        version = Pdf.Pdf2_0, title = NONE, author = NONE, embedOutlineFallback = true
+      }) extremeScene
+      val extOutDiags = PdfValidate.validate PdfValidate.ProfilePdf2_0 (Pdf.parse extOutBytes)
+
+      (* 3. ImagePattern inside Opacity Form XObject uses Form-local CTM (no double rootFlip) *)
+      val patOpacityScene : Draw.scene = {
+        widthPt = 100.0, heightPt = 80.0, background = SOME Color.white,
+        root = Draw.Opacity (0.5, Draw.Fill {
+          contours = P.rect {minX = 10.0, minY = 10.0, maxX = 60.0, maxY = 60.0},
+          rule = Draw.NonZero,
+          paint = Draw.ImagePattern {image = img2, transform = G.scale (2.0, 3.0), bilinear = false}
+        })
+      }
+      val patDoc = PdfDraw.fromDraw (book, PdfDraw.defaultOptions) patOpacityScene
+      val patSt = Pdf.store patDoc
+      val patMatrixOk =
+        case PdfCos.resolve (patSt, PdfCos.Ref (Pdf.catalogRef patDoc)) of
+          PdfCos.Dict catD =>
+            (case PdfCos.dictGet (catD, "Pages") of
+               SOME pagesObj =>
+                 (case PdfCos.resolve (patSt, pagesObj) of
+                    PdfCos.Dict pagesD =>
+                      (case PdfCos.dictGet (pagesD, "Kids") of
+                         SOME (PdfCos.Array kids) =>
+                           if Vector.length kids = 0 then false
+                           else
+                             (case PdfCos.resolve (patSt, Vector.sub (kids, 0)) of
+                                PdfCos.Dict pgD =>
+                                  (case PdfCos.dictGet (pgD, "Resources") of
+                                     SOME resObj =>
+                                       (case PdfCos.resolve (patSt, resObj) of
+                                          PdfCos.Dict resD =>
+                                            (case PdfCos.dictGet (resD, "Pattern") of
+                                               SOME (PdfCos.Dict [(_, patRefObj)]) =>
+                                                 (case PdfCos.resolve (patSt, patRefObj) of
+                                                    PdfCos.Stream {dict = pDict, ...} =>
+                                                      (case PdfCos.dictGet (pDict, "Matrix") of
+                                                         SOME (PdfCos.Array arr) =>
+                                                           if Vector.length arr = 6 then
+                                                             (case (Vector.sub (arr, 0), Vector.sub (arr, 3), Vector.sub (arr, 5)) of
+                                                                (PdfCos.Real a, PdfCos.Real d, PdfCos.Real f) =>
+                                                                  Real.abs (a - 2.0) < 1.0e~6
+                                                                  andalso Real.abs (d - 3.0) < 1.0e~6
+                                                                  andalso Real.abs f < 1.0e~6
+                                                              | _ => false)
+                                                           else false
+                                                       | _ => false)
+                                                  | _ => false)
+                                             | _ => false)
+                                        | _ => false)
+                                   | NONE => false)
+                              | _ => false)
+                       | _ => false)
+                  | _ => false)
+             | NONE => false)
+        | _ => false
+    in
+      check ("tight & sharp gradient stops serialize to valid PDF 2.0",
+             List.null tightDiags);
+      check ("extreme coords, bad glyphs, overflowing raster, and depth>256 produce valid PDF 2.0",
+             List.null extDiags andalso List.null extOutDiags);
+      check ("ImagePattern inside Opacity Form XObject preserves form-local Matrix (no double rootFlip)",
+             patMatrixOk andalso PdfValidate.isValid PdfValidate.ProfilePdf2_0 patDoc)
+    end
+
   val tests =
     Test.describe "pdf/pdf_draw"
       [Test.it "validation-metadata-and-determinism" testValidationMetadataAndDeterminism,
        Test.it "invalid-dimensions-and-degenerates" testInvalidDimensionsAndDegenerates,
+       Test.it "hardening-regressions" testHardeningRegressions,
        Test.it "live-mupdf-ghostscript-and-poppler" testLiveMupdfGhostscriptAndPoppler]
 end
 

@@ -7,7 +7,70 @@ structure XsltEval =
 struct
   open XsltAst
 
-  (* ---- Atomic Helpers ---- *)
+  (* ---- Atomic & Indexing Helpers ---- *)
+
+  fun isNaNAtomic (a : XdmAtomic.atomic) : bool =
+    case #value a of
+      XdmAtomic.ADouble r => Real.isNan r
+    | XdmAtomic.AFloat f => Real32.isNan f
+    | _ => false
+
+  fun hasForbiddenXmlChar (s : string) : bool =
+    let
+      val n = size s
+      fun loop i =
+        if i >= n then false
+        else
+          let val c = ord (String.sub (s, i))
+          in
+            if c < 0x20 andalso c <> 0x09 andalso c <> 0x0A andalso c <> 0x0D then true
+            else loop (i + 1)
+          end
+    in
+      loop 0
+    end
+
+  fun compareKeyAtom (cmp : string * string -> order, a : XdmAtomic.atomic, b : XdmAtomic.atomic) : order =
+    case (#value a, #value b) of
+      (XdmAtomic.AUntyped s1, XdmAtomic.AUntyped s2) => cmp (s1, s2)
+    | (XdmAtomic.AUntyped s1, XdmAtomic.AString s2) => cmp (s1, s2)
+    | (XdmAtomic.AUntyped s1, XdmAtomic.AAnyURI s2) => cmp (s1, s2)
+    | (XdmAtomic.AString s1, XdmAtomic.AUntyped s2) => cmp (s1, s2)
+    | (XdmAtomic.AString s1, XdmAtomic.AString s2) => cmp (s1, s2)
+    | (XdmAtomic.AString s1, XdmAtomic.AAnyURI s2) => cmp (s1, s2)
+    | (XdmAtomic.AAnyURI s1, XdmAtomic.AUntyped s2) => cmp (s1, s2)
+    | (XdmAtomic.AAnyURI s1, XdmAtomic.AString s2) => cmp (s1, s2)
+    | (XdmAtomic.AAnyURI s1, XdmAtomic.AAnyURI s2) => cmp (s1, s2)
+    | (XdmAtomic.ADateTime x, XdmAtomic.ADateTime y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.ADate x, XdmAtomic.ADate y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.ATime x, XdmAtomic.ATime y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.AGYearMonth x, XdmAtomic.AGYearMonth y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.AGYear x, XdmAtomic.AGYear y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.AGMonthDay x, XdmAtomic.AGMonthDay y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.AGDay x, XdmAtomic.AGDay y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | (XdmAtomic.AGMonth x, XdmAtomic.AGMonth y) => Option.getOpt (XdmAtomic.compareDates (x, y, SOME 0), EQUAL)
+    | _ => XdmAtomic.compareSameKey (a, b)
+
+  structure NodeMap = OrdMapFn (struct
+    type ord_key = Xdm.node
+    val compare = Xdm.compareOrder
+  end)
+
+  structure AtomicTupleMap = OrdMapFn (struct
+    type ord_key = (string * string -> order) * XdmAtomic.atomic list
+    fun compare ((cmp, xs), (_, ys)) =
+      let
+        fun go ([], []) = EQUAL
+          | go ([], _ :: _) = LESS
+          | go (_ :: _, []) = GREATER
+          | go (a :: xrest, b :: yrest) =
+              (case compareKeyAtom (cmp, a, b) of
+                 EQUAL => go (xrest, yrest)
+               | ord => ord)
+      in
+        go (xs, ys)
+      end
+  end)
 
   fun mkStringAtomic (s : string) : XdmAtomic.atomic =
     XdmAtomic.mkAtomic (XdmAtomic.String, XdmAtomic.AString s)
@@ -518,24 +581,24 @@ struct
                            allowAttrsAndNs : bool)
                           : Xdm.node list * (string option * string) list * Xdm.node list =
     let
-      fun putAttr (a : Xdm.node, acc : Xdm.node list) : Xdm.node list =
+      fun putAttrRev (a : Xdm.node, accRev : Xdm.node list) : Xdm.node list =
         let val q = valOf (Xdm.nodeName a)
         in
-          List.filter (fn b => not (XmlName.equalExpanded (valOf (Xdm.nodeName b), q))) acc @ [a]
+          a :: List.filter (fn b => not (XmlName.equalExpanded (valOf (Xdm.nodeName b), q))) accRev
         end
 
-      fun putNsBinding (pOpt : string option, u : string, acc : (string option * string) list) =
-        case List.find (fn (p', _) => p' = pOpt) acc of
+      fun putNsBindingRev (pOpt : string option, u : string, accRev : (string option * string) list) =
+        case List.find (fn (p', _) => p' = pOpt) accRev of
           SOME (_, u') =>
             if u' <> u then
               fail ("XTDE0430", "Conflicting namespace bindings for prefix", NONE)
-            else acc
-        | NONE => acc @ [(pOpt, u)]
+            else accRev
+        | NONE => (pOpt, u) :: accRev
 
       (* Flatten sequence items into attributes, namespaces, and child nodes *)
-      fun step ([], attrs, nss, kids, seenChild, prevWasAtomic) =
-            (attrs, nss, List.rev kids)
-        | step (it :: rest, attrs, nss, kids, seenChild, prevWasAtomic) =
+      fun step ([], attrsRev, nssRev, kidsRev, seenChild, prevWasAtomic) =
+            (List.rev attrsRev, List.rev nssRev, List.rev kidsRev)
+        | step (it :: rest, attrsRev, nssRev, kidsRev, seenChild, prevWasAtomic) =
             case it of
               Xdm.Node n =>
                 (case Xdm.nodeKind n of
@@ -545,7 +608,7 @@ struct
                      else if seenChild then
                        fail ("XTDE0410", "Attribute node cannot be added after child content", NONE)
                      else
-                       step (rest, putAttr (n, attrs), nss, kids, false, false)
+                       step (rest, putAttrRev (n, attrsRev), nssRev, kidsRev, false, false)
                  | Xdm.NamespaceNode =>
                      if not allowAttrsAndNs then
                        fail ("XTDE0420", "Cannot add namespace node to a document node", NONE)
@@ -554,33 +617,109 @@ struct
                      else
                        let val pOpt = Xdm.nsPrefix n
                            val u = Option.getOpt (Xdm.nsUri n, "")
-                       in step (rest, attrs, putNsBinding (pOpt, u, nss), kids, false, false) end
+                       in step (rest, attrsRev, putNsBindingRev (pOpt, u, nssRev), kidsRev, false, false) end
                  | Xdm.DocumentNode =>
                      let val dKids = List.map Xdm.Node (Xdm.children n)
-                     in step (dKids @ rest, attrs, nss, kids, seenChild, prevWasAtomic) end
+                     in step (dKids @ rest, attrsRev, nssRev, kidsRev, seenChild, prevWasAtomic) end
                  | Xdm.TextNode =>
                      let val s = Xdm.stringValue n
                      in
-                       if s = "" then step (rest, attrs, nss, kids, seenChild, false)
-                       else step (rest, attrs, nss, n :: kids, true, false)
+                       if s = "" then step (rest, attrsRev, nssRev, kidsRev, seenChild, false)
+                       else step (rest, attrsRev, nssRev, n :: kidsRev, true, false)
                      end
                  | _ =>
-                     step (rest, attrs, nss, n :: kids, true, false))
+                     step (rest, attrsRev, nssRev, n :: kidsRev, true, false))
             | Xdm.Atomic a =>
                 let
                   val s = XdmAtomic.canonicalString a
                   val txt = if prevWasAtomic then " " ^ s else s
                 in
-                  if txt = "" then step (rest, attrs, nss, kids, true, true)
-                  else step (rest, attrs, nss, Xdm.makeText txt :: kids, true, true)
+                  if txt = "" then step (rest, attrsRev, nssRev, kidsRev, true, true)
+                  else step (rest, attrsRev, nssRev, Xdm.makeText txt :: kidsRev, true, true)
                 end
             | Xdm.Array arr =>
                 let val flat = List.concat (List.map Xdm.toList (Xdm.arrayToList arr))
-                in step (flat @ rest, attrs, nss, kids, seenChild, prevWasAtomic) end
+                in step (flat @ rest, attrsRev, nssRev, kidsRev, seenChild, prevWasAtomic) end
             | _ =>
                 fail ("XTDE0450", "Cannot add map or function item to element or document content", NONE)
     in
-      step (items, initialAttrs, initialNs, [], false, false)
+      step (items, List.rev initialAttrs, List.rev initialNs, [], false, false)
+    end
+
+  fun fixupElementAttrsAndNs (elemName : XmlName.qname,
+                              attrs : Xdm.node list,
+                              nss : (string option * string) list) : Xdm.node list * (string option * string) list =
+    let
+      val elemP = #prefix elemName
+      val elemU = Option.getOpt (#uri elemName, "")
+      val nss0 =
+        case List.find (fn (p, _) => p = elemP) nss of
+          SOME (_, u2) =>
+            if u2 <> elemU then
+              fail ("XTDE0430", "Element name namespace conflicts with namespace binding on element", NONE)
+            else nss
+        | NONE =>
+            if elemU <> "" then (elemP, elemU) :: nss
+            else nss
+
+      fun hasPrefix (nsList, p : string) : bool =
+        p = "xml" orelse List.exists (fn (SOME p2, _) => p2 = p | _ => false) nsList
+
+      fun findPrefixForUri (nsList, u : string) : string option =
+        case List.find (fn (SOME _, u2) => u2 = u | _ => false) nsList of
+          SOME (SOME p, _) => SOME p
+        | _ => NONE
+
+      fun freshPrefix (nsList, idx : int) : string =
+        let val cand = "ns" ^ Int.toString idx
+        in if hasPrefix (nsList, cand) then freshPrefix (nsList, idx + 1) else cand end
+
+      fun fixAttrs ([], curNs, accRev) = (List.rev accRev, curNs)
+        | fixAttrs (a :: rest, curNs, accRev) =
+            (case Xdm.nodeName a of
+               NONE => fixAttrs (rest, curNs, a :: accRev)
+             | SOME aq =>
+                 (case #uri aq of
+                    NONE => fixAttrs (rest, curNs, a :: accRev)
+                  | SOME u =>
+                      if #prefix aq = SOME "xml" andalso u = xmlNs then
+                        fixAttrs (rest, curNs, a :: accRev)
+                      else
+                        (case #prefix aq of
+                           SOME p =>
+                             (case List.find (fn (SOME p2, _) => p2 = p | _ => false) curNs of
+                                SOME (_, u2) =>
+                                  if u2 = u then fixAttrs (rest, curNs, a :: accRev)
+                                  else
+                                    let
+                                      val (fp, nextNs) =
+                                        case findPrefixForUri (curNs, u) of
+                                          SOME ep => (ep, curNs)
+                                        | NONE =>
+                                            let val np = freshPrefix (curNs, 0)
+                                            in (np, (SOME np, u) :: curNs) end
+                                      val renamed = Xdm.makeAttribute {
+                                        name = {uri = SOME u, localName = #localName aq, prefix = SOME fp},
+                                        value = Xdm.stringValue a
+                                      }
+                                    in fixAttrs (rest, nextNs, renamed :: accRev) end
+                              | NONE =>
+                                  fixAttrs (rest, (SOME p, u) :: curNs, a :: accRev))
+                         | NONE =>
+                             let
+                               val (fp, nextNs) =
+                                 case findPrefixForUri (curNs, u) of
+                                   SOME ep => (ep, curNs)
+                                 | NONE =>
+                                     let val np = freshPrefix (curNs, 0)
+                                     in (np, (SOME np, u) :: curNs) end
+                               val renamed = Xdm.makeAttribute {
+                                 name = {uri = SOME u, localName = #localName aq, prefix = SOME fp},
+                                 value = Xdm.stringValue a
+                               }
+                             in fixAttrs (rest, nextNs, renamed :: accRev) end)))
+    in
+      fixAttrs (attrs, nss0, [])
     end
 
   fun buildDocumentFromSeq (baseUri : Uri.t option, seq : Xdm.seq) : Xdm.node =
@@ -600,11 +739,14 @@ struct
 
   (* ---- Runtime State & Frame ---- *)
 
-  type key_index = (XdmAtomic.atomic list * Xdm.node list) list
+  type key_index = {
+    cmp : string * string -> order,
+    map : Xdm.node list AtomicTupleMap.map
+  }
 
   type acc_table = {
-    beforeVals : (Xdm.node * Xdm.seq) list,
-    afterVals : (Xdm.node * Xdm.seq) list
+    beforeVals : Xdm.seq NodeMap.map,
+    afterVals : Xdm.seq NodeMap.map
   }
 
   type runtime_state = {
@@ -612,11 +754,15 @@ struct
     runCfg : run_config,
     sourceDoc : Xdm.node option,
     globalsResolved : ((string * XmlName.qname) * Xdm.seq) list ref,
+    globalsDone : bool ref,
+    pkgBaseDc : (string * bool * XPath.dynamic_context) list ref,
     keyCache : ((int * XmlName.qname) * key_index) list ref,
-    accCache : ((int * XmlName.qname) * acc_table) list ref,
+    accCache : ((int * string * XmlName.qname) * acc_table) list ref,
     secondaryDocs : (Uri.t * Xdm.seq * XdmSerialize.params) list ref,
     callDepth : int ref,
-    maxCallDepth : int option
+    maxCallDepth : int option,
+    steps : int ref,
+    maxSteps : int option
   }
 
   type eval_frame = {
@@ -639,7 +785,8 @@ struct
     currentMergeGroup : (string option * Xdm.seq) list option,
     currentMergeKey : Xdm.seq option,
     regexGroups : (int * string) list option,
-    currentOutputUri : Uri.t option
+    currentOutputUri : Uri.t option,
+    hideGlobals : bool
   }
 
   fun putVar (q : XmlName.qname, v : Xdm.seq, vars : (XmlName.qname * Xdm.seq) list) : (XmlName.qname * Xdm.seq) list =
@@ -668,7 +815,8 @@ struct
     currentMergeGroup = #currentMergeGroup fr,
     currentMergeKey = #currentMergeKey fr,
     regexGroups = #regexGroups fr,
-    currentOutputUri = #currentOutputUri fr
+    currentOutputUri = #currentOutputUri fr,
+    hideGlobals = #hideGlobals fr
   }
 
   fun withLocalVars (vars : (XmlName.qname * Xdm.seq) list) (fr : eval_frame) : eval_frame = {
@@ -691,11 +839,24 @@ struct
     currentMergeGroup = #currentMergeGroup fr,
     currentMergeKey = #currentMergeKey fr,
     regexGroups = #regexGroups fr,
-    currentOutputUri = #currentOutputUri fr
+    currentOutputUri = #currentOutputUri fr,
+    hideGlobals = #hideGlobals fr
   }
 
   fun withLocalVar (q : XmlName.qname, v : Xdm.seq) (fr : eval_frame) : eval_frame =
     withLocalVars (putVar (q, v, #localVars fr)) fr
+
+  fun tickStep (st : runtime_state) : unit =
+    let val s = !(#steps st) + 1
+    in
+      #steps st := s;
+      case #maxSteps st of
+        SOME limit =>
+          if s > limit then
+            fail ("FOER0000", "XSLT evaluation exceeded maxSteps (" ^ Int.toString limit ^ ")", NONE)
+          else ()
+      | NONE => ()
+    end
 
   fun enterDepth (st : runtime_state) : unit =
     let val d = !(#callDepth st) + 1
@@ -863,44 +1024,154 @@ struct
 
   (* ---- Core Mutually Recursive Evaluator ---- *)
 
-  fun buildDynamicContext (fr : eval_frame) : XPath.dynamic_context =
+  fun buildPkgBaseDc (st : runtime_state, pkg : string, hideGlobals : bool) : XPath.dynamic_context =
+    let
+      val ss = #ss st
+      val rcfg = #runCfg st
+      fun qFn loc = {uri = SOME fnNs, localName = loc, prefix = SOME "fn"}
+
+      fun buildFresh () =
+        let
+          val dc0 = XPath.defaultDynamic
+          val dc1 =
+            case #resolver rcfg of
+              SOME r => XPath.withResolver r dc0
+            | NONE => dc0
+          val dc2 =
+            case #limits rcfg of
+              SOME l => XPath.withLimits l dc1
+            | NONE => dc1
+          val dc3 =
+            case #baseUri ss of
+              SOME u => XPath.withStaticBaseUri u dc2
+            | NONE => dc2
+
+          fun fnSysProp (_, [arg]) =
+                let val s = XsltAvt.seqToSimpleString arg
+                in mkStringSeq (XsltCompile.evalSystemProperty (#allowEvaluate ss, #nsMap ss @ [("xsl", xslNs), ("xs", xsNs), ("fn", fnNs)], s)) end
+            | fnSysProp _ = fail ("XPST0017", "fn:system-property() takes 1 argument", NONE)
+
+          fun fnDocument (d, args) =
+                let
+                  val (uriSeq, baseOpt) =
+                    case args of
+                      [us] => (us, #baseUri ss)
+                    | [us, bs] =>
+                        let val b =
+                          case Xdm.toList bs of
+                            Xdm.Node n :: _ => Xdm.baseUri n
+                          | _ => #baseUri ss
+                        in (us, b) end
+                    | _ => fail ("XPST0017", "fn:document() expects 1 or 2 arguments", NONE)
+                  val resolver = XPath.resolverOf d
+                  val atomics = XPathEval.atomize uriSeq
+                  val docs =
+                    List.mapPartial (fn a =>
+                      let
+                        val href = XdmAtomic.canonicalString a
+                        val u = XsltCompile.resolveUriRelative (baseOpt, href, NONE)
+                      in
+                        case #loadDoc resolver u of
+                          SOME docN => SOME (stripWhitespaceDoc (#stripRules ss, docN))
+                        | NONE => fail ("FODC0002", "Document not available: " ^ Uri.toString u, NONE)
+                      end) atomics
+                in
+                  Xdm.fromList (List.map Xdm.Node (XPathEval.sortDocumentOrder docs))
+                end
+
+          fun fnFuncAvail1 (_, [arg]) =
+                let
+                  val s = trim (XsltAvt.seqToSimpleString arg)
+                  val q = XsltCompile.resolveQName (#nsMap ss @ [("xsl", xslNs), ("xs", xsNs), ("fn", fnNs)], SOME fnNs, true, s, NONE)
+                    handle XsltError _ => {uri = NONE, localName = "", prefix = NONE}
+                  val ok =
+                    List.exists (fn ar => Option.isSome (XPathEval.lookupBuiltin (q, ar))) [0, 1, 2, 3, 4] orelse
+                    List.exists (fn FunctionDecl f => XmlName.equalExpanded (#name f, q)) (#functions ss)
+                in mkBoolSeq ok end
+            | fnFuncAvail1 _ = mkBoolSeq false
+
+          fun fnElemAvail (_, [arg]) =
+                let
+                  val s = trim (XsltAvt.seqToSimpleString arg)
+                  val q = XsltCompile.resolveQName ([("xsl", xslNs)], NONE, false, s, NONE)
+                    handle XsltError _ => {uri = NONE, localName = "", prefix = NONE}
+                in mkBoolSeq (#uri q = SOME xslNs andalso List.exists (fn nm => nm = #localName q) XsltCompile.knownXslInstructions) end
+            | fnElemAvail _ = mkBoolSeq false
+
+          val dc4 =
+            XPath.withCustomFunction (qFn "system-property", 1, fnSysProp)
+              (XPath.withCustomFunction (qFn "document", 1, fnDocument)
+                (XPath.withCustomFunction (qFn "document", 2, fnDocument)
+                  (XPath.withCustomFunction (qFn "function-available", 1, fnFuncAvail1)
+                    (XPath.withCustomFunction (qFn "element-available", 1, fnElemAvail) dc3))))
+
+          val dc5 =
+            if null (#schemas ss) then dc4
+            else
+              XPath.withTypeCheckHook (fn (tq, a) =>
+                case #typeName a of
+                  SOME act => XsltPattern.isSchemaSubtype (#schemas ss, act, tq)
+                | NONE =>
+                    List.exists (fn s =>
+                      Xsd.hasType (s, tq) andalso
+                      (case Xsd.validateSimpleType (s, tq, XdmAtomic.canonicalString a) of
+                         Xsd.Ok _ => true
+                       | Xsd.Err _ => false)
+                    ) (#schemas ss)
+              ) dc4
+
+          val uniqueFnKeys : (XmlName.qname * int) list =
+            List.foldl (fn (FunctionDecl f, acc) =>
+              if List.exists (fn (q, a) => a = #arity f andalso XmlName.equalExpanded (q, #name f)) acc then acc
+              else (#name f, #arity f) :: acc
+            ) [] (#functions ss)
+
+          val dc6 =
+            List.foldl (fn ((fq, far), d) =>
+              case resolveFunctionDecl (ss, pkg, NONE, fq, far) of
+                NONE => d
+              | SOME fnDecl =>
+                  XPath.withCustomFunction (fq, far, fn (_, callArgs) => evalUserFunction (st, fnDecl, callArgs)) d
+            ) dc5 uniqueFnKeys
+
+          val dc7 =
+            if hideGlobals then dc6
+            else
+              List.foldl (fn (((owner, q), v), d) =>
+                if owner = "" orelse owner = pkg then XPath.withVariable (q, v) d else d
+              ) dc6 (!(#globalsResolved st))
+        in
+          dc7
+        end
+    in
+      if !(#globalsDone st) then
+        case List.find (fn (p, h, _) => p = pkg andalso h = hideGlobals) (!(#pkgBaseDc st)) of
+          SOME (_, _, cached) => cached
+        | NONE =>
+            let val built = buildFresh ()
+            in #pkgBaseDc st := (pkg, hideGlobals, built) :: !(#pkgBaseDc st); built end
+      else buildFresh ()
+    end
+
+  and buildDynamicContext (fr : eval_frame) : XPath.dynamic_context =
     let
       val st = #st fr
       val ss = #ss st
-      val rcfg = #runCfg st
-      val dc0 = XPath.defaultDynamic
-      val dc1 =
-        case #resolver rcfg of
-          SOME r => XPath.withResolver r dc0
-        | NONE => dc0
-      val dc2 =
-        case #limits rcfg of
-          SOME l => XPath.withLimits l dc1
-        | NONE => dc1
-      val dc3 =
-        case #baseUri ss of
-          SOME u => XPath.withStaticBaseUri u dc2
-        | NONE => dc2
+      val pkg = #activePkg fr
+      val dcBase = buildPkgBaseDc (st, pkg, #hideGlobals fr)
+
       val dc4 =
         case #contextItem fr of
-          SOME it => XPath.withContextPosition (#contextPos fr, #contextSize fr) (XPath.withContextItem it dc3)
-        | NONE => dc3
+          SOME it => XPath.withContextPosition (#contextPos fr, #contextSize fr) (XPath.withContextItem it dcBase)
+        | NONE => dcBase
       val dc5 =
         case #currentItem fr of
           SOME it => XPath.withCurrentItem it dc4
         | NONE => dc4
-
-      (* Bind visible global variables (active package private + public/overridden), then localVars on top *)
-      val globals = !(#globalsResolved st)
-      val pkg = #activePkg fr
-      val dc6 =
-        List.foldl (fn (((owner, q), v), d) =>
-          if owner = "" orelse owner = pkg then XPath.withVariable (q, v) d else d
-        ) dc5 globals
       val dc7 =
-        List.foldl (fn ((q, v), d) => XPath.withVariable (q, v) d) dc6 (List.rev (#localVars fr))
+        List.foldl (fn ((q, v), d) => XPath.withVariable (q, v) d) dc5 (List.rev (#localVars fr))
 
-      (* Bind XSLT 3.0 context functions *)
+      (* Bind frame-dependent XSLT 3.0 context functions *)
       fun fnCurrent (_, []) =
             (case #currentItem fr of
                SOME it => Xdm.singleton it
@@ -931,8 +1202,8 @@ struct
                  let val nm = trim (XsltAvt.seqToSimpleString nmSeq)
                      val matched = List.filter (fn (snOpt, _) => snOpt = SOME nm) groups
                  in
-                   if null matched andalso not (List.exists (fn (snOpt, _) => snOpt = SOME nm) groups) then
-                     Xdm.empty
+                   if null matched then
+                     fail ("XTDE3490", "No xsl:merge-source named '" ^ nm ^ "' in enclosing xsl:merge", NONE)
                    else
                      List.foldr (fn ((_, s), acc) => Xdm.append (s, acc)) Xdm.empty matched
                  end
@@ -965,11 +1236,6 @@ struct
                    | NONE => mkStringSeq "")
             end
         | fnRegexGroup _ = fail ("XPST0017", "fn:regex-group() takes 1 argument", NONE)
-
-      fun fnSysProp (_, [arg]) =
-            let val s = XsltAvt.seqToSimpleString arg
-            in mkStringSeq (XsltCompile.evalSystemProperty (#allowEvaluate ss, #nsMap ss @ [("xsl", xslNs), ("xs", xsNs), ("fn", fnNs)], s)) end
-        | fnSysProp _ = fail ("XPST0017", "fn:system-property() takes 1 argument", NONE)
 
       fun fnCurrOutUri (_, []) =
             (case #currentOutputUri fr of
@@ -1019,34 +1285,6 @@ struct
               | NONE => mkStringSeq ""
             end
 
-      fun fnDocument (d, args) =
-            let
-              val (uriSeq, baseOpt) =
-                case args of
-                  [us] => (us, #baseUri ss)
-                | [us, bs] =>
-                    let val b =
-                      case Xdm.toList bs of
-                        Xdm.Node n :: _ => Xdm.baseUri n
-                      | _ => #baseUri ss
-                    in (us, b) end
-                | _ => fail ("XPST0017", "fn:document() expects 1 or 2 arguments", NONE)
-              val resolver = XPath.resolverOf d
-              val atomics = XPathEval.atomize uriSeq
-              val docs =
-                List.mapPartial (fn a =>
-                  let
-                    val href = XdmAtomic.canonicalString a
-                    val u = XsltCompile.resolveUriRelative (baseOpt, href, NONE)
-                  in
-                    case #loadDoc resolver u of
-                      SOME docN => SOME (stripWhitespaceDoc (#stripRules ss, docN))
-                    | NONE => fail ("FODC0002", "Document not available: " ^ Uri.toString u, NONE)
-                  end) atomics
-            in
-              Xdm.fromList (List.map Xdm.Node (XPathEval.sortDocumentOrder docs))
-            end
-
       fun fnKey (_, args) =
             let
               val (kNameS, kValS, topNode) =
@@ -1084,17 +1322,6 @@ struct
             end
         | fnAccAfter _ = fail ("XPST0017", "fn:accumulator-after() takes 1 argument", NONE)
 
-      fun fnFuncAvail1 (_, [arg]) =
-            let
-              val s = trim (XsltAvt.seqToSimpleString arg)
-              val q = XsltCompile.resolveQName (#nsMap ss @ [("xsl", xslNs), ("xs", xsNs), ("fn", fnNs)], SOME fnNs, true, s, NONE)
-                handle XsltError _ => {uri = NONE, localName = "", prefix = NONE}
-              val ok =
-                List.exists (fn ar => Option.isSome (XPathEval.lookupBuiltin (q, ar))) [0, 1, 2, 3, 4] orelse
-                List.exists (fn FunctionDecl f => XmlName.equalExpanded (#name f, q)) (#functions ss)
-            in mkBoolSeq ok end
-        | fnFuncAvail1 _ = mkBoolSeq false
-
       fun fnFuncAvail2 (_, [arg, arArg]) =
             let
               val s = trim (XsltAvt.seqToSimpleString arg)
@@ -1114,14 +1341,6 @@ struct
                 Option.isSome (resolveFunctionDecl (ss, pkg, #origFunction fr, q, ar))
             in mkBoolSeq ok end
         | fnFuncAvail2 _ = mkBoolSeq false
-
-      fun fnElemAvail (_, [arg]) =
-            let
-              val s = trim (XsltAvt.seqToSimpleString arg)
-              val q = XsltCompile.resolveQName ([("xsl", xslNs)], NONE, false, s, NONE)
-                handle XsltError _ => {uri = NONE, localName = "", prefix = NONE}
-            in mkBoolSeq (#uri q = SOME xslNs andalso List.exists (fn nm => nm = #localName q) XsltCompile.knownXslInstructions) end
-        | fnElemAvail _ = mkBoolSeq false
 
       fun fnCopyOf (_, args) =
             let
@@ -1165,57 +1384,22 @@ struct
                         (XPath.withCustomFunction (qFn "current-merge-group", 1, fnCurrentMergeGroup1)
                           (XPath.withCustomFunction (qFn "current-merge-key", 0, fnCurrentMergeKey)
                             (XPath.withCustomFunction (qFn "regex-group", 1, fnRegexGroup)
-                              (XPath.withCustomFunction (qFn "system-property", 1, fnSysProp)
-                                (XPath.withCustomFunction (qFn "current-output-uri", 0, fnCurrOutUri)
-                                  (XPath.withCustomFunction (qFn "unparsed-entity-uri", 1, fnUnparsedEntityUri)
-                                    (XPath.withCustomFunction (qFn "unparsed-entity-uri", 2, fnUnparsedEntityUri)
-                                      (XPath.withCustomFunction (qFn "unparsed-entity-public-id", 1, fnUnparsedEntityPubId)
-                                        (XPath.withCustomFunction (qFn "unparsed-entity-public-id", 2, fnUnparsedEntityPubId)
-                                          (XPath.withCustomFunction (qFn "document", 1, fnDocument)
-                                            (XPath.withCustomFunction (qFn "document", 2, fnDocument)
-                                              (XPath.withCustomFunction (qFn "key", 2, fnKey)
-                                                (XPath.withCustomFunction (qFn "key", 3, fnKey)
-                                                  (XPath.withCustomFunction (qFn "accumulator-before", 1, fnAccBefore)
-                                                    (XPath.withCustomFunction (qFn "accumulator-after", 1, fnAccAfter)
-                                                      (XPath.withCustomFunction (qFn "function-available", 1, fnFuncAvail1)
-                                                        (XPath.withCustomFunction (qFn "function-available", 2, fnFuncAvail2)
-                                                          (XPath.withCustomFunction (qFn "element-available", 1, fnElemAvail) dc7)))))))))))))))))))))))))
-
-      val dc8b =
-        if null (#schemas ss) then dc8
-        else
-          XPath.withTypeCheckHook (fn (tq, a) =>
-            case #typeName a of
-              SOME act => XsltPattern.isSchemaSubtype (#schemas ss, act, tq)
-            | NONE =>
-                List.exists (fn s =>
-                  Xsd.hasType (s, tq) andalso
-                  (case Xsd.validateSimpleType (s, tq, XdmAtomic.canonicalString a) of
-                     Xsd.Ok _ => true
-                   | Xsd.Err _ => false)
-                ) (#schemas ss)
-          ) dc8
-
-      (* Register visible stylesheet <xsl:function> declarations and xsl:original *)
-      val uniqueFnKeys : (XmlName.qname * int) list =
-        List.foldl (fn (FunctionDecl f, acc) =>
-          if List.exists (fn (q, a) => a = #arity f andalso XmlName.equalExpanded (q, #name f)) acc then acc
-          else (#name f, #arity f) :: acc
-        ) [] (#functions ss)
-
-      val dc9 =
-        List.foldl (fn ((fq, far), d) =>
-          case resolveFunctionDecl (ss, pkg, #origFunction fr, fq, far) of
-            NONE => d
-          | SOME fnDecl =>
-              XPath.withCustomFunction (fq, far, fn (_, callArgs) => evalUserFunction (st, fnDecl, callArgs)) d
-        ) dc8b uniqueFnKeys
+                              (XPath.withCustomFunction (qFn "current-output-uri", 0, fnCurrOutUri)
+                                (XPath.withCustomFunction (qFn "unparsed-entity-uri", 1, fnUnparsedEntityUri)
+                                  (XPath.withCustomFunction (qFn "unparsed-entity-uri", 2, fnUnparsedEntityUri)
+                                    (XPath.withCustomFunction (qFn "unparsed-entity-public-id", 1, fnUnparsedEntityPubId)
+                                      (XPath.withCustomFunction (qFn "unparsed-entity-public-id", 2, fnUnparsedEntityPubId)
+                                        (XPath.withCustomFunction (qFn "key", 2, fnKey)
+                                          (XPath.withCustomFunction (qFn "key", 3, fnKey)
+                                            (XPath.withCustomFunction (qFn "accumulator-before", 1, fnAccBefore)
+                                              (XPath.withCustomFunction (qFn "accumulator-after", 1, fnAccAfter)
+                                                (XPath.withCustomFunction (qFn "function-available", 2, fnFuncAvail2) dc7))))))))))))))))))))
 
       val dc10 =
         case #origFunction fr of
-          NONE => dc9
+          NONE => dc8
         | SOME (origFn as FunctionDecl fRec) =>
-            XPath.withCustomFunction (qOriginal, #arity fRec, fn (_, callArgs) => evalUserFunction (st, origFn, callArgs)) dc9
+            XPath.withCustomFunction (qOriginal, #arity fRec, fn (_, callArgs) => evalUserFunction (st, origFn, callArgs)) dc8
     in
       dc10
     end
@@ -1227,36 +1411,40 @@ struct
           fail ("XTDE3052", "Cannot invoke abstract function '" ^ XmlName.qualifiedName (#name f) ^ "#" ^ Int.toString (#arity f) ^ "'", NONE)
         else ()
       val () = enterDepth st
-      fun bindParams ([], [], acc) = acc
-        | bindParams (p :: ps, a :: argsRest, acc) =
-            let val v = coerceIf (#asType p, a)
-            in bindParams (ps, argsRest, putVar (#name p, v, acc)) end
-        | bindParams _ = fail ("XPTY0004", "Function arity mismatch for " ^ XmlName.qualifiedName (#name f), NONE)
-      val fnVars = bindParams (#params f, args, [])
-      val fnFrame : eval_frame = {
-        st = st,
-        contextItem = NONE,
-        contextPos = 1,
-        contextSize = 1,
-        currentItem = NONE,
-        localVars = fnVars,
-        tunnelParams = [],
-        currentMode = #defaultMode (#ss st),
-        activePkg = #ownerPkg f,
-        origTemplate = NONE,
-        origFunction = #original f,
-        origGlobal = NONE,
-        nextMatches = [],
-        currentTemplatePrec = NONE,
-        currentGroup = NONE,
-        currentGroupingKey = NONE,
-        currentMergeGroup = NONE,
-        currentMergeKey = NONE,
-        regexGroups = NONE,
-        currentOutputUri = NONE
-      }
       val rawRes =
-        (evalSeqCtor (fnFrame, #body f))
+        (let
+           fun bindParams ([], [], acc) = acc
+             | bindParams (p :: ps, a :: argsRest, acc) =
+                 let val v = coerceIf (#asType p, a)
+                 in bindParams (ps, argsRest, putVar (#name p, v, acc)) end
+             | bindParams _ = fail ("XPTY0004", "Function arity mismatch for " ^ XmlName.qualifiedName (#name f), NONE)
+           val fnVars = bindParams (#params f, args, [])
+           val fnFrame : eval_frame = {
+             st = st,
+             contextItem = NONE,
+             contextPos = 1,
+             contextSize = 1,
+             currentItem = NONE,
+             localVars = fnVars,
+             tunnelParams = [],
+             currentMode = #defaultMode (#ss st),
+             activePkg = #ownerPkg f,
+             origTemplate = NONE,
+             origFunction = #original f,
+             origGlobal = NONE,
+             nextMatches = [],
+             currentTemplatePrec = NONE,
+             currentGroup = NONE,
+             currentGroupingKey = NONE,
+             currentMergeGroup = NONE,
+             currentMergeKey = NONE,
+             regexGroups = NONE,
+             currentOutputUri = NONE,
+             hideGlobals = false
+           }
+         in
+           evalSeqCtor (fnFrame, #body f)
+         end)
         handle ex => (leaveDepth st; raise ex)
       val () = leaveDepth st
     in
@@ -1271,7 +1459,12 @@ struct
       val ss = #ss st
       val keyDecls = List.filter (fn k => XmlName.equalExpanded (#name k, kQ)) (#keys ss)
       val () = if null keyDecls then fail ("XTDE1260", "Undefined xsl:key '" ^ XmlName.qualifiedName kQ ^ "'", NONE) else ()
-      val isComposite = #composite (List.hd keyDecls)
+      val firstDecl = List.hd keyDecls
+      val isComposite = #composite firstDecl
+      val keyCmp =
+        case #collation firstDecl of
+          NONE => String.compare
+        | SOME uri => (XPathEval.compareWithCollation uri handle ex => wrapXPathExn ex)
       val docRoot = Xdm.root topNode
       val tid = Xdm.treeId docRoot
 
@@ -1280,46 +1473,48 @@ struct
           val allNodes = docRoot :: Xdm.descendants docRoot
           val allAttrs = List.concat (List.map (fn n => if Xdm.nodeKind n = Xdm.ElementNode then Xdm.attributes n else []) allNodes)
           val candidates = allNodes @ allAttrs
-          val table : (XdmAtomic.atomic list * Xdm.node list) list ref = ref []
+          val mapRef = ref (AtomicTupleMap.empty : Xdm.node list AtomicTupleMap.map)
 
           fun addEntry (keyTuple : XdmAtomic.atomic list, nd : Xdm.node) =
             let
-              fun upd [] = [(keyTuple, [nd])]
-                | upd ((kt, ns) :: rest) =
-                    if atomicTupleSameKey (kt, keyTuple) then
-                      if List.exists (fn m => Xdm.sameNode (m, nd)) ns then (kt, ns) :: rest
-                      else (kt, nd :: ns) :: rest
-                    else (kt, ns) :: upd rest
+              val k = (keyCmp, keyTuple)
+              val prev = Option.getOpt (AtomicTupleMap.find (!mapRef, k), [])
             in
-              table := upd (!table)
+              mapRef := AtomicTupleMap.insert (!mapRef, k, nd :: prev)
             end
 
           val () =
             List.app (fn kd =>
               List.app (fn n =>
-                let
-                  val nFrame = withFocus (SOME (Xdm.Node n), 1, 1, true) fr
-                  val dcN = buildDynamicContext nFrame
-                in
-                  if XsltPattern.matchesWithSchemas (#schemas ss, dcN, #matchPat kd, Xdm.Node n) then
-                    let
-                      val rawKeySeq =
-                        case #useExpr kd of
-                          SOME e => evalXPath (dcN, e)
-                        | NONE => evalSeqCtor (nFrame, #body kd)
-                      val atomics = XPathEval.atomize rawKeySeq handle ex => wrapXPathExn ex
-                    in
-                      if #composite kd then
-                        addEntry (atomics, n)
-                      else
-                        List.app (fn a => addEntry ([a], n)) atomics
-                    end
-                  else ()
-                end
+                (tickStep st;
+                 if XsltPattern.canMatchItemFast (#matchPat kd, Xdm.Node n) then
+                   let
+                     val nFrame = withFocus (SOME (Xdm.Node n), 1, 1, true) fr
+                     val dcN = buildDynamicContext nFrame
+                   in
+                     if XsltPattern.matchesWithSchemas (#schemas ss, dcN, #matchPat kd, Xdm.Node n) then
+                       let
+                         val rawKeySeq =
+                           case #useExpr kd of
+                             SOME e => evalXPath (dcN, e)
+                           | NONE => evalSeqCtor (nFrame, #body kd)
+                         val atomics = XPathEval.atomize rawKeySeq handle ex => wrapXPathExn ex
+                       in
+                         if #composite kd then
+                           addEntry (atomics, n)
+                         else
+                           List.app (fn a => addEntry ([a], n)) atomics
+                       end
+                     else ()
+                   end
+                 else ())
               ) candidates
             ) keyDecls
 
-          val built = List.map (fn (kt, ns) => (kt, XPathEval.sortDocumentOrder ns)) (!table)
+          val built : key_index = {
+            cmp = keyCmp,
+            map = AtomicTupleMap.map XPathEval.sortDocumentOrder (!mapRef)
+          }
         in
           #keyCache st := ((tid, kQ), built) :: !(#keyCache st);
           built
@@ -1337,9 +1532,7 @@ struct
 
       val matchedNodes =
         List.concat (List.map (fn lt =>
-          List.concat (List.mapPartial (fn (kt, ns) =>
-            if atomicTupleSameKey (kt, lt) then SOME ns else NONE
-          ) idx)
+          Option.getOpt (AtomicTupleMap.find (#map idx, (#cmp idx, lt)), [])
         ) lookupTuples)
 
       (* Restrict to subtree rooted at topNode *)
@@ -1354,20 +1547,35 @@ struct
       Xdm.fromList (List.map Xdm.Node (XPathEval.sortDocumentOrder inScope))
     end
 
-  (* ---- Lazy Accumulator Evaluation per (treeId, accName) ---- *)
+  (* ---- Lazy Accumulator Evaluation per (treeId, ownerPkg, accName) ---- *)
 
   and evalAccumulatorLookup (fr : eval_frame, accQ : XmlName.qname, isBefore : bool) : Xdm.seq =
     let
       val st = #st fr
       val ss = #ss st
+      val pkg = #activePkg fr
       val ctxNode =
         case #contextItem fr of
           SOME (Xdm.Node n) => n
         | _ => fail ("XTDE3350", "Accumulator function requires a context node", NONE)
       val accDecl =
         let
-          val matching = List.filter (fn a => XmlName.equalExpanded (#name a, accQ)) (#accumulators ss)
-          val sorted = stableSort (fn (a, b) => Int.compare (#importPrec b, #importPrec a)) matching
+          val matching =
+            List.filter (fn a =>
+              XmlName.equalExpanded (#name a, accQ) andalso
+              (case #visibility a of
+                 VisPrivate => #ownerPkg a = pkg
+               | VisHidden => #ownerPkg a = pkg
+               | _ => true)) (#accumulators ss)
+          val sorted = stableSort (fn (a, b) =>
+            let
+              val aPriv = (#visibility a = VisPrivate orelse #visibility a = VisHidden) andalso #ownerPkg a = pkg
+              val bPriv = (#visibility b = VisPrivate orelse #visibility b = VisHidden) andalso #ownerPkg b = pkg
+            in
+              if aPriv andalso not bPriv then LESS
+              else if bPriv andalso not aPriv then GREATER
+              else Int.compare (#importPrec b, #importPrec a)
+            end) matching
         in
           case sorted of
             a :: _ => a
@@ -1399,27 +1607,37 @@ struct
             currentMergeGroup = NONE,
             currentMergeKey = NONE,
             regexGroups = NONE,
-            currentOutputUri = NONE
+            currentOutputUri = NONE,
+            hideGlobals = false
           }
           val initVal = coerceIf (#asType accDecl, evalXPath (buildDynamicContext baseFrame, #initialValue accDecl))
 
-          val beforeRef = ref ([] : (Xdm.node * Xdm.seq) list)
-          val afterRef = ref ([] : (Xdm.node * Xdm.seq) list)
+          val beforeRef = ref (NodeMap.empty : Xdm.seq NodeMap.map)
+          val afterRef = ref (NodeMap.empty : Xdm.seq NodeMap.map)
 
           fun pickRule (phase : acc_phase, n : Xdm.node, curVal : Xdm.seq) : acc_rule option =
             let
-              val rFrame = withLocalVar (qValue, curVal) (withFocus (SOME (Xdm.Node n), 1, 1, true) baseFrame)
-              val dcR = buildDynamicContext rFrame
-              val matched =
-                List.filter (fn r => #phase r = phase andalso XsltPattern.matchesWithSchemas (#schemas ss, dcR, #matchPat r, Xdm.Node n)) (#rules accDecl)
-              val sorted = stableSort (fn (a, b) =>
-                case Real.compare (XsltPattern.defaultPriority (#matchPat b), XsltPattern.defaultPriority (#matchPat a)) of
-                  EQUAL => Int.compare (#declOrder b, #declOrder a)
-                | ord => ord) matched
+              val fastRules =
+                List.filter (fn r =>
+                  #phase r = phase andalso XsltPattern.canMatchItemFast (#matchPat r, Xdm.Node n)) (#rules accDecl)
             in
-              case sorted of
-                r :: _ => SOME r
-              | [] => NONE
+              if null fastRules then NONE
+              else
+                let
+                  val rFrame = withLocalVar (qValue, curVal) (withFocus (SOME (Xdm.Node n), 1, 1, true) baseFrame)
+                  val dcR = buildDynamicContext rFrame
+                  val matched =
+                    List.filter (fn r =>
+                      XsltPattern.matchesWithSchemas (#schemas ss, dcR, #matchPat r, Xdm.Node n)) fastRules
+                  val sorted = stableSort (fn (a, b) =>
+                    case Real.compare (XsltPattern.defaultPriority (#matchPat b), XsltPattern.defaultPriority (#matchPat a)) of
+                      EQUAL => Int.compare (#declOrder b, #declOrder a)
+                    | ord => ord) matched
+                in
+                  case sorted of
+                    r :: _ => SOME r
+                  | [] => NONE
+                end
             end
 
           fun runRule (r : acc_rule, n : Xdm.node, curVal : Xdm.seq) : Xdm.seq =
@@ -1435,11 +1653,12 @@ struct
 
           fun walk (n : Xdm.node, curVal : Xdm.seq) : Xdm.seq =
             let
+              val () = tickStep st
               val valBefore =
                 case pickRule (PhaseStart, n, curVal) of
                   SOME r => runRule (r, n, curVal)
                 | NONE => curVal
-              val () = beforeRef := (n, valBefore) :: !beforeRef
+              val () = beforeRef := NodeMap.insert (!beforeRef, n, valBefore)
               val valAfterKids =
                 case Xdm.nodeKind n of
                   Xdm.DocumentNode => List.foldl (fn (c, v) => walk (c, v)) valBefore (Xdm.children n)
@@ -1449,7 +1668,7 @@ struct
                 case pickRule (PhaseEnd, n, valAfterKids) of
                   SOME r => runRule (r, n, valAfterKids)
                 | NONE => valAfterKids
-              val () = afterRef := (n, valAfter) :: !afterRef
+              val () = afterRef := NodeMap.insert (!afterRef, n, valAfter)
             in
               valAfter
             end
@@ -1457,26 +1676,23 @@ struct
           val _ = walk (docRoot, initVal)
           val tbl : acc_table = {beforeVals = !beforeRef, afterVals = !afterRef}
         in
-          #accCache st := ((tid, accQ), tbl) :: !(#accCache st);
+          #accCache st := ((tid, #ownerPkg accDecl, accQ), tbl) :: !(#accCache st);
           tbl
         end
 
       val tbl =
-        case List.find (fn ((t, q), _) => t = tid andalso XmlName.equalExpanded (q, accQ)) (!(#accCache st)) of
+        case List.find (fn ((t, oPkg, q), _) => t = tid andalso oPkg = #ownerPkg accDecl andalso XmlName.equalExpanded (q, accQ)) (!(#accCache st)) of
           SOME (_, t) => t
         | NONE => buildAccTable ()
 
-      val pairs = if isBefore then #beforeVals tbl else #afterVals tbl
+      val valMap = if isBefore then #beforeVals tbl else #afterVals tbl
     in
-      case List.find (fn (n, _) => Xdm.sameNode (n, ctxNode)) pairs of
-        SOME (_, v) => v
+      case NodeMap.find (valMap, ctxNode) of
+        SOME v => v
       | NONE =>
           (* Attribute or detached node: return parent's accumulator-before *)
           (case Xdm.parent ctxNode of
-             SOME p =>
-               (case List.find (fn (n, _) => Xdm.sameNode (n, p)) (#beforeVals tbl) of
-                  SOME (_, v) => v
-                | NONE => Xdm.empty)
+             SOME p => Option.getOpt (NodeMap.find (#beforeVals tbl, p), Xdm.empty)
            | NONE => Xdm.empty)
     end
 
@@ -1685,52 +1901,65 @@ struct
                             maxPrecOpt : int option) : Xdm.seq =
     let
       val st = #st fr
+      val () = tickStep st
       val ss = #ss st
       val effMode =
         if XmlName.equalExpanded (mode, modeCurrent) then #currentMode fr
         else if XmlName.equalExpanded (mode, modeDefault) then #defaultMode ss
         else mode
       val modeDecl = resolveModeDecl (ss, effMode)
-      val matchFrame = withFocus (SOME item, pos, sz, true) fr
-      val matchDc = buildDynamicContext matchFrame
 
       fun modeMatches (TemplateDecl t) =
         List.exists (fn m =>
           XmlName.equalExpanded (m, effMode) orelse XmlName.equalExpanded (m, modeAll)
         ) (#modes t)
 
-      val candidates =
+      val fastCandidates =
         List.filter (fn (t as TemplateDecl tr) =>
           modeMatches t andalso
           (case maxPrecOpt of SOME mp => #importPrec tr < mp | NONE => true) andalso
           (case #matchPat tr of
-             SOME pat => (XsltPattern.matchesWithSchemas (#schemas ss, matchDc, pat, item) handle ex => wrapXPathExn ex)
+             SOME pat => XsltPattern.canMatchItemFast (pat, item)
            | NONE => false)
         ) (#templates ss)
-
-      val ranked =
-        stableSort (fn (TemplateDecl a, TemplateDecl b) =>
-          case Int.compare (#importPrec b, #importPrec a) of
-            EQUAL =>
-              (case Real.compare (#priority b, #priority a) of
-                 EQUAL => Int.compare (#declOrder b, #declOrder a)
-               | ord => ord)
-          | ord => ord) candidates
     in
-      case ranked of
-        [] => runBuiltInRule (fr, item, pos, sz, effMode, #onNoMatch modeDecl, tunnel)
-      | (t1 as TemplateDecl r1) :: rest =>
-          let
-            val () =
-              case (#onMultipleMatch modeDecl, rest) of
-                (FailOnMultipleMatch, TemplateDecl r2 :: _) =>
-                  if #importPrec r1 = #importPrec r2 andalso Real.== (#priority r1, #priority r2) then
-                    fail ("XTDE0540", "Ambiguous rule match with on-multiple-match='fail'", NONE)
-                  else ()
-              | _ => ()
-          in
-            invokeMatchedTemplate (st, t1, rest, item, pos, sz, effMode, nonTunnel, tunnel)
-          end
+      if null fastCandidates then
+        runBuiltInRule (fr, item, pos, sz, effMode, #onNoMatch modeDecl, tunnel)
+      else
+        let
+          val matchFrame = withFocus (SOME item, pos, sz, true) fr
+          val matchDc = buildDynamicContext matchFrame
+          val candidates =
+            List.filter (fn TemplateDecl tr =>
+              case #matchPat tr of
+                SOME pat => (XsltPattern.matchesWithSchemas (#schemas ss, matchDc, pat, item) handle ex => wrapXPathExn ex)
+              | NONE => false
+            ) fastCandidates
+
+          val ranked =
+            stableSort (fn (TemplateDecl a, TemplateDecl b) =>
+              case Int.compare (#importPrec b, #importPrec a) of
+                EQUAL =>
+                  (case Real.compare (#priority b, #priority a) of
+                     EQUAL => Int.compare (#declOrder b, #declOrder a)
+                   | ord => ord)
+              | ord => ord) candidates
+        in
+          case ranked of
+            [] => runBuiltInRule (fr, item, pos, sz, effMode, #onNoMatch modeDecl, tunnel)
+          | (t1 as TemplateDecl r1) :: rest =>
+              let
+                val () =
+                  case (#onMultipleMatch modeDecl, rest) of
+                    (FailOnMultipleMatch, TemplateDecl r2 :: _) =>
+                      if #importPrec r1 = #importPrec r2 andalso Real.== (#priority r1, #priority r2) then
+                        fail ("XTDE0540", "Ambiguous rule match with on-multiple-match='fail'", NONE)
+                      else ()
+                  | _ => ()
+              in
+                invokeMatchedTemplate (st, t1, rest, item, pos, sz, effMode, nonTunnel, tunnel)
+              end
+        end
     end
 
   and invokeMatchedTemplate (st : runtime_state,
@@ -1744,31 +1973,35 @@ struct
                              tunnel : (XmlName.qname * Xdm.seq) list) : Xdm.seq =
     let
       val () = enterDepth st
-      val baseFr : eval_frame = {
-        st = st,
-        contextItem = SOME item,
-        contextPos = pos,
-        contextSize = sz,
-        currentItem = SOME item,
-        localVars = [],
-        tunnelParams = tunnel,
-        currentMode = effMode,
-        activePkg = #ownerPkg t,
-        origTemplate = #original t,
-        origFunction = NONE,
-        origGlobal = NONE,
-        nextMatches = remaining,
-        currentTemplatePrec = SOME (#importPrec t),
-        currentGroup = NONE,
-        currentGroupingKey = NONE,
-        currentMergeGroup = NONE,
-        currentMergeKey = NONE,
-        regexGroups = NONE,
-        currentOutputUri = NONE
-      }
-      val boundFr = bindTemplateParams (baseFr, #params t, nonTunnel, tunnel)
       val raw =
-        (evalSeqCtor (boundFr, #body t))
+        (let
+           val baseFr : eval_frame = {
+             st = st,
+             contextItem = SOME item,
+             contextPos = pos,
+             contextSize = sz,
+             currentItem = SOME item,
+             localVars = [],
+             tunnelParams = tunnel,
+             currentMode = effMode,
+             activePkg = #ownerPkg t,
+             origTemplate = #original t,
+             origFunction = NONE,
+             origGlobal = NONE,
+             nextMatches = remaining,
+             currentTemplatePrec = SOME (#importPrec t),
+             currentGroup = NONE,
+             currentGroupingKey = NONE,
+             currentMergeGroup = NONE,
+             currentMergeKey = NONE,
+             regexGroups = NONE,
+             currentOutputUri = NONE,
+             hideGlobals = false
+           }
+           val boundFr = bindTemplateParams (baseFr, #params t, nonTunnel, tunnel)
+         in
+           evalSeqCtor (boundFr, #body t)
+         end)
         handle ex => (leaveDepth st; raise ex)
       val () = leaveDepth st
     in
@@ -1839,12 +2072,14 @@ struct
                     Xdm.singleton (Xdm.Node (buildDocumentFromSeq (Xdm.baseUri n, applyChildren (Xdm.children n))))
                 | Xdm.ElementNode =>
                     let
+                      val elQ = valOf (Xdm.nodeName n)
                       val attrItems = Xdm.toList (applyChildren (Xdm.attributes n))
                       val childItems = Xdm.toList (applyChildren (Xdm.children n))
-                      val (attrs, nss, kids) = buildComplexContent (attrItems @ childItems, [], Xdm.namespaces n, true)
+                      val (rawAttrs, rawNss, kids) = buildComplexContent (attrItems @ childItems, [], Xdm.namespaces n, true)
+                      val (attrs, nss) = fixupElementAttrsAndNs (elQ, rawAttrs, rawNss)
                     in
                       Xdm.singleton (Xdm.Node (Xdm.makeElement {
-                        name = valOf (Xdm.nodeName n),
+                        name = elQ,
                         attributes = attrs,
                         namespaces = nss,
                         children = kids,
@@ -1982,35 +2217,63 @@ struct
                            isAttr : bool) : XmlName.qname =
     let
       val trimmed = trim nameStr
+      val badNameCode = if isAttr then "XTDE0850" else "XTDE0820"
+      val badNsCode = if isAttr then "XTDE0865" else "XTDE0835"
+      val unboundCode = if isAttr then "XTDE0860" else "XTDE0830"
+      val q =
+        case XmlName.splitQName trimmed of
+          NONE => fail (badNameCode, "Invalid dynamic QName '" ^ trimmed ^ "'", NONE)
+        | SOME (NONE, loc) =>
+            let
+              val uriOpt =
+                case nsOpt of
+                  SOME "" => NONE
+                | SOME u => SOME u
+                | NONE => if isAttr then NONE else defaultNs
+            in
+              {uri = uriOpt, localName = loc, prefix = NONE}
+            end
+        | SOME (SOME p, loc) =>
+            let
+              val () =
+                if p = "xmlns" then
+                  fail (if isAttr then "XTDE0855" else "XTDE0820",
+                    "Invalid dynamic QName '" ^ trimmed ^ "' (xmlns prefix is reserved)", NONE)
+                else ()
+              val uriOpt =
+                case nsOpt of
+                  SOME "" => fail (badNsCode, "Prefixed QName '" ^ trimmed ^ "' cannot have empty namespace", NONE)
+                | SOME u => SOME u
+                | NONE =>
+                    (case XsltCompile.resolvePrefix (nsCtx, p) of
+                       SOME u => SOME u
+                     | NONE => fail (unboundCode, "Undeclared prefix '" ^ p ^ "' in dynamic QName", NONE))
+            in
+              {uri = uriOpt, localName = loc, prefix = SOME p}
+            end
+      val () =
+        if isAttr then
+          if (#prefix q = NONE andalso #localName q = "xmlns") orelse
+             #prefix q = SOME "xmlns" orelse
+             #uri q = SOME XmlName.xmlnsNamespace then
+            fail ("XTDE0855", "Invalid attribute name '" ^ trimmed ^ "' (xmlns is reserved)", NONE)
+          else if (#prefix q = SOME "xml") <> (#uri q = SOME xmlNs) then
+            fail ("XTDE0865", "Inconsistent 'xml' prefix/namespace binding on attribute '" ^ trimmed ^ "'", NONE)
+          else ()
+        else
+          if #prefix q = SOME "xmlns" orelse #uri q = SOME XmlName.xmlnsNamespace then
+            fail ("XTDE0820", "Invalid element name '" ^ trimmed ^ "' (xmlns is reserved)", NONE)
+          else if (#prefix q = SOME "xml") <> (#uri q = SOME xmlNs) then
+            fail ("XTDE0835", "Inconsistent 'xml' prefix/namespace binding on element '" ^ trimmed ^ "'", NONE)
+          else ()
     in
-      case XmlName.splitQName trimmed of
-        NONE => fail ("XTDE0820", "Invalid dynamic QName '" ^ trimmed ^ "'", NONE)
-      | SOME (NONE, loc) =>
-          let
-            val uriOpt =
-              case nsOpt of
-                SOME "" => NONE
-              | SOME u => SOME u
-              | NONE => if isAttr then NONE else defaultNs
-          in
-            {uri = uriOpt, localName = loc, prefix = NONE}
-          end
-      | SOME (SOME p, loc) =>
-          let
-            val uriOpt =
-              case nsOpt of
-                SOME "" => fail ("XTDE0835", "Prefixed QName '" ^ trimmed ^ "' cannot have empty namespace", NONE)
-              | SOME u => SOME u
-              | NONE =>
-                  (case XsltCompile.resolvePrefix (nsCtx, p) of
-                     SOME u => SOME u
-                   | NONE => fail ("XTDE0830", "Undeclared prefix '" ^ p ^ "' in dynamic QName", NONE))
-          in
-            {uri = uriOpt, localName = loc, prefix = SOME p}
-          end
+      q
     end
 
   and evalInstr (fr : eval_frame, instr : instr) : Xdm.seq =
+    let
+      val () = tickStep (#st fr)
+    in
     case instr of
       ISpanned (inner, _) => evalInstr (fr, inner)
 
@@ -2053,8 +2316,9 @@ struct
               Xdm.Node (Xdm.makeAttribute {name = aq, value = evalAvtStr (dc, avt)})
             ) attrs
           val bodyItems = Xdm.toList (evalSeqCtor (fr, body))
-          val (finalAttrs, finalNs, kids) =
+          val (rawAttrs, rawNs, kids) =
             buildComplexContent (setItems @ evaledAttrs @ bodyItems, [], namespaces, true)
+          val (finalAttrs, finalNs) = fixupElementAttrsAndNs (name, rawAttrs, rawNs)
           val elNode = Xdm.makeElement {
             name = name,
             attributes = finalAttrs,
@@ -2076,7 +2340,8 @@ struct
           val q = resolveDynamicQName (nmStr, nsOpt, nsContext, defaultNs, false)
           val setItems = evalAttrSets (fr, useAttrSets, [])
           val bodyItems = Xdm.toList (evalSeqCtor (fr, body))
-          val (finalAttrs, finalNs, kids) = buildComplexContent (setItems @ bodyItems, [], [], true)
+          val (rawAttrs, rawNs, kids) = buildComplexContent (setItems @ bodyItems, [], [], true)
+          val (finalAttrs, finalNs) = fixupElementAttrsAndNs (q, rawAttrs, rawNs)
           val elNode = Xdm.makeElement {
             name = q,
             attributes = finalAttrs,
@@ -2117,7 +2382,16 @@ struct
               SOME e => Xdm.toList (evalXPath (dc, e))
             | NONE => Xdm.toList (evalSeqCtor (fr, body))
           val uri = trim (simpleContent (items, ""))
-          val () = if uri = "" then fail ("XTDE0930", "xsl:namespace URI cannot be empty", NONE) else ()
+          val () =
+            if pref = "xmlns" orelse (pref <> "" andalso not (XmlName.isNCName pref)) then
+              fail ("XTDE0920", "Invalid xsl:namespace prefix '" ^ pref ^ "'", NONE)
+            else if uri = "" then
+              fail ("XTDE0930", "xsl:namespace URI cannot be empty", NONE)
+            else if uri = XmlName.xmlnsNamespace then
+              fail ("XTDE0905", "xsl:namespace URI cannot be the xmlns namespace", NONE)
+            else if (pref = "xml") <> (uri = xmlNs) then
+              fail ("XTDE0925", "Inconsistent 'xml' prefix/URI in xsl:namespace", NONE)
+            else ()
           val pOpt = if pref = "" then NONE else SOME pref
         in
           Xdm.singleton (Xdm.Node (Xdm.makeNamespace {prefix = pOpt, uri = uri}))
@@ -2131,6 +2405,12 @@ struct
               SOME e => Xdm.toList (evalXPath (dc, e))
             | NONE => Xdm.toList (evalSeqCtor (fr, body))
           val txt = simpleContent (items, case select of SOME _ => " " | NONE => "")
+          val () =
+            if String.isSubstring "--" txt orelse
+               (size txt > 0 andalso String.sub (txt, size txt - 1) = #"-") orelse
+               hasForbiddenXmlChar txt then
+              fail ("XTDE0950", "Invalid XML comment content (contains '--', ends with '-', or invalid XML char)", NONE)
+            else ()
         in
           Xdm.singleton (Xdm.Node (Xdm.makeComment txt))
         end
@@ -2149,6 +2429,10 @@ struct
             | NONE => Xdm.toList (evalSeqCtor (fr, body))
           val raw = simpleContent (items, case select of SOME _ => " " | NONE => "")
           val data = Ascii.trimLeft raw
+          val () =
+            if String.isSubstring "?>" data orelse hasForbiddenXmlChar data then
+              fail ("XTDE0960", "Invalid processing instruction content (contains '?>' or invalid XML char)", NONE)
+            else ()
         in
           Xdm.singleton (Xdm.Node (Xdm.makePI {target = target, data = data}))
         end
@@ -2183,12 +2467,14 @@ struct
                    in Xdm.singleton (Xdm.Node (applyNodeValidation (#schemas ss, #defaultValidation ss, valSpec, d))) end
                | Xdm.ElementNode =>
                    let
+                     val elQ = valOf (Xdm.nodeName n)
                      val initNs = if copyNamespaces then Xdm.namespaces n else []
                      val setItems = evalAttrSets (fr, useAttrSets, [])
                      val bodyItems = Xdm.toList (evalSeqCtor (fr, body))
-                     val (attrs, nss, kids) = buildComplexContent (setItems @ bodyItems, [], initNs, true)
+                     val (rawAttrs, rawNss, kids) = buildComplexContent (setItems @ bodyItems, [], initNs, true)
+                     val (attrs, nss) = fixupElementAttrsAndNs (elQ, rawAttrs, rawNss)
                      val elN = Xdm.makeElement {
-                       name = valOf (Xdm.nodeName n),
+                       name = elQ,
                        attributes = attrs,
                        namespaces = nss,
                        children = kids,
@@ -2277,31 +2563,35 @@ struct
           val TemplateDecl t = resolveNamedTemplate (fr, name)
           val (nonTun, tun) = evalWithParams (fr, params)
           val () = enterDepth st
-          val calleeBase : eval_frame = {
-            st = st,
-            contextItem = #contextItem fr,
-            contextPos = #contextPos fr,
-            contextSize = #contextSize fr,
-            currentItem = #currentItem fr,
-            localVars = [],
-            tunnelParams = tun,
-            currentMode = #currentMode fr,
-            activePkg = #ownerPkg t,
-            origTemplate = #original t,
-            origFunction = NONE,
-            origGlobal = NONE,
-            nextMatches = [],
-            currentTemplatePrec = SOME (#importPrec t),
-            currentGroup = #currentGroup fr,
-            currentGroupingKey = #currentGroupingKey fr,
-            currentMergeGroup = #currentMergeGroup fr,
-            currentMergeKey = #currentMergeKey fr,
-            regexGroups = #regexGroups fr,
-            currentOutputUri = #currentOutputUri fr
-          }
-          val boundFr = bindTemplateParams (calleeBase, #params t, nonTun, tun)
           val raw =
-            (evalSeqCtor (boundFr, #body t))
+            (let
+               val calleeBase : eval_frame = {
+                 st = st,
+                 contextItem = #contextItem fr,
+                 contextPos = #contextPos fr,
+                 contextSize = #contextSize fr,
+                 currentItem = #currentItem fr,
+                 localVars = [],
+                 tunnelParams = tun,
+                 currentMode = #currentMode fr,
+                 activePkg = #ownerPkg t,
+                 origTemplate = #original t,
+                 origFunction = NONE,
+                 origGlobal = NONE,
+                 nextMatches = #nextMatches fr,
+                 currentTemplatePrec = #currentTemplatePrec fr,
+                 currentGroup = #currentGroup fr,
+                 currentGroupingKey = #currentGroupingKey fr,
+                 currentMergeGroup = #currentMergeGroup fr,
+                 currentMergeKey = #currentMergeKey fr,
+                 regexGroups = #regexGroups fr,
+                 currentOutputUri = #currentOutputUri fr,
+                 hideGlobals = false
+               }
+               val boundFr = bindTemplateParams (calleeBase, #params t, nonTun, tun)
+             in
+               evalSeqCtor (boundFr, #body t)
+             end)
             handle ex => (leaveDepth st; raise ex)
           val () = leaveDepth st
         in
@@ -2346,7 +2636,9 @@ struct
           val sz = List.length ordered
           fun loop ([], _) = Xdm.empty
             | loop (it :: rest, pos) =
-                let val iFr = withFocus (SOME it, pos, sz, true) fr
+                let
+                  val () = tickStep (#st fr)
+                  val iFr = withFocus (SOME it, pos, sz, true) fr
                 in Xdm.append (evalSeqCtor (iFr, body), loop (rest, pos + 1)) end
         in
           loop (ordered, 1)
@@ -2454,16 +2746,39 @@ struct
               SOME ve =>
                 let
                   val atomics = XPathEval.atomize (evalXPath (dc, ve)) handle ex => wrapXPathExn ex
+                  fun realToNonNegIntInf (r : real) : IntInf.int =
+                    if not (Real.isFinite r) then
+                      fail ("XTDE0980", "xsl:number value cannot be NaN or infinite", NONE)
+                    else
+                      case XdmDecimal.fromReal r of
+                        NONE => fail ("XTDE0980", "xsl:number value is not a finite number", NONE)
+                      | SOME d =>
+                          let val iv = XdmDecimal.toIntInfTrunc (XdmDecimal.round (d, 0))
+                          in
+                            if IntInf.< (iv, IntInf.fromInt 0) then
+                              fail ("XTDE0980", "xsl:number value cannot be negative", NONE)
+                            else iv
+                          end
                   fun toIntInf a =
                     case #value a of
-                      XdmAtomic.AInteger iv => iv
-                    | XdmAtomic.ADecimal d => XdmDecimal.toIntInfTrunc (XdmDecimal.round (d, 0))
-                    | XdmAtomic.ADouble r => IntInf.fromInt (Real.round r)
+                      XdmAtomic.AInteger iv =>
+                        if IntInf.< (iv, IntInf.fromInt 0) then
+                          fail ("XTDE0980", "xsl:number value cannot be negative", NONE)
+                        else iv
+                    | XdmAtomic.ADecimal d =>
+                        let val iv = XdmDecimal.toIntInfTrunc (XdmDecimal.round (d, 0))
+                        in
+                          if IntInf.< (iv, IntInf.fromInt 0) then
+                            fail ("XTDE0980", "xsl:number value cannot be negative", NONE)
+                          else iv
+                        end
+                    | XdmAtomic.ADouble r => realToNonNegIntInf r
+                    | XdmAtomic.AFloat f => realToNonNegIntInf (Real32.toLarge f)
                     | _ =>
-                        (case #value (XdmAtomic.castBuiltin (a, XdmAtomic.Integer)) of
-                           XdmAtomic.AInteger iv => iv
+                        (case #value (XdmAtomic.castBuiltin (a, XdmAtomic.Double)) of
+                           XdmAtomic.ADouble r => realToNonNegIntInf r
                          | _ => fail ("XTDE0980", "xsl:number value must be numeric", NONE))
-                        handle XdmAtomic.CastError {code, message} => fail (code, message, NONE)
+                        handle XdmAtomic.CastError {message, ...} => fail ("XTDE0980", message, NONE)
                 in
                   List.map toIntInf atomics
                 end
@@ -2542,7 +2857,8 @@ struct
                          currentMergeGroup = #currentMergeGroup fr,
                          currentMergeKey = #currentMergeKey fr,
                          regexGroups = SOME ((0, text) :: groups),
-                         currentOutputUri = #currentOutputUri fr
+                         currentOutputUri = #currentOutputUri fr,
+                         hideGlobals = #hideGlobals fr
                        }
                      in evalSeqCtor (gFr, b) end)
             | Regex.NonMatch text =>
@@ -2570,7 +2886,8 @@ struct
                          currentMergeGroup = #currentMergeGroup fr,
                          currentMergeKey = #currentMergeKey fr,
                          regexGroups = NONE,
-                         currentOutputUri = #currentOutputUri fr
+                         currentOutputUri = #currentOutputUri fr,
+                         hideGlobals = #hideGlobals fr
                        }
                      in evalSeqCtor (gFr, b) end)
           fun loop ([], _) = Xdm.empty
@@ -2614,7 +2931,7 @@ struct
                  | _ => fail ("XTTE3210", "xsl:evaluate context-item must evaluate to at most one item", NONE))
             | NONE => NONE
 
-          (* Build dynamic context for evaluated expression with supplied params *)
+          (* Build dynamic context for evaluated expression with ONLY supplied params (XSLT 3.0 §10.4) *)
           val paramBindings0 : (XmlName.qname * Xdm.seq) list =
             case withParams of
               NONE => []
@@ -2652,7 +2969,8 @@ struct
             currentMergeGroup = NONE,
             currentMergeKey = NONE,
             regexGroups = NONE,
-            currentOutputUri = #currentOutputUri fr
+            currentOutputUri = #currentOutputUri fr,
+            hideGlobals = true
           }
           val res = evalXPath (buildDynamicContext evalFr, compiled)
         in
@@ -2703,7 +3021,8 @@ struct
                 currentMergeGroup = #currentMergeGroup fr,
                 currentMergeKey = #currentMergeKey fr,
                 regexGroups = #regexGroups fr,
-                currentOutputUri = SOME outUri
+                currentOutputUri = SOME outUri,
+                hideGlobals = #hideGlobals fr
               }
               val rawSeq = evalSeqCtor (docFr, body)
               val hasNonNodeNonAtomic =
@@ -2714,7 +3033,7 @@ struct
                   in Xdm.singleton (Xdm.Node (applyNodeValidation (#schemas ss, #defaultValidation ss, valSpec, d))) end
                 else rawSeq
             in
-              #secondaryDocs st := !(#secondaryDocs st) @ [(outUri, finalSeq, serParams)];
+              #secondaryDocs st := (outUri, finalSeq, serParams) :: !(#secondaryDocs st);
               Xdm.empty
             end
         end
@@ -2795,6 +3114,7 @@ struct
         in
           evalSeqCtor (docFr, body)
         end
+    end
 
   (* ---- <xsl:for-each-group> ---- *)
 
@@ -2804,6 +3124,7 @@ struct
                         sorts : sort_key list,
                         body : instr list) : Xdm.seq =
     let
+      val st = #st fr
       val dcBase = buildDynamicContext fr
       val pop = Xdm.toList (evalXPath (dcBase, select))
       val popSz = List.length pop
@@ -2821,16 +3142,26 @@ struct
           GroupBy {expr, composite, collation} =>
             let
               val cmp = resolveCollOpt collation
-              val acc : (XdmAtomic.atomic list * Xdm.item list ref) list ref = ref []
+              val groupsRev : (XdmAtomic.atomic list * Xdm.item list ref) list ref = ref []
+              val groupMap : Xdm.item list ref AtomicTupleMap.map ref = ref AtomicTupleMap.empty
 
               fun addToGroup (kt : XdmAtomic.atomic list, it : Xdm.item) =
-                case List.find (fn (k', _) => atomicTupleEqual (cmp, k', kt)) (!acc) of
-                  SOME (_, r) => r := it :: !r
-                | NONE => acc := !acc @ [(kt, ref [it])]
+                let val mapKey = (cmp, kt)
+                in
+                  case AtomicTupleMap.find (!groupMap, mapKey) of
+                    SOME r => r := it :: !r
+                  | NONE =>
+                      let val r = ref [it]
+                      in
+                        groupMap := AtomicTupleMap.insert (!groupMap, mapKey, r);
+                        groupsRev := (kt, r) :: !groupsRev
+                      end
+                end
 
               fun step ([], _) = ()
                 | step (it :: rest, pos) =
                     let
+                      val () = tickStep st
                       val iFr = withFocus (SOME it, pos, popSz, true) fr
                       val atomics = XPathEval.atomize (evalXPath (buildDynamicContext iFr, expr)) handle ex => wrapXPathExn ex
                       val () =
@@ -2839,19 +3170,21 @@ struct
                         else
                           let
                             (* Deduplicate keys within one item so an item enters each group at most once *)
-                            fun dedup ([], seen) = List.rev seen
-                              | dedup (k :: ks, seen) =
-                                  if List.exists (fn s => atomicTupleEqual (cmp, [s], [k])) seen then dedup (ks, seen)
-                                  else dedup (ks, k :: seen)
+                            fun dedup ([], _, revAcc) = List.rev revAcc
+                              | dedup (k :: ks, seenMap, revAcc) =
+                                  if AtomicTupleMap.member (seenMap, (cmp, [k])) then
+                                    dedup (ks, seenMap, revAcc)
+                                  else
+                                    dedup (ks, AtomicTupleMap.insert (seenMap, (cmp, [k]), ()), k :: revAcc)
                           in
-                            List.app (fn k => addToGroup ([k], it)) (dedup (atomics, []))
+                            List.app (fn k => addToGroup ([k], it)) (dedup (atomics, AtomicTupleMap.empty, []))
                           end
                     in
                       step (rest, pos + 1)
                     end
               val () = step (pop, 1)
             in
-              List.map (fn (kt, r) => (SOME (Xdm.fromList (List.map Xdm.Atomic kt)), List.rev (!r))) (!acc)
+              List.map (fn (kt, r) => (SOME (Xdm.fromList (List.map Xdm.Atomic kt)), List.rev (!r))) (List.rev (!groupsRev))
             end
 
         | GroupAdjacent {expr, composite, collation} =>
@@ -2868,6 +3201,7 @@ struct
                     end
                 | step (it :: rest, pos, curOpt, revGroups) =
                     let
+                      val () = tickStep st
                       val iFr = withFocus (SOME it, pos, popSz, true) fr
                       val atomics = XPathEval.atomize (evalXPath (buildDynamicContext iFr, expr)) handle ex => wrapXPathExn ex
                       val kt =
@@ -2897,8 +3231,9 @@ struct
                     in List.rev finalRev end
                 | step (it :: rest, pos, curRev, revGroups) =
                     let
+                      val () = tickStep st
                       val iFr = withFocus (SOME it, pos, popSz, true) fr
-                      val starts = XsltPattern.matchesWithSchemas (#schemas (#ss (#st fr)), buildDynamicContext iFr, pat, it) handle ex => wrapXPathExn ex
+                      val starts = XsltPattern.matchesWithSchemas (#schemas (#ss st), buildDynamicContext iFr, pat, it) handle ex => wrapXPathExn ex
                     in
                       if starts andalso not (null curRev) then
                         step (rest, pos + 1, [it], (NONE, List.rev curRev) :: revGroups)
@@ -2916,8 +3251,9 @@ struct
                     in List.rev finalRev end
                 | step (it :: rest, pos, curRev, revGroups) =
                     let
+                      val () = tickStep st
                       val iFr = withFocus (SOME it, pos, popSz, true) fr
-                      val ends = XsltPattern.matchesWithSchemas (#schemas (#ss (#st fr)), buildDynamicContext iFr, pat, it) handle ex => wrapXPathExn ex
+                      val ends = XsltPattern.matchesWithSchemas (#schemas (#ss st), buildDynamicContext iFr, pat, it) handle ex => wrapXPathExn ex
                       val curRev1 = it :: curRev
                     in
                       if ends then
@@ -2930,7 +3266,7 @@ struct
             end
 
       fun makeGroupFrame (gKeyOpt, members, pos, total) : eval_frame = {
-        st = #st fr,
+        st = st,
         contextItem = SOME (List.hd members),
         contextPos = pos,
         contextSize = total,
@@ -2949,7 +3285,8 @@ struct
         currentMergeGroup = #currentMergeGroup fr,
         currentMergeKey = #currentMergeKey fr,
         regexGroups = #regexGroups fr,
-        currentOutputUri = #currentOutputUri fr
+        currentOutputUri = #currentOutputUri fr,
+        hideGlobals = #hideGlobals fr
       }
 
       (* Sort groups if <xsl:sort> is present *)
@@ -2958,48 +3295,84 @@ struct
         else
           let
             val nGroups = List.length groups
-            val tagged =
-              List.tabulate (nGroups, fn i => (i, List.nth (groups, i)))
-            (* Evaluate sort keys using each group's frame *)
-            val firstSortKeys =
-              List.map (fn (idx, (gKeyOpt, members)) =>
+            val sortSpecs =
+              List.map (fn sk =>
                 let
-                  val gFr = makeGroupFrame (gKeyOpt, members, idx + 1, nGroups)
-                  val gDc = buildDynamicContext gFr
-                  val ks =
-                    List.map (fn sk =>
-                      let
-                        val raw =
-                          case #select sk of
-                            SOME e => evalXPath (gDc, e)
-                          | NONE =>
-                              if null (#body sk) then Xdm.singleton (List.hd members)
-                              else evalSeqCtor (gFr, #body sk)
-                        val ordDesc =
-                          case #order sk of
-                            SOME a => trim (evalAvtStr (dcBase, a)) = "descending"
-                          | NONE => false
-                        val isNum =
-                          case #dataType sk of
-                            SOME a => trim (evalAvtStr (dcBase, a)) = "number"
-                          | NONE => false
-                        val atomics = XPathEval.atomize raw handle ex => wrapXPathExn ex
-                        val keyOpt =
+                  val ordStr = case #order sk of SOME a => trim (evalAvtStr (dcBase, a)) | NONE => "ascending"
+                  val desc =
+                    case ordStr of
+                      "ascending" => false
+                    | "descending" => true
+                    | other => fail ("XTDE0030", "Invalid xsl:sort order='" ^ other ^ "'", NONE)
+                  val dtOpt = Option.map (fn a => trim (evalAvtStr (dcBase, a))) (#dataType sk)
+                  val isNum = (dtOpt = SOME "number")
+                  val caseOrdOpt = Option.map (fn a => trim (evalAvtStr (dcBase, a))) (#caseOrder sk)
+                  val collCmp =
+                    case #collation sk of
+                      NONE => String.compare
+                    | SOME a => (XPathEval.compareWithCollation (trim (evalAvtStr (dcBase, a))) handle ex => wrapXPathExn ex)
+                  fun cmpStr (s1, s2) =
+                    case caseOrdOpt of
+                      NONE => collCmp (s1, s2)
+                    | SOME co =>
+                        let
+                          val l1 = Ascii.toLower s1
+                          val l2 = Ascii.toLower s2
+                        in
+                          case String.compare (l1, l2) of
+                            EQUAL =>
+                              if co = "upper-first" then String.compare (s1, s2)
+                              else String.compare (s2, s1)
+                          | ord => ord
+                        end
+                in
+                  (sk, desc, isNum, dtOpt, cmpStr)
+                end) sorts
+
+            fun buildGroupKeys ([], _, acc) = List.rev acc
+              | buildGroupKeys ((gKeyOpt, members) :: rest, pos, acc) =
+                  let
+                    val () = tickStep st
+                    val gFr = makeGroupFrame (gKeyOpt, members, pos, nGroups)
+                    val gDc = buildDynamicContext gFr
+                    val ks =
+                      List.map (fn (sk, _, isNum, dtOpt, _) =>
+                        let
+                          val raw =
+                            case #select sk of
+                              SOME e => evalXPath (gDc, e)
+                            | NONE =>
+                                if null (#body sk) then Xdm.singleton (List.hd members)
+                                else evalSeqCtor (gFr, #body sk)
+                          val atomics = XPathEval.atomize raw handle ex => wrapXPathExn ex
+                        in
                           case atomics of
                             [] => NONE
-                          | a :: _ =>
-                              if isNum then (SOME (XdmAtomic.castBuiltin (a, XdmAtomic.Double)) handle XdmAtomic.CastError _ => NONE)
+                          | [a] =>
+                              if isNum then
+                                (SOME (XdmAtomic.castBuiltin (a, XdmAtomic.Double)) handle XdmAtomic.CastError _ => NONE)
+                              else if dtOpt = SOME "text" then
+                                SOME (mkStringAtomic (XdmAtomic.canonicalString a))
                               else SOME a
-                      in (ordDesc, keyOpt) end
-                    ) sorts
-                in
-                  ((gKeyOpt, members), ks)
-                end) tagged
+                          | _ =>
+                              let val joined = String.concatWith " " (List.map XdmAtomic.canonicalString atomics)
+                              in
+                                if isNum then
+                                  (SOME (XdmAtomic.parseLexical (XdmAtomic.Double, joined)) handle XdmAtomic.CastError _ => NONE)
+                                else SOME (mkStringAtomic joined)
+                              end
+                        end
+                      ) sortSpecs
+                  in
+                    buildGroupKeys (rest, pos + 1, ((gKeyOpt, members), ks) :: acc)
+                  end
+
+            val firstSortKeys = buildGroupKeys (groups, 1, [])
 
             fun cmpG ((_, ks1), (_, ks2)) =
               let
-                fun loop ([], []) = EQUAL
-                  | loop ((desc, aOpt) :: r1, (_, bOpt) :: r2) =
+                fun loop ([], [], []) = EQUAL
+                  | loop ((_, desc, _, _, cmpStr) :: sps, aOpt :: r1, bOpt :: r2) =
                       let
                         val o1 =
                           case (aOpt, bOpt) of
@@ -3007,20 +3380,24 @@ struct
                           | (NONE, SOME _) => LESS
                           | (SOME _, NONE) => GREATER
                           | (SOME a, SOME b) =>
-                              (case XdmAtomic.compareNumericExact (a, b) of
-                                 SOME ord => ord
-                               | NONE =>
-                                   (if XPathEval.valueCompare String.compare ("lt", a, b) then LESS
-                                    else if XPathEval.valueCompare String.compare ("gt", a, b) then GREATER
-                                    else EQUAL)
-                                   handle XPath.XPathError _ =>
-                                     String.compare (XdmAtomic.canonicalString a, XdmAtomic.canonicalString b))
+                              if isNaNAtomic a andalso isNaNAtomic b then EQUAL
+                              else if isNaNAtomic a then LESS
+                              else if isNaNAtomic b then GREATER
+                              else
+                                (case XdmAtomic.compareNumericExact (a, b) of
+                                   SOME ord => ord
+                                 | NONE =>
+                                     (if XPathEval.valueCompare cmpStr ("lt", a, b) then LESS
+                                      else if XPathEval.valueCompare cmpStr ("gt", a, b) then GREATER
+                                      else EQUAL)
+                                     handle XPath.XPathError _ =>
+                                       cmpStr (XdmAtomic.canonicalString a, XdmAtomic.canonicalString b))
                         val o2 = if desc then (case o1 of LESS => GREATER | GREATER => LESS | EQUAL => EQUAL) else o1
                       in
-                        case o2 of EQUAL => loop (r1, r2) | ord => ord
+                        case o2 of EQUAL => loop (sps, r1, r2) | ord => ord
                       end
                   | loop _ = EQUAL
-              in loop (ks1, ks2) end
+              in loop (sortSpecs, ks1, ks2) end
           in
             List.map #1 (stableSort cmpG firstSortKeys)
           end
@@ -3028,7 +3405,9 @@ struct
       val totalGroups = List.length sortedGroups
       fun evalGroups ([], _) = Xdm.empty
         | evalGroups ((gKeyOpt, members) :: rest, pos) =
-            let val gFr = makeGroupFrame (gKeyOpt, members, pos, totalGroups)
+            let
+              val () = tickStep st
+              val gFr = makeGroupFrame (gKeyOpt, members, pos, totalGroups)
             in Xdm.append (evalSeqCtor (gFr, body), evalGroups (rest, pos + 1)) end
     in
       evalGroups (sortedGroups, 1)
@@ -3042,6 +3421,7 @@ struct
                    body : instr list,
                    onCompletion : (xp_expr option * instr list) option) : Xdm.seq =
     let
+      val st = #st fr
       val items = Xdm.toList (evalXPath (buildDynamicContext fr, select))
       val sz = List.length items
 
@@ -3096,6 +3476,7 @@ struct
             end
         | loop (it :: rest, pos, paramVals, revOut) =
             let
+              val () = tickStep st
               val iterFr = bindIterVars (paramVals, withFocus (SOME it, pos, sz, true) fr)
               datatype step_res =
                   Normal of Xdm.seq
@@ -3121,6 +3502,7 @@ struct
 
   and evalMerge (fr : eval_frame, sources : merge_source_spec list, action : instr list) : Xdm.seq =
     let
+      val st = #st fr
       val dcBase = buildDynamicContext fr
 
       (* Pre-compute key order/type/collation specs from first source *)
@@ -3156,14 +3538,18 @@ struct
                     | (NONE, SOME _) => LESS
                     | (SOME _, NONE) => GREATER
                     | (SOME a, SOME b) =>
-                        (case XdmAtomic.compareNumericExact (a, b) of
-                           SOME ord => ord
-                         | NONE =>
-                             (if XPathEval.valueCompare cmp ("lt", a, b) then LESS
-                              else if XPathEval.valueCompare cmp ("gt", a, b) then GREATER
-                              else EQUAL)
-                             handle XPath.XPathError _ =>
-                               cmp (XdmAtomic.canonicalString a, XdmAtomic.canonicalString b))
+                        if isNaNAtomic a andalso isNaNAtomic b then EQUAL
+                        else if isNaNAtomic a then LESS
+                        else if isNaNAtomic b then GREATER
+                        else
+                          (case XdmAtomic.compareNumericExact (a, b) of
+                             SOME ord => ord
+                           | NONE =>
+                               (if XPathEval.valueCompare cmp ("lt", a, b) then LESS
+                                else if XPathEval.valueCompare cmp ("gt", a, b) then GREATER
+                                else EQUAL)
+                               handle XPath.XPathError _ =>
+                                 cmp (XdmAtomic.canonicalString a, XdmAtomic.canonicalString b))
                   val o2 = if desc then (case o1 of LESS => GREATER | GREATER => LESS | EQUAL => EQUAL) else o1
                 in
                   case o2 of EQUAL => loop (sps, r1, r2) | ord => ord
@@ -3183,7 +3569,7 @@ struct
                 let
                   val uris = XPathEval.atomize (evalXPath (dcBase, fes)) handle ex => wrapXPathExn ex
                   val resolver = XPath.resolverOf dcBase
-                  val ss = #ss (#st fr)
+                  val ss = #ss st
                 in
                   List.map (fn a =>
                     let val u = XsltCompile.resolveUriRelative (#baseUri ss, XdmAtomic.canonicalString a, NONE)
@@ -3207,6 +3593,7 @@ struct
               fun build ([], _, acc) = List.rev acc
                 | build (it :: rest, pos, acc) =
                     let
+                      val () = tickStep st
                       val iFr = withFocus (SOME it, pos, sz, true) fr
                       val iDc = buildDynamicContext iFr
                       val ks =
@@ -3242,6 +3629,7 @@ struct
       fun kWayMerge (curStreams : (string option * (XdmAtomic.atomic option list * Xdm.item) list) list,
                      revGroups : (XdmAtomic.atomic option list * (string option * Xdm.seq) list) list) =
         let
+          val () = tickStep st
           val heads = List.mapPartial (fn (_, []) => NONE | (_, (k, _) :: _) => SOME k) curStreams
         in
           case heads of
@@ -3277,11 +3665,12 @@ struct
       fun runGroups ([], _) = Xdm.empty
         | runGroups ((kTuple, gParts) :: rest, pos) =
             let
+              val () = tickStep st
               val keySeq = Xdm.fromList (List.mapPartial (fn SOME a => SOME (Xdm.Atomic a) | NONE => NONE) kTuple)
               val allItems = List.concat (List.map (fn (_, s) => Xdm.toList s) gParts)
               val ctxOpt = case allItems of x :: _ => SOME x | [] => NONE
               val mFr : eval_frame = {
-                st = #st fr,
+                st = st,
                 contextItem = ctxOpt,
                 contextPos = pos,
                 contextSize = totalG,
@@ -3300,7 +3689,8 @@ struct
                 currentMergeGroup = SOME gParts,
                 currentMergeKey = SOME keySeq,
                 regexGroups = #regexGroups fr,
-                currentOutputUri = #currentOutputUri fr
+                currentOutputUri = #currentOutputUri fr,
+                hideGlobals = #hideGlobals fr
               }
             in
               Xdm.append (evalSeqCtor (mFr, action), runGroups (rest, pos + 1))
@@ -3337,11 +3727,6 @@ struct
                 else acc
           end
         ) [] (#globals ss)
-
-      val knownNames = List.map (fn ((_, q), _) => q) grouped
-
-      fun isKnownGlobal (q : XmlName.qname) : bool =
-        List.exists (fn q' => XmlName.equalExpanded (q', q)) knownNames
 
       fun evalOneGlobal (scopeKey : string, GlobalVarDecl g) : Xdm.seq =
         if #visibility g = VisAbstract then
@@ -3389,7 +3774,8 @@ struct
                             currentMergeGroup = NONE,
                             currentMergeKey = NONE,
                             regexGroups = NONE,
-                            currentOutputUri = NONE
+                            currentOutputUri = NONE,
+                            hideGlobals = false
                           }
                         in
                           evalVarBinding (gFr, #select g, #body g, #asType g, #valSpec g)
@@ -3407,9 +3793,9 @@ struct
                 let
                   val resOpt =
                     SOME (evalOneGlobal (sk, g))
-                    handle XsltError {code, ...} =>
+                    handle XsltError {code, message, span} =>
                       if #localName code = "XPST0008" then NONE
-                      else raise XsltError {code = code, message = "Error initializing global $" ^ XmlName.qualifiedName q, span = NONE}
+                      else raise XsltError {code = code, message = message, span = span}
                 in
                   case resOpt of
                     SOME v =>
@@ -3424,13 +3810,13 @@ struct
             else
               let
                 val ((_, q0), _) = List.hd deferred
-                val _ = isKnownGlobal q0
               in
                 fail ("XTDE0640", "Circular or unresolvable dependency in global variable $" ^ XmlName.qualifiedName q0, NONE)
               end
           end
     in
-      resolveRounds (List.rev grouped)
+      resolveRounds (List.rev grouped);
+      #globalsDone st := true
     end
 
   (* ---- Public Transformation Entry Point ---- *)
@@ -3445,16 +3831,25 @@ struct
           SOME l => #maxCallDepth l
         | NONE => SOME 256
 
+      val maxSteps =
+        case #limits rcfg of
+          SOME l => #maxSteps l
+        | NONE => SOME 10000000
+
       val st : runtime_state = {
         ss = ss,
         runCfg = rcfg,
         sourceDoc = strippedDocOpt,
         globalsResolved = ref [],
+        globalsDone = ref false,
+        pkgBaseDc = ref [],
         keyCache = ref [],
         accCache = ref [],
         secondaryDocs = ref [],
         callDepth = ref 0,
-        maxCallDepth = maxDepth
+        maxCallDepth = maxDepth,
+        steps = ref 0,
+        maxSteps = maxSteps
       }
 
       val () = resolveAllGlobals st
@@ -3481,7 +3876,8 @@ struct
         currentMergeGroup = NONE,
         currentMergeKey = NONE,
         regexGroups = NONE,
-        currentOutputUri = NONE
+        currentOutputUri = NONE,
+        hideGlobals = false
       }
 
       val rawPrincipal =
@@ -3533,7 +3929,7 @@ struct
       {
         principal = finalPrincipal,
         principalFormat = serParams,
-        secondary = !(#secondaryDocs st)
+        secondary = List.rev (!(#secondaryDocs st))
       }
     end
 end

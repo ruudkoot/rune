@@ -1051,14 +1051,14 @@ struct
                       val tRank = List.length cycList
                       val ok = Ideal.fromInt (k, oneI)
                       val fbIdls = Vector.map (fn pr => Ideal.fromPrime (k, pr)) fb
+                      val expCl = case cycList of d0 :: _ => d0 | [] => oneI
                       val clGens = List.tabulate (tRank, fn colIdx =>
                         let
-                          val di = List.nth (cycList, colIdx)
                           fun mulRow (i, acc) =
                             if i >= m then acc
                             else
                               let
-                                val e = IntInf.mod (IntMat.sub (snfUInv, i, colIdx), di)
+                                val e = IntInf.mod (IntMat.sub (snfUInv, i, colIdx), expCl)
                               in
                                 if e = zeroI then mulRow (i + 1, acc)
                                 else
@@ -1078,6 +1078,17 @@ struct
                         let
                           val n = Nf.degree k
                           val sumAbs = Vector.foldl (fn (e, acc) => IntInf.+ (acc, IntInf.abs e)) zeroI zVec
+                          val maxL = Vector.foldl (fn (b, acc) =>
+                            let
+                              val ab = RealBall.toReal (RealBall.abs b)
+                            in
+                              Real.max (acc, ab)
+                            end) 0.0 logVec
+                          val estBits =
+                            if Real.isFinite maxL andalso maxL >= 0.0 andalso maxL < 10000.0 then
+                              Real.ceil (maxL / 0.69314718) + 128
+                            else 512
+                          val maxTryPrec = Int.min (16384, Int.max (4096, estBits * 2))
                           fun directExpand () =
                             let
                               fun loop (j, acc) =
@@ -1168,7 +1179,7 @@ struct
                             in
                               case BallLinAlg.realSolve tryPrec (matA, rhsB) of
                                 NONE =>
-                                  if tryPrec >= 4096 then directExpand ()
+                                  if tryPrec >= maxTryPrec then directExpand ()
                                   else approxExpand (tryPrec * 2)
                               | SOME solMat =>
                                   let
@@ -1181,27 +1192,32 @@ struct
                                   in
                                     case roundCols (0, []) of
                                       NONE =>
-                                        if tryPrec >= 4096 then directExpand ()
+                                        if tryPrec >= maxTryPrec then directExpand ()
                                         else approxExpand (tryPrec * 2)
                                     | SOME coords =>
                                         let
                                           val cand = Nf.fromCoords coords
                                           val nm = Nf.eltNorm (k, cand)
+                                          val logsMatch =
+                                            if nm <> Rational.one andalso nm <> Rational.fromInt ~1 then false
+                                            else
+                                              let
+                                                val candLog = logEmbed tryPrec (curK, cand)
+                                                fun chk i =
+                                                  if i >= Vector.length logVec then true
+                                                  else if RealBall.overlaps (Vector.sub (candLog, i), Vector.sub (logVec, i)) then
+                                                    chk (i + 1)
+                                                  else false
+                                              in
+                                                chk 0
+                                              end
                                         in
-                                          if nm = Rational.one orelse nm = Rational.fromInt ~1 then
-                                            cand
-                                          else if tryPrec >= 4096 then directExpand ()
+                                          if logsMatch then cand
+                                          else if tryPrec >= maxTryPrec then directExpand ()
                                           else approxExpand (tryPrec * 2)
                                         end
                                   end
                             end
-                          val maxL = Vector.foldl (fn (b, acc) =>
-                            let
-                              val ab = RealBall.toReal (RealBall.abs b)
-                            in
-                              Real.max (acc, ab)
-                            end) 0.0 logVec
-                          val estBits = Real.ceil (maxL / 0.69314718) + 128
                         in
                           if IntInf.<= (sumAbs, IntInf.fromInt 32) andalso estBits <= 512 then
                             directExpand ()
@@ -1242,6 +1258,15 @@ struct
 
   fun init {poly : IntPoly.t, prec : int, tech : {c1 : real, c2 : real} option} : t =
     let
+      val () =
+        case tech of
+          NONE => ()
+        | SOME t =>
+            if not (Real.isFinite (#c1 t)) orelse #c1 t <= 0.0 orelse
+               not (Real.isFinite (#c2 t)) orelse #c2 t <= 0.0 then
+              MathError.raiseError (MathError.Domain, "Bnf.init",
+                "tech parameters c1 and c2 must be finite and positive")
+            else ()
       val k = Nf.init {poly = poly, prec = Int.max (prec, 128), partialMaxOrder = false}
       val n = Nf.degree k
       val wp = Int.max (prec + 64, 192)
@@ -1274,9 +1299,18 @@ struct
           val r = r1 + r2 - 1
           val (w, _) = Nf.rootsOf1 k
           val bMink = minkowskiBound k
-          val logD = Math.ln (Real.fromLargeInt (IntInf.toLarge (IntInf.abs dK)))
+          val absD = IntInf.abs dK
+          val logD =
+            if MathBits.bitLength absD > 900 then
+              Real.fromInt (MathBits.bitLength absD) * 0.6931471805599453
+            else
+              Math.ln (Real.fromLargeInt (IntInf.toLarge absD))
           val c1 = case tech of SOME t => #c1 t | NONE => 0.4
-          val bachRaw = IntInf.fromInt (Real.ceil (c1 * logD * logD))
+          val bachVal = c1 * logD * logD
+          val bachRaw =
+            if Real.isFinite bachVal andalso bachVal > 0.0 andalso bachVal < 1.0e7 then
+              IntInf.fromInt (Real.ceil bachVal)
+            else IntInf.fromInt 200
           val bInit0 =
             if IntInf.<= (bMink, IntInf.fromInt 80) then
               IntInf.max (IntInf.fromInt 25, bMink)
@@ -1454,8 +1488,8 @@ struct
                     end
                 end
 
-              fun walkLoop (round : int, rng : Random.gen) : t =
-                case solveFromRelations (k, kWp, wp, prec, fb, !rels, hrEst, MathError.AssumedGRH) of
+              fun walkLoop (round : int, curHr : real, rng : Random.gen) : t =
+                case solveFromRelations (k, kWp, wp, prec, fb, !rels, curHr, MathError.AssumedGRH) of
                   SOME (bnfRes, _) => bnfRes
                 | NONE =>
                     if round > 120 then
@@ -1464,8 +1498,12 @@ struct
                         "Buchmann relation search exceeded iteration budget")
                     else
                       let
+                        val nextHr =
+                          if round = 40 then estimateHR (k, w, 2500)
+                          else if round = 80 then estimateHR (k, w, 6000)
+                          else curHr
                         val miss = missingRowIndices ()
-                        val (batchRng, nextRng) =
+                        val nextRng =
                           let
                             fun step (iter : int, g : Random.gen) : Random.gen =
                               if iter >= Int.max (6, m div 3 + 2) then g
@@ -1513,16 +1551,14 @@ struct
                                   else ();
                                   step (iter + 1, g5)
                                 end
-                            val gOut = step (0, rng)
                           in
-                            (gOut, gOut)
+                            step (0, rng)
                           end
-                        val _ = batchRng
                       in
-                        walkLoop (round + 1, nextRng)
+                        walkLoop (round + 1, nextHr, nextRng)
                       end
             in
-              walkLoop (0, Random.fromSeed 0w2026)
+              walkLoop (0, hrEst, Random.fromSeed 0w2026)
             end
         in
           runWithFB (fb0, fbGroups0)
@@ -1552,7 +1588,7 @@ struct
             buildGroups (i + 1, ins acc)
           end
       val fbGroups = buildGroups (0, [])
-      val (numIdl, denIdl) = Ideal.numDen (k, idlIn)
+      val (_, denIdl) = Ideal.numDen (k, idlIn)
       val denRat = Ideal.down (k, denIdl)
       val denInt = Rational.num denRat
       val scaleElt = fromIntElt (k, denInt)
@@ -1657,10 +1693,11 @@ struct
                 fun mulInv (j, acc) =
                   if j >= r then acc
                   else
-                    case roundBallNearest (BallLinAlg.realSub (sol, j, 0)) of
+                    case RealBall.roundInt (BallLinAlg.realSub (sol, j, 0)) of
                       NONE => acc
                     | SOME q =>
-                        if q = zeroI then mulInv (j + 1, acc)
+                        if q = zeroI orelse IntInf.> (IntInf.abs q, IntInf.fromInt 100000) then
+                          mulInv (j + 1, acc)
                         else
                           let val uPow = Nf.eltPow (k, List.nth (fus, j), IntInf.~ q) in
                             mulInv (j + 1, Nf.eltMul (k, acc, uPow))
@@ -1828,10 +1865,14 @@ struct
           val {factors = hFacs, ...} = FactorInt.factorInt hOrder
           val hPrimes = List.map #1 hFacs
           val regMin = zimmertRegulatorMin (r1, r2, #tuOrder b)
-          val regVal = RealBall.toReal (#reg b)
+          val regUpper = RealBall.toReal (RealBall.fromBigFloat (RealBall.upper 64 (#reg b)))
           val maxUnitP =
             if r = 0 then oneI
-            else IntInf.fromInt (Real.floor (regVal / regMin))
+            else if Real.isFinite regUpper andalso regUpper > 0.0 andalso regUpper / regMin < 1.0e7 then
+              IntInf.fromInt (Real.floor (regUpper / regMin + 1.0e~9))
+            else
+              MathError.raiseError (MathError.Budget, "Bnf.certify",
+                "regulator too large for unconditional certification")
           val unitPrimes =
             if IntInf.< (maxUnitP, twoI) then []
             else Vector.foldr (op ::) [] (Prime.primesInRange (twoI, maxUnitP))
@@ -2071,24 +2112,26 @@ struct
                                             buildGroups (i + 1, ins acc)
                                           end
                                       val fbGrps = buildGroups (0, [])
+                                      val wpCur = Int.max (#prec curB + 64, 192)
+                                      val (alphaNew, expsNew) =
+                                        case factorIdealOverFB (k, rootIdl, nRoot, m, fbGrps) of
+                                          SOME rootExps => (root, rootExps)
+                                        | NONE =>
+                                            let val (betaS, wS) = smoothIdealOverFB (curB, rootIdl) in
+                                              (Nf.eltDiv (k, root, betaS), wS)
+                                            end
+                                      val newRel = {
+                                        alpha = alphaNew,
+                                        exps = expsNew,
+                                        logEmb = logEmbed wpCur (#kWp curB, alphaNew)
+                                      }
+                                      val allRels = newRel :: Vector.foldr (op ::) [] (#relations curB)
+                                      val hrEst = estimateHR (k, #tuOrder curB, 800)
                                     in
-                                      case factorIdealOverFB (k, rootIdl, nRoot, m, fbGrps) of
-                                        SOME rootExps =>
-                                          let
-                                            val newRel = {
-                                              alpha = root,
-                                              exps = rootExps,
-                                              logEmb = logEmbed (Int.max (#prec curB + 64, 192)) (k, root)
-                                            }
-                                            val allRels = newRel :: Vector.foldr (op ::) [] (#relations curB)
-                                            val hrEst = estimateHR (k, #tuOrder curB, 800)
-                                          in
-                                            case solveFromRelations (k, #kWp curB, Int.max (#prec curB + 64, 192),
-                                                                     #prec curB, fb, allRels, hrEst,
-                                                                     MathError.Unconditional) of
-                                              SOME (updated, _) => SOME updated
-                                            | NONE => NONE
-                                          end
+                                      case solveFromRelations (k, #kWp curB, wpCur,
+                                                               #prec curB, fb, allRels, hrEst,
+                                                               MathError.Unconditional) of
+                                        SOME (updated, _) => SOME updated
                                       | NONE => testFree (c + 1)
                                     end
                               end
@@ -2148,6 +2191,11 @@ struct
     let
       val k = #nf b
       val kWp = #kWp b
+      val () =
+        if Vector.length (Nf.toCoords x) <> Nf.degree k then
+          MathError.raiseError (MathError.DimensionMismatch, "Bnf.isUnit",
+            "element vector length does not match field degree")
+        else ()
     in
       if isZeroElt x orelse not (isIntegralElt x) then NONE
       else
@@ -2178,42 +2226,62 @@ struct
                  | NONE => NONE)
               else
                 let
-                  val wp = Int.max (#prec b + 64, 192)
-                  val fuLogs = #fuLogs b
-                  val xLog = logEmbed wp (kWp, x)
-                  val matL = BallLinAlg.realFromRows (Vector.tabulate (r, fn i =>
-                    Vector.tabulate (r, fn j => Vector.sub (List.nth (fuLogs, j), i))))
-                  val rhs = BallLinAlg.realFromRows (Vector.tabulate (r, fn i =>
-                    Vector.fromList [Vector.sub (xLog, i)]))
+                  val baseWp = Int.max (#prec b + 64, 192)
+                  fun solveAt (curWp : int, curK : Nf.t, curFuLogs : RealBall.t vector list)
+                        : IntInf.int list option =
+                    let
+                      val xLog = logEmbed curWp (curK, x)
+                      val matL = BallLinAlg.realFromRows (Vector.tabulate (r, fn i =>
+                        Vector.tabulate (r, fn j => Vector.sub (List.nth (curFuLogs, j), i))))
+                      val rhs = BallLinAlg.realFromRows (Vector.tabulate (r, fn i =>
+                        Vector.fromList [Vector.sub (xLog, i)]))
+                      fun retryOrNone () =
+                        if curWp >= 2048 then NONE
+                        else
+                          let
+                            val nxtWp = curWp * 2
+                            val nxtK = Nf.newPrec (k, nxtWp)
+                            val nxtFuLogs = List.map (fn u => logEmbed nxtWp (nxtK, u)) fus
+                          in
+                            solveAt (nxtWp, nxtK, nxtFuLogs)
+                          end
+                    in
+                      case BallLinAlg.realSolve curWp (matL, rhs) of
+                        NONE => retryOrNone ()
+                      | SOME sol =>
+                          let
+                            fun getExps (j, acc) =
+                              if j >= r then SOME (List.rev acc)
+                              else
+                                case RealBall.roundInt (BallLinAlg.realSub (sol, j, 0)) of
+                                  NONE => NONE
+                                | SOME ej => getExps (j + 1, ej :: acc)
+                          in
+                            case getExps (0, []) of
+                              NONE => retryOrNone ()
+                            | SOME uExps =>
+                                let
+                                  val () =
+                                    if List.exists (fn e => IntInf.> (IntInf.abs e, IntInf.fromInt 100000)) uExps then
+                                      MathError.raiseError (MathError.Budget, "Bnf.isUnit",
+                                        "unit exponent exceeds verification budget")
+                                    else ()
+                                  fun remProd ([], [], acc) = acc
+                                    | remProd (u :: us, e :: es, acc) =
+                                        remProd (us, es,
+                                          if e = zeroI then acc
+                                          else Nf.eltMul (k, acc, Nf.eltPow (k, u, IntInf.~ e)))
+                                    | remProd _ = Nf.zero k
+                                  val rem = remProd (fus, uExps, x)
+                                in
+                                  case findTorsion rem of
+                                    SOME e0 => SOME (uExps @ [IntInf.fromInt e0])
+                                  | NONE => NONE
+                                end
+                          end
+                    end
                 in
-                  case BallLinAlg.realSolve wp (matL, rhs) of
-                    NONE => NONE
-                  | SOME sol =>
-                      let
-                        fun getExps (j, acc) =
-                          if j >= r then SOME (List.rev acc)
-                          else
-                            case roundBallNearest (BallLinAlg.realSub (sol, j, 0)) of
-                              NONE => NONE
-                            | SOME ej => getExps (j + 1, ej :: acc)
-                      in
-                        case getExps (0, []) of
-                          NONE => NONE
-                        | SOME uExps =>
-                            let
-                              fun remProd ([], [], acc) = acc
-                                | remProd (u :: us, e :: es, acc) =
-                                    remProd (us, es,
-                                      if e = zeroI then acc
-                                      else Nf.eltMul (k, acc, Nf.eltPow (k, u, IntInf.~ e)))
-                                | remProd _ = Nf.zero k
-                              val rem = remProd (fus, uExps, x)
-                            in
-                              case findTorsion rem of
-                                SOME e0 => SOME (uExps @ [IntInf.fromInt e0])
-                              | NONE => NONE
-                            end
-                      end
+                  solveAt (baseWp, kWp, #fuLogs b)
                 end
             end
         end
@@ -2223,6 +2291,13 @@ struct
     let
       val k = #nf b
       val kLen = List.length primes
+      fun hasDup [] = false
+        | hasDup (p :: ps) = List.exists (fn q => q = p) ps orelse hasDup ps
+      val () =
+        if hasDup primes then
+          MathError.raiseError (MathError.Domain, "Bnf.sUnits",
+            "prime ideal list must not contain duplicates")
+        else ()
     in
       if kLen = 0 then
         {nf = k, primes = [], hnfS = IntMat.zero (0, 0), sGens = []}
@@ -2393,14 +2468,76 @@ struct
             in
               Ideal.hnf (k, [piJ])
             end)
+          (* Build F_2 echelon basis of unit sign vectors for narrow-class-preserving reduction *)
+          val unitSignBasis : bool array option array = Array.array (r1, NONE)
+          val () =
+            let
+              fun insertVec (v : bool array) : unit =
+                let
+                  fun go i =
+                    if i >= r1 then ()
+                    else if not (Array.sub (v, i)) then go (i + 1)
+                    else
+                      case Array.sub (unitSignBasis, i) of
+                        NONE => Array.update (unitSignBasis, i, SOME v)
+                      | SOME piv =>
+                          (let
+                             fun xorL j =
+                               if j >= r1 then ()
+                               else (Array.update (v, j, Array.sub (v, j) <> Array.sub (piv, j));
+                                     xorL (j + 1))
+                           in
+                             xorL i
+                           end;
+                           go (i + 1))
+                in
+                  go 0
+                end
+            in
+              Vector.app (fn uBits =>
+                insertVec (Array.tabulate (r1, fn i => Vector.sub (uBits, i) <> zeroI))) unitRelSigns
+            end
+          fun inUnitSignSpan (sg : int vector) : bool =
+            let
+              val target = Array.tabulate (r1, fn i => Vector.sub (sg, i) < 0)
+              fun reduceTarget i =
+                if i >= r1 then true
+                else if not (Array.sub (target, i)) then reduceTarget (i + 1)
+                else
+                  case Array.sub (unitSignBasis, i) of
+                    NONE => false
+                  | SOME piv =>
+                      (let
+                         fun xorL j =
+                           if j >= r1 then ()
+                           else (Array.update (target, j, Array.sub (target, j) <> Array.sub (piv, j));
+                                 xorL (j + 1))
+                       in
+                         xorL i
+                       end;
+                       reduceTarget (i + 1))
+            in
+              reduceTarget 0
+            end
+          fun narrowRed (rawIdl : Ideal.t) : Ideal.t =
+            let
+              val (redIdl, gamma) = Ideal.red (k, rawIdl, NONE)
+              val sg = Nf.eltSign (k, gamma)
+            in
+              if inUnitSignSpan sg then redIdl
+              else
+                let val t = Ideal.chinese (k, [], SOME sg) in
+                  Ideal.mul (k, Ideal.hnf (k, [t]), redIdl)
+                end
+            end
           val clGensVec = Vector.fromList clGens
+          val expPlus = case cycPlus of d0 :: _ => d0 | [] => oneI
           val gensPlus = List.tabulate (List.length cycPlus, fn colIdx =>
             let
-              val di = List.nth (cycPlus, colIdx)
               fun mulRows (i, acc) =
                 if i >= s + r1 then acc
                 else
-                  let val e = IntInf.mod (IntMat.sub (snfUInv, i, colIdx), di) in
+                  let val e = IntInf.mod (IntMat.sub (snfUInv, i, colIdx), expPlus) in
                     if e = zeroI then mulRows (i + 1, acc)
                     else
                       let
@@ -2412,7 +2549,7 @@ struct
                       end
                   end
             in
-              #1 (Ideal.red (k, mulRows (0, ok), NONE))
+              narrowRed (mulRows (0, ok))
             end)
         in
           {group = AbelianGroup.fromCyc cycPlus, gens = gensPlus}
@@ -2654,6 +2791,13 @@ struct
           fun combine ([], curIdls) = curIdls
             | combine (lst :: rest, curIdls) =
                 let
+                  val () =
+                    if IntInf.> (IntInf.* (IntInf.fromInt (List.length lst),
+                                           IntInf.fromInt (List.length curIdls)),
+                                 IntInf.fromInt 100000) then
+                      MathError.raiseError (MathError.Budget, "Bnf.isIntNorm",
+                        "candidate norm ideal count exceeds budget")
+                    else ()
                   val next = List.concat (List.map (fn i1 =>
                     List.map (fn i2 => Ideal.mul (k, i1, i2)) lst) curIdls)
                 in
@@ -3120,6 +3264,8 @@ struct
   fun dirZetaK (k : Nf.t, maxN : int) : IntInf.int vector =
     if maxN < 0 then
       MathError.raiseError (MathError.Domain, "Bnf.dirZetaK", "maxN must be >= 0")
+    else if maxN > 5000000 then
+      MathError.raiseError (MathError.Budget, "Bnf.dirZetaK", "maxN exceeds enumeration budget")
     else if maxN = 0 then Vector.fromList []
     else
       let

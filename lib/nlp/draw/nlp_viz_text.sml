@@ -153,10 +153,43 @@ struct
     end
 
   fun fmtReal (dec : int, r : real) : string =
+    if not (Real.isFinite r) then "n/a"
+    else
+      let
+        val raw = Real.fmt (StringCvt.FIX (SOME dec)) r
+      in
+        CharVector.map (fn #"~" => #"-" | c => c) raw
+      end
+
+  fun safeFiniteMin (v : real, lo : real, fallback : real) : real =
+    if Real.isFinite v then Real.max (lo, v) else fallback
+
+  fun safeOptWidth (reqOpt : real option, fallback : real, minW : real) : real =
+    case reqOpt of
+      SOME req => if Real.isFinite req andalso req > 0.0 then Real.max (minW, req) else fallback
+    | NONE => fallback
+
+  fun mergeSort leq xs =
     let
-      val raw = Real.fmt (StringCvt.FIX (SOME dec)) r
+      fun splitAt (0, ys, acc) = (List.rev acc, ys)
+        | splitAt (_, [], acc) = (List.rev acc, [])
+        | splitAt (k, y :: ys, acc) = splitAt (k - 1, ys, y :: acc)
+      fun merge ([], ys, acc) = List.revAppend (acc, ys)
+        | merge (xs', [], acc) = List.revAppend (acc, xs')
+        | merge (x :: xs', y :: ys', acc) =
+            if leq (x, y) then merge (xs', y :: ys', x :: acc)
+            else merge (x :: xs', ys', y :: acc)
+      fun sort (ys, n) =
+        if n <= 1 then ys
+        else
+          let
+            val mid = n div 2
+            val (l, r) = splitAt (mid, ys, [])
+          in
+            merge (sort (l, mid), sort (r, n - mid), [])
+          end
     in
-      CharVector.map (fn #"~" => #"-" | c => c) raw
+      sort (xs, List.length xs)
     end
 
   (* ---- 1. NER & UPOS highlight strip ---- *)
@@ -175,10 +208,10 @@ struct
       val muted = #mutedForeground base
       val padX = 18.0
       val padY = 14.0
-      val maxW = Real.max (180.0, #maxWidthPt cfg)
+      val maxW = safeFiniteMin (#maxWidthPt cfg, 180.0, 480.0)
       val availW = maxW - 2.0 * padX
       val titleH = case #title cfg of SOME _ => 24.0 | NONE => 0.0
-      val fontSize = Real.max (6.5, #fontSizePt cfg)
+      val fontSize = safeFiniteMin (#fontSizePt cfg, 6.5, 10.0)
       val posSize = Real.max (5.8, fontSize * 0.68)
       val badgeSize = Real.max (6.0, fontSize * 0.72)
 
@@ -186,56 +219,76 @@ struct
       val nToks = Vector.length toks
       val ents = NlpDoc.entities doc
 
-      (* Build ordered strip items merging entity token intervals *)
+      (* Build ordered strip items merging entity token intervals in O(N + E log E) *)
       val items : strip_item list =
         if nToks = 0 then
           let val raw = NlpDoc.text doc
           in if raw = "" then [] else [PlainToken {form = raw, upos = NONE}] end
         else
           let
-            fun findEntityAt idx =
+            val validEnts =
               let
-                fun loop k =
-                  if k >= Vector.length ents then NONE
+                fun collect (k, acc) =
+                  if k >= Vector.length ents then List.rev acc
                   else
-                    let val e = Vector.sub (ents, k)
+                    let
+                      val e = Vector.sub (ents, k)
+                      val s = #startToken e
+                      val eEnd = Int.min (nToks, #endToken e)
                     in
-                      if #startToken e = idx andalso #endToken e > idx then SOME e
-                      else loop (k + 1)
+                      if s >= 0 andalso s < nToks andalso eEnd > s then
+                        collect (k + 1, (s, eEnd, #label e) :: acc)
+                      else
+                        collect (k + 1, acc)
                     end
               in
-                loop 0
+                collect (0, [])
               end
-            fun build (i, acc) =
+            (* Sort by start ascending, then longer span first so outer nested spans win *)
+            val sortedEnts =
+              mergeSort (fn ((s1, e1, _), (s2, e2, _)) =>
+                s1 < s2 orelse (s1 = s2 andalso e1 >= e2)) validEnts
+
+            fun build (i, remEnts, acc) =
               if i >= nToks then List.rev acc
               else
-                case findEntityAt i of
-                  SOME e =>
-                    let
-                      val eEnd = Int.min (nToks, #endToken e)
-                      fun joinTokens (j, parts, posParts) =
-                        if j >= eEnd then (List.rev parts, List.rev posParts)
-                        else
-                          let
-                            val t = Vector.sub (toks, j)
-                            val p = case #upos t of SOME u => u :: posParts | NONE => posParts
-                          in
-                            joinTokens (j + 1, #form t :: parts, p)
-                          end
-                      val (fParts, pParts) = joinTokens (i, [], [])
-                      val spanTxt = String.concatWith " " fParts
-                      val uposSum =
-                        if List.null pParts then NONE
-                        else SOME (String.concatWith "+" pParts)
-                      val item = EntitySpan {label = #label e, text = spanTxt, uposSummary = uposSum}
-                    in
-                      build (eEnd, item :: acc)
-                    end
-                | NONE =>
-                    let val t = Vector.sub (toks, i)
-                    in build (i + 1, PlainToken {form = #form t, upos = #upos t} :: acc) end
+                let
+                  fun skipPast [] = []
+                    | skipPast (es as ((s, _, _) :: rest)) =
+                        if s < i then skipPast rest else es
+                  val rem' = skipPast remEnts
+                in
+                  case rem' of
+                    (s, eEnd, lbl) :: rest =>
+                      if s = i then
+                        let
+                          fun joinTokens (j, parts, posParts) =
+                            if j >= eEnd then (List.rev parts, List.rev posParts)
+                            else
+                              let
+                                val t = Vector.sub (toks, j)
+                                val p = case #upos t of SOME u => u :: posParts | NONE => posParts
+                              in
+                                joinTokens (j + 1, #form t :: parts, p)
+                              end
+                          val (fParts, pParts) = joinTokens (i, [], [])
+                          val spanTxt = String.concatWith " " fParts
+                          val uposSum =
+                            if List.null pParts then NONE
+                            else SOME (String.concatWith "+" pParts)
+                          val item = EntitySpan {label = lbl, text = spanTxt, uposSummary = uposSum}
+                        in
+                          build (eEnd, rest, item :: acc)
+                        end
+                      else
+                        let val t = Vector.sub (toks, i)
+                        in build (i + 1, rem', PlainToken {form = #form t, upos = #upos t} :: acc) end
+                  | [] =>
+                      let val t = Vector.sub (toks, i)
+                      in build (i + 1, [], PlainToken {form = #form t, upos = #upos t} :: acc) end
+                end
           in
-            build (0, [])
+            build (0, sortedEnts, [])
           end
 
       (* Measure each strip item *)
@@ -460,35 +513,40 @@ struct
       val muted = #mutedForeground base
       val padX = 18.0
       val padY = 14.0
-      val maxW = Real.max (180.0, #maxWidthPt cfg)
+      val maxW = safeFiniteMin (#maxWidthPt cfg, 180.0, 480.0)
       val availW = maxW - 2.0 * padX
       val titleH = case #title cfg of SOME _ => 24.0 | NONE => 0.0
-      val fontSize = Real.max (6.5, #fontSizePt cfg)
+      val fontSize = safeFiniteMin (#fontSizePt cfg, 6.5, 9.5)
       val metaSize = Real.max (5.8, fontSize * 0.70)
 
-      val measured = List.tabulate (List.length items, fn idx =>
+      val measured =
         let
-          val it = List.nth (items, idx)
-          val tokStr = if #token it = "" then "<eps>" else #token it
-          val tokP = layoutLabel (book, base, fontSize, true, FontLayout.AlignCenter, tokStr)
-          val idStr =
-            if #showIds cfg andalso #showOffsets cfg then
-              Int.toString (#id it) ^ " [" ^ Int.toString (#startByte it) ^ ".." ^ Int.toString (#endByte it) ^ ")"
-            else if #showIds cfg then
-              "#" ^ Int.toString (#id it)
-            else if #showOffsets cfg then
-              "[" ^ Int.toString (#startByte it) ^ ".." ^ Int.toString (#endByte it) ^ ")"
-            else ""
-          val metaPOpt =
-            if idStr <> "" then
-              SOME (layoutLabel (book, base, metaSize, false, FontLayout.AlignCenter, idStr))
-            else NONE
-          val metaW = case metaPOpt of SOME mp => #widthPt mp + 8.0 | NONE => 0.0
-          val w = Real.max (22.0, Real.max (#widthPt tokP + 12.0, metaW))
-          val h = #heightPt tokP + 8.0 + (case metaPOpt of SOME mp => #heightPt mp + 5.0 | NONE => 0.0)
+          fun loop ([], _, acc) = List.rev acc
+            | loop (it :: rest, idx, acc) =
+                let
+                  val tokStr = if #token it = "" then "<eps>" else #token it
+                  val tokP = layoutLabel (book, base, fontSize, true, FontLayout.AlignCenter, tokStr)
+                  val idStr =
+                    if #showIds cfg andalso #showOffsets cfg then
+                      Int.toString (#id it) ^ " [" ^ Int.toString (#startByte it) ^ ".." ^ Int.toString (#endByte it) ^ ")"
+                    else if #showIds cfg then
+                      "#" ^ Int.toString (#id it)
+                    else if #showOffsets cfg then
+                      "[" ^ Int.toString (#startByte it) ^ ".." ^ Int.toString (#endByte it) ^ ")"
+                    else ""
+                  val metaPOpt =
+                    if idStr <> "" then
+                      SOME (layoutLabel (book, base, metaSize, false, FontLayout.AlignCenter, idStr))
+                    else NONE
+                  val metaW = case metaPOpt of SOME mp => #widthPt mp + 8.0 | NONE => 0.0
+                  val w = Real.max (22.0, Real.max (#widthPt tokP + 12.0, metaW))
+                  val h = #heightPt tokP + 8.0 + (case metaPOpt of SOME mp => #heightPt mp + 5.0 | NONE => 0.0)
+                in
+                  loop (rest, idx + 1, {idx = idx, widthPt = w, heightPt = h, tokP = tokP, metaPOpt = metaPOpt} :: acc)
+                end
         in
-          {idx = idx, widthPt = w, heightPt = h, tokP = tokP, metaPOpt = metaPOpt}
-        end)
+          loop (items, 0, [])
+        end
 
       val gapX = 4.0
       val rowGap = 8.0
@@ -582,7 +640,7 @@ struct
       val ids = Tokenizer.ids enc
       val toks = Tokenizer.tokens enc
       val offs = Tokenizer.offsets enc
-      val n = Vector.length ids
+      val n = Int.min (Vector.length ids, Int.min (Vector.length toks, Vector.length offs))
       val items = List.tabulate (n, fn i =>
         let
           val sp = Vector.sub (offs, i)
@@ -601,9 +659,10 @@ struct
   (* ---- 3. BPE merge dendrograms ---- *)
 
   datatype merge_node =
-      MLeaf of {label : string, idx : int, xCenter : real, widthPt : real}
+      MLeaf of {label : string, labelP : FontLayout.paragraph, idx : int, xCenter : real, widthPt : real}
     | MMerge of {
         label : string,
+        labelP : FontLayout.paragraph,
         rank : int,
         height : int,
         xCenter : real,
@@ -635,7 +694,7 @@ struct
     in
       if leafCount = 0 then
         let
-          val w = Option.getOpt (#widthPt cfg, 320.0)
+          val w = safeOptWidth (#widthPt cfg, 320.0, 120.0)
           val h = 68.0 + titleH
           val titleNodes =
             case #title cfg of
@@ -648,6 +707,15 @@ struct
         end
       else
         let
+          val minNodeXRef = ref 0.0
+          val maxNodeXRef = ref 0.0
+          fun trackSpan (cx : real, halfW : real) : unit =
+            let val lo = cx - halfW; val hi = cx + halfW
+            in
+              if lo < !minNodeXRef then minNodeXRef := lo else ();
+              if hi > !maxNodeXRef then maxNodeXRef := hi else ()
+            end
+
           val leavesRev =
             let
               fun mk ([], _, x, acc) = (acc, x)
@@ -655,7 +723,9 @@ struct
                     let
                       val p = layoutLabel (book, base, leafSize, true, FontLayout.AlignCenter, tok)
                       val lw = Real.max (24.0, #widthPt p + 10.0)
-                      val node = MLeaf {label = tok, idx = i, xCenter = x + 0.5 * lw, widthPt = lw}
+                      val cx = x + 0.5 * lw
+                      val () = trackSpan (cx, 0.5 * lw)
+                      val node = MLeaf {label = tok, labelP = p, idx = i, xCenter = cx, widthPt = lw}
                     in
                       mk (ts, i + 1, x + lw + leafGap, node :: acc)
                     end
@@ -663,7 +733,7 @@ struct
               mk (tokens, 0, 0.0, [])
             end
           val initialForest = List.rev (#1 leavesRev)
-          val spanW = Real.max (80.0, #2 leavesRev - leafGap)
+          val leafSpanW = Real.max (0.0, #2 leavesRev - leafGap)
 
           fun nodeLabel (MLeaf r) = #label r
             | nodeLabel (MMerge r) = #label r
@@ -674,15 +744,19 @@ struct
 
           fun applyMerge (step : bpe_merge_step, forest : merge_node list) : merge_node list =
             let
-              fun scan (a :: b :: rest) =
+              fun scan ([], acc) = List.rev acc
+                | scan ([a], acc) = List.rev (a :: acc)
+                | scan (a :: b :: rest, acc) =
                     if nodeLabel a = #left step andalso nodeLabel b = #right step then
                       let
                         val h = Int.max (nodeHeight a, nodeHeight b) + 1
                         val cx = 0.5 * (nodeX a + nodeX b)
                         val p = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, #merged step)
                         val nw = Real.max (28.0, #widthPt p + 12.0)
+                        val () = trackSpan (cx, 0.5 * nw)
                         val m = MMerge {
                           label = #merged step,
+                          labelP = p,
                           rank = #rank step,
                           height = h,
                           xCenter = cx,
@@ -691,20 +765,22 @@ struct
                           rightChild = b
                         }
                       in
-                        m :: rest
+                        List.revAppend (acc, m :: rest)
                       end
-                    else a :: scan (b :: rest)
-                | scan xs = xs
+                    else scan (b :: rest, a :: acc)
             in
-              scan forest
+              scan (forest, [])
             end
 
           val finalForest = List.foldl applyMerge initialForest merges
           val maxH = List.foldl (fn (nd, mx) => Int.max (mx, nodeHeight nd)) 0 finalForest
 
+          val spanMin = Real.min (0.0, !minNodeXRef)
+          val spanMax = Real.max (leafSpanW, !maxNodeXRef)
+          val spanW = Real.max (80.0, spanMax - spanMin)
           val rawW = spanW + 2.0 * padX
-          val w = case #widthPt cfg of SOME req => Real.max (req, rawW) | NONE => rawW
-          val offX = 0.5 * (w - spanW)
+          val w = safeOptWidth (#widthPt cfg, rawW, rawW)
+          val offX = 0.5 * (w - spanW) - spanMin
           val leafY = padY + titleH + Real.fromInt maxH * levelH + 14.0
           val leafBoxH = 22.0
           val h = leafY + leafBoxH + padY
@@ -724,7 +800,7 @@ struct
 
           fun emit (nd : merge_node) : unit =
             case nd of
-              MLeaf {label, idx, xCenter, widthPt} =>
+              MLeaf {labelP, idx, xCenter, widthPt, ...} =>
                 let
                   val cx = offX + xCenter
                   val fillCol = T.subwordBandColor th idx
@@ -734,16 +810,15 @@ struct
                     maxX = cx + 0.5 * widthPt, maxY = leafY + leafBoxH
                   }
                   val pill = drawPill (box, 3.5, fillCol, SOME (borderCol, 0.7))
-                  val p = layoutLabel (book, base, leafSize, true, FontLayout.AlignCenter, label)
                   val txtN = Draw.Paragraph {
-                    origin = G.pt (cx - 0.5 * #widthPt p, leafY + 0.5 * (leafBoxH - #heightPt p)),
-                    paragraph = p,
+                    origin = G.pt (cx - 0.5 * #widthPt labelP, leafY + 0.5 * (leafBoxH - #heightPt labelP)),
+                    paragraph = labelP,
                     paint = Draw.Solid (T.contrastTextColor fillCol)
                   }
                 in
                   nodesAcc := txtN :: pill :: (!nodesAcc)
                 end
-            | MMerge {label, rank, height, xCenter, widthPt, leftChild, rightChild} =>
+            | MMerge {labelP, rank, height, xCenter, widthPt, leftChild, rightChild, ...} =>
                 let
                   val () = (emit leftChild; emit rightChild)
                   val cx = offX + xCenter
@@ -775,10 +850,9 @@ struct
                     maxX = cx + 0.5 * widthPt, maxY = ny + nbh
                   }
                   val pill = drawPill (box, 4.0, #tokenFill th, SOME (#arcStroke th, 0.85))
-                  val p = layoutLabel (book, base, nodeSize, true, FontLayout.AlignCenter, label)
                   val txtN = Draw.Paragraph {
-                    origin = G.pt (cx - 0.5 * #widthPt p, ny + 0.5 * (nbh - #heightPt p)),
-                    paragraph = p,
+                    origin = G.pt (cx - 0.5 * #widthPt labelP, ny + 0.5 * (nbh - #heightPt labelP)),
+                    paragraph = labelP,
                     paint = Draw.Solid fg
                   }
                   val rankP = layoutLabel (book, base, rankSize, false, FontLayout.AlignCenter, "#" ^ Int.toString rank)
@@ -810,27 +884,64 @@ struct
       val cps = Utf8.explode word
       val nCp = List.length cps
       val initialSyms =
-        List.tabulate (nCp, fn i =>
-          let
-            val s0 = Utf8.encode (List.nth (cps, i))
-            val s1 =
-              if i > 0 then
-                case #continuingSubwordPrefix bcfg of SOME p => p ^ s0 | NONE => s0
-              else s0
-            val s2 =
-              if i = nCp - 1 then
-                case #endOfWordSuffix bcfg of SOME suf => s1 ^ suf | NONE => s1
-              else s1
-          in
-            s2
-          end)
+        let
+          fun build ([], _, acc) = List.rev acc
+            | build (cp :: rest, i, acc) =
+                let
+                  val s0 = Utf8.encode cp
+                  val s1 =
+                    if i > 0 then
+                      case #continuingSubwordPrefix bcfg of SOME p => p ^ s0 | NONE => s0
+                    else s0
+                  val s2 =
+                    if i = nCp - 1 then
+                      case #endOfWordSuffix bcfg of SOME suf => s1 ^ suf | NONE => s1
+                    else s1
+                in
+                  build (rest, i + 1, s2 :: acc)
+                end
+        in
+          build (cps, 0, [])
+        end
+      (* Pre-sort merge rules for O(log M) rank lookup *)
+      fun pairCmp ((a1 : string, b1 : string), (a2 : string, b2 : string)) : order =
+        case String.compare (a1, a2) of
+          EQUAL => String.compare (b1, b2)
+        | ord => ord
+      val mergeIndex : ((string * string) * int) vector =
+        let
+          fun tag ([], _, acc) = List.rev acc
+            | tag (p :: rest, k, acc) = tag (rest, k + 1, (p, k) :: acc)
+          val tagged = tag (merges, 0, [])
+          val sorted = mergeSort (fn ((p1, r1), (p2, r2)) =>
+            case pairCmp (p1, p2) of
+              LESS => true
+            | GREATER => false
+            | EQUAL => r1 <= r2) tagged
+          fun dedup ([], acc) = Vector.fromList (List.rev acc)
+            | dedup ((p, r) :: rest, []) = dedup (rest, [(p, r)])
+            | dedup ((p, r) :: rest, acc as ((pp, _) :: _)) =
+                if pairCmp (p, pp) = EQUAL then dedup (rest, acc)
+                else dedup (rest, (p, r) :: acc)
+        in
+          dedup (sorted, [])
+        end
       fun rankOf (a : string, b : string) : int option =
         let
-          fun loop ([], _) = NONE
-            | loop ((l, r) :: rest, k) =
-                if l = a andalso r = b then SOME k else loop (rest, k + 1)
+          fun bsearch (lo, hi) =
+            if lo > hi then NONE
+            else
+              let
+                val mid = lo + (hi - lo) div 2
+                val (mp, r) = Vector.sub (mergeIndex, mid)
+              in
+                case pairCmp ((a, b), mp) of
+                  EQUAL => SOME r
+                | LESS => bsearch (lo, mid - 1)
+                | GREATER => bsearch (mid + 1, hi)
+              end
         in
-          loop (merges, 0)
+          bsearch (0, Vector.length mergeIndex - 1)
         end
       fun stepAll (syms : string list, acc : bpe_merge_step list) : bpe_merge_step list =
         let
@@ -854,13 +965,14 @@ struct
           | SOME (r, a, b) =>
               let
                 val merged = a ^ b
-                fun applyOne (x :: y :: rest) =
-                      if x = a andalso y = b then merged :: rest
-                      else x :: applyOne (y :: rest)
-                  | applyOne xs = xs
+                fun applyOne ([], out) = List.rev out
+                  | applyOne ([x], out) = List.rev (x :: out)
+                  | applyOne (x :: y :: rest, out) =
+                      if x = a andalso y = b then List.revAppend (out, merged :: rest)
+                      else applyOne (y :: rest, x :: out)
                 val step : bpe_merge_step = {left = a, right = b, merged = merged, rank = r}
               in
-                stepAll (applyOne syms, step :: acc)
+                stepAll (applyOne (syms, []), step :: acc)
               end
         end
       val steps = stepAll (initialSyms, [])
@@ -895,7 +1007,7 @@ struct
             in Real.max (mx, #widthPt p + 8.0) end) 28.0 labels
       val topLabelH = 28.0
       val axisTitleSpace = 18.0
-      val gridSide = Real.max (100.0, #sizePt cfg)
+      val gridSide = safeFiniteMin (#sizePt cfg, 100.0, 220.0)
       val cbWidth = 14.0
       val cbSpace = 52.0
       val leftX = pad + axisTitleSpace + rowLabelW
@@ -910,17 +1022,25 @@ struct
             let val p = layoutLabel (book, base, #titleSizePt base, true, FontLayout.AlignLeft, t)
             in [Draw.Paragraph {origin = G.pt (pad, pad), paragraph = p, paint = Draw.Solid fg}] end
 
+      fun cellCount (r : int, c : int) : int =
+        if r < 0 orelse r >= Vector.length mat then 0
+        else
+          let val rowV = Vector.sub (mat, r)
+          in if c < 0 orelse c >= Vector.length rowV then 0 else Int.max (0, Vector.sub (rowV, c)) end
+
       val (values, maxVal) =
         if k = 0 then (Vector.fromList [], 1.0)
         else
           let
             val rows = Vector.tabulate (k, fn r =>
               let
-                val rowV = Vector.sub (mat, r)
-                val rowSum = Real.fromInt (Vector.foldl op+ 0 rowV)
+                fun sumRow (c, acc) =
+                  if c >= k then acc
+                  else sumRow (c + 1, acc + Real.fromInt (cellCount (r, c)))
+                val rowSum = sumRow (0, 0.0)
               in
                 Vector.tabulate (k, fn c =>
-                  let val cnt = Real.fromInt (Vector.sub (rowV, c))
+                  let val cnt = Real.fromInt (cellCount (r, c))
                   in
                     if #normalize cfg then
                       if rowSum > 0.0 then cnt / rowSum else 0.0
@@ -933,7 +1053,7 @@ struct
                 Vector.foldl (fn (rv, m0) =>
                   Vector.foldl (fn (v, m1) => Real.max (m1, v)) m0 rv) 1.0 rows
           in
-            (rows, if mx > 0.0 then mx else 1.0)
+            (rows, if Real.isFinite mx andalso mx > 0.0 then mx else 1.0)
           end
 
       val cmap = ColorPalette.viridis
@@ -947,7 +1067,7 @@ struct
             List.concat (List.tabulate (k, fn c =>
               let
                 val v = Vector.sub (Vector.sub (values, r), c)
-                val rawCnt = Vector.sub (Vector.sub (mat, r), c)
+                val rawCnt = cellCount (r, c)
                 val fillCol = VizScale.sampleColor (cs, (0.0, maxVal)) v
                 val x0 = leftX + Real.fromInt c * cellW
                 val y0 = topY + Real.fromInt r * cellW

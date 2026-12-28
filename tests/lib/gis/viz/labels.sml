@@ -147,11 +147,76 @@ struct
         | G2.EmptyBox => false)
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val book = FontBook.default ()
+      val th = VizTheme.publication
+      val st = GL.defaultStyle th
+      val badPoly = Vector.fromList [
+        G2.pt (0.0, 0.0), G2.pt (nan, 0.0), G2.pt (100.0, 100.0), G2.pt (0.0, 100.0)
+      ]
+      val goodPoly = Vector.fromList [
+        G2.pt (0.0, 0.0), G2.pt (100.0, 0.0), G2.pt (100.0, 100.0), G2.pt (0.0, 100.0)
+      ]
+      val badHole = Vector.fromList [
+        G2.pt (25.0, 25.0), G2.pt (nan, 25.0), G2.pt (75.0, 75.0)
+      ]
+      val ancBad = GL.screenPolygonAnchor {
+        tolerancePt = 0.5, exterior = badPoly, holes = Vector.fromList []
+      }
+      val ancBadHole = GL.screenPolygonAnchor {
+        tolerancePt = 0.5, exterior = goodPoly, holes = Vector.fromList [badHole]
+      }
+      val optsBad : GL.layout_options = {
+        book = book,
+        theme = th,
+        defaultStyle = st,
+        bounds = SOME {minX = nan, minY = 0.0, maxX = 100.0, maxY = 100.0},
+        annealIterations = ~50,
+        seed = 0w42
+      }
+      val lblRes = GL.placeLabels optsBad [
+        {text = "Valid", anchor = G2.pt (50.0, 50.0), priority = 5.0, offsetPt = nan, style = NONE},
+        {text = "BadPt", anchor = G2.pt (nan, 10.0), priority = 9.0, offsetPt = 2.0, style = NONE}
+      ]
+      val ndBadPath = GL.placeAlongPoints {
+        book = book, theme = th,
+        points = Vector.fromList [G2.pt (0.0, 0.0), G2.pt (nan, 20.0), G2.pt (100.0, 0.0)],
+        text = "River",
+        style = st,
+        align = FontLayout.AlignCenter,
+        normalOffsetPt = nan,
+        upright = true
+      }
+      val ndAllBad = GL.placeAlongPath {
+        book = book, theme = th,
+        path = [G2.SegLine (G2.pt (nan, 0.0), G2.pt (10.0, 0.0))],
+        text = "Skipped",
+        style = st,
+        align = FontLayout.AlignLeft,
+        normalOffsetPt = 0.0,
+        upright = true
+      }
+    in
+      check ("screenPolygonAnchor returns NONE on NaN exterior",
+        not (isSome ancBad));
+      check ("screenPolygonAnchor ignores NaN hole and still anchors exterior",
+        isSome ancBadHole);
+      check ("placeLabels handles NaN bounds, negative annealIterations, and drops NaN anchors",
+        List.length (#placed lblRes) = 1 andalso List.length (#dropped lblRes) = 1);
+      check ("placeAlongPoints filters NaN vertices and guards NaN normalOffsetPt",
+        case Draw.bounds ndBadPath of G2.Box _ => true | G2.EmptyBox => false);
+      check ("placeAlongPath drops non-finite segments cleanly",
+        case ndAllBad of Draw.Empty => true | _ => false)
+    end
+
   val tests =
     Test.describe "gis/viz/labels"
       [Test.it "polygon-anchors" testPolygonAnchors,
        Test.it "collision-free-annealing" testCollisionFreeLayoutAndAnnealing,
-       Test.it "curved-path-labels" testCurvedPathLabels]
+       Test.it "curved-path-labels" testCurvedPathLabels,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizLabelMain = Main (struct val name = "gis/viz/labels" val tests = GisVizLabelTests.tests end)

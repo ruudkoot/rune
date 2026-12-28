@@ -155,13 +155,27 @@ struct
                 LESS => SOME x2
               | _ => SOME x1
             end
+      fun orientedStereoAtoms () =
+        case #stereoAtoms bd of
+          NONE => NONE
+        | SOME (sa, sb) =>
+            let
+              val saOnU = List.exists (fn (x, _) => x = sa) uNbrs
+              val sbOnV = List.exists (fn (y, _) => y = sb) vNbrs
+              val sbOnU = List.exists (fn (x, _) => x = sb) uNbrs
+              val saOnV = List.exists (fn (y, _) => y = sa) vNbrs
+            in
+              if saOnU andalso sbOnV then SOME (sa, sb)
+              else if sbOnU andalso saOnV then SOME (sb, sa)
+              else NONE
+            end
     in
       case (uDirOpt, vDirOpt) of
         (SOME (s1, b1), SOME (s2, b2)) =>
           let
             val d1 = relDir (u, s1, b1)
             val d2 = relDir (v, s2, b2)
-            (* In SMILES, equal relative signs mean trans, opposite mean cis. *)
+            (* Both d1 and d2 are oriented outward from u/v, so equal signs mean cis. *)
             val isCis = (d1 * d2 > 0)
           in
             (SOME s1, SOME s2, not isCis)
@@ -169,21 +183,25 @@ struct
       | _ =>
           (case #stereo bd of
              ChemMol.StereoCis =>
-               (case #stereoAtoms bd of
+               (case orientedStereoAtoms () of
                   SOME (s1, s2) => (SOME s1, SOME s2, false)
                 | NONE => (case uNbrs of (x, _) :: _ => SOME x | [] => NONE,
                            case vNbrs of (y, _) :: _ => SOME y | [] => NONE,
                            false))
            | ChemMol.StereoTrans =>
-               (case #stereoAtoms bd of
+               (case orientedStereoAtoms () of
                   SOME (s1, s2) => (SOME s1, SOME s2, true)
                 | NONE => (case uNbrs of (x, _) :: _ => SOME x | [] => NONE,
                            case vNbrs of (y, _) :: _ => SOME y | [] => NONE,
                            true))
            | ChemMol.StereoZ =>
-               (bestByCip (u, v, uNbrs), bestByCip (v, u, vNbrs), false)
+               (case orientedStereoAtoms () of
+                  SOME (s1, s2) => (SOME s1, SOME s2, false)
+                | NONE => (bestByCip (u, v, uNbrs), bestByCip (v, u, vNbrs), false))
            | ChemMol.StereoE =>
-               (bestByCip (u, v, uNbrs), bestByCip (v, u, vNbrs), true)
+               (case orientedStereoAtoms () of
+                  SOME (s1, s2) => (SOME s1, SOME s2, true)
+                | NONE => (bestByCip (u, v, uNbrs), bestByCip (v, u, vNbrs), true))
            | _ =>
                (bestByCip (u, v, uNbrs), bestByCip (v, u, vNbrs), true))
     end
@@ -348,23 +366,35 @@ struct
 
   fun placeRegularPolygon (atoms : int list, center : Geom2d.point, startAngle : real)
       : (int * Geom2d.point) list =
-    let
-      val k = List.length atoms
-      val fk = Real.fromInt k
-      val radius = (0.5 * bondLen) / Math.sin (pi / fk)
-      val step = 2.0 * pi / fk
-      fun go ([], _) = []
-        | go (a :: rest, i) =
-            let
-              val ang = startAngle + Real.fromInt i * step
-              val p = Geom2d.pt (#x center + radius * Math.cos ang,
-                                 #y center + radius * Math.sin ang)
-            in
-              (a, p) :: go (rest, i + 1)
-            end
-    in
-      go (atoms, 0)
-    end
+    case atoms of
+      [] => []
+    | [a] => [(a, center)]
+    | [a, b] =>
+        let
+          val dx = 0.5 * bondLen * Math.cos startAngle
+          val dy = 0.5 * bondLen * Math.sin startAngle
+        in
+          [(a, Geom2d.pt (#x center + dx, #y center + dy)),
+           (b, Geom2d.pt (#x center - dx, #y center - dy))]
+        end
+    | _ =>
+        let
+          val k = List.length atoms
+          val fk = Real.fromInt k
+          val radius = (0.5 * bondLen) / Math.sin (pi / fk)
+          val step = 2.0 * pi / fk
+          fun go ([], _) = []
+            | go (a :: rest, i) =
+                let
+                  val ang = startAngle + Real.fromInt i * step
+                  val p = Geom2d.pt (#x center + radius * Math.cos ang,
+                                     #y center + radius * Math.sin ang)
+                in
+                  (a, p) :: go (rest, i + 1)
+                end
+        in
+          go (atoms, 0)
+        end
 
   fun rotateListToStart (xs : int list, target : int) : int list =
     let
@@ -422,223 +452,249 @@ struct
       val atoms = #atoms ra
       val k = List.length atoms
       val atomVec = Vector.fromList atoms
-      val idxMap =
-        let
-          val (_, mp) = List.foldl (fn (a, (i, m)) => (i + 1, IntMap.insert (m, a, i)))
-            (0, IntMap.empty) atoms
-        in
-          mp
-        end
-      fun denseOf a = valOf (IntMap.find (idxMap, a))
-      val denseEdges =
-        List.map (fn (u, v) => (denseOf u, denseOf v)) (#bonds ra)
-      val adj = Array.array (k, [])
-      val () = List.app (fn (u, v) =>
-        (Array.update (adj, u, v :: Array.sub (adj, u));
-         Array.update (adj, v, u :: Array.sub (adj, v)))) denseEdges
-
-      (* All-pairs shortest graph distances *)
-      val distMat = Array.array (k * k, k + 1)
-      val bfsRank = Array.array (k, 0)
-      val bfsDepth = Array.array (k, 0)
-      fun runBfs src =
-        let
-          val q = DynArray.new (k, 0)
-          val () = Array.update (distMat, src * k + src, 0)
-          val () = DynArray.push (q, src)
-          fun step h =
-            if h >= DynArray.length q then ()
-            else
-              let
-                val u = DynArray.sub (q, h)
-                val du = Array.sub (distMat, src * k + u)
-              in
-                List.app (fn v =>
-                  if Array.sub (distMat, src * k + v) > du + 1 then
-                    (Array.update (distMat, src * k + v, du + 1);
-                     DynArray.push (q, v))
-                  else ()) (Array.sub (adj, u));
-                step (h + 1)
-              end
-          val () = step 0
-        in
-          if src = 0 then
-            DynArray.appi (fn (rank, u) =>
-              (Array.update (bfsRank, u, rank);
-               Array.update (bfsDepth, u, Array.sub (distMat, u)))) q
-          else ()
-        end
-      fun allBfs i = if i >= k then () else (runBfs i; allBfs (i + 1))
-      val () = allBfs 0
-
-      (* Non-degenerate deterministic multi-start 2D initializations *)
-      fun makeSeed (seedId : int) : real vector =
-        Vector.tabulate (2 * k, fn idx =>
-          let
-            val i = idx div 2
-            val isY = (idx mod 2 = 1)
-            val fk = Real.fromInt (Int.max (1, k))
-            val fi = Real.fromInt i
-          in
-            if seedId = 0 then
-              let
-                val d = Real.fromInt (Array.sub (bfsDepth, i))
-                val r = bondLen * (0.45 + 0.72 * d + 0.14 * Real.fromInt ((i * 7 + 3) mod 5) / 5.0)
-                val th = (2.0 * pi * Real.fromInt (Array.sub (bfsRank, i)) / fk)
-                         + 0.13 * Math.sin (1.7 * fi)
-              in
-                if isY then r * Math.sin th else r * Math.cos th
-              end
-            else if seedId = 1 then
-              let
-                val r = bondLen * fk / (2.0 * pi)
-                val th = 2.0 * pi * fi / fk
-                val rPert = r * (1.0 + 0.08 * Math.cos (2.3 * fi))
-              in
-                if isY then rPert * Math.sin th else rPert * Math.cos th
-              end
-            else if seedId = 2 then
-              let
-                val inner = (Array.sub (bfsDepth, i) mod 2 = 1)
-                val r = if inner then 0.75 * bondLen else 1.55 * bondLen
-                val th = 2.0 * pi * Real.fromInt (Array.sub (bfsRank, i)) / fk
-                         + (if inner then 0.31 else 0.0)
-              in
-                if isY then r * Math.sin th else r * Math.cos th
-              end
-            else
-              let
-                val r = bondLen * 0.75 * Math.sqrt (fi + 1.0)
-                val th = fi * 2.399963229728653
-              in
-                if isY then r * Math.sin th else r * Math.cos th
-              end
-          end)
-
-      fun evalKK (bondWeight : real, repWeight : real, repCut : real) (v : real vector)
-          : real * real vector =
-        let
-          val g = Array.array (2 * k, 0.0)
-          val eRef = ref 0.0
-          fun loopI i =
-            if i >= k then ()
-            else
-              let
-                val xi = Vector.sub (v, 2 * i)
-                val yi = Vector.sub (v, 2 * i + 1)
-                fun loopJ j =
-                  if j >= k then ()
-                  else
-                    let
-                      val xj = Vector.sub (v, 2 * j)
-                      val yj = Vector.sub (v, 2 * j + 1)
-                      val dx = xi - xj
-                      val dy = yi - yj
-                      val d2 = dx * dx + dy * dy + 1.0e~12
-                      val d = Math.sqrt d2
-                      val dg = Array.sub (distMat, i * k + j)
-                      val dgReal = Real.fromInt dg
-                      val (target, w) =
-                        if dg = 1 then (bondLen, bondWeight)
-                        else (bondLen * 0.84 * dgReal, 2.5 / (dgReal * dgReal))
-                      val diff = d - target
-                      val () = eRef := !eRef + w * diff * diff
-                      val fac0 = 2.0 * w * diff / d
-                      val (eRep, facRep) =
-                        if dg >= 2 andalso d < repCut then
-                          let val rd = repCut - d
-                          in (repWeight * rd * rd, ~2.0 * repWeight * rd / d)
-                          end
-                        else (0.0, 0.0)
-                      val () = eRef := !eRef + eRep
-                      val fac = fac0 + facRep
-                      val gx = fac * dx
-                      val gy = fac * dy
-                    in
-                      Array.update (g, 2 * i, Array.sub (g, 2 * i) + gx);
-                      Array.update (g, 2 * i + 1, Array.sub (g, 2 * i + 1) + gy);
-                      Array.update (g, 2 * j, Array.sub (g, 2 * j) - gx);
-                      Array.update (g, 2 * j + 1, Array.sub (g, 2 * j + 1) - gy);
-                      loopJ (j + 1)
-                    end
-              in
-                loopJ (i + 1);
-                loopI (i + 1)
-              end
-          val () = loopI 0
-        in
-          (!eRef, Array.vector g)
-        end
-
-      fun runLbfgs (bw, rw, rc, startVec, iters) =
-        let
-          val res =
-            Optimize.lbfgs {
-              objective = fn x => #1 (evalKK (bw, rw, rc) x),
-              grad = fn x => #2 (evalKK (bw, rw, rc) x),
-              initial = startVec,
-              historySize = 10,
-              gradTol = 1.0e~4,
-              stepTol = 1.0e~7,
-              maxIter = iters
-            }
-        in
-          #params res
-        end
-        handle MathError.Error _ => startVec
-
-      fun layoutScore (v : real vector) : real =
-        let
-          val (e, _) = evalKK (35.0, 180.0, 0.98 * bondLen) v
-          val minNb = ref 1.0e9
-          fun scanI i =
-            if i >= k then ()
-            else
-              let
-                val xi = Vector.sub (v, 2 * i)
-                val yi = Vector.sub (v, 2 * i + 1)
-                fun scanJ j =
-                  if j >= k then ()
-                  else
-                    (if Array.sub (distMat, i * k + j) >= 2 then
-                       let
-                         val dx = xi - Vector.sub (v, 2 * j)
-                         val dy = yi - Vector.sub (v, 2 * j + 1)
-                         val d = Math.sqrt (dx * dx + dy * dy)
-                       in
-                         if d < !minNb then minNb := d else ()
-                       end
-                     else ();
-                     scanJ (j + 1))
-              in
-                scanJ (i + 1);
-                scanI (i + 1)
-              end
-          val () = scanI 0
-        in
-          if !minNb < 0.72 * bondLen then e + 1000.0 * (bondLen - !minNb)
-          else e
-        end
-
-      val candidates = List.tabulate (4, fn sid =>
-        let
-          val s0 = makeSeed sid
-          val s1 = runLbfgs (24.0, 140.0, 0.95 * bondLen, s0, 200)
-        in
-          runLbfgs (40.0, 180.0, 0.98 * bondLen, s1, 120)
-        end)
-
-      val bestVec =
-        case candidates of
-          [] => makeSeed 0
-        | c0 :: rest =>
-            #1 (List.foldl (fn (c, (bV, bS)) =>
-              let val sc = layoutScore c
-              in if sc < bS then (c, sc) else (bV, bS)
-              end) (c0, layoutScore c0) rest)
     in
-      List.tabulate (k, fn i =>
-        (Vector.sub (atomVec, i), Geom2d.pt (Vector.sub (bestVec, 2 * i), Vector.sub (bestVec, 2 * i + 1))))
+      if k = 0 then []
+      else if k > 256 then
+        (* Large bridged assembly fallback: deterministic golden-spiral placement avoiding O(k^2) OOM *)
+        List.tabulate (k, fn i =>
+          let
+            val fi = Real.fromInt i
+            val r = bondLen * 0.85 * Math.sqrt (fi + 1.0)
+            val th = fi * 2.399963229728653
+          in
+            (Vector.sub (atomVec, i), Geom2d.pt (r * Math.cos th, r * Math.sin th))
+          end)
+      else
+        let
+          val idxMap =
+            let
+              val (_, mp) = List.foldl (fn (a, (i, m)) => (i + 1, IntMap.insert (m, a, i)))
+                (0, IntMap.empty) atoms
+            in
+              mp
+            end
+          fun denseOf a = valOf (IntMap.find (idxMap, a))
+          val denseEdges =
+            List.map (fn (u, v) => (denseOf u, denseOf v)) (#bonds ra)
+          val adj = Array.array (k, [])
+          val () = List.app (fn (u, v) =>
+            (Array.update (adj, u, v :: Array.sub (adj, u));
+             Array.update (adj, v, u :: Array.sub (adj, v)))) denseEdges
+
+          (* All-pairs shortest graph distances *)
+          val distMat = Array.array (k * k, k + 1)
+          val bfsRank = Array.array (k, 0)
+          val bfsDepth = Array.array (k, 0)
+          fun runBfs src =
+            let
+              val q = DynArray.new (k, 0)
+              val () = Array.update (distMat, src * k + src, 0)
+              val () = DynArray.push (q, src)
+              fun step h =
+                if h >= DynArray.length q then ()
+                else
+                  let
+                    val u = DynArray.sub (q, h)
+                    val du = Array.sub (distMat, src * k + u)
+                  in
+                    List.app (fn v =>
+                      if Array.sub (distMat, src * k + v) > du + 1 then
+                        (Array.update (distMat, src * k + v, du + 1);
+                         DynArray.push (q, v))
+                      else ()) (Array.sub (adj, u));
+                    step (h + 1)
+                  end
+              val () = step 0
+            in
+              if src = 0 then
+                DynArray.appi (fn (rank, u) =>
+                  (Array.update (bfsRank, u, rank);
+                   Array.update (bfsDepth, u, Array.sub (distMat, u)))) q
+              else ()
+            end
+          fun allBfs i = if i >= k then () else (runBfs i; allBfs (i + 1))
+          val () = allBfs 0
+
+          (* Non-degenerate deterministic multi-start 2D initializations *)
+          fun makeSeed (seedId : int) : real vector =
+            Vector.tabulate (2 * k, fn idx =>
+              let
+                val i = idx div 2
+                val isY = (idx mod 2 = 1)
+                val fk = Real.fromInt (Int.max (1, k))
+                val fi = Real.fromInt i
+              in
+                if seedId = 0 then
+                  let
+                    val d = Real.fromInt (Array.sub (bfsDepth, i))
+                    val r = bondLen * (0.45 + 0.72 * d + 0.14 * Real.fromInt ((i * 7 + 3) mod 5) / 5.0)
+                    val th = (2.0 * pi * Real.fromInt (Array.sub (bfsRank, i)) / fk)
+                             + 0.13 * Math.sin (1.7 * fi)
+                  in
+                    if isY then r * Math.sin th else r * Math.cos th
+                  end
+                else if seedId = 1 then
+                  let
+                    val r = bondLen * fk / (2.0 * pi)
+                    val th = 2.0 * pi * fi / fk
+                    val rPert = r * (1.0 + 0.08 * Math.cos (2.3 * fi))
+                  in
+                    if isY then rPert * Math.sin th else rPert * Math.cos th
+                  end
+                else if seedId = 2 then
+                  let
+                    val inner = (Array.sub (bfsDepth, i) mod 2 = 1)
+                    val r = if inner then 0.75 * bondLen else 1.55 * bondLen
+                    val th = 2.0 * pi * Real.fromInt (Array.sub (bfsRank, i)) / fk
+                             + (if inner then 0.31 else 0.0)
+                  in
+                    if isY then r * Math.sin th else r * Math.cos th
+                  end
+                else
+                  let
+                    val r = bondLen * 0.75 * Math.sqrt (fi + 1.0)
+                    val th = fi * 2.399963229728653
+                  in
+                    if isY then r * Math.sin th else r * Math.cos th
+                  end
+              end)
+
+          fun evalKK (bondWeight : real, repWeight : real, repCut : real) (v : real vector)
+              : real * real vector =
+            let
+              val g = Array.array (2 * k, 0.0)
+              val eRef = ref 0.0
+              fun loopI i =
+                if i >= k then ()
+                else
+                  let
+                    val xi = Vector.sub (v, 2 * i)
+                    val yi = Vector.sub (v, 2 * i + 1)
+                    fun loopJ j =
+                      if j >= k then ()
+                      else
+                        let
+                          val xj = Vector.sub (v, 2 * j)
+                          val yj = Vector.sub (v, 2 * j + 1)
+                          val dx = xi - xj
+                          val dy = yi - yj
+                          val d2 = dx * dx + dy * dy + 1.0e~12
+                          val d = Math.sqrt d2
+                          val dg = Array.sub (distMat, i * k + j)
+                          val dgReal = Real.fromInt dg
+                          val (target, w) =
+                            if dg = 1 then (bondLen, bondWeight)
+                            else (bondLen * 0.84 * dgReal, 2.5 / (dgReal * dgReal))
+                          val diff = d - target
+                          val () = eRef := !eRef + w * diff * diff
+                          val fac0 = 2.0 * w * diff / d
+                          val (eRep, facRep) =
+                            if dg >= 2 andalso d < repCut then
+                              let val rd = repCut - d
+                              in (repWeight * rd * rd, ~2.0 * repWeight * rd / d)
+                              end
+                            else (0.0, 0.0)
+                          val () = eRef := !eRef + eRep
+                          val fac = fac0 + facRep
+                          val gx = fac * dx
+                          val gy = fac * dy
+                        in
+                          Array.update (g, 2 * i, Array.sub (g, 2 * i) + gx);
+                          Array.update (g, 2 * i + 1, Array.sub (g, 2 * i + 1) + gy);
+                          Array.update (g, 2 * j, Array.sub (g, 2 * j) - gx);
+                          Array.update (g, 2 * j + 1, Array.sub (g, 2 * j + 1) - gy);
+                          loopJ (j + 1)
+                        end
+                  in
+                    loopJ (i + 1);
+                    loopI (i + 1)
+                  end
+              val () = loopI 0
+            in
+              (!eRef, Array.vector g)
+            end
+
+          fun runLbfgs (bw, rw, rc, startVec, iters) =
+            let
+              val res =
+                Optimize.lbfgs {
+                  objective = fn x => #1 (evalKK (bw, rw, rc) x),
+                  grad = fn x => #2 (evalKK (bw, rw, rc) x),
+                  initial = startVec,
+                  historySize = 10,
+                  gradTol = 1.0e~4,
+                  stepTol = 1.0e~7,
+                  maxIter = iters
+                }
+              val p = #params res
+            in
+              if Vector.all Real.isFinite p then p else startVec
+            end
+            handle MathError.Error _ => startVec
+
+          fun layoutScore (v : real vector) : real =
+            if not (Vector.all Real.isFinite v) then Real.posInf
+            else
+              let
+                val (e, _) = evalKK (35.0, 180.0, 0.98 * bondLen) v
+              in
+                if not (Real.isFinite e) then Real.posInf
+                else
+                  let
+                    val minNb = ref 1.0e9
+                    fun scanI i =
+                      if i >= k then ()
+                      else
+                        let
+                          val xi = Vector.sub (v, 2 * i)
+                          val yi = Vector.sub (v, 2 * i + 1)
+                          fun scanJ j =
+                            if j >= k then ()
+                            else
+                              (if Array.sub (distMat, i * k + j) >= 2 then
+                                 let
+                                   val dx = xi - Vector.sub (v, 2 * j)
+                                   val dy = yi - Vector.sub (v, 2 * j + 1)
+                                   val d = Math.sqrt (dx * dx + dy * dy)
+                                 in
+                                   if d < !minNb then minNb := d else ()
+                                 end
+                               else ();
+                               scanJ (j + 1))
+                        in
+                          scanJ (i + 1);
+                          scanI (i + 1)
+                        end
+                    val () = scanI 0
+                  in
+                    if !minNb < 0.72 * bondLen then e + 1000.0 * (bondLen - !minNb)
+                    else e
+                  end
+              end
+
+          val candidates = List.tabulate (4, fn sid =>
+            let
+              val s0 = makeSeed sid
+              val s1 = runLbfgs (24.0, 140.0, 0.95 * bondLen, s0, 200)
+            in
+              runLbfgs (40.0, 180.0, 0.98 * bondLen, s1, 120)
+            end)
+
+          val bestVec =
+            let
+              val initSeed = makeSeed 0
+              val (chosen, _) =
+                List.foldl (fn (c, (bV, bS)) =>
+                  let val sc = layoutScore c
+                  in if Real.isFinite sc andalso sc < bS then (c, sc) else (bV, bS)
+                  end) (initSeed, Real.posInf) candidates
+            in
+              chosen
+            end
+        in
+          List.tabulate (k, fn i =>
+            (Vector.sub (atomVec, i), Geom2d.pt (Vector.sub (bestVec, 2 * i), Vector.sub (bestVec, 2 * i + 1))))
+        end
     end
 
   fun layoutRingAssembly (ra : ring_assembly) : (int * Geom2d.point) list =
@@ -972,54 +1028,62 @@ struct
              Array.update (parentArr, a, par);
              DynArray.push (queue, a))
 
-          (* Longest acyclic path depth from an unplaced atom (bounded BFS/DFS) *)
+          (* Longest acyclic path depth from an unplaced atom (bounded visit budget) *)
           fun unplacedSubtreeSpan (start : int, fromAtom : int) : int * int =
             let
               val visited = ref (IntSet.singleton fromAtom)
+              val visitCnt = ref 0
+              val maxSpanVisits = 256
               fun dfs (u, d) =
-                let
-                  val () = visited := IntSet.add (!visited, u)
-                  val nbrs = ChemMol.neighbors (mol, u)
-                  val (maxD, cnt) =
-                    List.foldl (fn ((v, _), (md, c)) =>
-                      if Array.sub (placed, v) orelse IntSet.member (!visited, v) then (md, c)
-                      else
-                        let val (vd, vc) = dfs (v, d + 1)
-                        in (Int.max (md, vd), c + vc)
-                        end) (d, 1) nbrs
-                in
-                  (maxD, cnt)
-                end
+                if !visitCnt >= maxSpanVisits then (d, 0)
+                else
+                  let
+                    val () = (visited := IntSet.add (!visited, u); visitCnt := !visitCnt + 1)
+                    val nbrs = ChemMol.neighbors (mol, u)
+                    val (maxD, cnt) =
+                      List.foldl (fn ((v, _), (md, c)) =>
+                        if !visitCnt >= maxSpanVisits orelse Array.sub (placed, v) orelse IntSet.member (!visited, v) then (md, c)
+                        else
+                          let val (vd, vc) = dfs (v, d + 1)
+                          in (Int.max (md, vd), c + vc)
+                          end) (d, 1) nbrs
+                  in
+                    (maxD, cnt)
+                  end
             in
               dfs (start, 1)
             end
 
           fun sortUnplacedNbrs (u : int, nbrs : (int * int) list) : (int * int) list =
-            let
-              val scored = List.map (fn (v, b) =>
+            case nbrs of
+              [] => []
+            | [_] => nbrs
+            | _ =>
                 let
-                  val (depth, cnt) = unplacedSubtreeSpan (v, u)
-                  val z = #atomicNum (ChemMol.atom (mol, v))
-                  val isHeavy = if z = 1 then 0 else 1
+                  val scored = List.map (fn (v, b) =>
+                    let
+                      val (depth, cnt) = unplacedSubtreeSpan (v, u)
+                      val z = #atomicNum (ChemMol.atom (mol, v))
+                      val isHeavy = if z = 1 then 0 else 1
+                    in
+                      ((isHeavy, depth, cnt, z, ~v), (v, b))
+                    end) nbrs
+                  val sorted = ListSort.sort (fn (((h1, d1, c1, z1, nv1), _), ((h2, d2, c2, z2, nv2), _)) =>
+                    case Int.compare (h2, h1) of
+                      EQUAL =>
+                        (case Int.compare (d2, d1) of
+                           EQUAL =>
+                             (case Int.compare (c2, c1) of
+                                EQUAL =>
+                                  (case Int.compare (z2, z1) of
+                                     EQUAL => Int.compare (nv2, nv1)
+                                   | ord => ord)
+                              | ord => ord)
+                         | ord => ord)
+                    | ord => ord) scored
                 in
-                  ((isHeavy, depth, cnt, z, ~v), (v, b))
-                end) nbrs
-              val sorted = ListSort.sort (fn (((h1, d1, c1, z1, nv1), _), ((h2, d2, c2, z2, nv2), _)) =>
-                case Int.compare (h2, h1) of
-                  EQUAL =>
-                    (case Int.compare (d2, d1) of
-                       EQUAL =>
-                         (case Int.compare (c2, c1) of
-                            EQUAL =>
-                              (case Int.compare (z2, z1) of
-                                 EQUAL => Int.compare (nv2, nv1)
-                               | ord => ord)
-                          | ord => ord)
-                     | ord => ord)
-                | ord => ord) scored
-            in
-              List.map #2 sorted
-            end
+                  List.map #2 sorted
+                end
 
           (* Attach an unplaced ring assembly anchored at atom v coming from u at pV *)
           fun attachRingAssembly (ai : int, anchorV : int, fromU : int, pV : Geom2d.point) : unit =
@@ -1478,39 +1542,69 @@ struct
           val () =
             if postFlipClashes > 0 orelse postFlipSevere then
               let
-                (* Nudge any near-coincident atoms deterministically *)
+                (* Nudge any near-coincident atoms deterministically (spatial hash for large components) *)
                 val () =
                   let
-                    fun nudgeI i =
-                      if i >= kComp then ()
-                      else
-                        let
-                          val a = Vector.sub (compVec, i)
-                          val pa = Array.sub (pos, a)
-                          fun nudgeJ j =
-                            if j >= kComp then ()
-                            else
-                              let
-                                val b = Vector.sub (compVec, j)
-                                val pb = Array.sub (pos, b)
-                              in
-                                if Geom2d.dist (pa, pb) < 0.08 then
-                                  let
-                                    val ang = 2.1 * Real.fromInt (j + 1)
-                                    val np = Geom2d.pt (#x pb + 0.12 * Math.cos ang,
-                                                       #y pb + 0.12 * Math.sin ang)
-                                  in
-                                    Array.update (pos, b, np)
-                                  end
-                                else ();
-                                nudgeJ (j + 1)
-                              end
-                        in
-                          nudgeJ (i + 1);
-                          nudgeI (i + 1)
-                        end
+                    fun nudgePair (i, j) =
+                      let
+                        val a = Vector.sub (compVec, i)
+                        val b = Vector.sub (compVec, j)
+                        val pa = Array.sub (pos, a)
+                        val pb = Array.sub (pos, b)
+                      in
+                        if Geom2d.dist (pa, pb) < 0.08 then
+                          let
+                            val ang = 2.1 * Real.fromInt (j + 1)
+                            val np = Geom2d.pt (#x pb + 0.12 * Math.cos ang,
+                                                #y pb + 0.12 * Math.sin ang)
+                          in
+                            Array.update (pos, b, np)
+                          end
+                        else ()
+                      end
                   in
-                    nudgeI 0
+                    if kComp <= 45 then
+                      let
+                        fun nudgeI i =
+                          if i >= kComp then ()
+                          else
+                            let
+                              fun nudgeJ j =
+                                if j >= kComp then ()
+                                else (nudgePair (i, j); nudgeJ (j + 1))
+                            in
+                              nudgeJ (i + 1);
+                              nudgeI (i + 1)
+                            end
+                      in
+                        nudgeI 0
+                      end
+                    else
+                      let
+                        val thresh = 0.16
+                        val half = 0.08
+                        val boxes = Vector.tabulate (kComp, fn i =>
+                          let val p = Array.sub (pos, Vector.sub (compVec, i))
+                          in
+                            (i, Geom2d.boxFromRect {x = #x p - half, y = #y p - half,
+                                                    width = thresh, height = thresh})
+                          end)
+                        val sh = Geom2dSpatial.buildHash thresh boxes
+                        fun scanI i =
+                          if i >= kComp then ()
+                          else
+                            let
+                              val p = Array.sub (pos, Vector.sub (compVec, i))
+                              val qb = Geom2d.boxFromRect {x = #x p - thresh, y = #y p - thresh,
+                                                           width = 2.0 * thresh, height = 2.0 * thresh}
+                            in
+                              List.app (fn j => if j > i then nudgePair (i, j) else ())
+                                (Geom2dSpatial.queryHashBox (sh, qb));
+                              scanI (i + 1)
+                            end
+                      in
+                        scanI 0
+                      end
                   end
 
                 (* Collect 1-2 bonds, 1-3 angle targets, and 1-4 E/Z double-bond constraints *)
@@ -1584,18 +1678,19 @@ struct
 
                 val allDistTerms = bondTerms @ angleTerms @ ezTerms
 
-                (* Build 1-2/1-3 exclusion set *)
-                val excl123 =
-                  let
-                    val s = ref (IntSet.empty)
-                    fun pairKey (i, j) = if i < j then i * kComp + j else j * kComp + i
-                  in
-                    List.app (fn (i, j, _, _) => s := IntSet.add (!s, pairKey (i, j))) bondTerms;
-                    List.app (fn (i, j, _, _) => s := IntSet.add (!s, pairKey (i, j))) angleTerms;
-                    !s
+                (* Build 1-2/1-3 exclusion table without i*kComp+j 31-bit overflow *)
+                val excl123Arr = Array.array (kComp, IntSet.empty)
+                fun addExcl (i, j) =
+                  let val (lo, hi) = if i < j then (i, j) else (j, i)
+                  in Array.update (excl123Arr, lo, IntSet.add (Array.sub (excl123Arr, lo), hi))
                   end
+                fun isExcluded (i, j) =
+                  let val (lo, hi) = if i < j then (i, j) else (j, i)
+                  in IntSet.member (Array.sub (excl123Arr, lo), hi)
+                  end
+                val () = List.app (fn (i, j, _, _) => addExcl (i, j)) bondTerms
+                val () = List.app (fn (i, j, _, _) => addExcl (i, j)) angleTerms
 
-                fun pairKey (i, j) = if i < j then i * kComp + j else j * kComp + i
                 val repCut = 1.05 * bondLen
                 val repW = 85.0
 
@@ -1621,7 +1716,7 @@ struct
                       end) allDistTerms
 
                     fun addRep (i, j) =
-                      if IntSet.member (excl123, pairKey (i, j)) then ()
+                      if isExcluded (i, j) then ()
                       else
                         let
                           val dx = Vector.sub (v, 2 * i) - Vector.sub (v, 2 * j)
@@ -1696,16 +1791,21 @@ struct
                     if idx mod 2 = 0 then #x p else #y p
                   end)
                 val optParams =
-                  (#params (Optimize.lbfgs {
-                    objective = fn x => #1 (evalComp x),
-                    grad = fn x => #2 (evalComp x),
-                    initial = initV,
-                    historySize = 10,
-                    gradTol = 1.0e~3,
-                    stepTol = 1.0e~6,
-                    maxIter = 150
-                  }))
-                  handle MathError.Error _ => initV
+                  let
+                    val p =
+                      (#params (Optimize.lbfgs {
+                        objective = fn x => #1 (evalComp x),
+                        grad = fn x => #2 (evalComp x),
+                        initial = initV,
+                        historySize = 10,
+                        gradTol = 1.0e~3,
+                        stepTol = 1.0e~6,
+                        maxIter = 150
+                      }))
+                      handle MathError.Error _ => initV
+                  in
+                    if Vector.all Real.isFinite p then p else initV
+                  end
               in
                 Vector.appi (fn (i, a) =>
                   Array.update (pos, a, Geom2d.pt (Vector.sub (optParams, 2 * i),
@@ -1918,18 +2018,20 @@ struct
                             val rCnt = Array.sub (bondRingCount, b)
                             val isUsed = Array.sub (usedBond, b)
                             val isSingle = (#order bd = ChemMol.Single)
+                            val isDative = (#order bd = ChemMol.Dative)
                             val isDirNone = (#dir bd = ChemMol.DirNone orelse #dir bd = ChemMol.DirWedge
                                              orelse #dir bd = ChemMol.DirHash orelse #dir bd = ChemMol.DirWavy)
                             val nStereo = (#stereo nAt <> ChemMol.AtomStereoNone)
                             val base =
-                              if isH andalso rCnt = 0 andalso not isUsed andalso isDirNone then 0
-                              else if rCnt = 0 andalso isSingle andalso not nStereo andalso not isUsed andalso isDirNone then 10
-                              else if rCnt = 0 andalso isSingle andalso not isUsed andalso isDirNone then 20
-                              else if isSingle andalso not nStereo andalso not isUsed andalso isDirNone then 30 + rCnt
-                              else if isSingle andalso not isUsed andalso isDirNone then 100 + rCnt
-                              else if not isUsed andalso isDirNone then 200 + rCnt
-                              else if not isUsed then 300 + rCnt
-                              else 500 + rCnt
+                              if isUsed then 1000 + rCnt
+                              else if isDative then 400 + rCnt
+                              else if isH andalso rCnt = 0 andalso isDirNone then 0
+                              else if rCnt = 0 andalso isSingle andalso not nStereo andalso isDirNone then 10
+                              else if rCnt = 0 andalso isSingle andalso isDirNone then 20
+                              else if isSingle andalso not nStereo andalso isDirNone then 30 + rCnt
+                              else if isSingle andalso isDirNone then 100 + rCnt
+                              else if isDirNone then 200 + rCnt
+                              else 300 + rCnt
                           in
                             (base, b, i, nbr)
                           end
@@ -1938,36 +2040,40 @@ struct
                             EQUAL => Int.compare (b1, b2)
                           | ord => ord) (List.map candScore indexed)
 
-                        fun tryPick [] = ()
-                          | tryPick ((_, b, i, nbr) :: rest) =
-                              let val vWedge = evalWedgeSign (coords, a, nbrs, i)
-                              in
-                                if Real.abs vWedge > 1.0e~2 then
-                                  let
-                                    val useWedge =
-                                      (st = ChemMol.TetraCW andalso vWedge > 0.0)
-                                      orelse (st = ChemMol.TetraCCW andalso vWedge < 0.0)
-                                    val dir' = if useWedge then ChemMol.DirWedge else ChemMol.DirHash
-                                    val bd = ChemMol.bond (mol, b)
-                                  in
-                                    ChemMol.Builder.setBond (bld, b, {
-                                      src = a,
-                                      dst = nbr,
-                                      order = #order bd,
-                                      aromatic = #aromatic bd,
-                                      conjugated = #conjugated bd,
-                                      stereo = #stereo bd,
-                                      cip = #cip bd,
-                                      dir = dir',
-                                      stereoAtoms = #stereoAtoms bd
-                                    });
-                                    Array.update (usedBond, b, true)
-                                  end
-                                else
-                                  tryPick rest
-                              end
+                        fun tryPick (minVol : real) [] = false
+                          | tryPick minVol ((_, b, i, nbr) :: rest) =
+                              if Array.sub (usedBond, b) then tryPick minVol rest
+                              else
+                                let val vWedge = evalWedgeSign (coords, a, nbrs, i)
+                                in
+                                  if Real.abs vWedge > minVol then
+                                    let
+                                      val useWedge =
+                                        (st = ChemMol.TetraCW andalso vWedge > 0.0)
+                                        orelse (st = ChemMol.TetraCCW andalso vWedge < 0.0)
+                                      val dir' = if useWedge then ChemMol.DirWedge else ChemMol.DirHash
+                                      val bd = ChemMol.bond (mol, b)
+                                    in
+                                      ChemMol.Builder.setBond (bld, b, {
+                                        src = a,
+                                        dst = nbr,
+                                        order = #order bd,
+                                        aromatic = #aromatic bd,
+                                        conjugated = #conjugated bd,
+                                        stereo = #stereo bd,
+                                        cip = #cip bd,
+                                        dir = dir',
+                                        stereoAtoms = #stereoAtoms bd
+                                      });
+                                      Array.update (usedBond, b, true);
+                                      true
+                                    end
+                                  else
+                                    tryPick minVol rest
+                                end
                       in
-                        tryPick sortedCands
+                        if tryPick 1.0e~2 sortedCands then ()
+                        else ignore (tryPick 1.0e~3 sortedCands)
                       end
                     else ()
                   end

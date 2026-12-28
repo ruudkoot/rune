@@ -27,12 +27,36 @@ struct
     buf : ByteBuf.t,
     pos : int ref,
     fragKind : opcode option ref,
+    fragCount : int ref,
     fragBuf : ByteBuf.t
   }
 
   val wsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+  val maxFragmentsPerMessage = 4096
 
   val toLower = Ascii.toLower
+  fun isOws (c : char) : bool = c = #" " orelse c = #"\t"
+  val trimOws = Ascii.trimWith isOws
+
+  fun isValidCloseCode (c : int) : bool =
+    (c >= 1000 andalso c <= 1003)
+    orelse (c >= 1007 andalso c <= 1014)
+    orelse (c >= 3000 andalso c <= 4999)
+
+  fun hasHeaderToken (hdrs : HttpTypes.headers, name : string, targetLower : string) : bool =
+    List.exists (fn v =>
+      List.exists (fn tok => toLower (trimOws tok) = targetLower)
+        (String.fields (fn c => c = #",") v))
+      (HttpTypes.getAllHeaders (hdrs, name))
+
+  fun isValidWsKey (k : string) : bool =
+    let val tk = trimOws k
+    in
+      String.size tk = 24
+      andalso (case Base64.decode tk of
+                 SOME raw => Word8Vector.length raw = 16
+               | NONE => false)
+    end
 
   fun computeAcceptKey (key : string) : string =
     let val sha = Sha1.digestString (key ^ wsGuid)
@@ -43,6 +67,10 @@ struct
 
   fun clientUpgradeHeaders {key, protocols} : HttpTypes.headers =
     let
+      val () = List.app (fn p =>
+        if not (HttpTypes.isValidFieldName p) then
+          HttpError.fail (HttpError.InvalidHeader, "WS-PROTO", "invalid Sec-WebSocket-Protocol token: " ^ p)
+        else ()) protocols
       val h0 = HttpTypes.headersFromList [
         ("Upgrade", "websocket"),
         ("Connection", "Upgrade"),
@@ -56,29 +84,39 @@ struct
 
   fun serverUpgradeResponse {requestHeaders, selectedProtocol} : HttpTypes.response option =
     let
-      val upg = Option.map toLower (HttpTypes.getHeader (requestHeaders, "upgrade"))
-      val ver = HttpTypes.getHeader (requestHeaders, "sec-websocket-version")
-      val key = HttpTypes.getHeader (requestHeaders, "sec-websocket-key")
+      val upgOk = hasHeaderToken (requestHeaders, "upgrade", "websocket")
+      val connOk = hasHeaderToken (requestHeaders, "connection", "upgrade")
+      val verOk = Option.map trimOws (HttpTypes.getHeader (requestHeaders, "sec-websocket-version")) = SOME "13"
+      val keyOpt = Option.map trimOws (HttpTypes.getHeader (requestHeaders, "sec-websocket-key"))
+      val protoOk =
+        case selectedProtocol of
+          NONE => true
+        | SOME p => HttpTypes.isValidFieldName p
     in
-      case (upg, ver, key) of
-        (SOME "websocket", SOME "13", SOME k) =>
-          let
-            val h0 = HttpTypes.headersFromList [
-              ("Upgrade", "websocket"),
-              ("Connection", "Upgrade"),
-              ("Sec-WebSocket-Accept", computeAcceptKey k)
-            ]
-            val h1 =
-              case selectedProtocol of
-                SOME p => HttpTypes.addHeader (h0, "Sec-WebSocket-Protocol", p)
-              | NONE => h0
-          in SOME (HttpTypes.makeResponse {status = HttpTypes.statusSwitchingProtocols, headers = h1, body = HttpTypes.Empty}) end
-      | _ => NONE
+      if not (upgOk andalso connOk andalso verOk andalso protoOk) then NONE
+      else
+        case keyOpt of
+          SOME k =>
+            if not (isValidWsKey k) then NONE
+            else
+              let
+                val h0 = HttpTypes.headersFromList [
+                  ("Upgrade", "websocket"),
+                  ("Connection", "Upgrade"),
+                  ("Sec-WebSocket-Accept", computeAcceptKey k)
+                ]
+                val h1 =
+                  case selectedProtocol of
+                    SOME p => HttpTypes.addHeader (h0, "Sec-WebSocket-Protocol", p)
+                  | NONE => h0
+              in SOME (HttpTypes.makeResponse {status = HttpTypes.statusSwitchingProtocols, headers = h1, body = HttpTypes.Empty}) end
+        | NONE => NONE
     end
 
   fun verifyServerUpgrade {responseStatus, responseHeaders, expectedKey} : bool =
     responseStatus = HttpTypes.statusSwitchingProtocols
-    andalso Option.map toLower (HttpTypes.getHeader (responseHeaders, "upgrade")) = SOME "websocket"
+    andalso hasHeaderToken (responseHeaders, "upgrade", "websocket")
+    andalso hasHeaderToken (responseHeaders, "connection", "upgrade")
     andalso HttpTypes.getHeader (responseHeaders, "sec-websocket-accept") = SOME (computeAcceptKey expectedKey)
 
   fun opcodeToInt op0 =
@@ -97,9 +135,16 @@ struct
     Word8Vector.tabulate (Word8Vector.length data, fn i =>
       Word8.xorb (Word8Vector.sub (data, i), Word8Vector.sub (key4, i mod 4)))
 
+  fun bufSubVector (buf : ByteBuf.t, off : int, len : int) : Word8Vector.vector =
+    Word8Vector.tabulate (len, fn i => ByteBuf.sub (buf, off + i))
+
   fun encodeFrame ({fin, opcode, masked, maskKey, payload} : frame) : Word8Vector.vector =
     let
       val len = Word8Vector.length payload
+      val () =
+        if isControl opcode andalso (not fin orelse len > 125) then
+          HttpError.fail (HttpError.WebSocketError, "WS-CTRL", "WebSocket control frame cannot be fragmented or > 125 bytes")
+        else ()
       val buf = ByteBuf.new (14 + len)
       val b0 = (if fin then 0x80 else 0) + opcodeToInt opcode
       val mBit = if masked then 0x80 else 0
@@ -128,16 +173,35 @@ struct
     let
       val (op0, pay) =
         case msg of
-          TextMsg s => (Text, Byte.stringToBytes s)
+          TextMsg s =>
+            if not (Utf8.isValid s) then
+              HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in outbound WebSocket text message")
+            else (Text, Byte.stringToBytes s)
         | BinaryMsg b => (Binary, b)
-        | PingMsg b => (Ping, b)
-        | PongMsg b => (Pong, b)
+        | PingMsg b =>
+            if Word8Vector.length b > 125 then
+              HttpError.fail (HttpError.WebSocketError, "WS-CTRL", "WebSocket Ping payload exceeds 125 bytes")
+            else (Ping, b)
+        | PongMsg b =>
+            if Word8Vector.length b > 125 then
+              HttpError.fail (HttpError.WebSocketError, "WS-CTRL", "WebSocket Pong payload exceeds 125 bytes")
+            else (Pong, b)
         | CloseMsg {code, reason} =>
             (case code of
-               NONE => (Close, Word8Vector.fromList [])
+               NONE =>
+                 if reason <> "" then
+                   HttpError.fail (HttpError.WebSocketError, "WS-CLOSE-CODE", "WebSocket close reason requires status code")
+                 else (Close, Word8Vector.fromList [])
              | SOME c =>
-                 let val b = ByteBuf.new (2 + String.size reason)
-                 in ByteBuf.pushU16BE (b, c); ByteBuf.pushString (b, reason); (Close, ByteBuf.toVector b) end)
+                 if not (isValidCloseCode c) then
+                   HttpError.fail (HttpError.WebSocketError, "WS-CLOSE-CODE", "invalid WebSocket close status code")
+                 else if not (Utf8.isValid reason) then
+                   HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in WebSocket close reason")
+                 else if 2 + String.size reason > 125 then
+                   HttpError.fail (HttpError.WebSocketError, "WS-CTRL", "WebSocket close payload exceeds 125 bytes")
+                 else
+                   let val b = ByteBuf.new (2 + String.size reason)
+                   in ByteBuf.pushU16BE (b, c); ByteBuf.pushString (b, reason); (Close, ByteBuf.toVector b) end)
       val keyOpt = if asClient then SOME (CryptoRandom.bytes rng 4) else NONE
     in
       encodeFrame {fin = true, opcode = op0, masked = asClient, maskKey = keyOpt, payload = pay}
@@ -149,14 +213,32 @@ struct
     buf = ByteBuf.new 1024,
     pos = ref 0,
     fragKind = ref NONE,
+    fragCount = ref 0,
     fragBuf = ByteBuf.new 1024
   }
 
+  fun readU16Buf (buf : ByteBuf.t, off : int) : int =
+    Word8.toInt (ByteBuf.sub (buf, off)) * 256 + Word8.toInt (ByteBuf.sub (buf, off + 1))
+
+  fun readU64Buf (buf : ByteBuf.t, off : int) : IntInf.int =
+    let
+      val i256 = IntInf.fromInt 256
+      fun acc (i, v) =
+        if i = 8 then v
+        else acc (i + 1, IntInf.+ (IntInf.* (v, i256), IntInf.fromInt (Word8.toInt (ByteBuf.sub (buf, off + i)))))
+    in acc (0, IntInf.fromInt 0) end
+
   fun feed (d : decoder, sl : Word8VectorSlice.slice) : message list =
     let
+      val () =
+        if #maxMessageBytes d < 0 then
+          HttpError.fail (HttpError.LimitExceeded, "WS-SIZE-LIMIT", "negative maxMessageBytes")
+        else ()
       val () = if Word8VectorSlice.length sl > 0 then ByteBuf.pushSlice (#buf d, sl) else ()
       val msgsRev = ref ([] : message list)
       fun emit m = msgsRev := m :: !msgsRev
+      val msb63 = IntInf.<< (IntInf.fromInt 1, 0w63)
+      val i65535 = IntInf.fromInt 65535
       fun step () =
         let
           val total = ByteBuf.length (#buf d)
@@ -166,9 +248,8 @@ struct
           if avail < 2 then ()
           else
             let
-              val v = ByteBuf.toVector (#buf d)
-              val b0 = Word8.toInt (Word8Vector.sub (v, off))
-              val b1 = Word8.toInt (Word8Vector.sub (v, off + 1))
+              val b0 = Word8.toInt (ByteBuf.sub (#buf d, off))
+              val b1 = Word8.toInt (ByteBuf.sub (#buf d, off + 1))
               val fin = b0 >= 128
               val rsv = (b0 div 16) mod 8
               val () = if rsv <> 0 then HttpError.fail (HttpError.WebSocketError, "WS-RSV", "non-zero WebSocket RSV bits") else ()
@@ -185,14 +266,22 @@ struct
                 if len0 < 126 then (SOME (IntInf.fromInt len0), off + 2)
                 else if len0 = 126 then
                   if avail < 4 then (NONE, off)
-                  else (SOME (IntInf.fromInt (Binary.getU16BE (v, off + 2))), off + 4)
+                  else
+                    let val u16 = readU16Buf (#buf d, off + 2)
+                    in
+                      if u16 < 126 then
+                        HttpError.fail (HttpError.WebSocketError, "WS-LEN-NONMIN", "non-minimal 16-bit WebSocket payload length")
+                      else (SOME (IntInf.fromInt u16), off + 4)
+                    end
                 else
                   if avail < 10 then (NONE, off)
                   else
-                    let val u64 = Binary.getU64BE (v, off + 2)
+                    let val u64 = readU64Buf (#buf d, off + 2)
                     in
-                      if IntInf.>= (u64, IntInf.<< (IntInf.fromInt 1, 0w63)) then
+                      if IntInf.>= (u64, msb63) then
                         HttpError.fail (HttpError.WebSocketError, "WS-LEN-MSB", "64-bit WebSocket length MSB must be 0")
+                      else if IntInf.<= (u64, i65535) then
+                        HttpError.fail (HttpError.WebSocketError, "WS-LEN-NONMIN", "non-minimal 64-bit WebSocket payload length")
                       else (SOME u64, off + 10)
                     end
             in
@@ -215,10 +304,10 @@ struct
                     if frameEnd > total then ()
                     else
                       let
-                        val rawPay = Word8VectorSlice.vector (Word8VectorSlice.slice (v, hdrAfterLen + maskLen, SOME payLen))
+                        val rawPay = bufSubVector (#buf d, hdrAfterLen + maskLen, payLen)
                         val pay =
                           if masked then
-                            xorMask (rawPay, Word8VectorSlice.vector (Word8VectorSlice.slice (v, hdrAfterLen, SOME 4)))
+                            xorMask (rawPay, bufSubVector (#buf d, hdrAfterLen, 4))
                           else rawPay
                         val () = #pos d := frameEnd
                         val () =
@@ -231,6 +320,9 @@ struct
                               else
                                 let
                                   val code = Binary.getU16BE (pay, 0)
+                                  val () =
+                                    if isValidCloseCode code then ()
+                                    else HttpError.fail (HttpError.WebSocketError, "WS-CLOSE-CODE", "invalid WebSocket close status code")
                                   val rsn = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (pay, 2, NONE)))
                                   val () =
                                     if Utf8.isValid rsn then ()
@@ -240,23 +332,31 @@ struct
                               (case !(#fragKind d) of
                                  NONE => HttpError.fail (HttpError.WebSocketError, "WS-CONT-UNEXP", "unexpected WebSocket continuation frame")
                                | SOME kind =>
-                                   if ByteBuf.length (#fragBuf d) + payLen > #maxMessageBytes d then
-                                     HttpError.fail (HttpError.LimitExceeded, "WS-MSG-LIMIT", "reassembled WebSocket message exceeds maxMessageBytes")
-                                   else
-                                     (ByteBuf.pushBytes (#fragBuf d, pay);
-                                      if fin then
-                                        let val full = ByteBuf.toVector (#fragBuf d)
-                                        in
-                                          ByteBuf.clear (#fragBuf d); #fragKind d := NONE;
-                                          if kind = Text then
-                                            let val txt = Byte.bytesToString full
-                                            in
-                                              if Utf8.isValid txt then emit (TextMsg txt)
-                                              else HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in WebSocket text frame")
-                                            end
-                                          else emit (BinaryMsg full)
-                                        end
-                                      else ()))
+                                   let val nextFrags = !(#fragCount d) + 1
+                                   in
+                                     if nextFrags > maxFragmentsPerMessage then
+                                       HttpError.fail (HttpError.LimitExceeded, "WS-FRAG-LIMIT", "WebSocket message fragment count exceeded")
+                                     else if ByteBuf.length (#fragBuf d) + payLen > #maxMessageBytes d then
+                                       HttpError.fail (HttpError.LimitExceeded, "WS-MSG-LIMIT", "reassembled WebSocket message exceeds maxMessageBytes")
+                                     else
+                                       (#fragCount d := nextFrags;
+                                        ByteBuf.pushBytes (#fragBuf d, pay);
+                                        if fin then
+                                          let val full = ByteBuf.toVector (#fragBuf d)
+                                          in
+                                            ByteBuf.clear (#fragBuf d);
+                                            #fragKind d := NONE;
+                                            #fragCount d := 0;
+                                            if kind = Text then
+                                              let val txt = Byte.bytesToString full
+                                              in
+                                                if Utf8.isValid txt then emit (TextMsg txt)
+                                                else HttpError.fail (HttpError.WebSocketError, "WS-UTF8", "invalid UTF-8 in WebSocket text frame")
+                                              end
+                                            else emit (BinaryMsg full)
+                                          end
+                                        else ())
+                                   end)
                           | _ =>
                               (case !(#fragKind d) of
                                  SOME _ => HttpError.fail (HttpError.WebSocketError, "WS-INTERLEAVE", "new data frame during unfinished fragmented message")
@@ -272,7 +372,8 @@ struct
                                    else
                                      (ByteBuf.clear (#fragBuf d);
                                       ByteBuf.pushBytes (#fragBuf d, pay);
-                                      #fragKind d := SOME op0))
+                                      #fragKind d := SOME op0;
+                                      #fragCount d := 1))
                       in step () end
                   end
             end
@@ -283,8 +384,8 @@ struct
       val () =
         if off >= total then (ByteBuf.clear (#buf d); #pos d := 0)
         else if off >= 4096 then
-          let val v = ByteBuf.toVector (#buf d)
-          in ByteBuf.clear (#buf d); ByteBuf.pushSlice (#buf d, Word8VectorSlice.slice (v, off, NONE)); #pos d := 0 end
+          let val rem = bufSubVector (#buf d, off, total - off)
+          in ByteBuf.clear (#buf d); ByteBuf.pushBytes (#buf d, rem); #pos d := 0 end
         else ()
     in List.rev (!msgsRev) end
 end

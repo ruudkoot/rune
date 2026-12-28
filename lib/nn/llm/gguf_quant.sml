@@ -217,6 +217,11 @@ struct
 
   fun isQuantized (qt : ggml_type) : bool = blockSize qt > 1
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
   fun rowBytes (qt : ggml_type) (cols : int) : int =
     let
       val opName = "GgufQuant.rowBytes"
@@ -230,7 +235,15 @@ struct
           "column count " ^ Int.toString cols ^ " is not a multiple of block size "
           ^ Int.toString bs ^ " for " ^ typeName qt)
       else
-        (cols div bs) * bb
+        let
+          val rbInf = IntInf.* (IntInf.fromInt (cols div bs), IntInf.fromInt bb)
+        in
+          if IntInf.> (rbInf, maxIntInf) then
+            NnError.limitError (opName,
+              "row byte size " ^ IntInf.toString rbInf ^ " exceeds addressable int range")
+          else
+            IntInf.toInt rbInf
+        end
     end
 
   fun prodShape (opName : string, shp : int list) : IntInf.int =
@@ -284,6 +297,24 @@ struct
   fun r32 (x : real) : Real32.real =
     Real32.fromLarge IEEEReal.TO_NEAREST x
 
+  val f16MaxReal : real = 65504.0
+  val f32MaxReal : real = 3.4028234663852886e38
+
+  fun clampF16Scale (x : real) : real =
+    if Real.isNan x then 0.0
+    else if x > f16MaxReal then f16MaxReal
+    else if x < ~f16MaxReal then ~f16MaxReal
+    else F16.toReal (F16.fromReal x)
+
+  fun clampF32Scale (x : real) : real =
+    if Real.isNan x then 0.0
+    else if x > f32MaxReal then Real32.toLarge (r32 f32MaxReal)
+    else if x < ~f32MaxReal then Real32.toLarge (r32 (~f32MaxReal))
+    else Real32.toLarge (r32 x)
+
+  fun safeInvScale (d : real) : real =
+    if not (Real.isFinite d) orelse Real.== (d, 0.0) then 0.0 else 1.0 / d
+
   fun safeRound (x : real, lo : int, hi : int) : int =
     if not (Real.isFinite x) then
       if Real.isNan x then 0
@@ -296,6 +327,8 @@ struct
     if not (Real.isFinite x) then
       if Real.isNan x then IntInf.fromInt 0
       else if x > 0.0 then hi else lo
+    else if x <= Real.fromLargeInt lo then lo
+    else if x >= Real.fromLargeInt hi then hi
     else
       let
         val r = Real.realRound x
@@ -912,9 +945,14 @@ struct
       out
     end
 
-  fun realArrayToF32Tensor (shp : int list, arr : RealArray.array) : Tensor.f32 =
+  fun realArrayToF32Tensor (opName : string, shp : int list, arr : RealArray.array) : Tensor.f32 =
     let
       val n = RealArray.length arr
+      val bytesInf = IntInf.* (IntInf.fromInt n, IntInf.fromInt 4)
+      val () =
+        if IntInf.> (bytesInf, maxIntInf) then
+          NnError.limitError (opName, "dequantized F32 byte size exceeds addressable int range")
+        else ()
       val bytes = Word8Array.array (n * 4, 0w0)
       fun loop i =
         if i >= n then ()
@@ -930,7 +968,7 @@ struct
       val rb = rowBytes qt cols
       val totalLen = Word8Vector.length bytes
       val () =
-        if byteOffset < 0 orelse byteOffset + rb > totalLen then
+        if byteOffset < 0 orelse rb > totalLen orelse byteOffset > totalLen - rb then
           NnError.formatError (opName, "byteOffset/rowBytes out of bounds")
         else ()
     in
@@ -944,7 +982,7 @@ struct
           Tensor.fromBytes D.f32 {shape = [cols], order = Tensor.COrder, bytes = sl}
         end
       else
-        realArrayToF32Tensor ([cols], dequantizeSpanToRealArray (qt, bytes, byteOffset, cols))
+        realArrayToF32Tensor (opName, [cols], dequantizeSpanToRealArray (qt, bytes, byteOffset, cols))
     end
 
   fun dequantizeRowF64 (qt : ggml_type) (bytes : Word8Vector.vector, byteOffset : int, cols : int) : Tensor.f64 =
@@ -953,7 +991,7 @@ struct
       val rb = rowBytes qt cols
       val totalLen = Word8Vector.length bytes
       val () =
-        if byteOffset < 0 orelse byteOffset + rb > totalLen then
+        if byteOffset < 0 orelse rb > totalLen orelse byteOffset > totalLen - rb then
           NnError.formatError (opName, "byteOffset/rowBytes out of bounds")
         else ()
     in
@@ -976,19 +1014,26 @@ struct
             "byte length mismatch: expected " ^ IntInf.toString expected ^ " bytes, got "
             ^ IntInf.toString actual)
         else ()
+      val elems = prodShape (opName, #shape qt)
+      val () =
+        if IntInf.> (elems, maxIntInf) then
+          NnError.limitError (opName,
+            "tensor element count " ^ IntInf.toString elems ^ " exceeds addressable int range")
+        else ()
     in
-      IntInf.toInt (prodShape (opName, #shape qt))
+      IntInf.toInt elems
     end
 
   fun dequantizeF32 (qt : qtensor) : Tensor.f32 =
     let
-      val n = validateQTensor ("GgufQuant.dequantizeF32", qt)
+      val opName = "GgufQuant.dequantizeF32"
+      val n = validateQTensor (opName, qt)
     in
       if n = 0 then Tensor.zeros D.f32 (#shape qt)
       else if #qtype qt = F32 then
         Tensor.fromBytes D.f32 {shape = #shape qt, order = Tensor.COrder, bytes = #bytes qt}
       else
-        realArrayToF32Tensor (#shape qt, dequantizeSpanToRealArray (#qtype qt, #bytes qt, 0, n))
+        realArrayToF32Tensor (opName, #shape qt, dequantizeSpanToRealArray (#qtype qt, #bytes qt, 0, n))
     end
 
   fun dequantizeF64 (qt : qtensor) : Tensor.f64 =
@@ -1016,15 +1061,15 @@ struct
             else findMax (i + 1, amax, maxS)
           end
       val (_, maxS) = findMax (0, 0.0, 0.0)
-      val d = F16.toReal (F16.fromReal (maxS / ~8.0))
-      val id = if Real.== (d, 0.0) then 0.0 else 1.0 / d
+      val d = clampF16Scale (maxS / ~8.0)
+      val id = safeInvScale d
       val () = setF16 (dst, bOff, d)
       fun loop j =
         if j >= 16 then ()
         else
           let
-            val q0 = safeRound (RealVector.sub (x, xOff + j) * id + 8.0, 0, 15)
-            val q1 = safeRound (RealVector.sub (x, xOff + j + 16) * id + 8.0, 0, 15)
+            val q0 = safeRound (RealVector.sub (x, xOff + j) * id, ~8, 7) + 8
+            val q1 = safeRound (RealVector.sub (x, xOff + j + 16) * id, ~8, 7) + 8
           in
             setU8 (dst, bOff + 2 + j, orb (q0, lsh (q1, 4)));
             loop (j + 1)
@@ -1035,16 +1080,19 @@ struct
 
   fun quantQ4_1 (x : RealVector.vector, xOff : int, dst : Word8Array.array, bOff : int) : unit =
     let
-      val x0 = RealVector.sub (x, xOff)
-      fun findMinMax (i, mn, mx) =
-        if i >= 32 then (mn, mx)
+      fun findMinMax (i, hasV, mn, mx) =
+        if i >= 32 then (if hasV then (mn, mx) else (0.0, 0.0))
         else
           let val v = RealVector.sub (x, xOff + i)
-          in findMinMax (i + 1, Real.min (mn, v), Real.max (mx, v)) end
-      val (vmin, vmax) = findMinMax (1, x0, x0)
-      val df = F16.toReal (F16.fromReal ((vmax - vmin) / 15.0))
-      val mf = F16.toReal (F16.fromReal vmin)
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+          in
+            if Real.isNan v then findMinMax (i + 1, hasV, mn, mx)
+            else if not hasV then findMinMax (i + 1, true, v, v)
+            else findMinMax (i + 1, true, Real.min (mn, v), Real.max (mx, v))
+          end
+      val (vmin, vmax) = findMinMax (0, false, 0.0, 0.0)
+      val df = clampF16Scale ((vmax - vmin) / 15.0)
+      val mf = clampF16Scale vmin
+      val id = safeInvScale df
       val () = setF16 (dst, bOff, df)
       val () = setF16 (dst, bOff + 2, mf)
       fun loop j =
@@ -1074,15 +1122,15 @@ struct
             else findMax (i + 1, amax, maxS)
           end
       val (_, maxS) = findMax (0, 0.0, 0.0)
-      val df = F16.toReal (F16.fromReal (maxS / ~16.0))
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF16Scale (maxS / ~16.0)
+      val id = safeInvScale df
       val () = setF16 (dst, bOff, df)
       fun loop (j, qhAcc : Word32.word) =
         if j >= 16 then Binary.setU32LE (dst, bOff + 2, qhAcc)
         else
           let
-            val q0 = safeRound (RealVector.sub (x, xOff + j) * id + 16.0, 0, 31)
-            val q1 = safeRound (RealVector.sub (x, xOff + j + 16) * id + 16.0, 0, 31)
+            val q0 = safeRound (RealVector.sub (x, xOff + j) * id, ~16, 15) + 16
+            val q1 = safeRound (RealVector.sub (x, xOff + j + 16) * id, ~16, 15) + 16
             val () = setU8 (dst, bOff + 6 + j, orb (andb (q0, 15), lsh (andb (q1, 15), 4)))
             val b0 = if q0 >= 16 then Word32.<< (0w1, Word.fromInt j) else 0w0
             val b1 = if q1 >= 16 then Word32.<< (0w1, Word.fromInt (j + 16)) else 0w0
@@ -1095,16 +1143,19 @@ struct
 
   fun quantQ5_1 (x : RealVector.vector, xOff : int, dst : Word8Array.array, bOff : int) : unit =
     let
-      val x0 = RealVector.sub (x, xOff)
-      fun findMinMax (i, mn, mx) =
-        if i >= 32 then (mn, mx)
+      fun findMinMax (i, hasV, mn, mx) =
+        if i >= 32 then (if hasV then (mn, mx) else (0.0, 0.0))
         else
           let val v = RealVector.sub (x, xOff + i)
-          in findMinMax (i + 1, Real.min (mn, v), Real.max (mx, v)) end
-      val (vmin, vmax) = findMinMax (1, x0, x0)
-      val df = F16.toReal (F16.fromReal ((vmax - vmin) / 31.0))
-      val mf = F16.toReal (F16.fromReal vmin)
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+          in
+            if Real.isNan v then findMinMax (i + 1, hasV, mn, mx)
+            else if not hasV then findMinMax (i + 1, true, v, v)
+            else findMinMax (i + 1, true, Real.min (mn, v), Real.max (mx, v))
+          end
+      val (vmin, vmax) = findMinMax (0, false, 0.0, 0.0)
+      val df = clampF16Scale ((vmax - vmin) / 31.0)
+      val mf = clampF16Scale vmin
+      val id = safeInvScale df
       val () = setF16 (dst, bOff, df)
       val () = setF16 (dst, bOff + 2, mf)
       fun loop (j, qhAcc : Word32.word) =
@@ -1129,8 +1180,8 @@ struct
         if i >= 32 then amax
         else findAmax (i + 1, Real.max (amax, Real.abs (RealVector.sub (x, xOff + i))))
       val amax = findAmax (0, 0.0)
-      val df = F16.toReal (F16.fromReal (amax / 127.0))
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF16Scale (amax / 127.0)
+      val id = safeInvScale df
       val () = setF16 (dst, bOff, df)
       fun loop i =
         if i >= 32 then ()
@@ -1147,11 +1198,11 @@ struct
         if i >= 32 then amax
         else findAmax (i + 1, Real.max (amax, Real.abs (RealVector.sub (x, xOff + i))))
       val amax = findAmax (0, 0.0)
-      val df = F16.toReal (F16.fromReal (amax / 127.0))
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF16Scale (amax / 127.0)
+      val id = safeInvScale df
       val () = setF16 (dst, bOff, df)
       fun loop (i, sumQ) =
-        if i >= 32 then setF16 (dst, bOff + 2, df * Real.fromInt sumQ)
+        if i >= 32 then setF16 (dst, bOff + 2, clampF16Scale (df * Real.fromInt sumQ))
         else
           let val q = safeRound (RealVector.sub (x, xOff + i) * id, ~127, 127)
           in Binary.setI8 (dst, bOff + 4 + i, q); loop (i + 1, sumQ + q) end
@@ -1160,19 +1211,22 @@ struct
     end
 
   fun nearestIQ4Index (v : real) : int =
-    let
-      fun loop (i, bestI, bestErr) =
-        if i >= 16 then bestI
-        else
-          let
-            val err = Real.abs (v - Real.fromInt (Vector.sub (iq4nlTable, i)))
-          in
-            if err < bestErr then loop (i + 1, i, err)
-            else loop (i + 1, bestI, bestErr)
-          end
-    in
-      loop (1, 0, Real.abs (v - Real.fromInt (Vector.sub (iq4nlTable, 0))))
-    end
+    if not (Real.isFinite v) then
+      if Real.isNan v then 7 else if v > 0.0 then 15 else 0
+    else
+      let
+        fun loop (i, bestI, bestErr) =
+          if i >= 16 then bestI
+          else
+            let
+              val err = Real.abs (v - Real.fromInt (Vector.sub (iq4nlTable, i)))
+            in
+              if err < bestErr then loop (i + 1, i, err)
+              else loop (i + 1, bestI, bestErr)
+            end
+      in
+        loop (1, 0, Real.abs (v - Real.fromInt (Vector.sub (iq4nlTable, 0))))
+      end
 
   fun quantIQ4_NL (x : RealVector.vector, xOff : int, dst : Word8Array.array, bOff : int) : unit =
     let
@@ -1188,12 +1242,13 @@ struct
           end
       val (amax, maxS) = findMax (0, 0.0, 0.0)
       val d0 =
-        if Real.== (amax, 0.0) then 0.0
+        if not (Real.isFinite amax) orelse Real.== (amax, 0.0) then
+          if Real.isFinite amax then 0.0 else f16MaxReal
         else if maxS < 0.0 then amax / 127.0
         else amax / 113.0
       (* One least-squares refinement step for minimum MSE *)
       val dRefined =
-        if Real.== (d0, 0.0) then 0.0
+        if not (Real.isFinite d0) orelse Real.== (d0, 0.0) then d0
         else
           let
             val id0 = 1.0 / d0
@@ -1205,14 +1260,15 @@ struct
                   val idx = nearestIQ4Index (v * id0)
                   val kv = Real.fromInt (Vector.sub (iq4nlTable, idx))
                 in
-                  accum (i + 1, num + v * kv, den + kv * kv)
+                  if Real.isFinite v then accum (i + 1, num + v * kv, den + kv * kv)
+                  else accum (i + 1, num, den)
                 end
             val (num, den) = accum (0, 0.0, 0.0)
           in
-            if den > 0.0 then num / den else d0
+            if Real.isFinite num andalso den > 0.0 then num / den else d0
           end
-      val df = F16.toReal (F16.fromReal dRefined)
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF16Scale dRefined
+      val id = safeInvScale df
       val () = setF16 (dst, bOff, df)
       fun loop j =
         if j >= 16 then ()
@@ -1239,12 +1295,16 @@ struct
         else
           let
             val base = xOff + s * subLen
-            fun mm (l, mn, mx) =
-              if l >= subLen then (mn, mx)
+            fun mm (l, hasV, mn, mx) =
+              if l >= subLen then (if hasV then (mn, mx) else (0.0, 0.0))
               else
                 let val v = RealVector.sub (x, base + l)
-                in mm (l + 1, Real.min (mn, v), Real.max (mx, v)) end
-            val (vmin0, vmax) = mm (0, 0.0, RealVector.sub (x, base))
+                in
+                  if Real.isNan v then mm (l + 1, hasV, mn, mx)
+                  else if not hasV then mm (l + 1, true, Real.min (0.0, v), v)
+                  else mm (l + 1, true, Real.min (mn, v), Real.max (mx, v))
+                end
+            val (vmin0, vmax) = mm (0, false, 0.0, 0.0)
             val vmin = Real.min (0.0, vmin0)
             val mVal = ~vmin
             val scVal = if vmax > vmin then (vmax - vmin) / Real.fromInt qMax else 0.0
@@ -1259,8 +1319,8 @@ struct
         else maxArr (arr, i + 1, Real.max (mx, Array.sub (arr, i)))
       val maxSc = maxArr (scalesF, 0, 0.0)
       val maxMn = maxArr (minsF, 0, 0.0)
-      val df = F16.toReal (F16.fromReal (maxSc / Real.fromInt scMax))
-      val dminf = F16.toReal (F16.fromReal (maxMn / Real.fromInt scMax))
+      val df = clampF16Scale (maxSc / Real.fromInt scMax)
+      val dminf = clampF16Scale (maxMn / Real.fromInt scMax)
       val scQ = Array.array (nSub, 0)
       val mnQ = Array.array (nSub, 0)
       val quants = Array.array (256, 0)
@@ -1280,7 +1340,8 @@ struct
               else
                 let
                   val v = RealVector.sub (x, xOff + base + l)
-                  val q = if Real.== (dl, 0.0) then 0 else safeRound ((v + ml) / dl, 0, qMax)
+                  val q = if not (Real.isFinite dl) orelse Real.== (dl, 0.0) then 0
+                          else safeRound ((v + ml) / dl, 0, qMax)
                 in
                   Array.update (quants, base + l, q);
                   loopL (l + 1)
@@ -1348,9 +1409,12 @@ struct
                     val av = Real.abs v
                 in if av > amax then findMax (l + 1, av, v) else findMax (l + 1, amax, maxS) end
             val (amax, maxS) = findMax (0, 0.0, 0.0)
-            val sc0 = if Real.== (amax, 0.0) then 0.0 else maxS / ~4.0
+            val sc0 =
+              if not (Real.isFinite amax) orelse Real.== (amax, 0.0) then
+                if Real.isFinite amax then 0.0 else if maxS > 0.0 then ~f16MaxReal else f16MaxReal
+              else maxS / ~4.0
             val scRef =
-              if Real.== (sc0, 0.0) then 0.0
+              if not (Real.isFinite sc0) orelse Real.== (sc0, 0.0) then sc0
               else
                 let
                   fun acc (l, num, den) =
@@ -1358,13 +1422,15 @@ struct
                     else
                       let
                         val v = RealVector.sub (x, base + l)
-                        val q = safeRound (v / sc0, ~4, 3)
                       in
-                        acc (l + 1, num + v * Real.fromInt q, den + Real.fromInt (q * q))
+                        if Real.isFinite v then
+                          let val q = safeRound (v / sc0, ~4, 3)
+                          in acc (l + 1, num + v * Real.fromInt q, den + Real.fromInt (q * q)) end
+                        else acc (l + 1, num, den)
                       end
                   val (num, den) = acc (0, 0.0, 0.0)
                 in
-                  if den > 0.0 then num / den else sc0
+                  if Real.isFinite num andalso den > 0.0 then num / den else sc0
                 end
           in
             Array.update (scalesF, s, scRef);
@@ -1375,7 +1441,7 @@ struct
         if s >= 16 then mx
         else findMaxAbs (s + 1, Real.max (mx, Real.abs (Array.sub (scalesF, s))))
       val maxAbsSc = findMaxAbs (0, 0.0)
-      val df = F16.toReal (F16.fromReal (maxAbsSc / 31.0))
+      val df = clampF16Scale (maxAbsSc / 31.0)
       val scU = Array.array (16, 32)
       val quants = Array.array (256, 0)
       fun quantSub s =
@@ -1390,7 +1456,7 @@ struct
               if l >= 16 then ()
               else
                 let
-                  val q = if Real.== (dl, 0.0) then 0
+                  val q = if not (Real.isFinite dl) orelse Real.== (dl, 0.0) then 0
                           else safeRound (RealVector.sub (x, xOff + base + l) / dl, ~4, 3)
                 in
                   Array.update (quants, base + l, q);
@@ -1578,9 +1644,12 @@ struct
                     val av = Real.abs v
                 in if av > amax then findMax (l + 1, av, v) else findMax (l + 1, amax, maxS) end
             val (amax, maxS) = findMax (0, 0.0, 0.0)
-            val sc0 = if Real.== (amax, 0.0) then 0.0 else maxS / ~32.0
+            val sc0 =
+              if not (Real.isFinite amax) orelse Real.== (amax, 0.0) then
+                if Real.isFinite amax then 0.0 else if maxS > 0.0 then ~f16MaxReal else f16MaxReal
+              else maxS / ~32.0
             val scRef =
-              if Real.== (sc0, 0.0) then 0.0
+              if not (Real.isFinite sc0) orelse Real.== (sc0, 0.0) then sc0
               else
                 let
                   fun acc (l, num, den) =
@@ -1588,13 +1657,15 @@ struct
                     else
                       let
                         val v = RealVector.sub (x, base + l)
-                        val q = safeRound (v / sc0, ~32, 31)
                       in
-                        acc (l + 1, num + v * Real.fromInt q, den + Real.fromInt (q * q))
+                        if Real.isFinite v then
+                          let val q = safeRound (v / sc0, ~32, 31)
+                          in acc (l + 1, num + v * Real.fromInt q, den + Real.fromInt (q * q)) end
+                        else acc (l + 1, num, den)
                       end
                   val (num, den) = acc (0, 0.0, 0.0)
                 in
-                  if den > 0.0 then num / den else sc0
+                  if Real.isFinite num andalso den > 0.0 then num / den else sc0
                 end
           in
             Array.update (scalesF, s, scRef);
@@ -1605,7 +1676,7 @@ struct
         if s >= 16 then mx
         else findMaxAbs (s + 1, Real.max (mx, Real.abs (Array.sub (scalesF, s))))
       val maxAbsSc = findMaxAbs (0, 0.0)
-      val df = F16.toReal (F16.fromReal (maxAbsSc / 127.0))
+      val df = clampF16Scale (maxAbsSc / 127.0)
       val scQ = Array.array (16, 0)
       val quants = Array.array (256, 32)
       fun quantSub s =
@@ -1620,7 +1691,7 @@ struct
               if l >= 16 then ()
               else
                 let
-                  val q = if Real.== (dl, 0.0) then 0
+                  val q = if not (Real.isFinite dl) orelse Real.== (dl, 0.0) then 0
                           else safeRound (RealVector.sub (x, xOff + base + l) / dl, ~32, 31)
                 in
                   Array.update (quants, base + l, q + 32);
@@ -1680,8 +1751,8 @@ struct
         if i >= 256 then amax
         else findAmax (i + 1, Real.max (amax, Real.abs (RealVector.sub (x, xOff + i))))
       val amax = findAmax (0, 0.0)
-      val df = Real32.toLarge (r32 (amax / 127.0))
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF32Scale (amax / 127.0)
+      val id = safeInvScale df
       val () = BinaryFloat.setF32LE (dst, bOff, df)
       fun loopGroup g =
         if g >= 16 then ()
@@ -1722,11 +1793,12 @@ struct
                 in if av > amax then findMax (l + 1, av, v) else findMax (l + 1, amax, maxS) end
             val (amax, maxS) = findMax (0, 0.0, 0.0)
             val sc0 =
-              if Real.== (amax, 0.0) then 0.0
+              if not (Real.isFinite amax) orelse Real.== (amax, 0.0) then
+                if Real.isFinite amax then 0.0 else f16MaxReal
               else if maxS < 0.0 then amax / 127.0
               else amax / 113.0
             val scRef =
-              if Real.== (sc0, 0.0) then 0.0
+              if not (Real.isFinite sc0) orelse Real.== (sc0, 0.0) then sc0
               else
                 let
                   val id0 = 1.0 / sc0
@@ -1738,11 +1810,12 @@ struct
                         val idx = nearestIQ4Index (v * id0)
                         val kv = Real.fromInt (Vector.sub (iq4nlTable, idx))
                       in
-                        acc (l + 1, num + v * kv, den + kv * kv)
+                        if Real.isFinite v then acc (l + 1, num + v * kv, den + kv * kv)
+                        else acc (l + 1, num, den)
                       end
                   val (num, den) = acc (0, 0.0, 0.0)
                 in
-                  if den > 0.0 then num / den else sc0
+                  if Real.isFinite num andalso den > 0.0 then num / den else sc0
                 end
           in
             Array.update (scalesF, ib, scRef);
@@ -1753,7 +1826,7 @@ struct
         if ib >= 8 then mx
         else findMaxAbs (ib + 1, Real.max (mx, Real.abs (Array.sub (scalesF, ib))))
       val maxAbsSc = findMaxAbs (0, 0.0)
-      val df = F16.toReal (F16.fromReal (maxAbsSc / 31.0))
+      val df = clampF16Scale (maxAbsSc / 31.0)
       val () = setF16 (dst, bOff, df)
       val scLOff = bOff + 4
       val qsOff = bOff + 8
@@ -1768,15 +1841,15 @@ struct
               else (setU8 (dst, scLOff + ib div 2, orb (scLPair, lsh (andb (ls, 15), 4))); 0)
             val scHNext = orb (scHAcc, lsh (rsh (ls, 4), 2 * ib))
             val dl = df * Real.fromInt sc
-            val idl = if Real.== (dl, 0.0) then 0.0 else 1.0 / dl
+            val idl = safeInvScale dl
             val qBase = qsOff + 16 * ib
             val xBase = xOff + 32 * ib
             fun loopJ j =
               if j >= 16 then ()
               else
                 let
-                  val q0 = if Real.== (dl, 0.0) then 7 else nearestIQ4Index (RealVector.sub (x, xBase + j) * idl)
-                  val q1 = if Real.== (dl, 0.0) then 7 else nearestIQ4Index (RealVector.sub (x, xBase + j + 16) * idl)
+                  val q0 = if Real.== (idl, 0.0) then 7 else nearestIQ4Index (RealVector.sub (x, xBase + j) * idl)
+                  val q1 = if Real.== (idl, 0.0) then 7 else nearestIQ4Index (RealVector.sub (x, xBase + j + 16) * idl)
                 in
                   setU8 (dst, qBase + j, orb (q0, lsh (q1, 4)));
                   loopJ (j + 1)
@@ -1795,8 +1868,8 @@ struct
         if i >= 256 then amax
         else findAmax (i + 1, Real.max (amax, Real.abs (RealVector.sub (x, xOff + i))))
       val amax = findAmax (0, 0.0)
-      val df = F16.toReal (F16.fromReal amax)
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF16Scale amax
+      val id = safeInvScale df
       fun trit idx =
         if Real.== (df, 0.0) then 1
         else safeRound (RealVector.sub (x, xOff + idx) * id, ~1, 1) + 1
@@ -1843,8 +1916,8 @@ struct
         if i >= 256 then amax
         else findAmax (i + 1, Real.max (amax, Real.abs (RealVector.sub (x, xOff + i))))
       val amax = findAmax (0, 0.0)
-      val df = F16.toReal (F16.fromReal amax)
-      val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+      val df = clampF16Scale amax
+      val id = safeInvScale df
       fun trit idx =
         if Real.== (df, 0.0) then 1
         else safeRound (RealVector.sub (x, xOff + idx) * id, ~1, 1) + 1
@@ -2030,8 +2103,8 @@ struct
                 let val v = Real.abs (BinaryFloat.getF32LE (x, byteBase + i * 4))
                 in findAmax (i + 1, Real.max (amax, v)) end
             val amax = findAmax (0, 0.0)
-            val df = F16.toReal (F16.fromReal (amax / 127.0))
-            val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+            val df = clampF16Scale (amax / 127.0)
+            val id = safeInvScale df
             val () = RealArray.update (scales, b, df)
             fun loopI (i, sumQ) =
               if i >= 32 then
@@ -2077,8 +2150,8 @@ struct
                 let val v = Real.abs (BinaryFloat.getF32LE (x, byteBase + i * 4))
                 in findAmax (i + 1, Real.max (amax, v)) end
             val amax = findAmax (0, 0.0)
-            val df = Real32.toLarge (r32 (amax / 127.0))
-            val id = if Real.== (df, 0.0) then 0.0 else 1.0 / df
+            val df = clampF32Scale (amax / 127.0)
+            val id = safeInvScale df
             val () = RealArray.update (scales, b, df)
             val bsBase = b * 16
             fun loopG g =
@@ -3050,7 +3123,12 @@ struct
         let
           val prefix = List.take (xShp, rk - 1)
           val outShp = prefix @ [rows]
-          val m = List.foldl (op * ) 1 prefix
+          val mInf = prodShape (opName, prefix)
+          val () =
+            if IntInf.> (mInf, maxIntInf) then
+              NnError.limitError (opName, "batch size exceeds addressable int range")
+            else ()
+          val m = IntInf.toInt mInf
           val x2d = Tensor.reshape (Tensor.contiguous x, [m, cols])
         in
           case #qgemm (NnBackend.currentBackend ())
@@ -3062,6 +3140,11 @@ struct
                 Tensor.zeros D.f32 outShp
               else
                 let
+                  val outBytesInf = IntInf.* (IntInf.* (mInf, IntInf.fromInt rows), IntInf.fromInt 4)
+                  val () =
+                    if IntInf.> (outBytesInf, maxIntInf) then
+                      NnError.limitError (opName, "matMul output byte size exceeds addressable int range")
+                    else ()
                   val xBytes = Tensor.toCompactBytes x2d
                   val rb = rowBytes (#qtype w) cols
                   val wBytes = #bytes w

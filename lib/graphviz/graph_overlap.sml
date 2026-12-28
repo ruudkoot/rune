@@ -61,17 +61,32 @@ struct
        raiseInvalid "GraphOverlap: stepScale must be finite and positive"
      else ())
 
-  fun normBox (b : G.box) : G.box = {
-    minX = Real.min (#minX b, #maxX b),
-    minY = Real.min (#minY b, #maxY b),
-    maxX = Real.max (#minX b, #maxX b),
-    maxY = Real.max (#minY b, #maxY b)
-  }
+  fun safeRealCompare (a : real, b : real) : order =
+    if Real.isNan a then (if Real.isNan b then EQUAL else GREATER)
+    else if Real.isNan b then LESS
+    else Real.compare (a, b)
+
+  fun isFiniteBox (b : G.box) : bool =
+    Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+    andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+
+  fun normBox (b : G.box) : G.box =
+    if not (isFiniteBox b) then {minX = 0.0, minY = 0.0, maxX = 1.0e~4, maxY = 1.0e~4}
+    else {
+      minX = Real.min (#minX b, #maxX b),
+      minY = Real.min (#minY b, #maxY b),
+      maxX = Real.max (#minX b, #maxX b),
+      maxY = Real.max (#minY b, #maxY b)
+    }
 
   fun bboxAreaOf (lay : GraphGeom.layout) : real =
     case #bounds lay of
       G.EmptyBox => 0.0
-    | G.Box b => Real.max (1.0e~9, (#maxX b - #minX b) * (#maxY b - #minY b))
+    | G.Box b =>
+        if not (isFiniteBox b) then 0.0
+        else
+          let val a = (#maxX b - #minX b) * (#maxY b - #minY b)
+          in if Real.isFinite a then Real.max (1.0e~9, a) else 0.0 end
 
   (* ---- Mutable working node array ---- *)
 
@@ -90,19 +105,23 @@ struct
     Vector.map (fn ng : GraphGeom.node_geom =>
       let
         val b = normBox (#box ng)
-        val w = Real.max (1.0e~4, #maxX b - #minX b)
-        val h = Real.max (1.0e~4, #maxY b - #minY b)
-        val c = G.boxCenter b
+        val w0 = #maxX b - #minX b
+        val h0 = #maxY b - #minY b
+        val w = if Real.isFinite w0 then Real.max (1.0e~4, w0) else 1.0e~4
+        val h = if Real.isFinite h0 then Real.max (1.0e~4, h0) else 1.0e~4
+        val c0 = G.boxCenter b
+        val cx0 = if Real.isFinite (#x c0) then #x c0 else 0.0
+        val cy0 = if Real.isFinite (#y c0) then #y c0 else 0.0
       in
         {
           nodeId = #node ng,
           shape = #shape ng,
-          origCx = #x c,
-          origCy = #y c,
+          origCx = cx0,
+          origCy = cy0,
           w = w,
           h = h,
-          cx = ref (#x c),
-          cy = ref (#y c)
+          cx = ref cx0,
+          cy = ref cy0
         }
       end) (#nodes lay)
 
@@ -176,7 +195,7 @@ struct
           val c1 = if useX then !(#cx si) else !(#cy si)
           val c2 = if useX then !(#cx sj) else !(#cy sj)
         in
-          case Real.compare (c1, c2) of
+          case safeRealCompare (c1, c2) of
             EQUAL => Int.compare (i, j)
           | ord => ord
         end) idxs
@@ -285,8 +304,10 @@ struct
               val sol = Geom2dMesh.vpscSolve {vars = vars, sepConstraints = !cs}
             in
               Vector.appi (fn (i, x) =>
-                let val st = Vector.sub (sts, i)
-                in if useX then #cx st := x else #cy st := x end) sol
+                if Real.isFinite x then
+                  let val st = Vector.sub (sts, i)
+                  in if useX then #cx st := x else #cy st := x end
+                else ()) sol
             end
         end
     end
@@ -295,14 +316,14 @@ struct
     let
       val n = Vector.length sts
       fun loop it =
-        if it >= Int.max (1, maxIters) then it
+        if it >= maxIters then it
         else if List.null (overlappingPairs (sts, pad)) then it
         else
           (vpscAxisPass (sts, pad, true, true, false);
            vpscAxisPass (sts, pad, false, false, false);
            loop (it + 1))
     in
-      if n < 2 then 0
+      if n < 2 orelse maxIters <= 0 then 0
       else
         let
           val it = loop 0
@@ -321,56 +342,52 @@ struct
   fun runFta (sts : node_state vector, pad : real, maxIters : int, stepScale : real) : int =
     let
       val n = Vector.length sts
-      fun ftaAxis (useX : bool) : bool =
+      val effStep = Real.min (2.0, stepScale)
+      fun ftaAxis (useX : bool, ov : (int * int) list) : bool =
         let
-          val ordered = Vector.fromList (sortByCoord (sts, useX))
           val moved = ref false
           val disp = Array.array (n, 0.0)
-          fun sweep i =
-            if i >= n then ()
-            else
-              let
-                val u = Vector.sub (ordered, i)
-                val su = Vector.sub (sts, u)
-                val bu = boxOfState (su, pad)
-                fun inner j =
-                  if j >= n then ()
-                  else
-                    let
-                      val v = Vector.sub (ordered, j)
-                      val sv = Vector.sub (sts, v)
-                      val bv = boxOfState (sv, pad)
-                      val ox = Real.min (#maxX bu, #maxX bv) - Real.max (#minX bu, #minX bv)
-                      val oy = Real.min (#maxY bu, #maxY bv) - Real.max (#minY bu, #minY bv)
+          val () = List.app (fn (a, b) =>
+            let
+              val sa = Vector.sub (sts, a)
+              val sb = Vector.sub (sts, b)
+              val ca = if useX then !(#cx sa) else !(#cy sa)
+              val cb = if useX then !(#cx sb) else !(#cy sb)
+              val (u, v, su, sv) =
+                case safeRealCompare (ca, cb) of
+                  GREATER => (b, a, sb, sa)
+                | EQUAL => if a <= b then (a, b, sa, sb) else (b, a, sb, sa)
+                | LESS => (a, b, sa, sb)
+              val bu = boxOfState (su, pad)
+              val bv = boxOfState (sv, pad)
+              val ox = Real.min (#maxX bu, #maxX bv) - Real.max (#minX bu, #minX bv)
+              val oy = Real.min (#maxY bu, #maxY bv) - Real.max (#minY bu, #minY bv)
+            in
+              if ox > 1.0e~6 andalso oy > 1.0e~6 then
+                let
+                  val pen = if useX then ox else oy
+                  val minAxis = if useX then ox <= oy else oy <= ox
+                in
+                  if minAxis then
+                    let val push = 0.5 * pen * effStep
                     in
-                      if ox > 1.0e~6 andalso oy > 1.0e~6 then
-                        let
-                          val pen = if useX then ox else oy
-                          val minAxis = if useX then ox <= oy else oy <= ox
-                        in
-                          if minAxis then
-                            let
-                              val push = 0.5 * pen * stepScale
-                            in
-                              Array.update (disp, u, Array.sub (disp, u) - push);
-                              Array.update (disp, v, Array.sub (disp, v) + push);
-                              moved := true
-                            end
-                          else ()
-                        end
-                      else ();
-                      inner (j + 1)
+                      Array.update (disp, u, Array.sub (disp, u) - push);
+                      Array.update (disp, v, Array.sub (disp, v) + push);
+                      moved := true
                     end
-              in
-                inner (i + 1);
-                sweep (i + 1)
-              end
-          val () = sweep 0
+                  else ()
+                end
+              else ()
+            end) ov
           val () =
             if !moved then
               Vector.appi (fn (i, st) =>
                 let val d = Array.sub (disp, i)
-                in if useX then #cx st := !(#cx st) + d else #cy st := !(#cy st) + d end) sts
+                in
+                  if Real.isFinite d then
+                    (if useX then #cx st := !(#cx st) + d else #cy st := !(#cy st) + d)
+                  else ()
+                end) sts
             else ()
         in
           !moved
@@ -378,18 +395,23 @@ struct
 
       fun loop it =
         if it >= maxIters then it
-        else if List.null (overlappingPairs (sts, pad)) then it
         else
-          let
-            val mx = ftaAxis true
-            val my = ftaAxis false
+          let val ov = overlappingPairs (sts, pad)
           in
-            if not mx andalso not my then
-              (ignore (runVpsc (sts, pad, 4)); it + 1)
-            else loop (it + 1)
+            if List.null ov then it
+            else
+              let
+                val mx = ftaAxis (true, ov)
+                val ov2 = if mx then overlappingPairs (sts, pad) else ov
+                val my = if List.null ov2 then false else ftaAxis (false, ov2)
+              in
+                if not mx andalso not my then
+                  (ignore (runVpsc (sts, pad, Int.min (4, maxIters - it))); it + 1)
+                else loop (it + 1)
+              end
           end
     in
-      if n < 2 then 0 else loop 0
+      if n < 2 orelse maxIters <= 0 then 0 else loop 0
     end
 
   (* ---- Graphviz PRISM (Proximity Stress Model) ---- *)
@@ -397,47 +419,64 @@ struct
   fun jitterCoincident (sts : node_state vector) : unit =
     let
       val n = Vector.length sts
-      fun outer i =
-        if i >= n then ()
-        else
-          let
-            val si = Vector.sub (sts, i)
-            fun inner j =
-              if j >= n then ()
-              else
-                let
-                  val sj = Vector.sub (sts, j)
-                  val dx = !(#cx sj) - !(#cx si)
-                  val dy = !(#cy sj) - !(#cy si)
-                in
-                  if dx * dx + dy * dy <= 1.0e~8 then
-                    let
-                      val ang = 2.399963229728653 * Real.fromInt (j + 1)
-                      val eps = 0.01 * Real.fromInt (1 + (j mod 5))
-                    in
-                      #cx sj := !(#cx sj) + eps * Math.cos ang;
-                      #cy sj := !(#cy sj) + eps * Math.sin ang
-                    end
-                  else ();
-                  inner (j + 1)
-                end
-          in
-            inner (i + 1);
-            outer (i + 1)
-          end
     in
-      outer 0
+      if n < 2 then ()
+      else
+        let
+          val ord = Vector.fromList (sortByCoord (sts, true))
+          val kCount = ref 0
+          fun scan i =
+            if i >= n then ()
+            else
+              let
+                val idxI = Vector.sub (ord, i)
+                val si = Vector.sub (sts, idxI)
+                val xi = #origCx si
+                val yi = #origCy si
+                fun nearPrev j =
+                  if j < 0 then false
+                  else
+                    let
+                      val idxJ = Vector.sub (ord, j)
+                      val sj = Vector.sub (sts, idxJ)
+                      val dx = xi - #origCx sj
+                    in
+                      if dx > 1.0e~3 then false
+                      else
+                        let val dy = yi - #origCy sj
+                        in
+                          if dx * dx + dy * dy <= 1.0e~8 then true
+                          else nearPrev (j - 1)
+                        end
+                    end
+              in
+                if nearPrev (i - 1) then
+                  let
+                    val k = !kCount + 1
+                    val () = kCount := k
+                    val ang = 2.399963229728653 * Real.fromInt k
+                    val eps = 0.01 * Math.sqrt (Real.fromInt k)
+                  in
+                    #cx si := !(#cx si) + eps * Math.cos ang;
+                    #cy si := !(#cy si) + eps * Math.sin ang
+                  end
+                else ();
+                scan (i + 1)
+              end
+        in
+          scan 1
+        end
     end
 
   fun runPrism (sts : node_state vector, pad : real, maxIters : int) : int =
     let
       val n = Vector.length sts
     in
-      if n < 2 then 0
+      if n < 2 orelse maxIters <= 0 then 0
       else
         let
           val () = jitterCoincident sts
-          val rounds = Int.max (1, Int.min (maxIters, 40))
+          val rounds = Int.min (maxIters, 40)
 
           fun oneRound () : bool =
             let
@@ -554,7 +593,7 @@ struct
                   val y0 = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => !(#cy (Vector.sub (sts, i)))))
                   val dOpts = SparseKrylov.defaultOptions
                   val cgOpts : SparseKrylov.options = {
-                    rtol = 1.0e~7, atol = 0.0, maxIter = Int.max (60, 4 * n),
+                    rtol = 1.0e~7, atol = 0.0, maxIter = Int.min (1000, Int.max (60, 4 * n)),
                     restart = #restart dOpts, outerK = #outerK dOpts,
                     s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
                     btol = #btol dOpts, conlim = #conlim dOpts,
@@ -570,8 +609,13 @@ struct
                   }))
                 in
                   Vector.appi (fn (i, st) =>
-                    (#cx st := Vector.sub (solX, i);
-                     #cy st := Vector.sub (solY, i))) sts;
+                    let
+                      val nx = Vector.sub (solX, i)
+                      val ny = Vector.sub (solY, i)
+                    in
+                      if Real.isFinite nx then #cx st := nx else ();
+                      if Real.isFinite ny then #cy st := ny else ()
+                    end) sts;
                   true
                 end
             end
@@ -584,7 +628,7 @@ struct
           val iters = loop 0
           val extra =
             if List.null (overlappingPairs (sts, pad)) then 0
-            else runVpsc (sts, pad, 6)
+            else runVpsc (sts, pad, Int.min (6, Int.max (0, maxIters - iters)))
         in
           iters + extra
         end
@@ -649,10 +693,10 @@ struct
     let
       val n = Vector.length sts
     in
-      if n < 2 then 0
+      if n < 2 orelse maxIters <= 0 then 0
       else
         let
-          val ovIters = runVpsc (sts, pad, Int.max (4, maxIters))
+          val ovIters = runVpsc (sts, pad, maxIters)
           val (sx, sy) = Vector.foldl (fn (st, (ax, ay)) =>
             (ax + !(#cx st), ay + !(#cy st))) (0.0, 0.0) sts
           val mx = sx / Real.fromInt n
@@ -663,6 +707,8 @@ struct
               val ordered = sortByCoord (sts, useX)
               val ordVec = Vector.fromList ordered
               val entries = Vector.tabulate (n, fn i => (i, boxOfState (Vector.sub (sts, i), pad)))
+              val (maxBoundX, maxBoundY) = Vector.foldl (fn ((_, b), (bx, by)) =>
+                (Real.max (bx, #maxX b), Real.max (by, #maxY b))) (0.0, 0.0) entries
               val rt = Geom2dSpatial.bulkLoadRtree entries
               val rankArr = Array.array (n, 0)
               val () = Vector.appi (fn (r, i) => Array.update (rankArr, i, r)) ordVec
@@ -678,9 +724,9 @@ struct
                     val bi = #2 (Vector.sub (entries, i))
                     val sweepBox =
                       if useX then {minX = #maxX bi - 1.0, minY = #minY bi + 1.0e~5,
-                                    maxX = #maxX bi + 1.0e6, maxY = #maxY bi - 1.0e~5}
+                                    maxX = Real.max (#maxX bi + 1.0, maxBoundX + 1.0), maxY = #maxY bi - 1.0e~5}
                       else {minX = #minX bi + 1.0e~5, minY = #maxY bi - 1.0,
-                            maxX = #maxX bi - 1.0e~5, maxY = #maxY bi + 1.0e6}
+                            maxX = #maxX bi - 1.0e~5, maxY = Real.max (#maxY bi + 1.0, maxBoundY + 1.0)}
                     val hits = List.filter (fn j => Array.sub (rankArr, j) > r)
                       (Geom2dSpatial.queryRtreeBox (rt, sweepBox))
                   in
@@ -729,11 +775,13 @@ struct
               val sol = Geom2dMesh.vpscSolve {vars = vars, sepConstraints = !cs}
             in
               Vector.appi (fn (i, v) =>
-                let val st = Vector.sub (sts, i)
-                in if useX then #cx st := v else #cy st := v end) sol
+                if Real.isFinite v then
+                  let val st = Vector.sub (sts, i)
+                  in if useX then #cx st := v else #cy st := v end
+                else ()) sol
             end
 
-          val rounds = Int.min (3, Int.max (1, maxIters))
+          val rounds = Int.min (3, maxIters)
           fun loop r =
             if r >= rounds then ()
             else
@@ -780,25 +828,38 @@ struct
              pos = G.pt (#x (#pos pg) + dx, #y (#pos pg) + dy)}) (#ports lay)
 
       (* Shift straight/polyline endpoints near moved node centers cleanly when edge endpoints match old nodes. *)
-      val oldNodes = Vector.foldl (fn (ng : GraphGeom.node_geom, m) =>
-        IntMap.insert (m, #node ng, ng)) IntMap.empty (#nodes lay)
-      fun nearestNodeId (p : G.point) : Graph.node_id option =
+      val oldNodesVec = #nodes lay
+      val oldNodeMeta = Vector.map (fn ng : GraphGeom.node_geom =>
         let
-          val best = Vector.foldl (fn (ng : GraphGeom.node_geom, acc) =>
-            let
-              val d = G.dist (p, #center ng)
-              val b = normBox (#box ng)
-              val rad = 0.5 * G.dist (G.pt (#minX b, #minY b), G.pt (#maxX b, #maxY b)) + 6.0
-            in
-              if d <= rad then
-                case acc of
-                  NONE => SOME (#node ng, d)
-                | SOME (_, bd) => if d < bd then SOME (#node ng, d) else acc
-              else acc
-            end) NONE (#nodes lay)
+          val b = normBox (#box ng)
+          val c = G.boxCenter b
+          val rad = 0.5 * G.dist (G.pt (#minX b, #minY b), G.pt (#maxX b, #maxY b)) + 6.0
+          val searchBox = {minX = #x c - rad, minY = #y c - rad, maxX = #x c + rad, maxY = #y c + rad}
         in
-          Option.map #1 best
-        end
+          (ng, c, rad, searchBox)
+        end) oldNodesVec
+      val oldNodeRt = Geom2dSpatial.bulkLoadRtree
+        (Vector.tabulate (Vector.length oldNodeMeta, fn i => (i, #4 (Vector.sub (oldNodeMeta, i)))))
+
+      fun nearestNodeId (p : G.point) : Graph.node_id option =
+        if not (G.isFinitePoint p) then NONE
+        else
+          let
+            val hits = Geom2dSpatial.queryRtreePoint (oldNodeRt, p, 0.0)
+            val best = List.foldl (fn (i, acc) =>
+              let
+                val (ng, c, rad, _) = Vector.sub (oldNodeMeta, i)
+                val d = G.dist (p, c)
+              in
+                if d <= rad then
+                  case acc of
+                    NONE => SOME (#node ng, d)
+                  | SOME (_, bd) => if d < bd then SOME (#node ng, d) else acc
+                else acc
+              end) NONE hits
+          in
+            Option.map #1 best
+          end
 
       val edges' = Vector.map (fn eg : GraphGeom.edge_geom =>
         case #segments eg of
@@ -867,17 +928,19 @@ struct
     let
       val () = validateOptions opts
       val () = GraphVizLimits.checkNodes (#limits opts, Vector.length (#nodes lay))
+      val () = GraphVizLimits.checkEdges (#limits opts, Vector.length (#edges lay))
+      val effMaxIters = Int.min (#maxIterations opts, #maxIterations (#limits opts))
       val initOv = LayoutMetrics.nodeOverlapArea lay
       val initArea = bboxAreaOf lay
       val sts = makeStates lay
       val pad = #paddingPt opts
       val iters =
         case #algorithm opts of
-          OverlapVpsc => runVpsc (sts, pad, #maxIterations opts)
-        | OverlapFta => runFta (sts, pad, #maxIterations opts, #stepScale opts)
-        | OverlapPrism => runPrism (sts, pad, #maxIterations opts)
-        | OverlapNoverlap => runNoverlap (sts, pad, #maxIterations opts, #stepScale opts)
-        | CompactionSpore => runSporeCompaction (sts, pad, #maxIterations opts)
+          OverlapVpsc => runVpsc (sts, pad, effMaxIters)
+        | OverlapFta => runFta (sts, pad, effMaxIters, #stepScale opts)
+        | OverlapPrism => runPrism (sts, pad, effMaxIters)
+        | OverlapNoverlap => runNoverlap (sts, pad, effMaxIters, #stepScale opts)
+        | CompactionSpore => runSporeCompaction (sts, pad, effMaxIters)
       val lay' = rebuildLayout (lay, sts)
       val finOv = LayoutMetrics.nodeOverlapArea lay'
       val finArea = bboxAreaOf lay'

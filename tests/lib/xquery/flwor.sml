@@ -249,13 +249,74 @@ struct
           "string-join(($d/* except $d/b) ! local-name(), ',')") = "a,c|b|a,c")
     end
 
+  fun testAuditHardeningAndConformance () =
+    let
+      fun evalDc (dc, src) =
+        let
+          val q = XQuery.compile XQuery.defaultConfig src
+          val res = XQuery.evaluate dc q
+        in
+          XdmSerialize.serializeString (XdmSerialize.withMethod XdmSerialize.Text XdmSerialize.default) (#value res)
+        end
+
+      fun expectErrDc (label, dc, src, expected) =
+        let
+          val got =
+            (ignore (XQuery.evaluate dc (XQuery.compile XQuery.defaultConfig src)); NONE)
+            handle XQuery.XQueryError {code, ...} => SOME (#localName code)
+        in
+          check (label ^ " (expected " ^ expected ^ ", got " ^ Option.getOpt (got, "OK") ^ ")",
+            got = SOME expected)
+        end
+
+      val dcSmallDepth =
+        XPath.withLimits {maxSteps = SOME 100000, maxCallDepth = SOME 12, maxRegexSteps = SOME 10000} XPath.defaultDynamic
+      val dcSmallSteps =
+        XPath.withLimits {maxSteps = SOME 500, maxCallDepth = SOME 64, maxRegexSteps = SOME 10000} XPath.defaultDynamic
+
+      val deepParens =
+        String.concat (List.tabulate (300, fn _ => "(")) ^ "1" ^
+        String.concat (List.tabulate (300, fn _ => ")"))
+    in
+      expectErrDc ("recursive user function bounded by maxCallDepth", dcSmallDepth,
+        "declare function local:loop($n) { local:loop($n + 1) }; local:loop(1)", "FOER0000");
+      expectErrDc ("recursive inline lambda bounded by maxCallDepth", dcSmallDepth,
+        "let $f := function($self, $n) { $self($self, $n + 1) } return $f($f, 0)", "FOER0000");
+      check ("callDepth does not leak when FOER0000 is caught in try/catch",
+        evalDc (dcSmallDepth,
+          "declare function local:boom($n) { local:boom($n + 1) }; " ^
+          "declare function local:ok($n) { if ($n <= 0) then 0 else 1 + local:ok($n - 1) }; " ^
+          "try { local:boom(0) } catch err:FOER0000 { local:ok(5) }") = "5");
+      expectErrDc ("Cartesian FLWOR explosion bounded by maxSteps", dcSmallSteps,
+        "count(for $a in 1 to 1000, $b in 1 to 1000 return $a + $b)", "FOER0000");
+      check ("lazy range head(1 to 1000000000) succeeds in O(1)",
+        evalDc (dcSmallSteps, "head(1 to 1000000000)") = "1");
+      expectErrDc ("forcing huge range bounded by maxSteps", dcSmallSteps,
+        "count(1 to 1000000000)", "FOER0000");
+      expectErrDc ("deeply nested parentheses rejected by parser depth guard", XPath.defaultDynamic,
+        deepParens, "XPST0003");
+      expectErrDc ("duplicate window variable names raise XQST0103", XPath.defaultDynamic,
+        "for tumbling window $w in 1 to 5 start $x at $x when true() return $w", "XQST0103");
+      check ("group by casts xs:untypedAtomic key to xs:string",
+        evalStr (NONE,
+          "let $xs := (xs:untypedAtomic('k'), xs:untypedAtomic('k')) " ^
+          "for $x in $xs group by $g := $x return ($g instance of xs:string) || ':' || count($x)") = "true:2");
+      check ("O(N log G) group by on 500 items into 50 groups",
+        evalStr (NONE,
+          "count(for $i in 1 to 500 let $g := $i mod 50 group by $g return count($i))") = "50");
+      check ("order by NaN follows empty greatest/least",
+        evalStr (NONE,
+          "string-join(for $x in (2.0e0, xs:double('NaN'), 1.0e0) order by $x ascending empty greatest return string($x), ',')") = "1,2,NaN")
+    end
+
   val tests =
     Test.describe "xquery/flwor"
       [Test.it "generalized-flwor" testGeneralizedFlwor,
        Test.it "tumbling-and-sliding-windows" testWindows,
        Test.it "switch-typeswitch-try-string-ctor" testControlFlowAndStringConstructors,
        Test.it "xpath31-arrows-maps-arrays-hof" testXPath31Integration,
-       Test.it "arithmetic-consolidation-regressions" testArithmeticConsolidationRegressions]
+       Test.it "arithmetic-consolidation-regressions" testArithmeticConsolidationRegressions,
+       Test.it "audit-hardening-and-conformance" testAuditHardeningAndConformance]
 end
 
 structure XQueryFlworTestsMain = Main (struct val name = "xquery/flwor" val tests = XQueryFlworTests.tests end)

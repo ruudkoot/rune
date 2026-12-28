@@ -74,25 +74,33 @@ struct
 
   fun fundamentalDiscsInRange (discMin : IntInf.int, discMax : IntInf.int, onlyReal : bool option)
       : IntInf.int list =
-    let
-      val dMin = if IntInf.< (discMin, IntInf.fromInt 3) then 3 else IntInf.toInt discMin
-      val dMax = IntInf.toInt discMax
-      fun collect (k, acc) =
-        if k > dMax then List.rev acc
-        else
-          let
-            val kInf = IntInf.fromInt k
-            val posOk = onlyReal <> SOME false andalso isFundamentalDisc kInf
-            val negOk = onlyReal <> SOME true andalso isFundamentalDisc (IntInf.~ kInf)
-            val acc1 = if posOk then kInf :: acc else acc
-            val acc2 = if negOk then (IntInf.~ kInf) :: acc1 else acc1
-          in
-            collect (k + 1, acc2)
-          end
-    in
-      if dMax < 3 orelse dMin > dMax then []
-      else collect (dMin, [])
-    end
+    if IntInf.< (discMax, IntInf.fromInt 3) orelse IntInf.< (discMax, discMin) then []
+    else
+      let
+        val dMinInf = if IntInf.< (discMin, IntInf.fromInt 3) then IntInf.fromInt 3 else discMin
+        val () =
+          if IntInf.> (discMax, IntInf.fromInt 10000000) orelse
+             IntInf.> (IntInf.- (discMax, dMinInf), IntInf.fromInt 2000000) then
+            MathError.raiseError (MathError.Budget, "NfTables",
+              "discriminant range exceeds enumeration budget")
+          else ()
+        val dMin = IntInf.toInt dMinInf
+        val dMax = IntInf.toInt discMax
+        fun collect (k, acc) =
+          if k > dMax then List.rev acc
+          else
+            let
+              val kInf = IntInf.fromInt k
+              val posOk = onlyReal <> SOME false andalso isFundamentalDisc kInf
+              val negOk = onlyReal <> SOME true andalso isFundamentalDisc (IntInf.~ kInf)
+              val acc1 = if posOk then kInf :: acc else acc
+              val acc2 = if negOk then (IntInf.~ kInf) :: acc1 else acc1
+            in
+              collect (k + 1, acc2)
+            end
+      in
+        collect (dMin, [])
+      end
 
   (* ---- Cyclotomic subgroup reduction & character duality ---- *)
 
@@ -209,6 +217,8 @@ struct
 
   fun subcycloDegAndH (f : IntInf.int, hsF : IntInf.int list) : int * int list =
     if IntInf.<= (f, twoI) then (1, [1])
+    else if IntInf.> (f, IntInf.fromInt 200000) then
+      MathError.raiseError (MathError.Budget, "NfTables", "conductor exceeds budget")
     else
       let
         val fInt = IntInf.toInt f
@@ -320,8 +330,9 @@ struct
       Rational.make (num, den)
     end
 
-  fun unitIndexSubcyclo (degF : int, f : IntInf.int) : IntInf.int option =
-    if IntInf.<= (f, twoI) then SOME oneI
+  fun unitIndexSubcyclo (degF : int, f : IntInf.int, znF : ZnStar.group, chars : ZnStar.dchar list)
+      : IntInf.int option =
+    if IntInf.<= (f, twoI) orelse degF <= 2 then SOME oneI
     else
       let
         val {factors, ...} = FactorInt.factorInt f
@@ -330,17 +341,51 @@ struct
       in
         if r = 1 then SOME oneI
         else if degF = phiF then SOME twoI
-        else if r = 2 then
-          case factors of
-            [(p1, e1), (p2, _)] =>
-              if (p1 = twoI andalso e1 = 2) orelse IntInf.> (p1, twoI) then
-                SOME (if (phiF div degF) mod 2 = 1 then twoI else oneI)
-              else NONE
-          | _ => NONE
+        else if List.exists (fn c => ZnStar.charOrder (znF, c) = IntInf.fromInt degF) chars then
+          (* Cyclic CM field always has Hasse unit index Q = 1 *)
+          SOME oneI
         else NONE
       end
 
-  fun subcycloHMinusFromData (f : IntInf.int, znF : ZnStar.group, hsF : IntInf.int list, chars : ZnStar.dchar list)
+  fun computeUnitIndexExact (n : IntInf.int, sub : AbelianGroup.subgroup) : IntInf.int =
+    let
+      val pol = Galois.subcyclo (ZnStar.init n, sub)
+      val b = Bnf.init {poly = pol, prec = 128, tech = NONE}
+      val k = Bnf.nf b
+      val (w, _) = Bnf.torsionUnit b
+      val halfW = IntInf.fromInt (w div 2)
+      val fus = Bnf.fundUnits b
+      val r0 = Vector.sub (Nf.roots k, 0)
+      val conjR0 = ComplexBall.conj r0
+      val autos = Nf.galoisConj k
+      val tauOpt = List.find (fn auto =>
+        let
+          val embs = Nf.eltEmbed 128 (k, Nf.algToBasis (k, auto))
+        in
+          ComplexBall.overlaps (Vector.sub (embs, 0), conjR0)
+        end) autos
+      val negOne = Nf.eltSub (k, Nf.zero k, Nf.one k)
+    in
+      case tauOpt of
+        NONE => oneI
+      | SOME tau =>
+          let
+            val hasQ2 = List.exists (fn u =>
+              let
+                val tu = Nf.galoisApply (k, tau, u)
+                val ratio = Nf.eltDiv (k, u, tu)
+                val pw = Nf.eltPow (k, ratio, halfW)
+              in
+                pw = negOne
+              end) fus
+          in
+            if hasQ2 then twoI else oneI
+          end
+    end
+
+  fun subcycloHMinusFromData (f : IntInf.int, znF : ZnStar.group, hsF : IntInf.int list,
+                              chars : ZnStar.dchar list, knownQOpt : IntInf.int option,
+                              origOpt : (IntInf.int * AbelianGroup.subgroup) option)
       : IntInf.int =
     if IntInf.<= (f, twoI) orelse subcycloIsReal (f, znF, chars) then oneI
     else
@@ -352,17 +397,19 @@ struct
           Rational.* (acc, bernoulliNormOddOrbit (znF, chi, ord))) Rational.one orbits
         val wProd = Rational.* (Rational.fromIntInf w, prodRat)
         val qVal =
-          case unitIndexSubcyclo (degF, f) of
-            SOME q => q
+          case knownQOpt of
+            SOME q => if Rational.den wProd = twoI then twoI else q
           | NONE =>
-              if Rational.den wProd = twoI then twoI
-              else
-                let
-                  val twoWProd = Rational.* (Rational.fromInt 2, wProd)
-                in
-                  if Rational.den twoWProd = oneI andalso IntInf.rem (Rational.num twoWProd, twoI) = oneI then twoI
-                  else oneI
-                end
+              (case unitIndexSubcyclo (degF, f, znF, chars) of
+                 SOME q => q
+               | NONE =>
+                   if Rational.den wProd = twoI then twoI
+                   else
+                     (case origOpt of
+                        SOME (nOrig, subOrig) =>
+                          if degF <= 16 then computeUnitIndexExact (nOrig, subOrig)
+                          else oneI
+                      | NONE => oneI))
         val resRat = Rational.* (Rational.fromIntInf qVal, wProd)
       in
         IntInf.abs (Rational.num resRat)
@@ -373,7 +420,7 @@ struct
       val (f, znF, hsF, _) = minimalCycloSubgroup (n, sub)
       val chars = charsInConductor (f, znF, hsF)
     in
-      subcycloHMinusFromData (f, znF, hsF, chars)
+      subcycloHMinusFromData (f, znF, hsF, chars, NONE, SOME (n, sub))
     end
 
   (* ---- subcycloIwasawa ---- *)
@@ -390,89 +437,13 @@ struct
     let
       val qLayer = if p = twoI then powInf (twoI, nLayer + 2) else powInf (p, nLayer + 1)
       val modN = lcmInf (f, qLayer)
+      val () =
+        if IntInf.> (modN, IntInf.fromInt 200000) then
+          MathError.raiseError (MathError.Budget, "NfTables.subcycloIwasawa",
+            "cyclotomic layer modulus exceeds budget")
+        else ()
       val znM = ZnStar.init modN
-      (* Subgroup H_n = { x in (Z/modN Z)^* : x mod f in H_f and x mod qLayer in <1 + q0> } *)
-      val q0 = if p = twoI then fourI else p
-      val q0Lift =
-        let
-          val mOther = IntInf.quot (modN, qLayer)
-          val g0 = IntInf.+ (oneI, q0)
-        in
-          if mOther = oneI then g0
-          else
-            let
-              val rQ = Zn.make qLayer
-              val rO = Zn.make mOther
-            in
-              case Zn.chinese ((rQ, Zn.ofInt (rQ, g0)), (rO, Zn.one rO)) of
-                SOME (_, ans) => Zn.lift ans
-              | NONE => g0
-            end
-        end
-      val fLiftGens =
-        let
-          val mOther = IntInf.quot (modN, f)
-          fun liftOne h =
-            if gcdInf (h, f) <> oneI then oneI
-            else if mOther = oneI then h
-            else
-              (* Lift h mod f and 1 mod (modN/f) if coprime; otherwise enumerate valid lifts *)
-              let val g = gcdInf (f, mOther) in
-                if g = oneI then
-                  let val rF = Zn.make f val rO = Zn.make mOther in
-                    case Zn.chinese ((rF, Zn.ofInt (rF, h)), (rO, Zn.one rO)) of
-                      SOME (_, ans) => Zn.lift ans
-                    | NONE => h
-                  end
-                else
-                  let
-                    val step = f
-                    fun findCop k =
-                      let val cand = IntInf.+ (h, IntInf.* (IntInf.fromInt k, step)) in
-                        if IntInf.>= (cand, modN) then oneI
-                        else if gcdInf (cand, modN) = oneI andalso
-                                (IntInf.rem (IntInf.- (cand, oneI), q0) = zeroI orelse nLayer = 0)
-                        then cand
-                        else findCop (k + 1)
-                      end
-                  in
-                    findCop 0
-                  end
-              end
-        in
-          List.map liftOne hsF
-        end
-      (* More generally, construct H_n explicitly as all x in (Z/modN Z)^* with x mod f in H_f and (x mod qLayer)^(p^n) == 1?
-         Wait: Gal(Q(zeta_{qLayer})/Q_n) is generated by (Z/q0 Z)^* lifted to (Z/qLayer Z)^*!
-         For p odd, (1 + p) generates Z_{p^n} and Teichmuller lifts of (Z/pZ)^* generate the (p-1)-torsion! *)
-      val qTorsionLift =
-        if p = twoI then
-          (* -1 in (Z/2^{n+2}Z)^* if 4 \nmid f? Actually Q_n is fixed by <-1, 5^{2^n}> mod 2^{n+2} *)
-          let val rQ = Zn.make qLayer val rO = Zn.make (IntInf.quot (modN, qLayer)) in
-            if gcdInf (qLayer, IntInf.quot (modN, qLayer)) = oneI then
-              [case Zn.chinese ((rQ, Zn.ofInt (rQ, IntInf.- (qLayer, oneI))), (rO, Zn.one rO)) of
-                 SOME (_, a) => Zn.lift a | NONE => oneI]
-            else []
-          end
-        else
-          (* Primitive root g of (Z/pZ)^* raised to p^n mod p^{n+1} has order p-1 *)
-          let
-            val gP = Option.valOf (ZnStar.primRoot qLayer)
-            val teich = powInf (gP, IntInf.toInt (powInf (p, nLayer)))
-            val tMod = IntInf.mod (teich, qLayer)
-            val mO = IntInf.quot (modN, qLayer)
-          in
-            if gcdInf (qLayer, mO) = oneI then
-              let val rQ = Zn.make qLayer val rO = Zn.make mO in
-                [case Zn.chinese ((rQ, Zn.ofInt (rQ, tMod)), (rO, Zn.one rO)) of
-                   SOME (_, a) => Zn.lift a | NONE => oneI]
-              end
-            else []
-          end
-      val _ = q0Lift
-      val _ = fLiftGens
-      val _ = qTorsionLift
-      (* Direct exact enumeration of H_n for small modN, or subgroup intersection *)
+      (* Subgroup H_n = { x in (Z/modN Z)^* : x mod f in H_f and x mod qLayer in K_n } *)
       val fInt = IntInf.toInt f
       val (_, hFElems) = subcycloDegAndH (f, hsF)
       val inHF = Array.array (fInt, false)
@@ -486,19 +457,20 @@ struct
         else
           let
             val gP = Option.valOf (ZnStar.primRoot qLayer)
-            val pn = IntInf.toInt (powInf (p, nLayer))
-            fun powModQ (b, e) =
+            val pn = powInf (p, nLayer)
+            fun powModQ (b : IntInf.int, e : IntInf.int) : IntInf.int =
               let
                 fun go (x, k, acc) =
-                  if k <= 0 then acc
-                  else go (IntInf.mod (IntInf.* (x, x), qLayer), k div 2,
-                           if k mod 2 = 1 then IntInf.mod (IntInf.* (acc, x), qLayer) else acc)
+                  if IntInf.<= (k, zeroI) then acc
+                  else go (IntInf.mod (IntInf.* (x, x), qLayer), IntInf.~>> (k, 0w1),
+                           if IntInf.andb (k, oneI) <> zeroI then IntInf.mod (IntInf.* (acc, x), qLayer) else acc)
               in
                 go (IntInf.mod (b, qLayer), e, oneI)
               end
             val genKn = powModQ (gP, pn)
+            val pMinus1 = IntInf.toInt (IntInf.- (p, oneI))
             fun mark (cur, k) =
-              if k >= IntInf.toInt p - 1 then ()
+              if k >= pMinus1 then ()
               else (Array.update (inKn, IntInf.toInt cur, true);
                     mark (IntInf.mod (IntInf.* (cur, genKn), qLayer), k + 1))
           in
@@ -550,18 +522,19 @@ struct
                         acc + term
                       end) (~1) factors
                   end
-              (* Compute nu from layers n = 0, 1, 2 *)
-              val e0 = pValuation (subcycloHMinusFromData (f, znF, hsF, chars), twoI)
+              (* Compute nu from layers k = 1, 2, ... (Q(Q(sqrt(-d)) * Q_k) = 1 always by Weber's theorem) *)
+              val e0 = pValuation (subcycloHMinusFromData (f, znF, hsF, chars, SOME oneI, NONE), twoI)
               fun layerExp k =
                 let
                   val (mk, znK, hK) = layerSubgroupGens (f, hsF, twoI, k)
                   val cK = charsInConductor (mk, znK, hK)
-                  val hk = subcycloHMinusFromData (mk, znK, hK, cK)
+                  val hk = subcycloHMinusFromData (mk, znK, hK, cK, SOME oneI, NONE)
                 in
                   pValuation (hk, twoI)
                 end
               fun findNu (k, prevE) =
-                if k >= 4 then prevE - lam * (k - 1)
+                if k > 6 orelse IntInf.> (lcmInf (f, powInf (twoI, k + 2)), IntInf.fromInt 8192) then
+                  prevE - lam * (k - 1)
                 else
                   let val ek = layerExp k in
                     if ek - prevE = lam then ek - lam * k
@@ -576,7 +549,7 @@ struct
           else
             (* Gold's theorem for odd prime p on Q(sqrt(d)) *)
             let
-              val e0 = pValuation (subcycloHMinusFromData (f, znF, hsF, chars), p)
+              val e0 = pValuation (subcycloHMinusFromData (f, znF, hsF, chars, SOME oneI, NONE), p)
               val kron =
                 if IntInf.rem (d, p) = zeroI then 0
                 else
@@ -604,7 +577,7 @@ struct
                     let
                       val (mn, znN, hN) = layerSubgroupGens (f, hsF, p, nLayer)
                       val cN = charsInConductor (mn, znN, hN)
-                      val en = pValuation (subcycloHMinusFromData (mn, znN, hN, cN), p)
+                      val en = pValuation (subcycloHMinusFromData (mn, znN, hN, cN, SOME oneI, NONE), p)
                       val diff = en - prevE
                       val done = if kron <> 1 then diff < phiPn else diff <= phiPn
                     in
@@ -625,21 +598,39 @@ struct
                 "p = 2 only supported for quadratic fields")
             else ()
           val pInt = IntInf.toInt p
-          val e0 = pValuation (subcycloHMinusFromData (f, znF, hsF, chars), p)
-          fun loop (nLayer, prevE, prevDiff, phiPn) =
+          val e0 = pValuation (subcycloHMinusFromData (f, znF, hsF, chars, SOME oneI, NONE), p)
+          fun loop (nLayer, stepIdx, prevDeg, prevE, prevDiff, phiPn) =
             let
-              val (mn, znN, hN) = layerSubgroupGens (f, hsF, p, nLayer)
-              val cN = charsInConductor (mn, znN, hN)
-              val en = pValuation (subcycloHMinusFromData (mn, znN, hN, cN), p)
-              val diff = en - prevE
+              val nextQ = powInf (p, nLayer + 1)
+              val nextMod = lcmInf (f, nextQ)
             in
-              if (nLayer >= 2 andalso diff = prevDiff andalso diff < phiPn) orelse nLayer >= 4 then
-                {lambda = diff, mu = 0, nu = en - diff * nLayer}
+              if IntInf.> (nextMod, IntInf.fromInt 50000) orelse stepIdx >= 4 orelse nLayer >= 8 then
+                let val lam = if prevDiff < 0 then 0 else prevDiff in
+                  {lambda = lam, mu = 0, nu = prevE - lam * stepIdx}
+                end
               else
-                loop (nLayer + 1, en, diff, phiPn * pInt)
+                let
+                  val (mn, znN, hN) = layerSubgroupGens (f, hsF, p, nLayer)
+                  val (degN, _) = subcycloDegAndH (mn, hN)
+                in
+                  if degN <= prevDeg then
+                    loop (nLayer + 1, stepIdx, prevDeg, prevE, prevDiff, phiPn)
+                  else
+                    let
+                      val cN = charsInConductor (mn, znN, hN)
+                      val en = pValuation (subcycloHMinusFromData (mn, znN, hN, cN, SOME oneI, NONE), p)
+                      val diff = en - prevE
+                      val nextStep = stepIdx + 1
+                    in
+                      if (nextStep >= 2 andalso diff = prevDiff andalso diff < phiPn) orelse nextStep >= 4 then
+                        {lambda = diff, mu = 0, nu = en - diff * nextStep}
+                      else
+                        loop (nLayer + 1, nextStep, degN, en, diff, phiPn * pInt)
+                    end
+                end
             end
         in
-          loop (1, e0, ~1, pInt - 1)
+          loop (1, 0, degF, e0, ~1, pInt - 1)
         end
     end
 
@@ -720,27 +711,37 @@ struct
       else if s = "D9" orelse s = "9T3" then ("D9", 9, 3)
       else if s = "M11" orelse s = "11T6" then ("M11", 11, 6)
       else if s = "L11" orelse s = "PSL2(11)" orelse s = "11T5" then ("L11", 11, 5)
-      else if String.isPrefix "C" s then
-        (case Int.fromString (String.extract (s, 1, NONE)) of
-           SOME d => ("C" ^ Int.toString d, d, 1)
-         | NONE => MathError.raiseError (MathError.Unsupported, "NfTables.nfList", "unsupported group '" ^ nameIn ^ "'"))
-      else if String.isPrefix "D" s then
-        (case Int.fromString (String.extract (s, 1, NONE)) of
-           SOME d => ("D" ^ Int.toString d, d, 2)
-         | NONE => MathError.raiseError (MathError.Unsupported, "NfTables.nfList", "unsupported group '" ^ nameIn ^ "'"))
       else
-        (* Parse nTk *)
         let
-          val parts = String.fields (fn c => c = #"T") s
+          fun parsePosInt (str : string) : int option =
+            if str = "" orelse not (List.all Char.isDigit (String.explode str)) then NONE
+            else
+              ((case Int.fromString str of
+                  SOME v => if v >= 1 then SOME v else NONE
+                | NONE => NONE) handle Overflow => NONE)
         in
-          case parts of
-            [nStr, kStr] =>
-              (case (Int.fromString nStr, Int.fromString kStr) of
-                 (SOME d, SOME k) => (Int.toString d ^ "T" ^ Int.toString k, d, k)
-               | _ => MathError.raiseError (MathError.Unsupported, "NfTables.nfList",
-                        "unsupported group '" ^ nameIn ^ "'"))
-          | _ => MathError.raiseError (MathError.Unsupported, "NfTables.nfList",
-                   "unsupported group '" ^ nameIn ^ "'")
+          if String.isPrefix "C" s then
+            (case parsePosInt (String.extract (s, 1, NONE)) of
+               SOME d => ("C" ^ Int.toString d, d, 1)
+             | NONE => MathError.raiseError (MathError.Unsupported, "NfTables.nfList", "unsupported group '" ^ nameIn ^ "'"))
+          else if String.isPrefix "D" s then
+            (case parsePosInt (String.extract (s, 1, NONE)) of
+               SOME d => ("D" ^ Int.toString d, d, 2)
+             | NONE => MathError.raiseError (MathError.Unsupported, "NfTables.nfList", "unsupported group '" ^ nameIn ^ "'"))
+          else
+            (* Parse nTk *)
+            let
+              val parts = String.fields (fn c => c = #"T") s
+            in
+              case parts of
+                [nStr, kStr] =>
+                  (case (parsePosInt nStr, parsePosInt kStr) of
+                     (SOME d, SOME k) => (Int.toString d ^ "T" ^ Int.toString k, d, k)
+                   | _ => MathError.raiseError (MathError.Unsupported, "NfTables.nfList",
+                            "unsupported group '" ^ nameIn ^ "'"))
+              | _ => MathError.raiseError (MathError.Unsupported, "NfTables.nfList",
+                       "unsupported group '" ^ nameIn ^ "'")
+            end
         end
     end
 
@@ -1162,8 +1163,16 @@ struct
     end
 
   fun listC4Fields (dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list =
+    if IntInf.< (dMax, dMin) orelse IntInf.< (dMax, IntInf.fromInt 25) then []
+    else
     let
-      val fMax = IntInf.toInt (#1 (MathBits.sqrtInt dMax))
+      val fMaxInf = #1 (MathBits.sqrtInt dMax)
+      val () =
+        if IntInf.> (fMaxInf, IntInf.fromInt 100000) then
+          MathError.raiseError (MathError.Budget, "NfTables.nfList",
+            "C4 discriminant bound exceeds enumeration budget")
+        else ()
+      val fMax = IntInf.toInt fMaxInf
       fun isValidC4Cond (f : IntInf.int) : bool =
         if IntInf.< (f, IntInf.fromInt 5) then false
         else
@@ -1228,8 +1237,10 @@ struct
     end
 
   fun listV4Fields (dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list =
+    if IntInf.< (dMax, dMin) orelse IntInf.< (dMax, IntInf.fromInt 16) then []
+    else
     let
-      val maxD12 = IntInf.fromInt (IntInf.toInt (#1 (MathBits.sqrtInt dMax)))
+      val maxD12 = #1 (MathBits.sqrtInt dMax)
       val discs = fundamentalDiscsInRange (twoI, maxD12, if onlyReal = SOME true then SOME true else NONE)
       fun corediscProduct (d1 : IntInf.int, d2 : IntInf.int) : IntInf.int =
         let
@@ -1269,13 +1280,21 @@ struct
     end
 
   fun listD4Fields (dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list =
+    if IntInf.< (dMax, dMin) orelse IntInf.< (dMax, IntInf.fromInt 16) then []
+    else
     let
       val maxD = #1 (MathBits.sqrtInt dMax)
       val discs = fundamentalDiscsInRange (twoI, maxD, NONE)
       fun procBase (d : IntInf.int, acc : (IntInf.int * IntPoly.t) list) =
         let
           val d2 = IntInf.* (d, d)
-          val relBound = IntInf.toInt (IntInf.quot (dMax, d2))
+          val relBoundInf = IntInf.quot (dMax, d2)
+          val () =
+            if IntInf.> (relBoundInf, IntInf.fromInt 1000000) then
+              MathError.raiseError (MathError.Budget, "NfTables.nfList",
+                "D4 discriminant bound exceeds enumeration budget")
+            else ()
+          val relBound = IntInf.toInt relBoundInf
         in
           if relBound < 1 then acc
           else
@@ -1360,8 +1379,16 @@ struct
           end) entries
       fun readBuckets (hook : nf_hook, realFlag : int) : bool * (IntInf.int * IntPoly.t) list =
         let
-          val bStart = IntInf.toInt (IntInf.quot (fMin, IntInf.fromInt 100000))
-          val bEnd = IntInf.toInt (IntInf.quot (fMax, IntInf.fromInt 100000))
+          val bStartInf = IntInf.quot (fMin, IntInf.fromInt 100000)
+          val bEndInf = IntInf.quot (fMax, IntInf.fromInt 100000)
+          val () =
+            if IntInf.> (bEndInf, IntInf.fromInt 1000000) orelse
+               IntInf.> (IntInf.- (bEndInf, bStartInf), IntInf.fromInt 10000) then
+              MathError.raiseError (MathError.Budget, "NfTables.nfList",
+                "A5 discriminant range exceeds enumeration budget")
+            else ()
+          val bStart = IntInf.toInt bStartInf
+          val bEnd = IntInf.toInt bEndInf
           fun loopB (b, sawPkg, acc) =
             if b > bEnd then (sawPkg, acc)
             else

@@ -152,22 +152,21 @@ struct
   fun makeDisjointRenamer (used : StrSet.set, incoming : StrSet.set) : string -> string =
     let
       val ctr = ref 0
-      val mapRef = ref ([] : (string * string) list)
+      val assigned = ref (StrSet.union (used, incoming))
+      val mapRef = ref (StringMap.empty : string StringMap.map)
       fun fresh base =
         let
           val cand = base ^ "_m" ^ Int.toString (!ctr)
           val () = ctr := !ctr + 1
         in
-          if StrSet.member (used, cand) orelse StrSet.member (incoming, cand) then fresh base else cand
+          if StrSet.member (!assigned, cand) then fresh base
+          else (assigned := StrSet.add (!assigned, cand); cand)
         end
       val () = StrSet.app (fn id =>
-        if StrSet.member (used, id) then mapRef := (id, fresh id) :: !mapRef else ()) incoming
-      val pairs = !mapRef
+        if StrSet.member (used, id) then mapRef := StringMap.insert (!mapRef, id, fresh id) else ()) incoming
+      val renMap = !mapRef
     in
-      fn id =>
-        case List.find (fn (k, _) => k = id) pairs of
-          SOME (_, v) => v
-        | NONE => id
+      fn id => Option.getOpt (StringMap.find (renMap, id), id)
     end
 
   fun merge (g1 : graph, g2 : graph) : graph =
@@ -203,15 +202,17 @@ struct
     in walk (head, TermSet.empty, []) end
 
   fun buildList {freshBlank : unit -> string} (items : T.term list) : T.term * T.triple list =
-    case items of
-      [] => (T.Iri RdfVocab.rdfNil, [])
-    | x :: xs =>
-        let
-          val (restHead, restTriples) = buildList {freshBlank = freshBlank} xs
-          val node = T.Blank (freshBlank ())
-          val t1 = {s = node, p = T.Iri RdfVocab.rdfFirst, obj = x}
-          val t2 = {s = node, p = T.Iri RdfVocab.rdfRest, obj = restHead}
-        in (node, t1 :: t2 :: restTriples) end
+    let
+      val firstP = T.Iri RdfVocab.rdfFirst
+      val restP = T.Iri RdfVocab.rdfRest
+      fun lp ([], head, acc) = (head, acc)
+        | lp (x :: xs, head, acc) =
+            let
+              val node = T.Blank (freshBlank ())
+              val t1 = {s = node, p = firstP, obj = x}
+              val t2 = {s = node, p = restP, obj = head}
+            in lp (xs, node, t1 :: t2 :: acc) end
+    in lp (List.rev items, T.Iri RdfVocab.rdfNil, []) end
 
   fun readContainer (g : graph, node : T.term) : T.term list =
     let
@@ -224,13 +225,17 @@ struct
               if String.isPrefix pfx u then
                 let val rest = String.extract (u, pn, NONE)
                 in
-                  if String.size rest > 0 andalso CharVector.all Ascii.isDigit rest then
-                    (case Int.fromString rest of SOME k => if k >= 1 then SOME (k, obj) else NONE | NONE => NONE)
+                  if String.size rest > 0
+                     andalso String.sub (rest, 0) <> #"0"
+                     andalso CharVector.all Ascii.isDigit rest then
+                    (case IntInf.fromString rest of
+                       SOME k => if IntInf.>= (k, IntInf.fromInt 1) then SOME (k, obj) else NONE
+                     | NONE => NONE)
                   else NONE
                 end
               else NONE
           | _ => NONE) (match g {s = SOME node, p = NONE, obj = NONE})
-      val sorted = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) pairs
+      val sorted = ListSort.sort (fn ((a, _), (b, _)) => IntInf.compare (a, b)) pairs
     in List.map #2 sorted end
 
   (* ---- Datasets ---- *)

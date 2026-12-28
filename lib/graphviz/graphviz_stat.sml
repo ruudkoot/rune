@@ -202,9 +202,29 @@ struct
           let
             val lo = List.foldl Real.min x0 rest
             val hi = List.foldl Real.max x0 rest
+            val span = hi - lo
           in
-            if hi - lo <= 1.0e~12 then (lo - 0.5, hi + 0.5) else (lo, hi)
+            if Real.isFinite span andalso span <= 1.0e~12 * Real.max (1.0, Real.abs lo) then
+              let
+                val pad = Real.max (0.5, 1.0e~6 * Real.abs lo)
+                val lo' = lo - pad
+                val hi' = hi + pad
+              in
+                if Real.isFinite lo' andalso Real.isFinite hi' andalso hi' > lo' then (lo', hi')
+                else (defLo, defHi)
+              end
+            else (lo, hi)
           end
+    end
+
+  fun takeIndexed (maxN : int, xs : 'a list) : (int * 'a) list =
+    let
+      fun go (_ : int, [] : 'a list, acc : (int * 'a) list) : (int * 'a) list = List.rev acc
+        | go (i : int, y :: ys, acc) =
+            if i >= maxN then List.rev acc
+            else go (i + 1, ys, (i, y) :: acc)
+    in
+      go (0, xs, [])
     end
 
   fun paletteColor (th : GraphTheme.t, idx : int) : Color.t =
@@ -233,16 +253,12 @@ struct
             let
               val keys = List.map (fn (_, nd) => f nd) nodes
               val (kMap, uniq) = indexCategories keys
-              val nShow = Int.min (12, List.length uniq)
-              val () = List.app (fn idx =>
-                let val k = List.nth (uniq, idx)
-                in
-                  legEntriesR := {
-                    label = k, color = paletteColor (th, idx),
-                    dash = [], isPatch = true,
-                    marker = VizLegend.MarkerCircle, tagId = 0
-                  } :: !legEntriesR
-                end) (List.tabulate (nShow, fn i => i))
+              val () = List.app (fn (idx, k) =>
+                legEntriesR := {
+                  label = k, color = paletteColor (th, idx),
+                  dash = [], isPatch = true,
+                  marker = VizLegend.MarkerCircle, tagId = 0
+                } :: !legEntriesR) (takeIndexed (12, uniq))
             in
               GraphViz.withNodeFill (fn (_, nd) =>
                 let val idx = Option.getOpt (StringMap.find (kMap, f nd), 0)
@@ -307,7 +323,7 @@ struct
               val vals = List.map (fn (_, nd) => f nd) nodes
               val (lo, hi) = minMaxFinite (vals, 1.0, 10.0)
               val rRange = (10.0, 24.0)
-              val mid = 0.5 * (lo + hi)
+              val mid = 0.5 * lo + 0.5 * hi
               val () = szLegOptR := SOME {
                 sizeScale = VizScale.AreaLinear,
                 domain = (lo, hi),
@@ -345,7 +361,7 @@ struct
                 val vals = List.tabulate (Vector.length scores, fn i => Vector.sub (scores, i))
                 val (lo, hi) = minMaxFinite (vals, 0.0, 1.0)
                 val rRange = (10.0, 24.0)
-                val mid = 0.5 * (lo + hi)
+                val mid = 0.5 * lo + 0.5 * hi
                 val titleStr =
                   case meth of
                     CentDegree => "Degree"
@@ -369,7 +385,10 @@ struct
                     val v =
                       if dIdx >= 0 andalso dIdx < Vector.length scores then Vector.sub (scores, dIdx)
                       else lo
-                    val r = VizScale.sampleSize (VizScale.AreaLinear, (lo, hi), rRange) v
+                    val r0 =
+                      if Real.isFinite v then VizScale.sampleSize (VizScale.AreaLinear, (lo, hi), rRange) v
+                      else 12.0
+                    val r = if Real.isFinite r0 andalso r0 > 0.0 then r0 else 12.0
                   in
                     {width = 2.0 * r, height = 2.0 * r}
                   end) d1
@@ -403,16 +422,12 @@ struct
             let
               val keys = List.map (fn (_, info) => f (#data info)) edges
               val (kMap, uniq) = indexCategories keys
-              val nShow = Int.min (10, List.length uniq)
-              val () = List.app (fn idx =>
-                let val k = List.nth (uniq, idx)
-                in
-                  legEntriesR := {
-                    label = k, color = paletteColor (th, idx),
-                    dash = [], isPatch = false,
-                    marker = VizLegend.MarkerNone, tagId = 0
-                  } :: !legEntriesR
-                end) (List.tabulate (nShow, fn i => i))
+              val () = List.app (fn (idx, k) =>
+                legEntriesR := {
+                  label = k, color = paletteColor (th, idx),
+                  dash = [], isPatch = false,
+                  marker = VizLegend.MarkerNone, tagId = 0
+                } :: !legEntriesR) (takeIndexed (10, uniq))
             in
               GraphViz.withEdgeColor (fn (_, ed) =>
                 let val idx = Option.getOpt (StringMap.find (kMap, f ed), 0)
@@ -441,13 +456,20 @@ struct
             let
               val vals = List.map (fn (_, info) => f (#data info)) edges
               val (lo, hi) = minMaxFinite (vals, 1.0, 2.0)
+              val span = hi - lo
+              val halfSpan = 0.5 * hi - 0.5 * lo
             in
               GraphViz.withEdgeWidth (fn (_, ed) =>
                 let
                   val v = f ed
-                  val t =
-                    if not (Real.isFinite v) then 0.5
-                    else Real.max (0.0, Real.min (1.0, (v - lo) / (hi - lo)))
+                  val t0 =
+                    if not (Real.isFinite v) orelse hi <= lo then 0.5
+                    else if Real.isFinite span andalso span > 0.0 andalso Real.isFinite (v - lo) then
+                      (v - lo) / span
+                    else if Real.isFinite halfSpan andalso halfSpan > 0.0 then
+                      (0.5 * v - 0.5 * lo) / halfSpan
+                    else 0.5
+                  val t = if Real.isFinite t0 then Real.max (0.0, Real.min (1.0, t0)) else 0.5
                 in
                   0.8 + 2.8 * t
                 end) d5
@@ -591,7 +613,8 @@ struct
     end
 
   fun applyVisualCallbacks (st : ('n, 'e) t, gFull : ('n, 'e) Graph.t,
-                            dSub : ('n, 'e) GraphViz.diagram) : ('n, 'e) GraphViz.diagram =
+                            dSub : ('n, 'e) GraphViz.diagram,
+                            keepEdgeGeom : bool) : ('n, 'e) GraphViz.diagram =
     let
       val _ = gFull
       val stSub : ('n, 'e) t = {
@@ -609,7 +632,7 @@ struct
         edgeColor = #edgeColor st,
         edgeWidth = #edgeWidth st,
         edgeDash = #edgeDash st,
-        edgeGeomKind = NONE
+        edgeGeomKind = if keepEdgeGeom then #edgeGeomKind st else NONE
       }
     in
       toDiagram stSub
@@ -636,7 +659,7 @@ struct
               val nSet = List.foldl (fn (u, s) => IntSet.add (s, u)) IntSet.empty uids
               val eSet = List.foldl (fn ((eid, _), s) => IntSet.add (s, eid)) IntSet.empty (Graph.edges gSub)
               val layOpt = Option.map (fn fl => filterLayoutByIds (nSet, eSet, fl)) fullLayOpt
-              val dSub = applyVisualCallbacks (st, gFull, replaceGraph (dFull, gSub, layOpt, key))
+              val dSub = applyVisualCallbacks (st, gFull, replaceGraph (dFull, gSub, layOpt, key), not sharedLayout)
             in
               VizFigure.single (GraphViz.toPanel dSub)
             end) groups
@@ -668,7 +691,7 @@ struct
               val eSet = List.foldl (fn (e, s) => IntSet.add (s, e)) IntSet.empty eids
               val gSub = Graph.filterEdges (fn (eid, _) => IntSet.member (eSet, eid)) gFull
               val layOpt = Option.map (fn fl => filterLayoutByIds (nSetAll, eSet, fl)) fullLayOpt
-              val dSub = applyVisualCallbacks (st, gFull, replaceGraph (dFull, gSub, layOpt, key))
+              val dSub = applyVisualCallbacks (st, gFull, replaceGraph (dFull, gSub, layOpt, key), not sharedLayout)
             in
               VizFigure.single (GraphViz.toPanel dSub)
             end) groups

@@ -5,6 +5,8 @@
 structure GisVizLayersTests =
 struct
   val check = Expect.that
+  val raises = Expect.raises
+  structure E = GisError
   structure G = GeoGeom
   structure G2 = Geom2d
   structure C = Crs
@@ -208,10 +210,91 @@ struct
         Image.width img = 200 andalso Image.height img = 140)
     end
 
+  fun testHardeningRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      fun isErr code (E.GisError {code = c, ...}) = c = code
+        | isErr _ _ = false
+      val tinyImg = Image.tabulate {
+        width = 4, height = 4,
+        layout = Image.Rgba8,
+        colorSpace = Image.SRgb,
+        alpha = Image.Unassociated
+      } (fn _ => (0.2, 0.4, 0.8, 1.0))
+      val sq = Wkt.fromString "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))"
+      val lcc = C.fromProjString "+proj=lcc +lat_1=40 +lat_2=50 +lat_0=45 +lon_0=5 +datum=WGS84 +units=m +no_defs"
+      val mDegRaster =
+        GM.addRasterOverlay {
+          id = "zeroW", image = tinyImg,
+          bounds = {minX = 5.0, minY = 40.0, maxX = 5.0, maxY = 50.0},
+          crs = SOME C.crs84, opacity = 0.8
+        } (GM.addRasterOverlay {
+          id = "nanB", image = tinyImg,
+          bounds = {minX = nan, minY = 40.0, maxX = 10.0, maxY = 50.0},
+          crs = SOME C.crs84, opacity = nan
+        } (GM.addPolygonLabels {
+          id = "pl",
+          features = [{id = "s", text = "Sq", geometry = sq, priority = 1.0, style = NONE}],
+          tolerancePt = nan,
+          defaultStyle = NONE,
+          annealIterations = 10,
+          seed = 0w1
+        } (GM.addGeodesicArcs {
+          id = "badArcs",
+          arcs = [
+            {id = "nanArc", fromLonLat = (nan, 10.0), toLonLat = (2.0, 48.0), value = SOME nan},
+            {id = "okArc", fromLonLat = (0.0, 45.0), toLonLat = (10.0, 46.0), value = SOME nan}
+          ],
+          colorScale = SOME (VizScale.Sequential ColorPalette.viridis),
+          domain = (0.0, 10.0),
+          defaultColor = Color.black,
+          widthPt = nan,
+          arrow = SOME (DrawArrow.parseGraphvizSpec "normal"),
+          arrowSizePt = nan,
+          segments = 8
+        } (GM.addBubbles {
+          id = "badBub",
+          features = [
+            {id = "n1", lonLat = (5.0, 45.0), value = nan},
+            {id = "n2", lonLat = (nan, 45.0), value = 5.0},
+            {id = "ok", lonLat = (5.0, 46.0), value = 5.0}
+          ],
+          sizeScale = VizScale.AreaLinear,
+          domain = (nan, nan),
+          radiusRangePt = (2.0, 8.0),
+          fill = Color.black,
+          stroke = Color.white,
+          strokeWidthPt = nan,
+          legendTitle = SOME "Bub",
+          legendValues = [nan, 5.0]
+        } (GM.withSize (200.0, 140.0) (GM.withCrs lcc GM.empty))))))
+
+      fun nestInset (0, m) = m
+        | nestInset (k, m) =
+            nestInset (k - 1, GM.withInsetLocator {
+              overlay = m,
+              rectFrac = {minX = 0.9, minY = nan, maxX = 0.2, maxY = 0.4},
+              borderColor = SOME Color.black,
+              borderWidthPt = nan
+            } (GM.withSize (120.0, 80.0) GM.empty))
+      val deepInset = nestInset (12, GM.withSize (120.0, 80.0) GM.empty)
+      val scDeg = GM.toDraw mDegRaster
+      val scInset = GM.toDraw deepInset
+    in
+      check ("Degenerate raster bounds and NaN layer fields compile cleanly",
+        Real.== (#widthPt scDeg, 200.0));
+      check ("Deeply nested inset locator (> 8) with inverted/NaN rectFrac terminates safely",
+        Real.== (#widthPt scInset, 120.0));
+      raises ("GeoMap.toImage rejects oversized pixel dimensions via IntInf cap",
+        isErr E.InvalidGeometry, fn () =>
+          GM.toImage {widthPx = 100000, heightPx = 100000} GM.empty)
+    end
+
   val tests =
     Test.describe "gis/viz/layers"
       [Test.it "bubbles-dotdensity-h3-s2" testBubblesDotDensityH3S2,
-       Test.it "isolines-arcs-raster-labels-inset" testIsolinesArcsRasterLabelsInset]
+       Test.it "isolines-arcs-raster-labels-inset" testIsolinesArcsRasterLabelsInset,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure GisVizLayersMain = Main (struct val name = "gis/viz/layers" val tests = GisVizLayersTests.tests end)

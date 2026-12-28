@@ -169,12 +169,53 @@ struct
         "validate strict { <order/> }", "XQST0009")
     end
 
+  fun testConstructorHardeningAndFixup () =
+    let
+      val dcSmallDepth =
+        XPath.withLimits {maxSteps = SOME 100000, maxCallDepth = SOME 12, maxRegexSteps = SOME 10000} XPath.defaultDynamic
+      val recElemCode =
+        (ignore (XQuery.evaluate dcSmallDepth
+          (XQuery.compile XQuery.defaultConfig
+            "declare function local:nest($n) { <a>{local:nest($n + 1)}</a> }; local:nest(0)")); NONE)
+        handle XQuery.XQueryError {code, ...} => SOME (#localName code)
+      val c0Char = str (chr 1)
+    in
+      check ("doubled quotes in direct attribute unescape properly",
+        evalStrCfg (XQuery.defaultConfig, NONE, "string((<a x=\"a\"\"b\"/>)/@x)") = "a\"b");
+      expectError ("literal < in direct attribute raises XPST0003", XQuery.defaultConfig,
+        "<a x=\"a<b\"/>", "XPST0003");
+      check ("comment containing '}' inside direct attr expr does not break xmlns prescan",
+        evalXmlCfg (XQuery.defaultConfig, NONE, "<p:a x=\"{(: } :) 1}\" xmlns:p=\"urn:p\"/>") =
+          "<p:a xmlns:p=\"urn:p\" x=\"1\"/>");
+      check ("boundary-space strip preserves whitespace adjacent to CDATA",
+        evalStrCfg (XQuery.defaultConfig, NONE, "declare boundary-space strip; string(<a>  <![CDATA[x]]>  </a>)") = "  x  ");
+      expectError ("forbidden XML 1.0 C0 control char rejected in direct element text", XQuery.defaultConfig,
+        "<a>" ^ c0Char ^ "</a>", "XPST0003");
+      expectError ("computed element with xmlns URI raises XQDY0096", XQuery.defaultConfig,
+        "element { QName('http://www.w3.org/2000/xmlns/', 'x') } {}", "XQDY0096");
+      expectError ("computed element with xml prefix mismatch raises XQDY0096", XQuery.defaultConfig,
+        "element { QName('urn:not-xml', 'xml:x') } {}", "XQDY0096");
+      expectError ("computed attribute with xmlns URI raises XQDY0044", XQuery.defaultConfig,
+        "attribute { QName('http://www.w3.org/2000/xmlns/', 'a') } { 'v' }", "XQDY0044");
+      expectError ("computed namespace with xmlns URI raises XQDY0101", XQuery.defaultConfig,
+        "namespace p { 'http://www.w3.org/2000/xmlns/' }", "XQDY0101");
+      expectError ("conflicting computed namespaces on element raise XQDY0102", XQuery.defaultConfig,
+        "element a { namespace p { 'urn:a' }, namespace p { 'urn:b' } }", "XQDY0102");
+      check ("namespace fixup synthesizes prefix for unprefixed namespaced attribute",
+        evalXmlCfg (XQuery.defaultConfig, NONE,
+          "element a { attribute { QName('urn:b', 'k') } { 'v' } }") =
+          "<a xmlns:ns0=\"urn:b\" ns0:k=\"v\"/>");
+      check ("recursive element constructor bounded by maxCallDepth (FOER0000)",
+        recElemCode = SOME "FOER0000")
+    end
+
   val tests =
     Test.describe "xquery/constructors"
       [Test.it "direct-constructors-and-boundary-space" testDirectConstructors,
        Test.it "copy-namespaces" testCopyNamespaces,
        Test.it "computed-constructors-and-errors" testComputedConstructorsAndErrors,
-       Test.it "validate-with-xsd" testValidateWithXsd]
+       Test.it "validate-with-xsd" testValidateWithXsd,
+       Test.it "constructor-hardening-and-fixup" testConstructorHardeningAndFixup]
 end
 
 structure XQueryConstructorsTestsMain = Main (struct val name = "xquery/constructors" val tests = XQueryConstructorsTests.tests end)

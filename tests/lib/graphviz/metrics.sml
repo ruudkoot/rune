@@ -132,10 +132,133 @@ struct
         LM.symmetryScore asymLay < 0.90)
     end
 
+  fun testNonFiniteCoincidentAndExtremeScale () =
+    let
+      val nan : real = 0.0 / 0.0
+      val posInf : real = 1.0 / 0.0
+      val gBad = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2],
+        edges = [(0, 1, ()), (1, 2, ())]
+      }
+      val badLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, nan, 0.0, 10.0, 10.0),
+          mkNode (1, 50.0, posInf, 10.0, 10.0),
+          mkNode (2, 100.0, 0.0, 10.0, 10.0)
+        ],
+        ports = Vector.fromList [],
+        clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (nan, 0.0), G.pt (50.0, 0.0))],
+           bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE},
+          {edge = 1, segments = [G.SegLine (G.pt (50.0, 0.0), G.pt (100.0, posInf))],
+           bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList [
+          {owner = GG.LabelNode 0, text = "bad", box = {minX = nan, minY = 0.0, maxX = 10.0, maxY = 10.0},
+           anchor = G.pt (nan, 5.0), angleRad = nan, followPath = NONE}
+        ]
+      }
+      val mBad = LM.evaluate (gBad, badLay)
+      val allBadFinite =
+        Real.isFinite (#nodeOverlapArea mBad)
+        andalso Real.isFinite (#totalEdgeLength mBad)
+        andalso Real.isFinite (#meanEdgeLength mBad)
+        andalso Real.isFinite (#edgeLengthVariance mBad)
+        andalso Real.isFinite (#edgeLengthCv mBad)
+        andalso Real.isFinite (#normalizedStress mBad)
+        andalso Real.isFinite (#minAngularResolutionDeg mBad)
+        andalso Real.isFinite (#bboxArea mBad)
+        andalso Real.isFinite (#aspectRatio mBad)
+        andalso Real.isFinite (#symmetryScore mBad)
+
+      val gCoinc = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2],
+        edges = [(0, 1, ()), (1, 2, ())]
+      }
+      val coincLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 10.0, 10.0, 8.0, 8.0),
+          mkNode (1, 10.0, 10.0, 8.0, 8.0),
+          mkNode (2, 10.0, 10.0, 8.0, 8.0)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+
+      val s = 1.0e150
+      val r = 1.0e148
+      val gHuge = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2, 3],
+        edges = [(0, 1, ()), (1, 2, ()), (2, 3, ()), (3, 0, ())]
+      }
+      val hugeLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 0.0, 0.0, r, r),
+          mkNode (1, s, 0.0, r, r),
+          mkNode (2, s, s, r, r),
+          mkNode (3, 0.0, s, r, r)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (r, 0.0), G.pt (s - r, 0.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE},
+          {edge = 1, segments = [G.SegLine (G.pt (s, r), G.pt (s, s - r))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE},
+          {edge = 2, segments = [G.SegLine (G.pt (s - r, s), G.pt (r, s))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE},
+          {edge = 3, segments = [G.SegLine (G.pt (0.0, s - r), G.pt (0.0, r))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList []
+      }
+      val mHuge = LM.evaluate (gHuge, hugeLay)
+
+      val gThin = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2],
+        edges = [(0, 1, ())]
+      }
+      val thinHitLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 0.0, 0.0, 4.0, 4.0),
+          mkNode (1, 100.0, 0.0, 4.0, 4.0),
+          mkNode (2, 50.0, 0.0, 10.0, 1.0e~3)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (2.0, ~2.0), G.pt (98.0, 2.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList []
+      }
+      val thinSkipLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 0.0, 0.0, 4.0, 4.0),
+          mkNode (1, 100.0, 0.0, 4.0, 4.0),
+          mkNode (2, 50.0, 0.0, 10.0, 1.0e~4)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (2.0, ~2.0), G.pt (98.0, 2.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList []
+      }
+    in
+      check ("non-finite coordinates and segments produce finite metrics without Unordered",
+        allBadFinite);
+      check ("coincident nodes yield well-defined finite stress and symmetry",
+        approx (1.0e~6, LM.normalizedStress (gCoinc, coincLay), 1.0)
+        andalso approx (1.0e~6, LM.symmetryScore coincLay, 1.0));
+      check ("extreme 1e150 square preserves scale-invariant CV, stress, symmetry, and angle resolution",
+        approx (1.0e~6, #edgeLengthCv mHuge, 0.0)
+        andalso #normalizedStress mHuge < 0.05
+        andalso #symmetryScore mHuge > 0.99
+        andalso approx (1.0e~6, #minAngularResolutionDeg mHuge, 90.0));
+      check ("thin box interior threshold matches padBox consistently",
+        LM.edgeNodeOverlaps (gThin, thinHitLay) = 1
+        andalso LM.edgeNodeOverlaps (gThin, thinSkipLay) = 0)
+    end
+
   val tests =
     Test.describe "graphviz/metrics"
       [Test.it "empty-and-symmetric-square" testEmptyAndSymmetricSquare,
-       Test.it "crossings-overlaps-bends-and-stress" testCrossingsOverlapsBendsAndStress]
+       Test.it "crossings-overlaps-bends-and-stress" testCrossingsOverlapsBendsAndStress,
+       Test.it "nonfinite-coincident-and-extreme-scale" testNonFiniteCoincidentAndExtremeScale]
 end
 
 structure LayoutMetricsTestsMain =

@@ -55,7 +55,9 @@ struct
         in GeoMap.toDraw (mkMap t) end)
 
   fun lerp (a : real, b : real, t : real) : real =
-    a + t * (b - a)
+    if t <= 0.0 then a
+    else if t >= 1.0 then b
+    else (1.0 - t) * a + t * b
 
   fun rotateGlobeFrames cfg : Draw.scene vector =
     let
@@ -83,6 +85,12 @@ struct
         end)
     end
 
+  fun validExtentOpt (NONE : G.bbox option) : bool = true
+    | validExtentOpt (SOME b) =
+        Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+        andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+        andalso #maxX b > #minX b andalso #maxY b > #minY b
+
   fun morphProjFrames cfg : Draw.scene vector =
     let
       val n = #frames cfg
@@ -93,6 +101,7 @@ struct
         else if not (Real.isFinite (#lon0Deg fp) andalso Real.isFinite (#lat0Deg fp) andalso Real.isFinite (#rollDeg fp)
                      andalso Real.isFinite (#lon0Deg tp) andalso Real.isFinite (#lat0Deg tp) andalso Real.isFinite (#rollDeg tp))
                 orelse Real.abs (#lat0Deg fp) > 90.0 orelse Real.abs (#lat0Deg tp) > 90.0
+                orelse not (validExtentOpt (#extent fp) andalso validExtentOpt (#extent tp))
         then E.fail (E.InvalidGeometry, "GeoAnim.morphProjFrames: invalid projection parameters")
         else ()
     in
@@ -118,19 +127,26 @@ struct
         end)
     end
 
-  fun interpSeries (series0 : (real * real) list, tau : real) : real option =
+  fun prepareSeries (series0 : (real * real) list) : (real * real) list =
     let
       val finite = List.filter (fn (t, v) => Real.isFinite t andalso Real.isFinite v) series0
-      val sorted = ListSort.sort (fn ((t1, _), (t2, _)) => Real.compare (t1, t2)) finite
+    in
+      ListSort.sort (fn ((t1, _), (t2, _)) => Real.compare (t1, t2)) finite
+    end
+
+  fun interpSortedSeries (sorted : (real * real) list, tau : real) : real option =
+    let
       fun walk [] = NONE
         | walk [(_, v)] = SOME v
         | walk ((t0, v0) :: (rest as ((t1, v1) :: _))) =
             if tau <= t0 then SOME v0
             else if tau <= t1 then
-              let val dt = t1 - t0
+              let val dtHalf = 0.5 * t1 - 0.5 * t0
               in
-                if dt <= 1.0e~12 then SOME v1
-                else SOME (v0 + ((tau - t0) / dt) * (v1 - v0))
+                if dtHalf <= 0.5e~12 then SOME v1
+                else
+                  let val alpha = clamp (0.0, 1.0, (0.5 * tau - 0.5 * t0) / dtHalf)
+                  in SOME (lerp (v0, v1, alpha)) end
               end
             else walk rest
     in
@@ -143,9 +159,12 @@ struct
       val _ =
         if n < 1 then E.fail (E.InvalidGeometry, "GeoAnim.temporalChoroplethFrames: frames must be >= 1")
         else ()
-      val allTimes = List.concat (List.map (fn f =>
-        List.mapPartial (fn (t, v) => if Real.isFinite t andalso Real.isFinite v then SOME t else NONE)
-          (#series f)) (#features cfg))
+      val prepared = List.map (fn f => {
+        id = #id f,
+        geometry = #geometry f,
+        series = prepareSeries (#series f)
+      }) (#features cfg)
+      val allTimes = List.concat (List.map (fn f => List.map #1 (#series f)) prepared)
       val (tMin, tMax) =
         case allTimes of
           [] => (0.0, 1.0)
@@ -155,12 +174,12 @@ struct
       sampleFrames n (fn t =>
         let
           val u = evalEasing (#easing cfg) t
-          val tau = tMin + u * (tMax - tMin)
+          val tau = lerp (tMin, tMax, u)
           val feats = List.map (fn f => {
             id = #id f,
             geometry = #geometry f,
-            value = interpSeries (#series f, tau)
-          }) (#features cfg)
+            value = interpSortedSeries (#series f, tau)
+          }) prepared
           val m1 = GeoMap.addChoropleth {
             id = #layerId cfg,
             features = feats,
@@ -211,6 +230,10 @@ struct
     | bgEqual (SOME a, SOME b) = Color.approxEqual 1.0e~6 (a, b)
     | bgEqual _ = false
 
+  fun isFiniteBox (b : G2.box) : bool =
+    Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+    andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+
   fun mapDiff (cm0 : GeoMap.compiled_map, cm1 : GeoMap.compiled_map) : G2.box list =
     let
       val meta0 = GeoMap.mapViewMeta cm0
@@ -230,20 +253,25 @@ struct
         let
           val snaps0 = GeoMap.featureSnapshots cm0
           val snaps1 = GeoMap.featureSnapshots cm1
-          fun keyOf s = #layerId s ^ "\000" ^ #featureId s
+          fun keyOf s =
+            Int.toString (String.size (#layerId s)) ^ ":" ^ #layerId s ^ ":" ^ #featureId s
           val map0 = List.foldl (fn (s, m) => StringMap.insert (m, keyOf s, s)) StringMap.empty snaps0
           val map1 = List.foldl (fn (s, m) => StringMap.insert (m, keyOf s, s)) StringMap.empty snaps1
           val dirtyRev = ref ([] : G2.box list)
+          fun pushBox bx =
+            if isFiniteBox bx then dirtyRev := bx :: !dirtyRev else ()
           val () = List.app (fn s0 =>
             case StringMap.find (map1, keyOf s0) of
-              NONE => dirtyRev := #bbox s0 :: !dirtyRev
+              NONE => pushBox (#bbox s0)
             | SOME s1 =>
                 if #hash s0 <> #hash s1 orelse not (boxApproxEqual (#bbox s0, #bbox s1)) then
-                  dirtyRev := G2.unionBox (#bbox s0, #bbox s1) :: !dirtyRev
+                  (if isFiniteBox (#bbox s0) andalso isFiniteBox (#bbox s1) then
+                     pushBox (G2.unionBox (#bbox s0, #bbox s1))
+                   else (pushBox (#bbox s0); pushBox (#bbox s1)))
                 else ()) snaps0
           val () = List.app (fn s1 =>
             case StringMap.find (map0, keyOf s1) of
-              NONE => dirtyRev := #bbox s1 :: !dirtyRev
+              NONE => pushBox (#bbox s1)
             | SOME _ => ()) snaps1
           val padded = List.map (fn bx =>
             {
@@ -258,21 +286,35 @@ struct
         end
     end
 
+  val maxDirtyDimPx = 1000000
+
+  fun clampToIntFloor (lo : int, hi : int, x : real) : int =
+    if Real.isNan x then lo
+    else if x <= Real.fromInt lo then lo
+    else if x >= Real.fromInt hi then hi
+    else Real.floor x
+
+  fun clampToIntCeil (lo : int, hi : int, x : real) : int =
+    if Real.isNan x then hi
+    else if x <= Real.fromInt lo then lo
+    else if x >= Real.fromInt hi then hi
+    else Real.ceil x
+
   fun dirtyRectsPx {dpi : real, padPt : real} (cm0, cm1) : DrawRaster.rect_px list =
     let
       val boxes = mapDiff (cm0, cm1)
       val sc = GeoMap.scene cm1
       val ptToPx = if Real.isFinite dpi andalso dpi > 0.0 then dpi / 72.0 else 1.0
-      val fullW = Int.max (1, Real.ceil (#widthPt sc * ptToPx - 1.0e~9))
-      val fullH = Int.max (1, Real.ceil (#heightPt sc * ptToPx - 1.0e~9))
+      val fullW = clampToIntCeil (1, maxDirtyDimPx, #widthPt sc * ptToPx - 1.0e~9)
+      val fullH = clampToIntCeil (1, maxDirtyDimPx, #heightPt sc * ptToPx - 1.0e~9)
       val pad = Real.max (0.0, if Real.isFinite padPt then padPt else 0.0)
     in
       List.mapPartial (fn b =>
         let
-          val x0 = Int.max (0, Int.min (fullW - 1, Real.floor ((#minX b - pad) * ptToPx)))
-          val y0 = Int.max (0, Int.min (fullH - 1, Real.floor ((#minY b - pad) * ptToPx)))
-          val x1 = Int.max (x0 + 1, Int.min (fullW, Real.ceil ((#maxX b + pad) * ptToPx)))
-          val y1 = Int.max (y0 + 1, Int.min (fullH, Real.ceil ((#maxY b + pad) * ptToPx)))
+          val x0 = clampToIntFloor (0, fullW - 1, (#minX b - pad) * ptToPx)
+          val y0 = clampToIntFloor (0, fullH - 1, (#minY b - pad) * ptToPx)
+          val x1 = clampToIntCeil (x0 + 1, fullW, (#maxX b + pad) * ptToPx)
+          val y1 = clampToIntCeil (y0 + 1, fullH, (#maxY b + pad) * ptToPx)
         in
           if x1 > x0 andalso y1 > y0 then
             SOME {x = x0, y = y0, width = x1 - x0, height = y1 - y0}

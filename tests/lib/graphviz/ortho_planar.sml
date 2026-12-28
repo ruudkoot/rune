@@ -171,12 +171,61 @@ struct
       check ("gridStepPt = 0.0 rejects with InvalidArgument", badStep)
     end
 
+  fun testNonPlanarVisibilityAndIterLimit () =
+    let
+      val k5 = Graph.fromCsr (GraphGen.complete (GraphCsr.Undirected, 5))
+      val rVisK5 = GO.layoutWithResult (GO.withAlgorithm GO.VisibilityRep GO.defaultOptions) k5
+      val layVis = #layout rVisK5
+      fun allSegsConnected (eg : GG.edge_geom) : bool =
+        let
+          fun segEnd (Geom2d.SegLine (_, b)) = b
+            | segEnd (Geom2d.SegQuad (_, _, c)) = c
+            | segEnd (Geom2d.SegCubic (_, _, _, d)) = d
+            | segEnd (Geom2d.SegArc r) = #to r
+          fun segStart (Geom2d.SegLine (a, _)) = a
+            | segStart (Geom2d.SegQuad (a, _, _)) = a
+            | segStart (Geom2d.SegCubic (a, _, _, _)) = a
+            | segStart (Geom2d.SegArc r) = #from r
+          fun chain [] = true
+            | chain [_] = true
+            | chain (s1 :: (rest as (s2 :: _))) =
+                Geom2d.dist (segEnd s1, segStart s2) <= 1.0e~5 andalso chain rest
+        in
+          not (List.null (#segments eg)) andalso chain (#segments eg)
+        end
+
+      val lim0 : GraphVizLimits.limits = {
+        maxNodes = 1000, maxEdges = 1000, maxCrossings = 100,
+        maxDummyNodes = 1000, maxQuadtreeDepth = 32, maxIterations = 0, minSoftening = 1.0e~4
+      }
+      val rLim0 = GO.layoutWithResult {
+        algorithm = GO.OrthoTamassia, compactor = GO.CompactFlow,
+        gridStepPt = 20.0, nodesepPt = 24.0, ranksepPt = 32.0,
+        defaultNodeSize = {width = 28.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 28.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Box,
+        initialPos = NONE, limits = lim0
+      } (Graph.fromCsr (GraphGen.complete (GraphCsr.Undirected, 4)))
+    in
+      check ("VisibilityRep on non-planar K5 emits connected strictly orthogonal edge chains",
+        #crossingCount rVisK5 >= 1
+        andalso GO.isStrictlyOrthogonal layVis
+        andalso Real.isFinite (#widthPt layVis)
+        andalso Real.isFinite (#heightPt layVis)
+        andalso Vector.all allSegsConnected (#edges layVis));
+      check ("maxIterations = 0 completes cleanly with strictly orthogonal finite layout",
+        GO.isStrictlyOrthogonal (#layout rLim0)
+        andalso Real.isFinite (#widthPt (#layout rLim0)))
+    end
+
   val tests =
     Test.describe "graphviz/ortho-planar"
       [Test.it "empty-isolated-and-basic-planar" testEmptyIsolatedAndBasicPlanar,
        Test.it "non-planar-planarization" testNonPlanarPlanarization,
        Test.it "vpsc-compaction-sparse-ids-and-loops" testVpscCompactionSparseIdsAndLoops,
-       Test.it "limits-and-invalid-args" testLimitsAndInvalidArgs]
+       Test.it "limits-and-invalid-args" testLimitsAndInvalidArgs,
+       Test.it "non-planar-visibility-and-iter-limit" testNonPlanarVisibilityAndIterLimit]
 end
 
 structure GraphOrthoPlanarTestsMain =

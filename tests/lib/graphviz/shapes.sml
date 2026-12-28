@@ -156,11 +156,69 @@ struct
         Image.width img = 100 andalso Image.height img = 80)
     end
 
+  fun testHardeningAndEdgeCases () =
+    let
+      val nan = Real.posInf - Real.posInf
+      val box = {minX = 0.0, minY = 0.0, maxX = 40.0, maxY = 40.0}
+      val badBox = {minX = nan, minY = 0.0, maxX = 40.0, maxY = 40.0}
+
+      (* Polygon sides DoS cap + non-finite skew/distortion/orientation sanitization *)
+      val hugePoly = S.Polygon {
+        sides = 100000000,
+        peripheries = 1,
+        orientationDeg = nan,
+        skew = Real.posInf,
+        distortion = nan
+      }
+      val hugeContours = S.outerContours (hugePoly, box)
+      val hugeSegCount =
+        List.foldl (fn (c, a) => a + List.length c) 0 hugeContours
+
+      (* Non-finite box/point/dir and huge-coordinate norm safety *)
+      val hitBadBox = S.clipRay {shape = S.Box, box = badBox, origin = G.pt (20.0, 20.0), dir = G.vec (1.0, 0.0)}
+      val hitBadDir = S.clipRay {shape = S.Ellipse, box = box, origin = G.pt (20.0, 20.0), dir = G.vec (nan, 1.0)}
+      val hitHugeDir = S.clipRay {shape = S.Box, box = box, origin = G.pt (20.0, 20.0), dir = G.vec (1.0e250, 0.0)}
+      val (ce0, ce1) = S.clipEdge {srcShape = S.Box, srcBox = badBox, dstShape = S.Box, dstBox = box}
+      val cs0 = S.clipSegmentToShape {
+        shape = S.Circle, box = box, insidePt = G.pt (nan, 0.0), outsidePt = G.pt (100.0, 20.0)
+      }
+
+      (* Skewed polygon containment outside rawBox horizontal span *)
+      val skewedPoly = S.Polygon {
+        sides = 4, peripheries = 1, orientationDeg = 45.0, skew = 0.8, distortion = 0.0
+      }
+      val skewedHit = S.containsPoint (skewedPoly, box, G.pt (41.0, 8.0))
+      val badBoxContains = S.containsPoint (S.Box, badBox, G.pt (20.0, 20.0))
+
+      (* stripOuterBraces on "{a}|{b}" must preserve both port groups without unbalancing braces *)
+      val book = FontBook.default ()
+      val braceRec = S.layoutTableShape {
+        shape = S.Record, book = book, typeface = FontBook.latinModernPair,
+        fontSizePt = 10.0, label = "{<pA>A}|{<pB>B}",
+        fill = SOME Color.white, stroke = Color.black, strokeWidthPt = 1.0, textColor = Color.black
+      }
+    in
+      check ("huge Polygon sides is capped and non-finite polygon params stay finite",
+        hugeSegCount > 0 andalso hugeSegCount <= 4096);
+      check ("non-finite clipRay/clipEdge/clipSegmentToShape inputs stay safe and finite",
+        (case hitBadBox of NONE => true | SOME _ => false)
+        andalso (case hitBadDir of NONE => true | SOME _ => false)
+        andalso (case hitHugeDir of SOME p => approx (1.0e~6, #x p, 40.0) andalso approx (1.0e~6, #y p, 20.0) | NONE => false)
+        andalso G.isFinitePoint ce0 andalso G.isFinitePoint ce1
+        andalso G.isFinitePoint cs0);
+      check ("containsPoint handles skewed polygons extending past rawBox and rejects non-finite boxes",
+        skewedHit andalso not badBoxContains);
+      check ("record label '{<pA>A}|{<pB>B}' preserves both brace groups and ports",
+        Option.isSome (List.find (fn (k, _) => k = "pA") (#ports braceRec))
+        andalso Option.isSome (List.find (fn (k, _) => k = "pB") (#ports braceRec)))
+    end
+
   val tests =
     Test.describe "graphviz/shapes"
       [Test.it "catalog-and-contours" testCatalogAndContours,
        Test.it "ray-clipping-and-containment" testRayClippingAndContainment,
-       Test.it "tables-and-custom-shapes" testTablesAndCustomShapes]
+       Test.it "tables-and-custom-shapes" testTablesAndCustomShapes,
+       Test.it "hardening-and-edge-cases" testHardeningAndEdgeCases]
 end
 
 structure GraphShapeTestsMain =

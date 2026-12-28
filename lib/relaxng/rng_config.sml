@@ -64,9 +64,29 @@ struct
      checkIdIdref = #checkIdIdref c, applyDefaultValues = #applyDefaultValues c,
      limits = #limits c, baseUri = #baseUri c}
 
-  fun stripFileScheme (u : string) : string =
-    if String.isPrefix "file://" u then String.extract (u, 7, NONE)
-    else u
+  fun stripFileScheme (u : string) : string option =
+    if CharVector.exists (fn c => c = #"\000") u then NONE
+    else if String.isPrefix "file://" u then
+      let val rest = String.extract (u, 7, NONE)
+      in SOME (Option.getOpt (Uri.percentDecode rest, rest)) end
+    else
+      (* Reject any non-file URI scheme such as http:, https:, ftp: *)
+      let
+        val n = size u
+        fun hasOtherScheme i =
+          if i >= n then false
+          else
+            let val c = String.sub (u, i)
+            in
+              if c = #":" then i > 0
+              else if c = #"/" orelse c = #"\\" then false
+              else if Ascii.isAlphaNum c orelse c = #"+" orelse c = #"-" orelse c = #"." then hasOtherScheme (i + 1)
+              else false
+            end
+      in
+        if hasOtherScheme 0 then NONE
+        else SOME (Option.getOpt (Uri.percentDecode u, u))
+      end
 
   fun normalizePath (p : string) : string =
     let
@@ -95,8 +115,17 @@ struct
       c = r orelse String.isPrefix rSlash c
     end
 
-  fun readFileBytes (path : string) : Word8Vector.vector option =
-    SOME (FileIo.readBytes path)
+  fun readFileBytesBounded (maxBytesOpt : int option, path : string) : Word8Vector.vector option =
+    let
+      val szOk =
+        case maxBytesOpt of
+          NONE => true
+        | SOME lim =>
+            Position.<= (OS.FileSys.fileSize path, Position.fromInt lim)
+    in
+      if not szOk then NONE
+      else SOME (FileIo.readBytes path)
+    end
     handle IO.Io _ => NONE
          | OS.SysErr _ => NONE
 
@@ -104,29 +133,42 @@ struct
     let
       val absDir =
         (OS.FileSys.fullPath dir) handle OS.SysErr _ => normalizePath dir
+      val maxBytesOpt = #maxInputBytes (XmlConfig.limitsOf (#xmlConfig c))
       fun resolve (href : string) : resolved_schema option =
-        let
-          val stripped = stripFileScheme href
-          val target =
-            if size stripped > 0 andalso String.sub (stripped, 0) = #"/" then
-              normalizePath stripped
-            else
-              normalizePath (absDir ^ "/" ^ stripped)
-        in
-          if not (isUnderDir (absDir, target)) then NONE
-          else
-            case readFileBytes target of
-              NONE => NONE
-            | SOME bv =>
+        case stripFileScheme href of
+          NONE => NONE
+        | SOME stripped =>
+            let
+              val target =
+                if size stripped > 0 andalso String.sub (stripped, 0) = #"/" then
+                  normalizePath stripped
+                else
+                  normalizePath (absDir ^ "/" ^ stripped)
+            in
+              if not (isUnderDir (absDir, target)) then NONE
+              else
                 let
-                  val syn =
-                    if String.isSuffix ".rnc" target then SyntaxCompact
-                    else if String.isSuffix ".rng" target orelse String.isSuffix ".xml" target then SyntaxXml
-                    else SyntaxAuto
+                  val realTargetOpt =
+                    (SOME (OS.FileSys.fullPath target)) handle OS.SysErr _ => NONE
                 in
-                  SOME (ResolvedBytes {bytes = bv, syntax = syn, baseUri = SOME ("file://" ^ target)})
+                  case realTargetOpt of
+                    NONE => NONE
+                  | SOME realTarget =>
+                      if not (isUnderDir (absDir, realTarget)) then NONE
+                      else
+                        case readFileBytesBounded (maxBytesOpt, realTarget) of
+                          NONE => NONE
+                        | SOME bv =>
+                            let
+                              val syn =
+                                if String.isSuffix ".rnc" realTarget then SyntaxCompact
+                                else if String.isSuffix ".rng" realTarget orelse String.isSuffix ".xml" realTarget then SyntaxXml
+                                else SyntaxAuto
+                            in
+                              SOME (ResolvedBytes {bytes = bv, syntax = syn, baseUri = SOME ("file://" ^ realTarget)})
+                            end
                 end
-        end
+            end
     in
       withSchemaResolver resolve c
     end

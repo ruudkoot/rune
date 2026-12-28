@@ -86,10 +86,14 @@ struct
           if CharVector.exists (fn c => c = #".") s then s else s ^ ".0"
         end
     | LitDbl r =>
-        let
-          val raw = Real.fmt (StringCvt.SCI NONE) r
-          val s = String.translate (fn #"~" => "-" | c => str c) raw
-        in s end
+        if Real.isNan r then "xs:double(\"NaN\")"
+        else if not (Real.isFinite r) then
+          if r < 0.0 then "xs:double(\"-INF\")" else "xs:double(\"INF\")"
+        else
+          let
+            val raw = Real.fmt (StringCvt.SCI NONE) r
+            val s = String.translate (fn #"~" => "-" | c => str c) raw
+          in s end
     | LitStr s => quoteStr s
 
   fun fmtAnnotation (ann : annotation) : string =

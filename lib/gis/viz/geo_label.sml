@@ -91,7 +91,7 @@ struct
                            holes : G2.point vector vector} : G2.point option =
     if not (Real.isFinite tolerancePt) orelse tolerancePt <= 0.0 then
       E.fail (E.InvalidGeometry, "GeoLabel.screenPolygonAnchor: tolerancePt must be finite and positive")
-    else if Vector.length exterior < 3 then NONE
+    else if Vector.length exterior < 3 orelse not (Vector.all G2.isFinitePoint exterior) then NONE
     else
       let
         fun closeVec (pts : G2.point vector) : G.coord vector =
@@ -111,12 +111,21 @@ struct
                   if i < n then Vector.sub (cs, i) else Vector.sub (cs, 0))
               end
           end
+        val validHoles =
+          Vector.fromList (Vector.foldr (fn (h, acc) =>
+            if Vector.length h >= 3 andalso Vector.all G2.isFinitePoint h then
+              closeVec h :: acc
+            else acc) [] holes)
         val polyG = G.polygon {
           exterior = closeVec exterior,
-          holes = Vector.map closeVec holes
+          holes = validHoles
         }
       in
-        Option.map G.toGeom2dPoint (polygonAnchor {tolerance = tolerancePt, geometry = polyG})
+        case polygonAnchor {tolerance = tolerancePt, geometry = polyG} of
+          NONE => NONE
+        | SOME c =>
+            let val p = G.toGeom2dPoint c
+            in if G2.isFinitePoint p then SOME p else NONE end
       end
 
   (* ---- Layout helpers ---- *)
@@ -199,12 +208,20 @@ struct
         | ord => ord
       end) items
 
+  fun indexReqs (reqs : point_label_req list) : (int * point_label_req) list =
+    let
+      fun loop (_, [], acc) = List.rev acc
+        | loop (i, x :: xs, acc) = loop (i + 1, xs, (i, x) :: acc)
+    in
+      loop (0, reqs, [])
+    end
+
   fun placeLabels (opts : layout_options) (reqs : point_label_req list)
       : {placed : placed_label list, dropped : point_label_req list, node : Draw.node} =
     if List.null reqs then {placed = [], dropped = [], node = Draw.Empty}
     else
       let
-        val indexed = List.tabulate (List.length reqs, fn i => (i, List.nth (reqs, i)))
+        val indexed = indexReqs reqs
         val (validIndexed, invalidIndexed) =
           List.partition (fn (_, r) =>
             G2.isFinitePoint (#anchor r) andalso String.size (#text r) > 0) indexed
@@ -242,11 +259,30 @@ struct
                 } : VizLabel.item
               end)
 
+            val safeBounds =
+              case #bounds opts of
+                NONE => NONE
+              | SOME b =>
+                  if Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+                     andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+                  then
+                    let
+                      val x0 = Real.min (#minX b, #maxX b)
+                      val y0 = Real.min (#minY b, #maxY b)
+                      val x1 = Real.max (#minX b, #maxX b)
+                      val y1 = Real.max (#minY b, #maxY b)
+                    in
+                      if x1 > x0 andalso y1 > y0 then
+                        SOME {minX = x0, minY = y0, maxX = x1, maxY = y1}
+                      else NONE
+                    end
+                  else NONE
+
             val vizOpts : VizLabel.options = {
               obstacles = Vector.fromList [],
-              bounds = #bounds opts,
+              bounds = safeBounds,
               paddingPt = 0.0,
-              annealIterations = #annealIterations opts,
+              annealIterations = Int.max (0, Int.min (100000, #annealIterations opts)),
               seed = #seed opts,
               allowDrop = true
             }
@@ -306,6 +342,17 @@ struct
 
   (* ---- Curved river, road, and contour labels via DrawTextPath ---- *)
 
+  fun isFiniteSeg (G2.SegLine (p0, p1)) = G2.isFinitePoint p0 andalso G2.isFinitePoint p1
+    | isFiniteSeg (G2.SegQuad (p0, p1, p2)) =
+        G2.isFinitePoint p0 andalso G2.isFinitePoint p1 andalso G2.isFinitePoint p2
+    | isFiniteSeg (G2.SegCubic (p0, p1, p2, p3)) =
+        G2.isFinitePoint p0 andalso G2.isFinitePoint p1
+        andalso G2.isFinitePoint p2 andalso G2.isFinitePoint p3
+    | isFiniteSeg (G2.SegArc a) =
+        G2.isFinitePoint (#from a) andalso G2.isFinitePoint (#to a)
+        andalso Real.isFinite (#rx a) andalso Real.isFinite (#ry a)
+        andalso Real.isFinite (#xAxisRotationDeg a)
+
   fun placeAlongPath {book : FontBook.t,
                       theme : VizTheme.t,
                       path : G2.segment list,
@@ -314,23 +361,28 @@ struct
                       align : FontLayout.align,
                       normalOffsetPt : real,
                       upright : bool} : Draw.node =
-    if List.null path orelse String.size text = 0 then Draw.Empty
-    else
-      let
-        val para = layoutPara (book, theme, style, align, text)
-        val rawNd = DrawTextPath.placeParagraphAlongPath {
-          path = path,
-          paragraph = para,
-          paint = Draw.Solid (#color style),
-          align = align,
-          normalOffsetPt = normalOffsetPt,
-          upright = upright
-        }
-      in
-        case #haloColor style of
-          NONE => rawNd
-        | SOME hc => haloNode {haloColor = hc, haloWidthPt = #haloWidthPt style, node = rawNd}
-      end
+    let
+      val validPath = List.filter isFiniteSeg path
+    in
+      if List.null validPath orelse String.size text = 0 then Draw.Empty
+      else
+        let
+          val para = layoutPara (book, theme, style, align, text)
+          val off = if Real.isFinite normalOffsetPt then normalOffsetPt else 0.0
+          val rawNd = DrawTextPath.placeParagraphAlongPath {
+            path = validPath,
+            paragraph = para,
+            paint = Draw.Solid (#color style),
+            align = align,
+            normalOffsetPt = off,
+            upright = upright
+          }
+        in
+          case #haloColor style of
+            NONE => rawNd
+          | SOME hc => haloNode {haloColor = hc, haloWidthPt = #haloWidthPt style, node = rawNd}
+        end
+    end
 
   fun placeAlongPoints {book : FontBook.t,
                         theme : VizTheme.t,
@@ -340,23 +392,28 @@ struct
                         align : FontLayout.align,
                         normalOffsetPt : real,
                         upright : bool} : Draw.node =
-    if Vector.length points < 2 orelse String.size text = 0 then Draw.Empty
-    else
-      let
-        val path =
-          case DP.polyline points of
-            [] => []
-          | segs :: _ => segs
-      in
-        placeAlongPath {
-          book = book,
-          theme = theme,
-          path = path,
-          text = text,
-          style = style,
-          align = align,
-          normalOffsetPt = normalOffsetPt,
-          upright = upright
-        }
-      end
+    let
+      val finitePts = Vector.fromList (Vector.foldr (fn (p, acc) =>
+        if G2.isFinitePoint p then p :: acc else acc) [] points)
+    in
+      if Vector.length finitePts < 2 orelse String.size text = 0 then Draw.Empty
+      else
+        let
+          val path =
+            case DP.polyline finitePts of
+              [] => []
+            | segs :: _ => segs
+        in
+          placeAlongPath {
+            book = book,
+            theme = theme,
+            path = path,
+            text = text,
+            style = style,
+            align = align,
+            normalOffsetPt = normalOffsetPt,
+            upright = upright
+          }
+        end
+    end
 end

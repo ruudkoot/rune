@@ -77,6 +77,10 @@ struct
       IntMat.sub (h, 0, 0) = oneI
     end
 
+  fun samePrime (k : Nf.t, p1 : Nf.prime_ideal, p2 : Nf.prime_ideal) : bool =
+    #p p1 = #p p2 andalso #e p1 = #e p2 andalso #f p1 = #f p2 andalso
+    Ideal.fromPrime (k, p1) = Ideal.fromPrime (k, p2)
+
   fun invUnimodular (u : IntMat.t) : IntMat.t =
     let val n = IntMat.rows u in
       if n = 0 then IntMat.zero (0, 0)
@@ -261,7 +265,8 @@ struct
       }
     end
 
-  fun checkSubgroup (oper : string, g : AbelianGroup.t, sub : AbelianGroup.subgroup) : IntMat.t =
+  fun normalizeSubgroup (oper : string, g : AbelianGroup.t, sub : AbelianGroup.subgroup)
+        : AbelianGroup.subgroup * IntMat.t =
     let
       val cyc = AbelianGroup.cyc g
       val r = List.length cyc
@@ -278,10 +283,19 @@ struct
                 "subgroup column dimension does not match ray class group rank")
             else ()) cols
         in
-          if r = 0 then IntMat.zero (0, 0)
-          else IntMat.fromCols cols
+          if r = 0 then ({index = oneI, hnfCols = Vector.fromList []}, IntMat.zero (0, 0))
+          else
+            let
+              val colList = Vector.foldr (op ::) [] cols
+              val normSub = hnfModDiag (colList, cyc)
+            in
+              (normSub, IntMat.fromCols (#hnfCols normSub))
+            end
         end
     end
+
+  fun checkSubgroup (oper : string, g : AbelianGroup.t, sub : AbelianGroup.subgroup) : IntMat.t =
+    #2 (normalizeSubgroup (oper, g, sub))
 
   fun checkChar (oper : string, g : AbelianGroup.t, chi : ray_char) : unit =
     let
@@ -611,10 +625,10 @@ struct
     | SOME sub =>
         let
           val r = init (baseBnf, modl, false)
-          val _ = checkSubgroup ("Bnr.classNo", #group r, sub)
+          val (normSub, _) = normalizeSubgroup ("Bnr.classNo", #group r, sub)
           val _ = (fIdl, archMask)
         in
-          #index sub
+          #index normSub
         end
 
   fun classNoList (baseBnf : Bnf.t, idealsWithBid : (Ideal.t * Ideal.bid) list vector)
@@ -668,8 +682,12 @@ struct
   fun isPrincipal (r : t, idl : Ideal.t) : {coords : IntInf.int list, generator : Nf.elt option} =
     let
       val k = #k r
+      val (hIdl, _) = Ideal.toMatrix idl
       val () =
-        if isZeroIdl idl then
+        if IntMat.rows hIdl <> Nf.degree k orelse IntMat.cols hIdl <> Nf.degree k then
+          MathError.raiseError (MathError.DimensionMismatch, "Bnr.isPrincipal",
+            "ideal degree does not match base field")
+        else if isZeroIdl idl then
           MathError.raiseError (MathError.Domain, "Bnr.isPrincipal", "ideal cannot be zero")
         else ()
       val () = List.app (fn (pr, _) =>
@@ -758,7 +776,7 @@ struct
       val archPos = if hasArch then SOME (Vector.tabulate (r1, fn i =>
         if Vector.sub (archMask, i) then 1 else 0)) else NONE
       val otherCongs = List.mapPartial (fn (pr2, e2) =>
-        if pr2 = pr then NONE else SOME (pr2, e2, Nf.one k)) (#fFacs r)
+        if samePrime (k, pr2, pr) then NONE else SOME (pr2, e2, Nf.one k)) (#fFacs r)
       fun liftGen (g : Nf.elt) : Nf.elt =
         if List.null otherCongs andalso not hasArch then g
         else Ideal.chinese (k, (pr, eFull, g) :: otherCongs, archPos)
@@ -894,20 +912,26 @@ struct
       val sub =
         case subOpt of
           NONE => trivialSubgroup grp
-        | SOME s =>
-            let val _ = checkSubgroup ("Bnr.disc", grp, s) in s end
-      val (f0, arch0) = conductor (r, subOpt)
+        | SOME s => #1 (normalizeSubgroup ("Bnr.disc", grp, s))
+      val (f0, arch0) = conductor (r, SOME sub)
       val degRel = #index sub
       val degK = Nf.degree k
       val degree = IntInf.* (IntInf.fromInt degK, degRel)
       val unramReal = Vector.foldl (fn (b, acc) => if b then acc else acc + 1) 0 arch0
-      val r1Out = IntInf.toInt degRel * unramReal
-      val r2Out = (IntInf.toInt degree - r1Out) div 2
+      val r1Inf = IntInf.* (degRel, IntInf.fromInt unramReal)
+      val maxIntInf = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+      val () =
+        if IntInf.> (r1Inf, maxIntInf) orelse IntInf.> (degRel, IntInf.fromInt 1000000) then
+          MathError.raiseError (MathError.Budget, "Bnr.disc",
+            "class field degree exceeds discriminant computation budget")
+        else ()
+      val r1Out = IntInf.toInt r1Inf
+      val r2Inf = IntInf.quot (IntInf.- (degree, r1Inf), twoI)
       val f0Facs = if isIntegralOneIdl f0 then [] else Ideal.factor (k, f0)
       val dRelNorm = List.foldl (fn ((pr, e0), accN) =>
         let
           val eFull =
-            case List.find (fn (pr2, _) => pr2 = pr) (#fFacs r) of
+            case List.find (fn (pr2, _) => samePrime (k, pr2, pr)) (#fFacs r) of
               SOME (_, ef) => ef
             | NONE => e0
           fun loopStep (eStep : int, curSub : AbelianGroup.subgroup, vSum : IntInf.int) : IntInf.int =
@@ -923,13 +947,18 @@ struct
                 loopStep (eStep - 1, nextSub, IntInf.+ (vSum, term))
               end
           val vPr = loopStep (e0 - 1, sub, zeroI)
+          val () =
+            if IntInf.> (vPr, IntInf.fromInt 1000000) then
+              MathError.raiseError (MathError.Budget, "Bnr.disc",
+                "relative discriminant exponent exceeds budget")
+            else ()
           val nPr = powInf (#p pr, #f pr)
         in
           IntInf.* (accN, powInf (nPr, IntInf.toInt vPr))
         end) oneI f0Facs
       val dKAbs = IntInf.abs (Nf.fieldDisc k)
       val absD = IntInf.* (powInf (dKAbs, IntInf.toInt degRel), dRelNorm)
-      val signedD = if r2Out mod 2 = 1 then IntInf.~ absD else absD
+      val signedD = if IntInf.mod (r2Inf, twoI) = oneI then IntInf.~ absD else absD
     in
       {degree = degree, r1 = r1Out, absDisc = signedD}
     end
@@ -955,7 +984,11 @@ struct
         else ()
       val masks =
         case archMaskOpt of
-          NONE => allBoolMasks r1
+          NONE =>
+            if r1 > 16 then
+              MathError.raiseError (MathError.Budget, "Bnr.discList",
+                "r1 > 16 requires explicit archMask to avoid exponential blowup")
+            else allBoolMasks r1
         | SOME m =>
             if Vector.length m <> r1 then
               MathError.raiseError (MathError.DimensionMismatch, "Bnr.discList",
@@ -1030,8 +1063,30 @@ struct
       val g = #group r
       val cyc = AbelianGroup.cyc g
       val kRank = List.length cyc
-      val hMat = checkSubgroup ("Bnr.charList", g, subgroup)
+      val (normSub, hMat) = normalizeSubgroup ("Bnr.charList", g, subgroup)
       val k = #k r
+      val () =
+        if IntInf.> (#index normSub, IntInf.fromInt 200000) then
+          MathError.raiseError (MathError.Budget, "Bnr.charList",
+            "character group order exceeds enumeration budget")
+        else ()
+      fun checkValElt (elt : Nf.elt) : unit =
+        let
+          val cs = Nf.toCoords elt
+        in
+          if Vector.length cs <> Nf.degree k then
+            MathError.raiseError (MathError.DimensionMismatch, "Bnr.charList",
+              "element degree does not match base field")
+          else if Vector.all Rational.isZero cs then
+            MathError.raiseError (MathError.Domain, "Bnr.charList",
+              "element cannot be zero")
+          else
+            List.app (fn (pr, _) =>
+              if Nf.eltVal (k, elt, pr) <> SOME 0 then
+                MathError.raiseError (MathError.Domain, "Bnr.charList",
+                  "element is not coprime to modulus")
+              else ()) (#fFacs r)
+        end
     in
       if kRank = 0 then
         let
@@ -1039,16 +1094,7 @@ struct
             case valsOpt of
               NONE => true
             | SOME pairs =>
-                List.all (fn (elt, q) =>
-                  let
-                    val () = List.app (fn (pr, _) =>
-                      if Nf.eltVal (k, elt, pr) <> SOME 0 then
-                        MathError.raiseError (MathError.Domain, "Bnr.charList",
-                          "element is not coprime to modulus")
-                      else ()) (#fFacs r)
-                  in
-                    Rational.isInt q
-                  end) pairs
+                List.all (fn (elt, q) => (checkValElt elt; Rational.isInt q)) pairs
         in
           if okVals then [[]] else []
         end
@@ -1059,7 +1105,6 @@ struct
           val dInv = Vector.tabulate (kRank, fn i => IntInf.quot (d0, Vector.sub (cycVec, i)))
           val aMat = IntMat.tabulate (kRank, kRank, fn (i, j) =>
             IntInf.* (IntMat.sub (hMat, j, i), Vector.sub (dInv, j)))
-          val zeroRhs = Vector.tabulate (kRank, fn _ => zeroI)
           val extraEqsOpt =
             case valsOpt of
               NONE => SOME []
@@ -1068,11 +1113,7 @@ struct
                   fun collect ([], acc) = SOME (List.rev acc)
                     | collect ((elt, q) :: rest, acc) =
                         let
-                          val () = List.app (fn (pr, _) =>
-                            if Nf.eltVal (k, elt, pr) <> SOME 0 then
-                              MathError.raiseError (MathError.Domain, "Bnr.charList",
-                                "element is not coprime to modulus")
-                            else ()) (#fFacs r)
+                          val () = checkValElt elt
                           val coords = coordsOfPrincipalElt (r, elt)
                           val qFrac = Rational.- (q, Rational.fromIntInf (Rational.floor q))
                           val d0q = Rational.* (Rational.fromIntInf d0, qFrac)
@@ -1165,27 +1206,50 @@ struct
       if r1 = 0 then Vector.fromList []
       else
         let
-          val prec = 128
-          val rootsVec = Nf.roots k
           val thImg = Nf.algToBasis (k, auto)
-          val thEmbs = Nf.eltEmbed prec (k, thImg)
-        in
-          Vector.tabulate (r1, fn i =>
+          fun tryPrec (prec : int) : int vector =
             let
-              val z = ComplexBall.re (Vector.sub (thEmbs, i))
-              fun findBest (j, bestJ, bestDist) =
-                if j >= r1 then bestJ
-                else
-                  let
-                    val rj = ComplexBall.re (Vector.sub (rootsVec, j))
-                    val d = RealBall.abs (RealBall.sub prec (z, rj))
-                  in
-                    if RealBall.provablyLt (d, bestDist) then findBest (j + 1, j, d)
-                    else findBest (j + 1, bestJ, bestDist)
-                  end
+              val kP = if prec <= 128 then k else Nf.newPrec (k, prec)
+              val rootsVec = Nf.roots kP
+              val thEmbs = Nf.eltEmbed prec (kP, thImg)
+              val matches = Vector.tabulate (r1, fn i =>
+                let
+                  val z = ComplexBall.re (Vector.sub (thEmbs, i))
+                  fun collectHits (j, acc) =
+                    if j >= r1 then acc
+                    else
+                      let val rj = ComplexBall.re (Vector.sub (rootsVec, j)) in
+                        if RealBall.overlaps (z, rj) then collectHits (j + 1, j :: acc)
+                        else collectHits (j + 1, acc)
+                      end
+                in
+                  collectHits (0, [])
+                end)
+              val uniqueOk = Vector.all (fn hits => List.length hits = 1) matches
             in
-              findBest (1, 0, RealBall.abs (RealBall.sub prec (z, ComplexBall.re (Vector.sub (rootsVec, 0)))))
-            end)
+              if uniqueOk then
+                let
+                  val perm = Vector.map List.hd matches
+                  val seen = Array.array (r1, false)
+                  val () = Vector.app (fn p => Array.update (seen, p, true)) perm
+                  val bijOk =
+                    let
+                      fun chk i = if i >= r1 then true else Array.sub (seen, i) andalso chk (i + 1)
+                    in
+                      chk 0
+                    end
+                in
+                  if bijOk then perm
+                  else if prec < 1024 then tryPrec (prec * 2)
+                  else MathError.raiseError (MathError.Precision, "Bnr.autoRealPermutation",
+                         "failed to certify real embedding permutation")
+                end
+              else if prec < 1024 then tryPrec (prec * 2)
+              else MathError.raiseError (MathError.Precision, "Bnr.autoRealPermutation",
+                     "failed to certify real embedding permutation")
+            end
+        in
+          tryPrec 128
         end
     end
 
@@ -1200,6 +1264,11 @@ struct
   fun galoisMatrix (r : t, auto : RatPoly.t) : IntMat.t =
     let
       val k = #k r
+      val () =
+        if not (List.exists (fn a => a = auto) (Nf.galoisConj k)) then
+          MathError.raiseError (MathError.Domain, "Bnr.galoisMatrix",
+            "polynomial is not a field automorphism of base field")
+        else ()
       val (fIdl, archMask) = #modl r
       val () =
         if applyAutoToIdeal (k, auto, fIdl) <> fIdl then
@@ -1280,14 +1349,23 @@ struct
   fun projectSubgroup (rFrom : t, subFrom : AbelianGroup.subgroup, rTo : t) : AbelianGroup.subgroup =
     (* Image of subFrom in rTo when rTo | rFrom, or preimage when rFrom | rTo *)
     let
-      val (fFrom, _) = #modl rFrom
-      val (fTo, _) = #modl rTo
+      val (fFrom, archFrom) = #modl rFrom
+      val (fTo, archTo) = #modl rTo
       val (_, denDiv) = Ideal.toMatrix (Ideal.divI (#k rFrom, fFrom, fTo))
+      val archDiv =
+        Vector.length archFrom = Vector.length archTo andalso
+        let
+          fun chk i =
+            if i >= Vector.length archTo then true
+            else (not (Vector.sub (archTo, i)) orelse Vector.sub (archFrom, i)) andalso chk (i + 1)
+        in
+          chk 0
+        end
       val cycTo = AbelianGroup.cyc (#group rTo)
       val rToRank = List.length cycTo
     in
       if rToRank = 0 then {index = oneI, hnfCols = Vector.fromList []}
-      else if denDiv = oneI then
+      else if denDiv = oneI andalso archDiv then
         let
           val m = map (rFrom, rTo)
           val hFromCols = #hnfCols subFrom
@@ -1424,20 +1502,13 @@ struct
       val nF0 = Rational.num (Ideal.norm (k, f0))
       val condL = IntInf.* (dKAbs, nF0)
       val grpPrim = #group rPrim
-      val cycPrim = AbelianGroup.cyc grpPrim
-      val ordLcm = List.foldl lcmInf oneI cycPrim
-      val ordInt = IntInf.toInt ordLcm
-      val chiNorm : IntInf.int =
-        let
-          val _ = ordInt
-        in
-          ordLcm
-        end
-      val _ = chiNorm
+      val chiOrd = AbelianGroup.charOrder (grpPrim, chiPrim)
+      val useRootTable = IntInf.<= (chiOrd, IntInf.fromInt 2048)
+      val chiOrdInt = if useRootTable then IntInf.toInt chiOrd else 0
       val f0Primes = #fFacs rPrim
       fun isDivF0 (pr : Nf.prime_ideal) : bool =
-        List.exists (fn (pr2, _) => pr2 = pr) f0Primes
-      val primeExpCache : (int * int) list option array ref = ref (Array.array (1, NONE))
+        List.exists (fn (pr2, _) => samePrime (k, pr2, pr)) f0Primes
+      val primeExpCache : (int * Rational.t) list option array ref = ref (Array.array (1, NONE))
       val lastWpRef = ref 0
       val lastMaxRef = ref 0
       val lastVecRef : ComplexBall.t vector ref = ref (Vector.fromList [])
@@ -1463,22 +1534,37 @@ struct
               else ()
             val cacheArr = !primeExpCache
             val twoPi = RealConst.tau wp
-            val rootsU = Vector.tabulate (ordInt, fn j =>
-              if j = 0 then ComplexBall.one
+            val rootsU =
+              if useRootTable then
+                Vector.tabulate (chiOrdInt, fn j =>
+                  if j = 0 then ComplexBall.one
+                  else
+                    let
+                      val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp
+                        (Rational.make (IntInf.fromInt j, chiOrd)))
+                    in
+                      ComplexElem.exp wp (ComplexBall.rect (RealBall.zero, ang))
+                    end)
+              else Vector.fromList []
+            fun evalCharVal (q : Rational.t) : ComplexBall.t =
+              if Rational.isZero q then ComplexBall.one
+              else if useRootTable then
+                let
+                  val idx = IntInf.toInt (IntInf.mod (Rational.num (Rational.* (q, Rational.fromIntInf chiOrd)), chiOrd))
+                in
+                  Vector.sub (rootsU, idx)
+                end
               else
                 let
-                  val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp
-                    (Rational.make (IntInf.fromInt j, ordLcm)))
+                  val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp q)
                 in
                   ComplexElem.exp wp (ComplexBall.rect (RealBall.zero, ang))
-                end)
-            fun charRootForPrime (pr : Nf.prime_ideal) : int =
+                end
+            fun charRatForPrime (pr : Nf.prime_ideal) : Rational.t =
               let
                 val coords = #coords (isPrincipal (rPrim, Ideal.fromPrime (k, pr)))
-                val q = AbelianGroup.charEvalRational (grpPrim, chiPrim, coords)
-                val idx = Rational.num (Rational.* (q, Rational.fromIntInf ordLcm))
               in
-                IntInf.toInt (IntInf.mod (idx, ordLcm))
+                AbelianGroup.charEvalRational (grpPrim, chiPrim, coords)
               end
             val arr = Array.array (nMax + 1, ComplexBall.zero)
             val () = Array.update (arr, 1, ComplexBall.one)
@@ -1497,7 +1583,7 @@ struct
                         val coprimeToF0 = IntInf.rem (nF0, p) <> zeroI
                         val pairs = List.mapPartial (fn pr =>
                           if not coprimeToF0 andalso isDivF0 pr then NONE
-                          else SOME (#f pr, charRootForPrime pr)) prs
+                          else SOME (#f pr, charRatForPrime pr)) prs
                       in
                         Array.update (cacheArr, pInt, SOME pairs);
                         pairs
@@ -1509,9 +1595,9 @@ struct
                   let
                     val loc = Array.array (maxE + 1, ComplexBall.zero)
                     val () = Array.update (loc, 0, ComplexBall.one)
-                    val () = List.app (fn (fDeg, cIdx) =>
+                    val () = List.app (fn (fDeg, qVal) =>
                       let
-                        val cVal = Vector.sub (rootsU, cIdx)
+                        val cVal = evalCharVal qVal
                         fun upd e =
                           if e > maxE then ()
                           else
@@ -1579,7 +1665,7 @@ struct
       }
     end
 
-  fun rootNumberWithSpec (prec : int, spec : LSeries.spec) : ComplexBall.t =
+  fun rootNumberWithSpec (prec : int, spec : LSeries.spec, isReal : bool) : ComplexBall.t =
     let
       val halfBall = RealBall.fromRational prec (Rational.make (oneI, twoI))
       val th = LSeries.thetaInit prec (spec, halfBall, 0)
@@ -1591,6 +1677,7 @@ struct
       ]
       val k = #weight spec
       val tol = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.max (16, prec div 4))))
+      val quarterBall = RealBall.fromRational prec (Rational.make (oneI, IntInf.fromInt 4))
       fun tryT [] =
             let
               val box : LSeries.domain_box = {
@@ -1610,19 +1697,21 @@ struct
               val absDen = ComplexBall.abs 64 denom
               val magDen = Mag.subLower (BigFloat.magLower (RealBall.mid absDen), RealBall.rad absDen)
             in
-              if ComplexBall.containsZero denom andalso Mag.compare (magDen, tol) <> GREATER then
+              if ComplexBall.containsZero denom orelse Mag.compare (magDen, tol) <> GREATER then
                 tryT ts
               else
                 let
                   val epsRaw = ComplexBall.divide prec (vi, denom)
-                  val halfTol = Mag.from2Exp (IntInf.fromInt (Int.~ (Int.max (24, prec div 2))))
-                  val dOne = ComplexBall.abs prec (ComplexBall.sub prec (epsRaw, ComplexBall.one))
-                  val dNeg = ComplexBall.abs prec (ComplexBall.add prec (epsRaw, ComplexBall.one))
                 in
-                  if Mag.compare (BigFloat.magUpper (RealBall.mid dOne), halfTol) <> GREATER then
-                    ComplexBall.one
-                  else if Mag.compare (BigFloat.magUpper (RealBall.mid dNeg), halfTol) <> GREATER then
-                    ComplexBall.neg ComplexBall.one
+                  if isReal then
+                    let
+                      val dOne = ComplexBall.abs prec (ComplexBall.sub prec (epsRaw, ComplexBall.one))
+                      val dNeg = ComplexBall.abs prec (ComplexBall.add prec (epsRaw, ComplexBall.one))
+                    in
+                      if RealBall.provablyLt (dOne, quarterBall) then ComplexBall.one
+                      else if RealBall.provablyLt (dNeg, quarterBall) then ComplexBall.neg ComplexBall.one
+                      else epsRaw
+                    end
                   else epsRaw
                 end
             end
@@ -1643,25 +1732,36 @@ struct
       else
         let
           val grpPrim = #group rPrim
-          val cycPrim = AbelianGroup.cyc grpPrim
-          val ordLcm = List.foldl lcmInf oneI cycPrim
-          val ordInt = IntInf.toInt ordLcm
+          val chiOrd = AbelianGroup.charOrder (grpPrim, chiPrim)
+          val useRootTable = IntInf.<= (chiOrd, IntInf.fromInt 2048)
+          val chiOrdInt = if useRootTable then IntInf.toInt chiOrd else 0
           val twoPi = RealConst.tau prec
-          val rootsU = Vector.tabulate (ordInt, fn j =>
-            if j = 0 then ComplexBall.one
+          val rootsU =
+            if useRootTable then
+              Vector.tabulate (chiOrdInt, fn j =>
+                if j = 0 then ComplexBall.one
+                else
+                  let
+                    val ang = RealBall.mul prec (twoPi, RealBall.fromRational prec
+                      (Rational.make (IntInf.fromInt j, chiOrd)))
+                  in
+                    ComplexElem.exp prec (ComplexBall.rect (RealBall.zero, ang))
+                  end)
+            else Vector.fromList []
+          fun evalChiRat (q : Rational.t) : ComplexBall.t =
+            if Rational.isZero q then ComplexBall.one
+            else if useRootTable then
+              let
+                val idx = IntInf.toInt (IntInf.mod (Rational.num (Rational.* (q, Rational.fromIntInf chiOrd)), chiOrd))
+              in
+                Vector.sub (rootsU, idx)
+              end
             else
               let
-                val ang = RealBall.mul prec (twoPi, RealBall.fromRational prec
-                  (Rational.make (IntInf.fromInt j, ordLcm)))
+                val ang = RealBall.mul prec (twoPi, RealBall.fromRational prec q)
               in
                 ComplexElem.exp prec (ComplexBall.rect (RealBall.zero, ang))
-              end)
-          fun evalChiRat (q : Rational.t) : ComplexBall.t =
-            let
-              val idx = IntInf.toInt (IntInf.mod (Rational.num (Rational.* (q, Rational.fromIntInf ordLcm)), ordLcm))
-            in
-              Vector.sub (rootsU, idx)
-            end
+              end
           val qRam = Vector.foldl (fn (b, acc) => if b then acc + 1 else acc) 0 arch0
           val negI = ComplexBall.rect (RealBall.zero, RealBall.neg RealBall.one)
           val wInf = ComplexBall.powInt prec (negI, IntInf.fromInt qRam)
@@ -1700,6 +1800,10 @@ struct
               val bCoords = #coords (isPrincipal (rPrim, bIdl))
               val chiBInv = evalChiRat (Rational.~ (AbelianGroup.charEvalRational (grpPrim, chiPrim, bCoords)))
               val sBeta = archSignOfElt beta
+              (* aInB in bIdl with aInB == 1 (mod f0) so (aInB * x) / beta has well-defined trace mod Z *)
+              val aInB =
+                if isIntegralOneIdl bIdl then Nf.one k
+                else List.hd (Ideal.addToOne (k, [bIdl, f0]))
               val sFacs = List.length f0Facs
               val eIdems =
                 if sFacs = 1 then [Nf.one k]
@@ -1717,6 +1821,7 @@ struct
                   val dims = Vector.tabulate (n, fn i => IntInf.toInt (IntMat.sub (hMat, i, i)))
                   val nLoc = powInf (#p pr, e * #f pr)
                   val oneMinusE = Nf.eltSub (k, Nf.one k, eIdem)
+                  val aTimesE = Nf.eltMul (k, aInB, eIdem)
                   val sumLoc = ref ComplexBall.zero
                   fun enumBox (i : int, curCoords : IntInf.int list) : unit =
                     if i >= n then
@@ -1733,7 +1838,7 @@ struct
                               val chiFinite = ComplexBall.mul prec
                                 (evalChiRat (AbelianGroup.charEvalRational (grpPrim, chiPrim, xCoords)),
                                  archSignOfElt xLifted)
-                              val trQ = Nf.eltTrace (k, Nf.eltDiv (k, Nf.eltMul (k, eIdem, xElt), beta))
+                              val trQ = Nf.eltTrace (k, Nf.eltDiv (k, Nf.eltMul (k, aTimesE, xElt), beta))
                               val trFrac = Rational.- (trQ, Rational.fromIntInf (Rational.floor trQ))
                               val ang = RealBall.mul prec (twoPi, RealBall.fromRational prec trFrac)
                               val addChar = ComplexElem.exp prec (ComplexBall.rect (RealBall.zero, ang))
@@ -1776,8 +1881,7 @@ struct
       val sub =
         case subOpt of
           NONE => trivialSubgroup grp
-        | SOME s =>
-            let val _ = checkSubgroup ("Bnr.l1", grp, s) in s end
+        | SOME s => #1 (normalizeSubgroup ("Bnr.l1", grp, s))
       val allChars = charList (r, sub, NONE)
       val nonTriv = List.filter (fn c => List.exists (fn x => x <> zeroI) c) allChars
       fun pairChars ([], acc) = List.rev acc
@@ -1814,7 +1918,7 @@ struct
           val eps =
             case rootNumberGaussSumOpt (prec + 16, rPrim, chiPrim) of
               SOME rn => rn
-            | NONE => rootNumberWithSpec (prec + 16, spec0)
+            | NONE => rootNumberWithSpec (prec + 16, spec0, not hasDual)
           val spec = {
             an = #an spec0,
             dualAn = #dualAn spec0,
@@ -1850,10 +1954,11 @@ struct
           val m0 = conductorOfChar (r, chi)
           val rPrim = init (#bnf r, m0, false)
           val chiPrim = projectCharToConductor (r, chi, rPrim)
+          val isReal = (chi = AbelianGroup.charConj (grp, chi))
         in
           case rootNumberGaussSumOpt (prec, rPrim, chiPrim) of
             SOME rn => rn
-          | NONE => rootNumberWithSpec (prec, buildHeckeLSpec (rPrim, chiPrim))
+          | NONE => rootNumberWithSpec (prec, buildHeckeLSpec (rPrim, chiPrim), isReal)
         end
     end
 
@@ -1865,9 +1970,9 @@ struct
       val grp = #group r
       val cyc = AbelianGroup.cyc grp
       val kRank = List.length cyc
-      val hMat = checkSubgroup ("Bnr.primaryCyclicQuotients", grp, sub)
+      val (normSub, hMat) = normalizeSubgroup ("Bnr.primaryCyclicQuotients", grp, sub)
     in
-      if kRank = 0 orelse #index sub = oneI then []
+      if kRank = 0 orelse #index normSub = oneI then []
       else
         let
           val {u = snfU, d = snfD, ...} = IntMat.snfWithTransforms hMat
@@ -2175,7 +2280,7 @@ struct
                                         val fPrimPrs = if isIntegralOneIdl fPrim then []
                                                        else List.map #1 (Ideal.factor (k, fPrim))
                                         val droppedPrs = List.filter (fn (pr, _) =>
-                                          not (List.exists (fn pr2 => pr2 = pr) fPrimPrs)) fqFacs
+                                          not (List.exists (fn pr2 => samePrime (k, pr2, pr)) fPrimPrs)) fqFacs
                                       in
                                         if List.null droppedPrs then true
                                         else
@@ -2195,21 +2300,20 @@ struct
                                     if not allNonZero orelse List.length oddChars <> m then NONE
                                     else
                                       (* Find generator gRep of rPlus with pi(gRep) = 1 mod mDeg *)
-                                      let
-                                        val gRep =
-                                          case solveCongruenceModM (piRowMat, Vector.fromList [oneI], mDeg) of
-                                            SOME (v, _) => v
-                                          | NONE => Vector.tabulate (rP, fn _ => zeroI)
-                                        val reps = Vector.tabulate (m, fn i =>
-                                          let val iInf = IntInf.fromInt i in
-                                            Vector.tabulate (rP, fn j =>
-                                              IntInf.mod (IntInf.* (iInf, Vector.sub (gRep, j)),
-                                                          Vector.sub (cycPVec, j)))
-                                          end)
-                                        val _ = (piOfVec, archZero)
-                                      in
-                                        SOME (rPlus, oddChars, reps, fqFacs)
-                                      end
+                                      case solveCongruenceModM (piRowMat, Vector.fromList [oneI], mDeg) of
+                                        NONE => NONE
+                                      | SOME (gRep, _) =>
+                                          let
+                                            val reps = Vector.tabulate (m, fn i =>
+                                              let val iInf = IntInf.fromInt i in
+                                                Vector.tabulate (rP, fn j =>
+                                                  IntInf.mod (IntInf.* (iInf, Vector.sub (gRep, j)),
+                                                              Vector.sub (cycPVec, j)))
+                                              end)
+                                            val _ = (piOfVec, archZero)
+                                          in
+                                            SOME (rPlus, oddChars, reps, fqFacs)
+                                          end
                                   end
                             end
                       end
@@ -2226,7 +2330,7 @@ struct
             let
               val prs = Ideal.primeDec (k, p, NONE)
               val valid = List.filter (fn pr =>
-                not (List.exists (fn (pr2, _) => pr2 = pr) fFacs)) prs
+                not (List.exists (fn (pr2, _) => samePrime (k, pr2, pr)) fFacs)) prs
             in
               List.map (fn pr =>
                 let
@@ -2285,7 +2389,7 @@ struct
           val chiPrim = projectCharToConductor (rPlus, chi, rPrim)
           val fPrimPrs = #fFacs rPrim
           val dropped = List.mapPartial (fn (pr, _) =>
-            if List.exists (fn (pr2, _) => pr2 = pr) fPrimPrs then NONE else SOME pr) fqFacs
+            if List.exists (fn (pr2, _) => samePrime (k, pr2, pr)) fPrimPrs then NONE else SOME pr) fqFacs
           val droppedQuots = List.map (fn pr =>
             let val cPr = #coords (isPrincipal (rPrim, Ideal.fromPrime (k, pr))) in
               AbelianGroup.charEvalRational (#group rPrim, chiPrim, cPr)
@@ -2309,7 +2413,7 @@ struct
               val eps =
                 case rootNumberGaussSumOpt (wp + 16, rPrim, chiPrim) of
                   SOME rn => rn
-                | NONE => rootNumberWithSpec (wp + 16, spec0)
+                | NONE => rootNumberWithSpec (wp + 16, spec0, not hasDual)
               val spec = {
                 an = #an spec0,
                 dualAn = #dualAn spec0,
@@ -2461,8 +2565,11 @@ struct
         | NONE =>
             let
               val maxA = Vector.foldl (fn (a, acc) =>
-                Real.max (acc, Real.abs (RealBall.toReal a))) 1.0 a1Init
-              val precHigh = Int.max (initPrec + 128, 192 + 5 * m * Real.ceil maxA)
+                let val v = Real.abs (RealBall.toReal a) in
+                  if Real.isFinite v then Real.max (acc, v) else acc
+                end) 1.0 a1Init
+              val maxAClamp = Real.min (maxA, 256.0)
+              val precHigh = Int.min (2048, Int.max (initPrec + 128, 192 + 5 * m * Real.ceil maxAClamp))
               val a1High = computeA1 precHigh
             in
               case tryRecognize (precHigh, a1High) of
@@ -2510,11 +2617,14 @@ struct
     let
       val k = #k rComp
       val fNorm = Rational.num (Ideal.norm (k, fIdl))
-      val fInt = IntInf.toInt fNorm
       val deg = IntInf.toInt (#index hComp)
     in
       if deg <= 1 then IntPoly.x
-      else if fInt <= 1 then IntPoly.x
+      else if IntInf.<= (fNorm, oneI) then IntPoly.x
+      else if IntInf.> (fNorm, IntInf.fromInt 100000) then
+        let val relP = Rnf.kummer (#bnf rComp, (fIdl, arch), hComp) in
+          #absPoly (Rnf.equation (k, relP))
+        end
       else
         let
           val isReal = not (Vector.sub (arch, 0))
@@ -2555,18 +2665,17 @@ struct
           MathError.raiseError (MathError.Domain, oper,
             "base field must be totally real for Stark units")
         else ()
-      val condMod as (_, arch0) = conductor (r, subOpt)
+      val grp = #group r
+      val sub =
+        case subOpt of
+          NONE => trivialSubgroup grp
+        | SOME s => #1 (normalizeSubgroup (oper, grp, s))
+      val condMod as (_, arch0) = conductor (r, SOME sub)
       val () =
         if Vector.exists (fn b => b) arch0 then
           MathError.raiseError (MathError.Domain, oper,
             "class field must be totally real for Stark units")
         else ()
-      val grp = #group r
-      val sub =
-        case subOpt of
-          NONE => trivialSubgroup grp
-        | SOME s =>
-            let val _ = checkSubgroup (oper, grp, s) in s end
     in
       (condMod, sub)
     end
@@ -2777,14 +2886,18 @@ struct
           | NONE =>
               let
                 fun search (c : int) =
-                  let
-                    val cand = Nf.eltAdd (kTop, thetaTop,
-                      Nf.eltMul (kTop, fromIntElt (kTop, IntInf.fromInt c), thetaKInTop))
-                  in
-                    case tryPrim cand of
-                      SOME p => p
-                    | NONE => search (c + 1)
-                  end
+                  if c > 1000 then
+                    MathError.raiseError (MathError.Budget, "Bnr.kummerTowerRel",
+                      "failed to find primitive element for Kummer tower")
+                  else
+                    let
+                      val cand = Nf.eltAdd (kTop, thetaTop,
+                        Nf.eltMul (kTop, fromIntElt (kTop, IntInf.fromInt c), thetaKInTop))
+                    in
+                      case tryPrim cand of
+                        SOME p => p
+                      | NONE => search (c + 1)
+                    end
               in
                 search 1
               end
@@ -2797,8 +2910,7 @@ struct
       val sub =
         case subOpt of
           NONE => trivialSubgroup grp
-        | SOME s =>
-            let val _ = checkSubgroup ("Bnr.classField", grp, s) in s end
+        | SOME s => #1 (normalizeSubgroup ("Bnr.classField", grp, s))
       val k = #k r
       val n = Nf.degree k
       val (_, r2) = Nf.sign k
@@ -2849,9 +2961,9 @@ struct
     let
       val k = #k r
       val grp = #group r
-      val _ = checkSubgroup ("Bnr.isGalois", grp, subgroup)
+      val (normSub, _) = normalizeSubgroup ("Bnr.isGalois", grp, subgroup)
     in
-      if #index subgroup = oneI then
+      if #index normSub = oneI then
         List.length (Nf.galoisConj k) = Nf.degree k
       else
         let
@@ -2860,9 +2972,9 @@ struct
         in
           if List.length autos = degK then
             let
-              val m0 as (f0, arch0) = conductor (r, SOME subgroup)
+              val m0 as (f0, arch0) = conductor (r, SOME normSub)
               val r0 = init (#bnf r, m0, true)
-              val h0 = projectSubgroup (r, subgroup, r0)
+              val h0 = projectSubgroup (r, normSub, r0)
               val h0Mat = IntMat.fromCols (#hnfCols h0)
               val f0Inv = List.all (fn auto => applyAutoToIdeal (k, auto, f0) = f0) autos
             in
@@ -2897,13 +3009,13 @@ struct
           else
             (* Base field K/Q is not Galois; L/Q can still be Galois if K^gal <= L *)
             let
-              val degRel = IntInf.toInt (#index subgroup)
+              val degRel = IntInf.toInt (#index normSub)
               val totalDeg = degK * degRel
             in
               if totalDeg > 24 then false
               else
                 let
-                  val pols = classField (r, SOME subgroup)
+                  val pols = classField (r, SOME normSub)
                 in
                   case pols of
                     [] => false
@@ -2917,33 +3029,37 @@ struct
                             val deg = da * db
                             val xs = Vector.tabulate (deg + 1, fn i => fromIntElt (k, IntInf.fromInt i))
                             fun tryC (cInt : int) =
-                              let
-                                val cElt = fromIntElt (k, IntInf.fromInt cInt)
-                                val ys = Vector.map (fn x0 =>
-                                  let
-                                    (* pb(x0 - c * y) in y *)
-                                    val arg = Vector.fromList [x0, Nf.eltSub (k, Nf.zero k, cElt)]
-                                    fun evalPb (j, acc) =
-                                      if j < 0 then acc
-                                      else
-                                        let
-                                          val cj = Vector.fromList [Vector.sub (pb, j)]
-                                        in
-                                          evalPb (j - 1, PolyCtx.add (#ring fctx)
-                                            (PolyCtx.mul (#ring fctx) (acc, arg), cj))
-                                        end
-                                    val qy = evalPb (db, Vector.fromList [])
-                                  in
-                                    PolyCtx.resultant fctx (pa, qy)
-                                  end) xs
-                                val rPoly = PolyCtx.interpolate fctx (xs, ys)
-                                val g = PolyCtx.gcd fctx (rPoly, PolyCtx.deriv (#ring fctx) rPoly)
-                              in
-                                if PolyCtx.degree g = 0 then rPoly
-                                else tryC (cInt + 1)
-                              end
+                              if cInt > 1000 then
+                                MathError.raiseError (MathError.Budget, "Bnr.isGalois",
+                                  "failed to find squarefree relative compositum")
+                              else
+                                let
+                                  val cElt = fromIntElt (k, IntInf.fromInt cInt)
+                                  val ys = Vector.map (fn x0 =>
+                                    let
+                                      (* pb(x0 - c * y) in y *)
+                                      val arg = Vector.fromList [x0, Nf.eltSub (k, Nf.zero k, cElt)]
+                                      fun evalPb (j, acc) =
+                                        if j < 0 then acc
+                                        else
+                                          let
+                                            val cj = Vector.fromList [Vector.sub (pb, j)]
+                                          in
+                                            evalPb (j - 1, PolyCtx.add (#ring fctx)
+                                              (PolyCtx.mul (#ring fctx) (acc, arg), cj))
+                                          end
+                                      val qy = evalPb (db, Vector.fromList [])
+                                    in
+                                      PolyCtx.resultant fctx (pa, qy)
+                                    end) xs
+                                  val rPoly = PolyCtx.interpolate fctx (xs, ys)
+                                  val g = PolyCtx.gcd fctx (rPoly, PolyCtx.deriv (#ring fctx) rPoly)
+                                in
+                                  if PolyCtx.degree g = 0 then rPoly
+                                  else tryC (cInt + 1)
+                                end
                           in
-                            tryC 0
+                            tryC 1
                           end
                         val pAll = List.foldl (fn (p, acc) => compositumRel (acc, p)) p0 rest
                         val {absPoly, ...} = Rnf.equation (k, pAll)
@@ -2967,8 +3083,11 @@ struct
         if degree < 1 then
           MathError.raiseError (MathError.Domain, "Bnr.grunwaldWang", "degree must be >= 1")
         else ()
-      val () = List.app (fn (_, di) =>
-        if di < 1 orelse degree mod di <> 0 then
+      val () = List.app (fn (pr, di) =>
+        if Vector.length (Nf.toCoords (#gen pr)) <> Nf.degree k then
+          MathError.raiseError (MathError.DimensionMismatch, "Bnr.grunwaldWang",
+            "local prime ideal does not match base field degree")
+        else if di < 1 orelse degree mod di <> 0 then
           MathError.raiseError (MathError.Domain, "Bnr.grunwaldWang",
             "local degree must be >= 1 and divide total degree")
         else ()) localExps
@@ -2995,7 +3114,7 @@ struct
                       val req = IntInf.toInt (powInf (l, vl))
                       fun ins [] = [(pr, req)]
                         | ins ((pr2, r2) :: rest) =
-                            if pr = pr2 then (pr2, Int.max (req, r2)) :: rest
+                            if samePrime (k, pr, pr2) then (pr2, Int.max (req, r2)) :: rest
                             else (pr2, r2) :: ins rest
                     in
                       ins acc
@@ -3017,7 +3136,7 @@ struct
                   val peIdl = Ideal.pow (k, prIdl, IntInf.fromInt e)
                   val bidPr = Ideal.star (k, (peIdl, archZero))
                   val otherCongs = List.mapPartial (fn (pr2, e2) =>
-                    if pr2 = pr then NONE else SOME (pr2, e2, Nf.one k)) (#fFacs r)
+                    if samePrime (k, pr2, pr) then NONE else SOME (pr2, e2, Nf.one k)) (#fFacs r)
                   val uImgs = List.map (fn g =>
                     let
                       val gLift =
@@ -3026,18 +3145,16 @@ struct
                     in
                       coordsOfPrincipalElt (r, gLift)
                     end) (Ideal.bidGens bidPr)
-                  (* Uniformizer at pr congruent to 1 mod f / pr^e *)
+                  (* Uniformizer at pr congruent to 1 mod f / pr^e; bIdl = (piLift) / pr is already coprime to f *)
                   val piRaw =
                     case Nf.eltVal (k, #gen pr, pr) of
                       SOME 1 => #gen pr
-                    | _ => Nf.eltAdd (k, #gen pr, fromIntElt (k, #p pr))
+                    | _ => Ideal.appr (k, prIdl)
                   val piLift =
                     if List.null otherCongs then piRaw
                     else Ideal.chinese (k, (pr, e + 1, piRaw) :: otherCongs, NONE)
                   val bIdl = Ideal.divI (k, Ideal.hnf (k, [piLift]), prIdl)
-                  val bCop = Ideal.coprime (k, bIdl, fIdl)
-                  val bAdj = Ideal.mul (k, Ideal.hnf (k, [bCop]), bIdl)
-                  val frobCoords = #coords (isPrincipal (r, bAdj))
+                  val frobCoords = #coords (isPrincipal (r, bIdl))
                 in
                   frobCoords :: uImgs
                 end
@@ -3135,7 +3252,7 @@ struct
                           let
                             val prs = Ideal.primeDec (k, p, NONE)
                             val good = List.filter (fn pr =>
-                              not (List.exists (fn q => q = pr) reqPrimes) andalso
+                              not (List.exists (fn q => samePrime (k, q, pr)) reqPrimes) andalso
                               IntInf.rem (IntInf.- (powInf (p, #f pr), oneI), qPow) = zeroI) prs
                             val idls = List.map (fn pr => Ideal.fromPrime (k, pr)) good
                           in
@@ -3168,9 +3285,26 @@ struct
                 case auxPrimes of
                   p0 :: rest => List.map (fn p1 => Ideal.mul (k, p0, p1)) rest
                 | [] => []
-              val ramCands = List.concat (List.map (fn rIdl =>
-                rIdl :: List.map (fn qIdl => Ideal.mul (k, rIdl, qIdl))
-                         (List.take (auxPrimes, Int.min (4, List.length auxPrimes)))) ramIdls)
+              val ramCands =
+                let
+                  val singleRam = List.concat (List.map (fn rIdl =>
+                    rIdl :: List.map (fn qIdl => Ideal.mul (k, rIdl, qIdl))
+                             (List.take (auxPrimes, Int.min (4, List.length auxPrimes)))) ramIdls)
+                  val twoPrs = List.filter (fn pr => #p pr = l) reqPrimes
+                  val jointRam =
+                    if List.length twoPrs < 2 then []
+                    else
+                      let
+                        val prodPrs = List.foldl (fn (pr, acc) =>
+                          Ideal.mul (k, acc, Ideal.fromPrime (k, pr))) okIdl twoPrs
+                        val maxPowJ = aExp + 4
+                      in
+                        List.tabulate (maxPowJ, fn idx =>
+                          Ideal.pow (k, prodPrs, IntInf.fromInt (idx + 1)))
+                      end
+                in
+                  singleRam @ jointRam
+                end
             in
               case tryList (singleCands @ pairCands @ ramCands) of
                 SOME p => p
@@ -3187,28 +3321,32 @@ struct
               val deg = da * db
               val xs = Vector.tabulate (deg + 1, fn i => fromIntElt (k, IntInf.fromInt i))
               fun tryC (cInt : int) =
-                let
-                  val cElt = fromIntElt (k, IntInf.fromInt cInt)
-                  val ys = Vector.map (fn x0 =>
-                    let
-                      val arg = Vector.fromList [x0, Nf.eltSub (k, Nf.zero k, cElt)]
-                      fun evalPb (j, acc) =
-                        if j < 0 then acc
-                        else
-                          let val cj = Vector.fromList [Vector.sub (pb, j)] in
-                            evalPb (j - 1, PolyCtx.add (#ring fctx)
-                              (PolyCtx.mul (#ring fctx) (acc, arg), cj))
-                          end
-                      val qy = evalPb (db, Vector.fromList [])
-                    in
-                      PolyCtx.resultant fctx (pa, qy)
-                    end) xs
-                  val rPoly = PolyCtx.interpolate fctx (xs, ys)
-                  val g = PolyCtx.gcd fctx (rPoly, PolyCtx.deriv (#ring fctx) rPoly)
-                in
-                  if PolyCtx.degree g = 0 then reduceRelPolyFast (k, rPoly)
-                  else tryC (cInt + 1)
-                end
+                if cInt > 1000 then
+                  MathError.raiseError (MathError.Budget, "Bnr.grunwaldWang",
+                    "failed to find squarefree relative compositum")
+                else
+                  let
+                    val cElt = fromIntElt (k, IntInf.fromInt cInt)
+                    val ys = Vector.map (fn x0 =>
+                      let
+                        val arg = Vector.fromList [x0, Nf.eltSub (k, Nf.zero k, cElt)]
+                        fun evalPb (j, acc) =
+                          if j < 0 then acc
+                          else
+                            let val cj = Vector.fromList [Vector.sub (pb, j)] in
+                              evalPb (j - 1, PolyCtx.add (#ring fctx)
+                                (PolyCtx.mul (#ring fctx) (acc, arg), cj))
+                            end
+                        val qy = evalPb (db, Vector.fromList [])
+                      in
+                        PolyCtx.resultant fctx (pa, qy)
+                      end) xs
+                    val rPoly = PolyCtx.interpolate fctx (xs, ys)
+                    val g = PolyCtx.gcd fctx (rPoly, PolyCtx.deriv (#ring fctx) rPoly)
+                  in
+                    if PolyCtx.degree g = 0 then reduceRelPolyFast (k, rPoly)
+                    else tryC (cInt + 1)
+                  end
             in
               tryC 1
             end

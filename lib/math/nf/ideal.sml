@@ -736,13 +736,18 @@ struct
   fun pow (k : Nf.t, idl : t, e : IntInf.int) : t =
     let
       val () = checkFieldMatch ("Ideal.pow", k, idl)
+      val oneIdl = fromInt (k, oneI)
     in
-      if e = zeroI then fromInt (k, oneI)
+      if e = zeroI then oneIdl
       else if isZeroIdl idl then
         if IntInf.< (e, zeroI) then
           MathError.raiseError (MathError.DivByZero, "Ideal.pow",
             "cannot raise zero ideal to negative power")
         else idl
+      else if idl = oneIdl then oneIdl
+      else if IntInf.> (IntInf.abs e, IntInf.fromInt 1000000) then
+        MathError.raiseError (MathError.Budget, "Ideal.pow",
+          "ideal exponent exceeds budget")
       else
         let
           val (base0, exp0) =
@@ -757,7 +762,7 @@ struct
                 else go (mul (k, b, b), IntInf.~>> (ex, 0w1), acc')
               end
         in
-          go (base0, exp0, fromInt (k, oneI))
+          go (base0, exp0, oneIdl)
         end
     end
 
@@ -1319,32 +1324,32 @@ struct
                                 else tryCol (j + 1)
                               end
                           end
-                      fun tryComb (tries, bound, rng) =
-                        if tries <= 0 then
-                          tryComb (30, bound * 2, rng)
-                        else
-                          let
-                            fun build (j, r, acc) =
-                              if j >= n then (acc, r)
-                              else
-                                let
-                                  val (cInt, r') = Random.int (~bound, bound) r
-                                  val cInf = IntInf.fromInt cInt
-                                  val cj = colAsIntVec (hPr, j)
-                                  val next = Vector.tabulate (n, fn i =>
-                                    IntInf.+ (Vector.sub (acc, i), IntInf.* (cInf, Vector.sub (cj, i))))
-                                in
-                                  build (j + 1, r', next)
-                                end
-                            val (candV, rng') = build (0, rng, Vector.tabulate (n, fn _ => zeroI))
-                          in
-                            if isValidGen candV then intVecToElt candV
-                            else tryComb (tries - 1, bound, rng')
-                          end
+                      val pSq = IntInf.* (p, p)
+                      fun redModPSq (x : Nf.elt) : Nf.elt =
+                        Nf.fromCoords (Vector.map (fn c =>
+                          Rational.fromIntInf (IntInf.mod (Rational.num c, pSq))) (Nf.toCoords x))
                     in
                       case tryCol 1 of
                         SOME g => g
-                      | NONE => tryComb (30, 2, Random.fromSeed 0w77)
+                      | NONE =>
+                          let
+                            val ePr = liftA idem
+                            val u = Nf.eltSub (k, Nf.one k, ePr)
+                          in
+                            if testUniformizer u then redModPSq u
+                            else
+                              let
+                                fun findPi0 j =
+                                  if j >= n then pElt
+                                  else
+                                    let val cj = intVecToElt (colAsIntVec (hPr, j)) in
+                                      if testUniformizer cj then cj else findPi0 (j + 1)
+                                    end
+                                val pi0 = findPi0 0
+                              in
+                                redModPSq (Nf.eltAdd (k, Nf.eltMul (k, ePr, pi0), u))
+                              end
+                          end
                     end
               in
                 {p = p, gen = gen, e = eVal, f = fDeg, antiUniformizer = antiInt}
@@ -1473,16 +1478,21 @@ struct
         if e > 0 then SOME idl
         else MathError.raiseError (MathError.DivByZero, "Ideal.isPower",
                "zero ideal cannot be raised to negative power")
-      else if e < 0 then
-        isPower (k, inv (k, idl), ~e)
-      else if e = 1 then SOME idl
       else
         let
-          val facs = factor (k, idl)
+          val eInf = IntInf.abs (IntInf.fromInt e)
+          val baseIdl = if e < 0 then inv (k, idl) else idl
         in
-          if List.all (fn (_, v) => v mod e = 0) facs then
-            SOME (factorBack (k, List.map (fn (pr, v) => (fromPrime (k, pr), v div e)) facs))
-          else NONE
+          if eInf = oneI then SOME baseIdl
+          else
+            let
+              val facs = factor (k, baseIdl)
+            in
+              if List.all (fn (_, v) => IntInf.rem (IntInf.fromInt v, eInf) = zeroI) facs then
+                SOME (factorBack (k, List.map (fn (pr, v) =>
+                  (fromPrime (k, pr), IntInf.toInt (IntInf.quot (IntInf.fromInt v, eInf)))) facs))
+              else NONE
+            end
         end
     end
 
@@ -2322,10 +2332,6 @@ struct
           if isDiagonalScaled (h, aInt) then (a, Nf.zero k)
           else
             let
-              fun prodDiag (i, acc) =
-                if i >= n then acc
-                else prodDiag (i + 1, IntInf.* (acc, IntMat.sub (h, i, i)))
-              val targetNorm = prodDiag (0, oneI)
               fun checkCandidate (v : IntInf.int vector) : bool =
                 if Vector.all (fn c => c = zeroI) v then false
                 else
@@ -2333,7 +2339,7 @@ struct
                     val m = mulMatrixInt (k, v)
                     val hCand = IntMat.hnfModId (m, aInt)
                   in
-                    prodDiag (0, oneI) = targetNorm andalso hCand = h
+                    hCand = h
                   end
               fun tryBasis j =
                 if j >= n then NONE
@@ -2522,24 +2528,29 @@ struct
         MathError.raiseError (MathError.Domain, "Ideal.redModPower", "exponent cannot be zero")
       else if isZeroIdl idl then
         MathError.raiseError (MathError.Domain, "Ideal.redModPower", "ideal cannot be zero")
-      else if n < 0 then
-        Nf.eltDiv (k, Nf.one k, redModPower (k, idl, ~n))
-      else if n = 1 then
-        #2 (red (k, idl, NONE))
       else
         let
-          val facs = factor (k, idl)
-          val cPairs = List.mapPartial (fn (pr, v) =>
-            let val q = Int.div (v, n) in
-              if q = 0 then NONE else SOME (fromPrime (k, pr), q)
-            end) facs
-        in
-          case cPairs of
-            [] => Nf.one k
-          | _ =>
-              let val cIdl = factorBack (k, cPairs) in
-                #2 (red (k, cIdl, NONE))
+          val nInf = IntInf.abs (IntInf.fromInt n)
+          val alpha =
+            if nInf = oneI then
+              #2 (red (k, idl, NONE))
+            else
+              let
+                val facs = factor (k, idl)
+                val cPairs = List.mapPartial (fn (pr, v) =>
+                  let val q = IntInf.div (IntInf.fromInt v, nInf) in
+                    if q = zeroI then NONE else SOME (fromPrime (k, pr), IntInf.toInt q)
+                  end) facs
+              in
+                case cPairs of
+                  [] => Nf.one k
+                | _ =>
+                    let val cIdl = factorBack (k, cPairs) in
+                      #2 (red (k, cIdl, NONE))
+                    end
               end
+        in
+          if n < 0 then Nf.eltDiv (k, Nf.one k, alpha) else alpha
         end
     end
 
@@ -2570,6 +2581,12 @@ struct
         let
           val p = #p pr
           val f = #f pr
+          val mCountInf = IntInf.* (IntInf.fromInt (e - 1), IntInf.fromInt f)
+          val () =
+            if IntInf.> (mCountInf, IntInf.fromInt 1024) then
+              MathError.raiseError (MathError.Budget, "Ideal.principalUnits",
+                "principal unit group dimension (e - 1) * f exceeds budget")
+            else ()
           val ff = #ff rf
           val pi = findUniformizer (k, pr)
           val tau = normalizedAnti (k, pr, rf, pi)
@@ -2828,7 +2845,7 @@ struct
         end
 
       (* Collect all cyclic components (order, globalLiftGen) *)
-      val allPosSigns = Vector.tabulate (r1, fn _ => 1)
+      val allPosSigns = Vector.tabulate (r1, fn i => if Vector.sub (archMask, i) then 1 else 0)
       val archOptPos = if List.null archIndices then NONE else SOME allPosSigns
 
       val primeCycGens : (IntInf.int * Nf.elt) list =
@@ -2915,7 +2932,9 @@ struct
                         mulGen (lIdx + 1, Nf.eltReduce (k, Nf.eltMul (k, acc, gPow), modHnf))
                       end
                   end
-              val gModI = mulGen (0, Nf.eltReduce (k, Nf.one k, modHnf))
+              val gModI =
+                if List.null primeComps then Nf.one k
+                else mulGen (0, Nf.eltReduce (k, Nf.one k, modHnf))
             in
               if List.null archIndices then gModI
               else
@@ -3182,6 +3201,8 @@ struct
   fun list (k : Nf.t, bound : int) : t list vector =
     if bound < 0 then
       MathError.raiseError (MathError.Domain, "Ideal.list", "norm bound must be >= 0")
+    else if bound > 2000000 then
+      MathError.raiseError (MathError.Budget, "Ideal.list", "norm bound exceeds enumeration budget")
     else if bound = 0 then
       Vector.fromList []
     else
@@ -3236,7 +3257,7 @@ struct
                                         val newIdls = List.map (fn idl => mul (k, idl, pkIdl)) existing
                                       in
                                         Array.update (buckets, target,
-                                          Array.sub (buckets, target) @ newIdls);
+                                          List.revAppend (newIdls, Array.sub (buckets, target)));
                                         addPow (idx + 1)
                                       end
                                   end

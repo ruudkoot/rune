@@ -246,12 +246,23 @@ struct
 
   (* ---- Box geometry helpers ---- *)
 
+  fun isFiniteBox (b : G.box) : bool =
+    Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+    andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+
+  fun finiteOr (def : real, x : real) : real =
+    if Real.isFinite x then x else def
+
   fun normalizeBox (b : G.box) : G.box =
     let
-      val x0 = Real.min (#minX b, #maxX b)
-      val x1 = Real.max (#minX b, #maxX b)
-      val y0 = Real.min (#minY b, #maxY b)
-      val y1 = Real.max (#minY b, #maxY b)
+      val ax = finiteOr (0.0, #minX b)
+      val bx = finiteOr (0.0, #maxX b)
+      val ay = finiteOr (0.0, #minY b)
+      val by = finiteOr (0.0, #maxY b)
+      val x0 = Real.min (ax, bx)
+      val x1 = Real.max (ax, bx)
+      val y0 = Real.min (ay, by)
+      val y1 = Real.max (ay, by)
     in
       {minX = x0, minY = y0, maxX = x1, maxY = y1}
     end
@@ -259,8 +270,8 @@ struct
   fun boxMetrics (b0 : G.box) =
     let
       val b = normalizeBox b0
-      val cx = 0.5 * (#minX b + #maxX b)
-      val cy = 0.5 * (#minY b + #maxY b)
+      val cx = 0.5 * #minX b + 0.5 * #maxX b
+      val cy = 0.5 * #minY b + 0.5 * #maxY b
       val w = Real.max (1.0e~6, #maxX b - #minX b)
       val h = Real.max (1.0e~6, #maxY b - #minY b)
     in
@@ -277,12 +288,16 @@ struct
   fun openFromRel (b : G.box, pts : (real * real) list) : G.segment list list =
     P.polyline (Vector.fromList (List.map (fn (u, v) => relPt (b, u, v)) pts))
 
+  val maxPolygonSides = 4096
+
   fun regularPolygon (b : G.box, sides : int, startAngleDeg : real, skew : real, distortion : real)
       : G.segment list list =
     let
-      val k = Int.max (3, sides)
+      val k = Int.min (maxPolygonSides, Int.max (3, sides))
       val {cx, cy, rx, ry, ...} = boxMetrics b
-      val theta0 = startAngleDeg * Math.pi / 180.0
+      val theta0 = finiteOr (0.0, startAngleDeg) * Math.pi / 180.0
+      val sk = finiteOr (0.0, skew)
+      val dist = finiteOr (0.0, distortion)
       val step = 2.0 * Math.pi / Real.fromInt k
       fun vert i =
         let
@@ -290,7 +305,7 @@ struct
           val ux = Math.cos ang
           val uy = Math.sin ang
           (* Apply Graphviz distortion (horizontal taper with y) and skew (x shift with -y). *)
-          val ux' = ux * (1.0 - distortion * uy) - skew * uy
+          val ux' = ux * (1.0 - dist * uy) - sk * uy
         in
           G.pt (cx + rx * ux', cy + ry * uy)
         end
@@ -692,7 +707,23 @@ struct
       val n = String.size s
     in
       if n >= 2 andalso String.sub (s, 0) = #"{" andalso String.sub (s, n - 1) = #"}" then
-        String.substring (s, 1, n - 2)
+        let
+          fun enclosesAll (i, depth) =
+            if i >= n - 1 then depth = 1
+            else
+              let val c = String.sub (s, i)
+              in
+                if c = #"\\" andalso i + 1 < n - 1 then enclosesAll (i + 2, depth)
+                else if c = #"{" then enclosesAll (i + 1, depth + 1)
+                else if c = #"}" then
+                  if depth <= 1 then false
+                  else enclosesAll (i + 1, depth - 1)
+                else enclosesAll (i + 1, depth)
+              end
+        in
+          if enclosesAll (1, 1) then String.substring (s, 1, n - 2)
+          else s
+        end
       else s
     end
 
@@ -702,33 +733,31 @@ struct
       val parts = splitTopLevelBars (stripOuterBraces label)
       val nonEmptyParts = if List.null parts then [label] else parts
       fun mkCell (idx, txt) =
-        let
-          val base = DrawTable.defaultCell {row = idx, col = 0, text = txt}
-        in
-          {
-            row = idx, col = 0, rowspan = 1, colspan = 1,
-            text = txt,
-            fontSizePt = NONE,
-            textColor = NONE,
-            fill = NONE,
-            borderWidthPt = SOME strokeWidthPt,
-            borderColor = SOME stroke,
-            sides = SOME {
-              left = false, right = false,
-              top = idx > 0, bottom = false
-            },
-            cornerRadiusPt = 0.0,
-            paddingPt = SOME 5.0,
-            hAlign = if idx = 0 then DrawTable.Center else DrawTable.Left,
-            vAlign = DrawTable.Middle,
-            minWidthPt = 40.0,
-            minHeightPt = 0.0,
-            port = if idx = 0 then SOME "header" else SOME ("compartment" ^ Int.toString idx)
-          }
-        end
+        {
+          row = idx, col = 0, rowspan = 1, colspan = 1,
+          text = txt,
+          fontSizePt = NONE,
+          textColor = NONE,
+          fill = NONE,
+          borderWidthPt = SOME strokeWidthPt,
+          borderColor = SOME stroke,
+          sides = SOME {
+            left = false, right = false,
+            top = idx > 0, bottom = false
+          },
+          cornerRadiusPt = 0.0,
+          paddingPt = SOME 5.0,
+          hAlign = if idx = 0 then DrawTable.Center else DrawTable.Left,
+          vAlign = DrawTable.Middle,
+          minWidthPt = 40.0,
+          minHeightPt = 0.0,
+          port = if idx = 0 then SOME "header" else SOME ("compartment" ^ Int.toString idx)
+        }
+      fun buildCells (_, [], acc) = List.rev acc
+        | buildCells (i, x :: xs, acc) = buildCells (i + 1, xs, mkCell (i, x) :: acc)
     in
       {
-        cells = List.tabulate (List.length nonEmptyParts, fn i => mkCell (i, List.nth (nonEmptyParts, i))),
+        cells = buildCells (0, nonEmptyParts, []),
         cellSpacingPt = 0.0,
         paddingPt = 5.0,
         borderWidthPt = strokeWidthPt,
@@ -780,56 +809,97 @@ struct
       {node = #node res, size = sz, contours = cs, ports = #ports res}
     end
 
+  fun safeUnitDir (d : G.vec) : G.vec option =
+    if not (Real.isFinite (#dx d) andalso Real.isFinite (#dy d)) then NONE
+    else
+      let
+        val m = Real.max (Real.abs (#dx d), Real.abs (#dy d))
+      in
+        if not (Real.isFinite m) orelse m <= 1.0e~12 then NONE
+        else
+          let
+            val sx = #dx d / m
+            val sy = #dy d / m
+            val inv = 1.0 / Math.sqrt (sx * sx + sy * sy)
+          in
+            if Real.isFinite inv then SOME (G.vec (sx * inv, sy * inv))
+            else NONE
+          end
+      end
+
   fun clipRay {shape, box, origin, dir} : G.point option =
-    let
-      val b = normalizeBox box
-      val cs = outerContours (shape, b)
-      val cs' = if List.null cs then P.rect b else cs
-    in
-      Geom2dMesh.rayIntersectShape {origin = origin, dir = dir, contours = cs'}
-    end
+    if not (isFiniteBox box) orelse not (G.isFinitePoint origin) then NONE
+    else
+      case safeUnitDir dir of
+        NONE => NONE
+      | SOME uDir =>
+          let
+            val b = normalizeBox box
+            val cs = outerContours (shape, b)
+            val cs' = if List.null cs then P.rect b else cs
+          in
+            Geom2dMesh.rayIntersectShape {origin = origin, dir = uDir, contours = cs'}
+          end
 
   fun clipEdge {srcShape, srcBox, dstShape, dstBox} : G.point * G.point =
     let
       val cSrc = G.boxCenter (normalizeBox srcBox)
       val cDst = G.boxCenter (normalizeBox dstBox)
-      val d = G.subPt (cDst, cSrc)
     in
-      if G.norm d <= 1.0e~9 then (cSrc, cDst)
+      if not (isFiniteBox srcBox) orelse not (isFiniteBox dstBox) then (cSrc, cDst)
       else
         let
-          val pSrc = getOpt (clipRay {shape = srcShape, box = srcBox, origin = cSrc, dir = d}, cSrc)
-          val pDst = getOpt (clipRay {shape = dstShape, box = dstBox, origin = cDst, dir = G.negVec d}, cDst)
+          val d = G.subPt (cDst, cSrc)
+          val m = Real.max (Real.abs (#dx d), Real.abs (#dy d))
         in
-          (pSrc, pDst)
+          if not (Real.isFinite m) orelse m <= 1.0e~9 then (cSrc, cDst)
+          else
+            let
+              val pSrc = getOpt (clipRay {shape = srcShape, box = srcBox, origin = cSrc, dir = d}, cSrc)
+              val pDst = getOpt (clipRay {shape = dstShape, box = dstBox, origin = cDst, dir = G.negVec d}, cDst)
+            in
+              (pSrc, pDst)
+            end
         end
     end
 
   fun clipSegmentToShape {shape, box, insidePt, outsidePt} : G.point =
-    let
-      val d = G.subPt (outsidePt, insidePt)
-    in
-      if G.norm d <= 1.0e~9 then insidePt
-      else getOpt (clipRay {shape = shape, box = box, origin = insidePt, dir = d}, insidePt)
-    end
+    if not (isFiniteBox box) orelse not (G.isFinitePoint insidePt) orelse not (G.isFinitePoint outsidePt) then
+      if G.isFinitePoint insidePt then insidePt else G.boxCenter (normalizeBox box)
+    else
+      let
+        val d = G.subPt (outsidePt, insidePt)
+        val m = Real.max (Real.abs (#dx d), Real.abs (#dy d))
+      in
+        if not (Real.isFinite m) orelse m <= 1.0e~9 then insidePt
+        else getOpt (clipRay {shape = shape, box = box, origin = insidePt, dir = d}, insidePt)
+      end
 
   fun containsPoint (shape : t, rawBox : G.box, pt : G.point) : bool =
-    let
-      val b = normalizeBox rawBox
-    in
-      if not (G.containsPoint (b, pt)) then false
-      else
-        let
-          val cs = outerContours (shape, b)
-        in
-          if List.null cs then true
-          else
-            let
-              val edges = G.flattenContours (0.25, cs)
-              val onBoundary = List.exists (fn (p0, p1) => G.pointToSegDistSq (pt, p0, p1) <= 1.0e~12) edges
-            in
-              onBoundary orelse G.windingNumber (pt, edges) <> 0
-            end
-        end
-    end
+    if not (isFiniteBox rawBox) orelse not (G.isFinitePoint pt) then false
+    else
+      let
+        val b = normalizeBox rawBox
+        val mayExceedBox =
+          case shape of
+            Polygon {skew, distortion, ...} =>
+              Real.!= (finiteOr (0.0, skew), 0.0) orelse Real.!= (finiteOr (0.0, distortion), 0.0)
+          | Point => true
+          | _ => false
+      in
+        if not mayExceedBox andalso not (G.containsPoint (b, pt)) then false
+        else
+          let
+            val cs = outerContours (shape, b)
+          in
+            if List.null cs then G.containsPoint (b, pt)
+            else
+              let
+                val edges = G.flattenContours (0.25, cs)
+                val onBoundary = List.exists (fn (p0, p1) => G.pointToSegDistSq (pt, p0, p1) <= 1.0e~12) edges
+              in
+                onBoundary orelse G.windingNumber (pt, edges) <> 0
+              end
+          end
+      end
 end

@@ -1399,6 +1399,67 @@ struct
       List.app checkP [2, 3, 5, 7, 23]
     end
 
+  fun testAuditRegressions () =
+    let
+      val {kS5, kDed, ...} = makeFields ()
+      val okDed = Ideal.fromInt (kDed, z 1)
+      val okS5 = Ideal.fromInt (kS5, z 1)
+      val prsDed2 = Ideal.primeDec (kDed, z 2, NONE)
+      val p2Elt = algInt (kDed, [2])
+      val () =
+        (Expect.eq Int.toString ("reg-Ded-p2-count", 3, fn () => List.length prsDed2);
+         Expect.that ("reg-Ded-p2-exact-twoElt-and-vals",
+           List.all (fn pr =>
+             Ideal.fromTwoElt (kDed, p2Elt, #gen pr) = Ideal.fromPrime (kDed, pr)
+             andalso Nf.eltVal (kDed, #gen pr, pr) = SOME 1
+             andalso List.all (fn other =>
+               other = pr orelse Nf.eltVal (kDed, #gen pr, other) = SOME 0) prsDed2)
+             prsDed2))
+
+      (* Ideal.pow unit fast path & huge non-unit budget *)
+      val pr0 = hd prsDed2
+      val pr0Idl = Ideal.fromPrime (kDed, pr0)
+      val () =
+        (Expect.that ("reg-pow-unit-huge",
+           Ideal.pow (kDed, okDed, IntInf.<< (z 1, 0w80)) = okDed);
+         expectMathError ("reg-pow-nonunit-budget", MathError.Budget,
+           fn () => Ideal.pow (kDed, pr0Idl, z 2000000)))
+
+      (* Int.minInt safety for isPower and redModPower *)
+      val () =
+        case Int.minInt of
+          NONE => ()
+        | SOME minI =>
+            (Expect.that ("reg-isPower-minInt-unit",
+               Ideal.isPower (kDed, okDed, minI) = SOME okDed);
+             Expect.that ("reg-isPower-minInt-prime",
+               not (Option.isSome (Ideal.isPower (kDed, pr0Idl, minI))));
+             Expect.that ("reg-redModPower-minInt-unit",
+               Ideal.redModPower (kDed, okDed, minI) = Nf.one kDed))
+
+      (* Ideal.star with idealMod = O_K and archimedean places *)
+      val bidArchOnly = Ideal.star (kS5, (okS5, Vector.fromList [true, true]))
+      val gensArch = Ideal.bidGens bidArchOnly
+      val () =
+        (Expect.eq IntInf.toString ("reg-star-archOnly-ord", z 4,
+           fn () => AbelianGroup.order (Ideal.bidGroup bidArchOnly));
+         Expect.eq Int.toString ("reg-star-archOnly-ngens", 2,
+           fn () => List.length gensArch);
+         Expect.that ("reg-star-archOnly-gen0-log",
+           Ideal.log (kS5, List.nth (gensArch, 0), bidArchOnly) = [z 1, z 0]);
+         Expect.that ("reg-star-archOnly-gen1-log",
+           Ideal.log (kS5, List.nth (gensArch, 1), bidArchOnly) = [z 0, z 1]))
+
+      (* Budget guards *)
+      val () =
+        (expectMathError ("reg-principalUnits-budget", MathError.Budget,
+           fn () => Ideal.principalUnits (kDed, pr0, 2000));
+         expectMathError ("reg-list-budget", MathError.Budget,
+           fn () => Ideal.list (kS5, 3000000)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/nf/ideal"
       [Test.it "construction-and-inspection" testConstructionAndInspection,
@@ -1413,7 +1474,8 @@ struct
        Test.it "errors" testErrors,
        Test.it "reg-large-crt-and-star" testRegLargeCrtAndStar,
        Test.it "reg-addToOne-zero-and-twoElt" testRegAddToOneZeroAndTwoElt,
-       Test.it "reg-primeDec-sqrtm23-zeta3" testRegPrimeDecSqrtM23Zeta3]
+       Test.it "reg-primeDec-sqrtm23-zeta3" testRegPrimeDecSqrtM23Zeta3,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure IdealTestMain =

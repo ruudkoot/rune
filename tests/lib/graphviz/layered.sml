@@ -333,12 +333,97 @@ struct
         !hookCalled)
     end
 
+  fun testRankConstraintHardeningAndParallelSifting () =
+    let
+      (* Chain 0 -> 1 -> 2 -> 3 with contradictory RankMin [2] (has ancestor 0, 1) and RankMax [1]:
+         ranks must remain strictly finite and respect acyclic DAG flow without collapsing to all-zero. *)
+      val chain = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3],
+        edges = [(0, 1, ()), (1, 2, ()), (2, 3, ())]
+      }
+      val rContra = GL.layoutWithResult {
+        rankdir = GL.RankTB,
+        cycleBreaker = GL.CycleGreedyFas,
+        rankAssigner = GL.RankNetworkSimplex,
+        crossingMinimizer = GL.CrossBarycenter,
+        coordAssigner = GL.CoordBrandesKopf,
+        edgeRouter = GL.RoutePolyline,
+        nodesepPt = 20.0, ranksepPt = 30.0, clusterPaddingPt = 10.0,
+        defaultNodeSize = {width = 30.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 30.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Box,
+        nodePorts = fn _ => NONE, edgePorts = fn _ => NONE,
+        rankConstraints = [GL.RankMin [2], GL.RankMax [1]],
+        hierarchy = NONE, hyperedges = [],
+        swimlaneOrientation = GL.LaneNone, swimlanes = [],
+        limits = GraphVizLimits.defaultLimits, crossingPasses = 8,
+        phaseHooks = GL.defaultHooks
+      } chain
+
+      (* Wide-to-narrow hourglass + parallel edges: exercises BK right-to-left bound and parallel swap delta *)
+      val hourglass = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3, 4, 5, 6],
+        edges = [
+          (0, 1, ()), (0, 2, ()), (0, 3, ()), (0, 4, ()), (0, 5, ()),
+          (1, 6, ()), (1, 6, ()), (2, 6, ()), (3, 6, ()), (4, 6, ()), (5, 6, ()), (5, 6, ())
+        ]
+      }
+      val rTrans = GL.layoutWithResult {
+        rankdir = GL.RankTB,
+        cycleBreaker = GL.CycleGreedyFas,
+        rankAssigner = GL.RankNetworkSimplex,
+        crossingMinimizer = GL.CrossTranspose,
+        coordAssigner = GL.CoordBrandesKopf,
+        edgeRouter = GL.RoutePolyline,
+        nodesepPt = 18.0, ranksepPt = 32.0, clusterPaddingPt = 10.0,
+        defaultNodeSize = {width = 28.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 28.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Box,
+        nodePorts = fn _ => NONE, edgePorts = fn _ => NONE,
+        rankConstraints = [], hierarchy = NONE, hyperedges = [],
+        swimlaneOrientation = GL.LaneNone, swimlanes = [],
+        limits = GraphVizLimits.defaultLimits, crossingPasses = 12,
+        phaseHooks = GL.defaultHooks
+      } hourglass
+      val rSift = GL.layoutWithResult {
+        rankdir = GL.RankTB,
+        cycleBreaker = GL.CycleGreedyFas,
+        rankAssigner = GL.RankNetworkSimplex,
+        crossingMinimizer = GL.CrossSifting,
+        coordAssigner = GL.CoordBrandesKopf,
+        edgeRouter = GL.RoutePolyline,
+        nodesepPt = 18.0, ranksepPt = 32.0, clusterPaddingPt = 10.0,
+        defaultNodeSize = {width = 28.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 28.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Box,
+        nodePorts = fn _ => NONE, edgePorts = fn _ => NONE,
+        rankConstraints = [], hierarchy = NONE, hyperedges = [],
+        swimlaneOrientation = GL.LaneNone, swimlanes = [],
+        limits = GraphVizLimits.defaultLimits, crossingPasses = 12,
+        phaseHooks = GL.defaultHooks
+      } hourglass
+    in
+      check ("contradictory RankMin/RankMax constraints preserve acyclic DAG rank ordering without collapse",
+        rankOf (#nodeRanks rContra, 0) < rankOf (#nodeRanks rContra, 1)
+        andalso rankOf (#nodeRanks rContra, 1) < rankOf (#nodeRanks rContra, 2)
+        andalso rankOf (#nodeRanks rContra, 2) < rankOf (#nodeRanks rContra, 3)
+        andalso approx (1.0e~6, LM.nodeOverlapArea (#layout rContra), 0.0));
+      check ("CrossTranspose and CrossSifting on wide-to-narrow parallel-edge hourglass have 0 crossings and 0 overlaps",
+        #crossingCount rTrans = 0 andalso #crossingCount rSift = 0
+        andalso approx (1.0e~6, LM.nodeOverlapArea (#layout rTrans), 0.0)
+        andalso approx (1.0e~6, LM.nodeOverlapArea (#layout rSift), 0.0))
+    end
+
   val tests =
     Test.describe "graphviz/layered"
       [Test.it "empty-self-loop-and-cycles" testEmptySelfLoopAndCycles,
        Test.it "rank-assigners-and-constraints" testRankAssignersAndConstraints,
        Test.it "crossing-minimizers-and-coords" testCrossingMinimizersAndCoords,
-       Test.it "rankdirs-limits-and-hooks" testRankdirsAndLimitsAndHooks]
+       Test.it "rankdirs-limits-and-hooks" testRankdirsAndLimitsAndHooks,
+       Test.it "rank-constraint-hardening-and-parallel-sifting" testRankConstraintHardeningAndParallelSifting]
 end
 
 structure GraphLayeredTestsMain =

@@ -182,13 +182,67 @@ struct
         andalso Real.<= (#nodeOverlapArea (LM.evaluate (tree, #layout rTreeVis)), 1.0e~6))
     end
 
+  fun testNonPlanarUpwardDagAndCustomNodeSizes () =
+    let
+      (* Non-planar DAG (acyclic orientation of K5): inserts crossing dummies >= n during planarization.
+         Previously crashed with Subscript in UpwardPlanar embedding traversal. *)
+      val k5Dag = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3, 4],
+        edges = [
+          (0, 1, ()), (0, 2, ()), (0, 3, ()), (0, 4, ()),
+          (1, 2, ()), (1, 3, ()), (1, 4, ()),
+          (2, 3, ()), (2, 4, ()),
+          (3, 4, ())
+        ]
+      }
+      val rUpK5 = GO.layoutWithResult (GO.withAlgorithm GO.UpwardPlanar GO.defaultOptions) k5Dag
+      val layUpK5 = #layout rUpK5
+      val allUpK5 = List.all (fn (_, info) =>
+        let
+          val cSrc = #center (valOf (GG.findNode (layUpK5, #src info)))
+          val cDst = #center (valOf (GG.findNode (layUpK5, #dst info)))
+        in
+          #y cDst < #y cSrc
+        end) (Graph.edges k5Dag)
+
+      (* Oversized custom nodeSize on Schnyder, FPP, and Tutte must keep zero node overlap *)
+      val k4 = Graph.fromCsr (GraphGen.complete (GraphCsr.Undirected, 4))
+      fun mkBigSizeOpts alg : GO.options = {
+        algorithm = alg,
+        compactor = GO.CompactFlow,
+        gridStepPt = 20.0, nodesepPt = 24.0, ranksepPt = 32.0,
+        defaultNodeSize = {width = 28.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn u => if u = 0 then {width = 120.0, height = 80.0} else {width = 60.0, height = 40.0},
+        nodeShape = fn _ => GraphShape.Box,
+        initialPos = NONE,
+        limits = GraphVizLimits.defaultLimits
+      }
+      val rSchBig = GO.layoutWithResult (mkBigSizeOpts GO.StraightSchnyder) k4
+      val rFppBig = GO.layoutWithResult (mkBigSizeOpts GO.StraightFpp) k4
+      val rTutBig = GO.layoutWithResult (mkBigSizeOpts GO.StraightTutte) k4
+    in
+      check ("UpwardPlanar handles non-planar K5 DAG without Subscript crash and keeps all edges upward",
+        Vector.length (#nodes layUpK5) = 5
+        andalso #crossingCount rUpK5 >= 1
+        andalso Real.isFinite (#widthPt layUpK5)
+        andalso Real.isFinite (#heightPt layUpK5)
+        andalso Real.<= (LM.nodeOverlapArea layUpK5, 1.0e~6)
+        andalso allUpK5);
+      check ("Schnyder, FPP, and Tutte scale grid step to oversized custom nodeSize with 0 overlaps",
+        okPlanarStraight (k4, rSchBig)
+        andalso okPlanarStraight (k4, rFppBig)
+        andalso okPlanarStraight (k4, rTutBig))
+    end
+
   val tests =
     Test.describe "graphviz/planar-straight"
       [Test.it "schnyder-wood" testSchnyderWood,
        Test.it "fpp-canonical" testFppCanonical,
        Test.it "tutte-convex" testTutteConvex,
        Test.it "upward-planar" testUpwardPlanar,
-       Test.it "visibility-representation" testVisibilityRepresentation]
+       Test.it "visibility-representation" testVisibilityRepresentation,
+       Test.it "non-planar-upward-dag-and-custom-node-sizes" testNonPlanarUpwardDagAndCustomNodeSizes]
 end
 
 structure GraphPlanarStraightTestsMain =

@@ -286,12 +286,167 @@ struct
              andalso #widthPt emptySc > 0.0)
     end
 
+  fun testHardeningRegressions () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+
+      (* 1. Theme empty spectrogram cmap & NaN *)
+      val emptyCmapTh = NlpVizTheme.withSpectrogramCmap [] NlpVizTheme.light
+      val cEmpty = NlpVizTheme.sampleSpectrogram emptyCmapTh nan
+
+      (* 2. Cyclic, self-loop, negative, OOB, multi-root dependency graph + non-finite widthPt *)
+      fun mkTok (id, form, head) : NlpDoc.token = {
+        id = id, form = form, span = {startByte = 0, endByte = String.size form},
+        lemma = NONE, upos = SOME "NOUN", xpos = NONE, feats = [],
+        head = head, deprel = SOME "dep", spaceAfter = true
+      }
+      val nastyDepDoc = NlpDoc.fromTokens {
+        text = "a b c d e f",
+        tokens = Vector.fromList [
+          mkTok (1, "a", SOME 2),
+          mkTok (2, "b", SOME 1),
+          mkTok (3, "c", SOME 3),
+          mkTok (4, "d", SOME ~1),
+          mkTok (5, "e", SOME 999),
+          mkTok (6, "f", SOME 0),
+          mkTok (7, "g", SOME 0)
+        ],
+        sentences = Vector.fromList []
+      }
+      val depInfCfg : NlpVizParse.dep_config = {
+        book = book, theme = NlpVizTheme.light, widthPt = SOME posInf,
+        showPos = true, showMorph = false, showLemma = false, compact = false,
+        title = NONE, sentenceIndex = 0
+      }
+      val nastyDepSc = NlpVizParse.depArcsToDraw depInfCfg nastyDepDoc
+      val emptyNegWSc = NlpVizParse.depArcsToDraw {
+        book = book, theme = NlpVizTheme.light, widthPt = SOME ~20.0,
+        showPos = true, showMorph = false, showLemma = false, compact = false,
+        title = NONE, sentenceIndex = 0
+      } (NlpDoc.empty "")
+
+      (* 3. Deep constituency tree (>256 depth), empty Node, wide internal label, non-finite gaps *)
+      fun mkDeepTree (0, acc) = acc
+        | mkDeepTree (k, acc) = mkDeepTree (k - 1, NlpParse.Node ("S", [acc]))
+      val deepTree = mkDeepTree (320, NlpParse.Leaf ("NN", "leaf"))
+      val deepTreeSc = NlpVizParse.constituencyToDraw {
+        book = book, theme = NlpVizTheme.light, widthPt = SOME nan,
+        levelGapPt = posInf, siblingGapPt = nan, title = NONE, showPosBadge = true
+      } deepTree
+      val wideEmptyTree = NlpParse.Node ("VERY_WIDE_INTERNAL_CONSTITUENT_LABEL", [NlpParse.Node ("X", [])])
+      val wideTreeSc = NlpVizParse.constituencyToDraw (NlpVizParse.defaultTreeConfig book) wideEmptyTree
+
+      (* 4. Empty, nested, and overlapping NER entity spans (plus NlpDoc bounds check) *)
+      val nerToks = Vector.fromList [
+        mkTok (1, "New", NONE), mkTok (2, "York", NONE), mkTok (3, "City", NONE), mkTok (4, "Hall", NONE)
+      ]
+      val baseNerDoc = NlpDoc.fromTokens {
+        text = "New York City Hall", tokens = nerToks, sentences = Vector.fromList []
+      }
+      val oobEntRejected =
+        (ignore (NlpDoc.withEntities (Vector.fromList [
+          {label = "BAD_OOB", startToken = 0, endToken = 99, span = {startByte = 0, endByte = 0}, score = 0.5}
+        ]) baseNerDoc); false)
+        handle NlpError.Error {category = NlpError.Format, ...} => true
+      val nastyEnts = Vector.fromList [
+        {label = "EMPTY", startToken = 2, endToken = 2, span = {startByte = 9, endByte = 9}, score = 0.5},
+        {label = "INNER", startToken = 0, endToken = 1, span = {startByte = 0, endByte = 3}, score = 0.8},
+        {label = "OUTER", startToken = 0, endToken = 3, span = {startByte = 0, endByte = 13}, score = 0.9},
+        {label = "OVERLAP", startToken = 1, endToken = 4, span = {startByte = 4, endByte = 18}, score = 0.7}
+      ]
+      val nastyNerDoc = NlpDoc.withEntities nastyEnts baseNerDoc
+      val nastyNerSc = NlpVizText.entitiesToDraw {
+        book = book, theme = NlpVizTheme.light, maxWidthPt = posInf,
+        fontSizePt = nan, showPos = true, showEntityLabels = true, title = NONE
+      } nastyNerDoc
+
+      (* 5. Empty, ragged, negative-count, NaN-metric confusion matrix *)
+      val emptyRep : NlpEval.classification_report = {
+        accuracy = nan, macroF1 = posInf, microF1 = nan, weightedF1 = nan, kappa = nan,
+        labels = Vector.fromList [], confusion = Vector.fromList [], perClass = []
+      }
+      val raggedRep : NlpEval.classification_report = {
+        accuracy = nan, macroF1 = 0.0, microF1 = 0.0, weightedF1 = 0.0, kappa = nan,
+        labels = Vector.fromList ["A", "B", "C"],
+        confusion = Vector.fromList [Vector.fromList [~5, 2], Vector.fromList [0]],
+        perClass = []
+      }
+      val cmEmptySc = NlpVizText.confusionMatrixToDraw {
+        book = book, theme = NlpVizTheme.light, sizePt = posInf,
+        normalize = true, annotate = true, title = NONE
+      } emptyRep
+      val cmRaggedSc = NlpVizText.confusionMatrixToDraw (NlpVizText.defaultConfusionConfig book) raggedRep
+
+      (* 6. Speech bounds: oversized nFft, fmin >= nyquist, NaN/Inf/unnormalized audio, bad pitchRange/phonemes *)
+      val sr = 16000
+      val nanAudio = Audio.tabulate {
+        frames = 1600, sampleRate = sr, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (i, _) =>
+        if i mod 17 = 0 then nan
+        else if i mod 29 = 0 then posInf
+        else ~3.5 + 1.5 * Math.sin (Real.fromInt i * 0.05))
+      val bigFftRaised =
+        (ignore (NlpVizSpeech.logMelSpectrogram {
+          nFft = 200000, hopLength = 160, nMels = 32, fminHz = 0.0, fmaxHz = 8000.0,
+          scale = SpeechFeature.Slaney
+        } nanAudio); false)
+        handle SpeechError.Error {code = SpeechError.AudioFormat, ...} => true
+      val badFminRaised =
+        (ignore (NlpVizSpeech.logMelSpectrogram {
+          nFft = 256, hopLength = 160, nMels = 32, fminHz = 9000.0, fmaxHz = 12000.0,
+          scale = SpeechFeature.Slaney
+        } nanAudio); false)
+        handle SpeechError.Error {code = SpeechError.AudioFormat, ...} => true
+      val speechCfg0 = NlpVizSpeech.defaultSpeechConfig book
+      val nastySpeechSc = NlpVizSpeech.speechToDraw {
+        book = book, theme = emptyCmapTh, widthPt = 360.0, title = NONE,
+        showWaveform = true, showSpectrogram = true, showF0 = true, showVad = true,
+        nFft = 256, hopLength = 128, nMels = 16, fminHz = 50.0, fmaxHz = 8000.0,
+        melScale = SpeechFeature.Slaney, pitchRangeHz = (nan, posInf),
+        vadOptions = #vadOptions speechCfg0
+      } {
+        audio = nanAudio, transcript = NONE,
+        phonemes = [
+          {label = "bad", startSec = nan, endSec = posInf},
+          {label = "ok", startSec = 0.01, endSec = 0.08}
+        ]
+      }
+      val speechSvg = SvgDraw.fromDraw nastySpeechSc
+    in
+      check ("empty spectrogram cmap returns finite color",
+             Color.alpha cEmpty > 0.0);
+      check ("cyclic/self-loop/negative/OOB/multi-root deps & non-finite widthPt produce finite scenes",
+             Real.isFinite (#widthPt nastyDepSc) andalso #widthPt nastyDepSc > 0.0
+             andalso Real.isFinite (#heightPt nastyDepSc) andalso #heightPt nastyDepSc > 0.0
+             andalso Real.isFinite (#widthPt emptyNegWSc) andalso #widthPt emptyNegWSc > 0.0);
+      check ("deep (>256) and wide-label constituency trees terminate with finite dimensions",
+             Real.isFinite (#widthPt deepTreeSc) andalso #widthPt deepTreeSc > 0.0
+             andalso Real.isFinite (#heightPt deepTreeSc) andalso #heightPt deepTreeSc > 0.0
+             andalso Real.isFinite (#widthPt wideTreeSc) andalso #widthPt wideTreeSc > 0.0);
+      check ("overlapping/nested/empty NER spans and non-finite config produce finite scene",
+             oobEntRejected
+             andalso Real.isFinite (#widthPt nastyNerSc) andalso #widthPt nastyNerSc > 0.0
+             andalso Real.isFinite (#heightPt nastyNerSc) andalso #heightPt nastyNerSc > 0.0);
+      check ("empty/ragged/negative/NaN confusion matrices produce valid finite scenes",
+             Real.isFinite (#widthPt cmEmptySc) andalso #widthPt cmEmptySc > 0.0
+             andalso Real.isFinite (#widthPt cmRaggedSc) andalso #widthPt cmRaggedSc > 0.0);
+      check ("speech rejects oversized nFft & fmin>=nyquist and handles NaN/Inf audio & phonemes",
+             bigFftRaised andalso badFminRaised
+             andalso Real.isFinite (#widthPt nastySpeechSc) andalso #widthPt nastySpeechSc > 0.0
+             andalso Real.isFinite (#heightPt nastySpeechSc) andalso #heightPt nastySpeechSc > 0.0
+             andalso SvgValidate.isValid Svg.Svg2 speechSvg)
+    end
+
   val tests =
     Test.describe "nlp/draw"
       [Test.it "NlpVizTheme" testTheme,
        Test.it "NlpVizParse" testParse,
        Test.it "NlpVizText" testText,
-       Test.it "NlpVizSpeech" testSpeech]
+       Test.it "NlpVizSpeech" testSpeech,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure NlpDrawMain = Main (struct val name = "nlp/draw" val tests = NlpDrawTests.tests end)

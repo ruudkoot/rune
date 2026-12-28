@@ -91,20 +91,27 @@ struct
         let
           val reqSegs = splitPath (#target req)
           val allowed = ref ([] : string list)
+          val headFallback = ref (NONE : (route_handler * (string * string) list) option)
           fun search [] =
-                if null (!allowed) then HttpTypes.textResponse (HttpTypes.statusNotFound, "Not Found")
-                else
-                  let
-                    val h = HttpTypes.headersFromList [("Allow", String.concatWith ", " (List.rev (!allowed)))]
-                  in HttpTypes.makeResponse {status = HttpTypes.statusMethodNotAllowed, headers = h, body = HttpTypes.textBody "Method Not Allowed"} end
+                (case !headFallback of
+                   SOME (h, params) => h {req = req, params = params}
+                 | NONE =>
+                     if null (!allowed) then HttpTypes.textResponse (HttpTypes.statusNotFound, "Not Found")
+                     else
+                       let
+                         val h = HttpTypes.headersFromList [("Allow", String.concatWith ", " (List.rev (!allowed)))]
+                       in HttpTypes.makeResponse {status = HttpTypes.statusMethodNotAllowed, headers = h, body = HttpTypes.textBody "Method Not Allowed"} end)
             | search (e :: rest) =
                 case matchSegs (#segs e, reqSegs) of
                   NONE => search rest
                 | SOME params =>
-                    if #method e = #method req orelse (#method req = HttpTypes.Head andalso #method e = HttpTypes.Get) then
+                    if #method e = #method req then
                       #handler e {req = req, params = params}
                     else
-                      (let val ms = HttpTypes.methodToString (#method e)
+                      (if #method req = HttpTypes.Head andalso #method e = HttpTypes.Get andalso not (isSome (!headFallback)) then
+                         headFallback := SOME (#handler e, params)
+                       else ();
+                       let val ms = HttpTypes.methodToString (#method e)
                        in if List.exists (fn x => x = ms) (!allowed) then () else allowed := ms :: !allowed end;
                        search rest)
         in search routes end
@@ -126,6 +133,15 @@ struct
 
   (* ---- Built-In Middlewares ---- *)
 
+  fun addVaryToken (h : HttpTypes.headers, tok : string) : HttpTypes.headers =
+    let
+      val targetL = Ascii.toLower tok
+      val hasIt = List.exists (fn v =>
+        List.exists (fn t => Ascii.toLower (Ascii.trim t) = targetL)
+          (String.fields (fn c => c = #",") v))
+        (HttpTypes.getAllHeaders (h, "vary"))
+    in if hasIt then h else HttpTypes.addHeader (h, "Vary", tok) end
+
   fun cors {allowOrigin, allowMethods, allowHeaders} next req =
     let
       fun addCors (h : HttpTypes.headers) =
@@ -133,7 +149,7 @@ struct
           val h1 = HttpTypes.setHeader (h, "Access-Control-Allow-Origin", allowOrigin)
           val h2 = if null allowMethods then h1 else HttpTypes.setHeader (h1, "Access-Control-Allow-Methods", String.concatWith ", " allowMethods)
           val h3 = if null allowHeaders then h2 else HttpTypes.setHeader (h2, "Access-Control-Allow-Headers", String.concatWith ", " allowHeaders)
-        in h3 end
+        in if allowOrigin <> "*" then addVaryToken (h3, "Origin") else h3 end
     in
       if #method req = HttpTypes.Options andalso HttpTypes.hasHeader (#headers req, "origin") then
         HttpTypes.makeResponse {status = HttpTypes.statusNoContent, headers = addCors HttpTypes.emptyHeaders, body = HttpTypes.Empty}
@@ -145,8 +161,10 @@ struct
   fun compress () next req =
     let
       val resp = next req
+      val st = #status resp
+      val noBodySt = (st >= 100 andalso st < 200) orelse st = 204 orelse st = 304
     in
-      if #method req = HttpTypes.Head orelse HttpTypes.hasHeader (#headers resp, "content-encoding") then resp
+      if #method req = HttpTypes.Head orelse noBodySt orelse HttpTypes.hasHeader (#headers resp, "content-encoding") then resp
       else
         case HttpTypes.getHeader (#headers req, "accept-encoding") of
           NONE => resp
@@ -163,7 +181,7 @@ struct
                        val comp = HttpBody.compressBytes (enc, raw)
                        val h1 = HttpTypes.setHeader (#headers resp, "Content-Encoding", HttpBody.encodingToString enc)
                        val h2 = HttpTypes.setHeader (h1, "Content-Length", Int.toString (Word8Vector.length comp))
-                       val h3 = HttpTypes.addHeader (h2, "Vary", "Accept-Encoding")
+                       val h3 = addVaryToken (h2, "Accept-Encoding")
                      in {version = #version resp, status = #status resp, reason = #reason resp, headers = h3, body = HttpTypes.Bytes comp, trailers = #trailers resp} end
                  end)
     end
@@ -233,8 +251,19 @@ struct
            | _ => next req)
   end
 
+  fun escapeQuotedRealm (s : string) : string =
+    String.translate (fn c =>
+      let val o0 = Char.ord c
+      in
+        if o0 < 32 orelse o0 = 127 then ""
+        else if c = #"\\" then "\\\\"
+        else if c = #"\"" then "\\\""
+        else String.str c
+      end) s
+
   fun basicAuth {realm, verify} next req =
     let
+      val safeRealm = escapeQuotedRealm realm
       val ok =
         case HttpTypes.getHeader (#headers req, "authorization") of
           SOME auth => (case HttpBody.parseBasicAuth auth of SOME creds => verify creds | NONE => false)
@@ -244,7 +273,7 @@ struct
       else
         HttpTypes.makeResponse {
           status = HttpTypes.statusUnauthorized,
-          headers = HttpTypes.headersFromList [("WWW-Authenticate", "Basic realm=\"" ^ realm ^ "\"")],
+          headers = HttpTypes.headersFromList [("WWW-Authenticate", "Basic realm=\"" ^ safeRealm ^ "\"")],
           body = HttpTypes.textBody "Unauthorized"
         }
     end
@@ -357,7 +386,8 @@ struct
                     (SOME rr, SOME rf) =>
                       let val pfx = if rr = "/" then "/" else rr ^ "/"
                       in rf = rr orelse String.isPrefix pfx rf end
-                  | _ => true
+                  | (SOME _, NONE) => true
+                  | (NONE, _) => false
               in
                 if not inJail then HttpTypes.textResponse (HttpTypes.statusForbidden, "Forbidden")
                 else

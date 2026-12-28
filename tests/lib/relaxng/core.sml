@@ -193,13 +193,108 @@ struct
       check "include override replaces define" (#valid (RelaxNg.validateString s "<r>overridden</r>"))
     end
 
+  fun testSecurityAndHardening () =
+    let
+      val ns = "xmlns='http://relaxng.org/ns/structure/1.0'"
+      val xsd = "datatypeLibrary='http://www.w3.org/2001/XMLSchema-datatypes'"
+      val baseLim = RngConfig.defaultLimits
+      (* 1. Canonical ACI mkChoice keeps ambiguous (a | (a, b))+ bounded under tight maxPatternNodes *)
+      val ambigRng =
+        "<element name='r' " ^ ns ^ "><oneOrMore><choice>" ^
+        "<element name='a'><empty/></element>" ^
+        "<group><element name='a'><empty/></element><element name='b'><empty/></element></group>" ^
+        "</choice></oneOrMore></element>"
+      val tightLim = {
+        maxIncludeDepth = #maxIncludeDepth baseLim,
+        maxPatternNodes = 128,
+        maxMemoEntries = #maxMemoEntries baseLim,
+        maxListTokens = #maxListTokens baseLim,
+        maxTextBytes = #maxTextBytes baseLim,
+        maxIdEntries = #maxIdEntries baseLim,
+        maxErrors = #maxErrors baseLim
+      }
+      val sAmbig = RelaxNg.compileXmlString (RngConfig.withLimits tightLim RngConfig.default) ambigRng
+      fun repStr (0, _) = ""
+        | repStr (k, s) = s ^ repStr (k - 1, s)
+      val longAmbigXml = "<r>" ^ repStr (60, "<a/><a/><b/>") ^ "</r>"
+      (* 2. Pathological interleave hitting tiny maxPatternNodes reports RNG-LIMIT-STATES cleanly *)
+      val interRng =
+        "<element name='r' " ^ ns ^ "><interleave>" ^
+        "<optional><element name='a'><empty/></element></optional>" ^
+        "<optional><element name='b'><empty/></element></optional>" ^
+        "<optional><element name='c'><empty/></element></optional>" ^
+        "<optional><element name='d'><empty/></element></optional>" ^
+        "<optional><element name='e'><empty/></element></optional>" ^
+        "<optional><element name='f'><empty/></element></optional>" ^
+        "<optional><element name='g'><empty/></element></optional>" ^
+        "<optional><element name='h'><empty/></element></optional>" ^
+        "</interleave></element>"
+      val tinyLim = {
+        maxIncludeDepth = #maxIncludeDepth baseLim,
+        maxPatternNodes = 35,
+        maxMemoEntries = #maxMemoEntries baseLim,
+        maxListTokens = #maxListTokens baseLim,
+        maxTextBytes = #maxTextBytes baseLim,
+        maxIdEntries = #maxIdEntries baseLim,
+        maxErrors = #maxErrors baseLim
+      }
+      val interHitLimit =
+        let
+          val sInter = RelaxNg.compileXmlString (RngConfig.withLimits tinyLim RngConfig.default) interRng
+          val res = RelaxNg.validateString sInter "<r><a/><b/><c/><d/><e/><f/><g/><h/></r>"
+        in
+          not (#valid res) andalso List.exists (fn e => #code e = "RNG-LIMIT-STATES") (#errors res)
+        end
+        handle RelaxNg.SchemaError {code, ...} => code = "RNG-LIMIT-STATES"
+      (* 3. Cyclic include & cyclic externalRef rejected with RNG-SIMP-CYCLE *)
+      val cycIncA = "<grammar " ^ ns ^ "><include href='b.rng'/></grammar>"
+      val cycIncB = "<grammar " ^ ns ^ "><include href='a.rng'/></grammar>"
+      val cycRes = fn u =>
+        if String.isSuffix "a.rng" u then SOME (RngConfig.ResolvedXml (Xml.parse cycIncA))
+        else if String.isSuffix "b.rng" u then SOME (RngConfig.ResolvedXml (Xml.parse cycIncB))
+        else NONE
+      val cycCfg = RngConfig.withBaseUri (SOME "file:///a.rng") (RngConfig.withSchemaResolver cycRes RngConfig.default)
+      val cycExtA = "<externalRef " ^ ns ^ " href='b.rng'/>"
+      val cycExtB = "<externalRef " ^ ns ^ " href='a.rng'/>"
+      val cycExtRes = fn u =>
+        if String.isSuffix "a.rng" u then SOME (RngConfig.ResolvedXml (Xml.parse cycExtA))
+        else if String.isSuffix "b.rng" u then SOME (RngConfig.ResolvedXml (Xml.parse cycExtB))
+        else NONE
+      val cycExtCfg = RngConfig.withBaseUri (SOME "file:///a.rng") (RngConfig.withSchemaResolver cycExtRes RngConfig.default)
+      (* 4. withDirectoryResolver blocks traversal, percent-encoded traversal, non-file scheme, NUL *)
+      val dirCfg = RngConfig.withDirectoryResolver "/tmp" RngConfig.default
+      val dirRes = valOf (RngConfig.schemaResolverOf dirCfg)
+      (* 5. <value type="NOTATION"> compiles without false compile-time failure *)
+      val notRng = "<element name='r' " ^ ns ^ " " ^ xsd ^ "><value type='NOTATION'>n1</value></element>"
+      (* 6. Fragmented comment-split text inside <value> coalesces in O(N) *)
+      val fragText = repStr (300, "a<!--x-->")
+      val fragRng = "<element name='r' " ^ ns ^ "><value type='string'>" ^ fragText ^ "</value></element>"
+      val sFrag = RelaxNg.compileXmlString RngConfig.default fragRng
+    in
+      check "canonical ACI choice validates 180-elem ambiguous doc within 128 nodes"
+        (#valid (RelaxNg.validateString sAmbig longAmbigXml));
+      check "tiny maxPatternNodes triggers RNG-LIMIT-STATES cleanly" interHitLimit;
+      check "cyclic include rejected with RNG-SIMP-CYCLE"
+        (rejectsWithCode (cycCfg, cycIncA, "RNG-SIMP-CYCLE"));
+      check "cyclic externalRef rejected with RNG-SIMP-CYCLE"
+        (rejectsWithCode (cycExtCfg, cycExtA, "RNG-SIMP-CYCLE"));
+      check "dir resolver rejects .." (not (isSome (dirRes "../etc/passwd")));
+      check "dir resolver rejects %2e%2e" (not (isSome (dirRes "%2e%2e/etc/passwd")));
+      check "dir resolver rejects http scheme" (not (isSome (dirRes "http://evil.example/a.rng")));
+      check "dir resolver rejects NUL byte" (not (isSome (dirRes "file:///tmp/a\000.rng")));
+      check "NOTATION value compiles cleanly" (compilesOk (RngConfig.default, notRng));
+      check "fragmented <value> coalesces accurately"
+        (#valid (RelaxNg.validateString sFrag ("<r>" ^ repStr (300, "a") ^ "</r>")))
+    end
+
   val tests =
     Test.describe "relaxng/core"
       [Test.it "name-class-algebra" testNameClassAlgebra,
        Test.it "custom-datatype-library" testCustomDatatypeLibrary,
        Test.it "simplification-and-static-restrictions" testSimplificationAndStaticRestrictions,
        Test.it "validation-features-and-recovery" testValidationFeaturesAndRecovery,
-       Test.it "include-overrides-and-resolver-deny" testIncludeOverridesAndResolverDeny]
+       Test.it "include-overrides-and-resolver-deny" testIncludeOverridesAndResolverDeny,
+       Test.it "security-and-hardening" testSecurityAndHardening]
 end
 
 structure RelaxNgCoreTestsMain = Main (struct val name = "relaxng/core" val tests = RelaxNgCoreTests.tests end)

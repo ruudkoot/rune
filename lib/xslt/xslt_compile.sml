@@ -774,7 +774,15 @@ struct
                   case preprocessElement (env, el) of
                     NONE => loop (ns, acc)
                   | SOME (env1, attrs) =>
-                      loop (ns, compileParamDecl (env1, attrs, #children el) :: acc)
+                      let
+                        val pd = compileParamDecl (env1, attrs, #children el)
+                        val () =
+                          if List.exists (fn prev => XmlName.equalExpanded (#name prev, #name pd)) acc then
+                            fail ("XTSE0580", "Duplicate parameter '$" ^ XmlName.qualifiedName (#name pd) ^ "'", NONE)
+                          else ()
+                      in
+                        loop (ns, pd :: acc)
+                      end
                 else (List.rev acc, n :: ns)
             | _ => (List.rev acc, n :: ns)
     in
@@ -790,7 +798,15 @@ struct
                  if isXslElem (el, "sort") then
                    (compileSort (env1, attrs, #children el) :: sorts, wps)
                  else if isXslElem (el, "with-param") then
-                   (sorts, compileWithParam (env1, attrs, #children el) :: wps)
+                   let
+                     val wp = compileWithParam (env1, attrs, #children el)
+                     val () =
+                       if List.exists (fn prev => XmlName.equalExpanded (#name prev, #name wp)) wps then
+                         fail ("XTSE0670", "Duplicate xsl:with-param '$" ^ XmlName.qualifiedName (#name wp) ^ "'", NONE)
+                       else ()
+                   in
+                     (sorts, wp :: wps)
+                   end
                  else (sorts, wps))
         | step (_, acc) = acc
       val (rs, rwp) = List.foldl step ([], []) nodes
@@ -1093,7 +1109,7 @@ struct
                                 case getAttr (cAttrs, "errors") of
                                   NONE => [NtWild]
                                 | SOME s =>
-                                    List.map (fn tok => parseNameTest (#nsMap env1, SOME errNs, false, tok, NONE)) (splitWs s)
+                                    List.map (fn tok => parseNameTest (#nsMap env1, SOME errNs, true, tok, NONE)) (splitWs s)
                               val cSel = Option.map (fn s => compileXPath (envSc env1, s, NONE)) (getAttr (cAttrs, "select"))
                               val clause : catch_clause = {
                                 errors = errTests,
@@ -1596,8 +1612,13 @@ struct
                   case getAttr (attrs, "priority") of
                     NONE => NONE
                   | SOME s =>
-                      (case Real.fromString (trim s) of
-                         SOME r => SOME r
+                      (case XdmDecimal.fromString (trim s) of
+                         SOME d =>
+                           let val r = XdmDecimal.toReal d
+                           in
+                             if Real.isFinite r then SOME r
+                             else fail ("XTSE0530", "Invalid priority='" ^ s ^ "'", NONE)
+                           end
                        | NONE => fail ("XTSE0530", "Invalid priority='" ^ s ^ "'", NONE))
                 val modes =
                   case getAttr (attrs, "mode") of
@@ -2721,11 +2742,15 @@ struct
                 let
                   val u = resolveUriRelative (#baseUri curEnv, href, NONE)
                   val uStr = Uri.toString u
+                  val inStack =
+                    List.exists (fn s => s = uStr) importStack orelse
+                    List.exists (fn s => s = uStr) includeStack
                   val () =
-                    if isImport andalso List.exists (fn s => s = uStr) importStack then
-                      fail ("XTSE0210", "Circular xsl:import of '" ^ uStr ^ "'", NONE)
-                    else if (not isImport) andalso List.exists (fn s => s = uStr) includeStack then
-                      fail ("XTSE0180", "Circular xsl:include of '" ^ uStr ^ "'", NONE)
+                    if inStack then
+                      if isImport then fail ("XTSE0210", "Circular xsl:import of '" ^ uStr ^ "'", NONE)
+                      else fail ("XTSE0180", "Circular xsl:include of '" ^ uStr ^ "'", NONE)
+                    else if List.length importStack + List.length includeStack >= 64 then
+                      fail ("XTSE0165", "Maximum xsl:import/xsl:include nesting depth (64) exceeded", NONE)
                     else ()
                 in
                   case #importResolver cfg of
@@ -2914,8 +2939,62 @@ struct
             end
         end
 
-      val (finalEnv, rawBag, pkgName, pkgVer) = compileModuleDoc (doc, NONE, NONE, [], [])
+      val rootInitStack =
+        case #baseUri doc of
+          SOME s => [Uri.toString (Uri.parse (Uri.Rfc3987, s)) handle Uri.InvalidUri _ => s]
+        | NONE => []
+      val (finalEnv, rawBag, pkgName, pkgVer) = compileModuleDoc (doc, NONE, NONE, rootInitStack, [])
       val bag = revBag rawBag
+
+      (* Compile-time cycle detection for xsl:attribute-set (XTSE0720) and xsl:character-map (XTSE1600) *)
+      val () =
+        let
+          fun isOriginalQ (q : XmlName.qname) = #uri q = SOME xslNs andalso #localName q = "original"
+          val attrSets = #attrSets bag
+          fun sameKey ((p1 : string, q1 : XmlName.qname), (p2 : string, q2 : XmlName.qname)) =
+            p1 = p2 andalso XmlName.equalExpanded (q1, q2)
+          fun visibleTargets (pkg : string, refQ : XmlName.qname) : (string * XmlName.qname) list =
+            if isOriginalQ refQ then []
+            else
+              List.mapPartial (fn AttrSetDecl b =>
+                if XmlName.equalExpanded (#name b, refQ) andalso
+                   (#ownerPkg b = pkg orelse (#visibility b <> VisPrivate andalso #visibility b <> VisHidden)) then
+                  SOME (#ownerPkg b, #name b)
+                else NONE) attrSets
+          fun depsOf (pkg, q) =
+            List.concat (List.mapPartial (fn AttrSetDecl a =>
+              if #ownerPkg a = pkg andalso XmlName.equalExpanded (#name a, q) then
+                SOME (List.concat (List.map (fn rq => visibleTargets (pkg, rq)) (#useSets a)))
+              else NONE) attrSets)
+          val doneRef = ref ([] : (string * XmlName.qname) list)
+          fun dfsAttr (stack, node as (_, q)) =
+            if List.exists (fn x => sameKey (x, node)) stack then
+              fail ("XTSE0720", "Circular reference in xsl:attribute-set '" ^ XmlName.qualifiedName q ^ "'", NONE)
+            else if List.exists (fn x => sameKey (x, node)) (!doneRef) then ()
+            else
+              (List.app (fn nxt => dfsAttr (node :: stack, nxt)) (depsOf node);
+               doneRef := node :: !doneRef)
+        in
+          List.app (fn AttrSetDecl a => dfsAttr ([], (#ownerPkg a, #name a))) attrSets
+        end
+
+      val () =
+        let
+          val charMaps = #charMaps bag
+          fun depsOf (q : XmlName.qname) : XmlName.qname list =
+            List.concat (List.mapPartial (fn cm =>
+              if XmlName.equalExpanded (#name cm, q) then SOME (#useMaps cm) else NONE) charMaps)
+          val doneRef = ref ([] : XmlName.qname list)
+          fun dfsCm (stack, q) =
+            if List.exists (fn x => XmlName.equalExpanded (x, q)) stack then
+              fail ("XTSE1600", "Circular reference in xsl:character-map '" ^ XmlName.qualifiedName q ^ "'", NONE)
+            else if List.exists (fn x => XmlName.equalExpanded (x, q)) (!doneRef) then ()
+            else
+              (List.app (fn nxt => dfsCm (q :: stack, nxt)) (depsOf q);
+               doneRef := q :: !doneRef)
+        in
+          List.app (fn cm => dfsCm ([], #name cm)) charMaps
+        end
 
       (* If compiling a runnable top-level stylesheet, ensure no visible abstract components remain un-overridden *)
       val () =

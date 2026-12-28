@@ -55,16 +55,32 @@ struct
         end
     end
 
+  val maxFpBits : int = 16777216
+
   fun checkNBits (nBits : int) : unit =
     if nBits <= 0 then
       ChemError.fail (ChemError.Format, "FP-NBITS",
         "fingerprint nBits must be positive, got " ^ Int.toString nBits)
+    else if nBits > maxFpBits then
+      ChemError.fail (ChemError.LimitExceeded, "FP-NBITS-LIMIT",
+        "fingerprint nBits " ^ Int.toString nBits ^ " exceeds limit " ^ Int.toString maxFpBits)
     else ()
+
+  fun wordsForBits (nBits : int) : int =
+    (nBits - 1) div 32 + 1
+
+  fun setBitWordArr (arr : Word32.word array, bitIdx : int) : unit =
+    let
+      val wi = bitIdx div 32
+      val bi = Word.fromInt (bitIdx mod 32)
+    in
+      Array.update (arr, wi, Word32.orb (Array.sub (arr, wi), Word32.<< (one32, bi)))
+    end
 
   fun emptyBitVect (nBits : int) : bit_vect =
     let
       val () = checkNBits nBits
-      val nw = (nBits + 31) div 32
+      val nw = wordsForBits nBits
     in
       {numBits = nBits, words = Vector.tabulate (nw, fn _ => zero32)}
     end
@@ -72,20 +88,14 @@ struct
   fun fromOnBits (nBits : int, bits : int list) : bit_vect =
     let
       val () = checkNBits nBits
-      val nw = (nBits + 31) div 32
+      val nw = wordsForBits nBits
       val arr = Array.array (nw, zero32)
       fun setOne b =
         if b < 0 orelse b >= nBits then
           ChemError.fail (ChemError.Format, "FP-BIT-RANGE",
             "bit index " ^ Int.toString b ^ " out of range 0.." ^ Int.toString (nBits - 1))
         else
-          let
-            val wi = b div 32
-            val bi = Word.fromInt (b mod 32)
-            val prev = Array.sub (arr, wi)
-          in
-            Array.update (arr, wi, Word32.orb (prev, Word32.<< (one32, bi)))
-          end
+          setBitWordArr (arr, b)
       val () = List.app setOne bits
     in
       {numBits = nBits, words = Array.vector arr}
@@ -94,7 +104,7 @@ struct
   fun fromWord32Vector (nBits : int, words : Word32.word vector) : bit_vect =
     let
       val () = checkNBits nBits
-      val expected = (nBits + 31) div 32
+      val expected = wordsForBits nBits
       val got = Vector.length words
     in
       if got <> expected then
@@ -204,7 +214,7 @@ struct
   fun foldCountVect (nBits : int) (cv : count_vect) : bit_vect =
     let
       val () = checkNBits nBits
-      val nw = (nBits + 31) div 32
+      val nw = wordsForBits nBits
       val arr = Array.array (nw, zero32)
       val nb64 = Word64.fromInt nBits
       val () =
@@ -212,10 +222,8 @@ struct
           if c > 0 then
             let
               val bitIdx = Word64.toInt (Word64.mod (h, nb64))
-              val wi = bitIdx div 32
-              val bi = Word.fromInt (bitIdx mod 32)
             in
-              Array.update (arr, wi, Word32.orb (Array.sub (arr, wi), Word32.<< (one32, bi)))
+              setBitWordArr (arr, bitIdx)
             end
           else ()) cv
     in
@@ -225,8 +233,48 @@ struct
   fun countTotal (cv : count_vect) : int =
     List.foldl (fn ((_, c), acc) => acc + c) 0 cv
 
-  fun countTanimoto (a : count_vect, b : count_vect) : real =
+  fun normalizeCountVect (cv : count_vect) : (Word64.word * real) list =
     let
+      fun checkFast ([], _) = true
+        | checkFast ((h, c) :: rest, prevOpt) =
+            if c < 0 then
+              ChemError.fail (ChemError.Format, "FP-COUNT-NEG",
+                "count_vect contains negative count " ^ Int.toString c)
+            else if c = 0 then false
+            else
+              case prevOpt of
+                NONE => checkFast (rest, SOME h)
+              | SOME p =>
+                  if Word64.< (p, h) then checkFast (rest, SOME h)
+                  else false
+    in
+      if checkFast (cv, NONE) then
+        List.map (fn (h, c) => (h, Real.fromInt c)) cv
+      else
+        let
+          val () =
+            List.app (fn (_, c) =>
+              if c < 0 then
+                ChemError.fail (ChemError.Format, "FP-COUNT-NEG",
+                  "count_vect contains negative count " ^ Int.toString c)
+              else ()) cv
+          val nonZero = List.filter (fn (_, c) => c > 0) cv
+          val sorted =
+            ListSort.sort (fn ((h1, _), (h2, _)) => Word64.compare (h1, h2)) nonZero
+          fun merge ([], acc) = List.rev acc
+            | merge ((h, c) :: rest, []) = merge (rest, [(h, Real.fromInt c)])
+            | merge ((h, c) :: rest, (ph, pc) :: accRest) =
+                if h = ph then merge (rest, (ph, pc + Real.fromInt c) :: accRest)
+                else merge (rest, (h, Real.fromInt c) :: (ph, pc) :: accRest)
+        in
+          merge (sorted, [])
+        end
+    end
+
+  fun countTanimoto (a0 : count_vect, b0 : count_vect) : real =
+    let
+      val a = normalizeCountVect a0
+      val b = normalizeCountVect b0
       fun loop ([], [], inter, uni) = (inter, uni)
         | loop ((_, ca) :: xs, [], inter, uni) = loop (xs, [], inter, uni + ca)
         | loop ([], (_, cb) :: ys, inter, uni) = loop ([], ys, inter, uni + cb)
@@ -234,15 +282,17 @@ struct
             case Word64.compare (ha, hb) of
               LESS => loop (xs, (hb, cb) :: ys, inter, uni + ca)
             | GREATER => loop ((ha, ca) :: xs, ys, inter, uni + cb)
-            | EQUAL => loop (xs, ys, inter + Int.min (ca, cb), uni + Int.max (ca, cb))
-      val (inter, uni) = loop (a, b, 0, 0)
+            | EQUAL => loop (xs, ys, inter + Real.min (ca, cb), uni + Real.max (ca, cb))
+      val (inter, uni) = loop (a, b, 0.0, 0.0)
     in
-      if uni = 0 then 1.0
-      else Real.fromInt inter / Real.fromInt uni
+      if uni <= 0.0 then 1.0
+      else inter / uni
     end
 
-  fun countDice (a : count_vect, b : count_vect) : real =
+  fun countDice (a0 : count_vect, b0 : count_vect) : real =
     let
+      val a = normalizeCountVect a0
+      val b = normalizeCountVect b0
       fun loop ([], [], inter, sumA, sumB) = (inter, sumA, sumB)
         | loop ((_, ca) :: xs, [], inter, sumA, sumB) = loop (xs, [], inter, sumA + ca, sumB)
         | loop ([], (_, cb) :: ys, inter, sumA, sumB) = loop ([], ys, inter, sumA, sumB + cb)
@@ -250,12 +300,12 @@ struct
             case Word64.compare (ha, hb) of
               LESS => loop (xs, (hb, cb) :: ys, inter, sumA + ca, sumB)
             | GREATER => loop ((ha, ca) :: xs, ys, inter, sumA, sumB + cb)
-            | EQUAL => loop (xs, ys, inter + Int.min (ca, cb), sumA + ca, sumB + cb)
-      val (inter, sumA, sumB) = loop (a, b, 0, 0, 0)
+            | EQUAL => loop (xs, ys, inter + Real.min (ca, cb), sumA + ca, sumB + cb)
+      val (inter, sumA, sumB) = loop (a, b, 0.0, 0.0, 0.0)
       val tot = sumA + sumB
     in
-      if tot = 0 then 0.0
-      else (2.0 * Real.fromInt inter) / Real.fromInt tot
+      if tot <= 0.0 then 0.0
+      else (2.0 * inter) / tot
     end
 
   (* ---- Similarity, Clustering & MaxMin Picking ---- *)
@@ -331,11 +381,38 @@ struct
         end
     end
 
+  fun andPopcount (wa : Word32.word vector, wb : Word32.word vector) : int =
+    let
+      val nw = Vector.length wa
+      fun loop (i, cAnd) =
+        if i >= nw then cAnd
+        else loop (i + 1, cAnd + popcount32 (Word32.andb (Vector.sub (wa, i), Vector.sub (wb, i))))
+    in
+      loop (0, 0)
+    end
+
+  fun tanimotoWithPops (wa : Word32.word vector, cA : int, wb : Word32.word vector, cB : int) : real =
+    let
+      val cAnd = andPopcount (wa, wb)
+      val cOr = cA + cB - cAnd
+    in
+      if cOr = 0 then 1.0
+      else Real.fromInt cAnd / Real.fromInt cOr
+    end
+
   fun bulkTanimoto (query : bit_vect, targets : bit_vect vector) : real vector =
     let
       val n = Vector.length targets
+      val qPop = popcount query
+      val qWords = #words query
     in
-      Vector.tabulate (n, fn i => tanimoto (query, Vector.sub (targets, i)))
+      Vector.tabulate (n, fn i =>
+        let
+          val tgt = Vector.sub (targets, i)
+          val () = checkSameSize (query, tgt)
+        in
+          tanimotoWithPops (qWords, qPop, #words tgt, popcount tgt)
+        end)
     end
 
   fun validateFpVector (fps : bit_vect vector) : unit =
@@ -370,21 +447,27 @@ struct
       if n = 0 then []
       else
         let
+          val pops = Vector.tabulate (n, fn i => popcount (Vector.sub (fps, i)))
+          val wordsVec = Vector.tabulate (n, fn i => #words (Vector.sub (fps, i)))
           val nbrsArr = Array.array (n, [] : int list)
+          val degArr = Array.array (n, 0)
           fun buildI i =
             if i >= n then ()
             else
               let
-                val fpI = Vector.sub (fps, i)
+                val wI = Vector.sub (wordsVec, i)
+                val pI = Vector.sub (pops, i)
                 fun buildJ j =
                   if j >= n then ()
                   else
                     let
-                      val d = 1.0 - tanimoto (fpI, Vector.sub (fps, j))
+                      val d = 1.0 - tanimotoWithPops (wI, pI, Vector.sub (wordsVec, j), Vector.sub (pops, j))
                     in
                       if d <= cutoff then
                         (Array.update (nbrsArr, i, j :: Array.sub (nbrsArr, i));
-                         Array.update (nbrsArr, j, i :: Array.sub (nbrsArr, j)))
+                         Array.update (degArr, i, Array.sub (degArr, i) + 1);
+                         Array.update (nbrsArr, j, i :: Array.sub (nbrsArr, j));
+                         Array.update (degArr, j, Array.sub (degArr, j) + 1))
                       else ();
                       buildJ (j + 1)
                     end
@@ -396,8 +479,7 @@ struct
 
           val candidates =
             ListSort.sort (fn (i, j) =>
-              case Int.compare (List.length (Array.sub (nbrsArr, j)),
-                                List.length (Array.sub (nbrsArr, i))) of
+              case Int.compare (Array.sub (degArr, j), Array.sub (degArr, i)) of
                 EQUAL => Int.compare (i, j)
               | ord => ord) (List.tabulate (n, fn i => i))
 
@@ -409,20 +491,22 @@ struct
                   let
                     val () = Array.update (claimed, leader, true)
                     val rawNbrs = ListSort.sort Int.compare (Array.sub (nbrsArr, leader))
-                    fun takeUnclaimed ([], mAcc) = List.rev mAcc
-                      | takeUnclaimed (u :: us, mAcc) =
-                          if Array.sub (claimed, u) then takeUnclaimed (us, mAcc)
-                          else (Array.update (claimed, u, true); takeUnclaimed (us, u :: mAcc))
-                    val members = takeUnclaimed (rawNbrs, [])
+                    fun takeUnclaimed ([], mAcc, cnt) = (List.rev mAcc, cnt)
+                      | takeUnclaimed (u :: us, mAcc, cnt) =
+                          if Array.sub (claimed, u) then takeUnclaimed (us, mAcc, cnt)
+                          else (Array.update (claimed, u, true); takeUnclaimed (us, u :: mAcc, cnt + 1))
+                    val (members, mCnt) = takeUnclaimed (rawNbrs, [], 1)
                   in
-                    clusterLoop (rest, (leader :: members) :: acc)
+                    clusterLoop (rest, (mCnt, leader :: members) :: acc)
                   end
           val rawClusters = clusterLoop (candidates, [])
+          val sortedClusters =
+            ListSort.sort (fn ((len1, c1), (len2, c2)) =>
+              case Int.compare (len2, len1) of
+                EQUAL => Int.compare (List.hd c1, List.hd c2)
+              | ord => ord) rawClusters
         in
-          ListSort.sort (fn (c1, c2) =>
-            case Int.compare (List.length c2, List.length c1) of
-              EQUAL => Int.compare (List.hd c1, List.hd c2)
-            | ord => ord) rawClusters
+          List.map #2 sortedClusters
         end
     end
 
@@ -440,14 +524,17 @@ struct
       if k = 0 then []
       else
         let
+          val pops = Vector.tabulate (n, fn i => popcount (Vector.sub (fps, i)))
+          val wordsVec = Vector.tabulate (n, fn i => #words (Vector.sub (fps, i)))
           val rng = Random.fromSeed seed
           val (first, _) = Random.int (0, n - 1) rng
           val picked = Array.array (n, false)
           val () = Array.update (picked, first, true)
-          val fp0 = Vector.sub (fps, first)
+          val w0 = Vector.sub (wordsVec, first)
+          val p0 = Vector.sub (pops, first)
           val minDist = Array.tabulate (n, fn i =>
             if i = first then ~1.0
-            else 1.0 - tanimoto (fp0, Vector.sub (fps, i)))
+            else 1.0 - tanimotoWithPops (w0, p0, Vector.sub (wordsVec, i), Vector.sub (pops, i)))
 
           fun step (rem, acc) =
             if rem <= 0 then List.rev acc
@@ -468,13 +555,14 @@ struct
                 else
                   let
                     val () = Array.update (picked, nextIdx, true)
-                    val fpNext = Vector.sub (fps, nextIdx)
+                    val wNext = Vector.sub (wordsVec, nextIdx)
+                    val pNext = Vector.sub (pops, nextIdx)
                     fun updateD j =
                       if j >= n then ()
                       else if Array.sub (picked, j) then updateD (j + 1)
                       else
                         let
-                          val d = 1.0 - tanimoto (fpNext, Vector.sub (fps, j))
+                          val d = 1.0 - tanimotoWithPops (wNext, pNext, Vector.sub (wordsVec, j), Vector.sub (pops, j))
                         in
                           if d < Array.sub (minDist, j) then Array.update (minDist, j, d)
                           else ();
@@ -746,17 +834,36 @@ struct
               end)
 
           val envBonds = Array.tabulate (n, fn _ => IntSet.empty)
-          val seenBondSets = ref (IntSet.empty : IntSet.set)
-          val seenBondLists : int list list ref = ref []
-          val _ = seenBondSets
 
-          (* Use sorted int list key for exact bond-set deduplication across radii >= 1 *)
+          (* Hash-bucket set of sorted bond lists for O(1) amortized exact deduplication *)
+          val numBuckets =
+            let
+              fun pow2 p = if p >= n * 4 orelse p >= 65536 then p else pow2 (p * 2)
+            in
+              pow2 64
+            end
+          val bucketMask = Word64.fromInt (numBuckets - 1)
+          val seenBuckets = Array.array (numBuckets, [] : (Word64.word * int list) list)
+
           fun sameBondSet ([], []) = true
             | sameBondSet (x :: xs, y :: ys) = x = y andalso sameBondSet (xs, ys)
             | sameBondSet _ = false
 
-          fun hasSeenBondList (bl : int list, seen : int list list) : bool =
-            List.exists (fn prev => sameBondSet (bl, prev)) seen
+          fun hashBondList (bl : int list) : Word64.word =
+            List.foldl (fn (b, h) =>
+              Word64.* (Word64.xorb (h, Word64.fromInt b + 0wx9E3779B97F4A7C15), 0wxBF58476D1CE4E5B9))
+              0wx517CC1B727220A95 bl
+
+          fun insertSeenBondList (bl : int list) : bool =
+            let
+              val bh = hashBondList bl
+              val bi = Word64.toInt (Word64.andb (bh, bucketMask))
+              val bucket = Array.sub (seenBuckets, bi)
+              val exists = List.exists (fn (h0, prev) => h0 = bh andalso sameBondSet (bl, prev)) bucket
+            in
+              if exists then false
+              else (Array.update (seenBuckets, bi, (bh, bl) :: bucket); true)
+            end
 
           val featuresRev : (Word64.word * int * int) list ref = ref []
           val () =
@@ -804,20 +911,23 @@ struct
                         candidates := (nh, a, IntSet.toList unionEnv) :: !candidates
                       else ()
                     end) activeAtoms
-
-                val sortedCands =
-                  ListSort.sort (fn ((h1, a1, _), (h2, a2, _)) =>
-                    case Word64.compare (h1, h2) of
-                      EQUAL => Int.compare (a1, a2)
-                    | ord => ord) (!candidates)
-                val () =
-                  List.app (fn (h, a, bl) =>
-                    if hasSeenBondList (bl, !seenBondLists) then ()
-                    else
-                      (seenBondLists := bl :: !seenBondLists;
-                       featuresRev := (h, a, r) :: !featuresRev)) sortedCands
               in
-                stepRadius (r + 1, nextInv, nextEnv)
+                if List.null (!candidates) then ()
+                else
+                  let
+                    val sortedCands =
+                      ListSort.sort (fn ((h1, a1, _), (h2, a2, _)) =>
+                        case Word64.compare (h1, h2) of
+                          EQUAL => Int.compare (a1, a2)
+                        | ord => ord) (!candidates)
+                    val () =
+                      List.app (fn (h, a, bl) =>
+                        if insertSeenBondList bl then
+                          featuresRev := (h, a, r) :: !featuresRev
+                        else ()) sortedCands
+                  in
+                    stepRadius (r + 1, nextInv, nextEnv)
+                  end
               end
 
           val () = stepRadius (1, initInv, envBonds)
@@ -854,7 +964,8 @@ struct
                | ord => ord)
           | ord => ord) mapped
 
-      fun group ([], acc) = List.rev acc
+      fun group ([], []) = []
+        | group ([], (pb, pinfos) :: accRest) = List.rev ((pb, List.rev pinfos) :: accRest)
         | group ((b, info) :: rest, []) = group (rest, [(b, [info])])
         | group ((b, info) :: rest, (pb, pinfos) :: accRest) =
             if b = pb then
@@ -868,18 +979,7 @@ struct
             else
               group (rest, (b, [info]) :: (pb, List.rev pinfos) :: accRest)
 
-      val grouped =
-        case group (sorted, []) of
-          [] => []
-        | xs =>
-            (* Fix final group order *)
-            let
-              fun fixLast [] = []
-                | fixLast [(b, infos)] = [(b, List.rev infos)]
-                | fixLast (x :: rest) = x :: fixLast rest
-            in
-              fixLast xs
-            end
+      val grouped = group (sorted, [])
       val bits = List.map #1 grouped
     in
       {fp = fromOnBits (nBits, bits), bitInfo = grouped}
@@ -1173,10 +1273,12 @@ struct
             end
 
           val aTypes = Vector.tabulate (n, fn a => atomType a)
-          val seenBits = Array.array (nBits, false)
+          val wordArr = Array.array (wordsForBits nBits, zero32)
           val visited = Array.array (n, false)
           val maxPaths = 200000
+          val maxVisits = 500000
           val pathCount = ref 0
+          val visitCount = ref 0
 
           fun canonSeq (atomsRev : int list, bondsRev : int list) : int list =
             let
@@ -1207,17 +1309,18 @@ struct
             end
 
           fun dfs (cur : int, start : int, depth : int, atomsRev : int list, bondsRev : int list) : unit =
-            if !pathCount >= maxPaths then ()
+            if !pathCount >= maxPaths orelse !visitCount >= maxVisits then ()
             else
               let
+                val () = visitCount := !visitCount + 1
                 val () =
-                  if depth >= minPath then
+                  if depth >= minPath andalso cur > start then
                     let
                       val seq = canonSeq (atomsRev, bondsRev)
                       val h = hashInts (seedPath, seq)
                       val bit = Word64.toInt (Word64.mod (h, nb64))
                     in
-                      Array.update (seenBits, bit, true);
+                      setBitWordArr (wordArr, bit);
                       pathCount := !pathCount + 1
                     end
                   else ()
@@ -1234,22 +1337,38 @@ struct
 
           val () =
             List.app (fn s =>
-              (Array.update (visited, s, true);
-               dfs (s, s, 0, [s], []);
-               Array.update (visited, s, false))) activeAtoms
-
-          val bits =
-            let
-              fun collect (i, acc) =
-                if i < 0 then acc
-                else if Array.sub (seenBits, i) then collect (i - 1, i :: acc)
-                else collect (i - 1, acc)
-            in
-              collect (nBits - 1, [])
-            end
+              if !pathCount >= maxPaths orelse !visitCount >= maxVisits then ()
+              else
+                (Array.update (visited, s, true);
+                 dfs (s, s, 0, [s], []);
+                 Array.update (visited, s, false))) activeAtoms
         in
-          fromOnBits (nBits, bits)
+          {numBits = nBits, words = Array.vector wordArr}
         end
+    end
+
+  fun hashIntKey (k : int list) : Word64.word =
+    List.foldl (fn (x, h) =>
+      Word64.* (Word64.xorb (h, Word64.fromInt x + 0wx9E3779B97F4A7C15), 0wxBF58476D1CE4E5B9))
+      0wx27D4EB2F165667C5 k
+
+  fun nextCountForKey (buckets : (Word64.word * int list * int ref) list array,
+                       mask : Word64.word,
+                       k : int list) : int =
+    let
+      val kh = hashIntKey k
+      val bi = Word64.toInt (Word64.andb (kh, mask))
+      val bucket = Array.sub (buckets, bi)
+      fun find [] =
+            (Array.update (buckets, bi, (kh, k, ref 1) :: bucket); 0)
+        | find ((h0, k0, cntRef) :: rest) =
+            if h0 = kh andalso cmpIntList (k0, k) = EQUAL then
+              let val occ = !cntRef
+              in cntRef := occ + 1; occ
+              end
+            else find rest
+    in
+      find bucket
     end
 
   fun numPiElectrons (mol : ChemMol.t, a : int, heavyNbrs : (int * int) list vector) : int =
@@ -1322,7 +1441,12 @@ struct
               dist
             end
 
-          val pairKeysRev = ref ([] : int list list)
+          val numBuckets = 4096
+          val bucketMask = Word64.fromInt (numBuckets - 1)
+          val countBuckets = Array.array (numBuckets, [] : (Word64.word * int list * int ref) list)
+          val nb64 = Word64.fromInt nBits
+          val wordArr = Array.array (wordsForBits nBits, zero32)
+
           val () =
             List.app (fn i =>
               let
@@ -1342,42 +1466,17 @@ struct
                               GREATER => (cj, ci)
                             | _ => (ci, cj)
                           val key = [#1 cMin, #2 cMin, #3 cMin, d, #1 cMax, #2 cMax, #3 cMax]
+                          val occ = nextCountForKey (countBuckets, bucketMask, key)
+                          val h = hashInts (seedAp, occ :: key)
+                          val bit = Word64.toInt (Word64.mod (h, nb64))
                         in
-                          pairKeysRev := key :: !pairKeysRev
+                          setBitWordArr (wordArr, bit)
                         end
                       else ()
                     end) activeAtoms
               end) activeAtoms
-
-          val sortedKeys = ListSort.sort cmpIntList (!pairKeysRev)
-          val nb64 = Word64.fromInt nBits
-          val seenBits = Array.array (nBits, false)
-
-          fun emit ([], _, _) = ()
-            | emit (k :: rest, prevOpt, occ) =
-                let
-                  val occ' =
-                    case prevOpt of
-                      SOME pk => if cmpIntList (k, pk) = EQUAL then occ + 1 else 0
-                    | NONE => 0
-                  val h = hashInts (seedAp, occ' :: k)
-                  val bit = Word64.toInt (Word64.mod (h, nb64))
-                in
-                  Array.update (seenBits, bit, true);
-                  emit (rest, SOME k, occ')
-                end
-          val () = emit (sortedKeys, NONE, 0)
-          val bits =
-            let
-              fun collect (i, acc) =
-                if i < 0 then acc
-                else if Array.sub (seenBits, i) then collect (i - 1, i :: acc)
-                else collect (i - 1, acc)
-            in
-              collect (nBits - 1, [])
-            end
         in
-          fromOnBits (nBits, bits)
+          {numBits = nBits, words = Array.vector wordArr}
         end
     end
 
@@ -1400,7 +1499,12 @@ struct
               [#atomicNum at, deg, piE]
             end)
 
-          val torsionKeysRev = ref ([] : int list list)
+          val numBuckets = 4096
+          val bucketMask = Word64.fromInt (numBuckets - 1)
+          val countBuckets = Array.array (numBuckets, [] : (Word64.word * int list * int ref) list)
+          val nb64 = Word64.fromInt nBits
+          val wordArr = Array.array (wordsForBits nBits, zero32)
+
           val () =
             List.app (fn a0 =>
               List.app (fn (a1, _) =>
@@ -1419,40 +1523,15 @@ struct
                             case cmpIntList (fwd, rev) of
                               GREATER => rev
                             | _ => fwd
+                          val occ = nextCountForKey (countBuckets, bucketMask, key)
+                          val h = hashInts (seedTor, occ :: key)
+                          val bit = Word64.toInt (Word64.mod (h, nb64))
                         in
-                          torsionKeysRev := key :: !torsionKeysRev
+                          setBitWordArr (wordArr, bit)
                         end) (Vector.sub (heavyNbrs, a2))) (Vector.sub (heavyNbrs, a1)))
               (Vector.sub (heavyNbrs, a0))) activeAtoms
-
-          val sortedKeys = ListSort.sort cmpIntList (!torsionKeysRev)
-          val nb64 = Word64.fromInt nBits
-          val seenBits = Array.array (nBits, false)
-
-          fun emit ([], _, _) = ()
-            | emit (k :: rest, prevOpt, occ) =
-                let
-                  val occ' =
-                    case prevOpt of
-                      SOME pk => if cmpIntList (k, pk) = EQUAL then occ + 1 else 0
-                    | NONE => 0
-                  val h = hashInts (seedTor, occ' :: k)
-                  val bit = Word64.toInt (Word64.mod (h, nb64))
-                in
-                  Array.update (seenBits, bit, true);
-                  emit (rest, SOME k, occ')
-                end
-          val () = emit (sortedKeys, NONE, 0)
-          val bits =
-            let
-              fun collect (i, acc) =
-                if i < 0 then acc
-                else if Array.sub (seenBits, i) then collect (i - 1, i :: acc)
-                else collect (i - 1, acc)
-            in
-              collect (nBits - 1, [])
-            end
         in
-          fromOnBits (nBits, bits)
+          {numBits = nBits, words = Array.vector wordArr}
         end
     end
 end

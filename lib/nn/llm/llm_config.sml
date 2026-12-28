@@ -66,7 +66,6 @@ struct
   fun parseArch (s : string) : arch option =
     case String.map Char.toLower s of
       "llama" => SOME Llama
-    | "llamaforCausallm" => SOME Llama
     | "llamaforcausallm" => SOME Llama
     | "mistral" => SOME Mistral
     | "mistralforcausallm" => SOME Mistral
@@ -92,11 +91,39 @@ struct
     | "qwen2moeforcausallm" => SOME QwenMoe
     | _ => NONE
 
+  fun validateRopeScaling (opName : string, rs : NnAttention.rope_scaling) : unit =
+    case rs of
+      NnAttention.Standard => ()
+    | NnAttention.LinearPI f =>
+        if not (Real.isFinite f) orelse f <= 0.0 then
+          NnError.argError (opName, "LinearPI rope scaling factor must be finite and positive")
+        else ()
+    | NnAttention.NtkAware a =>
+        if not (Real.isFinite a) orelse a <= 0.0 then
+          NnError.argError (opName, "NtkAware rope scaling alpha must be finite and positive")
+        else ()
+    | NnAttention.YaRN {factor, origMaxPos, betaFast, betaSlow, mscale} =>
+        if not (Real.isFinite factor) orelse factor <= 0.0
+           orelse origMaxPos <= 0
+           orelse not (Real.isFinite betaFast) orelse betaFast <= 0.0
+           orelse not (Real.isFinite betaSlow) orelse betaSlow <= 0.0
+           orelse not (Real.isFinite mscale) orelse mscale <= 0.0 then
+          NnError.argError (opName, "invalid YaRN rope scaling parameters")
+        else ()
+    | NnAttention.Llama3 {factor, lowFreqFactor, highFreqFactor, origMaxPos} =>
+        if not (Real.isFinite factor) orelse factor <= 0.0
+           orelse origMaxPos <= 0
+           orelse not (Real.isFinite lowFreqFactor) orelse lowFreqFactor <= 0.0
+           orelse not (Real.isFinite highFreqFactor) orelse highFreqFactor <= lowFreqFactor then
+          NnError.argError (opName, "invalid Llama3 rope scaling parameters")
+        else ()
+
   fun validateConfig (opName : string, c : t) : t =
     let
       val () =
         if #vocabSize c <= 0 then NnError.argError (opName, "vocabSize must be positive")
         else if #hiddenSize c <= 0 then NnError.argError (opName, "hiddenSize must be positive")
+        else if #intermediateSize c <= 0 then NnError.argError (opName, "intermediateSize must be positive")
         else if #numLayers c <= 0 then NnError.argError (opName, "numLayers must be positive")
         else if #numHeads c <= 0 then NnError.argError (opName, "numHeads must be positive")
         else if #numKvHeads c <= 0 orelse #numHeads c mod #numKvHeads c <> 0 then
@@ -106,10 +133,61 @@ struct
           NnError.argError (opName, "maxPositionEmbeddings must be positive")
         else if not (Real.isFinite (#rmsNormEps c)) orelse #rmsNormEps c <= 0.0 then
           NnError.argError (opName, "rmsNormEps must be finite and positive")
+        else if not (Real.isFinite (#ropeTheta c))
+                orelse (if #arch c = Gpt2 then #ropeTheta c <= 0.0 else #ropeTheta c <= 1.0) then
+          NnError.argError (opName, "ropeTheta must be finite and > 1.0")
         else if not (Real.isFinite (#partialRotaryFactor c))
                 orelse #partialRotaryFactor c <= 0.0 orelse #partialRotaryFactor c > 1.0 then
           NnError.argError (opName, "partialRotaryFactor must be in (0, 1]")
+        else if not (Real.isFinite (#embedScale c)) orelse #embedScale c <= 0.0 then
+          NnError.argError (opName, "embedScale must be finite and positive")
+        else if not (Real.isFinite (#normOffset c)) then
+          NnError.argError (opName, "normOffset must be finite")
         else ()
+      val () = validateRopeScaling (opName, #ropeScaling c)
+      val () =
+        case #slidingWindow c of
+          NONE => ()
+        | SOME w =>
+            if w <= 0 then NnError.argError (opName, "slidingWindow must be positive") else ()
+      val () =
+        case #slidingWindowEvery c of
+          NONE => ()
+        | SOME p =>
+            if p <= 0 then NnError.argError (opName, "slidingWindowEvery must be positive") else ()
+      val () =
+        case #attnLogitSoftcap c of
+          NONE => ()
+        | SOME s =>
+            if not (Real.isFinite s) orelse s <= 0.0 then
+              NnError.argError (opName, "attnLogitSoftcap must be finite and positive")
+            else ()
+      val () =
+        case #finalLogitSoftcap c of
+          NONE => ()
+        | SOME s =>
+            if not (Real.isFinite s) orelse s <= 0.0 then
+              NnError.argError (opName, "finalLogitSoftcap must be finite and positive")
+            else ()
+      val () =
+        case #numExperts c of
+          NONE => ()
+        | SOME n =>
+            if n <= 0 then NnError.argError (opName, "numExperts must be positive") else ()
+      val () =
+        case (#numExpertsPerTok c, #numExperts c) of
+          (NONE, _) => ()
+        | (SOME k, NONE) =>
+            if k <= 0 then NnError.argError (opName, "numExpertsPerTok must be positive") else ()
+        | (SOME k, SOME n) =>
+            if k <= 0 orelse k > n then
+              NnError.argError (opName, "numExpertsPerTok must be in [1, numExperts]")
+            else ()
+      val () =
+        case #sharedExpertIntermediateSize c of
+          NONE => ()
+        | SOME s =>
+            if s <= 0 then NnError.argError (opName, "sharedExpertIntermediateSize must be positive") else ()
     in
       c
     end
@@ -156,8 +234,14 @@ struct
         case gInt "attention.head_count" of
           SOME n => n
         | NONE => NnError.paramError (opName, "missing " ^ rawArch ^ ".attention.head_count")
+      val () =
+        if hiddenSize <= 0 then NnError.argError (opName, "hiddenSize must be positive")
+        else if numHeads <= 0 then NnError.argError (opName, "numHeads must be positive")
+        else ()
       val numKvHeads = Option.getOpt (gInt "attention.head_count_kv", numHeads)
       val headDim = Option.getOpt (gInt "attention.key_length", hiddenSize div numHeads)
+      val () =
+        if headDim <= 0 then NnError.argError (opName, "headDim must be positive") else ()
       val intermediateSize = Option.getOpt (gInt "feed_forward_length", 4 * hiddenSize)
       val maxPos = Option.getOpt (gInt "context_length", 2048)
 
@@ -297,10 +381,23 @@ struct
   fun fromHfJson (jsonText : string) : t =
     let
       val opName = "LlmConfig.fromHfJson"
+      val jLim : JsonConfig.limits = {
+        maxDepth = SOME 64,
+        maxStringBytes = SOME 1048576,
+        maxNumberBytes = SOME 128,
+        maxArrayItems = SOME 65536,
+        maxObjectMembers = SOME 65536,
+        maxInputBytes = SOME 16777216,
+        maxPatchCopyNodes = SOME 65536
+      }
+      val cfgJson = JsonConfig.withLimits jLim JsonConfig.default
       val root =
-        Json.parse jsonText
+        Json.parseWith cfgJson jsonText
         handle JsonPos.JsonError err =>
-          NnError.formatError (opName, "malformed config.json: " ^ #message err)
+          if #category err = JsonPos.Limit then
+            NnError.limitError (opName, "config.json exceeded limits: " ^ #message err)
+          else
+            NnError.formatError (opName, "malformed config.json: " ^ #message err)
       fun jInt k = Option.mapPartial Json.toInt (Json.getField (k, root))
       fun jReal k = Option.mapPartial Json.toReal (Json.getField (k, root))
       fun jBool k = Option.mapPartial Json.toBool (Json.getField (k, root))
@@ -329,6 +426,10 @@ struct
       val hiddenSize = reqInt (["hidden_size", "n_embd"], "hidden_size")
       val numLayers = reqInt (["num_hidden_layers", "n_layer"], "num_hidden_layers")
       val numHeads = reqInt (["num_attention_heads", "n_head"], "num_attention_heads")
+      val () =
+        if hiddenSize <= 0 then NnError.argError (opName, "hiddenSize must be positive")
+        else if numHeads <= 0 then NnError.argError (opName, "numHeads must be positive")
+        else ()
       val numKvHeads = Option.getOpt (jInt "num_key_value_heads", numHeads)
       val headDim = Option.getOpt (jInt "head_dim", hiddenSize div numHeads)
       val intermediateSize =

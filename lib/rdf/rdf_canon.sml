@@ -68,7 +68,7 @@ struct
             val c = String.sub (s, i)
             val b = Char.ord c
           in
-            if b <= 0x20 orelse c = #"<" orelse c = #">" orelse c = #"\""
+            if b <= 0x20 orelse b = 0x7F orelse c = #"<" orelse c = #">" orelse c = #"\""
                orelse c = #"{" orelse c = #"}" orelse c = #"|" orelse c = #"^"
                orelse c = #"`" orelse c = #"\\" then
               lp (i + 1, u4Escape b :: acc)
@@ -166,21 +166,29 @@ struct
     | dedupSorted [x] = [x]
     | dedupSorted (x :: (rest as y :: _)) = if x = y then dedupSorted rest else x :: dedupSorted rest
 
-  (* Generate all permutations of a list, budgeted by work counter *)
-  fun permutations (tick : unit -> unit) (xs : 'a list) : 'a list list =
+  (* Stream all permutations of a list in O(k) memory, budgeted by work counter *)
+  fun foldPerms (tick : unit -> unit) (xs : 'a list) (init : 'b) (f : 'a list * 'b -> 'b) : 'b =
     case xs of
-      [] => [[]]
-    | [x] => [[x]]
+      [] => (tick (); f ([], init))
+    | [x] => (tick (); f ([x], init))
     | _ =>
         let
-          fun pick ([], _) = []
-            | pick (y :: ys, prev) =
-                let
-                  val () = tick ()
-                  val rest = List.revAppend (prev, ys)
-                  val subs = permutations tick rest
-                in List.map (fn p => y :: p) subs @ pick (ys, y :: prev) end
-        in pick (xs, []) end
+          fun gen (prefixRev : 'a list, rem : 'a list, acc : 'b) : 'b =
+                case rem of
+                  [] => (tick (); f (List.rev prefixRev, acc))
+                | _ =>
+                    let
+                      fun pick (seenRev : 'a list, tail : 'a list, a : 'b) : 'b =
+                            case tail of
+                              [] => a
+                            | y :: ys =>
+                                let
+                                  val () = tick ()
+                                  val rest = List.revAppend (seenRev, ys)
+                                  val a' = gen (y :: prefixRev, rest, a)
+                                in pick (y :: seenRev, ys, a') end
+                    in pick ([], rem, acc) end
+        in gen ([], xs, init) end
 
   fun canonicalizeDataset ({hashAlg, limits} : config) (ds : G.dataset) : result =
     let
@@ -292,7 +300,7 @@ struct
             | processGroups ((rh, relList) :: restGroups, issCur, dataAcc) =
                 let
                   val data1 = rh :: dataAcc
-                  val perms = permutations tick (ListSort.sort cmpCodePoint relList)
+                  val sortedRel = ListSort.sort cmpCodePoint relList
                   fun evalPerm (perm : string list, bestOpt : (string * issuer) option) =
                     let
                       val issCopy = ref issCur
@@ -358,7 +366,7 @@ struct
                         end
                     end
 
-                  val chosen = List.foldl evalPerm NONE perms
+                  val chosen = foldPerms tick sortedRel NONE evalPerm
                 in
                   case chosen of
                     NONE => processGroups (restGroups, issCur, data1)
@@ -369,14 +377,19 @@ struct
           processGroups (sortedRelGroups, iss0, [])
         end
 
-      (* Step 4.4.5: Resolve each non-unique group via hashNDegree *)
+      (* Step 4.4.5 (W3C RDFC-1.0 section 4.4 step 7): Resolve each non-unique group via hashNDegree *)
       val finalIss =
         List.foldl (fn (group, issCur) =>
           let
             val results =
-              List.map (fn bid =>
-                let val (h, pathIss) = hashNDegree (issCur, bid, newIssuer "b")
-                in (h, bid, pathIss) end) group
+              List.mapPartial (fn bid =>
+                case issuerFind (issCur, bid) of
+                  SOME _ => NONE
+                | NONE =>
+                    let
+                      val (_, tmpIss) = issueId (newIssuer "b", bid)
+                      val (h, pathIss) = hashNDegree (issCur, bid, tmpIss)
+                    in SOME (h, bid, pathIss) end) group
             val sorted = ListSort.sort (fn ((h1, b1, _), (h2, b2, _)) =>
               case cmpCodePoint (h1, h2) of EQUAL => cmpCodePoint (b1, b2) | ord => ord) results
           in
@@ -404,8 +417,30 @@ struct
 
   fun datasetIsomorphic (d1 : G.dataset, d2 : G.dataset) : bool =
     if G.quadCount d1 <> G.quadCount d2 then false
-    else if length (G.namedGraphNames d1) <> length (G.namedGraphNames d2) then false
-    else canonicalNQuads d1 = canonicalNQuads d2
+    else
+      let
+        val n1 = G.namedGraphNames d1
+        val n2 = G.namedGraphNames d2
+      in
+        if length n1 <> length n2 then false
+        else
+          let
+            fun emptyIriNames ds nms =
+              List.mapPartial (fn nm =>
+                case (nm, G.namedGraph (ds, nm)) of
+                  (T.Iri u, SOME gr) => if G.isEmpty gr then SOME u else NONE
+                | _ => NONE) nms
+            fun emptyBlankCount ds nms =
+              length (List.filter (fn nm =>
+                case (nm, G.namedGraph (ds, nm)) of
+                  (T.Blank _, SOME gr) => G.isEmpty gr
+                | _ => false) nms)
+          in
+            emptyIriNames d1 n1 = emptyIriNames d2 n2
+            andalso emptyBlankCount d1 n1 = emptyBlankCount d2 n2
+            andalso canonicalNQuads d1 = canonicalNQuads d2
+          end
+      end
 
   fun graphIsomorphic (g1 : G.graph, g2 : G.graph) : bool =
     if G.size g1 <> G.size g2 then false

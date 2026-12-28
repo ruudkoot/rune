@@ -31,6 +31,8 @@ struct
       if i >= j then "" else String.substring (s, i, j - i)
     end
 
+  val maxXmlAstDepth : int = 512
+
   (* ---- Internal spanned XML tree ---- *)
 
   datatype snode =
@@ -45,20 +47,39 @@ struct
     span : XmlPos.span option
   }
 
-  fun elemFromXml (e : Xml.element) : selem =
-    {
-      name = #name e,
-      namespaces = List.map (fn {prefix, uri} => (prefix, uri)) (#namespaces e),
-      attrs = List.map (fn a => (#name a, #value a)) (#attributes e),
-      children = List.mapPartial (fn n =>
-        case n of
-          Xml.Element ch => SOME (SElem (elemFromXml ch))
-        | Xml.Text s => SOME (SText (s, NONE))
-        | Xml.Comment _ => NONE
-        | Xml.PI _ => NONE
-        | Xml.UnexpandedEntity _ => NONE) (#children e),
-      span = NONE
-    }
+  fun elemFromXmlDepth (depth : int, e : Xml.element) : selem =
+    if depth > maxXmlAstDepth then
+      fail ("RNG-LIMIT-DEPTH", "XML schema element nesting depth exceeded (" ^ Int.toString maxXmlAstDepth ^ ")", NONE)
+    else
+      {
+        name = #name e,
+        namespaces = List.map (fn {prefix, uri} => (prefix, uri)) (#namespaces e),
+        attrs = List.map (fn a => (#name a, #value a)) (#attributes e),
+        children = List.mapPartial (fn n =>
+          case n of
+            Xml.Element ch => SOME (SElem (elemFromXmlDepth (depth + 1, ch)))
+          | Xml.Text s => SOME (SText (s, NONE))
+          | Xml.Comment _ => NONE
+          | Xml.PI _ => NONE
+          | Xml.UnexpandedEntity _ => NONE) (#children e),
+        span = NONE
+      }
+
+  fun elemFromXml (e : Xml.element) : selem = elemFromXmlDepth (0, e)
+
+  datatype raw_child =
+      RawElem of selem
+    | RawTextRev of string list * XmlPos.span option
+
+  fun finalizeChildren (revItems : raw_child list) : snode list =
+    let
+      fun lp ([], acc) = acc
+        | lp (RawElem el :: rest, acc) = lp (rest, SElem el :: acc)
+        | lp (RawTextRev (chunksRev, sp) :: rest, acc) =
+            lp (rest, SText (String.concat (List.rev chunksRev), sp) :: acc)
+    in
+      lp (revItems, [])
+    end
 
   fun parseStreamTree (reader : XmlStream.reader) : selem =
     let
@@ -66,7 +87,7 @@ struct
         name : XmlName.qname,
         namespaces : (string option * string) list,
         attrs : (XmlName.qname * string) list,
-        childrenRev : snode list,
+        childrenRev : raw_child list,
         span : XmlPos.span option
       }
       fun loop (stack : frame list, rootOpt : selem option) : selem =
@@ -100,7 +121,7 @@ struct
                           name = #name fr,
                           namespaces = #namespaces fr,
                           attrs = #attrs fr,
-                          children = List.rev (#childrenRev fr),
+                          children = finalizeChildren (#childrenRev fr),
                           span = #span fr
                         }
                       in
@@ -112,7 +133,7 @@ struct
                                 name = #name parent,
                                 namespaces = #namespaces parent,
                                 attrs = #attrs parent,
-                                childrenRev = SElem el :: #childrenRev parent,
+                                childrenRev = RawElem el :: #childrenRev parent,
                                 span = #span parent
                               }
                             in
@@ -126,8 +147,8 @@ struct
                       let
                         val chRev =
                           case #childrenRev fr of
-                            SText (prev, psp) :: more => SText (prev ^ text, psp) :: more
-                          | more => SText (text, SOME sp) :: more
+                            RawTextRev (chunks, psp) :: more => RawTextRev (text :: chunks, psp) :: more
+                          | more => RawTextRev ([text], SOME sp) :: more
                         val fr' : frame = {
                           name = #name fr,
                           namespaces = #namespaces fr,
@@ -736,6 +757,19 @@ struct
 
   fun parseFile (path : string) : A.schema_doc =
     let
+      val () =
+        case #maxInputBytes (XmlConfig.limitsOf XmlConfig.default) of
+          NONE => ()
+        | SOME lim =>
+            let val fszOpt = (SOME (OS.FileSys.fileSize path)) handle OS.SysErr _ => NONE
+            in
+              case fszOpt of
+                SOME sz =>
+                  if Position.> (sz, Position.fromInt lim) then
+                    fail ("RNG-LIMIT-SIZE", "RELAX NG schema file exceeds maxInputBytes", NONE)
+                  else ()
+              | NONE => ()
+            end
       val bv = FileIo.readBytes path
         handle IO.Io {name, ...} => fail ("RNG-IO", "Cannot open RELAX NG file '" ^ name ^ "'", NONE)
              | OS.SysErr (msg, _) => fail ("RNG-IO", "Cannot open RELAX NG file '" ^ path ^ "': " ^ msg, NONE)

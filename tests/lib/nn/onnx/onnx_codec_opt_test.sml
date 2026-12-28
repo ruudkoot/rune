@@ -672,6 +672,305 @@ struct
           end))
     end
 
+  fun testAuditHardeningRegressions () =
+    let
+      (* 1. toDynTensor rejects out-of-range typed integer fields with FormatError *)
+      val badI8 : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_INT8, name = "bad_i8",
+        rawData = NONE, floatData = [], doubleData = [],
+        int32Data = [200], int64Data = [], uint64Data = [], stringData = [],
+        dataLocation = O.LOC_DEFAULT, externalData = [], docString = ""
+      }
+      val badU8 : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_UINT8, name = "bad_u8",
+        rawData = NONE, floatData = [], doubleData = [],
+        int32Data = [~1], int64Data = [], uint64Data = [], stringData = [],
+        dataLocation = O.LOC_DEFAULT, externalData = [], docString = ""
+      }
+      val badU16 : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_UINT16, name = "bad_u16",
+        rawData = NONE, floatData = [], doubleData = [],
+        int32Data = [70000], int64Data = [], uint64Data = [], stringData = [],
+        dataLocation = O.LOC_DEFAULT, externalData = [], docString = ""
+      }
+      val badI8Rej = (ignore (O.toDynTensor badI8); false) handle ex => isErr E.FormatError ex
+      val badU8Rej = (ignore (O.toDynTensor badU8); false) handle ex => isErr E.FormatError ex
+      val badU16Rej = (ignore (O.toDynTensor badU16); false) handle ex => isErr E.FormatError ex
+
+      (* 2. validate rejects self-loops, subgraph-mediated cycles, inline+LOC_EXTERNAL, and [0, 2^62] dims *)
+      val selfLoopM = mkModel {
+        name = "self_loop",
+        node = [mkNode ("Relu", ["x"], ["x"], [])],
+        initializer = [],
+        input = [],
+        output = [mkTensorInfo ("x", O.DT_FLOAT, [O.DimValue 2])],
+        valueInfo = [], docString = ""
+      }
+      val selfLoopRej = (O.validate L.defaultLimits selfLoopM; false) handle ex => isErr E.FormatError ex
+
+      val cycSubG : O.graph = {
+        name = "cyc_sub",
+        node = [mkNode ("Identity", ["y_out"], ["sub_out"], [])],
+        initializer = [],
+        input = [],
+        output = [mkTensorInfo ("sub_out", O.DT_FLOAT, [O.DimValue 2])],
+        valueInfo = [], docString = ""
+      }
+      val subCycM = mkModel {
+        name = "sub_cycle",
+        node = [
+          mkNode ("If", ["cond"], ["if_out"],
+            [mkAttr ("then_branch", O.AttrGraph cycSubG),
+             mkAttr ("else_branch", O.AttrGraph cycSubG)]),
+          mkNode ("Relu", ["if_out"], ["y_out"], [])
+        ],
+        initializer = [],
+        input = [mkTensorInfo ("cond", O.DT_BOOL, [])],
+        output = [mkTensorInfo ("y_out", O.DT_FLOAT, [O.DimValue 2])],
+        valueInfo = [], docString = ""
+      }
+      val subCycRej = (O.validate L.defaultLimits subCycM; false) handle ex => isErr E.FormatError ex
+
+      val badExtInline : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_FLOAT, name = "ext_inline",
+        rawData = SOME (Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]),
+        floatData = [], doubleData = [], int32Data = [], int64Data = [], uint64Data = [],
+        stringData = [], dataLocation = O.LOC_EXTERNAL,
+        externalData = [("location", "weights.bin")], docString = ""
+      }
+      val badExtM = mkModel {
+        name = "bad_ext",
+        node = [mkNode ("Identity", ["ext_inline"], ["y"], [])],
+        initializer = [badExtInline],
+        input = [],
+        output = [mkTensorInfo ("y", O.DT_FLOAT, [O.DimValue 1])],
+        valueInfo = [], docString = ""
+      }
+      val badExtRej = (O.validate L.defaultLimits badExtM; false) handle ex => isErr E.FormatError ex
+
+      val hugeZeroDimTp : O.tensor_proto = {
+        dims = [IntInf.fromInt 0, IntInf.pow (IntInf.fromInt 2, 62)],
+        dataType = O.DT_FLOAT, name = "huge_zero",
+        rawData = NONE, floatData = [], doubleData = [], int32Data = [], int64Data = [],
+        uint64Data = [], stringData = [], dataLocation = O.LOC_DEFAULT,
+        externalData = [], docString = ""
+      }
+      val hugeZeroM = mkModel {
+        name = "huge_zero_m",
+        node = [mkNode ("Identity", ["huge_zero"], ["y"], [])],
+        initializer = [hugeZeroDimTp],
+        input = [],
+        output = [mkTensorInfo ("y", O.DT_FLOAT, [O.DimValue 0])],
+        valueInfo = [], docString = ""
+      }
+      val hugeZeroRej = (O.validate L.defaultLimits hugeZeroM; false) handle ex => isErr E.LimitExceeded ex
+
+      (* 3. resolveExternalData rejects trailing garbage in offset *)
+      val tmpDir = "/tmp/rune_onnx_audit_ext"
+      val () = if (OS.FileSys.isDir tmpDir handle OS.SysErr _ => false) then () else OS.FileSys.mkDir tmpDir
+      val dataPath = OS.Path.concat (tmpDir, "w.bin")
+      val () = FileIo.writeBytesAtomic (dataPath, Word8Vector.fromList [0w0, 0w0, 0w128, 0w63])
+      val badOffTp : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_FLOAT, name = "w",
+        rawData = NONE, floatData = [], doubleData = [], int32Data = [], int64Data = [],
+        uint64Data = [], stringData = [], dataLocation = O.LOC_EXTERNAL,
+        externalData = [("location", "w.bin"), ("offset", "0abc")], docString = ""
+      }
+      val badOffRej =
+        (ignore (O.resolveExternalData {baseDir = tmpDir, limits = L.defaultLimits} badOffTp); false)
+        handle ex => isErr E.FormatError ex
+      val () = (OS.FileSys.remove dataPath handle OS.SysErr _ => ())
+      val () = (OS.FileSys.rmDir tmpDir handle OS.SysErr _ => ())
+
+      (* 4. fuseConvBn refuses zero variance+eps=0, training_mode=1, and subgraph-captured Conv output *)
+      val wC = O.fromDynTensor "wc" (DynTensor.F64 (T.fromList D.f64 ([1, 1, 1, 1], [2.0])))
+      val scC = O.fromDynTensor "sc" (DynTensor.F64 (T.fromList D.f64 ([1], [1.0])))
+      val bsC = O.fromDynTensor "bs" (DynTensor.F64 (T.fromList D.f64 ([1], [0.0])))
+      val mnC = O.fromDynTensor "mn" (DynTensor.F64 (T.fromList D.f64 ([1], [0.0])))
+      val vr0 = O.fromDynTensor "vr0" (DynTensor.F64 (T.fromList D.f64 ([1], [0.0])))
+      val vr1 = O.fromDynTensor "vr1" (DynTensor.F64 (T.fromList D.f64 ([1], [1.0])))
+
+      val zeroVarM = mkModel {
+        name = "bn_zero_var",
+        node = [
+          mkNode ("Conv", ["x", "wc"], ["c"], [mkAttr ("kernel_shape", O.AttrInts [IntInf.fromInt 1, IntInf.fromInt 1])]),
+          mkNode ("BatchNormalization", ["c", "sc", "bs", "mn", "vr0"], ["y"], [mkAttr ("epsilon", O.AttrFloat 0.0)])
+        ],
+        initializer = [wC, scC, bsC, mnC, vr0],
+        input = [mkTensorInfo ("x", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1])],
+        output = [mkTensorInfo ("y", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1])],
+        valueInfo = [], docString = ""
+      }
+      val zeroVarNodes = #node (Option.valOf (#graph (Opt.fuseInferenceOps zeroVarM)))
+
+      val trainBnM = mkModel {
+        name = "bn_train",
+        node = [
+          mkNode ("Conv", ["x", "wc"], ["c"], [mkAttr ("kernel_shape", O.AttrInts [IntInf.fromInt 1, IntInf.fromInt 1])]),
+          mkNode ("BatchNormalization", ["c", "sc", "bs", "mn", "vr1"], ["y"],
+            [mkAttr ("epsilon", O.AttrFloat 1e~5), mkAttr ("training_mode", O.AttrInt (IntInf.fromInt 1))])
+        ],
+        initializer = [wC, scC, bsC, mnC, vr1],
+        input = [mkTensorInfo ("x", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1])],
+        output = [mkTensorInfo ("y", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1])],
+        valueInfo = [], docString = ""
+      }
+      val trainBnNodes = #node (Option.valOf (#graph (Opt.fuseInferenceOps trainBnM)))
+
+      val capSubG : O.graph = {
+        name = "cap_sub",
+        node = [mkNode ("Identity", ["c"], ["sub_y"], [])],
+        initializer = [],
+        input = [],
+        output = [mkTensorInfo ("sub_y", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1])],
+        valueInfo = [], docString = ""
+      }
+      val subCapM = mkModel {
+        name = "bn_subcap",
+        node = [
+          mkNode ("Conv", ["x", "wc"], ["c"], [mkAttr ("kernel_shape", O.AttrInts [IntInf.fromInt 1, IntInf.fromInt 1])]),
+          mkNode ("BatchNormalization", ["c", "sc", "bs", "mn", "vr1"], ["y1"], [mkAttr ("epsilon", O.AttrFloat 1e~5)]),
+          mkNode ("If", ["flag"], ["y2"],
+            [mkAttr ("then_branch", O.AttrGraph capSubG), mkAttr ("else_branch", O.AttrGraph capSubG)])
+        ],
+        initializer = [wC, scC, bsC, mnC, vr1],
+        input = [
+          mkTensorInfo ("x", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1]),
+          mkTensorInfo ("flag", O.DT_BOOL, [])
+        ],
+        output = [
+          mkTensorInfo ("y1", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1]),
+          mkTensorInfo ("y2", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 1, O.DimValue 1, O.DimValue 1])
+        ],
+        valueInfo = [], docString = ""
+      }
+      val subCapNodes = #node (Option.valOf (#graph (Opt.fuseInferenceOps subCapM)))
+
+      (* 5. MatMul+Add refuses fusion when Add requires bidirectional broadcast [1,2]+[3,2] *)
+      val wMm = O.fromDynTensor "w_mm" (DynTensor.F64 (T.fromList D.f64 ([2, 2], [1.0, 0.0, 0.0, 1.0])))
+      val cBig = O.fromDynTensor "c_big" (DynTensor.F64 (T.fromList D.f64 ([3, 2], [10.0, 20.0, 30.0, 40.0, 50.0, 60.0])))
+      val biAddM = mkModel {
+        name = "mm_bi_add",
+        node = [
+          mkNode ("MatMul", ["x", "w_mm"], ["h"], []),
+          mkNode ("Add", ["h", "c_big"], ["y"], [])
+        ],
+        initializer = [wMm, cBig],
+        input = [mkTensorInfo ("x", O.DT_DOUBLE, [O.DimValue 1, O.DimValue 2])],
+        output = [mkTensorInfo ("y", O.DT_DOUBLE, [O.DimValue 3, O.DimValue 2])],
+        valueInfo = [], docString = ""
+      }
+      val biAddOpt = Opt.optimize Opt.O2 biAddM
+      val biAddOps = List.map #opType (#node (Option.valOf (#graph biAddOpt)))
+      val biFeed = [("x", DynTensor.F64 (T.fromList D.f64 ([1, 2], [1.0, 2.0])))]
+      val biY0 = #2 (List.hd (RT.run (RT.createSession L.defaultLimits biAddM) biFeed))
+      val biY1 = #2 (List.hd (RT.run (RT.createSession L.defaultLimits biAddOpt) biFeed))
+
+      (* 6. CSE does not merge distinct AttrTypeProto or distinct stringData constants *)
+      val tpF32 : O.type_proto = {kind = O.TypeTensor {elemType = O.DT_FLOAT, shape = NONE}, denotation = ""}
+      val tpI64 : O.type_proto = {kind = O.TypeTensor {elemType = O.DT_INT64, shape = NONE}, denotation = ""}
+      val strTpA : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_STRING, name = "sa",
+        rawData = NONE, floatData = [], doubleData = [], int32Data = [], int64Data = [],
+        uint64Data = [], stringData = [Word8Vector.fromList [0w65]],
+        dataLocation = O.LOC_DEFAULT, externalData = [], docString = ""
+      }
+      val strTpB : O.tensor_proto = {
+        dims = [IntInf.fromInt 1], dataType = O.DT_STRING, name = "sb",
+        rawData = NONE, floatData = [], doubleData = [], int32Data = [], int64Data = [],
+        uint64Data = [], stringData = [Word8Vector.fromList [0w66]],
+        dataLocation = O.LOC_DEFAULT, externalData = [], docString = ""
+      }
+      val cseM = mkModel {
+        name = "cse_distinct",
+        node = [
+          mkNode ("SequenceEmpty", [], ["s1"], [mkAttr ("dtype", O.AttrTypeProto tpF32)]),
+          mkNode ("SequenceEmpty", [], ["s2"], [mkAttr ("dtype", O.AttrTypeProto tpI64)]),
+          mkNode ("Constant", [], ["k1"], [mkAttr ("value", O.AttrTensor strTpA)]),
+          mkNode ("Constant", [], ["k2"], [mkAttr ("value", O.AttrTensor strTpB)]),
+          mkNode ("Identity", ["s1"], ["o1"], []),
+          mkNode ("Identity", ["s2"], ["o2"], []),
+          mkNode ("Identity", ["k1"], ["o3"], []),
+          mkNode ("Identity", ["k2"], ["o4"], [])
+        ],
+        initializer = [],
+        input = [],
+        output = [
+          mkTensorInfo ("o1", O.DT_FLOAT, []),
+          mkTensorInfo ("o2", O.DT_INT64, []),
+          mkTensorInfo ("o3", O.DT_STRING, [O.DimValue 1]),
+          mkTensorInfo ("o4", O.DT_STRING, [O.DimValue 1])
+        ],
+        valueInfo = [], docString = ""
+      }
+      val cseNodes = #node (Option.valOf (#graph (Opt.eliminateCommonSubexpr cseM)))
+
+      (* 7. inferShapes + constantFold handle Shape(start,end) and ReduceMean(axes=[], noop=1) *)
+      val shapeSliceM = mkModel {
+        name = "shape_slice",
+        node = [
+          mkNode ("Shape", ["x"], ["sh"],
+            [mkAttr ("start", O.AttrInt (IntInf.fromInt 1)), mkAttr ("end", O.AttrInt (IntInf.fromInt 3))])
+        ],
+        initializer = [],
+        input = [mkTensorInfo ("x", O.DT_DOUBLE, [O.DimValue 2, O.DimValue 3, O.DimValue 4, O.DimValue 5])],
+        output = [{name = "sh", typeProto = NONE, docString = ""}],
+        valueInfo = [], docString = ""
+      }
+      val shapeInferred = Opt.inferShapes shapeSliceM
+      val shapeInfOk =
+        case #typeProto (List.hd (#output (Option.valOf (#graph shapeInferred)))) of
+          SOME {kind = O.TypeTensor {elemType = O.DT_INT64, shape = SOME [O.DimValue 2]}, ...} => true
+        | _ => false
+      val shapeFolded = Opt.constantFold shapeInferred
+      val shapeFoldedConst =
+        List.map #opType (#node (Option.valOf (#graph shapeFolded))) = ["Constant"]
+      val shapeOut = #2 (List.hd (RT.run (RT.createSession L.defaultLimits shapeFolded)
+        [("x", DynTensor.F64 (T.zeros D.f64 [2, 3, 4, 5]))]))
+
+      val emptyAxTp = O.fromDynTensor "empty_ax" (DynTensor.I64 (T.fromList D.i64 ([0], [])))
+      val noopRedM = mkModel {
+        name = "noop_red",
+        node = [
+          mkNode ("ReduceMean", ["x", "empty_ax"], ["y"],
+            [mkAttr ("keepdims", O.AttrInt (IntInf.fromInt 0)),
+             mkAttr ("noop_with_empty_axes", O.AttrInt (IntInf.fromInt 1))])
+        ],
+        initializer = [emptyAxTp],
+        input = [mkTensorInfo ("x", O.DT_DOUBLE, [O.DimValue 2, O.DimValue 3])],
+        output = [{name = "y", typeProto = NONE, docString = ""}],
+        valueInfo = [], docString = ""
+      }
+      val noopRedInf = Option.valOf (#graph (Opt.inferShapes noopRedM))
+      val noopShapeOk =
+        case #typeProto (List.hd (#output noopRedInf)) of
+          SOME {kind = O.TypeTensor {shape = SOME [O.DimValue 2, O.DimValue 3], ...}, ...} => true
+        | _ => false
+    in
+      check ("toDynTensor rejects out-of-range INT8/UINT8/UINT16 with FormatError",
+        badI8Rej andalso badU8Rej andalso badU16Rej);
+      check ("validate rejects self-loop, subgraph cycle, LOC_EXTERNAL+inline, and [0,2^62]",
+        selfLoopRej andalso subCycRej andalso badExtRej andalso hugeZeroRej);
+      check ("resolveExternalData rejects trailing-garbage offset", badOffRej);
+      check ("fuseConvBn refuses zero-var+eps=0, training_mode=1, and subgraph-captured Conv",
+        List.map #opType zeroVarNodes = ["Conv", "BatchNormalization"]
+        andalso List.map #opType trainBnNodes = ["Conv", "BatchNormalization"]
+        andalso List.length subCapNodes = 3);
+      check ("MatMul+Add refuses non-unidirectional broadcast fusion and preserves parity",
+        biAddOps = ["MatMul", "Add"]
+        andalso DynTensor.shape biY1 = [3, 2]
+        andalso dynRealApprox (1e~12, biY0, biY1));
+      check ("CSE keeps distinct AttrTypeProto and distinct stringData Constant nodes",
+        List.length cseNodes = 8);
+      check ("Shape(start=1,end=3) constant-folds to [3,4] and ReduceMean(axes=[],noop=1) infers [2,3]",
+        shapeInfOk andalso shapeFoldedConst
+        andalso DynTensor.shape shapeOut = [2]
+        andalso (case shapeOut of
+                   DynTensor.I64 t => T.toList t = [Int64.fromInt 3, Int64.fromInt 4]
+                 | _ => false)
+        andalso noopShapeOk)
+    end
+
   val tests =
     Test.describe "nn/onnx/codec-opt"
       [Test.it "wire-and-proto-roundtrips" testWireAndProtoRoundTrips,
@@ -679,7 +978,8 @@ struct
        Test.it "resolve-external-data" testResolveExternalData,
        Test.it "bomb-rejections" testBombRejections,
        Test.it "onnx-opt-passes-and-fusion" testOnnxOpt,
-       Test.it "quickcheck-proto-and-o2-parity" testQuickCheckProtoAndOpt]
+       Test.it "quickcheck-proto-and-o2-parity" testQuickCheckProtoAndOpt,
+       Test.it "audit-hardening-regressions" testAuditHardeningRegressions]
 end
 
 structure OnnxCodecOptTestsMain =

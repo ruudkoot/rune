@@ -888,6 +888,192 @@ struct
         fn () => Thue.solve (thIndef, z 1, NONE))
     end
 
+  (* ---- 7. Audit regression tests (Bnf, QuadField, Thue, NfTables) ---- *)
+  fun testAuditRegressions () =
+    let
+      (* 1. Bnf C_4 x C_2 class group generator coordinates & orders (d = -260, x^2 + 65) *)
+      val bnf260 = Bnf.certify (Bnf.init {poly = intPoly [65, 0, 1], prec = 128, tech = NONE})
+      val k260 = Bnf.nf bnf260
+      val {group = cl260, gens = gens260} = Bnf.classGroup bnf260
+      val g260_0 = List.nth (gens260, 0)
+      val g260_1 = List.nth (gens260, 1)
+      val r0 = Bnf.isPrincipal (bnf260, g260_0)
+      val r1 = Bnf.isPrincipal (bnf260, g260_1)
+      val r0_2 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_0, z 2))
+      val r0_4 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_0, z 4))
+      val r1_2 = Bnf.isPrincipal (bnf260, Ideal.pow (k260, g260_1, z 2))
+      val () =
+        (Expect.that ("reg-bnf260-cyc-4-2", AbelianGroup.cyc cl260 = [z 4, z 2]);
+         Expect.eq Int.toString ("reg-bnf260-ngens", 2, fn () => List.length gens260);
+         Expect.that ("reg-bnf260-g0-coords", #classCoords r0 = [z 1, z 0]);
+         Expect.that ("reg-bnf260-g1-coords", #classCoords r1 = [z 0, z 1]);
+         Expect.that ("reg-bnf260-g0-sq-nonprinc", not (Option.isSome (#generator r0_2)));
+         Expect.that ("reg-bnf260-g0-4th-princ", Option.isSome (#generator r0_4));
+         Expect.that ("reg-bnf260-g1-sq-princ", Option.isSome (#generator r1_2)))
+
+      (* 2. Bnf.narrow C_4 x C_2 generator orders (d = 777 = 3*7*37, x^2 - x - 194, N(eps) = +1) *)
+      val bnf777 = Bnf.init {poly = QuadField.poly (z 777), prec = 128, tech = NONE}
+      val k777 = Bnf.nf bnf777
+      val {group = nar777, gens = narGens777} = Bnf.narrow bnf777
+      fun isStrictPrinc777 (idl : Ideal.t) : bool =
+        case #generator (Bnf.isPrincipal (bnf777, idl)) of
+          NONE => false
+        | SOME alpha => R.sign (Nf.eltNorm (k777, alpha)) > 0
+      val ng0 = List.nth (narGens777, 0)
+      val ng1 = List.nth (narGens777, 1)
+      val () =
+        (Expect.that ("reg-narrow777-cyc-4-2", AbelianGroup.cyc nar777 = [z 4, z 2]);
+         Expect.eq Int.toString ("reg-narrow777-ngens", 2, fn () => List.length narGens777);
+         Expect.that ("reg-narrow777-g0-not-strict", not (isStrictPrinc777 ng0));
+         Expect.that ("reg-narrow777-g0-sq-not-strict",
+           not (isStrictPrinc777 (Ideal.pow (k777, ng0, z 2))));
+         Expect.that ("reg-narrow777-g0-4th-strict",
+           isStrictPrinc777 (Ideal.pow (k777, ng0, z 4)));
+         Expect.that ("reg-narrow777-g1-not-strict", not (isStrictPrinc777 ng1));
+         Expect.that ("reg-narrow777-g1-sq-strict",
+           isStrictPrinc777 (Ideal.pow (k777, ng1, z 2)));
+         Expect.that ("reg-narrow777-g0-g1-indep",
+           not (isStrictPrinc777 (Ideal.mul (k777, Ideal.pow (k777, ng0, z 2), ng1)))))
+
+      (* 3. Bnf.isUnit large unit power precision retry + Bnf validation errors *)
+      val bnfS5 = Bnf.init {poly = intPoly [~1, ~1, 1], prec = 64, tech = NONE}
+      val kS5 = Bnf.nf bnfS5
+      val uS5 = hd (Bnf.fundUnits bnfS5)
+      val (_, zS5) = Bnf.torsionUnit bnfS5
+      val uPow40 = Nf.eltPow (kS5, uS5, z 40)
+      val pr5S5 = hd (Ideal.primeDec (kS5, z 5, NONE))
+      val () =
+        (case Bnf.isUnit (bnfS5, uPow40) of
+           SOME [eU, eT] =>
+             let
+               val recon = Nf.eltMul (kS5, Nf.eltPow (kS5, uS5, eU), Nf.eltPow (kS5, zS5, eT))
+             in
+               Expect.that ("reg-isUnit-u40-recon", recon = uPow40)
+             end
+         | _ => Expect.that ("reg-isUnit-u40-found", false);
+         expectMathError ("reg-bnf-bad-tech-c1", MathError.Domain,
+           fn () => Bnf.init {poly = intPoly [~1, ~1, 1], prec = 64,
+                              tech = SOME {c1 = 0.0, c2 = 0.4}});
+         expectMathError ("reg-bnf-bad-tech-c2", MathError.Domain,
+           fn () => Bnf.init {poly = intPoly [~1, ~1, 1], prec = 64,
+                              tech = SOME {c1 = 0.4, c2 = ~1.0}});
+         expectMathError ("reg-sUnits-dup-prime", MathError.Domain,
+           fn () => Bnf.sUnits (bnfS5, [pr5S5, pr5S5]));
+         expectMathError ("reg-dirZetaK-budget", MathError.Budget,
+           fn () => Bnf.dirZetaK (kS5, 10000000)))
+
+      (* 4. QuadField.classUnit C_4 x C_2 generator orders (d = -260) *)
+      val cu260 = QuadField.classUnit 128 (z ~260)
+      val qId260 = Qfb.red (Qfb.make (z 1, z 0, z 65))
+      fun qMul260 (a, b) = Qfb.red (Qfb.comp (a, b))
+      val qg0 = List.nth (#gens cu260, 0)
+      val qg1 = List.nth (#gens cu260, 1)
+      val qg0_2 = qMul260 (qg0, qg0)
+      val qg0_4 = qMul260 (qg0_2, qg0_2)
+      val qg1_2 = qMul260 (qg1, qg1)
+      val () =
+        (Expect.that ("reg-quad-cu260-cyc-4-2", AbelianGroup.cyc (#group cu260) = [z 4, z 2]);
+         Expect.that ("reg-quad-cu260-g0-ord4", qg0_2 <> qId260 andalso qg0_4 = qId260);
+         Expect.that ("reg-quad-cu260-g1-ord2", qg1 <> qId260 andalso qg1_2 = qId260);
+         Expect.that ("reg-quad-cu260-g1-indep", qg1 <> qg0_2))
+
+      (* 5. QuadField.hilbert real quadratic C_2 x C_2 (d = 780 and d = 1105) *)
+      fun checkGenusHcf (tag : string, d : int) =
+        let
+          val hPol = QuadField.hilbert (z d)
+          val kH = Nf.init {poly = hPol, prec = 64, partialMaxOrder = false}
+          val comps = Nf.compositum (QuadField.poly (z d), hPol)
+        in
+          Expect.that (tag ^ "-irred", PolyFactor.isIrreducibleInt hPol);
+          Expect.eq Int.toString (tag ^ "-deg4", 4, fn () => IntPoly.degree hPol);
+          Expect.eq Int.toString (tag ^ "-totally-real", 4,
+            fn () => PolyFactor.sturmCount (RatPoly.fromIntPoly hPol, NONE));
+          Expect.eq IntInf.toString (tag ^ "-disc-4225", z 4225, fn () => Nf.fieldDisc kH);
+          Expect.eq Int.toString (tag ^ "-compositum-deg8", 8,
+            fn () => IntPoly.degree (#poly (hd comps)))
+        end
+      val () =
+        (checkGenusHcf ("reg-quad-hilbert-780", 780);
+         checkGenusHcf ("reg-quad-hilbert-1105", 1105))
+
+      (* 6. Thue regressions: negative lead, reducible content > 1 with fac, single-factor power, deg-5 r1=1 r2=2 *)
+      fun mkSols (ps : (int * int) list) : (IntInf.int * IntInf.int) list =
+        sortPairs (List.map (fn (x, y) => (z x, z y)) ps)
+      fun checkThueReg (tag, pol, rhs, expSols) =
+        let
+          val th = Thue.init {poly = pol, unconditional = true}
+          val sols = sortPairs (Thue.solve (th, z rhs, NONE))
+          val fac = FactorInt.factorInt (z rhs)
+          val solsFac = sortPairs (Thue.solve (th, z rhs, SOME fac))
+        in
+          Expect.that (tag ^ "-all-satisfy",
+            List.all (fn (x, y) => evalHomog (pol, x, y) = z rhs) sols);
+          Expect.that (tag ^ "-exact (got " ^ pairListToString sols ^
+            ", exp " ^ pairListToString expSols ^ ")", sols = expSols);
+          Expect.that (tag ^ "-with-fac-matches", solsFac = expSols)
+        end
+      val () =
+        (checkThueReg ("reg-thue-negLead-neg1", intPoly [2, 0, 0, ~1], ~1,
+           mkSols [(~1, ~1), (1, 0)]);
+         checkThueReg ("reg-thue-negLead-pos1", intPoly [2, 0, 0, ~1], 1,
+           mkSols [(~1, 0), (1, 1)]);
+         checkThueReg ("reg-thue-reducible-content2", intPoly [0, ~2, 0, 2], 12,
+           mkSols [(2, ~1), (2, 1)]);
+         checkThueReg ("reg-thue-sq-irred", intPoly [4, 0, 0, ~4, 0, 0, 1], 1,
+           mkSols [(~1, ~1), (~1, 0), (1, 0), (1, 1)]);
+         checkThueReg ("reg-thue-deg5-x5m2", intPoly [~2, 0, 0, 0, 0, 1], 1,
+           mkSols [(~1, ~1), (1, 0)]))
+
+      (* 7. NfTables regressions: Hasse unit index Q = 2 in subcycloHMinus, Iwasawa p=2 m=31 & Q(zeta_9) p=3, parseGroupName *)
+      val zn24 = ZnStar.init (z 24)
+      val subs24Idx4 = AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = true}
+                         (ZnStar.abelianGroup zn24)
+      fun findSub24 (genRes : int) : AbelianGroup.subgroup =
+        Option.valOf (List.find (fn sub =>
+          List.exists (fn g => g = z genRes) (ZnStar.subgroupGenerators (zn24, sub))) subs24Idx4)
+      val sub24_5 = findSub24 5   (* Q(i, sqrt(6)): Q = 2, h^- = 2 *)
+      val sub24_11 = findSub24 11 (* Q(sqrt(-2), sqrt(3)): Q = 2, h^- = 2 *)
+      val sub24_7 = findSub24 7   (* Q(sqrt(-3), sqrt(2)): Q = 1, h^- = 1 *)
+      val sub24_19 = findSub24 19 (* Q(sqrt(-3), sqrt(6)): Q = 2, h^- = 1 *)
+
+      val zn31 = ZnStar.init (z 31)
+      val sub31Quad = hd (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true}
+                            (ZnStar.abelianGroup zn31))
+      val iw31_2 = NfTables.subcycloIwasawa (z 2, z 31, sub31Quad)
+
+      val zn9 = ZnStar.init (z 9)
+      val sub9Full = hd (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = true}
+                           (ZnStar.abelianGroup zn9))
+      val iw9_3 = NfTables.subcycloIwasawa (z 3, z 9, sub9Full)
+      val () =
+        (Expect.eq IntInf.toString ("reg-hMinus-24-H5-Q2", z 2,
+           fn () => NfTables.subcycloHMinus (z 24, sub24_5));
+         Expect.eq IntInf.toString ("reg-hMinus-24-H11-Q2", z 2,
+           fn () => NfTables.subcycloHMinus (z 24, sub24_11));
+         Expect.eq IntInf.toString ("reg-hMinus-24-H7-Q1", z 1,
+           fn () => NfTables.subcycloHMinus (z 24, sub24_7));
+         Expect.eq IntInf.toString ("reg-hMinus-24-H19-Q2", z 1,
+           fn () => NfTables.subcycloHMinus (z 24, sub24_19));
+         Expect.eq Int.toString ("reg-iw-31-p2-lambda", 7, fn () => #lambda iw31_2);
+         Expect.eq Int.toString ("reg-iw-31-p2-mu", 0, fn () => #mu iw31_2);
+         Expect.eq Int.toString ("reg-iw-31-p2-nu", ~11, fn () => #nu iw31_2);
+         Expect.eq Int.toString ("reg-iw-9-p3-lambda", 0, fn () => #lambda iw9_3);
+         Expect.eq Int.toString ("reg-iw-9-p3-mu", 0, fn () => #mu iw9_3);
+         Expect.eq Int.toString ("reg-iw-9-p3-nu", 0, fn () => #nu iw9_3);
+         expectMathError ("reg-nfList-bad-C0", MathError.Unsupported,
+           fn () => NfTables.nfList {groupName = "C0", discMin = z 1, discMax = z 100,
+                                     onlyReal = NONE, dataHook = NONE});
+         expectMathError ("reg-nfList-bad-C3XYZ", MathError.Unsupported,
+           fn () => NfTables.nfList {groupName = "C3XYZ", discMin = z 1, discMax = z 100,
+                                     onlyReal = NONE, dataHook = NONE});
+         expectMathError ("reg-nfList-C2-huge-budget", MathError.Budget,
+           fn () => NfTables.nfList {groupName = "C2", discMin = z 1,
+                                     discMax = IntInf.<< (z 1, 0w80),
+                                     onlyReal = NONE, dataHook = NONE}))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/nf/bnf_quad_thue"
       [Test.it "bnf-fields-and-certify" testBnfFieldsAndCertify,
@@ -895,7 +1081,8 @@ struct
        Test.it "bnf-sign-narrow-norms" testSignNarrowAndNorms,
        Test.it "bnf-module-log-zeta" testModuleLogAndZeta,
        Test.it "quad-field" testQuadField,
-       Test.it "thue-solver" testThueSolver]
+       Test.it "thue-solver" testThueSolver,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure BnfQuadThueTestMain =
