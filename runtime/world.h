@@ -53,7 +53,8 @@
    runs, callbacks and all. The heap's (heap_take) covers the large objects
    and the chunks, for a few instructions; who has it neither waits nor
    stops. So does who has that of the lists of fibers and of the handles
-   (World.lists), with which no other is taken. */
+   (World.lists), with which no other is taken and nobody ends the program:
+   that stops the world, and gives back the heap's alone (world_ends). */
 #ifndef RUNE_WORLD_H
 #define RUNE_WORLD_H
 

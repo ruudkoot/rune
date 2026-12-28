@@ -4,7 +4,7 @@
    safe_no_recheck, loser_spins, ack_before_clear and hs_no_claim), what
    world_go says of who calls it, and then threads that stop one another as
    fast as they can; and what a worker is that has loaded a unit, or forked,
-   or that finds the program ended.
+   or that finds the program ended, or ends it because C has no memory.
 
    world.c is compiled with its places (RUNE_PLACES): world_at below holds a
    worker there until the others are where the schedule has them, so that a
@@ -367,6 +367,45 @@ static void ended(void) {
     world_go(B);
 }
 
+/* A program that ends because the table of handles cannot grow: who finds that
+   stops the world without the table's lock, for which another waits as it
+   looks one up. The table is one that says it is full, and so large that no
+   machine doubles it. It is the test's last part: the process ends in it. */
+const char *__tsan_default_options(void);   /* (ThreadSanitizer's, which would end the program there itself) */
+const char *__tsan_default_options(void) { return "allocator_may_return_null=1"; }
+static int over(void);
+static void refused(VMHost *host, VM *vm, int status, int ended_) {
+    (void)host; (void)vm; (void)ended_;
+    if (status != 2) fail("a program that has no memory ends with another status");
+    exit(over());
+}
+static void looks_up(SysThread *self, void *arg) {
+    VM *vm = arg;
+    (void)self;
+    while (!(vm_asked(vm) & INTERRUPT_STOP)) sys_time_sleep(1);
+    (void)vm_handle_get(vm, SIZE_MAX);
+    world_safepoint(vm);
+    fail("a worker comes back to a program that has no memory");
+}
+static void no_room(void) {
+    static VMHost host = {NULL, refused};
+    VM *vm = vm_new();
+    if (!vm) { fail("no second VM"); return; }
+    vm_init(vm, (size_t)1 << 20);
+    const char *why = world_make(vm, 2, NULL);
+    if (why) { fail(why); return; }
+    VM *other = NULL;
+    FOR_WORKERS(vm, k) if (k != vm) other = k;
+    vm->shared->host = &host;
+    vm->shared->handles_free = 0;
+    vm->shared->nhandles = vm->shared->handles_cap = SIZE_MAX / 4 / sizeof(Value);
+    world_inside(vm);
+    world_inside(other);
+    if (!sys_thread_start(looks_up, other, (size_t)1 << 20)) { fail("no thread"); return; }
+    (void)vm_handle_new(vm, mk_unit());
+    fail("a table of handles of half of what can be addressed");
+}
+
 /* a stop that never comes: said after a minute in which nothing goes on, in
    place of a test that hangs (threads that wait for one another in turn take their time where
    there are many others) */
@@ -383,6 +422,14 @@ static void watch(SysThread *self, void *arg) {
     _Exit(1);
 }
 
+static SysThread *watcher;
+static int over(void) {
+    __atomic_store_n(&done, 1, __ATOMIC_SEQ_CST);
+    sys_thread_join(watcher);
+    printf(fails ? "stop_test: %d failed\n" : "stop_test: all passed\n", fails);
+    return fails != 0;
+}
+
 int main(void) {
     lock = sys_lock_new();
     changed = sys_cond_new();
@@ -394,7 +441,7 @@ int main(void) {
     if (why) { printf("FAIL %s\n", why); return 1; }
     int n = 0;
     FOR_WORKERS(vm, k) vms[n++] = k;
-    SysThread *watcher = sys_thread_start(watch, NULL, (size_t)1 << 20);
+    watcher = sys_thread_start(watch, NULL, (size_t)1 << 20);
     for (int k = 0; k < (int)(sizeof schedules / sizeof *schedules); k++) both(k);
     int taken = 0;
     if (!fails) {
@@ -413,11 +460,9 @@ int main(void) {
         stays(vm);
         forked(vm, vms[2]);
         ended();
+        no_room();
     }
-    __atomic_store_n(&done, 1, __ATOMIC_SEQ_CST);
-    sys_thread_join(watcher);
-    printf(fails ? "stop_test: %d failed\n" : "stop_test: all passed\n", fails);
-    return fails != 0;
+    return over();
 }
 #else
 int main(void) { printf("stop_test: this build runs one worker\n"); return 0; }

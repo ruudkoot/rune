@@ -430,29 +430,34 @@ Obj *vm_string_from(VM *vm, const char *s, uint32_t len) {
 /* ---- the handles: what C holds across a collection (vm.h) ---- */
 /* Several workers have one table, which grows: a lock for as long as one is
    looked up. The collector, which goes through them all, has the world
-   stopped, and nobody is stopped with the lock */
+   stopped, and nobody is stopped with the lock; so whoever finds no room
+   ends the program, which stops the world, after giving it back */
 static inline void handles_take(const VM *vm) { if (vm->shared->world) sys_lock_take(vm->shared->world->lists); }
 static inline void handles_give(const VM *vm) { if (vm->shared->world) sys_lock_give(vm->shared->world->lists); }
-static size_t handle_new(VM *vm, Value v) {
+/* a place in the table for v, or 0: C has no memory for a larger one */
+static int handle_put(VM *vm, Value v, size_t *h) {
     if (vm->shared->handles_free) {
-        size_t h = vm->shared->handles_free - 1;
-        vm->shared->handles_free = (size_t)val_imm(vm->shared->handles[h]);
-        vm->shared->handles[h] = v;
-        return h;
+        *h = vm->shared->handles_free - 1;
+        vm->shared->handles_free = (size_t)val_imm(vm->shared->handles[*h]);
+        vm->shared->handles[*h] = v;
+        return 1;
     }
     if (vm->shared->nhandles == vm->shared->handles_cap) {
         size_t cap = vm->shared->handles_cap ? vm->shared->handles_cap * 2 : 16;
         Value *t = realloc(vm->shared->handles, cap * sizeof *t);
-        if (!t) vm_no_memory(vm, NULL);
+        if (!t) return 0;
         vm->shared->handles = t; vm->shared->handles_cap = cap;
     }
-    vm->shared->handles[vm->shared->nhandles] = v;
-    return vm->shared->nhandles++;
+    *h = vm->shared->nhandles++;
+    vm->shared->handles[*h] = v;
+    return 1;
 }
 size_t vm_handle_new(VM *vm, Value v) {
+    size_t h;
     handles_take(vm);
-    size_t h = handle_new(vm, v);
+    int put = handle_put(vm, v, &h);
     handles_give(vm);
+    if (!put) vm_no_memory(vm, NULL);
     return h;
 }
 Value vm_handle_get(const VM *vm, size_t h) {
