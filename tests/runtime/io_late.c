@@ -184,7 +184,9 @@ static int late_wait(Io *io, int64_t ns) {
         }
         touch(op);
         lend(io, op);
-        if (o->strays) leave_astray(op); else if (o->whole) io_ended(io, op); else io_finish(io, op, o->r);
+        /* (that something is there no other context hears: a system tells it
+           to who asked) */
+        if (o->strays && !(op->how & IO_OR_READY && io_only_ready(op))) leave_astray(op); else if (o->whole) io_ended(io, op); else io_finish(io, op, o->r);
     }
     return signal;
 }

@@ -564,7 +564,9 @@ struct
     ("file_try_write", 558, 2),
     ("posix_try_read", 559, 2),
     ("posix_try_write", 560, 2),
-    ("files_end", 561, 1)
+    ("files_end", 561, 1),
+    ("net_recv_vec", 562, 3),
+    ("net_recvfrom_vec", 563, 3)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -786,7 +788,9 @@ struct
     "lock_take",
     "file_try_read",
     "posix_try_read",
-    "files_end"
+    "files_end",
+    "net_recv_vec",
+    "net_recvfrom_vec"
   ])
   fun switches name = StringMap.member (switching, name)
   (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),
@@ -1378,7 +1382,9 @@ struct
             (* file_try_write *) ([1, 6], 1),
             (* posix_try_read *) ([1, 1], 6),
             (* posix_try_write *) ([1, 6], 1),
-            (* files_end *) ([5], 8)]);
+            (* files_end *) ([5], 8),
+            (* net_recv_vec *) ([1, 1, 1], 6),
+            (* net_recvfrom_vec *) ([1, 1, 1], 6)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1956,7 +1962,9 @@ struct
             (* file_try_write *) (79, 63, 63),
             (* posix_try_read *) (79, 63, 63),
             (* posix_try_write *) (79, 63, 63),
-            (* files_end *) (79, 63, 63)]);
+            (* files_end *) (79, 63, 63),
+            (* net_recv_vec *) (79, 63, 63),
+            (* net_recvfrom_vec *) (79, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2542,7 +2550,9 @@ struct
              (* file_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
              (* posix_try_read *) ([Con ("int", []), Con ("int", [])], Con ("string", [])),
              (* posix_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
-             (* files_end *) ([Con ("bool", [])], Con ("unit", []))]
+             (* files_end *) ([Con ("bool", [])], Con ("unit", [])),
+             (* net_recv_vec *) ([Con ("int", []), Con ("int", []), Con ("int", [])], Con ("string", [])),
+             (* net_recvfrom_vec *) ([Con ("int", []), Con ("int", []), Con ("int", [])], Tuple [Con ("string", []), Con ("string", [])])]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

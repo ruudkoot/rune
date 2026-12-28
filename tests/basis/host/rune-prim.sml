@@ -1891,5 +1891,8 @@ struct
   fun net_sendfile (_ : int, _ : int, _ : int, _ : int) = noNet ()
   fun net_icmp_echo (_ : string, _ : string, _ : int, _ : bytearray) = noNet ()
   fun net_stable_bytes () = ~1
+  (* these two say it as file_errno does *)
+  fun net_recv_vec (_ : int, _ : int, _ : int) = (lastErrno := posix_const "ENOSYS"; "")
+  fun net_recvfrom_vec (_ : int, _ : int, _ : int) = (lastErrno := posix_const "ENOSYS"; ("", ""))
 
 end

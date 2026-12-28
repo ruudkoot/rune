@@ -17,7 +17,7 @@ struct
   val programs =
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
-     "naps", "pipes", "shared", "sleeps", "sockets",
+     "naps", "pipes", "shared", "sleeps", "sockets", "receives", "longer",
      "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),

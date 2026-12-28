@@ -175,7 +175,7 @@ static int epoll_start(Io *io, IoOp *op) {
     /* who waits already for the same comes first */
     if (op->kind != IO_POLL)
         for (IoOp *o = d->ops; o != op; o = o->next) before |= o->kind != IO_POLL && (o->wants & wants);
-    if (!before && !(op->how & IO_TRIED) && io_posix_try(op)) return IO_ENDED;
+    if (!before && !(op->how & (IO_TRIED | IO_OR_READY)) && io_posix_try(op)) return IO_ENDED;
     if (op->kind == IO_CONNECT && !op->begun) {
         /* a listener of the Unix domain whose queue is full, which nothing
            says when it no longer is */
@@ -227,8 +227,11 @@ static void ready(Io *io, IoDesc *d, uint32_t events) {
             over = (seen & (wants | NET_EV_HUP | NET_EV_ERR)) != 0;
             op->result = seen;
         } else if ((wants & goes) && !(wants & full)) {
-            over = io_posix_try(op);
-            if (!over) full |= wants & EVENTS;
+            /* (what there is, is its caller's then, and the next one's what is
+               left of it) */
+            int asks = io_ready(op, seen);
+            over = asks || io_posix_try(op);
+            if (asks || !over) full |= wants & EVENTS;
         }
         if (over) { op->wants = 0; io_ended(io, op); } else waits = 1;
     }
