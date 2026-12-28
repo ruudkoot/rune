@@ -1,6 +1,6 @@
 /* Fibers (docs/plans/concurrent-runtime/concurrent-runtime.md, M7;
    docs/runtime.md, Fibers): the threads of a program, which the runtime
-   schedules on its one worker. A fiber is a struct of the C heap (Fiber,
+   schedules on its worker, or on several (world.h). A fiber is a struct of the C heap (Fiber,
    vm.h) that owns a value stack, and an object of the program's heap that
    names it:
 
@@ -78,6 +78,21 @@ static inline void fiber_load(VM *vm, const Fiber *f) {
    came first, which the suspension's field 0 names. */
 static inline Value fiber_waits_word(const Fiber *f) { return f->stack[f->sp - 1]; }
 
+/* Fibers.bytes, which every worker's stack adds to where it grows */
+static inline void fibers_bytes(VM *vm, size_t more) {
+#if defined(__GNUC__)
+    if (vm->shared->world) { (void)__atomic_fetch_add(&vm->shared->sched.bytes, more, __ATOMIC_RELAXED); return; }
+#endif
+    vm->shared->sched.bytes += more;
+}
+static inline size_t fibers_held(const Fibers *s) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&s->bytes, __ATOMIC_RELAXED);
+#else
+    return s->bytes;
+#endif
+}
+
 /* The list of the fibers whose stacks a minor collection takes (D40), all
    of whose others hold nothing young: a fiber is put on it as it leaves the
    worker, as it is made and as it is given a value, and the collection
@@ -139,13 +154,19 @@ void fiber_op_free(VM *vm, struct IoOp *op);
    deadline has passed, and prim asks at once */
 int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, int64_t deadline);
 /* whether the primitive is called again, for those that have no record */
-static inline int fiber_came(const VM *vm) { return vm->shared->sched.coming; }
+static inline int fiber_came(const VM *vm) { return vm->coming; }
 /* An operation that is no fiber's but a file's: it is submitted, and once it
    is over file_heard is told. 1: it is over already, and nothing is told */
 int fiber_file_submits(VM *vm, OpenFile *f, struct IoOp *op);
 /* the thread waits, for something that may not wait as its fiber alone:
    until something has come from outside, which is seen to */
 void fiber_hears(VM *vm);
+/* a worker of several asleep in its context, others at work meanwhile, until
+   something comes there, or it is told of a fiber: what has come seen to
+   (world.h). And the first thing that such a worker does: the fiber that it is
+   to run waited for, and made the one that runs */
+void fiber_serves(VM *vm);
+void fiber_worker(VM *vm);
 /* The running fiber ends the program in order (files_end): the user's interrupt
    is for it from here on, whoever asked for it last, since the end is what
    the user would wait for. And its last wait, for what the files were given,
@@ -179,7 +200,7 @@ struct Io *fiber_io(VM *vm);
 /* h closed where an operation that waits has used it, so that what waits on
    it ends, and no number is another's that the runtime still knows: 1, and
    the system's answer or -errno. 0: the caller's to close */
-int fiber_close_known(VM *vm, int h, int64_t *result);
+int fiber_close_known(VM *vm, int h, int with, int64_t *result);
 /* a descriptor closed, by that or by sys_close_fd, whose answer it gives:
    whatever closes one that the program may have named closes it here */
 int fiber_close_fd(VM *vm, int fd);
@@ -199,7 +220,8 @@ void fiber_interrupted(void *vm);
    given to the fiber it is for, where that is another (D53) */
 void fiber_interrupt_given(VM *vm);
 static inline void fiber_interrupt_found(VM *vm) {
-    if ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber) fiber_interrupt_given(vm);
+    const VM *first = vm->shared->workers;
+    if ((vm_asked(first) & 1) && (vm->shared->sched.catches != vm->fiber || vm != first)) fiber_interrupt_given(vm);
 }
 /* the bodies of time_sleep, posix_pause and posix_alarm */
 int fiber_sleep(VM *vm, int64_t microseconds);
@@ -237,6 +259,9 @@ void fiber_alarm_given(VM *vm);
    slice (Fibers.polls), each asking for the next, the same ones in every
    run. */
 int fiber_turn(VM *vm, uint32_t len);
+/* rt_alone: no other fiber runs until the same with 0: the world stopped,
+   and no turn given. What is so already stays so */
+void fiber_alone(VM *vm, int alone);
 /* A poll of which something was asked: the same, for the monitor; and before
    it the wait that a print left to the fiber's next poll, whether another
    fiber is ready or not: 1 too, and 2 where an interrupt was raised in place

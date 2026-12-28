@@ -133,6 +133,9 @@ struct
      way ("register-gcbits-stress", "register", "bin/runevm-gcbits --jit=all --gc-stress " ^ gcStress, "test-heap"),
      way ("register-cards", "register", "bin/runevm-cards", "test-heap"),
      way ("register-verify", "register", "bin/runevm" ^ small, "test-heap"),
+     (* the nursery drawn in pieces (runtime/gc/nursery.c), as several workers draw it *)
+     way ("register-pieces", "register",
+          "bin/runevm --gc-verify --heap-size 65536 --nursery 65536 --nursery-max 0 --nursery-piece 4096", "test-heap"),
      (* the length escape at 2 MiB (Makefile, bin/runevm-escape; the lifting-limits roadmap's M6): every engine
         and collector, an object of 2^21 elements or bytes or more taking the escape (rt.size_escape) *)
      way ("register-escape", "register", "bin/runevm-escape", "test-heap"),

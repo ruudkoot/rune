@@ -647,7 +647,7 @@ struct
          collect (newArrayAfter). It is then in the nursery, or there is
          none -- an object as short is in no old chunk, for a nursery has
          4 KB or more and the large objects begin at a quarter of it
-         (runtime/gc/minor.c, nursery_start) --, so that a store into it at
+         (runtime/gc/nursery.c, nursery_start) --, so that a store into it at
          a known place is the fill of a new object, as an allocation's of
          its fields: no index to check and no barrier. A front end's vectors
          are made so (MidBuilder.emitVector). *)

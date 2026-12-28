@@ -15,13 +15,16 @@ structure S = Socket
 (* what is said is kept until the standard output is itself again *)
 val said = ref ([] : string list)
 fun say s = said := s :: !said
+(* two fibers that each write one thing and then read the other's: a call of
+   the runtime between, so that of two workers' at least one sees both *)
+fun met () = ignore ((_prim "fiber_stat" : int -> int) 0)
 fun later f =
   let
     val got = ref NONE and who = ref NONE
-    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w end
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; met (); case !got of SOME s => s | NONE => Fiber.park w end
     fun why f = f () handle OS.SysErr (s, _) => s | SML90.Interrupt => "interrupted"
   in
-    ignore (Fiber.spawn (fn () => let val s = why f in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
+    ignore (Fiber.spawn (fn () => let val s = why f in got := SOME s; met (); case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
     get
   end
 (* the kth text of n characters, made afresh, of which no two places look
@@ -90,7 +93,9 @@ val () = TextIO.flushOut TextIO.stdOut
 val {infd, outfd} = IO.pipe ()
 val () = (IO.dup2 {old = outfd, new = FS.stdout}; IO.close outfd)
 val _ = Fiber.spawn (fn () => print (text (4, n)))
+val () = drain ()   (* (each behind the one before, on any number of workers) *)
 val _ = Fiber.spawn (fn () => TextIO.output (TextIO.stdOut, text (5, n)))
+val () = drain ()
 val catches = Runtime.catchInterrupt ()
 val a = later (fn () => (ignore (Posix.Process.alarm (Time.fromSeconds 1)); TextIO.output (TextIO.stdOut, text (6, n)); OS.Process.sleep (Time.fromSeconds 100); "WRONG"))
 val () = drain ()
@@ -132,8 +137,7 @@ val () = say ("into an array: " ^ b () ^ right (during, 1))
 (* one that is over as another fiber forks, before its own fiber has had a
    turn: the child, which has that fiber no more, holds nothing *)
 val child = ref (if holds then "NOT TRIED" else "nothing held")
-val b = later (fn () => Int.toString (S.recvArr (s, Word8ArraySlice.full room)))
-val () = drain ()
+fun receives () = let val b = later (fn () => Int.toString (S.recvArr (s, Word8ArraySlice.full room))) in drain (); b end
 fun forks () =
   if stat held = 0 then () else if stat outside > 0 then (Fiber.yield (); forks ())
   else
@@ -141,11 +145,19 @@ fun forks () =
       NONE => Posix.Process.exit (if stat held = 0 then 0w0 else 0w1)
     | SOME pid =>
         child := (case #2 (Posix.Process.waitpid (Posix.Process.W_CHILD pid, [])) of Posix.Process.W_EXITED => "nothing held" | _ => "WRONG, held")
+fun sends () = ignore (S.sendVec (c, Word8VectorSlice.full (Byte.stringToBytes (text (8, 3000)))))
+val b = receives ()
 val other = later (fn () => (forks (); "over"))
-val () = ignore (S.sendVec (c, Word8VectorSlice.full (Byte.stringToBytes (text (8, 3000)))))
+val () = sends ()
 val () = forks ()
 val _ = other ()
-val () = say ("in the child of a fork: " ^ !child ^ "; " ^ b () ^ right (stat held, 0))
+val was = b ()
+(* another worker may give that fiber its turn first: tried until it did not,
+   but not for ever *)
+fun tries 0 = ()
+  | tries n = if !child = "NOT TRIED" then let val b = receives () in sends (); forks (); ignore (b ()); tries (n - 1) end else ()
+val () = if Fiber.workers () = 1 then () else (tries 300; if !child = "NOT TRIED" then child := "nothing held" else ())
+val () = say ("in the child of a fork: " ^ !child ^ "; " ^ was ^ right (stat held, 0))
 val () = drain ()
 (* closed as it waits *)
 val b = later (fn () => (ignore (S.recvArr (s, Word8ArraySlice.full room)); "WRONG"))

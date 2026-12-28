@@ -164,6 +164,12 @@ struct IoOp {
 typedef struct {
     const char *backend;   /* its name, which stays where it is; NULL: the first that this system lets a context have */
     int helpers;           /* the most helper threads; 0: IO_HELPERS; negative: none, and their calls are made in place */
+    /* called, where it is there, with a context whose owner is to look at it
+       soon (io_wait), though it may be asleep or not: another closes a
+       descriptor that it uses, and waits until it has let go of that. In the
+       thread that closes */
+    void (*asks)(void *with, Io *io);
+    void *with;
 } IoHubOptions;
 enum { IO_HELPERS = 16 };
 
@@ -218,8 +224,10 @@ void io_cancel(Io *io, IoOp *op);
 void io_abandon(Io *io, IoOp *op);
 /* closes h as an IO_CLOSE does and waits, which is a bounded time, until that
    is done: 1, and *result the system's answer or -errno. 0, with nothing
-   done, where no context has used h, so that the caller closes it itself */
-int io_close_now(Io *io, int h, int64_t *result);
+   done, where no context has used h, so that the caller closes it itself.
+   with: -1, or the descriptor that h is a copy of from then on (dup2), so
+   that nobody is given h in between */
+int io_close_now(Io *io, int h, int with, int64_t *result);
 /* whether an operation of h waits, as the program has set its mode: 1, 0
    where the program asked it not to, or -errno. The interface may have made
    a socket non-blocking for its own use, which says nothing of the program;

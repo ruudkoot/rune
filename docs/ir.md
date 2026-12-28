@@ -1659,7 +1659,7 @@ its own, and forcing one is one step.
   follows the closure's first field alone; and where a function of the program says
   `UPDATE` and not `BLACKHOLE` (`Program`'s `reruns`, so never in SML's or Haskell's),
   the collector gives what points to an indirection its value neither where a frame
-  runs that indirection (it is pinned, `IND_RUNNING`, by `gc_pin_running` before each
+  runs that indirection (it is pinned, `PAD_RUNNING`, by `gc_pin_running` before each
   collection that shortcuts) nor where the value is a suspension or an indirection
   itself, looked at through its forwarding pointer (`ind_may_shortcut`: a field that
   held the outer of an `'a susp susp` must not come to hold the inner, whose force
@@ -1753,7 +1753,9 @@ writes what they share in two ways (the concurrent-runtime roadmap's D46):
   wrote to that cell, whole, and of the cell's type; and nothing more is
   promised, of the order in which another fiber sees the writes to two cells
   least of all. Two fibers that each write a cell and then read the other's
-  may both read what was there before.
+  may both read what was there before. In C such a read or write is
+  `obj_field`, `obj_set_field` and their kin (`SHARED_READ`, `SHARED_WRITE`,
+  `runtime/value.h`), which a machine does as a plain move.
 
 So a race never breaks the VM, and what a plain cell holds is up to the
 program. A pass keeps both, and the eight rules that follow are what it owes

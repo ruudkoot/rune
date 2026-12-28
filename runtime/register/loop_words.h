@@ -12,6 +12,7 @@
 /* the loops (reg_loop.h), but for the two that are the driver's file's */
 int loop_debug(VM *vm, JitProgram *jit);    /* runtime/register/debug_loop.c */
 int loop_sliced(VM *vm, JitProgram *jit);   /* runtime/register/slice_loop.c */
+int loop_many(VM *vm);                      /* runtime/register/many_loop.c */
 int reg_poll_slow(VM *vm, uint32_t len, int call);
 int reg_goes_on(VM *vm, JitProgram *jit);
 
@@ -66,17 +67,25 @@ int reg_goes_on(VM *vm, JitProgram *jit);
    debugger makes the interrupt a pause, or has put debug mode on -- the
    instruction, len bytes back, left to the debug loop, uncounted. Not a
    do-while: NEXT is `continue` in the switch's loop. */
+#ifndef REG_POLL
+#define REG_POLL reg_poll_slow
+#endif
 #define POLL_AT(len, call) \
     SLICE_OVER(len); \
     if (vm_asked(vm)) { \
         SYNC(); \
-        switch (reg_poll_slow(vm, (len), (call))) { \
+        switch (REG_POLL(vm, (len), (call))) { \
         case 1: RELOAD(); RAISED(); NEXT; \
         case 2: return RUN_INTERP; \
         case 3: RELOAD(); count = vm->instructions; FIBER_GOES_ON(); NEXT; \
-        default: break; \
+        default: POLLED(); \
         } \
     } else (void)0
+/* what a poll that has nothing for the fiber leaves changed: nothing, but
+   where the worker may have been stopped at it (many_loop.c) */
+#ifndef POLLED
+#define POLLED() break
+#endif
 /* a call's poll, which raises a limit the program catches too (vm_limit_due),
    and a jump back's, which does not */
 #define POLL(len) POLL_AT((len), 1)

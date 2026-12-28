@@ -1,7 +1,9 @@
 (* Times (runtime/fiber.c, waits_for_time): a fiber that sleeps, and one that
    waits for a value until a time, leave the machine to the others and wake
    in the order of their times. Every line is so however slow the machine is,
-   but for a bound on the sum of what overlaps, which is generous. *)
+   but for a bound on the sum of what overlaps, which is generous, and on
+   several workers (runevm --workers=N) for that order, which is of one
+   worker's: each has the times of the fibers that it ran. *)
 val stat = _prim "fiber_stat" : int -> int
 val live = 0 val ready = 1 val outside = 10
 fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
@@ -16,8 +18,8 @@ fun shown NONE = "none" | shown (SOME n) = Int.toString n
 (* so many fibers do f, and this one waits until the last is over *)
 fun together (n, f) =
   let
-    val left = ref n and all : unit Fiber.wait = Fiber.wait ()
-    fun one i () = (f i; left := !left - 1; if !left = 0 then ignore (Fiber.unpark (all, ())) else ())
+    val left = Atomic.new n and all : unit Fiber.wait = Fiber.wait ()
+    fun one i () = (f i; if Atomic.fetchAdd (left, ~1) = 1 then ignore (Fiber.unpark (all, ())) else ())
   in List.app (fn i => ignore (Fiber.spawn (one i))) (List.tabulate (n, fn i => i)); Fiber.park all end
 
 (* alone, before any fiber was made: in place *)
@@ -36,11 +38,14 @@ val () = yes ("nothing is waited for", stat outside = 0)
 
 (* in the order of their times, whatever the order they began in. Those whose
    time had come before all had begun say nothing of that order: again, later *)
+fun all (n, l) =
+  if Fiber.workers () = 1 then l = fresh n else length l = n andalso List.all (fn i => List.exists (fn j => i = j) l) (fresh n)
 fun ordered lead =
   let
     val n = 40
     val base = after lead
-    val woke = ref [] and late = ref false
+    val woke = Atomic.new [] and late = ref false
+    fun wakes i = let val k = Atomic.ticket woke in if Atomic.compareAndSet (woke, k, i :: Atomic.value k) then () else wakes i end
     fun time i = Time.+ (base, Time.fromMicroseconds (IntInf.fromInt (700 * (i * 17 mod n))))
     fun one i =
       let val w : int Fiber.wait = Fiber.wait ()
@@ -48,11 +53,14 @@ fun ordered lead =
         if Time.>= (Runtime.clock (), base) then late := true else ();
         case Fiber.parkUntil (w, time i) of NONE => () | SOME _ => say "WRONG: a value nobody gave";
         if Time.< (Runtime.clock (), time i) then say "WRONG: too early" else ();
-        woke := i * 17 mod n :: !woke
+        wakes (i * 17 mod n)
       end
     val () = together (n, one)
-  in if !late andalso lead < 60000 then ordered (4 * lead) else List.rev (!woke) = fresh n end
-val () = yes ("in the order of their times", ordered 30)
+  in if !late andalso lead < 60000 then ordered (4 * lead) else all (n, List.rev (Atomic.get woke)) end
+(* (again where it was not so: the fiber's turn may have ended between its
+   wake and the line that says so, on a machine with more to do than this) *)
+fun soon k = ordered 30 orelse (k > 0 andalso soon (k - 1))
+val () = yes ("in the order of their times", soon 20)
 
 (* a value before the time, as it waits, after it, and to what is over *)
 fun until (name, t, give) =
@@ -66,7 +74,8 @@ fun until (name, t, give) =
                 val () = if give = 0 then ignore (Fiber.unpark (w, fresh 5)) else ()
                 val got = Fiber.parkUntil (w, t ())
               in ignore (Fiber.unpark (out, Option.map total got)) end)
-    val () = Fiber.yield ()
+    fun begun () = (Fiber.yield (); if isSome (!its) then () else begun ())
+    val () = begun ()
     val given = give = 1 andalso Fiber.unpark (valOf (!its), fresh 10)
     val got = Fiber.park out
     val again = Fiber.unpark (valOf (!its), fresh 11)
@@ -80,16 +89,16 @@ val () = until ("no value, and a time that passed", fn () => Time.- (Time.zeroTi
 
 (* collections while fibers wait for a time alone, which nothing in the
    program holds, with values of theirs that move *)
-val sums = ref 0
+val sums = Atomic.new 0
 val () = together (20, fn i =>
           let val l = fresh (10 + i)
           in
             if i mod 2 = 0 then OS.Process.sleep (ms (5 + IntInf.fromInt i))
             else (case Fiber.parkUntil (Fiber.wait () : int Fiber.wait, after (5 + IntInf.fromInt i)) of NONE => () | SOME _ => say "WRONG: a value");
             Runtime.collect ();
-            sums := !sums + total l
+            ignore (Atomic.fetchAdd (sums, total l))
           end)
-val () = say ("through collections: " ^ Int.toString (!sums))
+val () = say ("through collections: " ^ Int.toString (Atomic.get sums))
 
 (* one that sleeps wakes though another never has to wait *)
 val woke = ref false

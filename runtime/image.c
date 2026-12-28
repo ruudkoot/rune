@@ -205,9 +205,7 @@ static void put_heap(Stream *s, VM *vm) {
         for (size_t at = chunk_object(vm, c, 0); s->ok && at != CHUNK_END; at = chunk_object(vm, c, at + obj_size((Obj *)(chunk_payload(c) + at))))
             put_object(s, (Obj *)(chunk_payload(c) + at), vm);
     for (Obj *o = los_first(vm); o && s->ok; o = los_next(vm, o)) put_object(s, o, vm);
-    if (vm->gc.nursery)
-        for (size_t scan = 0; s->ok && scan < vm->alloc.used; scan += obj_size((Obj *)(vm->alloc.from + scan)))
-            put_object(s, (Obj *)(vm->alloc.from + scan), vm);
+    for (Obj *o = young_first(vm); o && s->ok; o = young_next(vm, o)) put_object(s, o, vm);
 }
 
 /* What the fiber that runs has beside its stack, and what the program has of
@@ -605,7 +603,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         int kind = get_u8(s);
         uint16_t contag = get_u16(s);
         uint32_t len = get_u32(s);
-        /* the byte is a kind and nothing else: an image has none of the collector's bits */
+        /* the byte is a kind and nothing else */
         if (!s->ok || kind < K_TUPLE || kind > K_LAST || kind == K_FORWARD) return 0;
         if (len >= LEN_ESCAPE) return 0;   /* the escape's, which no image holds (has_escaped) */
         size_t size = obj_size_of(kind, len);
@@ -1105,9 +1103,12 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
     vm_interrupt_bits(vm, ~0, vm_pending_bit(vm));   /* what was pending at the save (vm_limit_passed, Fiber.pending) */
-    /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
-    if (vm->shared->sched.catches) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
-    else sys_interrupt_leave(&vm->interrupt);
+    /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B);
+       of the program's first worker */
+    VM *first = vm->shared->workers;
+    if (first != vm) vm_interrupt_bits(first, 1, 0);
+    if (vm->shared->sched.catches) sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first);
+    else sys_interrupt_leave(&first->interrupt);
 }
 
 int vm_resume(VM *vm, const char *token, char *err, size_t errlen) {
@@ -1144,6 +1145,8 @@ int vm_become(VM *vm, const char *path) {
     next->gc.nursery_size = vm->gc.nursery_size;
     next->gc.nursery_min = vm->gc.nursery_min;
     next->gc.nursery_max = vm->gc.nursery_max;
+    next->gc.piece_want = vm->gc.piece_want;
+    next->gc.huge_pages = vm->gc.huge_pages;
     next->gc.old_kind = vm->gc.old_kind;
     next->gc.compact_always = vm->gc.compact_always;
     next->gc.stress_cycles = vm->gc.stress_cycles;
@@ -1186,6 +1189,9 @@ int vm_become(VM *vm, const char *path) {
     next->shared->host = vm->shared->host;
     next->shared->gc_log = vm->shared->gc_log;
     next->gc_log_t0 = vm->gc_log_t0;
+    next->events = vm->events;
+    next->shared->events_file = vm->shared->events_file;
+    next->shared->events_from = vm->shared->events_from;
     next->shared->gc_verify = vm->shared->gc_verify;
     JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
     memset(&vm->jit_own, 0, sizeof own);
@@ -1197,6 +1203,10 @@ int vm_become(VM *vm, const char *path) {
     struct IoHub *io_hub = vm->shared->io_hub;
     vm->io = NULL;
     vm->shared->io_hub = NULL;
+    /* and the workers, which stand still and have no fiber */
+    struct World *world = vm->shared->world;
+    struct Worker *worker = vm->own;
+    VM *first = vm->shared->workers, *after = vm->next_worker;
     /* Nothing of this world is read again, so it goes before the other takes
        its place; the path was copied out of the heap by the caller. */
     if (vm_release(vm)) {
@@ -1221,12 +1231,25 @@ int vm_become(VM *vm, const char *path) {
     shared->io_hub = io_hub;
     vm->io = io;
     vm->fiber = fiber;
-    shared->workers = vm;
+    vm->own = worker;
     shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
     if (shared->sched.catches) shared->sched.catches = fiber;
     fiber->seen = vm->seen = &shared->first_seen;
+    shared->workers = vm;
+    vm->next_worker = NULL;
     vm_view(vm);
     if (shared->barrier_stub) vm_frames_mark_low(vm, vm->fp_low);   /* the barrier where the frames were read without one */
+    if (world) {
+        collect_minor(vm);   /* what was made as the image was read, by one worker as yet */
+        shared->workers = first;
+        shared->world = world;
+        vm->next_worker = after;
+        FOR_WORKERS(vm, k) if (k != vm) for (int i = 0; i < VM_RETS; i++) k->rets[i] = mk_unit();   /* (roots, of the heap that went) */
+        if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code");
+        vm_view(vm);
+        vm_isa_workers(vm);
+        nursery_start(vm, vm->gc.nursery_size);
+    }
     interrupt_again(vm);
     return 1;
 }

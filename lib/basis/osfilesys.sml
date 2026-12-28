@@ -36,7 +36,7 @@ struct
     fun rewindDir (Dir {stream, closed}) =
       if !closed then raise RuneError.SysErr ("closed directory stream", NONE) else checkUnit (rewindDir' stream)
     fun closeDir (Dir {stream, closed}) =
-      if !closed then () else (closed := true; checkUnit (closeDir' stream))
+      if RuneLock.set closed then () else checkUnit (closeDir' stream)
 
     fun chDir path = checkUnit (chdir path)
     fun getDir () = RunePath.mkCanonical (checkString (getcwd ()))

@@ -51,6 +51,7 @@ typedef _Atomic uint64_t AtomicWord;
 static AtomicWord next_identity = 1;
 #define ID_LOAD(p) atomic_load(p)
 #define ID_INIT(p, value) atomic_init(p, value)
+#define ID_STORE(p, value) atomic_store(p, value)
 #define ID_EXCHANGE(p, old, next) atomic_compare_exchange_weak(p, old, next)
 #elif defined(__GNUC__) || defined(__clang__)
 /* GCC/Clang retain thread-safe identities in the supported C99 build. */
@@ -58,6 +59,7 @@ typedef uint64_t AtomicWord;
 static AtomicWord next_identity = 1;
 #define ID_LOAD(p) __atomic_load_n(p, __ATOMIC_SEQ_CST)
 #define ID_INIT(p, value) (*(p) = (value))
+#define ID_STORE(p, value) __atomic_store_n(p, value, __ATOMIC_SEQ_CST)
 #define ID_EXCHANGE(p, old, next) __atomic_compare_exchange_n(p, old, next, 1, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
 #else
 #error "Enabled Runeffi requires C11 atomics or GCC-compatible atomic builtins"
@@ -143,6 +145,10 @@ static __thread unsigned char thread_marker;
 #else
 #error "Enabled callbacks require thread-local storage"
 #endif
+/* this thread, and whether it is the owner of f, which a thread that is not
+   asks too (callback_entry) */
+#define THREAD ((uint64_t)(uintptr_t)&thread_marker)
+#define OWNS(f) (ID_LOAD(&(f)->owner_thread) == THREAD)
 typedef struct {
     ForeignId id, parent;
     Kind kind;
@@ -158,7 +164,7 @@ struct Foreign {
     ForeignError error;
     Resource *resources;
     size_t count, capacity, live;
-    const void *owner_thread;
+    AtomicWord owner_thread;
     unsigned call_depth;
     ForeignId active_library;
     Activation *activation;
@@ -247,8 +253,11 @@ static int string_ok(Foreign *f, const char *s, size_t n) {
 Foreign *foreign_create(const ForeignSystem *system) {
     if (!system || !system->open || !system->symbol || !system->close || !system->error || !system->capture || !system->program) return NULL;
     Foreign *f = calloc(1, sizeof *f);
-    if (f) { f->system = *system; f->owner_thread = &thread_marker; }
+    if (f) { f->system = *system; ID_INIT(&f->owner_thread, THREAD); }
     return f;
+}
+void foreign_owned(Foreign *f) {
+    if (f && !OWNS(f)) ID_STORE(&f->owner_thread, THREAD);
 }
 int foreign_available(void) { return 1; }
 const ForeignError *foreign_error(const Foreign *f) { return &f->error; }
@@ -462,7 +471,7 @@ range: fail(f, ERANGE, "foreign scalar argument is out of range"); return 0;
    calls can grow the latter. Foreign-thread entry touches neither VM nor
    mutable registry state, and deterministically returns the default. */
 int foreign_callback_status(Foreign *f, ForeignId id, int reset, uint64_t *rejected, ForeignCallbackFault *first) {
-    if (!f || f->owner_thread != &thread_marker) { errno = EPERM; return -1; }
+    if (!f || !OWNS(f)) { errno = EPERM; return -1; }
     /* A failed unload leaves disabled callbacks observable until retry. */
     Resource *r = leased_resource(f, id);
     if (!r || r->kind != CALLBACK || (reset != 0 && reset != 1) || !rejected || !first) {
@@ -525,8 +534,9 @@ static void callback_entry(ffi_cif *cif, void *out, void **input, void *opaque) 
         return;
     }
     Foreign *f = c->foreign;
-    if (f->owner_thread != &thread_marker || !f->call_depth) {
-        callback_fault(c, f->owner_thread != &thread_marker ?
+    int owns = OWNS(f);
+    if (!owns || !f->call_depth) {
+        callback_fault(c, !owns ?
                        FOREIGN_CALLBACK_WRONG_THREAD : FOREIGN_CALLBACK_NO_ACTIVATION);
         Foreign local; memset(&local, 0, sizeof local);
         callback_result(&local, c->signature.result, failure, out);
@@ -799,7 +809,7 @@ ForeignCall *foreign_call_begin(Foreign *f, ForeignId call, ForeignValue *argume
 }
 void foreign_call_make(ForeignCall *c) {
     Foreign *f = c->foreign;
-    int here = f->owner_thread == &thread_marker, was = fegetround();
+    int here = OWNS(f), was = fegetround();
     unsigned depth = 0;
     if (here) { depth = f->call_depth; f->call_depth = 0; }
     if (was != c->rounding) fesetround(c->rounding);
@@ -950,7 +960,7 @@ int foreign_release(Foreign *f, ForeignId id) {
 }
 int foreign_destroy(Foreign *f) {
     if (!f) return 0;
-    if (f->owner_thread != &thread_marker || f->call_depth) {
+    if (!OWNS(f) || f->call_depth) {
         fail(f, EBUSY, "foreign context has an active call or another owner thread"); return -1;
     }
     for (size_t i = 0; i < f->count; i++) {
@@ -1024,6 +1034,7 @@ static int unavailable(Foreign *f) {
 }
 int foreign_available(void) { return 0; }
 Foreign *foreign_create(const ForeignSystem *system) { (void)system; return calloc(1, sizeof(Foreign)); }
+void foreign_owned(Foreign *f) { (void)f; }
 int foreign_destroy(Foreign *f) { free(f); return 0; }
 void foreign_abandon(Foreign *f) { (void)f; }
 size_t foreign_quarantined(void) { return 0; }

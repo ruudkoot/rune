@@ -1,7 +1,7 @@
 /* The hooks the collector to come needs, as the copier of today keeps them
-   (docs/plans/heap-layout.md, M7): the header's four bits are zero, and
-   with RUNE_GC_BITS, the build whose collector sets them, they go with
-   their object and a kind is read through them; an object made an
+   (docs/plans/heap-layout.md, M7): the four bits kept for a collector to
+   come are zero, and with RUNE_GC_BITS, the build whose collector sets
+   them, they go with their object; an object made an
    indirection in place is followed through its first field alone; young is
    told by address; two VMs of a process collect independently; the roots
    listed in heap.c are all there; with RUNE_BARRIER_CARDS a store into an
@@ -11,12 +11,30 @@
    (docs/plans/garbage-collector-v2.md, M3), and huge chunks (the
    lifting-limits roadmap's D4). Built by make test, and by make test-heap
    with each switch. */
+#define _GNU_SOURCE   /* mlockall and the rest, of Linux alone (below) */
 #include "vm.h"
 #include "gc/gc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __linux__
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
+/* a sanitizer has an mlockall of its own, which does nothing */
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+#define MLOCKALL 0
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+#define MLOCKALL 0
+#endif
+#endif
+#ifndef MLOCKALL
+#define MLOCKALL 1
+#endif
 
 static int fails;
 #define CHECK(what, cond) do { if (!(cond)) { printf("FAIL %s (%s:%d)\n", what, __FILE__, __LINE__); fails++; } } while (0)
@@ -54,9 +72,9 @@ static void list_onto(VM *vm, int n) {
 int main(void) {
     VM *vm = new_vm(1 << 16);
 
-    /* a collection moves an object whole; the header's four bits are zero
-       where no collector sets them, and where one does (RUNE_GC_BITS) a
-       kind is read through them and they go with the object */
+    /* a collection moves an object whole; the collector's four bits are zero
+       where no collector sets them, and where one does (RUNE_GC_BITS) they
+       are no part of the kind and go with the object */
     vm_push(vm, tuple(vm, 3, 10));
     vm_push(vm, tuple(vm, 1, 20));
     Obj *a = val_ptr(vm->stack[0]), *b = val_ptr(vm->stack[1]);
@@ -64,7 +82,7 @@ int main(void) {
 #ifdef RUNE_GC_BITS
     obj_set_gc_bits(a, 2 * OBJ_GC_AGE_ONE | OBJ_GC_PINNED);
     obj_set_gc_bits(b, OBJ_GC_REMEMBERED);
-    CHECK("a kind is read through the collector's bits", obj_kind(a) == K_TUPLE && obj_kind(b) == K_TUPLE);
+    CHECK("the collector's bits are no part of the kind", obj_kind(a) == K_TUPLE && obj_kind(b) == K_TUPLE);
     CHECK("an object with bits has its fields", obj_has_fields(a) && obj_len(a) == 3);
 #else
     CHECK("a fresh object has none of the collector's bits", obj_gc_bits(a) == 0 && obj_gc_bits(b) == 0);
@@ -304,6 +322,7 @@ int main(void) {
         CHECK("a pop lowers the watermark", nv->fp == 0 && nv->fp_low == 0 && heap_check(nv, NULL) == NULL);
         collect_minor(nv);
         CHECK("and the slot is scanned again", !heap_is_young(nv, val_ptr(nv->stack[1])) && obj_field(val_ptr(nv->stack[1]), 0) == mk_imm(150));
+        vm_destroy(nv);
     }
 
     /* A non-moving old space (runtime/gc/mark.c; --old-space mark): what a
@@ -352,6 +371,7 @@ int main(void) {
         vm_gc(mv, 0);
         for (Chunk *x = mv->gc.first; x; x = x->next) after++;
         CHECK("a chunk with nothing reached is given back", after <= chunks + 1 && obj_field(val_ptr(obj_field(keep, 0)), 0) == mk_imm(220));
+        vm_destroy(mv);
     }
 
     /* The mark-region old space (runtime/gc/immix.c; --old-space immix): the
@@ -389,6 +409,7 @@ int main(void) {
         }
         CHECK("a full collection evacuates blocks with free lines", iv->gc.ix_evacuated > 0);
         CHECK("and what it moved is whole where it went", whole && heap_check(iv, NULL) == NULL);
+        vm_destroy(iv);
     }
 
     /* The segregated old space (runtime/gc/segfit.c; --old-space segfit):
@@ -422,6 +443,7 @@ int main(void) {
             whole &= obj_len(t) == (uint32_t)(1 + i % 5) && obj_field(t, 0) == mk_imm(first);
         }
         CHECK("freed cells are taken again before a new chunk", now == chunks && whole && heap_check(sv, NULL) == NULL);
+        vm_destroy(sv);
     }
 
     /* The mark-compact old space (runtime/gc/compact.c; --old-space compact):
@@ -451,6 +473,7 @@ int main(void) {
         CHECK("a full collection slides what lives down, whole", whole && val_ptr(obj_field(arr, 1)) <= first && heap_check(cv, NULL) == NULL);
         CHECK("and the old space then holds no more than what lives",
               cv->gc.closed == cv->gc.first->used + (cv->gc.first->next ? cv->gc.first->next->used : 0) && now <= chunks);
+        vm_destroy(cv);
     }
 
     /* The low-pause collector's cycle (runtime/gc/cycle.c; D7, M6): what
@@ -483,6 +506,7 @@ int main(void) {
               !lv->gc.marking && lv->gc.cycles == 1 && obj_len(t) == 2 && obj_field(t, 0) == mk_imm(50) && heap_check(lv, NULL) == NULL);
         CHECK("what was made during the cycle is kept", obj_len(y) == 1 && obj_field(y, 0) == mk_imm(70));
         CHECK("and what the snapshot did not reach is freed", !chunk_bit(gk, (size_t)((char *)g - (char *)gk)));
+        vm_destroy(lv);
     }
 
     /* An indirection shortcut (D18): a minor collection gives the field that
@@ -509,6 +533,7 @@ int main(void) {
         obj_become_ind(iv, old, iv->stack[1]);
         vm_gc(iv, 0);
         CHECK("and a full one an old one", iv->stack[0] == iv->stack[1] && heap_check(iv, NULL) == NULL);
+        vm_destroy(iv);
     }
 
     /* Huge chunks (the lifting-limits roadmap's D4, M4): an object of more
@@ -592,6 +617,7 @@ int main(void) {
         CHECK("a request larger than any chunk holds is refused, nothing made",
               vm_try_alloc(hv, K_BYTES, 0, 0x7fff0001) == NULL && hv->objects_allocated == made);
 #endif
+        vm_destroy(hv);
     }
 
     /* Without a nursery a large object is a run of the copier's, a huge
@@ -612,6 +638,7 @@ int main(void) {
         CHECK("a full collection copies it into another, whole", moved != run && chunk_of(moved)->huge && obj_len(moved) == n
               && obj_field(moved, 0) == mk_imm(9) && obj_field(val_ptr(obj_field(moved, n - 1)), 0) == mk_imm(400)
               && heap_check(cv, NULL) == NULL);
+        vm_destroy(cv);
     }
 
     /* The adaptive nursery (docs/plans/garbage-collector-v2.md, D2): after a
@@ -627,6 +654,7 @@ int main(void) {
         heap_nursery(av, 1 << 20);
         vm_gc(av, 0);
         CHECK("and with no most it stays", av->gc.nursery_size == (size_t)1 << 20 && heap_check(av, NULL) == NULL);
+        vm_destroy(av);
     }
 
     /* The throughput collector's heap holds twice the nursery's least beside
@@ -653,6 +681,8 @@ int main(void) {
         vm_gc(pv, 0);
         CHECK("the low-pause collector's heap stays twice what lives, at least its first size",
               pv->gc.size == (size_t)4 << 20 && heap_check(pv, NULL) == NULL);
+        vm_destroy(tv);
+        vm_destroy(pv);
     }
 
     /* and its nursery filled is a full collection while the last minor one
@@ -677,6 +707,7 @@ int main(void) {
         list_onto(fv, 125000);   /* 3 MB */
         CHECK("and a minor one again once a full one leaves more live than that",
               fv->gc.minors > minors && heap_check(fv, NULL) == NULL);
+        vm_destroy(fv);
     }
 
     /* The stack's roots count on the full one's side, a word each: the same
@@ -700,6 +731,7 @@ int main(void) {
         for (int i = 0; i < 1 << 17; i++) (void)tuple(sv, 2, i);   /* 3 MiB of garbage */
         CHECK("then the nursery filled is a minor collection, the full one having the whole stack to take",
               sv->gc.minors >= minors + 2 && sv->gc.fulls == fulls && heap_check(sv, NULL) == NULL);
+        vm_destroy(sv);
     }
 
     /* and a minor one is tried again once the full ones chosen since the
@@ -722,6 +754,7 @@ int main(void) {
         CHECK("a full collection is chosen, whose cost is what lives", kv->gc.fulls > fulls && kv->live_last > (size_t)700000);
         CHECK("and not for ever: they cost eight nurseries, and then minor ones promote nothing",
               kv->gc.fulls <= fulls + 13 && kv->gc.minors >= minors + 30 && kv->gc.promoted_last == 0 && heap_check(kv, NULL) == NULL);
+        vm_destroy(kv);
     }
 
     {
@@ -749,6 +782,7 @@ int main(void) {
         CHECK("and no bytes are no access", heap_overlap(gv, (uintptr_t)&gv->stack[0], 0) == NULL);
         CHECK("a range ending before the stack does not", heap_overlap(gv, (uintptr_t)gv->stack - 4, 4) == NULL);
         free(mine);
+        vm_destroy(gv);
     }
 
     {
@@ -805,6 +839,155 @@ int main(void) {
         CHECK("and no other handle is one", !vm_file(one, 100) && !vm_file(one, UINT64_MAX));
         one->next_worker = NULL;
         free(two);
+        vm_destroy(one);
+    }
+
+    /* The nursery as a pool of pieces (runtime/gc/nursery.c; the
+       concurrent-runtime roadmap's M16, D32): a worker fills one and draws
+       the next, and only the pool's end is a collection; and the second
+       worker draws from the same pool */
+    {
+        VM *one = new_vm(1 << 20);
+        one->gc.piece_want = 4096;
+        heap_nursery(one, 1 << 14);
+        char *from = one->alloc.from;
+        CHECK("the nursery is cut into pieces, and alloc is the first",
+              one->gc.npieces == 4 && from == one->view.young_from && one->alloc.size == 4096 && one->view.young_size == 1 << 14);
+        size_t each = obj_size(val_ptr(tuple(one, 2, 0))), fit = 4096 / each, n = 1;
+        uint64_t minors = one->gc.minors;
+        for (; n < 4 * fit; n++) tuple(one, 2, (int64_t)n);
+        CHECK("a piece that is full is followed by another, not by a collection",
+              one->gc.minors == minors && one->piece == 4 && one->alloc.from == from + 3 * 4096);
+        CHECK("and what every piece holds is counted", heap_used(one) == one->gc.closed + n * each && heap_check(one, NULL) == NULL);
+        size_t seen = 0;
+        int order = 1;
+        for (Obj *o = young_first(one); o; o = young_next(one, o)) order = order && obj_field(o, 0) == mk_imm((int64_t)seen++);
+        CHECK("the walk of the young objects takes those of each piece, in their order", order && seen == n);
+        one->gc.left_used += 16;
+        CHECK("pieces that hold other than is counted are found", heap_check(one, NULL) != NULL);
+        one->gc.left_used -= 16;
+        tuple(one, 2, 0);
+        CHECK("no piece left is a collection, and the first piece the worker's again",
+              one->gc.minors == minors + 1 && one->piece == 1 && one->alloc.from == from && one->alloc.used == each && one->gc.left_used == 0);
+        VM *two = calloc(1, sizeof *two);
+        if (!two) exit(2);
+        two->shared = one->shared;
+        two->fiber = one->shared->fibers;
+        two->seen = &one->shared->first_seen;
+        one->next_worker = two;
+        vm_view(one);
+        CHECK("another worker has no piece until it draws one", nursery_draw(two) && two->piece == 2 && two->alloc.from == from + 4096);
+        for (int i = 0; i < 300; i++) { tuple(one, 2, i); tuple(two, 2, i); }
+        CHECK("two workers never have the same", one->piece != two->piece && heap_check(one, NULL) == NULL);
+        uint32_t its = two->piece;
+        two->piece = one->piece;
+        CHECK("which would be found", heap_check(one, NULL) != NULL);
+        two->piece = its;
+        collect_minor(one);
+        CHECK("a collection takes the pieces of both, and the one that did not make it has none",
+              one->piece == 1 && two->piece == 0 && two->alloc.size == 0 && heap_check(one, NULL) == NULL);
+        one->next_worker = NULL;
+        free(two);
+        vm_destroy(one);
+    }
+
+    /* what the pieces leave at the nursery's end: a piece of its own where it
+       holds every object that is made in the nursery, else the last one's */
+    {
+        VM *ends = new_vm(1 << 20);
+        ends->gc.piece_want = (size_t)1 << 20;
+        heap_nursery(ends, ((size_t)1 << 20) + 4096);
+        CHECK("4 KiB past a piece of 1 MiB are that piece's, where objects of 6,000 bytes are the nursery's",
+              ends->gc.los_min == 8192 && ends->gc.npieces == 1 && ends->alloc.size == ((size_t)1 << 20) + 4096);
+        heap_nursery(ends, ((size_t)1 << 20) + 8192);
+        CHECK("and 8 KiB a piece", ends->gc.npieces == 2 && ends->alloc.size == (size_t)1 << 20);
+        ends->gc.piece_want = (size_t)64 << 10;
+        for (size_t past = 8; past <= 16384; past += 1024) {
+            heap_nursery(ends, ((size_t)128 << 10) + past);
+            size_t end = (size_t)(ends->view.young_from - (char *)0) + ends->view.young_size;
+            int in = 1;
+            uint64_t minors = ends->gc.minors;
+            while (ends->gc.minors == minors) {
+                Obj *o = vm_alloc(ends, K_STRING, 0, 6000, obj_payload_bytes(K_STRING, 6000));
+                memset(obj_bytes(o), 'x', 6000);
+                in = in && heap_is_young(ends, o) && (size_t)((char *)o - (char *)0) + obj_size(o) <= end;
+            }
+            if (!in || heap_check(ends, NULL)) CHECK("every object of the nursery ends in it", 0);
+        }
+        CHECK("whatever is left at the end, the objects end in the nursery", heap_check(ends, NULL) == NULL);
+        vm_destroy(ends);
+    }
+
+    /* The heap's range (nursery.c; D44): a chunk given back is no memory, its
+       address stays the heap's, and what is made there next is zero */
+    {
+        VM *rv = new_vm(1 << 20);
+        rv->gc.nursery_max = (size_t)4 << 20;
+        heap_nursery(rv, 1 << 16);
+        if (rv->gc.nranges) {
+            Chunk *c = slot_take(rv);
+            memset(c, 0x5a, CHUNK_SIZE);
+            c->slot = 1;
+            c->size = CHUNK_SIZE;
+            chunk_release(rv, c);
+            Chunk *again = slot_take(rv);
+            int zero = 1;
+            for (size_t i = 0; again && i < CHUNK_SIZE; i += 512) zero = zero && ((char *)again)[i] == 0;
+            CHECK("a chunk given back is taken again at its place, and zero", again == c && zero);
+#ifdef __linux__
+            /* the system made to refuse a mapping of that size, as it does a process with too many: every mapping to
+               come is to stay in memory, of which a process may keep little (none is refused where root runs this) */
+            struct rlimit most, little;
+            getrlimit(RLIMIT_MEMLOCK, &most);
+            little = most;
+            little.rlim_cur = (rlim_t)64 << 10;
+            memset(again, 0x5a, CHUNK_SIZE);
+            again->slot = 1;
+            again->size = CHUNK_SIZE;
+            if (setrlimit(RLIMIT_MEMLOCK, &little) == 0 && mlockall(MCL_FUTURE) == 0) {
+                void *none = mmap(NULL, CHUNK_SIZE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+                chunk_release(rv, again);
+                munlockall();
+                CHECK("a mapping is refused", none == MAP_FAILED || !MLOCKALL || geteuid() == 0);
+                if (none != MAP_FAILED) munmap(none, CHUNK_SIZE);
+            } else chunk_release(rv, again);
+            setrlimit(RLIMIT_MEMLOCK, &most);
+            again = slot_take(rv);
+            zero = 1;
+            for (size_t i = 0; again && i < CHUNK_SIZE; i += 512) zero = zero && ((char *)again)[i] == 0;
+            CHECK("one given back while the system has no mapping for it is zero too", again == c && zero);
+            /* and what the system will not give is none: no memory, which who asks tells, and not a wait for it */
+            size_t slots = rv->gc.nslots;
+            getrlimit(RLIMIT_DATA, &most);
+            little = most;
+            little.rlim_cur = 4096;
+            chunk_release(rv, again);
+            setrlimit(RLIMIT_DATA, &little);
+            again = slot_take(rv);
+            Chunk *other = chunk_try(rv, 64, CHUNK_OLD, 1);
+            setrlimit(RLIMIT_DATA, &most);
+            CHECK("no memory for a chunk is said, and its place is kept", again == NULL && other == NULL && rv->gc.nslots == slots + 1);
+#endif
+            HeapRange *r = &rv->gc.ranges[0];
+            CHECK("the nursery is in the range, with room to grow",
+                  rv->view.young_from >= r->base && rv->view.young_from < r->base + r->slots * CHUNK_SIZE && rv->gc.nursery_slots == 3);
+            const char *from = rv->view.young_from;
+            nursery_start(rv, (size_t)4 << 20);
+            memset(rv->alloc.from, 1, rv->alloc.size);
+            CHECK("where it grows and stays", rv->view.young_from == from && rv->alloc.size == (size_t)4 << 20);
+            nursery_start(rv, 1 << 16);
+            CHECK("and shrinks", rv->view.young_from == from && rv->alloc.size == 1 << 16 && heap_check(rv, NULL) == NULL);
+            nursery_start(rv, (size_t)32 << 20);
+            memset(rv->alloc.from, 1, rv->alloc.size);
+            nursery_start(rv, 1 << 16);
+            CHECK("one larger than its room has another place, whose memory goes back past a bound",
+                  rv->view.young_from != from && rv->gc.nursery->size <= ((size_t)9 << 20) && heap_check(rv, NULL) == NULL);
+            nursery_start(rv, (size_t)32 << 20);
+            zero = 1;
+            for (size_t i = (size_t)16 << 20; i < rv->alloc.size; i += 4096) zero = zero && rv->alloc.from[i] == 0;
+            CHECK("and comes back zero", zero);
+        } else CHECK("a machine of 64 bits has a range", sizeof(void *) < 8);
+        vm_destroy(rv);
     }
 
 #ifdef RUNE_BARRIER_CARDS

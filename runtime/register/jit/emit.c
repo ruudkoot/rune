@@ -2644,7 +2644,7 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
      switch_to_next  the switch itself, which does not come back: to `none`
                      where no other fiber is ready, and to `slow`, with nothing
                      done, where the turns until the scheduler looks at what
-                     is over outside the program are over (Fibers.turns), one
+                     is over outside the program are over (VM.turns), one
                      of the two has to be told of a mode, a limit or an
                      interrupt, or the next of what it waited for
                      (Fiber.again), or the one that leaves is not on
@@ -2697,7 +2697,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     as_label_init(&away); as_label_init(&seen);
     as_cmp32_mi(A, me, FIBER(pending), 0);   /* (an interrupt that ends the wait before it begins) */
     as_jcc(A, CC_NE, slow);
-    as_cmp_mi(A, shared, SCHED(turns), 1);   /* (asked before the next is, so that one that yields alone looks too) */
+    as_cmp_mi(A, VMR, OFF(turns), 1);   /* (asked before the next is, so that one that yields alone looks too) */
     as_jcc(A, CC_LE, slow);
     as_ld64(A, next, shared, SCHED(head));
     as_test_rr(A, next, next);
@@ -2712,7 +2712,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     as_jcc(A, CC_NE, slow);
     as_cmp32_mi(A, next, FIBER(pending), 0);   /* (and Fiber.again) */
     as_jcc(A, CC_NE, slow);
-    as_add_mi(A, shared, SCHED(turns), -1);   /* (here and not above, since C counts it too: the looks fall where they do on every engine) */
+    as_add_mi(A, VMR, OFF(turns), -1);   /* (here and not above, since C counts it too: the looks fall where they do on every engine) */
     /* the context of the one that leaves, whole before anything makes it
        runnable */
     as_st8(A, me, FIBER(rounding), R_S3);
@@ -2796,7 +2796,7 @@ static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
     switch_begin(j);
     switch_to_next(j, 0, &alone, slow);
     as_bind(A, &alone);
-    as_add_mi(A, FIBER_ALL, SCHED(turns), -1);
+    as_add_mi(A, VMR, OFF(turns), -1);
     ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
     as_jmp(A, done);
     as_label_free(&alone);
@@ -2818,7 +2818,8 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     (void)pc; (void)n;
     AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
     int in_line = !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
-        && !j->vm->shared->native_code;  /* (and native code's have a raw area each, which a switch in line does not move) */
+        && !j->vm->shared->native_code   /* (and native code's have a raw area each, which a switch in line does not move) */
+        && !j->vm->events;               /* (and C says what happens: --events) */
     if (in_line && a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
     else if (in_line && a == PRIM_fiber_wait_park) wait_park_in_line(j, read_i32(L), &slow);
     as_bind(A, &slow);

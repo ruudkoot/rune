@@ -3,8 +3,8 @@ structure RegCodes =
 struct
   (* the fingerprint of the register instruction set, which its .rbc
      carries; the layout's version is the stack bytecode's *)
-  val fingerprint = 6264524
-  val fingerprintHex = "005f96cc"
+  val fingerprint = 8816014
+  val fingerprintHex = "0086858e"
   val HALT = 0
   val MOVE = 1
   val INT = 2

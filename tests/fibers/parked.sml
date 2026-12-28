@@ -36,9 +36,9 @@ fun down (0, wait, l) = bottom (wait, l)
 and plain (d, wait, l) = let val r = down (d - 1, wait, l) in r + List.length l end
 and caught (d, wait, l) = let val r = down (d - 1, wait, d :: l) in r + d end
 fun alone k = down (6, NONE, List.tabulate (k mod 4, fn i => i))
-val sum = ref 0
+val sum = Atomic.new 0
 val waits : int Fiber.wait array = Array.array (n, Fiber.wait ())   (* what each is parked on *)
-fun waiter i () = let val w = Fiber.wait () in Array.update (waits, i, w); let val r = down (6, SOME w, [i mod 7]) in sum := !sum + r end end
+fun waiter i () = let val w = Fiber.wait () in Array.update (waits, i, w); let val r = down (6, SOME w, [i mod 7]) in ignore (Atomic.fetchAdd (sum, r)) end end
 val _ = List.tabulate (n, fn i => Fiber.spawn (waiter i))
 val () = Fiber.drain ()
 fun between (0, acc) = acc | between (k, acc) = between (k - 1, (acc + alone k + length (Int.toString k :: [])) mod 100003)
@@ -50,5 +50,5 @@ fun bottom' (k, l) = if k mod 3 = 0 then raise Taken (k, l) else k + List.foldl 
 fun down' (0, g, l) = bottom' (g, l)
   | down' (d, g, l) = if d mod 2 = 0 then down' (d - 1, g, d :: l) + List.length l + 1 else ((down' (d - 1, g, d :: l) + d) handle Taken (k, l') => if d = 1 then raise Taken (k + 1, l) else k + List.length l')
 fun want (i, acc) = if i = n then acc else want (i + 1, acc + down' (6, i, [i mod 7]))
-val () = print ("taken up " ^ (if !sum = want (0, 0) then "right" else "WRONG " ^ Int.toString (!sum) ^ ", " ^ Int.toString (want (0, 0))) ^ "\n")
+val () = print ("taken up " ^ (if Atomic.get sum = want (0, 0) then "right" else "WRONG " ^ Int.toString (Atomic.get sum) ^ ", " ^ Int.toString (want (0, 0))) ^ "\n")
 val () = print ("between " ^ Int.toString b ^ ", live " ^ Int.toString (Fiber.stat Fiber.live) ^ "\n")

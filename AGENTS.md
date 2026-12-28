@@ -224,6 +224,23 @@ keep these invariants:
   has its case in `unscanned_field` (`runtime/image.c`), or an image loses it.
   `bin/rune-test run 'fibers/*'` runs them in every engine under every
   collector's stress.
+* **Several workers** (`runevm --workers=N`; docs/runtime.md, *Workers*): the
+  stop and the locks are `runtime/world.c`'s, whose header says the five rules
+  that each line of it keeps, and a change to one of them runs
+  `concurrency/directed/*` and the mutants `stop-*`. The loop of a worker
+  among several is `runtime/register/many_loop.c`, over the same bodies: a
+  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. A
+  worker may be stopped, and every object moved, at a poll, in the slow path of
+  an allocation and wherever it takes the scheduler's lock (`world_take`), so
+  C holds no heap pointer in a local across any of the three. A primitive that
+  touches more than the heap, the worker and its fiber has the effect
+  *System*, which has it called with that lock; a call of the system's in it
+  that may take long is made in C (`IN_C`, and `IN_C_LONG` where what it waits
+  for may be another fiber's doing, which gives the lock back; docs/runtime.md,
+  *In C*), with no value and nothing of the `VM` touched inside; and one that
+  needs every worker still says so in `prim_needs`. What a worker does that a
+  trace should tell is an `EVENT` (`runtime/events.h`). A program of `tests/fibers` is in
+  one of the lists of `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,
@@ -477,13 +494,17 @@ keep these invariants:
   (which takes the VM) in C and `ms_set_field` or `ms_set_element` in
   compiled code, the store and the barrier together, which native code's
   sequences are made from (a fill of a fresh
-  object is `obj_fill_field` and `ms_store_field`): the header's first byte
-  holds four bits of the collector's beside the kind, zero in every build
-  but the one that tests them, and the barrier marks the card of an old
+  object is `obj_fill_field` and `ms_store_field`): the header's second
+  byte, `pad`, is the collector's, four bits of it zero in every build but
+  the one that tests them, and the first byte's high four are kept for the
+  native-codegen roadmap; a field, a byte or a real of an object that
+  another worker may write is read and written through `value.h`'s accessors
+  (`obj_field`, `obj_byte`, `obj_real` and their `set`), never through a
+  pointer into it; and the barrier marks the card of an old
   object's field that is given a pointer into the nursery, so that a store
   around it loses an object at the next minor collection. `make test-heap`
   (the tag `test-heap`, in the level campaign, a part of it in the
-  milestone) holds both, on a VM whose collector sets the bits,
+  milestone) holds both, on a VM whose collector sets the bits of `pad`,
   and runs the language's tests with the heap checked before and after
   every collection of a small heap and nursery (`runevm --gc-verify`),
   which finds a store the barrier did not see; run it for a change to the
@@ -689,7 +710,7 @@ keep these invariants:
   `__STDC_VERSION__` so that `-std=c99` still builds the VMs (`runtime/vm.h`'s
   `Value` shows how); no platform-specific code, every primitive validates argument tags
   (`vm_fatal` on bytecode type errors), heap pointers never live in C locals
-  across an allocation (see the GC discipline in `docs/architecture.md`).
+  across an allocation or a poll (see the GC discipline in `docs/architecture.md`).
 * Commit messages: imperative, one line summary.
 * Commits are authored by Ruud Koot <inbox@ruudkoot.nl>, also when an agent
   makes them; an agent commits as Claude <noreply@anthropic.com>, whose

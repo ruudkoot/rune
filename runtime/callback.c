@@ -1,5 +1,6 @@
 #include "vm.h"
 #include "callback.h"
+#include "world.h"
 
 /* A frame is compiled code's where the frame above it returns into such
    (its stale slot), or where C that compiled code called has called back,
@@ -68,8 +69,8 @@ void vm_last_words(VM *vm) {
     (void)vm->callback_loop(vm);
 }
 
-int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
-                      char *output, size_t capacity, size_t *written) {
+static int callback_apply(VM *vm, size_t handle, const char *input, size_t length,
+                          char *output, size_t capacity, size_t *written) {
     if (!vm->callback_loop || vm->callback_depth >= 64 || length > UINT32_MAX) return -1;
     Value cv = vm_handle_get(vm, handle);
     if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_CLOSURE) return -1;
@@ -124,4 +125,11 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     vm->top_live = old_live;
     vm_safepoints_restore(vm, &saved);
     return ok ? 0 : -1;
+}
+int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
+                      char *output, size_t capacity, size_t *written) {
+    int away = world_called_back(vm);   /* the foreign call was made in C, for all that a stop knows */
+    int r = callback_apply(vm, handle, input, length, output, capacity, written);
+    if (away) world_aside(vm);
+    return r;
 }

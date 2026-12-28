@@ -148,7 +148,7 @@ void los_sweep(VM *vm) {
 }
 
 void los_release(VM *vm) {
-    for (Chunk *c = vm->gc.los, *n; c; c = n) { n = c->next; sys_mem_release(c, c->size); }
+    for (Chunk *c = vm->gc.los, *n; c; c = n) { n = c->next; if (!c->slot) sys_mem_release(c, c->size); }   /* (a slot goes with its range) */
     vm->gc.los = NULL;
     vm->gc.los_bytes = 0;
 }

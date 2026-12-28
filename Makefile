@@ -207,7 +207,7 @@ FFI_FLAGS := -DRUNE_FFI=$(FFI_ENABLED) $(if $(filter 1,$(FFI_ENABLED)),$(if $(FF
 FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib/libffi.a,$(shell pkg-config --libs libffi)) $(if $(filter posix,$(SYS)),-ldl))
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
-RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/monitor.c
+RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/events.c runtime/monitor.c
 # (runevm --copies is of the command-line VMs alone; operations that wait,
 # and the threads that help with them, are of a native executable's runtime
 # too, which starts none while its programs have one fiber alone)
@@ -216,7 +216,7 @@ WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
 WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/world.h runtime/events.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1231,7 +1231,7 @@ JIT_HDRS := runtime/register/jit.h runtime/register/jit/x64.h runtime/register/j
 # the loader of lib/native's images, which jit.c includes (M13 of the ir-and-optimization roadmap)
 JIT_HDRS += runtime/register/jit/aot.c runtime/register/jit/native_layout.h
 JIT_HDRS += $(if $(filter yes,$(HOST_AARCH64)),runtime/register/jit/a64.h)
-NEW_LOOP := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
+NEW_LOOP := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/many_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
 # The C library comes first of the libraries, as in a native executable
 # (scripts/native-link.sh): the loader looks for each import in them in their
 # order.
@@ -1263,7 +1263,7 @@ bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) |
 # native code and the JIT's keep to (docs/native.md), not for tracked indirect
 # branches, which they do not.
 EXE_FLAGS := -fPIC -fno-plt -fvisibility=hidden -ftls-model=local-exec -fcf-protection=return
-EXE_SRCS := runtime/main.c runtime/native/start.c runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c \
+EXE_SRCS := runtime/main.c runtime/native/start.c runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/many_loop.c \
             runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) \
             $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) $(filter-out runtime/copies.c,$(COPIES_SRCS)) runtime/sys/sys_$(SYS).c
 EXE_OBJS := $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS))
@@ -1305,10 +1305,10 @@ bin/runevm-stack-asan: build/foreign-selected $(VM_SRCS) $(VM_HDRS) | build/.doc
 
 # runtime/register with the sanitizers: its loop, its instruction set's part, and the
 # runtime but for the stack bytecode's part
-NEW_SRCS := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+NEW_SRCS := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/many_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
 # The x86-64 encoder, including where it is only the stub for a machine
 # the JIT does not target. Independent of the host, unlike NEW_SRCS.
-NEW_SRCS_X64 := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_X64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+NEW_SRCS_X64 := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/many_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_X64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
 bin/runevm-asan: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-asan
 	@mkdir -p bin
 	$(CC) -std=c17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
@@ -1327,7 +1327,7 @@ TSAN_CC ?= clang
 TSAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=thread -fno-omit-frame-pointer -pthread
 TSAN_OBJS = $(patsubst runtime/%.c,build/tsan/%.o,$(NEW_SRCS))
 .PHONY: vm-tsan test-tsan
-vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan build/io_test-tsan
+vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan build/stop_test-tsan build/io_test-tsan
 vm-tsan: build/scheduler_test-tsan
 test-tsan: vm-tsan $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-tsan
@@ -1346,6 +1346,15 @@ build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
 build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
+	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
+# that of the stop, whose world.c has its places
+build/tsan/stop_test.o: tests/runtime/stop_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<
+build/tsan/world-places.o: runtime/world.c $(RT_HDRS) Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<
+build/stop_test-tsan: build/tsan/stop_test.o build/tsan/world-places.o $(patsubst runtime/%.c,build/tsan/%.o,$(filter-out runtime/world.c,$(RT_SRCS)) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
 # and that of operations that wait (tests/runtime/io_test.c)
 build/tsan/io_test.o: tests/runtime/io_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
@@ -1374,6 +1383,8 @@ mutant-compiles:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -fsyntax-only $(addprefix $(MUTANT)/,$(MUTANT_SRCS))
 $(MUTANT)/runevm:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+$(MUTANT)/stop_test:
+	$(CC) $(CFLAGS) -DRUNE_PLACES -I$(MUTANT)/runtime -o $@ tests/runtime/stop_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(RT_TEST_SRCS)) $(VM_LIBS)
 $(MUTANT)/io_test-asan:
 	$(CC) $(ASAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
 $(MUTANT)/io_test-tsan:
@@ -1412,8 +1423,9 @@ bin/runevm-rawhomes: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_INT64 -DRUNE_RAW_HOMES $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
 # The hooks for the collector to come (docs/plans/heap-layout.md, M7), each a
-# VM of its own to test or to measure with: the collector sets the header's
-# four bits on every object it copies and every reader of a kind masks them;
+# VM of its own to test or to measure with: the collector sets four bits of
+# the header's second byte on every object it copies, and whoever reads the
+# header's first word leaves them out;
 # and the barrier marks a card at every store into an object that exists.
 bin/runevm-gcbits: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
 	@mkdir -p bin
@@ -1562,7 +1574,7 @@ WINCFLAGS32 ?= -msse2 -mfpmath=sse -Wl,--large-address-aware
 WIN_SRCS    := runtime/main.c runtime/stack/interp.c $(WIN_COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_win.c
 # runtime/register for Windows: its loop and its instruction set's part in place of
 # the stack bytecode's (runtime/stack/isa_stack.c), as bin/runevm-asan is built
-WIN_NEW_SRCS := runtime/main.c $(WIN_COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_X64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_win.c
+WIN_NEW_SRCS := runtime/main.c $(WIN_COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/many_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_X64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_win.c
 WIN_LIBS    := -lws2_32 -ladvapi32 -lshell32 -luser32 -lpsapi -liphlpapi
 FFI_WIN64_PREFIX ?= build/deps/libffi-win64/install
 FFI_WIN32_PREFIX ?= build/deps/libffi-win32/install
@@ -1731,7 +1743,7 @@ DIST_A64FLAGS ?= --target=aarch64-linux-gnu -B$(A64ROOT)/bin -L$(A64ROOT)/lib -I
 DIST_PPCFLAGS ?= --target=powerpc64-linux-gnu -B$(PPCROOT)/bin -L$(PPCROOT)/lib -I$(PPCROOT)/include \
               -Wl,-dynamic-linker,/lib64/ld64.so.1
 QEMUA64    ?= qemu-aarch64
-NEW_SRCS_A64 := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_A64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+NEW_SRCS_A64 := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/many_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS_A64) $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
 PORT_TIMEOUT ?= 900
 GMP_LINUX32_PREFIX ?= $(GMP_CROSS_PREFIX)/linux32
 GMP_PPC64_PREFIX ?= $(GMP_CROSS_PREFIX)/ppc64
@@ -1992,6 +2004,12 @@ build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) run
 build/heap_test-cards: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
+# The stop of several workers (runtime/world.h), on the runtime as built but
+# for its places, where the test holds a worker (RUNE_PLACES)
+LOW_LEVEL_BINS += build/stop_test
+build/stop_test: tests/runtime/stop_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DRUNE_PLACES $(RT_INC) -o $@ tests/runtime/stop_test.c $(RT_TEST_SRCS) $(VM_LIBS)
 # The C tests of operations that wait and of the heap of timers
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
 # on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that
@@ -2048,13 +2066,13 @@ test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test build/cells_test
 # The collector and its hooks (docs/plans/heap-layout.md, M7;
 # docs/plans/garbage-collector-v2.md, M2 and M3). The C
 # test of them (tests/runtime/heap_test.c) on the runtime as built and as
-# built with each switch: the header's four bits set by the collector on
+# built with each switch: four bits of the header set by the collector on
 # every object it copies (RUNE_GC_BITS), and the barrier as a card mark
 # (RUNE_BARRIER_CARDS). Then tests/lang on the VM of the first, as it comes
 # and with every function compiled and a collection at every GC_STRESS-th
 # allocation, as make test-stress has it (101 by default; GC_STRESS=1 at
 # every one, which takes a quarter of an hour), so
-# that a reader of a kind that does not mask the bits fails, and on the VM
+# that a reader of a header's word that does not mask the bits fails, and on the VM
 # of the second; and on bin/runevm with the heap checked before and after
 # every collection of a heap of 64 KiB and a nursery of 8 KiB (--gc-verify),
 # the barrier's cards with it. The C tests are in make check (the level
@@ -3506,7 +3524,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml tests/runner/inventorytests.sml tests/runner/benchmarks.sml \
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
-               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/schedulertests.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
+               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/schedulertests.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/workers.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
                tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \

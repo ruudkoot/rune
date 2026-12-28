@@ -10,6 +10,13 @@ static void foreign_bytes(unsigned char *bytes, uint64_t word) {
     for (unsigned i = 0; i < 8; i++) bytes[i] = (unsigned char)(word >> (8 * i));
 }
 typedef struct { VM *vm; size_t closure; } ForeignClosureRoot;
+/* This worker is the one that calls now, and that a callback comes back to:
+   it has the scheduler's lock, and keeps it as long (world_outside) */
+static void foreign_turn(VM *vm) {
+    if (!worlds(vm)) return;
+    foreign_owned(vm->shared->foreign);
+    vm->shared->foreign_by = vm;
+}
 static void foreign_closure_free(void *opaque) {
     ForeignClosureRoot *root = opaque;
     vm_handle_free(root->vm, root->closure);
@@ -25,6 +32,7 @@ static ForeignValue foreign_wire_value(const unsigned char *data) {
 }
 static int foreign_closure_enter(void *opaque, const ForeignValue *arguments, size_t count, ForeignValue *result) {
     ForeignClosureRoot *root = opaque;
+    VM *vm = worlds(root->vm) ? root->vm->shared->foreign_by : root->vm;
     unsigned char *input = malloc(count ? count * 9 : 1), output[10]; size_t written = 0;
     if (!input) return -1;
     for (size_t i = 0; i < count; i++) {
@@ -34,7 +42,7 @@ static int foreign_closure_enter(void *opaque, const ForeignValue *arguments, si
         else word = arguments[i].value.word;
         foreign_bytes(input + i * 9 + 1, word);
     }
-    int status = vm_callback_apply(root->vm, root->closure, (const char *)input, count * 9, (char *)output, sizeof output, &written);
+    int status = vm_callback_apply(vm, root->closure, (const char *)input, count * 9, (char *)output, sizeof output, &written);
     free(input);
     if (status != 0 || written != 10 || output[9] > 1) return -1;
     *result = foreign_wire_value(output);
@@ -54,7 +62,7 @@ static int p_foreign_callback(VM *vm) {
         vm->shared->foreign = foreign_create(&system);
     }
     if (!vm->shared->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); }
-    else if (nmeta < 2 || nmeta - 2 > 1024 || nfailures < 9 || (nfailures - 9) % 25 || (nfailures - 9) / 25 > 1024) {
+    else if (foreign_turn(vm), nmeta < 2 || nmeta - 2 > 1024 || nfailures < 9 || (nfailures - 9) % 25 || (nfailures - 9) / 25 > 1024) {
         error.error_number = EINVAL; strcpy(error.message, "invalid callback bridge specification");
     } else {
         ForeignType arguments[1024]; ForeignCallbackFailure cases[1024];
@@ -93,6 +101,7 @@ static int foreign_context(VM *vm, ForeignError *error) {
         vm->shared->foreign = foreign_create(&system);
         if (!vm->shared->foreign) { error->error_number = ENOMEM; strcpy(error->message, "foreign context allocation failed"); return 0; }
     }
+    foreign_turn(vm);
     return 1;
 }
 /* A call's arguments, nine bytes each: a type code, then eight bytes. */
@@ -166,7 +175,9 @@ static int p_foreign(VM *vm) {
         /* 1 and 20 are the only doors to C of the program's own: a symbol
            is a library's, and what is called is a symbol, a callback of
            the program's or an address that C gave */
-        case 1: files_share(vm); result_id = foreign_library(vm->shared->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
+        case 1:
+            files_share(vm);   /* (which may wait, and the name's bytes be elsewhere by then) */
+            result_id = foreign_library(vm->shared->foreign, obj_bytes(val_ptr(ARG(1))), nmeta); ok = result_id != 0; break;
         case 2: result_id = foreign_symbol(vm->shared->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 3:
             if (auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
@@ -205,11 +216,13 @@ static int p_foreign(VM *vm) {
             ForeignValue *arguments = foreign_wire_arguments(data, ninput, &count, &error), result;
             if (!arguments) { ok = 0; break; }
             int disposed = 0;
-            ok = operation == 16 ?
-                foreign_consume_handle(vm->shared->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
+            ForeignFailure failure = operation == 9 ? (ForeignFailure)0 : (ForeignFailure)metadata[0];
+            /* (its arguments are C's, and a callback comes back to the program first: vm_callback_apply) */
+            IN_C(vm, ok = operation == 16 ?
+                foreign_consume_handle(vm->shared->foreign, auxiliary, id, arguments, count, failure, &result, &error, &disposed) == 0 :
                 operation == 12 ?
-                foreign_dispose(vm->shared->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
-                foreign_call(vm->shared->foreign, id, arguments, count, &result, &error) == 0;
+                foreign_dispose(vm->shared->foreign, auxiliary, id, arguments, count, failure, &result, &error, &disposed) == 0 :
+                foreign_call(vm->shared->foreign, id, arguments, count, &result, &error) == 0);
             free(arguments);
             if (ok) {
                 if (operation != 9) result_id = (uint64_t)disposed;
@@ -282,9 +295,10 @@ static int p_foreign_blocking(VM *vm) {
             op->drop = foreign_unmade;
             int r = fiber_waits(vm, PRIM_foreign_blocking, op);
             if (r) return r;
-        } else foreign_call_make(call);
+        } else IN_C(vm, foreign_call_make(call));
     }
     io_op_free(op);
+    foreign_turn(vm);
     foreign_call_end(call, &result, &error);
     foreign_result(&result, &result_id, scalar, &noutput);
     return foreign_reply(vm, 2, 1, result_id, scalar, noutput, 0, &error);

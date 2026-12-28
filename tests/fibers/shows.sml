@@ -4,15 +4,19 @@
    printNodes and both together with more *)
 val () = RuneCompiler.printNodes := 60
 fun item d (i : int) = (Fiber.yield (); RuneShow.con1 d ("N", fn d => RuneShow.int d i))
+(* what is said of each, put down until both are over: either may be the first *)
+val said = Array.array (2, "")
 fun says (name, shown, ty) =
-  let val text = RuneShow.flat shown
-  in print (name ^ " : " ^ ty ^ ": " ^ (if String.isSubstring "..." text then "cut short" else "whole") ^ "\n") end
+  Array.update (said, valOf (Int.fromString name),
+                name ^ " : " ^ ty ^ ": " ^ (if String.isSubstring "..." (RuneShow.flat shown) then "cut short" else "whole") ^ "\n")
 val () = RuneCompiler.echoHook := says
-val over = ref 0
+val left = Atomic.new 2
+val both = Fiber.wait ()
 fun shows (name, n) () =
-  (RuneShow.echo (name, RuneShow.list item, List.tabulate (n, fn i => i), "n list"); over := !over + 1)
-fun waits n = if !over = n then () else (Fiber.yield (); waits n)
+  (RuneShow.echo (name, RuneShow.list item, List.tabulate (n, fn i => i), "n list");
+   if Atomic.fetchAdd (left, ~1) = 1 then ignore (Fiber.unpark (both, ())) else ())
 
-val () = ignore (Fiber.spawn (shows ("the first", 59)))
-val () = ignore (Fiber.spawn (shows ("the second", 40)))
-val () = waits 2
+val () = ignore (Fiber.spawn (shows ("0", 59)))
+val () = ignore (Fiber.spawn (shows ("1", 40)))
+val () = Fiber.park both
+val () = Array.app print said

@@ -14,7 +14,8 @@
    runs goes wrong, which none may on the VM without the edit. The program
    may be the C test of operations that wait (IoTests), which is then built
    of the edited runtime, under a sanitizer or, for a rule of Windows'
-   sources (the tier `windows`), for Windows, and has no VM. An edit of the
+   sources (the tier `windows`), for Windows, and has no VM; or that of the
+   stop (Workers.stop), which has none either. An edit of the
    back end (lib/native) is one of the compiler, which is built with it and
    compiles the program that the VM, as it is, then runs.
 
@@ -74,7 +75,8 @@ struct
   val schedulerTiers = [("queues", ["queues", "once"]), ("directed", ["park"]), ("knob", ["knob"])]
   fun ofScheduler (m : mutant) = #1 (program m) = schedulerTest
   fun byGenmc (m : mutant) = runnable m andalso #1 (program m) = OS.Path.base SchedulerTests.harness
-  fun inC (m : mutant) = #1 (program m) = ioTest orelse ofScheduler m
+  val stopTest = "tests/runtime/stop_test"   (* the stop of several workers (Workers.stop) *)
+  fun inC (m : mutant) = ofScheduler m orelse List.exists (fn t => #1 (program m) = t) [ioTest, stopTest]
   fun inLibrary (m : mutant) = #tier m = "library"
   (* one of the compiler: its native back end *)
   fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m) andalso not (inLibrary m)
@@ -82,6 +84,7 @@ struct
      for the compiler's, the VM that runs what it makes *)
   fun built (m : mutant) =
     if byGenmc m then "bin/rune-test" else if ofScheduler m then "build/scheduler_test" else
+    if #1 (program m) = stopTest then "build/stop_test" else
     case (#tier m, inC m) of
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
@@ -109,6 +112,8 @@ struct
         | _ => ok (false, "not a model and a configuration: " ^ name)
       val models = if #model m = "-" then [] else Models.split (", ", #model m)
       val edit = [#file m, #text m, #replacement m]
+      (* a rule that only a model holds, or that the runtime has no place for *)
+      val unmade = #state m = "model" orelse #state m = "equivalent" andalso List.all (fn f => f = "-") (#run m :: edit)
     in
       List.app seen models;
       ok (#tier m = "-" orelse List.exists (fn t => t = #tier m) tiers, "no tier " ^ #tier m);
@@ -120,7 +125,7 @@ struct
         (ok (List.exists (fn s => s = #state m) ["killed", "model", "survives", "equivalent"], "no state " ^ #state m);
          ok (killed m orelse #note m <> "-", #state m ^ " without a reason");
          ok (#state m <> "model" orelse not (null models), "no model sees it");
-         if #state m = "model" andalso #file m = "-" then ()
+         if unmade andalso #file m = "-" then ()
          else (ok (List.all (fn f => f <> "-") edit, "no edit"); ignore (edited (m, read (#file m))));
          if runnable m then
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
@@ -130,10 +135,12 @@ struct
             else if ofScheduler m then
               ok (List.exists (fn (t, parts) => t = #tier m andalso List.exists (fn p => [p] = List.take (#2 (program m) @ [""], 1)) parts) schedulerTiers,
                   "not a part of its tier: " ^ #run m)
-            else if #tier m = "io" orelse #tier m = "windows" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
+            else if #tier m = "io" orelse #tier m = "windows" orelse #1 (program m) = ioTest then
+              ok (#1 (program m) = ioTest, "not the test of its tier: " ^ #run m)
+            else if #1 (program m) = stopTest then ok (#tier m = "directed", "not the tier of its test: " ^ #tier m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
-         else ok (#state m = "model", "nothing runs it"))
+         else ok (unmade, "nothing runs it"))
     end
 
   fun check () =

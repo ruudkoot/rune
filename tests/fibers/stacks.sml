@@ -24,7 +24,7 @@ end
 val nfibers = 8
 val steps = 5
 val results : int array = Array.array (nfibers, ~1)
-val finished = ref 0
+val finished = Atomic.new 0
 fun build (i, n) = List.tabulate (n, fn k => (i, k, Int.toString (i * 1000 + k)))
 fun sum l = List.foldl (fn ((a, b, s), acc) => acc + a + b + String.size s) 0 l
 exception Deep of int list
@@ -41,10 +41,10 @@ fun worker i () =
     val mine : (int * int * string) list = Fiber.local_ ()
   in
     Array.update (results, i, sum l + d + sum mine);
-    finished := !finished + 1
+    ignore (Atomic.fetchAdd (finished, 1))
   end
 val fibers = List.tabulate (nfibers, fn i => Fiber.spawn (worker i))
-fun wait () = if !finished < nfibers then (Fiber.yield (); wait ()) else ()
+fun wait () = if Atomic.get finished < nfibers then (Fiber.yield (); wait ()) else ()
 val () = wait ()
 (* the same worked out without fibers *)
 fun expect i =
@@ -56,33 +56,34 @@ fun expect i =
 val bad = List.filter (fn i => Array.sub (results, i) <> expect i) (List.tabulate (nfibers, fn i => i))
 val () = print ("stacks " ^ (if null bad then "right" else "WRONG " ^ String.concatWith "," (List.map Int.toString bad)) ^ "\n")
 (* values given to fibers that have waited through many collections, taken many later *)
-val got = ref 0
-val waits : string list Fiber.wait list ref = ref []
-fun waiter () =
+val got = Atomic.new 0
+val waits : string list Fiber.wait option array = Array.array (6, NONE)
+fun waiter i () =
   let val w = Fiber.wait ()
-  in waits := w :: !waits; let val l = Fiber.park w in got := !got + List.foldl (fn (s, a) => a + String.size s) 0 l end end
-val _ = List.tabulate (6, fn _ => Fiber.spawn waiter)
+  in Array.update (waits, i, SOME w); let val l = Fiber.park w in ignore (Atomic.fetchAdd (got, List.foldl (fn (s, a) => a + String.size s) 0 l)) end end
+val _ = List.tabulate (6, fn i => Fiber.spawn (waiter i))
 val () = Fiber.drain ()
 fun churn (0, l) = length l | churn (k, l) = churn (k - 1, if k mod 10 = 0 then [Int.toString k] else Int.toString k :: l)
 val j = churn (60, [])
-val () = List.app (fn w => ignore (Fiber.unpark (w, List.tabulate (5, fn k => Int.toString (k * 111))))) (!waits)
+val () = Array.app (fn w => ignore (Fiber.unpark (valOf w, List.tabulate (5, fn k => Int.toString (k * 111))))) waits
 val j = j + churn (60, [])
 val () = Fiber.drain ()
-val () = print ("given " ^ Int.toString (!got) ^ ", after " ^ Int.toString j ^ "\n")
+val () = print ("given " ^ Int.toString (Atomic.get got) ^ ", after " ^ Int.toString j ^ "\n")
 (* a value given to a wait before its fiber parks at it, kept there through the collections between *)
 val kept = ref ""
 val its : string list Fiber.wait option ref = ref NONE
 val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; Fiber.yield (); kept := String.concatWith "," (Fiber.park w) end)
-val () = Fiber.yield ()
+fun begun () = (Fiber.yield (); if isSome (!its) then () else begun ())   (* (at once on one worker) *)
+val () = begun ()
 val true = Fiber.unpark (valOf (!its), List.tabulate (3, Int.toString))
 val j = churn (60, [])
 val () = Fiber.drain ()
 val () = print ("kept " ^ !kept ^ "\n")
 (* a new fiber's closure, reached by its stack alone until it first runs *)
-val sums = ref 0
-fun start k = let val l = build (k, 4) in ignore (Fiber.spawn (fn () => sums := !sums + sum l)) end
+val sums = Atomic.new 0
+fun start k = let val l = build (k, 4) in ignore (Fiber.spawn (fn () => ignore (Atomic.fetchAdd (sums, sum l)))) end
 val () = List.app start [1, 2, 3]
 val j = churn (60, [])
 val () = Fiber.drain ()
-val () = print ("started " ^ Int.toString (!sums) ^ "\n")
+val () = print ("started " ^ Int.toString (Atomic.get sums) ^ "\n")
 val () = print ("live " ^ Int.toString (Fiber.stat Fiber.live) ^ "\n")

@@ -193,7 +193,7 @@ the payload beside it. The bytecode therefore contains no path, and
 | `runtime/runtime.c` | What a VM does besides dispatching: stacks, frames, handlers, exception raising and the trace of a failure, structural equality, `vm_start` (how a program begins) and `vm_exit` (how a run ends). |
 | `runtime/stack/interp.c` | The dispatch loop: `vm_run` is `vm_start`, then `vm_loop`. Its cases are the bodies of `src/isa/stack.sml`, which `runeisa` writes into `runtime/stack/interp_cases.h`, and into `runtime/stack/ops.h` those that are functions. |
 | `runtime/heap.c` | Allocation and its slow path, the representation's boxes, and the handles C holds across a collection. |
-| `runtime/gc/` | The collector: the heap's chunks of 2 MiB, the huge chunks of objects of more than half of one, and their tables (`gc.h`, `chunk.c`), the nursery and the minor collection (`minor.c`; the barrier's cards and the crossing map), the full collection, a Cheney copier (`copy.c`; roots: value stack, globals, constants, frame closures, builtin exception constructors, boxes, handles), the large-object space (`los.c`), `--gc-verify` (`check.c`) and `--gc-log` (`log.c`). |
+| `runtime/gc/` | The collector: the heap's chunks of 2 MiB, the huge chunks of objects of more than half of one, and their tables (`gc.h`, `chunk.c`), the addresses they lie in and the nursery, a pool of pieces (`nursery.c`), the minor collection (`minor.c`; the barrier's cards and the crossing map), the full collection, a Cheney copier (`copy.c`; roots: value stack, globals, constants, frame closures, builtin exception constructors, boxes, handles), the large-object space (`los.c`), `--gc-verify` (`check.c`) and `--gc-log` (`log.c`). |
 | `runtime/image.c` | `fork` where the system has none (Windows) or `runevm --emulate-fork` asks: the VM's whole state is written to a second VM, started as `runevm --resume`, which moves the heap's pointers to its own heap and carries on in the dispatch loop with `fork` returning 0. |
 | `runtime/files.c` | The VM's files: the table of handles, the descriptors behind them, what waits to be written to each, in the runtime or in a stream's array in the heap, and who writes it at the end of a run ([runtime.md](runtime.md), *The files*). |
 | `runtime/prims.c` | One function per primitive; the dispatch table is generated from `src/isa/prims.sml`. |
@@ -237,7 +237,9 @@ Parked native frames retain precise GC masks by stable frame identity.
 GC discipline in C: an allocation may move every heap object, so primitives
 read their arguments from the stack (not popped) until the result exists, and
 temporaries that must survive an allocation are pushed on the value stack
-(`vm_cons` shows the pattern).
+(`vm_cons` shows the pattern). With several workers a poll and the wait for a
+lock of the runtime's are such places too, since another worker may collect
+there ([runtime.md](runtime.md), *Workers*).
 
 [runtime.md](runtime.md) is the same machine seen from a running program:
 the layout of a value, when the collector moves it, the limits, what makes a

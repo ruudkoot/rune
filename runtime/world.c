@@ -1,0 +1,510 @@
+/* The workers of a program that has several (world.h): the stop, its five
+   rules, and the scheduler's lock. */
+#include "world.h"
+#include "io_ops.h"
+#include "events.h"
+#include "gc/gc.h"
+#include <stdlib.h>
+#include <string.h>
+
+#if RUNE_WORKERS
+#define LOOK(place) __atomic_load_n(&(place), __ATOMIC_SEQ_CST)
+#define TELL(place, v) __atomic_store_n(&(place), (v), __ATOMIC_SEQ_CST)
+
+/* a worker's stack of the system's: of a loop of the interpreter and the C
+   under it, which nests no deeper than a callback does; a callback's own
+   programs are C's to know, so it is what a thread has by default */
+#define WORKER_STACK ((size_t)8 << 20)
+
+/* ---- the stop ---- */
+
+static inline int works(const VM *k) { return k->fiber != &k->own->nobody; }
+
+/* The worker is outside from here on; who stops the world, and may be
+   asleep until it is, told. */
+static void leave(VM *vm) {
+    World *w = vm->own->world;
+    if (vm->events && !LOOK(vm->own->outside) && LOOK(w->request) && LOOK(w->stopper) != vm) EVENT(vm, EV_STOP_ANSWERS, 0, 0);
+    TELL(vm->own->outside, 1);
+    if (LOOK(w->request)) {
+        sys_lock_take(w->door);
+        sys_cond_signal(w->stopped, 0);
+        sys_lock_give(w->door);
+    }
+}
+/* ... and inside again, once no stop stands but one of its own.
+   Rule 1: the request is asked after the worker has said that it is inside.
+   The other way round (`check_then_set`) a stop that begins between the two
+   takes it for outside, and both go on.
+   Rule 2: who waited here for the end of a stop comes round to the same
+   question, since another may stand by now (`safe_no_recheck`). */
+static void pass(VM *vm) {
+    World *w = vm->own->world;
+    for (;;) {
+        TELL(vm->own->outside, 0);
+        AT(vm, AT_INSIDE);
+        if (!LOOK(w->request) || LOOK(w->stopper) == vm) return;
+        TELL(vm->own->outside, 1);
+        sys_lock_take(w->door);
+        sys_cond_signal(w->stopped, 0);
+        AT(vm, AT_SLEEPS);
+        while (LOOK(w->request)) sys_cond_wait(w->go, w->door);
+        sys_lock_give(w->door);
+        AT(vm, AT_AGAIN);
+    }
+}
+/* --gc-stress N: while a worker is in C, and before it has stopped the world,
+   another's collection may move every object, which seldom comes just then. So
+   the worker makes one itself as it goes, each Nth time, as it does before
+   each Nth allocation: an address of the heap that is read in C, or kept for
+   afterwards, is wrong then without any luck (docs/runtime.md, In C). Not
+   within a stop of its own, which may be a collection, nor where it runs no
+   fiber. */
+static void stressed(VM *vm) {
+    Worker *own = vm->own;
+    if (!vm->gc_stress || own->stressed || own->heap_held || !works(vm) || LOOK(vm->own->world->stopper) == vm || ++own->went % vm->gc_stress) return;
+    int why = sys_errno();
+    own->stressed = 1;
+    heap_stressed(vm);
+    own->stressed = 0;
+    sys_set_errno(why);
+}
+/* the same, but that a worker does not come back to a program that has ended */
+static void gate(VM *vm) {
+    pass(vm);
+    if (LOOK(vm->own->world->ended) && vm->own->world->ender != vm && !vm->own->retired) world_retires(vm);
+}
+/* the interrupts that other workers had for the fiber that runs here */
+static void cuts_heard(VM *vm) {
+    if (!LOOK(vm->own->cuts)) return;
+    vm->fiber->pending |= (uint16_t)__atomic_exchange_n(&vm->own->cuts, 0, __ATOMIC_SEQ_CST);
+    fiber_polls(vm);
+}
+
+/* Rule 4: the worker takes the request off its own word before it says that
+   it is outside. After it has come back (`ack_before_clear`) it could take
+   off the next stop's, which it would not hear of before its nursery is full. */
+void world_safepoint(VM *vm) {
+    vm_interrupt_bits(vm, INTERRUPT_STOP, 0);
+    leave(vm);
+    gate(vm);
+    AT(vm, AT_BACK);
+    cuts_heard(vm);
+}
+
+/* All at one look. When each was seen first is noted on the way, by the clock
+   after it was, since the next may answer while this one is looked at: `asked`
+   is when they were asked, 0 at the first look, which asks no clock of those
+   that it finds outside. */
+static int all_outside(VM *vm, int64_t asked) {
+    int all = 1;
+    FOR_WORKERS(vm, k) {
+        Worker *own = k->own;
+        if (k == vm) continue;
+        if (!LOOK(own->outside)) { all = 0; continue; }
+        if (own->seen) continue;
+        own->seen = 1;
+        if (!asked && !vm->events) continue;
+        int64_t now = sys_clock_ns();
+        EVENT_AT(vm, EV_STOP_SEES, now, (uint64_t)own->number, 0);
+        if (!asked) continue;
+        own->awaited++;
+        own->answered_ns += now - asked;
+        if (now - asked > own->slowest_ns) own->slowest_ns = now - asked;
+    }
+    return all;
+}
+/* a poll of k's made to come to world_safepoint, as vm_ask_turn has it */
+static void ask(VM *k) {
+    __atomic_fetch_or(&k->interrupt, INTERRUPT_STOP, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&k->stack_room, 0, __ATOMIC_SEQ_CST);
+}
+int world_stop(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w) return 1;
+    if (LOOK(w->stopper) == vm) { w->depth++; return 1; }
+    /* Rule 3: outside before it asks for the door, so that a stop that came
+       first need not wait for it (`loser_spins`) */
+    leave(vm);
+    sys_lock_take(w->door);
+    if (LOOK(w->request)) {
+        AT(vm, AT_SLEEPS);
+        while (LOOK(w->request)) sys_cond_wait(w->go, w->door);
+        sys_lock_give(w->door);
+        gate(vm);
+        cuts_heard(vm);
+        return 0;
+    }
+    int64_t from = sys_clock_ns();
+    EVENT_AT(vm, EV_STOP_ASKS, from, 0, 0);
+    TELL(w->stopper, vm);
+    TELL(w->request, 1);
+    FOR_WORKERS(vm, k) if (k != vm) { k->own->seen = 0; ask(k); }
+    for (int64_t asked = 0; !all_outside(vm, asked); asked = from) { AT(vm, AT_WAITS); sys_cond_wait(w->stopped, w->door); }
+    sys_lock_give(w->door);
+    TELL(vm->own->outside, 0);
+    w->depth = 1;
+    w->stopped_at = sys_clock_ns();
+    EVENT_AT(vm, EV_STOP_STANDS, w->stopped_at, 0, 0);
+    Worker *own = vm->own;
+    own->stops++;
+    own->waited_ns += w->stopped_at - from;
+    if (w->stopped_at - from > own->longest_ns) own->longest_ns = w->stopped_at - from;
+    /* The fibers that the others run, for whoever goes through the stacks:
+       each one's context in its struct, as it is for one that waits, and it
+       on the list of those that a minor collection takes.
+       Rule 5: that and what world_go does are done while the request stands
+       (`hs_no_claim`): the worker is where it is until then. */
+    FOR_WORKERS(vm, k)
+        if (k != vm && works(k)) {
+            fiber_save(k, k->fiber);
+            fiber_touch(vm, k->fiber);
+        }
+    return 1;
+}
+void world_stopped(VM *vm) {
+    if (vm->shared->world) stressed(vm);   /* (as if another had been first) */
+    while (!world_stop(vm)) { }
+}
+
+void world_go(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w || --w->depth > 0) return;
+    FOR_WORKERS(vm, k)
+        if (k != vm) {
+            if (works(k)) fiber_load(k, k->fiber);
+            k->seen = k->fiber->seen ? k->fiber->seen : &vm->shared->sched.unseen;
+            k->top_frame = NULL;
+            vm_room_again(k);
+        }
+    int64_t now = sys_clock_ns();
+    EVENT_AT(vm, EV_STOP_ENDS, now, 0, 0);
+    vm->own->stopped_ns += now - w->stopped_at;
+    sys_lock_take(w->door);
+    TELL(w->stopper, NULL);
+    TELL(w->request, 0);
+    sys_cond_signal(w->go, 1);
+    sys_lock_give(w->door);
+    /* The worker is inside as it was all along: no gate here. What it made
+       under its stop may be in no root yet -- a large object that has no
+       header (alloc_among) -- and the next stop, which may stand by now,
+       waits until its next poll. */
+    AT(vm, AT_WENT);
+}
+
+/* ---- the scheduler's lock ---- */
+
+static void sched_taken(VM *vm) {
+    leave(vm);
+    sys_lock_take(vm->own->world->sched);
+    gate(vm);
+}
+void world_take(VM *vm) {
+    if (vm->own->held++) return;
+    sched_taken(vm);
+    cuts_heard(vm);
+}
+void world_give(VM *vm) {
+    if (--vm->own->held == 0) sys_lock_give(vm->own->world->sched);
+}
+void world_heap_take(VM *vm) {
+    sys_lock_take(vm->shared->world->heap);
+    vm->own->heap_held = 1;
+}
+void world_heap_give(VM *vm) {
+    vm->own->heap_held = 0;
+    sys_lock_give(vm->shared->world->heap);
+}
+
+/* (in a function that foreign code called back the worker keeps the lock: no
+   other calls foreign code while one does, foreign_turn) */
+static inline int gives(const VM *vm) { return vm->own->held && !vm->callback_depth; }
+void world_outside(VM *vm) {
+    stressed(vm);
+    if (gives(vm)) sys_lock_give(vm->own->world->sched);
+    leave(vm);
+}
+void world_inside(VM *vm) {
+    int why = sys_errno();
+    if (gives(vm)) sys_lock_take(vm->own->world->sched);
+    gate(vm);
+    cuts_heard(vm);
+    sys_set_errno(why);
+}
+
+void world_to_context(VM *vm) {
+    TELL(vm->own->in_context, 1);   /* (before it is outside, or who has stopped the world would not know) */
+    world_outside(vm);
+}
+void world_from_context(VM *vm) {
+    TELL(vm->own->in_context, 0);
+    leave(vm);                      /* (who waits for that told, before the lock is asked for, which it may have) */
+    world_inside(vm);
+}
+void world_aside(VM *vm) {
+    stressed(vm);
+    leave(vm);
+}
+void world_back(VM *vm) {
+    int why = sys_errno();
+    gate(vm);
+    sys_set_errno(why);
+}
+int world_called_back(VM *vm) {
+    if (!worlds(vm) || !LOOK(vm->own->outside)) return 0;
+    world_back(vm);
+    return 1;
+}
+
+/* ---- the workers ---- */
+
+void world_ready(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w->nidle) return;
+    FOR_WORKERS(vm, k)
+        if (k->own->idle && !k->own->woken) {
+            k->own->woken = 1;
+            w->nidle--;
+            io_wake(k->io, vm->io);
+            return;
+        }
+}
+void world_heard(VM *vm) {
+    FOR_WORKERS(vm, k) if (k->own->hears) io_wake(k->io, vm->io);
+}
+VM *world_of_io(const VM *vm, const struct Io *io) {
+    FOR_WORKERS(vm, k) if (k->io == io) return k;
+    return NULL;
+}
+VM *world_running(const VM *vm, const Fiber *f) {
+    if (!worlds(vm)) return vm->fiber == f ? vm->shared->workers : NULL;
+    FOR_WORKERS(vm, k) if (k->fiber == f) return k;
+    return NULL;
+}
+void world_cut(VM *k, int kind) {
+    __atomic_fetch_or(&k->own->cuts, kind, __ATOMIC_SEQ_CST);
+    ask(k);
+}
+void world_nobody(VM *vm) {
+    vm->fiber = &vm->own->nobody;
+    fiber_load(vm, vm->fiber);
+    vm->seen = &vm->shared->sched.unseen;
+}
+
+/* the thread of every worker but the first. It holds no signal back that the
+   first does not, or the programs that it starts would (posix_spawn) */
+static void worker(SysThread *self, void *arg) {
+    VM *vm = arg;
+    sys_thread_hears(self);
+    world_take(vm);
+    fiber_worker(vm);
+    world_give(vm);
+    vm_exit(vm, vm->shared->world->loop(vm));
+}
+
+static VM *worker_new(VM *first, int number) {
+    VM *vm = calloc(1, sizeof *vm);
+    Worker *own = calloc(1, sizeof *own);
+    if (!vm || !own) { free(vm); free(own); return NULL; }
+    vm->shared = first->shared;
+    vm->own = own;
+    own->number = number;
+    own->outside = 1;
+    own->nobody.state = FIBER_RUNS;
+    own->nobody.object = own->nobody.local = own->nobody.value = own->nobody.wait = mk_unit();
+    vm->fiber = &own->nobody;
+    vm->seen = &vm->shared->sched.unseen;
+    vm->rounding = first->rounding;
+    vm->slice_end = UINT64_MAX;
+    vm->turns = INT64_MAX;
+    vm->gc_stress = first->gc_stress;
+    for (int i = 0; i < VM_RETS; i++) vm->rets[i] = mk_unit();
+    return vm;
+}
+
+const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
+    World *w = calloc(1, sizeof *w);
+    if (!w || n > WORKERS_MOST) return "out of memory";
+    w->n = n;
+    w->loop = loop;
+    w->door = sys_lock_new();
+    w->sched = sys_lock_new();
+    w->heap = sys_lock_new();
+    w->stopped = sys_cond_new();
+    w->go = sys_cond_new();
+    vm->own = calloc(1, sizeof *vm->own);
+    if (!vm->own || !w->door || !w->sched || !w->heap || !w->stopped || !w->go) return "the system gives no threads";
+    vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
+    VM *last = vm;
+    for (int i = 1; i < n; i++) {
+        last->next_worker = worker_new(vm, i);
+        if (!(last = last->next_worker)) return "out of memory";
+    }
+    vm->shared->world = w;
+    FOR_WORKERS(vm, k) k->own->world = w;
+    vm_view(vm);
+    return NULL;
+}
+void world_start(VM *vm) {
+    World *w = vm->shared->world;
+    if (w->started) return;
+    w->started = 1;
+    if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
+    vm_view(vm);
+    vm_isa_workers(vm);
+    FOR_WORKERS(vm, k) {
+        if (k == vm->shared->workers) continue;
+        k->rounding = vm->rounding;   /* (a thread begins with its maker's: vm_rounding) */
+        k->own->thread = sys_thread_start(worker, k, WORKER_STACK);
+        if (!k->own->thread) vm_limit(vm, "the system gives no thread for a worker (--workers)");
+    }
+}
+
+/* ---- what else needs the others still ---- */
+void world_quiet(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w) return;
+    sys_lock_take(w->door);
+    FOR_WORKERS(vm, k) {
+        if (k == vm) continue;
+        while (LOOK(k->own->in_context)) {
+            io_wake(k->io, vm->io);
+            sys_cond_wait(w->stopped, w->door);
+        }
+    }
+    sys_lock_give(w->door);
+}
+void world_forked(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w) return;
+    /* the locks as they were for the parent's threads, none of which is here */
+    w->door = sys_lock_new();
+    w->sched = sys_lock_new();
+    w->heap = sys_lock_new();
+    w->stopped = sys_cond_new();
+    w->go = sys_cond_new();
+    if (!w->door || !w->sched || !w->heap || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (vm->own->held) sys_lock_take(w->sched);
+    VM *was = vm->shared->workers, **last = &vm->shared->workers;
+    int n = 1, catches = vm != was && vm->shared->sched.catches;
+    /* the user's interrupt is the first worker's to hear of
+       (rt_interrupt_catch), and one that has come and was not heard yet is
+       the child's too, as its parent's */
+    int came = catches && was->interrupt & 1;
+    for (VM *k = was, *next; k; k = next) {
+        next = k->next_worker;
+        if (k == vm) continue;
+        Worker *own = k->own;
+        *last = k;
+        last = &k->next_worker;
+        own->number = n++;
+        own->idle = own->woken = own->retired = own->hears = own->in_context = 0;
+        own->held = own->heap_held = own->cuts = 0;
+        own->ncut = own->ndead = 0;
+        own->dead = NULL;
+        if (own->thread) sys_thread_forget(own->thread);
+        own->thread = NULL;
+        k->io = NULL;
+        k->interrupt = 0;
+        world_nobody(k);
+    }
+    *last = NULL;
+    vm->next_worker = vm->shared->workers;
+    vm->shared->workers = vm;
+    vm->own->number = 0;
+    if (vm->own->thread) sys_thread_forget(vm->own->thread);
+    vm->own->thread = NULL;
+    w->started = 0;
+    w->nidle = 0;
+    if (catches) {
+        sys_interrupt_leave(&was->interrupt);
+        (void)sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
+        if (came) vm_interrupt_bits(vm, 0, 1);
+    }
+}
+
+void world_report(const VM *vm, FILE *out) {
+    Worker all = {0};
+    int n = 0;
+    FOR_WORKERS(vm, k) {
+        const Worker *own = k->own;
+        n++;
+        all.stops += own->stops;
+        all.waited_ns += own->waited_ns;
+        all.stopped_ns += own->stopped_ns;
+        if (own->longest_ns > all.longest_ns) all.longest_ns = own->longest_ns;
+    }
+    fprintf(out, "runevm: %d workers: %llu stops, %lld ns until all stood, %lld ns at most, %lld ns stopped\n", n, (unsigned long long)all.stops,
+            (long long)all.waited_ns, (long long)all.longest_ns, (long long)all.stopped_ns);
+    FOR_WORKERS(vm, k) {
+        const Worker *own = k->own;
+        fprintf(out, "runevm: worker %d: %llu instructions, %llu bytes; %llu stops, %lld ns until all stood, %lld ns at most, %lld ns stopped; "
+                "waited for %llu times, %lld ns, %lld ns at most\n", own->number, (unsigned long long)k->instructions,
+                (unsigned long long)k->bytes_allocated, (unsigned long long)own->stops, (long long)own->waited_ns, (long long)own->longest_ns,
+                (long long)own->stopped_ns, (unsigned long long)own->awaited, (long long)own->answered_ns, (long long)own->slowest_ns);
+    }
+}
+
+/* ---- the end ---- */
+
+/* The program's end began in another worker. This one runs no fiber any
+   more; what its context still brings -- the last writes to the files -- is
+   heard of, for whoever ends the program waits for it (files_last). */
+void world_retires(VM *vm) {
+    Worker *own = vm->own;
+    if (own->heap_held) world_heap_give(vm);
+    int held = own->held != 0;
+    own->held = 1;
+    own->retired = 1;
+    if (!held) { TELL(own->outside, 1); sys_lock_take(vm->shared->world->sched); pass(vm); }
+    world_nobody(vm);
+    if (own->idle && !own->woken) vm->shared->world->nidle--;
+    own->idle = 0;
+    for (;;) fiber_serves(vm);
+}
+void world_ends(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w || (LOOK(w->ended) && w->ender == vm)) return;
+    if (vm->own->heap_held) world_heap_give(vm);
+    if (LOOK(w->stopper) != vm) {
+        world_take(vm);   /* (nobody ends it twice; and it is never given back) */
+        world_stopped(vm);
+    }
+    w->ender = vm;
+    TELL(w->ended, 1);
+    w->depth = 1;
+    world_go(vm);
+    if (!vm->own->held++) sched_taken(vm);
+}
+
+#else
+/* a build that has no workers: main.c refuses more than one */
+const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) { (void)vm; (void)n; (void)loop; return "this build of runevm runs one worker"; }
+void world_start(VM *vm) { (void)vm; }
+int world_stop(VM *vm) { (void)vm; return 1; }
+void world_stopped(VM *vm) { (void)vm; }
+void world_go(VM *vm) { (void)vm; }
+void world_ends(VM *vm) { (void)vm; }
+void world_retires(VM *vm) { for (;;) vm_exit(vm, 2); }
+void world_safepoint(VM *vm) { (void)vm; }
+void world_outside(VM *vm) { (void)vm; }
+void world_inside(VM *vm) { (void)vm; }
+void world_to_context(VM *vm) { (void)vm; }
+void world_from_context(VM *vm) { (void)vm; }
+void world_aside(VM *vm) { (void)vm; }
+void world_back(VM *vm) { (void)vm; }
+int world_called_back(VM *vm) { (void)vm; return 0; }
+void world_quiet(VM *vm) { (void)vm; }
+void world_forked(VM *vm) { (void)vm; }
+void world_take(VM *vm) { (void)vm; }
+void world_give(VM *vm) { (void)vm; }
+void world_heap_take(VM *vm) { (void)vm; }
+void world_heap_give(VM *vm) { (void)vm; }
+void world_ready(VM *vm) { (void)vm; }
+void world_heard(VM *vm) { (void)vm; }
+VM *world_of_io(const VM *vm, const struct Io *io) { (void)io; return vm->shared->workers; }
+VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
+void world_cut(VM *k, int kind) { (void)k; (void)kind; }
+void world_nobody(VM *vm) { (void)vm; }
+void world_report(const VM *vm, FILE *out) { (void)vm; (void)out; }
+#endif

@@ -72,6 +72,8 @@ struct IoHub {
     SysCond *work;             /* a job is queued, or the helpers are to end */
     SysCond *closed;           /* the system has closed a descriptor */
     const char *backend;
+    void (*asks)(void *with, Io *io);   /* (IoHubOptions) */
+    void *with;
     size_t op_size;            /* a backend's bytes in a record, room for each it may be */
     int most;                  /* helpers */
     int nhelpers, idle, ending;
@@ -543,8 +545,8 @@ static void close_now(Io *io, HubDesc *e) {
     int h = e->h;
     e->ending = 1;
     sys_lock_give(hub->lock);
-    int64_t r = or_error(sys_close_fd(h));
-    if (r == -EINTR) r = 0;
+    int64_t r = or_error(op->flags ? sys_dup2(op->flags - 1, h) : sys_close_fd(h));
+    if (r == -EINTR && !op->flags) r = 0;
     sys_lock_take(hub->lock);
     hub_desc_free(hub, e);
     sys_lock_give(hub->lock);
@@ -676,7 +678,11 @@ static void close_all(Io *io, IoOp *op) {
     e->closing = op;
     if (!e->uses) { close_now(io, e); return; }
     for (IoUse *u = e->uses; u; u = u->next)
-        if (u->io != io) { u->sent = 1; send(u->io, &u->note, NOTE_DROP, io); }
+        if (u->io != io) {
+            u->sent = 1;
+            send(u->io, &u->note, NOTE_DROP, io);
+            if (hub->asks) hub->asks(hub->with, u->io);
+        }
     sys_lock_give(hub->lock);
     if (d) end_on(io, d, IO_CLOSED, 0);
 }
@@ -836,7 +842,7 @@ static HubDesc *known_to_hub(IoHub *hub, int h) {
     sys_lock_take(hub->lock);
     return hub_desc(hub, h);
 }
-int io_close_now(Io *io, int h, int64_t *result) {
+int io_close_now(Io *io, int h, int with, int64_t *result) {
     HubDesc *e = known_to_hub(io->hub, h);
     sys_lock_give(io->hub->lock);
     if (!e) return 0;
@@ -844,6 +850,7 @@ int io_close_now(Io *io, int h, int64_t *result) {
     *result = -ENOMEM;
     if (!op) return 1;
     op->h = h;
+    op->flags = with + 1;
     if (!io_submit(io, op)) {
         while (op->state != ENDED) look(io, -1);
         IoOp **at = &io->over;
@@ -990,6 +997,7 @@ IoHub *io_hub_new(const IoHubOptions *options) {
         if ((!name || strcmp((*b)->name, name) == 0) && (*b)->op_size > hub->op_size) hub->op_size = (*b)->op_size;
     hub->op_size = (hub->op_size + 15) & ~(size_t)15;
     hub->backend = name;
+    if (options) { hub->asks = options->asks; hub->with = options->with; }
     hub->most = most;
     hub->queue_last = &hub->queue;
     hub->lock = sys_lock_new();
