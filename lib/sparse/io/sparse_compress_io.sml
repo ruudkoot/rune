@@ -20,17 +20,23 @@ struct
 
   fun decompressGzipSource (lim : L.t) (path : string) : ByteSource.source =
     let
+      val () = L.validate lim
       val src = ByteSource.fromFile path
       val totalIn = ByteSource.size src
       val cap = #maxFormatBytes lim
       val () =
-        if IntInf.> (totalIn, cap) then
+        if totalIn = IntInf.fromInt 0 then
+          (ByteSource.close src handle _ => ();
+           E.fail (E.InvalidFormat, "compressed gzip input is empty"))
+        else if IntInf.> (totalIn, cap) then
           (ByteSource.close src handle _ => ();
            E.fail (E.LimitExceeded,
              ("compressed input size " ^ IntInf.toString totalIn
               ^ " exceeds maxFormatBytes " ^ IntInf.toString cap)))
         else ()
-      val inf = Gzip.newInflater {maxOutput = SOME cap}
+      val inf =
+        Gzip.newInflater {maxOutput = SOME cap}
+        handle ex => (ByteSource.close src handle _ => (); raise mapCompressError ex)
       val chunks = ref ([] : Word8Vector.vector list)
       val outBytes = ref (IntInf.fromInt 0)
       fun emit sl =
@@ -49,6 +55,26 @@ struct
           else ()
         end
       val chunkSz = 16384
+      fun feedSlice sl =
+        let val remLen = Word8VectorSlice.length sl
+        in
+          if remLen = 0 then ()
+          else
+            let
+              val {consumed, finished} =
+                Gzip.inflateInto (inf, sl, emit)
+                handle ex => raise mapCompressError ex
+            in
+              if consumed <= 0 then
+                if finished then
+                  E.fail (E.InvalidFormat, "trailing unexpected bytes after gzip stream")
+                else
+                  E.fail (E.InvalidFormat, "stalled gzip stream decoding")
+              else if consumed < remLen then
+                feedSlice (Word8VectorSlice.subslice (sl, consumed, NONE))
+              else ()
+            end
+        end
       fun pump (off : IntInf.int) : unit =
         if IntInf.>= (off, totalIn) then
           (Gzip.finishInflate inf handle ex => raise mapCompressError ex)
@@ -61,13 +87,8 @@ struct
             if Word8Vector.length v = 0 then
               (Gzip.finishInflate inf handle ex => raise mapCompressError ex)
             else
-              let
-                val _ =
-                  Gzip.inflateInto (inf, Word8VectorSlice.full v, emit)
-                  handle ex => raise mapCompressError ex
-              in
-                pump (IntInf.+ (off, IntInf.fromInt (Word8Vector.length v)))
-              end
+              (feedSlice (Word8VectorSlice.full v);
+               pump (IntInf.+ (off, IntInf.fromInt (Word8Vector.length v))))
           end
       val () =
         (pump (IntInf.fromInt 0) before ByteSource.close src)
@@ -79,22 +100,28 @@ struct
 
   fun decompressZstdSource (lim : L.t) (path : string) : ByteSource.source =
     let
+      val () = L.validate lim
       val src = ByteSource.fromFile path
       val totalIn = ByteSource.size src
       val cap = #maxFormatBytes lim
       val () =
-        if IntInf.> (totalIn, cap) then
+        if totalIn = IntInf.fromInt 0 then
+          (ByteSource.close src handle _ => ();
+           E.fail (E.InvalidFormat, "compressed zstd input is empty"))
+        else if IntInf.> (totalIn, cap) then
           (ByteSource.close src handle _ => ();
            E.fail (E.LimitExceeded,
              ("compressed input size " ^ IntInf.toString totalIn
               ^ " exceeds maxFormatBytes " ^ IntInf.toString cap)))
         else ()
       val winCap = IntInf.min (Zstd.defaultMaxWindowBytes, IntInf.max (IntInf.fromInt 1048576, cap))
-      val inf = Zstd.newInflater {
-        maxOutput = SOME cap,
-        maxWindowBytes = SOME winCap,
-        multiFrame = true
-      }
+      val inf =
+        Zstd.newInflater {
+          maxOutput = SOME cap,
+          maxWindowBytes = SOME winCap,
+          multiFrame = true
+        }
+        handle ex => (ByteSource.close src handle _ => (); raise mapCompressError ex)
       val chunks = ref ([] : Word8Vector.vector list)
       val outBytes = ref (IntInf.fromInt 0)
       fun emit sl =
@@ -113,6 +140,26 @@ struct
           else ()
         end
       val chunkSz = 16384
+      fun feedSlice sl =
+        let val remLen = Word8VectorSlice.length sl
+        in
+          if remLen = 0 then ()
+          else
+            let
+              val {consumed, finished} =
+                Zstd.inflateInto (inf, sl, emit)
+                handle ex => raise mapCompressError ex
+            in
+              if consumed <= 0 then
+                if finished then
+                  E.fail (E.InvalidFormat, "trailing unexpected bytes after zstd stream")
+                else
+                  E.fail (E.InvalidFormat, "stalled zstd stream decoding")
+              else if consumed < remLen then
+                feedSlice (Word8VectorSlice.subslice (sl, consumed, NONE))
+              else ()
+            end
+        end
       fun pump (off : IntInf.int) : unit =
         if IntInf.>= (off, totalIn) then
           (Zstd.finishInflate inf handle ex => raise mapCompressError ex)
@@ -125,13 +172,8 @@ struct
             if Word8Vector.length v = 0 then
               (Zstd.finishInflate inf handle ex => raise mapCompressError ex)
             else
-              let
-                val _ =
-                  Zstd.inflateInto (inf, Word8VectorSlice.full v, emit)
-                  handle ex => raise mapCompressError ex
-              in
-                pump (IntInf.+ (off, IntInf.fromInt (Word8Vector.length v)))
-              end
+              (feedSlice (Word8VectorSlice.full v);
+               pump (IntInf.+ (off, IntInf.fromInt (Word8Vector.length v))))
           end
       val () =
         (pump (IntInf.fromInt 0) before ByteSource.close src)
@@ -144,21 +186,30 @@ struct
   fun writeGzipAtomic (path : string) (emitPlain : ByteSink.sink -> unit) : unit =
     FileIo.withAtomicFile path (fn outSink =>
       let
-        val def = Gzip.newDeflater Deflate.Default
+        val def = Gzip.newDeflater Deflate.Default handle ex => raise mapCompressError ex
+        val closed = ref false
         val plainSink = ByteSink.toWriter {
           write = fn sl =>
             if Word8VectorSlice.length sl > 0 then
-              ByteSink.writeBytes (outSink, Gzip.deflateChunk (def, sl))
+              let
+                val out = Gzip.deflateChunk (def, sl) handle ex => raise mapCompressError ex
+              in
+                ByteSink.writeBytes (outSink, out)
+              end
             else (),
           seekAndWrite = NONE,
           flush = fn () => ByteSink.flush outSink,
           close = fn () =>
-            let val tail = Gzip.finishDeflate def
-            in
-              if Word8Vector.length tail > 0 then ByteSink.writeBytes (outSink, tail)
-              else ();
-              ByteSink.flush outSink
-            end
+            if !closed then ()
+            else
+              let
+                val () = closed := true
+                val tail = Gzip.finishDeflate def handle ex => raise mapCompressError ex
+              in
+                if Word8Vector.length tail > 0 then ByteSink.writeBytes (outSink, tail)
+                else ();
+                ByteSink.flush outSink
+              end
         }
         val () = emitPlain plainSink
       in
@@ -168,21 +219,30 @@ struct
   fun writeZstdAtomic (path : string) (emitPlain : ByteSink.sink -> unit) : unit =
     FileIo.withAtomicFile path (fn outSink =>
       let
-        val def = Zstd.newDeflater Zstd.defaultEncodeOptions
+        val def = Zstd.newDeflater Zstd.defaultEncodeOptions handle ex => raise mapCompressError ex
+        val closed = ref false
         val plainSink = ByteSink.toWriter {
           write = fn sl =>
             if Word8VectorSlice.length sl > 0 then
-              ByteSink.writeBytes (outSink, Zstd.deflateChunk (def, sl))
+              let
+                val out = Zstd.deflateChunk (def, sl) handle ex => raise mapCompressError ex
+              in
+                ByteSink.writeBytes (outSink, out)
+              end
             else (),
           seekAndWrite = NONE,
           flush = fn () => ByteSink.flush outSink,
           close = fn () =>
-            let val tail = Zstd.finishDeflate def
-            in
-              if Word8Vector.length tail > 0 then ByteSink.writeBytes (outSink, tail)
-              else ();
-              ByteSink.flush outSink
-            end
+            if !closed then ()
+            else
+              let
+                val () = closed := true
+                val tail = Zstd.finishDeflate def handle ex => raise mapCompressError ex
+              in
+                if Word8Vector.length tail > 0 then ByteSink.writeBytes (outSink, tail)
+                else ();
+                ByteSink.flush outSink
+              end
         }
         val () = emitPlain plainSink
       in
@@ -250,6 +310,7 @@ struct
 
   fun readAuto (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : DS.t =
     let
+      val () = L.validate lim
       val lower = String.map Char.toLower path
     in
       if String.isSuffix ".mtx.gz" lower then #2 (readMtxGzip lim opts path)

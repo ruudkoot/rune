@@ -30,14 +30,31 @@ struct
     if Real.isFinite x then ()
     else NnError.argError (opName, label ^ " must be finite")
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
   fun validateShape (opName : string, shape : int list) : int =
     let
-      fun go ([], acc) = acc
-        | go (d :: ds, acc) =
+      fun checkNeg ([], hasZero) = hasZero
+        | checkNeg (d :: ds, hasZero) =
             if d < 0 then NnError.shapeError (opName, "negative dimension " ^ Int.toString d)
-            else go (ds, acc * d)
+            else checkNeg (ds, hasZero orelse d = 0)
+      val hasZero = checkNeg (shape, false)
     in
-      go (shape, 1)
+      if hasZero then 0
+      else
+        let
+          val () = NnLimits.validateTensorSize NnLimits.defaultLimits shape 8
+          val total =
+            List.foldl (fn (d, acc) => IntInf.* (acc, IntInf.fromInt d)) (IntInf.fromInt 1) shape
+        in
+          if IntInf.> (total, maxIntInf) then
+            NnError.limitError (opName, "tensor element count overflows int")
+          else
+            IntInf.toInt total
+        end
     end
 
   fun mapTensorExn (opName : string, ex : exn) : 'a =
@@ -64,24 +81,46 @@ struct
     | ReLU => sqrt2
     | LeakyReLU slope =>
         (checkFinite ("NnInit.calculateGain", "negativeSlope", slope);
-         Math.sqrt (2.0 / (1.0 + slope * slope)))
+         sqrt2 / Special.hypot (1.0, slope))
     | SELU => 0.75
 
   fun calculateFans (shape : int list) : int * int =
     let
       val opName = "NnInit.calculateFans"
-      val _ = validateShape (opName, shape)
+      fun checkNeg [] = ()
+        | checkNeg (d :: ds) =
+            if d < 0 then NnError.shapeError (opName, "negative dimension " ^ Int.toString d)
+            else checkNeg ds
+      val () = checkNeg shape
+      fun toCheckedInt (v : IntInf.int) : int =
+        if IntInf.> (v, maxIntInf) then
+          NnError.limitError (opName, "fan calculation overflows int")
+        else
+          IntInf.toInt v
     in
       case shape of
         [] => NnError.shapeError (opName, "fan_in and fan_out require rank >= 2, got 0")
       | [_] => NnError.shapeError (opName, "fan_in and fan_out require rank >= 2, got 1")
       | [outF, inF] => (inF, outF)
       | outC :: inC :: rest =>
-          let
-            val rf = List.foldl (op * ) 1 rest
-          in
-            (inC * rf, outC * rf)
-          end
+          if List.exists (fn d => d = 0) rest orelse (inC = 0 andalso outC = 0) then
+            (0, 0)
+          else
+            let
+              fun prodBounded ([], acc) = acc
+                | prodBounded (d :: ds, acc) =
+                    let val next = IntInf.* (acc, IntInf.fromInt d)
+                    in
+                      if IntInf.> (next, maxIntInf) then
+                        NnError.limitError (opName, "receptive field size overflows int")
+                      else prodBounded (ds, next)
+                    end
+              val rf = prodBounded (rest, IntInf.fromInt 1)
+              val fanIn = IntInf.* (IntInf.fromInt inC, rf)
+              val fanOut = IntInf.* (IntInf.fromInt outC, rf)
+            in
+              (toCheckedInt fanIn, toCheckedInt fanOut)
+            end
     end
 
   fun zeros (dt : 'a TensorDtype.dtype) (shape : int list) : 'a Tensor.t =
@@ -203,6 +242,8 @@ struct
       val opName = "NnInit.xavierUniform"
       val () = checkFloat (opName, dt)
       val () = checkFinite (opName, "gain", gain)
+      val () = if gain < 0.0 then NnError.argError (opName, "gain must be >= 0") else ()
+      val _ = validateShape (opName, shape)
       val (fanIn, fanOut) = calculateFans shape
       val () =
         if fanIn <= 0 orelse fanOut <= 0 then
@@ -222,6 +263,8 @@ struct
       val opName = "NnInit.xavierNormal"
       val () = checkFloat (opName, dt)
       val () = checkFinite (opName, "gain", gain)
+      val () = if gain < 0.0 then NnError.argError (opName, "gain must be >= 0") else ()
+      val _ = validateShape (opName, shape)
       val (fanIn, fanOut) = calculateFans shape
       val () =
         if fanIn <= 0 orelse fanOut <= 0 then
@@ -282,7 +325,17 @@ struct
           r :: rest =>
             if List.null rest then
               NnError.shapeError (opName, "orthogonal requires tensor rank >= 2, got 1")
-            else (r, List.foldl (op * ) 1 rest)
+            else
+              let
+                val cInf =
+                  List.foldl (fn (d, acc) => IntInf.* (acc, IntInf.fromInt d))
+                    (IntInf.fromInt 1) rest
+              in
+                if IntInf.> (cInf, maxIntInf) then
+                  NnError.limitError (opName, "orthogonal column product overflows int")
+                else
+                  (r, IntInf.toInt cInf)
+              end
         | [] => NnError.shapeError (opName, "orthogonal requires tensor rank >= 2, got 0")
     in
       if rows = 0 orelse cols = 0 then (zeros dt shape, gen)

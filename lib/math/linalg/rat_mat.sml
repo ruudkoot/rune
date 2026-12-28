@@ -491,7 +491,7 @@ struct
       val k = #c b
     in
       if k = 0 then
-        if IntMat.det ( #1 (clearDenom a)) = zeroI then NONE else SOME (zero (n, 0))
+        if Rational.isZero (det a) then NONE else SOME (zero (n, 0))
       else
         let
           val rowDenoms = Vector.tabulate (n, fn i =>
@@ -729,10 +729,10 @@ struct
             if j >= n then List.rev acc
             else if Array.sub (isPiv, j) then collectFree (j + 1, acc)
             else collectFree (j + 1, j :: acc)
-          val freeCols = collectFree (0, [])
-          val basisCols = Vector.tabulate (List.length freeCols, fn cIdx =>
+          val freeVec = Vector.fromList (collectFree (0, []))
+          val basisCols = Vector.tabulate (Vector.length freeVec, fn cIdx =>
             let
-              val fCol = List.nth (freeCols, cIdx)
+              val fCol = Vector.sub (freeVec, cIdx)
               val colArr = Array.array (n, Rational.zero)
               val () = Array.update (colArr, fCol, Rational.one)
               fun fillPiv k =

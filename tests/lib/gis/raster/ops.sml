@@ -233,12 +233,98 @@ struct
         andalso approx (GR.getSample (filled, 0, 2, 2), 10.0, 1.0e~9))
     end
 
+  fun testHardeningAndEdgeCases () =
+    let
+      val gt = GR.northUpGeotransform {
+        originX = 0.0, originY = 5.0, pixelWidth = 1.0, pixelHeightAbs = 1.0
+      }
+      (* 1. Rasterize with huge out-of-bounds line, point, and polygon must clip without Overflow/hang *)
+      val hugeLine = G.lineString (Vector.fromList [G.xy (~1.0e15, 2.5), G.xy (1.0e15, 2.5)])
+      val hugePt = G.point (G.xy (1.0e20, 1.0e20))
+      val hugePoly = G.polygon {
+        exterior = Vector.fromList [
+          G.xy (~1.0e15, ~1.0e15), G.xy (1.0e15, ~1.0e15),
+          G.xy (1.0e15, 1.0e15), G.xy (~1.0e15, 1.0e15), G.xy (~1.0e15, ~1.0e15)
+        ],
+        holes = Vector.fromList []
+      }
+      val rHugeLine = RO.rasterize {
+        geoms = [(hugeLine, 3.0), (hugePt, 9.0)], width = 5, height = 5,
+        geotransform = gt, crs = NONE, burnDefault = 0.0, noData = NONE, allTouched = true
+      }
+      val rHugeLineBres = RO.rasterize {
+        geoms = [(hugeLine, 4.0)], width = 5, height = 5,
+        geotransform = gt, crs = NONE, burnDefault = 0.0, noData = NONE, allTouched = false
+      }
+      val rHugePoly = RO.rasterize {
+        geoms = [(hugePoly, 7.0)], width = 5, height = 5,
+        geotransform = gt, crs = NONE, burnDefault = 0.0, noData = NONE, allTouched = false
+      }
+
+      (* 2. 8-connected polygonize with island inside hole touching diagonally *)
+      (* 7x7 grid: outer border (value 1) surrounds 5x5 hole (value 0), except center 1x1 island (3,3)=1
+         connected diagonally via (2,2)=1 to (1,1)=1 on inner rim!
+         Actually make outer border 0/6 = 1 (24 cells), plus (2,2)=1, (3,3)=1, plus (1,1)=1 so
+         island (3,3) connects diagonally to outer shell through (2,2)-(1,1)-(0,0).
+         Even simpler: 7x7 outer ring (x=0|6|y=0|6) + 2x2 inner island [2..3]x[2..3] touching (1,1) touching (0,0) *)
+      val diagIsland = GR.tabulate {
+        width = 7, height = 7, bandCount = 1, bandType = GR.U8,
+        geotransform = GR.identityGeotransform, crs = NONE, noData = SOME 0.0
+      } (fn (_, x, y) =>
+        if x = 0 orelse x = 6 orelse y = 0 orelse y = 6 then 1.0
+        else if x = 1 andalso y = 1 then 1.0
+        else if x >= 2 andalso x <= 4 andalso y >= 2 andalso y <= 4 then 1.0
+        else 0.0)
+      (* Total value=1 cells: 24 (border) + 1 ((1,1)) + 9 (3x3 block) = 34 *)
+      val pDiag = RO.polygonize {raster = diagIsland, band = 0, eightConnected = true, maskNoData = true}
+      val areaDiag = List.foldl (fn ((_, g), s) => s + GT.area g) 0.0 pDiag
+      val validDiag = List.all (fn (_, g) => GV.isValid g) pDiag
+
+      (* 3. zonalStats with huge enclosing polygon must not Overflow *)
+      val zsHuge = RO.zonalStats {raster = rHugePoly, band = 0, zones = [(1, hugePoly)]}
+
+      (* 4. fillNoData with huge maxSearchDist must not Overflow *)
+      val holeGrid = GR.tabulate {
+        width = 4, height = 4, bandCount = 1, bandType = GR.F64,
+        geotransform = gt, crs = NONE, noData = SOME ~9999.0
+      } (fn (_, x, y) => if x = 1 andalso y = 1 then ~9999.0 else 12.0)
+      val filledHuge = RO.fillNoData {
+        raster = holeGrid, band = 0, maxSearchDist = 1.0e20, smoothingPasses = 2
+      }
+
+      (* 5. sampleProfile limit guard and focalKernel NaN weight rejection *)
+      val longLine = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (100.0, 0.0)])
+      val nanKernel = Vector.fromList [Vector.fromList [0.0 / 0.0]]
+    in
+      check ("rasterize clips huge out-of-bounds line (allTouched & Bresenham) across row 2",
+        Real.== (GR.getSample (rHugeLine, 0, 2, 2), 3.0)
+        andalso Real.== (GR.getSample (rHugeLineBres, 0, 2, 2), 4.0)
+        andalso Real.== (GR.getSample (rHugeLine, 0, 0, 0), 0.0));
+      check ("rasterize clips huge enclosing polygon without Overflow",
+        Real.== (GR.getSample (rHugePoly, 0, 0, 0), 7.0)
+        andalso Real.== (GR.getSample (rHugePoly, 0, 4, 4), 7.0));
+      check ("8-connected polygonize with interior island preserves OGC validity and exact area 34",
+        validDiag andalso approx (areaDiag, 34.0, 1.0e~6));
+      check ("zonalStats handles huge enclosing polygon without Overflow",
+        case zsHuge of [(_, st)] => #count st = 25 andalso approx (#mean st, 7.0, 1.0e~9) | _ => false);
+      check ("fillNoData handles huge maxSearchDist 1e20 without Overflow",
+        not (GR.isNoData (filledHuge, 0, 1, 1))
+        andalso approx (GR.getSample (filledHuge, 0, 1, 1), 12.0, 1.0e~9));
+      raises ("sampleProfile rejects excessive sample count with LimitExceeded",
+        isErr E.LimitExceeded, fn () =>
+          RO.sampleProfile {raster = holeGrid, band = 0, line = longLine, stepDist = 1.0e~7, bilinear = false});
+      raises ("focalKernel rejects NaN kernel weight",
+        isErr E.InvalidGeometry, fn () =>
+          RO.focalKernel {raster = holeGrid, band = 0, kernel = nanKernel, normalize = false})
+    end
+
   val tests =
     Test.describe "gis/raster/ops"
       [Test.it "rasterize-points-lines-polygons-with-holes" testRasterizePointsLinesPolygonsWithHoles,
        Test.it "polygonize-topology-and-area" testPolygonizeTopologyAndArea,
        Test.it "zonal-stats-and-sampling" testZonalStatsAndSampling,
-       Test.it "map-algebra-focal-and-fill-nodata" testMapAlgebraFocalAndFillNoData]
+       Test.it "map-algebra-focal-and-fill-nodata" testMapAlgebraFocalAndFillNoData,
+       Test.it "hardening-and-edge-cases" testHardeningAndEdgeCases]
 end
 
 structure GisRasterOpsTestsMain =

@@ -159,13 +159,22 @@ struct
       (sc1, filteredAttrs)
     end
 
-  fun filterDecls (uSet : StringSet.set, ignorable : StringSet.set, decls : XmlStream.ns_decl list)
+  fun filterDecls (cfg : config, uSet : StringSet.set, sc : scope, decls : XmlStream.ns_decl list)
       : XmlStream.ns_decl list =
-    List.filter
-      (fn {uri, ...} =>
-        uri <> mceNamespace
-        andalso (isUnderstood (uSet, SOME uri) orelse not (StringSet.member (ignorable, uri))))
-      decls
+    let
+      fun isPreservedUri u =
+        #preserveIgnorableWhenMarked cfg
+        andalso (List.exists (fn (pu, _) => pu = u) (#preserveElems sc)
+                 orelse List.exists (fn (pu, _) => pu = u) (#preserveAttrs sc))
+    in
+      List.filter
+        (fn {uri, ...} =>
+          uri <> mceNamespace
+          andalso (isUnderstood (uSet, SOME uri)
+                   orelse not (StringSet.member (#ignorable sc, uri))
+                   orelse isPreservedUri uri))
+        decls
+    end
 
   fun preprocessElement (cfg : config, inheritedNs : (string option * string) list)
       (rootElem : Xml.element) : Xml.node list =
@@ -213,22 +222,51 @@ struct
                           else false) prefs
                 end
 
-          fun pickBranch ([], sawFallback) =
-                (case sawFallback of
-                   SOME (fbScope, fbElem) =>
-                     List.concat (List.map (evalNode fbScope) (#children fbElem))
-                 | NONE => [])
-            | pickBranch (ch :: rest, sawFallback) =
+          fun validateRest ([], _) = ()
+            | validateRest (ch :: rest, hadFallback) =
+                if #uri (#name ch) = SOME mceNamespace andalso #localName (#name ch) = "Choice" then
+                  (if hadFallback andalso #strictStructuralChecks cfg then
+                     fail (InvalidAlternateContent, "mc:Choice may not appear after mc:Fallback")
+                   else ();
+                   validateRest (rest, hadFallback))
+                else if #uri (#name ch) = SOME mceNamespace andalso #localName (#name ch) = "Fallback" then
+                  (if hadFallback andalso #strictStructuralChecks cfg then
+                     fail (InvalidAlternateContent, "duplicate mc:Fallback in mc:AlternateContent")
+                   else ();
+                   validateRest (rest, true))
+                else if #strictStructuralChecks cfg then
+                  fail (InvalidAlternateContent,
+                        "unexpected child '" ^ #localName (#name ch) ^ "' inside mc:AlternateContent")
+                else validateRest (rest, hadFallback)
+
+          fun pickBranch ([], sawChoice, sawFallback) =
+                let
+                  val () =
+                    if not sawChoice andalso #strictStructuralChecks cfg then
+                      fail (InvalidAlternateContent, "mc:AlternateContent must contain at least one mc:Choice")
+                    else ()
+                in
+                  case sawFallback of
+                    SOME (fbScope, fbElem) =>
+                      List.concat (List.map (evalNode fbScope) (#children fbElem))
+                  | NONE => []
+                end
+            | pickBranch (ch :: rest, sawChoice, sawFallback) =
                 if #uri (#name ch) = SOME mceNamespace andalso #localName (#name ch) = "Choice" then
                   let
+                    val () =
+                      if isSome sawFallback andalso #strictStructuralChecks cfg then
+                        fail (InvalidAlternateContent, "mc:Choice may not appear after mc:Fallback")
+                      else ()
                     val (chScope, _) =
                       applyMceAttrs (cfg, uSet, sc1, #namespaces ch,
                         List.filter (fn a => not (#uri (#name a) = NONE andalso #localName (#name a) = "Requires"))
                           (#attributes ch))
                   in
                     if checkRequires (chScope, ch) then
-                      List.concat (List.map (evalNode chScope) (#children ch))
-                    else pickBranch (rest, sawFallback)
+                      (validateRest (rest, isSome sawFallback);
+                       List.concat (List.map (evalNode chScope) (#children ch)))
+                    else pickBranch (rest, true, sawFallback)
                   end
                 else if #uri (#name ch) = SOME mceNamespace andalso #localName (#name ch) = "Fallback" then
                   let
@@ -238,20 +276,23 @@ struct
                       SOME _ =>
                         if #strictStructuralChecks cfg then
                           fail (InvalidAlternateContent, "duplicate mc:Fallback in mc:AlternateContent")
-                        else pickBranch (rest, sawFallback)
-                    | NONE => pickBranch (rest, SOME (fbScope, ch))
+                        else pickBranch (rest, sawChoice, sawFallback)
+                    | NONE => pickBranch (rest, sawChoice, SOME (fbScope, ch))
                   end
                 else if #strictStructuralChecks cfg then
                   fail (InvalidAlternateContent,
                         "unexpected child '" ^ #localName (#name ch) ^ "' inside mc:AlternateContent")
-                else pickBranch (rest, sawFallback)
+                else pickBranch (rest, sawChoice, sawFallback)
         in
-          pickBranch (childEls, NONE)
+          pickBranch (childEls, false, NONE)
         end
 
       and evalElem (sc : scope, e : Xml.element) : Xml.node list =
         if #uri (#name e) = SOME mceNamespace andalso #localName (#name e) = "AlternateContent" then
           evalAltContent (sc, e)
+        else if #uri (#name e) = SOME mceNamespace andalso #strictStructuralChecks cfg then
+          fail (InvalidAlternateContent,
+                "unexpected MCE element 'mc:" ^ #localName (#name e) ^ "' outside mc:AlternateContent")
         else if isExtElem (cfg, #uri (#name e), #localName (#name e)) then
           (* ISO/IEC 29500-3 section 10.1.3: suspend MCE inside application-defined extension elements *)
           [Xml.Element e]
@@ -281,7 +322,7 @@ struct
                 else
                   let
                     val ch1 = List.concat (List.map (evalNode sc1) (#children e))
-                    val ns1 = filterDecls (uSet, #ignorable sc1, #namespaces e)
+                    val ns1 = filterDecls (cfg, uSet, sc1, #namespaces e)
                   in
                     [Xml.Element {
                       name = #name e,
@@ -293,7 +334,7 @@ struct
             | NONE =>
                 let
                   val ch1 = List.concat (List.map (evalNode sc1) (#children e))
-                  val ns1 = filterDecls (uSet, #ignorable sc1, #namespaces e)
+                  val ns1 = filterDecls (cfg, uSet, sc1, #namespaces e)
                 in
                   [Xml.Element {
                     name = #name e,
@@ -334,7 +375,7 @@ struct
     | ActUnwrap of scope
     | ActSkip of scope
     | ActExt of scope        (* inside application-defined extension element: pass verbatim *)
-    | ActAltRoot of {scope : scope, matched : bool ref, sawFallback : bool ref}
+    | ActAltRoot of {scope : scope, matched : bool ref, sawChoice : bool ref, sawFallback : bool ref}
     | ActAltBranchKeep of scope
     | ActAltBranchSkip of scope
 
@@ -399,46 +440,54 @@ struct
                       nextEvent sr)
                    else
                      (case st of
-                        ActAltRoot {scope = acScope, matched, sawFallback} :: _ =>
+                        ActAltRoot {scope = acScope, matched, sawChoice, sawFallback} :: _ =>
                           if #uri name = SOME mceNamespace andalso #localName name = "Choice" then
-                            if !matched then
-                              (stack := ActAltBranchSkip acScope :: st; nextEvent sr)
-                            else
-                              let
-                                val reqAttr =
-                                  List.find (fn a => #uri (#name a) = NONE andalso #localName (#name a) = "Requires") attributes
-                                val nonReq =
-                                  List.filter (fn a => not (#uri (#name a) = NONE andalso #localName (#name a) = "Requires")) attributes
-                                val (chScope, _) = applyMceAttrs (cfg, uSet, acScope, namespaces, nonReq)
-                                val ok =
-                                  case reqAttr of
-                                    NONE =>
-                                      if #strictStructuralChecks cfg then
-                                        fail (InvalidAlternateContent, "mc:Choice missing required 'Requires' attribute")
-                                      else false
-                                  | SOME a =>
-                                      let val prefs = splitTokens (#value a)
-                                      in
-                                        if null prefs then
-                                          (if #strictStructuralChecks cfg then
-                                             fail (InvalidAlternateContent, "mc:Choice 'Requires' is empty")
-                                           else false)
-                                        else
-                                          List.all (fn p =>
-                                            case StringMap.find (#nsMap chScope, p) of
-                                              SOME u => isUnderstood (uSet, SOME u)
-                                            | NONE =>
-                                                if p = "xml" then true
-                                                else if #strictStructuralChecks cfg then
-                                                  fail (UnboundPrefix p, "unbound prefix '" ^ p ^ "' in mc:Choice Requires")
-                                                else false) prefs
-                                      end
-                              in
-                                if ok then
-                                  (matched := true; stack := ActAltBranchKeep chScope :: st; nextEvent sr)
-                                else
-                                  (stack := ActAltBranchSkip chScope :: st; nextEvent sr)
-                              end
+                            let
+                              val () =
+                                if !sawFallback andalso #strictStructuralChecks cfg then
+                                  fail (InvalidAlternateContent, "mc:Choice may not appear after mc:Fallback")
+                                else ()
+                              val () = sawChoice := true
+                            in
+                              if !matched then
+                                (stack := ActAltBranchSkip acScope :: st; nextEvent sr)
+                              else
+                                let
+                                  val reqAttr =
+                                    List.find (fn a => #uri (#name a) = NONE andalso #localName (#name a) = "Requires") attributes
+                                  val nonReq =
+                                    List.filter (fn a => not (#uri (#name a) = NONE andalso #localName (#name a) = "Requires")) attributes
+                                  val (chScope, _) = applyMceAttrs (cfg, uSet, acScope, namespaces, nonReq)
+                                  val ok =
+                                    case reqAttr of
+                                      NONE =>
+                                        if #strictStructuralChecks cfg then
+                                          fail (InvalidAlternateContent, "mc:Choice missing required 'Requires' attribute")
+                                        else false
+                                    | SOME a =>
+                                        let val prefs = splitTokens (#value a)
+                                        in
+                                          if null prefs then
+                                            (if #strictStructuralChecks cfg then
+                                               fail (InvalidAlternateContent, "mc:Choice 'Requires' is empty")
+                                             else false)
+                                          else
+                                            List.all (fn p =>
+                                              case StringMap.find (#nsMap chScope, p) of
+                                                SOME u => isUnderstood (uSet, SOME u)
+                                              | NONE =>
+                                                  if p = "xml" then true
+                                                  else if #strictStructuralChecks cfg then
+                                                    fail (UnboundPrefix p, "unbound prefix '" ^ p ^ "' in mc:Choice Requires")
+                                                  else false) prefs
+                                        end
+                                in
+                                  if ok then
+                                    (matched := true; stack := ActAltBranchKeep chScope :: st; nextEvent sr)
+                                  else
+                                    (stack := ActAltBranchSkip chScope :: st; nextEvent sr)
+                                end
+                            end
                           else if #uri name = SOME mceNamespace andalso #localName name = "Fallback" then
                             let
                               val () =
@@ -464,9 +513,12 @@ struct
                             if #uri name = SOME mceNamespace andalso #localName name = "AlternateContent" then
                               let val (acScope, _) = applyMceAttrs (cfg, uSet, sc0, namespaces, attributes)
                               in
-                                stack := ActAltRoot {scope = acScope, matched = ref false, sawFallback = ref false} :: st;
+                                stack := ActAltRoot {scope = acScope, matched = ref false, sawChoice = ref false, sawFallback = ref false} :: st;
                                 nextEvent sr
                               end
+                            else if #uri name = SOME mceNamespace andalso #strictStructuralChecks cfg then
+                              fail (InvalidAlternateContent,
+                                    "unexpected MCE element 'mc:" ^ #localName name ^ "' outside mc:AlternateContent")
                             else if isExtElem (cfg, #uri name, #localName name) then
                               (stack := ActExt sc0 :: st; SOME (ev, sp))
                             else
@@ -488,7 +540,7 @@ struct
                                       else
                                         (stack := ActSkip sc1 :: st; nextEvent sr)
                                     else
-                                      let val ns1 = filterDecls (uSet, #ignorable sc1, namespaces)
+                                      let val ns1 = filterDecls (cfg, uSet, sc1, namespaces)
                                       in
                                         stack := ActKeep sc1 :: st;
                                         SOME (XmlStream.StartElement {
@@ -496,7 +548,7 @@ struct
                                         }, sp)
                                       end
                                 | NONE =>
-                                    let val ns1 = filterDecls (uSet, #ignorable sc1, namespaces)
+                                    let val ns1 = filterDecls (cfg, uSet, sc1, namespaces)
                                     in
                                       stack := ActKeep sc1 :: st;
                                       SOME (XmlStream.StartElement {
@@ -512,7 +564,11 @@ struct
                     | ActExt _ :: rest => (stack := rest; SOME (ev, sp))
                     | ActUnwrap _ :: rest => (stack := rest; nextEvent sr)
                     | ActSkip _ :: rest => (stack := rest; nextEvent sr)
-                    | ActAltRoot _ :: rest => (stack := rest; nextEvent sr)
+                    | ActAltRoot {sawChoice, ...} :: rest =>
+                        (stack := rest;
+                         if not (!sawChoice) andalso #strictStructuralChecks cfg then
+                           fail (InvalidAlternateContent, "mc:AlternateContent must contain at least one mc:Choice")
+                         else nextEvent sr)
                     | ActAltBranchKeep _ :: rest => (stack := rest; nextEvent sr)
                     | ActAltBranchSkip _ :: rest => (stack := rest; nextEvent sr))
                | _ =>

@@ -89,6 +89,18 @@ struct
       if m = oneI then zeroI else go (IntInf.mod (b, m), e, oneI)
     end
 
+  val maxBitBudget : int = 4000000
+
+  fun checkPrecBudget (oper : string, p : IntInf.int, prec : int) : unit =
+    let
+      val bitsP = Int.max (1, IntInf.log2 p + 1)
+    in
+      if prec > Int.max (1, maxBitBudget div bitsP) then
+        MathError.raiseError (MathError.Precision, oper,
+          "requested p-adic precision exceeds bit budget")
+      else ()
+    end
+
   fun checkPrime (oper : string, p : IntInf.int) : unit =
     if IntInf.< (p, twoI) orelse not (Prime.isPrime p) then
       MathError.raiseError (MathError.NotPrime, oper, "modulus must be prime")
@@ -241,13 +253,15 @@ struct
           val pts = collectPts (0, [])
 
           (* Lower convex hull: keep only vertices where slope strictly increases *)
-          fun cross ((x1, y1), (x2, y2), (x3, y3)) : int =
-            (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)
+          fun cross ((x1, y1), (x2, y2), (x3, y3)) : IntInf.int =
+            IntInf.- (
+              IntInf.* (IntInf.fromInt (x2 - x1), IntInf.fromInt (y3 - y1)),
+              IntInf.* (IntInf.fromInt (y2 - y1), IntInf.fromInt (x3 - x1)))
 
           fun addPt (pt, hull) =
             case hull of
               b :: a :: rest =>
-                if cross (a, b, pt) <= 0 then addPt (pt, a :: rest)
+                if IntInf.<= (cross (a, b, pt), zeroI) then addPt (pt, a :: rest)
                 else pt :: hull
             | _ => pt :: hull
 
@@ -473,36 +487,41 @@ struct
     else if IntPoly.isZero poly then
       MathError.raiseError (MathError.Domain, "PadicPoly.rootsPadic",
         "cannot find roots of zero polynomial")
-    else if IntPoly.degree poly <= 0 then
-      []
     else
       let
         val p = Padic.prime f
-        val sfParts = squareFreeParts poly
-        fun rootsOfSqf (sf : IntPoly.t) : Padic.t list =
-          let
-            val (xm, g) = stripXFactor sf
-            val zeroRoot = if xm > 0 then [Padic.zero (f, relPrec)] else []
-          in
-            if IntPoly.degree g <= 0 then zeroRoot
-            else
-              let
-                val zpRoots = rootsTreeZp (f, g, zeroI, 0, NONE, relPrec)
-                val negValRoots =
-                  if IntInf.rem (IntPoly.lead g, p) <> zeroI then []
-                  else
-                    let
-                      val gRec = IntPoly.primitivePart (IntPoly.recip g)
-                      val invRoots = rootsTreeZp (f, gRec, zeroI, 1, NONE, relPrec)
-                    in
-                      List.map (fn u => Padic.inv (f, u)) invRoots
-                    end
-              in
-                zeroRoot @ zpRoots @ negValRoots
-              end
-          end
+        val () = checkPrecBudget ("PadicPoly.rootsPadic", p, relPrec)
       in
-        List.concat (List.map (fn (g, _) => rootsOfSqf g) sfParts)
+        if IntPoly.degree poly <= 0 then
+          []
+        else
+          let
+            val sfParts = squareFreeParts poly
+            fun rootsOfSqf (sf : IntPoly.t) : Padic.t list =
+              let
+                val (xm, g) = stripXFactor sf
+                val zeroRoot = if xm > 0 then [Padic.zero (f, relPrec)] else []
+              in
+                if IntPoly.degree g <= 0 then zeroRoot
+                else
+                  let
+                    val zpRoots = rootsTreeZp (f, g, zeroI, 0, NONE, relPrec)
+                    val negValRoots =
+                      if IntInf.rem (IntPoly.lead g, p) <> zeroI then []
+                      else
+                        let
+                          val gRec = IntPoly.primitivePart (IntPoly.recip g)
+                          val invRoots = rootsTreeZp (f, gRec, zeroI, 1, NONE, relPrec)
+                        in
+                          List.map (fn u => Padic.inv (f, u)) invRoots
+                        end
+                  in
+                    zeroRoot @ zpRoots @ negValRoots
+                  end
+              end
+          in
+            List.concat (List.map (fn (g, _) => rootsOfSqf g) sfParts)
+          end
       end
 
   fun padicAppr (f : Padic.field, poly : IntPoly.t, approxRoot : Padic.t, relPrec : int)
@@ -513,65 +532,70 @@ struct
     else if IntPoly.isZero poly then
       MathError.raiseError (MathError.Domain, "PadicPoly.padicAppr",
         "cannot refine roots of zero polynomial")
-    else if IntPoly.degree poly <= 0 then
-      []
     else
       let
         val p = Padic.prime f
-        val sfParts = squareFreeParts poly
-        val v = Padic.valuation approxRoot
-        val rp = Padic.relPrec approxRoot
-        val absP = v + rp
-
-        fun apprOfSqf (sf : IntPoly.t) : Padic.t list =
+        val () = checkPrecBudget ("PadicPoly.padicAppr", p, relPrec)
+      in
+        if IntPoly.degree poly <= 0 then
+          []
+        else
           let
-            val (xm, g) = stripXFactor sf
-          in
-            if Padic.isZero approxRoot then
+            val sfParts = squareFreeParts poly
+            val v = Padic.valuation approxRoot
+            val rp = Padic.relPrec approxRoot
+            val absP = v + rp
+
+            fun apprOfSqf (sf : IntPoly.t) : Padic.t list =
               let
-                val zRoot = if xm > 0 then [Padic.zero (f, relPrec)] else []
+                val (xm, g) = stripXFactor sf
               in
-                if IntPoly.degree g <= 0 then zRoot
-                else if v >= 0 then
-                  zRoot @ rootsTreeZp (f, g, zeroI, v, NONE, relPrec)
-                else
+                if Padic.isZero approxRoot then
                   let
-                    val zpRoots = rootsTreeZp (f, g, zeroI, 0, NONE, relPrec)
-                    val gRec = IntPoly.primitivePart (IntPoly.recip g)
-                    val invRoots = rootsTreeZp (f, gRec, zeroI, 1, NONE, relPrec)
-                    val negRoots =
-                      List.mapPartial (fn u =>
-                        let
-                          val r = Padic.inv (f, u)
-                        in
-                          if Padic.valuation r >= v then SOME r else NONE
-                        end) invRoots
+                    val zRoot = if xm > 0 then [Padic.zero (f, relPrec)] else []
                   in
-                    zRoot @ zpRoots @ negRoots
+                    if IntPoly.degree g <= 0 then zRoot
+                    else if v >= 0 then
+                      zRoot @ rootsTreeZp (f, g, zeroI, v, NONE, relPrec)
+                    else
+                      let
+                        val zpRoots = rootsTreeZp (f, g, zeroI, 0, NONE, relPrec)
+                        val gRec = IntPoly.primitivePart (IntPoly.recip g)
+                        val invRoots = rootsTreeZp (f, gRec, zeroI, 1, NONE, relPrec)
+                        val negRoots =
+                          List.mapPartial (fn u =>
+                            let
+                              val r = Padic.inv (f, u)
+                            in
+                              if Padic.valuation r >= v then SOME r else NONE
+                            end) invRoots
+                      in
+                        zRoot @ zpRoots @ negRoots
+                      end
+                  end
+                else if IntPoly.degree g <= 0 then
+                  []
+                else if v >= 0 then
+                  let
+                    val aInt = Rational.num (Padic.lift (f, approxRoot))
+                  in
+                    rootsTreeZp (f, g, aInt, absP, NONE, relPrec)
+                  end
+                else
+                  (* v < 0: solve for 1/x near 1/approxRoot in p Z_p *)
+                  let
+                    val gRec = IntPoly.primitivePart (IntPoly.recip g)
+                    val invApprox = Padic.inv (f, approxRoot)
+                    val invInt = Rational.num (Padic.lift (f, invApprox))
+                    val invAbs = Padic.valuation invApprox + Padic.relPrec invApprox
+                    val invRoots = rootsTreeZp (f, gRec, invInt, invAbs, NONE, relPrec)
+                  in
+                    List.map (fn u => Padic.inv (f, u)) invRoots
                   end
               end
-            else if IntPoly.degree g <= 0 then
-              []
-            else if v >= 0 then
-              let
-                val aInt = Rational.num (Padic.lift (f, approxRoot))
-              in
-                rootsTreeZp (f, g, aInt, absP, NONE, relPrec)
-              end
-            else
-              (* v < 0: solve for 1/x near 1/approxRoot in p Z_p *)
-              let
-                val gRec = IntPoly.primitivePart (IntPoly.recip g)
-                val invApprox = Padic.inv (f, approxRoot)
-                val invInt = Rational.num (Padic.lift (f, invApprox))
-                val invAbs = Padic.valuation invApprox + Padic.relPrec invApprox
-                val invRoots = rootsTreeZp (f, gRec, invInt, invAbs, NONE, relPrec)
-              in
-                List.map (fn u => Padic.inv (f, u)) invRoots
-              end
+          in
+            List.concat (List.map (fn (g, _) => apprOfSqf g) sfParts)
           end
-      in
-        List.concat (List.map (fn (g, _) => apprOfSqf g) sfParts)
       end
 
   (* ---- Montes OM-factorization + Single-Factor Lifting (factorPadic) ---- *)
@@ -990,13 +1014,15 @@ struct
           (j0, _) :: _ => if j0 > 0 then SOME phi else NONE
         | [] => NONE
 
-      fun cross ((x1, y1), (x2, y2), (x3, y3)) : int =
-        (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1)
+      fun cross ((x1, y1), (x2, y2), (x3, y3)) : IntInf.int =
+        IntInf.- (
+          IntInf.* (IntInf.fromInt (x2 - x1), IntInf.fromInt (y3 - y1)),
+          IntInf.* (IntInf.fromInt (y2 - y1), IntInf.fromInt (x3 - x1)))
 
       fun addPt (pt, hull) =
         case hull of
           b :: a :: rest =>
-            if cross (a, b, pt) <= 0 then addPt (pt, a :: rest)
+            if IntInf.<= (cross (a, b, pt), zeroI) then addPt (pt, a :: rest)
             else pt :: hull
         | _ => pt :: hull
 
@@ -1145,71 +1171,70 @@ struct
             else
               let
                 val {res, u, ...} = IntPoly.resultantExt (q, phi)
-                val (w, uRes) = Option.valOf (MathBits.valuation (res, p))
-                val keepPrec = targetPrec + w + 4
-                val mKeep = powInf (p, keepPrec)
-                val mMod = powInf (p, keepPrec + w + 2)
-                val uResInv = invMod (uRes, mMod)
-                val (_, ru) = divRemMonicZ (IntPoly.mul (r, u), phi)
-                val pw = powInf (p, w)
-                val corr = IntPoly.fromCoeffs (Vector.map (fn c =>
-                  let
-                    val cMod = IntInf.mod (c, mMod)
-                    val scaled = IntInf.mod (IntInf.* (cMod, uResInv), mMod)
-                    val qDiv = IntInf.quot (scaled, pw)
-                    val half = IntInf.quot (mKeep, twoI)
-                    val rKeep = IntInf.mod (qDiv, mKeep)
-                  in
-                    if IntInf.> (rKeep, half) then IntInf.- (rKeep, mKeep) else rKeep
-                  end) (IntPoly.toCoeffs ru))
-                val vc =
-                  if IntPoly.isZero corr then targetPrec + 1
-                  else
-                    let
-                      val minV =
-                        Vector.foldl (fn (c, best) =>
-                          case vpInt (c, p) of
-                            NONE => best
-                          | SOME v =>
-                              case best of
-                                NONE => SOME v
-                              | SOME b => SOME (Int.min (v, b))) NONE (IntPoly.toCoeffs corr)
-                    in
-                      case minV of NONE => targetPrec + 1 | SOME v => v
-                    end
               in
-                if vc >= targetPrec then
-                  modPolyCoeffs (IntPoly.add (phi, corr), powInf (p, targetPrec))
-                else
-                  let
-                    val phiNext = IntPoly.add (phi, corr)
-                    val fixedCoeffs = Vector.tabulate (dPhi + 1, fn i =>
-                      if i = dPhi then oneI
+                case MathBits.valuation (res, p) of
+                  NONE =>
+                    let
+                      val bump = IntPoly.const (powInf (p, targetPrec + iter + 1))
+                    in
+                      liftLoop (IntPoly.add (phi, bump), iter + 1)
+                    end
+                | SOME (w, uRes) =>
+                    let
+                      val keepPrec = targetPrec + w + 4
+                      val mKeep = powInf (p, keepPrec)
+                      val mMod = powInf (p, keepPrec + w + 2)
+                      val uResInv = invMod (uRes, mMod)
+                      val (_, ru) = divRemMonicZ (IntPoly.mul (r, u), phi)
+                      val pw = powInf (p, w)
+                      val corr = IntPoly.fromCoeffs (Vector.map (fn c =>
+                        let
+                          val cMod = IntInf.mod (c, mMod)
+                          val scaled = IntInf.mod (IntInf.* (cMod, uResInv), mMod)
+                          val qDiv = IntInf.quot (scaled, pw)
+                          val half = IntInf.quot (mKeep, twoI)
+                          val rKeep = IntInf.mod (qDiv, mKeep)
+                        in
+                          if IntInf.> (rKeep, half) then IntInf.- (rKeep, mKeep) else rKeep
+                        end) (IntPoly.toCoeffs ru))
+                      val vc =
+                        if IntPoly.isZero corr then targetPrec + 1
+                        else
+                          let
+                            val minV =
+                              Vector.foldl (fn (c, best) =>
+                                case vpInt (c, p) of
+                                  NONE => best
+                                | SOME v =>
+                                    case best of
+                                      NONE => SOME v
+                                    | SOME b => SOME (Int.min (v, b))) NONE (IntPoly.toCoeffs corr)
+                          in
+                            case minV of NONE => targetPrec + 1 | SOME v => v
+                          end
+                    in
+                      if vc >= targetPrec then
+                        modPolyCoeffs (IntPoly.add (phi, corr), powInf (p, targetPrec))
                       else
                         let
-                          val ci = IntInf.mod (IntPoly.coeff (phiNext, i), mKeep)
-                          val half = IntInf.quot (mKeep, twoI)
+                          val phiNext = IntPoly.add (phi, corr)
+                          val fixedCoeffs = Vector.tabulate (dPhi + 1, fn i =>
+                            if i = dPhi then oneI
+                            else
+                              let
+                                val ci = IntInf.mod (IntPoly.coeff (phiNext, i), mKeep)
+                                val half = IntInf.quot (mKeep, twoI)
+                              in
+                                if IntInf.> (ci, half) then IntInf.- (ci, mKeep) else ci
+                              end)
                         in
-                          if IntInf.> (ci, half) then IntInf.- (ci, mKeep) else ci
-                        end)
-                  in
-                    liftLoop (IntPoly.fromCoeffs fixedCoeffs, iter + 1)
-                  end
+                          liftLoop (IntPoly.fromCoeffs fixedCoeffs, iter + 1)
+                        end
+                    end
               end
           end
     in
       liftLoop (phiInit, 0)
-    end
-
-  fun intPolyToPadic (f : Padic.field, g : IntPoly.t, relPrec : int) : Padic.t PolyCtx.poly =
-    let
-      val d = IntPoly.degree g
-      val ctx = Padic.valuedFieldCtx (f, relPrec)
-    in
-      if d < 0 then Vector.fromList []
-      else
-        PolyCtx.normalize (#ring (#field ctx))
-          (Vector.tabulate (d + 1, fn i => Padic.fromInt (f, IntPoly.coeff (g, i), relPrec)))
     end
 
   fun factorPadic (f : Padic.field, poly : IntPoly.t, relPrec : int)
@@ -1220,65 +1245,86 @@ struct
     else if IntPoly.isZero poly then
       MathError.raiseError (MathError.Domain, "PadicPoly.factorPadic",
         "cannot factor zero polynomial")
-    else if IntPoly.degree poly <= 0 then
-      []
     else
       let
         val p = Padic.prime f
-        val sfParts = squareFreeParts poly
-
-        fun factorSqf (sf : IntPoly.t) : Padic.t PolyCtx.poly list =
+        val () = checkPrecBudget ("PadicPoly.factorPadic", p, relPrec)
+      in
+        if IntPoly.degree poly <= 0 then
+          []
+        else
           let
-            val (xm, g0) = stripXFactor sf
-            val xFac =
-              if xm > 0 then [Vector.fromList [Padic.zero (f, relPrec), Padic.fromInt (f, oneI, relPrec)]]
-              else []
-          in
-            if IntPoly.degree g0 <= 0 then xFac
-            else
-              let
-                val lc = IntPoly.lead g0
-                val kLead = Option.getOpt (vpInt (lc, p), 0)
-                val gMonic = if lc = oneI then g0 else IntPoly.toMonic g0
-                val workPrec = relPrec + kLead * IntPoly.degree g0 + 2
-                val (exactMonic, approxMonic) = montesLeaves (p, gMonic)
-                val totalCount = List.length exactMonic + List.length approxMonic
-                val liftedMonic =
-                  if totalCount <= 1 then
-                    [gMonic]
-                  else
-                    exactMonic @ List.map (fn phi => liftMonicFactor (p, gMonic, phi, workPrec)) approxMonic
+            val sfParts = squareFreeParts poly
 
-                (* Un-substitute y = lc * x and make monic in Q_p[x] *)
-                fun unsubFactor (h : IntPoly.t) : Padic.t PolyCtx.poly =
+            fun factorSqf (sf : IntPoly.t) : Padic.t PolyCtx.poly list =
+              let
+                val (xm, g0) = stripXFactor sf
+                val xFac =
+                  if xm > 0 then [Vector.fromList [Padic.zero (f, relPrec), Padic.fromInt (f, oneI, relPrec)]]
+                  else []
+              in
+                if IntPoly.degree g0 <= 0 then xFac
+                else
                   let
-                    val d = IntPoly.degree h
-                    val lcPadic = Padic.fromInt (f, lc, workPrec)
-                    val ctx = Padic.valuedFieldCtx (f, relPrec)
-                    fun coeffAt i =
+                    val lc = IntPoly.lead g0
+                    val kLead = Option.getOpt (vpInt (lc, p), 0)
+                    val gMonic = if lc = oneI then g0 else IntPoly.toMonic g0
+                    val vConst = Int.min (Option.getOpt (vpInt (IntPoly.coeff (gMonic, 0), p), 0), 256)
+                    val workPrec = relPrec + kLead * IntPoly.degree g0 + vConst + 2
+                    val () = checkPrecBudget ("PadicPoly.factorPadic", p, workPrec)
+                    val mWork = powInf (p, workPrec)
+                    val (exactMonic, approxMonic) = montesLeaves (p, gMonic)
+                    val totalCount = List.length exactMonic + List.length approxMonic
+                    val taggedMonic : (bool * IntPoly.t) list =
+                      if totalCount <= 1 then
+                        [(true, gMonic)]
+                      else
+                        List.map (fn h => (true, h)) exactMonic @
+                        List.map (fn phi => (false, liftMonicFactor (p, gMonic, phi, workPrec))) approxMonic
+
+                    (* Un-substitute y = lc * x and make monic in Q_p[x] without fabricating precision *)
+                    fun unsubFactor (isExact : bool, h : IntPoly.t) : Padic.t PolyCtx.poly =
                       let
-                        val ci = Padic.fromInt (f, IntPoly.coeff (h, i), workPrec)
+                        val d = IntPoly.degree h
+                        val lcPadic = Padic.fromInt (f, lc, workPrec)
+                        val ctx = Padic.valuedFieldCtx (f, relPrec)
+                        fun coeffAt i =
+                          if i = d then Padic.fromInt (f, oneI, relPrec)
+                          else
+                            let
+                              val hRaw = IntPoly.coeff (h, i)
+                              val ci =
+                                if isExact then
+                                  Padic.fromInt (f, hRaw, workPrec)
+                                else
+                                  let
+                                    val cMod = IntInf.mod (hRaw, mWork)
+                                  in
+                                    case vpInt (cMod, p) of
+                                      NONE => Padic.zero (f, workPrec)
+                                    | SOME vc =>
+                                        if vc >= workPrec then Padic.zero (f, workPrec)
+                                        else Padic.fromInt (f, cMod, workPrec - vc)
+                                  end
+                              val scale = Padic.pow (f, lcPadic, IntInf.fromInt (i - d))
+                              val prod = Padic.mul (f, ci, scale)
+                            in
+                              if Padic.isZero prod then
+                                if isExact then Padic.zero (f, relPrec) else prod
+                              else
+                                Padic.changePrec (f, prod, Int.min (Padic.relPrec prod, relPrec))
+                            end
                       in
-                        if i = d then Padic.fromInt (f, oneI, relPrec)
-                        else
-                          let
-                            val scale = Padic.pow (f, lcPadic, IntInf.fromInt (i - d))
-                            val prod = Padic.mul (f, ci, scale)
-                          in
-                            if Padic.isZero prod then Padic.zero (f, relPrec)
-                            else Padic.changePrec (f, prod, relPrec)
-                          end
+                        PolyCtx.normalize (#ring (#field ctx)) (Vector.tabulate (d + 1, coeffAt))
                       end
                   in
-                    PolyCtx.normalize (#ring (#field ctx)) (Vector.tabulate (d + 1, coeffAt))
+                    xFac @ List.map unsubFactor taggedMonic
                   end
-              in
-                xFac @ List.map unsubFactor liftedMonic
               end
+          in
+            List.concat (List.map (fn (g, mult) =>
+              List.map (fn fac => (fac, mult)) (factorSqf g)) sfParts)
           end
-      in
-        List.concat (List.map (fn (g, mult) =>
-          List.map (fn fac => (fac, mult)) (factorSqf g)) sfParts)
       end
 
   (* ---- Berkowitz division-free charpoly over Z/M Z and over Z ---- *)
@@ -1535,10 +1581,10 @@ struct
       val negOneV = Vector.tabulate (deg, fn i => if i = 0 then IntInf.~ oneI else zeroI)
 
       (* Invert a in (Z/m Z)[t]/(tMod) when a == -1 (mod p) via Hensel z <- z*(2 - a*z) *)
-      fun invNearNegOne (m : IntInf.int, a : IntInf.int vector) : IntInf.int vector =
+      fun invNearNegOne (m : IntInf.int, targetK : int, a : IntInf.int vector) : IntInf.int vector =
         let
           fun loop (z, curK) =
-            if curK >= relPrec then z
+            if curK >= targetK then z
             else
               let
                 val az = modRingPolyMul (m, tMod, a, z)
@@ -1562,7 +1608,7 @@ struct
             val wq = modRingPolyMul (m, tMod, wRed, u)
             val fVal = modRingPolySub (m, wq, wRed)
             val fpVal = modRingPolySub (m, modRingPolyScale (m, q, u), Vector.map (fn c => IntInf.mod (c, m)) oneV)
-            val fpInv = invNearNegOne (m, fpVal)
+            val fpInv = invNearNegOne (m, kNext, fpVal)
             val step = modRingPolyMul (m, tMod, fVal, fpInv)
             val wNext = modRingPolySub (m, wRed, step)
           in
@@ -1582,43 +1628,48 @@ struct
       else if relPrec < 1 then
         MathError.raiseError (MathError.Precision, "PadicPoly.polTeichmuller",
           "relPrec must be >= 1")
-      else if deg = 1 then
-        let
-          val m = powInf (p, relPrec)
-        in
-          IntPoly.fromCoeffs (Vector.fromList [IntInf.mod (IntInf.~ oneI, m), oneI])
-        end
       else
         let
-          val ff = FiniteField.init (p, deg)
-          val tMod = FiniteField.modulusPoly ff
-          val m = powInf (p, relPrec)
-          val w0 = Vector.tabulate (deg, fn i => if i = 1 then oneI else zeroI)
-          val w = liftTeichmullerInQuot (p, relPrec, tMod, w0)
-          (* Multiplication matrix of w in basis 1, t, ..., t^(deg-1) *)
-          val cols = Array.array (deg, Vector.fromList [])
-          fun fill (j, cur) =
-            if j >= deg then ()
-            else
-              let
-                val () = Array.update (cols, j, cur)
-                val tMul = Vector.tabulate (deg, fn i =>
-                  if i = 0 then zeroI else Vector.sub (cur, i - 1))
-                val top = Vector.sub (cur, deg - 1)
-                val next =
-                  if top = zeroI then tMul
-                  else
-                    Vector.tabulate (deg, fn i =>
-                      IntInf.mod (IntInf.- (Vector.sub (tMul, i), IntInf.* (top, Vector.sub (tMod, i))), m))
-              in
-                fill (j + 1, next)
-              end
-          val () = fill (0, w)
-          val mat = Vector.tabulate (deg, fn i =>
-            Vector.tabulate (deg, fn j => Vector.sub (Array.sub (cols, j), i)))
-          val coeffs = berkowitzCharPolyMod (m, mat)
+          val () = checkPrecBudget ("PadicPoly.polTeichmuller", p, relPrec)
         in
-          IntPoly.fromCoeffs coeffs
+          if deg = 1 then
+            let
+              val m = powInf (p, relPrec)
+            in
+              IntPoly.fromCoeffs (Vector.fromList [IntInf.mod (IntInf.~ oneI, m), oneI])
+            end
+          else
+            let
+              val ff = FiniteField.init (p, deg)
+              val tMod = FiniteField.modulusPoly ff
+              val m = powInf (p, relPrec)
+              val w0 = Vector.tabulate (deg, fn i => if i = 1 then oneI else zeroI)
+              val w = liftTeichmullerInQuot (p, relPrec, tMod, w0)
+              (* Multiplication matrix of w in basis 1, t, ..., t^(deg-1) *)
+              val cols = Array.array (deg, Vector.fromList [])
+              fun fill (j, cur) =
+                if j >= deg then ()
+                else
+                  let
+                    val () = Array.update (cols, j, cur)
+                    val tMul = Vector.tabulate (deg, fn i =>
+                      if i = 0 then zeroI else Vector.sub (cur, i - 1))
+                    val top = Vector.sub (cur, deg - 1)
+                    val next =
+                      if top = zeroI then tMul
+                      else
+                        Vector.tabulate (deg, fn i =>
+                          IntInf.mod (IntInf.- (Vector.sub (tMul, i), IntInf.* (top, Vector.sub (tMod, i))), m))
+                  in
+                    fill (j + 1, next)
+                  end
+              val () = fill (0, w)
+              val mat = Vector.tabulate (deg, fn i =>
+                Vector.tabulate (deg, fn j => Vector.sub (Array.sub (cols, j), i)))
+              val coeffs = berkowitzCharPolyMod (m, mat)
+            in
+              IntPoly.fromCoeffs coeffs
+            end
         end
     end
 
@@ -2147,7 +2198,7 @@ struct
       end
 
   (* Enumerate coset representatives of (O_K / p^k O_K)^* modulo e-th powers *)
-  fun a0UnitCosets (p : IntInf.int, m : IntInf.int, tMod : IntInf.int vector,
+  fun a0UnitCosets (p : IntInf.int, _ : IntInf.int, tMod : IntInf.int vector,
                     ff : FiniteField.field, e : int, kDigits : int) : ok_elt list =
     let
       val f = FiniteField.degree ff
@@ -2155,14 +2206,13 @@ struct
       val vpE = vpSmall (e, p)
       val stopDigit = Int.min (kDigits, vpE + (if p = twoI then 2 else 1))
       val mSmall = powInf (p, stopDigit)
-      val qInt = IntInf.toInt q
-      val mSmallSize = IntInf.toInt (powInf (p, stopDigit * f))
+      val mSmallSizeInf = powInf (p, stopDigit * f)
     in
       if stopDigit = 0 then [okOne f]
-      else if mSmallSize <= 2048 then
+      else if IntInf.<= (mSmallSizeInf, IntInf.fromInt 2048) then
         (* Exact cosets of (O_K / p^stopDigit O_K)^x / (O_K^x)^e *)
         let
-          val pInt = IntInf.toInt p
+          val mSmallSize = IntInf.toInt mSmallSizeInf
           val pkInt = IntInf.toInt mSmall
           fun encode (v : ok_elt) : int =
             let
@@ -2235,6 +2285,7 @@ struct
       else
         (* General fallback for very large residue rings: F_q^* cosets + higher digits up to stopDigit *)
         let
+          val qInt = IntInf.toInt q
           val g = IntInf.toInt (gcdInf (IntInf.fromInt e, q - oneI))
           val {gen = prFp, ...} = FiniteField.primRoot ff
           val prOk = okFromFp (p, ff, prFp)
@@ -2295,9 +2346,6 @@ struct
               val workPrec = 2 * deg + 10
               val mWork = powInf (p, workPrec)
               val tfPoly = polTeichmuller (p, f, workPrec)
-              val tMod =
-                if f = 1 then Vector.fromList [zeroI, oneI]
-                else IntPoly.toCoeffs tfPoly
               val ff =
                 if f = 1 then FiniteField.init (p, 1)
                 else FiniteField.fromPoly (p, Vector.map (fn c => IntInf.mod (c, p)) (Vector.tabulate (f + 1, fn i => IntPoly.coeff (tfPoly, i))))
@@ -2325,7 +2373,7 @@ struct
                 let
                   val q = powInf (p, f)
                   val g = IntInf.toInt (gcdInf (IntInf.fromInt e, q - oneI))
-                  val pInt = IntInf.toInt p
+                  val pModG = IntInf.toInt (IntInf.mod (p, IntInf.fromInt g))
                   val {gen = prFp, ...} = FiniteField.primRoot ff
                   val zeta0 = okFromFp (p, ff, prFp)
                   (* Lift zeta0 to a (q-1)-st root of unity in O_K when f >= 2 *)
@@ -2365,7 +2413,7 @@ struct
                               val () = Array.update (seenR, cur, true)
                               val stab' = if cur = r then stab + 1 else stab
                             in
-                              markOrb (j + 1, (cur * pInt) mod g, stab')
+                              markOrb (j + 1, (cur * pModG) mod g, stab')
                             end
                         val stab = markOrb (0, r, 0)
                         val negPZetaR = okNeg (mWork, okScale (mWork, p, okPow (mWork, tModVec, zetaK, r)))

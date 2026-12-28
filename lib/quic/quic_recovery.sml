@@ -119,7 +119,7 @@ struct
          else ())
     end
 
-  fun updateRtt (st : state, latest : Time.time, ackDelay : Time.time, now : Time.time) : unit =
+  fun updateRtt (st : state, latest : Time.time, ackDelayUs : IntInf.int, now : Time.time) : unit =
     let
       val latestUs = timeToUs latest
       val () = #latestRtt st := latest
@@ -134,15 +134,15 @@ struct
           let
             val minR = timeMin (!(#minRtt st), latest)
             val () = #minRtt st := minR
-            val cappedDelay =
-              if !(#handshakeConfirmed st) then timeMin (ackDelay, !(#maxAckDelay st))
-              else ackDelay
+            val safeDelUs = if IntInf.< (ackDelayUs, i0) then i0 else ackDelayUs
+            val cappedDelUs =
+              if !(#handshakeConfirmed st) then IntInf.min (safeDelUs, timeToUs (!(#maxAckDelay st)))
+              else safeDelUs
             val adjUs =
               let
                 val minUs = timeToUs minR
-                val delUs = timeToUs cappedDelay
               in
-                if IntInf.>= (latestUs, IntInf.+ (minUs, delUs)) then IntInf.- (latestUs, delUs)
+                if IntInf.>= (latestUs, IntInf.+ (minUs, cappedDelUs)) then IntInf.- (latestUs, cappedDelUs)
                 else latestUs
               end
             val srttUs = timeToUs (!(#smoothedRtt st))
@@ -190,7 +190,11 @@ struct
             #cwnd st := Int.min (16777216, !(#cwnd st) + #bytes pkt)
           else
             (* Congestion Avoidance *)
-            let val inc = Int.max (1, (#maxDatagramSize st * #bytes pkt) div Int.max (1, !(#cwnd st)))
+            let
+              val curCwnd = Int.max (1, !(#cwnd st))
+              val num = IntInf.* (IntInf.fromInt (#maxDatagramSize st), IntInf.fromInt (#bytes pkt))
+              val incInf = IntInf.div (num, IntInf.fromInt curCwnd)
+              val inc = Int.max (1, if IntInf.> (incInf, IntInf.fromInt 16777216) then 16777216 else IntInf.toInt incInf)
             in #cwnd st := Int.min (16777216, !(#cwnd st) + inc) end
         end) acked
 
@@ -296,11 +300,12 @@ struct
               (SOME pkt, true) =>
                 let
                   val latest = if Time.>= (now, #timeSent pkt) then Time.- (now, #timeSent pkt) else Time.zeroTime
+                  val safeExp = Int.max (0, Int.min (20, ackDelayExponent))
                   val delayUs =
                     case space of
-                      QuicFrame.AppSpace => IntInf.<< (delay, Word.fromInt ackDelayExponent)
+                      QuicFrame.AppSpace => IntInf.<< (delay, Word.fromInt safeExp)
                     | _ => i0
-                in updateRtt (st, latest, usToTime delayUs, now) end
+                in updateRtt (st, latest, delayUs, now) end
             | _ => ()
           val lost = detectLostPackets (st, space, now)
           val () = onPacketsAckedCC (st, newlyAcked)
@@ -360,7 +365,22 @@ struct
     in
       if not hasAnyInFlight then
         if peerCompletedAddrValidation then NONE
-        else NONE
+        else
+          (* RFC 9002 s6.2.2.1: client arms PTO on Initial/Handshake when server address validation is incomplete *)
+          let
+            fun noInFlightCand (spEnum, sp : space_state) =
+              if !(#discarded sp) then NONE
+              else
+                case !(#lastAckEliciting sp) of
+                  NONE => NONE
+                | SOME t =>
+                    let val durUs = IntInf.<< (baseUs, shift)
+                    in SOME (usToTime (IntInf.+ (timeToUs t, durUs)), spEnum) end
+          in
+            case noInFlightCand (QuicFrame.HandshakeSpace, #handshake st) of
+              SOME x => SOME x
+            | NONE => noInFlightCand (QuicFrame.InitialSpace, #initial st)
+          end
       else
         let
           fun spaceCand (spEnum, sp : space_state) =
@@ -407,7 +427,7 @@ struct
     | NONE =>
         (case ptoTimerAndSpace (st, peerCompletedAddrValidation) of
            SOME (t, sp) =>
-             if Time.<= (t, now) then (#ptoCount st := !(#ptoCount st) + 1; Pto sp)
+             if Time.<= (t, now) then (#ptoCount st := Int.min (1000000, !(#ptoCount st) + 1); Pto sp)
              else NoAction
          | NONE => NoAction)
 

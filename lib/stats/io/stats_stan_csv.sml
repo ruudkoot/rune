@@ -22,13 +22,70 @@ struct
   fun isBlankByte (w : Word8.word) : bool =
     w = 0wx20 orelse w = 0wx09 orelse w = 0wx0D
 
-  fun bufReader (buf : Word8Vector.vector, limit : int) (pos : int) : (char * int) option =
-    if pos >= limit then NONE
-    else SOME (Byte.byteToChar (Word8Vector.sub (buf, pos)), pos + 1)
+  fun isAsciiDigit (c : char) : bool =
+    c >= #"0" andalso c <= #"9"
+
+  fun isSpecialNonFinite (s : string) : bool =
+    let val sl = String.map Char.toLower s
+    in
+      sl = "nan" orelse sl = "+nan" orelse sl = "-nan"
+      orelse sl = "inf" orelse sl = "+inf" orelse sl = "-inf"
+      orelse sl = "infinity" orelse sl = "+infinity" orelse sl = "-infinity"
+    end
+
+  fun normalizeAsciiReal (t : string) : string option =
+    let
+      val n = String.size t
+      fun scanDigits i =
+        if i < n andalso isAsciiDigit (String.sub (t, i)) then scanDigits (i + 1)
+        else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val i0 =
+            let val c = String.sub (t, 0)
+            in if c = #"+" orelse c = #"-" then 1 else 0 end
+          val i1 = scanDigits i0
+          val nInt = i1 - i0
+          val (dotPos, i2, nFrac) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigits (i1 + 1)
+              in (i1, j, j - (i1 + 1)) end
+            else (~1, i1, 0)
+        in
+          if nInt + nFrac = 0 then NONE
+          else
+            let
+              val okExp =
+                if i2 = n then true
+                else
+                  let val c = String.sub (t, i2)
+                  in
+                    if c = #"e" orelse c = #"E" then
+                      let
+                        val e0 =
+                          if i2 + 1 < n andalso (String.sub (t, i2 + 1) = #"+" orelse String.sub (t, i2 + 1) = #"-")
+                          then i2 + 2
+                          else i2 + 1
+                        val e1 = scanDigits e0
+                      in
+                        e1 > e0 andalso e1 = n
+                      end
+                    else false
+                  end
+            in
+              if not okExp then NONE
+              else if dotPos >= 0 andalso nFrac = 0 then
+                SOME (String.substring (t, 0, dotPos + 1) ^ "0" ^ String.extract (t, dotPos + 1, NONE))
+              else SOME t
+            end
+        end
+    end
 
   (* Zero-allocation fast decimal parser for simple finite floats with <= 15
-     mantissa digits; falls back to `Real.scan` for exponents, long literals,
-     or non-finite tokens (`nan`/`inf`). *)
+     mantissa digits; falls back to strict ASCII + `Real.scan` for exponents,
+     long literals, or non-finite tokens (`nan`/`inf`). *)
   fun parseRealBytes (buf : Word8Vector.vector, s : int, e : int) : real =
     if s >= e then
       StatsError.fail (StatsError.InvalidFormat, "empty numeric field in CmdStan CSV")
@@ -72,27 +129,30 @@ struct
         case scanFast (startPos, Int64.fromInt 0, 0, 0, false) of
           SOME v => v
         | NONE =>
-            (case Real.scan (bufReader (buf, e)) s of
-               SOME (v, nextPos) =>
-                 if nextPos <> e then
-                   let
-                     val tok = Byte.bytesToString (Word8VectorSlice.vector
-                       (Word8VectorSlice.slice (buf, s, SOME (e - s))))
-                   in
-                     StatsError.fail (StatsError.InvalidFormat,
-                       "malformed numeric token '" ^ tok ^ "' in CmdStan CSV")
-                   end
-                 else if not (Real.isFinite v) then
-                   StatsError.fail (StatsError.NonFiniteInput, "non-finite draw value in CmdStan CSV")
-                 else v
-             | NONE =>
-                 let
-                   val tok = Byte.bytesToString (Word8VectorSlice.vector
-                     (Word8VectorSlice.slice (buf, s, SOME (e - s))))
-                 in
-                   StatsError.fail (StatsError.InvalidFormat,
-                     "invalid numeric token '" ^ tok ^ "' in CmdStan CSV")
-                 end)
+            let
+              val tok = Byte.bytesToString (Word8VectorSlice.vector
+                (Word8VectorSlice.slice (buf, s, SOME (e - s))))
+            in
+              if isSpecialNonFinite tok then
+                StatsError.fail (StatsError.NonFiniteInput, "non-finite draw value in CmdStan CSV")
+              else
+                case normalizeAsciiReal tok of
+                  NONE =>
+                    StatsError.fail (StatsError.InvalidFormat,
+                      "invalid numeric token '" ^ tok ^ "' in CmdStan CSV")
+                | SOME norm =>
+                    (case Real.scan Substring.getc (Substring.full norm) of
+                       SOME (v, rem) =>
+                         if not (Substring.isEmpty rem) then
+                           StatsError.fail (StatsError.InvalidFormat,
+                             "malformed numeric token '" ^ tok ^ "' in CmdStan CSV")
+                         else if not (Real.isFinite v) then
+                           StatsError.fail (StatsError.NonFiniteInput, "non-finite draw value in CmdStan CSV")
+                         else v
+                     | NONE =>
+                         StatsError.fail (StatsError.InvalidFormat,
+                           "invalid numeric token '" ^ tok ^ "' in CmdStan CSV"))
+            end
       end
 
   fun growRealArray (arr : RealArray.array, curLen : int, minCap : int, maxDraws : int, nCols : int) : RealArray.array =
@@ -149,6 +209,7 @@ struct
       val colBufsRef = ref (NONE : RealArray.array array option)
       val nColsRef = ref 0
       val capRef = ref 0
+      val maxDrawsEffRef = ref maxDraws
       val nDrawsRef = ref 0
 
       fun parseHeaderLine (buf : Word8Vector.vector, s : int, e : int) : unit =
@@ -240,16 +301,18 @@ struct
           headersRef := SOME hdrVec;
           colBufsRef := SOME bufs;
           nColsRef := nCols;
-          capRef := initCap
+          capRef := initCap;
+          maxDrawsEffRef := Int.min (maxDraws, Int.min (RealArray.maxLen, maxCapByBytes))
         end
 
       fun parseDataLine (buf : Word8Vector.vector, s : int, e : int) : unit =
         let
           val row = !nDrawsRef
+          val effMaxDraws = !maxDrawsEffRef
           val () =
-            if row + 1 > maxDraws then
+            if row + 1 > effMaxDraws then
               StatsError.fail (StatsError.LimitExceeded,
-                "CmdStan CSV draw count exceeds maxDraws " ^ Int.toString maxDraws)
+                "CmdStan CSV draw count exceeds maxDraws or maxBytes limit")
             else ()
           val nCols = !nColsRef
           val bufs = Option.valOf (!colBufsRef)
@@ -258,13 +321,13 @@ struct
               let
                 val minGrow = Int.max (2, Int.min (64, 131072 div Int.max (1, nCols)))
                 val doubled =
-                  if !capRef > maxDraws div 2 then maxDraws
+                  if !capRef > effMaxDraws div 2 then effMaxDraws
                   else !capRef * 2
-                val nextCap = Int.min (maxDraws, Int.max (row + 1, Int.max (minGrow, doubled)))
+                val nextCap = Int.min (effMaxDraws, Int.max (row + 1, Int.max (minGrow, doubled)))
                 fun growAll i =
                   if i >= nCols then ()
                   else
-                    (Array.update (bufs, i, growRealArray (Array.sub (bufs, i), row, row + 1, maxDraws, nCols));
+                    (Array.update (bufs, i, growRealArray (Array.sub (bufs, i), row, row + 1, effMaxDraws, nCols));
                      growAll (i + 1))
               in
                 growAll 0;
@@ -339,8 +402,19 @@ struct
         end
 
       val chunkSize = 32768
-      val carry = ref (Word8Vector.fromList [])
+      val carryRev = ref ([] : Word8Vector.vector list)
+      val carryLen = ref 0
       val offset = ref (IntInf.fromInt 0)
+
+      fun findNewline (v : Word8Vector.vector, start : int, len : int) : int =
+        let
+          fun lp i =
+            if i >= len then ~1
+            else if Word8Vector.sub (v, i) = 0wx0A then i
+            else lp (i + 1)
+        in
+          lp start
+        end
 
       fun readLoop () : unit =
         if IntInf.>= (!offset, totalSize) then ()
@@ -355,33 +429,67 @@ struct
             else
               let
                 val () = offset := IntInf.+ (!offset, IntInf.fromInt clen)
-                val buf =
-                  if Word8Vector.length (!carry) = 0 then chunk
-                  else Word8Vector.concat [!carry, chunk]
-                val blen = Word8Vector.length buf
-                fun scanLines (lineStart : int, pos : int) : int =
-                  if pos >= blen then lineStart
-                  else if Word8Vector.sub (buf, pos) = 0wx0A then
-                    (handleLineSlice (buf, lineStart, pos);
-                     scanLines (pos + 1, pos + 1))
-                  else scanLines (lineStart, pos + 1)
-                val remStart = scanLines (0, 0)
-                val remLen = blen - remStart
+                val firstNl = findNewline (chunk, 0, clen)
               in
-                if remLen > 0 andalso IntInf.> (IntInf.fromInt remLen, maxLineBytes) then
-                  StatsError.fail (StatsError.LimitExceeded, "CmdStan CSV line exceeds maxBytes")
-                else ();
-                carry :=
-                  (if remLen = 0 then Word8Vector.fromList []
-                   else Word8VectorSlice.vector (Word8VectorSlice.slice (buf, remStart, SOME remLen)));
-                readLoop ()
+                if firstNl < 0 then
+                  let
+                    val nextCarryLen = IntInf.+ (IntInf.fromInt (!carryLen), IntInf.fromInt clen)
+                  in
+                    if IntInf.> (nextCarryLen, maxLineBytes)
+                       orelse IntInf.> (nextCarryLen, IntInf.fromInt Word8Vector.maxLen) then
+                      StatsError.fail (StatsError.LimitExceeded, "CmdStan CSV line exceeds maxBytes")
+                    else
+                      (carryRev := chunk :: !carryRev;
+                       carryLen := IntInf.toInt nextCarryLen;
+                       readLoop ())
+                  end
+                else
+                  let
+                    val () =
+                      if !carryLen = 0 then
+                        handleLineSlice (chunk, 0, firstNl)
+                      else
+                        let
+                          val totalLineLen = IntInf.+ (IntInf.fromInt (!carryLen), IntInf.fromInt firstNl)
+                          val () =
+                            if IntInf.> (totalLineLen, maxLineBytes)
+                               orelse IntInf.> (totalLineLen, IntInf.fromInt Word8Vector.maxLen) then
+                              StatsError.fail (StatsError.LimitExceeded, "CmdStan CSV line exceeds maxBytes")
+                            else ()
+                          val prefix = Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, 0, SOME firstNl))
+                          val fullLine = Word8Vector.concat (List.rev (prefix :: !carryRev))
+                        in
+                          carryRev := [];
+                          carryLen := 0;
+                          handleLineSlice (fullLine, 0, Word8Vector.length fullLine)
+                        end
+                    fun scanRest (lineStart : int) : int =
+                      if lineStart >= clen then clen
+                      else
+                        let val nl = findNewline (chunk, lineStart, clen)
+                        in
+                          if nl < 0 then lineStart
+                          else (handleLineSlice (chunk, lineStart, nl); scanRest (nl + 1))
+                        end
+                    val remStart = scanRest (firstNl + 1)
+                    val remLen = clen - remStart
+                  in
+                    if remLen > 0 then
+                      (carryRev := [Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, remStart, SOME remLen))];
+                       carryLen := remLen)
+                    else
+                      (carryRev := [];
+                       carryLen := 0);
+                    readLoop ()
+                  end
               end
           end
 
       val () = readLoop ()
       val () =
-        if Word8Vector.length (!carry) > 0 then
-          handleLineSlice (!carry, 0, Word8Vector.length (!carry))
+        if !carryLen > 0 then
+          let val tailLine = Word8Vector.concat (List.rev (!carryRev))
+          in handleLineSlice (tailLine, 0, Word8Vector.length tailLine) end
         else ()
 
       val headers =
@@ -470,7 +578,11 @@ struct
         in
           case parseSegs (d0 + 1, []) of
             SOME idxs =>
-              (List.app (fn ix =>
+              (if List.length idxs > 6 then
+                 StatsError.fail (StatsError.LimitExceeded,
+                   "CmdStan array rank exceeds max rank in '" ^ colName ^ "'")
+               else ();
+               List.app (fn ix =>
                  if ix < 1 then
                    StatsError.fail (StatsError.InvalidFormat,
                      "CmdStan array index must be >= 1 in '" ^ colName ^ "'")
@@ -498,10 +610,25 @@ struct
 
   val emptyRealVec : RealVector.vector = RealVector.fromList []
 
-  fun extractChainDraws (chainCols : RealVector.vector array array, colIdx : int,
+  fun checkRealAlloc (lim : StatsLimits.t, label : string, nElemsInf : IntInf.int) : int =
+    let
+      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
+      val bytesInf = IntInf.* (nElemsInf, IntInf.fromInt 8)
+    in
+      if IntInf.> (nElemsInf, maxIntInf)
+         orelse IntInf.> (nElemsInf, IntInf.fromInt RealArray.maxLen)
+         orelse IntInf.> (bytesInf, #maxBytes lim) then
+        StatsError.fail (StatsError.LimitExceeded,
+          label ^ " allocation exceeds maxBytes or array bounds")
+      else IntInf.toInt nElemsInf
+    end
+
+  fun extractChainDraws (lim : StatsLimits.t, chainCols : RealVector.vector array array, colIdx : int,
                          nChains : int, nDraws : int) : Tensor.f64 =
     let
-      val arr = RealArray.array (nChains * nDraws, 0.0)
+      val total = checkRealAlloc (lim, "CmdStan chain draws",
+                    IntInf.* (IntInf.fromInt nChains, IntInf.fromInt nDraws))
+      val arr = RealArray.array (total, 0.0)
       fun fillChain c =
         if c >= nChains then ()
         else
@@ -521,7 +648,7 @@ struct
       Tensor.fromRealVector ([nChains, nDraws], RealArray.vector arr)
     end
 
-  fun groupAndBuild (headers : string vector, chainCols : RealVector.vector array array,
+  fun groupAndBuild (lim : StatsLimits.t, headers : string vector, chainCols : RealVector.vector array array,
                      nChains : int, nDraws : int, comments : string list list) : stan_csv =
     let
       val nCols = Vector.length headers
@@ -539,13 +666,13 @@ struct
 
       fun takeStatOrZero (idxOpt : int option) : Tensor.f64 =
         case idxOpt of
-          SOME idx => extractChainDraws (chainCols, idx, nChains, nDraws)
+          SOME idx => extractChainDraws (lim, chainCols, idx, nChains, nDraws)
         | NONE => Tensor.zeros TensorDtype.f64 [nChains, nDraws]
 
       val stepSizesOpt =
         case stepIdx of
           NONE => NONE
-        | SOME idx => SOME (extractChainDraws (chainCols, idx, nChains, nDraws))
+        | SOME idx => SOME (extractChainDraws (lim, chainCols, idx, nChains, nDraws))
 
       fun realToNonNegInt64 (colName : string, v : real) : Int64.int =
         if not (Real.isFinite v) then
@@ -583,7 +710,7 @@ struct
           NONE => NONE
         | SOME idx =>
             let
-              val t = extractChainDraws (chainCols, idx, nChains, nDraws)
+              val t = extractChainDraws (lim, chainCols, idx, nChains, nDraws)
               val rv = Tensor.toRealVector t
               val iv = Vector.tabulate (RealVector.length rv, fn i => realToNonNegInt64 ("n_leapfrog__", RealVector.sub (rv, i)))
             in
@@ -602,7 +729,7 @@ struct
                 NONE => Tensor.zeros TensorDtype.i64 [nChains, nDraws]
               | SOME idx =>
                   let
-                    val t = extractChainDraws (chainCols, idx, nChains, nDraws)
+                    val t = extractChainDraws (lim, chainCols, idx, nChains, nDraws)
                     val rv = Tensor.toRealVector t
                     val iv = Vector.tabulate (RealVector.length rv, fn i => realToNonNegInt64 ("treedepth__", RealVector.sub (rv, i)))
                   in
@@ -613,7 +740,7 @@ struct
                 NONE => Tensor.full TensorDtype.bool ([nChains, nDraws], false)
               | SOME idx =>
                   let
-                    val t = extractChainDraws (chainCols, idx, nChains, nDraws)
+                    val t = extractChainDraws (lim, chainCols, idx, nChains, nDraws)
                     val rv = Tensor.toRealVector t
                     val bv = Vector.tabulate (RealVector.length rv, fn i =>
                       let val v = RealVector.sub (rv, i)
@@ -713,7 +840,7 @@ struct
                           v
                         end
                       else
-                        Tensor.toRealVector (extractChainDraws (chainCols, colIdx0, nChains, nDraws))
+                        Tensor.toRealVector (extractChainDraws (lim, chainCols, colIdx0, nChains, nDraws))
                   in
                     (base, Tensor.fromRealVector (scalarShape, rv))
                   end
@@ -749,12 +876,22 @@ struct
                         end
                     val () = scanDims startIdx
                     val dims = Array.foldr (op ::) [] dimsArr
-                    val elemCount = List.foldl (op *) 1 dims
+                    val countInf = IntInf.fromInt count
+                    val elemCountInf =
+                      List.foldl (fn (d, acc) =>
+                        let val prod = IntInf.* (acc, IntInf.fromInt d)
+                        in
+                          if IntInf.> (prod, countInf) then
+                            StatsError.fail (StatsError.InvalidFormat,
+                              "incomplete index grid for CmdStan parameter '" ^ base ^ "'")
+                          else prod
+                        end) (IntInf.fromInt 1) dims
                     val () =
-                      if count <> elemCount then
+                      if elemCountInf <> countInf then
                         StatsError.fail (StatsError.InvalidFormat,
                           "incomplete index grid for CmdStan parameter '" ^ base ^ "'")
                       else ()
+                    val elemCount = count
                     val strides =
                       let
                         fun go [] = ([], 1)
@@ -790,7 +927,9 @@ struct
                             StatsError.fail (StatsError.InvalidFormat, "missing element in CmdStan parameter '" ^ base ^ "'")
                           else chk (f + 1)
                       in chk 0 end
-                    val totalElems = nChains * nDraws * elemCount
+                    val totalElems =
+                      checkRealAlloc (lim, "CmdStan parameter '" ^ base ^ "'",
+                        IntInf.* (IntInf.* (IntInf.fromInt nChains, IntInf.fromInt nDraws), countInf))
                     val outArr = RealArray.array (totalElems, 0.0)
                     fun copySub f =
                       if f >= elemCount then ()
@@ -845,6 +984,7 @@ struct
 
   fun readSources (lim : StatsLimits.t) (srcs : ByteSource.source list) : stan_csv =
     let
+      val () = StatsLimits.validate lim
       val nChains = List.length srcs
       val () =
         if nChains = 0 then
@@ -866,7 +1006,7 @@ struct
       val firstRes = #1 (List.hd chainResults)
       val chainCols = Array.fromList (List.map #2 chainResults)
     in
-      groupAndBuild (#headers firstRes, chainCols, nChains, #nDraws firstRes, commentsList)
+      groupAndBuild (lim, #headers firstRes, chainCols, nChains, #nDraws firstRes, commentsList)
     end
 
   fun readSource (lim : StatsLimits.t) (src : ByteSource.source) : stan_csv =
@@ -874,7 +1014,16 @@ struct
 
   fun readFiles (lim : StatsLimits.t) (paths : string list) : stan_csv =
     let
-      val srcs = List.map ByteSource.fromFile paths
+      fun openAll ([], openedRev) = List.rev openedRev
+        | openAll (p :: ps, openedRev) =
+            let
+              val s =
+                ByteSource.fromFile p
+                handle ex => (List.app ByteSource.close openedRev; raise ex)
+            in
+              openAll (ps, s :: openedRev)
+            end
+      val srcs = openAll (paths, [])
       val res =
         readSources lim srcs
         handle ex => (List.app ByteSource.close srcs; raise ex)
@@ -915,6 +1064,31 @@ struct
           List.map (fn idxs => name ^ "." ^ String.concatWith "." idxs) (gen dims)
         end
 
+  fun validateParamName (nm : string, hasStats : bool) : unit =
+    let
+      val badChar =
+        CharVector.exists (fn c =>
+          c = #"," orelse c = #"\n" orelse c = #"\r" orelse c = #"#" orelse Char.isSpace c) nm
+    in
+      if nm = "" orelse badChar then
+        StatsError.fail (StatsError.InvalidInput,
+          "invalid CmdStan parameter name '" ^ nm ^ "'")
+      else if hasStats andalso isStanStatCol nm then
+        StatsError.fail (StatsError.InvalidInput,
+          "posterior parameter name '" ^ nm ^ "' collides with Stan diagnostic column")
+      else ()
+    end
+
+  fun writeCommentLine (sink : ByteSink.sink, comment : string) : unit =
+    let
+      val lines = String.fields (fn c => c = #"\n") comment
+      fun stripCr s =
+        let val n = String.size s
+        in if n > 0 andalso String.sub (s, n - 1) = #"\r" then String.substring (s, 0, n - 1) else s end
+    in
+      List.app (fn ln => ByteSink.writeString (sink, "# " ^ stripCr ln ^ "\n")) lines
+    end
+
   fun writeChainInternal (comments : string list, chain : int, nLeapOpt : Tensor.i64 option,
                           stepSizesOpt : Tensor.f64 option, sink : ByteSink.sink,
                           idata : Mcmc.inference_data) : unit =
@@ -928,9 +1102,16 @@ struct
           StatsError.fail (StatsError.InvalidInput, "chain index out of range")
         else ()
 
+      val hasStats = Option.isSome (#sampleStats idata)
+      val seenParams = ref StringSet.empty
       val postCols =
         List.map (fn (nm, t) =>
           let
+            val () = validateParamName (nm, hasStats)
+            val () =
+              if StringSet.member (!seenParams, nm) then
+                StatsError.fail (StatsError.InvalidInput, "duplicate posterior parameter '" ^ nm ^ "'")
+              else seenParams := StringSet.add (!seenParams, nm)
             val ct = Tensor.contiguous t
           in
             case Tensor.shape ct of
@@ -977,7 +1158,7 @@ struct
                     td = td, nl = nlOpt, divg = divg, en = en}
             end
 
-      val () = List.app (fn c => ByteSink.writeString (sink, "# " ^ c ^ "\n")) comments
+      val () = List.app (fn c => writeCommentLine (sink, c)) comments
 
       val statHeaders =
         case ssPrepared of
@@ -989,7 +1170,15 @@ struct
       val () =
         if List.null allHeaders then
           StatsError.fail (StatsError.EmptyData, "InferenceData contains no columns to write")
-        else ()
+        else
+          let
+            val _ = List.foldl (fn (h, seen) =>
+              if StringSet.member (seen, h) then
+                StatsError.fail (StatsError.InvalidInput, "duplicate expanded CmdStan CSV column '" ^ h ^ "'")
+              else StringSet.add (seen, h)) StringSet.empty allHeaders
+          in
+            ()
+          end
       val () = ByteSink.writeString (sink, String.concatWith "," allHeaders ^ "\n")
 
       fun writeRow d =
@@ -1099,15 +1288,16 @@ struct
           StatsError.fail (StatsError.ShapeMismatch,
             "StatsStanCsv.writeStanCsvFiles: path count mismatches nChains")
         else ()
-      val cmtsList = #comments csv
-      fun commentsFor c =
-        if c < List.length cmtsList then List.nth (cmtsList, c) else []
-      fun go ([], _) = ()
-        | go (p :: ps, c) =
-            (FileIo.withAtomicFile p (fn sink =>
-               writeChainInternal (commentsFor c, c, #nLeapfrog csv, #stepSizes csv, sink, idata));
-             go (ps, c + 1))
+      fun go ([], _, _) = ()
+        | go (p :: ps, cs, c) =
+            let
+              val (cmts, nextCs) = case cs of x :: xs => (x, xs) | [] => ([], [])
+            in
+              FileIo.withAtomicFile p (fn sink =>
+                writeChainInternal (cmts, c, #nLeapfrog csv, #stepSizes csv, sink, idata));
+              go (ps, nextCs, c + 1)
+            end
     in
-      go (paths, 0)
+      go (paths, #comments csv, 0)
     end
 end

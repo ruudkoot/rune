@@ -50,15 +50,18 @@ struct
     in tls13ExpandLabel {hash = h, secret = secret, label = lbl, context = emptyBytes, length = hLen} end
 
   fun retryIntegrityTag {version, origDcid, retryPacketWithoutTag} =
-    let
-      val pseudo = Word8Vector.concat [
-        Word8Vector.fromList [Word8.fromInt (Word8Vector.length origDcid)],
-        origDcid,
-        retryPacketWithoutTag
-      ]
-      val (k, n) = if version = quicVersion2 then (retryV2Key, retryV2Nonce) else (retryV1Key, retryV1Nonce)
-      val {tag, ...} = CryptoAead.seal {alg = CryptoAead.Aes128Gcm, key = k, nonce = n, aad = pseudo, plaintext = emptyBytes}
-    in tag end
+    if Word8Vector.length origDcid > QuicTypes.maxCidLen then
+      raise QuicTypes.QuicError {code = QuicTypes.internalError, frameType = NONE, message = "Retry origDcid exceeds maxCidLen"}
+    else
+      let
+        val pseudo = Word8Vector.concat [
+          Word8Vector.fromList [Word8.fromInt (Word8Vector.length origDcid)],
+          origDcid,
+          retryPacketWithoutTag
+        ]
+        val (k, n) = if version = quicVersion2 then (retryV2Key, retryV2Nonce) else (retryV1Key, retryV1Nonce)
+        val {tag, ...} = CryptoAead.seal {alg = CryptoAead.Aes128Gcm, key = k, nonce = n, aad = pseudo, plaintext = emptyBytes}
+      in tag end
 
   fun headerProtectMask {suite, hpKey, sample16} =
     if Word8Vector.length sample16 <> 16 then

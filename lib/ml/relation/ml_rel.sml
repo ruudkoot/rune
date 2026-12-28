@@ -82,9 +82,13 @@ struct
 
   fun checkMatrixBytes (nr : int, p : int) : unit =
     let
-      val bytesInf = IntInf.* (IntInf.* (IntInf.fromInt nr, IntInf.fromInt p), IntInf.fromInt 8)
+      val elemsInf = IntInf.* (IntInf.fromInt nr, IntInf.fromInt p)
+      val bytesInf = IntInf.* (elemsInf, IntInf.fromInt 8)
+      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
     in
-      if bytesInf > #maxBytes MlError.defaultLimits then
+      if IntInf.> (elemsInf, maxIntInf)
+         orelse IntInf.> (elemsInf, IntInf.fromInt RealArray.maxLen)
+         orelse IntInf.> (bytesInf, #maxBytes MlError.defaultLimits) then
         MlError.fail (MlError.LimitExceeded, "materialized matrix exceeds maxBytes")
       else ()
     end
@@ -110,7 +114,7 @@ struct
     in
       if Real.isNan nx then "NaN"
       else if not (Real.isFinite nx) then (if nx > 0.0 then "Inf" else "-Inf")
-      else Real.fmt (StringCvt.GEN (SOME 12)) nx
+      else Real.fmt (StringCvt.GEN (SOME 17)) nx
     end
 
   fun checkNoInfInRealVec (colName : string, rv : RealVector.vector) : unit =
@@ -215,21 +219,21 @@ struct
           let
             val colVecs = Vector.fromList (List.map (fn nm => extractNumericColRealVec (mRel, nm, nr)) cols)
             val out = RealArray.array (nr * p, 0.0)
-            fun fillCol j =
-              if j >= p then ()
+            fun fillRow r =
+              if r >= nr then ()
               else
                 let
-                  val rv = Vector.sub (colVecs, j)
-                  fun fillRow r =
-                    if r >= nr then ()
+                  val base = r * p
+                  fun fillCol j =
+                    if j >= p then ()
                     else
-                      (RealArray.update (out, r * p + j, RealVector.sub (rv, r));
-                       fillRow (r + 1))
+                      (RealArray.update (out, base + j, RealVector.sub (Vector.sub (colVecs, j), r));
+                       fillCol (j + 1))
                 in
-                  fillRow 0;
-                  fillCol (j + 1)
+                  fillCol 0;
+                  fillRow (r + 1)
                 end
-            val () = fillCol 0
+            val () = fillRow 0
           in
             Tensor.fromRealVector ([nr, p], RealArray.vector out)
           end
@@ -349,8 +353,12 @@ struct
   fun formatNumericCatName (kind : RelCol.col_kind, v : real) : string =
     case kind of
       RelCol.KBool => if v > 0.5 then "true" else "false"
-    | RelCol.KInt => Int.toString (Real.round v)
-    | RelCol.KInt64 => Int64.toString (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST v))
+    | RelCol.KInt =>
+        (Int.toString (Real.round v)
+         handle Overflow => fmtRealCat v | Domain => fmtRealCat v)
+    | RelCol.KInt64 =>
+        (Int64.toString (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST v))
+         handle Overflow => fmtRealCat v | Domain => fmtRealCat v)
     | _ => fmtRealCat v
 
   datatype target_kind =
@@ -613,13 +621,22 @@ struct
              StringMap.insert (mp, nm, ())))
           StringMap.empty columns
 
+      val activeExplicit =
+        List.filter (fn (_, t) => case t of Drop => false | _ => true) columns
+
+      val needsTarget =
+        List.exists (fn (_, t) => case t of TargetEncode _ => true | _ => false) activeExplicit
+
       val tgtPrepared =
         case target of
           NONE => NONE
-        | SOME tgtName => SOME (tgtName, prepareTarget (mRel, tgtName, nr))
-
-      val activeExplicit =
-        List.filter (fn (_, t) => case t of Drop => false | _ => true) columns
+        | SOME tgtName =>
+            let
+              val _ = requireColData (mRel, tgtName)
+            in
+              if needsTarget then SOME (tgtName, prepareTarget (mRel, tgtName, nr))
+              else NONE
+            end
 
       val remainderCols =
         if remainder = "drop" then []

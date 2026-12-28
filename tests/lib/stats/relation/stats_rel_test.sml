@@ -510,12 +510,110 @@ struct
         fn () => StatsRel.augmentOls olsFit (Rel.limit 2 relReg))
     end
 
+  fun testFormulaAndHardeningRegressions () =
+    let
+      val relCat = Rel.fromColumns [
+        RelCol.fromList (RelCol.real "y") [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        RelCol.fromList (RelCol.real "x") [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        RelCol.fromList (RelCol.string "a") ["A1", "A1", "A1", "A2", "A2", "A2"],
+        RelCol.fromList (RelCol.string "b") ["B1", "B2", "B3", "B1", "B2", "B3"],
+        RelCol.fromList (RelCol.real "r") [10.0, 2.0, 0.0, ~0.0, 2.0, 10.0],
+        RelCol.fromList (RelCol.real "off") [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+      ]
+
+      val mmNest = StatsRel.modelMatrix {
+        formula = StatsFormula.parse "y ~ a / b",
+        contrasts = [], naAction = StatsRel.FailNa
+      } relCat
+      val mmCellNoIc = StatsRel.modelMatrix {
+        formula = StatsFormula.parse "y ~ a : b - 1",
+        contrasts = [], naAction = StatsRel.FailNa
+      } relCat
+      val mmSlopeByGrp = StatsRel.modelMatrix {
+        formula = StatsFormula.parse "y ~ x : b",
+        contrasts = [], naAction = StatsRel.FailNa
+      } relCat
+      val mmMainAndSlope = StatsRel.modelMatrix {
+        formula = StatsFormula.parse "y ~ x + x : b",
+        contrasts = [], naAction = StatsRel.FailNa
+      } relCat
+      val mmCrossNoIc = StatsRel.modelMatrix {
+        formula = StatsFormula.parse "y ~ a * b - 1",
+        contrasts = [], naAction = StatsRel.FailNa
+      } relCat
+      val mmRealFac = StatsRel.modelMatrix {
+        formula = StatsFormula.parse "y ~ factor(r) - 1",
+        contrasts = [], naAction = StatsRel.FailNa
+      } relCat
+
+      (* kmRel colliding string values in multi-column strata *)
+      val relKmCollide = Rel.fromColumns [
+        RelCol.fromList (RelCol.real "time") [1.0, 2.0, 3.0, 4.0],
+        RelCol.fromList (RelCol.int "event") [1, 1, 1, 1],
+        RelCol.fromList (RelCol.string "a") ["x, b=y", "x, b=y", "x", "x"],
+        RelCol.fromList (RelCol.string "b") ["z", "z", "y, b=z", "y, b=z"]
+      ]
+      val kmColl = StatsRel.kmRel {
+        formula = StatsFormula.parse "Surv(time, event) ~ a + b",
+        naAction = StatsRel.FailNa,
+        weights = NONE,
+        confLevel = 0.95
+      } relKmCollide
+
+      val d0 = CivilDate.fromYmd {year = 2025, month = 1, day = 1}
+    in
+      check ("Chambers-Hastie nested a / b produces 6 full-rank columns",
+        Tensor.shape (#x mmNest) = [6, 6]);
+      check ("Chambers-Hastie a : b - 1 produces all 6 cell indicators",
+        Tensor.shape (#x mmCellNoIc) = [6, 6]);
+      check ("Chambers-Hastie x : b (without main x) gives slope for every level of b",
+        Tensor.shape (#x mmSlopeByGrp) = [6, 4]
+        andalso approx (1.0e~12, Tensor.get (#x mmSlopeByGrp, [0, 1]), 1.0)
+        andalso approx (1.0e~12, Tensor.get (#x mmSlopeByGrp, [1, 2]), 2.0)
+        andalso approx (1.0e~12, Tensor.get (#x mmSlopeByGrp, [2, 3]), 3.0));
+      check ("Chambers-Hastie x + x : b gives 4 columns (1 + x + 2 contrasts)",
+        Tensor.shape (#x mmMainAndSlope) = [6, 4]);
+      check ("Chambers-Hastie a * b - 1 gives 6 columns",
+        Tensor.shape (#x mmCrossNoIc) = [6, 6]);
+      check ("factor(KReal) sorts numerically (0 < 2 < 10) and collapses -0.0 with 0.0",
+        Tensor.shape (#x mmRealFac) = [6, 3]
+        andalso #featureNames mmRealFac = Vector.fromList ["r_0", "r_2", "r_10"]);
+      check ("kmRel distinguishes colliding multi-column string strata",
+        Vector.length kmColl = 2);
+      Expect.raises ("ContrastTreatment rejects non-level '0abc' instead of parsing prefix 0",
+        isStatsErr StatsError.InvalidInput,
+        fn () => StatsRel.modelMatrix {
+          formula = StatsFormula.parse "y ~ b",
+          contrasts = [("b", StatsFormula.ContrastTreatment (SOME "0abc"))],
+          naAction = StatsRel.FailNa
+        } relCat);
+      Expect.raises ("duplicate contrasts column raises InvalidConfig",
+        isStatsErr StatsError.InvalidConfig,
+        fn () => StatsRel.modelMatrix {
+          formula = StatsFormula.parse "y ~ b",
+          contrasts = [("b", StatsFormula.ContrastSum), ("b", StatsFormula.ContrastHelmert)],
+          naAction = StatsRel.FailNa
+        } relCat);
+      Expect.raises ("lmRel rejects offset(...) instead of silently dropping it",
+        isStatsErr StatsError.InvalidFormula,
+        fn () => StatsRel.lmRel {
+          formula = StatsFormula.parse "y ~ x + offset(off)",
+          contrasts = [], naAction = StatsRel.FailNa, weights = NONE,
+          covType = Regression.CovClassical, alpha = 0.05
+        } relCat);
+      Expect.raises ("fromCalendarTimed rejects empty column name",
+        isStatsErr StatsError.InvalidConfig,
+        fn () => StatsRel.fromCalendarTimed {dateCol = "", valueCol = "v"}
+                   (Vector.fromList [{date = d0, value = 1.0}]))
+    end
+
   val tests =
     Test.describe "stats/relation"
       [Test.it "model-matrix-and-contrasts" (fn () => wrapDiag testModelMatrixAndContrasts),
        Test.it "na-handling" (fn () => wrapDiag testNaHandling),
        Test.it "specialized-extractors" (fn () => wrapDiag testSpecializedExtractors),
-       Test.it "model-wrappers-and-broom" (fn () => wrapDiag testModelWrappersAndBroom)]
+       Test.it "model-wrappers-and-broom" (fn () => wrapDiag testModelWrappersAndBroom),
+       Test.it "formula-and-hardening-regressions" (fn () => wrapDiag testFormulaAndHardeningRegressions)]
 end
 
 structure StatsRelTestsMain =

@@ -183,7 +183,188 @@ struct
       check ("FITS HEALPix BINTABLE round-trip",
         #ordering mBack = Healpix.Ring andalso #nside mBack = nside
         andalso #coordsys mBack = SOME "G"
-        andalso approx (1.0e~6, Vector.sub (colBack, 0), Vector.sub (dipoleMap, 0)))
+        andalso approx (1.0e~6, Vector.sub (colBack, 0), Vector.sub (dipoleMap, 0)));
+
+      (* Audit regressions for lib/astro/healpix *)
+      let
+        (* 1. Wide inclusive queryDisc (effRad = radiusRad + maxPixRad > pi) must not cosine-wrap *)
+        val ns2 = Int64.fromInt 2
+        val farVec = AstroConst.sphericalToUnit {lon = AstroConst.deg 145.0, lat = AstroConst.deg 0.0}
+        val farRing = Healpix.vec2pix (Healpix.Ring, ns2) farVec
+        val farNest = Healpix.vec2pix (Healpix.Nested, ns2) farVec
+        val wideRing = Healpix.queryDisc (Healpix.Ring, ns2) {
+          center = AstroConst.vec3 (1.0, 0.0, 0.0),
+          radiusRad = AstroConst.degToRad * 150.0,
+          inclusive = true
+        }
+        val wideNest = Healpix.queryDisc (Healpix.Nested, ns2) {
+          center = AstroConst.vec3 (1.0, 0.0, 0.0),
+          radiusRad = AstroConst.degToRad * 150.0,
+          inclusive = true
+        }
+
+        (* 2. Extreme Nside = 2^29 near-pole precision in getInterpWeights, queryDisc, queryStrip, boundaries *)
+        val nsMax = Healpix.orderToNside 29
+        val wNearNorth = Healpix.getInterpWeights (Healpix.Ring, nsMax) {theta = 5.0e~9, phi = 0.7}
+        val wNearNorth2 = Healpix.getInterpWeights (Healpix.Ring, nsMax) {theta = 5.5e~9, phi = 0.7}
+        val wNearSouth = Healpix.getInterpWeights (Healpix.Ring, nsMax) {theta = Math.pi - 5.0e~9, phi = 1.2}
+        val sumNorth = Vector.foldl (fn ((_, w), s) => s + w) 0.0 wNearNorth
+        val sumSouth = Vector.foldl (fn ((_, w), s) => s + w) 0.0 wNearSouth
+        val allNonNegNorth = Vector.all (fn (_, w) => Real.isFinite w andalso w >= 0.0 andalso w <= 1.0) wNearNorth
+        val allNonNegSouth = Vector.all (fn (_, w) => Real.isFinite w andalso w >= 0.0 andalso w <= 1.0) wNearSouth
+        (* At theta=5e-9 and 5.5e-9 (ring 3..4 at nside=2^29), weights must NOT collapse to 0.5 or pole *)
+        val weightsVaryAtOrder29 =
+          Real.abs (#2 (Vector.sub (wNearNorth, 0)) - #2 (Vector.sub (wNearNorth2, 0))) > 1.0e~3
+        val poleDisc = Healpix.queryDisc (Healpix.Ring, nsMax) {
+          center = AstroConst.vec3 (Math.sin 5.0e~9, 0.0, Math.cos 5.0e~9),
+          radiusRad = 2.0e~9,
+          inclusive = false
+        }
+        val poleStrip = Healpix.queryStrip (Healpix.Ring, nsMax) {
+          theta1 = 0.0, theta2 = 4.0e~9, inclusive = true
+        }
+        val bndMax = Healpix.boundaries (Healpix.Nested, nsMax) {pix = 0w0, step = 1}
+
+        (* 3. Wide convex polygon with maxVertRad > pi/2 whose edge midpoint exceeds maxVertRad *)
+        val widePolyVerts = Vector.fromList [
+          AstroConst.vec3 (1.0, ~0.05, 0.1),
+          AstroConst.vec3 (1.0,  0.0,  0.1),
+          AstroConst.vec3 (1.0,  0.05, 0.1),
+          AstroConst.vec3 (~0.5, 0.866, 0.1),
+          AstroConst.vec3 (~0.5, ~0.866, 0.1)
+        ]
+        val widePolyPix = Healpix.queryPolygon (Healpix.Ring, Int64.fromInt 4) {
+          vertices = widePolyVerts,
+          inclusive = false
+        }
+        val midEdgePix = Healpix.vec2pix (Healpix.Ring, Int64.fromInt 4) (AstroConst.vec3 (~1.0, 0.0, 0.4))
+
+        (* 4. Non-convex / collinear polygons rejected cleanly *)
+        val collinearVerts = Vector.fromList [
+          AstroConst.vec3 (1.0, 0.0, 0.0),
+          AstroConst.vec3 (0.0, 1.0, 0.0),
+          AstroConst.vec3 (~0.5, 0.8660254, 0.0)
+        ]
+        val nonConvexVerts = Vector.fromList [
+          AstroConst.sphericalToUnit {lon = AstroConst.deg 0.0, lat = AstroConst.deg 0.0},
+          AstroConst.sphericalToUnit {lon = AstroConst.deg 20.0, lat = AstroConst.deg 0.0},
+          AstroConst.sphericalToUnit {lon = AstroConst.deg 10.0, lat = AstroConst.deg 5.0},
+          AstroConst.sphericalToUnit {lon = AstroConst.deg 20.0, lat = AstroConst.deg 20.0},
+          AstroConst.sphericalToUnit {lon = AstroConst.deg 0.0, lat = AstroConst.deg 20.0}
+        ]
+
+        (* 5. FITS readFitsMap with small BAD_DATA (-9999.0) in IMPLICIT and EXPLICIT (including vector cells) *)
+        val ns1 = Int64.fromInt 1
+        val vals12 = Vector.tabulate (12, fn i => if i = 3 then ~9999.0 else 2.725 + Real.fromInt i)
+        val impSp : FitsTable.column_spec = {
+          name = "TEMP", colType = FitsTable.ColFloat64, repeat = FitsTable.Fixed 1,
+          tdim = NONE, unit = NONE, tscale = NONE, tzero = NONE, tnull = NONE, tdisp = NONE, comment = NONE
+        }
+        val impTbl = FitsTable.fromColumns [{
+          spec = impSp,
+          cells = Vector.tabulate (12, fn i => FitsTable.Float64Cell (Vector.fromList [Vector.sub (vals12, i)]))
+        }]
+        val impHdr =
+          Fits.setCard (
+            Fits.setCard (
+              Fits.setCard (
+                Fits.setCard (
+                  Fits.setCard (Fits.emptyHeader, "PIXTYPE", Fits.ValString "HEALPIX", NONE),
+                  "ORDERING", Fits.ValString "RING", NONE),
+                "NSIDE", Fits.ValInt 1, NONE),
+              "INDXSCHM", Fits.ValString "IMPLICIT", NONE),
+            "BAD_DATA", Fits.ValReal ~9999.0, NONE)
+        val impMap = Healpix.readFitsMap (Fits.binTableHdu (SOME "HEALPIX", impHdr, impTbl))
+        val impVec = #2 (List.hd (#columns impMap))
+
+        (* EXPLICIT vector-cell table (repeat = 2) with small BAD_DATA *)
+        val expPixSp : FitsTable.column_spec = {
+          name = "PIXEL", colType = FitsTable.ColInt64, repeat = FitsTable.Fixed 2,
+          tdim = NONE, unit = NONE, tscale = NONE, tzero = NONE, tnull = NONE, tdisp = NONE, comment = NONE
+        }
+        val expValSp : FitsTable.column_spec = {
+          name = "SIGNAL", colType = FitsTable.ColFloat64, repeat = FitsTable.Fixed 2,
+          tdim = NONE, unit = NONE, tscale = NONE, tzero = NONE, tnull = NONE, tdisp = NONE, comment = NONE
+        }
+        val expTbl = FitsTable.fromColumns [
+          {spec = expPixSp, cells = Vector.fromList [FitsTable.Int64Cell (Vector.fromList [Int64.fromInt 1, Int64.fromInt 5])]},
+          {spec = expValSp, cells = Vector.fromList [FitsTable.Float64Cell (Vector.fromList [4.5, ~9999.0])]}
+        ]
+        val expHdr =
+          Fits.setCard (
+            Fits.setCard (
+              Fits.setCard (
+                Fits.setCard (
+                  Fits.setCard (Fits.emptyHeader, "PIXTYPE", Fits.ValString "HEALPIX", NONE),
+                  "ORDERING", Fits.ValString "NESTED", NONE),
+                "NSIDE", Fits.ValInt 1, NONE),
+              "INDXSCHM", Fits.ValString "EXPLICIT", NONE),
+            "BAD_DATA", Fits.ValReal ~9999.0, NONE)
+        val expMap = Healpix.readFitsMap (Fits.binTableHdu (SOME "HEALPIX", expHdr, expTbl))
+        val expVec = #2 (List.hd (#columns expMap))
+
+        (* Crafted OOM-bomb EXPLICIT HDU with NSIDE = 16384 and 0 rows *)
+        val oomHdr =
+          Fits.setCard (
+            Fits.setCard (
+              Fits.setCard (
+                Fits.setCard (Fits.emptyHeader, "PIXTYPE", Fits.ValString "HEALPIX", NONE),
+                "ORDERING", Fits.ValString "RING", NONE),
+              "NSIDE", Fits.ValInt 16384, NONE),
+            "INDXSCHM", Fits.ValString "EXPLICIT", NONE)
+        val oomTbl = FitsTable.empty [expPixSp, expValSp]
+        val oomHdu = Fits.binTableHdu (SOME "HEALPIX", oomHdr, oomTbl)
+      in
+        check ("wide queryDisc (effRad > pi) covers far hemisphere in Ring and Nested",
+          Vector.exists (fn p => p = farRing) wideRing
+          andalso Vector.exists (fn p => p = farNest) wideNest
+          andalso Vector.length wideRing >= 44
+          andalso Vector.length wideRing = Vector.length wideNest);
+        check ("order 29 polar precision in getInterpWeights, queryDisc, queryStrip, boundaries",
+          approx (1.0e~12, sumNorth, 1.0)
+          andalso approx (1.0e~12, sumSouth, 1.0)
+          andalso allNonNegNorth andalso allNonNegSouth
+          andalso weightsVaryAtOrder29
+          andalso Vector.length poleDisc > 0
+          andalso Vector.length poleStrip >= 12
+          andalso Vector.length bndMax = 4
+          andalso Vector.all (fn v => Real.isFinite (#x v) andalso Real.isFinite (#y v) andalso Real.isFinite (#z v)) bndMax);
+        check ("wide convex queryPolygon (boundRad > pi/2) includes far edge midpoint",
+          Vector.exists (fn p => p = midEdgePix) widePolyPix);
+        check ("readFitsMap preserves valid pixels when BAD_DATA is small (-9999.0) in IMPLICIT and vector EXPLICIT",
+          approx (1.0e~9, Vector.sub (impVec, 0), 2.725)
+          andalso approx (1.0e~9, Vector.sub (impVec, 11), 13.725)
+          andalso Real.== (Vector.sub (impVec, 3), Healpix.unseen)
+          andalso approx (1.0e~9, Vector.sub (expVec, 1), 4.5)
+          andalso Real.== (Vector.sub (expVec, 5), Healpix.unseen)
+          andalso Real.== (Vector.sub (expVec, 0), Healpix.unseen));
+        Expect.raises ("queryPolygon rejects collinear vertices",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => Healpix.queryPolygon (Healpix.Ring, Int64.fromInt 4) {vertices = collinearVerts, inclusive = false});
+        Expect.raises ("queryPolygon rejects non-convex vertices",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => Healpix.queryPolygon (Healpix.Ring, Int64.fromInt 4) {vertices = nonConvexVerts, inclusive = false});
+        Expect.raises ("readFitsMap rejects huge NSIDE EXPLICIT OOM bomb",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => Healpix.readFitsMap oomHdu);
+        Expect.raises ("queryDisc rejects huge-area order-29 disc in O(1)",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => Healpix.queryDisc (Healpix.Ring, nsMax) {
+            center = AstroConst.vec3 (1.0, 0.0, 0.0), radiusRad = 0.5, inclusive = false
+          });
+        Expect.raises ("queryStrip rejects full-sky order-29 strip in O(1)",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => Healpix.queryStrip (Healpix.Ring, nsMax) {theta1 = 0.0, theta2 = Math.pi, inclusive = false});
+        Expect.raises ("boundaries rejects huge step without Overflow",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => Healpix.boundaries (Healpix.Ring, ns1) {pix = 0w0, step = 100000000});
+        Expect.raises ("almFromFn rejects huge lmax without Overflow",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => Healpix.almFromFn {lmax = 100000000} (fn _ => Complex.zero));
+        Expect.raises ("ang2pix rejects NaN theta",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => Healpix.ang2pix (Healpix.Ring, ns1) {theta = 0.0 / 0.0, phi = 0.0})
+      end
     end
 
   fun testHealpixSht () =
@@ -239,7 +420,32 @@ struct
         andalso Vector.sub (clSmooth, 4) < Vector.sub (clOut, 4));
       check ("synfast produces expected Npix finite map",
         Vector.length synMap = Word64.toInt (Healpix.nsideToNpix nside)
-        andalso Vector.all Real.isFinite synMap)
+        andalso Vector.all Real.isFinite synMap);
+      (* High-m near-pole scaling & upfront validation regressions *)
+      let
+        val nsHi = Int64.fromInt 32
+        val lmaxHi = 64
+        val almHi = Healpix.almFromFn {lmax = lmaxHi} (fn (l, m) =>
+          if l = 60 andalso m = 55 then Complex.rect (0.8, ~0.3)
+          else Complex.zero)
+        val mapHi = Healpix.alm2map {nside = nsHi} almHi
+        val recHi = Healpix.map2alm {nside = nsHi, lmax = lmaxHi, iter = 2} mapHi
+        val cRec = Healpix.almGet (recHi, 60, 55)
+      in
+        check ("SHT high-m (l=60, m=55) round-trip preserves accuracy with power-of-2 scaling",
+          Vector.all Real.isFinite mapHi
+          andalso approx (1.0e~3, #re cRec, 0.8)
+          andalso approx (1.0e~3, #im cRec, ~0.3));
+        Expect.raises ("smoothMap rejects negative fwhmRad upfront",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => Healpix.smoothMap {nside = nside, lmax = 4, fwhmRad = ~0.1, iter = 0} skyMap);
+        Expect.raises ("synfast rejects NaN fwhmRad upfront",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => Healpix.synfast {nside = nside, cl = clSyn, fwhmRadOpt = SOME (0.0 / 0.0)} (Random.fromSeed 0w1));
+        Expect.raises ("synfast rejects huge nside upfront",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => Healpix.synfast {nside = Healpix.orderToNside 29, cl = Vector.fromList [1.0], fwhmRadOpt = NONE} (Random.fromSeed 0w1))
+      end
     end
 
   (* ---- AstroMoc ---- *)

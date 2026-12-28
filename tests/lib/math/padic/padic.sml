@@ -25,6 +25,7 @@ struct
     | MathError.DivByZero => "DivByZero"
     | MathError.Precision => "Precision"
     | MathError.NotPrime => "NotPrime"
+    | MathError.Budget => "Budget"
     | _ => "Other"
 
   fun expectMathError (label : string, expected : MathError.kind, f : unit -> 'a) : unit =
@@ -1087,6 +1088,156 @@ struct
         not (P.isZero (P.add (f5, x5, P.fromInt (f5, z 1, 5)))))
     end
 
+  (* ---- 9. Audit regressions ---- *)
+  fun testAuditRegressions () =
+    let
+      val f2 = P.makeField (z 2)
+      val f5 = P.makeField (z 5)
+      val f257 = P.makeField (z 257)
+    in
+      (* 1. sqrtOpt for p = 2 across prec = 3, 4, 5, 8, 12, 16 and u = 1 + 8*m (catches 2*k vs 2*k-1 bug) *)
+      List.app (fn prec =>
+        let
+          val units = [1, 9, 17, 25, 33, 41, 49, 57]
+        in
+          List.app (fn u =>
+            let
+              val a = P.fromInt (f2, z u, prec)
+              val tag = "sqrt2-p" ^ Int.toString prec ^ "-u" ^ Int.toString u
+            in
+              case P.sqrtOpt (f2, a) of
+                NONE => Expect.fail (tag ^ ": expected SOME")
+              | SOME s =>
+                  let
+                    val sq = P.pow (f2, s, z 2)
+                  in
+                    Expect.eq Int.toString (tag ^ "-relPrec", prec - 1, fn () => P.relPrec s);
+                    Expect.that (tag ^ "-sq-exact", sq = a)
+                  end
+            end) units
+        end) [3, 4, 5, 8, 12, 16];
+
+      (* 2. gammaFaulhaberLargeP canonical unit invariant (1 <= unit < p^prec) *)
+      let
+        (* 514 = 2 * 257 has valn = 1, prec = 5 => absPrec = 6, so gamma has relPrec = 6 *)
+        val g257_514 = P.gamma (f257, P.fromInt (f257, z 514, 5))
+        (* Morita Gamma_257(514) = (-1)^514 * prod_{1<=j<514, 257 not| j} j mod 257^6 *)
+        val mod6 = ipow (z 257, 6)
+        fun morita514 (j, acc) =
+          if j >= 514 then acc
+          else if j = 257 then morita514 (j + 1, acc)
+          else morita514 (j + 1, IntInf.mod (IntInf.* (acc, z j), mod6))
+        val exp514 = P.fromInt (f257, morita514 (1, z 1), 6)
+        val negG = P.neg (f257, g257_514)
+      in
+        Expect.eq Int.toString ("gamma-p257-514-relPrec", 6, fn () => P.relPrec g257_514);
+        Expect.that ("gamma-p257-514-canonical-eq", g257_514 = exp514);
+        Expect.that ("gamma-p257-514-neg-valid",
+          P.isZero (P.add (f257, g257_514, negG)) andalso
+          P.fromRat (f257, P.lift (f257, negG), 6) = negG)
+      end;
+
+      (* 3. teichmuller on non-units: valn > 0 -> Zero, valn < 0 -> Domain *)
+      let
+        val t5 = P.teichmuller (f5, P.fromInt (f5, z 5, 6))
+        val tZero = P.teichmuller (f5, P.zero (f5, 5))
+      in
+        Expect.that ("teich-valn-pos-is-zero",
+          P.isZero t5 andalso P.valuation t5 = 7);
+        Expect.that ("teich-zero-pos-is-zero",
+          P.isZero tZero andalso P.valuation tZero = 5);
+        expectMathError ("teich-valn-neg", MathError.Domain,
+          fn () => P.teichmuller (f5, P.fromRat (f5, q (1, 5), 6)));
+        expectMathError ("teich-zero-neg", MathError.Domain,
+          fn () => P.teichmuller (f5, P.zero (f5, ~1)))
+      end;
+
+      (* 4. lnGamma on Zero v (v >= 1), p = 2 at a = 1/2, and low precision rp <= v *)
+      let
+        val lgZero5 = P.lnGamma (f5, P.zero (f5, 5))
+        val lgHalf2 = P.lnGamma (f2, P.fromRat (f2, q (1, 2), 12))
+        val lgLow = P.lnGamma (f2, P.fromRat (f2, q (1, 4), 2))
+        val lgHalfLow = P.lnGamma (f2, P.fromRat (f2, q (1, 2), 1))
+      in
+        Expect.that ("lnGamma-zero-pos", P.isZero lgZero5 andalso P.valuation lgZero5 = 5);
+        expectMathError ("lnGamma-zero-0", MathError.Domain,
+          fn () => P.lnGamma (f5, P.zero (f5, 0)));
+        expectMathError ("lnGamma-zero-neg", MathError.Domain,
+          fn () => P.lnGamma (f5, P.zero (f5, ~2)));
+        Expect.that ("lnGamma-p2-half-is-zero", P.valuation lgHalf2 >= 10);
+        Expect.that ("lnGamma-low-prec-no-fabrication",
+          P.valuation lgLow + P.relPrec lgLow <= 0 andalso
+          P.valuation lgHalfLow + P.relPrec lgHalfLow <= 0)
+      end;
+
+      (* 5. pow with huge exponent on unit (valn = 0) and valuation overflow on non-unit *)
+      let
+        val hugeExp = ipow (z 2, 80)
+        val u5 = P.fromInt (f5, z 2, 6)
+        val uPow = P.pow (f5, u5, hugeExp)
+        (* By Euler/Fermat: 2^(2^80) mod 5^6 = 2^(2^80 mod (4*5^5)) mod 5^6 *)
+        val phi5 = IntInf.* (z 4, ipow (z 5, 5))
+        val redExp = IntInf.mod (hugeExp, phi5)
+        val expected = P.pow (f5, u5, redExp)
+      in
+        Expect.that ("pow-huge-exp-unit", uPow = expected);
+        expectMathError ("pow-huge-exp-nonunit-budget", MathError.Budget,
+          fn () => P.pow (f5, P.fromInt (f5, z 5, 6), hugeExp))
+      end;
+
+      (* 6. sqrtnOpt with large n > p - 1 and gcd(n, p - 1) = 1 or > 1 *)
+      let
+        val u5 = P.fromInt (f5, z 3, 8)
+        val u1 = P.fromInt (f5, z 1, 8)
+      in
+        (case P.sqrtnOpt (f5, u5, 1001) of
+           NONE => Expect.fail "sqrtn-1001-p5: expected SOME"
+         | SOME r => Expect.that ("sqrtn-1001-p5", padicAgreesTo (f5, P.pow (f5, r, z 1001), u5, 7)));
+        (case P.sqrtnOpt (f5, u1, 2004) of
+           NONE => Expect.fail "sqrtn-2004-p5: expected SOME"
+         | SOME r => Expect.that ("sqrtn-2004-p5", padicAgreesTo (f5, P.pow (f5, r, z 2004), u1, 7)))
+      end;
+
+      (* 7. factorPadic on high-valuation roots (x^2 + 5^8) * (x - 2) does not fabricate precision *)
+      let
+        val pHigh = IntPoly.mul (mkIntPoly [390625, 0, 1], mkIntPoly [~2, 1])
+        val facs = PP.factorPadic (f5, pHigh, 8)
+      in
+        checkFactorCase ("fac-p5-highval", f5, pHigh, 8, SOME 3);
+        (* Check every linear factor (x - r) satisfies pHigh(r) = O(5^16) for the 5^4*i roots *)
+        List.app (fn (fp, _) =>
+          if padicPolyDeg fp = 1 then
+            let
+              val r = P.neg (f5, Vector.sub (fp, 0))
+              val ev = evalIntPolyPadic (f5, pHigh, r, 16)
+            in
+              Expect.that ("fac-p5-highval-root-acc",
+                P.valuation ev >= 8 + 2 * P.valuation r - 1)
+            end
+          else ()) facs
+      end;
+
+      (* 8. padicFields with large prime > 2^65 (no IntInf.toInt overflow) *)
+      let
+        val bigP = IntInf.+ (IntInf.* (z 6, ipow (z 2, 65)), z 1)
+        val exts = PP.padicFields (bigP, 2, true)
+      in
+        Expect.eq Int.toString ("padicFields-bigP-deg2-count", 3, fn () => List.length exts)
+      end;
+
+      (* 9. Precision OOM guard *)
+      expectMathError ("err-fromInt-huge-prec", MathError.Precision,
+        fn () => P.fromInt (f5, z 1, 10000000));
+      expectMathError ("err-changePrec-huge", MathError.Precision,
+        fn () => P.changePrec (f5, P.fromInt (f5, z 1, 4), 10000000));
+      expectMathError ("err-rootsPadic-huge-prec", MathError.Precision,
+        fn () => PP.rootsPadic (f5, mkIntPoly [1, 0, 1], 10000000));
+      expectMathError ("err-factorPadic-huge-prec", MathError.Precision,
+        fn () => PP.factorPadic (f5, mkIntPoly [1, 0, 1], 10000000));
+      expectMathError ("err-polTeich-huge-prec", MathError.Precision,
+        fn () => PP.polTeichmuller (z 5, 2, 10000000))
+    end
+
   val tests =
     Test.describe "math/padic/padic"
       [Test.it "padic-construction" testPadicConstruction,
@@ -1099,7 +1250,8 @@ struct
        Test.it "padicpoly-teich-fields" testTeichPolyAndFields,
        Test.it "errors" testErrors,
        Test.it "padicpoly-factor-nonmonic" testFactorNonMonic,
-       Test.it "padicpoly-factor-repeated" testFactorRepeated]
+       Test.it "padicpoly-factor-repeated" testFactorRepeated,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure PadicTestMain =

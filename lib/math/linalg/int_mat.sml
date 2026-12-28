@@ -2089,8 +2089,9 @@ struct
       if k <= 1 then Vector.fromList colsList
       else
         let
+          val colsVec = Vector.fromList colsList
           val b = Array.tabulate (k, fn j =>
-            let val col = List.nth (colsList, j) in
+            let val col = Vector.sub (colsVec, j) in
               Array.tabulate (nRows, fn i => Vector.sub (col, i))
             end)
           fun dotCol (i, j) =

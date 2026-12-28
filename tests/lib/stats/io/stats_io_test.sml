@@ -770,12 +770,123 @@ struct
           fn () => StatsArvizJson.decodeNpz lim {json = metaStr, npz = smallNpz})) npzMismatchCases
     end
 
+  fun testHardeningRegressions () =
+    withTempDir "hardening" (fn dir =>
+      let
+        val lim = StatsLimits.default
+        val tightFeatLim = withLimits (lim, {
+          maxSamples = #maxSamples lim, maxFeatures = 2,
+          maxChains = #maxChains lim, maxDraws = #maxDraws lim,
+          maxBytes = #maxBytes lim, maxJsonDepth = #maxJsonDepth lim
+        })
+
+        (* 1. StatsPersist hardening *)
+        val dupKeyRstat = mkRstatRaw (
+          "{\"format\":\"rstat\",\"model_type\":\"InferenceData\",\"params\":{\"n_chains\":1,\"n_chains\":2,\"n_draws\":1},\"version\":1}",
+          Word8Vector.fromList [])
+        val lyingOlsSt = TensorSafetensors.encode {
+          metadata = [],
+          tensors = [
+            ("params", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [10]))
+          ]
+        }
+        val lyingOlsRstat = mkRstatRaw (
+          "{\"format\":\"rstat\",\"model_type\":\"Ols\",\"params\":{\"n_samples\":5,\"n_features\":1},\"version\":1}",
+          lyingOlsSt)
+        val dupPostSt = TensorSafetensors.encode {
+          metadata = [],
+          tensors = [
+            ("posterior/mu", DynTensor.F64 (Tensor.ones TensorDtype.f64 [1, 2]))
+          ]
+        }
+        val dupPostRstat = mkRstatRaw (
+          "{\"format\":\"rstat\",\"model_type\":\"InferenceData\",\"params\":{\"n_chains\":1,\"n_draws\":2,\"n_features\":2,\"posterior_names\":[\"mu\",\"mu\"],\"posterior_predictive_names\":[],\"has_log_likelihood\":false,\"has_sample_stats\":false},\"version\":1}",
+          dupPostSt)
+
+        (* 2. StatsStanCsv hardening: 1.e5, tilde rejection, huge grid overflow, multi-chunk line, newline comment *)
+        val csv1e5 = "mu,tau\n1.e5,2.\n-3.e-2,+4.E1\n"
+        val s1e5 = ByteSource.fromBytes (Byte.stringToBytes csv1e5)
+        val p1e5 = StatsStanCsv.readSource lim s1e5
+        val () = ByteSource.close s1e5
+        val mu1e5 = #2 (valOf (List.find (fn (k, _) => k = "mu") (#posterior (#idata p1e5))))
+        val tau1e5 = #2 (valOf (List.find (fn (k, _) => k = "tau") (#posterior (#idata p1e5))))
+
+        val gridOverflowCsv = "x.1.1,x.1000000000.1000000000\n1.0,2.0\n"
+        val bigCols = 5000
+        val bigHdr = String.concatWith "," (List.tabulate (bigCols, fn i => "param_" ^ Int.toString i))
+        val bigRow = String.concatWith "," (List.tabulate (bigCols, fn _ => "1.25"))
+        val bigSrc = ByteSource.fromBytes (Byte.stringToBytes (bigHdr ^ "\n" ^ bigRow ^ "\n"))
+        val bigParsed = StatsStanCsv.readSource lim bigSrc
+        val () = ByteSource.close bigSrc
+
+        val oneIdata : Mcmc.inference_data = {
+          nChains = 1, nDraws = 2,
+          posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))],
+          logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE
+        }
+        val cmtPath = dir ^ "/cmt.csv"
+        val () = StatsStanCsv.writeFile {comments = ["line1\ninjected,header"]} (cmtPath, oneIdata)
+        val backCmt = StatsStanCsv.readFile lim cmtPath
+
+        val badParamIdata : Mcmc.inference_data = {
+          nChains = 1, nDraws = 2,
+          posterior = [("a,b", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))],
+          logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE
+        }
+
+        (* 3. StatsArvizJson hardening *)
+        val arvizDupKey =
+          "{\"posterior\":{\"data_vars\":{\"mu\":{\"dims\":[\"chain\",\"draw\"],\"data\":[[1.0,2.0]]},\"mu\":{\"dims\":[\"chain\",\"draw\"],\"data\":[[3.0,4.0]]}}}}"
+        val arvizConflictAlias =
+          "{\"posterior\":{\"data_vars\":{\"mu\":{\"dims\":[\"chain\",\"draw\"],\"data\":[[1.0,2.0]]}}}," ^
+          "\"sample_stats\":{\"data_vars\":{\"diverging\":{\"dims\":[\"chain\",\"draw\"],\"data\":[[false,true]]}," ^
+          "\"divergent\":{\"dims\":[\"chain\",\"draw\"],\"data\":[[true,false]]}}}}"
+        val bundle1 = StatsArvizJson.encodeNpz {compress = false} oneIdata
+        val halfBytesLim = withLimits (lim, {
+          maxSamples = #maxSamples lim, maxFeatures = #maxFeatures lim,
+          maxChains = #maxChains lim, maxDraws = #maxDraws lim,
+          maxBytes = IntInf.fromInt (Int.max (String.size (#json bundle1), Word8Vector.length (#npz bundle1)) + 1),
+          maxJsonDepth = #maxJsonDepth lim
+        })
+      in
+        Expect.raises ("StatsPersist rejects duplicate JSON keys", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsPersist.decode lim dupKeyRstat);
+        Expect.raises ("StatsPersist enforces maxFeatures on params tensor pre-decode", isStatsErr StatsError.LimitExceeded,
+          fn () => StatsPersist.inspectHeader tightFeatLim lyingOlsRstat);
+        Expect.raises ("StatsPersist rejects duplicate posterior_names", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsPersist.decode lim dupPostRstat);
+        check ("StatsStanCsv parses 1.e5, 2., -3.e-2, +4.E1 accurately",
+          approx (1.0e~9, Tensor.get (mu1e5, [0, 0]), 100000.0)
+          andalso approx (1.0e~9, Tensor.get (tau1e5, [0, 0]), 2.0)
+          andalso approx (1.0e~9, Tensor.get (mu1e5, [0, 1]), ~0.03)
+          andalso approx (1.0e~9, Tensor.get (tau1e5, [0, 1]), 40.0));
+        Expect.raises ("StatsStanCsv rejects SML tilde draw", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsStanCsv.readSource lim (ByteSource.fromBytes (Byte.stringToBytes "mu\n~1.5\n")));
+        Expect.raises ("StatsStanCsv rejects incomplete huge index grid without Overflow", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsStanCsv.readSource lim (ByteSource.fromBytes (Byte.stringToBytes gridOverflowCsv)));
+        check ("StatsStanCsv streams multi-chunk long line cleanly",
+          List.length (#paramNames bigParsed) = bigCols andalso #nDraws (#idata bigParsed) = 1);
+        check ("StatsStanCsv sanitizes embedded newline in comments on write",
+          idataEqual (oneIdata, #idata backCmt) andalso List.length (List.hd (#comments backCmt)) = 2);
+        Expect.raises ("StatsStanCsv write rejects comma in parameter name", isStatsErr StatsError.InvalidInput,
+          fn () => StatsStanCsv.writeFile {comments = []} (dir ^ "/bad.csv", badParamIdata));
+        Expect.raises ("StatsArvizJson rejects duplicate JSON keys", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsArvizJson.decode lim arvizDupKey);
+        Expect.raises ("StatsArvizJson rejects conflicting sample_stats aliases", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsArvizJson.decode lim arvizConflictAlias);
+        Expect.raises ("StatsArvizJson decodeNpz rejects bad format field", isStatsErr StatsError.InvalidFormat,
+          fn () => StatsArvizJson.decodeNpz lim {json = "{\"format\":\"wrong\",\"version\":1}", npz = #npz bundle1});
+        Expect.raises ("StatsArvizJson decodeNpz enforces combined json+npz maxBytes", isStatsErr StatsError.LimitExceeded,
+          fn () => StatsArvizJson.decodeNpz halfBytesLim bundle1)
+      end)
+
   val tests =
     Test.describe "stats/io"
       [Test.it "persist-all-11-variants" (fn () => wrapDiag testPersistAllVariants),
        Test.it "stan-csv-streaming" (fn () => wrapDiag testStanCsv),
        Test.it "arviz-json-and-npz" (fn () => wrapDiag testArvizJsonAndNpz),
-       Test.it "io-errors-and-limits" (fn () => wrapDiag testIoErrorsAndLimits)]
+       Test.it "io-errors-and-limits" (fn () => wrapDiag testIoErrorsAndLimits),
+       Test.it "hardening-regressions" (fn () => wrapDiag testHardeningRegressions)]
 end
 
 structure StatsIoTestsMain =

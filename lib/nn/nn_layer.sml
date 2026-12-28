@@ -62,14 +62,28 @@ struct
                 NnError.shapeError (opName,
                   "expected last dimension " ^ Int.toString inFeatures ^ ", got "
                   ^ Int.toString (List.nth (xShp, xRk - 1)))
+              else if A.shape w <> [outFeatures, inFeatures] then
+                NnError.shapeError (opName,
+                  "weight must have shape [" ^ Int.toString outFeatures ^ ", "
+                  ^ Int.toString inFeatures ^ "]")
               else ()
+            val () =
+              case bOpt of
+                NONE => ()
+              | SOME b =>
+                  if A.shape b = [outFeatures] then ()
+                  else NnError.shapeError (opName,
+                         "bias must have shape [" ^ Int.toString outFeatures ^ "]")
             val tracked =
               A.isGradEnabled ()
               andalso (A.isTracked x orelse A.isTracked w
                        orelse (case bOpt of SOME b => A.isTracked b | NONE => false))
+            val outShp = List.take (xShp, xRk - 1) @ [outFeatures]
             val yOut =
               if not tracked then
                 A.const (NnOps.linear {weight = A.primal w, bias = Option.map A.primal bOpt} (A.primal x))
+              else if A.size x = 0 then
+                A.const (Tensor.zeros (A.dtype x) outShp)
               else
                 let val y = A.matmul (x, A.transpose2d w)
                 in case bOpt of SOME b => A.add (y, b) | NONE => y end
@@ -108,6 +122,15 @@ struct
         else if d1 <> in1F orelse d2 <> in2F then
           NnError.shapeError (opName, "input feature dimensions do not match bilinear weight")
         else ()
+      val () =
+        case bOpt of
+          NONE => ()
+        | SOME b =>
+            if D.id (A.dtype b) <> D.id (A.dtype x1) then
+              NnError.dtypeError (opName, "bias dtype mismatch")
+            else if A.shape b <> [outF] then
+              NnError.shapeError (opName, "bias must have shape [" ^ Int.toString outF ^ "]")
+            else ()
       val batchSize = List.foldl (op * ) 1 batch1
       val outShp = batch1 @ [outF]
     in
@@ -194,7 +217,9 @@ struct
           val intVec =
             Vector.tabulate (nIdx, fn i =>
               let
-                val v = Int64.toInt (Vector.sub (idxVec64, i))
+                val v =
+                  Int64.toInt (Vector.sub (idxVec64, i))
+                  handle Overflow => NnError.argError (opName, "embedding index overflow")
               in
                 if v < 0 orelse v >= numEmb then
                   NnError.argError (opName,
@@ -261,7 +286,13 @@ struct
       if not (NnContext.isTrain ctx) orelse Real.== (p, 0.0) then
         (x, ctx)
       else if Real.== (p, 1.0) then
-        (A.mul (x, A.const (Tensor.zerosLike (A.primal x))), ctx)
+        let
+          val shp = A.shape x
+          val allFalse = Tensor.full D.bool (shp, false)
+          val zeroVal = A.const (Tensor.zerosLike (A.primal x))
+        in
+          (A.whereOp (allFalse, x, zeroVal), ctx)
+        end
       else
         let
           val (gChild, ctx') = NnContext.splitRng ctx
@@ -271,11 +302,9 @@ struct
           val scale = 1.0 / keepProb
           val (u, _) = Tensor.randUniform {low = 0.0, high = 1.0} shp gChild
           val mask = Tensor.lt (u, Tensor.scalar D.f64 keepProb)
-          val scaleVal = Tensor.full dt (shp, scalarOf (dt, scale))
-          val zeroVal = Tensor.zeros dt shp
-          val maskScale = Tensor.where' (mask, scaleVal, zeroVal)
+          val zeroVal = A.const (Tensor.zeros dt shp)
         in
-          (A.mul (x, A.const maskScale), ctx')
+          (A.whereOp (mask, A.scale (scalarOf (dt, scale), x), zeroVal), ctx')
         end
     end
 
@@ -306,7 +335,12 @@ struct
       if not (NnContext.isTrain ctx) orelse Real.== (p, 0.0) then
         (x, ctx)
       else if Real.== (p, 1.0) then
-        (A.mul (x, A.const (Tensor.zerosLike (A.primal x))), ctx)
+        let
+          val allFalse = Tensor.full D.bool (shp, false)
+          val zeroVal = A.const (Tensor.zerosLike (A.primal x))
+        in
+          (A.whereOp (allFalse, x, zeroVal), ctx)
+        end
       else
         let
           val (gChild, ctx') = NnContext.splitRng ctx
@@ -319,12 +353,10 @@ struct
               let val tailOnes = List.tabulate (rk - 2, fn _ => 1)
               in List.nth (shp, 0) :: List.nth (shp, 1) :: tailOnes end
           val (u, _) = Tensor.randUniform {low = 0.0, high = 1.0} maskShp gChild
-          val mask = Tensor.lt (u, Tensor.scalar D.f64 keepProb)
-          val scaleVal = Tensor.full dt (maskShp, scalarOf (dt, scale))
-          val zeroVal = Tensor.zeros dt maskShp
-          val maskScale = Tensor.where' (mask, scaleVal, zeroVal)
+          val mask = Tensor.broadcastTo (Tensor.lt (u, Tensor.scalar D.f64 keepProb), shp)
+          val zeroVal = A.const (Tensor.zeros dt shp)
         in
-          (A.mul (x, A.const maskScale), ctx')
+          (A.whereOp (mask, A.scale (scalarOf (dt, scale), x), zeroVal), ctx')
         end
     end
 
@@ -360,7 +392,16 @@ struct
       val prefixDims = List.take (shp, s)
       val midDims = List.take (List.drop (shp, s), e - s + 1)
       val suffixDims = List.drop (shp, e + 1)
-      val flatDim = List.foldl (op * ) 1 midDims
+      val maxIntInf =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.fromInt 1073741823
+      val flatDimInf =
+        List.foldl (fn (d, acc) => IntInf.* (acc, IntInf.fromInt d)) (IntInf.fromInt 1) midDims
+      val flatDim =
+        if IntInf.> (flatDimInf, maxIntInf) then
+          NnError.limitError (opName, "flattened dimension overflows int")
+        else IntInf.toInt flatDimInf
     in
       A.reshape (x, prefixDims @ [flatDim] @ suffixDims)
     end

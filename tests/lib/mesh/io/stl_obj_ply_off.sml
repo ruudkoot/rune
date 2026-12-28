@@ -517,13 +517,386 @@ struct
       check ("MeshIoLimits validate rejects zero/negative caps", validateOk)
     end
 
+  fun testStlHardening () =
+    let
+      (* Strict float parsing: "1.e2" = 100.0, "1." = 1.0; reject ~1.0, 1.0abc, NaN, Inf *)
+      val sciAscii = String.concat [
+        "solid sci\n",
+        "  facet normal 0 0 1\n",
+        "    outer loop\n",
+        "      vertex 0. 0 0\n",
+        "      vertex 1.e2 0 0\n",
+        "      vertex 0 1. 0\n",
+        "    endloop\n",
+        "  endfacet\n",
+        "endsolid sci\n"
+      ]
+      val sciMesh = MeshStl.decodeString {
+        limits = MeshIoLimits.default,
+        weldTolerance = NONE,
+        decodeVisCamColors = false,
+        strictCounts = true
+      } sciAscii
+      val sciV1 = Mesh.vertexPos (sciMesh, 1)
+      val sciV2 = Mesh.vertexPos (sciMesh, 2)
+
+      fun mkBadFloatStl tok =
+        "solid b\nfacet normal 0 0 1\nouter loop\nvertex " ^ tok
+        ^ " 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid b\n"
+      val rejTilde = expectMeshError (MeshError.Syntax, fn () =>
+        MeshStl.decodeString MeshStl.defaultReadOptions (mkBadFloatStl "~1.0"))
+      val rejTrail = expectMeshError (MeshError.Syntax, fn () =>
+        MeshStl.decodeString MeshStl.defaultReadOptions (mkBadFloatStl "1.0abc"))
+      val rejNan = expectMeshError (MeshError.Degenerate, fn () =>
+        MeshStl.decodeString MeshStl.defaultReadOptions (mkBadFloatStl "NaN"))
+      val rejInf = expectMeshError (MeshError.Degenerate, fn () =>
+        MeshStl.decodeString MeshStl.defaultReadOptions (mkBadFloatStl "Infinity"))
+
+      (* CR-only line endings & UTF-8 BOM in both decodeString and streamRead *)
+      val bomPrefix = Byte.bytesToString (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF])
+      val crBomAscii =
+        bomPrefix
+        ^ "solid cr\rfacet normal 0 0 1\router loop\r"
+        ^ "vertex 0 0 0\rvertex 1 0 0\rvertex 0 1 0\r"
+        ^ "endloop\rendfacet\rendsolid cr\r"
+      val crMesh = MeshStl.decodeString MeshStl.defaultReadOptions crBomAscii
+      val crSrc = ByteSource.fromBytes (Byte.stringToBytes crBomAscii)
+      val crStreamCnt = MeshStl.streamRead MeshStl.defaultReadOptions crSrc (fn (_, n) => n + 1) 0
+      val () = ByteSource.close crSrc
+
+      (* Empty ASCII STL without 'solid' rejected with Syntax *)
+      val emptyRej = expectMeshError (MeshError.Syntax, fn () =>
+        MeshStl.decodeString MeshStl.defaultReadOptions "   \n  \r\n")
+
+      (* Truncated binary STL whose 80-byte header starts with "solid " + NUL bytes *)
+      val solidBombArr = Word8Array.array (84, 0w0)
+      val hdrStr = "solid binary_bomb_hdr"
+      val () = CharVector.appi (fn (i, c) =>
+        Word8Array.update (solidBombArr, i, Byte.charToByte c)) hdrStr
+      val () = Binary.setU32LE (solidBombArr, 80, 0wx000F4240) (* 1,000,000 tris, truncated *)
+      val solidBombVec = Word8Array.vector solidBombArr
+      val solidBombFmt = MeshStl.detectFormat solidBombVec
+      val solidBombDecRej = expectMeshErrorAny ([MeshError.Format, MeshError.LimitExceeded], fn () =>
+        MeshStl.decode MeshStl.defaultReadOptions solidBombVec)
+      val solidBombSrc = ByteSource.fromBytes solidBombVec
+      val solidBombStreamRej = expectMeshErrorAny ([MeshError.Format, MeshError.LimitExceeded], fn () =>
+        MeshStl.streamRead MeshStl.defaultReadOptions solidBombSrc (fn (_, n) => n + 1) 0)
+      val () = ByteSource.close solidBombSrc
+
+      (* streamWrite sanitizes non-finite normals so re-decoding succeeds *)
+      val nanVal = Option.valOf (Real.fromString "nan")
+      val nanFac : MeshStl.facet = {
+        normal = Geom3d.vec3 (nanVal, 0.0, 0.0),
+        v0 = Geom3d.pt3 (0.0, 0.0, 0.0),
+        v1 = Geom3d.pt3 (1.0, 0.0, 0.0),
+        v2 = Geom3d.pt3 (0.0, 1.0, 0.0),
+        attr = 0w0
+      }
+      val (ascSink, getAscBytes) = ByteSink.toBytes ()
+      val () = MeshStl.streamWrite {
+        format = MeshStl.StlAscii, header = "sanitized", encodeVisCamColors = false
+      } {triangleCount = SOME 1, writeFacets = fn emit => emit nanFac} ascSink
+      val () = ByteSink.close ascSink
+      val sanAscMesh = MeshStl.decode MeshStl.defaultReadOptions (getAscBytes ())
+      val (binSink, getBinBytes) = ByteSink.toBytes ()
+      val () = MeshStl.streamWrite {
+        format = MeshStl.StlBinary, header = "sanitized", encodeVisCamColors = false
+      } {triangleCount = SOME 1, writeFacets = fn emit => emit nanFac} binSink
+      val () = ByteSink.close binSink
+      val sanBinMesh = MeshStl.decode MeshStl.defaultReadOptions (getBinBytes ())
+    in
+      check ("STL strict real parsing handles 1.e2/1. and rejects ~1.0, trailing garbage, NaN, Inf",
+        approx (1.0e~9, #x sciV1, 100.0)
+        andalso approx (1.0e~9, #y sciV2, 1.0)
+        andalso rejTilde andalso rejTrail andalso rejNan andalso rejInf);
+      check ("STL handles CR-only & UTF-8 BOM in decodeString/streamRead and rejects empty ASCII",
+        Mesh.triangleCount crMesh = 1
+        andalso crStreamCnt = 1
+        andalso emptyRej);
+      check ("STL detects truncated binary starting with 'solid ' + NUL as StlBinary and rejects it",
+        solidBombFmt = MeshStl.StlBinary
+        andalso solidBombDecRej
+        andalso solidBombStreamRej);
+      check ("STL streamWrite sanitizes non-finite normals for ASCII and binary output",
+        Mesh.triangleCount sanAscMesh = 1 andalso Mesh.triangleCount sanBinMesh = 1)
+    end
+
+  fun testObjHardening () =
+    let
+      (* Comment ending with backslash must NOT swallow the following vertex line *)
+      val commentBsObj = String.concat [
+        "# comment ending with backslash \\\n",
+        "v 0 0 0\n",
+        "v 1.e2 0 0\n",
+        "v 0 1. 0\n",
+        "vn 0 0 1\n",
+        "f -3//-1 -2//-1 -1//-1\n"
+      ]
+      val bomPrefix = Byte.bytesToString (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF])
+      val cmMesh = MeshObj.decodeMesh MeshObj.defaultReadOptions (bomPrefix ^ commentBsObj)
+      val cmV1 = Mesh.vertexPos (cmMesh, 1)
+      val cmV2 = Mesh.vertexPos (cmMesh, 2)
+
+      (* Long backslash continuation chain (non-quadratic O(N) concatenation) *)
+      val longContParts = List.tabulate (300, fn _ => " \\\n")
+      val longContObj = "v 0" ^ String.concat longContParts ^ " 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+      val longContMesh = MeshObj.decodeMesh MeshObj.defaultReadOptions longContObj
+
+      (* Strict numeric rejections: ~, trailing junk, huge index overflow, homogeneous w overflow *)
+      val rejTilde = expectMeshError (MeshError.Syntax, fn () =>
+        MeshObj.decodeMesh MeshObj.defaultReadOptions "v ~1.0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+      val rejTrail = expectMeshError (MeshError.Syntax, fn () =>
+        MeshObj.decodeMesh MeshObj.defaultReadOptions "v 1.0abc 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+      val rejIdxOv = expectMeshError (MeshError.InvalidIndex, fn () =>
+        MeshObj.decodeMesh MeshObj.defaultReadOptions
+          "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 999999999999999999999999\n")
+      val rejHomOv = expectMeshError (MeshError.Degenerate, fn () =>
+        MeshObj.decodeMesh MeshObj.defaultReadOptions
+          "v 1e308 0 0 1e-10\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+
+      (* MTL option parsing: -o 0 0 01_albedo.png must NOT swallow 01_albedo.png *)
+      val mtlText = "newmtl m0\nmap_Kd -o 0 0 01_albedo.png\n"
+      val mtls = MeshObj.decodeMtl MeshIoLimits.default mtlText
+      val mapOk =
+        case mtls of
+          [m] => #mapDiffuse m = SOME "01_albedo.png"
+        | _ => false
+
+      (* Multi-object decodeScene compacts vertices per object instead of duplicating all vertices *)
+      val multiObj = String.concat [
+        "o objA\n",
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\n",
+        "f 1 2 3\n",
+        "o objB\n",
+        "v 10 0 0\nv 11 0 0\nv 10 1 0\n",
+        "f 4 5 6\n"
+      ]
+      val loadedMulti = MeshObj.decodeScene MeshObj.defaultReadOptions multiObj
+      val ms = #meshes (#scene loadedMulti)
+      val compactOk =
+        Vector.length ms = 2
+        andalso Mesh.vertexCount (Vector.sub (ms, 0)) = 3
+        andalso Mesh.vertexCount (Vector.sub (ms, 1)) = 3
+        andalso approx (1.0e~9, #x (Mesh.vertexPos (Vector.sub (ms, 1), 0)), 10.0)
+    in
+      check ("OBJ strips BOM, ignores '# comment \\', handles 1.e2/1. and negative v//vn indices",
+        Mesh.triangleCount cmMesh = 1
+        andalso approx (1.0e~9, #x cmV1, 100.0)
+        andalso approx (1.0e~9, #y cmV2, 1.0)
+        andalso Mesh.triangleCount longContMesh = 1);
+      check ("OBJ rejects ~float, trailing garbage, huge int overflow, and homogeneous w overflow",
+        rejTilde andalso rejTrail andalso rejIdxOv andalso rejHomOv);
+      check ("OBJ MTL -o option does not swallow digit-prefixed filename and multi-object compacts verts",
+        mapOk andalso compactOk)
+    end
+
+  fun testPlyHardening () =
+    let
+      (* ASCII negative integer formatting uses '-' not '~', and round-trips cleanly *)
+      val negDoc : MeshPly.ply_document = {
+        header = {
+          format = MeshPly.PlyAscii,
+          comments = ["line1\nline2"],
+          objInfo = ["k=v"],
+          elements = [
+            {name = "vertex", count = 3,
+             properties = [
+               MeshPly.PropScalar {name = "x", ty = MeshPly.PlyFloat32},
+               MeshPly.PropScalar {name = "y", ty = MeshPly.PlyFloat32},
+               MeshPly.PropScalar {name = "z", ty = MeshPly.PlyFloat32},
+               MeshPly.PropScalar {name = "tag", ty = MeshPly.PlyInt32}
+             ]},
+            {name = "tristrips", count = 1,
+             properties = [
+               MeshPly.PropList {name = "vertex_indices", countTy = MeshPly.PlyInt32, itemTy = MeshPly.PlyInt32}
+             ]}
+          ]
+        },
+        elements = [
+          ("vertex", Vector.fromList [
+            Vector.fromList [MeshPly.ValReal 0.0, MeshPly.ValReal 0.0, MeshPly.ValReal 0.0, MeshPly.ValInt ~5],
+            Vector.fromList [MeshPly.ValReal 1.0, MeshPly.ValReal 0.0, MeshPly.ValReal 0.0, MeshPly.ValInt ~1],
+            Vector.fromList [MeshPly.ValReal 0.0, MeshPly.ValReal 1.0, MeshPly.ValReal 0.0, MeshPly.ValInt 7]
+          ]),
+          ("tristrips", Vector.fromList [
+            Vector.fromList [MeshPly.ValIntList (Vector.fromList [0, 1, 2, ~1])]
+          ])
+        ]
+      }
+      val negBytes = MeshPly.encodeDocument negDoc
+      val negText = Byte.bytesToString negBytes
+      val noTildeInAscii = not (String.isSubstring "~" negText)
+      val negBack = MeshPly.decodeDocument MeshIoLimits.default negBytes
+      val negTagOk =
+        case Vector.sub (Vector.sub (#2 (List.nth (#elements negBack, 0)), 0), 3) of
+          MeshPly.ValInt ~5 => true
+        | _ => false
+      val negMesh = MeshPly.decodeMesh MeshPly.defaultReadOptions negBytes
+
+      (* Uppercase COMMENT/OBJ_INFO, CR-only line endings, and 1.e2 scientific floats *)
+      val crPlyStr =
+        "ply\rformat ascii 1.0\rCOMMENT Hello World\rOBJ_INFO key=val\r"
+        ^ "element vertex 3\rproperty float x\rproperty float y\rproperty float z\r"
+        ^ "element face 1\rproperty list uchar int vertex_indices\rend_header\r"
+        ^ "0. 0 0\r1.e2 0 0\r0 1. 0\r3 0 1 2\r"
+      val crDoc = MeshPly.decodeDocument MeshIoLimits.default (Byte.stringToBytes crPlyStr)
+      val crMesh = MeshPly.decodeMesh MeshPly.defaultReadOptions (Byte.stringToBytes crPlyStr)
+      val crHdr = #header crDoc
+      val crOk =
+        #comments crHdr = ["Hello World"]
+        andalso #objInfo crHdr = ["key=val"]
+        andalso Mesh.triangleCount crMesh = 1
+        andalso approx (1.0e~5, #x (Mesh.vertexPos (crMesh, 1)), 100.0)
+
+      (* Header & payload adversarial rejections *)
+      val dupFmt = Byte.stringToBytes
+        "ply\nformat ascii 1.0\nformat ascii 1.0\nelement vertex 0\nend_header\n"
+      val dupFmtRej = expectMeshError (MeshError.Format, fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default dupFmt)
+
+      val zeroPropNonZero = Byte.stringToBytes
+        "ply\nformat ascii 1.0\nelement bogus 5\nend_header\n"
+      val zeroPropRej = expectMeshError (MeshError.Format, fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default zeroPropNonZero)
+
+      val hugeCountPly = Byte.stringToBytes
+        "ply\nformat ascii 1.0\nelement vertex 9999999999999999999999999\nproperty float x\nend_header\n"
+      val hugeCountRej = expectMeshError (MeshError.LimitExceeded, fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default hugeCountPly)
+
+      val asciiBombPly = Byte.stringToBytes
+        "ply\nformat ascii 1.0\nelement vertex 1000000\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n"
+      val asciiBombRej = expectMeshErrorAny ([MeshError.Format, MeshError.LimitExceeded], fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default asciiBombPly)
+
+      val negUnsignedPly = Byte.stringToBytes
+        "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nend_header\n0 0 0 -1\n"
+      val negUnsignedRej = expectMeshError (MeshError.Format, fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default negUnsignedPly)
+
+      val asciiListBombPly = Byte.stringToBytes
+        "ply\nformat ascii 1.0\nelement face 1\nproperty list int int vertex_indices\nend_header\n50000 0 1\n"
+      val asciiListBombRej = expectMeshErrorAny ([MeshError.Format, MeshError.LimitExceeded], fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default asciiListBombPly)
+
+      (* Binary PLY encodePoly with 260-gon auto-selects uint16 list count and round-trips *)
+      val nPoly = 260
+      val polyPos = RealVector.tabulate (3 * nPoly, fn k =>
+        let
+          val vi = k div 3
+          val ang = 6.283185307179586 * Real.fromInt vi / Real.fromInt nPoly
+        in
+          case k mod 3 of 0 => Math.cos ang | 1 => Math.sin ang | _ => 0.0
+        end)
+      val poly260 = PolyMesh.fromRaw {
+        name = NONE,
+        positions = polyPos,
+        normals = NONE,
+        texcoords = NONE,
+        colors = NONE,
+        faceOffsets = Vector.fromList [0, nPoly],
+        facePositions = Vector.tabulate (nPoly, fn i => i),
+        faceNormals = NONE,
+        faceTexcoords = NONE,
+        faceColors = NONE,
+        faceMaterialIds = NONE,
+        faceSmoothingGroups = NONE
+      }
+      val poly260Bytes = MeshPly.encodePoly MeshPly.defaultWriteOptions poly260
+      val poly260Back = MeshPly.decodePoly MeshPly.defaultReadOptions poly260Bytes
+
+      (* encodeDocument rejects header/row count mismatch *)
+      val mismatchDoc : MeshPly.ply_document = {
+        header = {
+          format = MeshPly.PlyAscii,
+          comments = [],
+          objInfo = [],
+          elements = [{name = "vertex", count = 2,
+                       properties = [MeshPly.PropScalar {name = "x", ty = MeshPly.PlyFloat32}]}]
+        },
+        elements = [("vertex", Vector.fromList [Vector.fromList [MeshPly.ValReal 0.0]])]
+      }
+      val mismatchRej = expectMeshError (MeshError.Format, fn () =>
+        MeshPly.encodeDocument mismatchDoc)
+    in
+      check ("PLY ASCII negative integers emit '-' not '~' and round-trip with tristrips",
+        noTildeInAscii andalso negTagOk andalso Mesh.triangleCount negMesh = 1);
+      check ("PLY handles CR-only endings, uppercase COMMENT/OBJ_INFO, and 1.e2 floats", crOk);
+      check ("PLY rejects dup format, 0-prop elements, count overflow, ASCII/list bombs, neg unsigned",
+        dupFmtRej andalso zeroPropRej andalso hugeCountRej
+        andalso asciiBombRej andalso negUnsignedRej andalso asciiListBombRej);
+      check ("PLY binary encodePoly auto-upgrades list count for 260-gon and encodeDocument validates rows",
+        PolyMesh.faceCount poly260Back = 1
+        andalso PolyMesh.faceArity (poly260Back, 0) = 260
+        andalso mismatchRej)
+    end
+
+  fun testOffHardening () =
+    let
+      (* Inline counts on header line, CR-only line endings, UTF-8 BOM, and 1.e2/1. floats *)
+      val bomPrefix = Byte.bytesToString (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF])
+      val inlineOff = bomPrefix ^ "OFF 3 1 0\r0. 0 0\r1.e2 0 0\r0 1. 0\r3 0 1 2\r"
+      val inlineMesh = MeshOff.decodeMesh MeshOff.defaultReadOptions (Byte.stringToBytes inlineOff)
+      val inlineOk =
+        Mesh.triangleCount inlineMesh = 1
+        andalso approx (1.0e~9, #x (Mesh.vertexPos (inlineMesh, 1)), 100.0)
+        andalso approx (1.0e~9, #y (Mesh.vertexPos (inlineMesh, 2)), 1.0)
+
+      (* Tiny-file ASCII OFF count bomb rejected BEFORE pre-allocation *)
+      val offBomb = Byte.stringToBytes "STCNOFF\n1000000 1000000 0\n"
+      val offBombRej = expectMeshErrorAny ([MeshError.Format, MeshError.LimitExceeded], fn () =>
+        MeshOff.decodeMesh MeshOff.defaultReadOptions offBomb)
+
+      (* Overflowing count string, ~float, trailing garbage, 4OFF w overflow *)
+      val offOvRej = expectMeshError (MeshError.LimitExceeded, fn () =>
+        MeshOff.decodeMesh MeshOff.defaultReadOptions
+          (Byte.stringToBytes "OFF\n999999999999999999999999 0 0\n"))
+      val offBadFloatRej = expectMeshError (MeshError.Syntax, fn () =>
+        MeshOff.decodeMesh MeshOff.defaultReadOptions
+          (Byte.stringToBytes "OFF\n1 0 0\n~1.0 0 0\n"))
+      val off4OvRej = expectMeshError (MeshError.Degenerate, fn () =>
+        MeshOff.decodeMesh MeshOff.defaultReadOptions
+          (Byte.stringToBytes "4OFF\n1 0 0\n1e308 0 0 1e-10\n"))
+
+      (* encodePoly omits per-vertex NOFF normals when faceNormals <> facePositions *)
+      val splitNormPoly = PolyMesh.fromRaw {
+        name = NONE,
+        positions = RealVector.fromList [0.0, 0.0, 0.0,  1.0, 0.0, 0.0,  0.0, 1.0, 0.0],
+        normals = SOME (RealVector.fromList [0.0, 0.0, 1.0,  0.0, 1.0, 0.0,  1.0, 0.0, 0.0]),
+        texcoords = NONE,
+        colors = NONE,
+        faceOffsets = Vector.fromList [0, 3],
+        facePositions = Vector.fromList [0, 1, 2],
+        faceNormals = SOME (Vector.fromList [2, 1, 0]),
+        faceTexcoords = NONE,
+        faceColors = NONE,
+        faceMaterialIds = NONE,
+        faceSmoothingGroups = NONE
+      }
+      val splitOffBytes = MeshOff.encodePoly {
+        binary = false, writeNormals = true, writeColors = false, writeTexcoords = false
+      } splitNormPoly
+      val splitOffBack = MeshOff.decodePoly MeshOff.defaultReadOptions splitOffBytes
+    in
+      check ("OFF supports inline header counts, CR-only endings, UTF-8 BOM, and 1.e2/1. floats", inlineOk);
+      check ("OFF rejects tiny-file count bomb, int overflow, ~float, and 4OFF division overflow",
+        offBombRej andalso offOvRej andalso offBadFloatRej andalso off4OvRej);
+      check ("OFF encodePoly does not emit scrambled normals when faceNormals <> facePositions",
+        PolyMesh.faceCount splitOffBack = 1
+        andalso not (Option.isSome (#normals (PolyMesh.toRaw splitOffBack))))
+    end
+
   val tests =
     Test.describe "mesh/io/stl-obj-ply-off"
       [Test.it "MeshIoError-and-MeshIoLimits" testMeshIoErrorAndLimits,
        Test.it "MeshStl" testMeshStl,
        Test.it "MeshObj" testMeshObj,
        Test.it "MeshPly" testMeshPly,
-       Test.it "MeshOff" testMeshOff]
+       Test.it "MeshOff" testMeshOff,
+       Test.it "MeshStl-hardening" testStlHardening,
+       Test.it "MeshObj-hardening" testObjHardening,
+       Test.it "MeshPly-hardening" testPlyHardening,
+       Test.it "MeshOff-hardening" testOffHardening]
 end
 
 structure MeshIoCoreFormatsTestsMain =

@@ -35,10 +35,7 @@ struct
   val nsPdfaid = "http://www.aiim.org/pdfa/ns/id/"
 
   fun joinKeywords (ks : string list) : string =
-    case ks of
-      [] => ""
-    | [k] => k
-    | k :: rest => k ^ ", " ^ joinKeywords rest
+    String.concatWith ", " ks
 
   fun splitKeywords (s : string) : string list =
     List.filter (fn k => String.size k > 0)
@@ -255,8 +252,17 @@ struct
       val creatorTool = firstText (nsXmp, "CreatorTool")
       val createDate = firstText (nsXmp, "CreateDate")
       val modifyDate = firstText (nsXmp, "ModifyDate")
+      fun parsePartInt (raw : string) : int option =
+        let
+          val s = Ascii.trim raw
+        in
+          case PdfLex.parseNonNegIntToken s of
+            SOME p => if p > 0 then SOME p else NONE
+          | NONE => NONE
+        end
+
       val pdfaPart =
-        case Option.mapPartial (Int.fromString o Ascii.trim) (firstText (nsPdfaid, "part")) of
+        case Option.mapPartial parsePartInt (firstText (nsPdfaid, "part")) of
           SOME p => SOME (p, Option.getOpt (Option.map Ascii.trim (firstText (nsPdfaid, "conformance")), ""))
         | NONE => NONE
     in

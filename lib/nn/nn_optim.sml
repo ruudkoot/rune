@@ -76,6 +76,9 @@ struct
     let
       val dt = Tensor.dtype a
       val shp = Tensor.shape a
+      val () =
+        if shp = Tensor.shape b then ()
+        else NnError.shapeError ("NnOptim", "tensor shape mismatch in optimizer update")
     in
       if Tensor.dtypeId a = D.F64 then
         let
@@ -95,6 +98,9 @@ struct
     let
       val dt = Tensor.dtype a
       val shp = Tensor.shape a
+      val () =
+        if shp = Tensor.shape b andalso shp = Tensor.shape c then ()
+        else NnError.shapeError ("NnOptim", "tensor shape mismatch in optimizer update")
       val va = Tensor.toRealVector (Tensor.contiguous (Tensor.cast D.f64 a))
       val vb = Tensor.toRealVector (Tensor.contiguous (Tensor.cast D.f64 b))
       val vc = Tensor.toRealVector (Tensor.contiguous (Tensor.cast D.f64 c))
@@ -191,6 +197,7 @@ struct
       let
         val s = expectStep ("NnOptim.scaleBySchedule", st)
         val factor = sched s
+        val () = checkFinite ("NnOptim.scaleBySchedule", "schedule factor", factor)
       in
         (ParamTree.map (scaleTensor factor) grads, StepState (s + 1))
       end)
@@ -208,7 +215,7 @@ struct
             val gn = ParamTree.globalNorm grads
           in
             if Real.isFinite gn andalso gn > maxNorm then
-              let val coef = maxNorm / (gn + 1.0e~12)
+              let val coef = maxNorm / gn
               in (ParamTree.map (scaleTensor coef) grads, st) end
             else
               (grads, st)
@@ -256,6 +263,16 @@ struct
     : 'a gradient_transform =
     let
       val opName = "NnOptim.multiTransform"
+      val () =
+        let
+          fun chkDup ([], _) = ()
+            | chkDup ((lbl, _) :: rest, seen) =
+                if List.exists (fn s => s = lbl) seen then
+                  NnError.argError (opName, "duplicate transform label '" ^ lbl ^ "'")
+                else chkDup (rest, lbl :: seen)
+        in
+          chkDup (labeledTxs, [])
+        end
       fun findTx lbl =
         case List.find (fn (l, _) => l = lbl) labeledTxs of
           SOME (_, tx) => tx
@@ -474,7 +491,8 @@ struct
             val denom =
               if centered then
                 ParamTree.map2 (mapReal2 (fn (s, ga) =>
-                  Math.sqrt (Real.max (0.0, s - ga * ga)) + eps)) (sqNext, gaNext)
+                  if Real.isNan s orelse Real.isNan ga then 0.0 / 0.0
+                  else Math.sqrt (Real.max (0.0, s - ga * ga)) + eps)) (sqNext, gaNext)
               else
                 ParamTree.map (mapReal1 (fn s => Math.sqrt s + eps)) sqNext
             val rawRatio = ParamTree.map2 (mapReal2 (fn (g, d) => g / d)) (effG, denom)
@@ -577,7 +595,11 @@ struct
       val () = checkUnitInterval (opName, "beta1", beta1)
       val () = checkUnitInterval (opName, "beta2", beta2)
       val () = checkNonNeg (opName, "weightDecay", weightDecay)
-      fun sgn x = if x > 0.0 then 1.0 else if x < 0.0 then ~1.0 else 0.0
+      fun sgn x =
+        if Real.isNan x then x
+        else if x > 0.0 then 1.0
+        else if x < 0.0 then ~1.0
+        else 0.0
     in
       {
         init = (fn params => TreeState (zerosLikeTree params)),
@@ -615,37 +637,45 @@ struct
           [r, c] => (r, c)
         | _ => NnError.shapeError (opName, "newtonSchulz5 requires a 2-D matrix")
       val dt = Tensor.dtype mat
+      val () =
+        if D.isFloat (D.id dt) then ()
+        else NnError.dtypeError (opName, "expected float tensor, got " ^ D.name dt)
     in
       if m = 0 orelse n = 0 then mat
       else
         let
           val x64 = Tensor.cast D.f64 mat
           val transposed = m > n
-          val xWork0 = if transposed then Tensor.transpose2d x64 else x64
+          val xWork0 = if transposed then Tensor.contiguous (Tensor.transpose2d x64) else Tensor.contiguous x64
           val nrm = Tensor.item (Tensor.norm {kind = Tensor.NormFrobenius, axes = NONE, keepdims = false} xWork0)
-          val xInit = Blas.scal (1.0 / (nrm + 1.0e~7), xWork0)
-          val aCoef = 3.4445
-          val bCoef = ~4.7750
-          val cCoef = 2.0315
-          fun mm (p, q, tb) =
-            Blas.gemm {transA = Blas.NoTrans, transB = tb, alpha = 1.0,
-                       a = p, b = q, beta = 0.0, c = NONE}
-          fun loop (k, x) =
-            if k >= steps then x
-            else
-              let
-                val a = mm (x, x, Blas.Trans)
-                val a2 = mm (a, a, Blas.NoTrans)
-                val b = Tensor.add (Blas.scal (bCoef, a), Blas.scal (cCoef, a2))
-                val bx = mm (b, x, Blas.NoTrans)
-                val xNext = Tensor.add (Blas.scal (aCoef, x), bx)
-              in
-                loop (k + 1, xNext)
-              end
-          val xOrtho = loop (0, xInit)
-          val xFinal = if transposed then Tensor.transpose2d xOrtho else xOrtho
         in
-          Tensor.cast dt xFinal
+          if Real.isNan nrm then mat
+          else
+            let
+              val xInit = Blas.scal (1.0 / (nrm + 1.0e~7), xWork0)
+              val aCoef = 3.4445
+              val bCoef = ~4.7750
+              val cCoef = 2.0315
+              fun mm (p, q, tb) =
+                Blas.gemm {transA = Blas.NoTrans, transB = tb, alpha = 1.0,
+                           a = p, b = q, beta = 0.0, c = NONE}
+              fun loop (k, x) =
+                if k >= steps then x
+                else
+                  let
+                    val a = mm (x, x, Blas.Trans)
+                    val a2 = mm (a, a, Blas.NoTrans)
+                    val b = Tensor.add (Blas.scal (bCoef, a), Blas.scal (cCoef, a2))
+                    val bx = mm (b, x, Blas.NoTrans)
+                    val xNext = Tensor.add (Blas.scal (aCoef, x), bx)
+                  in
+                    loop (k + 1, xNext)
+                  end
+              val xOrtho = loop (0, xInit)
+              val xFinal = if transposed then Tensor.transpose2d xOrtho else xOrtho
+            in
+              Tensor.cast dt xFinal
+            end
         end
     end
 
@@ -736,11 +766,9 @@ struct
       val gamma =
         case pairs of
           [] => 1.0
-        | (_, y, _) :: _ =>
+        | (_, y, rho0) :: _ =>
             let val yy = treeDot (y, y)
-            in if yy > 1.0e~20 then
-                 let val (s0, _, _) = hd pairs in treeDot (s0, y) / yy end
-               else 1.0 end
+            in if yy > 1.0e~20 andalso rho0 > 0.0 then (1.0 / rho0) / yy else 1.0 end
       val r0 = ParamTree.map (scaleTensor gamma) qAfterFwd
       val pairsOldFirst = List.rev pairs
       val rFinal =
@@ -763,9 +791,13 @@ struct
           val (candLoss, candGrad) = valueAndGrad candParams
           val candVal = Tensor.item (Tensor.cast D.f64 candLoss)
         in
-          if (Real.isFinite candVal andalso candVal <= loss0Val + 1.0e~4 * stepSz * dg)
-             orelse iter + 1 >= maxLineSearch then
+          if Real.isFinite candVal andalso candVal <= loss0Val + 1.0e~4 * stepSz * dg then
             (candLoss, candParams, candGrad)
+          else if iter + 1 >= maxLineSearch then
+            if Real.isFinite candVal orelse not (Real.isFinite loss0Val) then
+              (candLoss, candParams, candGrad)
+            else
+              (loss0, params, grad0)
           else
             lineSearch (iter + 1, 0.5 * stepSz)
         end

@@ -194,7 +194,7 @@ struct
     in List.app (fn f => pushFrame (buf, f)) fs; ByteBuf.toVector buf end
 
   fun takeBytes (v, off, n, ft) =
-    if off + n > Word8Vector.length v then
+    if n < 0 orelse off < 0 orelse n > Word8Vector.length v - off then
       fail (QuicTypes.frameEncodingError, SOME ft, "truncated QUIC frame payload")
     else
       (Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME n)), off + n)
@@ -237,13 +237,25 @@ struct
           val () = if IntInf.> (firstRange, largest) then
                      fail (QuicTypes.frameEncodingError, SOME ft, "ACK first range exceeds largest acknowledged")
                    else ()
-          fun readRanges (0, p, acc) = (List.rev acc, p)
-            | readRanges (k, p, acc) =
+          val smallest0 = IntInf.- (largest, firstRange)
+          val i2 = IntInf.fromInt 2
+          fun readRanges (0, p, _, acc) = (List.rev acc, p)
+            | readRanges (k, p, prevSmallest, acc) =
                 let
                   val (g, pa) = QuicTypes.decodeVarInt (v, p)
                   val (l, pb) = QuicTypes.decodeVarInt (v, pa)
-                in readRanges (k - 1, pb, AckRange {gap = g, length = l} :: acc) end
-          val (ranges, p5) = readRanges (rc, p4, [])
+                  val hi = IntInf.- (IntInf.- (prevSmallest, g), i2)
+                  val () =
+                    if IntInf.< (hi, i0) then
+                      fail (QuicTypes.frameEncodingError, SOME ft, "ACK range gap underflows packet number 0")
+                    else ()
+                  val lo = IntInf.- (hi, l)
+                  val () =
+                    if IntInf.< (lo, i0) then
+                      fail (QuicTypes.frameEncodingError, SOME ft, "ACK range length underflows packet number 0")
+                    else ()
+                in readRanges (k - 1, pb, lo, AckRange {gap = g, length = l} :: acc) end
+          val (ranges, p5) = readRanges (rc, p4, smallest0, [])
           val (ecn, p6) =
             if ft = IntInf.fromInt 0x03 then
               let
@@ -268,6 +280,10 @@ struct
         let
           val (co, p1) = QuicTypes.decodeVarInt (v, p0)
           val (dat, p2) = takeVarBytes (v, p1, ft)
+          val () =
+            if IntInf.> (IntInf.+ (co, IntInf.fromInt (Word8Vector.length dat)), QuicTypes.maxVarInt) then
+              fail (QuicTypes.frameEncodingError, SOME ft, "CRYPTO offset + length exceeds 2^62 - 1")
+            else ()
         in (Crypto {offset = co, data = dat}, p2) end
       else if ft = IntInf.fromInt 0x07 then
         let
@@ -287,6 +303,10 @@ struct
           val (dat, p3) =
             if hasLen then takeVarBytes (v, p2, ft)
             else (Word8VectorSlice.vector (Word8VectorSlice.slice (v, p2, NONE)), total)
+          val () =
+            if IntInf.> (IntInf.+ (so, IntInf.fromInt (Word8Vector.length dat)), QuicTypes.maxVarInt) then
+              fail (QuicTypes.frameEncodingError, SOME ft, "STREAM offset + length exceeds 2^62 - 1")
+            else ()
         in (Stream {streamId = sid, offset = so, fin = fin, data = dat}, p3) end
       else if ft = IntInf.fromInt 0x10 then
         let val (md, p1) = QuicTypes.decodeVarInt (v, p0) in (MaxData md, p1) end
@@ -309,7 +329,10 @@ struct
           val (lim, p2) = QuicTypes.decodeVarInt (v, p1)
         in (StreamDataBlocked {streamId = sid, limit = lim}, p2) end
       else if ft = IntInf.fromInt 0x16 orelse ft = IntInf.fromInt 0x17 then
-        let val (lim, p1) = QuicTypes.decodeVarInt (v, p0)
+        let
+          val (lim, p1) = QuicTypes.decodeVarInt (v, p0)
+          val maxLim = IntInf.<< (IntInf.fromInt 1, 0w60)
+          val () = if IntInf.> (lim, maxLim) then fail (QuicTypes.frameEncodingError, SOME ft, "STREAMS_BLOCKED > 2^60") else ()
         in (StreamsBlocked {bidi = ft = IntInf.fromInt 0x16, limit = lim}, p1) end
       else if ft = IntInf.fromInt 0x18 then
         let

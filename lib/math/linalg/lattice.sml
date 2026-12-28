@@ -383,7 +383,14 @@ struct
       if n = 0 then
         MathError.raiseError (MathError.Domain, "Lattice.linDep", "empty input vector")
       else if n = 1 then
-        Vector.fromList [oneI]
+        let
+          val () =
+            if not (ComplexBall.isFinite (Vector.sub (xs, 0))) then
+              MathError.raiseError (MathError.Precision, "Lattice.linDep", "non-finite complex ball")
+            else ()
+        in
+          Vector.fromList [oneI]
+        end
       else
         let
           fun scan (i, maxTopOpt : IntInf.int option, minRadAccOpt : IntInf.int option, hasImag : bool) =
@@ -457,10 +464,30 @@ struct
                     BigFloat.roundInt (BigFloat.mul2Exp (RealBall.mid (ComplexBall.im (Vector.sub (xs, j))), shift)))
                 val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
                 val u = lll {delta = delta, removeDeps = false} mat
-                (* Pick the shortest relation in the first few columns with smallest residual *)
+                (* Pick the shortest relation across all reduced columns *)
                 fun colVec j = Vector.tabulate (n, fn i => IntMat.sub (u, i, j))
+                val matU = IntMat.mul (mat, u)
+                fun colNormSq j =
+                  let
+                    fun go (i, acc) =
+                      if i >= rows then acc
+                      else
+                        let val x = IntMat.sub (matU, i, j) in
+                          go (i + 1, IntInf.+ (acc, IntInf.* (x, x)))
+                        end
+                  in
+                    go (0, zeroI)
+                  end
+                fun bestCol (j, bIdx, bNorm) =
+                  if j >= n then bIdx
+                  else
+                    let val nj = colNormSq j in
+                      if IntInf.< (nj, bNorm) then bestCol (j + 1, j, nj)
+                      else bestCol (j + 1, bIdx, bNorm)
+                    end
+                val chosen = bestCol (1, 0, colNormSq 0)
               in
-                normalizeSignAndContent (colVec 0)
+                normalizeSignAndContent (colVec chosen)
               end
         end
     end
@@ -511,7 +538,7 @@ struct
               val normInf = Vector.foldl (fn (c, acc) =>
                 let val a = IntInf.abs c in if IntInf.> (a, acc) then a else acc end) zeroI coeffs
               (* Landau-Mignotte bound for coefficients of factors of lc * p0 *)
-              val bound = IntInf.* (IntInf.* (IntInf.fromInt (d + 1), IntInf.pow (twoI, d div 2)),
+              val bound = IntInf.* (IntInf.* (IntInf.fromInt (d + 1), IntInf.pow (twoI, d)),
                                     IntInf.* (normInf, IntInf.abs lc))
               val target = IntInf.* (twoI, bound)
               fun findLiftExp (k, pw) =
@@ -655,9 +682,24 @@ struct
 
   (* ---- Exact rational LDL^T verification + high-precision Fincke-Pohst ---- *)
 
-  fun exactCholeskyLDL (oper : string, g : IntMat.t)
-      : {dRat : Rational.t array, qRat : Rational.t array array,
-         dBall : RealBall.t array, qBall : RealBall.t array array} =
+  fun gramWorkPrec (g : IntMat.t) : int =
+    let
+      val r = IntMat.rows g
+      val c = IntMat.cols g
+      fun loop (i, j, mx) =
+        if i >= r then mx
+        else if j >= c then loop (i + 1, 0, mx)
+        else
+          let val bl = MathBits.bitLength (IntInf.abs (IntMat.sub (g, i, j))) in
+            loop (i, j + 1, if bl > mx then bl else mx)
+          end
+      val maxBits = loop (0, 0, 0)
+    in
+      Int.max (128, 2 * maxBits + 64)
+    end
+
+  fun exactCholeskyRat (oper : string, g : IntMat.t)
+      : {dRat : Rational.t array, qRat : Rational.t array array} =
     let
       val n = checkSymmetricSquare (oper, g)
       val dRat = Array.array (n, Rational.zero)
@@ -697,7 +739,16 @@ struct
             step (i + 1)
           end
       val () = step 0
-      val wp = 128
+    in
+      {dRat = dRat, qRat = qRat}
+    end
+
+  fun exactCholeskyLDL (oper : string, wp : int, g : IntMat.t)
+      : {dRat : Rational.t array, qRat : Rational.t array array,
+         dBall : RealBall.t array, qBall : RealBall.t array array} =
+    let
+      val {dRat, qRat} = exactCholeskyRat (oper, g)
+      val n = Array.length dRat
       val dBall = Array.tabulate (n, fn i => RealBall.fromRational wp (Array.sub (dRat, i)))
       val qBall = Array.tabulate (n, fn i =>
         Array.tabulate (n, fn j => RealBall.fromRational wp (Array.sub (Array.sub (qRat, i), j))))
@@ -709,6 +760,10 @@ struct
     let
       val remHi = RealBall.upper wp rem
       val dkLo = RealBall.lower wp dk
+      val () =
+        if BigFloat.le (dkLo, BigFloat.zero) then
+          MathError.raiseError (MathError.Precision, "Lattice.boundInterval", "insufficient Cholesky working precision")
+        else ()
       val radHi =
         if BigFloat.le (remHi, BigFloat.zero) then BigFloat.zero
         else BigFloat.sqrt (wp, BigFloat.ToPosInf, BigFloat.divide (wp, BigFloat.ToPosInf, remHi, dkLo))
@@ -720,31 +775,41 @@ struct
       (lo, hi)
     end
 
-  fun schnorrOrder (center : IntInf.int, lo : IntInf.int, hi : IntInf.int) : IntInf.int list =
-    let
-      val start =
-        if IntInf.< (center, lo) then lo
-        else if IntInf.> (center, hi) then hi
-        else center
-      fun go (step : IntInf.int, acc : IntInf.int list) : IntInf.int list =
-        let
-          val up = IntInf.+ (start, step)
-          val dn = IntInf.- (start, step)
-          val upOk = IntInf.<= (up, hi)
-          val dnOk = step <> zeroI andalso IntInf.>= (dn, lo)
-        in
-          if not upOk andalso not dnOk then List.rev acc
+  (* Lazy Schnorr-Euchner zigzag over [lo, hi] starting near center.
+     `tryVal v` returns true when v is within the current bound, false if pruned. *)
+  fun appSchnorrPruned (center : IntInf.int, lo : IntInf.int, hi : IntInf.int,
+                        wp : int, sk : RealBall.t, tryVal : IntInf.int -> bool) : unit =
+    if IntInf.> (lo, hi) then ()
+    else
+      let
+        val start =
+          if IntInf.< (center, lo) then lo
+          else if IntInf.> (center, hi) then hi
+          else center
+        fun go (step : IntInf.int, upAlive : bool, dnAlive : bool) : unit =
+          if not upAlive andalso not dnAlive then ()
           else
             let
-              val acc1 = if upOk then up :: acc else acc
-              val acc2 = if dnOk then dn :: acc1 else acc1
+              val up = IntInf.+ (start, step)
+              val dn = IntInf.- (start, step)
+              val upOk = upAlive andalso IntInf.<= (up, hi)
+              val dnOk = dnAlive andalso step <> zeroI andalso IntInf.>= (dn, lo)
+              val upNext =
+                if not upOk then false
+                else if tryVal up then true
+                else not (RealBall.isNonNegative (RealBall.add wp (RealBall.fromIntInf up, sk)))
+              val dnNext =
+                if step = zeroI then dnAlive andalso IntInf.> (start, lo)
+                else if not dnOk then false
+                else if tryVal dn then true
+                else not (RealBall.isNonPositive (RealBall.add wp (RealBall.fromIntInf dn, sk)))
             in
-              go (IntInf.+ (step, oneI), acc2)
+              if not upNext andalso not dnNext then ()
+              else go (IntInf.+ (step, oneI), upNext, dnNext)
             end
-        end
-    in
-      go (zeroI, [])
-    end
+      in
+        go (zeroI, true, true)
+      end
 
   fun qfMinim {gram : IntMat.t, boundOpt : IntInf.int option, maxVecsOpt : int option} : minim_result =
     let
@@ -753,7 +818,7 @@ struct
         case maxVecsOpt of
           NONE => ~1
         | SOME m => if m < 0 then 0 else m
-      val _ = exactCholeskyLDL ("Lattice.qfMinim", gram)
+      val _ = exactCholeskyRat ("Lattice.qfMinim", gram)
     in
       if n = 0 then
         {count = zeroI, maxNorm = Rational.zero, vectors = []}
@@ -766,8 +831,8 @@ struct
               let
                 val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
                 val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfMinim", delta, gram)
-                val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfMinim", gRed)
-                val wp = 128
+                val wp = Int.max (gramWorkPrec gRed, 2 * MathBits.bitLength b + 64)
+                val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfMinim", wp, gRed)
                 val xArr = Array.array (n, zeroI)
                 val count = ref zeroI
                 val maxFound = ref zeroI
@@ -841,8 +906,8 @@ struct
             let
               val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
               val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfMinim", delta, gram)
-              val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfMinim", gRed)
-              val wp = 128
+              val wp = gramWorkPrec gRed
+              val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfMinim", wp, gRed)
               fun minDiag (i, cur) =
                 if i >= n then cur
                 else
@@ -896,19 +961,11 @@ struct
                       val dk = Array.sub (dBall, k)
                       val (lo, hi) = boundInterval (wp, sk, dk, remBudget)
                       val center = BigFloat.roundInt (RealBall.mid (RealBall.neg sk))
-                      val candidates =
-                        if allZero then
-                          let
-                            val pos = List.filter (fn v => IntInf.> (v, zeroI)) (schnorrOrder (center, oneI, hi))
-                          in
-                            if IntInf.<= (lo, zeroI) andalso IntInf.<= (zeroI, hi) then zeroI :: pos else pos
-                          end
-                        else schnorrOrder (center, lo, hi)
                       fun tryVal xk =
                         let
                           val curRem = RealBall.sub wp (RealBall.fromIntInf (!bestNorm), usedNorm)
                         in
-                          if RealBall.isNegative curRem then ()
+                          if RealBall.isNegative curRem then false
                           else
                             let
                               val () = Array.update (xArr, k, xk)
@@ -916,12 +973,16 @@ struct
                               val nextUsed = RealBall.add wp (usedNorm, term)
                             in
                               if not (RealBall.provablyGt (nextUsed, RealBall.fromIntInf (!bestNorm))) then
-                                search (k - 1, nextUsed, allZero andalso xk = zeroI)
-                              else ()
+                                (search (k - 1, nextUsed, allZero andalso xk = zeroI); true)
+                              else false
                             end
                         end
                     in
-                      List.app tryVal candidates
+                      if allZero then
+                        (if IntInf.<= (lo, zeroI) andalso IntInf.<= (zeroI, hi) then ignore (tryVal zeroI) else ();
+                         appSchnorrPruned (center, oneI, hi, wp, sk, tryVal))
+                      else
+                        appSchnorrPruned (center, lo, hi, wp, sk, tryVal)
                     end
                 end
             in
@@ -947,15 +1008,15 @@ struct
   fun forQfVec (gram : IntMat.t, bound : IntInf.int) : IntInf.int vector MathIter.stream =
     let
       val n = checkSymmetricSquare ("Lattice.forQfVec", gram)
-      val _ = exactCholeskyLDL ("Lattice.forQfVec", gram)
+      val _ = exactCholeskyRat ("Lattice.forQfVec", gram)
     in
       if n = 0 orelse IntInf.<= (bound, zeroI) then MathIter.Nil
       else
         let
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
           val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.forQfVec", delta, gram)
-          val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.forQfVec", gRed)
-          val wp = 128
+          val wp = Int.max (gramWorkPrec gRed, 2 * MathBits.bitLength bound + 64)
+          val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.forQfVec", wp, gRed)
 
           fun makeFrame (k : int, xVec : IntInf.int vector, remBudget : RealBall.t, allZero : bool) : fp_frame option =
             if RealBall.isNegative remBudget then NONE
@@ -1060,7 +1121,7 @@ struct
         if bound < 0 then
           MathError.raiseError (MathError.Domain, "Lattice.qfRep", "bound must be non-negative")
         else ()
-      val _ = exactCholeskyLDL ("Lattice.qfRep", gram)
+      val _ = exactCholeskyRat ("Lattice.qfRep", gram)
     in
       if bound = 0 then Vector.fromList []
       else if n = 0 then Vector.tabulate (bound, fn _ => zeroI)
@@ -1114,19 +1175,37 @@ struct
         if Vector.length target <> n then
           MathError.raiseError (MathError.DimensionMismatch, "Lattice.qfCvp", "target dimension mismatch")
         else ()
-      val _ = exactCholeskyLDL ("Lattice.qfCvp", gram)
+      val () =
+        if not (Vector.all RealBall.isFinite target) then
+          MathError.raiseError (MathError.Precision, "Lattice.qfCvp", "non-finite target entry")
+        else ()
+      val () =
+        case boundOpt of
+          SOME bnd =>
+            if not (RealBall.isFinite bnd) then
+              MathError.raiseError (MathError.Precision, "Lattice.qfCvp", "non-finite distance bound")
+            else ()
+        | NONE => ()
+      val _ = exactCholeskyRat ("Lattice.qfCvp", gram)
       val maxVecs =
         case maxVecsOpt of
           NONE => ~1
         | SOME m => if m < 0 then 0 else m
     in
       if n = 0 then
-        {count = oneI, maxDist = RealBall.zero, vectors = if maxVecs = 0 then [] else [Vector.fromList []]}
+        case boundOpt of
+          SOME bnd =>
+            if RealBall.isNegative bnd then
+              {count = zeroI, maxDist = RealBall.zero, vectors = []}
+            else
+              {count = oneI, maxDist = RealBall.zero, vectors = if maxVecs = 0 then [] else [Vector.fromList []]}
+        | NONE =>
+            {count = oneI, maxDist = RealBall.zero, vectors = if maxVecs = 0 then [] else [Vector.fromList []]}
       else
         let
-          val wp = Int.max (prec + 64, 128)
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
           val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfCvp", delta, gram)
+          val wp = Int.max (Int.max (prec + 64, 128), gramWorkPrec gRed)
           val lllUInv = invUnimodular lllU
           val targetRed = Vector.tabulate (n, fn i =>
             let
@@ -1140,7 +1219,7 @@ struct
             in
               dot (0, RealBall.zero)
             end)
-          val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfCvp", gRed)
+          val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfCvp", wp, gRed)
 
           fun evalDistRed (yVec : IntInf.int vector) : RealBall.t =
             let
@@ -1240,17 +1319,17 @@ struct
                           val dk = Array.sub (dBall, k)
                           val (lo, hi) = boundInterval (wp, sk, dk, rem)
                           val center = BigFloat.roundInt (RealBall.mid (RealBall.neg sk))
-                          val candidates = schnorrOrder (center, lo, hi)
                           fun tryVal yk =
                             let
                               val () = Array.update (yArr, k, yk)
                               val term = RealBall.mul wp (dk, RealBall.sqr wp (RealBall.add wp (RealBall.fromIntInf yk, sk)))
                               val nextUsed = RealBall.add wp (usedDist, term)
                             in
-                              if not (RealBall.provablyGt (nextUsed, bnd)) then search (k - 1, nextUsed) else ()
+                              if not (RealBall.provablyGt (nextUsed, bnd)) then (search (k - 1, nextUsed); true)
+                              else false
                             end
                         in
-                          List.app tryVal candidates
+                          appSchnorrPruned (center, lo, hi, wp, sk, tryVal)
                         end
                     end
                 in
@@ -1260,9 +1339,10 @@ struct
           | NONE =>
               let
                 val bestDist = ref babaiDist
+                val pruneBound = ref babaiDist
                 fun search (k : int, usedDist : RealBall.t) : unit =
                   let
-                    val rem = RealBall.sub wp (!bestDist, usedDist)
+                    val rem = RealBall.sub wp (!pruneBound, usedDist)
                   in
                     if k < 0 then
                       let
@@ -1271,11 +1351,15 @@ struct
                       in
                         if RealBall.provablyLt (dist, !bestDist) then
                           (bestDist := dist;
+                           pruneBound := dist;
                            count := oneI;
                            if maxVecs = 0 then (vecs := []; vecCount := 0)
                            else (vecs := [matVecMul (lllU, yVec)]; vecCount := 1))
-                        else if not (RealBall.provablyGt (dist, !bestDist)) then
-                          (bestDist := RealBall.union wp (!bestDist, dist);
+                        else if not (RealBall.provablyGt (dist, !pruneBound)) then
+                          (if BigFloat.lt (RealBall.upper wp dist, RealBall.upper wp (!pruneBound)) then
+                             pruneBound := dist
+                           else ();
+                           bestDist := RealBall.union wp (!bestDist, dist);
                            count := IntInf.+ (!count, oneI);
                            if maxVecs < 0 orelse !vecCount < maxVecs then
                              (vecs := matVecMul (lllU, yVec) :: !vecs;
@@ -1299,19 +1383,19 @@ struct
                         val dk = Array.sub (dBall, k)
                         val (lo, hi) = boundInterval (wp, sk, dk, rem)
                         val center = BigFloat.roundInt (RealBall.mid (RealBall.neg sk))
-                        val candidates = schnorrOrder (center, lo, hi)
                         fun tryVal yk =
-                          if RealBall.provablyGt (usedDist, !bestDist) then ()
+                          if RealBall.provablyGt (usedDist, !pruneBound) then false
                           else
                             let
                               val () = Array.update (yArr, k, yk)
                               val term = RealBall.mul wp (dk, RealBall.sqr wp (RealBall.add wp (RealBall.fromIntInf yk, sk)))
                               val nextUsed = RealBall.add wp (usedDist, term)
                             in
-                              if not (RealBall.provablyGt (nextUsed, !bestDist)) then search (k - 1, nextUsed) else ()
+                              if not (RealBall.provablyGt (nextUsed, !pruneBound)) then (search (k - 1, nextUsed); true)
+                              else false
                             end
                       in
-                        List.app tryVal candidates
+                        appSchnorrPruned (center, lo, hi, wp, sk, tryVal)
                       end
                   end
               in
@@ -1480,7 +1564,7 @@ struct
         if IntMat.rows eg <> n orelse IntMat.cols eg <> n then
           MathError.raiseError (MathError.DimensionMismatch, "Lattice.qfAuto", "extraGram dimension mismatch")
         else ()) extraGrams
-      val _ = exactCholeskyLDL ("Lattice.qfAuto", gram)
+      val _ = exactCholeskyRat ("Lattice.qfAuto", gram)
     in
       if n = 0 then {order = oneI, generators = []}
       else if n = 1 then
@@ -1823,7 +1907,7 @@ struct
   fun qfIsomInit (gram : IntMat.t, maxNormOpt : IntInf.int option) : isom_data =
     let
       val n = checkSymmetricSquare ("Lattice.qfIsomInit", gram)
-      val _ = exactCholeskyLDL ("Lattice.qfIsomInit", gram)
+      val _ = exactCholeskyRat ("Lattice.qfIsomInit", gram)
       val () =
         case maxNormOpt of
           SOME b =>
@@ -1877,7 +1961,7 @@ struct
   fun qfIsom (data : isom_data, g2 : IntMat.t) : IntMat.t option =
     let
       val n2 = checkSymmetricSquare ("Lattice.qfIsom", g2)
-      val _ = exactCholeskyLDL ("Lattice.qfIsom", g2)
+      val _ = exactCholeskyRat ("Lattice.qfIsom", g2)
       val n = #dim data
     in
       if n2 <> n then NONE
@@ -2028,57 +2112,84 @@ struct
     end
 
   fun qfOrbits (grp : auto_group, vecs : IntInf.int vector list) : IntInf.int vector list list =
-    case vecs of
-      [] => []
-    | _ =>
-        let
-          val gens = #generators grp
-          val targetSet =
-            List.foldl (fn (v, m) => vmInsert (m, v, true)) VMLeaf vecs
-          fun orbitOf (seed : IntInf.int vector, globalSeen : bool vec_map)
-              : IntInf.int vector list * bool vec_map =
-            let
-              fun bfs ([], localSeen, acc) = (List.rev acc, localSeen)
-                | bfs (q :: qs, localSeen, acc) =
-                    let
-                      fun step ([], lSeen, nq) = (lSeen, nq)
-                        | step (g :: gs, lSeen, nq) =
-                            let
-                              val nxt = matVecMul (g, q)
-                            in
-                              case vmLookup (lSeen, nxt) of
-                                SOME _ => step (gs, lSeen, nq)
-                              | NONE => step (gs, vmInsert (lSeen, nxt, true), nxt :: nq)
-                            end
-                      val (lSeen', added) = step (gens, localSeen, [])
-                      val acc' =
-                        case vmLookup (targetSet, q) of
-                          SOME true => q :: acc
-                        | _ => acc
-                    in
-                      bfs (added @ qs, lSeen', acc')
-                    end
-            in
-              bfs ([seed], vmInsert (globalSeen, seed, true), [])
+    let
+      val gens = #generators grp
+      val expectedDimOpt =
+        case gens of
+          g0 :: _ =>
+            let val d = IntMat.rows g0 in
+              List.app (fn g =>
+                if IntMat.rows g <> d orelse IntMat.cols g <> d then
+                  MathError.raiseError (MathError.DimensionMismatch, "Lattice.qfOrbits",
+                    "generator matrices must be square with matching dimension")
+                else ()) gens;
+              SOME d
             end
-          fun partition ([], _, orbits) = List.rev orbits
-            | partition (v :: vs, seen, orbits) =
-                case vmLookup (seen, v) of
-                  SOME true => partition (vs, seen, orbits)
-                | _ =>
-                    let val (orb, seen') = orbitOf (v, seen) in
-                      partition (vs, seen', orb :: orbits)
-                    end
-        in
-          partition (vecs, VMLeaf, [])
-        end
+        | [] =>
+            (case vecs of
+               [] => NONE
+             | v0 :: _ => SOME (Vector.length v0))
+      val () =
+        case expectedDimOpt of
+          NONE => ()
+        | SOME d =>
+            List.app (fn v =>
+              if Vector.length v <> d then
+                MathError.raiseError (MathError.DimensionMismatch, "Lattice.qfOrbits",
+                  "vector length does not match group dimension")
+              else ()) vecs
+    in
+      case vecs of
+        [] => []
+      | _ =>
+          let
+            val targetSet =
+              List.foldl (fn (v, m) => vmInsert (m, v, true)) VMLeaf vecs
+            fun orbitOf (seed : IntInf.int vector, globalSeen : bool vec_map)
+                : IntInf.int vector list * bool vec_map =
+              let
+                fun bfs ([], localSeen, acc) = (List.rev acc, localSeen)
+                  | bfs (q :: qs, localSeen, acc) =
+                      let
+                        fun step ([], lSeen, nq) = (lSeen, nq)
+                          | step (g :: gs, lSeen, nq) =
+                              let
+                                val nxt = matVecMul (g, q)
+                              in
+                                case vmLookup (lSeen, nxt) of
+                                  SOME _ => step (gs, lSeen, nq)
+                                | NONE => step (gs, vmInsert (lSeen, nxt, true), nxt :: nq)
+                              end
+                        val (lSeen', added) = step (gens, localSeen, [])
+                        val acc' =
+                          case vmLookup (targetSet, q) of
+                            SOME true => q :: acc
+                          | _ => acc
+                      in
+                        bfs (added @ qs, lSeen', acc')
+                      end
+              in
+                bfs ([seed], vmInsert (globalSeen, seed, true), [])
+              end
+            fun partition ([], _, orbits) = List.rev orbits
+              | partition (v :: vs, seen, orbits) =
+                  case vmLookup (seen, v) of
+                    SOME true => partition (vs, seen, orbits)
+                  | _ =>
+                      let val (orb, seen') = orbitOf (v, seen) in
+                        partition (vs, seen', orb :: orbits)
+                      end
+          in
+            partition (vecs, VMLeaf, [])
+          end
+    end
 
   (* ---- Perfection rank (`qfPerfection`) ---- *)
 
   fun qfPerfection (gram : IntMat.t) : int =
     let
       val n = checkSymmetricSquare ("Lattice.qfPerfection", gram)
-      val _ = exactCholeskyLDL ("Lattice.qfPerfection", gram)
+      val _ = exactCholeskyRat ("Lattice.qfPerfection", gram)
     in
       if n = 0 then 0
       else

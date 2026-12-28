@@ -171,11 +171,70 @@ struct
           } bytes3)
     end
 
+  fun testHardeningAndStrictParsing () =
+    let
+      val overflowAsc =
+        "NCOLS 999999999999999999999999999999\nNROWS 2\nXLLCORNER 0\nYLLCORNER 0\nCELLSIZE 1\n1 2\n"
+      val tildeAsc =
+        "NCOLS 2\nNROWS 1\nXLLCORNER 0\nYLLCORNER 0\nCELLSIZE 1\n~5 10\n"
+      val dotExpAsc =
+        "NCOLS 2\nNROWS 1\nXLLCORNER 0\nYLLCORNER 0\nCELLSIZE 1\n1.e5 10\n"
+      val rNanNd = GR.tabulate {
+        width = 2, height = 2, bandCount = 1, bandType = GR.F64,
+        geotransform = GR.northUpGeotransform {
+          originX = 0.0, originY = 2.0, pixelWidth = 1.0, pixelHeightAbs = 1.0
+        },
+        crs = NONE, noData = SOME (0.0 / 0.0)
+      } (fn (_, x, y) =>
+        if x = 0 andalso y = 0 then 0.0 / 0.0
+        else if x = 1 andalso y = 0 then Real.posInf
+        else if x = 0 andalso y = 1 then 1.0e~18
+        else 42.0)
+      val ascOut = AG.writeAsc rNanNd
+      val rBack = AG.readAsc ascOut
+
+      (* Extreme float values in writeHgt must clamp without raising Overflow *)
+      val rExtreme = GR.tabulate {
+        width = 2, height = 2, bandCount = 1, bandType = GR.F64,
+        geotransform = GR.identityGeotransform, crs = SOME Crs.wgs84, noData = SOME ~9999.0
+      } (fn (_, x, y) =>
+        if x = 0 andalso y = 0 then 1.0e20
+        else if x = 1 andalso y = 0 then ~1.0e20
+        else if x = 0 andalso y = 1 then Real.posInf
+        else 500.0)
+      val hgtExtreme = AG.writeHgt rExtreme
+      val decExtreme = AG.readHgtWith {
+        limits = GR.defaultLimits, swLatDeg = 0.0, swLonDeg = 0.0, size = SOME 2
+      } hgtExtreme
+    in
+      raises ("ASCII Grid huge NCOLS raises LimitExceeded without Overflow",
+        isErr E.LimitExceeded, fn () => AG.readAsc overflowAsc);
+      raises ("ASCII Grid rejects SML tilde minus sign",
+        isErr E.FormatError, fn () => AG.readAsc tildeAsc);
+      raises ("ASCII Grid rejects non-strict '1.e5' token",
+        isErr E.FormatError, fn () => AG.readAsc dotExpAsc);
+      raises ("World file rejects non-strict '1.e5'",
+        isErr E.FormatError, fn () => AG.parseWorldFile "1.e5\n0\n0\n-1\n0\n0\n");
+      raises ("World file rejects SML tilde '~1.0'",
+        isErr E.FormatError, fn () => AG.parseWorldFile "1\n0\n0\n~1.0\n0\n0\n");
+      check ("writeAsc handles NaN NoData, Inf cell, and preserves 1e-18",
+        GR.isNoData (rBack, 0, 0, 0)
+        andalso GR.isNoData (rBack, 0, 1, 0)
+        andalso Real.abs (GR.getSample (rBack, 0, 0, 1) - 1.0e~18) < 1.0e~30
+        andalso approx (GR.getSample (rBack, 0, 1, 1), 42.0, 1.0e~12));
+      check ("writeHgt clamps 1e20/-1e20 to +/-32767 and maps Inf to void -32768",
+        Real.== (GR.getSample (decExtreme, 0, 0, 0), 32767.0)
+        andalso Real.== (GR.getSample (decExtreme, 0, 1, 0), ~32767.0)
+        andalso GR.isNoData (decExtreme, 0, 0, 1)
+        andalso Real.== (GR.getSample (decExtreme, 0, 1, 1), 500.0))
+    end
+
   val tests =
     Test.describe "gis/raster/ascii_hgt"
       [Test.it "ascii-grid" testAsciiGrid,
        Test.it "world-files" testWorldFiles,
-       Test.it "srtm-hgt" testSrtmHgt]
+       Test.it "srtm-hgt" testSrtmHgt,
+       Test.it "hardening-and-strict-parsing" testHardeningAndStrictParsing]
 end
 
 structure GisRasterAsciiHgtTestsMain =

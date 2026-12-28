@@ -119,18 +119,41 @@ struct
     if IntInf.< (n, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ n)
     else IntInf.toString n
 
+  fun isAsciiIntStr (s : string) : bool =
+    let val n = String.size s
+    in
+      if n = 0 then false
+      else
+        let
+          val start = if String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"+" then 1 else 0
+        in
+          start < n andalso
+          let
+            fun lp i =
+              if i >= n then true
+              else
+                let val c = String.sub (s, i)
+                in c >= #"0" andalso c <= #"9" andalso lp (i + 1) end
+          in lp start end
+        end
+    end
+
   fun parseAsciiInt (s : string) : int option =
     let val t = Ascii.trim s
     in
-      if String.size t > 0 andalso String.sub (t, 0) = #"-" then
-        Int.fromString ("~" ^ String.extract (t, 1, NONE))
-      else Int.fromString t
+      if not (isAsciiIntStr t) then NONE
+      else
+        (if String.sub (t, 0) = #"-" then
+           Int.fromString ("~" ^ String.extract (t, 1, NONE))
+         else Int.fromString t)
+        handle Overflow => NONE
     end
 
   fun parseAsciiIntInf (s : string) : IntInf.int option =
     let val t = Ascii.trim s
     in
-      if String.size t > 0 andalso String.sub (t, 0) = #"-" then
+      if not (isAsciiIntStr t) then NONE
+      else if String.sub (t, 0) = #"-" then
         IntInf.fromString ("~" ^ String.extract (t, 1, NONE))
       else IntInf.fromString t
     end
@@ -139,7 +162,9 @@ struct
     let
       val t = Ascii.trim s
       val sml = String.map (fn #"-" => #"~" | c => c) t
-    in Real.fromString sml end
+    in
+      Real.fromString sml handle Overflow => NONE
+    end
 
   fun formatAsciiReal (r : real) : string =
     String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 15)) r)
@@ -341,8 +366,11 @@ struct
       | "r8" => (case parseAsciiReal txt of SOME r => VtR8 r | NONE => VtOther e)
       | "decimal" => VtDecimal (Ascii.trim txt)
       | "filetime" => (case parseW3cInstant txt of SOME inst => VtFiletime inst | NONE => VtOther e)
-      | "blob" => (case Base64.decode txt of SOME bv => VtBlob bv | NONE => VtOther e)
+      | "blob" =>
+          let val cleaned = String.implode (List.filter (fn c => not (Char.isSpace c)) (String.explode txt))
+          in case Base64.decode cleaned of SOME bv => VtBlob bv | NONE => VtOther e end
       | "clsid" => VtClsid (Ascii.trim txt)
+      | "variant" => (case Xml.childElements e of [inner] => parseVariant inner | _ => VtOther e)
       | "vector" => VtVector (List.map parseVariant (Xml.childElements e))
       | _ => VtOther e
     end
@@ -404,7 +432,7 @@ struct
           (fn {fmtid, pid, name, value} =>
             #node cp "property"
               [XmlBuild.attr ("fmtid", fmtid),
-               XmlBuild.attr ("pid", Int.toString pid),
+               XmlBuild.attr ("pid", formatAsciiInt pid),
                XmlBuild.attr ("name", name)]
               [writeVariant vt value])
           props

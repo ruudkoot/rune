@@ -66,12 +66,13 @@ struct
 
   fun bedToRel (recs : BioBed.record list) : Rel.t =
     let
-      val chroms = DynArray.new (Int.max (1, List.length recs), "")
-      val starts = DynArray.new (Int.max (1, List.length recs), Int64.fromInt 0)
-      val stops = DynArray.new (Int.max (1, List.length recs), Int64.fromInt 0)
-      val strands = DynArray.new (Int.max (1, List.length recs), ".")
-      val names = DynArray.new (Int.max (1, List.length recs), NONE : string option)
-      val scores = DynArray.new (Int.max (1, List.length recs), NONE : real option)
+      val n = Int.max (1, List.length recs)
+      val chroms = DynArray.new (n, "")
+      val starts = DynArray.new (n, Int64.fromInt 0)
+      val stops = DynArray.new (n, Int64.fromInt 0)
+      val strands = DynArray.new (n, ".")
+      val names = DynArray.new (n, NONE : string option)
+      val scores = DynArray.new (n, NONE : real option)
       val () = List.app (fn (r : BioBed.record) =>
         let
           val reg = #region r
@@ -238,7 +239,9 @@ struct
       val colDosage = RelCol.int "dosage"
       val hdrSamples = #samples hdr
       val nHdrSamples = Vector.length hdrSamples
-      val cap = Int.max (1, List.length recs * Int.max (1, nHdrSamples))
+      val estInf =
+        IntInf.* (IntInf.fromInt (List.length recs), IntInf.fromInt (Int.max (1, nHdrSamples)))
+      val cap = Int.max (1, IntInf.toInt (IntInf.min (estInf, IntInf.fromInt 65536)))
       val chroms = DynArray.new (cap, "")
       val poss = DynArray.new (cap, Int64.fromInt 0)
       val samples = DynArray.new (cap, "")
@@ -595,6 +598,27 @@ struct
     end
     handle exn => wrapExn exn
 
+  fun getRealOptCol (r : Rel.t, c : real RelCol.col) : real option vector =
+    let
+      val nm = RelCol.name c
+      fun checkFiniteOpt (NONE) = NONE
+        | checkFiniteOpt (SOME v) =
+            if Real.isFinite v then SOME v
+            else failBio (BioError.Format, "NON_FINITE_SCORE",
+                          "column '" ^ nm ^ "' contains non-finite real value")
+    in
+      case Rel.colKind (r, nm) of
+        RelCol.KReal => Vector.map checkFiniteOpt (Rel.getColOpt c r)
+      | RelCol.KInt =>
+          Vector.map (Option.map Real.fromInt) (Rel.getColOpt (RelCol.int nm) r)
+      | RelCol.KInt64 =>
+          Vector.map (Option.map (fn x => Real.fromLargeInt (Int64.toLarge x)))
+                     (Rel.getColOpt (RelCol.int64 nm) r)
+      | k =>
+          failBio (BioError.Format, "INVALID_COLUMN_TYPE",
+                   "column '" ^ nm ^ "' must be Real, Int, or Int64, got " ^ RelCol.kindToString k)
+    end
+
   fun relToBed (rel : Rel.t) : BioBed.record list =
     let
       val r = Rel.materialize rel
@@ -609,7 +633,7 @@ struct
         if Rel.hasCol (r, "name") then SOME (Rel.getColOpt colName r)
         else NONE
       val scoreOptVec =
-        if Rel.hasCol (r, "score") then SOME (Rel.getColOpt colScore r)
+        if Rel.hasCol (r, "score") then SOME (getRealOptCol (r, colScore))
         else NONE
       fun loop (i : int, acc : BioBed.record list) =
         if i < 0 then acc

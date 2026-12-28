@@ -156,13 +156,17 @@ struct
             val (nextBest, nextBad, shouldStop) =
               case (valLossOpt, #patience cfg) of
                 (SOME vl, SOME pat) =>
-                  (case bestValOpt of
-                     NONE => (SOME vl, 0, false)
-                   | SOME b =>
-                       if vl < b then (SOME vl, 0, false)
-                       else
-                         let val nb = badCount + 1
-                         in (SOME b, nb, nb >= pat) end)
+                  if not (Real.isFinite vl) then
+                    let val nb = badCount + 1
+                    in (bestValOpt, nb, nb >= pat) end
+                  else
+                    (case bestValOpt of
+                       NONE => (SOME vl, 0, false)
+                     | SOME b =>
+                         if vl < b then (SOME vl, 0, false)
+                         else
+                           let val nb = badCount + 1
+                           in (SOME b, nb, nb >= pat) end)
               | _ => (bestValOpt, badCount, false)
           in
             if shouldStop then

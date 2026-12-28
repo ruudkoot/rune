@@ -64,15 +64,41 @@ struct
 
   val maxLabelBytes : int = 512
 
+  fun isUtf8Cont (b : int) : bool = b >= 128 andalso b < 192
+
   fun clampStr (s : string) : string =
-    if String.size s <= maxLabelBytes then s
-    else String.substring (s, 0, maxLabelBytes)
+    let val n = String.size s
+    in
+      if n <= maxLabelBytes then s
+      else
+        let
+          fun back k =
+            if k <= 0 then 0
+            else if isUtf8Cont (Char.ord (String.sub (s, k))) then back (k - 1)
+            else k
+        in
+          String.substring (s, 0, back maxLabelBytes)
+        end
+    end
+
+  fun sanitizeFontSize (theme : VizTheme.t, fontSizePt : real) : real =
+    let
+      val fallback =
+        if Real.isFinite (#smallSizePt theme) andalso #smallSizePt theme > 0.0 then
+          #smallSizePt theme
+        else 8.5
+      val raw =
+        if Real.isFinite fontSizePt andalso fontSizePt > 0.0 then fontSizePt
+        else fallback
+    in
+      Real.max (4.0, Real.min (96.0, raw))
+    end
 
   fun strokeStyle (w : real, dash : real list) : DrawPath.stroke_style = {
-    widthPt = Real.max (0.1, w),
+    widthPt = if Real.isFinite w then Real.max (0.1, Real.min (100.0, w)) else 1.0,
     cap = DrawPath.CapRound,
     join = DrawPath.JoinRound,
-    dash = dash,
+    dash = if List.all (fn d => Real.isFinite d andalso d >= 0.0) dash then dash else [],
     dashOffset = 0.0
   }
 
@@ -103,14 +129,17 @@ struct
     }
 
   fun markerNode (shape : marker_shape, pt : G2.point, r0 : real,
-                  fillCol : Color.t, strokeCol : Color.t, strokeW : real) : Draw.node =
-    let
-      val r = Real.max (0.5, Real.min (40.0, r0))
-      val cx = #x pt
-      val cy = #y pt
-    in
-      if not (Real.isFinite cx) orelse not (Real.isFinite cy) then Draw.Empty
-      else
+                  fillCol : Color.t, strokeCol : Color.t, strokeW0 : real) : Draw.node =
+    if not (G2.isFinitePoint pt) orelse not (Real.isFinite r0) then Draw.Empty
+    else
+      let
+        val r = Real.max (0.5, Real.min (40.0, r0))
+        val strokeW =
+          if Real.isFinite strokeW0 then Real.max (0.0, Real.min (100.0, strokeW0))
+          else 0.0
+        val cx = #x pt
+        val cy = #y pt
+      in
         case shape of
           MarkerNone => Draw.Empty
         | MarkerCircle =>
@@ -203,7 +232,7 @@ struct
 
   fun measure {book, theme, fontSizePt, entries} : measured =
     let
-      val fsz = Real.max (4.0, Real.min (96.0, if Real.isFinite fontSizePt then fontSizePt else #smallSizePt theme))
+      val fsz = sanitizeFontSize (theme, fontSizePt)
       val items = List.map (fn e =>
         (e, layoutText (book, theme, fsz, FontLayout.AlignLeft, #label e))) entries
       val swatchW = 18.0
@@ -222,10 +251,14 @@ struct
     end
 
   fun build {theme : VizTheme.t, origin : G2.point, fontSizePt : real, measured : measured} : Draw.node =
-    if List.null (#items measured) then Draw.Empty
+    if List.null (#items measured)
+       orelse not (G2.isFinitePoint origin)
+       orelse not (Real.isFinite (#widthPt measured))
+       orelse not (Real.isFinite (#heightPt measured))
+       orelse #widthPt measured <= 0.0 orelse #heightPt measured <= 0.0 then Draw.Empty
     else
       let
-        val fsz = Real.max (4.0, Real.min (96.0, if Real.isFinite fontSizePt then fontSizePt else #smallSizePt theme))
+        val fsz = sanitizeFontSize (theme, fontSizePt)
         val boxW = #widthPt measured
         val boxH = #heightPt measured
         val bg = Color.withAlpha 0.90 (#surface theme)
@@ -288,132 +321,168 @@ struct
 
   fun buildColorbar {book : FontBook.t, theme : VizTheme.t, rect : G2.box,
                      fontSizePt : real, spec : colorbar_spec} : Draw.node =
-    let
-      val zMin = if Real.isFinite (#minVal spec) then #minVal spec else 0.0
-      val zMax0 = if Real.isFinite (#maxVal spec) then #maxVal spec else 1.0
-      val zMax = if zMax0 > zMin then zMax0 else zMin + 1.0
-      val fg = #foreground theme
-      val fsz = Real.max (4.0, Real.min (96.0, if Real.isFinite fontSizePt then fontSizePt else #smallSizePt theme))
-      val cs = #colorScale spec
-      val nStops = 11
-      val span = Real.max (1.0e~15, zMax - zMin)
-    in
-      case #orientation spec of
-        Vertical =>
+    if not (Real.isFinite (#minX rect) andalso Real.isFinite (#minY rect)
+            andalso Real.isFinite (#maxX rect) andalso Real.isFinite (#maxY rect)) then
+      Draw.Empty
+    else
+      let
+        val rMinX = Real.min (#minX rect, #maxX rect)
+        val rMaxX = Real.max (#minX rect, #maxX rect)
+        val rMinY = Real.min (#minY rect, #maxY rect)
+        val rMaxY = Real.max (#minY rect, #maxY rect)
+        val rectW = rMaxX - rMinX
+        val rectH = rMaxY - rMinY
+      in
+        if not (Real.isFinite rectW andalso Real.isFinite rectH)
+           orelse rectW <= 0.0 orelse rectH <= 0.0 then Draw.Empty
+        else
           let
-            val stops = List.tabulate (nStops, fn i =>
-              let
-                val t = Real.fromInt i / Real.fromInt (nStops - 1)
-                val z = zMax - t * (zMax - zMin)
-              in
-                {offset = t, color = VizScale.sampleColor (cs, (zMin, zMax)) z}
-              end)
-            val grad = Draw.LinearGradient {
-              p0 = G2.pt (#minX rect, #minY rect),
-              p1 = G2.pt (#minX rect, #maxY rect),
-              space = ColorPalette.InterpOklab,
-              stops = stops
-            }
-            val barNode = Draw.FillAndStroke {
-              contours = P.rect rect,
-              rule = Draw.NonZero,
-              fill = grad,
-              style = strokeStyle (0.65, []),
-              stroke = Draw.Solid fg
-            }
-            val barH = Real.max (8.0, #maxY rect - #minY rect)
-            val tks = List.filter #major (VizScale.ticks {
-              scale = VizScale.Linear,
-              minVal = zMin,
-              maxVal = zMax,
-              targetCount = 5,
-              availablePt = barH,
-              labelSizePt = fsz
-            })
-            val tickNodes = List.concat (List.map (fn tk =>
-              let val frac = (#value tk - zMin) / span
-              in
-                if frac < ~0.001 orelse frac > 1.001 then []
-                else
-                  let
-                    val py = #maxY rect - frac * barH
-                    val para = layoutText (book, theme, fsz, FontLayout.AlignLeft, #label tk)
-                  in
-                    [
-                      lineSegNode (G2.pt (#maxX rect, py), G2.pt (#maxX rect + 3.0, py), fg, 0.65, []),
-                      textNode (G2.pt (#maxX rect + 5.0, py - 0.5 * #heightPt para), para, fg)
-                    ]
-                  end
-              end) tks)
-            val lblNode =
-              case #label spec of
-                NONE => Draw.Empty
-              | SOME txt =>
-                  if String.size txt = 0 then Draw.Empty
-                  else
-                    let val p = layoutText (book, theme, fsz * 1.05, FontLayout.AlignCenter, txt)
-                    in textNode (G2.pt (0.5 * (#minX rect + #maxX rect - #widthPt p), #minY rect - #heightPt p - 4.0), p, fg) end
+            val nRect : G2.box = {minX = rMinX, minY = rMinY, maxX = rMaxX, maxY = rMaxY}
+            val zMin0 = if Real.isFinite (#minVal spec) then #minVal spec else 0.0
+            val zMax0 = if Real.isFinite (#maxVal spec) then #maxVal spec else 1.0
+            val (zMin, zMax) =
+              if zMax0 > zMin0 then (zMin0, zMax0)
+              else if zMax0 < zMin0 then (zMax0, zMin0)
+              else if Real.isFinite (zMin0 + 1.0) then (zMin0, zMin0 + 1.0)
+              else (zMin0 - 1.0, zMin0)
+            val fg = #foreground theme
+            val fsz = sanitizeFontSize (theme, fontSizePt)
+            val cs = #colorScale spec
+            val nStops = 11
+            val halfSpan = 0.5 * zMax - 0.5 * zMin
+            fun tickFrac v =
+              if halfSpan > 0.0 then (0.5 * v - 0.5 * zMin) / halfSpan
+              else 0.5
           in
-            Draw.Group (barNode :: lblNode :: tickNodes)
+            case #orientation spec of
+              Vertical =>
+                let
+                  val stops = List.tabulate (nStops, fn i =>
+                    let
+                      val t = Real.fromInt i / Real.fromInt (nStops - 1)
+                      val z = (1.0 - t) * zMax + t * zMin
+                    in
+                      {offset = t, color = VizScale.sampleColor (cs, (zMin, zMax)) z}
+                    end)
+                  val grad = Draw.LinearGradient {
+                    p0 = G2.pt (rMinX, rMinY),
+                    p1 = G2.pt (rMinX, rMaxY),
+                    space = ColorPalette.InterpOklab,
+                    stops = stops
+                  }
+                  val barNode = Draw.FillAndStroke {
+                    contours = P.rect nRect,
+                    rule = Draw.NonZero,
+                    fill = grad,
+                    style = strokeStyle (0.65, []),
+                    stroke = Draw.Solid fg
+                  }
+                  val tks = List.filter #major (VizScale.ticks {
+                    scale = VizScale.Linear,
+                    minVal = zMin,
+                    maxVal = zMax,
+                    targetCount = 5,
+                    availablePt = Real.max (8.0, rectH),
+                    labelSizePt = fsz
+                  })
+                  val tickNodes = List.concat (List.map (fn tk =>
+                    let val frac = tickFrac (#value tk)
+                    in
+                      if not (Real.isFinite frac) orelse frac < ~0.001 orelse frac > 1.001 then []
+                      else
+                        let
+                          val py = rMaxY - frac * rectH
+                          val para = layoutText (book, theme, fsz, FontLayout.AlignLeft, #label tk)
+                        in
+                          [
+                            lineSegNode (G2.pt (rMaxX, py), G2.pt (rMaxX + 3.0, py), fg, 0.65, []),
+                            textNode (G2.pt (rMaxX + 5.0, py - 0.5 * #heightPt para), para, fg)
+                          ]
+                        end
+                    end) tks)
+                  val lblNode =
+                    case #label spec of
+                      NONE => Draw.Empty
+                    | SOME txt =>
+                        if String.size txt = 0 then Draw.Empty
+                        else
+                          let val p = layoutText (book, theme, fsz * 1.05, FontLayout.AlignCenter, txt)
+                          in textNode (G2.pt (0.5 * (rMinX + rMaxX - #widthPt p), rMinY - #heightPt p - 4.0), p, fg) end
+                in
+                  Draw.Group (barNode :: lblNode :: tickNodes)
+                end
+            | Horizontal =>
+                let
+                  val stops = List.tabulate (nStops, fn i =>
+                    let
+                      val t = Real.fromInt i / Real.fromInt (nStops - 1)
+                      val z = (1.0 - t) * zMin + t * zMax
+                    in
+                      {offset = t, color = VizScale.sampleColor (cs, (zMin, zMax)) z}
+                    end)
+                  val grad = Draw.LinearGradient {
+                    p0 = G2.pt (rMinX, rMinY),
+                    p1 = G2.pt (rMaxX, rMinY),
+                    space = ColorPalette.InterpOklab,
+                    stops = stops
+                  }
+                  val barNode = Draw.FillAndStroke {
+                    contours = P.rect nRect,
+                    rule = Draw.NonZero,
+                    fill = grad,
+                    style = strokeStyle (0.65, []),
+                    stroke = Draw.Solid fg
+                  }
+                  val tks = List.filter #major (VizScale.ticks {
+                    scale = VizScale.Linear,
+                    minVal = zMin,
+                    maxVal = zMax,
+                    targetCount = 5,
+                    availablePt = Real.max (8.0, rectW),
+                    labelSizePt = fsz
+                  })
+                  val tickNodes = List.concat (List.map (fn tk =>
+                    let val frac = tickFrac (#value tk)
+                    in
+                      if not (Real.isFinite frac) orelse frac < ~0.001 orelse frac > 1.001 then []
+                      else
+                        let
+                          val px = rMinX + frac * rectW
+                          val para = layoutText (book, theme, fsz, FontLayout.AlignCenter, #label tk)
+                        in
+                          [
+                            lineSegNode (G2.pt (px, rMaxY), G2.pt (px, rMaxY + 3.0), fg, 0.65, []),
+                            textNode (G2.pt (px - 0.5 * #widthPt para, rMaxY + 4.5), para, fg)
+                          ]
+                        end
+                    end) tks)
+                  val lblNode =
+                    case #label spec of
+                      NONE => Draw.Empty
+                    | SOME txt =>
+                        if String.size txt = 0 then Draw.Empty
+                        else
+                          let val p = layoutText (book, theme, fsz * 1.05, FontLayout.AlignCenter, txt)
+                          in textNode (G2.pt (0.5 * (rMinX + rMaxX - #widthPt p), rMinY - #heightPt p - 4.0), p, fg) end
+                in
+                  Draw.Group (barNode :: lblNode :: tickNodes)
+                end
           end
-      | Horizontal =>
-          let
-            val stops = List.tabulate (nStops, fn i =>
-              let
-                val t = Real.fromInt i / Real.fromInt (nStops - 1)
-                val z = zMin + t * (zMax - zMin)
-              in
-                {offset = t, color = VizScale.sampleColor (cs, (zMin, zMax)) z}
-              end)
-            val grad = Draw.LinearGradient {
-              p0 = G2.pt (#minX rect, #minY rect),
-              p1 = G2.pt (#maxX rect, #minY rect),
-              space = ColorPalette.InterpOklab,
-              stops = stops
-            }
-            val barNode = Draw.FillAndStroke {
-              contours = P.rect rect,
-              rule = Draw.NonZero,
-              fill = grad,
-              style = strokeStyle (0.65, []),
-              stroke = Draw.Solid fg
-            }
-            val barW = Real.max (8.0, #maxX rect - #minX rect)
-            val tks = List.filter #major (VizScale.ticks {
-              scale = VizScale.Linear,
-              minVal = zMin,
-              maxVal = zMax,
-              targetCount = 5,
-              availablePt = barW,
-              labelSizePt = fsz
-            })
-            val tickNodes = List.concat (List.map (fn tk =>
-              let val frac = (#value tk - zMin) / span
-              in
-                if frac < ~0.001 orelse frac > 1.001 then []
-                else
-                  let
-                    val px = #minX rect + frac * barW
-                    val para = layoutText (book, theme, fsz, FontLayout.AlignCenter, #label tk)
-                  in
-                    [
-                      lineSegNode (G2.pt (px, #maxY rect), G2.pt (px, #maxY rect + 3.0), fg, 0.65, []),
-                      textNode (G2.pt (px - 0.5 * #widthPt para, #maxY rect + 4.5), para, fg)
-                    ]
-                  end
-              end) tks)
-            val lblNode =
-              case #label spec of
-                NONE => Draw.Empty
-              | SOME txt =>
-                  if String.size txt = 0 then Draw.Empty
-                  else
-                    let val p = layoutText (book, theme, fsz * 1.05, FontLayout.AlignCenter, txt)
-                    in textNode (G2.pt (0.5 * (#minX rect + #maxX rect - #widthPt p), #minY rect - #heightPt p - 4.0), p, fg) end
-          in
-            Draw.Group (barNode :: lblNode :: tickNodes)
-          end
-    end
+      end
+
+  fun normNegZeroStr (s : string) : string =
+    if String.size s >= 2 andalso String.sub (s, 0) = #"-" then
+      let
+        val n = String.size s
+        fun allZeroDot i =
+          if i >= n then true
+          else
+            let val c = String.sub (s, i)
+            in (c = #"0" orelse c = #".") andalso allZeroDot (i + 1) end
+      in
+        if allZeroDot 1 then String.extract (s, 1, NONE) else s
+      end
+    else s
 
   fun fmtValue (v : real) : string =
     if not (Real.isFinite v) then "0"
@@ -421,20 +490,26 @@ struct
       let
         val av = Real.abs v
         val s0 =
-          if Real.abs (v - Real.fromInt (Real.round v)) < 1.0e~9 andalso av < 1.0e7 then
+          if Real.== (av, 0.0) then "0"
+          else if av < 1.0e7 andalso Real.abs (v - Real.fromInt (Real.round v)) < 1.0e~9 then
             Int.toString (Real.round v)
+          else if av >= 1.0e7 orelse av < 1.0e~3 then
+            Real.fmt (StringCvt.SCI (SOME 2)) v
           else if av >= 100.0 then Real.fmt (StringCvt.FIX (SOME 0)) v
           else if av >= 1.0 then Real.fmt (StringCvt.FIX (SOME 1)) v
           else Real.fmt (StringCvt.FIX (SOME 2)) v
       in
-        String.translate (fn #"~" => "-" | c => String.str c) s0
+        normNegZeroStr (String.translate (fn #"~" => "-" | c => String.str c) s0)
       end
 
   fun buildSizeLegend {book : FontBook.t, theme : VizTheme.t, origin : G2.point,
                        fontSizePt : real, spec : size_legend_spec}
                       : {node : Draw.node, widthPt : real, heightPt : real} =
-    let
-      val fsz = Real.max (4.0, Real.min (96.0, if Real.isFinite fontSizePt then fontSizePt else #smallSizePt theme))
+    if not (G2.isFinitePoint origin) then
+      {node = Draw.Empty, widthPt = 0.0, heightPt = 0.0}
+    else
+      let
+        val fsz = sanitizeFontSize (theme, fontSizePt)
       val fg = #foreground theme
       val bg = Color.withAlpha 0.90 (#surface theme)
       val border = Color.withAlpha 0.30 fg
@@ -515,16 +590,19 @@ struct
     if not (Real.isFinite v) then "NaN"
     else
       let
-        val v0 = if Real.abs v < 1.0e~12 then 0.0 else v
+        val v0 = if Real.== (v, 0.0) then 0.0 else v
       in
         case precOpt of
           SOME p =>
             let
               val pc = Int.max (0, Int.min (10, p))
+              val fmtMode =
+                if Real.abs v0 >= 1.0e15 then StringCvt.SCI (SOME pc)
+                else StringCvt.FIX (SOME pc)
               val s = String.translate (fn #"~" => "-" | c => String.str c)
-                        (Real.fmt (StringCvt.FIX (SOME pc)) v0)
+                        (Real.fmt fmtMode v0)
             in
-              if s = "-0" then "0" else s
+              normNegZeroStr s
             end
         | NONE => fmtValue v0
       end
@@ -532,8 +610,11 @@ struct
   fun buildBinnedLegend {book : FontBook.t, theme : VizTheme.t, origin : G2.point,
                          fontSizePt : real, spec : binned_legend_spec}
                         : {node : Draw.node, widthPt : real, heightPt : real} =
-    let
-      val fsz = Real.max (4.0, Real.min (96.0, if Real.isFinite fontSizePt then fontSizePt else #smallSizePt theme))
+    if not (G2.isFinitePoint origin) then
+      {node = Draw.Empty, widthPt = 0.0, heightPt = 0.0}
+    else
+      let
+        val fsz = sanitizeFontSize (theme, fontSizePt)
       val fg = #foreground theme
       val bg = Color.withAlpha 0.90 (#surface theme)
       val border = Color.withAlpha 0.30 fg

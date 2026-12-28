@@ -453,10 +453,10 @@ struct
             if j >= n then List.rev acc
             else if Array.sub (isPiv, j) then collectFree (j + 1, acc)
             else collectFree (j + 1, j :: acc)
-          val freeCols = collectFree (0, [])
-          val basisCols = Vector.tabulate (List.length freeCols, fn cIdx =>
+          val freeVec = Vector.fromList (collectFree (0, []))
+          val basisCols = Vector.tabulate (Vector.length freeVec, fn cIdx =>
             let
-              val fCol = List.nth (freeCols, cIdx)
+              val fCol = Vector.sub (freeVec, cIdx)
               val colArr = Array.array (n, #zero rCtx)
               val () = Array.update (colArr, fCol, #one rCtx)
               fun fillPiv k =
@@ -1062,7 +1062,7 @@ struct
             val h = IntMat.hnfModId (a, d)
             fun keepCols (j, acc) =
               if j >= m then List.rev acc
-              else if IntMat.sub (h, j, j) < d then
+              else if IntInf.< (IntMat.sub (h, j, j), d) then
                 keepCols (j + 1, Vector.tabulate (m, fn i => IntMat.sub (h, i, j)) :: acc)
               else
                 keepCols (j + 1, acc)
@@ -1221,10 +1221,14 @@ struct
     in
       if Vector.length b <> m then
         MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveMod", "rhs length <> rows")
-      else if dl <> m andalso not (dl = 1 andalso m > 0) then
+      else if dl <> m andalso dl <> 1 then
         MathError.raiseError (MathError.DimensionMismatch, "MatCtx.solveMod", "modulus vector length <> rows")
       else
         let
+          val () =
+            if dl = 1 andalso IntInf.<= (Vector.sub (dVec, 0), zeroI) then
+              MathError.raiseError (MathError.Domain, "MatCtx.solveMod", "moduli must be >= 1")
+            else ()
           val dExpanded = Vector.tabulate (m, fn i =>
             let val di = Vector.sub (dVec, if dl = 1 then 0 else i) in
               if IntInf.<= (di, zeroI) then
@@ -1321,12 +1325,18 @@ struct
 
   fun mergePairs (cmp : 'k * 'k -> order, xs : ('k * IntInf.int) list, ys : ('k * IntInf.int) list)
       : ('k * IntInf.int) list =
-    case (xs, ys) of
-      ([], _) => ys
-    | (_, []) => xs
-    | (x :: xs', y :: ys') =>
-        if cmp (#1 x, #1 y) = GREATER then y :: mergePairs (cmp, xs, ys')
-        else x :: mergePairs (cmp, xs', ys)
+    let
+      fun go (a : ('k * IntInf.int) list, b : ('k * IntInf.int) list, acc : ('k * IntInf.int) list)
+          : ('k * IntInf.int) list =
+        case (a, b) of
+          ([], _) => List.revAppend (acc, b)
+        | (_, []) => List.revAppend (acc, a)
+        | (x :: xs', y :: ys') =>
+            if cmp (#1 x, #1 y) = GREATER then go (a, ys', y :: acc)
+            else go (xs', b, x :: acc)
+    in
+      go (xs, ys, [])
+    end
 
   fun splitPairs (xs : ('k * IntInf.int) list, a : ('k * IntInf.int) list, b : ('k * IntInf.int) list)
       : ('k * IntInf.int) list * ('k * IntInf.int) list =
@@ -1345,13 +1355,17 @@ struct
         end
 
   fun combineSorted (cmp : 'k * 'k -> order, xs : ('k * IntInf.int) list) : ('k * IntInf.int) list =
-    case xs of
-      [] => []
-    | [(k, c)] => if c = zeroI then [] else [(k, c)]
-    | (k1, c1) :: (k2, c2) :: rest =>
-        if cmp (k1, k2) = EQUAL then combineSorted (cmp, (k1, IntInf.+ (c1, c2)) :: rest)
-        else if c1 = zeroI then combineSorted (cmp, (k2, c2) :: rest)
-        else (k1, c1) :: combineSorted (cmp, (k2, c2) :: rest)
+    let
+      fun go ([], acc) = List.rev acc
+        | go ([(k, c)], acc) =
+            if c = zeroI then List.rev acc else List.rev ((k, c) :: acc)
+        | go ((k1, c1) :: (k2, c2) :: rest, acc) =
+            if cmp (k1, k2) = EQUAL then go ((k1, IntInf.+ (c1, c2)) :: rest, acc)
+            else if c1 = zeroI then go ((k2, c2) :: rest, acc)
+            else go ((k2, c2) :: rest, (k1, c1) :: acc)
+    in
+      go (xs, [])
+    end
 
   fun matReduce (cmp : 'a * 'a -> order) (pairs : ('a * IntInf.int) list) : ('a * IntInf.int) list =
     combineSorted (cmp, msortPairs (cmp, pairs))

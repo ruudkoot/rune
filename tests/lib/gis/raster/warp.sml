@@ -229,11 +229,131 @@ struct
           RW.buildOverviews {src = r, factors = [1], resample = RW.Nearest})
     end
 
+  fun testHardeningAndEdgeCases () =
+    let
+      (* 1. Bicubic / Lanczos3 near NoData must not explode via negative-lobe cancellation *)
+      val gt6 = GR.northUpGeotransform {
+        originX = 0.0, originY = 6.0, pixelWidth = 1.0, pixelHeightAbs = 1.0
+      }
+      val holeSrc = GR.tabulate {
+        width = 6, height = 6, bandCount = 1, bandType = GR.F64,
+        geotransform = gt6, crs = NONE, noData = SOME ~9999.0
+      } (fn (_, x, y) =>
+        if x = 3 andalso y = 2 then 10.0
+        else if (x = 1 andalso y = 2) orelse (x = 2 andalso y = 1) then 100.0
+        else ~9999.0)
+      (* Sample at sx=2.6, sy=2.6 => cx=2.1, cy=2.1 => x0=2, y0=2, fx=0.1, fy=0.1!
+         Valid pixels are (3,2)=10 in 2x2 core, and outer negative-lobe (1,2)=100 and (2,1)=100 *)
+      val gtSample = GR.northUpGeotransform {
+        originX = 2.1, originY = 3.9, pixelWidth = 1.0, pixelHeightAbs = 1.0
+      }
+      val wBic = RW.warpToGrid {
+        src = holeSrc,
+        dstGrid = {width = 1, height = 1, geotransform = gtSample, crs = NONE},
+        resample = RW.Bicubic, dstBandType = NONE, dstNoData = NONE, gridProvider = NONE
+      }
+      val wLan = RW.warpToGrid {
+        src = holeSrc,
+        dstGrid = {width = 1, height = 1, geotransform = gtSample, crs = NONE},
+        resample = RW.Lanczos3, dstBandType = NONE, dstNoData = NONE, gridProvider = NONE
+      }
+      val vBic = GR.getSample (wBic, 0, 0, 0)
+      val vLan = GR.getSample (wLan, 0, 0, 0)
+
+      (* Pure NoData 2x2 core with valid outer ring must stay NoData *)
+      val ringOnly = GR.tabulate {
+        width = 6, height = 6, bandCount = 1, bandType = GR.F64,
+        geotransform = gt6, crs = NONE, noData = SOME ~9999.0
+      } (fn (_, x, y) =>
+        if x >= 2 andalso x <= 3 andalso y >= 2 andalso y <= 3 then ~9999.0
+        else 50.0)
+      val wHoleBic = RW.warpToGrid {
+        src = ringOnly,
+        dstGrid = {width = 1, height = 1, geotransform = gtSample, crs = NONE},
+        resample = RW.Bicubic, dstBandType = NONE, dstNoData = NONE, gridProvider = NONE
+      }
+
+      (* 2. Mode on huge values (> Int.maxInt) must not raise Overflow *)
+      val gt4 = GR.northUpGeotransform {
+        originX = 0.0, originY = 4.0, pixelWidth = 1.0, pixelHeightAbs = 1.0
+      }
+      val bigVals = GR.tabulate {
+        width = 4, height = 4, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = NONE
+      } (fn (_, x, y) => if x = 0 andalso y = 0 then 1.0e18 else 3000000000.0)
+      val gt2 = GR.northUpGeotransform {
+        originX = 0.0, originY = 4.0, pixelWidth = 2.0, pixelHeightAbs = 2.0
+      }
+      val wModeBig = RW.warpToGrid {
+        src = bigVals,
+        dstGrid = {width = 2, height = 2, geotransform = gt2, crs = NONE},
+        resample = RW.Mode, dstBandType = NONE, dstNoData = NONE, gridProvider = NONE
+      }
+
+      (* 3. Huge crop bbox must clamp cleanly without Overflow *)
+      val croppedHuge = RW.crop {
+        src = bigVals, bbox = {minX = ~1.0e20, minY = ~1.0e20, maxX = 1.0e20, maxY = 1.0e20}
+      }
+
+      (* 4. Mosaic with 90-degree rotated raster (pixelWidth = 0) *)
+      val rot90Gt : GR.geotransform = {
+        originX = 0.0, pixelWidth = 0.0, rotX = 1.0,
+        originY = 4.0, rotY = ~1.0, pixelHeight = 0.0
+      }
+      val rotR = GR.constant {
+        width = 4, height = 4, bandCount = 1, bandType = GR.F32,
+        geotransform = rot90Gt, crs = NONE, noData = SOME ~9999.0, value = 7.0
+      }
+      val mosRot = RW.mosaic {rasters = [rotR], resample = RW.Nearest, crs = NONE}
+
+      (* 5. Non-divisible overview covers full source extent *)
+      val gt10 = GR.northUpGeotransform {
+        originX = 0.0, originY = 10.0, pixelWidth = 1.0, pixelHeightAbs = 1.0
+      }
+      val r10 = GR.constant {
+        width = 10, height = 10, bandCount = 1, bandType = GR.F32,
+        geotransform = gt10, crs = NONE, noData = NONE, value = 1.0
+      }
+      val ov3 = hd (GR.overviews (RW.buildOverviews {src = r10, factors = [3], resample = RW.Average}))
+      val b10 = GR.bounds r10
+      val bOv3 = GR.bounds ov3
+
+      (* 6. warpToCrs with tiny targetRes must raise LimitExceeded instead of Overflow *)
+      val srcWgs = GR.constant {
+        width = 4, height = 4, bandCount = 1, bandType = GR.F32,
+        geotransform = GR.northUpGeotransform {
+          originX = 0.0, originY = 2.0, pixelWidth = 0.5, pixelHeightAbs = 0.5
+        },
+        crs = SOME C.wgs84, noData = NONE, value = 1.0
+      }
+    in
+      check ("Bicubic and Lanczos3 near NoData stay bounded without negative-lobe blowup",
+        vBic >= 10.0 andalso vBic <= 100.0 andalso vLan >= 10.0 andalso vLan <= 100.0);
+      check ("Bicubic inside 2x2 NoData hole returns NoData",
+        GR.isNoData (wHoleBic, 0, 0, 0));
+      check ("Mode handles 3e9 and 1e18 without Overflow",
+        approx (GR.getSample (wModeBig, 0, 0, 0), 3000000000.0, 1.0));
+      check ("crop clamps huge world bbox to full raster",
+        GR.width croppedHuge = 4 andalso GR.height croppedHuge = 4);
+      check ("mosaic handles 90-degree rotated raster cleanly",
+        GR.width mosRot = 4 andalso GR.height mosRot = 4
+        andalso approx (GR.getSample (mosRot, 0, 1, 1), 7.0, 1.0e~6));
+      check ("non-divisible overview covers full source bounds",
+        approx (#maxX bOv3, #maxX b10, 1.0e~9) andalso approx (#minY bOv3, #minY b10, 1.0e~9));
+      raises ("warpToCrs tiny targetRes raises LimitExceeded without Overflow",
+        isErr E.LimitExceeded, fn () =>
+          RW.warpToCrs {
+            src = srcWgs, dstCrs = C.webMercator, targetRes = SOME (1.0e~12, 1.0e~12),
+            resample = RW.Nearest, dstBandType = NONE, gridProvider = NONE
+          })
+    end
+
   val tests =
     Test.describe "gis/raster/warp"
       [Test.it "resampling-kernels-and-nodata" testResamplingKernelsAndNoData,
        Test.it "warp-to-crs-and-roundtrip" testWarpToCrsAndRoundtrip,
-       Test.it "crop-mask-mosaic-and-overviews" testCropMaskMosaicAndOverviews]
+       Test.it "crop-mask-mosaic-and-overviews" testCropMaskMosaicAndOverviews,
+       Test.it "hardening-and-edge-cases" testHardeningAndEdgeCases]
 end
 
 structure GisRasterWarpTestsMain =

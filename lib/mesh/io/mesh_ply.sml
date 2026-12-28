@@ -170,28 +170,49 @@ struct
                        then IntInf.toInt maxTake
                        else chunkSize
             val chunk = ByteSource.readExact (src, fileOff, take)
-            fun walk i =
+            fun finishLine (nextOff : IntInf.int, nextWalkIdx : int) =
+              let
+                val raw = CharBuf.toString lineBuf
+                val () = CharBuf.clear lineBuf
+                val n = String.size raw
+                val clean =
+                  if n > 0 andalso String.sub (raw, n - 1) = #"\r"
+                  then String.substring (raw, 0, n - 1)
+                  else raw
+                val () = linesRev := clean :: (!linesRev)
+              in
+                if Ascii.trim clean = "end_header" then nextOff
+                else if nextWalkIdx >= take then scanFrom nextOff
+                else walk nextWalkIdx
+              end
+            and walk i =
               if i >= take then
                 scanFrom (IntInf.+ (fileOff, IntInf.fromInt take))
               else
                 let val b = Word8Vector.sub (chunk, i)
                 in
                   if b = 0wx0A then
-                    let
-                      val raw = CharBuf.toString lineBuf
-                      val () = CharBuf.clear lineBuf
-                      val n = String.size raw
-                      val clean =
-                        if n > 0 andalso String.sub (raw, n - 1) = #"\r"
-                        then String.substring (raw, 0, n - 1)
-                        else raw
-                      val () = linesRev := clean :: (!linesRev)
-                    in
-                      if Ascii.trim clean = "end_header" then
-                        IntInf.+ (fileOff, IntInf.fromInt (i + 1))
+                    finishLine (IntInf.+ (fileOff, IntInf.fromInt (i + 1)), i + 1)
+                  else if b = 0wx0D then
+                    (* Handle both CRLF and CR-only line endings accurately *)
+                    if i + 1 < take then
+                      if Word8Vector.sub (chunk, i + 1) = 0wx0A then
+                        finishLine (IntInf.+ (fileOff, IntInf.fromInt (i + 2)), i + 2)
                       else
-                        walk (i + 1)
-                    end
+                        finishLine (IntInf.+ (fileOff, IntInf.fromInt (i + 1)), i + 1)
+                    else
+                      let
+                        val afterCr = IntInf.+ (fileOff, IntInf.fromInt (i + 1))
+                        val hasLf =
+                          if IntInf.< (afterCr, total) then
+                            Word8Vector.sub (ByteSource.readExact (src, afterCr, 1), 0) = 0wx0A
+                          else false
+                      in
+                        if hasLf then
+                          finishLine (IntInf.+ (afterCr, IntInf.fromInt 1), take)
+                        else
+                          finishLine (afterCr, take)
+                      end
                   else if b = 0wx00 then
                     MeshError.fail (MeshError.Format, "PLY_NUL_IN_HEADER",
                       "NUL byte inside PLY header")
@@ -223,12 +244,17 @@ struct
       val commentsRev = ref ([] : string list)
       val objInfoRev = ref ([] : string list)
       val elemsRev = ref ([] : element_decl list)
-      val curElemRef = ref (NONE : {name : string, count : int, propsRev : property_decl list} option)
+      val elemCountRef = ref 0
+      val totalRowsRef = ref (IntInf.fromInt 0)
+      val curElemRef = ref (NONE : {name : string, count : int, propsRev : property_decl list, propCount : int} option)
+      val coreLim = MeshIoLimits.core limits
+      val maxElemBlocks = Int.max (64, #maxAttributes coreLim)
+      val maxTotalRows = IntInf.+ (IntInf.fromInt (#maxVertices coreLim), IntInf.fromInt (#maxPolygons coreLim))
 
       fun flushElem () =
         case !curElemRef of
           NONE => ()
-        | SOME {name, count, propsRev} =>
+        | SOME {name, count, propsRev, ...} =>
             (elemsRev := {name = name, count = count, properties = List.rev propsRev} :: (!elemsRev);
              curElemRef := NONE)
 
@@ -236,21 +262,45 @@ struct
         if count < 0 then
           MeshError.fail (MeshError.Format, "PLY_NEG_COUNT",
             "negative count for element '" ^ name ^ "'")
-        else if name = "vertex" then
-          MeshIoLimits.checkVertices (limits, count)
-        else if name = "face" orelse name = "tristrips" then
-          MeshIoLimits.checkPolygons (limits, count)
         else
           let
-            val core = MeshIoLimits.core limits
-            val cap = Int.max (#maxVertices core, #maxPolygons core)
+            val () =
+              if name = "vertex" then
+                MeshIoLimits.checkVertices (limits, count)
+              else if name = "face" orelse name = "tristrips" then
+                MeshIoLimits.checkPolygons (limits, count)
+              else
+                let
+                  val cap = Int.max (#maxVertices coreLim, #maxPolygons coreLim)
+                in
+                  if count > cap then
+                    MeshError.fail (MeshError.LimitExceeded, "LIMIT_PLY_ELEMENT_COUNT",
+                      "element '" ^ name ^ "' count (" ^ Int.toString count ^ ") exceeds limit ("
+                      ^ Int.toString cap ^ ")")
+                  else ()
+                end
+            val nextTot = IntInf.+ (!totalRowsRef, IntInf.fromInt count)
           in
-            if count > cap then
-              MeshError.fail (MeshError.LimitExceeded, "LIMIT_PLY_ELEMENT_COUNT",
-                "element '" ^ name ^ "' count (" ^ Int.toString count ^ ") exceeds limit ("
-                ^ Int.toString cap ^ ")")
-            else ()
+            if IntInf.> (nextTot, maxTotalRows) then
+              MeshError.fail (MeshError.LimitExceeded, "LIMIT_PLY_TOTAL_ROWS",
+                "cumulative PLY element row count (" ^ IntInf.toString nextTot ^ ") exceeds limit")
+            else
+              totalRowsRef := nextTot
           end
+
+      fun extractAfterKeyword (line : string, kwLen : int) : string =
+        let
+          val n = String.size line
+          fun skipLead i =
+            if i < n andalso Ascii.isSpace (String.sub (line, i)) then skipLead (i + 1)
+            else i
+          val startAfterKw = Int.min (n, skipLead 0 + kwLen)
+          val rest = String.extract (line, startAfterKw, NONE)
+        in
+          if String.size rest > 0 andalso String.sub (rest, 0) = #" "
+          then String.extract (rest, 1, NONE)
+          else Ascii.trimLeft rest
+        end
 
       fun parseLine line =
         let
@@ -264,7 +314,11 @@ struct
                 let val kwl = Ascii.toLower kw
                 in
                   if kwl = "format" then
-                    (case rest of
+                    (if Option.isSome (!fmtRef) then
+                       MeshError.fail (MeshError.Format, "PLY_DUP_FORMAT",
+                         "duplicate 'format' declaration in PLY header")
+                     else ();
+                     case rest of
                        [fmtS, verS] =>
                          if verS <> "1.0" then
                            MeshError.fail (MeshError.Unsupported, "PLY_BAD_VERSION",
@@ -285,40 +339,31 @@ struct
                          MeshError.fail (MeshError.Syntax, "PLY_BAD_FORMAT_LINE",
                            "malformed 'format' line in PLY header"))
                   else if kwl = "comment" then
-                    let
-                      val idx = case Substring.position "comment" (Substring.full line) of
-                                  (_, suf) => Substring.string (Substring.triml 7 suf)
-                      val cText =
-                        if String.size idx > 0 andalso String.sub (idx, 0) = #" "
-                        then String.substring (idx, 1, String.size idx - 1)
-                        else Ascii.trimLeft idx
-                    in
-                      commentsRev := cText :: (!commentsRev)
-                    end
+                    commentsRev := extractAfterKeyword (line, 7) :: (!commentsRev)
                   else if kwl = "obj_info" then
-                    let
-                      val idx = case Substring.position "obj_info" (Substring.full line) of
-                                  (_, suf) => Substring.string (Substring.triml 8 suf)
-                      val oText =
-                        if String.size idx > 0 andalso String.sub (idx, 0) = #" "
-                        then String.substring (idx, 1, String.size idx - 1)
-                        else Ascii.trimLeft idx
-                    in
-                      objInfoRev := oText :: (!objInfoRev)
-                    end
+                    objInfoRev := extractAfterKeyword (line, 8) :: (!objInfoRev)
                   else if kwl = "element" then
                     (flushElem ();
+                     elemCountRef := !elemCountRef + 1;
+                     if !elemCountRef > maxElemBlocks then
+                       MeshError.fail (MeshError.LimitExceeded, "LIMIT_PLY_ELEMENTS",
+                         "PLY header element count exceeds limit (" ^ Int.toString maxElemBlocks ^ ")")
+                     else ();
                      case rest of
                        [name, cntS] =>
                          let
                            val cnt =
-                             case Int.fromString cntS of
-                               SOME c => c
-                             | NONE => MeshError.fail (MeshError.Syntax, "PLY_BAD_ELEM_COUNT",
-                                         "invalid element count '" ^ cntS ^ "'")
+                             case MeshIoUtil.parseStrictInt cntS of
+                               MeshIoUtil.IntOk c => c
+                             | MeshIoUtil.IntOverflow =>
+                                 MeshError.fail (MeshError.LimitExceeded, "LIMIT_PLY_ELEMENT_COUNT",
+                                   "element '" ^ name ^ "' count '" ^ cntS ^ "' exceeds integer limit")
+                             | MeshIoUtil.IntInvalid =>
+                                 MeshError.fail (MeshError.Syntax, "PLY_BAD_ELEM_COUNT",
+                                   "invalid element count '" ^ cntS ^ "'")
                            val () = checkElemCount (name, cnt)
                          in
-                           curElemRef := SOME {name = name, count = cnt, propsRev = []}
+                           curElemRef := SOME {name = name, count = cnt, propsRev = [], propCount = 0}
                          end
                      | _ =>
                          MeshError.fail (MeshError.Syntax, "PLY_BAD_ELEMENT",
@@ -328,10 +373,10 @@ struct
                        NONE =>
                          MeshError.fail (MeshError.Syntax, "PLY_PROP_NO_ELEM",
                            "'property' declared before any 'element'")
-                     | SOME {name = eName, count, propsRev} =>
+                     | SOME {name = eName, count, propsRev, propCount} =>
                          let
                            val () =
-                             if List.length propsRev >= #maxAttributes (MeshIoLimits.core limits) then
+                             if propCount >= #maxAttributes coreLim then
                                MeshError.fail (MeshError.LimitExceeded, "LIMIT_ATTRIBUTES",
                                  "element '" ^ eName ^ "' exceeds maxAttributes")
                              else ()
@@ -357,7 +402,10 @@ struct
                                  MeshError.fail (MeshError.Syntax, "PLY_BAD_PROPERTY",
                                    "malformed 'property' line in PLY header")
                          in
-                           curElemRef := SOME {name = eName, count = count, propsRev = prop :: propsRev}
+                           curElemRef := SOME {
+                             name = eName, count = count,
+                             propsRev = prop :: propsRev, propCount = propCount + 1
+                           }
                          end)
                   else
                     MeshError.fail (MeshError.Syntax, "PLY_UNKNOWN_HEADER_KW",
@@ -379,14 +427,41 @@ struct
         objInfo = List.rev (!objInfoRev),
         elements = elems
       }
+      val avail = IntInf.- (totalBytes, dataOffset)
+      val () =
+        List.app (fn (el : element_decl) =>
+          if null (#properties el) andalso #count el > 0 then
+            MeshError.fail (MeshError.Format, "PLY_EMPTY_ELEMENT_PROPS",
+              "PLY element '" ^ #name el ^ "' has count " ^ Int.toString (#count el)
+              ^ " but zero declared properties")
+          else ()) elems
       val () =
         case fmt of
-          PlyAscii => ()
+          PlyAscii =>
+            let
+              (* Every non-empty ASCII row requires at least 2*nProps bytes (token + separator),
+                 minus 1 for the final trailing newline that may be omitted. *)
+              val minAscii =
+                List.foldl (fn (e : element_decl, acc) =>
+                  let val np = List.length (#properties e)
+                  in
+                    if #count e <= 0 orelse np = 0 then acc
+                    else IntInf.+ (acc, IntInf.* (IntInf.fromInt (#count e), IntInf.fromInt (2 * np)))
+                  end) (IntInf.fromInt 0) elems
+              val minRequired =
+                if IntInf.> (minAscii, IntInf.fromInt 0) then IntInf.- (minAscii, IntInf.fromInt 1)
+                else IntInf.fromInt 0
+            in
+              if IntInf.< (avail, minRequired) then
+                MeshError.fail (MeshError.Format, "PLY_TRUNCATED_PAYLOAD",
+                  "ASCII PLY payload (" ^ IntInf.toString avail ^ " bytes) shorter than minimum required "
+                  ^ IntInf.toString minRequired ^ " bytes")
+              else ()
+            end
         | _ =>
             let
               val minPayload = List.foldl (fn (e, acc) => IntInf.+ (acc, elementMinBytes e))
                                  (IntInf.fromInt 0) elems
-              val avail = IntInf.- (totalBytes, dataOffset)
             in
               if IntInf.< (avail, minPayload) then
                 MeshError.fail (MeshError.Format, "PLY_TRUNCATED_PAYLOAD",
@@ -496,6 +571,9 @@ struct
       | PlyFloat64 => ValReal (BinaryFloat.getF64 ord (v, off))
     end
 
+  fun remainingStreamBytes (sr : stream_reader) : IntInf.int =
+    IntInf.+ (IntInf.- (#total sr, !(#fileOff sr)), IntInf.fromInt (!(#len sr) - !(#pos sr)))
+
   fun readBinaryProp (limits : MeshIoLimits.limits, sr : stream_reader, ord : Binary.order, p : property_decl)
       : prop_value =
     case p of
@@ -510,6 +588,12 @@ struct
             if cnt < 0 orelse cnt > #maxPolygonArity (MeshIoLimits.core limits) then
               MeshError.fail (MeshError.LimitExceeded, "LIMIT_POLYGON_ARITY",
                 "PLY list length (" ^ Int.toString cnt ^ ") out of allowed bounds")
+            else ()
+          val needBytes = IntInf.* (IntInf.fromInt cnt, IntInf.fromInt (scalarByteSize itemTy))
+          val () =
+            if IntInf.> (needBytes, remainingStreamBytes sr) then
+              MeshError.fail (MeshError.Format, "PLY_UNEXPECTED_EOF",
+                "truncated PLY binary list payload")
             else ()
         in
           if isFloatScalar itemTy then
@@ -592,18 +676,32 @@ struct
 
   fun parseAsciiScalar (ty : scalar_type, tok : string) : prop_value =
     if isFloatScalar ty then
-      case Real.fromString tok of
-        SOME r =>
-          if Real.isFinite r then ValReal r
-          else MeshError.fail (MeshError.Degenerate, "PLY_NONFINITE_FLOAT",
-                 "non-finite float '" ^ tok ^ "' in PLY")
-      | NONE => MeshError.fail (MeshError.Syntax, "PLY_BAD_FLOAT",
-                  "invalid float '" ^ tok ^ "' in PLY")
+      case MeshIoUtil.parseStrictReal tok of
+        MeshIoUtil.RealOk r => ValReal r
+      | MeshIoUtil.RealNonFinite =>
+          MeshError.fail (MeshError.Degenerate, "PLY_NONFINITE_FLOAT",
+            "non-finite float '" ^ tok ^ "' in PLY")
+      | MeshIoUtil.RealInvalid =>
+          MeshError.fail (MeshError.Syntax, "PLY_BAD_FLOAT",
+            "invalid float '" ^ tok ^ "' in PLY")
     else
-      case Int.fromString tok of
-        SOME k => ValInt k
-      | NONE => MeshError.fail (MeshError.Syntax, "PLY_BAD_INT",
-                  "invalid integer '" ^ tok ^ "' in PLY")
+      case MeshIoUtil.parseStrictInt tok of
+        MeshIoUtil.IntOk k =>
+          let
+            val isUnsigned =
+              case ty of PlyUInt8 => true | PlyUInt16 => true | PlyUInt32 => true | _ => false
+          in
+            if isUnsigned andalso k < 0 then
+              MeshError.fail (MeshError.Format, "PLY_NEG_UNSIGNED",
+                "negative integer '" ^ tok ^ "' for unsigned PLY property")
+            else ValInt k
+          end
+      | MeshIoUtil.IntOverflow =>
+          MeshError.fail (MeshError.LimitExceeded, "PLY_INT_OVERFLOW",
+            "integer '" ^ tok ^ "' overflows integer range in PLY")
+      | MeshIoUtil.IntInvalid =>
+          MeshError.fail (MeshError.Syntax, "PLY_BAD_INT",
+            "invalid integer '" ^ tok ^ "' in PLY")
 
   fun readAsciiProp (limits : MeshIoLimits.limits, sr : stream_reader, p : property_decl) : prop_value =
     let
@@ -625,6 +723,12 @@ struct
               if cnt < 0 orelse cnt > #maxPolygonArity (MeshIoLimits.core limits) then
                 MeshError.fail (MeshError.LimitExceeded, "LIMIT_POLYGON_ARITY",
                   "PLY list length (" ^ Int.toString cnt ^ ") out of allowed bounds")
+              else ()
+            val minNeed = if cnt > 0 then IntInf.fromInt (2 * cnt - 1) else IntInf.fromInt 0
+            val () =
+              if IntInf.> (minNeed, remainingStreamBytes sr) then
+                MeshError.fail (MeshError.Format, "PLY_UNEXPECTED_EOF",
+                  "unexpected end of ASCII PLY list payload")
               else ()
           in
             if isFloatScalar itemTy then
@@ -667,26 +771,16 @@ struct
           end
     end
 
-  fun readRow (limits : MeshIoLimits.limits, fmt : ply_format, sr : stream_reader,
-               props : property_decl list) : prop_value vector =
-    let
-      val nP = List.length props
-      val arr = Array.array (nP, ValInt 0)
-      fun lp (i, []) = ()
-        | lp (i, p :: rest) =
-            let
-              val pv =
-                case fmt of
-                  PlyAscii => readAsciiProp (limits, sr, p)
-                | _ => readBinaryProp (limits, sr, binaryOrder fmt, p)
-            in
-              Array.update (arr, i, pv);
-              lp (i + 1, rest)
-            end
-    in
-      lp (0, props);
-      Array.vector arr
-    end
+  fun compilePropReaders (limits : MeshIoLimits.limits, fmt : ply_format, sr : stream_reader,
+                          props : property_decl list) : (unit -> prop_value) vector =
+    case fmt of
+      PlyAscii => Vector.fromList (List.map (fn p => fn () => readAsciiProp (limits, sr, p)) props)
+    | _ =>
+        let val ord = binaryOrder fmt
+        in Vector.fromList (List.map (fn p => fn () => readBinaryProp (limits, sr, ord, p)) props) end
+
+  fun readRowCompiled (readers : (unit -> prop_value) vector) : prop_value vector =
+    Vector.map (fn r => r ()) readers
 
   (* ---- Property extraction helpers ---- *)
 
@@ -751,23 +845,16 @@ struct
       fun streamElement (el : element_decl) : unit =
         let
           val props = #properties el
-          val nProps = List.length props
+          val readers = compilePropReaders (lim, fmt, sr, props)
+          val nProps = Vector.length readers
           val scratch = Array.array (Int.max (1, nProps), ValInt 0)
           fun readIntoScratch () =
             let
-              fun lp (_, []) = ()
-                | lp (i, p :: rest) =
-                    let
-                      val pv =
-                        case fmt of
-                          PlyAscii => readAsciiProp (lim, sr, p)
-                        | _ => readBinaryProp (lim, sr, binaryOrder fmt, p)
-                    in
-                      Array.update (scratch, i, pv);
-                      lp (i + 1, rest)
-                    end
+              fun lp i =
+                if i >= nProps then ()
+                else (Array.update (scratch, i, Vector.sub (readers, i) ()); lp (i + 1))
             in
-              lp (0, props)
+              lp 0
             end
           val count = #count el
         in
@@ -852,8 +939,8 @@ struct
         List.map (fn (el : element_decl) =>
           let
             val cnt = #count el
-            val props = #properties el
-            val rows = Vector.tabulate (cnt, fn _ => readRow (limits, fmt, sr, props))
+            val readers = compilePropReaders (limits, fmt, sr, #properties el)
+            val rows = Vector.tabulate (cnt, fn _ => readRowCompiled readers)
           in
             (#name el, rows)
           end) (#elements header)
@@ -1011,16 +1098,18 @@ struct
           end
     end
 
-  fun decodePoly (opts : read_options) (bytes : Word8Vector.vector) : PolyMesh.t =
-    let
-      val lim = #limits opts
-      val doc = decodeDocument lim bytes
-    in
-      case findElement (doc, "vertex") of
-        NONE => PolyMesh.empty
-      | SOME (vEl, vRows) =>
+  fun docToPoly (lim : MeshIoLimits.limits, doc : ply_document, vcOpt : {
+        vCount : int,
+        positions : RealVector.vector,
+        normals : RealVector.vector option,
+        texcoords : RealVector.vector option,
+        colors : RealVector.vector option,
+        customVertexAttrs : (string * Mesh.custom_attr) list
+      } option) : PolyMesh.t =
+    case vcOpt of
+      NONE => PolyMesh.empty
+    | SOME vc =>
           let
-            val vc = extractVertexChannels (vEl, vRows)
             val vCount = #vCount vc
           in
             case findElement (doc, "face") of
@@ -1074,10 +1163,19 @@ struct
                                        fun cpU i =
                                          if i >= arity then ()
                                          else
-                                           (DynArray.push (uvD, RealVector.sub (rvs, 2 * i));
-                                            DynArray.push (uvD, RealVector.sub (rvs, 2 * i + 1));
-                                            DynArray.push (ftD, baseUv + i);
-                                            cpU (i + 1))
+                                           let
+                                             val u = RealVector.sub (rvs, 2 * i)
+                                             val v = RealVector.sub (rvs, 2 * i + 1)
+                                           in
+                                             if not (Real.isFinite u andalso Real.isFinite v) then
+                                               MeshError.fail (MeshError.Degenerate, "PLY_NONFINITE",
+                                                 "non-finite face texcoord in PLY")
+                                             else ();
+                                             DynArray.push (uvD, u);
+                                             DynArray.push (uvD, v);
+                                             DynArray.push (ftD, baseUv + i);
+                                             cpU (i + 1)
+                                           end
                                      in
                                        cpU 0
                                      end
@@ -1090,19 +1188,23 @@ struct
                       end
                   val () = fillF 0
                   val fpVec = DynArray.toVector fpDyn
+                  val useFaceUvs =
+                    case (ftDynOpt, uvDynOpt) of
+                      (SOME ftD, SOME uvD) =>
+                        DynArray.length uvD > 0 andalso DynArray.length ftD = Vector.length fpVec
+                    | _ => false
                   val finalUvs =
-                    case uvDynOpt of
-                      SOME uvD =>
-                        if DynArray.length uvD > 0 then
-                          SOME (RealVector.tabulate (DynArray.length uvD, fn i => DynArray.sub (uvD, i)))
-                        else #texcoords vc
-                    | NONE => #texcoords vc
+                    if useFaceUvs then
+                      case uvDynOpt of
+                        SOME uvD => SOME (RealVector.tabulate (DynArray.length uvD, fn i => DynArray.sub (uvD, i)))
+                      | NONE => #texcoords vc
+                    else #texcoords vc
                   val finalFaceUvs =
-                    case ftDynOpt of
-                      SOME ftD =>
-                        if DynArray.length ftD = Vector.length fpVec then SOME (DynArray.toVector ftD)
-                        else Option.map (fn _ => fpVec) (#texcoords vc)
-                    | NONE => Option.map (fn _ => fpVec) (#texcoords vc)
+                    if useFaceUvs then
+                      case ftDynOpt of
+                        SOME ftD => SOME (DynArray.toVector ftD)
+                      | NONE => Option.map (fn _ => fpVec) (#texcoords vc)
+                    else Option.map (fn _ => fpVec) (#texcoords vc)
                 in
                   PolyMesh.fromRaw {
                     name = NONE,
@@ -1203,30 +1305,32 @@ struct
                        faceSmoothingGroups = NONE
                      })
           end
+
+  fun decodePoly (opts : read_options) (bytes : Word8Vector.vector) : PolyMesh.t =
+    let
+      val lim = #limits opts
+      val doc = decodeDocument lim bytes
+      val vcOpt = Option.map extractVertexChannels (findElement (doc, "vertex"))
+    in
+      docToPoly (lim, doc, vcOpt)
     end
 
   fun decodeMesh (opts : read_options) (bytes : Word8Vector.vector) : Mesh.t =
     let
       val lim = #limits opts
       val doc = decodeDocument lim bytes
-      val pm =
-        case findElement (doc, "vertex") of
-          NONE => PolyMesh.empty
-        | SOME _ => decodePoly opts bytes
+      val vcOpt = Option.map extractVertexChannels (findElement (doc, "vertex"))
+      val pm = docToPoly (lim, doc, vcOpt)
       val baseMesh = PolyMesh.toMesh (#triangulateMode opts) pm
       val () = MeshIoLimits.checkTriangles (lim, Mesh.triangleCount baseMesh)
     in
-      case findElement (doc, "vertex") of
+      case vcOpt of
         NONE => baseMesh
-      | SOME (vEl, vRows) =>
-          let
-            val vc = extractVertexChannels (vEl, vRows)
-          in
-            if Mesh.vertexCount baseMesh = #vCount vc andalso not (null (#customVertexAttrs vc)) then
-              List.foldl (fn ((k, attr), acc) => Mesh.withCustomVertexAttr (acc, k, attr))
-                baseMesh (#customVertexAttrs vc)
-            else baseMesh
-          end
+      | SOME vc =>
+          if Mesh.vertexCount baseMesh = #vCount vc andalso not (null (#customVertexAttrs vc)) then
+            List.foldl (fn ((k, attr), acc) => Mesh.withCustomVertexAttr (acc, k, attr))
+              baseMesh (#customVertexAttrs vc)
+          else baseMesh
     end
 
   (* ---- Encoding helpers ---- *)
@@ -1272,40 +1376,76 @@ struct
           | _ => "0"
         else
           case pv of
-            ValInt k => Int.toString k
-          | ValReal r => Int.toString (Real.round r)
+            ValInt k => MeshIoUtil.fmtInt k
+          | ValReal r => MeshIoUtil.fmtInt (Real.round r)
           | _ => "0"
     in
       ByteSink.writeString (sink, s)
     end
 
+  fun sanitizeHeaderLine (s : string) : string =
+    String.map (fn #"\n" => #" " | #"\r" => #" " | c => c) s
+
   fun writeHeaderToSink (hdr : ply_header, sink : ByteSink.sink) : unit =
     let
       val () = ByteSink.writeString (sink, "ply\n")
       val () = ByteSink.writeString (sink, "format " ^ formatName (#format hdr) ^ " 1.0\n")
-      val () = List.app (fn c => ByteSink.writeString (sink, "comment " ^ c ^ "\n")) (#comments hdr)
-      val () = List.app (fn oInfo => ByteSink.writeString (sink, "obj_info " ^ oInfo ^ "\n")) (#objInfo hdr)
+      val () = List.app (fn c => ByteSink.writeString (sink, "comment " ^ sanitizeHeaderLine c ^ "\n")) (#comments hdr)
+      val () = List.app (fn oInfo => ByteSink.writeString (sink, "obj_info " ^ sanitizeHeaderLine oInfo ^ "\n")) (#objInfo hdr)
       val () =
         List.app (fn (el : element_decl) =>
-          (ByteSink.writeString (sink, "element " ^ #name el ^ " " ^ Int.toString (#count el) ^ "\n");
+          (ByteSink.writeString (sink, "element " ^ sanitizeHeaderLine (#name el) ^ " " ^ Int.toString (#count el) ^ "\n");
            List.app (fn p =>
              case p of
                PropScalar {name, ty} =>
-                 ByteSink.writeString (sink, "property " ^ scalarTypeName ty ^ " " ^ name ^ "\n")
+                 ByteSink.writeString (sink, "property " ^ scalarTypeName ty ^ " " ^ sanitizeHeaderLine name ^ "\n")
              | PropList {name, countTy, itemTy} =>
                  ByteSink.writeString (sink,
                    "property list " ^ scalarTypeName countTy ^ " "
-                   ^ scalarTypeName itemTy ^ " " ^ name ^ "\n"))
+                   ^ scalarTypeName itemTy ^ " " ^ sanitizeHeaderLine name ^ "\n"))
              (#properties el)))
           (#elements hdr)
     in
       ByteSink.writeString (sink, "end_header\n")
     end
 
+  fun checkBinaryListCount (countTy : scalar_type, n : int) : unit =
+    case countTy of
+      PlyUInt8 =>
+        if n < 0 orelse n > 255 then
+          MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
+            "binary PLY uint8 list length (" ^ Int.toString n ^ ") exceeds 255")
+        else ()
+    | PlyInt8 =>
+        if n < 0 orelse n > 127 then
+          MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
+            "binary PLY int8 list length (" ^ Int.toString n ^ ") exceeds 127")
+        else ()
+    | PlyUInt16 =>
+        if n < 0 orelse n > 65535 then
+          MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
+            "binary PLY uint16 list length (" ^ Int.toString n ^ ") exceeds 65535")
+        else ()
+    | PlyInt16 =>
+        if n < 0 orelse n > 32767 then
+          MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
+            "binary PLY int16 list length (" ^ Int.toString n ^ ") exceeds 32767")
+        else ()
+    | _ =>
+        if n < 0 then
+          MeshError.fail (MeshError.Format, "PLY_NEG_LIST_COUNT",
+            "negative binary PLY list length")
+        else ()
+
   fun encodeDocument (doc : ply_document) : Word8Vector.vector =
     let
       val hdr = #header doc
       val fmt = #format hdr
+      val () =
+        if List.length (#elements hdr) <> List.length (#elements doc) then
+          MeshError.fail (MeshError.Format, "PLY_ELEM_MISMATCH",
+            "PLY document element count does not match header")
+        else ()
       val (sink, finish) = ByteSink.toBytes ()
       val () = writeHeaderToSink (hdr, sink)
       fun writeProp (p : property_decl, pv : prop_value) =
@@ -1322,32 +1462,11 @@ struct
                    (case fmt of
                       PlyAscii =>
                         (ByteSink.writeString (sink, Int.toString n);
-                         Vector.app (fn k => ByteSink.writeString (sink, " " ^ Int.toString k)) iv)
+                         Vector.app (fn k => ByteSink.writeString (sink, " " ^ MeshIoUtil.fmtInt k)) iv)
                     | _ =>
                         let val ord = binaryOrder fmt
                         in
-                          (case countTy of
-                             PlyUInt8 =>
-                               if n < 0 orelse n > 255 then
-                                 MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
-                                   "binary PLY uint8 list length (" ^ Int.toString n ^ ") exceeds 255")
-                               else ()
-                           | PlyInt8 =>
-                               if n < 0 orelse n > 127 then
-                                 MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
-                                   "binary PLY int8 list length (" ^ Int.toString n ^ ") exceeds 127")
-                               else ()
-                           | PlyUInt16 =>
-                               if n < 0 orelse n > 65535 then
-                                 MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
-                                   "binary PLY uint16 list length (" ^ Int.toString n ^ ") exceeds 65535")
-                               else ()
-                           | PlyInt16 =>
-                               if n < 0 orelse n > 32767 then
-                                 MeshError.fail (MeshError.Unsupported, "PLY_LIST_COUNT_OVERFLOW",
-                                   "binary PLY int16 list length (" ^ Int.toString n ^ ") exceeds 32767")
-                               else ()
-                           | _ => ());
+                          checkBinaryListCount (countTy, n);
                           writeBinaryScalar (sink, ord, countTy, ValInt n);
                           Vector.app (fn k => writeBinaryScalar (sink, ord, itemTy, ValInt k)) iv
                         end)
@@ -1362,6 +1481,7 @@ struct
                     | _ =>
                         let val ord = binaryOrder fmt
                         in
+                          checkBinaryListCount (countTy, n);
                           writeBinaryScalar (sink, ord, countTy, ValInt n);
                           RealVector.app (fn r => writeBinaryScalar (sink, ord, itemTy, ValReal r)) rv
                         end)
@@ -1369,10 +1489,21 @@ struct
              | _ => ())
       val () =
         ListPair.appEq (fn (el : element_decl, (_, rows)) =>
-          let val props = #properties el
+          let
+            val props = #properties el
+            val nProps = List.length props
           in
+            if Vector.length rows <> #count el then
+              MeshError.fail (MeshError.Format, "PLY_ROW_COUNT_MISMATCH",
+                "PLY element '" ^ #name el ^ "' row count does not match header")
+            else ();
             Vector.app (fn row =>
               let
+                val () =
+                  if Vector.length row < nProps then
+                    MeshError.fail (MeshError.Format, "PLY_ROW_PROP_MISMATCH",
+                      "PLY element '" ^ #name el ^ "' row has fewer properties than header")
+                  else ()
                 fun lp (i, []) = ()
                   | lp (i, p :: rest) =
                       (if fmt = PlyAscii andalso i > 0 then ByteSink.writeString (sink, " ") else ();
@@ -1403,6 +1534,11 @@ struct
                        writeFaces : (int vector -> unit) -> unit}
                       (sink : ByteSink.sink) : unit =
     let
+      val () =
+        if vertexCount < 0 orelse faceCount < 0 then
+          MeshError.fail (MeshError.InvalidAttribute, "PLY_NEG_COUNT",
+            "streamWriteMesh vertexCount and faceCount must be non-negative")
+        else ()
       val fmt = #format opts
       val realTy = if #doublePrecision opts then PlyFloat64 else PlyFloat32
       val vProps =
@@ -1501,7 +1637,7 @@ struct
           case fmt of
             PlyAscii =>
               (ByteSink.writeString (sink, Int.toString k);
-               Vector.app (fn vi => ByteSink.writeString (sink, " " ^ Int.toString vi)) iv;
+               Vector.app (fn vi => ByteSink.writeString (sink, " " ^ MeshIoUtil.fmtInt vi)) iv;
                ByteSink.writeString (sink, "\n"))
           | _ =>
               if k < 3 orelse k > 255 then
@@ -1720,7 +1856,21 @@ struct
         in
           Vector.fromList (base @ cs)
         end)
-      val fProps = [PropList {name = "vertex_indices", countTy = PlyUInt8, itemTy = PlyInt32}]
+      val maxArity =
+        let
+          fun lp (f, mx) =
+            if f >= fCount then mx
+            else
+              let val a = PolyMesh.faceArity (pm, f)
+              in lp (f + 1, if a > mx then a else mx) end
+        in
+          lp (0, 0)
+        end
+      val countTy =
+        if maxArity <= 255 then PlyUInt8
+        else if maxArity <= 65535 then PlyUInt16
+        else PlyInt32
+      val fProps = [PropList {name = "vertex_indices", countTy = countTy, itemTy = PlyInt32}]
       val fRows = Vector.tabulate (fCount, fn f =>
         Vector.fromList [ValIntList (PolyMesh.faceVertexIndices (pm, f))])
     in
@@ -1795,6 +1945,7 @@ struct
   fun readMeshFile (opts : read_options) (path : string) : Mesh.t =
     let
       val lim = #limits opts
+      val () = MeshIoLimits.validate lim
       val bytes =
         FileIo.readBytesBounded (#maxBufferBytes lim, path)
         handle FileIo.FileTooLarge {limit, ...} =>
