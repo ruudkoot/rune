@@ -343,19 +343,19 @@ struct
         maxIter = 800, mcSamples = 8, learningRate = 0.05, tol = 1.0e~4, seed = 0w12
       } m2d
     in
-      check ("All 6 analytic conjugates",
+      check ("All 6 analytic conjugates (exact posterior params & oracle logMarginalLik)",
         approx (1.0e~12, #alpha bb, 5.0)
         andalso approx (1.0e~12, #shape gp, 10.0)
         andalso approx (1.0e~12, #mu nkv, 1.0)
         andalso approx (1.0e~12, #kappa nig, 3.0)
         andalso approx (1.0e~12, #nu niw, 7.0)
         andalso approx (1.0e~12, Tensor.get (#alpha dm, [0]), 5.0)
-        andalso Real.isFinite (#logMarginalLik bb)
-        andalso Real.isFinite (#logMarginalLik gp)
-        andalso Real.isFinite (#logMarginalLik nkv)
-        andalso Real.isFinite (#logMarginalLik nig)
-        andalso Real.isFinite (#logMarginalLik niw)
-        andalso Real.isFinite (#logMarginalLik dm));
+        andalso approx (1.0e~11, #logMarginalLik bb, ~1.5404450409471488)
+        andalso approx (1.0e~11, #logMarginalLik gp, ~2.8067996580456605)
+        andalso approx (1.0e~11, #logMarginalLik nkv, ~4.3775978372492634)
+        andalso approx (1.0e~11, #logMarginalLik nig, ~5.3059544431612622)
+        andalso approx (1.0e~11, #logMarginalLik niw, ~12.0422816517792324)
+        andalso approx (1.0e~11, #logMarginalLik dm, ~4.3184876138693955));
       check ("fitMap & laplaceApprox",
         #converged mapRes
         andalso approx (1.0e~5, Tensor.get (#mode mapRes, [0]), 1.5)
@@ -441,12 +441,249 @@ struct
       check ("McmcDiag HW, geweke, summarize on constant non-exact-binary chains (len=30)", constOk)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. BayesModel extreme cloglog, NegBin/ZINB overflow-free, ZIP near-zero y *)
+      val xClog = Tensor.fromList TensorDtype.f64 ([2, 1], [1.0, ~6.0])
+      val yClog = Tensor.fromList TensorDtype.f64 ([2], [0.0, 1.0])
+      val mClog = BayesModel.bayesGlm {
+        family = Glm.FamBinomial, link = Glm.LinkCloglog,
+        x = xClog, y = yClog, priorScale = 10.0, featureNames = NONE
+      }
+      val uClog = Tensor.fromList TensorDtype.f64 ([1], [5.0])
+      val (lpClog, gClog) = BayesModel.evalUnconstrained mClog uClog
+      val pwClog = Option.valOf (BayesModel.evalPointwiseLogLik mClog uClog)
+
+      val xNb = Tensor.fromList TensorDtype.f64 ([2, 1], [1.0, 1.0])
+      val yNb = Tensor.fromList TensorDtype.f64 ([2], [0.0, 3.0])
+      val mZinb = BayesModel.bayesGlm {
+        family = Glm.FamZeroInflatedNegBin, link = Glm.LinkLog,
+        x = xNb, y = yNb, priorScale = 10.0, featureNames = NONE
+      }
+      val uZinb = Tensor.fromList TensorDtype.f64 ([3], [800.0, 0.0, 0.0])
+      val (lpZinb, gZinb) = BayesModel.evalUnconstrained mZinb uZinb
+      val pwZinb = Option.valOf (BayesModel.evalPointwiseLogLik mZinb uZinb)
+
+      val yZipExact = Tensor.fromList TensorDtype.f64 ([2], [0.0, 2.0])
+      val yZipTiny = Tensor.fromList TensorDtype.f64 ([2], [1.0e~14, 2.0])
+      val mZip1 = BayesModel.bayesGlm {
+        family = Glm.FamZeroInflatedPoisson, link = Glm.LinkLog,
+        x = xNb, y = yZipExact, priorScale = 5.0, featureNames = NONE
+      }
+      val mZip2 = BayesModel.bayesGlm {
+        family = Glm.FamZeroInflatedPoisson, link = Glm.LinkLog,
+        x = xNb, y = yZipTiny, priorScale = 5.0, featureNames = NONE
+      }
+      val uZip = Tensor.fromList TensorDtype.f64 ([2], [0.5, ~0.2])
+      val (lpZip1, _) = BayesModel.evalUnconstrained mZip1 uZip
+      val (lpZip2, _) = BayesModel.evalUnconstrained mZip2 uZip
+
+      (* 2. NUTS & HMC on small-scale 2D correlated Gaussian (tests mass-matrix + step-size reset & Stan 2.20 U-turn) *)
+      val mSmallScale = BayesModel.build {
+        params = [{name = "theta", bijector = Bijector.identity 2}],
+        logProbVar = fn p =>
+          let
+            val mu = Autograd.const (Tensor.fromList TensorDtype.f64 ([2], [0.2, ~0.15]))
+            val chol = Autograd.const (Tensor.fromList TensorDtype.f64 ([2, 2], [0.01, 0.0, 0.006, 0.008]))
+          in
+            LogProb.mvNormalCholesky {mean = mu, chol = chol} (p "theta")
+          end,
+        pointwiseLogLik = NONE,
+        generated = NONE
+      }
+      val idSmallNuts = Mcmc.sampleNuts {
+        nChains = 2, nWarmup = 150, nDraws = 150, thin = 1,
+        targetAccept = 0.8, maxTreeDepth = 10, initStepSize = NONE,
+        massMatrix = Mcmc.MassDense, seed = 0w77
+      } mSmallScale
+      val sumSmallNuts = McmcDiag.summarize {hdiProb = 0.9} idSmallNuts
+      val idSmallHmc = Mcmc.sampleHmc {
+        nChains = 2, nWarmup = 120, nDraws = 120, stepSize = 0.003,
+        nLeapfrog = 5, massMatrix = Mcmc.MassDiagonal, seed = 0w78
+      } mSmallScale
+      val sumSmallHmc = McmcDiag.summarize {hdiProb = 0.9} idSmallHmc
+
+      (* 3. Ensemble sampler with large stretchA does not overflow *)
+      val mUnit1d = BayesModel.build {
+        params = [{name = "x", bijector = Bijector.identity 1}],
+        logProbVar = fn p =>
+          LogProb.normal {
+            mu = Autograd.const (Tensor.scalar TensorDtype.f64 0.0),
+            sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)
+          } (p "x"),
+        pointwiseLogLik = NONE,
+        generated = NONE
+      }
+      val idHugeA = Mcmc.sampleEnsemble {
+        nWalkers = 4, nWarmup = 5, nDraws = 10, stretchA = 1.0e200, seed = 0w79
+      } mUnit1d
+      val (_, hugeAPost) = hd (#posterior idHugeA)
+
+      (* 4. PSIS Pareto-k extreme outlier / heavy-tail / underflow regressions *)
+      val lwConst = Tensor.full TensorDtype.f64 ([200], 5.0)
+      val lwTiny = Tensor.tabulate TensorDtype.f64 ([200], fn [i] => if i = 199 then 0.001 else 0.0 | _ => 0.0)
+      val lwOut20 = Tensor.tabulate TensorDtype.f64 ([200], fn [i] => if i = 199 then 20.0 else 0.0 | _ => 0.0)
+      val lwOut800 = Tensor.tabulate TensorDtype.f64 ([200], fn [i] => if i = 199 then 800.0 else 0.0 | _ => 0.0)
+      val lwHeavy1000 = Tensor.tabulate TensorDtype.f64 ([200], fn [i] =>
+        let val p = (Real.fromInt i + 0.5) / 200.0
+        in ~1000.0 * Math.ln (1.0 - p) end
+        | _ => 0.0)
+      val kConst = McmcDiag.psisParetoK lwConst
+      val kTiny = McmcDiag.psisParetoK lwTiny
+      val kOut20 = McmcDiag.psisParetoK lwOut20
+      val kOut800 = McmcDiag.psisParetoK lwOut800
+      val kHeavy1000 = McmcDiag.psisParetoK lwHeavy1000
+
+      (* 5. Antithetic ESS cap (S * log10(S)) and small-SD preservation in summarize *)
+      val antiDraws = Tensor.tabulate TensorDtype.f64 ([2, 20], fn [_, j] =>
+        if j mod 2 = 0 then 1.0 else ~1.0
+        | _ => 0.0)
+      val antiEss = McmcDiag.essBulk antiDraws
+      val antiCap = 40.0 * (Math.ln 40.0 / Math.ln 10.0) + 1.0e~9
+      val smallSdDraws = Tensor.tabulate TensorDtype.f64 ([2, 20], fn [c, j] =>
+        1.0e6 + Real.fromInt ((c * 20 + j) mod 5 - 2) * 1.0e~7
+        | _ => 1.0e6)
+      val smallSdIdata : Mcmc.inference_data = {
+        nChains = 2, nDraws = 20,
+        posterior = [("x", smallSdDraws)],
+        logLikelihood = NONE,
+        posteriorPredictive = [],
+        sampleStats = NONE
+      }
+      val smallSdRow = Vector.sub (McmcDiag.summarize {hdiProb = 0.9} smallSdIdata, 0)
+
+      (* 6. Bridge sampling exact Normal-Normal logML & zero-overlap guard *)
+      val yBr = Tensor.fromList TensorDtype.f64 ([2], [1.0, 3.0])
+      val nkvExact = Bayesian.normalKnownVar {priorMu = 0.0, priorVar = 1.0, obsVar = 2.0, y = yBr}
+      val mNkv = BayesModel.build {
+        params = [{name = "mu", bijector = Bijector.identity 1}],
+        logProbVar = fn p =>
+          Autograd.add (
+            LogProb.normal {
+              mu = Autograd.const (Tensor.scalar TensorDtype.f64 0.0),
+              sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)
+            } (p "mu"),
+            LogProb.normal {
+              mu = p "mu",
+              sigma = Autograd.const (Tensor.scalar TensorDtype.f64 (Math.sqrt 2.0))
+            } (Autograd.const yBr)),
+        pointwiseLogLik = NONE,
+        generated = NONE
+      }
+      val idNkv = Mcmc.sampleNuts {
+        nChains = 2, nWarmup = 100, nDraws = 200, thin = 1,
+        targetAccept = 0.8, maxTreeDepth = 8, initStepSize = NONE,
+        massMatrix = Mcmc.MassIdentity, seed = 0w91
+      } mNkv
+      val brNkv = McmcDiag.bridgeSampling {seed = 0w92} (mNkv, idNkv)
+
+      val mNegInf = BayesModel.buildAnalytic {
+        params = [{name = "x", bijector = Bijector.identity 1}],
+        logProbAndGrad = fn _ => (Real.negInf, Tensor.fromList TensorDtype.f64 ([1], [0.0])),
+        pointwiseLogLik = NONE
+      }
+      val idFakePost : Mcmc.inference_data = {
+        nChains = 1, nDraws = 8,
+        posterior = [("x", Tensor.fromList TensorDtype.f64 ([1, 8, 1], [0.1, 0.2, ~0.1, 0.3, ~0.2, 0.0, 0.15, ~0.05]))],
+        logLikelihood = NONE,
+        posteriorPredictive = [],
+        sampleStats = NONE
+      }
+
+      (* 7. SBC with non-divisible (nPostDraws + 1) mod nRanks <> 0 and discrete ties *)
+      val sbcNonDiv = McmcDiag.sbc {nSims = 30, nRanks = 4, seed = 0w303} {
+        priorSample = fn g =>
+          let val (b, g') = Random.bool g
+          in (Tensor.fromList TensorDtype.f64 ([1], [if b then 1.0 else 0.0]), g') end,
+        simData = fn (th, g) => (th, g),
+        fitPosterior = fn (_, g) =>
+          let
+            fun drawLoop (i, rg, acc) =
+              if i >= 10 then List.rev acc
+              else
+                let val (b, rg') = Random.bool rg
+                in drawLoop (i + 1, rg', (if b then 1.0 else 0.0) :: acc) end
+          in
+            Tensor.fromList TensorDtype.f64 ([10, 1], drawLoop (0, g, []))
+          end
+      }
+
+      (* 8. ADVI on shifted target N(5.0, 1.0) without Polyak backward drag + Laplace non-PSD guard *)
+      val mShift5 = BayesModel.build {
+        params = [{name = "mu", bijector = Bijector.identity 1}],
+        logProbVar = fn p =>
+          LogProb.normal {
+            mu = Autograd.const (Tensor.scalar TensorDtype.f64 5.0),
+            sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)
+          } (p "mu"),
+        pointwiseLogLik = NONE,
+        generated = NONE
+      }
+      val adviShift5 = Bayesian.fitAdvi {
+        kind = Bayesian.AdviMeanField,
+        init = SOME (Tensor.fromList TensorDtype.f64 ([1], [0.0])),
+        nDraws = 200, maxIter = 800, mcSamples = 8,
+        learningRate = 0.05, tol = 1.0e~5, seed = 0w11
+      } mShift5
+      val mConvex = BayesModel.buildAnalytic {
+        params = [{name = "x", bijector = Bijector.identity 1}],
+        logProbAndGrad = fn u =>
+          let val x = Tensor.get (u, [0])
+          in (0.5 * x * x, Tensor.fromList TensorDtype.f64 ([1], [x])) end,
+        pointwiseLogLik = NONE
+      }
+    in
+      check ("BayesModel cloglog extreme eta, ZINB overflow-free, ZIP near-zero consistency",
+        Real.isFinite lpClog
+        andalso Real.isFinite (Tensor.get (gClog, [0]))
+        andalso approx (1.0e~10, Tensor.get (pwClog, [0]), ~(Math.exp 5.0))
+        andalso approx (1.0e~10, Tensor.get (pwClog, [1]), ~30.0)
+        andalso Real.isFinite lpZinb
+        andalso List.all Real.isFinite (Tensor.toList gZinb)
+        andalso List.all Real.isFinite (Tensor.toList pwZinb)
+        andalso approx (1.0e~12, lpZip1, lpZip2));
+      check ("NUTS MassDense & HMC MassDiagonal on small-scale 2D correlated Gaussian",
+        approx (0.01, #mean (Vector.sub (sumSmallNuts, 0)), 0.2)
+        andalso approx (0.01, #mean (Vector.sub (sumSmallNuts, 1)), ~0.15)
+        andalso #rHat (Vector.sub (sumSmallNuts, 0)) < 1.15
+        andalso approx (0.015, #mean (Vector.sub (sumSmallHmc, 0)), 0.2)
+        andalso approx (0.015, #mean (Vector.sub (sumSmallHmc, 1)), ~0.15));
+      check ("Ensemble sampler large stretchA remains finite",
+        List.all Real.isFinite (Tensor.toList hugeAPost));
+      check ("PSIS Pareto-k flags extreme outliers & heavy tails (> 0.7) while tiny/const stay low",
+        approx (1.0e~12, kConst, 0.0)
+        andalso kTiny < 0.1
+        andalso kOut20 > 1.0
+        andalso kOut800 > 1.0
+        andalso kHeavy1000 > 10.0);
+      check ("Antithetic ESS bounded by S*log10(S) and small SD preserved in summarize",
+        antiEss <= antiCap
+        andalso #sd smallSdRow > 5.0e~8);
+      check ("Bridge sampling matches exact Normal-Normal logMarginalLik",
+        approx (0.15, #logMarginalLik brNkv, #logMarginalLik nkvExact));
+      Expect.raises ("Bridge sampling rejects zero target overlap with ConvergenceFailure",
+        isStatsErr StatsError.ConvergenceFailure,
+        fn () => McmcDiag.bridgeSampling {seed = 0w1} (mNegInf, idFakePost));
+      check ("SBC non-divisible bins & discrete ties pass cleanly",
+        Real.isFinite (#chi2Stat sbcNonDiv) andalso #pValue sbcNonDiv > 0.001);
+      check ("ADVI shifted N(5,1) has zero Polyak backward drag",
+        approx (0.05, Tensor.get (#mean adviShift5, [0]), 5.0));
+      Expect.raises ("Laplace rejects non-negative-definite Hessian with SingularMatrix",
+        isStatsErr StatsError.SingularMatrix,
+        fn () => Bayesian.laplaceApprox {
+          mapConfig = {init = SOME (Tensor.fromList TensorDtype.f64 ([1], [0.0])),
+                       nStarts = 1, maxIter = 1, gradTol = 1.0e~7, stepTol = 1.0e~10, seed = 0w1},
+          nDraws = 10, seed = 0w1
+        } mConvex)
+    end
+
   val tests =
     Test.describe "stats/mcmc_bayesian"
       [Test.it "bayes-model-and-all-7-samplers" testBayesModelAndAll7Samplers,
        Test.it "mcmc-diag-and-sbc" testMcmcDiagAndSbc,
        Test.it "bayesian-conjugates-map-laplace-advi" testBayesianConjugatesMapLaplaceAdvi,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure StatsMcmcBayesianTestsMain =

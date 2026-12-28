@@ -11,6 +11,10 @@ struct
     Real.isFinite a andalso Real.isFinite b
     andalso Real.abs (a - b) <= tol * (1.0 + Real.abs b)
 
+  fun pureRelApprox (tol : real, a : real, b : real) : bool =
+    Real.isFinite a andalso Real.isFinite b
+    andalso Real.abs (a - b) <= tol * Real.abs b
+
   fun isStatsErr (expectedCode : StatsError.error_code) (ex : exn) : bool =
     case ex of
       StatsError.Error {code, ...} => code = expectedCode
@@ -175,6 +179,33 @@ struct
         fn () => StatsDataset.makeGarchSeries {
           n = 20, omega = 0.1, alpha = Vector.fromList [0.5], beta = Vector.fromList [0.6],
           mu = 0.0, seed = 0w1
+        });
+      Expect.raises ("makeArimaSeries rejects unit-root AR(1)",
+        isStatsErr StatsError.NonStationary,
+        fn () => StatsDataset.makeArimaSeries {
+          n = 10, ar = Vector.fromList [1.0], ma = Vector.fromList [],
+          d = 0, sigma = 1.0, mean = 0.0, seed = 0w1
+        });
+      Expect.raises ("makeArimaSeries rejects explosive AR(2)",
+        isStatsErr StatsError.NonStationary,
+        fn () => StatsDataset.makeArimaSeries {
+          n = 10, ar = Vector.fromList [0.5, 0.5], ma = Vector.fromList [],
+          d = 0, sigma = 1.0, mean = 0.0, seed = 0w1
+        });
+      let
+        val arMean = StatsDataset.makeArimaSeries {
+          n = 400, ar = Vector.fromList [0.6], ma = Vector.fromList [],
+          d = 0, sigma = 0.5, mean = 5.0, seed = 0w29
+        }
+        val yMean = RealVector.foldl (op +) 0.0 (Tensor.toRealVector (#y arMean)) / 400.0
+      in
+        check ("makeArimaSeries stationary mean equals spec mean (not intercept)",
+          approx (0.5, yMean, 5.0))
+      end;
+      Expect.raises ("makeLinearInference rejects matrix byte-limit bomb",
+        isStatsErr StatsError.LimitExceeded,
+        fn () => StatsDataset.makeLinearInference {
+          nSamples = 100000, nFeatures = 100000, noiseStd = 1.0, colinear = 0.0, seed = 0w1
         })
     end
 
@@ -246,7 +277,41 @@ struct
         andalso approx (1.0e~12, Option.valOf (StatsDist.extVariance (StatsDist.NoncentralChiSquare {df = 4.0, ncp = 3.0})), 20.0));
       Expect.raises ("Invalid NoncentralChiSquare df <= 0",
         isStatsErr StatsError.InvalidDistribution,
-        fn () => StatsDist.extPdf (StatsDist.NoncentralChiSquare {df = 0.0, ncp = 1.0}) 1.0)
+        fn () => StatsDist.extPdf (StatsDist.NoncentralChiSquare {df = 0.0, ncp = 1.0}) 1.0);
+      (* Regression: discrete extended & base distributions handle +/-inf and huge finite x without Overflow *)
+      let
+        val zip = StatsDist.ZeroInflatedPoisson {pi0 = 0.2, lambda = 3.0}
+        val bb = StatsDist.BetaBinomial {n = 10, alpha = 2.0, beta = 3.0}
+        val zinb = StatsDist.ZeroInflatedNegBin {pi0 = 0.1, r = 2.0, p = 0.5}
+        val nctNeg = StatsDist.NoncentralT {df = 10.0, ncp = ~8.0}
+        val ncx2Huge = StatsDist.NoncentralChiSquare {df = 5.0, ncp = 2.5e6}
+        val ncfHuge = StatsDist.NoncentralF {df1 = 4.0, df2 = 20.0, ncp = 2.5e6}
+        val gevTinyPos = StatsDist.GEV {loc = 0.0, scale = 1.0, shape = 1.0e~7}
+        val gevTinyNeg = StatsDist.GEV {loc = 0.0, scale = 1.0, shape = ~1.0e~7}
+        val llHugeBeta = StatsDist.LogLogistic {alpha = 2.0, beta = 1.0e6}
+      in
+        check ("Discrete extended CDF/SF/PDF safe on +/-inf and 1e20",
+          approx (1.0e~14, StatsDist.extCdf zip Real.negInf, 0.0)
+          andalso approx (1.0e~14, StatsDist.extCdf zip Real.posInf, 1.0)
+          andalso approx (1.0e~14, StatsDist.extSf zip 1.0e20, 0.0)
+          andalso approx (1.0e~14, StatsDist.extPdf zip 1.0e20, 0.0)
+          andalso approx (1.0e~14, StatsDist.extCdf bb Real.negInf, 0.0)
+          andalso approx (1.0e~14, StatsDist.extCdf bb Real.posInf, 1.0)
+          andalso approx (1.0e~14, StatsDist.extCdf zinb 1.0e20, 1.0));
+        check ("NoncentralT opposite-sign large-|ncp| zero cancellation",
+          approx (1.0e~6, StatsDist.extLogPdf nctNeg 1.0, ~40.0425307573)
+          andalso pureRelApprox (1.0e~4, StatsDist.extSf nctNeg 1.0, 7.235360e~19));
+        check ("NoncentralChiSquare & NoncentralF huge ncp Sankaran/Patnaik parity",
+          approx (1.0e~8, StatsDist.extCdf ncx2Huge (2.5e6 + 5.0), 0.500126156527)
+          andalso approx (1.0e~8, StatsDist.extCdf ncfHuge ((4.0 + 2.5e6) / 4.0 * 0.9), 0.3285770416167077)
+          andalso approx (1.0e~8, StatsDist.extSf ncfHuge ((4.0 + 2.5e6) / 4.0 * 0.9), 0.6714229583833279));
+        check ("GEV small-shape Taylor & LogLogistic huge-beta variance zero cancellation",
+          approx (1.0e~6, Option.valOf (StatsDist.extMean gevTinyPos), 0.5772157638)
+          andalso approx (1.0e~6, Option.valOf (StatsDist.extVariance gevTinyPos), 1.6449344972)
+          andalso approx (1.0e~6, Option.valOf (StatsDist.extVariance gevTinyNeg), 1.6449336365)
+          andalso pureRelApprox (1.0e~8, Option.valOf (StatsDist.extVariance llHugeBeta),
+                                 4.0 * Math.pi * Math.pi / (3.0 * 1.0e12)))
+      end
     end
 
   fun testCombinatorsInfoAndFitting () =
@@ -311,10 +376,33 @@ struct
         andalso deepDraw1 >= 20.0 andalso deepDraw1 <= 25.0
         andalso RealVector.length deepDraws = 12
         andalso RealVector.all (fn v => Real.isFinite v andalso v >= 20.0 andalso v <= 25.0) deepDraws);
-      check ("Censored bounds & point mass",
+      check ("Censored bounds, point mass, & exact variance",
         approx (1.0e~12, StatsDist.censorCdf censSpec 0.0, Dist.cdf (Dist.Normal {mu = 0.0, sigma = 1.0}) 0.0)
         andalso approx (1.0e~12, StatsDist.combCdf censC 1.0, 1.0)
+        andalso approx (1.0e~10, Option.valOf (StatsDist.combVariance censC), 0.516058550961713)
         andalso RealVector.all (fn v => v >= ~1.0 andalso v <= 1.0) cDraws);
+      check ("MLE Gamma exact full Hessian-inverse SEs (not diagonal reciprocal)",
+        let
+          val gXs = RealVector.fromList [0.8, 1.1, 1.4, 1.6, 1.9, 2.2, 2.5, 3.0, 3.6, 4.5]
+          val fit = StatsDist.mleFit "gamma" gXs
+        in
+          #converged fit
+          andalso approx (1.0e~5, Vector.sub (#params fit, 0), 4.176183075)
+          andalso approx (1.0e~5, Vector.sub (#params fit, 1), 1.847868628)
+          andalso approx (1.0e~3, Vector.sub (#se fit, 0), 1.79802797)
+          andalso approx (1.0e~3, Vector.sub (#se fit, 1), 0.84541335)
+        end);
+      check ("MLE Cauchy robust median/IQR init resists extreme outlier",
+        let
+          val cXs = RealVector.fromList [1.2, 1.8, 2.0, 2.1, 2.3, 2.5, 2.9, 1.0e6]
+          val fit = StatsDist.mleFit "cauchy" cXs
+        in
+          #converged fit
+          andalso approx (1.0e~4, Vector.sub (#params fit, 0), 2.135461457)
+          andalso approx (1.0e~4, Vector.sub (#params fit, 1), 0.354240885)
+          andalso approx (1.0e~2, Vector.sub (#se fit, 0), 0.17947092)
+          andalso approx (1.0e~2, Vector.sub (#se fit, 1), 0.17568995)
+        end);
       check ("Mixture mean/var/quantile/sample",
         approx (1.0e~12, Option.valOf (StatsDist.mixtureMean mixSpec), 0.8)
         andalso approx (1.0e~12, Option.valOf (StatsDist.combVariance mixC), 1.0 + 0.3 * 7.84 + 0.7 * 1.44)
@@ -439,7 +527,24 @@ struct
         andalso approx (1.0e~8, lpFrank800, ~313.3153882723321)
         andalso approx (1.0e~12, cdfFrank800, 0.3)
         andalso approx (1.0e~8, lpFrankNeg800, 5.298317366548036)
-        andalso approx (1.0e~10, cdfFrankNeg800, 0.0008664339756999317))
+        andalso approx (1.0e~10, cdfFrankNeg800, 0.0008664339756999317));
+      (* Regression: Wishart/InvWishart reject non-symmetric matrices with -inf; Frank sampling stable at |theta|=50 *)
+      let
+        val asym2 = Tensor.fromList TensorDtype.f64 ([2, 2], [2.0, 9.0, 0.0, 2.0])
+        val wAsym = StatsDist.mvLogPdf (StatsDist.Wishart {df = 5.0, scaleChol = chol2}) asym2
+        val iwAsym = StatsDist.mvLogPdf (StatsDist.InvWishart {df = 6.0, scaleChol = chol2}) asym2
+        val (fPos50, gF) = StatsDist.sampleCopula (StatsDist.Frank {theta = 50.0}) (40, g2)
+        val (fNeg50, _) = StatsDist.sampleCopula (StatsDist.Frank {theta = ~50.0}) (40, gF)
+        val fPosV = Tensor.toRealVector fPos50
+        val fNegV = Tensor.toRealVector fNeg50
+      in
+        check ("Wishart & InvWishart return -inf for non-symmetric matrices",
+          Real.== (wAsym, Real.negInf) andalso Real.== (iwAsym, Real.negInf));
+        check ("Frank sampleCopula stable without cancellation at theta = +/-50",
+          RealVector.all (fn u => Real.isFinite u andalso u > 0.0 andalso u < 1.0) fPosV
+          andalso RealVector.all (fn u => Real.isFinite u andalso u > 0.0 andalso u < 1.0) fNegV
+          andalso RealVector.exists (fn u => u < 0.99) fPosV)
+      end
     end
 
   val tests =

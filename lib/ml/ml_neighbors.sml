@@ -296,13 +296,13 @@ struct
     | PrepEuclidean =>
         let
           fun lp (k, acc) =
-            if k >= d then Math.sqrt acc
+            if k >= d then acc
             else
               let val diff = RealVector.sub (xv, xOff + k) - RealVector.sub (yv, yOff + k)
               in lp (k + 1, acc + diff * diff) end
-          val res = lp (0, 0.0)
+          val sq = lp (0, 0.0)
         in
-          if Real.isFinite res then res
+          if Real.isFinite sq andalso sq > 1.0e~280 then Math.sqrt sq
           else
             let
               fun maxAbs (k, mx) =
@@ -365,20 +365,26 @@ struct
         end
     | PrepCosine =>
         let
-          fun lp (k, dot, nx, ny) =
-            if k >= d then (dot, nx, ny)
-            else
-              let
-                val a = RealVector.sub (xv, xOff + k)
-                val b = RealVector.sub (yv, yOff + k)
-              in
-                lp (k + 1, dot + a * b, nx + a * a, ny + b * b)
-              end
-          val (dot, nx, ny) = lp (0, 0.0, 0.0, 0.0)
+          fun maxRow (v, off, k, mx) =
+            if k >= d then mx
+            else maxRow (v, off, k + 1, Real.max (mx, Real.abs (RealVector.sub (v, off + k))))
+          val mxA = maxRow (xv, xOff, 0, 0.0)
+          val mxB = maxRow (yv, yOff, 0, 0.0)
         in
-          if nx <= 0.0 orelse ny <= 0.0 then 1.0
+          if Real.== (mxA, 0.0) orelse Real.== (mxB, 0.0)
+             orelse not (Real.isFinite mxA) orelse not (Real.isFinite mxB) then 1.0
           else
             let
+              fun lp (k, dot, nx, ny) =
+                if k >= d then (dot, nx, ny)
+                else
+                  let
+                    val a = RealVector.sub (xv, xOff + k) / mxA
+                    val b = RealVector.sub (yv, yOff + k) / mxB
+                  in
+                    lp (k + 1, dot + a * b, nx + a * a, ny + b * b)
+                  end
+              val (dot, nx, ny) = lp (0, 0.0, 0.0, 0.0)
               val denom = Math.sqrt nx * Math.sqrt ny
             in
               if denom <= 0.0 orelse not (Real.isFinite denom) then 1.0
@@ -749,7 +755,7 @@ struct
     | PrepEuclidean =>
         let
           fun lp (j, acc) =
-            if j >= d then Math.sqrt acc
+            if j >= d then acc
             else
               let
                 val q = RealVector.sub (qv, qOff + j)
@@ -759,9 +765,9 @@ struct
               in
                 lp (j + 1, acc + delta * delta)
               end
-          val res = lp (0, 0.0)
+          val sq = lp (0, 0.0)
         in
-          if Real.isFinite res then res
+          if Real.isFinite sq andalso sq > 1.0e~280 then Math.sqrt sq
           else
             let
               fun maxD (j, mx) =
@@ -891,18 +897,21 @@ struct
             end
         | KdSplit {splitDim, splitVal, left, right, ...} =>
             let
+              fun withinBound (lb : real, w : real) : bool =
+                if Real.isFinite w then lb <= w * (1.0 + 1.0e~12) + 1.0e~15
+                else true
               val qvDim = RealVector.sub (qv, qOff + splitDim)
               val (nearChild, farChild) =
                 if qvDim <= splitVal then (left, right) else (right, left)
               val (nMin, nMax) = kdBounds nearChild
               val () =
-                if kdBoxDist (m, qv, qOff, nMin, nMax, d) <= worstDist () then
+                if withinBound (kdBoxDist (m, qv, qOff, nMin, nMax, d), worstDist ()) then
                   visit nearChild
                 else
                   ()
               val (fMin, fMax) = kdBounds farChild
               val () =
-                if kdBoxDist (m, qv, qOff, fMin, fMax, d) <= worstDist () then
+                if withinBound (kdBoxDist (m, qv, qOff, fMin, fMax, d), worstDist ()) then
                   visit farChild
                 else
                   ()
@@ -918,11 +927,12 @@ struct
                      qv : RealVector.vector, qOff : int, d : int, radius : real) : Tensor.f64 * Tensor.i64 =
     let
       val hits = ref ([] : (real * int) list)
+      val radSlack = radius * (1.0 + 1.0e~12) + 1.0e~15
       fun visit node =
         let
           val (minB, maxB) = kdBounds node
         in
-          if kdBoxDist (m, qv, qOff, minB, maxB, d) > radius then ()
+          if kdBoxDist (m, qv, qOff, minB, maxB, d) > radSlack then ()
           else
             case node of
               KdLeaf {start, stop, ...} =>
@@ -954,6 +964,7 @@ struct
                      nPts : int, d : int, leafSize : int) : int vector * ball_node =
     let
       val perm = Array.tabulate (nPts, fn i => i)
+      val keys = RealArray.array (nPts, 0.0)
 
       fun computeCenter (start : int, stop : int) : RealVector.vector =
         let
@@ -976,7 +987,23 @@ struct
           val () = sumI start
           fun divJ j =
             if j >= d then ()
-            else (RealArray.update (acc, j, RealArray.sub (acc, j) / cnt); divJ (j + 1))
+            else
+              let
+                val s = RealArray.sub (acc, j)
+                val meanJ =
+                  if Real.isFinite s then s / cnt
+                  else
+                    let
+                      fun safeSum (i, a) =
+                        if i >= stop then a
+                        else safeSum (i + 1, a + RealVector.sub (xv, Array.sub (perm, i) * d + j) / cnt)
+                    in
+                      safeSum (start, 0.0)
+                    end
+              in
+                RealArray.update (acc, j, meanJ);
+                divJ (j + 1)
+              end
           val () = divJ 0
         in
           case treeMetric of
@@ -1052,8 +1079,7 @@ struct
                   val mid = start + count div 2
                   val p1Off = p1 * d
                   val p2Off = p2 * d
-                  (* Precompute projection keys for points in [start, stop) *)
-                  val keys = RealArray.array (nPts, 0.0)
+                  (* Precompute projection keys for points in [start, stop) using shared buffer *)
                   fun fillKeys i =
                     if i >= stop then ()
                     else
@@ -1086,6 +1112,28 @@ struct
       BallLeaf {center, radius, ...} => (center, radius)
     | BallSplit {center, radius, ...} => (center, radius)
 
+  fun normalizeRowScaled (xv : RealVector.vector, off : int, d : int) : RealVector.vector option =
+    let
+      fun maxAbs (j, mx) =
+        if j >= d then mx
+        else maxAbs (j + 1, Real.max (mx, Real.abs (RealVector.sub (xv, off + j))))
+      val mx = maxAbs (0, 0.0)
+    in
+      if Real.== (mx, 0.0) orelse not (Real.isFinite mx) then NONE
+      else
+        let
+          fun sumSq (j, acc) =
+            if j >= d then acc
+            else
+              let val r = RealVector.sub (xv, off + j) / mx
+              in sumSq (j + 1, acc + r * r) end
+          val s = Math.sqrt (sumSq (0, 0.0))
+        in
+          if s <= 0.0 orelse not (Real.isFinite s) then NONE
+          else SOME (RealVector.tabulate (d, fn j => (RealVector.sub (xv, off + j) / mx) / s))
+        end
+    end
+
   fun normalizeNonZeroRows (xv : RealVector.vector, n : int, d : int)
       : RealVector.vector * int vector * int vector =
     let
@@ -1095,26 +1143,12 @@ struct
       fun scan r =
         if r >= n then ()
         else
-          let
-            val off = r * d
-            fun sumSq (j, acc) =
-              if j >= d then acc
-              else
-                let val v = RealVector.sub (xv, off + j)
-                in sumSq (j + 1, acc + v * v) end
-            val n2 = Math.sqrt (sumSq (0, 0.0))
-          in
-            if n2 <= 0.0 orelse not (Real.isFinite n2) then
-              zIdxRev := r :: !zIdxRev
-            else
-              let
-                val unitRow = RealVector.tabulate (d, fn j => RealVector.sub (xv, off + j) / n2)
-              in
-                nzIdxRev := r :: !nzIdxRev;
-                nzRowsRev := unitRow :: !nzRowsRev
-              end;
-            scan (r + 1)
-          end
+          (case normalizeRowScaled (xv, r * d, d) of
+             NONE => zIdxRev := r :: !zIdxRev
+           | SOME unitRow =>
+               (nzIdxRev := r :: !nzIdxRev;
+                nzRowsRev := unitRow :: !nzRowsRev);
+           scan (r + 1))
       val () = scan 0
       val nzIdx = Vector.fromList (List.rev (!nzIdxRev))
       val zIdx = Vector.fromList (List.rev (!zIdxRev))
@@ -1161,93 +1195,86 @@ struct
     in
       case origMetric of
         PrepCosine =>
-          let
-            fun sumSq (j, acc) =
-              if j >= d then acc
-              else
-                let val v = RealVector.sub (qv, qOff + j)
-                in sumSq (j + 1, acc + v * v) end
-            val qNorm = Math.sqrt (sumSq (0, 0.0))
-          in
-            if qNorm <= 0.0 orelse not (Real.isFinite qNorm) then
-              let
-                val nNz = Vector.length treeOrig
-                val nZ = Vector.length zeroOrig
-                val nTotal = nNz + nZ
-                fun lp i =
-                  if i >= k orelse i >= nTotal then ()
-                  else (push (1.0, i); lp (i + 1))
-              in
-                lp 0;
-                extractAsc (outDist, outIdx, outOff)
-              end
-            else
-              let
-                val qHat = RealVector.tabulate (d, fn j => RealVector.sub (qv, qOff + j) / qNorm)
-                fun lbCos (node : ball_node) : real =
-                  let
-                    val (c, rad) = ballCenterRadius node
-                    val dc = rowDistEuclidean (qHat, 0, c, 0, d)
-                    val lb2 = Real.max (0.0, dc - rad)
-                  in
-                    Real.max (0.0, 0.5 * lb2 * lb2 - 1.0e~13)
-                  end
-                fun visit (node : ball_node, lb : real) : unit =
-                  if lb > worstDist () then ()
-                  else
-                    case node of
-                      BallLeaf {start, stop, ...} =>
-                        let
-                          fun lp i =
-                            if i >= stop then ()
-                            else
-                              let
-                                val orig = Vector.sub (treeOrig, i)
-                                val dist = unitDotCosineDist (qHat, 0, treeVec, i * d, d)
-                              in
-                                push (dist, orig);
-                                lp (i + 1)
-                              end
-                        in
-                          lp start
-                        end
-                    | BallSplit {left, right, ...} =>
-                        let
-                          val lbL = lbCos left
-                          val lbR = lbCos right
-                        in
-                          if lbL <= lbR then
-                            (visit (left, lbL); visit (right, lbR))
-                          else
-                            (visit (right, lbR); visit (left, lbL))
-                        end
-                val () =
-                  case rootOpt of
-                    NONE => ()
-                  | SOME root => visit (root, lbCos root)
-                val () =
-                  if Vector.length zeroOrig > 0 andalso 1.0 <= worstDist () then
-                    let
-                      val nZ = Vector.length zeroOrig
-                      fun lpZ i =
-                        if i >= nZ then ()
-                        else (push (1.0, Vector.sub (zeroOrig, i)); lpZ (i + 1))
-                    in
-                      lpZ 0
-                    end
-                  else
-                    ()
-              in
-                extractAsc (outDist, outIdx, outOff)
-              end
-          end
+          (case normalizeRowScaled (qv, qOff, d) of
+             NONE =>
+               let
+                 val nNz = Vector.length treeOrig
+                 val nZ = Vector.length zeroOrig
+                 val nTotal = nNz + nZ
+                 fun lp i =
+                   if i >= k orelse i >= nTotal then ()
+                   else (push (1.0, i); lp (i + 1))
+               in
+                 lp 0;
+                 extractAsc (outDist, outIdx, outOff)
+               end
+           | SOME qHat =>
+               let
+                 fun lbCos (node : ball_node) : real =
+                   let
+                     val (c, rad) = ballCenterRadius node
+                     val dc = rowDistEuclidean (qHat, 0, c, 0, d)
+                     val slack = 1.0e~12 * (dc + rad) + 1.0e~15
+                     val lb2 = Real.max (0.0, dc - rad - slack)
+                   in
+                     Real.max (0.0, 0.5 * lb2 * lb2 - 1.0e~13)
+                   end
+                 fun visit (node : ball_node, lb : real) : unit =
+                   if lb > worstDist () then ()
+                   else
+                     case node of
+                       BallLeaf {start, stop, ...} =>
+                         let
+                           fun lp i =
+                             if i >= stop then ()
+                             else
+                               let
+                                 val orig = Vector.sub (treeOrig, i)
+                                 val dist = unitDotCosineDist (qHat, 0, treeVec, i * d, d)
+                               in
+                                 push (dist, orig);
+                                 lp (i + 1)
+                               end
+                         in
+                           lp start
+                         end
+                     | BallSplit {left, right, ...} =>
+                         let
+                           val lbL = lbCos left
+                           val lbR = lbCos right
+                         in
+                           if lbL <= lbR then
+                             (visit (left, lbL); visit (right, lbR))
+                           else
+                             (visit (right, lbR); visit (left, lbL))
+                         end
+                 val () =
+                   case rootOpt of
+                     NONE => ()
+                   | SOME root => visit (root, lbCos root)
+                 val () =
+                   if Vector.length zeroOrig > 0 andalso 1.0 <= worstDist () then
+                     let
+                       val nZ = Vector.length zeroOrig
+                       fun lpZ i =
+                         if i >= nZ then ()
+                         else (push (1.0, Vector.sub (zeroOrig, i)); lpZ (i + 1))
+                     in
+                       lpZ 0
+                     end
+                   else
+                     ()
+               in
+                 extractAsc (outDist, outIdx, outOff)
+               end)
       | PrepSqEuclidean =>
           let
             fun lbEuc (node : ball_node) : real =
               let
                 val (c, rad) = ballCenterRadius node
                 val dc = rowDistEuclidean (qv, qOff, c, 0, d)
-                val lb = Real.max (0.0, dc - rad)
+                val slack = 1.0e~12 * (dc + rad) + 1.0e~15
+                val lb = Real.max (0.0, dc - rad - slack)
               in
                 lb * lb
               end
@@ -1294,8 +1321,9 @@ struct
               let
                 val (c, rad) = ballCenterRadius node
                 val dc = rowDistDense (treeMetric, qv, qOff, c, 0, d)
+                val slack = 1.0e~12 * (dc + rad) + 1.0e~15
               in
-                Real.max (0.0, dc - rad)
+                Real.max (0.0, dc - rad - slack)
               end
             fun visit (node : ball_node, lb : real) : unit =
               if lb > worstDist () then ()
@@ -1342,80 +1370,73 @@ struct
     in
       case origMetric of
         PrepCosine =>
-          let
-            fun sumSq (j, acc) =
-              if j >= d then acc
-              else
-                let val v = RealVector.sub (qv, qOff + j)
-                in sumSq (j + 1, acc + v * v) end
-            val qNorm = Math.sqrt (sumSq (0, 0.0))
-          in
-            if qNorm <= 0.0 orelse not (Real.isFinite qNorm) then
-              if radius < 1.0 then
-                (Tensor.zeros TensorDtype.f64 [0], Tensor.zeros TensorDtype.i64 [0])
-              else
-                let
-                  val nTotal = Vector.length treeOrig + Vector.length zeroOrig
-                  fun lp (i, acc) =
-                    if i >= nTotal then acc
-                    else lp (i + 1, (1.0, i) :: acc)
-                in
-                  sortRadiusHits (lp (0, []))
-                end
-            else
-              let
-                val qHat = RealVector.tabulate (d, fn j => RealVector.sub (qv, qOff + j) / qNorm)
-                fun visit node =
-                  let
-                    val (c, rad) = ballCenterRadius node
-                    val dc = rowDistEuclidean (qHat, 0, c, 0, d)
-                    val lb2 = Real.max (0.0, dc - rad)
-                    val lbCos = 0.5 * lb2 * lb2 - 1.0e~13
-                  in
-                    if lbCos > radius then ()
-                    else
-                      case node of
-                        BallLeaf {start, stop, ...} =>
-                          let
-                            fun lp i =
-                              if i >= stop then ()
-                              else
-                                let
-                                  val orig = Vector.sub (treeOrig, i)
-                                  val dist = unitDotCosineDist (qHat, 0, treeVec, i * d, d)
-                                in
-                                  if dist <= radius then hits := (dist, orig) :: !hits else ();
-                                  lp (i + 1)
-                                end
-                          in
-                            lp start
-                          end
-                      | BallSplit {left, right, ...} => (visit left; visit right)
-                  end
-                val () =
-                  case rootOpt of NONE => () | SOME root => visit root
-                val () =
-                  if radius >= 1.0 then
-                    let
-                      val nZ = Vector.length zeroOrig
-                      fun lpZ i =
-                        if i >= nZ then ()
-                        else (hits := (1.0, Vector.sub (zeroOrig, i)) :: !hits; lpZ (i + 1))
-                    in
-                      lpZ 0
-                    end
-                  else ()
-              in
-                sortRadiusHits (!hits)
-              end
-          end
+          (case normalizeRowScaled (qv, qOff, d) of
+             NONE =>
+               if radius < 1.0 then
+                 (Tensor.zeros TensorDtype.f64 [0], Tensor.zeros TensorDtype.i64 [0])
+               else
+                 let
+                   val nTotal = Vector.length treeOrig + Vector.length zeroOrig
+                   fun lp (i, acc) =
+                     if i >= nTotal then acc
+                     else lp (i + 1, (1.0, i) :: acc)
+                 in
+                   sortRadiusHits (lp (0, []))
+                 end
+           | SOME qHat =>
+               let
+                 fun visit node =
+                   let
+                     val (c, rad) = ballCenterRadius node
+                     val dc = rowDistEuclidean (qHat, 0, c, 0, d)
+                     val slack = 1.0e~12 * (dc + rad) + 1.0e~15
+                     val lb2 = Real.max (0.0, dc - rad - slack)
+                     val lbCos = 0.5 * lb2 * lb2 - 1.0e~13
+                   in
+                     if lbCos > radius then ()
+                     else
+                       case node of
+                         BallLeaf {start, stop, ...} =>
+                           let
+                             fun lp i =
+                               if i >= stop then ()
+                               else
+                                 let
+                                   val orig = Vector.sub (treeOrig, i)
+                                   val dist = unitDotCosineDist (qHat, 0, treeVec, i * d, d)
+                                 in
+                                   if dist <= radius then hits := (dist, orig) :: !hits else ();
+                                   lp (i + 1)
+                                 end
+                           in
+                             lp start
+                           end
+                       | BallSplit {left, right, ...} => (visit left; visit right)
+                   end
+                 val () =
+                   case rootOpt of NONE => () | SOME root => visit root
+                 val () =
+                   if radius >= 1.0 then
+                     let
+                       val nZ = Vector.length zeroOrig
+                       fun lpZ i =
+                         if i >= nZ then ()
+                         else (hits := (1.0, Vector.sub (zeroOrig, i)) :: !hits; lpZ (i + 1))
+                     in
+                       lpZ 0
+                     end
+                   else ()
+               in
+                 sortRadiusHits (!hits)
+               end)
       | PrepSqEuclidean =>
           let
             fun visit node =
               let
                 val (c, rad) = ballCenterRadius node
                 val dc = rowDistEuclidean (qv, qOff, c, 0, d)
-                val lb = Real.max (0.0, dc - rad)
+                val slack = 1.0e~12 * (dc + rad) + 1.0e~15
+                val lb = Real.max (0.0, dc - rad - slack)
               in
                 if lb * lb > radius then ()
                 else
@@ -1451,8 +1472,9 @@ struct
               let
                 val (c, rad) = ballCenterRadius node
                 val dc = rowDistDense (treeMetric, qv, qOff, c, 0, d)
+                val slack = 1.0e~12 * (dc + rad) + 1.0e~15
               in
-                if dc - rad > radius then ()
+                if dc - rad - slack > radius then ()
                 else
                   case node of
                     BallLeaf {start, stop, ...} =>
@@ -1588,7 +1610,42 @@ struct
           let
             val d2 = rowDistSparseSparse (PrepSqEuclidean, a, rA, normSqA, b, rB, normSqB, d)
           in
-            if d2 <= 0.0 then 0.0 else Math.sqrt d2
+            if Real.isFinite d2 andalso d2 > 1.0e~280 then Math.sqrt d2
+            else
+              let
+                val mx = rowDistSparseSparse (PrepChebyshev, a, rA, normSqA, b, rB, normSqB, d)
+              in
+                if Real.== (mx, 0.0) then 0.0
+                else if not (Real.isFinite mx) then Real.posInf
+                else
+                  let
+                    fun mergeScaled (p, q, acc) =
+                      if p >= eA andalso q >= eB then acc
+                      else if p >= eA then
+                        let val r = RealVector.sub (vsB, q) / mx
+                        in mergeScaled (p, q + 1, acc + r * r) end
+                      else if q >= eB then
+                        let val r = RealVector.sub (vsA, p) / mx
+                        in mergeScaled (p + 1, q, acc + r * r) end
+                      else
+                        let
+                          val ca = Vector.sub (ciA, p)
+                          val cb = Vector.sub (ciB, q)
+                        in
+                          if ca = cb then
+                            let val r = (RealVector.sub (vsA, p) - RealVector.sub (vsB, q)) / mx
+                            in mergeScaled (p + 1, q + 1, acc + r * r) end
+                          else if ca < cb then
+                            let val r = RealVector.sub (vsA, p) / mx
+                            in mergeScaled (p + 1, q, acc + r * r) end
+                          else
+                            let val r = RealVector.sub (vsB, q) / mx
+                            in mergeScaled (p, q + 1, acc + r * r) end
+                        end
+                  in
+                    mx * Math.sqrt (mergeScaled (sA, sB, 0.0))
+                  end
+              end
           end
       | PrepManhattan =>
           let
@@ -1672,8 +1729,8 @@ struct
               end
           end
       | PrepCosine =>
-          if normSqA <= 0.0 orelse normSqB <= 0.0 then 1.0
-          else
+          if Real.isFinite normSqA andalso Real.isFinite normSqB
+             andalso normSqA > 1.0e~280 andalso normSqB > 1.0e~280 then
             let
               fun mergeDot (p, q, acc) =
                 if p >= eA orelse q >= eB then acc
@@ -1698,6 +1755,48 @@ struct
                   else if dist < 0.0 then 0.0
                   else if dist > 2.0 then 2.0
                   else dist
+                end
+            end
+          else
+            let
+              fun maxSp (vs, s0, e0, mx) =
+                if s0 >= e0 then mx
+                else maxSp (vs, s0 + 1, e0, Real.max (mx, Real.abs (RealVector.sub (vs, s0))))
+              val mxA = maxSp (vsA, sA, eA, 0.0)
+              val mxB = maxSp (vsB, sB, eB, 0.0)
+            in
+              if Real.== (mxA, 0.0) orelse Real.== (mxB, 0.0)
+                 orelse not (Real.isFinite mxA) orelse not (Real.isFinite mxB) then 1.0
+              else
+                let
+                  fun normScaled (vs, s0, e0, mx, acc) =
+                    if s0 >= e0 then Math.sqrt acc
+                    else let val r = RealVector.sub (vs, s0) / mx in normScaled (vs, s0 + 1, e0, mx, acc + r * r) end
+                  val nA = normScaled (vsA, sA, eA, mxA, 0.0)
+                  val nB = normScaled (vsB, sB, eB, mxB, 0.0)
+                  fun mergeDot (p, q, acc) =
+                    if p >= eA orelse q >= eB then acc
+                    else
+                      let
+                        val ca = Vector.sub (ciA, p)
+                        val cb = Vector.sub (ciB, q)
+                      in
+                        if ca = cb then
+                          mergeDot (p + 1, q + 1, acc + (RealVector.sub (vsA, p) / mxA) * (RealVector.sub (vsB, q) / mxB))
+                        else if ca < cb then mergeDot (p + 1, q, acc)
+                        else mergeDot (p, q + 1, acc)
+                      end
+                  val denom = nA * nB
+                in
+                  if denom <= 0.0 orelse not (Real.isFinite denom) then 1.0
+                  else
+                    let val dist = 1.0 - mergeDot (sA, sB, 0.0) / denom
+                    in
+                      if not (Real.isFinite dist) then 1.0
+                      else if dist < 0.0 then 0.0
+                      else if dist > 2.0 then 2.0
+                      else dist
+                    end
                 end
             end
       | _ =>
@@ -1751,11 +1850,38 @@ struct
             else raw
           end
       | PrepEuclidean =>
-          let val d2 = rowDistSparseDense (PrepSqEuclidean, a, rA, normSqA, denseVec, dOff, normSqD, d)
-          in if d2 <= 0.0 then 0.0 else Math.sqrt d2 end
+          let
+            val d2 = rowDistSparseDense (PrepSqEuclidean, a, rA, normSqA, denseVec, dOff, normSqD, d)
+          in
+            if Real.isFinite d2 andalso d2 > 1.0e~280 then Math.sqrt d2
+            else
+              let
+                val mx = rowDistSparseDense (PrepChebyshev, a, rA, normSqA, denseVec, dOff, normSqD, d)
+              in
+                if Real.== (mx, 0.0) then 0.0
+                else if not (Real.isFinite mx) then Real.posInf
+                else
+                  let
+                    fun scanScaled (j, p, acc) =
+                      if j >= d then acc
+                      else
+                        let val dv = RealVector.sub (denseVec, dOff + j)
+                        in
+                          if p < e andalso Vector.sub (ci, p) = j then
+                            let val r = (RealVector.sub (vs, p) - dv) / mx
+                            in scanScaled (j + 1, p + 1, acc + r * r) end
+                          else
+                            let val r = dv / mx
+                            in scanScaled (j + 1, p, acc + r * r) end
+                        end
+                  in
+                    mx * Math.sqrt (scanScaled (0, s, 0.0))
+                  end
+              end
+          end
       | PrepCosine =>
-          if normSqA <= 0.0 orelse normSqD <= 0.0 then 1.0
-          else
+          if Real.isFinite normSqA andalso Real.isFinite normSqD
+             andalso normSqA > 1.0e~280 andalso normSqD > 1.0e~280 then
             let
               fun dotLoop (p, acc) =
                 if p >= e then acc
@@ -1772,6 +1898,44 @@ struct
                   else if dist < 0.0 then 0.0
                   else if dist > 2.0 then 2.0
                   else dist
+                end
+            end
+          else
+            let
+              fun maxSp (p, mx) =
+                if p >= e then mx
+                else maxSp (p + 1, Real.max (mx, Real.abs (RealVector.sub (vs, p))))
+              fun maxDen (j, mx) =
+                if j >= d then mx
+                else maxDen (j + 1, Real.max (mx, Real.abs (RealVector.sub (denseVec, dOff + j))))
+              val mxA = maxSp (s, 0.0)
+              val mxD = maxDen (0, 0.0)
+            in
+              if Real.== (mxA, 0.0) orelse Real.== (mxD, 0.0)
+                 orelse not (Real.isFinite mxA) orelse not (Real.isFinite mxD) then 1.0
+              else
+                let
+                  fun normSp (p, acc) =
+                    if p >= e then Math.sqrt acc
+                    else let val r = RealVector.sub (vs, p) / mxA in normSp (p + 1, acc + r * r) end
+                  fun normDen (j, acc) =
+                    if j >= d then Math.sqrt acc
+                    else let val r = RealVector.sub (denseVec, dOff + j) / mxD in normDen (j + 1, acc + r * r) end
+                  fun dotLoop (p, acc) =
+                    if p >= e then acc
+                    else
+                      dotLoop (p + 1, acc + (RealVector.sub (vs, p) / mxA) * (RealVector.sub (denseVec, dOff + Vector.sub (ci, p)) / mxD))
+                  val denom = normSp (s, 0.0) * normDen (0, 0.0)
+                in
+                  if denom <= 0.0 orelse not (Real.isFinite denom) then 1.0
+                  else
+                    let val dist = 1.0 - dotLoop (s, 0.0) / denom
+                    in
+                      if not (Real.isFinite dist) then 1.0
+                      else if dist < 0.0 then 0.0
+                      else if dist > 2.0 then 2.0
+                      else dist
+                    end
                 end
             end
       | PrepManhattan =>
@@ -1868,6 +2032,7 @@ struct
               | BallTree =>
                   MlError.fail (MlError.UnsupportedOperation,
                     "BallTree does not support sparse CSR matrices; use Brute or AutoAlgo")
+            val csr = SparseMat.toCsr a
           in
             {
               metric = prep,
@@ -1875,8 +2040,8 @@ struct
               nSamples = n,
               nFeatures = d,
               backend = IdxSparseBrute {
-                mat = SparseMat.toCsr a,
-                rowNormsSq = sparseRowNormsSq (SparseMat.toCsr a),
+                mat = csr,
+                rowNormsSq = sparseRowNormsSq csr,
                 n = n,
                 d = d
               }
@@ -2178,6 +2343,10 @@ struct
           MlError.fail (MlError.InvalidInput,
             "nNeighbors (" ^ Int.toString nNeighbors ^
             ") exceeds training sample count (" ^ Int.toString nTrain ^ ")")
+        else if IntInf.> (IntInf.* (IntInf.* (IntInf.fromInt m, IntInf.fromInt nNeighbors), IntInf.fromInt 16),
+                          #maxBytes MlError.defaultLimits) then
+          MlError.fail (MlError.LimitExceeded,
+            "kneighbors output size [" ^ Int.toString m ^ ", " ^ Int.toString nNeighbors ^ "] exceeds maxBytes")
         else ()
       val outDist = RealArray.array (m * nNeighbors, 0.0)
       val outIdx = Array.array (m * nNeighbors, Int64.fromInt 0)
@@ -2596,36 +2765,42 @@ struct
       Vector.map (fn lbl => bsearchI64 (cv, lbl)) yv
     end
 
+  fun minNeighborDist (dists : int -> real, count : int) : real =
+    let
+      fun lp (j, mn) =
+        if j >= count then mn
+        else lp (j + 1, Real.min (mn, dists j))
+    in
+      lp (0, Real.posInf)
+    end
+
+  fun scaledNeighborWeight (weights : weight_mode, minD : real, d : real) : real =
+    case weights of
+      UniformWeights => 1.0
+    | DistanceWeights =>
+        if minD <= 0.0 then
+          (if d <= 0.0 then 1.0 else 0.0)
+        else if not (Real.isFinite minD) then
+          1.0
+        else if not (Real.isFinite d) then
+          0.0
+        else
+          minD / d
+
   fun voteClassProbas (weights : weight_mode, nClasses : int, yClassIdx : int vector,
                        idxs : int -> int, dists : int -> real, count : int,
                        outArr : RealArray.array, outOff : int) : unit =
     let
       val classScores = RealArray.array (nClasses, 0.0)
-      val hasZero =
+      val minD =
         case weights of
-          UniformWeights => false
-        | DistanceWeights =>
-            let
-              fun chk j =
-                if j >= count then false
-                else if dists j <= 0.0 then true
-                else chk (j + 1)
-            in
-              chk 0
-            end
+          UniformWeights => 1.0
+        | DistanceWeights => minNeighborDist (dists, count)
       fun accum (j, totW) =
         if j >= count then totW
         else
           let
-            val w =
-              case weights of
-                UniformWeights => 1.0
-              | DistanceWeights =>
-                  let val d = dists j
-                  in
-                    if hasZero then (if d <= 0.0 then 1.0 else 0.0)
-                    else 1.0 / d
-                  end
+            val w = scaledNeighborWeight (weights, minD, dists j)
             val c = Vector.sub (yClassIdx, idxs j)
           in
             RealArray.update (classScores, c, RealArray.sub (classScores, c) + w);
@@ -2649,31 +2824,15 @@ struct
     let
       val nClasses = Vector.length classesVec
       val classScores = RealArray.array (nClasses, 0.0)
-      val hasZero =
+      val minD =
         case weights of
-          UniformWeights => false
-        | DistanceWeights =>
-            let
-              fun chk j =
-                if j >= count then false
-                else if dists j <= 0.0 then true
-                else chk (j + 1)
-            in
-              chk 0
-            end
+          UniformWeights => 1.0
+        | DistanceWeights => minNeighborDist (dists, count)
       fun accum j =
         if j >= count then ()
         else
           let
-            val w =
-              case weights of
-                UniformWeights => 1.0
-              | DistanceWeights =>
-                  let val d = dists j
-                  in
-                    if hasZero then (if d <= 0.0 then 1.0 else 0.0)
-                    else 1.0 / d
-                  end
+            val w = scaledNeighborWeight (weights, minD, dists j)
             val c = Vector.sub (yClassIdx, idxs j)
           in
             RealArray.update (classScores, c, RealArray.sub (classScores, c) + w);
@@ -2692,31 +2851,15 @@ struct
   fun weightedTargetMean (weights : weight_mode, yVec : RealVector.vector,
                           idxs : int -> int, dists : int -> real, count : int) : real =
     let
-      val hasZero =
+      val minD =
         case weights of
-          UniformWeights => false
-        | DistanceWeights =>
-            let
-              fun chk j =
-                if j >= count then false
-                else if dists j <= 0.0 then true
-                else chk (j + 1)
-            in
-              chk 0
-            end
+          UniformWeights => 1.0
+        | DistanceWeights => minNeighborDist (dists, count)
       fun accum (j, sumWY, sumW) =
         if j >= count then sumWY / sumW
         else
           let
-            val w =
-              case weights of
-                UniformWeights => 1.0
-              | DistanceWeights =>
-                  let val d = dists j
-                  in
-                    if hasZero then (if d <= 0.0 then 1.0 else 0.0)
-                    else 1.0 / d
-                  end
+            val w = scaledNeighborWeight (weights, minD, dists j)
             val yVal = RealVector.sub (yVec, idxs j)
           in
             accum (j + 1, sumWY + w * yVal, sumW + w)
@@ -3002,6 +3145,7 @@ struct
       val useMedian =
         case (metric, shrinkThreshold) of
           (MetricManhattan, NONE) => true
+        | (MetricManhattan, SOME t) => Real.== (t, 0.0)
         | _ => false
       val centArr = RealArray.array (k * p, 0.0)
       val () =
@@ -3142,7 +3286,7 @@ struct
                       else
                         let
                           val cnt = Real.fromInt (Int64.toInt (Vector.sub (countsVec, c)))
-                          val mk = Math.sqrt (1.0 / cnt - 1.0 / fnR)
+                          val mk = Math.sqrt (Real.max (0.0, 1.0 / cnt - 1.0 / fnR))
                           val cOff = c * p
                           fun shrinkJ j =
                             if j >= p then ()

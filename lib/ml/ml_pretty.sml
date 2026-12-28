@@ -38,6 +38,47 @@ struct
   fun fixTilde (s : string) : string =
     String.map (fn #"~" => #"-" | c => c) s
 
+  fun sanitizeText (s : string) : string =
+    let
+      val n = String.size s
+      fun hasCtrl i =
+        if i >= n then false
+        else
+          let val b = Char.ord (String.sub (s, i))
+          in
+            if b < 32 orelse b = 127 then true
+            else if b = 194 andalso i + 1 < n then
+              let val b2 = Char.ord (String.sub (s, i + 1))
+              in (b2 >= 128 andalso b2 <= 159) orelse hasCtrl (i + 1) end
+            else hasCtrl (i + 1)
+          end
+    in
+      if not (hasCtrl 0) then s
+      else
+        let
+          fun lp (i, accRev) =
+            if i >= n then String.implode (List.rev accRev)
+            else
+              let
+                val c = String.sub (s, i)
+                val b = Char.ord c
+              in
+                if b < 32 orelse b = 127 then
+                  lp (i + 1, #" " :: accRev)
+                else if b = 194 andalso i + 1 < n then
+                  let val b2 = Char.ord (String.sub (s, i + 1))
+                  in
+                    if b2 >= 128 andalso b2 <= 159 then lp (i + 2, #" " :: accRev)
+                    else lp (i + 1, c :: accRev)
+                  end
+                else
+                  lp (i + 1, c :: accRev)
+              end
+        in
+          lp (0, [])
+        end
+    end
+
   fun fmtInt (n : int) : string =
     fixTilde (Int.toString n)
 
@@ -70,9 +111,10 @@ struct
       if x < 0.0 then "-inf" else "+inf"
     else
       let
-        val s = fmtReal opts x
+        val eff = if Real.abs x < 0.5e~14 then 0.0 else x
+        val s = fmtReal opts eff
       in
-        if x >= 0.0 andalso (String.size s = 0 orelse String.sub (s, 0) <> #"-") then
+        if eff >= 0.0 andalso (String.size s = 0 orelse String.sub (s, 0) <> #"-") then
           "+" ^ s
         else
           s
@@ -190,24 +232,45 @@ struct
       joinLines ([topRule, hdrLine, midRule] @ bodyLines @ [botRule])
     end
 
-  (* ---- Numeric Vector Stats ---- *)
+  (* ---- Numeric Vector Stats & NaN-Safe O(n log n) Sorts ---- *)
 
-  fun sortRealList (xs : real list) : real list =
-    let
-      fun ins (v, []) = [v]
-        | ins (v, y :: ys) = if v <= y then v :: y :: ys else y :: ins (v, ys)
-    in
-      List.foldl ins [] xs
-    end
+  fun cmpRealAscSafe (a : real, b : real) : order =
+    if Real.isNan a andalso Real.isNan b then EQUAL
+    else if Real.isNan a then GREATER
+    else if Real.isNan b then LESS
+    else Real.compare (a, b)
+
+  fun cmpIdxValDescSafe ((j1 : int, v1 : real), (j2 : int, v2 : real)) : order =
+    if Real.isNan v1 andalso Real.isNan v2 then Int.compare (j1, j2)
+    else if Real.isNan v1 then GREATER
+    else if Real.isNan v2 then LESS
+    else if Real.== (v1, v2) then Int.compare (j1, j2)
+    else if v1 > v2 then LESS
+    else GREATER
+
+  fun cmpIdxAbsValDescSafe ((j1 : int, v1 : real), (j2 : int, v2 : real)) : order =
+    if Real.isNan v1 andalso Real.isNan v2 then Int.compare (j1, j2)
+    else if Real.isNan v1 then GREATER
+    else if Real.isNan v2 then LESS
+    else
+      let
+        val a1 = Real.abs v1
+        val a2 = Real.abs v2
+      in
+        if Real.== (a1, a2) then Int.compare (j1, j2)
+        else if a1 > a2 then LESS
+        else GREATER
+      end
 
   fun realListMedian (xs : real list) : real =
     let
-      val sorted = Vector.fromList (sortRealList xs)
-      val n = Vector.length sorted
+      val arr = Array.fromList xs
+      val n = Array.length arr
+      val () = ArraySort.sort cmpRealAscSafe arr
     in
       if n = 0 then 0.0
-      else if n mod 2 = 1 then Vector.sub (sorted, n div 2)
-      else 0.5 * (Vector.sub (sorted, n div 2 - 1) + Vector.sub (sorted, n div 2))
+      else if n mod 2 = 1 then Array.sub (arr, n div 2)
+      else 0.5 * (Array.sub (arr, n div 2 - 1) + Array.sub (arr, n div 2))
     end
 
   (* ---- 1. Confusion Matrix ---- *)
@@ -319,16 +382,51 @@ struct
               "CV scores must be 1-D, got rank " ^ Int.toString (List.length s))
       val rv = Tensor.toRealVector (Tensor.contiguous scores)
       val xs = List.tabulate (n, fn i => RealVector.sub (rv, i))
-      val sum = List.foldl (fn (v, a) => v + a) 0.0 xs
-      val mean = sum / Real.fromInt n
-      val var =
-        List.foldl (fn (v, a) => let val d = v - mean in a + d * d end) 0.0 xs
-        / Real.fromInt n
-      val std = Math.sqrt (Real.max (0.0, var))
-      val vmin = List.foldl Real.min (hd xs) (tl xs)
-      val vmax = List.foldl Real.max (hd xs) (tl xs)
+      val rn = Real.fromInt n
+      val allFin = List.all Real.isFinite xs
+      val (vmin, vmax) =
+        let
+          fun lp ([], lo, hi) = (lo, hi)
+            | lp (v :: vs, lo, hi) =
+                if Real.isNan v then (v, v)
+                else if Real.isNan lo then (lo, hi)
+                else lp (vs, Real.min (lo, v), Real.max (hi, v))
+        in
+          lp (tl xs, hd xs, hd xs)
+        end
+      val (mean, std) =
+        if not allFin then
+          let
+            val m = List.foldl (fn (v, a) => v + a) 0.0 xs / rn
+            val v = List.foldl (fn (x, a) => let val d = x - m in a + d * d end) 0.0 xs / rn
+          in
+            (m, Math.sqrt (Real.max (0.0, v)))
+          end
+        else if Real.== (vmin, vmax) then
+          (vmin, 0.0)
+        else if Real.isFinite (vmax - vmin) then
+          let
+            val m = vmin + List.foldl (fn (v, a) => a + (v - vmin)) 0.0 xs / rn
+            val maxDev = Real.max (Real.abs (vmax - m), Real.abs (vmin - m))
+            val s =
+              if maxDev <= 0.0 then 0.0
+              else maxDev * Math.sqrt (List.foldl (fn (v, a) =>
+                     let val u = (v - m) / maxDev in a + u * u end) 0.0 xs / rn)
+          in
+            (m, s)
+          end
+        else
+          let
+            val sc = Real.max (Real.abs vmin, Real.abs vmax)
+            val mS = List.foldl (fn (v, a) => a + v / sc) 0.0 xs / rn
+            val m = sc * mS
+            val s = sc * Math.sqrt (List.foldl (fn (v, a) =>
+                      let val d = v / sc - mS in a + d * d end) 0.0 xs / rn)
+          in
+            (m, s)
+          end
       val med = realListMedian xs
-      val label = if name = "" then "score" else name
+      val label = sanitizeText (if name = "" then "score" else name)
       val hdr =
         Pretty.text ("CV Scores [" ^ label ^ "]" ^ sepDot opts ^ "folds=" ^ fmtInt n)
       val sumLine =
@@ -355,13 +453,13 @@ struct
       MlHpo.ParamInt n => fmtInt n
     | MlHpo.ParamReal x => fmtReal opts x
     | MlHpo.ParamBool b => fmtBool b
-    | MlHpo.ParamStr s => "\"" ^ s ^ "\""
+    | MlHpo.ParamStr s => "\"" ^ sanitizeText s ^ "\""
 
   fun fmtParamRow (opts : print_options) (row : MlHpo.param_row) : string =
     if List.null row then "{}"
     else
       String.concatWith ", "
-        (List.map (fn (k, v) => k ^ "=" ^ fmtParamValue opts v) row)
+        (List.map (fn (k, v) => sanitizeText k ^ "=" ^ fmtParamValue opts v) row)
 
   fun docHpoResult (opts : print_options) (res : MlHpo.hpo_result) : unit Pretty.doc =
     let
@@ -645,17 +743,10 @@ struct
     let
       val rv = Tensor.toRealVector (Tensor.contiguous imp)
       val p = RealVector.length rv
-      val indexed = List.tabulate (p, fn j => (j, RealVector.sub (rv, j)))
-      fun ins ((j, v), []) = [(j, v)]
-        | ins ((j, v), (j2, v2) :: rest) =
-            if v > v2 then (j, v) :: (j2, v2) :: rest
-            else (j2, v2) :: ins ((j, v), rest)
-      val sorted = List.foldl ins [] indexed
-      val k = Int.min (5, clampRows opts)
-      fun takeK (_, []) = []
-        | takeK (0, _) = []
-        | takeK (m, x :: xs) = x :: takeK (m - 1, xs)
-      val top = takeK (k, sorted)
+      val arr = Array.tabulate (p, fn j => (j, RealVector.sub (rv, j)))
+      val () = ArraySort.sort cmpIdxValDescSafe arr
+      val k = Int.min (p, Int.min (5, clampRows opts))
+      val top = List.tabulate (k, fn i => Array.sub (arr, i))
     in
       String.concatWith ", "
         (List.map (fn (j, v) => "x[" ^ fmtInt j ^ "]=" ^ fmtReal opts v) top)
@@ -967,13 +1058,15 @@ struct
   (* ---- 13. Feature Importances ---- *)
 
   fun makeBar (opts : print_options, frac : real, maxBar : int) : string =
-    let
-      val clamped = Real.max (0.0, Real.min (1.0, frac))
-      val len = Real.round (clamped * Real.fromInt maxBar)
-      val ch = if #unicode opts then "\226\150\136" else "#"
-    in
-      repeatStr (len, ch)
-    end
+    if not (Real.isFinite frac) then ""
+    else
+      let
+        val clamped = Real.max (0.0, Real.min (1.0, frac))
+        val len = Real.round (clamped * Real.fromInt maxBar)
+        val ch = if #unicode opts then "\226\150\136" else "#"
+      in
+        repeatStr (len, ch)
+      end
 
   fun docFeatureImportances (opts : print_options)
                             ({names, importances} : {names : string vector option, importances : Tensor.f64})
@@ -1000,22 +1093,21 @@ struct
       fun featName j =
         case names of
           NONE => "x[" ^ fmtInt j ^ "]"
-        | SOME nv => Vector.sub (nv, j)
-      val indexed = List.tabulate (p, fn j => (j, RealVector.sub (rv, j)))
-      fun ins ((j, v), []) = [(j, v)]
-        | ins ((j, v), (j2, v2) :: rest) =
-            if v > v2 then (j, v) :: (j2, v2) :: rest
-            else (j2, v2) :: ins ((j, v), rest)
-      val sorted = List.foldl ins [] indexed
+        | SOME nv => sanitizeText (Vector.sub (nv, j))
+      val arr = Array.tabulate (p, fn j => (j, RealVector.sub (rv, j)))
+      val () = ArraySort.sort cmpIdxValDescSafe arr
       val maxAbs =
-        List.foldl (fn ((_, v), a) => Real.max (a, Real.abs v)) 0.0 sorted
+        let
+          fun lp (i, mx) =
+            if i >= p then mx
+            else
+              let val (_, v) = Array.sub (arr, i)
+              in if Real.isFinite v then lp (i + 1, Real.max (mx, Real.abs v)) else lp (i + 1, mx) end
+        in lp (0, 0.0) end
       val maxR = clampRows opts
       val shown = Int.min (p, maxR)
       val trunc = p > shown
-      fun takeN (_, []) = []
-        | takeN (0, _) = []
-        | takeN (k, x :: xs) = x :: takeN (k - 1, xs)
-      val top = takeN (shown, sorted)
+      val top = List.tabulate (shown, fn i => Array.sub (arr, i))
       val barW = 16
       fun mkRows (_, []) = []
         | mkRows (rk, (j, v) :: rest) =
@@ -1059,33 +1151,25 @@ struct
       fun featName j =
         case names of
           NONE => "x[" ^ fmtInt j ^ "]"
-        | SOME nv => Vector.sub (nv, j)
-
-      fun sortByAbsDesc (pairs : (int * real) list) : (int * real) list =
-        let
-          fun ins ((j, v), []) = [(j, v)]
-            | ins ((j, v), (j2, v2) :: rest) =
-                if Real.abs v > Real.abs v2 then (j, v) :: (j2, v2) :: rest
-                else (j2, v2) :: ins ((j, v), rest)
-        in
-          List.foldl ins [] pairs
-        end
-
-      fun takeN (_, []) = []
-        | takeN (0, _) = []
-        | takeN (k, x :: xs) = x :: takeN (k - 1, xs)
+        | SOME nv => sanitizeText (Vector.sub (nv, j))
 
       fun renderClassBlock (classLabelOpt : int option, baseVal : real, p : int, getPhi : int -> real) : unit Pretty.doc =
         let
-          val pairs = List.tabulate (p, fn j => (j, getPhi j))
-          val phiSum = List.foldl (fn ((_, v), a) => v + a) 0.0 pairs
+          val arr = Array.tabulate (p, fn j => (j, getPhi j))
+          val (phiSum, maxAbs) =
+            let
+              fun lp (i, s, mx) =
+                if i >= p then (s, mx)
+                else
+                  let val (_, v) = Array.sub (arr, i)
+                  in lp (i + 1, s + v, if Real.isFinite v then Real.max (mx, Real.abs v) else mx) end
+            in lp (0, 0.0, 0.0) end
           val predVal = baseVal + phiSum
-          val sorted = sortByAbsDesc pairs
-          val maxAbs = List.foldl (fn ((_, v), a) => Real.max (a, Real.abs v)) 0.0 sorted
+          val () = ArraySort.sort cmpIdxAbsValDescSafe arr
           val maxR = clampRows opts
           val shown = Int.min (p, maxR)
           val trunc = p > shown
-          val top = takeN (shown, sorted)
+          val top = List.tabulate (shown, fn i => Array.sub (arr, i))
           val barW = 14
           val tblRows =
             List.map (fn (j, v) =>

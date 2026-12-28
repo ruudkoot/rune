@@ -65,10 +65,11 @@ struct
 
   fun boxedMessage (box : box_chars, rl : role, msg : string) : role Pretty.doc =
     let
-      val w = DisplayWidth.columns msg
+      val safeMsg = sanitizeCell msg
+      val w = DisplayWidth.columns safeMsg
       val top = ann (RoleBorder, #tl box ^ repeatStr (#hz box, w + 2) ^ #tr box)
       val mid = Pretty.concat [ann (RoleBorder, #vt box ^ " "),
-                               ann (rl, msg),
+                               ann (rl, safeMsg),
                                ann (RoleBorder, " " ^ #vt box)]
       val bot = ann (RoleBorder, #bl box ^ repeatStr (#hz box, w + 2) ^ #br box)
     in
@@ -148,7 +149,7 @@ struct
         [] => NONE
       | sl =>
           let
-            val items = List.map (fn (m : CubeDim.member_info) => #uniqueName m) sl
+            val items = List.map (fn (m : CubeDim.member_info) => sanitizeCell (#uniqueName m)) sl
           in
             SOME (ann (RoleBanner, "Where: " ^ String.concatWith ", " items))
           end
@@ -164,7 +165,7 @@ struct
             ^ " (" ^ Int.toString (#sqliteRowsFetched st) ^ " rows)"
           else ""
         val txt =
-          "(" ^ CellSet.cubeName cs
+          "(" ^ sanitizeCell (CellSet.cubeName cs)
           ^ ": " ^ Int.toString (#cellsNonEmpty st)
           ^ "/" ^ Int.toString (#cellsEvaluated st) ^ " non-empty"
           ^ " | molap=" ^ Int.toString (#molapHits st)
@@ -182,7 +183,7 @@ struct
     | MdxAst.AxisPages => "PAGES"
     | MdxAst.AxisChapters => "CHAPTERS"
     | MdxAst.AxisSections => "SECTIONS"
-    | MdxAst.AxisNum n => "AXIS(" ^ Int.toString n ^ ")"
+    | MdxAst.AxisNum n => "AXIS(" ^ CubeUtil.intStr n ^ ")"
 
   (* ---- 0D Scalar Grid ---- *)
 
@@ -293,13 +294,23 @@ struct
                     val minDepth =
                       if not (#indentHierarchy opts) orelse List.null allRowIndices then 0
                       else
-                        List.foldl (fn (rIdx, mn) =>
-                          let val ms = #members (Vector.sub (rowPos, rIdx))
-                          in
-                            if hIdx < List.length ms then
-                              Int.min (mn, #levelDepth (List.nth (ms, hIdx)))
-                            else mn
-                          end) 1000000 allRowIndices
+                        let
+                          val mnOpt =
+                            List.foldl (fn (rIdx, mnAcc) =>
+                              let val ms = #members (Vector.sub (rowPos, rIdx))
+                              in
+                                if hIdx < List.length ms then
+                                  let val d = #levelDepth (List.nth (ms, hIdx))
+                                  in
+                                    case mnAcc of
+                                      NONE => SOME d
+                                    | SOME prev => SOME (Int.min (prev, d))
+                                  end
+                                else mnAcc
+                              end) NONE allRowIndices
+                        in
+                          Option.getOpt (mnOpt, 0)
+                        end
                     val rowCells =
                       List.map (fn rIdx =>
                         let val ms = #members (Vector.sub (rowPos, rIdx))
@@ -425,10 +436,11 @@ struct
           val levelData = Vector.tabulate (kColHiers, computeLevelSpans)
 
           (* Compute column widths bottom-up, widening columns if outer span headers exceed span width *)
+          val innerSpansVec = Vector.fromList (#1 (Vector.sub (levelData, kColHiers - 1)))
           val colWidthArr =
             Array.tabulate (shownColN, fn cIdx =>
               let
-                val innerSpan = List.nth (#1 (Vector.sub (levelData, kColHiers - 1)), cIdx)
+                val innerSpan = Vector.sub (innerSpansVec, cIdx)
                 val hdrW = #width innerSpan
                 val cellVec = Vector.sub (bodyCells, cIdx)
                 val maxBodyW =
@@ -716,59 +728,54 @@ struct
 
   (* ---- N-D Slice Enumeration ---- *)
 
-  fun sliceTuples (axes : CellSet.axis vector, startIdx : int, maxSlices : int) : (int list * string) list * int =
+  fun sliceTuples (axes : CellSet.axis vector, startIdx : int, maxSlices : int) : (int list * string) list * IntInf.int =
     let
       val nAxes = Vector.length axes
-      fun enumAxis aIdx =
-        if aIdx >= nAxes then [([], [])]
-        else
-          let
-            val ax = Vector.sub (axes, aIdx)
-            val axLbl = axisIdLabel (#axisId ax)
-            val posVec = #positions ax
-            val len = Vector.length posVec
-            val rest = enumAxis (aIdx + 1)
-          in
-            if len = 0 orelse List.null rest then []
-            else
-              let
-                fun loop i acc =
-                  if i >= len then List.rev acc
-                  else
-                    let
-                      val pos = Vector.sub (posVec, i)
-                      val memStr =
-                        String.concatWith ", "
-                          (List.map (fn (m : CubeDim.member_info) => #uniqueName m) (#members pos))
-                      val lbl = axLbl ^ "=" ^ memStr
-                      val combined = List.map (fn (cs, ls) => (i :: cs, lbl :: ls)) rest
-                      val acc' = List.revAppend (combined, acc)
-                    in
-                      if List.length acc' >= maxSlices then
-                        List.rev (List.take (List.rev acc', List.length acc'))
-                      else
-                        loop (i + 1) acc'
-                    end
-              in
-                loop 0 []
-              end
-          end
       val totalCount =
         let
           fun prod aIdx acc =
             if aIdx >= nAxes then acc
             else
               let val len = Vector.length (#positions (Vector.sub (axes, aIdx)))
-              in prod (aIdx + 1) (acc * len) end
+              in prod (aIdx + 1) (IntInf.* (acc, IntInf.fromInt len)) end
         in
-          prod startIdx 1
+          prod startIdx (IntInf.fromInt 1)
         end
-      val rawSlices = enumAxis startIdx
-      val capped =
-        if List.length rawSlices > maxSlices then List.take (rawSlices, maxSlices)
-        else rawSlices
+      val outRev = ref ([] : (int list * string) list)
+      val outCnt = ref 0
+      fun dfs (aIdx : int, coordsRev : int list, lblsRev : string list) : unit =
+        if !outCnt >= maxSlices then ()
+        else if aIdx >= nAxes then
+          (outRev := (List.rev coordsRev, String.concatWith " | " (List.rev lblsRev)) :: (!outRev);
+           outCnt := !outCnt + 1)
+        else
+          let
+            val ax = Vector.sub (axes, aIdx)
+            val axLbl = axisIdLabel (#axisId ax)
+            val posVec = #positions ax
+            val len = Vector.length posVec
+            fun loop i =
+              if i >= len orelse !outCnt >= maxSlices then ()
+              else
+                let
+                  val pos = Vector.sub (posVec, i)
+                  val memStr =
+                    String.concatWith ", "
+                      (List.map (fn (m : CubeDim.member_info) => sanitizeCell (#uniqueName m)) (#members pos))
+                  val lbl = axLbl ^ "=" ^ memStr
+                in
+                  dfs (aIdx + 1, i :: coordsRev, lbl :: lblsRev);
+                  loop (i + 1)
+                end
+          in
+            loop 0
+          end
+      val () =
+        if IntInf.> (totalCount, IntInf.fromInt 0) andalso maxSlices > 0 then
+          dfs (startIdx, [], [])
+        else ()
     in
-      (List.map (fn (cs, ls) => (cs, String.concatWith " | " ls)) capped, totalCount)
+      (List.rev (!outRev), totalCount)
     end
 
   (* ---- Public CellSet Formatting API ---- *)
@@ -792,7 +799,7 @@ struct
             val rowAx = Vector.sub (axs, 1)
             val (slices, totalSlices) = sliceTuples (axs, 2, maxSlices)
           in
-            if totalSlices = 0 then
+            if totalSlices = IntInf.fromInt 0 then
               [boxedMessage (box, RoleEmpty, "(empty result: 0 slices)")]
             else
               let
@@ -800,7 +807,7 @@ struct
                   let
                     val hdr =
                       ann (RoleBanner,
-                        "Slice " ^ Int.toString (idx + 1) ^ "/" ^ Int.toString totalSlices
+                        "Slice " ^ Int.toString (idx + 1) ^ "/" ^ IntInf.toString totalSlices
                         ^ ": " ^ lbl)
                     val grid = renderPivotGrid (opts, box, cs, colAx, SOME rowAx, coords)
                   in
@@ -809,9 +816,10 @@ struct
                 fun concatIndexed (_, []) = []
                   | concatIndexed (i, s :: rest) = renderOne (i, s) @ concatIndexed (i + 1, rest)
                 val sliceDocs = concatIndexed (0, slices)
+                val shownInf = IntInf.fromInt (List.length slices)
                 val extraDoc =
-                  if totalSlices > List.length slices then
-                    [ann (RoleEmpty, "... (" ^ Int.toString (totalSlices - List.length slices) ^ " more slices)")]
+                  if IntInf.> (totalSlices, shownInf) then
+                    [ann (RoleEmpty, "... (" ^ IntInf.toString (IntInf.- (totalSlices, shownInf)) ^ " more slices)")]
                   else []
               in
                 sliceDocs @ extraDoc
@@ -937,13 +945,14 @@ struct
               "CalcMembers: " ^ String.concatWith ", "
                 (List.map (fn (cm : CubeSchema.calc_member_def) => #uniqueName cm) cms))]
 
-      val totalBytes =
-        List.foldl (fn (st : CubeStore.cuboid_stats, acc) => acc + #memoryBytes st) 0 cuboids
+      val totalBytesInf =
+        List.foldl (fn (st : CubeStore.cuboid_stats, acc) =>
+          IntInf.+ (acc, IntInf.fromInt (#memoryBytes st))) (IntInf.fromInt 0) cuboids
 
       val cuboidHdrLine =
         (RoleAxisHeader,
          "Cuboids: " ^ Int.toString (List.length cuboids)
-         ^ " materialized (" ^ Int.toString totalBytes ^ " bytes)")
+         ^ " materialized (" ^ IntInf.toString totalBytesInf ^ " bytes)")
 
       val shownCuboids =
         if List.length cuboids <= maxRows then cuboids

@@ -571,6 +571,294 @@ struct
         fn () => MlDimReduce.fitUmap {nNeighbors = 2, nComponents = 2, minDist = 0.1, spread = 1.0, nEpochs = 20, learningRate = 1.0, negativeSampleRate = 2, metric = MlNeighbors.MetricEuclidean, seed = 0w1} xInf)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. PCA whiten=true on zero-variance column, small-scale 1e-8 data, and all-constant data *)
+      val xZeroCol = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        ~2.0, 5.0,
+        ~1.0, 5.0,
+        0.0, 5.0,
+        1.0, 5.0,
+        2.0, 5.0,
+        3.0, 5.0
+      ])
+      val pcaZeroCol = MlDimReduce.fitPca {
+        nComponents = SOME 2, svdSolver = MlDimReduce.FullSvd, whiten = true, iteratedPower = 2, seed = 0w1
+      } xZeroCol
+      val zZeroCol = MlDimReduce.transformPca pcaZeroCol xZeroCol
+
+      val xTiny = Tensor.fromList TensorDtype.f64 ([8, 2], [
+        ~3.0e~8, ~1.0e~8,
+        ~2.0e~8, 2.0e~8,
+        ~1.0e~8, ~2.0e~8,
+        0.0, 1.0e~8,
+        1.0e~8, ~1.0e~8,
+        2.0e~8, 2.0e~8,
+        3.0e~8, 0.0,
+        4.0e~8, ~1.0e~8
+      ])
+      val pcaTiny = MlDimReduce.fitPca {
+        nComponents = SOME 2, svdSolver = MlDimReduce.FullSvd, whiten = true, iteratedPower = 2, seed = 0w1
+      } xTiny
+      val zTiny = MlDimReduce.transformPca pcaTiny xTiny
+      val varTiny = Tensor.variance {axes = SOME [0], keepdims = false, ddof = 1} zTiny
+      val recTiny = MlDimReduce.inverseTransformPca pcaTiny zTiny
+
+      val xConst = Tensor.fromList TensorDtype.f64 ([5, 2], [
+        3.0, 7.0, 3.0, 7.0, 3.0, 7.0, 3.0, 7.0, 3.0, 7.0
+      ])
+      val pcaConst = MlDimReduce.fitPca MlDimReduce.defaultPcaConfig xConst
+      val evrConst = Tensor.toList (#explainedVarianceRatio (MlDimReduce.pcaInfo pcaConst))
+
+      (* 2. TruncatedSVD large-offset (1e8) exact centered variance (dense + sparse CSR) *)
+      val (xNoise, _) = Tensor.randNormal {mean = 0.0, std = 1.0} [20, 3] (Random.fromSeed 0w21)
+      val xOffset = Tensor.add (xNoise, Tensor.full TensorDtype.f64 ([20, 3], 1.0e8))
+      val tsvdDense = MlDimReduce.fitTruncatedSvd {nComponents = 3, nIter = 5, seed = 0w21} (MlMatrix.Dense xOffset)
+      val evrDenseSum = List.foldl op+ 0.0 (Tensor.toList (#explainedVarianceRatio (MlDimReduce.truncatedSvdInfo tsvdDense)))
+      val spOffset = SparseMat.fromTensor {tol = 0.0} xOffset
+      val tsvdSp = MlDimReduce.fitTruncatedSvd {nComponents = 3, nIter = 5, seed = 0w21} (MlMatrix.Sparse spOffset)
+      val evrSpSum = List.foldl op+ 0.0 (Tensor.toList (#explainedVarianceRatio (MlDimReduce.truncatedSvdInfo tsvdSp)))
+
+      (* 3. KernelPCA Poly with negative dot products (degree 2 & 3) + deterministic alpha sign *)
+      val xNegDots = Tensor.fromList TensorDtype.f64 ([8, 2], [
+        ~2.0, ~1.0,
+        ~1.5, 1.0,
+        ~0.5, ~1.5,
+        0.5, 1.5,
+        1.0, ~1.0,
+        1.5, 0.5,
+        2.0, 1.0,
+        ~1.0, 2.0
+      ])
+      val kpcaPoly3 = MlDimReduce.fitKernelPca {
+        nComponents = SOME 2,
+        kernel = MlDimReduce.KpcaPoly {degree = 3, gamma = SOME 1.0, coef0 = 0.0},
+        fitInverseTransform = false, alpha = 1.0
+      } xNegDots
+      val zKpca3 = MlDimReduce.transformKernelPca kpcaPoly3 xNegDots
+      val kpcaAlphas = #alphas (MlDimReduce.kernelPcaInfo kpcaPoly3)
+      val col0MaxPos =
+        let
+          fun lp (i, bestV, bestAbs) =
+            if i >= 8 then bestV > 0.0
+            else
+              let val v = Tensor.get (kpcaAlphas, [i, 0])
+                  val a = Real.abs v
+              in if a > bestAbs then lp (i + 1, v, a) else lp (i + 1, bestV, bestAbs) end
+        in lp (0, 0.0, ~1.0) end
+
+      (* 4. NMF Frobenius MU with L1 penalty in denominator + all-zero matrix + HALS CD *)
+      val xNmfPos = Tensor.fromList TensorDtype.f64 ([6, 3], [
+        1.0, 0.2, 0.0,
+        0.9, 0.1, 0.0,
+        0.0, 1.0, 0.3,
+        0.0, 0.8, 0.2,
+        0.1, 0.0, 1.0,
+        0.0, 0.1, 0.9
+      ])
+      val nmfMuL1 = MlDimReduce.fitNmf {
+        nComponents = 2, solver = MlDimReduce.NmfMu, betaLoss = MlDimReduce.FrobeniusLoss,
+        init = MlDimReduce.Nndsvda, tol = 1.0e~4, maxIter = 80,
+        alphaW = 0.1, alphaH = 0.1, l1Ratio = 1.0, seed = 0w5
+      } xNmfPos
+      val wMuL1 = MlDimReduce.transformNmf nmfMuL1 xNmfPos
+      val xZeros = Tensor.zeros TensorDtype.f64 [6, 3]
+      val nmfZero = MlDimReduce.fitNmf {
+        nComponents = 2, solver = MlDimReduce.NmfMu, betaLoss = MlDimReduce.FrobeniusLoss,
+        init = MlDimReduce.Nndsvda, tol = 1.0e~4, maxIter = 20,
+        alphaW = 0.1, alphaH = 0.1, l1Ratio = 0.5, seed = 0w5
+      } xZeros
+      val wZero = MlDimReduce.transformNmf nmfZero xZeros
+
+      (* 5. FastICA with whiten = false honors nComponents = SOME 2 on 4-feature data *)
+      val (xIca4, _) = Tensor.randNormal {mean = 0.0, std = 1.0} [30, 4] (Random.fromSeed 0w31)
+      val icaPar = MlDimReduce.fitFastIca {
+        nComponents = SOME 2, algorithm = MlDimReduce.ParallelIca, whiten = false,
+        funKind = MlDimReduce.LogCosh 1.0, maxIter = 50, tol = 1.0e~3, seed = 0w31
+      } xIca4
+      val icaDef = MlDimReduce.fitFastIca {
+        nComponents = SOME 2, algorithm = MlDimReduce.DeflationIca, whiten = false,
+        funKind = MlDimReduce.CubeFun, maxIter = 50, tol = 1.0e~3, seed = 0w31
+      } xIca4
+      val sPar = MlDimReduce.transformFastIca icaPar xIca4
+      val sDef = MlDimReduce.transformFastIca icaDef xIca4
+      val recPar = MlDimReduce.inverseTransformFastIca icaPar sPar
+
+      (* 6. FactorAnalysis svdFlip=true keeps transformFactorAnalysis sign consistent with components *)
+      val (zLat, _) = Tensor.randNormal {mean = 0.0, std = 2.0} [40, 2] (Random.fromSeed 0w41)
+      val wTrue = Tensor.fromList TensorDtype.f64 ([2, 4], [
+        ~2.0, ~1.5, ~1.0, ~0.5,
+        0.5, ~2.5, 1.0, ~1.5
+      ])
+      val (faNoise, _) = Tensor.randNormal {mean = 0.0, std = 0.2} [40, 4] (Random.fromSeed 0w42)
+      val xFa = Tensor.add (Blas.gemm {
+        transA = Blas.NoTrans, transB = Blas.NoTrans,
+        alpha = 1.0, a = zLat, b = wTrue, beta = 0.0, c = NONE
+      }, faNoise)
+      val faFlip = MlDimReduce.fitFactorAnalysis {
+        nComponents = SOME 2, tol = 1.0e~3, maxIter = 100, svdFlip = true
+      } xFa
+      val faNoFlip = MlDimReduce.fitFactorAnalysis {
+        nComponents = SOME 2, tol = 1.0e~3, maxIter = 100, svdFlip = false
+      } xFa
+      val zFaFlip = MlDimReduce.transformFactorAnalysis faFlip xFa
+      val zFaNoFlip = MlDimReduce.transformFactorAnalysis faNoFlip xFa
+      val recFaFlip = Blas.gemm {
+        transA = Blas.NoTrans, transB = Blas.NoTrans,
+        alpha = 1.0, a = zFaFlip, b = #components (MlDimReduce.factorAnalysisInfo faFlip),
+        beta = 0.0, c = NONE
+      }
+      val recFaNoFlip = Blas.gemm {
+        transA = Blas.NoTrans, transB = Blas.NoTrans,
+        alpha = 1.0, a = zFaNoFlip, b = #components (MlDimReduce.factorAnalysisInfo faNoFlip),
+        beta = 0.0, c = NONE
+      }
+
+      (* 7. SparseCoder OMP with a zero-norm dictionary atom *)
+      val dictWithZero = Tensor.fromList TensorDtype.f64 ([3, 4], [
+        0.0, 0.0, 0.0, 0.0,
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0
+      ])
+      val coderOmp = MlDimReduce.makeSparseCoder {
+        algorithm = MlDimReduce.OmpCode, nNonzeroCoefs = SOME 2,
+        alpha = 0.1, maxIter = 50, tol = 1.0e~9
+      } dictWithZero
+      val xOmp = Tensor.fromList TensorDtype.f64 ([1, 4], [3.0, ~2.0, 0.0, 0.0])
+      val cOmp = MlDimReduce.transformSparseCoder coderOmp xOmp
+
+      (* 8. MDS: ClassicalMds with nComponents > nSamples + Non-metric SMACOF monotonicity *)
+      val xMds3 = Tensor.fromList TensorDtype.f64 ([3, 2], [0.0, 0.0, 1.0, 0.0, 0.0, 2.0])
+      val mdsOver = MlDimReduce.fitMds {
+        nComponents = 4, mode = MlDimReduce.ClassicalMds, metric = true,
+        dissimilarity = MlDimReduce.EuclideanDissimilarity,
+        nInit = 1, maxIter = 50, eps = 1.0e~4, seed = 0w1
+      } xMds3
+      val embOver = MlDimReduce.mdsEmbedding mdsOver
+
+      val xLine = Tensor.fromList TensorDtype.f64 ([8, 2], [
+        0.0, 0.0,
+        1.0, 0.2,
+        2.0, ~0.2,
+        3.0, 0.3,
+        4.0, ~0.1,
+        5.0, 0.2,
+        6.0, ~0.3,
+        7.0, 0.0
+      ])
+      val dSqLine = Tensor.pdist Tensor.DistSqEuclidean xLine
+      val mdsNm = MlDimReduce.fitMds {
+        nComponents = 2, mode = MlDimReduce.SmacofMds, metric = false,
+        dissimilarity = MlDimReduce.PrecomputedDissimilarity,
+        nInit = 2, maxIter = 200, eps = 1.0e~5, seed = 0w19
+      } dSqLine
+      val embNm = MlDimReduce.mdsEmbedding mdsNm
+      val dEmbNm = Tensor.pdist Tensor.DistEuclidean embNm
+      val dNearNm = Tensor.get (dEmbNm, [0, 1])
+      val dFarNm = Tensor.get (dEmbNm, [0, 7])
+
+      (* 9. Isomap on disconnected k-NN graph (two far-apart clusters) *)
+      val xDisconn = Tensor.fromList TensorDtype.f64 ([10, 2], [
+        0.0, 0.0, 0.1, 0.0, 0.0, 0.1, 0.1, 0.1, 0.2, 0.0,
+        1000.0, 0.0, 1000.1, 0.0, 1000.0, 0.1, 1000.1, 0.1, 1000.2, 0.0
+      ])
+      val isoDisconn = MlDimReduce.fitIsomap {
+        nNeighbors = 2, nComponents = 2,
+        metric = MlNeighbors.MetricEuclidean, neighborAlgo = MlNeighbors.AutoAlgo
+      } xDisconn
+
+      (* 10. t-SNE: n = 1 raises InvalidInput + Barnes-Hut with coincident/duplicate points *)
+      val xOnePt = Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0])
+      val xTsneDup = Tensor.fromList TensorDtype.f64 ([12, 2], [
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.1, ~0.1, 0.0,
+        5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.1, 5.0, 5.0, 5.1, 4.9, 5.0
+      ])
+      val tsneBhDup = MlDimReduce.fitTsne {
+        nComponents = 2, perplexity = 3.0, earlyExaggeration = 4.0, learningRate = 50.0,
+        nIter = 40, method = MlDimReduce.BarnesHutTsne, angle = 0.5, init = "random", seed = 0w7
+      } xTsneDup
+      val tsneBhInfo = MlDimReduce.tsneInfo tsneBhDup
+
+      (* 11. UMAP: duplicate points, nNeighbors >= n, nEpochs = 1, transformUmap *)
+      val umapEdge = MlDimReduce.fitUmap {
+        nNeighbors = 20, nComponents = 2, minDist = 0.1, spread = 1.0,
+        nEpochs = 1, learningRate = 1.0, negativeSampleRate = 3,
+        metric = MlNeighbors.MetricEuclidean, seed = 0w9
+      } xTsneDup
+      val umapTrans = MlDimReduce.transformUmap umapEdge xTsneDup
+    in
+      check ("PCA whiten=true zero-variance col finite & zero",
+        allFinite zZeroCol andalso approx (1.0e~12, Tensor.get (zZeroCol, [0, 1]), 0.0));
+      check ("PCA whiten=true small-scale 1e-8 preserves variance ~ 1.0",
+        Tensor.allClose {rtol = 1.0e~5, atol = 1.0e~5, equalNan = false} (varTiny, Tensor.ones TensorDtype.f64 [2]));
+      check ("PCA whiten=true small-scale 1e-8 inverseTransform exact",
+        Tensor.allClose {rtol = 1.0e~6, atol = 1.0e~16, equalNan = false} (xTiny, recTiny));
+      check ("PCA all-constant EVR all 0.0",
+        List.all (fn v => approx (1.0e~12, v, 0.0)) evrConst);
+
+      check ("TruncatedSVD large-offset 1e8 dense EVR sum ~ 1.0 (no cancellation)",
+        approx (1.0e~4, evrDenseSum, 1.0));
+      check ("TruncatedSVD large-offset 1e8 sparse EVR sum ~ 1.0 (no cancellation)",
+        approx (1.0e~4, evrSpSum, 1.0));
+
+      check ("KernelPCA Poly degree=3 negative dots finite",
+        Tensor.shape zKpca3 = [8, 2] andalso allFinite zKpca3);
+      check ("KernelPCA deterministic positive dominant alpha sign", col0MaxPos);
+
+      check ("NMF MU Frobenius L1 finite & non-negative",
+        allNonNeg wMuL1 andalso allNonNeg (MlDimReduce.nmfComponents nmfMuL1));
+      check ("NMF all-zero input finite & non-negative",
+        allNonNeg wZero andalso allNonNeg (MlDimReduce.nmfComponents nmfZero));
+
+      check ("FastICA whiten=false Parallel honors nComponents=SOME 2",
+        #nComponents (MlDimReduce.fastIcaInfo icaPar) = 2
+        andalso Tensor.shape (#components (MlDimReduce.fastIcaInfo icaPar)) = [2, 4]
+        andalso Tensor.shape sPar = [30, 2]
+        andalso Tensor.shape recPar = [30, 4]
+        andalso allFinite sPar);
+      check ("FastICA whiten=false Deflation honors nComponents=SOME 2",
+        #nComponents (MlDimReduce.fastIcaInfo icaDef) = 2
+        andalso Tensor.shape (#components (MlDimReduce.fastIcaInfo icaDef)) = [2, 4]
+        andalso Tensor.shape sDef = [30, 2]
+        andalso allFinite sDef);
+
+      check ("FactorAnalysis svdFlip=true matches svdFlip=false in Z @ components",
+        Tensor.allClose {rtol = 1.0e~9, atol = 1.0e~9, equalNan = false} (recFaFlip, recFaNoFlip));
+
+      check ("SparseCoder OMP ignores zero-norm atom & recovers exact coeffs",
+        allFinite cOmp
+        andalso approx (1.0e~9, Tensor.get (cOmp, [0, 0]), 0.0)
+        andalso approx (1.0e~9, Tensor.get (cOmp, [0, 1]), 3.0)
+        andalso approx (1.0e~9, Tensor.get (cOmp, [0, 2]), ~2.0));
+
+      check ("ClassicalMds nComponents > nSamples zero-padded to [3, 4]",
+        Tensor.shape embOver = [3, 4] andalso allFinite embOver
+        andalso approx (1.0e~12, Tensor.get (embOver, [0, 3]), 0.0));
+      check ("Non-metric SMACOF non-collapsed & preserves far > near order",
+        allFinite embNm andalso Real.isFinite (MlDimReduce.mdsStress mdsNm)
+        andalso dFarNm > 0.5 andalso dNearNm < 0.5 * dFarNm);
+
+      check ("Isomap disconnected graph finite embedding & distMatrix",
+        allFinite (MlDimReduce.isomapEmbedding isoDisconn)
+        andalso allFinite (#distMatrix (MlDimReduce.isomapInfo isoDisconn)));
+
+      Expect.raises ("t-SNE n=1 raises InvalidInput", isMlErr MlError.InvalidInput,
+        fn () => MlDimReduce.fitTsne {
+          nComponents = 2, perplexity = 0.5, earlyExaggeration = 4.0, learningRate = 50.0,
+          nIter = 10, method = MlDimReduce.ExactTsne, angle = 0.5, init = "random", seed = 0w1
+        } xOnePt);
+      check ("BarnesHutTsne coincident/duplicate points finite embedding & KL",
+        Tensor.shape (#embedding tsneBhInfo) = [12, 2]
+        andalso allFinite (#embedding tsneBhInfo)
+        andalso Real.isFinite (#klDivergence tsneBhInfo));
+
+      check ("UMAP duplicates + nNeighbors >= n + nEpochs=1 finite fit & transform",
+        Tensor.shape (MlDimReduce.umapEmbedding umapEdge) = [12, 2]
+        andalso allFinite (MlDimReduce.umapEmbedding umapEdge)
+        andalso Tensor.shape umapTrans = [12, 2]
+        andalso allFinite umapTrans)
+    end
+
   val tests =
     Test.describe "ml/dim_reduce"
       [Test.it "pca-and-randomized-svd" testPcaAndRandomizedSvd,
@@ -582,7 +870,8 @@ struct
        Test.it "sparse-coder-and-dict-learning" testSparseCoderAndDictLearning,
        Test.it "mds-isomap-lle-spectral" testMdsIsomapLleSpectral,
        Test.it "tsne-and-umap" testTsneAndUmap,
-       Test.it "pipe-adapters-and-errors" testPipeAdaptersAndErrors]
+       Test.it "pipe-adapters-and-errors" testPipeAdaptersAndErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlDimReduceTestsMain =

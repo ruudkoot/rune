@@ -819,12 +819,18 @@ struct
                   else if gwSumNew <= 0.0 then (sNew, sNew)
                   else
                     let
-                      val seLog = Math.sqrt gwSumNew
-                      val seLogLog = seLog / Real.abs (Math.ln sNew)
-                      val lo = Math.pow (sNew, Math.exp (zCrit * seLogLog))
-                      val hi = Math.pow (sNew, Math.exp (~zCrit * seLogLog))
+                      val absLnS = Real.abs (Math.ln sNew)
                     in
-                      (Real.max (0.0, Real.min (1.0, lo)), Real.max (0.0, Real.min (1.0, hi)))
+                      if absLnS <= 1.0e~300 then (0.0, 1.0)
+                      else
+                        let
+                          val seLog = Math.sqrt gwSumNew
+                          val arg = zCrit * (seLog / absLnS)
+                          val lo = if arg > 700.0 then 0.0 else Math.pow (sNew, Math.exp arg)
+                          val hi = if arg > 700.0 then 1.0 else Math.pow (sNew, Math.exp (~arg))
+                        in
+                          (Real.max (0.0, Real.min (1.0, lo)), Real.max (0.0, Real.min (1.0, hi)))
+                        end
                     end
                 val naHNew = if dW > 0.0 then naH + dW / y else naH
                 val naVarNew = if dW > 0.0 then naVar + dW / (y * y) else naVar
@@ -832,8 +838,12 @@ struct
                 val (naLo, naHi) =
                   if naHNew <= 0.0 then (0.0, 0.0)
                   else
-                    let val rel = zCrit * naSeNew / naHNew
-                    in (naHNew * Math.exp (~rel), naHNew * Math.exp rel) end
+                    let
+                      val rel = zCrit * naSeNew / naHNew
+                      val lnNaH = Math.ln naHNew
+                      val lo' = if lnNaH - rel < ~709.0 then 0.0 else Math.exp (lnNaH - rel)
+                      val hi' = if lnNaH + rel > 709.0 then Real.posInf else Math.exp (lnNaH + rel)
+                    in (lo', hi') end
                 val naSNew = Math.exp (~naHNew)
               in
                 sweep (posExit', posEntry', riskAfterExit, sNew, gwSumNew, naHNew, naVarNew, nEvTot + dCnt,
@@ -923,7 +933,10 @@ struct
             let
               val tj = RealVector.sub (tv, j)
             in
-              if tj >= tau then
+              if tj <= 0.0 then
+                (RealArray.update (prefixArea, j, 0.0);
+                 areaLoop (j + 1, 0.0, RealVector.sub (sv, j), 0.0))
+              else if tj >= tau then
                 accArea + sPrev * (tau - tPrev)
               else
                 let
@@ -1106,7 +1119,7 @@ struct
 
         val invN = 1.0 / Real.fromInt n
 
-        fun emMap (sVec : RealVector.vector) : RealVector.vector * real * real =
+        fun emMap (sVec : RealVector.vector) : RealVector.vector * real * real * bool =
           let
             val gArr = RealArray.array (m, 0.0)
             fun eLoop (i, ll) =
@@ -1139,19 +1152,21 @@ struct
                 end
             val ll = eLoop (0, 0.0)
             val sNew = RealVector.tabulate (m, fn j => RealVector.sub (sVec, j) * RealArray.sub (gArr, j))
-            fun kktLoop (j, mx) =
-              if j >= m then mx
+            fun kktLoop (j, mx, badZero) =
+              if j >= m then (mx, badZero)
               else
                 let
                   val gj = RealArray.sub (gArr, j)
                   val sj = RealVector.sub (sVec, j)
                   val v1 = gj - 1.0
                   val v2 = sj * Real.abs (gj - 1.0)
+                  val bz = badZero orelse (sj <= 0.0 andalso v1 > tol)
                 in
-                  kktLoop (j + 1, Real.max (mx, Real.max (v1, v2)))
+                  kktLoop (j + 1, Real.max (mx, Real.max (v1, v2)), bz)
                 end
+            val (kktMax, hasBadZero) = kktLoop (0, 0.0, false)
           in
-            (sNew, ll, kktLoop (0, 0.0))
+            (sNew, ll, kktMax, hasBadZero)
           end
 
         fun evalLl (sVec : RealVector.vector) : real =
@@ -1174,28 +1189,19 @@ struct
             eLoop (0, 0.0)
           end
 
-        fun maxVecDiff (a : RealVector.vector, b : RealVector.vector) : real =
-          let
-            fun loop (j, mx) =
-              if j >= m then mx
-              else loop (j + 1, Real.max (mx, Real.abs (RealVector.sub (a, j) - RealVector.sub (b, j))))
-          in
-            loop (0, 0.0)
-          end
-
         fun emLoop (iter, s0) =
           let
-            val (s1, ll0, kkt0) = emMap s0
+            val (s1, ll0, kkt0, _) = emMap s0
           in
-            if kkt0 <= tol orelse maxVecDiff (s1, s0) <= tol then
+            if kkt0 <= tol then
               (s0, ll0, iter - 1, true)
             else if iter > maxIter then
               (s1, evalLl s1, maxIter, false)
             else
               let
-                val (s2, ll1, kkt1) = emMap s1
+                val (s2, ll1, kkt1, _) = emMap s1
               in
-                if kkt1 <= tol orelse maxVecDiff (s2, s1) <= tol then
+                if kkt1 <= tol then
                   (s1, ll1, iter, true)
                 else
                   let
@@ -1231,8 +1237,11 @@ struct
                                   val llProj = evalLl sProj
                                 in
                                   if Real.isFinite llProj andalso llProj >= ll1 - 1.0e~14 then
-                                    let val (s3, ll3, _) = emMap sProj
-                                    in emLoop (iter + 1, if ll3 >= llProj then s3 else sProj) end
+                                    let val (s3, ll3, _, badZero) = emMap sProj
+                                    in
+                                      if badZero then trySquarem (tries + 1, 0.5 * (stepA - 1.0))
+                                      else emLoop (iter + 1, if ll3 >= llProj then s3 else sProj)
+                                    end
                                   else
                                     trySquarem (tries + 1, 0.5 * (stepA - 1.0))
                                 end
@@ -2456,6 +2465,18 @@ struct
         val ev = checkBinaryEvent ("event", n, event)
         val (p, xvRaw, fNames) = checkDesign (x, n, featureNames)
         val wv = checkWeights (n, weights)
+        val () =
+          if tieMethod = TieExact andalso Option.isSome weights then
+            let
+              fun chkUnit i =
+                if i >= n then ()
+                else if Real.abs (RealVector.sub (wv, i) - 1.0) > 1.0e~12 then
+                  StatsError.fail (StatsError.InvalidConfig, "TieExact does not support non-unit observation weights")
+                else chkUnit (i + 1)
+            in
+              chkUnit 0
+            end
+          else ()
         val startVecOpt =
           case startTime of
             NONE => NONE
@@ -2549,13 +2570,13 @@ struct
             build (0, [])
           end)
 
-        (* Evaluate partial log-likelihood, gradient, and negative Hessian at beta *)
+        (* Evaluate partial log-likelihood, gradient, and negative Hessian at beta
+           using max-shifted log-sum-exp in every risk set to prevent exp overflow/underflow. *)
         fun evalCox (beta : RealVector.vector, wantGradHess : bool)
           : real * RealVector.vector * RealVector.vector =
           let
             val etaArr = RealArray.array (n, 0.0)
-            val expArr = RealArray.array (n, 0.0)
-            val overflowRef = ref false
+            val nonFinRef = ref false
             val _ =
               let
                 fun comp i =
@@ -2568,23 +2589,19 @@ struct
                         else dot (j + 1, acc + RealVector.sub (xv, xOff + j) * RealVector.sub (beta, j))
                       val e = dot (0, RealVector.sub (offVec, i))
                     in
-                      if not (Real.isFinite e) orelse e > 500.0 then
-                        overflowRef := true
-                      else
-                        (RealArray.update (etaArr, i, e);
-                         RealArray.update (expArr, i, Math.exp e));
+                      if not (Real.isFinite e) then nonFinRef := true
+                      else RealArray.update (etaArr, i, e);
                       comp (i + 1)
                     end
               in
                 comp 0
               end
           in
-            if !overflowRef then
+            if !nonFinRef then
               (Real.negInf, RealVector.tabulate (p, fn _ => 0.0), RealVector.tabulate (p * p, fn _ => 0.0))
             else
               let
                 val etaVec = RealArray.vector etaArr
-                val expVec = RealArray.vector expArr
                 val llRef = ref 0.0
                 val gArr = RealArray.array (p, 0.0)
                 val hArr = RealArray.array (p * p, 0.0)
@@ -2597,14 +2614,28 @@ struct
                     val ne = Vector.length evGroups
 
                     fun useBackwardSweep () =
-                      (* Exact O(ns * p^2) backward sweep with zero subtraction when startTime = NONE and tieMethod <> TieExact *)
+                      (* Exact O(ns * p^2) backward sweep with dynamic max-shift and zero subtraction *)
                       let
                         val s0Ref = ref 0.0
                         val s1Arr = RealArray.array (p, 0.0)
                         val s2Arr = RealArray.array (p * p, 0.0)
-                        fun addSubject idx =
+                        val shiftRef = ref (if ns > 0 then RealVector.sub (etaVec, Vector.sub (ord, ns - 1)) else 0.0)
+
+                        fun rescaleRisk (scale : real) =
                           let
-                            val r = RealVector.sub (wv, idx) * RealVector.sub (expVec, idx)
+                            val () = s0Ref := !s0Ref * scale
+                          in
+                            if wantGradHess then
+                              let
+                                fun sc1 a = if a >= p then () else (RealArray.update (s1Arr, a, RealArray.sub (s1Arr, a) * scale); sc1 (a + 1))
+                                fun sc2 ab = if ab >= p * p then () else (RealArray.update (s2Arr, ab, RealArray.sub (s2Arr, ab) * scale); sc2 (ab + 1))
+                              in sc1 0; sc2 0 end
+                            else ()
+                          end
+
+                        fun addRiskSubject (idx : int, shift : real) =
+                          let
+                            val r = RealVector.sub (wv, idx) * Math.exp (RealVector.sub (etaVec, idx) - shift)
                             val xOff = idx * p
                             val () = s0Ref := !s0Ref + r
                           in
@@ -2634,164 +2665,197 @@ struct
                             else ()
                           end
 
-                        fun back (pos, dSum, dEtaSum, dW0, dW1Arr, dW2Arr, dCount) =
+                        val dW1Arr = if wantGradHess then RealArray.array (p, 0.0) else RealArray.array (0, 0.0)
+                        val dW2Arr = if wantGradHess then RealArray.array (p * p, 0.0) else RealArray.array (0, 0.0)
+                        val xDeadSum = if wantGradHess then RealArray.array (p, 0.0) else RealArray.array (0, 0.0)
+                        fun zeroArr (a, mLen) =
+                          let fun z k = if k >= mLen then () else (RealArray.update (a, k, 0.0); z (k + 1))
+                          in z 0 end
+
+                        fun back pos =
                           if pos < 0 then ()
                           else
                             let
                               val tCur = RealVector.sub (tv, Vector.sub (ord, pos))
-                              val _ = if wantGradHess then (RealArray.update (dW1Arr, 0, RealArray.sub (dW1Arr, 0)); ()) else ()
-                              fun zeroArr (a, mLen) =
-                                let fun z k = if k >= mLen then () else (RealArray.update (a, k, 0.0); z (k + 1))
-                                in z 0 end
-                              val () = if wantGradHess then (zeroArr (dW1Arr, p); zeroArr (dW2Arr, p * p)) else ()
-                              val xDeadSum = if wantGradHess then RealArray.array (p, 0.0) else RealArray.array (0, 0.0)
-                              fun consumeBack (q, ds, des, dw0, dc) =
-                                if q < 0 then (q, ds, des, dw0, dc)
+                              fun findGroupBounds (q, mx) =
+                                if q < 0 then (q, mx)
                                 else
                                   let val idx = Vector.sub (ord, q)
                                   in
                                     if Real.== (RealVector.sub (tv, idx), tCur) then
-                                      let
-                                        val () = addSubject idx
-                                      in
-                                        if Vector.sub (ev, idx) = 1 then
-                                          let
-                                            val w = RealVector.sub (wv, idx)
-                                            val r = w * RealVector.sub (expVec, idx)
-                                            val xOff = idx * p
-                                            val () =
-                                              if wantGradHess then
-                                                let
-                                                  fun upd a =
-                                                    if a >= p then ()
-                                                    else
-                                                      let
-                                                        val xa = RealVector.sub (xv, xOff + a)
-                                                        val rxa = r * xa
-                                                        fun upd2 b =
-                                                          if b >= p then ()
-                                                          else
-                                                            let val dst = a * p + b
-                                                            in
-                                                              RealArray.update (dW2Arr, dst, RealArray.sub (dW2Arr, dst) + rxa * RealVector.sub (xv, xOff + b));
-                                                              upd2 (b + 1)
-                                                            end
-                                                      in
-                                                        RealArray.update (xDeadSum, a, RealArray.sub (xDeadSum, a) + w * xa);
-                                                        RealArray.update (dW1Arr, a, RealArray.sub (dW1Arr, a) + rxa);
-                                                        upd2 0;
-                                                        upd (a + 1)
-                                                      end
-                                                in
-                                                  upd 0
-                                                end
-                                              else ()
-                                          in
-                                            consumeBack (q - 1, ds + w, des + w * RealVector.sub (etaVec, idx), dw0 + r, dc + 1)
-                                          end
-                                        else consumeBack (q - 1, ds, des, dw0, dc)
-                                      end
-                                    else (q, ds, des, dw0, dc)
+                                      findGroupBounds (q - 1, Real.max (mx, RealVector.sub (etaVec, idx)))
+                                    else (q, mx)
                                   end
-                              val (pos', wD, etaD, dS0, mJ) = consumeBack (pos, 0.0, 0.0, 0.0, 0)
-                            in
-                              if mJ > 0 andalso !s0Ref > 0.0 then
-                                (case tieMethod of
-                                   TieBreslow =>
-                                     let
-                                       val s0 = !s0Ref
-                                       val () = llRef := !llRef + etaD - wD * Math.ln s0
-                                     in
-                                       if wantGradHess then
-                                         let
-                                           val xBar = RealVector.tabulate (p, fn a => RealArray.sub (s1Arr, a) / s0)
-                                           fun upd a =
-                                             if a >= p then ()
-                                             else
-                                               let
-                                                 val xaBar = RealVector.sub (xBar, a)
-                                                 val () = RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDeadSum, a) - wD * xaBar)
-                                                 fun upd2 b =
-                                                   if b >= p then ()
-                                                   else
-                                                     let
-                                                       val dst = a * p + b
-                                                       val vab = RealArray.sub (s2Arr, dst) / s0 - xaBar * RealVector.sub (xBar, b)
-                                                     in
-                                                       RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wD * vab);
-                                                       upd2 (b + 1)
-                                                     end
-                                               in
-                                                 upd2 0;
-                                                 upd (a + 1)
-                                               end
-                                         in
-                                           upd 0
-                                         end
-                                       else ()
-                                     end
-                                 | _ => (* TieEfron *)
-                                     let
-                                       val wAvg = wD / Real.fromInt mJ
-                                       val s0 = !s0Ref
-                                       fun efronLoop ell =
-                                         if ell >= mJ then ()
-                                         else
+                              val (pos', groupMax) = findGroupBounds (pos, !shiftRef)
+                              val () =
+                                if groupMax > !shiftRef then
+                                  (rescaleRisk (Math.exp (!shiftRef - groupMax));
+                                   shiftRef := groupMax)
+                                else ()
+                              val shift = !shiftRef
+                              val () =
+                                if wantGradHess then
+                                  (zeroArr (dW1Arr, p); zeroArr (dW2Arr, p * p); zeroArr (xDeadSum, p))
+                                else ()
+                              (* Add censored subjects at tCur to survivor risk set; accumulate deaths separately *)
+                              fun consumeGroup (q, wD, etaDSh, dS0, mJ) =
+                                if q <= pos' then (wD, etaDSh, dS0, mJ)
+                                else
+                                  let val idx = Vector.sub (ord, q)
+                                  in
+                                    if Vector.sub (ev, idx) = 1 then
+                                      let
+                                        val w = RealVector.sub (wv, idx)
+                                        val etaSh = RealVector.sub (etaVec, idx) - shift
+                                        val r = w * Math.exp etaSh
+                                        val xOff = idx * p
+                                        val () =
+                                          if wantGradHess then
+                                            let
+                                              fun upd a =
+                                                if a >= p then ()
+                                                else
+                                                  let
+                                                    val xa = RealVector.sub (xv, xOff + a)
+                                                    val rxa = r * xa
+                                                    fun upd2 b =
+                                                      if b >= p then ()
+                                                      else
+                                                        let val dst = a * p + b
+                                                        in
+                                                          RealArray.update (dW2Arr, dst, RealArray.sub (dW2Arr, dst) + rxa * RealVector.sub (xv, xOff + b));
+                                                          upd2 (b + 1)
+                                                        end
+                                                  in
+                                                    RealArray.update (xDeadSum, a, RealArray.sub (xDeadSum, a) + w * xa);
+                                                    RealArray.update (dW1Arr, a, RealArray.sub (dW1Arr, a) + rxa);
+                                                    upd2 0;
+                                                    upd (a + 1)
+                                                  end
+                                            in
+                                              upd 0
+                                            end
+                                          else ()
+                                      in
+                                        consumeGroup (q - 1, wD + w, etaDSh + w * etaSh, dS0 + r, mJ + 1)
+                                      end
+                                    else
+                                      (addRiskSubject (idx, shift);
+                                       consumeGroup (q - 1, wD, etaDSh, dS0, mJ))
+                                  end
+                              val (wD, etaDSh, dS0, mJ) = consumeGroup (pos, 0.0, 0.0, 0.0, 0)
+                              val survS0 = !s0Ref
+                              val s0Tot = survS0 + dS0
+                              val () =
+                                if mJ > 0 andalso s0Tot > 0.0 then
+                                  (case tieMethod of
+                                     TieBreslow =>
+                                       let
+                                         val () = llRef := !llRef + etaDSh - wD * Math.ln s0Tot
+                                       in
+                                         if wantGradHess then
                                            let
-                                             val c = Real.fromInt ell / Real.fromInt mJ
-                                             val a0 = s0 - c * dS0
-                                             val () = llRef := !llRef - wAvg * Math.ln a0
+                                             val xBar = RealVector.tabulate (p, fn a =>
+                                               (RealArray.sub (s1Arr, a) + RealArray.sub (dW1Arr, a)) / s0Tot)
+                                             fun upd a =
+                                               if a >= p then ()
+                                               else
+                                                 let
+                                                   val xaBar = RealVector.sub (xBar, a)
+                                                   val () = RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDeadSum, a) - wD * xaBar)
+                                                   fun upd2 b =
+                                                     if b >= p then ()
+                                                     else
+                                                       let
+                                                         val dst = a * p + b
+                                                         val vab = (RealArray.sub (s2Arr, dst) + RealArray.sub (dW2Arr, dst)) / s0Tot - xaBar * RealVector.sub (xBar, b)
+                                                       in
+                                                         RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wD * vab);
+                                                         upd2 (b + 1)
+                                                       end
+                                                 in
+                                                   upd2 0;
+                                                   upd (a + 1)
+                                                 end
                                            in
-                                             if wantGradHess then
-                                               let
-                                                 val xBar = RealVector.tabulate (p, fn a =>
-                                                   (RealArray.sub (s1Arr, a) - c * RealArray.sub (dW1Arr, a)) / a0)
-                                                 fun upd a =
-                                                   if a >= p then ()
-                                                   else
-                                                     let
-                                                       val xaBar = RealVector.sub (xBar, a)
-                                                       val () = RealArray.update (gArr, a, RealArray.sub (gArr, a) - wAvg * xaBar)
-                                                       fun upd2 b =
-                                                         if b >= p then ()
-                                                         else
-                                                           let
-                                                             val dst = a * p + b
-                                                             val c2 = RealArray.sub (s2Arr, dst) - c * RealArray.sub (dW2Arr, dst)
-                                                             val vab = c2 / a0 - xaBar * RealVector.sub (xBar, b)
-                                                           in
-                                                             RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wAvg * vab);
-                                                             upd2 (b + 1)
-                                                           end
-                                                     in
-                                                       upd2 0;
-                                                       upd (a + 1)
-                                                     end
-                                               in
-                                                 upd 0
-                                               end
-                                             else ();
-                                             efronLoop (ell + 1)
+                                             upd 0
                                            end
-                                     in
-                                       llRef := !llRef + etaD;
-                                       if wantGradHess then
-                                         let fun addDead a = if a >= p then () else (RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDeadSum, a)); addDead (a + 1))
-                                         in addDead 0 end
-                                       else ();
-                                       efronLoop 0
-                                     end)
-                              else ();
-                              back (pos', 0.0, 0.0, 0.0, dW1Arr, dW2Arr, 0)
+                                         else ()
+                                       end
+                                   | _ => (* TieEfron: zero-cancellation survS0 + (1 - c) * dS0 *)
+                                       let
+                                         val wAvg = wD / Real.fromInt mJ
+                                         fun efronLoop ell =
+                                           if ell >= mJ then ()
+                                           else
+                                             let
+                                               val oneMinusC = Real.fromInt (mJ - ell) / Real.fromInt mJ
+                                               val a0 = survS0 + oneMinusC * dS0
+                                               val () = llRef := !llRef - wAvg * Math.ln a0
+                                             in
+                                               if wantGradHess then
+                                                 let
+                                                   val xBar = RealVector.tabulate (p, fn a =>
+                                                     (RealArray.sub (s1Arr, a) + oneMinusC * RealArray.sub (dW1Arr, a)) / a0)
+                                                   fun upd a =
+                                                     if a >= p then ()
+                                                     else
+                                                       let
+                                                         val xaBar = RealVector.sub (xBar, a)
+                                                         val () = RealArray.update (gArr, a, RealArray.sub (gArr, a) - wAvg * xaBar)
+                                                         fun upd2 b =
+                                                           if b >= p then ()
+                                                           else
+                                                             let
+                                                               val dst = a * p + b
+                                                               val c2 = RealArray.sub (s2Arr, dst) + oneMinusC * RealArray.sub (dW2Arr, dst)
+                                                               val vab = c2 / a0 - xaBar * RealVector.sub (xBar, b)
+                                                             in
+                                                               RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wAvg * vab);
+                                                               upd2 (b + 1)
+                                                             end
+                                                       in
+                                                         upd2 0;
+                                                         upd (a + 1)
+                                                       end
+                                                 in
+                                                   upd 0
+                                                 end
+                                               else ();
+                                               efronLoop (ell + 1)
+                                             end
+                                       in
+                                         llRef := !llRef + etaDSh;
+                                         if wantGradHess then
+                                           let fun addDead a = if a >= p then () else (RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDeadSum, a)); addDead (a + 1))
+                                           in addDead 0 end
+                                         else ();
+                                         efronLoop 0
+                                       end)
+                                else ()
+                              (* Merge deaths at tCur into risk set for earlier times *)
+                              val () =
+                                if mJ > 0 then
+                                  let
+                                    val () = s0Ref := s0Tot
+                                  in
+                                    if wantGradHess then
+                                      let
+                                        fun add1 a = if a >= p then () else (RealArray.update (s1Arr, a, RealArray.sub (s1Arr, a) + RealArray.sub (dW1Arr, a)); add1 (a + 1))
+                                        fun add2 ab = if ab >= p * p then () else (RealArray.update (s2Arr, ab, RealArray.sub (s2Arr, ab) + RealArray.sub (dW2Arr, ab)); add2 (ab + 1))
+                                      in add1 0; add2 0 end
+                                    else ()
+                                  end
+                                else ()
+                            in
+                              back pos'
                             end
-                        val dw1A = if wantGradHess then RealArray.array (p, 0.0) else RealArray.array (0, 0.0)
-                        val dw2A = if wantGradHess then RealArray.array (p * p, 0.0) else RealArray.array (0, 0.0)
                       in
-                        back (ns - 1, 0.0, 0.0, 0.0, dw1A, dw2A, 0)
+                        back (ns - 1)
                       end
 
                     fun useExplicitRiskSets () =
-                      (* Exact risk set evaluation for counting-process startTime or TieExact *)
+                      (* Exact risk set evaluation for counting-process startTime or TieExact with per-risk-set max-shift *)
                       let
                         fun procGroup gIdx =
                           if gIdx >= ne then ()
@@ -2862,59 +2926,66 @@ struct
                                 end
                               else
                                 let
-                                  val s0 = ref 0.0
-                                  val s1 = RealArray.array (p, 0.0)
-                                  val s2 = RealArray.array (p * p, 0.0)
+                                  val shift =
+                                    List.foldl (fn (idx, mx) => Real.max (mx, RealVector.sub (etaVec, idx)))
+                                      Real.negInf riskList
+                                  val survS0 = ref 0.0
+                                  val survS1 = RealArray.array (p, 0.0)
+                                  val survS2 = RealArray.array (p * p, 0.0)
                                   fun accRisk [] = ()
                                     | accRisk (idx :: rest) =
-                                        let
-                                          val r = RealVector.sub (wv, idx) * RealVector.sub (expVec, idx)
-                                          val xOff = idx * p
-                                          val () = s0 := !s0 + r
-                                        in
-                                          if wantGradHess then
-                                            let
-                                              fun upd a =
-                                                if a >= p then ()
-                                                else
-                                                  let
-                                                    val rxa = r * RealVector.sub (xv, xOff + a)
-                                                    fun upd2 b =
-                                                      if b >= p then ()
-                                                      else
-                                                        let val dst = a * p + b
-                                                        in
-                                                          RealArray.update (s2, dst, RealArray.sub (s2, dst) + rxa * RealVector.sub (xv, xOff + b));
-                                                          upd2 (b + 1)
-                                                        end
-                                                  in
-                                                    RealArray.update (s1, a, RealArray.sub (s1, a) + rxa);
-                                                    upd2 0; upd (a + 1)
-                                                  end
-                                            in
-                                              upd 0
-                                            end
-                                          else ();
+                                        if Real.== (RealVector.sub (tv, idx), tCur) andalso Vector.sub (ev, idx) = 1 then
                                           accRisk rest
-                                        end
+                                        else
+                                          let
+                                            val r = RealVector.sub (wv, idx) * Math.exp (RealVector.sub (etaVec, idx) - shift)
+                                            val xOff = idx * p
+                                            val () = survS0 := !survS0 + r
+                                          in
+                                            if wantGradHess then
+                                              let
+                                                fun upd a =
+                                                  if a >= p then ()
+                                                  else
+                                                    let
+                                                      val rxa = r * RealVector.sub (xv, xOff + a)
+                                                      fun upd2 b =
+                                                        if b >= p then ()
+                                                        else
+                                                          let val dst = a * p + b
+                                                          in
+                                                            RealArray.update (survS2, dst, RealArray.sub (survS2, dst) + rxa * RealVector.sub (xv, xOff + b));
+                                                            upd2 (b + 1)
+                                                          end
+                                                    in
+                                                      RealArray.update (survS1, a, RealArray.sub (survS1, a) + rxa);
+                                                      upd2 0; upd (a + 1)
+                                                    end
+                                              in
+                                                upd 0
+                                              end
+                                            else ();
+                                            accRisk rest
+                                          end
                                   val () = accRisk riskList
                                   val dS0 = ref 0.0
                                   val dW1 = RealArray.array (p, 0.0)
                                   val dW2 = RealArray.array (p * p, 0.0)
                                   val xDead = RealArray.array (p, 0.0)
                                   val wD = ref 0.0
-                                  val etaD = ref 0.0
+                                  val etaDSh = ref 0.0
                                   fun accDead u =
                                     if u >= mJ then ()
                                     else
                                       let
                                         val idx = Vector.sub (deaths, u)
                                         val w = RealVector.sub (wv, idx)
-                                        val r = w * RealVector.sub (expVec, idx)
+                                        val etaSh = RealVector.sub (etaVec, idx) - shift
+                                        val r = w * Math.exp etaSh
                                         val xOff = idx * p
                                       in
                                         wD := !wD + w;
-                                        etaD := !etaD + w * RealVector.sub (etaVec, idx);
+                                        etaDSh := !etaDSh + w * etaSh;
                                         dS0 := !dS0 + r;
                                         if wantGradHess then
                                           let
@@ -2944,18 +3015,20 @@ struct
                                         accDead (u + 1)
                                       end
                                   val () = accDead 0
+                                  val sv0 = !survS0
+                                  val dS0v = !dS0
+                                  val s0Tot = sv0 + dS0v
                                 in
-                                  if !s0 > 0.0 then
+                                  if s0Tot > 0.0 then
                                     case tieMethod of
                                       TieBreslow =>
                                         let
-                                          val sv0 = !s0
                                           val wDv = !wD
-                                          val () = llRef := !llRef + !etaD - wDv * Math.ln sv0
+                                          val () = llRef := !llRef + !etaDSh - wDv * Math.ln s0Tot
                                         in
                                           if wantGradHess then
                                             let
-                                              val xBar = RealVector.tabulate (p, fn a => RealArray.sub (s1, a) / sv0)
+                                              val xBar = RealVector.tabulate (p, fn a => (RealArray.sub (survS1, a) + RealArray.sub (dW1, a)) / s0Tot)
                                               fun upd a =
                                                 if a >= p then ()
                                                 else
@@ -2967,7 +3040,7 @@ struct
                                                       else
                                                         let val dst = a * p + b
                                                         in
-                                                          RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wDv * (RealArray.sub (s2, dst) / sv0 - xa * RealVector.sub (xBar, b)));
+                                                          RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wDv * ((RealArray.sub (survS2, dst) + RealArray.sub (dW2, dst)) / s0Tot - xa * RealVector.sub (xBar, b)));
                                                           upd2 (b + 1)
                                                         end
                                                   in
@@ -2981,20 +3054,18 @@ struct
                                     | _ => (* TieEfron or TieExact with mJ = 1 *)
                                         let
                                           val wAvg = !wD / Real.fromInt mJ
-                                          val sv0 = !s0
-                                          val dS0v = !dS0
                                           fun ef ell =
                                             if ell >= mJ then ()
                                             else
                                               let
-                                                val c = Real.fromInt ell / Real.fromInt mJ
-                                                val a0 = sv0 - c * dS0v
+                                                val oneMinusC = Real.fromInt (mJ - ell) / Real.fromInt mJ
+                                                val a0 = sv0 + oneMinusC * dS0v
                                                 val () = llRef := !llRef - wAvg * Math.ln a0
                                               in
                                                 if wantGradHess then
                                                   let
                                                     val xBar = RealVector.tabulate (p, fn a =>
-                                                      (RealArray.sub (s1, a) - c * RealArray.sub (dW1, a)) / a0)
+                                                      (RealArray.sub (survS1, a) + oneMinusC * RealArray.sub (dW1, a)) / a0)
                                                     fun upd a =
                                                       if a >= p then ()
                                                       else
@@ -3006,7 +3077,7 @@ struct
                                                             else
                                                               let
                                                                 val dst = a * p + b
-                                                                val c2 = RealArray.sub (s2, dst) - c * RealArray.sub (dW2, dst)
+                                                                val c2 = RealArray.sub (survS2, dst) + oneMinusC * RealArray.sub (dW2, dst)
                                                               in
                                                                 RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + wAvg * (c2 / a0 - xa * RealVector.sub (xBar, b)));
                                                                 upd2 (b + 1)
@@ -3021,7 +3092,7 @@ struct
                                                 ef (ell + 1)
                                               end
                                         in
-                                          llRef := !llRef + !etaD;
+                                          llRef := !llRef + !etaDSh;
                                           if wantGradHess then
                                             let fun addD a = if a >= p then () else (RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDead, a)); addD (a + 1))
                                             in addD 0 end
@@ -3146,7 +3217,7 @@ struct
         val gNormHat = infNormVec gHat
         val (_, modelCov, rank, aliased) = solveSymPsdSystem (p, hHat, gHat)
 
-        (* Compute linear predictors, Breslow/Efron cumulative hazard, residuals & event-time info matrices *)
+        (* Compute linear predictors, Breslow/Efron/Exact cumulative hazard, residuals & event-time info matrices *)
         val lpVec = RealVector.tabulate (n, fn i =>
           let
             val xOff = i * p
@@ -3155,7 +3226,6 @@ struct
           in
             dot (0, RealVector.sub (offVec, i))
           end)
-        val expVec = RealVector.tabulate (n, fn i => Math.exp (RealVector.sub (lpVec, i)))
 
         (* Accumulate residuals and baseline hazards across strata *)
         val martArr = RealArray.array (n, 0.0)
@@ -3176,8 +3246,9 @@ struct
             val evGroups = Vector.sub (strataEventGroups, s)
             val ne = Vector.length evGroups
             val cumH = ref 0.0
-            val hazardSteps = RealArray.array (ne, 0.0)
-            val hazardEventSteps = RealArray.array (ne, 0.0)
+            val groupShifts = RealArray.array (ne, 0.0)
+            val hazardStepsSh = RealArray.array (ne, 0.0)
+            val hazardEventStepsSh = RealArray.array (ne, 0.0)
             val xBarEvents = Array.array (ne, zeroBeta)
             val xBarEventDeaths = Array.array (ne, zeroBeta)
             val xBarSchEvents = Array.array (ne, zeroBeta)
@@ -3204,30 +3275,37 @@ struct
                     in
                       collect (stopStartPos, [])
                     end
-                  val s0 = ref 0.0
-                  val s1 = RealArray.array (p, 0.0)
-                  val s2 = RealArray.array (p * p, 0.0)
+                  val shift =
+                    List.foldl (fn (idx, mx) => Real.max (mx, RealVector.sub (lpVec, idx)))
+                      Real.negInf riskList
+                  val () = RealArray.update (groupShifts, gIdx, shift)
+                  val survS0 = ref 0.0
+                  val survS1 = RealArray.array (p, 0.0)
+                  val survS2 = RealArray.array (p * p, 0.0)
                   fun accR [] = ()
                     | accR (idx :: rest) =
-                        let
-                          val r = RealVector.sub (wv, idx) * RealVector.sub (expVec, idx)
-                          val xOff = idx * p
-                          val () = s0 := !s0 + r
-                          fun u a =
-                            if a >= p then ()
-                            else
-                              let
-                                val rxa = r * RealVector.sub (xv, xOff + a)
-                                fun u2 b =
-                                  if b >= p then ()
-                                  else (RealArray.update (s2, a * p + b, RealArray.sub (s2, a * p + b) + rxa * RealVector.sub (xv, xOff + b)); u2 (b + 1))
-                              in
-                                RealArray.update (s1, a, RealArray.sub (s1, a) + rxa);
-                                u2 0; u (a + 1)
-                              end
-                        in
-                          u 0; accR rest
-                        end
+                        if Real.== (RealVector.sub (tv, idx), tCur) andalso Vector.sub (ev, idx) = 1 then
+                          accR rest
+                        else
+                          let
+                            val r = RealVector.sub (wv, idx) * Math.exp (RealVector.sub (lpVec, idx) - shift)
+                            val xOff = idx * p
+                            val () = survS0 := !survS0 + r
+                            fun u a =
+                              if a >= p then ()
+                              else
+                                let
+                                  val rxa = r * RealVector.sub (xv, xOff + a)
+                                  fun u2 b =
+                                    if b >= p then ()
+                                    else (RealArray.update (survS2, a * p + b, RealArray.sub (survS2, a * p + b) + rxa * RealVector.sub (xv, xOff + b)); u2 (b + 1))
+                                in
+                                  RealArray.update (survS1, a, RealArray.sub (survS1, a) + rxa);
+                                  u2 0; u (a + 1)
+                                end
+                          in
+                            u 0; accR rest
+                          end
                   val () = accR riskList
                   val dS0 = ref 0.0
                   val dW1 = RealArray.array (p, 0.0)
@@ -3239,7 +3317,7 @@ struct
                       let
                         val idx = Vector.sub (deaths, u)
                         val w = RealVector.sub (wv, idx)
-                        val r = w * RealVector.sub (expVec, idx)
+                        val r = w * Math.exp (RealVector.sub (lpVec, idx) - shift)
                         val xOff = idx * p
                         val () = wD := !wD + w
                         val () = dS0 := !dS0 + r
@@ -3260,13 +3338,28 @@ struct
                       end
                   val () = accD 0
 
-                  val s0v = !s0
-                  val wDv = !wD
+                  val sv0 = !survS0
                   val dS0v = !dS0
-                  val xBarBreslow = RealVector.tabulate (p, fn a => if s0v > 0.0 then RealArray.sub (s1, a) / s0v else 0.0)
+                  val s0v = sv0 + dS0v
+                  val wDv = !wD
+                  val xBarBreslow = RealVector.tabulate (p, fn a =>
+                    if s0v > 0.0 then (RealArray.sub (survS1, a) + RealArray.sub (dW1, a)) / s0v else 0.0)
                   val (dH, dHEv, xBarSch, infoMat) =
                     if s0v <= 0.0 then
                       (0.0, 0.0, xBarBreslow, RealVector.tabulate (p * p, fn _ => 0.0))
+                    else if tieMethod = TieExact andalso mJ > 1 then
+                      let
+                        val (_, xBarSum, covSum) = exactTieLogLikGradHess (p, mJ, Vector.fromList riskList, deaths, lpVec, xv)
+                        val invMj = 1.0 / Real.fromInt mJ
+                        val xBarEx = RealVector.map (fn v => v * invMj) xBarSum
+                        val infEx = RealVector.map (fn v => v * invMj) covSum
+                        val dh = wDv / s0v
+                        val () = Array.update (xBarEvents, gIdx, xBarBreslow)
+                        val () = Array.update (xBarEventDeaths, gIdx, xBarBreslow)
+                        val () = Array.update (xBarSchEvents, gIdx, xBarEx)
+                      in
+                        (dh, dh, xBarEx, infEx)
+                      end
                     else if tieMethod = TieEfron andalso mJ > 1 then
                       let
                         val wAvg = wDv / Real.fromInt mJ
@@ -3275,15 +3368,17 @@ struct
                         val xbAcc = RealArray.array (p, 0.0)
                         val xbevAcc = RealArray.array (p, 0.0)
                         val infAcc = RealArray.array (p * p, 0.0)
+                        val sXb = RealArray.array (p, 0.0)
+                        val invMj = 1.0 / Real.fromInt mJ
                         fun ef ell =
                           if ell >= mJ then ()
                           else
                             let
-                              val c = Real.fromInt ell / Real.fromInt mJ
-                              val a0 = s0v - c * dS0v
+                              val oneMinusC = Real.fromInt (mJ - ell) * invMj
+                              val a0 = sv0 + oneMinusC * dS0v
                               val stepH = wAvg / a0
-                              val stepHEv = wAvg * (1.0 - c) / a0
-                              val xb = RealVector.tabulate (p, fn a => (RealArray.sub (s1, a) - c * RealArray.sub (dW1, a)) / a0)
+                              val stepHEv = wAvg * oneMinusC / a0
+                              val xb = RealVector.tabulate (p, fn a => (RealArray.sub (survS1, a) + oneMinusC * RealArray.sub (dW1, a)) / a0)
                               fun u a =
                                 if a >= p then ()
                                 else
@@ -3291,14 +3386,15 @@ struct
                                     val xba = RealVector.sub (xb, a)
                                     val () = RealArray.update (xbAcc, a, RealArray.sub (xbAcc, a) + stepH * xba)
                                     val () = RealArray.update (xbevAcc, a, RealArray.sub (xbevAcc, a) + stepHEv * xba)
+                                    val () = RealArray.update (sXb, a, RealArray.sub (sXb, a) + xba * invMj)
                                     fun u2 b =
                                       if b >= p then ()
                                       else
                                         let
-                                          val c2 = RealArray.sub (s2, a * p + b) - c * RealArray.sub (dW2, a * p + b)
+                                          val c2 = RealArray.sub (survS2, a * p + b) + oneMinusC * RealArray.sub (dW2, a * p + b)
                                           val vab = c2 / a0 - xba * RealVector.sub (xb, b)
                                         in
-                                          RealArray.update (infAcc, a * p + b, RealArray.sub (infAcc, a * p + b) + vab / Real.fromInt mJ);
+                                          RealArray.update (infAcc, a * p + b, RealArray.sub (infAcc, a * p + b) + vab * invMj);
                                           u2 (b + 1)
                                         end
                                   in
@@ -3314,26 +3410,7 @@ struct
                         val xBarAtDeath = RealVector.tabulate (p, fn a =>
                           if !dhAcc > 0.0 then RealArray.sub (xbAcc, a) / !dhAcc else 0.0)
                         val () = Array.update (xBarEvents, gIdx, xBarAtDeath)
-                        (* Unweighted Efron step mean covariate for Schoenfeld & event jump *)
-                        val xBarSchVal =
-                          let
-                            val sXb = RealArray.array (p, 0.0)
-                            fun efS ell =
-                              if ell >= mJ then ()
-                              else
-                                let
-                                  val c = Real.fromInt ell / Real.fromInt mJ
-                                  val a0 = s0v - c * dS0v
-                                  fun u a =
-                                    if a >= p then ()
-                                    else (RealArray.update (sXb, a, RealArray.sub (sXb, a) + (RealArray.sub (s1, a) - c * RealArray.sub (dW1, a)) / (a0 * Real.fromInt mJ)); u (a + 1))
-                                in
-                                  u 0; efS (ell + 1)
-                                end
-                          in
-                            efS 0;
-                            RealArray.vector sXb
-                          end
+                        val xBarSchVal = RealArray.vector sXb
                         val () = Array.update (xBarSchEvents, gIdx, xBarSchVal)
                         val xBarForEvent = RealVector.tabulate (p, fn a =>
                           if !dhEvAcc > 0.0 then RealArray.sub (xbevAcc, a) / !dhEvAcc else 0.0)
@@ -3346,16 +3423,21 @@ struct
                         val dh = wDv / s0v
                         val infM = RealVector.tabulate (p * p, fn idx =>
                           let val a = idx div p val b = idx mod p
-                          in RealArray.sub (s2, idx) / s0v - RealVector.sub (xBarBreslow, a) * RealVector.sub (xBarBreslow, b) end)
+                          in (RealArray.sub (survS2, idx) + RealArray.sub (dW2, idx)) / s0v - RealVector.sub (xBarBreslow, a) * RealVector.sub (xBarBreslow, b) end)
                         val () = Array.update (xBarEvents, gIdx, xBarBreslow)
                         val () = Array.update (xBarEventDeaths, gIdx, xBarBreslow)
                         val () = Array.update (xBarSchEvents, gIdx, xBarBreslow)
                       in
                         (dh, dh, xBarBreslow, infM)
                       end
-                  val () = RealArray.update (hazardSteps, gIdx, dH)
-                  val () = RealArray.update (hazardEventSteps, gIdx, dHEv)
-                  val () = cumH := !cumH + wDv / (if s0v > 0.0 then s0v else 1.0)
+                  val () = RealArray.update (hazardStepsSh, gIdx, dH)
+                  val () = RealArray.update (hazardEventStepsSh, gIdx, dHEv)
+                  val baseJump =
+                    if s0v > 0.0 then
+                      let val arg = ~shift
+                      in if arg > 700.0 then Real.posInf else (wDv / s0v) * Math.exp arg end
+                    else 0.0
+                  val () = cumH := !cumH + baseJump
                   val () = baseStrListRef := s :: !baseStrListRef
                   val () = baseTimeListRef := tCur :: !baseTimeListRef
                   val () = baseHazListRef := !cumH :: !baseHazListRef
@@ -3383,88 +3465,184 @@ struct
 
             val () = procGroup 0
 
-            (* Now compute Martingale and Score residuals per subject in stratum s *)
-            fun procSub pos =
-              if pos >= ns then ()
-              else
+            (* Binary search helpers on sorted event group times *)
+            fun lowerBoundG (tVal : real) : int =
+              let
+                fun bs (lo, hi) =
+                  if lo >= hi then lo
+                  else
+                    let val mid = lo + (hi - lo) div 2
+                    in
+                      if #t (Vector.sub (evGroups, mid)) < tVal then bs (mid + 1, hi)
+                      else bs (lo, mid)
+                    end
+              in bs (0, ne) end
+
+            fun upperBoundG (tVal : real) : int =
+              let
+                fun bs (lo, hi) =
+                  if lo >= hi then lo
+                  else
+                    let val mid = lo + (hi - lo) div 2
+                    in
+                      if #t (Vector.sub (evGroups, mid)) <= tVal then bs (mid + 1, hi)
+                      else bs (lo, mid)
+                    end
+              in bs (0, ne) end
+
+            (* Check lp range in stratum to choose O((n+ne)*p) prefix sums vs extreme-range shifted scan *)
+            val (minLp, maxLp) =
+              let
+                fun scan (pos, mn, mx) =
+                  if pos >= ns then (mn, mx)
+                  else
+                    let val v = RealVector.sub (lpVec, Vector.sub (ord, pos))
+                    in scan (pos + 1, Real.min (mn, v), Real.max (mx, v)) end
+              in scan (0, Real.posInf, Real.negInf) end
+
+            val () =
+              if ne = 0 orelse maxLp - minLp <= 600.0 then
                 let
-                  val idx = Vector.sub (ord, pos)
-                  val tStop = RealVector.sub (tv, idx)
-                  val tStart =
-                    case startVecOpt of
-                      NONE => Real.negInf
-                    | SOME sv => RealVector.sub (sv, idx)
-                  val d = Real.fromInt (Vector.sub (ev, idx))
-                  val eLp = RealVector.sub (expVec, idx)
-                  val xOff = idx * p
-                  val hSum = ref 0.0
-                  val scSum = RealArray.array (p, 0.0)
-                  fun loopG gIdx =
+                  val strShift = if ns > 0 then maxLp else 0.0
+                  val prefH = RealArray.array (ne + 1, 0.0)
+                  val prefHX = RealArray.array ((ne + 1) * p, 0.0)
+                  fun buildPref gIdx =
                     if gIdx >= ne then ()
                     else
                       let
-                        val {t = tj, ...} = Vector.sub (evGroups, gIdx)
-                      in
-                        if tj <= tStart then loopG (gIdx + 1)
-                        else if tj > tStop then ()
-                        else
-                          let
-                            val atStopEvent = Real.== (tj, tStop) andalso Vector.sub (ev, idx) = 1
-                            val dh =
-                              if atStopEvent then RealArray.sub (hazardEventSteps, gIdx)
-                              else RealArray.sub (hazardSteps, gIdx)
-                            val xb =
-                              if atStopEvent then Array.sub (xBarEventDeaths, gIdx)
-                              else Array.sub (xBarEvents, gIdx)
-                            val () = hSum := !hSum + dh
-                            fun u a =
-                              if a >= p then ()
-                              else
-                                (RealArray.update (scSum, a, RealArray.sub (scSum, a) + dh * (RealVector.sub (xv, xOff + a) - RealVector.sub (xb, a)));
-                                 u (a + 1))
-                            val () = u 0
-                          in
-                            loopG (gIdx + 1)
-                          end
-                      end
-                  val () = loopG 0
-                  (* Note: Schoenfeld contribution at tStop if event = 1 *)
-                  val mart = d - eLp * (!hSum)
-                  val () = RealArray.update (martArr, idx, mart)
-                  (* Score residual U_i = delta_i (x_i - xBar(tStop)) - exp(lp_i) * sum (x_i - xBar(t_j)) dH_j *)
-                  val () =
-                    if Vector.sub (ev, idx) = 1 then
-                      let
-                        (* Find event group index matching tStop *)
-                        fun findG gIdx =
-                          if gIdx >= ne then 0
-                          else if Real.== (#t (Vector.sub (evGroups, gIdx)), tStop) then gIdx
-                          else findG (gIdx + 1)
-                        val gIdx = findG 0
-                        val xbStop = Array.sub (xBarSchEvents, gIdx)
-                        fun u a =
+                        val dhRel = RealArray.sub (hazardStepsSh, gIdx) * Math.exp (strShift - RealArray.sub (groupShifts, gIdx))
+                        val xb = Array.sub (xBarEvents, gIdx)
+                        val () = RealArray.update (prefH, gIdx + 1, RealArray.sub (prefH, gIdx) + dhRel)
+                        fun updA a =
                           if a >= p then ()
                           else
-                            let val sc = (RealVector.sub (xv, xOff + a) - RealVector.sub (xbStop, a)) - eLp * RealArray.sub (scSum, a)
-                            in RealArray.update (scoreArr, xOff + a, sc); u (a + 1) end
+                            (RealArray.update (prefHX, (gIdx + 1) * p + a,
+                               RealArray.sub (prefHX, gIdx * p + a) + dhRel * RealVector.sub (xb, a));
+                             updA (a + 1))
                       in
-                        u 0
+                        updA 0; buildPref (gIdx + 1)
                       end
+                  val () = buildPref 0
+
+                  fun procSub pos =
+                    if pos >= ns then ()
                     else
                       let
-                        fun u a =
+                        val idx = Vector.sub (ord, pos)
+                        val tStop = RealVector.sub (tv, idx)
+                        val isEv = Vector.sub (ev, idx) = 1
+                        val d = if isEv then 1.0 else 0.0
+                        val eLpRel = Math.exp (RealVector.sub (lpVec, idx) - strShift)
+                        val xOff = idx * p
+                        val gStart =
+                          case startVecOpt of
+                            NONE => 0
+                          | SOME sv => upperBoundG (RealVector.sub (sv, idx))
+                        val gAtStop = lowerBoundG tStop
+                        val hBefore =
+                          if gAtStop > gStart then RealArray.sub (prefH, gAtStop) - RealArray.sub (prefH, gStart)
+                          else 0.0
+                        val hasStopGroup =
+                          gAtStop < ne andalso gAtStop >= gStart
+                          andalso Real.== (#t (Vector.sub (evGroups, gAtStop)), tStop)
+                        val dhStop =
+                          if hasStopGroup then
+                            let
+                              val rawDh = if isEv then RealArray.sub (hazardEventStepsSh, gAtStop) else RealArray.sub (hazardStepsSh, gAtStop)
+                            in rawDh * Math.exp (strShift - RealArray.sub (groupShifts, gAtStop)) end
+                          else 0.0
+                        val xbStopRisk =
+                          if hasStopGroup then
+                            (if isEv then Array.sub (xBarEventDeaths, gAtStop) else Array.sub (xBarEvents, gAtStop))
+                          else zeroBeta
+                        val mart = d - eLpRel * (hBefore + dhStop)
+                        val () = RealArray.update (martArr, idx, mart)
+                        val xbStopSch = if isEv andalso hasStopGroup then Array.sub (xBarSchEvents, gAtStop) else zeroBeta
+                        fun fillSc a =
                           if a >= p then ()
                           else
-                            (RealArray.update (scoreArr, xOff + a, ~(eLp * RealArray.sub (scSum, a)));
-                             u (a + 1))
+                            let
+                              val xa = RealVector.sub (xv, xOff + a)
+                              val hxBefore =
+                                if gAtStop > gStart then
+                                  RealArray.sub (prefHX, gAtStop * p + a) - RealArray.sub (prefHX, gStart * p + a)
+                                else 0.0
+                              val scBefore = xa * hBefore - hxBefore
+                              val scAt = if hasStopGroup then dhStop * (xa - RealVector.sub (xbStopRisk, a)) else 0.0
+                              val sc =
+                                if isEv then (xa - RealVector.sub (xbStopSch, a)) - eLpRel * (scBefore + scAt)
+                                else ~(eLpRel * (scBefore + scAt))
+                            in
+                              RealArray.update (scoreArr, xOff + a, sc);
+                              fillSc (a + 1)
+                            end
                       in
-                        u 0
+                        fillSc 0;
+                        procSub (pos + 1)
                       end
                 in
-                  procSub (pos + 1)
+                  procSub 0
+                end
+              else
+                let
+                  fun procSub pos =
+                    if pos >= ns then ()
+                    else
+                      let
+                        val idx = Vector.sub (ord, pos)
+                        val tStop = RealVector.sub (tv, idx)
+                        val isEv = Vector.sub (ev, idx) = 1
+                        val d = if isEv then 1.0 else 0.0
+                        val lpI = RealVector.sub (lpVec, idx)
+                        val xOff = idx * p
+                        val gStart =
+                          case startVecOpt of
+                            NONE => 0
+                          | SOME sv => upperBoundG (RealVector.sub (sv, idx))
+                        val gEnd = upperBoundG tStop
+                        val hSum = ref 0.0
+                        val scSum = RealArray.array (p, 0.0)
+                        fun loopG gIdx =
+                          if gIdx >= gEnd then ()
+                          else
+                            let
+                              val tj = #t (Vector.sub (evGroups, gIdx))
+                              val atStopEvent = Real.== (tj, tStop) andalso isEv
+                              val scale = Math.exp (lpI - RealArray.sub (groupShifts, gIdx))
+                              val dh = scale * (if atStopEvent then RealArray.sub (hazardEventStepsSh, gIdx) else RealArray.sub (hazardStepsSh, gIdx))
+                              val xb = if atStopEvent then Array.sub (xBarEventDeaths, gIdx) else Array.sub (xBarEvents, gIdx)
+                              val () = hSum := !hSum + dh
+                              fun u a =
+                                if a >= p then ()
+                                else (RealArray.update (scSum, a, RealArray.sub (scSum, a) + dh * (RealVector.sub (xv, xOff + a) - RealVector.sub (xb, a))); u (a + 1))
+                            in
+                              u 0; loopG (gIdx + 1)
+                            end
+                        val () = loopG gStart
+                        val () = RealArray.update (martArr, idx, d - !hSum)
+                        val gAtStop = lowerBoundG tStop
+                        val hasStop = gAtStop < ne andalso Real.== (#t (Vector.sub (evGroups, gAtStop)), tStop)
+                        val xbStopSch = if isEv andalso hasStop then Array.sub (xBarSchEvents, gAtStop) else zeroBeta
+                        fun fillSc a =
+                          if a >= p then ()
+                          else
+                            let
+                              val sc =
+                                if isEv then (RealVector.sub (xv, xOff + a) - RealVector.sub (xbStopSch, a)) - RealArray.sub (scSum, a)
+                                else ~(RealArray.sub (scSum, a))
+                            in
+                              RealArray.update (scoreArr, xOff + a, sc);
+                              fillSc (a + 1)
+                            end
+                      in
+                        fillSc 0;
+                        procSub (pos + 1)
+                      end
+                in
+                  procSub 0
                 end
           in
-            procSub 0
+            ()
           end
 
         val _ =
@@ -3552,10 +3730,10 @@ struct
               T.toRealVector sand
             end
 
-        val schList = List.rev (!schListRef)
-        val nEvRows = List.length schList
+        val schVec = Vector.fromList (List.rev (!schListRef))
+        val nEvRows = Vector.length schVec
         val schFlat = RealVector.tabulate (nEvRows * p, fn idx =>
-          RealVector.sub (List.nth (schList, idx div p), idx mod p))
+          RealVector.sub (Vector.sub (schVec, idx div p), idx mod p))
         val totEvW =
           let fun s ([], a) = a | s (w :: ws, a) = s (ws, a + w)
           in s (!evWeightListRef, 0.0) end
@@ -3563,7 +3741,7 @@ struct
           let
             val row = idx div p
             val a = idx mod p
-            val sVec = List.nth (schList, row)
+            val sVec = Vector.sub (schVec, row)
             fun dot (b, acc) =
               if b >= p then acc
               else dot (b + 1, acc + RealVector.sub (modelCov, a * p + b) * RealVector.sub (sVec, b))
@@ -3572,11 +3750,11 @@ struct
           end)
         val infoFlat =
           let
-            val iList = List.rev (!infoListRef)
+            val infoVec = Vector.fromList (List.rev (!infoListRef))
           in
             RealVector.tabulate (nEvRows * p * p, fn idx =>
               let val row = idx div (p * p) val rem = idx mod (p * p)
-              in RealVector.sub (List.nth (iList, row), rem) end)
+              in RealVector.sub (Vector.sub (infoVec, row), rem) end)
           end
 
         val lrtStat = Real.max (0.0, 2.0 * (logLikHat - nullLogLik))
@@ -3584,7 +3762,10 @@ struct
         val scoreP = chiSqUpperP (scoreStat, rank)
         val (waldStat, waldDf) = symQuadForm (p, cov, betaHat)
         val waldP = chiSqUpperP (waldStat, waldDf)
-        val concRes = concordanceCore (n, tv, ev, lpVec, strIdx, strCount, wv, HarrellC)
+        val (concVal, concSeVal) =
+          let val cr = concordanceCore (n, tv, ev, lpVec, strIdx, strCount, wv, HarrellC)
+          in (#cIndex cr, #se cr) end
+          handle StatsError.Error {code = StatsError.InsufficientData, ...} => (0.5, 0.0)
       in
         {
           n = n,
@@ -3605,8 +3786,8 @@ struct
           scorePValue = scoreP,
           waldStat = waldStat,
           waldPValue = waldP,
-          concordanceVal = #cIndex concRes,
-          concordanceSeVal = #se concRes,
+          concordanceVal = concVal,
+          concordanceSeVal = concSeVal,
           scoreNorm = gNormHat,
           iterations = iters,
           converged = converged,
@@ -3818,20 +3999,33 @@ struct
                 val kmM = RealVector.length kmT
                 fun lookupKm t =
                   let
-                    fun scan (k, sPrev) =
-                      if k >= kmM then sPrev
-                      else if RealVector.sub (kmT, k) < t then scan (k + 1, RealVector.sub (kmS, k))
-                      else sPrev
+                    fun bs (lo, hi) =
+                      if lo >= hi then lo
+                      else
+                        let val mid = lo + (hi - lo) div 2
+                        in
+                          if RealVector.sub (kmT, mid) < t then bs (mid + 1, hi)
+                          else bs (lo, mid)
+                        end
+                    val pos = bs (0, kmM)
+                    val sPrev = if pos = 0 then 1.0 else RealVector.sub (kmS, pos - 1)
                   in
-                    1.0 - scan (0, 1.0)
+                    1.0 - sPrev
                   end
               in
                 RealVector.tabulate (m, fn j => lookupKm (RealVector.sub (evTimes, j)))
               end
 
+        val evW = #eventWeights fit
+        val wSum =
+          let fun s (j, a) = if j >= m then a else s (j + 1, a + RealVector.sub (evW, j))
+          in s (0, 0.0) end
         val gMean =
-          let fun s (j, a) = if j >= m then a else s (j + 1, a + RealVector.sub (gRaw, j))
-          in s (0, 0.0) / Real.fromInt m end
+          let
+            fun s (j, a) =
+              if j >= m then a
+              else s (j + 1, a + RealVector.sub (evW, j) * RealVector.sub (gRaw, j))
+          in if wSum > 0.0 then s (0, 0.0) / wSum else 0.0 end
         val gCent = RealVector.tabulate (m, fn j => RealVector.sub (gRaw, j) - gMean)
 
         val sch = #schoenfeld fit
@@ -3839,8 +4033,8 @@ struct
         val infoMats = #infoMatsAtEvents fit
 
         (* Grambsch-Therneau / survival 3.x score test:
-           u = sum_j g_j * s_j
-           I_bb = sum_j V_j, I_bt = sum_j g_j V_j, I_tt = sum_j g_j^2 V_j
+           u = sum_j w_j g_j * s_j
+           I_bb = sum_j w_j V_j, I_bt = sum_j w_j g_j V_j, I_tt = sum_j w_j g_j^2 V_j
            I_adj = I_tt - I_bt^T I_bb^{-1} I_bt *)
         val uVec = RealArray.array (p, 0.0)
         val ibb = RealArray.array (p * p, 0.0)
@@ -3852,8 +4046,10 @@ struct
               if j >= m then ()
               else
                 let
+                  val wj = RealVector.sub (evW, j)
                   val gj = RealVector.sub (gCent, j)
-                  val gj2 = gj * gj
+                  val wgj = wj * gj
+                  val wgj2 = wgj * gj
                   val sOff = j * p
                   val iOff = j * p * p
                   fun updA a =
@@ -3861,7 +4057,7 @@ struct
                     else
                       let
                         val sa = RealVector.sub (sch, sOff + a)
-                        val () = RealArray.update (uVec, a, RealArray.sub (uVec, a) + gj * sa)
+                        val () = RealArray.update (uVec, a, RealArray.sub (uVec, a) + wgj * sa)
                         fun updB b =
                           if b >= p then ()
                           else
@@ -3869,9 +4065,9 @@ struct
                               val dst = a * p + b
                               val vab = RealVector.sub (infoMats, iOff + dst)
                             in
-                              RealArray.update (ibb, dst, RealArray.sub (ibb, dst) + vab);
-                              RealArray.update (ibt, dst, RealArray.sub (ibt, dst) + gj * vab);
-                              RealArray.update (itt, dst, RealArray.sub (itt, dst) + gj2 * vab);
+                              RealArray.update (ibb, dst, RealArray.sub (ibb, dst) + wj * vab);
+                              RealArray.update (ibt, dst, RealArray.sub (ibt, dst) + wgj * vab);
+                              RealArray.update (itt, dst, RealArray.sub (itt, dst) + wgj2 * vab);
                               updB (b + 1)
                             end
                       in
@@ -3884,7 +4080,6 @@ struct
             loop 0
           end
 
-        val ibbT = T.fromRealVector ([p, p], RealArray.vector ibb)
         val ibtT = T.fromRealVector ([p, p], RealArray.vector ibt)
         val ittT = T.fromRealVector ([p, p], RealArray.vector itt)
         val (_, ibbInvFlat, _, _) = solveSymPsdSystem (p, RealArray.vector ibb, RealVector.tabulate (p, fn _ => 0.0))
@@ -3893,23 +4088,30 @@ struct
         val iAdjFlat = T.toRealVector iAdjT
         val uFlat = RealArray.vector uVec
 
-        (* Per-covariate Pearson correlation between g_j and scaledSchoenfeld_{j, k} and chi2 *)
+        (* Per-covariate weighted Pearson correlation between g_j and scaledSchoenfeld_{j, k} and chi2 *)
         val gNorm2 =
-          let fun s (j, a) = if j >= m then a else let val g = RealVector.sub (gCent, j) in s (j + 1, a + g * g) end
+          let
+            fun s (j, a) =
+              if j >= m then a
+              else let val g = RealVector.sub (gCent, j) in s (j + 1, a + RealVector.sub (evW, j) * g * g) end
           in s (0, 0.0) end
         val rows = Vector.tabulate (p, fn k =>
           let
             val sMean =
-              let fun s (j, a) = if j >= m then a else s (j + 1, a + RealVector.sub (scaledSch, j * p + k))
-              in s (0, 0.0) / Real.fromInt m end
+              let
+                fun s (j, a) =
+                  if j >= m then a
+                  else s (j + 1, a + RealVector.sub (evW, j) * RealVector.sub (scaledSch, j * p + k))
+              in if wSum > 0.0 then s (0, 0.0) / wSum else 0.0 end
             fun covSS (j, num, s2) =
               if j >= m then (num, s2)
               else
                 let
+                  val wj = RealVector.sub (evW, j)
                   val gj = RealVector.sub (gCent, j)
                   val sj = RealVector.sub (scaledSch, j * p + k) - sMean
                 in
-                  covSS (j + 1, num + gj * sj, s2 + sj * sj)
+                  covSS (j + 1, num + wj * gj * sj, s2 + wj * sj * sj)
                 end
             val (num, sNorm2) = covSS (0, 0.0, 0.0)
             val denom = Math.sqrt (Real.max (0.0, gNorm2 * sNorm2))
@@ -3930,17 +4132,10 @@ struct
 
         val (gChi, gDf) = symQuadForm (p, iAdjFlat, uFlat)
         val gP = chiSqUpperP (gChi, gDf)
-        val globalRow = {
-          name = "GLOBAL",
-          rho = Real.posInf,
-          chisq = gChi,
-          df = gDf,
-          pValue = gP
-        }
       in
         {
           rows = rows,
-          global = {name = "GLOBAL", rho = 0.0, chisq = #chisq globalRow, df = #df globalRow, pValue = #pValue globalRow},
+          global = {name = "GLOBAL", rho = 0.0, chisq = gChi, df = gDf, pValue = gP},
           eventTimes = T.fromRealVector ([m], evTimes),
           transformedTimes = T.fromRealVector ([m], gRaw),
           scaledSchoenfeld = T.fromRealVector ([m, p], scaledSch)
@@ -4084,7 +4279,6 @@ struct
         fun evalFineGray (beta : RealVector.vector, wantGradHess : bool) : real * RealVector.vector * RealVector.vector =
           let
             val etaArr = RealArray.array (n, 0.0)
-            val expArr = RealArray.array (n, 0.0)
             val overflowRef = ref false
             val _ =
               let
@@ -4096,8 +4290,8 @@ struct
                       fun dot (j, a) = if j >= p then a else dot (j + 1, a + RealVector.sub (xv, xOff + j) * RealVector.sub (beta, j))
                       val e = dot (0, RealVector.sub (offVec, i))
                     in
-                      if not (Real.isFinite e) orelse e > 500.0 then overflowRef := true
-                      else (RealArray.update (etaArr, i, e); RealArray.update (expArr, i, Math.exp e));
+                      if not (Real.isFinite e) then overflowRef := true
+                      else RealArray.update (etaArr, i, e);
                       comp (i + 1)
                     end
               in
@@ -4109,7 +4303,6 @@ struct
             else
               let
                 val etaVec = RealArray.vector etaArr
-                val expVec = RealArray.vector expArr
                 val llRef = ref 0.0
                 val gArr = RealArray.array (p, 0.0)
                 val hArr = RealArray.array (p * p, 0.0)
@@ -4126,135 +4319,157 @@ struct
                         let
                           val {t = tCur, gAtT, deaths} = Vector.sub (evs, gIdx)
                           val mJ = Vector.length deaths
-                          val s0 = ref 0.0
-                          val s1 = RealArray.array (p, 0.0)
-                          val s2 = RealArray.array (p * p, 0.0)
-                          fun accSub q =
-                            if q >= ns then ()
+                          fun subWeight idx =
+                            let
+                              val ti = RealVector.sub (tv, idx)
+                              val ei = Vector.sub (ev, idx)
+                            in
+                              if ti >= tCur then 1.0
+                              else if ei <> 0 andalso ei <> cause then
+                                let val gi = RealVector.sub (gMinus, idx)
+                                in if gi > 1.0e~12 then gAtT / gi else 0.0 end
+                              else 0.0
+                            end
+                          fun findMax (q, hasAny, curMax) =
+                            if q >= ns then (hasAny, curMax)
                             else
                               let
                                 val idx = Vector.sub (ord, q)
-                                val ti = RealVector.sub (tv, idx)
-                                val ei = Vector.sub (ev, idx)
-                                val w =
-                                  if ti >= tCur then 1.0
-                                  else if ei <> 0 andalso ei <> cause then
-                                    let val gi = RealVector.sub (gMinus, idx)
-                                    in if gi > 1.0e~12 then gAtT / gi else 0.0 end
-                                  else 0.0
+                                val w = subWeight idx
                               in
                                 if w > 0.0 then
-                                  let
-                                    val r = w * RealVector.sub (expVec, idx)
-                                    val xOff = idx * p
-                                    val () = s0 := !s0 + r
-                                  in
-                                    if wantGradHess then
-                                      let
-                                        fun u a =
-                                          if a >= p then ()
-                                          else
-                                            let
-                                              val rxa = r * RealVector.sub (xv, xOff + a)
-                                              fun u2 b =
-                                                if b >= p then ()
-                                                else (RealArray.update (s2, a * p + b, RealArray.sub (s2, a * p + b) + rxa * RealVector.sub (xv, xOff + b)); u2 (b + 1))
-                                            in
-                                              RealArray.update (s1, a, RealArray.sub (s1, a) + rxa);
-                                              u2 0; u (a + 1)
-                                            end
-                                      in
-                                        u 0
-                                      end
-                                    else ()
-                                  end
-                                else ();
-                                accSub (q + 1)
+                                  let val e = RealVector.sub (etaVec, idx)
+                                  in findMax (q + 1, true, if hasAny then Real.max (curMax, e) else e) end
+                                else findMax (q + 1, hasAny, curMax)
                               end
-                          val () = accSub 0
-                          val dS0 = ref 0.0
-                          val dW1 = RealArray.array (p, 0.0)
-                          val dW2 = RealArray.array (p * p, 0.0)
-                          val xDead = RealArray.array (p, 0.0)
-                          val etaDead = ref 0.0
-                          fun accD u =
-                            if u >= mJ then ()
-                            else
-                              let
-                                val idx = Vector.sub (deaths, u)
-                                val r = RealVector.sub (expVec, idx)
-                                val xOff = idx * p
-                                val () = etaDead := !etaDead + RealVector.sub (etaVec, idx)
-                                val () = dS0 := !dS0 + r
-                                val () =
-                                  if wantGradHess then
-                                    let
-                                      fun upd a =
-                                        if a >= p then ()
-                                        else
-                                          let
-                                            val xa = RealVector.sub (xv, xOff + a)
-                                            val rxa = r * xa
-                                            fun upd2 b =
-                                              if b >= p then ()
-                                              else (RealArray.update (dW2, a * p + b, RealArray.sub (dW2, a * p + b) + rxa * RealVector.sub (xv, xOff + b)); upd2 (b + 1))
-                                          in
-                                            RealArray.update (xDead, a, RealArray.sub (xDead, a) + xa);
-                                            RealArray.update (dW1, a, RealArray.sub (dW1, a) + rxa);
-                                            upd2 0; upd (a + 1)
-                                          end
-                                    in
-                                      upd 0
-                                    end
-                                  else ()
-                              in
-                                accD (u + 1)
-                              end
-                          val () = accD 0
+                          val (hasRisk, maxEta) = findMax (0, false, 0.0)
                         in
-                          if !s0 > 0.0 then
+                          if hasRisk then
                             let
-                              val s0v = !s0
-                              val dS0v = !dS0
-                              fun ef ell =
-                                if ell >= mJ then ()
+                              val survS0 = ref 0.0
+                              val survS1 = RealArray.array (p, 0.0)
+                              val survS2 = RealArray.array (p * p, 0.0)
+                              val dS0 = ref 0.0
+                              val dW1 = RealArray.array (p, 0.0)
+                              val dW2 = RealArray.array (p * p, 0.0)
+                              val xDead = RealArray.array (p, 0.0)
+                              val etaDeadShifted = ref 0.0
+                              fun accSub q =
+                                if q >= ns then ()
                                 else
                                   let
-                                    val c = Real.fromInt ell / Real.fromInt mJ
-                                    val a0 = s0v - c * dS0v
-                                    val () = llRef := !llRef - Math.ln a0
+                                    val idx = Vector.sub (ord, q)
+                                    val ti = RealVector.sub (tv, idx)
+                                    val ei = Vector.sub (ev, idx)
+                                    val isCauseDeath = Real.== (ti, tCur) andalso ei = cause
+                                    val w = if isCauseDeath then 1.0 else subWeight idx
                                   in
-                                    if wantGradHess then
+                                    if w > 0.0 then
                                       let
-                                        val xBar = RealVector.tabulate (p, fn a => (RealArray.sub (s1, a) - c * RealArray.sub (dW1, a)) / a0)
-                                        fun u a =
-                                          if a >= p then ()
-                                          else
-                                            let
-                                              val xa = RealVector.sub (xBar, a)
-                                              val () = RealArray.update (gArr, a, RealArray.sub (gArr, a) - xa)
-                                              fun u2 b =
-                                                if b >= p then ()
-                                                else
-                                                  let val dst = a * p + b
-                                                      val c2 = RealArray.sub (s2, dst) - c * RealArray.sub (dW2, dst)
-                                                  in RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + (c2 / a0 - xa * RealVector.sub (xBar, b))); u2 (b + 1) end
-                                            in
-                                              u2 0; u (a + 1)
-                                            end
+                                        val etaShift = RealVector.sub (etaVec, idx) - maxEta
+                                        val r = w * Math.exp etaShift
+                                        val xOff = idx * p
                                       in
-                                        u 0
+                                        if isCauseDeath then
+                                          let
+                                            val () = etaDeadShifted := !etaDeadShifted + etaShift
+                                            val () = dS0 := !dS0 + r
+                                          in
+                                            if wantGradHess then
+                                              let
+                                                fun upd a =
+                                                  if a >= p then ()
+                                                  else
+                                                    let
+                                                      val xa = RealVector.sub (xv, xOff + a)
+                                                      val rxa = r * xa
+                                                      fun upd2 b =
+                                                        if b >= p then ()
+                                                        else (RealArray.update (dW2, a * p + b, RealArray.sub (dW2, a * p + b) + rxa * RealVector.sub (xv, xOff + b)); upd2 (b + 1))
+                                                    in
+                                                      RealArray.update (xDead, a, RealArray.sub (xDead, a) + xa);
+                                                      RealArray.update (dW1, a, RealArray.sub (dW1, a) + rxa);
+                                                      upd2 0; upd (a + 1)
+                                                    end
+                                              in
+                                                upd 0
+                                              end
+                                            else ()
+                                          end
+                                        else
+                                          let
+                                            val () = survS0 := !survS0 + r
+                                          in
+                                            if wantGradHess then
+                                              let
+                                                fun u a =
+                                                  if a >= p then ()
+                                                  else
+                                                    let
+                                                      val rxa = r * RealVector.sub (xv, xOff + a)
+                                                      fun u2 b =
+                                                        if b >= p then ()
+                                                        else (RealArray.update (survS2, a * p + b, RealArray.sub (survS2, a * p + b) + rxa * RealVector.sub (xv, xOff + b)); u2 (b + 1))
+                                                    in
+                                                      RealArray.update (survS1, a, RealArray.sub (survS1, a) + rxa);
+                                                      u2 0; u (a + 1)
+                                                    end
+                                              in
+                                                u 0
+                                              end
+                                            else ()
+                                          end
                                       end
                                     else ();
-                                    ef (ell + 1)
+                                    accSub (q + 1)
                                   end
+                              val () = accSub 0
+                              val survS0v = !survS0
+                              val dS0v = !dS0
                             in
-                              llRef := !llRef + !etaDead;
-                              if wantGradHess then
-                                let fun addD a = if a >= p then () else (RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDead, a)); addD (a + 1))
-                                in addD 0 end
-                              else ();
-                              ef 0
+                              if survS0v + dS0v > 0.0 then
+                                let
+                                  fun ef ell =
+                                    if ell >= mJ then ()
+                                    else
+                                      let
+                                        val oneMinusC = Real.fromInt (mJ - ell) / Real.fromInt mJ
+                                        val a0 = survS0v + oneMinusC * dS0v
+                                        val () = llRef := !llRef - Math.ln a0
+                                      in
+                                        if wantGradHess then
+                                          let
+                                            val xBar = RealVector.tabulate (p, fn a => (RealArray.sub (survS1, a) + oneMinusC * RealArray.sub (dW1, a)) / a0)
+                                            fun u a =
+                                              if a >= p then ()
+                                              else
+                                                let
+                                                  val xa = RealVector.sub (xBar, a)
+                                                  val () = RealArray.update (gArr, a, RealArray.sub (gArr, a) - xa)
+                                                  fun u2 b =
+                                                    if b >= p then ()
+                                                    else
+                                                      let val dst = a * p + b
+                                                          val c2 = RealArray.sub (survS2, dst) + oneMinusC * RealArray.sub (dW2, dst)
+                                                      in RealArray.update (hArr, dst, RealArray.sub (hArr, dst) + (c2 / a0 - xa * RealVector.sub (xBar, b))); u2 (b + 1) end
+                                                in
+                                                  u2 0; u (a + 1)
+                                                end
+                                          in
+                                            u 0
+                                          end
+                                        else ();
+                                        ef (ell + 1)
+                                      end
+                                in
+                                  llRef := !llRef + !etaDeadShifted;
+                                  if wantGradHess then
+                                    let fun addD a = if a >= p then () else (RealArray.update (gArr, a, RealArray.sub (gArr, a) + RealArray.sub (xDead, a)); addD (a + 1))
+                                    in addD 0 end
+                                  else ();
+                                  ef 0
+                                end
+                              else ()
                             end
                           else ();
                           loopEv (gIdx + 1)
@@ -4281,34 +4496,62 @@ struct
             else
               let
                 val (step, _, _, _) = solveSymPsdSystem (p, h, g)
-                fun ls (hv, ss) =
-                  if hv > 30 then (beta, ll)
-                  else
-                    let
-                      val bTry = RealVector.tabulate (p, fn j => RealVector.sub (beta, j) + ss * RealVector.sub (step, j))
-                      val (llTry, _, _) = evalFineGray (bTry, false)
-                    in
-                      if Real.isFinite llTry andalso llTry >= ll - 1.0e~12 * (1.0 + Real.abs ll) then (bTry, llTry)
-                      else ls (hv + 1, 0.5 * ss)
-                    end
-                val (bNext, _) = ls (0, 1.0)
-                val (llN, gN, hN) = evalFineGray (bNext, true)
+                val stepDotG =
+                  let fun d (j, a) = if j >= p then a else d (j + 1, a + RealVector.sub (step, j) * RealVector.sub (g, j))
+                  in d (0, 0.0) end
+                fun tryDir (dir, maxH) =
+                  let
+                    fun ls (hv, ss) =
+                      if hv > maxH then NONE
+                      else
+                        let
+                          val bTry = RealVector.tabulate (p, fn j => RealVector.sub (beta, j) + ss * RealVector.sub (dir, j))
+                          val (llTry, _, _) = evalFineGray (bTry, false)
+                        in
+                          if Real.isFinite llTry andalso llTry >= ll - 1.0e~12 * (1.0 + Real.abs ll) then SOME (bTry, llTry)
+                          else ls (hv + 1, 0.5 * ss)
+                        end
+                  in
+                    ls (0, 1.0)
+                  end
+                val moved =
+                  case (if stepDotG > 0.0 then tryDir (step, 30) else NONE) of
+                    SOME pair => SOME pair
+                  | NONE =>
+                      let
+                        val scale = if gNorm > 1.0 then 1.0 / gNorm else 1.0
+                        val gDir = RealVector.map (fn v => v * scale) g
+                      in
+                        tryDir (gDir, 40)
+                      end
               in
-                if infNormVec gN <= tol then (bNext, llN, gN, hN, iter + 1, true)
-                else nrLoop (iter + 1, bNext, llN, gN, hN)
+                case moved of
+                  NONE => (beta, ll, g, h, iter, false)
+                | SOME (bNext, _) =>
+                    let
+                      val (llN, gN, hN) = evalFineGray (bNext, true)
+                      val stepDiff =
+                        let fun d (j, m) = if j >= p then m else d (j + 1, Real.max (m, Real.abs (RealVector.sub (bNext, j) - RealVector.sub (beta, j))))
+                        in d (0, 0.0) end
+                    in
+                      if infNormVec gN <= tol then (bNext, llN, gN, hN, iter + 1, true)
+                      else if stepDiff <= 1.0e~14 * (1.0 + infNormVec beta) andalso Real.abs (llN - ll) <= 1.0e~12 * (1.0 + Real.abs ll) then
+                        (bNext, llN, gN, hN, iter + 1, infNormVec gN <= Real.max (tol, 1.0e~6))
+                      else nrLoop (iter + 1, bNext, llN, gN, hN)
+                    end
               end
           end
 
         val (betaHat, logLikHat, gHat, hHat, iters, conv) = nrLoop (0, zeroBeta, nullLogLik, g0, h0)
         val (_, modelCov, _, aliased) = solveSymPsdSystem (p, hHat, gHat)
 
-        (* Fine-Gray (1999) sandwich covariance (score residuals + censoring-KM IPCW influence) *)
-        val expHat = RealVector.tabulate (n, fn i =>
+        (* Lin-Wei robust score-residual sandwich covariance (Efron tie-consistent, matches R survival::finegray + coxph(id=...)) *)
+        val etaHat = RealVector.tabulate (n, fn i =>
           let
             val xOff = i * p
             fun dot (j, a) = if j >= p then a else dot (j + 1, a + RealVector.sub (xv, xOff + j) * RealVector.sub (betaHat, j))
           in
-            Math.exp (dot (0, RealVector.sub (offVec, i)))
+            dot (0, RealVector.sub (offVec, i))
           end)
         val etaScore = RealArray.array (n * p, 0.0)
         val _ =
@@ -4325,72 +4568,154 @@ struct
                     let
                       val {t = tCur, gAtT, deaths} = Vector.sub (evs, gIdx)
                       val mJ = Vector.length deaths
-                      val s0 = ref 0.0
-                      val s1 = RealArray.array (p, 0.0)
-                      fun accR q =
-                        if q >= ns then ()
+                      fun subWeight idx =
+                        let
+                          val ti = RealVector.sub (tv, idx)
+                          val ei = Vector.sub (ev, idx)
+                        in
+                          if ti >= tCur then 1.0
+                          else if ei <> 0 andalso ei <> cause then
+                            let val gi = RealVector.sub (gMinus, idx)
+                            in if gi > 1.0e~12 then gAtT / gi else 0.0 end
+                          else 0.0
+                        end
+                      fun findMax (q, hasAny, curMax) =
+                        if q >= ns then (hasAny, curMax)
                         else
                           let
                             val idx = Vector.sub (ord, q)
-                            val ti = RealVector.sub (tv, idx)
-                            val ei = Vector.sub (ev, idx)
-                            val w =
-                              if ti >= tCur then 1.0
-                              else if ei <> 0 andalso ei <> cause then
-                                let val gi = RealVector.sub (gMinus, idx)
-                                in if gi > 1.0e~12 then gAtT / gi else 0.0 end
-                              else 0.0
+                            val w = subWeight idx
                           in
                             if w > 0.0 then
-                              let
-                                val r = w * RealVector.sub (expHat, idx)
-                                val xOff = idx * p
-                                val () = s0 := !s0 + r
-                                fun u a = if a >= p then () else (RealArray.update (s1, a, RealArray.sub (s1, a) + r * RealVector.sub (xv, xOff + a)); u (a + 1))
-                              in u 0 end
-                            else ();
-                            accR (q + 1)
+                              let val e = RealVector.sub (etaHat, idx)
+                              in findMax (q + 1, true, if hasAny then Real.max (curMax, e) else e) end
+                            else findMax (q + 1, hasAny, curMax)
                           end
-                      val () = accR 0
+                      val (hasRisk, maxEta) = findMax (0, false, 0.0)
                     in
-                      if !s0 > 0.0 then
+                      if hasRisk then
                         let
-                          val dh = Real.fromInt mJ / !s0
-                          val xBar = RealVector.tabulate (p, fn a => RealArray.sub (s1, a) / !s0)
-                          fun updD u =
-                            if u >= mJ then ()
-                            else
-                              let
-                                val idx = Vector.sub (deaths, u)
-                                val xOff = idx * p
-                                fun uA a = if a >= p then () else (RealArray.update (etaScore, xOff + a, RealArray.sub (etaScore, xOff + a) + RealVector.sub (xv, xOff + a) - RealVector.sub (xBar, a)); uA (a + 1))
-                              in uA 0; updD (u + 1) end
-                          val () = updD 0
-                          fun updR q =
+                          val survS0 = ref 0.0
+                          val survS1 = RealArray.array (p, 0.0)
+                          val dS0 = ref 0.0
+                          val dW1 = RealArray.array (p, 0.0)
+                          fun accR q =
                             if q >= ns then ()
                             else
                               let
                                 val idx = Vector.sub (ord, q)
                                 val ti = RealVector.sub (tv, idx)
                                 val ei = Vector.sub (ev, idx)
-                                val w =
-                                  if ti >= tCur then 1.0
-                                  else if ei <> 0 andalso ei <> cause then
-                                    let val gi = RealVector.sub (gMinus, idx)
-                                    in if gi > 1.0e~12 then gAtT / gi else 0.0 end
-                                  else 0.0
+                                val isCauseDeath = Real.== (ti, tCur) andalso ei = cause
+                                val w = if isCauseDeath then 1.0 else subWeight idx
                               in
                                 if w > 0.0 then
                                   let
-                                    val r = w * RealVector.sub (expHat, idx) * dh
+                                    val r = w * Math.exp (RealVector.sub (etaHat, idx) - maxEta)
                                     val xOff = idx * p
-                                    fun uA a = if a >= p then () else (RealArray.update (etaScore, xOff + a, RealArray.sub (etaScore, xOff + a) - r * (RealVector.sub (xv, xOff + a) - RealVector.sub (xBar, a))); uA (a + 1))
-                                  in uA 0 end
+                                  in
+                                    if isCauseDeath then
+                                      let
+                                        val () = dS0 := !dS0 + r
+                                        fun u a = if a >= p then () else (RealArray.update (dW1, a, RealArray.sub (dW1, a) + r * RealVector.sub (xv, xOff + a)); u (a + 1))
+                                      in u 0 end
+                                    else
+                                      let
+                                        val () = survS0 := !survS0 + r
+                                        fun u a = if a >= p then () else (RealArray.update (survS1, a, RealArray.sub (survS1, a) + r * RealVector.sub (xv, xOff + a)); u (a + 1))
+                                      in u 0 end
+                                  end
                                 else ();
-                                updR (q + 1)
+                                accR (q + 1)
                               end
+                          val () = accR 0
+                          val survS0v = !survS0
+                          val dS0v = !dS0
                         in
-                          updR 0
+                          if survS0v + dS0v > 0.0 then
+                            let
+                              val sumDh = ref 0.0
+                              val sumDhWt = ref 0.0
+                              val sumXBar = RealArray.array (p, 0.0)
+                              val sumDhXBar = RealArray.array (p, 0.0)
+                              val sumDhWtXBar = RealArray.array (p, 0.0)
+                              fun accEf ell =
+                                if ell >= mJ then ()
+                                else
+                                  let
+                                    val oneMinusC = Real.fromInt (mJ - ell) / Real.fromInt mJ
+                                    val a0 = survS0v + oneMinusC * dS0v
+                                    val invA0 = 1.0 / a0
+                                    val invA0Wt = oneMinusC * invA0
+                                    val () = sumDh := !sumDh + invA0
+                                    val () = sumDhWt := !sumDhWt + invA0Wt
+                                    fun uA a =
+                                      if a >= p then ()
+                                      else
+                                        let val xb = (RealArray.sub (survS1, a) + oneMinusC * RealArray.sub (dW1, a)) * invA0
+                                        in
+                                          RealArray.update (sumXBar, a, RealArray.sub (sumXBar, a) + xb);
+                                          RealArray.update (sumDhXBar, a, RealArray.sub (sumDhXBar, a) + invA0 * xb);
+                                          RealArray.update (sumDhWtXBar, a, RealArray.sub (sumDhWtXBar, a) + invA0Wt * xb);
+                                          uA (a + 1)
+                                        end
+                                  in
+                                    uA 0; accEf (ell + 1)
+                                  end
+                              val () = accEf 0
+                              val invMj = 1.0 / Real.fromInt mJ
+                              val dhFull = !sumDh
+                              val dhWt = !sumDhWt
+                              fun updR q =
+                                if q >= ns then ()
+                                else
+                                  let
+                                    val idx = Vector.sub (ord, q)
+                                    val ti = RealVector.sub (tv, idx)
+                                    val ei = Vector.sub (ev, idx)
+                                    val isCauseDeath = Real.== (ti, tCur) andalso ei = cause
+                                    val w = if isCauseDeath then 1.0 else subWeight idx
+                                  in
+                                    if w > 0.0 then
+                                      let
+                                        val r = w * Math.exp (RealVector.sub (etaHat, idx) - maxEta)
+                                        val xOff = idx * p
+                                      in
+                                        if isCauseDeath then
+                                          let
+                                            fun uA a =
+                                              if a >= p then ()
+                                              else
+                                                let
+                                                  val xa = RealVector.sub (xv, xOff + a)
+                                                  val delta = (xa - invMj * RealArray.sub (sumXBar, a))
+                                                            - r * (xa * dhWt - RealArray.sub (sumDhWtXBar, a))
+                                                in
+                                                  RealArray.update (etaScore, xOff + a, RealArray.sub (etaScore, xOff + a) + delta);
+                                                  uA (a + 1)
+                                                end
+                                          in uA 0 end
+                                        else
+                                          let
+                                            fun uA a =
+                                              if a >= p then ()
+                                              else
+                                                let
+                                                  val xa = RealVector.sub (xv, xOff + a)
+                                                  val delta = ~(r * (xa * dhFull - RealArray.sub (sumDhXBar, a)))
+                                                in
+                                                  RealArray.update (etaScore, xOff + a, RealArray.sub (etaScore, xOff + a) + delta);
+                                                  uA (a + 1)
+                                                end
+                                          in uA 0 end
+                                      end
+                                    else ();
+                                    updR (q + 1)
+                                  end
+                            in
+                              updR 0
+                            end
+                          else ()
                         end
                       else ();
                       loopEv (gIdx + 1)
@@ -4496,7 +4821,7 @@ struct
           else
             1.0 / (lam - 1.0) - 1.0 / eta
         val corr = Math.exp (~k * r) * invSqrt2Pi * q * corrTerm
-        val res = base + (if q > 0.0 then corr else ~corr)
+        val res = base + corr
       in
         Real.max (1.0e~300, Real.min (1.0 - 1.0e~16, res))
       end
@@ -4531,8 +4856,11 @@ struct
                 let val ex = Special.erfcx (z / Math.sqrt 2.0)
                 in if ex > 0.0 then Math.sqrt (2.0 / Math.pi) / ex else z end
               else Math.exp (~0.5 * z * z - 0.5 * ln2Pi - lS)
+            val d2 =
+              if z > 1.0e4 then ~(mills / (z + 2.0 / z))
+              else ~(mills * Real.max (0.0, mills - z))
           in
-            (lS, ~mills, ~mills * (mills - z))
+            (lS, ~mills, d2)
           end
     | AftLogLogistic =>
         let
@@ -4546,19 +4874,29 @@ struct
     | AftGenGamma =>
         if Real.abs qShape < 0.025 then
           if isEvent then
-            let
-              val qz = qShape * z
-              val ez = Math.exp qz
-              val ll =
-                if Real.abs qShape < 1.0e~7 then ~0.5 * ln2Pi - 0.5 * z * z
-                else
-                  let val k = 1.0 / (qShape * qShape)
-                  in Math.ln (Real.abs qShape) + k * Math.ln k - Special.lgamma k + k * (qz - ez) end
-              val d1 = if Real.abs qShape < 1.0e~7 then ~z else (1.0 - ez) / qShape
-              val d2 = if Real.abs qShape < 1.0e~7 then ~1.0 else ~ez
-            in
-              (ll, d1, d2)
-            end
+            if Real.abs qShape < 1.0e~8 then
+              (~0.5 * ln2Pi - 0.5 * z * z, ~z, ~1.0)
+            else
+              let
+                val q2 = qShape * qShape
+                val k = 1.0 / q2
+                val qz = qShape * z
+                val (r, expm1Qz) =
+                  if Real.abs qz < 1.0e~4 then
+                    (qz * qz * (0.5 + qz * (1.0 / 6.0 + qz * (1.0 / 24.0 + qz * (1.0 / 120.0 + qz / 720.0)))),
+                     qz * (1.0 + qz * (0.5 + qz * (1.0 / 6.0 + qz * (1.0 / 24.0 + qz / 120.0)))))
+                  else
+                    let val em1 = Special.expm1 qz
+                    in (em1 - qz, em1) end
+                val q6 = q2 * q2 * q2
+                val q10 = q6 * q2 * q2
+                val stirling = ~0.5 * ln2Pi - q2 / 12.0 + q6 / 360.0 - q10 / 1260.0
+                val ll = stirling - k * r
+                val d1 = ~(expm1Qz / qShape)
+                val d2 = ~(1.0 + expm1Qz)
+              in
+                (ll, d1, d2)
+              end
           else
             let
               val s0 = genGammaSurvSmallQ (z, qShape)
@@ -4575,37 +4913,52 @@ struct
           let
             val k = 1.0 / (qShape * qShape)
             val qz = qShape * z
-            val u = k * Math.exp (Real.min (600.0, Real.max (~600.0, qz)))
+            val lnU = Math.ln k + qz
           in
-            if isEvent then
+            if lnU > 600.0 then
+              (Real.negInf, 0.0, 0.0)
+            else if isEvent then
               let
-                val logf = Math.ln (Real.abs qShape) + k * Math.ln k - Special.lgamma k + k * qz - u
-                val d1 = k * qShape - u * qShape
+                val u = if lnU < ~37.0 then 0.0 else Math.exp lnU
+                val logf = Math.ln (Real.abs qShape) + k * lnU - Special.lgamma k - u
+                val d1 = (k - u) * qShape
                 val d2 = ~(u * qShape * qShape)
               in
                 (logf, d1, d2)
               end
+            else if lnU < ~37.0 then
+              let
+                val lgk = Special.lgamma k
+                val lgk1 = Special.lgamma (k + 1.0)
+                val logP = k * lnU - lgk1
+              in
+                if qShape > 0.0 then
+                  let
+                    val pSmall = Math.exp (Real.min (0.0, logP))
+                    val s0Safe = Real.max (1.0e~300, 1.0 - pSmall)
+                    val lS = if pSmall < 0.5 then Special.log1p (~pSmall) else Math.ln s0Safe
+                    val logFz = Math.ln (Real.abs qShape) + k * lnU - lgk
+                    val fz = Math.exp logFz
+                    val d1 = ~(fz / s0Safe)
+                    val d2 = qShape * k * d1 - d1 * d1
+                  in
+                    (lS, d1, d2)
+                  end
+                else
+                  (logP, k * qShape, 0.0)
+              end
             else
               let
+                val u = Math.exp lnU
                 val s0 =
                   if qShape > 0.0 then Special.regGammaQ (k, u)
                   else Special.regGammaP (k, u)
                 val s0Safe = Real.max (1.0e~300, s0)
                 val lS = Math.ln s0Safe
-                val logPdfGamma = k * Math.ln (Real.max (1.0e~300, u)) - u - Special.lgamma k
-                val pdfGamma = Math.exp logPdfGamma
-                (* dS0/du = -pdfGamma if Q>0 else +pdfGamma; du/dz = Q * u = sign * |Q| * u *)
-                val dSdz = (if qShape > 0.0 then ~(qShape * u) else qShape * u) * pdfGamma
-                val d1 = dSdz / s0Safe
-                val d2 =
-                  let
-                    val duDz = qShape * u
-                    val dPdfDu = pdfGamma * ((k - 1.0) / Real.max (1.0e~300, u) - 1.0)
-                    val sgn = if qShape > 0.0 then ~1.0 else 1.0
-                    val d2Sdz2 = sgn * (qShape * duDz * pdfGamma + duDz * duDz * dPdfDu)
-                  in
-                    d2Sdz2 / s0Safe - d1 * d1
-                  end
+                val logFz = Math.ln (Real.abs qShape) + k * lnU - u - Special.lgamma k
+                val fz = Math.exp logFz
+                val d1 = ~(fz / s0Safe)
+                val d2 = qShape * (k - u) * d1 - d1 * d1
               in
                 (lS, d1, d2)
               end
@@ -4852,35 +5205,67 @@ struct
               else
                 let
                   val (ll, gBase, _) = evalTheta (qShape, thBase, true)
-                  val hq = 1.0e~6
-                  val (llp, _, _) = evalTheta (qShape + hq, thBase, false)
-                  val (llm, _, _) = evalTheta (qShape - hq, thBase, false)
-                  val gq = (llp - llm) / (2.0 * hq)
                 in
-                  (ll, RealVector.tabulate (nFull, fn j => if j <= p then RealVector.sub (gBase, j) else gq))
+                  if not (Real.isFinite ll) then
+                    (Real.negInf, RealVector.tabulate (nFull, fn _ => 0.0))
+                  else
+                    let
+                      val hq = 1.0e~6
+                      val (llp, _, _) = evalTheta (qShape + hq, thBase, false)
+                      val (llm, _, _) = evalTheta (qShape - hq, thBase, false)
+                    in
+                      if not (Real.isFinite llp) orelse not (Real.isFinite llm) then
+                        (Real.negInf, RealVector.tabulate (nFull, fn _ => 0.0))
+                      else
+                        let val gq = (llp - llm) / (2.0 * hq)
+                        in (ll, RealVector.tabulate (nFull, fn j => if j <= p then RealVector.sub (gBase, j) else gq)) end
+                    end
                 end
             end
 
           val thW =
             let val wRes = fitAftCore (AftWeibull, n, p, yv, ev, xv, wv, maxIter, 1.0e~6)
             in RealVector.tabulate (nFull, fn j => if j < p then RealVector.sub (#beta wRes, j) else if j = p then Math.ln (#scale wRes) else 1.0) end
-          val thLn =
-            let val lnRes = fitAftCore (AftLogNormal, n, p, yv, ev, xv, wv, maxIter, 1.0e~6)
-            in RealVector.tabulate (nFull, fn j => if j < p then RealVector.sub (#beta lnRes, j) else if j = p then Math.ln (#scale lnRes) else 0.0) end
+          val lnRes = fitAftCore (AftLogNormal, n, p, yv, ev, xv, wv, maxIter, 1.0e~6)
+          val thLn = RealVector.tabulate (nFull, fn j =>
+            if j < p then RealVector.sub (#beta lnRes, j) else if j = p then Math.ln (#scale lnRes) else 0.0)
+          val thNeg = RealVector.tabulate (nFull, fn j =>
+            if j < p then RealVector.sub (#beta lnRes, j) else if j = p then Math.ln (#scale lnRes) else ~0.5)
           val (llW, _) = evalFull thW
           val (llLn, _) = evalFull thLn
-          val initFull = if llW >= llLn then thW else thLn
+          val (llNeg, _) = evalFull thNeg
+          val (init0, ll0) = if llW >= llLn then (thW, llW) else (thLn, llLn)
+          val initRaw = if llNeg > ll0 then thNeg else init0
+          val initFull = RealVector.tabulate (nFull, fn j =>
+            let val v = RealVector.sub (initRaw, j)
+            in
+              if j = p then Real.max (~14.5, Real.min (14.5, v))
+              else if j = p + 1 then Real.max (~9.5, Real.min (9.5, v))
+              else v
+            end)
+          val loBounds = Vector.tabulate (nFull, fn j =>
+            if j = p then SOME ~15.0 else if j = p + 1 then SOME ~10.0 else NONE)
+          val hiBounds = Vector.tabulate (nFull, fn j =>
+            if j = p then SOME 15.0 else if j = p + 1 then SOME 10.0 else NONE)
 
-          val {params = optTh, objective = negLl, iterations = iters, converged = conv} =
-            TensorOptimize.lbfgs {
-              objective = fn t => let val (ll, _) = evalFull (T.toRealVector t) in if Real.isFinite ll then ~ll else 1.0e300 end,
-              grad = fn t => let val (_, g) = evalFull (T.toRealVector t) in T.fromRealVector ([nFull], RealVector.map (fn x => ~x) g) end,
-              initial = T.fromRealVector ([nFull], initFull),
-              historySize = 15,
-              gradTol = tol,
-              stepTol = 1.0e~14,
-              maxIter = maxIter
-            }
+          val (optTh, iters, conv) =
+            let
+              val res =
+                TensorOptimize.lbfgsB {
+                  objective = fn t => let val (ll, _) = evalFull (T.toRealVector t) in if Real.isFinite ll then ~ll else 1.0e300 end,
+                  grad = fn t => let val (_, g) = evalFull (T.toRealVector t) in T.fromRealVector ([nFull], RealVector.map (fn x => ~x) g) end,
+                  initial = T.fromRealVector ([nFull], initFull),
+                  lower = loBounds,
+                  upper = hiBounds,
+                  historySize = 15,
+                  gradTol = tol,
+                  stepTol = 1.0e~14,
+                  maxIter = maxIter
+                }
+            in
+              (#params res, #iterations res, #converged res)
+            end
+            handle _ => (T.fromRealVector ([nFull], initFull), 0, false)
           val optVec = T.toRealVector optTh
           val (llFin, gFin) = evalFull optVec
           (* Compute finite-difference Hessian of negLogLik at optimum for covariance *)
@@ -5087,11 +5472,17 @@ struct
           else
             let
               val k = 1.0 / (q * q)
-              val gamQ =
-                if q > 0.0 then Dist.quantile (Dist.GammaDist {shape = k, rate = 1.0}) p
-                else Dist.quantile (Dist.GammaDist {shape = k, rate = 1.0}) (1.0 - p)
+              val pEff = if q > 0.0 then p else 1.0 - p
+              val lxApprox = (Math.ln pEff + Special.lgamma (k + 1.0)) / k
             in
-              Math.ln (gamQ / k) / q
+              if lxApprox <= ~700.0 then
+                (lxApprox - Math.ln k) / q
+              else
+                let
+                  val gamQ = Dist.quantile (Dist.GammaDist {shape = k, rate = 1.0}) pEff
+                in
+                  Math.ln (Real.max (1.0e~300, gamQ) / k) / q
+                end
             end
         end
 
@@ -5199,7 +5590,6 @@ struct
           tieMethod = tieMethod, ridge = 0.0, featureNames = featureNames,
           alpha = alpha, maxIter = maxIter, tol = Real.min (tol, 1.0e~8)
         }
-        val coxNullLl = #logLik noFrailtyFit
 
         (* Center x *)
         val xMeans = #xMeans noFrailtyFit
@@ -5244,20 +5634,144 @@ struct
             build (0, [])
           end)
 
+        (* Max-shifted Breslow event log-hazard sum and cluster cumulative hazards H_c *)
+        fun computeBreslowClusterHaz (lp : RealVector.vector, logZ : RealVector.vector) : real * RealVector.vector =
+          let
+            val hClArr = RealArray.array (nClusters, 0.0)
+            val llEvH = ref 0.0
+            fun procS s =
+              let
+                val ord = Vector.sub (strataSorted, s)
+                val ns = Vector.length ord
+                val evs = Vector.sub (strataEventGroups, s)
+                val ne = Vector.length evs
+                val dhShifted = RealArray.array (ne, 0.0)
+                val shiftArr = RealArray.array (ne, 0.0)
+                fun evLoop gIdx =
+                  if gIdx >= ne then ()
+                  else
+                    let
+                      val {t = tCur, stopStartPos, deaths} = Vector.sub (evs, gIdx)
+                      val mJ = Vector.length deaths
+                      fun findMax (q, hasAny, curMax) =
+                        if q >= ns then (hasAny, curMax)
+                        else
+                          let
+                            val idx = Vector.sub (ord, q)
+                            val ok = case startVecOpt of NONE => true | SOME sv => RealVector.sub (sv, idx) < tCur
+                          in
+                            if ok then
+                              let val e = RealVector.sub (lp, idx)
+                              in findMax (q + 1, true, if hasAny then Real.max (curMax, e) else e) end
+                            else findMax (q + 1, hasAny, curMax)
+                          end
+                      val (hasRisk, maxEta) = findMax (stopStartPos, false, 0.0)
+                      fun sumS0 (q, acc) =
+                        if q >= ns then acc
+                        else
+                          let
+                            val idx = Vector.sub (ord, q)
+                            val ok = case startVecOpt of NONE => true | SOME sv => RealVector.sub (sv, idx) < tCur
+                          in
+                            sumS0 (q + 1, if ok then acc + Math.exp (RealVector.sub (lp, idx) - maxEta) else acc)
+                          end
+                      val s0Shifted = if hasRisk then sumS0 (stopStartPos, 0.0) else 0.0
+                      val dhS = if s0Shifted > 0.0 then Real.fromInt mJ / s0Shifted else 0.0
+                      val () = RealArray.update (dhShifted, gIdx, dhS)
+                      val () = RealArray.update (shiftArr, gIdx, maxEta)
+                      val logDhS = Math.ln (Real.max (1.0e~300, dhS))
+                      val () =
+                        let
+                          fun accD u =
+                            if u >= mJ then ()
+                            else
+                              let
+                                val idx = Vector.sub (deaths, u)
+                                val etaBase = RealVector.sub (lp, idx) - RealVector.sub (logZ, Vector.sub (clIdx, idx))
+                              in
+                                llEvH := !llEvH + logDhS + (etaBase - maxEta);
+                                accD (u + 1)
+                              end
+                        in
+                          accD 0
+                        end
+                    in
+                      evLoop (gIdx + 1)
+                    end
+                val () = evLoop 0
+                fun subLoop pos =
+                  if pos >= ns then ()
+                  else
+                    let
+                      val idx = Vector.sub (ord, pos)
+                      val tStop = RealVector.sub (tv, idx)
+                      val tStart = case startVecOpt of NONE => Real.negInf | SOME sv => RealVector.sub (sv, idx)
+                      val c = Vector.sub (clIdx, idx)
+                      val etaBase = RealVector.sub (lp, idx) - RealVector.sub (logZ, c)
+                      fun sumH (gIdx, acc) =
+                        if gIdx >= ne then acc
+                        else
+                          let val tj = #t (Vector.sub (evs, gIdx))
+                          in
+                            if tj <= tStart then sumH (gIdx + 1, acc)
+                            else if tj > tStop then acc
+                            else
+                              let
+                                val term = RealArray.sub (dhShifted, gIdx)
+                                           * Math.exp (Real.min (700.0, etaBase - RealArray.sub (shiftArr, gIdx)))
+                              in
+                                sumH (gIdx + 1, acc + term)
+                              end
+                          end
+                      val hi = sumH (0, 0.0)
+                    in
+                      RealArray.update (hClArr, c, RealArray.sub (hClArr, c) + hi);
+                      subLoop (pos + 1)
+                    end
+              in
+                subLoop 0
+              end
+            fun l s = if s >= strCount then () else (procS s; l (s + 1))
+            val () = l 0
+          in
+            (!llEvH, RealArray.vector hClArr)
+          end
+
+        (* Cancellation-free integrated gamma-frailty marginal penalty *)
+        fun margPenaltyFn (nu : real, hClVec : RealVector.vector) : real =
+          let
+            fun sumC (c, acc) =
+              if c >= nClusters then acc
+              else
+                let
+                  val dcInt = Array.sub (clEvents, c)
+                  val dc = Real.fromInt dcInt
+                  val hc = RealVector.sub (hClVec, c)
+                  fun sumLog (k, s) =
+                    if k >= dcInt then s
+                    else sumLog (k + 1, s + Special.log1p (Real.fromInt k / nu))
+                  val term = sumLog (0, 0.0) - (nu + dc) * Special.log1p (hc / nu)
+                in
+                  sumC (c + 1, acc + term)
+                end
+          in
+            sumC (0, 0.0)
+          end
+
         (* Given frailty variance theta > 0 (nu = 1/theta), run EM alternating beta and z_c,
            returning marginal integrated log-likelihood and converged state *)
         fun solveAtTheta (theta : real, betaStart : RealVector.vector) =
           let
             val nu = 1.0 / Real.max (1.0e~6, theta)
             val zArr = RealArray.array (nClusters, 1.0)
-            val hClArr = RealArray.array (nClusters, 0.0)
             val logZArr = RealArray.array (nClusters, 0.0)
             val innerMax = Int.min (60, maxIter)
 
             fun emStep (emIt, betaCur) =
               let
+                val logZCur = RealArray.vector logZArr
                 val offWithFrailty = T.fromRealVector ([n], RealVector.tabulate (n, fn i =>
-                  RealVector.sub (offVec, i) + RealArray.sub (logZArr, Vector.sub (clIdx, i))))
+                  RealVector.sub (offVec, i) + RealVector.sub (logZCur, Vector.sub (clIdx, i))))
                 val cox = fitCoxPh {
                   time = time, event = event, x = x, startTime = startTime, strata = strata,
                   offset = SOME offWithFrailty, weights = NONE, cluster = NONE, robust = false,
@@ -5265,85 +5779,27 @@ struct
                   alpha = alpha, maxIter = innerMax, tol = 1.0e~8
                 }
                 val betaNew = #beta cox
-                (* Compute Breslow cumulative hazard H_i for each observation *)
-                val lp = #lp cox
-                val expVec = RealVector.tabulate (n, fn i => Math.exp (RealVector.sub (lp, i) - RealArray.sub (logZArr, Vector.sub (clIdx, i))))
-                val zExpVec = RealVector.tabulate (n, fn i => Math.exp (RealVector.sub (lp, i)))
-                fun zeroH c = if c >= nClusters then () else (RealArray.update (hClArr, c, 0.0); zeroH (c + 1))
-                val () = zeroH 0
-                val llEvH = ref 0.0
-                val _ =
-                  let
-                    fun procS s =
-                      let
-                        val ord = Vector.sub (strataSorted, s)
-                        val ns = Vector.length ord
-                        val evs = Vector.sub (strataEventGroups, s)
-                        val ne = Vector.length evs
-                        val cumH = RealArray.array (ne, 0.0)
-                        fun evLoop gIdx =
-                          if gIdx >= ne then ()
-                          else
-                            let
-                              val {t = tCur, stopStartPos, deaths} = Vector.sub (evs, gIdx)
-                              val mJ = Vector.length deaths
-                              fun sumS0 (q, acc) =
-                                if q >= ns then acc
-                                else
-                                  let val idx = Vector.sub (ord, q)
-                                      val ok = case startVecOpt of NONE => true | SOME sv => RealVector.sub (sv, idx) < tCur
-                                  in sumS0 (q + 1, if ok then acc + RealVector.sub (zExpVec, idx) else acc) end
-                              val s0 = sumS0 (stopStartPos, 0.0)
-                              val dh = if s0 > 0.0 then Real.fromInt mJ / s0 else 0.0
-                              val () = RealArray.update (cumH, gIdx, dh)
-                              val () =
-                                let
-                                  fun accD u =
-                                    if u >= mJ then ()
-                                    else
-                                      let val idx = Vector.sub (deaths, u)
-                                      in
-                                        llEvH := !llEvH + Math.ln (Real.max (1.0e~300, dh)) + (RealVector.sub (lp, idx) - RealArray.sub (logZArr, Vector.sub (clIdx, idx)));
-                                        accD (u + 1)
-                                      end
-                                in
-                                  accD 0
-                                end
-                            in
-                              evLoop (gIdx + 1)
-                            end
-                        val () = evLoop 0
-                        fun subLoop pos =
-                          if pos >= ns then ()
-                          else
-                            let
-                              val idx = Vector.sub (ord, pos)
-                              val tStop = RealVector.sub (tv, idx)
-                              val tStart = case startVecOpt of NONE => Real.negInf | SOME sv => RealVector.sub (sv, idx)
-                              fun sumH (gIdx, acc) =
-                                if gIdx >= ne then acc
-                                else
-                                  let val tj = #t (Vector.sub (evs, gIdx))
-                                  in
-                                    if tj <= tStart then sumH (gIdx + 1, acc)
-                                    else if tj > tStop then acc
-                                    else sumH (gIdx + 1, acc + RealArray.sub (cumH, gIdx))
-                                  end
-                              val hi = RealVector.sub (expVec, idx) * sumH (0, 0.0)
-                              val c = Vector.sub (clIdx, idx)
-                            in
-                              RealArray.update (hClArr, c, RealArray.sub (hClArr, c) + hi);
-                              subLoop (pos + 1)
-                            end
-                      in
-                        subLoop 0
-                      end
-                    fun l s = if s >= strCount then () else (procS s; l (s + 1))
-                  in
-                    l 0
-                  end
+                val (llEvH, hClVec) = computeBreslowClusterHaz (#lp cox, logZCur)
 
-                (* Update posterior frailty means z_c = (nu + D_c) / (nu + H_c) and check convergence *)
+                (* Update posterior frailty means z_c = (nu + D_c) / (nu + H_c), re-centered to exact
+                   MLE invariant mean(z) = 1.0 to eliminate slow scale-drift along (z, H_0) *)
+                val zRawArr = RealArray.array (nClusters, 1.0)
+                val zMean =
+                  let
+                    fun compRaw (c, sumZ) =
+                      if c >= nClusters then sumZ / Real.fromInt nClusters
+                      else
+                        let
+                          val dc = Real.fromInt (Array.sub (clEvents, c))
+                          val hc = RealVector.sub (hClVec, c)
+                          val zRaw = (nu + dc) / (nu + hc)
+                        in
+                          RealArray.update (zRawArr, c, zRaw);
+                          compRaw (c + 1, sumZ + zRaw)
+                        end
+                  in
+                    Real.max (1.0e~300, compRaw (0, 0.0))
+                  end
                 val maxZDiff = ref 0.0
                 val () =
                   let
@@ -5351,9 +5807,7 @@ struct
                       if c >= nClusters then ()
                       else
                         let
-                          val dc = Real.fromInt (Array.sub (clEvents, c))
-                          val hc = RealArray.sub (hClArr, c)
-                          val zNew = (nu + dc) / (nu + hc)
+                          val zNew = RealArray.sub (zRawArr, c) / zMean
                           val diff = Real.abs (zNew - RealArray.sub (zArr, c))
                         in
                           if diff > !maxZDiff then maxZDiff := diff else ();
@@ -5367,29 +5821,13 @@ struct
                 val bDiff =
                   let fun d (j, m) = if j >= p then m else d (j + 1, Real.max (m, Real.abs (RealVector.sub (betaNew, j) - RealVector.sub (betaCur, j))))
                   in d (0, 0.0) end
+                val emLimit = Int.max (40, Int.min (120, maxIter))
               in
-                if (!maxZDiff <= 1.0e~7 andalso bDiff <= 1.0e~7) orelse emIt >= 40 then
+                if (!maxZDiff <= 1.0e~7 andalso bDiff <= 1.0e~7) orelse emIt >= emLimit then
                   let
-                    (* Integrated marginal log-likelihood *)
-                    val margPenalty =
-                      let
-                        val c0 = nu * Math.ln nu - Special.lgamma nu
-                        fun sumC (c, acc) =
-                          if c >= nClusters then acc
-                          else
-                            let
-                              val dc = Real.fromInt (Array.sub (clEvents, c))
-                              val hc = RealArray.sub (hClArr, c)
-                              val term = c0 + Special.lgamma (nu + dc) - (nu + dc) * Math.ln (nu + hc)
-                            in
-                              sumC (c + 1, acc + term)
-                            end
-                      in
-                        sumC (0, 0.0)
-                      end
-                    val margLl = !llEvH + margPenalty
+                    val margLl = llEvH + margPenaltyFn (nu, hClVec)
                   in
-                    (margLl, cox, RealArray.vector zArr, RealArray.vector logZArr, RealArray.vector hClArr, emIt)
+                    (margLl, cox, RealArray.vector zArr, RealArray.vector logZArr, hClVec, emIt)
                   end
                 else
                   emStep (emIt + 1, betaNew)
@@ -5435,28 +5873,35 @@ struct
         val bestLogTheta = golden (0, lo0, hi0, x1_0, x2_0, f1_0, f2_0)
         val bestTheta = Math.exp bestLogTheta
         val (margLlBest, coxBest, zHat, logZHat, hClHat, emIters) = solveAtTheta (bestTheta, betaInit)
-        (* Check boundary theta -> 0 (standard Cox PH) *)
-        val (margLlZero, coxZero, zZero, logZZero, hClZero, _) = solveAtTheta (1.0e~6, betaInit)
+        (* Exact boundary limit theta -> 0 (standard Cox PH) *)
+        val zeroLogZ = RealVector.tabulate (nClusters, fn _ => 0.0)
+        val (llEvH0, hClZero) = computeBreslowClusterHaz (#lp noFrailtyFit, zeroLogZ)
+        val margLlZero =
+          let
+            fun sumH (c, acc) = if c >= nClusters then acc else sumH (c + 1, acc + RealVector.sub (hClZero, c))
+          in
+            llEvH0 - sumH (0, 0.0)
+          end
         val (thetaHat, margLlHat, coxHat, zFinal, logZFinal, hClFinal) =
           if margLlZero >= margLlBest then
-            (0.0, margLlZero, noFrailtyFit, RealVector.tabulate (nClusters, fn _ => 1.0), RealVector.tabulate (nClusters, fn _ => 0.0), hClZero)
+            (0.0, margLlZero, noFrailtyFit, RealVector.tabulate (nClusters, fn _ => 1.0), zeroLogZ, hClZero)
           else
             (bestTheta, margLlBest, coxBest, zHat, logZHat, hClHat)
 
-        (* Frailty SE via curvature of marginal profile wrt theta *)
+        (* Frailty SE via symmetric central difference of marginal profile wrt theta *)
         val thetaSe =
           if thetaHat <= 1.0e~5 then 0.0
           else
             let
-              val ht = Real.max (1.0e~4, 0.02 * thetaHat)
+              val ht = Real.min (Real.max (1.0e~4, 0.02 * thetaHat), 0.5 * thetaHat)
               val fp = #1 (solveAtTheta (thetaHat + ht, #beta coxHat))
-              val fm = #1 (solveAtTheta (Real.max (1.0e~5, thetaHat - ht), #beta coxHat))
+              val fm = #1 (solveAtTheta (thetaHat - ht, #beta coxHat))
               val curv = ~((fp - 2.0 * margLlHat + fm) / (ht * ht))
             in
               if curv > 1.0e~12 then Math.sqrt (1.0 / curv) else 0.0
             end
 
-        (* Effective degrees of freedom and Schur-complement covariance *)
+        (* Effective degrees of freedom and exact Cox PPL Schur-complement covariance *)
         val nuHat = if thetaHat > 1.0e~6 then 1.0 / thetaHat else 1.0e6
         val dfFrailty =
           if thetaHat <= 1.0e~6 then 0.0
@@ -5472,68 +5917,218 @@ struct
             end
         val dfEff = Real.fromInt (#rank coxHat) + dfFrailty
 
-        (* Approximate frailty-adjusted covariance via Schur complement:
-           cov_beta = (I_bb - I_bg I_gg^{-1} I_gb)^{-1} using score residual sums per cluster *)
+        (* Exact Cox PPL Schur-complement covariance:
+           cov_beta = (I_bb - I_bg (I_gg + diag(nu * z_c))^{-1} I_gb)^{-1}
+           matching R survival::coxph(... + frailty(cluster, distribution="gamma", sparse=FALSE)). *)
         val covHat =
           if thetaHat <= 1.0e~6 then #modelCov coxHat
           else
             let
-              val sc = #scoreRes coxHat
-              val ibbInv = #modelCov coxHat
-              val (_, ibbFlat, _, _) = solveSymPsdSystem (p, ibbInv, RealVector.tabulate (p, fn _ => 0.0))
+              val lpHat = #lp coxHat
+              val ibbArr = RealArray.array (p * p, 0.0)
               val ibgArr = RealArray.array (p * nClusters, 0.0)
-              val _ =
+              val iggArr = RealArray.array (nClusters * nClusters, 0.0)
+              val useBreslow = (tieMethod = TieBreslow)
+              fun procS s =
                 let
-                  fun acc i =
-                    if i >= n then ()
+                  val ord = Vector.sub (strataSorted, s)
+                  val ns = Vector.length ord
+                  val evs = Vector.sub (strataEventGroups, s)
+                  val ne = Vector.length evs
+                  fun loopEv gIdx =
+                    if gIdx >= ne then ()
                     else
                       let
-                        val c = Vector.sub (clIdx, i)
-                        val xOff = i * p
-                        fun u a =
-                          if a >= p then ()
+                        val {t = tCur, stopStartPos, deaths} = Vector.sub (evs, gIdx)
+                        val mJ = Vector.length deaths
+                        fun findMax (q, hasAny, curMax) =
+                          if q >= ns then (hasAny, curMax)
                           else
-                            (RealArray.update (ibgArr, a * nClusters + c,
-                               RealArray.sub (ibgArr, a * nClusters + c) + RealVector.sub (sc, xOff + a));
-                             u (a + 1))
+                            let
+                              val idx = Vector.sub (ord, q)
+                              val ok = case startVecOpt of NONE => true | SOME sv => RealVector.sub (sv, idx) < tCur
+                            in
+                              if ok then
+                                let val e = RealVector.sub (lpHat, idx)
+                                in findMax (q + 1, true, if hasAny then Real.max (curMax, e) else e) end
+                              else findMax (q + 1, hasAny, curMax)
+                            end
+                        val (hasRisk, maxEta) = findMax (stopStartPos, false, 0.0)
                       in
-                        u 0; acc (i + 1)
-                      end
-                in
-                  acc 0
-                end
-              val corrArr = RealArray.array (p * p, 0.0)
-              val _ =
-                let
-                  fun u1 a =
-                    if a >= p then ()
-                    else
-                      let
-                        fun u2 b =
-                        if b >= p then ()
-                        else
+                        if hasRisk then
                           let
-                            fun sumC (c, acc) =
-                              if c >= nClusters then acc
+                            val survS0 = ref 0.0
+                            val dS0 = ref 0.0
+                            val survX1 = RealArray.array (p, 0.0)
+                            val dX1 = RealArray.array (p, 0.0)
+                            val survX2 = RealArray.array (p * p, 0.0)
+                            val dX2 = RealArray.array (p * p, 0.0)
+                            val survG1 = RealArray.array (nClusters, 0.0)
+                            val dG1 = RealArray.array (nClusters, 0.0)
+                            val survXG = RealArray.array (p * nClusters, 0.0)
+                            val dXG = RealArray.array (p * nClusters, 0.0)
+                            fun accSub q =
+                              if q >= ns then ()
                               else
                                 let
-                                  val igg = nuHat + Real.fromInt (Array.sub (clEvents, c))
-                                  val va = RealArray.sub (ibgArr, a * nClusters + c)
-                                  val vb = RealArray.sub (ibgArr, b * nClusters + c)
+                                  val idx = Vector.sub (ord, q)
+                                  val ok = case startVecOpt of NONE => true | SOME sv => RealVector.sub (sv, idx) < tCur
                                 in
-                                  sumC (c + 1, acc + (va * vb) / igg)
+                                  if ok then
+                                    let
+                                      val r = Math.exp (RealVector.sub (lpHat, idx) - maxEta)
+                                      val isDead = Real.== (RealVector.sub (tv, idx), tCur) andalso Vector.sub (ev, idx) = 1
+                                      val c = Vector.sub (clIdx, idx)
+                                      val xOff = idx * p
+                                      val (s0Ref, x1A, x2A, g1A, xgA) =
+                                        if isDead then (dS0, dX1, dX2, dG1, dXG)
+                                        else (survS0, survX1, survX2, survG1, survXG)
+                                      val () = s0Ref := !s0Ref + r
+                                      val () = RealArray.update (g1A, c, RealArray.sub (g1A, c) + r)
+                                      fun uA a =
+                                        if a >= p then ()
+                                        else
+                                          let
+                                            val rxa = r * RealVector.sub (xv, xOff + a)
+                                            val () = RealArray.update (x1A, a, RealArray.sub (x1A, a) + rxa)
+                                            val () = RealArray.update (xgA, a * nClusters + c,
+                                              RealArray.sub (xgA, a * nClusters + c) + rxa)
+                                            fun uB b =
+                                              if b >= p then ()
+                                              else
+                                                (RealArray.update (x2A, a * p + b,
+                                                   RealArray.sub (x2A, a * p + b) + rxa * RealVector.sub (xv, xOff + b));
+                                                 uB (b + 1))
+                                          in
+                                            uB 0; uA (a + 1)
+                                          end
+                                    in
+                                      uA 0
+                                    end
+                                  else ();
+                                  accSub (q + 1)
                                 end
+                            val () = accSub stopStartPos
+                            val survS0v = !survS0
+                            val dS0v = !dS0
+                            fun addStep (oneMinusC : real, wMult : real) =
+                              let
+                                val a0 = survS0v + oneMinusC * dS0v
+                              in
+                                if a0 > 0.0 then
+                                  let
+                                    val xBar = RealVector.tabulate (p, fn a =>
+                                      (RealArray.sub (survX1, a) + oneMinusC * RealArray.sub (dX1, a)) / a0)
+                                    val gBar = RealVector.tabulate (nClusters, fn c =>
+                                      (RealArray.sub (survG1, c) + oneMinusC * RealArray.sub (dG1, c)) / a0)
+                                    fun uA a =
+                                      if a >= p then ()
+                                      else
+                                        let
+                                          val xba = RealVector.sub (xBar, a)
+                                          fun uB b =
+                                            if b >= p then ()
+                                            else
+                                              let
+                                                val dst = a * p + b
+                                                val c2 = (RealArray.sub (survX2, dst) + oneMinusC * RealArray.sub (dX2, dst)) / a0
+                                              in
+                                                RealArray.update (ibbArr, dst,
+                                                  RealArray.sub (ibbArr, dst) + wMult * (c2 - xba * RealVector.sub (xBar, b)));
+                                                uB (b + 1)
+                                              end
+                                          fun uC c =
+                                            if c >= nClusters then ()
+                                            else
+                                              let
+                                                val dst = a * nClusters + c
+                                                val cxg = (RealArray.sub (survXG, dst) + oneMinusC * RealArray.sub (dXG, dst)) / a0
+                                              in
+                                                RealArray.update (ibgArr, dst,
+                                                  RealArray.sub (ibgArr, dst) + wMult * (cxg - xba * RealVector.sub (gBar, c)));
+                                                uC (c + 1)
+                                              end
+                                        in
+                                          uB 0; uC 0; uA (a + 1)
+                                        end
+                                    fun uG1 c =
+                                      if c >= nClusters then ()
+                                      else
+                                        let
+                                          val gc = RealVector.sub (gBar, c)
+                                          fun uG2 d =
+                                            if d >= nClusters then ()
+                                            else
+                                              let
+                                                val dst = c * nClusters + d
+                                                val v = (if c = d then gc else 0.0) - gc * RealVector.sub (gBar, d)
+                                              in
+                                                RealArray.update (iggArr, dst, RealArray.sub (iggArr, dst) + wMult * v);
+                                                uG2 (d + 1)
+                                              end
+                                        in
+                                          uG2 0; uG1 (c + 1)
+                                        end
+                                  in
+                                    uA 0; uG1 0
+                                  end
+                                else ()
+                              end
                           in
-                            RealArray.update (corrArr, a * p + b, RealVector.sub (ibbFlat, a * p + b) - sumC (0, 0.0));
-                            u2 (b + 1)
+                            if useBreslow then addStep (1.0, Real.fromInt mJ)
+                            else
+                              let
+                                fun ef ell =
+                                  if ell >= mJ then ()
+                                  else (addStep (Real.fromInt (mJ - ell) / Real.fromInt mJ, 1.0); ef (ell + 1))
+                              in
+                                ef 0
+                              end
                           end
-                      in
-                        u2 0; u1 (a + 1)
+                        else ();
+                        loopEv (gIdx + 1)
                       end
                 in
-                  u1 0
+                  loopEv 0
                 end
-              val (_, covSchur, _, _) = solveSymPsdSystem (p, RealArray.vector corrArr, RealVector.tabulate (p, fn _ => 0.0))
+              val _ =
+                let fun l s = if s >= strCount then () else (procS s; l (s + 1))
+                in l 0 end
+              val _ =
+                let
+                  fun addPen c =
+                    if c >= nClusters then ()
+                    else
+                      let
+                        val dst = c * nClusters + c
+                        val pen = nuHat * RealVector.sub (zFinal, c)
+                      in
+                        RealArray.update (iggArr, dst, RealArray.sub (iggArr, dst) + pen);
+                        addPen (c + 1)
+                      end
+                in
+                  addPen 0
+                end
+              val hggMat = T.fromRealVector ([nClusters, nClusters], RealArray.vector iggArr)
+              val ibgVec = RealArray.vector ibgArr
+              val ibgMat = T.fromRealVector ([p, nClusters], ibgVec)
+              val igbMat = T.transpose2d ibgMat
+              val xMat =
+                (let val chol = L.cholesky {uplo = L.Lower} hggMat
+                 in L.choleskySolve {uplo = L.Lower} (chol, igbMat) end)
+                handle _ => #solution (L.lstsq {rcond = NONE} (hggMat, igbMat))
+              val corrMat = Blas.matmul (ibgMat, xMat)
+              val corrVec = T.toRealVector corrMat
+              val schurSym = RealVector.tabulate (p * p, fn idx =>
+                let
+                  val a = idx div p
+                  val b = idx mod p
+                  val sAB = RealArray.sub (ibbArr, a * p + b) - RealVector.sub (corrVec, a * p + b)
+                  val sBA = RealArray.sub (ibbArr, b * p + a) - RealVector.sub (corrVec, b * p + a)
+                in
+                  0.5 * (sAB + sBA)
+                end)
+              val (_, covSchur, _, _) = solveSymPsdSystem (p, schurSym, RealVector.tabulate (p, fn _ => 0.0))
             in
               covSchur
             end

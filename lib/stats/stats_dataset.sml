@@ -65,6 +65,39 @@ struct
       StatsError.fail (StatsError.InvalidConfig, name ^ " must be finite and >= 0")
     else ()
 
+  fun checkMatrixBytes (name : string, rows : int, cols : int) : unit =
+    let
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt rows, IntInf.fromInt cols), IntInf.fromInt 8)
+    in
+      if bytes > #maxBytes lim then
+        StatsError.fail (StatsError.LimitExceeded, name ^ " matrix allocation exceeds maxBytes")
+      else ()
+    end
+
+  fun checkArStationary (ar : real vector) : unit =
+    let
+      val p = Vector.length ar
+      fun step (m : int, coeffs : real vector) : unit =
+        if m <= 0 then ()
+        else
+          let
+            val k = Vector.sub (coeffs, m - 1)
+          in
+            if not (Real.isFinite k) orelse Real.abs k >= 1.0 - 1.0e~12 then
+              StatsError.fail (StatsError.NonStationary, "makeArimaSeries: AR polynomial is not stationary")
+            else
+              let
+                val denom = 1.0 - k * k
+                val next = Vector.tabulate (m - 1, fn j =>
+                  (Vector.sub (coeffs, j) + k * Vector.sub (coeffs, m - 2 - j)) / denom)
+              in
+                step (m - 1, next)
+              end
+          end
+    in
+      step (p, ar)
+    end
+
   fun drawStdNormal (g : Random.gen) : real * Random.gen =
     Dist.sample (Dist.Normal {mu = 0.0, sigma = 1.0}) g
 
@@ -826,6 +859,7 @@ struct
     let
       val () = checkPosInt ("nSamples", nSamples, #maxSamples lim)
       val () = checkPosInt ("nFeatures", nFeatures, #maxFeatures lim)
+      val () = checkMatrixBytes ("makeLinearInference", nSamples, nFeatures)
       val () = checkNonNegReal ("noiseStd", noiseStd)
       val () = checkFiniteReal ("colinear", colinear)
       val () =
@@ -879,6 +913,7 @@ struct
     let
       val () = checkPosInt ("nSamples", nSamples, #maxSamples lim)
       val () = checkPosInt ("nFeatures", nFeatures, #maxFeatures lim)
+      val () = checkMatrixBytes ("makeGlmData", nSamples, nFeatures)
       val famLower = String.map Char.toLower family
       val () =
         case famLower of
@@ -982,6 +1017,7 @@ struct
           StatsError.fail (StatsError.LimitExceeded, "nGroups * nPerGroup exceeds maxSamples")
         else ()
       val nObs = IntInf.toInt nTotal
+      val () = checkMatrixBytes ("makeMixedData", nObs, nFeatures)
       val () = checkNonNegReal ("tau0", tau0)
       val () = checkNonNegReal ("tau1", tau1)
       val () = checkPosReal ("sigma", sigma)
@@ -1054,6 +1090,7 @@ struct
     let
       val () = checkPosInt ("nSamples", nSamples, #maxSamples lim)
       val () = checkPosInt ("nFeatures", nFeatures, #maxFeatures lim)
+      val () = checkMatrixBytes ("makeSurvivalData", nSamples, nFeatures)
       val () = checkFiniteReal ("censorRate", censorRate)
       val () =
         if censorRate < 0.0 orelse censorRate >= 1.0 then
@@ -1148,6 +1185,9 @@ struct
       val () = checkFiniteReal ("mean", mean)
       val () = checkFiniteRealVec ("ar", ar)
       val () = checkFiniteRealVec ("ma", ma)
+      val () = checkArStationary ar
+      val arSum = Vector.foldl (op +) 0.0 ar
+      val intercept = mean * (1.0 - arSum)
       val burn = 100
       val total = n + burn
       val epsArr = RealArray.array (total, 0.0)
@@ -1169,7 +1209,7 @@ struct
             fun sumMa (j, acc) =
               if j >= q orelse t - j - 1 < 0 then acc
               else sumMa (j + 1, acc + Vector.sub (ma, j) * RealArray.sub (epsArr, t - j - 1))
-            val wt = mean + sumAr (0, 0.0) + RealArray.sub (epsArr, t) + sumMa (0, 0.0)
+            val wt = intercept + sumAr (0, 0.0) + RealArray.sub (epsArr, t) + sumMa (0, 0.0)
           in
             if not (Real.isFinite wt) then
               StatsError.fail (StatsError.NonStationary, "makeArimaSeries: AR process diverged (non-stationary)")
@@ -1187,7 +1227,14 @@ struct
             if i >= n then ()
             else
               let val s' = s + RealArray.sub (yArr, i)
-              in RealArray.update (yArr, i, s'); accLoop (i + 1, s') end
+              in
+                if not (Real.isFinite s') then
+                  StatsError.fail (StatsError.NonFiniteInput, "makeArimaSeries: integrated series overflowed")
+                else (
+                  RealArray.update (yArr, i, s');
+                  accLoop (i + 1, s')
+                )
+              end
         in
           accLoop (0, 0.0)
         end
@@ -1225,6 +1272,10 @@ struct
           StatsError.fail (StatsError.NonStationary, "makeGarchSeries requires sum(alpha) + sum(beta) < 1")
         else ()
       val uncondVar = omega / (1.0 - persist)
+      val () =
+        if not (Real.isFinite uncondVar) orelse uncondVar <= 0.0 then
+          StatsError.fail (StatsError.NonStationary, "makeGarchSeries: unconditional variance overflowed")
+        else ()
       val burn = 200
       val total = n + burn
       val epsArr = RealArray.array (total, 0.0)
@@ -1245,6 +1296,10 @@ struct
                 let val s2 = if t - j - 1 >= 0 then let val s = RealArray.sub (sigArr, t - j - 1) in s * s end else uncondVar
                 in sumBeta (j + 1, acc + Vector.sub (beta, j) * s2) end
             val h = omega + sumAlpha (0, 0.0) + sumBeta (0, 0.0)
+            val () =
+              if not (Real.isFinite h) orelse h <= 0.0 then
+                StatsError.fail (StatsError.NonStationary, "makeGarchSeries: conditional variance diverged")
+              else ()
             val s = Math.sqrt h
             val (z, g') = drawStdNormal g
           in
@@ -1265,6 +1320,8 @@ struct
       val () = checkPosInt ("n", n, #maxSamples lim)
       val () = checkPosInt ("nVars", nVars, #maxFeatures lim)
       val () = checkPosInt ("lags", lags, #maxOrder lim)
+      val () = checkMatrixBytes ("makeVarSeries.y", n + 50, nVars)
+      val () = checkMatrixBytes ("makeVarSeries.coefs", nVars, nVars)
       val g0 = Random.fromSeed seed
       (* Build stable VAR(p) matrices A_1, ..., A_p with ||A_l||_inf <= 0.65 / lags *)
       fun buildCoefs (l, curG, acc) =

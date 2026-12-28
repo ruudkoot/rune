@@ -683,6 +683,141 @@ struct
         })
     end
 
+  fun testAuditRegressions () =
+    let
+      val x = Tensor.fromList TensorDtype.f64 ([8, 2], List.tabulate (16, Real.fromInt))
+      val yCls = Tensor.fromList TensorDtype.i64 ([8], List.map Int64.fromInt [0, 1, 0, 1, 0, 1, 0, 1])
+      val yReg = Tensor.fromList TensorDtype.f64 ([8], List.tabulate (8, Real.fromInt))
+      val cv = MlSelect.kFold {nSamples = 8, nSplits = 2, shuffle = false, seed = 0w1}
+      val nan = 0.0 / 0.0
+
+      (* 1. Misbehaving predictProba returning wrong row count must raise ShapeMismatch, not Subscript *)
+      val badProbaClf : MlPipe.classifier_spec = {
+        name = "BadProba",
+        fit = fn (_, _, _) => {
+          name = "BadProba",
+          classes = Tensor.fromList TensorDtype.i64 ([2], [Int64.fromInt 0, Int64.fromInt 1]),
+          predict = fn xIn => Tensor.zeros TensorDtype.i64 [Tensor.dim (xIn, 0)],
+          predictProba = SOME (fn _ => Tensor.full TensorDtype.f64 ([1, 2], 0.5)),
+          decisionFunction = NONE
+        }
+      }
+
+      (* 2. NaN objective scores in GridSearch, Halving, and BayesSearch: no crash, finite beats NaN *)
+      val nanScorer : MlMetrics.reg_scorer = {
+        name = "nan_on_neg",
+        score = fn {yPred, ...} =>
+          let val v = Tensor.get (yPred, [0])
+          in if v < 0.0 then nan else ~(Real.abs (v - 0.5)) end
+      }
+      fun constReg (row : MlHpo.param_row) : MlPipe.regressor_spec =
+        let val v = getRealParam ("a", row)
+        in
+          {
+            name = "ConstReg",
+            fit = fn (_, _, _) => {
+              name = "ConstReg",
+              predict = fn xIn => Tensor.full TensorDtype.f64 ([Tensor.dim (xIn, 0)], v)
+            }
+          }
+        end
+
+      val gsNan = MlHpo.gridSearchReg {
+        buildEstimator = constReg,
+        paramGrid = [("a", [MlHpo.ParamReal ~1.0, MlHpo.ParamReal 0.5, MlHpo.ParamReal ~2.0, MlHpo.ParamReal 0.1])],
+        x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer
+      }
+      val hgsNan = MlHpo.halvingGridSearchReg {
+        buildEstimator = constReg,
+        paramGrid = [("a", [MlHpo.ParamReal ~1.0, MlHpo.ParamReal 0.5, MlHpo.ParamReal ~2.0, MlHpo.ParamReal 0.1])],
+        x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer,
+        factor = 2.0, minResources = SOME 4, seed = 0w5
+      }
+      val boNan = MlHpo.bayesSearchReg {
+        buildEstimator = constReg,
+        paramDists = [("a", MlHpo.Uniform (~1.0, 1.0))],
+        nIter = 8, nInitialPoints = 4, acq = MlHpo.AcqEi,
+        x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer, seed = 0w7
+      }
+      val boCatOnly = MlHpo.bayesSearchReg {
+        buildEstimator = constReg,
+        paramDists = [("a", MlHpo.Choice [MlHpo.ParamReal 0.0, MlHpo.ParamReal 0.5, MlHpo.ParamReal 1.0])],
+        nIter = 5, nInitialPoints = 2, acq = MlHpo.AcqUcb 1.96,
+        x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer, seed = 0w11
+      }
+
+      (* 3. Halving with factor = 1.0 + 1e-15 terminates (no infinite loop) and huge factor doesn't overflow *)
+      val hgsEps = MlHpo.halvingGridSearchReg {
+        buildEstimator = constReg,
+        paramGrid = [("a", [MlHpo.ParamReal 0.2, MlHpo.ParamReal 0.5])],
+        x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer,
+        factor = 1.0 + 1.0e~15, minResources = SOME 4, seed = 0w3
+      }
+      val hgsHugeF = MlHpo.halvingGridSearchReg {
+        buildEstimator = constReg,
+        paramGrid = [("a", [MlHpo.ParamReal 0.2, MlHpo.ParamReal 0.5, MlHpo.ParamReal 0.8])],
+        x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer,
+        factor = 1.0e100, minResources = SOME 4, seed = 0w3
+      }
+
+      (* 4. Extreme Uniform (~1e308, 1e308) stays finite *)
+      val rsHugeU = MlHpo.randomSearchReg {
+        buildEstimator = fn row =>
+          let val v = getRealParam ("a", row)
+          in
+            {
+              name = "FiniteCheck",
+              fit = fn (_, _, _) => {
+                name = "FiniteCheck",
+                predict = fn xIn =>
+                  Tensor.full TensorDtype.f64 ([Tensor.dim (xIn, 0)], if Real.isFinite v then 0.5 else ~1.0)
+              }
+            }
+          end,
+        paramDists = [("a", MlHpo.Uniform (~1.0e308, 1.0e308))],
+        nIter = 4, x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer, seed = 0w9
+      }
+
+      (* 5. Combinatorial grid bomb & out-of-bounds CV in halving *)
+      val vals1000 = List.tabulate (1000, MlHpo.ParamInt)
+      val badCv = Vector.fromList [{
+        train = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 1, 2, 99]),
+        test = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [4, 5, 6, 7])
+      }]
+    in
+      Expect.raises ("crossValPredictProba rejects wrong predictProba row count with ShapeMismatch",
+        isMlErr MlError.ShapeMismatch,
+        fn () => MlSelect.crossValPredictProba {
+          estimator = badProbaClf, x = x, y = yCls, sampleWeight = NONE, cv = cv
+        });
+      check ("NaN objective scores never crash HPO and finite scores strictly win",
+        approx (1.0e~12, #bestScore gsNan, 0.0)
+        andalso approx (1.0e~12, getRealParam ("a", #bestParams gsNan), 0.5)
+        andalso approx (1.0e~12, #bestScore hgsNan, 0.0)
+        andalso Real.isFinite (#bestScore boNan) andalso #bestScore boNan > ~0.5
+        andalso approx (1.0e~12, #bestScore boCatOnly, 0.0));
+      check ("Halving with factor = 1+1e-15 and factor = 1e100 terminates cleanly",
+        approx (1.0e~12, #bestScore hgsEps, 0.0)
+        andalso approx (1.0e~12, #bestScore hgsHugeF, 0.0));
+      check ("Uniform (~1e308, 1e308) stays finite without overflow",
+        approx (1.0e~12, #bestScore rsHugeU, 0.0));
+      Expect.raises ("Combinatorial Cartesian grid bomb fails immediately with LimitExceeded",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlHpo.gridSearchReg {
+          buildEstimator = constReg,
+          paramGrid = [("a", vals1000), ("b", vals1000), ("c", [MlHpo.ParamInt 0, MlHpo.ParamInt 1])],
+          x = x, y = yReg, sampleWeight = NONE, cv = cv, scorer = nanScorer
+        });
+      Expect.raises ("halvingGridSearchClass rejects out-of-bounds CV fold index with InvalidInput",
+        isMlErr MlError.InvalidInput,
+        fn () => MlHpo.halvingGridSearchClass {
+          buildEstimator = fn _ => MlLinear.asGaussianNb {varSmoothing = 1.0e~9},
+          paramGrid = [("a", [MlHpo.ParamInt 0, MlHpo.ParamInt 1])],
+          x = x, y = yCls, sampleWeight = NONE, cv = badCv,
+          scorer = MlMetrics.accuracyScorer, factor = 2.0, minResources = SOME 4, seed = 0w1
+        })
+    end
+
   val tests =
     Test.describe "ml/select_hpo"
       [Test.it "all-twelve-splitters" testAllTwelveSplitters,
@@ -691,7 +826,8 @@ struct
        Test.it "grid-and-random-search" testGridAndRandomSearch,
        Test.it "successive-halving" testSuccessiveHalving,
        Test.it "bayes-search-gp-surrogate" testBayesSearchGpSurrogate,
-       Test.it "validation-errors" testValidationErrors]
+       Test.it "validation-errors" testValidationErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlSelectHpoTestsMain =

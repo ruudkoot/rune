@@ -228,6 +228,9 @@ struct
       val () =
         if k > #maxClasses MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "label count exceeds maxClasses")
+        else if IntInf.> (IntInf.* (IntInf.* (IntInf.fromInt k, IntInf.fromInt k), IntInf.fromInt 8),
+                          #maxBytes MlError.defaultLimits) then
+          MlError.fail (MlError.LimitExceeded, "confusionMatrix size exceeds maxBytes")
         else
           ()
       val findLbl =
@@ -340,7 +343,8 @@ struct
           MlError.fail (MlError.InvalidLabel,
             "AvgBinary requires at most 2 classes, got " ^ Int.toString k)
         else if k = 1 then
-          perClass 0
+          if Vector.sub (classes, 0) = Int64.fromInt 0 then 0.0
+          else perClass 0
         else
           let
             val posIdx =
@@ -924,11 +928,18 @@ struct
                         "label " ^ Int.toString c ^ " out of [0, " ^ Int.toString nc ^ ")")
                     else ()
                   val base = i * nc
+                  fun sumRaw (j, s) =
+                    if j >= nc then s
+                    else sumRaw (j + 1, s + Real.max (0.0, RealVector.sub (pv, base + j)))
+                  val rawSum = sumRaw (0, 0.0)
+                  fun normEntry j =
+                    let val v = Real.max (0.0, RealVector.sub (pv, base + j))
+                    in if rawSum > 0.0 then v / rawSum else v end
                   fun sumClip (j, s) =
                     if j >= nc then s
-                    else sumClip (j + 1, s + clipP (RealVector.sub (pv, base + j)))
+                    else sumClip (j + 1, s + clipP (normEntry j))
                   val rowSum = sumClip (0, 0.0)
-                  val p = clipP (RealVector.sub (pv, base + c)) / rowSum
+                  val p = clipP (normEntry c) / rowSum
                 in
                   lp (i + 1, acc + Math.ln p)
                 end
@@ -972,42 +983,43 @@ struct
       lp (0, 0.0)
     end
 
+  fun labelMarginals (yTrue : Tensor.i64, yPred : Tensor.i64) =
+    let
+      val (n, yt, yp) = checkPairI64 (yTrue, yPred)
+      val combined = Vector.tabulate (2 * n, fn i =>
+        if i < n then Vector.sub (yt, i) else Vector.sub (yp, i - n))
+      val classes = VectorSort.sortUnique Int64.compare combined
+      val k = Vector.length classes
+      val () =
+        if k > #maxClasses MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "label count exceeds maxClasses")
+        else ()
+      val zero = IntInf.fromInt 0
+      val one = IntInf.fromInt 1
+      val tSum = Array.array (k, zero)
+      val pSum = Array.array (k, zero)
+      val cDiag = ref zero
+      fun lp i =
+        if i >= n then ()
+        else
+          let
+            val r = valOf (bsearchI64 (classes, Vector.sub (yt, i)))
+            val c = valOf (bsearchI64 (classes, Vector.sub (yp, i)))
+          in
+            Array.update (tSum, r, IntInf.+ (Array.sub (tSum, r), one));
+            Array.update (pSum, c, IntInf.+ (Array.sub (pSum, c), one));
+            if r = c then cDiag := IntInf.+ (!cDiag, one) else ();
+            lp (i + 1)
+          end
+      val () = lp 0
+    in
+      {k = k, tSum = tSum, pSum = pSum, cDiag = !cDiag, sTot = IntInf.fromInt n}
+    end
+
   fun matthewsCorrcoef {yTrue, yPred} : real =
     let
-      val {matrix, ...} = confusionMatrix {yTrue = yTrue, yPred = yPred, labels = NONE}
-      val k = Tensor.dim (matrix, 0)
-      val mv = Tensor.toVector matrix
-      val tSum = Array.array (k, 0.0)
-      val pSum = Array.array (k, 0.0)
-      val cDiag = ref 0.0
-      val sTot = ref 0.0
-      val () =
-        let
-          fun lpR i =
-            if i >= k then ()
-            else
-              let
-                fun lpC j =
-                  if j >= k then ()
-                  else
-                    let
-                      val v = Real.fromLargeInt (Int64.toLarge (Vector.sub (mv, i * k + j)))
-                    in
-                      Array.update (tSum, i, Array.sub (tSum, i) + v);
-                      Array.update (pSum, j, Array.sub (pSum, j) + v);
-                      sTot := !sTot + v;
-                      if i = j then cDiag := !cDiag + v else ();
-                      lpC (j + 1)
-                    end
-              in
-                lpC 0;
-                lpR (i + 1)
-              end
-        in
-          lpR 0
-        end
-      val s = !sTot
-      val c = !cDiag
+      val {k, tSum, pSum, cDiag = c, sTot = s} = labelMarginals (yTrue, yPred)
+      val zero = IntInf.fromInt 0
       fun sums (i, pt, pp, tt) =
         if i >= k then (pt, pp, tt)
         else
@@ -1015,67 +1027,48 @@ struct
             val pi = Array.sub (pSum, i)
             val ti = Array.sub (tSum, i)
           in
-            sums (i + 1, pt + pi * ti, pp + pi * pi, tt + ti * ti)
+            sums (i + 1,
+              IntInf.+ (pt, IntInf.* (pi, ti)),
+              IntInf.+ (pp, IntInf.* (pi, pi)),
+              IntInf.+ (tt, IntInf.* (ti, ti)))
           end
-      val (pt, pp, tt) = sums (0, 0.0, 0.0, 0.0)
-      val num = c * s - pt
-      val covYp = s * s - pp
-      val covYt = s * s - tt
-      val den = Math.sqrt (covYp * covYt)
+      val (pt, pp, tt) = sums (0, zero, zero, zero)
+      val num = IntInf.- (IntInf.* (c, s), pt)
+      val s2 = IntInf.* (s, s)
+      val covYp = IntInf.- (s2, pp)
+      val covYt = IntInf.- (s2, tt)
     in
-      if den <= 0.0 then 0.0 else num / den
+      if IntInf.<= (covYp, zero) orelse IntInf.<= (covYt, zero) then 0.0
+      else
+        let
+          val d1 = Math.sqrt (Real.fromLargeInt (IntInf.toLarge covYp))
+          val d2 = Math.sqrt (Real.fromLargeInt (IntInf.toLarge covYt))
+          val den = d1 * d2
+        in
+          if den <= 0.0 then 0.0
+          else Real.fromLargeInt (IntInf.toLarge num) / den
+        end
     end
 
   fun cohenKappa {yTrue, yPred} : real =
     let
-      val {matrix, ...} = confusionMatrix {yTrue = yTrue, yPred = yPred, labels = NONE}
-      val k = Tensor.dim (matrix, 0)
-      val mv = Tensor.toVector matrix
-      val tSum = Array.array (k, 0.0)
-      val pSum = Array.array (k, 0.0)
-      val cDiag = ref 0.0
-      val sTot = ref 0.0
-      val () =
-        let
-          fun lpR i =
-            if i >= k then ()
-            else
-              let
-                fun lpC j =
-                  if j >= k then ()
-                  else
-                    let
-                      val v = Real.fromLargeInt (Int64.toLarge (Vector.sub (mv, i * k + j)))
-                    in
-                      Array.update (tSum, i, Array.sub (tSum, i) + v);
-                      Array.update (pSum, j, Array.sub (pSum, j) + v);
-                      sTot := !sTot + v;
-                      if i = j then cDiag := !cDiag + v else ();
-                      lpC (j + 1)
-                    end
-              in
-                lpC 0;
-                lpR (i + 1)
-              end
-        in
-          lpR 0
-        end
-      val s = !sTot
+      val {k, tSum, pSum, cDiag, sTot = s} = labelMarginals (yTrue, yPred)
+      val zero = IntInf.fromInt 0
       val sumPt =
         let
           fun lp (i, acc) =
             if i >= k then acc
-            else lp (i + 1, acc + Array.sub (pSum, i) * Array.sub (tSum, i))
+            else lp (i + 1, IntInf.+ (acc, IntInf.* (Array.sub (pSum, i), Array.sub (tSum, i))))
         in
-          lp (0, 0.0)
+          lp (0, zero)
         end
-      val num = !cDiag * s - sumPt
-      val den = s * s - sumPt
+      val num = IntInf.- (IntInf.* (cDiag, s), sumPt)
+      val den = IntInf.- (IntInf.* (s, s), sumPt)
     in
-      if Real.abs den <= 0.0 then
-        if Real.== (!cDiag, s) then 1.0 else 0.0
+      if den = zero then
+        if cDiag = s then 1.0 else 0.0
       else
-        num / den
+        Real.fromLargeInt (IntInf.toLarge num) / Real.fromLargeInt (IntInf.toLarge den)
     end
 
   fun topKAccuracy {k, yTrue, yScore} : real =
@@ -1093,7 +1086,7 @@ struct
             val () =
               if m <> n then MlError.fail (MlError.ShapeMismatch, "length mismatch")
               else ()
-            val _ = binaryPosLabel yt
+            val (negLbl, posLbl) = binaryPosLabel yt
           in
             if k >= 2 then 1.0
             else
@@ -1112,7 +1105,7 @@ struct
                   if i >= n then Real.fromInt hits / Real.fromInt n
                   else
                     let
-                      val pred = if RealVector.sub (sv, i) > thresh then Int64.fromInt 1 else Int64.fromInt 0
+                      val pred = if RealVector.sub (sv, i) > thresh then posLbl else negLbl
                     in
                       lp (i + 1, hits + (if pred = Vector.sub (yt, i) then 1 else 0))
                     end
@@ -1183,7 +1176,38 @@ struct
       lp (0, 0.0, 0.0)
     end
 
-  fun rmse spec : real = Math.sqrt (mse spec)
+  fun rmse {yTrue, yPred, sampleWeight} : real =
+    let
+      val (n, yt, yp) = checkPairF64 (yTrue, yPred)
+      val wv = Tensor.toRealVector (MlMatrix.validateWeights (n, sampleWeight))
+      fun maxRes (i, mx) =
+        if i >= n then mx
+        else
+          let
+            val wi = RealVector.sub (wv, i)
+            val d = if wi > 0.0 then Real.abs (RealVector.sub (yt, i) - RealVector.sub (yp, i)) else 0.0
+          in
+            maxRes (i + 1, Real.max (mx, d))
+          end
+      val mx = maxRes (0, 0.0)
+    in
+      if mx <= 0.0 then 0.0
+      else if not (Real.isFinite mx) then Math.sqrt (mse {yTrue = yTrue, yPred = yPred, sampleWeight = sampleWeight})
+      else
+        let
+          fun lp (i, acc, wSum) =
+            if i >= n then mx * Math.sqrt (acc / wSum)
+            else
+              let
+                val wi = RealVector.sub (wv, i)
+                val u = (RealVector.sub (yt, i) - RealVector.sub (yp, i)) / mx
+              in
+                lp (i + 1, acc + wi * u * u, wSum + wi)
+              end
+        in
+          lp (0, 0.0, 0.0)
+        end
+    end
 
   fun mae {yTrue, yPred, sampleWeight} : real =
     let
@@ -1248,58 +1272,187 @@ struct
     let
       val (n, yt, yp) = checkPairF64 (yTrue, yPred)
       val wv = Tensor.toRealVector (MlMatrix.validateWeights (n, sampleWeight))
-      fun sumW (i, ywSum, wSum) =
-        if i >= n then (ywSum / wSum, wSum)
-        else
-          let val wi = RealVector.sub (wv, i)
-          in sumW (i + 1, ywSum + wi * RealVector.sub (yt, i), wSum + wi) end
-      val (yMean, _) = sumW (0, 0.0, 0.0)
-      fun ss (i, num, den) =
-        if i >= n then (num, den)
+      fun bounds (i, firstPos, lo, hi, wSum) =
+        if i >= n then (lo, hi, wSum)
         else
           let
             val wi = RealVector.sub (wv, i)
             val y = RealVector.sub (yt, i)
-            val r = y - RealVector.sub (yp, i)
-            val dy = y - yMean
           in
-            ss (i + 1, num + wi * r * r, den + wi * dy * dy)
+            if wi <= 0.0 then bounds (i + 1, firstPos, lo, hi, wSum)
+            else if firstPos then bounds (i + 1, false, y, y, wSum + wi)
+            else bounds (i + 1, false, Real.min (lo, y), Real.max (hi, y), wSum + wi)
           end
-      val (num, den) = ss (0, 0.0, 0.0)
+      val (yLo, yHi, wSum) = bounds (0, true, 0.0, 0.0, 0.0)
+      val isConstY = Real.== (yLo, yHi)
     in
-      if den <= 0.0 then (if num <= 0.0 then 1.0 else 0.0)
-      else 1.0 - num / den
+      if isConstY then
+        let
+          fun hasRes i =
+            if i >= n then false
+            else if RealVector.sub (wv, i) > 0.0 andalso
+                    not (Real.== (RealVector.sub (yt, i), RealVector.sub (yp, i))) then true
+            else hasRes (i + 1)
+        in
+          if hasRes 0 then 0.0 else 1.0
+        end
+      else
+        let
+          val yMean =
+            if Real.isFinite (yHi - yLo) then
+              let
+                fun lp (i, acc) =
+                  if i >= n then yLo + acc / wSum
+                  else
+                    let val wi = RealVector.sub (wv, i)
+                    in lp (i + 1, acc + wi * (RealVector.sub (yt, i) - yLo)) end
+              in lp (0, 0.0) end
+            else
+              let
+                val s = Real.max (Real.abs yLo, Real.abs yHi)
+                fun lp (i, acc) =
+                  if i >= n then s * (acc / wSum)
+                  else
+                    let val wi = RealVector.sub (wv, i)
+                    in lp (i + 1, acc + wi * (RealVector.sub (yt, i) / s)) end
+              in lp (0, 0.0) end
+          fun maxScale (i, mx, mxAbs) =
+            if i >= n then (mx, mxAbs)
+            else if RealVector.sub (wv, i) <= 0.0 then maxScale (i + 1, mx, mxAbs)
+            else
+              let
+                val y = RealVector.sub (yt, i)
+                val yh = RealVector.sub (yp, i)
+                val r = Real.abs (y - yh)
+                val dy = Real.abs (y - yMean)
+                val ma = Real.max (Real.abs y, Real.abs yh)
+              in
+                maxScale (i + 1, Real.max (mx, Real.max (r, dy)), Real.max (mxAbs, ma))
+              end
+          val (sc, mxAbs) = maxScale (0, 0.0, 0.0)
+        in
+          if sc <= 0.0 then 1.0
+          else
+            let
+              val useDirect = Real.isFinite sc
+              val divSc = if useDirect then sc else Real.max (1.0, mxAbs)
+              val yMeanS = yMean / divSc
+              fun ss (i, num, den) =
+                if i >= n then (num, den)
+                else
+                  let
+                    val wi = RealVector.sub (wv, i)
+                  in
+                    if wi <= 0.0 then ss (i + 1, num, den)
+                    else
+                      let
+                        val y = RealVector.sub (yt, i)
+                        val yh = RealVector.sub (yp, i)
+                        val r = if useDirect then (y - yh) / divSc else (y / divSc) - (yh / divSc)
+                        val dy = if useDirect then (y - yMean) / divSc else (y / divSc) - yMeanS
+                      in
+                        ss (i + 1, num + wi * r * r, den + wi * dy * dy)
+                      end
+                  end
+              val (num, den) = ss (0, 0.0, 0.0)
+            in
+              if den <= 0.0 then (if num <= 0.0 then 1.0 else 0.0)
+              else 1.0 - num / den
+            end
+        end
     end
 
   fun explainedVariance {yTrue, yPred} : real =
     let
       val (n, yt, yp) = checkPairF64 (yTrue, yPred)
       val dn = Real.fromInt n
-      fun means (i, sy, se) =
-        if i >= n then (sy / dn, se / dn)
+      val y0 = RealVector.sub (yt, 0)
+      val e0 = y0 - RealVector.sub (yp, 0)
+      fun bounds (i, yLo, yHi, eLo, eHi, mxAbs) =
+        if i >= n then (yLo, yHi, eLo, eHi, mxAbs)
         else
           let
             val y = RealVector.sub (yt, i)
-            val e = y - RealVector.sub (yp, i)
+            val yh = RealVector.sub (yp, i)
+            val e = y - yh
+            val ma = Real.max (Real.abs y, Real.abs yh)
           in
-            means (i + 1, sy + y, se + e)
+            bounds (i + 1, Real.min (yLo, y), Real.max (yHi, y),
+              Real.min (eLo, e), Real.max (eHi, e), Real.max (mxAbs, ma))
           end
-      val (my, me) = means (0, 0.0, 0.0)
-      fun vars (i, vy, ve) =
-        if i >= n then (vy, ve)
-        else
-          let
-            val y = RealVector.sub (yt, i)
-            val e = y - RealVector.sub (yp, i)
-            val dy = y - my
-            val de = e - me
-          in
-            vars (i + 1, vy + dy * dy, ve + de * de)
-          end
-      val (vy, ve) = vars (0, 0.0, 0.0)
+      val (yLo, yHi, eLo, eHi, mxAbs) =
+        bounds (1, y0, y0, e0, e0, Real.max (Real.abs y0, Real.abs (RealVector.sub (yp, 0))))
+      val constY = Real.== (yLo, yHi)
+      val constE = Real.isFinite eLo andalso Real.isFinite eHi andalso Real.== (eLo, eHi)
     in
-      if vy <= 0.0 then (if ve <= 0.0 then 1.0 else 0.0)
-      else 1.0 - ve / vy
+      if constE then 1.0
+      else if constY then 0.0
+      else
+        let
+          val useDirect = Real.isFinite (yHi - yLo) andalso Real.isFinite (eHi - eLo)
+        in
+          if useDirect then
+            let
+              fun shiftedMean (getV : int -> real, lo : real) : real =
+                let
+                  fun lp (i, acc) = if i >= n then lo + acc / dn else lp (i + 1, acc + (getV i - lo))
+                in lp (0, 0.0) end
+              val my = shiftedMean (fn i => RealVector.sub (yt, i), yLo)
+              val me = shiftedMean (fn i => RealVector.sub (yt, i) - RealVector.sub (yp, i), eLo)
+              val maxDy = Real.max (Real.abs (yHi - my), Real.abs (yLo - my))
+              val maxDe = Real.max (Real.abs (eHi - me), Real.abs (eLo - me))
+              val sc = Real.max (maxDy, maxDe)
+            in
+              if sc <= 0.0 then 1.0
+              else
+                let
+                  fun vars (i, vy, ve) =
+                    if i >= n then (vy, ve)
+                    else
+                      let
+                        val y = RealVector.sub (yt, i)
+                        val e = y - RealVector.sub (yp, i)
+                        val dy = (y - my) / sc
+                        val de = (e - me) / sc
+                      in
+                        vars (i + 1, vy + dy * dy, ve + de * de)
+                      end
+                  val (vy, ve) = vars (0, 0.0, 0.0)
+                in
+                  if vy <= 0.0 then (if ve <= 0.0 then 1.0 else 0.0)
+                  else 1.0 - ve / vy
+                end
+            end
+          else
+            let
+              val s = Real.max (1.0, mxAbs)
+              fun meanS (i, sy, se) =
+                if i >= n then (sy / dn, se / dn)
+                else
+                  let
+                    val ys = RealVector.sub (yt, i) / s
+                    val es = ys - RealVector.sub (yp, i) / s
+                  in
+                    meanS (i + 1, sy + ys, se + es)
+                  end
+              val (myS, meS) = meanS (0, 0.0, 0.0)
+              fun vars (i, vy, ve) =
+                if i >= n then (vy, ve)
+                else
+                  let
+                    val ys = RealVector.sub (yt, i) / s
+                    val es = ys - RealVector.sub (yp, i) / s
+                    val dy = ys - myS
+                    val de = es - meS
+                  in
+                    vars (i + 1, vy + dy * dy, ve + de * de)
+                  end
+              val (vy, ve) = vars (0, 0.0, 0.0)
+            in
+              if vy <= 0.0 then (if ve <= 0.0 then 1.0 else 0.0)
+              else 1.0 - ve / vy
+            end
+        end
     end
 
   fun meanPinballLoss {alpha, yTrue, yPred} : real =
@@ -1392,6 +1545,11 @@ struct
   fun silhouetteSamples {metric, x, labels} : Tensor.f64 =
     let
       val {n, k, cIdx, counts, ...} = clusterCheck (x, labels)
+      val () =
+        if IntInf.> (IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt n), IntInf.fromInt 8),
+                     #maxBytes MlError.defaultLimits) then
+          MlError.fail (MlError.LimitExceeded, "silhouette pairwise distance matrix exceeds maxBytes")
+        else ()
       val dMat = Tensor.pdist metric x
         handle TensorError.TensorError {message, ...} =>
           MlError.fail (MlError.InvalidInput, message)
@@ -1414,6 +1572,7 @@ struct
               val base = i * n
               fun accum j =
                 if j >= n then ()
+                else if j = i then accum (j + 1)
                 else
                   let
                     val cj = Vector.sub (cIdx, j)
@@ -1636,59 +1795,72 @@ struct
       val cPred = VectorSort.sortUnique Int64.compare yp
       val r = Vector.length cTrue
       val c = Vector.length cPred
-      val mat = Array.array (r * c, 0)
       val aSum = Array.array (r, 0)
       val bSum = Array.array (c, 0)
-      val () =
+      val pairs = Array.tabulate (n, fn i =>
         let
-          fun lp i =
-            if i >= n then ()
-            else
-              let
-                val ri = valOf (bsearchI64 (cTrue, Vector.sub (yt, i)))
-                val ci = valOf (bsearchI64 (cPred, Vector.sub (yp, i)))
-                val idx = ri * c + ci
-              in
-                Array.update (mat, idx, Array.sub (mat, idx) + 1);
-                Array.update (aSum, ri, Array.sub (aSum, ri) + 1);
-                Array.update (bSum, ci, Array.sub (bSum, ci) + 1);
-                lp (i + 1)
-              end
+          val ri = valOf (bsearchI64 (cTrue, Vector.sub (yt, i)))
+          val ci = valOf (bsearchI64 (cPred, Vector.sub (yp, i)))
         in
-          lp 0
-        end
+          Array.update (aSum, ri, Array.sub (aSum, ri) + 1);
+          Array.update (bSum, ci, Array.sub (bSum, ci) + 1);
+          (ri, ci)
+        end)
+      val () = ArraySort.sort (fn ((r1, c1), (r2, c2)) =>
+        case Int.compare (r1, r2) of EQUAL => Int.compare (c1, c2) | ord => ord) pairs
+      fun rle (i, curR, curC, curCnt, accRev) =
+        if i >= n then Vector.fromList (List.rev ((curR, curC, curCnt) :: accRev))
+        else
+          let val (ri, ci) = Array.sub (pairs, i)
+          in
+            if ri = curR andalso ci = curC then
+              rle (i + 1, curR, curC, curCnt + 1, accRev)
+            else
+              rle (i + 1, ri, ci, 1, (curR, curC, curCnt) :: accRev)
+          end
+      val (r0, c0) = Array.sub (pairs, 0)
+      val entries = rle (1, r0, c0, 1, [])
     in
-      {n = n, r = r, c = c, mat = mat, aSum = aSum, bSum = bSum}
+      {n = n, r = r, c = c, entries = entries, aSum = aSum, bSum = bSum}
     end
 
-  fun comb2 (x : int) : real =
-    let val rx = Real.fromInt x
-    in 0.5 * rx * (rx - 1.0) end
+  fun comb2Inf (x : int) : IntInf.int =
+    let
+      val ix = IntInf.fromInt x
+    in
+      IntInf.div (IntInf.* (ix, IntInf.- (ix, IntInf.fromInt 1)), IntInf.fromInt 2)
+    end
 
   fun adjustedRandScore {labelsTrue, labelsPred} : real =
     let
-      val {n, r, c, mat, aSum, bSum} = contingency (labelsTrue, labelsPred)
+      val {n, r, c, entries, aSum, bSum} = contingency (labelsTrue, labelsPred)
     in
       if (r = 1 andalso c = 1) orelse (r = n andalso c = n) then 1.0
       else
         let
-          fun sumMat (i, acc) =
-            if i >= r * c then acc else sumMat (i + 1, acc + comb2 (Array.sub (mat, i)))
+          val zero = IntInf.fromInt 0
+          val two = IntInf.fromInt 2
+          val nEnt = Vector.length entries
+          fun sumEnt (i, acc) =
+            if i >= nEnt then acc
+            else sumEnt (i + 1, IntInf.+ (acc, comb2Inf (#3 (Vector.sub (entries, i)))))
           fun sumVec (arr, len, i, acc) =
-            if i >= len then acc else sumVec (arr, len, i + 1, acc + comb2 (Array.sub (arr, i)))
-          val sumNij = sumMat (0, 0.0)
-          val sumA = sumVec (aSum, r, 0, 0.0)
-          val sumB = sumVec (bSum, c, 0, 0.0)
-          val cn = comb2 n
-          val expected = (sumA * sumB) / cn
-          val maxIdx = 0.5 * (sumA + sumB)
-          val den = maxIdx - expected
+            if i >= len then acc else sumVec (arr, len, i + 1, IntInf.+ (acc, comb2Inf (Array.sub (arr, i))))
+          val sumNij = sumEnt (0, zero)
+          val sumA = sumVec (aSum, r, 0, zero)
+          val sumB = sumVec (bSum, c, 0, zero)
+          val cn = comb2Inf n
+          val prodAB2 = IntInf.* (two, IntInf.* (sumA, sumB))
+          val num = IntInf.- (IntInf.* (two, IntInf.* (cn, sumNij)), prodAB2)
+          val den = IntInf.- (IntInf.* (cn, IntInf.+ (sumA, sumB)), prodAB2)
         in
-          if Real.abs den <= 0.0 then 1.0 else (sumNij - expected) / den
+          if den = zero then 1.0
+          else Real.fromLargeInt (IntInf.toLarge num) / Real.fromLargeInt (IntInf.toLarge den)
         end
     end
 
-  fun entropyAndMi (n : int, r : int, c : int, mat : int array, aSum : int array, bSum : int array) =
+  fun entropyAndMi (n : int, r : int, c : int, entries : (int * int * int) vector,
+                    aSum : int array, bSum : int array) =
     let
       val dn = Real.fromInt n
       fun ent (arr, len, i, acc) =
@@ -1703,37 +1875,45 @@ struct
           end
       val hc = ent (aSum, r, 0, 0.0)
       val hk = ent (bSum, c, 0, 0.0)
+      val nEnt = Vector.length entries
       fun miLoop (i, acc) =
-        if i >= r then acc
+        if i >= nEnt then acc
         else
           let
-            val ai = Real.fromInt (Array.sub (aSum, i))
-            fun colLoop (j, s) =
-              if j >= c then s
-              else
-                let val nij = Array.sub (mat, i * c + j)
-                in
-                  if nij <= 0 then colLoop (j + 1, s)
-                  else
-                    let
-                      val bj = Real.fromInt (Array.sub (bSum, j))
-                      val rnij = Real.fromInt nij
-                    in
-                      colLoop (j + 1, s + (rnij / dn) * Math.ln ((dn * rnij) / (ai * bj)))
-                    end
-                end
+            val (ri, ci, nij) = Vector.sub (entries, i)
+            val ai = Real.fromInt (Array.sub (aSum, ri))
+            val bj = Real.fromInt (Array.sub (bSum, ci))
+            val rnij = Real.fromInt nij
           in
-            miLoop (i + 1, acc + colLoop (0, 0.0))
+            miLoop (i + 1, acc + (rnij / dn) * Math.ln ((dn * rnij) / (ai * bj)))
           end
       val mi = miLoop (0, 0.0)
     in
       {hc = hc, hk = hk, mi = mi}
     end
 
+  fun groupIntMultiplicities (arr : int array, len : int) : (int * int) vector =
+    if len <= 0 then Vector.fromList []
+    else
+      let
+        val tmp = Array.tabulate (len, fn i => Array.sub (arr, i))
+        val () = ArraySort.sort Int.compare tmp
+        fun lp (i, curV, curCnt, accRev) =
+          if i >= len then Vector.fromList (List.rev ((curV, curCnt) :: accRev))
+          else
+            let val v = Array.sub (tmp, i)
+            in
+              if v = curV then lp (i + 1, curV, curCnt + 1, accRev)
+              else lp (i + 1, v, 1, (curV, curCnt) :: accRev)
+            end
+      in
+        lp (1, Array.sub (tmp, 0), 1, [])
+      end
+
   fun normalizedMutualInfo {labelsTrue, labelsPred} : real =
     let
-      val {n, r, c, mat, aSum, bSum} = contingency (labelsTrue, labelsPred)
-      val {hc, hk, mi} = entropyAndMi (n, r, c, mat, aSum, bSum)
+      val {n, r, c, entries, aSum, bSum} = contingency (labelsTrue, labelsPred)
+      val {hc, hk, mi} = entropyAndMi (n, r, c, entries, aSum, bSum)
       val den = 0.5 * (hc + hk)
     in
       if hc <= 0.0 andalso hk <= 0.0 then 1.0
@@ -1743,27 +1923,32 @@ struct
 
   fun adjustedMutualInfo {labelsTrue, labelsPred} : real =
     let
-      val {n, r, c, mat, aSum, bSum} = contingency (labelsTrue, labelsPred)
-      val {hc, hk, mi} = entropyAndMi (n, r, c, mat, aSum, bSum)
+      val {n, r, c, entries, aSum, bSum} = contingency (labelsTrue, labelsPred)
+      val {hc, hk, mi} = entropyAndMi (n, r, c, entries, aSum, bSum)
     in
-      if (r = 1 andalso c = 1) orelse (hc <= 0.0 andalso hk <= 0.0) then 1.0
+      if (r = 1 andalso c = 1) orelse (r = n andalso c = n) orelse (hc <= 0.0 andalso hk <= 0.0) then 1.0
       else
         let
           val dn = Real.fromInt n
           val logNfact = Special.lgamma (dn + 1.0)
           fun lgFact x = Special.lgamma (Real.fromInt (x + 1))
+          val aGroups = groupIntMultiplicities (aSum, r)
+          val bGroups = groupIntMultiplicities (bSum, c)
+          val nAg = Vector.length aGroups
+          val nBg = Vector.length bGroups
           fun emiLoop (i, acc) =
-            if i >= r then acc
+            if i >= nAg then acc
             else
               let
-                val ai = Array.sub (aSum, i)
+                val (ai, multA) = Vector.sub (aGroups, i)
                 val lga = lgFact ai
                 val lgna = lgFact (n - ai)
+                val rMultA = Real.fromInt multA
                 fun colLoop (j, s) =
-                  if j >= c then s
+                  if j >= nBg then s
                   else
                     let
-                      val bj = Array.sub (bSum, j)
+                      val (bj, multB) = Vector.sub (bGroups, j)
                       val lgb = lgFact bj
                       val lgnb = lgFact (n - bj)
                       val lo = Int.max (1, ai + bj - n)
@@ -1781,7 +1966,7 @@ struct
                             nijLoop (nij + 1, t + term1 * Math.exp logP)
                           end
                     in
-                      colLoop (j + 1, s + nijLoop (lo, 0.0))
+                      colLoop (j + 1, s + rMultA * Real.fromInt multB * nijLoop (lo, 0.0))
                     end
               in
                 emiLoop (i + 1, acc + colLoop (0, 0.0))
@@ -1798,8 +1983,8 @@ struct
 
   fun homogeneityCompletenessVMeasure {labelsTrue, labelsPred} =
     let
-      val {n, r, c, mat, aSum, bSum} = contingency (labelsTrue, labelsPred)
-      val {hc, hk, mi} = entropyAndMi (n, r, c, mat, aSum, bSum)
+      val {n, r, c, entries, aSum, bSum} = contingency (labelsTrue, labelsPred)
+      val {hc, hk, mi} = entropyAndMi (n, r, c, entries, aSum, bSum)
       val h = if hc <= 0.0 then 1.0 else Real.max (0.0, Real.min (1.0, mi / hc))
       val comp = if hk <= 0.0 then 1.0 else Real.max (0.0, Real.min (1.0, mi / hk))
       val v = if h + comp <= 0.0 then 0.0 else 2.0 * h * comp / (h + comp)
@@ -1809,19 +1994,27 @@ struct
 
   fun fowlkesMallows {labelsTrue, labelsPred} : real =
     let
-      val {n, r, c, mat, aSum, bSum} = contingency (labelsTrue, labelsPred)
-      fun sumMat (i, acc) =
-        if i >= r * c then acc else sumMat (i + 1, acc + comb2 (Array.sub (mat, i)))
+      val {n = _, r, c, entries, aSum, bSum} = contingency (labelsTrue, labelsPred)
+      val zero = IntInf.fromInt 0
+      val nEnt = Vector.length entries
+      fun sumEnt (i, acc) =
+        if i >= nEnt then acc
+        else sumEnt (i + 1, IntInf.+ (acc, comb2Inf (#3 (Vector.sub (entries, i)))))
       fun sumVec (arr, len, i, acc) =
-        if i >= len then acc else sumVec (arr, len, i + 1, acc + comb2 (Array.sub (arr, i)))
-      val tp = sumMat (0, 0.0)
-      val p = sumVec (aSum, r, 0, 0.0)
-      val q = sumVec (bSum, c, 0, 0.0)
-      val _ = n
+        if i >= len then acc else sumVec (arr, len, i + 1, IntInf.+ (acc, comb2Inf (Array.sub (arr, i))))
+      val tpInf = sumEnt (0, zero)
+      val pInf = sumVec (aSum, r, 0, zero)
+      val qInf = sumVec (bSum, c, 0, zero)
     in
-      if p <= 0.0 andalso q <= 0.0 then 1.0
-      else if p <= 0.0 orelse q <= 0.0 then 0.0
-      else tp / Math.sqrt (p * q)
+      if tpInf = zero orelse pInf = zero orelse qInf = zero then 0.0
+      else
+        let
+          val tp = Real.fromLargeInt (IntInf.toLarge tpInf)
+          val p = Real.fromLargeInt (IntInf.toLarge pInf)
+          val q = Real.fromLargeInt (IntInf.toLarge qInf)
+        in
+          Math.sqrt (tp / p) * Math.sqrt (tp / q)
+        end
     end
 
   (* ---- Ranking & Calibration Metrics ---- *)
@@ -2049,6 +2242,8 @@ struct
     let
       val () =
         if nBins <= 0 then MlError.fail (MlError.InvalidConfig, "nBins must be positive")
+        else if nBins > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "nBins exceeds maxSamples")
         else if strategy <> "uniform" andalso strategy <> "quantile" then
           MlError.fail (MlError.InvalidConfig, "strategy must be \"uniform\" or \"quantile\"")
         else ()
@@ -2104,8 +2299,8 @@ struct
         else
           let
             val pVec = Vector.tabulate (n, fn i => RealVector.sub (pv, i))
-            val edges = Vector.tabulate (nBins + 1, fn b =>
-              Stats.quantile Stats.R7 (pVec, Real.fromInt b / Real.fromInt nBins))
+            val qs = Vector.tabulate (nBins + 1, fn b => Real.fromInt b / Real.fromInt nBins)
+            val edges = Stats.quantiles Stats.R7 (pVec, qs)
             fun findBin p =
               let
                 fun lp b =

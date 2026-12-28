@@ -161,7 +161,7 @@ struct
     | AxisPages => "PAGES"
     | AxisChapters => "CHAPTERS"
     | AxisSections => "SECTIONS"
-    | AxisNum n => "AXIS(" ^ Int.toString n ^ ")"
+    | AxisNum n => "AXIS(" ^ CubeUtil.intStr n ^ ")"
 
   (* ---- Canonical Escaping & Formatting Helpers ---- *)
 

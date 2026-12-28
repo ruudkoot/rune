@@ -40,10 +40,19 @@ struct
     Int.max (0, Int.min (12, #precision opts))
 
   fun clampWidth (opts : print_options) : int =
-    Int.max (20, #maxWidth opts)
+    Int.max (20, Int.min (10000, #maxWidth opts))
 
   fun fixTilde (s : string) : string =
     String.map (fn #"~" => #"-" | c => c) s
+
+  fun sanitizeText (s : string) : string =
+    String.translate (fn c =>
+      let val k = Char.ord c
+      in
+        if k = 9 orelse k = 10 orelse k = 13 then " "
+        else if k < 32 orelse k = 127 then ""
+        else String.str c
+      end) s
 
   fun fmtInt (n : int) : string =
     fixTilde (Int.toString n)
@@ -76,10 +85,11 @@ struct
 
   fun fmtPVal (opts : print_options) (p : real) : string =
     if Real.isNan p then "nan"
-    else if not (Real.isFinite p) then "inf"
+    else if not (Real.isFinite p) then
+      if p < 0.0 then "-inf" else "inf"
     else if p >= 0.0 andalso p < 1.0e~4 then
       if p <= 0.0 then "<0.0001"
-      else Real.fmt (StringCvt.SCI (SOME 2)) p
+      else fixTilde (Real.fmt (StringCvt.SCI (SOME 2)) p)
     else
       fmtReal opts p
 
@@ -131,7 +141,9 @@ struct
                    (headers : string list)
                    (rows : string list list) : unit Pretty.doc =
     let
-      val nCols = List.length headers
+      val cleanHeaders = List.map sanitizeText headers
+      val cleanRows = List.map (List.map sanitizeText) rows
+      val nCols = List.length cleanHeaders
       val widthsArr = Array.array (nCols, 0)
       fun updWidths (cells : string list) : unit =
         let
@@ -145,8 +157,8 @@ struct
         in
           lp (0, cells)
         end
-      val () = updWidths headers
-      val () = List.app updWidths rows
+      val () = updWidths cleanHeaders
+      val () = List.app updWidths cleanRows
       val widths = List.tabulate (nCols, fn c => Array.sub (widthsArr, c))
 
       fun ruleLine () : unit Pretty.doc =
@@ -176,8 +188,8 @@ struct
         end
 
       val rule = ruleLine ()
-      val hdrLine = rowLine false headers
-      val bodyLines = List.map (rowLine true) rows
+      val hdrLine = rowLine false cleanHeaders
+      val bodyLines = List.map (rowLine true) cleanRows
     in
       joinLines ([rule, hdrLine, rule] @ bodyLines @ [rule])
     end
@@ -268,7 +280,7 @@ struct
           NONE => ""
         | SOME d => ", df = " ^ fmtReal opts d
       val stars = if #showStars opts then " " ^ sigStars (#pValue res) else ""
-      val line1 = Pretty.text (#method res)
+      val line1 = Pretty.text (sanitizeText (#method res))
       val line2 =
         Pretty.text (
           "statistic = " ^ fmtReal opts (#statistic res)
@@ -1644,7 +1656,7 @@ struct
   (* ---- 10. Renderers ---- *)
 
   fun render (width : int) (doc : unit Pretty.doc) : string =
-    Pretty.render (Int.max (20, width)) doc
+    Pretty.render (Int.max (20, Int.min (10000, width))) doc
 
   fun renderWithOpts (opts : print_options) (doc : unit Pretty.doc) : string =
     Pretty.render (clampWidth opts) doc
@@ -1837,7 +1849,7 @@ struct
       | #"~" => "\\textasciitilde{}"
       | #"<" => "\\textless{}"
       | #">" => "\\textgreater{}"
-      | _ => String.str c) s
+      | _ => String.str c) (sanitizeText s)
 
   fun escapeHtml (s : string) : string =
     String.translate (fn c =>
@@ -1846,7 +1858,14 @@ struct
       | #"<" => "&lt;"
       | #">" => "&gt;"
       | #"\"" => "&quot;"
-      | _ => String.str c) s
+      | #"'" => "&#39;"
+      | _ => String.str c) (sanitizeText s)
+
+  fun escapeMarkdown (s : string) : string =
+    String.translate (fn c =>
+      case c of
+        #"|" => "\\|"
+      | _ => String.str c) (sanitizeText s)
 
   fun stargazerWith (opts : print_options)
                     (format : table_format)
@@ -1936,7 +1955,10 @@ struct
         case format of
           FormatAscii =>
             let
-              val allRows = colHeaders :: (bodyRows @ footerRows)
+              val cleanColHeaders = List.map sanitizeText colHeaders
+              val cleanBodyRows = List.map (List.map sanitizeText) bodyRows
+              val cleanFooterRows = List.map (List.map sanitizeText) footerRows
+              val allRows = cleanColHeaders :: (cleanBodyRows @ cleanFooterRows)
               val widthsArr = Array.array (nCols, 0)
               fun updRow cells =
                 let
@@ -1965,10 +1987,10 @@ struct
                   " " ^ String.concatWith "   " (lp (0, widths, cells)) ^ " "
                 end
               val lines =
-                [dblRule, fmtRow colHeaders, sglRule]
-                @ List.map fmtRow bodyRows
+                [dblRule, fmtRow cleanColHeaders, sglRule]
+                @ List.map fmtRow cleanBodyRows
                 @ [sglRule]
-                @ List.map fmtRow footerRows
+                @ List.map fmtRow cleanFooterRows
                 @ [dblRule]
                 @ (if showStars then ["Note: *** p < 0.001, ** p < 0.01, * p < 0.05"] else [])
             in
@@ -1976,10 +1998,10 @@ struct
             end
         | FormatMarkdown =>
             let
-              fun mdRow cells = "| " ^ String.concatWith " | " cells ^ " |"
+              fun mdRow cells = "| " ^ String.concatWith " | " (List.map escapeMarkdown cells) ^ " |"
               val hdr = mdRow ("Term" :: List.map #label extracted)
               val sep =
-                mdRow (":---" :: List.map (fn _ => "---:") extracted)
+                "| " ^ String.concatWith " | " (":---" :: List.map (fn _ => "---:") extracted) ^ " |"
               val bLines = List.map mdRow bodyRows
               val fLines = List.map mdRow footerRows
               val note =

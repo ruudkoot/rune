@@ -118,6 +118,128 @@ struct
         fn () => MlMetrics.rocAuc {yTrue = i64Vec [1, 1, 1], yScore = f64Vec [0.1, 0.2, 0.3]})
     end
 
+  fun testMetricEdgeCases () =
+    let
+      (* AvgBinary all-negative vs all-positive *)
+      val allZero = i64Vec [0, 0, 0]
+      val allOne = i64Vec [1, 1, 1]
+      val precZero = MlMetrics.precision {average = MlMetrics.AvgBinary, yTrue = allZero, yPred = allZero}
+      val recZero = MlMetrics.recall {average = MlMetrics.AvgBinary, yTrue = allZero, yPred = allZero}
+      val f1Zero = MlMetrics.f1 {average = MlMetrics.AvgBinary, yTrue = allZero, yPred = allZero}
+      val jaccZero = MlMetrics.jaccardScore {average = MlMetrics.AvgBinary, yTrue = allZero, yPred = allZero}
+      val f1One = MlMetrics.f1 {average = MlMetrics.AvgBinary, yTrue = allOne, yPred = allOne}
+
+      (* Tied scores in ROC AUC and Average Precision (oracle-verified against sklearn) *)
+      val ytTies = i64Vec [0, 1, 0, 1, 1, 0]
+      val ysTies = f64Vec [0.8, 0.8, 0.5, 0.5, 0.5, 0.2]
+      val aucTies = MlMetrics.rocAuc {yTrue = ytTies, yScore = ysTies}
+      val apTies = MlMetrics.averagePrecision {yTrue = ytTies, yScore = ysTies}
+      val ysConst = f64Vec [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+      val aucConst = MlMetrics.rocAuc {yTrue = ytTies, yScore = ysConst}
+      val apConst = MlMetrics.averagePrecision {yTrue = ytTies, yScore = ysConst}
+
+      (* Unnormalized and zero rows in 2-D logLoss *)
+      val llUnnorm = MlMetrics.logLoss {
+        eps = 1.0e~15,
+        yTrue = i64Vec [0, 1],
+        yProba = Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, 3.0, 3.0, 1.0])
+      }
+      val llZeroRow = MlMetrics.logLoss {
+        eps = 1.0e~15,
+        yTrue = i64Vec [0],
+        yProba = Tensor.fromList TensorDtype.f64 ([1, 2], [0.0, 0.0])
+      }
+
+      (* topKAccuracy 1-D with {-1, 1} labels *)
+      val top1PM = MlMetrics.topKAccuracy {
+        k = 1,
+        yTrue = i64Vec [~1, 1, ~1, 1],
+        yScore = f64Vec [~0.8, 0.9, 0.2, ~0.1]
+      }
+
+      (* MCC / Kappa exact binary & degenerate single-class *)
+      val mccBin = MlMetrics.matthewsCorrcoef {
+        yTrue = i64Vec [1, 1, 1, 1, 0, 0, 0],
+        yPred = i64Vec [1, 1, 1, 0, 1, 0, 0]
+      }
+      val mccZero = MlMetrics.matthewsCorrcoef {yTrue = allZero, yPred = allZero}
+      val kappaZero = MlMetrics.cohenKappa {yTrue = allZero, yPred = allZero}
+
+      (* r2, explainedVariance, rmse on constant 0.1, large-offset, and extreme-scale *)
+      val yConst01 = f64Vec [0.1, 0.1, 0.1]
+      val yConstOff = f64Vec [0.1, 0.1, 0.2]
+      val r2ConstExact = MlMetrics.r2 {yTrue = yConst01, yPred = yConst01, sampleWeight = NONE}
+      val r2ConstWrong = MlMetrics.r2 {yTrue = yConst01, yPred = yConstOff, sampleWeight = NONE}
+      val evConstWrong = MlMetrics.explainedVariance {yTrue = yConst01, yPred = yConstOff}
+      val yBig = f64Vec [1.0e12, 1.0e12 + 1.0, 1.0e12 + 2.0]
+      val ypBig = f64Vec [1.0e12, 1.0e12 + 1.0, 1.0e12 + 2.0]
+      val r2Big = MlMetrics.r2 {yTrue = yBig, yPred = ypBig, sampleWeight = NONE}
+      val yHuge = f64Vec [1.0e200, 2.0e200, 3.0e200]
+      val ypHuge = f64Vec [1.0e200, 2.0e200, 2.0e200]
+      val r2Huge = MlMetrics.r2 {yTrue = yHuge, yPred = ypHuge, sampleWeight = NONE}
+      val rmseHuge = MlMetrics.rmse {yTrue = f64Vec [1.0e200, 2.0e200], yPred = f64Vec [0.0, 0.0], sampleWeight = NONE}
+
+      (* Clustering edge cases: singleton cluster & zero vector with DistCosine *)
+      val xSing = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        0.0, 0.0,
+        1.0, 0.0,
+        1.0, 0.1,
+        10.0, 10.0
+      ])
+      val silSing = MlMetrics.silhouetteSamples {
+        metric = Tensor.DistCosine, x = xSing, labels = i64Vec [0, 1, 1, 2]
+      }
+      val singLbls = i64Vec [0, 1, 2]
+      val ariSing = MlMetrics.adjustedRandScore {labelsTrue = singLbls, labelsPred = singLbls}
+      val amiSing = MlMetrics.adjustedMutualInfo {labelsTrue = singLbls, labelsPred = singLbls}
+      val fmSing = MlMetrics.fowlkesMallows {labelsTrue = singLbls, labelsPred = singLbls}
+      val ariAnti = MlMetrics.adjustedRandScore {labelsTrue = i64Vec [0, 0, 1, 1], labelsPred = i64Vec [0, 1, 0, 1]}
+      val amiAnti = MlMetrics.adjustedMutualInfo {labelsTrue = i64Vec [0, 0, 1, 1], labelsPred = i64Vec [0, 1, 0, 1]}
+      val ndcgZero = MlMetrics.ndcgScore {k = NONE, yTrue = f64Vec [0.0, 0.0, 0.0], yScore = f64Vec [0.9, 0.5, 0.1]}
+    in
+      check ("AvgBinary single-class all-zero returns 0.0 and all-one returns 1.0",
+        approx (1.0e~12, precZero, 0.0)
+        andalso approx (1.0e~12, recZero, 0.0)
+        andalso approx (1.0e~12, f1Zero, 0.0)
+        andalso approx (1.0e~12, jaccZero, 0.0)
+        andalso approx (1.0e~12, f1One, 1.0));
+      check ("rocAuc and averagePrecision handle tied scores exactly",
+        approx (1.0e~12, aucTies, 11.0 / 18.0)
+        andalso approx (1.0e~12, apTies, 17.0 / 30.0)
+        andalso approx (1.0e~12, aucConst, 0.5)
+        andalso approx (1.0e~12, apConst, 0.5));
+      check ("logLoss normalizes positive rows and guards all-zero row",
+        approx (1.0e~12, llUnnorm, Math.ln 4.0)
+        andalso approx (1.0e~12, llZeroRow, Math.ln 2.0));
+      check ("topKAccuracy 1-D works with {-1, 1} labels",
+        approx (1.0e~12, top1PM, 0.5));
+      check ("MCC and Cohen kappa exact binary and degenerate single-class",
+        approx (1.0e~12, mccBin, 5.0 / 12.0)
+        andalso approx (1.0e~12, mccZero, 0.0)
+        andalso approx (1.0e~12, kappaZero, 1.0));
+      check ("r2, explainedVariance, rmse handle constant 0.1, 1e12 offset, and 1e200 scale",
+        approx (1.0e~12, r2ConstExact, 1.0)
+        andalso approx (1.0e~12, r2ConstWrong, 0.0)
+        andalso approx (1.0e~12, evConstWrong, 0.0)
+        andalso approx (1.0e~12, r2Big, 1.0)
+        andalso approx (1.0e~12, r2Huge, 0.5)
+        andalso Real.isFinite rmseHuge
+        andalso approx (1.0e~12, rmseHuge / 1.0e200, Math.sqrt 2.5));
+      check ("silhouette singleton and DistCosine zero-vector, ARI/AMI/FM/NDCG edge cases",
+        approx (1.0e~12, Tensor.get (silSing, [0]), 0.0)
+        andalso approx (1.0e~12, Tensor.get (silSing, [3]), 0.0)
+        andalso Real.isFinite (Tensor.get (silSing, [1]))
+        andalso approx (1.0e~12, ariSing, 1.0)
+        andalso approx (1.0e~12, amiSing, 1.0)
+        andalso approx (1.0e~12, fmSing, 0.0)
+        andalso approx (1.0e~12, ariAnti, ~0.5)
+        andalso approx (1.0e~10, amiAnti, ~0.5)
+        andalso approx (1.0e~12, ndcgZero, 0.0));
+      Expect.raises ("ndcgScore rejects negative relevance",
+        isMlErr MlError.InvalidInput,
+        fn () => MlMetrics.ndcgScore {k = NONE, yTrue = f64Vec [~1.0, 2.0], yScore = f64Vec [0.5, 0.8]})
+    end
+
   fun testRegressionMetrics () =
     let
       val yt = f64Vec [3.0, ~0.5, 2.0, 7.0]
@@ -266,6 +388,7 @@ struct
   val tests =
     Test.describe "ml/metrics"
       [Test.it "classification" testClassificationMetrics,
+       Test.it "edge-cases-and-oracle-ties" testMetricEdgeCases,
        Test.it "regression" testRegressionMetrics,
        Test.it "clustering" testClusteringMetrics,
        Test.it "ranking-calibration-scorers" testRankingCalibrationAndScorers]

@@ -456,6 +456,374 @@ struct
       end
     end
 
+  fun testClusterAuditRegressions () =
+    let
+      (* 1. K-Means extreme scale (1e200 & 1e-200) Lloyd/Elkan parity + duplicate points (k > nUnique) *)
+      val xKmBig = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        ~5.0e200, 0.0,
+        ~5.0e200, 0.0,
+        ~5.0e200, 0.0,
+        5.0e200, 0.0,
+        5.0e200, 0.0,
+        5.0e200, 0.0
+      ])
+      val kmBigL = MlCluster.fitKMeans {
+        nClusters = 2, init = MlCluster.KMeansPlusPlus, algo = MlCluster.Lloyd,
+        nInit = 2, maxIter = 50, tol = 1.0e~6, seed = 0w7
+      } xKmBig
+      val kmBigE = MlCluster.fitKMeans {
+        nClusters = 2, init = MlCluster.KMeansPlusPlus, algo = MlCluster.Elkan,
+        nInit = 2, maxIter = 50, tol = 1.0e~6, seed = 0w7
+      } xKmBig
+      val infoBigL = MlCluster.kmeansInfo kmBigL
+      val infoBigE = MlCluster.kmeansInfo kmBigE
+      val predBig = MlCluster.predictKMeans kmBigE xKmBig
+
+      val xKmSmall = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        ~5.0e~200, 0.0,
+        ~4.9e~200, 0.0,
+        ~5.1e~200, 0.0,
+        5.0e~200, 0.0,
+        4.9e~200, 0.0,
+        5.1e~200, 0.0
+      ])
+      val kmSmall = MlCluster.fitKMeans {
+        nClusters = 2, init = MlCluster.KMeansPlusPlus, algo = MlCluster.Elkan,
+        nInit = 2, maxIter = 50, tol = 1.0e~6, seed = 0w7
+      } xKmSmall
+      val infoSmall = MlCluster.kmeansInfo kmSmall
+      val predSmall = MlCluster.predictKMeans kmSmall xKmSmall
+
+      val xKmDup = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        1.0, 2.0,
+        1.0, 2.0,
+        1.0, 2.0,
+        5.0, 6.0
+      ])
+      val kmDup = MlCluster.fitKMeans {
+        nClusters = 3, init = MlCluster.KMeansPlusPlus, algo = MlCluster.Lloyd,
+        nInit = 1, maxIter = 30, tol = 1.0e~6, seed = 0w3
+      } xKmDup
+      val infoDup = MlCluster.kmeansInfo kmDup
+
+      (* 2. K-Medoids k = 1 exact 1-medoid (no posInf - posInf NaN) *)
+      val xMed1 = Tensor.fromList TensorDtype.f64 ([5, 2], [
+        0.0, 0.0,
+        1.0, 0.0,
+        1.1, 0.0,
+        1.2, 0.0,
+        100.0, 0.0
+      ])
+      val kmed1Rnd = MlCluster.fitKMedoids {
+        nClusters = 1, metric = Tensor.DistEuclidean, init = MlCluster.RandomMedoids, maxIter = 50, seed = 0w13
+      } xMed1
+      val kmed1Pp = MlCluster.fitKMedoids {
+        nClusters = 1, metric = Tensor.DistEuclidean, init = MlCluster.KMedoidsPlusPlus, maxIter = 50, seed = 0w13
+      } xMed1
+      val infoMed1Rnd = MlCluster.kmedoidsInfo kmed1Rnd
+      val infoMed1Pp = MlCluster.kmedoidsInfo kmed1Pp
+
+      (* 3. OPTICS: 3 blobs recovery (including cluster 0 & last), disconnected maxEps, minSamples > n *)
+      val {x = xOpt3, ...} = MlDataset.makeBlobs {nSamples = 30, nFeatures = 2, centers = 3, clusterStd = 0.2, seed = 0w41}
+      val optRes3 = MlCluster.fitOptics {
+        minSamples = 3, maxEps = NONE, metric = MlNeighbors.MetricEuclidean, xi = 0.05, minClusterSize = SOME 4
+      } xOpt3
+      val optLbl3 = Tensor.toList (MlCluster.opticsLabels optRes3)
+      val optMaxLbl3 = List.foldl Int64.max (Int64.fromInt ~1) optLbl3
+      val optNonNoise3 = List.foldl (fn (v, a) => if v >= Int64.fromInt 0 then a + 1 else a) 0 optLbl3
+      val optDisconn = MlCluster.fitOptics {
+        minSamples = 3, maxEps = SOME 1.0, metric = MlNeighbors.MetricEuclidean, xi = 0.05, minClusterSize = SOME 3
+      } xOpt3
+      val xOptSmall = Tensor.fromList TensorDtype.f64 ([3, 2], [0.0, 0.0, 1.0, 0.0, 2.0, 0.0])
+      val optBigMin = MlCluster.fitOptics {
+        minSamples = 5, maxEps = NONE, metric = MlNeighbors.MetricEuclidean, xi = 0.05, minClusterSize = NONE
+      } xOptSmall
+      val optBigCore = Tensor.toList (#coreDistances (MlCluster.opticsInfo optBigMin))
+
+      (* 4. HDBSCAN: allowSingleCluster with n < minClusterSize must label all noise; epsilon merge *)
+      val hdbTiny = MlCluster.fitHdbscan {
+        minClusterSize = 5, minSamples = SOME 2, metric = MlNeighbors.MetricEuclidean,
+        clusterSelection = MlCluster.EomSelect, clusterSelectionEpsilon = 0.0, allowSingleCluster = true
+      } xOptSmall
+      val hdbEps = MlCluster.fitHdbscan {
+        minClusterSize = 4, minSamples = SOME 2, metric = MlNeighbors.MetricEuclidean,
+        clusterSelection = MlCluster.EomSelect, clusterSelectionEpsilon = 2.0, allowSingleCluster = false
+      } xOpt3
+
+      (* 5. Agglomerative Ward exact SciPy linkage match + 1e200 Ward + cutTree on n = 1 *)
+      val xWard5 = Tensor.fromList TensorDtype.f64 ([5, 2], [
+        0.0, 0.0,
+        1.0, 0.0,
+        10.0, 0.0,
+        11.5, 0.0,
+        25.0, 0.0
+      ])
+      val ward5 = MlCluster.fitAgglomerative {
+        nClusters = SOME 2, distanceThreshold = NONE,
+        linkage = MlCluster.WardLinkage, metric = Tensor.DistEuclidean
+      } xWard5
+      val zWard5 = MlCluster.agglomerativeLinkage ward5
+      val wardBig = MlCluster.fitAgglomerative {
+        nClusters = SOME 2, distanceThreshold = NONE,
+        linkage = MlCluster.WardLinkage, metric = Tensor.DistEuclidean
+      } xKmBig
+      val zWardBig = MlCluster.agglomerativeLinkage wardBig
+      val xSinglePt = Tensor.fromList TensorDtype.f64 ([1, 2], [3.0, 4.0])
+      val agg1 = MlCluster.fitAgglomerative {
+        nClusters = SOME 1, distanceThreshold = NONE,
+        linkage = MlCluster.WardLinkage, metric = Tensor.DistEuclidean
+      } xSinglePt
+      val cut1 = MlCluster.cutTree (MlCluster.agglomerativeLinkage agg1, 1)
+
+      (* 6. GMM weight sum = 1, extreme outlier predictProba finite, asymmetric covariance rejected, BGMM TiedCov scale *)
+      val gmmM = MlCluster.fitGmm {
+        nComponents = 3, covType = MlCluster.FullCov, regCovar = 1.0e~6,
+        tol = 1.0e~4, maxIter = 50, nInit = 1, seed = 0w5
+      } xOpt3
+      val gmmW = Tensor.toList (#weights (MlCluster.gmmParams gmmM))
+      val gmmWSum = List.foldl op+ 0.0 gmmW
+      val farOut = Tensor.fromList TensorDtype.f64 ([1, 2], [1.0e9, 1.0e9])
+      val farProba = Tensor.toList (MlCluster.predictProbaGmm gmmM farOut)
+      val farProbaSum = List.foldl op+ 0.0 farProba
+      val asymCov = Tensor.fromList TensorDtype.f64 ([1, 2, 2], [2.0, 1.0, 0.0, 2.0])
+      val asymTied = Tensor.fromList TensorDtype.f64 ([2, 2], [2.0, 1.0, 0.0, 2.0])
+      val oneW = Tensor.fromList TensorDtype.f64 ([1], [1.0])
+      val oneMean = Tensor.fromList TensorDtype.f64 ([1, 2], [0.0, 0.0])
+
+      val (xBgmm, _) = Tensor.randNormal {mean = 0.0, std = 2.0} [24, 6] (Random.fromSeed 0w77)
+      val bgmmTied = MlCluster.fitBgmm {
+        nComponents = 8, covType = MlCluster.TiedCov, weightConcentrationPrior = NONE,
+        regCovar = 1.0e~6, tol = 1.0e~3, maxIter = 40, nInit = 1, seed = 0w77
+      } xBgmm
+      val bgmmCov = #covariances (MlCluster.bgmmParams bgmmTied)
+      val bgmmDiagMean =
+        let
+          fun lp (c, acc) = if c >= 6 then acc / 6.0 else lp (c + 1, acc + Tensor.get (bgmmCov, [c, c]))
+        in lp (0, 0.0) end
+
+      (* 7. MeanShift binSeeding on 1e100 coordinates (no Real.round Overflow) *)
+      val xMsBig = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0e100, 1.0e100,
+        1.0e100, 1.0e100,
+        1.0e100, 1.0e100,
+        ~1.0e100, ~1.0e100,
+        ~1.0e100, ~1.0e100,
+        ~1.0e100, ~1.0e100
+      ])
+      val msBig = MlCluster.fitMeanShift {
+        bandwidth = SOME 1.0e99, binSeeding = true, minBinFreq = 1, clusterAll = true, maxIter = 50
+      } xMsBig
+      val msInfo = MlCluster.meanShiftInfo msBig
+
+      (* 8. AffinityPropagation: every exemplar is assigned to its own cluster *)
+      val apM = MlCluster.fitAffinityProp {
+        damping = 0.7, maxIter = 100, convergenceIter = 15, preference = NONE
+      } xOpt3
+      val apInfo = MlCluster.affinityPropInfo apM
+      val apEx = Tensor.toList (#clusterCentersIndices apInfo)
+      val apLbl = #labels apInfo
+      val apPred = MlCluster.predictAffinityProp apM xOpt3
+      fun exemplarsOwnCluster (_, []) = true
+        | exemplarsOwnCluster (c, exId :: rest) =
+            let val idx = Int64.toInt exId
+            in
+              Tensor.get (apLbl, [idx]) = Int64.fromInt c
+              andalso Tensor.get (apPred, [idx]) = Int64.fromInt c
+              andalso exemplarsOwnCluster (c + 1, rest)
+            end
+
+      (* 9. BIRCH on large-offset (1e9) tight clusters: Welford/Chan avoids cancellation *)
+      val xBirch = Tensor.fromList TensorDtype.f64 ([10, 2], [
+        1.0e9 + 0.00, 1.0e9 + 0.00,
+        1.0e9 + 0.05, 1.0e9 + 0.02,
+        1.0e9 + 0.02, 1.0e9 + 0.06,
+        1.0e9 + 0.08, 1.0e9 + 0.04,
+        1.0e9 + 0.03, 1.0e9 + 0.01,
+        1.0e9 + 20.00, 1.0e9 + 20.00,
+        1.0e9 + 20.05, 1.0e9 + 20.03,
+        1.0e9 + 20.02, 1.0e9 + 20.04,
+        1.0e9 + 20.07, 1.0e9 + 20.01,
+        1.0e9 + 20.01, 1.0e9 + 20.06
+      ])
+      val birchM = MlCluster.fitBirch {threshold = 0.5, branchingFactor = 50, nClusters = NONE} xBirch
+      val birchNSub = Tensor.dim (#subclusterCenters (MlCluster.birchInfo birchM), 0)
+    in
+      check ("KMeans 1e200 Lloyd == Elkan labels", Tensor.toList (#labels infoBigL) = Tensor.toList (#labels infoBigE));
+      check ("KMeans 1e200 centers finite", List.all Real.isFinite (Tensor.toList (#centers infoBigE)));
+      check ("KMeans 1e200 predict matches fit labels", Tensor.toList predBig = Tensor.toList (#labels infoBigE));
+      check ("KMeans 1e200 two exact clusters",
+        Tensor.get (#labels infoBigE, [0]) = Tensor.get (#labels infoBigE, [2])
+        andalso Tensor.get (#labels infoBigE, [3]) = Tensor.get (#labels infoBigE, [5])
+        andalso Tensor.get (#labels infoBigE, [0]) <> Tensor.get (#labels infoBigE, [3]));
+      check ("KMeans 1e-200 centers finite & exact clusters",
+        List.all Real.isFinite (Tensor.toList (#centers infoSmall))
+        andalso Tensor.toList predSmall = Tensor.toList (#labels infoSmall)
+        andalso Tensor.get (#labels infoSmall, [0]) <> Tensor.get (#labels infoSmall, [3]));
+      check ("KMeans duplicate points k > nUnique finite",
+        List.all Real.isFinite (Tensor.toList (#centers infoDup))
+        andalso Real.isFinite (#inertia infoDup));
+
+      check ("KMedoids k=1 RandomMedoids finds exact medoid index 2",
+        Tensor.get (#medoidIndices infoMed1Rnd, [0]) = Int64.fromInt 2
+        andalso approx (1.0e~9, #inertia infoMed1Rnd, 100.2));
+      check ("KMedoids k=1 KMedoids++ finds exact medoid index 2",
+        Tensor.get (#medoidIndices infoMed1Pp, [0]) = Int64.fromInt 2
+        andalso approx (1.0e~9, #inertia infoMed1Pp, 100.2));
+
+      check ("OPTICS extracts >= 2 clusters & > 15 non-noise pts on 3 blobs",
+        optMaxLbl3 >= Int64.fromInt 1 andalso optNonNoise3 > 15);
+      check ("OPTICS disconnected maxEps succeeds cleanly",
+        Tensor.size (MlCluster.opticsLabels optDisconn) = 30);
+      check ("OPTICS minSamples > n gives +Inf core distances",
+        List.all (fn v => not (Real.isFinite v) andalso v > 0.0) optBigCore);
+
+      check ("HDBSCAN allowSingleCluster with n < minClusterSize labels all noise",
+        countEq (Int64.fromInt ~1, MlCluster.hdbscanLabels hdbTiny) = 3);
+      check ("HDBSCAN clusterSelectionEpsilon produces valid labels",
+        Tensor.size (MlCluster.hdbscanLabels hdbEps) = 30);
+
+      check ("Ward 5-point SciPy exact linkage distances",
+        approx (1.0e~6, Tensor.get (zWard5, [0, 2]), 1.0)
+        andalso approx (1.0e~6, Tensor.get (zWard5, [1, 2]), 1.5)
+        andalso approx (1.0e~6, Tensor.get (zWard5, [2, 2]), 14.495689014)
+        andalso approx (1.0e~6, Tensor.get (zWard5, [3, 2]), 24.507651866));
+      check ("Ward 1e200 linkage finite & no NaN",
+        List.all Real.isFinite (Tensor.toList zWardBig));
+      check ("cutTree on n=1 empty linkage returns [0]",
+        Tensor.toList cut1 = [Int64.fromInt 0]);
+
+      check ("GMM weights sum == 1.0", approx (1.0e~12, gmmWSum, 1.0));
+      check ("GMM extreme outlier predictProba finite & sums to 1",
+        List.all Real.isFinite farProba andalso approx (1.0e~9, farProbaSum, 1.0));
+      Expect.raises ("fromGmmSpec rejects asymmetric FullCov", isMlErr MlError.SingularCovariance,
+        fn () => MlCluster.fromGmmSpec {weights = oneW, means = oneMean, covariances = asymCov, covType = MlCluster.FullCov});
+      Expect.raises ("fromGmmSpec rejects asymmetric TiedCov", isMlErr MlError.SingularCovariance,
+        fn () => MlCluster.fromGmmSpec {weights = oneW, means = oneMean, covariances = asymTied, covType = MlCluster.TiedCov});
+      check ("BGMM TiedCov diagonal not shrunk by k (nuTied = nuPrior + n)",
+        Real.isFinite bgmmDiagMean andalso bgmmDiagMean > 2.2 andalso bgmmDiagMean < 8.0);
+
+      check ("MeanShift binSeeding 1e100 finite centers",
+        List.all Real.isFinite (Tensor.toList (#clusterCenters msInfo))
+        andalso Tensor.dim (#clusterCenters msInfo, 0) = 2);
+
+      check ("AffinityPropagation every exemplar assigned to own cluster",
+        not (List.null apEx) andalso exemplarsOwnCluster (0, apEx));
+
+      check ("BIRCH large-offset 1e9 merges into 2 subclusters (no cancellation)",
+        birchNSub = 2)
+    end
+
+  fun testAnomalyAuditRegressions () =
+    let
+      (* 1. IsolationForest: maxSamples = 1 neutral score ~0.5, exact harmonic c(3)=5/3, duplicates, extreme range *)
+      val x4 = Tensor.fromList TensorDtype.f64 ([4, 2], [
+        0.0, 0.0,
+        1.0, 1.0,
+        2.0, 2.0,
+        3.0, 3.0
+      ])
+      val if1 = MlAnomaly.fitIForest {
+        nEstimators = 10, maxSamples = SOME 1, contamination = NONE,
+        maxFeatures = 1.0, bootstrap = false, seed = 0w5
+      } x4
+      val sc1 = Tensor.toList (MlAnomaly.scoreSamplesIForest if1 x4)
+
+      (* Exact harmonic oracle: maxSamples = 3 => c(3) = 5/3; tree with root split at x0 < 0.5 -> left leaf size=2, right leaf size=1 *)
+      val exactTree : MlAnomaly.itree = {
+        maxSamples = 3,
+        nodes = Vector.fromList [
+          {feature = 0, splitVal = 0.5, leftChild = 1, rightChild = 2, size = 3},
+          {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = 2},
+          {feature = ~1, splitVal = 0.0, leftChild = ~1, rightChild = ~1, size = 1}
+        ]
+      }
+      val ifExact = MlAnomaly.fromIForestSpec {
+        trees = Vector.fromList [exactTree], maxSamples = 3, nFeatures = 2, offset = ~0.5
+      }
+      val qExact = Tensor.fromList TensorDtype.f64 ([2, 2], [0.0, 0.0, 1.0, 0.0])
+      val scExact = MlAnomaly.scoreSamplesIForest ifExact qExact
+      (* Left leaf: depth 1 + c(2)=1 => path=2, score = -2^(-2 / (5/3)) = -2^(-1.2) *)
+      (* Right leaf: depth 1 + c(1)=0 => path=1, score = -2^(-1 / (5/3)) = -2^(-0.6) *)
+      val expLeft = ~(Math.pow (2.0, ~1.2))
+      val expRight = ~(Math.pow (2.0, ~0.6))
+
+      val xDup6 = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 2.0,
+        1.0, 2.0,
+        1.0, 2.0,
+        1.0, 2.0,
+        1.0, 2.0,
+        1.0, 2.0
+      ])
+      val ifDup = MlAnomaly.fitIForest {
+        nEstimators = 15, maxSamples = SOME 6, contamination = NONE,
+        maxFeatures = 1.0, bootstrap = false, seed = 0w9
+      } xDup6
+      val scDup = Tensor.toList (MlAnomaly.scoreSamplesIForest ifDup xDup6)
+
+      val xExtRange = Tensor.fromList TensorDtype.f64 ([4, 1], [~1.0e308, ~0.5e308, 0.5e308, 1.0e308])
+      val ifExt = MlAnomaly.fitIForest {
+        nEstimators = 15, maxSamples = SOME 4, contamination = NONE,
+        maxFeatures = 1.0, bootstrap = false, seed = 0w11
+      } xExtRange
+      val scExt = Tensor.toList (MlAnomaly.scoreSamplesIForest ifExt xExtRange)
+
+      (* 2. LOF: all-identical duplicates (no Inf/Inf NaN), n=2 with k=5, extreme SqEuclidean (posInf reach) *)
+      val lofDup = MlAnomaly.fitLof {
+        nNeighbors = 3, algo = MlNeighbors.Brute, metric = MlNeighbors.MetricEuclidean,
+        leafSize = 10, contamination = NONE, novelty = true
+      } xDup6
+      val nofDup = Tensor.toList (MlAnomaly.negativeOutlierFactor lofDup)
+      val scLofDup = Tensor.toList (MlAnomaly.scoreSamplesLof lofDup (Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, 2.0, 10.0, 10.0])))
+
+      val xInfLof = Tensor.fromList TensorDtype.f64 ([4, 1], [0.0, 1.0e200, 2.0e200, 3.0e200])
+      val lofInf = MlAnomaly.fitLof {
+        nNeighbors = 2, algo = MlNeighbors.Brute, metric = MlNeighbors.MetricSqEuclidean,
+        leafSize = 10, contamination = NONE, novelty = false
+      } xInfLof
+      val nofInf = Tensor.toList (MlAnomaly.negativeOutlierFactor lofInf)
+
+      (* 3. EllipticEnvelope: small-scale (1e-9) SPD accepted + asymmetric covariance/precision rejected *)
+      val (xEeSmall, _) = Tensor.randNormal {mean = 0.0, std = 1.0e~9} [30, 2] (Random.fromSeed 0w33)
+      val eeSmall = MlAnomaly.fitEllipticEnvelope {
+        contamination = 0.1, supportFraction = NONE, assumeCentered = false, seed = 0w33
+      } xEeSmall
+      val eeMahaSmall = Tensor.toList (MlAnomaly.mahalanobisEllipticEnvelope eeSmall xEeSmall)
+      val eeP = MlAnomaly.ellipticEnvelopeParams eeSmall
+      val asym2 = Tensor.fromList TensorDtype.f64 ([2, 2], [2.0, 1.0, 0.0, 2.0])
+      val eye2 = Tensor.identity TensorDtype.f64 2
+    in
+      check ("IForest maxSamples=1 gives neutral ~0.5 scores",
+        List.all (fn v => approx (1.0e~12, v, ~0.5)) sc1);
+      check ("IForest exact harmonic c(3)=5/3 oracle scores",
+        approx (1.0e~10, Tensor.get (scExact, [0]), expLeft)
+        andalso approx (1.0e~10, Tensor.get (scExact, [1]), expRight));
+      check ("IForest all-duplicate points finite scores",
+        List.all Real.isFinite scDup);
+      check ("IForest extreme ~1e308..1e308 range finite scores",
+        List.all Real.isFinite scExt);
+
+      check ("LOF all-duplicate points finite NOF ~ -1.0 (no NaN)",
+        List.all (fn v => approx (1.0e~9, v, ~1.0)) nofDup);
+      check ("LOF novelty score on duplicates & far point finite",
+        List.all Real.isFinite scLofDup);
+      check ("LOF SqEuclidean 1e200 finite NOF (no 0/0 NaN)",
+        List.all Real.isFinite nofInf);
+
+      check ("EllipticEnvelope 1e-9 scale Mahalanobis finite & non-negative",
+        List.all (fn v => Real.isFinite v andalso v >= 0.0) eeMahaSmall);
+      Expect.raises ("fromEllipticEnvelopeSpec rejects asymmetric covariance", isMlErr MlError.SingularCovariance,
+        fn () => MlAnomaly.fromEllipticEnvelopeSpec {
+          location = #location eeP, covariance = asym2, precision = eye2,
+          offset = #offset eeP, support = #support eeP
+        });
+      Expect.raises ("fromEllipticEnvelopeSpec rejects asymmetric precision", isMlErr MlError.SingularCovariance,
+        fn () => MlAnomaly.fromEllipticEnvelopeSpec {
+          location = #location eeP, covariance = eye2, precision = asym2,
+          offset = #offset eeP, support = #support eeP
+        })
+    end
+
   val tests =
     Test.describe "ml/cluster_anomaly"
       [Test.it "kmeans-lloyd-elkan-minibatch" testKMeansLloydElkanAndMiniBatch,
@@ -465,7 +833,9 @@ struct
        Test.it "gmm-and-bgmm" testGmmAndBgmm,
        Test.it "spectral-meanshift-affinity-birch" testSpectralMeanShiftAffinityBirch,
        Test.it "anomaly-detectors" testAnomalyDetectors,
-       Test.it "pipe-adapters-and-errors" testPipeAdaptersAndErrors]
+       Test.it "pipe-adapters-and-errors" testPipeAdaptersAndErrors,
+       Test.it "cluster-audit-regressions" testClusterAuditRegressions,
+       Test.it "anomaly-audit-regressions" testAnomalyAuditRegressions]
 end
 
 structure MlClusterAnomalyTestsMain =

@@ -306,6 +306,11 @@ struct
         val () = checkNonEmptyFinite ("bootstrapCi.replicates", reps)
         val t0 = #estimate boot
         val () = checkFiniteReal ("bootstrapCi.estimate", t0)
+        val () = checkFiniteReal ("bootstrapCi.bias", #bias boot)
+        val () =
+          if not (Real.isFinite (#se boot)) orelse #se boot < 0.0 then
+            StatsError.fail (StatsError.InvalidInput, "bootstrapCi.se must be finite and >= 0")
+          else ()
         val alpha = 1.0 - confLevel
         val aLo = 0.5 * alpha
         val aHi = 1.0 - 0.5 * alpha
@@ -383,8 +388,8 @@ struct
                       val num = z0 + z
                       val den = 1.0 - acc * num
                     in
-                      if Real.abs den < 1.0e~12 then
-                        if num * (if den >= 0.0 then 1.0 else ~1.0) >= 0.0 then 1.0 else 0.0
+                      if den <= 1.0e~12 then
+                        if num >= 0.0 then 1.0 else 0.0
                       else
                         Dist.cdf stdNormal (z0 + num / den)
                     end

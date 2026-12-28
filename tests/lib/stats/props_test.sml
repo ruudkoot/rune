@@ -295,6 +295,83 @@ struct
           end))
     end
 
+  (* Law 7: HypothesisTest.pAdjust boundedness, monotonicity, inflation, and Sidak small-p stability *)
+  fun lawPAdjustMonotoneAndBounded () =
+    let
+      val gen = Gen.pair (Gen.intRange (2, 16), Gen.intRange (1, 100000))
+      fun show (m, seed) = "m=" ^ Int.toString m ^ " seed=" ^ Int.toString seed
+      val allMethods = [
+        (HypothesisTest.Bonferroni, true),
+        (HypothesisTest.Holm, true),
+        (HypothesisTest.Hochberg, true),
+        (HypothesisTest.Hommel, true),
+        (HypothesisTest.Sidak, true),
+        (HypothesisTest.BenjaminiHochberg, true),
+        (HypothesisTest.BenjaminiYekutieli, true),
+        (HypothesisTest.StoreyQ, false)
+      ]
+    in
+      runProp ("stats-padjust-monotone-bounded", 24, 6,
+        Prop.forAllGen (gen, show) (fn (m, seed) =>
+          let
+            val rng0 = Random.fromSeed (Word64.fromInt seed)
+            val (uTen, _) = Tensor.randUniform {low = 0.0, high = 1.0} [m] rng0
+            val ps = Vector.tabulate (m, fn i =>
+              if i = 0 then 1.0e~12 * (1.0 + Real.fromInt (seed mod 9))
+              else if i = 1 andalso m >= 3 then Tensor.get (uTen, [2])
+              else Tensor.get (uTen, [i]))
+            val fm = Real.fromInt m
+            val ok = List.all (fn (meth, mustInflate) =>
+              let
+                val adj = HypothesisTest.pAdjust meth ps
+                val lenOk = Vector.length adj = m
+                val boundsOk =
+                  Vector.foldli (fn (i, a, acc) =>
+                    let val p = Vector.sub (ps, i)
+                    in
+                      acc andalso Real.isFinite a andalso a >= 0.0 andalso a <= 1.0
+                      andalso (not mustInflate orelse a + 1.0e~15 >= p)
+                    end) true adj
+                fun checkMono i =
+                  if i >= m then true
+                  else
+                    let
+                      val pi = Vector.sub (ps, i)
+                      val ai = Vector.sub (adj, i)
+                      fun inner j =
+                        if j >= m then true
+                        else
+                          let
+                            val pj = Vector.sub (ps, j)
+                            val aj = Vector.sub (adj, j)
+                            val ordOk =
+                              if pi < pj then ai <= aj + 1.0e~14
+                              else if pj < pi then aj <= ai + 1.0e~14
+                              else Real.abs (ai - aj) <= 1.0e~14
+                          in
+                            ordOk andalso inner (j + 1)
+                          end
+                    in
+                      inner (i + 1) andalso checkMono (i + 1)
+                    end
+                val sidakOk =
+                  case meth of
+                    HypothesisTest.Sidak =>
+                      let
+                        val p0 = Vector.sub (ps, 0)
+                        val a0 = Vector.sub (adj, 0)
+                      in
+                        a0 > 0.0 andalso Real.abs (a0 - fm * p0) <= 1.0e~8 * fm * p0
+                      end
+                  | _ => true
+              in
+                lenOk andalso boundsOk andalso checkMono 0 andalso sidakOk
+              end) allMethods
+          in
+            Prop.holds ok
+          end))
+    end
+
   val tests =
     Test.describe "stats/props"
       [Test.it "law-dist-cdf-monotone-quantile" lawDistCdfMonotoneAndQuantile,
@@ -302,7 +379,8 @@ struct
        Test.it "law-ols-qr-orthogonality" lawOlsQrOrthogonality,
        Test.it "law-quantile-duality-gap" lawQuantileDualityGap,
        Test.it "law-kalman-missing-nan-psd" lawKalmanMissingNanPsd,
-       Test.it "law-formula-depth-and-roundtrip" lawFormulaDepthAndRoundTrip]
+       Test.it "law-formula-depth-and-roundtrip" lawFormulaDepthAndRoundTrip,
+       Test.it "law-padjust-monotone-bounded" lawPAdjustMonotoneAndBounded]
 end
 
 structure StatsPropsTestsMain =

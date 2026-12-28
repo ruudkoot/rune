@@ -716,10 +716,13 @@ struct
     val z5 = IntInf.fromInt 5
     val z10 = IntInf.fromInt 10
     val targetFracDigits = 32
+    val maxExactPower = 128
+    val maxAdaptiveShift = 2048
     val tenTarget = IntInf.pow (z10, targetFracDigits)
 
-    fun factorOut (d : IntInf.int, p : IntInf.int, cnt : int) : IntInf.int * int =
-      if IntInf.mod (d, p) = z0 then factorOut (IntInf.div (d, p), p, cnt + 1)
+    fun factorOutBounded (d : IntInf.int, p : IntInf.int, cnt : int) : IntInf.int * int =
+      if cnt > maxExactPower then (d, cnt)
+      else if IntInf.mod (d, p) = z0 then factorOutBounded (IntInf.div (d, p), p, cnt + 1)
       else (d, cnt)
 
     fun rationalToDec (q : Rational.t, extraScale : int) : {sign : int, mantissa : IntInf.int, scale : int} =
@@ -731,10 +734,12 @@ struct
           val aq = Rational.abs q
           val num = Rational.num aq
           val den = Rational.den aq
-          val (d1, c2) = factorOut (den, z2, 0)
-          val (rest, c5) = factorOut (d1, z5, 0)
+          val (d1, c2) = factorOutBounded (den, z2, 0)
+          val (rest, c5) =
+            if c2 > maxExactPower then (d1, 0)
+            else factorOutBounded (d1, z5, 0)
         in
-          if rest = z1 then
+          if rest = z1 andalso c2 <= maxExactPower andalso c5 <= maxExactPower then
             let
               val sc = Int.max (c2, c5)
               val mul = IntInf.* (IntInf.pow (z2, sc - c2), IntInf.pow (z5, sc - c5))
@@ -744,12 +749,24 @@ struct
             end
           else
             let
-              val (qInt, rem) = IntInf.quotRem (IntInf.* (num, tenTarget), den)
+              val extraShift =
+                if IntInf.< (num, den) then
+                  let
+                    val bitDiff = Int.min (maxAdaptiveShift * 4, Int.max (0, IntInf.log2 den - IntInf.log2 num))
+                  in
+                    Int.min (maxAdaptiveShift, (bitDiff * 30103) div 100000 + 1)
+                  end
+                else 0
+              val shift = targetFracDigits + extraShift
+              val tenShift =
+                if extraShift = 0 then tenTarget
+                else IntInf.pow (z10, shift)
+              val (qInt, rem) = IntInf.quotRem (IntInf.* (num, tenShift), den)
               val mant =
                 if IntInf.>= (IntInf.* (rem, z2), den) then IntInf.+ (qInt, z1)
                 else qInt
             in
-              {sign = sgn, mantissa = mant, scale = targetFracDigits + extraScale}
+              {sign = sgn, mantissa = mant, scale = shift + extraScale}
             end
         end
 

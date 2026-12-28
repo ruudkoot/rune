@@ -546,13 +546,212 @@ struct
         accIris > 0.94)
     end
 
+  fun testNumericalAndSecurityEdgeCases () =
+    let
+      (* StandardScaler: large offset (cancellation), huge scale (overflow), constant 0.1 *)
+      val xScaleEdge = Tensor.fromList TensorDtype.f64 ([3, 3], [
+        1.0e12,       1.0e200, 0.1,
+        1.0e12 + 1.0, 2.0e200, 0.1,
+        1.0e12 + 2.0, 3.0e200, 0.1
+      ])
+      val ssEdge = MlPreproc.fitStandardScaler MlPreproc.defaultStandardScalerConfig xScaleEdge
+      val zSsEdge = MlPreproc.transformStandardScaler ssEdge xScaleEdge
+      val ssEdgeP = MlPreproc.standardScalerParams ssEdge
+      val expectedStd0 = Math.sqrt (2.0 / 3.0)
+
+      (* MinMaxScaler: full f64 range [~1e308, 1e308] without hi - lo overflow *)
+      val xMmHuge = Tensor.fromList TensorDtype.f64 ([2, 1], [~1.0e308, 1.0e308])
+      val mmHuge = MlPreproc.fitMinMaxScaler {featureRange = (0.0, 1.0)} xMmHuge
+      val zMmHuge = MlPreproc.transformMinMaxScaler mmHuge xMmHuge
+
+      (* Normalizer: overflow-safe 1e308 and underflow-safe 1e~315 (dense + sparse) *)
+      val xNormExt = Tensor.fromList TensorDtype.f64 ([3, 2], [
+        1.0e308,  1.0e308,
+        1.0e~315, 1.0e~315,
+        0.0,      0.0
+      ])
+      val nL1Ext = MlMatrix.toDense (MlPreproc.normalize MlPreproc.NormL1 (MlMatrix.Dense xNormExt))
+      val nL2Ext = MlMatrix.toDense (MlPreproc.normalize MlPreproc.NormL2 (MlMatrix.Dense xNormExt))
+      val spNormExt = SparseMat.fromTriplets TensorDtype.f64 {
+        rows = 2, cols = 2,
+        entries = [(0, 0, 1.0e308), (0, 1, 1.0e308), (1, 0, 1.0e~315), (1, 1, 1.0e~315)]
+      }
+      val spNormL2 = MlMatrix.toDense (MlPreproc.normalize MlPreproc.NormL2 (MlMatrix.Sparse spNormExt))
+      val invSqrt2 = 1.0 / Math.sqrt 2.0
+
+      (* PowerTransformer near lambda = 0 and lambda = 2 (log1p inverse precision) *)
+      val ptNear = MlPreproc.fromPowerSpec {
+        lambdas = Tensor.fromList TensorDtype.f64 ([4], [1.0e~7, 0.0, 2.0 - 1.0e~7, 2.0]),
+        mean = Tensor.zeros TensorDtype.f64 [4],
+        scale = Tensor.ones TensorDtype.f64 [4],
+        method = MlPreproc.YeoJohnson,
+        standardize = false
+      }
+      val xPtNear = Tensor.fromList TensorDtype.f64 ([2, 4], [
+        ~2.5, ~2.5, ~2.5, ~2.5,
+         3.5,  3.5,  3.5,  3.5
+      ])
+      val xPtNearInv = MlPreproc.inverseTransformPowerTransformer ptNear
+        (MlPreproc.transformPowerTransformer ptNear xPtNear)
+
+      (* OrdinalEncoder & KBinsDiscretizer: huge invalid codes raise InvalidInput, not Overflow *)
+      val xCatSmall = Tensor.fromList TensorDtype.f64 ([3, 1], [1.0, 2.0, 3.0])
+      val oeSmall = MlPreproc.fitOrdinalEncoder {handleUnknown = "error", unknownValue = NONE} xCatSmall
+      val kbSmall = MlPreproc.fitKBinsDiscretizer {nBins = 3, strategy = "uniform", encode = "ordinal"} xCatSmall
+      val xHugeCode = Tensor.fromList TensorDtype.f64 ([1, 1], [1.0e20])
+
+      (* KBinsDiscretizer: tiny-scale feature retains all 3 bins *)
+      val xKbTiny = Tensor.fromList TensorDtype.f64 ([4, 1], [1.0e~15, 2.0e~15, 3.0e~15, 4.0e~15])
+      val kbTiny = MlPreproc.fitKBinsDiscretizer {nBins = 3, strategy = "uniform", encode = "ordinal"} xKbTiny
+      val zKbTiny = MlPreproc.transformKBinsDiscretizer kbTiny xKbTiny
+
+      (* TargetEncoder: large-offset targets avoid sumSqY - cnt*mc^2 cancellation *)
+      val xTeOff = Tensor.fromList TensorDtype.f64 ([4, 1], [0.0, 0.0, 1.0, 1.0])
+      val yTeOff = Tensor.fromList TensorDtype.f64 ([4], [1.0e9, 1.0e9 + 2.0, 1.0e9 + 10.0, 1.0e9 + 12.0])
+      val teOff = MlPreproc.fitTargetEncoderReg {cv = 2, smooth = NONE, seed = 0w7} (xTeOff, yTeOff)
+      val zTeOff = MlPreproc.transformTargetEncoder teOff xTeOff
+
+      (* KnnImputer: tiny-scale distance weights + batched (>= 8) missingness pattern *)
+      val xKnnTinyTr = Tensor.fromList TensorDtype.f64 ([3, 2], [
+        1.0e~20,  10.0,
+        2.0e~20,  20.0,
+        10.0e~20, 100.0
+      ])
+      val knnTiny = MlPreproc.fitKnnImputer {nNeighbors = 2, weights = MlNeighbors.DistanceWeights} xKnnTinyTr
+      val zKnnTiny = MlPreproc.transformKnnImputer knnTiny
+        (Tensor.fromList TensorDtype.f64 ([1, 2], [1.2e~20, nan]))
+      val xKnnBatchTe = Tensor.fromList TensorDtype.f64 ([10, 2], [
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan,
+        1.2e~20, nan
+      ])
+      val zKnnBatch = MlPreproc.transformKnnImputer knnTiny xKnnBatchTe
+
+      (* VarianceThreshold: large offset + exact constant 0.1 *)
+      val xVtEdge = Tensor.fromList TensorDtype.f64 ([3, 2], [
+        1.0e12,       0.1,
+        1.0e12 + 1.0, 0.1,
+        1.0e12 + 2.0, 0.1
+      ])
+      val vtEdge = MlFeature.fitVarianceThreshold {threshold = 0.0} xVtEdge
+      val vtVars = MlFeature.variances vtEdge
+
+      (* fClassif & fRegression: constant 0.1 -> exact (0.0, 1.0), plus large offset & scale *)
+      val xFEdge = Tensor.fromList TensorDtype.f64 ([6, 3], [
+        0.1, 1.0e12,       1.0e200,
+        0.1, 1.0e12 + 1.0, 2.0e200,
+        0.1, 1.0e12 + 2.0, 3.0e200,
+        0.1, 1.0e12 + 10.0, 11.0e200,
+        0.1, 1.0e12 + 11.0, 12.0e200,
+        0.1, 1.0e12 + 12.0, 13.0e200
+      ])
+      val yFCls = Tensor.fromList TensorDtype.i64 ([6], List.map Int64.fromInt [0, 0, 0, 1, 1, 1])
+      val yFReg = Tensor.fromList TensorDtype.f64 ([6], [1.0, 2.0, 3.0, 11.0, 12.0, 13.0])
+      val fClsEdge = MlFeature.fClassif (xFEdge, yFCls)
+      val fRegEdge = MlFeature.fRegression (xFEdge, yFReg)
+
+      (* SelectFromModel: equal importances [0.1, 0.1, 0.1] with threshold=NONE *)
+      val sfmEq = MlFeature.fitSelectFromModelReg {
+        fitImportance = fn _ => Tensor.fromList TensorDtype.f64 ([3], [0.1, 0.1, 0.1]),
+        threshold = NONE,
+        maxFeatures = NONE
+      } (xFEdge, yFReg)
+
+      (* MlPipe.pipelineRegressor with supervised regression transformers *)
+      val regDs = MlDataset.makeRegression {
+        nSamples = 40, nFeatures = 4, nInformative = 2, nTargets = 1, noise = 0.05, bias = 1.0, seed = 0w51
+      }
+      val regPipeKBest = MlPipe.pipelineRegressor (
+        [MlFeature.asSelectKBestReg {scoreFunc = MlFeature.fRegression, k = 2}],
+        MlLinear.asRidge {alpha = 1.0e~3, fitIntercept = true, tol = 1.0e~6, maxIter = 500}
+      )
+      val fRegPipeKBest = #fit regPipeKBest (#x regDs, #y regDs, NONE)
+      val r2PipeKBest = MlMetrics.r2 {
+        yTrue = #y regDs, yPred = #predict fRegPipeKBest (#x regDs), sampleWeight = NONE
+      }
+      val xTePipe = Tensor.fromList TensorDtype.f64 ([8, 1], [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+      val yTePipe = Tensor.fromList TensorDtype.f64 ([8], [1.0, 1.0, 1.0, 1.0, 5.0, 5.0, 5.0, 5.0])
+      val regPipeTe = MlPipe.pipelineRegressor (
+        [MlPreproc.asTargetEncoderReg {cv = 2, smooth = SOME 0.1, seed = 0w9}],
+        MlLinear.asRidge {alpha = 1.0e~3, fitIntercept = true, tol = 1.0e~6, maxIter = 500}
+      )
+      val fRegPipeTe = #fit regPipeTe (xTePipe, yTePipe, NONE)
+      val r2PipeTe = MlMetrics.r2 {
+        yTrue = yTePipe, yPred = #predict fRegPipeTe xTePipe, sampleWeight = NONE
+      }
+    in
+      check ("StandardScaler cancellation/overflow/constant-0.1 stability",
+        approx (1.0e~10, Tensor.get (#scale ssEdgeP, [0]), expectedStd0)
+        andalso approx (1.0e~10, Tensor.get (zSsEdge, [0, 0]), ~1.0 / expectedStd0)
+        andalso approx (1.0e~10, Tensor.get (zSsEdge, [2, 1]), 1.0 / expectedStd0)
+        andalso approx (1.0e~12, Tensor.get (#scale ssEdgeP, [2]), 1.0)
+        andalso approx (1.0e~12, Tensor.get (zSsEdge, [0, 2]), 0.0));
+      check ("MinMaxScaler full f64 range [~1e308, 1e308]",
+        approx (1.0e~12, Tensor.get (zMmHuge, [0, 0]), 0.0)
+        andalso approx (1.0e~12, Tensor.get (zMmHuge, [1, 0]), 1.0));
+      check ("Normalizer overflow-safe 1e308 & underflow-safe 1e~315 dense/sparse",
+        approx (1.0e~12, Tensor.get (nL1Ext, [0, 0]), 0.5)
+        andalso approx (1.0e~12, Tensor.get (nL2Ext, [0, 0]), invSqrt2)
+        andalso approx (1.0e~12, Tensor.get (nL2Ext, [1, 0]), invSqrt2)
+        andalso approx (1.0e~12, Tensor.get (nL2Ext, [2, 0]), 0.0)
+        andalso approx (1.0e~12, Tensor.get (spNormL2, [0, 0]), invSqrt2)
+        andalso approx (1.0e~12, Tensor.get (spNormL2, [1, 0]), invSqrt2));
+      check ("PowerTransformer inverse precision near lambda=0 and lambda=2",
+        Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (xPtNear, xPtNearInv));
+      Expect.raises ("PolynomialFeatures huge (p=10000, degree=10000) raises LimitExceeded fast",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlPreproc.fitPolynomialFeatures {degree = 10000, interactionOnly = false, includeBias = true}
+                   (Tensor.ones TensorDtype.f64 [1, 10000]));
+      Expect.raises ("OrdinalEncoder inverse rejects 1e20 as InvalidInput (not Overflow)",
+        isMlErr MlError.InvalidInput,
+        fn () => MlPreproc.inverseTransformOrdinalEncoder oeSmall xHugeCode);
+      Expect.raises ("KBinsDiscretizer inverse rejects 1e20 as InvalidInput (not Overflow)",
+        isMlErr MlError.InvalidInput,
+        fn () => MlPreproc.inverseTransformKBinsDiscretizer kbSmall xHugeCode);
+      check ("KBinsDiscretizer preserves bins on tiny-scale 1e~15 data",
+        approx (1.0e~12, Tensor.get (zKbTiny, [0, 0]), 0.0)
+        andalso approx (1.0e~12, Tensor.get (zKbTiny, [3, 0]), 2.0));
+      check ("TargetEncoder large-offset variance stability",
+        approx (1.0e~6, Tensor.get (zTeOff, [0, 0]), 1.0e9 + 56.0 / 51.0)
+        andalso approx (1.0e~6, Tensor.get (zTeOff, [2, 0]), 1.0e9 + 556.0 / 51.0));
+      check ("KnnImputer tiny-scale distance weights and batched missingness path",
+        approx (1.0e~10, Tensor.get (zKnnTiny, [0, 1]), 12.0)
+        andalso approx (1.0e~10, Tensor.get (zKnnBatch, [0, 1]), 12.0)
+        andalso approx (1.0e~10, Tensor.get (zKnnBatch, [9, 1]), 12.0));
+      check ("VarianceThreshold large-offset variance and exact constant 0.1",
+        approx (1.0e~10, Tensor.get (vtVars, [0]), 2.0 / 3.0)
+        andalso Real.== (Tensor.get (vtVars, [1]), 0.0)
+        andalso Tensor.toList (MlFeature.getSupport vtEdge) = [true, false]);
+      check ("fClassif & fRegression constant-0.1 exact (0,1) and large-offset/scale",
+        Real.== (Tensor.get (#scores fClsEdge, [0]), 0.0)
+        andalso Real.== (Tensor.get (#pvalues fClsEdge, [0]), 1.0)
+        andalso approx (1.0e~8, Tensor.get (#scores fClsEdge, [1]), 150.0)
+        andalso approx (1.0e~8, Tensor.get (#scores fClsEdge, [2]), 150.0)
+        andalso Real.== (Tensor.get (#scores fRegEdge, [0]), 0.0)
+        andalso Real.== (Tensor.get (#pvalues fRegEdge, [0]), 1.0)
+        andalso Tensor.get (#scores fRegEdge, [1]) > 1.0e12
+        andalso Tensor.get (#scores fRegEdge, [2]) > 1.0e12);
+      check ("SelectFromModel equal importances [0.1,0.1,0.1] selects all",
+        Tensor.toList (MlFeature.fromModelSupport sfmEq) = [true, true, true]);
+      check ("MlPipe.pipelineRegressor passes y to SelectKBestReg and TargetEncoderReg",
+        r2PipeKBest > 0.99 andalso r2PipeTe > 0.99)
+    end
+
   val tests =
     Test.describe "ml/preproc-feature"
       [Test.it "scalers-and-normalizer" testScalers,
        Test.it "nonlinear-transforms" testNonLinearTransforms,
        Test.it "encoders-and-discretizers" testEncodersAndDiscretizers,
        Test.it "imputers-simple-knn-mice" testImputers,
-       Test.it "feature-selection-and-pipe" testFeatureSelection]
+       Test.it "feature-selection-and-pipe" testFeatureSelection,
+       Test.it "numerical-and-security-edge-cases" testNumericalAndSecurityEdgeCases]
 end
 
 structure MlPreprocFeatureTestsMain =

@@ -308,6 +308,90 @@ struct
         andalso containsSub "a\\textless{}b\\_1\\&c\\textgreater{}d" sgLatexEsc)
     end
 
+  fun testAuditRegressions () =
+    let
+      val opts = StatsPretty.defaultOptions
+      val nanVal = 0.0 / 0.0
+      val tinyPRes : HypothesisTest.test_result = {
+        method = "Test\027[31m\nInjected\tTitle",
+        statistic = Real.negInf,
+        df = SOME Real.posInf,
+        pValue = 1.23e~10,
+        ci = SOME (nanVal, ~1.5),
+        estimate = SOME (~2.5e~6),
+        nullValue = 0.0,
+        alternative = HypothesisTest.TwoSided
+      }
+      val renderedTest = StatsPretty.renderTest opts tinyPRes
+      val negInfPRes : HypothesisTest.test_result = {
+        method = "NegInfP",
+        statistic = 0.0,
+        df = NONE,
+        pValue = Real.negInf,
+        ci = NONE,
+        estimate = NONE,
+        nullValue = 0.0,
+        alternative = HypothesisTest.TwoSided
+      }
+      val renderedNegInfP = StatsPretty.renderTest opts negInfPRes
+
+      val n = 12
+      val xEsc = Tensor.tabulate TensorDtype.f64 ([n, 2], fn [i, j] =>
+        if j = 0 then 1.0 else Real.fromInt i / 6.0
+      | _ => 0.0)
+      val yEsc = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        1.0 + 2.0 * Tensor.get (xEsc, [i, 1]) + (if i mod 2 = 0 then 0.05 else ~0.05)
+      | _ => 0.0)
+      val olsDirty = Regression.fitOls {
+        x = xEsc, y = yEsc, weights = NONE,
+        featureNames = SOME (Vector.fromList ["(Intercept)", "a|b'c\027[1m\nx"]),
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val dirtyModels = [("M|1's\027[2J\n", StatsPretty.StargazerOls olsDirty)]
+      val sgAscii = StatsPretty.stargazer StatsPretty.FormatAscii dirtyModels
+      val sgMd = StatsPretty.stargazer StatsPretty.FormatMarkdown dirtyModels
+      val sgLatex = StatsPretty.stargazer StatsPretty.FormatLatex dirtyModels
+      val sgHtml = StatsPretty.stargazer StatsPretty.FormatHtml dirtyModels
+
+      val mDirty = BayesModel.build {
+        params = [{name = "mu\027[31m\nctrl", bijector = Bijector.identity 1}],
+        logProbVar = fn p =>
+          LogProb.normal {
+            mu = Autograd.const (Tensor.scalar TensorDtype.f64 0.0),
+            sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)
+          } (p "mu\027[31m\nctrl"),
+        pointwiseLogLik = NONE, generated = NONE
+      }
+      val pBayesDirty = StatsRepl.prettyBayesModel 4 () mDirty
+      val renderedExtremeWidth = StatsPretty.render 999999 (StatsPretty.docTest opts tinyPRes)
+      val renderedTinyWidth = StatsPretty.render 0 (StatsPretty.docTest opts tinyPRes)
+    in
+      check ("fmtPVal uses ASCII minus (no tilde) & formats nan/inf/-inf cleanly",
+        containsSub "1.23E-10" renderedTest
+        andalso not (containsSub "~" renderedTest)
+        andalso containsSub "-inf" renderedTest
+        andalso containsSub "inf" renderedTest
+        andalso containsSub "nan" renderedTest
+        andalso containsSub "-inf" renderedNegInfP);
+      check ("Control chars (ESC/newline/tab) sanitized across renderTest, stargazer, & StatsRepl",
+        not (containsSub "\027" renderedTest)
+        andalso containsSub "Test[31m Injected Title" renderedTest
+        andalso not (containsSub "\027" sgAscii)
+        andalso not (containsSub "\027" sgMd)
+        andalso not (containsSub "\027" sgLatex)
+        andalso not (containsSub "\027" sgHtml)
+        andalso not (prettyContains "\027" pBayesDirty)
+        andalso prettyContains "mu[31m ctrl" pBayesDirty);
+      check ("Markdown escapes '|' and HTML escapes single quote",
+        containsSub "M\\|1's" sgMd
+        andalso containsSub "a\\|b'c" sgMd
+        andalso containsSub "M|1&#39;s" sgHtml
+        andalso containsSub "a|b&#39;c" sgHtml);
+      check ("Width clamping handles 0 and 999999 cleanly",
+        String.size renderedExtremeWidth > 10
+        andalso String.size renderedTinyWidth > 10)
+    end
+
   fun testStatsRepl () =
     let
       val n = 16
@@ -351,7 +435,8 @@ struct
     Test.describe "stats/pretty_repl"
       [Test.it "formatters-and-stargazer" testFormattersAndStargazer,
        Test.it "stats-repl-options-and-printers" testStatsRepl,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure StatsPrettyReplTestsMain =

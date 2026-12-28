@@ -94,6 +94,29 @@ struct
     if z >= 0.0 then z + Math.ln (1.0 + Math.exp (~z))
     else Math.ln (1.0 + Math.exp z)
 
+  fun ln1p (x : real) : real =
+    if not (Real.isFinite x) then Math.ln (1.0 + x)
+    else
+      let val u = 1.0 + x
+      in if Real.== (u, 1.0) then x else Math.ln u * (x / (u - 1.0)) end
+
+  fun clampNonNegVar (v : real) : real =
+    if Real.isNan v then v
+    else if v <= 0.0 then 0.0
+    else v
+
+  fun checkMatrixBytes (rows : int, cols : int, whereName : string) : unit =
+    let
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt rows, IntInf.fromInt cols), IntInf.fromInt 8)
+    in
+      if IntInf.> (bytes, #maxBytes MlError.defaultLimits) then
+        MlError.fail (MlError.LimitExceeded,
+          whereName ^ " matrix [" ^ Int.toString rows ^ ", " ^ Int.toString cols ^
+          "] exceeds defaultLimits.maxBytes")
+      else
+        ()
+    end
+
   fun dotRv (a : RealVector.vector, b : RealVector.vector) : real =
     let
       val n = RealVector.length a
@@ -160,7 +183,9 @@ struct
     | Matern {nu, lengthScale, bounds} =>
         let
           val () =
-            if Real.abs (nu - 0.5) > 1.0e~12
+            if not (Real.isFinite nu) then
+              MlError.fail (MlError.NonFiniteInput, "Matern nu must be finite")
+            else if Real.abs (nu - 0.5) > 1.0e~12
                andalso Real.abs (nu - 1.5) > 1.0e~12
                andalso Real.abs (nu - 2.5) > 1.0e~12 then
               MlError.fail (MlError.InvalidConfig,
@@ -554,17 +579,23 @@ struct
             val inv2a = 0.5 / alpha
             val kArr = RealArray.array (mn, 0.0)
             val uArr = RealArray.array (if needGrad then mn else 0, 0.0)
+            val lnuArr = RealArray.array (if needGrad then mn else 0, 0.0)
             val () =
               let
                 fun lp i =
                   if i >= mn then ()
                   else
                     let
-                      val u = 1.0 + RealVector.sub (r2, i) * inv2a
-                      val kv = Math.pow (u, ~alpha)
+                      val xScaled = RealVector.sub (r2, i) * inv2a
+                      val u = 1.0 + xScaled
+                      val lnu = ln1p xScaled
+                      val kv = Math.exp (~alpha * lnu)
                     in
                       RealArray.update (kArr, i, kv);
-                      if needGrad then RealArray.update (uArr, i, u) else ();
+                      if needGrad then
+                        (RealArray.update (uArr, i, u);
+                         RealArray.update (lnuArr, i, lnu))
+                      else ();
                       lp (i + 1)
                     end
               in
@@ -577,6 +608,7 @@ struct
               else
                 let
                   val uVec = RealArray.vector uArr
+                  val lnuVec = RealArray.vector lnuArr
                   val lsGrads =
                     if lsFixed then []
                     else
@@ -599,7 +631,7 @@ struct
                            val uv = RealVector.sub (uVec, i)
                            val r2i = RealVector.sub (r2, i)
                          in
-                           kv * (0.5 * r2i / uv - alpha * Math.ln uv)
+                           kv * (0.5 * r2i / uv - alpha * RealVector.sub (lnuVec, i))
                          end))]
                 in
                   lsGrads @ alGrads
@@ -733,8 +765,8 @@ struct
 
   fun evalKernel (k : gp_kernel) (x : Tensor.f64, y : Tensor.f64) : Tensor.f64 =
     let
-      val (_, p1) = MlMatrix.validateDense2d {allowNaN = false} x
-      val (_, p2) = MlMatrix.validateDense2d {allowNaN = false} y
+      val (m1, p1) = MlMatrix.validateDense2d {allowNaN = false} x
+      val (m2, p2) = MlMatrix.validateDense2d {allowNaN = false} y
       val () =
         if p1 <> p2 then
           MlError.fail (MlError.ShapeMismatch,
@@ -743,6 +775,7 @@ struct
         else
           ()
       val () = validateKernel (SOME p1, k)
+      val () = checkMatrixBytes (m1, m2, "evalKernel")
     in
       #1 (evalKernelCore (false, false, k, x, y))
     end
@@ -838,8 +871,12 @@ struct
       val d = List.length specs
     in
       if d = 0 then
-        let val (lml, _) = evalObjGrad (kernel, false)
-        in (kernel, lml) end
+        let
+          val kerFixed = setParams (kernel, RealVector.fromList [])
+          val (lml, _) = evalObjGrad (kerFixed, false)
+        in
+          (kerFixed, lml)
+        end
       else
         let
           val theta0 = Tensor.fromRealVector ([d], RealVector.fromList (List.map #1 specs))
@@ -1013,9 +1050,12 @@ struct
           MlError.fail (MlError.InvalidConfig, "alpha must be finite and >= 0.0")
         else if nRestartsOptimizer < 0 then
           MlError.fail (MlError.InvalidConfig, "nRestartsOptimizer must be >= 0")
+        else if nRestartsOptimizer > #maxIter MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "nRestartsOptimizer exceeds defaultLimits.maxIter")
         else
           ()
       val () = validateKernel (SOME p, kernel)
+      val () = checkMatrixBytes (n, n, "fitGpr")
       val xC = Tensor.contiguous x
       val yC = Tensor.contiguous y
       val (yMean, yStd, yNorm) =
@@ -1073,6 +1113,8 @@ struct
             " features, got " ^ Int.toString pIn)
         else
           ()
+      val () = checkMatrixBytes (m, n, "predictGpr")
+      val () = if returnCov then checkMatrixBytes (m, m, "predictGpr covariance") else ()
       val kStar = #1 (evalKernelCore (false, false, #kernel model, x, xTrain))
       val meanNorm = Blas.mv (kStar, #alpha model)
       val yMean = #yMean model
@@ -1111,8 +1153,8 @@ struct
                   let
                     val covRv = Tensor.toRealVector (Tensor.contiguous cov)
                     val stdVec = RealVector.tabulate (m, fn j =>
-                      let val d = RealVector.sub (covRv, j * m + j)
-                      in if d > 0.0 then Math.sqrt d else 0.0 end)
+                      let val d = clampNonNegVar (RealVector.sub (covRv, j * m + j))
+                      in if Real.isNan d then d else Math.sqrt d end)
                   in
                     SOME (Tensor.fromRealVector ([m], stdVec))
                   end
@@ -1129,8 +1171,8 @@ struct
                     else
                       let val vij = RealVector.sub (vRv, i * m + j)
                       in sumSq (i + 1, acc + vij * vij) end
-                  val vRaw = RealVector.sub (diagSS, j) - sumSq (0, 0.0)
-                  val sNorm = if vRaw > 0.0 then Math.sqrt vRaw else 0.0
+                  val vRaw = clampNonNegVar (RealVector.sub (diagSS, j) - sumSq (0, 0.0))
+                  val sNorm = if Real.isNan vRaw then vRaw else Math.sqrt vRaw
                 in
                   yStd * sNorm
                 end)
@@ -1147,6 +1189,8 @@ struct
           MlError.fail (MlError.InvalidConfig, "nSamples must be >= 1")
         else
           ()
+      val (mIn, _) = MlMatrix.validateDense2d {allowNaN = false} x
+      val () = checkMatrixBytes (mIn, nSamples, "sampleGpr")
       val {mean, cov = covOpt, ...} =
         predictGpr {returnStd = false, returnCov = true} model x
       val cov = valOf covOpt
@@ -1244,7 +1288,8 @@ struct
     RealVector.map (fn w => w * invSqrtPi) gh15RawWeights
 
   fun ghLogisticProb (mean : real, var : real) : real =
-    if var <= 1.0e~14 then sigmoid mean
+    if Real.isNan mean orelse Real.isNan var then 0.0 / 0.0
+    else if var <= 1.0e~14 then sigmoid mean
     else
       let
         val scale = Math.sqrt (2.0 * var)
@@ -1339,7 +1384,7 @@ struct
         end
 
       fun newtonLoop (iter : int, fTen : Tensor.f64, aCurTen : Tensor.f64, psiCur : real) =
-        if iter >= maxIter then fTen
+        if iter >= maxIter then (fTen, aCurTen)
         else
           let
             val fRv = Tensor.toRealVector (Tensor.contiguous fTen)
@@ -1389,20 +1434,19 @@ struct
                 Real.abs (RealVector.sub (fNextRv, i) - RealVector.sub (fRv, i))))
             val diff = maxDiff (0, 0.0)
           in
-            if diff < 1.0e~6 then fNextTen
+            if diff < 1.0e~9 then (fNextTen, aNextTen)
             else newtonLoop (iter + 1, fNextTen, aNextTen, psiNext)
           end
 
       val f0 = Tensor.zeros TensorDtype.f64 [n]
       val a0 = Tensor.zeros TensorDtype.f64 [n]
       val psi0 = logLikSum (Tensor.toRealVector f0)
-      val fHat = newtonLoop (0, f0, a0, psi0)
+      val (fHat, aHatTen) = newtonLoop (0, f0, a0, psi0)
       val fHatRv = Tensor.toRealVector (Tensor.contiguous fHat)
+      val aHatRv = Tensor.toRealVector (Tensor.contiguous aHatTen)
       val (piRv, _, swRv, lMat) = computeState fHatRv
-      val aRv = RealVector.tabulate (n, fn i =>
-        RealVector.sub (y01Rv, i) - RealVector.sub (piRv, i))
       val lml =
-        ~0.5 * dotRv (aRv, fHatRv)
+        ~0.5 * dotRv (aHatRv, fHatRv)
         + logLikSum fHatRv
         - logDetLowerHalf (lMat, n)
     in
@@ -1411,7 +1455,7 @@ struct
         piHat = Tensor.fromRealVector ([n], piRv),
         sqrtW = Tensor.fromRealVector ([n], swRv),
         choleskyL = lMat,
-        aVec = Tensor.fromRealVector ([n], aRv),
+        aVec = aHatTen,
         lml = lml
       }
     end
@@ -1562,11 +1606,16 @@ struct
             "GaussianProcessClassifier requires at least 2 distinct classes")
         else if maxIterPredict < 1 then
           MlError.fail (MlError.InvalidConfig, "maxIterPredict must be >= 1")
+        else if maxIterPredict > #maxIter MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "maxIterPredict exceeds defaultLimits.maxIter")
         else if nRestartsOptimizer < 0 then
           MlError.fail (MlError.InvalidConfig, "nRestartsOptimizer must be >= 0")
+        else if nRestartsOptimizer > #maxIter MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "nRestartsOptimizer exceeds defaultLimits.maxIter")
         else
           ()
       val () = validateKernel (SOME p, kernel)
+      val () = checkMatrixBytes (n, n, "fitGpc")
       val xC = Tensor.contiguous x
       val cv = Tensor.toVector classes
       val yv = Tensor.toVector y
@@ -1606,6 +1655,7 @@ struct
     let
       val xTrain = #xTrain st
       val n = case Tensor.shape xTrain of [r, _] => r | _ => 0
+      val () = checkMatrixBytes (n, m, "predictProbaGpc")
       val kStar = #1 (evalKernelCore (false, false, #kernel st, xTrain, x))
       val kStarRv = Tensor.toRealVector (Tensor.contiguous kStar)
       val fMean = Blas.mv (Tensor.transpose2d kStar, #aVec st)
@@ -1643,7 +1693,7 @@ struct
             else
               let val vij = RealVector.sub (vRv, i * m + j)
               in sumSq (i + 1, acc + vij * vij) end
-          val fVar = Real.max (0.0, RealVector.sub (diagSS, j) - sumSq (0, 0.0))
+          val fVar = clampNonNegVar (RealVector.sub (diagSS, j) - sumSq (0, 0.0))
         in
           ghLogisticProb (RealVector.sub (fMeanRv, j), fVar)
         end)

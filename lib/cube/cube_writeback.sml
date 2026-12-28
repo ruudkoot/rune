@@ -191,10 +191,16 @@ struct
       val kQ = Rational.fromInt k
       val weighted = isWeightedMode allocMode
 
+      val seenRef = ref (CoordMap.empty : unit CoordMap.map)
       val parsed =
         List.map (fn (coord, baseVal, weightOpt) =>
           let
             val nc = normalizeCoord coord
+            val () =
+              if CoordMap.member (!seenRef, nc) then
+                raise WritebackError "Duplicate leaf coordinate in writeback allocation"
+              else
+                seenRef := CoordMap.insert (!seenRef, nc, ())
             val vQ = toRationalOrRaise ("Leaf base value", true, baseVal)
             val wQ =
               if not weighted then Rational.zero
@@ -253,10 +259,16 @@ struct
       val kR = Real.fromInt k
       val weighted = isWeightedMode allocMode
 
+      val seenRef = ref (CoordMap.empty : unit CoordMap.map)
       val parsed =
         List.map (fn (coord, baseVal, weightOpt) =>
           let
             val nc = normalizeCoord coord
+            val () =
+              if CoordMap.member (!seenRef, nc) then
+                raise WritebackError "Duplicate leaf coordinate in writeback allocation"
+              else
+                seenRef := CoordMap.insert (!seenRef, nc, ())
             val vR = toRealOrRaise ("Leaf base value", true, baseVal)
             val wR =
               if not weighted then 0.0
@@ -504,8 +516,8 @@ struct
       val diffRows =
         List.foldl (fn (k, acc) =>
           let
-            val dA = lookupDelta (scA, k)
-            val dB = lookupDelta (scB, k)
+            val dA = Option.getOpt (CoordMap.find (#deltas scA, k), CubeVal.Empty)
+            val dB = Option.getOpt (CoordMap.find (#deltas scB, k), CubeVal.Empty)
           in
             if CubeVal.equal (dA, dB) then acc
             else

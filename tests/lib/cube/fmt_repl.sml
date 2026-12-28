@@ -357,10 +357,83 @@ struct
              andalso not (prettyContains "molap=" pCsUniNoBanner))
     end
 
+  fun testAuditFmtRegressions () =
+    let
+      fun mkMem (id : int, nm : string, mun : string) : CubeDim.member_info = {
+        id = id, dimName = "D", hierName = "H", levelName = "L", levelDepth = 1,
+        name = nm, uniqueName = mun, key = CubeDim.KInt id, parent = NONE,
+        unaryOp = CubeDim.OpPlus, isAll = false, isLeaf = true, properties = []
+      }
+      val zeroStats : CellSet.exec_stats = {
+        molapHits = 0, rolapRelBatches = 0, rolapSqliteBatches = 0,
+        sqliteRowsFetched = 0, calcPasses = 0, cellsEvaluated = 30,
+        cellsNonEmpty = 30, pushedSqls = []
+      }
+      val escSlicer = mkMem (1, "Bad", "[D].[H].[\027[31mRED\nINJ]")
+      val colAx : CellSet.axis = {
+        axisId = MdxAst.AxisColumns, hierarchies = ["[Measures]"],
+        positions = Vector.fromList [{ordinal = 0, members = [mkMem (0, "V", "[Measures].[V]")]}]
+      }
+      val rowAx : CellSet.axis = {
+        axisId = MdxAst.AxisRows, hierarchies = ["[R]"],
+        positions = Vector.fromList [{ordinal = 0, members = [mkMem (1, "R0", "[R].[R0]")]}]
+      }
+      (* 30 page positions > default 24 maxSlices cap to verify forward slice ordering *)
+      val pageAx : CellSet.axis = {
+        axisId = MdxAst.AxisPages, hierarchies = ["[P]"],
+        positions = Vector.tabulate (30, fn i =>
+          {ordinal = i, members = [mkMem (i, "P" ^ Int.toString i,
+             if i = 0 then "[P].[P0\027[2J]" else "[P].[P" ^ Int.toString i ^ "]")]})
+      }
+      val cs30 = CellSet.make {
+        cubeName = "Cube\027[31mBad\nName",
+        slicer = [escSlicer],
+        axes = Vector.fromList [colAx, rowAx, pageAx],
+        cells = Vector.tabulate (30, fn i =>
+          {ordinal = i, coords = [0, 0, i], value = CubeVal.VInt64 (Int64.fromInt i),
+           formatted = Int.toString i, formatString = NONE, solveOrder = 0}),
+        stats = zeroStats
+      }
+      val out30 = CubeFmt.cellSetToString cs30
+
+      (* Negative options clamping & negative AxisNum ASCII '-' *)
+      val negOut = CubeFmt.cellSetToStringWith {
+        maxRows = ~5, maxCols = ~3, maxCellWidth = ~10,
+        ascii = true, showSlicer = true, showStats = true,
+        indentHierarchy = true, emptyText = ""
+      } cs30
+      val negAxCs = CellSet.make {
+        cubeName = "NegAx", slicer = [],
+        axes = Vector.fromList [
+          colAx, rowAx,
+          {axisId = MdxAst.AxisNum ~1, hierarchies = ["[P]"],
+           positions = Vector.fromList [{ordinal = 0, members = [mkMem (0, "P0", "[P].[P0]")]}]}
+        ],
+        cells = Vector.fromList [{ordinal = 0, coords = [0, 0, 0], value = CubeVal.VInt64 1,
+                                  formatted = "1", formatString = NONE, solveOrder = 0}],
+        stats = zeroStats
+      }
+      val negAxStr = CubeFmt.cellSetToString negAxCs
+    in
+      check ("slicer, stats cubeName, and 3D slice headers sanitize ANSI ESC and control characters",
+             not (hasSub "\027" out30)
+             andalso hasSub "\\n" out30);
+      check ("3D slice cap preserves forward lexicographical order (Slice 1/30 = P0, Slice 2/30 = P1) and reports remaining count",
+             hasSub "Slice 1/30: PAGES=[P].[P0" out30
+             andalso hasSub "Slice 2/30: PAGES=[P].[P1]" out30
+             andalso not (hasSub "Slice 1/30: PAGES=[P].[P23]" out30)
+             andalso hasSub "... (6 more slices)" out30);
+      check ("negative width/row/col options clamp safely and negative AxisNum uses ASCII '-'",
+             String.size negOut > 0
+             andalso hasSub "AXIS(-1)" negAxStr
+             andalso not (hasSub "AXIS(~1)" negAxStr))
+    end
+
   val tests =
     Test.describe "cube/fmt_repl"
       [Test.it "cubefmt-0d-1d-2d-3d-utf8-csv-summary" testCubeFmt,
-       Test.it "cuberepl-pretty-printers-and-refs" testCubeRepl]
+       Test.it "cuberepl-pretty-printers-and-refs" testCubeRepl,
+       Test.it "cubefmt-audit-sanitize-slice-order-clamping" testAuditFmtRegressions]
 end
 
 structure CubeFmtReplMain =

@@ -421,6 +421,27 @@ struct
       lp (0, 0.0)
     end
 
+  fun checkQuadraticLimit (what : string, n : int, bytesPerPair : int) : unit =
+    let
+      val nn = IntInf.* (IntInf.fromInt n, IntInf.fromInt n)
+      val need = IntInf.* (nn, IntInf.fromInt bytesPerPair)
+    in
+      if IntInf.> (need, #maxBytes MlError.defaultLimits) then
+        MlError.fail (MlError.LimitExceeded,
+          what ^ ": O(n^2) working set for n=" ^ Int.toString n ^ " exceeds maxBytes")
+      else ()
+    end
+
+  fun maxAbsRv (rv : RealVector.vector) : real =
+    let
+      val len = RealVector.length rv
+      fun lp (i, mx) =
+        if i >= len then mx
+        else lp (i + 1, Real.max (mx, Real.abs (RealVector.sub (rv, i))))
+    in
+      lp (0, 0.0)
+    end
+
   fun sqDistArrArr (aArr : RealArray.array, aOff : int, bArr : RealArray.array, bOff : int, p : int) : real =
     let
       fun lp (c, acc) =
@@ -430,6 +451,60 @@ struct
           in lp (c + 1, acc + d * d) end
     in
       lp (0, 0.0)
+    end
+
+  fun l2DistRow (xv : RealVector.vector, xOff : int, yv : RealVector.vector, yOff : int, p : int) : real =
+    let
+      val sq = sqDistRow (xv, xOff, yv, yOff, p)
+    in
+      if Real.isFinite sq andalso sq > 1.0e~280 then Math.sqrt sq
+      else
+        let
+          fun maxD (c, mx) =
+            if c >= p then mx
+            else maxD (c + 1, Real.max (mx, Real.abs (RealVector.sub (xv, xOff + c) - RealVector.sub (yv, yOff + c))))
+          val mx = maxD (0, 0.0)
+        in
+          if Real.== (mx, 0.0) then 0.0
+          else if not (Real.isFinite mx) then Real.posInf
+          else
+            let
+              fun sumS (c, acc) =
+                if c >= p then mx * Math.sqrt acc
+                else
+                  let val r = (RealVector.sub (xv, xOff + c) - RealVector.sub (yv, yOff + c)) / mx
+                  in sumS (c + 1, acc + r * r) end
+            in
+              sumS (0, 0.0)
+            end
+        end
+    end
+
+  fun l2DistRowArr (xv : RealVector.vector, xOff : int, yArr : RealArray.array, yOff : int, p : int) : real =
+    let
+      val sq = sqDistRowArr (xv, xOff, yArr, yOff, p)
+    in
+      if Real.isFinite sq andalso sq > 1.0e~280 then Math.sqrt sq
+      else
+        let
+          fun maxD (c, mx) =
+            if c >= p then mx
+            else maxD (c + 1, Real.max (mx, Real.abs (RealVector.sub (xv, xOff + c) - RealArray.sub (yArr, yOff + c))))
+          val mx = maxD (0, 0.0)
+        in
+          if Real.== (mx, 0.0) then 0.0
+          else if not (Real.isFinite mx) then Real.posInf
+          else
+            let
+              fun sumS (c, acc) =
+                if c >= p then mx * Math.sqrt acc
+                else
+                  let val r = (RealVector.sub (xv, xOff + c) - RealArray.sub (yArr, yOff + c)) / mx
+                  in sumS (c + 1, acc + r * r) end
+            in
+              sumS (0, 0.0)
+            end
+        end
     end
 
   fun meanFeatureVar (xv : RealVector.vector, n : int, p : int) : real =
@@ -964,8 +1039,15 @@ struct
           MlError.fail (MlError.InvalidInput,
             "nSamples (" ^ Int.toString n ^ ") must be >= nClusters (" ^ Int.toString k ^ ")")
         else ()
-      val xCont = Tensor.contiguous x
-      val xv = Tensor.toRealVector xCont
+      val xContOrig = Tensor.contiguous x
+      val xvOrig = Tensor.toRealVector xContOrig
+      val scaleAbs = maxAbsRv xvOrig
+      val useRescale = scaleAbs > 1.0e140 orelse (scaleAbs > 0.0 andalso scaleAbs < 1.0e~140)
+      val xCont =
+        if useRescale then
+          Tensor.fromRealVector ([n, p], RealVector.map (fn v => v / scaleAbs) xvOrig)
+        else xContOrig
+      val xv = if useRescale then Tensor.toRealVector xCont else xvOrig
       val mVar = meanFeatureVar (xv, n, p)
       val tolEff = if mVar > 0.0 then #tol cfg * mVar else #tol cfg
 
@@ -989,15 +1071,21 @@ struct
             runTries (t + 1, g', bestNext)
           end
 
-      val (bestC, bestLbl, bestInertia, bestIter) =
+      val (bestC0, bestLbl, bestInertia0, bestIter) =
         runTries (0, Random.fromSeed (#seed cfg), NONE)
+      val bestCentersVec =
+        if useRescale then RealVector.map (fn v => v * scaleAbs) (RealArray.vector bestC0)
+        else RealArray.vector bestC0
+      val bestInertia =
+        if useRescale then bestInertia0 * scaleAbs * scaleAbs
+        else bestInertia0
       val countsArr = RealArray.array (k, 0.0)
       val () =
         let fun lp i = if i >= n then () else (let val c = Array.sub (bestLbl, i) in RealArray.update (countsArr, c, RealArray.sub (countsArr, c) + 1.0) end; lp (i + 1))
         in lp 0 end
     in
       {
-        centers = Tensor.fromRealVector ([k, p], RealArray.vector bestC),
+        centers = Tensor.fromRealVector ([k, p], bestCentersVec),
         labels = i64VecFromIntArray (bestLbl, n),
         inertia = bestInertia,
         nIter = bestIter,
@@ -1012,8 +1100,8 @@ struct
       val () = checkFeatureMatch (#nFeatures m, p, "predictKMeans")
       val k = Tensor.dim (#centers m, 0)
       val xCont = Tensor.contiguous x
-      val d2Mat = Tensor.cdist Tensor.DistSqEuclidean (xCont, #centers m)
-      val d2v = Tensor.toRealVector (Tensor.contiguous d2Mat)
+      val dMat = Tensor.cdist Tensor.DistEuclidean (xCont, #centers m)
+      val dv = Tensor.toRealVector (Tensor.contiguous dMat)
       val lbl = Array.array (n, 0)
       fun lp i =
         if i >= n then ()
@@ -1023,10 +1111,10 @@ struct
             fun bestJ (j, bJ, bD) =
               if j >= k then bJ
               else
-                let val d = RealVector.sub (d2v, rowOff + j)
+                let val d = RealVector.sub (dv, rowOff + j)
                 in if d < bD then bestJ (j + 1, j, d) else bestJ (j + 1, bJ, bD) end
           in
-            Array.update (lbl, i, bestJ (1, 0, RealVector.sub (d2v, rowOff)));
+            Array.update (lbl, i, bestJ (1, 0, RealVector.sub (dv, rowOff)));
             lp (i + 1)
           end
       val () = lp 0
@@ -1220,14 +1308,53 @@ struct
       val counts = RealArray.array (k, 0.0)
       val bSize = Int.min (n, #batchSize cfg)
       val tolEff = #tol cfg * meanFeatureVar (xv, n, p)
+      val reassRatio = #reassignmentRatio cfg
+
+      fun reassignLowCount (bIdx : int list, g : Random.gen) : Random.gen =
+        if reassRatio <= 0.0 orelse List.null bIdx then g
+        else
+          let
+            fun findMaxCnt (j, mx) =
+              if j >= k then mx
+              else findMaxCnt (j + 1, Real.max (mx, RealArray.sub (counts, j)))
+            val maxCnt = findMaxCnt (0, 0.0)
+            val cutoff = reassRatio * maxCnt
+          in
+            if maxCnt <= 0.0 then g
+            else
+              let
+                val bVec = Vector.fromList bIdx
+                val bLen = Vector.length bVec
+                fun scanC (j, gCur) =
+                  if j >= k then gCur
+                  else if RealArray.sub (counts, j) < cutoff then
+                    let
+                      val (rw, gNext) = Random.below (Word64.fromInt bLen) gCur
+                      val pt = Vector.sub (bVec, Word64.toInt rw)
+                      val xOff = pt * p
+                      val cOff = j * p
+                      fun cp c =
+                        if c >= p then ()
+                        else (RealArray.update (centers, cOff + c, RealVector.sub (xv, xOff + c)); cp (c + 1))
+                    in
+                      cp 0;
+                      RealArray.update (counts, j, 0.0);
+                      scanC (j + 1, gNext)
+                    end
+                  else scanC (j + 1, gCur)
+              in
+                scanC (0, g)
+              end
+          end
 
       fun loop (iter : int, g : Random.gen, ewmaOpt : real option, bestInertia : real, noImp : int) =
         if iter >= #maxIter cfg then iter
         else
           let
-            val (idxT, g') = Tensor.randChoice {n = n, k = bSize, replace = false, weights = NONE} g
+            val (idxT, g1) = Tensor.randChoice {n = n, k = bSize, replace = false, weights = NONE} g
             val bIdx = List.map Int64.toInt (Tensor.toList idxT)
             val (bInertia, shiftSq) = miniBatchStep (xv, bIdx, p, k, centers, counts)
+            val g' = if iter > 0 then reassignLowCount (bIdx, g1) else g1
             val ewma =
               case ewmaOpt of
                 NONE => bInertia
@@ -1269,11 +1396,39 @@ struct
           MlError.fail (MlError.InvalidInput,
             "nSamples (" ^ Int.toString n ^ ") must be >= nClusters (" ^ Int.toString k ^ ")")
         else ()
+      val () = checkQuadraticLimit ("KMedoids", n, 8)
       val xCont = Tensor.contiguous x
       val dMat = Tensor.pdist (#metric cfg) xCont
       val dv = Tensor.toRealVector (Tensor.contiguous dMat)
       fun dist (i, j) = RealVector.sub (dv, i * n + j)
-
+    in
+      if k = 1 then
+        let
+          fun bestMed (i, bI, bS) =
+            if i >= n then (bI, bS)
+            else
+              let
+                fun rowSum (j, acc) = if j >= n then acc else rowSum (j + 1, acc + dist (i, j))
+                val s = rowSum (0, 0.0)
+              in
+                if bI < 0 orelse s < bS then bestMed (i + 1, i, s) else bestMed (i + 1, bI, bS)
+              end
+          val (m0, loss0) = bestMed (0, ~1, Real.posInf)
+          val medIdxTensor = Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt m0])
+          val medoidsTensor = MlMatrix.takeRows (xCont, medIdxTensor)
+        in
+          {
+            medoidIndices = medIdxTensor,
+            medoids = medoidsTensor,
+            labels = Tensor.zeros TensorDtype.i64 [n],
+            inertia = loss0,
+            nIter = if n <= 1 then 0 else 1,
+            metric = #metric cfg,
+            nFeatures = p
+          }
+        end
+      else
+      let
       val medoids = Array.array (k, 0)
       val isMedoid = Array.array (n, false)
 
@@ -1294,27 +1449,31 @@ struct
               val (firstW, g0) = Random.below (Word64.fromInt n) (Random.fromSeed (#seed cfg))
               val first = Word64.toInt firstW
               val () = (Array.update (medoids, 0, first); Array.update (isMedoid, first, true))
-              val minD2 = RealArray.tabulate (n, fn i => let val d = dist (i, first) in d * d end)
+              val minD = RealArray.tabulate (n, fn i => dist (i, first))
               fun addNext (m, g) =
                 if m >= k then ()
                 else
                   let
-                    fun sumD (i, acc) = if i >= n then acc else sumD (i + 1, acc + RealArray.sub (minD2, i))
-                    val tot = sumD (0, 0.0)
+                    fun maxD (i, mx) = if i >= n then mx else maxD (i + 1, Real.max (mx, RealArray.sub (minD, i)))
+                    val mx = maxD (0, 0.0)
                     val (u, g') = Random.real g
                     val cand =
-                      if tot <= 0.0 then
+                      if mx <= 0.0 orelse not (Real.isFinite mx) then
                         let fun firstFree i = if not (Array.sub (isMedoid, i)) then i else firstFree (i + 1)
                         in firstFree 0 end
                       else
                         let
+                          val wArr = RealArray.tabulate (n, fn i =>
+                            let val r = RealArray.sub (minD, i) / mx in r * r end)
+                          fun sumW (i, acc) = if i >= n then acc else sumW (i + 1, acc + RealArray.sub (wArr, i))
+                          val tot = sumW (0, 0.0)
                           val target = u * tot
                           fun scan (i, acc, lastFree) =
                             if i >= n then lastFree
                             else
                               let
                                 val lf = if not (Array.sub (isMedoid, i)) then i else lastFree
-                                val nextAcc = acc + RealArray.sub (minD2, i)
+                                val nextAcc = acc + RealArray.sub (wArr, i)
                               in
                                 if not (Array.sub (isMedoid, i)) andalso nextAcc >= target then i
                                 else scan (i + 1, nextAcc, lf)
@@ -1326,8 +1485,8 @@ struct
                     fun upd i =
                       if i >= n then ()
                       else
-                        let val d = dist (i, cand)
-                        in RealArray.update (minD2, i, Real.min (RealArray.sub (minD2, i), d * d)); upd (i + 1) end
+                        (RealArray.update (minD, i, Real.min (RealArray.sub (minD, i), dist (i, cand)));
+                         upd (i + 1))
                   in
                     upd 0;
                     addNext (m + 1, g')
@@ -1493,6 +1652,7 @@ struct
         metric = #metric cfg,
         nFeatures = p
       }
+      end
     end
 
   fun transformKMedoids (m : kmedoids_model) (x : Tensor.f64) : Tensor.f64 =
@@ -1636,12 +1796,33 @@ struct
     let
       val labels = Array.array (n, ~1)
       val oneMinusXi = 1.0 - xi
-      fun rVal idx = RealArray.sub (reach, Array.sub (ord, idx))
+      fun rVal idx =
+        if idx < n then RealArray.sub (reach, Array.sub (ord, idx))
+        else Real.posInf
       fun isSteepDown i =
-        i + 1 < n andalso Real.isFinite (rVal i) andalso rVal (i + 1) <= rVal i * oneMinusXi
+        if i + 1 >= n then false
+        else
+          let
+            val r0 = rVal i
+            val r1 = rVal (i + 1)
+          in
+            if not (Real.isFinite r1) then false
+            else if not (Real.isFinite r0) then true
+            else if Real.== (xi, 0.0) then r1 < r0
+            else r1 <= r0 * oneMinusXi
+          end
       fun isSteepUp i =
-        i + 1 < n andalso Real.isFinite (rVal (i + 1)) andalso rVal i <= rVal (i + 1) * oneMinusXi
-      val maxVal = RealArray.foldl (fn (v, acc) => if Real.isFinite v andalso v > acc then v else acc) 0.0 reach
+        if i >= n then false
+        else
+          let
+            val r0 = rVal i
+            val r1 = rVal (i + 1)
+          in
+            if not (Real.isFinite r0) then false
+            else if not (Real.isFinite r1) then true
+            else if Real.== (xi, 0.0) then r0 < r1
+            else r0 <= r1 * oneMinusXi
+          end
 
       (* Collect candidate (start, end) intervals ordered innermost-first. *)
       val sda = ref ([] : (int * int * real) list) (* (startIdx, endIdx, mib) *)
@@ -1651,19 +1832,24 @@ struct
         sda := List.map (fn (s, e, mib) => (s, e, Real.max (mib, rValCur))) (!sda)
 
       fun filterSdas (rValCur : real) : unit =
-        sda := List.filter (fn (_, _, mib) =>
-          not (Real.isFinite mib) orelse mib <= rValCur * oneMinusXi) (!sda)
+        if not (Real.isFinite rValCur) then
+          sda := List.filter (fn (_, _, mib) => Real.isFinite mib) (!sda)
+        else
+          let val thresh = rValCur * oneMinusXi
+          in
+            sda := List.filter (fn (_, _, mib) => Real.isFinite mib andalso mib <= thresh) (!sda)
+          end
 
       fun extendSteepDown (i : int) : int =
         let
-          fun lp (j, lastSteep, mib) =
+          fun lp (j, lastSteep) =
             if j + 1 >= n then lastSteep
-            else if isSteepDown j then lp (j + 1, j, Real.max (mib, rVal (j + 1)))
+            else if isSteepDown j then lp (j + 1, j)
             else if rVal (j + 1) > rVal j then lastSteep
-            else if j - lastSteep + 1 >= minClusterSize then lastSteep
-            else lp (j + 1, lastSteep, Real.max (mib, rVal (j + 1)))
+            else if j - lastSteep >= minClusterSize then lastSteep
+            else lp (j + 1, lastSteep)
         in
-          lp (i, i, rVal (i + 1))
+          lp (i + 1, i)
         end
 
       fun extendSteepUp (i : int) : int =
@@ -1672,75 +1858,85 @@ struct
             if j + 1 >= n then lastSteep
             else if isSteepUp j then lp (j + 1, j)
             else if rVal (j + 1) < rVal j then lastSteep
-            else if j - lastSteep + 1 >= minClusterSize then lastSteep
+            else if j - lastSteep >= minClusterSize then lastSteep
             else lp (j + 1, lastSteep)
         in
-          lp (i, i)
+          lp (i + 1, i)
         end
 
-      fun walk (i : int) : unit =
-        if i >= n - 1 then ()
+      fun walk (i : int, mibGlobal : real) : unit =
+        if i >= n then ()
         else
           let
-            val cur = rVal i
-            val nxt = rVal (i + 1)
+            val mibCur = Real.max (mibGlobal, rVal i)
           in
-            updateMibs (Real.max (cur, nxt));
             if isSteepDown i then
               let
+                val () = updateMibs mibCur
+                val () = filterSdas (rVal i)
                 val sEnd = extendSteepDown i
-                val rStart = rVal i
-                val () = filterSdas rStart
                 val () = sda := (i, sEnd, 0.0) :: !sda
+                val nextI = sEnd + 1
+                val nextMib = if nextI < n then rVal nextI else 0.0
               in
-                walk (sEnd + 1)
+                walk (nextI, nextMib)
               end
             else if isSteepUp i then
               let
+                val () = updateMibs mibCur
+                val uStart = i
                 val uEnd = extendSteepUp i
-                val rEnd = if uEnd + 1 < n then rVal (uEnd + 1) else maxVal + 1.0
+                val rEnd = rVal (uEnd + 1)
                 val () = filterSdas rEnd
                 val () =
                   List.app (fn (sStart, sEnd, mib) =>
-                    if (not (Real.isFinite mib) orelse mib <= rEnd * oneMinusXi) then
-                      let
-                        val rs = rVal sStart
-                        val re = rEnd
-                        val (cStart, cEnd) =
-                          if rs * oneMinusXi >= re then
-                            let
-                              fun findStart k =
-                                if k >= sEnd then sEnd
-                                else if rVal k <= re then k
-                                else findStart (k + 1)
-                            in
-                              (findStart sStart, uEnd)
-                            end
-                          else if re * oneMinusXi >= rs then
-                            let
-                              fun findEnd k =
-                                if k <= uEnd andalso rVal (k + 1) >= rs then findEnd (k - 1)
-                                else k
-                            in
-                              (sStart, Int.max (uEnd, findEnd uEnd))
-                            end
-                          else (sStart, uEnd)
-                        val cEndClamped = Int.min (n - 1, cEnd)
-                      in
-                        if cEndClamped - cStart + 1 >= minClusterSize
-                           andalso cStart <= sEnd andalso uEnd <= cEndClamped then
-                          clustersRev := (cStart, cEndClamped) :: !clustersRev
-                        else ()
-                      end
-                    else ()) (!sda)
+                    let
+                      val rs = rVal sStart
+                      val re = rEnd
+                      val limRs = if Real.isFinite rs then rs * oneMinusXi else Real.posInf
+                      val limRe = if Real.isFinite re then re * oneMinusXi else Real.posInf
+                    in
+                      if Real.isFinite mib andalso mib <= limRs andalso mib <= limRe then
+                        let
+                          val (cStart, cEnd) =
+                            if Real.isFinite re andalso (not (Real.isFinite rs) orelse rs * oneMinusXi >= re) then
+                              let
+                                fun findStart k =
+                                  if k >= sEnd then sEnd
+                                  else if rVal (k + 1) > re then findStart (k + 1)
+                                  else if rVal k > re then k + 1
+                                  else k
+                              in
+                                (findStart sStart, uEnd)
+                              end
+                            else if Real.isFinite rs andalso (not (Real.isFinite re) orelse re * oneMinusXi >= rs) then
+                              let
+                                fun findEnd k =
+                                  if k > uStart andalso rVal k >= rs then findEnd (k - 1)
+                                  else k
+                              in
+                                (sStart, findEnd uEnd)
+                              end
+                            else (sStart, uEnd)
+                          val cEndClamped = Int.min (n - 1, cEnd)
+                        in
+                          if cEndClamped - cStart + 1 >= minClusterSize
+                             andalso cStart <= sEnd andalso uStart <= cEndClamped then
+                            clustersRev := (cStart, cEndClamped) :: !clustersRev
+                          else ()
+                        end
+                      else ()
+                    end) (!sda)
+                val nextI = uEnd + 1
+                val nextMib = if nextI < n then rVal nextI else 0.0
               in
-                walk (uEnd + 1)
+                walk (nextI, nextMib)
               end
             else
-              walk (i + 1)
+              walk (i + 1, mibCur)
           end
 
-      val () = walk 0
+      val () = walk (0, 0.0)
       (* Assign innermost intervals first (smallest width first) without overwriting already assigned points. *)
       fun sortByWidth xs =
         let
@@ -1807,15 +2003,22 @@ struct
       val idx = MlNeighbors.fitIndex {algo = MlNeighbors.AutoAlgo, metric = #metric cfg, leafSize = 30}
                   (MlMatrix.Dense xCont)
       val maxEpsEff = case #maxEps cfg of NONE => Real.posInf | SOME v => v
-      val kCore = Int.min (n, #minSamples cfg)
-      val {distances = kDists, indices = kInds} =
-        MlNeighbors.kneighbors idx {x = MlMatrix.Dense xCont, nNeighbors = kCore}
-      val kDv = Tensor.toRealVector (Tensor.contiguous kDists)
-      val coreDist = RealArray.tabulate (n, fn i =>
-        if kCore <= 1 then 0.0
+      val coreDist =
+        if #minSamples cfg > n then
+          RealArray.array (n, Real.posInf)
         else
-          let val d = RealVector.sub (kDv, i * kCore + (kCore - 1))
-          in if d <= maxEpsEff then d else Real.posInf end)
+          let
+            val kCore = #minSamples cfg
+            val {distances = kDists, ...} =
+              MlNeighbors.kneighbors idx {x = MlMatrix.Dense xCont, nNeighbors = kCore}
+            val kDv = Tensor.toRealVector (Tensor.contiguous kDists)
+          in
+            RealArray.tabulate (n, fn i =>
+              if kCore <= 1 then 0.0
+              else
+                let val d = RealVector.sub (kDv, i * kCore + (kCore - 1))
+                in if d <= maxEpsEff then d else Real.posInf end)
+          end
 
       val nbrLists =
         case #maxEps cfg of
@@ -1832,6 +2035,7 @@ struct
             end
         | NONE =>
             let
+              val () = checkQuadraticLimit ("Optics", n, 16)
               val {distances = allD, indices = allI} = MlNeighbors.kneighbors idx {x = MlMatrix.Dense xCont, nNeighbors = n}
               val dv = Tensor.toRealVector (Tensor.contiguous allD)
               val iv = Tensor.toList allI
@@ -2090,6 +2294,7 @@ struct
         }
       else
         let
+          val () = checkQuadraticLimit ("Hdbscan", n, 16)
           val idx = MlNeighbors.fitIndex {algo = MlNeighbors.AutoAlgo, metric = #metric cfg, leafSize = 30}
                       (MlMatrix.Dense xCont)
           val kCore = Int.min (n, minS)
@@ -2166,8 +2371,13 @@ struct
               primStep 0
             end
 
-          val indexedEdges = List.tabulate (n - 1, fn i =>
-            let val (u, v, d) = List.nth (!mstEdges, i) in (u, v, d, i) end)
+          val indexedEdges =
+            let
+              fun addIdx ([], _, acc) = List.rev acc
+                | addIdx ((u, v, d) :: rest, i, acc) = addIdx (rest, i + 1, (u, v, d, i) :: acc)
+            in
+              addIdx (!mstEdges, 0, [])
+            end
           val sortedMst = List.map (fn (u, v, d, _) => (u, v, d)) (sortMergesAsc indexedEdges)
           val (linkageTensor, leftC, rightC, mergeDist, mergeSize) =
             buildSciPyLinkageFromEdges (n, sortedMst)
@@ -2310,8 +2520,15 @@ struct
             end)
 
           (* Cluster selection *)
+          val allowRoot = #allowSingleCluster cfg andalso n >= minCs
           val isSelected = Array.array (numCids, false)
           val totalStab = RealArray.array (numCids, 0.0)
+          fun deselectTree cCid =
+            let val ci = cidToIdx cCid
+            in
+              Array.update (isSelected, ci, false);
+              List.app deselectTree (Array.sub (childCids, ci))
+            end
           val () =
             case #clusterSelection cfg of
               LeafSelect =>
@@ -2320,7 +2537,7 @@ struct
                     if i >= numCids then ()
                     else
                       (if List.null (Array.sub (childCids, i)) then
-                         (if i <> 0 orelse #allowSingleCluster cfg then Array.update (isSelected, i, true) else ())
+                         (if i <> 0 orelse allowRoot then Array.update (isSelected, i, true) else ())
                        else ();
                        mark (i + 1))
                 in
@@ -2328,12 +2545,6 @@ struct
                 end
             | EomSelect =>
                 let
-                  fun deselectTree cCid =
-                    let val ci = cidToIdx cCid
-                    in
-                      Array.update (isSelected, ci, false);
-                      List.app deselectTree (Array.sub (childCids, ci))
-                    end
                   fun bu i =
                     if i < 0 then ()
                     else
@@ -2343,12 +2554,12 @@ struct
                       in
                         if List.null children then
                           (RealArray.update (totalStab, i, myStab);
-                           if i <> 0 orelse #allowSingleCluster cfg then Array.update (isSelected, i, true) else ())
+                           if i <> 0 orelse allowRoot then Array.update (isSelected, i, true) else ())
                         else
                           let
                             val childSum = List.foldl (fn (cCid, acc) => acc + RealArray.sub (totalStab, cidToIdx cCid)) 0.0 children
                           in
-                            if myStab > childSum andalso (i <> 0 orelse #allowSingleCluster cfg) then
+                            if myStab > childSum andalso (i <> 0 orelse allowRoot) then
                               (RealArray.update (totalStab, i, myStab);
                                Array.update (isSelected, i, true);
                                List.app deselectTree children)
@@ -2361,36 +2572,38 @@ struct
                   bu (numCids - 1)
                 end
 
-          (* Optional clusterSelectionEpsilon merge *)
+          (* Optional clusterSelectionEpsilon merge (bottom-up so nested subclusters collapse transitively) *)
           val epsSel = #clusterSelectionEpsilon cfg
           val () =
             if epsSel > 0.0 then
               let
                 val lamThresh = 1.0 / epsSel
+                fun hasSelectedSubtree cCid =
+                  let val ci = cidToIdx cCid
+                  in Array.sub (isSelected, ci) orelse List.exists hasSelectedSubtree (Array.sub (childCids, ci)) end
                 fun mergeEps i =
-                  if i >= numCids then ()
+                  if i < 0 then ()
                   else
                     let
                       val children = Array.sub (childCids, i)
                     in
-                      if not (List.null children) andalso (i <> 0 orelse #allowSingleCluster cfg) then
+                      if not (List.null children) andalso (i <> 0 orelse allowRoot) then
                         let
-                          val anyChildSelected =
-                            List.exists (fn cCid => Array.sub (isSelected, cidToIdx cCid)) children
+                          val anySubSelected = List.exists hasSelectedSubtree children
                           val minChildBirth =
                             List.foldl (fn (cCid, acc) => Real.min (acc, RealArray.sub (birthLam, cidToIdx cCid)))
                               Real.posInf children
                         in
-                          if anyChildSelected andalso minChildBirth > lamThresh then
+                          if anySubSelected andalso minChildBirth > lamThresh then
                             (Array.update (isSelected, i, true);
-                             List.app (fn cCid => Array.update (isSelected, cidToIdx cCid, false)) children)
+                             List.app deselectTree children)
                           else ()
                         end
                       else ();
-                      mergeEps (i + 1)
+                      mergeEps (i - 1)
                     end
               in
-                mergeEps 0
+                mergeEps (numCids - 1)
               end
             else ()
 
@@ -2466,62 +2679,73 @@ struct
 
   fun cutTree (linkage : Tensor.f64, k : int) : Tensor.i64 =
     let
-      val (rows, cols) = MlMatrix.validateDense2d {allowNaN = false} linkage
+      val (rows, cols) =
+        case Tensor.shape linkage of
+          [r, c] => (r, c)
+        | _ => MlError.fail (MlError.ShapeMismatch, "cutTree: linkage matrix must be rank-2")
       val () =
         if cols <> 4 then
           MlError.fail (MlError.ShapeMismatch, "cutTree: linkage matrix must have 4 columns")
         else ()
       val n = rows + 1
       val () =
-        if k < 1 orelse k > n then
+        if rows > #maxSamples MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "cutTree: linkage row count exceeds maxSamples")
+        else if k < 1 orelse k > n then
           MlError.fail (MlError.InvalidInput, "cutTree: k must be in [1, nSamples]")
         else ()
-      val zv = Tensor.toRealVector (Tensor.contiguous linkage)
-      val parent = Array.tabulate (2 * n, fn i => i)
-      fun find x =
-        let val p = Array.sub (parent, x)
-        in if p = x then x else let val r = find p in Array.update (parent, x, r); r end end
-      val nMerges = n - k
-      fun doMerge r =
-        if r >= nMerges then ()
-        else
-          let
-            val base = r * 4
-            val c1 = Real.round (RealVector.sub (zv, base))
-            val c2 = Real.round (RealVector.sub (zv, base + 1))
-            val newId = n + r
-          in
-            if c1 < 0 orelse c1 >= newId orelse c2 < 0 orelse c2 >= newId orelse c1 = c2 then
-              MlError.fail (MlError.InvalidInput, "cutTree: invalid cluster indices in linkage matrix")
-            else
-              (Array.update (parent, find c1, newId);
-               Array.update (parent, find c2, newId);
-               doMerge (r + 1))
-          end
-      val () = doMerge 0
-      val rootMap = Array.array (2 * n, ~1)
-      val nextLbl = ref 0
-      val labels = Array.array (n, 0)
-      val () =
+    in
+      if rows = 0 then Tensor.zeros TensorDtype.i64 [1]
+      else
         let
-          fun assign i =
-            if i >= n then ()
+          val _ = MlMatrix.validateDense2d {allowNaN = false} linkage
+          val zv = Tensor.toRealVector (Tensor.contiguous linkage)
+          val parent = Array.tabulate (2 * n, fn i => i)
+          fun find x =
+            let val p = Array.sub (parent, x)
+            in if p = x then x else let val r = find p in Array.update (parent, x, r); r end end
+          val nMerges = n - k
+          fun doMerge r =
+            if r >= nMerges then ()
             else
               let
-                val r = find i
-                val lbl =
-                  case Array.sub (rootMap, r) of
-                    ~1 => let val l = !nextLbl in nextLbl := l + 1; Array.update (rootMap, r, l); l end
-                  | l => l
+                val base = r * 4
+                val c1 = Real.round (RealVector.sub (zv, base))
+                val c2 = Real.round (RealVector.sub (zv, base + 1))
+                val newId = n + r
               in
-                Array.update (labels, i, lbl);
-                assign (i + 1)
+                if c1 < 0 orelse c1 >= newId orelse c2 < 0 orelse c2 >= newId orelse c1 = c2 then
+                  MlError.fail (MlError.InvalidInput, "cutTree: invalid cluster indices in linkage matrix")
+                else
+                  (Array.update (parent, find c1, newId);
+                   Array.update (parent, find c2, newId);
+                   doMerge (r + 1))
               end
+          val () = doMerge 0
+          val rootMap = Array.array (2 * n, ~1)
+          val nextLbl = ref 0
+          val labels = Array.array (n, 0)
+          val () =
+            let
+              fun assign i =
+                if i >= n then ()
+                else
+                  let
+                    val r = find i
+                    val lbl =
+                      case Array.sub (rootMap, r) of
+                        ~1 => let val l = !nextLbl in nextLbl := l + 1; Array.update (rootMap, r, l); l end
+                      | l => l
+                  in
+                    Array.update (labels, i, lbl);
+                    assign (i + 1)
+                  end
+            in
+              assign 0
+            end
         in
-          assign 0
+          i64VecFromIntArray (labels, n)
         end
-    in
-      i64VecFromIntArray (labels, n)
     end
 
   fun fitAgglomerative (cfg : agglomerative_config) (x : Tensor.f64) : agglomerative_model =
@@ -2554,6 +2778,7 @@ struct
         }
       else
         let
+          val () = checkQuadraticLimit ("Agglomerative", n, 16)
           val dMat = Tensor.pdist (#metric cfg) xCont
           val dv = Tensor.toRealVector (Tensor.contiguous dMat)
           (* Active cluster distance matrix stored over original representative indices 0..n-1 *)
@@ -2584,10 +2809,20 @@ struct
                     val fna = Real.fromInt na
                     val fnb = Real.fromInt nb
                     val fnc = Real.fromInt nc
-                    val num = (fna + fnc) * dac * dac + (fnb + fnc) * dbc * dbc - fnc * dab * dab
                     val den = fna + fnb + fnc
+                    val mx = Real.max (dac, Real.max (dbc, dab))
                   in
-                    Math.sqrt (Real.max (0.0, num / den))
+                    if mx <= 0.0 then 0.0
+                    else if not (Real.isFinite mx) then Real.posInf
+                    else
+                      let
+                        val rac = dac / mx
+                        val rbc = dbc / mx
+                        val rab = dab / mx
+                        val num = (fna + fnc) * rac * rac + (fnb + fnc) * rbc * rbc - fnc * rab * rab
+                      in
+                        mx * Math.sqrt (Real.max (0.0, num / den))
+                      end
                   end
             end
 
@@ -2615,7 +2850,7 @@ struct
                         let val d = getD (top, c)
                         in
                           (* Prefer prev on tie so reciprocal pair terminates immediately *)
-                          if d < bD orelse (Real.== (d, bD) andalso c = prev) then
+                          if bC < 0 orelse d < bD orelse (Real.== (d, bD) andalso c = prev) then
                             bestNbr (c + 1, c, d)
                           else
                             bestNbr (c + 1, bC, bD)
@@ -2634,7 +2869,7 @@ struct
                           if c >= n then ()
                           else
                             (if c <> a andalso c <> b andalso Array.sub (active, c) then
-                               setD (a, c, updateDist (a, b, na, nb, dxy, c))
+                               setD (a, c, Real.max (dxy, updateDist (a, b, na, nb, dxy, c)))
                              else ();
                              updAll (c + 1))
                       in
@@ -2986,9 +3221,18 @@ struct
                 in
                   mx + Math.ln (sumExp (0, 0.0))
                 end
+            val logUnif = ~ (Math.ln (Real.fromInt k))
             fun normJ j =
               if j >= k then ()
-              else (RealArray.update (logResp, rowOff + j, RealArray.sub (logResp, rowOff + j) - lse); normJ (j + 1))
+              else
+                let
+                  val v =
+                    if not (Real.isFinite lse) then logUnif
+                    else RealArray.sub (logResp, rowOff + j) - lse
+                in
+                  RealArray.update (logResp, rowOff + j, v);
+                  normJ (j + 1)
+                end
           in
             RealArray.update (logProbs, i, lse);
             normJ 0;
@@ -3055,7 +3299,8 @@ struct
           normK 0
         end
       val fnN = Real.fromInt n
-      val weights = Tensor.fromRealVector ([k], RealVector.tabulate (k, fn j => RealArray.sub (nkArr, j) / fnN))
+      val nkSum = RealArray.foldl op+ 0.0 nkArr
+      val weights = Tensor.fromRealVector ([k], RealVector.tabulate (k, fn j => RealArray.sub (nkArr, j) / nkSum))
       val means = Tensor.fromRealVector ([k, p], RealArray.vector meansArr)
 
       val covs =
@@ -3339,7 +3584,9 @@ struct
                            (Tensor.toRealVector (Tensor.contiguous w))
               val lg = estimateLogGaussianProb (xv, n, p, k, m, pc, ld, #covType cfg)
               val (_, logResp, curLb) = gmmEStepCore (lg, logW, n, k)
-              val change = Real.abs (curLb - prevLb)
+              val change =
+                if Real.isFinite curLb andalso Real.isFinite prevLb then Real.abs (curLb - prevLb)
+                else Real.posInf
               val iter1 = iter + 1
             in
               if iter > 0 andalso change <= #tol cfg then
@@ -3598,6 +3845,43 @@ struct
         in
           lp 0
         end
+      val () =
+        let
+          fun checkSymBlock (off : int) : unit =
+            let
+              fun lpI i =
+                if i >= p then ()
+                else
+                  let
+                    fun lpJ j =
+                      if j >= p then ()
+                      else
+                        let
+                          val aij = RealVector.sub (cv, off + i * p + j)
+                          val aji = RealVector.sub (cv, off + j * p + i)
+                          val tol = 1.0e~8 * (1.0 + Real.max (Real.abs aij, Real.abs aji))
+                        in
+                          if Real.abs (aij - aji) > tol then
+                            MlError.fail (MlError.SingularCovariance,
+                              "fromGmmSpec: covariance matrix is not symmetric")
+                          else lpJ (j + 1)
+                        end
+                  in
+                    lpJ (i + 1);
+                    lpI (i + 1)
+                  end
+            in
+              lpI 0
+            end
+        in
+          case covType of
+            FullCov =>
+              let fun lpK j = if j >= k then () else (checkSymBlock (j * p * p); lpK (j + 1))
+              in lpK 0 end
+          | TiedCov => checkSymBlock 0
+          | DiagCov => ()
+          | SphericalCov => ()
+        end
       val (precChol, logDetChol) = computePrecChol (covariances, covType, k, p)
     in
       {
@@ -3810,7 +4094,7 @@ struct
                 | TiedCov =>
                     let
                       val cArr = RealArray.array (p * p, 0.0)
-                      val sumNu = RealVector.foldl op+ 0.0 nuArr
+                      val nuTied = nuPrior + fnN
                       fun lpC1 c1 =
                         if c1 >= p then ()
                         else
@@ -3836,7 +4120,7 @@ struct
                                   val reg = if c1 = c2 then regEff else 0.0
                                 in
                                   RealArray.update (cArr, c1 * p + c2,
-                                    (priorC + empC + sumComp (0, 0.0)) / sumNu + reg);
+                                    (priorC + empC + sumComp (0, 0.0)) / nuTied + reg);
                                   lpC2 (c2 + 1)
                                 end
                           in lpC2 0; lpC1 (c1 + 1) end
@@ -3899,7 +4183,10 @@ struct
               val (pc, ld) = computePrecChol (postCovs, #covType cfg, k, p)
               val logLambdaTilde = RealVector.tabulate (k, fn j =>
                 let
-                  val nuj = RealVector.sub (nuArr, j)
+                  val nuj =
+                    case #covType cfg of
+                      TiedCov => nuPrior + fnN
+                    | _ => RealVector.sub (nuArr, j)
                   fun sumDig (c, acc) =
                     if c >= p then acc
                     else sumDig (c + 1, acc + Special.digamma (0.5 * (nuj - Real.fromInt c)))
@@ -3951,7 +4238,9 @@ struct
           fun vbLoop (iter : int, w, m, c, sc, pc, ld, lp, ll, nu, b, prevLb : real) : bgmm_model =
             let
               val (_, logResp, curLb) = vbEStep (m, pc, ld, lp, ll, nu, b)
-              val change = Real.abs (curLb - prevLb)
+              val change =
+                if Real.isFinite curLb andalso Real.isFinite prevLb then Real.abs (curLb - prevLb)
+                else Real.posInf
               val iter1 = iter + 1
             in
               if (iter > 0 andalso change <= #tol cfg) orelse iter1 >= #maxIter cfg then
@@ -4055,6 +4344,7 @@ struct
           RbfAffinity gamma =>
             let
               val () = checkPosReal ("Spectral RBF gamma", gamma)
+              val () = checkQuadraticLimit ("Spectral RBF", n, 16)
               val d2 = Tensor.pdist Tensor.DistSqEuclidean xCont
               val d2v = Tensor.toRealVector (Tensor.contiguous d2)
               fun buildI (i, acc) =
@@ -4164,6 +4454,8 @@ struct
         maxIter = Int.max (500, 20 * n), ncv = NONE,
         mode = SparseEigen.ModeRegular, seed = #seed cfg
       } {a = lapMat, b = NONE}
+        handle SparseError.SparseError {message, ...} =>
+          MlError.fail (MlError.ConvergenceFailure, "fitSpectral eigsh failed: " ^ message)
       val eigVecsRv = Tensor.toRealVector (Tensor.contiguous (#vectors eig))
       val embArr = RealArray.array (n * k, 0.0)
       val () =
@@ -4226,6 +4518,7 @@ struct
                 in MlMatrix.takeRows (x, idxT) end
             end
       val ns = Tensor.dim (xSub, 0)
+      val () = checkQuadraticLimit ("estimateBandwidth", ns, 8)
       val k = Int.max (1, Real.floor (Real.fromInt ns * quantile))
       val dMat = Tensor.pdist Tensor.DistEuclidean xSub
       val sortedD = Tensor.sort {axis = 1, descending = false} dMat
@@ -4250,7 +4543,6 @@ struct
         | NONE => estimateBandwidth {quantile = 0.3, nSamples = SOME (Int.min (n, 500)), seed = 0w42} x
       val xCont = Tensor.contiguous x
       val xv = Tensor.toRealVector xCont
-      val bwSq = bw * bw
       val stopTol = 1.0e~3 * bw
 
       (* Initial seeds *)
@@ -4259,27 +4551,65 @@ struct
           List.tabulate (n, fn i => RealVector.tabulate (p, fn c => RealVector.sub (xv, i * p + c)))
         else
           let
-            val buckets = ref ([] : (int list * int ref) list)
-            fun sameKey ([], []) = true
-              | sameKey (a :: xs, b :: ys) = a = b andalso sameKey (xs, ys)
-              | sameKey _ = false
-            fun addPt i =
-              if i >= n then ()
-              else
+            fun cmpKey (a : RealVector.vector, b : RealVector.vector) : order =
+              let
+                fun lp c =
+                  if c >= p then EQUAL
+                  else
+                    let
+                      val va = RealVector.sub (a, c)
+                      val vb = RealVector.sub (b, c)
+                    in
+                      if va < vb then LESS
+                      else if va > vb then GREATER
+                      else lp (c + 1)
+                    end
+              in
+                lp 0
+              end
+            fun sortKeys xs =
+              let
+                fun merge ([], ys) = ys
+                  | merge (xs, []) = xs
+                  | merge (x :: xs, y :: ys) =
+                      if cmpKey (x, y) <> GREATER then x :: merge (xs, y :: ys)
+                      else y :: merge (x :: xs, ys)
+                fun ms [] = []
+                  | ms [x] = [x]
+                  | ms l =
+                      let val h = List.length l div 2
+                      in merge (ms (List.take (l, h)), ms (List.drop (l, h))) end
+              in
+                ms xs
+              end
+            val keys = List.tabulate (n, fn i =>
+              RealVector.tabulate (p, fn c =>
                 let
-                  val key = List.tabulate (p, fn c => Real.round (RealVector.sub (xv, i * p + c) / bw))
-                  fun ins [] = buckets := (key, ref 1) :: !buckets
-                    | ins ((k, cnt) :: rest) =
-                        if sameKey (k, key) then cnt := !cnt + 1 else ins rest
+                  val v = RealVector.sub (xv, i * p + c)
+                  val q = v / bw
                 in
-                  ins (!buckets);
-                  addPt (i + 1)
-                end
-            val () = addPt 0
-            val filt = List.filter (fn (_, cnt) => !cnt >= #minBinFreq cfg) (!buckets)
-            val useList = if List.null filt then !buckets else filt
+                  if Real.isFinite q then
+                    let val snapped = Real.realRound q * bw
+                    in if Real.isFinite snapped then snapped else v end
+                  else v
+                end))
+            val sortedKeys = sortKeys keys
+            fun groupRuns ([], acc) = acc
+              | groupRuns (k0 :: rest, acc) =
+                  let
+                    fun takeSame ([], cnt) = ([], cnt)
+                      | takeSame (k1 :: rs, cnt) =
+                          if cmpKey (k0, k1) = EQUAL then takeSame (rs, cnt + 1)
+                          else (k1 :: rs, cnt)
+                    val (rem, cnt) = takeSame (rest, 1)
+                  in
+                    groupRuns (rem, (k0, cnt) :: acc)
+                  end
+            val buckets = groupRuns (sortedKeys, [])
+            val filt = List.filter (fn (_, cnt) => cnt >= #minBinFreq cfg) buckets
+            val useList = if List.null filt then buckets else filt
           in
-            List.map (fn (key, _) => RealVector.fromList (List.map (fn q => Real.fromInt q * bw) key)) useList
+            List.map #1 useList
           end
 
       fun shiftSeed (s0 : RealVector.vector) : RealVector.vector * int * int =
@@ -4295,7 +4625,7 @@ struct
                 val () = clr 0
                 fun accum (i, cnt) =
                   if i >= n then cnt
-                  else if sqDistRowArr (xv, i * p, cur, 0, p) <= bwSq then
+                  else if l2DistRowArr (xv, i * p, cur, 0, p) <= bw then
                     let
                       val xOff = i * p
                       fun addC c = if c >= p then () else (RealArray.update (nxt, c, RealArray.sub (nxt, c) + RealVector.sub (xv, xOff + c)); addC (c + 1))
@@ -4309,7 +4639,7 @@ struct
                     val fc = Real.fromInt cnt
                     fun divC c = if c >= p then () else (RealArray.update (nxt, c, RealArray.sub (nxt, c) / fc); divC (c + 1))
                     val () = divC 0
-                    val stepDist = Math.sqrt (sqDistArrArr (cur, 0, nxt, 0, p))
+                    val stepDist = l2DistRowArr (RealArray.vector cur, 0, nxt, 0, p)
                     val () = RealArray.copy {src = nxt, dst = cur, di = 0}
                   in
                     if stepDist <= stopTol then (RealArray.vector cur, cnt, it + 1)
@@ -4327,7 +4657,7 @@ struct
         let
           fun cntPts (i, acc) =
             if i >= n then acc
-            else if sqDistRow (xv, i * p, cVec, 0, p) <= bwSq then cntPts (i + 1, acc + 1)
+            else if l2DistRow (xv, i * p, cVec, 0, p) <= bw then cntPts (i + 1, acc + 1)
             else cntPts (i + 1, acc)
         in
           (cVec, cntPts (0, 0))
@@ -4352,7 +4682,7 @@ struct
         List.app (fn (mVec, _) =>
           let
             val nearExisting =
-              List.exists (fn ex => sqDistRow (mVec, 0, ex, 0, p) <= bwSq) (!uniqueModesRev)
+              List.exists (fn ex => l2DistRow (mVec, 0, ex, 0, p) <= bw) (!uniqueModesRev)
           in
             if not nearExisting then uniqueModesRev := mVec :: !uniqueModesRev else ()
           end) sortedModes
@@ -4484,6 +4814,12 @@ struct
         }
       else
         let
+          val () = checkQuadraticLimit ("AffinityPropagation", n, 32)
+          val convIterEff = Int.min (#convergenceIter cfg, #maxIter cfg)
+          val () =
+            if IntInf.> (IntInf.* (IntInf.fromInt convIterEff, IntInf.fromInt n), #maxBytes MlError.defaultLimits) then
+              MlError.fail (MlError.LimitExceeded, "AffinityPropagation convergence history exceeds maxBytes")
+            else ()
           val d2Mat = Tensor.pdist Tensor.DistSqEuclidean xCont
           val d2v = Tensor.toRealVector (Tensor.contiguous d2Mat)
           val sArr = RealArray.array (n * n, 0.0)
@@ -4532,7 +4868,7 @@ struct
 
           val aArr = RealArray.array (n * n, 0.0)
           val rArr = RealArray.array (n * n, 0.0)
-          val exHist = Array.array (#convergenceIter cfg * n, false)
+          val exHist = Array.array (convIterEff * n, false)
           val oneMinusDamp = 1.0 - damp
 
           fun stepAP (iter : int) : int =
@@ -4561,7 +4897,8 @@ struct
                         else
                           let
                             val mxOther = if k = b1K then b2V else b1V
-                            val rNew = RealArray.sub (sArr, rowOff + k) - mxOther
+                            val rawR = RealArray.sub (sArr, rowOff + k) - mxOther
+                            val rNew = if Real.isFinite rawR then rawR else 0.0
                             val idx = rowOff + k
                           in
                             RealArray.update (rArr, idx, damp * RealArray.sub (rArr, idx) + oneMinusDamp * rNew);
@@ -4610,7 +4947,7 @@ struct
                     end
                 val () = updA 0
 
-                val convSlot = iter mod (#convergenceIter cfg)
+                val convSlot = iter mod convIterEff
                 val curExCount = ref 0
                 val () =
                   let
@@ -4634,7 +4971,7 @@ struct
                           let
                             val refVal = Array.sub (exHist, k)
                             fun chkSlot s =
-                              if s >= #convergenceIter cfg then true
+                              if s >= convIterEff then true
                               else Array.sub (exHist, s * n + k) = refVal andalso chkSlot (s + 1)
                           in
                             chkSlot 1 andalso allSame (k + 1)
@@ -4677,7 +5014,7 @@ struct
                       else
                         let
                           val ex = Vector.sub (exVec, c)
-                          val sim = if i = ex then pref else RealArray.sub (sArr, i * n + ex)
+                          val sim = if i = ex then 0.0 else RealArray.sub (sArr, i * n + ex)
                         in
                           if sim > bSim then bestC (c + 1, c, sim) else bestC (c + 1, bC, bSim)
                         end
@@ -4685,7 +5022,13 @@ struct
                     Array.update (labels, i, bestC (0, 0, Real.negInf));
                     assign (i + 1)
                   end
-            in assign 0 end
+              fun pinExemplars c =
+                if c >= kEx then ()
+                else (Array.update (labels, Vector.sub (exVec, c), c); pinExemplars (c + 1))
+            in
+              assign 0;
+              pinExemplars 0
+            end
         in
           {
             clusterCentersIndices = exIdxTensor,
@@ -4740,7 +5083,7 @@ struct
   and cf_entry = CfEntry of {
     n : int ref,
     ls : RealArray.array,
-    ss : real ref,
+    m2 : real ref,
     centroid : RealArray.array,
     child : cf_node option
   }
@@ -4761,41 +5104,34 @@ struct
         let
           val ls = RealArray.tabulate (p, fn c => RealVector.sub (xv, xOff + c))
           val cent = RealArray.tabulate (p, fn c => RealVector.sub (xv, xOff + c))
-          val ssVal =
-            let fun lp (c, s) = if c >= p then s else let val v = RealVector.sub (xv, xOff + c) in lp (c + 1, s + v * v) end
-            in lp (0, 0.0) end
         in
-          CfEntry {n = ref 1, ls = ls, ss = ref ssVal, centroid = cent, child = NONE}
+          CfEntry {n = ref 1, ls = ls, m2 = ref 0.0, centroid = cent, child = NONE}
         end
 
       fun entryCentroid (CfEntry e) = #centroid e
 
+      (* Welford exact incremental radius squared: avoids catastrophic cancellation of SS/n - ||LS/n||^2. *)
       fun mergeRadiusSq (CfEntry e, xOff : int) : real * real =
         let
-          val n1 = !(#n e) + 1
+          val nOld = !(#n e)
+          val n1 = nOld + 1
           val fn1 = Real.fromInt n1
-          fun comp (c, lsNormSq, xSq) =
-            if c >= p then (lsNormSq, xSq)
-            else
-              let
-                val xVal = RealVector.sub (xv, xOff + c)
-                val lVal = RealArray.sub (#ls e, c) + xVal
-              in
-                comp (c + 1, lsNormSq + lVal * lVal, xSq + xVal * xVal)
-              end
-          val (lsNormSq, xSq) = comp (0, 0.0, 0.0)
-          val ssTotal = !(#ss e) + xSq
-          val rSq = Real.max (0.0, ssTotal / fn1 - lsNormSq / (fn1 * fn1))
+          val d2 = sqDistRowArr (xv, xOff, #centroid e, 0, p)
+          val m2New = !(#m2 e) + (Real.fromInt nOld / fn1) * d2
+          val rSq = Real.max (0.0, m2New / fn1)
         in
-          (rSq, ssTotal)
+          (rSq, m2New)
         end
 
       fun absorbSample (CfEntry e, xOff : int) : unit =
         let
-          val nNew = !(#n e) + 1
+          val nOld = !(#n e)
+          val nNew = nOld + 1
           val fnNew = Real.fromInt nNew
-          fun upd (c, xSq) =
-            if c >= p then xSq
+          val d2 = sqDistRowArr (xv, xOff, #centroid e, 0, p)
+          val m2New = !(#m2 e) + (Real.fromInt nOld / fnNew) * d2
+          fun upd c =
+            if c >= p then ()
             else
               let
                 val xVal = RealVector.sub (xv, xOff + c)
@@ -4803,12 +5139,12 @@ struct
               in
                 RealArray.update (#ls e, c, lNew);
                 RealArray.update (#centroid e, c, lNew / fnNew);
-                upd (c + 1, xSq + xVal * xVal)
+                upd (c + 1)
               end
-          val xSq = upd (0, 0.0)
         in
+          upd 0;
           #n e := nNew;
-          #ss e := !(#ss e) + xSq
+          #m2 e := m2New
         end
 
       fun mergeEntries (entries : cf_entry list, childOpt : cf_node option) : cf_entry =
@@ -4816,19 +5152,22 @@ struct
           val ls = RealArray.array (p, 0.0)
           val cent = RealArray.array (p, 0.0)
           val nTot = ref 0
-          val ssTot = ref 0.0
           val () =
             List.app (fn CfEntry e =>
               (nTot := !nTot + !(#n e);
-               ssTot := !ssTot + !(#ss e);
                let fun lp c = if c >= p then () else (RealArray.update (ls, c, RealArray.sub (ls, c) + RealArray.sub (#ls e, c)); lp (c + 1))
                in lp 0 end)) entries
           val fnTot = Real.fromInt (Int.max (1, !nTot))
           val () =
             let fun lp c = if c >= p then () else (RealArray.update (cent, c, RealArray.sub (ls, c) / fnTot); lp (c + 1))
             in lp 0 end
+          val m2Tot = ref 0.0
+          val () =
+            List.app (fn CfEntry e =>
+              let val d2 = sqDistArrArr (#centroid e, 0, cent, 0, p)
+              in m2Tot := !m2Tot + !(#m2 e) + Real.fromInt (!(#n e)) * d2 end) entries
         in
-          CfEntry {n = nTot, ls = ls, ss = ssTot, centroid = cent, child = childOpt}
+          CfEntry {n = nTot, ls = ls, m2 = m2Tot, centroid = cent, child = childOpt}
         end
 
       fun closestEntryToSample (entries : cf_entry list, xOff : int) : cf_entry =
