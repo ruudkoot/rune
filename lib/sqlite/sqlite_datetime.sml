@@ -316,10 +316,10 @@ struct
                   String.extract (sub, 1, NONE)
                 else sub
             in
-              case Int64.fromString smlStr of
+              case (Int64.fromString smlStr handle Overflow => NONE) of
                 SOME iv => NumInt iv
               | NONE =>
-                  (case Real.fromString smlStr of
+                  (case (Real.fromString smlStr handle Overflow => NONE) of
                      SOME rv => if Real.isFinite rv then NumReal rv else NoNum
                    | NONE => NoNum)
             end
@@ -330,7 +330,7 @@ struct
                   (fn #"-" => "~" | #"+" => "" | c => String.str c)
                   sub
             in
-              case Real.fromString smlStr of
+              case (Real.fromString smlStr handle Overflow => NONE) of
                 SOME rv => if Real.isFinite rv then NumReal rv else NoNum
               | NONE => NoNum
             end
@@ -411,7 +411,7 @@ struct
           in
             case parseDatePart s of
               SOME (y, m, d, idx) =>
-                if idx = n then
+                if skipSpacesOnly (s, idx) = n then
                   (case makeDateTimeInstant (y, m, d, 0, 0, 0, 0, 0) of
                      NONE => NONE
                    | SOME inst =>
@@ -787,25 +787,27 @@ struct
                   (case parseRealModifierArg nStr of
                      NONE => NONE
                    | SOME r =>
-                       let
-                         val n = Real.round r
-                       in
-                         if Real.!= (Real.fromInt n, r) then NONE
-                         else
-                           case sqliteWeekdayToCivil n of
-                             NONE => NONE
-                           | SOME wd =>
-                               let
-                                 val p = DateTime.instantToUtcPlain inst
-                                 val d2 = CivilDate.onOrAfterWeekday (DateTime.plainDate p, wd)
-                                 val inst2 = DateTime.instantFromUtcPlain (DateTime.makePlain (d2, DateTime.plainTime p))
-                               in
-                                 if inValidRange inst2 then
-                                   SOME {instOpt = SOME inst2, rawNum = NoNum, autoUsed = #autoUsed st,
-                                         subsec = #subsec st, floorMode = #floorMode st, was24 = false}
-                                 else NONE
-                               end
-                       end)
+                       if r < 0.0 orelse r > 6.0 then NONE
+                       else
+                         let
+                           val n = Real.round r
+                         in
+                           if Real.!= (Real.fromInt n, r) then NONE
+                           else
+                             case sqliteWeekdayToCivil n of
+                               NONE => NONE
+                             | SOME wd =>
+                                 let
+                                   val p = DateTime.instantToUtcPlain inst
+                                   val d2 = CivilDate.onOrAfterWeekday (DateTime.plainDate p, wd)
+                                   val inst2 = DateTime.instantFromUtcPlain (DateTime.makePlain (d2, DateTime.plainTime p))
+                                 in
+                                   if inValidRange inst2 then
+                                     SOME {instOpt = SOME inst2, rawNum = NoNum, autoUsed = #autoUsed st,
+                                           subsec = #subsec st, floorMode = #floorMode st, was24 = false}
+                                   else NONE
+                                 end
+                         end)
               | [numStr, unitStr] =>
                   (case parseRealModifierArg numStr of
                      NONE => NONE
@@ -900,7 +902,13 @@ struct
   fun formatDate (st : resolved_dt) : string =
     let
       val p =
-        if #subsec st then #1 (roundInstantToMillis (#inst st))
+        if #was24 st then
+          let
+            val prevInst = DateTime.instantAdd (#inst st, DateTime.durationFromSeconds (IntInf.fromInt ~86400))
+          in
+            DateTime.instantToUtcPlain prevInst
+          end
+        else if #subsec st then #1 (roundInstantToMillis (#inst st))
         else DateTime.instantToUtcPlain (#inst st)
       val ymd = CivilDate.toYmd (DateTime.plainDate p)
     in
@@ -972,17 +980,17 @@ struct
       else ((doy0 - daysToFirstMon) div 7) + 1
     end
 
+  fun roundedEpochMillis (inst : DateTime.instant) : IntInf.int =
+    let
+      val (secsBig, nanos) = DateTime.instantToEpochSeconds inst
+      val ms = (nanos + 500000) div 1000000
+    in
+      IntInf.+ (IntInf.* (secsBig, IntInf.fromInt 1000), IntInf.fromInt ms)
+    end
+
   fun formatStrftime (fmt : string, st : resolved_dt) : string option =
     let
-      val (p, ms) =
-        if #subsec st then roundInstantToMillis (#inst st)
-        else
-          let
-            val p0 = DateTime.instantToUtcPlain (#inst st)
-            val ns = TimeOfDay.nanosecond (DateTime.plainTime p0)
-          in
-            (p0, ns div nanosPerMilli)
-          end
+      val (p, ms) = roundInstantToMillis (#inst st)
       val d = DateTime.plainDate p
       val t = DateTime.plainTime p
       val ymd = CivilDate.toYmd d
@@ -993,18 +1001,32 @@ struct
       val hh12 = let val h = hh mod 12 in if h = 0 then 12 else h end
       val mm = TimeOfDay.minute t
       val ss = TimeOfDay.second t
-      val (epochSecs, _) = DateTime.instantToEpochSeconds (#inst st)
+      val epochMs = roundedEpochMillis (#inst st)
       val jd = DateTime.instantToJulianDate (#inst st)
       val n = String.size fmt
       val buf = CharBuf.new n
       fun pushEpoch () =
-        let
-          val s = IntInf.toString epochSecs
-        in
-          CharVector.app (fn c =>
-            if c = #"~" then CharBuf.pushChar (buf, #"-")
-            else CharBuf.pushChar (buf, c)) s
-        end
+        if #subsec st then
+          let
+            val neg = IntInf.< (epochMs, 0)
+            val absMs = IntInf.abs epochMs
+            val whole = IntInf.div (absMs, 1000)
+            val frac = IntInf.toInt (IntInf.mod (absMs, 1000))
+          in
+            if neg then CharBuf.pushChar (buf, #"-") else ();
+            CharBuf.pushString (buf, IntInf.toString whole);
+            CharBuf.pushChar (buf, #".");
+            CharBuf.pushString (buf, padInt (3, frac))
+          end
+        else
+          let
+            val wholeSec = IntInf.div (epochMs, 1000)
+            val s = IntInf.toString wholeSec
+          in
+            CharVector.app (fn c =>
+              if c = #"~" then CharBuf.pushChar (buf, #"-")
+              else CharBuf.pushChar (buf, c)) s
+          end
       fun loop i =
         if i >= n then SOME (CharBuf.toString buf)
         else
@@ -1083,29 +1105,26 @@ struct
       NONE => SqliteValue.Null
     | SOME st =>
         let
-          val (secsBig, nanos) = DateTime.instantToEpochSeconds (#inst st)
+          val epochMs = roundedEpochMillis (#inst st)
         in
           if #subsec st then
-            let
-              val ms = (nanos + 500000) div 1000000
-              val r = Real.fromLargeInt secsBig + Real.fromInt ms / 1000.0
-            in
-              SqliteValue.Real r
-            end
+            SqliteValue.Real (Real.fromLargeInt epochMs / 1000.0)
           else
-            SqliteValue.Int (Int64.fromLarge secsBig)
+            SqliteValue.Int (Int64.fromLarge (IntInf.div (epochMs, 1000)))
         end
 
   fun fnStrftimeWithNow (nowFn : unit -> DateTime.instant) (args : SqliteValue.value list) : SqliteValue.value =
     case args of
-      SqliteValue.Text fmt :: rest =>
-        (case evalState (nowFn, rest) of
-           NONE => SqliteValue.Null
-         | SOME st =>
-             (case formatStrftime (fmt, st) of
-                NONE => SqliteValue.Null
-              | SOME s => SqliteValue.Text s))
-    | _ => SqliteValue.Null
+      [] => SqliteValue.Null
+    | fmtVal :: rest =>
+        if SqliteValue.isNull fmtVal then SqliteValue.Null
+        else
+          (case evalState (nowFn, rest) of
+             NONE => SqliteValue.Null
+           | SOME st =>
+               (case formatStrftime (SqliteValue.toText fmtVal, st) of
+                  NONE => SqliteValue.Null
+                | SOME s => SqliteValue.Text s))
 
   fun fnTimediffWithNow (nowFn : unit -> DateTime.instant) (args : SqliteValue.value list) : SqliteValue.value =
     case args of

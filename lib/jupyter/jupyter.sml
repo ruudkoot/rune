@@ -14,12 +14,27 @@ struct
   type request = {msgType : string, content : Json.value, publish : string * Json.value -> unit,
                   input : {prompt : string, password : bool} -> string option, idle : unit -> unit}
 
+  val maxConnectionBytes = 1048576
+  val maxWireParts = 1024
+  val maxWireBytes = 33554432
+
   fun field (name, v) = Json.member (name, v)
   fun str (name, v) = case field (name, v) of SOME (Json.String s) => SOME s | _ => NONE
-  fun int (name, v) = Option.mapPartial Json.toInt (field (name, v))
 
-  fun macPartsFor (scheme : string) ({key, parts} : {key : Word8Vector.vector, parts : Word8Vector.vector list}) : Word8Vector.vector =
+  fun schemeInfo (scheme : string) : string * int =
     case Ascii.toLower scheme of
+      "hmac-sha256" => ("hmac-sha256", 32)
+    | "hmac-sha512" => ("hmac-sha512", 64)
+    | "hmac-sha384" => ("hmac-sha384", 48)
+    | "hmac-sha224" => ("hmac-sha224", 28)
+    | "hmac-sha1" => ("hmac-sha1", 20)
+    | "hmac-md5" => ("hmac-md5", 16)
+    | "hmac-sha3-256" => ("hmac-sha3-256", 32)
+    | "hmac-sha3-512" => ("hmac-sha3-512", 64)
+    | _ => raise Connection ("unsupported signature_scheme: " ^ scheme)
+
+  fun macPartsFor (norm : string) ({key, parts} : {key : Word8Vector.vector, parts : Word8Vector.vector list}) : Word8Vector.vector =
+    case norm of
       "hmac-sha256" => HmacSha256.macParts {key = key, parts = parts}
     | "hmac-sha512" => HmacSha512.macParts {key = key, parts = parts}
     | "hmac-sha384" => HmacSha384.macParts {key = key, parts = parts}
@@ -28,23 +43,41 @@ struct
     | "hmac-md5" => HmacMd5.macParts {key = key, parts = parts}
     | "hmac-sha3-256" => HmacSha3_256.macParts {key = key, parts = parts}
     | "hmac-sha3-512" => HmacSha3_512.macParts {key = key, parts = parts}
-    | _ => raise Connection ("unsupported signature_scheme: " ^ scheme)
+    | _ => raise Connection ("unsupported signature_scheme: " ^ norm)
 
-  fun validateScheme (scheme : string) : string =
-    let val norm = Ascii.toLower scheme in
-      ignore (macPartsFor norm {key = Byte.stringToBytes "", parts = []});
-      norm
+  fun checkPort (name : string, p : int) : int =
+    if p >= 0 andalso p <= 65535 then p
+    else raise Connection ("invalid " ^ name)
+
+  fun checkTransport (t : string) : string =
+    let val norm = Ascii.toLower t in
+      if norm = "tcp" then norm
+      else raise Connection ("unsupported transport: " ^ t)
     end
 
   fun readConnection text =
     let
+      val () = if String.size text > maxConnectionBytes then raise Connection "connection file too large" else ()
       val v = Json.decode text handle JsonPos.JsonError e => raise Connection ("not JSON: " ^ #message e)
-      fun need (f, name) = case f (name, v) of SOME x => x | NONE => raise Connection ("no " ^ name)
-      val scheme = validateScheme (getOpt (str ("signature_scheme", v), "hmac-sha256"))
+      val () = case v of Json.Object _ => () | _ => raise Connection "connection file must be a JSON object"
+      fun needPort name =
+        case field (name, v) of
+          NONE => raise Connection ("no " ^ name)
+        | SOME fv =>
+            (case Json.toInt fv of
+               SOME p => checkPort (name, p)
+             | NONE => raise Connection ("invalid " ^ name))
+      fun optStr (name, default) =
+        case field (name, v) of
+          NONE => default
+        | SOME (Json.String s) => s
+        | SOME _ => raise Connection ("invalid " ^ name)
+      val transport = checkTransport (optStr ("transport", "tcp"))
+      val (scheme, _) = schemeInfo (optStr ("signature_scheme", "hmac-sha256"))
     in
-      {transport = getOpt (str ("transport", v), "tcp"), ip = getOpt (str ("ip", v), "127.0.0.1"),
-       shell = need (int, "shell_port"), iopub = need (int, "iopub_port"), stdin = need (int, "stdin_port"),
-       control = need (int, "control_port"), heartbeat = need (int, "hb_port"), key = getOpt (str ("key", v), ""),
+      {transport = transport, ip = optStr ("ip", "127.0.0.1"),
+       shell = needPort "shell_port", iopub = needPort "iopub_port", stdin = needPort "stdin_port",
+       control = needPort "control_port", heartbeat = needPort "hb_port", key = optStr ("key", ""),
        scheme = scheme}
     end
 
@@ -53,79 +86,148 @@ struct
                  ("date", Json.String date), ("msg_type", Json.String msgType), ("version", Json.String version)]
 
   fun headerOf v =
-    case (str ("msg_id", v), str ("msg_type", v)) of
-      (SOME id, SOME t) =>
-        SOME {msgId = id, session = getOpt (str ("session", v), ""), username = getOpt (str ("username", v), ""),
-              date = getOpt (str ("date", v), ""), msgType = t, version = getOpt (str ("version", v), "")}
+    case v of
+      Json.Object _ =>
+        let
+          fun optStr name =
+            case field (name, v) of
+              NONE => SOME ""
+            | SOME (Json.String s) => SOME s
+            | SOME _ => NONE
+        in
+          case (str ("msg_id", v), str ("msg_type", v),
+                optStr "session", optStr "username", optStr "date", optStr "version") of
+            (SOME id, SOME t, SOME session, SOME username, SOME date, SOME version) =>
+              SOME {msgId = id, session = session, username = username,
+                    date = date, msgType = t, version = version}
+          | _ => NONE
+        end
     | _ => NONE
 
+  fun signWithNorm (norm, key, parts) =
+    if key = "" then ""
+    else Hex.encode (macPartsFor norm {key = Byte.stringToBytes key, parts = List.map Byte.stringToBytes parts})
+
   fun signWith (scheme, key, parts) =
-    let val norm = validateScheme scheme in
-      if key = "" then ""
-      else Hex.encode (macPartsFor norm {key = Byte.stringToBytes key, parts = List.map Byte.stringToBytes parts})
+    let val (norm, _) = schemeInfo scheme in
+      signWithNorm (norm, key, parts)
     end
 
-  fun sign (key, parts) = signWith ("hmac-sha256", key, parts)
+  fun sign (key, parts) = signWithNorm ("hmac-sha256", key, parts)
 
   val delimiter = "<IDS|MSG>"
 
   fun encodeWith (scheme, key) ({identities, header, parent, metadata, content, buffers} : message) =
-    let val parts = map Json.encode [headerJson header, parent, metadata, content] in
-      identities @ [delimiter, signWith (scheme, key, parts)] @ parts @ buffers
+    let
+      val (norm, _) = schemeInfo scheme
+      val parts = map Json.encode [headerJson header, parent, metadata, content]
+    in
+      identities @ [delimiter, signWithNorm (norm, key, parts)] @ parts @ buffers
     end
 
   fun encode key m = encodeWith ("hmac-sha256", key) m
 
-  fun verifySignature (scheme, key, signedHex, parts) : bool =
-    let val norm = validateScheme scheme in
-      if key = "" then true
-      else
-        case Hex.decode signedHex of
-          NONE => false
-        | SOME got =>
-            let val expected = macPartsFor norm {key = Byte.stringToBytes key, parts = List.map Byte.stringToBytes parts} in
-              ConstantTime.equalBytes (got, expected)
+  fun verifySignatureNorm (norm, digestBytes, key, signedHex, parts) : bool =
+    if key = "" then true
+    else if String.size signedHex <> 2 * digestBytes then false
+    else
+      case Hex.decode signedHex of
+        NONE => false
+      | SOME got =>
+          let val expected = macPartsFor norm {key = Byte.stringToBytes key, parts = List.map Byte.stringToBytes parts} in
+            ConstantTime.equalBytes (got, expected)
+          end
+
+  fun wireWithinBounds parts =
+    let
+      fun go ([], _, _) = true
+        | go (p :: rest, count, bytes) =
+            let
+              val count' = count + 1
+              val sz = String.size p
+            in
+              if count' > maxWireParts orelse sz > maxWireBytes - bytes then false
+              else go (rest, count', bytes + sz)
             end
+    in
+      go (parts, 0, 0)
     end
 
   fun decodeWith (scheme, key) parts =
     let
-      val _ = validateScheme scheme
+      val (norm, digestBytes) = schemeInfo scheme
       fun split ([], _) = NONE
         | split (x :: rest, ids) = if x = delimiter then SOME (rev ids, rest) else split (rest, x :: ids)
     in
-      case split (parts, []) of
-        SOME (ids, signed :: h :: p :: m :: c :: buffers) =>
-          if not (verifySignature (scheme, key, signed, [h, p, m, c])) then NONE
-          else
-            ((case (headerOf (Json.decode h), Json.decode p, Json.decode m, Json.decode c) of
-                (SOME header, parent, metadata, content) =>
-                  SOME {identities = ids, header = header, parent = parent, metadata = metadata, content = content,
-                        buffers = buffers}
-              | _ => NONE)
-             handle JsonPos.JsonError _ => NONE)
-      | _ => NONE
+      if not (wireWithinBounds parts) then NONE
+      else
+        case split (parts, []) of
+          SOME (ids, signed :: h :: p :: m :: c :: buffers) =>
+            if not (verifySignatureNorm (norm, digestBytes, key, signed, [h, p, m, c])) then NONE
+            else
+              ((case (headerOf (Json.decode h), Json.decode p, Json.decode m, Json.decode c) of
+                  (SOME header, parent as Json.Object _, metadata as Json.Object _, content as Json.Object _) =>
+                    SOME {identities = ids, header = header, parent = parent, metadata = metadata, content = content,
+                          buffers = buffers}
+                | _ => NONE)
+               handle JsonPos.JsonError _ => NONE)
+        | _ => NONE
     end
 
   fun decode key parts = decodeWith ("hmac-sha256", key) parts
 
   type kernel = {connection : connection, shell : Zmtp.socket, control : Zmtp.socket, stdin : Zmtp.socket,
-                 iopub : Zmtp.socket, heartbeat : Zmtp.socket, session : string, count : int ref, serial : int ref}
+                 iopub : Zmtp.socket, heartbeat : Zmtp.socket, session : string, serial : int ref}
 
   fun bind (c : connection) =
     let
-      val scheme = validateScheme (#scheme c)
-      val c' = {transport = #transport c, ip = #ip c, shell = #shell c, iopub = #iopub c, stdin = #stdin c,
-                control = #control c, heartbeat = #heartbeat c, key = #key c, scheme = scheme}
-      fun at (k, p) = Zmtp.bind (k, {host = #ip c', port = p})
+      val (scheme, _) = schemeInfo (#scheme c)
+      val transport = checkTransport (#transport c)
+      val shellPort = checkPort ("shell_port", #shell c)
+      val iopubPort = checkPort ("iopub_port", #iopub c)
+      val stdinPort = checkPort ("stdin_port", #stdin c)
+      val controlPort = checkPort ("control_port", #control c)
+      val hbPort = checkPort ("hb_port", #heartbeat c)
+      val c' = {transport = transport, ip = #ip c, shell = shellPort, iopub = iopubPort, stdin = stdinPort,
+                control = controlPort, heartbeat = hbPort, key = #key c, scheme = scheme}
+      val opened : Zmtp.socket list ref = ref []
+      fun cleanup () = List.app (fn s => (Zmtp.close s handle _ => ())) (!opened)
+      fun at (k, p) =
+        let val s = Zmtp.bind (k, {host = #ip c', port = p})
+        in opened := s :: !opened; s end
+      val (shell, control, stdin, iopub, heartbeat) =
+        let
+          val shell = at (Zmtp.Router, shellPort)
+          val control = at (Zmtp.Router, controlPort)
+          val stdin = at (Zmtp.Router, stdinPort)
+          val iopub = at (Zmtp.Pub, iopubPort)
+          val heartbeat = at (Zmtp.Rep, hbPort)
+        in
+          (shell, control, stdin, iopub, heartbeat)
+        end
+        handle e => (cleanup (); raise e)
       val sid = Hex.encode (CryptoRandom.osBytes 16)
+                handle e => (cleanup (); raise e)
     in
-      {connection = c', shell = at (Zmtp.Router, #shell c'), control = at (Zmtp.Router, #control c'),
-       stdin = at (Zmtp.Router, #stdin c'), iopub = at (Zmtp.Pub, #iopub c'), heartbeat = at (Zmtp.Rep, #heartbeat c'),
-       session = "rune-" ^ sid, count = ref 0, serial = ref 0}
+      {connection = c', shell = shell, control = control, stdin = stdin, iopub = iopub, heartbeat = heartbeat,
+       session = "rune-" ^ sid, serial = ref 0}
     end
 
-  fun close (k : kernel) = List.app Zmtp.close [#shell k, #control k, #stdin k, #iopub k, #heartbeat k]
+  fun close (k : kernel) =
+    let
+      val firstErr : exn option ref = ref NONE
+      fun closeOne s =
+        Zmtp.close s
+        handle e => (case !firstErr of NONE => firstErr := SOME e | SOME _ => ())
+    in
+      List.app closeOne [#shell k, #control k, #stdin k, #iopub k, #heartbeat k];
+      case !firstErr of NONE => () | SOME e => raise e
+    end
+
+  fun drain socket =
+    case Zmtp.receive socket of
+      SOME _ => drain socket
+    | NONE => ()
 
   fun date () = Date.fmt "%Y-%m-%dT%H:%M:%SZ" (Date.fromTimeUniv (Time.now ()))
 
@@ -170,6 +272,7 @@ struct
           val c = #connection k
           val scheme = #scheme c
           val key = #key c
+          val () = drain (#stdin k)
           val () = Zmtp.send (#stdin k, encodeWith (scheme, key)
                                 {identities = #identities parent, header = header (k, "input_request"),
                                  parent = headerJson (#header parent), metadata = Json.Object [],
@@ -207,22 +310,31 @@ struct
           val t = #msgType (#header m)
           val () = status (k, m, "busy")
           val stop =
-            case t of
-              "kernel_info_request" =>
-                (reply (k, socket, m, "kernel_info_reply",
-                        Json.Object ([("status", Json.String "ok"), ("protocol_version", Json.String "5.4")] @ info));
-                 false)
-            | "shutdown_request" =>
-                (reply (k, socket, m, "shutdown_reply",
-                        Json.Object [("status", Json.String "ok"),
-                                     ("restart", getOpt (field ("restart", #content m), Json.Bool false))]);
-                 true)
-            | _ =>
-                (case respond {msgType = t, content = #content m, publish = publish (k, m), input = input (k, m),
-                               idle = busy} of
-                   SOME c => reply (k, socket, m, replyType t, c)
-                 | NONE => ();
-                 false)
+            (case t of
+               "kernel_info_request" =>
+                 (reply (k, socket, m, "kernel_info_reply",
+                         Json.Object ([("status", Json.String "ok"), ("protocol_version", Json.String "5.4")] @ info));
+                  false)
+             | "shutdown_request" =>
+                 let
+                   val restart =
+                     case field ("restart", #content m) of
+                       SOME (Json.Bool b) => Json.Bool b
+                     | _ => Json.Bool false
+                 in
+                   reply (k, socket, m, "shutdown_reply",
+                          Json.Object [("status", Json.String "ok"), ("restart", restart)]);
+                   true
+                 end
+             | _ =>
+                 (case respond {msgType = t, content = #content m, publish = publish (k, m), input = input (k, m),
+                                idle = busy} of
+                    SOME c => reply (k, socket, m, replyType t, c)
+                  | NONE => ();
+                  false))
+            handle e =>
+              ((status (k, m, "idle"); Zmtp.flush (#iopub k, SOME Time.zeroTime)) handle _ => ();
+               raise e)
         in
           status (k, m, "idle");
           stop
@@ -259,8 +371,9 @@ struct
          let fun beat () = case Zmtp.receive (#heartbeat k) of SOME m => (Zmtp.send (#heartbeat k, m); beat ()) | NONE => () in
            beat ()
          end;
+         drain (#stdin k);
          if requests (#control k) orelse requests (#shell k) orelse !stopping then
-           List.app (fn s => Zmtp.flush (s, SOME (Time.fromSeconds 2))) [#shell k, #control k, #iopub k]
+           List.app (fn s => Zmtp.flush (s, SOME (Time.fromSeconds 2))) [#shell k, #control k, #iopub k, #heartbeat k]
          else loop ())
     in
       loop ()

@@ -79,7 +79,9 @@ struct
         let
           val sridPart =
             if #showSrid opts then
-              (case #srid g of SOME s => "SRID=" ^ Int.toString s ^ ";" | NONE => "")
+              (case #srid g of
+                SOME s => "SRID=" ^ String.map (fn #"~" => #"-" | c => c) (Int.toString s) ^ ";"
+              | NONE => "")
             else ""
           val bboxPart =
             if #showDetails opts then
@@ -96,23 +98,35 @@ struct
 
   fun inferDim (g : GeoGeom.geom) : GeoGeom.dim =
     let
+      fun joinDim (a : GeoGeom.dim, b : GeoGeom.dim) : GeoGeom.dim =
+        let
+          val hasZ = GeoGeom.hasZ a orelse GeoGeom.hasZ b
+          val hasM = GeoGeom.hasM a orelse GeoGeom.hasM b
+        in
+          case (hasZ, hasM) of
+            (false, false) => GeoGeom.XY
+          | (true, false) => GeoGeom.XYZ
+          | (false, true) => GeoGeom.XYM
+          | (true, true) => GeoGeom.XYZM
+        end
       fun fromCoords v =
-        if Vector.length v = 0 then GeoGeom.XY
-        else GeoGeom.coordDim (Vector.sub (v, 0))
+        Vector.foldl (fn (c, acc) => joinDim (acc, GeoGeom.coordDim c)) GeoGeom.XY v
+      fun fromPoly {exterior, holes} =
+        Vector.foldl (fn (h, acc) => joinDim (acc, fromCoords h)) (fromCoords exterior) holes
     in
       case g of
         GeoGeom.Point NONE => GeoGeom.XY
       | GeoGeom.Point (SOME c) => GeoGeom.coordDim c
       | GeoGeom.LineString cs => fromCoords cs
       | GeoGeom.Polygon NONE => GeoGeom.XY
-      | GeoGeom.Polygon (SOME {exterior, ...}) => fromCoords exterior
+      | GeoGeom.Polygon (SOME p) => fromPoly p
       | GeoGeom.MultiPoint cs => fromCoords cs
       | GeoGeom.MultiLineString ls =>
-          if Vector.length ls = 0 then GeoGeom.XY else fromCoords (Vector.sub (ls, 0))
+          Vector.foldl (fn (l, acc) => joinDim (acc, fromCoords l)) GeoGeom.XY ls
       | GeoGeom.MultiPolygon ps =>
-          if Vector.length ps = 0 then GeoGeom.XY else fromCoords (#exterior (Vector.sub (ps, 0)))
+          Vector.foldl (fn (p, acc) => joinDim (acc, fromPoly p)) GeoGeom.XY ps
       | GeoGeom.GeometryCollection gs =>
-          if Vector.length gs = 0 then GeoGeom.XY else inferDim (Vector.sub (gs, 0))
+          Vector.foldl (fn (sub, acc) => joinDim (acc, inferDim sub)) GeoGeom.XY gs
     end
 
   fun prettyGeoGeom (depth : int) () (g : GeoGeom.t) : Compiler.pretty =

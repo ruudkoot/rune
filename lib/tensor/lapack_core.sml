@@ -178,6 +178,10 @@ struct
           let
             val {p, l, u} = cb a
             val pv = I.toVector p
+            val () =
+              if Vector.length pv <> m then
+                TensorError.fail (TensorError.BackendFailure, "dgetrf backend returned permutation of wrong length")
+              else ()
             val seen = Array.array (m, false)
             fun parity i =
               if i >= m then 0
@@ -185,7 +189,9 @@ struct
               else
                 let
                   fun cyc (cur, len) =
-                    if Array.sub (seen, cur) then len
+                    if cur < 0 orelse cur >= m then
+                      TensorError.fail (TensorError.BackendFailure, "dgetrf backend returned out-of-range pivot index")
+                    else if Array.sub (seen, cur) then len
                     else (Array.update (seen, cur, true); cyc (Int64.toInt (Vector.sub (pv, cur)), len + 1))
                 in (cyc (i, 0) - 1) + parity (i + 1) end
             val sgn = if m = 0 orelse parity 0 mod 2 = 0 then 1.0 else ~1.0
@@ -529,9 +535,13 @@ struct
             let
               fun chk i =
                 if i >= n then ()
-                else if Real.== (Tensor.get (u, [i, i]), 0.0) then
-                  TensorError.fail (TensorError.SingularMatrix, "solve: singular matrix at pivot " ^ Int.toString i)
-                else chk (i + 1)
+                else
+                  let val d = Tensor.get (u, [i, i])
+                  in
+                    if not (Real.isFinite d) orelse Real.== (d, 0.0) then
+                      TensorError.fail (TensorError.SingularMatrix, "solve: singular matrix at pivot " ^ Int.toString i)
+                    else chk (i + 1)
+                  end
             in chk 0 end
           val bp = Tensor.take {axis = SOME 0} (b, p)
           val y = Blas.trsm {side = Blas.Left, uplo = Blas.Lower, trans = Blas.NoTrans, diag = Blas.UnitDiag, alpha = 1.0} (l, bp)
@@ -555,9 +565,13 @@ struct
             let
               fun chk i =
                 if i >= n then ()
-                else if cIsZero (Tensor.get (u, [i, i])) then
-                  TensorError.fail (TensorError.SingularMatrix, "solve: singular matrix at pivot " ^ Int.toString i)
-                else chk (i + 1)
+                else
+                  let val d = Tensor.get (u, [i, i])
+                  in
+                    if not (Real.isFinite (#re d)) orelse not (Real.isFinite (#im d)) orelse cIsZero d then
+                      TensorError.fail (TensorError.SingularMatrix, "solve: singular matrix at pivot " ^ Int.toString i)
+                    else chk (i + 1)
+                  end
             in chk 0 end
           val bp = Tensor.take {axis = SOME 0} (b, p)
           val y = Blas.trsm {side = Blas.Left, uplo = Blas.Lower, trans = Blas.NoTrans, diag = Blas.UnitDiag, alpha = cOne ()} (l, bp)
@@ -988,7 +1002,7 @@ struct
                         else findRowMax (j + 1, Real.max (bestV, cAbs (getZ (work, rMax, j))))
                       val rowMax = findRowMax (k, 0.0)
                     in
-                      if absAkk * rowMax >= bkAlpha * colMax * colMax then (1, k)
+                      if absAkk * (rowMax / colMax) >= bkAlpha * colMax then (1, k)
                       else if cAbs (getZ (work, rMax, rMax)) >= bkAlpha * rowMax then (1, rMax)
                       else (2, rMax)
                     end
@@ -1028,44 +1042,54 @@ struct
                     val () = setZ (dArr, k + 1, k, d10)
                     val () = setZ (dArr, k, k + 1, d01)
                     val () = setZ (dArr, k + 1, k + 1, d11)
-                    val det2 = cSub (cMul (d00, d11), cMul (d01, d10))
+                    (* Scale 2x2 pivot by its max entry to prevent overflow/underflow in det2 *)
+                    val pivScale = Real.max (cAbs d00, Real.max (cAbs d10, cAbs d11))
+                    fun cScaleInv (z : TensorDtype.complex128, s : real) =
+                      {re = #re z / s, im = #im z / s}
                     val () =
-                      if not (cIsZero det2) then
+                      if pivScale > 0.0 then
                         let
-                          (* D^-1 = [[d11, -d01], [-d10, d00]] / det2 *)
-                          val inv00 = cDiv (d11, det2)
-                          val inv01 = cDiv (cNeg d01, det2)
-                          val inv10 = cDiv (cNeg d10, det2)
-                          val inv11 = cDiv (d00, det2)
-                          fun setL i = if i >= n then () else
+                          val sd00 = cScaleInv (d00, pivScale)
+                          val sd01 = cScaleInv (d01, pivScale)
+                          val sd10 = cScaleInv (d10, pivScale)
+                          val sd11 = cScaleInv (d11, pivScale)
+                          val sdet = cSub (cMul (sd00, sd11), cMul (sd01, sd10))
+                        in
+                          if not (cIsZero sdet) then
                             let
-                              val a0 = getZ (work, i, k)
-                              val a1 = getZ (work, i, k + 1)
-                              val l0 = cAdd (cMul (a0, inv00), cMul (a1, inv10))
-                              val l1 = cAdd (cMul (a0, inv01), cMul (a1, inv11))
-                            in
-                              setZ (lArr, i, k, l0);
-                              setZ (lArr, i, k + 1, l1);
-                              setL (i + 1)
-                            end
-                          val () = setL (k + 2)
-                          fun updI i = if i >= n then () else
-                            let
-                              val li0 = getZ (lArr, i, k)
-                              val li1 = getZ (lArr, i, k + 1)
-                              fun updJ j = if j > i then () else
+                              fun setL i = if i >= n then () else
                                 let
-                                  val aj0 = adj (getZ (work, j, k))
-                                  val aj1 = adj (getZ (work, j, k + 1))
-                                  val subT = cAdd (cMul (li0, aj0), cMul (li1, aj1))
-                                  val newV = cSub (getZ (work, i, j), subT)
+                                  val a0 = cScaleInv (getZ (work, i, k), pivScale)
+                                  val a1 = cScaleInv (getZ (work, i, k + 1), pivScale)
+                                  val num0 = cSub (cMul (a0, sd11), cMul (a1, sd10))
+                                  val num1 = cSub (cMul (a1, sd00), cMul (a0, sd01))
+                                  val l0 = cDiv (num0, sdet)
+                                  val l1 = cDiv (num1, sdet)
                                 in
-                                  setZ (work, i, j, newV);
-                                  setZ (work, j, i, adj newV);
-                                  updJ (j + 1)
+                                  setZ (lArr, i, k, l0);
+                                  setZ (lArr, i, k + 1, l1);
+                                  setL (i + 1)
                                 end
-                            in updJ (k + 2); updI (i + 1) end
-                        in updI (k + 2) end
+                              val () = setL (k + 2)
+                              fun updI i = if i >= n then () else
+                                let
+                                  val li0 = getZ (lArr, i, k)
+                                  val li1 = getZ (lArr, i, k + 1)
+                                  fun updJ j = if j > i then () else
+                                    let
+                                      val aj0 = adj (getZ (work, j, k))
+                                      val aj1 = adj (getZ (work, j, k + 1))
+                                      val subT = cAdd (cMul (li0, aj0), cMul (li1, aj1))
+                                      val newV = cSub (getZ (work, i, j), subT)
+                                    in
+                                      setZ (work, i, j, newV);
+                                      setZ (work, j, i, adj newV);
+                                      updJ (j + 1)
+                                    end
+                                in updJ (k + 2); updI (i + 1) end
+                            in updI (k + 2) end
+                          else ()
+                        end
                       else ()
                   in
                     step (k + 2)
@@ -1142,30 +1166,28 @@ struct
                           if r >= m then mx
                           else maxAbs (r + 1, Real.max (mx, Real.abs (RealArray.sub (work, r * n + col))))
                         val mx = maxAbs (col, 0.0)
-                        val normX =
-                          if Real.== (mx, 0.0) then 0.0
-                          else
-                            let
-                              fun sumSq (r, acc) =
-                                if r >= m then acc
-                                else let val s = RealArray.sub (work, r * n + col) / mx in sumSq (r + 1, acc + s * s) end
-                            in mx * Math.sqrt (sumSq (col, 0.0)) end
                         fun tailZero r =
                           if r >= m then true
                           else Real.== (RealArray.sub (work, r * n + col), 0.0) andalso tailZero (r + 1)
                       in
-                        if tailZero (col + 1) then
+                        if tailZero (col + 1) orelse Real.== (mx, 0.0) then
                           RealArray.update (taus, col, 0.0)
                         else
                           let
-                            val beta = if x0 >= 0.0 then ~normX else normX
-                            val tau = (beta - x0) / beta
-                            val scale = x0 - beta
+                            fun sumSq (r, acc) =
+                              if r >= m then acc
+                              else let val s = RealArray.sub (work, r * n + col) / mx in sumSq (r + 1, acc + s * s) end
+                            val sNorm = Math.sqrt (sumSq (col, 0.0))
+                            val sx0 = x0 / mx
+                            val sBeta = if sx0 >= 0.0 then ~sNorm else sNorm
+                            val beta = mx * sBeta
+                            val tau = (sBeta - sx0) / sBeta
+                            val sScale = sx0 - sBeta
                             val () = RealArray.update (taus, col, tau)
                             val () = RealArray.update (work, col * n + col, beta)
                             fun normV r =
                               if r >= m then ()
-                              else (RealArray.update (work, r * n + col, RealArray.sub (work, r * n + col) / scale);
+                              else (RealArray.update (work, r * n + col, (RealArray.sub (work, r * n + col) / mx) / sScale);
                                     normV (r + 1))
                             val () = normV (col + 1)
                             (* Apply H_col = I - tau * v * v^T to remaining cols in panel [col+1 .. jEnd-1] *)
@@ -1364,34 +1386,33 @@ struct
                     val x0 = getZ (col, col)
                     fun maxAbs (r, mx) = if r >= m then mx else maxAbs (r + 1, Real.max (mx, cAbs (getZ (r, col))))
                     val mx = maxAbs (col, 0.0)
-                    val normX =
-                      if Real.== (mx, 0.0) then 0.0
-                      else
-                        let fun sumSq (r, acc) =
-                              if r >= m then acc
-                              else let val {re, im} = getZ (r, col)
-                                       val rr = re / mx val ii = im / mx
-                                   in sumSq (r + 1, acc + rr * rr + ii * ii) end
-                        in mx * Math.sqrt (sumSq (col, 0.0)) end
                     fun tailZero r = if r >= m then true else cIsZero (getZ (r, col)) andalso tailZero (r + 1)
                   in
-                    if tailZero (col + 1) andalso Real.== (#im x0, 0.0) then
-                      Array.update (taus, col, cZero ())
-                    else if Real.== (normX, 0.0) then
+                    if (tailZero (col + 1) andalso Real.== (#im x0, 0.0)) orelse Real.== (mx, 0.0) then
                       Array.update (taus, col, cZero ())
                     else
                       let
-                        val ax0 = cAbs x0
-                        val beta =
-                          if Real.== (ax0, 0.0) then {re = ~normX, im = 0.0}
-                          else {re = ~(#re x0 / ax0) * normX, im = ~(#im x0 / ax0) * normX}
-                        val tau = cDiv (cSub (beta, x0), beta)
-                        val scale = cSub (x0, beta)
+                        fun sumSq (r, acc) =
+                          if r >= m then acc
+                          else let val {re, im} = getZ (r, col)
+                                   val rr = re / mx val ii = im / mx
+                               in sumSq (r + 1, acc + rr * rr + ii * ii) end
+                        val sNorm = Math.sqrt (sumSq (col, 0.0))
+                        val sx0 = {re = #re x0 / mx, im = #im x0 / mx}
+                        val asx0 = cAbs sx0
+                        val sBeta =
+                          if Real.== (asx0, 0.0) then {re = ~sNorm, im = 0.0}
+                          else {re = ~(#re sx0 / asx0) * sNorm, im = ~(#im sx0 / asx0) * sNorm}
+                        val beta = {re = mx * #re sBeta, im = mx * #im sBeta}
+                        val tau = cDiv (cSub (sBeta, sx0), sBeta)
+                        val sScale = cSub (sx0, sBeta)
                         val () = Array.update (taus, col, tau)
                         val () = setZ (col, col, beta)
                         fun normV r =
                           if r >= m then ()
-                          else (setZ (r, col, cDiv (getZ (r, col), scale)); normV (r + 1))
+                          else
+                            let val {re, im} = getZ (r, col)
+                            in setZ (r, col, cDiv ({re = re / mx, im = im / mx}, sScale)); normV (r + 1) end
                         val () = normV (col + 1)
                         (* Apply H = I - conj(tau) * v * v^H from left: column c <- column c - conj(tau) * v * (v^H * column c) *)
                         val tauC = cConj tau
@@ -1622,24 +1643,35 @@ struct
                 val piv = findPiv (i + 1, i, RealArray.sub (vn, i))
                 val () = swapCols (i, piv)
                 val x0 = getZ (i, i)
-                val normX = colNorm (i, i)
+                fun maxAbsCol (r, mx) = if r >= m then mx else maxAbsCol (r + 1, Real.max (mx, cAbs (getZ (r, i))))
+                val mx = maxAbsCol (i, 0.0)
                 fun tailZero r = if r >= m then true else cIsZero (getZ (r, i)) andalso tailZero (r + 1)
                 val () =
-                  if tailZero (i + 1) andalso Real.== (#im x0, 0.0) then
-                    Array.update (taus, i, cZero ())
-                  else if Real.== (normX, 0.0) then
+                  if (tailZero (i + 1) andalso Real.== (#im x0, 0.0)) orelse Real.== (mx, 0.0) then
                     Array.update (taus, i, cZero ())
                   else
                     let
-                      val ax0 = cAbs x0
-                      val beta =
-                        if Real.== (ax0, 0.0) then {re = ~normX, im = 0.0}
-                        else {re = ~(#re x0 / ax0) * normX, im = ~(#im x0 / ax0) * normX}
-                      val tau = cDiv (cSub (beta, x0), beta)
-                      val scale = cSub (x0, beta)
+                      fun sumSq (r, acc) =
+                        if r >= m then acc
+                        else let val {re, im} = getZ (r, i)
+                                 val rr = re / mx val ii = im / mx
+                             in sumSq (r + 1, acc + rr * rr + ii * ii) end
+                      val sNorm = Math.sqrt (sumSq (i, 0.0))
+                      val sx0 = {re = #re x0 / mx, im = #im x0 / mx}
+                      val asx0 = cAbs sx0
+                      val sBeta =
+                        if Real.== (asx0, 0.0) then {re = ~sNorm, im = 0.0}
+                        else {re = ~(#re sx0 / asx0) * sNorm, im = ~(#im sx0 / asx0) * sNorm}
+                      val beta = {re = mx * #re sBeta, im = mx * #im sBeta}
+                      val tau = cDiv (cSub (sBeta, sx0), sBeta)
+                      val sScale = cSub (sx0, sBeta)
                       val () = Array.update (taus, i, tau)
                       val () = setZ (i, i, beta)
-                      fun normV r = if r >= m then () else (setZ (r, i, cDiv (getZ (r, i), scale)); normV (r + 1))
+                      fun normV r =
+                        if r >= m then ()
+                        else
+                          let val {re, im} = getZ (r, i)
+                          in setZ (r, i, cDiv ({re = re / mx, im = im / mx}, sScale)); normV (r + 1) end
                       val () = normV (i + 1)
                       val tauC = cConj tau
                       fun applyC c =
@@ -1841,8 +1873,8 @@ struct
                 val ei = Tensor.get (e, [i])
                 val li = {re = #re ei / di, im = ~ (#im ei) / di}
                 val () = Array.update (lA, i, li)
-                val e2 = #re ei * #re ei + #im ei * #im ei
-                val nextD = #re (Tensor.get (d, [i + 1])) - e2 / di
+                (* Overflow/underflow-safe |e_i|^2 / d_i = Re(e_i) * Re(l_i) - Im(e_i) * Im(l_i) *)
+                val nextD = #re (Tensor.get (d, [i + 1])) - (#re ei * #re li - #im ei * #im li)
                 val () = if not (Real.isFinite nextD) orelse nextD <= 0.0 then
                            TensorError.fail (TensorError.NotPositiveDefinite, "solveSpdTridiagonal: non-positive pivot")
                          else RealArray.update (dA, i + 1, nextD)

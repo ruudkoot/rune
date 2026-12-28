@@ -21,8 +21,9 @@ structure LSeries :> L_SERIES
 | --- | --- | --- |
 | [`LSeries`](../str/LSeries.md) |  | [lib/math/realinf/l\_series.sml](../../../../../lib/math/realinf/l_series.sml) |
 
-Pure analytic Dokchitser / Cohen-Molin functional-equation L-series engine
-sitting in `lib/math/realinf` so `lib/math/nf` (`bnrL1`), `lib/math/curve`
+Pure analytic Dokchitser / Cohen-Molin functional-equation L-series engine.
+
+Sits in `lib/math/realinf` so `lib/math/nf` (`bnrL1`), `lib/math/curve`
 (`ellL1`, `ellAnalyticRank`, `ellBsd`, `ellHeegner`), `lib/math/modform`,
 and `lib/math/lfun` share one cycle-free analytic L-series core.
 

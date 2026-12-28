@@ -78,7 +78,8 @@ struct
         ("Aitoff", D.sphere, C.Aitoff, p0, globalPts),
         ("KavrayskiyVII", D.sphere, C.KavrayskiyVII, p0, globalPts),
         ("Bonne", D.wgs84, C.Bonne, pBonne, [(0.0, 40.0), (20.0, 50.0), (~40.0, ~20.0), (120.0, 30.0)]),
-        ("VanDerGrinten", D.sphere, C.VanDerGrinten, p0, [(0.0, 0.0), (45.0, 30.0), (~120.0, ~45.0), (0.0, 60.0)]),
+        ("VanDerGrinten", D.sphere, C.VanDerGrinten, p0,
+          [(0.0, 0.0), (45.0, 30.0), (~120.0, ~45.0), (0.0, 60.0), (1.0e~8, 45.0), (~1.0e~6, 10.0)]),
         ("Orthographic", D.sphere, C.Orthographic, pOrtho, [(10.0, 20.0), (35.0, 45.0), (~20.0, ~10.0)]),
         ("Gnomonic", D.sphere, C.Gnomonic, pOrtho, [(10.0, 20.0), (25.0, 35.0), (~5.0, 5.0)]),
         ("AzimuthalEquidistant", D.wgs84, C.AzimuthalEquidistant, pOrtho, globalPts),
@@ -145,10 +146,29 @@ struct
         (* Equal Earth Savric 2019 check at lon=180, lat=0: max half-width on WGS84 *)
         val (xEq, yEq) = P.forward (D.wgs84, C.EqualEarth, C.defaultProjParams) (180.0, 0.0)
         val (xPole, yPole) = P.forward (D.wgs84, C.EqualEarth, C.defaultProjParams) (0.0, 90.0)
+        (* Robinson C1 continuity across 75-deg spline knot *)
+        val (_, yRobL) = P.forward (D.sphere, C.Robinson, C.defaultProjParams) (0.0, 75.0 - 1.0e~5)
+        val (_, yRob0) = P.forward (D.sphere, C.Robinson, C.defaultProjParams) (0.0, 75.0)
+        val (_, yRobR) = P.forward (D.sphere, C.Robinson, C.defaultProjParams) (0.0, 75.0 + 1.0e~5)
+        val slopeL = (yRob0 - yRobL) / 1.0e~5
+        val slopeR = (yRobR - yRob0) / 1.0e~5
+        (* GoodeHomolosine continuity across seam 40d44m11.8s *)
+        val phiSeamDeg = 0.7109888814838439 * 180.0 / Math.pi
+        val (xSeamLo, ySeamLo) = P.forward (D.sphere, C.GoodeHomolosine, C.defaultProjParams) (~80.0, phiSeamDeg - 1.0e~7)
+        val (xSeamHi, ySeamHi) = P.forward (D.sphere, C.GoodeHomolosine, C.defaultProjParams) (~80.0, phiSeamDeg + 1.0e~7)
+        (* EckertIV exact polar longitude recovery *)
+        val (xE4Pole, yE4Pole) = P.forward (D.sphere, C.EckertIV, C.defaultProjParams) (90.0, 90.0)
+        val (loE4Pole, laE4Pole) = P.inverseProj (D.sphere, C.EckertIV, C.defaultProjParams) (xE4Pole, yE4Pole)
       in
         check ("EqualEarth equator/pole geometry",
           xEq > 17000000.0 andalso Real.abs yEq < 1.0e~9
-          andalso Real.abs xPole < 1.0e~9 andalso yPole > 8000000.0)
+          andalso Real.abs xPole < 1.0e~9 andalso yPole > 8000000.0);
+        check ("Robinson natural cubic spline is C1 continuous across 75 deg knot",
+          Real.abs (slopeR - slopeL) / Real.abs slopeL < 1.0e~5);
+        check ("GoodeHomolosine seam is continuous within 0.05 m",
+          Real.abs (xSeamHi - xSeamLo) < 0.05 andalso Real.abs (ySeamHi - ySeamLo) < 0.05);
+        check ("EckertIV pole (90, 90) round-trips accurately",
+          approx (loE4Pole, 90.0, 1.0e~9) andalso approx (laE4Pole, 90.0, 1.0e~9))
       end
     end
 
@@ -175,10 +195,24 @@ struct
         P.forward (D.sphere, C.VerticalPerspective, pGeos) (150.0, 0.0));
       raises ("Geostationary rejects back hemisphere", isErr E.ProjectionDomain, fn () =>
         P.forward (D.wgs84, C.Geostationary, pGeos) (150.0, 0.0));
+      raises ("Geostationary rejects point just behind ellipsoidal horizon (81.4 deg)", isErr E.ProjectionDomain, fn () =>
+        P.forward (D.wgs84, C.Geostationary, pGeos) (81.4, 0.0));
+      raises ("Geostationary inverse rejects ray > 90 deg off nadir", isErr E.ProjectionDomain, fn () =>
+        P.inverseProj (D.wgs84, C.Geostationary, pGeos) (Math.pi * 35785831.0, 0.0));
       raises ("GoodeHomolosine inverse rejects ocean gore", isErr E.ProjectionDomain, fn () =>
         P.inverseProj (D.sphere, C.GoodeHomolosine, p0) (goreX, y70));
-      raises ("Hammer inverse rejects outside ellipse", isErr E.ProjectionDomain, fn () =>
-        P.inverseProj (D.sphere, C.Hammer, p0) (#a D.sphere * 5.0, 0.0))
+      raises ("Hammer inverse rejects point outside world ellipse (z2 < 0.5)", isErr E.ProjectionDomain, fn () =>
+        P.inverseProj (D.sphere, C.Hammer, p0) (#a D.sphere * 3.0, 0.0));
+      raises ("EqualEarth inverse rejects |y| slightly past pole", isErr E.ProjectionDomain, fn () =>
+        P.inverseProj (D.wgs84, C.EqualEarth, p0) (0.0, D.authalicRadius D.wgs84 * 1.318));
+      raises ("NaturalEarth inverse rejects |y| slightly past pole", isErr E.ProjectionDomain, fn () =>
+        P.inverseProj (D.sphere, C.NaturalEarth, p0) (0.0, #a D.sphere * 1.425));
+      raises ("Equirectangular rejects polar standard parallel lat1=90", isErr E.ProjectionDomain, fn () =>
+        P.forward (D.sphere, C.Equirectangular, {
+          lat0Deg = 0.0, lon0Deg = 0.0, lat1Deg = 90.0, lat2Deg = 0.0,
+          k0 = 1.0, x0 = 0.0, y0 = 0.0, aziDeg = 0.0, rectifiedGridAngleDeg = 0.0,
+          heightMeters = 0.0, south = false, zone = NONE, noUoff = false, sweep = NONE
+        }) (10.0, 20.0))
     end
 
   val tests =

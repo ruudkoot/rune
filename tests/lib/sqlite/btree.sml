@@ -810,6 +810,81 @@ struct
       ()
     end
 
+  fun testChildBelowRootAndAutoVacRegressions () =
+    let
+      (* 1. Valid B-tree whose child/overflow pages have LOWER page numbers than root *)
+      val mv = SqliteVfs.memVfs ()
+      val p = SqlitePager.openPager (cfg (mv, ":memory:", 512, SqlitePager.JournalMemory))
+      val bt = SqliteBtree.openBtree p
+      val r1 = SqliteBtree.createTable (bt, SqliteBtree.TableTree)
+      val c1 = SqliteBtree.openCursor
+        {tree = bt, root = r1, kind = SqliteBtree.TableTree, cmp = NONE, writable = true}
+      fun ins1 i =
+        if i > 40 then ()
+        else (SqliteBtree.insertTable (c1, Int64.fromInt i, encRow [SqliteValue.Blob (mkBlob (120, i))]);
+              ins1 (i + 1))
+      val () = ins1 1
+      val r2 = SqliteBtree.createTable (bt, SqliteBtree.TableTree)
+      val () = check ("r2 allocated above r1 subtree", Word32.> (r2, 0w4))
+      val () = SqliteBtree.closeCursor c1
+      val () = SqliteBtree.dropTable (bt, r1)
+      val c2 = SqliteBtree.openCursor
+        {tree = bt, root = r2, kind = SqliteBtree.TableTree, cmp = NONE, writable = true}
+      fun ins2 i =
+        if i > 40 then ()
+        else (SqliteBtree.insertTable (c2, Int64.fromInt i,
+                encRow [SqliteValue.Int (Int64.fromInt i),
+                        SqliteValue.Blob (mkBlob (if i mod 10 = 0 then 700 else 120, i))]);
+              ins2 (i + 1))
+      val () = ins2 1
+      val () = check ("child < root integrityCheck = ok", SqliteBtree.integrityCheck (bt, 10) = ["ok"])
+      val () = SqliteBtree.closeCursor c2
+      val () = SqliteBtree.vacuum (bt, NONE)
+      val () = check ("child < root post-vacuum integrityCheck = ok", SqliteBtree.integrityCheck (bt, 10) = ["ok"])
+      val () = SqlitePager.closePager p
+
+      (* 2. VacuumFull dropTable clamps largestRootPage <= pageCount *)
+      val pAv = SqlitePager.openPager (cfg (mv, ":memory:", 512, SqlitePager.JournalMemory))
+      val btAv = SqliteBtree.openBtree pAv
+      val () = SqliteBtree.setAutoVacuum (btAv, SqliteBtree.VacuumFull)
+      val a1 = SqliteBtree.createTable (btAv, SqliteBtree.TableTree)
+      val a2 = SqliteBtree.createTable (btAv, SqliteBtree.TableTree)
+      val () = SqliteBtree.dropTable (btAv, a2)
+      val () = check ("VacuumFull dropTable clamped largestRootPage <= pageCount",
+        Word32.<= (#largestRootPage (SqlitePager.dbHeader pAv), SqlitePager.pageCount pAv))
+      val () = check ("VacuumFull dropTable integrityCheck = ok",
+        SqliteBtree.integrityCheck (btAv, 10) = ["ok"])
+      val () = SqliteBtree.dropTable (btAv, a1)
+      val () = check ("VacuumFull all roots dropped integrityCheck = ok",
+        SqliteBtree.integrityCheck (btAv, 10) = ["ok"])
+
+      (* 3. Corrupt header totalFreelistPages > 0 with firstFreelistTrunk = 0 stops cleanly *)
+      val () = SqliteBtree.setAutoVacuum (btAv, SqliteBtree.VacuumIncremental)
+      val _ = SqliteBtree.createTable (btAv, SqliteBtree.TableTree)
+      val () = SqlitePager.beginWrite pAv
+      val h0 = SqlitePager.dbHeader pAv
+      val badH : SqliteFormat.db_header =
+        {pageSize = #pageSize h0, writeVersion = #writeVersion h0, readVersion = #readVersion h0,
+         reservedSpace = #reservedSpace h0, maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac h0,
+         minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac h0, leafPayloadFrac = #leafPayloadFrac h0,
+         fileChangeCounter = #fileChangeCounter h0, databaseSizePages = #databaseSizePages h0,
+         firstFreelistTrunk = 0w0, totalFreelistPages = 0w5,
+         schemaCookie = #schemaCookie h0, schemaFormat = #schemaFormat h0,
+         defaultCacheSize = #defaultCacheSize h0, largestRootPage = #largestRootPage h0,
+         textEncoding = #textEncoding h0, userVersion = #userVersion h0,
+         incrementalVacuum = 0w1, applicationId = #applicationId h0,
+         versionValidFor = #versionValidFor h0, sqliteVersionNumber = #sqliteVersionNumber h0}
+      val () = SqlitePager.setDbHeader (pAv, badH)
+      val () = SqlitePager.commit pAv
+      val pagesBefore = SqlitePager.pageCount pAv
+      val reclaimed = SqliteBtree.incrementalVacuum (btAv, 0)
+      val () = check ("corrupt empty-trunk incrementalVacuum returns 0 without altering pageCount",
+        reclaimed = 0 andalso SqlitePager.pageCount pAv = pagesBefore)
+      val () = SqlitePager.closePager pAv
+    in
+      ()
+    end
+
   val tests =
     Test.describe "sqlite-btree"
       [Test.it "table-and-index-cursors" (fn () => withDiag testTableAndIndexCursors),
@@ -818,7 +893,8 @@ struct
        Test.it "auto-vacuum-and-vacuum" (fn () => withDiag testAutoVacuumAndVacuum),
        Test.it "page1-split-and-schema-vacuum" (fn () => withDiag testPage1SplitAndSchemaVacuum),
        Test.it "cross-engine-python-sqlite" (fn () => withDiag testCrossEnginePythonSqlite),
-       Test.it "integrity-check-corruption" (fn () => withDiag testIntegrityCheckDetectsCorruption)]
+       Test.it "integrity-check-corruption" (fn () => withDiag testIntegrityCheckDetectsCorruption),
+       Test.it "child-below-root-and-autovac-regressions" (fn () => withDiag testChildBelowRootAndAutoVacRegressions)]
 end
 
 structure SqliteBtreeMain = Main (struct val name = "sqlite-btree" val tests = SqliteBtreeTest.tests end)

@@ -292,7 +292,9 @@ struct
               val cat = S.load bt
             in
               case objectExistsInNamespace (cat, name) of
-                SOME kind =>
+                SOME "index" =>
+                  raise S.SchemaError ("there is already an index named " ^ name)
+              | SOME kind =>
                   if ifNotExists then (cat, NONE)
                   else raise S.SchemaError (kind ^ " " ^ name ^ " already exists")
               | NONE =>
@@ -379,7 +381,9 @@ struct
               val cat = S.load bt
             in
               case objectExistsInNamespace (cat, name) of
-                SOME kind =>
+                SOME "index" =>
+                  raise S.SchemaError ("there is already an index named " ^ name)
+              | SOME kind =>
                   if ifNotExists then (cat, NONE)
                   else raise S.SchemaError (kind ^ " " ^ name ^ " already exists")
               | NONE =>
@@ -464,11 +468,11 @@ struct
               val cat = S.load bt
             in
               case objectExistsInNamespace (cat, name) of
-                SOME "view" =>
-                  if ifNotExists then (cat, NONE)
-                  else raise S.SchemaError ("view " ^ name ^ " already exists")
+                SOME "index" =>
+                  raise S.SchemaError ("there is already an index named " ^ name)
               | SOME kind =>
-                  raise S.SchemaError (kind ^ " " ^ name ^ " already exists")
+                  if ifNotExists then (cat, NONE)
+                  else raise S.SchemaError (kind ^ " " ^ name ^ " already exists")
               | NONE =>
                   let
                     val sql = sqlOfStmt (rawSql, stmt)
@@ -803,11 +807,95 @@ struct
        limit = Option.map (fn {count, offset} =>
          {count = mapExpr f count, offset = Option.map (mapExpr f) offset}) limit}
 
-  fun renameTableInTableRef (oldT : string, newT : string) (tr : SqliteSql.table_ref) : SqliteSql.table_ref =
+  fun renameTableInExpr (oldT : string, newT : string) (e : SqliteSql.expr) : SqliteSql.expr =
+    let
+      val self = renameTableInExpr (oldT, newT)
+    in
+      case e of
+        SqliteSql.ELiteral _ => e
+      | SqliteSql.EParam _ => e
+      | SqliteSql.EColumn {schema, table = SOME t, column} =>
+          SqliteSql.EColumn {schema = schema, table = SOME (mapName (oldT, newT, t)), column = column}
+      | SqliteSql.EColumn _ => e
+      | SqliteSql.EUnary (u, x) => SqliteSql.EUnary (u, self x)
+      | SqliteSql.EBinary (b, l, r) => SqliteSql.EBinary (b, self l, self r)
+      | SqliteSql.ECollate (x, c) => SqliteSql.ECollate (self x, c)
+      | SqliteSql.EBetween {value, negated, low, high} =>
+          SqliteSql.EBetween {value = self value, negated = negated, low = self low, high = self high}
+      | SqliteSql.EInList {value, negated, items} =>
+          SqliteSql.EInList {value = self value, negated = negated, items = List.map self items}
+      | SqliteSql.EInSelect {value, negated, query} =>
+          SqliteSql.EInSelect
+            {value = self value, negated = negated, query = renameTableInSelect (oldT, newT) query}
+      | SqliteSql.EInTable {value, negated, schema, table, args} =>
+          SqliteSql.EInTable
+            {value = self value, negated = negated, schema = schema,
+             table = mapName (oldT, newT, table),
+             args = Option.map (List.map self) args}
+      | SqliteSql.ELike {value, negated, pattern, escape, isGlob} =>
+          SqliteSql.ELike
+            {value = self value, negated = negated, pattern = self pattern,
+             escape = Option.map self escape, isGlob = isGlob}
+      | SqliteSql.EMatch {value, negated, pattern, matchOp} =>
+          SqliteSql.EMatch {value = self value, negated = negated, pattern = self pattern, matchOp = matchOp}
+      | SqliteSql.EIsNull {value, negated} => SqliteSql.EIsNull {value = self value, negated = negated}
+      | SqliteSql.ECast (x, t) => SqliteSql.ECast (self x, t)
+      | SqliteSql.ECase {operand, whens, elseExpr} =>
+          SqliteSql.ECase
+            {operand = Option.map self operand,
+             whens = List.map (fn (w, t) => (self w, self t)) whens,
+             elseExpr = Option.map self elseExpr}
+      | SqliteSql.ECall {name, distinct, args, star, filter, over} =>
+          SqliteSql.ECall
+            {name = name, distinct = distinct, args = List.map self args, star = star,
+             filter = Option.map self filter,
+             over = Option.map (renameTableInWinSpec (oldT, newT)) over}
+      | SqliteSql.ESubquery q => SqliteSql.ESubquery (renameTableInSelect (oldT, newT) q)
+      | SqliteSql.EExists {negated, query} =>
+          SqliteSql.EExists {negated = negated, query = renameTableInSelect (oldT, newT) query}
+      | SqliteSql.ERaise _ => e
+      | SqliteSql.ETuple xs => SqliteSql.ETuple (List.map self xs)
+    end
+
+  and renameTableInOrderTerm (oldT : string, newT : string)
+                             (SqliteSql.OrderTerm {expr, order, nulls}) : SqliteSql.order_term =
+    SqliteSql.OrderTerm {expr = renameTableInExpr (oldT, newT) expr, order = order, nulls = nulls}
+
+  and renameTableInWinSpec (oldT : string, newT : string)
+                           (SqliteSql.WindowSpec {baseName, partitionBy, orderBy, frame})
+      : SqliteSql.window_spec =
+    let
+      val renE = renameTableInExpr (oldT, newT)
+      fun renBound b =
+        case b of
+          SqliteSql.Preceding e => SqliteSql.Preceding (renE e)
+        | SqliteSql.Following e => SqliteSql.Following (renE e)
+        | _ => b
+    in
+      SqliteSql.WindowSpec
+        {baseName = baseName,
+         partitionBy = List.map renE partitionBy,
+         orderBy = List.map (renameTableInOrderTerm (oldT, newT)) orderBy,
+         frame = Option.map (fn fr =>
+           {frameUnit = #frameUnit fr,
+            start = renBound (#start fr),
+            finish = Option.map renBound (#finish fr),
+            exclude = #exclude fr}) frame}
+    end
+
+  and renameTableInResCol (oldT : string, newT : string) (rc : SqliteSql.result_column)
+      : SqliteSql.result_column =
+    case rc of
+      SqliteSql.ResAll => SqliteSql.ResAll
+    | SqliteSql.ResTableAll t => SqliteSql.ResTableAll (mapName (oldT, newT, t))
+    | SqliteSql.ResExpr (e, a) => SqliteSql.ResExpr (renameTableInExpr (oldT, newT) e, a)
+
+  and renameTableInTableRef (oldT : string, newT : string) (tr : SqliteSql.table_ref) : SqliteSql.table_ref =
     case tr of
       SqliteSql.FromTable {schema, name, args, alias, indexedBy, notIndexed} =>
         SqliteSql.FromTable
-          {schema = schema, name = mapName (oldT, newT, name), args = args,
+          {schema = schema, name = mapName (oldT, newT, name),
+           args = Option.map (List.map (renameTableInExpr (oldT, newT))) args,
            alias = alias, indexedBy = indexedBy, notIndexed = notIndexed}
     | SqliteSql.FromSubquery {query, alias} =>
         SqliteSql.FromSubquery {query = renameTableInSelect (oldT, newT) query, alias = alias}
@@ -816,64 +904,49 @@ struct
           {left = renameTableInTableRef (oldT, newT) left,
            kind = kind, natural = natural,
            right = renameTableInTableRef (oldT, newT) right,
-           on = on, using = using}
+           on = Option.map (renameTableInExpr (oldT, newT)) on,
+           using = using}
 
   and renameTableInCore (oldT : string, newT : string) (sc : SqliteSql.select_core) : SqliteSql.select_core =
-    case sc of
-      SqliteSql.ValuesCore _ => sc
-    | SqliteSql.SelectCore {distinct, columns, from, whereExpr, groupBy, having, windows} =>
-        SqliteSql.SelectCore
-          {distinct = distinct, columns = columns,
-           from = Option.map (renameTableInTableRef (oldT, newT)) from,
-           whereExpr = whereExpr, groupBy = groupBy, having = having, windows = windows}
+    let
+      val renE = renameTableInExpr (oldT, newT)
+    in
+      case sc of
+        SqliteSql.ValuesCore rows => SqliteSql.ValuesCore (List.map (List.map renE) rows)
+      | SqliteSql.SelectCore {distinct, columns, from, whereExpr, groupBy, having, windows} =>
+          SqliteSql.SelectCore
+            {distinct = distinct,
+             columns = List.map (renameTableInResCol (oldT, newT)) columns,
+             from = Option.map (renameTableInTableRef (oldT, newT)) from,
+             whereExpr = Option.map renE whereExpr,
+             groupBy = List.map renE groupBy,
+             having = Option.map renE having,
+             windows = List.map (fn (wn, ws) => (wn, renameTableInWinSpec (oldT, newT) ws)) windows}
+    end
 
   and renameTableInSelect (oldT : string, newT : string)
                           (SqliteSql.SelectStmt {recursive, ctes, head, compounds, orderBy, limit})
       : SqliteSql.select_stmt =
     let
-      fun renameExprTbl e =
-        case e of
-          SqliteSql.EColumn {schema, table = SOME t, column} =>
-            SqliteSql.EColumn {schema = schema, table = SOME (mapName (oldT, newT, t)), column = column}
-        | SqliteSql.EInSelect {value, negated, query} =>
-            SqliteSql.EInSelect {value = value, negated = negated, query = renameTableInSelect (oldT, newT) query}
-        | SqliteSql.EInTable {value, negated, schema, table, args} =>
-            SqliteSql.EInTable
-              {value = value, negated = negated, schema = schema,
-               table = mapName (oldT, newT, table), args = args}
-        | SqliteSql.ESubquery q => SqliteSql.ESubquery (renameTableInSelect (oldT, newT) q)
-        | SqliteSql.EExists {negated, query} =>
-            SqliteSql.EExists {negated = negated, query = renameTableInSelect (oldT, newT) query}
-        | _ => e
-      val sel1 =
-        SqliteSql.SelectStmt
-          {recursive = recursive,
-           ctes = List.map (fn SqliteSql.Cte {name, columns, materialized, query} =>
-             SqliteSql.Cte {name = name, columns = columns, materialized = materialized,
-                            query = renameTableInSelect (oldT, newT) query}) ctes,
-           head = renameTableInCore (oldT, newT) head,
-           compounds = List.map (fn (opk, c) => (opk, renameTableInCore (oldT, newT) c)) compounds,
-           orderBy = orderBy, limit = limit}
+      val renE = renameTableInExpr (oldT, newT)
     in
-      mapSelect renameExprTbl sel1
+      SqliteSql.SelectStmt
+        {recursive = recursive,
+         ctes = List.map (fn SqliteSql.Cte {name, columns, materialized, query} =>
+           SqliteSql.Cte {name = name, columns = columns, materialized = materialized,
+                          query = renameTableInSelect (oldT, newT) query}) ctes,
+         head = renameTableInCore (oldT, newT) head,
+         compounds = List.map (fn (opk, c) => (opk, renameTableInCore (oldT, newT) c)) compounds,
+         orderBy = List.map (renameTableInOrderTerm (oldT, newT)) orderBy,
+         limit = Option.map (fn {count, offset} =>
+           {count = renE count, offset = Option.map renE offset}) limit}
     end
 
   fun renameTableInStmt (oldT : string, newT : string) (st : SqliteSql.stmt) : SqliteSql.stmt =
     let
-      fun renE e =
-        mapExpr (fn x =>
-          case x of
-            SqliteSql.EColumn {schema, table = SOME t, column} =>
-              SqliteSql.EColumn {schema = schema, table = SOME (mapName (oldT, newT, t)), column = column}
-          | SqliteSql.EInSelect {value, negated, query} =>
-              SqliteSql.EInSelect {value = value, negated = negated, query = renameTableInSelect (oldT, newT) query}
-          | SqliteSql.EInTable {value, negated, schema, table, args} =>
-              SqliteSql.EInTable {value = value, negated = negated, schema = schema,
-                                  table = mapName (oldT, newT, table), args = args}
-          | SqliteSql.ESubquery q => SqliteSql.ESubquery (renameTableInSelect (oldT, newT) q)
-          | SqliteSql.EExists {negated, query} =>
-              SqliteSql.EExists {negated = negated, query = renameTableInSelect (oldT, newT) query}
-          | _ => x) e
+      val renE = renameTableInExpr (oldT, newT)
+      val renOrd = renameTableInOrderTerm (oldT, newT)
+      val renRc = renameTableInResCol (oldT, newT)
       fun renFk (SqliteSql.FkClause {table, columns, onDelete, onUpdate, deferrable, initiallyDeferred}) =
         SqliteSql.FkClause
           {table = mapName (oldT, newT, table), columns = columns,
@@ -893,13 +966,12 @@ struct
              source = Option.map (renameTableInSelect (oldT, newT)) source,
              upserts = List.map (fn SqliteSql.Upsert {targetCols, targetWhere, doUpdate} =>
                SqliteSql.Upsert
-                 {targetCols = Option.map (List.map (mapOrderTerm renE)) targetCols,
+                 {targetCols = Option.map (List.map renOrd) targetCols,
                   targetWhere = Option.map renE targetWhere,
                   doUpdate = Option.map (fn {sets, whereExpr} =>
                     {sets = List.map (fn (cs, rhs) => (cs, renE rhs)) sets,
                      whereExpr = Option.map renE whereExpr}) doUpdate}) upserts,
-             returning = List.map (fn rc =>
-               case rc of SqliteSql.ResExpr (e, a) => SqliteSql.ResExpr (renE e, a) | _ => rc) returning}
+             returning = List.map renRc returning}
       | SqliteSql.SUpdate {recursive, ctes, conflict, schema, table, alias, sets, from, whereExpr,
                            returning, orderBy, limit} =>
           SqliteSql.SUpdate
@@ -911,9 +983,8 @@ struct
              sets = List.map (fn (cs, rhs) => (cs, renE rhs)) sets,
              from = Option.map (renameTableInTableRef (oldT, newT)) from,
              whereExpr = Option.map renE whereExpr,
-             returning = List.map (fn rc =>
-               case rc of SqliteSql.ResExpr (e, a) => SqliteSql.ResExpr (renE e, a) | _ => rc) returning,
-             orderBy = List.map (mapOrderTerm renE) orderBy,
+             returning = List.map renRc returning,
+             orderBy = List.map renOrd orderBy,
              limit = Option.map (fn {count, offset} =>
                {count = renE count, offset = Option.map renE offset}) limit}
       | SqliteSql.SDelete {recursive, ctes, schema, table, alias, whereExpr, returning, orderBy, limit} =>
@@ -924,9 +995,8 @@ struct
                               query = renameTableInSelect (oldT, newT) query}) ctes,
              schema = schema, table = mapName (oldT, newT, table), alias = alias,
              whereExpr = Option.map renE whereExpr,
-             returning = List.map (fn rc =>
-               case rc of SqliteSql.ResExpr (e, a) => SqliteSql.ResExpr (renE e, a) | _ => rc) returning,
-             orderBy = List.map (mapOrderTerm renE) orderBy,
+             returning = List.map renRc returning,
+             orderBy = List.map renOrd orderBy,
              limit = Option.map (fn {count, offset} =>
                {count = renE count, offset = Option.map renE offset}) limit}
       | SqliteSql.SCreateTable {temp, ifNotExists, schema, name, columns, constraints,
@@ -958,7 +1028,7 @@ struct
           SqliteSql.SCreateIndex
             {unique = unique, ifNotExists = ifNotExists, schema = schema, name = name,
              table = mapName (oldT, newT, table),
-             columns = List.map (mapOrderTerm renE) columns,
+             columns = List.map renOrd columns,
              whereExpr = Option.map renE whereExpr}
       | SqliteSql.SCreateView {temp, ifNotExists, schema, name, columns, query} =>
           SqliteSql.SCreateView
@@ -973,16 +1043,20 @@ struct
       | _ => st
     end
 
-  fun renameColInExpr (tblName : string, allowUnqualified : bool, oldC : string, newC : string)
+  fun renameColInExpr (tblName : string, allowUnqualified : bool, rewriteOldNew : bool,
+                       oldC : string, newC : string)
                       (e : SqliteSql.expr) : SqliteSql.expr =
     let
       val tk = norm tblName
     in
       case e of
         SqliteSql.EColumn {schema, table = SOME t, column} =>
-          if norm t = tk orelse norm t = "old" orelse norm t = "new" then
-            SqliteSql.EColumn {schema = schema, table = SOME t, column = mapName (oldC, newC, column)}
-          else e
+          let val nt = norm t
+          in
+            if nt = tk orelse (rewriteOldNew andalso (nt = "old" orelse nt = "new")) then
+              SqliteSql.EColumn {schema = schema, table = SOME t, column = mapName (oldC, newC, column)}
+            else e
+          end
       | SqliteSql.EColumn {schema = NONE, table = NONE, column} =>
           if allowUnqualified then
             SqliteSql.EColumn {schema = NONE, table = NONE, column = mapName (oldC, newC, column)}
@@ -1007,7 +1081,7 @@ struct
       inCore head orelse List.exists (fn (_, c) => inCore c) compounds
     end
 
-  fun renameColInSelect (tblName : string, oldC : string, newC : string)
+  fun renameColInSelect (tblName : string, rewriteOldNew : bool, oldC : string, newC : string)
                         (sel : SqliteSql.select_stmt) : SqliteSql.select_stmt =
     let
       val tk = norm tblName
@@ -1021,7 +1095,7 @@ struct
         | SqliteSql.SelectCore {distinct, columns, from, whereExpr, groupBy, having, windows} =>
             let
               val allowUnq = case from of SOME tr => inTrHasOnlyTbl tr | NONE => false
-              val rwE = mapExpr (renameColInExpr (tblName, allowUnq, oldC, newC))
+              val rwE = mapExpr (renameColInExpr (tblName, allowUnq, rewriteOldNew, oldC, newC))
             in
               SqliteSql.SelectCore
                 {distinct = distinct,
@@ -1035,13 +1109,13 @@ struct
             end
       val SqliteSql.SelectStmt {recursive, ctes, head, compounds, orderBy, limit} = sel
       val allowUnqTop = selectMentionsTable (tblName, sel)
-      val rwTopE = mapExpr (renameColInExpr (tblName, allowUnqTop, oldC, newC))
+      val rwTopE = mapExpr (renameColInExpr (tblName, allowUnqTop, rewriteOldNew, oldC, newC))
     in
       SqliteSql.SelectStmt
         {recursive = recursive,
          ctes = List.map (fn SqliteSql.Cte {name, columns, materialized, query} =>
            SqliteSql.Cte {name = name, columns = columns, materialized = materialized,
-                          query = renameColInSelect (tblName, oldC, newC) query}) ctes,
+                          query = renameColInSelect (tblName, rewriteOldNew, oldC, newC) query}) ctes,
          head = rwCore head,
          compounds = List.map (fn (opk, c) => (opk, rwCore c)) compounds,
          orderBy = List.map (mapOrderTerm rwTopE) orderBy,
@@ -1053,8 +1127,7 @@ struct
                       (st : SqliteSql.stmt) : SqliteSql.stmt =
     let
       val tk = norm tblName
-      fun rwUnq e = mapExpr (renameColInExpr (tblName, true, oldC, newC)) e
-      fun rwQual e = mapExpr (renameColInExpr (tblName, false, oldC, newC)) e
+      fun rwUnq e = mapExpr (renameColInExpr (tblName, true, false, oldC, newC)) e
       fun rwFk (SqliteSql.FkClause {table, columns, onDelete, onUpdate, deferrable, initiallyDeferred}) =
         if norm table = tk then
           SqliteSql.FkClause
@@ -1117,7 +1190,7 @@ struct
       | SqliteSql.SCreateView {temp, ifNotExists, schema, name, columns, query} =>
           SqliteSql.SCreateView
             {temp = temp, ifNotExists = ifNotExists, schema = schema, name = name, columns = columns,
-             query = renameColInSelect (tblName, oldC, newC) query}
+             query = renameColInSelect (tblName, false, oldC, newC) query}
       | SqliteSql.SCreateTrigger {temp, ifNotExists, schema, name, timing, event, table, whenExpr, body} =>
           let
             val isTarget = (norm table = tk)
@@ -1126,20 +1199,22 @@ struct
                 (true, SqliteSql.TrigUpdate (SOME cs)) =>
                   SqliteSql.TrigUpdate (SOME (List.map (fn c => mapName (oldC, newC, c)) cs))
               | _ => event
-            val rwTrigE = if isTarget then rwUnq else rwQual
+            fun rwTrigExpr (allowUnq : bool) e =
+              mapExpr (renameColInExpr (tblName, allowUnq, isTarget, oldC, newC)) e
+            val rwTrigE = rwTrigExpr isTarget
             fun rwBodyStmt bs =
               case bs of
                 SqliteSql.SInsert {recursive, ctes, conflict, schema = sc, table = bt, alias,
                                    columns = ics, source, upserts, returning} =>
                   let
                     val sameT = (norm bt = tk)
-                    val rwB = if sameT then rwUnq else rwTrigE
+                    val rwB = rwTrigExpr sameT
                   in
                     SqliteSql.SInsert
                       {recursive = recursive, ctes = ctes, conflict = conflict, schema = sc,
                        table = bt, alias = alias,
                        columns = if sameT then Option.map (List.map (fn c => mapName (oldC, newC, c))) ics else ics,
-                       source = Option.map (renameColInSelect (tblName, oldC, newC)) source,
+                       source = Option.map (renameColInSelect (tblName, isTarget, oldC, newC)) source,
                        upserts = List.map (fn SqliteSql.Upsert {targetCols, targetWhere, doUpdate} =>
                          SqliteSql.Upsert
                            {targetCols = Option.map (List.map (mapOrderTerm rwB)) targetCols,
@@ -1155,7 +1230,7 @@ struct
                                    sets, from, whereExpr, returning, orderBy, limit} =>
                   let
                     val sameT = (norm bt = tk)
-                    val rwB = if sameT then rwUnq else rwTrigE
+                    val rwB = rwTrigExpr sameT
                   in
                     SqliteSql.SUpdate
                       {recursive = recursive, ctes = ctes, conflict = conflict, schema = sc,
@@ -1174,7 +1249,7 @@ struct
                                    whereExpr, returning, orderBy, limit} =>
                   let
                     val sameT = (norm bt = tk)
-                    val rwB = if sameT then rwUnq else rwTrigE
+                    val rwB = rwTrigExpr sameT
                   in
                     SqliteSql.SDelete
                       {recursive = recursive, ctes = ctes, schema = sc, table = bt, alias = alias,
@@ -1185,7 +1260,7 @@ struct
                        limit = Option.map (fn {count, offset} =>
                          {count = rwB count, offset = Option.map rwB offset}) limit}
                   end
-              | SqliteSql.SSelect q => SqliteSql.SSelect (renameColInSelect (tblName, oldC, newC) q)
+              | SqliteSql.SSelect q => SqliteSql.SSelect (renameColInSelect (tblName, isTarget, oldC, newC) q)
               | _ => bs
           in
             SqliteSql.SCreateTrigger
@@ -1234,6 +1309,12 @@ struct
       loop (xs, 0, [])
     end
 
+  fun builtinCollation (name : string) : SqliteValue.collation =
+    case Ascii.toUpper name of
+      "NOCASE" => SqliteValue.nocaseCollation
+    | "RTRIM" => SqliteValue.rtrimCollation
+    | _ => SqliteValue.binaryCollation
+
   fun stripPhysicalColFromRows (bt : SqliteBtree.btree, tbl : S.table_info, physIdx : int) : unit =
     if Option.isSome (#virtualModule tbl) orelse #rootPage tbl = 0w0 then ()
     else
@@ -1245,7 +1326,7 @@ struct
         val cmpOpt =
           if #withoutRowid tbl then
             case List.find (fn ix => #isPrimaryKey ix) (#indexes tbl) of
-              SOME pkIdx => SOME (S.indexKeyCmp (tbl, pkIdx, fn _ => SqliteValue.binaryCollation))
+              SOME pkIdx => SOME (S.indexKeyCmp (tbl, pkIdx, builtinCollation))
             | NONE => NONE
           else NONE
         val cur = SqliteBtree.openCursor

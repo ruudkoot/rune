@@ -104,6 +104,21 @@ struct
   val toCompactBytes = I.toCompactBytes
   val tabulate = I.tabulate
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
+  fun checkDimInf (opName : string, d : IntInf.int) : int =
+    if IntInf.< (d, IntInf.fromInt 0) then
+      TensorError.fail (TensorError.InvalidShape,
+        opName ^ ": negative dimension " ^ IntInf.toString d)
+    else if IntInf.> (d, maxIntInf) then
+      TensorError.fail (TensorError.LimitExceeded,
+        opName ^ ": dimension " ^ IntInf.toString d ^ " exceeds integer limit")
+    else
+      IntInf.toInt d
+
   fun arange {start : real, stop : real, step : real} : f64 =
     let
       val () =
@@ -118,9 +133,17 @@ struct
       if empty then I.zeros TensorDtype.f64 [0]
       else
         let
-          val nReal = Real.realCeil ((stop - start) / step)
+          val diff = stop - start
+          val nReal =
+            if Real.isFinite diff then Real.realCeil (diff / step)
+            else Real.realCeil (stop / step - start / step)
+          val maxElemR = Real.fromLargeInt (#maxElements TensorError.defaultLimits)
+          val () =
+            if not (Real.isFinite nReal) orelse nReal > maxElemR then
+              TensorError.fail (TensorError.LimitExceeded, "arange: element count exceeds limit")
+            else ()
           val n = if nReal <= 0.0 then 0 else Real.trunc nReal
-          val _ = I.validateShape [n]
+          val _ = I.validateShapeForDtype (TensorDtype.f64, [n])
           val v = RealVector.tabulate (n, fn i => start + Real.fromInt i * step)
         in
           I.fromRealVector ([n], v)
@@ -142,14 +165,13 @@ struct
           val diff = IntInf.abs (IntInf.- (IntInf.fromInt stop, IntInf.fromInt start))
           val aStep = IntInf.abs (IntInf.fromInt step)
           val nInf = IntInf.div (IntInf.+ (diff, IntInf.- (aStep, IntInf.fromInt 1)), aStep)
-          val n =
-            if IntInf.> (nInf, #maxElements TensorError.defaultLimits) then
-              TensorError.fail (TensorError.LimitExceeded, "arangeInt size exceeds limit")
-            else IntInf.toInt nInf
-          val _ = I.validateShape [n]
+          val n = checkDimInf ("arangeInt", nInf)
+          val _ = I.validateShapeForDtype (TensorDtype.i64, [n])
+          val start64 = Int64.fromInt start
+          val step64 = Int64.fromInt step
         in
           I.fromVector TensorDtype.i64
-            ([n], Vector.tabulate (n, fn i => Int64.fromInt (start + i * step)))
+            ([n], Vector.tabulate (n, fn i => Int64.+ (start64, Int64.* (Int64.fromInt i, step64))))
         end
     end
 
@@ -161,14 +183,17 @@ struct
         else if not (Real.isFinite start andalso Real.isFinite stop) then
           TensorError.fail (TensorError.NonFiniteInput, "linspace: non-finite start or stop")
         else ()
-      val _ = I.validateShape [num]
+      val _ = I.validateShapeForDtype (TensorDtype.f64, [num])
     in
       if num = 0 then I.zeros TensorDtype.f64 [0]
       else if num = 1 then I.fromRealVector ([1], RealVector.fromList [start])
       else
         let
           val denom = Real.fromInt (if endpoint then num - 1 else num)
-          val step = (stop - start) / denom
+          val diff = stop - start
+          val step =
+            if Real.isFinite diff then diff / denom
+            else stop / denom - start / denom
           val v = RealVector.tabulate (num, fn i =>
             if endpoint andalso i = num - 1 then stop
             else start + Real.fromInt i * step)
@@ -203,9 +228,32 @@ struct
         | NONE =>
             TensorError.fail (TensorError.UnsupportedDtype,
               "eye: dtype " ^ D.name dt ^ " has no identity element")
-      val zeroVal = D.zeroOf dt
+      val m = I.mutZeros dt [rows, cols]
+      val () =
+        if rows > 0 andalso cols > 0 then
+          let
+            val kInf = IntInf.fromInt k
+            val rInf = IntInf.fromInt rows
+            val cInf = IntInf.fromInt cols
+            val iStartInf = IntInf.max (IntInf.fromInt 0, IntInf.~ kInf)
+            val iEndInf = IntInf.min (rInf, IntInf.- (cInf, kInf))
+          in
+            if IntInf.< (iStartInf, iEndInf) then
+              let
+                val iStart = IntInf.toInt iStartInf
+                val iEnd = IntInf.toInt iEndInf
+                val ms = I.mutStore m
+                fun loop i =
+                  if i >= iEnd then ()
+                  else (D.updateArr dt (ms, i * cols + (i + k), oneVal); loop (i + 1))
+              in
+                loop iStart
+              end
+            else ()
+          end
+        else ()
     in
-      I.tabulate dt ([rows, cols], fn [i, j] => if j - i = k then oneVal else zeroVal | _ => zeroVal)
+      I.mutFreeze m
     end
 
   fun identity (dt : 'a TensorDtype.dtype) (n : int) : 'a t =
@@ -216,7 +264,8 @@ struct
       1 =>
         let
           val n = I.dim (x, 0)
-          val sz = n + Int.abs k
+          val szInf = IntInf.+ (IntInf.fromInt n, IntInf.abs (IntInf.fromInt k))
+          val sz = checkDimInf ("diag", szInf)
           val dt = I.dtype x
           val m = I.mutZeros dt [sz, sz]
           fun loop i =
@@ -284,16 +333,18 @@ struct
         else if low > high then
           TensorError.fail (TensorError.InvalidShape, "randUniform: low > high")
         else ()
-      val n = I.validateShape shp
+      val n = I.validateShapeForDtype (TensorDtype.f64, shp)
       val arr = RealArray.array (n, 0.0)
       val span = high - low
+      val finiteSpan = Real.isFinite span
       fun loop (i, g) =
         if i >= n then g
         else
           let
             val (u, g') = Random.real g
+            val v = if finiteSpan then low + span * u else low * (1.0 - u) + high * u
           in
-            RealArray.update (arr, i, low + span * u);
+            RealArray.update (arr, i, v);
             loop (i + 1, g')
           end
       val gEnd = loop (0, g0)
@@ -309,7 +360,7 @@ struct
         else if std < 0.0 then
           TensorError.fail (TensorError.InvalidShape, "randNormal: negative std")
         else ()
-      val n = I.validateShape shp
+      val n = I.validateShapeForDtype (TensorDtype.f64, shp)
       val arr = RealArray.array (n, 0.0)
       val minPos = 1.1102230246251565e~16 (* 2^-53 *)
       val twoPi = 2.0 * Math.pi
@@ -428,7 +479,7 @@ struct
             in
               (I.fromVector TensorDtype.i64 ([k], Array.vector arr), gEnd)
             end
-          else if k * 4 < n andalso n > 4096 then
+          else if k < n div 4 andalso n > 4096 then
             let
               val seen = IntTable.new (Int.max (16, k * 2))
               val out = Array.array (k, Int64.fromInt 0)
@@ -569,7 +620,8 @@ struct
                         let
                           val (u, g') = Random.real g
                           val uPos = Real.max (u, 1.0e~300)
-                          val key = (~ (Math.ln uPos)) / (wi / maxW)
+                          val negLnU = Real.max (~ (Math.ln uPos), 1.0e~300)
+                          val key = Math.ln negLnU - Math.ln wi
                         in
                           Array.update (keys, p, (key, i));
                           fillKeys (i + 1, p + 1, g')
@@ -593,7 +645,7 @@ struct
       TensorError.fail (TensorError.InvalidShape, "xavierUniform: fanIn and fanOut must be positive")
     else
       let
-        val limit = gain * Math.sqrt (6.0 / Real.fromInt (fanIn + fanOut))
+        val limit = gain * Math.sqrt (6.0 / (Real.fromInt fanIn + Real.fromInt fanOut))
       in
         randUniform {low = ~limit, high = limit} shp g
       end
@@ -603,7 +655,7 @@ struct
       TensorError.fail (TensorError.InvalidShape, "xavierNormal: fanIn and fanOut must be positive")
     else
       let
-        val s = gain * Math.sqrt (2.0 / Real.fromInt (fanIn + fanOut))
+        val s = gain * Math.sqrt (2.0 / (Real.fromInt fanIn + Real.fromInt fanOut))
       in
         randNormal {mean = 0.0, std = s} shp g
       end
@@ -611,6 +663,8 @@ struct
   fun kaimingUniform {fanIn : int, negativeSlope : real} (shp : int list) (g : Random.gen) =
     if fanIn <= 0 then
       TensorError.fail (TensorError.InvalidShape, "kaimingUniform: fanIn must be positive")
+    else if not (Real.isFinite negativeSlope) then
+      TensorError.fail (TensorError.NonFiniteInput, "kaimingUniform: non-finite negativeSlope")
     else
       let
         val gain = Math.sqrt (2.0 / (1.0 + negativeSlope * negativeSlope))
@@ -622,6 +676,8 @@ struct
   fun kaimingNormal {fanIn : int, negativeSlope : real} (shp : int list) (g : Random.gen) =
     if fanIn <= 0 then
       TensorError.fail (TensorError.InvalidShape, "kaimingNormal: fanIn must be positive")
+    else if not (Real.isFinite negativeSlope) then
+      TensorError.fail (TensorError.NonFiniteInput, "kaimingNormal: non-finite negativeSlope")
     else
       let
         val gain = Math.sqrt (2.0 / (1.0 + negativeSlope * negativeSlope))
@@ -679,7 +735,7 @@ struct
             else ()
           val ax = I.normAxis (rk, axis)
           val shp0 = I.shape t0
-          val axSum = ref (I.dim (t0, ax))
+          val axSum = ref (IntInf.fromInt (I.dim (t0, ax)))
           val () =
             List.app (fn t =>
               if I.rank t <> rk then
@@ -688,7 +744,7 @@ struct
                 let
                   fun cmpDims (_, [], []) = ()
                     | cmpDims (i, d0 :: ds0, d :: ds) =
-                        if i = ax then (axSum := !axSum + d; cmpDims (i + 1, ds0, ds))
+                        if i = ax then (axSum := IntInf.+ (!axSum, IntInf.fromInt d); cmpDims (i + 1, ds0, ds))
                         else if d0 <> d then
                           TensorError.fail (TensorError.ShapeMismatch,
                             "concat: non-concat axis " ^ Int.toString i ^ " dimension mismatch")
@@ -697,9 +753,10 @@ struct
                 in
                   cmpDims (0, shp0, I.shape t)
                 end) rest
-          val outShp = List.tabulate (rk, fn i => if i = ax then !axSum else List.nth (shp0, i))
-          val _ = I.validateShape outShp
+          val axTotal = checkDimInf ("concat", !axSum)
+          val outShp = List.tabulate (rk, fn i => if i = ax then axTotal else List.nth (shp0, i))
           val dt = I.dtype t0
+          val _ = I.validateShapeForDtype (dt, outShp)
           val outM = I.mutZeros dt outShp
           val prefixItems = List.tabulate (ax, fn _ => All)
           fun copyAll (_, []) = ()
@@ -747,9 +804,13 @@ struct
   fun vstack (ts : 'a t list) : 'a t =
     case ts of
       [] => TensorError.fail (TensorError.InvalidShape, "vstack: empty tensor list")
-    | t0 :: _ =>
+    | _ =>
         let
-          val promoted = List.map (fn t => if I.rank t = 1 then I.unsqueeze (t, 0) else t) ts
+          val promoted = List.map (fn t =>
+            case I.rank t of
+              0 => I.reshape (t, [1, 1])
+            | 1 => I.unsqueeze (t, 0)
+            | _ => t) ts
         in
           concat {axis = 0} promoted
         end
@@ -757,9 +818,17 @@ struct
   fun hstack (ts : 'a t list) : 'a t =
     case ts of
       [] => TensorError.fail (TensorError.InvalidShape, "hstack: empty tensor list")
-    | t0 :: _ =>
-        if I.rank t0 = 1 then concat {axis = 0} ts
-        else concat {axis = 1} ts
+    | _ =>
+        let
+          val promoted = List.map (fn t =>
+            if I.rank t = 0 then I.unsqueeze (t, 0) else t) ts
+        in
+          case promoted of
+            t0 :: _ =>
+              if I.rank t0 = 1 then concat {axis = 0} promoted
+              else concat {axis = 1} promoted
+          | [] => TensorError.fail (TensorError.InvalidShape, "hstack: empty tensor list")
+        end
 
   fun split {axis : int, sizes : int list} (x : 'a t) : 'a t list =
     let
@@ -768,11 +837,11 @@ struct
       val d = I.dim (x, ax)
       val total = List.foldl (fn (s, acc) =>
         if s < 0 then TensorError.fail (TensorError.InvalidShape, "split: negative size")
-        else acc + s) 0 sizes
+        else IntInf.+ (acc, IntInf.fromInt s)) (IntInf.fromInt 0) sizes
       val () =
-        if total <> d then
+        if total <> IntInf.fromInt d then
           TensorError.fail (TensorError.ShapeMismatch,
-            "split: sizes sum to " ^ Int.toString total ^ ", expected " ^ Int.toString d)
+            "split: sizes sum to " ^ IntInf.toString total ^ ", expected " ^ Int.toString d)
         else ()
       val prefix = List.tabulate (ax, fn _ => All)
       fun go (_, []) = []
@@ -798,7 +867,7 @@ struct
       if d = 0 then []
       else
         let
-          val cSize = (d + chunks - 1) div chunks
+          val cSize = 1 + (d - 1) div chunks
           fun buildSizes rem =
             if rem <= 0 then []
             else if rem <= cSize then [rem]
@@ -819,9 +888,10 @@ struct
       val r = Int.max (rx, rr)
       val shp = List.tabulate (r - rx, fn _ => 1) @ I.shape x
       val rps = List.tabulate (r - rr, fn _ => 1) @ reps
-      val outShp = ListPair.map op * (shp, rps)
-      val outSize = I.validateShape outShp
+      val outShp =
+        ListPair.map (fn (d, rp) => checkDimInf ("tile", IntInf.* (IntInf.fromInt d, IntInf.fromInt rp))) (shp, rps)
       val dt = I.dtype x
+      val outSize = I.validateShapeForDtype (dt, outShp)
     in
       if outSize = 0 then I.zeros dt outShp
       else if r = 0 then I.copy x
@@ -879,7 +949,8 @@ struct
         NONE =>
           let
             val n = I.size x
-            val outLen = I.validateShape [n * repeats]
+            val outDim = checkDimInf ("repeat", IntInf.* (IntInf.fromInt n, IntInf.fromInt repeats))
+            val outLen = I.validateShapeForDtype (dt, [outDim])
           in
             if outLen = 0 then I.zeros dt [0]
             else
@@ -910,8 +981,9 @@ struct
             val rk = I.rank x
             val ax = I.normAxis (rk, ax0)
             val d = I.dim (x, ax)
-            val outShp = List.tabulate (rk, fn i => if i = ax then d * repeats else I.dim (x, i))
-            val outSize = I.validateShape outShp
+            val newD = checkDimInf ("repeat", IntInf.* (IntInf.fromInt d, IntInf.fromInt repeats))
+            val outShp = List.tabulate (rk, fn i => if i = ax then newD else I.dim (x, i))
+            val outSize = I.validateShapeForDtype (dt, outShp)
           in
             if outSize = 0 then I.zeros dt outShp
             else
@@ -974,20 +1046,28 @@ struct
         val rk = I.rank x
         val dt = I.dtype x
         val n = I.size x
+        val shpV = Vector.fromList (I.shape x)
+        val shArr = Array.array (rk, 0)
+        val () =
+          ListPair.app (fn (s, a) =>
+            let
+              val na = I.normAxis (rk, a)
+              val d = Vector.sub (shpV, na)
+            in
+              if d > 0 then
+                let
+                  val cur = IntInf.fromInt (Array.sub (shArr, na))
+                  val next = IntInf.mod (IntInf.+ (cur, IntInf.fromInt s), IntInf.fromInt d)
+                in
+                  Array.update (shArr, na, IntInf.toInt next)
+                end
+              else ()
+            end) (shifts, axes)
       in
         if n = 0 orelse rk = 0 then I.copy x
         else
           let
-            val shArr = Array.array (rk, 0)
-            val shpV = Vector.fromList (I.shape x)
             val strV = Vector.fromList (I.strides x)
-            val () =
-              ListPair.app (fn (s, a) =>
-                let
-                  val na = I.normAxis (rk, a)
-                in
-                  Array.update (shArr, na, Array.sub (shArr, na) + s)
-                end) (shifts, axes)
             val m = I.mutZeros dt (I.shape x)
             val ms = I.mutStore m
             val st = I.store x
@@ -1010,7 +1090,7 @@ struct
                     else
                       let
                         val d = Vector.sub (shpV, k)
-                        val c = Int.mod (Array.sub (coords, k) - Array.sub (shArr, k), d)
+                        val c = (Array.sub (coords, k) - Array.sub (shArr, k) + d) mod d
                       in
                         srcIdx (k + 1, acc + c * Vector.sub (strV, k))
                       end
@@ -1050,10 +1130,11 @@ struct
                       TensorError.fail (TensorError.InvalidShape, "pad: cannot pad zero-length axis in non-constant mode")
                     else ()
             in
-              lo + d + hi
+              checkDimInf ("pad",
+                IntInf.+ (IntInf.fromInt lo, IntInf.+ (IntInf.fromInt d, IntInf.fromInt hi)))
             end) (widths, shp)
-      val outSize = I.validateShape outShp
       val dt = I.dtype x
+      val outSize = I.validateShapeForDtype (dt, outShp)
     in
       if outSize = 0 then I.zeros dt outShp
       else if rk = 0 then I.copy x
@@ -1251,15 +1332,15 @@ struct
           val preShp = List.take (xShp, ax)
           val postShp = List.drop (xShp, ax + 1)
           val outShp = preShp @ idxShp @ postShp
-          val outSize = I.validateShape outShp
           val dt = I.dtype x
+          val outSize = I.validateShapeForDtype (dt, outShp)
+          val idxVec = I.toVector indices
+          val idxSize = Vector.length idxVec
+          val idxNorm = Vector.tabulate (idxSize, fn i => i64ToIntIdx (Vector.sub (idxVec, i), dAx))
         in
           if outSize = 0 then I.zeros dt outShp
           else
             let
-              val idxVec = I.toVector indices
-              val idxSize = Vector.length idxVec
-              val idxNorm = Vector.tabulate (idxSize, fn i => i64ToIntIdx (Vector.sub (idxVec, i), dAx))
               val preLen = List.foldl op * 1 preShp
               val postLen = List.foldl op * 1 postShp
               val m = I.mutZeros dt outShp
@@ -1583,11 +1664,11 @@ struct
           TensorError.fail (TensorError.DtypeMismatch, "where': x and y must have identical dtype")
         else ()
       val outShp = I.broadcastShapes (I.shape cond, I.broadcastShapes (I.shape x, I.shape y))
+      val dt = I.dtype x
+      val n = I.validateShapeForDtype (dt, outShp)
       val bc = I.broadcastTo (cond, outShp)
       val bx = I.broadcastTo (x, outShp)
       val by = I.broadcastTo (y, outShp)
-      val n = I.size bx
-      val dt = I.dtype x
     in
       if n = 0 then I.zeros dt outShp
       else
@@ -1599,17 +1680,21 @@ struct
           val sy = I.store by
           val outStr = I.cStrides outShp
           val () =
-            I.forEach3 (outShp, I.strides bc, I.offset bc, I.strides bx, I.offset bx, outStr, 0,
-              fn (ic, ix, io) =>
-                if D.subVec TensorDtype.bool (sc, ic) then
-                  D.updateArr dt (ms, io, D.subVec dt (sx, ix))
-                else ())
-          val () =
-            I.forEach3 (outShp, I.strides bc, I.offset bc, I.strides by, I.offset by, outStr, 0,
-              fn (ic, iy, io) =>
-                if not (D.subVec TensorDtype.bool (sc, ic)) then
-                  D.updateArr dt (ms, io, D.subVec dt (sy, iy))
-                else ())
+            case (D.id dt, sc, sx, sy, ms) of
+              (D.F64, D.SBytes vc, D.SReal64 vx, D.SReal64 vy, D.MReal64 mo) =>
+                I.forEach4 (outShp, I.strides bc, I.offset bc, I.strides bx, I.offset bx,
+                            I.strides by, I.offset by, outStr, 0,
+                  fn (ic, ix, iy, io) =>
+                    RealArray.update (mo, io,
+                      if Word8Vector.sub (vc, ic) <> 0w0 then RealVector.sub (vx, ix)
+                      else RealVector.sub (vy, iy)))
+            | _ =>
+                I.forEach4 (outShp, I.strides bc, I.offset bc, I.strides bx, I.offset bx,
+                            I.strides by, I.offset by, outStr, 0,
+                  fn (ic, ix, iy, io) =>
+                    D.updateArr dt (ms, io,
+                      if D.subVec TensorDtype.bool (sc, ic) then D.subVec dt (sx, ix)
+                      else D.subVec dt (sy, iy)))
         in
           I.mutFreeze outM
         end
@@ -1734,6 +1819,17 @@ struct
       TensorError.fail (TensorError.InvalidStride, "im2col3d/col2im3d: dilations must be positive")
     else ()
 
+  fun convOutDim (opName : string, inLen : int, k : int, s : int, p : int, d : int) : int =
+    let
+      val effK = IntInf.+ (IntInf.* (IntInf.fromInt d, IntInf.fromInt (k - 1)), IntInf.fromInt 1)
+      val num = IntInf.- (IntInf.+ (IntInf.fromInt inLen, IntInf.* (IntInf.fromInt 2, IntInf.fromInt p)), effK)
+    in
+      if IntInf.< (num, IntInf.fromInt 0) then
+        TensorError.fail (TensorError.InvalidShape, opName ^ ": effective kernel exceeds padded input size")
+      else
+        checkDimInf (opName, IntInf.+ (IntInf.div (num, IntInf.fromInt s), IntInf.fromInt 1))
+    end
+
   fun im2col1d {kernel = k, stride = s, padding = p, dilation = d} (x : 'a t) : 'a t =
     let
       val () = validateConvParams1d (k, s, p, d)
@@ -1748,17 +1844,11 @@ struct
         case I.shape x3 of
           [n', c', l'] => (n', c', l')
         | _ => (0, 0, 0)
-      val effK = d * (k - 1) + 1
-      val lNum = l + 2 * p - effK
-      val () =
-        if lNum < 0 then
-          TensorError.fail (TensorError.InvalidShape, "im2col1d: effective kernel exceeds padded input length")
-        else ()
-      val lOut = lNum div s + 1
-      val cCol = c * k
+      val lOut = convOutDim ("im2col1d", l, k, s, p, d)
+      val cCol = checkDimInf ("im2col1d", IntInf.* (IntInf.fromInt c, IntInf.fromInt k))
       val outShp3 = [n, cCol, lOut]
-      val outSize = I.validateShape outShp3
       val dt = I.dtype x
+      val outSize = I.validateShapeForDtype (dt, outShp3)
       val x3c = I.contiguous x3
       val st = I.store x3c
       val xOff = I.offset x3c
@@ -1921,20 +2011,14 @@ struct
             "col2im1d: channel*kernel dim " ^ Int.toString cCol ^ " not divisible by kernel " ^ Int.toString k)
         else ()
       val c = cCol div k
-      val effK = d * (k - 1) + 1
-      val lNum = outputLen + 2 * p - effK
-      val () =
-        if lNum < 0 then
-          TensorError.fail (TensorError.InvalidShape, "col2im1d: effective kernel exceeds padded outputLen")
-        else ()
-      val lOut = lNum div s + 1
+      val lOut = convOutDim ("col2im1d", outputLen, k, s, p, d)
       val () =
         if l <> lOut then
           TensorError.fail (TensorError.ShapeMismatch,
             "col2im1d: L=" ^ Int.toString l ^ " does not match expected lOut=" ^ Int.toString lOut)
         else ()
       val outShp3 = [n, c, outputLen]
-      val outSize = I.validateShape outShp3
+      val outSize = I.validateShapeForDtype (dt, outShp3)
       val col3c = I.contiguous col3
       val st = I.store col3c
       val cOff = I.offset col3c
@@ -2090,21 +2174,14 @@ struct
         case I.shape x4 of
           [n', c', h', w'] => (n', c', h', w')
         | _ => (0, 0, 0, 0)
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val hNum = h + 2 * ph - effKh
-      val wNum = w + 2 * pw - effKw
-      val () =
-        if hNum < 0 orelse wNum < 0 then
-          TensorError.fail (TensorError.InvalidShape, "im2col: effective kernel exceeds padded input size")
-        else ()
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
-      val l = hOut * wOut
-      val cCol = c * kh * kw
+      val hOut = convOutDim ("im2col", h, kh, sh, ph, dh)
+      val wOut = convOutDim ("im2col", w, kw, sw, pw, dw)
+      val l = checkDimInf ("im2col", IntInf.* (IntInf.fromInt hOut, IntInf.fromInt wOut))
+      val cCol = checkDimInf ("im2col",
+        IntInf.* (IntInf.fromInt c, IntInf.* (IntInf.fromInt kh, IntInf.fromInt kw)))
       val outShp4 = [n, cCol, l]
-      val outSize = I.validateShape outShp4
       val dt = I.dtype x
+      val outSize = I.validateShapeForDtype (dt, outShp4)
       val x4c = I.contiguous x4
       val st = I.store x4c
       val xOff = I.offset x4c
@@ -2214,30 +2291,23 @@ struct
         case I.shape col3 of
           [n', cc', l'] => (n', cc', l')
         | _ => (0, 0, 0)
-      val kSize = kh * kw
+      val kSize = checkDimInf ("col2im", IntInf.* (IntInf.fromInt kh, IntInf.fromInt kw))
       val () =
         if cCol mod kSize <> 0 then
           TensorError.fail (TensorError.ShapeMismatch,
             "col2im: channel*kernel dim " ^ Int.toString cCol ^ " not divisible by kernel area " ^ Int.toString kSize)
         else ()
       val c = cCol div kSize
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val hNum = oh + 2 * ph - effKh
-      val wNum = ow + 2 * pw - effKw
+      val hOut = convOutDim ("col2im", oh, kh, sh, ph, dh)
+      val wOut = convOutDim ("col2im", ow, kw, sw, pw, dw)
+      val expL = checkDimInf ("col2im", IntInf.* (IntInf.fromInt hOut, IntInf.fromInt wOut))
       val () =
-        if hNum < 0 orelse wNum < 0 then
-          TensorError.fail (TensorError.InvalidShape, "col2im: effective kernel exceeds padded outputSize")
-        else ()
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
-      val () =
-        if l <> hOut * wOut then
+        if l <> expL then
           TensorError.fail (TensorError.ShapeMismatch,
-            "col2im: L=" ^ Int.toString l ^ " does not match expected hOut*wOut=" ^ Int.toString (hOut * wOut))
+            "col2im: L=" ^ Int.toString l ^ " does not match expected hOut*wOut=" ^ Int.toString expL)
         else ()
       val outShp4 = [n, c, oh, ow]
-      val outSize = I.validateShape outShp4
+      val outSize = I.validateShapeForDtype (dt, outShp4)
       val col3c = I.contiguous col3
       val st = I.store col3c
       val cOff = I.offset col3c
@@ -2342,27 +2412,18 @@ struct
         case I.shape x5 of
           [n', c', d', h', w'] => (n', c', d', h', w')
         | _ => (0, 0, 0, 0, 0)
-      val effKd = dd * (kd - 1) + 1
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val dNum = d + 2 * pd - effKd
-      val hNum = h + 2 * ph - effKh
-      val wNum = w + 2 * pw - effKw
-      val () =
-        if dNum < 0 orelse hNum < 0 orelse wNum < 0 then
-          TensorError.fail (TensorError.InvalidShape, "im2col3d: effective kernel exceeds padded input size")
-        else ()
-      val dOut = dNum div sd + 1
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
+      val dOut = convOutDim ("im2col3d", d, kd, sd, pd, dd)
+      val hOut = convOutDim ("im2col3d", h, kh, sh, ph, dh)
+      val wOut = convOutDim ("im2col3d", w, kw, sw, pw, dw)
       val _ = I.validateShape [kd, kh, kw]
       val _ = I.validateShape [dOut, hOut, wOut]
-      val hwOut = hOut * wOut
-      val l = dOut * hwOut
-      val cCol = c * kd * kh * kw
+      val hwOut = checkDimInf ("im2col3d", IntInf.* (IntInf.fromInt hOut, IntInf.fromInt wOut))
+      val l = checkDimInf ("im2col3d", IntInf.* (IntInf.fromInt dOut, IntInf.fromInt hwOut))
+      val cCol = checkDimInf ("im2col3d",
+        IntInf.* (IntInf.fromInt c, IntInf.* (IntInf.fromInt kd, IntInf.* (IntInf.fromInt kh, IntInf.fromInt kw))))
       val outShp3 = [n, cCol, l]
-      val outSize = I.validateShape outShp3
       val dt = I.dtype x
+      val outSize = I.validateShapeForDtype (dt, outShp3)
       val x5c = I.contiguous x5
       val st = I.store x5c
       val xOff = I.offset x5c
@@ -2573,36 +2634,27 @@ struct
         case I.shape col3 of
           [n', cc', l'] => (n', cc', l')
         | _ => (0, 0, 0)
-      val _ = I.validateShape [kd, kh, kw]
-      val kVol = kd * kh * kw
+      val kVol = checkDimInf ("col2im3d",
+        IntInf.* (IntInf.fromInt kd, IntInf.* (IntInf.fromInt kh, IntInf.fromInt kw)))
       val () =
         if cCol mod kVol <> 0 then
           TensorError.fail (TensorError.ShapeMismatch,
             "col2im3d: channel*kernel dim " ^ Int.toString cCol ^ " not divisible by kernel volume " ^ Int.toString kVol)
         else ()
       val c = cCol div kVol
-      val effKd = dd * (kd - 1) + 1
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val dNum = od + 2 * pd - effKd
-      val hNum = oh + 2 * ph - effKh
-      val wNum = ow + 2 * pw - effKw
-      val () =
-        if dNum < 0 orelse hNum < 0 orelse wNum < 0 then
-          TensorError.fail (TensorError.InvalidShape, "col2im3d: effective kernel exceeds padded outputSize")
-        else ()
-      val dOut = dNum div sd + 1
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
+      val dOut = convOutDim ("col2im3d", od, kd, sd, pd, dd)
+      val hOut = convOutDim ("col2im3d", oh, kh, sh, ph, dh)
+      val wOut = convOutDim ("col2im3d", ow, kw, sw, pw, dw)
       val _ = I.validateShape [dOut, hOut, wOut]
-      val hwOut = hOut * wOut
+      val hwOut = checkDimInf ("col2im3d", IntInf.* (IntInf.fromInt hOut, IntInf.fromInt wOut))
+      val expL = checkDimInf ("col2im3d", IntInf.* (IntInf.fromInt dOut, IntInf.fromInt hwOut))
       val () =
-        if l <> dOut * hwOut then
+        if l <> expL then
           TensorError.fail (TensorError.ShapeMismatch,
-            "col2im3d: L=" ^ Int.toString l ^ " does not match expected dOut*hOut*wOut=" ^ Int.toString (dOut * hwOut))
+            "col2im3d: L=" ^ Int.toString l ^ " does not match expected dOut*hOut*wOut=" ^ Int.toString expL)
         else ()
       val outShp5 = [n, c, od, oh, ow]
-      val outSize = I.validateShape outShp5
+      val outSize = I.validateShapeForDtype (dt, outShp5)
       val col3c = I.contiguous col3
       val st = I.store col3c
       val cOff = I.offset col3c
@@ -2869,18 +2921,24 @@ struct
       else
         case (D.toRealOpt dt, D.fromRealOpt dt) of
           (SOME toR, SOME fromR) =>
-            if id = D.F64 andalso I.isCContiguous x andalso I.offset x = 0 then
-              (case I.store x of
-                 D.SReal64 v =>
-                   let
-                     val out = RealVector.tabulate (RealVector.length v, fn i =>
-                       f (RealVector.sub (v, i)))
-                   in
-                     I.makeRaw {dtype = dt, shape = I.shape x, strides = I.strides x,
-                                offset = 0, size = I.size x, cap = I.size x,
-                                store = D.SReal64 out}
-                   end
-               | _ => map dt (fromR o f o toR) x)
+            if id = D.F64 andalso I.isCContiguous x then
+              let val n = I.size x
+              in
+                if n = 0 then I.zeros dt (I.shape x)
+                else
+                  case I.store x of
+                    D.SReal64 v =>
+                      let
+                        val off = I.offset x
+                        val out = RealVector.tabulate (n, fn i =>
+                          f (RealVector.sub (v, off + i)))
+                      in
+                        I.makeRaw {dtype = dt, shape = I.shape x, strides = I.cStrides (I.shape x),
+                                   offset = 0, size = n, cap = n,
+                                   store = D.SReal64 out}
+                      end
+                  | _ => map dt (fromR o f o toR) x
+              end
             else
               map dt (fromR o f o toR) x
         | _ => TensorError.fail (TensorError.UnsupportedDtype, opName ^ ": unsupported dtype")
@@ -2972,15 +3030,26 @@ struct
 
   fun realLn1p u =
     if Real.isNan u then nanVal
-    else if Real.abs u < 1.0e~4 then
-      u * (1.0 - u * (0.5 - u * (1.0 / 3.0 - u * (0.25 - u * 0.2))))
-    else Math.ln (1.0 + u)
+    else
+      let val y = 1.0 + u
+      in
+        if Real.== (y, 1.0) then u
+        else if not (Real.isFinite y) then Math.ln y
+        else Math.ln y * (u / (y - 1.0))
+      end
 
   fun realExpm1 u =
     if Real.isNan u then nanVal
-    else if Real.abs u < 1.0e~4 then
-      u * (1.0 + u * (0.5 + u * (1.0 / 6.0 + u * (1.0 / 24.0 + u / 120.0))))
-    else Math.exp u - 1.0
+    else
+      let val au = Real.abs u
+      in
+        if au < 1.0e~4 then
+          u * (1.0 + u * (0.5 + u * (1.0 / 6.0 + u * (1.0 / 24.0 + u / 120.0))))
+        else if au < 0.5 then
+          let val y = Math.exp u
+          in (y - 1.0) * (u / Math.ln y) end
+        else Math.exp u - 1.0
+      end
 
   fun cSin ({re = x, im = y} : TensorDtype.complex128) =
     if Real.== (y, 0.0) andalso Real.isFinite x then {re = Math.sin x, im = Real.copySign (0.0, Math.cos x * y)}
@@ -2989,10 +3058,6 @@ struct
   fun cCos ({re = x, im = y} : TensorDtype.complex128) =
     if Real.== (y, 0.0) andalso Real.isFinite x then {re = Math.cos x, im = ~(Math.sin x * y)}
     else {re = Math.cos x * Math.cosh y, im = ~(Math.sin x * Math.sinh y)}
-
-  fun cTan (z as {re = x, im = y} : TensorDtype.complex128) =
-    if Real.== (y, 0.0) andalso Real.isFinite x then {re = Math.tan x, im = Real.copySign (0.0, y)}
-    else cDiv (cSin z, cCos z)
 
   fun cSinh ({re = x, im = y} : TensorDtype.complex128) =
     if Real.== (y, 0.0) andalso Real.isFinite x then {re = Math.sinh x, im = Real.copySign (0.0, y)}
@@ -3004,8 +3069,14 @@ struct
     else {re = Math.cosh x * Math.cos y, im = Math.sinh x * Math.sin y}
 
   fun cTanh (z as {re = x, im = y} : TensorDtype.complex128) =
-    if Real.== (y, 0.0) andalso Real.isFinite x then {re = Math.tanh x, im = Real.copySign (0.0, y)}
-    else if Real.abs x >= 1.0 andalso Real.isFinite x andalso Real.isFinite y then
+    if Real.isNan x orelse Real.isNan y then
+      if Real.== (y, 0.0) andalso Real.isNan x then {re = nanVal, im = Real.copySign (0.0, y)}
+      else {re = nanVal, im = nanVal}
+    else if not (Real.isFinite x) then
+      {re = Real.copySign (1.0, x),
+       im = if Real.isFinite y then Real.copySign (0.0, Math.sin (2.0 * y)) else 0.0}
+    else if Real.== (y, 0.0) then {re = Math.tanh x, im = Real.copySign (0.0, y)}
+    else if Real.abs x >= 1.0 andalso Real.isFinite y then
       let
         val e = Math.exp (~2.0 * Real.abs x)
         val s = if x >= 0.0 then 1.0 else ~1.0
@@ -3016,6 +3087,30 @@ struct
         {re = (s * (1.0 - e2)) / den, im = (2.0 * e * Math.sin y2) / den}
       end
     else cDiv (cSinh z, cCosh z)
+
+  fun cTan ({re = x, im = y} : TensorDtype.complex128) =
+    if Real.== (y, 0.0) andalso Real.isFinite x then {re = Math.tan x, im = Real.copySign (0.0, y)}
+    else
+      let val {re = u, im = v} = cTanh {re = y, im = ~x}
+      in {re = ~v, im = u} end
+
+  fun cExpm1 (z as {re = x, im = y} : TensorDtype.complex128) : TensorDtype.complex128 =
+    if Real.isFinite x andalso Real.isFinite y andalso Real.abs x < 0.5 andalso Real.abs y < 0.5 then
+      let
+        val s = Math.sin (0.5 * y)
+        val cosm1 = ~2.0 * s * s
+        val exm1 = realExpm1 x
+      in
+        {re = exm1 * Math.cos y + cosm1, im = Math.exp x * Math.sin y}
+      end
+    else
+      let val {re, im} = cExp z in {re = re - 1.0, im = im} end
+
+  fun cLog1p ({re = x, im = y} : TensorDtype.complex128) : TensorDtype.complex128 =
+    if Real.isFinite x andalso Real.isFinite y andalso Real.abs x < 0.5 andalso Real.abs y < 0.5 then
+      {re = 0.5 * realLn1p (2.0 * x + x * x + y * y), im = Math.atan2 (y, 1.0 + x)}
+    else
+      cLn {re = 1.0 + x, im = y}
 
   fun realAcosh a =
     if a <= 1.0 then 0.0
@@ -3137,15 +3232,13 @@ struct
   fun exp x = unaryRealOrComplex ("exp", Math.exp, cExp) x
   fun exp2 x = unaryRealOrComplex ("exp2", fn r => Math.pow (2.0, r),
                  fn {re, im} => cExp {re = re * ln2, im = im * ln2}) x
-  fun expm1 x = unaryRealOrComplex ("expm1", realExpm1,
-                  fn z => let val {re, im} = cExp z in {re = re - 1.0, im = im} end) x
+  fun expm1 x = unaryRealOrComplex ("expm1", realExpm1, cExpm1) x
   fun ln x = unaryRealOrComplex ("ln", Math.ln, cLn) x
   fun log2 x = unaryRealOrComplex ("log2", fn r => Math.ln r / ln2,
                  fn z => let val {re, im} = cLn z in {re = re / ln2, im = im / ln2} end) x
   fun log10 x = unaryRealOrComplex ("log10", Math.log10,
                   fn z => let val {re, im} = cLn z in {re = re / ln10, im = im / ln10} end) x
-  fun log1p x = unaryRealOrComplex ("log1p", realLn1p,
-                  fn {re, im} => cLn {re = 1.0 + re, im = im}) x
+  fun log1p x = unaryRealOrComplex ("log1p", realLn1p, cLog1p) x
   fun sqrt x = unaryRealOrComplex ("sqrt", Math.sqrt, cSqrt) x
   fun cbrt x = unaryViaReal ("cbrt", fn r =>
     if Real.isNan r orelse not (Real.isFinite r) orelse Real.== (r, 0.0) then r
@@ -3170,9 +3263,16 @@ struct
   fun sinh x = unaryRealOrComplex ("sinh", Math.sinh, cSinh) x
   fun cosh x = unaryRealOrComplex ("cosh", Math.cosh, cCosh) x
   fun tanh x = unaryRealOrComplex ("tanh", Math.tanh, cTanh) x
-  fun asinh x = unaryRealOrComplex ("asinh",
-                  fn r => if Real.isNan r then r else Real.copySign (realLn1p (Real.abs r + (r * r) / (1.0 + Math.sqrt (1.0 + r * r))), r),
-                  cAsinh) x
+  fun realAsinh r =
+    if Real.isNan r orelse not (Real.isFinite r) then r
+    else
+      let val a = Real.abs r
+      in
+        if a > 1.0e8 then Real.copySign (ln2 + Math.ln a, r)
+        else Real.copySign (realLn1p (a + (a * a) / (1.0 + Math.sqrt (1.0 + a * a))), r)
+      end
+
+  fun asinh x = unaryRealOrComplex ("asinh", realAsinh, cAsinh) x
   fun acosh x = unaryRealOrComplex ("acosh",
                   fn r => if r < 1.0 then nanVal else if not (Real.isFinite r) then r else realAcosh r,
                   cAcosh) x
@@ -3237,6 +3337,34 @@ struct
       else TensorError.fail (TensorError.UnsupportedDtype, "floorDiv: unsupported dtype " ^ D.name dt)
     end
 
+  fun bitMaskFor (id : D.dtype_id) : IntInf.int option =
+    case id of
+      D.I8 => SOME 8 | D.U8 => SOME 8
+    | D.I16 => SOME 16 | D.U16 => SOME 16
+    | D.I32 => SOME 32 | D.U32 => SOME 32
+    | D.I64 => SOME 64 | D.U64 => SOME 64
+    | _ => NONE
+
+  val maxIntInfBits : IntInf.int =
+    IntInf.min (IntInf.fromInt 1048576,
+                IntInf.* (#maxBytes TensorError.defaultLimits, IntInf.fromInt 8))
+
+  fun realFloorRem (rx : real, ry : real) : real =
+    if Real.isNan rx orelse Real.isNan ry orelse not (Real.isFinite rx) orelse Real.== (ry, 0.0) then
+      nanVal
+    else if not (Real.isFinite ry) then
+      if Real.== (rx, 0.0) then Real.copySign (0.0, ry)
+      else if (rx < 0.0) <> (ry < 0.0) then ry
+      else rx
+    else
+      let
+        val r = Real.rem (rx, ry)
+      in
+        if Real.== (r, 0.0) then Real.copySign (0.0, ry)
+        else if (r < 0.0) <> (ry < 0.0) then r + ry
+        else r
+      end
+
   fun rem (a : 'a t, b : 'a t) : 'a t =
     let
       val () = checkPairDtype ("rem", a, b)
@@ -3246,9 +3374,7 @@ struct
       if D.isFloat id then
         case (D.toRealOpt dt, D.fromRealOpt dt) of
           (SOME toR, SOME fromR) =>
-            map2 dt (fn (x, y) =>
-              let val rx = toR x val ry = toR y
-              in fromR (rx - Real.realFloor (rx / ry) * ry) end) (a, b)
+            map2 dt (fn (x, y) => fromR (realFloorRem (toR x, toR y))) (a, b)
         | _ => TensorError.fail (TensorError.UnsupportedDtype, "rem: unsupported dtype")
       else if D.isInt id then
         case (D.toIntInfOpt dt, D.fromIntInfOpt dt) of
@@ -3257,19 +3383,49 @@ struct
       else TensorError.fail (TensorError.UnsupportedDtype, "rem: unsupported dtype " ^ D.name dt)
     end
 
+  fun intPowMod2 (base : IntInf.int, exp : IntInf.int, bits : int) : IntInf.int =
+    if IntInf.< (exp, IntInf.fromInt 0) then
+      TensorError.fail (TensorError.InvalidShape, "pow: negative integer exponent")
+    else if exp = IntInf.fromInt 0 then IntInf.fromInt 1
+    else
+      let
+        val m = IntInf.<< (IntInf.fromInt 1, Word.fromInt bits)
+        fun loop (b, e, acc) =
+          if e = IntInf.fromInt 0 then acc
+          else
+            let
+              val acc' =
+                if IntInf.mod (e, IntInf.fromInt 2) = IntInf.fromInt 1 then
+                  IntInf.mod (IntInf.* (acc, b), m)
+                else acc
+              val b' = IntInf.mod (IntInf.* (b, b), m)
+            in
+              loop (b', IntInf.div (e, IntInf.fromInt 2), acc')
+            end
+      in
+        loop (IntInf.mod (base, m), exp, IntInf.fromInt 1)
+      end
+
   fun intPowInf (base : IntInf.int, exp : IntInf.int) : IntInf.int =
     if IntInf.< (exp, IntInf.fromInt 0) then
       TensorError.fail (TensorError.InvalidShape, "pow: negative integer exponent")
+    else if exp = IntInf.fromInt 0 then IntInf.fromInt 1
+    else if base = IntInf.fromInt 0 then IntInf.fromInt 0
+    else if base = IntInf.fromInt 1 then IntInf.fromInt 1
+    else if base = IntInf.fromInt ~1 then
+      if IntInf.mod (exp, IntInf.fromInt 2) = IntInf.fromInt 0 then IntInf.fromInt 1
+      else IntInf.fromInt ~1
     else
       let
-        fun loop (b, e, acc) =
-          if e = IntInf.fromInt 0 then acc
-          else if IntInf.mod (e, IntInf.fromInt 2) = IntInf.fromInt 1 then
-            loop (IntInf.* (b, b), IntInf.div (e, IntInf.fromInt 2), IntInf.* (acc, b))
-          else
-            loop (IntInf.* (b, b), IntInf.div (e, IntInf.fromInt 2), acc)
+        val baseBits = IntInf.fromInt (IntInf.log2 (IntInf.abs base))
+        val () =
+          if IntInf.> (IntInf.* (exp, baseBits), maxIntInfBits) then
+            TensorError.fail (TensorError.LimitExceeded, "pow: IntInf result exceeds bit limit")
+          else ()
       in
-        loop (base, exp, IntInf.fromInt 1)
+        IntInf.pow (base, IntInf.toInt exp)
+        handle Size =>
+          TensorError.fail (TensorError.LimitExceeded, "pow: IntInf result exceeds runtime bit limit")
       end
 
   fun pow (a : 'a t, b : 'a t) : 'a t =
@@ -3288,7 +3444,12 @@ struct
         | _ => TensorError.fail (TensorError.UnsupportedDtype, "pow: unsupported complex dtype")
       else if D.isInt id then
         case (D.toIntInfOpt dt, D.fromIntInfOpt dt) of
-          (SOME toZ, SOME fromZ) => map2 dt (fn (x, y) => fromZ (intPowInf (toZ x, toZ y))) (a, b)
+          (SOME toZ, SOME fromZ) =>
+            (case bitMaskFor id of
+               SOME bw =>
+                 let val bwi = IntInf.toInt bw
+                 in map2 dt (fn (x, y) => fromZ (intPowMod2 (toZ x, toZ y, bwi))) (a, b) end
+             | NONE => map2 dt (fn (x, y) => fromZ (intPowInf (toZ x, toZ y))) (a, b))
         | _ => TensorError.fail (TensorError.UnsupportedDtype, "pow: unsupported int dtype")
       else TensorError.fail (TensorError.UnsupportedDtype, "pow: unsupported dtype " ^ D.name dt)
     end
@@ -3548,7 +3709,35 @@ struct
                   Real.== (xr, yr) andalso Real.== (xi, yi)
               end) (a, b)
         | NONE => TensorError.fail (TensorError.UnsupportedDtype, "isClose: unsupported")
-      else if D.isInt id orelse id = D.Rational orelse id = D.Bool then
+      else if D.isInt id then
+        case D.toIntInfOpt dt of
+          SOME toZ =>
+            map2 TensorDtype.bool (fn (x, y) =>
+              let
+                val zx = toZ x
+                val zy = toZ y
+              in
+                if zx = zy then true
+                else
+                  Real.fromLargeInt (IntInf.abs (IntInf.- (zx, zy)))
+                  <= atol + rtol * Real.fromLargeInt (IntInf.abs zy)
+              end) (a, b)
+        | NONE => eq (a, b)
+      else if id = D.Rational then
+        case D.toRationalOpt dt of
+          SOME toQ =>
+            map2 TensorDtype.bool (fn (x, y) =>
+              let
+                val qx = toQ x
+                val qy = toQ y
+              in
+                if qx = qy then true
+                else
+                  Rational.toReal (Rational.abs (Rational.- (qx, qy)))
+                  <= atol + rtol * Rational.toReal (Rational.abs qy)
+              end) (a, b)
+        | NONE => eq (a, b)
+      else if id = D.Bool then
         case D.toRealOpt dt of
           SOME toR =>
             map2 TensorDtype.bool (fn (x, y) =>
@@ -3603,8 +3792,9 @@ struct
         case D.toC128Opt dt of
           SOME toC => map TensorDtype.bool (fn z =>
             let val {re, im} = toC z
-                val hasNan = Real.isNan re orelse Real.isNan im
-            in not hasNan andalso (not (Real.isFinite re) orelse not (Real.isFinite im)) end) x
+                val reInf = not (Real.isFinite re) andalso not (Real.isNan re)
+                val imInf = not (Real.isFinite im) andalso not (Real.isNan im)
+            in reInf orelse imInf end) x
         | NONE => I.zeros TensorDtype.bool (I.shape x)
       else I.zeros TensorDtype.bool (I.shape x)
     end
@@ -3631,14 +3821,6 @@ struct
   fun logicalOr (a : mask, b : mask) : mask = map2 TensorDtype.bool (fn (x, y) => x orelse y) (a, b)
   fun logicalXor (a : mask, b : mask) : mask = map2 TensorDtype.bool (fn (x, y) => x <> y) (a, b)
   fun logicalNot (x : mask) : mask = map TensorDtype.bool not x
-
-  fun bitMaskFor (id : D.dtype_id) : IntInf.int option =
-    case id of
-      D.I8 => SOME 8 | D.U8 => SOME 8
-    | D.I16 => SOME 16 | D.U16 => SOME 16
-    | D.I32 => SOME 32 | D.U32 => SOME 32
-    | D.I64 => SOME 64 | D.U64 => SOME 64
-    | _ => NONE
 
   fun wrapSigned (bits : int, z : IntInf.int) : IntInf.int =
     let
@@ -3716,13 +3898,6 @@ struct
       else TensorError.fail (TensorError.UnsupportedDtype, "bitNot: unsupported dtype " ^ D.name dt)
     end
 
-  fun checkShiftCount (sh : IntInf.int) : Word.word =
-    if IntInf.< (sh, IntInf.fromInt 0) then
-      TensorError.fail (TensorError.InvalidStride, "bit shift count cannot be negative")
-    else if IntInf.> (sh, IntInf.fromInt 1000000) then
-      Word.fromInt 1000000
-    else Word.fromInt (IntInf.toInt sh)
-
   fun shiftL (a : 'a t, b : 'a t) : 'a t =
     let
       val () = checkPairDtype ("shiftL", a, b)
@@ -3737,16 +3912,33 @@ struct
             map2 dt (fn (x, y) =>
               let
                 val s = toZ y
-                val w = checkShiftCount s
+                val () =
+                  if IntInf.< (s, IntInf.fromInt 0) then
+                    TensorError.fail (TensorError.InvalidStride, "bit shift count cannot be negative")
+                  else ()
               in
                 case bitMaskFor id of
-                  NONE => fromZ (IntInf.<< (toZ x, w))
+                  NONE =>
+                    let val xv = toZ x
+                    in
+                      if xv = IntInf.fromInt 0 orelse s = IntInf.fromInt 0 then fromZ xv
+                      else
+                        let val curBits = IntInf.fromInt (IntInf.log2 (IntInf.abs xv))
+                        in
+                          if IntInf.> (s, maxIntInfBits) orelse IntInf.> (IntInf.+ (curBits, s), maxIntInfBits) then
+                            TensorError.fail (TensorError.LimitExceeded, "shiftL: IntInf result exceeds bit limit")
+                          else
+                            (fromZ (IntInf.<< (xv, Word.fromInt (IntInf.toInt s)))
+                             handle Size =>
+                               TensorError.fail (TensorError.LimitExceeded, "shiftL: IntInf result exceeds runtime bit limit"))
+                        end
+                    end
                 | SOME bw =>
                     let val bwi = IntInf.toInt bw
                     in
                       if IntInf.>= (s, bw) then fromZ (IntInf.fromInt 0)
                       else
-                        let val raw = IntInf.<< (toZ x, w)
+                        let val raw = IntInf.<< (toZ x, Word.fromInt (IntInf.toInt s))
                         in fromZ (if D.isSignedInt id then wrapSigned (bwi, raw) else wrapUnsigned (bwi, raw)) end
                     end
               end) (a, b)
@@ -3767,18 +3959,27 @@ struct
             map2 dt (fn (x, y) =>
               let
                 val s = toZ y
-                val w = checkShiftCount s
+                val () =
+                  if IntInf.< (s, IntInf.fromInt 0) then
+                    TensorError.fail (TensorError.InvalidStride, "bit shift count cannot be negative")
+                  else ()
+                val xv = toZ x
               in
                 case bitMaskFor id of
-                  NONE => fromZ (IntInf.~>> (toZ x, w))
+                  NONE =>
+                    if xv = IntInf.fromInt 0 orelse s = IntInf.fromInt 0 then fromZ xv
+                    else
+                      let val maxBits = IntInf.fromInt (IntInf.log2 (IntInf.abs xv) + 1)
+                      in
+                        if IntInf.> (s, maxBits) then
+                          fromZ (if IntInf.< (xv, IntInf.fromInt 0) then IntInf.fromInt ~1 else IntInf.fromInt 0)
+                        else fromZ (IntInf.~>> (xv, Word.fromInt (IntInf.toInt s)))
+                      end
                 | SOME bw =>
-                    let val xv = toZ x
-                    in
-                      if IntInf.>= (s, bw) then
-                        fromZ (if D.isSignedInt id andalso IntInf.< (xv, IntInf.fromInt 0) then IntInf.fromInt ~1
-                               else IntInf.fromInt 0)
-                      else fromZ (IntInf.~>> (xv, w))
-                    end
+                    if IntInf.>= (s, bw) then
+                      fromZ (if D.isSignedInt id andalso IntInf.< (xv, IntInf.fromInt 0) then IntInf.fromInt ~1
+                             else IntInf.fromInt 0)
+                    else fromZ (IntInf.~>> (xv, Word.fromInt (IntInf.toInt s)))
               end) (a, b)
         | _ => TensorError.fail (TensorError.UnsupportedDtype, "shiftR: unsupported int")
     end
@@ -3786,6 +3987,26 @@ struct
   (* ---- Pairwise Summation & Axis Reduction Helpers ---- *)
 
   val pairwiseBlock : int = 128
+
+  fun pairwiseSumRealVec (v : RealVector.vector, lo : int, hi : int) : real =
+    let
+      val len = hi - lo
+    in
+      if len <= 0 then 0.0
+      else if len <= pairwiseBlock then
+        let
+          fun loop (i, acc) =
+            if i >= hi then acc else loop (i + 1, acc + RealVector.sub (v, i))
+        in
+          loop (lo, 0.0)
+        end
+      else
+        let
+          val mid = lo + Int.div (len, 2)
+        in
+          pairwiseSumRealVec (v, lo, mid) + pairwiseSumRealVec (v, mid, hi)
+        end
+    end
 
   fun pairwiseSumRealArr (a : RealArray.array, lo : int, hi : int) : real =
     let
@@ -3885,42 +4106,36 @@ struct
           val outM = I.mutZeros outDt outShp
           val ms = I.mutStore outM
           val keepLen = List.length keepAxes
-          val redLen = List.length redAxes
           val keepShpV = Vector.fromList (List.map (fn i => Vector.sub (shpV, i)) keepAxes)
           val keepStrV = Vector.fromList (List.map (fn i => Vector.sub (strV, i)) keepAxes)
-          val redShpV = Vector.fromList sliceShape
-          val redStrV = Vector.fromList (List.map (fn i => Vector.sub (strV, i)) redAxes)
-          (* Precompute linear offsets within one slice if sliceSize > 0 *)
-          val redOffsets =
-            if sliceSize = 0 then Vector.fromList []
+          val redStrs = List.map (fn i => Vector.sub (strV, i)) redAxes
+          val linearStepOpt : int option =
+            if sliceSize = 0 then SOME 0
             else
-              let
-                val arr = Array.array (sliceSize, 0)
-                val rCoords = Array.array (redLen, 0)
-                fun bumpR k =
-                  if k < 0 then ()
-                  else
-                    let val next = Array.sub (rCoords, k) + 1
-                    in
-                      if next < Vector.sub (redShpV, k) then Array.update (rCoords, k, next)
-                      else (Array.update (rCoords, k, 0); bumpR (k - 1))
-                    end
-                fun fillR i =
-                  if i >= sliceSize then ()
-                  else
-                    let
-                      fun pos (k, acc) =
-                        if k >= redLen then acc
-                        else pos (k + 1, acc + Array.sub (rCoords, k) * Vector.sub (redStrV, k))
-                    in
-                      Array.update (arr, i, pos (0, 0));
-                      bumpR (redLen - 1);
-                      fillR (i + 1)
-                    end
-                val () = fillR 0
-              in
-                Array.vector arr
-              end
+              case (sliceShape, redStrs) of
+                ([_], [s]) => SOME s
+              | _ =>
+                  let
+                    fun findBase ([], []) = NONE
+                      | findBase (d :: ds, s :: ss) =
+                          if d <= 1 then findBase (ds, ss) else SOME (s, d, ds, ss)
+                      | findBase _ = NONE
+                  in
+                    case findBase (List.rev sliceShape, List.rev redStrs) of
+                      NONE => SOME 0
+                    | SOME (step, d0, ds, ss) =>
+                        let
+                          fun chk ([], [], _) = SOME step
+                            | chk (d :: ds', s :: ss', expS) =
+                                if d <= 1 then chk (ds', ss', expS)
+                                else if IntInf.fromInt s = expS then
+                                  chk (ds', ss', IntInf.* (expS, IntInf.fromInt d))
+                                else NONE
+                            | chk _ = NONE
+                        in
+                          chk (ds, ss, IntInf.* (IntInf.fromInt step, IntInf.fromInt d0))
+                        end
+                  end
           val kCoords = Array.array (keepLen, 0)
           fun bumpK k =
             if k < 0 then ()
@@ -3930,21 +4145,70 @@ struct
                 if next < Vector.sub (keepShpV, k) then Array.update (kCoords, k, next)
                 else (Array.update (kCoords, k, 0); bumpK (k - 1))
               end
-          fun loopOut oi =
-            if oi >= outSize then ()
-            else
-              let
-                fun kPos (k, acc) =
-                  if k >= keepLen then acc
-                  else kPos (k + 1, acc + Array.sub (kCoords, k) * Vector.sub (keepStrV, k))
-                val base = kPos (0, xOff)
-                val v = reduceSlice (sliceSize, fn j => D.subVec dt (st, base + Vector.sub (redOffsets, j)))
-              in
-                D.updateArr outDt (ms, oi, v);
-                bumpK (keepLen - 1);
-                loopOut (oi + 1)
-              end
-          val () = loopOut 0
+          fun kPos (k, acc) =
+            if k >= keepLen then acc
+            else kPos (k + 1, acc + Array.sub (kCoords, k) * Vector.sub (keepStrV, k))
+          val () =
+            case linearStepOpt of
+              SOME step =>
+                let
+                  fun loopOut oi =
+                    if oi >= outSize then ()
+                    else
+                      let
+                        val base = kPos (0, xOff)
+                        val v = reduceSlice (sliceSize, fn j => D.subVec dt (st, base + j * step))
+                      in
+                        D.updateArr outDt (ms, oi, v);
+                        bumpK (keepLen - 1);
+                        loopOut (oi + 1)
+                      end
+                in
+                  loopOut 0
+                end
+            | NONE =>
+                let
+                  val redLen = List.length redAxes
+                  val redShpV = Vector.fromList sliceShape
+                  val redStrV = Vector.fromList redStrs
+                  val arr = Array.array (sliceSize, 0)
+                  val rCoords = Array.array (redLen, 0)
+                  fun bumpR k =
+                    if k < 0 then ()
+                    else
+                      let val next = Array.sub (rCoords, k) + 1
+                      in
+                        if next < Vector.sub (redShpV, k) then Array.update (rCoords, k, next)
+                        else (Array.update (rCoords, k, 0); bumpR (k - 1))
+                      end
+                  fun fillR i =
+                    if i >= sliceSize then ()
+                    else
+                      let
+                        fun pos (k, acc) =
+                          if k >= redLen then acc
+                          else pos (k + 1, acc + Array.sub (rCoords, k) * Vector.sub (redStrV, k))
+                      in
+                        Array.update (arr, i, pos (0, 0));
+                        bumpR (redLen - 1);
+                        fillR (i + 1)
+                      end
+                  val () = fillR 0
+                  val redOffsets = Array.vector arr
+                  fun loopOut oi =
+                    if oi >= outSize then ()
+                    else
+                      let
+                        val base = kPos (0, xOff)
+                        val v = reduceSlice (sliceSize, fn j => D.subVec dt (st, base + Vector.sub (redOffsets, j)))
+                      in
+                        D.updateArr outDt (ms, oi, v);
+                        bumpK (keepLen - 1);
+                        loopOut (oi + 1)
+                      end
+                in
+                  loopOut 0
+                end
         in
           I.mutFreeze outM
         end
@@ -3955,7 +4219,22 @@ struct
       val dt = I.dtype x
       val id = D.id dt
     in
-      if D.isFloat id then
+      if id = D.F64 andalso not (Option.isSome axes) andalso I.isCContiguous x then
+        (case (I.store x, D.fromRealOpt dt) of
+           (D.SReal64 v, SOME fromR) =>
+             let
+               val total = pairwiseSumRealVec (v, I.offset x, I.offset x + I.size x)
+               val outShp = if keepdims then List.map (fn _ => 1) (I.shape x) else []
+             in
+               I.full dt (outShp, fromR total)
+             end
+         | _ =>
+             case (D.toRealOpt dt, D.fromRealOpt dt) of
+               (SOME toR, SOME fromR) =>
+                 reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
+                   fromR (pairwiseSumRealFn (n, toR o getAt)))
+             | _ => TensorError.fail (TensorError.UnsupportedDtype, "sum: unsupported"))
+      else if D.isFloat id then
         case (D.toRealOpt dt, D.fromRealOpt dt) of
           (SOME toR, SOME fromR) =>
             reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
@@ -4152,16 +4431,13 @@ struct
     let
       val dt = I.dtype x
       val id = D.id dt
-      val (target, axesOpt) =
-        case axis of
-          NONE => (I.flatten x, NONE)
-        | SOME ax => (x, SOME [ax])
+      val axesOpt = Option.map (fn ax => [ax]) axis
       val wantOrder = if isMax then GREATER else LESS
     in
       if D.isFloat id then
         case D.toRealOpt dt of
           SOME toR =>
-            reduceSliceRunner (target, axesOpt, keepdims, TensorDtype.i64, fn (n, getAt) =>
+            reduceSliceRunner (x, axesOpt, keepdims, TensorDtype.i64, fn (n, getAt) =>
               if n = 0 then TensorError.fail (TensorError.InvalidShape, "argmin/argmax: empty reduction slice")
               else
                 let
@@ -4180,7 +4456,7 @@ struct
       else
         case D.ordOps dt of
           SOME oop =>
-            reduceSliceRunner (target, axesOpt, keepdims, TensorDtype.i64, fn (n, getAt) =>
+            reduceSliceRunner (x, axesOpt, keepdims, TensorDtype.i64, fn (n, getAt) =>
               if n = 0 then TensorError.fail (TensorError.InvalidShape, "argmin/argmax: empty reduction slice")
               else
                 let
@@ -4218,6 +4494,19 @@ struct
             reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
               fromR (pairwiseSumRealFn (n, fn i => let val r = toR (getAt i) in if Real.isNan r then 0.0 else r end)))
         | _ => sum {axes = axes, keepdims = keepdims} x
+      else if D.isComplex id then
+        case (D.toC128Opt dt, D.fromC128Opt dt) of
+          (SOME toC, SOME fromC) =>
+            reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
+              let
+                val re = pairwiseSumRealFn (n, fn i =>
+                  let val {re = r, im = im} = toC (getAt i)
+                  in if Real.isNan r orelse Real.isNan im then 0.0 else r end)
+                val im = pairwiseSumRealFn (n, fn i =>
+                  let val {re = r, im = im} = toC (getAt i)
+                  in if Real.isNan r orelse Real.isNan im then 0.0 else im end)
+              in fromC {re = re, im = im} end)
+        | _ => sum {axes = axes, keepdims = keepdims} x
       else sum {axes = axes, keepdims = keepdims} x
     end
 
@@ -4231,14 +4520,46 @@ struct
           (SOME toR, SOME fromR) =>
             reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
               let
-                val vals = Array.tabulate (n, toR o getAt)
-                val valid = ref ([] : real list)
-                val () = Array.app (fn r => if Real.isNan r then () else valid := r :: !valid) vals
-                val arr = RealArray.fromList (!valid)
-                val cnt = RealArray.length arr
+                val buf = RealArray.array (n, 0.0)
+                fun collect (i, cnt) =
+                  if i >= n then cnt
+                  else
+                    let val r = toR (getAt i)
+                    in
+                      if Real.isNan r then collect (i + 1, cnt)
+                      else (RealArray.update (buf, cnt, r); collect (i + 1, cnt + 1))
+                    end
+                val cnt = collect (0, 0)
               in
                 if cnt = 0 then fromR nanVal
-                else fromR (pairwiseSumRealArr (arr, 0, cnt) / Real.fromInt cnt)
+                else fromR (pairwiseSumRealArr (buf, 0, cnt) / Real.fromInt cnt)
+              end)
+        | _ => mean {axes = axes, keepdims = keepdims} x
+      else if D.isComplex id then
+        case (D.toC128Opt dt, D.fromC128Opt dt) of
+          (SOME toC, SOME fromC) =>
+            reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
+              let
+                val reBuf = RealArray.array (n, 0.0)
+                val imBuf = RealArray.array (n, 0.0)
+                fun collect (i, cnt) =
+                  if i >= n then cnt
+                  else
+                    let val {re, im} = toC (getAt i)
+                    in
+                      if Real.isNan re orelse Real.isNan im then collect (i + 1, cnt)
+                      else
+                        (RealArray.update (reBuf, cnt, re);
+                         RealArray.update (imBuf, cnt, im);
+                         collect (i + 1, cnt + 1))
+                    end
+                val cnt = collect (0, 0)
+              in
+                if cnt = 0 then fromC {re = nanVal, im = nanVal}
+                else
+                  let val d = Real.fromInt cnt
+                  in fromC {re = pairwiseSumRealArr (reBuf, 0, cnt) / d,
+                            im = pairwiseSumRealArr (imBuf, 0, cnt) / d} end
               end)
         | _ => mean {axes = axes, keepdims = keepdims} x
       else mean {axes = axes, keepdims = keepdims} x
@@ -4307,21 +4628,23 @@ struct
           (SOME toR, SOME fromR) =>
             reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
               let
-                val valid = ref ([] : real list)
-                fun collect i =
-                  if i >= n then ()
-                  else let val r = toR (getAt i)
-                       in if Real.isNan r then () else valid := r :: !valid; collect (i + 1) end
-                val () = collect 0
-                val arr = RealArray.fromList (!valid)
-                val cnt = RealArray.length arr
+                val buf = RealArray.array (n, 0.0)
+                fun collect (i, cnt) =
+                  if i >= n then cnt
+                  else
+                    let val r = toR (getAt i)
+                    in
+                      if Real.isNan r then collect (i + 1, cnt)
+                      else (RealArray.update (buf, cnt, r); collect (i + 1, cnt + 1))
+                    end
+                val cnt = collect (0, 0)
                 val denom = cnt - ddof
               in
                 if cnt = 0 orelse denom <= 0 then fromR nanVal
                 else
                   let
-                    val mu = pairwiseSumRealArr (arr, 0, cnt) / Real.fromInt cnt
-                    val sq = RealArray.tabulate (cnt, fn i => let val d = RealArray.sub (arr, i) - mu in d * d end)
+                    val mu = pairwiseSumRealArr (buf, 0, cnt) / Real.fromInt cnt
+                    val sq = RealArray.tabulate (cnt, fn i => let val d = RealArray.sub (buf, i) - mu in d * d end)
                   in
                     fromR (pairwiseSumRealArr (sq, 0, cnt) / Real.fromInt denom)
                   end
@@ -4332,85 +4655,6 @@ struct
 
   fun nanStd {axes, keepdims, ddof} (x : 'a t) : 'a t =
     sqrt (nanVar {axes = axes, keepdims = keepdims, ddof = ddof} x)
-
-  (* ---- Shared ML Helpers: logsumexp, softmax, logSoftmax ---- *)
-
-  fun logsumexp {axes : int list option, keepdims : bool} (x : 'a t) : 'a t =
-    let
-      val dt = I.dtype x
-      val id = D.id dt
-    in
-      if not (D.isFloat id) then
-        TensorError.fail (TensorError.UnsupportedDtype, "logsumexp: requires float dtype, got " ^ D.name dt)
-      else
-        case (D.toRealOpt dt, D.fromRealOpt dt) of
-          (SOME toR, SOME fromR) =>
-            reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
-              if n = 0 then fromR Real.negInf
-              else
-                let
-                  val vals = RealArray.tabulate (n, toR o getAt)
-                  fun findMax (i, mx) =
-                    if i >= n then mx
-                    else
-                      let val v = RealArray.sub (vals, i)
-                      in if Real.isNan mx then mx else if Real.isNan v then v else findMax (i + 1, Real.max (mx, v)) end
-                  val m = findMax (1, RealArray.sub (vals, 0))
-                in
-                  if Real.isNan m then fromR m
-                  else if not (Real.isFinite m) then
-                    if m < 0.0 then fromR Real.negInf (* all -inf *)
-                    else fromR Real.posInf
-                  else
-                    let
-                      val exps = RealArray.tabulate (n, fn i => Math.exp (RealArray.sub (vals, i) - m))
-                      val s = pairwiseSumRealArr (exps, 0, n)
-                    in
-                      fromR (m + Math.ln s)
-                    end
-                end)
-        | _ => TensorError.fail (TensorError.UnsupportedDtype, "logsumexp: unsupported")
-    end
-
-  fun softmax {axis : int} (x : 'a t) : 'a t =
-    let
-      val dt = I.dtype x
-      val id = D.id dt
-      val ax = I.normAxis (I.rank x, axis)
-    in
-      if not (D.isFloat id) then
-        TensorError.fail (TensorError.UnsupportedDtype, "softmax: requires float dtype")
-      else
-        let
-          val x64 = if id = D.F64 then cast TensorDtype.f64 x else cast TensorDtype.f64 x
-          val m = max {axes = SOME [ax], keepdims = true} x64
-          val shifted = sub (x64, m)
-          val exps = exp shifted
-          val denom = sum {axes = SOME [ax], keepdims = true} exps
-          val res64 = op div (exps, denom)
-        in
-          if id = D.F64 then cast dt res64 else cast dt res64
-        end
-    end
-
-  fun logSoftmax {axis : int} (x : 'a t) : 'a t =
-    let
-      val dt = I.dtype x
-      val id = D.id dt
-      val ax = I.normAxis (I.rank x, axis)
-    in
-      if not (D.isFloat id) then
-        TensorError.fail (TensorError.UnsupportedDtype, "logSoftmax: requires float dtype")
-      else
-        let
-          val x64 = cast TensorDtype.f64 x
-          val m = max {axes = SOME [ax], keepdims = true} x64
-          val shifted = sub (x64, m)
-          val lseShifted = logsumexp {axes = SOME [ax], keepdims = true} shifted
-        in
-          cast dt (sub (shifted, lseShifted))
-        end
-    end
 
   (* ---- Axis Scan / Transform Runner ---- *)
 
@@ -4426,7 +4670,7 @@ struct
       val dAx = Vector.sub (shpV, ax)
       val sAx = Vector.sub (strV, ax)
       val outShp = List.tabulate (rk, fn i => if i = ax then outAxisLen else Vector.sub (shpV, i))
-      val outSize = I.validateShape outShp
+      val outSize = I.validateShapeForDtype (outDt, outShp)
       val dt = I.dtype x
     in
       if outSize = 0 then I.zeros outDt outShp
@@ -4476,6 +4720,128 @@ struct
         end
     end
 
+  (* ---- Shared ML Helpers: logsumexp, softmax, logSoftmax ---- *)
+
+  fun logsumexp {axes : int list option, keepdims : bool} (x : 'a t) : 'a t =
+    let
+      val dt = I.dtype x
+      val id = D.id dt
+    in
+      if not (D.isFloat id) then
+        TensorError.fail (TensorError.UnsupportedDtype, "logsumexp: requires float dtype, got " ^ D.name dt)
+      else
+        case (D.toRealOpt dt, D.fromRealOpt dt) of
+          (SOME toR, SOME fromR) =>
+            reduceSliceRunner (x, axes, keepdims, dt, fn (n, getAt) =>
+              if n = 0 then fromR Real.negInf
+              else
+                let
+                  val vals = RealArray.tabulate (n, toR o getAt)
+                  fun findMax (i, mx) =
+                    if i >= n then mx
+                    else if Real.isNan mx then mx
+                    else
+                      let val v = RealArray.sub (vals, i)
+                      in if Real.isNan v then v else findMax (i + 1, Real.max (mx, v)) end
+                  val m = findMax (1, RealArray.sub (vals, 0))
+                in
+                  if Real.isNan m then fromR m
+                  else if not (Real.isFinite m) then
+                    if m < 0.0 then fromR Real.negInf (* all -inf *)
+                    else fromR Real.posInf
+                  else
+                    let
+                      val exps = RealArray.tabulate (n, fn i => Math.exp (RealArray.sub (vals, i) - m))
+                      val s = pairwiseSumRealArr (exps, 0, n)
+                    in
+                      fromR (m + Math.ln s)
+                    end
+                end)
+        | _ => TensorError.fail (TensorError.UnsupportedDtype, "logsumexp: unsupported")
+    end
+
+  fun softmax {axis : int} (x : 'a t) : 'a t =
+    let
+      val dt = I.dtype x
+      val id = D.id dt
+      val ax = I.normAxis (I.rank x, axis)
+      val dAx = I.dim (x, ax)
+    in
+      if not (D.isFloat id) then
+        TensorError.fail (TensorError.UnsupportedDtype, "softmax: requires float dtype")
+      else if dAx = 0 orelse I.size x = 0 then
+        I.zeros dt (I.shape x)
+      else
+        case (D.toRealOpt dt, D.fromRealOpt dt) of
+          (SOME toR, SOME fromR) =>
+            axisLineRunner (x, ax, dt, dAx, fn (n, getAt, setAt) =>
+              let
+                val vals = RealArray.tabulate (n, toR o getAt)
+                fun findMax (i, mx) =
+                  if i >= n then mx
+                  else if Real.isNan mx then mx
+                  else
+                    let val v = RealArray.sub (vals, i)
+                    in if Real.isNan v then v else findMax (i + 1, Real.max (mx, v)) end
+                val m = findMax (1, RealArray.sub (vals, 0))
+                val exps = RealArray.tabulate (n, fn i => Math.exp (RealArray.sub (vals, i) - m))
+                val denom = pairwiseSumRealArr (exps, 0, n)
+                fun wr i =
+                  if i >= n then ()
+                  else (setAt (i, fromR (RealArray.sub (exps, i) / denom)); wr (i + 1))
+              in
+                wr 0
+              end)
+        | _ => TensorError.fail (TensorError.UnsupportedDtype, "softmax: unsupported")
+    end
+
+  fun logSoftmax {axis : int} (x : 'a t) : 'a t =
+    let
+      val dt = I.dtype x
+      val id = D.id dt
+      val ax = I.normAxis (I.rank x, axis)
+      val dAx = I.dim (x, ax)
+    in
+      if not (D.isFloat id) then
+        TensorError.fail (TensorError.UnsupportedDtype, "logSoftmax: requires float dtype")
+      else if dAx = 0 orelse I.size x = 0 then
+        I.zeros dt (I.shape x)
+      else
+        case (D.toRealOpt dt, D.fromRealOpt dt) of
+          (SOME toR, SOME fromR) =>
+            axisLineRunner (x, ax, dt, dAx, fn (n, getAt, setAt) =>
+              let
+                val vals = RealArray.tabulate (n, toR o getAt)
+                fun findMax (i, mx) =
+                  if i >= n then mx
+                  else if Real.isNan mx then mx
+                  else
+                    let val v = RealArray.sub (vals, i)
+                    in if Real.isNan v then v else findMax (i + 1, Real.max (mx, v)) end
+                val m = findMax (1, RealArray.sub (vals, 0))
+              in
+                if Real.isNan m then
+                  let fun wr i = if i >= n then () else (setAt (i, fromR m); wr (i + 1))
+                  in wr 0 end
+                else if not (Real.isFinite m) then
+                  let
+                    val lse = if m < 0.0 then Real.negInf else Real.posInf
+                    fun wr i =
+                      if i >= n then ()
+                      else (setAt (i, fromR (RealArray.sub (vals, i) - lse)); wr (i + 1))
+                  in wr 0 end
+                else
+                  let
+                    val exps = RealArray.tabulate (n, fn i => Math.exp (RealArray.sub (vals, i) - m))
+                    val lnS = Math.ln (pairwiseSumRealArr (exps, 0, n))
+                    fun wr i =
+                      if i >= n then ()
+                      else (setAt (i, fromR ((RealArray.sub (vals, i) - m) - lnS)); wr (i + 1))
+                  in wr 0 end
+              end)
+        | _ => TensorError.fail (TensorError.UnsupportedDtype, "logSoftmax: unsupported")
+    end
+
   fun cumsum {axis : int} (x : 'a t) : 'a t =
     let
       val dt = I.dtype x
@@ -4496,7 +4862,7 @@ struct
                       val xi = toR (getAt i)
                       val t = s + xi
                       val c' =
-                        if not (Real.isFinite s) orelse not (Real.isFinite xi) then 0.0
+                        if not (Real.isFinite t) orelse not (Real.isFinite s) orelse not (Real.isFinite xi) then 0.0
                         else if Real.abs s >= Real.abs xi then c + ((s - t) + xi)
                         else c + ((xi - t) + s)
                     in
@@ -4598,17 +4964,19 @@ struct
               let
                 fun loop (i, mx) =
                   if i >= n then mx
+                  else if Real.isNan mx then mx
                   else
                     let val v = absAt (getAt i)
-                    in if Real.isNan mx then mx else if Real.isNan v then v else loop (i + 1, Real.max (mx, v)) end
+                    in if Real.isNan v then v else loop (i + 1, Real.max (mx, v)) end
               in loop (1, absAt (getAt 0)) end
           | NormNegInf =>
               let
                 fun loop (i, mn) =
                   if i >= n then mn
+                  else if Real.isNan mn then mn
                   else
                     let val v = absAt (getAt i)
-                    in if Real.isNan mn then mn else if Real.isNan v then v else loop (i + 1, Real.min (mn, v)) end
+                    in if Real.isNan v then v else loop (i + 1, Real.min (mn, v)) end
               in loop (1, absAt (getAt 0)) end
           | NormLp p =>
               if Real.== (p, 0.0) then
@@ -4616,15 +4984,62 @@ struct
               else if not (Real.isFinite p) then
                 if Real.isNan p then nanVal
                 else if p > 0.0 then
-                  let fun lp (i, mx) = if i >= n then mx else lp (i + 1, Real.max (mx, absAt (getAt i))) in lp (1, absAt (getAt 0)) end
+                  let
+                    fun lp (i, mx) =
+                      if i >= n then mx
+                      else if Real.isNan mx then mx
+                      else
+                        let val v = absAt (getAt i)
+                        in if Real.isNan v then v else lp (i + 1, Real.max (mx, v)) end
+                  in lp (1, absAt (getAt 0)) end
                 else
-                  let fun lp (i, mn) = if i >= n then mn else lp (i + 1, Real.min (mn, absAt (getAt i))) in lp (1, absAt (getAt 0)) end
+                  let
+                    fun lp (i, mn) =
+                      if i >= n then mn
+                      else if Real.isNan mn then mn
+                      else
+                        let val v = absAt (getAt i)
+                        in if Real.isNan v then v else lp (i + 1, Real.min (mn, v)) end
+                  in lp (1, absAt (getAt 0)) end
+              else if p < 0.0 then
+                let
+                  val mags = RealArray.tabulate (n, absAt o getAt)
+                  fun scanNeg (i, hasNan, hasZero, minPos) =
+                    if i >= n then (hasNan, hasZero, minPos)
+                    else
+                      let val v = RealArray.sub (mags, i)
+                      in
+                        if Real.isNan v then (true, hasZero, minPos)
+                        else if Real.== (v, 0.0) then scanNeg (i + 1, hasNan, true, minPos)
+                        else if Real.isFinite v then
+                          scanNeg (i + 1, hasNan, hasZero,
+                            if Real.== (minPos, 0.0) orelse v < minPos then v else minPos)
+                        else scanNeg (i + 1, hasNan, hasZero, minPos)
+                      end
+                  val (hasNan, hasZero, minPos) = scanNeg (0, false, false, 0.0)
+                in
+                  if hasNan then nanVal
+                  else if hasZero then 0.0
+                  else if Real.== (minPos, 0.0) then Real.posInf
+                  else
+                    let
+                      val scaled = RealArray.tabulate (n, fn i =>
+                        let val v = RealArray.sub (mags, i)
+                        in if Real.isFinite v then Math.pow (v / minPos, p) else 0.0 end)
+                    in
+                      minPos * Math.pow (pairwiseSumRealArr (scaled, 0, n), 1.0 / p)
+                    end
+                end
               else
                 let
                   val mags = RealArray.tabulate (n, absAt o getAt)
-                  val mx =
-                    let fun lp (i, m) = if i >= n then m else let val v = RealArray.sub (mags, i) in if Real.isNan v then v else lp (i + 1, Real.max (m, v)) end
-                    in lp (1, RealArray.sub (mags, 0)) end
+                  fun findMax (i, m) =
+                    if i >= n then m
+                    else if Real.isNan m then m
+                    else
+                      let val v = RealArray.sub (mags, i)
+                      in if Real.isNan v then v else findMax (i + 1, Real.max (m, v)) end
+                  val mx = findMax (1, RealArray.sub (mags, 0))
                 in
                   if Real.isNan mx orelse not (Real.isFinite mx) orelse Real.== (mx, 0.0) then mx
                   else
@@ -4637,9 +5052,13 @@ struct
           | _ => (* NormL2 or NormFrobenius: overflow-safe Blue/Hammarling scaled SOS *)
               let
                 val mags = RealArray.tabulate (n, absAt o getAt)
-                val mx =
-                  let fun lp (i, m) = if i >= n then m else let val v = RealArray.sub (mags, i) in if Real.isNan v then v else lp (i + 1, Real.max (m, v)) end
-                  in lp (1, RealArray.sub (mags, 0)) end
+                fun findMax (i, m) =
+                  if i >= n then m
+                  else if Real.isNan m then m
+                  else
+                    let val v = RealArray.sub (mags, i)
+                    in if Real.isNan v then v else findMax (i + 1, Real.max (m, v)) end
+                val mx = findMax (1, RealArray.sub (mags, 0))
               in
                 if Real.isNan mx orelse not (Real.isFinite mx) orelse Real.== (mx, 0.0) then mx
                 else
@@ -4658,14 +5077,17 @@ struct
           TensorError.fail (TensorError.InvalidShape, "quantile: q must be in [0.0, 1.0]")
         else ()
       val dt = I.dtype x
+      val () =
+        if D.isComplex (D.id dt) then
+          TensorError.fail (TensorError.UnsupportedDtype, "quantile: unsupported complex dtype " ^ D.name dt)
+        else ()
       val toR =
         case D.toRealOpt dt of
           SOME f => f
         | NONE => TensorError.fail (TensorError.UnsupportedDtype, "quantile: unsupported dtype " ^ D.name dt)
-      val (target, axesOpt) =
-        case axis of NONE => (I.flatten x, NONE) | SOME ax => (x, SOME [ax])
+      val axesOpt = Option.map (fn ax => [ax]) axis
     in
-      reduceSliceRunner (target, axesOpt, keepdims, TensorDtype.f64, fn (n, getAt) =>
+      reduceSliceRunner (x, axesOpt, keepdims, TensorDtype.f64, fn (n, getAt) =>
         if n = 0 then TensorError.fail (TensorError.InvalidShape, "quantile: empty slice")
         else
           let
@@ -4683,7 +5105,11 @@ struct
                 val vLo = Array.sub (arr, lo)
                 val vHi = Array.sub (arr, hi)
               in
-                vLo + frac * (vHi - vLo)
+                if Real.== (frac, 0.0) orelse Real.== (vLo, vHi) then vLo
+                else if Real.== (frac, 1.0) then vHi
+                else
+                  let val d = vHi - vLo
+                  in if Real.isFinite d then vLo + frac * d else (1.0 - frac) * vLo + frac * vHi end
               end
           end)
     end
@@ -4968,7 +5394,7 @@ struct
     let
       val sq = directSqDiffRow (xVec, xOff, yVec, yOff, d)
     in
-      if Real.isFinite sq then Math.sqrt sq
+      if Real.isFinite sq andalso sq > 1.0e~280 then Math.sqrt sq
       else
         let
           fun findMax (k, mx) =
@@ -5015,7 +5441,8 @@ struct
                   else
                     let val r = RealVector.sub (src, rowOff + k) / mx
                     in sumSq (k + 1, acc + r * r) end
-                val scale = mx * Math.sqrt (sumSq (0, 0.0))
+                val s = Math.sqrt (sumSq (0, 0.0))
+                val scale = mx * s
               in
                 if Real.isFinite scale andalso scale > 0.0 then
                   let
@@ -5028,7 +5455,6 @@ struct
                   end
                 else
                   let
-                    val s = Math.sqrt (sumSq (0, 0.0))
                     fun writeK k =
                       if k >= d then ()
                       else (RealArray.update (arr, rowOff + k, (RealVector.sub (src, rowOff + k) / mx) / s);
@@ -5048,33 +5474,40 @@ struct
                 yVec : RealVector.vector, n : int, d : int) : RealArray.array =
     let
       val out = RealArray.array (m * n, 0.0)
-      fun sqRowNorms (v : RealVector.vector, rows : int) : RealArray.array =
+      fun sqRowNorms (v : RealVector.vector, rows : int) : RealArray.array * bool array =
         let
           val norms = RealArray.array (rows, 0.0)
+          val tiny = Array.array (rows, false)
           fun doRow i =
             if i >= rows then ()
             else
               let
                 val off = i * d
-                fun loop (k, acc) =
-                  if k >= d then acc
+                fun loop (k, acc, mx) =
+                  if k >= d then (acc, mx)
                   else
-                    let val xk = RealVector.sub (v, off + k)
-                    in loop (k + 1, acc + xk * xk) end
+                    let
+                      val xk = RealVector.sub (v, off + k)
+                      val ax = Real.abs xk
+                    in
+                      loop (k + 1, acc + xk * xk, Real.max (mx, ax))
+                    end
+                val (sq, mx) = loop (0, 0.0, 0.0)
               in
-                RealArray.update (norms, i, loop (0, 0.0));
+                RealArray.update (norms, i, sq);
+                if mx > 0.0 andalso mx < 1.0e~140 then Array.update (tiny, i, true) else ();
                 doRow (i + 1)
               end
           val () = doRow 0
         in
-          norms
+          (norms, tiny)
         end
     in
       case metric of
         DistSqEuclidean =>
           let
-            val rNorms = sqRowNorms (xVec, m)
-            val sNorms = sqRowNorms (yVec, n)
+            val (rNorms, rTiny) = sqRowNorms (xVec, m)
+            val (sNorms, sTiny) = sqRowNorms (yVec, n)
             val () = I.dgemm {
               transA = I.gemmNoTrans, transB = I.gemmTrans,
               m = m, n = n, k = d,
@@ -5087,6 +5520,7 @@ struct
               else
                 let
                   val ri = RealArray.sub (rNorms, i)
+                  val ti = Array.sub (rTiny, i)
                   val rowBase = i * n
                   val xOff = i * d
                   fun fixJ j =
@@ -5098,7 +5532,7 @@ struct
                         val gij = RealArray.sub (out, idx)
                         val raw = ri + sj + gij
                         val d2 =
-                          if not (Real.isFinite raw) orelse raw < 1.0e~8 * (ri + sj) then
+                          if ti orelse Array.sub (sTiny, j) orelse not (Real.isFinite raw) orelse raw < 1.0e~8 * (ri + sj) then
                             directSqDiffRow (xVec, xOff, yVec, j * d, d)
                           else if raw < 0.0 then 0.0
                           else raw
@@ -5116,8 +5550,8 @@ struct
           end
       | DistEuclidean =>
           let
-            val rNorms = sqRowNorms (xVec, m)
-            val sNorms = sqRowNorms (yVec, n)
+            val (rNorms, rTiny) = sqRowNorms (xVec, m)
+            val (sNorms, sTiny) = sqRowNorms (yVec, n)
             val () = I.dgemm {
               transA = I.gemmNoTrans, transB = I.gemmTrans,
               m = m, n = n, k = d,
@@ -5130,6 +5564,7 @@ struct
               else
                 let
                   val ri = RealArray.sub (rNorms, i)
+                  val ti = Array.sub (rTiny, i)
                   val rowBase = i * n
                   val xOff = i * d
                   fun fixJ j =
@@ -5141,7 +5576,7 @@ struct
                         val gij = RealArray.sub (out, idx)
                         val raw = ri + sj + gij
                         val dist =
-                          if not (Real.isFinite raw) orelse raw < 1.0e~8 * (ri + sj) then
+                          if ti orelse Array.sub (sTiny, j) orelse not (Real.isFinite raw) orelse raw < 1.0e~8 * (ri + sj) then
                             directL2DiffRow (xVec, xOff, yVec, j * d, d)
                           else if raw <= 0.0 then 0.0
                           else Math.sqrt raw
@@ -5314,7 +5749,7 @@ struct
             "cdist: feature dimension mismatch " ^ Int.toString dx ^ " vs " ^ Int.toString dy)
         else ()
       val d = dx
-      val _ = I.validateShape [m, n]
+      val _ = I.validateShapeForDtype (TensorDtype.f64, [m, n])
       val xc = I.contiguous x
       val yc = I.contiguous y
       val xVec = I.toRealVector xc
@@ -5339,7 +5774,7 @@ struct
           [r, c] => (r, c)
         | _ => TensorError.fail (TensorError.ShapeMismatch,
                  "pdist: expected rank-2 x [n, d], got rank " ^ Int.toString (I.rank x))
-      val _ = I.validateShape [n, n]
+      val _ = I.validateShapeForDtype (TensorDtype.f64, [n, n])
       val xc = I.contiguous x
       val xVec = I.toRealVector xc
       val () = checkFiniteRealVec ("pdist", xVec, n * d)

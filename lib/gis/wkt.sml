@@ -56,26 +56,50 @@ struct
 
   fun bumpCoords (st : state, n) =
     let
-      val next = !(#coords st) + n
+      val cur = !(#coords st)
+      val cap = #maxCoords (#limits st)
     in
-      GisLimits.checkCoords (#limits st, next);
-      #coords st := next
+      if n < 0 then
+        GisLimits.checkCoords (#limits st, n)
+      else if n > cap - cur then
+        GisError.failDetail (GisError.LimitExceeded,
+          "maxCoords limit exceeded",
+          IntInf.toString (IntInf.+ (IntInf.fromInt cur, IntInf.fromInt n)) ^ " > " ^ Int.toString cap)
+      else
+        (GisLimits.checkCoords (#limits st, cur + n);
+         #coords st := cur + n)
     end
 
   fun bumpRings (st : state, n) =
     let
-      val next = !(#rings st) + n
+      val cur = !(#rings st)
+      val cap = #maxRings (#limits st)
     in
-      GisLimits.checkRings (#limits st, next);
-      #rings st := next
+      if n < 0 then
+        GisLimits.checkRings (#limits st, n)
+      else if n > cap - cur then
+        GisError.failDetail (GisError.LimitExceeded,
+          "maxRings limit exceeded",
+          IntInf.toString (IntInf.+ (IntInf.fromInt cur, IntInf.fromInt n)) ^ " > " ^ Int.toString cap)
+      else
+        (GisLimits.checkRings (#limits st, cur + n);
+         #rings st := cur + n)
     end
 
   fun bumpParts (st : state, n) =
     let
-      val next = !(#parts st) + n
+      val cur = !(#parts st)
+      val cap = #maxParts (#limits st)
     in
-      GisLimits.checkParts (#limits st, next);
-      #parts st := next
+      if n < 0 then
+        GisLimits.checkParts (#limits st, n)
+      else if n > cap - cur then
+        GisError.failDetail (GisError.LimitExceeded,
+          "maxParts limit exceeded",
+          IntInf.toString (IntInf.+ (IntInf.fromInt cur, IntInf.fromInt n)) ^ " > " ^ Int.toString cap)
+      else
+        (GisLimits.checkParts (#limits st, cur + n);
+         #parts st := cur + n)
     end
 
   fun skipWs (st : state) =
@@ -191,19 +215,36 @@ struct
       tok
     end
 
+  fun normalizeRealLiteral (s : string) : string =
+    let
+      val n = String.size s
+      fun loop (i, acc) =
+        if i >= n then String.implode (List.rev acc)
+        else
+          let
+            val c = String.sub (s, i)
+          in
+            if i = 0 andalso c = #"+" then loop (i + 1, acc)
+            else if c = #"-" then loop (i + 1, #"~" :: acc)
+            else if c = #"." then
+              if i + 1 < n andalso Ascii.isDigit (String.sub (s, i + 1)) then
+                loop (i + 1, #"." :: acc)
+              else
+                loop (i + 1, #"0" :: #"." :: acc)
+            else loop (i + 1, c :: acc)
+          end
+    in
+      loop (0, [])
+    end
+
   fun parseReal (st : state, s : string) : real =
     let
-      val smlStr =
-        if String.size s > 0 andalso String.sub (s, 0) = #"-" then
-          "~" ^ String.extract (s, 1, NONE)
-        else if String.size s > 0 andalso String.sub (s, 0) = #"+" then
-          String.extract (s, 1, NONE)
-        else s
+      val smlStr = normalizeRealLiteral s
     in
-      case Real.fromString smlStr of
-        SOME r =>
-          if Real.isFinite r then r
-          else failWkt (st, "non-finite numeric literal: " ^ s)
+      case Real.scan Substring.getc (Substring.full smlStr) of
+        SOME (r, rest) =>
+          if Substring.isEmpty rest andalso Real.isFinite r then r
+          else failWkt (st, "non-finite or malformed numeric literal: " ^ s)
       | NONE => failWkt (st, "invalid number: " ^ s)
     end
 
@@ -354,6 +395,8 @@ struct
                   segmentsPerQuadrant = #arcSegments st,
                   tolerance = #arcTolerance st
                 }
+                val added = Int.max (0, Vector.length arc - (if i = 0 then 3 else 2))
+                val _ = if added > 0 then bumpCoords (st, added) else ()
               in
                 build (i + 1) (arc :: acc)
               end
@@ -362,13 +405,15 @@ struct
         end
     end
 
-  fun closeRingIfNeeded (ring : G.coord vector) : G.coord vector =
+  fun closeRingIfNeeded (st : state, ring : G.coord vector) : G.coord vector =
     let
       val n = Vector.length ring
     in
       if n < 2 then ring
       else if G.coordApproxEqual 1.0e~12 (Vector.sub (ring, 0), Vector.sub (ring, n - 1)) then ring
-      else Vector.tabulate (n + 1, fn i => if i < n then Vector.sub (ring, i) else Vector.sub (ring, 0))
+      else
+        (bumpCoords (st, 1);
+         Vector.tabulate (n + 1, fn i => if i < n then Vector.sub (ring, i) else Vector.sub (ring, 0)))
     end
 
   fun parsePointBody (st : state, depth : int, dimHint : G.dim option) : G.geom * G.dim =
@@ -438,17 +483,21 @@ struct
                   | _ => failWkt (st, "unexpected curve element " ^ base ^ " in COMPOUNDCURVE")
                 end
             | _ => failWkt (st, "expected curve element in COMPOUNDCURVE")
-          fun loop (acc, dAcc, first) =
+          fun loop (acc, dAcc, lockedDim) =
             let
               val _ = bumpParts (st, 1)
-              val (cs, d) = parseElem (if first then dimHint else SOME dAcc)
+              val (cs, d) = parseElem lockedDim
               val nd = joinDim (dAcc, d)
+              val nextLocked =
+                case lockedDim of
+                  SOME _ => lockedDim
+                | NONE => if Vector.length cs > 0 then SOME d else NONE
             in
-              if expectCommaOrRParen st then loop (cs :: acc, nd, false)
+              if expectCommaOrRParen st then loop (cs :: acc, nd, nextLocked)
               else (stitchCurveParts (List.rev (cs :: acc)), nd)
             end
         in
-          loop ([], Option.getOpt (dimHint, G.XY), true)
+          loop ([], Option.getOpt (dimHint, G.XY), dimHint)
         end
     | _ => failWkt (st, "expected '(' or EMPTY after COMPOUNDCURVE")
 
@@ -506,14 +555,18 @@ struct
                   | _ => failWkt (st, "unexpected ring type " ^ base ^ " in CURVEPOLYGON")
                 end
             | _ => failWkt (st, "expected ring in CURVEPOLYGON")
-          fun loop (acc, dAcc, first) =
+          fun loop (acc, dAcc, lockedDim) =
             let
               val _ = bumpRings (st, 1)
-              val (ring, d) = parseRing (if first then dimHint else SOME dAcc)
-              val closed = closeRingIfNeeded ring
+              val (ring, d) = parseRing lockedDim
+              val closed = closeRingIfNeeded (st, ring)
               val nd = joinDim (dAcc, d)
+              val nextLocked =
+                case lockedDim of
+                  SOME _ => lockedDim
+                | NONE => if Vector.length ring > 0 then SOME d else NONE
             in
-              if expectCommaOrRParen st then loop (closed :: acc, nd, false)
+              if expectCommaOrRParen st then loop (closed :: acc, nd, nextLocked)
               else
                 let
                   val rings = List.rev (closed :: acc)
@@ -522,7 +575,7 @@ struct
                 end
             end
         in
-          loop ([], Option.getOpt (dimHint, G.XY), true)
+          loop ([], Option.getOpt (dimHint, G.XY), dimHint)
         end
     | _ => failWkt (st, "expected '(' or EMPTY after CURVEPOLYGON")
 
@@ -537,24 +590,7 @@ struct
           val _ = expectLParen st
         in
           case peekToken st of
-            TokLParen =>
-              let
-                fun loop (acc, dAcc, first) =
-                  let
-                    val _ = bumpParts (st, 1)
-                    val _ = GisLimits.checkDepth (#limits st, depth + 1)
-                    val _ = expectLParen st
-                    val (c, d) = parseCoord (st, if first then dimHint else SOME dAcc)
-                    val _ = expectRParen st
-                    val nd = joinDim (dAcc, d)
-                  in
-                    if expectCommaOrRParen st then loop (c :: acc, nd, false)
-                    else (G.MultiPoint (Vector.fromList (List.rev (c :: acc))), nd)
-                  end
-              in
-                loop ([], Option.getOpt (dimHint, G.XY), true)
-              end
-          | TokNum _ =>
+            TokNum _ =>
               let
                 val (cs, d) = parseCoordSeq (st, dimHint)
                 val _ = bumpParts (st, Vector.length cs)
@@ -562,7 +598,38 @@ struct
               in
                 (G.MultiPoint cs, d)
               end
-          | _ => failWkt (st, "expected coordinate or '(coord)' in MULTIPOINT")
+          | _ =>
+              let
+                fun loop (acc, dAcc, lockedDim) =
+                  let
+                    val _ = bumpParts (st, 1)
+                    val (cOpt, d) =
+                      case peekToken st of
+                        TokWord "EMPTY" =>
+                          (ignore (nextToken st); (NONE, Option.getOpt (lockedDim, G.XY)))
+                      | TokLParen =>
+                          let
+                            val _ = GisLimits.checkDepth (#limits st, depth + 1)
+                            val _ = expectLParen st
+                            val (c, cd) = parseCoord (st, lockedDim)
+                            val _ = expectRParen st
+                          in
+                            (SOME c, cd)
+                          end
+                      | _ => failWkt (st, "expected '(coord)' or EMPTY in MULTIPOINT")
+                    val nd = joinDim (dAcc, d)
+                    val (acc1, nextLocked) =
+                      case cOpt of
+                        NONE => (acc, lockedDim)
+                      | SOME c =>
+                          (c :: acc, case lockedDim of SOME _ => lockedDim | NONE => SOME d)
+                  in
+                    if expectCommaOrRParen st then loop (acc1, nd, nextLocked)
+                    else (G.MultiPoint (Vector.fromList (List.rev acc1)), nd)
+                  end
+              in
+                loop ([], Option.getOpt (dimHint, G.XY), dimHint)
+              end
         end
     | _ => failWkt (st, "expected '(' or EMPTY after MULTIPOINT")
 
@@ -575,17 +642,25 @@ struct
         let
           val _ = GisLimits.checkDepth (#limits st, depth)
           val _ = expectLParen st
-          fun loop (acc, dAcc, first) =
+          fun loop (acc, dAcc, lockedDim) =
             let
               val _ = bumpParts (st, 1)
-              val (cs, d) = parseParenCoordSeq (st, depth + 1, if first then dimHint else SOME dAcc)
+              val (cs, d) =
+                case peekToken st of
+                  TokWord "EMPTY" =>
+                    (ignore (nextToken st); (Vector.fromList [], Option.getOpt (lockedDim, G.XY)))
+                | _ => parseParenCoordSeq (st, depth + 1, lockedDim)
               val nd = joinDim (dAcc, d)
+              val nextLocked =
+                case lockedDim of
+                  SOME _ => lockedDim
+                | NONE => if Vector.length cs > 0 then SOME d else NONE
             in
-              if expectCommaOrRParen st then loop (cs :: acc, nd, false)
+              if expectCommaOrRParen st then loop (cs :: acc, nd, nextLocked)
               else (G.MultiLineString (Vector.fromList (List.rev (cs :: acc))), nd)
             end
         in
-          loop ([], Option.getOpt (dimHint, G.XY), true)
+          loop ([], Option.getOpt (dimHint, G.XY), dimHint)
         end
     | _ => failWkt (st, "expected '(' or EMPTY after MULTILINESTRING")
 
@@ -598,21 +673,22 @@ struct
         let
           val _ = GisLimits.checkDepth (#limits st, depth)
           val _ = expectLParen st
-          fun loop (acc, dAcc, first) =
+          fun loop (acc, dAcc, lockedDim) =
             let
               val _ = bumpParts (st, 1)
-              val (pOpt, d) = parsePolygonRings (st, depth + 1, if first then dimHint else SOME dAcc)
+              val (pOpt, d) = parsePolygonRings (st, depth + 1, lockedDim)
               val nd = joinDim (dAcc, d)
-              val acc1 =
+              val (acc1, nextLocked) =
                 case pOpt of
-                  NONE => acc
-                | SOME p => p :: acc
+                  NONE => (acc, lockedDim)
+                | SOME p =>
+                    (p :: acc, case lockedDim of SOME _ => lockedDim | NONE => SOME d)
             in
-              if expectCommaOrRParen st then loop (acc1, nd, false)
+              if expectCommaOrRParen st then loop (acc1, nd, nextLocked)
               else (G.MultiPolygon (Vector.fromList (List.rev acc1)), nd)
             end
         in
-          loop ([], Option.getOpt (dimHint, G.XY), true)
+          loop ([], Option.getOpt (dimHint, G.XY), dimHint)
         end
     | _ => failWkt (st, "expected '(' or EMPTY after MULTIPOLYGON")
 
@@ -645,17 +721,21 @@ struct
                   | _ => failWkt (st, "unexpected element " ^ base ^ " in MULTICURVE")
                 end
             | _ => failWkt (st, "expected curve in MULTICURVE")
-          fun loop (acc, dAcc, first) =
+          fun loop (acc, dAcc, lockedDim) =
             let
               val _ = bumpParts (st, 1)
-              val (cs, d) = parseElem (if first then dimHint else SOME dAcc)
+              val (cs, d) = parseElem lockedDim
               val nd = joinDim (dAcc, d)
+              val nextLocked =
+                case lockedDim of
+                  SOME _ => lockedDim
+                | NONE => if Vector.length cs > 0 then SOME d else NONE
             in
-              if expectCommaOrRParen st then loop (cs :: acc, nd, false)
+              if expectCommaOrRParen st then loop (cs :: acc, nd, nextLocked)
               else (G.MultiLineString (Vector.fromList (List.rev (cs :: acc))), nd)
             end
         in
-          loop ([], Option.getOpt (dimHint, G.XY), true)
+          loop ([], Option.getOpt (dimHint, G.XY), dimHint)
         end
     | _ => failWkt (st, "expected '(' or EMPTY after MULTICURVE")
 
@@ -684,18 +764,22 @@ struct
                   | _ => failWkt (st, "unexpected element " ^ base ^ " in MULTISURFACE")
                 end
             | _ => failWkt (st, "expected surface in MULTISURFACE")
-          fun loop (acc, dAcc, first) =
+          fun loop (acc, dAcc, lockedDim) =
             let
               val _ = bumpParts (st, 1)
-              val (pOpt, d) = parseElem (if first then dimHint else SOME dAcc)
+              val (pOpt, d) = parseElem lockedDim
               val nd = joinDim (dAcc, d)
-              val acc1 = case pOpt of NONE => acc | SOME p => p :: acc
+              val (acc1, nextLocked) =
+                case pOpt of
+                  NONE => (acc, lockedDim)
+                | SOME p =>
+                    (p :: acc, case lockedDim of SOME _ => lockedDim | NONE => SOME d)
             in
-              if expectCommaOrRParen st then loop (acc1, nd, false)
+              if expectCommaOrRParen st then loop (acc1, nd, nextLocked)
               else (G.MultiPolygon (Vector.fromList (List.rev acc1)), nd)
             end
         in
-          loop ([], Option.getOpt (dimHint, G.XY), true)
+          loop ([], Option.getOpt (dimHint, G.XY), dimHint)
         end
     | _ => failWkt (st, "expected '(' or EMPTY after MULTISURFACE")
 
@@ -756,16 +840,28 @@ struct
 
   fun parseSridInt (st : state, s : string) : int =
     let
+      val n = String.size s
+      val start =
+        if n > 0 andalso (String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"+") then 1 else 0
+      fun allDigits i =
+        if i >= n then i > start
+        else Ascii.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
+      val _ =
+        if allDigits start then ()
+        else failWkt (st, "invalid SRID integer: " ^ s)
       val smlStr =
-        if String.size s > 0 andalso String.sub (s, 0) = #"-" then
+        if String.sub (s, 0) = #"-" then
           "~" ^ String.extract (s, 1, NONE)
-        else if String.size s > 0 andalso String.sub (s, 0) = #"+" then
+        else if String.sub (s, 0) = #"+" then
           String.extract (s, 1, NONE)
         else s
     in
-      case Int.fromString smlStr of
-        SOME n => n
-      | NONE => failWkt (st, "invalid SRID integer: " ^ s)
+      (case Int.scan StringCvt.DEC Substring.getc (Substring.full smlStr) of
+         SOME (v, rest) =>
+           if Substring.isEmpty rest then v
+           else failWkt (st, "invalid SRID integer: " ^ s)
+       | NONE => failWkt (st, "invalid SRID integer: " ^ s))
+      handle Overflow => failWkt (st, "SRID integer out of range: " ^ s)
     end
 
   fun fromStringWith (opts : parse_options) (s : string) : G.t =
@@ -901,7 +997,8 @@ struct
             Pretty.concat [
               head "MULTILINESTRING",
               Pretty.sequence {opening = "(", closing = ")", separator = ","}
-                (Vector.foldr (fn (cs, acc) => docCoordList prec d cs :: acc) [] ls)
+                (Vector.foldr (fn (cs, acc) =>
+                  (if Vector.length cs = 0 then Pretty.text "EMPTY" else docCoordList prec d cs) :: acc) [] ls)
             ]
       | G.MultiPolygon ps =>
           if Vector.length ps = 0 then Pretty.concat [head "MULTIPOLYGON", Pretty.text "EMPTY"]
@@ -909,7 +1006,8 @@ struct
             Pretty.concat [
               head "MULTIPOLYGON",
               Pretty.sequence {opening = "(", closing = ")", separator = ","}
-                (Vector.foldr (fn (p, acc) => docRings prec d p :: acc) [] ps)
+                (Vector.foldr (fn (p, acc) =>
+                  (if Vector.length (#exterior p) = 0 then Pretty.text "EMPTY" else docRings prec d p) :: acc) [] ps)
             ]
       | G.GeometryCollection gs =>
           if Vector.length gs = 0 then Pretty.concat [head "GEOMETRYCOLLECTION", Pretty.text "EMPTY"]
@@ -923,14 +1021,18 @@ struct
 
   fun toDoc (opts : write_options) (g : G.t) : unit Pretty.doc =
     let
-      val body = docGeom (#precision opts) (#dim g) (#geom g)
+      val prec = #precision opts
+      val _ =
+        if prec < 1 orelse prec > 17 then
+          GisError.failDetail (GisError.InvalidConfig,
+            "WKT precision must be in 1..17", Int.toString prec)
+        else ()
+      val body = docGeom prec (#dim g) (#geom g)
     in
       case (#ewkt opts, #srid g) of
         (true, SOME s) =>
           let
-            val sStr =
-              if s < 0 then "-" ^ Int.toString (~s)
-              else Int.toString s
+            val sStr = String.map (fn #"~" => #"-" | c => c) (Int.toString s)
           in
             Pretty.concat [Pretty.text ("SRID=" ^ sStr ^ ";"), body]
           end

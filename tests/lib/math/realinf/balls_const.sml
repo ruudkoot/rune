@@ -645,6 +645,72 @@ struct
       Expect.eq Int.toString ("clearCache-resets-pi", 0, fn () => RC.cachedPrec "pi")
     end
 
+  fun testAuditRegressions () =
+    let
+      val eps = BF.from2Exp (z ~200)
+      val negEps = BF.neg eps
+      val bEpsPlus1 = RB.fromMidRad (eps, M.one)
+      val bUnit = RB.fromMidRad (BF.zero, M.one)
+      val bOnePmOne = RB.fromMidRad (BF.one, M.one)
+      val big = BF.from2Exp (z 200)
+      val bBigPmBig = RB.fromMidRad (big, M.from2Exp (z 200))
+      val xWide = RB.fromInterval 64 (BF.from2Exp (z ~30), BF.fromInt 1000)
+      val r3 = RB.rootN 64 (3, xWide)
+      val r5 = RB.rootN 64 (5, xWide)
+      val r10 = RB.rootN 64 (10, xWide)
+      val hugeRadBall = RB.fromMidRad (BF.fromRealExact 1.5, M.from2Exp (z 2000000))
+      val cDen = CB.rect (RB.fromMidRad (BF.one, M.fromReal 0.1),
+                          RB.fromMidRad (BF.from2Exp (z ~1000), M.from2Exp (z 10)))
+      val cQuot = CB.divide 64 (CB.one, cDen)
+    in
+      (* Exact exponent-gap ball comparisons *)
+      Expect.that ("le-eps-gap-unknown", RB.le (bEpsPlus1, RB.one) = RB.Unknown);
+      Expect.that ("lt-eps-gap-unknown", RB.lt (RB.one, bEpsPlus1) = RB.Unknown);
+      Expect.that ("contains-eps-gap-false", not (RB.contains (bUnit, bEpsPlus1)));
+      Expect.that ("containsBF-negEps-false", not (RB.containsBigFloat (bOnePmOne, negEps)));
+      Expect.that ("overlaps-negEps-false", not (RB.overlaps (bOnePmOne, RB.fromBigFloat negEps)));
+      Expect.that ("compare-negEps-less", RB.compare (RB.fromBigFloat negEps, bOnePmOne) = SOME LESS);
+      Expect.that ("containsBF-bigGap-false", not (RB.containsBigFloat (bBigPmBig, BF.negOne)));
+      Expect.that ("overlaps-bigGap-false", not (RB.overlaps (bBigPmBig, RB.negOne)));
+      Expect.that ("compare-bigGap-less", RB.compare (RB.negOne, bBigPmBig) = SOME LESS);
+      Expect.that ("containsBF-bigGap-zero-true", RB.containsBigFloat (bBigPmBig, BF.zero));
+      Expect.that ("le-zero-bigGap-surelyTrue", RB.le (RB.zero, bBigPmBig) = RB.SurelyTrue);
+      Expect.that ("lt-bigGap-zero-surelyFalse", RB.lt (bBigPmBig, RB.zero) = RB.SurelyFalse);
+
+      (* Wide positive ball rootN enclosure *)
+      Expect.that ("rootN-wide-3",
+        RB.isFinite r3 andalso RB.containsBigFloat (r3, BF.from2Exp (z ~10)) andalso RB.containsInt (r3, z 10));
+      Expect.that ("rootN-wide-5",
+        RB.isFinite r5 andalso RB.containsBigFloat (r5, BF.from2Exp (z ~6)) andalso RB.containsInt (r5, z 3));
+      Expect.that ("rootN-wide-10",
+        RB.isFinite r10 andalso RB.containsBigFloat (r10, BF.from2Exp (z ~3)) andalso RB.containsInt (r10, z 1));
+
+      (* Huge-radius floor/ceil/trunc/roundInt return NONE without raising Budget *)
+      Expect.that ("floor-huge-rad-none", not (Option.isSome (RB.floor hugeRadBall)));
+      Expect.that ("ceil-huge-rad-none", not (Option.isSome (RB.ceil hugeRadBall)));
+      Expect.that ("trunc-huge-rad-none", not (Option.isSome (RB.trunc hugeRadBall)));
+      Expect.that ("roundInt-huge-rad-none", not (Option.isSome (RB.roundInt hugeRadBall)));
+
+      (* RealBall.fromString rejects NaN endpoints in interval syntax *)
+      Expect.that ("fromString-interval-hi-nan", not (Option.isSome (RB.fromString 64 "[1.5, NaN]")));
+      Expect.that ("fromString-interval-lo-nan", not (Option.isSome (RB.fromString 64 "[NaN, 1.5]")));
+
+      (* ComplexBall.fromString handles spaced unary sign after binary +/- *)
+      (case CB.fromString 64 "1 + -2i" of
+         SOME c => Expect.that ("cb-parse-1+-2i", CB.eq (c, CB.rect (RB.one, RB.fromInt ~2)) = RB.SurelyTrue)
+       | NONE => Expect.fail "ComplexBall.fromString failed on \"1 + -2i\"");
+      (case CB.fromString 64 "1 - -2i" of
+         SOME c => Expect.that ("cb-parse-1--2i", CB.eq (c, CB.rect (RB.one, RB.fromInt 2)) = RB.SurelyTrue)
+       | NONE => Expect.fail "ComplexBall.fromString failed on \"1 - -2i\"");
+      (case CB.fromString 64 "1.5 + -2.5i" of
+         SOME c => Expect.that ("cb-parse-1.5+-2.5i",
+           CB.contains (c, CB.fromRationalPair 64 (q (3, 2), q (~5, 2))))
+       | NONE => Expect.fail "ComplexBall.fromString failed on \"1.5 + -2.5i\"");
+
+      (* ComplexBall.divide with tiny-mid/huge-rad component *)
+      Expect.that ("cb-divide-tiny-mid-huge-rad", CB.isFinite cQuot andalso CB.contains (cQuot, CB.one))
+    end
+
   val tests =
     Test.describe "realinf/balls_const"
       [Test.it "realball/basics" testRealBallBasics,
@@ -653,7 +719,8 @@ struct
        Test.it "realball/refine-and-text" testRealBallRefineAndText,
        Test.it "complexball/all" testComplexBall,
        Test.it "realconst/values-1000digits" testRealConstValues,
-       Test.it "realconst/cache" testRealConstCache]
+       Test.it "realconst/cache" testRealConstCache,
+       Test.it "audit/regressions" testAuditRegressions]
 end
 
 structure BallsConstTestMain = Main (struct val name = "realinf/balls_const" val tests = BallsConstTest.tests end)

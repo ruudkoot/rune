@@ -200,7 +200,64 @@ struct
       check ("Rational / Bool / I64 einsum",
         T.toList qOut = [Q.make (7, 12), Q.make (1, 2), Q.make (19, 60), Q.make (1, 4)]
         andalso T.toList bOut = [true, true, false, false]
-        andalso T.toList iOut = List.map Int64.fromInt [12, 19, 24, 43])
+        andalso T.toList iOut = List.map Int64.fromInt [12, 19, 24, 43]);
+
+      (* Regression tests: negative dim, non-contiguous/flipped, 3-way repeat,
+         mixed-rank ellipsis, [1] vs [0] broadcast, Optimal/Greedy limit-avoiding
+         path, kron overflow & rank > 16 fallback *)
+      let
+        val aFlip = T.flip (T.fromList D.f64 ([2, 3], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]), [0, 1])
+        val bTr = T.transpose (T.fromList D.f64 ([2, 3], [1.0, 0.0, ~1.0, 2.0, 1.0, 0.5]))
+        val ncOut = ES.einsum ("ij,jk->ik", [aFlip, bTr])
+        val ncRef = ES.einsum ("ij,jk->ik", [T.contiguous aFlip, T.contiguous bTr])
+
+        val cube = T.tabulate D.f64 ([2, 2, 2], fn [i, j, k] => Real.fromInt (i * 4 + j * 2 + k + 1) | _ => 0.0)
+        val diag3 = ES.einsum ("iii->i", [cube])
+        val trace3 = ES.einsum ("iii->", [cube])
+        val mat4 = T.tabulate D.f64 ([2, 2, 2, 2], fn [i, j, k, l] =>
+          Real.fromInt (i * 8 + j * 4 + k * 2 + l) | _ => 0.0)
+        val repPair = ES.einsum ("ijij->ij", [mat4])
+
+        val ellA = T.tabulate D.f64 ([2, 3, 4], fn [i, j, k] => Real.fromInt (i + j + k + 1) | _ => 0.0)
+        val ellB = T.fromList D.f64 ([4], [1.0, 2.0, 3.0, 4.0])
+        val ellMix = ES.einsum ("...i,...i->...", [ellA, ellB])
+        val bcast01 = ES.einsum ("i,i->", [T.ones D.f64 [1], T.zeros D.f64 [0]])
+
+        (* Optimal & Greedy skip over-limit intermediate [10000, 10000] (> maxElements) *)
+        val limSpec = ES.parse "a,b,bc,c->a"
+        val limPlanOpt = ES.plan {strategy = ES.Optimal} (limSpec, [[10000], [10000], [10000, 2], [2]])
+        val limPlanGr = ES.plan {strategy = ES.Greedy} (limSpec, [[10000], [10000], [10000, 2], [2]])
+
+        (* High-rank kron (r = 18 -> 2*r = 36 > maxRank) uses tabulate fallback *)
+        val hiShp = List.tabulate (18, fn _ => 1)
+        val krHi = ES.kron (T.full D.f64 (hiShp, 3.0), T.full D.f64 (hiShp, 4.0))
+      in
+        expectErr ("plan rejects negative dimension with InvalidShape", E.InvalidShape,
+          fn () => ES.plan {strategy = ES.Greedy} (ES.parse "ij->ij", [[2, ~3]]));
+        check ("non-contiguous flipped/transposed einsum matches contiguous",
+          T.shape ncOut = [2, 2]
+          andalso realListApprox (1.0e~13, T.toList ncOut, T.toList ncRef));
+        check ("3-way repeated index iii->i / iii-> and paired ijij->ij",
+          realListApprox (1.0e~14, T.toList diag3, [1.0, 8.0])
+          andalso approx (1.0e~14, T.item trace3, 9.0)
+          andalso T.shape repPair = [2, 2]
+          andalso realListApprox (1.0e~14, T.toList repPair, [0.0, 5.0, 10.0, 15.0]));
+        check ("mixed-rank ellipsis ...i,...i->... and [1] vs [0] broadcast",
+          T.shape ellMix = [2, 3]
+          andalso approx (1.0e~14, T.get (ellMix, [0, 0]), 30.0)
+          andalso T.shape bcast01 = [] andalso Real.== (T.item bcast01, 0.0));
+        check ("Optimal and Greedy skip over-limit intermediates when valid path exists",
+          List.length (#steps limPlanOpt) = 3
+          andalso #resultShape (List.last (#steps limPlanOpt)) = [10000]
+          andalso IntInf.< (#peakElements limPlanOpt, #maxElements E.defaultLimits)
+          andalso List.length (#steps limPlanGr) = 3
+          andalso #resultShape (List.last (#steps limPlanGr)) = [10000]
+          andalso IntInf.< (#peakElements limPlanGr, #maxElements E.defaultLimits));
+        expectErr ("kron output overflow raises LimitExceeded", E.LimitExceeded,
+          fn () => ES.kron (T.zeros D.f64 [100000], T.zeros D.f64 [100000]));
+        check ("high-rank kron (rank=18) succeeds via tabulate fallback",
+          T.shape krHi = hiShp andalso approx (1.0e~14, T.item krHi, 12.0))
+      end
     end
 
   val tests =

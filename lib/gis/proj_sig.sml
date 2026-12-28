@@ -1,6 +1,5 @@
-(* Composable PROJ transformation pipelines, 3/7/14-parameter Helmert and
-   Molodensky datum shifts, NTv2 shift-grid evaluation, 40 map projections,
-   and Tissot distortion metrics for `lib/gis`.
+(* Composable PROJ pipelines, Helmert/Molodensky datum shifts, NTv2 shift grids,
+   40 map projections, and Tissot distortion metrics for `lib/gis`.
 
    Area: Geospatial and GIS
 
@@ -47,7 +46,7 @@ sig
     subGrids : shift_grid list
   } -> shift_grid
 
-  (* `parseNtv2Gsb bytes` parses an NTv2 `.gsb` binary shift-grid file (little- or big-endian).
+  (* `parseNtv2Gsb bytes` parses an NTv2 GSB binary shift-grid file (little- or big-endian).
 
      Supports parent grids and finer child sub-grids with strict bounds checks.
 

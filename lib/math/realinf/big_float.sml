@@ -40,8 +40,8 @@ struct
   val negInf : t = NegInf
   val nan : t = Nan
 
-  val log10Two60 : IntInf.int =
-    case IntInf.fromString "347063955532709821" of
+  val log10Two128 : IntInf.int =
+    case IntInf.fromString "102435199438739363750012109250103232701" of
       SOME v => v
     | NONE => raise Fail "BigFloat: bad constant"
 
@@ -235,14 +235,7 @@ struct
       if Int.<= (b, prec) andalso not stickyBit then
         mkFin (if isNeg then IntInf.~ absMan else absMan, exp)
       else if Int.<= (b, prec) then
-        (* Lift absMan by s = (prec + 2) - b bits so s >= 2 and stickyBit stays strictly < 1. *)
-        let
-          val lift = Int.- (Int.+ (prec, 2), b)
-          val lifted = IntInf.<< (absMan, Word.fromInt lift)
-          val exp' = IntInf.- (exp, IntInf.fromInt lift)
-        in
-          roundSticky (prec, mode, isNeg, lifted, exp', true)
-        end
+        raise Fail "BigFloat.roundSticky: insufficient bits for sticky bit"
       else
         let
           val s = Int.- (b, prec)
@@ -814,6 +807,35 @@ struct
         loop (fromInt 10, n, one)
       end
 
+    (* Parse integer hex digits into IntInf without quadratic overhead. *)
+    fun parseDigitsBase16 (s : string, start : int, stop : int) : IntInf.int =
+      let
+        val len = Int.- (stop, start)
+      in
+        if Int.<= (len, 0) then z0
+        else if Int.<= (len, 14) then
+          let
+            fun loop (i, acc) =
+              if Int.>= (i, stop) then acc
+              else
+                case hexVal (String.sub (s, i)) of
+                  SOME hv => loop (Int.+ (i, 1), IntInf.+ (IntInf.<< (acc, 0w4), IntInf.fromInt hv))
+                | NONE => acc
+          in
+            loop (start, z0)
+          end
+        else
+          let
+            val mid = Int.+ (start, Int.quot (len, 2))
+            val rightLen = Int.- (stop, mid)
+            val hi = parseDigitsBase16 (s, start, mid)
+            val lo = parseDigitsBase16 (s, mid, stop)
+          in
+            if IntInf.compare (hi, z0) = EQUAL then lo
+            else IntInf.+ (IntInf.<< (hi, Word.fromInt (Int.* (4, rightLen))), lo)
+          end
+      end
+
     (* Parse integer decimal digits into IntInf without quadratic overhead. *)
     fun parseDigitsBase10 (s : string, start : int, stop : int) : IntInf.int =
       let
@@ -908,7 +930,14 @@ struct
                 val rLo = round (prec, mode, valLo)
                 val rHi = round (prec, mode, valHi)
               in
-                if same (rLo, rHi) orelse Int.>= (w, maxPrecBits) then SOME rLo
+                if same (rLo, rHi) then SOME rLo
+                else if Int.>= (w, maxPrecBits) then
+                  SOME (case mode of
+                          ToPosInf => rHi
+                        | ToNegInf => rLo
+                        | ToZero => if isNeg then rHi else rLo
+                        | AwayFromZero => if isNeg then rLo else rHi
+                        | ToNearestEven => rLo)
                 else ziv (Int.min (maxPrecBits, Int.* (w, 2)))
               end
           in
@@ -1068,40 +1097,58 @@ struct
                     if IntInf.compare (IntInf.abs pExp, maxExpBits) = GREATER then NONE
                     else
                       let
-                        fun scanHex (i, seenDot, digits, fracNibbles, manAcc) =
-                          if Int.>= (i, pIdx) then
-                            if digits = 0 then NONE
-                            else
-                              let
-                                val totalExp = IntInf.- (pExp, IntInf.fromInt (Int.* (4, fracNibbles)))
-                              in
-                                if IntInf.compare (IntInf.abs totalExp, maxExpBits) = GREATER then NONE
-                                else if IntInf.compare (manAcc, z0) = EQUAL then SOME Zero
-                                else
-                                  let val signedM = if isNeg then IntInf.~ manAcc else manAcc
-                                  in SOME (round (prec, mode, mkFin (signedM, totalExp))) end
-                              end
-                          else
-                            let val c = String.sub (s, i)
-                            in
-                              if c = #"." then
-                                if seenDot then NONE
-                                else scanHex (Int.+ (i, 1), true, digits, fracNibbles, manAcc)
-                              else
-                                case hexVal c of
-                                  NONE => NONE
-                                | SOME hv =>
-                                    if Int.> (digits, maxPrecBits) then NONE
-                                    else
-                                      let
-                                        val man' = IntInf.+ (IntInf.<< (manAcc, 0w4), IntInf.fromInt hv)
-                                        val frac' = if seenDot then Int.+ (fracNibbles, 1) else fracNibbles
-                                      in
-                                        scanHex (Int.+ (i, 1), seenDot, Int.+ (digits, 1), frac', man')
-                                      end
-                            end
+                        fun findHexDot i =
+                          if Int.>= (i, pIdx) then NONE
+                          else if String.sub (s, i) = #"." then SOME i
+                          else findHexDot (Int.+ (i, 1))
+                        fun allHex (i, stop) =
+                          if Int.>= (i, stop) then true
+                          else Option.isSome (hexVal (String.sub (s, i))) andalso allHex (Int.+ (i, 1), stop)
                       in
-                        scanHex (hexStart, false, 0, 0, z0)
+                        case findHexDot hexStart of
+                          NONE =>
+                            let val digits = Int.- (pIdx, hexStart)
+                            in
+                              if digits = 0 orelse Int.> (digits, maxPrecBits) orelse
+                                 not (allHex (hexStart, pIdx)) then NONE
+                              else
+                                let val manAcc = parseDigitsBase16 (s, hexStart, pIdx)
+                                in
+                                  if IntInf.compare (manAcc, z0) = EQUAL then SOME Zero
+                                  else
+                                    let val signedM = if isNeg then IntInf.~ manAcc else manAcc
+                                    in SOME (round (prec, mode, mkFin (signedM, pExp))) end
+                                end
+                            end
+                        | SOME dIdx =>
+                            let
+                              val intNibbles = Int.- (dIdx, hexStart)
+                              val fracNibbles = Int.- (pIdx, Int.+ (dIdx, 1))
+                              val digits = Int.+ (intNibbles, fracNibbles)
+                            in
+                              if digits = 0 orelse Int.> (digits, maxPrecBits) orelse
+                                 not (allHex (hexStart, dIdx)) orelse
+                                 not (allHex (Int.+ (dIdx, 1), pIdx)) then NONE
+                              else
+                                let
+                                  val totalExp = IntInf.- (pExp, IntInf.fromInt (Int.* (4, fracNibbles)))
+                                in
+                                  if IntInf.compare (IntInf.abs totalExp, maxExpBits) = GREATER then NONE
+                                  else
+                                    let
+                                      val hiPart = parseDigitsBase16 (s, hexStart, dIdx)
+                                      val loPart = parseDigitsBase16 (s, Int.+ (dIdx, 1), pIdx)
+                                      val manAcc =
+                                        if IntInf.compare (hiPart, z0) = EQUAL then loPart
+                                        else IntInf.+ (IntInf.<< (hiPart, Word.fromInt (Int.* (4, fracNibbles))), loPart)
+                                    in
+                                      if IntInf.compare (manAcc, z0) = EQUAL then SOME Zero
+                                      else
+                                        let val signedM = if isNeg then IntInf.~ manAcc else manAcc
+                                        in SOME (round (prec, mode, mkFin (signedM, totalExp))) end
+                                    end
+                                end
+                            end
                       end
               end
             else
@@ -1159,7 +1206,9 @@ struct
                                 let
                                   val hiPart = parseDigitsBase10 (s, pos, dIdx)
                                   val loPart = parseDigitsBase10 (s, Int.+ (dIdx, 1), eIdx)
-                                  val m = IntInf.+ (IntInf.* (hiPart, IntInf.pow (z10, fracDigits)), loPart)
+                                  val m =
+                                    if IntInf.compare (hiPart, z0) = EQUAL then loPart
+                                    else IntInf.+ (IntInf.* (hiPart, IntInf.pow (z10, fracDigits)), loPart)
                                   val effE10 = IntInf.- (e10, IntInf.fromInt fracDigits)
                                 in
                                   if IntInf.compare (IntInf.abs effE10, maxExpBits) = GREATER then NONE
@@ -1194,9 +1243,9 @@ struct
               val absM = IntInf.abs man
               val b = Int.+ (IntInf.log2 absM, 1)
               val top = IntInf.+ (exp, IntInf.fromInt (Int.- (b, 1)))
-              val two60 = IntInf.<< (z1, 0w60)
-              (* Estimate decExp = floor(top * log10(2)) within +-1. *)
-              val estE10 = IntInf.div (IntInf.* (top, log10Two60), two60)
+              val two128 = IntInf.<< (z1, 0w128)
+              (* Estimate decExp = floor(top * log10(2)) within +-1 for |top| < 10^36. *)
+              val estE10 = IntInf.div (IntInf.* (top, log10Two128), two128)
               val scale10 = IntInf.- (IntInf.fromInt (Int.- (sigDigits, 1)), estE10)
               val lowLim = IntInf.pow (z10, Int.- (sigDigits, 1))
               val highLim = IntInf.pow (z10, sigDigits)
@@ -1250,16 +1299,47 @@ struct
                   formatDecimalDigits (isNeg, sigDigits, qFinal, decExpFinal)
                 end
               else
-                (* Huge exponent path: Ziv bracketed scaling via BigFloat pow10. *)
+                (* Huge exponent path: refine decimal exponent, then Ziv bracketed scaling via pow10. *)
                 let
                   val absX = Fin {man = absM, exp = exp}
+                  val targetTop = IntInf.fromInt (IntInf.log2 lowLim)
+                  fun refineEstE10 (0, eCur) = eCur
+                    | refineEstE10 (iters, eCur) =
+                        let
+                          val sCur = IntInf.- (IntInf.fromInt (Int.- (sigDigits, 1)), eCur)
+                          val pEst = pow10Big (128, ToNearestEven, IntInf.abs sCur)
+                          val vEst =
+                            if IntInf.compare (sCur, z0) <> LESS then
+                              mul (128, ToNearestEven, absX, pEst)
+                            else
+                              divide (128, ToNearestEven, absX, pEst)
+                        in
+                          case toManExp vEst of
+                            NONE => eCur
+                          | SOME {man = mv, exp = ev} =>
+                              let
+                                val topV = IntInf.+ (ev, IntInf.fromInt (IntInf.log2 (IntInf.abs mv)))
+                                val topDiff = IntInf.- (topV, targetTop)
+                              in
+                                if IntInf.compare (IntInf.abs topDiff, IntInf.fromInt 8) <> GREATER then eCur
+                                else
+                                  let
+                                    val deltaE = IntInf.quot (IntInf.* (topDiff, log10Two128), two128)
+                                  in
+                                    if IntInf.compare (deltaE, z0) = EQUAL then eCur
+                                    else refineEstE10 (Int.- (iters, 1), IntInf.+ (eCur, deltaE))
+                                  end
+                              end
+                        end
+                  val refE10 = refineEstE10 (32, estE10)
+                  val refScale10 = IntInf.- (IntInf.fromInt (Int.- (sigDigits, 1)), refE10)
                   fun tryScale w =
                     let
-                      val absS = IntInf.abs scale10
+                      val absS = IntInf.abs refScale10
                       val p10Lo = pow10Big (w, ToNegInf, absS)
                       val p10Hi = pow10Big (w, ToPosInf, absS)
                       val (vLo, vHi) =
-                        if IntInf.compare (scale10, z0) <> LESS then
+                        if IntInf.compare (refScale10, z0) <> LESS then
                           (mul (w, ToNegInf, absX, p10Lo), mul (w, ToPosInf, absX, p10Hi))
                         else
                           (divide (w, ToNegInf, absX, p10Hi), divide (w, ToPosInf, absX, p10Lo))
@@ -1287,21 +1367,31 @@ struct
                         in
                           formatDecimalDigits (isNeg, sigDigits, qF, dF)
                         end
-                      fun adjustAndFinish (v, dirMode) =
+                      fun adjustAndFinish (steps, v, decE, dirMode) =
                         let
                           val qi = trunc v
                         in
-                          if IntInf.compare (qi, lowLim) = LESS then
-                            finish (mul (w, dirMode, v, fromInt 10), IntInf.- (estE10, z1))
+                          if Int.<= (steps, 0) then finish (v, decE)
+                          else if IntInf.compare (qi, lowLim) = LESS then
+                            adjustAndFinish (Int.- (steps, 1), mul (w, dirMode, v, fromInt 10),
+                                             IntInf.- (decE, z1), dirMode)
                           else if IntInf.compare (qi, highLim) <> LESS then
-                            finish (divide (w, dirMode, v, fromInt 10), IntInf.+ (estE10, z1))
+                            adjustAndFinish (Int.- (steps, 1), divide (w, dirMode, v, fromInt 10),
+                                             IntInf.+ (decE, z1), dirMode)
                           else
-                            finish (v, estE10)
+                            finish (v, decE)
                         end
-                      val sLo = adjustAndFinish (vLo, ToNegInf)
-                      val sHi = adjustAndFinish (vHi, ToPosInf)
+                      val sLo = adjustAndFinish (16, vLo, refE10, ToNegInf)
+                      val sHi = adjustAndFinish (16, vHi, refE10, ToPosInf)
                     in
-                      if sLo = sHi orelse Int.>= (w, maxPrecBits) then sLo
+                      if sLo = sHi then sLo
+                      else if Int.>= (w, maxPrecBits) then
+                        (case mode of
+                           ToPosInf => if isNeg then sLo else sHi
+                         | ToNegInf => if isNeg then sHi else sLo
+                         | ToZero => sLo
+                         | AwayFromZero => sHi
+                         | ToNearestEven => sLo)
                       else tryScale (Int.min (maxPrecBits, Int.* (w, 2)))
                     end
                   val initW = Int.min (maxPrecBits, Int.+ (Int.* (sigDigits, 4), 128))

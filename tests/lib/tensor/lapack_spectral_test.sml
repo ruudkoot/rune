@@ -497,13 +497,112 @@ struct
       check ("withBackend restored pureBackend", #name (L.currentBackend ()) = #name pure)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. svd2x2 catastrophic cancellation fix on diag(1, 1e-14) and diag(1, 1e-100) *)
+      val r14 = L.svd2x2 (1.0, 0.0, 0.0, 1.0e~14)
+      val r100 = L.svd2x2 (1.0, 0.0, 0.0, 1.0e~100)
+      val rRot = L.svd2x2 (0.6, ~0.8e~14, 0.8, 0.6e~14)
+
+      (* 2. bidiagSvds preserves tiny singular values & tiny sub-blocks *)
+      val graded = T.fromList D.f64 ([3, 3], [
+        1.0, 0.0, 0.0,
+        0.0, 1.0e~17, 0.0,
+        0.0, 0.0, 1.0e~17
+      ])
+      val sGraded = L.svdvals graded
+      val subBlock = T.fromList D.f64 ([3, 3], [
+        1.0, 0.0, 0.0,
+        0.0, 1.0e~200, 1.0e~200,
+        0.0, 0.0, 1.0e~200
+      ])
+      val sSub = L.svdvals subBlock
+
+      (* 3. jacobiSVDC128 negative-real apq sign fix *)
+      val negApqC = T.fromList D.c128 ([2, 2], [
+        {re = 1.0, im = 0.0}, {re = ~1.0, im = 0.0},
+        {re = 1.0, im = 0.0}, {re = 1.0, im = 0.0}
+      ])
+      val {u = uJc, s = sJc, vh = vhJc} = L.svd {mode = L.SvdFull, algo = L.SvdJacobi} negApqC
+      val negApqRecon = B.matmul (B.matmul (uJc, diagFromRealVecC128 (2, 2, sJc)), vhJc)
+
+      (* 4. jacobiSVD rank-deficient U orthogonality (F64 & C128) *)
+      val rank1F = T.fromList D.f64 ([4, 4], [
+        1.0, 2.0, 3.0, 4.0,
+        2.0, 4.0, 6.0, 8.0,
+        3.0, 6.0, 9.0, 12.0,
+        4.0, 8.0, 12.0, 16.0
+      ])
+      val {u = uR1, ...} = L.svd {mode = L.SvdFull, algo = L.SvdJacobi} rank1F
+      val rank1C = T.cast D.c128 rank1F
+      val {u = uR1C, ...} = L.svd {mode = L.SvdFull, algo = L.SvdJacobi} rank1C
+
+      (* 5. pinv & lstsq with rcond = SOME 0.0 on singular matrix (no 1/0 = Inf) *)
+      val sing2 = T.fromList D.f64 ([2, 2], [2.0, 0.0, 0.0, 0.0])
+      val pZeroRcond = L.pinv {rcond = SOME 0.0} sing2
+      val lsZeroRcond = L.lstsq {rcond = SOME 0.0} (sing2, T.fromList D.f64 ([2], [4.0, 1.0]))
+      val nan = Real.posInf - Real.posInf
+
+      (* 6. cond on zero matrix returns +Inf (not NaN) for all norms, and extreme scales *)
+      val z2 = T.zeros D.f64 [2, 2]
+      val c1Zero = T.item (L.cond {norm = L.NormOne} z2)
+      val cInfZero = T.item (L.cond {norm = L.NormInf} z2)
+      val cFroZero = T.item (L.cond {norm = L.NormFro} z2)
+      val cNucZero = T.item (L.cond {norm = L.NormNuclear} z2)
+      val cHuge = T.item (L.cond {norm = L.NormOne} (T.mul (T.scalar D.f64 1.0e307, T.identity D.f64 2)))
+      val cTiny = T.item (L.cond {norm = L.NormOne} (T.mul (T.scalar D.f64 1.0e~320, T.identity D.f64 2)))
+
+      (* 7. eighGen ignores sentinel entries in unused triangle *)
+      val aPoisonLower = T.fromList D.f64 ([2, 2], [4.0, 1.0e9, 1.0, 3.0])
+      val bSpd2 = T.fromList D.f64 ([2, 2], [2.0, 0.0, 0.0, 2.0])
+      val aClean = T.fromList D.f64 ([2, 2], [4.0, 1.0, 1.0, 3.0])
+      val wClean = #values (L.eighGen {uplo = L.Lower, itype = L.AxEqLambdaBx} (aClean, bSpd2))
+      val wPois = #values (L.eighGen {uplo = L.Lower, itype = L.AxEqLambdaBx} (aPoisonLower, bSpd2))
+    in
+      check ("svd2x2 avoids catastrophic cancellation on 1e-14 and 1e-100",
+        approx (1.0e~26, #s2 r14, 1.0e~14)
+        andalso Real.abs (#s2 r100 - 1.0e~100) <= 1.0e~112
+        andalso Real.abs (#s2 rRot - 1.0e~14) <= 1.0e~26);
+      check ("bidiagSvds preserves 1e-17 and 1e-200 singular values",
+        Real.abs (T.get (sGraded, [1]) - 1.0e~17) <= 1.0e~29
+        andalso Real.abs (T.get (sGraded, [2]) - 1.0e~17) <= 1.0e~29
+        andalso Real.isFinite (T.get (sSub, [1])) andalso T.get (sSub, [1]) > 1.0e~200);
+      check ("jacobiSVDC128 converges for negative-real apq",
+        relErrC128 (negApqRecon, negApqC) <= 100.0
+        andalso relErrC128 (B.matmul (T.conj (T.transpose uJc), uJc), T.identity D.c128 2) <= 100.0);
+      check ("jacobiSVD rank-deficient U stays orthonormal (F64 & C128)",
+        relErrF64 (B.matmul (T.transpose uR1, uR1), T.identity D.f64 4) <= 100.0
+        andalso relErrC128 (B.matmul (T.conj (T.transpose uR1C), uR1C), T.identity D.c128 4) <= 100.0);
+      check ("pinv/lstsq rcond=0 on singular matrix stays finite & matrixRank tol<0 ignores 0",
+        approx (1.0e~14, T.get (pZeroRcond, [0, 0]), 0.5)
+        andalso approx (1.0e~14, T.get (pZeroRcond, [1, 1]), 0.0)
+        andalso approx (1.0e~14, T.get (#solution lsZeroRcond, [0]), 2.0)
+        andalso approx (1.0e~14, T.get (#solution lsZeroRcond, [1]), 0.0)
+        andalso T.item (L.matrixRank {tol = SOME ~1.0} z2) = Int64.fromInt 0);
+      check ("cond on zero matrix is +Inf (not NaN) and scale-invariant at 1e307/1e-320",
+        Real.== (c1Zero, Real.posInf) andalso Real.== (cInfZero, Real.posInf)
+        andalso Real.== (cFroZero, Real.posInf) andalso Real.== (cNucZero, Real.posInf)
+        andalso approx (1.0e~12, cHuge, 1.0) andalso approx (1.0e~12, cTiny, 1.0));
+      check ("eighGen Lower ignores sentinel upper triangle of A",
+        realListApprox (1.0e~12, T.toList wPois, T.toList wClean));
+      expectErr ("pinv NaN rcond raises NonFiniteInput", E.NonFiniteInput,
+        fn () => L.pinv {rcond = SOME nan} sing2);
+      expectErr ("matrixRank NaN tol raises NonFiniteInput", E.NonFiniteInput,
+        fn () => L.matrixRank {tol = SOME nan} sing2);
+      expectErr ("lstsq NaN rcond raises NonFiniteInput", E.NonFiniteInput,
+        fn () => L.lstsq {rcond = SOME nan} (sing2, T.ones D.f64 [2]));
+      expectErr ("lstsq 0D scalar rhs raises ShapeMismatch", E.ShapeMismatch,
+        fn () => L.lstsq {rcond = NONE} (sing2, T.scalar D.f64 1.0))
+    end
+
   val tests =
     Test.describe "tensor/lapack_spectral"
       [Test.it "svd2x2" testSvd2x2,
        Test.it "svd-and-svdvals" testSvdAndSvdvals,
        Test.it "pinv-rank-cond-norm-lstsq" testPinvRankCondNormLstsq,
        Test.it "eigh-and-eighGen" testEighAndEighGen,
-       Test.it "nonfinite-and-spectral-backends" testNonFiniteAndSpectralBackends]
+       Test.it "nonfinite-and-spectral-backends" testNonFiniteAndSpectralBackends,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure TensorLapackSpectralTestsMain =

@@ -16,6 +16,7 @@
 - `H3.L` (str): [`gis`](../gis/str/GisLimits.md)
 - `H3.P` (str): [`gis`](../gis/str/GeoPrepared.md)
 - `H3.S` (str): [`gis`](../gis/str/GeoSphere.md)
+- `H3.T` (str): [`gis`](../gis/str/GeoTopo.md)
 - `h3BinBy` (val): [GEO_MAP_STAT](../gis-viz/sig/GEO_MAP_STAT.md#val-h3binby) (`gis/viz`)
 - `h4` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-h4) (`html`)
 - `h5` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-h5) (`html`)

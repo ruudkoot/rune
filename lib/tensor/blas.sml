@@ -157,6 +157,27 @@ struct
         if Real.== (aa, 0.0) then 0.0 else let val r = bb / aa in aa * Math.sqrt (1.0 + r * r) end
     end
 
+  fun isScalarZero (dt : 'a TensorDtype.dtype, rops : 'a TensorDtype.ring_ops, v : 'a) : bool =
+    case D.id dt of
+      D.F64 => (case D.toRealOpt dt of SOME f => Real.== (f v, 0.0) | NONE => false)
+    | D.F32 => (case D.toRealOpt dt of SOME f => Real.== (f v, 0.0) | NONE => false)
+    | D.F16 => (case D.toRealOpt dt of SOME f => Real.== (f v, 0.0) | NONE => false)
+    | D.BF16 => (case D.toRealOpt dt of SOME f => Real.== (f v, 0.0) | NONE => false)
+    | D.C128 => (case D.toC128Opt dt of SOME f => let val {re, im} = f v in Real.== (re, 0.0) andalso Real.== (im, 0.0) end | NONE => false)
+    | D.C64 => (case D.toC128Opt dt of SOME f => let val {re, im} = f v in Real.== (re, 0.0) andalso Real.== (im, 0.0) end | NONE => false)
+    | _ => #eq rops (v, #zero rops)
+
+  fun forEachIdx (shp : int list, str : int list, off : int, f : int -> unit) : unit =
+    case (shp, str) of
+      ([], _) => f off
+    | ([d], [s]) =>
+        let fun lp i = if i >= d then () else (f (off + i * s); lp (i + 1))
+        in lp 0 end
+    | (d :: ds, s :: ss) =>
+        let fun lp i = if i >= d then () else (forEachIdx (ds, ss, off + i * s, f); lp (i + 1))
+        in lp 0 end
+    | _ => ()
+
   fun getRingOps (opName : string, dt : 'a TensorDtype.dtype) : 'a TensorDtype.ring_ops =
     case D.ringOps dt of
       SOME r => r
@@ -788,6 +809,22 @@ struct
           in
             if handledByBackend then ()
             else if m = 0 orelse n = 0 then ()
+            else if k = 0 orelse Real32.== (alpha32, r32 0.0) then
+              if Real32.== (beta32, r32 1.0) then ()
+              else
+                let
+                  val cB = getBytesArr c
+                  val cOff0 = I.mutOffset c
+                  val betaZero = Real32.== (beta32, r32 0.0)
+                  val betaR = Real32.toLarge beta32
+                  fun row i = if i >= m then () else
+                    let fun col j = if j >= n then () else
+                          let val bp = 4 * (cOff0 + i * sc0 + j * sc1)
+                              val nv = if betaZero then 0.0
+                                       else Real32.toLarge (r32 (betaR * BinaryFloat.getF32LEArr (cB, bp)))
+                          in BinaryFloat.setF32LE (cB, bp, nv); col (j + 1) end
+                    in col 0; row (i + 1) end
+                in row 0 end
             else
               let
                 val aB = getBytesVec a
@@ -796,8 +833,6 @@ struct
                 val (aOff0, bOff0, cOff0) = (I.offset a, I.offset b, I.mutOffset c)
                 val (rsA, csA) = case transA of NoTrans => (sa0, sa1) | _ => (sa1, sa0)
                 val (rsB, csB) = case transB of NoTrans => (sb0, sb1) | _ => (sb1, sb0)
-                val (ra, ca) = case I.shape a of [r, cc] => (r, cc) | _ => (0, 0)
-                val (rb, cb) = case I.shape b of [r, cc] => (r, cc) | _ => (0, 0)
                 val aReal = RealArray.array (m * k, 0.0)
                 val bReal = RealArray.array (k * n, 0.0)
                 val cReal = RealArray.array (m * n, 0.0)
@@ -823,7 +858,6 @@ struct
                   Real32.toLarge alpha32, RealArray.vector aReal, 0, k, 1,
                   RealArray.vector bReal, 0, n, 1,
                   Real32.toLarge beta32, cReal, 0, n, 1)
-                val _ = (ra, ca, rb, cb)
                 fun packC i = if i >= m then () else
                   let fun col j = if j >= n then () else
                         (BinaryFloat.setF32LE (cB, 4 * (cOff0 + i * sc0 + j * sc1),
@@ -892,6 +926,34 @@ struct
           in
             if handledByBackend then ()
             else if m = 0 orelse n = 0 then ()
+            else if k = 0 orelse (Real.== (#re alphaC, 0.0) andalso Real.== (#im alphaC, 0.0)) then
+              if Real.== (#re betaC, 1.0) andalso Real.== (#im betaC, 0.0) then ()
+              else
+                let
+                  val cB = getBytesArr c
+                  val cOff0 = I.mutOffset c
+                  val betaZero = Real.== (#re betaC, 0.0) andalso Real.== (#im betaC, 0.0)
+                  val br = #re betaC
+                  val bi = #im betaC
+                  fun row i = if i >= m then () else
+                    let fun col j = if j >= n then () else
+                          let val bp = 8 * (cOff0 + i * sc0 + j * sc1)
+                          in
+                            if betaZero then
+                              (BinaryFloat.setF32LE (cB, bp, 0.0);
+                               BinaryFloat.setF32LE (cB, bp + 4, 0.0))
+                            else
+                              let
+                                val cr = BinaryFloat.getF32LEArr (cB, bp)
+                                val ci = BinaryFloat.getF32LEArr (cB, bp + 4)
+                              in
+                                BinaryFloat.setF32LE (cB, bp, Real32.toLarge (r32 (br * cr - bi * ci)));
+                                BinaryFloat.setF32LE (cB, bp + 4, Real32.toLarge (r32 (br * ci + bi * cr)))
+                              end;
+                            col (j + 1)
+                          end
+                    in col 0; row (i + 1) end
+                in row 0 end
             else
               let
                 val aB = getBytesVec a
@@ -985,6 +1047,7 @@ struct
             val (aOff0, bOff0, cOff0) = (I.offset a, I.offset b, I.mutOffset c)
             val (rsA, csA) = case transA of NoTrans => (sa0, sa1) | _ => (sa1, sa0)
             val (rsB, csB) = case transB of NoTrans => (sb0, sb1) | _ => (sb1, sb0)
+            val alphaZero = #eq rops (alpha, z0)
             val betaZero = #eq rops (beta, z0)
             fun row i =
               if i >= m then ()
@@ -994,16 +1057,20 @@ struct
                     if j >= n then ()
                     else
                       let
-                        fun dotLoop (p, acc) =
-                          if p >= k then acc
+                        val prodVal =
+                          if alphaZero orelse k = 0 then z0
                           else
                             let
-                              val av = D.subVec dt (stA, aOff0 + i * rsA + p * csA)
-                              val bv = D.subVec dt (stB, bOff0 + p * rsB + j * csB)
-                            in
-                              dotLoop (p + 1, addOp (acc, mulOp (av, bv)))
-                            end
-                        val prodVal = mulOp (alpha, dotLoop (0, z0))
+                              fun dotLoop (p, acc) =
+                                if p >= k then acc
+                                else
+                                  let
+                                    val av = D.subVec dt (stA, aOff0 + i * rsA + p * csA)
+                                    val bv = D.subVec dt (stB, bOff0 + p * rsB + j * csB)
+                                  in
+                                    dotLoop (p + 1, addOp (acc, mulOp (av, bv)))
+                                  end
+                            in mulOp (alpha, dotLoop (0, z0)) end
                         val cp = cOff0 + i * sc0 + j * sc1
                         val newVal =
                           if betaZero then prodVal
@@ -1285,7 +1352,7 @@ struct
       val sx = I.store x
       val my = I.mutStore y
     in
-      if I.size x = 0 then ()
+      if I.size x = 0 orelse isScalarZero (dt, rops, alpha) then ()
       else
         I.forEach2 (I.shape x, I.strides x, I.offset x, I.mutStrides y, I.mutOffset y, fn (ix, iy) =>
           D.updateArr dt (my, iy, addOp (mulOp (alpha, D.subVec dt (sx, ix)), D.subArr dt (my, iy))))
@@ -1310,30 +1377,111 @@ struct
     end
 
   fun nrm2 (x : 'a Tensor.t) : real =
-    Tensor.item (Tensor.norm {kind = Tensor.NormL2, axes = NONE, keepdims = false} x)
+    let
+      val dt = I.dtype x
+      val id = D.id dt
+      val n = I.size x
+    in
+      if not (D.isFloat id) andalso not (D.isComplex id) then
+        TensorError.fail (TensorError.UnsupportedDtype, "nrm2: requires float or complex dtype")
+      else if n = 0 then 0.0
+      else
+        let
+          val scale = ref 0.0
+          val ssq = ref 1.0
+          val sawInf = ref false
+          val sawNan = ref false
+          fun accum (v : real) : unit =
+            if Real.isNan v then sawNan := true
+            else if not (Real.isFinite v) then sawInf := true
+            else
+              let val av = Real.abs v
+              in
+                if av > 0.0 then
+                  let val sc = !scale
+                  in
+                    if av > sc then
+                      let val r = sc / av
+                      in
+                        ssq := 1.0 + !ssq * (r * r);
+                        scale := av
+                      end
+                    else
+                      let val r = av / sc
+                      in
+                        ssq := !ssq + r * r
+                      end
+                  end
+                else ()
+              end
+          val st = I.store x
+          val shp = I.shape x
+          val str = I.strides x
+          val off = I.offset x
+          val () =
+            case (id, st) of
+              (D.F64, D.SReal64 v) =>
+                forEachIdx (shp, str, off, fn idx => accum (RealVector.sub (v, idx)))
+            | (D.C128, D.SReal64 v) =>
+                forEachIdx (shp, str, off, fn idx =>
+                  (accum (RealVector.sub (v, 2 * idx));
+                   accum (RealVector.sub (v, 2 * idx + 1))))
+            | _ =>
+                if D.isFloat id then
+                  let val toR = case D.toRealOpt dt of SOME f => f | NONE => fn _ => 0.0
+                  in forEachIdx (shp, str, off, fn idx => accum (toR (D.subVec dt (st, idx)))) end
+                else
+                  let val toC = case D.toC128Opt dt of SOME f => f | NONE => fn _ => {re = 0.0, im = 0.0}
+                  in
+                    forEachIdx (shp, str, off, fn idx =>
+                      let val {re, im} = toC (D.subVec dt (st, idx))
+                      in accum re; accum im end)
+                  end
+        in
+          if !sawNan then 0.0 / 0.0
+          else if !sawInf then Real.posInf
+          else !scale * Math.sqrt (!ssq)
+        end
+    end
 
   fun asum (x : 'a Tensor.t) : real =
     let
       val dt = I.dtype x
       val id = D.id dt
       val n = I.size x
-      val xv = I.toVector x
     in
-      if D.isFloat id then
-        let
-          val toR = case D.toRealOpt dt of SOME f => f | NONE => fn _ => 0.0
-          fun loop (i, acc) = if i >= n then acc else loop (i + 1, acc + Real.abs (toR (Vector.sub (xv, i))))
-        in loop (0, 0.0) end
-      else if D.isComplex id then
-        let
-          val toC = case D.toC128Opt dt of SOME f => f | NONE => fn _ => {re = 0.0, im = 0.0}
-          fun loop (i, acc) =
-            if i >= n then acc
-            else let val {re, im} = toC (Vector.sub (xv, i))
-                 in loop (i + 1, acc + Real.abs re + Real.abs im) end
-        in loop (0, 0.0) end
-      else
+      if not (D.isFloat id) andalso not (D.isComplex id) then
         TensorError.fail (TensorError.UnsupportedDtype, "asum: requires float or complex dtype")
+      else if n = 0 then 0.0
+      else
+        let
+          val acc = ref 0.0
+          val st = I.store x
+          val shp = I.shape x
+          val str = I.strides x
+          val off = I.offset x
+          val () =
+            case (id, st) of
+              (D.F64, D.SReal64 v) =>
+                forEachIdx (shp, str, off, fn idx => acc := !acc + Real.abs (RealVector.sub (v, idx)))
+            | (D.C128, D.SReal64 v) =>
+                forEachIdx (shp, str, off, fn idx =>
+                  acc := !acc + Real.abs (RealVector.sub (v, 2 * idx))
+                              + Real.abs (RealVector.sub (v, 2 * idx + 1)))
+            | _ =>
+                if D.isFloat id then
+                  let val toR = case D.toRealOpt dt of SOME f => f | NONE => fn _ => 0.0
+                  in forEachIdx (shp, str, off, fn idx => acc := !acc + Real.abs (toR (D.subVec dt (st, idx)))) end
+                else
+                  let val toC = case D.toC128Opt dt of SOME f => f | NONE => fn _ => {re = 0.0, im = 0.0}
+                  in
+                    forEachIdx (shp, str, off, fn idx =>
+                      let val {re, im} = toC (D.subVec dt (st, idx))
+                      in acc := !acc + Real.abs re + Real.abs im end)
+                  end
+        in
+          !acc
+        end
     end
 
   fun iamax (x : 'a Tensor.t) : int =
@@ -1342,43 +1490,82 @@ struct
       val id = D.id dt
       val n = I.size x
       val () = if n = 0 then TensorError.fail (TensorError.InvalidShape, "iamax: empty tensor") else ()
-      val xv = I.toVector x
-      val mag : 'a -> real =
-        if D.isFloat id then
-          (case D.toRealOpt dt of SOME f => Real.abs o f | NONE => fn _ => 0.0)
-        else if D.isComplex id then
-          (case D.toC128Opt dt of SOME f => (fn v => let val {re, im} = f v in Real.abs re + Real.abs im end) | NONE => fn _ => 0.0)
-        else
+      val () =
+        if not (D.isFloat id) andalso not (D.isComplex id) then
           TensorError.fail (TensorError.UnsupportedDtype, "iamax: requires float or complex dtype")
-      fun loop (i, bestI, bestV) =
-        if i >= n then bestI
-        else
-          let val m = mag (Vector.sub (xv, i))
-          in if not (Real.isNan m) andalso m > bestV then loop (i + 1, i, m) else loop (i + 1, bestI, bestV) end
+        else ()
+      val bestI = ref 0
+      val bestV = ref ~1.0
+      val foundNan = ref false
+      val cur = ref 0
+      fun step (m : real) : unit =
+        let val i = !cur
+        in
+          cur := i + 1;
+          if !foundNan then ()
+          else if Real.isNan m then (bestI := i; bestV := m; foundNan := true)
+          else if i = 0 orelse m > !bestV then (bestI := i; bestV := m)
+          else ()
+        end
+      val st = I.store x
+      val shp = I.shape x
+      val str = I.strides x
+      val off = I.offset x
+      val () =
+        case (id, st) of
+          (D.F64, D.SReal64 v) =>
+            forEachIdx (shp, str, off, fn idx => step (Real.abs (RealVector.sub (v, idx))))
+        | (D.C128, D.SReal64 v) =>
+            forEachIdx (shp, str, off, fn idx =>
+              step (Real.abs (RealVector.sub (v, 2 * idx)) + Real.abs (RealVector.sub (v, 2 * idx + 1))))
+        | _ =>
+            if D.isFloat id then
+              let val toR = case D.toRealOpt dt of SOME f => f | NONE => fn _ => 0.0
+              in forEachIdx (shp, str, off, fn idx => step (Real.abs (toR (D.subVec dt (st, idx))))) end
+            else
+              let val toC = case D.toC128Opt dt of SOME f => f | NONE => fn _ => {re = 0.0, im = 0.0}
+              in
+                forEachIdx (shp, str, off, fn idx =>
+                  let val {re, im} = toC (D.subVec dt (st, idx))
+                  in step (Real.abs re + Real.abs im) end)
+              end
     in
-      loop (1, 0, mag (Vector.sub (xv, 0)))
+      !bestI
     end
 
   fun rotg (a : real, b : real) : {c : real, s : real, r : real, z : real} =
-    let
-      val aa = Real.abs a
-      val bb = Real.abs b
-      val roe = if aa > bb then a else b
-      val scale = aa + bb
-    in
-      if Real.== (scale, 0.0) then {c = 1.0, s = 0.0, r = 0.0, z = 0.0}
-      else
-        let
-          val sa = a / scale
-          val sb = b / scale
-          val r = Real.copySign (scale * Math.sqrt (sa * sa + sb * sb), roe)
-          val c = a / r
-          val s = b / r
-          val z = if aa > bb then s else if not (Real.== (c, 0.0)) then 1.0 / c else 1.0
-        in
-          {c = c, s = s, r = r, z = z}
-        end
-    end
+    if Real.isNan a orelse Real.isNan b then
+      let val nan = 0.0 / 0.0 in {c = nan, s = nan, r = nan, z = nan} end
+    else
+      let
+        val aa = Real.abs a
+        val bb = Real.abs b
+        val roe = if aa > bb then a else b
+        val scale = Real.max (aa, bb)
+      in
+        if Real.== (scale, 0.0) then {c = 1.0, s = 0.0, r = 0.0, z = 0.0}
+        else if not (Real.isFinite scale) then
+          if Real.isFinite bb then
+            let val c = Real.copySign (1.0, a)
+            in {c = c, s = 0.0, r = Real.copySign (Real.posInf, a), z = 0.0} end
+          else if Real.isFinite aa then
+            let val s = Real.copySign (1.0, b)
+            in {c = 0.0, s = s, r = Real.copySign (Real.posInf, b), z = 1.0} end
+          else
+            let val nan = 0.0 / 0.0 in {c = nan, s = nan, r = nan, z = nan} end
+        else
+          let
+            val sa = a / scale
+            val sb = b / scale
+            val h = Real.copySign (Math.sqrt (sa * sa + sb * sb), roe)
+            val r = scale * h
+            val c = sa / h
+            val s = sb / h
+            val z = if aa > bb then s else if not (Real.== (c, 0.0)) then 1.0 / c else 1.0
+          in
+            {c = c, s = s, r = r, z = z}
+          end
+      end
 
   fun rot {c : real, s : real, x : Tensor.f64, y : Tensor.f64} : Tensor.f64 * Tensor.f64 =
     let
@@ -1692,7 +1879,7 @@ struct
       val (n, k, trA, trB) =
         case tr of
           NoTrans => (ra, ca, NoTrans, Trans)
-        | _ => (ca, ra, tr, NoTrans)
+        | _ => (ca, ra, Trans, NoTrans)
       val _ = k
       val cBase =
         case c of
@@ -1744,7 +1931,7 @@ struct
       val (ra, ca) = checkRank2 ("syr2k", "a", a)
       val (rb, cb) = checkRank2 ("syr2k", "b", b)
       val () = if ra <> rb orelse ca <> cb then TensorError.fail (TensorError.ShapeMismatch, "syr2k: a and b shape mismatch") else ()
-      val (n, trA, trB) = case tr of NoTrans => (ra, NoTrans, Trans) | _ => (ca, tr, NoTrans)
+      val (n, trA, trB) = case tr of NoTrans => (ra, NoTrans, Trans) | _ => (ca, Trans, NoTrans)
       val cBase =
         case c of
           NONE => I.zeros dt [n, n]
@@ -1845,10 +2032,12 @@ struct
           if id = D.F64 then
             let
               val alphaR = case D.toRealOpt dt of SOME f => f alpha | NONE => 1.0
+              val aVec64 = case I.store a of D.SReal64 v => v | _ => RealVector.fromList []
+              val (sa0, sa1) = case I.strides a of [x0, x1] => (x0, x1) | _ => (m, 1)
+              val aOff0 = I.offset a
               val aArr = RealVector.tabulate (m * m, fn idx =>
                 let val i = idx div m val j = idx mod m
-                    val raw = case I.store a of D.SReal64 v => RealVector.sub (v, I.offset a + (if isTr then j * (hd (I.strides a)) + i * (List.nth (I.strides a, 1)) else i * (hd (I.strides a)) + j * (List.nth (I.strides a, 1)))) | _ => 0.0
-                in raw end)
+                in RealVector.sub (aVec64, aOff0 + (if isTr then j * sa0 + i * sa1 else i * sa0 + j * sa1)) end)
               val xArr = getF64Arr xM
               val bArr = case I.store b of D.SReal64 v => v | _ => RealVector.fromList []
               val (sb0, sb1) = case I.strides b of [x0, x1] => (x0, x1) | _ => (n, 1)
@@ -1988,7 +2177,8 @@ struct
     let
       val () = checkSameDtype ("trsm", a, b)
       val dt = I.dtype a
-      val _ = getFieldOps ("trsm", dt)
+      val fops = getFieldOps ("trsm", dt)
+      val rops = #ring fops
       val (ra, ca) = checkRank2 ("trsm", "a", a)
       val (rb, cb) = checkRank2 ("trsm", "b", b)
       val () =
@@ -1998,6 +2188,9 @@ struct
             Left => if ra <> rb then TensorError.fail (TensorError.ShapeMismatch, "trsm Left: a and b row mismatch") else ()
           | Right => if ra <> cb then TensorError.fail (TensorError.ShapeMismatch, "trsm Right: a and b col mismatch") else ()
     in
+      if isScalarZero (dt, rops, alpha) orelse rb = 0 orelse cb = 0 then
+        I.zeros dt [rb, cb]
+      else
       case sd of
         Left => trsmLeftRec (up, tr, dg, alpha, a, b)
       | Right =>

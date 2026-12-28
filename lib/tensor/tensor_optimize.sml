@@ -43,25 +43,42 @@ struct
     end
 
   fun wrapObjective (whereName : string, shp : int list, objective : Tensor.f64 -> real)
-                    (v : real vector) : real =
+                    : real vector -> real =
     let
-      val y = objective (vecToTensor (shp, v))
+      val firstCall = ref true
     in
-      if Real.isFinite y then y
-      else TensorError.fail (TensorError.NonFiniteInput,
-             whereName ^ ": objective returned non-finite value")
+      fn (v : real vector) =>
+        let
+          val y = objective (vecToTensor (shp, v))
+        in
+          if !firstCall then
+            (firstCall := false;
+             if Real.isFinite y then y
+             else TensorError.fail (TensorError.NonFiniteInput,
+                    whereName ^ ": initial objective returned non-finite value"))
+          else
+            y
+        end
     end
 
   fun wrapGrad (whereName : string, shp : int list, grad : Tensor.f64 -> Tensor.f64)
-               (v : real vector) : real vector =
+               : real vector -> real vector =
     let
-      val gTen = grad (vecToTensor (shp, v))
+      val firstCall = ref true
     in
-      if Tensor.shape gTen <> shp then
-        TensorError.fail (TensorError.ShapeMismatch,
-          whereName ^ ": gradient tensor shape mismatch")
-      else
-        tensorToVecChecked (whereName ^ " gradient", gTen)
+      fn (v : real vector) =>
+        let
+          val gTen = grad (vecToTensor (shp, v))
+        in
+          if Tensor.shape gTen <> shp then
+            TensorError.fail (TensorError.ShapeMismatch,
+              whereName ^ ": gradient tensor shape mismatch")
+          else if !firstCall then
+            (firstCall := false;
+             tensorToVecChecked (whereName ^ " initial gradient", gTen))
+          else
+            rvToBoxed (Tensor.toRealVector gTen)
+        end
     end
 
   fun lbfgs {

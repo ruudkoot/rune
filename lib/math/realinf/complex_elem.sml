@@ -54,7 +54,7 @@ struct
       val lx = realAbsLower (ComplexBall.re z)
       val ly = realAbsLower (ComplexBall.im z)
     in
-      Mag.sqrtLower (Mag.add (Mag.sqr lx, Mag.sqr ly))
+      Mag.max (lx, ly)
     end
 
   fun topBit (x : BigFloat.t) : IntInf.int option =
@@ -317,7 +317,10 @@ struct
           val prodEst = complexMagUpper (ComplexBall.mul 64 (w, lnz))
           val extra =
             case Mag.toManExp prodEst of
-              SOME {exp, ...} => Int.max (0, Int.min (2000, IntInf.toInt exp))
+              SOME {exp, ...} =>
+                if IntInf.compare (exp, z0) <> GREATER then 0
+                else if IntInf.compare (exp, IntInf.fromInt 2000) = GREATER then 2000
+                else IntInf.toInt exp
             | NONE => 0
           val wp = workPrec (prec, extra)
         in
@@ -366,13 +369,23 @@ struct
             end
           else
             let
-              val aMax = complexMagUpper a
+              val abMax = Mag.max (complexMagUpper a, complexMagUpper b)
               val eShift =
-                case Mag.toManExp aMax of
+                case Mag.toManExp abMax of
                   SOME {exp, ...} => exp
                 | NONE => z0
               val aS = ComplexBall.mul2Exp (a, IntInf.~ eShift)
               val bS = ComplexBall.mul2Exp (b, IntInf.~ eShift)
+              (* Enforce Cox (1984) optimal branch cut symmetry when b/a is exact real < -1. *)
+              val (a0, b0) =
+                let
+                  val r0 = ComplexBall.divide wp (bS, aS)
+                in
+                  if RealBall.isZero (ComplexBall.im r0) andalso
+                     RealBall.lt (ComplexBall.re r0, RealBall.negOne) = RealBall.SurelyTrue then
+                    (bS, aS)
+                  else (aS, bS)
+                end
               val halfTarget = Int.~ (Int.+ (Int.quot (wp, 2), 10))
               val qtrMag = Mag.fromReal 0.25
               fun loop (k, ak, bk) =
@@ -385,8 +398,8 @@ struct
                     Mag.sqrt (Mag.add (Mag.sqr (BigFloat.magUpper (RealBall.mid (ComplexBall.re diff))),
                                        Mag.sqr (BigFloat.magUpper (RealBall.mid (ComplexBall.im diff)))))
                   val midA =
-                    Mag.sqrtLower (Mag.add (Mag.sqr (BigFloat.magLower (RealBall.mid (ComplexBall.re ak))),
-                                            Mag.sqr (BigFloat.magLower (RealBall.mid (ComplexBall.im ak)))))
+                    Mag.max (BigFloat.magLower (RealBall.mid (ComplexBall.re ak)),
+                             BigFloat.magLower (RealBall.mid (ComplexBall.im ak)))
                 in
                   if Int.>= (k, 1) andalso Mag.compare (epsUp, qtrMag) <> GREATER andalso
                      (Mag.compare (epsUp, Mag.from2Exp (IntInf.fromInt halfTarget)) <> GREATER orelse
@@ -416,7 +429,7 @@ struct
                     end
                 end
             in
-              ComplexBall.mul2Exp (loop (0, aS, bS), eShift)
+              ComplexBall.mul2Exp (loop (0, a0, b0), eShift)
             end
         end
     end
@@ -727,7 +740,8 @@ struct
             evalBlock (Int.- (b, 1), nextAcc)
           end
       val poly = evalBlock (Int.- (numBlocks, 1), ComplexBall.zero)
-      val ratio = Mag.divide (z2Mag, Mag.fromInt (Int.* (Int.+ (Int.* (2, n), 2), Int.+ (Int.* (2, n), 3))))
+      val twoN = IntInf.fromInt (Int.* (2, n))
+      val ratio = Mag.divide (z2Mag, Mag.fromIntInfLower (IntInf.* (IntInf.+ (twoN, IntInf.fromInt 2), IntInf.+ (twoN, IntInf.fromInt 3))))
       val tail = Mag.divide (Mag.divide (Mag.pow (zMag, Int.* (2, n)), factMagLower (Int.+ (Int.* (2, n), 1))),
                              Mag.subLower (Mag.one, ratio))
     in

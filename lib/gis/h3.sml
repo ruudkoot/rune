@@ -9,6 +9,7 @@ struct
   structure L = GisLimits
   structure G = GeoGeom
   structure S = GeoSphere
+  structure T = GeoTopo
   structure P = GeoPrepared
   structure HT = H3Tables
 
@@ -254,7 +255,32 @@ struct
       loop (k, 1)
     end
 
-  fun pow7Real k = Real.fromInt (pow7Int k)
+  fun pow7Real k =
+    let
+      fun loop (0, acc) = acc
+        | loop (n, acc) = loop (n - 1, acc * 7.0)
+    in
+      loop (k, 1.0)
+    end
+
+  fun pow7Inf k =
+    let
+      fun loop (0, acc : IntInf.int) = acc
+        | loop (n, acc) = loop (n - 1, IntInf.* (acc, 7))
+    in
+      loop (k, 1)
+    end
+
+  fun cellChildCountInf (cell : t, childRes : int) : IntInf.int =
+    let
+      val diff = childRes - getResolution cell
+    in
+      if diff <= 0 then 1
+      else if isPentagon cell then
+        IntInf.+ (1, IntInf.div (IntInf.* (5, IntInf.- (pow7Inf diff, 1)), 6))
+      else
+        pow7Inf diff
+    end
 
   (* ---- 3D / gnomonic face helpers ---- *)
 
@@ -778,6 +804,17 @@ struct
         if k < 0 then failCell ("gridDisk k must be >= 0, got " ^ Int.toString k)
         else ()
       val cap = #maxGridCells lim
+      (* O(1) sound lower bound on disk size before any BFS allocation:
+         within radius <= 7^(res div 2) (one-third of inter-pentagon distance),
+         ring d has at least 5*d cells even centered on a pentagon. *)
+      val res = getResolution origin
+      val rSafe = IntInf.min (IntInf.fromInt k, pow7Inf (res div 2))
+      val minDisk = IntInf.+ (1, IntInf.div (IntInf.* (5, IntInf.* (rSafe, IntInf.+ (rSafe, 1))), 2))
+      val _ =
+        if IntInf.> (minDisk, IntInf.fromInt cap) then
+          E.failDetail (E.LimitExceeded, "maxGridCells exceeded in H3.gridDisk",
+            IntInf.toString minDisk ^ " > " ^ Int.toString cap)
+        else ()
       fun bfs (dist, frontier, visited, revAcc, count) =
         if dist >= k orelse List.null frontier then Vector.fromList (List.rev revAcc)
         else
@@ -1015,22 +1052,17 @@ struct
           failCell ("invalid childRes " ^ Int.toString childRes ^ " for resolution " ^ Int.toString curRes)
         else ()
       val cap = #maxGridCells lim
+      val exactCount = cellChildCountInf (cell, childRes)
+      val _ =
+        if IntInf.> (exactCount, IntInf.fromInt cap) then
+          E.failDetail (E.LimitExceeded, "maxGridCells exceeded in H3.cellToChildren",
+            IntInf.toString exactCount ^ " > " ^ Int.toString cap)
+        else ()
       fun expand (r, curList) =
         if r >= childRes then Vector.fromList curList
         else
           let
-            val est = List.length curList * 6
-            val _ =
-              if est > cap then
-                E.failDetail (E.LimitExceeded, "maxGridCells exceeded in H3.cellToChildren",
-                  Int.toString est ^ " > " ^ Int.toString cap)
-              else ()
             val next = List.concat (List.map directChildren curList)
-            val _ =
-              if List.length next > cap then
-                E.failDetail (E.LimitExceeded, "maxGridCells exceeded in H3.cellToChildren",
-                  Int.toString (List.length next) ^ " > " ^ Int.toString cap)
-              else ()
           in
             expand (r + 1, next)
           end
@@ -1154,28 +1186,41 @@ struct
           failCell ("invalid targetRes in uncompactCells: " ^ Int.toString targetRes)
         else ()
       val cap = #maxGridCells lim
+      val capInf = IntInf.fromInt cap
       val n = Vector.length cells
-      fun collect (i, acc, cnt) =
-        if i >= n then Vector.fromList (List.rev acc)
+      fun checkTotal (i, tot : IntInf.int) =
+        if i >= n then ()
         else
           let
             val c = Vector.sub (cells, i)
             val _ = checkValidCell c
+            val curRes = getResolution c
+            val _ =
+              if targetRes < curRes then
+                failCell ("invalid targetRes " ^ Int.toString targetRes ^ " for resolution " ^ Int.toString curRes)
+              else ()
+            val tot' = IntInf.+ (tot, cellChildCountInf (c, targetRes))
+          in
+            if IntInf.> (tot', capInf) then
+              E.failDetail (E.LimitExceeded, "maxGridCells exceeded in H3.uncompactCells",
+                IntInf.toString tot' ^ " > " ^ Int.toString cap)
+            else checkTotal (i + 1, tot')
+          end
+      val () = checkTotal (0, 0)
+      fun collect (i, acc) =
+        if i >= n then Vector.fromList (List.rev acc)
+        else
+          let
+            val c = Vector.sub (cells, i)
             val ch = cellToChildrenWith lim (c, targetRes)
             val m = Vector.length ch
-            val cnt' = cnt + m
-            val _ =
-              if cnt' > cap then
-                E.failDetail (E.LimitExceeded, "maxGridCells exceeded in H3.uncompactCells",
-                  Int.toString cnt' ^ " > " ^ Int.toString cap)
-              else ()
             fun addAll (j, a) =
               if j >= m then a else addAll (j + 1, Vector.sub (ch, j) :: a)
           in
-            collect (i + 1, addAll (0, acc), cnt')
+            collect (i + 1, addAll (0, acc))
           end
     in
-      collect (0, [], 0)
+      collect (0, [])
     end
 
   fun uncompactCells (cells, targetRes) = uncompactCellsWith L.defaults (cells, targetRes)
@@ -1317,24 +1362,40 @@ struct
                       addSeeds (ix + 1, iy, v', q', r', n')
                     end
                 end
-            (* Also seed around polygon vertices so small/narrow features are never missed *)
+            (* Also seed around polygon vertices and interior points so thin features are never missed *)
             val pts = G.toPoints geom
-            fun addPtSeeds (i, vis, q, revOut, outCnt) =
-              if i >= Vector.length pts then (vis, q, revOut, outCnt)
+            fun seedCoord (pt : G.coord, (vis, q, revOut, outCnt)) =
+              if not (G.isFiniteCoord pt) then (vis, q, revOut, outCnt)
               else
                 let
-                  val pt = Vector.sub (pts, i)
                   val lat = if #y pt < ~90.0 then ~90.0 else if #y pt > 90.0 then 90.0 else #y pt
                   val c = latLngToCell ({latDeg = lat, lonDeg = #x pt}, res)
                   val (v1, q1, r1, n1) = recordInside (c, vis, q, revOut, outCnt)
                   val nbrs = cellNeighbors c
-                  val (v2, q2, r2, n2) = List.foldl (fn ((_, nb), (vv, qq, rr, nn)) =>
-                    recordInside (nb, vv, qq, rr, nn)) (v1, q1, r1, n1) nbrs
                 in
-                  addPtSeeds (i + 1, v2, q2, r2, n2)
+                  List.foldl (fn ((_, nb), (vv, qq, rr, nn)) =>
+                    recordInside (nb, vv, qq, rr, nn)) (v1, q1, r1, n1) nbrs
                 end
-            val (vis0, q0, rev0, cnt0) = addSeeds (0, 0, H3Set.empty, Queue.empty, [], 0)
-            val (vis1, q1, rev1, cnt1) = addPtSeeds (0, vis0, q0, rev0, cnt0)
+            fun addPtSeeds (i, st) =
+              if i >= Vector.length pts then st
+              else addPtSeeds (i + 1, seedCoord (Vector.sub (pts, i), st))
+            fun addInteriorSeeds (gm : G.geom, st) =
+              case gm of
+                G.Polygon (SOME p) =>
+                  (case T.pointOnSurface (G.withSrid srid (G.polygon p)) of
+                     SOME c => seedCoord (c, st)
+                   | NONE => st)
+              | G.MultiPolygon ps =>
+                  Vector.foldl (fn (p, acc) =>
+                    case T.pointOnSurface (G.withSrid srid (G.polygon p)) of
+                      SOME c => seedCoord (c, acc)
+                    | NONE => acc) st ps
+              | G.GeometryCollection gs =>
+                  Vector.foldl (fn (sub, acc) => addInteriorSeeds (sub, acc)) st gs
+              | _ => st
+            val st0 = addSeeds (0, 0, H3Set.empty, Queue.empty, [], 0)
+            val st1 = addPtSeeds (0, st0)
+            val (vis1, q1, rev1, cnt1) = addInteriorSeeds (#geom geom, st1)
             fun flood (q, vis, revOut, outCnt) =
               case Queue.dequeue q of
                 NONE => Vector.fromList (List.rev revOut)
@@ -1377,12 +1438,12 @@ struct
                 buildSet (i + 1, H3Set.add (s, c))
               end
           val cellSet = buildSet (0, H3Set.empty)
-          (* Collect directed boundary segments (p0, p1) where neighbor across edge is NOT in cellSet *)
-          fun keyOf ({latDeg, lonDeg} : lat_lng) : int * int =
-            (Real.toInt IEEEReal.TO_NEAREST (lonDeg * 1.0e6),
-             Real.toInt IEEEReal.TO_NEAREST (latDeg * 1.0e6))
-          fun closeKeys ((x1, y1), (x2, y2)) =
-            Int.abs (x1 - x2) <= 2 andalso Int.abs (y1 - y2) <= 2
+          (* Resolution-adaptive spherical matching tolerances so fine resolutions (res 13..15)
+             and antimeridian/polar cells chain accurately without collapsing distinct vertices. *)
+          val approxEdgeRad = 0.175 / Math.sqrt (pow7Real res0)
+          val closeTolRad = 0.05 * approxEdgeRad
+          val maxJoinTolRad = 0.25 * approxEdgeRad
+          (* Collect directed boundary segments (p0, p1, s0, s1) where neighbor across edge is NOT in cellSet *)
           fun collectEdges (c, acc) =
             let
               val b = cellToBoundary c
@@ -1394,8 +1455,10 @@ struct
                   let
                     val p0 = Vector.sub (b, i)
                     val p1 = Vector.sub (b, (i + 1) mod bn)
-                    (* Check if closest neighbor to this edge midpoint is in cellSet *)
-                    val m = S.fromLonLatDeg (0.5 * (#lonDeg p0 + #lonDeg p1), 0.5 * (#latDeg p0 + #latDeg p1))
+                    val s0 = S.fromLonLatDeg (#lonDeg p0, #latDeg p0)
+                    val s1 = S.fromLonLatDeg (#lonDeg p1, #latDeg p1)
+                    (* Spherical midpoint stays exact across +-180 deg and poles *)
+                    val m = S.interpolate 0.5 (s0, s1)
                     fun bestNbr ([], best) = best
                       | bestNbr (nb :: nbs, best as (bd, _)) =
                           let
@@ -1408,47 +1471,44 @@ struct
                     case bestNbr (nbrs, (100.0, NONE)) of
                       (_, SOME nb) =>
                         if H3Set.member (cellSet, nb) then checkEdge (i + 1, a)
-                        else checkEdge (i + 1, (p0, p1) :: a)
-                    | (_, NONE) => checkEdge (i + 1, (p0, p1) :: a)
+                        else checkEdge (i + 1, (p0, p1, s0, s1) :: a)
+                    | (_, NONE) => checkEdge (i + 1, (p0, p1, s0, s1) :: a)
                   end
             in
               checkEdge (0, acc)
             end
           val segs = H3Set.foldl collectEdges [] cellSet
-          (* Chain segments into closed rings *)
+          (* Chain segments into closed rings using spherical angle matching *)
           fun chainAll ([], rings) = List.rev rings
-            | chainAll ((p0, p1) :: rest, rings) =
+            | chainAll ((p0, p1, s0, s1) :: rest, rings) =
                 let
-                  val startKey = keyOf p0
-                  fun extend (curEnd, remaining, revPts) =
-                    if closeKeys (keyOf curEnd, startKey) then
+                  fun extend (curEndS, remaining, revPts) =
+                    if S.angleRad (curEndS, s0) <= closeTolRad then
                       (List.rev (p0 :: revPts), remaining)
                     else
                       let
-                        val curK = keyOf curEnd
                         fun pickBest ([], _, best) = best
-                          | pickBest ((s as (sp0, sp1)) :: ss, idx, best as (bd, _, _)) =
+                          | pickBest ((_, sp1, ss0, ss1) :: ss, idx, best as (bd, _, _, _)) =
                               let
-                                val sk = keyOf sp0
-                                val d = Int.abs (#1 sk - #1 curK) + Int.abs (#2 sk - #2 curK)
+                                val d = S.angleRad (ss0, curEndS)
                               in
-                                if d < bd then pickBest (ss, idx + 1, (d, idx, s))
+                                if d < bd then pickBest (ss, idx + 1, (d, idx, sp1, ss1))
                                 else pickBest (ss, idx + 1, best)
                               end
                       in
-                        case pickBest (remaining, 0, (1000000000, ~1, (p0, p0))) of
-                          (d, idx, (_, sp1)) =>
-                            if idx < 0 orelse d > 50 then
+                        case pickBest (remaining, 0, (100.0, ~1, p0, s0)) of
+                          (d, idx, sp1, ss1) =>
+                            if idx < 0 orelse d > maxJoinTolRad then
                               (List.rev (p0 :: revPts), remaining)
                             else
                               let
                                 fun dropAt (_, []) = []
                                   | dropAt (k, x :: xs) = if k = idx then xs else x :: dropAt (k + 1, xs)
                               in
-                                extend (sp1, dropAt (0, remaining), sp1 :: revPts)
+                                extend (ss1, dropAt (0, remaining), sp1 :: revPts)
                               end
                       end
-                  val (ringPts, rem') = extend (p1, rest, [p1, p0])
+                  val (ringPts, rem') = extend (s1, rest, [p1, p0])
                   val coords = Vector.fromList (List.map (fn ll => G.xy (#lonDeg ll, #latDeg ll)) ringPts)
                 in
                   if Vector.length coords >= 4 then
@@ -1460,20 +1520,32 @@ struct
           fun signedArea (r : G.coord vector) : real =
             let
               val rn = Vector.length r
-              fun loop (i, acc) =
+              val p0 = Vector.sub (r, 0)
+              fun unwrapLon (prevLon, lon) =
+                let val d = lon - prevLon
+                in
+                  if d > 180.0 then lon - 360.0
+                  else if d < ~180.0 then lon + 360.0
+                  else lon
+                end
+              fun loop (i, prevX, acc) =
                 if i >= rn - 1 then 0.5 * acc
                 else
                   let
                     val a = Vector.sub (r, i)
                     val b = Vector.sub (r, i + 1)
+                    val ax = prevX
+                    val bx = unwrapLon (ax, #x b)
                   in
-                    loop (i + 1, acc + (#x a * #y b - #x b * #y a))
+                    loop (i + 1, bx, acc + ((ax - #x p0) * (#y b - #y p0) - (bx - #x p0) * (#y a - #y p0)))
                   end
             in
-              loop (0, 0.0)
+              loop (0, #x p0, 0.0)
             end
-          val outers = List.filter (fn r => signedArea r >= 0.0) rawRings
-          val holes = List.filter (fn r => signedArea r < 0.0) rawRings
+          val outersWithArea =
+            List.map (fn r => (r, signedArea r)) (List.filter (fn r => signedArea r >= 0.0) rawRings)
+          val holesWithArea =
+            List.map (fn r => (r, Real.abs (signedArea r))) (List.filter (fn r => signedArea r < 0.0) rawRings)
           fun pointInRing (c : G.coord, r : G.coord vector) : bool =
             let
               val rn = Vector.length r
@@ -1493,13 +1565,32 @@ struct
             in
               loop (0, false)
             end
+          (* Assign each hole to the smallest-area containing outer ring. *)
+          val nOuters = List.length outersWithArea
+          val outerArr = Vector.fromList outersWithArea
+          val holeBuckets = Array.array (nOuters, [] : G.coord vector list)
+          val () = List.app (fn (h, hArea) =>
+            let
+              val probe = Vector.sub (h, 0)
+              fun findOwner (i, bestIdx, bestArea) =
+                if i >= nOuters then bestIdx
+                else
+                  let val (ext, eArea) = Vector.sub (outerArr, i)
+                  in
+                    if eArea > hArea andalso eArea < bestArea andalso pointInRing (probe, ext) then
+                      findOwner (i + 1, i, eArea)
+                    else findOwner (i + 1, bestIdx, bestArea)
+                  end
+              val owner = findOwner (0, ~1, Real.posInf)
+            in
+              if owner >= 0 then
+                Array.update (holeBuckets, owner, h :: Array.sub (holeBuckets, owner))
+              else ()
+            end) holesWithArea
           val polys =
-            Vector.fromList (List.map (fn ext =>
-              let
-                val myHoles = List.filter (fn h => pointInRing (Vector.sub (h, 0), ext)) holes
-              in
-                {exterior = ext, holes = Vector.fromList myHoles}
-              end) outers)
+            Vector.tabulate (nOuters, fn i =>
+              {exterior = #1 (Vector.sub (outerArr, i)),
+               holes = Vector.fromList (List.rev (Array.sub (holeBuckets, i)))})
         in
           G.withSrid (SOME 4326) (G.multiPolygon polys)
         end

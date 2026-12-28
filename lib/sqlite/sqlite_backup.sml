@@ -100,7 +100,9 @@ struct
   fun init {dest : SqlitePager.pager, src : SqlitePager.pager} : backup =
     let
       val () =
-        if SqlitePagerInternal.isReadOnly dest then
+        if SqlitePagerInternal.samePager (dest, src) then
+          raise SqlitePager.PagerError (SqliteVfs.IoOther "backup", "source and destination pagers must be distinct")
+        else if SqlitePagerInternal.isReadOnly dest then
           raise SqlitePager.PagerError (SqliteVfs.IoAcces, "destination database is read-only")
         else ()
       val _ = SqlitePager.pageSize src
@@ -183,7 +185,8 @@ struct
                     val endPg =
                       if nPages < 0 then curPc
                       else if nPages = 0 then startPg - 1
-                      else Int.min (curPc, startPg + nPages - 1)
+                      else if nPages > curPc - startPg + 1 then curPc
+                      else startPg + nPages - 1
                     fun copyPage (pg : int) : unit =
                       if pg = lockPg then ()
                       else if pg = 1 then
@@ -195,7 +198,14 @@ struct
                           val () =
                             if SqlitePager.pageCount dest = 0w0 andalso SqlitePager.pageSize dest <> srcPs then
                               if hasHeaderMagic rawPg1 andalso Word8Vector.length rawPg1 >= 100 then
-                                SqlitePager.setDbHeader (dest, SqliteFormat.decodeDbHeader rawPg1)
+                                let
+                                  val hdr =
+                                    SqliteFormat.decodeDbHeader rawPg1
+                                    handle SqliteFormat.FormatError m =>
+                                      raise SqlitePager.PagerError (SqliteVfs.IoCorrupt, m)
+                                in
+                                  SqlitePager.setDbHeader (dest, hdr)
+                                end
                               else ()
                             else if SqlitePager.pageSize dest <> srcPs then
                               raise SqlitePager.PagerError
@@ -242,7 +252,10 @@ struct
       in
         if !(#done b) then
           if !(#startedDestWrite b) then
-            SqlitePager.commit dest
+            (SqlitePager.commit dest
+             handle ex =>
+               (SqlitePager.rollback dest handle SqlitePager.PagerError _ => ();
+                raise ex))
           else
             (case !(#destSavepoint b) of
                SOME sp => SqlitePager.releaseSavepoint (dest, sp)

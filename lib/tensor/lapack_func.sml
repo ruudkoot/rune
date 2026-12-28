@@ -36,21 +36,63 @@ struct
       RealArray.vector arr
     end
 
-  fun matOneNormF64 (n : int, a : Tensor.f64) : real =
-    let
-      val absA = Tensor.abs a
-      val colSums = Tensor.sum {axes = SOME [0], keepdims = false} absA
-    in
-      if n = 0 then 0.0 else Tensor.item (Tensor.max {axes = NONE, keepdims = false} colSums)
-    end
+  fun matOneNormScaledF64 (n : int, a : Tensor.f64) : real * real =
+    if n = 0 then (0.0, 0.0)
+    else
+      let
+        val absA = Tensor.abs a
+        val maxAbs = Tensor.item (Tensor.max {axes = NONE, keepdims = false} absA)
+      in
+        if Real.== (maxAbs, 0.0) then (0.0, 0.0)
+        else
+          let
+            val scaledAbs = Tensor.mul (Tensor.scalar TensorDtype.f64 (1.0 / maxAbs), absA)
+            val colSums = Tensor.sum {axes = SOME [0], keepdims = false} scaledAbs
+            val scaledNrm = Tensor.item (Tensor.max {axes = NONE, keepdims = false} colSums)
+          in
+            (maxAbs, scaledNrm)
+          end
+      end
 
-  fun matOneNormC128 (n : int, a : Tensor.c128) : real =
-    let
-      val absA = Tensor.absC128 a
-      val colSums = Tensor.sum {axes = SOME [0], keepdims = false} absA
-    in
-      if n = 0 then 0.0 else Tensor.item (Tensor.max {axes = NONE, keepdims = false} colSums)
-    end
+  fun matOneNormScaledC128 (n : int, a : Tensor.c128) : real * real =
+    if n = 0 then (0.0, 0.0)
+    else
+      let
+        val absA = Tensor.absC128 a
+        val maxAbs = Tensor.item (Tensor.max {axes = NONE, keepdims = false} absA)
+      in
+        if Real.== (maxAbs, 0.0) then (0.0, 0.0)
+        else
+          let
+            val scaledAbs = Tensor.mul (Tensor.scalar TensorDtype.f64 (1.0 / maxAbs), absA)
+            val colSums = Tensor.sum {axes = SOME [0], keepdims = false} scaledAbs
+            val scaledNrm = Tensor.item (Tensor.max {axes = NONE, keepdims = false} colSums)
+          in
+            (maxAbs, scaledNrm)
+          end
+      end
+
+  fun scaleByNegPow2F64 (a : Tensor.f64, negExp : int) : Tensor.f64 =
+    if negExp <= 0 then a
+    else if negExp <= 1020 then
+      Tensor.mul (Tensor.scalar TensorDtype.f64 (Math.pow (2.0, Real.fromInt (~negExp))), a)
+    else
+      let
+        val half = Tensor.mul (Tensor.scalar TensorDtype.f64 (Math.pow (2.0, ~512.0)), a)
+      in
+        scaleByNegPow2F64 (half, negExp - 512)
+      end
+
+  fun scaleByNegPow2C128 (a : Tensor.c128, negExp : int) : Tensor.c128 =
+    if negExp <= 0 then a
+    else if negExp <= 1020 then
+      Tensor.mul (Tensor.scalar TensorDtype.c128 {re = Math.pow (2.0, Real.fromInt (~negExp)), im = 0.0}, a)
+    else
+      let
+        val half = Tensor.mul (Tensor.scalar TensorDtype.c128 {re = Math.pow (2.0, ~512.0), im = 0.0}, a)
+      in
+        scaleByNegPow2C128 (half, negExp - 512)
+      end
 
   fun expmPadeF64 (m : int, a : Tensor.f64) : Tensor.f64 =
     let
@@ -64,6 +106,7 @@ struct
         let
           fun buildPowers (k, cur, acc) =
             if k > m then List.rev acc
+            else if k + 2 > m then List.rev (cur :: acc)
             else buildPowers (k + 2, Blas.matmul (cur, a2), cur :: acc)
           val powers = id :: buildPowers (2, a2, [])
           fun sumOdd (ps, k, acc) =
@@ -111,6 +154,7 @@ struct
         let
           fun buildPowers (k, cur, acc) =
             if k > m then List.rev acc
+            else if k + 2 > m then List.rev (cur :: acc)
             else buildPowers (k + 2, Blas.matmul (cur, a2), cur :: acc)
           val powers = id :: buildPowers (2, a2, [])
           fun sumTerms (ps, k, acc) =
@@ -152,22 +196,27 @@ struct
       if n = 0 then Tensor.zeros TensorDtype.f64 [0, 0]
       else
         let
-          val nrm = matOneNormF64 (n, a)
-          fun sqLoop (s, mat) = if s <= 0 then mat else sqLoop (s - 1, Blas.matmul (mat, mat))
+          val (maxAbs, scaledNrm) = matOneNormScaledF64 (n, a)
         in
-          if nrm <= theta3 then expmPadeF64 (3, a)
-          else if nrm <= theta5 then expmPadeF64 (5, a)
-          else if nrm <= theta7 then expmPadeF64 (7, a)
-          else if nrm <= theta9 then expmPadeF64 (9, a)
+          if Real.== (maxAbs, 0.0) then Tensor.identity TensorDtype.f64 n
           else
             let
-              val s = Real.ceil (Math.ln (nrm / theta13) / Math.ln 2.0)
-              val sClamped = Int.max (0, s)
-              val scale = Math.pow (2.0, Real.fromInt (~sClamped))
-              val aS = Tensor.mul (Tensor.scalar TensorDtype.f64 scale, a)
-              val r = expmPadeF64 (13, aS)
+              val nrm = maxAbs * scaledNrm
+              fun sqLoop (s, mat) = if s <= 0 then mat else sqLoop (s - 1, Blas.matmul (mat, mat))
             in
-              sqLoop (sClamped, r)
+              if Real.isFinite nrm andalso nrm <= theta3 then expmPadeF64 (3, a)
+              else if Real.isFinite nrm andalso nrm <= theta5 then expmPadeF64 (5, a)
+              else if Real.isFinite nrm andalso nrm <= theta7 then expmPadeF64 (7, a)
+              else if Real.isFinite nrm andalso nrm <= theta9 then expmPadeF64 (9, a)
+              else
+                let
+                  val log2Ratio = (Math.ln maxAbs + Math.ln scaledNrm - Math.ln theta13) / Math.ln 2.0
+                  val sClamped = Int.max (0, Real.ceil log2Ratio)
+                  val aS = scaleByNegPow2F64 (a, sClamped)
+                  val r = expmPadeF64 (13, aS)
+                in
+                  sqLoop (sClamped, r)
+                end
             end
         end
     end
@@ -179,29 +228,34 @@ struct
       if n = 0 then Tensor.zeros TensorDtype.c128 [0, 0]
       else
         let
-          val nrm = matOneNormC128 (n, a)
-          fun sqLoop (s, mat) = if s <= 0 then mat else sqLoop (s - 1, Blas.matmul (mat, mat))
+          val (maxAbs, scaledNrm) = matOneNormScaledC128 (n, a)
         in
-          if nrm <= theta3 then expmPadeC128 (3, a)
-          else if nrm <= theta5 then expmPadeC128 (5, a)
-          else if nrm <= theta7 then expmPadeC128 (7, a)
-          else if nrm <= theta9 then expmPadeC128 (9, a)
+          if Real.== (maxAbs, 0.0) then Tensor.identity TensorDtype.c128 n
           else
             let
-              val s = Real.ceil (Math.ln (nrm / theta13) / Math.ln 2.0)
-              val sClamped = Int.max (0, s)
-              val scale = Math.pow (2.0, Real.fromInt (~sClamped))
-              val aS = Tensor.mul (Tensor.scalar TensorDtype.c128 {re = scale, im = 0.0}, a)
-              val r = expmPadeC128 (13, aS)
+              val nrm = maxAbs * scaledNrm
+              fun sqLoop (s, mat) = if s <= 0 then mat else sqLoop (s - 1, Blas.matmul (mat, mat))
             in
-              sqLoop (sClamped, r)
+              if Real.isFinite nrm andalso nrm <= theta3 then expmPadeC128 (3, a)
+              else if Real.isFinite nrm andalso nrm <= theta5 then expmPadeC128 (5, a)
+              else if Real.isFinite nrm andalso nrm <= theta7 then expmPadeC128 (7, a)
+              else if Real.isFinite nrm andalso nrm <= theta9 then expmPadeC128 (9, a)
+              else
+                let
+                  val log2Ratio = (Math.ln maxAbs + Math.ln scaledNrm - Math.ln theta13) / Math.ln 2.0
+                  val sClamped = Int.max (0, Real.ceil log2Ratio)
+                  val aS = scaleByNegPow2C128 (a, sClamped)
+                  val r = expmPadeC128 (13, aS)
+                in
+                  sqLoop (sClamped, r)
+                end
             end
         end
     end
 
   (* ---- Bjorck-Hammarling Triangular Square Root & Principal sqrtm ---- *)
 
-  fun triSqrtC128 (n : int, tArr : RealArray.array) : RealArray.array =
+  fun triSqrtC128 (tScale : real, n : int, tArr : RealArray.array) : RealArray.array =
     let
       val uArr = RealArray.array (2 * n * n, 0.0)
       fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
@@ -224,7 +278,11 @@ struct
                   val num = C.cSub (getZ (tArr, i, j), sumP (i + 1, C.cZero ()))
                   val den = C.cAdd (getZ (uArr, i, i), getZ (uArr, j, j))
                   val uij =
-                    if C.cAbs den <= 1.0e~300 then C.cZero ()
+                    if Real.== (C.cAbs den, 0.0) then
+                      if C.cAbs num > 64.0 * machEps * tScale then
+                        TensorError.fail (TensorError.SingularMatrix,
+                          "sqrtm: matrix has no square root (singular defective block)")
+                      else C.cZero ()
                     else C.cDiv (num, den)
                 in
                   setZ (uArr, i, j, uij);
@@ -248,11 +306,23 @@ struct
         let
           val {t, z, ...} = Q.schurComplex2DC128 a
           val tArr = S.c128ToArr t
-          val uArr = triSqrtC128 (n, tArr)
-          val uT = S.c128ArrToTensor (n, n, uArr)
-          val zH = Tensor.conj (I.permute (z, [1, 0]))
+          val scaleT = S.scaleDownC128Arr (n * n, tArr)
         in
-          Blas.matmul (Blas.matmul (z, uT), zH)
+          if Real.== (scaleT, 0.0) then Tensor.zeros TensorDtype.c128 [n, n]
+          else
+            let
+              val uArr = triSqrtC128 (1.0, n, tArr)
+              val rootScale = Math.sqrt scaleT
+              val () =
+                if Real.== (rootScale, 1.0) then ()
+                else
+                  let fun sc i = if i >= 2 * n * n then () else (RealArray.update (uArr, i, RealArray.sub (uArr, i) * rootScale); sc (i + 1))
+                  in sc 0 end
+              val uT = S.c128ArrToTensor (n, n, uArr)
+              val zH = Tensor.conj (I.permute (z, [1, 0]))
+            in
+              Blas.matmul (Blas.matmul (z, uT), zH)
+            end
         end
     end
 
@@ -273,7 +343,13 @@ struct
       if Real.== (r, 0.0) then
         TensorError.fail (TensorError.SingularMatrix, "logm: matrix is singular (zero eigenvalue)")
       else
-        {re = Math.ln r, im = Math.atan2 (im, re)}
+        let
+          val arg =
+            if Real.== (im, 0.0) then (if re < 0.0 then Math.pi else 0.0)
+            else Math.atan2 (im, re)
+        in
+          {re = Math.ln r, im = arg}
+        end
     end
 
   fun logm2DC128 (a : Tensor.c128) : Tensor.c128 =
@@ -287,13 +363,30 @@ struct
           fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
           fun setZ (arr, r, c, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * n + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
           val tArr0 = S.c128ToArr t
-          (* Check non-singularity on diagonal of T *)
-          val () =
-            let fun chk i = if i >= n then () else
-                  if C.cAbs (getZ (tArr0, i, i)) <= 1.0e~300 then
-                    TensorError.fail (TensorError.SingularMatrix, "logm: matrix is singular")
-                  else chk (i + 1)
-            in chk 0 end
+          (* Check non-singularity on diagonal of T and compute geometric mean scale *)
+          fun diagLogSum (i, acc) =
+            if i >= n then acc
+            else
+              let val dAbs = C.cAbs (getZ (tArr0, i, i))
+              in
+                if Real.== (dAbs, 0.0) then
+                  TensorError.fail (TensorError.SingularMatrix, "logm: matrix is singular")
+                else diagLogSum (i + 1, acc + Math.ln dAbs)
+              end
+          val logGeom = diagLogSum (0, 0.0) / Real.fromInt n
+          fun maxAbsEntry (arr : RealArray.array) : real =
+            let
+              fun lp (idx, mx) =
+                if idx >= n * n then mx
+                else lp (idx + 1, Real.max (mx, C.cHypot (RealArray.sub (arr, 2 * idx), RealArray.sub (arr, 2 * idx + 1))))
+            in lp (0, 0.0) end
+          val maxT0 = maxAbsEntry tArr0
+          (* Clamp scaling so off-diagonal entries cannot overflow while centering diagonal near 1 *)
+          val maxLogT = Math.ln maxT0
+          val scaleLog = if maxLogT - logGeom > 600.0 then maxLogT - 600.0 else logGeom
+          val halfFactor = Math.exp (~0.5 * scaleLog)
+          val tScaled = RealArray.tabulate (2 * n * n, fn idx =>
+            (RealArray.sub (tArr0, idx) * halfFactor) * halfFactor)
 
           fun normMinusI (arr : RealArray.array) : real =
             let
@@ -304,16 +397,16 @@ struct
                     fun sumR (r, acc) =
                       if r >= n then acc
                       else
-                        let val z = getZ (arr, r, c)
-                            val d = if r = c then C.cSub (z, C.cOne ()) else z
+                        let val zv = getZ (arr, r, c)
+                            val d = if r = c then C.cSub (zv, C.cOne ()) else zv
                         in sumR (r + 1, acc + C.cAbs d) end
                   in colMax (c + 1, Real.max (best, sumR (0, 0.0))) end
             in colMax (0, 0.0) end
 
           fun scaleLoop (s : int, curArr : RealArray.array) : int * RealArray.array =
-            if normMinusI curArr <= 0.25 orelse s >= 40 then (s, curArr)
-            else scaleLoop (s + 1, triSqrtC128 (n, curArr))
-          val (sPow, tRootArr) = scaleLoop (0, tArr0)
+            if normMinusI curArr <= 0.25 orelse s >= 52 then (s, curArr)
+            else scaleLoop (s + 1, triSqrtC128 (maxAbsEntry curArr, n, curArr))
+          val (sPow, tRootArr) = scaleLoop (0, tScaled)
           val tRoot = S.c128ArrToTensor (n, n, tRootArr)
           val id = Tensor.identity TensorDtype.c128 n
           val x = Tensor.sub (tRoot, id)
@@ -330,13 +423,13 @@ struct
             Tensor.add (acc, Tensor.mul (Tensor.scalar TensorDtype.c128 {re = wt, im = 0.0}, solveUpper nd)))
             (Tensor.zeros TensorDtype.c128 [n, n]) (glNodes8, glWeights8)
 
-          (* Replace diagonal with exact cLn(tRoot[i, i]) for maximal precision *)
-          val logArr = S.c128ToArr logRootInit
-          val () =
-            let fun fixD i = if i >= n then () else (setZ (logArr, i, i, cLn (getZ (tRootArr, i, i))); fixD (i + 1))
-            in fixD 0 end
+          (* Scale by 2^sPow and replace diagonal with exact cLn(tArr0[i, i]) for full precision *)
           val scale2 = Math.pow (2.0, Real.fromInt sPow)
-          val logT = Tensor.mul (Tensor.scalar TensorDtype.c128 {re = scale2, im = 0.0}, S.c128ArrToTensor (n, n, logArr))
+          val logArr = S.c128ToArr (Tensor.mul (Tensor.scalar TensorDtype.c128 {re = scale2, im = 0.0}, logRootInit))
+          val () =
+            let fun fixD i = if i >= n then () else (setZ (logArr, i, i, cLn (getZ (tArr0, i, i))); fixD (i + 1))
+            in fixD 0 end
+          val logT = S.c128ArrToTensor (n, n, logArr)
           val zH = Tensor.conj (I.permute (z, [1, 0]))
         in
           Blas.matmul (Blas.matmul (z, logT), zH)
@@ -374,10 +467,10 @@ struct
         in
           if k = ~1 then aInv
           else
-            (* Handle even Int.minInt cleanly *)
+            (* Use quot/rem (truncating toward 0) so negative odd k and even Int.minInt are both exact *)
             let
-              val half = Int.~ (k div 2)
-              val odd = if k mod 2 <> 0 then true else false
+              val half = Int.~ (Int.quot (k, 2))
+              val odd = Int.rem (k, 2) <> 0
               val pHalf = powPos (aInv, half, id)
               val pSq = Blas.matmul (pHalf, pHalf)
             in
@@ -444,6 +537,9 @@ struct
           val yArr = S.c128ToArr fMat
           fun getZ (arr, cols, r, col) = let val p = 2 * (r * cols + col) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
           fun setZ (arr, cols, r, col, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * cols + col) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
+          val normS = S.scaledF64Norm (2 * m * m, fn idx => RealArray.sub (sArr, idx))
+          val normT = S.scaledF64Norm (2 * n * n, fn idx => RealArray.sub (tArr, idx))
+          val sTol = machEps * (normS + normT)
 
           fun solveCol j =
             if j >= n then ()
@@ -459,8 +555,9 @@ struct
                       val rhs = C.cSub (getZ (yArr, n, i, j), C.cAdd (sumS (i + 1, C.cZero ()), sumT (0, C.cZero ())))
                       val sii = getZ (sArr, m, i, i)
                       val diag = C.cAdd (sii, tjj)
+                      val diagTol = Real.max (sTol, machEps * (C.cAbs sii + C.cAbs tjj))
                       val () =
-                        if C.cAbs diag <= machEps * Real.max (1.0, C.cAbs sii + C.cAbs tjj) then
+                        if C.cAbs diag <= diagTol then
                           TensorError.fail (TensorError.SingularMatrix, "sylvester: spectra of A and -B overlap")
                         else ()
                     in
@@ -490,6 +587,8 @@ struct
           val fMat = Blas.matmul (Blas.matmul (uH, q), uMat)
           val sArr = S.c128ToArr sMat
           val yArr = S.c128ToArr fMat
+          (* ysArr[p, j] = sum_{qv = j}^{n-1} Y[p, qv] * conj(S[j, qv]) for O(n^3) solve *)
+          val ysArr = RealArray.array (2 * n * n, 0.0)
           fun getZ (arr, r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (arr, p), im = RealArray.sub (arr, p + 1)} end
           fun setZ (arr, r, c, {re, im} : TensorDtype.complex128) = let val p = 2 * (r * n + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
 
@@ -497,38 +596,55 @@ struct
             if i < 0 then ()
             else
               let
+                val sii = getZ (sArr, i, i)
+                val aSii = C.cAbs sii
                 fun loopJ j =
                   if j < 0 then ()
                   else
                     let
-                      val sii = getZ (sArr, i, i)
                       val sjjC = C.cConj (getZ (sArr, j, j))
-                      fun sumPQ (p, acc) =
+                      val aSjj = C.cAbs sjjC
+                      fun sumBelow (p, acc) =
                         if p >= n then acc
+                        else sumBelow (p + 1, C.cAdd (acc, C.cMul (getZ (sArr, i, p), getZ (ysArr, p, j))))
+                      fun sumRow (qv, acc) =
+                        if qv >= n then acc
+                        else sumRow (qv + 1, C.cAdd (acc, C.cMul (getZ (yArr, i, qv), C.cConj (getZ (sArr, j, qv)))))
+                      val accAll = C.cAdd (sumBelow (i + 1, C.cZero ()), C.cMul (sii, sumRow (j + 1, C.cZero ())))
+                      val rhs = C.cAdd (getZ (yArr, i, j), accAll)
+                      val yij =
+                        if aSii > 1.0e150 andalso aSjj > 1.0e150 then
+                          (* |sii * conj(sjj)| > 1e300 >> 1: avoid overflow in 1 - sii*conj(sjj) *)
+                          C.cDiv (C.cDiv (rhs, sii), C.cNeg sjjC)
                         else
                           let
-                            val sip = getZ (sArr, i, p)
-                            fun sumQ (qv, accQ) =
-                              if qv >= n then accQ
-                              else if p = i andalso qv = j then sumQ (qv + 1, accQ)
-                              else
-                                let val term = C.cMul (C.cMul (sip, getZ (yArr, p, qv)), C.cConj (getZ (sArr, j, qv)))
-                                in sumQ (qv + 1, C.cAdd (accQ, term)) end
+                            val diag = C.cSub (C.cOne (), C.cMul (sii, sjjC))
+                            val () =
+                              if C.cAbs diag <= machEps * Real.max (1.0, aSii * aSjj) then
+                                TensorError.fail (TensorError.SingularMatrix,
+                                  "lyapunovDiscrete: conjugate-reciprocal eigenvalue pair encountered")
+                              else ()
                           in
-                            sumPQ (p + 1, sumQ (j, acc))
+                            C.cDiv (rhs, diag)
                           end
-                      val rhs = C.cAdd (getZ (yArr, i, j), sumPQ (i, C.cZero ()))
-                      val diag = C.cSub (C.cOne (), C.cMul (sii, sjjC))
-                      val () =
-                        if C.cAbs diag <= machEps * Real.max (1.0, C.cAbs sii * C.cAbs sjjC) then
-                          TensorError.fail (TensorError.SingularMatrix, "lyapunovDiscrete: conjugate-reciprocal eigenvalue pair encountered")
-                        else ()
                     in
-                      setZ (yArr, i, j, C.cDiv (rhs, diag));
+                      setZ (yArr, i, j, yij);
                       loopJ (j - 1)
+                    end
+                fun fillYS j =
+                  if j >= n then ()
+                  else
+                    let
+                      fun sumQ (qv, acc) =
+                        if qv >= n then acc
+                        else sumQ (qv + 1, C.cAdd (acc, C.cMul (getZ (yArr, i, qv), C.cConj (getZ (sArr, j, qv)))))
+                    in
+                      setZ (ysArr, i, j, sumQ (j, C.cZero ()));
+                      fillYS (j + 1)
                     end
               in
                 loopJ (n - 1);
+                fillYS 0;
                 loopI (i - 1)
               end
           val () = loopI (n - 1)

@@ -589,6 +589,105 @@ struct
         #name (B.currentBackend ()) = #name pure)
     end
 
+  fun testAuditNumericalEdgeCases () =
+    let
+      val nan = 0.0 / 0.0
+      val inf = Real.posInf
+      val nan32 = r32 nan
+      val inf32 = r32 inf
+      val a2 = T.fromList D.f64 ([2, 2], [1.0, 2.0, 3.0, 4.0])
+      val b2 = T.fromList D.f64 ([2, 2], [5.0, 6.0, 7.0, 8.0])
+      val cNan = T.fromList D.f64 ([2, 2], [nan, inf, ~inf, nan])
+      val aNan = T.fromList D.f64 ([2, 2], [nan, 1.0, inf, 2.0])
+
+      (* beta = 0 zeroes C even when C has NaN/Inf; alpha = 0 ignores NaN/Inf in A/B *)
+      val gBeta0 = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = a2, b = b2, beta = 0.0, c = SOME cNan}
+      val gAlpha0 = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 0.0, a = aNan, b = b2, beta = 2.0, c = SOME a2}
+      val gBoth0 = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 0.0, a = aNan, b = b2, beta = 0.0, c = SOME cNan}
+
+      (* F32 & C64 alpha = 0 / beta = 0 NaN safety *)
+      val a32Nan = T.fromList D.f32 ([2, 2], [nan32, r32 1.0, inf32, r32 2.0])
+      val b32 = T.fromList D.f32 ([2, 2], List.map r32 [1.0, 2.0, 3.0, 4.0])
+      val c32Nan = T.fromList D.f32 ([2, 2], [nan32, inf32, nan32, inf32])
+      val g32Alpha0 = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = r32 0.0, a = a32Nan, b = b32, beta = r32 2.0, c = SOME b32}
+      val g32Both0 = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = r32 0.0, a = a32Nan, b = b32, beta = r32 0.0, c = SOME c32Nan}
+
+      val c64Nan = T.fromList D.c64 ([2, 2], List.tabulate (4, fn _ => c64From64 {re = nan, im = inf}))
+      val c64One = T.fromList D.c64 ([2, 2], List.tabulate (4, fn _ => c64From64 {re = 1.0, im = 2.0}))
+      val g64Both0 = B.gemm {transA = B.NoTrans, transB = B.NoTrans,
+                             alpha = c64From64 {re = 0.0, im = 0.0}, a = c64Nan, b = c64One,
+                             beta = c64From64 {re = 0.0, im = 0.0}, c = SOME c64Nan}
+
+      (* axpy with alpha = 0 ignores NaN in x *)
+      val yClean = T.fromList D.f64 ([3], [1.0, 2.0, 3.0])
+      val xNan = T.fromList D.f64 ([3], [nan, inf, ~inf])
+      val ax0 = B.axpy {alpha = 0.0, x = xNan, y = yClean}
+
+      (* trsm with alpha = 0 ignores zero diagonal in A and NaN in B *)
+      val aZeroDiag = T.zeros D.f64 [2, 2]
+      val trsm0 = B.trsm {side = B.Left, uplo = B.Lower, trans = B.NoTrans, diag = B.NonUnit, alpha = 0.0} (aZeroDiag, cNan)
+
+      (* nrm2: empty, near-maxFinite, subnormals, complex extreme, NaN/Inf order independence *)
+      val nrmEmpty = B.nrm2 (T.zeros D.f64 [0])
+      val nrmHuge = B.nrm2 (T.fromList D.f64 ([2], [1.0e308, 1.0e308]))
+      val nrmSub = B.nrm2 (T.fromList D.f64 ([2], [1.0e~320, 1.0e~320]))
+      val nrmNanInf = B.nrm2 (T.fromList D.f64 ([2], [nan, inf]))
+      val nrmInfNan = B.nrm2 (T.fromList D.f64 ([2], [inf, nan]))
+      val nrmInf = B.nrm2 (T.fromList D.f64 ([2], [1.0, inf]))
+      val nrmC128Big = B.nrm2 (T.fromList D.c128 ([1], [{re = 3.0e200, im = 4.0e200}]))
+
+      (* iamax: consistent NaN propagation regardless of position *)
+      val im0 = B.iamax (T.fromList D.f64 ([3], [nan, 1.0, 5.0]))
+      val im1 = B.iamax (T.fromList D.f64 ([3], [1.0, nan, 5.0]))
+      val im2 = B.iamax (T.fromList D.f64 ([3], [1.0, 5.0, nan]))
+
+      (* rotg near maxFinite (previously overflowed scale = aa + bb -> NaN) *)
+      val rg1 = B.rotg (1.0e308, 9.0e307)
+      val rg2 = B.rotg (1.5e308, 1.5e308)
+      val rgSub = B.rotg (3.0e~320, 4.0e~320)
+
+      (* Complex syrk with ConjTrans stays symmetric (A^T * A) *)
+      val zA = T.fromList D.c128 ([2, 2], [
+        {re = 1.0, im = 1.0}, {re = 2.0, im = ~1.0},
+        {re = 0.0, im = 2.0}, {re = 1.0, im = 3.0}
+      ])
+      val skC = B.syrk {uplo = B.Upper, trans = B.ConjTrans, alpha = {re = 1.0, im = 0.0}, a = zA,
+                        beta = {re = 0.0, im = 0.0}, c = NONE}
+      val skCRef = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = {re = 1.0, im = 0.0}, a = zA, b = zA,
+                           beta = {re = 0.0, im = 0.0}, c = NONE}
+    in
+      check ("F64 gemm beta=0 zeroes NaN C, alpha=0 ignores NaN A",
+        realListApprox (1.0e~12, T.toList gBeta0, [19.0, 22.0, 43.0, 50.0])
+        andalso realListApprox (1.0e~12, T.toList gAlpha0, [2.0, 4.0, 6.0, 8.0])
+        andalso realListApprox (1.0e~14, T.toList gBoth0, [0.0, 0.0, 0.0, 0.0]));
+      check ("F32 & C64 gemm alpha=0 / beta=0 NaN safety",
+        realListApprox (1.0e~5, List.map r32To64 (T.toList g32Alpha0), [2.0, 4.0, 6.0, 8.0])
+        andalso realListApprox (1.0e~6, List.map r32To64 (T.toList g32Both0), [0.0, 0.0, 0.0, 0.0])
+        andalso c128ListApprox (1.0e~6, List.map c64To128 (T.toList g64Both0),
+                  List.tabulate (4, fn _ => {re = 0.0, im = 0.0})));
+      check ("axpy alpha=0 ignores NaN x & trsm alpha=0 ignores zero diag / NaN B",
+        realListApprox (1.0e~14, T.toList ax0, [1.0, 2.0, 3.0])
+        andalso realListApprox (1.0e~14, T.toList trsm0, [0.0, 0.0, 0.0, 0.0]));
+      check ("nrm2 empty, near-maxFinite, subnormals, complex big, NaN/Inf symmetry",
+        Real.== (nrmEmpty, 0.0)
+        andalso Real.isFinite nrmHuge andalso Real.abs (nrmHuge / 1.0e308 - Math.sqrt 2.0) < 1.0e~14
+        andalso nrmSub > 0.0 andalso Real.isFinite nrmSub
+        andalso Real.isNan nrmNanInf andalso Real.isNan nrmInfNan
+        andalso (not (Real.isFinite nrmInf) andalso not (Real.isNan nrmInf) andalso nrmInf > 0.0)
+        andalso Real.abs (nrmC128Big / 1.0e200 - 5.0) < 1.0e~13);
+      check ("iamax propagates first NaN consistently across positions",
+        im0 = 0 andalso im1 = 1 andalso im2 = 2);
+      check ("rotg avoids overflow at 1e308 and preserves unit norm on subnormals",
+        Real.isFinite (#r rg1) andalso approx (1.0e~14, #c rg1 * #c rg1 + #s rg1 * #s rg1, 1.0)
+        andalso Real.isFinite (#c rg2) andalso Real.isFinite (#s rg2)
+        andalso approx (1.0e~14, #c rg2 * #c rg2 + #s rg2 * #s rg2, 1.0)
+        andalso approx (1.0e~12, #c rgSub * #c rgSub + #s rgSub * #s rgSub, 1.0));
+      check ("complex syrk keeps symmetric A^T*A",
+        c128Approx (1.0e~13, T.get (skC, [0, 0]), T.get (skCRef, [0, 0]))
+        andalso c128Approx (1.0e~13, T.get (skC, [0, 1]), T.get (skCRef, [0, 1]))
+        andalso c128Approx (1.0e~13, T.get (skC, [1, 1]), T.get (skCRef, [1, 1])))
+    end
+
   val tests =
     Test.describe "tensor/blas"
       [Test.it "level1-all-dtypes" testLevel1AllDtypes,
@@ -596,7 +695,8 @@ struct
        Test.it "level3-gemm-edge-sizes-and-generic" testLevel3GemmEdgeSizesAndGeneric,
        Test.it "level3-symm-herm-syrk-trmm-trsm" testLevel3SymmHermSyrkTrmmTrsm,
        Test.it "batched-and-algebraic-laws" testBatchedAndAlgebraicLaws,
-       Test.it "blas-backend-hooks" testBackendHooks]
+       Test.it "blas-backend-hooks" testBackendHooks,
+       Test.it "audit-numerical-edge-cases" testAuditNumericalEdgeCases]
 end
 
 structure TensorBlasTestsMain =

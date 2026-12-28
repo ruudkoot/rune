@@ -112,6 +112,7 @@ sig
 
   val vfs : pager -> SqliteVfs.vfs
   val dbPath : pager -> string
+  val samePager : pager * pager -> bool
   val isReadOnly : pager -> bool
   val inRead : pager -> bool
   val inWrite : pager -> bool
@@ -263,6 +264,7 @@ struct
      lockLevel : SqliteVfs.lock_level ref,
      inRead : bool ref,
      inWrite : bool ref,
+     leavingWal : bool ref,
      closed : bool ref,
      dbSizePages : Word32.word ref,
      origDbSizePages : Word32.word ref,
@@ -374,13 +376,26 @@ struct
      #lruDirtyTail p := NONE;
      #cacheCount p := 0)
 
+  fun busyBudgetUs (p : pager) : int =
+    Int.min (Int.max (0, !(#busyTimeoutMs p)), 2147483) * 1000
+
+  fun pagesFromFileSize (fsz : Position.int, ps : int) : Word32.word =
+    let
+      val pagesPos = Position.quot (fsz, Position.fromInt ps)
+      val maxW32 = Position.fromLarge 4294967295
+    in
+      if Position.> (pagesPos, maxW32) then
+        raise PagerError (SqliteVfs.IoCorrupt, "database exceeds maximum page count")
+      else Word32.fromLargeInt (Position.toLarge pagesPos)
+    end
+
   fun tryAcquireStep (p : pager, target : SqliteVfs.lock_level) : unit =
     if lockRank (!(#lockLevel p)) >= lockRank target then ()
     else
       let
         val dbFile = #dbFile p
         val v = #vfs p
-        val budgetUs = !(#busyTimeoutMs p) * 1000
+        val budgetUs = busyBudgetUs p
         fun attempt (elapsedUs : int, delayUs : int) : unit =
           if wrapVfs (fn () => SqliteVfs.lock (dbFile, target)) then
             #lockLevel p := target
@@ -607,8 +622,7 @@ struct
                #journalMode p := JournalWal)
           | NONE => ()
       val ps = !(#pageSize p)
-      val pagesPos = Position.quot (fsz, Position.fromInt ps)
-      val pages = Word32.fromLargeInt (Position.toLarge pagesPos)
+      val pages = pagesFromFileSize (fsz, ps)
     in
       #dbSizePages p := pages;
       #lastKnownPages p := pages
@@ -626,12 +640,17 @@ struct
         val () = acquireLock (p, SqliteVfs.LockExclusive)
         val syncKind = toJournalSyncKind (!(#synchronous p))
         val recOpt =
-          wrapVfs (fn () =>
-            SqliteJournal.recoverHotJournal
-              {vfs = #vfs p,
-               dbFile = #dbFile p,
-               dbPath = #path p,
-               syncKind = syncKind})
+          (wrapVfs (fn () =>
+             SqliteJournal.recoverHotJournal
+               {vfs = #vfs p,
+                dbFile = #dbFile p,
+                dbPath = #path p,
+                syncKind = syncKind}))
+          handle ex =>
+            (if !(#lockingMode p) = LockingNormal then
+               (releaseLock (p, prevLock) handle PagerError _ => ())
+             else ();
+             raise ex)
         val () =
           if !(#lockingMode p) = LockingNormal then
             releaseLock (p, prevLock)
@@ -758,6 +777,7 @@ struct
          lockLevel = ref SqliteVfs.LockNone,
          inRead = ref false,
          inWrite = ref false,
+         leavingWal = ref false,
          closed = ref false,
          dbSizePages = ref 0w0,
          origDbSizePages = ref 0w0,
@@ -851,14 +871,13 @@ struct
         let
           val prevLevel = !(#lockLevel p)
           val () = acquireLock (p, SqliteVfs.LockShared)
-          val recovered = recoverHotJournalIfPresent p
-          val fsz = wrapVfs (fn () => SqliteVfs.fileSize (#dbFile p))
-          val ps0 = !(#pageSize p)
-          val pages0 = Word32.fromLargeInt (Position.toLarge (Position.quot (fsz, Position.fromInt ps0)))
-        in
-          if Position.< (fsz, Position.fromInt SqliteFormat.headerSize) then
-            case detectWalFromSidecar p of
-              SOME walPs =>
+          fun finishRollbackRead () =
+            let
+              val recovered = recoverHotJournalIfPresent p
+              val fsz = wrapVfs (fn () => SqliteVfs.fileSize (#dbFile p))
+              val ps0 = !(#pageSize p)
+              val pages0 = pagesFromFileSize (fsz, ps0)
+              fun switchToWal (walPs : int) =
                 (if prevLevel = SqliteVfs.LockNone andalso !(#lockingMode p) = LockingNormal then
                    releaseLock (p, SqliteVfs.LockNone)
                  else ();
@@ -877,52 +896,96 @@ struct
                  in
                    #inRead p := true
                  end)
-            | NONE =>
-                (if prevLevel = SqliteVfs.LockNone andalso not recovered then
-                   (invalidateCache p; #lastFileVers p := NONE)
-                 else ();
-                 let
-                   val ps = !(#pageSize p)
-                   val pages = Word32.fromLargeInt (Position.toLarge (Position.quot (fsz, Position.fromInt ps)))
-                 in
-                   #dbSizePages p := pages;
-                   #lastKnownPages p := pages;
-                   #inRead p := true
-                 end)
-          else
-            let
-              val () =
-                if prevLevel = SqliteVfs.LockNone andalso not recovered then
-                  let
-                    val hdrBytes = wrapVfs (fn () =>
-                      SqliteVfs.readAt (#dbFile p, Position.fromInt 0, SqliteFormat.headerSize))
-                  in
-                    if hasHeaderMagic hdrBytes then
-                      let
-                        val hdr = wrapVfs (fn () => SqliteFormat.decodeDbHeader hdrBytes)
-                        val vers = sliceFileVers hdrBytes
-                        val versChanged =
-                          case !(#lastFileVers p) of
-                            NONE => true
-                          | SOME prevV => prevV <> vers
-                      in
-                        if versChanged orelse #pageSize hdr <> ps0 orelse pages0 <> !(#lastKnownPages p) then
-                          invalidateCache p
-                        else ();
-                        #pageSize p := #pageSize hdr;
-                        #lastFileVers p := SOME vers
-                      end
-                    else
-                      (invalidateCache p; #lastFileVers p := NONE)
-                  end
-                else ()
-              val ps = !(#pageSize p)
-              val pages = Word32.fromLargeInt (Position.toLarge (Position.quot (fsz, Position.fromInt ps)))
             in
-              #dbSizePages p := pages;
-              #lastKnownPages p := pages;
-              #inRead p := true
+              if Position.< (fsz, Position.fromInt SqliteFormat.headerSize) then
+                case detectWalFromSidecar p of
+                  SOME walPs => switchToWal walPs
+                | NONE =>
+                    (if prevLevel = SqliteVfs.LockNone andalso not recovered then
+                       (invalidateCache p; #lastFileVers p := NONE)
+                     else ();
+                     let
+                       val ps = !(#pageSize p)
+                       val pages = pagesFromFileSize (fsz, ps)
+                     in
+                       #dbSizePages p := pages;
+                       #lastKnownPages p := pages;
+                       #inRead p := true
+                     end)
+              else
+                let
+                  val switchedWalOpt =
+                    if prevLevel = SqliteVfs.LockNone andalso not recovered then
+                      let
+                        val hdrBytes = wrapVfs (fn () =>
+                          SqliteVfs.readAt (#dbFile p, Position.fromInt 0, SqliteFormat.headerSize))
+                      in
+                        if hasHeaderMagic hdrBytes then
+                          let
+                            val rawPs = Binary.getU16BE (hdrBytes, 16)
+                            val psH = if rawPs = 1 then SqliteFormat.maxPageSize else rawPs
+                            val wv = Binary.getU8 (hdrBytes, 18)
+                            val rv = Binary.getU8 (hdrBytes, 19)
+                            val encW = Binary.getU32BE (hdrBytes, 56)
+                          in
+                            if not (SqliteJournal.isMemPath (#path p))
+                               andalso not (!(#leavingWal p))
+                               andalso encW = 0w0
+                               andalso (wv = 2 orelse rv = 2)
+                               andalso SqliteJournal.isValidPageSize psH
+                            then
+                              SOME psH
+                            else
+                              let
+                                val hdr = wrapVfs (fn () => SqliteFormat.decodeDbHeader hdrBytes)
+                                val vers = sliceFileVers hdrBytes
+                                val versChanged =
+                                  case !(#lastFileVers p) of
+                                    NONE => true
+                                  | SOME prevV => prevV <> vers
+                              in
+                                if not (SqliteJournal.isMemPath (#path p))
+                                   andalso not (!(#leavingWal p))
+                                   andalso (#writeVersion hdr = 2 orelse #readVersion hdr = 2)
+                                then
+                                  SOME (#pageSize hdr)
+                                else
+                                  (if versChanged orelse #pageSize hdr <> ps0 orelse pages0 <> !(#lastKnownPages p) then
+                                     invalidateCache p
+                                   else ();
+                                   #pageSize p := #pageSize hdr;
+                                   #lastFileVers p := SOME vers;
+                                   NONE)
+                              end
+                          end
+                        else
+                          (invalidateCache p; #lastFileVers p := NONE; NONE)
+                      end
+                    else NONE
+                in
+                  case switchedWalOpt of
+                    SOME walPs => switchToWal walPs
+                  | NONE =>
+                      let
+                        val ps = !(#pageSize p)
+                        val pages = pagesFromFileSize (fsz, ps)
+                      in
+                        #dbSizePages p := pages;
+                        #lastKnownPages p := pages;
+                        #inRead p := true
+                      end
+                end
             end
+        in
+          finishRollbackRead ()
+          handle ex =>
+            (if not (!(#inRead p)) andalso prevLevel = SqliteVfs.LockNone
+                andalso !(#lockingMode p) = LockingNormal
+                andalso !(#journalMode p) <> JournalWal
+             then
+               (releaseLock (p, SqliteVfs.LockNone) handle PagerError _ => ())
+             else ();
+             raise ex)
         end
     end
 
@@ -978,7 +1041,7 @@ struct
           if !(#journalMode p) = JournalWal then
             let
               val wh = openWalIfNeeded p
-              val budgetUs = !(#busyTimeoutMs p) * 1000
+              val budgetUs = busyBudgetUs p
               fun tryWalWrite (elapsedUs : int, delayUs : int) : unit =
                 let
                   val () =
@@ -1038,14 +1101,18 @@ struct
                  else NONE)
                 handle ex => (releaseLock (p, SqliteVfs.LockShared) handle PagerError _ => (); cleanupRead (); raise ex)
               val jw =
-                wrapVfs (fn () =>
+                (wrapVfs (fn () =>
                   SqliteJournal.beginWriter
                     {vfs = #vfs p,
                      dbFile = #dbFile p,
                      dbPath = #path p,
                      mode = toJournalModeKind (!(#journalMode p)),
                      pageSize = !(#pageSize p),
-                     initialDbPages = curPages})
+                     initialDbPages = curPages}))
+                handle ex =>
+                  (releaseLock (p, SqliteVfs.LockShared) handle PagerError _ => ();
+                   cleanupRead ();
+                   raise ex)
             in
               #origDbSizePages p := curPages;
               #txModified p := false;
@@ -1132,6 +1199,10 @@ struct
           raise PagerError (SqliteVfs.IoOther "pager", "allocatePage requires active write transaction")
         else ()
       val ps = !(#pageSize p)
+      val () =
+        if Word32.>= (!(#dbSizePages p), 0wxFFFFFFFE) then
+          raise PagerError (SqliteVfs.IoNoSpc, "database page count limit exceeded")
+        else ()
       val lockPg = SqliteJournal.lockBytePage ps
       val cand0 = Word32.+ (!(#dbSizePages p), 0w1)
       val nextPg = if cand0 = lockPg then Word32.+ (cand0, 0w1) else cand0
@@ -1150,6 +1221,25 @@ struct
         else if not (!(#inWrite p)) then
           raise PagerError (SqliteVfs.IoOther "pager", "truncatePages requires active write transaction")
         else ()
+      val () =
+        case !(#savepoints p) of
+          [] => ()
+        | sp :: _ =>
+            let
+              val topBound = #savedPageCount sp
+              val lockPg = SqliteJournal.lockBytePage (!(#pageSize p))
+              fun captureDirty (curOpt : lru_node option) =
+                case curOpt of
+                  NONE => ()
+                | SOME (Node r) =>
+                    (if Word32.> (#pgno r, n) andalso Word32.<= (#pgno r, topBound)
+                        andalso #pgno r <> lockPg
+                     then captureSavepointPreImage (p, #pgno r)
+                     else ();
+                     captureDirty (!(#next r)))
+            in
+              captureDirty (!(#lruDirtyHead p))
+            end
       fun collectAbove (curOpt : lru_node option, acc : lru_node list) : lru_node list =
         case curOpt of
           NONE => acc
@@ -1196,6 +1286,8 @@ struct
                 val arr = Word8Array.array (Word8Vector.length pg1, 0w0)
                 val () = Word8Array.copyVec {src = pg1, dst = arr, di = 0}
                 val () = Binary.setU32BE (arr, 24, nextCc)
+                val () = Binary.setU32BE (arr, 28, !(#dbSizePages p))
+                val () = Binary.setU32BE (arr, 92, nextCc)
               in
                 writePage (p, 0w1, Word8Array.vector arr)
               end
@@ -1287,10 +1379,14 @@ struct
                    markClean (p, nd)))
                   dirtyList
               val () =
-                if Word32.< (!(#dbSizePages p), !(#origDbSizePages p)) then
-                  wrapVfs (fn () =>
-                    SqliteVfs.truncate (#dbFile p, SqliteJournal.dbByteSize (!(#dbSizePages p), ps)))
-                else ()
+                let
+                  val targetSz = SqliteJournal.dbByteSize (!(#dbSizePages p), ps)
+                  val curSz = wrapVfs (fn () => SqliteVfs.fileSize (#dbFile p))
+                in
+                  if Position.> (curSz, targetSz) then
+                    wrapVfs (fn () => SqliteVfs.truncate (#dbFile p, targetSz))
+                  else ()
+                end
               val () =
                 case !(#synchronous p) of
                   SyncOff => ()
@@ -1346,24 +1442,30 @@ struct
           else
             let
               val syncKind = toJournalSyncKind (!(#synchronous p))
+              fun cleanupRollbackState () =
+                (invalidateCache p;
+                 #dbSizePages p := !(#origDbSizePages p);
+                 #lastKnownPages p := !(#origDbSizePages p);
+                 #lastFileVers p := NONE;
+                 if !(#lockingMode p) = LockingNormal then
+                   (releaseLock (p, SqliteVfs.LockNone) handle PagerError _ => ())
+                 else ();
+                 #txModified p := false;
+                 #inWrite p := false;
+                 #inRead p := false)
               val () =
                 case !(#journalWriter p) of
                   SOME jw =>
-                    (wrapVfs (fn () => SqliteJournal.playbackWriter (jw, syncKind));
-                     #journalWriter p := NONE)
+                    ((wrapVfs (fn () => SqliteJournal.playbackWriter (jw, syncKind));
+                      #journalWriter p := NONE)
+                     handle ex =>
+                       (SqliteJournal.closeWriterAborted jw;
+                        #journalWriter p := NONE;
+                        cleanupRollbackState ();
+                        raise ex))
                 | NONE => ()
-              val () = invalidateCache p
-              val () = #dbSizePages p := !(#origDbSizePages p)
-              val () = #lastKnownPages p := !(#origDbSizePages p)
-              val () = #lastFileVers p := NONE
-              val () =
-                if !(#lockingMode p) = LockingNormal then
-                  releaseLock (p, SqliteVfs.LockNone)
-                else ()
             in
-              #txModified p := false;
-              #inWrite p := false;
-              #inRead p := false
+              cleanupRollbackState ()
             end
         end
     end
@@ -1558,88 +1660,84 @@ struct
             let
               val () = if !(#inRead p) then endRead p else ()
               val () =
-                if Word32.>= (!(#dbSizePages p), 0w1) andalso hasHeaderMagic (getPage (p, 0w1)) then
-                  let
-                    val hdr = dbHeader p
-                  in
-                    if #writeVersion hdr <> 2 orelse #readVersion hdr <> 2 then
-                      (beginWrite p;
-                       setDbHeader (p,
-                         {pageSize = #pageSize hdr,
-                          writeVersion = 2,
-                          readVersion = 2,
-                          reservedSpace = #reservedSpace hdr,
-                          maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac hdr,
-                          minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac hdr,
-                          leafPayloadFrac = #leafPayloadFrac hdr,
-                          fileChangeCounter = #fileChangeCounter hdr,
-                          databaseSizePages = #databaseSizePages hdr,
-                          firstFreelistTrunk = #firstFreelistTrunk hdr,
-                          totalFreelistPages = #totalFreelistPages hdr,
-                          schemaCookie = #schemaCookie hdr,
-                          schemaFormat = #schemaFormat hdr,
-                          defaultCacheSize = #defaultCacheSize hdr,
-                          largestRootPage = #largestRootPage hdr,
-                          textEncoding = #textEncoding hdr,
-                          userVersion = #userVersion hdr,
-                          incrementalVacuum = #incrementalVacuum hdr,
-                          applicationId = #applicationId hdr,
-                          versionValidFor = #versionValidFor hdr,
-                          sqliteVersionNumber = #sqliteVersionNumber hdr});
-                       commit p)
-                    else ()
-                  end
-                else
-                  let
-                    val ps = !(#pageSize p)
-                    val hdr0 = SqliteFormat.defaultHeader {pageSize = ps, encoding = SqliteValue.Utf8}
-                    val newHdr : SqliteFormat.db_header =
-                      {pageSize = #pageSize hdr0,
-                       writeVersion = 2,
-                       readVersion = 2,
-                       reservedSpace = #reservedSpace hdr0,
-                       maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac hdr0,
-                       minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac hdr0,
-                       leafPayloadFrac = #leafPayloadFrac hdr0,
-                       fileChangeCounter =
-                         if #fileChangeCounter hdr0 = 0w0 then 0w1 else #fileChangeCounter hdr0,
-                       databaseSizePages = 0w1,
-                       firstFreelistTrunk = #firstFreelistTrunk hdr0,
-                       totalFreelistPages = #totalFreelistPages hdr0,
-                       schemaCookie = #schemaCookie hdr0,
-                       schemaFormat = 0w4,
-                       defaultCacheSize = #defaultCacheSize hdr0,
-                       largestRootPage = #largestRootPage hdr0,
-                       textEncoding = #textEncoding hdr0,
-                       userVersion = #userVersion hdr0,
-                       incrementalVacuum = #incrementalVacuum hdr0,
-                       applicationId = #applicationId hdr0,
-                       versionValidFor = #versionValidFor hdr0,
-                       sqliteVersionNumber = #sqliteVersionNumber hdr0}
-                    val leafHdr =
-                      SqliteFormat.encodePageHeader
-                        {kind = SqliteFormat.LeafTable,
-                         firstFreeblock = 0,
-                         cellCount = 0,
-                         cellContentStart = ps - #reservedSpace newHdr,
-                         fragmentedFreeBytes = 0,
-                         rightMostChild = NONE}
-                    val () = beginWrite p
-                    val () =
-                      (setDbHeader (p, newHdr);
-                       let
-                         val pg1 = getPage (p, 0w1)
-                         val arr = Word8Array.array (ps, 0w0)
-                       in
-                         Word8Array.copyVec {src = pg1, dst = arr, di = 0};
-                         Word8Array.copyVec {src = leafHdr, dst = arr, di = SqliteFormat.headerSize};
-                         writePage (p, 0w1, Word8Array.vector arr)
-                       end;
-                       commit p)
-                      handle ex => (rollback p handle PagerError _ => (); raise ex)
-                  in
-                    ()
-                  end
+                (beginWrite p;
+                 (if Word32.>= (!(#dbSizePages p), 0w1) andalso hasHeaderMagic (getPage (p, 0w1)) then
+                    let
+                      val hdr = dbHeader p
+                    in
+                      if #writeVersion hdr <> 2 orelse #readVersion hdr <> 2 then
+                        setDbHeader (p,
+                          {pageSize = #pageSize hdr,
+                           writeVersion = 2,
+                           readVersion = 2,
+                           reservedSpace = #reservedSpace hdr,
+                           maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac hdr,
+                           minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac hdr,
+                           leafPayloadFrac = #leafPayloadFrac hdr,
+                           fileChangeCounter = #fileChangeCounter hdr,
+                           databaseSizePages = #databaseSizePages hdr,
+                           firstFreelistTrunk = #firstFreelistTrunk hdr,
+                           totalFreelistPages = #totalFreelistPages hdr,
+                           schemaCookie = #schemaCookie hdr,
+                           schemaFormat = #schemaFormat hdr,
+                           defaultCacheSize = #defaultCacheSize hdr,
+                           largestRootPage = #largestRootPage hdr,
+                           textEncoding = #textEncoding hdr,
+                           userVersion = #userVersion hdr,
+                           incrementalVacuum = #incrementalVacuum hdr,
+                           applicationId = #applicationId hdr,
+                           versionValidFor = #versionValidFor hdr,
+                           sqliteVersionNumber = #sqliteVersionNumber hdr})
+                      else ()
+                    end
+                  else
+                    let
+                      val ps = !(#pageSize p)
+                      val hdr0 = SqliteFormat.defaultHeader {pageSize = ps, encoding = SqliteValue.Utf8}
+                      val newHdr : SqliteFormat.db_header =
+                        {pageSize = #pageSize hdr0,
+                         writeVersion = 2,
+                         readVersion = 2,
+                         reservedSpace = #reservedSpace hdr0,
+                         maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac hdr0,
+                         minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac hdr0,
+                         leafPayloadFrac = #leafPayloadFrac hdr0,
+                         fileChangeCounter =
+                           if #fileChangeCounter hdr0 = 0w0 then 0w1 else #fileChangeCounter hdr0,
+                         databaseSizePages = 0w1,
+                         firstFreelistTrunk = #firstFreelistTrunk hdr0,
+                         totalFreelistPages = #totalFreelistPages hdr0,
+                         schemaCookie = #schemaCookie hdr0,
+                         schemaFormat = 0w4,
+                         defaultCacheSize = #defaultCacheSize hdr0,
+                         largestRootPage = #largestRootPage hdr0,
+                         textEncoding = #textEncoding hdr0,
+                         userVersion = #userVersion hdr0,
+                         incrementalVacuum = #incrementalVacuum hdr0,
+                         applicationId = #applicationId hdr0,
+                         versionValidFor = #versionValidFor hdr0,
+                         sqliteVersionNumber = #sqliteVersionNumber hdr0}
+                      val leafHdr =
+                        SqliteFormat.encodePageHeader
+                          {kind = SqliteFormat.LeafTable,
+                           firstFreeblock = 0,
+                           cellCount = 0,
+                           cellContentStart = ps - #reservedSpace newHdr,
+                           fragmentedFreeBytes = 0,
+                           rightMostChild = NONE}
+                    in
+                      setDbHeader (p, newHdr);
+                      let
+                        val pg1 = getPage (p, 0w1)
+                        val arr = Word8Array.array (ps, 0w0)
+                      in
+                        Word8Array.copyVec {src = pg1, dst = arr, di = 0};
+                        Word8Array.copyVec {src = leafHdr, dst = arr, di = SqliteFormat.headerSize};
+                        writePage (p, 0w1, Word8Array.vector arr)
+                      end
+                    end;
+                  commit p)
+                 handle ex => (rollback p handle PagerError _ => (); raise ex))
               val () = #journalMode p := JournalWal
               val _ = openWalIfNeeded p
             in
@@ -1667,43 +1765,50 @@ struct
                    let
                      val fsz = wrapVfs (fn () => SqliteVfs.fileSize (#dbFile p))
                      val ps = !(#pageSize p)
-                     val pages = Word32.fromLargeInt (Position.toLarge (Position.quot (fsz, Position.fromInt ps)))
+                     val pages = pagesFromFileSize (fsz, ps)
                    in
                      #dbSizePages p := pages;
                      #lastKnownPages p := pages
                    end;
-                   if Word32.>= (!(#dbSizePages p), 0w1) andalso hasHeaderMagic (getPage (p, 0w1)) then
-                     let
-                       val hdr = dbHeader p
-                     in
-                       if #writeVersion hdr <> 1 orelse #readVersion hdr <> 1 then
-                         (beginWrite p;
-                          setDbHeader (p,
-                            {pageSize = #pageSize hdr,
-                             writeVersion = 1,
-                             readVersion = 1,
-                             reservedSpace = #reservedSpace hdr,
-                             maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac hdr,
-                             minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac hdr,
-                             leafPayloadFrac = #leafPayloadFrac hdr,
-                             fileChangeCounter = #fileChangeCounter hdr,
-                             databaseSizePages = #databaseSizePages hdr,
-                             firstFreelistTrunk = #firstFreelistTrunk hdr,
-                             totalFreelistPages = #totalFreelistPages hdr,
-                             schemaCookie = #schemaCookie hdr,
-                             schemaFormat = #schemaFormat hdr,
-                             defaultCacheSize = #defaultCacheSize hdr,
-                             largestRootPage = #largestRootPage hdr,
-                             textEncoding = #textEncoding hdr,
-                             userVersion = #userVersion hdr,
-                             incrementalVacuum = #incrementalVacuum hdr,
-                             applicationId = #applicationId hdr,
-                             versionValidFor = #versionValidFor hdr,
-                             sqliteVersionNumber = #sqliteVersionNumber hdr});
-                          commit p)
-                       else ()
-                     end
-                   else ())
+                   #leavingWal p := true;
+                   ((beginWrite p;
+                     if Word32.>= (!(#dbSizePages p), 0w1) andalso hasHeaderMagic (getPage (p, 0w1)) then
+                       let
+                         val hdr = dbHeader p
+                       in
+                         if #writeVersion hdr <> 1 orelse #readVersion hdr <> 1 then
+                           setDbHeader (p,
+                             {pageSize = #pageSize hdr,
+                              writeVersion = 1,
+                              readVersion = 1,
+                              reservedSpace = #reservedSpace hdr,
+                              maxEmbeddedPayloadFrac = #maxEmbeddedPayloadFrac hdr,
+                              minEmbeddedPayloadFrac = #minEmbeddedPayloadFrac hdr,
+                              leafPayloadFrac = #leafPayloadFrac hdr,
+                              fileChangeCounter = #fileChangeCounter hdr,
+                              databaseSizePages = #databaseSizePages hdr,
+                              firstFreelistTrunk = #firstFreelistTrunk hdr,
+                              totalFreelistPages = #totalFreelistPages hdr,
+                              schemaCookie = #schemaCookie hdr,
+                              schemaFormat = #schemaFormat hdr,
+                              defaultCacheSize = #defaultCacheSize hdr,
+                              largestRootPage = #largestRootPage hdr,
+                              textEncoding = #textEncoding hdr,
+                              userVersion = #userVersion hdr,
+                              incrementalVacuum = #incrementalVacuum hdr,
+                              applicationId = #applicationId hdr,
+                              versionValidFor = #versionValidFor hdr,
+                              sqliteVersionNumber = #sqliteVersionNumber hdr})
+                         else ()
+                       end
+                     else ();
+                     commit p;
+                     #leavingWal p := false)
+                    handle ex =>
+                      (#leavingWal p := false;
+                       (rollback p handle PagerError _ => ());
+                       #journalMode p := JournalWal;
+                       raise ex)))
                 else ()
               val jPath = SqliteJournal.journalPath (#path p)
               val () =
@@ -1740,6 +1845,7 @@ struct
 
   fun vfs (p : pager) : SqliteVfs.vfs = #vfs p
   fun dbPath (p : pager) : string = #path p
+  fun samePager (a : pager, b : pager) : bool = #closed a = #closed b
   fun isReadOnly (p : pager) : bool = #readOnly p
   fun inRead (p : pager) : bool = !(#inRead p)
   fun inWrite (p : pager) : bool = !(#inWrite p)
@@ -1779,10 +1885,14 @@ struct
                markClean (p, nd)))
               dirtyList
           val () =
-            if Word32.< (!(#dbSizePages p), !(#origDbSizePages p)) then
-              wrapVfs (fn () =>
-                SqliteVfs.truncate (#dbFile p, SqliteJournal.dbByteSize (!(#dbSizePages p), ps)))
-            else ()
+            let
+              val targetSz = SqliteJournal.dbByteSize (!(#dbSizePages p), ps)
+              val curSz = wrapVfs (fn () => SqliteVfs.fileSize (#dbFile p))
+            in
+              if Position.> (curSz, targetSz) then
+                wrapVfs (fn () => SqliteVfs.truncate (#dbFile p, targetSz))
+              else ()
+            end
           val () =
             case !(#synchronous p) of
               SyncOff => ()

@@ -584,7 +584,7 @@ val dirichletEtaComplex : int -> ComplexBall.t -> ComplexBall.t
 val polylogReal : int -> RealBall.t * RealBall.t -> RealBall.t
 ```
 
-`polylogReal prec (s, x)` computes the real polylogarithm `Li_s(x)` for `x < 1`.
+`polylogReal prec (s, x)` computes the real polylogarithm `Li_s(x)` for `x <= 1` (`Li_s(1) = zeta(s)` for `s > 1`).
 
 ### <a name="val-polylogcomplex"></a>`polylogComplex`
 

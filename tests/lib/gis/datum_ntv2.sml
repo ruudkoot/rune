@@ -171,7 +171,16 @@ struct
         approx (#x m1, #x q3, 1.0e~6) andalso approx (#y m1, #y q3, 1.0e~6)
         andalso approx (#x m1Back, #x p0, 1.0e~6) andalso approx (#y m1Back, #y p0, 1.0e~6));
       check ("Abridged Molodensky roundtrips",
-        approx (#x a1Back, #x p0, 1.0e~6) andalso approx (#y a1Back, #y p0, 1.0e~6))
+        approx (#x a1Back, #x p0, 1.0e~6) andalso approx (#y a1Back, #y p0, 1.0e~6));
+      let
+        val poleRes = P.transformCoord trMol (G.xyz (0.0, 90.0, 0.0))
+        val trId14 = P.createWith {gridProvider = P.emptyGridProvider, epochYear = SOME 2020.0} (crs14, crs14)
+      in
+        check ("Molodensky handles pole lat=90 without NaN",
+          G.isFiniteCoord poleRes andalso approx (#y poleRes, 90.0, 0.01));
+        check ("Helmert14 identity pipeline collapses to empty steps",
+          List.null (P.steps trId14))
+      end
     end
 
   fun testNtv2LeBeAndSubgrids () =
@@ -296,6 +305,40 @@ struct
           fnLatSec = fn (_, _) => 0.0, fnLonSec = fn (_, _) => 0.0
         }
       ])
+      val dupSubNameBytes = buildNtv2Binary (B.LittleEndian, [
+        {
+          name = "ROOT    ", parent = "        ",
+          sLatDeg = 40.0, nLatDeg = 41.0, wLonDeg = ~80.0, eLonDeg = ~79.0,
+          dLatDeg = 1.0, dLonDeg = 1.0,
+          fnLatSec = fn (_, _) => 0.0, fnLonSec = fn (_, _) => 0.0
+        },
+        {
+          name = "DUP     ", parent = "ROOT    ",
+          sLatDeg = 40.0, nLatDeg = 41.0, wLonDeg = ~80.0, eLonDeg = ~79.0,
+          dLatDeg = 1.0, dLonDeg = 1.0,
+          fnLatSec = fn (_, _) => 0.0, fnLonSec = fn (_, _) => 0.0
+        },
+        {
+          name = "DUP     ", parent = "ROOT    ",
+          sLatDeg = 40.0, nLatDeg = 41.0, wLonDeg = ~80.0, eLonDeg = ~79.0,
+          dLatDeg = 1.0, dLonDeg = 1.0,
+          fnLatSec = fn (_, _) => 0.0, fnLonSec = fn (_, _) => 0.0
+        }
+      ])
+      val nanShiftBytes = buildNtv2Binary (B.LittleEndian, [
+        {
+          name = "NANGRID ", parent = "        ",
+          sLatDeg = 40.0, nLatDeg = 41.0, wLonDeg = ~80.0, eLonDeg = ~79.0,
+          dLatDeg = 1.0, dLonDeg = 1.0,
+          fnLatSec = fn (_, _) => Real.posInf - Real.posInf, fnLonSec = fn (_, _) => 0.0
+        }
+      ])
+      val validGrid = P.makeShiftGrid {
+        lonMinDeg = 0.0, latMinDeg = 0.0, dLonDeg = 1.0, dLatDeg = 1.0,
+        cols = 2, rows = 2,
+        dLonArcSec = Vector.fromList [0.0, 0.0, 0.0, 0.0],
+        dLatArcSec = Vector.fromList [0.0, 0.0, 0.0, 0.0]
+      }
     in
       raises ("truncated .gsb fails", isErr E.FormatError, fn () => P.parseNtv2Gsb badMagic);
       raises ("bogus GS_COUNT .gsb bomb rejected before allocation", isErr E.LimitExceeded, fn () =>
@@ -304,6 +347,19 @@ struct
         P.parseNtv2Gsb cyclicBytes);
       raises ("unreachable cyclic subgrid fails with FormatError", isErr E.FormatError, fn () =>
         P.parseNtv2Gsb unreachableCycleBytes);
+      raises ("duplicate subgrid names rejected to prevent exponential tree blowup", isErr E.FormatError, fn () =>
+        P.parseNtv2Gsb dupSubNameBytes);
+      raises ("NTv2 NaN shift node rejected with FormatError", isErr E.FormatError, fn () =>
+        P.parseNtv2Gsb nanShiftBytes);
+      raises ("makeShiftGrid rejects NaN shift values", isErr E.DatumUnsupported, fn () =>
+        P.makeShiftGrid {
+          lonMinDeg = 0.0, latMinDeg = 0.0, dLonDeg = 1.0, dLatDeg = 1.0,
+          cols = 2, rows = 2,
+          dLonArcSec = Vector.fromList [Real.posInf - Real.posInf, 0.0, 0.0, 0.0],
+          dLatArcSec = Vector.fromList [0.0, 0.0, 0.0, 0.0]
+        });
+      check ("evalShiftGrid returns NONE for NaN input without raising Domain",
+        not (isSome (P.evalShiftGrid validGrid (Real.posInf - Real.posInf, 0.5))));
       raises ("makeShiftGrid rejects mismatched vector length", isErr E.DatumUnsupported, fn () =>
         P.makeShiftGrid {
           lonMinDeg = 0.0, latMinDeg = 0.0, dLonDeg = 1.0, dLatDeg = 1.0,

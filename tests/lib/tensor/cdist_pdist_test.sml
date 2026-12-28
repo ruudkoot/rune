@@ -156,6 +156,19 @@ struct
       check ("non-finite Gram fallback on 1e200 identical/near-identical vectors",
         approx (1.0e~12, T.get (dEuc, [2, 2]), 3.0)
         andalso Real.== (T.get (pEuc, [2, 2]), 0.0));
+      let
+        val tinyX = T.fromList D.f64 ([2, 2], [0.0, 0.0, 3.0e~200, 4.0e~200])
+        val tinyY = T.fromList D.f64 ([2, 2], [3.0e~200, 4.0e~200, 0.0, 0.0])
+        val dTiny = T.cdist T.DistEuclidean (tinyX, tinyY)
+        val pTiny = T.pdist T.DistEuclidean tinyX
+      in
+        check ("underflow-safe Euclidean cdist/pdist at 1e-200",
+          approx (1.0e~214, T.get (dTiny, [0, 0]), 5.0e~200)
+          andalso approx (1.0e~214, T.get (dTiny, [1, 1]), 5.0e~200)
+          andalso Real.== (T.get (dTiny, [0, 1]), 0.0)
+          andalso approx (1.0e~214, T.get (pTiny, [0, 1]), 5.0e~200)
+          andalso approx (1.0e~214, T.get (pTiny, [1, 0]), 5.0e~200))
+      end;
       check ("DistCosine zero-norm row gives 1.0 in cdist",
         Real.== (T.get (dCos, [0, 0]), 1.0)
         andalso Real.== (T.get (dCos, [0, 1]), 1.0)
@@ -376,9 +389,12 @@ struct
       (* Weighted huge/tiny scales *)
       val wHuge = T.fromList D.f64 ([2], [1.0e200, 3.0e200])
       val (wHugeRes, g6) = T.randChoice {n = 2, k = 20, replace = true, weights = SOME wHuge} g5
+      val wExtremeRatio = T.fromList D.f64 ([3], [1.0e200, 1.0e~200, 1.0e~180])
+      val (wExtNoRep, g6b) = T.randChoice {n = 3, k = 3, replace = false, weights = SOME wExtremeRatio} g6
+      val wExtSorted = T.toList (T.sort {axis = 0, descending = false} wExtNoRep)
 
       (* Empty k = 0 cases *)
-      val (emp0, g7) = T.randChoice {n = 0, k = 0, replace = false, weights = NONE} g6
+      val (emp0, g7) = T.randChoice {n = 0, k = 0, replace = false, weights = NONE} g6b
       val (empW, _) = T.randChoice {n = 3, k = 0, replace = false, weights = SOME (T.ones D.f64 [3])} g7
 
       val nan = 0.0 / 0.0
@@ -404,6 +420,8 @@ struct
       check ("randChoice handles huge weights without overflow",
         T.shape wHugeRes = [20]
         andalso List.all (fn v => v = Int64.fromInt 0 orelse v = Int64.fromInt 1) (T.toList wHugeRes));
+      check ("randChoice weighted without replacement handles 1e200 vs 1e-200 ratio",
+        wExtSorted = [Int64.fromInt 0, Int64.fromInt 1, Int64.fromInt 2]);
       check ("randChoice k=0 returns empty [0]",
         T.shape emp0 = [0] andalso T.shape empW = [0]);
       Expect.raises ("randChoice negative n", isInvalidErr,

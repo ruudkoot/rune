@@ -373,12 +373,166 @@ struct
         #connectedComponents repNoTunnel = 2)
     end
 
+  fun testMeshCsgAuditRegressions () =
+    let
+      fun boxAt (cx, cy, cz, w, h, d) =
+        MeshRepair.weldVertices {tolerance = 1.0e~12 * Real.max (w, Real.max (h, d)), preserveAttributes = false}
+          (Mesh.transform (Geom3d.translate4 (cx, cy, cz),
+             MeshPrim.box {width = w, height = h, depth = d}))
+
+      (* 1. Tiny scale (1e-8) and ultra-tiny scale (1e-12) exact CSG *)
+      val s8 = 1.0e~8
+      val tinyA8 = boxAt (0.0, 0.0, 0.0, 2.0 * s8, 2.0 * s8, 2.0 * s8)
+      val tinyB8 = boxAt (s8, 0.0, 0.0, 2.0 * s8, 2.0 * s8, 2.0 * s8)
+      val tinyU8 = MeshCsg.union (tinyA8, tinyB8)
+      val tinyI8 = MeshCsg.intersect (tinyA8, tinyB8)
+      val tinyD8 = MeshCsg.difference (tinyA8, tinyB8)
+      val vScale8 = s8 * s8 * s8
+      val tiny8Ok =
+        checkWatertightManifold tinyU8
+        andalso checkWatertightManifold tinyI8
+        andalso checkWatertightManifold tinyD8
+        andalso approx (1.0e~9 * vScale8, MeshRepair.signedVolume tinyU8, 12.0 * vScale8)
+        andalso approx (1.0e~9 * vScale8, MeshRepair.signedVolume tinyI8, 4.0 * vScale8)
+        andalso approx (1.0e~9 * vScale8, MeshRepair.signedVolume tinyD8, 4.0 * vScale8)
+
+      val s12 = 1.0e~12
+      val tinyA12 = boxAt (0.0, 0.0, 0.0, 2.0 * s12, 2.0 * s12, 2.0 * s12)
+      val tinyB12 = boxAt (s12, s12, s12, 2.0 * s12, 2.0 * s12, 2.0 * s12)
+      val tinyU12 = MeshCsg.union (tinyA12, tinyB12)
+      val tinyI12 = MeshCsg.intersect (tinyA12, tinyB12)
+      val vScale12 = s12 * s12 * s12
+      val tiny12Ok =
+        checkWatertightManifold tinyU12
+        andalso checkWatertightManifold tinyI12
+        andalso approx (1.0e~7 * vScale12, MeshRepair.signedVolume tinyU12, 15.0 * vScale12)
+        andalso approx (1.0e~7 * vScale12, MeshRepair.signedVolume tinyI12, 1.0 * vScale12)
+
+      (* 2. Large scale (1e8) exact CSG including coplanar overlap *)
+      val sBig = 1.0e8
+      val bigA = boxAt (0.0, 0.0, 0.0, 2.0 * sBig, 2.0 * sBig, 2.0 * sBig)
+      val bigB = boxAt (sBig, 0.0, 0.0, 2.0 * sBig, 2.0 * sBig, 2.0 * sBig)
+      val bigU = MeshCsg.union (bigA, bigB)
+      val bigI = MeshCsg.intersect (bigA, bigB)
+      val bigD = MeshCsg.difference (bigA, bigB)
+      val vScaleBig = sBig * sBig * sBig
+      val bigOk =
+        checkWatertightManifold bigU
+        andalso checkWatertightManifold bigI
+        andalso checkWatertightManifold bigD
+        andalso approx (1.0e~9 * vScaleBig, MeshRepair.signedVolume bigU, 12.0 * vScaleBig)
+        andalso approx (1.0e~9 * vScaleBig, MeshRepair.signedVolume bigI, 4.0 * vScaleBig)
+        andalso approx (1.0e~9 * vScaleBig, MeshRepair.signedVolume bigD, 4.0 * vScaleBig)
+
+      (* 3. Identical coplanar boxes & empty operands *)
+      val unitA = boxAt (0.0, 0.0, 0.0, 2.0, 2.0, 2.0)
+      val identOk =
+        approx (1.0e~9, MeshRepair.signedVolume (MeshCsg.union (unitA, unitA)), 8.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (MeshCsg.intersect (unitA, unitA)), 8.0)
+        andalso Mesh.isEmpty (MeshCsg.difference (unitA, unitA))
+        andalso Mesh.isEmpty (MeshCsg.xor (unitA, unitA))
+      val emptyOk =
+        approx (1.0e~9, MeshRepair.signedVolume (MeshCsg.union (Mesh.empty, unitA)), 8.0)
+        andalso Mesh.isEmpty (MeshCsg.intersect (Mesh.empty, unitA))
+        andalso Mesh.isEmpty (MeshCsg.difference (Mesh.empty, unitA))
+        andalso approx (1.0e~9, MeshRepair.signedVolume (MeshCsg.difference (unitA, Mesh.empty)), 8.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (MeshCsg.xor (Mesh.empty, unitA)), 8.0)
+
+      (* 4. Non-finite coordinates and invalid planes rejected *)
+      val nanRejected =
+        ((let
+            val nanMesh = Mesh.fromRaw {
+              name = NONE,
+              positions = RealVector.fromList [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0 / 0.0, 0.0],
+              indices = Vector.fromList [0, 1, 2],
+              normals = NONE, tangents = NONE, texcoords0 = NONE, texcoords1 = NONE,
+              colors = NONE, joints = NONE, weights = NONE, materialIds = NONE,
+              morphTargets = Vector.fromList [], customVertexAttrs = [], customFaceAttrs = []
+            }
+          in
+            ignore (MeshCsg.union (nanMesh, unitA));
+            false
+          end)
+         handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true)
+        andalso
+        ((ignore (MeshCsg.splitByPlane {plane = {normal = Geom3d.vec3 (0.0 / 0.0, 0.0, 1.0), d = 0.0}, cap = true} unitA);
+          false)
+         handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true)
+        andalso
+        ((ignore (MeshCsg.splitByPlane {plane = {normal = Geom3d.vec3 (0.0, 0.0, 0.0), d = 0.0}, cap = true} unitA);
+          false)
+         handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true)
+
+      (* 5. Deep CsgTransform tree exceeding maxSceneDepth rejected *)
+      val tightDepthLim : MeshLimits.limits = {
+        maxVertices = 1000, maxTriangles = 1000, maxPolygons = 1000, maxPolygonArity = 64,
+        maxAttributes = 16, maxMorphTargets = 16, maxSceneNodes = 64, maxSceneDepth = 4,
+        maxBuffers = 16, maxBvhDepth = 32, maxOctreeDepth = 8,
+        maxCsgTriangles = 1000, maxVoxelCells = 1000
+      }
+      fun nestTransform (0, e) = e
+        | nestTransform (k, e) = MeshCsg.CsgTransform (Geom3d.identity4, nestTransform (k - 1, e))
+      val deepRejected =
+        (ignore (MeshCsg.evaluate {mode = MeshCsg.ExactCorefine, limits = tightDepthLim}
+                   (nestTransform (6, MeshCsg.CsgMesh unitA))); false)
+        handle MeshError.MeshError {category = MeshError.LimitExceeded, ...} => true
+
+      (* 6. Scale-invariant VoxelSdf at 1e-6 scale *)
+      val s6 = 1.0e~6
+      val voxSmallA = boxAt (0.0, 0.0, 0.0, 2.0 * s6, 2.0 * s6, 2.0 * s6)
+      val voxSmallB = boxAt (s6, 0.0, 0.0, 2.0 * s6, 2.0 * s6, 2.0 * s6)
+      val voxSmallU = MeshCsg.boolean {
+        operation = MeshCsg.Union,
+        mode = MeshCsg.VoxelSdf {resolution = 16, dualContour = false},
+        limits = MeshLimits.default
+      } (voxSmallA, voxSmallB)
+      val voxSmallOk =
+        Mesh.triangleCount voxSmallU > 0
+        andalso #isWatertight (MeshRepair.inspect {checkSelfIntersections = false} voxSmallU)
+        andalso MeshRepair.signedVolume voxSmallU > 8.0 * s6 * s6 * s6
+
+      (* 7. Scale-invariant splitByPlane with tiny (1e-20) and huge (1e200) normals + hollow section cap *)
+      val splitTinyN = MeshCsg.splitByPlane {
+        plane = {normal = Geom3d.vec3 (1.0e~20, 0.0, 0.0), d = 0.0},
+        cap = true
+      } unitA
+      val splitHugeN = MeshCsg.splitByPlane {
+        plane = {normal = Geom3d.vec3 (1.0e200, 0.0, 0.0), d = 0.0},
+        cap = true
+      } unitA
+      val innerBox = boxAt (0.0, 0.0, 0.0, 1.0, 1.0, 3.0)
+      val tube = MeshCsg.difference (unitA, innerBox) (* vol = 8 - 2 = 6 *)
+      val tubeSplit = MeshCsg.splitByPlane {
+        plane = {normal = Geom3d.vec3 (0.0, 0.0, 1.0), d = 0.0},
+        cap = true
+      } tube
+      val planeOk =
+        approx (1.0e~9, MeshRepair.signedVolume (#front splitTinyN), 4.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (#back splitTinyN), 4.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (#front splitHugeN), 4.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (#back splitHugeN), 4.0)
+        andalso checkWatertightManifold (#front tubeSplit)
+        andalso checkWatertightManifold (#back tubeSplit)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (#front tubeSplit), 3.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume (#back tubeSplit), 3.0)
+    in
+      check ("MeshCsg exact booleans succeed at 1e-8 scale", tiny8Ok);
+      check ("MeshCsg exact booleans succeed at 1e-12 scale", tiny12Ok);
+      check ("MeshCsg exact booleans succeed at 1e8 scale with coplanar overlap", bigOk);
+      check ("MeshCsg identical coplanar boxes & empty mesh operands", identOk andalso emptyOk);
+      check ("MeshCsg rejects NaN input mesh", nanRejected);
+      check ("MeshCsg.evaluate enforces maxSceneDepth", deepRejected);
+      check ("MeshCsg VoxelSdf succeeds at 1e-6 scale", voxSmallOk);
+      check ("MeshCsg splitByPlane handles 1e-20/1e200 normals and hollow cross-sections", planeOk)
+    end
+
   val tests =
     Test.describe "mesh/implicit_csg"
       [Test.it "MeshImplicit-SDF-MC33-DualContouring" testImplicitSdfAndExtraction,
        Test.it "MeshImplicit-marchingCubesAffine-triclinic" testAffineTriclinicMc33,
        Test.it "MeshCsg-exact-corefine-and-plane-slicing" testExactCsgAndSlicing,
-       Test.it "audit-regressions" testAuditRegressions]
+       Test.it "audit-regressions" testAuditRegressions,
+       Test.it "MeshCsg-audit-regressions" testMeshCsgAuditRegressions]
 end
 
 structure MeshImplicitCsgTestsMain =

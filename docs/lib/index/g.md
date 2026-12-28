@@ -388,6 +388,7 @@
 - `GeoSphere` (str): [`gis`](../gis/str/GeoSphere.md)
 - `GeoSphere.E` (str): [`gis`](../gis/str/GisError.md)
 - `GeoSphere.G` (str): [`gis`](../gis/str/GeoGeom.md)
+- `GeoSphere.L` (str): [`gis`](../gis/str/GisLimits.md)
 - `Geostationary` (con): [CRS](../gis/sig/CRS.md#con-geostationary) (`gis`)
 - `GeoTiff` (str): [`gis/raster`](../gis-raster/str/GeoTiff.md)
 - `GeoTiff.GR` (str): [`gis/raster`](../gis-raster/str/GeoRaster.md)

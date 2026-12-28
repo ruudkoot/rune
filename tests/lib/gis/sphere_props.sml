@@ -163,12 +163,55 @@ struct
             andalso approx (deMorganL, deMorganR, 1.0e~11))
         end))))
 
+  fun propRectCapBoundEnclosesSamples () =
+    let
+      val genRect : S.s2_lat_lng_rect Gen.gen =
+        Gen.bind (genReal (~180.0, 180.0)) (fn lon1 =>
+        Gen.bind (genReal (~180.0, 180.0)) (fn lon2 =>
+        Gen.bind (genReal (~85.0, 85.0)) (fn lat1 =>
+        Gen.map (fn lat2 =>
+          S.rectFromDeg {
+            loLon = lon1, hiLon = lon2,
+            loLat = Real.min (lat1, lat2), hiLat = Real.max (lat1, lat2)
+          }) (genReal (~85.0, 85.0)))))
+      val arbRect : S.s2_lat_lng_rect Arb.arb = {
+        gen = genRect,
+        co = Co.int o (fn _ => 0),
+        show = fn _ => "S2Rect",
+        eq = NONE
+      }
+    in
+      check ("rectGetCapBound encloses boundary and interior samples on arbitrary rects",
+        Check.passed (Check.check cfg "rect-cap-bound" (Prop.forAll arbRect (fn r =>
+          let
+            val cap = S.rectGetCapBound r
+            val b = S.rectBoundsDeg r
+            val span =
+              if #loLon b <= #hiLon b then #hiLon b - #loLon b
+              else 360.0 - (#loLon b - #hiLon b)
+            fun checkGrid (i, j) =
+              if i > 4 then true
+              else if j > 4 then checkGrid (i + 1, 0)
+              else
+                let
+                  val lat = #loLat b + (#hiLat b - #loLat b) * (Real.fromInt i / 4.0)
+                  val lon = #loLon b + span * (Real.fromInt j / 4.0)
+                  val p = S.fromLonLatDeg (lon, lat)
+                in
+                  S.capContains (cap, p) andalso checkGrid (i, j + 1)
+                end
+          in
+            Prop.holds (checkGrid (0, 0))
+          end))))
+    end
+
   val tests =
     Test.describe "gis/sphere-props"
       [Test.it "s2sign-antisymmetric" propS2SignAntisymmetric,
        Test.it "s2sign-collinear-and-antipodal" propS2SignCollinearAndAntipodal,
        Test.it "point-unit-and-roundtrip" propPointUnitAndRoundtrip,
-       Test.it "boolean-laws" propBooleanLaws]
+       Test.it "boolean-laws" propBooleanLaws,
+       Test.it "rect-cap-bound-encloses-samples" propRectCapBoundEnclosesSamples]
 end
 
 structure GisSpherePropsMain =

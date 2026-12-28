@@ -1,6 +1,5 @@
 (* Rigorous complex elementary functions on `ComplexBall.t` following NIST DLMF
-   and Kahan (1987) principal branch cuts, with certified branch-cut crossing
-   detection.
+   and Kahan (1987) principal branch cuts, with branch-cut crossing detection.
 
    Area: Mathematics *)
 signature COMPLEX_ELEM =

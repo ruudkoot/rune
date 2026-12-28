@@ -790,13 +790,198 @@ struct
       end
     end
 
+  (* ---- 6. Audit regressions: BallLinAlg, BallQuadInternal, BallCalc ---- *)
+  fun testAuditRegressionsLinAlgCalc () =
+    let
+      (* 1. BallLinAlg.matEigen on diag(1, 2): must return linearly independent eigenvectors *)
+      val diag12 = BL.complexMat [[CB.one, CB.zero], [CB.zero, CB.fromInt 2]]
+      val {values = vals12, vectors = vecs12} = BL.matEigen 128 diag12
+      val dMat12 = BL.complexFromRows (Vector.tabulate (2, fn i =>
+        Vector.tabulate (2, fn j => if i = j then List.nth (vals12, i) else CB.zero)))
+      val detVecs12 = BL.complexDet 128 vecs12
+
+      (* 2. BallLinAlg.matEigen on non-normal [[1, 1000], [0, 2]] (Rump verification) *)
+      val nonNorm2 = BL.complexMat [[CB.one, CB.fromInt 1000], [CB.zero, CB.fromInt 2]]
+      val {values = valsNN, vectors = vecsNN} = BL.matEigen 128 nonNorm2
+      val dMatNN = BL.complexFromRows (Vector.tabulate (2, fn i =>
+        Vector.tabulate (2, fn j => if i = j then List.nth (valsNN, i) else CB.zero)))
+      val detVecsNN = BL.complexDet 128 vecsNN
+
+      (* 3. BallLinAlg.matEigen + complexEigenvalues on 3x3 non-normal complex matrix (Schur applyLeft bug) *)
+      val cMat3 = BL.complexMat
+        [[CB.one, CB.rect (RB.fromInt 2, RB.one), CB.fromInt 3],
+         [CB.rect (RB.one, RB.negOne), CB.fromInt 4, CB.rect (RB.zero, RB.fromInt 2)],
+         [CB.fromInt 2, CB.one, CB.rect (RB.fromInt 5, RB.one)]]
+      val {values = vals3, vectors = vecs3} = BL.matEigen 128 cMat3
+      val dMat3 = BL.complexFromRows (Vector.tabulate (3, fn i =>
+        Vector.tabulate (3, fn j => if i = j then List.nth (vals3, i) else CB.zero)))
+      val detVecs3 = BL.complexDet 128 vecs3
+      val eigSum3 = List.foldl (fn (v, acc) => CB.add 128 (acc, v)) CB.zero vals3
+      val eigProd3 = List.foldl (fn (v, acc) => CB.mul 128 (acc, v)) CB.one vals3
+      val trCMat3 = BL.complexTrace 128 cMat3
+      val detCMat3 = BL.complexDet 128 cMat3
+
+      (* 4. BallLinAlg.jacobi on near-repeated [[1, 2^-400], [2^-400, 1]]: certified containment *)
+      val tinyOff = RB.fromBigFloat (BF.from2Exp (z ~400))
+      val nearRep = BL.realMat [[RB.one, tinyOff], [tinyOff, RB.one]]
+      val {values = jacNRVals, vectors = jacNRVecs} = BL.jacobi 64 nearRep
+      val invSqrt2 = RB.rsqrt 128 (RB.fromInt 2)
+      val col0ContainsTrue =
+        (RB.overlaps (BL.realSub (jacNRVecs, 0, 0), invSqrt2) andalso
+         RB.overlaps (BL.realSub (jacNRVecs, 1, 0), RB.neg invSqrt2)) orelse
+        (RB.overlaps (BL.realSub (jacNRVecs, 0, 0), RB.neg invSqrt2) andalso
+         RB.overlaps (BL.realSub (jacNRVecs, 1, 0), invSqrt2))
+      val col1ContainsTrue =
+        (RB.overlaps (BL.realSub (jacNRVecs, 0, 1), invSqrt2) andalso
+         RB.overlaps (BL.realSub (jacNRVecs, 1, 1), invSqrt2)) orelse
+        (RB.overlaps (BL.realSub (jacNRVecs, 0, 1), RB.neg invSqrt2) andalso
+         RB.overlaps (BL.realSub (jacNRVecs, 1, 1), RB.neg invSqrt2))
+
+      (* Exact repeated diagonal I_2 stays tight *)
+      val {vectors = jacIdVecs, ...} = BL.jacobi 128 (BL.realIdentity 2)
+
+      (* 5. BallLinAlg.complexQr with zero x0 pivot (LAPACK zlarfg reflector) *)
+      val mZeroX0 = BL.complexMat
+        [[CB.zero, CB.one, CB.i],
+         [CB.fromInt 3, CB.fromInt 2, CB.one],
+         [CB.fromInt 4, CB.zero, CB.fromInt 2]]
+      val {q = qZ0, r = rZ0} = BL.complexQr 128 mZeroX0
+      val qhqZ0 = BL.complexMul 128 (BL.complexConjTranspose qZ0, qZ0)
+
+      (* 6. realDet / complexDet with indeterminate + zero column (no 0*inf = 0) *)
+      val detBadR = BL.realDet 64 (BL.realMat
+        [[RB.zero, RB.one, RB.fromInt 2],
+         [RB.zero, RB.indeterminate, RB.fromInt 3],
+         [RB.zero, RB.fromInt 4, RB.fromInt 5]])
+      val detBadC = BL.complexDet 64 (BL.complexMat
+        [[CB.zero, CB.one, CB.fromInt 2],
+         [CB.zero, CB.indeterminate, CB.fromInt 3],
+         [CB.zero, CB.fromInt 4, CB.fromInt 5]])
+
+      (* 7. realInv / complexInv 1x1 non-finite returns NONE *)
+      val invInfR = BL.realInv 64 (BL.realMat [[RB.posInf]])
+      val invIndC = BL.complexInv 64 (BL.complexMat [[CB.indeterminate]])
+
+      (* 8. realExpMat huge norm returns non-finite cleanly (DoS cap) *)
+      val expHuge = BL.realExpMat 64 (BL.realMat [[RB.fromBigFloat (BF.from2Exp (z 10000))]])
+
+      (* 9. normLp on zero-straddling ball with p = 3 stays finite *)
+      val stradVec = Vector.fromList
+        [CB.rect (RB.fromMidRad (BF.zero, M.from2Exp (z ~40)), RB.zero), CB.fromInt 2]
+      val lpStrad = BL.normLp 128 (stradVec, SOME (RB.fromInt 3))
+
+      (* 10. BallCalc.sumEulerMaclaurin: high start & low prec must NOT drop integral *)
+      fun baselTerm p' s =
+        let val n = BS.realLength s in BS.realInv p' (n, BS.realMul p' (n, s, s)) end
+      fun baselTail p' k =
+        if k <= 1 then RB.posInf
+        else RB.inv p' (RB.powInt p' (RB.fromInt k, z 13))
+      val highStartSum = BC.sumEulerMaclaurin 16 {maxTerms = 64}
+        {term = baselTerm, tailBound = baselTail, start = 2048, order = 6}
+      val refHighStart = RB.fromInterval 64
+        (BF.fromRealExact 0.0004884004, BF.fromRealExact 0.0004884006)
+
+      (* sumEulerMaclaurin with nCut <= 0: sum_{k=-2}^inf 1/(k+10)^2 = zeta(2) - sum_{m=1}^7 1/m^2 *)
+      fun shift10Term p' s =
+        let
+          val n = BS.realLength s
+          val sh = BS.realAdd p' (s, BS.realConst (RB.fromInt 10))
+        in
+          BS.realInv p' (n, BS.realMul p' (n, sh, sh))
+        end
+      fun shift10Tail p' k =
+        let val m = k + 10
+        in if m <= 1 then RB.posInf else RB.inv p' (RB.powInt p' (RB.fromInt m, z 13)) end
+      val negStartSum = BC.sumEulerMaclaurin 48 {maxTerms = 1}
+        {term = shift10Term, tailBound = shift10Tail, start = ~2, order = 6}
+      val refNegStart =
+        let
+          val z2 = RB.divide 128 (RB.sqr 128 (RC.pi 128), RB.fromInt 6)
+          val p7 = List.foldl (fn (m, acc) => R.+ (acc, q (1, m * m))) R.zero [1, 2, 3, 4, 5, 6, 7]
+        in
+          RB.sub 128 (z2, RB.fromRational 128 p7)
+        end
+
+      (* 11. BallCalc.integrateRealTanhSinh interior singularity returns indeterminate *)
+      val tsOpts = {relTolBits = 48, absTolBits = 48, maxEvals = 4096, maxDepth = 8}
+      fun fInteriorSing p' x' =
+        if RB.gt (x', RB.fromRational p' (q (3, 4))) = RB.SurelyTrue then RB.indeterminate
+        else RB.one
+      val resSingTs = BC.integrateRealTanhSinh 64 tsOpts (fInteriorSing, RB.zero, RB.one)
+
+      (* 12. BallCalc.isolateRealPolyRoots: closely spaced roots x*(x - 10^-20)*(x - 1) at prec = 32 *)
+      val eps20 = R.make (z 1, IntInf.pow (z 10, 20))
+      (* x * (x - eps20) * (x - 1) = eps20 * x - (1 + eps20) * x^2 + x^3 *)
+      val closePoly = [R.zero, eps20, R.~ (R.+ (R.one, eps20)), R.one]
+      val closeRoots = BC.isolateRealPolyRoots 32 closePoly
+    in
+      expectComplexMatOverlaps ("audit-matEigen-diag12-AV=VD",
+        BL.complexMul 128 (diag12, vecs12), BL.complexMul 128 (vecs12, dMat12));
+      Expect.that ("audit-matEigen-diag12-detV-nonzero",
+        CB.isFinite detVecs12 andalso not (CB.containsZero detVecs12));
+
+      expectComplexMatOverlaps ("audit-matEigen-nonNorm2-AV=VD",
+        BL.complexMul 128 (nonNorm2, vecsNN), BL.complexMul 128 (vecsNN, dMatNN));
+      Expect.that ("audit-matEigen-nonNorm2-detV-nonzero",
+        CB.isFinite detVecsNN andalso not (CB.containsZero detVecsNN));
+      Expect.that ("audit-matEigen-nonNorm2-eigs-1-and-2",
+        List.exists (fn v => CB.contains (v, CB.one)) valsNN andalso
+        List.exists (fn v => CB.contains (v, CB.fromInt 2)) valsNN);
+
+      expectComplexMatOverlaps ("audit-matEigen-3x3-AV=VD",
+        BL.complexMul 128 (cMat3, vecs3), BL.complexMul 128 (vecs3, dMat3));
+      Expect.that ("audit-matEigen-3x3-detV-nonzero",
+        CB.isFinite detVecs3 andalso not (CB.containsZero detVecs3));
+      Expect.that ("audit-matEigen-3x3-trace", CB.overlaps (eigSum3, trCMat3));
+      Expect.that ("audit-matEigen-3x3-det", CB.overlaps (eigProd3, detCMat3));
+
+      Expect.eq Int.toString ("audit-jacobi-nearRep-len", 2, fn () => Vector.length jacNRVals);
+      Expect.that ("audit-jacobi-nearRep-col0-sound", col0ContainsTrue);
+      Expect.that ("audit-jacobi-nearRep-col1-sound", col1ContainsTrue);
+      expectRealMatOverlaps ("audit-jacobi-id2-tight", jacIdVecs, BL.realIdentity 2);
+
+      expectComplexMatOverlaps ("audit-cQr-zeroX0-QR=A", BL.complexMul 128 (qZ0, rZ0), mZeroX0);
+      expectComplexMatOverlaps ("audit-cQr-zeroX0-QHQ=I", qhqZ0, BL.complexIdentity 3);
+      Expect.that ("audit-cQr-zeroX0-R-upper",
+        CB.containsZero (BL.complexSub (rZ0, 1, 0)) andalso
+        CB.containsZero (BL.complexSub (rZ0, 2, 0)) andalso
+        CB.containsZero (BL.complexSub (rZ0, 2, 1)));
+      Expect.that ("audit-cQr-zeroX0-R00-tight",
+        CB.relAccuracyBits (BL.complexSub (rZ0, 0, 0)) >= 80);
+
+      Expect.that ("audit-realDet-indeterminate-zero-col", not (RB.isFinite detBadR));
+      Expect.that ("audit-complexDet-indeterminate-zero-col", not (CB.isFinite detBadC));
+      Expect.that ("audit-realInv-1x1-inf-NONE", not (Option.isSome invInfR));
+      Expect.that ("audit-complexInv-1x1-ind-NONE", not (Option.isSome invIndC));
+      Expect.that ("audit-realExpMat-huge-nonfinite", not (RB.isFinite (BL.realSub (expHuge, 0, 0))));
+      Expect.that ("audit-normLp-p3-straddling-zero",
+        RB.isFinite lpStrad andalso RB.isNonNegative lpStrad andalso RB.overlaps (lpStrad, RB.fromInt 2));
+
+      Expect.that ("audit-em-highStart-finite", RB.isFinite highStartSum);
+      Expect.that ("audit-em-highStart-overlaps", RB.overlaps (highStartSum, refHighStart));
+      Expect.that ("audit-em-negStart-finite", RB.isFinite negStartSum);
+      Expect.that ("audit-em-negStart-overlaps", RB.overlaps (negStartSum, refNegStart));
+      Expect.that ("audit-tanhSinh-interior-sing-indet", not (RB.isFinite resSingTs));
+
+      Expect.eq Int.toString ("audit-isolate-close-count", 3, fn () => List.length closeRoots);
+      (case closeRoots of
+         [r0, r1, r2] =>
+           (Expect.that ("audit-isolate-close-0<1", RB.lt (r0, r1) = RB.SurelyTrue);
+            Expect.that ("audit-isolate-close-1<2", RB.lt (r1, r2) = RB.SurelyTrue);
+            Expect.that ("audit-isolate-close-r0", RB.contains (r0, RB.zero));
+            Expect.that ("audit-isolate-close-r1", RB.overlaps (r1, RB.fromRational 128 eps20));
+            Expect.that ("audit-isolate-close-r2", RB.contains (r2, RB.one)))
+       | _ => ())
+    end
+
   val tests =
     Test.describe "realinf/linalg_calc"
       [Test.it "linalg/real" testRealMatrices,
        Test.it "linalg/complex" testComplexMatrices,
        Test.it "linalg/decomps-and-norms" testDecompsAndNorms,
        Test.it "calc/quadrature-and-sum" testCalcQuadAndSum,
-       Test.it "calc/roots-and-isolation" testCalcRoots]
+       Test.it "calc/roots-and-isolation" testCalcRoots,
+       Test.it "audit/regressions" testAuditRegressionsLinAlgCalc]
 end
 
 structure LinAlgCalcTestMain = Main (struct val name = "realinf/linalg_calc" val tests = LinAlgCalcTest.tests end)

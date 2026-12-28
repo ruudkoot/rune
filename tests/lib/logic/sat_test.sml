@@ -1088,6 +1088,86 @@ struct
       ()
     end
 
+  (* ---- 7. Audit Regressions: Long Clauses, Overflow-Safe DIMACS, Diamond Minimization ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* Long clauses with duplicates and tautologies (O(k log k) dedupClauseCodes) *)
+      val nLong = 600
+      val longLits =
+        List.tabulate (nLong, fn i => i + 1)
+        @ List.tabulate (nLong, fn i => nLong - i)
+      val longUnits = List.tabulate (nLong, fn i => [~(i + 1)])
+      val longUnsat = mkCnf (nLong, longLits :: longUnits)
+      val () =
+        case Sat.solveCdcl Sat.defaultBudget longUnsat of
+          Sat.CdclUnsat pf =>
+            check ("long duplicate clause CDCL RUP verified", Sat.verifyRupProof (longUnsat, pf))
+        | _ => check ("long duplicate clause CDCL expected UNSAT", false)
+      val () =
+        case Sat.solveDpll Sat.defaultBudget longUnsat of
+          Sat.DpllUnsat pf =>
+            check ("long duplicate clause DPLL proof verified", Sat.verifyDpllProof (longUnsat, pf))
+        | _ => check ("long duplicate clause DPLL expected UNSAT", false)
+
+      val longTaut = mkCnf (nLong, [List.tabulate (nLong, fn i => i + 1) @ [~300], [1]])
+      val () =
+        case Sat.solveCdcl Sat.defaultBudget longTaut of
+          Sat.CdclSat m => check ("long tautology CDCL model valid", Sat.verifyModel (longTaut, m))
+        | _ => check ("long tautology CDCL expected SAT", false)
+      val () =
+        case Sat.solveDpll Sat.defaultBudget longTaut of
+          Sat.DpllSat m => check ("long tautology DPLL model valid", Sat.verifyModel (longTaut, m))
+        | _ => check ("long tautology DPLL expected SAT", false)
+
+      (* DIMACS overflow-safe literal & clause count parsing *)
+      val () = check ("DIMACS huge positive literal raises LogicError",
+                      raisesLogicError (fn () =>
+                        Sat.parseDimacs "p cnf 2 1\n999999999999999999999999999999 0\n"))
+      val () = check ("DIMACS huge negative literal raises LogicError",
+                      raisesLogicError (fn () =>
+                        Sat.parseDimacs "p cnf 2 1\n-999999999999999999999999999999 0\n"))
+      val () = check ("DIMACS huge clause count raises LogicError",
+                      raisesLogicError (fn () =>
+                        Sat.parseDimacs "p cnf 1 999999999999999999999999999999\n"))
+
+      (* 18-diamond implication DAG exercising 3-state memoized CDCL clause minimization *)
+      val nDiamonds = 18
+      val topRoot = 1
+      val botRoot = 3 * nDiamonds + 1
+      val p1 = botRoot + 1
+      val p2 = botRoot + 2
+      val p3 = botRoot + 3
+      val p4 = botRoot + 4
+      val topClauses = [
+        [p1, p2, topRoot], [~p1, p2, topRoot],
+        [p1, ~p2, topRoot], [~p1, ~p2, topRoot]
+      ]
+      val diamondClauses =
+        List.concat
+          (List.tabulate (nDiamonds, fn k =>
+             let
+               val a = 3 * k + 1
+               val b = 3 * k + 2
+               val c = 3 * k + 3
+               val nextA = 3 * (k + 1) + 1
+             in
+               [[~a, b], [~a, c], [~b, ~c, nextA]]
+             end))
+      val botClauses = [
+        [~botRoot, p3, p4], [~botRoot, ~p3, p4],
+        [~botRoot, p3, ~p4], [~botRoot, ~p3, ~p4]
+      ]
+      val diamondCnf = mkCnf (p4, topClauses @ diamondClauses @ botClauses)
+      val () =
+        case Sat.solveCdcl Sat.defaultBudget diamondCnf of
+          Sat.CdclUnsat pf =>
+            check ("18-diamond DAG CDCL RUP verified", Sat.verifyRupProof (diamondCnf, pf))
+        | _ => check ("18-diamond DAG CDCL expected UNSAT", false)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "logic/sat"
       [Test.it "validation-and-dimacs-codec" testValidationAndDimacs,
@@ -1095,7 +1175,8 @@ struct
        Test.it "dpll-cdcl-bdd-benchmarks-and-edge-cases" testBenchmarksAndEdgeCases,
        Test.it "random-3sat-differential-cross-check" testRandom3Sat,
        Test.it "model-dpll-rup-tamper-rejection" testTamperRejection,
-       Test.it "robdd-operations-satcount-and-bomb-guard" testRobdd]
+       Test.it "robdd-operations-satcount-and-bomb-guard" testRobdd,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure LogicSatTestsMain =

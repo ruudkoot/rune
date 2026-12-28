@@ -1,10 +1,10 @@
-(* REPL display precision controls, canonical `print_options`, and
-   `Compiler.addPrettyPrinter` hooks for `BigFloat.t`, `RealBall.t`,
-   `ComplexBall.t`, `RealInf.t`, and `ComplexInf.t` backed by `PrettyRepl`.
+(* REPL display precision controls, `print_options`, and
+   `Compiler.addPrettyPrinter` hooks for the five `realinf` numeric types.
 
    When `lib/math/realinf` is loaded in `rune-repl` via `--library math/realinf` or
    `:load math/realinf`, `RealInfRepl` automatically installs custom pretty-printers
-   for all five numeric types. In batch programs compiled by `rune`, printer
+   for `BigFloat.t`, `RealBall.t`, `ComplexBall.t`, `RealInf.t`, and `ComplexInf.t`
+   backed by `PrettyRepl`. In batch programs compiled by `rune`, printer
    registration is a zero-cost no-op.
 
    Area: Mathematics

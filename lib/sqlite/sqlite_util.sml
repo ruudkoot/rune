@@ -41,27 +41,23 @@ struct
         String.translate
           (fn #"-" => "~" | #"+" => "" | #"e" => "E" | c => String.str c)
           numStr
+      fun infVal () =
+        if String.size numStr > 0 andalso String.sub (numStr, 0) = #"-" then
+          SqliteValue.Real Real.negInf
+        else
+          SqliteValue.Real Real.posInf
+      fun parseRealInf () =
+        (case Real.fromString smlStr of
+           SOME rv => if Real.isNan rv then SqliteValue.Null else SqliteValue.Real rv
+         | NONE => SqliteValue.Null)
+        handle Overflow => infVal ()
     in
       if not isFloat then
-        case Int64.fromString smlStr of
+        case (Int64.fromString smlStr handle Overflow => NONE) of
           SOME iv => SqliteValue.Int iv
-        | NONE =>
-            (case Real.fromString smlStr of
-               SOME rv => if Real.isNan rv then SqliteValue.Null else SqliteValue.Real rv
-             | NONE => SqliteValue.Null)
+        | NONE => parseRealInf ()
       else
-        case Real.fromString smlStr of
-          SOME rv =>
-            if Real.isNan rv then SqliteValue.Null
-            else SqliteValue.Real rv
-        | NONE =>
-            if String.isSubstring "9e999" numStr orelse String.isSubstring "9E999" numStr then
-              if String.size numStr > 0 andalso String.sub (numStr, 0) = #"-" then
-                SqliteValue.Real Real.negInf
-              else
-                SqliteValue.Real Real.posInf
-            else
-              SqliteValue.Null
+        parseRealInf ()
     end
 
   fun jsonToSqlVal (jv : Json.value) : SqliteValue.value =
@@ -94,6 +90,36 @@ struct
       fun parseQuotedKey i =
         let
           val buf = CharBuf.new 16
+          fun hexDigit c =
+            if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
+            else if c >= #"a" andalso c <= #"f" then SOME (Char.ord c - Char.ord #"a" + 10)
+            else if c >= #"A" andalso c <= #"F" then SOME (Char.ord c - Char.ord #"A" + 10)
+            else NONE
+          fun parseHex4 pos =
+            if pos + 4 > n then NONE
+            else
+              case (hexDigit (String.sub (p, pos)),
+                    hexDigit (String.sub (p, pos + 1)),
+                    hexDigit (String.sub (p, pos + 2)),
+                    hexDigit (String.sub (p, pos + 3))) of
+                (SOME d0, SOME d1, SOME d2, SOME d3) =>
+                  SOME (d0 * 4096 + d1 * 256 + d2 * 16 + d3)
+              | _ => NONE
+          fun pushUtf8 cp =
+            if cp < 128 then
+              CharBuf.pushChar (buf, Char.chr cp)
+            else if cp < 2048 then
+              (CharBuf.pushChar (buf, Char.chr (192 + cp div 64));
+               CharBuf.pushChar (buf, Char.chr (128 + cp mod 64)))
+            else if cp < 65536 then
+              (CharBuf.pushChar (buf, Char.chr (224 + cp div 4096));
+               CharBuf.pushChar (buf, Char.chr (128 + (cp div 64) mod 64));
+               CharBuf.pushChar (buf, Char.chr (128 + cp mod 64)))
+            else
+              (CharBuf.pushChar (buf, Char.chr (240 + cp div 262144));
+               CharBuf.pushChar (buf, Char.chr (128 + (cp div 4096) mod 64));
+               CharBuf.pushChar (buf, Char.chr (128 + (cp div 64) mod 64));
+               CharBuf.pushChar (buf, Char.chr (128 + cp mod 64)))
           fun loop j =
             if j >= n then raise onErr ("JSON path error near " ^ p)
             else
@@ -116,6 +142,26 @@ struct
                       | #"n" => (CharBuf.pushChar (buf, #"\n"); loop (j + 2))
                       | #"r" => (CharBuf.pushChar (buf, #"\r"); loop (j + 2))
                       | #"t" => (CharBuf.pushChar (buf, #"\t"); loop (j + 2))
+                      | #"u" =>
+                          (case parseHex4 (j + 2) of
+                             NONE => raise onErr ("JSON path error near " ^ p)
+                           | SOME u1 =>
+                               if u1 >= 55296 andalso u1 <= 56319 then
+                                 if j + 7 < n andalso String.sub (p, j + 6) = #"\\"
+                                    andalso String.sub (p, j + 7) = #"u"
+                                 then
+                                   case parseHex4 (j + 8) of
+                                     SOME u2 =>
+                                       if u2 >= 56320 andalso u2 <= 57343 then
+                                         (pushUtf8 (65536 + (u1 - 55296) * 1024 + (u2 - 56320));
+                                          loop (j + 12))
+                                       else raise onErr ("JSON path error near " ^ p)
+                                   | NONE => raise onErr ("JSON path error near " ^ p)
+                                 else raise onErr ("JSON path error near " ^ p)
+                               else if u1 >= 56320 andalso u1 <= 57343 then
+                                 raise onErr ("JSON path error near " ^ p)
+                               else
+                                 (pushUtf8 u1; loop (j + 6)))
                       | _ => (CharBuf.pushChar (buf, esc); loop (j + 2))
                     end
                 else
@@ -162,11 +208,15 @@ struct
                     if endD = i + 3 orelse endD >= n orelse String.sub (p, endD) <> #"]" then
                       raise onErr ("JSON path error near " ^ p)
                     else
-                      case Int.fromString (String.substring (p, i + 3, endD - (i + 3))) of
-                        SOME offset =>
-                          if offset <= 0 then raise onErr ("JSON path error near " ^ p)
-                          else loop (endD + 1, TailStep offset :: acc)
-                      | NONE => raise onErr ("JSON path error near " ^ p)
+                      let
+                        val numStr = String.substring (p, i + 3, endD - (i + 3))
+                      in
+                        case (Int.fromString numStr handle Overflow => NONE) of
+                          SOME offset =>
+                            if offset <= 0 then raise onErr ("JSON path error near " ^ p)
+                            else loop (endD + 1, TailStep offset :: acc)
+                        | NONE => loop (endD + 1, IndexStep ~1 :: acc)
+                      end
                   end
                 else
                   raise onErr ("JSON path error near " ^ p)
@@ -179,9 +229,13 @@ struct
                   if endD = i + 1 orelse endD >= n orelse String.sub (p, endD) <> #"]" then
                     raise onErr ("JSON path error near " ^ p)
                   else
-                    case Int.fromString (String.substring (p, i + 1, endD - (i + 1))) of
-                      SOME idx => loop (endD + 1, IndexStep idx :: acc)
-                    | NONE => raise onErr ("JSON path error near " ^ p)
+                    let
+                      val numStr = String.substring (p, i + 1, endD - (i + 1))
+                    in
+                      case (Int.fromString numStr handle Overflow => NONE) of
+                        SOME idx => loop (endD + 1, IndexStep idx :: acc)
+                      | NONE => loop (endD + 1, IndexStep ~1 :: acc)
+                    end
                 end
             else
               raise onErr ("JSON path error near " ^ p)
@@ -199,7 +253,7 @@ struct
     else if String.size s > 0 andalso String.sub (s, 0) = #"[" then
       parseJsonPath onErr ("$" ^ s)
     else if String.size s > 0 andalso CharVector.all Ascii.isDigit s then
-      (case Int.fromString s of
+      (case (Int.fromString s handle Overflow => NONE) of
          SOME idx => [IndexStep idx]
        | NONE => [IndexStep ~1])
     else
@@ -257,6 +311,10 @@ struct
              (case List.find (fn (key, _) => key = k) kvs of
                 NONE => NONE
               | SOME (_, child) => extractAtPath (child, rest))
+         | (Json.Array xs, IndexStep idx) =>
+             (case listNthOpt (xs, idx) of
+                NONE => NONE
+              | SOME elem => extractAtPath (elem, rest))
          | (Json.Array xs, _) =>
              (case resolveArrayIdx (List.length xs, step) of
                 NONE => NONE

@@ -157,7 +157,11 @@ struct
                 val curHdr = !(#hdr hs)
                 val nPages = SqlitePager.pageCount p
               in
-                if reclaimed >= limit orelse #totalFreelistPages curHdr = 0w0 orelse nPages <= 0w2 then
+                if reclaimed >= limit
+                   orelse #totalFreelistPages curHdr = 0w0
+                   orelse #firstFreelistTrunk curHdr = 0w0
+                   orelse nPages <= 0w2
+                then
                   reclaimed
                 else if nPages = lbp then
                   (SqlitePager.truncatePages (p, Word32.- (nPages, 0w1));
@@ -186,11 +190,30 @@ struct
                           step (reclaimed + 1)
                         end
               end
+            fun stripTrailingMeta () =
+              let
+                val nPages = SqlitePager.pageCount p
+              in
+                if nPages > 0w2 andalso (nPages = lbp orelse B.isPtrmapPage (nPages, ps, u)) then
+                  (SqlitePager.truncatePages (p, Word32.- (nPages, 0w1));
+                   stripTrailingMeta ())
+                else ()
+              end
           in
             if not (B.isAutoVacuum hdr0) then 0
             else
               let
                 val n = step 0
+                val () = stripTrailingMeta ()
+                val curN = SqlitePager.pageCount p
+                val curH = !(#hdr hs)
+                val () =
+                  if B.isAutoVacuum curH andalso Word32.> (#largestRootPage curH, curN) then
+                    let val clamped = if Word32.< (curN, 0w1) then 0w1 else curN
+                    in #hdr hs := B.withAutoVacFields (curH, clamped, #incrementalVacuum curH);
+                       #dirty hs := true
+                    end
+                  else ()
               in
                 B.flushHdrState (p, hs);
                 if n > 0 then B.bumpVersion bt else ();
@@ -227,7 +250,7 @@ struct
           let
             val tv = SqlitePager.getPage (p, trunk)
             val nextTrunk = Binary.getU32BE (tv, 0)
-            val leafCount = Int.min (maxLeaves, Int.max (0, Word32.toInt (Binary.getU32BE (tv, 4))))
+            val leafCount = Word32.toInt (Word32.min (Word32.fromInt maxLeaves, Binary.getU32BE (tv, 4)))
             fun addLeaves (i : int, s : SqliteJournal.PageSet.set) =
               if i >= leafCount then s
               else
@@ -300,35 +323,61 @@ struct
   fun foldTreeEntries (p : SqlitePager.pager, u : int, pgno : Word32.word,
                        f : Int64.int option * Word8Vector.vector -> unit) : unit =
     let
-      val page = SqlitePager.getPage (p, pgno)
-      val (bh, cells) = B.readPageCells (page, B.hdrOffset pgno, u)
+      val nPages = SqlitePager.pageCount p
+      val lbp = B.lockBytePage (SqlitePager.pageSize p)
+      fun walk (cur : Word32.word, seen : SqliteJournal.PageSet.set, depth : int)
+            : SqliteJournal.PageSet.set =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, cur) then
+          raise B.BtreeError "cycle or excessive depth in B-tree"
+        else if cur = 0w0 orelse Word32.> (cur, nPages) orelse cur = lbp then
+          raise B.BtreeError "corrupt page pointer in B-tree"
+        else
+          let
+            val seen1 = SqliteJournal.PageSet.add (seen, cur)
+            val page = SqlitePager.getPage (p, cur)
+            val (bh, cells) = B.readPageCells (page, B.hdrOffset cur, u)
+          in
+            case #kind bh of
+              SqliteFormat.LeafTable =>
+                (List.app (fn c =>
+                   case c of
+                     B.LeafTableCell r => f (SOME (#rowid r), readFullCellPayload (p, u, c))
+                   | _ => raise B.BtreeError "unexpected cell in LeafTable") cells;
+                 seen1)
+            | SqliteFormat.InteriorTable =>
+                let
+                  val seen2 =
+                    List.foldl (fn (c, s) =>
+                      case c of
+                        B.InteriorTableCell r => walk (#leftChild r, s, depth + 1)
+                      | _ => raise B.BtreeError "unexpected cell in InteriorTable") seen1 cells
+                in
+                  case #rightMostChild bh of
+                    SOME rmc => walk (rmc, seen2, depth + 1)
+                  | NONE => seen2
+                end
+            | SqliteFormat.LeafIndex =>
+                (List.app (fn c => f (NONE, readFullCellPayload (p, u, c))) cells;
+                 seen1)
+            | SqliteFormat.InteriorIndex =>
+                let
+                  val seen2 =
+                    List.foldl (fn (c, s) =>
+                      case c of
+                        B.InteriorIndexCell r =>
+                          let val s' = walk (#leftChild r, s, depth + 1)
+                          in f (NONE, readFullCellPayload (p, u, c)); s'
+                          end
+                      | _ => raise B.BtreeError "unexpected cell in InteriorIndex") seen1 cells
+                in
+                  case #rightMostChild bh of
+                    SOME rmc => walk (rmc, seen2, depth + 1)
+                  | NONE => seen2
+                end
+          end
+      val _ = walk (pgno, SqliteJournal.PageSet.empty, 0)
     in
-      case #kind bh of
-        SqliteFormat.LeafTable =>
-          List.app (fn c =>
-            case c of
-              B.LeafTableCell r => f (SOME (#rowid r), readFullCellPayload (p, u, c))
-            | _ => raise B.BtreeError "unexpected cell in LeafTable") cells
-      | SqliteFormat.InteriorTable =>
-          (List.app (fn c =>
-             case c of
-               B.InteriorTableCell r => foldTreeEntries (p, u, #leftChild r, f)
-             | _ => raise B.BtreeError "unexpected cell in InteriorTable") cells;
-           case #rightMostChild bh of
-             SOME rmc => foldTreeEntries (p, u, rmc, f)
-           | NONE => ())
-      | SqliteFormat.LeafIndex =>
-          List.app (fn c => f (NONE, readFullCellPayload (p, u, c))) cells
-      | SqliteFormat.InteriorIndex =>
-          (List.app (fn c =>
-             case c of
-               B.InteriorIndexCell r =>
-                 (foldTreeEntries (p, u, #leftChild r, f);
-                  f (NONE, readFullCellPayload (p, u, c)))
-             | _ => raise B.BtreeError "unexpected cell in InteriorIndex") cells;
-           case #rightMostChild bh of
-             SOME rmc => foldTreeEntries (p, u, rmc, f)
-           | NONE => ())
+      ()
     end
 
   type level_buf =
@@ -513,25 +562,30 @@ struct
               end
           end
 
-      fun fixAllParentPtrmaps (pg : Word32.word, parentOpt : Word32.word option) : unit =
-        if not (B.isAutoVacuum (!(#hdr dstHs))) then ()
+      fun fixAllParentPtrmaps (pg : Word32.word, parentOpt : Word32.word option,
+                               seen : SqliteJournal.PageSet.set, depth : int) : SqliteJournal.PageSet.set =
+        if not (B.isAutoVacuum (!(#hdr dstHs))) then seen
+        else if depth > 64 orelse SqliteJournal.PageSet.member (seen, pg) then
+          raise B.BtreeError "cycle or excessive depth in fixAllParentPtrmaps"
         else
           let
+            val seen1 = SqliteJournal.PageSet.add (seen, pg)
             val pv = SqlitePager.getPage (dstP, pg)
             val (bh, cells) = B.readPageCells (pv, B.hdrOffset pg, dstU)
+            val () = B.updatePtrmapForNewPage (dstP, !(#hdr dstHs), pg, #kind bh, #rightMostChild bh, cells, parentOpt)
+            val seen2 =
+              List.foldl (fn (c, s) =>
+                case B.cellLeftChild c of
+                  SOME ch => fixAllParentPtrmaps (ch, SOME pg, s, depth + 1)
+                | NONE => s) seen1 cells
           in
-            B.updatePtrmapForNewPage (dstP, !(#hdr dstHs), pg, #kind bh, #rightMostChild bh, cells, parentOpt);
-            List.app (fn c =>
-              case B.cellLeftChild c of
-                SOME ch => fixAllParentPtrmaps (ch, SOME pg)
-              | NONE => ()) cells;
             case #rightMostChild bh of
-              SOME rmc => fixAllParentPtrmaps (rmc, SOME pg)
-            | NONE => ()
+              SOME rmc => fixAllParentPtrmaps (rmc, SOME pg, seen2, depth + 1)
+            | NONE => seen2
           end
     in
       flushAll (0, NONE);
-      fixAllParentPtrmaps (dstRoot, NONE)
+      ignore (fixAllParentPtrmaps (dstRoot, NONE, SqliteJournal.PageSet.empty, 0))
     end
 
   fun copyDatabaseCompact (bt : B.btree_state, dstP : SqlitePager.pager,
@@ -580,7 +634,10 @@ struct
 
       (* Check Page 1 schema rows *)
       val schemaRootsRev : (Word32.word * bool) list ref = ref []
+      val schemaRootSet = ref SqliteJournal.PageSet.empty
       val hasSchemaRows = ref false
+      val lbp = B.lockBytePage srcPs
+      val maxPgI64 = Int64.fromLarge (Word32.toLargeInt nPages)
       val () =
         foldTreeEntries (srcP, srcU, 0w1, fn (_, payload) =>
           let
@@ -588,45 +645,78 @@ struct
           in
             case vals of
               [_, _, _, SqliteValue.Int rPg, _] =>
-                if rPg > (1 : Int64.int) then
+                if rPg > (1 : Int64.int) andalso rPg <= maxPgI64 then
                   let
                     val rp = Word32.fromLargeInt (Int64.toLarge rPg)
-                    val pv = SqlitePager.getPage (srcP, rp)
-                    val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (pv, 0))
                   in
-                    hasSchemaRows := true;
-                    schemaRootsRev := (rp, B.isTableKind (#kind bh)) :: !schemaRootsRev
+                    if rp = lbp orelse SqliteJournal.PageSet.member (!schemaRootSet, rp) then ()
+                    else
+                      let
+                        val pv = SqlitePager.getPage (srcP, rp)
+                        val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (pv, 0))
+                      in
+                        hasSchemaRows := true;
+                        schemaRootSet := SqliteJournal.PageSet.add (!schemaRootSet, rp);
+                        schemaRootsRev := (rp, B.isTableKind (#kind bh)) :: !schemaRootsRev
+                      end
                   end
                 else ()
             | _ => ()
           end)
 
-      (* Discover all roots *)
+      (* Discover all roots (two-pass when no sqlite_schema rows so child < root works) *)
       val freelistSet = collectFreelistPages (srcP, srcHdr)
-      val lbp = B.lockBytePage srcPs
       val (_, nonRoots1) = discoverNonRootPages (srcP, srcHdr, 0w1, SqliteJournal.PageSet.empty, SqliteJournal.PageSet.empty)
 
-      fun scanRoots (pg : Word32.word, vis : SqliteJournal.PageSet.set, nr : SqliteJournal.PageSet.set,
-                     roots : (Word32.word * bool) list) : (Word32.word * bool) list =
-        if Word32.> (pg, nPages) then List.rev roots
-        else if pg = lbp orelse SqliteJournal.PageSet.member (freelistSet, pg) orelse
-                (B.isAutoVacuum srcHdr andalso B.isPtrmapPage (pg, srcPs, srcU)) orelse
-                SqliteJournal.PageSet.member (nr, pg)
-        then scanRoots (Word32.+ (pg, 0w1), vis, nr, roots)
+      fun isMetaOrFree (pg : Word32.word) : bool =
+        pg = lbp orelse SqliteJournal.PageSet.member (freelistSet, pg) orelse
+        (B.isAutoVacuum srcHdr andalso B.isPtrmapPage (pg, srcPs, srcU))
+
+      fun collectAllNonRoots (pg : Word32.word, vis : SqliteJournal.PageSet.set, nr : SqliteJournal.PageSet.set)
+            : SqliteJournal.PageSet.set =
+        if Word32.> (pg, nPages) then nr
         else
           let
-            val pv = SqlitePager.getPage (srcP, pg)
-            val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (pv, 0))
-            val (vis', nr') = discoverNonRootPages (srcP, srcHdr, pg, vis, nr)
+            val (vis', nr') =
+              if isMetaOrFree pg orelse SqliteJournal.PageSet.member (nr, pg) then (vis, nr)
+              else
+                (discoverNonRootPages (srcP, srcHdr, pg, vis, nr)
+                 handle B.BtreeError _ => (vis, nr)
+                      | SqliteFormat.FormatError _ => (vis, nr))
           in
-            scanRoots (Word32.+ (pg, 0w1), vis', nr', (pg, B.isTableKind (#kind bh)) :: roots)
+            if pg = nPages then nr'
+            else collectAllNonRoots (Word32.+ (pg, 0w1), vis', nr')
+          end
+
+      fun scanRoots (pg : Word32.word, nr : SqliteJournal.PageSet.set,
+                     roots : (Word32.word * bool) list) : (Word32.word * bool) list =
+        if Word32.> (pg, nPages) then List.rev roots
+        else
+          let
+            val nextRoots =
+              if isMetaOrFree pg orelse SqliteJournal.PageSet.member (nr, pg) then roots
+              else
+                let
+                  val pv = SqlitePager.getPage (srcP, pg)
+                  val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (pv, 0))
+                in
+                  (pg, B.isTableKind (#kind bh)) :: roots
+                end
+          in
+            if pg = nPages then List.rev nextRoots
+            else scanRoots (Word32.+ (pg, 0w1), nr, nextRoots)
           end
 
       val allRoots =
         if !hasSchemaRows then
           ListSort.sort (fn ((a, _), (b, _)) => Word32.compare (a, b)) (List.rev (!schemaRootsRev))
+        else if Word32.< (nPages, 0w2) then []
         else
-          scanRoots (0w2, SqliteJournal.PageSet.empty, nonRoots1, [])
+          let
+            val fullNr = collectAllNonRoots (0w2, SqliteJournal.PageSet.empty, nonRoots1)
+          in
+            scanRoots (0w2, fullNr, [])
+          end
 
       val isContiguousFromStart =
         let

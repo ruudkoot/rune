@@ -21,9 +21,8 @@ structure Proj :> PROJ
 | --- | --- | --- |
 | [`Proj`](../str/Proj.md) | Pure-SML PROJ engine: 40 forward/inverse map projections, 3/7/14-parameter time-dependent Helmert and Molodensky datum transforms, NTv2 `.gsb` binary shift-grid evaluation, composable pipelines, and Tissot distortion metrics for `lib/gis` (docs/plans/lib/gis.md, M7). | [lib/gis/proj.sml](../../../../lib/gis/proj.sml) |
 
-Composable PROJ transformation pipelines, 3/7/14-parameter Helmert and
-Molodensky datum shifts, NTv2 shift-grid evaluation, 40 map projections,
-and Tissot distortion metrics for `lib/gis`.
+Composable PROJ pipelines, Helmert/Molodensky datum shifts, NTv2 shift grids,
+40 map projections, and Tissot distortion metrics for `lib/gis`.
 
 ## Contents
 
@@ -271,7 +270,7 @@ val makeShiftGridWithSubgrids : {
 val parseNtv2Gsb : Word8Vector.vector -> shift_grid
 ```
 
-`parseNtv2Gsb bytes` parses an NTv2 `.gsb` binary shift-grid file (little- or big-endian).
+`parseNtv2Gsb bytes` parses an NTv2 GSB binary shift-grid file (little- or big-endian).
 
 Supports parent grids and finer child sub-grids with strict bounds checks.
 

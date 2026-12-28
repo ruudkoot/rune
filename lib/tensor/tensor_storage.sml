@@ -22,6 +22,7 @@ sig
   (* ---- Layout & Bounds Helpers ---- *)
   val prodShapeInf : int list -> IntInf.int
   val validateShape : int list -> int
+  val validateShapeForDtype : 'a dtype * int list -> int
   val cStrides : int list -> int list
   val fStrides : int list -> int list
   val checkBounds : int list * int list * int * int -> unit
@@ -32,6 +33,7 @@ sig
   val coalesce3 : int list * int list * int list * int list -> int list * int list * int list * int list
   val forEach2 : int list * int list * int * int list * int * (int * int -> unit) -> unit
   val forEach3 : int list * int list * int * int list * int * int list * int * (int * int * int -> unit) -> unit
+  val forEach4 : int list * int list * int * int list * int * int list * int * int list * int * (int * int * int * int -> unit) -> unit
 
   (* ---- Tensor Inspection & Construction ---- *)
   val dtype : 'a t -> 'a dtype
@@ -201,6 +203,11 @@ struct
       SOME m => IntInf.fromInt m
     | NONE => IntInf.fromInt 1073741823
 
+  val minIntInf : IntInf.int =
+    case Int.minInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt ~1073741824
+
   fun prodShapeInf (shp : int list) : IntInf.int =
     let
       fun loop ([], acc) = acc
@@ -233,23 +240,61 @@ struct
       IntInf.toInt p
     end
 
+  fun validateShapeForDtype (dt : 'a dtype, shp : int list) : int =
+    let
+      val n = validateShape shp
+      val lim = TensorError.defaultLimits
+      val () =
+        case D.itemSize (D.id dt) of
+          NONE => ()
+        | SOME sz =>
+            let
+              val bytes = IntInf.* (IntInf.fromInt n, IntInf.fromInt sz)
+            in
+              if IntInf.> (bytes, #maxBytes lim) orelse IntInf.> (bytes, maxIntInf) then
+                TensorError.fail (TensorError.LimitExceeded,
+                  "tensor byte size " ^ IntInf.toString bytes ^ " exceeds maxBytes limit")
+              else ()
+            end
+    in
+      n
+    end
+
   fun cStrides (shp : int list) : int list =
     let
       val revD = List.rev shp
       fun build ([], _, acc) = acc
-        | build (d :: ds, stride, acc) =
-            build (ds, stride * Int.max (0, d), stride :: acc)
+        | build (d :: ds, strideInf, acc) =
+            let
+              val st =
+                if IntInf.> (strideInf, maxIntInf) then 0
+                else IntInf.toInt strideInf
+              val next =
+                if d <= 0 then IntInf.fromInt 0
+                else IntInf.* (strideInf, IntInf.fromInt d)
+            in
+              build (ds, next, st :: acc)
+            end
     in
-      build (revD, 1, [])
+      build (revD, IntInf.fromInt 1, [])
     end
 
   fun fStrides (shp : int list) : int list =
     let
       fun build ([], _, acc) = List.rev acc
-        | build (d :: ds, stride, acc) =
-            build (ds, stride * Int.max (0, d), stride :: acc)
+        | build (d :: ds, strideInf, acc) =
+            let
+              val st =
+                if IntInf.> (strideInf, maxIntInf) then 0
+                else IntInf.toInt strideInf
+              val next =
+                if d <= 0 then IntInf.fromInt 0
+                else IntInf.* (strideInf, IntInf.fromInt d)
+            in
+              build (ds, next, st :: acc)
+            end
     in
-      build (shp, 1, [])
+      build (shp, IntInf.fromInt 1, [])
     end
 
   fun checkBounds (shp : int list, str : int list, off : int, capacity : int) : unit =
@@ -351,7 +396,13 @@ struct
 
   fun isContiguous (x : 'a t) : bool = isCContiguous x
 
-  (* Coalesce non-unit adjacent contiguous axes for fast 2-operand and 3-operand loops *)
+  fun strideMatches (dIn : int, sIn : int, sOut : int) : bool =
+    IntInf.fromInt sOut = IntInf.* (IntInf.fromInt dIn, IntInf.fromInt sIn)
+
+  fun canMulDims (d1 : int, d2 : int) : bool =
+    IntInf.<= (IntInf.* (IntInf.fromInt d1, IntInf.fromInt d2), maxIntInf)
+
+  (* Coalesce non-unit adjacent contiguous axes for fast 2/3/4-operand loops *)
   fun coalesce2 (shp : int list, s1 : int list, s2 : int list) : int list * int list * int list =
     let
       fun drop1 ([], [], [], accD, acc1, acc2) = (accD, acc1, acc2)
@@ -364,7 +415,9 @@ struct
       fun merge ([], [], [], accD, acc1, acc2) = (accD, acc1, acc2)
         | merge ([d], [a], [b], accD, acc1, acc2) = (d :: accD, a :: acc1, b :: acc2)
         | merge (d_in :: d_out :: ds, a_in :: a_out :: aa, b_in :: b_out :: bb, accD, acc1, acc2) =
-            if a_out = d_in * a_in andalso b_out = d_in * b_in then
+            if strideMatches (d_in, a_in, a_out)
+               andalso strideMatches (d_in, b_in, b_out)
+               andalso canMulDims (d_in, d_out) then
               merge ((d_in * d_out) :: ds, a_in :: aa, b_in :: bb, accD, acc1, acc2)
             else
               merge (d_out :: ds, a_out :: aa, b_out :: bb, d_in :: accD, a_in :: acc1, b_in :: acc2)
@@ -387,7 +440,10 @@ struct
             (d :: accD, a :: acc1, b :: acc2, c :: acc3)
         | merge (d_in :: d_out :: ds, a_in :: a_out :: aa, b_in :: b_out :: bb, c_in :: c_out :: cc,
                  accD, acc1, acc2, acc3) =
-            if a_out = d_in * a_in andalso b_out = d_in * b_in andalso c_out = d_in * c_in then
+            if strideMatches (d_in, a_in, a_out)
+               andalso strideMatches (d_in, b_in, b_out)
+               andalso strideMatches (d_in, c_in, c_out)
+               andalso canMulDims (d_in, d_out) then
               merge ((d_in * d_out) :: ds, a_in :: aa, b_in :: bb, c_in :: cc, accD, acc1, acc2, acc3)
             else
               merge (d_out :: ds, a_out :: aa, b_out :: bb, c_out :: cc,
@@ -395,6 +451,37 @@ struct
         | merge _ = ([], [], [], [])
     in
       merge (rD, r1, r2, r3, [], [], [], [])
+    end
+
+  fun coalesce4 (shp : int list, s1 : int list, s2 : int list, s3 : int list, s4 : int list)
+    : int list * int list * int list * int list * int list =
+    let
+      fun drop1 ([], [], [], [], [], accD, acc1, acc2, acc3, acc4) =
+            (accD, acc1, acc2, acc3, acc4)
+        | drop1 (d :: ds, a :: aa, b :: bb, c :: cc, e :: ee, accD, acc1, acc2, acc3, acc4) =
+            if d = 1 then drop1 (ds, aa, bb, cc, ee, accD, acc1, acc2, acc3, acc4)
+            else drop1 (ds, aa, bb, cc, ee, d :: accD, a :: acc1, b :: acc2, c :: acc3, e :: acc4)
+        | drop1 _ = ([], [], [], [], [])
+      val (rD, r1, r2, r3, r4) = drop1 (shp, s1, s2, s3, s4, [], [], [], [], [])
+      fun merge ([], [], [], [], [], accD, acc1, acc2, acc3, acc4) =
+            (accD, acc1, acc2, acc3, acc4)
+        | merge ([d], [a], [b], [c], [e], accD, acc1, acc2, acc3, acc4) =
+            (d :: accD, a :: acc1, b :: acc2, c :: acc3, e :: acc4)
+        | merge (d_in :: d_out :: ds, a_in :: a_out :: aa, b_in :: b_out :: bb,
+                 c_in :: c_out :: cc, e_in :: e_out :: ee, accD, acc1, acc2, acc3, acc4) =
+            if strideMatches (d_in, a_in, a_out)
+               andalso strideMatches (d_in, b_in, b_out)
+               andalso strideMatches (d_in, c_in, c_out)
+               andalso strideMatches (d_in, e_in, e_out)
+               andalso canMulDims (d_in, d_out) then
+              merge ((d_in * d_out) :: ds, a_in :: aa, b_in :: bb, c_in :: cc, e_in :: ee,
+                     accD, acc1, acc2, acc3, acc4)
+            else
+              merge (d_out :: ds, a_out :: aa, b_out :: bb, c_out :: cc, e_out :: ee,
+                     d_in :: accD, a_in :: acc1, b_in :: acc2, c_in :: acc3, e_in :: acc4)
+        | merge _ = ([], [], [], [], [])
+    in
+      merge (rD, r1, r2, r3, r4, [], [], [], [], [])
     end
 
   fun forEach2 (shp : int list, s1 : int list, o1 : int, s2 : int list, o2 : int,
@@ -450,6 +537,35 @@ struct
       recLoop (cD, c1, c2, c3, o1, o2, o3)
     end
 
+  fun forEach4 (shp : int list, s1 : int list, o1 : int, s2 : int list, o2 : int,
+                s3 : int list, o3 : int, s4 : int list, o4 : int,
+                f : int * int * int * int -> unit) : unit =
+    let
+      val (cD, c1, c2, c3, c4) = coalesce4 (shp, s1, s2, s3, s4)
+      fun recLoop ([], [], [], [], [], p1, p2, p3, p4) = f (p1, p2, p3, p4)
+        | recLoop ([d], [st1], [st2], [st3], [st4], p1, p2, p3, p4) =
+            let
+              fun inner (k, q1, q2, q3, q4) =
+                if k >= d then ()
+                else (f (q1, q2, q3, q4);
+                      inner (k + 1, q1 + st1, q2 + st2, q3 + st3, q4 + st4))
+            in
+              inner (0, p1, p2, p3, p4)
+            end
+        | recLoop (d :: ds, st1 :: ss1, st2 :: ss2, st3 :: ss3, st4 :: ss4, p1, p2, p3, p4) =
+            let
+              fun outer (k, q1, q2, q3, q4) =
+                if k >= d then ()
+                else (recLoop (ds, ss1, ss2, ss3, ss4, q1, q2, q3, q4);
+                      outer (k + 1, q1 + st1, q2 + st2, q3 + st3, q4 + st4))
+            in
+              outer (0, p1, p2, p3, p4)
+            end
+        | recLoop _ = ()
+    in
+      recLoop (cD, c1, c2, c3, c4, o1, o2, o3, o4)
+    end
+
   (* ---- Metadata ---- *)
 
   fun dtype (x : 'a t) = #dtype x
@@ -480,10 +596,74 @@ struct
         {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = 0, cap = 0,
          store = D.allocVec dt (0, D.zeroOf dt)}
       else
-        case (ord, #store x, D.id dt) of
-          (COrder, SReal64 v, F64) =>
-            if isCContiguous x andalso #offset x = 0 andalso RealVector.length v = n then x
-            else
+        let
+          val _ = validateShapeForDtype (dt, shp)
+        in
+          case (ord, #store x, D.id dt) of
+            (COrder, SReal64 v, F64) =>
+              if isCContiguous x andalso #offset x = 0 andalso RealVector.length v = n then x
+              else
+                let
+                  val dst = RealArray.array (n, 0.0)
+                  val () =
+                    if isCContiguous x then
+                      let
+                        val off = #offset x
+                        fun loop i =
+                          if i >= n then ()
+                          else (RealArray.update (dst, i, RealVector.sub (v, off + i)); loop (i + 1))
+                      in
+                        loop 0
+                      end
+                    else
+                      forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
+                        RealArray.update (dst, di, RealVector.sub (v, si)))
+                in
+                  {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
+                   store = SReal64 (RealArray.vector dst)}
+                end
+          | (COrder, SReal64 v, C128) =>
+              if isCContiguous x andalso #offset x = 0 andalso RealVector.length v = 2 * n then x
+              else
+                let
+                  val dst = RealArray.array (2 * n, 0.0)
+                  val () =
+                    forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
+                      (RealArray.update (dst, 2 * di, RealVector.sub (v, 2 * si));
+                       RealArray.update (dst, 2 * di + 1, RealVector.sub (v, 2 * si + 1))))
+                in
+                  {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
+                   store = SReal64 (RealArray.vector dst)}
+                end
+          | _ =>
+              let
+                val m = D.allocArr dt (n, D.zeroOf dt)
+                val () =
+                  forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
+                    D.updateArr dt (m, di, D.subVec dt (#store x, si)))
+              in
+                {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
+                 store = D.freezeArr dt m}
+              end
+        end
+    end
+
+  fun copy (x : 'a t) : 'a t =
+    let
+      val dt = #dtype x
+      val shp = #shape x
+      val n = #size x
+      val dstStr = cStrides shp
+    in
+      if n = 0 then
+        {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = 0, cap = 0,
+         store = D.allocVec dt (0, D.zeroOf dt)}
+      else
+        let
+          val _ = validateShapeForDtype (dt, shp)
+        in
+          case (#store x, D.id dt) of
+            (SReal64 v, F64) =>
               let
                 val dst = RealArray.array (n, 0.0)
                 val () =
@@ -503,50 +683,16 @@ struct
                 {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
                  store = SReal64 (RealArray.vector dst)}
               end
-        | (COrder, SReal64 v, C128) =>
-            if isCContiguous x andalso #offset x = 0 andalso RealVector.length v = 2 * n then x
-            else
+          | _ =>
               let
-                val dst = RealArray.array (2 * n, 0.0)
+                val m = D.allocArr dt (n, D.zeroOf dt)
                 val () =
                   forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
-                    (RealArray.update (dst, 2 * di, RealVector.sub (v, 2 * si));
-                     RealArray.update (dst, 2 * di + 1, RealVector.sub (v, 2 * si + 1))))
+                    D.updateArr dt (m, di, D.subVec dt (#store x, si)))
               in
                 {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
-                 store = SReal64 (RealArray.vector dst)}
+                 store = D.freezeArr dt m}
               end
-        | _ =>
-            let
-              val m = D.allocArr dt (n, D.zeroOf dt)
-              val () =
-                forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
-                  D.updateArr dt (m, di, D.subVec dt (#store x, si)))
-            in
-              {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
-               store = D.freezeArr dt m}
-            end
-    end
-
-  fun copy (x : 'a t) : 'a t =
-    let
-      val dt = #dtype x
-      val shp = #shape x
-      val n = #size x
-      val dstStr = cStrides shp
-    in
-      if n = 0 then
-        {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = 0, cap = 0,
-         store = D.allocVec dt (0, D.zeroOf dt)}
-      else
-        let
-          val m = D.allocArr dt (n, D.zeroOf dt)
-          val () =
-            forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
-              D.updateArr dt (m, di, D.subVec dt (#store x, si)))
-        in
-          {dtype = dt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
-           store = D.freezeArr dt m}
         end
     end
 
@@ -568,7 +714,7 @@ struct
 
   fun full (dt : 'a dtype) (shp : int list, v : 'a) : 'a t =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (dt, shp)
     in
       {dtype = dt, shape = shp, strides = cStrides shp, offset = 0, size = n, cap = n,
        store = D.allocVec dt (n, v)}
@@ -586,7 +732,7 @@ struct
 
   fun fromList (dt : 'a dtype) (shp : int list, xs : 'a list) : 'a t =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (dt, shp)
       val m = List.length xs
     in
       if m <> n then
@@ -599,7 +745,7 @@ struct
 
   fun fromVector (dt : 'a dtype) (shp : int list, v : 'a vector) : 'a t =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (dt, shp)
       val m = Vector.length v
     in
       if m <> n then
@@ -612,7 +758,7 @@ struct
 
   fun fromRealVector (shp : int list, v : RealVector.vector) : real t =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (D.f64, shp)
       val m = RealVector.length v
     in
       if m <> n then
@@ -636,7 +782,7 @@ struct
 
   fun fromComplex128RealVector (shp : int list, v : RealVector.vector) : D.complex128 t =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (D.c128, shp)
       val expectedLen = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
       val actualLen = IntInf.fromInt (RealVector.length v)
     in
@@ -672,7 +818,7 @@ struct
         | NONE =>
             TensorError.fail (TensorError.UnsupportedDtype,
               "fromBytes: boxed dtype " ^ D.name dt ^ " has no byte layout")
-      val n = validateShape shp
+      val n = validateShapeForDtype (dt, shp)
       val expectedBytes = IntInf.* (IntInf.fromInt n, IntInf.fromInt sz)
       val actualBytes = IntInf.fromInt (Word8Vector.length bytes)
       val () =
@@ -746,7 +892,7 @@ struct
 
   fun tabulate (dt : 'a dtype) (shp : int list, f : int list -> 'a) : 'a t =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (dt, shp)
     in
       if n = 0 then zeros dt shp
       else if null shp then scalar dt (f [])
@@ -872,21 +1018,28 @@ struct
         fun coalesceOld [] = []
           | coalesceOld [(d, s)] = [(d, s)]
           | coalesceOld ((d1, s1) :: (d2, s2) :: rest) =
-              if s1 = d2 * s2 then coalesceOld ((d1 * d2, s2) :: rest)
+              if strideMatches (d2, s2, s1) andalso canMulDims (d1, d2) then
+                coalesceOld ((d1 * d2, s2) :: rest)
               else (d1, s1) :: coalesceOld ((d2, s2) :: rest)
         val oldBlocks = coalesceOld (filterSingletons (oldShape, oldStrides))
 
+        fun safeMulStride (f : int, s : int) : int option =
+          let val p = IntInf.* (IntInf.fromInt f, IntInf.fromInt s)
+          in if IntInf.>= (p, minIntInf) andalso IntInf.<= (p, maxIntInf) then SOME (IntInf.toInt p) else NONE end
+
         fun assignChunk (ns, 1, _, acc) = SOME (List.rev acc, ns)
           | assignChunk (1 :: ns, target, baseStride, acc) =
-              assignChunk (ns, target, baseStride, (target * baseStride) :: acc)
+              let val st = case safeMulStride (target, baseStride) of SOME v => v | NONE => 0
+              in assignChunk (ns, target, baseStride, st :: acc) end
           | assignChunk (n :: ns, target, baseStride, acc) =
               if target mod n <> 0 then NONE
               else
                 let
                   val rem = target div n
-                  val st = rem * baseStride
                 in
-                  assignChunk (ns, rem, baseStride, st :: acc)
+                  case safeMulStride (rem, baseStride) of
+                    NONE => NONE
+                  | SOME st => assignChunk (ns, rem, baseStride, st :: acc)
                 end
           | assignChunk ([], _, _, _) = NONE
 
@@ -1220,7 +1373,7 @@ struct
               val st = Int.max (0, Int.min (d, st0))
               val sp0 = case stopOpt of NONE => d | SOME b => if b < 0 then d + b else b
               val sp = Int.max (0, Int.min (d, sp0))
-              val len = if sp <= st then 0 else (sp - st + stp - 1) div stp
+              val len = if sp <= st then 0 else 1 + (sp - st - 1) div stp
             in
               (if len = 0 then 0 else st, len, stp)
             end
@@ -1230,8 +1383,10 @@ struct
               val st = if st0 < 0 then ~1 else if st0 >= d then d - 1 else st0
               val sp0 = case stopOpt of NONE => ~1 | SOME b => if b < 0 then d + b else b
               val sp = if sp0 < 0 then ~1 else if sp0 >= d then d - 1 else sp0
-              val astp = ~stp
-              val len = if st <= sp then 0 else (st - sp + astp - 1) div astp
+              val astpInf = IntInf.~ (IntInf.fromInt stp)
+              val len =
+                if st <= sp then 0
+                else 1 + IntInf.toInt (IntInf.div (IntInf.fromInt (st - sp - 1), astpInf))
             in
               (if len = 0 then 0 else st, len, stp)
             end
@@ -1257,8 +1412,14 @@ struct
         | step (Range {start, stop, step = stp} :: its, d :: ds, s :: ss, curOff, accD, accS) =
             let
               val (st, len, effStep) = adjustRange (d, start, stop, stp)
+              val strInf = IntInf.* (IntInf.fromInt s, IntInf.fromInt effStep)
+              val newS =
+                if IntInf.>= (strInf, minIntInf) andalso IntInf.<= (strInf, maxIntInf) then
+                  IntInf.toInt strInf
+                else if len <= 1 then 0
+                else TensorError.fail (TensorError.InvalidStride, "slice: stride overflow")
             in
-              step (its, ds, ss, curOff + st * s, len :: accD, (s * effStep) :: accS)
+              step (its, ds, ss, curOff + st * s, len :: accD, newS :: accS)
             end
         | step _ = TensorError.fail (TensorError.InvalidAxis, "slice item mismatch")
 
@@ -1270,8 +1431,9 @@ struct
 
   fun slice (x : 'a t, items : slice_item list) : 'a t =
     let
-      val (newShp, newStr, newOff) = sliceMeta (#shape x, #strides x, #offset x, items)
+      val (newShp, newStr, newOff0) = sliceMeta (#shape x, #strides x, #offset x, items)
       val newSize = validateShape newShp
+      val newOff = if newSize = 0 then 0 else newOff0
       val () = checkBounds (newShp, newStr, newOff, #cap x)
     in
       {dtype = #dtype x, shape = newShp, strides = newStr,
@@ -1302,7 +1464,8 @@ struct
             else
               walk (i + 1, ds, ss, curOff, s :: accS)
         | walk _ = ([], 0)
-      val (newStr, newOff) = walk (0, #shape x, #strides x, #offset x, [])
+      val (newStr, newOff0) = walk (0, #shape x, #strides x, #offset x, [])
+      val newOff = if #size x = 0 then 0 else newOff0
       val () = checkBounds (#shape x, newStr, newOff, #cap x)
     in
       {dtype = #dtype x, shape = #shape x, strides = newStr,
@@ -1328,19 +1491,23 @@ struct
       val d2 = Vector.sub (shpV, a2)
       val s1 = Vector.sub (strV, a1)
       val s2 = Vector.sub (strV, a2)
-      val (diagLen, newOff) =
+      val diagInf = IntInf.fromInt diagOff
+      val d1Inf = IntInf.fromInt d1
+      val d2Inf = IntInf.fromInt d2
+      val zeroInf = IntInf.fromInt 0
+      val (diagLen, newOff0) =
         if diagOff >= 0 then
           let
-            val l = Int.max (0, Int.min (d1, d2 - diagOff))
+            val l = IntInf.toInt (IntInf.max (zeroInf, IntInf.min (d1Inf, IntInf.- (d2Inf, diagInf))))
             val off' = if l > 0 then #offset x + diagOff * s2 else #offset x
           in
             (l, off')
           end
         else
           let
-            val k = ~diagOff
-            val l = Int.max (0, Int.min (d1 - k, d2))
-            val off' = if l > 0 then #offset x + k * s1 else #offset x
+            val kInf = IntInf.~ diagInf
+            val l = IntInf.toInt (IntInf.max (zeroInf, IntInf.min (IntInf.- (d1Inf, kInf), d2Inf)))
+            val off' = if l > 0 then #offset x + IntInf.toInt kInf * s1 else #offset x
           in
             (l, off')
           end
@@ -1350,6 +1517,7 @@ struct
         else keep (i + 1, Vector.sub (shpV, i) :: accD, Vector.sub (strV, i) :: accS)
       val (newShp, newStr) = keep (0, [], [])
       val newSize = validateShape newShp
+      val newOff = if newSize = 0 then 0 else newOff0
       val () = checkBounds (newShp, newStr, newOff, #cap x)
     in
       {dtype = #dtype x, shape = newShp, strides = newStr,
@@ -1385,15 +1553,23 @@ struct
             "unfold: window size " ^ Int.toString winSize ^ " exceeds axis size " ^ Int.toString dAx)
         else ()
       val nWin = (dAx - winSize) div step + 1
+      val stepStr =
+        let val p = IntInf.* (IntInf.fromInt sAx, IntInf.fromInt step)
+        in
+          if IntInf.>= (p, minIntInf) andalso IntInf.<= (p, maxIntInf) then IntInf.toInt p
+          else if nWin <= 1 then 0
+          else TensorError.fail (TensorError.InvalidStride, "unfold: stride overflow")
+        end
       val newShp =
         List.tabulate (rk, fn i => if i = ax then nWin else Vector.sub (shpV, i)) @ [winSize]
       val newStr =
-        List.tabulate (rk, fn i => if i = ax then sAx * step else Vector.sub (strV, i)) @ [sAx]
+        List.tabulate (rk, fn i => if i = ax then stepStr else Vector.sub (strV, i)) @ [sAx]
       val newSize = validateShape newShp
-      val () = checkBounds (newShp, newStr, #offset x, #cap x)
+      val newOff = if newSize = 0 then 0 else #offset x
+      val () = checkBounds (newShp, newStr, newOff, #cap x)
     in
       {dtype = #dtype x, shape = newShp, strides = newStr,
-       offset = #offset x, size = newSize, cap = #cap x, store = #store x}
+       offset = newOff, size = newSize, cap = #cap x, store = #store x}
     end
 
   (* ---- Casting & Elementwise Ops ---- *)
@@ -1404,9 +1580,37 @@ struct
       val srcId = D.id srcDt
       val dstId = D.id dstDt
       val shp = #shape x
-      val n = #size x
+      val n = validateShapeForDtype (dstDt, shp)
+      val isBoxedSrc = case srcId of Boxed _ => true | _ => false
+      val isBoxedDst = case dstId of Boxed _ => true | _ => false
     in
-      if n = 0 then zeros dstDt shp
+      if isBoxedSrc orelse isBoxedDst then
+        if sameId (srcId, dstId) then
+          if n = 0 then zeros dstDt shp
+          else
+            let
+              val c = copy x
+            in
+              case #store c of
+                SBoxed ex =>
+                  (case D.unpackBoxed dstDt ex of
+                     SOME v =>
+                       {dtype = dstDt, shape = #shape c, strides = #strides c,
+                        offset = 0, size = n, cap = n, store = D.fromVecVec dstDt v}
+                   | NONE => TensorError.fail (TensorError.DtypeMismatch, "boxed witness mismatch in cast"))
+              | _ => TensorError.fail (TensorError.DtypeMismatch, "expected boxed store")
+            end
+        else
+          TensorError.fail (TensorError.UnsupportedDtype,
+            "cannot cast " ^ D.name srcDt ^ " to " ^ D.name dstDt)
+      else if n = 0 then zeros dstDt shp
+      else if sameId (srcId, dstId) andalso srcId = D.F64 then
+        let
+          val c = copy x
+        in
+          {dtype = dstDt, shape = #shape c, strides = #strides c,
+           offset = 0, size = n, cap = n, store = #store c}
+        end
       else
         let
           val conv : 'a -> 'b =
@@ -1480,33 +1684,15 @@ struct
                      (SOME f, SOME g) => g o f
                    | _ => TensorError.fail (TensorError.UnsupportedDtype,
                             "cannot cast " ^ D.name srcDt ^ " to " ^ D.name dstDt))
+          val m = D.allocArr dstDt (n, D.zeroOf dstDt)
+          val dstStr = cStrides shp
+          val st = #store x
+          val () =
+            forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
+              D.updateArr dstDt (m, di, conv (D.subVec srcDt (st, si))))
         in
-          if sameId (srcId, dstId) andalso (case D.id srcDt of Boxed _ => true | _ => false) then
-            (* For boxed identical dtype: direct boxed vector copy via pack/unpack prism *)
-            let
-              val c = copy x
-            in
-              case #store c of
-                SBoxed ex =>
-                  (case D.unpackBoxed dstDt ex of
-                     SOME v =>
-                       {dtype = dstDt, shape = #shape c, strides = #strides c,
-                        offset = 0, size = n, cap = n, store = D.fromVecVec dstDt v}
-                   | NONE => TensorError.fail (TensorError.DtypeMismatch, "boxed witness mismatch in cast"))
-              | _ => TensorError.fail (TensorError.DtypeMismatch, "expected boxed store")
-            end
-          else
-            let
-              val m = D.allocArr dstDt (n, D.zeroOf dstDt)
-              val dstStr = cStrides shp
-              val st = #store x
-              val () =
-                forEach2 (shp, #strides x, #offset x, dstStr, 0, fn (si, di) =>
-                  D.updateArr dstDt (m, di, conv (D.subVec srcDt (st, si))))
-            in
-              {dtype = dstDt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
-               store = D.freezeArr dstDt m}
-            end
+          {dtype = dstDt, shape = shp, strides = dstStr, offset = 0, size = n, cap = n,
+           store = D.freezeArr dstDt m}
         end
     end
 
@@ -1522,9 +1708,9 @@ struct
                     opName ^ ": dtype " ^ D.name dt ^ " does not support ring arithmetic")
       val f = getFn rops
       val outShp = broadcastShapes (#shape a, #shape b)
+      val n = validateShapeForDtype (dt, outShp)
       val ba = broadcastTo (a, outShp)
       val bb = broadcastTo (b, outShp)
-      val n = #size ba
       val dstStr = cStrides outShp
     in
       if n = 0 then zeros dt outShp
@@ -1533,17 +1719,21 @@ struct
           (F64, SReal64 va, SReal64 vb) =>
             let
               val dst = RealArray.array (n, 0.0)
+              val f64Op : real * real -> real =
+                case opName of
+                  "add" => Real.+
+                | "sub" => Real.-
+                | _ => Real.*
               val () =
-                if isCContiguous ba andalso isCContiguous bb andalso #offset ba = 0 andalso #offset bb = 0 then
+                if isCContiguous ba andalso isCContiguous bb then
                   let
+                    val offA = #offset ba
+                    val offB = #offset bb
                     fun loop i =
                       if i >= n then ()
                       else
                         (RealArray.update (dst, i,
-                           case opName of
-                             "add" => RealVector.sub (va, i) + RealVector.sub (vb, i)
-                           | "sub" => RealVector.sub (va, i) - RealVector.sub (vb, i)
-                           | _ => RealVector.sub (va, i) * RealVector.sub (vb, i));
+                           f64Op (RealVector.sub (va, offA + i), RealVector.sub (vb, offB + i)));
                          loop (i + 1))
                   in
                     loop 0
@@ -1551,11 +1741,7 @@ struct
                 else
                   forEach3 (outShp, #strides ba, #offset ba, #strides bb, #offset bb, dstStr, 0,
                     fn (ia, ib, ic) =>
-                      RealArray.update (dst, ic,
-                        case opName of
-                          "add" => RealVector.sub (va, ia) + RealVector.sub (vb, ib)
-                        | "sub" => RealVector.sub (va, ia) - RealVector.sub (vb, ib)
-                        | _ => RealVector.sub (va, ia) * RealVector.sub (vb, ib)))
+                      RealArray.update (dst, ic, f64Op (RealVector.sub (va, ia), RealVector.sub (vb, ib))))
             in
               {dtype = dt, shape = outShp, strides = dstStr, offset = 0, size = n, cap = n,
                store = SReal64 (RealArray.vector dst)}
@@ -1584,38 +1770,65 @@ struct
       val () = checkSameDtype (a, b)
       val dt = #dtype a
       val outShp = broadcastShapes (#shape a, #shape b)
+      val n = validateShapeForDtype (dt, outShp)
       val ba = broadcastTo (a, outShp)
       val bb = broadcastTo (b, outShp)
-      val n = #size ba
       val dstStr = cStrides outShp
     in
       if n = 0 then zeros dt outShp
       else
-        case D.fieldOps dt of
-          SOME fops =>
+        case (D.id dt, #store ba, #store bb) of
+          (F64, SReal64 va, SReal64 vb) =>
             let
-              val f = #div fops
-              val dst = D.allocArr dt (n, D.zeroOf dt)
-              val sa = #store ba
-              val sb = #store bb
+              val dst = RealArray.array (n, 0.0)
               val () =
-                forEach3 (outShp, #strides ba, #offset ba, #strides bb, #offset bb, dstStr, 0,
-                  fn (ia, ib, ic) =>
-                    D.updateArr dt (dst, ic, f (D.subVec dt (sa, ia), D.subVec dt (sb, ib))))
+                if isCContiguous ba andalso isCContiguous bb then
+                  let
+                    val offA = #offset ba
+                    val offB = #offset bb
+                    fun loop i =
+                      if i >= n then ()
+                      else
+                        (RealArray.update (dst, i,
+                           RealVector.sub (va, offA + i) / RealVector.sub (vb, offB + i));
+                         loop (i + 1))
+                  in
+                    loop 0
+                  end
+                else
+                  forEach3 (outShp, #strides ba, #offset ba, #strides bb, #offset bb, dstStr, 0,
+                    fn (ia, ib, ic) =>
+                      RealArray.update (dst, ic, RealVector.sub (va, ia) / RealVector.sub (vb, ib)))
             in
               {dtype = dt, shape = outShp, strides = dstStr, offset = 0, size = n, cap = n,
-               store = D.freezeArr dt dst}
+               store = SReal64 (RealArray.vector dst)}
             end
-        | NONE =>
-            TensorError.fail (TensorError.UnsupportedDtype,
-              "div: dtype " ^ D.name dt ^ " does not support field division")
+        | _ =>
+            case D.fieldOps dt of
+              SOME fops =>
+                let
+                  val f = #div fops
+                  val dst = D.allocArr dt (n, D.zeroOf dt)
+                  val sa = #store ba
+                  val sb = #store bb
+                  val () =
+                    forEach3 (outShp, #strides ba, #offset ba, #strides bb, #offset bb, dstStr, 0,
+                      fn (ia, ib, ic) =>
+                        D.updateArr dt (dst, ic, f (D.subVec dt (sa, ia), D.subVec dt (sb, ib))))
+                in
+                  {dtype = dt, shape = outShp, strides = dstStr, offset = 0, size = n, cap = n,
+                   store = D.freezeArr dt dst}
+                end
+            | NONE =>
+                TensorError.fail (TensorError.UnsupportedDtype,
+                  "div: dtype " ^ D.name dt ^ " does not support field division")
     end
 
   (* ---- Mutable Tensor Handles ---- *)
 
   fun mutFull (dt : 'a dtype) (shp : int list, v : 'a) : 'a mut =
     let
-      val n = validateShape shp
+      val n = validateShapeForDtype (dt, shp)
     in
       {dtype = dt, shape = shp, strides = cStrides shp, offset = 0, size = n, cap = n,
        store = D.allocArr dt (n, v)}
@@ -1699,8 +1912,9 @@ struct
 
   fun mutSliceView (m : 'a mut, items : slice_item list) : 'a mut =
     let
-      val (newShp, newStr, newOff) = sliceMeta (#shape m, #strides m, #offset m, items)
+      val (newShp, newStr, newOff0) = sliceMeta (#shape m, #strides m, #offset m, items)
       val newSize = validateShape newShp
+      val newOff = if newSize = 0 then 0 else newOff0
       val () = checkBounds (newShp, newStr, newOff, #cap m)
     in
       {dtype = #dtype m, shape = newShp, strides = newStr,
@@ -1760,14 +1974,7 @@ struct
         | NONE => TensorError.fail (TensorError.UnsupportedDtype,
                     opName ^ ": dtype " ^ D.name dt ^ " does not support ring arithmetic")
       val f = getFn rops
-      val abShp = broadcastShapes (#shape a, #shape b)
-      val () =
-        if abShp <> #shape dst then
-          (* Also check if abShp broadcasts into #shape dst *)
-          let
-            val _ = broadcastTo (zeros dt abShp, #shape dst)
-          in () end
-        else ()
+      val _ = broadcastShapes (#shape a, #shape b)
       val ba = broadcastTo (a, #shape dst)
       val bb = broadcastTo (b, #shape dst)
       val sa = #store ba

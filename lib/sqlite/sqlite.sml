@@ -130,11 +130,19 @@ struct
      tableName : string,
      rowid : Int64.int}
 
+  structure FtsRowKey =
+  struct
+    type ord_key = Int64.int
+    val compare = Int64.compare
+  end
+  structure FtsRowMap = OrdMapFn (FtsRowKey)
+
   type active_fts_state =
     {tableName : string option ref,
      queryStr : string option ref,
      tokenizer : SqliteFts5.tokenizer ref,
-     currentRow : (Int64.int * SqliteValue.value list * real option) option ref}
+     currentRow : (Int64.int * SqliteValue.value list * real option) option ref,
+     rowsByRid : (SqliteValue.value list * real option) FtsRowMap.map ref}
 
   type db =
     {dml : D.db_state,
@@ -324,6 +332,7 @@ struct
         end
     | S.SchemaError msg =>
         if isReadOnlyMsg msg then mkError (ErrReadOnly, msg, sqlOpt, NONE)
+        else if isConstraintMsg msg then mkError (ErrConstraint, msg, sqlOpt, NONE)
         else mkError (ErrError, msg, sqlOpt, NONE)
     | SqliteExpr.ExprError msg =>
         if isTooBigMsg msg then mkError (ErrTooBig, msg, sqlOpt, NONE)
@@ -363,16 +372,20 @@ struct
         mkError (ErrInterrupt, "interrupted", sqlOpt, NONE)
     | SqliteExec.ExecError msg =>
         if isTooBigMsg msg then mkError (ErrTooBig, msg, sqlOpt, NONE)
+        else if String.isSubstring "datatype mismatch" (Ascii.toLower msg) then
+          mkError (ErrMismatch, msg, sqlOpt, NONE)
         else mkError (ErrError, msg, sqlOpt, NONE)
     | SqliteWindow.WindowError msg =>
-        mkError (ErrError, msg, sqlOpt, NONE)
+        if isTooBigMsg msg then mkError (ErrTooBig, msg, sqlOpt, NONE)
+        else mkError (ErrError, msg, sqlOpt, NONE)
     | SqliteBuiltins.TooBig msg =>
         mkError (ErrTooBig, msg, sqlOpt, NONE)
     | SqliteBuiltins.BuiltinError msg =>
         if isTooBigMsg msg then mkError (ErrTooBig, msg, sqlOpt, NONE)
         else mkError (ErrError, msg, sqlOpt, NONE)
     | SqliteJson1.JsonError msg =>
-        mkError (ErrError, msg, sqlOpt, NONE)
+        if isTooBigMsg msg then mkError (ErrTooBig, msg, sqlOpt, NONE)
+        else mkError (ErrError, msg, sqlOpt, NONE)
     | Fail msg =>
         if isConstraintMsg msg then mkError (ErrConstraint, msg, sqlOpt, NONE)
         else if isReadOnlyMsg msg then mkError (ErrReadOnly, msg, sqlOpt, NONE)
@@ -506,69 +519,10 @@ struct
   (* FTS5 Tokenizer & R*Tree Helpers                                        *)
   (* ====================================================================== *)
 
-  fun unquoteFtsArg (s : string) : string =
-    let
-      val t = Ascii.trim s
-      val n = String.size t
-    in
-      if n >= 2 then
-        let val c0 = String.sub (t, 0) val c1 = String.sub (t, n - 1)
-        in
-          if (c0 = #"'" andalso c1 = #"'") orelse (c0 = #"\"" andalso c1 = #"\"") then
-            String.substring (t, 1, n - 2)
-          else t
-        end
-      else t
-    end
-
-  fun resolveFtsTokenizerFromArgs (extraToks : SqliteFts5.tokenizer list, args : string list)
-      : SqliteFts5.tokenizer =
-    let
-      val defaultTok = SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
-      fun findTokArg [] = NONE
-        | findTokArg (a :: rest) =
-            let
-              val t = Ascii.trim a
-              val tl = Ascii.toLower t
-            in
-              if String.isPrefix "tokenize" tl then
-                let
-                  val after = Ascii.trim (String.extract (t, 8, NONE))
-                in
-                  if String.size after > 0 andalso String.sub (after, 0) = #"=" then
-                    SOME (unquoteFtsArg (String.extract (after, 1, NONE)))
-                  else findTokArg rest
-                end
-              else findTokArg rest
-            end
-      fun lookupBase nm =
-        case List.find (fn (tk : SqliteFts5.tokenizer) => norm (#name tk) = norm nm) extraToks of
-          SOME tk => tk
-        | NONE =>
-            case norm nm of
-              "unicode61" => defaultTok
-            | "ascii" => SqliteFts5.asciiTokenizer {tokenChars = "", separators = ""}
-            | "trigram" => SqliteFts5.trigramTokenizer {caseSensitive = false}
-            | _ => defaultTok
-    in
-      case findTokArg args of
-        NONE => defaultTok
-      | SOME spec =>
-          let
-            val parts = List.filter (fn s => s <> "") (String.fields Char.isSpace spec)
-          in
-            case parts of
-              [] => defaultTok
-            | ["porter"] => SqliteFts5.porterTokenizer defaultTok
-            | "porter" :: baseNm :: _ => SqliteFts5.porterTokenizer (lookupBase baseNm)
-            | nm :: _ => lookupBase nm
-          end
-    end
-
   fun wrapFts5Vtab (db : db, tblName : string, modArgs : string list, vt : SqliteVtab.vtab)
       : SqliteVtab.vtab =
     let
-      val tok = resolveFtsTokenizerFromArgs (!(#fts5Tokenizers db), modArgs)
+      val tok = SqliteFts5Internal.parseTokenizerFromArgs (!(#fts5Tokenizers db), modArgs)
       val nCols =
         let
           val cols = S.parseVtabColumns (#schemaSql vt)
@@ -610,18 +564,23 @@ struct
                 #tableName af := SOME tblName;
                 #queryStr af := !qRef;
                 #tokenizer af := tok;
-                #currentRow af := SOME (rid, rowList, rk)
+                #currentRow af := SOME (rid, rowList, rk);
+                #rowsByRid af := FtsRowMap.insert (!(#rowsByRid af), rid, (rowList, rk))
               end
         in
           {filter = fn (idxNum, idxStr, argv) =>
-             (rowLoaded := false;
-              qRef :=
-                (if idxNum mod 2 = 1 then
-                   case argv of v :: _ => SOME (SqliteValue.toText v) | [] => NONE
-                 else NONE);
-              (#filter inner) (idxNum, idxStr, argv);
-              if (#eof inner) () then #currentRow (#activeFts db) := NONE
-              else syncCurrentRow ()),
+             let val af = #activeFts db
+             in
+               rowLoaded := false;
+               #rowsByRid af := FtsRowMap.empty;
+               qRef :=
+                 (if idxNum mod 2 = 1 then
+                    case argv of v :: _ => SOME (SqliteValue.toText v) | [] => NONE
+                  else NONE);
+               (#filter inner) (idxNum, idxStr, argv);
+               if (#eof inner) () then #currentRow af := NONE
+               else syncCurrentRow ()
+             end,
            next = fn () =>
              (rowLoaded := false;
               (#next inner) ()),
@@ -630,7 +589,8 @@ struct
            rowid = fn () => (syncCurrentRow (); (#rowid inner) ()),
            close = fn () =>
              ((#close inner) ();
-              #currentRow (#activeFts db) := NONE)}
+              #currentRow (#activeFts db) := NONE;
+              #rowsByRid (#activeFts db) := FtsRowMap.empty)}
         end
     in
       {schemaSql = #schemaSql vt,
@@ -657,7 +617,16 @@ struct
     let
       val rndGen = ref (Random.fromEntropy ())
       fun ftsAuxScalar (fnName : string, args : SqliteValue.value list) : SqliteValue.value option =
-        let val af = #activeFts db
+        let
+          val af = #activeFts db
+          fun resolveFtsRow (arg0Opt : SqliteValue.value option) : (Int64.int * SqliteValue.value list * real option) option =
+            case arg0Opt of
+              SOME (SqliteValue.Int rid) =>
+                (case FtsRowMap.find (!(#rowsByRid af), rid) of
+                   SOME (rv, rk) => SOME (rid, rv, rk)
+                 | NONE => !(#currentRow af))
+            | _ => !(#currentRow af)
+          val rowOpt = resolveFtsRow (case args of a0 :: _ => SOME a0 | [] => NONE)
         in
           case norm fnName of
             "fts5_source_id" =>
@@ -666,7 +635,7 @@ struct
                | _ => SOME SqliteValue.Null)
           | "fts5" => SOME SqliteValue.Null
           | "bm25" =>
-              (case (args, !(#currentRow af)) of
+              (case (args, rowOpt) of
                  (_ :: w0 :: wRest, SOME (rid, rowVals, _)) =>
                    (case (!(#tableName af), !(#queryStr af), !(#execSqlHook db)) of
                       (SOME tblNm, SOME qStr, SOME execFn) =>
@@ -710,7 +679,7 @@ struct
                | (_, SOME (_, _, SOME rk)) => SOME (SqliteValue.Real rk)
                | _ => SOME (SqliteValue.Real 0.0))
           | "highlight" =>
-              (case (args, !(#currentRow af), !(#queryStr af)) of
+              (case (args, rowOpt, !(#queryStr af)) of
                  ([_, colV, openV, closeV], SOME (_, rowVals, _), SOME qStr) =>
                    let
                      val ci = Int64.toInt (SqliteValue.toInt64 colV)
@@ -726,7 +695,7 @@ struct
                    end
                | _ => SOME SqliteValue.Null)
           | "snippet" =>
-              (case (args, !(#currentRow af), !(#queryStr af)) of
+              (case (args, rowOpt, !(#queryStr af)) of
                  ([_, colV, openV, closeV, ellV, maxTokV], SOME (_, rowVals, _), SOME qStr) =>
                    let
                      val ci = Int64.toInt (SqliteValue.toInt64 colV)
@@ -1007,6 +976,7 @@ struct
              List.app (fn Q.OrderTerm {expr, ...} => visitExpr pass2 expr) orderBy;
              Option.app (fn {count, offset} =>
                (visitExpr pass2 count; Option.app (visitExpr pass2) offset)) limit)
+        | Q.SCreateTable {asSelect, ...} => Option.app (visitSelect pass2) asSelect
         | Q.SAttach {expr, ...} => visitExpr pass2 expr
         | Q.SVacuum {into, ...} => Option.app (visitExpr pass2) into
         | Q.SExplain {stmt = inner, ...} => visitStmt pass2 inner
@@ -1029,7 +999,13 @@ struct
         if d > maxDepth then
           raiseSqlite (ErrError, "Expression tree is too large (maximum depth " ^ Int.toString maxDepth ^ ")")
         else
-          let val recE = checkExprDepth (d + 1)
+          let
+            val recE = checkExprDepth (d + 1)
+            fun checkFrameBound (b : Q.frame_bound) =
+              case b of
+                Q.Preceding e => recE e
+              | Q.Following e => recE e
+              | _ => ()
           in
             case e of
               Q.ELiteral _ => ()
@@ -1040,7 +1016,7 @@ struct
             | Q.ECollate (x, _) => recE x
             | Q.EBetween {value, low, high, ...} => (recE value; recE low; recE high)
             | Q.EInList {value, items, ...} => (recE value; List.app recE items)
-            | Q.EInSelect {value, query, ...} => (recE value; checkSelect query)
+            | Q.EInSelect {value, query, ...} => (recE value; checkSelectDepth (d + 1) query)
             | Q.EInTable {value, args, ...} => (recE value; Option.app (List.app recE) args)
             | Q.ELike {value, pattern, escape, ...} =>
                 (recE value;
@@ -1065,58 +1041,78 @@ struct
                  else ();
                  List.app recE args;
                  Option.app recE filter;
-                 Option.app (fn Q.WindowSpec {partitionBy, orderBy, ...} =>
+                 Option.app (fn Q.WindowSpec {partitionBy, orderBy, frame, ...} =>
                    (List.app recE partitionBy;
-                    List.app (fn Q.OrderTerm {expr, ...} => recE expr) orderBy)) over)
-            | Q.ESubquery q => checkSelect q
-            | Q.EExists {query, ...} => checkSelect query
+                    List.app (fn Q.OrderTerm {expr, ...} => recE expr) orderBy;
+                    Option.app (fn {start, finish, ...} =>
+                      (checkFrameBound start; Option.app checkFrameBound finish)) frame)) over)
+            | Q.ESubquery q => checkSelectDepth (d + 1) q
+            | Q.EExists {query, ...} => checkSelectDepth (d + 1) query
             | Q.ERaise _ => ()
             | Q.ETuple xs => List.app recE xs
           end
 
       and checkExpr (e : Q.expr) : unit = checkExprDepth 0 e
 
-      and checkTableRef (tr : Q.table_ref) : unit =
-        case tr of
-          Q.FromTable {args, ...} => Option.app (List.app checkExpr) args
-        | Q.FromSubquery {query, ...} => checkSelect query
-        | Q.FromJoin {left, right, on, ...} =>
-            (checkTableRef left; checkTableRef right; Option.app checkExpr on)
+      and checkTableRefDepth (d : int) (tr : Q.table_ref) : unit =
+        if d > maxDepth then
+          raiseSqlite (ErrError, "Expression tree is too large (maximum depth " ^ Int.toString maxDepth ^ ")")
+        else
+          case tr of
+            Q.FromTable {args, ...} => Option.app (List.app (checkExprDepth (d + 1))) args
+          | Q.FromSubquery {query, ...} => checkSelectDepth (d + 1) query
+          | Q.FromJoin {left, right, on, ...} =>
+              (checkTableRefDepth (d + 1) left;
+               checkTableRefDepth (d + 1) right;
+               Option.app (checkExprDepth (d + 1)) on)
 
-      and checkCore (sc : Q.select_core) : unit =
-        case sc of
-          Q.ValuesCore rows =>
-            (case rows of
-               r :: _ =>
-                 if List.length r > maxCol then
-                   raiseSqlite (ErrTooBig, "too many columns in VALUES")
-                 else ()
-             | [] => ();
-             List.app (List.app checkExpr) rows)
-        | Q.SelectCore {columns, from, whereExpr, groupBy, having, ...} =>
-            (if List.length columns > maxCol then
-               raiseSqlite (ErrTooBig, "too many columns in result set")
-             else if List.length groupBy > maxCol then
-               raiseSqlite (ErrTooBig, "too many terms in GROUP BY clause")
-             else ();
-             List.app (fn Q.ResExpr (e, _) => checkExpr e | _ => ()) columns;
-             Option.app checkTableRef from;
-             Option.app checkExpr whereExpr;
-             List.app checkExpr groupBy;
-             Option.app checkExpr having)
+      and checkTableRef (tr : Q.table_ref) : unit = checkTableRefDepth 0 tr
 
-      and checkSelect (Q.SelectStmt {ctes, head, compounds, orderBy, limit, ...}) : unit =
-        (if 1 + List.length compounds > maxComp then
-           raiseSqlite (ErrError, "too many terms in compound SELECT")
-         else if List.length orderBy > maxCol then
-           raiseSqlite (ErrTooBig, "too many terms in ORDER BY clause")
-         else ();
-         List.app (fn Q.Cte {query, ...} => checkSelect query) ctes;
-         checkCore head;
-         List.app (fn (_, c) => checkCore c) compounds;
-         List.app (fn Q.OrderTerm {expr, ...} => checkExpr expr) orderBy;
-         Option.app (fn {count, offset} =>
-           (checkExpr count; Option.app checkExpr offset)) limit)
+      and checkCoreDepth (d : int) (sc : Q.select_core) : unit =
+        if d > maxDepth then
+          raiseSqlite (ErrError, "Expression tree is too large (maximum depth " ^ Int.toString maxDepth ^ ")")
+        else
+          let val recE = checkExprDepth (d + 1)
+          in
+            case sc of
+              Q.ValuesCore rows =>
+                (case rows of
+                   r :: _ =>
+                     if List.length r > maxCol then
+                       raiseSqlite (ErrTooBig, "too many columns in VALUES")
+                     else ()
+                 | [] => ();
+                 List.app (List.app recE) rows)
+            | Q.SelectCore {columns, from, whereExpr, groupBy, having, ...} =>
+                (if List.length columns > maxCol then
+                   raiseSqlite (ErrTooBig, "too many columns in result set")
+                 else if List.length groupBy > maxCol then
+                   raiseSqlite (ErrTooBig, "too many terms in GROUP BY clause")
+                 else ();
+                 List.app (fn Q.ResExpr (e, _) => recE e | _ => ()) columns;
+                 Option.app (checkTableRefDepth (d + 1)) from;
+                 Option.app recE whereExpr;
+                 List.app recE groupBy;
+                 Option.app recE having)
+          end
+
+      and checkSelectDepth (d : int) (Q.SelectStmt {ctes, head, compounds, orderBy, limit, ...}) : unit =
+        if d > maxDepth then
+          raiseSqlite (ErrError, "Expression tree is too large (maximum depth " ^ Int.toString maxDepth ^ ")")
+        else
+          (if 1 + List.length compounds > maxComp then
+             raiseSqlite (ErrError, "too many terms in compound SELECT")
+           else if List.length orderBy > maxCol then
+             raiseSqlite (ErrTooBig, "too many terms in ORDER BY clause")
+           else ();
+           List.app (fn Q.Cte {query, ...} => checkSelectDepth (d + 1) query) ctes;
+           checkCoreDepth (d + 1) head;
+           List.app (fn (_, c) => checkCoreDepth (d + 1) c) compounds;
+           List.app (fn Q.OrderTerm {expr, ...} => checkExprDepth (d + 1) expr) orderBy;
+           Option.app (fn {count, offset} =>
+             (checkExprDepth (d + 1) count; Option.app (checkExprDepth (d + 1)) offset)) limit)
+
+      and checkSelect (q : Q.select_stmt) : unit = checkSelectDepth 0 q
     in
       case st of
         Q.SSelect q => checkSelect q
@@ -1261,6 +1257,77 @@ struct
                orderBy = List.map (fn Q.OrderTerm {expr, order, nulls} =>
                  Q.OrderTerm {expr = rwExpr tblDef expr, order = order, nulls = nulls}) orderBy,
                frame = frame}
+          and findVisibleTableCols (schemaOpt : string option, tblName : string) : string list option =
+            let
+              fun fromEntry (de : D.db_entry) : string list option =
+                let
+                  val tblOpt =
+                    case S.findTable (!(#catalog de), tblName) of
+                      SOME t => SOME t
+                    | NONE => S.findTable (D.refreshEntryCatalog de, tblName)
+                in
+                  Option.map (fn (tbl : S.table_info) =>
+                    List.mapPartial (fn (c : S.column_info) =>
+                      if #hidden c then NONE else SOME (#name c)) (#columns tbl)) tblOpt
+                end
+            in
+              case schemaOpt of
+                SOME s =>
+                  (case D.findDbEntry (#dml db, s) of
+                     SOME de => fromEntry de
+                   | NONE => NONE)
+              | NONE =>
+                  let
+                    fun find [] = NONE
+                      | find (de :: rest) =
+                          case fromEntry de of
+                            SOME cs => SOME cs
+                          | NONE => find rest
+                  in
+                    find (D.searchOrderEntries (#dml db))
+                  end
+            end
+
+          and collectFromTables (trOpt : Q.table_ref option)
+              : (string option * string * string) list * bool =
+            let
+              fun go (Q.FromTable {schema, name, alias, ...}) =
+                    ([(schema, name, Option.getOpt (alias, name))], true)
+                | go (Q.FromSubquery _) = ([], false)
+                | go (Q.FromJoin {left, right, natural, using, ...}) =
+                    let
+                      val (lt, lo) = go left
+                      val (rt, ro) = go right
+                      val plain = lo andalso ro andalso not natural andalso not (Option.isSome using)
+                    in
+                      (lt @ rt, plain)
+                    end
+            in
+              case trOpt of
+                NONE => ([], true)
+              | SOME tr => go tr
+            end
+
+          and expandTableStar (schemaOpt : string option, realTbl : string, qualOpt : string option)
+              : Q.result_column list option =
+            case findVisibleTableCols (schemaOpt, realTbl) of
+              NONE => NONE
+            | SOME colNames =>
+                let
+                  val anyIgnored = ref false
+                  val expanded =
+                    List.map (fn cn =>
+                      case callAuth (AuthRead, SOME realTbl, SOME cn, schemaOpt) of
+                        AuthIgnore =>
+                          (anyIgnored := true;
+                           Q.ResExpr (Q.ELiteral SqliteValue.Null, SOME cn))
+                      | _ =>
+                          Q.ResExpr (Q.EColumn {schema = NONE, table = qualOpt, column = cn}, SOME cn))
+                      colNames
+                in
+                  if !anyIgnored then SOME expanded else NONE
+                end
+
           and firstTableName (trOpt : Q.table_ref option) : string option =
             case trOpt of
               SOME (Q.FromTable {name, ...}) => SOME name
@@ -1283,10 +1350,38 @@ struct
                 let
                   val tDef = firstTableName from
                   val rwe = rwExpr tDef
+                  val (fromTables, allPlainTables) = collectFromTables from
+                  fun rwResCol rc =
+                    case rc of
+                      Q.ResExpr (e, a) => [Q.ResExpr (rwe e, a)]
+                    | Q.ResTableAll qName =>
+                        (case List.find (fn (_, _, qual) => norm qual = norm qName) fromTables of
+                           SOME (sOpt, realTbl, qual) =>
+                             (case expandTableStar (sOpt, realTbl, SOME qual) of
+                                SOME exp => exp
+                              | NONE => [rc])
+                         | NONE => [rc])
+                    | Q.ResAll =>
+                        let
+                          val anyIgnored = ref false
+                          val perTable =
+                            List.map (fn (sOpt, realTbl, qual) =>
+                              case expandTableStar (sOpt, realTbl, SOME qual) of
+                                SOME exp => (anyIgnored := true; SOME exp)
+                              | NONE =>
+                                  Option.map (fn cs =>
+                                    List.map (fn cn =>
+                                      Q.ResExpr (Q.EColumn {schema = NONE, table = SOME qual, column = cn}, SOME cn)) cs)
+                                    (findVisibleTableCols (sOpt, realTbl))) fromTables
+                        in
+                          if !anyIgnored andalso allPlainTables andalso List.all Option.isSome perTable then
+                            List.concat (List.map Option.valOf perTable)
+                          else [rc]
+                        end
                 in
                   Q.SelectCore
                     {distinct = distinct,
-                     columns = List.map (fn Q.ResExpr (e, a) => Q.ResExpr (rwe e, a) | rc => rc) columns,
+                     columns = List.concat (List.map rwResCol columns),
                      from = Option.map rwTableRef from,
                      whereExpr = Option.map rwe whereExpr,
                      groupBy = List.map rwe groupBy,
@@ -1308,8 +1403,12 @@ struct
                 limit = Option.map (fn {count, offset} =>
                   {count = rwExpr NONE count, offset = Option.map (rwExpr NONE) offset}) limit})
 
-          fun rwRet tDef =
-            List.map (fn Q.ResExpr (e, a) => Q.ResExpr (rwExpr tDef e, a) | rc => rc)
+          fun rwRet (schemaOpt : string option, table : string) =
+            List.concat o List.map (fn rc =>
+              case rc of
+                Q.ResExpr (e, a) => [Q.ResExpr (rwExpr (SOME table) e, a)]
+              | Q.ResAll => Option.getOpt (expandTableStar (schemaOpt, table, NONE), [rc])
+              | Q.ResTableAll _ => Option.getOpt (expandTableStar (schemaOpt, table, NONE), [rc]))
           fun rwOrd tDef =
             List.map (fn Q.OrderTerm {expr, order, nulls} =>
               Q.OrderTerm {expr = rwExpr tDef expr, order = order, nulls = nulls})
@@ -1337,7 +1436,7 @@ struct
                               (List.app (fn c => checkMustOk (AuthUpdate, SOME table, SOME c, schema)) cs;
                                (cs, rwExpr (SOME table) rhs))) sets,
                             whereExpr = Option.map (rwExpr (SOME table)) whereExpr}) doUpdate}) upserts,
-                    returning = rwRet (SOME table) returning})
+                    returning = rwRet (schema, table) returning})
             | Q.SUpdate {recursive, ctes, conflict, schema, table, alias, sets, from, whereExpr, returning, orderBy, limit} =>
                 (List.app (fn (cs, _) =>
                    List.app (fn c => checkMustOk (AuthUpdate, SOME table, SOME c, schema)) cs) sets;
@@ -1350,7 +1449,7 @@ struct
                     sets = List.map (fn (cs, rhs) => (cs, rwExpr (SOME table) rhs)) sets,
                     from = Option.map rwTableRef from,
                     whereExpr = Option.map (rwExpr (SOME table)) whereExpr,
-                    returning = rwRet (SOME table) returning,
+                    returning = rwRet (schema, table) returning,
                     orderBy = rwOrd (SOME table) orderBy,
                     limit = rwLim (SOME table) limit})
             | Q.SDelete {recursive, ctes, schema, table, alias, whereExpr, returning, orderBy, limit} =>
@@ -1361,7 +1460,7 @@ struct
                       Q.Cte {name = name, columns = cs, materialized = materialized, query = rwSelect query}) ctes,
                     schema = schema, table = table, alias = alias,
                     whereExpr = Option.map (rwExpr (SOME table)) whereExpr,
-                    returning = rwRet (SOME table) returning,
+                    returning = rwRet (schema, table) returning,
                     orderBy = rwOrd (SOME table) orderBy,
                     limit = rwLim (SOME table) limit})
             | Q.SCreateTable {temp, ifNotExists, schema, name, columns, constraints, withoutRowid, strict, asSelect} =>
@@ -1455,10 +1554,32 @@ struct
           {tree = bt, root = #rootPage tbl, kind = kind, cmp = tblCmpOpt, writable = false}
         val iCur = SqliteBtree.openCursor
           {tree = bt, root = #rootPage ix, kind = SqliteBtree.IndexTree, cmp = SOME idxCmp, writable = true}
-        val physIndices = S.physicalColIndices tbl
-        val nCols = List.length (#columns tbl)
+        val physIndices = Vector.fromList (S.physicalColIndices tbl)
+        val colVec = Vector.fromList (#columns tbl)
+        val nCols = Vector.length colVec
         val hasGen = List.exists (fn (c : S.column_info) => Option.isSome (#generated c)) (#columns tbl)
         val wrOrder = if #withoutRowid tbl then S.withoutRowidStorageOrder tbl else []
+        val genTbl : S.table_info =
+          if not (#strict tbl) then tbl
+          else
+            {name = #name tbl,
+             rootPage = #rootPage tbl,
+             columns = #columns tbl,
+             integerPkCol = #integerPkCol tbl,
+             autoIncrement = #autoIncrement tbl,
+             withoutRowid = #withoutRowid tbl,
+             strict = false,
+             checkExprs = #checkExprs tbl,
+             foreignKeys = #foreignKeys tbl,
+             indexes = #indexes tbl,
+             virtualModule = #virtualModule tbl,
+             sql = #sql tbl}
+
+        fun decodeColVal (col : S.column_info, raw : SqliteValue.value) : SqliteValue.value =
+          case (#affinity col, raw) of
+            (SqliteValue.AffinityReal, SqliteValue.Int n) =>
+              SqliteValue.Real (Real.fromLargeInt (Int64.toLarge n))
+          | _ => raw
 
         fun decodeRow (ridOpt : Int64.int option, recVals : SqliteValue.value list) : SqliteValue.value list =
           let
@@ -1470,23 +1591,37 @@ struct
                   val arr = Array.array (nCols, SqliteValue.Null)
                   fun fill (i, []) = ()
                     | fill (i, logIdx :: rest) =
-                        (if i < rLen then Array.update (arr, logIdx, Vector.sub (recVec, i)) else ();
-                         fill (i + 1, rest))
+                        let
+                          val col = Vector.sub (colVec, logIdx)
+                          val raw =
+                            if i < rLen then Vector.sub (recVec, i)
+                            else SqliteExpr.evalDefaultExpr hooks (#defaultExpr col)
+                        in
+                          Array.update (arr, logIdx, decodeColVal (col, raw));
+                          fill (i + 1, rest)
+                        end
                 in
                   fill (0, wrOrder);
                   Array.foldr (op ::) [] arr
                 end
               else
-                ListPair.map (fn (c : S.column_info, piOpt) =>
-                  case (#integerPkCol tbl, ridOpt, piOpt) of
-                    (_, SOME rid, _) =>
-                      if #integerPkCol tbl = S.findColumnIdx (tbl, #name c) then SqliteValue.Int rid
-                      else (case piOpt of SOME pi => if pi < rLen then Vector.sub (recVec, pi) else SqliteValue.Null | NONE => SqliteValue.Null)
-                  | (_, NONE, SOME pi) =>
-                      if pi < rLen then Vector.sub (recVec, pi) else SqliteValue.Null
-                  | _ => SqliteValue.Null) (#columns tbl, physIndices)
+                List.tabulate (nCols, fn i =>
+                  if #integerPkCol tbl = SOME i then
+                    SqliteValue.Int (Option.getOpt (ridOpt, 0))
+                  else
+                    case Vector.sub (physIndices, i) of
+                      NONE => SqliteValue.Null
+                    | SOME pi =>
+                        let
+                          val col = Vector.sub (colVec, i)
+                          val raw =
+                            if pi < rLen then Vector.sub (recVec, pi)
+                            else SqliteExpr.evalDefaultExpr hooks (#defaultExpr col)
+                        in
+                          decodeColVal (col, raw)
+                        end)
           in
-            if hasGen then SqliteExpr.evalGeneratedColumns hooks (tbl, ridOpt, baseList)
+            if hasGen then SqliteExpr.evalGeneratedColumns hooks (genTbl, ridOpt, baseList)
             else baseList
           end
 
@@ -1521,23 +1656,31 @@ struct
                   else
                     [SqliteValue.Int (Option.getOpt (ridOpt, 0))]
                 val fullEntry = keyCols @ tailVals
+                val nKey = List.length keyCols
+                fun checkCurDup () =
+                  let
+                    val existing = SqliteBtree.currentRecord iCur
+                  in
+                    if List.length existing >= nKey then
+                      let
+                        val exPrefix = List.take (existing, nKey)
+                        val same =
+                          ListPair.all (fn ((ic : S.index_col_info), (a, b)) =>
+                            SqliteValue.compareWith (#getCollation hooks (#collation ic)) (a, b) = EQUAL)
+                            (#cols ix, ListPair.zip (keyCols, exPrefix))
+                      in
+                        if same then raise S.SchemaError ("UNIQUE constraint failed: " ^ #name ix)
+                        else ()
+                      end
+                    else ()
+                  end
                 val () =
                   if #unique ix andalso not (List.exists SqliteValue.isNull keyCols) then
                     case SqliteBtree.seekIndex (iCur, keyCols) of
                       SqliteBtree.Exact =>
                         raise S.SchemaError ("UNIQUE constraint failed: " ^ #name ix)
-                    | SqliteBtree.Before =>
-                        let
-                          val existing = SqliteBtree.currentRecord iCur
-                          val exPrefix = List.take (existing, List.length keyCols)
-                          val same =
-                            ListPair.all (fn ((ic : S.index_col_info), (a, b)) =>
-                              SqliteValue.compareWith (#getCollation hooks (#collation ic)) (a, b) = EQUAL)
-                              (#cols ix, ListPair.zip (keyCols, exPrefix))
-                        in
-                          if same then raise S.SchemaError ("UNIQUE constraint failed: " ^ #name ix)
-                          else ()
-                        end
+                    | SqliteBtree.After => checkCurDup ()
+                    | SqliteBtree.Before => checkCurDup ()
                     | _ => ()
                   else ()
               in
@@ -1664,13 +1807,8 @@ struct
   fun getOrConnectVtab (db : db, dbName : string, tbl : S.table_info) : SqliteVtab.vtab option =
     let
       val k = norm dbName ^ "." ^ norm (#name tbl)
-      val kShort = norm (#name tbl)
-      fun findCached () =
-        case StringMap.find (!(#vtabInstances db), k) of
-          SOME v => SOME v
-        | NONE => StringMap.find (!(#vtabInstances db), kShort)
     in
-      case findCached () of
+      case StringMap.find (!(#vtabInstances db), k) of
         SOME v => SOME v
       | NONE =>
           case StringMap.find (!(#connectingVtabs db), k) of
@@ -1698,9 +1836,40 @@ struct
                           else vt0
                       in
                         #vtabInstances db := StringMap.insert (!(#vtabInstances db), k, vt);
-                        #vtabInstances db := StringMap.insert (!(#vtabInstances db), kShort, vt);
                         SOME vt
                       end
+    end
+
+  and pruneStaleVtabs (db : db) : unit =
+    let
+      val entries = D.allOpenEntries (#dml db)
+      fun existsInDb (k : string) : bool =
+        let
+          val (sPart, tOpt) = splitOnce (k, #".")
+        in
+          case tOpt of
+            NONE => false
+          | SOME tPart =>
+              case List.find (fn (de : D.db_entry) => norm (#schemaName de) = sPart) entries of
+                NONE => false
+              | SOME de =>
+                  let val cat = D.refreshEntryCatalog de
+                  in
+                    case S.findTable (cat, tPart) of
+                      SOME tbl => Option.isSome (#virtualModule tbl)
+                    | NONE => false
+                  end
+        end
+      val staleKeys =
+        StringMap.foldli (fn (k, _, acc) => if existsInDb k then acc else k :: acc)
+          [] (!(#vtabInstances db))
+    in
+      List.app (fn k =>
+        let val vtOpt = StringMap.find (!(#vtabInstances db), k)
+        in
+          #vtabInstances db := StringMap.remove (!(#vtabInstances db), k);
+          Option.app (fn (vt : SqliteVtab.vtab) => #disconnect vt () handle _ => ()) vtOpt
+        end) staleKeys
     end
 
   and enrichCatalog (db : db, dbName : string, cat0 : S.catalog) : S.catalog =
@@ -1811,7 +1980,17 @@ struct
                value = SOME (#value w),
                final = #final w}
             end)
-        | NONE => NONE
+        | NONE =>
+            case StringMap.find (!(#aggFns db), norm name) of
+              SOME mkA => SOME (fn () =>
+                let val a = mkA ()
+                in
+                  {step = #step a,
+                   inverse = NONE,
+                   value = NONE,
+                   final = #final a}
+                end)
+            | NONE => NONE
     end
 
   and returningColsStatic (db : db, schema : string option, table : string, returning : Q.result_column list)
@@ -1907,73 +2086,81 @@ struct
                    cNames, pc, np)
               end
           | Q.SCreateTable {temp, ifNotExists, schema, name, columns, constraints, withoutRowid, strict, asSelect} =>
-              (ExecRows
-                 {colNames = [],
-                  run = fn (bv, nm) =>
-                    (if !(#queryOnly (#dml db)) then raiseSqlite (ErrReadOnly, "attempt to write a readonly database") else ();
-                     D.withStmtSavepoint (#dml db, true, fn () =>
-                       let
-                         val d = resolveTargetDbEntry (db, schema, temp)
-                         val bt = #btree d
-                       in
-                         case asSelect of
-                           NONE =>
-                             let
-                               val (newCat, _) = SqliteCatalogOps.createTable
-                                 {bt = bt, stmt = st, rawSql = rawSqlOpt, asSelectCols = NONE}
-                             in
-                               #catalog d := newCat;
-                               []
-                             end
-                         | SOME sel =>
-                             let
-                               val pCtx = makePlanCtx db
-                               val plan = SqlitePlanInternal.compileSelectWithAgg
-                                 {ctx = pCtx, query = sel, isAggregateFn = SOME (isCustomAggFn db)}
-                               val eCtx = makeExecCtx (db, bv, nm)
-                               val cur = SqlitePlanInternal.openCursorWithWindow
-                                 {plan = plan,
-                                  ctx = eCtx,
-                                  mkWindow = SOME (makeWindowLookup db)}
-                               fun pull acc =
-                                 case SqlitePlan.step cur of
-                                   NONE => List.rev acc
-                                 | SOME r => pull (r :: acc)
-                               val selRows = pull [] handle ex => (SqlitePlan.close cur; raise ex)
-                               val () = SqlitePlan.close cur
-                               val colNames = SqlitePlan.columnNames plan
-                               val colDefs = List.map (fn cn =>
-                                 Q.ColDef {name = cn, typeName = "", constraints = []}) colNames
-                               val (newCat, tblOpt) = SqliteCatalogOps.createTable
-                                 {bt = bt, stmt = st, rawSql = NONE, asSelectCols = SOME colDefs}
-                               val () = #catalog d := newCat
-                             in
-                               (case tblOpt of
-                                  NONE => ()
-                                | SOME _ =>
-                                    if List.null selRows then ()
-                                    else
-                                      let
-                                        val rowExprs = List.map (fn vec =>
-                                          Vector.foldr (fn (v, acc) => Q.ELiteral v :: acc) [] vec) selRows
-                                        val insStmt = Q.SInsert
-                                          {recursive = false, ctes = [], conflict = NONE,
-                                           schema = SOME (#schemaName d), table = name, alias = NONE,
-                                           columns = NONE,
-                                           source = SOME (Q.SelectStmt
-                                             {recursive = false, ctes = [],
-                                              head = Q.ValuesCore rowExprs,
-                                              compounds = [], orderBy = [], limit = NONE}),
-                                           upserts = [], returning = []}
-                                      in
-                                        ignore (D.execDml {state = #dml db, stmt = insStmt,
-                                                           bindValues = Vector.fromList [],
-                                                           namedParams = StringMap.empty})
-                                      end);
-                               []
-                             end
-                       end))},
-               [], 0, StringMap.empty)
+              let
+                val (pc, np) = collectParamsNonSelect st
+              in
+                if pc > !(#limitVariableNumber db) then
+                  raiseSqlite (ErrError, "too many SQL variables")
+                else
+                  (ExecRows
+                     {colNames = [],
+                      run = fn (bv, nm) =>
+                        (if !(#queryOnly (#dml db)) then raiseSqlite (ErrReadOnly, "attempt to write a readonly database") else ();
+                         D.withStmtSavepoint (#dml db, true, fn () =>
+                           let
+                             val d = resolveTargetDbEntry (db, schema, temp)
+                             val () = D.ensureDbWrite (#dml db, d)
+                             val bt = #btree d
+                           in
+                             case asSelect of
+                               NONE =>
+                                 let
+                                   val (newCat, _) = SqliteCatalogOps.createTable
+                                     {bt = bt, stmt = st, rawSql = rawSqlOpt, asSelectCols = NONE}
+                                 in
+                                   #catalog d := newCat;
+                                   []
+                                 end
+                             | SOME sel =>
+                                 let
+                                   val pCtx = makePlanCtx db
+                                   val plan = SqlitePlanInternal.compileSelectWithAgg
+                                     {ctx = pCtx, query = sel, isAggregateFn = SOME (isCustomAggFn db)}
+                                   val eCtx = makeExecCtx (db, bv, nm)
+                                   val cur = SqlitePlanInternal.openCursorWithWindow
+                                     {plan = plan,
+                                      ctx = eCtx,
+                                      mkWindow = SOME (makeWindowLookup db)}
+                                   fun pull acc =
+                                     case SqlitePlan.step cur of
+                                       NONE => List.rev acc
+                                     | SOME r => pull (r :: acc)
+                                   val selRows = pull [] handle ex => (SqlitePlan.close cur; raise ex)
+                                   val () = SqlitePlan.close cur
+                                   val colNames = SqlitePlan.columnNames plan
+                                   val colDefs = List.map (fn cn =>
+                                     Q.ColDef {name = cn, typeName = "", constraints = []}) colNames
+                                   val (newCat, tblOpt) = SqliteCatalogOps.createTable
+                                     {bt = bt, stmt = st, rawSql = NONE, asSelectCols = SOME colDefs}
+                                   val () = #catalog d := newCat
+                                 in
+                                   (case tblOpt of
+                                      NONE => ()
+                                    | SOME _ =>
+                                        if List.null selRows then ()
+                                        else
+                                          let
+                                            val rowExprs = List.map (fn vec =>
+                                              Vector.foldr (fn (v, acc) => Q.ELiteral v :: acc) [] vec) selRows
+                                            val insStmt = Q.SInsert
+                                              {recursive = false, ctes = [], conflict = NONE,
+                                               schema = SOME (#schemaName d), table = name, alias = NONE,
+                                               columns = NONE,
+                                               source = SOME (Q.SelectStmt
+                                                 {recursive = false, ctes = [],
+                                                  head = Q.ValuesCore rowExprs,
+                                                  compounds = [], orderBy = [], limit = NONE}),
+                                               upserts = [], returning = []}
+                                          in
+                                            ignore (D.execDml {state = #dml db, stmt = insStmt,
+                                                               bindValues = Vector.fromList [],
+                                                               namedParams = StringMap.empty})
+                                          end);
+                                   []
+                                 end
+                           end))},
+                   [], pc, np)
+              end
           | Q.SCreateVirtualTable {ifNotExists, schema, name, moduleName, moduleArgs} =>
               (ExecRows
                  {colNames = [],
@@ -1988,6 +2175,7 @@ struct
                              D.withStmtSavepoint (#dml db, true, fn () =>
                                let
                                  val d = resolveTargetDbEntry (db, schema, false)
+                                 val () = D.ensureDbWrite (#dml db, d)
                                  val (newCat, tblOpt) = SqliteCatalogOps.createVirtualTable
                                    {bt = #btree d, stmt = st, rawSql = rawSqlOpt}
                                  val () = #catalog d := newCat
@@ -1999,7 +2187,6 @@ struct
                                          val execSqlFn : SqliteVtab.exec_sql = fn (s, ps) =>
                                            List.map columnValues (queryInternal (db, s, ps))
                                          val kFull = norm (#schemaName d) ^ "." ^ norm (#name tbl)
-                                         val kShort = norm (#name tbl)
                                          val () = #connectingVtabs db := StringMap.insert (!(#connectingVtabs db), kFull, ())
                                          val vt0 = createFn (execSqlFn, #schemaName d, #name tbl, moduleArgs)
                                            handle ex =>
@@ -2010,7 +2197,6 @@ struct
                                            if norm moduleName = "fts5" then wrapFts5Vtab (db, #name tbl, moduleArgs, vt0)
                                            else vt0
                                          val () = #vtabInstances db := StringMap.insert (!(#vtabInstances db), kFull, vt)
-                                         val () = #vtabInstances db := StringMap.insert (!(#vtabInstances db), kShort, vt)
                                          val curCat = D.refreshEntryCatalog d
                                          val enrichedCat =
                                            S.withVtabColumns (curCat, #name tbl, #schemaSql vt)
@@ -2030,6 +2216,7 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = resolveTargetDbEntry (db, schema, false)
+                         val () = D.ensureDbWrite (#dml db, d)
                          val (newCat, ixOpt) = SqliteCatalogOps.createIndex
                            {bt = #btree d, stmt = st, rawSql = rawSqlOpt}
                          val () = #catalog d := newCat
@@ -2051,6 +2238,7 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = resolveTargetDbEntry (db, schema, temp)
+                         val () = D.ensureDbWrite (#dml db, d)
                          val (newCat, _) = SqliteCatalogOps.createView
                            {bt = #btree d, stmt = st, rawSql = rawSqlOpt}
                        in
@@ -2066,6 +2254,7 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = resolveTargetDbEntry (db, schema, temp)
+                         val () = D.ensureDbWrite (#dml db, d)
                          val (newCat, _) = SqliteCatalogOps.createTrigger
                            {bt = #btree d, stmt = st, rawSql = rawSqlOpt}
                        in
@@ -2081,26 +2270,24 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = findDbEntryForObject (db, schema, "TABLE", table)
+                         val () = D.ensureDbWrite (#dml db, d)
                          val oldCat = D.refreshEntryCatalog d
-                         val () =
+                         val renamedVtabOpt =
                            case (S.findTable (oldCat, table), action) of
                              (SOME tbl, Q.AlterRenameTable newName) =>
                                (case getOrConnectVtab (db, #schemaName d, tbl) of
                                   SOME vt =>
                                     (Option.app (fn rFn => rFn newName) (#rename vt);
-                                     let
-                                       val oldFull = norm (#schemaName d) ^ "." ^ norm (#name tbl)
-                                       val newFull = norm (#schemaName d) ^ "." ^ norm newName
-                                     in
-                                       #vtabInstances db := StringMap.insert (!(#vtabInstances db), newFull, vt);
-                                       #vtabInstances db := StringMap.insert (!(#vtabInstances db), norm newName, vt);
-                                       #vtabInstances db := StringMap.remove (!(#vtabInstances db), oldFull);
-                                       #vtabInstances db := StringMap.remove (!(#vtabInstances db), norm (#name tbl))
-                                     end)
-                                | NONE => ())
-                           | _ => ()
+                                     SOME (norm (#schemaName d) ^ "." ^ norm (#name tbl), vt))
+                                | NONE => NONE)
+                           | _ => NONE
                          val newCat = SqliteCatalogOps.alterTable {bt = #btree d, stmt = st}
                        in
+                         (case renamedVtabOpt of
+                            SOME (oldFull, vt) =>
+                              (#vtabInstances db := StringMap.remove (!(#vtabInstances db), oldFull);
+                               #disconnect vt () handle _ => ())
+                          | NONE => ());
                          #catalog d := newCat;
                          []
                        end))},
@@ -2113,25 +2300,23 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = findDbEntryForObject (db, schema, kind, name)
+                         val () = D.ensureDbWrite (#dml db, d)
                          val oldCat = D.refreshEntryCatalog d
-                         val () =
+                         val droppedVtabKeyOpt =
                            if Ascii.toUpper kind = "TABLE" then
                              case S.findTable (oldCat, name) of
                                SOME tbl =>
                                  (case getOrConnectVtab (db, #schemaName d, tbl) of
                                     SOME vt =>
-                                      let
-                                        val kFull = norm (#schemaName d) ^ "." ^ norm (#name tbl)
-                                      in
-                                        #destroy vt ();
-                                        #vtabInstances db := StringMap.remove (!(#vtabInstances db), kFull);
-                                        #vtabInstances db := StringMap.remove (!(#vtabInstances db), norm (#name tbl))
-                                      end
-                                  | NONE => ())
-                             | NONE => ()
-                           else ()
+                                      (#destroy vt ();
+                                       SOME (norm (#schemaName d) ^ "." ^ norm (#name tbl)))
+                                  | NONE => NONE)
+                             | NONE => NONE
+                           else NONE
                          val newCat = SqliteCatalogOps.dropObject {bt = #btree d, stmt = st}
                        in
+                         Option.app (fn kFull =>
+                           #vtabInstances db := StringMap.remove (!(#vtabInstances db), kFull)) droppedVtabKeyOpt;
                          #catalog d := newCat;
                          []
                        end))},
@@ -2149,7 +2334,7 @@ struct
           | Q.SRollback spOpt =>
               (ExecRows
                  {colNames = [],
-                  run = fn _ => (D.rollbackTx (#dml db, spOpt); [])},
+                  run = fn _ => (D.rollbackTx (#dml db, spOpt); pruneStaleVtabs db; [])},
                [], 0, StringMap.empty)
           | Q.SSavepoint sp =>
               (ExecRows
@@ -2263,6 +2448,7 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = resolveTargetDbEntry (db, schema, false)
+                         val () = D.ensureDbWrite (#dml db, d)
                        in
                          persistAnalyze (db, d, target);
                          []
@@ -2276,6 +2462,7 @@ struct
                      D.withStmtSavepoint (#dml db, true, fn () =>
                        let
                          val d = resolveTargetDbEntry (db, schema, false)
+                         val () = D.ensureDbWrite (#dml db, d)
                          val cat = D.refreshEntryCatalog d
                          val bt = #btree d
                          fun reindexOne (tbl : S.table_info, ix : S.index_info) =
@@ -2782,7 +2969,8 @@ struct
            {tableName = ref NONE,
             queryStr = ref NONE,
             tokenizer = ref (SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}),
-            currentRow = ref NONE},
+            currentRow = ref NONE,
+            rowsByRid = ref FtsRowMap.empty},
          busyHandler = ref NONE,
          progressHandler = ref NONE,
          interrupted = ref false,
@@ -3057,11 +3245,13 @@ struct
         f db
         handle ex =>
           ((D.rollbackTx (#dml db, NONE) handle _ => ());
+           (pruneStaleVtabs db handle _ => ());
            raise ex)
       val () =
         runWithBusy (db, NONE, fn () => D.commitTx (#dml db))
         handle ex =>
           ((D.rollbackTx (#dml db, NONE) handle _ => ());
+           (pruneStaleVtabs db handle _ => ());
            raise (translateExn NONE ex))
     in
       res
@@ -3073,7 +3263,8 @@ struct
       val () = withSqlErrors NONE (fn () => D.savepointTx (#dml db, name))
       fun rollbackAndRelease () =
         (D.rollbackTx (#dml db, SOME name) handle _ => ();
-         D.releaseSavepointTx (#dml db, name) handle _ => ())
+         D.releaseSavepointTx (#dml db, name) handle _ => ();
+         pruneStaleVtabs db handle _ => ())
       val res =
         f db
         handle ex =>
@@ -3180,14 +3371,9 @@ struct
                 if matchesMod mName then
                   let
                     val kFull = norm (#schemaName de) ^ "." ^ norm (#name tbl)
-                    val kShort = norm (#name tbl)
-                    val vtOpt =
-                      case StringMap.find (!(#vtabInstances db), kFull) of
-                        SOME v => SOME v
-                      | NONE => StringMap.find (!(#vtabInstances db), kShort)
+                    val vtOpt = StringMap.find (!(#vtabInstances db), kFull)
                   in
                     #vtabInstances db := StringMap.remove (!(#vtabInstances db), kFull);
-                    #vtabInstances db := StringMap.remove (!(#vtabInstances db), kShort);
                     Option.app (fn (vt : SqliteVtab.vtab) => #disconnect vt () handle _ => ()) vtOpt
                   end
                 else ()

@@ -1,6 +1,8 @@
-(* Polymorphic planar R-tree spatial index (with exact filter-and-refine
-   queries, kNN, within-distance, and dual-tree spatial joins), 2D Hilbert and
-   Morton Z-order encoders, and S2-cell-backed spherical spatial index for `lib/gis`.
+(* Polymorphic planar R-tree spatial index, 2D Hilbert and Morton Z-order
+   encoders, and S2-cell spherical spatial index for `lib/gis`.
+
+   Supports exact filter-and-refine queries, kNN, within-distance searches,
+   and dual-tree spatial joins.
 
    Area: Geospatial and GIS
 

@@ -424,8 +424,13 @@ struct
     handle SqliteFormat.FormatError _ => (0w0, Word8Vector.length v)
 
   fun getVarintInt (v : Word8Vector.vector, i : int) : int * int =
-    let val (w, nextI) = getVarint64 (v, i)
-    in (Word64.toInt w, nextI)
+    let
+      val (w, nextI) = getVarint64 (v, i)
+      val clamped =
+        if Word64.> (w, 0w1073741823) then 1073741823
+        else Word64.toInt w
+    in
+      (clamped, nextI)
     end
 
   fun getVarintInt64 (v : Word8Vector.vector, i : int) : Int64.int * int =
@@ -529,6 +534,7 @@ struct
   type fts_config =
     {cols : col_spec list,
      tokenizer : tokenizer,
+     trigramCaseSensitive : bool,
      prefixes : int list,
      content : content_mode,
      contentRowid : string,
@@ -541,7 +547,7 @@ struct
     in List.find (fn t => Ascii.toLower (#name t) = lc) extra
     end
 
-  fun buildTokenizerFromWords (extra : tokenizer list, words : string list) : tokenizer =
+  fun buildTokenizerWithMeta (extra : tokenizer list, words : string list) : tokenizer * bool =
     let
       fun parseUnicode61 args =
         let
@@ -584,37 +590,37 @@ struct
 
       fun parseTrigram args =
         let
-          fun loop ([], cs) = trigramTokenizer {caseSensitive = cs}
+          fun loop ([], cs) = (trigramTokenizer {caseSensitive = cs}, cs)
             | loop (k :: v :: rest, cs) =
                 if Ascii.toLower k = "case_sensitive" then
                   loop (rest, Option.getOpt (Int.fromString v, 0) <> 0)
                 else loop (rest, cs)
-            | loop ([_], cs) = trigramTokenizer {caseSensitive = cs}
+            | loop ([_], cs) = (trigramTokenizer {caseSensitive = cs}, cs)
         in
           loop (args, false)
         end
     in
       case words of
-        [] => unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
-      | "porter" :: rest =>
-          let
-            val base =
-              case rest of
-                [] => unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
-              | _ => buildTokenizerFromWords (extra, rest)
-          in
-            porterTokenizer base
-          end
+        [] => (unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}, false)
       | head :: rest =>
           let val hl = Ascii.toLower head
           in
-            if hl = "unicode61" then parseUnicode61 rest
-            else if hl = "ascii" then parseAscii rest
+            if hl = "porter" then
+              let
+                val (base, trigCs) =
+                  case rest of
+                    [] => (unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}, false)
+                  | _ => buildTokenizerWithMeta (extra, rest)
+              in
+                (porterTokenizer base, trigCs)
+              end
+            else if hl = "unicode61" then (parseUnicode61 rest, false)
+            else if hl = "ascii" then (parseAscii rest, false)
             else if hl = "trigram" then parseTrigram rest
             else
               case findTokenizer (extra, head) of
-                SOME t => t
-              | NONE => unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
+                SOME t => (t, false)
+              | NONE => (unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}, false)
           end
     end
 
@@ -635,7 +641,7 @@ struct
 
       fun parsePrefixVal (v : string) : int list =
         let
-          val ws = splitWords (trimQuotes v)
+          val ws = String.tokens (fn c => c = #"," orelse Ascii.isSpace c) (trimQuotes v)
           val nums = List.mapPartial Int.fromString ws
         in
           ListSort.sortUnique Int.compare (List.filter (fn x => x > 0) nums)
@@ -653,42 +659,46 @@ struct
               end
         end
 
-      fun loop ([], cols, tok, pfx, cont, crowid, colsz, clDel, det) =
+      fun loop ([], cols, tok, trigCs, pfx, cont, crowid, colsz, clDel, det) =
             {cols = List.rev cols,
              tokenizer = tok,
-             prefixes = pfx,
+             trigramCaseSensitive = trigCs,
+             prefixes = ListSort.sortUnique Int.compare pfx,
              content = cont,
              contentRowid = crowid,
              columnsize = colsz,
              contentlessDelete = clDel,
              detail = det}
-        | loop (arg :: rest, cols, tok, pfx, cont, crowid, colsz, clDel, det) =
+        | loop (arg :: rest, cols, tok, trigCs, pfx, cont, crowid, colsz, clDel, det) =
             case splitEq arg of
               SOME (k, v) =>
                 let val kl = Ascii.toLower k
                 in
                   if kl = "tokenize" then
-                    let val ws = splitWords (trimQuotes v)
-                    in loop (rest, cols, buildTokenizerFromWords (extraTokenizers, ws), pfx, cont, crowid, colsz, clDel, det)
+                    let
+                      val ws = splitWords (trimQuotes v)
+                      val (tok', trigCs') = buildTokenizerWithMeta (extraTokenizers, ws)
+                    in
+                      loop (rest, cols, tok', trigCs', pfx, cont, crowid, colsz, clDel, det)
                     end
                   else if kl = "prefix" then
-                    loop (rest, cols, tok, pfx @ parsePrefixVal v, cont, crowid, colsz, clDel, det)
+                    loop (rest, cols, tok, trigCs, pfx @ parsePrefixVal v, cont, crowid, colsz, clDel, det)
                   else if kl = "content" then
                     let
                       val cv = trimQuotes v
                       val cm = if cv = "" then ContentNone else ContentExternal cv
                     in
-                      loop (rest, cols, tok, pfx, cm, crowid, colsz, clDel, det)
+                      loop (rest, cols, tok, trigCs, pfx, cm, crowid, colsz, clDel, det)
                     end
                   else if kl = "content_rowid" then
-                    loop (rest, cols, tok, pfx, cont, trimQuotes v, colsz, clDel, det)
+                    loop (rest, cols, tok, trigCs, pfx, cont, trimQuotes v, colsz, clDel, det)
                   else if kl = "columnsize" then
                     let val b = Option.getOpt (Int.fromString (trimQuotes v), 1) <> 0
-                    in loop (rest, cols, tok, pfx, cont, crowid, b, clDel, det)
+                    in loop (rest, cols, tok, trigCs, pfx, cont, crowid, b, clDel, det)
                     end
                   else if kl = "contentless_delete" then
                     let val b = Option.getOpt (Int.fromString (trimQuotes v), 0) <> 0
-                    in loop (rest, cols, tok, pfx, cont, crowid, colsz, b, det)
+                    in loop (rest, cols, tok, trigCs, pfx, cont, crowid, colsz, b, det)
                     end
                   else if kl = "detail" then
                     let
@@ -698,17 +708,17 @@ struct
                         else if dv = "none" then DetailNone
                         else DetailFull
                     in
-                      loop (rest, cols, tok, pfx, cont, crowid, colsz, clDel, d)
+                      loop (rest, cols, tok, trigCs, pfx, cont, crowid, colsz, clDel, d)
                     end
                   else
-                    loop (rest, cols, tok, pfx, cont, crowid, colsz, clDel, det)
+                    loop (rest, cols, tok, trigCs, pfx, cont, crowid, colsz, clDel, det)
                 end
             | NONE =>
-                loop (rest, parseColArg arg :: cols, tok, pfx, cont, crowid, colsz, clDel, det)
+                loop (rest, parseColArg arg :: cols, tok, trigCs, pfx, cont, crowid, colsz, clDel, det)
 
       val defTok = unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
     in
-      loop (args, [], defTok, [], ContentInternal, "rowid", true, false, DetailFull)
+      loop (args, [], defTok, false, [], ContentInternal, "rowid", true, false, DetailFull)
     end
 
   (* ---- Posting representation & segment binary codec ---- *)
@@ -766,53 +776,72 @@ struct
         end
 
   fun decodePosList (det : detail_mode, v : Word8Vector.vector, startOff : int, byteLen : int) : (int * int list) list =
-    case det of
-      DetailNone => []
-    | DetailColumn =>
-        let
-          val endOff = startOff + byteLen
-          fun loop (i, prevCol, acc) =
-            if i >= endOff then List.rev acc
-            else
-              let
-                val (delta, nextI) = getVarintInt (v, i)
-                val col = prevCol + (delta - 2)
-              in
-                loop (nextI, col, (col, []) :: acc)
-              end
-        in
-          loop (startOff, 0, [])
-        end
-    | DetailFull =>
-        let
-          val endOff = startOff + byteLen
-          fun loop (i, curCol, prevPos, curPs, acc) =
-            if i >= endOff then
-              let val acc' = if null curPs then acc else (curCol, List.rev curPs) :: acc
-              in List.rev acc'
-              end
-            else
-              let
-                val b = Word8.toInt (Word8Vector.sub (v, i))
-              in
-                if b = 1 then
-                  let
-                    val acc' = if null curPs then acc else (curCol, List.rev curPs) :: acc
-                    val (newCol, nextI) = getVarintInt (v, i + 1)
-                  in
-                    loop (nextI, newCol, 0, [], acc')
-                  end
-                else
-                  let
-                    val (delta, nextI) = getVarintInt (v, i)
-                    val pos = prevPos + (delta - 2)
-                  in
-                    loop (nextI, curCol, pos, pos :: curPs, acc)
-                  end
-              end
-        in
-          loop (startOff, 0, 0, [], [])
-        end
+    let
+      val vLen = Word8Vector.length v
+      val sOff = Int.max (0, startOff)
+      val endOff = Int.min (vLen, sOff + Int.max (0, byteLen))
+    in
+      case det of
+        DetailNone => []
+      | DetailColumn =>
+          let
+            fun loop (i, prevCol, acc) =
+              if i >= endOff then List.rev acc
+              else
+                let
+                  val (delta, nextI) = getVarintInt (v, i)
+                in
+                  if nextI <= i then List.rev acc
+                  else
+                    let val col = prevCol + (delta - 2)
+                    in loop (nextI, col, (col, []) :: acc)
+                    end
+                end
+          in
+            loop (sOff, 0, [])
+          end
+      | DetailFull =>
+          let
+            fun loop (i, curCol, prevPos, curPs, acc) =
+              if i >= endOff then
+                let val acc' = if null curPs then acc else (curCol, List.rev curPs) :: acc
+                in List.rev acc'
+                end
+              else
+                let
+                  val b = Word8.toInt (Word8Vector.sub (v, i))
+                in
+                  if b = 1 then
+                    if i + 1 >= endOff then
+                      let val acc' = if null curPs then acc else (curCol, List.rev curPs) :: acc
+                      in List.rev acc'
+                      end
+                    else
+                      let
+                        val acc' = if null curPs then acc else (curCol, List.rev curPs) :: acc
+                        val (newCol, nextI) = getVarintInt (v, i + 1)
+                      in
+                        if nextI <= i + 1 then List.rev acc'
+                        else loop (nextI, newCol, 0, [], acc')
+                      end
+                  else
+                    let
+                      val (delta, nextI) = getVarintInt (v, i)
+                    in
+                      if nextI <= i then
+                        let val acc' = if null curPs then acc else (curCol, List.rev curPs) :: acc
+                        in List.rev acc'
+                        end
+                      else
+                        let val pos = prevPos + (delta - 2)
+                        in loop (nextI, curCol, pos, pos :: curPs, acc)
+                        end
+                    end
+                end
+          in
+            loop (sOff, 0, 0, [], [])
+          end
+    end
 
   fun commonPrefixLen (a : string, b : string) : int =
     let
@@ -848,7 +877,7 @@ struct
   fun encodeSegment (pgsz : int, det : detail_mode, termList : (string * doc_entry list) list)
       : seg_page list * idx_row list =
     let
-      val targetSz = Int.max (64, pgsz)
+      val targetSz = Int.min (65000, Int.max (64, pgsz))
       val curBuf = ByteBuf.new targetSz
       val () = ByteBuf.pushZeros (curBuf, 4) (* reserve iRowidPrev + nPgSz *)
       val curRowidPrev = ref 0
@@ -1099,11 +1128,18 @@ struct
                     else
                       let
                         val (v, nextI) = getVarintInt (blk, i)
-                        val pageOff = if firstOnPage then v else prevOff + v
-                        val flatOff = baseOff + (pageOff - 4)
                       in
-                        termStartPositions := flatOff :: (!termStartPositions);
-                        readTail (nextI, pageOff, false)
+                        if nextI <= i then ()
+                        else
+                          let
+                            val pageOff = if firstOnPage then v else prevOff + v
+                            val flatOff = baseOff + (pageOff - 4)
+                          in
+                            if flatOff >= baseOff andalso flatOff <= baseOff + bodyLen then
+                              termStartPositions := flatOff :: (!termStartPositions)
+                            else ();
+                            readTail (nextI, pageOff, false)
+                          end
                       end
                 in
                   ByteBuf.pushSlice (bodyBuf, Word8VectorSlice.slice (blk, 4, SOME bodyLen));
@@ -1166,38 +1202,45 @@ struct
           fun decodeDoclist (startI : int, endI : int) : doc_entry list =
             let
               val absSet = !absRowidOffs
+              val limI = Int.min (totalLen, endI)
               fun loop (i, isFirst, prevRid, acc) =
-                if i >= endI then List.rev acc
+                if i < 0 orelse i >= limI then List.rev acc
                 else
                   let
                     val (deltaOrAbs, i1) = getVarintInt64 (flat, i)
-                    val rid =
-                      if isFirst orelse IntSet.member (absSet, i) then deltaOrAbs
-                      else Int64.+ (prevRid, deltaOrAbs)
                   in
-                    case det of
-                      DetailNone =>
-                        if i1 < endI andalso Word8.toInt (Word8Vector.sub (flat, i1)) = 0 then
-                          loop (i1 + 1, false, rid, DocDelete rid :: acc)
-                        else
-                          loop (i1, false, rid, DocPresent (rid, []) :: acc)
-                    | _ =>
-                        if i1 >= endI then List.rev acc
-                        else
-                          let
-                            val (szAndFlag, i2) = getVarintInt (flat, i1)
-                            val isDel = (szAndFlag mod 2) = 1
-                            val byteLen = szAndFlag div 2
-                          in
-                            if isDel then
-                              loop (i2 + byteLen, false, rid, DocDelete rid :: acc)
+                    if i1 <= i then List.rev acc
+                    else
+                      let
+                        val rid =
+                          if isFirst orelse IntSet.member (absSet, i) then deltaOrAbs
+                          else Int64.+ (prevRid, deltaOrAbs)
+                      in
+                        case det of
+                          DetailNone =>
+                            if i1 < limI andalso Word8.toInt (Word8Vector.sub (flat, i1)) = 0 then
+                              loop (i1 + 1, false, rid, DocDelete rid :: acc)
+                            else
+                              loop (i1, false, rid, DocPresent (rid, []) :: acc)
+                        | _ =>
+                            if i1 >= limI then List.rev acc
                             else
                               let
-                                val colPos = decodePosList (det, flat, i2, byteLen)
+                                val (szAndFlag, i2) = getVarintInt (flat, i1)
+                                val isDel = (szAndFlag mod 2) = 1
+                                val byteLen = Int.max (0, szAndFlag div 2)
                               in
-                                loop (i2 + byteLen, false, rid, DocPresent (rid, colPos) :: acc)
+                                if i2 <= i1 orelse byteLen > limI - i2 then List.rev acc
+                                else if isDel then
+                                  loop (i2 + byteLen, false, rid, DocDelete rid :: acc)
+                                else
+                                  let
+                                    val colPos = decodePosList (det, flat, i2, byteLen)
+                                  in
+                                    loop (i2 + byteLen, false, rid, DocPresent (rid, colPos) :: acc)
+                                  end
                               end
-                          end
+                      end
                   end
             in
               loop (startI, true, 0 : Int64.int, [])
@@ -1208,30 +1251,47 @@ struct
             else
               let
                 val sOff = Array.sub (starts, idx)
-                val eOff = if idx + 1 < nTerms then Array.sub (starts, idx + 1) else totalLen
-                val isFirstOnPage = IntSet.member (firstTermOffsets, sOff)
-                val (termKey, docStart) =
-                  if isFirstOnPage orelse idx = 0 then
-                    let
-                      val (tLen, i1) = getVarintInt (flat, sOff)
-                      val t = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i1, SOME tLen)))
-                    in
-                      (t, i1 + tLen)
-                    end
-                  else
-                    let
-                      val (nKeep, i1) = getVarintInt (flat, sOff)
-                      val (nNew, i2) = getVarintInt (flat, i1)
-                      val pfx =
-                        if nKeep <= String.size prevTerm then String.substring (prevTerm, 0, nKeep)
-                        else prevTerm
-                      val suf = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i2, SOME nNew)))
-                    in
-                      (pfx ^ suf, i2 + nNew)
-                    end
-                val docs = decodeDoclist (docStart, eOff)
+                val eOff = Int.min (totalLen, if idx + 1 < nTerms then Array.sub (starts, idx + 1) else totalLen)
               in
-                decodeAll (idx + 1, termKey, (termKey, docs) :: acc)
+                if sOff < 0 orelse sOff >= totalLen orelse eOff < sOff then
+                  decodeAll (idx + 1, prevTerm, acc)
+                else
+                  let
+                    val isFirstOnPage = IntSet.member (firstTermOffsets, sOff)
+                    val decodedOpt =
+                      if isFirstOnPage orelse idx = 0 then
+                        let val (tLen, i1) = getVarintInt (flat, sOff)
+                        in
+                          if i1 <= sOff orelse tLen < 0 orelse tLen > eOff - i1 then NONE
+                          else
+                            let val t = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i1, SOME tLen)))
+                            in SOME (t, i1 + tLen)
+                            end
+                        end
+                      else
+                        let
+                          val (nKeep, i1) = getVarintInt (flat, sOff)
+                          val (nNew, i2) = if i1 < eOff then getVarintInt (flat, i1) else (0, i1)
+                        in
+                          if i1 <= sOff orelse i2 <= i1 orelse nKeep < 0 orelse nNew < 0 orelse nNew > eOff - i2 then NONE
+                          else
+                            let
+                              val pfx =
+                                if nKeep <= String.size prevTerm then String.substring (prevTerm, 0, nKeep)
+                                else prevTerm
+                              val suf = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i2, SOME nNew)))
+                            in
+                              SOME (pfx ^ suf, i2 + nNew)
+                            end
+                        end
+                  in
+                    case decodedOpt of
+                      NONE => decodeAll (idx + 1, prevTerm, acc)
+                    | SOME (termKey, docStart) =>
+                        let val docs = decodeDoclist (docStart, eOff)
+                        in decodeAll (idx + 1, termKey, (termKey, docs) :: acc)
+                        end
+                  end
               end
         in
           decodeAll (0, "", [])
@@ -1323,6 +1383,8 @@ struct
     let
       val toks = lexFtsQuery q
       val tokenize = #tokenize (#tokenizer cfg)
+      val maxDepth = 128
+      fun syntaxErr msg = raise Fail ("fts5: syntax error: " ^ msg)
 
       fun findColIndex (name : string) : int option =
         let
@@ -1335,29 +1397,31 @@ struct
           loop (0, #cols cfg)
         end
 
-      fun makePhraseFromText (txt : string, isPrefix : bool, isInitial : bool) : fts_query =
+      fun phraseTermsFromText (txt : string, isPrefix : bool) : {term : string, prefix : bool} list =
         let
           val ts = tokenize txt
           val n = List.length ts
+          fun mapT (_, []) = []
+            | mapT (idx, t :: rest) =
+                {term = #text t, prefix = isPrefix andalso idx = n - 1} :: mapT (idx + 1, rest)
         in
-          case ts of
-            [] => QTerm {term = "", prefix = isPrefix, initial = isInitial}
-          | [t] => QTerm {term = #text t, prefix = isPrefix, initial = isInitial}
-          | _ =>
-              let
-                fun mapT (_, []) = []
-                  | mapT (idx, t :: rest) =
-                      {term = #text t, prefix = isPrefix andalso idx = n - 1} :: mapT (idx + 1, rest)
-              in
-                QPhrase {terms = mapT (0, ts), initial = isInitial}
-              end
+          mapT (0, ts)
         end
 
-      fun parseOr (ts : qtok list) : fts_query * qtok list =
+      fun buildPhraseAst (terms : {term : string, prefix : bool} list, isInitial : bool) : fts_query =
+        case terms of
+          [] => QTerm {term = "", prefix = false, initial = isInitial}
+        | [{term, prefix}] => QTerm {term = term, prefix = prefix, initial = isInitial}
+        | _ => QPhrase {terms = terms, initial = isInitial}
+
+      fun isKeywordOp w = w = "OR" orelse w = "AND" orelse w = "NOT"
+
+      fun parseOr (depth : int, ts : qtok list) : fts_query * qtok list =
         let
-          val (lhs, ts1) = parseAnd ts
+          val () = if depth > maxDepth then syntaxErr "expression too deep" else ()
+          val (lhs, ts1) = parseAnd (depth, ts)
           fun loop (cur, QtWord "OR" :: rest) =
-                let val (rhs, rest2) = parseAnd rest
+                let val (rhs, rest2) = parseAnd (depth, rest)
                 in loop (QOr (cur, rhs), rest2)
                 end
             | loop (cur, rest) = (cur, rest)
@@ -1365,26 +1429,26 @@ struct
           loop (lhs, ts1)
         end
 
-      and parseAnd (ts : qtok list) : fts_query * qtok list =
+      and parseAnd (depth : int, ts : qtok list) : fts_query * qtok list =
         let
-          val (lhs, ts1) = parseNot ts
+          val (lhs, ts1) = parseNot (depth, ts)
           fun startsPrimary (t :: _) =
                 (case t of
-                   QtWord "OR" => false
-                 | QtWord "AND" => false
-                 | QtWord "NOT" => false
-                 | QtRParen => false
-                 | QtRBrace => false
-                 | QtComma => false
-                 | _ => true)
+                   QtWord w => not (isKeywordOp w)
+                 | QtString _ => true
+                 | QtLParen => true
+                 | QtLBrace => true
+                 | QtMinus => true
+                 | QtCaret => true
+                 | _ => false)
             | startsPrimary [] = false
           fun loop (cur, QtWord "AND" :: rest) =
-                let val (rhs, rest2) = parseNot rest
+                let val (rhs, rest2) = parseNot (depth, rest)
                 in loop (QAnd (cur, rhs), rest2)
                 end
             | loop (cur, rest) =
                 if startsPrimary rest then
-                  let val (rhs, rest2) = parseNot rest
+                  let val (rhs, rest2) = parseNot (depth, rest)
                   in loop (QAnd (cur, rhs), rest2)
                   end
                 else (cur, rest)
@@ -1392,11 +1456,11 @@ struct
           loop (lhs, ts1)
         end
 
-      and parseNot (ts : qtok list) : fts_query * qtok list =
+      and parseNot (depth : int, ts : qtok list) : fts_query * qtok list =
         let
-          val (lhs, ts1) = parsePrimary ts
+          val (lhs, ts1) = parsePrimary (depth, ts)
           fun loop (cur, QtWord "NOT" :: rest) =
-                let val (rhs, rest2) = parsePrimary rest
+                let val (rhs, rest2) = parsePrimary (depth, rest)
                 in loop (QNot (cur, rhs), rest2)
                 end
             | loop (cur, rest) = (cur, rest)
@@ -1409,83 +1473,119 @@ struct
             (case findColIndex w of
                SOME idx => parseColFilterList (rest, idx :: acc)
              | NONE => parseColFilterList (rest, acc))
-        | parseColFilterList (_ :: rest, acc) = parseColFilterList (rest, acc)
-        | parseColFilterList ([], acc) = (List.rev acc, [])
+        | parseColFilterList (QtString s :: rest, acc) =
+            (case findColIndex s of
+               SOME idx => parseColFilterList (rest, idx :: acc)
+             | NONE => parseColFilterList (rest, acc))
+        | parseColFilterList ([], _) = syntaxErr "unterminated column filter"
+        | parseColFilterList (_, _) = syntaxErr "unexpected token in column filter"
 
       and parseNearArgs (ts : qtok list, phrasesAcc : fts_query list, dist : int) : fts_query list * int * qtok list =
         case ts of
-          [] => (List.rev phrasesAcc, dist, [])
-        | QtRParen :: rest => (List.rev phrasesAcc, dist, rest)
+          [] => syntaxErr "unterminated NEAR"
+        | QtRParen :: rest =>
+            if null phrasesAcc then syntaxErr "empty NEAR"
+            else (List.rev phrasesAcc, dist, rest)
         | QtComma :: QtWord dStr :: QtRParen :: rest =>
-            let val d = Option.getOpt (Int.fromString dStr, dist)
-            in (List.rev phrasesAcc, d, rest)
-            end
-        | QtComma :: rest => parseNearArgs (rest, phrasesAcc, dist)
+            if null phrasesAcc then syntaxErr "empty NEAR"
+            else
+              (case Int.fromString dStr of
+                 SOME d =>
+                   if d < 0 then syntaxErr "invalid NEAR distance"
+                   else (List.rev phrasesAcc, d, rest)
+               | NONE => syntaxErr "invalid NEAR distance")
+        | QtComma :: _ => syntaxErr "invalid NEAR arguments"
         | _ =>
             let val (p, rest) = parsePhraseOrTerm (false, ts)
             in parseNearArgs (rest, p :: phrasesAcc, dist)
             end
 
-      and parsePhraseOrTerm (isInitial : bool, ts : qtok list) : fts_query * qtok list =
+      and parseSingleAtom (ts : qtok list) : {term : string, prefix : bool} list * qtok list =
         case ts of
-          QtString s :: QtStar :: rest => (makePhraseFromText (s, true, isInitial), rest)
-        | QtString s :: rest => (makePhraseFromText (s, false, isInitial), rest)
-        | QtWord w :: QtStar :: rest => (makePhraseFromText (w, true, isInitial), rest)
-        | QtWord w :: rest => (makePhraseFromText (w, false, isInitial), rest)
-        | _ => (QMatchAll, ts)
+          QtString s :: QtStar :: rest => (phraseTermsFromText (s, true), rest)
+        | QtString s :: rest => (phraseTermsFromText (s, false), rest)
+        | QtWord w :: QtStar :: rest =>
+            if isKeywordOp w then syntaxErr ("unexpected keyword " ^ w)
+            else (phraseTermsFromText (w, true), rest)
+        | QtWord w :: rest =>
+            if isKeywordOp w then syntaxErr ("unexpected keyword " ^ w)
+            else (phraseTermsFromText (w, false), rest)
+        | _ => syntaxErr "expected term or phrase"
 
-      and parsePrimary (ts : qtok list) : fts_query * qtok list =
-        case ts of
-          [] => (QMatchAll, [])
-        | QtLParen :: rest =>
-            let
-              val (inner, rest1) = parseOr rest
-              val rest2 = case rest1 of QtRParen :: r => r | _ => rest1
-            in
-              (inner, rest2)
-            end
-        | QtMinus :: QtWord colName :: QtColon :: rest =>
-            let
-              val colOpt = findColIndex colName
-              val cols = case colOpt of SOME i => [i] | NONE => []
-              val (sub, rest1) = parsePrimary rest
-            in
-              (QColFilter {cols = cols, negate = true, sub = sub}, rest1)
-            end
-        | QtMinus :: QtLBrace :: rest =>
-            let
-              val (cols, rest1) = parseColFilterList (rest, [])
-              val rest2 = case rest1 of QtColon :: r => r | _ => rest1
-              val (sub, rest3) = parsePrimary rest2
-            in
-              (QColFilter {cols = cols, negate = true, sub = sub}, rest3)
-            end
-        | QtLBrace :: rest =>
-            let
-              val (cols, rest1) = parseColFilterList (rest, [])
-              val rest2 = case rest1 of QtColon :: r => r | _ => rest1
-              val (sub, rest3) = parsePrimary rest2
-            in
-              (QColFilter {cols = cols, negate = false, sub = sub}, rest3)
-            end
-        | QtWord colName :: QtColon :: rest =>
-            let
-              val colOpt = findColIndex colName
-              val cols = case colOpt of SOME i => [i] | NONE => []
-              val (sub, rest1) = parsePrimary rest
-            in
-              (QColFilter {cols = cols, negate = false, sub = sub}, rest1)
-            end
-        | QtWord "NEAR" :: QtLParen :: rest =>
-            let val (phrases, dist, rest1) = parseNearArgs (rest, [], 10)
-            in (QNear {phrases = phrases, distance = dist}, rest1)
-            end
-        | QtCaret :: rest => parsePhraseOrTerm (true, rest)
-        | QtPlus :: rest => parsePrimary rest
-        | _ => parsePhraseOrTerm (false, ts)
+      and parsePhraseOrTerm (isInitial : bool, ts : qtok list) : fts_query * qtok list =
+        let
+          val (firstTerms, rest0) = parseSingleAtom ts
+          fun chainPlus (accRev, QtPlus :: rest) =
+                let val (more, rest2) = parseSingleAtom rest
+                in chainPlus (List.revAppend (more, accRev), rest2)
+                end
+            | chainPlus (accRev, rest) = (List.rev accRev, rest)
+          val (allTerms, restFinal) = chainPlus (List.rev firstTerms, rest0)
+        in
+          (buildPhraseAst (allTerms, isInitial), restFinal)
+        end
+
+      and parsePrimary (depth : int, ts : qtok list) : fts_query * qtok list =
+        let
+          val () = if depth > maxDepth then syntaxErr "expression too deep" else ()
+        in
+          case ts of
+            [] => syntaxErr "unexpected end of query"
+          | QtLParen :: rest =>
+              let
+                val (inner, rest1) = parseOr (depth + 1, rest)
+              in
+                case rest1 of
+                  QtRParen :: r => (inner, r)
+                | _ => syntaxErr "missing ')'"
+              end
+          | QtMinus :: QtWord colName :: QtColon :: rest =>
+              let
+                val colOpt = findColIndex colName
+                val cols = case colOpt of SOME i => [i] | NONE => []
+                val (sub, rest1) = parsePrimary (depth + 1, rest)
+              in
+                (QColFilter {cols = cols, negate = true, sub = sub}, rest1)
+              end
+          | QtMinus :: QtLBrace :: rest =>
+              let
+                val (cols, rest1) = parseColFilterList (rest, [])
+                val rest2 = case rest1 of QtColon :: r => r | _ => syntaxErr "expected ':' after column filter"
+                val (sub, rest3) = parsePrimary (depth + 1, rest2)
+              in
+                (QColFilter {cols = cols, negate = true, sub = sub}, rest3)
+              end
+          | QtLBrace :: rest =>
+              let
+                val (cols, rest1) = parseColFilterList (rest, [])
+                val rest2 = case rest1 of QtColon :: r => r | _ => syntaxErr "expected ':' after column filter"
+                val (sub, rest3) = parsePrimary (depth + 1, rest2)
+              in
+                (QColFilter {cols = cols, negate = false, sub = sub}, rest3)
+              end
+          | QtWord colName :: QtColon :: rest =>
+              let
+                val colOpt = findColIndex colName
+                val cols = case colOpt of SOME i => [i] | NONE => []
+                val (sub, rest1) = parsePrimary (depth + 1, rest)
+              in
+                (QColFilter {cols = cols, negate = false, sub = sub}, rest1)
+              end
+          | QtWord "NEAR" :: QtLParen :: rest =>
+              let val (phrases, dist, rest1) = parseNearArgs (rest, [], 10)
+              in (QNear {phrases = phrases, distance = dist}, rest1)
+              end
+          | QtCaret :: rest => parsePhraseOrTerm (true, rest)
+          | _ => parsePhraseOrTerm (false, ts)
+        end
     in
-      if null toks then QMatchAll
-      else #1 (parseOr toks)
+      if null toks then syntaxErr "empty query"
+      else
+        let val (ast, rem) = parseOr (0, toks)
+        in
+          if not (null rem) then syntaxErr "unexpected trailing tokens"
+          else ast
+        end
     end
 
   (* ---- Segment/Index Storage Engine over exec_sql ---- *)
@@ -1520,26 +1620,28 @@ struct
         val (nLevel, i1) = getVarintInt (blk, 4)
         val (_, i2) = getVarintInt (blk, i1) (* nTotalSeg *)
         val (_, i3) = getVarintInt (blk, i2) (* nTotalLeaf *)
-        fun readSegs (0, idx, acc) = (List.rev acc, idx)
-          | readSegs (k, idx, acc) =
-              let
-                val (sid, j1) = getVarintInt (blk, idx)
-                val (p1, j2) = getVarintInt (blk, j1)
-                val (p2, j3) = getVarintInt (blk, j2)
-              in
-                readSegs (k - 1, j3, {segid = sid, pgnoFirst = p1, pgnoLast = p2} :: acc)
-              end
-        fun readLevels (0, idx, acc) = List.rev acc
-          | readLevels (lvlLeft, idx, acc) =
-              if idx >= len then List.rev acc
-              else
-                let
-                  val (_, j1) = getVarintInt (blk, idx) (* nMerge *)
-                  val (nSeg, j2) = getVarintInt (blk, j1)
-                  val (segs, j3) = readSegs (nSeg, j2, [])
-                in
-                  readLevels (lvlLeft - 1, j3, segs :: acc)
-                end
+        fun readSegs (k, idx, acc) =
+          if k <= 0 orelse idx >= len then (List.rev acc, idx)
+          else
+            let
+              val (sid, j1) = getVarintInt (blk, idx)
+              val (p1, j2) = if j1 < len then getVarintInt (blk, j1) else (0, j1)
+              val (p2, j3) = if j2 < len then getVarintInt (blk, j2) else (0, j2)
+            in
+              if j3 <= idx then (List.rev acc, len)
+              else readSegs (k - 1, j3, {segid = sid, pgnoFirst = p1, pgnoLast = p2} :: acc)
+            end
+        fun readLevels (lvlLeft, idx, acc) =
+          if lvlLeft <= 0 orelse idx >= len then List.rev acc
+          else
+            let
+              val (_, j1) = getVarintInt (blk, idx) (* nMerge *)
+              val (nSeg, j2) = if j1 < len then getVarintInt (blk, j1) else (0, j1)
+              val (segs, j3) = readSegs (nSeg, j2, [])
+            in
+              if j3 <= idx then List.rev acc
+              else readLevels (lvlLeft - 1, j3, segs :: acc)
+            end
       in
         {cookie = cookie, levels = readLevels (nLevel, i3, [])}
       end
@@ -1957,30 +2059,74 @@ struct
               val restRms = List.map #1 restRes
 
               fun checkNearInCol (psList : (int * int list) list) : int list =
-                (* psList: (phraseTokenLen, sorted start positions) list *)
-                case psList of
-                  [] => []
-                | (_, starts0) :: _ =>
-                    (* Check if there exists a choice of start position s_i from each phrase
-                       such that max_i(s_i) - min_i(s_i + len_i) <= distance *)
+                (* psList: (phraseTokenLen, sorted start positions) list.
+                   O(k * N + N log N) two-pointer sweep over candidate min-end events
+                   E = s_a + len_a: a tuple (s_0, ..., s_{k-1}) satisfies
+                   max_j(s_j) - min_j(s_j + len_j) <= distance iff for some E,
+                   every phrase j has a start position in [E - len_j, E + distance]. *)
+                let
+                  val vecs = Vector.fromList (List.map (fn (l, ps) => (l, Vector.fromList ps)) psList)
+                  val k = Vector.length vecs
+                in
+                  if k = 0 orelse Vector.exists (fn (_, v) => Vector.length v = 0) vecs then []
+                  else
                     let
-                      fun okWindow (loEnd, hiStart) = (hiStart - loEnd) <= distance
-                      fun hasWindow ([], minE, maxS) = okWindow (minE, maxS)
-                        | hasWindow ((lenI, ps) :: rem, minE, maxS) =
-                            List.exists (fn s =>
+                      val (_, vec0) = Vector.sub (vecs, 0)
+                      val n0 = Vector.length vec0
+                      val rawEvents =
+                        Vector.foldl (fn ((l, v), acc) =>
+                          Vector.foldl (fn (s, a) => (s + l) :: a) acc v) [] vecs
+                      val events = ListSort.sortUnique Int.compare rawEvents
+                      val ptrs = Array.array (k, 0)
+                      val matched = Array.array (n0, false)
+                      val hi0Ref = ref 0
+                      val markedUpToRef = ref 0
+                      fun processEvent (eVal : int) : unit =
+                        let
+                          val maxAllowed = eVal + distance
+                          fun advanceAll (j, allOk) =
+                            if j >= k then allOk
+                            else
                               let
-                                val e = s + lenI
-                                val newMinE = Int.min (minE, e)
-                                val newMaxS = Int.max (maxS, s)
+                                val (lj, vj) = Vector.sub (vecs, j)
+                                val nj = Vector.length vj
+                                val minStart = eVal - lj
+                                fun adv p =
+                                  if p < nj andalso Vector.sub (vj, p) < minStart then adv (p + 1)
+                                  else p
+                                val p' = adv (Array.sub (ptrs, j))
+                                val () = Array.update (ptrs, j, p')
+                                val okJ = p' < nj andalso Vector.sub (vj, p') <= maxAllowed
                               in
-                                hasWindow (rem, newMinE, newMaxS)
-                              end) ps
+                                advanceAll (j + 1, allOk andalso okJ)
+                              end
+                        in
+                          if advanceAll (0, true) then
+                            let
+                              val lo0 = Array.sub (ptrs, 0)
+                              fun advHi h =
+                                if h < n0 andalso Vector.sub (vec0, h) <= maxAllowed then advHi (h + 1)
+                                else h
+                              val hi0 = advHi (Int.max (!hi0Ref, lo0))
+                              val () = hi0Ref := hi0
+                              fun mark idx =
+                                if idx >= hi0 then ()
+                                else (Array.update (matched, idx, true); mark (idx + 1))
+                            in
+                              mark (Int.max (!markedUpToRef, lo0));
+                              if hi0 > !markedUpToRef then markedUpToRef := hi0 else ()
+                            end
+                          else ()
+                        end
+                      val () = List.app processEvent events
+                      fun collect (i, acc) =
+                        if i < 0 then acc
+                        else if Array.sub (matched, i) then collect (i - 1, Vector.sub (vec0, i) :: acc)
+                        else collect (i - 1, acc)
                     in
-                      List.filter (fn s0 =>
-                        let val len0 = #1 (hd psList)
-                        in hasWindow (tl psList, s0 + len0, s0)
-                        end) starts0
+                      collect (n0 - 1, [])
                     end
+                end
 
               fun checkDoc (rid, cp0, acc) =
                 if List.exists (fn rm => not (Option.isSome (RowMap.find (rm, rid)))) restRms then acc
@@ -2212,29 +2358,63 @@ struct
         (renderHighlight (text, spans, openTag, closeTag), List.length spans)
       else
         let
-          (* Score every window [i .. i + k - 1] *)
-          fun scoreWindow i =
+          (* O(N + S) two-pointer sweep over sorted non-overlapping spans *)
+          val spanVec = Vector.fromList spans
+          val nSpans = Vector.length spanVec
+          val pCounts = ref IntMap.empty
+          val distinctRef = ref 0
+          val loRef = ref 0
+          val hiRef = ref 0
+          fun addSpan p =
+            let val prev = Option.getOpt (IntMap.find (!pCounts, p), 0)
+            in
+              if prev = 0 then distinctRef := !distinctRef + 1 else ();
+              pCounts := IntMap.insert (!pCounts, p, prev + 1)
+            end
+          fun remSpan p =
+            let val prev = Option.getOpt (IntMap.find (!pCounts, p), 0)
+            in
+              if prev <= 1 then
+                (pCounts := IntMap.remove (!pCounts, p);
+                 distinctRef := Int.max (0, !distinctRef - 1))
+              else
+                pCounts := IntMap.insert (!pCounts, p, prev - 1)
+            end
+          fun evalWindow i =
             let
               val wStart = #startByte (Vector.sub (toks, i))
               val wEnd = #endByte (Vector.sub (toks, i + k - 1))
-              val inWin = List.filter (fn (sB, eB, _) => sB >= wStart andalso eB <= wEnd) spans
-              val distinctP = List.foldl (fn ((_, _, p), s) => IntSet.add (s, p)) IntSet.empty inWin
+              fun advHi h =
+                if h < nSpans andalso #2 (Vector.sub (spanVec, h)) <= wEnd then
+                  (addSpan (#3 (Vector.sub (spanVec, h))); advHi (h + 1))
+                else h
+              val hi = advHi (!hiRef)
+              val () = hiRef := hi
+              fun advLo l =
+                if l < hi andalso #1 (Vector.sub (spanVec, l)) < wStart then
+                  (remSpan (#3 (Vector.sub (spanVec, l))); advLo (l + 1))
+                else l
+              val lo = advLo (!loRef)
+              val () = loRef := lo
+              val sc = !distinctRef * 1000 + (hi - lo)
             in
-              (IntSet.size distinctP * 1000 + List.length inWin, wStart, wEnd, inWin)
+              (sc, wStart, wEnd, lo, hi)
             end
-          fun findBest (i, bestScore, bestTuple) =
-            if i + k > nToks then (bestScore, bestTuple)
+          fun findBest (i, best as (bestSc, _, _, _, _)) =
+            if i + k > nToks then best
             else
-              let
-                val cur as (sc, _, _, _) = scoreWindow i
-              in
-                if sc > bestScore then findBest (i + 1, sc, cur)
-                else findBest (i + 1, bestScore, bestTuple)
+              let val cur as (sc, _, _, _, _) = evalWindow i
+              in if sc > bestSc then findBest (i + 1, cur) else findBest (i + 1, best)
               end
-          val init = scoreWindow 0
-          val (bestScore, (_, wStart, wEnd, inWin)) = findBest (1, #1 init, init)
+          val (bestScore, wStart, wEnd, bestLo, bestHi) = findBest (1, evalWindow 0)
+          fun sliceSpans (idx, acc) =
+            if idx < bestLo then acc
+            else
+              let val (s, e, p) = Vector.sub (spanVec, idx)
+              in sliceSpans (idx - 1, (s - wStart, e - wStart, p) :: acc)
+              end
+          val shiftedSpans = sliceSpans (bestHi - 1, [])
           val subText = String.substring (text, wStart, wEnd - wStart)
-          val shiftedSpans = List.map (fn (s, e, p) => (s - wStart, e - wStart, p)) inWin
           val highlighted = renderHighlight (subText, shiftedSpans, openTag, closeTag)
           val prefixEllip = if wStart > 0 then ellipsis else ""
           val suffixEllip = if wEnd < String.size text then ellipsis else ""
@@ -2304,6 +2484,7 @@ struct
       val nCols = List.length cols
       val tokFn = #tokenize (#tokenizer cfg)
       val pendingRef : pending_state ref = ref (emptyPending nCols)
+      val savepointsRef : (int * pending_state) list ref = ref []
       val inTxRef = ref false
       val lastQueryRef : string option ref = ref NONE
 
@@ -2773,9 +2954,16 @@ struct
                     else if cmdL = "pgsz" then
                       (case rankColVal of
                          SqliteValue.Int p =>
-                           (ignore (execSql ("INSERT OR REPLACE INTO " ^ qConfig ^ "(k, v) VALUES ('pgsz', ?)",
-                                             [SqliteValue.Int p]));
-                            0 : Int64.int)
+                           let
+                             val clamped =
+                               if p < (64 : Int64.int) then 64 : Int64.int
+                               else if p > (65000 : Int64.int) then 65000 : Int64.int
+                               else p
+                           in
+                             ignore (execSql ("INSERT OR REPLACE INTO " ^ qConfig ^ "(k, v) VALUES ('pgsz', ?)",
+                                              [SqliteValue.Int clamped]));
+                             0 : Int64.int
+                           end
                        | _ => 0 : Int64.int)
                     else if cmdL = "rank" then
                       (ignore (execSql ("INSERT OR REPLACE INTO " ^ qConfig ^ "(k, v) VALUES ('rank', ?)",
@@ -2788,6 +2976,9 @@ struct
                              val texts = List.map SqliteValue.toText (List.take (values, Int.min (nCols, List.length values)))
                              val counts = deleteDocumentTokens (rid, texts)
                            in
+                             if #columnsize cfg then
+                               ignore (execSql ("DELETE FROM " ^ qDocsize ^ " WHERE id = ?", [SqliteValue.Int rid]))
+                             else ();
                              addDelta (~1 : Int64.int, List.map (fn c => Int64.~ (Int64.fromInt c)) counts);
                              if not (!inTxRef) then flushPending (execSql, qConfig, qData, qIdx, cfg, pendingRef) else ();
                              rid
@@ -2812,7 +3003,11 @@ struct
           fun findMatch (_, []) = NONE
             | findMatch (i, c :: rest) =
                 if #usable c andalso #col c = nCols
-                   andalso (#cOp c = SqliteVtab.Match orelse #cOp c = SqliteVtab.Eq) then SOME i
+                   andalso (#cOp c = SqliteVtab.Match orelse #cOp c = SqliteVtab.Eq) then
+                  SOME (i, NONE)
+                else if #usable c andalso #col c >= 0 andalso #col c < nCols
+                        andalso #cOp c = SqliteVtab.Match then
+                  SOME (i, SOME (#col c))
                 else findMatch (i + 1, rest)
           fun findRowidEq (_, []) = NONE
             | findRowidEq (i, c :: rest) =
@@ -2821,7 +3016,8 @@ struct
           fun findLikeGlob (_, []) = NONE
             | findLikeGlob (i, c :: rest) =
                 if #usable c andalso #col c >= 0 andalso #col c < nCols
-                   andalso (#cOp c = SqliteVtab.Like orelse #cOp c = SqliteVtab.Glob) then
+                   andalso (#cOp c = SqliteVtab.Glob
+                            orelse (not (#trigramCaseSensitive cfg) andalso #cOp c = SqliteVtab.Like)) then
                   SOME (i, #col c, #cOp c = SqliteVtab.Glob)
                 else findLikeGlob (i + 1, rest)
 
@@ -2835,12 +3031,17 @@ struct
               [{col, desc}] => (col = nCols + 1 andalso not desc andalso Option.isSome matchIdx)
             | _ => false
 
+          fun matchIdxStr (colOpt, withRowid) =
+            case colOpt of
+              SOME col => "colmatch:" ^ Int.toString col
+            | NONE => if withRowid then "match+rowid" else "match"
+
           val (idxNum, idxStr, argMap, estCost, estRows, unique) =
             case (matchIdx, rowidIdx, lgOpt) of
-              (SOME mi, SOME ri, _) =>
-                (3 + (if orderRank then 4 else 0), "match+rowid", [(mi, 1, true), (ri, 2, true)], 5.0, 1 : Int64.int, true)
-            | (SOME mi, NONE, _) =>
-                (1 + (if orderRank then 4 else 0), "match", [(mi, 1, true)], 20.0, 20 : Int64.int, false)
+              (SOME (mi, colOpt), SOME ri, _) =>
+                (3 + (if orderRank then 4 else 0), matchIdxStr (colOpt, true), [(mi, 1, true), (ri, 2, true)], 5.0, 1 : Int64.int, true)
+            | (SOME (mi, colOpt), NONE, _) =>
+                (1 + (if orderRank then 4 else 0), matchIdxStr (colOpt, false), [(mi, 1, true)], 20.0, 20 : Int64.int, false)
             | (NONE, SOME ri, _) =>
                 (2, "rowid", [(ri, 1, true)], 1.0, 1 : Int64.int, true)
             | (NONE, NONE, SOME (li, col, isGlob)) =>
@@ -2894,7 +3095,11 @@ struct
                     val fq = parseFtsQuery (cfg, qStr)
                     val allTerms = loadAllTerms (execSql, qData, #detail cfg, !pendingRef)
                     val termMap = termMapFromList allTerms
-                    val (matchedMap, phraseMaps) = evalQuery (#detail cfg, nCols, termMap, fetchAllRowids, NONE, fq)
+                    val allowedCols =
+                      if Ascii.startsWith {prefix = "colmatch:", text = idxStr} then
+                        Option.map IntSet.singleton (Int.fromString (String.extract (idxStr, 9, NONE)))
+                      else NONE
+                    val (matchedMap, phraseMaps) = evalQuery (#detail cfg, nCols, termMap, fetchAllRowids, allowedCols, fq)
                     val matchedList =
                       if hasRowid then
                         (case argv of
@@ -2960,7 +3165,11 @@ struct
                   let
                     val pat = case argv of (v :: _) => SqliteValue.toText v | [] => ""
                     val isGlob = Ascii.startsWith {prefix = "glob:", text = idxStr}
-                    val trigrams = extractTrigramsForPattern (isGlob, false, pat)
+                    val lgAllowed =
+                      if String.size idxStr > 5 then
+                        Option.map IntSet.singleton (Int.fromString (String.extract (idxStr, 5, NONE)))
+                      else NONE
+                    val trigrams = extractTrigramsForPattern (isGlob, #trigramCaseSensitive cfg, pat)
                   in
                     if null trigrams then
                       List.map (fn r => (r, fetchContentRow r, NONE)) (fetchAllRowids ())
@@ -2972,7 +3181,7 @@ struct
                           let val qt = QTerm {term = t, prefix = false, initial = false}
                           in case acc of QMatchAll => qt | _ => QAnd (acc, qt)
                           end) QMatchAll trigrams
-                        val (matchedMap, _) = evalQuery (#detail cfg, nCols, termMap, fetchAllRowids, NONE, q)
+                        val (matchedMap, _) = evalQuery (#detail cfg, nCols, termMap, fetchAllRowids, lgAllowed, q)
                       in
                         List.map (fn r => (r, fetchContentRow r, NONE)) (RowMap.keys matchedMap)
                       end
@@ -3008,10 +3217,33 @@ struct
       fun syncTx () = flushPending (execSql, qConfig, qData, qIdx, cfg, pendingRef)
       fun commitTx () =
         (flushPending (execSql, qConfig, qData, qIdx, cfg, pendingRef);
+         savepointsRef := [];
          inTxRef := false)
       fun rollbackTx () =
         (pendingRef := emptyPending nCols;
+         savepointsRef := [];
          inTxRef := false)
+      fun savepointTx (sid : int) : unit =
+        (inTxRef := true;
+         savepointsRef := (sid, !pendingRef) :: (!savepointsRef))
+      fun releaseTx (sid : int) : unit =
+        let
+          fun drop [] = []
+            | drop ((s, _) :: rest) = if s = sid then rest else drop rest
+        in
+          savepointsRef := drop (!savepointsRef)
+        end
+      fun rollbackToTx (sid : int) : unit =
+        let
+          fun restore [] = ()
+            | restore ((s, saved) :: rest) =
+                if s = sid then
+                  (pendingRef := saved;
+                   savepointsRef := (s, saved) :: rest)
+                else restore rest
+        in
+          restore (!savepointsRef)
+        end
 
       fun rename (newName : string) : unit =
         let
@@ -3051,9 +3283,9 @@ struct
        syncTx = SOME syncTx,
        commitTx = SOME commitTx,
        rollbackTx = SOME rollbackTx,
-       savepoint = NONE,
-       release = NONE,
-       rollbackTo = NONE,
+       savepoint = SOME savepointTx,
+       release = SOME releaseTx,
+       rollbackTo = SOME rollbackToTx,
        rename = SOME rename,
        disconnect = fn () => flushPending (execSql, qConfig, qData, qIdx, cfg, pendingRef),
        destroy = destroy}
@@ -3070,6 +3302,173 @@ end
    without polluting the public `SQLITE_FTS5` signature. *)
 structure SqliteFts5Internal =
 struct
+  structure Int64Key =
+  struct
+    type ord_key = Int64.int
+    val compare = Int64.compare
+  end
+  structure RowMap = OrdMapFn (Int64Key)
+
+  fun parseTokenizerFromArgs (extraTokenizers : SqliteFts5.tokenizer list, args : string list)
+      : SqliteFts5.tokenizer =
+    let
+      fun trimQuotes (s : string) : string =
+        let
+          val t = Ascii.trim s
+          val n = String.size t
+        in
+          if n >= 2 then
+            let
+              val c0 = String.sub (t, 0)
+              val c1 = String.sub (t, n - 1)
+            in
+              if (c0 = #"'" andalso c1 = #"'")
+                 orelse (c0 = #"\"" andalso c1 = #"\"")
+                 orelse (c0 = #"`" andalso c1 = #"`")
+                 orelse (c0 = #"[" andalso c1 = #"]") then
+                String.substring (t, 1, n - 2)
+              else t
+            end
+          else t
+        end
+
+      fun splitWords (s : string) : string list =
+        let
+          val n = String.size s
+          fun skipWs i =
+            if i < n andalso Ascii.isSpace (String.sub (s, i)) then skipWs (i + 1) else i
+          fun loop (i, acc) =
+            let val i0 = skipWs i
+            in
+              if i0 >= n then List.rev acc
+              else
+                let val c = String.sub (s, i0)
+                in
+                  if c = #"'" orelse c = #"\"" then
+                    let
+                      fun scanQ j =
+                        if j >= n then j
+                        else if String.sub (s, j) = c then
+                          if j + 1 < n andalso String.sub (s, j + 1) = c then scanQ (j + 2)
+                          else j + 1
+                        else scanQ (j + 1)
+                      val i1 = scanQ (i0 + 1)
+                      val inner =
+                        if i1 > i0 + 1 andalso String.sub (s, i1 - 1) = c then
+                          String.substring (s, i0 + 1, i1 - i0 - 2)
+                        else String.substring (s, i0 + 1, i1 - i0 - 1)
+                    in
+                      loop (i1, inner :: acc)
+                    end
+                  else
+                    let
+                      fun scanW j =
+                        if j < n andalso not (Ascii.isSpace (String.sub (s, j))) then scanW (j + 1) else j
+                      val i1 = scanW i0
+                    in
+                      loop (i1, String.substring (s, i0, i1 - i0) :: acc)
+                    end
+                end
+            end
+        in
+          loop (0, [])
+        end
+
+      fun splitEq (s : string) : (string * string) option =
+        let
+          val n = String.size s
+          fun loop i =
+            if i >= n then NONE
+            else if String.sub (s, i) = #"=" then
+              SOME (Ascii.trim (String.substring (s, 0, i)),
+                    Ascii.trim (String.extract (s, i + 1, NONE)))
+            else loop (i + 1)
+        in
+          loop 0
+        end
+
+      fun buildFromWords (words : string list) : SqliteFts5.tokenizer =
+        let
+          fun parseUnicode61 ws =
+            let
+              fun lp ([], rd, tc, sep) =
+                    SqliteFts5.unicode61Tokenizer {removeDiacritics = rd, tokenChars = tc, separators = sep}
+                | lp (k :: v :: rest, rd, tc, sep) =
+                    let val kl = Ascii.toLower k
+                    in
+                      if kl = "remove_diacritics" then lp (rest, Option.getOpt (Int.fromString v, rd), tc, sep)
+                      else if kl = "tokenchars" then lp (rest, rd, v, sep)
+                      else if kl = "separators" then lp (rest, rd, tc, v)
+                      else lp (rest, rd, tc, sep)
+                    end
+                | lp ([_], rd, tc, sep) =
+                    SqliteFts5.unicode61Tokenizer {removeDiacritics = rd, tokenChars = tc, separators = sep}
+            in
+              lp (ws, 1, "", "")
+            end
+          fun parseAscii ws =
+            let
+              fun lp ([], tc, sep) = SqliteFts5.asciiTokenizer {tokenChars = tc, separators = sep}
+                | lp (k :: v :: rest, tc, sep) =
+                    let val kl = Ascii.toLower k
+                    in
+                      if kl = "tokenchars" then lp (rest, v, sep)
+                      else if kl = "separators" then lp (rest, tc, v)
+                      else lp (rest, tc, sep)
+                    end
+                | lp ([_], tc, sep) = SqliteFts5.asciiTokenizer {tokenChars = tc, separators = sep}
+            in
+              lp (ws, "", "")
+            end
+          fun parseTrigram ws =
+            let
+              fun lp ([], cs) = SqliteFts5.trigramTokenizer {caseSensitive = cs}
+                | lp (k :: v :: rest, cs) =
+                    if Ascii.toLower k = "case_sensitive" then
+                      lp (rest, Option.getOpt (Int.fromString v, 0) <> 0)
+                    else lp (rest, cs)
+                | lp ([_], cs) = SqliteFts5.trigramTokenizer {caseSensitive = cs}
+            in
+              lp (ws, false)
+            end
+        in
+          case words of
+            [] => SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
+          | head :: rest =>
+              let val hl = Ascii.toLower head
+              in
+                if hl = "porter" then
+                  let
+                    val base =
+                      case rest of
+                        [] => SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
+                      | _ => buildFromWords rest
+                  in
+                    SqliteFts5.porterTokenizer base
+                  end
+                else if hl = "unicode61" then parseUnicode61 rest
+                else if hl = "ascii" then parseAscii rest
+                else if hl = "trigram" then parseTrigram rest
+                else
+                  case List.find (fn t => Ascii.toLower (#name t) = hl) extraTokenizers of
+                    SOME t => t
+                  | NONE => SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
+              end
+        end
+
+      fun findTokArg [] = NONE
+        | findTokArg (a :: rest) =
+            case splitEq a of
+              SOME (k, v) =>
+                if Ascii.toLower k = "tokenize" then SOME (splitWords (trimQuotes v))
+                else findTokArg rest
+            | NONE => findTokArg rest
+    in
+      case findTokArg args of
+        SOME ws => buildFromWords ws
+      | NONE => SqliteFts5.unicode61Tokenizer {removeDiacritics = 1, tokenChars = "", separators = ""}
+    end
+
   fun extractPhrasesFromQuery (tok : SqliteFts5.tokenizer, qStr : string)
       : ({term : string, prefix : bool} list * bool) list =
     let
@@ -3080,15 +3479,53 @@ struct
         orelse c = #"}" orelse c = #":" orelse c = #"*" orelse c = #"^"
         orelse c = #"," orelse c = #"\"" orelse c = #"+"
 
-      fun scanPhrases (i, pendingCaret, skipNext, acc) =
+      fun skipParenGroup (i, depth) =
+        if i >= n orelse depth <= 0 then i
+        else
+          let val c = at i
+          in
+            if c = #"\"" then
+              let
+                fun skipQ j =
+                  if j >= n then n
+                  else if at j = #"\"" then
+                    if j + 1 < n andalso at (j + 1) = #"\"" then skipQ (j + 2) else j + 1
+                  else skipQ (j + 1)
+              in
+                skipParenGroup (skipQ (i + 1), depth)
+              end
+            else if c = #"(" then skipParenGroup (i + 1, depth + 1)
+            else if c = #")" then skipParenGroup (i + 1, depth - 1)
+            else skipParenGroup (i + 1, depth)
+          end
+
+      fun appendOrConcat (concatPrev : bool, terms : {term : string, prefix : bool} list,
+                          pendingCaret : bool, acc : ({term : string, prefix : bool} list * bool) list) =
+        if null terms then acc
+        else if concatPrev then
+          case acc of
+            (prevTerms, prevInit) :: rest => (prevTerms @ terms, prevInit) :: rest
+          | [] => (terms, pendingCaret) :: acc
+        else (terms, pendingCaret) :: acc
+
+      fun scanPhrases (i, pendingCaret, skipNext, concatPrev, acc) =
         if i >= n then List.rev acc
         else
           let val c = at i
           in
-            if Ascii.isSpace c orelse c = #"(" orelse c = #")" orelse c = #"," orelse c = #"+" then
-              scanPhrases (i + 1, false, false, acc)
+            if Ascii.isSpace c then
+              scanPhrases (i + 1, pendingCaret, skipNext, concatPrev, acc)
+            else if c = #"+" then
+              scanPhrases (i + 1, pendingCaret, skipNext, not skipNext, acc)
+            else if c = #"(" then
+              if skipNext then
+                scanPhrases (skipParenGroup (i + 1, 1), false, false, false, acc)
+              else
+                scanPhrases (i + 1, false, false, false, acc)
+            else if c = #")" orelse c = #"," then
+              scanPhrases (i + 1, false, false, false, acc)
             else if c = #"^" then
-              scanPhrases (i + 1, true, skipNext, acc)
+              scanPhrases (i + 1, true, skipNext, concatPrev, acc)
             else if c = #"{" then
               let
                 fun skipBr j =
@@ -3097,7 +3534,7 @@ struct
                     if j + 1 < n andalso at (j + 1) = #":" then j + 2 else j + 1
                   else skipBr (j + 1)
               in
-                scanPhrases (skipBr (i + 1), false, false, acc)
+                scanPhrases (skipBr (i + 1), false, skipNext, false, acc)
               end
             else if c = #"\"" then
               let
@@ -3113,7 +3550,7 @@ struct
                 val (isPfx, i2) =
                   if i1 < n andalso at i1 = #"*" then (true, i1 + 1) else (false, i1)
               in
-                if skipNext then scanPhrases (i2, false, false, acc)
+                if skipNext then scanPhrases (i2, false, false, false, acc)
                 else
                   let
                     val ts = #tokenize tok s
@@ -3121,9 +3558,9 @@ struct
                     fun mapT (_, []) = []
                       | mapT (idx, t :: rest) =
                           {term = #text t, prefix = isPfx andalso idx = m - 1} :: mapT (idx + 1, rest)
-                    val acc' = if m = 0 then acc else (mapT (0, ts), pendingCaret) :: acc
+                    val acc' = appendOrConcat (concatPrev, mapT (0, ts), pendingCaret, acc)
                   in
-                    scanPhrases (i2, false, false, acc')
+                    scanPhrases (i2, false, false, false, acc')
                   end
               end
             else
@@ -3133,19 +3570,21 @@ struct
                 val i1 = scanW i
                 val w = String.substring (qStr, i, i1 - i)
               in
-                if i1 < n andalso at i1 = #":" then
+                if i1 = i then
+                  scanPhrases (i + 1, false, skipNext, false, acc)
+                else if i1 < n andalso at i1 = #":" then
                   (* column filter `col:` *)
-                  scanPhrases (i1 + 1, false, false, acc)
+                  scanPhrases (i1 + 1, false, skipNext, false, acc)
                 else if w = "AND" orelse w = "OR" orelse w = "NEAR" then
-                  scanPhrases (i1, false, false, acc)
+                  scanPhrases (i1, false, false, false, acc)
                 else if w = "NOT" then
-                  scanPhrases (i1, false, true, acc)
+                  scanPhrases (i1, false, true, false, acc)
                 else
                   let
                     val (isPfx, i2) =
                       if i1 < n andalso at i1 = #"*" then (true, i1 + 1) else (false, i1)
                   in
-                    if skipNext then scanPhrases (i2, false, false, acc)
+                    if skipNext then scanPhrases (i2, false, false, false, acc)
                     else
                       let
                         val ts = #tokenize tok w
@@ -3153,15 +3592,15 @@ struct
                         fun mapT (_, []) = []
                           | mapT (idx, t :: rest) =
                               {term = #text t, prefix = isPfx andalso idx = m - 1} :: mapT (idx + 1, rest)
-                        val acc' = if m = 0 then acc else (mapT (0, ts), pendingCaret) :: acc
+                        val acc' = appendOrConcat (concatPrev, mapT (0, ts), pendingCaret, acc)
                       in
-                        scanPhrases (i2, false, false, acc')
+                        scanPhrases (i2, false, false, false, acc')
                       end
                   end
               end
           end
     in
-      scanPhrases (0, false, false, [])
+      scanPhrases (0, false, false, false, [])
     end
 
   fun findMatchedSpans (tok : SqliteFts5.tokenizer, text : string, queryStr : string) : (int * int * int) list =
@@ -3256,24 +3695,62 @@ struct
         renderSpans (text, spans, openTag, closeTag)
       else
         let
-          fun scoreWindow i =
+          val spanVec = Vector.fromList spans
+          val nSpans = Vector.length spanVec
+          val pCounts = ref IntMap.empty
+          val distinctRef = ref 0
+          val loRef = ref 0
+          val hiRef = ref 0
+          fun addSpan p =
+            let val prev = Option.getOpt (IntMap.find (!pCounts, p), 0)
+            in
+              if prev = 0 then distinctRef := !distinctRef + 1 else ();
+              pCounts := IntMap.insert (!pCounts, p, prev + 1)
+            end
+          fun remSpan p =
+            let val prev = Option.getOpt (IntMap.find (!pCounts, p), 0)
+            in
+              if prev <= 1 then
+                (pCounts := IntMap.remove (!pCounts, p);
+                 distinctRef := Int.max (0, !distinctRef - 1))
+              else
+                pCounts := IntMap.insert (!pCounts, p, prev - 1)
+            end
+          fun evalWindow i =
             let
               val wStart = #startByte (Vector.sub (textToks, i))
               val wEnd = #endByte (Vector.sub (textToks, i + k - 1))
-              val inWin = List.filter (fn (sB, eB, _) => sB >= wStart andalso eB <= wEnd) spans
-              val distinctP = List.foldl (fn ((_, _, p), s) => IntSet.add (s, p)) IntSet.empty inWin
+              fun advHi h =
+                if h < nSpans andalso #2 (Vector.sub (spanVec, h)) <= wEnd then
+                  (addSpan (#3 (Vector.sub (spanVec, h))); advHi (h + 1))
+                else h
+              val hi = advHi (!hiRef)
+              val () = hiRef := hi
+              fun advLo l =
+                if l < hi andalso #1 (Vector.sub (spanVec, l)) < wStart then
+                  (remSpan (#3 (Vector.sub (spanVec, l))); advLo (l + 1))
+                else l
+              val lo = advLo (!loRef)
+              val () = loRef := lo
+              val sc = !distinctRef * 1000 + (hi - lo)
             in
-              (IntSet.size distinctP * 1000 + List.length inWin, wStart, wEnd, inWin)
+              (sc, wStart, wEnd, lo, hi)
             end
-          fun findBest (i, bestTuple as (bestSc, _, _, _)) =
-            if i + k > nToks then bestTuple
+          fun findBest (i, best as (bestSc, _, _, _, _)) =
+            if i + k > nToks then best
             else
-              let val cur as (sc, _, _, _) = scoreWindow i
-              in if sc > bestSc then findBest (i + 1, cur) else findBest (i + 1, bestTuple)
+              let val cur as (sc, _, _, _, _) = evalWindow i
+              in if sc > bestSc then findBest (i + 1, cur) else findBest (i + 1, best)
               end
-          val (_, wStart, wEnd, inWin) = findBest (1, scoreWindow 0)
+          val (_, wStart, wEnd, bestLo, bestHi) = findBest (1, evalWindow 0)
+          fun sliceSpans (idx, acc) =
+            if idx < bestLo then acc
+            else
+              let val (s, e, p) = Vector.sub (spanVec, idx)
+              in sliceSpans (idx - 1, (s - wStart, e - wStart, p) :: acc)
+              end
+          val shifted = sliceSpans (bestHi - 1, [])
           val sub = String.substring (text, wStart, wEnd - wStart)
-          val shifted = List.map (fn (s, e, p) => (s - wStart, e - wStart, p)) inWin
           val hl = renderSpans (sub, shifted, openTag, closeTag)
           val pfx = if wStart > 0 then ellipsis else ""
           val sfx = if wEnd < String.size text then ellipsis else ""
@@ -3359,7 +3836,13 @@ struct
         in
           loop (0, 0w0)
         end
-      fun getVInt (v, i) = let val (w, j) = getV64 (v, i) in (Word64.toInt w, j) end
+      fun getVInt (v, i) =
+        let
+          val (w, j) = getV64 (v, i)
+          val c = if Word64.> (w, 0w1073741823) then 1073741823 else Word64.toInt w
+        in
+          (c, j)
+        end
       fun getVI64 (v, i) = let val (w, j) = getV64 (v, i) in (Int64.fromLarge (Word64.toLargeIntX w), j) end
 
       val nCols = List.length rowVals
@@ -3425,26 +3908,28 @@ struct
                 val (nLvl, i1) = getVInt (blk, 4)
                 val (_, i2) = getVInt (blk, i1)
                 val (_, i3) = getVInt (blk, i2)
-                fun readSegs (0, idx, acc) = (List.rev acc, idx)
-                  | readSegs (k, idx, acc) =
-                      let
-                        val (sid, j1) = getVInt (blk, idx)
-                        val (p1, j2) = getVInt (blk, j1)
-                        val (p2, j3) = getVInt (blk, j2)
-                      in
-                        readSegs (k - 1, j3, (sid, p1, p2) :: acc)
-                      end
-                fun readLvls (0, _, acc) = List.concat (List.rev acc)
-                  | readLvls (l, idx, acc) =
-                      if idx >= len then List.concat (List.rev acc)
-                      else
-                        let
-                          val (_, j1) = getVInt (blk, idx)
-                          val (ns, j2) = getVInt (blk, j1)
-                          val (ss, j3) = readSegs (ns, j2, [])
-                        in
-                          readLvls (l - 1, j3, ss :: acc)
-                        end
+                fun readSegs (k, idx, acc) =
+                  if k <= 0 orelse idx >= len then (List.rev acc, idx)
+                  else
+                    let
+                      val (sid, j1) = getVInt (blk, idx)
+                      val (p1, j2) = if j1 < len then getVInt (blk, j1) else (0, j1)
+                      val (p2, j3) = if j2 < len then getVInt (blk, j2) else (0, j2)
+                    in
+                      if j3 <= idx then (List.rev acc, len)
+                      else readSegs (k - 1, j3, (sid, p1, p2) :: acc)
+                    end
+                fun readLvls (l, idx, acc) =
+                  if l <= 0 orelse idx >= len then List.concat (List.rev acc)
+                  else
+                    let
+                      val (_, j1) = getVInt (blk, idx)
+                      val (ns, j2) = if j1 < len then getVInt (blk, j1) else (0, j1)
+                      val (ss, j3) = readSegs (ns, j2, [])
+                    in
+                      if j3 <= idx then List.concat (List.rev acc)
+                      else readLvls (l - 1, j3, ss :: acc)
+                    end
               in
                 readLvls (nLvl, i3, [])
               end
@@ -3477,12 +3962,19 @@ struct
                     else
                       let
                         val (v, ni) = getVInt (blk, i)
-                        val po = if first then v else prev + v
-                        val fo = base + (po - 4)
                       in
-                        if first then firsts := IntSet.add (!firsts, fo) else ();
-                        startsRev := fo :: (!startsRev);
-                        rdTail (ni, po, false)
+                        if ni <= i then ()
+                        else
+                          let
+                            val po = if first then v else prev + v
+                            val fo = base + (po - 4)
+                          in
+                            if fo >= base andalso fo <= base + bLen then
+                              (if first then firsts := IntSet.add (!firsts, fo) else ();
+                               startsRev := fo :: (!startsRev))
+                            else ();
+                            rdTail (ni, po, false)
+                          end
                       end
                 in
                   ByteBuf.pushSlice (bodyBuf, Word8VectorSlice.slice (blk, 4, SOME bLen));
@@ -3497,49 +3989,72 @@ struct
           val absS = !absSet
 
           fun decPos (s, bl) =
-            if detKind = 2 then []
-            else if detKind = 1 then
-              let
-                fun lp (i, pc, acc) =
-                  if i >= s + bl then List.rev acc
-                  else let val (d, ni) = getVInt (flat, i) val c = pc + (d - 2) in lp (ni, c, (c, 1) :: acc) end
-              in lp (s, 0, []) end
-            else
-              let
-                fun lp (i, curC, cnt, acc) =
-                  if i >= s + bl then
-                    let val acc' = if cnt > 0 then (curC, cnt) :: acc else acc in List.rev acc' end
-                  else if Word8.toInt (Word8Vector.sub (flat, i)) = 1 then
-                    let
-                      val acc' = if cnt > 0 then (curC, cnt) :: acc else acc
-                      val (nc, ni) = getVInt (flat, i + 1)
-                    in lp (ni, nc, 0, acc') end
-                  else
-                    let val (_, ni) = getVInt (flat, i) in lp (ni, curC, cnt + 1, acc) end
-              in lp (s, 0, 0, []) end
+            let
+              val s0 = Int.max (0, s)
+              val lim = Int.min (tot, s0 + Int.max (0, bl))
+            in
+              if detKind = 2 then []
+              else if detKind = 1 then
+                let
+                  fun lp (i, pc, acc) =
+                    if i >= lim then List.rev acc
+                    else
+                      let val (d, ni) = getVInt (flat, i)
+                      in if ni <= i then List.rev acc else lp (ni, pc + (d - 2), (pc + (d - 2), 1) :: acc)
+                      end
+                in lp (s0, 0, []) end
+              else
+                let
+                  fun lp (i, curC, cnt, acc) =
+                    if i >= lim then
+                      let val acc' = if cnt > 0 then (curC, cnt) :: acc else acc in List.rev acc' end
+                    else if Word8.toInt (Word8Vector.sub (flat, i)) = 1 then
+                      if i + 1 >= lim then
+                        let val acc' = if cnt > 0 then (curC, cnt) :: acc else acc in List.rev acc' end
+                      else
+                        let
+                          val acc' = if cnt > 0 then (curC, cnt) :: acc else acc
+                          val (nc, ni) = getVInt (flat, i + 1)
+                        in if ni <= i + 1 then List.rev acc' else lp (ni, nc, 0, acc') end
+                    else
+                      let val (_, ni) = getVInt (flat, i)
+                      in
+                        if ni <= i then
+                          let val acc' = if cnt > 0 then (curC, cnt) :: acc else acc in List.rev acc' end
+                        else lp (ni, curC, cnt + 1, acc)
+                      end
+                in lp (s0, 0, 0, []) end
+            end
 
           fun decDocs (si, ei) =
             let
+              val lim = Int.min (tot, ei)
               fun lp (i, first, prev, acc) =
-                if i >= ei then List.rev acc
+                if i < 0 orelse i >= lim then List.rev acc
                 else
                   let
                     val (da, i1) = getVI64 (flat, i)
-                    val rid = if first orelse IntSet.member (absS, i) then da else Int64.+ (prev, da)
                   in
-                    if detKind = 2 then
-                      if i1 < ei andalso Word8.toInt (Word8Vector.sub (flat, i1)) = 0 then
-                        lp (i1 + 1, false, rid, (rid, NONE) :: acc)
-                      else lp (i1, false, rid, (rid, SOME [(0, 1)]) :: acc)
-                    else if i1 >= ei then List.rev acc
+                    if i1 <= i then List.rev acc
                     else
                       let
-                        val (sf, i2) = getVInt (flat, i1)
-                        val isDel = (sf mod 2) = 1
-                        val bl = sf div 2
+                        val rid = if first orelse IntSet.member (absS, i) then da else Int64.+ (prev, da)
                       in
-                        if isDel then lp (i2 + bl, false, rid, (rid, NONE) :: acc)
-                        else lp (i2 + bl, false, rid, (rid, SOME (decPos (i2, bl))) :: acc)
+                        if detKind = 2 then
+                          if i1 < lim andalso Word8.toInt (Word8Vector.sub (flat, i1)) = 0 then
+                            lp (i1 + 1, false, rid, (rid, NONE) :: acc)
+                          else lp (i1, false, rid, (rid, SOME [(0, 1)]) :: acc)
+                        else if i1 >= lim then List.rev acc
+                        else
+                          let
+                            val (sf, i2) = getVInt (flat, i1)
+                            val isDel = (sf mod 2) = 1
+                            val bl = Int.max (0, sf div 2)
+                          in
+                            if i2 <= i1 orelse bl > lim - i2 then List.rev acc
+                            else if isDel then lp (i2 + bl, false, rid, (rid, NONE) :: acc)
+                            else lp (i2 + bl, false, rid, (rid, SOME (decPos (i2, bl))) :: acc)
+                          end
                       end
                   end
             in lp (si, true, 0 : Int64.int, []) end
@@ -3549,21 +4064,38 @@ struct
             else
               let
                 val sOff = Array.sub (starts, idx)
-                val eOff = if idx + 1 < nt then Array.sub (starts, idx + 1) else tot
-                val (tKey, dStart) =
-                  if idx = 0 orelse IntSet.member (!firsts, sOff) then
-                    let val (tl, i1) = getVInt (flat, sOff)
-                    in (Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i1, SOME tl))), i1 + tl) end
-                  else
-                    let
-                      val (nk, i1) = getVInt (flat, sOff)
-                      val (nn, i2) = getVInt (flat, i1)
-                      val pfx = if nk <= String.size prevT then String.substring (prevT, 0, nk) else prevT
-                      val suf = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i2, SOME nn)))
-                    in (pfx ^ suf, i2 + nn) end
-                val docs = decDocs (dStart, eOff)
+                val eOff = Int.min (tot, if idx + 1 < nt then Array.sub (starts, idx + 1) else tot)
               in
-                decTerms (idx + 1, tKey, (tKey, docs) :: acc)
+                if sOff < 0 orelse sOff >= tot orelse eOff < sOff then
+                  decTerms (idx + 1, prevT, acc)
+                else
+                  let
+                    val decOpt =
+                      if idx = 0 orelse IntSet.member (!firsts, sOff) then
+                        let val (tl, i1) = getVInt (flat, sOff)
+                        in
+                          if i1 <= sOff orelse tl < 0 orelse tl > eOff - i1 then NONE
+                          else SOME (Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i1, SOME tl))), i1 + tl)
+                        end
+                      else
+                        let
+                          val (nk, i1) = getVInt (flat, sOff)
+                          val (nn, i2) = if i1 < eOff then getVInt (flat, i1) else (0, i1)
+                        in
+                          if i1 <= sOff orelse i2 <= i1 orelse nk < 0 orelse nn < 0 orelse nn > eOff - i2 then NONE
+                          else
+                            let
+                              val pfx = if nk <= String.size prevT then String.substring (prevT, 0, nk) else prevT
+                              val suf = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (flat, i2, SOME nn)))
+                            in SOME (pfx ^ suf, i2 + nn) end
+                        end
+                  in
+                    case decOpt of
+                      NONE => decTerms (idx + 1, prevT, acc)
+                    | SOME (tKey, dStart) =>
+                        let val docs = decDocs (dStart, eOff)
+                        in decTerms (idx + 1, tKey, (tKey, docs) :: acc) end
+                  end
               end
         in
           decTerms (0, "", [])
@@ -3573,13 +4105,11 @@ struct
         List.foldl (fn (seg, acc) =>
           List.foldl (fn ((tKey, docs), mAcc) =>
             let
-              val prevMap = Option.getOpt (StringMap.find (mAcc, tKey), IntMap.empty)
+              val prevMap = Option.getOpt (StringMap.find (mAcc, tKey), RowMap.empty)
               val nextMap = List.foldl (fn ((rid, opt), m) =>
-                let val ik = Int64.toInt rid
-                in case opt of NONE => IntMap.remove (m, ik) | SOME cs => IntMap.insert (m, ik, cs)
-                end) prevMap docs
+                case opt of NONE => RowMap.remove (m, rid) | SOME cs => RowMap.insert (m, rid, cs)) prevMap docs
             in
-              if IntMap.isEmpty nextMap then StringMap.remove (mAcc, tKey)
+              if RowMap.isEmpty nextMap then StringMap.remove (mAcc, tKey)
               else StringMap.insert (mAcc, tKey, nextMap)
             end) acc (decodeSeg seg)) StringMap.empty segIds
 
@@ -3590,17 +4120,17 @@ struct
             let
               val key = "0" ^ term
               val matchingMap =
-                if not prefix then Option.getOpt (StringMap.find (termDocMaps, key), IntMap.empty)
+                if not prefix then Option.getOpt (StringMap.find (termDocMaps, key), RowMap.empty)
                 else
                   let val n = String.size key
                   in
-                    StringMap.foldli (fn (k, im, a) =>
+                    StringMap.foldli (fn (k, rm, a) =>
                       if String.size k >= n andalso String.substring (k, 0, n) = key then
-                        IntMap.unionWith (fn (c1, c2) => c1 @ c2) (a, im)
-                      else a) IntMap.empty termDocMaps
+                        RowMap.unionWith (fn (c1, c2) => c1 @ c2) (a, rm)
+                      else a) RowMap.empty termDocMaps
                   end
-              val df = IntMap.size matchingMap
-              val colCounts = Option.getOpt (IntMap.find (matchingMap, Int64.toInt rowid), [])
+              val df = RowMap.size matchingMap
+              val colCounts = Option.getOpt (RowMap.find (matchingMap, rowid), [])
             in
               (df, colCounts)
             end
@@ -3608,16 +4138,16 @@ struct
             (* Multi-term phrase: compute df & colCounts across matching terms *)
             let
               val maps = List.map (fn {term, prefix = _} =>
-                Option.getOpt (StringMap.find (termDocMaps, "0" ^ term), IntMap.empty)) terms
+                Option.getOpt (StringMap.find (termDocMaps, "0" ^ term), RowMap.empty)) terms
             in
               case maps of
                 [] => (0, [])
               | m0 :: restM =>
                   let
                     val common = List.foldl (fn (m, a) =>
-                      IntMap.interWith (fn (x, _) => x) (a, m)) m0 restM
-                    val df = IntMap.size common
-                    val colCounts = Option.getOpt (IntMap.find (common, Int64.toInt rowid), [])
+                      RowMap.interWith (fn (x, _) => x) (a, m)) m0 restM
+                    val df = RowMap.size common
+                    val colCounts = Option.getOpt (RowMap.find (common, rowid), [])
                   in
                     (df, colCounts)
                   end

@@ -119,11 +119,85 @@ struct
         eigErr <= 500.0 * froF64 comp4 * eps64)
     end
 
+  fun testQzAndEigExtremeScaling () =
+    let
+      val a0 = T.fromList D.f64 ([3, 3], [
+        1.0, 2.0, ~1.0,
+        ~2.0, 1.0, 3.0,
+        0.5, ~1.0, 2.0
+      ])
+      val b0 = T.fromList D.f64 ([3, 3], [
+        2.0, 1.0, 0.0,
+        0.5, 3.0, 1.0,
+        ~0.5, 0.0, 2.5
+      ])
+
+      (* 1. Tiny 1e-20 real & complex QZ + eigGen (previously zeroed by scale-blind 1.0 floor) *)
+      val a20 = T.mul (T.scalar D.f64 1.0e~20, a0)
+      val b20 = T.mul (T.scalar D.f64 1.0e~20, b0)
+      val {aa = s20, bb = t20, q = q20, z = z20, ...} = L.qzReal (a20, b20)
+      val recA20 = froF64 (T.sub (B.matmul (B.matmul (q20, s20), T.transpose2d z20), a20))
+      val recB20 = froF64 (T.sub (B.matmul (B.matmul (q20, t20), T.transpose2d z20), b20))
+      val {alpha = al20, beta = be20, rightVectors = vr20, ...} = L.eigGen (a20, b20)
+      val eigGen20Ok =
+        List.all (fn j =>
+          let
+            val vj = T.slice (vr20, [T.All, T.Idx j])
+            val al = T.get (al20, [j])
+            val be = T.get (be20, [j])
+            val lhs = B.scal ({re = be, im = 0.0}, B.mv (T.cast D.c128 a20, vj))
+            val rhs = B.scal (al, B.mv (T.cast D.c128 b20, vj))
+            val sc = Real.abs be * froF64 a20 + Math.sqrt (#re al * #re al + #im al * #im al) * froF64 b20
+          in
+            Real.isFinite sc andalso sc > 0.0 andalso froC128 (T.sub (lhs, rhs)) <= 500.0 * sc * eps64
+          end) [0, 1, 2]
+
+      (* 2. Mixed extreme scales A = 1e150 * a0, B = 1e-150 * b0 (real & complex QZ) *)
+      val aHuge = T.mul (T.scalar D.f64 1.0e150, a0)
+      val bTiny = T.mul (T.scalar D.f64 1.0e~150, b0)
+      val {aa = sMix, bb = tMix, q = qMix, z = zMix, ...} = L.qzReal (aHuge, bTiny)
+      val recAMix = froF64 (T.sub (B.matmul (B.matmul (qMix, sMix), T.transpose2d zMix), aHuge))
+      val recBMix = froF64 (T.sub (B.matmul (B.matmul (qMix, tMix), T.transpose2d zMix), bTiny))
+      val {aa = sMixC, bb = tMixC, q = qMixC, z = zMixC, ...} =
+        L.qzComplex (T.cast D.c128 aHuge, T.cast D.c128 bTiny)
+      val recAMixC = froC128 (T.sub (B.matmul (B.matmul (qMixC, sMixC), T.conj (T.transpose2d zMixC)), T.cast D.c128 aHuge))
+      val recBMixC = froC128 (T.sub (B.matmul (B.matmul (qMixC, tMixC), T.conj (T.transpose2d zMixC)), T.cast D.c128 bTiny))
+
+      (* 3. Tiny 1e-20 real eig with 2x2 complex block (dlanv2 + scaled 2x2 solve) *)
+      val rot4 = T.mul (T.scalar D.f64 1.0e~20, T.fromList D.f64 ([4, 4], [
+        0.0, ~2.0, 1.0, 0.5,
+        2.0, 0.0, ~1.0, 1.0,
+        0.0, 0.0, 3.0, 1.5,
+        0.0, 0.0, ~0.5, ~1.0
+      ]))
+      val {values = wRot, vectors = vRot} = L.eig rot4
+      val eigRotErr = froC128 (T.sub (B.matmul (T.cast D.c128 rot4, vRot), B.matmul (vRot, T.diag (wRot, 0))))
+
+      (* 4. gebal termination on 1e308 entries (no stepUp/stepDown Inf loop) *)
+      val hugeAll = T.fromList D.f64 ([2, 2], [1.0e308, 1.0e308, 1.0e308, 1.0e308])
+      val wHugeAll = L.eigvals hugeAll
+    in
+      check ("qzReal & eigGen 1e-20 accurate without 1.0-floor zeroing",
+        recA20 <= (500.0 * eps64) * froF64 a20
+        andalso recB20 <= (500.0 * eps64) * froF64 b20
+        andalso eigGen20Ok);
+      check ("qzReal & qzComplex mixed extreme scales (1e150, 1e-150)",
+        Real.isFinite recAMix andalso recAMix <= (500.0 * eps64) * froF64 aHuge
+        andalso Real.isFinite recBMix andalso recBMix <= (500.0 * eps64) * froF64 bTiny
+        andalso Real.isFinite recAMixC andalso recAMixC <= (500.0 * eps64) * froF64 aHuge
+        andalso Real.isFinite recBMixC andalso recBMixC <= (500.0 * eps64) * froF64 bTiny);
+      check ("eig 1e-20 with 2x2 complex block accurate",
+        eigRotErr <= (500.0 * eps64) * froF64 rot4);
+      check ("eigvals terminates cleanly on 1e308 matrix (gebal Inf guard)",
+        T.shape wHugeAll = [2])
+    end
+
   val tests =
     Test.describe "tensor/lapack_scaling_schur_regression"
       [Test.it "svd-extreme-scaling" testSvdExtremeScaling,
        Test.it "eigh-and-schur-extreme-scaling" testEighAndSchurExtremeScaling,
-       Test.it "schur-eig-interior-start-integrity" testSchurEigInteriorStartIntegrity]
+       Test.it "schur-eig-interior-start-integrity" testSchurEigInteriorStartIntegrity,
+       Test.it "qz-and-eig-extreme-scaling" testQzAndEigExtremeScaling]
 end
 
 structure TensorLapackScalingSchurRegressionTestsMain =

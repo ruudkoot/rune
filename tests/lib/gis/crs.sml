@@ -94,6 +94,7 @@ struct
         C.wgs84Geocentric,
         C.crs84,
         C.webMercator,
+        C.fromEpsg 4807,
         C.fromEpsg 27700,
         C.fromEpsg 28992,
         C.fromEpsg 2154,
@@ -112,6 +113,17 @@ struct
         in
           check ("WKT2 roundtrip: " ^ C.name c, C.isSame (c, c'))
         end) crss;
+      check ("WKT2 Geocentric roundtrip preserves isGeocentric",
+        C.isGeocentric (C.fromWkt2 (C.toWkt2 C.wgs84Geocentric)));
+      check ("WKT2 EPSG:2229 preserves US survey foot unit from AXIS",
+        approx (#toBaseFactor (C.unit (C.fromWkt2 (C.toWkt2 (C.fromEpsg 2229)))), 1200.0 / 3937.0, 1.0e~12));
+      check ("WKT2 EPSG:4807 preserves grad unit and Paris prime meridian",
+        let val c4807 = C.fromWkt2 (C.toWkt2 (C.fromEpsg 4807)) in
+          approx (#toBaseFactor (C.unit c4807), Math.pi / 200.0, 1.0e~12)
+          andalso (case C.datum c4807 of
+                     SOME d => approx (#lonDeg (#primeMeridian d), 2.33722917, 1.0e~8)
+                   | NONE => false)
+        end);
       let
         val bnd = C.fromWkt2 (
           "BOUNDCRS[" ^
@@ -122,18 +134,80 @@ struct
           "PARAMETER[\"Z-axis translation\",542.06],PARAMETER[\"X-axis rotation\",0.15]," ^
           "PARAMETER[\"Y-axis rotation\",0.247],PARAMETER[\"Z-axis rotation\",0.842]," ^
           "PARAMETER[\"Scale difference\",-20.489]]]")
+        val bndCf = C.fromWkt2 (
+          "BOUNDCRS[" ^
+          "SOURCECRS[GEOGCRS[\"CF\",DATUM[\"CF\",ELLIPSOID[\"WGS 84\",6378137,298.257223563]],CS[ellipsoidal,2],AXIS[\"Lat\",north],AXIS[\"Lon\",east],ANGLEUNIT[\"degree\",0.0174532925199433]]]," ^
+          "TARGETCRS[GEOGCRS[\"WGS 84\",DATUM[\"WGS 84\",ELLIPSOID[\"WGS 84\",6378137,298.257223563]],CS[ellipsoidal,2],AXIS[\"Lat\",north],AXIS[\"Lon\",east],ANGLEUNIT[\"degree\",0.0174532925199433]]]," ^
+          "ABRIDGEDTRANSFORMATION[\"CF to WGS84\",METHOD[\"Coordinate Frame rotation (geog2D domain)\"]," ^
+          "PARAMETER[\"X-axis translation\",1.0,LENGTHUNIT[\"kilometre\",1000]]," ^
+          "PARAMETER[\"Y-axis translation\",2.0,LENGTHUNIT[\"metre\",1]]," ^
+          "PARAMETER[\"Z-axis translation\",3.0,LENGTHUNIT[\"metre\",1]]," ^
+          "PARAMETER[\"X-axis rotation\",0.5,ANGLEUNIT[\"arc-second\",4.84813681109536e-6]]," ^
+          "PARAMETER[\"Y-axis rotation\",-0.25,ANGLEUNIT[\"arc-second\",4.84813681109536e-6]]," ^
+          "PARAMETER[\"Z-axis rotation\",0.75,ANGLEUNIT[\"arc-second\",4.84813681109536e-6]]," ^
+          "PARAMETER[\"Scale difference\",1.5,SCALEUNIT[\"parts per million\",1e-6]]]]")
       in
         check ("BOUNDCRS preserves Helmert7 shift",
           case C.datum bnd of
             SOME d => (case #shift d of C.Helmert7 h => approx (#dx h, 446.448, 1.0e~6) | _ => false)
+          | NONE => false);
+        check ("BOUNDCRS Coordinate Frame negates rotations and converts units",
+          case C.datum bndCf of
+            SOME d =>
+              (case #shift d of
+                 C.Helmert7 h =>
+                   approx (#dx h, 1000.0, 1.0e~6) andalso approx (#dy h, 2.0, 1.0e~6)
+                   andalso approx (#rx h, ~0.5, 1.0e~9) andalso approx (#ry h, 0.25, 1.0e~9)
+                   andalso approx (#rz h, ~0.75, 1.0e~9) andalso approx (#ds h, 1.5, 1.0e~9)
+               | _ => false)
           | NONE => false)
-      end
+      end;
+      (* Hotine Oblique Mercator Variant A (noUoff=true) vs Variant B (noUoff=false) *)
+      let
+        val omBase = {
+          lat0Deg = 4.0, lon0Deg = 102.25, lat1Deg = 0.0, lat2Deg = 0.0,
+          k0 = 0.99984, x0 = 804670.24, y0 = 0.0, aziDeg = 53.315820472,
+          rectifiedGridAngleDeg = 53.130102361, heightMeters = 0.0,
+          south = false, zone = NONE, noUoff = true, sweep = NONE
+        }
+        val omA = C.make {
+          name = "OMERC A",
+          kind = C.Projected {baseCrs = C.wgs84Datum, method = C.ObliqueMercator,
+                              params = omBase, unit = C.metre, axisOrder = C.EastNorth},
+          authority = NONE, scope = NONE, area = NONE
+        }
+        val omB = C.make {
+          name = "OMERC B",
+          kind = C.Projected {
+            baseCrs = C.wgs84Datum, method = C.ObliqueMercator,
+            params = {
+              lat0Deg = 4.0, lon0Deg = 102.25, lat1Deg = 0.0, lat2Deg = 0.0,
+              k0 = 0.99984, x0 = 804670.24, y0 = 0.0, aziDeg = 53.315820472,
+              rectifiedGridAngleDeg = 53.130102361, heightMeters = 0.0,
+              south = false, zone = NONE, noUoff = false, sweep = NONE
+            },
+            unit = C.metre, axisOrder = C.EastNorth
+          },
+          authority = NONE, scope = NONE, area = NONE
+        }
+        val rtA = C.fromWkt2 (C.toWkt2 omA)
+        val rtB = C.fromWkt2 (C.toWkt2 omB)
+      in
+        check ("Hotine Oblique Mercator Variant A vs B noUoff roundtrips distinctly",
+          C.isSame (omA, rtA) andalso C.isSame (omB, rtB) andalso not (C.isSame (omA, omB)))
+      end;
+      check ("isSame distinguishes withShift and withAxisOrder despite shared EPSG code",
+        not (C.isSame (C.wgs84, C.withAxisOrder C.LonLat C.wgs84))
+        andalso not (C.isSame (C.wgs84, C.withShift (C.Helmert3 {dx = 10.0, dy = 0.0, dz = 0.0}) C.wgs84)))
     end
 
   fun testWkt1AndProjStringRoundTrips () =
     let
       val crss = [
         C.wgs84,
+        C.crs84,
+        C.webMercator,
+        C.fromEpsg 4807,
         C.fromEpsg 27700,
         C.fromEpsg 28992,
         C.fromEpsg 2154,
@@ -181,19 +255,36 @@ struct
       end;
       let
         val dmsProj = C.fromProjString "+proj=tmerc +lat_0=49d30'0\"N +lon_0=2d0'0\"W +k=0.9996 +x_0=400000 +y_0=-100000 +ellps=airy"
+        val negDmsProj = C.fromProjString "+proj=tmerc +lat_0=-45d30'0\" +lon_0=-12d15'0\" +ellps=WGS84"
+        val sphereRProj = C.fromProjString "+proj=merc +R=6371000 +no_defs"
         val initProj = C.fromProjString "+init=epsg:32632"
         val parisProj = C.fromProjString "+proj=longlat +ellps=WGS84 +pm=paris +no_defs"
+        val parisRt = C.fromProjString (C.toProjString parisProj)
+        val geosProj = C.fromProjString "+proj=geos +h=35785831 +sweep=x +ellps=WGS84 +no_defs"
+        val geosRt = C.fromProjString (C.toProjString geosProj)
       in
         check ("DMS PROJ angle parsing",
           case C.kind dmsProj of
             C.Projected p => approx (#lat0Deg (#params p), 49.5, 1.0e~9)
                              andalso approx (#lon0Deg (#params p), ~2.0, 1.0e~9)
           | _ => false);
+        check ("negative DMS PROJ angle -45d30' = -45.5",
+          case C.kind negDmsProj of
+            C.Projected p => approx (#lat0Deg (#params p), ~45.5, 1.0e~9)
+                             andalso approx (#lon0Deg (#params p), ~12.25, 1.0e~9)
+          | _ => false);
+        check ("+R=6371000 sets spherical ellipsoid",
+          case C.ellipsoid sphereRProj of
+            SOME e => approx (#a e, 6371000.0, 1.0e~9) andalso Real.== (#invF e, 0.0)
+          | NONE => false);
         check ("+init=epsg:32632 resolves EPSG:32632", C.epsgCode initProj = SOME 32632);
-        check ("+pm=paris sets Paris prime meridian",
-          case C.datum parisProj of
-            SOME d => approx (#lonDeg (#primeMeridian d), 2.33722917, 1.0e~8)
-          | NONE => false)
+        check ("+pm=paris sets and round-trips Paris prime meridian",
+          C.isSame (parisProj, parisRt)
+          andalso (case C.datum parisRt of
+                     SOME d => approx (#lonDeg (#primeMeridian d), 2.33722917, 1.0e~8)
+                   | NONE => false));
+        check ("+sweep=x round-trips via toProjString",
+          C.isSame (geosProj, geosRt))
       end;
       check ("auto-detect parse handles EPSG, CRS84, WKT2, WKT1, PROJ",
         C.epsgCode (C.parse "EPSG:4326") = SOME 4326
@@ -216,6 +307,10 @@ struct
       raises ("unterminated WKT string fails", isErr E.InvalidCrs, fn () => C.fromWkt2 "GEOGCRS[\"unclosed]");
       raises ("overflowing WKT2 authority code raises InvalidCrs", isErr E.InvalidCrs, fn () =>
         C.fromWkt2 "GEOGCRS[\"x\",DATUM[\"d\",ELLIPSOID[\"e\",6378137,298.257]],CS[ellipsoidal,2],ID[\"EPSG\",1e30]]");
+      raises ("EPSG code with trailing junk raises InvalidCrs", isErr E.InvalidCrs, fn () =>
+        C.parse "EPSG:4326foo");
+      raises ("overflowing EPSG integer raises InvalidCrs", isErr E.InvalidCrs, fn () =>
+        C.parse "EPSG:99999999999999999999999");
       raises ("register without authority fails", isErr E.InvalidCrs, fn () =>
         C.register (C.fromProjString "+proj=merc +ellps=WGS84", C.emptyRegistry))
     end

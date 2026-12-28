@@ -1,6 +1,5 @@
-(* High-precision certified mathematical constants computed with asymptotically
-   fast binary splitting and Brent-McMillan algorithms, cached monotonically by
-   precision.
+(* High-precision certified mathematical constants computed with fast binary
+   splitting and Brent-McMillan algorithms, cached by precision.
 
    Area: Mathematics *)
 signature REAL_CONST =

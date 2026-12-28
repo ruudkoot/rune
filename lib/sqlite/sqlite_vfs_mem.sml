@@ -20,6 +20,7 @@ struct
 
   type mem_file =
     {path : string,
+     shmKey : string,
      buf : Word8Array.array ref,
      size : int ref,
      nShared : int ref,
@@ -83,7 +84,10 @@ struct
       if needed <= curCap then ()
       else
         let
-          fun grow c = if c >= needed then c else grow (c * 2)
+          fun grow c =
+            if c >= needed then c
+            else if c >= needed - c then needed
+            else grow (c * 2)
           val newCap = grow (if curCap < 256 then 256 else curCap)
           val newArr = Word8Array.array (newCap, 0w0)
           val () = Word8Array.copy {src = arr, dst = newArr, di = 0}
@@ -92,8 +96,9 @@ struct
         end
     end
 
-  fun makeMemFile (path : string) : mem_file =
+  fun makeMemFile (path : string, shmKey : string) : mem_file =
     {path = path,
+     shmKey = shmKey,
      buf = ref (Word8Array.array (0, 0w0)),
      size = ref 0,
      nShared = ref 0,
@@ -108,8 +113,9 @@ struct
       val excl = hasFlag Exclusive flags
       val isAnon = (path = "" orelse path = ":memory:")
       val canon = fullPath path
+      val fid = allocId e
       val mf =
-        if isAnon then makeMemFile canon
+        if isAnon then makeMemFile (canon, "anon:" ^ Int.toString fid)
         else
           case StringMap.find (!(#files e), canon) of
             SOME existing =>
@@ -119,7 +125,7 @@ struct
           | NONE =>
               if create then
                 let
-                  val fresh = makeMemFile canon
+                  val fresh = makeMemFile (canon, canon)
                   val () = #files e := StringMap.insert (!(#files e), canon, fresh)
                 in
                   fresh
@@ -128,7 +134,7 @@ struct
                 raise VfsError (IoOther "noent", "no such file: " ^ canon)
     in
       File
-        {id = allocId e,
+        {id = fid,
          env = e,
          mf = mf,
          readOnly = isRo,
@@ -154,9 +160,8 @@ struct
       val arr = !(#buf mf)
     in
       Word8Vector.tabulate (len, fn i =>
-        let val idx = off + i
-        in if idx < sz then Word8Array.sub (arr, idx) else 0w0
-        end)
+        if off >= sz orelse i >= sz - off then 0w0
+        else Word8Array.sub (arr, off + i))
     end
 
   fun writeAt (fl as File f : file, offset : Position.int, bytes : Word8Vector.vector) : unit =
@@ -169,7 +174,9 @@ struct
         else ()
       val off = Position.toInt offset handle Overflow => raise VfsError (IoWrite, "offset overflow")
       val n = Word8Vector.length bytes
-      val endPos = off + n
+      val endPos =
+        Position.toInt (Position.+ (offset, Position.fromInt n))
+        handle Overflow => raise VfsError (IoWrite, "write end offset overflow")
       val mf = #mf f
       val () = ensureCap (#buf mf, endPos)
       val arr = !(#buf mf)
@@ -249,9 +256,7 @@ struct
              let val okNext = lock (fl, target)
              in
                if okNext then true
-               else
-                 (if !(#lockLevel f) = LockShared then unlock (fl, LockNone) else ();
-                  false)
+               else (unlock (fl, LockNone); false)
              end)
       else
         case target of
@@ -350,8 +355,14 @@ struct
         if regionIdx < 0 orelse regionSize <= 0 then
           raise VfsError (IoShmMap, "invalid region index or size")
         else ()
+      val offInt =
+        Position.toInt (Position.* (Position.fromInt regionIdx, Position.fromInt regionSize))
+        handle Overflow => raise VfsError (IoShmMap, "shm region offset overflow")
+      val needed =
+        Position.toInt (Position.* (Position.fromInt (regionIdx + 1), Position.fromInt regionSize))
+        handle Overflow => raise VfsError (IoShmMap, "shm region size overflow")
       val e = #env f
-      val dbKey = #path (#mf f)
+      val dbKey = #shmKey (#mf f)
       val st =
         case StringMap.find (!(#shms e), dbKey) of
           SOME existing => existing
@@ -372,23 +383,22 @@ struct
                 fresh
               end
       val () =
-        if not (!(#hasShm f)) then
-          (#hasShm f := true; #nRef st := !(#nRef st) + 1)
-        else ()
-      val needed = (regionIdx + 1) * regionSize
-      val () =
         if !(#size st) < needed then
           if not extend then
             raise VfsError (IoShmMap, "shm shorter than requested region")
           else
             (ensureCap (#buf st, needed); #size st := needed)
         else ()
+      val () =
+        if not (!(#hasShm f)) then
+          (#hasShm f := true; #nRef st := !(#nRef st) + 1)
+        else ()
     in
       ShmRegion
         {state = st,
-         offset = regionIdx * regionSize,
+         offset = offInt,
          length = regionSize,
-         writable = not (#readOnly f)}
+         writable = true}
     end
 
   fun shmUnmap (fl as File f : file, deleteFlag : bool) : unit =
@@ -396,7 +406,7 @@ struct
     else
       let
         val e = #env f
-        val dbKey = #path (#mf f)
+        val dbKey = #shmKey (#mf f)
       in
         case StringMap.find (!(#shms e), dbKey) of
           NONE => #hasShm f := false
@@ -422,7 +432,7 @@ struct
           raise VfsError (IoShmLock, "shmLock slot range out of bounds")
         else ()
       val e = #env f
-      val dbKey = #path (#mf f)
+      val dbKey = #shmKey (#mf f)
       val fid = #id f
     in
       case StringMap.find (!(#shms e), dbKey) of

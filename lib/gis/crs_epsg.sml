@@ -632,12 +632,6 @@ struct
       }, UMetre, AxEN)},
     {auth = "EPSG", code = 3310, name = "NAD83 / California Albers",
       kind = KProj (dNad83, aeaSpec (0.0, ~120.0, 34.0, 40.5, 0.0, ~4000000.0), UMetre, AxEN)},
-    {auth = "EPSG", code = 3395, name = "WGS 84 / World Mercator",
-      kind = KProj (dWgs84, {
-        method = MMerc, lat0 = 0.0, lon0 = 0.0, lat1 = 0.0, lat2 = 0.0,
-        k0 = 1.0, x0 = 0.0, y0 = 0.0, azi = 0.0, rectAngle = 0.0,
-        height = 0.0, south = false, zone = NONE, noUoff = false
-      }, UMetre, AxEN)},
     (* US State Plane NAD83 (US survey foot & metre) *)
     {auth = "EPSG", code = 2229, name = "NAD83 / California zone 5 (ftUS)",
       kind = KProj (dNad83, lcc2 (33.5, ~118.0, 35.46666666666667, 34.03333333333333,
