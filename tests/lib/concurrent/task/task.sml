@@ -251,13 +251,28 @@ struct
       int ("the task", 3, fn () => Task.join t)
     end
 
+  (* one that is joined as it ends: on several workers the two are apart, begin
+     at one word, and either is held up a little longer each time. A joiner that
+     a task does not see as it ends waits for ever *)
+  fun joinedAsItEnds () =
+    let
+      val alone = Fiber.workers () = 1
+      fun until c = if Atomic.get c then () else (if alone then Fiber.yield () else (); until c)
+      fun held n = if n = 0 then () else held (n - 1)
+      fun once i =
+        let
+          val here = Atomic.new false and go = Atomic.new false
+          val t = Task.fork (fn () => (Atomic.set (here, true); until go; held (i div 16); i))
+        in until here; Atomic.set (go, true); held (i mod 16); Task.join t = i end
+    in Expect.check ("each time", fn () => List.all once (range (0, if alone then 16 else 128))) end
+
   val tests =
     Test.describe "task"
       [Test.it "fork-join" forkJoin, Test.it "joiners" joiners, Test.it "raises" raises, Test.it "both" both, Test.it "nothing-left" nothingLeft,
        Test.it "not-begun" notBegun, Test.it "interrupted-first" interruptedFirst,
        Test.it "trees" trees, Test.it "limits" limits, Test.it "loops" loops, Test.it "interrupted" interrupted, Test.it "interrupted-late" interruptedLate,
        Test.it "twice" twice,
-       Test.it "join-interrupted" joinInterrupted]
+       Test.it "join-interrupted" joinInterrupted, Test.it "joined-as-it-ends" joinedAsItEnds]
 end
 
 structure TaskMain = Main (struct val name = "concurrent/task/task" val tests = TaskTest.tests end)
