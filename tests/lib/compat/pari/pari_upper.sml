@@ -634,6 +634,317 @@ struct
        ("err-hgminit-arity", fn () => expectMathError ("err-hgminit-arity", MathError.Domain, fn () => P.hgminit ctx0 [])),
        ("err-hgmcoef-type", fn () => expectMathError ("err-hgmcoef-type", MathError.Domain, fn () => P.hgmcoef ctx0 [gi 5, gi 2, gi 5]))]
 
+  (* ---- 7. Audit Regression Tests (Wave 14 Slice B) ---- *)
+
+  fun expectPadicCong (c : PG.ctx, label : string, p : int, modExp : int, expected : int, actual : PG.gen) : unit =
+    (expectType (label, "t_PADIC", actual);
+     Expect.that (label ^ "-prec",
+       case PG.toIntOpt (P.padicprec c [actual, gi p]) of
+           SOME k => IntInf.>= (k, z modExp)
+         | NONE => false);
+     Expect.that (label ^ "-cong",
+       case PG.toIntOpt (P.valuation c [gsub (c, actual, gi expected), gi p]) of
+           SOME k => IntInf.>= (k, z modExp)
+         | NONE => false))
+
+  fun testAuditAlgebras () =
+    let
+      val nfQ = P.nfinit ctx0 [gp "y"]
+      val nf2 = P.nfinit ctx0 [gp "y^2 - 2"]
+      val csaQ = P.alginit ctx0 [nfQ, gv [gi ~1, gi ~1]]
+      val csa2 = P.alginit ctx0 [nf2, gv [gi ~1, gi ~1]]
+      val e2 = P.algeltfromnf ctx0 [csa2, gp "y + 2"]
+      val csaSplit = P.alginit ctx0 [nfQ, gv [gi ~1, gi 1]]
+      (* 1 + j in (-1, 1)_Q satisfies (1 + j)^2 = 2*(1 + j) and nrd(1 + j) = 0 *)
+      val sing = P.algquattobasis ctx0 [csaSplit, gv [gi 1, gi 0, gi 1, gi 0]]
+      val twoSing = P.algmul ctx0 [csaSplit, sing, sing]
+      val csaFromHasse = P.alginit ctx0 [nfQ, gv [gi 2, P.alghassef ctx0 [csaQ], P.alghassei ctx0 [csaQ]]]
+      val splitField = P.algsplittingfield ctx0 [csaQ]
+    in
+      runAllChecks
+        [("csa2-norm-abs1", fn () => expectGen ("csa2-norm-abs1", gi 16, P.algnorm ctx0 [csa2, e2, gi 1])),
+         ("csa2-trace-abs1", fn () => expectGen ("csa2-trace-abs1", gi 16, P.algtrace ctx0 [csa2, e2, gi 1])),
+         ("csa2-charpoly-abs1", fn () => expectParsed ("csa2-charpoly-abs1",
+           "z^8 - 16*z^7 + 104*z^6 - 352*z^5 + 664*z^4 - 704*z^3 + 416*z^2 - 128*z + 16",
+           P.algcharpoly ctx0 [csa2, e2, gs "z", gi 1])),
+         ("csa2-tomatrix-abs1", fn () => expectParsed ("csa2-tomatrix-abs1", "[8, 8]",
+           P.matsize ctx0 [P.algtomatrix ctx0 [csa2, e2, gi 1]])),
+         ("csa2-poleval-zero", fn () => expectParsed ("csa2-poleval-zero", "[0, 0, 0, 0, 0, 0, 0, 0]~",
+           P.algalgtobasis ctx0 [csa2, P.algpoleval ctx0 [csa2, gp "x^2 - 4*x + 2", e2]])),
+         ("csa-algrandom-len", fn () => expectGen ("csa-algrandom-len", gi 4,
+           P.length ctx0 [P.algrandom ctx0 [csaQ, gi 5]])),
+         ("csa-algrandom-neg-err", fn () => expectMathError ("csa-algrandom-neg-err", MathError.Domain,
+           fn () => P.algrandom ctx0 [csaQ, gi ~1])),
+         ("csa-split-isdivl-yes", fn () => expectGen ("csa-split-isdivl-yes", gi 1,
+           P.algisdivl ctx0 [csaSplit, sing, twoSing])),
+         ("csa-split-isdivl-no", fn () => expectGen ("csa-split-isdivl-no", gi 0,
+           P.algisdivl ctx0 [csaSplit, sing, P.algeltfromnf ctx0 [csaSplit, gi 1]])),
+         ("csa-split-divl", fn () =>
+           let val q = P.algdivl ctx0 [csaSplit, sing, twoSing]
+           in expectGen ("csa-split-divl-check", twoSing, P.algmul ctx0 [csaSplit, sing, q]) end),
+         ("csa-split-divr", fn () =>
+           let val q = P.algdivr ctx0 [csaSplit, twoSing, sing]
+           in expectGen ("csa-split-divr-check", twoSing, P.algmul ctx0 [csaSplit, q, sing]) end),
+         ("csa-hassef-roundtrip", fn () => expectGen ("csa-hassef-roundtrip", gi ~64,
+           P.algdisc ctx0 [csaFromHasse])),
+         ("csa-splittingfield-deg", fn () => expectGen ("csa-splittingfield-deg", gi 2,
+           P.poldegree ctx0 [P.m_pol ctx0 splitField])),
+         ("csa-newprec-1arg", fn () => expectGen ("csa-newprec-1arg", gi 2,
+           P.algdegree ctx0 [P.algnewprec ctx0 [csaQ]])),
+         ("csa-newprec-bad", fn () => expectAnyMathError ("csa-newprec-bad",
+           fn () => P.algnewprec ctx0 [csaQ, gi 0])),
+         ("alggroup-budget-cap", fn () => expectMathError ("alggroup-budget-cap", MathError.Budget,
+           fn () => P.alggroup ctx0 [gi 100000]))]
+    end
+
+  fun testAuditNfBnrGaloisRnf () =
+    let
+      val nf2 = P.nfinit ctx0 [gp "y^2 - 2"]
+      val nfI = P.nfinit ctx0 [gp "y^2 + 1"]
+      val nf23 = P.nfinit ctx0 [gp "y^2 + 23"]
+      val pr2 = P.component ctx0 [P.idealprimedec ctx0 [nf23, gi 2], gi 1]
+      val id1 = P.idealhnf ctx0 [nf23, pr2]
+      val id1Pow4 = P.idealpow ctx0 [nf23, id1, gi 4]
+      val bnf5 = P.bnfinit ctx0 [gp "y^2 + 5"]
+      val bnr5_3 = P.bnrinit ctx0 [bnf5, gi 3]
+      val gal4 = P.galoisinit ctx0 [gp "x^4 + 1"]
+    in
+      runAllChecks
+        [("nfinit-flag3", fn () =>
+           let
+             val pair = P.nfinit ctx0 [gp "x^3 - 3*x^2 + 3*x - 3", gi 3]
+             val nfRed = P.component ctx0 [pair, gi 1]
+             val emb = P.component ctx0 [pair, gi 2]
+           in
+             expectParsed ("nfinit-flag3-pol", "x^3 - 2", P.m_pol ctx0 nfRed);
+             expectParsed ("nfinit-flag3-emb", "Mod(x + 1, x^3 - 2)", emb)
+           end),
+         ("nf-var-preserved-bnf", fn () =>
+           expectParsed ("nf-var-preserved-bnf", "y^2 + 5", P.m_pol ctx0 (P.m_nf ctx0 bnf5))),
+         ("nfnewprec-1arg", fn () => expectGen ("nfnewprec-1arg", gi ~23,
+           P.m_disc ctx0 (P.nfnewprec ctx0 [nf23]))),
+         ("nfnewprec-bad", fn () => expectAnyMathError ("nfnewprec-bad",
+           fn () => P.nfnewprec ctx0 [nf23, gi ~5])),
+         ("modreverse-modulus", fn () => expectParsed ("modreverse-modulus",
+           "Mod(1/2*x^2, x^3 - 4)", P.modreverse ctx0 [gp "Mod(x^2, x^3 - 2)"])),
+         ("nfhilbert-global-neg", fn () => expectGen ("nfhilbert-global-neg", gi ~1,
+           P.nfhilbert ctx0 [nf2, gi ~1, gi ~1])),
+         ("nfhilbert-global-pos", fn () => expectGen ("nfhilbert-global-pos", gi 1,
+           P.nfhilbert ctx0 [nf2, gi 2, gi ~1])),
+         ("nfhilbert-global-mixed", fn () => expectGen ("nfhilbert-global-mixed", gi ~1,
+           P.nfhilbert ctx0 [nf2, gp "y", gi ~1])),
+         ("nfhilbert-zero-err", fn () => expectMathError ("nfhilbert-zero-err", MathError.Domain,
+           fn () => P.nfhilbert ctx0 [nf2, gi 0, gi 1])),
+         ("nfeltreduce-frac-ideal", fn () =>
+           let
+             val halfOk = P.idealinv ctx0 [nfI, P.idealhnf ctx0 [nfI, gi 2]]
+             val red = P.nfeltreduce ctx0 [nfI, gc [gq (3, 4), gq (5, 4)], halfOk]
+             val diff = P.nfeltadd ctx0 [nfI, gc [gq (3, 4), gq (5, 4)],
+               P.nfeltmul ctx0 [nfI, gi ~1, red]]
+             val doubled = P.nfeltmul ctx0 [nfI, gi 2, diff]
+           in
+             expectGen ("nfeltreduce-frac-c1-int", gi 1,
+               P.denominator ctx0 [P.component ctx0 [doubled, gi 1]]);
+             expectGen ("nfeltreduce-frac-c2-int", gi 1,
+               P.denominator ctx0 [P.component ctx0 [doubled, gi 2]])
+           end),
+         ("conjvec-cubic-len3", fn () => expectGen ("conjvec-cubic-len3", gi 3,
+           P.length ctx0 [P.conjvec ctx0 [gp "Mod(x, x^3 - 2)"]])),
+         ("conjvec-quad5", fn () => expectGen ("conjvec-quad5-len", gi 2,
+           P.length ctx0 [P.conjvec ctx0 [P.quadgen ctx0 [gi 5]]])),
+         ("nfisincl-flag1", fn () =>
+           let val inc = P.nfisincl ctx0 [gp "x^2 - 2", gp "x^4 - 2", gi 1]
+           in
+             expectType ("nfisincl-flag1-type", "t_POL", inc);
+             expectGen ("nfisincl-flag1-deg", gi 2, P.poldegree ctx0 [inc])
+           end),
+         ("idealred-factor-direction", fn () =>
+           let
+             val pair = P.idealred ctx0 [nf23, gv [id1Pow4, gi 1]]
+             val jRed = P.component ctx0 [pair, gi 1]
+             val beta = P.component ctx0 [pair, gi 2]
+             val expected = P.idealdiv ctx0 [nf23, id1Pow4, P.idealhnf ctx0 [nf23, beta]]
+           in
+             expectGen ("idealred-J-div-beta", expected, jRed)
+           end),
+         ("idealstar-flag0", fn () =>
+           let val st = P.idealstar ctx0 [nfI, gi 5, gi 0]
+           in
+             expectGen ("idealstar-flag0-ord", gi 16, P.component ctx0 [st, gi 1]);
+             expectParsed ("idealstar-flag0-cyc", "[4, 4]", P.component ctx0 [st, gi 2])
+           end),
+         ("bnrconductor-bnf-mod", fn () => expectType ("bnrconductor-bnf-mod", "t_VEC",
+           P.bnrconductor ctx0 [bnf5, gi 3])),
+         ("bnrdisc-bnf-mod", fn () => expectParsed ("bnrdisc-bnf-mod", "[8, 0, 12960000]",
+           P.bnrdisc ctx0 [bnf5, gi 3])),
+         ("bnrdisc-rel", fn () => expectParsed ("bnrdisc-rel", "[4, 0, [9, 0; 0, 9]]",
+           P.bnrdisc ctx0 [bnr5_3, gv [], gi 1])),
+         ("galoisisabelian-flags", fn () =>
+           (expectParsed ("gal-ab-0", "[2, 0; 0, 2]", P.galoisisabelian ctx0 [gal4, gi 0]);
+            expectGen ("gal-ab-1", gi 1, P.galoisisabelian ctx0 [gal4, gi 1]);
+            expectParsed ("gal-ab-2", "[2, 2]", P.galoisisabelian ctx0 [gal4, gi 2]))),
+         ("galoissubcyclo-int", fn () => expectParsed ("galoissubcyclo-int", "x^2 + x + 2",
+           P.galoissubcyclo ctx0 [gi 7, gi 2])),
+         ("galoissubcyclo-vec", fn () => expectParsed ("galoissubcyclo-vec", "x^2 + x - 1",
+           P.galoissubcyclo ctx0 [gi 15, gv [gi 4, gi 11]])),
+         ("rnfdedekind-flag1", fn () =>
+           let val prI2 = P.component ctx0 [P.idealprimedec ctx0 [nfI, gi 2], gi 1]
+           in expectGen ("rnfdedekind-flag1", gi 0, P.rnfdedekind ctx0 [nfI, gp "x^2 - 2", prI2, gi 1]) end),
+         ("rnfconductor-3tuple", fn () =>
+           let val rc = P.rnfconductor ctx0 [bnf5, gp "x^2 + 1"]
+           in
+             expectGen ("rnfconductor-len", gi 3, P.length ctx0 [rc]);
+             expectGen ("rnfconductor-bnr-no", gi 2, P.m_no ctx0 (P.component ctx0 [rc, gi 2]))
+           end),
+         ("rnfnormgroup-2arg", fn () => expectType ("rnfnormgroup-2arg", "t_MAT",
+           P.rnfnormgroup ctx0 [P.bnrinit ctx0 [bnf5, gi 1], gp "x^2 + 1"])),
+         ("ragged-mat-rejected", fn () => expectMathError ("ragged-mat-rejected", MathError.Domain,
+           fn () => P.idealhnf ctx0 [nfI, gm [[gi 1, gi 0], [gi 0]]]))]
+    end
+
+  fun testAuditEllHyperellAndPadic () =
+    let
+      val c = PG.withBitPrec (ctx0, 128)
+      val e11 = P.ellinit c [gv [gi 0, gi ~1, gi 1, gi ~10, gi ~20]]
+      val e14 = P.ellinit c [gv [gi 1, gi 0, gi 1, gi 4, gi ~6]]
+      val eF13 = P.ellinit c [gv [gi 0, gi 0, gi 0, gi 1, gi 1], gi 13]
+      val e11p11 = P.ellinit c [e11, gp "O(11^5)"]
+      val e14p2 = P.ellinit c [e14, gp "O(2^6)"]
+      val hG2F2 = gv [gp "Mod(1, 2)*(x^5 + x^4)", gp "Mod(1, 2)*(x^3 + x + 1)"]
+      val bsd11_5_8 = P.ellpadicbsd c [e11, gi 5, gi 5, gi 8]
+    in
+      runAllChecks
+        [("ellinit-prime-dom-F13", fn () => expectGen ("ellinit-prime-dom-F13-card", gi 18,
+           P.ellcard c [eF13])),
+         ("ellinit-bad-dom-int", fn () => expectMathError ("ellinit-bad-dom-int", MathError.Domain,
+           fn () => P.ellinit c [gv [gi 0, gi 0, gi 0, gi 1, gi 1], gi 4])),
+         ("ellordinate-F13", fn () =>
+           let val ys = P.ellordinate c [eF13, gi 0]
+           in
+             expectGen ("ellordinate-F13-len", gi 2, P.length c [ys]);
+             expectGen ("ellordinate-F13-on1", gi 1,
+               P.ellisoncurve c [eF13, gv [gi 0, P.component c [ys, gi 1]]])
+           end),
+         ("ellgroup-F13-flag1", fn () =>
+           let val grp = P.ellgroup c [e11, gi 13, gi 1]
+           in
+             expectGen ("ellgroup-F13-ord", gi 10, P.component c [grp, gi 1]);
+             expectParsed ("ellgroup-F13-cyc", "[10]", P.component c [grp, gi 2]);
+             expectGen ("ellgroup-F13-gens", gi 1, P.length c [P.component c [grp, gi 3]])
+           end),
+         ("ellrootno-inf-0", fn () => expectGen ("ellrootno-inf-0", gi ~1,
+           P.ellrootno c [e11, gi 0])),
+         ("ellsigma-log-flag1", fn () => expectRealNear (c, "ellsigma-log-flag1",
+           gp "-2.302602425745950974215", P.ellsigma c [e11, gp "0.1", gi 1], "1e-12")),
+         ("elllseries-2arg", fn () => expectRealNear (c, "elllseries-2arg",
+           gp "0.54604803621501351833", P.elllseries c [e11, gi 2], "1e-12")),
+         ("ellfromj-padic-zero", fn () =>
+           let val e0 = P.ellfromj c [gp "O(5^4)"]
+           in
+             expectPadicCong (c, "ellfromj-padic-zero-j", 5, 4, 0, P.m_j c e0);
+             expectPadicCong (c, "ellfromj-padic-zero-a3", 5, 4, 1, P.m_a3 c e0);
+             expectPadicCong (c, "ellfromj-padic-zero-disc", 5, 4, ~27, P.m_disc c e0)
+           end),
+         ("ellfromj-intmod", fn () => expectType ("ellfromj-intmod", "t_FFELT",
+           P.m_j c (P.ellfromj c [gp "Mod(3, 13)"]))),
+         ("m-tate-11-p11", fn () => expectType ("m-tate-11-p11-u", "t_PADIC",
+           P.component c [P.m_tate c e11p11, gi 2])),
+         ("m-tate-14-p2-nonsq", fn () => expectType ("m-tate-14-p2-u", "t_POLMOD",
+           P.component c [P.m_tate c e14p2, gi 2])),
+         ("m-tate-good-err", fn () => expectMathError ("m-tate-good-err", MathError.Domain,
+           fn () => P.m_tate c (P.ellinit c [e11, gp "O(5^5)"]))),
+         ("hyperell-charpoly-f2", fn () => expectParsed ("hyperell-charpoly-f2",
+           "x^4 + 3*x^3 + 5*x^2 + 6*x + 4", P.hyperellcharpoly c [hG2F2])),
+         (* Wave 13 exact p-adic BSD & Teichmuller-twisted ellpadicL regressions *)
+         ("ellpadicbsd-11a1-p5-D8-rank", fn () => expectGen ("ellpadicbsd-11a1-p5-D8-rank",
+           gi 1, P.component c [bsd11_5_8, gi 1])),
+         ("ellpadicbsd-11a1-p5-D8-lead", fn () => expectPadicCong (c,
+           "ellpadicbsd-11a1-p5-D8-lead", 5, 5, 350, P.component c [bsd11_5_8, gi 2])),
+         ("ellpadicbsd-D0-err", fn () => expectMathError ("ellpadicbsd-D0-err", MathError.Domain,
+           fn () => P.ellpadicbsd c [e11, gi 3, gi 4, gi 0])),
+         ("ellpadicL-11-p5-s0-r0", fn () => expectPadicCong (c,
+           "ellpadicL-11-p5-s0-r0", 5, 5, 605, P.ellpadicL c [e11, gi 5, gi 5, gi 0, gi 0])),
+         ("ellpadicL-11-p5-s1-r0", fn () => expectPadicCong (c,
+           "ellpadicL-11-p5-s1-r0", 5, 5, 512, P.ellpadicL c [e11, gi 5, gi 5, gi 1, gi 0])),
+         ("ellpadicL-11-p5-s2-r0", fn () => expectPadicCong (c,
+           "ellpadicL-11-p5-s2-r0", 5, 5, 2980, P.ellpadicL c [e11, gi 5, gi 5, gi 2, gi 0])),
+         ("ellpadicL-11-p3-s0-r1", fn () => expectPadicCong (c,
+           "ellpadicL-11-p3-s0-r1", 3, 3, 3, P.ellpadicL c [e11, gi 3, gi 4, gi 0, gi 1])),
+         ("ellpadicL-11-p5-s0-r1-D8", fn () => expectPadicCong (c,
+           "ellpadicL-11-p5-s0-r1-D8", 5, 3, 50, P.ellpadicL c [e11, gi 5, gi 4, gi 0, gi 1, gi 8])),
+         ("ellpadicL-D0-err", fn () => expectMathError ("ellpadicL-D0-err", MathError.Domain,
+           fn () => P.ellpadicL c [e11, gi 5, gi 4, gi 0, gi 0, gi 0]))]
+    end
+
+  fun testAuditModFormModSymLFun () =
+    let
+      val c = PG.withBitPrec (ctx0, 96)
+      val s12 = P.mfinit c [gv [gi 1, gi 12], gi 0]
+      val fDelta = P.mfDelta c []
+      val fE12 = P.mfEk c [gi 12]
+      val ms11 = P.msinit c [gi 11, gi 2, gi 1]
+      val ms11New = P.msnew c [ms11]
+      val zetaClosure = PG.GClosure (fn (_, xs) =>
+        case xs of
+            [PG.GInt n] => PG.GVec (Vector.tabulate (IntInf.toInt n, fn _ => gi 1))
+          | _ => gv [])
+      val lZetaReal1 = P.lfuncreate c [gv [zetaClosure, gi 1, gv [gi 0], gi 1, gi 1, gi 1, gi 1]]
+      val lZeta1Box = P.lfuninit c [gi 1, gv [gi 16]]
+    in
+      runAllChecks
+        [("mfdim-handle", fn () => expectGen ("mfdim-handle", gi 1, P.mfdim c [s12])),
+         ("mfsturm-handle", fn () => expectGen ("mfsturm-handle", gi 1, P.mfsturm c [s12])),
+         ("mfspace-handle", fn () => expectGen ("mfspace-handle", gi 0, P.mfspace c [s12])),
+         ("mfspace-member", fn () => expectGen ("mfspace-member", gi 0, P.mfspace c [s12, fDelta])),
+         ("mfspace-nonmember", fn () => expectGen ("mfspace-nonmember", gi ~1, P.mfspace c [s12, fE12])),
+         ("mfTheta-m3", fn () => expectParsed ("mfTheta-m3", "[0, 2, 0, 0, -4, 0, 0, 0, 0, 0, 0]",
+           P.mfcoefs c [P.mfTheta c [gi ~3], gi 10, gi 1])),
+         ("mfTheta-5", fn () => expectParsed ("mfTheta-5", "[0, 2, 0, 0, -2, 0, 0, 0, 0, -2, 0]",
+           P.mfcoefs c [P.mfTheta c [gi 5], gi 10, gi 1])),
+         ("mfeisenstein-1arg", fn () => expectParsed ("mfeisenstein-1arg", "[1/240, 1, 9, 28, 73, 126, 252]",
+           P.mfcoefs c [P.mfeisenstein c [gi 4], gi 6, gi 1])),
+         ("mfeisenstein-3-m3-1", fn () => expectParsed ("mfeisenstein-3-m3-1", "[-1/9, 1, -3, 1, 13, -24, -3]",
+           P.mfcoefs c [P.mfeisenstein c [gi 3, gi ~3, gi 1], gi 6, gi 1])),
+         ("msdim-subspace", fn () => expectGen ("msdim-subspace", gi 1, P.msdim c [ms11New])),
+         ("mslattice-1arg", fn () => expectParsed ("mslattice-1arg", "[2, 2]",
+           P.matsize c [P.mslattice c [ms11]])),
+         ("msqexp-noneig-err", fn () =>
+           let
+             val cands = [gv [gi 1, gi 0], gv [gi 0, gi 1], gv [gi 1, gi 1], gv [gi 1, gi 2], gv [gi 1, gi 3]]
+             fun raisesDomain v =
+               ((let val _ = P.msqexpansion c [ms11, v, gi 5] in false end)
+                handle MathError.Error {kind = MathError.Domain, ...} => true)
+           in
+             Expect.that ("msqexp-noneig-err", List.exists raisesDomain cands)
+           end),
+         ("lfun-disc-2", fn () => expectGen ("lfun-disc-2-cond", gi 8,
+           P.round c [P.component c [P.lfunparams c [P.lfuncreate c [gi 2]], gi 1]])),
+         ("lfun-disc-m1", fn () => expectGen ("lfun-disc-m1-cond", gi 4,
+           P.round c [P.component c [P.lfunparams c [P.lfuncreate c [gi ~1]], gi 1]])),
+         ("lfun-disc-0-err", fn () => expectMathError ("lfun-disc-0-err", MathError.Domain,
+           fn () => P.lfuncreate c [gi 0])),
+         ("lfuntwist-1-m3", fn () => expectGen ("lfuntwist-1-m3-cond", gi 3,
+           P.round c [P.component c [P.lfunparams c [P.lfuntwist c [gi 1, gi ~3]], gi 1]])),
+         ("lfuntwist-1-2", fn () => expectGen ("lfuntwist-1-2-cond", gi 8,
+           P.round c [P.component c [P.lfunparams c [P.lfuntwist c [gi 1, gi 2]], gi 1]])),
+         ("lfuncreate-real1", fn () => expectRealNear (c, "lfuncreate-real1",
+           gp "1.64493406684822643647", P.lfun c [lZetaReal1, gi 2], "1e-10")),
+         ("lfuninit-1elem-box", fn () => expectRealNear (c, "lfuninit-1elem-box",
+           gp "1.64493406684822643647", P.lfun c [lZeta1Box, gi 2], "1e-12")),
+         ("lfunmf-1arg-space", fn () => expectGen ("lfunmf-1arg-space-len", gi 1,
+           P.length c [P.lfunmf c [s12]])),
+         ("lfuneuler-nonprime-err", fn () => expectMathError ("lfuneuler-nonprime-err", MathError.NotPrime,
+           fn () => P.lfuneuler c [gi 1, gi 4])),
+         ("lfuneuler-budget-err", fn () => expectMathError ("lfuneuler-budget-err", MathError.Budget,
+           fn () => P.lfuneuler c [gi 1, gi 100003])),
+         ("hgmbydegree-0", fn () => expectGen ("hgmbydegree-0", gi 0,
+           P.length c [P.hgmbydegree c [gi 0]])),
+         ("hgmbydegree-neg-err", fn () => expectMathError ("hgmbydegree-neg-err", MathError.Domain,
+           fn () => P.hgmbydegree c [gi ~1])),
+         ("hgmbydegree-budget-err", fn () => expectMathError ("hgmbydegree-budget-err", MathError.Budget,
+           fn () => P.hgmbydegree c [gi 50]))]
+    end
+
   val tests =
     Test.describe "compat/pari/pari_upper"
       [Test.it "algebras" testAlgebras,
@@ -647,7 +958,11 @@ struct
        Test.it "modform-half-and-modsym" testModFormHalfAndModSym,
        Test.it "lfun-zeta-and-ell" testLFunZetaAndEll,
        Test.it "lfun-genus2-mf-artin-hgm" testLFunGenus2MfArtinAndHgm,
-       Test.it "error-handling" testErrors]
+       Test.it "error-handling" testErrors,
+       Test.it "audit-algebras" testAuditAlgebras,
+       Test.it "audit-nf-bnr-galois-rnf" testAuditNfBnrGaloisRnf,
+       Test.it "audit-ell-hyperell-padic" testAuditEllHyperellAndPadic,
+       Test.it "audit-modform-modsym-lfun" testAuditModFormModSymLFun]
 end
 
 structure PariUpperTestMain =

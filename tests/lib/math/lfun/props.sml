@@ -279,8 +279,15 @@ struct
         end
       fun inUnitInterval v =
         Vector.all (fn x => R.>= (x, R.zero) andalso R.<= (x, R.one)) v
+      fun mConstFromGamma (gammaPairs : (int * int) list) : R.t =
+        let
+          fun powRat (b : R.t, e : int) : R.t =
+            if e >= 0 then R.pow (b, e) else R.inv (R.pow (b, ~e))
+        in
+          List.foldl (fn ((v, c), acc) => R.* (acc, powRat (R.fromInt v, v * c))) R.one gammaPairs
+        end
     in
-      runProp ("lfun-hgm-roundtrips-euler", 40,
+      runProp ("lfun-hgm-roundtrips-euler", 30,
         Prop.forAllGen (gen, show) (fn (hi, ti, pi) =>
           let
             val h = Vector.sub (hgmBank, hi)
@@ -288,6 +295,8 @@ struct
             val deg = #degree pm
             val (cA, cB) = Hgm.cyclo h
             val hRebuilt = Hgm.init (cA, cB)
+            val hDual = Hgm.init (cB, cA)
+            val pmDual = Hgm.params hDual
             val (al, be) = Hgm.alpha h
             val (al2, be2) = Hgm.alpha hRebuilt
             val gam = Hgm.gamma h
@@ -296,7 +305,11 @@ struct
               Hgm.params hRebuilt = pm andalso
               al = al2 andalso be = be2 andalso
               gam = gam2 andalso
-              Hgm.cyclo hRebuilt = (cA, cB)
+              Hgm.cyclo hRebuilt = (cA, cB) andalso
+              #mConst pm = mConstFromGamma gam andalso
+              #mConst pmDual = R.inv (#mConst pm) andalso
+              #degree pmDual = deg andalso
+              #weight pmDual = #weight pm
             val alphaOk =
               Vector.length al = deg andalso
               Vector.length be = deg andalso
@@ -305,6 +318,7 @@ struct
             val gammaOk = evalGammaIdentity (gam, cA, cB)
 
             val tVal = Vector.sub (tVals, ti)
+            val tInv = R.inv tVal
             val p = Vector.sub (goodPrimes, pi)
             val mDen = R.den (#mConst pm)
             val mNum = R.num (#mConst pm)
@@ -320,11 +334,25 @@ struct
               else
                 let
                   val ef = Hgm.eulerFactor (h, tVal, p)
+                  val efDual = Hgm.eulerFactor (hDual, tInv, p)
                   val ap = Hgm.coef (h, tVal, p)
+                  val apDual = Hgm.coef (hDual, tInv, p)
+                  val csOk =
+                    if Z.<= (p, z 11) then
+                      let
+                        val cs = Hgm.coefs (h, tVal, 11)
+                        val csDual = Hgm.coefs (hDual, tInv, 11)
+                      in
+                        cs = csDual andalso Vector.sub (cs, Z.toInt p - 1) = ap
+                      end
+                    else true
                 in
                   IntPoly.degree ef = deg andalso
                   IntPoly.coeff (ef, 0) = z 1 andalso
-                  IntPoly.coeff (ef, 1) = Z.~ ap
+                  IntPoly.coeff (ef, 1) = Z.~ ap andalso
+                  ef = efDual andalso
+                  ap = apDual andalso
+                  csOk
                 end
           in
             Prop.holds (roundtripOk andalso alphaOk andalso gammaOk andalso eulerOk)

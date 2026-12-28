@@ -2717,8 +2717,139 @@ struct
       | PariGen.GIntMod (_, e) => Zn.isZero e
       | PariGen.GFfElt (_, e) => FiniteField.isZero e
       | PariGen.GPadic (_, x) => Padic.isZero x
+      | PariGen.GQuad (_, a, b) => isZeroGen a andalso isZeroGen b
+      | PariGen.GPolMod (_, p, _) => isZeroGen p
       | PariGen.GPol (_, cs) => Vector.foldl (fn (a, acc) => acc andalso isZeroGen a) true cs
+      | PariGen.GRFrac (_, n, _) => isZeroGen n
       | _ => false
+
+  fun normalizeSerCoeffs (valn : int, cs : PariGen.gen vector) : int * PariGen.gen vector =
+    let
+      val n = Vector.length cs
+      fun firstNz i =
+        if i >= n then n
+        else if isZeroGen (Vector.sub (cs, i)) then firstNz (i + 1)
+        else i
+      val k = firstNz 0
+    in
+      if k = 0 then (valn, cs)
+      else (valn + k, Vector.tabulate (n - k, fn i => Vector.sub (cs, i + k)))
+    end
+
+  fun sameFiniteField (f1 : FiniteField.field, f2 : FiniteField.field) : bool =
+    FiniteField.prime f1 = FiniteField.prime f2
+    andalso FiniteField.modulusPoly f1 = FiniteField.modulusPoly f2
+
+  fun varPriority (c : PariGen.ctx, v : string) : int =
+    let
+      fun find [] _ = 1000000
+        | find (h :: t) idx = if h = v then idx else find t (idx + 1)
+    in
+      find (#varOrder c) 0
+    end
+
+  fun varHigherThan (c : PariGen.ctx, v1 : string, v2 : string) : bool =
+    let
+      val p1 = varPriority (c, v1)
+      val p2 = varPriority (c, v2)
+    in
+      if p1 <> p2 then p1 < p2
+      else String.compare (v1, v2) = LESS
+    end
+
+  fun matDims (oper : string, m : PariGen.gen vector vector) : int * int =
+    let
+      val nr = Vector.length m
+    in
+      if nr = 0 then (0, 0)
+      else
+        let
+          val nc = Vector.length (Vector.sub (m, 0))
+          fun check i =
+            if i >= nr then (nr, nc)
+            else if Vector.length (Vector.sub (m, i)) <> nc then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1." ^ oper, "ragged matrix row lengths")
+            else check (i + 1)
+        in
+          check 1
+        end
+    end
+
+  fun ratToZn (oper : string, r : Zn.ring, q : Rational.t) : Zn.elem =
+    let
+      val numE = Zn.ofInt (r, Rational.num q)
+      val denE = Zn.ofInt (r, Rational.den q)
+    in
+      case Zn.divOpt (r, numE, denE) of
+          SOME res => res
+        | NONE => MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "denominator not invertible mod m")
+    end
+
+  fun padicFromIntAtAbs (f : Padic.field, n : IntInf.int, absP : int) : Padic.t =
+    if n = IntInf.fromInt 0 then Padic.zero (f, absP)
+    else
+      case MathBits.valuation (n, Padic.prime f) of
+          NONE => Padic.zero (f, absP)
+        | SOME (v, _) =>
+            let val rel = absP - v
+            in if rel < 1 then Padic.zero (f, absP) else Padic.fromInt (f, n, rel) end
+
+  fun padicFromRatAtAbs (f : Padic.field, q : Rational.t, absP : int) : Padic.t =
+    if Rational.isZero q then Padic.zero (f, absP)
+    else
+      let
+        val p = Padic.prime f
+        val vn = case MathBits.valuation (Rational.num q, p) of SOME (v, _) => v | NONE => absP
+        val vd = case MathBits.valuation (Rational.den q, p) of SOME (v, _) => v | NONE => 0
+        val rel = absP - (vn - vd)
+      in
+        if rel < 1 then Padic.zero (f, absP)
+        else Padic.fromRat (f, q, rel)
+      end
+
+  fun padicMulInt (f : Padic.field, x : Padic.t, n : IntInf.int) : PariGen.gen =
+    if n = IntInf.fromInt 0 then PariGen.GInt (IntInf.fromInt 0)
+    else if Padic.isZero x then
+      let val vn = case MathBits.valuation (n, Padic.prime f) of SOME (v, _) => v | NONE => 0
+      in PariGen.GPadic (f, Padic.zero (f, Padic.valuation x + vn)) end
+    else
+      PariGen.GPadic (f, Padic.mul (f, x, Padic.fromInt (f, n, Int.max (1, Padic.relPrec x))))
+
+  fun padicMulRat (f : Padic.field, x : Padic.t, q : Rational.t) : PariGen.gen =
+    if Rational.isZero q then PariGen.GInt (IntInf.fromInt 0)
+    else if Padic.isZero x then
+      let
+        val p = Padic.prime f
+        val vn = case MathBits.valuation (Rational.num q, p) of SOME (v, _) => v | NONE => 0
+        val vd = case MathBits.valuation (Rational.den q, p) of SOME (v, _) => v | NONE => 0
+      in
+        PariGen.GPadic (f, Padic.zero (f, Padic.valuation x + vn - vd))
+      end
+    else
+      PariGen.GPadic (f, Padic.mul (f, x, Padic.fromRat (f, q, Int.max (1, Padic.relPrec x))))
+
+  fun padicDivInt (oper : string, f : Padic.field, x : Padic.t, n : IntInf.int) : PariGen.gen =
+    if n = IntInf.fromInt 0 then
+      MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "division by zero")
+    else if Padic.isZero x then
+      let val vn = case MathBits.valuation (n, Padic.prime f) of SOME (v, _) => v | NONE => 0
+      in PariGen.GPadic (f, Padic.zero (f, Padic.valuation x - vn)) end
+    else
+      PariGen.GPadic (f, Padic.divF (f, x, Padic.fromInt (f, n, Int.max (1, Padic.relPrec x))))
+
+  fun padicDivRat (oper : string, f : Padic.field, x : Padic.t, q : Rational.t) : PariGen.gen =
+    if Rational.isZero q then
+      MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "division by zero")
+    else if Padic.isZero x then
+      let
+        val p = Padic.prime f
+        val vn = case MathBits.valuation (Rational.num q, p) of SOME (v, _) => v | NONE => 0
+        val vd = case MathBits.valuation (Rational.den q, p) of SOME (v, _) => v | NONE => 0
+      in
+        PariGen.GPadic (f, Padic.zero (f, Padic.valuation x - (vn - vd)))
+      end
+    else
+      PariGen.GPadic (f, Padic.divF (f, x, Padic.fromRat (f, q, Int.max (1, Padic.relPrec x))))
 
   fun isNumericReal (g : PariGen.gen) : bool =
     case g of
@@ -2743,6 +2874,9 @@ struct
     in
       Vector.tabulate (len, fn i => Vector.sub (cs, i))
     end
+
+  fun trimPol (v : string, cs : PariGen.gen vector) : PariGen.gen =
+    PariGen.GPol (v, trimPolyCoeffs cs)
 
   fun intPolyToGen (v : string, p : IntPoly.t) : PariGen.gen =
     PariGen.GPol (v, Vector.map PariGen.GInt (IntPoly.toCoeffs p))
@@ -2871,7 +3005,8 @@ struct
 
   fun gCmp (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : order =
     case (a, b) of
-        (PariGen.GInf s1, PariGen.GInf s2) => Int.compare (s1, s2)
+        (PariGen.GInf s1, PariGen.GInf s2) =>
+          Int.compare (if s1 >= 0 then 1 else ~1, if s2 >= 0 then 1 else ~1)
       | (PariGen.GInf s1, _) => if s1 >= 0 then GREATER else LESS
       | (_, PariGen.GInf s2) => if s2 >= 0 then LESS else GREATER
       | (PariGen.GInt x, PariGen.GInt y) => IntInf.compare (x, y)
@@ -2893,21 +3028,21 @@ struct
                                            RealBall.mid (PariGen.toRealBall (c, b))))
           else Int.compare (typeRank a, typeRank b)
       | (PariGen.GStr s1, PariGen.GStr s2) => String.compare (s1, s2)
-      | (PariGen.GVec v1, PariGen.GVec v2) => gLexVec (c, v1, v2)
-      | (PariGen.GCol v1, PariGen.GCol v2) => gLexVec (c, v1, v2)
+      | (PariGen.GVec v1, PariGen.GVec v2) => gCmpVec (c, v1, v2)
+      | (PariGen.GCol v1, PariGen.GCol v2) => gCmpVec (c, v1, v2)
       | (PariGen.GVecSmall v1, PariGen.GVecSmall v2) =>
           let
             val l1 = Vector.length v1
             val l2 = Vector.length v2
             fun loop i =
-              if i >= l1 andalso i >= l2 then EQUAL
-              else if i >= l1 then LESS
-              else if i >= l2 then GREATER
+              if i >= l1 then EQUAL
               else case Int.compare (Vector.sub (v1, i), Vector.sub (v2, i)) of
                        EQUAL => loop (i + 1)
                      | ord => ord
           in
-            loop 0
+            case Int.compare (l1, l2) of
+                EQUAL => loop 0
+              | ord => ord
           end
       | _ =>
           let
@@ -2918,19 +3053,45 @@ struct
             else String.compare (PariGen.formatGen (c, a), PariGen.formatGen (c, b))
           end
 
-  and gLexVec (c : PariGen.ctx, v1 : PariGen.gen vector, v2 : PariGen.gen vector) : order =
+  and gCmpVec (c : PariGen.ctx, v1 : PariGen.gen vector, v2 : PariGen.gen vector) : order =
     let
       val l1 = Vector.length v1
       val l2 = Vector.length v2
       fun loop i =
-        if i >= l1 andalso i >= l2 then EQUAL
-        else if i >= l1 then LESS
-        else if i >= l2 then GREATER
+        if i >= l1 then EQUAL
         else case gCmp c (Vector.sub (v1, i), Vector.sub (v2, i)) of
                  EQUAL => loop (i + 1)
                | ord => ord
     in
-      loop 0
+      case Int.compare (l1, l2) of
+          EQUAL => loop 0
+        | ord => ord
+    end
+
+  fun gLex (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : order =
+    let
+      fun toSeqOpt (PariGen.GVec v) = SOME v
+        | toSeqOpt (PariGen.GCol v) = SOME v
+        | toSeqOpt (PariGen.GVecSmall v) = SOME (Vector.map (fn n => PariGen.GInt (IntInf.fromInt n)) v)
+        | toSeqOpt _ = NONE
+      fun lexVec (v1, v2) =
+        let
+          val l1 = Vector.length v1
+          val l2 = Vector.length v2
+          fun loop i =
+            if i >= l1 andalso i >= l2 then EQUAL
+            else if i >= l1 then LESS
+            else if i >= l2 then GREATER
+            else case gLex c (Vector.sub (v1, i), Vector.sub (v2, i)) of
+                     EQUAL => loop (i + 1)
+                   | ord => ord
+        in
+          loop 0
+        end
+    in
+      case (toSeqOpt a, toSeqOpt b) of
+          (SOME v1, SOME v2) => lexVec (v1, v2)
+        | _ => gCmp c (a, b)
     end
 
   fun gNeg (c : PariGen.ctx) (g : PariGen.gen) : PariGen.gen =
@@ -2942,17 +3103,29 @@ struct
       | PariGen.GIntMod (r, e) => PariGen.GIntMod (r, Zn.neg (r, e))
       | PariGen.GFfElt (f, e) => PariGen.GFfElt (f, FiniteField.neg (f, e))
       | PariGen.GPadic (f, x) => PariGen.GPadic (f, Padic.neg (f, x))
+      | PariGen.GQuad (p, a, b) => PariGen.GQuad (p, gNeg c a, gNeg c b)
+      | PariGen.GPolMod (v, p, m) => PariGen.GPolMod (v, gNeg c p, m)
       | PariGen.GPol (v, cs) => PariGen.GPol (v, Vector.map (gNeg c) cs)
       | PariGen.GSer (v, valn, cs) => PariGen.GSer (v, valn, Vector.map (gNeg c) cs)
+      | PariGen.GRFrac (v, n, d) => PariGen.GRFrac (v, gNeg c n, d)
       | PariGen.GVec v => PariGen.GVec (Vector.map (gNeg c) v)
       | PariGen.GCol v => PariGen.GCol (Vector.map (gNeg c) v)
       | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (gNeg c)) m)
-      | PariGen.GInf s => PariGen.GInf (~s)
+      | PariGen.GInf s => PariGen.GInf (if s >= 0 then ~1 else 1)
       | _ => argErr ("gNeg", "cannot negate " ^ PariGen.typeName g)
 
-  fun gAdd (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
+  and gAdd (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
     case (a, b) of
-        (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (IntInf.+ (x, y))
+        (PariGen.GInf s1, PariGen.GInf s2) =>
+          if (s1 >= 0) = (s2 >= 0) then PariGen.GInf (if s1 >= 0 then 1 else ~1)
+          else argErr ("gAdd", "undefined oo - oo")
+      | (PariGen.GInf s, _) =>
+          if isNumericReal b then PariGen.GInf (if s >= 0 then 1 else ~1)
+          else argErr ("gAdd", "cannot add oo and " ^ PariGen.typeName b)
+      | (_, PariGen.GInf s) =>
+          if isNumericReal a then PariGen.GInf (if s >= 0 then 1 else ~1)
+          else argErr ("gAdd", "cannot add " ^ PariGen.typeName a ^ " and oo")
+      | (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (IntInf.+ (x, y))
       | (PariGen.GFrac x, PariGen.GFrac y) => ratToGen (Rational.+ (x, y))
       | (PariGen.GInt x, PariGen.GFrac y) => ratToGen (Rational.+ (Rational.fromIntInf x, y))
       | (PariGen.GFrac x, PariGen.GInt y) => ratToGen (Rational.+ (x, Rational.fromIntInf y))
@@ -2963,19 +3136,140 @@ struct
                in PariGen.GIntMod (r, Zn.add (r, Zn.ofInt (r, Zn.lift e1), Zn.ofInt (r, Zn.lift e2))) end
       | (PariGen.GIntMod (r, e), PariGen.GInt n) => PariGen.GIntMod (r, Zn.add (r, e, Zn.ofInt (r, n)))
       | (PariGen.GInt n, PariGen.GIntMod (r, e)) => PariGen.GIntMod (r, Zn.add (r, Zn.ofInt (r, n), e))
+      | (PariGen.GIntMod (r, e), PariGen.GFrac q) => PariGen.GIntMod (r, Zn.add (r, e, ratToZn ("gAdd", r, q)))
+      | (PariGen.GFrac q, PariGen.GIntMod (r, e)) => PariGen.GIntMod (r, Zn.add (r, ratToZn ("gAdd", r, q), e))
       | (PariGen.GFfElt (f1, e1), PariGen.GFfElt (f2, e2)) =>
-          if FiniteField.prime f1 = FiniteField.prime f2 andalso FiniteField.degree f1 = FiniteField.degree f2
-          then PariGen.GFfElt (f1, FiniteField.add (f1, e1, e2))
-          else argErr ("gAdd", "finite field mismatch")
+          if sameFiniteField (f1, f2) then PariGen.GFfElt (f1, FiniteField.add (f1, e1, e2))
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gAdd", "finite field mismatch")
       | (PariGen.GFfElt (f, e), PariGen.GInt n) => PariGen.GFfElt (f, FiniteField.add (f, e, FiniteField.ofInt (f, n)))
       | (PariGen.GInt n, PariGen.GFfElt (f, e)) => PariGen.GFfElt (f, FiniteField.add (f, FiniteField.ofInt (f, n), e))
       | (PariGen.GPadic (f1, x1), PariGen.GPadic (f2, x2)) =>
           if Padic.prime f1 = Padic.prime f2 then PariGen.GPadic (f1, Padic.add (f1, x1, x2))
-          else argErr ("gAdd", "p-adic prime mismatch")
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gAdd", "p-adic prime mismatch")
       | (PariGen.GPadic (f, x), PariGen.GInt n) =>
-          let val pr = Int.max (1, Padic.relPrec x) in PariGen.GPadic (f, Padic.add (f, x, Padic.fromInt (f, n, pr))) end
+          let val absP = Padic.valuation x + Padic.relPrec x
+          in PariGen.GPadic (f, Padic.add (f, x, padicFromIntAtAbs (f, n, absP))) end
       | (PariGen.GInt n, PariGen.GPadic (f, x)) =>
-          let val pr = Int.max (1, Padic.relPrec x) in PariGen.GPadic (f, Padic.add (f, Padic.fromInt (f, n, pr), x)) end
+          let val absP = Padic.valuation x + Padic.relPrec x
+          in PariGen.GPadic (f, Padic.add (f, padicFromIntAtAbs (f, n, absP), x)) end
+      | (PariGen.GPadic (f, x), PariGen.GFrac q) =>
+          let val absP = Padic.valuation x + Padic.relPrec x
+          in PariGen.GPadic (f, Padic.add (f, x, padicFromRatAtAbs (f, q, absP))) end
+      | (PariGen.GFrac q, PariGen.GPadic (f, x)) =>
+          let val absP = Padic.valuation x + Padic.relPrec x
+          in PariGen.GPadic (f, Padic.add (f, padicFromRatAtAbs (f, q, absP), x)) end
+      | (PariGen.GVec v1, PariGen.GVec v2) =>
+          if Vector.length v1 <> Vector.length v2 then argErr ("gAdd", "vector length mismatch")
+          else PariGen.GVec (Vector.tabulate (Vector.length v1, fn i => gAdd c (Vector.sub (v1, i), Vector.sub (v2, i))))
+      | (PariGen.GCol v1, PariGen.GCol v2) =>
+          if Vector.length v1 <> Vector.length v2 then argErr ("gAdd", "column length mismatch")
+          else PariGen.GCol (Vector.tabulate (Vector.length v1, fn i => gAdd c (Vector.sub (v1, i), Vector.sub (v2, i))))
+      | (PariGen.GMat m1, PariGen.GMat m2) =>
+          let
+            val (nr1, nc1) = matDims ("gAdd", m1)
+            val (nr2, nc2) = matDims ("gAdd", m2)
+          in
+            if nr1 <> nr2 orelse nc1 <> nc2 then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.gAdd", "matrix dimension mismatch")
+            else
+              PariGen.GMat (Vector.tabulate (nr1, fn i =>
+                let
+                  val r1 = Vector.sub (m1, i)
+                  val r2 = Vector.sub (m2, i)
+                in
+                  Vector.tabulate (nc1, fn j => gAdd c (Vector.sub (r1, j), Vector.sub (r2, j)))
+                end))
+          end
+      | (PariGen.GMat m, s) =>
+          let
+            val (nr, nc) = matDims ("gAdd", m)
+          in
+            if nr <> nc then argErr ("gAdd", "cannot add scalar to non-square matrix")
+            else if isZeroGen s then PariGen.GMat m
+            else PariGen.GMat (Vector.tabulate (nr, fn i =>
+              let val row = Vector.sub (m, i)
+              in Vector.tabulate (nc, fn j =>
+                if i = j then gAdd c (Vector.sub (row, j), s) else Vector.sub (row, j))
+              end))
+          end
+      | (s, PariGen.GMat m) =>
+          let
+            val (nr, nc) = matDims ("gAdd", m)
+          in
+            if nr <> nc then argErr ("gAdd", "cannot add scalar to non-square matrix")
+            else if isZeroGen s then PariGen.GMat m
+            else PariGen.GMat (Vector.tabulate (nr, fn i =>
+              let val row = Vector.sub (m, i)
+              in Vector.tabulate (nc, fn j =>
+                if i = j then gAdd c (s, Vector.sub (row, j)) else Vector.sub (row, j))
+              end))
+          end
+      | (PariGen.GPolMod (v1, p1, m1), PariGen.GPolMod (v2, p2, m2)) =>
+          if v1 = v2 andalso PariGen.equal (m1, m2) then
+            let
+              val sumP = gAdd c (p1, p2)
+            in
+              if isRatPolyGen sumP andalso isRatPolyGen m1 then
+                let val (_, rp) = RatPoly.divRem (#2 (genToRatPoly "gAdd" sumP), #2 (genToRatPoly "gAdd" m1))
+                in PariGen.GPolMod (v1, ratPolyToGen (v1, rp), m1) end
+              else PariGen.GPolMod (v1, sumP, m1)
+            end
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gAdd", "polmod mismatch")
+      | (PariGen.GPolMod (v, p, m), s) =>
+          let val sumP = gAdd c (p, s)
+          in PariGen.GPolMod (v, sumP, m) end
+      | (s, PariGen.GPolMod (v, p, m)) =>
+          let val sumP = gAdd c (s, p)
+          in PariGen.GPolMod (v, sumP, m) end
+      | (PariGen.GSer (v1, val1, c1), PariGen.GSer (v2, val2, c2)) =>
+          if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariPart1.gAdd", "series variable mismatch")
+          else
+            let
+              val rctx = genRingCtx c
+              val s1 = PowerSeries.fromCoeffs rctx {valuation = val1, coeffs = c1}
+              val s2 = PowerSeries.fromCoeffs rctx {valuation = val2, coeffs = c2}
+              val res = PowerSeries.add rctx (s1, s2)
+              val rv = PowerSeries.valuation res
+              val rp = PowerSeries.relPrec res
+            in
+              PariGen.GSer (v1, rv, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (res, rv + i)))
+            end
+      | (PariGen.GSer (v, valn, cs), PariGen.GPol (vp, pcs)) =>
+          if v <> vp andalso Vector.length (trimPolyCoeffs pcs) > 0 then
+            MathError.raiseError (MathError.RingMismatch, "PariPart1.gAdd", "variable mismatch")
+          else
+            let
+              val endDeg = valn + Vector.length cs
+              val minVal = Int.min (valn, 0)
+              val newLen = if endDeg > minVal then endDeg - minVal else 0
+              val () = MathBudget.checkSeriesTerms (#budget c, "PariPart1.gAdd", newLen)
+              val raw = Vector.tabulate (newLen, fn i =>
+                let
+                  val deg = minVal + i
+                  val x1 = if deg >= valn andalso deg < endDeg then Vector.sub (cs, deg - valn)
+                           else PariGen.GInt (IntInf.fromInt 0)
+                  val x2 = if deg >= 0 andalso deg < Vector.length pcs then Vector.sub (pcs, deg)
+                           else PariGen.GInt (IntInf.fromInt 0)
+                in
+                  gAdd c (x1, x2)
+                end)
+              val (nv, ncs) = normalizeSerCoeffs (minVal, raw)
+            in
+              PariGen.GSer (v, nv, ncs)
+            end
+      | (PariGen.GPol (vp, pcs), PariGen.GSer (v, valn, cs)) =>
+          gAdd c (PariGen.GSer (v, valn, cs), PariGen.GPol (vp, pcs))
+      | (PariGen.GSer (v, valn, cs), s) =>
+          gAdd c (PariGen.GSer (v, valn, cs), PariGen.GPol (v, Vector.fromList [s]))
+      | (s, PariGen.GSer (v, valn, cs)) =>
+          gAdd c (PariGen.GSer (v, valn, cs), PariGen.GPol (v, Vector.fromList [s]))
+      | (PariGen.GRFrac (v1, n1, d1), PariGen.GRFrac (v2, n2, d2)) =>
+          if v1 = v2 then PariGen.GRFrac (v1, gAdd c (gMul c (n1, d2), gMul c (n2, d1)), gMul c (d1, d2))
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gAdd", "variable mismatch")
+      | (PariGen.GRFrac (v, n1, d1), s) =>
+          PariGen.GRFrac (v, gAdd c (n1, gMul c (s, d1)), d1)
+      | (s, PariGen.GRFrac (v, n2, d2)) =>
+          PariGen.GRFrac (v, gAdd c (gMul c (s, d2), n2), d2)
       | (PariGen.GPol (v1, c1), PariGen.GPol (v2, c2)) =>
           if v1 = v2 then
             let
@@ -2988,9 +3282,22 @@ struct
             in
               PariGen.GPol (v1, trimPolyCoeffs res)
             end
-          else PariGen.GPol (v1, trimPolyCoeffs (Vector.tabulate (Int.max (1, Vector.length c1), fn i =>
-            if i = 0 then gAdd c (if Vector.length c1 > 0 then Vector.sub (c1, 0) else PariGen.GInt (IntInf.fromInt 0), b)
-            else Vector.sub (c1, i))))
+          else
+            let
+              val t1 = trimPolyCoeffs c1
+              val t2 = trimPolyCoeffs c2
+            in
+              if Vector.length t1 = 0 then PariGen.GPol (v2, t2)
+              else if Vector.length t2 = 0 then PariGen.GPol (v1, t1)
+              else if varHigherThan (c, v1, v2) then
+                PariGen.GPol (v1, trimPolyCoeffs (Vector.tabulate (Vector.length t1, fn i =>
+                  if i = 0 then gAdd c (Vector.sub (t1, 0), PariGen.GPol (v2, t2))
+                  else Vector.sub (t1, i))))
+              else
+                PariGen.GPol (v2, trimPolyCoeffs (Vector.tabulate (Vector.length t2, fn i =>
+                  if i = 0 then gAdd c (PariGen.GPol (v1, t1), Vector.sub (t2, 0))
+                  else Vector.sub (t2, i))))
+            end
       | (PariGen.GPol (v, cs), _) =>
           let
             val n = Int.max (1, Vector.length cs)
@@ -3001,22 +3308,6 @@ struct
             PariGen.GPol (v, trimPolyCoeffs res)
           end
       | (_, PariGen.GPol (_, _)) => gAdd c (b, a)
-      | (PariGen.GVec v1, PariGen.GVec v2) =>
-          if Vector.length v1 <> Vector.length v2 then argErr ("gAdd", "vector length mismatch")
-          else PariGen.GVec (Vector.tabulate (Vector.length v1, fn i => gAdd c (Vector.sub (v1, i), Vector.sub (v2, i))))
-      | (PariGen.GCol v1, PariGen.GCol v2) =>
-          if Vector.length v1 <> Vector.length v2 then argErr ("gAdd", "column length mismatch")
-          else PariGen.GCol (Vector.tabulate (Vector.length v1, fn i => gAdd c (Vector.sub (v1, i), Vector.sub (v2, i))))
-      | (PariGen.GMat m1, PariGen.GMat m2) =>
-          if Vector.length m1 <> Vector.length m2 then argErr ("gAdd", "matrix row mismatch")
-          else PariGen.GMat (Vector.tabulate (Vector.length m1, fn i =>
-            let
-              val r1 = Vector.sub (m1, i)
-              val r2 = Vector.sub (m2, i)
-            in
-              if Vector.length r1 <> Vector.length r2 then argErr ("gAdd", "matrix col mismatch")
-              else Vector.tabulate (Vector.length r1, fn j => gAdd c (Vector.sub (r1, j), Vector.sub (r2, j)))
-            end))
       | _ =>
           if isComplexOnly a orelse isComplexOnly b then
             cballToGen (ComplexBall.add (#bitPrec c) (PariGen.toComplexBall (c, a), PariGen.toComplexBall (c, b)))
@@ -3027,36 +3318,200 @@ struct
   and gSub (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
     gAdd c (a, gNeg c b)
 
-  fun gMul (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
+  and gMul (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
     case (a, b) of
-        (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (IntInf.* (x, y))
+        (PariGen.GInf s1, PariGen.GInf s2) =>
+          let val p1 = if s1 >= 0 then 1 else ~1
+              val p2 = if s2 >= 0 then 1 else ~1
+          in PariGen.GInf (p1 * p2) end
+      | (PariGen.GInf s, _) =>
+          if isNumericReal b then
+            let val rb = PariGen.toRealBall (c, b)
+            in if RealBall.containsZero rb then argErr ("gMul", "undefined 0 * oo")
+               else PariGen.GInf ((if s >= 0 then 1 else ~1) * (if RealBall.isPositive rb then 1 else ~1))
+            end
+          else argErr ("gMul", "cannot multiply oo and " ^ PariGen.typeName b)
+      | (_, PariGen.GInf s) => gMul c (PariGen.GInf s, a)
+      | (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (IntInf.* (x, y))
       | (PariGen.GFrac x, PariGen.GFrac y) => ratToGen (Rational.* (x, y))
       | (PariGen.GInt x, PariGen.GFrac y) => ratToGen (Rational.* (Rational.fromIntInf x, y))
       | (PariGen.GFrac x, PariGen.GInt y) => ratToGen (Rational.* (x, Rational.fromIntInf y))
       | (PariGen.GIntMod (r1, e1), PariGen.GIntMod (r2, e2)) =>
           if Zn.modulus r1 = Zn.modulus r2 then PariGen.GIntMod (r1, Zn.mul (r1, e1, e2))
-          else argErr ("gMul", "modulus mismatch")
+          else let val g = FactorInt.gcd (Zn.modulus r1, Zn.modulus r2)
+                   val r = Zn.make g
+               in PariGen.GIntMod (r, Zn.mul (r, Zn.ofInt (r, Zn.lift e1), Zn.ofInt (r, Zn.lift e2))) end
       | (PariGen.GIntMod (r, e), PariGen.GInt n) => PariGen.GIntMod (r, Zn.mul (r, e, Zn.ofInt (r, n)))
       | (PariGen.GInt n, PariGen.GIntMod (r, e)) => PariGen.GIntMod (r, Zn.mul (r, Zn.ofInt (r, n), e))
-      | (PariGen.GFfElt (f, e1), PariGen.GFfElt (_, e2)) => PariGen.GFfElt (f, FiniteField.mul (f, e1, e2))
+      | (PariGen.GIntMod (r, e), PariGen.GFrac q) => PariGen.GIntMod (r, Zn.mul (r, e, ratToZn ("gMul", r, q)))
+      | (PariGen.GFrac q, PariGen.GIntMod (r, e)) => PariGen.GIntMod (r, Zn.mul (r, ratToZn ("gMul", r, q), e))
+      | (PariGen.GFfElt (f1, e1), PariGen.GFfElt (f2, e2)) =>
+          if sameFiniteField (f1, f2) then PariGen.GFfElt (f1, FiniteField.mul (f1, e1, e2))
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gMul", "finite field mismatch")
       | (PariGen.GFfElt (f, e), PariGen.GInt n) => PariGen.GFfElt (f, FiniteField.mul (f, e, FiniteField.ofInt (f, n)))
       | (PariGen.GInt n, PariGen.GFfElt (f, e)) => PariGen.GFfElt (f, FiniteField.mul (f, FiniteField.ofInt (f, n), e))
-      | (PariGen.GPadic (f, x1), PariGen.GPadic (_, x2)) => PariGen.GPadic (f, Padic.mul (f, x1, x2))
+      | (PariGen.GPadic (f1, x1), PariGen.GPadic (f2, x2)) =>
+          if Padic.prime f1 = Padic.prime f2 then PariGen.GPadic (f1, Padic.mul (f1, x1, x2))
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gMul", "p-adic prime mismatch")
+      | (PariGen.GPadic (f, x), PariGen.GInt n) => padicMulInt (f, x, n)
+      | (PariGen.GInt n, PariGen.GPadic (f, x)) => padicMulInt (f, x, n)
+      | (PariGen.GPadic (f, x), PariGen.GFrac q) => padicMulRat (f, x, q)
+      | (PariGen.GFrac q, PariGen.GPadic (f, x)) => padicMulRat (f, x, q)
+      | (PariGen.GVec v1, PariGen.GCol v2) =>
+          let
+            val n = Vector.length v1
+          in
+            if n <> Vector.length v2 then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.gMul", "vector inner product dimension mismatch")
+            else
+              let
+                fun loop i acc =
+                  if i >= n then acc
+                  else loop (i + 1) (gAdd c (acc, gMul c (Vector.sub (v1, i), Vector.sub (v2, i))))
+              in
+                loop 0 (PariGen.GInt (IntInf.fromInt 0))
+              end
+          end
+      | (PariGen.GCol v1, PariGen.GVec v2) =>
+          let
+            val nr = Vector.length v1
+            val nc = Vector.length v2
+            val () = MathBudget.checkMatrixDim (#budget c, "PariPart1.gMul", nr, nc)
+          in
+            PariGen.GMat (Vector.tabulate (nr, fn i =>
+              Vector.tabulate (nc, fn j => gMul c (Vector.sub (v1, i), Vector.sub (v2, j)))))
+          end
+      | (PariGen.GVec _, PariGen.GVec _) =>
+          argErr ("gMul", "cannot multiply two row vectors")
+      | (PariGen.GCol _, PariGen.GCol _) =>
+          argErr ("gMul", "cannot multiply two column vectors")
+      | (PariGen.GMat m1, PariGen.GMat m2) =>
+          let
+            val (nr1, nc1) = matDims ("gMul", m1)
+            val (nr2, nc2) = matDims ("gMul", m2)
+          in
+            if nc1 <> nr2 then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.gMul", "matrix product dimension mismatch")
+            else if nr1 = 0 orelse nc2 = 0 then PariGen.GMat (Vector.fromList [])
+            else
+              PariGen.GMat (Vector.tabulate (nr1, fn i =>
+                let val row1 = Vector.sub (m1, i)
+                in Vector.tabulate (nc2, fn j =>
+                  let
+                    fun dot k acc =
+                      if k >= nc1 then acc
+                      else dot (k + 1) (gAdd c (acc, gMul c (Vector.sub (row1, k), Vector.sub (Vector.sub (m2, k), j))))
+                  in
+                    dot 0 (PariGen.GInt (IntInf.fromInt 0))
+                  end)
+                end))
+          end
+      | (PariGen.GMat m, PariGen.GCol v) =>
+          let
+            val (nr, nc) = matDims ("gMul", m)
+          in
+            if nc <> Vector.length v then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.gMul", "matrix-column dimension mismatch")
+            else
+              PariGen.GCol (Vector.tabulate (nr, fn i =>
+                let
+                  val row = Vector.sub (m, i)
+                  fun dot k acc =
+                    if k >= nc then acc
+                    else dot (k + 1) (gAdd c (acc, gMul c (Vector.sub (row, k), Vector.sub (v, k))))
+                in
+                  dot 0 (PariGen.GInt (IntInf.fromInt 0))
+                end))
+          end
+      | (PariGen.GVec v, PariGen.GMat m) =>
+          let
+            val (nr, nc) = matDims ("gMul", m)
+          in
+            if Vector.length v <> nr then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.gMul", "row-matrix dimension mismatch")
+            else
+              PariGen.GVec (Vector.tabulate (nc, fn j =>
+                let
+                  fun dot k acc =
+                    if k >= nr then acc
+                    else dot (k + 1) (gAdd c (acc, gMul c (Vector.sub (v, k), Vector.sub (Vector.sub (m, k), j))))
+                in
+                  dot 0 (PariGen.GInt (IntInf.fromInt 0))
+                end))
+          end
+      | (PariGen.GMat _, PariGen.GVec _) =>
+          argErr ("gMul", "incompatible matrix and row vector multiplication")
+      | (PariGen.GCol _, PariGen.GMat _) =>
+          argErr ("gMul", "incompatible column vector and matrix multiplication")
+      | (PariGen.GMat m, s) =>
+          PariGen.GMat (Vector.map (Vector.map (fn x => gMul c (x, s))) m)
+      | (s, PariGen.GMat m) =>
+          PariGen.GMat (Vector.map (Vector.map (fn x => gMul c (s, x))) m)
+      | (PariGen.GVec v, s) => PariGen.GVec (Vector.map (fn x => gMul c (x, s)) v)
+      | (s, PariGen.GVec v) => PariGen.GVec (Vector.map (fn x => gMul c (s, x)) v)
+      | (PariGen.GCol v, s) => PariGen.GCol (Vector.map (fn x => gMul c (x, s)) v)
+      | (s, PariGen.GCol v) => PariGen.GCol (Vector.map (fn x => gMul c (s, x)) v)
+      | (PariGen.GPolMod (v1, p1, m1), PariGen.GPolMod (v2, p2, m2)) =>
+          if v1 = v2 andalso PariGen.equal (m1, m2) then
+            let val prodP = gMul c (p1, p2)
+            in
+              if isRatPolyGen prodP andalso isRatPolyGen m1 then
+                let val (_, rp) = RatPoly.divRem (#2 (genToRatPoly "gMul" prodP), #2 (genToRatPoly "gMul" m1))
+                in PariGen.GPolMod (v1, ratPolyToGen (v1, rp), m1) end
+              else PariGen.GPolMod (v1, prodP, m1)
+            end
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gMul", "polmod mismatch")
+      | (PariGen.GPolMod (v, p, m), s) =>
+          let val prodP = gMul c (p, s)
+          in
+            if isRatPolyGen prodP andalso isRatPolyGen m then
+              let val (_, rp) = RatPoly.divRem (#2 (genToRatPoly "gMul" prodP), #2 (genToRatPoly "gMul" m))
+              in PariGen.GPolMod (v, ratPolyToGen (v, rp), m) end
+            else PariGen.GPolMod (v, prodP, m)
+          end
+      | (s, PariGen.GPolMod (v, p, m)) => gMul c (PariGen.GPolMod (v, p, m), s)
+      | (PariGen.GSer (v1, val1, c1), PariGen.GSer (v2, val2, c2)) =>
+          if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariPart1.gMul", "series variable mismatch")
+          else
+            let
+              val rctx = genRingCtx c
+              val s1 = PowerSeries.fromCoeffs rctx {valuation = val1, coeffs = c1}
+              val s2 = PowerSeries.fromCoeffs rctx {valuation = val2, coeffs = c2}
+              val res = PowerSeries.mul rctx (s1, s2)
+              val rv = PowerSeries.valuation res
+              val rp = PowerSeries.relPrec res
+            in
+              PariGen.GSer (v1, rv, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (res, rv + i)))
+            end
+      | (PariGen.GSer (v, valn, cs), s) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => gMul c (x, s)) cs)
+          in PariGen.GSer (v, nv, ncs) end
+      | (s, PariGen.GSer (v, valn, cs)) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => gMul c (s, x)) cs)
+          in PariGen.GSer (v, nv, ncs) end
+      | (PariGen.GRFrac (v1, n1, d1), PariGen.GRFrac (v2, n2, d2)) =>
+          if v1 = v2 then PariGen.GRFrac (v1, gMul c (n1, n2), gMul c (d1, d2))
+          else MathError.raiseError (MathError.RingMismatch, "PariPart1.gMul", "variable mismatch")
+      | (PariGen.GRFrac (v, n1, d1), s) => PariGen.GRFrac (v, gMul c (n1, s), d1)
+      | (s, PariGen.GRFrac (v, n2, d2)) => PariGen.GRFrac (v, gMul c (s, n2), d2)
       | (PariGen.GPol (v1, c1), PariGen.GPol (v2, c2)) =>
           if v1 = v2 then
             let
-              val l1 = Vector.length c1
-              val l2 = Vector.length c2
+              val tc1 = trimPolyCoeffs c1
+              val tc2 = trimPolyCoeffs c2
+              val l1 = Vector.length tc1
+              val l2 = Vector.length tc2
             in
               if l1 = 0 orelse l2 = 0 then PariGen.GPol (v1, Vector.fromList [])
               else
                 let
+                  val () = MathBudget.checkDegree (#budget c, "PariPart1.gMul", l1 + l2 - 2)
                   val res = Vector.tabulate (l1 + l2 - 1, fn k =>
                     let
                       fun loop j acc =
                         if j > k then acc
                         else if j < l1 andalso (k - j) < l2 then
-                          loop (j + 1) (gAdd c (acc, gMul c (Vector.sub (c1, j), Vector.sub (c2, k - j))))
+                          loop (j + 1) (gAdd c (acc, gMul c (Vector.sub (tc1, j), Vector.sub (tc2, k - j))))
                         else loop (j + 1) acc
                     in
                       loop 0 (PariGen.GInt (IntInf.fromInt 0))
@@ -3065,13 +3520,12 @@ struct
                   PariGen.GPol (v1, trimPolyCoeffs res)
                 end
             end
-          else PariGen.GPol (v1, trimPolyCoeffs (Vector.map (fn x => gMul c (x, b)) c1))
+          else if varHigherThan (c, v1, v2) then
+            PariGen.GPol (v1, trimPolyCoeffs (Vector.map (fn x => gMul c (x, b)) c1))
+          else
+            PariGen.GPol (v2, trimPolyCoeffs (Vector.map (fn x => gMul c (a, x)) c2))
       | (PariGen.GPol (v, cs), _) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => gMul c (x, b)) cs))
       | (_, PariGen.GPol (v, cs)) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => gMul c (a, x)) cs))
-      | (PariGen.GVec v, _) => PariGen.GVec (Vector.map (fn x => gMul c (x, b)) v)
-      | (_, PariGen.GVec v) => PariGen.GVec (Vector.map (fn x => gMul c (a, x)) v)
-      | (PariGen.GCol v, _) => PariGen.GCol (Vector.map (fn x => gMul c (x, b)) v)
-      | (_, PariGen.GCol v) => PariGen.GCol (Vector.map (fn x => gMul c (a, x)) v)
       | _ =>
           if isComplexOnly a orelse isComplexOnly b then
             cballToGen (ComplexBall.mul (#bitPrec c) (PariGen.toComplexBall (c, a), PariGen.toComplexBall (c, b)))
@@ -3079,7 +3533,7 @@ struct
             PariGen.GReal (RealBall.mul (#bitPrec c) (PariGen.toRealBall (c, a), PariGen.toRealBall (c, b)))
           else argErr ("gMul", "incompatible types: " ^ PariGen.typeName a ^ ", " ^ PariGen.typeName b)
 
-  fun gInvOpt (c : PariGen.ctx) (a : PariGen.gen) : PariGen.gen option =
+  and gInvOpt (c : PariGen.ctx) (a : PariGen.gen) : PariGen.gen option =
     case a of
         PariGen.GInt n =>
           if n = IntInf.fromInt 0 then NONE else SOME (ratToGen (Rational.inv (Rational.fromIntInf n)))
@@ -3095,20 +3549,106 @@ struct
           if FiniteField.isZero e then NONE else SOME (PariGen.GFfElt (f, FiniteField.inv (f, e)))
       | PariGen.GPadic (f, x) =>
           if Padic.isZero x then NONE else SOME (PariGen.GPadic (f, Padic.inv (f, x)))
+      | PariGen.GRFrac (v, n, d) =>
+          if isZeroGen n then NONE else SOME (PariGen.GRFrac (v, d, n))
+      | PariGen.GSer (v, valn, cs) =>
+          let
+            val (_, ncs) = normalizeSerCoeffs (valn, cs)
+          in
+            if Vector.length ncs = 0 then NONE
+            else
+              let
+                val fctx = genFieldCtx c
+                val s = PowerSeries.fromCoeffs (#ring fctx) {valuation = valn, coeffs = cs}
+                val invS = PowerSeries.inv fctx s
+                val rv = PowerSeries.valuation invS
+                val rp = PowerSeries.relPrec invS
+              in
+                SOME (PariGen.GSer (v, rv, Vector.tabulate (rp, fn i => PowerSeries.coeff (#ring fctx) (invS, rv + i))))
+              end
+          end
+      | PariGen.GPolMod (v, p, m) =>
+          if isRatPolyGen m andalso (isRatPolyGen p orelse Option.isSome (PariGen.toRatOpt p)) then
+            let
+              val (_, rp) = genToRatPoly "gInvOpt" p
+              val (_, rm) = genToRatPoly "gInvOpt" m
+              val {g, u, ...} = RatPoly.gcdExt (rp, rm)
+            in
+              if RatPoly.degree g = 0 andalso not (RatPoly.isZero g) then
+                let
+                  val invG = RatPoly.scale (Rational.inv (RatPoly.lead g), u)
+                  val (_, rem) = RatPoly.divRem (invG, rm)
+                in
+                  SOME (PariGen.GPolMod (v, ratPolyToGen (v, rem), m))
+                end
+              else NONE
+            end
+          else NONE
+      | PariGen.GMat m =>
+          let
+            val (nr, nc) = matDims ("gInvOpt", m)
+          in
+            if nr <> nc then NONE
+            else if isRatMatGen a then
+              Option.map ratMatToGen (RatMat.invOpt (genToRatMat "gInvOpt" a))
+            else
+              Option.map PariGen.GMat (MatCtx.invOpt (genFieldCtx c) m)
+          end
       | _ => NONE
 
-  fun gDiv (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
+  and gDiv (c : PariGen.ctx) (a : PariGen.gen, b : PariGen.gen) : PariGen.gen =
     case (a, b) of
-        (PariGen.GPol (v1, _), PariGen.GPol (v2, _)) =>
-          if v1 = v2 then PariGen.GRFrac (v1, a, b)
-          else argErr ("gDiv", "polynomial variable mismatch")
-      | (PariGen.GPol (v, cs), _) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => gDiv c (x, b)) cs))
+        (PariGen.GInt x, PariGen.GInt y) =>
+          if y = IntInf.fromInt 0 then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else ratToGen (Rational.make (x, y))
+      | (PariGen.GFrac x, PariGen.GFrac y) =>
+          if Rational.isZero y then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else ratToGen (Rational./ (x, y))
+      | (PariGen.GInt x, PariGen.GFrac y) =>
+          if Rational.isZero y then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else ratToGen (Rational./ (Rational.fromIntInf x, y))
+      | (PariGen.GFrac x, PariGen.GInt y) =>
+          if y = IntInf.fromInt 0 then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else ratToGen (Rational./ (x, Rational.fromIntInf y))
+      | (PariGen.GPadic (f1, x1), PariGen.GPadic (f2, x2)) =>
+          if Padic.prime f1 <> Padic.prime f2 then
+            MathError.raiseError (MathError.RingMismatch, "PariPart1.gDiv", "p-adic prime mismatch")
+          else PariGen.GPadic (f1, Padic.divF (f1, x1, x2))
+      | (PariGen.GPadic (f, x), PariGen.GInt n) => padicDivInt ("gDiv", f, x, n)
+      | (PariGen.GPadic (f, x), PariGen.GFrac q) => padicDivRat ("gDiv", f, x, q)
+      | (PariGen.GPol (v1, cs1), PariGen.GPol (v2, _)) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "polynomial division by zero")
+          else if v1 = v2 then PariGen.GRFrac (v1, a, b)
+          else if varHigherThan (c, v1, v2) then PariGen.GPol (v1, trimPolyCoeffs (Vector.map (fn x => gDiv c (x, b)) cs1))
+          else PariGen.GRFrac (v2, PariGen.GPol (v2, Vector.fromList [a]), b)
+      | (PariGen.GPol (v, cs), _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => gDiv c (x, b)) cs))
+      | (PariGen.GRFrac (v1, n1, d1), PariGen.GRFrac (v2, n2, d2)) =>
+          if v1 <> v2 then MathError.raiseError (MathError.RingMismatch, "PariPart1.gDiv", "variable mismatch")
+          else if isZeroGen n2 then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else PariGen.GRFrac (v1, gMul c (n1, d2), gMul c (d1, n2))
+      | (PariGen.GRFrac (v, n1, d1), _) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else PariGen.GRFrac (v, n1, gMul c (d1, b))
+      | (_, PariGen.GPol (v, _)) =>
+          if isZeroGen b then MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else PariGen.GRFrac (v, PariGen.GPol (v, Vector.fromList [a]), b)
       | _ =>
-          (case gInvOpt c b of
-               SOME invB => gMul c (a, invB)
-             | NONE => MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero or non-unit"))
+          if isZeroGen b then
+            MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero")
+          else if (isComplexOnly a orelse isComplexOnly b)
+                  andalso (isComplexOnly a orelse isNumericReal a)
+                  andalso (isComplexOnly b orelse isNumericReal b) then
+            cballToGen (ComplexBall.divide (#bitPrec c) (PariGen.toComplexBall (c, a), PariGen.toComplexBall (c, b)))
+          else if isNumericReal a andalso isNumericReal b then
+            PariGen.GReal (RealBall.divide (#bitPrec c) (PariGen.toRealBall (c, a), PariGen.toRealBall (c, b)))
+          else
+            (case gInvOpt c b of
+                 SOME invB => gMul c (a, invB)
+               | NONE => MathError.raiseError (MathError.DivByZero, "PariPart1.gDiv", "division by zero or non-unit"))
 
-  fun genRingCtx (c : PariGen.ctx) : PariGen.gen RingCtx.ring_ctx = {
+  and genRingCtx (c : PariGen.ctx) : PariGen.gen RingCtx.ring_ctx = {
     name = "PARI_GEN",
     isCommutative = true,
     characteristic = IntInf.fromInt 0,
@@ -3126,13 +3666,121 @@ struct
     invOpt = gInvOpt c
   }
 
-  fun genFieldCtx (c : PariGen.ctx) : PariGen.gen RingCtx.field_ctx = {
+  and genFieldCtx (c : PariGen.ctx) : PariGen.gen RingCtx.field_ctx = {
     ring = genRingCtx c,
     inv = fn g => case gInvOpt c g of SOME v => v
                     | NONE => MathError.raiseError (MathError.DivByZero, "PariPart1", "non-invertible element"),
     divF = gDiv c,
     fromRational = ratToGen
   }
+
+  fun gOneFor (oper : string) (g : PariGen.gen) : PariGen.gen =
+    case g of
+        PariGen.GMat m =>
+          let val (nr, nc) = matDims (oper, m)
+          in
+            if nr <> nc then argErr (oper, "matrix must be square")
+            else intMatToGen (IntMat.identity nr)
+          end
+      | PariGen.GIntMod (r, _) => PariGen.GIntMod (r, Zn.ofInt (r, IntInf.fromInt 1))
+      | PariGen.GFfElt (f, _) => PariGen.GFfElt (f, FiniteField.one f)
+      | PariGen.GPadic (f, x) => PariGen.GPadic (f, Padic.fromInt (f, IntInf.fromInt 1, Int.max (1, Padic.relPrec x)))
+      | PariGen.GPolMod (v, _, m) => PariGen.GPolMod (v, PariGen.GInt (IntInf.fromInt 1), m)
+      | _ => PariGen.GInt (IntInf.fromInt 1)
+
+  fun gPow (c : PariGen.ctx) (oper : string) (base : PariGen.gen, e : IntInf.int) : PariGen.gen =
+    let
+      val z0 = IntInf.fromInt 0
+      val z1 = IntInf.fromInt 1
+      val z2 = IntInf.fromInt 2
+      val maxB = IntInf.fromInt (#maxBits (#budget c))
+      fun checkIntBudget (x : IntInf.int, absE : IntInf.int) =
+        let val ax = IntInf.abs x
+        in
+          if ax <= z1 then ()
+          else if IntInf.> (IntInf.* (absE, IntInf.fromInt (Int.max (1, MathBits.bitLength ax))), maxB) then
+            MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "exponent exceeds bit budget")
+          else ()
+        end
+    in
+      if e = z0 then gOneFor oper base
+      else
+        case base of
+            PariGen.GInt x =>
+              if x = z0 then
+                if IntInf.< (e, z0) then
+                  MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "division by zero")
+                else PariGen.GInt z0
+              else if x = z1 then PariGen.GInt z1
+              else if x = IntInf.fromInt ~1 then
+                PariGen.GInt (if IntInf.rem (e, z2) = z0 then z1 else IntInf.fromInt ~1)
+              else
+                let
+                  val absE = IntInf.abs e
+                  val () = checkIntBudget (x, absE)
+                  val pVal = RingCtx.pow RingCtx.intRingCtx (x, absE)
+                in
+                  if IntInf.> (e, z0) then PariGen.GInt pVal
+                  else ratToGen (Rational.make (z1, pVal))
+                end
+          | PariGen.GFrac r =>
+              if Rational.isZero r then
+                if IntInf.< (e, z0) then
+                  MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "division by zero")
+                else PariGen.GInt z0
+              else
+                let
+                  val absE = IntInf.abs e
+                  val () = checkIntBudget (Rational.num r, absE)
+                  val () = checkIntBudget (Rational.den r, absE)
+                  val ei = IntInf.toInt e handle Overflow => argErr (oper, "exponent out of range")
+                in
+                  ratToGen (Rational.pow (r, ei))
+                end
+          | PariGen.GReal x => PariGen.GReal (RealBall.powInt (#bitPrec c) (x, e))
+          | PariGen.GComplex z => cballToGen (ComplexBall.powInt (#bitPrec c) (z, e))
+          | PariGen.GPadic (f, x) => PariGen.GPadic (f, Padic.pow (f, x, e))
+          | PariGen.GPol (v, cs) =>
+              let
+                val tcs = trimPolyCoeffs cs
+                val deg = Vector.length tcs - 1
+              in
+                if IntInf.< (e, z0) then
+                  if deg < 0 then
+                    MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "division by zero")
+                  else PariGen.GRFrac (v, PariGen.GPol (v, Vector.fromList [PariGen.GInt z1]),
+                                       gPow c oper (PariGen.GPol (v, tcs), IntInf.~ e))
+                else
+                  let
+                    val () =
+                      if deg > 0 andalso IntInf.> (IntInf.* (e, IntInf.fromInt deg), IntInf.fromInt (#maxDegree (#budget c))) then
+                        MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "polynomial power degree exceeds budget")
+                      else ()
+                  in
+                    RingCtx.pow (genRingCtx c) (PariGen.GPol (v, tcs), e)
+                  end
+              end
+          | _ =>
+              if IntInf.< (e, z0) then
+                (case gInvOpt c base of
+                     SOME invB => gPow c oper (invB, IntInf.~ e)
+                   | NONE => MathError.raiseError (MathError.DivByZero, "PariPart1." ^ oper, "non-invertible base"))
+              else
+                let
+                  fun binPow (bCur, k, acc) =
+                    if k = z0 then acc
+                    else
+                      let
+                        val acc' = if IntInf.andb (k, z1) <> z0 then gMul c (acc, bCur) else acc
+                        val k' = IntInf.~>> (k, 0w1)
+                      in
+                        if k' = z0 then acc'
+                        else binPow (gMul c (bCur, bCur), k', acc')
+                      end
+                in
+                  binPow (base, e, gOneFor oper base)
+                end
+    end
 
   (* ---- Combinatorics (21 functions) ---- *)
 
@@ -3165,16 +3813,17 @@ struct
         [gn] => PariGen.GVec (Vector.map PariGen.GInt (Comb.binomialRow (asSmallInt "binomial" gn)))
       | [PariGen.GInt n, gk] =>
           PariGen.GInt (Comb.binomial (n, asSmallInt "binomial" gk))
+      | [PariGen.GReal x, gk] =>
+          PariGen.GReal (SpecialBall.binomialReal (#bitPrec c) (x, asSmallInt "binomial" gk))
       | [gn, gk] =>
           let
             val k = asSmallInt "binomial" gk
           in
-            if isNumericReal gn then
-              PariGen.GReal (SpecialBall.binomialReal (#bitPrec c) (PariGen.toRealBall (c, gn), k))
-            else if k < 0 then PariGen.GInt (IntInf.fromInt 0)
+            if k < 0 then PariGen.GInt (IntInf.fromInt 0)
             else if k = 0 then PariGen.GInt (IntInf.fromInt 1)
             else
               let
+                val () = MathBudget.checkDegree (#budget c, "binomial", k)
                 fun loop i acc =
                   if i >= k then gDiv c (acc, PariGen.GInt (Comb.factorial k))
                   else loop (i + 1) (gMul c (acc, gSub c (gn, PariGen.GInt (IntInf.fromInt i))))
@@ -3229,8 +3878,7 @@ struct
         PariGen.GInt n => PariGen.GInt (IntInf.fromInt (MathBits.hammingWeight n))
       | PariGen.GVecSmall v =>
           let
-            val cnt = Vector.foldl (fn (x, acc) =>
-              if x = 0 then acc else acc + MathBits.hammingWeight (IntInf.fromInt x)) 0 v
+            val cnt = Vector.foldl (fn (x, acc) => if x = 0 then acc else acc + 1) 0 v
           in PariGen.GInt (IntInf.fromInt cnt) end
       | PariGen.GVec v =>
           let
@@ -3239,6 +3887,15 @@ struct
       | PariGen.GCol v =>
           let
             val cnt = Vector.foldl (fn (g, acc) => if isZeroGen g then acc else acc + 1) 0 v
+          in PariGen.GInt (IntInf.fromInt cnt) end
+      | PariGen.GMat m =>
+          let
+            val cnt = Vector.foldl (fn (row, acc) =>
+              Vector.foldl (fn (g, a2) => if isZeroGen g then a2 else a2 + 1) acc row) 0 m
+          in PariGen.GInt (IntInf.fromInt cnt) end
+      | PariGen.GPol (_, cs) =>
+          let
+            val cnt = Vector.foldl (fn (g, acc) => if isZeroGen g then acc else acc + 1) 0 cs
           in PariGen.GInt (IntInf.fromInt cnt) end
       | _ => argErr ("hammingweight", "unsupported type")
 
@@ -3334,7 +3991,7 @@ struct
 
   (* ---- Conversions (62 Wave-B functions) ---- *)
 
-  fun toVecElements (oper : string) (g : PariGen.gen) : PariGen.gen list =
+  fun toVecElements (_ : string) (g : PariGen.gen) : PariGen.gen list =
     case g of
         PariGen.GVec v => Vector.foldr op :: [] v
       | PariGen.GCol v => Vector.foldr op :: [] v
@@ -3342,20 +3999,18 @@ struct
       | PariGen.GVecSmall v => Vector.foldr (fn (n, acc) => PariGen.GInt (IntInf.fromInt n) :: acc) [] v
       | PariGen.GPol (_, cs) =>
           let
-            val n = Vector.length cs
+            val tcs = trimPolyCoeffs cs
+            val n = Vector.length tcs
           in
-            List.tabulate (n, fn i => Vector.sub (cs, n - 1 - i))
+            List.tabulate (n, fn i => Vector.sub (tcs, n - 1 - i))
           end
       | PariGen.GSer (_, _, cs) => Vector.foldr op :: [] cs
       | PariGen.GMat m =>
           let
-            val nr = Vector.length m
+            val (nr, nc) = matDims ("toVecElements", m)
           in
             if nr = 0 then []
-            else
-              let val nc = Vector.length (Vector.sub (m, 0))
-              in List.tabulate (nc, fn j => PariGen.GCol (Vector.tabulate (nr, fn i => Vector.sub (Vector.sub (m, i), j))))
-              end
+            else List.tabulate (nc, fn j => PariGen.GCol (Vector.tabulate (nr, fn i => Vector.sub (Vector.sub (m, i), j))))
           end
       | PariGen.GStr s => List.tabulate (String.size s, fn i => PariGen.GStr (String.str (String.sub (s, i))))
       | PariGen.GQfb q =>
@@ -3365,32 +4020,42 @@ struct
                                  PariGen.GVec (Vector.fromList (List.map #2 entries))]
       | _ => [g]
 
-  fun resizeVec (elems : PariGen.gen list, nOpt : int option) : PariGen.gen vector =
-    case nOpt of
-        NONE => Vector.fromList elems
-      | SOME n =>
-          if n = 0 then Vector.fromList []
-          else if n > 0 then
-            let
-              val len = List.length elems
-            in
-              Vector.tabulate (n, fn i =>
-                if i < len then List.nth (elems, i)
-                else PariGen.GInt (IntInf.fromInt 0))
-            end
-          else
-            let
-              val k = ~n
-              val len = List.length elems
-              val pad = Int.max (0, k - len)
-            in
-              Vector.tabulate (k, fn i =>
-                if i < pad then PariGen.GInt (IntInf.fromInt 0)
-                else if i - pad < len then List.nth (elems, i - pad)
-                else PariGen.GInt (IntInf.fromInt 0))
-            end
+  fun resizeVec (c : PariGen.ctx, oper : string, elems : PariGen.gen list, nOpt : int option) : PariGen.gen vector =
+    let
+      val src = Vector.fromList elems
+      val len = Vector.length src
+    in
+      case nOpt of
+          NONE => src
+        | SOME n =>
+            if n = 0 then Vector.fromList []
+            else
+              let
+                val kInf = IntInf.abs (IntInf.fromInt n)
+                val maxLen = IntInf.fromInt (#maxBits (#budget c))
+                val () =
+                  if IntInf.> (kInf, maxLen) then
+                    MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "vector length exceeds budget")
+                  else ()
+                val k = IntInf.toInt kInf
+              in
+                if n > 0 then
+                  Vector.tabulate (k, fn i =>
+                    if i < len then Vector.sub (src, i)
+                    else PariGen.GInt (IntInf.fromInt 0))
+                else
+                  let
+                    val pad = Int.max (0, k - len)
+                  in
+                    Vector.tabulate (k, fn i =>
+                      if i < pad then PariGen.GInt (IntInf.fromInt 0)
+                      else if i - pad < len then Vector.sub (src, i - pad)
+                      else PariGen.GInt (IntInf.fromInt 0))
+                  end
+              end
+    end
 
-  fun vecConvHelper (oper : string) (revFlag : bool) (colFlag : bool) (xs : args) : PariGen.gen =
+  fun vecConvHelper (c : PariGen.ctx) (oper : string) (revFlag : bool) (colFlag : bool) (xs : args) : PariGen.gen =
     let
       val (g, nOpt) =
         case xs of
@@ -3400,15 +4065,15 @@ struct
           | _ => argErr (oper, "expected 0 to 2 arguments")
       val elems0 = toVecElements oper g
       val elems = if revFlag then List.rev elems0 else elems0
-      val v = resizeVec (elems, nOpt)
+      val v = resizeVec (c, oper, elems, nOpt)
     in
       if colFlag then PariGen.GCol v else PariGen.GVec v
     end
 
-  fun Vec (_ : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper "Vec" false false xs
-  fun Vecrev (_ : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper "Vecrev" true false xs
-  fun Col (_ : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper "Col" false true xs
-  fun Colrev (_ : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper "Colrev" true true xs
+  fun Vec (c : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper c "Vec" false false xs
+  fun Vecrev (c : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper c "Vecrev" true false xs
+  fun Col (c : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper c "Col" false true xs
+  fun Colrev (c : PariGen.ctx) (xs : args) : PariGen.gen = vecConvHelper c "Colrev" true true xs
 
   fun List (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
@@ -3418,14 +4083,26 @@ struct
 
   fun sortDedup (c : PariGen.ctx) (xs : PariGen.gen list) : PariGen.gen list =
     let
-      fun insert x [] = [x]
-        | insert x (y :: ys) =
+      fun merge ([], ys, acc) = List.revAppend (acc, ys)
+        | merge (xs0, [], acc) = List.revAppend (acc, xs0)
+        | merge (x :: xs0, y :: ys0, acc) =
             case gCmp c (x, y) of
-                LESS => x :: y :: ys
-              | EQUAL => y :: ys
-              | GREATER => y :: insert x ys
+                LESS => merge (xs0, y :: ys0, x :: acc)
+              | GREATER => merge (x :: xs0, ys0, y :: acc)
+              | EQUAL => merge (xs0, ys0, x :: acc)
+      fun msort [] = []
+        | msort [x] = [x]
+        | msort ls =
+            let
+              fun split ([], a, b) = (a, b)
+                | split ([x], a, b) = (x :: a, b)
+                | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
+              val (left, right) = split (ls, [], [])
+            in
+              merge (msort left, msort right, [])
+            end
     in
-      List.foldl (fn (x, acc) => insert x acc) [] xs
+      msort xs
     end
 
   fun Set (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -3525,17 +4202,22 @@ struct
                   SOME res => PariGen.GIntMod (r, res)
                 | NONE => MathError.raiseError (MathError.DivByZero, "PariPart1.Mod", "denominator not invertible mod m")
             end
-        | (PariGen.GIntMod (_, e), PariGen.GInt m) =>
+        | (PariGen.GIntMod (r1, e), PariGen.GInt m) =>
             let
               val mPos = IntInf.abs m
-              val r = Zn.make mPos
+              val g = if mPos = IntInf.fromInt 0 then mPos else FactorInt.gcd (Zn.modulus r1, mPos)
+              val r = Zn.make g
             in
               PariGen.GIntMod (r, Zn.ofInt (r, Zn.lift e))
             end
         | (PariGen.GPol (v, cs), PariGen.GInt m) =>
             PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => Mod c [x, PariGen.GInt m]) cs))
         | (PariGen.GSer (v, valn, cs), PariGen.GInt m) =>
-            PariGen.GSer (v, valn, Vector.map (fn x => Mod c [x, PariGen.GInt m]) cs)
+            let
+              val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => Mod c [x, PariGen.GInt m]) cs)
+            in
+              PariGen.GSer (v, nv, ncs)
+            end
         | (PariGen.GRFrac (v, num, den), PariGen.GInt m) =>
             PariGen.GRFrac (v, Mod c [num, PariGen.GInt m], Mod c [den, PariGen.GInt m])
         | (PariGen.GVec v, PariGen.GInt m) =>
@@ -3544,19 +4226,29 @@ struct
             PariGen.GCol (Vector.map (fn x => Mod c [x, PariGen.GInt m]) v)
         | (PariGen.GMat mat, PariGen.GInt m) =>
             PariGen.GMat (Vector.map (Vector.map (fn x => Mod c [x, PariGen.GInt m])) mat)
-        | (PariGen.GPol _, PariGen.GPol _) =>
+        | (PariGen.GPol (va, csa), PariGen.GPol (vb, csb)) =>
+            if va <> vb then MathError.raiseError (MathError.RingMismatch, "PariPart1.Mod", "polynomial variable mismatch")
+            else if isRatPolyGen a andalso isRatPolyGen b then
+              let
+                val (_, pa) = genToRatPoly "Mod" a
+                val (_, pb) = genToRatPoly "Mod" b
+                val (_, remP) = RatPoly.divRem (pa, pb)
+              in
+                PariGen.GPolMod (va, ratPolyToGen (va, remP), b)
+              end
+            else
+              let
+                val (_, remP) = PolyCtx.divRem (genFieldCtx c) (trimPolyCoeffs csa, trimPolyCoeffs csb)
+              in
+                PariGen.GPolMod (va, PariGen.GPol (va, trimPolyCoeffs remP), b)
+              end
+        | (_, PariGen.GPol (v, csb)) =>
             let
-              val (va, pa) = genToRatPoly "Mod" a
-              val (_, pb) = genToRatPoly "Mod" b
-              val (_, remP) = RatPoly.divRem (pa, pb)
+              val tcs = trimPolyCoeffs csb
             in
-              PariGen.GPolMod (va, ratPolyToGen (va, remP), b)
-            end
-        | (_, PariGen.GPol (v, _)) =>
-            let
-              val (_, pb) = genToRatPoly "Mod" b
-            in
-              if RatPoly.degree pb <= 0 then
+              if Vector.length tcs = 0 then
+                MathError.raiseError (MathError.DivByZero, "PariPart1.Mod", "polynomial division by zero")
+              else if Vector.length tcs = 1 then
                 PariGen.GPolMod (v, PariGen.GInt (IntInf.fromInt 0), b)
               else
                 PariGen.GPolMod (v, a, b)
@@ -3626,22 +4318,35 @@ struct
 
   fun Ser (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (g, v, d) =
+      val (g, v, dOpt) =
         case xs of
-            [a] => (a, "x", #seriesPrec c)
-          | [a, PariGen.GPol (vn, _)] => (a, vn, #seriesPrec c)
-          | [a, PariGen.GPol (vn, _), gd] => (a, vn, asSmallInt "Ser" gd)
-          | [a, PariGen.GStr vn] => (a, vn, #seriesPrec c)
-          | [a, PariGen.GStr vn, gd] => (a, vn, asSmallInt "Ser" gd)
+            [a] => (a, "x", NONE)
+          | [a, PariGen.GPol (vn, _)] => (a, vn, NONE)
+          | [a, PariGen.GPol (vn, _), gd] => (a, vn, SOME (asSmallInt "Ser" gd))
+          | [a, PariGen.GStr vn] => (a, vn, NONE)
+          | [a, PariGen.GStr vn, gd] => (a, vn, SOME (asSmallInt "Ser" gd))
           | _ => argErr ("Ser", "expected (x, [var], [d])")
+      val d = Option.getOpt (dOpt, #seriesPrec c)
       val _ = MathBudget.checkSeriesTerms (#budget c, "Ser", d)
+      fun fromSeq vec =
+        let
+          val n = Vector.length vec
+          val outLen = case dOpt of SOME dd => dd | NONE => n
+          val () = MathBudget.checkSeriesTerms (#budget c, "Ser", outLen)
+          val raw = Vector.tabulate (outLen, fn i =>
+            if i < n then Vector.sub (vec, i) else PariGen.GInt (IntInf.fromInt 0))
+          val (nv, ncs) = normalizeSerCoeffs (0, raw)
+        in
+          PariGen.GSer (v, nv, ncs)
+        end
     in
       case g of
           PariGen.GSer (_, valn, cs) =>
             let
-              val keep = Int.min (d, Vector.length cs)
+              val (nv, ncs) = normalizeSerCoeffs (valn, cs)
+              val keep = Int.min (d, Vector.length ncs)
             in
-              PariGen.GSer (v, valn, Vector.tabulate (keep, fn i => Vector.sub (cs, i)))
+              PariGen.GSer (v, nv, Vector.tabulate (keep, fn i => Vector.sub (ncs, i)))
             end
         | PariGen.GPol (_, cs) =>
             let
@@ -3664,12 +4369,9 @@ struct
             in
               PariGen.GSer (v, valn, Vector.tabulate (rp, fn i => PowerSeries.coeff (#ring fctx) (ser, valn + i)))
             end
-        | PariGen.GVec vec =>
-            let
-              val n = Vector.length vec
-            in
-              PariGen.GSer (v, 0, Vector.tabulate (Int.min (d, n), fn i => Vector.sub (vec, i)))
-            end
+        | PariGen.GVec vec => fromSeq vec
+        | PariGen.GCol vec => fromSeq vec
+        | PariGen.GVecSmall vec => fromSeq (Vector.map (fn n => PariGen.GInt (IntInf.fromInt n)) vec)
         | _ =>
             if isZeroGen g then PariGen.GSer (v, d, Vector.fromList [])
             else PariGen.GSer (v, 0, Vector.tabulate (d, fn i => if i = 0 then g else PariGen.GInt (IntInf.fromInt 0)))
@@ -3728,14 +4430,17 @@ struct
   fun bitprecision (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
         [PariGen.GReal x] =>
-          if RealBall.isExact x then PariGen.GInt (IntInf.fromInt (BigFloat.bitLength (RealBall.mid x)))
+          if RealBall.isExact x then PariGen.GInt (IntInf.fromInt (#bitPrec c))
           else PariGen.GInt (IntInf.fromInt (RealBall.relAccuracyBits x))
-      | [PariGen.GComplex z] => PariGen.GInt (IntInf.fromInt (ComplexBall.relAccuracyBits z))
+      | [PariGen.GComplex z] =>
+          if ComplexBall.isExact z then PariGen.GInt (IntInf.fromInt (#bitPrec c))
+          else PariGen.GInt (IntInf.fromInt (ComplexBall.relAccuracyBits z))
       | [PariGen.GInt _] => PariGen.GInf 1
       | [PariGen.GFrac _] => PariGen.GInf 1
       | [x, gb] =>
           let
             val bits = asSmallInt "bitprecision" gb
+            val () = MathBudget.checkBits (#budget c, "bitprecision", bits)
           in
             case x of
                 PariGen.GComplex z =>
@@ -3753,87 +4458,157 @@ struct
               case g of
                   PariGen.GReal x =>
                     if RealBall.isExact x then #bitPrec c else RealBall.relAccuracyBits x
-                | PariGen.GComplex z => ComplexBall.relAccuracyBits z
+                | PariGen.GComplex z =>
+                    if ComplexBall.isExact z then #bitPrec c else ComplexBall.relAccuracyBits z
                 | PariGen.GInt _ => ~1
                 | PariGen.GFrac _ => ~1
                 | _ => #bitPrec c
           in
             if bits < 0 then PariGen.GInf 1
-            else PariGen.GInt (IntInf.fromInt (Int.max (1, Int.quot (bits * 30103, 100000))))
+            else
+              let
+                val dInf = IntInf.quot (IntInf.* (IntInf.fromInt bits, IntInf.fromInt 30103), IntInf.fromInt 100000)
+                val d = Int.max (1, IntInf.toInt dInf)
+              in
+                PariGen.GInt (IntInf.fromInt d)
+              end
           end
       | [g, gd] =>
           let
             val digs = asSmallInt "precision" gd
-            val bits = Int.max (1, Int.quot (digs * 100000, 30103) + 1)
           in
-            bitprecision c [g, PariGen.GInt (IntInf.fromInt bits)]
+            if digs <= 0 then argErr ("precision", "precision digits must be positive")
+            else
+              let
+                val bInf = IntInf.+ (IntInf.quot (IntInf.* (IntInf.fromInt digs, IntInf.fromInt 100000),
+                                                  IntInf.fromInt 30103),
+                                     IntInf.fromInt 1)
+                val bits = IntInf.toInt bInf handle Overflow => (#maxBits (#budget c) + 1)
+                val () = MathBudget.checkBits (#budget c, "precision", bits)
+              in
+                bitprecision c [g, PariGen.GInt (IntInf.fromInt bits)]
+              end
           end
       | _ => argErr ("precision", "expected (x) or (x, n)")
+
+  fun roundBigFloatHalfUp (bf : BigFloat.t) : IntInf.int =
+    let
+      val z0 = IntInf.fromInt 0
+      val z1 = IntInf.fromInt 1
+    in
+      case BigFloat.toManExp bf of
+          NONE => BigFloat.floor bf
+        | SOME {man, exp} =>
+            if IntInf.>= (exp, z0) then BigFloat.floor bf
+            else
+              let
+                val sInf = IntInf.~ exp
+                val bl = IntInf.fromInt (MathBits.bitLength (IntInf.abs man))
+              in
+                if IntInf.< (IntInf.- (bl, sInf), IntInf.fromInt ~1) then z0
+                else
+                  let
+                    val s = IntInf.toInt sInf
+                    val half = IntInf.<< (z1, Word.fromInt (s - 1))
+                    val denom = IntInf.<< (z1, Word.fromInt s)
+                  in
+                    IntInf.div (IntInf.+ (man, half), denom)
+                  end
+              end
+    end
 
   fun ceil (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "ceil" xs of
         PariGen.GInt n => PariGen.GInt n
-      | PariGen.GFrac r =>
-          let
-            val q = IntInf.quot (Rational.num r, Rational.den r)
-            val rem = IntInf.rem (Rational.num r, Rational.den r)
-          in
-            PariGen.GInt (if rem > IntInf.fromInt 0 then IntInf.+ (q, IntInf.fromInt 1) else q)
-          end
+      | PariGen.GFrac r => PariGen.GInt (Rational.ceil r)
       | PariGen.GReal x =>
           (case RealBall.ceil x of
                SOME n => PariGen.GInt n
              | NONE => PariGen.GInt (BigFloat.ceil (RealBall.mid x)))
+      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => ceil c [x]) v)
+      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => ceil c [x]) v)
+      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => ceil c [x])) m)
       | g => argErr ("ceil", "cannot take ceil of " ^ PariGen.typeName g)
 
   fun floor (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "floor" xs of
         PariGen.GInt n => PariGen.GInt n
-      | PariGen.GFrac r =>
-          let
-            val q = IntInf.quot (Rational.num r, Rational.den r)
-            val rem = IntInf.rem (Rational.num r, Rational.den r)
-          in
-            PariGen.GInt (if rem < IntInf.fromInt 0 then IntInf.- (q, IntInf.fromInt 1) else q)
-          end
+      | PariGen.GFrac r => PariGen.GInt (Rational.floor r)
       | PariGen.GReal x =>
           (case RealBall.floor x of
                SOME n => PariGen.GInt n
              | NONE => PariGen.GInt (BigFloat.floor (RealBall.mid x)))
+      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => floor c [x]) v)
+      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => floor c [x]) v)
+      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => floor c [x])) m)
       | g => argErr ("floor", "cannot take floor of " ^ PariGen.typeName g)
 
   fun round (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "round" xs of
         PariGen.GInt n => PariGen.GInt n
       | PariGen.GFrac r =>
-          let
-            val n = Rational.num r
-            val d = Rational.den r
-            val q = IntInf.quot (n, d)
-            val rem = IntInf.abs (IntInf.rem (n, d))
-            val twice = IntInf.* (rem, IntInf.fromInt 2)
-          in
-            PariGen.GInt (if twice >= d then
-                            (if n >= IntInf.fromInt 0 then IntInf.+ (q, IntInf.fromInt 1)
-                             else IntInf.- (q, IntInf.fromInt 1))
-                          else q)
-          end
+          PariGen.GInt (Rational.floor (Rational.+ (r, Rational.make (IntInf.fromInt 1, IntInf.fromInt 2))))
       | PariGen.GReal x =>
-          (case RealBall.roundInt x of
-               SOME n => PariGen.GInt n
-             | NONE => PariGen.GInt (BigFloat.roundInt (RealBall.mid x)))
+          if not (RealBall.isFinite x) then argErr ("round", "cannot round non-finite real")
+          else PariGen.GInt (roundBigFloatHalfUp (RealBall.mid x))
+      | PariGen.GComplex z =>
+          let
+            val re = ComplexBall.re z
+            val im = ComplexBall.im z
+          in
+            if not (RealBall.isFinite re) orelse not (RealBall.isFinite im) then
+              argErr ("round", "cannot round non-finite complex")
+            else
+              let
+                val rn = roundBigFloatHalfUp (RealBall.mid re)
+                val in0 = roundBigFloatHalfUp (RealBall.mid im)
+              in
+                if in0 = IntInf.fromInt 0 then PariGen.GInt rn
+                else PariGen.GComplex (ComplexBall.rect (RealBall.fromIntInf rn, RealBall.fromIntInf in0))
+              end
+          end
+      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => round c [x]) v)
+      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => round c [x]) v)
+      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => round c [x])) m)
+      | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => round c [x]) cs))
       | g => argErr ("round", "cannot round " ^ PariGen.typeName g)
 
   fun frac (c : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val g = expect1 "frac" xs
-    in gSub c (g, floor c [g]) end
+    case expect1 "frac" xs of
+        PariGen.GPol _ => PariGen.GInt (IntInf.fromInt 0)
+      | PariGen.GRFrac (v, num, den) =>
+          if isRatPolyGen num andalso isRatPolyGen den then
+            let
+              val (_, pn) = genToRatPoly "frac" num
+              val (_, pd) = genToRatPoly "frac" den
+              val (_, remP) = RatPoly.divRem (pn, pd)
+            in
+              if RatPoly.isZero remP then PariGen.GInt (IntInf.fromInt 0)
+              else PariGen.GRFrac (v, ratPolyToGen (v, remP), den)
+            end
+          else
+            let
+              val numCs = case num of PariGen.GPol (_, cs) => trimPolyCoeffs cs | _ => Vector.fromList [num]
+              val denCs = case den of PariGen.GPol (_, cs) => trimPolyCoeffs cs | _ => Vector.fromList [den]
+              val (_, remP) = PolyCtx.divRem (genFieldCtx c) (numCs, denCs)
+              val tRem = trimPolyCoeffs remP
+            in
+              if Vector.length tRem = 0 then PariGen.GInt (IntInf.fromInt 0)
+              else PariGen.GRFrac (v, PariGen.GPol (v, tRem), den)
+            end
+      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => frac c [x]) v)
+      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => frac c [x]) v)
+      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => frac c [x])) m)
+      | g => gSub c (g, floor c [g])
 
   fun centerlift (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "centerlift" xs of
         PariGen.GIntMod (r, e) => PariGen.GInt (Zn.centerLift (r, e))
       | PariGen.GPolMod (_, p, _) => centerlift c [p]
       | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => centerlift c [x]) cs))
-      | PariGen.GSer (v, valn, cs) => PariGen.GSer (v, valn, Vector.map (fn x => centerlift c [x]) cs)
+      | PariGen.GSer (v, valn, cs) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => centerlift c [x]) cs)
+          in PariGen.GSer (v, nv, ncs) end
       | PariGen.GRFrac (v, n, d) => PariGen.GRFrac (v, centerlift c [n], centerlift c [d])
       | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => centerlift c [x]) v)
       | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => centerlift c [x]) v)
@@ -3841,24 +4616,40 @@ struct
       | PariGen.GList l => PariGen.GList (List.map (fn x => centerlift c [x]) l)
       | g => g
 
-  fun lift (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun lift (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "lift" xs of
         PariGen.GIntMod (_, e) => PariGen.GInt (Zn.lift e)
       | PariGen.GPadic (f, x) => ratToGen (Padic.lift (f, x))
+      | PariGen.GFfElt (f, e) =>
+          let
+            val r = Zn.make (FiniteField.prime f)
+            val cs = FiniteField.toCoeffs (f, e)
+          in
+            PariGen.GPol ("a", trimPolyCoeffs (Vector.map (fn k => PariGen.GIntMod (r, Zn.ofInt (r, k))) cs))
+          end
       | PariGen.GPolMod (_, p, _) => p
-      | PariGen.GPol (v, cs) => PariGen.GPol (v, Vector.map (fn x => lift PariGen.defaultCtx [x]) cs)
-      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => lift PariGen.defaultCtx [x]) v)
-      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => lift PariGen.defaultCtx [x]) v)
-      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => lift PariGen.defaultCtx [x])) m)
+      | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => lift c [x]) cs))
+      | PariGen.GSer (v, valn, cs) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => lift c [x]) cs)
+          in PariGen.GSer (v, nv, ncs) end
+      | PariGen.GRFrac (v, n, d) => PariGen.GRFrac (v, lift c [n], lift c [d])
+      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => lift c [x]) v)
+      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => lift c [x]) v)
+      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => lift c [x])) m)
+      | PariGen.GList l => PariGen.GList (List.map (fn x => lift c [x]) l)
       | g => g
 
   fun liftall (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "liftall" xs of
         PariGen.GIntMod (_, e) => PariGen.GInt (Zn.lift e)
       | PariGen.GPadic (f, x) => ratToGen (Padic.lift (f, x))
+      | PariGen.GFfElt (f, e) =>
+          PariGen.GPol ("a", trimPolyCoeffs (Vector.map PariGen.GInt (FiniteField.toCoeffs (f, e))))
       | PariGen.GPolMod (_, p, _) => liftall c [p]
       | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => liftall c [x]) cs))
-      | PariGen.GSer (v, valn, cs) => PariGen.GSer (v, valn, Vector.map (fn x => liftall c [x]) cs)
+      | PariGen.GSer (v, valn, cs) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => liftall c [x]) cs)
+          in PariGen.GSer (v, nv, ncs) end
       | PariGen.GRFrac (v, n, d) => PariGen.GRFrac (v, liftall c [n], liftall c [d])
       | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => liftall c [x]) v)
       | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => liftall c [x]) v)
@@ -3870,31 +4661,54 @@ struct
     case expect1 "liftint" xs of
         PariGen.GIntMod (_, e) => PariGen.GInt (Zn.lift e)
       | PariGen.GPadic (f, x) => ratToGen (Padic.lift (f, x))
+      | PariGen.GPolMod (v, p, m) => PariGen.GPolMod (v, liftint c [p], liftint c [m])
       | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => liftint c [x]) cs))
+      | PariGen.GSer (v, valn, cs) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => liftint c [x]) cs)
+          in PariGen.GSer (v, nv, ncs) end
+      | PariGen.GRFrac (v, n, d) => PariGen.GRFrac (v, liftint c [n], liftint c [d])
       | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => liftint c [x]) v)
       | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => liftint c [x]) v)
       | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => liftint c [x])) m)
+      | PariGen.GList l => PariGen.GList (List.map (fn x => liftint c [x]) l)
       | g => g
 
   fun liftpol (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "liftpol" xs of
         PariGen.GPolMod (_, p, _) => liftpol c [p]
       | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs (Vector.map (fn x => liftpol c [x]) cs))
+      | PariGen.GSer (v, valn, cs) =>
+          let val (nv, ncs) = normalizeSerCoeffs (valn, Vector.map (fn x => liftpol c [x]) cs)
+          in PariGen.GSer (v, nv, ncs) end
+      | PariGen.GRFrac (v, n, d) => PariGen.GRFrac (v, liftpol c [n], liftpol c [d])
       | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => liftpol c [x]) v)
       | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => liftpol c [x]) v)
       | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => liftpol c [x])) m)
+      | PariGen.GList l => PariGen.GList (List.map (fn x => liftpol c [x]) l)
       | g => g
 
   fun characteristic (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    case expect1 "characteristic" xs of
-        PariGen.GIntMod (r, _) => PariGen.GInt (Zn.characteristic r)
-      | PariGen.GFfElt (f, _) => PariGen.GInt (FiniteField.prime f)
-      | PariGen.GInt _ => PariGen.GInt (IntInf.fromInt 0)
-      | PariGen.GFrac _ => PariGen.GInt (IntInf.fromInt 0)
-      | PariGen.GReal _ => PariGen.GInt (IntInf.fromInt 0)
-      | PariGen.GComplex _ => PariGen.GInt (IntInf.fromInt 0)
-      | PariGen.GPadic _ => PariGen.GInt (IntInf.fromInt 0)
-      | _ => PariGen.GInt (IntInf.fromInt 0)
+    let
+      val z0 = IntInf.fromInt 0
+      fun combine (a, b) =
+        if a = z0 then b else if b = z0 then a else FactorInt.gcd (a, b)
+      fun charOf g =
+        case g of
+            PariGen.GIntMod (r, _) => Zn.characteristic r
+          | PariGen.GFfElt (f, _) => FiniteField.prime f
+          | PariGen.GPolMod (_, p, m) => combine (charOf p, charOf m)
+          | PariGen.GPol (_, cs) => Vector.foldl (fn (x, acc) => combine (acc, charOf x)) z0 cs
+          | PariGen.GSer (_, _, cs) => Vector.foldl (fn (x, acc) => combine (acc, charOf x)) z0 cs
+          | PariGen.GRFrac (_, n, d) => combine (charOf n, charOf d)
+          | PariGen.GVec v => Vector.foldl (fn (x, acc) => combine (acc, charOf x)) z0 v
+          | PariGen.GCol v => Vector.foldl (fn (x, acc) => combine (acc, charOf x)) z0 v
+          | PariGen.GMat m =>
+              Vector.foldl (fn (row, acc) => Vector.foldl (fn (x, a2) => combine (a2, charOf x)) acc row) z0 m
+          | PariGen.GList l => List.foldl (fn (x, acc) => combine (acc, charOf x)) z0 l
+          | _ => z0
+    in
+      PariGen.GInt (charOf (expect1 "characteristic" xs))
+    end
 
   fun component (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -3915,12 +4729,15 @@ struct
             else List.nth (l, idx - 1)
         | PariGen.GMat m =>
             let
-              val nr = Vector.length m
-              val nc = if nr = 0 then 0 else Vector.length (Vector.sub (m, 0))
+              val (nr, nc) = matDims ("component", m)
             in
               if idx < 1 orelse idx > nc then argErr ("component", "index out of range")
               else PariGen.GCol (Vector.tabulate (nr, fn i => Vector.sub (Vector.sub (m, i), idx - 1)))
             end
+        | PariGen.GPol (_, cs) => nth1 (trimPolyCoeffs cs)
+        | PariGen.GSer (_, _, cs) => nth1 cs
+        | PariGen.GRFrac (_, num, den) =>
+            if idx = 1 then num else if idx = 2 then den else argErr ("component", "index out of range")
         | PariGen.GIntMod (r, e) =>
             if idx = 1 then PariGen.GInt (Zn.modulus r)
             else if idx = 2 then PariGen.GInt (Zn.lift e)
@@ -3958,7 +4775,24 @@ struct
       | PariGen.GPol (v, cs) => PariGen.GPol (v, Vector.map (fn x => conj c [x]) cs)
       | g => g
 
-  fun numerator (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun denomIntOf (g : PariGen.gen) : IntInf.int =
+    let
+      val z1 = IntInf.fromInt 1
+    in
+      case g of
+          PariGen.GInt _ => z1
+        | PariGen.GFrac q => Rational.den q
+        | PariGen.GPol _ =>
+            if isRatPolyGen g then #2 (RatPoly.clearDenom (#2 (genToRatPoly "denominator" g)))
+            else z1
+        | PariGen.GVec v => Vector.foldl (fn (x, acc) => FactorInt.lcm (acc, denomIntOf x)) z1 v
+        | PariGen.GCol v => Vector.foldl (fn (x, acc) => FactorInt.lcm (acc, denomIntOf x)) z1 v
+        | PariGen.GMat m =>
+            Vector.foldl (fn (row, acc) => Vector.foldl (fn (x, a2) => FactorInt.lcm (a2, denomIntOf x)) acc row) z1 m
+        | _ => z1
+    end
+
+  fun numerator (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "numerator" xs of
         PariGen.GInt n => PariGen.GInt n
       | PariGen.GFrac q => PariGen.GInt (Rational.num q)
@@ -3968,6 +4802,9 @@ struct
             let val (p, _) = RatPoly.clearDenom (#2 (genToRatPoly "numerator" g))
             in intPolyToGen (v, p) end
           else g
+      | g as PariGen.GVec _ => gMul c (g, PariGen.GInt (denomIntOf g))
+      | g as PariGen.GCol _ => gMul c (g, PariGen.GInt (denomIntOf g))
+      | g as PariGen.GMat _ => gMul c (g, PariGen.GInt (denomIntOf g))
       | g => g
 
   fun denominator (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -3980,6 +4817,9 @@ struct
             let val (_, d) = RatPoly.clearDenom (#2 (genToRatPoly "denominator" g))
             in PariGen.GInt d end
           else PariGen.GInt (IntInf.fromInt 1)
+      | g as PariGen.GVec _ => PariGen.GInt (denomIntOf g)
+      | g as PariGen.GCol _ => PariGen.GInt (denomIntOf g)
+      | g as PariGen.GMat _ => PariGen.GInt (denomIntOf g)
       | _ => PariGen.GInt (IntInf.fromInt 1)
 
   fun digits (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4005,17 +4845,52 @@ struct
       PariGen.GInt (MathBits.fromDigits (ds, b))
     end
 
-  fun exponent (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    case expect1 "exponent" xs of
-        PariGen.GInt n =>
-          if n = IntInf.fromInt 0 then PariGen.GInt (IntInf.fromInt 0)
-          else PariGen.GInt (IntInf.fromInt (MathBits.bitLength n - 1))
-      | PariGen.GReal x =>
-          (case BigFloat.toManExp (RealBall.mid x) of
-               SOME {man, exp} =>
-                 PariGen.GInt (IntInf.+ (exp, IntInf.fromInt (MathBits.bitLength man - 1)))
-             | NONE => PariGen.GInt (IntInf.fromInt 0))
-      | _ => argErr ("exponent", "expected t_INT or t_REAL")
+  fun exponent (c : PariGen.ctx) (xs : args) : PariGen.gen =
+    let
+      fun maxExpOpt (NONE, b) = b
+        | maxExpOpt (a, NONE) = a
+        | maxExpOpt (SOME x, SOME y) = SOME (if IntInf.> (x, y) then x else y)
+      fun expOpt g =
+        case g of
+            PariGen.GInt n =>
+              if n = IntInf.fromInt 0 then NONE
+              else SOME (IntInf.fromInt (MathBits.bitLength (IntInf.abs n) - 1))
+          | PariGen.GFrac q =>
+              if Rational.isZero q then NONE
+              else
+                let
+                  val a = IntInf.abs (Rational.num q)
+                  val b = Rational.den q
+                  val e0 = MathBits.bitLength a - MathBits.bitLength b
+                  val e =
+                    if e0 >= 0 then
+                      if IntInf.< (a, IntInf.<< (b, Word.fromInt e0)) then e0 - 1 else e0
+                    else
+                      if IntInf.< (IntInf.<< (a, Word.fromInt (~e0)), b) then e0 - 1 else e0
+                in
+                  SOME (IntInf.fromInt e)
+                end
+          | PariGen.GReal x =>
+              (case BigFloat.toManExp (RealBall.mid x) of
+                   SOME {man, exp} =>
+                     SOME (IntInf.+ (exp, IntInf.fromInt (MathBits.bitLength (IntInf.abs man) - 1)))
+                 | NONE =>
+                     if BigFloat.isZero (RealBall.mid x) then SOME (IntInf.fromInt (~(#bitPrec c)))
+                     else argErr ("exponent", "non-finite real"))
+          | PariGen.GComplex z =>
+              maxExpOpt (expOpt (PariGen.GReal (ComplexBall.re z)),
+                         expOpt (PariGen.GReal (ComplexBall.im z)))
+          | PariGen.GVec v => Vector.foldl (fn (x, acc) => maxExpOpt (acc, expOpt x)) NONE v
+          | PariGen.GCol v => Vector.foldl (fn (x, acc) => maxExpOpt (acc, expOpt x)) NONE v
+          | PariGen.GMat m =>
+              Vector.foldl (fn (row, acc) => Vector.foldl (fn (x, a2) => maxExpOpt (a2, expOpt x)) acc row) NONE m
+          | PariGen.GPol (_, cs) => Vector.foldl (fn (x, acc) => maxExpOpt (acc, expOpt x)) NONE cs
+          | _ => argErr ("exponent", "unsupported type for exponent")
+    in
+      case expOpt (expect1 "exponent" xs) of
+          SOME e => PariGen.GInt e
+        | NONE => PariGen.GInf ~1
+    end
 
   fun imag (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "imag" xs of
@@ -4077,14 +4952,28 @@ struct
     let
       val (x, p) = expect2 "padicprec" xs
       val pv = asInt "padicprec" p
+      fun minOpt (NONE, b) = b
+        | minOpt (a, NONE) = a
+        | minOpt (SOME u, SOME v) = SOME (Int.min (u, v))
+      fun scan g =
+        case g of
+            PariGen.GPadic (f, elem) =>
+              if Padic.prime f = pv then SOME (Padic.valuation elem + Padic.relPrec elem)
+              else MathError.raiseError (MathError.RingMismatch, "PariPart1.padicprec", "inconsistent p-adic prime")
+          | PariGen.GPol (_, cs) => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE cs
+          | PariGen.GSer (_, _, cs) => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE cs
+          | PariGen.GRFrac (_, n, d) => minOpt (scan n, scan d)
+          | PariGen.GPolMod (_, pp, m) => minOpt (scan pp, scan m)
+          | PariGen.GVec v => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE v
+          | PariGen.GCol v => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE v
+          | PariGen.GMat m =>
+              Vector.foldl (fn (row, acc) => Vector.foldl (fn (e, a2) => minOpt (a2, scan e)) acc row) NONE m
+          | PariGen.GList l => List.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE l
+          | _ => NONE
     in
-      case x of
-          PariGen.GPadic (f, elem) =>
-            if Padic.prime f = pv then PariGen.GInt (IntInf.fromInt (Padic.valuation elem + Padic.relPrec elem))
-            else PariGen.GInf 1
-        | PariGen.GInt n =>
-            if n = IntInf.fromInt 0 then PariGen.GInf 1 else PariGen.GInf 1
-        | _ => PariGen.GInf 1
+      case scan x of
+          SOME pr => PariGen.GInt (IntInf.fromInt pr)
+        | NONE => PariGen.GInf 1
     end
 
   fun random (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4098,10 +4987,15 @@ struct
       if bound <= IntInf.fromInt 0 then argErr ("random", "bound must be positive")
       else
         let
-          val (w, _) = Random.word64 (#rng c)
-          val v = IntInf.mod (Word64.toLargeInt w, bound)
+          val bits = MathBits.bitLength bound
+          val words = Int.max (1, (bits + 63) div 64)
+          fun draw 0 _ acc = acc
+            | draw k rng acc =
+                let val (w, rng') = Random.word64 rng
+                in draw (k - 1) rng' (IntInf.+ (IntInf.<< (acc, 0w64), Word64.toLargeInt w)) end
+          val raw = draw words (#rng c) (IntInf.fromInt 0)
         in
-          PariGen.GInt v
+          PariGen.GInt (IntInf.mod (raw, bound))
         end
     end
 
@@ -4129,11 +5023,33 @@ struct
 
   fun serprec (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gx, _) = expect2 "serprec" xs
+      val (gx, gv) = expect2 "serprec" xs
+      val vName =
+        case gv of
+            PariGen.GPol (vn, _) => vn
+          | PariGen.GStr vn => vn
+          | _ => argErr ("serprec", "expected variable")
+      fun minOpt (NONE, b) = b
+        | minOpt (a, NONE) = a
+        | minOpt (SOME u, SOME v) = SOME (Int.min (u, v))
+      fun scan g =
+        case g of
+            PariGen.GSer (v, valn, cs) =>
+              if v = vName then SOME (valn + Vector.length cs)
+              else Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE cs
+          | PariGen.GPol (_, cs) => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE cs
+          | PariGen.GRFrac (_, n, d) => minOpt (scan n, scan d)
+          | PariGen.GPolMod (_, p, m) => minOpt (scan p, scan m)
+          | PariGen.GVec v => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE v
+          | PariGen.GCol v => Vector.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE v
+          | PariGen.GMat m =>
+              Vector.foldl (fn (row, acc) => Vector.foldl (fn (e, a2) => minOpt (a2, scan e)) acc row) NONE m
+          | PariGen.GList l => List.foldl (fn (e, acc) => minOpt (acc, scan e)) NONE l
+          | _ => NONE
     in
-      case gx of
-          PariGen.GSer (_, valn, cs) => PariGen.GInt (IntInf.fromInt (valn + Vector.length cs))
-        | _ => PariGen.GInf 1
+      case scan gx of
+          SOME pr => PariGen.GInt (IntInf.fromInt pr)
+        | NONE => PariGen.GInf 1
     end
 
   fun simplify (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4165,13 +5081,36 @@ struct
   fun truncate (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "truncate" xs of
         PariGen.GSer (v, valn, cs) =>
-          if valn < 0 then argErr ("truncate", "negative valuation series")
+          let
+            val (nv, ncs) = normalizeSerCoeffs (valn, cs)
+          in
+            if Vector.length ncs = 0 then PariGen.GPol (v, Vector.fromList [])
+            else if nv < 0 then argErr ("truncate", "negative valuation series")
+            else
+              let
+                val full = Vector.tabulate (nv + Vector.length ncs, fn i =>
+                  if i < nv then PariGen.GInt (IntInf.fromInt 0) else Vector.sub (ncs, i - nv))
+              in
+                PariGen.GPol (v, trimPolyCoeffs full)
+              end
+          end
+      | PariGen.GPol (v, cs) => PariGen.GPol (v, trimPolyCoeffs cs)
+      | PariGen.GRFrac (v, num, den) =>
+          if isRatPolyGen num andalso isRatPolyGen den then
+            let
+              val (_, pn) = genToRatPoly "truncate" num
+              val (_, pd) = genToRatPoly "truncate" den
+              val (q, _) = RatPoly.divRem (pn, pd)
+            in
+              ratPolyToGen (v, q)
+            end
           else
             let
-              val full = Vector.tabulate (valn + Vector.length cs, fn i =>
-                if i < valn then PariGen.GInt (IntInf.fromInt 0) else Vector.sub (cs, i - valn))
+              val numCs = case num of PariGen.GPol (_, cs) => trimPolyCoeffs cs | _ => Vector.fromList [num]
+              val denCs = case den of PariGen.GPol (_, cs) => trimPolyCoeffs cs | _ => Vector.fromList [den]
+              val (q, _) = PolyCtx.divRem (genFieldCtx c) (numCs, denCs)
             in
-              PariGen.GPol (v, trimPolyCoeffs full)
+              PariGen.GPol (v, trimPolyCoeffs q)
             end
       | PariGen.GReal x =>
           (case RealBall.trunc x of
@@ -4179,39 +5118,82 @@ struct
              | NONE => PariGen.GInt (BigFloat.trunc (RealBall.mid x)))
       | PariGen.GFrac q => PariGen.GInt (IntInf.quot (Rational.num q, Rational.den q))
       | PariGen.GInt n => PariGen.GInt n
+      | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => truncate c [x]) v)
+      | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => truncate c [x]) v)
+      | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => truncate c [x])) m)
       | g => argErr ("truncate", "cannot truncate " ^ PariGen.typeName g)
 
   fun valuation (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    case xs of
-        [PariGen.GPadic (_, x)] => PariGen.GInt (IntInf.fromInt (Padic.valuation x))
-      | [PariGen.GSer (_, valn, _)] => PariGen.GInt (IntInf.fromInt valn)
-      | [PariGen.GPol (_, cs)] =>
-          let
-            val n = Vector.length cs
-            fun firstNZ i = if i >= n then NONE else if isZeroGen (Vector.sub (cs, i)) then firstNZ (i + 1) else SOME i
-          in
-            case firstNZ 0 of
-                SOME k => PariGen.GInt (IntInf.fromInt k)
-              | NONE => PariGen.GInf 1
-          end
-      | [gx, gp] =>
-          let val p = asInt "valuation" gp
-          in
-            case gx of
-                PariGen.GInt n =>
-                  (case MathBits.valuation (n, p) of
-                       SOME (v, _) => PariGen.GInt (IntInf.fromInt v)
-                     | NONE => PariGen.GInf 1)
-              | PariGen.GFrac q =>
-                  (case MathBits.valuationRat (q, p) of
-                       SOME v => PariGen.GInt (IntInf.fromInt v)
-                     | NONE => PariGen.GInf 1)
-              | PariGen.GPadic (f, x) =>
-                  if Padic.prime f = p then PariGen.GInt (IntInf.fromInt (Padic.valuation x))
-                  else argErr ("valuation", "p-adic prime mismatch")
-              | _ => argErr ("valuation", "expected integer, rational, or p-adic")
-          end
-      | _ => argErr ("valuation", "expected (x) or (x, p)")
+    let
+      fun polyValInVar (vName : string) (g : PariGen.gen) : int option =
+        case g of
+            PariGen.GPol (v, cs) =>
+              if v = vName then
+                let
+                  val n = Vector.length cs
+                  fun firstNZ i =
+                    if i >= n then NONE
+                    else if isZeroGen (Vector.sub (cs, i)) then firstNZ (i + 1)
+                    else SOME i
+                in
+                  firstNZ 0
+                end
+              else
+                Vector.foldl (fn (e, acc) =>
+                  case (acc, polyValInVar vName e) of
+                      (NONE, b) => b
+                    | (a, NONE) => a
+                    | (SOME u, SOME w) => SOME (Int.min (u, w))) NONE cs
+          | PariGen.GSer (v, valn, cs) =>
+              if v = vName then
+                let val (nv, ncs) = normalizeSerCoeffs (valn, cs)
+                in if Vector.length ncs = 0 then NONE else SOME nv end
+              else NONE
+          | PariGen.GRFrac (v, n, d) =>
+              if v = vName then
+                (case (polyValInVar vName n, polyValInVar vName d) of
+                     (SOME vn, SOME vd) => SOME (vn - vd)
+                   | (NONE, _) => NONE
+                   | (_, NONE) => MathError.raiseError (MathError.DivByZero, "PariPart1.valuation", "zero denominator"))
+              else NONE
+          | _ => if isZeroGen g then NONE else SOME 0
+    in
+      case xs of
+          [PariGen.GPadic (_, x)] => PariGen.GInt (IntInf.fromInt (Padic.valuation x))
+        | [PariGen.GSer (_, valn, cs)] =>
+            let val (nv, _) = normalizeSerCoeffs (valn, cs)
+            in PariGen.GInt (IntInf.fromInt nv) end
+        | [PariGen.GPol (v, _)] =>
+            (case polyValInVar v (hd xs) of
+                 SOME k => PariGen.GInt (IntInf.fromInt k)
+               | NONE => PariGen.GInf 1)
+        | [gx, PariGen.GPol (vp, _)] =>
+            (case polyValInVar vp gx of
+                 SOME k => PariGen.GInt (IntInf.fromInt k)
+               | NONE => PariGen.GInf 1)
+        | [gx, PariGen.GStr vp] =>
+            (case polyValInVar vp gx of
+                 SOME k => PariGen.GInt (IntInf.fromInt k)
+               | NONE => PariGen.GInf 1)
+        | [gx, gp] =>
+            let val p = asInt "valuation" gp
+            in
+              case gx of
+                  PariGen.GInt n =>
+                    (case MathBits.valuation (n, p) of
+                         SOME (v, _) => PariGen.GInt (IntInf.fromInt v)
+                       | NONE => PariGen.GInf 1)
+                | PariGen.GFrac q =>
+                    (case MathBits.valuationRat (q, p) of
+                         SOME v => PariGen.GInt (IntInf.fromInt v)
+                       | NONE => PariGen.GInf 1)
+                | PariGen.GPadic (f, x) =>
+                    if Padic.prime f = p then PariGen.GInt (IntInf.fromInt (Padic.valuation x))
+                    else MathError.raiseError (MathError.RingMismatch, "PariPart1.valuation", "p-adic prime mismatch")
+                | _ => argErr ("valuation", "expected integer, rational, polynomial, or p-adic")
+            end
+        | _ => argErr ("valuation", "expected (x) or (x, p)")
+    end
 
   fun varhigher (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -4258,9 +5240,13 @@ struct
           | PariGen.GRFrac (v, n, d) =>
               let val acc1 = if List.exists (fn s => s = v) acc then acc else v :: acc
               in collect d (collect n acc1) end
+          | PariGen.GPolMod (v, p, m) =>
+              let val acc1 = if List.exists (fn s => s = v) acc then acc else v :: acc
+              in collect m (collect p acc1) end
           | PariGen.GVec v => Vector.foldl (fn (x, a) => collect x a) acc v
           | PariGen.GCol v => Vector.foldl (fn (x, a) => collect x a) acc v
           | PariGen.GMat m => Vector.foldl (fn (r, a) => Vector.foldl (fn (x, a2) => collect x a2) a r) acc m
+          | PariGen.GList l => List.foldl (fn (x, a) => collect x a) acc l
           | _ => acc
       val vars =
         case xs of
@@ -4273,17 +5259,17 @@ struct
 
   (* ---- Member accessors (Wave-B subset, 7 functions) ---- *)
 
-  fun m_mod (_ : PariGen.ctx) (x : PariGen.gen) : PariGen.gen =
+  fun m_mod (c : PariGen.ctx) (x : PariGen.gen) : PariGen.gen =
     case x of
         PariGen.GIntMod (r, _) => PariGen.GInt (Zn.modulus r)
       | PariGen.GPolMod (_, _, m) => m
       | PariGen.GPadic (f, e) =>
           let
             val p = Padic.prime f
-            val k = Padic.valuation e + Padic.relPrec e
+            val k = Padic.relPrec e
           in
-            if k >= 0 then PariGen.GInt (RingCtx.pow RingCtx.intRingCtx (p, IntInf.fromInt k))
-            else ratToGen (Rational.pow (Rational.fromIntInf p, k))
+            if k <= 0 then PariGen.GInt (IntInf.fromInt 1)
+            else gPow c "m_mod" (PariGen.GInt p, IntInf.fromInt k)
           end
       | PariGen.GFfElt (f, _) =>
           let
@@ -4371,35 +5357,184 @@ struct
         | _ => argErr ("bestapprPade", "expected t_SER")
     end
 
-  fun gcd (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun findIntModPolyMod (cs : PariGen.gen vector) : IntInf.int option =
     let
-      val (a, b) = expect2 "gcd" xs
+      fun go i =
+        if i >= Vector.length cs then NONE
+        else
+          case Vector.sub (cs, i) of
+              PariGen.GIntMod (r, _) => SOME (Zn.modulus r)
+            | _ => go (i + 1)
     in
-      case (a, b) of
-          (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (FactorInt.gcd (x, y))
-        | (PariGen.GFrac x, _) =>
-            let val y = asRat "gcd" b
-                val gNum = FactorInt.gcd (Rational.num x, Rational.num y)
-                val lDen = FactorInt.lcm (Rational.den x, Rational.den y)
-            in ratToGen (Rational.make (gNum, lDen)) end
-        | (_, PariGen.GFrac y) =>
-            let val x = asRat "gcd" a
-                val gNum = FactorInt.gcd (Rational.num x, Rational.num y)
-                val lDen = FactorInt.lcm (Rational.den x, Rational.den y)
-            in ratToGen (Rational.make (gNum, lDen)) end
-        | _ =>
-            if isIntPolyGen a andalso isIntPolyGen b then
-              let val (va, pa) = genToIntPoly "gcd" a
-                  val (_, pb) = genToIntPoly "gcd" b
-              in intPolyToGen (va, IntPoly.gcd (pa, pb)) end
-            else if isRatPolyGen a orelse isRatPolyGen b then
-              let val (va, pa) = genToRatPoly "gcd" a
-                  val (_, pb) = genToRatPoly "gcd" b
-              in ratPolyToGen (va, RatPoly.gcd (pa, pb)) end
-            else argErr ("gcd", "unsupported types")
+      go 0
     end
 
-  fun gcdext (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun genToZnPoly (oper : string) (r : Zn.ring, vExpect : string option, g : PariGen.gen) : string * Zn.elem vector =
+    let
+      val m = Zn.modulus r
+      fun coeffToZn x =
+        case x of
+            PariGen.GInt k => Zn.ofInt (r, k)
+          | PariGen.GIntMod (r2, e) =>
+              let val m2 = Zn.modulus r2
+              in
+                if m2 = m orelse IntInf.rem (m2, m) = IntInf.fromInt 0 then Zn.ofInt (r, Zn.lift e)
+                else MathError.raiseError (MathError.RingMismatch, "PariPart1." ^ oper, "incompatible modular coefficients")
+              end
+          | PariGen.GFrac q => ratToZn (oper, r, q)
+          | _ => argErr (oper, "expected integer or t_INTMOD polynomial coefficients")
+    in
+      case g of
+          PariGen.GPol (v, cs) =>
+            let
+              val _ =
+                case vExpect of
+                    SOME ve => if ve <> v andalso Vector.length cs > 1 then
+                                 argErr (oper, "incompatible polynomial variables")
+                               else ()
+                  | NONE => ()
+              val zcs = Vector.map coeffToZn cs
+            in
+              (v, PolyCtx.normalize (Zn.ringCtx r) zcs)
+            end
+        | _ =>
+            let
+              val v = Option.getOpt (vExpect, "x")
+              val c0 = coeffToZn g
+            in
+              (v, if Zn.isZero c0 then Vector.fromList [] else Vector.fromList [c0])
+            end
+    end
+
+  fun znPolyToGen (r : Zn.ring, v : string, p : Zn.elem vector) : PariGen.gen =
+    PariGen.GPol (v, Vector.map (fn e => PariGen.GIntMod (r, e)) (PolyCtx.normalize (Zn.ringCtx r) p))
+
+  fun modPolyCtxPair (oper : string, a : PariGen.gen, b : PariGen.gen)
+      : (Zn.ring * Zn.elem RingCtx.field_ctx * string) option =
+    let
+      val ma = case a of PariGen.GPol (_, cs) => findIntModPolyMod cs | PariGen.GIntMod (r, _) => SOME (Zn.modulus r) | _ => NONE
+      val mb = case b of PariGen.GPol (_, cs) => findIntModPolyMod cs | PariGen.GIntMod (r, _) => SOME (Zn.modulus r) | _ => NONE
+      val v = case (a, b) of (PariGen.GPol (va, _), _) => va | (_, PariGen.GPol (vb, _)) => vb | _ => "x"
+    in
+      case (ma, mb) of
+          (NONE, NONE) => NONE
+        | (SOME p, NONE) =>
+            let val r = Zn.make p
+            in case Zn.fieldCtxOpt r of
+                   SOME fc => SOME (r, fc, v)
+                 | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1." ^ oper, "polynomial modulus must be prime")
+            end
+        | (NONE, SOME p) =>
+            let val r = Zn.make p
+            in case Zn.fieldCtxOpt r of
+                   SOME fc => SOME (r, fc, v)
+                 | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1." ^ oper, "polynomial modulus must be prime")
+            end
+        | (SOME p1, SOME p2) =>
+            let
+              val p = FactorInt.gcd (p1, p2)
+              val r = Zn.make p
+            in
+              case Zn.fieldCtxOpt r of
+                  SOME fc => SOME (r, fc, v)
+                | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1." ^ oper, "polynomial modulus must be prime")
+            end
+    end
+
+  fun polyContent (oper : string) (g : PariGen.gen) : PariGen.gen =
+    case g of
+        PariGen.GPol (_, cs) =>
+          if Vector.length cs = 0 then PariGen.GInt (IntInf.fromInt 0)
+          else if isIntPolyGen g then PariGen.GInt (IntPoly.content (#2 (genToIntPoly oper g)))
+          else if isRatPolyGen g then
+            let val (p, d) = RatPoly.clearDenom (#2 (genToRatPoly oper g))
+            in ratToGen (Rational.make (IntPoly.content p, d)) end
+          else PariGen.GInt (IntInf.fromInt 1)
+      | PariGen.GInt n => PariGen.GInt (IntInf.abs n)
+      | PariGen.GFrac q => ratToGen (Rational.abs q)
+      | _ => argErr (oper, "unsupported content type")
+
+  fun gcd (c : PariGen.ctx) (xs : args) : PariGen.gen =
+    case xs of
+        [PariGen.GMat m] =>
+          Vector.foldl (fn (row, acc) =>
+            Vector.foldl (fn (x, a) => gcd c [a, x]) acc row) (PariGen.GInt (IntInf.fromInt 0)) m
+      | [gv] =>
+          List.foldl (fn (x, acc) => gcd c [acc, x]) (PariGen.GInt (IntInf.fromInt 0)) (asVecList "gcd" gv)
+      | [a, b] =>
+          if isZeroGen a then
+            (case b of
+                 PariGen.GInt y => PariGen.GInt (IntInf.abs y)
+               | PariGen.GFrac q => ratToGen (Rational.abs q)
+               | _ => b)
+          else if isZeroGen b then
+            (case a of
+                 PariGen.GInt x => PariGen.GInt (IntInf.abs x)
+               | PariGen.GFrac q => ratToGen (Rational.abs q)
+               | _ => a)
+          else
+            (case (a, b) of
+                 (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (FactorInt.gcd (x, y))
+               | (PariGen.GFrac x, PariGen.GInt y) =>
+                   let val gNum = FactorInt.gcd (Rational.num x, y)
+                   in ratToGen (Rational.make (gNum, Rational.den x)) end
+               | (PariGen.GInt x, PariGen.GFrac y) =>
+                   let val gNum = FactorInt.gcd (x, Rational.num y)
+                   in ratToGen (Rational.make (gNum, Rational.den y)) end
+               | (PariGen.GFrac x, PariGen.GFrac y) =>
+                   let
+                     val gNum = FactorInt.gcd (Rational.num x, Rational.num y)
+                     val lDen = FactorInt.lcm (Rational.den x, Rational.den y)
+                   in
+                     ratToGen (Rational.make (gNum, lDen))
+                   end
+               | (PariGen.GInt _, PariGen.GPol _) => gcd c [a, polyContent "gcd" b]
+               | (PariGen.GPol _, PariGen.GInt _) => gcd c [polyContent "gcd" a, b]
+               | (PariGen.GFrac _, PariGen.GPol _) => gcd c [a, polyContent "gcd" b]
+               | (PariGen.GPol _, PariGen.GFrac _) => gcd c [polyContent "gcd" a, b]
+               | (PariGen.GPol (va, csa), PariGen.GPol (vb, csb)) =>
+                   if va <> vb andalso Vector.length csa > 1 andalso Vector.length csb > 1 then
+                     gcd c [polyContent "gcd" a, polyContent "gcd" b]
+                   else
+                     (case modPolyCtxPair ("gcd", a, b) of
+                          SOME (r, fc, v) =>
+                            let
+                              val (_, pa) = genToZnPoly "gcd" (r, SOME v, a)
+                              val (_, pb) = genToZnPoly "gcd" (r, SOME v, b)
+                            in
+                              znPolyToGen (r, v, PolyCtx.gcd fc (pa, pb))
+                            end
+                        | NONE =>
+                            if isIntPolyGen a andalso isIntPolyGen b then
+                              let
+                                val v = if Vector.length csa > 1 then va else vb
+                                val (_, pa) = genToIntPoly "gcd" a
+                                val (_, pb) = genToIntPoly "gcd" b
+                              in
+                                intPolyToGen (v, IntPoly.gcd (pa, pb))
+                              end
+                            else if isRatPolyGen a andalso isRatPolyGen b then
+                              let
+                                val v = if Vector.length csa > 1 then va else vb
+                                val (_, pa) = genToRatPoly "gcd" a
+                                val (_, pb) = genToRatPoly "gcd" b
+                              in
+                                ratPolyToGen (v, RatPoly.gcd (pa, pb))
+                              end
+                            else argErr ("gcd", "unsupported polynomial coefficients"))
+               | _ =>
+                   (case modPolyCtxPair ("gcd", a, b) of
+                        SOME (r, fc, v) =>
+                          let
+                            val (_, pa) = genToZnPoly "gcd" (r, SOME v, a)
+                            val (_, pb) = genToZnPoly "gcd" (r, SOME v, b)
+                          in
+                            znPolyToGen (r, v, PolyCtx.gcd fc (pa, pb))
+                          end
+                      | NONE => argErr ("gcd", "unsupported types")))
+      | _ => argErr ("gcd", "expected 1 or 2 arguments")
+
+  fun gcdext (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (a, b) = expect2 "gcdext" xs
     in
@@ -4408,13 +5543,31 @@ struct
             let val {g, u, v} = FactorInt.gcdExt (x, y)
             in PariGen.GVec (Vector.fromList [PariGen.GInt u, PariGen.GInt v, PariGen.GInt g]) end
         | _ =>
-            let
-              val (va, pa) = genToRatPoly "gcdext" a
-              val (_, pb) = genToRatPoly "gcdext" b
-              val {g, u, v} = RatPoly.gcdExt (pa, pb)
-            in
-              PariGen.GVec (Vector.fromList [ratPolyToGen (va, u), ratPolyToGen (va, v), ratPolyToGen (va, g)])
-            end
+            (case modPolyCtxPair ("gcdext", a, b) of
+                 SOME (r, fc, v) =>
+                   let
+                     val (_, pa) = genToZnPoly "gcdext" (r, SOME v, a)
+                     val (_, pb) = genToZnPoly "gcdext" (r, SOME v, b)
+                     val {g, u, v = vv} = PolyCtx.gcdExt fc (pa, pb)
+                   in
+                     PariGen.GVec (Vector.fromList [znPolyToGen (r, v, u), znPolyToGen (r, v, vv), znPolyToGen (r, v, g)])
+                   end
+               | NONE =>
+                   let
+                     val _ =
+                       case (a, b) of
+                           (PariGen.GPol (va, csa), PariGen.GPol (vb, csb)) =>
+                             if va <> vb andalso Vector.length csa > 1 andalso Vector.length csb > 1 then
+                               argErr ("gcdext", "incompatible polynomial variables")
+                             else ()
+                         | _ => ()
+                     val (va, pa) = genToRatPoly "gcdext" a
+                     val (vb, pb) = genToRatPoly "gcdext" b
+                     val v = case a of PariGen.GPol _ => va | _ => vb
+                     val {g, u, v = vv} = RatPoly.gcdExt (pa, pb)
+                   in
+                     PariGen.GVec (Vector.fromList [ratPolyToGen (v, u), ratPolyToGen (v, vv), ratPolyToGen (v, g)])
+                   end)
     end
 
   fun bezout (c : PariGen.ctx) (xs : args) : PariGen.gen = gcdext c xs
@@ -4444,20 +5597,66 @@ struct
             end
     end
 
-  fun lcm (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    let
-      val (a, b) = expect2 "lcm" xs
-    in
-      case (a, b) of
-          (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (FactorInt.lcm (x, y))
-        | _ =>
-            let
-              val (va, pa) = genToRatPoly "lcm" a
-              val (_, pb) = genToRatPoly "lcm" b
-            in
-              ratPolyToGen (va, RatPoly.lcm (pa, pb))
-            end
-    end
+  fun lcm (c : PariGen.ctx) (xs : args) : PariGen.gen =
+    case xs of
+        [PariGen.GMat m] =>
+          Vector.foldl (fn (row, acc) =>
+            Vector.foldl (fn (x, a) => lcm c [a, x]) acc row) (PariGen.GInt (IntInf.fromInt 1)) m
+      | [gv] =>
+          List.foldl (fn (x, acc) => lcm c [acc, x]) (PariGen.GInt (IntInf.fromInt 1)) (asVecList "lcm" gv)
+      | [a, b] =>
+          if isZeroGen a orelse isZeroGen b then PariGen.GInt (IntInf.fromInt 0)
+          else
+            (case (a, b) of
+                 (PariGen.GInt x, PariGen.GInt y) => PariGen.GInt (FactorInt.lcm (x, y))
+               | (PariGen.GFrac _, PariGen.GInt _) =>
+                   let val prod = Rational.abs (Rational.* (asRat "lcm" a, asRat "lcm" b))
+                       val g = asRat "lcm" (gcd c [a, b])
+                   in ratToGen (Rational./ (prod, g)) end
+               | (PariGen.GInt _, PariGen.GFrac _) =>
+                   let val prod = Rational.abs (Rational.* (asRat "lcm" a, asRat "lcm" b))
+                       val g = asRat "lcm" (gcd c [a, b])
+                   in ratToGen (Rational./ (prod, g)) end
+               | (PariGen.GFrac _, PariGen.GFrac _) =>
+                   let val prod = Rational.abs (Rational.* (asRat "lcm" a, asRat "lcm" b))
+                       val g = asRat "lcm" (gcd c [a, b])
+                   in ratToGen (Rational./ (prod, g)) end
+               | (PariGen.GInt _, PariGen.GPol _) =>
+                   let val g = gcd c [a, b]
+                   in gDiv c (gMul c (PariGen.GInt (IntInf.abs (asInt "lcm" a)), b), g) end
+               | (PariGen.GPol _, PariGen.GInt _) =>
+                   let val g = gcd c [a, b]
+                   in gDiv c (gMul c (a, PariGen.GInt (IntInf.abs (asInt "lcm" b))), g) end
+               | (PariGen.GFrac _, PariGen.GPol _) =>
+                   let val g = gcd c [a, b]
+                   in gDiv c (gMul c (ratToGen (Rational.abs (asRat "lcm" a)), b), g) end
+               | (PariGen.GPol _, PariGen.GFrac _) =>
+                   let val g = gcd c [a, b]
+                   in gDiv c (gMul c (a, ratToGen (Rational.abs (asRat "lcm" b))), g) end
+               | (PariGen.GPol (va, csa), PariGen.GPol (vb, csb)) =>
+                   if va <> vb andalso Vector.length csa > 1 andalso Vector.length csb > 1 then
+                     gDiv c (gMul c (a, b), gcd c [a, b])
+                   else
+                     (case modPolyCtxPair ("lcm", a, b) of
+                          SOME (r, fc, v) =>
+                            let
+                              val (_, pa) = genToZnPoly "lcm" (r, SOME v, a)
+                              val (_, pb) = genToZnPoly "lcm" (r, SOME v, b)
+                              val g = PolyCtx.gcd fc (pa, pb)
+                              val (q, _) = PolyCtx.divRem fc (pa, g)
+                            in
+                              znPolyToGen (r, v, PolyCtx.mul (Zn.ringCtx r) (q, pb))
+                            end
+                        | NONE =>
+                            let
+                              val v = if Vector.length csa > 1 then va else vb
+                              val (_, pa) = genToRatPoly "lcm" a
+                              val (_, pb) = genToRatPoly "lcm" b
+                            in
+                              ratPolyToGen (v, RatPoly.lcm (pa, pb))
+                            end)
+               | _ => argErr ("lcm", "unsupported types"))
+      | _ => argErr ("lcm", "expected 1 or 2 arguments")
 
   fun divrem (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -4468,33 +5667,104 @@ struct
             let val (q, r) = FactorInt.divRem (x, y)
             in PariGen.GCol (Vector.fromList [PariGen.GInt q, PariGen.GInt r]) end
         | _ =>
-            let
-              val (va, pa) = genToRatPoly "divrem" a
-              val (_, pb) = genToRatPoly "divrem" b
-              val (q, r) = RatPoly.divRem (pa, pb)
-            in
-              PariGen.GCol (Vector.fromList [ratPolyToGen (va, q), ratPolyToGen (va, r)])
-            end
+            (case modPolyCtxPair ("divrem", a, b) of
+                 SOME (r, fc, v) =>
+                   let
+                     val (_, pa) = genToZnPoly "divrem" (r, SOME v, a)
+                     val (_, pb) = genToZnPoly "divrem" (r, SOME v, b)
+                     val (q, rem) = PolyCtx.divRem fc (pa, pb)
+                   in
+                     PariGen.GCol (Vector.fromList [znPolyToGen (r, v, q), znPolyToGen (r, v, rem)])
+                   end
+               | NONE =>
+                   let
+                     val _ =
+                       case (a, b) of
+                           (PariGen.GPol (va, csa), PariGen.GPol (vb, csb)) =>
+                             if va <> vb andalso Vector.length csa > 1 andalso Vector.length csb > 1 then
+                               argErr ("divrem", "incompatible polynomial variables")
+                             else ()
+                         | _ => ()
+                     val (va, pa) = genToRatPoly "divrem" a
+                     val (vb, pb) = genToRatPoly "divrem" b
+                     val v = case a of PariGen.GPol _ => va | _ => vb
+                     val (q, r) = RatPoly.divRem (pa, pb)
+                   in
+                     PariGen.GCol (Vector.fromList [ratPolyToGen (v, q), ratPolyToGen (v, r)])
+                   end)
     end
+
+  fun chinesePolMod (v1 : string, p1 : PariGen.gen, m1 : PariGen.gen,
+                     v2 : string, p2 : PariGen.gen, m2 : PariGen.gen) : PariGen.gen =
+    if v1 <> v2 then
+      MathError.raiseError (MathError.RingMismatch, "PariPart1.chinese", "polynomial moduli in different variables")
+    else
+      case modPolyCtxPair ("chinese", m1, m2) of
+          SOME (r, fc, v) =>
+            let
+              val rctx = Zn.ringCtx r
+              val (_, rp1) = genToZnPoly "chinese" (r, SOME v, p1)
+              val (_, rm1) = genToZnPoly "chinese" (r, SOME v, m1)
+              val (_, rp2) = genToZnPoly "chinese" (r, SOME v, p2)
+              val (_, rm2) = genToZnPoly "chinese" (r, SOME v, m2)
+              val {g, u, ...} = PolyCtx.gcdExt fc (rm1, rm2)
+              val diff = PolyCtx.sub rctx (rp2, rp1)
+              val (q, rem) = PolyCtx.divRem fc (diff, g)
+            in
+              if PolyCtx.degree rem >= 0 then
+                MathError.raiseError (MathError.Domain, "PariPart1.chinese", "incompatible congruences")
+              else
+                let
+                  val (m1g, _) = PolyCtx.divRem fc (rm1, g)
+                  val m = PolyCtx.mul rctx (m1g, rm2)
+                  val term = PolyCtx.mul rctx (rm1, PolyCtx.mul rctx (u, q))
+                  val (_, res) = PolyCtx.divRem fc (PolyCtx.add rctx (rp1, term), m)
+                in
+                  PariGen.GPolMod (v, znPolyToGen (r, v, res), znPolyToGen (r, v, m))
+                end
+            end
+        | NONE =>
+            let
+              val (_, rp1) = genToRatPoly "chinese" p1
+              val (_, rm1) = genToRatPoly "chinese" m1
+              val (_, rp2) = genToRatPoly "chinese" p2
+              val (_, rm2) = genToRatPoly "chinese" m2
+              val {g, u, ...} = RatPoly.gcdExt (rm1, rm2)
+              val diff = RatPoly.sub (rp2, rp1)
+              val (q, rem) = RatPoly.divRem (diff, g)
+            in
+              if not (RatPoly.isZero rem) then
+                MathError.raiseError (MathError.Domain, "PariPart1.chinese", "incompatible congruences")
+              else
+                let
+                  val (m1g, _) = RatPoly.divRem (rm1, g)
+                  val m = RatPoly.mul (m1g, rm2)
+                  val term = RatPoly.mul (rm1, RatPoly.mul (u, q))
+                  val (_, res) = RatPoly.divRem (RatPoly.add (rp1, term), m)
+                in
+                  PariGen.GPolMod (v1, ratPolyToGen (v1, res), ratPolyToGen (v1, m))
+                end
+            end
 
   fun chinese (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      fun toPair (PariGen.GIntMod (r, e)) = (r, e)
-        | toPair _ = argErr ("chinese", "expected t_INTMOD")
+      fun combine (a, b) =
+        case (a, b) of
+            (PariGen.GIntMod (r1, e1), PariGen.GIntMod (r2, e2)) =>
+              (case Zn.chinese ((r1, e1), (r2, e2)) of
+                   SOME (r, e) => PariGen.GIntMod (r, e)
+                 | NONE => MathError.raiseError (MathError.Domain, "PariPart1.chinese", "incompatible congruences"))
+          | (PariGen.GPolMod (v1, p1, m1), PariGen.GPolMod (v2, p2, m2)) =>
+              chinesePolMod (v1, p1, m1, v2, p2, m2)
+          | _ => argErr ("chinese", "expected t_INTMOD or t_POLMOD")
     in
       case xs of
           [a] =>
-            let
-              val pairs = List.map toPair (asVecList "chinese" a)
-            in
-              case Zn.chineseList pairs of
-                  SOME (r, e) => PariGen.GIntMod (r, e)
-                | NONE => argErr ("chinese", "incompatible congruences")
-            end
-        | [a, b] =>
-            (case Zn.chinese (toPair a, toPair b) of
-                 SOME (r, e) => PariGen.GIntMod (r, e)
-               | NONE => argErr ("chinese", "incompatible congruences"))
+            (case asVecList "chinese" a of
+                 [] => argErr ("chinese", "empty vector")
+               | [x] => x
+               | h :: t => List.foldl (fn (x, acc) => combine (acc, x)) h t)
+        | [a, b] => combine (a, b)
         | _ => argErr ("chinese", "expected 1 or 2 arguments")
     end
 
@@ -4506,35 +5776,57 @@ struct
       PariGen.GInt (IntInf.fromInt (case ord of LESS => ~1 | EQUAL => 0 | GREATER => 1))
     end
 
-  fun lex (c : PariGen.ctx) (xs : args) : PariGen.gen = cmp c xs
+  fun lex (c : PariGen.ctx) (xs : args) : PariGen.gen =
+    let
+      val (a, b) = expect2 "lex" xs
+      val ord = gLex c (a, b)
+    in
+      PariGen.GInt (IntInf.fromInt (case ord of LESS => ~1 | EQUAL => 0 | GREATER => 1))
+    end
 
   fun content (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "content" xs of
-        g as PariGen.GPol _ =>
-          if isIntPolyGen g then PariGen.GInt (IntPoly.content (#2 (genToIntPoly "content" g)))
+        g as PariGen.GPol (_, cs) =>
+          if Vector.length cs = 0 then PariGen.GInt (IntInf.fromInt 0)
+          else if isIntPolyGen g then PariGen.GInt (IntPoly.content (#2 (genToIntPoly "content" g)))
           else if isRatPolyGen g then
             let val (p, d) = RatPoly.clearDenom (#2 (genToRatPoly "content" g))
             in ratToGen (Rational.make (IntPoly.content p, d)) end
-          else argErr ("content", "unsupported polynomial coefficients")
+          else Vector.foldl (fn (x, acc) => gcd c [acc, x]) (PariGen.GInt (IntInf.fromInt 0)) cs
       | PariGen.GInt n => PariGen.GInt (IntInf.abs n)
       | PariGen.GFrac q => ratToGen (Rational.abs q)
       | PariGen.GVec v =>
-          if Vector.length v = 0 then PariGen.GInt (IntInf.fromInt 1)
-          else Vector.foldl (fn (x, acc) => gcd c [acc, x]) (Vector.sub (v, 0)) v
+          Vector.foldl (fn (x, acc) => gcd c [acc, x]) (PariGen.GInt (IntInf.fromInt 0)) v
+      | PariGen.GCol v =>
+          Vector.foldl (fn (x, acc) => gcd c [acc, x]) (PariGen.GInt (IntInf.fromInt 0)) v
+      | PariGen.GVecSmall v =>
+          Vector.foldl (fn (x, acc) => gcd c [acc, PariGen.GInt (IntInf.fromInt x)]) (PariGen.GInt (IntInf.fromInt 0)) v
+      | PariGen.GMat m =>
+          Vector.foldl (fn (row, acc) =>
+            Vector.foldl (fn (x, a) => gcd c [a, x]) acc row) (PariGen.GInt (IntInf.fromInt 0)) m
       | _ => argErr ("content", "unsupported type")
 
-  fun contfrac (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun contfrac (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (gx, nmaxOpt) =
         case xs of
             [a] => (a, NONE)
-          | [a, gn] => (a, SOME (asSmallInt "contfrac" gn))
+          | [a, gn] =>
+              let val k = asSmallInt "contfrac" gn
+              in
+                if k < 0 then MathError.raiseError (MathError.Domain, "PariPart1.contfrac", "nmax must be >= 0")
+                else (a, SOME k)
+              end
           | _ => argErr ("contfrac", "expected 1 or 2 arguments")
       val qs =
         case gx of
             PariGen.GInt n => [n]
           | PariGen.GFrac r => ArithFn.contFracRat r
-          | PariGen.GReal b => BallAnalysis.contFracBall (b, Option.getOpt (nmaxOpt, 32))
+          | PariGen.GReal b =>
+              (case nmaxOpt of
+                   SOME 0 => []
+                 | SOME k => BallAnalysis.contFracBall (b, k)
+                 | NONE => BallAnalysis.contFracBall (b, 32))
           | _ => argErr ("contfrac", "expected t_INT, t_FRAC, or t_REAL")
       val qs2 = case nmaxOpt of SOME k => if List.length qs > k then List.take (qs, k) else qs | NONE => qs
     in
@@ -4543,17 +5835,41 @@ struct
 
   fun contfracpnqn (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gx, flag) =
+      val (gx, n) =
         case xs of
-            [a] => (a, false)
-          | [a, gf] => (a, asBoolFlag "contfracpnqn" gf)
-          | _ => argErr ("contfracpnqn", "expected (v) or (v, flag)")
+            [a] => (a, ~1)
+          | [a, gn] => (a, asSmallInt "contfracpnqn" gn)
+          | _ => argErr ("contfracpnqn", "expected (v) or (v, n)")
       val terms = List.map (asInt "contfracpnqn") (asVecList "contfracpnqn" gx)
-      val pqs = ArithFn.contFracPnqn (terms, flag)
-      val col0 = Vector.fromList (List.map (fn (p, _) => PariGen.GInt p) pqs)
-      val col1 = Vector.fromList (List.map (fn (_, q) => PariGen.GInt q) pqs)
+      val pqs = ArithFn.contFracPnqn (terms, true)
     in
-      PariGen.GMat (Vector.fromList [col0, col1])
+      if n < 0 then
+        let
+          val ((pm, qm), (pm1, qm1)) =
+            case List.rev pqs of
+                [] => ((IntInf.fromInt 1, IntInf.fromInt 0), (IntInf.fromInt 0, IntInf.fromInt 1))
+              | [(p0, q0)] => ((p0, q0), (IntInf.fromInt 1, IntInf.fromInt 0))
+              | (a0 :: a1 :: _) => (a0, a1)
+        in
+          PariGen.GMat (Vector.fromList [
+            Vector.fromList [PariGen.GInt pm, PariGen.GInt pm1],
+            Vector.fromList [PariGen.GInt qm, PariGen.GInt qm1]])
+        end
+      else
+        let
+          val len = List.length pqs
+          val k = if n >= len then len else n + 1
+        in
+          if k <= 0 then PariGen.GMat (Vector.fromList [])
+          else
+            let
+              val sel = List.take (pqs, k)
+              val row0 = Vector.fromList (List.map (fn (p, _) => PariGen.GInt p) sel)
+              val row1 = Vector.fromList (List.map (fn (_, q) => PariGen.GInt q) sel)
+            in
+              PariGen.GMat (Vector.fromList [row0, row1])
+            end
+        end
     end
 
   fun max (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4564,9 +5880,16 @@ struct
     let val (a, b) = expect2 "min" xs
     in if gCmp c (a, b) = GREATER then b else a end
 
+  fun vecOrMatElements (oper : string) (g : PariGen.gen) : PariGen.gen list =
+    case g of
+        PariGen.GMat m =>
+          List.rev (Vector.foldl (fn (row, acc) =>
+            Vector.foldl (fn (x, a) => x :: a) acc row) [] m)
+      | _ => asVecList oper g
+
   fun vecmax (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val elems = asVecList "vecmax" (expect1 "vecmax" xs)
+      val elems = vecOrMatElements "vecmax" (expect1 "vecmax" xs)
     in
       case elems of
           [] => argErr ("vecmax", "empty vector")
@@ -4575,34 +5898,99 @@ struct
 
   fun vecmin (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val elems = asVecList "vecmin" (expect1 "vecmin" xs)
+      val elems = vecOrMatElements "vecmin" (expect1 "vecmin" xs)
     in
       case elems of
           [] => argErr ("vecmin", "empty vector")
         | h :: t => List.foldl (fn (x, best) => if gCmp c (x, best) = LESS then x else best) h t
     end
 
+  fun checkBudgetCount (b : MathBudget.t, oper : string, n : int) : unit =
+    if n < 0 then
+      MathError.raiseError (MathError.Domain, oper, "count must be >= 0")
+    else if n > #maxIters b then
+      MathError.raiseError (MathError.Budget, oper, "count exceeds budget")
+    else ()
+
+  fun mulByPow2 (c : PariGen.ctx, oper : string) (gx : PariGen.gen, n : int) : PariGen.gen =
+    let
+      val negN = IntInf.~ (IntInf.fromInt n)
+      val maxB = #maxBits (#budget c)
+      fun checkShiftBits (baseBits : int, shiftAmt : int) =
+        if shiftAmt > maxB orelse baseBits > maxB - shiftAmt then
+          MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "result bit length exceeds budget")
+        else if baseBits + shiftAmt > 0 then
+          MathBudget.checkBits (#budget c, "PariPart1." ^ oper, baseBits + shiftAmt)
+        else ()
+    in
+      case gx of
+          PariGen.GInt x =>
+            if x = IntInf.fromInt 0 orelse n = 0 then gx
+            else if n > 0 then
+              (checkShiftBits (MathBits.bitLength x, n);
+               PariGen.GInt (MathBits.shift (x, n)))
+            else
+              let
+                val k = IntInf.toInt negN handle Overflow =>
+                  MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "shift exponent too large")
+                val _ = checkShiftBits (0, k)
+              in
+                ratToGen (Rational.make (x, IntInf.<< (IntInf.fromInt 1, Word.fromInt k)))
+              end
+        | PariGen.GFrac q =>
+            if Rational.isZero q orelse n = 0 then gx
+            else if n > 0 then
+              (checkShiftBits (MathBits.bitLength (Rational.num q), n);
+               ratToGen (Rational.* (q, Rational.fromIntInf (IntInf.<< (IntInf.fromInt 1, Word.fromInt n)))))
+            else
+              let
+                val k = IntInf.toInt negN handle Overflow =>
+                  MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "shift exponent too large")
+                val _ = checkShiftBits (MathBits.bitLength (Rational.den q), k)
+              in
+                ratToGen (Rational./ (q, Rational.fromIntInf (IntInf.<< (IntInf.fromInt 1, Word.fromInt k))))
+              end
+        | PariGen.GReal x => PariGen.GReal (RealBall.mul2Exp (x, IntInf.fromInt n))
+        | PariGen.GComplex z => cballToGen (ComplexBall.mul2Exp (z, IntInf.fromInt n))
+        | PariGen.GPol (v, cs) => trimPol (v, Vector.map (fn co => mulByPow2 (c, oper) (co, n)) cs)
+        | PariGen.GSer (v, valn, cs) =>
+            let val (v2, cs2) = normalizeSerCoeffs (valn, Vector.map (fn co => mulByPow2 (c, oper) (co, n)) cs)
+            in PariGen.GSer (v, v2, cs2) end
+        | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => mulByPow2 (c, oper) (x, n)) v)
+        | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => mulByPow2 (c, oper) (x, n)) v)
+        | PariGen.GMat m => PariGen.GMat (Vector.map (fn row => Vector.map (fn x => mulByPow2 (c, oper) (x, n)) row) m)
+        | _ => argErr (oper, "unsupported type")
+    end
+
   fun shift (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (gx, gn) = expect2 "shift" xs
+      val nInf = asInt "shift" gn
       val n = asSmallInt "shift" gn
     in
       case gx of
-          PariGen.GInt x => PariGen.GInt (MathBits.shift (x, n))
-        | PariGen.GReal x => PariGen.GReal (RealBall.mul2Exp (x, IntInf.fromInt n))
-        | PariGen.GComplex z => cballToGen (ComplexBall.mul2Exp (z, IntInf.fromInt n))
-        | PariGen.GPol (v, cs) =>
-            if n >= 0 then
-              PariGen.GPol (v, Vector.tabulate (n + Vector.length cs, fn i =>
-                if i < n then PariGen.GInt (IntInf.fromInt 0) else Vector.sub (cs, i - n)))
+          PariGen.GInt x =>
+            if x = IntInf.fromInt 0 orelse n = 0 then gx
+            else if n > 0 then
+              let
+                val bl = MathBits.bitLength x
+                val maxB = #maxBits (#budget c)
+              in
+                if n > maxB orelse bl > maxB - n then
+                  MathError.raiseError (MathError.Budget, "PariPart1.shift", "shifted integer exceeds bit budget")
+                else
+                  PariGen.GInt (MathBits.shift (x, n))
+              end
             else
-              let val k = ~n
-              in if k >= Vector.length cs then PariGen.GPol (v, Vector.fromList [])
-                 else PariGen.GPol (v, Vector.tabulate (Vector.length cs - k, fn i => Vector.sub (cs, i + k)))
+              let val bl = IntInf.fromInt (MathBits.bitLength x)
+              in
+                if IntInf.<= (nInf, IntInf.~ bl) then PariGen.GInt (IntInf.fromInt 0)
+                else PariGen.GInt (MathBits.shift (x, n))
               end
         | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => shift c [x, gn]) v)
         | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => shift c [x, gn]) v)
-        | _ => argErr ("shift", "unsupported type")
+        | PariGen.GMat m => PariGen.GMat (Vector.map (fn row => Vector.map (fn x => shift c [x, gn]) row) m)
+        | _ => mulByPow2 (c, "shift") (gx, n)
     end
 
   fun shiftmul (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4610,14 +5998,7 @@ struct
       val (gx, gn) = expect2 "shiftmul" xs
       val n = asSmallInt "shiftmul" gn
     in
-      case gx of
-          PariGen.GInt x =>
-            if n >= 0 then PariGen.GInt (MathBits.shift (x, n))
-            else ratToGen (Rational.make (x, IntInf.<< (IntInf.fromInt 1, Word.fromInt (~n))))
-        | PariGen.GFrac q =>
-            let val p2 = Rational.pow (Rational.fromInt 2, n)
-            in ratToGen (Rational.* (q, p2)) end
-        | _ => shift c [gx, gn]
+      mulByPow2 (c, "shiftmul") (gx, n)
     end
 
   fun sign (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4823,15 +6204,8 @@ struct
     budget = #budget c
   }
 
-  fun factorint (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun factorIntToMat (c : PariGen.ctx) (n : IntInf.int, limOpt : IntInf.int option) : PariGen.gen =
     let
-      val (n, limOpt) =
-        case xs of
-            [gn] => (asInt "factorint" gn, NONE)
-          | [gn, glim] =>
-              let val l = asInt "factorint" glim
-              in (asInt "factorint" gn, if l > IntInf.fromInt 0 then SOME l else NONE) end
-          | _ => argErr ("factorint", "expected (n) or (n, flag)")
       val fac = FactorInt.factor (factorOptsFromCtx c limOpt) n
       val rows0 = List.map (fn (p, e) => Vector.fromList [PariGen.GInt p, PariGen.GInt (IntInf.fromInt e)]) (#factors fac)
       val rows =
@@ -4843,6 +6217,18 @@ struct
     in
       PariGen.GMat (Vector.fromList rows)
     end
+
+  fun factorint (c : PariGen.ctx) (xs : args) : PariGen.gen =
+    case xs of
+        [gn] => factorIntToMat c (asInt "factorint" gn, NONE)
+      | [gn, gf] =>
+          let
+            val fl = asSmallInt "factorint" gf
+          in
+            if fl < 0 then MathError.raiseError (MathError.Domain, "PariPart1.factorint", "flag must be >= 0")
+            else factorIntToMat c (asInt "factorint" gn, NONE)
+          end
+      | _ => argErr ("factorint", "expected (n) or (n, flag)")
 
   fun divisors (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
@@ -4880,14 +6266,7 @@ struct
                   val base = Vector.sub (row, 0)
                   val e = asInt "factorback" (Vector.sub (row, 1))
                 in
-                  case (base, acc) of
-                      (PariGen.GInt b, PariGen.GInt a) =>
-                        if e >= IntInf.fromInt 0 then
-                          PariGen.GInt (IntInf.* (a, RingCtx.pow RingCtx.intRingCtx (b, e)))
-                        else
-                          ratToGen (Rational.* (Rational.fromIntInf a, Rational.pow (Rational.fromIntInf b, IntInf.toInt e)))
-                    | _ =>
-                        gMul c (acc, RingCtx.pow (genRingCtx c) (base, e))
+                  gMul c (acc, gPow c "factorback" (base, e))
                 end
           in
             Vector.foldl step (PariGen.GInt (IntInf.fromInt 1)) m
@@ -4902,7 +6281,7 @@ struct
               let
                 fun loop i acc =
                   if i >= Vector.length vs then acc
-                  else loop (i + 1) (gMul c (acc, RingCtx.pow (genRingCtx c) (Vector.sub (vs, i), asInt "factorback" (Vector.sub (es, i)))))
+                  else loop (i + 1) (gMul c (acc, gPow c "factorback" (Vector.sub (vs, i), asInt "factorback" (Vector.sub (es, i)))))
               in
                 loop 0 (PariGen.GInt (IntInf.fromInt 1))
               end
@@ -4910,18 +6289,46 @@ struct
       | [PariGen.GVec v] => factorback c [PariGen.GVec v, PariGen.GVec (Vector.tabulate (Vector.length v, fn _ => PariGen.GInt (IntInf.fromInt 1)))]
       | _ => argErr ("factorback", "expected (fa) or (fa, e)")
 
-  fun factorModPoly (p : IntInf.int, v : string, ip : IntPoly.t) : PariGen.gen =
+  fun makeFpFiniteFieldCtx (oper : string, p : IntInf.int) : Zn.ring * Zn.elem RingCtx.finite_field_ctx =
     let
-      val (_, facs) = PolyCtx.factorModPrime (p, ip)
       val r = Zn.make p
+      val fctx =
+        case Zn.fieldCtxOpt r of
+            SOME fc => fc
+          | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1." ^ oper, "p must be prime")
+      val ffCtx : Zn.elem RingCtx.finite_field_ctx = {
+        field = fctx,
+        prime = p,
+        degree = 1,
+        order = p,
+        primRoot = Zn.ofInt (r, Option.getOpt (ZnStar.primRoot p, IntInf.fromInt 1)),
+        frobenius = fn (x, _) => x
+      }
+    in
+      (r, ffCtx)
+    end
+
+  fun factorModPoly (p : IntInf.int, v : string, ip : IntPoly.t, degOnly : bool) : PariGen.gen =
+    let
+      val r = Zn.make p
+      val _ =
+        case Zn.fieldCtxOpt r of
+            SOME _ => ()
+          | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1.factormod", "p must be prime")
+      val (_, facs) = PolyCtx.factorModPrime (p, ip)
       fun modPol poly =
         PariGen.GPol (v, Vector.map (fn c0 => PariGen.GIntMod (r, Zn.ofInt (r, c0))) (IntPoly.toCoeffs poly))
-      val rows = List.map (fn (f, e) => Vector.fromList [modPol f, PariGen.GInt (IntInf.fromInt e)]) facs
+      val rows =
+        if degOnly then
+          List.map (fn (f, e) => Vector.fromList [PariGen.GInt (IntInf.fromInt (IntPoly.degree f)),
+                                                  PariGen.GInt (IntInf.fromInt e)]) facs
+        else
+          List.map (fn (f, e) => Vector.fromList [modPol f, PariGen.GInt (IntInf.fromInt e)]) facs
     in
       PariGen.GMat (Vector.fromList rows)
     end
 
-  fun factorff (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun factorff (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (gp, gfOpt) =
         case xs of
@@ -4942,7 +6349,9 @@ struct
                     (SOME (PariGen.GFfElt (f0, _)), _) => f0
                   | (_, SOME f0) => f0
                   | _ => argErr ("factorff", "expected polynomial over t_FFELT")
-              fun toElt (PariGen.GFfElt (_, e)) = e
+              fun toElt (PariGen.GFfElt (f2, e)) =
+                    if sameFiniteField (f, f2) then e
+                    else MathError.raiseError (MathError.RingMismatch, "PariPart1.factorff", "incompatible finite field coefficients")
                 | toElt (PariGen.GInt n) = FiniteField.ofInt (f, n)
                 | toElt (PariGen.GIntMod (_, e)) = FiniteField.ofInt (f, Zn.lift e)
                 | toElt _ = argErr ("factorff", "invalid polynomial coefficient")
@@ -4960,45 +6369,34 @@ struct
 
   fun factormod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, p) =
+      val (gp, p, flag) =
         case xs of
-            [PariGen.GPol (v, cs), gp0] => (PariGen.GPol (v, cs), asInt "factormod" gp0)
+            [gp0 as PariGen.GPol _, gpMod] => (gp0, asInt "factormod" gpMod, 0)
+          | [gp0 as PariGen.GPol _, gpMod, gf] => (gp0, asInt "factormod" gpMod, asSmallInt "factormod" gf)
           | [gp0 as PariGen.GPol (_, cs)] =>
-              let
-                fun findMod i =
-                  if i >= Vector.length cs then argErr ("factormod", "expected modulus p")
-                  else case Vector.sub (cs, i) of
-                           PariGen.GIntMod (r, _) => Zn.modulus r
-                         | _ => findMod (i + 1)
-              in
-                (gp0, findMod 0)
-              end
-          | _ => argErr ("factormod", "expected (T, p)")
-      val (v, cs) = case gp of PariGen.GPol pair => pair | _ => argErr ("factormod", "expected t_POL")
-      val intCs = Vector.map (fn PariGen.GInt n => n
-                                | PariGen.GIntMod (_, e) => Zn.lift e
-                                | _ => argErr ("factormod", "expected integer coefficients")) cs
-      val ip = IntPoly.fromCoeffs intCs
+              (case findIntModPolyMod cs of
+                   SOME pm => (gp0, pm, 0)
+                 | NONE => argErr ("factormod", "expected modulus p"))
+          | _ => argErr ("factormod", "expected (T, p) or (T, p, flag)")
+      val r = Zn.make p
+      val (v, zcs) = genToZnPoly "factormod" (r, NONE, gp)
+      val ip = IntPoly.fromCoeffs (Vector.map Zn.lift zcs)
     in
-      factorModPoly (p, v, ip)
+      factorModPoly (p, v, ip, flag <> 0)
     end
 
   fun factormodSQF (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, gp0) = expect2 "factormodSQF" xs
-      val p = asInt "factormodSQF" gp0
-      val (v, ip) = genToIntPoly "factormodSQF" gp
-      val r = Zn.make p
-      val fctx = case Zn.fieldCtxOpt r of SOME fc => fc | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1.factormodSQF", "p must be prime")
-      val ffCtx : Zn.elem RingCtx.finite_field_ctx = {
-        field = fctx,
-        prime = p,
-        degree = 1,
-        order = p,
-        primRoot = Zn.ofInt (r, Option.getOpt (ZnStar.primRoot p, IntInf.fromInt 1)),
-        frobenius = fn (x, _) => x
-      }
-      val poly = Vector.map (fn c0 => Zn.ofInt (r, c0)) (IntPoly.toCoeffs ip)
+      val (gp, p) =
+        case xs of
+            [gp0, gpMod] => (gp0, asInt "factormodSQF" gpMod)
+          | [gp0 as PariGen.GPol (_, cs)] =>
+              (case findIntModPolyMod cs of
+                   SOME pm => (gp0, pm)
+                 | NONE => argErr ("factormodSQF", "expected (T, p)"))
+          | _ => argErr ("factormodSQF", "expected (T, p)")
+      val (r, ffCtx) = makeFpFiniteFieldCtx ("factormodSQF", p)
+      val (v, poly) = genToZnPoly "factormodSQF" (r, NONE, gp)
       val facs = PolyCtx.factorSqf ffCtx poly
       val rows = List.map (fn (fac, e) =>
         Vector.fromList [PariGen.GPol (v, Vector.map (fn x => PariGen.GIntMod (r, x)) fac),
@@ -5009,20 +6407,16 @@ struct
 
   fun factormodDDF (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, gp0) = expect2 "factormodDDF" xs
-      val p = asInt "factormodDDF" gp0
-      val (v, ip) = genToIntPoly "factormodDDF" gp
-      val r = Zn.make p
-      val fctx = case Zn.fieldCtxOpt r of SOME fc => fc | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1.factormodDDF", "p must be prime")
-      val ffCtx : Zn.elem RingCtx.finite_field_ctx = {
-        field = fctx,
-        prime = p,
-        degree = 1,
-        order = p,
-        primRoot = Zn.ofInt (r, Option.getOpt (ZnStar.primRoot p, IntInf.fromInt 1)),
-        frobenius = fn (x, _) => x
-      }
-      val poly = Vector.map (fn c0 => Zn.ofInt (r, c0)) (IntPoly.toCoeffs ip)
+      val (gp, p) =
+        case xs of
+            [gp0, gpMod] => (gp0, asInt "factormodDDF" gpMod)
+          | [gp0 as PariGen.GPol (_, cs)] =>
+              (case findIntModPolyMod cs of
+                   SOME pm => (gp0, pm)
+                 | NONE => argErr ("factormodDDF", "expected (T, p)"))
+          | _ => argErr ("factormodDDF", "expected (T, p)")
+      val (r, ffCtx) = makeFpFiniteFieldCtx ("factormodDDF", p)
+      val (v, poly) = genToZnPoly "factormodDDF" (r, NONE, gp)
       val facs = PolyCtx.factorDdf ffCtx poly
       val rows = List.map (fn (fac, d) =>
         Vector.fromList [PariGen.GPol (v, Vector.map (fn x => PariGen.GIntMod (r, x)) fac),
@@ -5033,20 +6427,16 @@ struct
 
   fun factorcantor (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, gp0) = expect2 "factorcantor" xs
-      val p = asInt "factorcantor" gp0
-      val (v, ip) = genToIntPoly "factorcantor" gp
-      val r = Zn.make p
-      val fctx = case Zn.fieldCtxOpt r of SOME fc => fc | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1.factorcantor", "p must be prime")
-      val ffCtx : Zn.elem RingCtx.finite_field_ctx = {
-        field = fctx,
-        prime = p,
-        degree = 1,
-        order = p,
-        primRoot = Zn.ofInt (r, Option.getOpt (ZnStar.primRoot p, IntInf.fromInt 1)),
-        frobenius = fn (x, _) => x
-      }
-      val poly = Vector.map (fn c0 => Zn.ofInt (r, c0)) (IntPoly.toCoeffs ip)
+      val (gp, p) =
+        case xs of
+            [gp0, gpMod] => (gp0, asInt "factorcantor" gpMod)
+          | [gp0 as PariGen.GPol (_, cs)] =>
+              (case findIntModPolyMod cs of
+                   SOME pm => (gp0, pm)
+                 | NONE => argErr ("factorcantor", "expected (T, p)"))
+          | _ => argErr ("factorcantor", "expected (T, p)")
+      val (r, ffCtx) = makeFpFiniteFieldCtx ("factorcantor", p)
+      val (v, poly) = genToZnPoly "factorcantor" (r, NONE, gp)
       val ddf = PolyCtx.factorDdf ffCtx poly
       val splits = List.concat (List.map (fn (h, d) => PolyCtx.factorCantor ffCtx (h, d)) ddf)
     in
@@ -5064,8 +6454,10 @@ struct
 
   fun factor (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
-        [PariGen.GInt n] => factorint c [PariGen.GInt n]
-      | [PariGen.GInt n, glim] => factorint c [PariGen.GInt n, glim]
+        [PariGen.GInt n] => factorIntToMat c (n, NONE)
+      | [PariGen.GInt n, glim] =>
+          let val l = asInt "factor" glim
+          in factorIntToMat c (n, if l > IntInf.fromInt 0 then SOME l else NONE) end
       | [PariGen.GFrac q] =>
           let
             val fac = FactorInt.factorRational (factorOptsFromCtx c NONE) q
@@ -5078,38 +6470,33 @@ struct
           end
       | [g as PariGen.GPol (v, cs)] =>
           let
-            fun hasIntMod i =
-              if i >= Vector.length cs then NONE
-              else case Vector.sub (cs, i) of
-                       PariGen.GIntMod (r, _) => SOME (Zn.modulus r)
-                     | _ => hasIntMod (i + 1)
             fun hasFfElt i =
               if i >= Vector.length cs then false
               else case Vector.sub (cs, i) of
                        PariGen.GFfElt _ => true
                      | _ => hasFfElt (i + 1)
           in
-            if hasFfElt 0 then factorff c [g]
-            else case hasIntMod 0 of
+            if isZeroGen g then
+              PariGen.GMat (Vector.fromList [
+                Vector.fromList [PariGen.GPol (v, Vector.fromList []), PariGen.GInt (IntInf.fromInt 1)]])
+            else if hasFfElt 0 then factorff c [g]
+            else case findIntModPolyMod cs of
                      SOME p => factormod c [g, PariGen.GInt p]
                    | NONE =>
                        if isIntPolyGen g then
                          let
-                           val (cont, facs) = PolyFactor.factorIntPoly (#2 (genToIntPoly "factor" g))
-                           val cFac = if cont > IntInf.fromInt 1 then FactorInt.factorInt cont else {sign = 1, factors = [], provenance = MathError.Proven}
-                           val cRows = List.map (fn (p, e) => Vector.fromList [PariGen.GPol (v, Vector.fromList [PariGen.GInt p]), PariGen.GInt (IntInf.fromInt e)]) (#factors cFac)
+                           val (_, facs) = PolyFactor.factorIntPoly (#2 (genToIntPoly "factor" g))
                            val pRows = List.map (fn (ip, e) => Vector.fromList [intPolyToGen (v, ip), PariGen.GInt (IntInf.fromInt e)]) facs
                          in
-                           PariGen.GMat (Vector.fromList (cRows @ pRows))
+                           PariGen.GMat (Vector.fromList pRows)
                          end
                        else if isRatPolyGen g then
                          let
-                           val (lc, facs) = PolyFactor.factorRatPoly (#2 (genToRatPoly "factor" g))
-                           val pRows = List.map (fn (rp, e) => Vector.fromList [ratPolyToGen (v, rp), PariGen.GInt (IntInf.fromInt e)]) facs
-                           val rows = if lc = Rational.one then pRows
-                                      else Vector.fromList [PariGen.GPol (v, Vector.fromList [ratToGen lc]), PariGen.GInt (IntInf.fromInt 1)] :: pRows
+                           val (ip, _) = RatPoly.clearDenom (#2 (genToRatPoly "factor" g))
+                           val (_, facs) = PolyFactor.factorIntPoly ip
+                           val pRows = List.map (fn (fp, e) => Vector.fromList [intPolyToGen (v, fp), PariGen.GInt (IntInf.fromInt e)]) facs
                          in
-                           PariGen.GMat (Vector.fromList rows)
+                           PariGen.GMat (Vector.fromList pRows)
                          end
                        else argErr ("factor", "unsupported polynomial coefficients")
           end
@@ -5119,8 +6506,8 @@ struct
     case xs of
         [PariGen.GInt p] =>
           let val f = FiniteField.init (p, 1) in PariGen.GFfElt (f, FiniteField.gen f) end
-      | [PariGen.GInt p, PariGen.GInt n] =>
-          let val f = FiniteField.init (p, IntInf.toInt n) in PariGen.GFfElt (f, FiniteField.gen f) end
+      | [PariGen.GInt p, gn as PariGen.GInt _] =>
+          let val f = FiniteField.init (p, asSmallInt "ffgen" gn) in PariGen.GFfElt (f, FiniteField.gen f) end
       | [PariGen.GPol (_, cs)] =>
           let
             fun extract (PariGen.GIntMod (r, e)) = (SOME (Zn.modulus r), Zn.lift e)
@@ -5151,15 +6538,27 @@ struct
       PariGen.GPol (v, Vector.map (fn c0 => PariGen.GIntMod (r, Zn.ofInt (r, c0))) (FiniteField.modulusPoly f))
     end
 
-  fun ffnbirred (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun ffnbirred (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (p, n) =
+      val (p, n, fl) =
         case xs of
-            [gp, gn] => (asInt "ffnbirred" gp, asSmallInt "ffnbirred" gn)
-          | [gp, gn, _] => (asInt "ffnbirred" gp, asSmallInt "ffnbirred" gn)
-          | _ => argErr ("ffnbirred", "expected (q, n)")
+            [gp, gn] => (asInt "ffnbirred" gp, asSmallInt "ffnbirred" gn, 0)
+          | [gp, gn, gfl] => (asInt "ffnbirred" gp, asSmallInt "ffnbirred" gn, asSmallInt "ffnbirred" gfl)
+          | _ => argErr ("ffnbirred", "expected (q, n) or (q, n, fl)")
     in
-      PariGen.GInt (FiniteField.nbIrred (p, n))
+      if fl = 0 then PariGen.GInt (FiniteField.nbIrred (p, n))
+      else if fl = 1 then
+        if n <= 0 then PariGen.GInt (IntInf.fromInt 0)
+        else
+          let
+            val _ = checkBudgetCount (#budget c, "PariPart1.ffnbirred", n)
+            fun sumK k acc =
+              if k > n then acc
+              else sumK (k + 1) (IntInf.+ (acc, FiniteField.nbIrred (p, k)))
+          in
+            PariGen.GInt (sumK 1 (IntInf.fromInt 0))
+          end
+      else MathError.raiseError (MathError.Domain, "PariPart1.ffnbirred", "fl must be 0 or 1")
     end
 
   fun fffrobenius (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -5202,10 +6601,13 @@ struct
           | _ => argErr ("fflog", "expected (x, g) or (x, g, o)")
     in
       case (gx, gg) of
-          (PariGen.GFfElt (f1, e1), PariGen.GFfElt (_, e2)) =>
-            (case FiniteField.dlog (f1, e1, e2, NONE) of
-                 SOME k => PariGen.GInt k
-               | NONE => PariGen.GVec (Vector.fromList []))
+          (PariGen.GFfElt (f1, e1), PariGen.GFfElt (f2, e2)) =>
+            if not (sameFiniteField (f1, f2)) then
+              MathError.raiseError (MathError.RingMismatch, "PariPart1.fflog", "elements belong to different finite fields")
+            else
+              (case FiniteField.dlog (f1, e1, e2, NONE) of
+                   SOME k => PariGen.GInt k
+                 | NONE => PariGen.GVec (Vector.fromList []))
         | _ => argErr ("fflog", "expected t_FFELT arguments")
     end
 
@@ -5236,7 +6638,9 @@ struct
       val relCs =
         case gp of
             PariGen.GPol (_, cs) =>
-              Vector.map (fn PariGen.GFfElt (_, e) => e
+              Vector.map (fn PariGen.GFfElt (f2, e) =>
+                               if sameFiniteField (fa, f2) then e
+                               else MathError.raiseError (MathError.RingMismatch, "PariPart1.ffextend", "incompatible finite field coefficient")
                            | PariGen.GInt n => FiniteField.ofInt (fa, n)
                            | PariGen.GIntMod (_, e) => FiniteField.ofInt (fa, Zn.lift e)
                            | _ => argErr ("ffextend", "invalid polynomial coefficient")) cs
@@ -5269,7 +6673,10 @@ struct
             if Vector.length mv = 2 then
               case (Vector.sub (mv, 0), Vector.sub (mv, 1)) of
                   (PariGen.GFfElt (fSrc, _), PariGen.GFfElt (fDst, img)) =>
-                    PariGen.GFfElt (fDst, evalFfMap (fDst, img, fSrc, ex))
+                    if not (sameFiniteField (fx, fSrc)) then
+                      MathError.raiseError (MathError.RingMismatch, "PariPart1.ffmap", "element not in morphism domain")
+                    else
+                      PariGen.GFfElt (fDst, evalFfMap (fDst, img, fSrc, ex))
                 | _ => argErr ("ffmap", "invalid finite field morphism")
             else argErr ("ffmap", "invalid finite field morphism")
         | _ => argErr ("ffmap", "expected (m, x)")
@@ -5284,9 +6691,12 @@ struct
             if Vector.length mv1 = 2 andalso Vector.length mv2 = 2 then
               case (Vector.sub (mv1, 0), Vector.sub (mv1, 1), Vector.sub (mv2, 0), Vector.sub (mv2, 1)) of
                   (PariGen.GFfElt (fMid, _), PariGen.GFfElt (fDst, img1),
-                   PariGen.GFfElt (fSrc, _), PariGen.GFfElt (_, img2)) =>
-                    PariGen.GVec (Vector.fromList [PariGen.GFfElt (fSrc, FiniteField.gen fSrc),
-                                                    PariGen.GFfElt (fDst, evalFfMap (fDst, img1, fMid, img2))])
+                   PariGen.GFfElt (fSrc, _), PariGen.GFfElt (fMid2, img2)) =>
+                    if not (sameFiniteField (fMid, fMid2)) then
+                      MathError.raiseError (MathError.RingMismatch, "PariPart1.ffcompomap", "morphism domain/codomain mismatch")
+                    else
+                      PariGen.GVec (Vector.fromList [PariGen.GFfElt (fSrc, FiniteField.gen fSrc),
+                                                      PariGen.GFfElt (fDst, evalFfMap (fDst, img1, fMid, img2))])
                 | _ => argErr ("ffcompomap", "invalid morphisms")
             else argErr ("ffcompomap", "invalid morphisms")
         | _ => argErr ("ffcompomap", "expected two morphisms")
@@ -5297,15 +6707,48 @@ struct
         PariGen.GVec mv =>
           if Vector.length mv = 2 then
             case (Vector.sub (mv, 0), Vector.sub (mv, 1)) of
-                (PariGen.GFfElt (fSrc, _), PariGen.GFfElt (fDst, _)) =>
-                  if FiniteField.degree fSrc = FiniteField.degree fDst then
-                    let
-                      val m = FiniteField.invMap (FiniteField.embed (fSrc, fDst))
-                    in
-                      PariGen.GVec (Vector.fromList [PariGen.GFfElt (fDst, FiniteField.gen fDst),
-                                                      PariGen.GFfElt (fSrc, FiniteField.applyMap (m, FiniteField.gen fDst))])
-                    end
-                  else argErr ("ffinvmap", "partial inverse requires isomorphism")
+                (PariGen.GFfElt (fSrc, _), PariGen.GFfElt (fDst, img)) =>
+                  let
+                    val p = FiniteField.prime fSrc
+                    val d = FiniteField.degree fSrc
+                  in
+                    if p <> FiniteField.prime fDst orelse d <> FiniteField.degree fDst then
+                      argErr ("ffinvmap", "partial inverse requires isomorphism")
+                    else
+                      let
+                        val r = Zn.make p
+                        val fc =
+                          case Zn.fieldCtxOpt r of
+                              SOME f0 => f0
+                            | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1.ffinvmap", "characteristic must be prime")
+                        fun padCoeffs (cs : IntInf.int vector) : Zn.elem vector =
+                          Vector.tabulate (d, fn i =>
+                            if i < Vector.length cs then Zn.ofInt (r, Vector.sub (cs, i))
+                            else Zn.zero r)
+                        fun buildPowers (k, cur, acc) =
+                          if k >= d then Vector.fromList (List.rev acc)
+                          else
+                            let val col = padCoeffs (FiniteField.toCoeffs (fDst, cur))
+                            in buildPowers (k + 1, FiniteField.mul (fDst, cur, img), col :: acc) end
+                        val cols = buildPowers (0, FiniteField.one fDst, [])
+                        val mat = Vector.tabulate (d, fn i =>
+                          Vector.tabulate (d, fn j => Vector.sub (Vector.sub (cols, j), i)))
+                        val rhsVec = padCoeffs (FiniteField.toCoeffs (fDst, FiniteField.gen fDst))
+                        val rhs = Vector.tabulate (d, fn i => Vector.fromList [Vector.sub (rhsVec, i)])
+                      in
+                        case MatCtx.solveOpt fc (mat, rhs) of
+                            NONE => argErr ("ffinvmap", "morphism is not invertible")
+                          | SOME sol =>
+                              let
+                                val invCoeffs = Vector.tabulate (d, fn k =>
+                                  Zn.lift (Vector.sub (Vector.sub (sol, k), 0)))
+                                val invImg = FiniteField.fromCoeffs (fSrc, invCoeffs)
+                              in
+                                PariGen.GVec (Vector.fromList [PariGen.GFfElt (fDst, FiniteField.gen fDst),
+                                                                PariGen.GFfElt (fSrc, invImg)])
+                              end
+                      end
+                  end
               | _ => argErr ("ffinvmap", "invalid morphism")
           else argErr ("ffinvmap", "invalid morphism")
       | _ => argErr ("ffinvmap", "expected morphism")
@@ -5319,19 +6762,21 @@ struct
             if Vector.length mv = 2 then
               case (Vector.sub (mv, 0), Vector.sub (mv, 1)) of
                   (PariGen.GFfElt (fSrc, _), PariGen.GFfElt (fDst, img)) =>
-                    let
-                      val m = FiniteField.embed (fSrc, fDst)
-                      val relCs =
-                        case gp of
-                            PariGen.GPol (_, cs) =>
-                              Vector.map (fn PariGen.GFfElt (_, e) => e | _ => argErr ("ffmaprel", "expected t_FFELT coeffs")) cs
-                          | _ => argErr ("ffmaprel", "expected t_POL")
-                      val outCs = FiniteField.mapRel (m, relCs)
-                      val vName = case gp of PariGen.GPol (v, _) => v | _ => "x"
-                      val _ = img
-                    in
-                      PariGen.GPol (vName, Vector.map (fn e => PariGen.GFfElt (fDst, e)) outCs)
-                    end
+                    (case gp of
+                         PariGen.GPol (vName, cs) =>
+                           let
+                             fun mapCoeff (PariGen.GFfElt (fc, e)) =
+                                   if sameFiniteField (fc, fSrc) then
+                                     PariGen.GFfElt (fDst, evalFfMap (fDst, img, fSrc, e))
+                                   else
+                                     MathError.raiseError (MathError.RingMismatch, "PariPart1.ffmaprel", "coefficient not in morphism domain")
+                               | mapCoeff (PariGen.GInt k) = PariGen.GFfElt (fDst, FiniteField.ofInt (fDst, k))
+                               | mapCoeff (PariGen.GIntMod (_, e)) = PariGen.GFfElt (fDst, FiniteField.ofInt (fDst, Zn.lift e))
+                               | mapCoeff _ = argErr ("ffmaprel", "expected t_FFELT coeffs")
+                           in
+                             trimPol (vName, Vector.map mapCoeff cs)
+                           end
+                       | _ => argErr ("ffmaprel", "expected t_POL"))
                 | _ => argErr ("ffmaprel", "invalid morphism")
             else argErr ("ffmaprel", "invalid morphism")
         | _ => argErr ("ffmaprel", "expected (m, T)")
@@ -5353,13 +6798,64 @@ struct
             [a] => (a, NONE)
           | [a, b] => (a, SOME (asSmallInt "ispower" b))
           | _ => argErr ("ispower", "expected (x) or (x, k)")
+      fun strip2 k = if k > 0 andalso k mod 2 = 0 then strip2 (k div 2) else k
     in
-      case gx of
-          PariGen.GInt n =>
-            (case MathBits.isPower (n, gkOpt) of
-                 SOME (k, _) => PariGen.GInt (IntInf.fromInt k)
-               | NONE => PariGen.GInt (IntInf.fromInt 0))
-        | _ => argErr ("ispower", "expected t_INT")
+      case gkOpt of
+          SOME k =>
+            if k <= 0 then
+              MathError.raiseError (MathError.Domain, "PariPart1.ispower", "exponent k must be >= 1")
+            else if k = 1 then
+              (case gx of
+                   PariGen.GInt _ => PariGen.GInt (IntInf.fromInt 1)
+                 | PariGen.GFrac _ => PariGen.GInt (IntInf.fromInt 1)
+                 | _ => argErr ("ispower", "expected t_INT or t_FRAC"))
+            else
+              (case gx of
+                   PariGen.GInt n =>
+                     boolToGen (Option.isSome (MathBits.isPower (n, SOME k)))
+                 | PariGen.GFrac q =>
+                     boolToGen (Option.isSome (MathBits.isPower (Rational.num q, SOME k))
+                                andalso Option.isSome (MathBits.isPower (Rational.den q, SOME k)))
+                 | _ => argErr ("ispower", "expected t_INT or t_FRAC"))
+        | NONE =>
+            (case gx of
+                 PariGen.GInt n =>
+                   (case MathBits.isPower (n, NONE) of
+                        SOME (k, _) => PariGen.GInt (IntInf.fromInt k)
+                      | NONE => PariGen.GInt (IntInf.fromInt 0))
+               | PariGen.GFrac q =>
+                   let
+                     val num = Rational.num q
+                     val den = Rational.den q
+                     val absNum = IntInf.abs num
+                   in
+                     if num = IntInf.fromInt 0 orelse (absNum = IntInf.fromInt 1 andalso den = IntInf.fromInt 1) then
+                       PariGen.GInt (IntInf.fromInt 0)
+                     else if absNum = IntInf.fromInt 1 then
+                       let
+                         val kd = case MathBits.isPower (den, NONE) of SOME (k, _) => k | NONE => 1
+                         val k = if IntInf.< (num, IntInf.fromInt 0) then strip2 kd else kd
+                       in
+                         PariGen.GInt (IntInf.fromInt (if k > 1 then k else 0))
+                       end
+                     else if den = IntInf.fromInt 1 then
+                       let
+                         val kn = case MathBits.isPower (absNum, NONE) of SOME (k, _) => k | NONE => 1
+                         val k = if IntInf.< (num, IntInf.fromInt 0) then strip2 kn else kn
+                       in
+                         PariGen.GInt (IntInf.fromInt (if k > 1 then k else 0))
+                       end
+                     else
+                       let
+                         val kn = case MathBits.isPower (absNum, NONE) of SOME (k, _) => k | NONE => 1
+                         val kd = case MathBits.isPower (den, NONE) of SOME (k, _) => k | NONE => 1
+                         val g0 = IntInf.toInt (FactorInt.gcd (IntInf.fromInt kn, IntInf.fromInt kd))
+                         val g = if IntInf.< (num, IntInf.fromInt 0) then strip2 g0 else g0
+                       in
+                         PariGen.GInt (IntInf.fromInt (if g > 1 then g else 0))
+                       end
+                   end
+               | _ => argErr ("ispower", "expected t_INT or t_FRAC"))
     end
 
   fun issquare (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -5405,10 +6901,18 @@ struct
   fun prime (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     PariGen.GInt (Prime.nthPrime (asSmallInt "prime" (expect1 "prime" xs)))
 
-  fun primes (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun primes (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "primes" xs of
-        PariGen.GInt n =>
-          PariGen.GVec (Vector.map PariGen.GInt (Prime.firstPrimes (IntInf.toInt n)))
+        gn as PariGen.GInt _ =>
+          let
+            val n = asSmallInt "primes" gn
+          in
+            if n < 0 then MathError.raiseError (MathError.Domain, "PariPart1.primes", "count must be >= 0")
+            else if n = 0 then PariGen.GVec (Vector.fromList [])
+            else
+              (checkBudgetCount (#budget c, "PariPart1.primes", n);
+               PariGen.GVec (Vector.map PariGen.GInt (Prime.firstPrimes n)))
+          end
       | PariGen.GVec v =>
           if Vector.length v = 2 then
             PariGen.GVec (Vector.map PariGen.GInt
@@ -5494,42 +6998,58 @@ struct
 
   fun forprime (_ : PariGen.ctx) (xs : args) (body : PariGen.gen -> unit) : unit =
     let
-      val (lo, hiOpt) =
+      val (lo, hiOpt, emptyRange) =
         case xs of
-            [a] => (IntInf.fromInt 2, SOME (asInt "forprime" a))
-          | [a, b] => (asInt "forprime" a,
-                       case b of PariGen.GInf _ => NONE | _ => SOME (asInt "forprime" b))
+            [PariGen.GInf sgn] =>
+              if sgn > 0 then (IntInf.fromInt 2, NONE, false)
+              else (IntInf.fromInt 2, SOME (IntInf.fromInt 0), true)
+          | [a] => (IntInf.fromInt 2, SOME (asInt "forprime" a), false)
+          | [a, b] =>
+              (case b of
+                   PariGen.GInf sgn =>
+                     if sgn > 0 then (asInt "forprime" a, NONE, false)
+                     else (IntInf.fromInt 2, SOME (IntInf.fromInt 0), true)
+                 | _ => (asInt "forprime" a, SOME (asInt "forprime" b), false))
           | _ => argErr ("forprime", "expected (b) or (a, b)")
     in
-      MathIter.app (fn p => body (PariGen.GInt p)) (MathIter.primes (lo, hiOpt))
+      if emptyRange then ()
+      else MathIter.app (fn p => body (PariGen.GInt p)) (MathIter.primes (lo, hiOpt))
     end
 
   fun forprimestep (_ : PariGen.ctx) (xs : args) (body : PariGen.gen -> unit) : unit =
     let
-      val (lo, hiOpt, res, m) =
+      fun parseHi oper b =
+        case b of
+            PariGen.GInf sgn => if sgn > 0 then (NONE, false) else (SOME (IntInf.fromInt 0), true)
+          | _ => (SOME (asInt oper b), false)
+      val (lo, hiOpt, emptyRange, res, m) =
         case xs of
             [a, b, PariGen.GIntMod (r, e)] =>
-              (asInt "forprimestep" a,
-               case b of PariGen.GInf _ => NONE | _ => SOME (asInt "forprimestep" b),
-               Zn.lift e, Zn.modulus r)
+              let val (ho, er) = parseHi "forprimestep" b
+              in (asInt "forprimestep" a, ho, er, Zn.lift e, Zn.modulus r) end
           | [a, b, gs] =>
-              (asInt "forprimestep" a,
-               case b of PariGen.GInf _ => NONE | _ => SOME (asInt "forprimestep" b),
-               asInt "forprimestep" a, asInt "forprimestep" gs)
+              let val (ho, er) = parseHi "forprimestep" b
+              in (asInt "forprimestep" a, ho, er, asInt "forprimestep" a, asInt "forprimestep" gs) end
           | _ => argErr ("forprimestep", "expected (a, b, q)")
     in
-      MathIter.app (fn p => body (PariGen.GInt p)) (MathIter.primeStep (lo, hiOpt, res, m))
+      if emptyRange then ()
+      else MathIter.app (fn p => body (PariGen.GInt p)) (MathIter.primeStep (lo, hiOpt, res, m))
     end
 
   fun forcomposite (_ : PariGen.ctx) (xs : args) (body : PariGen.gen -> unit) : unit =
     let
-      val (lo, hiOpt) =
+      val (lo, hiOpt, emptyRange) =
         case xs of
-            [a, b] => (asInt "forcomposite" a,
-                       case b of PariGen.GInf _ => NONE | _ => SOME (asInt "forcomposite" b))
+            [a, b] =>
+              (case b of
+                   PariGen.GInf sgn =>
+                     if sgn > 0 then (asInt "forcomposite" a, NONE, false)
+                     else (IntInf.fromInt 4, SOME (IntInf.fromInt 0), true)
+                 | _ => (asInt "forcomposite" a, SOME (asInt "forcomposite" b), false))
           | _ => argErr ("forcomposite", "expected (a, b)")
     in
-      MathIter.app (fn n => body (PariGen.GInt n)) (MathIter.composites (lo, hiOpt))
+      if emptyRange then ()
+      else MathIter.app (fn n => body (PariGen.GInt n)) (MathIter.composites (lo, hiOpt))
     end
 
   fun fordiv (_ : PariGen.ctx) (xs : args) (body : PariGen.gen -> unit) : unit =
@@ -5618,9 +7138,13 @@ struct
     let
       val (n, kOpt) =
         case xs of
-            [gn] => (asSmallInt "forsubset" gn, NONE)
+            [PariGen.GVec v] =>
+              if Vector.length v = 2 then
+                (asSmallInt "forsubset" (Vector.sub (v, 0)), SOME (asSmallInt "forsubset" (Vector.sub (v, 1))))
+              else argErr ("forsubset", "expected (n), (n, k), or ([n, k])")
+          | [gn] => (asSmallInt "forsubset" gn, NONE)
           | [gn, gk] => (asSmallInt "forsubset" gn, SOME (asSmallInt "forsubset" gk))
-          | _ => argErr ("forsubset", "expected (n) or (n, k)")
+          | _ => argErr ("forsubset", "expected (n), (n, k), or ([n, k])")
     in
       MathIter.app (fn s => body (PariGen.GVecSmall s)) (MathIter.subsets (n, kOpt))
     end
@@ -5651,7 +7175,12 @@ struct
       | _ => argErr (oper, "expected t_QFB")
 
   fun qfbclassno (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    PariGen.GInt (Qfb.classNo (asInt "qfbclassno" (expect1 "qfbclassno" xs)))
+    case xs of
+        [gd] => PariGen.GInt (Qfb.classNo (asInt "qfbclassno" gd))
+      | [gd, gf] =>
+          let val _ = asSmallInt "qfbclassno" gf
+          in PariGen.GInt (Qfb.classNo (asInt "qfbclassno" gd)) end
+      | _ => argErr ("qfbclassno", "expected (D) or (D, flag)")
 
   fun qfbhclassno (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     ratToGen (Qfb.hurwitzClassNo (asInt "qfbhclassno" (expect1 "qfbhclassno" xs)))
@@ -5757,7 +7286,10 @@ struct
       | PariGen.GVec v =>
           if Vector.length v = 2 then
             case Vector.sub (v, 0) of
-                PariGen.GZnStar g2 => asZnChar oper (g2, Vector.sub (v, 1))
+                PariGen.GZnStar g2 =>
+                  if ZnStar.modulus g2 <> ZnStar.modulus g then
+                    MathError.raiseError (MathError.RingMismatch, "PariPart1." ^ oper, "character modulus mismatch")
+                  else asZnChar oper (g2, Vector.sub (v, 1))
               | _ => ZnStar.charFromVec (g, Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v)
           else ZnStar.charFromVec (g, Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v)
       | _ => argErr (oper, "expected character vector or Conrey integer")
@@ -5814,8 +7346,14 @@ struct
     let
       val (x, base, n) =
         case xs of
-            [PariGen.GIntMod (r, ex), PariGen.GIntMod (_, eb)] => (Zn.lift ex, Zn.lift eb, Zn.modulus r)
-          | [PariGen.GIntMod (r, ex), PariGen.GIntMod (_, eb), _] => (Zn.lift ex, Zn.lift eb, Zn.modulus r)
+            [PariGen.GIntMod (r1, ex), PariGen.GIntMod (r2, eb)] =>
+              if Zn.modulus r1 <> Zn.modulus r2 then
+                MathError.raiseError (MathError.RingMismatch, "PariPart1.znlog", "moduli must match")
+              else (Zn.lift ex, Zn.lift eb, Zn.modulus r1)
+          | [PariGen.GIntMod (r1, ex), PariGen.GIntMod (r2, eb), _] =>
+              if Zn.modulus r1 <> Zn.modulus r2 then
+                MathError.raiseError (MathError.RingMismatch, "PariPart1.znlog", "moduli must match")
+              else (Zn.lift ex, Zn.lift eb, Zn.modulus r1)
           | [gx, gb, gn] => (asInt "znlog" gx, asInt "znlog" gb, asInt "znlog" gn)
           | _ => argErr ("znlog", "expected (x, g) or (x, g, n)")
     in
@@ -5845,6 +7383,10 @@ struct
       val (gg, gsub) = expect2 "znsubgroupgenerators" xs
       val g = asZnStarGroup "znsubgroupgenerators" gg
       val cols = genToIntMat "znsubgroupgenerators" gsub
+      val _ =
+        if IntMat.rows cols <> IntMat.cols cols then
+          MathError.raiseError (MathError.DimensionMismatch, "PariPart1.znsubgroupgenerators", "subgroup HNF matrix must be square")
+        else ()
       val sub : AbelianGroup.subgroup = {index = IntMat.det cols, hnfCols = IntMat.toRows cols}
       val r = Zn.make (ZnStar.modulus g)
     in
@@ -5859,9 +7401,20 @@ struct
           in PariGen.GVec (Vector.fromList [PariGen.GZnStar g, dcharToCol (g, ZnStar.conreyChar (g, Zn.lift e))]) end
       | [PariGen.GInt d] =>
           let
+            val r4 = IntInf.mod (d, IntInf.fromInt 4)
+            val _ =
+              if d = IntInf.fromInt 0 orelse (r4 <> IntInf.fromInt 0 andalso r4 <> IntInf.fromInt 1) then
+                MathError.raiseError (MathError.Domain, "PariPart1.znchar", "D must be a nonzero discriminant (D mod 4 in {0, 1})")
+              else ()
             val n = IntInf.abs d
             val g = ZnStar.init n
-            val chi = ZnStar.conreyChar (g, IntInf.fromInt 1)
+            val cycs = AbelianGroup.cyc (ZnStar.abelianGroup g)
+            val gens = ZnStar.gens g
+            val exps =
+              ListPair.map (fn (genI, cycI) =>
+                if ArithFn.kronecker (d, genI) = ~1 then IntInf.quot (cycI, IntInf.fromInt 2)
+                else IntInf.fromInt 0) (gens, cycs)
+            val chi = ZnStar.charFromVec (g, exps)
           in
             PariGen.GVec (Vector.fromList [PariGen.GZnStar g, dcharToCol (g, chi)])
           end
@@ -6003,7 +7556,11 @@ struct
       val n = ZnStar.modulus g
     in
       if IntInf.abs (FactorInt.gcd (x, n)) <> 1 then
-        PariGen.GInt (IntInf.fromInt ~1)
+        (case zOpt of
+             NONE => PariGen.GInt (IntInf.fromInt ~1)
+           | SOME gz =>
+               if isZeroGen gz then PariGen.GInt (IntInf.fromInt ~1)
+               else PariGen.GInt (IntInf.fromInt 0))
       else
         let
           val q = ZnStar.charEvalRat (g, chi, x)
@@ -6093,7 +7650,9 @@ struct
 
   fun O (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
-        [PariGen.GPol (v, _)] => PariGen.GSer (v, 1, Vector.fromList [])
+        [PariGen.GPol (v, cs)] =>
+          let val d = Vector.length (trimPolyCoeffs cs) - 1
+          in PariGen.GSer (v, if d >= 1 then d else 1, Vector.fromList []) end
       | [PariGen.GPol (v, _), gn] => PariGen.GSer (v, asSmallInt "O" gn, Vector.fromList [])
       | [PariGen.GSer (v, valn, _)] => PariGen.GSer (v, valn, Vector.fromList [])
       | [PariGen.GInt p] =>
@@ -6112,70 +7671,202 @@ struct
       | PariGen.GPolMod (v, _, _) => v
       | _ => "x"
 
+  fun optVarName (oper : string) (g : PariGen.gen) : string =
+    case g of
+        PariGen.GPol (vn, _) => vn
+      | PariGen.GStr vn => vn
+      | _ => argErr (oper, "expected variable name")
+
   fun deriv (c : PariGen.ctx) (xs : args) : PariGen.gen =
-    case expect1 "deriv" xs of
-        g as PariGen.GPol (v, cs) =>
-          if isIntPolyGen g then intPolyToGen (v, IntPoly.deriv (#2 (genToIntPoly "deriv" g)))
-          else if isRatPolyGen g then ratPolyToGen (v, RatPoly.deriv (#2 (genToRatPoly "deriv" g)))
-          else PariGen.GPol (v, trimPolyCoeffs (PolyCtx.deriv (genRingCtx c) cs))
-      | PariGen.GSer (v, valn, cs) =>
-          let
-            val rctx = genRingCtx c
-            val s = PowerSeries.fromCoeffs rctx {valuation = valn, coeffs = cs}
-            val ds = PowerSeries.deriv rctx s
-            val v2 = PowerSeries.valuation ds
-            val rp = PowerSeries.relPrec ds
-          in
-            PariGen.GSer (v, v2, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (ds, v2 + i)))
-          end
-      | PariGen.GRFrac (v, num, den) =>
-          let
-            val fctx = genFieldCtx c
-            val np = case num of PariGen.GPol (_, cs) => cs | _ => Vector.fromList [num]
-            val dp = case den of PariGen.GPol (_, cs) => cs | _ => Vector.fromList [den]
-            val rf = RatFunc.deriv fctx (RatFunc.make fctx (np, dp))
-          in
-            PariGen.GRFrac (v, PariGen.GPol (v, RatFunc.numerator rf), PariGen.GPol (v, RatFunc.denominator rf))
-          end
-      | _ => PariGen.GInt (IntInf.fromInt 0)
+    let
+      val (gx, vOpt) =
+        case xs of
+            [a] => (a, NONE)
+          | [a, gv] => (a, SOME (optVarName "deriv" gv))
+          | _ => argErr ("deriv", "expected (x) or (x, v)")
+      fun derivWithVar (g, vo) =
+        case vo of
+            NONE => deriv c [g]
+          | SOME vn => deriv c [g, PariGen.GStr vn]
+    in
+      case gx of
+          PariGen.GVec vec => PariGen.GVec (Vector.map (fn x => derivWithVar (x, vOpt)) vec)
+        | PariGen.GCol vec => PariGen.GCol (Vector.map (fn x => derivWithVar (x, vOpt)) vec)
+        | PariGen.GMat mat => PariGen.GMat (Vector.map (Vector.map (fn x => derivWithVar (x, vOpt))) mat)
+        | g as PariGen.GPol (v, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let val dcs = trimPolyCoeffs (Vector.map (fn co => deriv c [co, PariGen.GStr vt]) cs)
+                     in if Vector.length dcs = 0 then PariGen.GInt (IntInf.fromInt 0)
+                        else PariGen.GPol (v, dcs)
+                     end
+                   else if isIntPolyGen g then intPolyToGen (v, IntPoly.deriv (#2 (genToIntPoly "deriv" g)))
+                   else if isRatPolyGen g then ratPolyToGen (v, RatPoly.deriv (#2 (genToRatPoly "deriv" g)))
+                   else trimPol (v, PolyCtx.deriv (genRingCtx c) cs)
+               | NONE =>
+                   if isIntPolyGen g then intPolyToGen (v, IntPoly.deriv (#2 (genToIntPoly "deriv" g)))
+                   else if isRatPolyGen g then ratPolyToGen (v, RatPoly.deriv (#2 (genToRatPoly "deriv" g)))
+                   else trimPol (v, PolyCtx.deriv (genRingCtx c) cs))
+        | PariGen.GSer (v, valn, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let val (v2, cs2) = normalizeSerCoeffs (valn, Vector.map (fn co => deriv c [co, PariGen.GStr vt]) cs)
+                     in PariGen.GSer (v, v2, cs2) end
+                   else
+                     let
+                       val rctx = genRingCtx c
+                       val s = PowerSeries.fromCoeffs rctx {valuation = valn, coeffs = cs}
+                       val ds = PowerSeries.deriv rctx s
+                       val v2 = PowerSeries.valuation ds
+                       val rp = PowerSeries.relPrec ds
+                       val (v3, cs3) = normalizeSerCoeffs (v2, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (ds, v2 + i)))
+                     in
+                       PariGen.GSer (v, v3, cs3)
+                     end
+               | NONE =>
+                   let
+                     val rctx = genRingCtx c
+                     val s = PowerSeries.fromCoeffs rctx {valuation = valn, coeffs = cs}
+                     val ds = PowerSeries.deriv rctx s
+                     val v2 = PowerSeries.valuation ds
+                     val rp = PowerSeries.relPrec ds
+                     val (v3, cs3) = normalizeSerCoeffs (v2, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (ds, v2 + i)))
+                   in
+                     PariGen.GSer (v, v3, cs3)
+                   end)
+        | PariGen.GRFrac (v, num, den) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let
+                       val dn = deriv c [num, PariGen.GStr vt]
+                       val dd = deriv c [den, PariGen.GStr vt]
+                       val top = gSub c (gMul c (dn, den), gMul c (num, dd))
+                       val bot = gMul c (den, den)
+                     in
+                       if isZeroGen top then PariGen.GInt (IntInf.fromInt 0)
+                       else gDiv c (top, bot)
+                     end
+                   else
+                     let
+                       val fctx = genFieldCtx c
+                       val np = case num of PariGen.GPol (_, cs) => cs | _ => Vector.fromList [num]
+                       val dp = case den of PariGen.GPol (_, cs) => cs | _ => Vector.fromList [den]
+                       val rf = RatFunc.deriv fctx (RatFunc.make fctx (np, dp))
+                     in
+                       PariGen.GRFrac (v, PariGen.GPol (v, RatFunc.numerator rf), PariGen.GPol (v, RatFunc.denominator rf))
+                     end
+               | NONE =>
+                   let
+                     val fctx = genFieldCtx c
+                     val np = case num of PariGen.GPol (_, cs) => cs | _ => Vector.fromList [num]
+                     val dp = case den of PariGen.GPol (_, cs) => cs | _ => Vector.fromList [den]
+                     val rf = RatFunc.deriv fctx (RatFunc.make fctx (np, dp))
+                   in
+                     PariGen.GRFrac (v, PariGen.GPol (v, RatFunc.numerator rf), PariGen.GPol (v, RatFunc.denominator rf))
+                   end)
+        | _ => PariGen.GInt (IntInf.fromInt 0)
+    end
 
   fun derivn (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gx, gn) = expect2 "derivn" xs
+      val (gx, gn, vOpt) =
+        case xs of
+            [a, b] => (a, b, NONE)
+          | [a, b, gv] => (a, b, SOME (optVarName "derivn" gv))
+          | _ => argErr ("derivn", "expected (x, n) or (x, n, v)")
       val n = asSmallInt "derivn" gn
+      fun step cur =
+        case vOpt of
+            NONE => deriv c [cur]
+          | SOME vn => deriv c [cur, PariGen.GStr vn]
     in
-      if n < 0 then argErr ("derivn", "negative derivative order")
+      if n < 0 then MathError.raiseError (MathError.Domain, "PariPart1.derivn", "negative derivative order")
       else if n = 0 then gx
+      else if isZeroGen gx then PariGen.GInt (IntInf.fromInt 0)
       else
         case gx of
             g as PariGen.GPol (v, _) =>
-              if isIntPolyGen g then intPolyToGen (v, IntPoly.derivN (#2 (genToIntPoly "derivn" g), n))
-              else if isRatPolyGen g then ratPolyToGen (v, RatPoly.derivN (#2 (genToRatPoly "derivn" g), n))
+              if (case vOpt of NONE => true | SOME vt => vt = v) andalso isIntPolyGen g then
+                intPolyToGen (v, IntPoly.derivN (#2 (genToIntPoly "derivn" g), n))
+              else if (case vOpt of NONE => true | SOME vt => vt = v) andalso isRatPolyGen g then
+                ratPolyToGen (v, RatPoly.derivN (#2 (genToRatPoly "derivn" g), n))
               else
-                let fun loop 0 cur = cur | loop k cur = loop (k - 1) (deriv c [cur])
-                in loop n gx end
+                let
+                  val _ = checkBudgetCount (#budget c, "PariPart1.derivn", n)
+                  fun loop 0 cur = cur
+                    | loop k cur = if isZeroGen cur then cur else loop (k - 1) (step cur)
+                in
+                  loop n gx
+                end
           | _ =>
-              let fun loop 0 cur = cur | loop k cur = loop (k - 1) (deriv c [cur])
-              in loop n gx end
+              let
+                val _ = checkBudgetCount (#budget c, "PariPart1.derivn", n)
+                fun loop 0 cur = cur
+                  | loop k cur = if isZeroGen cur then cur else loop (k - 1) (step cur)
+              in
+                loop n gx
+              end
     end
 
   fun intformal (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val gx = case xs of [a] => a | [a, _] => a | _ => argErr ("intformal", "expected (x) or (x, v)")
+      val (gx, vOpt) =
+        case xs of
+            [a] => (a, NONE)
+          | [a, gv] => (a, SOME (optVarName "intformal" gv))
+          | _ => argErr ("intformal", "expected (x) or (x, v)")
+      fun recInt x =
+        case vOpt of
+            NONE => intformal c [x]
+          | SOME vn => intformal c [x, PariGen.GStr vn]
     in
       case gx of
-          PariGen.GPol (v, _) => ratPolyToGen (v, RatPoly.intFormal (#2 (genToRatPoly "intformal" gx)))
+          PariGen.GVec vec => PariGen.GVec (Vector.map recInt vec)
+        | PariGen.GCol vec => PariGen.GCol (Vector.map recInt vec)
+        | PariGen.GMat mat => PariGen.GMat (Vector.map (Vector.map recInt) mat)
+        | PariGen.GPol (v, _) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     if isZeroGen gx then PariGen.GInt (IntInf.fromInt 0)
+                     else PariGen.GPol (vt, Vector.fromList [PariGen.GInt (IntInf.fromInt 0), gx])
+                   else ratPolyToGen (v, RatPoly.intFormal (#2 (genToRatPoly "intformal" gx)))
+               | NONE => ratPolyToGen (v, RatPoly.intFormal (#2 (genToRatPoly "intformal" gx))))
         | PariGen.GSer (v, valn, cs) =>
-            let
-              val fctx = genFieldCtx c
-              val s = PowerSeries.fromCoeffs (#ring fctx) {valuation = valn, coeffs = cs}
-              val is0 = PowerSeries.intFormal fctx s
-              val v2 = PowerSeries.valuation is0
-              val rp = PowerSeries.relPrec is0
-            in
-              PariGen.GSer (v, v2, Vector.tabulate (rp, fn i => PowerSeries.coeff (#ring fctx) (is0, v2 + i)))
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     PariGen.GPol (vt, Vector.fromList [PariGen.GInt (IntInf.fromInt 0), gx])
+                   else
+                     let
+                       val fctx = genFieldCtx c
+                       val s = PowerSeries.fromCoeffs (#ring fctx) {valuation = valn, coeffs = cs}
+                       val is0 = PowerSeries.intFormal fctx s
+                       val v2 = PowerSeries.valuation is0
+                       val rp = PowerSeries.relPrec is0
+                       val (v3, cs3) = normalizeSerCoeffs (v2, Vector.tabulate (rp, fn i => PowerSeries.coeff (#ring fctx) (is0, v2 + i)))
+                     in
+                       PariGen.GSer (v, v3, cs3)
+                     end
+               | NONE =>
+                   let
+                     val fctx = genFieldCtx c
+                     val s = PowerSeries.fromCoeffs (#ring fctx) {valuation = valn, coeffs = cs}
+                     val is0 = PowerSeries.intFormal fctx s
+                     val v2 = PowerSeries.valuation is0
+                     val rp = PowerSeries.relPrec is0
+                     val (v3, cs3) = normalizeSerCoeffs (v2, Vector.tabulate (rp, fn i => PowerSeries.coeff (#ring fctx) (is0, v2 + i)))
+                   in
+                     PariGen.GSer (v, v3, cs3)
+                   end)
+        | _ =>
+            let val v = Option.getOpt (vOpt, "x")
+            in if isZeroGen gx then PariGen.GInt (IntInf.fromInt 0)
+               else PariGen.GPol (v, Vector.fromList [PariGen.GInt (IntInf.fromInt 0), gx])
             end
-        | _ => PariGen.GPol ("x", Vector.fromList [PariGen.GInt (IntInf.fromInt 0), gx])
     end
 
   fun sumformal (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -6201,52 +7892,81 @@ struct
 
   fun subst (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (ge, _, gr) =
+      val (ge, vOpt, gr) =
         case xs of
-            [a, b] => (a, polyVarName a, b)
-          | [a, PariGen.GPol (vn, _), b] => (a, vn, b)
-          | [a, PariGen.GStr vn, b] => (a, vn, b)
+            [a, b] => (a, NONE, b)
+          | [a, PariGen.GPol (vn, _), b] => (a, SOME vn, b)
+          | [a, PariGen.GStr vn, b] => (a, SOME vn, b)
           | _ => argErr ("subst", "expected (e, x) or (e, x, y)")
+      fun recSubst x =
+        case vOpt of
+            NONE => subst c [x, gr]
+          | SOME vn => subst c [x, PariGen.GStr vn, gr]
     in
       case ge of
           PariGen.GPol (v, cs) =>
-            (case gr of
-                 PariGen.GPol (v2, cs2) =>
-                   if isIntPolyGen ge andalso isIntPolyGen gr then
-                     intPolyToGen (v2, IntPoly.subst (#2 (genToIntPoly "subst" ge), #2 (genToIntPoly "subst" gr)))
-                   else if isRatPolyGen ge andalso isRatPolyGen gr then
-                     ratPolyToGen (v2, RatPoly.subst (#2 (genToRatPoly "subst" ge), #2 (genToRatPoly "subst" gr)))
-                   else
-                     let
-                       val n = Vector.length cs
-                       fun horner i acc =
-                         if i < 0 then acc
-                         else horner (i - 1) (gAdd c (gMul c (acc, gr), Vector.sub (cs, i)))
-                     in
-                       horner (n - 1) (PariGen.GInt (IntInf.fromInt 0))
-                     end
-               | _ => eval c [ge, gr])
+            if (case vOpt of SOME vt => vt <> v | NONE => false) then
+              trimPol (v, Vector.map recSubst cs)
+            else
+              (case gr of
+                   PariGen.GPol (v2, _) =>
+                     if isIntPolyGen ge andalso isIntPolyGen gr then
+                       intPolyToGen (v2, IntPoly.subst (#2 (genToIntPoly "subst" ge), #2 (genToIntPoly "subst" gr)))
+                     else if isRatPolyGen ge andalso isRatPolyGen gr then
+                       ratPolyToGen (v2, RatPoly.subst (#2 (genToRatPoly "subst" ge), #2 (genToRatPoly "subst" gr)))
+                     else
+                       let
+                         val n = Vector.length cs
+                         fun horner i acc =
+                           if i < 0 then acc
+                           else horner (i - 1) (gAdd c (gMul c (acc, gr), Vector.sub (cs, i)))
+                       in
+                         horner (n - 1) (PariGen.GInt (IntInf.fromInt 0))
+                       end
+                 | _ => eval c [ge, gr])
         | PariGen.GRFrac (v, num, den) =>
-            gDiv c (subst c [num, PariGen.GStr v, gr], subst c [den, PariGen.GStr v, gr])
-        | PariGen.GVec vec => PariGen.GVec (Vector.map (fn x => subst c [x, gr]) vec)
-        | PariGen.GCol vec => PariGen.GCol (Vector.map (fn x => subst c [x, gr]) vec)
-        | PariGen.GMat mat => PariGen.GMat (Vector.map (Vector.map (fn x => subst c [x, gr])) mat)
+            let val targetV = Option.getOpt (vOpt, v)
+            in gDiv c (subst c [num, PariGen.GStr targetV, gr], subst c [den, PariGen.GStr targetV, gr]) end
+        | PariGen.GVec vec => PariGen.GVec (Vector.map recSubst vec)
+        | PariGen.GCol vec => PariGen.GCol (Vector.map recSubst vec)
+        | PariGen.GMat mat => PariGen.GMat (Vector.map (Vector.map recSubst) mat)
         | _ => ge
     end
 
-  fun substpol (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun substpol (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (ge, gt, gy) = expect3 "substpol" xs
+      val vOut =
+        case gy of
+            PariGen.GPol (vy, _) => vy
+          | _ => polyVarName ge
     in
       if isIntPolyGen ge andalso isIntPolyGen gt andalso isIntPolyGen gy then
         let
-          val (v, pe) = genToIntPoly "substpol" ge
+          val (_, pe) = genToIntPoly "substpol" ge
           val (_, pt) = genToIntPoly "substpol" gt
           val (_, py) = genToIntPoly "substpol" gy
         in
-          intPolyToGen (v, IntPoly.substPol (pe, pt, py))
+          intPolyToGen (vOut, IntPoly.substPol (pe, pt, py))
         end
-      else argErr ("substpol", "expected integer polynomials")
+      else if isRatPolyGen ge andalso isRatPolyGen gt andalso isRatPolyGen gy then
+        let
+          val (_, pe) = genToRatPoly "substpol" ge
+          val (_, pt) = genToRatPoly "substpol" gt
+          val (_, py) = genToRatPoly "substpol" gy
+          val _ =
+            if RatPoly.degree pt <= 0 then
+              MathError.raiseError (MathError.Domain, "PariPart1.substpol", "substituted polynomial must have degree >= 1")
+            else ()
+          fun loop (cur, pPow, acc) =
+            if RatPoly.isZero cur then acc
+            else
+              let val (q, r) = RatPoly.divRem (cur, pt)
+              in loop (q, RatPoly.mul (pPow, py), RatPoly.add (acc, RatPoly.mul (r, pPow))) end
+        in
+          ratPolyToGen (vOut, loop (pe, RatPoly.one, RatPoly.zero))
+        end
+      else argErr ("substpol", "expected integer or rational polynomials")
     end
 
   fun genToIntMPoly (oper : string) (spec : MPoly.ring_spec) (g : PariGen.gen) : IntInf.int MPoly.mpoly =
@@ -6314,24 +8034,33 @@ struct
         PariGen.GVec v => Vector.foldr (fn (PariGen.GPol (s, _), acc) => s :: acc | (_, acc) => acc) [] v
       | _ => []
 
-  fun substvec (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun substvec (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (ge, gvars, gvals) = expect3 "substvec" xs
       val vNames = List.map polyVarName (asVecList "substvec" gvars)
       val valList = asVecList "substvec" gvals
-      val allNames =
-        let
-          fun addUniq s acc = if List.exists (fn x => x = s) acc then acc else acc @ [s]
-          val base = List.foldl (fn (s, acc) => addUniq s acc) vNames (collectVarNames ge)
-        in
-          List.foldl (fn (g, acc) => List.foldl (fn (s, a2) => addUniq s a2) acc (collectVarNames g)) base valList
-        end
-      val spec : MPoly.ring_spec = {vars = Vector.fromList allNames}
-      val mp = genToIntMPoly "substvec" spec ge
-      val idxs = Vector.tabulate (List.length vNames, fn i => i)
-      val reps = Vector.fromList (List.map (genToIntMPoly "substvec" spec) valList)
+      val _ =
+        if List.length vNames <> List.length valList then
+          MathError.raiseError (MathError.DimensionMismatch, "PariPart1.substvec", "variable and value vector lengths differ")
+        else ()
     in
-      intMPolyToGen spec (MPoly.substVec RingCtx.intRingCtx (mp, idxs, reps))
+      if List.null vNames then ge
+      else
+        let
+          val allNames =
+            let
+              fun addUniq s acc = if List.exists (fn x => x = s) acc then acc else acc @ [s]
+              val base = List.foldl (fn (s, acc) => addUniq s acc) vNames (collectVarNames ge)
+            in
+              List.foldl (fn (g, acc) => List.foldl (fn (s, a2) => addUniq s a2) acc (collectVarNames g)) base valList
+            end
+          val spec : MPoly.ring_spec = {vars = Vector.fromList allNames}
+          val mp = genToIntMPoly "substvec" spec ge
+          val idxs = Vector.tabulate (List.length vNames, fn i => i)
+          val reps = Vector.fromList (List.map (genToIntMPoly "substvec" spec) valList)
+        in
+          intMPolyToGen spec (MPoly.substVec RingCtx.intRingCtx (mp, idxs, reps))
+        end
     end
 
   fun diffop (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -6349,58 +8078,163 @@ struct
       intMPolyToGen spec (MPoly.diffOp RingCtx.intRingCtx {expr = mp, derivs = derivs, order = order})
     end
 
-  fun polcoef (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun polcoef (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gx, gn) =
+      val (gx, gn, vOpt) =
         case xs of
-            [a, b] => (a, asSmallInt "polcoef" b)
-          | [a, b, _] => (a, asSmallInt "polcoef" b)
+            [a, b] => (a, asSmallInt "polcoef" b, NONE)
+          | [a, b, gv] => (a, asSmallInt "polcoef" b, SOME (optVarName "polcoef" gv))
           | _ => argErr ("polcoef", "expected (x, n) or (x, n, v)")
     in
       case gx of
-          PariGen.GPol (_, cs) =>
-            if gn < 0 orelse gn >= Vector.length cs then PariGen.GInt (IntInf.fromInt 0)
-            else Vector.sub (cs, gn)
-        | PariGen.GSer (_, valn, cs) =>
-            if gn < valn then PariGen.GInt (IntInf.fromInt 0)
-            else if gn - valn >= Vector.length cs then argErr ("polcoef", "precision exceeded in polcoef")
-            else Vector.sub (cs, gn - valn)
+          PariGen.GPol (v, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let
+                       val mapped = trimPolyCoeffs (Vector.map (fn co =>
+                         polcoef c [co, PariGen.GInt (IntInf.fromInt gn), PariGen.GStr vt]) cs)
+                     in
+                       if Vector.length mapped = 0 then PariGen.GInt (IntInf.fromInt 0)
+                       else PariGen.GPol (v, mapped)
+                     end
+                   else if gn < 0 orelse gn >= Vector.length cs then PariGen.GInt (IntInf.fromInt 0)
+                   else Vector.sub (cs, gn)
+               | NONE =>
+                   if gn < 0 orelse gn >= Vector.length cs then PariGen.GInt (IntInf.fromInt 0)
+                   else Vector.sub (cs, gn))
+        | PariGen.GSer (v, valn, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let
+                       val (v2, cs2) = normalizeSerCoeffs (valn, Vector.map (fn co =>
+                         polcoef c [co, PariGen.GInt (IntInf.fromInt gn), PariGen.GStr vt]) cs)
+                     in
+                       PariGen.GSer (v, v2, cs2)
+                     end
+                   else if gn < valn then PariGen.GInt (IntInf.fromInt 0)
+                   else if gn - valn >= Vector.length cs then argErr ("polcoef", "precision exceeded in polcoef")
+                   else Vector.sub (cs, gn - valn)
+               | NONE =>
+                   if gn < valn then PariGen.GInt (IntInf.fromInt 0)
+                   else if gn - valn >= Vector.length cs then argErr ("polcoef", "precision exceeded in polcoef")
+                   else Vector.sub (cs, gn - valn))
         | g => if gn = 0 then g else PariGen.GInt (IntInf.fromInt 0)
     end
 
   fun polcoeff (c : PariGen.ctx) (xs : args) : PariGen.gen = polcoef c xs
 
-  fun poldegree (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun poldegree (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val gx = case xs of [a] => a | [a, _] => a | _ => argErr ("poldegree", "expected (x) or (x, v)")
+      val (gx, vOpt) =
+        case xs of
+            [a] => (a, NONE)
+          | [a, gv] => (a, SOME (optVarName "poldegree" gv))
+          | _ => argErr ("poldegree", "expected (x) or (x, v)")
+      fun maxDegOpt (NONE, b) = b
+        | maxDegOpt (a, NONE) = a
+        | maxDegOpt (SOME a, SOME b) = SOME (Int.max (a, b))
+      fun degInVar g vt =
+        case poldegree c [g, PariGen.GStr vt] of
+            PariGen.GInt k => SOME (IntInf.toInt k)
+          | _ => NONE
     in
       case gx of
-          PariGen.GPol (_, cs) =>
-            let val t = trimPolyCoeffs cs
-            in if Vector.length t = 0 then PariGen.GInf ~1
-               else PariGen.GInt (IntInf.fromInt (Vector.length t - 1))
+          PariGen.GPol (v, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let
+                       val best = Vector.foldl (fn (co, acc) => maxDegOpt (acc, degInVar co vt)) NONE cs
+                     in
+                       case best of
+                           NONE => PariGen.GInf ~1
+                         | SOME d => PariGen.GInt (IntInf.fromInt d)
+                     end
+                   else
+                     let val t = trimPolyCoeffs cs
+                     in if Vector.length t = 0 then PariGen.GInf ~1
+                        else PariGen.GInt (IntInf.fromInt (Vector.length t - 1))
+                     end
+               | NONE =>
+                   let val t = trimPolyCoeffs cs
+                   in if Vector.length t = 0 then PariGen.GInf ~1
+                      else PariGen.GInt (IntInf.fromInt (Vector.length t - 1))
+                   end)
+        | PariGen.GSer (v, valn, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     let val best = Vector.foldl (fn (co, acc) => maxDegOpt (acc, degInVar co vt)) NONE cs
+                     in case best of NONE => PariGen.GInf ~1 | SOME d => PariGen.GInt (IntInf.fromInt d) end
+                   else
+                     let val (v2, cs2) = normalizeSerCoeffs (valn, cs)
+                     in if Vector.length cs2 = 0 then PariGen.GInf ~1
+                        else PariGen.GInt (IntInf.fromInt (v2 + Vector.length cs2 - 1))
+                     end
+               | NONE =>
+                   let val (v2, cs2) = normalizeSerCoeffs (valn, cs)
+                   in if Vector.length cs2 = 0 then PariGen.GInf ~1
+                      else PariGen.GInt (IntInf.fromInt (v2 + Vector.length cs2 - 1))
+                   end)
+        | PariGen.GRFrac (_, num, den) =>
+            let
+              val dn = case vOpt of NONE => poldegree c [num] | SOME vt => poldegree c [num, PariGen.GStr vt]
+              val dd = case vOpt of NONE => poldegree c [den] | SOME vt => poldegree c [den, PariGen.GStr vt]
+            in
+              case (dn, dd) of
+                  (PariGen.GInt a, PariGen.GInt b) => PariGen.GInt (IntInf.- (a, b))
+                | _ => PariGen.GInf ~1
             end
-        | PariGen.GSer (_, valn, cs) =>
-            if Vector.length cs = 0 then PariGen.GInf ~1
-            else PariGen.GInt (IntInf.fromInt (valn + Vector.length cs - 1))
         | _ =>
             if isZeroGen gx then PariGen.GInf ~1
             else PariGen.GInt (IntInf.fromInt 0)
     end
 
-  fun pollead (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun pollead (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val gx = case xs of [a] => a | [a, _] => a | _ => argErr ("pollead", "expected (x) or (x, v)")
+      val (gx, vOpt) =
+        case xs of
+            [a] => (a, NONE)
+          | [a, gv] => (a, SOME (optVarName "pollead" gv))
+          | _ => argErr ("pollead", "expected (x) or (x, v)")
     in
       case gx of
-          PariGen.GPol (_, cs) =>
-            let val t = trimPolyCoeffs cs
-            in if Vector.length t = 0 then PariGen.GInt (IntInf.fromInt 0)
-               else Vector.sub (t, Vector.length t - 1)
-            end
-        | PariGen.GSer (_, _, cs) =>
-            if Vector.length cs = 0 then PariGen.GInt (IntInf.fromInt 0)
-            else Vector.sub (cs, 0)
+          PariGen.GPol (v, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     (case poldegree c [gx, PariGen.GStr vt] of
+                          PariGen.GInt d => polcoef c [gx, PariGen.GInt d, PariGen.GStr vt]
+                        | _ => PariGen.GInt (IntInf.fromInt 0))
+                   else
+                     let val t = trimPolyCoeffs cs
+                     in if Vector.length t = 0 then PariGen.GInt (IntInf.fromInt 0)
+                        else Vector.sub (t, Vector.length t - 1)
+                     end
+               | NONE =>
+                   let val t = trimPolyCoeffs cs
+                   in if Vector.length t = 0 then PariGen.GInt (IntInf.fromInt 0)
+                      else Vector.sub (t, Vector.length t - 1)
+                   end)
+        | PariGen.GSer (v, valn, cs) =>
+            (case vOpt of
+                 SOME vt =>
+                   if vt <> v then
+                     (case poldegree c [gx, PariGen.GStr vt] of
+                          PariGen.GInt d => polcoef c [gx, PariGen.GInt d, PariGen.GStr vt]
+                        | _ => PariGen.GInt (IntInf.fromInt 0))
+                   else
+                     let val (_, cs2) = normalizeSerCoeffs (valn, cs)
+                     in if Vector.length cs2 = 0 then PariGen.GInt (IntInf.fromInt 0)
+                        else Vector.sub (cs2, 0)
+                     end
+               | NONE =>
+                   let val (_, cs2) = normalizeSerCoeffs (valn, cs)
+                   in if Vector.length cs2 = 0 then PariGen.GInt (IntInf.fromInt 0)
+                      else Vector.sub (cs2, 0)
+                   end)
         | g => g
     end
 
@@ -6463,41 +8297,172 @@ struct
   fun polsylvestermatrix (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (ga, gb) = expect2 "polsylvestermatrix" xs
-      val rows = IntPoly.sylvesterMatrix (#2 (genToIntPoly "polsylvestermatrix" ga),
-                                           #2 (genToIntPoly "polsylvestermatrix" gb))
     in
-      PariGen.GMat (Vector.map (Vector.map PariGen.GInt) rows)
+      if isIntPolyGen ga andalso isIntPolyGen gb then
+        let
+          val rows = IntPoly.sylvesterMatrix (#2 (genToIntPoly "polsylvestermatrix" ga),
+                                              #2 (genToIntPoly "polsylvestermatrix" gb))
+        in
+          PariGen.GMat (Vector.map (Vector.map PariGen.GInt) rows)
+        end
+      else
+        let
+          val (_, pa) = genToRatPoly "polsylvestermatrix" ga
+          val (_, pb) = genToRatPoly "polsylvestermatrix" gb
+          val da = RatPoly.degree pa
+          val db = RatPoly.degree pb
+        in
+          if da < 0 orelse db < 0 then
+            MathError.raiseError (MathError.Domain, "PariPart1.polsylvestermatrix", "zero polynomial")
+          else
+            let
+              val dim = da + db
+              val rows = Vector.tabulate (dim, fn i =>
+                if i < db then
+                  Vector.tabulate (dim, fn j =>
+                    let val idx = da - (j - i)
+                    in if j >= i andalso idx >= 0 andalso idx <= da then ratToGen (RatPoly.coeff (pa, idx))
+                       else PariGen.GInt (IntInf.fromInt 0)
+                    end)
+                else
+                  let val r = i - db
+                  in
+                    Vector.tabulate (dim, fn j =>
+                      let val idx = db - (j - r)
+                      in if j >= r andalso idx >= 0 andalso idx <= db then ratToGen (RatPoly.coeff (pb, idx))
+                         else PariGen.GInt (IntInf.fromInt 0)
+                      end)
+                  end)
+            in
+              PariGen.GMat rows
+            end
+        end
     end
 
-  fun polsym (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun polsym (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (gx, gn) = expect2 "polsym" xs
-      val syms = IntPoly.newtonSym (#2 (genToIntPoly "polsym" gx), asSmallInt "polsym" gn)
+      val k = asSmallInt "polsym" gn
+      val _ =
+        if k < 0 then MathError.raiseError (MathError.Domain, "PariPart1.polsym", "k must be >= 0")
+        else checkBudgetCount (#budget c, "PariPart1.polsym", k + 1)
     in
-      PariGen.GCol (Vector.map PariGen.GInt syms)
+      if isIntPolyGen gx then
+        let val (_, ip) = genToIntPoly "polsym" gx
+        in
+          if IntPoly.degree ip >= 0 andalso IntPoly.lead ip = IntInf.fromInt 1 then
+            PariGen.GCol (Vector.map PariGen.GInt (IntPoly.newtonSym (ip, k)))
+          else
+            let
+              val (_, rp) = genToRatPoly "polsym" gx
+              val d = RatPoly.degree rp
+              val _ = if d < 0 then MathError.raiseError (MathError.Domain, "PariPart1.polsym", "zero polynomial") else ()
+              val lc = RatPoly.lead rp
+              val a = Vector.tabulate (d + 1, fn j => Rational./ (RatPoly.coeff (rp, d - j), lc))
+              val arr = Array.array (k + 1, Rational.zero)
+              val () = Array.update (arr, 0, Rational.fromInt d)
+              fun fill m =
+                if m > k then ()
+                else
+                  let
+                    val lim = Int.min (m - 1, d)
+                    fun sumTerms j acc =
+                      if j > lim then acc
+                      else sumTerms (j + 1) (Rational.- (acc, Rational.* (Vector.sub (a, j), Array.sub (arr, m - j))))
+                    val s0 = sumTerms 1 Rational.zero
+                    val sm = if m <= d then Rational.- (s0, Rational.* (Rational.fromInt m, Vector.sub (a, m))) else s0
+                  in
+                    Array.update (arr, m, sm);
+                    fill (m + 1)
+                  end
+              val () = fill 1
+            in
+              PariGen.GCol (Vector.tabulate (k + 1, fn i => ratToGen (Array.sub (arr, i))))
+            end
+        end
+      else
+        let
+          val (_, rp) = genToRatPoly "polsym" gx
+          val d = RatPoly.degree rp
+          val _ = if d < 0 then MathError.raiseError (MathError.Domain, "PariPart1.polsym", "zero polynomial") else ()
+          val lc = RatPoly.lead rp
+          val a = Vector.tabulate (d + 1, fn j => Rational./ (RatPoly.coeff (rp, d - j), lc))
+          val arr = Array.array (k + 1, Rational.zero)
+          val () = Array.update (arr, 0, Rational.fromInt d)
+          fun fill m =
+            if m > k then ()
+            else
+              let
+                val lim = Int.min (m - 1, d)
+                fun sumTerms j acc =
+                  if j > lim then acc
+                  else sumTerms (j + 1) (Rational.- (acc, Rational.* (Vector.sub (a, j), Array.sub (arr, m - j))))
+                val s0 = sumTerms 1 Rational.zero
+                val sm = if m <= d then Rational.- (s0, Rational.* (Rational.fromInt m, Vector.sub (a, m))) else s0
+              in
+                Array.update (arr, m, sm);
+                fill (m + 1)
+              end
+          val () = fill 1
+        in
+          PariGen.GCol (Vector.tabulate (k + 1, fn i => ratToGen (Array.sub (arr, i))))
+        end
     end
 
   fun polrecip (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val gx = expect1 "polrecip" xs
-      val (v, ip) = genToIntPoly "polrecip" gx
     in
-      intPolyToGen (v, IntPoly.recip ip)
+      if isIntPolyGen gx then
+        let val (v, ip) = genToIntPoly "polrecip" gx
+        in intPolyToGen (v, IntPoly.recip ip) end
+      else
+        let
+          val (v, rp) = genToRatPoly "polrecip" gx
+          val cs = RatPoly.toCoeffs rp
+          val n = Vector.length cs
+        in
+          ratPolyToGen (v, RatPoly.fromCoeffs (Vector.tabulate (n, fn i => Vector.sub (cs, n - 1 - i))))
+        end
     end
 
   fun poltomonic (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val gx = case xs of [a] => a | [a, _] => a | _ => argErr ("poltomonic", "expected (P) or (P, v)")
-      val (v, ip) = genToIntPoly "poltomonic" gx
     in
-      intPolyToGen (v, IntPoly.toMonic ip)
+      if isIntPolyGen gx then
+        let val (v, ip) = genToIntPoly "poltomonic" gx
+        in intPolyToGen (v, IntPoly.toMonic ip) end
+      else
+        let
+          val (v, rp) = genToRatPoly "poltomonic" gx
+          val (ip, _) = RatPoly.clearDenom rp
+        in
+          intPolyToGen (v, IntPoly.toMonic ip)
+        end
     end
 
   fun polgraeffe (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (v, ip) = genToIntPoly "polgraeffe" (expect1 "polgraeffe" xs)
+      val gx = expect1 "polgraeffe" xs
     in
-      intPolyToGen (v, IntPoly.graeffe ip)
+      if isIntPolyGen gx then
+        let val (v, ip) = genToIntPoly "polgraeffe" gx
+        in intPolyToGen (v, IntPoly.graeffe ip) end
+      else
+        let
+          val (v, rp) = genToRatPoly "polgraeffe" gx
+          val cs = RatPoly.toCoeffs rp
+          val n = Vector.length cs
+          val evenLen = (n + 1) div 2
+          val oddLen = n div 2
+          val gP = RatPoly.fromCoeffs (Vector.tabulate (evenLen, fn i => Vector.sub (cs, 2 * i)))
+          val hP = RatPoly.fromCoeffs (Vector.tabulate (oddLen, fn i => Vector.sub (cs, 2 * i + 1)))
+          val g2 = RatPoly.mul (gP, gP)
+          val xh2 = RatPoly.mul (RatPoly.x, RatPoly.mul (hP, hP))
+        in
+          ratPolyToGen (v, RatPoly.sub (g2, xh2))
+        end
     end
 
   fun polhensellift (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -6618,56 +8583,132 @@ struct
       PariGen.GReal (PolyFactor.rootsBound (#bitPrec c) rp)
     end
 
+  fun ratCauchyBound (rp : RatPoly.t) : Rational.t =
+    let
+      val d = RatPoly.degree rp
+    in
+      if d <= 0 then Rational.one
+      else
+        let
+          val lc = Rational.abs (RatPoly.lead rp)
+          fun loop i best =
+            if i >= d then Rational.+ (Rational.one, best)
+            else
+              let val ratio = Rational./ (Rational.abs (RatPoly.coeff (rp, i)), lc)
+              in loop (i + 1) (if Rational.> (ratio, best) then ratio else best) end
+        in
+          loop 0 Rational.zero
+        end
+    end
+
+  datatype bound_ep = EpNegInf | EpPosInf | EpFin of Rational.t
+
+  fun parseRealIntervalForPoly (oper : string, rp : RatPoly.t, ga : PariGen.gen, gb : PariGen.gen)
+      : (Rational.t * Rational.t) option * bool =
+    (* Returns (rangeOpt, emptyInterval). *)
+    let
+      fun classify g =
+        case g of
+            PariGen.GInf sgn => if sgn < 0 then EpNegInf else EpPosInf
+          | PariGen.GInt n => EpFin (Rational.fromIntInf n)
+          | PariGen.GFrac q => EpFin q
+          | PariGen.GReal rb =>
+              if RealBall.isFinite rb then
+                (case BigFloat.toRational (RealBall.mid rb) of
+                     SOME q => EpFin q
+                   | NONE => argErr (oper, "non-finite real endpoint"))
+              else if BigFloat.sign (RealBall.mid rb) >= 0 then EpPosInf
+              else EpNegInf
+          | _ => argErr (oper, "expected real or infinity interval endpoint")
+      val bnd = ratCauchyBound rp
+    in
+      case (classify ga, classify gb) of
+          (EpNegInf, EpPosInf) => (NONE, false)
+        | (EpPosInf, _) => (NONE, true)
+        | (_, EpNegInf) => (NONE, true)
+        | (EpNegInf, EpFin b) =>
+            let val lo = if Rational.< (Rational.~ bnd, b) then Rational.~ bnd else Rational.- (b, Rational.one)
+            in (SOME (lo, b), false) end
+        | (EpFin a, EpPosInf) =>
+            let val hi = if Rational.> (bnd, a) then bnd else Rational.+ (a, Rational.one)
+            in (SOME (a, hi), false) end
+        | (EpFin a, EpFin b) => (SOME (a, b), Rational.> (a, b))
+    end
+
   fun polrootsreal (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, rangeOpt) =
+      val (gp, pairOpt) =
         case xs of
             [a] => (a, NONE)
           | [a, PariGen.GVec v] =>
-              if Vector.length v = 2 then
-                (a, SOME (asRat "polrootsreal" (Vector.sub (v, 0)), asRat "polrootsreal" (Vector.sub (v, 1))))
+              if Vector.length v = 2 then (a, SOME (Vector.sub (v, 0), Vector.sub (v, 1)))
               else argErr ("polrootsreal", "expected [a, b] interval")
           | _ => argErr ("polrootsreal", "expected (T) or (T, [a, b])")
       val (_, rp) = genToRatPoly "polrootsreal" gp
-      val roots = PolyFactor.rootsReal (#bitPrec c) (rp, rangeOpt)
-      val expanded = List.concat (List.map (fn (r, m) => List.tabulate (m, fn _ => PariGen.GReal r)) roots)
+      val (rangeOpt, emptyInt) =
+        case pairOpt of
+            NONE => (NONE, false)
+          | SOME (ga, gb) => parseRealIntervalForPoly ("polrootsreal", rp, ga, gb)
     in
-      PariGen.GCol (Vector.fromList expanded)
+      if emptyInt then PariGen.GCol (Vector.fromList [])
+      else
+        let
+          val roots = PolyFactor.rootsReal (#bitPrec c) (rp, rangeOpt)
+          val expanded = List.concat (List.map (fn (r, m) => List.tabulate (m, fn _ => PariGen.GReal r)) roots)
+        in
+          PariGen.GCol (Vector.fromList expanded)
+        end
     end
 
   fun polsturm (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, rangeOpt) =
+      val (gp, pairOpt) =
         case xs of
             [a] => (a, NONE)
           | [a, PariGen.GVec v] =>
-              if Vector.length v = 2 then
-                (a, SOME (asRat "polsturm" (Vector.sub (v, 0)), asRat "polsturm" (Vector.sub (v, 1))))
+              if Vector.length v = 2 then (a, SOME (Vector.sub (v, 0), Vector.sub (v, 1)))
               else argErr ("polsturm", "expected [a, b] interval")
-          | [a, ga, gb] => (a, SOME (asRat "polsturm" ga, asRat "polsturm" gb))
+          | [a, ga, gb] => (a, SOME (ga, gb))
           | _ => argErr ("polsturm", "expected (T), (T, [a, b]), or (T, a, b)")
       val (_, rp) = genToRatPoly "polsturm" gp
+      val (rangeOpt, emptyInt) =
+        case pairOpt of
+            NONE => (NONE, false)
+          | SOME (ga, gb) => parseRealIntervalForPoly ("polsturm", rp, ga, gb)
       val count =
-        case rangeOpt of
-            NONE => PolyFactor.sturmCount (rp, NONE)
-          | SOME (a, b) =>
-              (case Rational.compare (a, b) of
-                   GREATER => 0
-                 | EQUAL =>
-                     if Rational.isZero (RatPoly.eval (rp, a)) then 1 else 0
-                 | LESS =>
-                     let val base = PolyFactor.sturmCount (rp, SOME (a, b))
-                     in if Rational.isZero (RatPoly.eval (rp, a)) then base + 1 else base end)
+        if emptyInt then 0
+        else
+          case rangeOpt of
+              NONE => PolyFactor.sturmCount (rp, NONE)
+            | SOME (a, b) =>
+                (case Rational.compare (a, b) of
+                     GREATER => 0
+                   | EQUAL =>
+                       if Rational.isZero (RatPoly.eval (rp, a)) then 1 else 0
+                   | LESS =>
+                       let val base = PolyFactor.sturmCount (rp, SOME (a, b))
+                       in if Rational.isZero (RatPoly.eval (rp, a)) then base + 1 else base end)
     in
       PariGen.GInt (IntInf.fromInt count)
     end
 
   fun polrootsmod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, gp0) = expect2 "polrootsmod" xs
-      val p = asInt "polrootsmod" gp0
-      val (_, ip) = genToIntPoly "polrootsmod" gp
+      val (gp, p) =
+        case xs of
+            [a, b] => (a, asInt "polrootsmod" b)
+          | [a as PariGen.GPol (_, cs)] =>
+              (case findIntModPolyMod cs of
+                   SOME pm => (a, pm)
+                 | NONE => argErr ("polrootsmod", "expected (T, p)"))
+          | _ => argErr ("polrootsmod", "expected (T, p)")
       val r = Zn.make p
+      val _ =
+        case Zn.fieldCtxOpt r of
+            SOME _ => ()
+          | NONE => MathError.raiseError (MathError.NotPrime, "PariPart1.polrootsmod", "p must be prime")
+      val (_, zcs) = genToZnPoly "polrootsmod" (r, NONE, gp)
+      val ip = IntPoly.fromCoeffs (Vector.map Zn.lift zcs)
       val rs = PolyCtx.rootsModPrime (p, ip)
     in
       PariGen.GCol (Vector.fromList (List.map (fn x => PariGen.GIntMod (r, Zn.ofInt (r, x))) rs))
@@ -6675,10 +8716,11 @@ struct
 
   fun polrootsff (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gp, _, gf) =
+      val (gp, pOpt, gf) =
         case xs of
             [a] => (a, NONE, NONE)
-          | [a, b, c0] => (a, SOME b, SOME c0)
+          | [a, b] => (a, NONE, SOME b)
+          | [a, b, c0] => (a, SOME (asInt "polrootsff" b), SOME c0)
           | _ => argErr ("polrootsff", "expected (T) or (T, p, A)")
     in
       case gp of
@@ -6690,11 +8732,20 @@ struct
                          PariGen.GFfElt (f, _) => SOME f
                        | _ => findField (i + 1)
               val f =
-                case (gf, findField 0) of
-                    (SOME (PariGen.GFfElt (f0, _)), _) => f0
-                  | (_, SOME f0) => f0
+                case (gf, pOpt, findField 0) of
+                    (SOME (PariGen.GFfElt (f0, _)), _, _) => f0
+                  | (SOME (PariGen.GPol (_, acs)), SOME p, _) =>
+                      let
+                        val r = Zn.make p
+                        val (_, zcs) = genToZnPoly "polrootsff" (r, NONE, PariGen.GPol ("a", acs))
+                      in
+                        FiniteField.fromPoly (p, Vector.map Zn.lift zcs)
+                      end
+                  | (_, _, SOME f0) => f0
                   | _ => argErr ("polrootsff", "expected finite field polynomial")
-              fun toElt (PariGen.GFfElt (_, e)) = e
+              fun toElt (PariGen.GFfElt (f2, e)) =
+                    if sameFiniteField (f, f2) then e
+                    else MathError.raiseError (MathError.RingMismatch, "PariPart1.polrootsff", "incompatible finite field coefficients")
                 | toElt (PariGen.GInt n) = FiniteField.ofInt (f, n)
                 | toElt (PariGen.GIntMod (_, e)) = FiniteField.ofInt (f, Zn.lift e)
                 | toElt _ = argErr ("polrootsff", "bad coeff")
@@ -6861,7 +8912,7 @@ struct
             [l] => (l, SpecialPoly.InvJ, "x", "y")
           | [l, gi] => (l, modInvFromCode (asSmallInt "polmodular" gi), "x", "y")
           | [l, gi, PariGen.GPol (v1, _), PariGen.GPol (v2, _)] => (l, modInvFromCode (asSmallInt "polmodular" gi), v1, v2)
-          | [l, gi, _, PariGen.GStr v1, PariGen.GStr v2] => (l, modInvFromCode (asSmallInt "polmodular" gi), v1, v2)
+          | [l, gi, PariGen.GStr v1, PariGen.GStr v2] => (l, modInvFromCode (asSmallInt "polmodular" gi), v1, v2)
           | _ => argErr ("polmodular", "expected (L, [inv], [vx, vy])")
       val rows = SpecialPoly.modularPoly {
         level = asSmallInt "polmodular" gl,
@@ -6888,17 +8939,21 @@ struct
 
   fun serconvol (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect2 "serconvol" xs of
-        (PariGen.GSer (v1, val1, cs1), PariGen.GSer (_, val2, cs2)) =>
-          let
-            val rctx = genRingCtx c
-            val s1 = PowerSeries.fromCoeffs rctx {valuation = val1, coeffs = cs1}
-            val s2 = PowerSeries.fromCoeffs rctx {valuation = val2, coeffs = cs2}
-            val res = PowerSeries.convol rctx (s1, s2)
-            val rv = PowerSeries.valuation res
-            val rp = PowerSeries.relPrec res
-          in
-            PariGen.GSer (v1, rv, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (res, rv + i)))
-          end
+        (PariGen.GSer (v1, val1, cs1), PariGen.GSer (v2, val2, cs2)) =>
+          if v1 <> v2 then
+            MathError.raiseError (MathError.RingMismatch, "PariPart1.serconvol", "power series variables must match")
+          else
+            let
+              val rctx = genRingCtx c
+              val s1 = PowerSeries.fromCoeffs rctx {valuation = val1, coeffs = cs1}
+              val s2 = PowerSeries.fromCoeffs rctx {valuation = val2, coeffs = cs2}
+              val res = PowerSeries.convol rctx (s1, s2)
+              val rv = PowerSeries.valuation res
+              val rp = PowerSeries.relPrec res
+              val (v3, cs3) = normalizeSerCoeffs (rv, Vector.tabulate (rp, fn i => PowerSeries.coeff rctx (res, rv + i)))
+            in
+              PariGen.GSer (v1, v3, cs3)
+            end
       | _ => argErr ("serconvol", "expected two t_SER")
 
   fun serlaplace (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -7032,7 +9087,7 @@ struct
       val pr = asSmallInt "polrootspadic" gr
       val roots = PadicPoly.rootsPadic (f, ip, pr)
     in
-      PariGen.GVec (Vector.fromList (List.map (fn r => PariGen.GPadic (f, r)) roots))
+      PariGen.GCol (Vector.fromList (List.map (fn r => PariGen.GPadic (f, r)) roots))
     end
 
   fun factorpadic (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -7088,10 +9143,11 @@ struct
   fun matid (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     intMatToGen (IntMat.identity (asSmallInt "matid" (expect1 "matid" xs)))
 
-  fun matdiagonal (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun matdiagonal (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val v = asVec "matdiagonal" (expect1 "matdiagonal" xs)
       val n = Vector.length v
+      val _ = MathBudget.checkMatrixDim (#budget c, "PariPart1.matdiagonal", n, n)
     in
       PariGen.GMat (Vector.tabulate (n, fn i =>
         Vector.tabulate (n, fn j =>
@@ -7105,12 +9161,12 @@ struct
       case gm of
           PariGen.GMat m =>
             let
-              val nr = Vector.length m
+              val (nr, nc) = matDims ("matisdiagonal", m)
               val ok =
-                if nr = 0 then true
+                if nr <> nc then false
+                else if nr = 0 then true
                 else
                   let
-                    val nc = Vector.length (Vector.sub (m, 0))
                     fun checkR i =
                       if i >= nr then true
                       else
@@ -7124,7 +9180,7 @@ struct
                           checkC 0 andalso checkR (i + 1)
                         end
                   in
-                    nr = nc andalso checkR 0
+                    checkR 0
                   end
             in
               boolToGen ok
@@ -7172,20 +9228,44 @@ struct
     let
       val gp = expect1 "matcompanion" xs
     in
-      if isIntPolyGen gp then intMatToGen (IntMat.companion (#2 (genToIntPoly "matcompanion" gp)))
+      if isIntPolyGen gp then
+        let val (_, ip) = genToIntPoly "matcompanion" gp
+        in
+          if IntPoly.degree ip < 0 then
+            MathError.raiseError (MathError.Domain, "PariPart1.matcompanion", "zero polynomial")
+          else if IntPoly.degree ip = 0 then
+            PariGen.GMat (Vector.fromList [])
+          else if IntPoly.lead ip = IntInf.fromInt 1 then
+            intMatToGen (IntMat.companion ip)
+          else
+            let
+              val (_, rp) = genToRatPoly "matcompanion" gp
+              val d = RatPoly.degree rp
+              val lc = RatPoly.lead rp
+            in
+              ratMatToGen (RatMat.fromRows (Vector.tabulate (d, fn i =>
+                Vector.tabulate (d, fn j =>
+                  if j = d - 1 then Rational.~ (Rational./ (RatPoly.coeff (rp, i), lc))
+                  else if i = j + 1 then Rational.one
+                  else Rational.zero))))
+            end
+        end
       else
         let
           val (_, rp) = genToRatPoly "matcompanion" gp
           val d = RatPoly.degree rp
-          val lc = RatPoly.lead rp
         in
-          if d <= 0 then PariGen.GMat (Vector.fromList [])
+          if d < 0 then MathError.raiseError (MathError.Domain, "PariPart1.matcompanion", "zero polynomial")
+          else if d = 0 then PariGen.GMat (Vector.fromList [])
           else
-            ratMatToGen (RatMat.fromRows (Vector.tabulate (d, fn i =>
-              Vector.tabulate (d, fn j =>
-                if j = d - 1 then Rational.~ (Rational./ (RatPoly.coeff (rp, i), lc))
-                else if i = j + 1 then Rational.one
-                else Rational.zero))))
+            let val lc = RatPoly.lead rp
+            in
+              ratMatToGen (RatMat.fromRows (Vector.tabulate (d, fn i =>
+                Vector.tabulate (d, fn j =>
+                  if j = d - 1 then Rational.~ (Rational./ (RatPoly.coeff (rp, i), lc))
+                  else if i = j + 1 then Rational.one
+                  else Rational.zero))))
+            end
         end
     end
 
@@ -7196,30 +9276,85 @@ struct
             (PariGen.GStr s1, PariGen.GStr s2) => PariGen.GStr (s1 ^ s2)
           | (PariGen.GVec v1, PariGen.GVec v2) =>
               PariGen.GVec (Vector.concat [v1, v2])
+          | (PariGen.GVec v1, PariGen.GMat m2) =>
+              let val (nr2, nc2) = matDims ("concat", m2)
+              in
+                if nr2 = 0 then PariGen.GMat (Vector.fromList [v1])
+                else if Vector.length v1 <> nc2 then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.concat", "row length mismatch")
+                else PariGen.GMat (Vector.concat [Vector.fromList [v1], m2])
+              end
+          | (PariGen.GMat m1, PariGen.GVec v2) =>
+              let val (nr1, nc1) = matDims ("concat", m1)
+              in
+                if nr1 = 0 then PariGen.GMat (Vector.fromList [v2])
+                else if Vector.length v2 <> nc1 then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.concat", "row length mismatch")
+                else PariGen.GMat (Vector.concat [m1, Vector.fromList [v2]])
+              end
+          | (PariGen.GMat m1, PariGen.GCol c2) =>
+              let val (nr1, _) = matDims ("concat", m1)
+              in
+                if nr1 = 0 then PariGen.GMat (Vector.map (fn x => Vector.fromList [x]) c2)
+                else if Vector.length c2 <> nr1 then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.concat", "column length mismatch")
+                else PariGen.GMat (Vector.tabulate (nr1, fn i =>
+                  Vector.concat [Vector.sub (m1, i), Vector.fromList [Vector.sub (c2, i)]]))
+              end
+          | (PariGen.GCol c1, PariGen.GMat m2) =>
+              let val (nr2, _) = matDims ("concat", m2)
+              in
+                if nr2 = 0 then PariGen.GMat (Vector.map (fn x => Vector.fromList [x]) c1)
+                else if Vector.length c1 <> nr2 then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.concat", "column length mismatch")
+                else PariGen.GMat (Vector.tabulate (nr2, fn i =>
+                  Vector.concat [Vector.fromList [Vector.sub (c1, i)], Vector.sub (m2, i)]))
+              end
           | (PariGen.GVec v1, x) =>
               PariGen.GVec (Vector.concat [v1, Vector.fromList [x]])
           | (x, PariGen.GVec v2) =>
               PariGen.GVec (Vector.concat [Vector.fromList [x], v2])
           | (PariGen.GCol v1, PariGen.GCol v2) =>
               PariGen.GCol (Vector.concat [v1, v2])
+          | (PariGen.GCol v1, x) =>
+              PariGen.GCol (Vector.concat [v1, Vector.fromList [x]])
+          | (x, PariGen.GCol v2) =>
+              PariGen.GCol (Vector.concat [Vector.fromList [x], v2])
+          | (PariGen.GVecSmall v1, PariGen.GVecSmall v2) =>
+              PariGen.GVecSmall (Vector.concat [v1, v2])
           | (PariGen.GMat m1, PariGen.GMat m2) =>
               let
-                val nr1 = Vector.length m1
-                val nr2 = Vector.length m2
+                val (nr1, _) = matDims ("concat", m1)
+                val (nr2, _) = matDims ("concat", m2)
               in
                 if nr1 = 0 then PariGen.GMat m2
                 else if nr2 = 0 then PariGen.GMat m1
-                else if nr1 <> nr2 then argErr ("concat", "matrix row count mismatch")
+                else if nr1 <> nr2 then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.concat", "matrix row count mismatch")
                 else PariGen.GMat (Vector.tabulate (nr1, fn i =>
                   Vector.concat [Vector.sub (m1, i), Vector.sub (m2, i)]))
               end
           | _ => PariGen.GVec (Vector.fromList [a, b])
+      fun concatMany (elems : PariGen.gen list) : PariGen.gen =
+        case elems of
+            [] => PariGen.GVec (Vector.fromList [])
+          | [x] => x
+          | h :: t =>
+              if List.all (fn PariGen.GStr _ => true | _ => false) elems then
+                PariGen.GStr (String.concat (List.map (fn PariGen.GStr s => s | _ => "") elems))
+              else if List.all (fn PariGen.GVec _ => true | _ => false) elems then
+                PariGen.GVec (Vector.concat (List.map (fn PariGen.GVec v => v | _ => Vector.fromList []) elems))
+              else if List.all (fn PariGen.GCol _ => true | _ => false) elems then
+                PariGen.GCol (Vector.concat (List.map (fn PariGen.GCol v => v | _ => Vector.fromList []) elems))
+              else if List.all (fn PariGen.GVecSmall _ => true | _ => false) elems then
+                PariGen.GVecSmall (Vector.concat (List.map (fn PariGen.GVecSmall v => v | _ => Vector.fromList []) elems))
+              else
+                List.foldl (fn (x, acc) => concat2 (acc, x)) h t
     in
       case xs of
-          [PariGen.GVec v] =>
-            if Vector.length v = 0 then PariGen.GVec (Vector.fromList [])
-            else Vector.foldl (fn (x, acc) => concat2 (acc, x)) (Vector.sub (v, 0))
-                   (Vector.tabulate (Vector.length v - 1, fn i => Vector.sub (v, i + 1)))
+          [PariGen.GVec v] => concatMany (Vector.foldr op :: [] v)
+        | [PariGen.GCol v] => concatMany (Vector.foldr op :: [] v)
+        | [PariGen.GList l] => concatMany l
         | [a, b] => concat2 (a, b)
         | _ => argErr ("concat", "expected (x, y) or (v)")
     end
@@ -7229,11 +9364,13 @@ struct
       val gm = expect1 "matconcat" xs
       val blockGrid =
         case gm of
-            PariGen.GMat m => m
+            PariGen.GMat m =>
+              let val _ = matDims ("matconcat", m) in m end
           | PariGen.GVec v => Vector.fromList [v]
           | PariGen.GCol v => Vector.map (fn x => Vector.fromList [x]) v
           | _ => argErr ("matconcat", "expected block matrix or vector")
-      fun toMatBlock (PariGen.GMat m) = m
+      fun toMatBlock (PariGen.GMat m) =
+            let val _ = matDims ("matconcat", m) in m end
         | toMatBlock (PariGen.GVec v) = Vector.fromList [v]
         | toMatBlock (PariGen.GCol v) = Vector.map (fn x => Vector.fromList [x]) v
         | toMatBlock x = Vector.fromList [Vector.fromList [x]]
@@ -7244,45 +9381,111 @@ struct
           val ncB = Vector.length rowBlocks
           val mats = Vector.tabulate (ncB, fn cIdx => toMatBlock (Vector.sub (rowBlocks, cIdx)))
           val subRows = if ncB = 0 then 0 else Vector.length (Vector.sub (mats, 0))
+          val () = Vector.app (fn bm =>
+            if Vector.length bm <> subRows then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.matconcat", "block row height mismatch")
+            else ()) mats
         in
           Vector.tabulate (subRows, fn i =>
             Vector.concat (List.tabulate (ncB, fn cIdx => Vector.sub (Vector.sub (mats, cIdx), i))))
         end
+      val res = Vector.concat (List.tabulate (nrB, buildBlockRow))
+      val _ = matDims ("matconcat", res)
     in
-      PariGen.GMat (Vector.concat (List.tabulate (nrB, buildBlockRow)))
+      PariGen.GMat res
     end
 
-  fun matmuldiagonal (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun matmuldiagonal (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (gm, gd) = expect2 "matmuldiagonal" xs
-      val m = genToIntMat "matmuldiagonal" gm
-      val d = Vector.map (asInt "matmuldiagonal") (asVec "matmuldiagonal" gd)
+      val dv = asVec "matmuldiagonal" gd
     in
-      intMatToGen (IntMat.mulDiag (m, d))
+      if isIntMatGen gm andalso Vector.foldl (fn (PariGen.GInt _, ok) => ok | (_, _) => false) true dv then
+        let
+          val m = genToIntMat "matmuldiagonal" gm
+          val d = Vector.map (asInt "matmuldiagonal") dv
+        in
+          intMatToGen (IntMat.mulDiag (m, d))
+        end
+      else
+        case gm of
+            PariGen.GMat m =>
+              let
+                val (nr, nc) = matDims ("matmuldiagonal", m)
+              in
+                if nc <> Vector.length dv then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.matmuldiagonal", "diagonal vector length mismatch")
+                else
+                  PariGen.GMat (Vector.tabulate (nr, fn i =>
+                    let val row = Vector.sub (m, i)
+                    in Vector.tabulate (nc, fn j => gMul c (Vector.sub (row, j), Vector.sub (dv, j))) end))
+              end
+          | _ => argErr ("matmuldiagonal", "expected (M, d)")
     end
 
-  fun matmultodiagonal (_ : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun matmultodiagonal (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (ga, gb) = expect2 "matmultodiagonal" xs
-      val a = genToIntMat "matmultodiagonal" ga
-      val b = genToIntMat "matmultodiagonal" gb
+      fun diagMat (diag : PariGen.gen vector) : PariGen.gen =
+        let val n = Vector.length diag
+        in
+          PariGen.GMat (Vector.tabulate (n, fn i =>
+            Vector.tabulate (n, fn j =>
+              if i = j then Vector.sub (diag, i) else PariGen.GInt (IntInf.fromInt 0))))
+        end
     in
-      PariGen.GVec (Vector.map PariGen.GInt (IntMat.mulToDiag (a, b)))
+      if isIntMatGen ga andalso isIntMatGen gb then
+        let
+          val a = genToIntMat "matmultodiagonal" ga
+          val b = genToIntMat "matmultodiagonal" gb
+        in
+          diagMat (Vector.map PariGen.GInt (IntMat.mulToDiag (a, b)))
+        end
+      else
+        case (ga, gb) of
+            (PariGen.GMat ma, PariGen.GMat mb) =>
+              let
+                val (nrA, ncA) = matDims ("matmultodiagonal", ma)
+                val (nrB, ncB) = matDims ("matmultodiagonal", mb)
+              in
+                if ncA <> nrB orelse nrA <> ncB then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.matmultodiagonal", "matrix dimensions incompatible")
+                else
+                  let
+                    val diag = Vector.tabulate (nrA, fn i =>
+                      let
+                        val rowA = Vector.sub (ma, i)
+                        fun dot k acc =
+                          if k >= ncA then acc
+                          else dot (k + 1) (gAdd c (acc, gMul c (Vector.sub (rowA, k), Vector.sub (Vector.sub (mb, k), i))))
+                      in
+                        dot 0 (PariGen.GInt (IntInf.fromInt 0))
+                      end)
+                  in
+                    diagMat diag
+                  end
+              end
+          | _ => argErr ("matmultodiagonal", "expected two t_MAT")
     end
 
   fun trace (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "trace" xs of
         g as PariGen.GMat m =>
-          if isIntMatGen g then PariGen.GInt (IntMat.trace (genToIntMat "trace" g))
-          else
-            let
-              val nr = Vector.length m
-              fun sumDiag i acc =
-                if i >= nr then acc
-                else sumDiag (i + 1) (gAdd c (acc, Vector.sub (Vector.sub (m, i), i)))
-            in
-              sumDiag 0 (PariGen.GInt (IntInf.fromInt 0))
-            end
+          let
+            val (nr, nc) = matDims ("trace", m)
+          in
+            if nr <> nc then
+              MathError.raiseError (MathError.DimensionMismatch, "PariPart1.trace", "matrix must be square")
+            else if isIntMatGen g then PariGen.GInt (IntMat.trace (genToIntMat "trace" g))
+            else
+              let
+                fun sumDiag i acc =
+                  if i >= nr then acc
+                  else sumDiag (i + 1) (gAdd c (acc, Vector.sub (Vector.sub (m, i), i)))
+              in
+                sumDiag 0 (PariGen.GInt (IntInf.fromInt 0))
+              end
+          end
       | PariGen.GComplex z =>
           PariGen.GReal (RealBall.mul2Exp (ComplexBall.re z, IntInf.fromInt 1))
       | PariGen.GInt n => PariGen.GInt (IntInf.* (n, IntInf.fromInt 2))
@@ -7308,8 +9511,49 @@ struct
   fun matdetint (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     PariGen.GInt (IntMat.detInt (genToIntMat "matdetint" (expect1 "matdetint" xs)))
 
+  fun clearRatMatDenom (rm : RatMat.t) : IntMat.t * IntInf.int =
+    let
+      val rows = RatMat.toRows rm
+      val d =
+        Vector.foldl (fn (row, acc) =>
+          Vector.foldl (fn (q, a) => FactorInt.lcm (a, Rational.den q)) acc row) (IntInf.fromInt 1) rows
+      val intRows = Vector.map (fn row =>
+        Vector.map (fn q => IntInf.* (Rational.num q, IntInf.quot (d, Rational.den q))) row) rows
+    in
+      (IntMat.fromRows intRows, d)
+    end
+
   fun matadjoint (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    intMatToGen (IntMat.adjoint (genToIntMat "matadjoint" (expect1 "matadjoint" xs)))
+    let
+      val gm =
+        case xs of
+            [a] => a
+          | [a, gf] => let val _ = asSmallInt "matadjoint" gf in a end
+          | _ => argErr ("matadjoint", "expected (M) or (M, flag)")
+    in
+      if isIntMatGen gm then intMatToGen (IntMat.adjoint (genToIntMat "matadjoint" gm))
+      else if isRatMatGen gm then
+        let
+          val rm = genToRatMat "matadjoint" gm
+          val nr = RatMat.rows rm
+          val nc = RatMat.cols rm
+        in
+          if nr <> nc then
+            MathError.raiseError (MathError.DimensionMismatch, "PariPart1.matadjoint", "matrix must be square")
+          else if nr = 0 then PariGen.GMat (Vector.fromList [])
+          else
+            let
+              val (im, d) = clearRatMatDenom rm
+              val adjI = IntMat.adjoint im
+              val scale = RingCtx.pow RingCtx.intRingCtx (d, IntInf.fromInt (nr - 1))
+              val adjRows = IntMat.toRows adjI
+            in
+              PariGen.GMat (Vector.map (fn row =>
+                Vector.map (fn v => ratToGen (Rational.make (v, scale))) row) adjRows)
+            end
+        end
+      else argErr ("matadjoint", "expected integer or rational matrix")
+    end
 
   fun matpermanent (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     PariGen.GInt (IntMat.permanent (genToIntMat "matpermanent" (expect1 "matpermanent" xs)))
@@ -7327,7 +9571,11 @@ struct
 
   fun matindexrank (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (rs, cs) = IntMat.indexRank (genToIntMat "matindexrank" (expect1 "matindexrank" xs))
+      val gm = expect1 "matindexrank" xs
+      val im =
+        if isIntMatGen gm then genToIntMat "matindexrank" gm
+        else #1 (clearRatMatDenom (genToRatMat "matindexrank" gm))
+      val (rs, cs) = IntMat.indexRank im
       fun toVecSmall1 v = PariGen.GVecSmall (Vector.map (fn i => i + 1) v)
     in
       PariGen.GVec (Vector.fromList [toVecSmall1 rs, toVecSmall1 cs])
@@ -7341,6 +9589,7 @@ struct
           | [a, PariGen.GStr vn] => (a, vn)
           | [a, PariGen.GPol (vn, _)] => (a, vn)
           | [a, PariGen.GStr vn, _] => (a, vn)
+          | [a, PariGen.GPol (vn, _), _] => (a, vn)
           | _ => argErr ("charpoly", "expected (x, [v], [flag])")
     in
       if isIntMatGen gm then intPolyToGen (v, IntMat.charPoly (genToIntMat "charpoly" gm))
@@ -7387,18 +9636,42 @@ struct
     in intMatToGen (IntMat.hnfModId (genToIntMat "mathnfmodid" gm, asInt "mathnfmodid" gd)) end
 
   fun matsnf (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    case xs of
-        [gm] => PariGen.GVec (Vector.map PariGen.GInt (IntMat.snf (genToIntMat "matsnf" gm)))
-      | [gm, gf] =>
-          let val f = asSmallInt "matsnf" gf
-          in
-            if f = 0 then PariGen.GVec (Vector.map PariGen.GInt (IntMat.snf (genToIntMat "matsnf" gm)))
-            else
-              let val {u, v, d} = IntMat.snfWithTransforms (genToIntMat "matsnf" gm)
-                  val dMat = intMatToGen (IntMat.diagonal d)
-              in PariGen.GVec (Vector.fromList [intMatToGen u, intMatToGen v, dMat]) end
-          end
-      | _ => argErr ("matsnf", "expected (x) or (x, flag)")
+    let
+      val (gm, f) =
+        case xs of
+            [a] => (a, 0)
+          | [a, gf] => (a, asSmallInt "matsnf" gf)
+          | _ => argErr ("matsnf", "expected (x) or (x, flag)")
+      val _ =
+        if f < 0 then MathError.raiseError (MathError.Domain, "PariPart1.matsnf", "flag must be >= 0") else ()
+      val wantUV = (f mod 2) <> 0
+      val dropOnes = ((f div 4) mod 2) <> 0
+      val im = genToIntMat "matsnf" gm
+    in
+      if wantUV then
+        let
+          val nr = IntMat.rows im
+          val nc = IntMat.cols im
+          val {u, v, d} = IntMat.snfWithTransforms im
+          val lenD = Vector.length d
+          val dMat = PariGen.GMat (Vector.tabulate (nr, fn i =>
+            Vector.tabulate (nc, fn j =>
+              if i = j andalso i < lenD then PariGen.GInt (Vector.sub (d, i))
+              else PariGen.GInt (IntInf.fromInt 0))))
+        in
+          PariGen.GVec (Vector.fromList [intMatToGen u, intMatToGen v, dMat])
+        end
+      else
+        let
+          val d = IntMat.snf im
+          val out =
+            if dropOnes then
+              Vector.fromList (List.filter (fn x => x <> IntInf.fromInt 1) (Vector.foldr op :: [] d))
+            else d
+        in
+          PariGen.GVec (Vector.map PariGen.GInt out)
+        end
+    end
 
   fun snfrank (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -7500,6 +9773,7 @@ struct
     let
       val (ga, gb) = expect2 "matinverseimage" xs
       val rhsIsCol = case gb of PariGen.GCol _ => true | _ => false
+      val emptyResult = if rhsIsCol then PariGen.GCol (Vector.fromList []) else PariGen.GMat (Vector.fromList [])
       val rhsMat =
         case gb of
             PariGen.GCol v => PariGen.GMat (Vector.map (fn x => Vector.fromList [x]) v)
@@ -7511,7 +9785,7 @@ struct
               if rhsIsCol then
                 PariGen.GCol (Vector.map (fn row => ratToGen (Vector.sub (row, 0))) (RatMat.toRows sol))
               else ratMatToGen sol
-          | NONE => PariGen.GCol (Vector.fromList [])
+          | NONE => emptyResult
       else
         case (ga, rhsMat) of
             (PariGen.GMat ma, PariGen.GMat mb) =>
@@ -7519,23 +9793,24 @@ struct
                    SOME sol =>
                      if rhsIsCol then PariGen.GCol (Vector.map (fn row => Vector.sub (row, 0)) sol)
                      else PariGen.GMat sol
-                 | NONE => PariGen.GCol (Vector.fromList []))
+                 | NONE => emptyResult)
           | _ => argErr ("matinverseimage", "expected matrix and rhs")
     end
 
-  fun matfrobenius (c : PariGen.ctx) (xs : args) : PariGen.gen =
+  fun matfrobenius (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gm, flag) =
+      val (gm, flag, vName) =
         case xs of
-            [a] => (a, 0)
-          | [a, gf] => (a, asSmallInt "matfrobenius" gf)
-          | _ => argErr ("matfrobenius", "expected (M) or (M, flag)")
+            [a] => (a, 0, "x")
+          | [a, gf] => (a, asSmallInt "matfrobenius" gf, "x")
+          | [a, gf, gv] => (a, asSmallInt "matfrobenius" gf, optVarName "matfrobenius" gv)
+          | _ => argErr ("matfrobenius", "expected (M), (M, flag), or (M, flag, v)")
       val {form, basis, invariantFactors} = RatMat.frobenius (genToRatMat "matfrobenius" gm)
-      val _ = c
     in
       if flag = 0 then ratMatToGen form
-      else if flag = 1 then PariGen.GVec (Vector.fromList [ratMatToGen form, ratMatToGen basis])
-      else PariGen.GVec (Vector.fromList (List.map (fn p => ratPolyToGen ("x", p)) invariantFactors))
+      else if flag = 1 then PariGen.GVec (Vector.fromList (List.map (fn p => ratPolyToGen (vName, p)) invariantFactors))
+      else if flag = 2 then PariGen.GVec (Vector.fromList [ratMatToGen form, ratMatToGen basis])
+      else MathError.raiseError (MathError.Domain, "PariPart1.matfrobenius", "flag must be 0, 1, or 2")
     end
 
   fun mathess (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -7622,6 +9897,7 @@ struct
           | [gm, gn] => (asSmallInt "matrix" gm, asSmallInt "matrix" gn, NONE)
           | [gm, gn, gf] => (asSmallInt "matrix" gm, asSmallInt "matrix" gn, SOME (asClosure "matrix" gf))
           | _ => argErr ("matrix", "expected 0 to 3 arguments")
+      val _ = MathBudget.checkMatrixDim (#budget c, "PariPart1.matrix", nr, nc)
     in
       PariGen.GMat (Vector.tabulate (nr, fn i =>
         Vector.tabulate (nc, fn j =>
@@ -7638,6 +9914,7 @@ struct
           | [gn] => (asSmallInt "vector" gn, NONE)
           | [gn, gf] => (asSmallInt "vector" gn, SOME (asClosure "vector" gf))
           | _ => argErr ("vector", "expected 0 to 2 arguments")
+      val _ = checkBudgetCount (#budget c, "PariPart1.vector", n)
     in
       PariGen.GVec (Vector.tabulate (n, fn i =>
         case fOpt of
@@ -7658,6 +9935,7 @@ struct
           | [gn] => (asSmallInt "vectorsmall" gn, NONE)
           | [gn, gf] => (asSmallInt "vectorsmall" gn, SOME (asClosure "vectorsmall" gf))
           | _ => argErr ("vectorsmall", "expected 0 to 2 arguments")
+      val _ = checkBudgetCount (#budget c, "PariPart1.vectorsmall", n)
     in
       PariGen.GVecSmall (Vector.tabulate (n, fn i =>
         case fOpt of
@@ -7667,15 +9945,24 @@ struct
 
   fun powers (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gx, gn) = expect2 "powers" xs
+      val (gx, gn, x0Opt) =
+        case xs of
+            [a, b] => (a, b, NONE)
+          | [a, b, x0] => (a, b, SOME x0)
+          | _ => argErr ("powers", "expected (x, n) or (x, n, x0)")
       val n = asSmallInt "powers" gn
-      val rctx = genRingCtx c
-      fun loop i cur acc =
-        if i > n then Vector.fromList (List.rev acc)
-        else loop (i + 1) (#mul rctx (cur, gx)) (cur :: acc)
     in
       if n < 0 then PariGen.GVec (Vector.fromList [])
-      else PariGen.GVec (loop 0 (#one rctx) [])
+      else
+        let
+          val _ = checkBudgetCount (#budget c, "PariPart1.powers", n + 1)
+          val init = case x0Opt of SOME x0 => x0 | NONE => gOneFor "powers" gx
+          fun loop i cur acc =
+            if i > n then Vector.fromList (List.rev acc)
+            else loop (i + 1) (gMul c (cur, gx)) (cur :: acc)
+        in
+          PariGen.GVec (loop 0 init [])
+        end
     end
 
   (* ---- Lattices (14 Lattice functions) ---- *)
@@ -7934,7 +10221,11 @@ struct
         | _ => ratToGen (QuadForm.eval (qm, Vector.map (asRat "qfeval") (asVec "qfeval" gx)))
     end
 
-  fun qfnorm (c : PariGen.ctx) (xs : args) : PariGen.gen = qfeval c xs
+  fun qfnorm (c : PariGen.ctx) (xs : args) : PariGen.gen =
+    case xs of
+        [x] => qfeval c [x]
+      | [x, q] => qfeval c [q, x]
+      | _ => argErr ("qfnorm", "expected (x) or (x, q)")
 
   fun qfgaussred (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -8148,29 +10439,68 @@ struct
       PariGen.GVec (Vector.fromList (sortDedup c vals))
     end
 
+  fun buildVecCmp (c : PariGen.ctx, oper : string, cmpOpt : PariGen.gen option)
+      : PariGen.gen * PariGen.gen -> order =
+    let
+      fun cmpByKeyInf (kInf : IntInf.int) (a, b) =
+        let
+          val va = asVec oper a
+          val vb = asVec oper b
+          val minLen = IntInf.fromInt (Int.min (Vector.length va, Vector.length vb))
+          val absK = IntInf.abs kInf
+        in
+          if absK = IntInf.fromInt 0 orelse IntInf.> (absK, minLen) then
+            MathError.raiseError (MathError.Domain, "PariPart1." ^ oper, "sort key index out of bounds")
+          else
+            let
+              val idx = IntInf.toInt absK - 1
+              val ord = gCmp c (Vector.sub (va, idx), Vector.sub (vb, idx))
+            in
+              if IntInf.< (kInf, IntInf.fromInt 0) then
+                (case ord of LESS => GREATER | GREATER => LESS | EQUAL => EQUAL)
+              else ord
+            end
+        end
+      fun cmpByKeys [] _ = EQUAL
+        | cmpByKeys (k :: ks) (a, b) =
+            (case cmpByKeyInf k (a, b) of
+                 EQUAL => cmpByKeys ks (a, b)
+               | ord => ord)
+    in
+      case cmpOpt of
+          NONE => (fn (a, b) => gCmp c (a, b))
+        | SOME (PariGen.GClosure f) =>
+            (fn (a, b) =>
+               let val s = asSmallInt oper (f (c, [a, b]))
+               in if s < 0 then LESS else if s > 0 then GREATER else EQUAL end)
+        | SOME (PariGen.GInt kInf) =>
+            if kInf = IntInf.fromInt 0 then (fn (a, b) => gCmp c (a, b)) else cmpByKeyInf kInf
+        | SOME (PariGen.GVec kv) =>
+            let val ks = List.map (asInt oper) (Vector.foldr op :: [] kv)
+            in if List.null ks then (fn (a, b) => gCmp c (a, b)) else cmpByKeys ks end
+        | SOME (PariGen.GVecSmall kv) =>
+            let val ks = List.map IntInf.fromInt (Vector.foldr op :: [] kv)
+            in if List.null ks then (fn (a, b) => gCmp c (a, b)) else cmpByKeys ks end
+        | SOME _ => (fn (a, b) => gCmp c (a, b))
+    end
+
   fun vecsort (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gx, cmpOpt) =
+      val (gx, cmpOpt, flag) =
         case xs of
-            [a] => (a, NONE)
-          | [a, b] => (a, SOME b)
-          | [a, b, _] => (a, SOME b)
+            [a] => (a, NONE, 0)
+          | [a, b] => (a, SOME b, 0)
+          | [a, b, gf] => (a, SOME b, asSmallInt "vecsort" gf)
           | _ => argErr ("vecsort", "expected (x, [cmp], [flag])")
-      val cmpFn =
-        case cmpOpt of
-            NONE => (fn (a, b) => gCmp c (a, b))
-          | SOME (PariGen.GClosure f) =>
-              (fn (a, b) =>
-                 let val s = asSmallInt "vecsort" (f (c, [a, b]))
-                 in if s < 0 then LESS else if s > 0 then GREATER else EQUAL end)
-          | SOME (PariGen.GInt k) =>
-              let val idx = IntInf.toInt k - 1
-              in fn (a, b) =>
-                   let val va = asVec "vecsort" a
-                       val vb = asVec "vecsort" b
-                   in gCmp c (Vector.sub (va, idx), Vector.sub (vb, idx)) end
-              end
-          | SOME _ => (fn (a, b) => gCmp c (a, b))
+      val _ =
+        if flag < 0 then MathError.raiseError (MathError.Domain, "PariPart1.vecsort", "flag must be >= 0") else ()
+      val indirect = (flag mod 2) <> 0
+      val desc = ((flag div 4) mod 2) <> 0
+      val dedup = ((flag div 8) mod 2) <> 0
+      val baseCmp = buildVecCmp (c, "vecsort", cmpOpt)
+      fun cmpPair ((_, a), (_, b)) =
+        let val ord = baseCmp (a, b)
+        in if desc then (case ord of LESS => GREATER | GREATER => LESS | EQUAL => EQUAL) else ord end
       fun mergeSort [] = []
         | mergeSort [x] = [x]
         | mergeSort ls =
@@ -8181,30 +10511,47 @@ struct
               fun merge [] ys = ys
                 | merge xs0 [] = xs0
                 | merge (x :: xs0) (y :: ys0) =
-                    if cmpFn (x, y) = GREATER then y :: merge (x :: xs0) ys0
+                    if cmpPair (x, y) = GREATER then y :: merge (x :: xs0) ys0
                     else x :: merge xs0 (y :: ys0)
             in
               merge (mergeSort left) (mergeSort right)
             end
-      val sorted = mergeSort (asVecList "vecsort" gx)
+      fun removeDups [] = []
+        | removeDups [x] = [x]
+        | removeDups (x :: y :: rest) =
+            if cmpPair (x, y) = EQUAL then removeDups (x :: rest)
+            else x :: removeDups (y :: rest)
+      val elems = asVecList "vecsort" gx
+      fun indexList _ [] acc = List.rev acc
+        | indexList i (h :: t) acc = indexList (i + 1) t ((i, h) :: acc)
+      val indexed = indexList 1 elems []
+      val sorted0 = mergeSort indexed
+      val sorted = if dedup then removeDups sorted0 else sorted0
     in
-      case gx of
-          PariGen.GCol _ => PariGen.GCol (Vector.fromList sorted)
-        | PariGen.GVecSmall _ => PariGen.GVecSmall (Vector.fromList (List.map (asSmallInt "vecsort") sorted))
-        | _ => PariGen.GVec (Vector.fromList sorted)
+      if indirect then
+        PariGen.GVecSmall (Vector.fromList (List.map #1 sorted))
+      else
+        let val vals = List.map #2 sorted
+        in
+          case gx of
+              PariGen.GCol _ => PariGen.GCol (Vector.fromList vals)
+            | PariGen.GVecSmall _ => PariGen.GVecSmall (Vector.fromList (List.map (asSmallInt "vecsort") vals))
+            | _ => PariGen.GVec (Vector.fromList vals)
+        end
     end
 
   fun vecsearch (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gv, gx) =
+      val (gv, gx, cmpOpt) =
         case xs of
-            [a, b] => (a, b)
-          | [a, b, _] => (a, b)
+            [a, b] => (a, b, NONE)
+          | [a, b, cmpG] => (a, b, SOME cmpG)
           | _ => argErr ("vecsearch", "expected (v, x, [cmp])")
       val v = asVec "vecsearch" gv
+      val cmpFn = buildVecCmp (c, "vecsearch", cmpOpt)
       fun find i =
         if i >= Vector.length v then PariGen.GInt (IntInf.fromInt 0)
-        else if gCmp c (Vector.sub (v, i), gx) = EQUAL then PariGen.GInt (IntInf.fromInt (i + 1))
+        else if cmpFn (Vector.sub (v, i), gx) = EQUAL then PariGen.GInt (IntInf.fromInt (i + 1))
         else find (i + 1)
     in
       find 0
@@ -8212,18 +10559,84 @@ struct
 
   fun vecextract (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      fun parseMask (PariGen.GInt m) maxLen =
+      fun checkIdx (i : int, maxLen : int) : int =
+        if i < 1 orelse i > maxLen then
+          MathError.raiseError (MathError.Domain, "PariPart1.vecextract", "index out of bounds")
+        else i
+      fun trimStr s =
+        let
+          val n = String.size s
+          fun skipL i = if i < n andalso Char.isSpace (String.sub (s, i)) then skipL (i + 1) else i
+          fun skipR i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then skipR (i - 1) else i
+          val l = skipL 0
+          val r = skipR n
+        in
+          if l >= r then "" else String.substring (s, l, r - l)
+        end
+      fun parseRangeBound (tok : string, defaultVal : int, maxLen : int) : int =
+        let val t = trimStr tok
+        in
+          if t = "" then defaultVal
+          else
             let
-              fun loop i bit acc =
-                if i > maxLen orelse bit > m then List.rev acc
-                else if IntInf.andb (m, bit) <> IntInf.fromInt 0 then loop (i + 1) (IntInf.<< (bit, 0w1)) (i :: acc)
-                else loop (i + 1) (IntInf.<< (bit, 0w1)) acc
+              val raw =
+                case IntInf.fromString t of
+                    SOME k =>
+                      (IntInf.toInt k handle Overflow =>
+                        MathError.raiseError (MathError.Domain, "PariPart1.vecextract", "index out of bounds"))
+                  | NONE => argErr ("vecextract", "invalid range bound: " ^ tok)
+              val resolved = if raw < 0 then maxLen + 1 + raw else raw
             in
-              loop 1 (IntInf.fromInt 1) []
+              checkIdx (resolved, maxLen)
             end
-        | parseMask (PariGen.GVec v) _ = List.map (asSmallInt "vecextract") (Vector.foldr op :: [] v)
-        | parseMask (PariGen.GVecSmall v) _ = Vector.foldr op :: [] v
-        | parseMask _ _ = argErr ("vecextract", "expected integer bitmask or index vector")
+        end
+      fun parseStrMask (s0 : string, maxLen : int) : int list =
+        let
+          val s = trimStr s0
+          val n = String.size s
+          fun findDots i =
+            if i + 1 >= n then NONE
+            else if String.sub (s, i) = #"." andalso String.sub (s, i + 1) = #"." then SOME i
+            else findDots (i + 1)
+        in
+          if s = "" then []
+          else
+            case findDots 0 of
+                SOME pos =>
+                  let
+                    val loStr = String.substring (s, 0, pos)
+                    val hiStr = String.substring (s, pos + 2, n - pos - 2)
+                    val a = parseRangeBound (loStr, 1, maxLen)
+                    val b = parseRangeBound (hiStr, maxLen, maxLen)
+                    fun buildStep (cur, step, stop, acc) =
+                      if (step > 0 andalso cur > stop) orelse (step < 0 andalso cur < stop) then List.rev acc
+                      else buildStep (cur + step, step, stop, cur :: acc)
+                  in
+                    if a <= b then buildStep (a, 1, b, [])
+                    else buildStep (a, ~1, b, [])
+                  end
+              | NONE => [parseRangeBound (s, 1, maxLen)]
+        end
+      fun parseMask (PariGen.GInt m) maxLen =
+            if IntInf.< (m, IntInf.fromInt 0) then
+              MathError.raiseError (MathError.Domain, "PariPart1.vecextract", "negative bitmask")
+            else
+              let
+                fun loop i bit acc =
+                  if i > maxLen orelse IntInf.> (bit, m) then List.rev acc
+                  else if IntInf.andb (m, bit) <> IntInf.fromInt 0 then loop (i + 1) (IntInf.<< (bit, 0w1)) (i :: acc)
+                  else loop (i + 1) (IntInf.<< (bit, 0w1)) acc
+              in
+                loop 1 (IntInf.fromInt 1) []
+              end
+        | parseMask (PariGen.GVec v) maxLen =
+            List.map (fn g => checkIdx (asSmallInt "vecextract" g, maxLen)) (Vector.foldr op :: [] v)
+        | parseMask (PariGen.GCol v) maxLen =
+            List.map (fn g => checkIdx (asSmallInt "vecextract" g, maxLen)) (Vector.foldr op :: [] v)
+        | parseMask (PariGen.GVecSmall v) maxLen =
+            List.map (fn i => checkIdx (i, maxLen)) (Vector.foldr op :: [] v)
+        | parseMask (PariGen.GStr s) maxLen = parseStrMask (s, maxLen)
+        | parseMask _ _ = argErr ("vecextract", "expected integer bitmask, index vector, or range string")
     in
       case xs of
           [PariGen.GVec v, gm] =>
@@ -8232,16 +10645,31 @@ struct
         | [PariGen.GCol v, gm] =>
             let val idxs = parseMask gm (Vector.length v)
             in PariGen.GCol (Vector.fromList (List.map (fn i => Vector.sub (v, i - 1)) idxs)) end
+        | [PariGen.GVecSmall v, gm] =>
+            let val idxs = parseMask gm (Vector.length v)
+            in PariGen.GVecSmall (Vector.fromList (List.map (fn i => Vector.sub (v, i - 1)) idxs)) end
+        | [PariGen.GMat m, gc] =>
+            let
+              val (nr, nc) = matDims ("vecextract", m)
+              val cIdxs = parseMask gc nc
+            in
+              if List.null cIdxs orelse nr = 0 then PariGen.GMat (Vector.fromList [])
+              else
+                PariGen.GMat (Vector.tabulate (nr, fn r =>
+                  let val row = Vector.sub (m, r)
+                  in Vector.fromList (List.map (fn c0 => Vector.sub (row, c0 - 1)) cIdxs) end))
+            end
         | [PariGen.GMat m, gr, gc] =>
             let
-              val nr = Vector.length m
-              val nc = if nr = 0 then 0 else Vector.length (Vector.sub (m, 0))
+              val (nr, nc) = matDims ("vecextract", m)
               val rIdxs = parseMask gr nr
               val cIdxs = parseMask gc nc
             in
-              PariGen.GMat (Vector.fromList (List.map (fn r =>
-                let val row = Vector.sub (m, r - 1)
-                in Vector.fromList (List.map (fn c0 => Vector.sub (row, c0 - 1)) cIdxs) end) rIdxs))
+              if List.null rIdxs orelse List.null cIdxs then PariGen.GMat (Vector.fromList [])
+              else
+                PariGen.GMat (Vector.fromList (List.map (fn r =>
+                  let val row = Vector.sub (m, r - 1)
+                  in Vector.fromList (List.map (fn c0 => Vector.sub (row, c0 - 1)) cIdxs) end) rIdxs))
             end
         | _ => argErr ("vecextract", "expected (x, y) or (M, y, z)")
     end
@@ -8269,8 +10697,17 @@ struct
             [ga, gb, gf] => (asInt "sum" ga, asInt "sum" gb, asClosure "sum" gf, PariGen.GInt (IntInf.fromInt 0))
           | [ga, gb, gf, gx0] => (asInt "sum" ga, asInt "sum" gb, asClosure "sum" gf, gx0)
           | _ => argErr ("sum", "expected (a, b, f, [x0])")
+      val _ =
+        if IntInf.<= (lo, hi) then
+          let val cnt = IntInf.+ (IntInf.- (hi, lo), IntInf.fromInt 1)
+          in
+            if IntInf.> (cnt, IntInf.fromInt (#maxIters (#budget c))) then
+              MathError.raiseError (MathError.Budget, "PariPart1.sum", "summation range exceeds iteration budget")
+            else ()
+          end
+        else ()
       fun loop k acc =
-        if k > hi then acc
+        if IntInf.> (k, hi) then acc
         else loop (IntInf.+ (k, IntInf.fromInt 1)) (gAdd c (acc, f (c, [PariGen.GInt k])))
     in
       loop lo init
@@ -8283,8 +10720,17 @@ struct
             [ga, gb, gf] => (asInt "prod" ga, asInt "prod" gb, asClosure "prod" gf, PariGen.GInt (IntInf.fromInt 1))
           | [ga, gb, gf, gx0] => (asInt "prod" ga, asInt "prod" gb, asClosure "prod" gf, gx0)
           | _ => argErr ("prod", "expected (a, b, f, [x0])")
+      val _ =
+        if IntInf.<= (lo, hi) then
+          let val cnt = IntInf.+ (IntInf.- (hi, lo), IntInf.fromInt 1)
+          in
+            if IntInf.> (cnt, IntInf.fromInt (#maxIters (#budget c))) then
+              MathError.raiseError (MathError.Budget, "PariPart1.prod", "product range exceeds iteration budget")
+            else ()
+          end
+        else ()
       fun loop k acc =
-        if k > hi then acc
+        if IntInf.> (k, hi) then acc
         else loop (IntInf.+ (k, IntInf.fromInt 1)) (gMul c (acc, f (c, [PariGen.GInt k])))
     in
       loop lo init
@@ -8304,7 +10750,8 @@ struct
       val f = asClosure "sumdivmult" gf
     in
       ArithFn.sumDivMult (genRingCtx c)
-        (asInt "sumdivmult" gn, fn (p, e) => f (c, [PariGen.GInt p, PariGen.GInt (IntInf.fromInt e)]))
+        (asInt "sumdivmult" gn, fn (p, e) =>
+          f (c, [PariGen.GInt (RingCtx.pow RingCtx.intRingCtx (p, IntInf.fromInt e))]))
     end
 
   fun intnuminit (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -8321,16 +10768,24 @@ struct
 
   fun intnum (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (ga, gb, gf, tabOpt) =
+      val (ga, gb, gf, tabArgOpt) =
         case xs of
             [a, b, f] => (a, b, asClosure "intnum" f, NONE)
-          | [a, b, f, PariGen.GIntNumTab tab] => (a, b, asClosure "intnum" f, SOME tab)
+          | [a, b, f, t] => (a, b, asClosure "intnum" f, SOME t)
           | _ => argErr ("intnum", "expected (a, b, f, [tab])")
+      val epA = asRealEndpoint c "intnum" ga
+      val epB = asRealEndpoint c "intnum" gb
+      val tabOpt =
+        case tabArgOpt of
+            NONE => NONE
+          | SOME (PariGen.GIntNumTab tab) => SOME tab
+          | SOME (gm as PariGen.GInt _) =>
+              SOME (BallAnalysis.intNumInit (#bitPrec c) (epA, epB, SOME (asSmallInt "intnum" gm)))
+          | SOME _ => argErr ("intnum", "expected intnuminit table or integer m")
       fun fnCb prec z =
         let val c2 = PariGen.withBitPrec (c, prec)
         in PariGen.toComplexBall (c2, gf (c2, [cballToGen z])) end
-      val {value, ...} = BallAnalysis.intNum (#bitPrec c)
-        (fnCb, asRealEndpoint c "intnum" ga, asRealEndpoint c "intnum" gb, tabOpt)
+      val {value, ...} = BallAnalysis.intNum (#bitPrec c) (fnCb, epA, epB, tabOpt)
     in
       cballToGen value
     end
@@ -8345,11 +10800,18 @@ struct
 
   fun intnumgauss (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (ga, gb, gf, tabOpt) =
+      val (ga, gb, gf, tabArgOpt) =
         case xs of
             [a, b, f] => (a, b, asClosure "intnumgauss" f, NONE)
-          | [a, b, f, PariGen.GGaussTab tab] => (a, b, asClosure "intnumgauss" f, SOME tab)
+          | [a, b, f, t] => (a, b, asClosure "intnumgauss" f, SOME t)
           | _ => argErr ("intnumgauss", "expected (a, b, f, [tab])")
+      val tabOpt =
+        case tabArgOpt of
+            NONE => NONE
+          | SOME (PariGen.GGaussTab tab) => SOME tab
+          | SOME (gn as PariGen.GInt _) =>
+              SOME (BallAnalysis.intNumGaussInit (#bitPrec c) (SOME (asSmallInt "intnumgauss" gn)))
+          | SOME _ => argErr ("intnumgauss", "expected intnumgaussinit table or integer n")
       fun fnCb prec z =
         let val c2 = PariGen.withBitPrec (c, prec)
         in PariGen.toComplexBall (c2, gf (c2, [cballToGen z])) end
@@ -8581,16 +11043,35 @@ struct
       cballToGen (BallAnalysis.sumNumRat (#bitPrec c) (numC, denC, asInt "sumnumrat" ga))
     end
 
+  fun substPowerInRatVec (b : MathBudget.t, oper : string, cs : Rational.t vector, s : int) : Rational.t vector =
+    if s <= 0 then MathError.raiseError (MathError.Domain, "PariPart1." ^ oper, "exponent s must be >= 1")
+    else if s = 1 orelse Vector.length cs <= 1 then cs
+    else
+      let
+        val deg = Vector.length cs - 1
+        val maxD = #maxDegree b
+        val _ =
+          if s > maxD orelse deg > maxD div s then
+            MathError.raiseError (MathError.Budget, "PariPart1." ^ oper, "composed polynomial degree exceeds budget")
+          else MathBudget.checkDegree (b, "PariPart1." ^ oper, deg * s)
+      in
+        Vector.tabulate (deg * s + 1, fn i =>
+          if i mod s = 0 then Vector.sub (cs, i div s) else Rational.zero)
+      end
+
   fun sumeulerrat (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gf, gs) =
+      val (gf, sExp, aStart) =
         case xs of
-            [f] => (f, PariGen.GInt (IntInf.fromInt 2))
-          | [f, s] => (f, s)
-          | _ => argErr ("sumeulerrat", "expected (F, [s])")
+            [f] => (f, 1, IntInf.fromInt 2)
+          | [f, gs] => (f, asSmallInt "sumeulerrat" gs, IntInf.fromInt 2)
+          | [f, gs, ga] => (f, asSmallInt "sumeulerrat" gs, asInt "sumeulerrat" ga)
+          | _ => argErr ("sumeulerrat", "expected (F, [s], [a])")
       val (numC, denC) = extractRatFuncVectors "sumeulerrat" gf
+      val numS = substPowerInRatVec (#budget c, "sumeulerrat", numC, sExp)
+      val denS = substPowerInRatVec (#budget c, "sumeulerrat", denC, sExp)
     in
-      PariGen.GReal (BallAnalysis.sumEulerRat (#bitPrec c) (numC, denC, asInt "sumeulerrat" gs))
+      PariGen.GReal (BallAnalysis.sumEulerRat (#bitPrec c) (numS, denS, aStart))
     end
 
   fun prodinf (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -8627,14 +11108,17 @@ struct
 
   fun prodeulerrat (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gf, gs) =
+      val (gf, sExp, aStart) =
         case xs of
-            [f] => (f, PariGen.GInt (IntInf.fromInt 2))
-          | [f, s] => (f, s)
-          | _ => argErr ("prodeulerrat", "expected (F, [s])")
+            [f] => (f, 1, IntInf.fromInt 2)
+          | [f, gs] => (f, asSmallInt "prodeulerrat" gs, IntInf.fromInt 2)
+          | [f, gs, ga] => (f, asSmallInt "prodeulerrat" gs, asInt "prodeulerrat" ga)
+          | _ => argErr ("prodeulerrat", "expected (F, [s], [a])")
       val (numC, denC) = extractRatFuncVectors "prodeulerrat" gf
+      val numS = substPowerInRatVec (#budget c, "prodeulerrat", numC, sExp)
+      val denS = substPowerInRatVec (#budget c, "prodeulerrat", denC, sExp)
     in
-      PariGen.GReal (BallAnalysis.prodEulerRat (#bitPrec c) (numC, denC, asInt "prodeulerrat" gs))
+      PariGen.GReal (BallAnalysis.prodEulerRat (#bitPrec c) (numS, denS, aStart))
     end
 
   fun prodnumrat (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -8762,18 +11246,21 @@ struct
 
   fun laurentseries (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gf, gz, ord) =
+      val (gf, gz, ord, vName) =
         case xs of
-            [f] => (asClosure "laurentseries" f, ComplexBall.zero, #seriesPrec c)
-          | [f, gn] => (asClosure "laurentseries" f, ComplexBall.zero, asSmallInt "laurentseries" gn)
-          | [f, gn, gz0] => (asClosure "laurentseries" f, PariGen.toComplexBall (c, gz0), asSmallInt "laurentseries" gn)
+            [f] => (asClosure "laurentseries" f, ComplexBall.zero, #seriesPrec c, "x")
+          | [f, gn] => (asClosure "laurentseries" f, ComplexBall.zero, asSmallInt "laurentseries" gn, "x")
+          | [f, gn, PariGen.GPol (vn, _)] => (asClosure "laurentseries" f, ComplexBall.zero, asSmallInt "laurentseries" gn, vn)
+          | [f, gn, PariGen.GStr vn] => (asClosure "laurentseries" f, ComplexBall.zero, asSmallInt "laurentseries" gn, vn)
+          | [f, gn, gz0] => (asClosure "laurentseries" f, PariGen.toComplexBall (c, gz0), asSmallInt "laurentseries" gn, "x")
           | _ => argErr ("laurentseries", "expected (f, [n], [x])")
       fun fnCb prec z =
         let val c2 = PariGen.withBitPrec (c, prec)
         in PariGen.toComplexBall (c2, gf (c2, [cballToGen z])) end
       val {value = {valuation, coeffs}, ...} = BallAnalysis.laurentSeries (#bitPrec c) (fnCb, gz, ord)
+      val (v2, cs2) = normalizeSerCoeffs (valuation, Vector.map cballToGen coeffs)
     in
-      PariGen.GSer ("x", valuation, Vector.map cballToGen coeffs)
+      PariGen.GSer (vName, v2, cs2)
     end
 
   (* ---- Transcendental & Special Functions (75 functions) ---- *)
@@ -8796,6 +11283,7 @@ struct
       | PariGen.GFrac q => ratToGen (Rational.abs q)
       | PariGen.GReal x => PariGen.GReal (RealBall.abs x)
       | PariGen.GComplex z => PariGen.GReal (ComplexBall.abs (#bitPrec c) z)
+      | PariGen.GInf _ => PariGen.GInf 1
       | PariGen.GVec v => PariGen.GVec (Vector.map (fn x => abs c [x]) v)
       | PariGen.GCol v => PariGen.GCol (Vector.map (fn x => abs c [x]) v)
       | PariGen.GMat m => PariGen.GMat (Vector.map (Vector.map (fn x => abs c [x])) m)
@@ -8824,9 +11312,9 @@ struct
     case expect1 "sqr" xs of
         PariGen.GInt n => PariGen.GInt (IntInf.* (n, n))
       | PariGen.GFrac q => ratToGen (Rational.* (q, q))
-      | g =>
-          if isNumericReal g then PariGen.GReal (RealBall.sqr (#bitPrec c) (PariGen.toRealBall (c, g)))
-          else cballToGen (ComplexBall.sqr (#bitPrec c) (PariGen.toComplexBall (c, g)))
+      | PariGen.GReal x => PariGen.GReal (RealBall.sqr (#bitPrec c) x)
+      | PariGen.GComplex z => cballToGen (ComplexBall.sqr (#bitPrec c) z)
+      | g => gMul c (g, g)
 
   fun sqrt (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case expect1 "sqrt" xs of
@@ -8834,6 +11322,17 @@ struct
           (case Padic.sqrtOpt (f, x) of
                SOME s => PariGen.GPadic (f, s)
              | NONE => argErr ("sqrt", "non-square in Q_p"))
+      | PariGen.GSer (v, valn, cs) =>
+          let
+            val fctx = genFieldCtx c
+            val s = PowerSeries.fromCoeffs (#ring fctx) {valuation = valn, coeffs = cs}
+            val res = PowerSeries.sqrt fctx s
+            val rv = PowerSeries.valuation res
+            val rp = PowerSeries.relPrec res
+            val (v2, cs2) = normalizeSerCoeffs (rv, Vector.tabulate (rp, fn i => PowerSeries.coeff (#ring fctx) (res, rv + i)))
+          in
+            PariGen.GSer (v, v2, cs2)
+          end
       | g =>
           let
             val p = #bitPrec c
@@ -8856,6 +11355,8 @@ struct
           | [a, b, _] => (a, b)
           | _ => argErr ("sqrtn", "expected (x, n)")
       val n = asSmallInt "sqrtn" gn
+      val _ =
+        if n = 0 then MathError.raiseError (MathError.Domain, "PariPart1.sqrtn", "zero-th root is undefined") else ()
     in
       case gx of
           PariGen.GPadic (f, x) =>
@@ -9035,6 +11536,7 @@ struct
       | [gz, gn] =>
           let
             val n = asSmallInt "eint1" gn
+            val _ = checkBudgetCount (#budget c, "PariPart1.eint1", n)
             val p = #bitPrec c
             val z = PariGen.toComplexBall (c, gz)
           in
@@ -9044,10 +11546,24 @@ struct
       | _ => argErr ("eint1", "expected (x) or (x, n)")
 
   fun ellK (c : PariGen.ctx) (xs : args) : PariGen.gen =
-    cballToGen (SpecialBall.ellipticK (#bitPrec c) (PariGen.toComplexBall (c, expect1 "ellK" xs)))
+    let
+      val p = #bitPrec c
+      val wp = p + 16
+      val k = PariGen.toComplexBall (PariGen.withBitPrec (c, wp), expect1 "ellK" xs)
+      val m = ComplexBall.sqr wp k
+    in
+      cballToGen (SpecialBall.ellipticK p m)
+    end
 
   fun ellE (c : PariGen.ctx) (xs : args) : PariGen.gen =
-    cballToGen (SpecialBall.ellipticE (#bitPrec c) (PariGen.toComplexBall (c, expect1 "ellE" xs)))
+    let
+      val p = #bitPrec c
+      val wp = p + 16
+      val k = PariGen.toComplexBall (PariGen.withBitPrec (c, wp), expect1 "ellE" xs)
+      val m = ComplexBall.sqr wp k
+    in
+      cballToGen (SpecialBall.ellipticE p m)
+    end
 
   fun elljacobi (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -9063,9 +11579,26 @@ struct
 
   fun eta (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val g = case xs of [a] => a | [a, _] => a | _ => argErr ("eta", "expected (x) or (x, flag)")
+      val (g, flag) =
+        case xs of
+            [a] => (a, 0)
+          | [a, gf] => (a, asSmallInt "eta" gf)
+          | _ => argErr ("eta", "expected (x) or (x, flag)")
+      val p = #bitPrec c
     in
-      cballToGen (SpecialBall.dedekindEta (#bitPrec c) (PariGen.toComplexBall (c, g)))
+      if flag = 1 then
+        cballToGen (SpecialBall.dedekindEta p (PariGen.toComplexBall (c, g)))
+      else if flag = 0 then
+        let
+          val wp = p + 16
+          val tau = PariGen.toComplexBall (PariGen.withBitPrec (c, wp), g)
+          val eFull = SpecialBall.dedekindEta wp tau
+          val negPiOver12 = RealBall.divide wp (RealBall.neg (RealConst.pi wp), RealBall.fromInt 12)
+          val phase = ComplexElem.exp wp (ComplexBall.mul wp (ComplexBall.mulI (ComplexBall.fromRealBall negPiOver12), tau))
+        in
+          cballToGen (ComplexBall.mul p (eFull, phase))
+        end
+      else MathError.raiseError (MathError.Domain, "PariPart1.eta", "flag must be 0 or 1")
     end
 
   fun gamma (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9082,13 +11615,18 @@ struct
     let
       val p = #bitPrec c
       val gx = expect1 "gammah" xs
+      fun fallback () =
+        realOrComplex1 c "gammah"
+          (fn pr => fn x => SpecialBall.gammaReal pr (RealBall.add pr (x, RealBall.fromRational pr (Rational.make (IntInf.fromInt 1, IntInf.fromInt 2)))))
+          (fn pr => fn z => SpecialBall.gammaComplex pr (ComplexBall.add pr (z, ComplexBall.fromRational pr (Rational.make (IntInf.fromInt 1, IntInf.fromInt 2)))))
+          [gx]
     in
       case gx of
-          PariGen.GInt n => PariGen.GReal (SpecialBall.gammaHalf p (IntInf.toInt n))
-        | _ => realOrComplex1 c "gammah"
-                 (fn pr => fn x => SpecialBall.gammaReal pr (RealBall.add pr (x, RealBall.fromRational pr (Rational.make (IntInf.fromInt 1, IntInf.fromInt 2)))))
-                 (fn pr => fn z => SpecialBall.gammaComplex pr (ComplexBall.add pr (z, ComplexBall.fromRational pr (Rational.make (IntInf.fromInt 1, IntInf.fromInt 2)))))
-                 [gx]
+          PariGen.GInt n =>
+            (case (SOME (IntInf.toInt n) handle Overflow => NONE) of
+                 SOME k => PariGen.GReal (SpecialBall.gammaHalf p k)
+               | NONE => fallback ())
+        | _ => fallback ()
     end
 
   fun gammamellininvinit (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9207,7 +11745,8 @@ struct
     end
 
   fun lerchzeta (c : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val (gl, gs, ga) = expect3 "lerchzeta" xs
+    (* PARI/GP argument order is (s, a, lam); SpecialBall.lerchZeta takes (lam, s, a). *)
+    let val (gs, ga, gl) = expect3 "lerchzeta" xs
     in cballToGen (SpecialBall.lerchZeta (#bitPrec c)
         (PariGen.toRealBall (c, gl), PariGen.toComplexBall (c, gs), PariGen.toRealBall (c, ga)))
     end
@@ -9231,9 +11770,15 @@ struct
 
   fun polylogmult (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gs, gz) = expect2 "polylogmult" xs
-      val sList = List.map (asSmallInt "polylogmult") (asVecList "polylogmult" gs)
-      val zList = List.map (fn x => PariGen.toComplexBall (c, x)) (asVecList "polylogmult" gz)
+      val (sList, zList) =
+        case xs of
+            [gs] =>
+              let val sl = List.map (asSmallInt "polylogmult") (asVecList "polylogmult" gs)
+              in (sl, List.map (fn _ => ComplexBall.one) sl) end
+          | [gs, gz] =>
+              (List.map (asSmallInt "polylogmult") (asVecList "polylogmult" gs),
+               List.map (fn x => PariGen.toComplexBall (c, x)) (asVecList "polylogmult" gz))
+          | _ => argErr ("polylogmult", "expected (s) or (s, z)")
     in
       cballToGen (SpecialBall.polylogMult (#bitPrec c) (sList, zList))
     end
@@ -9244,24 +11789,36 @@ struct
   fun rootsof1 (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val n = asSmallInt "rootsof1" (expect1 "rootsof1" xs)
+      val _ =
+        if n <= 0 then MathError.raiseError (MathError.Domain, "PariPart1.rootsof1", "n must be >= 1")
+        else checkBudgetCount (#budget c, "PariPart1.rootsof1", n)
       val p = #bitPrec c
       val z1 = SpecialBall.rootsOf1 p n
     in
-      PariGen.GVec (Vector.tabulate (n, fn k =>
+      PariGen.GCol (Vector.tabulate (n, fn k =>
         cballToGen (ComplexBall.powInt p (z1, IntInf.fromInt k))))
     end
 
   fun theta (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val (gq, gz) = expect2 "theta" xs
-      val p = #bitPrec c
-      val q = PariGen.toComplexBall (c, gq)
-      val z = PariGen.toComplexBall (c, gz)
-      val iPi = ComplexBall.mulI (ComplexBall.fromRealBall (RealConst.pi p))
-      val tau = ComplexBall.divide p (ComplexElem.ln p q, iPi)
-      val {t1, ...} = SpecialBall.jacobiTheta p (z, tau)
     in
-      cballToGen t1
+      if isZeroGen gq then PariGen.GReal RealBall.zero
+      else
+        let
+          val p = #bitPrec c
+          val wp = p + 16
+          val cW = PariGen.withBitPrec (c, wp)
+          val q = PariGen.toComplexBall (cW, gq)
+          val z = PariGen.toComplexBall (cW, gz)
+          val piC = ComplexBall.fromRealBall (RealConst.pi wp)
+          val iPi = ComplexBall.mulI piC
+          val tau = ComplexBall.divide wp (ComplexElem.ln wp q, iPi)
+          val w = ComplexBall.divide wp (z, piC)
+          val {t1, ...} = SpecialBall.jacobiTheta p (w, tau)
+        in
+          cballToGen t1
+        end
     end
 
   fun thetanullk (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9290,19 +11847,31 @@ struct
 
   fun zetahurwitz (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (gs, gx) =
+      val (gs, gx, der) =
         case xs of
-            [s, x] => (s, x)
-          | [s, x, _] => (s, x)
+            [s, x] => (s, x, 0)
+          | [s, x, gd] => (s, x, asSmallInt "zetahurwitz" gd)
           | _ => argErr ("zetahurwitz", "expected (s, x, [der])")
       val p = #bitPrec c
     in
-      if isNumericReal gs andalso isNumericReal gx then
-        let val rb = SpecialBall.hurwitzZetaReal p (PariGen.toRealBall (c, gs), PariGen.toRealBall (c, gx))
-        in if RealBall.isFinite rb then PariGen.GReal rb
-           else cballToGen (SpecialBall.hurwitzZetaComplex p (PariGen.toComplexBall (c, gs), PariGen.toComplexBall (c, gx)))
+      if der < 0 then
+        MathError.raiseError (MathError.Domain, "PariPart1.zetahurwitz", "derivative order must be >= 0")
+      else if der = 0 then
+        if isNumericReal gs andalso isNumericReal gx then
+          let val rb = SpecialBall.hurwitzZetaReal p (PariGen.toRealBall (c, gs), PariGen.toRealBall (c, gx))
+          in if RealBall.isFinite rb then PariGen.GReal rb
+             else cballToGen (SpecialBall.hurwitzZetaComplex p (PariGen.toComplexBall (c, gs), PariGen.toComplexBall (c, gx)))
+          end
+        else cballToGen (SpecialBall.hurwitzZetaComplex p (PariGen.toComplexBall (c, gs), PariGen.toComplexBall (c, gx)))
+      else
+        let
+          fun fnCb prec sv =
+            let val c2 = PariGen.withBitPrec (c, prec)
+            in SpecialBall.hurwitzZetaComplex prec (sv, PariGen.toComplexBall (c2, gx)) end
+          val {value, ...} = BallAnalysis.derivNum p (fnCb, PariGen.toComplexBall (c, gs), der)
+        in
+          cballToGen value
         end
-      else cballToGen (SpecialBall.hurwitzZetaComplex p (PariGen.toComplexBall (c, gs), PariGen.toComplexBall (c, gx)))
     end
 
   fun zetamult (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9381,35 +11950,67 @@ struct
     end
 
   fun lSpecFromGen (c : PariGen.ctx) (oper : string) (g : PariGen.gen) : LSeries.spec =
-    let val p = #bitPrec c
+    let
+      fun parsePoles (gp : PariGen.gen) : LSeries.polar_part list =
+        if isZeroGen gp then []
+        else
+          let
+            fun onePole item =
+              case item of
+                  PariGen.GVec pair =>
+                    if Vector.length pair = 2 then
+                      let
+                        val pole = PariGen.toComplexBall (c, Vector.sub (pair, 0))
+                        val pp =
+                          case Vector.sub (pair, 1) of
+                              PariGen.GVec pv => List.map (fn x => PariGen.toComplexBall (c, x)) (Vector.foldr op :: [] pv)
+                            | x => [PariGen.toComplexBall (c, x)]
+                      in
+                        {pole = pole, principalPart = pp}
+                      end
+                    else argErr (oper, "expected [pole, principalPart] pair")
+                | x => {pole = PariGen.toComplexBall (c, x), principalPart = [ComplexBall.one]}
+          in
+            case gp of
+                PariGen.GVec pv => List.map onePole (Vector.foldr op :: [] pv)
+              | x => [onePole x]
+          end
     in
       case g of
           PariGen.GLData l => LSeries.specOf l
         | PariGen.GInt d =>
-            if d = IntInf.fromInt 1 then
-              {an = fn _ => fn n => Vector.tabulate (n, fn _ => ComplexBall.one),
-               dualAn = NONE,
-               gammaShifts = [ComplexBall.zero],
-               weight = 1,
-               conductor = RealBall.one,
-               rootNumber = SOME ComplexBall.one,
-               poles = [{pole = ComplexBall.one, principalPart = [ComplexBall.one]}]}
-            else
-              let
-                val absD = IntInf.abs d
-                val isOdd = if d < IntInf.fromInt 0 then 1 else 0
-                fun dirAn prec n =
-                  Vector.tabulate (n, fn i =>
-                    ComplexBall.fromInt (ArithFn.kronecker (d, IntInf.fromInt (i + 1))))
-              in
-                {an = dirAn,
+            let
+              val r4 = IntInf.mod (d, IntInf.fromInt 4)
+              val _ =
+                if d = IntInf.fromInt 0 orelse (r4 <> IntInf.fromInt 0 andalso r4 <> IntInf.fromInt 1) then
+                  MathError.raiseError (MathError.Domain, "PariPart1." ^ oper, "D must be a nonzero discriminant (D mod 4 in {0, 1})")
+                else ()
+            in
+              if d = IntInf.fromInt 1 then
+                {an = fn _ => fn n => Vector.tabulate (n, fn _ => ComplexBall.one),
                  dualAn = NONE,
-                 gammaShifts = [ComplexBall.fromInt isOdd],
+                 gammaShifts = [ComplexBall.zero],
                  weight = 1,
-                 conductor = RealBall.fromIntInf absD,
+                 conductor = RealBall.one,
                  rootNumber = SOME ComplexBall.one,
-                 poles = []}
-              end
+                 poles = [{pole = ComplexBall.one, principalPart = [ComplexBall.one]}]}
+              else
+                let
+                  val absD = IntInf.abs d
+                  val isOdd = if IntInf.< (d, IntInf.fromInt 0) then 1 else 0
+                  fun dirAn _ n =
+                    Vector.tabulate (n, fn i =>
+                      ComplexBall.fromInt (ArithFn.kronecker (d, IntInf.fromInt (i + 1))))
+                in
+                  {an = dirAn,
+                   dualAn = NONE,
+                   gammaShifts = [ComplexBall.fromInt isOdd],
+                   weight = 1,
+                   conductor = RealBall.fromIntInf absD,
+                   rootNumber = SOME ComplexBall.one,
+                   poles = []}
+                end
+            end
         | PariGen.GVec v =>
             (case Vector.length v of
                  2 =>
@@ -9436,7 +12037,6 @@ struct
                    if Vector.length v >= 4 then
                      let
                        val anClosure = asClosure oper (Vector.sub (v, 0))
-                       val hasDual = Vector.length v >= 5 andalso not (isZeroGen (Vector.sub (v, 1)))
                        val (vOff, dualOpt) =
                          if Vector.length v >= 6 then
                            (1, if isZeroGen (Vector.sub (v, 1)) then NONE
@@ -9447,7 +12047,6 @@ struct
                                          in Vector.map (fn x => PariGen.toComplexBall (c2, x)) (asVec oper res) end)
                                     end)
                          else (0, NONE)
-                       val _ = hasDual
                        val vIdx = 1 + vOff
                        val gammaVec = List.map (fn x => PariGen.toComplexBall (c, x)) (asVecList oper (Vector.sub (v, vIdx)))
                        val wt = asSmallInt oper (Vector.sub (v, vIdx + 1))
@@ -9456,6 +12055,9 @@ struct
                          if Vector.length v > vIdx + 3 andalso not (isZeroGen (Vector.sub (v, vIdx + 3))) then
                            SOME (PariGen.toComplexBall (c, Vector.sub (v, vIdx + 3)))
                          else NONE
+                       val polesList =
+                         if Vector.length v > vIdx + 4 then parsePoles (Vector.sub (v, vIdx + 4))
+                         else []
                        fun anFn pr n =
                          let
                            val c2 = PariGen.withBitPrec (c, pr)
@@ -9470,7 +12072,7 @@ struct
                         weight = wt,
                         conductor = cond,
                         rootNumber = epsOpt,
-                        poles = []}
+                        poles = polesList}
                      end
                    else argErr (oper, "expected L-series vector of length >= 4"))
         | _ => argErr (oper, "unsupported L-series specification")
@@ -9652,47 +12254,58 @@ struct
       cballToGen value
     end
 
+  fun lfunCtxWithOptPrec (c : PariGen.ctx, oper : string, bpOpt : PariGen.gen option) : PariGen.ctx =
+    case bpOpt of
+        NONE => c
+      | SOME gbp =>
+          let val bp = asSmallInt oper gbp
+          in PariGen.withBitPrec (c, bp) end
+
   fun lfunmul (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (g1, g2) =
+      val (g1, g2, cUse) =
         case xs of
-            [a, b] => (a, b)
-          | [a, b, _] => (a, b)
+            [a, b] => (a, b, c)
+          | [a, b, bp] => (a, b, lfunCtxWithOptPrec (c, "lfunmul", SOME bp))
           | _ => argErr ("lfunmul", "expected (L1, L2, [bitprec])")
-      val spec = LSeries.mul (lSpecFromGen c "lfunmul" g1, lSpecFromGen c "lfunmul" g2)
+      val spec = LSeries.mul (lSpecFromGen cUse "lfunmul" g1, lSpecFromGen cUse "lfunmul" g2)
     in
-      PariGen.GLData (LSeries.init (#bitPrec c) (spec, defaultDomainBox (#bitPrec c) (#weight spec)))
+      PariGen.GLData (LSeries.init (#bitPrec cUse) (spec, defaultDomainBox (#bitPrec cUse) (#weight spec)))
     end
 
   fun lfundiv (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (g1, g2) =
+      val (g1, g2, cUse) =
         case xs of
-            [a, b] => (a, b)
-          | [a, b, _] => (a, b)
+            [a, b] => (a, b, c)
+          | [a, b, bp] => (a, b, lfunCtxWithOptPrec (c, "lfundiv", SOME bp))
           | _ => argErr ("lfundiv", "expected (L1, L2, [bitprec])")
-      val spec = LSeries.divL (lSpecFromGen c "lfundiv" g1, lSpecFromGen c "lfundiv" g2)
+      val spec = LSeries.divL (lSpecFromGen cUse "lfundiv" g1, lSpecFromGen cUse "lfundiv" g2)
     in
-      PariGen.GLData (LSeries.init (#bitPrec c) (spec, defaultDomainBox (#bitPrec c) (#weight spec)))
+      PariGen.GLData (LSeries.init (#bitPrec cUse) (spec, defaultDomainBox (#bitPrec cUse) (#weight spec)))
     end
 
   fun lfundual (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val g = case xs of [a] => a | [a, _] => a | _ => argErr ("lfundual", "expected (L, [bitprec])")
-      val spec = LSeries.dual (lSpecFromGen c "lfundual" g)
+      val (g, cUse) =
+        case xs of
+            [a] => (a, c)
+          | [a, bp] => (a, lfunCtxWithOptPrec (c, "lfundual", SOME bp))
+          | _ => argErr ("lfundual", "expected (L, [bitprec])")
+      val spec = LSeries.dual (lSpecFromGen cUse "lfundual" g)
     in
-      PariGen.GLData (LSeries.init (#bitPrec c) (spec, defaultDomainBox (#bitPrec c) (#weight spec)))
+      PariGen.GLData (LSeries.init (#bitPrec cUse) (spec, defaultDomainBox (#bitPrec cUse) (#weight spec)))
     end
 
   fun lfunshift (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val (g, gd) =
+      val (g, gd, cUse) =
         case xs of
-            [a, d] => (a, d)
-          | [a, d, _] => (a, d)
+            [a, d] => (a, d, c)
+          | [a, d, bp] => (a, d, lfunCtxWithOptPrec (c, "lfunshift", SOME bp))
           | _ => argErr ("lfunshift", "expected (L, d, [bitprec])")
-      val spec = LSeries.shift (lSpecFromGen c "lfunshift" g, asRat "lfunshift" gd)
+      val spec = LSeries.shift (lSpecFromGen cUse "lfunshift" g, asRat "lfunshift" gd)
     in
-      PariGen.GLData (LSeries.init (#bitPrec c) (spec, defaultDomainBox (#bitPrec c) (#weight spec)))
+      PariGen.GLData (LSeries.init (#bitPrec cUse) (spec, defaultDomainBox (#bitPrec cUse) (#weight spec)))
     end
 end

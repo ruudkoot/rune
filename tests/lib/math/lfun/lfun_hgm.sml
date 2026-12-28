@@ -930,11 +930,16 @@ struct
       val hLH1_4 = initL (P64, lH1_4, q (1, 1), 1, 0, 0)
       val refH1_4L1 = parseCB (P64, "0.5391289118749108088596687497000805072160", "0")
 
-      (* H1 at wild prime t = 2: conductor 64 = 2^6 *)
+      (* H1 at wild prime t = 2 (conductor 32 = 2^5, curve 32a1) and t = 1/2 (conductor 64 = 2^6, curve 64a1) *)
       val lH1_2 = Hgm.toLFun (h1, R.fromInt 2)
       val pLH1_2 = LFun.params lH1_2
-      val hLH1_2 = initL (P64, lH1_2, q (1, 1), 1, 0, 0)
-      val refH1_2L1 = parseCB (P64, "0.9270373386506859592169251735976300231088", "0")
+      val hLH1_2 = initLHw0 (PL, lH1_2, q (1, 1))
+      val refH1_2L1 = parseCB (PL, "0.65551438857302995261620989747277985342", "0")
+
+      val lH1_half = Hgm.toLFun (h1, q (1, 2))
+      val pLH1_half = LFun.params lH1_half
+      val hLH1_half = initL (P64, lH1_half, q (1, 1), 1, 0, 0)
+      val refH1_halfL1 = parseCB (P64, "0.9270373386506859592169251735976300231088", "0")
 
       (* H2 = ([4], [3]), degree 2, weight 1, M = 64/27, non-symmetrical *)
       val h2 = Hgm.init ([4], [3])
@@ -944,10 +949,11 @@ struct
       val coefs2 = Hgm.coefs (h2, q (1, 2), 15)
       val ef2_5 = Hgm.eulerFactor (h2, q (1, 2), z 5)
 
-      (* H3 = ([1, 1, 1], [2, 2, 2]), degree 3, weight 2, M = 64 *)
+      (* H3 = ([1, 1, 1], [2, 2, 2]), degree 3, weight 2, M = 1/64 *)
       val h3 = Hgm.init ([1, 1, 1], [2, 2, 2])
       val p3 = Hgm.params h3
       val coefs3_4 = Hgm.coefs (h3, R.fromInt 4, 13)
+      val coefs3_quarter = Hgm.coefs (h3, q (1, 4), 13)
       val ef3_5 = Hgm.eulerFactor (h3, R.fromInt 4, z 5)
 
       (* H4 = ([5], [1, 1, 1, 1]), degree 4, weight 3, M = 3125 *)
@@ -1021,7 +1027,7 @@ struct
       Expect.eq Int.toString ("H1 degree = 2", 2, fn () => #degree p1);
       Expect.eq Int.toString ("H1 weight = 1", 1, fn () => #weight p1);
       Expect.that ("H1 hodge = [1, 1]", vecToList (#hodge p1) = [1, 1]);
-      Expect.eq R.toString ("H1 mConst = 16", R.fromInt 16, fn () => #mConst p1);
+      Expect.eq R.toString ("H1 mConst = 1/16", q (1, 16), fn () => #mConst p1);
       Expect.that ("H1 alpha size=2 and beta=[1/2,1/2]",
         Vector.length a1 = 2 andalso vecToList b1 = [q (1, 2), q (1, 2)] andalso
         List.all (fn x => x = R.zero orelse x = R.one) (vecToList a1));
@@ -1036,9 +1042,12 @@ struct
       expectRBClose ("H1(4) toLFun conductor = 24", P64, ~50, #conductor pLH1_4, RB.fromInt 24);
       Expect.that ("H1(4) toLFun checkFeq < -25", LS.checkFeq P64 (hLH1_4, NONE) < ~25);
       expectCBClose ("H1(4) L(1)", P64, ~35, #value (LS.eval P64 (hLH1_4, CB.one, 0)), refH1_4L1);
-      expectRBClose ("H1(2) wild conductor = 64", P64, ~50, #conductor pLH1_2, RB.fromInt 64);
-      Expect.that ("H1(2) toLFun checkFeq < -25", LS.checkFeq P64 (hLH1_2, NONE) < ~25);
-      expectCBClose ("H1(2) L(1)", P64, ~35, #value (LS.eval P64 (hLH1_2, CB.one, 0)), refH1_2L1);
+      expectRBClose ("H1(2) wild conductor = 32", P64, ~50, #conductor pLH1_2, RB.fromInt 32);
+      Expect.that ("H1(2) toLFun checkFeq < -20", LS.checkFeq PL (hLH1_2, NONE) < ~20);
+      expectCBClose ("H1(2) L(1)", PL, ~24, #value (LS.eval PL (hLH1_2, CB.one, 0)), refH1_2L1);
+      expectRBClose ("H1(1/2) wild conductor = 64", P64, ~50, #conductor pLH1_half, RB.fromInt 64);
+      Expect.that ("H1(1/2) toLFun checkFeq < -25", LS.checkFeq P64 (hLH1_half, NONE) < ~25);
+      expectCBClose ("H1(1/2) L(1)", P64, ~35, #value (LS.eval P64 (hLH1_half, CB.one, 0)), refH1_halfL1);
 
       (* H2 checks *)
       Expect.eq Int.toString ("H2 degree = 2", 2, fn () => #degree p2);
@@ -1055,9 +1064,12 @@ struct
       (* H3 checks *)
       Expect.eq Int.toString ("H3 degree = 3", 3, fn () => #degree p3);
       Expect.eq Int.toString ("H3 weight = 2", 2, fn () => #weight p3);
+      Expect.eq R.toString ("H3 mConst = 1/64", q (1, 64), fn () => #mConst p3);
       Expect.that ("H3 hodge = [1, 1, 1]", vecToList (#hodge p3) = [1, 1, 1]);
       Expect.that ("H3(4) coefs(13)",
-        vecToList coefs3_4 = List.map z [1, 0, 0, 0, 5, 0, ~9, 0, 9, 0, ~11, 0, ~9]);
+        vecToList coefs3_4 = List.map z [1, 0, 0, 0, 5, 0, 9, 0, 9, 0, 11, 0, ~9]);
+      Expect.that ("H3(1/4) coefs(13)",
+        vecToList coefs3_quarter = List.map z [1, 0, 0, 0, 5, 0, ~9, 0, 9, 0, ~11, 0, ~9]);
       Expect.that ("H3(4) eulerFactor(5) = 1 - 5x - 25x^2 + 125x^3",
         ef3_5 = intPoly [1, ~5, ~25, 125]);
 
@@ -1090,8 +1102,8 @@ struct
       Expect.eq Int.toString ("twist(H1, 3) weight = 2", 2, fn () => #weight pLH1Tw3);
       Expect.that ("twist(H1, 3) toLFun checkFeq < -20", LS.checkFeq PL (hLH1Tw3, NONE) < ~20);
 
-      Expect.that ("([1,2],[3]) t=2 coefs(11)",
-        vecToList coefsSwapB = List.map z [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
+      Expect.that ("([1,2],[3]) t=2 coefs(11) matches swap dual ([3],[1,2]) t=1/2",
+        vecToList coefsSwapB = List.map z [1, 0, 0, 0, ~1, 0, ~1, 0, 0, 0, ~1]);
       Expect.eq IntInf.toString ("([1,2],[3]) t=2 coef p=5", z ~1, fn () => Hgm.coef (hSwapB, R.fromInt 2, z 5));
       Expect.that ("([1,2],[3]) t=2 eulerFactor(5) = 1 + x + x^2", efSwapB_5 = intPoly [1, 1, 1]);
 
@@ -1102,8 +1114,8 @@ struct
       Expect.that ("([3],[1,2]) t=1/2 checkFeq < -20", LS.checkFeq PL (hLSwapC, NONE) < ~20);
       expectCBClose ("([3],[1,2]) t=1/2 L(1)", PL, ~24, #value (LS.eval PL (hLSwapC, CB.one, 0)), refSwapCL1);
 
-      Expect.that ("([1,1,1,1],[5]) t=2 coefs(11)",
-        vecToList coefsSwap4 = List.map z [1, 1, ~5, 1, 0, ~5, 35, 1, ~20, 0, 9]);
+      Expect.that ("([1,1,1,1],[5]) t=2 coefs(11) matches swap dual ([5],[1,1,1,1]) t=1/2",
+        vecToList coefsSwap4 = List.map z [1, 1, ~5, 1, 0, ~5, ~10, 1, ~20, 0, 14]);
       Expect.eq IntInf.toString ("([1,1,1,1],[5]) t=2 coef p=7", z ~10, fn () => Hgm.coef (hSwap4, R.fromInt 2, z 7));
       Expect.that ("([1,1,1,1],[5]) t=2 eulerFactor(7) = 1 + 10x + 420x^2 + 3430x^3 + 117649x^4",
         efSwap4_7 = intPoly [1, 10, 420, 3430, 117649]);
@@ -1182,6 +1194,295 @@ struct
         fn () => Hgm.toLFun (h1, R.zero))
     end
 
+  (* ======================================================================== *)
+  (* 8. Deep Audit Regressions (LFun & Hgm correctness, p=2, swap, DoS)       *)
+  (* ======================================================================== *)
+
+  fun testAuditRegressions () =
+    let
+      (* 8A. Odd twists on multi-gamma & shifted L-functions (gammaImagChi) *)
+      val (g3, chi3) = conrey (3, 2)
+      val (g4, chi4) = conrey (4, 3)
+      val (g5, chi5Order4) = conrey (5, 2)
+      val lChi4 = LFun.fromDirichlet (g4, chi4)
+      val nfQi = Nf.init {poly = intPoly [1, 0, 1], prec = P64, partialMaxOrder = false}
+      val lQi = LFun.fromNf nfQi
+      val lQiTw3 = LFun.twist (lQi, g3, chi3)
+      val pQiTw3 = LFun.params lQiTw3
+      val hQiTw3 = initLHw0 (PL, lQiTw3, q (1, 1))
+      val refQiTw3L1 = parseCB (PL, "0.45970502822956314757048078696595829272", "0")
+
+      val lChi4Sh = LFun.shift (lChi4, R.one)
+      val lChi4ShTw3 = LFun.twist (lChi4Sh, g3, chi3)
+      val pChi4ShTw3 = LFun.params lChi4ShTw3
+      val hChi4ShTw3 = initLHw0 (PL, lChi4ShTw3, q (2, 1))
+      val refChi4ShTw3L2 = parseCB (PL, "0.76034599630094634753109425488040582420", "0")
+
+      val e11 = mkCurveQ (0, ~1, 1, ~10, ~20)
+      val l11 = LFun.fromEll e11
+      val lSym2_11 = LFun.symPow (l11, 2)
+      val lSym2Tw3 = LFun.twist (lSym2_11, g3, chi3)
+      val pSym2Tw3 = LFun.params lSym2Tw3
+
+      (* Complex twist preserves dualAn = NONE and passes checkFeq *)
+      val l11TwC5 = LFun.twist (l11, g5, chi5Order4)
+      val h11TwC5 = initLHw0 (PL, l11TwC5, q (1, 1))
+      val ref11TwC5L1 = parseCB (PL, "0.68597671458851643816988951422615875636",
+                                     "-1.1099336396952054357138184736558505075")
+
+      (* 8B. symPow local minimal twist at p = 3 (oOrder = 6) & sorted gammaShifts *)
+      val e3Base = mkCurveQ (0, 0, 0, ~3, 1)
+      val e3Tw12 = Ell.twist (e3Base, z 12)
+      val lSym2E3 = LFun.symPow (LFun.fromEll e3Tw12, 2)
+      val pSym2E3 = LFun.params lSym2E3
+      val pSym2_11 = LFun.params lSym2_11
+      val pSym3_11 = LFun.params (LFun.symPow (l11, 3))
+
+      (* 8C. fromGChar imprimitive characters (trivial mod 6, chi_{-4} mod 12) *)
+      val bnfQ = Bnf.certify (Bnf.init {poly = intPoly [0, 1], prec = P64, tech = NONE})
+      val kQ = Bnf.nf bnfQ
+      val gcQ6 = GChar.init P64 (bnfQ, (Ideal.fromInt (kQ, z 6), boolVec [true]))
+      val chiQ6Triv = GChar.algebraic (gcQ6, Vector.fromList [0], [])
+      val lGQ6Triv = LFun.fromGChar (gcQ6, chiQ6Triv)
+      val hGQ6Triv = initLHw0 (PL, lGQ6Triv, q (2, 1))
+      val refZ2 = parseCB (PL, "1.644934066848226436472415166646025189219", "0")
+
+      val gcQ12 = GChar.init P64 (bnfQ, (Ideal.fromInt (kQ, z 12), boolVec [true]))
+      val chiQ12Chi4 =
+        case List.find (fn cs =>
+               let val c = GChar.algebraic (gcQ12, Vector.fromList [0], cs) in
+                 R.num (Ideal.norm (kQ, GChar.conductor (gcQ12, c))) = z 4
+               end)
+             [[z 1, z 0], [z 0, z 1], [z 1, z 1]] of
+          SOME cs => GChar.algebraic (gcQ12, Vector.fromList [0], cs)
+        | NONE => Expect.fail "missing conductor-4 character in GChar(Q, 12*oo)"
+      val lGQ12Chi4 = LFun.fromGChar (gcQ12, chiQ12Chi4)
+      val hGQ12Chi4 = initLHw0 (PL, lGQ12Chi4, q (1, 1))
+      val refPi4 = CB.fromRealBall (RB.mul2Exp (RC.pi (P64 + 32), z ~2))
+
+      (* 8D. fromEtaQuo precision-cache exactness on large tau(41) = 308120442 *)
+      val lEtaDelta = LFun.fromEtaQuo [(1, 24)]
+      val _ = LFun.an 20 (lEtaDelta, 41)
+      val etaAnHi = LFun.an 96 (lEtaDelta, 41)
+
+      (* 8E. LFun.large on Dirichlet character at s = 1 (avoids Hurwitz pole) *)
+      val largeChi4At1 = LFun.large P64 (lChi4, CB.one)
+
+      (* 8F. LFun.conductor on real quadratic zeta_{Q(sqrt(5))} and 2-pole fromQf(2*I4) *)
+      val nfQ5 = Nf.init {poly = intPoly [~1, ~1, 1], prec = P64, partialMaxOrder = false}
+      val specQ5 = LFun.toSpec (LFun.fromNf nfQ5)
+      val lQ5Pert = LFun.create {
+        an = #an specQ5, dualAn = #dualAn specQ5, gammaShifts = #gammaShifts specQ5,
+        weight = #weight specQ5, conductor = RB.one, rootNumber = NONE, poles = #poles specQ5
+      }
+      val condQ5Opt = LFun.conductor PL (lQ5Pert, SOME (z 2, z 8))
+
+      val gram2I4 = IM.fromRows (Vector.fromList [
+        Vector.fromList [z 2, z 0, z 0, z 0],
+        Vector.fromList [z 0, z 2, z 0, z 0],
+        Vector.fromList [z 0, z 0, z 2, z 0],
+        Vector.fromList [z 0, z 0, z 0, z 2]
+      ])
+      val specQf = LFun.toSpec (LFun.fromQf gram2I4)
+      val lQfPert = LFun.create {
+        an = #an specQf, dualAn = #dualAn specQf, gammaShifts = #gammaShifts specQf,
+        weight = #weight specQf, conductor = RB.one, rootNumber = #rootNumber specQf, poles = #poles specQf
+      }
+      val condQfOpt = LFun.conductor PL (lQfPert, SOME (z 2, z 6))
+
+      (* 8G. fromGenus2 bad reduction [I{1}-I*{0}-0] at p = 7 & large bad prime p = 147029 *)
+      val cBad7 : R.t Hyperell.curve = {
+        p = ratPolyVec [~2058, ~980, 245, 43, ~2, 1],
+        q = ratPolyVec []
+      }
+      val lBad7 = LFun.fromGenus2 cBad7
+      val anBad7 = LFun.an P64 (lBad7, 7)
+
+      (* 8H. mfFromLfun rejects weight mismatch *)
+      val g1 = ZS.init (z 1)
+      val s12 = MF.init ({level = 1, weight = R.fromInt 12,
+                          nebentypus = (g1, ZS.conreyChar (g1, z 1))}, MF.NewCuspidal)
+      val recWrongWt = LFun.mfFromLfun (l11, s12)
+
+      (* 8I. Hgm p = 2 Teichmuller fixes (jordanTame & hgmH) *)
+      val h311 = Hgm.init ([3], [1, 1])
+      val ef311_24_2 = Hgm.eulerFactor (h311, R.fromInt 24, z 2)
+      val h4 = Hgm.init ([5], [1, 1, 1, 1])
+      val ef4_3_2 = Hgm.eulerFactor (h4, R.fromInt 3, z 2)
+
+      (* 8J. Hgm C_TAME0 coef & swap eulfacTameInit at p = 2, plus C_FAKE coef/eulerFactor *)
+      val hSwap4 = Hgm.init ([1, 1, 1, 1], [5])
+      val ef4_half_2 = Hgm.eulerFactor (h4, q (1, 2), z 2)
+      val efSwap4_2_2 = Hgm.eulerFactor (hSwap4, R.fromInt 2, z 2)
+      val c4_half_2 = Hgm.coef (h4, q (1, 2), z 2)
+      val cSwap4_2_2 = Hgm.coef (hSwap4, R.fromInt 2, z 2)
+
+      val h1 = Hgm.init ([1, 1], [2, 2])
+      val h1Dual = Hgm.init ([2, 2], [1, 1])
+      val ef1_16_2 = Hgm.eulerFactor (h1, R.fromInt 16, z 2)
+      val c1_16_2 = Hgm.coef (h1, R.fromInt 16, z 2)
+      val c4_fake_5 = Hgm.coef (h4, q (1, 3125), z 5)
+
+      (* 8K. Hgm isPoleHeuristic non-pole on chi_{-163} = H0(1/164) *)
+      val h0 = Hgm.init ([2], [1])
+      val lH0_163 = Hgm.toLFun (h0, q (1, 164))
+      val pH0_163 = LFun.params lH0_163
+      val hH0_163 = initLHw0 (PL, lH0_163, q (1, 1))
+      val refChi163L1 = parseCB (PL, "0.24606852755296024389785327376014809849", "0")
+
+      (* 8L. Hgm overlapping odd twist (chi_8 x chi_{-4} = chi_{-8}) and pole-inducing twist (chi_8 x chi_8 = zeta) *)
+      val lH0TwM4 = Hgm.toLFun (Hgm.twist (h0, z ~4), R.fromInt 2)
+      val pH0TwM4 = LFun.params lH0TwM4
+      val hH0TwM4 = initLHw0 (PL, lH0TwM4, q (1, 1))
+      val refChiM8L1 = parseCB (PL, "1.1107207345395915617539702475151734247", "0")
+
+      val lH0Tw8 = Hgm.toLFun (Hgm.twist (h0, z 8), R.fromInt 2)
+      val pH0Tw8 = LFun.params lH0Tw8
+      val hH0Tw8 = initLHw0 (PL, lH0Tw8, q (2, 1))
+
+      (* 8M. Hgm.init multi-prime large-lcm cyclotomic indices (no OOM in al2cyE) *)
+      val hBigLcm = Hgm.init ([11, 13, 17, 19], [7, 23, 29])
+      val pBigLcm = Hgm.params hBigLcm
+    in
+      (* 8A checks *)
+      expectRBClose ("Q(i) x chi_{-3} conductor = 36", P64, ~50, #conductor pQiTw3, RB.fromInt 36);
+      Expect.that ("Q(i) x chi_{-3} gammaShifts = [0, 1]",
+        List.length (#gammaShifts pQiTw3) = 2 andalso
+        CB.overlaps (List.nth (#gammaShifts pQiTw3, 0), CB.zero) andalso
+        CB.overlaps (List.nth (#gammaShifts pQiTw3, 1), CB.one));
+      Expect.that ("Q(i) x chi_{-3} checkFeq < -20", LS.checkFeq PL (hQiTw3, NONE) < ~20);
+      expectCBClose ("Q(i) x chi_{-3} L(1)", PL, ~24, #value (LS.eval PL (hQiTw3, CB.one, 0)), refQiTw3L1);
+
+      expectRBClose ("shift(chi_{-4},1) x chi_{-3} conductor = 12", P64, ~50, #conductor pChi4ShTw3, RB.fromInt 12);
+      Expect.that ("shift(chi_{-4},1) x chi_{-3} gammaShifts = [-1]",
+        List.length (#gammaShifts pChi4ShTw3) = 1 andalso
+        CB.overlaps (List.hd (#gammaShifts pChi4ShTw3), CB.fromInt ~1));
+      Expect.that ("shift(chi_{-4},1) x chi_{-3} checkFeq < -20", LS.checkFeq PL (hChi4ShTw3, NONE) < ~20);
+      expectCBClose ("shift(chi_{-4},1) x chi_{-3} L(2)", PL, ~24,
+        #value (LS.eval PL (hChi4ShTw3, CB.fromInt 2, 0)), refChi4ShTw3L2);
+
+      expectRBClose ("Sym^2(11a1) x chi_{-3} conductor = 3267", P64, ~50, #conductor pSym2Tw3, RB.fromInt 3267);
+      Expect.that ("Sym^2(11a1) x chi_{-3} gammaShifts = [-1, 0, 1]",
+        List.length (#gammaShifts pSym2Tw3) = 3 andalso
+        CB.overlaps (List.nth (#gammaShifts pSym2Tw3, 0), CB.fromInt ~1) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym2Tw3, 1), CB.zero) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym2Tw3, 2), CB.one));
+
+      Expect.that ("twist(11a1, chi5(2)) dualAn = NONE", not (Option.isSome (#dualAn (LFun.toSpec l11TwC5))));
+      Expect.that ("twist(11a1, chi5(2)) checkFeq < -20", LS.checkFeq PL (h11TwC5, NONE) < ~20);
+      expectCBClose ("twist(11a1, chi5(2)) L(1)", PL, ~24,
+        #value (LS.eval PL (h11TwC5, CB.one, 0)), ref11TwC5L1);
+
+      (* 8B checks *)
+      expectRBClose ("Sym^2([0,0,0,-3,1]tw12) conductor = 1296", P64, ~50, #conductor pSym2E3, RB.fromInt 1296);
+      expectAnIntPrefix ("Sym^2([0,0,0,-3,1]tw12) an", P64, [1, 0, 3, 0, ~4, 0, 2, 0, 9, 0, 14, 0], lSym2E3);
+      Expect.that ("Sym^2(11a1) gammaShifts sorted [0, 0, 1]",
+        CB.overlaps (List.nth (#gammaShifts pSym2_11, 0), CB.zero) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym2_11, 1), CB.zero) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym2_11, 2), CB.one));
+      Expect.that ("Sym^3(11a1) gammaShifts sorted [-1, 0, 0, 1]",
+        CB.overlaps (List.nth (#gammaShifts pSym3_11, 0), CB.fromInt ~1) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym3_11, 1), CB.zero) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym3_11, 2), CB.zero) andalso
+        CB.overlaps (List.nth (#gammaShifts pSym3_11, 3), CB.one));
+
+      (* 8C checks *)
+      expectRBClose ("GChar Q mod 6 trivial conductor = 1", P64, ~50, #conductor (LFun.params lGQ6Triv), RB.one);
+      expectAnIntPrefix ("GChar Q mod 6 trivial an", P64, [1, 1, 1, 1, 1, 1], lGQ6Triv);
+      expectCBClose ("GChar Q mod 6 trivial L(2) = zeta(2)", PL, ~24,
+        #value (LS.eval PL (hGQ6Triv, CB.fromInt 2, 0)), refZ2);
+
+      expectRBClose ("GChar Q mod 12 chi_{-4} conductor = 4", P64, ~50, #conductor (LFun.params lGQ12Chi4), RB.fromInt 4);
+      Expect.that ("GChar Q mod 12 chi_{-4} gammaShifts = [1]",
+        List.length (#gammaShifts (LFun.params lGQ12Chi4)) = 1 andalso
+        CB.overlaps (List.hd (#gammaShifts (LFun.params lGQ12Chi4)), CB.one));
+      expectAnIntPrefix ("GChar Q mod 12 chi_{-4} an", P64, [1, 0, ~1, 0, 1, 0, ~1, 0, 1], lGQ12Chi4);
+      Expect.that ("GChar Q mod 12 chi_{-4} checkFeq < -20", LS.checkFeq PL (hGQ12Chi4, NONE) < ~20);
+      expectCBClose ("GChar Q mod 12 chi_{-4} L(1) = pi/4", PL, ~24,
+        #value (LS.eval PL (hGQ12Chi4, CB.one, 0)), refPi4);
+
+      (* 8D check *)
+      expectCBClose ("fromEtaQuo Delta tau(41) exact after low-prec cache", 96, ~70,
+        Vector.sub (etaAnHi, 40), CB.fromInt 308120442);
+
+      (* 8E check *)
+      expectCBClose ("LFun.large(chi_{-4}, 1) = pi/4", P64, ~35, #value largeChi4At1, refPi4);
+
+      (* 8F checks *)
+      Expect.eq (fn opt => case opt of SOME n => Z.toString n | NONE => "NONE")
+        ("conductor(Q(sqrt(5)), 2..8) = SOME 5", SOME (z 5), fn () => condQ5Opt);
+      Expect.eq (fn opt => case opt of SOME n => Z.toString n | NONE => "NONE")
+        ("conductor(fromQf(2*I4), 2..6) = SOME 4", SOME (z 4), fn () => condQfOpt);
+
+      (* 8G checks *)
+      expectCBClose ("fromGenus2 P4 a_3 = 0", P64, ~40, Vector.sub (anBad7, 2), CB.zero);
+      expectCBClose ("fromGenus2 P4 a_5 = -3", P64, ~40, Vector.sub (anBad7, 4), CB.fromInt ~3);
+      expectCBClose ("fromGenus2 P4 [I{1}-I*{0}-0] a_7 = 1", P64, ~40, Vector.sub (anBad7, 6), CB.one);
+
+      (* 8H check *)
+      Expect.that ("mfFromLfun weight mismatch = NONE", not (Option.isSome recWrongWt));
+
+      (* 8I checks *)
+      Expect.that ("H([3],[1,1])(24) p=2 eulerFactor = 1 + 2x^2", ef311_24_2 = intPoly [1, 0, 2]);
+      Expect.that ("H([5],[1,1,1,1])(3) p=2 eulerFactor = 1 + x + 6x^2 + 16x^3",
+        ef4_3_2 = intPoly [1, 1, 6, 16]);
+
+      (* 8J checks *)
+      Expect.eq R.toString ("H1 dual ([2,2],[1,1]) mConst = 16", R.fromInt 16,
+        fn () => #mConst (Hgm.params h1Dual));
+      Expect.that ("H4(1/2) p=2 tame eulerFactor = 1 - x", ef4_half_2 = intPoly [1, ~1]);
+      Expect.that ("H([1,1,1,1],[5])(2) p=2 tame eulerFactor = 1 - x", efSwap4_2_2 = intPoly [1, ~1]);
+      Expect.eq IntInf.toString ("H4(1/2) C_TAME0 coef(2) = 1", z 1, fn () => c4_half_2);
+      Expect.eq IntInf.toString ("H([1,1,1,1],[5])(2) C_TAME0 coef(2) = 1", z 1, fn () => cSwap4_2_2);
+      Expect.that ("H1(16) C_FAKE p=2 eulerFactor = 1 + x + 2x^2", ef1_16_2 = intPoly [1, 1, 2]);
+      Expect.eq IntInf.toString ("H1(16) C_FAKE coef(2) = -1", z ~1, fn () => c1_16_2);
+      Expect.eq IntInf.toString ("H4(1/3125) C_FAKE coef(5) = 1", z 1, fn () => c4_fake_5);
+
+      (* 8K checks *)
+      expectRBClose ("H0(1/164) chi_{-163} conductor = 163", P64, ~50, #conductor pH0_163, RB.fromInt 163);
+      Expect.that ("H0(1/164) chi_{-163} has no poles", List.null (#poles (LFun.toSpec lH0_163)));
+      Expect.that ("H0(1/164) chi_{-163} checkFeq < -20", LS.checkFeq PL (hH0_163, NONE) < ~20);
+      expectCBClose ("H0(1/164) chi_{-163} L(1)", PL, ~24,
+        #value (LS.eval PL (hH0_163, CB.one, 0)), refChi163L1);
+
+      (* 8L checks *)
+      expectRBClose ("twist(H0, -4)(2) = chi_{-8} conductor = 8", P64, ~50, #conductor pH0TwM4, RB.fromInt 8);
+      Expect.that ("twist(H0, -4)(2) gammaShifts = [1]",
+        List.length (#gammaShifts pH0TwM4) = 1 andalso
+        CB.overlaps (List.hd (#gammaShifts pH0TwM4), CB.one));
+      Expect.that ("twist(H0, -4)(2) checkFeq < -20", LS.checkFeq PL (hH0TwM4, NONE) < ~20);
+      expectCBClose ("twist(H0, -4)(2) L(1)", PL, ~24,
+        #value (LS.eval PL (hH0TwM4, CB.one, 0)), refChiM8L1);
+
+      expectRBClose ("twist(H0, 8)(2) = zeta conductor = 1", P64, ~50, #conductor pH0Tw8, RB.one);
+      Expect.that ("twist(H0, 8)(2) has pole", not (List.null (#poles (LFun.toSpec lH0Tw8))));
+      expectCBClose ("twist(H0, 8)(2) L(2) = zeta(2)", PL, ~24,
+        #value (LS.eval PL (hH0Tw8, CB.fromInt 2, 0)), refZ2);
+
+      (* 8M checks *)
+      Expect.eq Int.toString ("Hgm.init large-lcm degree = 56", 56, fn () => #degree pBigLcm);
+
+      (* 8N budget & validation guards *)
+      expectMathError ("LFun.an budget guard", MathError.Budget,
+        fn () => LFun.an P64 (LFun.riemannZeta (), 3000000));
+      expectMathError ("LFun.symPow budget guard", MathError.Budget,
+        fn () => LFun.symPow (l11, 300));
+      expectMathError ("LFun.conductor huge nMax budget guard", MathError.Budget,
+        fn () => LFun.conductor PL (lQ5Pert, SOME (z 1, z 2000000)));
+      expectMathError ("LFun.create zero rootNumber rejected", MathError.Domain,
+        fn () => LFun.create {
+          an = fn _ => fn n => Vector.tabulate (n, fn _ => CB.one),
+          dualAn = NONE, gammaShifts = [CB.zero], weight = 1,
+          conductor = RB.one, rootNumber = SOME CB.zero, poles = []
+        });
+      expectMathError ("Hgm.byDegree budget guard", MathError.Budget,
+        fn () => Hgm.byDegree (11, NONE));
+      expectMathError ("Hgm.coefs budget guard", MathError.Budget,
+        fn () => Hgm.coefs (h1, R.fromInt 4, 3000000));
+      expectMathError ("Hgm.eulerFactor huge prime budget guard", MathError.Budget,
+        fn () => Hgm.eulerFactor (h1, R.fromInt 4, z 1000000007))
+    end
+
   val tests =
     Test.describe "math/lfun/lfun_hgm"
       [Test.it "zeta-create-large-conductor" testZetaCreateLargeConductor,
@@ -1190,7 +1491,8 @@ struct
        Test.it "artin" testArtin,
        Test.it "algebraic-ops" testAlgebraicOps,
        Test.it "hgm" testHgm,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure LFunHgmTestMain =
