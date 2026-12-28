@@ -16830,6 +16830,41 @@ workers are M15's, all alike. What follows is kept for that day.
   `docs/runtime.md`, `docs/language.md`, `docs/plans/garbage-collector-v3.md` only as the owner allows,
   `docs/plans/weak-points.md`, `docs/plans/benchmarks.md`, the roadmap's own status.
 
+**The first half is done** (2026-12-28, `c607c08028` to `456e74aa07`): the examples and what they showed. The documents
+and what this roadmap leaves wait for the close.
+- *Four programs under `examples/concurrent`:* `echo`, a fiber for each connection; `web`, shaped like HTTP over
+  `lib/http`'s parser, with a time limit for each request; `soonest`, a choice with a limit, a deadline, and the first
+  result of several with the others cancelled; `ring`, an election among actors. Each prints the same in every order:
+  the tests `concurrent/examples/*` run them at the slices, engines, collections and backends of the libraries' suites
+  and on Windows, and stop the two servers by Ctrl-C with a client in the middle of a connection. The election is a row
+  of the benchmark suite, with fibers and without.
+- *The echo server under E4's client,* user instructions a message of 64 bytes, on one worker, ring and epoll
+  `[counted, load 12 to 18]`:
+
+  | | 1 connection | 100 | 1,000 |
+  |---|---|---|---|
+  | the example at `-O1` | 4,155 / 3,815 | 4,175 / 4,727 | 8,580 / 8,880 |
+  | the example in native code | 3,570 / 3,839 | 3,583 / 4,291 | 8,014 / 8,683 |
+  | with a buffer that it keeps, in native code | 3,025 / 2,805 | 2,744 / 3,096 | 2,766 / 3,418 |
+
+  E4 has Go at 2,323 and 2,395 for 100 and 1,000 connections, Tokio at 1,457 and 1,472, libuv at 1,424 and 1,498. The
+  doubling at 1,000 is `Socket.recvVec`'s: it makes its array before it waits, so each connection that is quiet keeps
+  4 KiB alive. A receive that waits without a buffer follows M16.
+- *`Scope.fork` in a scope that was cancelled begins the fiber all the same,* interrupted already, so that it runs up
+  to its first wait and its own handlers give back what it was handed. It did nothing before, and a connection taken
+  just before a stop was never closed. `Scope.first` begins no more once one has won.
+- *rscheme, rlisp and rprolog link the unit that ends a program last* (`MidSupport.linkProgram`), as rune does, so that
+  the end that M14 had to let begin twice is one again but for `Runtime.load`; tests `ends/*`.
+- *The test runner on fibers was measured and not landed:* 1,356 short tests take as long either way, 43.7 to 48.0 s
+  against 45.0 to 47.1; eight waits of 10 s cost 0.09 s of CPU against 0.30.
+- *HOL4's futures run on the shim* with 30 lines changed (`impl/M22a/hol` of the drafts): HOL4's own test, without its
+  metis part, takes 3.0 s with none and 0.90 s with four of its workers: its tasks sleep, and the sleeps overlap on the
+  one OS thread; it says nothing of computing at once `[timed]`. A limit of time over a computation that never waits
+  ends only with the computation, as D11 has it.
+- *Left:* the Basis has no `sendAll` and the libraries no helper that gives back a thing however its use ends; a
+  `Scope.runUntil` around an operation that takes something loses it where value and time come together;
+  `HttpServer` is written for `NetLoop` and would have to export its conversation for a fiber of its own.
+
 ### M23. Fibers in native code (F; L [estimate], no prototype; after M9, before G1)
 
 * **What:** a program made by `rune --native` runs its fibers in native code, on x86-64 Linux, x86-64 Windows and
@@ -19729,6 +19764,19 @@ edited only what they interpreted. rscheme and rlisp see such an edit `[run]`; r
 suites). `make` does not build `bin/rune-build.rbc`, so an install by root, which takes `bin/` as it stands, met an old
 one and stopped half-way without saying what to build; `package-runtime` by itself packed it, and an install with
 `HOST=` left the tool out `[run]`. **Mended** in a commit of its own (ed16581947); test `scenarios/install/stale`.
+
+**`substring-search`: `String.isSubstring` makes a string at every place it looks at** (found 2026-12-28 by M22, whose
+examples showed the test runner's supervisor at it). A search of 7,000 bytes for a word that is not there, 200 times,
+took 413 million machine instructions and takes 56; where every letter is the word's first, the worst case, 469 and 490
+`[counted]`. A comparison wholly in place was tried and is not what landed: with a word of 1,000 equal letters it cost
+29 times the old way. **Mended** in a commit of its own (456e74aa07); test `tests/lang/basis.string_search.sml`.
+
+**`rlisp-verify`: `rlisp --verify-store` refuses a right library where an extension is asked for** (found 2026-12-28 by
+M22: "stdlib unit differs from store: ansi/env" for every program with an `--ext`). The keywords of features that were
+not asked for when the library was made counted as new, the numbers of what a unit binds ran on from unit to unit, and
+`GENSYM`'s count was not set by a unit read from the store. The check alone was wrong; no wrong program was seen
+`[run]`. **Mended** in a commit of its own (7bbece214f); test `tests/cl/unit/store_tests.sml` (valid --verify-store
+--ext=os). Left: at `RUNE_LINT=2` the check refuses a library that was made at lint 0.
 
 ## Appendix: prototypes
 
