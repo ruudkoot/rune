@@ -3942,7 +3942,11 @@ bytecode. A park inside a callback of foreign code is in `ffi/runtime`
 (`tests/ffi/callback-fibers.sml`), and so are the foreign calls that are
 declared to wait (`tests/ffi/blocking.sml`). A new program of `tests/fibers`
 prints figures that no schedule and no collection moves, and gets its name in
-the list of `tests/runner/fibers.sml`.
+the list of `tests/runner/fibers.sml`. It does not count on what a pipe holds:
+the kernel gives a user whose pipes come to more than
+`/proc/sys/fs/pipe-user-pages-soft` new ones of two pages or of one, and a test
+that waits until more has gone into one, with nobody to read it, waits for
+ever. It finds out how much that is (`holds` in `tests/fibers/leavings.sml`).
 
 `fibers/on/aarch64-native/NAME` and `fibers/on/windows-native/NAME` hold the
 programs in the native code of those machines to what `fibers/native` holds

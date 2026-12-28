@@ -51,8 +51,12 @@ fun one (name, first, during, writer) =
     val () = drain ()
     val waits = Int.toString (!step) ^ " steps, " ^ Int.toString (!given) ^ " lines"
     val () = during f
-    (* (what is over outside comes when it comes: nothing runs until then) *)
-    val got = taken ()
+    (* (what is over outside comes when it comes: nothing runs until then. Where
+       the pipe holds less than what the writer waits for, which is every line
+       but the last, it is read until that is through) *)
+    val wanted = filled + 500 * (!given - 1)
+    fun through got = if filled >= 10000 orelse size got >= wanted then got else through (got ^ taken ())
+    val got = through (taken ())
     val () = park over
     val () = TextIO.flushOut TextIO.stdOut
     val () = IO.dup2 {old = own, new = Posix.FileSys.stdout}
