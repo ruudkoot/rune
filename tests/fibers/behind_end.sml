@@ -1,7 +1,7 @@
 (* A program with fibers behind the end of another (lib/basis/runeexit.sml,
-   ended), as what rscheme, rlisp and rprolog compile comes behind the
-   epilogue of the library's units: its end is as every program's. Each case
-   is a child of its own. *)
+   ended), as one that has loaded the units of another (Runtime.load) goes on
+   behind the epilogue of those: its end is as every program's. Each case is a
+   child of its own. *)
 structure IO = Posix.IO
 structure FS = Posix.FileSys
 structure P = Posix.Process

@@ -7,7 +7,8 @@
    -O1 and -O2 at each of `slices` (docs/runtime.md, Turns), from one where a
    turn ends at almost every call to one where fibers run till they wait, in
    every engine; at -O2 at each of `resonant` too; under collections in the
-   middle of turns; and by clocks. One
+   middle of turns; and by clocks. So it is in native code at -O1, whose slices
+   count polls (docs/native.md, Fibers). One
    that says when something is to come (the names `Time`) runs with each
    backend of operations that wait beside, and one that asks for more than the
    heap may hold (it names `--heap-limit`) under such a limit. It prints the
@@ -17,7 +18,13 @@
    `concurrent/waiting` counts what a fiber does that waits for a lock whose
    holder lost its turn (tests/lib/concurrent/waiting.sml), and
    `concurrent/handlers` sees that a handler comes to its mask though an
-   interrupt waits (tests/lib/concurrent/handlers.sml). *)
+   interrupt waits (tests/lib/concurrent/handlers.sml).
+
+   `concurrent/examples/NAME` is a program of examples/concurrent, which has to
+   print examples/concurrent/NAME.expected in every one of these orders, on
+   each backend, and `concurrent/on/windows/NAME` the same on Windows.
+   `concurrent/examples/stop/NAME` stops a server among them by Ctrl-C with a
+   client in the middle of a connection. *)
 structure Concurrent =
 struct
   open Sh
@@ -50,6 +57,9 @@ struct
   fun at ns = List.map (fn n => (Int.toString n, [sliced n])) ns
   val always = across (at slices, engines)
   val more = across (at [7, 50], collections) @ across (clocks, engines)
+  (* native code, which has no options of the JIT's *)
+  fun natively ways = List.map (fn (w, opts) => (w, "--native" :: List.filter (not o String.isPrefix "--jit") opts)) ways
+  val native = natively (at slices @ across (at [7, 50], collections) @ clocks)
 
   fun suite k =
     let
@@ -91,6 +101,7 @@ struct
     in
       List.app build
         [("O1", [], always @ more @ across (backends, across (at [0, 2, 50] @ clocks, engines)) @ across (bounded, across (at [0, 7], engines))),
+         ("N1", ["--native"], native @ natively (across (backends, at [0, 2] @ clocks) @ across (bounded, at [0, 7]))),
          ("O0", ["-O0"], always),
          ("O2", ["-O2"], always @ across (at resonant, [("off", ["--jit=off"])]))]
     end
@@ -158,16 +169,170 @@ struct
       List.app build [("O1", [], "PASS"), ("O2", ["-O2"], "PASS"), ("units", ["--units", "--no-cache"], "PASS"), ("O0", ["-O0"], "FAIL")]
     end
 
+  (* the examples that say what they are to print *)
+  val examples = List.map (fn f => OS.Path.base (OS.Path.file f)) (glob (fromRoot "examples/concurrent", ".expected")) handle _ => []
+  (* (what an executable for Windows prints where it is something else) *)
+  fun wantedOf (k, w) =
+    let val file = fromRoot ("examples/concurrent/" ^ k ^ ".expected")
+    in read (if w = "exe" andalso exists (file ^ "-exe") then file ^ "-exe" else file) end
+  fun exampleBuilt (k, prog, opts) =
+    case ExampleProjects.find ("examples/concurrent/" ^ k ^ ".build") of
+      NONE => (fail (k, "tests/runner/exampleprojects.sml has no such example"); false)
+    | SOME project =>
+        let val err = prog ^ ".cerr"
+        in
+          exec {cmd = ["bin/rune", "--lint"] @ opts @ ExampleProjects.arguments project @ ["-o", prog], dir = NONE,
+                stdin = "", stdout = err, stderr = err, timeout = 600} = 0
+          orelse (fail (k, OS.Path.file prog ^ " does not compile: " ^ firstLine err); false)
+        end
+  fun exampleSays (k, kind, w, opts) (code, out, err) =
+    if code <> 0 then fail (k, w ^ " (" ^ String.concatWith " " opts ^ "): exit " ^ Int.toString code ^ ": " ^ err)
+    else if out <> wantedOf (k, kind) then fail (k, w ^ " (" ^ String.concatWith " " opts ^ "): prints otherwise: " ^ String.toString out)
+    else ()
+  fun example k =
+    let
+      val dir = run ^ "/concurrent/example-" ^ k
+      val () = scratch dir
+      val backends = List.map (fn b => (b, ["--io=" ^ b])) (Fibers.backends dir)
+      val ways = across (backends, across (at slices @ clocks, engines)) @ across (at [7, 50], collections)
+      fun build (b, opts, ways) =
+        let val prog = dir ^ "/" ^ b ^ ".rbc"
+        in
+          if exampleBuilt (k, prog, opts) then
+            List.app (fn (w, opts) => let val (code, out, err) = Thunks.runIn (dir, b ^ "-" ^ w, "bin/runevm", opts, prog, [])
+                                      in exampleSays (k, "", b ^ "-" ^ w, opts) (code, read out, firstNonEmpty err) end) ways
+          else ()
+        end
+    in
+      List.app build
+        [("O1", [], ways), ("O2", ["--whole", "-O2"], ways),
+         ("N1", ["--whole", "--native"], natively (across (backends, at slices @ clocks) @ across (at [7, 50], collections)))]
+    end
+
+  (* on Windows, whose one backend is its completion port: interpreted, in the
+     JIT and as an executable *)
+  fun exampleOnWindows k =
+    let
+      val dir = run ^ "/concurrent/windows-" ^ k
+      val () = scratch dir
+      val stage = WindowsDir.directory () ^ "/concurrent/" ^ k
+      val () = (rmTree stage; mkdirs stage)
+      val plain = String.translate (fn #"\r" => "" | c => str c)
+      val ways = across (at [0, 2, 50] @ clocks, List.filter (fn (w, _) => w <> "stress") engines)
+      fun go (w, opts, start) =
+        let
+          val out = dir ^ "/" ^ w ^ ".out" and err = dir ^ "/" ^ w ^ ".err"
+          val code = WindowsDir.reached ("concurrent/" ^ k ^ "-" ^ w) (out, err) (fn () => start (out, err))
+        in exampleSays (k, "", w, opts) (code, plain (read out), firstNonEmpty err) end
+      val vm = WindowsDir.program (WindowsDir.directory ()) (fromRoot "bin/runevm.exe")
+      val () =
+        if exampleBuilt (k, dir ^ "/O1.rbc", []) then
+          (MatrixLoad.copy (dir ^ "/O1.rbc", stage ^ "/O1.rbc");
+           List.app (fn (w, opts) => go ("O1-" ^ w, opts, fn (out, err) =>
+                       exec {cmd = vm :: opts @ ["O1.rbc"], dir = SOME stage, stdin = "", stdout = out, stderr = err, timeout = 300})) ways)
+        else ()
+      val {target, made, ran} = Fibers.placed "windows-native"
+      val prog = dir ^ "/" ^ made "N1"
+      val () =
+        if exampleBuilt (k, prog, ["--whole", target]) then
+          List.app (fn (w, opts) =>
+                      let val d = dir ^ "/run-N1-" ^ w val () = scratch d
+                          val code = ran {dir = d, opts = opts, prog = prog, args = [], stdin = ""}
+                      in exampleSays (k, "exe", "N1-" ^ w, opts) (code, plain (read (d ^ "/stdout")), firstNonEmpty (d ^ "/stderr")) end)
+                   (at [0, 2, 50] @ clocks)
+        else ()
+    in rmTree stage end
+
+  (* A server, `NAME serve`, in a process of its own, and a client here: what it
+     asks is answered, and as Ctrl-C comes its connection ends and the server says
+     that it stopped. *)
+  val servers = [("echo", ("a line\n", "a line\n")), ("web", ("GET / HTTP/1.1\r\nHost: here\r\n\r\n", "HTTP/1.1 200 OK\r\n"))]
+  fun stop k =
+    let
+      val dir = run ^ "/concurrent/stop-" ^ k
+      val prog = dir ^ "/O1.rbc"
+      val (question, answer) = #2 (valOf (List.find (fn (name, _) => name = k) servers))
+      val () = scratch dir
+      fun must (true, _) = () | must (false, what) = raise Fail what
+      fun one (w, opts) =
+        let
+          val out = dir ^ "/" ^ w ^ ".out"
+          val file = Posix.FileSys.creat (out, Posix.FileSys.S.flags [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr])
+          val fd = SysWord.toInt (Posix.FileSys.fdToWord file)
+          val pid = Subprocess.spawn {program = fromRoot "bin/runevm", args = "runevm" :: opts @ [prog, "serve"], env = NONE, search = false, dir = NONE,
+                                      stdin = NONE, stdout = SOME fd, stderr = SOME fd, group = true, limits = Subprocess.unlimited}
+          val () = Posix.IO.close file
+          val ended = ref false
+          (* what p gives within half a minute *)
+          fun within p =
+            let
+              val last = Time.+ (Runtime.clock (), Time.fromSeconds 30)
+              fun look () =
+                case p () of
+                  SOME x => SOME x
+                | NONE => if Time.> (Runtime.clock (), last) then NONE else (OS.Process.sleep (Time.fromMilliseconds 10); look ())
+            in look () end
+          (* the port is the last number of the line that the server begins with *)
+          fun port () =
+            let val said = read out
+            in
+              if String.isPrefix "listening on " said andalso String.isSuffix "\n" said
+              then Int.fromString (List.last (String.tokens (not o Char.isDigit) said))
+              else NONE
+            end
+          fun talk () =
+            let
+              val port = case within port of SOME n => n | NONE => raise Fail "it names no port"
+              val client : Socket.active INetSock.stream_sock = INetSock.TCP.socket ()
+              fun hear () =
+                (must (not (null (#rds (Socket.select {rds = [Socket.sockDesc client], wrs = [], exs = [], timeout = SOME (Time.fromSeconds 30)}))), "it does not answer");
+                 Byte.bytesToString (Socket.recvVec (client, 4096)))
+              val () = Socket.connect (client, INetSock.toAddr (valOf (NetHostDB.fromString "127.0.0.1"), port))
+              val _ = Socket.sendVec (client, Word8VectorSlice.full (Byte.stringToBytes question))
+              val () = must (String.isPrefix answer (hear ()), "the answer is another")
+              val () = Subprocess.kill (pid, Posix.Signal.int)
+              val () = must (hear () = "", "the connection does not end")
+              val () = Socket.close client
+              val status = within (fn () => Option.map #status (Subprocess.poll (SOME pid)))
+              val () = ended := isSome status
+            in
+              must (status = SOME Posix.Process.W_EXITED, "it does not end with 0");
+              must (List.last (lines (read out)) = "stopped", "it does not say that it stopped")
+            end
+        in
+          talk () handle e => fail (k, w ^ ": " ^ exnText e ^ ": " ^ String.toString (read out));
+          if !ended then () else ((Subprocess.kill (pid, Posix.Signal.kill); ignore (Subprocess.wait (SOME pid))) handle OS.SysErr _ => ())
+        end
+    in
+      if exampleBuilt (k, prog, []) then
+        List.app one (across (List.map (fn b => (b, ["--io=" ^ b])) (Fibers.backends dir), across (at [2, 50] @ clocks, engines)))
+      else ()
+    end
+
   fun command ["concurrent-suite", k] = SOME (fn () => suite k)
+    | command ["concurrent-example", "--stop", k] = SOME (fn () => stop k)
+    | command ["concurrent-example", "--on", "windows", k] = SOME (fn () => exampleOnWindows k)
+    | command ["concurrent-example", k] = SOME (fn () => example k)
     | command ["concurrent-waiting"] = SOME waiting
     | command ["concurrent-handlers"] = SOME handlers
     | command _ = NONE
 
+  fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   val tree =
-    List.foldl (fn (tag, t) => Test.tag tag t)
-      (Test.describe "concurrent"
-         (List.map (fn k => Test.tag ("component:concurrent/" ^ OS.Path.dir k) (Oracles.job (k, ["concurrent-suite", k], [], 1, 600, 1800))) suites
-          @ [Test.tag "component:concurrent/lock" (Oracles.job ("waiting", ["concurrent-waiting"], [], 1, 600, 600)),
-             Test.tag "component:concurrent/lock" (Oracles.job ("handlers", ["concurrent-handlers"], [], 1, 600, 600))]))
-      ["check", "test-lib", "component:runtime"]
+    Test.describe "concurrent"
+      [tagged ["check", "test-lib", "component:runtime"]
+         (Test.describe ""
+            (List.map (fn k => Test.tag ("component:concurrent/" ^ OS.Path.dir k) (Oracles.job (k, ["concurrent-suite", k], [], 1, 600, 1800))) suites
+             @ [Test.tag "component:concurrent/lock" (Oracles.job ("waiting", ["concurrent-waiting"], [], 1, 600, 600)),
+                Test.tag "component:concurrent/lock" (Oracles.job ("handlers", ["concurrent-handlers"], [], 1, 600, 600)),
+                Test.tag "component:concurrent/scope"
+                  (Test.describe "examples"
+                     (List.map (fn k => Oracles.job (k, ["concurrent-example", k], [], 1, 600, 1800)) examples
+                      @ [Test.describe "stop"
+                           (List.map (fn (k, _) => Oracles.job (k, ["concurrent-example", "--stop", k], [], 1, 600, 1800)) servers)]))])),
+       tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
+         (Test.requires ["windows"]
+            (Test.needs ["bin/runevm.exe", "build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"]
+               (Test.describe "on"
+                  [Test.describe "windows" (List.map (fn k => Oracles.job (k, ["concurrent-example", "--on", "windows", k], [], 1, 600, 3600)) examples)])))]
 end

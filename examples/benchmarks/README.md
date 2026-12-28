@@ -3,7 +3,7 @@
 Portable SML97 benchmark programs, implemented from the
 [roadmap](../../docs/plans/benchmarks.md). The runnable catalogue covers the classic SML collection and staged nofib/Sandmark
 ports, with fixed profiles and result checks. The initial roadmap is complete
-with 510 programs and 1482 profiles. Recorded coverage is in
+with 512 programs and 1488 profiles. Recorded coverage is in
 [validation.md](validation.md). The source
 [inventory](inventory.tsv) records every pinned disposition; it is not a list of
 passing programs. See the [source audit](audit.md) and [literature map](literature.md).
@@ -11,7 +11,7 @@ Three programs are Rune's own, the latency workloads of the collector's
 evaluation set ([latency-ring](#latency-ring), [latency-map](#latency-map),
 [latency-static-map](#latency-static-map)): their manifest rows name `rune`
 as the upstream and the program's own file as its source, and they have no
-inventory entry. So do the thirteen [concurrent programs](#concurrent-programs)
+inventory entry. So do the fourteen [concurrent programs](#concurrent-programs)
 of its concurrent runtime.
 M3 kernel coverage is [complete with recorded host exceptions](../../../rune-benchmark-results/m3-nucleic2/README.md);
 M4 application coverage is [complete with recorded host exceptions](../../../rune-benchmark-results/m4-veritas/README.md);
@@ -187,6 +187,7 @@ under `results/` in this repository.
 | [msort-list-sequential](#msort-list-sequential) | [Rune](msort-list-sequential/PROVENANCE.md) | Merge sort an int list, forking the two halves above a grain. |
 | [sieve-sequential](#sieve-sequential) | [Rune](sieve-sequential/PROVENANCE.md) | Find the first primes by a chain of filters, one for each prime. |
 | [ring-sequential](#ring-sequential) | [Rune](ring-sequential/PROVENANCE.md) | Hand a token round a ring of members, each of which rebuilds part of its list. |
+| [election-sequential](#election-sequential) | [Rune](election-sequential/PROVENANCE.md) | Elect the greatest number of a ring by messages that go from member to member. |
 | [pipeline-sequential](#pipeline-sequential) | [Rune](pipeline-sequential/PROVENANCE.md) | Pass records through a pipeline whose stages each make a new version of the record. |
 | [server-sequential](#server-sequential) | [Rune](server-sequential/PROVENANCE.md) | Serve requests that look a key up in a shared tree and do a little work. |
 | [prodcons-sequential](#prodcons-sequential) | [Rune](prodcons-sequential/PROVENANCE.md) | Pass items from producers to consumers through one bounded buffer. |
@@ -200,6 +201,7 @@ under `results/` in this repository.
 | [msort-list-fibers](#msort-list-fibers) | [Rune](msort-list-fibers/PROVENANCE.md) | Merge sort an int list with a fiber for every task. |
 | [sieve-fibers](#sieve-fibers) | [Rune](sieve-fibers/PROVENANCE.md) | Find the first primes by a chain of fibers, a filter each, over channels without room. |
 | [ring-fibers](#ring-fibers) | [Rune](ring-fibers/PROVENANCE.md) | Hand a token round a ring of fibers over channels without room. |
+| [election-fibers](#election-fibers) | [Rune](election-fibers/PROVENANCE.md) | Elect the greatest number of a ring of actors, which all begin at once. |
 | [pipeline-fibers](#pipeline-fibers) | [Rune](pipeline-fibers/PROVENANCE.md) | Pass records through a fiber for each stage, with mailboxes between them. |
 | [server-fibers](#server-fibers) | [Rune](server-fibers/PROVENANCE.md) | Serve the requests of client fibers by worker fibers, over mailboxes. |
 | [prodcons-fibers](#prodcons-fibers) | [Rune](prodcons-fibers/PROVENANCE.md) | Pass items from producer fibers to consumer fibers through one bounded buffer. |
@@ -4667,11 +4669,11 @@ and 800 MB) for the pause against the live data.
 
 ## Concurrent programs
 
-Thirteen programs measure the concurrent runtime
+Fourteen programs measure the concurrent runtime
 ([concurrent-runtime.md](../../docs/plans/concurrent-runtime/concurrent-runtime.md),
 D60): five that fork and join (`fib`, `nqueens`, `mapreduce`, `msort-array`,
-`msort-list`), four that pass messages (`sieve`, `ring`, `pipeline`, `server`)
-and four that share state (`prodcons`, `counter`, `hashtable`, `bank`). All take
+`msort-list`), five that pass messages (`sieve`, `ring`, `election`, `pipeline`,
+`server`) and four that share state (`prodcons`, `counter`, `hashtable`, `bank`). All take
 the arguments `FIBERS GRAIN SIZE`: how many fibers there are, or at most; how much
 one does between two points where it could be parted from its work; and how much
 work there is. The profiles are few fibers (smoke), the program's usual arguments
@@ -4827,6 +4829,24 @@ so nothing here is parallel: the program is the cost of a hop. Shared code is
 | smoke | `2 1 5000` | `ring: 2 fibers, 5000 hops, sum 24996 trail 3` |
 | normal | `100 4 20000` | `ring: 100 fibers, 20000 hops, sum 13469574 trail 12` |
 | large | `1000 16 20000` | `ring: 1000 fibers, 20000 hops, sum 497653608 trail 48` |
+
+## election-sequential
+
+Elect the greatest number of a ring by messages that go from member to member
+(Chang and Roberts). See [provenance](election-sequential/PROVENANCE.md) and
+[Concurrent programs](#concurrent-programs).
+
+FIBERS members, up to 30,000, and SIZE elections one after the other, each with
+the numbers in another order. A member does GRAIN steps of the congruence for each
+message that it receives. A number stops at the first member with a greater one, so
+how many messages there are follows from the order of the numbers alone. Shared
+code is [shared/concurrent-election.sml](shared/concurrent-election.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `3 1 20` | `election: 3 fibers, 20 elections, 167 messages, sum 256408689` |
+| normal | `100 4 40` | `election: 100 fibers, 40 elections, 24776 messages, sum 417279088` |
+| large | `1000 16 3` | `election: 1000 fibers, 3 elections, 12650 messages, sum 825249513` |
 
 ## pipeline-sequential
 
@@ -5055,6 +5075,26 @@ is [shared/fibers.sml](shared/fibers.sml) and
 | smoke | `2 1 5000` | `ring: 2 fibers, 5000 hops, sum 24996 trail 3` |
 | normal | `100 4 20000` | `ring: 100 fibers, 20000 hops, sum 13469574 trail 12` |
 | large | `1000 16 20000` | `ring: 1000 fibers, 20000 hops, sum 497653608 trail 48` |
+
+## election-fibers
+
+The election of [election-sequential](#election-sequential) by actors: a fiber for
+each member, with a mailbox that the one before it sends to. See
+[provenance](election-fibers/PROVENANCE.md) and
+[Concurrent programs](#concurrent-programs).
+
+All members begin at once and most have work for a while, unlike those of
+[ring-fibers](#ring-fibers), where one has. An election makes its fibers anew, so
+the program is the cost of a mailbox's send and receive, of a park where a member
+has nothing left, and of a fiber's beginning and end. Shared code is
+[shared/fibers.sml](shared/fibers.sml) and
+[shared/concurrent-election.sml](shared/concurrent-election.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `3 1 20` | `election: 3 fibers, 20 elections, 167 messages, sum 256408689` |
+| normal | `100 4 40` | `election: 100 fibers, 40 elections, 24776 messages, sum 417279088` |
+| large | `1000 16 3` | `election: 1000 fibers, 3 elections, 12650 messages, sum 825249513` |
 
 ## pipeline-fibers
 

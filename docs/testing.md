@@ -617,7 +617,10 @@ watchdog that skips a case that hangs or runs out of memory and goes on;
 that compares what it compiles and runs across levels, engines, builds and
 hosts (`levels/*`, `register/*`, `jit/*`, `units/*`, `units-stack/*`,
 `positions/*`, `cross/*`, `reproducible/*`, `bootstrap/*`, and the
-generated programs of functors, `functors/*`, below;
+generated programs of functors, `functors/*`, below, and the exits of
+rscheme, rlisp and rprolog, `ends/*`: an exit with 0, 1 and 3 and the end of
+the program, by each way of linking and on each engine, print what was
+written before them and give their status;
 `tests/runner/oracles.sml`), and the tools' suites (`ir/*`, `doc/*`, `lib/*`,
 `flexrec/*`, `overloading/*`, `compiler/*`, `limits/*`, `gc-log/*`, `colour/*`, and the scenarios of
 `tests/deps`, `tests/dynamic`, `tests/buildfile` and `tests/units` as
@@ -3915,7 +3918,7 @@ what holds on every VM of a program that has one fiber,
 `tests/fibers/cells.sml` a computation over cells that fibers wait at,
 `tests/fibers/waits.sml` the primitives that a wait is made of, and `tests/errors/err.fiber_wait_type.sml`
 that a parked fiber is given no value of another type. `fibers/suite/NAME`
-are the thirteen programs of the benchmark suite in their form with fibers
+are the fourteen programs of the benchmark suite in their form with fibers
 ([README](../examples/benchmarks/README.md#concurrent-programs)), over
 `Fiber` and `Atomic` alone: at `-O1` and `-O2`, on each of their three
 profiles, in every mode of the JIT and in small heaps, and on the smallest
@@ -3932,7 +3935,8 @@ once, as any library's; `concurrent/PART/NAME` (`check`;
 engines without a slice and at slices of 2, 3, 7, 50 and 1000 instructions, with
 a collection at every allocation and a step of a cycle at every third, with
 the heap checked, and by the clock; one that says when something is to come
-also on each backend that `--io` names. It has to print the same each time, but
+also on each backend that `--io` names. At `-O1` it runs so in native code too,
+whose slices count polls. It has to print the same each time, but
 for a test that it leaves out at `-O0`. By
 hand it is `bin/rune-test concurrent-suite PART/NAME`.
 
@@ -3961,6 +3965,15 @@ masks it first, and sees that the handler did what it is there for: from `-O1`
 on, whole and with `--units`, where the mask is in line and no poll comes before
 it. At `-O0` it is a call and the interrupt leaves the handler, which is the
 test's control, and `sync/caught` leaves out there what needs it (`SKIP`).
+`concurrent/examples/NAME` is a program of `examples/concurrent` with a
+`NAME.expected` beside it: it has to print that at `-O1` in units, at `-O2`
+whole and in native code, on each backend, at the slices and by the clocks of the
+suites and under collections. `concurrent/on/windows/NAME` (`test-windows`) runs
+it on Windows, interpreted, in the JIT and as an executable, which is held to
+`NAME.expected-exe` where it has something else to say. `concurrent/examples/stop/NAME`
+runs a server among them (`echo serve`, `web serve`) in a process of its own, asks it
+something, and sends Ctrl-C with the connection open: the connection ends, and the
+server says that it stopped.
 What each operation costs is held by `measurement/operations`
 ([performance.md](performance.md), *An operation's cost*).
 

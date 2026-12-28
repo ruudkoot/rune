@@ -1,0 +1,12 @@
+four requests at once, on one connection:
+  HTTP/1.1 200 OK: hello
+  HTTP/1.1 200 OK: 12345678987654321
+  HTTP/1.1 200 OK: IN WORDS
+  HTTP/1.1 404 Not Found: there is nothing here
+what is no request:
+  HTTP/1.1 400 Bad Request: Bad Request
+twenty clients at once: 20 answered
+half of a request, and a server that waits a twentieth of a second:
+  HTTP/1.1 408 Request Timeout: Request Timeout
+an answer that never comes, from that server:
+  HTTP/1.1 503 Service Unavailable: Service Unavailable

@@ -178,14 +178,23 @@ struct
 
   (* ---- Reader configuration & incremental expansion ---- *)
 
+  (* The keywords of a configuration's features. Those of every extension are
+     there from the start, whichever are asked for: a unit's entry in the store
+     names the symbols that are new in it, and `ansi/env`, which reads all of
+     these, would have others new in it as one was asked for or not. *)
+  fun featureSyms (pkgReg : ClPackage.registry, cfg : Lib.config) : ClSym.sym list =
+    let
+      val kwPkg = ClPackage.keywordPackage pkgReg
+      fun keyword kw = #1 (ClPackage.intern (pkgReg, kw, kwPkg))
+      val _ = List.map keyword (Lib.featuresFor {dialect = #dialect cfg, exts = Lib.modernExts})
+    in
+      List.map keyword (Lib.featuresFor cfg)
+    end
+
   fun makeReaderConfigFor (pkgReg : ClPackage.registry, cfg : Lib.config) : R.config =
     let
       val rCfg = R.defaultConfig pkgReg
-      val kwPkg = ClPackage.keywordPackage pkgReg
-      val featSyms =
-        List.map (fn kw => #1 (ClPackage.intern (pkgReg, kw, kwPkg)))
-                 (Lib.featuresFor cfg)
-      val () = #features rCfg := featSyms
+      val () = #features rCfg := featureSyms (pkgReg, cfg)
     in
       rCfg
     end
@@ -202,13 +211,8 @@ struct
   fun setReaderFeatures (rCfg : R.config, cfg : Lib.config) : ClSym.sym list =
     let
       val prev = !(#features rCfg)
-      val pkgReg = #pkgReg rCfg
-      val kwPkg = ClPackage.keywordPackage pkgReg
-      val featSyms =
-        List.map (fn kw => #1 (ClPackage.intern (pkgReg, kw, kwPkg)))
-                 (Lib.featuresFor cfg)
     in
-      #features rCfg := featSyms;
+      #features rCfg := featureSyms (#pkgReg rCfg, cfg);
       prev
     end
 
@@ -526,6 +530,14 @@ struct
          evalWhenSrcs = List.rev (!ewRev)}
       end
 
+  (* A unit's Core and its macros as its entry in the store has them: without
+     spans, and with what they bind numbered from one. The expander's numbers go
+     on from unit to unit, so they would say whether those before were expanded
+     in the same run or read from the store. *)
+  fun canonicalUnit (core : C.program, macros : Ex.exported_macro list) : C.program * Ex.exported_macro list =
+    (If.canonCore (CT.stripSpans core),
+     List.map (fn {name, core} => {name = name, core = If.canonLam core}) macros)
+
   fun extractUnitMeta
       (snap : unit_snap, envAfter : Ex.env, unitName : string, file : string, src : string)
       : If.unit_meta =
@@ -840,6 +852,8 @@ struct
 
       val env1 = replaySrcList (env0, #evalWhenSrcs meta)
       val env2 = replaySrcList (env1, #compilerMacroSrcs meta)
+      (* GENSYM's count is what it was behind the unit when that was expanded *)
+      val () = Option.app (fn n => I.setGensymCounter (vm, IntInf.toInt n)) (#gensymAfter meta)
 
       (* 5. Replay exported defmacros via trampoline slot in VM *)
       val wholeSym = ClSym.makeSymbol "F"
@@ -1688,8 +1702,7 @@ struct
           val () =
             if Pass.linting' 0 then EL.checkExpandResult (EL.defaultOptions, res) else ()
           val rawCore = checkCoreProgram (#program res)
-          val strippedCore = CT.stripSpans rawCore
-          val unitMacs = List.drop (#macros res, #macroCount snap)
+          val (strippedCore, unitMacs) = canonicalUnit (rawCore, List.drop (#macros res, #macroCount snap))
           val evalReach = ClOpt.isEvalReachable strippedCore
           val iface : If.t = {
             unitName = #id u,
@@ -2272,10 +2285,8 @@ struct
                   case storeDir of
                     SOME dir =>
                       let
-                        val stripped = If.canonCore (CT.stripSpans coreProg)
+                        val (stripped, canonMacs) = canonicalUnit (coreProg, macrosList)
                         val evalR = ClOpt.isEvalReachable stripped
-                        val canonMacs =
-                          List.map (fn {name, core} => {name = name, core = If.canonLam core}) macrosList
                         val iface : If.t = {
                           unitName = "rlisp:main",
                           dialect = #dialect opts,
@@ -2464,8 +2475,7 @@ struct
                   val res = Ex.expandStdlibSource (curEnv, #absPath u, src)
                   val () = EL.checkExpandResult (EL.defaultOptions, res)
                   val rawCore = checkCoreProgram (#program res)
-                  val strippedCore = CT.stripSpans rawCore
-                  val unitMacs = List.drop (#macros res, #macroCount snap)
+                  val (strippedCore, unitMacs) = canonicalUnit (rawCore, List.drop (#macros res, #macroCount snap))
                   val evalR = ClOpt.isEvalReachable strippedCore
                   val iface : If.t = {
                     unitName = #id u,
@@ -2517,8 +2527,7 @@ struct
                   val res = Ex.expandStdlibSource (extEnvAnsi, #absPath u, src)
                   val () = EL.checkExpandResult (EL.defaultOptions, res)
                   val rawCore = checkCoreProgram (#program res)
-                  val strippedCore = CT.stripSpans rawCore
-                  val unitMacs = List.drop (#macros res, #macroCount snap)
+                  val (strippedCore, unitMacs) = canonicalUnit (rawCore, List.drop (#macros res, #macroCount snap))
                   val evalR = ClOpt.isEvalReachable strippedCore
                   val iface : If.t = {
                     unitName = #id u,
@@ -2553,7 +2562,7 @@ struct
       fun emitTargetBases (tgt : string, tgtDir : string) : unit =
         let
           val supLayer = Abi.loadDir (pathJoin (supRoot, tgt))
-          val supUnits = Abi.units supLayer
+          val (supUnits, _) = MidSupport.parted (Abi.units supLayer)   (* the end comes behind the base *)
           val supDig = Pickle.hash (Abi.formatManifest supLayer)
           val ansiUnits =
             List.map (fn fnm => #2 (UnitFile.readFile (pathJoin (tgtDir, fnm)))) ansiRbuNames
@@ -2569,7 +2578,7 @@ struct
               NONE => ()
             | SOME (evalLayer, evalDig) =>
                 let
-                  val evalUnits = filterDeltaEvalUnits (supUnits, Abi.units evalLayer)
+                  val evalUnits = filterDeltaEvalUnits (Abi.units supLayer, Abi.units evalLayer)
                   val baseEvalDig = Pickle.hash (supDig ^ "\n" ^ evalDig ^ "\n" ^ ansiDigest)
                 in
                   writePrelinkedBase {
@@ -3050,10 +3059,8 @@ struct
               val (_, expsRev, macsRev, _, lastPkg, lastDecls) = List.foldl step acc0 userChunks
               val rawProg : C.program = {package = lastPkg, decls = lastDecls, init = wrapProgn (List.rev expsRev)}
               val coreProg = checkCoreProgram rawProg
-              val stripped = If.canonCore (CT.stripSpans coreProg)
+              val (stripped, canonMacs) = canonicalUnit (coreProg, List.rev macsRev)
               val evalR = ClOpt.isEvalReachable stripped
-              val canonMacs =
-                List.map (fn {name, core} => {name = name, core = If.canonLam core}) (List.rev macsRev)
               val iface : If.t = {
                 unitName = "rlisp:main",
                 dialect = #dialect opts,
@@ -3325,7 +3332,7 @@ struct
             val () =
               linkWithBase {
                 basePath = basePath,
-                tailUnits = extUnitCodes @ [userUnit],
+                tailUnits = extUnitCodes @ [userUnit, MidSupport.ending supDir],
                 target = target,
                 out = out
               }

@@ -318,6 +318,11 @@ slow	concurrent/channel/buffer	17.8
 slow	concurrent/channel/channel	16.0
 slow	concurrent/channel/event	45.2
 slow	concurrent/channel/mailbox	16.1
+slow	concurrent/examples/echo	22.2
+slow	concurrent/examples/ring	26.3
+slow	concurrent/examples/soonest	13.2
+slow	concurrent/examples/stop/web	38.5
+slow	concurrent/examples/web	122.9
 slow	concurrent/lock/lock	15.3
 slow	concurrent/polyml/thread	23.5
 slow	concurrent/scope/scope	29.3
@@ -333,6 +338,9 @@ slow	docs/figures	67.4
 slow	documentation/faults	85.5
 slow	documentation/features	10.0
 slow	documentation/signatures	8.0
+slow	ends/rlisp	115.3
+slow	ends/rprolog	34.0
+slow	ends/rscheme	51.0
 slow	equality/register	67.9
 slow	equality/stack	18.1
 slow	exe/@bootstrap	100.5
@@ -1036,6 +1044,7 @@ slow	lib/examples/chem/protein_pdb_mmcif_and_ramachandran	20.2
 slow	lib/examples/chem/quantum_cube_molden_and_huckel	22.6
 slow	lib/examples/chem/reactions_standardize_and_stoichiometry	5.6
 slow	lib/examples/chem/smiles_smarts_and_fingerprints	7.5
+slow	lib/examples/concurrent/web	22.8
 slow	lib/examples/cube/corporate_pnl_writeback	6.1
 slow	lib/examples/cube/multicube_hru_ivm_and_plot	8.9
 slow	lib/examples/cube/retail_445_fiscal_holap	6.6

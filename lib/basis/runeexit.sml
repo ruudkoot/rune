@@ -117,13 +117,14 @@ struct
       | By f => if f = self () then written () else waits ()
     end
 
-  (* The end of a program by its last declaration. Another program may come
-     behind: what rscheme, rlisp and rprolog compile is linked after the
-     library's units, the epilogue among them. It has an end of its own, for
-     the actions that it registers, and the mask that was there before this
-     one, which is read while the end is still this fiber's: another worker's
-     may ask for it from NotYet on. Where nothing comes behind, no call is
-     made from here to the end of the run, so no interrupt is raised and this
+  (* The end of a program by its last declaration: the epilogue, which every
+     compiler links behind all else. A program may go on behind it all the
+     same, where it has loaded the units of another (Runtime.load), whose last
+     is that one's epilogue. It has an end of its own, for the actions that it
+     registers from then on, and the mask that was there before this one,
+     which is read while the end is still this fiber's: another worker's may
+     ask for it from NotYet on. Where nothing comes behind, no call is made
+     from here to the end of the run, so no interrupt is raised and this
      worker gives no other fiber a turn. *)
   fun ended () =
     (run (); let val was = !masked in ending := NotYet; ignore (mask was) end handle _ => ())

@@ -82,11 +82,20 @@ sig
 
   (* `fork (s, f)` has `f ()` done in a fiber of its own, of the scope `s`.
 
-     Any fiber of `s` may do it, and the body. In a scope that was cancelled it
-     does nothing.
+     Any fiber of `s` may do it, and the body. In a scope that was cancelled the
+     fiber begins all the same, interrupted already: its first wait raises
+     `SML90.Interrupt`, as if the scope had been cancelled just after. So `f` runs
+     up to its first wait wherever it was handed over, and its own handlers give
+     back what it was given. One that never waits computes to its end, unless it
+     asks `check`. `run` waits for it as for any other.
 
      Raises: `Fail` where `s` is over, and where the program runs one fiber
-     alone (`Fiber.spawn`). *)
+     alone (`Fiber.spawn`). `f` has not begun then, and what it was to be given
+     is still the caller's.
+
+     Example: `let val closed = ref false in run (fn s => (cancel s; fork (s, fn
+     () => Fiber.park (Fiber.wait ()) handle SML90.Interrupt => closed := true)));
+     !closed end` *)
   val fork : scope * (unit -> unit) -> unit
 
   (* `cancel s` says that what is left of `s` is not wanted: every fiber of it,
@@ -107,7 +116,8 @@ sig
   val check : unit -> unit
 
   (* `first fs` does all of `fs` at once and is the value of the first that
-     gives one; the others are cancelled, and have ended as it returns.
+     gives one; the others are cancelled, and have ended as it returns. None is
+     begun once there is a value.
 
      Where one raises an exception before any gives a value, that comes first
      and is raised.

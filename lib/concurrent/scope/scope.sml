@@ -51,7 +51,10 @@ struct
     locked (s, fn () =>
       if !over orelse Atomic.get cancelled then () else (cause := SOME e; Atomic.set (cancelled, true); tell s))
 
-  fun fork (s as Scope {cancelled, context, members, live, waiter, over, ...}, f) =
+  (* f in a fiber of its own. In a scope that was cancelled that is interrupted
+     as it begins, while the lock is held, so it has no turn before; or, where
+     `late` is false, not begun. *)
+  fun start (s as Scope {cancelled, context, members, live, waiter, over, ...}, f, late) =
     let
       val place = Line.place ()
       fun ended () =
@@ -66,9 +69,18 @@ struct
       (* it finds the lock taken until it is in line *)
       fun begin () =
         if !over then SOME (Fail "Scope.fork: the scope is over")
-        else if Atomic.get cancelled then NONE
-        else (Line.add (members, (Fiber.spawn body, place), place); live := !live + 1; NONE) handle e => SOME e
+        else if Atomic.get cancelled andalso not late then NONE
+        else
+          let val fiber = Fiber.spawn body
+          in
+            Line.add (members, (fiber, place), place);
+            live := !live + 1;
+            if Atomic.get cancelled then Fiber.interrupt fiber else ();
+            NONE
+          end
+          handle e => SOME e
     in case locked (s, begin) of NONE => () | SOME e => raise e end
+  fun fork (s, f) = start (s, f, true)
 
   (* What became of the body: a value, an exception, or that the scope was
      cancelled and it did not get to one. *)
@@ -155,6 +167,6 @@ struct
           fun win (s as Scope {cancelled, over, ...}, x) =
             locked (s, fn () =>
               if !over orelse Atomic.get cancelled then () else (won := SOME x; Atomic.set (cancelled, true); tell s))
-          fun body s = (List.app (fn f => fork (s, fn () => win (s, f ()))) fs; Fiber.park (Fiber.wait ()))
+          fun body s = (List.app (fn f => start (s, fn () => win (s, f ()), false)) fs; Fiber.park (Fiber.wait ()))
         in run body handle Cancelled => (case !won of SOME x => x | NONE => raise Cancelled) end
 end
