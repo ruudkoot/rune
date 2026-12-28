@@ -247,9 +247,9 @@ static void goes_on(VM *vm, OpenFile *f, int r) {
     fiber_line_over(vm, &f->ops->line, f->ops->gone, 0);
     if (r < 0) fiber_line_over(vm, &f->ops->line, UINT64_MAX, e);
 }
-static int read_over(OpenFile *f);
+static int read_over(VM *vm, OpenFile *f);
 void file_heard(VM *vm, OpenFile *f, const IoOp *op) {
-    if (op == f->ops->readers.op) { fiber_line_over(vm, &f->ops->readers, 0, read_over(f)); return; }
+    if (op == f->ops->readers.op) { fiber_line_over(vm, &f->ops->readers, 0, read_over(vm, f)); return; }
     f->ops->flies = 0;
     int r = first_over(vm, f);
     goes_on(vm, f, r < 0 ? r : begin(vm, f));
@@ -713,17 +713,18 @@ static char *ahead_room(OpenFile *f, size_t n) {
     }
     return f->in + f->nin;
 }
-/* the read that was under way is over, and what it brought is read ahead: 0;
-   or, where that is nothing, FILE_ENDS, but for a read that was taken back
-   when nobody waited for it any more */
-static int read_over(OpenFile *f) {
+/* the read that was under way is over, and what it brought is read ahead: 0,
+   as where it only says that there is something to read, which who waited for
+   it reads; or, where that is nothing, FILE_ENDS, but for a read that was
+   taken back when nobody waited for it any more */
+static int read_over(VM *vm, OpenFile *f) {
     IoOp *op = f->ops->readers.op;
     size_t k = (size_t)op->moved;
     char *to = k ? ahead_room(f, k) : NULL;
     if (to) { memcpy(to, op->data, k); f->nin += k; }
-    int ends = !to && op->ended != IO_CANCELLED;
+    int ends = !to && op->ended != IO_CANCELLED && !io_only_ready(op);
     f->ops->readers.op = NULL;
-    io_op_free(op);
+    fiber_op_free(vm, op);
     return ends ? FILE_ENDS : 0;
 }
 int file_reads(VM *vm, OpenFile *f, int prim, int64_t n) {
@@ -732,8 +733,8 @@ int file_reads(VM *vm, OpenFile *f, int prim, int64_t n) {
         IoOp *op = o->readers.op = fiber_op(vm, IO_READ, 0);
         op->h = f->fd;
         op->room = op->n = n;
-        op->how = IO_LAZY;
-        if (fiber_file_submits(vm, f, op)) return read_over(f);
+        op->how = IO_LAZY | IO_OR_READY;
+        if (fiber_file_submits(vm, f, op)) return read_over(vm, f);
     }
     return fiber_waits_in(vm, prim, &o->readers, 0);
 }

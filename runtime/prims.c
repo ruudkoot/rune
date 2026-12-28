@@ -1269,6 +1269,16 @@ static int socket_waits(VM *vm, int h) { return io_waits(fiber_io(vm), h) == 1; 
    would wait, which is then to be read in place */
 static int fiber_read(VM *vm, int fd, int64_t n) {
     IoOp *op = fiber_answer(vm);
+again:
+    if (op && io_only_ready(op)) {
+        int gone = io_gone(op);
+        fiber_op_free(vm, op);
+        op = NULL;
+        if (gone) {
+            sys_set_errno(EBADF);
+            return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+        }
+    }
     if (!op) {
         char *buf = read_buffer(&n);
         if (!buf) return raise_with(vm, 2, EXN_SIZE);
@@ -1280,9 +1290,10 @@ static int fiber_read(VM *vm, int fd, int64_t n) {
             op = fiber_op(vm, IO_READ, 0);
             op->h = fd;
             op->room = op->n = n;
-            op->how = IO_LAZY | (e == EAGAIN ? IO_TRIED : 0);
+            op->how = IO_LAZY | IO_OR_READY | (e == EAGAIN ? IO_TRIED : 0);
             int r = fiber_waits(vm, PRIM_posix_read, op);
             if (r) return r;
+            goto again;
         } else {
             Obj *s = read_string(vm, buf, got < 0 ? 0 : (size_t)got);
             if (!s) {
@@ -1297,7 +1308,7 @@ static int fiber_read(VM *vm, int fd, int64_t n) {
     int e = got == 0 && op->result < 0 ? (int)-op->result : 0;
     Obj *s = vm_try_alloc(vm, K_STRING, 0, (size_t)got);
     if (s && got) memcpy(obj_bytes(s), op->data, (size_t)got);
-    io_op_free(op);
+    fiber_op_free(vm, op);
     if (!s) return raise_with(vm, 2, EXN_SIZE);
     sys_set_errno(e);
     return ret(vm, 2, mk_ptr(s));
@@ -4494,14 +4505,15 @@ static void net_ready(VM *vm, int h, int f, int events) {
 /* A call that has no operation of its own is tried without waiting by a
    fiber that may wait, f being what the program gave it: *w is 0, and the
    flags to try with are given. Where the socket was closed while the fiber
-   waited for it, its number may be another's by now, and *w is -EBADF. What
+   waited for it, or once it was ready and before the fiber ran again, its
+   number may be another's by now, and *w is -EBADF. What
    the try gave, r, says net_tried: 0, the result; negative, the call is to
    be made again, by the primitive from its beginning (net_again); or what the
    primitive returns at once, which is called again once h is ready */
 static int net_try(VM *vm, int f, int *w) {
     IoOp *op = fiber_answer(vm);
-    *w = op && op->ended == IO_CLOSED ? -EBADF : 0;
-    io_op_free(op);
+    *w = op && (op->ended == IO_CLOSED || (io_only_ready(op) && io_gone(op))) ? -EBADF : 0;
+    fiber_op_free(vm, op);
     return fiber_may_wait(vm) ? f | NET_MSG_DONTWAIT : f;
 }
 static int net_tried(VM *vm, int prim, int h, int f, int events, int64_t r) {
@@ -4514,7 +4526,7 @@ static int net_tried(VM *vm, int prim, int h, int f, int events, int64_t r) {
     op->how = IO_TRIED;
     int w = fiber_waits(vm, prim, op);
     if (w) return w;
-    io_op_free(op);
+    fiber_op_free(vm, op);
     return -1;
 }
 #define NET_ADDR_PRIM(name, call)                                                       \
@@ -4583,6 +4595,15 @@ again:;
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
+    int ready = 0;
+came:
+    if (op && io_only_ready(op)) {
+        int gone = io_gone(op);
+        fiber_op_free(vm, op);
+        op = NULL;
+        if (gone) return ret(vm, 5, mk_int(-EBADF));
+        ready = 1;
+    }
     if (!op) {
         if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
             r = sys_net_recv(h, buf, n, f);
@@ -4591,19 +4612,22 @@ again:;
         }
         /* one try, where the system has a call that does not wait and some
            bytes are enough */
-        int try = sys_net_dontwait() && !(f & NET_MSG_WAITALL);
+        int try = (ready || sys_net_dontwait()) && !(f & NET_MSG_WAITALL);
         r = try ? sys_net_recv(h, buf, n, f | NET_MSG_DONTWAIT) : -EAGAIN;
         if (r != -EAGAIN) return ret(vm, 5, mk_int(r));
         if (!socket_waits(vm, h)) return ret(vm, 5, mk_int(try ? r : sys_net_recv(h, buf, n, f)));
-        /* (into a large array itself; else into a buffer there is once there are bytes) */
+        /* (into a large array itself; else by the call above once there are
+           bytes, or into the system's buffer; one of all that is asked into
+           a buffer) */
         op = fiber_op(vm, IO_RECV, 0);
         op->h = h;
         op->flags = f & ~NET_MSG_WAITALL;
         if ((op->pin = vm_hold(vm, val_ptr(ARG(3))))) op->data = buf; else op->room = n;
         op->n = n;
-        op->how = (op->pin ? 0 : IO_LAZY) | (try ? IO_TRIED : 0) | (f & NET_MSG_WAITALL ? IO_ALL : 0);
+        op->how = (op->pin ? 0 : IO_LAZY) | (try ? IO_TRIED : 0) | (f & NET_MSG_WAITALL ? IO_ALL : op->pin ? 0 : IO_OR_READY);
         int w = fiber_waits(vm, PRIM_net_recv, op);
         if (w) return w;
+        goto came;
     }
     r = op->moved > 0 ? op->moved : op->result;
     if (op->moved > 0 && !op->pin) memcpy(buf, op->data, (size_t)op->moved);
@@ -4707,6 +4731,106 @@ again:;
     }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
+/* A receive that makes its string of what came, so that a fiber that waits
+   for it holds its operation and nothing else: with the source's address
+   (net_recvfrom_vec), or without. n is the most that the caller takes, not
+   what it asks of the heap. What failed says io_errno, which is 0 at the end */
+static int recv_gives(VM *vm, int from, int64_t r, const char *buf, const char *addr, int alen) {
+    vm->fiber->io_errno = r < 0 ? (int)-r : 0;
+    size_t k = r < 0 ? 0 : (size_t)r;
+    Obj *s = vm_try_alloc(vm, K_STRING, 0, k);
+    if (!s) return raise_with(vm, 3, EXN_SIZE);   /* (what came is lost: a socket takes nothing back) */
+    if (k) memcpy(obj_bytes(s), buf, k);
+    if (!from) return ret(vm, 3, mk_ptr(s));
+    vm_push(vm, mk_ptr(s));
+    vm_push(vm, mk_ptr(vm_string_from(vm, addr, r < 0 ? 0 : (uint32_t)alen)));
+    Obj *pair = vm_alloc_fields(vm, K_TUPLE, 0, 2);
+    obj_fill_field(pair, 1, vm_pop(vm));
+    obj_fill_field(pair, 0, vm_pop(vm));
+    return ret(vm, 3, mk_ptr(pair));
+}
+/* The room for a receive of at most n bytes: above READ_FIRST, which holds
+   any datagram of IP, as much as waits (FIONREAD). A stream may give fewer
+   bytes than asked; a datagram's rest is lost, and one of a Unix socket may be
+   longer, so that where none is there yet it is n */
+static int64_t recv_room(int h, int from, int64_t n) {
+    if (n <= READ_FIRST) return n;
+    int64_t there = sys_net_getopt(h, NET_OPT_NREAD);
+    if (from && there <= 0) return n;
+    return there <= READ_FIRST ? READ_FIRST : there < n ? there : n;
+}
+static int recv_string(VM *vm, int from, int self, const char *prim, char *block, int64_t size) {
+    int h = net_int(vm, ARG(2), prim), f = net_int(vm, ARG(0), prim) & ~NET_MSG_WAITALL;
+    int64_t n = val_imm(ARG(1)), r;
+    int waits = !(f & (NET_MSG_DONTWAIT | NET_MSG_OOB));   /* (none of urgent data does) */
+    int may = waits && fiber_may_wait(vm), ready = 0, alen = 0;
+    char addr[NET_ADDR_MAX];
+    IoOp *op = fiber_answer(vm);
+    for (;;) {
+        if (op && !io_only_ready(op)) {
+            /* the system had a buffer for what came; or it failed */
+            int w = recv_gives(vm, from, op->moved > 0 ? op->moved : op->result, op->data, addr, 0);
+            fiber_op_free(vm, op);
+            return w;
+        }
+        if (op) {
+            int gone = io_gone(op);
+            fiber_op_free(vm, op);
+            op = NULL;
+            if (gone) return recv_gives(vm, from, -EBADF, NULL, addr, 0);
+            ready = 1;
+        }
+        /* a fiber that may wait tries first, where the system has a call that
+           does not wait: of a receive with an address it always has */
+        int try = may && (from || ready || sys_net_dontwait());
+        if (may && !try) r = -EAGAIN;
+        else {
+            int64_t want = recv_room(h, from, n);
+            char *buf = want > size ? read_buffer(&want) : block;
+            int g = try ? f | NET_MSG_DONTWAIT : f;
+            if (!buf) return raise_with(vm, 3, EXN_SIZE);
+            if (waits && !may)
+                IN_C_LONG(vm, r = from ? sys_net_recvfrom(h, buf, want, g, addr, sizeof addr, &alen) : sys_net_recv(h, buf, want, g));
+            else r = from ? sys_net_recvfrom(h, buf, want, g, addr, sizeof addr, &alen) : sys_net_recv(h, buf, want, g);
+            int again = r == -EAGAIN && waits && (may ? socket_waits(vm, h) : net_again(vm, h, NET_EV_READ, r));
+            int w = again ? 0 : recv_gives(vm, from, r, buf, addr, alen);
+            if (buf != block) free(buf);
+            if (!again) return w;
+            if (!may) continue;
+        }
+        if (!try && !socket_waits(vm, h)) { may = waits = 0; continue; }   /* (the program's own mode: the call says) */
+        op = fiber_op(vm, from ? IO_POLL : IO_RECV, 0);
+        op->h = h;
+        if (from) { op->events = NET_EV_READ; op->how = IO_TRIED; }
+        else {
+            op->flags = f;
+            op->room = op->n = n < READ_FIRST ? n : READ_FIRST;
+            op->how = IO_LAZY | IO_OR_READY | (try ? IO_TRIED : 0);
+        }
+        int w = fiber_waits(vm, self, op);
+        if (w) return w;
+    }
+}
+/* A few bytes are read into a block of C's stack that is a stream's chunk,
+   and more into one that is READ_FIRST long: what is not used of a block is
+   not touched either */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static int recv_much(VM *vm, int from, int self, const char *prim) {
+    char block[READ_FIRST];
+    return recv_string(vm, from, self, prim, block, sizeof block);
+}
+static int net_recv_string(VM *vm, int from, int self, const char *prim) {
+    char block[4096];
+    check_tag(vm, ARG(1), T_INT, prim);
+    int64_t n = val_imm(ARG(1));
+    if (n < 0 || n > MAX_STRING) return raise_with(vm, 3, EXN_SIZE);
+    if (n > (int64_t)sizeof block) return recv_much(vm, from, self, prim);
+    return recv_string(vm, from, self, prim, block, sizeof block);
+}
+static int p_net_recv_vec(VM *vm) { return net_recv_string(vm, 0, PRIM_net_recv_vec, "net_recv_vec"); }
+static int p_net_recvfrom_vec(VM *vm) { return net_recv_string(vm, 1, PRIM_net_recvfrom_vec, "net_recvfrom_vec"); }
 static int net_sendto_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(5), prim), f = net_int(vm, ARG(1), prim);
     int64_t n;
@@ -4889,7 +5013,7 @@ static int p_net_wait(VM *vm) {
     }
     if (op) {
         int64_t r = op->ended == IO_TIMED_OUT ? 0 : op->result;
-        io_op_free(op);
+        fiber_op_free(vm, op);
         return ret(vm, 3, mk_int(r));
     }
     for (;;) {

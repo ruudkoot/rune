@@ -99,7 +99,10 @@ enum {
                             once, though the helper is still in it; data stays with the helper and is NULL here */
     IO_REST = 64,        /* the caller's own note, which nothing here reads: this is what was left of something
                             larger, some of which had gone before */
-    IO_GROUP = 128       /* the same: it is never submitted, and stands for several that are (runtime/fiber.c) */
+    IO_GROUP = 128,      /* the same: it is never submitted, and stands for several that are (runtime/fiber.c) */
+    IO_OR_READY = 256    /* with IO_LAZY, and not IO_ALL: where the system has no buffer of its own to put the bytes in,
+                            it may also be over once there is something to take, as an IO_POLL is (io_only_ready), and its
+                            caller, who has a place for the bytes, takes them. So nobody makes a buffer */
 };
 
 /* ---- how it ended: op->ended. The result says the same: -ETIMEDOUT,
@@ -143,6 +146,7 @@ struct IoOp {
     int64_t result;      /* what the system's call gives, or -errno */
     int64_t moved;       /* the bytes that went, also where result is a failure: nothing that arrived is lost */
     int ended;
+    uint64_t of, closed; /* io_gone's, of what is only ready: which descriptor it was, and how many had been closed */
 
     /* io.c's own (io_backend.h says which are a backend's to read) */
     int state, why, orphan;
@@ -205,6 +209,16 @@ IoOp *io_op(Io *io, int kind, int64_t room);
 /* one the caller holds: never submitted, or over and taken. By whichever
    thread holds it, while the context it was submitted to last is there */
 void io_op_free(IoOp *op);
+/* the same by io's owner, who will soon ask for another: io keeps a few for
+   it, and what they had beside them is given back */
+void io_op_keep(Io *io, IoOp *op);
+/* whether op, which is over and has not failed, only says that its descriptor
+   is ready: an IO_POLL's, or an IO_OR_READY's. Nothing was taken from it */
+static inline int io_only_ready(const IoOp *op) { return op->result > 0 && op->moved == 0 && op->ended == IO_RAN; }
+/* for such a one, before the caller goes to the descriptor: whether that was
+   closed since, by an IO_CLOSE, so that its number is nobody's or another's by
+   now */
+int io_gone(const IoOp *op);
 
 /* 1: over already, and the caller's again: io_take will not give it. 0: in
    flight, the interface's until io_take gives it. A record that is over may

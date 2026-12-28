@@ -1196,8 +1196,8 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
 | `posix_waitpid`, `proc_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
 | `net_connect`, `net_accept` | | the operation |
-| `net_recv`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
-| `net_recvfrom`, `net_recvmsg`, `net_recvmmsg`, `net_sendv`, `net_sendto`, `net_sendto_bytes`, `net_sendmsg`, `net_sendmmsg` | the call, as above | that the socket is ready, and then the call again |
+| `net_recv`, `net_recv_vec`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
+| `net_recvfrom`, `net_recvfrom_vec`, `net_recvmsg`, `net_recvmmsg`, `net_sendv`, `net_sendto`, `net_sendto_bytes`, `net_sendmsg`, `net_sendmmsg` | the call, as above | that the socket is ready, and then the call again |
 | `net_wait` | with a time of 0 | the event or the time |
 | `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
 | `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |
@@ -1216,7 +1216,11 @@ may have changed the mode of a socket for its own use (`io_waits`, `io_mode`).
 A descriptor that an operation has used is closed by the interface
 (`io_close_now`), by `posix_close`, `net_close` and `posix_dup2`: a fiber
 that waits there comes back with `EBADF`, and does not try its call again: the
-number may be another file's by then.
+number may be another file's by then. So does one whose descriptor was ready,
+and was closed before the fiber had its turn (`io_gone`). That question and the
+call after it are two steps: where another worker closes the descriptor just
+between them, that is the race of a program that closes what it is about to
+read, as it is at a first try.
 
 What is left that holds up all of them: `net_sendfile` on a socket that waits
 (`lib/net` has its sockets not to), `win_wait`, the tables of protocols,
@@ -1236,8 +1240,7 @@ not wait, in the fiber's own context. One that has to wait again does
 wait the fiber began before is kept beside it until it parks there.
 
 *What a write keeps.* The bytes that did not go at once are copied to the
-record, since a collection may move the string. A read's come into a buffer
-that is made when they are there. A large object ([What C can hold](#what-c-can-hold))
+record, since a collection may move the string. A large object ([What C can hold](#what-c-can-hold))
 is not copied: it never moves, so the system reads it, or a receive writes
 it, where it lies, and the record holds it (`vm_hold`, `IoOp.pin`) by a handle
 that keeps it alive, once for each operation, until that is over or its
@@ -1245,6 +1248,18 @@ cancellation is. While one is held `Runtime.share` leaves the object as it
 is; no image is written while another fiber waits so. An array that is sent
 so is sent as it is when the system takes it: what another fiber writes there
 while the first waits may be what goes.
+
+*What a read keeps* is its record, some 400 bytes, and nothing for the bytes
+to come, however many it asks for: ten thousand connections that wait for a
+message hold no buffers. The system puts the bytes into a buffer that is the
+context's (a ring's), or says that they are there, and then the primitive reads
+them itself (`IO_OR_READY`). `net_recv_vec`, `net_recvfrom_vec`, `posix_read`
+and `file_read_vec` read into a block of C's stack or a buffer of malloc's, and
+make their string of what came; `net_recv` reads into the program's array. So a
+receive that waits holds a buffer only where the program made one, as
+`recvArr`'s caller did, where all of a count is waited for (`NET_MSG_WAITALL`),
+where the system writes as it waits, and that is Windows' pipes and consoles,
+and with the backend `place`.
 
 *Waiting for one of several.* `os_poll` asks for as many operations as it has
 descriptors (`fiber_waits_any`). They are a group, one record that is never
@@ -2583,8 +2598,17 @@ nor leak.
 A few more things a record can say (`op->how`): that its caller has just
 tried and it would have waited (`IO_TRIED`), that it holds no buffer until
 there is something to put into it (`IO_LAZY`: ten thousand idle connections
-hold records alone), that it will be submitted again as it is (`IO_REPEATS`,
-which a ring makes one multishot operation of).
+hold records alone), that its caller has a place for the bytes and needs no
+buffer for them (`IO_OR_READY`, with `IO_LAZY`: where the system has none of its
+own the operation is over once there is something to take, `io_only_ready` says
+so of the record, and the caller takes it by a call that does not wait), that it
+will be submitted again as it is (`IO_REPEATS`, which a ring makes one multishot
+operation of).
+
+A context keeps up to 32 records that it was given back (`io_op_keep`) and
+clears one of them for the next `io_op`, since a server makes a record for each
+message. What a record had beside it, a buffer or a held object, is freed as it
+is given back, and one with an address is not kept.
 
 ### Closing
 
@@ -2601,6 +2625,13 @@ whatever the number then is. A close is over, then, once each of those
 contexts has looked at what it was sent, in `io_wait`; one whose caller need
 not know is submitted and abandoned. It has no deadline and cannot be
 cancelled. An operation a helper is in the middle of is waited for.
+
+An operation that only said that its descriptor is ready is over by then, and
+its caller may come to the descriptor after a close, when the number is
+another's. It asks first (`io_gone`): the hub counts the closes, so that the
+question is one comparison unless something was closed in between, and has a
+number of its own for each descriptor that it knows, which no later one of the
+same number has.
 
 ### Waking
 
@@ -2643,6 +2674,7 @@ where no thread can be had, the calls are made in place.
 | `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that hands over what was gathered and waits, with the time as its argument; none where something is over already and nothing is to be handed over | `GetQueuedCompletionStatusEx`; a time is a timer of high resolution | the bell |
 | `io_wake` | a write to the eventfd | `MSG_RING`, a completion put into the other ring, where the caller has a ring too (`from`); else, or where that fails, a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
 | `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, which the kernel chooses as the bytes come (`BUFFER_SELECT`; 256 of 16 KiB, made when a context first asks for one), given back when the record is submitted again or freed (`release`), by whichever thread. Where all are out, or more is wanted than one holds: `POLL_ADD`, then a buffer and the call | as `epoll` | a buffer |
+| `IO_OR_READY` | the event, and no try | a buffer of the ring's own; where that cannot be, `POLL_ADD` and no call after it | a receive: a call that does not wait, and then AFD's poll and none. Of `IO_READ` nothing, since the system has no read that does not wait | nothing |
 | `IO_REPEATS` | nothing: the descriptor stays in the set in any case | with `IO_LAZY`, a receive on a stream: one multishot `RECV` for the descriptor, which goes on for as long as somebody takes what it brings. An `ACCEPT` stays an operation each time, since a multishot one does not say who connected | nothing | nothing |
 | `IO_CLOSE` | the system takes it out of the set | the core cancels each. A multishot receive is given up, and the kernel called for it, before the descriptor is closed (`forget`): what the kernel receives from stays open | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
 | the end of a context (`io_free`) | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |

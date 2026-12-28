@@ -69,8 +69,8 @@ struct
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos", "shows"] @ ordered
-  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind", "lines", "inside"]   (* on Windows as well *)
-  val waiting = "children" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
+  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
+  val waiting = "children" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 

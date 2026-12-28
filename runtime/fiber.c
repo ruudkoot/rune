@@ -766,7 +766,7 @@ IoOp *fiber_op(VM *vm, int kind, int64_t room) {
 static void fiber_let_go(VM *vm, IoOp *op) { vm_let_go(vm, op->pin); op->pin = 0; }
 void fiber_op_free(VM *vm, IoOp *op) {
     if (op) fiber_let_go(vm, op);
-    io_op_free(op);
+    io_op_keep(vm->io, op);
 }
 IoOp *fiber_answer(VM *vm) {
     IoOp *op = vm->answer;

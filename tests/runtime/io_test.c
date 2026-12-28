@@ -265,6 +265,117 @@ static void lazy(void) {
     io_op_free(r);
     shut(s[0]); shut(s[1]);
 }
+/* what comes by a receive whose caller has a place for it: the operation is
+   over with it in a buffer of the backend's, or, where that has none, with the
+   word that it is there, and nobody has made a buffer */
+static int64_t placed(IoOp *r, char *to, int64_t n) {
+    for (;;) {
+        whole(r);
+        if (!io_only_ready(r)) {
+            if (r->moved > 0) memcpy(to, r->data, (size_t)r->moved);
+            return r->result;
+        }
+        CHECK("no buffer for it", r->data == NULL);
+        SAME("nobody has closed it", io_gone(r), 0);
+        int64_t k = sys_net_recv(r->h, to, n, NET_MSG_DONTWAIT);
+        if (k != -EAGAIN) return k;
+    }
+}
+static void or_ready(void) {
+    static char text[40000], got[40000];
+    int s[2], t[2];
+    if (!flies()) return;
+    for (int i = 0; i < (int)sizeof text; i++) text[i] = (char)('a' + i * i % 23);
+    pair(NET_STREAM, s);
+    for (int64_t n = 100; n <= 100000; n *= 1000) {   /* (more than a buffer of the ring's holds) */
+        IoOp *r = lazy_on(s[1], n, IO_OR_READY);
+        for (int i = 0; i < 3; i++) {
+            SAME("in flight", io_submit(io, r), 0);
+            CHECK("with no buffer", r->data == NULL);
+            io_cancel(io, r);
+            CHECK("cancelled", next() == r && r->result == -ECANCELED && !r->data);
+            CHECK("which is nothing that is there", !io_only_ready(r));
+            put(s[0], "data");
+            r->how ^= i & 1 ? IO_TRIED : 0;
+            SAME("it comes", placed(r, got, sizeof got), 4);
+            CHECK("as it was sent", memcmp(got, "data", 4) == 0);
+        }
+        /* a long one in pieces, each byte once */
+        IoOp *w = op_on(IO_SEND, s[0], sizeof text);
+        int64_t at = 0, k;
+        memcpy(w->data, text, sizeof text);
+        w->how = IO_ALL;
+        int sent = io_submit(io, w);
+        while (at < (int64_t)sizeof text && (k = placed(r, got + at, (int64_t)sizeof got - at < n ? (int64_t)sizeof got - at : n)) > 0) at += k;
+        CHECK("a long one", at == (int64_t)sizeof text && memcmp(got, text, sizeof text) == 0);
+        if (!sent) until_over(w);
+        io_op_free(w);
+        io_op_free(r);
+    }
+    /* two on one socket: what the first leaves is the other's */
+    IoOp *two[2] = { lazy_on(s[1], 1, IO_OR_READY), lazy_on(s[1], 1, IO_OR_READY) };
+    for (int i = 0; i < 2; i++) SAME("in flight", io_submit(io, two[i]), 0);
+    put(s[0], "xy");
+    char c[2] = { 0, 0 };
+    for (int i = 0; i < 2; i++) {
+        IoOp *r = next();
+        c[i] = r->data ? r->data[0] : 0;
+        if (io_only_ready(r)) SAME("a byte", sys_net_recv(r->h, &c[i], 1, NET_MSG_DONTWAIT), 1);
+    }
+    CHECK("each has one", (c[0] == 'x' && c[1] == 'y') || (c[0] == 'y' && c[1] == 'x'));
+    /* the end, which is there too */
+    SAME("in flight", io_submit(io, two[0]), 0);
+    SAME("the other end closed", shut(s[0]), 0);
+    until_over(two[0]);
+    SAME("the end", io_only_ready(two[0]) ? sys_net_recv(s[1], got, 1, NET_MSG_DONTWAIT) : two[0]->result, 0);
+    /* closed after it was ready, and its number another's */
+    IoOp *p = op_on(IO_POLL, s[1], 0);
+    p->events = NET_EV_READ;
+    CHECK("ready", whole(p) > 0 && io_only_ready(p));
+    pair(NET_STREAM, t);
+    SAME("another closed", shut(t[0]), 0);
+    SAME("this is still what it was", io_gone(p), 0);
+    SAME("closed", shut(s[1]), 0);
+    SAME("which it knows", io_gone(p), 1);
+    pair(NET_STREAM, s);
+    int same = s[0] == p->h || s[1] == p->h;
+    CHECK("the number given again", same);
+    SAME("is not the one it was", io_gone(p), 1);
+    put(s[0], "new");
+    p->h = s[1];
+    CHECK("the new one is ready", whole(p) > 0);
+    SAME("and is itself", io_gone(p), 0);
+    SAME("a new one that no context knows", (shut(s[1]), io_gone(p)), 1);
+    io_op_free(p);
+    for (int i = 0; i < 2; i++) io_op_free(two[i]);
+    shut(s[0]); shut(t[1]);
+    settled();
+}
+/* records that a context was given back are as new ones, however many */
+static void kept(void) {
+    enum { N = 100 };
+    static IoOp *op[N];
+    int s[2];
+    pair(NET_STREAM, s);
+    for (int round = 0; round < 3; round++) {
+        for (int i = 0; i < N; i++) {
+            op[i] = op_on(i % 7 == 0 ? IO_CONNECT : IO_RECV, s[1], i % 3 == 0 ? 0 : 1000);
+            CHECK("nothing of an old one", !op[i]->how && !op[i]->who && !op[i]->flags && !op[i]->drop && !op[i]->pin && op[i]->deadline == TIME_NEVER && !op[i]->moved && !op[i]->result);
+            CHECK("its room", i % 3 == 0 ? op[i]->room == 0 : op[i]->room == 1000 && op[i]->data);
+            for (int k = 0; k < i; k++) if (op[k] == op[i]) FAIL("%s: a record given twice", running);
+            if (op[i]->data) memset(op[i]->data, 1, 1000);
+            op[i]->how = IO_ALL; op[i]->who = 7; op[i]->flags = 3; op[i]->deadline = 5; op[i]->moved = op[i]->result = 9;
+        }
+        for (int i = 0; i < N; i++) io_op_keep(io, op[i]);
+    }
+    io_op_keep(io, NULL);
+    IoOp *r = op_on(IO_RECV, s[1], 10);
+    put(s[0], "works");
+    CHECK("and one of them works", whole(r) == 5 && memcmp(r->data, "works", 5) == 0);
+    io_op_keep(NULL, r);
+    shut(s[0]); shut(s[1]);
+    settled();
+}
 /* what repeats is kept ready by some backends, and what comes while the record
    is not there waits for it: each byte once, in order, whoever asks */
 static void heard(IoOp *op, const char *text) {
@@ -414,16 +525,19 @@ static void hoard(void) {
     static IoOp *r[N];
     int n = 0;
     if (!flies()) return;
-    for (int round = 0; round < 3; round++) {
+    for (int round = 0; round < 4; round++) {
         for (n = 0; n < N && sys_net_socketpair(NET_UNIX, NET_STREAM, 0, s[n]) == 0; n++) {
-            r[n] = lazy_on(s[n][1], 200, round == 1 ? IO_REPEATS : 0);
+            r[n] = lazy_on(s[n][1], 200, round == 1 ? IO_REPEATS : round == 3 ? IO_OR_READY : 0);
             r[n]->who = (uint64_t)n;
             SAME("in flight", io_submit(io, r[n]), 0);
         }
         for (int i = 0; i < n; i++) { char t[4] = { (char)i, (char)(i >> 8), 'x', 0 }; sys_net_send(s[i][0], t, 3, 0); }
-        for (int i = 0; i < n; i++) CHECK("each comes", next()->result == 3);
-        for (int i = 0; i < n; i++)
-            CHECK("each its own", r[i]->data && r[i]->data[0] == (char)i && r[i]->data[1] == (char)(i >> 8) && r[i]->data[2] == 'x');
+        for (int i = 0; i < n; i++) { IoOp *o = next(); CHECK("each comes", o->result == 3 || (round == 3 && io_only_ready(o))); }
+        for (int i = 0; i < n; i++) {
+            char t[4], *p = r[i]->data;
+            if (io_only_ready(r[i])) { CHECK("in no buffer", !p); SAME("there", sys_net_recv(r[i]->h, p = t, 4, NET_MSG_DONTWAIT), 3); }
+            CHECK("each its own", p && p[0] == (char)i && p[1] == (char)(i >> 8) && p[2] == 'x');
+        }
         for (int i = 0; i < n; i++) { io_op_free(r[i]); shut(s[i][0]); shut(s[i][1]); }
     }
     settled();
@@ -2703,7 +2817,8 @@ static void refusals(void) {
 
 typedef struct { const char *name; void (*run)(void); } Test;
 static const Test tests[] = {
-    { "sockets", sockets }, { "all", all_bytes }, { "lazy", lazy }, { "repeats", repeats }, { "torrent", torrent },
+    { "sockets", sockets }, { "all", all_bytes }, { "lazy", lazy }, { "or-ready", or_ready }, { "kept", kept },
+    { "repeats", repeats }, { "torrent", torrent },
     { "hoard", hoard }, { "freed-elsewhere", freed_elsewhere }, { "in-turn", in_turn }, { "both-ways", both_ways },
     { "datagrams", datagrams },
     { "connections", connections }, { "full-queue", full_queue }, { "readiness", readiness }, { "pipes", pipes },

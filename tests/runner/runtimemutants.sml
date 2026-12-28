@@ -21,7 +21,8 @@
 
    A rule of the libraries of lib/concurrent (the tier `library`) is of
    Standard ML as well: a suite of theirs is compiled over the edited library,
-   and runs on the VM as it is. *)
+   and runs on the VM as it is. So is one of the REPL's session (the tier
+   `repl`), which is built with the edit and typed a transcript. *)
 structure RuntimeMutants =
 struct
   open Sh
@@ -33,7 +34,7 @@ struct
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
      the suite as it is run on one worker *)
-  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows", "library"]
+  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows", "library", "repl"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -78,11 +79,13 @@ struct
   val stopTest = "tests/runtime/stop_test"   (* the stop of several workers (Workers.stop) *)
   fun inC (m : mutant) = ofScheduler m orelse List.exists (fn t => #1 (program m) = t) [ioTest, stopTest]
   fun inLibrary (m : mutant) = #tier m = "library"
+  fun inRepl (m : mutant) = #tier m = "repl"
   (* one of the compiler: its native back end *)
-  fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m) andalso not (inLibrary m)
+  fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m) andalso not (inLibrary m) andalso not (inRepl m)
   (* what a mutant's sources are built into, under the name it has unedited;
      for the compiler's, the VM that runs what it makes *)
   fun built (m : mutant) =
+    if inRepl m then "bin/rune-repl.img" else
     if byGenmc m then "bin/rune-test" else if ofScheduler m then "build/scheduler_test" else
     if #1 (program m) = stopTest then "build/stop_test" else
     case (#tier m, inC m) of
@@ -131,6 +134,10 @@ struct
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
             if inLibrary m <> String.isPrefix "lib/concurrent/" (#file m) then ok (false, "a library's rule is of the tier library: " ^ #file m)
             else if inLibrary m then ok (exists (fromRoot (#1 (program m) ^ ".sml")), "no suite: " ^ #1 (program m))
+            else if inRepl m <> String.isPrefix "src/repl/" (#file m) then ok (false, "a rule of the REPL is of the tier repl: " ^ #file m)
+            else if inRepl m then
+              ok (exists (fromRoot (#1 (program m) ^ ".in")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
+                  "no transcript with what the REPL says: " ^ #1 (program m))
             else if byGenmc m then ok (#tier m = "queues" andalso not (null (#2 (program m))), "GenMC is of the tier queues, on scenarios: " ^ #run m)
             else if ofScheduler m then
               ok (List.exists (fn (t, parts) => t = #tier m andalso List.exists (fn p => [p] = List.take (#2 (program m) @ [""], 1)) parts) schedulerTiers,
@@ -246,12 +253,35 @@ struct
       val () = must ["cp", "-R", fromRoot "lib/concurrent", dir ^ "/lib/concurrent"]
     in write (dir ^ "/" ^ #file m, edited (m, read (fromRoot (#file m)))) end
 
+  (* the image of the REPL with the edit, made in dir as the Makefile makes
+     bin/rune-repl.img: its loader finds the library and the documentation
+     two directories above its units *)
+  fun replOf (dir, m : mutant) =
+    let
+      val () = (rmTree dir; List.app (fn d => mkdirs (dir ^ "/" ^ d)) ["bin", OS.Path.dir (#file m)])
+      val () = write (dir ^ "/" ^ #file m, edited (m, read (fromRoot (#file m))))
+      val log = dir ^ "/build.log" and plan = dir ^ "/files"
+      fun must (cmd, out) =
+        need (exec {cmd = cmd, dir = SOME root, stdin = "", stdout = out, stderr = log, timeout = 600} = 0,
+              #id m ^ ": the REPL is not built: " ^ firstNonEmpty log)
+      val () = List.app (fn d => must (["ln", "-s", fromRoot d, dir ^ "/" ^ d], log)) ["lib", "docs"]
+      val () = must (["sh", "scripts/plan-files.sh", "rune-repl.plan"], plan)
+      val srcs = List.map (fn f => if f = #file m then dir ^ "/" ^ f else f) (String.tokens Char.isSpace (read plan))
+      val units = dir ^ "/bin/rune-repl.units"
+      val image = dir ^ "/bin/rune-repl.img"
+    in
+      must (["bin/rune", "--units", "--basis", "all", "--emit-units", units, "-o", dir ^ "/bin/rune-repl.rbc"] @ srcs, log);
+      must (["bin/runevm", "--heap-size", "67108864", "bin/rune-repl.load.rbc", units ^ "/units", "--make-image", image], log);
+      image
+    end
+
   fun compile () =
     let
       (* this system's compiler sees nothing of Windows' sources, and Rune's
          takes a minute to compile: such an edit is compiled where it is run,
          and so is a library's *)
-      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows" andalso not (inCompiler m) andalso not (inLibrary m)) (mutants ())
+      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows" andalso not (inCompiler m) andalso not (inLibrary m)
+                                     andalso not (inRepl m)) (mutants ())
       fun one (m : mutant) =
         let
           val dir = run ^ "/concurrency/compiled/" ^ #id m
@@ -314,12 +344,16 @@ struct
               (fromRoot "bin/runevm", [rbc])
             end
         in {control = side ("control", fromRoot "lib"), mutant = side ("mutant", dir ^ "/lib")} end
-      val {control, mutant} = if inLibrary m then ofLibrary () else ofRuntime ()
+      (* a transcript, typed to the REPL's image *)
+      fun ofRepl () =
+        let fun typed image = (fromRoot "bin/runevm", ["--heap-size", "67108864", "--restore", image, "--", "--no-init"])
+        in {control = typed (fromRoot (built m)), mutant = typed (replOf (dir, m))} end
+      val {control, mutant} = if inLibrary m then ofLibrary () else if inRepl m then ofRepl () else ofRuntime ()
       (* Two fibers of a library come to one thing at some slices and not at
          others, and any change to it moves these: so each run after the first
          has turns an instruction longer *)
       fun later k opt =
-        case if inLibrary m andalso String.isPrefix "--slice=" opt then Int.fromString (String.extract (opt, 8, NONE)) else NONE of
+        case if (inLibrary m orelse inRepl m) andalso String.isPrefix "--slice=" opt then Int.fromString (String.extract (opt, 8, NONE)) else NONE of
           SOME n => if n = 0 then opt else "--slice=" ^ Int.toString (n + k - 1)
         | NONE => opt
       (* what is wrong with a run, if anything *)
@@ -327,9 +361,12 @@ struct
         let
           val here = dir ^ "/" ^ side ^ "-" ^ Int.toString k
           val () = mkdirs here
-          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'"))
-                         {cmd = [vm] @ List.map (later k) options @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
-                          stderr = here ^ "/err", timeout = if inLibrary m then 60 else 300}
+          (* what the REPL says goes to both its streams, in one order, and
+             what it is typed names files of the tree *)
+          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'") o (if inRepl m then setEnv ("RUNE_CACHE", "") else fn e => e))
+                         {cmd = [vm] @ List.map (later k) options @ args, dir = SOME (if inRepl m then root else here),
+                          stdin = if inRepl m then fromRoot (base ^ ".in") else "", stdout = here ^ "/out",
+                          stderr = here ^ (if inRepl m then "/out" else "/err"), timeout = if inLibrary m orelse inRepl m then 60 else 300}
           fun failed () = List.find (fn l => String.isPrefix "FAIL" l) (lines (read (here ^ "/out")))
         in
           case LangChecks.tsanReports (here ^ "/err") of

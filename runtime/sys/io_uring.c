@@ -660,7 +660,8 @@ static void done(Io *io, IoOp *op, int64_t r, uint32_t flags) {
     }
     if (op->kind == IO_POLL) { over(io, op, r < 0 ? r : events_seen((int32_t)r), 0); return; }
     if (r >= 0) {
-        if (o->by == TRIES) try_now(io, op);
+        if (o->by == TRIES && io_ready(op, events_seen((int32_t)r))) over(io, op, 0, 1);
+        else if (o->by == TRIES) try_now(io, op);
         else over(io, op, o->block ? with_the_rest(op, r) : r, 0);
         return;
     }
