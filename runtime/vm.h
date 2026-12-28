@@ -1376,7 +1376,10 @@ Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len);
 /* whether an object of kind and len could be made now, the heap collected
    first where its allocation would collect it; nothing made: for a read of
    a file that tells how many bytes it has left (file_read_vec, read_all in
-   runtime/prims.c), so that it refuses them before the read */
+   runtime/prims.c), so that it refuses them before the read. Of several
+   workers another may take the room before the caller does: its own
+   allocation may fail too (vm_try_alloc) and is then refused after the read,
+   the file put back */
 int vm_try_room(VM *vm, uint8_t kind, uint64_t len);
 /* An array of n fields, each the value the stack slot holds, which a
    collection keeps current: vm_try_alloc's, NULL as it is; filled once,
@@ -1789,7 +1792,8 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
 #define LIMIT_HEAP 1
 static inline int vm_limit_due(const VM *vm) { return (vm->fiber->pending & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
 void vm_ask_turn(VM *vm);                    /* bit 8 of VM.interrupt set, from another thread */
-void vm_limit_passed(VM *vm, int k);         /* limit k passed: its exception pending, where the program armed it */
+int vm_limit_taken(VM *vm, int k);           /* limit k disarmed: whether it was armed, which one worker is told */
+int vm_limit_passed(VM *vm, int k);          /* limit k passed: its exception pending, where the program armed it, else 0 */
 int vm_limit_raise(VM *vm);                  /* the pending limit's exception raised (vm_limit_due), as RAISE raises */
 void vm_limit_rearm(VM *vm, int k, Obj *exn);   /* the program's call: limit k armed with exn (and the stack's reserve given back where it can be) */
 void vm_limit_mask(VM *vm, int masked);      /* the mask set: INTERRUPT_PENDING cleared, or set again where a limit is pending */

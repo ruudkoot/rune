@@ -133,9 +133,8 @@ static void stack_overflow(VM *vm) {
    too, the end of the run as before. */
 static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size_t size) {
     size_t ncap = stack_grown(vm, cap, first, need, size);
-    if (!ncap && !vm->fiber->stack_lent && (vm->limit_armed & (1 << LIMIT_STACK))) {
+    if (!ncap && !vm->fiber->stack_lent && vm_limit_passed(vm, LIMIT_STACK)) {
         vm->fiber->stack_lent = 1;
-        vm_limit_passed(vm, LIMIT_STACK);
         ncap = stack_grown(vm, cap, first, need, size);
     }
     if (!ncap) stack_overflow(vm);
@@ -224,17 +223,30 @@ void vm_interrupt_bits(VM *vm, int clear, int set) {
 
 /* --- the limits a program catches (vm.h, VMShared.limit_exn; docs/runtime.md,
    Limits a program catches; the lifting-limits roadmap's M7) --- */
+/* limit k disarmed: whether it was armed, and so this worker's to raise. In
+   one step, since the stacks of two workers may pass theirs at once, and a
+   limit is armed for one of them */
+int vm_limit_taken(VM *vm, int k) {
+    int bit = 1 << k;
+#if defined(__GNUC__)
+    return (__atomic_fetch_and(&vm->limit_armed, ~bit, __ATOMIC_SEQ_CST) & bit) != 0;
+#else
+    int was = vm->limit_armed;
+    vm->limit_armed = was & ~bit;
+    return (was & bit) != 0;
+#endif
+}
 /* limit k passed: where the program armed it, disarmed and its exception
    pending, the polls of calls looking at it from now on unless the mask
-   holds it */
-void vm_limit_passed(VM *vm, int k) {
-    if (!(vm->limit_armed & (1 << k))) return;
-    vm->limit_armed &= ~(1 << k);
+   holds it. 0 where it was not armed */
+int vm_limit_passed(VM *vm, int k) {
+    if (!vm_limit_taken(vm, k)) return 0;
     vm->fiber->pending |= 1 << k;
     if (!vm->fiber->interrupt_mask) {
         vm_interrupt_bits(vm, 0, INTERRUPT_PENDING);
         vm_room_set(vm, 0);   /* compiled code's calls see it at their room checks (vm.h, M6) */
     }
+    return 1;
 }
 /* the largest frame a function of the program makes, its registers or
    locals and its deepest stack, with a header's words */

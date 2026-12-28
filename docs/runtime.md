@@ -1450,6 +1450,14 @@ go, or does not come back:
   worker has its own, and only its owner touches it. Who wants something of an operation in
   another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
 
+* **The limits a program catches** are armed for the program, once: of two
+  fibers whose stacks pass the limit at the same time one is given the
+  exception, and the other ends the program, as the second of two does on one worker.
+* **The room of the heap** may be taken by another worker's fiber at any time. A
+  read of a file that the heap cannot hold raises `Size` before it reads, or, where
+  the room was there and is gone once it has read, after it, with the file put back
+  where it was: a program sees the same.
+
 A worker with no fiber to run sleeps in its context, and is told where a fiber is made ready.
 There is a deadlock where all of them sleep, none was told, and nothing is
 waited for outside.

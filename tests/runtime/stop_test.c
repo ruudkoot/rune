@@ -241,6 +241,54 @@ static void hammer(SysThread *self, void *arg) {
     world_outside(vm);
 }
 
+/* A limit armed once and passed by all of them at once, again and again: it is
+   one's. The first of the workers arms it while the others wait for that */
+static int armed, passed, took;
+/* until *p is n: looked at closely, for who comes late races nobody, and
+   with the processor given up now and then, where there are few */
+static void until(int *p, int n) {
+    for (int i = 1; __atomic_load_n(p, __ATOMIC_SEQ_CST) < n; i++) if (i % 4096 == 0) sys_time_sleep(0);
+}
+static void passes(SysThread *self, void *arg) {
+    VM *vm = arg;
+    int first = vm->own->number == 0;
+    (void)self;
+    for (int i = 1; i <= ROUNDS; i++) {
+        if (first) {
+            __atomic_store_n(&vm->limit_armed, 1 << LIMIT_STACK, __ATOMIC_SEQ_CST);
+            __atomic_store_n(&armed, i, __ATOMIC_SEQ_CST);
+        } else until(&armed, i);
+        if (vm_limit_taken(vm, LIMIT_STACK)) __atomic_fetch_add(&took, 1, __ATOMIC_SEQ_CST);
+        __atomic_fetch_add(&passed, 1, __ATOMIC_SEQ_CST);
+        if (!first) continue;
+        until(&passed, i * WORKERS);
+        if (__atomic_load_n(&took, __ATOMIC_SEQ_CST) != i) { fail("a limit that was armed once is not one worker's"); _Exit(1); }
+    }
+}
+
+/* The code of a program that several workers run stays where it is as units
+   are loaded, since a loop reads on in it after a stop (loader.c,
+   program_code_stays): here with a block behind it, so that it moves where
+   it is malloc's */
+enum { UNITS = 40 };
+static void stays(VM *vm) {
+    static uint8_t unit[20000];
+    Program *p = &vm->prog;
+    char why[256] = "";
+    uint8_t one[64];
+    uint32_t nlocals, each = return_function_code(one, &nlocals), len = 0;   /* (of either instruction set) */
+    for (; len + each <= sizeof unit; len += each) memcpy(unit + len, one, each);
+    if (program_add_function(vm, "first", unit, len, nlocals, 1, why, sizeof why)) { fail(why); return; }
+    void *behind = malloc(len);
+    if (!program_code_stays(p)) { fail("no range for the program's code"); return; }
+    const uint8_t *was = p->code;
+    for (uint32_t i = 1; i < UNITS; i++)
+        if (program_add_function(vm, "more", unit, len, nlocals, 1, why, sizeof why) != i) { fail(why); return; }
+    if (p->code != was) fail("the program's code moved as a unit was loaded");
+    for (size_t i = 0; i < UNITS; i++) if (memcmp(p->code + i * len, unit, len)) { fail("the program's code is another after a unit was loaded"); break; }
+    free(behind);
+}
+
 /* a stop that never comes: said after a minute, in place of a test that hangs */
 static int done;
 static void watch(SysThread *self, void *arg) {
@@ -277,6 +325,9 @@ int main(void) {
         if (vm->shared->world->stops != won + 9) fail("the world's count of its stops is another");
         taken = won > 0 && under_lock > 0;
         if (!taken) fail("nobody stopped the world");
+        for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(passes, vms[i], (size_t)1 << 20);
+        for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
+        stays(vm);
     }
     __atomic_store_n(&done, 1, __ATOMIC_SEQ_CST);
     sys_thread_join(watcher);

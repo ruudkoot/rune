@@ -30,9 +30,9 @@ struct
   val lazily = ["abandoned", "both", "cafs", "cuts", "forks", "graph", "held", "images", "lazy", "lazyagain", "lazygraph", "lazyrings", "linked_lazy",
                 "rings", "selectors", "spins", "thunkdead", "thunkfirst", "thunkorder", "thunks"]
   (* a program that grows, by the units of another (grows, below), and one
-     whose collections are counted (skewed); a --slice of
-     their own; and what the tests of one worker give options and arguments *)
-  val otherwise = ["grows", "skew"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked"]
+     whose collections are counted (skewed); one whose heap has a limit
+     (limited); a --slice of their own; and what the tests of one worker give options and arguments *)
+  val otherwise = ["grows", "skew", "room"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked"]
 
   fun listed () =
     let
@@ -170,6 +170,18 @@ struct
       | NONE => ()
     end
 
+  (* Its heap holds one of the two large things that its fibers make *)
+  fun limited (tier, n) =
+    let
+      val k = "room"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
+      val () = scratch dir
+    in
+      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+        SOME rbc => runs (tier, n, dir, rbc, "", [("limited", ["--heap-limit", "4194304"], 3)], judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")))
+      | NONE => ()
+    end
+
   (* a program of the suite, on each of its argument lines, or on the
      smallest where the run is a long one *)
   fun suite (tier, n) name =
@@ -215,7 +227,7 @@ struct
   fun tests (tier, n) =
     let fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "skewed" "skew"]),
+      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "skewed" "skew", each "limited" "room"]),
        Test.describe "lib" (List.map (each "library") librarySuites),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
@@ -238,6 +250,7 @@ struct
            ("workers-one", SOME n) => SOME (fn () => one (tier, n) k)
          | ("workers-grows", SOME n) => SOME (fn () => grows (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
+         | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-library", SOME n) => SOME (fn () => library (tier, n) k)
          | ("workers-suite", SOME n) => SOME (fn () => suite (tier, n) k)
          | _ => NONE)
