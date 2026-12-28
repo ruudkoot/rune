@@ -264,6 +264,10 @@ int fiber_others(VM *vm);
 void fiber_io_release(VM *vm);
 /* the user's interrupt came: for its handler (sys_interrupt_catch) */
 void fiber_interrupted(void *vm);
+/* A wait in place that any signal ends begins, or is over: what it looks at
+   (sys_poll's interrupt), which says that the user's interrupt has come for
+   this fiber; NULL for the only worker, whose thread that comes to */
+const volatile int *fiber_rests(VM *vm, int begins);
 /* and was found, by a poll or a wait of the running fiber that it ended:
    given to the fiber it is for, where that is another (D53) */
 void fiber_interrupt_given(VM *vm);

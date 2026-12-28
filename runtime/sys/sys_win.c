@@ -5216,7 +5216,8 @@ void sys_exit_now(int status) {
     _exit(status);
 }
 /* pause: only a signal ends it, and every signal ends the process */
-int sys_pause(void) {
+int sys_pause(const volatile int *interrupt) {
+    (void)interrupt;
     for (;;) Sleep(INFINITE);
 }
 
@@ -6078,7 +6079,8 @@ static void term_put_unit(WCHAR u) {
     }
 }
 
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
+    (void)interrupt;   /* (its event ends the wait) */
     HANDLE h = console_of(in);
     if (!h) { errno = ENOTTY; return -1; }
     ULONGLONG deadline = ms < 0 ? 0 : GetTickCount64() + (ULONGLONG)ms;

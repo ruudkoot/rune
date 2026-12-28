@@ -3989,7 +3989,9 @@ static int p_term_read(VM *vm) {
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     int64_t fd = val_imm(ARG(2)), us = val_imm(ARG(0)), got = 0;
-    if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, us));
+    const volatile int *flag = fiber_rests(vm, 1);
+    if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, us, flag));
+    (void)fiber_rests(vm, 0);
     if (got == 0 && wait_cut(vm)) {
         free(buf);
         vm->sp -= 3;

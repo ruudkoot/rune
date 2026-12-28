@@ -217,7 +217,9 @@ int sys_alarm(int seconds);
 /* what sys_alarm does once its time has come, now: the process ends as by
    SIGALRM, unless it was started to ignore that */
 void sys_alarm_rings(void);
-int sys_pause(void);
+/* Until a signal has come that the program catches: not one of the runtime's
+   own (sys_alert). interrupt is as in sys_poll. */
+int sys_pause(const volatile int *interrupt);
 /* End the process at once with the status, flushing nothing and running
    nothing registered to run at exit (Posix.Process.exit). */
 void sys_exit_now(int status);
@@ -497,12 +499,12 @@ int sys_random(void *out, size_t n);
    sys_term_read: at most n bytes typed, as UTF-8, waiting at most ms
    milliseconds (-1: as long as it takes); 0 when the time is up or a
    resize or the user's interrupt ended the wait, -2 at the end of the
-   input, -1 and the error. */
+   input, -1 and the error. interrupt is as in sys_poll. */
 int sys_term_size(int fd, int *cols, int *rows);
 int64_t sys_term_resizes(void);
 int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet);
 int sys_term_leave(void);
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms);
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt);
 
 /* Memory for the heap (runtime/gc/chunk.c): sys_mem_reserve gives size
    bytes at an address aligned to align (a power of two, a multiple of the
@@ -700,6 +702,9 @@ uint64_t sys_thread_me(void);
    else ends as signals end it. 0: the program has said for itself what that
    signal is to do, or the system has none */
 int sys_alert(uint64_t thread, void (*f)(void));
+/* what that handler says of itself, for the calls of this layer that any
+   signal ends (POSIX): the calling thread was in it */
+void sys_alerted(void);
 
 /* What threads wait for each other by. NULL where there is no memory. A
    lock is held by one thread at a time, which does not take it twice. */

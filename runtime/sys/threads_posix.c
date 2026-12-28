@@ -91,6 +91,7 @@ static void (*alerts)(void);   /* atomic */
 static void alerted(int sig) {
     int e = errno;
     (void)sig;
+    sys_alerted();
     __atomic_load_n(&alerts, __ATOMIC_SEQ_CST)();
     errno = e;
 }

@@ -149,7 +149,7 @@ int sys_thread_stays(const uint64_t *set, size_t words) { (void)set; (void)words
 int sys_alarm(int seconds) { (void)seconds; return fail(); }
 void sys_alarm_rings(void) { }
 void sys_interrupt_rings(void) { }
-int sys_pause(void) { return fail(); }
+int sys_pause(const volatile int *interrupt) { (void)interrupt; return fail(); }
 void sys_exit_now(int status) { _Exit(status); }
 int64_t sys_getpid(void) { return fail(); }
 int64_t sys_getppid(void) { return fail(); }
@@ -341,7 +341,7 @@ int sys_term_size(int fd, int *cols, int *rows) { (void)fd; (void)cols; (void)ro
 int64_t sys_term_resizes(void) { errno = ENOSYS; return -1; }
 int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) { (void)in; (void)out; (void)undo; (void)n; (void)quiet; errno = ENOSYS; return -1; }
 int sys_term_leave(void) { return 0; }
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) { (void)in; (void)buf; (void)n; (void)ms; errno = ENOSYS; return -1; }
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) { (void)in; (void)buf; (void)n; (void)ms; (void)interrupt; errno = ENOSYS; return -1; }
 
 /* the heap's memory from malloc, aligned by hand: the block malloc gave is
    kept in the word before the aligned one, for sys_mem_release */

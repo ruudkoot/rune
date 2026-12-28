@@ -1600,10 +1600,13 @@ is asked only from there. So where it has something the monitor sends that threa
 signal `SIGURG`, whose handler makes the one call of the kernel's that does both (`io_alerted`,
 `sys_alert`): it touches nothing else, and nobody else is at the ring then but, it may be, who reads
 what lies in it. With epoll and on Windows any thread may look, and no signal is
-sent. `SIGURG` does nothing where nobody has asked for it, and is sent by the
+sent for this. `SIGURG` does nothing where nobody has asked for it, and is sent by the
 kernel only for a socket's urgent data, to a process that asked for that. A program that has set it for itself
 (`signal`, from foreign code) keeps it, and gets no such signal from here on: then what
 comes for the fibers of a worker that is away waits, with io_uring, until it is back.
+The runtime's own waits that every signal ends, where a fiber makes one in place -- `pause`, a key of
+a terminal, what a line still has to send -- go on after this one (`poll_on`, `runtime/sys/sys_posix.c`),
+unless it was sent for the user's interrupt (*Interrupts and fibers*).
 
 What a program sees of all this: a call that waits in foreign code and is not declared
 `RuneForeign.blocking` leaves its processor idle for as long as it waits,
@@ -1844,7 +1847,10 @@ one of the two sees the other, and an interrupt goes where its fiber goes
 (`tests/fibers/moves.sml`). The user's is given and raised with the scheduler's lock:
 what a fiber raises, having seen the flag itself, another worker that finds the flag
 at that moment would else leave waiting for it as well, to end the program as the fiber
-ends (`tests/fibers/onceonly.sml`).
+ends (`tests/fibers/onceonly.sml`). And the system gives its signal to the process's first
+thread, so a wait in place that it ends there, for a key of a terminal (`term_read`) or in
+a `pause` in a function that C has called, is ended on another worker's by the signal of
+*The watchdog* (`fiber_rests`, `tests/fibers/paused.sml`).
 
 `fiber_cut` ends the wait of a fiber that does not mask it (`Fiber.state`):
 

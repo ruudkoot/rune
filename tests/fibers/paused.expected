@@ -1,0 +1,6 @@
+a key was waited for as long as was asked
+a key was waited for until the user's interrupt
+a pause lasted until a signal of the program's own
+a pause lasted until the window changed
+a pause lasted until the user's interrupt
+a pause lasted until the user's interrupt, on another thread

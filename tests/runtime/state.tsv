@@ -32,6 +32,7 @@ sys_posix.c	signal_lock	linux	lock	What a signal's handler reads: a word that th
 sys_posix.c	catchers	linux	under signal_lock	Which VMs catch the user's interrupt, which the process is sent.
 sys_posix.c	interrupt_before	linux	under signal_lock	What SIGINT did before the first of them, put back after the last.
 sys_posix.c	terminal	linux	under signal_lock	The state the process's terminal is put back to at an end or a stop.
+sys_posix.c	called	linux	thread	Whether this thread was called by the runtime's own signal since its wait in place began: its handler writes it, and the wait that ends asks (poll_on).
 sys_posix.c	term_lock	linux	lock	A line editor's calls on the process's terminal, one at a time.
 sys_posix.c	term_saved	linux	under term_lock	Whether that state is known.
 sys_posix.c	term_handlers	linux	under term_lock	Whether the handlers that put it back are installed.

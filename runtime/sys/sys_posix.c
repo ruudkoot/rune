@@ -566,6 +566,36 @@ static int interrupted(const volatile int *flag) {
     return flag && (__atomic_load_n(flag, __ATOMIC_ACQUIRE) & 1);
 }
 
+/* SIGURG calls a thread to what has come for it (sys_alert), and is none that
+   the program waits for: a wait that every signal ends goes on after it. */
+static __thread volatile sig_atomic_t called;
+void sys_alerted(void) { called = 1; }
+/* poll for so many milliseconds, or below 0 for as long as it takes, which any
+   other signal ends. This one is let in while the thread waits and at no
+   other time, so that it is known which wait it ended; what is left of that
+   follows, unless it was sent for the user's interrupt, which another thread
+   had */
+static int poll_on(struct pollfd *q, nfds_t n, int64_t ms, const volatile int *interrupt) {
+    int64_t until = ms < 0 ? 0 : sys_clock_ns() + 1000000 * ms;
+    sigset_t ours, was;
+    sigemptyset(&ours);
+    sigaddset(&ours, SIGURG);
+    pthread_sigmask(SIG_BLOCK, &ours, &was);
+    int r = -1, e = EINTR;
+    while (!interrupted(interrupt)) {
+        int64_t ns = ms < 0 ? 0 : until - sys_clock_ns();
+        if (ns < 0) ns = 0;
+        struct timespec left = { (time_t)(ns / 1000000000), (long)(ns % 1000000000) };
+        called = 0;
+        r = ppoll(q, n, ms < 0 ? NULL : &left, &was);
+        e = errno;
+        if (r >= 0 || e != EINTR || !called) break;
+    }
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+    errno = e;
+    return r;
+}
+
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     if (n < 0) { errno = EINVAL; return -1; }
     struct pollfd *items = malloc((size_t)(n > 0 ? n : 1) * sizeof *items);
@@ -1118,7 +1148,7 @@ int sys_topology(struct Topology *t, int what) { (void)t; (void)what; errno = EN
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
 void sys_alarm_rings(void) { raise(SIGALRM); }
 void sys_interrupt_rings(void) { raise(SIGINT); }
-int sys_pause(void) { pause(); return 0; }
+int sys_pause(const volatile int *interrupt) { (void)poll_on(NULL, 0, -1, interrupt); return 0; }
 static void term_restore(void);
 #ifdef RUNE_COV
 /* the coverage guard's gcov builds of the VMs (make guard-vms): their
@@ -1394,11 +1424,14 @@ int sys_tcsetattr(int fd, int action, const int64_t *in) {
    2 tcflow (the action), 3 tcsendbreak (the duration), 4 tcgetpgrp (gives
    the group), 5 tcsetpgrp (the group). -1 on failure. */
 int64_t sys_tcop(int op, int fd, int64_t argument) {
+    int r;
     switch (op) {
-    case 0: return tcdrain(fd);
+    case 0: do { called = 0; r = tcdrain(fd); } while (r != 0 && errno == EINTR && called); return r;
     case 1: return tcflush(fd, (int)argument);
     case 2: return tcflow(fd, (int)argument);
-    case 3: return tcsendbreak(fd, (int)argument);
+    case 3:   /* (one that SIGURG has cut short is sent again) */
+        do { called = 0; r = tcsendbreak(fd, (int)argument); } while (r != 0 && errno == EINTR && called);
+        return r;
     case 4: return (int64_t)tcgetpgrp(fd);
     case 5: return tcsetpgrp(fd, (pid_t)argument);
     default: errno = EINVAL; return -1;
@@ -3792,7 +3825,7 @@ int sys_term_leave(void) {
     return t.fd < 0 || isatty(t.fd) ? 0 : -1;
 }
 
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
     /* Also covers a child's signal before it made a pipe of its own, and
        a stop/continue before resize counting was requested. */
@@ -3804,7 +3837,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
     if (bad) { errno = e; return -1; }
     if (resized) return 0;
     struct pollfd q[2] = {{in, POLLIN, 0}, {reader, POLLIN, 0}};
-    int r = poll(q, 2, ms < 0 ? -1 : ms > INT_MAX ? INT_MAX : (int)ms);
+    int r = poll_on(q, 2, ms > INT_MAX ? INT_MAX : ms, interrupt);
     if (r < 0 && errno != EINTR) return -1;
     if (r == 0) return 0;
     if (r < 0 || (q[1].revents & POLLIN)) {

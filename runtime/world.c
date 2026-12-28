@@ -303,7 +303,6 @@ VM *world_running(const VM *vm, const Fiber *f) {
     FOR_WORKERS(vm, k) if (__atomic_load_n(&k->fiber, __ATOMIC_RELAXED) == f) return k;
     return NULL;
 }
-void world_looks(VM *k) { ask(k); }
 void world_nobody(VM *vm) {
     world_runs(vm, &vm->own->nobody);
     fiber_load(vm, vm->fiber);
@@ -321,6 +320,11 @@ static void alerted(void) {
     if (vm && LOOK(vm->own->outside) && !LOOK(vm->own->in_context) && vm->io) io_alerted(vm->io);
 }
 static void alert(VM *k) { if (sys_alert(k->own->me, alerted)) __atomic_fetch_add(&k->own->alerted, 1, __ATOMIC_RELAXED); }
+void world_looks(VM *k, int user) {
+    int rests = 2;
+    ask(k);
+    if (user && __atomic_compare_exchange_n(&k->own->rests, &rests, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) alert(k);
+}
 static int away(const VM *k) { return LOOK(k->own->outside) && !LOOK(k->own->in_context); }
 void world_watch(VM *vm) {
     World *w = vm->shared->world;
@@ -583,7 +587,7 @@ void world_forked(VM *vm) {
         own->over = own->lone;
         own->ends = own->awake = 0;
         own->bound = own->mine = NULL;
-        own->hearing = own->retired = own->hears = own->in_context = 0;
+        own->hearing = own->retired = own->hears = own->rests = own->in_context = 0;
         own->missed = own->stuck = own->looked = 0;
         own->held = own->heap_held = own->foreign = own->keeps = own->late = 0;
         own->ncut = own->ndead = 0;
@@ -710,7 +714,7 @@ void world_heap_take(VM *vm) { (void)vm; }
 void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
-void world_looks(VM *k) { (void)k; }
+void world_looks(VM *k, int user) { (void)k; (void)user; }
 void world_watch(VM *vm) { (void)vm; }
 void world_watched(VM *vm) { (void)vm; }
 void world_nobody(VM *vm) { (void)vm; }

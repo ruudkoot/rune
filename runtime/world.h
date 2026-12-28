@@ -102,6 +102,8 @@ typedef struct Worker {
     size_t went;             /* --gc-stress: how often it went into C or stopped the world; and whether it collects for that */
     int stressed;
     int hears;               /* its fiber waits in place for what another's context may bring (fiber_hears) */
+    volatile int rests;      /* its fiber waits in place for what any signal ends (fiber_rests): 2, and 3 once the user's interrupt has come
+                                for that fiber. Atomic */
     int in_context;          /* outside, and at work in its context or asleep there: atomic (world_quiet) */
     struct IoOp **cut;       /* operations in its context that others want ended (world_cut_op) */
     size_t ncut, cut_cap;    /* (their number atomic, as the next, for the worker's look at whether there is anything: hear) */
@@ -267,8 +269,9 @@ void world_heard(VM *vm);
 /* the worker that runs f, NULL for none */
 VM *world_running(const VM *vm, const Fiber *f);
 /* w to look at its next poll at what is pending in the fiber that it runs,
-   where another worker has put an interrupt */
-void world_looks(VM *w);
+   where another worker has put an interrupt; the user's ends its wait in place
+   too (fiber_rests) */
+void world_looks(VM *w, int user);
 /* The monitor's, each quantum: every worker asked for a turn, and those that
    have not taken two and are in C looked after: where their contexts may have
    something, another worker is told (World.watch) */

@@ -447,10 +447,13 @@ int fiber_close_fd(VM *vm, int fd) {
     return -1;
 }
 /* The user's interrupt, as its handler tells of it (sys_interrupt_catch): a
-   worker that sleeps in its context wakes */
+   worker that sleeps in its context wakes, and one whose fiber waits in place
+   knows what ended that */
 void fiber_interrupted(void *vm) {
 #if defined(__GNUC__)
     Io *io = __atomic_load_n(&((VM *)vm)->io, __ATOMIC_SEQ_CST);
+    int waits = 2;
+    if (((VM *)vm)->own) __atomic_compare_exchange_n(&((VM *)vm)->own->rests, &waits, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 #else
     Io *io = ((VM *)vm)->io;
 #endif
@@ -742,6 +745,17 @@ void fiber_interrupt_given(VM *vm) {
    it comes to */
 static inline int cut_first(const VM *vm) {
     return (fiber_pending(vm->fiber) & PENDING_INTERRUPT) && !vm->fiber->interrupt_mask;
+}
+const volatile int *fiber_rests(VM *vm, int begins) {
+#if defined(__GNUC__)
+    if (!vm->own) return NULL;
+    __atomic_store_n(&vm->own->rests, begins ? 2 : 0, __ATOMIC_SEQ_CST);
+    if (begins && (cut_first(vm) || vm_interrupted(vm))) __atomic_store_n(&vm->own->rests, 3, __ATOMIC_SEQ_CST);
+    return &vm->own->rests;
+#else
+    (void)vm; (void)begins;
+    return NULL;
+#endif
 }
 /* The fiber that the user's interrupt was for has ended: the next ends the
    program, as before one asked for it, and so does one that came and that it
@@ -1869,7 +1883,7 @@ static int cut_among(VM *vm, Fiber *f, int kind) {
     }
     /* it runs, or is to: it sees what is pending as it begins, or its worker is told */
     VM *k = world_running(vm, f);
-    if (k) world_looks(k);
+    if (k) world_looks(k, kind == PENDING_USER);
     return 1;
 }
 
@@ -2292,7 +2306,9 @@ int fiber_pause(VM *vm) {
     if (cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
     if (!fiber_may_wait(vm)) {
         int r;
-        IN_C_LONG(vm, r = sys_pause());
+        const volatile int *flag = fiber_rests(vm, 1);
+        IN_C_LONG(vm, r = sys_pause(flag));
+        (void)fiber_rests(vm, 0);
         return answer(vm, 1, mk_int(r));
     }
     (void)fiber_io(vm);   /* (what the program waits by, in which that is heard of) */
