@@ -45,6 +45,10 @@ sig
      interrupt ends the wait for the signal, and not that for `m`. A signal that
      comes with an interrupt goes to the next who waits.
 
+     On several workers (`Fiber.workers`) a wait costs one turn more: the caller
+     gives its own away once before it unlocks `m`, so that the `Fail` of a function
+     that foreign code has called back comes while it holds `m`.
+
      Raises: `SML90.Interrupt` where an interrupt comes while it waits.
 
      Raises: `Fail` where nobody holds `m`. *)

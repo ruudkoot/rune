@@ -38,12 +38,13 @@ struct
       val () = Line.add (waiting, w, place)
       val () = Lock.release lock
       (* A wait in a function that foreign code has called back raises an
-         exception, and the mutex is to be this fiber's then. It has it again
-         at once where nobody wanted it. From who did it would not come back,
-         so the exception comes first: it is the yield's. *)
+         exception, and the mutex is to be this fiber's then. With one worker
+         it has it again at once where nobody wanted it. From who did, or who
+         takes it at another worker meanwhile, it would not come back, so the
+         exception comes first: it is the yield's. *)
       val () =
-        if M.leaveAlone m then ()
-        else (Fiber.yield () handle e => (Line.leave place; Lock.unmask was; raise e); ignore (M.leaveWanted m))
+        if Fiber.workers () = 1 andalso M.leaveAlone m then ()
+        else (Fiber.yield () handle e => (Line.leave place; Lock.unmask was; raise e); ignore (M.leave m))
       val (given, raised) = Line.hold (w, until, place, was)
       val () = if isSome given andalso isSome raised then signal c else ()
     in

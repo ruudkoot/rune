@@ -235,6 +235,27 @@ struct
       unmasked ();
       int ("nobody came between", 0, fn () => !between)
     end
+  (* nor has one that only tries, of whom who has the mutex knows nothing *)
+  fun tries () =
+    if not (RuneForeign.available ()) then ()
+    else
+      let
+        val m = Mutex.new () and c = Condition.new () and stop = Atomic.new false and had = Atomic.new 0
+        fun go () =
+          if Atomic.get stop then ()
+          else (if Mutex.tryLock m then (ignore (Atomic.fetchAdd (had, 1)); Mutex.unlock m) else (); Fiber.yield (); go ())
+        val over = fibers (2, fn _ => go ())
+        val () = Mutex.lock m
+        val before' = Atomic.get had
+        val waited = often (rounds, fn () => Condition.wait (c, m))
+      in
+        int ("no wait there comes to an end", 0, fn () => waited);
+        int ("nobody had the mutex meanwhile", before', fn () => Atomic.get had);
+        Mutex.unlock m;
+        Atomic.set (stop, true);
+        Expect.that ("the others end", over ());
+        unmasked ()
+      end
 
   (* who waits is woken there or by whoever called *)
   fun signal () =
@@ -356,7 +377,7 @@ struct
   val tests =
     Test.describe "called"
       [Test.it "lock" lock, Test.it "soon" soon, Test.it "never" never, Test.it "channel" channel, Test.it "mailbox" mailbox, Test.it "buffer" buffer, Test.it "event" event,
-       Test.it "promise" promise, Test.it "mutex" mutex, Test.it "condition" condition, Test.it "signal" signal, Test.it "mvar" mvar,
+       Test.it "promise" promise, Test.it "mutex" mutex, Test.it "condition" condition, Test.it "tries" tries, Test.it "signal" signal, Test.it "mvar" mvar,
        Test.it "scope" scope, Test.it "task" task, Test.it "stm" stm, Test.it "actor" actor, Test.it "thread" thread, Test.it "attributes" attributes,
        Test.it "caught" caught]
 end
