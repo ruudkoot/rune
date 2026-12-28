@@ -11,32 +11,47 @@
 #                model's fairness; or invariants by name. Spin: safety, or live for no execution without end
 #   verdict      holds; violated INVARIANT, or the assertion; deadlock; unlive, a property that does not come true
 model	configuration	what	constants	checked	verdict	states	note
-Park	defaults	defaults	Workers = {w1, w2, w3}; Ext = ext; MaxTasks = 3; ExtTasks = 1; Proto = "go"; Lifo = "off"; Bug = "none"	SYMMETRY TypeOK CountsOK TasksOK NoStranding	-	-	-
-Park	go-3w	holds	-	safety	holds	277992	a notify that finds nobody to wake leaves a flag, for the next worker that would sleep
-Park	go-3w-lifo-go	holds	Lifo = "go"	safety	holds	282192	with a slot for the next task that can be stolen from and whose fill wakes
-Park	go-3w-4t2e	holds	MaxTasks = 4; ExtTasks = 2	safety	holds	646519	four tasks, two of them from outside
-Park	go-2w-live	holds	Workers = {w1, w2}	live NeverStrandedForever	holds	12580	-
-Park	go-3w-live	holds	MaxTasks = 2	live NeverStrandedForever	holds	865653	-
-Park	allcheck-3w	holds	Proto = "allcheck"	safety	holds	278150	every worker that goes to sleep looks once more, in place of the flag
-Park	allcheck-3w-lifo-go	holds	Proto = "allcheck"; Lifo = "go"	safety	holds	282350	-
-Park	allcheck-3w-4t2e	holds	MaxTasks = 4; ExtTasks = 2; Proto = "allcheck"	safety	holds	644782	-
-Park	allcheck-2w-live	holds	Workers = {w1, w2}; Proto = "allcheck"	live NeverStrandedForever	holds	12612	-
-Park	allcheck-3w-live	holds	MaxTasks = 2; Proto = "allcheck"	live NeverStrandedForever	holds	865199	-
-Park	go-3w-reach	target	-	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	every task taken and every worker asleep again
-Park	allcheck-3w-reach	target	Proto = "allcheck"	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	the same
-Park	go-3w-no_final_check	seed	Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
-Park	allcheck-3w-no_final_check	seed	Proto = "allcheck"; Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
-Park	go-3w-no_handoff	seed	Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
-Park	allcheck-3w-no_handoff	seed	Proto = "allcheck"; Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
-Park	go-3w-check_before_push	seed	Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push
-Park	allcheck-3w-check_before_push	seed	Proto = "allcheck"; Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push
-Park	go-3w-no_permit	seed	Bug = "no_permit"	safety	violated NoStranding	-	an unpark of a worker that does not sleep yet is lost
-Park	allcheck-3w-no_permit	seed	Proto = "allcheck"; Bug = "no_permit"	safety	violated NoStranding	-	an unpark of a worker that does not sleep yet is lost
-Park	allcheck-3w-lifo-tokio	other	Proto = "allcheck"; Lifo = "tokio"	safety	violated NoStranding	-	a slot that cannot be stolen from and whose fill wakes nobody
+Park	defaults	defaults	Workers = {w1, w2, w3}; Ext = ext; MaxTasks = 3; ExtTasks = 1; Proto = "allcheck"; Lifo = "go"; Later = "seen"; Batch = TRUE; Bug = "none"	SYMMETRY TypeOK CountsOK SleepersEmpty TasksOK NoStranding	-	-	-
+Park	allcheck-3w	holds	-	safety	holds	1719223	the form taken: every worker that goes to sleep looks once more
+Park	allcheck-2w-4t2e	holds	Workers = {w1, w2}; MaxTasks = 4; ExtTasks = 2	safety	holds	130710	four tasks, two of them from outside
+Park	allcheck-2w-live	holds	Workers = {w1, w2}	live NeverStrandedForever	holds	54021	-
+Park	allcheck-3w-live	holds	MaxTasks = 1	live NeverStrandedForever	holds	394876	two tasks; with three it held in 2814052 states and a quarter of an hour, and the form with the flag in 2474134
+Park	go-3w	holds	Proto = "go"	safety	holds	1593776	a notify that finds nobody to wake leaves a flag, for the next worker that would sleep
+Park	go-2w-live	holds	Workers = {w1, w2}; Proto = "go"	live NeverStrandedForever	holds	55825	-
+Park	allcheck-3w-reach	target	-	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	every task taken and every worker asleep again
+Park	go-3w-reach	target	Proto = "go"	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	the same
+Park	allcheck-3w-no_final_check	seed	Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
+Park	allcheck-3w-no_handoff	seed	Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
+Park	allcheck-3w-check_before_push	seed	Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push
+Park	allcheck-3w-no_permit	seed	Bug = "no_permit"	safety	violated NoStranding	-	an unpark of a worker that does not sleep yet is lost
+Park	go-3w-no_final_check	seed	Proto = "go"; Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
+Park	go-3w-no_handoff	seed	Proto = "go"; Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
+Park	go-3w-check_before_push	seed	Proto = "go"; Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push
+Park	go-3w-no_permit	seed	Proto = "go"; Bug = "no_permit"	safety	violated NoStranding	-	an unpark of a worker that does not sleep yet is lost
+Park	allcheck-3w-quiet_batch	seed	ExtTasks = 2; Bug = "quiet_batch"	safety	violated NoStranding	-	a worker takes two tasks from the inject queue, and tells nobody of the one that it puts in its own
+Park	allcheck-3w-quiet_yield	seed	Bug = "quiet_yield"	safety	violated NoStranding	-	a task that gives up its turn to one that never ends is told to nobody
+Park	allcheck-3w-later_hidden	seed	Later = "hidden"	safety	violated NoStranding	-	nor may the queue of those that gave up their turn be hidden from thieves
+Park	allcheck-3w-lifo-tokio	other	Lifo = "tokio"	safety	violated NoStranding	-	a slot that cannot be stolen from and whose fill wakes nobody
 Park	tokio-2w	other	Workers = {w1, w2}; MaxTasks = 2; Proto = "tokio"	safety	violated NoStranding	-	the final look by the last searcher alone: a task is stranded
 Park	tokio-3w	other	Proto = "tokio"	safety	violated NoStranding	-	the same with three workers
-Park	tokio-4w-3t	other	Workers = {w1, w2, w3, w4}; Proto = "tokio"	safety	violated NoStranding	-	the same with four
+Park	tokio-4w-3t	other	Workers = {w1, w2, w3, w4}; Proto = "tokio"; Later = "off"; Batch = FALSE	safety	violated NoStranding	-	the same with four
 Park	tokio-2w-live	other	Workers = {w1, w2}; MaxTasks = 2; Proto = "tokio"	live NeverStrandedForever	unlive	-	the same as a run without end
+Ring	defaults	defaults	Workers = {w1, w2}; Ext = ext; MaxTasks = 1; MaxIo = 2; MaxArms = 1; Ends = FALSE; Bug = "none"	SYMMETRY TypeOK CountsOK SleepersEmpty NoStranding TimesKept EndsAll	-	-	-
+Ring	io-2w	holds	MaxArms = 0	safety	holds	11842	completions in a worker's own ring
+Ring	io-3w	holds	Workers = {w1, w2, w3}; MaxTasks = 0; MaxArms = 0	safety	holds	10259	-
+Ring	times-2w	holds	MaxTasks = 0; MaxIo = 1; MaxArms = 2	safety	holds	229035	times that another thread gives a worker
+Ring	ends-2w	holds	MaxTasks = 0; MaxIo = 1; Ends = TRUE	safety	holds	51491	the program is ended
+Ring	all-2w	holds	-	safety	holds	526912	-
+Ring	reach-both	target	-	SYMMETRY NoBoth	violated NoBoth	-	a worker wakes by its own completion and has been taken off the sleepers before
+Ring	reach-sooner	target	MaxArms = 2	SYMMETRY NoSooner	violated NoSooner	-	a worker that sleeps until a time is given an earlier one
+Ring	reach-rest	target	MaxArms = 2	SYMMETRY NoRest	violated NoRest	-	every worker sleeps with an operation begun and a time to come
+Ring	reach-end	target	MaxIo = 1; Ends = TRUE	SYMMETRY NoEnd	violated NoEnd	-	every worker has ended
+Ring	late_leave	seed	Bug = "late_leave"	SYMMETRY NoStranding	violated NoStranding	-	a worker that wakes hears what came before it is off the sleepers
+Ring	not_counted	seed	Bug = "not_counted"	SYMMETRY NoStranding	violated NoStranding	-	a worker that was taken off the sleepers, and that something else woke, does not count itself as a searcher
+Ring	quiet_rest	seed	Bug = "quiet_rest"	SYMMETRY NoStranding	violated NoStranding	-	a worker that heard of two tasks takes one and tells nobody of the other
+Ring	no_told	seed	Bug = "no_told"	safety	violated TimesKept	-	a time is given to a worker that is about to sleep, and nothing says so
+Ring	quiet_arm	seed	Bug = "quiet_arm"	safety	violated TimesKept	-	no message comes with a time earlier than the one a worker sleeps until
+Ring	over_unseen	seed	Ends = TRUE; Bug = "over_unseen"	safety	violated EndsAll	-	a worker that is about to sleep does not look whether all is over
 Stop	defaults	defaults	Workers = {w1, w2, w3}; MaxRounds = 2; Mech = "dekker"; Bug = "none"	SYMMETRY DEADLOCK TypeOK StopSafe HsExclusive HsOnce OneLeader	-	-	-
 Stop	dekker-3w	holds	-	safety	holds	352	the form taken: the worker stores its state and then reads the request
 Stop	dekker-3w-3r	holds	MaxRounds = 3	safety	holds	524	-

@@ -67,13 +67,21 @@ struct
   (* a mutant with a run of its own; what a model alone sees has none *)
   fun runnable (m : mutant) = #run m <> "-"
   val ioTest = "tests/runtime/io_test"
-  fun inC (m : mutant) = #1 (program m) = ioTest
+  (* the scheduler's queues and its idle protocol: their C test, the part
+     that a run names, or GenMC, on the scenarios that it names
+     (SchedulerTests) *)
+  val schedulerTest = "tests/runtime/scheduler_test"
+  val schedulerTiers = [("queues", ["queues", "once"]), ("directed", ["park"]), ("knob", ["knob"])]
+  fun ofScheduler (m : mutant) = #1 (program m) = schedulerTest
+  fun byGenmc (m : mutant) = runnable m andalso #1 (program m) = OS.Path.base SchedulerTests.harness
+  fun inC (m : mutant) = #1 (program m) = ioTest orelse ofScheduler m
   fun inLibrary (m : mutant) = #tier m = "library"
   (* one of the compiler: its native back end *)
   fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m) andalso not (inLibrary m)
   (* what a mutant's sources are built into, under the name it has unedited;
      for the compiler's, the VM that runs what it makes *)
   fun built (m : mutant) =
+    if byGenmc m then "bin/rune-test" else if ofScheduler m then "build/scheduler_test" else
     case (#tier m, inC m) of
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
@@ -118,6 +126,10 @@ struct
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
             if inLibrary m <> String.isPrefix "lib/concurrent/" (#file m) then ok (false, "a library's rule is of the tier library: " ^ #file m)
             else if inLibrary m then ok (exists (fromRoot (#1 (program m) ^ ".sml")), "no suite: " ^ #1 (program m))
+            else if byGenmc m then ok (#tier m = "queues" andalso not (null (#2 (program m))), "GenMC is of the tier queues, on scenarios: " ^ #run m)
+            else if ofScheduler m then
+              ok (List.exists (fn (t, parts) => t = #tier m andalso List.exists (fn p => [p] = List.take (#2 (program m) @ [""], 1)) parts) schedulerTiers,
+                  "not a part of its tier: " ^ #run m)
             else if #tier m = "io" orelse #tier m = "windows" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
@@ -243,8 +255,25 @@ struct
         handle Failed why => say ("FAIL " ^ why ^ "\n")
     in List.app one all; say (Int.toString (length all) ^ " mutants compile\n") end
 
+  (* a mutant that GenMC is asked about, beside the runtime it was made from *)
+  fun oneByGenmc (m : mutant) =
+    let
+      val id = #id m
+      val dir = run ^ "/concurrency/mutants/" ^ id
+      val scenarios = #2 (program m)
+      val () = sources (dir, m)
+      val () = List.app mkdirs [dir ^ "/control", dir ^ "/mutant"]
+      val () = case SchedulerTests.genmcFinds (fromRoot "runtime", dir ^ "/control", scenarios) of
+                 NONE => ()
+               | SOME why => raise Failed (id ^ ": the runtime without the edit goes wrong: " ^ why)
+    in
+      case SchedulerTests.genmcFinds (dir ^ "/runtime", dir ^ "/mutant", scenarios) of
+        SOME why => say (id ^ " is killed by GenMC: scenario " ^ why ^ "\n")
+      | NONE => raise Failed (id ^ " is not killed by GenMC: " ^ #rule m)
+    end
+
   (* a mutant built and run beside the VM it was made from *)
-  fun one id =
+  fun oneBuilt id =
     let
       val m = find id
       val () = need (runnable m, id ^ " has no run")
@@ -319,4 +348,5 @@ struct
       | (NONE, true) => raise Failed (id ^ " is not killed in " ^ #runs m ^ " runs: " ^ #rule m)
       | (SOME (_, why), false) => raise Failed (id ^ " is listed as " ^ #state m ^ " and is killed: " ^ why)
     end
+  fun one id = let val m = find id in if byGenmc m then oneByGenmc m else oneBuilt id end
 end

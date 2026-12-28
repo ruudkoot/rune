@@ -1380,6 +1380,8 @@ $(MUTANT)/io_test-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
 $(MUTANT)/io_test.exe:
 	$(WINCC) $(WINCFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(filter runtime/%,$(IO_TEST_WIN))) -static $(WIN_LIBS)
+$(MUTANT)/scheduler_test:
+	$(CC) $(CFLAGS) -I$(MUTANT)/runtime -o $@ $(patsubst runtime/%,$(MUTANT)/runtime/%,$(SCHEDULER_TEST)) $(VM_LIBS)
 $(MUTANT)/runevm-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 endif
@@ -3504,7 +3506,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml tests/runner/inventorytests.sml tests/runner/benchmarks.sml \
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
-               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
+               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/fibers.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/schedulertests.sml tests/runner/runtimemutants.sml tests/runner/concurrent.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
                tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \

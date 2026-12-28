@@ -83,6 +83,8 @@ struct
        VMState.tsan (),
        (* operations that wait, on contexts of several threads (IoTests) *)
        IoTests.tsan (),
+       (* the scheduler's queues and its idle protocol *)
+       SchedulerTests.tsan,
        (* fibers, whose turns another thread ends (Fibers) *)
        Fibers.tsan (),
        pending ("workers", "M16", "the suite on several workers, with no report")]))
@@ -96,14 +98,15 @@ struct
        (List.map (fn n => pending (n, "M16", "the heap checked at every collection under the collector's stress, on " ^ n ^ " workers")) ["2", "4"])),
      tsan,
      tagged ["vm", "nightly"] (Test.describe "queues"
-       [pending ("exactly-once", "M15", "every task pushed into the runtime's queues is run once, under thieves"),
-        pending ("genmc", "M15", "GenMC on the runtime's own deque")]),
+       SchedulerTests.queues),
      tagged ["vm", "nightly"] (Test.describe "directed"
        [pending ("stop", "M16", "the counterexamples of models/Stop.tla, as tests of the stop"),
-        pending ("park", "M15", "the counterexamples of models/Park.tla, as tests of the scheduler")]),
+        (* those of models/Park.tla and Ring.tla *)
+        Test.tag "check" SchedulerTests.directed]),
      (* beside the plain runs of workers/*, and counted by itself *)
      Test.tag "nightly" (Test.describe "knob"
-       [pending ("park", "M15", "the suite on several workers with the seeded knob at the points of the scheduler's idle protocol")])]
+       [SchedulerTests.knob,
+        pending ("park", "M15", "the suite on several workers with the seeded knob at the points of the scheduler's idle protocol")])]
 
   (* ---- the protocol models (Models) *)
   fun ourselves (name, args, memory, cpus) =
@@ -113,7 +116,7 @@ struct
                      judge = failLines} : Run.command Test.tree)
   val models =
     Test.tag "nightly" (Test.describe "models"
-      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Stop", "Thunk", "Owner"]
+      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Ring", "Stop", "Thunk", "Owner"]
        @ [Test.requires ["spin", "cc"] (ourselves ("Suspend", ["concurrency-model", "Suspend"], 600, 1)),
           Test.requires ["herd7"] (ourselves ("litmus", ["concurrency-litmus"], 300, 1))]))
   val tables = Test.tag "check" (ourselves ("tables", ["concurrency-tables"], 100, 1))
@@ -126,7 +129,8 @@ struct
       fun one (m : RuntimeMutants.mutant) =
         (* the build's name, for the supervisor, which gives a sanitizer's job
            the address space it reserves *)
-        Test.requires (case #tier m of "tsan" => ["cc", "tsan"] | "windows" => ["windows"] | _ => ["cc"])
+        Test.requires (if RuntimeMutants.byGenmc m then ["genmc"]
+                       else case #tier m of "tsan" => ["cc", "tsan"] | "windows" => ["windows"] | _ => ["cc"])
           (Test.needs ["bin/rune", RuntimeMutants.built m]
              (ourselves (#id m, ["concurrency-mutant", #id m, RuntimeMutants.built m], 600, 1)))
     in
@@ -134,12 +138,13 @@ struct
        Test.tag "check" (Test.requires ["cc"] (Test.needs ["bin/runevm"] (ourselves ("mutants-compile", ["concurrency-mutants-compile"], 300, 1))))]
     end
 
-  val tree = tagged ["component:runtime"] (Test.describe "concurrency" (tiers @ [models, tables] @ mutants))
+  val tree = tagged ["component:runtime"] (Test.describe "concurrency" (tiers @ [SchedulerTests.builds, models, tables] @ mutants))
 
   fun protect f () = f () handle Failed why => say ("FAIL " ^ why ^ "\n") | Models.Failed why => say ("FAIL " ^ why ^ "\n")
   fun command ["concurrency-planted-race"] = SOME (protect plantedRace)
     | command ("concurrency-model" :: name :: configurations) = SOME (protect (fn () => Models.model (name, configurations)))
     | command ("concurrency-litmus" :: tests) = SOME (protect (fn () => Models.litmus tests))
+    | command ("concurrency-genmc" :: scenarios) = SOME (protect (fn () => SchedulerTests.genmcAll scenarios))
     | command ["concurrency-tables"] = SOME (fn () => (protect Models.tables (); protect RuntimeMutants.check ()))
     | command ("concurrency-mutant" :: id :: _) = SOME (protect (fn () => RuntimeMutants.one id))
     | command ["concurrency-mutants-compile"] = SOME (protect RuntimeMutants.compile)
