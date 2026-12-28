@@ -43,7 +43,7 @@ static int exchanged(int *p, int v) { int was = *p; *p = v; return was; }
 #define SCHED_ROOM 256           /* tasks in a queue of a worker's, a power of two */
 #endif
 #define SLOT_ROW 3               /* tasks from the slot one after another, before the other queues have a turn [measure] */
-#define JUSTICE 61               /* every so many tasks a worker begins once with each queue that it else comes to last */
+#define JUSTICE 61               /* every so many tasks a worker begins once with LATER, and once with the injection queue */
 #ifndef SCHED_LONG
 #define SCHED_LONG 32            /* from a deque with more than this a thief takes half, else one [measure] */
 #endif
@@ -73,7 +73,7 @@ typedef struct {
     int called;                  /* a wake took it from its sleep, and it has found nothing yet */
     int between;                 /* sched_next gave NULL: it runs no task, and asks again before it does */
     int owed;                    /* what became ready meanwhile was put in a queue, and nobody was told */
-    unsigned turn, row;          /* the tasks it has had, and how many of the last were the slot's */
+    unsigned turn, row, overs;   /* the tasks it has had, how many of the last were the slot's, and the times that were over */
     uint32_t random;
     SchedCounts counts;          /* written by the owner */
     /* under the idle lock */
@@ -300,17 +300,26 @@ static SchedTask *uninject(Sched *s, int me, size_t most) {
 }
 
 /* The slot, the deque, LATER, the injection queue. But the slot not for ever:
-   two tasks that wake each other would keep everything else waiting. And each
-   of the queues that are else served last, the old end of the deque among
-   them, comes first once in JUSTICE tasks */
-static SchedTask *own_next(Sched *s, int me) {
+   two tasks that wake each other would keep everything else waiting. And the
+   two queues that come last come first once in JUSTICE tasks.
+     The oldest of the deque waits as long as the newer ones make others. It
+   has its turn by the clock, when a task's time is `over`, and never by the
+   count of tasks: a program that forks and joins has few tasks ready at once
+   because its workers finish the newest first, and each of the oldest that
+   is begun before that adds a whole branch to them. With one in JUSTICE a
+   tree of four million small tasks on one worker had 14,383 ready at once,
+   and 20 without. */
+static SchedTask *own_next(Sched *s, int me, int over) {
     Own *o = own(s, me);
     SchedTask *t = NULL;
-    switch (o->turn++ % JUSTICE) {
-    case JUSTICE / 3: t = uninject(s, me, 1); break;
-    case JUSTICE / 2: t = oldest(s, o, me, LATER); break;
-    case JUSTICE - 1: t = oldest(s, o, me, READY); break;
-    }
+    enum { NONE, OLDEST, BEHIND, INJECTED } first = NONE;
+    if (over) first = OLDEST + o->overs++ % 3;
+    else if (o->turn % JUSTICE == JUSTICE / 3) first = INJECTED;
+    else if (o->turn % JUSTICE == JUSTICE / 2) first = BEHIND;
+    o->turn++;
+    if (first == OLDEST) t = oldest(s, o, me, READY);
+    else if (first == BEHIND) t = oldest(s, o, me, LATER);
+    else if (first == INJECTED) t = uninject(s, me, 1);
     if (!t && o->row < SLOT_ROW && (t = unfill(o))) {
         o->row++;
         COUNT(&o->counts, slots, 1);
@@ -513,15 +522,15 @@ void sched_leaves(Sched *s, int me, SchedTask *t) {
     slot(s, me, t);
 }
 
-SchedTask *sched_other(Sched *s, int me) {
-    SchedTask *t = own_next(s, me);
+SchedTask *sched_other(Sched *s, int me, int over) {
+    SchedTask *t = own_next(s, me, over);
     return t ? run(s, me, t) : NULL;
 }
 
 SchedTask *sched_next(Sched *s, int me, int64_t until) {
     Own *o = own(s, me);
     while (!LOAD(&s->over, RELAXED)) {
-        SchedTask *t = own_next(s, me);
+        SchedTask *t = own_next(s, me, 0);
         if (!t) {
             if (!o->searching) o->searching = may_search(s);
             if (o->searching) t = search(s, me);
@@ -587,7 +596,7 @@ static void begin(Sched *s) {
         memset(o->ends, 0, sizeof o->ends);
         o->slot = NULL;
         o->searching = o->called = o->between = o->owed = o->told = 0;
-        o->turn = o->row = 0;
+        o->turn = o->row = o->overs = 0;
     }
 }
 

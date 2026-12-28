@@ -242,7 +242,7 @@ static void wakes_one(int me) { UNTIL(at_rest(B)); sched_ready(s, me, &t[0].task
 static void yields(int me) {
     UNTIL(at_rest(B));
     sched_ready(s, me, &t[1].task);
-    SchedTask *other = sched_other(s, me);
+    SchedTask *other = sched_other(s, me, 0);
     if (other != &t[1].task) fail("the slot's task is not the next");
     NOTE(now.ready = 1);
     UNTIL(at_rest(B) && came(B, SCHED_AT_SLEEP) == 2);
@@ -413,7 +413,10 @@ void sched_at(Sched *of, int me, int place) {
     if (knob) perturbs(me);
     if (now.number <= 0 || me < 0) return;
     NOTE(seat[me].came[place]++);
-    if (place == SCHED_AT_LOOK && came(me, place) > 1000) fail("a worker looks for ever for a task that it cannot take");
+    if (place == SCHED_AT_LOOK && came(me, place) > 1000) {
+        fail("a worker looks for ever for a task that it cannot take");
+        _Exit(1);                                       /* nothing ends such a worker */
+    }
     hold(me, place);
 }
 
@@ -455,7 +458,7 @@ static void order(void) {
     sched_inject(s, -1, &many[5].task);
     static const int in[] = {2, 1, 0, 3, 4, 5};
     for (int i = 0; i < 6; i++) EXPECT("the slot, the deque's newest, LATER's oldest, the injection queue", next(A) == &many[in[i]].task);
-    EXPECT("a task where there is none", !next(A) && !sched_other(s, A));
+    EXPECT("a task where there is none", !next(A) && !sched_other(s, A, 0) && !sched_other(s, A, 1));
     EXPECT("a task left", !left() && counted().runs == 6 && counted().parks == 1);
     sched_free(s);
 
@@ -480,12 +483,43 @@ static void order(void) {
     sched_behind(s, A, &many[1].task);
     sched_inject(s, -1, &many[2].task);
     int made = 5, seen = 0;
-    for (turns = 0; turns < JUSTICE && seen < 3; turns++) {
+    for (turns = 0; turns < JUSTICE; turns++) {
         got = next(A);
-        seen += got == &many[0].task || got == &many[1].task || got == &many[2].task;
+        seen += got == &many[0].task ? 100 : got == &many[1].task || got == &many[2].task;
         for (int i = 0; i < 2; i++) sched_ready(s, A, &many[made++].task);
     }
-    EXPECT("a queue waits for more than a round of turns", seen == 3);
+    EXPECT("a queue waits for more than a round of turns, or the oldest of the deque comes before a time is over", seen == 2);
+    EXPECT("the oldest of the deque, when a time is over", sched_other(s, A, 1) == &many[0].task);
+    sched_free(s);
+
+    /* the oldest of all three, one after another, each time that a time is over */
+    begin_order(1);
+    for (int i = 0; i < 9; i++) sched_ready(s, A, &many[i].task);
+    for (int i = 10; i < 19; i++) sched_behind(s, A, &many[i].task);
+    for (int i = 20; i < 29; i++) sched_inject(s, -1, &many[i].task);
+    static const int waited[] = {0, 10, 20, 1, 11, 21};
+    for (int i = 0; i < 6; i++) EXPECT("what waits longest, as a time is over", sched_other(s, A, 1) == &many[waited[i]].task);
+    sched_free(s);
+
+    /* each task makes two, twelve deep, the newest first: few are ready at once */
+    begin_order(1);
+    int depth[64] = {12}, now_ready = 1, most = 0, ran = 0;
+    for (sched_ready(s, A, &many[0].task); (got = next(A)); ran++) {
+        int i = (int)((Task *)got - many), deep = depth[i];
+        now_ready--;
+        memset(got, 0, sizeof *got);                    /* it has ended, and is another's from here on */
+        depth[i] = 0;
+        for (int k = 0; k < 2 && deep > 1; k++) {
+            int j = 0;
+            while (j < 63 && depth[j]) j++;
+            depth[j] = deep - 1;
+            now_ready++;
+            sched_ready(s, A, &many[j].task);
+        }
+        if (now_ready > most) most = now_ready;
+    }
+    EXPECT("each task of a tree runs", ran == (1 << 12) - 1);
+    EXPECT("a program that forks and joins has many tasks ready at once", most <= 2 * 12);
     sched_free(s);
 
     /* a deque that is full, and every task seen by sched_each */
@@ -684,7 +718,7 @@ static void turns(int me, Task *task) {
         SchedTask *other;
         switch (does) {
         case 0: case 1: case 2:
-            if (!(other = sched_other(s, me))) break;
+            if (!(other = sched_other(s, me, (int)(r >> 3 & 1)))) break;
             ONE_MORE(&readied);
             SAY(&task->running, 0);
             sched_yields(s, me, &task->task);

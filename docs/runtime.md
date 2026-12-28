@@ -2615,7 +2615,13 @@ of from outside. One *injection queue* for all, under a lock, takes what no
 worker made ready. All of them can be taken from by every worker, the slot
 too: whatever lies behind a task that computes for ever is somebody else's to
 run. After three tasks from the slot the other queues have a turn, and every
-61 tasks each of the queues that come last otherwise comes first once.
+61 tasks the queue behind and the injection queue come first once each. The
+oldest task of the deque comes first only when a task's time is over, which
+the caller says (`sched_other`), in turn with the oldest of the other two, and
+not by the count of tasks: a program that forks and joins has few tasks ready
+at once because the newest are finished first, and one of the oldest begun in
+between adds a whole branch. When it was one in 61 as well, a tree of small
+tasks on one worker had 14,383 ready at once, and 20 without.
 
 A queue of a worker's that is full gives its older half to the injection queue
 and does not grow: a growing array would ask for memory where a task is made

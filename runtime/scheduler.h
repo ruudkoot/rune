@@ -93,8 +93,13 @@ void sched_leaves(Sched *s, int me, SchedTask *t);
 SchedTask *sched_next(Sched *s, int me, int64_t until);
 /* The task to run in place of one that would give up its turn: one of this
    worker's own, or of the injection queue. NULL: there is none, and it goes
-   on. Otherwise the caller puts it away and then calls sched_yields */
-SchedTask *sched_other(Sched *s, int me);
+   on. Otherwise the caller puts it away and then calls sched_yields.
+     `over`: it does not say so itself, but its time is over. Then what waits
+   longest comes first: the oldest of the deque, of LATER and of the injection
+   queue, in turn. Nothing else brings the oldest of the deque to a worker
+   that always has a newer one, so a caller with a clock says so each time
+   that a quantum has gone by */
+SchedTask *sched_other(Sched *s, int me, int over);
 
 /* Another thread has left something where worker `to` hears it, and it is due
    at `at` (INT64_MIN: at once). A worker that sleeps for longer gets a
