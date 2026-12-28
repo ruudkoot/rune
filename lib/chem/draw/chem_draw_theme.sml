@@ -110,51 +110,86 @@ struct
     typeface = FontBook.latinModernPair
   }
 
-  fun brightenForDark (c : Color.t) : Color.t =
-    let
-      val hsl = Color.toHsl c
-      val l' = Real.max (0.62, #l hsl)
-      val s' = Real.min (0.95, #s hsl * 1.1)
-    in
-      Color.fromHsl {h = #h hsl, s = s', l = l', a = #a hsl}
-    end
+  fun sanitizePos (x : real, lo : real, hi : real, fallback : real) : real =
+    if Real.isFinite x andalso x > 0.0 then Real.max (lo, Real.min (hi, x))
+    else fallback
 
-  fun darkenForLight (c : Color.t) : Color.t =
+  fun sanitizeNonNeg (x : real, hi : real, fallback : real) : real =
+    if Real.isFinite x andalso x >= 0.0 then Real.min (hi, x)
+    else fallback
+
+  fun adaptForContrast (bg : Color.t, isDarkBg : bool, c : Color.t) : Color.t =
     let
-      val hsl = Color.toHsl c
-      val l' = Real.min (0.44, #l hsl)
-      val s' = Real.min (0.95, #s hsl * 1.05)
+      val target = if isDarkBg then 4.0 else 3.2
     in
-      Color.fromHsl {h = #h hsl, s = s', l = l', a = #a hsl}
+      if Color.contrastRatio (bg, c) >= target then c
+      else
+        let
+          val hsl = Color.toHsl c
+          val h = #h hsl
+          val a = #a hsl
+        in
+          if isDarkBg then
+            let
+              val s' = Real.min (0.92, #s hsl)
+              fun search (0, _, hi) = Color.fromHsl {h = h, s = s', l = hi, a = a}
+                | search (k, lo, hi) =
+                    let
+                      val mid = 0.5 * (lo + hi)
+                      val cand = Color.fromHsl {h = h, s = s', l = mid, a = a}
+                    in
+                      if Color.contrastRatio (bg, cand) >= target then
+                        search (k - 1, lo, mid)
+                      else
+                        search (k - 1, mid, hi)
+                    end
+            in
+              search (12, #l hsl, 1.0)
+            end
+          else
+            let
+              val s' = Real.min (0.95, #s hsl * 1.05)
+              fun search (0, lo, _) = Color.fromHsl {h = h, s = s', l = lo, a = a}
+                | search (k, lo, hi) =
+                    let
+                      val mid = 0.5 * (lo + hi)
+                      val cand = Color.fromHsl {h = h, s = s', l = mid, a = a}
+                    in
+                      if Color.contrastRatio (bg, cand) >= target then
+                        search (k - 1, mid, hi)
+                      else
+                        search (k - 1, lo, mid)
+                    end
+            in
+              search (12, 0.0, #l hsl)
+            end
+        end
     end
 
   fun elementColor (theme : t) (z : int) : Color.t =
     if not (#colorByElement theme) then #foreground theme
     else
       let
-        val bgLum = Color.luminance (#background theme)
-        val isDarkBg = bgLum < 0.2
+        val bg = #background theme
+        val bgLum = Color.luminance bg
+        val isDarkBg = bgLum < 0.18
+        val raw =
+          if z = 6 then
+            (* Carbon uses dark charcoal on light themes, light silver-gray on dark themes *)
+            if isDarkBg then Color.fromRgb8 (190, 198, 210)
+            else Color.fromRgb8 (36, 40, 48)
+          else if z = 1 then
+            if isDarkBg then Color.fromRgb8 (236, 240, 246)
+            else Color.fromRgb8 (90, 96, 108)
+          else
+            let
+              val zSafe = if z < 0 orelse z > ChemElement.maxAtomicNum then 0 else z
+              val (r, g, b) = ChemElement.cpkColor zSafe
+            in
+              Color.fromRgb8 (Word8.toInt r, Word8.toInt g, Word8.toInt b)
+            end
       in
-        if z = 6 then
-          (* Carbon uses dark charcoal on light themes, light silver-gray on dark themes *)
-          if isDarkBg then Color.fromRgb8 (190, 198, 210)
-          else Color.fromRgb8 (36, 40, 48)
-        else if z = 1 then
-          if isDarkBg then Color.fromRgb8 (236, 240, 246)
-          else Color.fromRgb8 (90, 96, 108)
-        else
-          let
-            val zSafe = if z < 0 orelse z > ChemElement.maxAtomicNum then 0 else z
-            val (r, g, b) = ChemElement.cpkColor zSafe
-            val base = Color.fromRgb8 (Word8.toInt r, Word8.toInt g, Word8.toInt b)
-          in
-            if isDarkBg then
-              if Color.contrastRatio (#background theme, base) >= 4.0 then base
-              else brightenForDark base
-            else
-              if Color.contrastRatio (#background theme, base) >= 3.2 then base
-              else darkenForLight base
-          end
+        adaptForContrast (bg, isDarkBg, raw)
       end
 
   fun withBase (viz : VizTheme.t) (th : t) : t =
@@ -171,11 +206,11 @@ struct
         background = #background viz,
         foreground = #foreground viz,
         bondColor = bc,
-        fontSizePt = #fontSizePt th,
-        bondWidthPt = #bondWidthPt th,
-        doubleBondOffsetPt = #doubleBondOffsetPt th,
-        wedgeWidthPt = #wedgeWidthPt th,
-        paddingPt = #paddingPt th,
+        fontSizePt = sanitizePos (#fontSizePt th, 4.0, 144.0, 10.0),
+        bondWidthPt = sanitizePos (#bondWidthPt th, 0.1, 20.0, 1.0),
+        doubleBondOffsetPt = sanitizePos (#doubleBondOffsetPt th, 0.5, 40.0, 2.6),
+        wedgeWidthPt = sanitizePos (#wedgeWidthPt th, 0.5, 40.0, 4.2),
+        paddingPt = sanitizeNonNeg (#paddingPt th, 500.0, 14.0),
         colorByElement = #colorByElement th,
         typeface = #typeface viz
       }

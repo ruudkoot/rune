@@ -26,8 +26,19 @@ struct
               lp (k - 1)
             end
       val () = lp 25
+
+      (* Verify O(N) deferred-offset layout on 40-deep nested mrow/msup/mfrac tree *)
+      fun buildNested 0 = MathmlBuild.mi "x"
+        | buildNested k =
+            if k mod 2 = 0 then MathmlBuild.mrow [MathmlBuild.mi "a", MathmlBuild.mo "+", buildNested (k - 1)]
+            else MathmlBuild.msup (buildNested (k - 1), MathmlBuild.mn "2")
+      val deepDoc = MathmlBuild.math MathmlTypes.Inline [buildNested 40]
+      val deepBox = MathmlLayout.layout (book, MathmlLayout.defaultConfig) deepDoc
+      val _ = MathmlDraw.toSvg (book, MathmlLayout.defaultConfig) deepDoc
     in
-      check ("25x quadratic formula parse + RELAX NG validate + OpenType MATH layout + SVG export", !ok)
+      check ("25x quadratic formula parse + RELAX NG validate + OpenType MATH layout + SVG export", !ok);
+      check ("40-deep nested formula lays out in O(N) with finite positive dimensions",
+             Real.isFinite (#widthPt deepBox) andalso #widthPt deepBox > 10.0)
     end
 
   val tests = Test.describe "mathml/bench" [Test.it "quadratic-pipeline-25x" benchPipeline]

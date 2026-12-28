@@ -37,9 +37,10 @@ struct
 
   fun detectKind (pkg : Opc.package) : doc_kind =
     let
+      val pkgRels = (Opc.packageRelationships pkg handle Opc.OpcError _ => [])
       val mainRel =
         List.find (fn r => case OoxmlNs.classifyRel (#relType r) of SOME (OoxmlNs.RelOfficeDocument, _) => true | _ => false)
-          (Opc.packageRelationships pkg)
+          pkgRels
     in
       case Option.mapPartial (fn r => Opc.resolveRelTarget (pkg, NONE, r)) mainRel of
         NONE => OtherOpc "unknown"
@@ -55,7 +56,9 @@ struct
             else if String.isSubstring "spreadsheetml.template.main" ct then ExcelTemplate
             else if String.isSubstring "excel.template.macroenabled" ct then ExcelMacroTemplate
             else if String.isSubstring "presentationml.presentation.main" ct then PowerPointPresentation
-            else if String.isSubstring "powerpoint.presentation.macroenabled" ct then PowerPointMacroPresentation
+            else if String.isSubstring "powerpoint.presentation.macroenabled" ct
+                    orelse String.isSubstring "powerpoint.template.macroenabled" ct
+                    orelse String.isSubstring "powerpoint.slideshow.macroenabled" ct then PowerPointMacroPresentation
             else if String.isSubstring "presentationml.template.main" ct then PowerPointTemplate
             else if String.isSubstring "presentationml.slideshow.main" ct then PowerPointSlideshow
             else OtherOpc ct
@@ -76,29 +79,32 @@ struct
       }
     end
 
+  fun extractXlsxText (pkg : Opc.package) : string =
+    let val wb = OoxmlXlsx.fromPackage pkg
+    in
+      String.concatWith "\n\n" (List.map (fn sh =>
+        "[" ^ #name sh ^ "]\n" ^ String.concatWith "\n" (List.map (OoxmlXlsx.formatCell wb) (OoxmlXlsx.readSheetCells (wb, sh)))) (OoxmlXlsx.sheets wb))
+    end
+
   fun extractText (pkg : Opc.package) : string =
     case detectKind pkg of
       WordDocument => OoxmlDocx.extractText (OoxmlDocx.fromPackage pkg)
     | WordMacroDocument => OoxmlDocx.extractText (OoxmlDocx.fromPackage pkg)
     | WordTemplate => OoxmlDocx.extractText (OoxmlDocx.fromPackage pkg)
     | WordMacroTemplate => OoxmlDocx.extractText (OoxmlDocx.fromPackage pkg)
-    | ExcelWorkbook =>
-        let val wb = OoxmlXlsx.fromPackage pkg
-        in
-          String.concatWith "\n\n" (List.map (fn sh =>
-            "[" ^ #name sh ^ "]\n" ^ String.concatWith "\n" (List.map (OoxmlXlsx.formatCell wb) (OoxmlXlsx.readSheetCells (wb, sh)))) (OoxmlXlsx.sheets wb))
-        end
-    | ExcelMacroWorkbook =>
-        let val wb = OoxmlXlsx.fromPackage pkg
-        in
-          String.concatWith "\n\n" (List.map (fn sh =>
-            "[" ^ #name sh ^ "]\n" ^ String.concatWith "\n" (List.map (OoxmlXlsx.formatCell wb) (OoxmlXlsx.readSheetCells (wb, sh)))) (OoxmlXlsx.sheets wb))
-        end
+    | ExcelWorkbook => extractXlsxText pkg
+    | ExcelMacroWorkbook => extractXlsxText pkg
+    | ExcelTemplate => extractXlsxText pkg
+    | ExcelMacroTemplate => extractXlsxText pkg
     | PowerPointPresentation => OoxmlPptx.extractText (OoxmlPptx.fromPackage pkg)
     | PowerPointMacroPresentation => OoxmlPptx.extractText (OoxmlPptx.fromPackage pkg)
     | PowerPointTemplate => OoxmlPptx.extractText (OoxmlPptx.fromPackage pkg)
     | PowerPointSlideshow => OoxmlPptx.extractText (OoxmlPptx.fromPackage pkg)
-    | _ => ""
+    | OtherOpc _ => ""
+
+  fun isXmlContentType (ct : string) : bool =
+    let val low = Ascii.toLower (Ascii.trim ct)
+    in String.isSuffix "+xml" low orelse low = "application/xml" orelse low = "text/xml" end
 
   fun convertConformance (target : OoxmlNs.conformance) (pkg : Opc.package) : Word8Vector.vector =
     let
@@ -107,23 +113,25 @@ struct
         case OoxmlNs.classifyRel (#relType r) of
           SOME (rk, SOME _) => {id = #id r, relType = OoxmlNs.relUri (target, rk), target = #target r, targetMode = #targetMode r}
         | _ => r
-      val () = List.app (fn r => Opc.setPackageRel ed (convRel r)) (Opc.packageRelationships pkg)
-      val () =
-        List.app (fn pinfo =>
-          let val pn = #name pinfo
-              val ct = #contentType pinfo
-          in
-            if OpcUri.isRelsPart pn then ()
-            else
-              (List.app (fn r => Opc.setPartRel ed (pn, convRel r)) (Opc.partRelationships (pkg, pn));
-               if String.isSuffix "+xml" (Ascii.toLower ct) orelse Ascii.toLower ct = "application/xml" then
-                 let val doc = OoxmlNs.convertXmlConformance target (Opc.readPartXml (pkg, pn))
-                 in Opc.setPartXml ed {name = pn, contentType = ct, doc = doc} end
-               else ())
-          end) (Opc.parts pkg)
-      val out = Opc.commitToBytes Opc.defaultWriteOptions ed
-      val () = Opc.closeEditor ed
-    in out end
+      fun run () =
+        (List.app (fn r => Opc.setPackageRel ed (convRel r)) (Opc.packageRelationships pkg);
+         List.app (fn pinfo =>
+           let val pn = #name pinfo
+               val ct = #contentType pinfo
+           in
+             if OpcUri.isRelsPart pn then ()
+             else
+               (List.app (fn r => Opc.setPartRel ed (pn, convRel r)) (Opc.partRelationships (pkg, pn));
+                if isXmlContentType ct then
+                  let val doc = OoxmlNs.convertXmlConformance target (Opc.readPartXml (pkg, pn))
+                  in Opc.setPartXml ed {name = pn, contentType = ct, doc = doc} end
+                else ())
+           end) (Opc.parts pkg);
+         Opc.commitToBytes Opc.defaultWriteOptions ed)
+    in
+      (run () before Opc.closeEditor ed)
+      handle exn => (Opc.closeEditor ed; raise exn)
+    end
 
   fun toPretty (pkg : Opc.package) : unit Pretty.doc =
     let

@@ -144,6 +144,8 @@ struct
     mainXml : Xml.document,
     docDefaultPPr : para_props,
     docDefaultRPr : run_props,
+    defaultParaStyleId : string option,
+    defaultCharStyleId : string option,
     styleList : style_def list,
     styleMap : style_def StringMap.map,
     numMap : (int * num_lvl list) IntMap.map
@@ -151,13 +153,49 @@ struct
 
   (* ---- XML Helpers ---- *)
 
+  val maxDocxDepth = 128
+
   fun findLoc (el, loc) = List.find (fn c => #localName (#name c) = loc) (Xml.childElements el)
   fun findLocs (el, loc) = List.filter (fn c => #localName (#name c) = loc) (Xml.childElements el)
   fun wAttr (el : Xml.element, loc : string) : string option =
     case List.find (fn a => #localName (#name a) = loc) (#attributes el) of
       SOME a => SOME (#value a)
     | NONE => NONE
-  fun parseIntA s = Int.fromString (String.map (fn #"-" => #"~" | c => c) (Ascii.trim s))
+  fun relIdAttr (el : Xml.element) : string option =
+    case List.find (fn a => #localName (#name a) = "id" andalso OoxmlNs.isFamily OoxmlNs.NsRel (#name a)) (#attributes el) of
+      SOME a => SOME (#value a)
+    | NONE =>
+        (case List.find (fn a => #localName (#name a) = "id" andalso not (isSome (#uri (#name a)))) (#attributes el) of
+           SOME a => SOME (#value a)
+         | NONE => NONE)
+  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
+  fun parseInfA (raw : string) : IntInf.int option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+    in
+      if n = 0 orelse n > 32 then NONE
+      else
+        let
+          val (neg, start) =
+            if String.sub (s, 0) = #"-" then (true, 1)
+            else if String.sub (s, 0) = #"+" then (false, 1)
+            else (false, 0)
+          fun allDigits i =
+            if i >= n then true
+            else if isAsciiDigit (String.sub (s, i)) then allDigits (i + 1)
+            else false
+        in
+          if start >= n orelse not (allDigits start) then NONE
+          else
+            let val body = String.extract (s, start, NONE)
+            in IntInf.fromString (if neg then "~" ^ body else body) end
+        end
+    end
+  fun parseIntA (raw : string) : int option =
+    case parseInfA raw of
+      NONE => NONE
+    | SOME v => (SOME (IntInf.toInt v) handle Overflow => NONE)
   fun fmtIntA n = if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n)) else Int.toString n
   fun childVal (el, loc) = Option.mapPartial (fn c => wAttr (c, "val")) (findLoc (el, loc))
   fun childBool (el, loc) : bool option =
@@ -167,6 +205,8 @@ struct
         (case wAttr (c, "val") of
            NONE => SOME true
          | SOME s => OoxmlUnit.parseOnOff s)
+  fun isWmlName (qn : XmlName.qname) : bool =
+    OoxmlNs.isFamily OoxmlNs.NsWml qn orelse not (isSome (#uri qn))
 
   fun mceCfg (conf : OoxmlNs.conformance) : OpcMce.config =
     OpcMce.defaultConfig [
@@ -224,8 +264,8 @@ struct
         spaceBeforeTwip = Option.mapPartial (fn sp => Option.mapPartial parseIntA (wAttr (sp, "before"))) spacing,
         spaceAfterTwip = Option.mapPartial (fn sp => Option.mapPartial parseIntA (wAttr (sp, "after"))) spacing,
         lineSpacingTwip = Option.mapPartial (fn sp => Option.mapPartial parseIntA (wAttr (sp, "line"))) spacing,
-        indentLeftTwip = Option.mapPartial (fn i => Option.mapPartial parseIntA (wAttr (i, "left"))) ind,
-        indentRightTwip = Option.mapPartial (fn i => Option.mapPartial parseIntA (wAttr (i, "right"))) ind,
+        indentLeftTwip = Option.mapPartial (fn i => Option.mapPartial parseIntA (case wAttr (i, "left") of SOME v => SOME v | NONE => wAttr (i, "start"))) ind,
+        indentRightTwip = Option.mapPartial (fn i => Option.mapPartial parseIntA (case wAttr (i, "right") of SOME v => SOME v | NONE => wAttr (i, "end"))) ind,
         indentFirstLineTwip = Option.mapPartial (fn i => Option.mapPartial parseIntA (wAttr (i, "firstLine"))) ind,
         keepNext = childBool (el, "keepNext"),
         keepLines = childBool (el, "keepLines"),
@@ -252,7 +292,17 @@ struct
             | "noBreakHyphen" => SOME RNoBreakHyphen
             | "sym" => SOME (RSym {font = Option.getOpt (wAttr (ch, "font"), ""), charHex = Option.getOpt (wAttr (ch, "char"), "")})
             | "drawing" => (case OoxmlDrawing.parseWordDrawing ch of SOME wd => SOME (RDrawing wd) | NONE => SOME (RRaw ch))
-            | "pict" => SOME (RPict {id = NONE, shapeType = NONE, style = NONE, text = SOME (Xml.textContent ch), raw = ch})
+            | "pict" =>
+                let
+                  val pictDoc : Xml.document = {
+                    version = XmlName.V1_0, encoding = SOME "UTF-8", standalone = NONE,
+                    baseUri = NONE, prolog = [], doctype = NONE, root = ch, epilog = []
+                  }
+                in
+                  case OoxmlDrawing.parseVmlShapes pictDoc of
+                    v :: _ => SOME (RPict v)
+                  | [] => SOME (RPict {id = NONE, shapeType = NONE, style = NONE, text = SOME (Xml.textContent ch), raw = ch})
+                end
             | "footnoteReference" => SOME (RFootnoteRef (Option.getOpt (Option.mapPartial parseIntA (wAttr (ch, "id")), 0)))
             | "endnoteReference" => SOME (REndnoteRef (Option.getOpt (Option.mapPartial parseIntA (wAttr (ch, "id")), 0)))
             | "commentReference" => SOME (RCommentRef (Option.getOpt (Option.mapPartial parseIntA (wAttr (ch, "id")), 0)))
@@ -275,22 +325,26 @@ struct
           val xp = Option.mapPartial (fn db => wAttr (db, "xpath")) (findLoc (pr, "dataBinding"))
         in (tag, alias, xp) end
 
-  fun parseInline (el : Xml.element) : inline_node option =
+  fun parseInlineD (depth : int) (el : Xml.element) : inline_node option =
+    if depth <= 0 then SOME (IRaw el)
+    else
+    let val d1 = depth - 1
+    in
     case #localName (#name el) of
       "pPr" => NONE
     | "r" => SOME (IRun (parseRun el))
     | "hyperlink" =>
         SOME (IHyperlink {
-          relId = wAttr (el, "id"),
+          relId = relIdAttr el,
           anchor = wAttr (el, "anchor"),
           tooltip = wAttr (el, "tooltip"),
-          children = List.mapPartial parseInline (Xml.childElements el),
+          children = List.mapPartial (parseInlineD d1) (Xml.childElements el),
           raw = SOME el
         })
     | "fldSimple" =>
         SOME (ISimpleField {
           instr = Option.getOpt (wAttr (el, "instr"), ""),
-          children = List.mapPartial parseInline (Xml.childElements el),
+          children = List.mapPartial (parseInlineD d1) (Xml.childElements el),
           raw = SOME el
         })
     | "oMath" => (case OoxmlMath.parseElement el of SOME m => SOME (IMath m) | NONE => SOME (IRaw el))
@@ -308,32 +362,37 @@ struct
           id = Option.getOpt (Option.mapPartial parseIntA (wAttr (el, "id")), 0),
           author = Option.getOpt (wAttr (el, "author"), ""),
           date = wAttr (el, "date"),
-          children = List.mapPartial parseInline (Xml.childElements el)
+          children = List.mapPartial (parseInlineD d1) (Xml.childElements el)
         })
     | "del" =>
         SOME (IDel {
           id = Option.getOpt (Option.mapPartial parseIntA (wAttr (el, "id")), 0),
           author = Option.getOpt (wAttr (el, "author"), ""),
           date = wAttr (el, "date"),
-          children = List.mapPartial parseInline (Xml.childElements el)
+          children = List.mapPartial (parseInlineD d1) (Xml.childElements el)
         })
     | "sdt" =>
         let
           val (tag, alias, xp) = parseSdtMeta el
-          val chs = case findLoc (el, "sdtContent") of SOME sc => List.mapPartial parseInline (Xml.childElements sc) | NONE => []
+          val chs = case findLoc (el, "sdtContent") of SOME sc => List.mapPartial (parseInlineD d1) (Xml.childElements sc) | NONE => []
         in SOME (ISdtInline {tag = tag, alias = alias, xpathBinding = xp, children = chs, raw = SOME el}) end
     | _ => SOME (IRaw el)
+    end
 
-  fun parseParagraph (el : Xml.element) : paragraph =
+  fun parseParagraphD (depth : int) (el : Xml.element) : paragraph =
     let
       val pr = case findLoc (el, "pPr") of SOME e => parseParaProps e | NONE => emptyParaProps
-      val ins = List.mapPartial parseInline (Xml.childElements el)
+      val ins = List.mapPartial (parseInlineD depth) (Xml.childElements el)
     in {props = pr, inlines = ins, raw = SOME el} end
 
-  fun parseBlock (el : Xml.element) : block option =
+  fun parseBlockD (depth : int) (el : Xml.element) : block option =
+    if depth <= 0 then SOME (BRaw el)
+    else
+    let val d1 = depth - 1
+    in
     case #localName (#name el) of
       "sectPr" => NONE
-    | "p" => SOME (BParagraph (parseParagraph el))
+    | "p" => SOME (BParagraph (parseParagraphD d1 el))
     | "tbl" =>
         let
           val styleId = Option.mapPartial (fn tp => childVal (tp, "tblStyle")) (findLoc (el, "tblPr"))
@@ -353,13 +412,14 @@ struct
                       (fn tc =>
                         let
                           val tcPr = findLoc (tc, "tcPr")
-                          val gs = Option.getOpt (Option.mapPartial (fn tp => Option.mapPartial parseIntA (childVal (tp, "gridSpan"))) tcPr, 1)
+                          val gsRaw = Option.getOpt (Option.mapPartial (fn tp => Option.mapPartial parseIntA (childVal (tp, "gridSpan"))) tcPr, 1)
+                          val gs = Int.max (1, gsRaw)
                           val vm =
                             case Option.mapPartial (fn tp => findLoc (tp, "vMerge")) tcPr of
                               NONE => NONE
                             | SOME vmEl => SOME (Option.getOpt (wAttr (vmEl, "val"), "continue"))
                           val tw = Option.mapPartial (fn tp => Option.mapPartial (fn w => Option.mapPartial parseIntA (wAttr (w, "w"))) (findLoc (tp, "tcW"))) tcPr
-                          val blks = List.mapPartial parseBlock (Xml.childElements tc)
+                          val blks = List.mapPartial (parseBlockD d1) (Xml.childElements tc)
                         in {gridSpan = gs, vMerge = vm, widthTwip = tw, blocks = blks, raw = SOME tc} end)
                       (findLocs (tr, "tc"))
                 in {isHeader = isHdr, cantSplit = cantSp, cells = cells, raw = SOME tr} end)
@@ -368,9 +428,12 @@ struct
     | "sdt" =>
         let
           val (tag, alias, xp) = parseSdtMeta el
-          val blks = case findLoc (el, "sdtContent") of SOME sc => List.mapPartial parseBlock (Xml.childElements sc) | NONE => []
+          val blks = case findLoc (el, "sdtContent") of SOME sc => List.mapPartial (parseBlockD d1) (Xml.childElements sc) | NONE => []
         in SOME (BSdtBlock {tag = tag, alias = alias, xpathBinding = xp, blocks = blks, raw = SOME el}) end
     | _ => SOME (BRaw el)
+    end
+
+  fun parseBlock (el : Xml.element) : block option = parseBlockD maxDocxDepth el
 
   val defaultSection : section_props = {
     pageWidthTwip = 12240, pageHeightTwip = 15840, landscape = false,
@@ -388,11 +451,11 @@ struct
       fun mar (nm, def) = Option.getOpt (Option.mapPartial (fn e => Option.mapPartial parseIntA (wAttr (e, nm))) pgMar, def)
       val hdrs = List.mapPartial (fn c =>
         if #localName (#name c) = "headerReference" then
-          SOME (Option.getOpt (wAttr (c, "type"), "default"), Option.getOpt (wAttr (c, "id"), ""))
+          SOME (Option.getOpt (wAttr (c, "type"), "default"), Option.getOpt (relIdAttr c, ""))
         else NONE) (Xml.childElements el)
       val ftrs = List.mapPartial (fn c =>
         if #localName (#name c) = "footerReference" then
-          SOME (Option.getOpt (wAttr (c, "type"), "default"), Option.getOpt (wAttr (c, "id"), ""))
+          SOME (Option.getOpt (wAttr (c, "type"), "default"), Option.getOpt (relIdAttr c, ""))
         else NONE) (Xml.childElements el)
     in
       {
@@ -413,11 +476,11 @@ struct
     end
 
   fun parseStyles (pkg : Opc.package, mainPart : OpcUri.part_name, conf : OoxmlNs.conformance)
-      : para_props * run_props * style_def list * style_def StringMap.map =
+      : para_props * run_props * string option * string option * style_def list * style_def StringMap.map =
     case findRelPart (pkg, SOME mainPart, OoxmlNs.RelStyles) of
-      NONE => (emptyParaProps, emptyRunProps, [], StringMap.empty)
+      NONE => (emptyParaProps, emptyRunProps, NONE, NONE, [], StringMap.empty)
     | SOME spn =>
-        if not (Opc.hasPart (pkg, spn)) then (emptyParaProps, emptyRunProps, [], StringMap.empty)
+        if not (Opc.hasPart (pkg, spn)) then (emptyParaProps, emptyRunProps, NONE, NONE, [], StringMap.empty)
         else
           let
             val doc = Opc.readPartXmlMce (mceCfg conf) (pkg, spn)
@@ -449,7 +512,9 @@ struct
                       })
                 (findLocs (root, "style"))
             val smap = List.foldl (fn (d, m) => StringMap.insert (m, #id d, d)) StringMap.empty defs
-          in (defP, defR, defs, smap) end
+            val defParaSt = Option.map #id (List.find (fn s => #isDefault s andalso #kind s = "paragraph") defs)
+            val defCharSt = Option.map #id (List.find (fn s => #isDefault s andalso #kind s = "character") defs)
+          in (defP, defR, defParaSt, defCharSt, defs, smap) end
 
   fun parseNumbering (pkg : Opc.package, mainPart : OpcUri.part_name, conf : OoxmlNs.conformance)
       : (int * num_lvl list) IntMap.map =
@@ -461,25 +526,47 @@ struct
           let
             val doc = Opc.readPartXmlMce (mceCfg conf) (pkg, npn)
             val root = #root doc
-            fun parseLvls parent =
-              List.map (fn lv => {
-                ilvl = Option.getOpt (Option.mapPartial parseIntA (wAttr (lv, "ilvl")), 0),
-                start = Option.getOpt (Option.mapPartial parseIntA (childVal (lv, "start")), 1),
-                numFmt = Option.getOpt (childVal (lv, "numFmt"), "decimal"),
-                lvlText = Option.getOpt (childVal (lv, "lvlText"), "%1.")
-              }) (findLocs (parent, "lvl"))
+            fun parseOneLvl (lv : Xml.element) : num_lvl = {
+              ilvl = Option.getOpt (Option.mapPartial parseIntA (wAttr (lv, "ilvl")), 0),
+              start = Option.getOpt (Option.mapPartial parseIntA (childVal (lv, "start")), 1),
+              numFmt = Option.getOpt (childVal (lv, "numFmt"), "decimal"),
+              lvlText = Option.getOpt (childVal (lv, "lvlText"), "%1.")
+            }
+            fun parseLvls parent = List.map parseOneLvl (findLocs (parent, "lvl"))
             val absMap =
               List.foldl (fn (an, m) =>
                 case Option.mapPartial parseIntA (wAttr (an, "abstractNumId")) of
                   SOME aid => IntMap.insert (m, aid, parseLvls an)
                 | NONE => m) IntMap.empty (findLocs (root, "abstractNum"))
+            fun applyLvlOverride (ov : Xml.element, lvls : num_lvl list) : num_lvl list =
+              case Option.mapPartial parseIntA (wAttr (ov, "ilvl")) of
+                NONE => lvls
+              | SOME targetIlvl =>
+                  (case findLoc (ov, "lvl") of
+                     SOME lvEl =>
+                       let
+                         val newLv = parseOneLvl lvEl
+                         val newLvFixed = {ilvl = targetIlvl, start = #start newLv, numFmt = #numFmt newLv, lvlText = #lvlText newLv}
+                         val replaced = ref false
+                         val updated =
+                           List.map (fn l => if #ilvl l = targetIlvl then (replaced := true; newLvFixed) else l) lvls
+                       in if !replaced then updated else updated @ [newLvFixed] end
+                   | NONE =>
+                       (case Option.mapPartial parseIntA (childVal (ov, "startOverride")) of
+                          SOME st =>
+                            List.map (fn l =>
+                              if #ilvl l = targetIlvl then {ilvl = #ilvl l, start = st, numFmt = #numFmt l, lvlText = #lvlText l}
+                              else l) lvls
+                        | NONE => lvls))
           in
             List.foldl (fn (numEl, m) =>
               case (Option.mapPartial parseIntA (wAttr (numEl, "numId")),
                     Option.mapPartial parseIntA (childVal (numEl, "abstractNumId"))) of
                 (SOME nid, SOME aid) =>
-                  let val baseLvls = Option.getOpt (IntMap.find (absMap, aid), [])
-                  in IntMap.insert (m, nid, (aid, baseLvls)) end
+                  let
+                    val baseLvls = Option.getOpt (IntMap.find (absMap, aid), [])
+                    val effLvls = List.foldl applyLvlOverride baseLvls (findLocs (numEl, "lvlOverride"))
+                  in IntMap.insert (m, nid, (aid, effLvls)) end
               | _ => m) IntMap.empty (findLocs (root, "num"))
           end
 
@@ -491,13 +578,14 @@ struct
           SOME p => p
         | NONE => OpcUri.parse "/word/document.xml"
       val mainXml = Opc.readPartXmlMce (mceCfg conf) (pkg, mainPart)
-      val (defP, defR, stList, stMap) = parseStyles (pkg, mainPart, conf)
+      val (defP, defR, defParaSt, defCharSt, stList, stMap) = parseStyles (pkg, mainPart, conf)
       val numMap = parseNumbering (pkg, mainPart, conf)
     in
       {
         pkg = pkg, ownsPkg = owns, conf = conf, mainPart = mainPart, mainXml = mainXml,
-        docDefaultPPr = defP, docDefaultRPr = defR, styleList = stList, styleMap = stMap,
-        numMap = numMap
+        docDefaultPPr = defP, docDefaultRPr = defR,
+        defaultParaStyleId = defParaSt, defaultCharStyleId = defCharSt,
+        styleList = stList, styleMap = stMap, numMap = numMap
       }
     end
 
@@ -577,38 +665,47 @@ struct
 
   fun resolveParaProps (d : document) (p : paragraph) : para_props =
     let
-      val chain = styleChain (#styleMap d, #styleId (#props p))
+      val effSid = optOr (#styleId (#props p), #defaultParaStyleId d)
+      val chain = styleChain (#styleMap d, effSid)
       val fromStyles = List.foldl (fn (st, acc) => case #pPr st of SOME pp => mergeParaProps (acc, pp) | NONE => acc) (#props p) chain
     in mergeParaProps (fromStyles, #docDefaultPPr d) end
 
   fun resolveRunProps (d : document) (p : paragraph, r : run) : run_props =
     let
-      val rChain = styleChain (#styleMap d, #styleId (#props r))
-      val pChain = styleChain (#styleMap d, #styleId (#props p))
+      val effRSid = optOr (#styleId (#props r), #defaultCharStyleId d)
+      val effPSid = optOr (#styleId (#props p), #defaultParaStyleId d)
+      val rChain = styleChain (#styleMap d, effRSid)
+      val pChain = styleChain (#styleMap d, effPSid)
       val r1 = List.foldl (fn (st, acc) => case #rPr st of SOME rp => mergeRunProps (acc, rp) | NONE => acc) (#props r) rChain
       val r2 = List.foldl (fn (st, acc) => case #rPr st of SOME rp => mergeRunProps (acc, rp) | NONE => acc) r1 pChain
     in mergeRunProps (r2, #docDefaultRPr d) end
 
   fun toRoman (n : int) : string =
-    let
-      val tbl = [(1000,"M"),(900,"CM"),(500,"D"),(400,"CD"),(100,"C"),(90,"XC"),
-                 (50,"L"),(40,"XL"),(10,"X"),(9,"IX"),(5,"V"),(4,"IV"),(1,"I")]
-      fun lp (k, []) = ""
-        | lp (k, (v, s) :: rest) = if k >= v then s ^ lp (k - v, (v, s) :: rest) else lp (k, rest)
-    in if n <= 0 then Int.toString n else lp (n, tbl) end
+    if n <= 0 orelse n >= 4000 then fmtIntA n
+    else
+      let
+        val tbl = [(1000,"M"),(900,"CM"),(500,"D"),(400,"CD"),(100,"C"),(90,"XC"),
+                   (50,"L"),(40,"XL"),(10,"X"),(9,"IX"),(5,"V"),(4,"IV"),(1,"I")]
+        fun lp (0, _, acc) = String.concat (List.rev acc)
+          | lp (_, [], acc) = String.concat (List.rev acc)
+          | lp (k, (v, s) :: rest, acc) =
+              if k >= v then lp (k - v, (v, s) :: rest, s :: acc)
+              else lp (k, rest, acc)
+      in lp (n, tbl, []) end
 
   fun toAlpha (n : int) : string =
-    if n <= 0 then "" else Formula.colToLetters (n - 1)
+    if n <= 0 orelse n > 1000000 then fmtIntA n
+    else Formula.colToLetters (n - 1)
 
   fun formatCounter (fmt : string, n : int) : string =
     case fmt of
-      "decimal" => Int.toString n
+      "decimal" => fmtIntA n
     | "lowerRoman" => Ascii.toLower (toRoman n)
     | "upperRoman" => toRoman n
     | "lowerLetter" => Ascii.toLower (toAlpha n)
     | "upperLetter" => toAlpha n
     | "bullet" => "*"
-    | _ => Int.toString n
+    | _ => fmtIntA n
 
   fun resolveNumberLabel (d : document) {numId, ilvl, counters} : string option =
     case IntMap.find (#numMap d, numId) of
@@ -620,6 +717,7 @@ struct
              let
                val pat = #lvlText lv
                val n = String.size pat
+               val cVec = Vector.fromList counters
                val outRev = ref ([] : string list)
                fun lp i =
                  if i >= n then ()
@@ -627,8 +725,11 @@ struct
                          andalso Char.isDigit (String.sub (pat, i + 1)) then
                    let
                      val idx = Char.ord (String.sub (pat, i + 1)) - Char.ord #"1"
-                     val cVal = if idx >= 0 andalso idx < length counters then List.nth (counters, idx) else #start lv
-                     val cFmt = case List.find (fn l => #ilvl l = idx) lvls of SOME l2 => #numFmt l2 | NONE => #numFmt lv
+                     val lvlRefOpt = List.find (fn l2 => #ilvl l2 = idx) lvls
+                     val cVal =
+                       if idx >= 0 andalso idx < Vector.length cVec then Vector.sub (cVec, idx)
+                       else (case lvlRefOpt of SOME l2 => #start l2 | NONE => #start lv)
+                     val cFmt = case lvlRefOpt of SOME l2 => #numFmt l2 | NONE => #numFmt lv
                    in outRev := formatCounter (cFmt, cVal) :: !outRev; lp (i + 2) end
                  else (outRev := String.str (String.sub (pat, i)) :: !outRev; lp (i + 1))
                val () = lp 0
@@ -637,20 +738,25 @@ struct
   (* ---- Headers, Footers, Notes, Comments, Theme, Charts, Macros ---- *)
 
   fun readRelBlocks (d : document, rels : (string * string) list) : (string * block list) list =
-    let val partRels = Opc.partRelationships (#pkg d, #mainPart d)
-    in
-      List.mapPartial (fn (kind, rId) =>
-        case Opc.findRelById (partRels, rId) of
-          NONE => NONE
-        | SOME rel =>
-            (case Opc.resolveRelTarget (#pkg d, SOME (#mainPart d), rel) of
-               SOME pn =>
-                 if Opc.hasPart (#pkg d, pn) then
-                   let val doc = Opc.readPartXmlMce (mceCfg (#conf d)) (#pkg d, pn)
-                   in SOME (kind, List.mapPartial parseBlock (Xml.childElements (#root doc))) end
-                 else NONE
-             | NONE => NONE)) rels
-    end
+    if null rels then []
+    else
+      let
+        val relMap =
+          List.foldl (fn (r, m) => StringMap.insert (m, #id r, r))
+            StringMap.empty (Opc.partRelationships (#pkg d, #mainPart d))
+      in
+        List.mapPartial (fn (kind, rId) =>
+          case StringMap.find (relMap, rId) of
+            NONE => NONE
+          | SOME rel =>
+              (case Opc.resolveRelTarget (#pkg d, SOME (#mainPart d), rel) of
+                 SOME pn =>
+                   if Opc.hasPart (#pkg d, pn) then
+                     let val doc = Opc.readPartXmlMce (mceCfg (#conf d)) (#pkg d, pn)
+                     in SOME (kind, List.mapPartial parseBlock (Xml.childElements (#root doc))) end
+                   else NONE
+               | NONE => NONE)) rels
+      end
 
   fun headers d = readRelBlocks (d, #headerRels (finalSection d))
   fun footers d = readRelBlocks (d, #footerRels (finalSection d))
@@ -760,26 +866,38 @@ struct
     | RNoBreakHyphen => "-"
     | _ => ""
 
-  fun inlineText (inl : inline_node) : string =
+  fun inlineTextD (depth : int) (inl : inline_node) : string =
+    if depth <= 0 then ""
+    else
+    let val d1 = depth - 1
+    in
     case inl of
       IRun r => String.concat (List.map itemText (#items r))
-    | IHyperlink {children, ...} => String.concat (List.map inlineText children)
-    | ISimpleField {children, ...} => String.concat (List.map inlineText children)
+    | IHyperlink {children, ...} => String.concat (List.map (inlineTextD d1) children)
+    | ISimpleField {children, ...} => String.concat (List.map (inlineTextD d1) children)
     | IMath m => OoxmlMath.toPlainText m
-    | IIns {children, ...} => String.concat (List.map inlineText children)
-    | ISdtInline {children, ...} => String.concat (List.map inlineText children)
+    | IIns {children, ...} => String.concat (List.map (inlineTextD d1) children)
+    | ISdtInline {children, ...} => String.concat (List.map (inlineTextD d1) children)
     | _ => ""
+    end
 
-  fun blockText (b : block) : string =
+  fun blockTextD (depth : int) (b : block) : string =
+    if depth <= 0 then ""
+    else
+    let val d1 = depth - 1
+    in
     case b of
-      BParagraph p => String.concat (List.map inlineText (#inlines p))
+      BParagraph p => String.concat (List.map (inlineTextD d1) (#inlines p))
     | BTable t =>
         String.concatWith "\n"
           (List.map (fn row =>
-            String.concatWith "\t" (List.map (fn cell => String.concatWith " " (List.map blockText (#blocks cell))) (#cells row)))
+            String.concatWith "\t" (List.map (fn cell => String.concatWith " " (List.map (blockTextD d1) (#blocks cell))) (#cells row)))
             (#rows t))
-    | BSdtBlock {blocks, ...} => String.concatWith "\n" (List.map blockText blocks)
+    | BSdtBlock {blocks, ...} => String.concatWith "\n" (List.map (blockTextD d1) blocks)
     | BRaw _ => ""
+    end
+
+  fun blockText b = blockTextD maxDocxDepth b
 
   fun extractText (d : document) : string =
     String.concatWith "\n" (List.map blockText (bodyBlocks d))
@@ -854,7 +972,7 @@ struct
             @ wBool ("strike", #strike pr)
             @ wBool ("vanish", #vanish pr)
             @ (case #color pr of SOME c => [wVal ("color", c)] | NONE => [])
-            @ (case #sizeHalfPt pr of SOME sz => [wVal ("sz", Int.toString sz), wVal ("szCs", Int.toString sz)] | NONE => [])
+            @ (case #sizeHalfPt pr of SOME sz => [wVal ("sz", fmtIntA sz), wVal ("szCs", fmtIntA sz)] | NONE => [])
             @ (case #highlight pr of SOME h => [wVal ("highlight", h)] | NONE => [])
             @ (case #underline pr of SOME u => [wVal ("u", u)] | NONE => [])
             @ (case #vertAlign pr of SOME va => [wVal ("vertAlign", va)] | NONE => [])
@@ -865,8 +983,7 @@ struct
             case it of
               RText s =>
                 let val spAttr =
-                  if size s > 0 andalso (String.sub (s, 0) = #" " orelse String.sub (s, size s - 1) = #" "
-                                         orelse String.sub (s, 0) = #"\t" orelse String.sub (s, size s - 1) = #"\t")
+                  if size s > 0 andalso (Char.isSpace (String.sub (s, 0)) orelse Char.isSpace (String.sub (s, size s - 1)))
                   then [XmlBuild.xmlSpace true] else []
                 in #node w "t" spAttr [XmlBuild.txt s] end
             | RTab => #node w "tab" [] []
@@ -877,9 +994,9 @@ struct
             | RSym {font, charHex} => #node w "sym" [#attr w ("font", font), #attr w ("char", charHex)] []
             | RDrawing wd => Xml.Element (OoxmlDrawing.writeWordDrawing conf wd)
             | RPict v => Xml.Element (#raw v)
-            | RFootnoteRef id => #node w "footnoteReference" [#attr w ("id", Int.toString id)] []
-            | REndnoteRef id => #node w "endnoteReference" [#attr w ("id", Int.toString id)] []
-            | RCommentRef id => #node w "commentReference" [#attr w ("id", Int.toString id)] []
+            | RFootnoteRef id => #node w "footnoteReference" [#attr w ("id", fmtIntA id)] []
+            | REndnoteRef id => #node w "endnoteReference" [#attr w ("id", fmtIntA id)] []
+            | RCommentRef id => #node w "commentReference" [#attr w ("id", fmtIntA id)] []
             | RFldChar {kind, dirty} =>
                 let val dAttr = if dirty then [#attr w ("dirty", OoxmlUnit.formatOnOff conf true)] else []
                 in #node w "fldChar" (#attr w ("fldCharType", kind) :: dAttr) [] end
@@ -891,11 +1008,15 @@ struct
           #el w "r" [] (rPrNode @ List.map serItem (#items r))
         end
 
-  fun serializeInline (conf : OoxmlNs.conformance) (inl : inline_node) : Xml.node =
+  fun serializeInlineD (depth : int) (conf : OoxmlNs.conformance) (inl : inline_node) : Xml.node =
     let
       val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsWml)}
       val r = XmlBuild.ns {prefix = SOME "r", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsRel)}
     in
+      if depth <= 0 then #node w "r" [] []
+      else
+      let val d1 = depth - 1
+      in
       case inl of
         IRun run => Xml.Element (serializeRun conf run)
       | IHyperlink {raw = SOME e, ...} => Xml.Element e
@@ -905,21 +1026,21 @@ struct
               (case relId of SOME id => [#attr r ("id", id)] | NONE => [])
               @ (case anchor of SOME a => [#attr w ("anchor", a)] | NONE => [])
               @ (case tooltip of SOME t => [#attr w ("tooltip", t)] | NONE => [])
-          in #node w "hyperlink" attrs (List.map (serializeInline conf) children) end
+          in #node w "hyperlink" attrs (List.map (serializeInlineD d1 conf) children) end
       | ISimpleField {raw = SOME e, ...} => Xml.Element e
       | ISimpleField {instr, children, raw = NONE} =>
-          #node w "fldSimple" [#attr w ("instr", instr)] (List.map (serializeInline conf) children)
+          #node w "fldSimple" [#attr w ("instr", instr)] (List.map (serializeInlineD d1 conf) children)
       | IMath m => Xml.Element (OoxmlMath.writeElement conf m)
-      | IBookmarkStart {id, name} => #node w "bookmarkStart" [#attr w ("id", Int.toString id), #attr w ("name", name)] []
-      | IBookmarkEnd id => #node w "bookmarkEnd" [#attr w ("id", Int.toString id)] []
-      | ICommentRangeStart id => #node w "commentRangeStart" [#attr w ("id", Int.toString id)] []
-      | ICommentRangeEnd id => #node w "commentRangeEnd" [#attr w ("id", Int.toString id)] []
+      | IBookmarkStart {id, name} => #node w "bookmarkStart" [#attr w ("id", fmtIntA id), #attr w ("name", name)] []
+      | IBookmarkEnd id => #node w "bookmarkEnd" [#attr w ("id", fmtIntA id)] []
+      | ICommentRangeStart id => #node w "commentRangeStart" [#attr w ("id", fmtIntA id)] []
+      | ICommentRangeEnd id => #node w "commentRangeEnd" [#attr w ("id", fmtIntA id)] []
       | IIns {id, author, date, children} =>
           let val dAttr = case date of SOME d => [#attr w ("date", d)] | NONE => []
-          in #node w "ins" (#attr w ("id", Int.toString id) :: #attr w ("author", author) :: dAttr) (List.map (serializeInline conf) children) end
+          in #node w "ins" (#attr w ("id", fmtIntA id) :: #attr w ("author", author) :: dAttr) (List.map (serializeInlineD d1 conf) children) end
       | IDel {id, author, date, children} =>
           let val dAttr = case date of SOME d => [#attr w ("date", d)] | NONE => []
-          in #node w "del" (#attr w ("id", Int.toString id) :: #attr w ("author", author) :: dAttr) (List.map (serializeInline conf) children) end
+          in #node w "del" (#attr w ("id", fmtIntA id) :: #attr w ("author", author) :: dAttr) (List.map (serializeInlineD d1 conf) children) end
       | ISdtInline {raw = SOME e, ...} => Xml.Element e
       | ISdtInline {tag, alias, children, ...} =>
           let
@@ -929,13 +1050,14 @@ struct
           in
             #node w "sdt" [] [
               #node w "sdtPr" [] prChs,
-              #node w "sdtContent" [] (List.map (serializeInline conf) children)
+              #node w "sdtContent" [] (List.map (serializeInlineD d1 conf) children)
             ]
           end
       | IRaw e => Xml.Element e
+      end
     end
 
-  fun serializeParagraph (conf : OoxmlNs.conformance) (p : paragraph) : Xml.element =
+  fun serializeParagraphD (depth : int) (conf : OoxmlNs.conformance) (p : paragraph) : Xml.element =
     case #raw p of
       SOME e => e
     | NONE =>
@@ -956,7 +1078,7 @@ struct
             @ (case #indentFirstLineTwip pr of SOME n => [#attr w ("firstLine", fmtIntA n)] | NONE => [])
           val numNode =
             case (#numId pr, #ilvl pr) of
-              (SOME nid, ilOpt) => [#node w "numPr" [] [wVal ("ilvl", Int.toString (Option.getOpt (ilOpt, 0))), wVal ("numId", Int.toString nid)]]
+              (SOME nid, ilOpt) => [#node w "numPr" [] [wVal ("ilvl", fmtIntA (Option.getOpt (ilOpt, 0))), wVal ("numId", fmtIntA nid)]]
             | _ => []
           val pPrChs =
             (case #styleId pr of SOME s => [wVal ("pStyle", s)] | NONE => [])
@@ -968,33 +1090,36 @@ struct
             @ (if null spAttrs then [] else [#node w "spacing" spAttrs []])
             @ (if null indAttrs then [] else [#node w "ind" indAttrs []])
             @ (case #align pr of SOME a => [wVal ("jc", a)] | NONE => [])
-            @ (case #outlineLvl pr of SOME ol => [wVal ("outlineLvl", Int.toString ol)] | NONE => [])
+            @ (case #outlineLvl pr of SOME ol => [wVal ("outlineLvl", fmtIntA ol)] | NONE => [])
           val pPrNode = if null pPrChs then [] else [#node w "pPr" [] pPrChs]
         in
-          #el w "p" [] (pPrNode @ List.map (serializeInline conf) (#inlines p))
+          #el w "p" [] (pPrNode @ List.map (serializeInlineD depth conf) (#inlines p))
         end
 
-  fun serializeTable (conf : OoxmlNs.conformance) (t : table) : Xml.element =
+  fun serializeParagraph conf p = serializeParagraphD maxDocxDepth conf p
+
+  fun serializeTableD (depth : int) (conf : OoxmlNs.conformance) (t : table) : Xml.element =
     case #raw t of
       SOME e => e
     | NONE =>
         let
           val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsWml)}
+          val d1 = if depth > 0 then depth - 1 else 0
           val tblPrChs =
             (case #styleId t of SOME s => [#node w "tblStyle" [#attr w ("val", s)] []] | NONE => [])
             @ [#node w "tblW" [#attr w ("w", "0"), #attr w ("type", "auto")] []]
-          val gridCols = List.map (fn cw => #node w "gridCol" [#attr w ("w", Int.toString cw)] []) (#gridColsTwip t)
+          val gridCols = List.map (fn cw => #node w "gridCol" [#attr w ("w", fmtIntA cw)] []) (#gridColsTwip t)
           fun serCell (c : table_cell) =
             let
               val tcPrChs =
-                (case #widthTwip c of SOME tw => [#node w "tcW" [#attr w ("w", Int.toString tw), #attr w ("type", "dxa")] []] | NONE => [])
-                @ (if #gridSpan c > 1 then [#node w "gridSpan" [#attr w ("val", Int.toString (#gridSpan c))] []] else [])
+                (case #widthTwip c of SOME tw => [#node w "tcW" [#attr w ("w", fmtIntA tw), #attr w ("type", "dxa")] []] | NONE => [])
+                @ (if #gridSpan c > 1 then [#node w "gridSpan" [#attr w ("val", fmtIntA (#gridSpan c))] []] else [])
                 @ (case #vMerge c of SOME "restart" => [#node w "vMerge" [#attr w ("val", "restart")] []]
                                    | SOME _ => [#node w "vMerge" [] []]
                                    | NONE => [])
               val tcPrNode = if null tcPrChs then [] else [#node w "tcPr" [] tcPrChs]
               val blks = if null (#blocks c) then [BParagraph (simpleParagraph "")] else #blocks c
-            in #node w "tc" [] (tcPrNode @ List.map (serializeBlock conf) blks) end
+            in #node w "tc" [] (tcPrNode @ List.map (serializeBlockD d1 conf) blks) end
           fun serRow (row : table_row) =
             let
               val trPrChs =
@@ -1009,10 +1134,16 @@ struct
           )
         end
 
-  and serializeBlock (conf : OoxmlNs.conformance) (b : block) : Xml.node =
+  and serializeBlockD (depth : int) (conf : OoxmlNs.conformance) (b : block) : Xml.node =
+    if depth <= 0 then
+      let val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsWml)}
+      in #node w "p" [] [] end
+    else
+    let val d1 = depth - 1
+    in
     case b of
-      BParagraph p => Xml.Element (serializeParagraph conf p)
-    | BTable t => Xml.Element (serializeTable conf t)
+      BParagraph p => Xml.Element (serializeParagraphD d1 conf p)
+    | BTable t => Xml.Element (serializeTableD d1 conf t)
     | BSdtBlock {raw = SOME e, ...} => Xml.Element e
     | BSdtBlock {tag, alias, blocks, ...} =>
         let
@@ -1020,8 +1151,12 @@ struct
           val prChs =
             (case alias of SOME a => [#node w "alias" [#attr w ("val", a)] []] | NONE => [])
             @ (case tag of SOME t => [#node w "tag" [#attr w ("val", t)] []] | NONE => [])
-        in #node w "sdt" [] [#node w "sdtPr" [] prChs, #node w "sdtContent" [] (List.map (serializeBlock conf) blocks)] end
+        in #node w "sdt" [] [#node w "sdtPr" [] prChs, #node w "sdtContent" [] (List.map (serializeBlockD d1 conf) blocks)] end
     | BRaw e => Xml.Element e
+    end
+
+  fun serializeTable conf t = serializeTableD maxDocxDepth conf t
+  fun serializeBlock conf b = serializeBlockD maxDocxDepth conf b
 
   (* ---- Lossless Surgical Editor ---- *)
 
@@ -1032,12 +1167,18 @@ struct
     mainPart : OpcUri.part_name,
     mainCt : string,
     mainDoc : Xml.document ref,
+    pendingBodyRev : Xml.node list ref,
     nextId : int ref,
     nextMedia : int ref,
     nextHeader : int ref,
     nextFooter : int ref,
+    allocatedParts : StringSet.set ref,
+    commentsPart : OpcUri.part_name ref,
     commentsDoc : Xml.document option ref,
+    pendingCommentsRev : Xml.node list ref,
+    footnotesPart : OpcUri.part_name ref,
     footnotesDoc : Xml.document option ref,
+    pendingFootnotesRev : Xml.node list ref,
     basePkg : Opc.package option
   }
 
@@ -1049,16 +1190,20 @@ struct
   val ctHeader = "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
   val ctFooter = "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"
 
+  val idCap = case Int.maxInt of SOME m => m - 65536 | NONE => 1000000000
+
   fun maxIdInDoc (doc : Xml.document) : int =
     let
-      val mx = ref 1
-      fun walk (e : Xml.element) =
-        (case Option.mapPartial parseIntA (wAttr (e, "id")) of
-           SOME n => if n > !mx then mx := n else ()
-         | NONE => ();
-         List.app walk (Xml.childElements e))
-      val () = walk (#root doc)
-    in !mx + 1 end
+      val mx = ref 0
+      fun walk (depth : int, e : Xml.element) =
+        if depth <= 0 then ()
+        else
+          (case Option.mapPartial parseIntA (wAttr (e, "id")) of
+             SOME n => if n > !mx andalso n < idCap then mx := n else ()
+           | NONE => ();
+           List.app (fn ch => walk (depth - 1, ch)) (Xml.childElements e))
+      val () = walk (maxDocxDepth, #root doc)
+    in !mx end
 
   fun createEditor {conformance : OoxmlNs.conformance} : editor =
     let
@@ -1133,8 +1278,12 @@ struct
     in
       {
         opcEd = opcEd, ownsOpc = true, conf = conformance, mainPart = mainPn, mainCt = ctDocxMain,
-        mainDoc = ref (mkXmlDoc docRoot), nextId = ref 1, nextMedia = ref 1, nextHeader = ref 1, nextFooter = ref 1,
-        commentsDoc = ref NONE, footnotesDoc = ref NONE, basePkg = NONE
+        mainDoc = ref (mkXmlDoc docRoot), pendingBodyRev = ref [],
+        nextId = ref 1, nextMedia = ref 1, nextHeader = ref 1, nextFooter = ref 1,
+        allocatedParts = ref StringSet.empty,
+        commentsPart = ref (OpcUri.parse "/word/comments.xml"), commentsDoc = ref NONE, pendingCommentsRev = ref [],
+        footnotesPart = ref (OpcUri.parse "/word/footnotes.xml"), footnotesDoc = ref NONE, pendingFootnotesRev = ref [],
+        basePkg = NONE
       }
     end
 
@@ -1142,16 +1291,31 @@ struct
     let
       val conf = OoxmlNs.detectConformance pkg
       val mainPn = Option.getOpt (findRelPart (pkg, NONE, OoxmlNs.RelOfficeDocument), OpcUri.parse "/word/document.xml")
+      val mainDir = OpcUri.directory mainPn
       val mainCt = Option.getOpt (Opc.contentTypeOf (pkg, mainPn), ctDocxMain)
       (* Keep LOSSLESS un-preprocessed XML for surgical edits! *)
       val mainDoc = Opc.readPartXml (pkg, mainPn)
+      val cPartOpt = findRelPart (pkg, SOME mainPn, OoxmlNs.RelComments)
+      val fPartOpt = findRelPart (pkg, SOME mainPn, OoxmlNs.RelFootnotes)
+      fun maxIdPart pOpt =
+        case pOpt of
+          SOME pn =>
+            if Opc.hasPart (pkg, pn) then (maxIdInDoc (Opc.readPartXml (pkg, pn)) handle _ => 0)
+            else 0
+        | NONE => 0
+      val maxId = Int.max (1, Int.max (maxIdInDoc mainDoc, Int.max (maxIdPart cPartOpt, maxIdPart fPartOpt)))
       val opcEd = Opc.editPackage pkg
     in
       {
         opcEd = opcEd, ownsOpc = owns, conf = conf, mainPart = mainPn, mainCt = mainCt,
-        mainDoc = ref mainDoc, nextId = ref (maxIdInDoc mainDoc), nextMedia = ref 100,
-        nextHeader = ref 10, nextFooter = ref 10,
-        commentsDoc = ref NONE, footnotesDoc = ref NONE, basePkg = SOME pkg
+        mainDoc = ref mainDoc, pendingBodyRev = ref [],
+        nextId = ref (maxId + 1), nextMedia = ref 1, nextHeader = ref 1, nextFooter = ref 1,
+        allocatedParts = ref StringSet.empty,
+        commentsPart = ref (Option.getOpt (cPartOpt, OpcUri.parse (mainDir ^ "comments.xml"))),
+        commentsDoc = ref NONE, pendingCommentsRev = ref [],
+        footnotesPart = ref (Option.getOpt (fPartOpt, OpcUri.parse (mainDir ^ "footnotes.xml"))),
+        footnotesDoc = ref NONE, pendingFootnotesRev = ref [],
+        basePkg = SOME pkg
       }
     end
 
@@ -1168,8 +1332,31 @@ struct
   fun allocId (ed : editor) : int =
     let val id = !(#nextId ed) in #nextId ed := id + 1; id end
 
+  fun partInUse (ed : editor, pn : OpcUri.part_name) : bool =
+    let val k = OpcUri.canonicalKey pn
+    in
+      StringSet.member (!(#allocatedParts ed), k)
+      orelse (case #basePkg ed of SOME pkg => Opc.hasPart (pkg, pn) | NONE => false)
+    end
+
+  fun allocUniquePart (ed : editor, counter : int ref, relPrefix : string, ext : string) : string * OpcUri.part_name =
+    let
+      val baseDir = OpcUri.directory (#mainPart ed)
+      fun tryIdx i =
+        let
+          val target = relPrefix ^ Int.toString i ^ "." ^ ext
+          val pn = OpcUri.parse (baseDir ^ target)
+        in
+          if partInUse (ed, pn) then tryIdx (i + 1)
+          else
+            (counter := i + 1;
+             #allocatedParts ed := StringSet.add (!(#allocatedParts ed), OpcUri.canonicalKey pn);
+             (target, pn))
+        end
+    in tryIdx (!counter) end
+
   (* Modify <w:body> children cleanly while preserving trailing <w:sectPr> *)
-  fun updateBodyChildren (ed : editor, f : Xml.node list -> Xml.node list) =
+  fun updateBodyChildrenRaw (ed : editor, f : Xml.node list -> Xml.node list) =
     let
       val doc = !(#mainDoc ed)
       val root = #root doc
@@ -1197,9 +1384,24 @@ struct
         else (nodes, [])
     | _ => (nodes, [])
 
+  fun drainPendingBody (ed : editor) =
+    case !(#pendingBodyRev ed) of
+      [] => ()
+    | revNodes =>
+        let val added = List.rev revNodes
+        in
+          #pendingBodyRev ed := [];
+          updateBodyChildrenRaw (ed, fn ch =>
+            let val (init, tail) = splitTrailingSectPr ch
+            in init @ added @ tail end)
+        end
+
+  fun updateBodyChildren (ed : editor, f : Xml.node list -> Xml.node list) =
+    (drainPendingBody ed; updateBodyChildrenRaw (ed, f))
+
   fun appendParagraph (ed : editor) (p : paragraph) =
     let val pNode = Xml.Element (serializeParagraph (#conf ed) p)
-    in updateBodyChildren (ed, fn ch => let val (init, tail) = splitTrailingSectPr ch in init @ [pNode] @ tail end) end
+    in #pendingBodyRev ed := pNode :: !(#pendingBodyRev ed) end
 
   fun insertParagraphAt (ed : editor) (idx : int, p : paragraph) =
     let val pNode = Xml.Element (serializeParagraph (#conf ed) p)
@@ -1213,7 +1415,7 @@ struct
 
   fun appendTable (ed : editor) (t : table) =
     let val tNode = Xml.Element (serializeTable (#conf ed) t)
-    in updateBodyChildren (ed, fn ch => let val (init, tail) = splitTrailingSectPr ch in init @ [tNode] @ tail end) end
+    in #pendingBodyRev ed := tNode :: !(#pendingBodyRev ed) end
 
   fun setTableCellText (ed : editor) {tableIndex, row, col, text} =
     let
@@ -1264,37 +1466,51 @@ struct
       val flen = String.size find
       val slen = String.size src
     in
-      if flen = 0 then (src, 0)
+      if flen = 0 orelse flen > slen then (src, 0)
       else
         let
           val partsRev = ref ([] : string list)
           val count = ref 0
-          fun lp i =
+          fun lp (segStart, i) =
             if i + flen > slen then
-              if i < slen then partsRev := String.extract (src, i, NONE) :: !partsRev else ()
+              if !count > 0 andalso segStart < slen then
+                partsRev := String.extract (src, segStart, NONE) :: !partsRev
+              else ()
             else if String.substring (src, i, flen) = find then
-              (count := !count + 1; partsRev := repl :: !partsRev; lp (i + flen))
-            else
-              (partsRev := String.str (String.sub (src, i)) :: !partsRev; lp (i + 1))
-          val () = lp 0
-        in (String.concat (List.rev (!partsRev)), !count) end
+              (if i > segStart then partsRev := String.substring (src, segStart, i - segStart) :: !partsRev else ();
+               count := !count + 1;
+               partsRev := repl :: !partsRev;
+               lp (i + flen, i + flen))
+            else lp (segStart, i + 1)
+          val () = lp (0, 0)
+        in
+          if !count = 0 then (src, 0)
+          else (String.concat (List.rev (!partsRev)), !count)
+        end
     end
 
   fun mapXmlTree (f : Xml.element -> Xml.element) (doc : Xml.document) : Xml.document =
     let
-      fun walk e =
-        let val e1 = {name = #name e, namespaces = #namespaces e, attributes = #attributes e,
-                      children = List.map (fn Xml.Element ch => Xml.Element (walk ch) | other => other) (#children e)}
-        in f e1 end
+      fun walk (depth : int, e : Xml.element) =
+        if depth <= 0 then e
+        else
+          let val e1 = {name = #name e, namespaces = #namespaces e, attributes = #attributes e,
+                        children = List.map (fn Xml.Element ch => Xml.Element (walk (depth - 1, ch)) | other => other) (#children e)}
+          in f e1 end
     in
       {version = #version doc, encoding = #encoding doc, standalone = #standalone doc,
        baseUri = #baseUri doc, prolog = #prolog doc, doctype = #doctype doc,
-       root = walk (#root doc), epilog = #epilog doc}
+       root = walk (maxDocxDepth, #root doc), epilog = #epilog doc}
     end
 
   fun replaceText (ed : editor) {find, replace} : int =
     let
+      val () = drainPendingBody ed
       val total = ref 0
+      val xmlSpacePreserveAttr = {
+        name = {uri = SOME XmlName.xmlNamespace, prefix = SOME "xml", localName = "space"},
+        value = "preserve", attrType = XmlDtd.CData, specified = true
+      }
       fun updEl (e : Xml.element) =
         if #localName (#name e) = "t" then
           let
@@ -1305,11 +1521,10 @@ struct
             else
               let
                 val () = total := !total + c
-                val needSp = size newTxt > 0 andalso (String.sub (newTxt, 0) = #" " orelse String.sub (newTxt, size newTxt - 1) = #" ")
+                val needSp = size newTxt > 0 andalso (Char.isSpace (String.sub (newTxt, 0)) orelse Char.isSpace (String.sub (newTxt, size newTxt - 1)))
                 val attrs1 =
-                  if needSp andalso not (List.exists (fn a => #localName (#name a) = "space") (#attributes e)) then
-                    {name = {uri = SOME XmlName.xmlNamespace, prefix = SOME "xml", localName = "space"},
-                     value = "preserve", attrType = XmlDtd.CData, specified = true} :: #attributes e
+                  if needSp then
+                    xmlSpacePreserveAttr :: List.filter (fn a => not (#localName (#name a) = "space")) (#attributes e)
                   else #attributes e
               in {name = #name e, namespaces = #namespaces e, attributes = attrs1, children = [Xml.Text newTxt]} end
           end
@@ -1318,21 +1533,110 @@ struct
     in !total end
 
   fun extractMergeFieldName (instr : string) : string option =
-    let val toks = String.tokens Char.isSpace instr
+    let
+      val s = Ascii.trim instr
+      val n = String.size s
+      fun skipWs i = if i < n andalso Char.isSpace (String.sub (s, i)) then skipWs (i + 1) else i
+      fun scanWord i = if i < n andalso not (Char.isSpace (String.sub (s, i))) then scanWord (i + 1) else i
+      val kwEnd = scanWord 0
+      val kw = Ascii.toUpper (String.substring (s, 0, kwEnd))
     in
-      case toks of
-        kw :: fieldName :: _ =>
-          if Ascii.toUpper kw = "MERGEFIELD" then
-            SOME (String.implode (List.filter (fn c => c <> #"\"") (String.explode fieldName)))
-          else NONE
-      | _ => NONE
+      if kw <> "MERGEFIELD" then NONE
+      else
+        let val fStart = skipWs kwEnd
+        in
+          if fStart >= n then NONE
+          else if String.sub (s, fStart) = #"\"" then
+            let
+              fun findClose i =
+                if i >= n then i
+                else if String.sub (s, i) = #"\"" then i
+                else findClose (i + 1)
+              val fEnd = findClose (fStart + 1)
+              val nm = String.substring (s, fStart + 1, fEnd - (fStart + 1))
+            in if size nm > 0 then SOME nm else NONE end
+          else
+            let
+              val fEnd = scanWord fStart
+              val nm = String.substring (s, fStart, fEnd - fStart)
+            in if size nm > 0 then SOME nm else NONE end
+        end
     end
 
   fun fillMergeFields (ed : editor) (bindings : (string * string) list) : int =
     let
+      val () = drainPendingBody ed
       val count = ref 0
-      fun lookup nm =
-        Option.map #2 (List.find (fn (k, _) => Ascii.toLower k = Ascii.toLower nm) bindings)
+      val bindMap =
+        List.foldl (fn ((k, v), m) => StringMap.insert (m, Ascii.toLower k, v)) StringMap.empty bindings
+      fun lookup nm = StringMap.find (bindMap, Ascii.toLower nm)
+      fun runFldCharType (e : Xml.element) : string option =
+        if #localName (#name e) <> "r" then NONE
+        else Option.mapPartial (fn fc => wAttr (fc, "fldCharType")) (findLoc (e, "fldChar"))
+      fun runInstrText (e : Xml.element) : string =
+        if #localName (#name e) <> "r" then ""
+        else String.concat (List.map Xml.textContent (findLocs (e, "instrText")))
+      fun rewriteComplexFields (nodes : Xml.node list) : Xml.node list =
+        let
+          fun collectField (rest : Xml.node list, depth : int, instrRev : string list,
+                            preSepRev : Xml.node list, sepSeen : bool, rawRev : Xml.node list) =
+            case rest of
+              [] => (List.rev rawRev, [])
+            | nd :: tl =>
+                let
+                  val fcOpt = case nd of Xml.Element el => runFldCharType el | _ => NONE
+                in
+                  case fcOpt of
+                    SOME "begin" =>
+                      collectField (tl, depth + 1, instrRev,
+                                    if sepSeen then preSepRev else nd :: preSepRev, sepSeen, nd :: rawRev)
+                  | SOME "separate" =>
+                      if depth = 0 andalso not sepSeen then
+                        collectField (tl, 0, instrRev, nd :: preSepRev, true, nd :: rawRev)
+                      else
+                        collectField (tl, depth, instrRev,
+                                      if sepSeen then preSepRev else nd :: preSepRev, sepSeen, nd :: rawRev)
+                  | SOME "end" =>
+                      if depth = 0 then
+                        let
+                          val instr = String.concat (List.rev instrRev)
+                        in
+                          case Option.mapPartial (fn fnm => lookup fnm) (extractMergeFieldName instr) of
+                            SOME valStr =>
+                              (count := !count + 1;
+                               if sepSeen then
+                                 (List.rev preSepRev @ [Xml.Element (serializeRun (#conf ed) (simpleRun valStr)), nd], tl)
+                               else
+                                 let val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsWml)}
+                                     val sepRun = #node w "r" [] [#node w "fldChar" [#attr w ("fldCharType", "separate")] []]
+                                 in (List.rev preSepRev @ [sepRun, Xml.Element (serializeRun (#conf ed) (simpleRun valStr)), nd], tl) end)
+                          | NONE => (List.rev (nd :: rawRev), tl)
+                        end
+                      else
+                        collectField (tl, depth - 1, instrRev,
+                                      if sepSeen then preSepRev else nd :: preSepRev, sepSeen, nd :: rawRev)
+                  | _ =>
+                      let
+                        val iTxt =
+                          if depth = 0 andalso not sepSeen then
+                            (case nd of Xml.Element el => runInstrText el | _ => "")
+                          else ""
+                        val instrRev' = if size iTxt > 0 then iTxt :: instrRev else instrRev
+                      in
+                        collectField (tl, depth, instrRev',
+                                      if sepSeen then preSepRev else nd :: preSepRev, sepSeen, nd :: rawRev)
+                      end
+                end
+          fun go ([], accRev) = List.rev accRev
+            | go (nd :: tl, accRev) =
+                (case nd of
+                   Xml.Element el =>
+                     if runFldCharType el = SOME "begin" then
+                       let val (emitted, rem) = collectField (tl, 0, [], [nd], false, [nd])
+                       in go (rem, List.revAppend (emitted, accRev)) end
+                     else go (tl, nd :: accRev)
+                 | _ => go (tl, nd :: accRev))
+        in go (nodes, []) end
       fun updEl (e : Xml.element) =
         if #localName (#name e) = "fldSimple" then
           case Option.mapPartial extractMergeFieldName (wAttr (e, "instr")) of
@@ -1344,12 +1648,16 @@ struct
                      children = [Xml.Element (serializeRun (#conf ed) (simpleRun valStr))]})
                | NONE => e)
           | NONE => e
+        else if #localName (#name e) = "p" then
+          {name = #name e, namespaces = #namespaces e, attributes = #attributes e,
+           children = rewriteComplexFields (#children e)}
         else e
       val () = #mainDoc ed := mapXmlTree updEl (!(#mainDoc ed))
     in !count end
 
   fun setSdtTextByTag (ed : editor) {tag, text} : int =
     let
+      val () = drainPendingBody ed
       val count = ref 0
       fun updEl (e : Xml.element) =
         if #localName (#name e) = "sdt" then
@@ -1384,10 +1692,7 @@ struct
         case probed of
           SOME info => (#contentType info, #extension info, #cx info, #cy info)
         | NONE => ("image/png", "png", OoxmlUnit.inchToEmu 2.0, OoxmlUnit.inchToEmu 1.5)
-      val idx = !(#nextMedia ed)
-      val () = #nextMedia ed := idx + 1
-      val target = "media/image" ^ Int.toString idx ^ "." ^ ext
-      val pn = OpcUri.parse ("/word/" ^ target)
+      val (target, pn) = allocUniquePart (ed, #nextMedia ed, "media/image", ext)
       val () = Opc.setDefaultContentType (#opcEd ed) {extension = ext, contentType = ct}
       val () = Opc.setPartBytes (#opcEd ed) {name = pn, contentType = ct, data = bytes}
       val rId = Opc.addPartRel (#opcEd ed) (#mainPart ed, {
@@ -1413,37 +1718,40 @@ struct
     let
       val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsWml)}
       val id = allocId ed
-      val cdoc =
+      val () =
         case !(#commentsDoc ed) of
-          SOME d => d
+          SOME _ => ()
         | NONE =>
             let
               val existing =
                 case #basePkg ed of
                   SOME pkg =>
                     (case findRelPart (pkg, SOME (#mainPart ed), OoxmlNs.RelComments) of
-                       SOME pn => if Opc.hasPart (pkg, pn) then SOME (Opc.readPartXml (pkg, pn)) else NONE
+                       SOME pn => if Opc.hasPart (pkg, pn) then SOME (pn, Opc.readPartXml (pkg, pn)) else NONE
                      | NONE => NONE)
                 | NONE => NONE
             in
               case existing of
-                SOME d => d
+                SOME (pn, d) => (#commentsPart ed := pn; #commentsDoc ed := SOME d)
               | NONE =>
-                  (ignore (Opc.addPartRel (#opcEd ed) (#mainPart ed, {
-                     relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelComments),
-                     target = "comments.xml", targetMode = Opc.Internal
-                   }));
-                   mkXmlDoc (#el w "comments" [#decl w] []))
+                  let
+                    val pn = !(#commentsPart ed)
+                    val relTgt = OpcUri.relativeTarget {sourcePart = SOME (#mainPart ed), targetPart = pn}
+                  in
+                    ignore (Opc.addPartRel (#opcEd ed) (#mainPart ed, {
+                      relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelComments),
+                      target = relTgt, targetMode = Opc.Internal
+                    }));
+                    #commentsDoc ed := SOME (mkXmlDoc (#el w "comments" [#decl w] []))
+                  end
             end
       val attrs =
-        [#attr w ("id", Int.toString id), #attr w ("author", author)]
+        [#attr w ("id", fmtIntA id), #attr w ("author", author)]
         @ (case initials of SOME s => [#attr w ("initials", s)] | NONE => [])
         @ (case date of SOME inst => [#attr w ("date", CalendarFormat.toRfc3339Utc inst)] | NONE => [])
       val cEl = #node w "comment" attrs [Xml.Element (serializeParagraph (#conf ed) (simpleParagraph text))]
-      val root = #root cdoc
-      val newRoot = {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = #children root @ [cEl]}
     in
-      #commentsDoc ed := SOME (mkXmlDoc newRoot);
+      #pendingCommentsRev ed := cEl :: !(#pendingCommentsRev ed);
       id
     end
 
@@ -1451,33 +1759,36 @@ struct
     let
       val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsWml)}
       val id = allocId ed
-      val fdoc =
+      val () =
         case !(#footnotesDoc ed) of
-          SOME d => d
+          SOME _ => ()
         | NONE =>
             let
               val existing =
                 case #basePkg ed of
                   SOME pkg =>
                     (case findRelPart (pkg, SOME (#mainPart ed), OoxmlNs.RelFootnotes) of
-                       SOME pn => if Opc.hasPart (pkg, pn) then SOME (Opc.readPartXml (pkg, pn)) else NONE
+                       SOME pn => if Opc.hasPart (pkg, pn) then SOME (pn, Opc.readPartXml (pkg, pn)) else NONE
                      | NONE => NONE)
                 | NONE => NONE
             in
               case existing of
-                SOME d => d
+                SOME (pn, d) => (#footnotesPart ed := pn; #footnotesDoc ed := SOME d)
               | NONE =>
-                  (ignore (Opc.addPartRel (#opcEd ed) (#mainPart ed, {
-                     relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelFootnotes),
-                     target = "footnotes.xml", targetMode = Opc.Internal
-                   }));
-                   mkXmlDoc (#el w "footnotes" [#decl w] []))
+                  let
+                    val pn = !(#footnotesPart ed)
+                    val relTgt = OpcUri.relativeTarget {sourcePart = SOME (#mainPart ed), targetPart = pn}
+                  in
+                    ignore (Opc.addPartRel (#opcEd ed) (#mainPart ed, {
+                      relType = OoxmlNs.relUri (#conf ed, OoxmlNs.RelFootnotes),
+                      target = relTgt, targetMode = Opc.Internal
+                    }));
+                    #footnotesDoc ed := SOME (mkXmlDoc (#el w "footnotes" [#decl w] []))
+                  end
             end
-      val fEl = #node w "footnote" [#attr w ("id", Int.toString id)] [Xml.Element (serializeParagraph (#conf ed) (simpleParagraph text))]
-      val root = #root fdoc
-      val newRoot = {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = #children root @ [fEl]}
+      val fEl = #node w "footnote" [#attr w ("id", fmtIntA id)] [Xml.Element (serializeParagraph (#conf ed) (simpleParagraph text))]
     in
-      #footnotesDoc ed := SOME (mkXmlDoc newRoot);
+      #pendingFootnotesRev ed := fEl :: !(#pendingFootnotesRev ed);
       id
     end
 
@@ -1485,13 +1796,12 @@ struct
     let
       val w = XmlBuild.ns {prefix = SOME "w", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsWml)}
       val r = XmlBuild.ns {prefix = SOME "r", uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsRel)}
-      val idx = if isHeader then let val i = !(#nextHeader ed) in #nextHeader ed := i + 1; i end
-                else let val i = !(#nextFooter ed) in #nextFooter ed := i + 1; i end
-      val (tag, refTag, target, ct, relKind) =
-        if isHeader then ("hdr", "headerReference", "header" ^ Int.toString idx ^ ".xml", ctHeader, OoxmlNs.RelHeader)
-        else ("ftr", "footerReference", "footer" ^ Int.toString idx ^ ".xml", ctFooter, OoxmlNs.RelFooter)
+      val (tag, refTag, counter, relPrefix, ct, relKind) =
+        if isHeader then ("hdr", "headerReference", #nextHeader ed, "header", ctHeader, OoxmlNs.RelHeader)
+        else ("ftr", "footerReference", #nextFooter ed, "footer", ctFooter, OoxmlNs.RelFooter)
+      val (target, pn) = allocUniquePart (ed, counter, relPrefix, "xml")
       val partXml = mkXmlDoc (#el w tag [#decl w, #decl r] (List.map (serializeBlock (#conf ed)) blocks))
-      val () = Opc.setPartXml (#opcEd ed) {name = OpcUri.parse ("/word/" ^ target), contentType = ct, doc = partXml}
+      val () = Opc.setPartXml (#opcEd ed) {name = pn, contentType = ct, doc = partXml}
       val rId = Opc.addPartRel (#opcEd ed) (#mainPart ed, {relType = OoxmlNs.relUri (#conf ed, relKind), target = target, targetMode = Opc.Internal})
       val refNode = #node w refTag [#attr w ("type", kind), #attr r ("id", rId)] []
     in
@@ -1502,8 +1812,14 @@ struct
             [Xml.Element sp] =>
               let
                 val filtered = List.filter (fn Xml.Element e => not (#localName (#name e) = refTag andalso wAttr (e, "type") = SOME kind) | _ => true) (#children sp)
-              in init @ [Xml.Element {name = #name sp, namespaces = #namespaces sp, attributes = #attributes sp, children = refNode :: filtered}] end
-          | _ => init @ [Xml.Element (#el w "sectPr" [] [refNode])]
+                val withTitlePg =
+                  if kind = "first" andalso not (List.exists (fn Xml.Element e => #localName (#name e) = "titlePg" | _ => false) filtered) then
+                    filtered @ [#node w "titlePg" [] []]
+                  else filtered
+              in init @ [Xml.Element {name = #name sp, namespaces = #namespaces sp, attributes = #attributes sp, children = refNode :: withTitlePg}] end
+          | _ =>
+              let val extra = if kind = "first" then [#node w "titlePg" [] []] else []
+              in init @ [Xml.Element (#el w "sectPr" [] (refNode :: extra))] end
         end)
     end
 
@@ -1512,65 +1828,102 @@ struct
 
   fun acceptAllRevisions (ed : editor) : int =
     let
+      val () = drainPendingBody ed
       val count = ref 0
-      fun transformNodes (ns : Xml.node list) : Xml.node list =
-        List.concat (List.map (fn n =>
-          case n of
-            Xml.Element e =>
-              (case #localName (#name e) of
-                 "ins" => (count := !count + 1; transformNodes (#children e))
-               | "del" => (count := !count + 1; [])
-               | _ => [Xml.Element {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = transformNodes (#children e)}])
-          | other => [other]) ns)
+      fun transformNodes (depth : int, ns : Xml.node list) : Xml.node list =
+        if depth <= 0 then ns
+        else
+          List.concat (List.map (fn n =>
+            case n of
+              Xml.Element e =>
+                if isWmlName (#name e) then
+                  (case #localName (#name e) of
+                     "ins" => (count := !count + 1; transformNodes (depth - 1, #children e))
+                   | "del" => (count := !count + 1; [])
+                   | _ => [Xml.Element {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = transformNodes (depth - 1, #children e)}])
+                else [Xml.Element {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = transformNodes (depth - 1, #children e)}]
+            | other => [other]) ns)
       val doc = !(#mainDoc ed)
       val root = #root doc
       val () = #mainDoc ed := {
         version = #version doc, encoding = #encoding doc, standalone = #standalone doc,
         baseUri = #baseUri doc, prolog = #prolog doc, doctype = #doctype doc,
-        root = {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = transformNodes (#children root)},
+        root = {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = transformNodes (maxDocxDepth, #children root)},
         epilog = #epilog doc
       }
     in !count end
 
   fun rejectAllRevisions (ed : editor) : int =
     let
+      val () = drainPendingBody ed
       val count = ref 0
-      fun restoreDelText (n : Xml.node) : Xml.node =
-        case n of
-          Xml.Element e =>
-            let
-              val nm =
-                if #localName (#name e) = "delText" then
-                  {uri = #uri (#name e), prefix = #prefix (#name e), localName = "t"}
-                else #name e
-            in Xml.Element {name = nm, namespaces = #namespaces e, attributes = #attributes e, children = List.map restoreDelText (#children e)} end
-        | other => other
-      fun transformNodes (ns : Xml.node list) : Xml.node list =
-        List.concat (List.map (fn n =>
+      fun restoreDelText (depth : int, n : Xml.node) : Xml.node =
+        if depth <= 0 then n
+        else
           case n of
             Xml.Element e =>
-              (case #localName (#name e) of
-                 "ins" => (count := !count + 1; [])
-               | "del" => (count := !count + 1; List.map restoreDelText (transformNodes (#children e)))
-               | _ => [Xml.Element {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = transformNodes (#children e)}])
-          | other => [other]) ns)
+              let
+                val nm =
+                  if isWmlName (#name e) andalso #localName (#name e) = "delText" then
+                    {uri = #uri (#name e), prefix = #prefix (#name e), localName = "t"}
+                  else #name e
+              in Xml.Element {name = nm, namespaces = #namespaces e, attributes = #attributes e, children = List.map (fn ch => restoreDelText (depth - 1, ch)) (#children e)} end
+          | other => other
+      fun transformNodes (depth : int, ns : Xml.node list) : Xml.node list =
+        if depth <= 0 then ns
+        else
+          List.concat (List.map (fn n =>
+            case n of
+              Xml.Element e =>
+                if isWmlName (#name e) then
+                  (case #localName (#name e) of
+                     "ins" => (count := !count + 1; [])
+                   | "del" => (count := !count + 1; List.map (fn ch => restoreDelText (depth - 1, ch)) (transformNodes (depth - 1, #children e)))
+                   | _ => [Xml.Element {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = transformNodes (depth - 1, #children e)}])
+                else [Xml.Element {name = #name e, namespaces = #namespaces e, attributes = #attributes e, children = transformNodes (depth - 1, #children e)}]
+            | other => [other]) ns)
       val doc = !(#mainDoc ed)
       val root = #root doc
       val () = #mainDoc ed := {
         version = #version doc, encoding = #encoding doc, standalone = #standalone doc,
         baseUri = #baseUri doc, prolog = #prolog doc, doctype = #doctype doc,
-        root = {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = transformNodes (#children root)},
+        root = {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = transformNodes (maxDocxDepth, #children root)},
         epilog = #epilog doc
       }
     in !count end
 
   fun flushEditor (ed : editor) =
-    (Opc.setPartXml (#opcEd ed) {name = #mainPart ed, contentType = #mainCt ed, doc = !(#mainDoc ed)};
+    (drainPendingBody ed;
+     Opc.setPartXml (#opcEd ed) {name = #mainPart ed, contentType = #mainCt ed, doc = !(#mainDoc ed)};
      (case !(#commentsDoc ed) of
-        SOME cd => Opc.setPartXml (#opcEd ed) {name = OpcUri.parse "/word/comments.xml", contentType = ctComments, doc = cd}
+        SOME cd =>
+          let
+            val pending = List.rev (!(#pendingCommentsRev ed))
+            val doc' =
+              if null pending then cd
+              else
+                let val root = #root cd
+                in
+                  #pendingCommentsRev ed := [];
+                  let val updated = mkXmlDoc {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = #children root @ pending}
+                  in #commentsDoc ed := SOME updated; updated end
+                end
+          in Opc.setPartXml (#opcEd ed) {name = !(#commentsPart ed), contentType = ctComments, doc = doc'} end
       | NONE => ());
      (case !(#footnotesDoc ed) of
-        SOME fd => Opc.setPartXml (#opcEd ed) {name = OpcUri.parse "/word/footnotes.xml", contentType = ctFootnotes, doc = fd}
+        SOME fd =>
+          let
+            val pending = List.rev (!(#pendingFootnotesRev ed))
+            val doc' =
+              if null pending then fd
+              else
+                let val root = #root fd
+                in
+                  #pendingFootnotesRev ed := [];
+                  let val updated = mkXmlDoc {name = #name root, namespaces = #namespaces root, attributes = #attributes root, children = #children root @ pending}
+                  in #footnotesDoc ed := SOME updated; updated end
+                end
+          in Opc.setPartXml (#opcEd ed) {name = !(#footnotesPart ed), contentType = ctFootnotes, doc = doc'} end
       | NONE => ()))
 
   fun commitToBytes wopts ed = (flushEditor ed; Opc.commitToBytes wopts (#opcEd ed))
