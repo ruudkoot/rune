@@ -7,15 +7,18 @@ val stat = _prim "fiber_stat" : int -> int
 val live = 0 val ready = 1 val outside = 10
 fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
 fun say s = print (s ^ "\n")
+(* two fibers that each write one thing and then read the other's: a call of
+   the runtime between, so that of two workers' at least one sees both *)
+fun met () = ignore ((_prim "fiber_stat" : int -> int) 0)
 fun later f =
   let
     val got = ref NONE and who = ref NONE
-    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w; get () end
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; met (); if isSome (!got) then () else Fiber.park w; get () end
   in
     ignore (Fiber.spawn (fn () =>
       let
         val s = f () handle SML90.Interrupt => "interrupted" | IO.Io {function, cause, ...} => function ^ ": " ^ exnMessage cause | e => exnName e
-      in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, ())) | NONE => () end));
+      in got := SOME s; met (); case !who of SOME w => ignore (Fiber.unpark (w, ())) | NONE => () end));
     get
   end
 fun upto n = List.tabulate (n, fn i => i)

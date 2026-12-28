@@ -15,13 +15,16 @@ structure S = Socket
 (* what is said is kept until the standard output is itself again *)
 val said = ref ([] : string list)
 fun say s = said := s :: !said
+(* two fibers that each write one thing and then read the other's: a call of
+   the runtime between, so that of two workers' at least one sees both *)
+fun met () = ignore ((_prim "fiber_stat" : int -> int) 0)
 fun later f =
   let
     val got = ref NONE and who = ref NONE
-    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w end
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; met (); case !got of SOME s => s | NONE => Fiber.park w end
     fun why f = f () handle OS.SysErr (s, _) => s | SML90.Interrupt => "interrupted"
   in
-    ignore (Fiber.spawn (fn () => let val s = why f in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
+    ignore (Fiber.spawn (fn () => let val s = why f in got := SOME s; met (); case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
     get
   end
 (* the kth text of n characters, made afresh, of which no two places look

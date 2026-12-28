@@ -1368,7 +1368,7 @@ static void calls(void) {
 }
 static void full_pool(void) {
     enum { N = 7, HELPERS = 2 };
-    IoHubOptions options = { backend, HELPERS };
+    IoHubOptions options = { .backend = backend, .helpers = HELPERS };
     IoHub *h = io_hub_new(&options);
     Io *was = io;
     if (!flies()) { io_hub_free(h); return; }
@@ -1697,7 +1697,7 @@ static void copies(void) {
    queue only until it has been taken out */
 static void close_waits(void) {
     if (!flies()) return;
-    IoHubOptions options = { backend, 1 };
+    IoHubOptions options = { .backend = backend, .helpers = 1 };
     IoHub *h = io_hub_new(&options);
     Io *was = io;
     int p[2];
@@ -2587,7 +2587,7 @@ static void in_its_place(void) {
 
     /* a close: of what no context has used, nothing is done */
     pair(NET_STREAM, s);
-    SAME("not known", io_close_now(io, s[0], &r), 0);
+    SAME("not known", io_close_now(io, s[0], -1, &r), 0);
     CHECK("nothing done", r == 77 && sys_net_nonblocking(s[0], -1) == 0);
     /* of what has an operation in flight, which ends by it; and what was over and not taken stays, in its order */
     pair(NET_STREAM, t);
@@ -2598,7 +2598,7 @@ static void in_its_place(void) {
         io_submit(io, c);
         put_past(t[0], "first");
         while (io_in_flight(io) > 2) io_wait(io, TIME_NEVER);
-        SAME("known", io_close_now(io, s[1], &r), 1);
+        SAME("known", io_close_now(io, s[1], -1, &r), 1);
         SAME("closed", r, 0);
         CHECK("the descriptor is gone", sys_net_nonblocking(s[1], -1) < 0);
         put_past(t[1], "last");
@@ -2607,8 +2607,20 @@ static void in_its_place(void) {
         CHECK("each as it ended", a->result == 5 && b->ended == IO_CLOSED && c->result == 4);
         io_op_free(a); io_op_free(b); io_op_free(c);
         r = 77;
-        SAME("not known any more", io_close_now(io, s[1], &r), 0);
+        SAME("not known any more", io_close_now(io, s[1], -1, &r), 0);
         CHECK("and nothing done", r == 77);
+        /* and in its place at once a copy of another: here of a pipe's end */
+        int ends[2], other[2];
+        char byte = 0;
+        CHECK("two pipes", sys_pipe(ends) == 0 && sys_pipe(other) == 0);
+        IoOp *d = op_on(IO_READ, ends[0], 8);
+        io_submit(io, d);
+        SAME("known too", io_close_now(io, ends[0], other[1], &r), 1);
+        SAME("the copy's number", r, ends[0]);
+        CHECK("what waited ended", next() == d && d->ended == IO_CLOSED);
+        CHECK("it is the other's", sys_write_fd(ends[0], "x", 1) == 1 && sys_read_fd(other[0], &byte, 1, NULL) == 1 && byte == 'x');
+        sys_close_fd(ends[0]); sys_close_fd(ends[1]); sys_close_fd(other[0]); sys_close_fd(other[1]);
+        io_op_free(d);
     } else sys_net_close(s[1]);
     sys_net_close(s[0]);
 
@@ -2664,7 +2676,7 @@ static void in_its_place(void) {
 
 /* what is asked wrongly, or cannot be had */
 static void refusals(void) {
-    IoHubOptions options = { "no such", 0 };
+    IoHubOptions options = { .backend = "no such" };
     errno = 0;
     CHECK("no backend of the name", io_hub_new(&options) == NULL && errno == EINVAL);
     errno = 0;
@@ -2935,7 +2947,7 @@ int main(int argc, char **argv) {
         else { printf("FAIL io_test: %s?\n", argv[i]); return 2; }
     }
     if (old) old_system();
-    IoHubOptions options = { backend, 0 };
+    IoHubOptions options = { .backend = backend };
     hub = io_hub_new(&options);
     io = hub ? io_new(hub, NULL) : NULL;
     if (!io && backend && strcmp(backend, "uring") == 0 && !makes_ring()) { printf("no ring here: %s\n", strerror(errno)); return 0; }

@@ -62,15 +62,21 @@ val () = List.app IO.close [infd, outfd]
 val _ = Runtime.maskInterrupt true
 val pid = soon ()
 val () = say (caught (fn () => (reaped pid; OS.Process.sleep (ms 1); "slept through")))
-val () = say ("the mask gone: " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); "missed")))
+(* (at once; but one from outside is brought by the first worker's thread,
+   which may not have run yet when another worker sees that its sender ended) *)
+fun missed () = if Fiber.workers () = 1 then "missed" else spin 0
+val () = say ("the mask gone: " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); missed ())))
 
+(* two fibers that each write one thing and then read the other's: a call of
+   the runtime between, so that of two workers' at least one sees both *)
+fun met () = ignore ((_prim "fiber_stat" : int -> int) 0)
 (* f in a fiber of its own, and what waits for what it gives *)
 fun apart f =
   let
     val got = ref NONE and who = ref NONE
-    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w end
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; met (); case !got of SOME s => s | NONE => Fiber.park w end
   in
-    ignore (Fiber.spawn (fn () => let val s = caught f in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
+    ignore (Fiber.spawn (fn () => let val s = caught f in got := SOME s; met (); case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
     get
   end
 (* found by the poll of another, which masks it and goes on: here with the
@@ -89,13 +95,16 @@ val () = say ("and it computes too: " ^ caught (fn () => let fun spin n = spin (
 val () = reaped pid
 val pid = soon ()
 val _ = Runtime.maskInterrupt true
-val () = say (caught (fn () => (reaped pid; Fiber.yield (); "masked")) ^ ", " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); "missed")))
+val () = say (caught (fn () => (reaped pid; Fiber.yield (); "masked")) ^ ", " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); missed ())))
 
 (* another asks for it, and is kept for that where nothing else has its name;
    once it has ended this one asks again *)
 val collect = _prim "rt_collect" : unit -> unit
 val a = apart (fn () => (ignore (Runtime.catchInterrupt ()); Int.toString (Fiber.park (Fiber.wait ()))))
-val () = Fiber.yield ()
+(* (until it waits: this fiber, the one that sleeps and that one are then all
+   but the busy one, which is always ready) *)
+fun parked () = if stat live - stat ready < 3 then (Fiber.yield (); parked ()) else ()
+val () = parked ()
 val () = collect ()
 val pid = soon ()
 val () = say ("another asked: " ^ a ())

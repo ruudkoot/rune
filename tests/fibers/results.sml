@@ -27,9 +27,9 @@ struct
 end
 val nfibers = 6
 val rounds = case CommandLine.arguments () of n :: _ => valOf (Int.fromString n) | [] => 40
-val errors = ref 0
-val checks = ref 0
-fun check b = (checks := !checks + 1; if b then () else errors := !errors + 1)
+val errors = Atomic.new 0
+val checks = Atomic.new 0
+fun check b = (ignore (Atomic.fetchAdd (checks, 1)); if b then () else ignore (Atomic.fetchAdd (errors, 1)))
 fun yieldThen (x : int) = (Fiber.yield (); x)
 (* Each function loops k times first (a tail call of itself), which keeps the inliner off it: the
    pass applies only to a function that is still called. *)
@@ -76,8 +76,8 @@ fun worker (id : int) () =
             | Nothing => check (x mod 3 = 2)
         in go (i + 1) end
   in go 0 end
-val finished = ref 0
-val _ = List.tabulate (nfibers, fn id => Fiber.spawn (fn () => (worker (id + 1) (); finished := !finished + 1)))
-fun wait () = if !finished < nfibers then (Fiber.yield (); wait ()) else ()
+val finished = Atomic.new 0
+val _ = List.tabulate (nfibers, fn id => Fiber.spawn (fn () => (worker (id + 1) (); ignore (Atomic.fetchAdd (finished, 1)))))
+fun wait () = if Atomic.get finished < nfibers then (Fiber.yield (); wait ()) else ()
 val () = wait ()
-val () = print ("results in globals: " ^ Int.toString (!checks) ^ " checks, " ^ Int.toString (!errors) ^ " wrong\n")
+val () = print ("results in globals: " ^ Int.toString (Atomic.get checks) ^ " checks, " ^ Int.toString (Atomic.get errors) ^ " wrong\n")
