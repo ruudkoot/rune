@@ -617,7 +617,10 @@ watchdog that skips a case that hangs or runs out of memory and goes on;
 that compares what it compiles and runs across levels, engines, builds and
 hosts (`levels/*`, `register/*`, `jit/*`, `units/*`, `units-stack/*`,
 `positions/*`, `cross/*`, `reproducible/*`, `bootstrap/*`, and the
-generated programs of functors, `functors/*`, below;
+generated programs of functors, `functors/*`, below, and the exits of
+rscheme, rlisp and rprolog, `ends/*`: an exit with 0, 1 and 3 and the end of
+the program, by each way of linking and on each engine, print what was
+written before them and give their status;
 `tests/runner/oracles.sml`), and the tools' suites (`ir/*`, `doc/*`, `lib/*`,
 `flexrec/*`, `overloading/*`, `compiler/*`, `limits/*`, `gc-log/*`, `colour/*`, and the scenarios of
 `tests/deps`, `tests/dynamic`, `tests/buildfile` and `tests/units` as

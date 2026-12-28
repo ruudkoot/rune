@@ -1,6 +1,6 @@
-(* A program behind another, as those that rscheme, rlisp and rprolog compile
-   come behind the library's units and the epilogue that ends them: it has an
-   end of its own. *)
+(* A program that goes on behind the end of another, as one does that has loaded
+   the units of another (Runtime.load), the epilogue that ends it among them: it
+   has an end of its own. *)
 fun say s = print (s ^ "\n")
 val () = OS.Process.atExit (fn () => say "the first of the one before")
 val () = OS.Process.atExit (fn () => (say "one that raises"; raise Fail "nobody hears"))

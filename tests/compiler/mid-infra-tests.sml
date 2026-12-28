@@ -199,6 +199,24 @@ struct
       u
     end
 
+  (* what ends a program: the unit that a layer has last *)
+  fun mkEndUnit (tgt : string) : Link.unitCode =
+    let
+      val savedTgt = !CompilerSettings.target
+      val () = CompilerSettings.target := tgt
+      val u =
+        MB.compileMidUnit {
+          identity = "basis:epilogue.sml@test",
+          mid = [M.Do ([], MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, MB.cStr "the end\n"), M.Return (M.Atom M.Unit)))],
+          imports = [],
+          exports = [],
+          onError = fn msg => TestFail msg
+        }
+      val () = CompilerSettings.target := savedTgt
+    in
+      u
+    end
+
   fun testSupportAndRlb1 (tmpDir : string) : unit =
     let
       (* Verify missing loadDir / empty loadFiles raise SupportError without leaking FDs *)
@@ -240,10 +258,12 @@ struct
           val () = OS.FileSys.mkDir supDir
           val u1Path = OS.Path.joinDirFile {dir = supDir, file = "sup.rbu"}
           val () = UnitFile.write (u1Path, fp, baseU1)
+          val endPath = OS.Path.joinDirFile {dir = supDir, file = "end.rbu"}
+          val () = UnitFile.write (endPath, fp, mkEndUnit tgt)
           val manifestPath = OS.Path.joinDirFile {dir = supDir, file = "units"}
           val () =
             let val out = TextIO.openOut manifestPath in
-              (TextIO.output (out, u1Path ^ "\n"); TextIO.closeOut out)
+              (TextIO.output (out, u1Path ^ "\n" ^ endPath ^ "\n"); TextIO.closeOut out)
               handle e => (TextIO.closeOut out handle _ => (); raise e)
             end
           val layer = MS.loadDir supDir
@@ -254,7 +274,14 @@ struct
           val () = assert (not (null (MS.findAll (layer, "TestSup.add_ten"))), "MidSupport.findAll")
           val () = assert (containsSub ("TestSup.add_ten", MS.formatManifest layer), "MidSupport.formatManifest")
           val merged = MS.merge (layer, MS.empty tgt)
-          val () = assertEqInt (List.length (MS.units merged), 1, "MidSupport.merge units")
+          val () = assertEqInt (List.length (MS.units merged), 2, "MidSupport.merge units")
+          val (others, ends) = MS.parted (MS.units layer)
+          val () = assertEqInt (List.length others, 1, "MidSupport.parted: what a base image is made of")
+          val () = assertEqStr (String.concatWith " " (List.map #identity ends), #identity (MS.ending supDir), "MidSupport.ending")
+          val noEndDir = OS.Path.joinDirFile {dir = tmpDir, file = "no_end_" ^ tgt}
+          val () = OS.FileSys.mkDir noEndDir
+          val () = FileIo.writeText (OS.Path.joinDirFile {dir = noEndDir, file = "units"}, u1Path ^ "\n")
+          val () = expectSupportErr ("ending of a layer without one", fn () => MS.ending noEndDir)
 
           val tailU = mkTailUnit (tgt, layer)
           val rblPath = OS.Path.joinDirFile {dir = tmpDir, file = "base_" ^ tgt ^ ".rbl"}
@@ -263,7 +290,7 @@ struct
           val () = LinkBase.writePrelinkedBase {
             baseDigest = "dig123",
             target = tgt,
-            units = MS.units layer,
+            units = others,
             outPath = rblPath
           }
           val () = assert (EmitBase.baseHeaderMatches {
@@ -280,10 +307,11 @@ struct
           }), "EmitBase.baseHeaderMatches false on wrong digest")
           val () = LinkBase.linkWithBase {
             basePath = rblPath,
-            tailUnits = [tailU],
+            tailUnits = [tailU, MS.ending supDir],
             target = tgt,
             out = incRbcPath
           }
+          (* the end stands before the program among these, and is linked last *)
           val () = MS.linkWithSupport {
             units = MS.units layer @ [tailU],
             target = tgt,

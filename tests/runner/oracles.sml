@@ -920,6 +920,60 @@ struct
                     ("lisp", "bin/rlisp", ["examples/hello.lisp"])]
     end
 
+  (* the end of what a front end compiles: a program that writes a word and
+     asks for a status, or for none, ends with that and has its word written,
+     whichever way it is linked and whatever runs it. The unit that ends a
+     program is linked last: behind a base image, which is held to the link of
+     all the units (--verify-store), and where there is none (docs/units.md,
+     Linking) *)
+  fun frontEndEnds compiler =
+    let
+      val dir = run ^ "/ends/" ^ compiler
+      val () = scratch dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL ends/" ^ compiler ^ ": " ^ why ^ "\n")
+      (* its file's suffix, what it writes, its options and its text *)
+      fun program NONE =
+            (case compiler of
+               "rscheme" => (".scm", "word", [], "(import (scheme base) (scheme write)) (display \"word\")\n")
+             | "rlisp" => (".lisp", "word", [], "(princ \"word\")\n")
+             | _ => (".pl", "wordtrue.\n", ["-g", "main"], "main :- write(word).\n"))   (* with the goal's answer *)
+        | program (SOME n) =
+            (case compiler of
+               "rscheme" => (".scm", "word", [], "(import (scheme base) (scheme write) (scheme process-context)) (display \"word\") (exit " ^ n ^ ")\n")
+             | "rlisp" => (".lisp", "word", ["--ext=os"], "(princ \"word\") (rlisp-ext:exit " ^ n ^ ")\n")
+             | _ => (".pl", "word", ["-g", "main"], "main :- write(word), halt(" ^ n ^ ").\n"))
+      fun one (way, options, engines) ending =
+        let
+          val (suffix, word, own, text) = program ending
+          val what = way ^ "-" ^ getOpt (ending, "end")
+          val src = f (what ^ suffix) and out = f (what ^ ".rbc") and err = f (what ^ ".err")
+          fun ran engine =
+            let
+              val code = exec {cmd = engine @ [out], dir = NONE, stdin = "", stdout = f (what ^ ".out"), stderr = err, timeout = 120}
+              val said = read (f (what ^ ".out"))
+            in
+              if Int.toString code = getOpt (ending, "0") andalso said = word andalso read err = "" then ()
+              else fail (String.concatWith " " (what :: engine) ^ ": exits " ^ Int.toString code ^ " and writes \"" ^ String.toString said ^ "\": "
+                         ^ firstNonEmpty err)
+            end
+        in
+          write (src, text);
+          (* the least of the lints: the libraries compiled before had no more, and more would compile them anew *)
+          if exec {cmd = ["bin/" ^ compiler, "--lint=0"] @ own @ options @ [src, "-o", out], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0} <> 0
+          then fail (what ^ ": " ^ firstNonEmpty err)
+          else List.app ran engines
+        end
+      fun each (way, endings) = List.app (one way) endings
+    in
+      each (("base", [], [["bin/runevm"], ["bin/runevm", "--jit=off"], ["bin/runevm", "--jit=all", "--jit-tier=2"]]), [NONE, SOME "0", SOME "1", SOME "3"]);
+      each (("stack", ["--target=stack"], [["bin/runevm-stack"]]), [NONE, SOME "3"]);
+      each (("units", ["--no-stdlib"], [["bin/runevm"]]), [NONE, SOME "3"]);
+      each (("O2", ["-O2"], [["bin/runevm"]]), [NONE, SOME "3"]);
+      each (("native", ["--native"], [["bin/runevm", "--native"]]), [NONE, SOME "3"]);
+      each (("verified", ["--verify-store", "--store", f "store"], [["bin/runevm"]]), [NONE])
+    end
+
   (* images and an executable: one the VM wrote is
      carried on by the executable of its program, in native code where the
      program's allows it, and by that of another program, which has no code
@@ -2231,6 +2285,7 @@ struct
     | ["exe-one", "--aarch64", src] => SOME (fn () => exeOne (forA64, src, false))
     | ["exe-one", "--aarch64", "--mixed", src] => SOME (fn () => exeOne (forA64, src, true))
     | ["exe-front-ends", "--aarch64"] => SOME exeFrontEnds
+    | ["front-end-ends", compiler] => SOME (fn () => frontEndEnds compiler)
     | ["exe-images"] => SOME exeImages
     | ["exe-load"] => SOME exeLoad
     | ["exe-runtime"] => SOME exeRuntime
@@ -2285,6 +2340,7 @@ struct
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
         | ["exe-bootstrap", _] => ["bin/rune.rbc", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | ["exe-front-ends", _] => ["bin/rprolog", "bin/rscheme", "bin/rlisp", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
+        | ["front-end-ends", compiler] => ["bin/" ^ compiler, "bin/runevm-stack"]
         | "aot-one" :: "--aarch64" :: _ => [#vm forA64]
         | "exe-one" :: "--aarch64" :: _ => [#vm forA64, "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
@@ -2464,6 +2520,11 @@ struct
                     @ [job ("@front-ends", ["exe-front-ends", "--aarch64"], [], 1, 1000, 3600),
                        job ("@bootstrap", ["exe-bootstrap", "--aarch64"], [], 1, 3000, 14400)])]
             end)),
+       (* the end of what the front ends compile *)
+       tagged ["check"]
+         (Test.describe "ends"
+            (List.map (fn c => Test.tag ("component:" ^ c) (job (c, ["front-end-ends", c], [], 1, 1000, 1800)))
+                      ["rscheme", "rlisp", "rprolog"])),
        (* the stack bytecode's own checks: the compiler's of the code it makes, and the VM's of every instruction *)
        tagged ["check", "component:runtime/stack", "component:compiler"]
          (Test.describe "stack"

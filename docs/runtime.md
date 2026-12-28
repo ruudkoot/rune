@@ -1396,12 +1396,14 @@ masked it, since nothing else may ever end it. A `fiber_interrupt` comes too
 late for that wait and is dropped, so another fiber cannot take from what is
 written (`tests/fibers/endcut.sml`).
 
-A program may also begin where another ended: rscheme, rlisp and rprolog link
-what they compile behind the library's units, whose last (`epilogue.sml`) ends
-the program that they are. `RuneExit.ended` therefore gives back the mask that
-was there before the end and has the next end begin as the first did, with the
-actions registered since and an exit that waits for nobody
-(`tests/fibers/behind_end.sml`).
+The end is the last unit's, `epilogue.sml`, which every compiler links behind all
+else: rscheme, rlisp and rprolog, which have it with the rest of the library
+compiled before, too ([units.md](units.md), *Linking*).
+A program goes on behind such an end where it has loaded the units of another
+(`Runtime.load`), whose last is that one's epilogue. `RuneExit.ended` therefore
+gives back the mask that was there before the end and has the next end begin as
+the first did, with the actions registered since and an exit that waits for
+nobody (`tests/fibers/behind_end.sml`).
 
 `fiber_interrupt (f, e)` is an interrupt of the program's own, for any fiber.
 What waits in a fiber are bits of `Fiber.pending`, one for each kind, so that

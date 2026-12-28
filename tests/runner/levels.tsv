@@ -338,6 +338,9 @@ slow	docs/figures	67.4
 slow	documentation/faults	85.5
 slow	documentation/features	10.0
 slow	documentation/signatures	8.0
+slow	ends/rlisp	115.3
+slow	ends/rprolog	34.0
+slow	ends/rscheme	51.0
 slow	equality/register	67.9
 slow	equality/stack	18.1
 slow	exe/@bootstrap	100.5

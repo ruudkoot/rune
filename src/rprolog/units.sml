@@ -3796,7 +3796,7 @@ struct
           val fp = MidPipeline.fingerprint ()
           val supDir = pathJoin (supRoot, tgt)
           val supLayer = SupportAbi.loadDir supDir
-          val supUnits = SupportAbi.units supLayer
+          val (supUnits, _) = MidSupport.parted (SupportAbi.units supLayer)   (* the end comes behind the base *)
           val supDig = Pickle.hash (SupportAbi.formatManifest supLayer)
           val tgtDir = pathJoin (outDir, tgt)
           val () = mkdirp tgtDir
@@ -4456,7 +4456,7 @@ struct
               SOME (basePath, _) =>
                 LinkBase.linkWithBase {
                   basePath = basePath,
-                  tailUnits = tailUnits,
+                  tailUnits = tailUnits @ [MidSupport.ending supDir],
                   target = target,
                   out = out
                 }

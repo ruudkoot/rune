@@ -2553,7 +2553,7 @@ struct
       fun emitTargetBases (tgt : string, tgtDir : string) : unit =
         let
           val supLayer = Abi.loadDir (pathJoin (supRoot, tgt))
-          val supUnits = Abi.units supLayer
+          val (supUnits, _) = MidSupport.parted (Abi.units supLayer)   (* the end comes behind the base *)
           val supDig = Pickle.hash (Abi.formatManifest supLayer)
           val ansiUnits =
             List.map (fn fnm => #2 (UnitFile.readFile (pathJoin (tgtDir, fnm)))) ansiRbuNames
@@ -2569,7 +2569,7 @@ struct
               NONE => ()
             | SOME (evalLayer, evalDig) =>
                 let
-                  val evalUnits = filterDeltaEvalUnits (supUnits, Abi.units evalLayer)
+                  val evalUnits = filterDeltaEvalUnits (Abi.units supLayer, Abi.units evalLayer)
                   val baseEvalDig = Pickle.hash (supDig ^ "\n" ^ evalDig ^ "\n" ^ ansiDigest)
                 in
                   writePrelinkedBase {
@@ -3325,7 +3325,7 @@ struct
             val () =
               linkWithBase {
                 basePath = basePath,
-                tailUnits = extUnitCodes @ [userUnit],
+                tailUnits = extUnitCodes @ [userUnit, MidSupport.ending supDir],
                 target = target,
                 out = out
               }
