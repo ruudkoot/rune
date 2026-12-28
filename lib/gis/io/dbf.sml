@@ -289,7 +289,7 @@ struct
 
   (* ---- Memo (.dbt) reader ---- *)
 
-  fun readDbtMemo (memoSrc : ByteSource.source, blockIdx : int) : string option =
+  fun readDbtMemo (enc : Encoding.scheme, memoSrc : ByteSource.source, blockIdx : int) : string option =
     if blockIdx <= 0 then NONE
     else
       let
@@ -322,9 +322,9 @@ struct
               let
                 val totalLen = Word32.toInt (Binary.getU32LE (chunk, 4)) handle Overflow => 8
                 val payLen = Int.max (0, Int.min (clen - 8, totalLen - 8))
+                val raw = Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, 8, SOME payLen))
               in
-                SOME (Byte.bytesToString (Word8VectorSlice.vector
-                  (Word8VectorSlice.slice (chunk, 8, SOME payLen))))
+                SOME (Encoding.decodeBytesWith (enc, Encoding.Replace, raw))
               end
             else
               let
@@ -333,9 +333,9 @@ struct
                   else if Word8Vector.sub (chunk, i) = 0wx1A orelse Word8Vector.sub (chunk, i) = 0wx00 then i
                   else findEof (i + 1)
                 val endI = findEof 0
+                val raw = Word8VectorSlice.vector (Word8VectorSlice.slice (chunk, 0, SOME endI))
               in
-                SOME (Byte.bytesToString (Word8VectorSlice.vector
-                  (Word8VectorSlice.slice (chunk, 0, SOME endI))))
+                SOME (Encoding.decodeBytesWith (enc, Encoding.Replace, raw))
               end
           end
       end
@@ -368,6 +368,104 @@ struct
       in loop 0 end
     end
 
+  fun isAllDigits (s : string, i : int, stop : int) : bool =
+    i < stop andalso
+    let
+      fun loop k = k >= stop orelse (Char.isDigit (String.sub (s, k)) andalso loop (k + 1))
+    in
+      loop i
+    end
+
+  fun parseDbfIntInf (s : string) : IntInf.int option =
+    let
+      val n = String.size s
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, start) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+        in
+          if not (isAllDigits (s, start, n)) then NONE
+          else
+            let
+              val digits = String.extract (s, start, NONE)
+              val s1 = if neg then "~" ^ digits else digits
+            in
+              IntInf.fromString s1
+            end
+        end
+    end
+
+  fun parseDbfReal (s : string) : real option =
+    let
+      val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDig i = if dig i then skipDig (i + 1) else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val iIntEnd = skipDig i0
+          val hasInt = iIntEnd > i0
+          val (hasDot, iFracStart, iFracEnd) =
+            if iIntEnd < n andalso String.sub (s, iIntEnd) = #"." then
+              (true, iIntEnd + 1, skipDig (iIntEnd + 1))
+            else
+              (false, iIntEnd, iIntEnd)
+          val hasFrac = iFracEnd > iFracStart
+        in
+          if not hasInt andalso not hasFrac then NONE
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, iIntEnd - i0) else "0"
+              val fracPart =
+                if hasDot then
+                  "." ^ (if hasFrac then String.substring (s, iFracStart, iFracEnd - iFracStart) else "0")
+                else ""
+              val expOpt =
+                if iFracEnd = n then SOME ""
+                else if String.sub (s, iFracEnd) = #"e" orelse String.sub (s, iFracEnd) = #"E" then
+                  let
+                    val (eNeg, eStart) =
+                      if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"-" then (true, iFracEnd + 2)
+                      else if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"+" then (false, iFracEnd + 2)
+                      else (false, iFracEnd + 1)
+                    val eEnd = skipDig eStart
+                  in
+                    if eEnd > eStart andalso eEnd = n then
+                      SOME ("e" ^ (if eNeg then "~" else "") ^ String.substring (s, eStart, eEnd - eStart))
+                    else NONE
+                  end
+                else NONE
+            in
+              case expOpt of
+                NONE => NONE
+              | SOME expPart =>
+                  let val norm = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart in
+                    case Real.scan Substring.getc (Substring.full norm) of
+                      SOME (r, rest) =>
+                        if Substring.isEmpty rest andalso Real.isFinite r then SOME r
+                        else NONE
+                    | NONE => NONE
+                  end
+            end
+        end
+    end
+
+  fun parseDbfPosInt (s : string) : int option =
+    if isAllDigits (s, 0, String.size s) then
+      (Int.fromString s handle Overflow => NONE)
+    else NONE
+
   fun decodeField (enc : Encoding.scheme, memoOpt : ByteSource.source option,
                    buf : Word8Vector.vector, off : int, fd : field_desc) : value =
     let
@@ -384,30 +482,27 @@ struct
       | NumericField =>
           let val s = sliceAscii (buf, off, len) in
             if String.size s = 0 orelse isAllChars (s, #"*") then DbfNull
+            else if #decimals fd = 0 andalso not (Char.contains s #".")
+                    andalso not (Char.contains s #"e") andalso not (Char.contains s #"E")
+            then
+              (case parseDbfIntInf s of
+                 SOME n => DbfInt n
+               | NONE =>
+                   (case parseDbfReal s of
+                      SOME r => DbfFloat r
+                    | NONE => DbfNull))
             else
-              let val s1 = String.map (fn #"-" => #"~" | c => c) s in
-                if #decimals fd = 0 andalso not (Char.contains s #".") then
-                  (case IntInf.fromString s1 of
-                     SOME n => DbfInt n
-                   | NONE =>
-                       (case Real.fromString s1 of
-                          SOME r => if Real.isFinite r then DbfFloat r else DbfNull
-                        | NONE => DbfNull))
-                else
-                  (case Real.fromString s1 of
-                     SOME r => if Real.isFinite r then DbfFloat r else DbfNull
-                   | NONE => DbfNull)
-              end
+              (case parseDbfReal s of
+                 SOME r => DbfFloat r
+               | NONE => DbfNull)
           end
       | FloatField =>
           let val s = sliceAscii (buf, off, len) in
             if String.size s = 0 orelse isAllChars (s, #"*") then DbfNull
             else
-              let val s1 = String.map (fn #"-" => #"~" | c => c) s in
-                case Real.fromString s1 of
-                  SOME r => if Real.isFinite r then DbfFloat r else DbfNull
-                | NONE => DbfNull
-              end
+              case parseDbfReal s of
+                SOME r => DbfFloat r
+              | NONE => DbfNull
           end
       | LogicalField =>
           let val b = Word8Vector.sub (buf, off) in
@@ -417,7 +512,7 @@ struct
           end
       | DateField =>
           let val s = sliceAscii (buf, off, len) in
-            if String.size s <> 8 orelse s = "00000000" then DbfNull
+            if String.size s <> 8 orelse s = "00000000" orelse not (isAllDigits (s, 0, 8)) then DbfNull
             else
               case (Int.fromString (String.substring (s, 0, 4)),
                     Int.fromString (String.substring (s, 4, 2)),
@@ -432,14 +527,14 @@ struct
           let val s = sliceAscii (buf, off, len) in
             if String.size s = 0 then DbfNull
             else
-              case Int.fromString s of
+              case parseDbfPosInt s of
                 NONE => DbfMemo s
               | SOME 0 => DbfNull
               | SOME blk =>
                   (case memoOpt of
                      NONE => DbfMemo s
                    | SOME msrc =>
-                       (case readDbtMemo (msrc, blk) of
+                       (case readDbtMemo (enc, msrc, blk) of
                           SOME txt => DbfMemo txt
                         | NONE => DbfNull))
           end
@@ -639,10 +734,14 @@ struct
               val _ = cursor := idx + 1
               val off = IntInf.fromInt hBytes + IntInf.fromInt idx * IntInf.fromInt rBytes
               val recBuf = ByteSource.readExact (src, off, rBytes)
-              val r = decodeRecordBuf (hdr, memo, recBuf)
             in
-              if #deleted r andalso not includeDeleted then loop ()
-              else SOME r
+              if Word8Vector.sub (recBuf, 0) = 0wx1A then
+                (cursor := nRecs; NONE)
+              else
+                let val r = decodeRecordBuf (hdr, memo, recBuf) in
+                  if #deleted r andalso not includeDeleted then loop ()
+                  else SOME r
+                end
             end
       in
         loop ()
@@ -820,7 +919,10 @@ struct
       | (LogicalField, DbfBool b) => Byte.stringToBytes (if b then "T" else "F")
       | (DateField, DbfNull) => Word8Vector.tabulate (8, fn _ => 0wx20)
       | (DateField, DbfDate {year, month, day}) =>
-          Byte.stringToBytes (pad4 year ^ pad2 month ^ pad2 day)
+          if year < 0 orelse year > 9999 orelse month < 1 orelse month > 12 orelse day < 1 orelse day > 31 then
+            failFmtDet ("invalid DBF date value", pad4 year ^ "-" ^ pad2 month ^ "-" ^ pad2 day)
+          else
+            Byte.stringToBytes (pad4 year ^ pad2 month ^ pad2 day)
       | (MemoField, DbfNull) => Word8Vector.tabulate (10, fn _ => 0wx20)
       | (MemoField, DbfMemo s) =>
           (case memoSinkOpt of
@@ -849,14 +951,30 @@ struct
     closed : bool ref
   }
 
+  fun validateWriteField (fd : field_desc) : unit =
+    let
+      val checked = makeField (#name fd, #fieldType fd, #length fd, #decimals fd)
+    in
+      if #length checked <> #length fd orelse #decimals checked <> #decimals fd then
+        failFmtDet ("invalid DBF field descriptor dimensions", #name fd)
+      else ()
+    end
+
   fun openWriter (opts : write_options) (sink : ByteSink.sink) (fields : field_desc vector) : writer =
     let
       val nf = Vector.length fields
       val _ =
         if nf = 0 then failFmt "DBF schema must have at least one field"
         else ()
+      val _ = Vector.app validateWriteField fields
       val recBytes = Vector.foldl (fn (f, acc) => acc + #length f) 1 fields
       val hdrBytes = 32 + nf * 32 + 1
+      val _ =
+        if hdrBytes > 65535 then
+          failFmtDet ("DBF header exceeds 65535 bytes", Int.toString hdrBytes)
+        else if recBytes > 65535 then
+          failFmtDet ("DBF record length exceeds 65535 bytes", Int.toString recBytes)
+        else ()
       val {year, month, day} =
         Option.getOpt (#lastUpdate opts, {year = 2026, month = 1, day = 1})
       val yy = Int.max (0, Int.min (255, year - 1900))

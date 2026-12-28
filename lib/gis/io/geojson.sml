@@ -276,28 +276,94 @@ struct
   fun filterForeign (reserved : string list) (entries : (string * Json.value) list) =
     List.filter (fn (k, _) => not (List.exists (fn r => r = k) reserved)) entries
 
+  fun hasDuplicateKey (keys : string list) (entries : (string * Json.value) list) : string option =
+    let
+      fun loop (_, []) = NONE
+        | loop (seen, (k, _) :: rest) =
+            if List.exists (fn r => r = k) keys then
+              if List.exists (fn s => s = k) seen then SOME k
+              else loop (k :: seen, rest)
+            else loop (seen, rest)
+    in
+      loop ([], entries)
+    end
+
+  fun checkNoDuplicateKeys (keys : string list) (entries : (string * Json.value) list) : unit =
+    case hasDuplicateKey keys entries of
+      SOME k => failFmtDet ("duplicate GeoJSON member", k)
+    | NONE => ()
+
+  fun isStrictJsonNum (s : string) : bool =
+    let
+      val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDigits i = if dig i then skipDigits (i + 1) else i
+      fun checkExp i =
+        if i = n then true
+        else if String.sub (s, i) = #"e" orelse String.sub (s, i) = #"E" then
+          let
+            val i1 =
+              if i + 1 < n andalso (String.sub (s, i + 1) = #"+" orelse String.sub (s, i + 1) = #"-")
+              then i + 2 else i + 1
+          in
+            dig i1 andalso skipDigits i1 = n
+          end
+        else false
+      fun checkFrac i =
+        if i = n then true
+        else if String.sub (s, i) = #"." then
+          dig (i + 1) andalso checkExp (skipDigits (i + 1))
+        else checkExp i
+    in
+      if n = 0 then false
+      else
+        let val i0 = if String.sub (s, 0) = #"-" then 1 else 0 in
+          if i0 >= n then false
+          else if String.sub (s, i0) = #"0" then checkFrac (i0 + 1)
+          else if dig i0 then checkFrac (skipDigits i0)
+          else false
+        end
+    end
+
   fun parseNumberReal (v : Json.value) : real =
     case v of
       Json.Number s =>
-        let
-          val s1 = String.map (fn #"-" => #"~" | c => c) s
-        in
-          case Real.fromString s1 of
-            SOME r =>
-              if Real.isFinite r then r
-              else failFmt ("non-finite number in GeoJSON: " ^ s)
-          | NONE => failFmt ("invalid number in GeoJSON: " ^ s)
-        end
+        if not (isStrictJsonNum s) then
+          failFmt ("invalid number in GeoJSON: " ^ s)
+        else
+          let val s1 = String.map (fn #"-" => #"~" | c => c) s in
+            case Real.scan Substring.getc (Substring.full s1) of
+              SOME (r, rest) =>
+                if Substring.isEmpty rest andalso Real.isFinite r then r
+                else failFmt ("non-finite number in GeoJSON: " ^ s)
+            | NONE => failFmt ("invalid number in GeoJSON: " ^ s)
+          end
     | _ => failFmt "expected JSON number in GeoJSON coordinate or bbox"
 
   fun parseBbox (v : Json.value) : G.bbox =
     case v of
       Json.Array [x0, y0, x1, y1] =>
-        {minX = parseNumberReal x0, minY = parseNumberReal y0,
-         maxX = parseNumberReal x1, maxY = parseNumberReal y1}
-    | Json.Array [x0, y0, _, x1, y1, _] =>
-        {minX = parseNumberReal x0, minY = parseNumberReal y0,
-         maxX = parseNumberReal x1, maxY = parseNumberReal y1}
+        let
+          val minX = parseNumberReal x0
+          val minY = parseNumberReal y0
+          val maxX = parseNumberReal x1
+          val maxY = parseNumberReal y1
+        in
+          if minY > maxY then failFmt "GeoJSON bbox minY exceeds maxY"
+          else {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+        end
+    | Json.Array [x0, y0, z0, x1, y1, z1] =>
+        let
+          val minX = parseNumberReal x0
+          val minY = parseNumberReal y0
+          val _ = parseNumberReal z0
+          val maxX = parseNumberReal x1
+          val maxY = parseNumberReal y1
+          val _ = parseNumberReal z1
+        in
+          if minY > maxY then failFmt "GeoJSON bbox minY exceeds maxY"
+          else {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+        end
     | _ => failFmt "GeoJSON bbox must be a 4- or 6-element numeric array"
 
   fun parseBboxMember entries =
@@ -306,10 +372,22 @@ struct
     | SOME Json.Null => NONE
     | SOME v => SOME (parseBbox v)
 
-  fun parsePosition (lim : L.limits, coordAcc : int ref) (v : Json.value) : G.coord =
+  type decode_state = {
+    coords : int ref,
+    rings : int ref,
+    parts : int ref
+  }
+
+  fun newDecodeState () : decode_state = {
+    coords = ref 0,
+    rings = ref 0,
+    parts = ref 0
+  }
+
+  fun parsePosition (lim : L.limits, st : decode_state) (v : Json.value) : G.coord =
     let
-      val _ = coordAcc := !coordAcc + 1
-      val _ = L.checkCoords (lim, !coordAcc)
+      val _ = #coords st := !(#coords st) + 1
+      val _ = L.checkCoords (lim, !(#coords st))
     in
       case v of
         Json.Array (xv :: yv :: rest) =>
@@ -319,34 +397,61 @@ struct
           in
             case rest of
               [] => G.xy (x, y)
-            | zv :: _ => G.xyz (x, y, parseNumberReal zv)
+            | zv :: extra =>
+                let
+                  val z = parseNumberReal zv
+                  val _ = List.app (fn ev => ignore (parseNumberReal ev)) extra
+                in
+                  G.xyz (x, y, z)
+                end
           end
       | _ => failFmt "GeoJSON position must be an array of at least 2 numbers"
     end
 
-  fun parseCoordSeq (lim, coordAcc) (v : Json.value) : G.coord vector =
+  fun parseCoordSeq (lim, st) (v : Json.value) : G.coord vector =
     case v of
       Json.Array vs =>
         let
           val n = List.length vs
-          val _ = L.checkCoords (lim, !coordAcc + n)
+          val _ = L.checkCoords (lim, !(#coords st) + n)
         in
-          Vector.fromList (List.map (parsePosition (lim, coordAcc)) vs)
+          Vector.fromList (List.map (parsePosition (lim, st)) vs)
         end
     | _ => failFmt "expected JSON array of positions"
 
-  fun parseLineCoords (lim, coordAcc) (v : Json.value) : G.coord vector =
-    parseCoordSeq (lim, coordAcc) v
+  fun parseLineCoords (lim, st) (v : Json.value) : G.coord vector =
+    let
+      val cs = parseCoordSeq (lim, st) v
+    in
+      if Vector.length cs = 1 then
+        failFmt "GeoJSON LineString must have 0 or at least 2 positions"
+      else cs
+    end
 
-  fun parsePolygonRings (lim, coordAcc) (v : Json.value) :
+  fun parseLinearRing (lim, st) (v : Json.value) : G.coord vector =
+    let
+      val _ = #rings st := !(#rings st) + 1
+      val _ = L.checkRings (lim, !(#rings st))
+      val ring = parseCoordSeq (lim, st) v
+      val n = Vector.length ring
+    in
+      if n < 4 then
+        failFmt "GeoJSON LinearRing must contain at least 4 positions"
+      else if not (G.coordEqual (Vector.sub (ring, 0), Vector.sub (ring, n - 1))) then
+        failFmt "GeoJSON LinearRing must be closed (first and last positions must match)"
+      else
+        ring
+    end
+
+  fun parsePolygonRings (lim, st) (v : Json.value) :
       {exterior : G.coord vector, holes : G.coord vector vector} option =
     case v of
       Json.Array [] => NONE
     | Json.Array (ext :: holes) =>
         let
-          val _ = L.checkRings (lim, 1 + List.length holes)
-          val extRing = parseCoordSeq (lim, coordAcc) ext
-          val holeVec = Vector.fromList (List.map (parseCoordSeq (lim, coordAcc)) holes)
+          val _ = L.checkRings (lim, !(#rings st) + 1 + List.length holes)
+          val extRing = parseLinearRing (lim, st) ext
+          val holeVec = Vector.fromList (List.map (parseLinearRing (lim, st)) holes)
         in
           SOME {exterior = extRing, holes = holeVec}
         end
@@ -369,7 +474,7 @@ struct
       scan (0, false, false)
     end
 
-  fun geomPayloadFromJson (opts : options, depth : int, coordAcc : int ref) (v : Json.value) :
+  fun geomPayloadFromJsonRaw (opts : options, depth : int, st : decode_state) (v : Json.value) :
       G.t * G.bbox option * (string * Json.value) list =
     let
       val lim = #limits opts
@@ -378,6 +483,7 @@ struct
         case v of
           Json.Object es => es
         | _ => failFmt "GeoJSON geometry must be a JSON object"
+      val _ = checkNoDuplicateKeys ["type", "coordinates", "geometries", "bbox"] entries
       val typ =
         case extractStringMember ("type", entries) of
           SOME s => s
@@ -388,34 +494,37 @@ struct
         case extractMember ("coordinates", entries) of
           SOME c => c
         | NONE => failFmtDet ("GeoJSON geometry missing \"coordinates\"", typ)
+      fun addParts k =
+        (#parts st := !(#parts st) + k;
+         L.checkParts (lim, !(#parts st)))
       val payload =
         case typ of
           "Point" =>
             (case reqCoords () of
                Json.Array [] => G.Point NONE
-             | cv => G.Point (SOME (parsePosition (lim, coordAcc) cv)))
+             | cv => G.Point (SOME (parsePosition (lim, st) cv)))
         | "MultiPoint" =>
-            G.MultiPoint (parseCoordSeq (lim, coordAcc) (reqCoords ()))
+            G.MultiPoint (parseCoordSeq (lim, st) (reqCoords ()))
         | "LineString" =>
-            G.LineString (parseLineCoords (lim, coordAcc) (reqCoords ()))
+            G.LineString (parseLineCoords (lim, st) (reqCoords ()))
         | "MultiLineString" =>
             (case reqCoords () of
                Json.Array ls =>
                  let
-                   val _ = L.checkParts (lim, List.length ls)
+                   val _ = addParts (List.length ls)
                  in
-                   G.MultiLineString (Vector.fromList (List.map (parseLineCoords (lim, coordAcc)) ls))
+                   G.MultiLineString (Vector.fromList (List.map (parseLineCoords (lim, st)) ls))
                  end
              | _ => failFmt "MultiLineString coordinates must be an array of LineStrings")
         | "Polygon" =>
-            G.Polygon (parsePolygonRings (lim, coordAcc) (reqCoords ()))
+            G.Polygon (parsePolygonRings (lim, st) (reqCoords ()))
         | "MultiPolygon" =>
             (case reqCoords () of
                Json.Array ps =>
                  let
-                   val _ = L.checkParts (lim, List.length ps)
+                   val _ = addParts (List.length ps)
                    val polys =
-                     List.mapPartial (parsePolygonRings (lim, coordAcc)) ps
+                     List.mapPartial (parsePolygonRings (lim, st)) ps
                  in
                    G.MultiPolygon (Vector.fromList polys)
                  end
@@ -424,10 +533,10 @@ struct
             (case extractMember ("geometries", entries) of
                SOME (Json.Array gs) =>
                  let
-                   val _ = L.checkParts (lim, List.length gs)
+                   val _ = addParts (List.length gs)
                    val subGeoms =
                      List.map (fn subV =>
-                       let val (gSub, _, _) = geomPayloadFromJson (opts, depth + 1, coordAcc) subV
+                       let val (gSub, _, _) = geomPayloadFromJsonRaw (opts, depth + 1, st) subV
                        in #geom gSub end) gs
                  in
                    G.GeometryCollection (Vector.fromList subGeoms)
@@ -436,25 +545,35 @@ struct
         | other => failFmtDet ("unsupported GeoJSON geometry type", other)
       val raw = G.make NONE G.XY payload
       val dim = inferDimFromCoords (G.toPoints raw)
-      val g = applyNormOpts opts (G.make NONE dim payload)
     in
-      (g, bboxOpt, foreign)
+      (G.make NONE dim payload, bboxOpt, foreign)
     end
 
-  fun featureFromEntries (opts : options, depth : int, coordAcc : int ref) (entries : (string * Json.value) list) : feature =
+  fun geomPayloadFromJson (opts : options, depth : int, st : decode_state) (v : Json.value) :
+      G.t * G.bbox option * (string * Json.value) list =
     let
+      val (g, bboxOpt, foreign) = geomPayloadFromJsonRaw (opts, depth, st) v
+    in
+      (applyNormOpts opts g, bboxOpt, foreign)
+    end
+
+  fun featureFromEntries (opts : options, depth : int, st : decode_state) (entries : (string * Json.value) list) : feature =
+    let
+      val _ = checkNoDuplicateKeys ["type", "geometry", "properties", "id", "bbox"] entries
       val idOpt =
         case extractMember ("id", entries) of
           NONE => NONE
         | SOME Json.Null => NONE
         | SOME (Json.String s) => SOME (StringId s)
-        | SOME (Json.Number s) => SOME (NumberId s)
+        | SOME (Json.Number s) =>
+            if isStrictJsonNum s then SOME (NumberId s)
+            else failFmt ("invalid numeric GeoJSON Feature \"id\": " ^ s)
         | SOME _ => failFmt "GeoJSON Feature \"id\" must be a string or number"
       val geomOpt =
         case extractMember ("geometry", entries) of
           NONE => failFmt "GeoJSON Feature missing \"geometry\" member"
         | SOME Json.Null => NONE
-        | SOME gv => SOME (#1 (geomPayloadFromJson (opts, depth + 1, coordAcc) gv))
+        | SOME gv => SOME (#1 (geomPayloadFromJson (opts, depth + 1, st) gv))
       val props =
         case extractMember ("properties", entries) of
           NONE => failFmt "GeoJSON Feature missing \"properties\" member"
@@ -467,7 +586,7 @@ struct
       {id = idOpt, geometry = geomOpt, properties = props, bbox = bboxOpt, foreign = foreign}
     end
 
-  fun objectFromJson (opts : options, coordAcc : int ref) (v : Json.value) : object =
+  fun objectFromJson (opts : options, st : decode_state) (v : Json.value) : object =
     let
       val lim = #limits opts
       val entries =
@@ -480,19 +599,21 @@ struct
         | NONE => failFmt "GeoJSON object missing \"type\" member"
     in
       case typ of
-        "Feature" => FeatureObject (featureFromEntries (opts, 1, coordAcc) entries)
+        "Feature" => FeatureObject (featureFromEntries (opts, 1, st) entries)
       | "FeatureCollection" =>
           let
+            val _ = checkNoDuplicateKeys ["type", "features", "bbox"] entries
             val fs =
               case extractMember ("features", entries) of
                 SOME (Json.Array items) =>
                   let
-                    val _ = L.checkParts (lim, List.length items)
+                    val _ = #parts st := !(#parts st) + List.length items
+                    val _ = L.checkParts (lim, !(#parts st))
                     fun parseItem item =
                       case item of
                         Json.Object fEs =>
                           (case extractStringMember ("type", fEs) of
-                             SOME "Feature" => featureFromEntries (opts, 2, coordAcc) fEs
+                             SOME "Feature" => featureFromEntries (opts, 2, st) fEs
                            | SOME t => failFmtDet ("expected \"Feature\" inside FeatureCollection", t)
                            | NONE => failFmt "Feature inside FeatureCollection missing \"type\"")
                       | _ => failFmt "FeatureCollection element must be an object"
@@ -506,15 +627,17 @@ struct
             FeatureCollectionObject {features = fs, bbox = bboxOpt, foreign = foreign}
           end
       | _ =>
-          let val (g, bboxOpt, foreign) = geomPayloadFromJson (opts, 1, coordAcc) v
+          let val (g, bboxOpt, foreign) = geomPayloadFromJson (opts, 1, st) v
           in GeomObject {geometry = g, bbox = bboxOpt, foreign = foreign} end
     end
 
   fun fromJson opts v =
-    objectFromJson (opts, ref 0) v
+    (L.validate (#limits opts);
+     objectFromJson (opts, newDecodeState ()) v)
 
   fun geomFromJson opts v =
-    #1 (geomPayloadFromJson (opts, 1, ref 0) v)
+    (L.validate (#limits opts);
+     #1 (geomPayloadFromJson (opts, 1, newDecodeState ()) v))
 
   (* ---- Encoding GeoJson.object -> Json.value ---- *)
 
@@ -542,33 +665,36 @@ struct
       Json.Array (extJ :: holesJ)
     end
 
+  fun geomToJsonFieldsRaw (opts : options) (srid : int option, dim : G.dim, gm : G.geom) : (string * Json.value) list =
+    case gm of
+      G.Point NONE =>
+        [("type", Json.String "Point"), ("coordinates", Json.Array [])]
+    | G.Point (SOME c) =>
+        [("type", Json.String "Point"), ("coordinates", coordToJson opts c)]
+    | G.LineString cs =>
+        [("type", Json.String "LineString"), ("coordinates", coordsToJson opts cs)]
+    | G.Polygon NONE =>
+        [("type", Json.String "Polygon"), ("coordinates", Json.Array [])]
+    | G.Polygon (SOME p) =>
+        [("type", Json.String "Polygon"), ("coordinates", ringPairToJson opts p)]
+    | G.MultiPoint cs =>
+        [("type", Json.String "MultiPoint"), ("coordinates", coordsToJson opts cs)]
+    | G.MultiLineString ls =>
+        [("type", Json.String "MultiLineString"),
+         ("coordinates", Json.Array (Vector.foldr (fn (c, a) => coordsToJson opts c :: a) [] ls))]
+    | G.MultiPolygon ps =>
+        [("type", Json.String "MultiPolygon"),
+         ("coordinates", Json.Array (Vector.foldr (fn (p, a) => ringPairToJson opts p :: a) [] ps))]
+    | G.GeometryCollection gs =>
+        [("type", Json.String "GeometryCollection"),
+         ("geometries", Json.Array (Vector.foldr (fn (sg, a) =>
+           Json.Object (geomToJsonFieldsRaw opts (srid, dim, sg)) :: a) [] gs))]
+
   fun geomToJsonFields (opts : options) (g : G.t) : (string * Json.value) list =
     let
       val g1 = applyNormOpts opts g
     in
-      case #geom g1 of
-        G.Point NONE =>
-          [("type", Json.String "Point"), ("coordinates", Json.Array [])]
-      | G.Point (SOME c) =>
-          [("type", Json.String "Point"), ("coordinates", coordToJson opts c)]
-      | G.LineString cs =>
-          [("type", Json.String "LineString"), ("coordinates", coordsToJson opts cs)]
-      | G.Polygon NONE =>
-          [("type", Json.String "Polygon"), ("coordinates", Json.Array [])]
-      | G.Polygon (SOME p) =>
-          [("type", Json.String "Polygon"), ("coordinates", ringPairToJson opts p)]
-      | G.MultiPoint cs =>
-          [("type", Json.String "MultiPoint"), ("coordinates", coordsToJson opts cs)]
-      | G.MultiLineString ls =>
-          [("type", Json.String "MultiLineString"),
-           ("coordinates", Json.Array (Vector.foldr (fn (c, a) => coordsToJson opts c :: a) [] ls))]
-      | G.MultiPolygon ps =>
-          [("type", Json.String "MultiPolygon"),
-           ("coordinates", Json.Array (Vector.foldr (fn (p, a) => ringPairToJson opts p :: a) [] ps))]
-      | G.GeometryCollection gs =>
-          [("type", Json.String "GeometryCollection"),
-           ("geometries", Json.Array (Vector.foldr (fn (sg, a) =>
-             Json.Object (geomToJsonFields opts (G.make (#srid g1) (#dim g1) sg)) :: a) [] gs))]
+      geomToJsonFieldsRaw opts (#srid g1, #dim g1, #geom g1)
     end
 
   fun mergeForeign (base : (string * Json.value) list, foreign : (string * Json.value) list) =
@@ -700,9 +826,20 @@ struct
           case gs of
             [] => G.empty G.XY (G.GeometryCollection (Vector.fromList []))
           | [single] => single
-          | g0 :: _ =>
-              G.make (#srid g0) (#dim g0)
-                (G.GeometryCollection (Vector.fromList (List.map #geom gs)))
+          | g0 :: rest =>
+              let
+                fun mergeDim (g, (z, m)) = (z orelse G.hasZ (#dim g), m orelse G.hasM (#dim g))
+                val (z, m) = List.foldl mergeDim (G.hasZ (#dim g0), G.hasM (#dim g0)) rest
+                val d =
+                  case (z, m) of
+                    (false, false) => G.XY
+                  | (true, false) => G.XYZ
+                  | (false, true) => G.XYM
+                  | (true, true) => G.XYZM
+              in
+                G.make (#srid g0) d
+                  (G.GeometryCollection (Vector.fromList (List.map #geom gs)))
+              end
         end
 
   fun decodeGeomWith opts s = objectToGeom (decodeWith opts s)
@@ -760,7 +897,7 @@ struct
           end
     end
 
-  fun readStreamValue (lim : L.limits, jr : JsonStream.reader, firstEvOpt : JsonStream.event option) : Json.value option =
+  fun readStreamValue (lim : L.limits, jr : JsonStream.reader, initDepth : int, firstEvOpt : JsonStream.event option) : Json.value option =
     let
       fun nextEv () =
         case JsonStream.next jr of
@@ -795,11 +932,11 @@ struct
         end
     in
       case firstEvOpt of
-        SOME ev => SOME (buildFromEvent (1, ev))
+        SOME ev => SOME (buildFromEvent (initDepth, ev))
       | NONE =>
           (case nextEv () of
              NONE => NONE
-           | SOME ev => SOME (buildFromEvent (1, ev)))
+           | SOME ev => SOME (buildFromEvent (initDepth, ev)))
     end
     handle JsonPos.JsonError e => mapJsonError e
 
@@ -845,7 +982,7 @@ struct
       let
         val lim = #limits opts
         fun toFeat v =
-          case objectFromJson (opts, ref 0) v of
+          case objectFromJson (opts, newDecodeState ()) v of
             FeatureObject f => f
           | GeomObject {geometry, bbox, foreign} =>
               {id = NONE, geometry = SOME geometry, properties = [], bbox = bbox, foreign = foreign}
@@ -854,7 +991,7 @@ struct
       in
         case kind of
           SeqReader jr =>
-            (case readStreamValue (lim, jr, NONE) of
+            (case readStreamValue (lim, jr, 1, NONE) of
                NONE => NONE
              | SOME v => SOME (toFeat v))
         | FcReader {jr, inFeatures, done, sawFcType} =>
@@ -872,22 +1009,25 @@ struct
                     else failFmt "GeoJSON object missing \"type\": \"FeatureCollection\""
                 | SOME JsonStream.ObjectEnd =>
                     (done := true;
-                     if !sawFcType then NONE
-                     else failFmt "GeoJSON object missing \"type\": \"FeatureCollection\"")
+                     case nextEv () of
+                       NONE =>
+                         if !sawFcType then NONE
+                         else failFmt "GeoJSON object missing \"type\": \"FeatureCollection\""
+                     | SOME _ => failFmt "trailing content after GeoJSON FeatureCollection")
                 | SOME (JsonStream.ObjectKey "type") =>
-                    (case readStreamValue (lim, jr, NONE) of
+                    (case readStreamValue (lim, jr, 2, NONE) of
                        SOME (Json.String "FeatureCollection") => (sawFcType := true; drainRest ())
                      | SOME (Json.String t) => failFmtDet ("expected \"FeatureCollection\"", t)
                      | _ => failFmt "GeoJSON \"type\" must be a string")
                 | SOME (JsonStream.ObjectKey _) =>
-                    (ignore (readStreamValue (lim, jr, NONE)); drainRest ())
+                    (ignore (readStreamValue (lim, jr, 2, NONE)); drainRest ())
                 | SOME _ => failFmt "malformed trailing FeatureCollection content"
               fun seekFeatures () =
                 case nextEv () of
                   NONE => failFmt "GeoJSON FeatureCollection missing \"features\" array"
                 | SOME JsonStream.ObjectEnd => failFmt "GeoJSON FeatureCollection missing \"features\" array"
                 | SOME (JsonStream.ObjectKey "type") =>
-                    (case readStreamValue (lim, jr, NONE) of
+                    (case readStreamValue (lim, jr, 2, NONE) of
                        SOME (Json.String "FeatureCollection") => (sawFcType := true; seekFeatures ())
                      | SOME (Json.String t) => failFmtDet ("expected \"FeatureCollection\"", t)
                      | _ => failFmt "GeoJSON \"type\" must be a string")
@@ -896,18 +1036,18 @@ struct
                        SOME JsonStream.ArrayStart => (inFeatures := true; readNextFeature ())
                      | _ => failFmt "GeoJSON \"features\" must be an array")
                 | SOME (JsonStream.ObjectKey _) =>
-                    (ignore (readStreamValue (lim, jr, NONE)); seekFeatures ())
+                    (ignore (readStreamValue (lim, jr, 2, NONE)); seekFeatures ())
                 | SOME _ => failFmt "malformed GeoJSON FeatureCollection"
               and readNextFeature () =
                 case nextEv () of
                   NONE => failFmt "unexpected EOF inside FeatureCollection \"features\" array"
                 | SOME JsonStream.ArrayEnd => (inFeatures := false; drainRest ())
                 | SOME ev =>
-                    (case readStreamValue (lim, jr, SOME ev) of
+                    (case readStreamValue (lim, jr, 3, SOME ev) of
                        NONE => failFmt "unexpected EOF reading Feature"
                      | SOME (Json.Object fEs) =>
                          (case extractStringMember ("type", fEs) of
-                            SOME "Feature" => SOME (featureFromEntries (opts, 2, ref 0) fEs)
+                            SOME "Feature" => SOME (featureFromEntries (opts, 2, newDecodeState ()) fEs)
                           | SOME t => failFmtDet ("expected \"Feature\" inside FeatureCollection", t)
                           | NONE => failFmt "Feature inside FeatureCollection missing \"type\"")
                      | SOME _ => failFmt "FeatureCollection element must be an object")

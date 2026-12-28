@@ -34,17 +34,18 @@ struct
       offset = NONE
     }
 
-  fun byteAt (v, i) =
-    if i < 0 orelse i >= Word8Vector.length v then
+  fun byteAtBounded (v, i, endPos) =
+    if i < 0 orelse i >= endPos orelse i >= Word8Vector.length v then
       failFormat ("CRAM-TRUNCATED", "unexpected end of CRAM stream")
     else
       Word8.toInt (Word8Vector.sub (v, i))
 
-  fun wordAt (v, i) =
-    if i < 0 orelse i >= Word8Vector.length v then
-      failFormat ("CRAM-TRUNCATED", "unexpected end of CRAM stream")
-    else
-      Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+  fun byteAt (v, i) = byteAtBounded (v, i, Word8Vector.length v)
+
+  fun wordAtBounded (v, i, endPos) =
+    Word32.fromInt (byteAtBounded (v, i, endPos))
+
+  fun wordAt (v, i) = wordAtBounded (v, i, Word8Vector.length v)
 
   fun word32ToInt32 (w : Word32.word) : Int32.int =
     let
@@ -100,24 +101,24 @@ struct
           Word64.andb (Word64.notb w, 0wx7fffffffffffffff : Word64.word))
       end
 
-  (* Read 1..5 byte CRAM ITF8 signed 32-bit integer from vector. *)
-  fun readItf8 (v : Word8Vector.vector, pos : int) : Int32.int * int =
+  (* Read 1..5 byte CRAM ITF8 signed 32-bit integer from vector slice [pos, endPos). *)
+  fun readItf8Bounded (v : Word8Vector.vector, pos : int, endPos : int) : Int32.int * int =
     let
-      val b0 = byteAt (v, pos)
+      val b0 = byteAtBounded (v, pos, endPos)
     in
       if b0 < 128 then
         (Int32.fromInt b0, pos + 1)
       else if b0 < 192 then
         let
-          val b1 = byteAt (v, pos + 1)
+          val b1 = byteAtBounded (v, pos + 1, endPos)
           val w = Word32.orb (Word32.<< (Word32.fromInt (b0 mod 64), 0w8), Word32.fromInt b1)
         in
           (word32ToInt32 w, pos + 2)
         end
       else if b0 < 224 then
         let
-          val b1 = byteAt (v, pos + 1)
-          val b2 = byteAt (v, pos + 2)
+          val b1 = byteAtBounded (v, pos + 1, endPos)
+          val b2 = byteAtBounded (v, pos + 2, endPos)
           val w =
             Word32.orb (
               Word32.<< (Word32.fromInt (b0 mod 32), 0w16),
@@ -127,9 +128,9 @@ struct
         end
       else if b0 < 240 then
         let
-          val b1 = byteAt (v, pos + 1)
-          val b2 = byteAt (v, pos + 2)
-          val b3 = byteAt (v, pos + 3)
+          val b1 = byteAtBounded (v, pos + 1, endPos)
+          val b2 = byteAtBounded (v, pos + 2, endPos)
+          val b3 = byteAtBounded (v, pos + 3, endPos)
           val w =
             Word32.orb (
               Word32.<< (Word32.fromInt (b0 mod 16), 0w24),
@@ -141,10 +142,10 @@ struct
         end
       else
         let
-          val b1 = byteAt (v, pos + 1)
-          val b2 = byteAt (v, pos + 2)
-          val b3 = byteAt (v, pos + 3)
-          val b4 = byteAt (v, pos + 4)
+          val b1 = byteAtBounded (v, pos + 1, endPos)
+          val b2 = byteAtBounded (v, pos + 2, endPos)
+          val b3 = byteAtBounded (v, pos + 3, endPos)
+          val b4 = byteAtBounded (v, pos + 4, endPos)
           val w =
             Word32.orb (
               Word32.<< (Word32.fromInt (b0 mod 16), 0w28),
@@ -158,14 +159,20 @@ struct
         end
     end
 
-  fun readItf8Int (v : Word8Vector.vector, pos : int) : int * int =
+  fun readItf8 (v : Word8Vector.vector, pos : int) : Int32.int * int =
+    readItf8Bounded (v, pos, Word8Vector.length v)
+
+  fun readItf8IntBounded (v : Word8Vector.vector, pos : int, endPos : int) : int * int =
     let
-      val (x, next) = readItf8 (v, pos)
+      val (x, next) = readItf8Bounded (v, pos, endPos)
       val n = Int32.toInt x
         handle Overflow => failLimit ("CRAM-ITF8-OVERFLOW", "ITF8 value exceeds platform int")
     in
       (n, next)
     end
+
+  fun readItf8Int (v : Word8Vector.vector, pos : int) : int * int =
+    readItf8IntBounded (v, pos, Word8Vector.length v)
 
   fun readItf8FromReader (r : ByteReader.t) : Int32.int * ByteReader.t =
     let
@@ -275,10 +282,12 @@ struct
         (Int64.fromInt b0, pos + 1)
       else
         let
-          val mask = Word64.fromInt (Word.toInt (Word.<< (0w1, Word.fromInt (7 - n))) - 1)
           val init =
             if n = 8 then (0w0 : Word64.word)
-            else Word64.andb (Word64.fromInt b0, mask)
+            else
+              let val mask = Word64.fromInt (Word.toInt (Word.<< (0w1, Word.fromInt (7 - n))) - 1)
+              in Word64.andb (Word64.fromInt b0, mask)
+              end
           fun loop (i, acc) =
             if i >= n then acc
             else
@@ -305,10 +314,12 @@ struct
         (Int64.fromInt b0, r1)
       else
         let
-          val mask = Word64.fromInt (Word.toInt (Word.<< (0w1, Word.fromInt (7 - n))) - 1)
           val init =
             if n = 8 then (0w0 : Word64.word)
-            else Word64.andb (Word64.fromInt b0, mask)
+            else
+              let val mask = Word64.fromInt (Word.toInt (Word.<< (0w1, Word.fromInt (7 - n))) - 1)
+              in Word64.andb (Word64.fromInt b0, mask)
+              end
           fun loop (i, acc, cur) =
             if i >= n then (acc, cur)
             else
@@ -394,8 +405,8 @@ struct
          pushB64 (buf, u))
     end
 
-  (* Read CRAM 3.1 uint7 big-endian 7-bit-per-byte varint with overflow guard. *)
-  fun readU7 (v : Word8Vector.vector, pos : int) : int * int =
+  (* Read CRAM 3.1 uint7 big-endian 7-bit-per-byte varint bounded by endPos. *)
+  fun readU7Bounded (v : Word8Vector.vector, pos : int, endPos : int) : int * int =
     let
       val maxIntInf = IntInf.fromInt (case Int.maxInt of SOME m => m | NONE => 1073741823)
       fun loop (p, acc : IntInf.int, count) =
@@ -403,7 +414,7 @@ struct
           failCodec ("CRAM-U7-OVERFLOW", "CRAM 3.1 u7 varint too long")
         else
           let
-            val b = byteAt (v, p)
+            val b = byteAtBounded (v, p, endPos)
             val nextAcc = acc * 128 + IntInf.fromInt (b mod 128)
           in
             if nextAcc > maxIntInf then
@@ -417,15 +428,21 @@ struct
       loop (pos, 0, 0)
     end
 
-  fun readU7Capped (maxOut : int) (v : Word8Vector.vector, pos : int) : int * int =
+  fun readU7 (v : Word8Vector.vector, pos : int) : int * int =
+    readU7Bounded (v, pos, Word8Vector.length v)
+
+  fun readU7CappedBounded (maxOut : int) (v : Word8Vector.vector, pos : int, endPos : int) : int * int =
     let
-      val (sz, next) = readU7 (v, pos)
+      val (sz, next) = readU7Bounded (v, pos, endPos)
     in
       if sz < 0 orelse sz > maxOut then
         failLimit ("CRAM-CODEC-LIMIT", "decoded CRAM codec size exceeds limit")
       else
         (sz, next)
     end
+
+  fun readU7Capped (maxOut : int) (v : Word8Vector.vector, pos : int) : int * int =
+    readU7CappedBounded maxOut (v, pos, Word8Vector.length v)
 
   fun writeU7 (buf : ByteBuf.t, n : int) : unit =
     if n < 0 then
@@ -449,12 +466,12 @@ struct
         emit parts
       end
 
-  fun readU32Le (v : Word8Vector.vector, pos : int) : Word32.word * int =
+  fun readU32LeBounded (v : Word8Vector.vector, pos : int, endPos : int) : Word32.word * int =
     let
-      val b0 = wordAt (v, pos)
-      val b1 = wordAt (v, pos + 1)
-      val b2 = wordAt (v, pos + 2)
-      val b3 = wordAt (v, pos + 3)
+      val b0 = wordAtBounded (v, pos, endPos)
+      val b1 = wordAtBounded (v, pos + 1, endPos)
+      val b2 = wordAtBounded (v, pos + 2, endPos)
+      val b3 = wordAtBounded (v, pos + 3, endPos)
       val w =
         Word32.orb (b0,
           Word32.orb (Word32.<< (b1, 0w8),
@@ -462,6 +479,9 @@ struct
     in
       (w, pos + 4)
     end
+
+  fun readU32Le (v : Word8Vector.vector, pos : int) : Word32.word * int =
+    readU32LeBounded (v, pos, Word8Vector.length v)
 
   fun writeU32Le (buf : ByteBuf.t, w : Word32.word) : unit =
     (pushB (buf, w);

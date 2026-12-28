@@ -10,6 +10,20 @@ struct
 
   val schemaUrl = "https://proj.org/schemas/v0.7/projjson.schema.json"
   val degToRad = Math.pi / 180.0
+  val arcsecToRad = Math.pi / 648000.0
+
+  val arcSecondUnit : C.crs_unit =
+    C.customUnit {name = "arc-second", kind = C.Angular, toBaseFactor = arcsecToRad, epsg = SOME 9104}
+  val milliArcSecondUnit : C.crs_unit =
+    C.customUnit {name = "milliarc-second", kind = C.Angular, toBaseFactor = arcsecToRad * 1.0e~3, epsg = SOME 1031}
+  val ppmUnit : C.crs_unit =
+    C.customUnit {name = "parts per million", kind = C.Scale, toBaseFactor = 1.0e~6, epsg = SOME 9202}
+  val ppbUnit : C.crs_unit =
+    C.customUnit {name = "parts per billion", kind = C.Scale, toBaseFactor = 1.0e~9, epsg = SOME 1028}
+  val millimetreUnit : C.crs_unit =
+    C.customUnit {name = "millimetre", kind = C.Linear, toBaseFactor = 1.0e~3, epsg = SOME 1025}
+  val centimetreUnit : C.crs_unit =
+    C.customUnit {name = "centimetre", kind = C.Linear, toBaseFactor = 1.0e~2, epsg = SOME 1033}
 
   fun failCrs msg = E.fail (E.InvalidCrs, msg)
   fun failCrsDet (msg, det) = E.failDetail (E.InvalidCrs, msg, det)
@@ -33,17 +47,20 @@ struct
   fun realClose (a, b) = Real.abs (a - b) <= 1.0e~12
 
   fun fmtReal x =
-    let
-      val clean = if Real.abs x < 1.0e~15 then 0.0 else x
-      val s = String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 15)) clean)
-      val s1 =
-        if String.isSuffix ".0" s andalso String.size s > 2 then
-          String.substring (s, 0, String.size s - 2)
-        else s
-    in
-      if s1 = "-0" orelse s1 = "-0.0" then Json.Number "0"
-      else Json.Number s1
-    end
+    if not (Real.isFinite x) then
+      failCrs "non-finite numeric parameter in CRS"
+    else
+      let
+        val clean = if Real.abs x < 1.0e~15 then 0.0 else x
+        val s = String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 15)) clean)
+        val s1 =
+          if String.isSuffix ".0" s andalso String.size s > 2 then
+            String.substring (s, 0, String.size s - 2)
+          else s
+      in
+        if s1 = "-0" orelse s1 = "-0.0" then Json.Number "0"
+        else Json.Number s1
+      end
 
   fun getMem (k, es) =
     case List.find (fn (x, _) => x = k) es of
@@ -62,17 +79,74 @@ struct
     | SOME _ => failCrsDet ("expected string for PROJJSON member", k)
     | NONE => NONE
 
+  fun isStrictJsonNum (s : string) : bool =
+    let
+      val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDigits i = if dig i then skipDigits (i + 1) else i
+      fun checkExp i =
+        if i = n then true
+        else if String.sub (s, i) = #"e" orelse String.sub (s, i) = #"E" then
+          let
+            val i1 =
+              if i + 1 < n andalso (String.sub (s, i + 1) = #"+" orelse String.sub (s, i + 1) = #"-")
+              then i + 2 else i + 1
+          in
+            dig i1 andalso skipDigits i1 = n
+          end
+        else false
+      fun checkFrac i =
+        if i = n then true
+        else if String.sub (s, i) = #"." then
+          dig (i + 1) andalso checkExp (skipDigits (i + 1))
+        else checkExp i
+    in
+      if n = 0 then false
+      else
+        let
+          val i0 = if String.sub (s, 0) = #"-" then 1 else 0
+        in
+          if i0 >= n then false
+          else if String.sub (s, i0) = #"0" then checkFrac (i0 + 1)
+          else if dig i0 then checkFrac (skipDigits i0)
+          else false
+        end
+    end
+
   fun parseRealVal (v : Json.value) : real =
     case v of
       Json.Number s =>
-        let val s1 = String.map (fn #"-" => #"~" | c => c) s in
-          case Real.fromString s1 of
-            SOME r => if Real.isFinite r then r else failCrs ("non-finite PROJJSON number: " ^ s)
-          | NONE => failCrs ("invalid PROJJSON number: " ^ s)
-        end
+        if not (isStrictJsonNum s) then
+          failCrs ("invalid PROJJSON number: " ^ s)
+        else
+          let val s1 = String.map (fn #"-" => #"~" | c => c) s in
+            case Real.scan Substring.getc (Substring.full s1) of
+              SOME (r, rest) =>
+                if Substring.isEmpty rest andalso Real.isFinite r then r
+                else failCrs ("non-finite PROJJSON number: " ^ s)
+            | NONE => failCrs ("invalid PROJJSON number: " ^ s)
+          end
     | _ => failCrs "expected numeric value in PROJJSON"
 
   fun getNum (k, es) = Option.map parseRealVal (getMem (k, es))
+
+  fun parseStrictInt (s : string) : int option =
+    let
+      val n = String.size s
+    in
+      if n = 0 then NONE
+      else
+        let
+          val s1 =
+            if String.sub (s, 0) = #"-" then "~" ^ String.extract (s, 1, NONE)
+            else s
+        in
+          (case Int.scan StringCvt.DEC Substring.getc (Substring.full s1) of
+             SOME (v, rest) => if Substring.isEmpty rest then SOME v else NONE
+           | NONE => NONE)
+          handle Overflow => NONE
+        end
+    end
 
   fun parseId es : C.authority option =
     case getMem ("id", es) of
@@ -85,59 +159,104 @@ struct
                 SOME n => SOME {authority = auth, code = n}
               | NONE =>
                   (case cv of
-                     Json.String cs => Option.map (fn n => {authority = auth, code = n}) (Int.fromString cs)
+                     Json.String cs => Option.map (fn n => {authority = auth, code = n}) (parseStrictInt cs)
                    | _ => NONE))
          | _ => NONE)
     | SOME _ => NONE
 
+  fun lookupUnitName (nk : string) : C.crs_unit option =
+    case nk of
+      "metre" => SOME C.metre
+    | "meter" => SOME C.metre
+    | "m" => SOME C.metre
+    | "kilometre" => SOME C.kilometre
+    | "kilometer" => SOME C.kilometre
+    | "km" => SOME C.kilometre
+    | "millimetre" => SOME millimetreUnit
+    | "millimeter" => SOME millimetreUnit
+    | "mm" => SOME millimetreUnit
+    | "centimetre" => SOME centimetreUnit
+    | "centimeter" => SOME centimetreUnit
+    | "cm" => SOME centimetreUnit
+    | "degree" => SOME C.degree
+    | "deg" => SOME C.degree
+    | "radian" => SOME C.radian
+    | "rad" => SOME C.radian
+    | "grad" => SOME C.grad
+    | "gon" => SOME C.grad
+    | "arcsecond" => SOME arcSecondUnit
+    | "arcsec" => SOME arcSecondUnit
+    | "milliarcsecond" => SOME milliArcSecondUnit
+    | "mas" => SOME milliArcSecondUnit
+    | "foot" => SOME C.foot
+    | "ft" => SOME C.foot
+    | "internationalfoot" => SOME C.foot
+    | "ussurveyfoot" => SOME C.usSurveyFoot
+    | "usft" => SOME C.usSurveyFoot
+    | "ftus" => SOME C.usSurveyFoot
+    | "unity" => SOME C.unity
+    | "partspermillion" => SOME ppmUnit
+    | "ppm" => SOME ppmUnit
+    | "partsperbillion" => SOME ppbUnit
+    | "ppb" => SOME ppbUnit
+    | _ => NONE
+
   fun parseUnit (v : Json.value, fallback : C.crs_unit) : C.crs_unit =
     case v of
-      Json.String s =>
-        (case normKey s of
-           "metre" => C.metre
-         | "meter" => C.metre
-         | "m" => C.metre
-         | "kilometre" => C.kilometre
-         | "kilometer" => C.kilometre
-         | "km" => C.kilometre
-         | "degree" => C.degree
-         | "deg" => C.degree
-         | "radian" => C.radian
-         | "rad" => C.radian
-         | "grad" => C.grad
-         | "gon" => C.grad
-         | "foot" => C.foot
-         | "ussurveyfoot" => C.usSurveyFoot
-         | "unity" => C.unity
-         | _ => fallback)
+      Json.String s => Option.getOpt (lookupUnitName (normKey s), fallback)
     | Json.Object ues =>
         let
           val uname = Option.getOpt (getStr ("name", ues), #name fallback)
           val utype = Option.map normKey (getStr ("type", ues))
+          val knownOpt = lookupUnitName (normKey uname)
           val kind =
             case utype of
               SOME "linearunit" => C.Linear
             | SOME "angularunit" => C.Angular
             | SOME "scaleunit" => C.Scale
-            | _ => #kind fallback
+            | _ => (case knownOpt of SOME ku => #kind ku | NONE => #kind fallback)
           val factor =
             case getNum ("conversion_factor", ues) of
               SOME f => f
             | NONE =>
-                let val nk = normKey uname in
-                  if nk = "degree" then #toBaseFactor C.degree
-                  else if nk = "radian" then 1.0
-                  else if nk = "grad" orelse nk = "gon" then #toBaseFactor C.grad
-                  else if nk = "kilometre" orelse nk = "kilometer" then 1000.0
-                  else if nk = "foot" then 0.3048
-                  else if nk = "ussurveyfoot" then 1200.0 / 3937.0
-                  else #toBaseFactor fallback
-                end
+                (case knownOpt of
+                   SOME ku => #toBaseFactor ku
+                 | NONE => #toBaseFactor fallback)
           val epsg = Option.map #code (parseId ues)
         in
           C.customUnit {name = uname, kind = kind, toBaseFactor = factor, epsg = epsg}
         end
     | _ => fallback
+
+  fun parseMeasuredLinear (k : string, es : (string * Json.value) list) : real option =
+    case getMem (k, es) of
+      NONE => NONE
+    | SOME (Json.Object oes) =>
+        (case getNum ("value", oes) of
+           SOME x =>
+             let
+               val u =
+                 case getMem ("unit", oes) of
+                   SOME uv => parseUnit (uv, C.metre)
+                 | NONE => C.metre
+             in SOME (x * #toBaseFactor u) end
+         | NONE => failCrsDet ("expected numeric value in measured PROJJSON member", k))
+    | SOME v => SOME (parseRealVal v)
+
+  fun parseMeasuredAngleDeg (k : string, es : (string * Json.value) list) : real option =
+    case getMem (k, es) of
+      NONE => NONE
+    | SOME (Json.Object oes) =>
+        (case getNum ("value", oes) of
+           SOME x =>
+             let
+               val u =
+                 case getMem ("unit", oes) of
+                   SOME uv => parseUnit (uv, C.degree)
+                 | NONE => C.degree
+             in SOME ((x * #toBaseFactor u) / degToRad) end
+         | NONE => failCrsDet ("expected numeric value in measured PROJJSON member", k))
+    | SOME v => SOME (parseRealVal v)
 
   fun parseEllipsoid (es : (string * Json.value) list) : D.ellipsoid =
     case getObj ("ellipsoid", es) of
@@ -146,21 +265,23 @@ struct
         let
           val ename = Option.getOpt (getStr ("name", ees), "Custom")
         in
-          case getNum ("radius", ees) of
+          case parseMeasuredLinear ("radius", ees) of
             SOME r => D.customEllipsoid {name = ename, a = r, invF = 0.0}
           | NONE =>
               let
                 val a =
-                  case getNum ("semi_major_axis", ees) of
+                  case parseMeasuredLinear ("semi_major_axis", ees) of
                     SOME x => x
                   | NONE => failCrs "PROJJSON ellipsoid missing semi_major_axis"
               in
                 case getNum ("inverse_flattening", ees) of
                   SOME invF => D.customEllipsoid {name = ename, a = a, invF = invF}
                 | NONE =>
-                    (case getNum ("semi_minor_axis", ees) of
+                    (case parseMeasuredLinear ("semi_minor_axis", ees) of
                        SOME b =>
-                         if realClose (a, b) then
+                         if b <= 0.0 orelse b > a then
+                           failCrs "PROJJSON ellipsoid semi_minor_axis out of range"
+                         else if realClose (a, b) then
                            D.customEllipsoid {name = ename, a = a, invF = 0.0}
                          else
                            let val invF = a / (a - b) in
@@ -176,7 +297,7 @@ struct
     | SOME pes =>
         let
           val pname = Option.getOpt (getStr ("name", pes), "Greenwich")
-          val lon = Option.getOpt (getNum ("longitude", pes), 0.0)
+          val lon = Option.getOpt (parseMeasuredAngleDeg ("longitude", pes), 0.0)
           val code = Option.map #code (parseId pes)
         in
           {name = pname, lonDeg = lon, epsg = code}
@@ -201,9 +322,13 @@ struct
               case getMem ("ellipsoid", des) of
                 SOME _ => parseEllipsoid des
               | NONE =>
-                  (case getMem ("members", des) of
-                     _ => D.wgs84)
-            val pm = parsePrimeMeridian des
+                  (case getMem ("ellipsoid", es) of
+                     SOME _ => parseEllipsoid es
+                   | NONE => D.wgs84)
+            val pm =
+              case getMem ("prime_meridian", des) of
+                SOME _ => parsePrimeMeridian des
+              | NONE => parsePrimeMeridian es
             val code = Option.map #code (parseId des)
           in
             {name = dname, ellipsoid = ell, primeMeridian = pm,
@@ -256,7 +381,7 @@ struct
          | _ => C.CustomAxes axes)
     | _ => C.CustomAxes axes
 
-  fun parseCoordSys (es : (string * Json.value) list, defaultUnit : C.crs_unit) :
+  fun parseCoordSys (lim : L.limits, es : (string * Json.value) list, defaultUnit : C.crs_unit) :
       {subtype : string, axes : C.axis list} =
     case getObj ("coordinate_system", es) of
       NONE => {subtype = "", axes = []}
@@ -265,7 +390,9 @@ struct
           val subtype = normKey (Option.getOpt (getStr ("subtype", ces), ""))
           val axes =
             case getMem ("axis", ces) of
-              SOME (Json.Array xs) => List.map (parseAxis defaultUnit) xs
+              SOME (Json.Array xs) =>
+                (L.checkParts (lim, List.length xs);
+                 List.map (parseAxis defaultUnit) xs)
             | _ => []
         in
           {subtype = subtype, axes = axes}
@@ -315,13 +442,14 @@ struct
          rectifiedGridAngleDeg = #rectifiedGridAngleDeg p, heightMeters = #heightMeters p,
          south = #south p, zone = #zone p, noUoff = #noUoff p, sweep = #sweep p}
       else if k = "standardparallel1" orelse k = "latitudeof1ststandardparallel"
-              orelse k = "latitudeofstandardparallel"
+              orelse k = "latitudeofstandardparallel" orelse k = "latitudeofstandardparallel1"
       then
         {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = toDeg (), lat2Deg = #lat2Deg p,
          k0 = #k0 p, x0 = #x0 p, y0 = #y0 p, aziDeg = #aziDeg p,
          rectifiedGridAngleDeg = #rectifiedGridAngleDeg p, heightMeters = #heightMeters p,
          south = #south p, zone = #zone p, noUoff = #noUoff p, sweep = #sweep p}
       else if k = "standardparallel2" orelse k = "latitudeof2ndstandardparallel"
+              orelse k = "latitudeofstandardparallel2"
       then
         {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = #lat1Deg p, lat2Deg = toDeg (),
          k0 = #k0 p, x0 = #x0 p, y0 = #y0 p, aziDeg = #aziDeg p,
@@ -330,23 +458,32 @@ struct
       else if k = "scalefactor" orelse k = "scalefactoratnaturalorigin"
               orelse k = "scalefactoroninitialline" orelse k = "scalefactoratprojectioncenter"
       then
-        {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = #lat1Deg p, lat2Deg = #lat2Deg p,
-         k0 = v, x0 = #x0 p, y0 = #y0 p, aziDeg = #aziDeg p,
-         rectifiedGridAngleDeg = #rectifiedGridAngleDeg p, heightMeters = #heightMeters p,
-         south = #south p, zone = #zone p, noUoff = #noUoff p, sweep = #sweep p}
-      else if k = "falseeasting" orelse k = "eastingatfalseorigin" orelse k = "eastingatprojectioncenter"
+        let
+          val kVal =
+            case uOpt of
+              SOME u => v * #toBaseFactor u
+            | NONE => v
+        in
+          {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = #lat1Deg p, lat2Deg = #lat2Deg p,
+           k0 = kVal, x0 = #x0 p, y0 = #y0 p, aziDeg = #aziDeg p,
+           rectifiedGridAngleDeg = #rectifiedGridAngleDeg p, heightMeters = #heightMeters p,
+           south = #south p, zone = #zone p, noUoff = #noUoff p, sweep = #sweep p}
+        end
+      else if k = "falseeasting" orelse k = "eastingatfalseorigin"
+              orelse k = "eastingatprojectioncenter" orelse k = "eastingatnaturalorigin"
       then
         {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = #lat1Deg p, lat2Deg = #lat2Deg p,
          k0 = #k0 p, x0 = toMeters (), y0 = #y0 p, aziDeg = #aziDeg p,
          rectifiedGridAngleDeg = #rectifiedGridAngleDeg p, heightMeters = #heightMeters p,
          south = #south p, zone = #zone p, noUoff = #noUoff p, sweep = #sweep p}
-      else if k = "falsenorthing" orelse k = "northingatfalseorigin" orelse k = "northingatprojectioncenter"
+      else if k = "falsenorthing" orelse k = "northingatfalseorigin"
+              orelse k = "northingatprojectioncenter" orelse k = "northingatnaturalorigin"
       then
         {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = #lat1Deg p, lat2Deg = #lat2Deg p,
          k0 = #k0 p, x0 = #x0 p, y0 = toMeters (), aziDeg = #aziDeg p,
          rectifiedGridAngleDeg = #rectifiedGridAngleDeg p, heightMeters = #heightMeters p,
          south = #south p, zone = #zone p, noUoff = #noUoff p, sweep = #sweep p}
-      else if k = "azimuth" orelse k = "azimuthofinitialline"
+      else if k = "azimuth" orelse k = "azimuthofinitialline" orelse k = "azimuthofcenterline"
       then
         {lat0Deg = #lat0Deg p, lon0Deg = #lon0Deg p, lat1Deg = #lat1Deg p, lat2Deg = #lat2Deg p,
          k0 = #k0 p, x0 = #x0 p, y0 = #y0 p, aziDeg = toDeg (),
@@ -367,20 +504,129 @@ struct
       else p
     end
 
-  fun parseTransformationShift (tes : (string * Json.value) list) : C.datum_shift =
+  fun unitNameOf (uv : Json.value) : string =
+    case uv of
+      Json.String s => normKey s
+    | Json.Object ues => normKey (Option.getOpt (getStr ("name", ues), ""))
+    | _ => ""
+
+  fun parseTransformationShift (lim : L.limits, tes : (string * Json.value) list) : C.datum_shift =
     let
       val mname =
         case getObj ("method", tes) of
           SOME mes => normKey (Option.getOpt (getStr ("name", mes), ""))
         | NONE => ""
+      val isCoordFrame = String.isSubstring "coordinateframe" mname
+      val rotSign = if isCoordFrame then ~1.0 else 1.0
       val params =
         case getMem ("parameters", tes) of
-          SOME (Json.Array ps) => ps
+          SOME (Json.Array ps) => (L.checkParts (lim, List.length ps); ps)
         | _ => []
       fun findParamStr key =
         List.find (fn Json.Object pes =>
           (case getStr ("name", pes) of SOME s => normKey s = key | NONE => false)
         | _ => false) params
+      fun linParam key =
+        case findParamStr key of
+          SOME (Json.Object pes) =>
+            let
+              val v = Option.getOpt (getNum ("value", pes), 0.0)
+              val u =
+                case getMem ("unit", pes) of
+                  SOME uv => parseUnit (uv, C.metre)
+                | NONE => C.metre
+            in v * #toBaseFactor u end
+        | _ => 0.0
+      fun rotArcSecParam key =
+        case findParamStr key of
+          SOME (Json.Object pes) =>
+            let
+              val v = Option.getOpt (getNum ("value", pes), 0.0)
+            in
+              case getMem ("unit", pes) of
+                SOME uv =>
+                  let val u = parseUnit (uv, arcSecondUnit) in
+                    (v * #toBaseFactor u) / arcsecToRad
+                  end
+              | NONE => v
+            end
+        | _ => 0.0
+      fun scalePpmParam key =
+        case findParamStr key of
+          SOME (Json.Object pes) =>
+            let
+              val v = Option.getOpt (getNum ("value", pes), 0.0)
+            in
+              case getMem ("unit", pes) of
+                SOME uv =>
+                  let val u = parseUnit (uv, ppmUnit) in
+                    v * #toBaseFactor u * 1.0e6
+                  end
+              | NONE => v
+            end
+        | _ => 0.0
+      fun linRateParam key =
+        case findParamStr key of
+          SOME (Json.Object pes) =>
+            let
+              val v = Option.getOpt (getNum ("value", pes), 0.0)
+            in
+              case getMem ("unit", pes) of
+                SOME uv =>
+                  let val un = unitNameOf uv in
+                    if String.isSubstring "millimetre" un orelse String.isSubstring "millimeter" un
+                       orelse un = "mmyr" orelse un = "mmperyear"
+                    then v * 1.0e~3
+                    else if String.isSubstring "centimetre" un orelse String.isSubstring "centimeter" un
+                            orelse un = "cmyr" orelse un = "cmperyear"
+                    then v * 1.0e~2
+                    else v
+                  end
+              | NONE => v
+            end
+        | _ => 0.0
+      fun rotRateParam key =
+        case findParamStr key of
+          SOME (Json.Object pes) =>
+            let
+              val v = Option.getOpt (getNum ("value", pes), 0.0)
+            in
+              case getMem ("unit", pes) of
+                SOME uv =>
+                  let val un = unitNameOf uv in
+                    if String.isSubstring "milliarcsecond" un orelse un = "masyr" orelse un = "masperyear"
+                    then v * 1.0e~3
+                    else if String.isSubstring "arcsecond" un orelse String.isSubstring "arcsec" un
+                    then v
+                    else if String.isSubstring "degree" un
+                    then v * 3600.0
+                    else if String.isSubstring "radian" un
+                    then v / arcsecToRad
+                    else v
+                  end
+              | NONE => v
+            end
+        | _ => 0.0
+      fun scaleRateParam key =
+        case findParamStr key of
+          SOME (Json.Object pes) =>
+            let
+              val v = Option.getOpt (getNum ("value", pes), 0.0)
+            in
+              case getMem ("unit", pes) of
+                SOME uv =>
+                  let val un = unitNameOf uv in
+                    if String.isSubstring "partsperbillion" un orelse un = "ppbyr" orelse un = "ppbperyear"
+                    then v * 1.0e~3
+                    else if String.isSubstring "partspermillion" un orelse un = "ppmyr" orelse un = "ppmperyear"
+                    then v
+                    else if un = "unityperyear" orelse un = "unity"
+                    then v * 1.0e6
+                    else v
+                  end
+              | NONE => v
+            end
+        | _ => 0.0
       fun numParam key =
         case findParamStr key of
           SOME (Json.Object pes) => Option.getOpt (getNum ("value", pes), 0.0)
@@ -390,26 +636,28 @@ struct
           SOME (Json.Object pes) => getStr ("value", pes)
         | _ => NONE
     in
-      if String.isSubstring "grid" mname orelse isSome (strParam "latitudeandlongitudedifferencefile") then
+      if String.isSubstring "grid" mname orelse String.isSubstring "ntv2" mname
+         orelse isSome (strParam "latitudeandlongitudedifferencefile")
+      then
         (case strParam "latitudeandlongitudedifferencefile" of
            SOME g => C.GridShift g
          | NONE => C.NoShift)
       else
         let
-          val dx = numParam "xaxistranslation" + numParam "xaxis"
-          val dy = numParam "yaxistranslation" + numParam "yaxis"
-          val dz = numParam "zaxistranslation" + numParam "zaxis"
-          val rx = numParam "xaxisrotation"
-          val ry = numParam "yaxisrotation"
-          val rz = numParam "zaxisrotation"
-          val ds = numParam "scaledifference"
-          val ddx = numParam "rateofchangeofxaxistranslation"
-          val ddy = numParam "rateofchangeofyaxistranslation"
-          val ddz = numParam "rateofchangeofzaxistranslation"
-          val drx = numParam "rateofchangeofxaxisrotation"
-          val dry = numParam "rateofchangeofyaxisrotation"
-          val drz = numParam "rateofchangeofzaxisrotation"
-          val dds = numParam "rateofchangeofscaledifference"
+          val dx = linParam "xaxistranslation" + linParam "xaxis"
+          val dy = linParam "yaxistranslation" + linParam "yaxis"
+          val dz = linParam "zaxistranslation" + linParam "zaxis"
+          val rx = rotSign * rotArcSecParam "xaxisrotation"
+          val ry = rotSign * rotArcSecParam "yaxisrotation"
+          val rz = rotSign * rotArcSecParam "zaxisrotation"
+          val ds = scalePpmParam "scaledifference"
+          val ddx = linRateParam "rateofchangeofxaxistranslation"
+          val ddy = linRateParam "rateofchangeofyaxistranslation"
+          val ddz = linRateParam "rateofchangeofzaxistranslation"
+          val drx = rotSign * rotRateParam "rateofchangeofxaxisrotation"
+          val dry = rotSign * rotRateParam "rateofchangeofyaxisrotation"
+          val drz = rotSign * rotRateParam "rateofchangeofzaxisrotation"
+          val dds = scaleRateParam "rateofchangeofscaledifference"
           val ep = numParam "parameterreferenceepoch"
         in
           if not (realClose (ddx, 0.0)) orelse not (realClose (ddy, 0.0)) orelse not (realClose (ddz, 0.0))
@@ -430,6 +678,47 @@ struct
             C.Helmert3 {dx = dx, dy = dy, dz = dz}
           else
             C.NoShift
+        end
+    end
+
+  fun parseGeogOrGeod (lim, es, cname, auth, scopeStr, areaVal) : C.t =
+    let
+      val d = parseDatum es
+      val cs = parseCoordSys (lim, es, C.degree)
+      val axes = #axes cs
+      val isCart = #subtype cs = "cartesian" orelse
+        (case axes of [a, _, _] => #direction a = C.GeocentricX | _ => false)
+    in
+      if isCart then
+        let
+          val u = case axes of a :: _ => #unit a | [] => C.metre
+        in
+          C.make {
+            name = cname,
+            kind = C.Geocentric {datum = d, unit = u, axisOrder = inferAxisOrder (axes, false, true)},
+            authority = auth, scope = scopeStr, area = areaVal
+          }
+        end
+      else if List.length axes >= 3 then
+        let
+          val u = case axes of a :: _ => #unit a | [] => C.degree
+          val zu = case axes of [_, _, a3] => #unit a3 | _ => C.metre
+        in
+          C.make {
+            name = cname,
+            kind = C.Geographic3D {datum = d, unit = u, zUnit = zu, axisOrder = inferAxisOrder (axes, true, true)},
+            authority = auth, scope = scopeStr, area = areaVal
+          }
+        end
+      else
+        let
+          val u = case axes of a :: _ => #unit a | [] => C.degree
+        in
+          C.make {
+            name = cname,
+            kind = C.Geographic2D {datum = d, unit = u, axisOrder = inferAxisOrder (axes, true, false)},
+            authority = auth, scope = scopeStr, area = areaVal
+          }
         end
     end
 
@@ -458,7 +747,7 @@ struct
               | NONE => failCrs "PROJJSON BoundCRS missing \"source_crs\""
             val shift =
               case getObj ("transformation", es) of
-                SOME tes => parseTransformationShift tes
+                SOME tes => parseTransformationShift (lim, tes)
               | NONE => C.NoShift
             val withSh = C.withShift shift src
           in
@@ -466,86 +755,8 @@ struct
               SOME _ => C.withAuthority auth withSh
             | NONE => withSh
           end
-      | "GeographicCRS" =>
-          let
-            val d = parseDatum es
-            val cs = parseCoordSys (es, C.degree)
-            val axes = #axes cs
-            val isCart = #subtype cs = "cartesian" orelse
-              (case axes of [a, _, _] => #direction a = C.GeocentricX | _ => false)
-          in
-            if isCart then
-              let
-                val u = case axes of a :: _ => #unit a | [] => C.metre
-              in
-                C.make {
-                  name = cname,
-                  kind = C.Geocentric {datum = d, unit = u, axisOrder = inferAxisOrder (axes, false, true)},
-                  authority = auth, scope = scopeStr, area = areaVal
-                }
-              end
-            else if List.length axes >= 3 then
-              let
-                val u = case axes of a :: _ => #unit a | [] => C.degree
-                val zu = case axes of [_, _, a3] => #unit a3 | _ => C.metre
-              in
-                C.make {
-                  name = cname,
-                  kind = C.Geographic3D {datum = d, unit = u, zUnit = zu, axisOrder = inferAxisOrder (axes, true, true)},
-                  authority = auth, scope = scopeStr, area = areaVal
-                }
-              end
-            else
-              let
-                val u = case axes of a :: _ => #unit a | [] => C.degree
-              in
-                C.make {
-                  name = cname,
-                  kind = C.Geographic2D {datum = d, unit = u, axisOrder = inferAxisOrder (axes, true, false)},
-                  authority = auth, scope = scopeStr, area = areaVal
-                }
-              end
-          end
-      | "GeodeticCRS" =>
-          let
-            val d = parseDatum es
-            val cs = parseCoordSys (es, C.degree)
-            val axes = #axes cs
-            val isCart = #subtype cs = "cartesian" orelse
-              (case axes of [a, _, _] => #direction a = C.GeocentricX | _ => false)
-          in
-            if isCart then
-              let
-                val u = case axes of a :: _ => #unit a | [] => C.metre
-              in
-                C.make {
-                  name = cname,
-                  kind = C.Geocentric {datum = d, unit = u, axisOrder = inferAxisOrder (axes, false, true)},
-                  authority = auth, scope = scopeStr, area = areaVal
-                }
-              end
-            else if List.length axes >= 3 then
-              let
-                val u = case axes of a :: _ => #unit a | [] => C.degree
-                val zu = case axes of [_, _, a3] => #unit a3 | _ => C.metre
-              in
-                C.make {
-                  name = cname,
-                  kind = C.Geographic3D {datum = d, unit = u, zUnit = zu, axisOrder = inferAxisOrder (axes, true, true)},
-                  authority = auth, scope = scopeStr, area = areaVal
-                }
-              end
-            else
-              let
-                val u = case axes of a :: _ => #unit a | [] => C.degree
-              in
-                C.make {
-                  name = cname,
-                  kind = C.Geographic2D {datum = d, unit = u, axisOrder = inferAxisOrder (axes, true, false)},
-                  authority = auth, scope = scopeStr, area = areaVal
-                }
-              end
-          end
+      | "GeographicCRS" => parseGeogOrGeod (lim, es, cname, auth, scopeStr, areaVal)
+      | "GeodeticCRS" => parseGeogOrGeod (lim, es, cname, auth, scopeStr, areaVal)
       | "ProjectedCRS" =>
           let
             val (baseDatum, baseAngU) =
@@ -562,7 +773,7 @@ struct
                   end
               | SOME _ => failCrs "PROJJSON \"base_crs\" must be an object"
               | NONE => (C.wgs84Datum, C.degree)
-            val cs = parseCoordSys (es, C.metre)
+            val cs = parseCoordSys (lim, es, C.metre)
             val axes = #axes cs
             val u = case axes of a :: _ => #unit a | [] => C.metre
             val (mname, paramVals) =
@@ -575,7 +786,7 @@ struct
                       | NONE => ""
                     val ps =
                       case getMem ("parameters", ces) of
-                        SOME (Json.Array xs) => xs
+                        SOME (Json.Array xs) => (L.checkParts (lim, List.length xs); xs)
                       | _ => []
                   in
                     (m, ps)
@@ -614,10 +825,20 @@ struct
             val params0 = List.foldl foldP C.defaultProjParams paramVals
             val nk = normKey mname
             val noUoff =
-              nk = "hotineobliquemercatorazimuthcenter"
-              orelse nk = "hotineobliquemercatorvariantb"
-              orelse #noUoff params0
-            val south = #lat0Deg params0 < 0.0 orelse #south params0
+              if meth = C.ObliqueMercator then
+                nk = "hotineobliquemercatorvarianta"
+                orelse nk = "hotineobliquemercatorazimuthnaturalorigin"
+                orelse nk = "hotineobliquemercator"
+                orelse #noUoff params0
+              else #noUoff params0
+            val south =
+              if meth = C.PolarStereographic then
+                #lat0Deg params0 < 0.0
+                orelse (realClose (#lat0Deg params0, 0.0) andalso #lat1Deg params0 < 0.0)
+                orelse #south params0
+              else if meth = C.Krovak then
+                (nk = "krovak") orelse #south params0
+              else #south params0
             val params = {
               lat0Deg = #lat0Deg params0, lon0Deg = #lon0Deg params0,
               lat1Deg = #lat1Deg params0, lat2Deg = #lat2Deg params0,
@@ -641,7 +862,7 @@ struct
           end
       | "VerticalCRS" =>
           let
-            val cs = parseCoordSys (es, C.metre)
+            val cs = parseCoordSys (lim, es, C.metre)
             val axes = #axes cs
             val u = case axes of a :: _ => #unit a | [] => C.metre
             val dname =
@@ -658,7 +879,7 @@ struct
           end
       | "EngineeringCRS" =>
           let
-            val cs = parseCoordSys (es, C.metre)
+            val cs = parseCoordSys (lim, es, C.metre)
             val axes = #axes cs
             val u = case axes of a :: _ => #unit a | [] => C.metre
             val dname =
@@ -674,7 +895,7 @@ struct
           end
       | "CompoundCRS" =>
           (case getMem ("components", es) of
-             SOME (Json.Array (h :: v :: _)) =>
+             SOME (Json.Array [h, v]) =>
                C.make {
                  name = cname,
                  kind = C.Compound {
@@ -746,6 +967,20 @@ struct
              ("east_longitude", fmtReal (#eastLonDeg a))
            ])]
 
+  fun primeMeridianFields (d : C.datum) : (string * Json.value) list =
+    let
+      val pm = #primeMeridian d
+    in
+      if realClose (#lonDeg pm, 0.0) andalso #name pm = "Greenwich" then []
+      else
+        [("prime_meridian", Json.Object (
+            [("name", Json.String (#name pm)),
+             ("longitude", fmtReal (#lonDeg pm))]
+            @ (case #epsg pm of
+                 SOME c => [("id", Json.Object [("authority", Json.String "EPSG"), ("code", Json.int c)])]
+               | NONE => [])))]
+    end
+
   fun datumJson (d : C.datum) : Json.value =
     let
       val ell = #ellipsoid d
@@ -757,16 +992,6 @@ struct
           [("name", Json.String (#name ell)),
            ("semi_major_axis", fmtReal (#a ell)),
            ("inverse_flattening", fmtReal (#invF ell))]
-      val pm = #primeMeridian d
-      val pmPart =
-        if realClose (#lonDeg pm, 0.0) andalso #name pm = "Greenwich" then []
-        else
-          [("prime_meridian", Json.Object (
-              [("name", Json.String (#name pm)),
-               ("longitude", fmtReal (#lonDeg pm))]
-              @ (case #epsg pm of
-                   SOME c => [("id", Json.Object [("authority", Json.String "EPSG"), ("code", Json.int c)])]
-                 | NONE => [])))]
       val idPart =
         case #epsg d of
           SOME c => [("id", Json.Object [("authority", Json.String "EPSG"), ("code", Json.int c)])]
@@ -776,7 +1001,7 @@ struct
         [("type", Json.String "GeodeticReferenceFrame"),
          ("name", Json.String (#name d)),
          ("ellipsoid", Json.Object ellFields)]
-        @ pmPart @ idPart)
+        @ idPart)
     end
 
   fun csJson (subtype : string, axes : C.axis list) : Json.value =
@@ -804,13 +1029,15 @@ struct
     | C.LambertAzimuthalEqualArea => "Lambert Azimuthal Equal Area"
     | C.CylindricalEqualArea => "Cylindrical Equal Area"
     | C.ObliqueMercator =>
-        if #noUoff p then "Hotine Oblique Mercator (variant B)"
-        else "Hotine Oblique Mercator (variant A)"
+        if #noUoff p then "Hotine Oblique Mercator (variant A)"
+        else "Hotine Oblique Mercator (variant B)"
     | C.SwissObliqueMercator => "Swiss Oblique Cylindrical"
     | C.CassiniSoldner => "Cassini-Soldner"
     | C.Polyconic => "American Polyconic"
     | C.EquidistantConic => "Equidistant Conic"
-    | C.Krovak => "Krovak"
+    | C.Krovak =>
+        if #south p then "Krovak"
+        else "Krovak (North Orientated)"
     | C.Sinusoidal => "Sinusoidal"
     | C.Equirectangular => "Equidistant Cylindrical"
     | C.EqualEarth => "Equal Earth"
@@ -879,6 +1106,13 @@ struct
       ]
     end
 
+  fun paramStrUnitObj (name : string, v : real, uname : string) : Json.value =
+    Json.Object [
+      ("name", Json.String name),
+      ("value", fmtReal v),
+      ("unit", Json.String uname)
+    ]
+
   fun transformationJson (sh : C.datum_shift) : Json.value option =
     case sh of
       C.NoShift => NONE
@@ -902,10 +1136,10 @@ struct
              paramObj ("X-axis translation", dx, C.metre),
              paramObj ("Y-axis translation", dy, C.metre),
              paramObj ("Z-axis translation", dz, C.metre),
-             paramObj ("X-axis rotation", rx, C.degree),
-             paramObj ("Y-axis rotation", ry, C.degree),
-             paramObj ("Z-axis rotation", rz, C.degree),
-             paramObj ("Scale difference", ds, C.unity)
+             paramObj ("X-axis rotation", rx, arcSecondUnit),
+             paramObj ("Y-axis rotation", ry, arcSecondUnit),
+             paramObj ("Z-axis rotation", rz, arcSecondUnit),
+             paramObj ("Scale difference", ds, ppmUnit)
            ])
         ])
     | C.Helmert14 {dx, dy, dz, rx, ry, rz, ds, ddx, ddy, ddz, drx, dry, drz, dds, epochYear} =>
@@ -917,18 +1151,18 @@ struct
              paramObj ("X-axis translation", dx, C.metre),
              paramObj ("Y-axis translation", dy, C.metre),
              paramObj ("Z-axis translation", dz, C.metre),
-             paramObj ("X-axis rotation", rx, C.degree),
-             paramObj ("Y-axis rotation", ry, C.degree),
-             paramObj ("Z-axis rotation", rz, C.degree),
-             paramObj ("Scale difference", ds, C.unity),
-             paramObj ("Rate of change of X-axis translation", ddx, C.metre),
-             paramObj ("Rate of change of Y-axis translation", ddy, C.metre),
-             paramObj ("Rate of change of Z-axis translation", ddz, C.metre),
-             paramObj ("Rate of change of X-axis rotation", drx, C.degree),
-             paramObj ("Rate of change of Y-axis rotation", dry, C.degree),
-             paramObj ("Rate of change of Z-axis rotation", drz, C.degree),
-             paramObj ("Rate of change of scale difference", dds, C.unity),
-             paramObj ("Parameter reference epoch", epochYear, C.unity)
+             paramObj ("X-axis rotation", rx, arcSecondUnit),
+             paramObj ("Y-axis rotation", ry, arcSecondUnit),
+             paramObj ("Z-axis rotation", rz, arcSecondUnit),
+             paramObj ("Scale difference", ds, ppmUnit),
+             paramStrUnitObj ("Rate of change of X-axis translation", ddx, "metre per year"),
+             paramStrUnitObj ("Rate of change of Y-axis translation", ddy, "metre per year"),
+             paramStrUnitObj ("Rate of change of Z-axis translation", ddz, "metre per year"),
+             paramStrUnitObj ("Rate of change of X-axis rotation", drx, "arc-second per year"),
+             paramStrUnitObj ("Rate of change of Y-axis rotation", dry, "arc-second per year"),
+             paramStrUnitObj ("Rate of change of Z-axis rotation", drz, "arc-second per year"),
+             paramStrUnitObj ("Rate of change of scale difference", dds, "parts per million per year"),
+             paramStrUnitObj ("Parameter reference epoch", epochYear, "year")
            ])
         ])
     | C.GridShift g =>
@@ -956,8 +1190,9 @@ struct
               schemaPart
               @ [("type", Json.String "GeographicCRS"),
                  ("name", Json.String (C.name crs)),
-                 ("datum", datumJson datum),
-                 ("coordinate_system", csJson ("ellipsoidal", C.axisOrderAxes (axisOrder, unit)))]
+                 ("datum", datumJson datum)]
+              @ primeMeridianFields datum
+              @ [("coordinate_system", csJson ("ellipsoidal", C.axisOrderAxes (axisOrder, unit)))]
               @ metaPart)
         | C.Geographic3D {datum, unit, zUnit, axisOrder} =>
             let
@@ -973,8 +1208,9 @@ struct
                 schemaPart
                 @ [("type", Json.String "GeographicCRS"),
                    ("name", Json.String (C.name crs)),
-                   ("datum", datumJson datum),
-                   ("coordinate_system", csJson ("ellipsoidal", axes))]
+                   ("datum", datumJson datum)]
+                @ primeMeridianFields datum
+                @ [("coordinate_system", csJson ("ellipsoidal", axes))]
                 @ metaPart)
             end
         | C.Geocentric {datum, unit, axisOrder} =>
@@ -982,17 +1218,18 @@ struct
               schemaPart
               @ [("type", Json.String "GeodeticCRS"),
                  ("name", Json.String (C.name crs)),
-                 ("datum", datumJson datum),
-                 ("coordinate_system", csJson ("Cartesian", C.axisOrderAxes (axisOrder, unit)))]
+                 ("datum", datumJson datum)]
+              @ primeMeridianFields datum
+              @ [("coordinate_system", csJson ("Cartesian", C.axisOrderAxes (axisOrder, unit)))]
               @ metaPart)
         | C.Projected {baseCrs, method, params, unit, axisOrder} =>
             let
               val baseGeog =
-                Json.Object [
-                  ("type", Json.String "GeographicCRS"),
-                  ("name", Json.String (#name baseCrs)),
-                  ("datum", datumJson baseCrs)
-                ]
+                Json.Object (
+                  [("type", Json.String "GeographicCRS"),
+                   ("name", Json.String (#name baseCrs)),
+                   ("datum", datumJson baseCrs)]
+                  @ primeMeridianFields baseCrs)
             in
               Json.Object (
                 schemaPart

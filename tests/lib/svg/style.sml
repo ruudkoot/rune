@@ -294,12 +294,45 @@ struct
       check ("non-finite opacity raises SvgNumberError", nanRaises)
     end
 
+  fun auditRegressions () =
+    let
+      val typedRed = SvgStyle.fromDeclarations (CssSyntax.parseDeclarations "fill: #ff0000")
+      val varFill = SvgStyle.fromDeclarations (CssSyntax.parseDeclarations "fill: var(--brand)")
+      val mTypedToVar = SvgStyle.merge (typedRed, varFill)
+      val mVarToTyped = SvgStyle.merge (varFill, typedRed)
+      val declsTypedToVar = SvgStyle.toDeclarations {svg1_1 = false, precision = 4} mTypedToVar
+      val declsVarToTyped = SvgStyle.toDeclarations {svg1_1 = false, precision = 4} mVarToTyped
+      val ctrlIri = "a\nb\rc.svg#g"
+      val fmtCtrl =
+        SvgStyle.formatPaint {svg1_1 = false}
+          (SvgStyle.PaintServer {iri = ctrlIri, fallback = NONE})
+      val reparsedCtrl = SvgStyle.parsePaint (#value fmtCtrl)
+    in
+      check ("merge(typed fill, var() fill) clears typed fill and keeps customDecl",
+             not (isSome (#fill mTypedToVar))
+             andalso List.length declsTypedToVar = 1
+             andalso String.isSubstring "var(--brand)" (CssSyntax.formatDeclarations declsTypedToVar));
+      check ("merge(var() fill, typed fill) drops stale customDecl and keeps typed fill",
+             (case #fill mVarToTyped of
+                SOME (SvgStyle.PaintColor c) => Color.toHex c = "#ff0000"
+              | _ => false)
+             andalso List.null (#customDecls mVarToTyped)
+             andalso List.length declsVarToTyped = 1);
+      check ("formatPaint escapes newline/CR in url() without emitting raw control chars",
+             not (String.isSubstring "\n" (#value fmtCtrl))
+             andalso not (String.isSubstring "\r" (#value fmtCtrl))
+             andalso (case reparsedCtrl of
+                        SOME (SvgStyle.PaintServer {iri, fallback = NONE}) => iri = ctrlIri
+                      | _ => false))
+    end
+
   val tests =
     Test.describe "svg/style"
       [Test.it "paint-parsing-basics" paintParsingBasics,
        Test.it "paint-formatting-and-svg11-downgrade" paintFormattingAndSvg11Downgrade,
        Test.it "all-37-props-round-trip" all37PropsRoundTrip,
-       Test.it "shorthand-opacity-and-custom-decls" shorthandMultiplicativeOpacityAndCustomDecls]
+       Test.it "shorthand-opacity-and-custom-decls" shorthandMultiplicativeOpacityAndCustomDecls,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure SvgStyleTestsMain = Main (struct val name = "svg/style" val tests = SvgStyleTests.tests end)

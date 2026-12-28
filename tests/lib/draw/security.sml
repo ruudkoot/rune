@@ -109,6 +109,9 @@ struct
         ([0.0002, 0.0002], 0.0),
         ([nan, 2.0], 0.0),
         ([posInf, 2.0], 0.0),
+        ([1.0e308, 1.0e308], ~1.0),
+        ([10.0, 10.0], ~1.0e~20),
+        ([10.0, 10.0], 1.0e20),
         ([5.0, 5.0], nan),
         ([5.0, 5.0], posInf),
         (hugePat, 0.0)
@@ -229,12 +232,141 @@ struct
              raisesRasterLimit (fn () => Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 2} hugeSc))
     end
 
+  fun testExtremeCoordsShadowsAndTable () =
+    let
+      val book = FontBook.default ()
+      val glyphs = FontShape.shapeRun (book, FontBook.defaultQuery, FontShape.defaultOptions 12.0, "Hi")
+      val mBox = FontMath.typeset (book, {
+        typeface = FontBook.latinModernPair, sizePt = 12.0, style = FontMath.DisplayStyle
+      }) "\\frac{a}{b}"
+      val tile = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated,
+        bytes = Word8Vector.fromList [
+          0w255, 0w0, 0w0, 0w255,   0w0, 0w255, 0w0, 0w255,
+          0w0, 0w0, 0w255, 0w255,   0w255, 0w255, 0w255, 0w255
+        ]
+      }
+      val rect16 = P.rect {minX = 0.0, minY = 0.0, maxX = 16.0, maxY = 16.0}
+      val opts : DrawRaster.options = {
+        dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
+        lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
+      }
+      (* Extreme ImagePattern coordinates, huge gradients, off-screen text & math rules *)
+      val extremeScene : Draw.scene = {
+        widthPt = 16.0, heightPt = 16.0, background = SOME Color.white,
+        root = Draw.Group [
+          Draw.Fill {
+            contours = rect16, rule = Draw.NonZero,
+            paint = Draw.ImagePattern {image = tile, transform = G2.scale (1.0e~20, 1.0e~20), bilinear = false}
+          },
+          Draw.Fill {
+            contours = rect16, rule = Draw.NonZero,
+            paint = Draw.ImagePattern {image = tile, transform = G2.scale (1.0e~20, 1.0e~20), bilinear = true}
+          },
+          Draw.Fill {
+            contours = rect16, rule = Draw.NonZero,
+            paint = Draw.LinearGradient {
+              p0 = G2.pt (0.0, 0.0), p1 = G2.pt (1.0e200, 0.0),
+              space = ColorPalette.InterpLinearRgb,
+              stops = [{offset = 0.0, color = Color.black}, {offset = 1.0, color = Color.white}]
+            }
+          },
+          Draw.Fill {
+            contours = rect16, rule = Draw.NonZero,
+            paint = Draw.RadialGradient {
+              center = G2.pt (8.0, 8.0), focal = G2.pt (nan, 8.0), radius = 1.0e200,
+              space = ColorPalette.InterpLinearRgb,
+              stops = [{offset = 0.0, color = Color.black}, {offset = 1.0, color = Color.white}]
+            }
+          },
+          Draw.GlyphRun {origin = G2.pt (1.0e20, 1.0e20), glyphs = glyphs, paint = Draw.Solid Color.black},
+          Draw.Math {origin = G2.pt (1.0e20, 1.0e20), mathBox = mBox, paint = Draw.Solid Color.black}
+        ]
+      }
+      val imgExt = DrawRaster.rasterize opts extremeScene
+
+      (* Huge-scale DropShadow raises RasterLimitError instead of Overflow *)
+      val hugeShadowSc : Draw.scene = {
+        widthPt = 16.0, heightPt = 16.0, background = SOME Color.white,
+        root = Draw.scale (1.0e15, 1.0e15) (
+          Draw.DropShadow {
+            dxPt = 1.0, dyPt = 1.0, blurRadiusPt = 10.0,
+            color = Color.fromRgba8 (0, 0, 0, 0.5),
+            child = Draw.Fill {contours = rect16, rule = Draw.NonZero, paint = Draw.Solid Color.black}
+          })
+      }
+
+      (* 35 alternating Transform + DropShadow nodes: linear-time bounds (was O(2^35)) *)
+      fun nestShadow (0, leaf) = leaf
+        | nestShadow (k, leaf) =
+            Draw.rotateDeg 5.0 (
+              Draw.DropShadow {
+                dxPt = 1.0, dyPt = 1.0, blurRadiusPt = 1.0,
+                color = Color.black, child = nestShadow (k - 1, leaf)
+              })
+      val deepShadow35 = nestShadow (35, Draw.Fill {contours = rect16, rule = Draw.NonZero, paint = Draw.Solid Color.black})
+      val shadowBbOk =
+        case Draw.bounds deepShadow35 of
+          G2.Box b => Real.isFinite (#minX b) andalso Real.isFinite (#maxX b)
+        | G2.EmptyBox => false
+
+      (* Extreme Draw3d radii/widths and NaN opacity/ambient/Transform3d *)
+      val cam : G3.camera = {
+        eye = G3.pt3 (0.0, 0.0, 5.0), target = G3.origin3, up = G3.unitY,
+        projection = G3.Perspective {fovYRad = Math.pi / 3.0, aspect = 1.0, near = 0.5, far = 20.0}
+      }
+      val extreme3d : Draw3d.scene3d = {
+        widthPt = 16.0, heightPt = 16.0, background = SOME Color.white,
+        camera = cam, lightDir = G3.unitZ, ambient = nan,
+        root = Draw3d.Group3d [
+          Draw3d.Points3d {points = Vector.fromList [(G3.origin3, Color.black, 1.0e20)]},
+          Draw3d.Polyline3d {points = Vector.fromList [G3.pt3 (~1.0, 0.0, 0.0), G3.pt3 (1.0, 0.0, 0.0)],
+                             color = Color.black, widthPt = 1.0e20, dash = []},
+          Draw3d.Polygon3d {
+            vertices = Vector.fromList [G3.pt3 (~1.0, ~1.0, 0.0), G3.pt3 (1.0, ~1.0, 0.0), G3.pt3 (0.0, 1.0, 0.0)],
+            fill = Color.black, stroke = NONE, shading = Draw3d.FlatDirectional, opacity = nan
+          },
+          Draw3d.Transform3d (G3.scale4 (nan, 1.0, 1.0),
+            Draw3d.Points3d {points = Vector.fromList [(G3.origin3, Color.black, 2.0)]})
+        ]
+      }
+      val img3d = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 1} extreme3d
+
+      (* Deeply nested Graphviz record string & huge table row/col indices *)
+      val deepRec =
+        String.concat (List.tabulate (200, fn _ => "{") @ ["x"] @ List.tabulate (200, fn _ => "}"))
+      val recTbl = DrawTable.parseRecord deepRec
+      val hugeIdxCell = DrawTable.defaultCell {row = 1000000000, col = 0, text = "ok"}
+      val hugeIdxTbl : DrawTable.table = {
+        cells = [hugeIdxCell], cellSpacingPt = 0.0, paddingPt = 2.0,
+        borderWidthPt = 1.0, borderColor = Color.black, fill = NONE,
+        cornerRadiusPt = 0.0, sides = DrawTable.allSides,
+        defaultTextColor = Color.black, maxCellWidthPt = NONE
+      }
+      val tblRes = DrawTable.layout {
+        book = book, typeface = FontBook.latinModernPair, defaultSizePt = 10.0, table = hugeIdxTbl
+      }
+    in
+      check ("extreme ImagePattern/gradient/text/math coords rasterize without Overflow or Domain",
+             Image.width imgExt = 16 andalso Image.height imgExt = 16);
+      check ("huge-scale DropShadow raises RasterLimitError instead of Overflow",
+             raisesRasterLimit (fn () => DrawRaster.rasterize opts hugeShadowSc));
+      check ("35 nested alternating Transform+DropShadow bounds compute in linear time",
+             shadowBbOk);
+      check ("extreme Draw3d point radius/line width and NaN ambient/opacity/transform do not crash",
+             Image.width img3d = 16 andalso Image.height img3d = 16);
+      check ("200-deep Graphviz record and huge table row index stay bounded without OOM/stack overflow",
+             not (List.null (#cells recTbl)) andalso #maxX (#bounds tblRes) > 0.0)
+    end
+
   val tests =
     Test.describe "draw/security"
       [Test.it "canvas-limits-and-invalid-options" testCanvasLimitsAndInvalidOptions,
        Test.it "deep-recursion-bombs" testDeepRecursionBombs,
        Test.it "adversarial-dashes-and-nan-inf" testAdversarialDashesAndNanInf,
-       Test.it "draw3d-bsp-bomb-and-limits" testDraw3dBspBombAndLimits]
+       Test.it "draw3d-bsp-bomb-and-limits" testDraw3dBspBombAndLimits,
+       Test.it "extreme-coords-shadows-and-table" testExtremeCoordsShadowsAndTable]
 end
 
 structure DrawSecurityTestsMain =

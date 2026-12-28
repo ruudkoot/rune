@@ -184,7 +184,11 @@ struct
       expectErr ("trailing comma in args", "translate(10, )");
       expectErr ("double comma in args", "translate(10,,20)");
       expectErr ("SML tilde", "translate(~10)");
-      expectErr ("non-finite overflow", "translate(1e309)")
+      expectErr ("non-finite overflow", "translate(1e309)");
+      expectErr ("rotate turn overflow", "rotate(1e308turn)");
+      expectErr ("rotate rad overflow", "rotate(1e308rad)");
+      expectErr ("skewX turn overflow", "skewX(1e308turn)");
+      expectErr ("skewY rad overflow", "skewY(1e308rad)")
     end
 
   val tests =

@@ -151,6 +151,10 @@ struct
     let
       val sh = #serverHello ho
       val sRand = #random sh
+      val () =
+        if sRand = TlsWire.hrrMagic then
+          alertFail (TlsError.IllegalParameter, "TLS-12-HRR", "HelloRetryRequest magic random forbidden in TLS 1.2 ServerHello")
+        else ()
       (* RFC 8446 section 4.1.3 downgrade sentinel check *)
       val () =
         if #maxVersion cfg = TlsTypes.Tls13 then
@@ -175,6 +179,29 @@ struct
               alertFail (TlsError.HandshakeFailure, "TLS-12-RENEG", "non-empty renegotiation_info on initial TLS 1.2 handshake")
             else ()
         | NONE => alertFail (TlsError.HandshakeFailure, "TLS-12-RENEG", "server omitted RFC 5746 renegotiation_info")
+      (* Validate all extensions present in TLS 1.2 ServerHello (reject unsolicited/TLS 1.3-only extensions & non-empty flag payloads) *)
+      val () = List.app (fn {extType, data} =>
+        if extType = TlsWire.extRenegotiationInfo then ()
+        else if extType = TlsWire.extExtendedMasterSecret then
+          if Word8Vector.length data <> 0 then alertFail (TlsError.DecodeError, "TLS-12-EMS", "non-empty extended_master_secret in ServerHello") else ()
+        else if extType = TlsWire.extServerName then
+          if Word8Vector.length data <> 0 then alertFail (TlsError.DecodeError, "TLS-12-SNI", "non-empty server_name in ServerHello")
+          else if not (isSome (#offeredSni ho)) then alertFail (TlsError.UnsupportedExtension, "TLS-12-SNI", "unsolicited server_name in ServerHello")
+          else ()
+        else if extType = TlsWire.extAlpn then
+          if null (#offeredAlpn ho) then alertFail (TlsError.UnsupportedExtension, "TLS-12-ALPN", "unsolicited ALPN in ServerHello") else ()
+        else if extType = TlsWire.extSct then
+          if not (#requestSct cfg) then alertFail (TlsError.UnsupportedExtension, "TLS-12-SCT", "unsolicited SCT in ServerHello") else ()
+        else if extType = TlsWire.extStatusRequest then
+          if Word8Vector.length data <> 0 then alertFail (TlsError.DecodeError, "TLS-12-OCSP", "non-empty status_request in ServerHello")
+          else if not (#requestOcspStaple cfg) then alertFail (TlsError.UnsupportedExtension, "TLS-12-OCSP", "unsolicited status_request in ServerHello")
+          else ()
+        else if extType = TlsWire.extSessionTicket then
+          if Word8Vector.length data <> 0 then alertFail (TlsError.DecodeError, "TLS-12-TICKET", "non-empty session_ticket in ServerHello") else ()
+        else if extType = TlsWire.extRecordSizeLimit then
+          if not (isSome (#recordSizeLimit cfg)) then alertFail (TlsError.UnsupportedExtension, "TLS-12-RSL", "unsolicited record_size_limit") else ()
+        else if extType = TlsWire.extEcPointFormats then ()
+        else alertFail (TlsError.UnsupportedExtension, "TLS-12-SH-EXT", "unsolicited extension 0x" ^ Word16.toString extType ^ " in TLS 1.2 ServerHello")) (#extensions sh)
       val ems = isSome (TlsWire.findExt (#extensions sh, TlsWire.extExtendedMasterSecret))
       val () = if #requireExtendedMasterSecret cfg andalso not ems then
                  alertFail (TlsError.HandshakeFailure, "TLS-12-EMS", "server did not negotiate RFC 7627 Extended Master Secret")
@@ -203,8 +230,8 @@ struct
         case #offeredTicket ho of
           SOME tk =>
             if #version tk = TlsTypes.Tls12 andalso #cipherSuite tk = suite andalso #extendedMasterSecret tk = ems
-               andalso ((Word8Vector.length (#legacySessionIdEcho sh) > 0 andalso #legacySessionIdEcho sh = #legacySessionId ho)
-                        orelse (Word8Vector.length (#ticket tk) > 0 andalso #legacySessionIdEcho sh = #legacySessionId ho)) then
+               andalso #serverName tk = #offeredSni ho
+               andalso Word8Vector.length (#legacySessionIdEcho sh) > 0 andalso #legacySessionIdEcho sh = #legacySessionId ho then
               SOME tk
             else NONE
         | NONE => NONE
@@ -292,6 +319,14 @@ struct
         case TlsWire.findExt (#extensions ch, TlsWire.extRenegotiationInfo) of
           SOME d => if Word8Vector.length (TlsWire.decodeRenegInfo d) <> 0 then alertFail (TlsError.HandshakeFailure, "TLS-12-RENEG", "non-empty client renegotiation_info") else ()
         | NONE => ()
+      val () =
+        case TlsWire.findExt (#extensions ch, TlsWire.extExtendedMasterSecret) of
+          SOME d => if Word8Vector.length d <> 0 then alertFail (TlsError.DecodeError, "TLS-12-EMS", "non-empty client extended_master_secret") else ()
+        | NONE => ()
+      val () =
+        case TlsWire.findExt (#extensions ch, TlsWire.extSct) of
+          SOME d => if Word8Vector.length d <> 0 then alertFail (TlsError.DecodeError, "TLS-12-SCT", "non-empty client SCT extension") else ()
+        | NONE => ()
       val ems = isSome (TlsWire.findExt (#extensions ch, TlsWire.extExtendedMasterSecret))
       val () = if #requireExtendedMasterSecret cfg andalso not ems then
                  alertFail (TlsError.HandshakeFailure, "TLS-12-EMS", "client omitted required RFC 7627 Extended Master Secret")
@@ -329,9 +364,18 @@ struct
         in
           case cand of
             SOME ts =>
-              if #version ts = TlsTypes.Tls12 andalso #extendedMasterSecret ts = ems
-                 andalso List.exists (fn w => w = TlsTypes.suiteCode (#cipherSuite ts)) (#cipherSuites ch) then SOME ts
-              else NONE
+              let
+                val clientCertOk =
+                  case #clientAuth cfg of
+                    TlsConfig.RequireAnyClientCert => isSome (#clientCertDer ts)
+                  | TlsConfig.RequireAndVerifyClientCert => isSome (#clientCertDer ts)
+                  | _ => true
+              in
+                if #version ts = TlsTypes.Tls12 andalso #extendedMasterSecret ts = ems
+                   andalso #serverName ts = sniOpt andalso clientCertOk
+                   andalso List.exists (fn w => w = TlsTypes.suiteCode (#cipherSuite ts)) (#cipherSuites ch) then SOME ts
+                else NONE
+              end
           | NONE => NONE
         end
 
@@ -343,7 +387,7 @@ struct
           (* Abbreviated TLS 1.2 resumed handshake *)
           let
             val suite = #cipherSuite ts
-            val sid = if Word8Vector.length (#legacySessionId ch) > 0 then #legacySessionId ch else CryptoRandom.bytes (#rng cfg) 32
+            val sid = #legacySessionId ch
             val shExts =
               (if hasReneg then [{extType = TlsWire.extRenegotiationInfo, data = TlsWire.encodeRenegInfo (Word8Vector.fromList [])}] else [])
               @ (if ems then [{extType = TlsWire.extExtendedMasterSecret, data = Word8Vector.fromList []}] else [])
@@ -495,7 +539,9 @@ struct
           NONE => NONE
         | SOME cr =>
             let
-              val auths = List.map PkiName.parseDer (#authorities cr)
+              val auths =
+                List.map PkiName.parseDer (#authorities cr)
+                handle PkiConfig.PkiError {message, ...} => alertFail (TlsError.DecodeError, "TLS-12-CR-CA", message)
               val schemes = List.mapPartial PkiAlg.tlsSchemeFromCode (#sigSchemes cr)
             in
               case #selectClientIdentity cfg {certificateAuthorities = auths, signatureSchemes = schemes} of
@@ -549,9 +595,6 @@ struct
       val () = #stage cs := (if #expectTicket cs then C12WaitTicketOrCcs else C12WaitServerCcs)
     in List.rev (!acts) end
 
-  (* Raw transcript buffer for exact TLS 1.2 mTLS CertificateVerify (only populated when mTLS is active) *)
-  val mtlsRawBuf : (Word8Vector.vector list ref) = ref []
-
   fun feedHandshake (st : state, msgType : Word8.word, body : Word8Vector.vector) : action list =
     let val framed = TlsWire.frameHandshake (msgType, body)
     in
@@ -597,6 +640,22 @@ struct
                                   else alertFail (TlsError.IllegalParameter, "TLS-12-CURVE", "server selected unoffered ECDHE curve")
                       | NONE => alertFail (TlsError.IllegalParameter, "TLS-12-CURVE", "unsupported TLS 1.2 ECDHE curve")
                     val leaf = hd (!(#peerCerts cs))
+                    val authOk =
+                      case (TlsTypes.suiteAuth (#suite cs), #publicKey leaf) of
+                        (TlsTypes.AuthRsa, PkiKey.PubRsa _) => true
+                      | (TlsTypes.AuthEcdsa, PkiKey.PubEc _) => true
+                      | (TlsTypes.AuthEcdsa, PkiKey.PubEd25519 _) => true
+                      | (TlsTypes.AuthEcdsa, PkiKey.PubEd448 _) => true
+                      | (TlsTypes.AuthAny, _) => true
+                      | _ => false
+                    val () =
+                      if not authOk then
+                        alertFail (TlsError.IllegalParameter, "TLS-12-AUTH-KEY", "server certificate key type does not match negotiated cipher suite")
+                      else ()
+                    val () =
+                      if not (List.exists (fn s => PkiAlg.tlsSchemeCode s = #sigScheme ske) (#signatureSchemes cfg)) then
+                        alertFail (TlsError.IllegalParameter, "TLS-12-SKE-UNOFFERED", "server selected unoffered signature algorithm in ServerKeyExchange")
+                      else ()
                     val signedData = Word8Vector.concat [#clientRandom cs, #serverRandom cs, #paramsBytes ske]
                     val () = if not (verifyTls12Sig (#publicKey leaf, #sigScheme ske, signedData, #sigBytes ske)) then
                                alertFail (TlsError.DecryptError, "TLS-12-SKE-SIG", "ServerKeyExchange signature verification failed")
@@ -645,7 +704,10 @@ struct
                 if t = TlsWire.hsNewSessionTicket then
                   let
                     val {lifetimeHint, ticket} = TlsWire.decodeNewSessionTicket12 body
-                    val () = if Word8Vector.length ticket > 0 then (#pendingTicket cs := SOME ticket; #pendingTicketLife cs := Int.min (604800, Word32.toInt lifetimeHint)) else ()
+                    val life =
+                      if Word32.> (lifetimeHint, 0w604800) then 604800
+                      else Word32.toInt lifetimeHint
+                    val () = if Word8Vector.length ticket > 0 then (#pendingTicket cs := SOME ticket; #pendingTicketLife cs := life) else ()
                     val () = #transcript cs := TlsKeySchedule.updateTranscript (!(#transcript cs), framed)
                     val () = #stage cs := C12WaitServerCcs
                   in [] end
@@ -653,6 +715,7 @@ struct
             | (C12WaitServerFin, t) =>
                 if t = TlsWire.hsFinished then
                   let
+                    val () = if Word8Vector.length body <> 12 then alertFail (TlsError.DecodeError, "TLS-12-SF-LEN", "TLS 1.2 Server Finished must be 12 bytes") else ()
                     val mSec = Option.valOf (!(#masterSecret cs))
                     val exp = TlsKeySchedule.tls12VerifyData {hash = h, masterSecret = mSec, isClient = false, transcriptHash = TlsKeySchedule.transcriptHash (!(#transcript cs), h)}
                     val () = if not (ConstantTime.equalBytes (exp, body)) then alertFail (TlsError.DecryptError, "TLS-12-SF", "TLS 1.2 Server Finished mismatch") else ()
@@ -720,7 +783,9 @@ struct
                       | _ => (#stage ss := S12WaitCke; [])
                     else
                       let
-                        val certs = List.map (fn d => X509.parseDerWith (PkiConfig.WebPkiCompat, #pkiLimits lim) d) ders
+                        val certs = List.map (fn d =>
+                          X509.parseDerWith (PkiConfig.WebPkiCompat, #pkiLimits lim) d
+                          handle PkiConfig.PkiError {kind, message, ...} => alertFail (TlsError.pkiErrorToAlert kind, "TLS-12-CLI-CERT", message)) ders
                         val () = #peerCerts ss := certs
                         val () = #stage ss := S12WaitCke
                       in [] end
@@ -755,6 +820,10 @@ struct
                 if t = TlsWire.hsCertificateVerify then
                   let
                     val {sigScheme, sigBytes} = TlsWire.decodeCertificateVerify body
+                    val () =
+                      if not (List.exists (fn s => PkiAlg.tlsSchemeCode s = sigScheme) (#signatureSchemes cfg)) then
+                        alertFail (TlsError.IllegalParameter, "TLS-12-CLI-CV-UNOFFERED", "client selected unoffered signature algorithm in CertificateVerify")
+                      else ()
                     val leaf = hd (!(#peerCerts ss))
                     val hsBytes = Word8Vector.concat (List.rev (!(#rawMsgsRev ss)))
                     val () = #rawMsgsRev ss := []
@@ -780,6 +849,7 @@ struct
             | (S12WaitClientFin, t) =>
                 if t = TlsWire.hsFinished then
                   let
+                    val () = if Word8Vector.length body <> 12 then alertFail (TlsError.DecodeError, "TLS-12-CF-LEN", "TLS 1.2 Client Finished must be 12 bytes") else ()
                     val mSec = Option.valOf (!(#masterSecret ss))
                     val exp = TlsKeySchedule.tls12VerifyData {hash = h, masterSecret = mSec, isClient = true, transcriptHash = TlsKeySchedule.transcriptHash (!(#transcript ss), h)}
                     val () = if not (ConstantTime.equalBytes (exp, body)) then alertFail (TlsError.DecryptError, "TLS-12-CF", "TLS 1.2 Client Finished mismatch") else ()

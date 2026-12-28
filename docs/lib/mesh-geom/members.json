@@ -85,7 +85,7 @@
      "kind": "val",
      "name": "spectralModes",
      "spec": "val spectralModes : {\n  k : int,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word\n} -> Mesh.t -> {\n  eigenvalues : real vector,\n  eigenfunctions : RealVector.vector vector,\n  converged : bool\n}",
-     "doc": "`spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via `SparseEigen.eigsh`.\n\n",
+     "doc": "`spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via `SparseEigen.lobpcg`.\n\n",
      "page": "sig/MESH_DIFF_GEOM.md#val-spectralmodes"
     },
     {

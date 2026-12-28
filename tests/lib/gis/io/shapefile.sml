@@ -224,11 +224,78 @@ struct
         }))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. PolygonZ without M preserves G.XYZ (not G.XYZM) on roundtrip *)
+      val polyZ = G.polygon {
+        exterior = Vector.fromList [
+          G.xyz (0.0, 0.0, 10.0), G.xyz (4.0, 0.0, 10.0),
+          G.xyz (4.0, 4.0, 10.0), G.xyz (0.0, 4.0, 10.0), G.xyz (0.0, 0.0, 10.0)
+        ],
+        holes = Vector.fromList []
+      }
+      val zPolyZ = SF.writeZipBytes SF.defaultWriteOptions [
+        {fid = 1, geometry = SOME polyZ, multiPatch = NONE,
+         attributes = [("LONG_ATTRIBUTE_NAME_123", Dbf.DbfString "preserved")]}
+      ]
+      val dsPolyZ = SF.readZipBytes zPolyZ
+      val fPolyZ = List.hd (#features dsPolyZ)
+
+      (* 2. Nested island inside a hole: outer [0,10]^2, hole [1,9]^2, island [3,7]^2 *)
+      val outerShell = Vector.fromList [G.xy (0.0, 0.0), G.xy (10.0, 0.0), G.xy (10.0, 10.0), G.xy (0.0, 10.0), G.xy (0.0, 0.0)]
+      val holeRing = Vector.fromList [G.xy (1.0, 1.0), G.xy (1.0, 9.0), G.xy (9.0, 9.0), G.xy (9.0, 1.0), G.xy (1.0, 1.0)]
+      val islandShell = Vector.fromList [G.xy (3.0, 3.0), G.xy (7.0, 3.0), G.xy (7.0, 7.0), G.xy (3.0, 7.0), G.xy (3.0, 3.0)]
+      val nestedMp = G.multiPolygon (Vector.fromList [
+        {exterior = outerShell, holes = Vector.fromList [holeRing]},
+        {exterior = islandShell, holes = Vector.fromList []}
+      ])
+      val dsNested = SF.readZipBytes (SF.writeZipBytes SF.defaultWriteOptions [
+        {fid = 1, geometry = SOME nestedMp, multiPatch = NONE, attributes = []}
+      ])
+      val nestedGeom = Option.valOf (#geometry (List.hd (#features dsNested)))
+
+      (* 3. ZIP path traversal rejected *)
+      val traversalZip = Zip.createBytes Zip.defaultWriteOptions [
+        {header = Zip.makeEntryHeader "../evil.shp", data = Word8Vector.tabulate (100, fn _ => 0wx00)}
+      ]
+
+      (* 4. Cumulative maxCoords across multiple features in readSources *)
+      val manyPts = List.tabulate (10, fn i =>
+        {fid = i + 1, geometry = SOME (G.point (G.xy (Real.fromInt i, 0.0))),
+         multiPatch = NONE, attributes = []})
+      val zManyPts = SF.writeZipBytes SF.defaultWriteOptions manyPts
+      val tightOpts : SF.read_options = {
+        limits = {
+          maxCoords = 5, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
+          maxInputBytes = IntInf.fromInt 65536, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+        },
+        defaultEncoding = Encoding.Utf8,
+        includeDeleted = false
+      }
+    in
+      check ("PolygonZ without M roundtrips as G.XYZ",
+        case #geometry fPolyZ of SOME g => #dim g = G.XYZ | NONE => false);
+      check ("long attribute name (>11 chars) value preserved under truncated DBF name",
+        attrsEq (#attributes fPolyZ, [("LONG_ATTRIB", Dbf.DbfString "preserved")]));
+      check ("nested island inside hole preserves exact area (100 - 64 + 16 = 52)",
+        Real.abs (GeoTopo.area nestedGeom - 52.0) < 1.0e~9);
+      raises ("rejects path traversal entry in .shp.zip", isCode E.FormatError, fn () =>
+        ignore (SF.readZipBytes traversalZip));
+      raises ("rejects unsafe layerName with ../ on writeZipBytes", isCode E.FormatError, fn () =>
+        ignore (SF.writeZipBytes {
+          shapeType = NONE, crs = NONE, encoding = Encoding.Utf8,
+          fields = NONE, layerName = "../escape"
+        } []));
+      raises ("enforces cumulative maxCoords across features in readZipBytesWith", isCode E.LimitExceeded, fn () =>
+        ignore (SF.readZipBytesWith tightOpts zManyPts))
+    end
+
   val tests =
     Test.describe "gis/io/shapefile"
       [Test.it "all-shape-types-and-zip-roundtrip" testAllShapeTypesAndZipRoundtrip,
        Test.it "multipatch-streaming-shx-and-disk" testMultiPatchStreamingShxAndDisk,
-       Test.it "security-and-preallocation-bombs" testSecurityAndPreAllocationBombs]
+       Test.it "security-and-preallocation-bombs" testSecurityAndPreAllocationBombs,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisShapefileMain = Main (struct val name = "gis/io/shapefile" val tests = GisShapefileTests.tests end)

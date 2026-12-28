@@ -43,24 +43,105 @@ struct
   fun parseRealStrict (ctx, field, s) =
     let
       val t = trimStr s
+      val n = size t
     in
-      if t = "" then formatErr (ctx, "empty numeric field " ^ field)
+      if n = 0 then formatErr (ctx, "empty numeric field " ^ field)
       else
-        case Real.fromString t of
-          SOME r => if Real.isFinite r then r else formatErr (ctx, "non-finite " ^ field)
-        | NONE => formatErr (ctx, "invalid real in " ^ field ^ ": " ^ t)
+        let
+          fun isDig c = c >= #"0" andalso c <= #"9"
+          fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+          val (neg, i0) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"~" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigs i0
+          val intDigs = i1 - i0
+          val (hasDot, i2, fracDigs) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigs (i1 + 1) in (true, j, j - (i1 + 1)) end
+            else (false, i1, 0)
+          val () =
+            if intDigs = 0 andalso fracDigs = 0 then
+              formatErr (ctx, "invalid real in " ^ field ^ ": " ^ t)
+            else ()
+          val intPart = if intDigs = 0 then "0" else String.substring (t, i0, intDigs)
+          val fracPart =
+            if hasDot then
+              if fracDigs = 0 then ".0" else "." ^ String.substring (t, i1 + 1, fracDigs)
+            else ""
+          val expPart =
+            if i2 = n then ""
+            else
+              let val ec = String.sub (t, i2) in
+                if ec = #"e" orelse ec = #"E" orelse ec = #"d" orelse ec = #"D" then
+                  let
+                    val (eNeg, e0) =
+                      if i2 + 1 < n andalso (String.sub (t, i2 + 1) = #"-" orelse String.sub (t, i2 + 1) = #"~") then (true, i2 + 2)
+                      else if i2 + 1 < n andalso String.sub (t, i2 + 1) = #"+" then (false, i2 + 2)
+                      else (false, i2 + 1)
+                    val e1 = scanDigs e0
+                  in
+                    if e1 > e0 andalso e1 = n then
+                      "e" ^ (if eNeg then "~" else "") ^ String.substring (t, e0, e1 - e0)
+                    else formatErr (ctx, "invalid real in " ^ field ^ ": " ^ t)
+                  end
+                else formatErr (ctx, "invalid real in " ^ field ^ ": " ^ t)
+              end
+          val sml = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+        in
+          case Real.fromString sml of
+            SOME r => if Real.isFinite r then r else formatErr (ctx, "non-finite " ^ field)
+          | NONE => formatErr (ctx, "invalid real in " ^ field ^ ": " ^ t)
+        end
     end
 
   fun parseIntStrict (ctx, field, s) =
     let
       val t = trimStr s
+      val n = size t
     in
-      if t = "" then formatErr (ctx, "empty integer field " ^ field)
+      if n = 0 then formatErr (ctx, "empty integer field " ^ field)
       else
-        case Int.fromString t of
-          SOME n => n
-        | NONE => formatErr (ctx, "invalid integer in " ^ field ^ ": " ^ t)
+        let
+          val (neg, start) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"~" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val () =
+            if start >= n then formatErr (ctx, "invalid integer in " ^ field ^ ": " ^ t)
+            else ()
+          fun checkDigs i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i) in
+                if c >= #"0" andalso c <= #"9" then checkDigs (i + 1)
+                else formatErr (ctx, "invalid integer in " ^ field ^ ": " ^ t)
+              end
+          val () = checkDigs start
+          val sml = (if neg then "~" else "") ^ String.extract (t, start, NONE)
+        in
+          (case Int.fromString sml of
+             SOME v => v
+           | NONE => formatErr (ctx, "integer out of range in " ^ field ^ ": " ^ t))
+          handle Overflow => formatErr (ctx, "integer out of range in " ^ field ^ ": " ^ t)
+        end
     end
+
+  fun intInfFitsInt (n : IntInf.int) : bool =
+    let
+      val loOk = case Int.minInt of NONE => true | SOME m => IntInf.<= (Int.toLarge m, n)
+      val hiOk = case Int.maxInt of NONE => true | SOME m => IntInf.<= (n, Int.toLarge m)
+    in
+      loOk andalso hiOk
+    end
+
+  fun int64ToIntChecked (ctx : string, label : string, x : Int64.int) : int =
+    Int64.toInt x
+    handle Overflow => outOfRangeErr (ctx, label ^ " overflows Int.int")
 
   (* ---- IERS EOP ByteSource Parsers ---- *)
 
@@ -74,10 +155,19 @@ struct
           limitErr (ctx, "file size exceeds maxFileBytes")
         else ()
       val chunkSize = 65536
-      fun loop (offset : IntInf.int, carry : string, accRev : string list) : string list =
+      fun stripCr rawLine =
+        if size rawLine > 0 andalso String.sub (rawLine, size rawLine - 1) = #"\r"
+        then String.substring (rawLine, 0, size rawLine - 1)
+        else rawLine
+      fun loop (offset : IntInf.int, carryPartsRev : string list, accRev : string list) : string list =
         if offset >= totalSize then
           let
-            val finalAcc = if carry = "" then accRev else carry :: accRev
+            val finalAcc =
+              case carryPartsRev of
+                [] => accRev
+              | _ =>
+                  let val tail = String.concat (List.rev carryPartsRev)
+                  in if tail = "" then accRev else stripCr tail :: accRev end
           in
             List.rev finalAcc
           end
@@ -89,28 +179,34 @@ struct
               handle IO.Io {name, ...} => ioErr (ctx, "ByteSource.readExact failed: " ^ name)
                    | Subscript => ioErr (ctx, "ByteSource.readExact subscript error")
             val chunkStr = Byte.bytesToString bytes
-            val combined = carry ^ chunkStr
-            val n = size combined
-            fun scanLines (start, i, linesAcc) =
+            val n = size chunkStr
+            fun scanLines (start, i, curCarryRev, linesAcc) =
               if i >= n then
-                (String.extract (combined, start, NONE), linesAcc)
-              else if String.sub (combined, i) = #"\n" then
                 let
-                  val rawLine = String.substring (combined, start, i - start)
-                  val line =
-                    if size rawLine > 0 andalso String.sub (rawLine, size rawLine - 1) = #"\r"
-                    then String.substring (rawLine, 0, size rawLine - 1)
-                    else rawLine
+                  val nextCarryRev =
+                    if start < n then String.extract (chunkStr, start, NONE) :: curCarryRev
+                    else curCarryRev
                 in
-                  scanLines (i + 1, i + 1, line :: linesAcc)
+                  (nextCarryRev, linesAcc)
                 end
-              else scanLines (start, i + 1, linesAcc)
-            val (nextCarry, nextAcc) = scanLines (0, 0, accRev)
+              else if String.sub (chunkStr, i) = #"\n" then
+                let
+                  val seg = String.substring (chunkStr, start, i - start)
+                  val rawLine =
+                    case curCarryRev of
+                      [] => seg
+                    | _ => String.concat (List.rev (seg :: curCarryRev))
+                  val line = stripCr rawLine
+                in
+                  scanLines (i + 1, i + 1, [], line :: linesAcc)
+                end
+              else scanLines (start, i + 1, curCarryRev, linesAcc)
+            val (nextCarryRev, nextAcc) = scanLines (0, 0, carryPartsRev, accRev)
           in
-            loop (offset + IntInf.fromInt toRead, nextCarry, nextAcc)
+            loop (offset + IntInf.fromInt toRead, nextCarryRev, nextAcc)
           end
     in
-      loop (0, "", [])
+      loop (0, [], [])
     end
 
   fun parseIersFinals2000A (lim : AstroLimits.t) (src : ByteSource.source) : AstroTime.eop_table =
@@ -262,7 +358,16 @@ struct
     | SOME (v as Json.Number s) =>
         (case Json.toInt v of
           SOME i => SOME i
-        | NONE => SOME (Real.round (parseRealStrict (ctx, key, s))))
+        | NONE =>
+            let
+              val r = parseRealStrict (ctx, key, s)
+            in
+              if Real.!= (Real.realTrunc r, r) orelse Real.abs r > 4.5e15 then
+                formatErr (ctx, "expected integer JSON field " ^ key ^ ": " ^ s)
+              else
+                SOME (Real.round r
+                      handle Overflow => formatErr (ctx, "integer JSON field out of range " ^ key ^ ": " ^ s))
+            end)
     | SOME (Json.String s) => SOME (parseIntStrict (ctx, key, s))
     | SOME _ => formatErr (ctx, "expected integer JSON field " ^ key)
 
@@ -510,11 +615,6 @@ struct
 
   fun uniqToCell (u : Word64.word) : int * Word64.word =
     let
-      val uInf = Word64.toLargeInt u
-      fun highestOrder (k, p4) =
-        if IntInf.<= (IntInf.* (4, p4), uInf) andalso k < 29 then
-          highestOrder (k + 1, IntInf.* (4, p4))
-        else (k, p4)
       (* UNIQ = 4 * 4^order + ipix => find order such that 4*4^order <= u < 16*4^order *)
       fun findOrd (ord, base) =
         let val nextBase = Word64.* (base, 0w4)
@@ -524,7 +624,6 @@ struct
           else
             findOrd (ord + 1, nextBase)
         end
-      val _ = highestOrder
     in
       findOrd (0, 0w4)
     end
@@ -640,9 +739,16 @@ struct
 
   fun segMapToFitsArray (seg : AstroPhot.seg_map) : FitsArray.t =
     let
+      val ctx = "AstroIo.segMapToFitsArray"
       val w = #width seg
       val h = #height seg
       val data = #data seg
+      val () =
+        if w < 1 orelse h < 1 then
+          invalidArg (ctx, "segmentation map dimensions must be >= 1")
+        else if IntInf.* (IntInf.fromInt w, IntInf.fromInt h) <> IntInf.fromInt (Vector.length data) then
+          invalidArg (ctx, "segmentation map data length does not match width * height")
+        else ()
     in
       FitsArray.Buffer.withBuffer
         {bitpix = FitsArray.I32, shape = [w, h], scaling = FitsArray.unitScaling}
@@ -760,36 +866,43 @@ struct
                         stars : AstroSolve.catalog_star vector, quads : AstroSolve.raw_quad vector) : Word64.word =
     let
       val st0 = Xxh64.init 0wx415354524F534F4C (* "ASTROSOL" *)
-      val hdrBuf = ByteBuf.new 64
-      val () = ByteBuf.pushString (hdrBuf, name)
-      val () = ByteBuf.pushU32BE (hdrBuf, Word32.fromInt nside)
-      val () = ByteBuf.pushF64BE (hdrBuf, scaleLo)
-      val () = ByteBuf.pushF64BE (hdrBuf, scaleHi)
-      val st1 = Xxh64.update (st0, ByteBuf.toVector hdrBuf)
-      val st2 = Vector.foldl (fn (s : AstroSolve.catalog_star, st) =>
+      val buf = ByteBuf.new 4096
+      fun flush st =
+        if ByteBuf.length buf = 0 then st
+        else
+          let val st' = Xxh64.update (st, ByteBuf.toVector buf) in
+            ByteBuf.clear buf;
+            st'
+          end
+      val () = ByteBuf.pushString (buf, name)
+      val () = ByteBuf.pushU32BE (buf, Word32.fromInt nside)
+      val () = ByteBuf.pushF64BE (buf, scaleLo)
+      val () = ByteBuf.pushF64BE (buf, scaleHi)
+      val st1 = Vector.foldl (fn (s : AstroSolve.catalog_star, st) =>
         let
-          val b = ByteBuf.new 32
+          val st' = if ByteBuf.length buf >= 4064 then flush st else st
         in
-          ByteBuf.pushU64BE (b, Int64.toLarge (#id s));
-          ByteBuf.pushF64BE (b, #raDeg s);
-          ByteBuf.pushF64BE (b, #decDeg s);
-          ByteBuf.pushF64BE (b, #mag s);
-          Xxh64.update (st, ByteBuf.toVector b)
-        end) st1 stars
-      val st3 = Vector.foldl (fn (q : AstroSolve.raw_quad, st) =>
+          ByteBuf.pushU64BEW (buf, Word64.fromLargeInt (Int64.toLarge (#id s)));
+          ByteBuf.pushF64BE (buf, #raDeg s);
+          ByteBuf.pushF64BE (buf, #decDeg s);
+          ByteBuf.pushF64BE (buf, #mag s);
+          st'
+        end) st0 stars
+      val st2 = Vector.foldl (fn (q : AstroSolve.raw_quad, st) =>
         let
-          val b = ByteBuf.new 48
+          val st' = if ByteBuf.length buf >= 4048 then flush st else st
         in
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iA q));
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iB q));
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iC q));
-          ByteBuf.pushU32BE (b, Word32.fromInt (#iD q));
-          ByteBuf.pushF64BE (b, #c0 q);
-          ByteBuf.pushF64BE (b, #c1 q);
-          ByteBuf.pushF64BE (b, #c2 q);
-          ByteBuf.pushF64BE (b, #c3 q);
-          Xxh64.update (st, ByteBuf.toVector b)
-        end) st2 quads
+          ByteBuf.pushU32BE (buf, Word32.fromInt (#iA q));
+          ByteBuf.pushU32BE (buf, Word32.fromInt (#iB q));
+          ByteBuf.pushU32BE (buf, Word32.fromInt (#iC q));
+          ByteBuf.pushU32BE (buf, Word32.fromInt (#iD q));
+          ByteBuf.pushF64BE (buf, #c0 q);
+          ByteBuf.pushF64BE (buf, #c1 q);
+          ByteBuf.pushF64BE (buf, #c2 q);
+          ByteBuf.pushF64BE (buf, #c3 q);
+          st'
+        end) st1 quads
+      val st3 = flush st2
     in
       Xxh64.finish st3
     end
@@ -1030,8 +1143,10 @@ struct
                 else formatErr (ctx, "STARS cell must have length 4")
             | FitsTable.Int64Cell v =>
                 if Vector.length v = 4 then
-                  (Int64.toInt (Vector.sub (v, 0)), Int64.toInt (Vector.sub (v, 1)),
-                   Int64.toInt (Vector.sub (v, 2)), Int64.toInt (Vector.sub (v, 3)))
+                  (int64ToIntChecked (ctx, "quad star index", Vector.sub (v, 0)),
+                   int64ToIntChecked (ctx, "quad star index", Vector.sub (v, 1)),
+                   int64ToIntChecked (ctx, "quad star index", Vector.sub (v, 2)),
+                   int64ToIntChecked (ctx, "quad star index", Vector.sub (v, 3)))
                 else formatErr (ctx, "STARS cell must have length 4")
             | _ => formatErr (ctx, "invalid STARS column type in QUADS")
           val () =
@@ -1137,89 +1252,93 @@ struct
             if #dataBytes s > #maxFileBytes lim then
               limitErr (ctx, "HDU payload exceeds limits.maxFileBytes")
             else ()
-          val naxis = getOpt (Fits.getInt (hdr, "NAXIS"), 0)
+          fun optHeaderIntInf key =
+            case Fits.getCard (hdr, key) of
+              SOME (Fits.ValInt n, _) => SOME n
+            | _ => NONE
+          val naxisInf = getOpt (optHeaderIntInf "NAXIS", 0)
           val () =
-            if naxis < 0 orelse naxis > #maxAxes lim then
+            if naxisInf < 0 orelse naxisInf > IntInf.fromInt (#maxAxes lim) then
               limitErr (ctx, "NAXIS out of limits")
             else ()
-          val naxis1 = getOpt (Fits.getInt64 (hdr, "NAXIS1"), 0)
-          val naxis2 = getOpt (Fits.getInt64 (hdr, "NAXIS2"), 0)
+          val naxis1Inf = getOpt (optHeaderIntInf "NAXIS1", 0)
+          val naxis2Inf = getOpt (optHeaderIntInf "NAXIS2", 0)
           val () =
-            if naxis >= 2 andalso (naxis1 < 0 orelse naxis2 < 0) then
+            if naxisInf >= 2 andalso (naxis1Inf < 0 orelse naxis2Inf < 0) then
               formatErr (ctx, "negative NAXIS1/NAXIS2")
             else ()
-          val elemCount = IntInf.* (Int64.toLarge naxis1, Int64.toLarge naxis2)
+          val elemCount = IntInf.* (naxis1Inf, naxis2Inf)
           val () =
             if elemCount > #maxFileBytes lim then
               limitErr (ctx, "HDU byte size exceeds limits.maxFileBytes")
             else ()
           val () =
-            case Fits.getInt64 (hdr, "PCOUNT") of
+            case optHeaderIntInf "PCOUNT" of
               SOME pc =>
                 if pc < 0 then formatErr (ctx, "negative PCOUNT")
-                else if Int64.toLarge pc > #maxHeapBytes lim then
+                else if pc > #maxHeapBytes lim then
                   limitErr (ctx, "PCOUNT exceeds limits.maxHeapBytes")
                 else ()
             | NONE => ()
           val () =
-            case Fits.getInt (hdr, "TFIELDS") of
+            case optHeaderIntInf "TFIELDS" of
               SOME tf =>
-                if tf < 0 orelse tf > #maxTableCols lim then
+                if tf < 0 orelse tf > IntInf.fromInt (#maxTableCols lim) then
                   limitErr (ctx, "TFIELDS exceeds limits.maxTableCols")
                 else ()
             | NONE => ()
           val () =
-            case Fits.getInt (hdr, "KDT_NDIM") of
+            case optHeaderIntInf "KDT_NDIM" of
               SOME nd =>
                 if nd <= 0 then formatErr (ctx, "KDT_NDIM must be positive")
                 else if nd > 16 then limitErr (ctx, "KDT_NDIM exceeds supported dimension bound")
                 else ()
             | NONE =>
-                (case Fits.getInt (hdr, "NDIM") of
+                (case optHeaderIntInf "NDIM" of
                    SOME nd =>
                      if nd <= 0 then formatErr (ctx, "NDIM must be positive")
                      else if nd > 16 then limitErr (ctx, "NDIM exceeds supported dimension bound")
                      else ()
                  | NONE => ())
           val () =
-            case Fits.getInt64 (hdr, "KDT_NDAT") of
+            case optHeaderIntInf "KDT_NDAT" of
               SOME ndat =>
                 if ndat < 0 then formatErr (ctx, "negative KDT_NDAT")
-                else if Int64.toLarge ndat > IntInf.fromInt (#maxSources lim) then
+                else if ndat > IntInf.fromInt (#maxSources lim) then
                   limitErr (ctx, "KDT_NDAT exceeds limits.maxSources")
                 else ()
             | NONE =>
-                (case Fits.getInt64 (hdr, "NDATA") of
+                (case optHeaderIntInf "NDATA" of
                    SOME ndat =>
                      if ndat < 0 then formatErr (ctx, "negative NDATA")
-                     else if Int64.toLarge ndat > IntInf.fromInt (#maxSources lim) then
+                     else if ndat > IntInf.fromInt (#maxSources lim) then
                        limitErr (ctx, "NDATA exceeds limits.maxSources")
                      else ()
                  | NONE => ())
           val () =
-            case Fits.getInt64 (hdr, "KDT_NNOD") of
+            case optHeaderIntInf "KDT_NNOD" of
               SOME nnod =>
                 if nnod < 0 then formatErr (ctx, "negative KDT_NNOD")
-                else if Int64.toLarge nnod > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
+                else if nnod > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
                   limitErr (ctx, "KDT_NNOD exceeds limits.maxSources bound")
                 else ()
             | NONE =>
-                (case Fits.getInt64 (hdr, "NNODES") of
+                (case optHeaderIntInf "NNODES" of
                    SOME nnod =>
                      if nnod < 0 then formatErr (ctx, "negative NNODES")
-                     else if Int64.toLarge nnod > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
+                     else if nnod > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
                        limitErr (ctx, "NNODES exceeds limits.maxSources bound")
                      else ()
                  | NONE => ())
           val () =
             if isKdtree then (
-              if Int64.toLarge naxis2 > IntInf.fromInt (#maxSources lim) then
+              if naxis2Inf > IntInf.fromInt (#maxSources lim) then
                 limitErr (ctx, "KDTREE/STARS row count exceeds limits.maxSources")
-              else if Int64.toLarge naxis2 > IntInf.fromInt (#maxTableRows lim) then
+              else if naxis2Inf > IntInf.fromInt (#maxTableRows lim) then
                 limitErr (ctx, "KDTREE/STARS row count exceeds limits.maxTableRows")
               else ()
             ) else if isQuadOrCode then (
-              if Int64.toLarge naxis2 > IntInf.fromInt (#maxTableRows lim) then
+              if naxis2Inf > IntInf.fromInt (#maxTableRows lim) then
                 limitErr (ctx, "QUADS/CODES row count exceeds limits.maxTableRows")
               else ()
             ) else ()
@@ -1231,7 +1350,7 @@ struct
                   in
                     case rep of
                       FitsTable.Fixed r =>
-                        if r > 64 andalso IntInf.* (IntInf.fromInt r, Int64.toLarge naxis2) > #maxElements lim then
+                        if r > 64 andalso IntInf.* (IntInf.fromInt r, naxis2Inf) > #maxElements lim then
                           limitErr (ctx, "KDTREE TFORM1 element count exceeds limits.maxElements")
                         else ()
                     | _ => ()
@@ -1279,7 +1398,7 @@ struct
 
       fun anyHeaderInt key =
         case headerCardInAny key of
-          SOME (Fits.ValInt n) => SOME (IntInf.toInt n)
+          SOME (Fits.ValInt n) => if intInfFitsInt n then SOME (IntInf.toInt n) else NONE
         | _ => NONE
 
       fun anyHeaderReal key =
@@ -1373,7 +1492,7 @@ struct
                     Vector.tabulate (nr, fn r =>
                       case Vector.sub (col, r) of
                         FitsTable.Int32Cell v => Vector.map Int32.toInt v
-                      | FitsTable.Int64Cell v => Vector.map Int64.toInt v
+                      | FitsTable.Int64Cell v => Vector.map (fn x => int64ToIntChecked (ctx, nm, x)) v
                       | FitsTable.Int16Cell v => v
                       | FitsTable.ByteCell v => Vector.tabulate (Word8Vector.length v, fn k => Word8.toInt (Word8Vector.sub (v, k)))
                       | _ => formatErr (ctx, "unexpected integer vector column type in '" ^ nm ^ "'"))
@@ -1388,7 +1507,7 @@ struct
                       Vector.tabulate (nr, fn r =>
                         Vector.fromList (List.map (fn iv =>
                           case Vector.sub (iv, r) of
-                            SOME x => Int64.toInt x
+                            SOME x => int64ToIntChecked (ctx, "astrometry.net integer", x)
                           | NONE => formatErr (ctx, "null integer entry in astrometry.net table")) intCols))
                     end
                   else formatErr (ctx, "missing expected integer column")
@@ -1401,7 +1520,7 @@ struct
                  else
                    Vector.tabulate (hRows, fn r =>
                      Vector.tabulate (w, fn c =>
-                       Int64.toInt (FitsArray.getRawInt64 (arr, [c, r]))))
+                       int64ToIntChecked (ctx, "astrometry.net image integer", FitsArray.getRawInt64 (arr, [c, r]))))
              | _ => formatErr (ctx, "expected 2D IMAGE for integer array"))
         | _ => formatErr (ctx, "HDU has no table or image payload")
 
@@ -1415,7 +1534,7 @@ struct
               let
                 val nr = FitsTable.nrows tbl
                 val () =
-                  if nr > 2 * #maxSources lim then
+                  if IntInf.fromInt nr > IntInf.* (2, IntInf.fromInt (#maxSources lim)) then
                     limitErr (ctx, ext ^ " rows exceed limits.maxSources")
                   else ()
               in
@@ -1451,7 +1570,7 @@ struct
                 | [] => ()
               end
           | Fits.ImageData arr =>
-              if FitsArray.length arr > 4 * #maxSources lim then
+              if IntInf.fromInt (FitsArray.length arr) > IntInf.* (4, IntInf.fromInt (#maxSources lim)) then
                 limitErr (ctx, ext ^ " size exceeds limits.maxSources")
               else ()
           | _ => ()
@@ -1561,11 +1680,21 @@ struct
              | Fits.ImageData arr =>
                  let
                    val vecs = extractFloatVectors ({kind = Fits.ImageExt, header = #header s, data = Fits.ImageData arr}, 3, [])
+                   val () =
+                     if Vector.length vecs > #maxSources lim then
+                       limitErr (ctx, "STARS image rows exceed maxSources")
+                     else ()
                  in
                    Vector.tabulate (Vector.length vecs, fn i =>
                      let
                        val v = Vector.sub (vecs, i)
-                       val (ra, dec) = unitToRadec (Vector.sub (v, 0), Vector.sub (v, 1), Vector.sub (v, 2))
+                       val x = Vector.sub (v, 0)
+                       val y = Vector.sub (v, 1)
+                       val z = Vector.sub (v, 2)
+                       val () =
+                         if Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z then ()
+                         else formatErr (ctx, "non-finite star coordinate in STARS image")
+                       val (ra, dec) = unitToRadec (x, y, z)
                      in
                        {id = Int64.fromInt i, raDeg = ra, decDeg = dec, mag = 0.0}
                      end)
@@ -1581,9 +1710,15 @@ struct
                    val n = Vector.length vecs
                    val () = if n > #maxSources lim then limitErr (ctx, "KDTREE_DATA stars exceed maxSources") else ()
                    fun optScale dimIdx =
-                     let val k = Int.toString dimIdx
-                     in (getOpt (Fits.getReal (hdr, "KDT_MIN" ^ k), 0.0),
-                         getOpt (Fits.getReal (hdr, "KDT_SCA" ^ k), 1.0))
+                     let
+                       val k = Int.toString dimIdx
+                       val mn = getOpt (Fits.getReal (hdr, "KDT_MIN" ^ k), 0.0)
+                       val sc = getOpt (Fits.getReal (hdr, "KDT_SCA" ^ k), 1.0)
+                       val () =
+                         if Real.isFinite mn andalso Real.isFinite sc then ()
+                         else formatErr (ctx, "non-finite KDT quantization parameter")
+                     in
+                       (mn, sc)
                      end
                    val hasQuant = isSome (Fits.getReal (hdr, "KDT_SCA0"))
                    val (mn0, sc0) = optScale 0
@@ -1603,6 +1738,9 @@ struct
                        val (x, y, z) =
                          if hasQuant then (mn0 + sc0 * x0, mn1 + sc1 * y0, mn2 + sc2 * z0)
                          else (x0, y0, z0)
+                       val () =
+                         if Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z then ()
+                         else formatErr (ctx, "non-finite dequantized star coordinate in KDTREE_DATA")
                        val (ra, dec) = unitToRadec (x, y, z)
                        val mag =
                          case tagalongMagOpt of
@@ -1643,8 +1781,36 @@ struct
             (case List.find isCodeKdSummary kdtreeDataSums of
                SOME s =>
                  let
+                   val hdr = #header s
                    val h = Fits.readHduFromSource opts (src, s)
-                   val vecs = extractFloatVectors (h, 4, ["DATA", "KDTREE_DATA", "CODE", "CODES"])
+                   val rawVecs = extractFloatVectors (h, 4, ["DATA", "KDTREE_DATA", "CODE", "CODES"])
+                   val vecs =
+                     if isSome (Fits.getReal (hdr, "KDT_SCA0")) then
+                       let
+                         fun optScale dimIdx =
+                           let
+                             val k = Int.toString dimIdx
+                             val mn = getOpt (Fits.getReal (hdr, "KDT_MIN" ^ k), 0.0)
+                             val sc = getOpt (Fits.getReal (hdr, "KDT_SCA" ^ k), 1.0)
+                             val () =
+                               if Real.isFinite mn andalso Real.isFinite sc then ()
+                               else formatErr (ctx, "non-finite 4D KDT quantization parameter")
+                           in (mn, sc) end
+                         val (mn0, sc0) = optScale 0
+                         val (mn1, sc1) = optScale 1
+                         val (mn2, sc2) = optScale 2
+                         val (mn3, sc3) = optScale 3
+                       in
+                         Vector.map (fn v =>
+                           if Vector.length v <> 4 then formatErr (ctx, "4D KDTREE_DATA row must have 4 coordinates")
+                           else Vector.fromList [
+                             mn0 + sc0 * Vector.sub (v, 0),
+                             mn1 + sc1 * Vector.sub (v, 1),
+                             mn2 + sc2 * Vector.sub (v, 2),
+                             mn3 + sc3 * Vector.sub (v, 3)
+                           ]) rawVecs
+                       end
+                     else rawVecs
                  in
                    if Vector.length vecs <> nQuads then
                      formatErr (ctx, "4D KDTREE_DATA row count does not match QUADS row count")
@@ -1658,6 +1824,7 @@ struct
                             if Vector.length pVecs = nQuads then
                               let
                                 val out = Array.array (nQuads, Vector.fromList [0.0, 0.0, 0.0, 0.0])
+                                val seen = Array.array (nQuads, false)
                                 fun loop i =
                                   if i >= nQuads then ()
                                   else
@@ -1667,7 +1834,12 @@ struct
                                     in
                                       if qid < 0 orelse qid >= nQuads then
                                         formatErr (ctx, "KDTREE_PERM index out of range")
-                                      else Array.update (out, qid, Vector.sub (vecs, i));
+                                      else if Array.sub (seen, qid) then
+                                        formatErr (ctx, "duplicate index in KDTREE_PERM")
+                                      else (
+                                        Array.update (seen, qid, true);
+                                        Array.update (out, qid, Vector.sub (vecs, i))
+                                      );
                                       loop (i + 1)
                                     end
                               in
@@ -1750,20 +1922,21 @@ struct
             (case anyHeaderReal "SCALEL" of
                SOME r => if Real.isFinite r andalso r > 0.0 then r / 60.0 else minQScaleRad * radToArcmin
              | NONE => minQScaleRad * radToArcmin)
+      val fallbackHi = Real.max (scaleLoArcmin + 1.0e~3, maxQScaleRad * radToArcmin)
       val scaleHiArcmin =
         case anyHeaderReal "SCALEHI" of
-          SOME r => if Real.isFinite r andalso r > scaleLoArcmin then r else maxQScaleRad * radToArcmin
+          SOME r => if Real.isFinite r andalso r > scaleLoArcmin then r else fallbackHi
         | NONE =>
             (case anyHeaderReal "SCALEU" of
-               SOME r => if Real.isFinite r andalso r > 0.0 then r / 60.0 else maxQScaleRad * radToArcmin
-             | NONE => Real.max (scaleLoArcmin + 1.0e~3, maxQScaleRad * radToArcmin))
+               SOME r => if Real.isFinite r andalso r / 60.0 > scaleLoArcmin then r / 60.0 else fallbackHi
+             | NONE => fallbackHi)
 
       val nside =
         case anyHeaderInt "HPNSIDE" of
-          SOME n => if n > 0 then n else 1
+          SOME n => if isPowerOf2Pos n then n else 1
         | NONE =>
             (case anyHeaderInt "NSIDE" of
-               SOME n => if n > 0 then n else 1
+               SOME n => if isPowerOf2Pos n then n else 1
              | NONE => 1)
 
       val name =

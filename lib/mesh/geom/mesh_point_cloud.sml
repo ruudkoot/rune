@@ -220,7 +220,7 @@ struct
                   else
                     let val mid = lo + (hi - lo) div 2
                     in
-                      if RealArray.sub (cdf, mid) >= target then findTri (target, lo, mid)
+                      if RealArray.sub (cdf, mid) > target then findTri (target, lo, mid)
                       else findTri (target, mid + 1, hi)
                     end
                 val posArr = RealArray.array (3 * count, 0.0)
@@ -476,24 +476,31 @@ struct
         else
           let
             val ps = #positions pc
-            val invV = 1.0 / voxelSize
+            fun cellCoord (coord : real) : IntInf.int =
+              let val q = coord / voxelSize
+              in
+                if Real.isFinite q then Real.toLargeInt IEEEReal.TO_NEGINF q
+                else
+                  MeshError.fail (MeshError.LimitExceeded, "PC_VOXEL_OVERFLOW",
+                    "voxelDownsample coordinate / voxelSize overflowed finite real range")
+              end
             val keys = Array.tabulate (n, fn i =>
               let
                 val x = RealVector.sub (ps, 3 * i)
                 val y = RealVector.sub (ps, 3 * i + 1)
                 val z = RealVector.sub (ps, 3 * i + 2)
-                val ix = Real.floor (x * invV)
-                val iy = Real.floor (y * invV)
-                val iz = Real.floor (z * invV)
+                val ix = cellCoord x
+                val iy = cellCoord y
+                val iz = cellCoord z
               in
                 (ix, iy, iz, i)
               end)
             fun cmpKey ((x1, y1, z1, i1), (x2, y2, z2, i2)) =
-              case Int.compare (x1, x2) of
+              case IntInf.compare (x1, x2) of
                 EQUAL =>
-                  (case Int.compare (y1, y2) of
+                  (case IntInf.compare (y1, y2) of
                      EQUAL =>
-                       (case Int.compare (z1, z2) of
+                       (case IntInf.compare (z1, z2) of
                           EQUAL => Int.compare (i1, i2)
                         | ord => ord)
                    | ord => ord)
@@ -773,13 +780,21 @@ struct
                 val cx = sx * invCnt
                 val cy = sy * invCnt
                 val cz = sz * invCnt
+                val maxDelta =
+                  List.foldl (fn (id, mx) =>
+                    let
+                      val q = getPos (ps, id)
+                      val ad = Real.max (Real.abs (#x q - cx),
+                                 Real.max (Real.abs (#y q - cy), Real.abs (#z q - cz)))
+                    in Real.max (mx, ad) end) 0.0 nbrIds
+                val scaleD = if maxDelta > 0.0 then maxDelta else 1.0
                 val (c00, c01, c02, c11, c12, c22) =
                   List.foldl (fn (id, (a00, a01, a02, a11, a12, a22)) =>
                     let
                       val q = getPos (ps, id)
-                      val dx = #x q - cx
-                      val dy = #y q - cy
-                      val dz = #z q - cz
+                      val dx = (#x q - cx) / scaleD
+                      val dy = (#y q - cy) / scaleD
+                      val dz = (#z q - cz) / scaleD
                     in (
                       a00 + dx * dx, a01 + dx * dy, a02 + dx * dz,
                       a11 + dy * dy, a12 + dy * dz, a22 + dz * dz
@@ -915,10 +930,11 @@ struct
                       val root = findRoot (0, seed, ~1.0)
                       val rPos = getPos (ps, root)
                       val outHint = Geom3d.diff3 (rPos, compCent)
+                      val outLen = Geom3d.norm3 outHint
                       val rn = Array.sub (normArr, root)
                       val dOut = Geom3d.dot3 (rn, outHint)
                       val flipRoot =
-                        if Real.abs dOut > 1.0e~9 then dOut < 0.0
+                        if outLen > 0.0 andalso Real.abs dOut > 1.0e~9 * outLen then dOut < 0.0
                         else if Real.abs (#dz rn) > 1.0e~6 then #dz rn < 0.0
                         else if Real.abs (#dy rn) > 1.0e~6 then #dy rn < 0.0
                         else #dx rn < 0.0
@@ -1043,18 +1059,18 @@ struct
             let
               val a = Geom3d.diff3 (pb, pa)
               val b = Geom3d.diff3 (pc_, pa)
+              val a2 = Geom3d.normSq3 a
+              val b2 = Geom3d.normSq3 b
               val axb = Geom3d.cross3 (a, b)
               val areaSq4 = Geom3d.normSq3 axb
             in
-              if areaSq4 <= 1.0e~24 then NONE
+              if a2 <= 0.0 orelse b2 <= 0.0 orelse areaSq4 <= 1.0e~24 * a2 * b2 then NONE
               else
                 let
                   val nTri0 = Geom3d.normalize3 axb
                   val nTri =
                     if Geom3d.dot3 (nTri0, nHint) >= 0.0 then nTri0
                     else Geom3d.negVec3 nTri0
-                  val a2 = Geom3d.normSq3 a
-                  val b2 = Geom3d.normSq3 b
                   val term1 = Geom3d.scale3 (a2, Geom3d.cross3 (b, axb))
                   val term2 = Geom3d.scale3 (b2, Geom3d.cross3 (axb, a))
                   val rel = Geom3d.scale3 (0.5 / areaSq4, Geom3d.addVec3 (term1, term2))
@@ -1129,14 +1145,14 @@ struct
                       val edgeVec = Geom3d.diff3 (pv, pu)
                       val edgeLen = Geom3d.norm3 edgeVec
                     in
-                      if edgeLen <= 1.0e~12 orelse edgeLen >= 2.0 * r * (1.0 - 1.0e~7) then ()
+                      if edgeLen <= 1.0e~12 * r orelse edgeLen >= 2.0 * r * (1.0 - 1.0e~7) then ()
                       else
                         let
                           val e = Geom3d.scale3 (1.0 / edgeLen, edgeVec)
                           val mUv = Geom3d.lerp3 (pu, pv, 0.5)
                           val rEdge = Math.sqrt (Real.max (0.0, r * r - 0.25 * edgeLen * edgeLen))
                         in
-                          if rEdge <= 1.0e~12 then ()
+                          if rEdge <= 1.0e~12 * r then ()
                           else
                             let
                               val cRel = Geom3d.diff3 (cOld, mUv)
@@ -1165,7 +1181,7 @@ struct
                                           Geom3d.diff3 (pu, pv), Geom3d.diff3 (px, pv))
                                         val triLen = Geom3d.norm3 rawTriN
                                       in
-                                        if triLen <= 1.0e~12 then pickBest (rest, best)
+                                        if triLen <= 1.0e~12 * r * r then pickBest (rest, best)
                                         else
                                           let
                                             val triN = Geom3d.scale3 (1.0 / triLen, rawTriN)
@@ -1245,7 +1261,7 @@ struct
                                       Geom3d.diff3 (pj, pi), Geom3d.diff3 (pk, pi))
                                     val rawLen = Geom3d.norm3 rawN
                                   in
-                                    if rawLen <= 1.0e~12 then tryK (bIdx + 1)
+                                    if rawLen <= 1.0e~12 * r * r then tryK (bIdx + 1)
                                     else
                                       let
                                         val triN0 = Geom3d.scale3 (1.0 / rawLen, rawN)
@@ -1416,7 +1432,8 @@ struct
           val spanX = #maxX rawBox - #minX rawBox
           val spanY = #maxY rawBox - #minY rawBox
           val spanZ = #maxZ rawBox - #minZ rawBox
-          val maxSpan = Real.max (1.0e~6, Real.max (spanX, Real.max (spanY, spanZ)))
+          val rawSpan = Real.max (spanX, Real.max (spanY, spanZ))
+          val maxSpan = if rawSpan > 0.0 then rawSpan else 1.0
           val pad = 0.2 * maxSpan
           val box : Geom3d.box3 = {
             minX = #minX rawBox - pad,
@@ -1436,7 +1453,9 @@ struct
 
           (* Estimate local surface area weight w_p per sample via k-NN spacing *)
           val kd = buildCloudKd pc
-          val kLocal = Int.max (4, Int.min (n, Real.round samplesPerNode + 3))
+          val kLocal =
+            if samplesPerNode >= Real.fromInt n then Int.max (4, n)
+            else Int.max (4, Int.min (n, Real.round samplesPerNode + 3))
           val areaWeights = RealArray.array (n, hAvg * hAvg)
           val () =
             if n >= 2 then
@@ -1449,7 +1468,7 @@ struct
                       val maxD = List.foldl (fn ((_, d), acc) => Real.max (acc, d)) 0.0 nbrs
                       val cnt = Int.max (1, List.length nbrs - 1)
                       val w =
-                        if maxD > 1.0e~12 then
+                        if maxD > 1.0e~12 * hAvg then
                           (Math.pi * maxD * maxD) / Real.fromInt cnt
                         else hAvg * hAvg
                     in
@@ -1683,6 +1702,25 @@ struct
       : Geom3d.mat4 * real =
     let
       val m = Vector.length inliers
+      val invM = 1.0 / Real.fromInt (Int.max (1, m))
+      (* Center and scale coordinates so rotation and translation rows are both O(1)
+         across micro-scale, macro-scale, and far-from-origin point clouds. *)
+      val (sx, sy, sz) =
+        Vector.foldl (fn ((q, _, _), (ax, ay, az)) => (ax + #x q, ay + #y q, az + #z q))
+          (0.0, 0.0, 0.0) inliers
+      val centX = sx * invM
+      val centY = sy * invM
+      val centZ = sz * invM
+      val rmsSq =
+        Vector.foldl (fn ((q, _, _), acc) =>
+          let
+            val dx = #x q - centX
+            val dy = #y q - centY
+            val dz = #z q - centZ
+          in acc + dx * dx + dy * dy + dz * dz end) 0.0 inliers
+      val scaleRaw = Math.sqrt (rmsSq * invM)
+      val scale = if scaleRaw > 0.0 andalso Real.isFinite scaleRaw then scaleRaw else 1.0
+
       val ata = Array.array (36, 0.0)
       val atb = Array.array (6, 0.0)
       fun addAtA (r, c, v) = Array.update (ata, 6 * r + c, Array.sub (ata, 6 * r + c) + v)
@@ -1694,10 +1732,16 @@ struct
         else
           let
             val (q, y, n) = Vector.sub (inliers, k)
-            val cx = #y q * #dz n - #z q * #dy n
-            val cy = #z q * #dx n - #x q * #dz n
-            val cz = #x q * #dy n - #y q * #dx n
-            val res = (#x q - #x y) * #dx n + (#y q - #y y) * #dy n + (#z q - #z y) * #dz n
+            val qx = (#x q - centX) / scale
+            val qy = (#y q - centY) / scale
+            val qz = (#z q - centZ) / scale
+            val yx = (#x y - centX) / scale
+            val yy = (#y y - centY) / scale
+            val yz = (#z y - centZ) / scale
+            val cx = qy * #dz n - qz * #dy n
+            val cy = qz * #dx n - qx * #dz n
+            val cz = qx * #dy n - qy * #dx n
+            val res = (qx - yx) * #dx n + (qy - yy) * #dy n + (qz - yz) * #dz n
             val () = (
               Array.update (jRow, 0, cx);
               Array.update (jRow, 1, cy);
@@ -1743,22 +1787,29 @@ struct
       val trace =
         Array.sub (ata, 0) + Array.sub (ata, 7) + Array.sub (ata, 14)
         + Array.sub (ata, 21) + Array.sub (ata, 28) + Array.sub (ata, 35)
-      val damp = Real.max (1.0e~12, 1.0e~12 * (trace / 6.0))
+      val baseDiag = Real.max (1.0, trace / 6.0)
+      val dampTight = 1.0e~12 * baseDiag
+      val dampSafe = 1.0e~8 * baseDiag
 
       fun solveWithDamp eps =
         let
           val mat = Tensor.tabulate TensorDtype.f64 ([6, 6], fn [r, c] =>
             Array.sub (ata, 6 * r + c) + (if r = c then eps else 0.0) | _ => 0.0)
           val rhs = Tensor.fromList TensorDtype.f64 ([6], List.tabulate (6, fn r => Array.sub (atb, r)))
+          val v = Tensor.toVector (Lapack.solve (mat, rhs))
+          val ok = Vector.all Real.isFinite v
         in
-          Tensor.toVector (Lapack.solve (mat, rhs))
+          if ok then SOME v else NONE
         end
+        handle TensorError.TensorError _ => NONE
 
       val delta =
-        (solveWithDamp 0.0)
-        handle TensorError.TensorError _ =>
-          ((solveWithDamp damp)
-           handle TensorError.TensorError _ => Vector.tabulate (6, fn _ => 0.0))
+        case solveWithDamp dampTight of
+          SOME v => v
+        | NONE =>
+            (case solveWithDamp dampSafe of
+               SOME v => v
+             | NONE => Vector.tabulate (6, fn _ => 0.0))
 
       val rx = Vector.sub (delta, 0)
       val ry = Vector.sub (delta, 1)
@@ -1771,13 +1822,19 @@ struct
       val rotQ =
         if ang <= 1.0e~15 then Geom3d.quatIdentity
         else Geom3d.quatFromAxisAngle (rotVec, ang)
-      val transV = {dx = tx, dy = ty, dz = tz}
+      val rotCent = Geom3d.quatRotateVec (rotQ, {dx = centX, dy = centY, dz = centZ})
+      val scaledShift = {dx = scale * tx, dy = scale * ty, dz = scale * tz}
+      val worldTrans : Geom3d.vec3 = {
+        dx = (centX - #dx rotCent) + #dx scaledShift,
+        dy = (centY - #dy rotCent) + #dy scaledShift,
+        dz = (centZ - #dz rotCent) + #dz scaledShift
+      }
       val dXform = Geom3d.mat4Compose {
-        translation = transV,
+        translation = worldTrans,
         rotation = rotQ,
         scale = {dx = 1.0, dy = 1.0, dz = 1.0}
       }
-      val stepMag = ang + Geom3d.norm3 transV
+      val stepMag = ang + Geom3d.norm3 scaledShift
     in
       (dXform, stepMag)
     end
@@ -1879,9 +1936,10 @@ struct
           val tol = #tolerance opts
           val maxIters = #maxIterations opts
 
-          fun iterate (iter : int, xform : Geom3d.mat4, prevRmse : real option) : icp_result =
+          fun iterate (iter : int, xform : Geom3d.mat4,
+                       (corrs, rmse) : (int * int * real * Geom3d.point3) vector * real,
+                       prevRmse : real option) : icp_result =
             let
-              val (corrs, rmse) = gatherCorrespondences xform
               val k = Vector.length corrs
               val minRequired =
                 case #metric opts of
@@ -1937,7 +1995,7 @@ struct
                           solvePointToPlaneStep pairs
                         end
                   val nextXform = Geom3d.mul4 (dXform, xform)
-                  val (nextCorrs, nextRmse) = gatherCorrespondences nextXform
+                  val nextPair as (nextCorrs, nextRmse) = gatherCorrespondences nextXform
                   val nextK = Vector.length nextCorrs
                   val rmseDelta = Real.abs (rmse - nextRmse)
                 in
@@ -1954,11 +2012,12 @@ struct
                     iterations = iter + 1,
                     converged = rmseDelta <= tol
                   } else
-                    iterate (iter + 1, nextXform, SOME rmse)
+                    iterate (iter + 1, nextXform, nextPair, SOME rmse)
                 end
             end
+          val initPair = gatherCorrespondences (#initialTransform opts)
         in
-          iterate (0, #initialTransform opts, NONE)
+          iterate (0, #initialTransform opts, initPair, NONE)
         end
     end
 end

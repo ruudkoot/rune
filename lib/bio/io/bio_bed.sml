@@ -287,8 +287,10 @@ struct
 
   fun parseSignedDigits (s : string) : bool * string =
     let val n = String.size s in
-      if n > 0 andalso (String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"~") then
+      if n > 0 andalso String.sub (s, 0) = #"-" then
         (true, String.extract (s, 1, NONE))
+      else if n > 0 andalso String.sub (s, 0) = #"+" then
+        (false, String.extract (s, 1, NONE))
       else
         (false, s)
     end
@@ -339,27 +341,91 @@ struct
         end
     end
 
+  fun parseStrictRealOpt (s : string) : real option =
+    let
+      val n = String.size s
+      fun scanDigits i =
+        if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigits i0
+          val hasIntDigits = i1 > i0
+          val (hasDot, i2, hasFracDigits, i3) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = scanDigits (i1 + 1) in
+                (true, i1 + 1, j > i1 + 1, j)
+              end
+            else
+              (false, i1, false, i1)
+        in
+          if not hasIntDigits andalso not hasFracDigits then NONE
+          else
+            let
+              val (expOk, expNeg, expStart, expEnd) =
+                if i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E") then
+                  let
+                    val (eneg, e0) =
+                      if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"-" then (true, i3 + 2)
+                      else if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"+" then (false, i3 + 2)
+                      else (false, i3 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    (e1 > e0, eneg, e0, e1)
+                  end
+                else
+                  (true, false, i3, i3)
+            in
+              if not expOk orelse expEnd <> n then NONE
+              else
+                let
+                  val cb = CharBuf.new (n + 4)
+                  val () = if neg then CharBuf.pushChar (cb, #"~") else ()
+                  val () =
+                    if hasIntDigits then
+                      CharBuf.pushSubstring (cb, Substring.substring (s, i0, i1 - i0))
+                    else
+                      CharBuf.pushChar (cb, #"0")
+                  val () =
+                    if hasDot then
+                      (CharBuf.pushChar (cb, #".");
+                       if hasFracDigits then
+                         CharBuf.pushSubstring (cb, Substring.substring (s, i2, i3 - i2))
+                       else
+                         CharBuf.pushChar (cb, #"0"))
+                    else ()
+                  val () =
+                    if expEnd > expStart then
+                      (CharBuf.pushChar (cb, #"e");
+                       if expNeg then CharBuf.pushChar (cb, #"~") else ();
+                       CharBuf.pushSubstring (cb, Substring.substring (s, expStart, expEnd - expStart)))
+                    else ()
+                in
+                  case Real.fromString (CharBuf.toString cb) of
+                    SOME v => if Real.isFinite v then SOME v else NONE
+                  | NONE => NONE
+                end
+            end
+        end
+    end
+
   fun parseRealStrict (raw : string, field : string, lineNo : int) : real =
     let
       val s = Ascii.trim raw
-      val n = String.size s
     in
-      if n = 0 then
+      if String.size s = 0 then
         failFormat ("INVALID_REAL", "empty real for " ^ field, SOME lineNo)
       else
-        let
-          fun reader i =
-            if i >= n then NONE
-            else SOME (String.sub (s, i), i + 1)
-        in
-          case Real.scan reader 0 of
-            NONE =>
-              failFormat ("INVALID_REAL", "invalid real for " ^ field ^ ": '" ^ raw ^ "'", SOME lineNo)
-          | SOME (v, nextIdx) =>
-              if nextIdx <> n orelse not (Real.isFinite v) then
-                failFormat ("INVALID_REAL", "invalid or non-finite real for " ^ field ^ ": '" ^ raw ^ "'", SOME lineNo)
-              else v
-        end
+        case parseStrictRealOpt s of
+          SOME v => v
+        | NONE =>
+            failFormat ("INVALID_REAL", "invalid or non-finite real for " ^ field ^ ": '" ^ raw ^ "'", SOME lineNo)
     end
 
   fun parseSpanStrict (startStr : string, endStr : string, lineNo : int) : BioCoord.span =
@@ -473,6 +539,8 @@ struct
             val () =
               if chrom = "" then
                 failCoord ("EMPTY_CHROM", "BED chromosome name must not be empty", SOME lineNo)
+              else if #mode cfg = BioError.Strict andalso CharVector.exists Ascii.isSpace chrom then
+                failCoord ("INVALID_CHROM", "BED chromosome name must not contain whitespace: '" ^ chrom ^ "'", SOME lineNo)
               else ()
             val span = parseSpanStrict (startStr, endStr, lineNo)
             val {start = regStart, stop = regStop} = BioCoord.toZeroHalfOpen span
@@ -749,6 +817,8 @@ struct
                 val () =
                   if chrom = "" then
                     failCoord ("EMPTY_CHROM", "bedGraph chromosome name must not be empty", SOME lineNo)
+                  else if #mode cfg = BioError.Strict andalso CharVector.exists Ascii.isSpace chrom then
+                    failCoord ("INVALID_CHROM", "bedGraph chromosome name must not contain whitespace: '" ^ chrom ^ "'", SOME lineNo)
                   else ()
                 val span = parseSpanStrict (startStr, endStr, lineNo)
                 val v = parseRealStrict (valStr, "bedGraph.value", lineNo)
@@ -802,6 +872,8 @@ struct
                 val () =
                   if chrom = "" then
                     failCoord ("EMPTY_CHROM", "narrowPeak chromosome name must not be empty", SOME lineNo)
+                  else if #mode cfg = BioError.Strict andalso CharVector.exists Ascii.isSpace chrom then
+                    failCoord ("INVALID_CHROM", "narrowPeak chromosome name must not contain whitespace: '" ^ chrom ^ "'", SOME lineNo)
                   else ()
                 val span = parseSpanStrict (startStr, endStr, lineNo)
                 val regLen = BioCoord.spanLength span
@@ -821,7 +893,7 @@ struct
                     failCoord ("INVALID_PEAK_OFFSET",
                                "narrowPeak peak offset must be >= 0 or -1, got " ^ Int64.toString peakRaw,
                                SOME lineNo)
-                  else if #mode cfg = BioError.Strict andalso Int64.> (regLen, zero64) andalso Int64.>= (peakRaw, regLen) then
+                  else if #mode cfg = BioError.Strict andalso Int64.>= (peakRaw, regLen) then
                     failCoord ("PEAK_OUT_OF_BOUNDS",
                                "narrowPeak peak offset (" ^ Int64.toString peakRaw ^
                                ") >= interval length (" ^ Int64.toString regLen ^ ")",
@@ -895,6 +967,8 @@ struct
                 val () =
                   if chrom = "" then
                     failCoord ("EMPTY_CHROM", "broadPeak chromosome name must not be empty", SOME lineNo)
+                  else if #mode cfg = BioError.Strict andalso CharVector.exists Ascii.isSpace chrom then
+                    failCoord ("INVALID_CHROM", "broadPeak chromosome name must not contain whitespace: '" ^ chrom ^ "'", SOME lineNo)
                   else ()
                 val span = parseSpanStrict (startStr, endStr, lineNo)
                 val score = parseIntStrict (scoreStr, "broadPeak.score", lineNo)
@@ -1034,8 +1108,10 @@ struct
               loop ()
             end
         in
-          List.app readChunk chunks;
-          List.rev (!acc)
+          (List.app readChunk chunks;
+           BioBgzf.closeReader bgzf;
+           List.rev (!acc))
+          handle exn => (BioBgzf.closeReader bgzf handle _ => (); raise exn)
         end
     end
     handle exn => wrapIoExn exn

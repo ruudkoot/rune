@@ -203,12 +203,59 @@ struct
           manyCoords))
     end
 
+  fun testAuditRegressions () =
+    let
+      val sciPt = GeoGml.parseGeom
+        "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"CRS:84\"><gml:pos>1.e1 2.e1</gml:pos></gml:Point>"
+      val verUrn = GeoGml.parseSrsName "urn:ogc:def:crs:EPSG:9.9:4326"
+      val httpsEpsg = GeoGml.parseSrsName "https://www.opengis.net/def/crs/EPSG/0/4326"
+      val hugeEpsg = GeoGml.parseSrsName "EPSG:999999999999999999999999"
+      val tightLim : GisLimits.limits = {
+        maxCoords = 10, maxRings = 4, maxParts = 4, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+      }
+      val circleXml =
+        "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"EPSG:3857\">" ^
+        "<gml:segments><gml:Circle><gml:posList srsDimension=\"2\">1 0 0 1 -1 0</gml:posList></gml:Circle></gml:segments></gml:Curve>"
+      val manyEmptyFeats =
+        "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:sf=\"http://www.opengis.net/sf/2.0\">" ^
+        "<gml:featureMember><sf:F/></gml:featureMember>" ^
+        "<gml:featureMember><sf:F/></gml:featureMember>" ^
+        "<gml:featureMember><sf:F/></gml:featureMember>" ^
+        "<gml:featureMember><sf:F/></gml:featureMember>" ^
+        "<gml:featureMember><sf:F/></gml:featureMember></gml:FeatureCollection>"
+    in
+      check ("1.e1 2.e1 parsed as (10, 20)",
+        G.equalsExact 1.0e~9 (sciPt, G.withSrid (SOME 4326) (G.point (G.xy (10.0, 20.0)))));
+      check ("versioned URN EPSG:9.9:4326 parsed with swapAxes=true",
+        #srid verUrn = SOME 4326 andalso #swapAxes verUrn);
+      check ("https EPSG URL parsed with swapAxes=true",
+        #srid httpsEpsg = SOME 4326 andalso #swapAxes httpsEpsg);
+      check ("overflowing EPSG code does not raise Overflow",
+        not (isSome (#srid hugeEpsg)));
+      raises ("rejects trailing junk in GML pos", isCode E.FormatError, fn () =>
+        ignore (GeoGml.parseGeom
+          "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"CRS:84\"><gml:pos>10abc 20</gml:pos></gml:Point>"));
+      raises ("rejects overflowing srsDimension cleanly", isCode E.FormatError, fn () =>
+        ignore (GeoGml.parseGeom
+          "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsDimension=\"99999999999999999999\"><gml:pos>1 2</gml:pos></gml:Point>"));
+      raises ("enforces maxCoords on linearized GML Circle", isCode E.LimitExceeded, fn () =>
+        ignore (GeoGml.parseGeomWith
+          {limits = tightLim, axisOrder = GeoGml.AuthorityOrder, arcSegments = 16, arcTolerance = NONE}
+          circleXml));
+      raises ("enforces maxParts on empty FeatureCollection members", isCode E.LimitExceeded, fn () =>
+        ignore (GeoGml.parseFeatureCollectionWith
+          {limits = tightLim, axisOrder = GeoGml.AuthorityOrder, arcSegments = 16, arcTolerance = NONE}
+          manyEmptyFeats))
+    end
+
   val tests =
     Test.describe "gis/io/geo_gml"
       [Test.it "srs-and-axis-order" testSrsAndAxisOrder,
        Test.it "all-geometry-types" testAllGeometryTypes,
        Test.it "feature-collection-roundtrip" testFeatureCollectionRoundTrip,
-       Test.it "errors-and-bombs" testErrorsAndBombs]
+       Test.it "errors-and-bombs" testErrorsAndBombs,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisGeoGmlMain = Main (struct val name = "gis/io/geo_gml" val tests = GisGeoGmlTests.tests end)

@@ -212,34 +212,89 @@ struct
                  field ^ " overflows 64-bit signed integer: '" ^ s ^ "'", lineOpt, NONE)
     end
 
-  fun parsePafReal (s : string, field : string, lineOpt : int option) : real =
+  fun parseStrictRealOpt (s : string) : real option =
     let
       val n = String.size s
-      val () =
-        if n = 0 then
-          failBio (BioError.Format, "EMPTY_FLOAT", "empty float for " ^ field, lineOpt, NONE)
-        else ()
-      fun hasTilde i =
-        if i >= n then false
-        else if String.sub (s, i) = #"~" then true
-        else hasTilde (i + 1)
-      val () =
-        if hasTilde 0 then
-          failBio (BioError.Format, "INVALID_FLOAT",
-                   "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
-        else ()
-      val norm = String.translate (fn #"-" => "~" | c => String.str c) s
+      fun scanDigits i =
+        if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
     in
-      case Real.fromString norm of
-        SOME r =>
-          if Real.isFinite r then r
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigits i0
+          val hasIntDigits = i1 > i0
+          val (hasDot, i2, hasFracDigits, i3) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = scanDigits (i1 + 1) in
+                (true, i1 + 1, j > i1 + 1, j)
+              end
+            else
+              (false, i1, false, i1)
+        in
+          if not hasIntDigits andalso not hasFracDigits then NONE
           else
-            failBio (BioError.Format, "NON_FINITE_FLOAT",
-                     "non-finite float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
+            let
+              val (expOk, expNeg, expStart, expEnd) =
+                if i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E") then
+                  let
+                    val (eneg, e0) =
+                      if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"-" then (true, i3 + 2)
+                      else if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"+" then (false, i3 + 2)
+                      else (false, i3 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    (e1 > e0, eneg, e0, e1)
+                  end
+                else
+                  (true, false, i3, i3)
+            in
+              if not expOk orelse expEnd <> n then NONE
+              else
+                let
+                  val cb = CharBuf.new (n + 4)
+                  val () = if neg then CharBuf.pushChar (cb, #"~") else ()
+                  val () =
+                    if hasIntDigits then
+                      CharBuf.pushSubstring (cb, Substring.substring (s, i0, i1 - i0))
+                    else
+                      CharBuf.pushChar (cb, #"0")
+                  val () =
+                    if hasDot then
+                      (CharBuf.pushChar (cb, #".");
+                       if hasFracDigits then
+                         CharBuf.pushSubstring (cb, Substring.substring (s, i2, i3 - i2))
+                       else
+                         CharBuf.pushChar (cb, #"0"))
+                    else ()
+                  val () =
+                    if expEnd > expStart then
+                      (CharBuf.pushChar (cb, #"e");
+                       if expNeg then CharBuf.pushChar (cb, #"~") else ();
+                       CharBuf.pushSubstring (cb, Substring.substring (s, expStart, expEnd - expStart)))
+                    else ()
+                in
+                  case Real.fromString (CharBuf.toString cb) of
+                    SOME v => if Real.isFinite v then SOME v else NONE
+                  | NONE => NONE
+                end
+            end
+        end
+    end
+
+  fun parsePafReal (s : string, field : string, lineOpt : int option) : real =
+    if String.size s = 0 then
+      failBio (BioError.Format, "EMPTY_FLOAT", "empty float for " ^ field, lineOpt, NONE)
+    else
+      case parseStrictRealOpt s of
+        SOME r => r
       | NONE =>
           failBio (BioError.Format, "INVALID_FLOAT",
-                   "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
-    end
+                   "invalid or non-finite float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
 
   (* ---- String Splitting & Line Bounded Splitting ---- *)
 
@@ -401,7 +456,12 @@ struct
                                               "PAF i: tag overflows Int64", SOME lineNo, NONE))
                 end
             | #"f" => BioSam.AuxFloat (parsePafReal (valStr, tag ^ ":f", SOME lineNo))
-            | #"Z" => BioSam.AuxString valStr
+            | #"Z" =>
+                if mode = BioError.Strict
+                   andalso CharVector.exists (fn c => let val code = Char.ord c in code < 32 orelse code > 126 end) valStr then
+                  failBio (BioError.Format, "INVALID_AUX_STRING",
+                           "PAF Z: tag contains non-printable character", SOME lineNo, NONE)
+                else BioSam.AuxString valStr
             | #"H" =>
                 (case Hex.decode valStr of
                    SOME bv => BioSam.AuxHex bv
@@ -547,6 +607,13 @@ struct
             val targetSpan = BioCoord.fromZeroHalfOpen {start = tstart, stop = tend}
             val residueMatches = parseNonNegInt64 (matchesStr, "residueMatches", SOME lineNo)
             val alignBlockLen = parseNonNegInt64 (blenStr, "alignBlockLen", SOME lineNo)
+            val () =
+              if mode = BioError.Strict andalso Int64.> (residueMatches, alignBlockLen) then
+                failBio (BioError.Format, "PAF_MATCHES_EXCEED_BLOCK",
+                         "residueMatches (" ^ fmtInt64 residueMatches ^
+                         ") > alignBlockLen (" ^ fmtInt64 alignBlockLen ^ ")",
+                         SOME lineNo, NONE)
+              else ()
             val mapq = parseIntRange (mapqStr, 0, 255, "mapq", SOME lineNo)
             fun parseAuxList ([], _, acc) = List.rev acc
               | parseAuxList (f :: fs, cnt, acc) =
@@ -846,6 +913,12 @@ struct
                                  NONE, NONE)
                       else ()
                     val (intronLen, accStart) = scanDigits (i + 3, IntInf.fromInt 0)
+                    val () =
+                      if intronLen <= 0 then
+                        failBio (BioError.Format, "NON_POSITIVE_CS_INTRON_LEN",
+                                 "'~' intron length in cs string must be positive, got " ^ fmtInt intronLen,
+                                 NONE, NONE)
+                      else ()
                     val () =
                       if accStart + 1 >= n then
                         failBio (BioError.Format, "TRUNCATED_CS_INTRON_ACCEPTOR",

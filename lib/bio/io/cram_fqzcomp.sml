@@ -145,6 +145,10 @@ struct
       val arr = Array.array (n, 0)
       fun fill (idx, count, value) =
         let
+          val () =
+            if count > 0 andalso value > 255 then
+              failCodec ("CRAM-FQZ-TAB", "FQZComp table value out of range")
+            else ()
           fun loop (k, i) =
             if k >= count orelse i >= n then i
             else (Array.update (arr, i, value); loop (k + 1, i + 1))
@@ -156,9 +160,12 @@ struct
         else
           let val c = byteAt (v, p)
           in
-            if idx = 0 orelse c <> lastRun then
-              let val idx' = fill (idx, c, value)
-              in loop (p + 1, idx', value + 1, c)
+            if c <> lastRun then
+              let
+                val idx' = fill (idx, c, value)
+                val nextVal = if c <> 255 then value + 1 else value
+              in
+                loop (p + 1, idx', nextVal, c)
               end
             else
               let
@@ -166,8 +173,11 @@ struct
                 fun rep (r, i, va) =
                   if r > cnt orelse i >= n then (i, va)
                   else
-                    let val i' = fill (i, c, va)
-                    in rep (r + 1, i', va + 1)
+                    let
+                      val i' = fill (i, c, va)
+                      val nextVa = if c <> 255 then va + 1 else va
+                    in
+                      rep (r + 1, i', nextVa)
                     end
                 val (idx', value') = rep (0, idx, value)
               in
@@ -306,20 +316,20 @@ struct
             else (np, p0 + 3)
           end
         else (1, p0 + 2)
-      val (maxSel, stab, p2) =
+      val (numSel, stab, p2) =
         if hasFlag (gflags, gflagHaveStab) then
           let
             val ms = byteAt (v, p1)
             val (st, p') = readArray (v, p1 + 1, 256)
           in
-            (ms, st, p')
+            (ms + 1, st, p')
           end
         else
           let
-            val ms = if nParam > 1 then nParam else 0
+            val ns = if nParam > 1 then nParam else 0
             val st = Array.tabulate (256, fn i => i)
           in
-            (ms, st, p1)
+            (ns, st, p1)
           end
       fun readParams (i, p, acc) =
         if i >= nParam then (Vector.fromList (List.rev acc), p)
@@ -339,7 +349,7 @@ struct
           val mLen = Array.tabulate (4, fn _ => newFqzModel 256)
           val mRev = newFqzModel 2
           val mDup = newFqzModel 2
-          val mSel = if maxSel > 0 then SOME (newFqzModel maxSel) else NONE
+          val mSel = if numSel > 0 then SOME (newFqzModel numSel) else NONE
           val qualModels : fqz_model option array = Array.array (65536, NONE)
           fun getQualModel (ctx, nSym) =
             case Array.sub (qualModels, ctx) of
@@ -363,14 +373,16 @@ struct
               handle Overflow => failCodec ("CRAM-FQZ-LEN", "FQZComp record length exceeds output size")
             end
           val p0Param = Vector.sub (params, 0)
-          val fixedLen = hasFlag (#pflags p0Param, pflagFixedLen)
           val doSel = hasFlag (#pflags p0Param, pflagDoSel)
           val doRev = hasFlag (gflags, gflagDoRev)
-          val firstLenRef = ref 0
+          val firstLens = Array.array (nParam, ~1)
           val lastStartRef = ref 0
           val lastLenRef = ref 0
+          val maxRecs = IntInf.+ (IntInf.* (IntInf.fromInt usz, IntInf.fromInt 2), IntInf.fromInt 16)
           fun decodeRec (outPos, recIdx) =
             if outPos >= usz then ()
+            else if IntInf.> (IntInf.fromInt recIdx, maxRecs) then
+              failCodec ("CRAM-FQZ-LEN", "excessive zero-length records in FQZComp")
             else
               let
                 val sel =
@@ -385,15 +397,19 @@ struct
                     failCodec ("CRAM-FQZ-SEL", "FQZComp selector index out of range")
                   else ()
                 val pm = Vector.sub (params, pIdx)
+                val pmFixed = hasFlag (#pflags pm, pflagFixedLen)
+                val prevFixedLen = Array.sub (firstLens, pIdx)
                 val rlen =
-                  if recIdx = 0 orelse not fixedLen then
+                  if prevFixedLen < 0 orelse not pmFixed then
                     let val rl = decodeU32Le ()
-                    in if recIdx = 0 then firstLenRef := rl else (); rl
+                    in if prevFixedLen < 0 then Array.update (firstLens, pIdx, rl) else (); rl
                     end
-                  else !firstLenRef
+                  else prevFixedLen
                 val () =
-                  if rlen < 0 orelse outPos + rlen > usz then
+                  if rlen < 0 orelse rlen > usz - outPos then
                     failCodec ("CRAM-FQZ-LEN", "FQZComp record length exceeds output size")
+                  else if pmFixed andalso rlen = 0 then
+                    failCodec ("CRAM-FQZ-LEN", "zero fixed record length in FQZComp")
                   else ()
                 val rev = if doRev then fqzDecodeSym (mRev, rc) <> 0 else false
                 val isDup =
@@ -434,6 +450,7 @@ struct
                     val dloc = Word.fromInt (#dloc pm)
                     val selTerm =
                       Word.toInt (Word.<< (Word.fromInt sel, Word.fromInt (#sloc pm)))
+                    val baseCtx = #context pm
                     fun baseLoop (j, qCtx : Word32.word, delta, posRem, prevQ, ctx) =
                       if j >= rlen then ()
                       else
@@ -461,13 +478,13 @@ struct
                             Word32.toInt (Word32.andb (
                               Word32.<< (Word32.fromInt (Array.sub (dtab, Int.min (delta, 255))), dloc),
                               0wxffff : Word32.word))
-                          val ctx' = (qTerm + pTerm + dTerm + selTerm) mod 65536
+                          val ctx' = (baseCtx + qTerm + pTerm + dTerm + selTerm) mod 65536
                           val delta' = if q <> prevQ then delta + 1 else delta
                         in
                           baseLoop (j + 1, qCtx', delta', posRem - 1, q, ctx')
                         end
                   in
-                    baseLoop (0, 0w0 : Word32.word, 0, rlen, 0, #context pm mod 65536);
+                    baseLoop (0, 0w0 : Word32.word, 0, rlen, 0, baseCtx mod 65536);
                     lastStartRef := outPos;
                     lastLenRef := rlen;
                     decodeRec (outPos + rlen, recIdx + 1)

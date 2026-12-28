@@ -53,9 +53,19 @@ struct
           StringMap.empty entries
       end)
 
+  fun stripBom (s : string) : string =
+    if String.size s >= 3
+       andalso String.sub (s, 0) = #"\239"
+       andalso String.sub (s, 1) = #"\187"
+       andalso String.sub (s, 2) = #"\191"
+    then String.extract (s, 3, NONE)
+    else s
+
   fun loadCmudictString (text : string) : lexicon =
     let
-      val lines = String.fields (fn c => c = #"\n" orelse c = #"\r") text
+      val () = SpeechLimits.checkCapInf ("cmudictBytes", #maxModelBytes SpeechLimits.default,
+        IntInf.fromInt (String.size text))
+      val lines = String.fields (fn c => c = #"\n" orelse c = #"\r") (stripBom text)
       fun stripInlineComment (toks : string list) : string list =
         case toks of
           [] => []
@@ -314,19 +324,226 @@ struct
             pos >= 0 andalso String.sub (w, pos) = pc andalso matchLeft (w, pos - 1, pat, pi - 1)
       end
 
+  fun hasQuantifier (pat : string) : bool =
+    CharVector.exists (fn c => c = #"#" orelse c = #"*" orelse c = #":") pat
+
+  fun matchRightMemo (w : string, pos0 : int, pat : string) : bool =
+    let
+      val wn = String.size w
+      val pn = String.size pat
+    in
+      if pn = 0 then true
+      else if wn <= 24 orelse not (hasQuantifier pat) then matchRight (w, pos0, pat, 0)
+      else
+        let
+          val cols = pn + 1
+          val failed = Array.array ((wn + 1) * cols, false)
+          fun go (pos : int, pi : int) : bool =
+            if pi >= pn then true
+            else if pos < 0 orelse pos > wn then false
+            else
+              let val idx = pos * cols + pi
+              in
+                if Array.sub (failed, idx) then false
+                else
+                  let
+                    val pc = String.sub (pat, pi)
+                    val ok =
+                      case pc of
+                        #"#" =>
+                          if pos < wn andalso isVowelChar (String.sub (w, pos)) then
+                            let
+                              fun tryEnd k =
+                                if go (k, pi + 1) then true
+                                else if k < wn andalso isVowelChar (String.sub (w, k)) then tryEnd (k + 1)
+                                else false
+                            in tryEnd (pos + 1) end
+                          else false
+                      | #"*" =>
+                          if pos < wn andalso isConsChar (String.sub (w, pos)) then
+                            let
+                              fun tryEnd k =
+                                if go (k, pi + 1) then true
+                                else if k < wn andalso isConsChar (String.sub (w, k)) then tryEnd (k + 1)
+                                else false
+                            in tryEnd (pos + 1) end
+                          else false
+                      | #":" =>
+                          let
+                            fun tryEnd k =
+                              if go (k, pi + 1) then true
+                              else if k < wn andalso isConsChar (String.sub (w, k)) then tryEnd (k + 1)
+                              else false
+                          in tryEnd pos end
+                      | #"^" =>
+                          pos < wn andalso isConsChar (String.sub (w, pos)) andalso go (pos + 1, pi + 1)
+                      | #"+" =>
+                          pos < wn andalso isFrontVowel (String.sub (w, pos)) andalso go (pos + 1, pi + 1)
+                      | #"." =>
+                          pos < wn andalso isVoicedChar (String.sub (w, pos)) andalso go (pos + 1, pi + 1)
+                      | #"$" =>
+                          pos + 1 < wn andalso isConsChar (String.sub (w, pos))
+                          andalso (String.sub (w, pos + 1) = #"E" orelse String.sub (w, pos + 1) = #"I")
+                          andalso go (pos + 2, pi + 1)
+                      | #"@" =>
+                          (if pos + 1 < wn andalso
+                              (String.substring (w, pos, 2) = "TH"
+                               orelse String.substring (w, pos, 2) = "CH"
+                               orelse String.substring (w, pos, 2) = "SH")
+                              andalso go (pos + 2, pi + 1)
+                           then true
+                           else if pos < wn then
+                             let val c = String.sub (w, pos)
+                             in
+                               (c = #"T" orelse c = #"S" orelse c = #"R" orelse c = #"D"
+                                orelse c = #"L" orelse c = #"Z" orelse c = #"N" orelse c = #"J")
+                               andalso go (pos + 1, pi + 1)
+                             end
+                           else false)
+                      | #"&" =>
+                          (if pos + 1 < wn andalso
+                              (String.substring (w, pos, 2) = "CH" orelse String.substring (w, pos, 2) = "SH")
+                              andalso go (pos + 2, pi + 1)
+                           then true
+                           else if pos < wn then
+                             let val c = String.sub (w, pos)
+                             in
+                               (c = #"S" orelse c = #"C" orelse c = #"G" orelse c = #"Z"
+                                orelse c = #"X" orelse c = #"J")
+                               andalso go (pos + 1, pi + 1)
+                             end
+                           else false)
+                      | #"%" =>
+                          let
+                            fun trySuf s =
+                              let val sl = String.size s
+                              in
+                                pos + sl <= wn andalso String.substring (w, pos, sl) = s
+                                andalso go (pos + sl, pi + 1)
+                              end
+                          in
+                            trySuf "ING" orelse trySuf "ELY" orelse trySuf "ER"
+                            orelse trySuf "ES" orelse trySuf "ED" orelse trySuf "E"
+                          end
+                      | _ =>
+                          pos < wn andalso String.sub (w, pos) = pc andalso go (pos + 1, pi + 1)
+                  in
+                    if not ok then Array.update (failed, idx, true) else ();
+                    ok
+                  end
+              end
+        in
+          go (pos0, 0)
+        end
+    end
+
+  fun matchLeftMemo (w : string, pos0 : int, pat : string) : bool =
+    let
+      val wn = String.size w
+      val pn = String.size pat
+    in
+      if pn = 0 then true
+      else if wn <= 24 orelse not (hasQuantifier pat) then matchLeft (w, pos0, pat, pn - 1)
+      else
+        let
+          val cols = pn + 1
+          val failed = Array.array ((wn + 1) * cols, false)
+          fun go (pos : int, pi : int) : bool =
+            if pi < 0 then true
+            else if pos < ~1 orelse pos >= wn then false
+            else
+              let val idx = (pos + 1) * cols + pi
+              in
+                if Array.sub (failed, idx) then false
+                else
+                  let
+                    val pc = String.sub (pat, pi)
+                    val ok =
+                      case pc of
+                        #"#" =>
+                          if pos >= 0 andalso isVowelChar (String.sub (w, pos)) then
+                            let
+                              fun tryStart k =
+                                if go (k, pi - 1) then true
+                                else if k >= 0 andalso isVowelChar (String.sub (w, k)) then tryStart (k - 1)
+                                else false
+                            in tryStart (pos - 1) end
+                          else false
+                      | #"*" =>
+                          if pos >= 0 andalso isConsChar (String.sub (w, pos)) then
+                            let
+                              fun tryStart k =
+                                if go (k, pi - 1) then true
+                                else if k >= 0 andalso isConsChar (String.sub (w, k)) then tryStart (k - 1)
+                                else false
+                            in tryStart (pos - 1) end
+                          else false
+                      | #":" =>
+                          let
+                            fun tryStart k =
+                              if go (k, pi - 1) then true
+                              else if k >= 0 andalso isConsChar (String.sub (w, k)) then tryStart (k - 1)
+                              else false
+                          in tryStart pos end
+                      | #"^" =>
+                          pos >= 0 andalso isConsChar (String.sub (w, pos)) andalso go (pos - 1, pi - 1)
+                      | #"+" =>
+                          pos >= 0 andalso isFrontVowel (String.sub (w, pos)) andalso go (pos - 1, pi - 1)
+                      | #"." =>
+                          pos >= 0 andalso isVoicedChar (String.sub (w, pos)) andalso go (pos - 1, pi - 1)
+                      | #"&" =>
+                          (if pos >= 1 andalso
+                              (String.substring (w, pos - 1, 2) = "CH" orelse String.substring (w, pos - 1, 2) = "SH")
+                              andalso go (pos - 2, pi - 1)
+                           then true
+                           else if pos >= 0 then
+                             let val c = String.sub (w, pos)
+                             in
+                               (c = #"S" orelse c = #"C" orelse c = #"G" orelse c = #"Z"
+                                orelse c = #"X" orelse c = #"J")
+                               andalso go (pos - 1, pi - 1)
+                             end
+                           else false)
+                      | #"@" =>
+                          (if pos >= 1 andalso
+                              (String.substring (w, pos - 1, 2) = "TH"
+                               orelse String.substring (w, pos - 1, 2) = "CH"
+                               orelse String.substring (w, pos - 1, 2) = "SH")
+                              andalso go (pos - 2, pi - 1)
+                           then true
+                           else if pos >= 0 then
+                             let val c = String.sub (w, pos)
+                             in
+                               (c = #"T" orelse c = #"S" orelse c = #"R" orelse c = #"D"
+                                orelse c = #"L" orelse c = #"Z" orelse c = #"N" orelse c = #"J")
+                               andalso go (pos - 1, pi - 1)
+                             end
+                           else false)
+                      | _ =>
+                          pos >= 0 andalso String.sub (w, pos) = pc andalso go (pos - 1, pi - 1)
+                  in
+                    if not ok then Array.update (failed, idx, true) else ();
+                    ok
+                  end
+              end
+        in
+          go (pos0, pn - 1)
+        end
+    end
+
   fun nrlPredictArpa (upper : string) : string list =
     let
       val w = " " ^ upper ^ " "
       val wn = String.size w
-      fun step (i : int, acc : string list) : string list =
-        if i >= wn - 1 then acc
+      fun step (i : int, accRev : string list) : string list =
+        if i >= wn - 1 then List.rev accRev
         else
           let
             val ch = String.sub (w, i)
             val idx = Char.ord ch - Char.ord #"A"
           in
             if idx < 0 orelse idx >= 26 then
-              step (i + 1, acc)
+              step (i + 1, accRev)
             else
               let
                 val rules = Array.sub (rulesTable, idx)
@@ -336,14 +553,14 @@ struct
                       in
                         if i + ml <= wn - 1
                            andalso String.substring (w, i, ml) = mid
-                           andalso matchRight (w, i + ml, right, 0)
-                           andalso matchLeft (w, i - 1, left, String.size left - 1)
+                           andalso matchRightMemo (w, i + ml, right)
+                           andalso matchLeftMemo (w, i - 1, left)
                         then (ml, out)
                         else findRule rest
                       end
                 val (adv, out) = findRule rules
               in
-                step (i + Int.max (1, adv), acc @ out)
+                step (i + Int.max (1, adv), List.revAppend (out, accRev))
               end
           end
 
@@ -625,7 +842,12 @@ struct
       (String.substring (tok, 0, cut), String.extract (tok, cut, NONE))
     end
 
+  fun hasBadCommas (s : string) : bool =
+    String.isPrefix "," s orelse String.isSuffix "," s orelse String.isSubstring ",," s
+
   fun expandCurrency (sym : string, body : string) : string option =
+    if hasBadCommas body then NONE
+    else
     let
       val (unitSg, unitPl, subSg, subPl) =
         if sym = "$" then ("dollar", "dollars", "cent", "cents")
@@ -706,6 +928,8 @@ struct
       val noCommas = String.translate (fn #"," => "" | c => String.str c) body
       val hasComma = noCommas <> body
     in
+      if hasComma andalso hasBadCommas body then NONE
+      else
       case String.fields (fn c => c = #".") noCommas of
         [wholeStr] =>
           (case parseUnsignedIntInf wholeStr of
@@ -790,16 +1014,16 @@ struct
       val norm = normalizeSpoken text
       val rawToks = String.tokens Char.isSpace norm
       val sil = valOf (SpeechPhoneme.lookupIpa "_")
-      fun step (tok : string, acc : SpeechPhoneme.phoneme list) : SpeechPhoneme.phoneme list =
+      fun step (tok : string, accRev : SpeechPhoneme.phoneme list) : SpeechPhoneme.phoneme list =
         let
           val ps = wordToPhonemes lex tok
-          val acc' = acc @ ps
+          val acc' = List.revAppend (ps, accRev)
         in
-          if hasPausePunct tok andalso not (null ps) then acc' @ [sil]
+          if hasPausePunct tok andalso not (null ps) then sil :: acc'
           else acc'
         end
     in
-      List.foldl step [] rawToks
+      List.rev (List.foldl step [] rawToks)
     end
 
   fun wordToIpa lex word = SpeechPhoneme.toIpaString (wordToPhonemes lex word)

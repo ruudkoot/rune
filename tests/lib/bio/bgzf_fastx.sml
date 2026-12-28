@@ -1,4 +1,4 @@
-(* libraries: test/unit compress io bio bio/io *)
+(* libraries: test/unit binary checksum compress io bio bio/io *)
 (* Unit tests for BioBgzf, BioIndex, BioFasta, and BioFastq. *)
 structure BioBgzfFastxTests =
 struct
@@ -145,6 +145,78 @@ struct
       val corrupted = Word8Vector.tabulate (Word8Vector.length bgzfBytes, fn i =>
         if i = Word8Vector.length bgzfBytes - 35 then Word8.xorb (Word8Vector.sub (bgzfBytes, i), 0wxFF)
         else Word8Vector.sub (bgzfBytes, i))
+
+      (* Regression: leading empty BGZF block + concatenated multi-member BGZF + buildGzi *)
+      val concatBgzf = Word8Vector.concat [BioBgzf.eofMarker, bgzfBytes]
+      val concatDecomp = BioBgzf.decompress BioLimits.defaultLimits concatBgzf
+      val concatGzi = BioBgzf.buildGzi BioLimits.defaultLimits (ByteSource.fromBytes concatBgzf)
+      val concatVo0 = BioBgzf.uncompressedToVoffset (concatGzi, IntInf.fromInt 0)
+      val concatR = BioBgzf.openReader BioLimits.defaultLimits (ByteSource.fromBytes concatBgzf)
+      val () = BioBgzf.seekVoffset (concatR, concatVo0)
+      val concatLine1 = BioBgzf.readLine concatR
+      val () = BioBgzf.closeReader concatR
+
+      (* Regression: BGZF block with >64 bytes of FEXTRA before BC subfield *)
+      val bigExtraBgzf =
+        let
+          val payload = Byte.stringToBytes "hello-extra\n"
+          val deflated = Deflate.compress Deflate.Default payload
+          val padSubLen = 60
+          val xlen = 4 + padSubLen + 6
+          val totalLen = 12 + xlen + Word8Vector.length deflated + 8
+          val bsize = totalLen - 1
+          val crc = Crc32.compute payload
+          val isize = Word32.fromInt (Word8Vector.length payload)
+          val buf = ByteBuf.new totalLen
+          fun pushZeros 0 = ()
+            | pushZeros k = (ByteBuf.pushByte (buf, 0w0); pushZeros (k - 1))
+        in
+          ByteBuf.pushByte (buf, 0wx1F); ByteBuf.pushByte (buf, 0wx8B);
+          ByteBuf.pushByte (buf, 0wx08); ByteBuf.pushByte (buf, 0wx04);
+          ByteBuf.pushU32LE (buf, 0w0 : Word32.word);
+          ByteBuf.pushByte (buf, 0wx00); ByteBuf.pushByte (buf, 0wxFF);
+          ByteBuf.pushU16LE (buf, xlen);
+          (* Padding subfield XX of length 60 *)
+          ByteBuf.pushByte (buf, 0wx58); ByteBuf.pushByte (buf, 0wx58);
+          ByteBuf.pushU16LE (buf, padSubLen);
+          pushZeros padSubLen;
+          (* BC subfield past byte 64 *)
+          ByteBuf.pushByte (buf, 0wx42); ByteBuf.pushByte (buf, 0wx43);
+          ByteBuf.pushU16LE (buf, 2); ByteBuf.pushU16LE (buf, bsize);
+          ByteBuf.pushBytes (buf, deflated);
+          ByteBuf.pushU32LE (buf, crc);
+          ByteBuf.pushU32LE (buf, isize);
+          Word8Vector.concat [ByteBuf.toVector buf, BioBgzf.eofMarker]
+        end
+      val bigExtraAr = BioBgzf.openAutoReader BioLimits.defaultLimits (ByteSource.fromBytes bigExtraBgzf)
+      val bigExtraKind = BioBgzf.autoKind bigExtraAr
+      val bigExtraLine = BioBgzf.autoReadLine bigExtraAr
+      val () = BioBgzf.autoClose bigExtraAr
+
+      (* Regression: malformed BGZF block with bsize+1 < 12+xlen+10 *)
+      val badBsizeBgzf =
+        let
+          val buf = ByteBuf.new 40
+        in
+          ByteBuf.pushByte (buf, 0wx1F); ByteBuf.pushByte (buf, 0wx8B);
+          ByteBuf.pushByte (buf, 0wx08); ByteBuf.pushByte (buf, 0wx04);
+          ByteBuf.pushU32LE (buf, 0w0 : Word32.word);
+          ByteBuf.pushByte (buf, 0wx00); ByteBuf.pushByte (buf, 0wxFF);
+          ByteBuf.pushU16LE (buf, 20); (* xlen = 20 -> min block size = 42 *)
+          ByteBuf.pushByte (buf, 0wx42); ByteBuf.pushByte (buf, 0wx43);
+          ByteBuf.pushU16LE (buf, 2); ByteBuf.pushU16LE (buf, 27); (* blockSize = 28 < 42 *)
+          ByteBuf.pushByte (buf, 0wx58); ByteBuf.pushByte (buf, 0wx58);
+          ByteBuf.pushU16LE (buf, 10);
+          ByteBuf.pushBytes (buf, Word8Vector.tabulate (10, fn _ => 0w0));
+          ByteBuf.pushByte (buf, 0wx03); ByteBuf.pushByte (buf, 0w0);
+          ByteBuf.pushU32LE (buf, 0w0 : Word32.word); ByteBuf.pushU32LE (buf, 0w0 : Word32.word);
+          ByteBuf.toVector buf
+        end
+
+      (* Regression: BGZF block with ISIZE > 65536 *)
+      val badIsizeBgzf =
+        Word8Vector.tabulate (Word8Vector.length BioBgzf.eofMarker, fn i =>
+          if i = 26 then 0wx02 else Word8Vector.sub (BioBgzf.eofMarker, i))
     in
       check ("BioBgzf eofMarker is 28 bytes and sniffKind classifies Bgzf/Gzip/Plain",
              Word8Vector.length BioBgzf.eofMarker = 28
@@ -178,6 +250,27 @@ struct
              andalso resBgzf = (BioBgzf.Bgzf, SOME "alpha", SOME "beta", "gamma\n"));
       check ("BioBgzf writerVoffset + seekVoffset across >32KB incompressible split blocks",
              splitSeekOk);
+      check ("BioBgzf leading empty block GZI & >64-byte FEXTRA sniffing",
+             Byte.bytesToString concatDecomp = "line-one\nline-two\r\nline-three\n"
+             andalso concatLine1 = SOME "line-one"
+             andalso bigExtraKind = BioBgzf.Bgzf
+             andalso bigExtraLine = SOME "hello-extra");
+      Expect.raises ("BioBgzf.seekVoffset rejects uoff == blockUncompLen on non-empty block",
+        isBioErrorKind BioError.Coordinate,
+        fn () =>
+          let
+            val r2 = BioBgzf.openReader BioLimits.defaultLimits (ByteSource.fromBytes bgzfBytes)
+            val badVo = BioBgzf.makeVoffset {coffset = IntInf.fromInt 0, uoffset = 9}
+          in
+            (BioBgzf.seekVoffset (r2, badVo); BioBgzf.closeReader r2)
+            handle exn => (BioBgzf.closeReader r2 handle _ => (); raise exn)
+          end);
+      Expect.raises ("BioBgzf.buildGzi rejects bsize+1 < 12+xlen+10",
+        isBioErrorKind BioError.Codec,
+        fn () => BioBgzf.buildGzi BioLimits.defaultLimits (ByteSource.fromBytes badBsizeBgzf));
+      Expect.raises ("BioBgzf.decompress rejects ISIZE > 65536",
+        isBioErrorKind BioError.Codec,
+        fn () => BioBgzf.decompress BioLimits.defaultLimits badIsizeBgzf);
       Expect.raises ("BioBgzf.decompress enforces maxBgzfDecompressedBytes",
         isBioErrorKind BioError.LimitExceeded,
         fn () => BioBgzf.decompress tightLim bgzfBig);
@@ -273,6 +366,52 @@ struct
       val crai : BioIndex.crai = {entries = Vector.fromList [craiEntry]}
       val craiDec = BioIndex.decodeCrai BioLimits.defaultLimits (BioIndex.encodeCrai crai)
       val craiHits = BioIndex.queryCrai (craiDec, 0, sp)
+
+      (* Regression: depth=10 CSI query over 1Gbp span runs in O(depth * log B) without OOM *)
+      val deepCsiSpan = BioCoord.fromZeroHalfOpen {start = i64 "100", stop = i64 "200"}
+      val deepBinId = BioIndex.reg2bin {minShift = 0, depth = 10} deepCsiSpan
+      val deepCsi : BioIndex.csi = {
+        minShift = 0, depth = 10, aux = Word8Vector.fromList [],
+        refs = Vector.fromList [{
+          bins = Vector.fromList [{binId = deepBinId, loffset = SOME (#start c1), chunks = Vector.fromList [c1]}],
+          linearOffsets = Vector.fromList [],
+          meta = NONE
+        }],
+        noCoordUnmapped = NONE
+      }
+      val wideQuerySpan = BioCoord.fromZeroHalfOpen {start = i64 "0", stop = i64 "1000000000"}
+      val deepCsiHits = BioIndex.queryCsi (deepCsi, 0, wideQuerySpan)
+
+      (* Regression: empty contig .fai is valid; non-empty with lineBases=0 is rejected *)
+      val emptyFai = BioIndex.parseFai "empty\t0\t7\t0\t0\n"
+
+      (* Regression: CRAI query with huge alignStart+alignSpan does not overflow Int64 *)
+      val hugeCrai : BioIndex.crai = {
+        entries = Vector.fromList [{
+          refId = 0,
+          alignStart = i64 "9223372036854775800",
+          alignSpan = i64 "1000",
+          containerOffset = IntInf.fromInt 0,
+          sliceOffset = IntInf.fromInt 0,
+          sliceLength = IntInf.fromInt 10
+        }]
+      }
+      val hugeCraiHits = BioIndex.queryCrai (hugeCrai, 0, sp)
+
+      (* Regression: inverted chunk in BAI rejected *)
+      val invBai : BioIndex.bai = {
+        refs = Vector.fromList [{
+          bins = Vector.fromList [{
+            binId = b,
+            loffset = NONE,
+            chunks = Vector.fromList [{start = #stop c1, stop = #start c1}]
+          }],
+          linearOffsets = Vector.fromList [],
+          meta = NONE
+        }],
+        noCoordUnmapped = NONE
+      }
+      val invBaiBytes = BioIndex.encodeBai invBai
     in
       check ("BioIndex reg2bin is contained in reg2bins for BAI and >3Gbp CSI",
              List.exists (fn x => x = b) bs
@@ -283,6 +422,7 @@ struct
              andalso #stop (hd merged) = #stop c2);
       check ("BioIndex .fai parse/format/find",
              Vector.length (#entries fai2) = 2
+             andalso Vector.length (#entries emptyFai) = 1
              andalso (case BioIndex.findFai (fai2, "chr2") of
                         SOME e => #length e = i64 "500"
                       | NONE => false));
@@ -293,7 +433,19 @@ struct
              andalso #depth csiDec = 7
              andalso List.length tbiHits = 1
              andalso List.length craiHits = 1
-             andalso #containerOffset (hd craiHits) = IntInf.fromInt 1024)
+             andalso #containerOffset (hd craiHits) = IntInf.fromInt 1024
+             andalso List.length deepCsiHits = 1
+             andalso List.null hugeCraiHits);
+      Expect.raises ("BioIndex.reg2bin rejects coordinate >= 2^(minShift + 3*depth)",
+        isBioErrorKind BioError.Coordinate,
+        fn () => BioIndex.reg2bin {minShift = 14, depth = 5}
+                   (BioCoord.fromZeroHalfOpen {start = i64 "536870912", stop = i64 "536870920"}));
+      Expect.raises ("BioIndex.parseFai rejects lineBases=0 for non-empty contig",
+        isBioErrorKind BioError.Index,
+        fn () => BioIndex.parseFai "chr1\t100\t6\t0\t0\n");
+      Expect.raises ("BioIndex.decodeBai rejects inverted chunk start > stop",
+        isBioErrorKind BioError.Index,
+        fn () => BioIndex.decodeBai BioLimits.defaultLimits invBaiBytes)
     end
 
   (* ---- 3. BioFasta ---- *)
@@ -360,6 +512,21 @@ struct
       (* Known MD5 of "ACGT" (echo -n ACGT | md5sum = f1f8f4bf413b16ad135722aa4591043e) *)
       val md5Acgt = BioFasta.seqMd5 (BioSeq.fromString BioSeq.Dna "ACGT")
       val gzFaBytes = Gzip.compress Deflate.Default plainFaBytes
+
+      (* Regression: CRLF multi-line FASTA buildIndex + cross-line fetch *)
+      val crlfFaBytes = Byte.stringToBytes ">c1\r\nACGT\r\nTTGG\r\nCC\r\n"
+      val crlfIdx = BioFasta.buildIndex BioLimits.defaultLimits (ByteSource.fromBytes crlfFaBytes)
+      val crlfH = BioFasta.openIndexed BioFasta.defaultReadConfig {
+        source = ByteSource.fromBytes crlfFaBytes,
+        fai = #fai crlfIdx,
+        gzi = #gzi crlfIdx
+      }
+      val crlfSlice = BioFasta.fetch (crlfH, BioCoord.makeRegion {
+        chrom = "c1",
+        span = BioCoord.fromZeroHalfOpen {start = i64 "2", stop = i64 "9"},
+        strand = BioCoord.Plus
+      })
+      val () = BioFasta.closeIndexed crlfH
     in
       check ("BioFasta parse/format & streaming BGZF reader",
              List.length recs = 2
@@ -370,10 +537,11 @@ struct
              andalso (case sr1 of SOME r => #id r = "chr1" | NONE => false)
              andalso (case sr2 of SOME r => BioSeq.toString (#seq r) = "GGGGAAAACCCC" | NONE => false)
              andalso not (Option.isSome sr3));
-      check ("BioFasta indexed fetch on plain & BGZF + minus-strand RC",
+      check ("BioFasta indexed fetch on plain, CRLF & BGZF + minus-strand RC",
              BioSeq.toString sPlusPlain = "ACTTGG"
              andalso BioSeq.toString sPlusBg = "ACTTGG"
              andalso BioSeq.toString sMinusBg = "CCAAGT"
+             andalso BioSeq.toString crlfSlice = "GTTTGGC"
              andalso Option.isSome (#gzi idxBg)
              andalso not (Option.isSome (#gzi idxPlain)));
       check ("BioFasta seqMd5 matches Refget MD5 for ACGT",
@@ -385,6 +553,35 @@ struct
           fai = #fai idxPlain,
           gzi = NONE
         });
+      Expect.raises ("BioFasta.writeRecord rejects whitespace in id",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => BioFasta.format BioFasta.defaultWriteConfig [{
+          id = "bad id", description = NONE, seq = BioSeq.fromString BioSeq.Dna "ACGT"
+        }]);
+      Expect.raises ("BioFasta.fetch rejects adversarial .fai lineBytes - lineBases > 2",
+        isBioErrorKind BioError.Index,
+        fn () =>
+          let
+            val badFai : BioIndex.fai = {
+              entries = Vector.fromList [{
+                name = "chr1", length = i64 "20", offset = IntInf.fromInt 6,
+                lineBases = 1, lineBytes = 1000000
+              }]
+            }
+            val h = BioFasta.openIndexed BioFasta.defaultReadConfig {
+              source = ByteSource.fromBytes plainFaBytes,
+              fai = badFai,
+              gzi = NONE
+            }
+            val q = BioCoord.makeRegion {
+              chrom = "chr1",
+              span = BioCoord.fromZeroHalfOpen {start = i64 "0", stop = i64 "5"},
+              strand = BioCoord.Plus
+            }
+          in
+            (BioFasta.fetch (h, q))
+            handle exn => (BioFasta.closeIndexed h handle _ => (); raise exn)
+          end);
       Expect.raises ("BioFasta.fetch rejects out-of-bounds span",
         isBioErrorKind BioError.Coordinate,
         fn () =>
@@ -473,6 +670,22 @@ struct
       val () = List.app (fn x => BioFastq.writeRecord (fw, x)) recs
       val () = BioFastq.closeWriter fw
       val wRecs = BioFastq.parse BioFastq.defaultReadConfig (Byte.bytesToString (getWBytes ()))
+
+      (* Regression: quality lines starting with '@' and '+' in 4-line Strict and wrapped Lenient FASTQ *)
+      val atPlusFq =
+        "@q1\nACGT\n+\n@+II\n" ^
+        "@q2\nTGCA\n+\n+@II\n"
+      val atPlusRecs = BioFastq.parse BioFastq.defaultReadConfig atPlusFq
+      val wrappedFq =
+        "@wrap1\nACGT\nTGCA\n+\n@III\n+III\n" ^
+        "@wrap2\nAAAA\n+\n@+II\n"
+      val lenientFqCfg : BioFastq.read_config = {
+        alphabet = BioSeq.Dna,
+        qualEncoding = BioSeq.Phred33,
+        mode = BioError.Lenient,
+        limits = BioLimits.defaultLimits
+      }
+      val wrappedRecs = BioFastq.parse lenientFqCfg wrappedFq
     in
       check ("BioFastq parse/format/stream over Plain, GZIP, and BGZF",
              List.length recs = 2
@@ -481,6 +694,13 @@ struct
              andalso List.length rBg = 2
              andalso List.length wRecs = 2
              andalso #id (hd rBg) = "read1");
+      check ("BioFastq handles quality lines starting with @ or + in Strict 4-line and Lenient wrapped modes",
+             List.length atPlusRecs = 2
+             andalso BioSeq.qualToString BioSeq.Phred33 (#qual (hd atPlusRecs)) = "@+II"
+             andalso List.length wrappedRecs = 2
+             andalso BioSeq.toString (#seq (hd wrappedRecs)) = "ACGTTGCA"
+             andalso BioSeq.qualToString BioSeq.Phred33 (#qual (hd wrappedRecs)) = "@III+III"
+             andalso #id (List.nth (wrappedRecs, 1)) = "wrap2");
       check ("BioFastq detectQualEncoding",
              det33 = SOME BioSeq.Phred33
              andalso det64 = SOME BioSeq.Phred64
@@ -500,6 +720,22 @@ struct
              andalso #maxLength qc = 10
              andalso approx (#q30Fraction qc, 16.0 / 18.0)
              andalso Vector.length (#perCycle qc) = 10);
+      Expect.raises ("BioFastq rejects seqLen <> qualLen",
+        isBioErrorKind BioError.Format,
+        fn () => BioFastq.parse BioFastq.defaultReadConfig "@r1\nACGT\n+\nIII\n");
+      Expect.raises ("BioFastq rejects truncated 3-line record",
+        isBioErrorKind BioError.Format,
+        fn () => BioFastq.parse BioFastq.defaultReadConfig "@r1\nACGT\n+\n");
+      Expect.raises ("BioFastq rejects out-of-range Phred33 byte < 33",
+        isBioErrorKind BioError.Alphabet,
+        fn () => BioFastq.parse BioFastq.defaultReadConfig "@r1\nACGT\n+\nIII \n");
+      Expect.raises ("BioFastq.writeRecord rejects whitespace in id",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => BioFastq.format BioSeq.Phred33 [{
+          id = "bad id", description = NONE,
+          seq = BioSeq.fromString BioSeq.Dna "ACGT",
+          qual = BioSeq.qualFromString BioSeq.Phred33 "IIII"
+        }]);
       Expect.raises ("BioFastq paired reader rejects mismatched IDs",
         isBioErrorKind BioError.Format,
         fn () => BioFastq.nextPair prBad)

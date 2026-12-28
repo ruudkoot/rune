@@ -255,8 +255,40 @@ struct
 
   (* ---- Individual Extension Codecs ---- *)
 
+  (* RFC 6066 section 3: SNI host_name must be 1..255 ASCII DNS bytes, no trailing dot,
+     no NUL/control/whitespace/non-ASCII chars, valid 1..63 byte labels, and never an IP literal. *)
+  fun validateSniHostname (host : string) : unit =
+    let
+      val n = String.size host
+      val () = if n < 1 orelse n > 255 then illegalErr "invalid SNI host_name length" else ()
+      val () =
+        if String.sub (host, 0) = #"." orelse String.sub (host, n - 1) = #"." then
+          illegalErr "SNI host_name must not start or end with '.'"
+        else ()
+      fun isHostChar c =
+        let val k = Char.ord c
+        in (k >= 97 andalso k <= 122) orelse (k >= 65 andalso k <= 90)
+           orelse (k >= 48 andalso k <= 57) orelse c = #"-" orelse c = #"_" orelse c = #"." end
+      val () =
+        if CharVector.exists (fn c => not (isHostChar c)) host then
+          illegalErr "invalid character in SNI host_name"
+        else ()
+      val labels = String.fields (fn c => c = #".") host
+      val () =
+        if List.exists (fn l =>
+             let val ln = String.size l
+             in ln < 1 orelse ln > 63 orelse String.sub (l, 0) = #"-" orelse String.sub (l, ln - 1) = #"-" end) labels then
+          illegalErr "invalid DNS label in SNI host_name"
+        else ()
+      val () =
+        if isSome (IpAddr.fromString host) then
+          illegalErr "IP literal is forbidden in SNI host_name"
+        else ()
+    in () end
+
   fun encodeSniClient host =
     let
+      val () = validateSniHostname host
       val hb = Byte.stringToBytes host
       val entryLen = 1 + 2 + Word8Vector.length hb
       val b = ByteBuf.new (2 + entryLen)
@@ -266,7 +298,7 @@ struct
     in ByteBuf.toVector b end
 
   fun decodeSniClient data =
-    if Word8Vector.length data = 0 then NONE
+    if Word8Vector.length data = 0 then decodeErr "empty server_name extension in ClientHello"
     else
       let
         val r = newRd data
@@ -284,7 +316,10 @@ struct
               if nt = 0 then
                 if Word8Vector.length nm = 0 then decodeErr "empty SNI host_name"
                 else if isSome found then illegalErr "duplicate SNI host_name entry"
-                else lp (SOME (Byte.bytesToString nm))
+                else
+                  let val s = Byte.bytesToString nm
+                      val () = validateSniHostname s
+                  in lp (SOME s) end
               else lp found
             end
       in lp NONE end
@@ -326,7 +361,7 @@ struct
       val inner = rdVec16 r
       val () = checkEnd (r, "u16 list extension")
       val n = Word8Vector.length inner
-      val () = if n mod 2 <> 0 then decodeErr "odd length in u16 list extension" else ()
+      val () = if n < 2 orelse n mod 2 <> 0 then decodeErr "invalid length in u16 list extension" else ()
       val ir = newRd inner
       fun lp acc = if rem ir = 0 then List.rev acc else lp (rdW16 ir :: acc)
     in lp [] end
@@ -436,15 +471,16 @@ struct
       val bindersTotalBytes = !(#pos r) - bindersStart
       val () = checkEnd (r, "pre_shared_key(CH)")
       val ir = newRd idsRaw
-      fun lpIds acc =
+      fun lpIds (acc, cnt) =
         if rem ir = 0 then List.rev acc
+        else if cnt >= 64 then limitErr "too many PSK identities in ClientHello"
         else
           let
             val id = rdVec16 ir
             val () = if Word8Vector.length id = 0 then decodeErr "empty PSK identity" else ()
             val age = rdW32 ir
-          in lpIds ({identity = id, obfuscatedTicketAge = age} :: acc) end
-      val ids = lpIds []
+          in lpIds ({identity = id, obfuscatedTicketAge = age} :: acc, cnt + 1) end
+      val ids = lpIds ([], 0)
       val br = newRd bindersRaw
       fun lpB acc =
         if rem br = 0 then List.rev acc
@@ -527,7 +563,13 @@ struct
     let val b = ByteBuf.new 4 in pushW32 (b, Word32.fromInt (Int.max (0, maxBytes))); ByteBuf.toVector b end
 
   fun decodeEarlyDataNst data =
-    let val r = newRd data val w = rdW32 r val () = checkEnd (r, "early_data(NST)") in Word32.toInt w end
+    let
+      val r = newRd data
+      val w = rdW32 r
+      val () = checkEnd (r, "early_data(NST)")
+    in
+      if Word32.> (w, 0w1073741824) then 1073741824 else Word32.toInt w
+    end
 
   fun encodeRenegInfo bs =
     let val b = ByteBuf.new (1 + Word8Vector.length bs) in pushVec8 (b, bs); ByteBuf.toVector b end
@@ -573,6 +615,11 @@ struct
       val truncLen = Word8Vector.length dummyFramed - bindersTotalBytes
       val truncBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (dummyFramed, 0, SOME truncLen))
       val realBinders = computeBinders truncBytes
+      val () =
+        if length realBinders <> length binderLens
+           orelse not (ListPair.all (fn (bn, l) => Word8Vector.length bn = l) (realBinders, binderLens)) then
+          illegalErr "computed PSK binder lengths do not match binderLens"
+        else ()
       val realPskData = encodePskClient {identities = identities, binders = realBinders}
       val realCh : client_hello = {
         legacyVersion = #legacyVersion base,
@@ -761,7 +808,11 @@ struct
       val auRaw = rdVec16 r
       val () = checkEnd (r, "CertificateRequest(1.2)")
       val aur = newRd auRaw
-      fun lpAu acc = if rem aur = 0 then List.rev acc else lpAu (rdVec16 aur :: acc)
+      fun lpAu acc =
+        if rem aur = 0 then List.rev acc
+        else
+          let val dn = rdVec16 aur
+          in if Word8Vector.length dn = 0 then decodeErr "empty DN in TLS 1.2 CertificateRequest" else lpAu (dn :: acc) end
     in {certTypes = certTypes, sigSchemes = sigSchemes, authorities = lpAu []} end
 
   fun encodeServerKeyExchangeEcdhe {namedCurve, publicPoint, sigScheme, sigBytes} =
@@ -787,6 +838,7 @@ struct
       val sigScheme = rdW16 r
       val sg = rdVec16 r
       val () = checkEnd (r, "ServerKeyExchange")
+      val () = if Word8Vector.length sg = 0 then decodeErr "empty ServerKeyExchange signature" else ()
     in {namedCurve = namedCurve, publicPoint = publicPoint, paramsBytes = paramsBytes, sigScheme = sigScheme, sigBytes = sg} end
 
   fun encodeClientKeyExchangeEcdhe point =

@@ -47,7 +47,17 @@ struct
   (* ---- Color space helpers (via ColorSpace LUTs) ---- *)
 
   fun clamp01 (x : real) : real =
-    if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
+    if x > 0.0 then (if x < 1.0 then x else 1.0) else 0.0
+
+  fun clampFloor (v : real, lo : int, hi : int) : int =
+    if v > Real.fromInt lo then
+      if v < Real.fromInt hi then Real.floor v else hi
+    else lo
+
+  fun clampCeil (v : real, lo : int, hi : int) : int =
+    if v > Real.fromInt lo then
+      if v < Real.fromInt hi then Real.ceil v else hi
+    else lo
 
   fun srgbToLinVal (c : real) : real =
     ColorSpace.srgbToLinear (clamp01 c)
@@ -56,7 +66,7 @@ struct
     Word8.fromInt (Int.max (0, Int.min (255, Real.round (clamp01 x * 255.0))))
 
   fun linToSrgbByte (v : real) : Word8.word =
-    Word8.fromInt (ColorSpace.linearToSrgb8Fast v)
+    Word8.fromInt (ColorSpace.linearToSrgb8Fast (clamp01 v))
 
   fun colorToPremulLin (c : Color.t) : real * real * real * real =
     let
@@ -159,7 +169,7 @@ struct
 
   fun compositePixelSrcOver (d : real array, k : int,
                              sr : real, sg : real, sb : real, sa : real) : unit =
-    if sa <= 1.0e~9 then ()
+    if not (sa > 1.0e~9) then ()
     else if sa >= 1.0 - 1.0e~9 then
       (Array.update (d, k, sr);
        Array.update (d, k + 1, sg);
@@ -181,26 +191,28 @@ struct
 
   fun compositePixelBlend (mode : Draw.blend_mode, d : real array, k : int,
                            sr : real, sg : real, sb : real, sa : real) : unit =
-    if sa <= 1.0e~9 then ()
+    if not (sa > 1.0e~9) then ()
     else
       case mode of
         Draw.SrcOver => compositePixelSrcOver (d, k, sr, sg, sb, sa)
       | _ =>
           let
+            val saC = clamp01 sa
             val dr = Array.sub (d, k)
             val dg = Array.sub (d, k + 1)
             val db = Array.sub (d, k + 2)
             val da = Array.sub (d, k + 3)
+            val daC = clamp01 da
           in
-            if da <= 1.0e~9 then
+            if daC <= 1.0e~9 then
               (Array.update (d, k, sr);
                Array.update (d, k + 1, sg);
                Array.update (d, k + 2, sb);
-               Array.update (d, k + 3, sa))
+               Array.update (d, k + 3, saC))
             else
               let
-                val invSa = 1.0 / sa
-                val invDa = 1.0 / da
+                val invSa = 1.0 / saC
+                val invDa = 1.0 / daC
                 val csr = clamp01 (sr * invSa)
                 val csg = clamp01 (sg * invSa)
                 val csb = clamp01 (sb * invSa)
@@ -210,13 +222,13 @@ struct
                 val br = blendChannel (mode, cbr, csr)
                 val bg = blendChannel (mode, cbg, csg)
                 val bb = blendChannel (mode, cbb, csb)
-                val prod = sa * da
-                val invB = 1.0 - da
-                val invS = 1.0 - sa
+                val prod = saC * daC
+                val invB = 1.0 - daC
+                val invS = 1.0 - saC
                 val outR = invB * sr + invS * dr + prod * br
                 val outG = invB * sg + invS * dg + prod * bg
                 val outB = invB * sb + invS * db + prod * bb
-                val outA = sa + da * invS
+                val outA = saC + daC * invS
               in
                 Array.update (d, k, outR);
                 Array.update (d, k + 1, outG);
@@ -272,19 +284,13 @@ struct
           val xLimF = Real.fromInt (ox + w)
           val yLimF = Real.fromInt (oy + h)
         in
-          if eMaxX <= oxF orelse eMinX >= xLimF orelse eMaxY <= oyF orelse eMinY >= yLimF then
+          if not (Real.isFinite eMinX andalso Real.isFinite eMaxX
+                  andalso Real.isFinite eMinY andalso Real.isFinite eMaxY)
+             orelse eMaxX <= oxF orelse eMinX >= xLimF
+             orelse eMaxY <= oyF orelse eMinY >= yLimF then
             NONE
           else
             let
-              fun clampFloor (v : real, lo : int, hi : int) : int =
-                if v <= Real.fromInt lo then lo
-                else if v >= Real.fromInt hi then hi
-                else Real.floor v
-              fun clampCeil (v : real, lo : int, hi : int) : int =
-                if v <= Real.fromInt lo then lo
-                else if v >= Real.fromInt hi then hi
-                else Real.ceil v
-
               val rx0 = clampFloor (eMinX, ox, ox + w)
               val rx1 = clampCeil (eMaxX, ox, ox + w)
               val ry0 = clampFloor (eMinY, oy, oy + h)
@@ -318,118 +324,175 @@ struct
     let
       val w = Image.width img
       val h = Image.height img
-      val n = w * h
-      val arr = Array.array (4 * n, 0.0)
-      val fastSrgb =
-        case (Image.layout img, Image.colorSpace img) of
-          (Image.Rgba8, Image.SRgb) => true
-        | (Image.Rgb8, Image.SRgb) => true
-        | (Image.Bgra8, Image.SRgb) => true
-        | (Image.Gray8, Image.SGray) => true
-        | (Image.GrayAlpha8, Image.SGray) => true
-        | _ => false
-      val aMode = Image.alphaMode img
-
-      fun fillRow iy =
-        if iy >= h then ()
-        else
-          let
-            fun fillCol ix =
-              if ix >= w then ()
-              else
-                let
-                  val k = (iy * w + ix) * 4
-                  val (r, g, b, a) =
-                    if fastSrgb then
-                      let
-                        val (rb, gb, bb, ab) = Image.getRgba8 (img, ix, iy)
-                        val av =
-                          case aMode of
-                            Image.Opaque => 1.0
-                          | _ => Real.fromInt (Word8.toInt ab) / 255.0
-                      in
-                        case aMode of
-                          Image.Opaque =>
-                            (ColorSpace.srgb8ToLinear (Word8.toInt rb),
-                             ColorSpace.srgb8ToLinear (Word8.toInt gb),
-                             ColorSpace.srgb8ToLinear (Word8.toInt bb),
-                             1.0)
-                        | Image.Unassociated =>
-                            (ColorSpace.srgb8ToLinear (Word8.toInt rb) * av,
-                             ColorSpace.srgb8ToLinear (Word8.toInt gb) * av,
-                             ColorSpace.srgb8ToLinear (Word8.toInt bb) * av,
-                             av)
-                        | Image.Premultiplied =>
-                            if av <= 1.0e~9 then (0.0, 0.0, 0.0, 0.0)
-                            else
-                              let
-                                val sr = srgbToLinVal ((Real.fromInt (Word8.toInt rb) / 255.0) / av)
-                                val sg = srgbToLinVal ((Real.fromInt (Word8.toInt gb) / 255.0) / av)
-                                val sb = srgbToLinVal ((Real.fromInt (Word8.toInt bb) / 255.0) / av)
-                              in
-                                (sr * av, sg * av, sb * av, av)
-                              end
-                      end
-                    else
-                      colorToPremulLin (ImageConvert.toColor (img, ix, iy))
-                in
-                  Array.update (arr, k, r);
-                  Array.update (arr, k + 1, g);
-                  Array.update (arr, k + 2, b);
-                  Array.update (arr, k + 3, a);
-                  fillCol (ix + 1)
-                end
-          in
-            fillCol 0;
-            fillRow (iy + 1)
-          end
-      val () = fillRow 0
     in
-      {w = w, h = h, pixels = arr}
+      if w <= 0 orelse h <= 0 then
+        {w = 0, h = 0, pixels = Array.array (0, 0.0)}
+      else if IntInf.> (IntInf.* (IntInf.fromInt 4, IntInf.* (IntInf.fromInt w, IntInf.fromInt h)),
+                        IntInf.fromInt Array.maxLen) then
+        raise RasterLimitError "Decoded image exceeds maximum array size"
+      else
+        let
+          val n = w * h
+          val arr = Array.array (4 * n, 0.0)
+          val fastSrgb =
+            case (Image.layout img, Image.colorSpace img) of
+              (Image.Rgba8, Image.SRgb) => true
+            | (Image.Rgb8, Image.SRgb) => true
+            | (Image.Bgra8, Image.SRgb) => true
+            | (Image.Gray8, Image.SGray) => true
+            | (Image.GrayAlpha8, Image.SGray) => true
+            | _ => false
+          val aMode = Image.alphaMode img
+
+          fun fillRow iy =
+            if iy >= h then ()
+            else
+              let
+                fun fillCol ix =
+                  if ix >= w then ()
+                  else
+                    let
+                      val k = (iy * w + ix) * 4
+                      val (r, g, b, a) =
+                        if fastSrgb then
+                          let
+                            val (rb, gb, bb, ab) = Image.getRgba8 (img, ix, iy)
+                            val av =
+                              case aMode of
+                                Image.Opaque => 1.0
+                              | _ => Real.fromInt (Word8.toInt ab) / 255.0
+                          in
+                            case aMode of
+                              Image.Opaque =>
+                                (ColorSpace.srgb8ToLinear (Word8.toInt rb),
+                                 ColorSpace.srgb8ToLinear (Word8.toInt gb),
+                                 ColorSpace.srgb8ToLinear (Word8.toInt bb),
+                                 1.0)
+                            | Image.Unassociated =>
+                                (ColorSpace.srgb8ToLinear (Word8.toInt rb) * av,
+                                 ColorSpace.srgb8ToLinear (Word8.toInt gb) * av,
+                                 ColorSpace.srgb8ToLinear (Word8.toInt bb) * av,
+                                 av)
+                            | Image.Premultiplied =>
+                                if av <= 1.0e~9 then (0.0, 0.0, 0.0, 0.0)
+                                else
+                                  let
+                                    val sr = srgbToLinVal ((Real.fromInt (Word8.toInt rb) / 255.0) / av)
+                                    val sg = srgbToLinVal ((Real.fromInt (Word8.toInt gb) / 255.0) / av)
+                                    val sb = srgbToLinVal ((Real.fromInt (Word8.toInt bb) / 255.0) / av)
+                                  in
+                                    (sr * av, sg * av, sb * av, av)
+                                  end
+                          end
+                        else
+                          colorToPremulLin (ImageConvert.toColor (img, ix, iy))
+                    in
+                      Array.update (arr, k, r);
+                      Array.update (arr, k + 1, g);
+                      Array.update (arr, k + 2, b);
+                      Array.update (arr, k + 3, a);
+                      fillCol (ix + 1)
+                    end
+              in
+                fillCol 0;
+                fillRow (iy + 1)
+              end
+          val () = fillRow 0
+        in
+          {w = w, h = h, pixels = arr}
+        end
     end
 
-  fun posMod (a : int, m : int) : int =
-    let val r = a mod m
-    in if r < 0 then r + m else r end
+  fun wrapCoord (x : real, nF : real) : real =
+    let
+      val r = Real.rem (x, nF)
+      val r1 = if r < 0.0 then r + nF else r
+    in
+      if not (Real.isFinite r1) orelse r1 >= nF orelse r1 <= 0.0 then 0.0
+      else r1
+    end
 
-  fun clampIdx (a : int, hi : int) : int =
-    if a < 0 then 0 else if a > hi then hi else a
+  fun clampCoord (x : real, hi : real) : real =
+    if x > 0.0 then (if x < hi then x else hi) else 0.0
 
   fun sampleDecoded (di : decoded_image, wrap : bool, bilinear : bool, u : real, v : real)
       : real * real * real * real =
     let
       val w = #w di
       val h = #h di
-      val p = #pixels di
-      fun mapX ix = if wrap then posMod (ix, w) else clampIdx (ix, w - 1)
-      fun mapY iy = if wrap then posMod (iy, h) else clampIdx (iy, h - 1)
-      fun read (ix, iy) =
-        let val k = (mapY iy * w + mapX ix) * 4
-        in (Array.sub (p, k), Array.sub (p, k + 1), Array.sub (p, k + 2), Array.sub (p, k + 3)) end
     in
-      if not bilinear then
-        read (Real.floor u, Real.floor v)
+      if w <= 0 orelse h <= 0 orelse not (Real.isFinite u) orelse not (Real.isFinite v) then
+        (0.0, 0.0, 0.0, 0.0)
       else
         let
-          val fx = u - 0.5
-          val fy = v - 0.5
-          val x0 = Real.floor fx
-          val y0 = Real.floor fy
-          val tx = fx - Real.fromInt x0
-          val ty = fy - Real.fromInt y0
-          val (r00, g00, b00, a00) = read (x0, y0)
-          val (r10, g10, b10, a10) = read (x0 + 1, y0)
-          val (r01, g01, b01, a01) = read (x0, y0 + 1)
-          val (r11, g11, b11, a11) = read (x0 + 1, y0 + 1)
-          val w00 = (1.0 - tx) * (1.0 - ty)
-          val w10 = tx * (1.0 - ty)
-          val w01 = (1.0 - tx) * ty
-          val w11 = tx * ty
+          val p = #pixels di
+          val wf = Real.fromInt w
+          val hf = Real.fromInt h
+          fun read (ix, iy) =
+            let val k = (iy * w + ix) * 4
+            in (Array.sub (p, k), Array.sub (p, k + 1), Array.sub (p, k + 2), Array.sub (p, k + 3)) end
         in
-          (w00 * r00 + w10 * r10 + w01 * r01 + w11 * r11,
-           w00 * g00 + w10 * g10 + w01 * g01 + w11 * g11,
-           w00 * b00 + w10 * b10 + w01 * b01 + w11 * b11,
-           w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11)
+          if not bilinear then
+            let
+              val ux = if wrap then wrapCoord (u, wf) else clampCoord (u, wf)
+              val vy = if wrap then wrapCoord (v, hf) else clampCoord (v, hf)
+              val ix = Int.min (w - 1, Real.floor ux)
+              val iy = Int.min (h - 1, Real.floor vy)
+            in
+              read (ix, iy)
+            end
+          else
+            let
+              val fx = u - 0.5
+              val fy = v - 0.5
+              val (x0, x1, tx) =
+                if wrap then
+                  let
+                    val fxw = wrapCoord (fx, wf)
+                    val i0 = Int.min (w - 1, Real.floor fxw)
+                    val i1 = if i0 + 1 >= w then 0 else i0 + 1
+                  in
+                    (i0, i1, clamp01 (fxw - Real.fromInt i0))
+                  end
+                else
+                  let
+                    val fxc = clampCoord (fx, Real.fromInt (w - 1))
+                    val i0 = Int.min (w - 1, Real.floor fxc)
+                    val i1 = Int.min (w - 1, i0 + 1)
+                  in
+                    (i0, i1, clamp01 (fxc - Real.fromInt i0))
+                  end
+              val (y0, y1, ty) =
+                if wrap then
+                  let
+                    val fyw = wrapCoord (fy, hf)
+                    val j0 = Int.min (h - 1, Real.floor fyw)
+                    val j1 = if j0 + 1 >= h then 0 else j0 + 1
+                  in
+                    (j0, j1, clamp01 (fyw - Real.fromInt j0))
+                  end
+                else
+                  let
+                    val fyc = clampCoord (fy, Real.fromInt (h - 1))
+                    val j0 = Int.min (h - 1, Real.floor fyc)
+                    val j1 = Int.min (h - 1, j0 + 1)
+                  in
+                    (j0, j1, clamp01 (fyc - Real.fromInt j0))
+                  end
+              val (r00, g00, b00, a00) = read (x0, y0)
+              val (r10, g10, b10, a10) = read (x1, y0)
+              val (r01, g01, b01, a01) = read (x0, y1)
+              val (r11, g11, b11, a11) = read (x1, y1)
+              val w00 = (1.0 - tx) * (1.0 - ty)
+              val w10 = tx * (1.0 - ty)
+              val w01 = (1.0 - tx) * ty
+              val w11 = tx * ty
+            in
+              (w00 * r00 + w10 * r10 + w01 * r01 + w11 * r11,
+               w00 * g00 + w10 * g10 + w01 * g01 + w11 * g11,
+               w00 * b00 + w10 * b10 + w01 * b01 + w11 * b11,
+               w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11)
+            end
         end
     end
 
@@ -506,23 +569,36 @@ struct
         let
           val ramp = makeRampSampler (space, stops)
           val invOpt = G.inverse ctm
-          val dx = #x p1 - #x p0
-          val dy = #y p1 - #y p0
-          val lenSq = dx * dx + dy * dy
         in
           case invOpt of
             NONE => (fn _ => ramp 0.0)
           | SOME invM =>
-              if not (Real.isFinite lenSq) orelse lenSq <= 1.0e~18 then
+              if not (K.isFinitePt p0 andalso K.isFinitePt p1) then
                 (fn _ => ramp 0.0)
               else
-                fn (gx, gy) =>
-                  let
-                    val lp = G.applyPoint (invM, G.pt (gx, gy))
-                    val t = ((#x lp - #x p0) * dx + (#y lp - #y p0) * dy) / lenSq
-                  in
-                    ramp t
-                  end
+                let
+                  val dx = #x p1 - #x p0
+                  val dy = #y p1 - #y p0
+                  val scale = Real.max (Real.abs dx, Real.abs dy)
+                in
+                  if not (Real.isFinite scale) orelse scale <= 1.0e~12 then
+                    (fn _ => ramp 0.0)
+                  else
+                    let
+                      val dxN = dx / scale
+                      val dyN = dy / scale
+                      val lenSqN = dxN * dxN + dyN * dyN
+                    in
+                      fn (gx, gy) =>
+                        let
+                          val lp = G.applyPoint (invM, G.pt (gx, gy))
+                          val t = (((#x lp - #x p0) / scale) * dxN
+                                   + ((#y lp - #y p0) / scale) * dyN) / lenSqN
+                        in
+                          ramp t
+                        end
+                    end
+                end
         end
     | Draw.RadialGradient {center, focal, radius, space, stops} =>
         let
@@ -532,44 +608,52 @@ struct
           case invOpt of
             NONE => (fn _ => ramp 1.0)
           | SOME invM =>
-              if not (Real.isFinite radius) orelse radius <= 1.0e~12 then
+              if not (K.isFinitePt center andalso K.isFinitePt focal
+                      andalso Real.isFinite radius) orelse radius <= 1.0e~12 then
                 (fn _ => ramp 1.0)
               else
                 let
                   val cx = #x center
                   val cy = #y center
-                  val rawDx = #x focal - cx
-                  val rawDy = #y focal - cy
-                  val fDist = Math.sqrt (rawDx * rawDx + rawDy * rawDy)
+                  val invR = 1.0 / radius
+                  val rawDxN = (#x focal - cx) * invR
+                  val rawDyN = (#y focal - cy) * invR
+                  val fDistN = G.norm {dx = rawDxN, dy = rawDyN}
                   (* Clamp focal strictly inside circle per SVG 1.1/2 *)
-                  val (fx, fy) =
-                    if fDist >= radius * 0.999 andalso fDist > 1.0e~12 then
-                      let val s = (radius * 0.999) / fDist
-                      in (cx + rawDx * s, cy + rawDy * s) end
-                    else (#x focal, #y focal)
-                  val dcx = cx - fx
-                  val dcy = cy - fy
-                  val dc2 = dcx * dcx + dcy * dcy
-                  val r2 = radius * radius
-                  val aCoef = r2 - dc2
+                  val (fx, fy, fxN, fyN) =
+                    if not (Real.isFinite fDistN) then
+                      (cx, cy, 0.0, 0.0)
+                    else if fDistN >= 0.999 andalso fDistN > 1.0e~12 then
+                      let
+                        val s = 0.999 / fDistN
+                        val nx = rawDxN * s
+                        val ny = rawDyN * s
+                      in
+                        (cx + nx * radius, cy + ny * radius, nx, ny)
+                      end
+                    else (#x focal, #y focal, rawDxN, rawDyN)
+                  val dcxN = ~fxN
+                  val dcyN = ~fyN
+                  val dc2N = dcxN * dcxN + dcyN * dcyN
+                  val aCoef = 1.0 - dc2N
                 in
-                  if dc2 <= 1.0e~18 then
+                  if dc2N <= 1.0e~18 orelse aCoef <= 1.0e~12 then
                     fn (gx, gy) =>
                       let
                         val lp = G.applyPoint (invM, G.pt (gx, gy))
-                        val dx = #x lp - cx
-                        val dy = #y lp - cy
+                        val dxN = (#x lp - cx) * invR
+                        val dyN = (#y lp - cy) * invR
                       in
-                        ramp (Math.sqrt (dx * dx + dy * dy) / radius)
+                        ramp (G.norm {dx = dxN, dy = dyN})
                       end
                   else
                     fn (gx, gy) =>
                       let
                         val lp = G.applyPoint (invM, G.pt (gx, gy))
-                        val dpx = #x lp - fx
-                        val dpy = #y lp - fy
-                        val bCoef = dpx * dcx + dpy * dcy
-                        val cCoef = dpx * dpx + dpy * dpy
+                        val dpxN = (#x lp - fx) * invR
+                        val dpyN = (#y lp - fy) * invR
+                        val bCoef = dpxN * dcxN + dpyN * dcyN
+                        val cCoef = dpxN * dpxN + dpyN * dpyN
                         val disc = Real.max (0.0, bCoef * bCoef + aCoef * cCoef)
                         val t = (~bCoef + Math.sqrt disc) / aCoef
                       in
@@ -806,48 +890,51 @@ struct
   fun blendRuleRect (cv : canvas, clipOpt : real array option,
                      gx0 : real, gy0 : real, gx1 : real, gy1 : real,
                      fgR : real, fgG : real, fgB : real, fgA : real) : unit =
-    let
-      val ox = #ox cv
-      val oy = #oy cv
-      val w = #w cv
-      val h = #h cv
-      val d = #data cv
-      val ix0 = Int.max (ox, Real.floor gx0)
-      val ix1 = Int.min (ox + w, Real.ceil gx1)
-      val iy0 = Int.max (oy, Real.floor gy0)
-      val iy1 = Int.min (oy + h, Real.ceil gy1)
-      fun row gy =
-        if gy >= iy1 then ()
-        else
-          let
-            val yCov = Real.max (0.0, Real.min (gy1, Real.fromInt (gy + 1)) - Real.max (gy0, Real.fromInt gy))
-            val cy = gy - oy
-            val cvRow = cy * w
-            fun col gx =
-              if gx >= ix1 then ()
-              else
-                let
-                  val xCov = Real.max (0.0, Real.min (gx1, Real.fromInt (gx + 1)) - Real.max (gx0, Real.fromInt gx))
-                  val cx = gx - ox
-                  val cIdx = cvRow + cx
-                  val clipF =
-                    case clipOpt of
-                      NONE => 1.0
-                    | SOME cl => Array.sub (cl, cIdx)
-                  val effA = xCov * yCov * fgA * clipF
-                in
-                  if effA > 1.0e~9 then
-                    compositePixelSrcOver (d, cIdx * 4, fgR * effA, fgG * effA, fgB * effA, effA)
-                  else ();
-                  col (gx + 1)
-                end
-          in
-            col ix0;
-            row (gy + 1)
-          end
-    in
-      if ix0 < ix1 andalso iy0 < iy1 then row iy0 else ()
-    end
+    if not (Real.isFinite gx0 andalso Real.isFinite gy0
+            andalso Real.isFinite gx1 andalso Real.isFinite gy1) then ()
+    else
+      let
+        val ox = #ox cv
+        val oy = #oy cv
+        val w = #w cv
+        val h = #h cv
+        val d = #data cv
+        val ix0 = clampFloor (gx0, ox, ox + w)
+        val ix1 = clampCeil (gx1, ox, ox + w)
+        val iy0 = clampFloor (gy0, oy, oy + h)
+        val iy1 = clampCeil (gy1, oy, oy + h)
+        fun row gy =
+          if gy >= iy1 then ()
+          else
+            let
+              val yCov = Real.max (0.0, Real.min (gy1, Real.fromInt (gy + 1)) - Real.max (gy0, Real.fromInt gy))
+              val cy = gy - oy
+              val cvRow = cy * w
+              fun col gx =
+                if gx >= ix1 then ()
+                else
+                  let
+                    val xCov = Real.max (0.0, Real.min (gx1, Real.fromInt (gx + 1)) - Real.max (gx0, Real.fromInt gx))
+                    val cx = gx - ox
+                    val cIdx = cvRow + cx
+                    val clipF =
+                      case clipOpt of
+                        NONE => 1.0
+                      | SOME cl => Array.sub (cl, cIdx)
+                    val effA = xCov * yCov * fgA * clipF
+                  in
+                    if effA > 1.0e~9 then
+                      compositePixelSrcOver (d, cIdx * 4, fgR * effA, fgG * effA, fgB * effA, effA)
+                    else ();
+                    col (gx + 1)
+                  end
+            in
+              col ix0;
+              row (gy + 1)
+            end
+      in
+        if ix0 < ix1 andalso iy0 < iy1 then row iy0 else ()
+      end
 
   fun glyphOutlinesLocal (font : OpenType.font, gid : int, sizePt : real,
                           gx : real, gy : real) : G.segment list list =
@@ -908,19 +995,28 @@ struct
                   let
                     val gx = sc * gxPt + tx
                     val gy = sc * gyPt + ty
-                    val (ix, sx) = quantizeSubpixel gx
-                    val (iy, sy) = quantizeSubpixel gy
-                    val bm = FontRaster.rasterizeGlyph cache {
-                      font = font,
-                      glyphId = gid,
-                      sizePx = sizePt * sc,
-                      subpixelX = sx,
-                      subpixelY = sy,
-                      hint = hint,
-                      kind = kind
-                    }
+                    val sizePx = sizePt * sc
                   in
-                    blitGlyphBitmap (cv, clipOpt, ix, iy, fgR, fgG, fgB, fgA, bm)
+                    if Real.isFinite sizePt andalso sizePt > 0.0
+                       andalso Real.isFinite sizePx andalso sizePx > 0.0
+                       andalso Real.isFinite gx andalso Real.isFinite gy
+                       andalso Real.abs gx <= 1.0e8 andalso Real.abs gy <= 1.0e8 then
+                      let
+                        val (ix, sx) = quantizeSubpixel gx
+                        val (iy, sy) = quantizeSubpixel gy
+                        val bm = FontRaster.rasterizeGlyph cache {
+                          font = font,
+                          glyphId = gid,
+                          sizePx = sizePx,
+                          subpixelX = sx,
+                          subpixelY = sy,
+                          hint = hint,
+                          kind = kind
+                        }
+                      in
+                        blitGlyphBitmap (cv, clipOpt, ix, iy, fgR, fgG, fgB, fgA, bm)
+                      end
+                    else ()
                   end
                 fun doRule (rx0Pt, ry0Pt, rx1Pt, ry1Pt) =
                   blendRuleRect (cv, clipOpt,
@@ -1035,7 +1131,9 @@ struct
                 val dw = x1 - x0
                 val dh = y1 - y0
               in
-                if dw <= 1.0e~12 orelse dh <= 1.0e~12 then ()
+                if not (Real.isFinite dw andalso Real.isFinite dh)
+                   orelse dw <= 1.0e~12 orelse dh <= 1.0e~12
+                   orelse Image.width image <= 0 orelse Image.height image <= 0 then ()
                 else
                   case G.inverse ctm of
                     NONE => ()
@@ -1290,18 +1388,33 @@ struct
               val () =
                 if sa > 1.0e~9 andalso scalePx > 1.0e~9 then
                   let
-                    val sigmaPx = rPt * scalePx
-                    val blurPad = if sigmaPx <= 0.05 then 0 else Real.ceil (3.0 * sigmaPx)
                     val w = #w cv
                     val h = #h cv
                     val ox = #ox cv
                     val oy = #oy cv
+                    val lim = #limits opts
+                    val maxW = Int.min (#maxWidthPx lim, 1000000000)
+                    val maxH = Int.min (#maxHeightPx lim, 1000000000)
+                    val maxPadW = Int.max (0, maxW - w) div 2
+                    val maxPadH = Int.max (0, maxH - h) div 2
+                    val maxPad = Int.min (maxPadW, maxPadH)
+                    val sigmaPx = rPt * scalePx
+                    val padF = 3.0 * sigmaPx
+                    val blurPad =
+                      if not (Real.isFinite sigmaPx) orelse not (Real.isFinite padF) then
+                        raise RasterLimitError "DropShadow offscreen buffer exceeds raster limits"
+                      else if sigmaPx <= 0.05 then 0
+                      else if padF > Real.fromInt maxPad then
+                        raise RasterLimitError "DropShadow offscreen buffer exceeds raster limits"
+                      else Real.ceil padF
                     val bufW = w + 2 * blurPad
                     val bufH = h + 2 * blurPad
-                    val lim = #limits opts
+                    val bufPix = IntInf.* (IntInf.fromInt bufW, IntInf.fromInt bufH)
                     val () =
                       if bufW > #maxWidthPx lim orelse bufH > #maxHeightPx lim
-                         orelse bufW > Int.quot (#maxPixels lim, bufH) then
+                         orelse IntInf.> (bufPix, IntInf.fromInt (#maxPixels lim))
+                         orelse IntInf.> (IntInf.* (IntInf.fromInt 4, bufPix),
+                                          IntInf.fromInt Array.maxLen) then
                         raise RasterLimitError "DropShadow offscreen buffer exceeds raster limits"
                       else ()
                     val shadowCv = createCanvas (ox - blurPad, oy - blurPad, bufW, bufH)
@@ -1441,10 +1554,18 @@ struct
           val ptToPx = dpi / 72.0
           val wf = widthPt * ptToPx
           val hf = heightPt * ptToPx
+          val effMaxW = Int.min (maxW, 1000000000)
+          val effMaxH = Int.min (maxH, 1000000000)
+          fun exceedsPixelCaps (pw : int, ph : int) : bool =
+            let val pix = IntInf.* (IntInf.fromInt pw, IntInf.fromInt ph)
+            in
+              IntInf.> (pix, IntInf.fromInt maxP)
+              orelse IntInf.> (IntInf.* (IntInf.fromInt 4, pix), IntInf.fromInt Array.maxLen)
+            end
         in
           if not (Real.isFinite wf) orelse not (Real.isFinite hf) then
             raise RasterLimitError "Scaled canvas dimensions overflowed"
-          else if wf > Real.fromInt maxW + 1.0e~6 orelse hf > Real.fromInt maxH + 1.0e~6 then
+          else if wf > Real.fromInt effMaxW + 1.0e~6 orelse hf > Real.fromInt effMaxH + 1.0e~6 then
             raise RasterLimitError "Canvas dimensions exceed maxWidthPx or maxHeightPx"
           else
             let
@@ -1456,7 +1577,7 @@ struct
               else
                 case #clipRectPx opts of
                   NONE =>
-                    if fullW > Int.quot (maxP, fullH) then
+                    if exceedsPixelCaps (fullW, fullH) then
                       raise RasterLimitError "Canvas pixel count exceeds maxPixels limit"
                     else
                       {ox = 0, oy = 0, w = fullW, h = fullH,
@@ -1466,7 +1587,7 @@ struct
                        orelse x > fullW - width orelse y > fullH - height then
                       raise RasterLimitError "clipRectPx is invalid or outside canvas bounds"
                     else if width > maxW orelse height > maxH
-                            orelse width > Int.quot (maxP, height) then
+                            orelse exceedsPixelCaps (width, height) then
                       raise RasterLimitError "clipRectPx dimensions exceed raster limits"
                     else
                       {ox = x, oy = y, w = width, h = height,

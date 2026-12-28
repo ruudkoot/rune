@@ -403,13 +403,110 @@ struct
         fn () => ignore (UnitRel.pretty {maxRows = ~1, fmtConfig = UnitFormat.defaultConfig} ur))
     end
 
+  fun testAuditRegressions () =
+    let
+      val lenCol = RelCol.real "len"
+      val tagCol = RelCol.string "tag"
+      val outCol = RelCol.real "out"
+
+      (* Regression 1: exact 1/N division preserves 35 cm = 0.35 m & 9 mm = 0.009 m for alignJoin *)
+      val rL = Rel.fromColumns [
+        RelCol.fromList lenCol [0.35, 0.009]
+      ]
+      val urL = UnitRel.attach (rL, UnitRel.bindUnit ("len", SiUnits.meter, UnitRel.emptySchema))
+      val rCm = Rel.fromColumns [
+        RelCol.fromList lenCol [35.0],
+        RelCol.fromList tagCol ["exact_35cm"]
+      ]
+      val urCm = UnitRel.attach (rCm, UnitRel.bindUnit ("len", SiUnits.centimeter, UnitRel.emptySchema))
+      val jCm = UnitRel.alignJoin {left = urL, right = urCm, leftKey = lenCol, rightKey = lenCol}
+      val rMm = Rel.fromColumns [
+        RelCol.fromList lenCol [9.0],
+        RelCol.fromList tagCol ["exact_9mm"]
+      ]
+      val urMm = UnitRel.attach (rMm, UnitRel.bindUnit ("len", SiUnits.millimeter, UnitRel.emptySchema))
+      val jMm = UnitRel.alignJoin {left = urL, right = urMm, leftKey = lenCol, rightKey = lenCol}
+
+      (* Regression 2: meanCol scaled fallback handles [1e308, 1e308] without spurious Overflow,
+         while still rejecting NaN/Inf with Overflow *)
+      val bigCol = RelCol.real "big"
+      val urBig = UnitRel.attach (
+        Rel.fromColumns [RelCol.fromOptList bigCol [SOME 1.0e308, NONE, SOME 1.0e308]],
+        UnitRel.bindUnit ("big", SiUnits.meter, UnitRel.emptySchema))
+      val meanBig = UnitRel.meanCol (urBig, bigCol)
+
+      val nanCol = RelCol.real "nan_c"
+      val urNan = UnitRel.attach (
+        Rel.fromColumns [RelCol.fromList nanCol [1.0, 0.0 / 0.0]],
+        UnitRel.bindUnit ("nan_c", SiUnits.meter, UnitRel.emptySchema))
+      val urInf = UnitRel.attach (
+        Rel.fromColumns [RelCol.fromList nanCol [1.0, 1.0 / 0.0]],
+        UnitRel.bindUnit ("nan_c", SiUnits.meter, UnitRel.emptySchema))
+
+      (* Regression 3: affine degC / log dBm forbidden in deriveAdd/Sub/Mul/Div and sumCol/meanCol *)
+      val tCol = RelCol.real "t"
+      val urDegC = UnitRel.attach (
+        Rel.fromColumns [RelCol.fromList tCol [20.0, 25.0]],
+        UnitRel.bindUnit ("t", SiUnits.degC, UnitRel.emptySchema))
+      val urDbm = UnitRel.attach (
+        Rel.fromColumns [RelCol.fromList tCol [10.0, 20.0]],
+        UnitRel.bindUnit ("t", SiUnits.dBm, UnitRel.emptySchema))
+
+      (* Regression 4: 0-row relation deriveAdd preserves schema *)
+      val urEmpty = UnitRel.attach (
+        Rel.fromColumns [RelCol.fromList lenCol [], RelCol.fromList bigCol []],
+        UnitRel.bindUnit ("len", SiUnits.meter,
+          UnitRel.bindUnit ("big", SiUnits.centimeter, UnitRel.emptySchema)))
+      val urEmptySum = UnitRel.deriveAdd {ur = urEmpty, left = lenCol, right = bigCol, dst = outCol}
+    in
+      check ("alignJoin matches exact 35.0 cm = 0.35 m and 9.0 mm = 0.009 m",
+        Rel.nrows (UnitRel.rel jCm) = 1
+        andalso Rel.nrows (UnitRel.rel jMm) = 1);
+      check ("meanCol handles [1e308, NONE, 1e308] without overflow",
+        approx (Quantity.value meanBig, 1.0e308, 1.0e296)
+        andalso Unit.sameUnit (Quantity.unit meanBig, SiUnits.meter));
+      check ("deriveAdd on 0-row relation preserves schema",
+        Rel.nrows (UnitRel.rel urEmptySum) = 0
+        andalso (case UnitRel.lookupUnit (UnitRel.schema urEmptySum, "out") of
+                  SOME u => Unit.sameUnit (u, SiUnits.meter)
+                | NONE => false));
+      Expect.raises ("meanCol rejects NaN with Overflow",
+        isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitRel.meanCol (urNan, nanCol)));
+      Expect.raises ("meanCol rejects Inf with Overflow",
+        isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitRel.meanCol (urInf, nanCol)));
+      Expect.raises ("convertCol identity rejects NaN with Overflow",
+        isUnitErr UnitError.Overflow,
+        fn () => ignore (UnitRel.convertCol (urNan, nanCol, SiUnits.meter)));
+      Expect.raises ("deriveAdd rejects affine degC",
+        isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitRel.deriveAdd {ur = urDegC, left = tCol, right = tCol, dst = outCol}));
+      Expect.raises ("deriveSub rejects affine degC",
+        isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitRel.deriveSub {ur = urDegC, left = tCol, right = tCol, dst = outCol}));
+      Expect.raises ("deriveMul rejects affine degC",
+        isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitRel.deriveMul {ur = urDegC, left = tCol, right = tCol, dst = outCol}));
+      Expect.raises ("deriveDiv rejects log dBm",
+        isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitRel.deriveDiv {ur = urDbm, left = tCol, right = tCol, dst = outCol}));
+      Expect.raises ("sumCol rejects affine degC",
+        isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitRel.sumCol (urDegC, tCol)));
+      Expect.raises ("meanCol rejects affine degC",
+        isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitRel.meanCol (urDegC, tCol)))
+    end
+
   val suite = Test.describe "units/relation" [
     Test.it "schema management" testSchemaManagement,
     Test.it "attach, fromQuantityVec, toQuantityVec, toQuantities" testAttachAndQuantityVec,
     Test.it "convertCol & convertColWith (affine + context)" testConversionsAndContexts,
     Test.it "deriveAdd, deriveSub, deriveMul, deriveDiv" testDerivedArithmetic,
     Test.it "alignJoin, sumCol & meanCol" testAlignJoinAndReductions,
-    Test.it "fromUdunitsMeta, toUdunitsMeta & pretty" testUdunitsMetaAndPretty
+    Test.it "fromUdunitsMeta, toUdunitsMeta & pretty" testUdunitsMetaAndPretty,
+    Test.it "audit regressions (exact 1/N, meanCol overflow, NaN, affine/log)" testAuditRegressions
   ]
 end
 

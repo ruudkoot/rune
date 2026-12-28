@@ -89,8 +89,13 @@ struct
         XPath.evalString doc "string(1 + 2 * 3 - 4 div 2)" = "5");
       check ("unary minus binds tighter than arrow",
         XPath.evalString doc "string(-5 => abs())" = "5");
-      check ("decimal and double literals (.5, 1., 1e2)",
-        XPath.evalBool doc "(.5 instance of xs:decimal) and (1. instance of xs:decimal) and (1e2 instance of xs:double) and (.5 + 1. eq 1.5)");
+      check ("decimal and double literals (.5, 1., 1e2, 1.e5, .5e2, 1e+5, 1e-2)",
+        XPath.evalBool doc "(.5 instance of xs:decimal) and (1. instance of xs:decimal) and (1e2 instance of xs:double) and (.5 + 1. eq 1.5)" andalso
+        XPath.evalBool doc "(1.e5 eq 100000.0e0) and (.5e2 eq 50.0e0) and (1e+5 eq 100000.0e0) and (1e-2 eq 0.01e0)");
+      check ("occurrence-indicators lookahead in treat as / instance of",
+        XPath.evalBool doc "(1 treat as xs:integer + 2 eq 3) and (3 treat as xs:integer * 4 eq 12)" andalso
+        XPath.evalBool doc "(1 treat as xs:integer+ + 2 eq 3) and (1 treat as xs:integer+ - 2 eq -1)" andalso
+        XPath.evalBool doc "((1, 2) instance of xs:integer+) and ((1, 2) instance of xs:integer+ and true())");
       check ("string concat || binds tighter than comparison",
         XPath.evalBool doc "'a' || 'b' eq 'ab' and 1 || 2 = '12'");
       check ("range 'to' precedence",
@@ -128,7 +133,75 @@ struct
       expectErrorCode ("castable as abstract xs:NOTATION XPST0080", "XPST0080",
         fn () => XPath.eval doc "'x' castable as xs:NOTATION");
       expectErrorCode ("reserved function name if#1", "XPST0003",
-        fn () => XPath.compile XPath.defaultStatic "if#1")
+        fn () => XPath.compile XPath.defaultStatic "if#1");
+      expectErrorCode ("trailing comma in argument list", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic "concat('a', 'b', )");
+      expectErrorCode ("trailing comma in inline function params", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic "function($x, ) { $x }");
+      expectErrorCode ("trailing comma in map constructor", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic "map { 'a' : 1, }");
+      expectErrorCode ("trailing comma in square array", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic "[1, 2, ]");
+      expectErrorCode ("trailing comma in function type test", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic "1 instance of function(xs:integer, ) as xs:integer");
+      expectErrorCode ("unescaped '{' in BracedURILiteral", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic "Q{urn:a{b}x");
+      expectErrorCode ("forbidden xmlns URI in BracedURILiteral", "XQST0070",
+        fn () => XPath.compile XPath.defaultStatic "Q{http://www.w3.org/2000/xmlns/}foo");
+      check ("BracedURILiteral normalizes surrounding/internal whitespace",
+        XPath.evalString doc "Q{  http://www.w3.org/2005/xpath-functions  }concat('a', 'b')" = "ab");
+      expectErrorCode ("empty cast as xs:anyAtomicType? raises XPST0080", "XPST0080",
+        fn () => XPath.eval doc "() cast as xs:anyAtomicType?");
+      expectErrorCode ("empty cast as unknown xs type raises XPST0051", "XPST0051",
+        fn () => XPath.eval doc "() cast as xs:noSuchType?");
+      expectErrorCode ("castable as unknown custom type raises XPST0051", "XPST0051",
+        fn () =>
+          let val sc = XPath.withNamespace ("foo", "urn:foo") XPath.defaultStatic
+          in XPath.evaluate XPath.defaultDynamic (XPath.compile sc "'x' castable as foo:bar") end);
+      expectErrorCode ("empty castable as unknown custom type? raises XPST0051", "XPST0051",
+        fn () =>
+          let val sc = XPath.withNamespace ("foo", "urn:foo") XPath.defaultStatic
+          in XPath.evaluate XPath.defaultDynamic (XPath.compile sc "() castable as foo:bar?") end)
+    end
+
+  fun testDepthLimitsAndFlatChains () =
+    let
+      val doc = parseDoc "<r/>"
+      fun repeatStr (n, s) = String.concat (List.tabulate (n, fn _ => s))
+      val deepParens = repeatStr (300, "(") ^ "1" ^ repeatStr (300, ")")
+      val deepArrays = repeatStr (300, "[") ^ "1" ^ repeatStr (300, "]")
+      val deepPreds = "a" ^ repeatStr (300, "[a") ^ repeatStr (300, "]")
+      val deepIfs = repeatStr (300, "if (true()) then ") ^ "1" ^ repeatStr (300, " else 0")
+      val deepUnary = repeatStr (300, "-") ^ "1"
+      val deepTypeParens = "1 instance of " ^ repeatStr (300, "(") ^ "xs:integer" ^ repeatStr (300, ")")
+      val deepComments = repeatStr (300, "(: ") ^ "ok" ^ repeatStr (300, " :)") ^ " 42"
+      val flatAdd = String.concatWith " + " (List.tabulate (400, fn _ => "1"))
+      val flatConcat = String.concatWith " || " (List.tabulate (400, fn _ => "'a'"))
+      val flatOr = String.concatWith " or " (List.tabulate (400, fn _ => "false()")) ^ " or true()"
+      val flatSeq = "(" ^ String.concatWith ", " (List.tabulate (400, fn _ => "1")) ^ ")"
+    in
+      expectErrorCode ("300 nested parens rejected by parser depth limit", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic deepParens);
+      expectErrorCode ("300 nested arrays rejected by parser depth limit", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic deepArrays);
+      expectErrorCode ("300 nested predicates rejected by parser depth limit", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic deepPreds);
+      expectErrorCode ("300 nested if expressions rejected by parser depth limit", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic deepIfs);
+      expectErrorCode ("300 chained unary signs rejected by parser depth limit", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic deepUnary);
+      expectErrorCode ("300 nested SequenceType parens rejected by parser depth limit", "XPST0003",
+        fn () => XPath.compile XPath.defaultStatic deepTypeParens);
+      check ("300 nested comments parse iteratively",
+        XPath.evalString doc deepComments = "42");
+      check ("400 flat additions parse and evaluate iteratively",
+        XPath.evalString doc ("string(" ^ flatAdd ^ ")") = "400");
+      check ("400 flat || concats parse and evaluate in O(n)",
+        XPath.evalString doc ("string(string-length(" ^ flatConcat ^ "))") = "400");
+      check ("400 flat or clauses evaluate iteratively",
+        XPath.evalBool doc flatOr);
+      check ("400 flat sequence items evaluate left-to-right iteratively",
+        XPath.evalString doc ("string(count(" ^ flatSeq ^ "))") = "400")
     end
 
   fun testSequenceTypeParser () =
@@ -168,6 +241,7 @@ struct
        Test.it "eqnames-and-comments" testEQNamesAndComments,
        Test.it "leading-lone-slash-and-precedence" testLeadingLoneSlashAndPrecedence,
        Test.it "static-errors" testStaticErrors,
+       Test.it "depth-limits-and-flat-chains" testDepthLimitsAndFlatChains,
        Test.it "sequence-type-parser" testSequenceTypeParser]
 end
 

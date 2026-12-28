@@ -180,12 +180,93 @@ struct
         ignore (Mvt.fromFeatures Mvt.defaultEncodeOptions {z = 0, x = 1, y = 0} []))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. cmdCount = 0x1FFFFFFF (MoveTo with max 29-bit repeat count) must raise LimitExceeded cleanly *)
+      val fb = ByteBuf.new 32
+      val () = (
+        ByteBuf.pushIntByte (fb, 24); ByteBuf.pushIntByte (fb, 1);
+        ByteBuf.pushIntByte (fb, 34)
+      )
+      val cmds = ByteBuf.new 16
+      val () = (
+        Leb128.pushUnsigned (cmds, IntInf.* (IntInf.fromInt 536870911, IntInf.fromInt 8) + IntInf.fromInt 1);
+        Leb128.pushUnsigned (cmds, IntInf.fromInt 0);
+        Leb128.pushUnsigned (cmds, IntInf.fromInt 0);
+        Leb128.pushUnsigned (fb, IntInf.fromInt (ByteBuf.length cmds));
+        ByteBuf.pushSlice (fb, ByteBuf.toSlice cmds)
+      )
+      val lb = ByteBuf.new 64
+      val () = (
+        ByteBuf.pushIntByte (lb, 120); ByteBuf.pushIntByte (lb, 2);
+        ByteBuf.pushIntByte (lb, 10); ByteBuf.pushIntByte (lb, 1); ByteBuf.pushString (lb, "x");
+        ByteBuf.pushIntByte (lb, 18);
+        Leb128.pushUnsigned (lb, IntInf.fromInt (ByteBuf.length fb));
+        ByteBuf.pushSlice (lb, ByteBuf.toSlice fb)
+      )
+      val tb = ByteBuf.new 64
+      val () = (
+        ByteBuf.pushIntByte (tb, 26);
+        Leb128.pushUnsigned (tb, IntInf.fromInt (ByteBuf.length lb));
+        ByteBuf.pushSlice (tb, ByteBuf.toSlice lb)
+      )
+      val maxRepeatBomb = ByteBuf.toVector tb
+
+      (* 2. Negative SintVal / IntVal / DoubleVal formats with ASCII '-' (not SML '~') in toFeatures *)
+      val negLyr : Mvt.layer = {
+        version = 2, name = "neg", extent = 4096,
+        features = [{
+          id = SOME (IntInf.fromInt 7),
+          tags = [("s", Mvt.SintVal (IntInf.fromInt ~12)), ("d", Mvt.DoubleVal (~1.5))],
+          geomType = Mvt.PointGeom,
+          geometry = Mvt.Points (Vector.fromList [(2048, 2048)])
+        }]
+      }
+      val negFeats = Mvt.toFeatures {z = 0, x = 0, y = 0} negLyr
+
+      (* 3. Cumulative maxCoords across multiple features in one layer *)
+      val fivePtFeats = List.tabulate (5, fn i => {
+        id = SOME (IntInf.fromInt i),
+        tags = [],
+        geomType = Mvt.PointGeom,
+        geometry = Mvt.Points (Vector.fromList [(i * 10, i * 10), (i * 10 + 1, i * 10 + 1)])
+      })
+      val tenCoordTile = Mvt.encode {layers = [{version = 2, name = "p", extent = 4096, features = fivePtFeats}]}
+      val tightLim : GisLimits.limits = {
+        maxCoords = 6, maxRings = 8, maxParts = 16, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+
+      (* 4. Mismatched geomType vs geometry rejected on encode *)
+      val badLayer : Mvt.layer = {
+        version = 2, name = "mismatch", extent = 4096,
+        features = [{
+          id = NONE, tags = [], geomType = Mvt.PointGeom,
+          geometry = Mvt.Lines (Vector.fromList [])
+        }]
+      }
+    in
+      raises ("rejects MVT cmdCount = 0x1FFFFFFF bomb cleanly", isCode E.LimitExceeded, fn () =>
+        ignore (Mvt.decode maxRepeatBomb));
+      check ("toFeatures formats negative tags with ASCII '-' not '~'",
+        case negFeats of
+          [{props, ...}] =>
+            List.exists (fn (k, v) => k = "s" andalso v = "-12") props
+            andalso List.exists (fn (k, v) => k = "d" andalso String.isPrefix "-" v) props
+        | _ => false);
+      raises ("enforces cumulative maxCoords across multiple features", isCode E.LimitExceeded, fn () =>
+        ignore (Mvt.decodeWith {limits = tightLim} tenCoordTile));
+      raises ("rejects mismatched geomType and geometry on encode", isCode E.FormatError, fn () =>
+        ignore (Mvt.encode {layers = [badLayer]}))
+    end
+
   val tests =
     Test.describe "gis/io/mvt"
       [Test.it "roundtrip-all-types" testRoundTripAllTypes,
        Test.it "dictionary-deduplication" testDictDeduplication,
        Test.it "from-and-to-features" testFromFeaturesAndToFeatures,
-       Test.it "bombs-and-malformed" testBombsAndMalformed]
+       Test.it "bombs-and-malformed" testBombsAndMalformed,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisMvtMain = Main (struct val name = "gis/io/mvt" val tests = GisMvtTests.tests end)

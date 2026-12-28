@@ -54,8 +54,17 @@ struct
         if d <= 0 orelse t <= 0 then
           failAudio (name ^ ": feature matrix dimensions must be positive")
         else
-          (SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, t);
-           (d, t, Tensor.toRealVector (Tensor.contiguous m)))
+          let
+            val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, t)
+            val vec = Tensor.toRealVector (Tensor.contiguous m)
+            val () =
+              RealVector.app (fn x =>
+                if not (Real.isFinite x) then
+                  failAudio (name ^ ": feature matrix contains non-finite value")
+                else ()) vec
+          in
+            (d, t, vec)
+          end
     | _ => failAudio (name ^ ": expected 2-D [nFeatures, nFrames] feature matrix")
 
   fun dtwCore (opts : dtw_options, a : real Tensor.t, b : real Tensor.t, wantPath : bool) : dtw_alignment =
@@ -66,6 +75,8 @@ struct
         if d1 <> d2 then
           failAudio ("dtw: feature dimension mismatch (" ^ Int.toString d1 ^ " vs " ^ Int.toString d2 ^ ")")
         else ()
+      val () = SpeechLimits.checkCapInf ("dtwCells", IntInf.fromInt (#maxAudioFrames SpeechLimits.default),
+        IntInf.* (IntInf.fromInt t1, IntInf.fromInt t2))
       val bandOpt =
         case #bandWidth opts of
           NONE => NONE
@@ -110,55 +121,99 @@ struct
               end
 
       val inf = 1.0e300
-      val dp = RealArray.array (t1 * t2, inf)
-      (* bt: ~1 = unreachable, 0 = diag (i-1, j-1), 1 = up (i-1, j), 2 = left (i, j-1) *)
-      val bt = if wantPath then Array.array (t1 * t2, ~1) else Array.array (0, ~1)
-
-      fun fillRow i =
-        if i >= t1 then ()
-        else
+      val (total, path) =
+        if not wantPath then
           let
-            val (jLo, jHi) = colBounds i
-            val rowOff = i * t2
-            fun fillCol j =
-              if j > jHi then ()
+            val prevRow = RealArray.array (t2, inf)
+            val currRow = RealArray.array (t2, inf)
+            fun fillRow i =
+              if i >= t1 then ()
               else
                 let
-                  val cost = frameDist (i, j)
-                  val (bestPrev, dir) =
-                    if i = 0 andalso j = 0 then (0.0, 0)
+                  val (jLo, jHi) = colBounds i
+                  val () = RealArray.modify (fn _ => inf) currRow
+                  fun fillCol j =
+                    if j > jHi then ()
                     else
                       let
-                        val diag = if i > 0 andalso j > 0 then RealArray.sub (dp, (i - 1) * t2 + (j - 1)) else inf
-                        val up   = if i > 0 then RealArray.sub (dp, (i - 1) * t2 + j) else inf
-                        val left = if j > 0 then RealArray.sub (dp, rowOff + (j - 1)) else inf
+                        val cost = frameDist (i, j)
+                        val bestPrev =
+                          if i = 0 andalso j = 0 then 0.0
+                          else
+                            let
+                              val diag = if i > 0 andalso j > 0 then RealArray.sub (prevRow, j - 1) else inf
+                              val up   = if i > 0 then RealArray.sub (prevRow, j) else inf
+                              val left = if j > 0 then RealArray.sub (currRow, j - 1) else inf
+                            in
+                              Real.min (diag, Real.min (up, left))
+                            end
                       in
-                        if diag <= up andalso diag <= left then (diag, 0)
-                        else if up <= left then (up, 1)
-                        else (left, 2)
+                        if bestPrev < inf * 0.5 then
+                          RealArray.update (currRow, j, cost + bestPrev)
+                        else ();
+                        fillCol (j + 1)
                       end
                 in
-                  if bestPrev < inf * 0.5 then (
-                    RealArray.update (dp, rowOff + j, cost + bestPrev);
-                    if wantPath then Array.update (bt, rowOff + j, dir) else ()
-                  ) else ();
-                  fillCol (j + 1)
+                  fillCol jLo;
+                  RealArray.copy {src = currRow, dst = prevRow, di = 0};
+                  fillRow (i + 1)
                 end
+            val () = fillRow 0
+            val tot = RealArray.sub (prevRow, t2 - 1)
+            val () =
+              if not (Real.isFinite tot) orelse tot >= inf * 0.5 then
+                failAudio "dtw: Sakoe-Chiba bandWidth is too narrow to align sequences"
+              else ()
           in
-            fillCol jLo;
-            fillRow (i + 1)
+            (tot, [])
           end
-      val () = fillRow 0
-      val total = RealArray.sub (dp, (t1 - 1) * t2 + (t2 - 1))
-      val () =
-        if total >= inf * 0.5 then
-          failAudio "dtw: Sakoe-Chiba bandWidth is too narrow to align sequences"
-        else ()
-
-      val path =
-        if not wantPath then []
         else
           let
+            val dp = RealArray.array (t1 * t2, inf)
+            (* bt: ~1 = unreachable, 0 = diag (i-1, j-1), 1 = up (i-1, j), 2 = left (i, j-1) *)
+            val bt = Array.array (t1 * t2, ~1)
+
+            fun fillRow i =
+              if i >= t1 then ()
+              else
+                let
+                  val (jLo, jHi) = colBounds i
+                  val rowOff = i * t2
+                  fun fillCol j =
+                    if j > jHi then ()
+                    else
+                      let
+                        val cost = frameDist (i, j)
+                        val (bestPrev, dir) =
+                          if i = 0 andalso j = 0 then (0.0, 0)
+                          else
+                            let
+                              val diag = if i > 0 andalso j > 0 then RealArray.sub (dp, (i - 1) * t2 + (j - 1)) else inf
+                              val up   = if i > 0 then RealArray.sub (dp, (i - 1) * t2 + j) else inf
+                              val left = if j > 0 then RealArray.sub (dp, rowOff + (j - 1)) else inf
+                            in
+                              if diag <= up andalso diag <= left then (diag, 0)
+                              else if up <= left then (up, 1)
+                              else (left, 2)
+                            end
+                      in
+                        if bestPrev < inf * 0.5 then (
+                          RealArray.update (dp, rowOff + j, cost + bestPrev);
+                          Array.update (bt, rowOff + j, dir)
+                        ) else ();
+                        fillCol (j + 1)
+                      end
+                in
+                  fillCol jLo;
+                  fillRow (i + 1)
+                end
+            val () = fillRow 0
+            val tot = RealArray.sub (dp, (t1 - 1) * t2 + (t2 - 1))
+            val () =
+              if not (Real.isFinite tot) orelse tot >= inf * 0.5 then
+                failAudio "dtw: Sakoe-Chiba bandWidth is too narrow to align sequences"
+              else ()
+
             fun trace (i, j, acc) =
               let val acc' = (i, j) :: acc
               in
@@ -171,7 +226,7 @@ struct
                   | _ => acc'
               end
           in
-            trace (t1 - 1, t2 - 1, [])
+            (tot, trace (t1 - 1, t2 - 1, []))
           end
       val norm = total / Real.fromInt (t1 + t2)
     in
@@ -236,17 +291,80 @@ struct
       CharBuf.toString buf
     end
 
+  fun stripBom (s : string) : string =
+    if String.size s >= 3
+       andalso String.sub (s, 0) = #"\239"
+       andalso String.sub (s, 1) = #"\187"
+       andalso String.sub (s, 2) = #"\191"
+    then String.extract (s, 3, NONE)
+    else s
+
+  fun parseNonNegIntStrict (s : string) : int option =
+    let
+      val t = trim s
+      val n = String.size t
+      fun allDig i =
+        if i >= n then true
+        else Char.isDigit (String.sub (t, i)) andalso allDig (i + 1)
+    in
+      if n = 0 orelse not (allDig 0) then NONE
+      else (Int.fromString t handle Overflow => NONE)
+    end
+
   fun parseArpaFloat (label : string, tok : string) : real =
     let
-      val low = String.map Char.toLower tok
+      val t = trim tok
+      val low = String.map Char.toLower t
     in
       if low = "-inf" orelse low = "~inf" then ~99.0
       else
-        case Real.fromString tok of
-          SOME v =>
-            if Real.isFinite v then v
-            else failModel ("non-finite ARPA " ^ label ^ ": " ^ tok)
-        | NONE => failModel ("invalid ARPA " ^ label ^ ": " ^ tok)
+        let
+          val n = String.size t
+          fun scanDigits i =
+            if i < n andalso Char.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
+          val (neg, i1) =
+            if n > 0 andalso (String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"~") then (true, 1)
+            else if n > 0 andalso String.sub (t, 0) = #"+" then (false, 1)
+            else (false, 0)
+          val i2 = scanDigits i1
+          val intCount = i2 - i1
+          val (hasDot, i3, fracStart, fracCount) =
+            if i2 < n andalso String.sub (t, i2) = #"." then
+              let val j = scanDigits (i2 + 1)
+              in (true, j, i2 + 1, j - (i2 + 1)) end
+            else (false, i2, i2, 0)
+          val () =
+            if intCount + fracCount = 0 then failModel ("invalid ARPA " ^ label ^ ": " ^ tok)
+            else ()
+          val (expOk, iEnd, expStr) =
+            if i3 < n andalso (String.sub (t, i3) = #"e" orelse String.sub (t, i3) = #"E") then
+              let
+                val (eNeg, i4) =
+                  if i3 + 1 < n andalso (String.sub (t, i3 + 1) = #"-" orelse String.sub (t, i3 + 1) = #"~") then (true, i3 + 2)
+                  else if i3 + 1 < n andalso String.sub (t, i3 + 1) = #"+" then (false, i3 + 2)
+                  else (false, i3 + 1)
+                val i5 = scanDigits i4
+              in
+                if i5 > i4 then
+                  (true, i5, "e" ^ (if eNeg then "~" else "") ^ String.substring (t, i4, i5 - i4))
+                else (false, i5, "")
+              end
+            else (true, i3, "")
+          val () =
+            if not expOk orelse iEnd <> n then failModel ("invalid ARPA " ^ label ^ ": " ^ tok)
+            else ()
+          val intPart = if intCount > 0 then String.substring (t, i1, intCount) else "0"
+          val fracPart =
+            if hasDot andalso fracCount > 0 then "." ^ String.substring (t, fracStart, fracCount)
+            else ""
+          val norm = (if neg then "~" else "") ^ intPart ^ fracPart ^ expStr
+        in
+          case Real.fromString norm of
+            SOME v =>
+              if Real.isFinite v then v
+              else failModel ("non-finite ARPA " ^ label ^ ": " ^ tok)
+          | NONE => failModel ("invalid ARPA " ^ label ^ ": " ^ tok)
+        end
     end
 
   fun parseGramHeader (line : string) : int option =
@@ -257,9 +375,9 @@ struct
       if n >= 9 andalso String.isPrefix "\\" t andalso String.isSuffix "-grams:" t then
         let val numStr = String.substring (t, 1, n - 8)
         in
-          case Int.fromString numStr of
+          case parseNonNegIntStrict numStr of
             SOME k => if k >= 1 andalso k <= 16 then SOME k else failModel ("ARPA n-gram order out of range: " ^ numStr)
-          | NONE => NONE
+          | NONE => failModel ("invalid ARPA n-gram section header: " ^ t)
         end
       else NONE
     end
@@ -277,10 +395,11 @@ struct
         Int.max (1,
           if IntInf.> (ngramsCapInf, IntInf.fromInt maxInt31) then maxInt31
           else IntInf.toInt ngramsCapInf)
-      val lines = String.fields (fn c => c = #"\n") raw
+      val lines = String.fields (fn c => c = #"\n") (stripBom raw)
 
       val wordToId : int StringTable.table = StringTable.new 64
       val nextId = ref 0
+      val unigramVec : (real * real) DynArray.t = DynArray.new (64, (~99.0, 0.0))
       fun internWord (w : string) : int =
         case StringTable.find (wordToId, w) of
           SOME id => id
@@ -289,10 +408,9 @@ struct
             in
               nextId := id + 1;
               StringTable.insert (wordToId, w, id);
+              DynArray.push (unigramVec, (~99.0, 0.0));
               id
             end
-
-      val unigramVec : (real * real) DynArray.t = DynArray.new (64, (0.0, 0.0))
 
       fun splitDataHeader [] = failModel "missing \\data\\ section in ARPA LM"
         | splitDataHeader (ln :: rest) =
@@ -314,18 +432,25 @@ struct
                 in
                   case String.fields (fn c => c = #"=") eqPart of
                     [ordStr, cntStr] =>
-                      (case (Int.fromString (trim ordStr), Int.fromString (trim cntStr)) of
-                        (SOME ord, SOME cnt) =>
+                      (case parseNonNegIntStrict ordStr of
+                        SOME ord =>
                           let
                             val () =
                               if ord < 1 orelse ord > 16 then
                                 failModel ("ARPA order out of range (1..16): " ^ ordStr)
                               else ()
-                            val () = SpeechLimits.checkCap ("arpaNgramCount", maxNgrams, cnt)
+                            val cntStrT = trim cntStr
+                            val cntInf =
+                              if cntStrT <> "" andalso CharVector.all Char.isDigit cntStrT then
+                                case IntInf.fromString cntStrT of
+                                  SOME v => v
+                                | NONE => failModel ("malformed ARPA ngram count line: " ^ t)
+                              else failModel ("malformed ARPA ngram count line: " ^ t)
+                            val () = SpeechLimits.checkCapInf ("arpaNgramCount", IntInf.fromInt maxNgrams, cntInf)
                           in
-                            parseCounts (rest, (ord, cnt) :: acc)
+                            parseCounts (rest, (ord, IntInf.toInt cntInf) :: acc)
                           end
-                      | _ => failModel ("malformed ARPA ngram count line: " ^ t))
+                      | NONE => failModel ("malformed ARPA ngram count line: " ^ t))
                   | _ => failModel ("malformed ARPA ngram count line: " ^ t)
                 end
               else failModel ("unexpected line in ARPA \\data\\ section: " ^ t)
@@ -334,8 +459,9 @@ struct
       val (ordCounts, bodyLines) = parseCounts (afterData, [])
       val () = if null ordCounts then failModel "ARPA \\data\\ declared zero n-gram orders" else ()
       val maxOrder = List.foldl (fn ((ord, _), mx) => Int.max (ord, mx)) 0 ordCounts
-      val totalDeclared = List.foldl (fn ((_, cnt), acc) => acc + cnt) 0 ordCounts
-      val () = SpeechLimits.checkCap ("arpaTotalNgrams", maxNgrams, totalDeclared)
+      val totalDeclaredInf =
+        List.foldl (fn ((_, cnt), acc) => IntInf.+ (acc, IntInf.fromInt cnt)) (IntInf.fromInt 0) ordCounts
+      val () = SpeechLimits.checkCapInf ("arpaTotalNgrams", IntInf.fromInt maxNgrams, totalDeclaredInf)
       val countsArr = Array.array (maxOrder, 0)
       val () = List.app (fn (ord, cnt) => Array.update (countsArr, ord - 1, cnt)) ordCounts
 
@@ -391,10 +517,7 @@ struct
                                 val w = hd words
                                 val wid = internWord w
                               in
-                                if wid < DynArray.length unigramVec then
-                                  DynArray.update (unigramVec, wid, (prob, bow))
-                                else
-                                  DynArray.push (unigramVec, (prob, bow))
+                                DynArray.update (unigramVec, wid, (prob, bow))
                               end
                             else
                               let
@@ -613,15 +736,21 @@ struct
           if not (Real.isFinite w) orelse w <= 0.0 then
             failModel "makeGmm: all mixture weights must be finite and positive"
           else acc + w) 0.0 weights
+      val () =
+        if not (Real.isFinite wSum) orelse wSum <= 0.0 then
+          failModel "makeGmm: mixture weight sum must be finite and positive"
+        else ()
       val meansVec = Tensor.toRealVector (Tensor.contiguous means)
       val varsVec = Tensor.toRealVector (Tensor.contiguous vars)
       val invVars =
         RealVector.tabulate (mm * d, fn i =>
-          let val v = RealVector.sub (varsVec, i)
+          let
+            val v = RealVector.sub (varsVec, i)
+            val inv = if Real.isFinite v andalso v > 0.0 then 1.0 / v else Real.posInf
           in
-            if not (Real.isFinite v) orelse v <= 0.0 then
-              failModel "makeGmm: all variances must be finite and positive"
-            else 1.0 / v
+            if not (Real.isFinite inv) then
+              failModel "makeGmm: all variances must be finite, positive, and invertible"
+            else inv
           end)
       val () =
         RealVector.app (fn x =>
@@ -671,7 +800,8 @@ struct
                 in
                   quad (k + 1, q + diff * diff * RealVector.sub (invVars, off + k))
                 end
-            val lp = RealVector.sub (lcs, comp) - 0.5 * quad (0, 0.0)
+            val rawLp = RealVector.sub (lcs, comp) - 0.5 * quad (0, 0.0)
+            val lp = if not (Real.isFinite rawLp) orelse rawLp <= negInfThresh then negInf else rawLp
           in
             compLoop (comp + 1, logAddExp (acc, lp))
           end
@@ -684,7 +814,10 @@ struct
       failAudio ("scoreGmm: expected vector of length " ^ Int.toString (#dim g)
                  ^ ", got " ^ Int.toString (Vector.length x))
     else
-      scoreGmmObs (g, fn k => Vector.sub (x, k))
+      (Vector.app (fn v =>
+        if not (Real.isFinite v) then failAudio "scoreGmm: observation contains non-finite value"
+        else ()) x;
+       scoreGmmObs (g, fn k => Vector.sub (x, k)))
 
   fun scoreGmmFrames (g : gmm) (feats : real Tensor.t) : real vector =
     let
@@ -764,6 +897,8 @@ struct
       fun emit (st : int, frame : int) : real =
         scoreGmmObs (Vector.sub (states, st), fn k => RealVector.sub (featsVec, k * tFrames + frame))
 
+      val () = SpeechLimits.checkCapInf ("viterbiCells", IntInf.fromInt (#maxAudioFrames SpeechLimits.default),
+        IntInf.* (IntInf.fromInt tFrames, IntInf.fromInt s))
       val prev = RealArray.array (s, negInf)
       val curr = RealArray.array (s, negInf)
       val bt = Array.array (tFrames * s, 0)
@@ -895,6 +1030,8 @@ struct
         if tFrames < nUnits then
           failDecode "hmmForcedAlign: fewer frames than word units in sequence"
         else ()
+      val () = SpeechLimits.checkCapInf ("viterbiCells", IntInf.fromInt (#maxAudioFrames SpeechLimits.default),
+        IntInf.* (IntInf.fromInt tFrames, IntInf.fromInt totalS))
 
       val unitOf = Array.array (totalS, 0)
       val localOf = Array.array (totalS, 0)
@@ -1115,6 +1252,8 @@ struct
         if #beamWidth opts < 1 then failDecode "hmmBeamDecode: beamWidth must be >= 1"
         else if not (Real.isFinite (#beamThreshold opts)) orelse #beamThreshold opts <= 0.0 then
           failDecode "hmmBeamDecode: beamThreshold must be positive and finite"
+        else if not (Real.isFinite (#lmWeight opts)) orelse not (Real.isFinite (#wordInsertionPenalty opts)) then
+          failDecode "hmmBeamDecode: lmWeight and wordInsertionPenalty must be finite"
         else ()
       val (d, tFrames, featsVec) = extractFeatureMatrix ("hmmBeamDecode", feats)
       val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, tFrames)
@@ -1518,6 +1657,8 @@ struct
   fun ctcGreedy cfg vocab scores = ctcGreedyWithLimits SpeechLimits.default cfg vocab scores
 
   type ctc_beam_entry = {
+    nodeId : int,
+    parentId : int,
     prefixIdsRev : int list,
     lastId : int,
     pb : real,
@@ -1537,10 +1678,14 @@ struct
       val () = if #beamWidth opts < 1 then failDecode "ctcPrefixBeam: beamWidth must be >= 1" else ()
       val blankId = #blankId opts
       val beamW = #beamWidth opts
-      val (tFrames, vDim, vec) = prepareCtcMatrix (lim, blankId, #isLogits opts, vocab, scores)
       val lmOpt = #lm opts
       val lmW = #lmWeight opts
       val wBonus = #wordInsertionBonus opts
+      val () =
+        if not (Real.isFinite lmW) orelse not (Real.isFinite wBonus) then
+          failDecode "ctcPrefixBeam: lmWeight and wordInsertionBonus must be finite"
+        else ()
+      val (tFrames, vDim, vec) = prepareCtcMatrix (lim, blankId, #isLogits opts, vocab, scores)
       val delimOpt = #wordDelimiter opts
       val maxCtx =
         case lmOpt of
@@ -1561,6 +1706,8 @@ struct
         logAddExp (#pb e, #pnb e) + lmW * #lmLogProb e + wBonus * Real.fromInt (#wordCount e)
 
       val initEntry : ctc_beam_entry = {
+        nodeId = 0,
+        parentId = ~1,
         prefixIdsRev = [],
         lastId = ~1,
         pb = 0.0,
@@ -1571,6 +1718,25 @@ struct
         wordCount = 0,
         spansRev = []
       }
+
+      (* Canonical prefix-trie node IDs: O(1) prefix lookup & merging with zero O(t) key hashing. *)
+      val childTbl : (int IntTable.table) IntTable.table = IntTable.new (Int.max (16, beamW * 4))
+      val nextNodeId = ref 1
+
+      fun lookupChild (pid : int, tok : int) : int option =
+        case IntTable.find (childTbl, pid) of
+          NONE => NONE
+        | SOME sub => IntTable.find (sub, tok)
+
+      fun registerChild (pid : int, tok : int, cid : int) : unit =
+        case IntTable.find (childTbl, pid) of
+          SOME sub => IntTable.insert (sub, tok, cid)
+        | NONE =>
+            let val sub = IntTable.new 4
+            in
+              IntTable.insert (sub, tok, cid);
+              IntTable.insert (childTbl, pid, sub)
+            end
 
       fun extendLmState (e : ctc_beam_entry, tokStr : string) : string list * string list * real * int =
         case delimOpt of
@@ -1619,16 +1785,18 @@ struct
 
       fun stepFrame (t : int, beam : ctc_beam_entry list) : ctc_beam_entry list =
         if t >= tFrames then beam
+        else if null beam then []
         else
           let
             val rowOff = t * vDim
-            val nextTbl : ctc_beam_entry StringTable.table = StringTable.new (Int.max (16, beamW * 4))
-            val nextKeysRev : string list ref = ref []
+            val existingTbl : ctc_beam_entry IntTable.table = IntTable.new (Int.max (16, beamW * 4))
+            val existingKeysRev : int list ref = ref []
+            val freshRev : ctc_beam_entry list ref = ref []
             val cands = topTokensForFrame t
 
-            fun mergeEntry (key : string, cand : ctc_beam_entry) : unit =
-              case StringTable.find (nextTbl, key) of
-                NONE => (nextKeysRev := key :: !nextKeysRev; StringTable.insert (nextTbl, key, cand))
+            fun mergeExisting (nid : int, cand : ctc_beam_entry) : unit =
+              case IntTable.find (existingTbl, nid) of
+                NONE => (existingKeysRev := nid :: !existingKeysRev; IntTable.insert (existingTbl, nid, cand))
               | SOME cur =>
                   let
                     val pb' = logAddExp (#pb cur, #pb cand)
@@ -1637,7 +1805,9 @@ struct
                     val candTot = logAddExp (#pb cand, #pnb cand)
                     val bestSpans = if candTot > curTot then #spansRev cand else #spansRev cur
                   in
-                    StringTable.insert (nextTbl, key, {
+                    IntTable.insert (existingTbl, nid, {
+                      nodeId = nid,
+                      parentId = #parentId cur,
                       prefixIdsRev = #prefixIdsRev cur,
                       lastId = #lastId cur,
                       pb = pb',
@@ -1650,18 +1820,58 @@ struct
                     })
                   end
 
+            fun emitExtension (e : ctc_beam_entry, c : int, pnbVal : real) : unit =
+              let
+                val tokStr = Vector.sub (vocab, c)
+                val pIds' = c :: #prefixIdsRev e
+                val (cw', pc', lm', wc') = extendLmState (e, tokStr)
+                val sp = {token = tokStr, tokenId = c, startFrame = t, endFrame = t + 1}
+              in
+                case lookupChild (#nodeId e, c) of
+                  SOME cid =>
+                    mergeExisting (cid, {
+                      nodeId = cid,
+                      parentId = #nodeId e,
+                      prefixIdsRev = pIds',
+                      lastId = c,
+                      pb = negInf,
+                      pnb = pnbVal,
+                      completedWords = cw',
+                      partialCharsRev = pc',
+                      lmLogProb = lm',
+                      wordCount = wc',
+                      spansRev = sp :: #spansRev e
+                    })
+                | NONE =>
+                    freshRev := {
+                      nodeId = ~1,
+                      parentId = #nodeId e,
+                      prefixIdsRev = pIds',
+                      lastId = c,
+                      pb = negInf,
+                      pnb = pnbVal,
+                      completedWords = cw',
+                      partialCharsRev = pc',
+                      lmLogProb = lm',
+                      wordCount = wc',
+                      spansRev = sp :: #spansRev e
+                    } :: !freshRev
+              end
+
             val () =
               List.app (fn e =>
                 let
                   val pTotal = logAddExp (#pb e, #pnb e)
-                  val selfKey = encodeIntKey (List.rev (#prefixIdsRev e))
+                  val selfId = #nodeId e
                 in
                   List.app (fn c =>
                     let val lp = RealVector.sub (vec, rowOff + c)
                     in
                       if lp <= negInfThresh then ()
                       else if c = blankId then
-                        mergeEntry (selfKey, {
+                        mergeExisting (selfId, {
+                          nodeId = selfId,
+                          parentId = #parentId e,
                           prefixIdsRev = #prefixIdsRev e,
                           lastId = #lastId e,
                           pb = pTotal + lp,
@@ -1684,7 +1894,9 @@ struct
                                       {token = token, tokenId = tokenId, startFrame = startFrame, endFrame = t + 1} :: rest
                                   | [] => []
                               in
-                                mergeEntry (selfKey, {
+                                mergeExisting (selfId, {
+                                  nodeId = selfId,
+                                  parentId = #parentId e,
                                   prefixIdsRev = #prefixIdsRev e,
                                   lastId = #lastId e,
                                   pb = negInf,
@@ -1700,59 +1912,47 @@ struct
                           (* 2. Repeat token after blank -> extended prefix *)
                           val () =
                             if #pb e > negInfThresh then
-                              let
-                                val tokStr = Vector.sub (vocab, c)
-                                val pIds' = c :: #prefixIdsRev e
-                                val key' = encodeIntKey (List.rev pIds')
-                                val (cw', pc', lm', wc') = extendLmState (e, tokStr)
-                                val sp = {token = tokStr, tokenId = c, startFrame = t, endFrame = t + 1}
-                              in
-                                mergeEntry (key', {
-                                  prefixIdsRev = pIds',
-                                  lastId = c,
-                                  pb = negInf,
-                                  pnb = #pb e + lp,
-                                  completedWords = cw',
-                                  partialCharsRev = pc',
-                                  lmLogProb = lm',
-                                  wordCount = wc',
-                                  spansRev = sp :: #spansRev e
-                                })
-                              end
+                              emitExtension (e, c, #pb e + lp)
                             else ()
                         in
                           ()
                         end
                       else
-                        let
-                          val tokStr = Vector.sub (vocab, c)
-                          val pIds' = c :: #prefixIdsRev e
-                          val key' = encodeIntKey (List.rev pIds')
-                          val (cw', pc', lm', wc') = extendLmState (e, tokStr)
-                          val sp = {token = tokStr, tokenId = c, startFrame = t, endFrame = t + 1}
-                        in
-                          mergeEntry (key', {
-                            prefixIdsRev = pIds',
-                            lastId = c,
-                            pb = negInf,
-                            pnb = pTotal + lp,
-                            completedWords = cw',
-                            partialCharsRev = pc',
-                            lmLogProb = lm',
-                            wordCount = wc',
-                            spansRev = sp :: #spansRev e
-                          })
-                        end
+                        emitExtension (e, c, pTotal + lp)
                     end) cands
                 end) beam
 
-            val nextList = List.map (fn k => StringTable.lookup (nextTbl, k)) (List.rev (!nextKeysRev))
+            val existingList = List.map (fn k => IntTable.lookup (existingTbl, k)) (List.rev (!existingKeysRev))
+            val nextList = List.revAppend (!freshRev, existingList)
             val sorted = ListSort.sort (fn (a, b) => Real.compare (totalEntryScore b, totalEntryScore a)) nextList
             fun takeW (_, []) = []
               | takeW (0, _) = []
               | takeW (k, x :: xs) = x :: takeW (k - 1, xs)
+            val survivors =
+              List.map (fn e =>
+                if #nodeId e >= 0 then e
+                else
+                  let
+                    val cid = !nextNodeId
+                    val () = nextNodeId := cid + 1
+                    val () = registerChild (#parentId e, #lastId e, cid)
+                  in
+                    {
+                      nodeId = cid,
+                      parentId = #parentId e,
+                      prefixIdsRev = #prefixIdsRev e,
+                      lastId = #lastId e,
+                      pb = #pb e,
+                      pnb = #pnb e,
+                      completedWords = #completedWords e,
+                      partialCharsRev = #partialCharsRev e,
+                      lmLogProb = #lmLogProb e,
+                      wordCount = #wordCount e,
+                      spansRev = #spansRev e
+                    }
+                  end) (takeW (beamW, sorted))
           in
-            stepFrame (t + 1, takeW (beamW, sorted))
+            stepFrame (t + 1, survivors)
           end
 
       val finalBeamRaw = stepFrame (0, [initEntry])

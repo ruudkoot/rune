@@ -62,8 +62,8 @@ struct
       val na = Vector.length a
       val nb = Vector.length b
     in
-      if na = 0 then b
-      else if nb = 0 then a
+      if na = 0 then normalize ctx b
+      else if nb = 0 then normalize ctx a
       else
         let
           val n = Int.max (na, nb)
@@ -78,8 +78,8 @@ struct
       val na = Vector.length a
       val nb = Vector.length b
     in
-      if nb = 0 then a
-      else if na = 0 then Vector.map (#neg ctx) b
+      if nb = 0 then normalize ctx a
+      else if na = 0 then normalize ctx (Vector.map (#neg ctx) b)
       else
         let
           val n = Int.max (na, nb)
@@ -90,7 +90,7 @@ struct
     end
 
   fun neg (ctx : 'a RingCtx.ring_ctx) (a : 'a poly) : 'a poly =
-    Vector.map (#neg ctx) a
+    normalize ctx (Vector.map (#neg ctx) a)
 
   fun scale (ctx : 'a RingCtx.ring_ctx) (c : 'a, a : 'a poly) : 'a poly =
     if #isZero ctx c orelse isZeroPoly a then Vector.fromList []
@@ -776,6 +776,7 @@ struct
       else if degree p mod d <> 0 then
         MathError.raiseError (MathError.Domain, "PolyCtx.factorCantor",
           "polynomial degree must be a multiple of d")
+      else if degree p = d then [makeMonic fctx p]
       else
         let
           val fInit = makeMonic fctx p

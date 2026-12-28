@@ -292,6 +292,17 @@ struct
           SOME (line, ln)
         end
 
+  fun checkRecordByteLimit (lim : BioLimits.limits, totalBytes : IntInf.int, lineNo : int) : unit =
+    case #maxRecordBytes lim of
+      NONE => ()
+    | SOME cap =>
+        if IntInf.> (totalBytes, cap) then
+          failBio (BioError.LimitExceeded, "RECORD_LIMIT_EXCEEDED",
+                   "FASTQ record size (" ^ IntInf.toString totalBytes ^
+                   ") exceeds maxRecordBytes (" ^ IntInf.toString cap ^ ")",
+                   SOME lineNo, NONE)
+        else ()
+
   fun nextRecord (r : reader) : record option =
     if !(#closed r) then
       failBio (BioError.Io, "READER_CLOSED", "FASTQ reader is closed", NONE, NONE)
@@ -320,66 +331,162 @@ struct
         | SOME (line1, ln1) =>
             let
               val (id, desc) = parseHeaderLine (line1, mode, ln1)
-              val (line2, ln2) =
-                case nextLineOpt r of
-                  NONE =>
-                    failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
-                             "truncated FASTQ record after '@' header (missing sequence)",
-                             SOME ln1, NONE)
-                | SOME x => x
-              val seq =
-                (case mode of
-                   BioError.Strict => BioSeq.fromString alpha line2
-                 | BioError.Lenient => BioSeq.fromStringLenient alpha line2)
-                handle exn => attachLine ln2 exn
-              val seqLen = BioSeq.length seq
-              val () = checkSeqByteLimit (lim, seqLen, ln2)
-              val (line3, ln3) =
-                case nextLineOpt r of
-                  NONE =>
-                    failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
-                             "truncated FASTQ record after sequence (missing '+' line)",
-                             SOME ln2, NONE)
-                | SOME x => x
-              val () =
-                if String.size line3 = 0 orelse String.sub (line3, 0) <> #"+" then
-                  failBio (BioError.Format, "EXPECTED_FASTQ_PLUS",
-                           "expected FASTQ '+' separator line", SOME ln3, NONE)
-                else if mode = BioError.Strict andalso String.size line3 > 1 then
-                  let
-                    val plusRest = Ascii.trim (String.extract (line3, 1, NONE))
-                  in
-                    if plusRest <> "" andalso firstToken plusRest <> id then
-                      failBio (BioError.Format, "FASTQ_PLUS_ID_MISMATCH",
-                               "FASTQ '+' line identifier '" ^ firstToken plusRest ^
-                               "' does not match header '" ^ id ^ "'",
-                               SOME ln3, NONE)
-                    else ()
-                  end
-                else ()
-              val (line4, ln4) =
-                case nextLineOpt r of
-                  NONE =>
-                    failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
-                             "truncated FASTQ record after '+' line (missing qualities)",
-                             SOME ln3, NONE)
-                | SOME x => x
-              val qualStr =
-                case mode of
-                  BioError.Strict => line4
-                | BioError.Lenient => Ascii.trim line4
-              val () =
-                if String.size qualStr <> seqLen then
-                  failBio (BioError.Format, "FASTQ_LENGTH_MISMATCH",
-                           "FASTQ sequence length (" ^ Int.toString seqLen ^
-                           ") does not match quality length (" ^ Int.toString (String.size qualStr) ^ ")",
-                           SOME ln4, NONE)
-                else ()
-              val qual =
-                BioSeq.qualFromString enc qualStr
-                handle exn => attachLine ln4 exn
+              val hdrBytes = IntInf.fromInt (String.size line1)
+              val () = checkRecordByteLimit (lim, hdrBytes, ln1)
             in
-              SOME {id = id, description = desc, seq = seq, qual = qual}
+              case mode of
+                BioError.Strict =>
+                  let
+                    val (line2, ln2) =
+                      case nextLineOpt r of
+                        NONE =>
+                          failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
+                                   "truncated FASTQ record after '@' header (missing sequence)",
+                                   SOME ln1, NONE)
+                      | SOME x => x
+                    val seq =
+                      BioSeq.fromString alpha line2
+                      handle exn => attachLine ln2 exn
+                    val seqLen = BioSeq.length seq
+                    val () = checkSeqByteLimit (lim, seqLen, ln2)
+                    val (line3, ln3) =
+                      case nextLineOpt r of
+                        NONE =>
+                          failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
+                                   "truncated FASTQ record after sequence (missing '+' line)",
+                                   SOME ln2, NONE)
+                      | SOME x => x
+                    val () =
+                      if String.size line3 = 0 orelse String.sub (line3, 0) <> #"+" then
+                        failBio (BioError.Format, "EXPECTED_FASTQ_PLUS",
+                                 "expected FASTQ '+' separator line", SOME ln3, NONE)
+                      else if String.size line3 > 1 then
+                        let
+                          val plusRest = Ascii.trim (String.extract (line3, 1, NONE))
+                        in
+                          if plusRest <> "" andalso firstToken plusRest <> id then
+                            failBio (BioError.Format, "FASTQ_PLUS_ID_MISMATCH",
+                                     "FASTQ '+' line identifier '" ^ firstToken plusRest ^
+                                     "' does not match header '" ^ id ^ "'",
+                                     SOME ln3, NONE)
+                          else ()
+                        end
+                      else ()
+                    val (line4, ln4) =
+                      case nextLineOpt r of
+                        NONE =>
+                          failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
+                                   "truncated FASTQ record after '+' line (missing qualities)",
+                                   SOME ln3, NONE)
+                      | SOME x => x
+                    val () =
+                      checkRecordByteLimit (lim,
+                        IntInf.+ (hdrBytes,
+                          IntInf.fromInt (String.size line2 + String.size line3 + String.size line4)),
+                        ln4)
+                    val () =
+                      if String.size line4 <> seqLen then
+                        failBio (BioError.Format, "FASTQ_LENGTH_MISMATCH",
+                                 "FASTQ sequence length (" ^ Int.toString seqLen ^
+                                 ") does not match quality length (" ^ Int.toString (String.size line4) ^ ")",
+                                 SOME ln4, NONE)
+                      else ()
+                    val qual =
+                      BioSeq.qualFromString enc line4
+                      handle exn => attachLine ln4 exn
+                  in
+                    SOME {id = id, description = desc, seq = seq, qual = qual}
+                  end
+              | BioError.Lenient =>
+                  let
+                    val seqBuf = ByteBuf.new 128
+                    val recBytes = ref hdrBytes
+                    fun readSeqLines (lastLn : int) : string * int =
+                      case nextLineOpt r of
+                        NONE =>
+                          failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
+                                   "truncated FASTQ record (missing '+' separator line)",
+                                   SOME lastLn, NONE)
+                      | SOME (line, ln) =>
+                          if String.size line > 0 andalso String.sub (line, 0) = #"+" then
+                            (recBytes := IntInf.+ (!recBytes, IntInf.fromInt (String.size line));
+                             checkRecordByteLimit (lim, !recBytes, ln);
+                             (line, ln))
+                          else
+                            let
+                              val part = BioSeq.fromStringLenient alpha line
+                                handle exn => attachLine ln exn
+                              val partBytes = BioSeq.toBytes part
+                              val newSeqLen = ByteBuf.length seqBuf + Word8Vector.length partBytes
+                              val () = checkSeqByteLimit (lim, newSeqLen, ln)
+                              val () = recBytes := IntInf.+ (!recBytes, IntInf.fromInt (String.size line))
+                              val () = checkRecordByteLimit (lim, !recBytes, ln)
+                              val () = ByteBuf.pushBytes (seqBuf, partBytes)
+                                handle exn => attachLine ln exn
+                            in
+                              readSeqLines ln
+                            end
+                    val (_, ln3) = readSeqLines ln1
+                    val seqLen = ByteBuf.length seqBuf
+                    val seq = BioSeq.fromBytes alpha (ByteBuf.toVector seqBuf)
+                      handle exn => attachLine ln1 exn
+                    val qualBuf = CharBuf.new seqLen
+                    fun readQualLines (lastLn : int) : int =
+                      if seqLen = 0 then
+                        (case nextLineOpt r of
+                           NONE =>
+                             failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
+                                      "truncated FASTQ record after '+' line (missing qualities)",
+                                      SOME lastLn, NONE)
+                         | SOME (line, ln) =>
+                             let val t = Ascii.trim line in
+                               if t = "" then ln
+                               else
+                                 failBio (BioError.Format, "FASTQ_LENGTH_MISMATCH",
+                                          "FASTQ sequence length (0) does not match quality length (" ^
+                                          Int.toString (String.size t) ^ ")",
+                                          SOME ln, NONE)
+                             end)
+                      else
+                        let
+                          fun go (prevLn : int) : int =
+                            if CharBuf.length qualBuf >= seqLen then prevLn
+                            else
+                              case nextLineOpt r of
+                                NONE =>
+                                  failBio (BioError.Format, "TRUNCATED_FASTQ_RECORD",
+                                           "truncated FASTQ quality lines (expected " ^
+                                           Int.toString seqLen ^ " bytes, got " ^
+                                           Int.toString (CharBuf.length qualBuf) ^ ")",
+                                           SOME prevLn, NONE)
+                              | SOME (line, ln) =>
+                                  let
+                                    val t = Ascii.trim line
+                                    val () = recBytes := IntInf.+ (!recBytes, IntInf.fromInt (String.size line))
+                                    val () = checkRecordByteLimit (lim, !recBytes, ln)
+                                    val () = CharBuf.pushString (qualBuf, t)
+                                      handle exn => attachLine ln exn
+                                  in
+                                    go ln
+                                  end
+                        in
+                          go lastLn
+                        end
+                    val ln4 = readQualLines ln3
+                    val qualStr = CharBuf.toString qualBuf
+                    val () =
+                      if String.size qualStr <> seqLen then
+                        failBio (BioError.Format, "FASTQ_LENGTH_MISMATCH",
+                                 "FASTQ sequence length (" ^ Int.toString seqLen ^
+                                 ") does not match quality length (" ^ Int.toString (String.size qualStr) ^ ")",
+                                 SOME ln4, NONE)
+                      else ()
+                    val qual =
+                      BioSeq.qualFromString enc qualStr
+                      handle exn => attachLine ln4 exn
+                  in
+                    SOME {id = id, description = desc, seq = seq, qual = qual}
+                  end
             end
       end
 
@@ -400,6 +507,20 @@ struct
       failBio (BioError.Io, "WRITER_CLOSED", "FASTQ writer is closed", NONE, NONE)
     else
       let
+        val id = #id item
+        val () =
+          if id = "" orelse CharVector.exists Ascii.isSpace id then
+            failBio (BioError.InvalidArgument, "INVALID_FASTQ_ID",
+                     "FASTQ record id must be non-empty and contain no whitespace", NONE, NONE)
+          else ()
+        val () =
+          case #description item of
+            NONE => ()
+          | SOME d =>
+              if CharVector.exists (fn c => c = #"\n" orelse c = #"\r") d then
+                failBio (BioError.InvalidArgument, "INVALID_FASTQ_DESC",
+                         "FASTQ record description must not contain newlines", NONE, NONE)
+              else ()
         val seqLen = BioSeq.length (#seq item)
         val qualLen = BioSeq.qualLength (#qual item)
         val () =
@@ -412,10 +533,10 @@ struct
         val sink = #sink w
         val hdr =
           case #description item of
-            NONE => "@" ^ #id item ^ "\n"
+            NONE => "@" ^ id ^ "\n"
           | SOME d =>
-              if d = "" then "@" ^ #id item ^ "\n"
-              else "@" ^ #id item ^ " " ^ d ^ "\n"
+              if d = "" then "@" ^ id ^ "\n"
+              else "@" ^ id ^ " " ^ d ^ "\n"
         val qualStr = BioSeq.qualToString (#enc w) (#qual item)
       in
         ByteSink.writeString (sink, hdr);
@@ -507,6 +628,11 @@ struct
       failBio (BioError.InvalidArgument, "NEGATIVE_MIN_LENGTH",
                "trimQuality minLength must be >= 0, got " ^ Int.toString minLength,
                NONE, NONE)
+    else if BioSeq.length (#seq item) <> BioSeq.qualLength (#qual item) then
+      failBio (BioError.Format, "FASTQ_LENGTH_MISMATCH",
+               "FASTQ sequence length (" ^ Int.toString (BioSeq.length (#seq item)) ^
+               ") does not match quality length (" ^ Int.toString (BioSeq.qualLength (#qual item)) ^ ")",
+               NONE, NONE)
     else
       let
         val (start, stop) = BioSeq.trimMott {cutoff = cutoff} (#qual item)
@@ -552,6 +678,20 @@ struct
 
       fun ensureCycles (len : int) : unit =
         let
+          val () =
+            case #maxRecordBytes (#limits (#cfg r)) of
+              NONE => ()
+            | SOME cap =>
+                let
+                  val estBytes = IntInf.* (IntInf.fromInt len, IntInf.fromInt (numPhredBins * 8))
+                in
+                  if IntInf.> (estBytes, cap) then
+                    failBio (BioError.LimitExceeded, "QC_CYCLE_LIMIT_EXCEEDED",
+                             "FASTQ read length (" ^ Int.toString len ^
+                             ") per-cycle histogram budget exceeds maxRecordBytes",
+                             NONE, NONE)
+                  else ()
+                end
           fun go () =
             if DynArray.length cycleHists >= len then ()
             else (DynArray.push (cycleHists, newHist ()); go ())
@@ -631,35 +771,35 @@ struct
              q10 = 0, q25 = 0, median = 0, q75 = 0, q90 = 0}
           else
             let
-              fun targetFor (num : int, den : int) : Int64.int =
+              fun targetFor (num : int, den : int) : IntInf.int =
                 let
-                  val t = Int64.div (Int64.+ (Int64.* (total64, Int64.fromInt num),
-                                             Int64.fromInt (den - 1)),
-                                     Int64.fromInt den)
+                  val t = IntInf.div (IntInf.+ (IntInf.* (totalInf, IntInf.fromInt num),
+                                                IntInf.fromInt (den - 1)),
+                                      IntInf.fromInt den)
                 in
-                  if Int64.< (t, one64) then one64 else t
+                  if IntInf.< (t, IntInf.fromInt 1) then IntInf.fromInt 1 else t
                 end
               val t10 = targetFor (10, 100)
               val t25 = targetFor (25, 100)
               val t50 = targetFor (50, 100)
               val t75 = targetFor (75, 100)
               val t90 = targetFor (90, 100)
-              fun qPass (q : int, cum : Int64.int, v10 : int, v25 : int, v50 : int, v75 : int, v90 : int)
+              fun qPass (q : int, cum : IntInf.int, v10 : int, v25 : int, v50 : int, v75 : int, v90 : int)
                   : int * int * int * int * int =
                 if q >= numPhredBins then (v10, v25, v50, v75, v90)
                 else
                   let
-                    val c = Array.sub (hist, q)
-                    val cum' = Int64.+ (cum, c)
-                    val v10' = if v10 < 0 andalso Int64.>= (cum', t10) then q else v10
-                    val v25' = if v25 < 0 andalso Int64.>= (cum', t25) then q else v25
-                    val v50' = if v50 < 0 andalso Int64.>= (cum', t50) then q else v50
-                    val v75' = if v75 < 0 andalso Int64.>= (cum', t75) then q else v75
-                    val v90' = if v90 < 0 andalso Int64.>= (cum', t90) then q else v90
+                    val c = Int64.toLarge (Array.sub (hist, q))
+                    val cum' = IntInf.+ (cum, c)
+                    val v10' = if v10 < 0 andalso IntInf.>= (cum', t10) then q else v10
+                    val v25' = if v25 < 0 andalso IntInf.>= (cum', t25) then q else v25
+                    val v50' = if v50 < 0 andalso IntInf.>= (cum', t50) then q else v50
+                    val v75' = if v75 < 0 andalso IntInf.>= (cum', t75) then q else v75
+                    val v90' = if v90 < 0 andalso IntInf.>= (cum', t90) then q else v90
                   in
                     qPass (q + 1, cum', v10', v25', v50', v75', v90')
                   end
-              val (q10, q25, q50, q75, q90) = qPass (0, zero64, ~1, ~1, ~1, ~1, ~1)
+              val (q10, q25, q50, q75, q90) = qPass (0, IntInf.fromInt 0, ~1, ~1, ~1, ~1, ~1)
               val mean = Real.fromLargeInt wSumInf / Real.fromLargeInt totalInf
             in
               {cycle = idx + 1, count = totalInf, mean = mean,

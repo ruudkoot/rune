@@ -84,8 +84,9 @@ struct
     in
       check ("comment() matches prolog and nested comments",
         XPath.evalString doc "string-join(//comment(), '|')" = "top|mid");
-      check ("processing-instruction() and target filter",
+      check ("processing-instruction() and target filter (including whitespace-padded string)",
         XPath.evalString doc "string(//processing-instruction(target))" = "val" andalso
+        XPath.evalString doc "string(//processing-instruction('  target  '))" = "val" andalso
         XPath.evalString doc "string(count(//processing-instruction()))" = "2");
       check ("text() matches text nodes",
         XPath.evalString doc "string(//*:item[1]/text())" = "txt");
@@ -122,6 +123,38 @@ struct
           val prevs = XPathEval.evaluateAxis ("preceding-sibling", c)
         in
           List.map (fn n => #localName (valOf (Xdm.nodeName n))) prevs = ["b", "a"]
+        end);
+      check ("reverse axis with multiple predicates keeps proximity order across predicates",
+        XPath.evalString doc "string(/r/d/preceding-sibling::*[position() <= 2][1]/@id)" = "3" andalso
+        XPath.evalString doc "string(/r/d/preceding-sibling::*[position() <= 2][2]/@id)" = "2");
+      check ("innermost/outermost with element and its own attribute",
+        XPath.evalBool doc "count(innermost((/r/a, /r/a/@id))) eq 1 and (innermost((/r/a, /r/a/@id)) is /r/a/@id)" andalso
+        XPath.evalBool doc "count(outermost((/r/a, /r/a/@id))) eq 1 and (outermost((/r/a, /r/a/@id)) is /r/a)");
+      check ("innermost/outermost match W3C ancestor definitions across full tree",
+        XPath.evalBool doc
+          ("let $s := /r | /r/* | /r/*/@id " ^
+           "return deep-equal(innermost($s), $s except $s/ancestor::node()) and " ^
+           "       deep-equal(outermost($s), $s[not(ancestor::node() intersect $s)])"));
+      check ("generate-id produces distinct valid NCNames across elements, attributes, and namespaces",
+        XPath.evalBool doc
+          ("let $nodes := (/ | /r | /r/* | /r/*/@id | /r/namespace::*) " ^
+           "return count(distinct-values($nodes ! generate-id(.))) eq count($nodes)"));
+      check ("fn:path on default namespace node emits valid XPath",
+        let val nsDoc = parseDoc "<root xmlns=\"urn:def\"/>"
+        in
+          XPath.evalString nsDoc "path((/*[1]/namespace::*[not(local-name())])[1])" =
+            "/Q{urn:def}root[1]/namespace::*[not(local-name())]"
+        end);
+      check ("following/preceding from attribute excludes parent element and attributes",
+        XPath.evalString doc "string-join(/r/b/@id/following::*/@id, ',')" = "3,4" andalso
+        XPath.evalString doc "string-join(/r/c/@id/preceding::*/@id, ',')" = "1,2");
+      check ("union/intersect/except reject atomic items with XPTY0004",
+        let
+          fun raisesXpty expr =
+            ((ignore (XPath.eval doc expr); false)
+             handle XPath.XPathError {code, ...} => #localName code = "XPTY0004")
+        in
+          raisesXpty "1 | 2" andalso raisesXpty "/r/a intersect 1" andalso raisesXpty "/r/a except 'x'"
         end)
     end
 

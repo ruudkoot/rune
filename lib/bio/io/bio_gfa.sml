@@ -274,34 +274,89 @@ struct
       parseNonNegInt64 (trimmed, field, lineOpt)
     end
 
-  fun parseGfaReal (s : string, field : string, lineOpt : int option) : real =
+  fun parseStrictRealOpt (s : string) : real option =
     let
       val n = String.size s
-      val () =
-        if n = 0 then
-          failBio (BioError.Format, "EMPTY_FLOAT", "empty float for " ^ field, lineOpt, NONE)
-        else ()
-      fun hasTilde i =
-        if i >= n then false
-        else if String.sub (s, i) = #"~" then true
-        else hasTilde (i + 1)
-      val () =
-        if hasTilde 0 then
-          failBio (BioError.Format, "INVALID_FLOAT",
-                   "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
-        else ()
-      val norm = String.translate (fn #"-" => "~" | c => String.str c) s
+      fun scanDigits i =
+        if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
     in
-      case Real.fromString norm of
-        SOME r =>
-          if Real.isFinite r then r
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigits i0
+          val hasIntDigits = i1 > i0
+          val (hasDot, i2, hasFracDigits, i3) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = scanDigits (i1 + 1) in
+                (true, i1 + 1, j > i1 + 1, j)
+              end
+            else
+              (false, i1, false, i1)
+        in
+          if not hasIntDigits andalso not hasFracDigits then NONE
           else
-            failBio (BioError.Format, "NON_FINITE_FLOAT",
-                     "non-finite float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
+            let
+              val (expOk, expNeg, expStart, expEnd) =
+                if i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E") then
+                  let
+                    val (eneg, e0) =
+                      if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"-" then (true, i3 + 2)
+                      else if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"+" then (false, i3 + 2)
+                      else (false, i3 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    (e1 > e0, eneg, e0, e1)
+                  end
+                else
+                  (true, false, i3, i3)
+            in
+              if not expOk orelse expEnd <> n then NONE
+              else
+                let
+                  val cb = CharBuf.new (n + 4)
+                  val () = if neg then CharBuf.pushChar (cb, #"~") else ()
+                  val () =
+                    if hasIntDigits then
+                      CharBuf.pushSubstring (cb, Substring.substring (s, i0, i1 - i0))
+                    else
+                      CharBuf.pushChar (cb, #"0")
+                  val () =
+                    if hasDot then
+                      (CharBuf.pushChar (cb, #".");
+                       if hasFracDigits then
+                         CharBuf.pushSubstring (cb, Substring.substring (s, i2, i3 - i2))
+                       else
+                         CharBuf.pushChar (cb, #"0"))
+                    else ()
+                  val () =
+                    if expEnd > expStart then
+                      (CharBuf.pushChar (cb, #"e");
+                       if expNeg then CharBuf.pushChar (cb, #"~") else ();
+                       CharBuf.pushSubstring (cb, Substring.substring (s, expStart, expEnd - expStart)))
+                    else ()
+                in
+                  case Real.fromString (CharBuf.toString cb) of
+                    SOME v => if Real.isFinite v then SOME v else NONE
+                  | NONE => NONE
+                end
+            end
+        end
+    end
+
+  fun parseGfaReal (s : string, field : string, lineOpt : int option) : real =
+    if String.size s = 0 then
+      failBio (BioError.Format, "EMPTY_FLOAT", "empty float for " ^ field, lineOpt, NONE)
+    else
+      case parseStrictRealOpt s of
+        SOME r => r
       | NONE =>
           failBio (BioError.Format, "INVALID_FLOAT",
-                   "invalid float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
-    end
+                   "invalid or non-finite float for " ^ field ^ ": '" ^ s ^ "'", lineOpt, NONE)
 
   (* ---- String Splitting ---- *)
 
@@ -477,7 +532,12 @@ struct
                                               "GFA i: tag overflows Int64", SOME lineNo, NONE))
                 end
             | #"f" => BioSam.AuxFloat (parseGfaReal (valStr, tag ^ ":f", SOME lineNo))
-            | #"Z" => BioSam.AuxString valStr
+            | #"Z" =>
+                if mode = BioError.Strict
+                   andalso CharVector.exists (fn c => let val code = Char.ord c in code < 32 orelse code > 126 end) valStr then
+                  failBio (BioError.Format, "INVALID_AUX_STRING",
+                           "GFA Z: tag contains non-printable character", SOME lineNo, NONE)
+                else BioSam.AuxString valStr
             | #"H" =>
                 (case Hex.decode valStr of
                    SOME bv => BioSam.AuxHex bv
@@ -651,6 +711,9 @@ struct
                 if segName = "" then
                   failBio (BioError.Format, "EMPTY_WALK_SEG",
                            "empty segment name in GFA1.1 walk '" ^ s ^ "'", lineOpt, NONE)
+                else if CharVector.exists Ascii.isSpace segName then
+                  failBio (BioError.Format, "INVALID_WALK_SEG",
+                           "segment name in GFA1.1 walk contains whitespace: '" ^ segName ^ "'", lineOpt, NONE)
                 else ()
             in
               parseAt (nextPos, (segName, ornt) :: acc)
@@ -808,6 +871,9 @@ struct
                     if name = "" then
                       failBio (BioError.Format, "EMPTY_SEGMENT_NAME",
                                "GFA segment name must not be empty", SOME lineNo, NONE)
+                    else if mode = BioError.Strict andalso (name = "*" orelse CharVector.exists Ascii.isSpace name) then
+                      failBio (BioError.Format, "INVALID_SEGMENT_NAME",
+                               "invalid GFA segment name '" ^ name ^ "'", SOME lineNo, NONE)
                     else ()
                   val isGfa2Seg =
                     if !explicitVerRef then !versionRef = Gfa2_0
@@ -1016,6 +1082,9 @@ struct
                     if Int64.> (beg1, end1) orelse Int64.> (beg2, end2) then
                       failBio (BioError.Coordinate, "INVALID_GFA2_EDGE_COORDS",
                                "GFA2 E edge has beg > end", SOME lineNo, NONE)
+                    else if alnStr = "" then
+                      failBio (BioError.Format, "EMPTY_GFA2_ALIGNMENT",
+                               "GFA2 E alignment field must not be empty (use '*')", SOME lineNo, NONE)
                     else ()
                   val tags = parseAuxTags (lim, mode, tagFields, lineNo)
                 in
@@ -1411,7 +1480,7 @@ struct
           val () =
             case segEffectiveLength outerSeg of
               SOME olen =>
-                if Int64.> (Int64.+ (#pos c, refLen), olen) then
+                if Int64.> (#pos c, olen) orelse Int64.> (refLen, Int64.- (olen, #pos c)) then
                   failBio (BioError.Format, "CONTAINMENT_OUT_OF_BOUNDS",
                            "containment end exceeds container segment '" ^ #container c ^ "' length",
                            NONE, NONE)
@@ -1484,6 +1553,9 @@ struct
                Int64.< (#beg2 e, zero64) orelse Int64.> (#beg2 e, #end2 e) then
               failBio (BioError.Format, "INVALID_GFA2_EDGE_COORDS",
                        "GFA2 edge has invalid [beg, end] coordinates", NONE, NONE)
+            else if #alignment e = "" then
+              failBio (BioError.Format, "EMPTY_GFA2_ALIGNMENT",
+                       "GFA2 edge alignment must not be empty", NONE, NONE)
             else ()
           val () =
             case segEffectiveLength s1 of
@@ -1581,9 +1653,10 @@ struct
     | s0 :: rest =>
         let
           val seq0 = orientedSeqOf (segMap, s0)
+          val alpha = BioSeq.alphabetOf seq0
           fun go (prevStep : oriented_seg, prevSeq : BioSeq.seq,
                   [], _, acc : BioSeq.seq list) : BioSeq.seq =
-                BioSeq.concat (BioSeq.Dna, List.rev acc)
+                BioSeq.concat (alpha, List.rev acc)
             | go (prevStep, prevSeq, curStep :: more, idx : int, acc) : BioSeq.seq =
                 let
                   val curSeq = orientedSeqOf (segMap, curStep)

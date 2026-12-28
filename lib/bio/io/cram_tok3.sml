@@ -136,17 +136,14 @@ struct
       if nReads = 0 then Vector.fromList []
       else
         let
-          val colsRev = ref []
-          val colArrRef = ref (Vector.fromList [])
+          val maxTok3Cols = 1024
+          val maxSubTotal =
+            IntInf.max (IntInf.fromInt 65536, IntInf.* (IntInf.fromInt maxOut, IntInf.fromInt 6))
+          val totalSubBytesRef = ref (IntInf.fromInt 0)
+          val colsDyn = DynArray.new (16, newCol ())
           fun ensureCol c =
-            let
-              fun loop curLen =
-                if curLen > c then ()
-                else (colsRev := newCol () :: !colsRev; loop (curLen + 1))
-              val () = loop (List.length (!colsRev))
-            in
-              colArrRef := Vector.fromList (List.rev (!colsRev))
-            end
+            if DynArray.length colsDyn > c then ()
+            else (DynArray.push (colsDyn, newCol ()); ensureCol c)
           fun parseSubstreams (p, curCol) =
             if p >= vLen then ()
             else
@@ -158,18 +155,24 @@ struct
                 val () =
                   if tp >= 13 then failCodec ("CRAM-TOK3-TYPE", "invalid tok3 token type") else ()
                 val c = if newColFlag then curCol + 1 else curCol
+                val () =
+                  if c < 0 then
+                    failCodec ("CRAM-TOK3-COL", "tok3 stream missing initial new-column flag")
+                  else if c >= maxTok3Cols then
+                    failLimit ("CRAM-TOK3-COLS", "tok3 column count exceeds limit")
+                  else ()
                 val () = ensureCol c
-                val colObj = Vector.sub (!colArrRef, c)
+                val colObj = DynArray.sub (colsDyn, c)
               in
                 if isDupFlag then
                   let
                     val (srcCol, pA) = CramVarint.readU7 (v, p + 1)
                     val (srcType, pB) = CramVarint.readU7 (v, pA)
                     val () =
-                      if srcCol < 0 orelse srcCol >= Vector.length (!colArrRef) orelse srcType < 0 orelse srcType >= 13 then
+                      if srcCol < 0 orelse srcCol >= DynArray.length colsDyn orelse srcType < 0 orelse srcType >= 13 then
                         failCodec ("CRAM-TOK3-DUP", "invalid tok3 duplicate stream reference")
                       else ()
-                    val srcObj = Vector.sub (!colArrRef, srcCol)
+                    val srcObj = DynArray.sub (colsDyn, srcCol)
                   in
                     case Array.sub (#streams srcObj, srcType) of
                         NONE => failCodec ("CRAM-TOK3-DUP", "missing source tok3 stream")
@@ -184,13 +187,23 @@ struct
                   let
                     val (slen, pA) = CramVarint.readU7 (v, p + 1)
                     val () =
-                      if slen < 0 orelse pA + slen > vLen then
+                      if slen < 0 orelse slen > vLen - pA then
                         failCodec ("CRAM-TOK3-TRUNC", "truncated tok3 compressed substream")
                       else ()
+                    val remSubInf = IntInf.- (maxSubTotal, !totalSubBytesRef)
+                    val remSub =
+                      if IntInf.<= (remSubInf, IntInf.fromInt 0) then 0
+                      else IntInf.toInt (IntInf.min (IntInf.fromInt maxOut, remSubInf))
                     val subSlice = Word8VectorSlice.vector (Word8VectorSlice.slice (v, pA, SOME slen))
                     val rawSub =
-                      if useArith then CramArith.decode maxOut subSlice
-                      else CramRans16.decode maxOut subSlice
+                      if useArith then CramArith.decode remSub subSlice
+                      else CramRans16.decode remSub subSlice
+                    val () =
+                      totalSubBytesRef := IntInf.+ (!totalSubBytesRef, IntInf.fromInt (Word8Vector.length rawSub))
+                    val () =
+                      if IntInf.> (!totalSubBytesRef, maxSubTotal) then
+                        failLimit ("CRAM-TOK3-LIMIT", "tok3 cumulative substream bytes exceed limit")
+                      else ()
                   in
                     Array.update (#streams colObj, tp, SOME { vec = rawSub, pos = ref 0 });
                     if tp <> tokType andalso tp <> tokDzlen andalso !(#defaultTok colObj) = NONE then
@@ -200,10 +213,16 @@ struct
                   end
               end
           val () = parseSubstreams (p2 + 1, ~1)
-          val cols = Vector.fromList (List.rev (!colsRev))
+          val cols = DynArray.toVector colsDyn
           val nCols = Vector.length cols
           val () =
             if nCols < 1 then failCodec ("CRAM-TOK3-EMPTY", "tok3 stream has no columns") else ()
+          val maxGridCells =
+            IntInf.max (IntInf.fromInt 65536, IntInf.* (IntInf.fromInt maxOut, IntInf.fromInt 8))
+          val () =
+            if IntInf.> (IntInf.* (IntInf.fromInt nReads, IntInf.fromInt nCols), maxGridCells) then
+              failLimit ("CRAM-TOK3-LIMIT", "tok3 token grid exceeds memory limit")
+            else ()
           val names = Array.array (nReads, "")
           val tokGrid = Array.tabulate (nReads, fn _ => Array.array (nCols, TokNone))
           val totalBytesRef = ref 0
@@ -219,12 +238,13 @@ struct
               in
                 if col0Type = tokDup then
                   let
-                    val d = Word32.toInt (readStreamU32Le (getStream (0, tokDup)))
-                    val refIdx = i - d
+                    val dW = readStreamU32Le (getStream (0, tokDup))
                     val () =
-                      if d <= 0 orelse refIdx < 0 then
+                      if dW = 0w0 orelse Word32.> (dW, Word32.fromInt i) then
                         failCodec ("CRAM-TOK3-DUPREF", "invalid tok3 N_DUP offset")
                       else ()
+                    val d = Word32.toInt dW
+                    val refIdx = i - d
                     val nm = Array.sub (names, refIdx)
                     val refRow = Array.sub (tokGrid, refIdx)
                     val curRow = Array.sub (tokGrid, i)
@@ -242,14 +262,26 @@ struct
                   end
                 else if col0Type = tokDiff then
                   let
-                    val d = Word32.toInt (readStreamU32Le (getStream (0, tokDiff)))
-                    val baseIdx = i - d
+                    val dW = readStreamU32Le (getStream (0, tokDiff))
                     val () =
-                      if d < 0 orelse baseIdx < 0 orelse baseIdx > i then
+                      if Word32.> (dW, Word32.fromInt i) then
                         failCodec ("CRAM-TOK3-DIFFREF", "invalid tok3 N_DIFF offset")
                       else ()
+                    val d = Word32.toInt dW
+                    val baseIdx = i - d
                     val curRow = Array.sub (tokGrid, i)
                     val partsRev = ref []
+                    val nameBytesRef = ref 0
+                    val remNameBudget = maxOut - !totalBytesRef - 1
+                    fun addPart s =
+                      let val sz = String.size s
+                      in
+                        if sz > remNameBudget - !nameBytesRef then
+                          failLimit ("CRAM-TOK3-LIMIT", "tok3 decoded output exceeds maxOut")
+                        else
+                          (nameBytesRef := !nameBytesRef + sz;
+                           partsRev := s :: !partsRev)
+                      end
                     fun colLoop c =
                       if c >= nCols then ()
                       else
@@ -285,15 +317,15 @@ struct
                               Array.update (curRow, c, tv);
                               (case tv of
                                    TokNone => ()
-                                 | TokText s => partsRev := s :: !partsRev
-                                 | TokNum (w, dz) => partsRev := formatDigits (w, dz) :: !partsRev);
+                                 | TokText s => addPart s
+                                 | TokNum (w, dz) => addPart (formatDigits (w, dz)));
                               colLoop (c + 1)
                             end
                           else if tp = tokAlpha then
                             let val s = readStreamCstr (getStream (c, tokAlpha))
                             in
                               Array.update (curRow, c, TokText s);
-                              partsRev := s :: !partsRev;
+                              addPart s;
                               colLoop (c + 1)
                             end
                           else if tp = tokChar then
@@ -302,7 +334,7 @@ struct
                               val s = String.str (Char.chr b)
                             in
                               Array.update (curRow, c, TokText s);
-                              partsRev := s :: !partsRev;
+                              addPart s;
                               colLoop (c + 1)
                             end
                           else if tp = tokDigits then
@@ -311,7 +343,7 @@ struct
                               val s = formatDigits (w, 0)
                             in
                               Array.update (curRow, c, TokNum (w, 0));
-                              partsRev := s :: !partsRev;
+                              addPart s;
                               colLoop (c + 1)
                             end
                           else if tp = tokDigits0 then
@@ -321,7 +353,7 @@ struct
                               val s = formatDigits (w, dz)
                             in
                               Array.update (curRow, c, TokNum (w, dz));
-                              partsRev := s :: !partsRev;
+                              addPart s;
                               colLoop (c + 1)
                             end
                           else if tp = tokDdelta orelse tp = tokDdelta0 then
@@ -340,7 +372,7 @@ struct
                               val s = formatDigits (w', dz')
                             in
                               Array.update (curRow, c, TokNum (w', dz'));
-                              partsRev := s :: !partsRev;
+                              addPart s;
                               colLoop (c + 1)
                             end
                           else
@@ -369,7 +401,8 @@ struct
     let
       val names = decode maxOut v
       val n = Vector.length names
-      val buf = ByteBuf.new (Int.max (64, n * 16))
+      val initCap = Int.min (Int.max (64, maxOut), Int.max (64, Int.min (n, 65536) * 16))
+      val buf = ByteBuf.new initCap
       fun loop i =
         if i >= n then ()
         else

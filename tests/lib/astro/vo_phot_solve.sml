@@ -827,9 +827,166 @@ struct
       end
     end
 
+  fun testVoIoAuditRegressions () =
+    let
+      (* 1. VOTable TABLEDATA parses 1.e5 / 1.5D-3 / .25e+2 and rejects trailing junk *)
+      val sciVoXml = String.concatWith "\n" [
+        "<VOTABLE version=\"1.4\" xmlns=\"http://www.ivoa.net/xml/VOTable/v1.4\">",
+        "  <RESOURCE><TABLE name=\"SCI\">",
+        "    <FIELD name=\"A\" datatype=\"double\"/>",
+        "    <FIELD name=\"B\" datatype=\"double\"/>",
+        "    <FIELD name=\"C\" datatype=\"double\"/>",
+        "    <DATA><TABLEDATA>",
+        "      <TR><TD>1.e5</TD><TD>1.5D-3</TD><TD>.25e+2</TD></TR>",
+        "    </TABLEDATA></DATA>",
+        "  </TABLE></RESOURCE>",
+        "</VOTABLE>"
+      ]
+      val sciVo = AstroVo.parseVotableString AstroLimits.default sciVoXml
+      val sciTbl = #data (List.hd (#tables sciVo))
+      val sciA = FitsTable.getReals (sciTbl, "A")
+      val sciB = FitsTable.getReals (sciTbl, "B")
+      val sciC = FitsTable.getReals (sciTbl, "C")
+
+      val badVoJunkXml = String.concatWith "\n" [
+        "<VOTABLE version=\"1.4\"><RESOURCE><TABLE>",
+        "  <FIELD name=\"X\" datatype=\"double\"/>",
+        "  <DATA><TABLEDATA><TR><TD>12.3abc</TD></TR></TABLEDATA></DATA>",
+        "</TABLE></RESOURCE></VOTABLE>"
+      ]
+
+      (* 2. VOTable maxElements enforcement on TABLEDATA and BINARY bit expansion *)
+      val tinyElemLim : AstroLimits.t = {
+        maxFileBytes = #maxFileBytes AstroLimits.default,
+        maxHeaderCards = #maxHeaderCards AstroLimits.default,
+        maxHdus = #maxHdus AstroLimits.default,
+        maxAxes = #maxAxes AstroLimits.default,
+        maxElements = 64,
+        maxHeapBytes = #maxHeapBytes AstroLimits.default,
+        maxTileBytes = #maxTileBytes AstroLimits.default,
+        maxTableRows = #maxTableRows AstroLimits.default,
+        maxTableCols = #maxTableCols AstroLimits.default,
+        maxSpkSegments = #maxSpkSegments AstroLimits.default,
+        maxMocRanges = #maxMocRanges AstroLimits.default,
+        maxSources = #maxSources AstroLimits.default,
+        maxXmlDepth = #maxXmlDepth AstroLimits.default
+      }
+      val bitBombVoXml = String.concatWith "\n" [
+        "<VOTABLE version=\"1.4\"><RESOURCE><TABLE>",
+        "  <FIELD name=\"BITS\" datatype=\"bit\" arraysize=\"128\"/>",
+        "  <DATA><BINARY><STREAM encoding=\"base64\">AAAAAAAAAAAAAAAAAAAAAA==</STREAM></BINARY></DATA>",
+        "</TABLE></RESOURCE></VOTABLE>"
+      ]
+
+      (* 3. toVotableXml rejects mismatched field datatype vs FitsTable schema *)
+      val mismatchTbl = FitsTable.fromColumns [
+        {spec = colSpec ("X", FitsTable.ColInt32, FitsTable.Fixed 1, NONE),
+         cells = Vector.fromList [FitsTable.Int32Cell (Vector.fromList [Int32.fromInt 1])]}
+      ]
+      val mismatchDoc : AstroVo.votable_doc = {
+        version = "1.4",
+        description = NONE,
+        tables = [{
+          id = NONE, name = SOME "MISMATCH", description = NONE,
+          fields = [{
+            id = NONE, name = "X", datatypeName = "double",
+            arraysize = NONE, unit = NONE, ucd = NONE, utype = NONE, xtype = NONE, description = NONE
+          }],
+          coosys = [],
+          data = mismatchTbl
+        }]
+      }
+
+      (* 4. fromFitsTable VarArray32 0 with TDIM=[3,4] emits "3x4x*" *)
+      val varTdimTbl = FitsTable.empty [{
+        name = "ARR",
+        colType = FitsTable.ColFloat32,
+        repeat = FitsTable.VarArray32 0,
+        tdim = SOME [3, 4],
+        unit = NONE, tscale = NONE, tzero = NONE, tnull = NONE, tdisp = NONE, comment = NONE
+      }]
+      val varTdimVo = AstroVo.fromFitsTable {name = SOME "VT", coosys = [], table = varTdimTbl}
+
+      (* 5. DS9 multi-statement global + coordSys preservation + quoted paren text + bad unit/NaN rejection *)
+      val ds9Multi = AstroVo.parseDs9Regions (String.concatWith "\n" [
+        "global color=green; circle(180.0, 30.0, 1.e-1d)",
+        "image",
+        "global color=red",
+        "text(10, 20, \"NGC 1234 (core)\")"
+      ])
+      val rMulti0 = List.nth (ds9Multi, 0)
+      val rMulti1 = List.nth (ds9Multi, 1)
+
+      (* 6. CRTF deeply nested brackets (>64) rejected cleanly *)
+      val deepCrtf = "circle" ^ CharVector.tabulate (80, fn _ => #"[") ^ "0,0" ^ CharVector.tabulate (80, fn _ => #"]")
+
+      (* 7. Spherical KD-tree & region boundary guards *)
+      val nanVal = 0.0 / 0.0
+      val validPt = AstroFrame.icrsDeg (10.0, 20.0)
+      val smallIdx = AstroVo.buildSkyIndex (Vector.fromList [(validPt, 0)])
+
+      (* 8. AstroIo.segMapToFitsArray bounds check & readAstrometryNetIndex under AstroLimits.unlimited *)
+      val badSeg : AstroPhot.seg_map = {width = 4, height = 4, data = Vector.fromList [0, 1, 2]}
+      val bright = loadBrightStarsTsv "tests/lib/astro/fixtures/bright_stars.tsv"
+      val synStars = Vector.tabulate (6, fn i => Vector.sub (bright, i))
+      val anetBytes = makeSyntheticAstrometryNetFits (
+        synStars, [(0, 1, 2, 3), (0, 2, 4, 5)], [(0.3, 0.4, 0.6, 0.7), (0.2, 0.5, 0.4, 0.8)])
+      val anetUnlim = AstroIo.readAstrometryNetIndex AstroLimits.unlimited (ByteSource.fromBytes anetBytes)
+    in
+      check ("VOTable TABLEDATA parses 1.e5, 1.5D-3, .25e+2 accurately",
+        (case Vector.sub (sciA, 0) of SOME v => approx (1.0e~6, v, 1.0e5) | NONE => false)
+        andalso (case Vector.sub (sciB, 0) of SOME v => approx (1.0e~12, v, 1.5e~3) | NONE => false)
+        andalso (case Vector.sub (sciC, 0) of SOME v => approx (1.0e~9, v, 25.0) | NONE => false));
+      Expect.raises ("VOTable TABLEDATA rejects trailing junk 12.3abc",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseVotableString AstroLimits.default badVoJunkXml);
+      Expect.raises ("VOTable BINARY bit expansion bomb rejected by maxElements",
+        isAstroErr AstroError.LimitExceeded,
+        fn () => AstroVo.parseVotableString tinyElemLim bitBombVoXml);
+      Expect.raises ("toVotableXml rejects mismatched field datatype vs FitsTable column",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.toVotableXml AstroVo.VoBinary mismatchDoc);
+      check ("fromFitsTable VarArray32 0 with TDIM=[3,4] emits 3x4x*",
+        #arraysize (List.hd (#fields varTdimVo)) = SOME "3x4x*");
+      check ("DS9 multi-stmt global, coordSys preservation, 1.e-1d, and quoted paren text",
+        List.length ds9Multi = 2
+        andalso #color rMulti0 = SOME "green"
+        andalso (case #shape rMulti0 of AstroVo.RegCircle {radius, ...} => approx (1.0e~12, radius, 0.1) | _ => false)
+        andalso (case #coordSys rMulti1 of AstroVo.RegionPixel => true | _ => false)
+        andalso #color rMulti1 = SOME "red"
+        andalso (case #shape rMulti1 of AstroVo.RegText {label, ...} => label = "NGC 1234 (core)" | _ => false));
+      Expect.raises ("DS9 rejects unknown unit suffix 10mas with FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseDs9Regions "icrs\ncircle(10, 20, 10mas)\n");
+      Expect.raises ("DS9 rejects NaN radius with FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseDs9Regions "image\ncircle(10, 20, NaN)\n");
+      Expect.raises ("CRTF rejects deep bracket nesting (>64) with FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseCrtfRegions deepCrtf);
+      Expect.raises ("coneSearch rejects negative radius with InvalidArgument",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.coneSearch smallIdx {center = validPt, radius = AstroConst.deg ~1.0});
+      Expect.raises ("crossMatch rejects negative maxSep with InvalidArgument",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.crossMatch {
+          catA = Vector.fromList [validPt], catB = Vector.fromList [validPt],
+          maxSep = AstroConst.deg ~0.1
+        });
+      Expect.raises ("regionContainsPixel rejects NaN coordinates with InvalidArgument",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.regionContainsPixel (NONE, rMulti1) (nanVal, 10.0));
+      Expect.raises ("AstroIo.segMapToFitsArray rejects mismatched width*height vs data length",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroIo.segMapToFitsArray badSeg);
+      check ("AstroIo.readAstrometryNetIndex works under AstroLimits.unlimited without Int overflow",
+        #quadCount (AstroSolve.indexInfo anetUnlim) = 2)
+    end
+
   val tests =
     Test.describe "astro/vo_phot_solve"
       [Test.it "votable-and-regions" (fn () => wrapDiag testVotableAndRegions),
+       Test.it "vo-io-audit-regressions" (fn () => wrapDiag testVoIoAuditRegressions),
        Test.it "prop-kdtree-vs-vincenty" propSkyKdTreeVsBruteForce,
        Test.it "phot-bg-dao-seg-ap-psf-epsf" (fn () => wrapDiag testAstroPhot),
        Test.it "solve-bright-stars-sip-flip-phot-anet" (fn () => wrapDiag testAstroSolve)]

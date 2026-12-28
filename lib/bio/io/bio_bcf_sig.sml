@@ -38,7 +38,7 @@ sig
 
   (* ---- Streaming & Indexed BCF Reading ---- *)
 
-  (* `openReader cfg src` validates BCF magic (`BCF\2\2`), decodes the header and `IDX` tables, and opens `r`.
+  (* `openReader cfg src` validates BCF magic (`BCF\2\2` or `BCF\2\1`), decodes the header and `IDX` tables, and opens `r`.
 
      Raises: `BioError.BioError` with `Format`, `Codec`, `Checksum`, or `LimitExceeded`. *)
   val openReader : read_config -> ByteSource.source -> reader

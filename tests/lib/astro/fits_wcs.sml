@@ -1126,6 +1126,430 @@ struct
           end))
     end
 
+  fun testFitsIoAuditRegressions () =
+    let
+      fun padCard s =
+        if String.size s >= 80 then String.substring (s, 0, 80)
+        else s ^ CharVector.tabulate (80 - String.size s, fn _ => #" ")
+      fun pad2880 s =
+        let val r = String.size s mod 2880
+        in if r = 0 then s else s ^ CharVector.tabulate (2880 - r, fn _ => #" ") end
+      fun makeFitsHdrBlock cards =
+        pad2880 (String.concat (List.map padCard cards))
+
+      (* 1. FitsArray: Inf * bscale=0 -> NONE (not SOME NaN), sigmaClipStats large scale, clampToInt64 extreme float *)
+      val infArr = FitsArray.withScaling (
+        {bscale = 0.0, bzero = 5.0, blank = NONE},
+        FitsArray.fromRealVector {shape = [2, 1], bitpix = FitsArray.F64}
+          (Vector.fromList [1.0 / 0.0, 2.0]))
+      val infPhys0 = FitsArray.getPhysical (infArr, [0, 0])
+      val infPhys1 = FitsArray.getPhysical (infArr, [1, 0])
+
+      val bigArr = FitsArray.fromRealVector {shape = [10, 1], bitpix = FitsArray.F64}
+        (Vector.fromList [1.0e200, 1.01e200, 0.99e200, 1.0e200, 1.02e200,
+                          0.98e200, 1.0e200, 1.01e200, 0.99e200, 5.0e201])
+      val bigClip = FitsArray.sigmaClipStats {sigmaLow = 3.0, sigmaHigh = 3.0, maxIters = 5} bigArr
+
+      val clampArr = FitsArray.fromRealVector {shape = [2, 1], bitpix = FitsArray.I64}
+        (Vector.fromList [1.0e308, ~1.0e308])
+      val clampMax = FitsArray.getRawInt64 (clampArr, [0, 0])
+      val clampMin = FitsArray.getRawInt64 (clampArr, [1, 0])
+
+      (* 2. FitsTable: Inf * tscale=0 -> NONE, parseTform rAw substring convention *)
+      val infTbl = FitsTable.fromColumns [
+        {spec = colSpec ("X", FitsTable.ColFloat64, FitsTable.Fixed 1, NONE, SOME 0.0, SOME 1.0, NONE),
+         cells = Vector.fromList [
+           FitsTable.Float64Cell (Vector.fromList [1.0 / 0.0]),
+           FitsTable.Float64Cell (Vector.fromList [3.0])
+         ]}
+      ]
+      val infReals = FitsTable.getReals (infTbl, "X")
+      val (rawCt, rawRep) = FitsTable.parseTform "16A8"
+
+      (* 3. Fits header real parsing: "1.E5", "1.D-03", ".5D+2", BZERO=2^63 on BITPIX=64, 300-card CONTINUE *)
+      val sciHdrBytes = Byte.stringToBytes (makeFitsHdrBlock [
+        "SIMPLE  =                    T",
+        "BITPIX  =                   64",
+        "NAXIS   =                    1",
+        "NAXIS1  =                    2",
+        "BZERO   =  9223372036854775808",
+        "BSCALE  =                    1",
+        "V1      =                1.E5 ",
+        "V2      =              1.D-03 ",
+        "V3      =              .5D+2  ",
+        "END"
+      ])
+      val i64Payload = Word8Array.array (2880, 0w0)
+      val () = Binary.setI64BE (i64Payload, 0, Int64.toLarge (Option.valOf Int64.minInt))
+      val () = Binary.setI64BE (i64Payload, 8, IntInf.fromInt ~1)
+      val sciDoc = Fits.readBytes Fits.defaultReadOptions (Word8Vector.concat [sciHdrBytes, Word8Array.vector i64Payload])
+      val sciHdr = #header (Vector.sub (sciDoc, 0))
+      val sciImg = case #data (Vector.sub (sciDoc, 0)) of Fits.ImageData a => a | _ => raise Fail "expected ImageData"
+
+      val badRealBytes = Byte.stringToBytes (makeFitsHdrBlock [
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+        "NAXIS   =                    0",
+        "BADVAL  =              1.5XYZ ",
+        "END"
+      ])
+
+      val longContStr = String.concat (List.tabulate (300, fn i =>
+        "SEG" ^ Int.toString (i mod 10) ^ "0123456789ABCDEF"))
+      val contDoc = Vector.fromList [
+        Fits.primaryHdu (Fits.setCard (Fits.emptyHeader, "BIGSTR", Fits.ValString longContStr, NONE), NONE)
+      ]
+      val contBack = Fits.readBytes Fits.defaultReadOptions (Fits.writeBytes Fits.defaultWriteOptions contDoc)
+
+      (* 4. ASCII TABLE round-trip with Byte, Int16, Float32 tiny exponents *)
+      val ascTbl = FitsTable.fromColumns [
+        {spec = colSpec ("B", FitsTable.ColByte, FitsTable.Fixed 1, NONE, NONE, NONE, NONE),
+         cells = Vector.fromList [FitsTable.ByteCell (Word8Vector.fromList [0w200]), FitsTable.ByteCell (Word8Vector.fromList [0w5])]},
+        {spec = colSpec ("I16", FitsTable.ColInt16, FitsTable.Fixed 1, NONE, NONE, NONE, NONE),
+         cells = Vector.fromList [FitsTable.Int16Cell (Vector.fromList [~12345]), FitsTable.Int16Cell (Vector.fromList [32000])]},
+        {spec = colSpec ("F32", FitsTable.ColFloat32, FitsTable.Fixed 1, NONE, NONE, NONE, NONE),
+         cells = Vector.fromList [FitsTable.Float32Cell (Vector.fromList [1.234567e~11]), FitsTable.Float32Cell (Vector.fromList [~9.8765e~20])]},
+        {spec = colSpec ("F64", FitsTable.ColFloat64, FitsTable.Fixed 1, NONE, NONE, NONE, NONE),
+         cells = Vector.fromList [FitsTable.Float64Cell (Vector.fromList [~1.23456789012345e~250]), FitsTable.Float64Cell (Vector.fromList [42.5])]}
+      ]
+      val ascDocBytes = Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+        Fits.primaryHdu (Fits.emptyHeader, NONE),
+        Fits.asciiTableHdu (SOME "ASCAUDIT", Fits.emptyHeader, ascTbl)
+      ])
+      val ascDocBack = Fits.readBytes Fits.defaultReadOptions ascDocBytes
+      val ascTblBack = case #data (Vector.sub (ascDocBack, 1)) of Fits.TableData t => t | _ => raise Fail "expected TableData"
+      val ascB = FitsTable.getInt64s (ascTblBack, "B")
+      val ascI16 = FitsTable.getInt64s (ascTblBack, "I16")
+      val ascF32 = FitsTable.getReals (ascTblBack, "F32")
+      val ascF64 = FitsTable.getReals (ascTblBack, "F64")
+
+      (* 5. BINTABLE NullCell preserves NaN for Float64 and TNULL for Int32; rejects bad fixed vector len *)
+      val nullBinTbl = FitsTable.fromColumns [
+        {spec = colSpec ("F", FitsTable.ColFloat64, FitsTable.Fixed 1, NONE, NONE, NONE, NONE),
+         cells = Vector.fromList [FitsTable.Float64Cell (Vector.fromList [2.5]), FitsTable.NullCell]},
+        {spec = colSpec ("K", FitsTable.ColInt32, FitsTable.Fixed 1, NONE, NONE, NONE, SOME (Int64.fromInt ~999)),
+         cells = Vector.fromList [FitsTable.Int32Cell (Vector.fromList [Int32.fromInt 7]), FitsTable.NullCell]}
+      ]
+      val nullBinBack = Fits.readBytes Fits.defaultReadOptions (Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+        Fits.primaryHdu (Fits.emptyHeader, NONE),
+        Fits.binTableHdu (SOME "NULLBIN", Fits.emptyHeader, nullBinTbl)
+      ]))
+      val nullBinTblBack = case #data (Vector.sub (nullBinBack, 1)) of Fits.TableData t => t | _ => raise Fail "expected TableData"
+      val nullBinF = FitsTable.getReals (nullBinTblBack, "F")
+      val nullBinK = FitsTable.getInt64s (nullBinTblBack, "K")
+
+      val badLenTbl = FitsTable.fromColumns [
+        {spec = colSpec ("V", FitsTable.ColInt32, FitsTable.Fixed 3, NONE, NONE, NONE, NONE),
+         cells = Vector.fromList [FitsTable.Int32Cell (Vector.fromList [Int32.fromInt 1])]}
+      ]
+
+      (* 6. BINTABLE VLA heap aliasing OOM bomb rejected by Fits.readBytes and FitsStream.streamTableRows *)
+      val vlaBombBytes =
+        let
+          val hdr1 = makeFitsHdrBlock [
+            "SIMPLE  =                    T",
+            "BITPIX  =                    8",
+            "NAXIS   =                    0",
+            "EXTEND  =                    T",
+            "END"
+          ]
+          val hdr2 = makeFitsHdrBlock [
+            "XTENSION= 'BINTABLE'",
+            "BITPIX  =                    8",
+            "NAXIS   =                    2",
+            "NAXIS1  =                    8",
+            "NAXIS2  =                  200",
+            "PCOUNT  =                  200",
+            "GCOUNT  =                    1",
+            "TFIELDS =                    1",
+            "TTYPE1  = 'VLA     '",
+            "TFORM1  = '1PB(200)'",
+            "END"
+          ]
+          val dataArr = Word8Array.array (2880, 0w0)
+          fun setRow r =
+            if r >= 200 then ()
+            else (
+              Binary.setI32BE (dataArr, r * 8, Int32.fromInt 200);
+              Binary.setI32BE (dataArr, r * 8 + 4, Int32.fromInt 0);
+              setRow (r + 1)
+            )
+          val () = setRow 0
+        in
+          Word8Vector.concat [Byte.stringToBytes (hdr1 ^ hdr2), Word8Array.vector dataArr]
+        end
+      val tightHeapLim : AstroLimits.t = {
+        maxFileBytes = #maxFileBytes AstroLimits.default,
+        maxHeaderCards = #maxHeaderCards AstroLimits.default,
+        maxHdus = #maxHdus AstroLimits.default,
+        maxAxes = #maxAxes AstroLimits.default,
+        maxElements = #maxElements AstroLimits.default,
+        maxHeapBytes = 10000,
+        maxTileBytes = #maxTileBytes AstroLimits.default,
+        maxTableRows = #maxTableRows AstroLimits.default,
+        maxTableCols = #maxTableCols AstroLimits.default,
+        maxSpkSegments = #maxSpkSegments AstroLimits.default,
+        maxMocRanges = #maxMocRanges AstroLimits.default,
+        maxSources = #maxSources AstroLimits.default,
+        maxXmlDepth = #maxXmlDepth AstroLimits.default
+      }
+      val tightHeapOpts : Fits.read_options = {
+        limits = tightHeapLim, strict = false,
+        verifyChecksums = false, autoGunzip = false, decompressTiles = true
+      }
+
+      (* 7. Crafted overflowing ASCII TABLE Int32 & bad TFORM F10.abc.xyz *)
+      val overflowAsciiBytes = Byte.stringToBytes (
+        makeFitsHdrBlock [
+          "SIMPLE  =                    T",
+          "BITPIX  =                    8",
+          "NAXIS   =                    0",
+          "EXTEND  =                    T",
+          "END"
+        ] ^
+        makeFitsHdrBlock [
+          "XTENSION= 'TABLE   '",
+          "BITPIX  =                    8",
+          "NAXIS   =                    2",
+          "NAXIS1  =                   10",
+          "NAXIS2  =                    1",
+          "PCOUNT  =                    0",
+          "GCOUNT  =                    1",
+          "TFIELDS =                    1",
+          "TBCOL1  =                    1",
+          "TFORM1  = 'I10     '",
+          "END"
+        ] ^
+        pad2880 "9999999999")
+
+      val badAsciiTformBytes = Byte.stringToBytes (
+        makeFitsHdrBlock [
+          "SIMPLE  =                    T",
+          "BITPIX  =                    8",
+          "NAXIS   =                    0",
+          "EXTEND  =                    T",
+          "END"
+        ] ^
+        makeFitsHdrBlock [
+          "XTENSION= 'TABLE   '",
+          "BITPIX  =                    8",
+          "NAXIS   =                    2",
+          "NAXIS1  =                   10",
+          "NAXIS2  =                    1",
+          "PCOUNT  =                    0",
+          "GCOUNT  =                    1",
+          "TFIELDS =                    1",
+          "TBCOL1  =                    1",
+          "TFORM1  = 'F10.2.3 '",
+          "END"
+        ] ^
+        pad2880 "       1.0")
+
+      (* 8. HCOMPRESS_1 wide 2048x1 row tile (active-region quadtree O(npix) memory) *)
+      val row2048 = FitsArray.fromReals2d {width = 2048, height = 1, bitpix = FitsArray.I16}
+        (fn (x, _) => Real.fromInt ((x * 37) mod 500 - 250))
+      val hcompRowBytes = Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+        Fits.primaryHdu (Fits.emptyHeader, NONE),
+        Fits.compressedImageHdu (SOME "HROW", Fits.emptyHeader,
+          {compression = Fits.TileHcompress1 {scale = 0.0, smooth = false},
+           tileShape = SOME [2048, 1], quantize = Fits.QuantNone}, row2048)
+      ])
+      val hcompRowBack = Fits.readBytes Fits.defaultReadOptions hcompRowBytes
+      val hcompRowImg = case #data (Vector.sub (hcompRowBack, 1)) of Fits.ImageData a => a | _ => raise Fail "expected ImageData"
+
+      (* 9. ZIMAGE RICE_1 + QuantSubtractiveDither2 on extreme F64 (~1e308, 0.0, +1e308, NaN) *)
+      val extF64 = FitsArray.fromRealVector {shape = [4, 1], bitpix = FitsArray.F64}
+        (Vector.fromList [~1.0e308, 0.0, 1.0e308, 0.0 / 0.0])
+      val extZBytes = Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+        Fits.primaryHdu (Fits.emptyHeader, NONE),
+        Fits.compressedImageHdu (SOME "ZEXT", Fits.emptyHeader,
+          {compression = Fits.TileRice1 {blockSize = 4, bytePix = 4},
+           tileShape = SOME [4, 1],
+           quantize = Fits.QuantSubtractiveDither2 {qLevel = 16.0, seed = 1}}, extF64)
+      ])
+      val extZBack = Fits.readBytes Fits.defaultReadOptions extZBytes
+      val extZImg = case #data (Vector.sub (extZBack, 1)) of Fits.ImageData a => a | _ => raise Fail "expected ImageData"
+
+      (* 10. NOCOMPRESS F64 ZIMAGE with stray ZSCALE/ZZERO cards still decodes raw F64 (not I32) *)
+      val nocompF64 = FitsArray.fromRealVector {shape = [2, 2], bitpix = FitsArray.F64}
+        (Vector.fromList [1.25, ~2.5, 3.75, 4.5])
+      val nocompRawDoc = Fits.readBytes {
+        limits = AstroLimits.default, strict = false,
+        verifyChecksums = false, autoGunzip = false, decompressTiles = false
+      } (Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+        Fits.primaryHdu (Fits.emptyHeader, NONE),
+        Fits.compressedImageHdu (SOME "ZNC", Fits.emptyHeader,
+          {compression = Fits.TileNoCompress, tileShape = SOME [2, 2], quantize = Fits.QuantNone}, nocompF64)
+      ]))
+      val nocompZHdu = Vector.sub (nocompRawDoc, 1)
+      val nocompWithZscaleHdr =
+        Fits.setCard (Fits.setCard (#header nocompZHdu, "ZSCALE", Fits.ValReal 2.0, NONE), "ZZERO", Fits.ValReal 10.0, NONE)
+      val nocompWithZscaleBytes = Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+        Vector.sub (nocompRawDoc, 0),
+        {kind = Fits.BinTableExt, header = nocompWithZscaleHdr, data = #data nocompZHdu}
+      ])
+      val nocompDecoded = Fits.readBytes Fits.defaultReadOptions nocompWithZscaleBytes
+      val nocompImg = case #data (Vector.sub (nocompDecoded, 1)) of Fits.ImageData a => a | _ => raise Fail "expected ImageData"
+
+      (* 11. Crafted RICE_1 huge unary zero run & crafted PLIO_1 negative pvRef *)
+      val riceZeroBombBytes =
+        let
+          val rawDoc = Fits.readBytes {
+            limits = AstroLimits.default, strict = false,
+            verifyChecksums = false, autoGunzip = false, decompressTiles = false
+          } (Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+            Fits.primaryHdu (Fits.emptyHeader, NONE),
+            Fits.compressedImageHdu (SOME "ZR", Fits.emptyHeader,
+              {compression = Fits.TileRice1 {blockSize = 16, bytePix = 2},
+               tileShape = SOME [16, 1], quantize = Fits.QuantNone},
+              FitsArray.fromReals2d {width = 16, height = 1, bitpix = FitsArray.I16} (fn _ => 0.0))
+          ]))
+          val zHdu = Vector.sub (rawDoc, 1)
+          val tbl = case #data zHdu of Fits.TableData t => t | _ => raise Fail "expected TableData"
+          (* bytePix=2: 2 header bytes (0,0), fsField=1 (k=0) = 0001 in top 4 bits, then 20000 zero bytes -> >160000 unary zeros *)
+          val badRice = Word8Vector.tabulate (20004, fn i => if i = 2 then 0wx10 else 0w0)
+          val newCols = List.map (fn sp =>
+            if String.map Char.toUpper (#name sp) = "COMPRESSED_DATA" then
+              {spec = sp, cells = Vector.fromList [FitsTable.ByteCell badRice]}
+            else {spec = sp, cells = FitsTable.getColumn (tbl, #name sp)}) (FitsTable.schema tbl)
+        in
+          Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+            Vector.sub (rawDoc, 0),
+            {kind = Fits.BinTableExt,
+             header = Fits.setCard (#header zHdu, "PCOUNT", Fits.ValInt 20004, NONE),
+             data = Fits.TableData (FitsTable.fromColumns newCols)}
+          ])
+        end
+
+      val plioNegBombBytes =
+        let
+          val rawDoc = Fits.readBytes {
+            limits = AstroLimits.default, strict = false,
+            verifyChecksums = false, autoGunzip = false, decompressTiles = false
+          } (Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+            Fits.primaryHdu (Fits.emptyHeader, NONE),
+            Fits.compressedImageHdu (SOME "ZP", Fits.emptyHeader,
+              {compression = Fits.TilePlio1, tileShape = SOME [4, 1], quantize = Fits.QuantNone},
+              FitsArray.fromReals2d {width = 4, height = 1, bitpix = FitsArray.I16} (fn _ => 0.0))
+          ]))
+          val zHdu = Vector.sub (rawDoc, 1)
+          val tbl = case #data zHdu of Fits.TableData t => t | _ => raise Fail "expected TableData"
+          (* 8 16-bit words: llFirst=7, 0, llLen=8, 0,0,0,0, op=3 (sub) data=10 -> pv = 1 - 10 = -9 *)
+          val plioArr = Word8Array.array (16, 0w0)
+          val () = Binary.setI16BE (plioArr, 0, 7)
+          val () = Binary.setI16BE (plioArr, 4, 8)
+          val () = Binary.setI16BE (plioArr, 14, 3 * 4096 + 10)
+          val newCols = List.map (fn sp =>
+            if String.map Char.toUpper (#name sp) = "COMPRESSED_DATA" then
+              {spec = sp, cells = Vector.fromList [FitsTable.ByteCell (Word8Array.vector plioArr)]}
+            else {spec = sp, cells = FitsTable.getColumn (tbl, #name sp)}) (FitsTable.schema tbl)
+        in
+          Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+            Vector.sub (rawDoc, 0),
+            {kind = Fits.BinTableExt,
+             header = Fits.setCard (#header zHdu, "PCOUNT", Fits.ValInt 16, NONE),
+             data = Fits.TableData (FitsTable.fromColumns newCols)}
+          ])
+        end
+
+      (* 12. FitsStream.beginImage with non-empty user header preserves FITS mandatory keyword order under strict=true *)
+      val (streamSink, getStreamOut) = ByteSink.toBytes ()
+      val sw = FitsStream.openWriter {writeChecksums = true, gzipOutput = false} streamSink
+      val () = FitsStream.writePrimaryEmpty (sw, Fits.emptyHeader)
+      val userObjHdr = Fits.setCard (Fits.emptyHeader, "OBJECT", Fits.ValString "M31", SOME "target")
+      val imgS = FitsStream.beginImage {
+        writer = sw, isPrimary = false, extname = SOME "ORDERED",
+        header = userObjHdr, bitpix = FitsArray.I16, shape = [4, 2],
+        scaling = FitsArray.unitScaling
+      }
+      val () = FitsStream.writeImageChunk (imgS, FitsArray.fromReals2d {width = 4, height = 2, bitpix = FitsArray.I16} (fn (x, y) => Real.fromInt (x + y)))
+      val () = FitsStream.finishImage imgS
+      val () = FitsStream.closeWriter sw
+      val orderedDoc = Fits.readBytes {
+        limits = AstroLimits.default, strict = true,
+        verifyChecksums = true, autoGunzip = false, decompressTiles = true
+      } (getStreamOut ())
+    in
+      check ("FitsArray Inf * bscale=0 returns NONE (not SOME NaN)",
+        not (Option.isSome infPhys0) andalso (case infPhys1 of SOME v => approx (1.0e~12, v, 5.0) | NONE => false));
+      check ("FitsArray sigmaClipStats handles 1e200 magnitude without overflow",
+        #count bigClip = 9 andalso approxRel (1.0e~6, 0.0, #mean bigClip, 1.0e200));
+      check ("FitsArray extreme floats clamp cleanly to Int64 bounds",
+        clampMax = Option.valOf Int64.maxInt andalso clampMin = Option.valOf Int64.minInt);
+      check ("FitsTable Inf * tscale=0 returns NONE and parseTform accepts rAw",
+        not (Option.isSome (Vector.sub (infReals, 0)))
+        andalso (case Vector.sub (infReals, 1) of SOME v => approx (1.0e~12, v, 1.0) | NONE => false)
+        andalso rawCt = FitsTable.ColAscii andalso rawRep = FitsTable.Fixed 16);
+      Expect.raises ("FitsTable.parseTform rejects 16A0", isAstroErr AstroError.FormatError,
+        fn () => FitsTable.parseTform "16A0");
+      Expect.raises ("FitsTable.parseTform rejects 4J2", isAstroErr AstroError.FormatError,
+        fn () => FitsTable.parseTform "4J2");
+      check ("FITS header scientific notation (1.E5, 1.D-03, .5D+2) and BITPIX=64 BZERO=2^63",
+        (case Fits.getReal (sciHdr, "V1") of SOME v => approx (1.0e~9, v, 1.0e5) | NONE => false)
+        andalso (case Fits.getReal (sciHdr, "V2") of SOME v => approx (1.0e~12, v, 1.0e~3) | NONE => false)
+        andalso (case Fits.getReal (sciHdr, "V3") of SOME v => approx (1.0e~9, v, 50.0) | NONE => false)
+        andalso (case FitsArray.getPhysical (sciImg, [0]) of SOME v => approx (1.0e~12, v, 0.0) | NONE => false));
+      Expect.raises ("FITS header rejects trailing junk 1.5XYZ in strict mode",
+        isAstroErr AstroError.FormatError,
+        fn () => Fits.readBytes {
+          limits = AstroLimits.default, strict = true,
+          verifyChecksums = false, autoGunzip = false, decompressTiles = true
+        } badRealBytes);
+      check ("300-card CONTINUE string parses cleanly",
+        Fits.getString (#header (Vector.sub (contBack, 0)), "BIGSTR") = SOME longContStr);
+      check ("ASCII TABLE round-trips Byte, Int16, Float32 small exponents, and Float64",
+        Vector.sub (ascB, 0) = SOME (Int64.fromInt 200)
+        andalso Vector.sub (ascI16, 0) = SOME (Int64.fromInt ~12345)
+        andalso (case Vector.sub (ascF32, 0) of SOME v => approxRel (1.0e~5, 0.0, v, 1.234567e~11) | NONE => false)
+        andalso (case Vector.sub (ascF32, 1) of SOME v => approxRel (1.0e~5, 0.0, v, ~9.8765e~20) | NONE => false)
+        andalso (case Vector.sub (ascF64, 0) of SOME v => approxRel (1.0e~12, 0.0, v, ~1.23456789012345e~250) | NONE => false));
+      check ("BINTABLE NullCell preserves NaN for Float64 and TNULL for Int32",
+        (case Vector.sub (nullBinF, 0) of SOME v => approx (1.0e~12, v, 2.5) | NONE => false)
+        andalso not (Option.isSome (Vector.sub (nullBinF, 1)))
+        andalso Vector.sub (nullBinK, 0) = SOME (Int64.fromInt 7)
+        andalso not (Option.isSome (Vector.sub (nullBinK, 1))));
+      Expect.raises ("BINTABLE write rejects mismatched fixed vector length",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => Fits.writeBytes Fits.defaultWriteOptions (Vector.fromList [
+          Fits.primaryHdu (Fits.emptyHeader, NONE),
+          Fits.binTableHdu (SOME "BADLEN", Fits.emptyHeader, badLenTbl)
+        ]));
+      Expect.raises ("Fits.readBytes rejects VLA heap aliasing OOM bomb with LimitExceeded",
+        isAstroErr AstroError.LimitExceeded,
+        fn () => Fits.readBytes tightHeapOpts vlaBombBytes);
+      Expect.raises ("FitsStream.streamTableRows rejects VLA heap aliasing OOM bomb with LimitExceeded",
+        isAstroErr AstroError.LimitExceeded,
+        fn () =>
+          let val r = FitsStream.openReader tightHeapOpts (ByteSource.fromBytes vlaBombBytes)
+          in (FitsStream.streamTableRows {reader = r, hduIndex = 1, chunkRows = 200} (fn _ => ());
+              FitsStream.closeReader r) end);
+      Expect.raises ("ASCII TABLE overflowing Int32 raises FormatError (never Overflow)",
+        isAstroErr AstroError.FormatError,
+        fn () => Fits.readBytes Fits.defaultReadOptions overflowAsciiBytes);
+      Expect.raises ("ASCII TABLE malformed F10.2.3 raises FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => Fits.readBytes Fits.defaultReadOptions badAsciiTformBytes);
+      check ("HCOMPRESS_1 2048x1 row tile round-trips bit-exact",
+        approx (1.0e~12, FitsArray.getPhysical2d (hcompRowImg, 0, 0), FitsArray.getPhysical2d (row2048, 0, 0))
+        andalso approx (1.0e~12, FitsArray.getPhysical2d (hcompRowImg, 2047, 0), FitsArray.getPhysical2d (row2048, 2047, 0)));
+      check ("ZIMAGE RICE_1+DITHER2 handles extreme ~1e308/+1e308/0.0/NaN without overflow",
+        (case FitsArray.getPhysical (extZImg, [1, 0]) of SOME v => approx (1.0e~12, v, 0.0) | NONE => false)
+        andalso not (Option.isSome (FitsArray.getPhysical (extZImg, [3, 0])))
+        andalso (case FitsArray.getPhysical (extZImg, [0, 0]) of SOME v => v < ~0.99e308 | NONE => false)
+        andalso (case FitsArray.getPhysical (extZImg, [2, 0]) of SOME v => v > 0.99e308 | NONE => false));
+      check ("NOCOMPRESS F64 ZIMAGE ignores stray ZSCALE/ZZERO cards",
+        approx (1.0e~12, FitsArray.getPhysical2d (nocompImg, 0, 0), 1.25)
+        andalso approx (1.0e~12, FitsArray.getPhysical2d (nocompImg, 1, 1), 4.5));
+      Expect.raises ("RICE_1 huge unary zero bomb raises FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => Fits.readBytes Fits.defaultReadOptions riceZeroBombBytes);
+      Expect.raises ("PLIO_1 negative pixel value bomb raises FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => Fits.readBytes Fits.defaultReadOptions plioNegBombBytes);
+      check ("FitsStream.beginImage with user OBJECT card keeps XTENSION first under strict=true",
+        Fits.getString (#header (Vector.sub (orderedDoc, 1)), "OBJECT") = SOME "M31")
+    end
+
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
     handle AstroError.Error e => Expect.fail (AstroError.format e)
@@ -1136,6 +1560,7 @@ struct
        Test.it "fits-table" (fn () => wrapDiag testFitsTable),
        Test.it "fits-container-tile-surgical" (fn () => wrapDiag testFitsAndCompression),
        Test.it "fits-stream" (fn () => wrapDiag testFitsStream),
+       Test.it "fits-io-audit-regressions" (fn () => wrapDiag testFitsIoAuditRegressions),
        Test.it "wcs-projections-and-distortions" (fn () => wrapDiag testWcsProjectionsAndDistortions),
        Test.it "prop-wcs-tan-roundtrip" propWcsTanRoundTrip]
 end

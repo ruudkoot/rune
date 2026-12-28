@@ -412,25 +412,55 @@ struct
                   val fVec = Vector.fromList remFacs
                   val lc = IntPoly.lead curF
                   val maxCard = r div 2
+                  val halfDeg = IntPoly.degree curF div 2
+                  fun subsetDeg idxs =
+                    List.foldl (fn (idx, s) => s + IntPoly.degree (Vector.sub (fVec, idx))) 0 idxs
+                  fun compOf idxs =
+                    let
+                      fun inIdxs i = List.exists (fn j => j = i) idxs
+                      fun go (i, acc) =
+                        if i < 0 then acc
+                        else if inIdxs i then go (i - 1, acc)
+                        else go (i - 1, i :: acc)
+                    in
+                      go (r - 1, [])
+                    end
+                  fun liftSubset idxs =
+                    let
+                      val prodMod =
+                        List.foldl (fn (idx, pAcc) =>
+                          modMulPoly (pAcc, Vector.sub (fVec, idx), mMod))
+                          (IntPoly.const (IntInf.mod (lc, mMod))) idxs
+                    in
+                      IntPoly.primitivePart (centerLiftPoly (prodMod, mMod))
+                    end
                   fun tryCard card =
                     if card > maxCard then NONE
                     else
                       let
                         fun choose (startIdx, left, idxs) =
                           if left = 0 then
-                            let
-                              val prodMod =
-                                List.foldl (fn (idx, pAcc) =>
-                                  modMulPoly (pAcc, Vector.sub (fVec, idx), mMod))
-                                  (IntPoly.const (IntInf.mod (lc, mMod))) idxs
-                              val cand = IntPoly.primitivePart (centerLiftPoly (prodMod, mMod))
-                            in
-                              if IntPoly.degree cand > 0 andalso IntPoly.degree cand < IntPoly.degree curF then
-                                case IntPoly.exactDiv (curF, cand) of
-                                  SOME q => SOME (cand, q, idxs)
-                                | NONE => NONE
-                              else NONE
-                            end
+                            if subsetDeg idxs <= halfDeg then
+                              let
+                                val cand = liftSubset idxs
+                              in
+                                if IntPoly.degree cand > 0 andalso IntPoly.degree cand < IntPoly.degree curF then
+                                  case IntPoly.exactDiv (curF, cand) of
+                                    SOME q => SOME (cand, q, idxs)
+                                  | NONE => NONE
+                                else NONE
+                              end
+                            else
+                              let
+                                (* Reconstruct smaller-degree complement so Landau-Mignotte 2^(d/2) always holds *)
+                                val compCand = liftSubset (compOf idxs)
+                              in
+                                if IntPoly.degree compCand > 0 andalso IntPoly.degree compCand < IntPoly.degree curF then
+                                  case IntPoly.exactDiv (curF, compCand) of
+                                    SOME fac => SOME (IntPoly.primitivePart fac, compCand, idxs)
+                                  | NONE => NONE
+                                else NONE
+                              end
                           else
                             let
                               fun iter i =
@@ -626,11 +656,20 @@ struct
                           tryVecs (fRem, aliveMask, vs, fOut)
                         else
                           let
+                            val subDeg =
+                              List.foldl (fn (idx, s) => s + IntPoly.degree (Vector.sub (hVec, idx))) 0 validIdxs
+                            val testIdxs =
+                              if subDeg <= IntPoly.degree fRem div 2 then validIdxs
+                              else
+                                List.filter
+                                  (fn i => Vector.sub (aliveMask, i) andalso
+                                           not (List.exists (fn j => j = i) validIdxs))
+                                  (List.tabulate (r, fn i => i))
                             val lcRem = IntPoly.lead fRem
                             val prodMod =
                               List.foldl (fn (idx, pAcc) =>
                                 modMulPoly (pAcc, Vector.sub (hVec, idx), mMod))
-                                (IntPoly.const (IntInf.mod (lcRem, mMod))) validIdxs
+                                (IntPoly.const (IntInf.mod (lcRem, mMod))) testIdxs
                             val cand = IntPoly.primitivePart (centerLiftPoly (prodMod, mMod))
                           in
                             if IntPoly.degree cand > 0 andalso IntPoly.degree cand < IntPoly.degree fRem then
@@ -639,18 +678,18 @@ struct
                                   let
                                     val newMask = Vector.tabulate (r, fn i =>
                                       Vector.sub (aliveMask, i) andalso
-                                      not (List.exists (fn j => j = i) validIdxs))
+                                      not (List.exists (fn j => j = i) testIdxs))
                                     val subFacs =
-                                      if List.length validIdxs <= 1 then [cand]
-                                      else if List.length validIdxs <= 4 then
+                                      if List.length testIdxs <= 1 then [cand]
+                                      else if List.length testIdxs <= 4 then
                                         let
-                                          val subL = List.map (fn i => Vector.sub (hVec, i)) validIdxs
+                                          val subL = List.map (fn i => Vector.sub (hVec, i)) testIdxs
                                         in
                                           zassenhausRecombine (cand, subL, mMod)
                                         end
                                       else
                                         let
-                                          val subP = List.map (fn i => Vector.sub (fpVec, i)) validIdxs
+                                          val subP = List.map (fn i => Vector.sub (fpVec, i)) testIdxs
                                         in
                                           vanHoeijFactor (cand, p, subP)
                                         end
@@ -667,7 +706,8 @@ struct
         end
 
       fun runRounds (curF : IntPoly.t, curFacsP : IntPoly.t list,
-                     candBasis : IntInf.int vector list, kStart : int, acc : IntPoly.t list)
+                     candBasis : IntInf.int vector list, kStart : int,
+                     trySmallFirst : bool, acc : IntPoly.t list)
             : IntPoly.t list =
         let
           val r = List.length curFacsP
@@ -691,7 +731,7 @@ struct
             in
               zassenhausRecombine (curF, lifted, mMod) @ acc
             end
-          else if List.length candBasis <= 4 then
+          else if trySmallFirst andalso List.length candBasis <= 4 then
             let
               val mig = IntInf.* (twoI, IntInf.* (IntPoly.lead curF, mignotteBound curF))
               val liftExp = ceilLogBase (mig, p)
@@ -720,18 +760,17 @@ struct
               if IntPoly.degree remF <= 0 then acc1
               else if List.length remP <= 1 then IntPoly.primitivePart remF :: acc1
               else if List.length remP <= 4 then zassenhausRecombine (remF, remL, mMod) @ acc1
-              else
+              else if List.length remP < r then
                 let
                   val rRem = List.length remP
                   val idRem = List.tabulate (rRem, fn i =>
                     Vector.tabulate (rRem, fn j => if i = j then oneI else zeroI))
-                  val nextK = if rRem < r then 1 else kStart + 4
                 in
-                  if nextK > Int.min (IntPoly.degree remF, 2 * rRem) then
-                    zassenhausRecombine (remF, remL, mMod) @ acc1
-                  else
-                    runRounds (remF, remP, idRem, nextK, acc1)
+                  runRounds (remF, remP, idRem, 1, false, acc1)
                 end
+              else
+                (* Retain reduced candBasis and proceed directly to next LLL round *)
+                runRounds (remF, remP, candBasis, kStart, false, acc1)
             end
           else
             let
@@ -745,6 +784,7 @@ struct
                 in
                   (k, e, powInf (p, e))
                 end) ks
+              val bShiftVec = Vector.fromList bShifts
               val maxB = List.foldl (fn ((_, e, _), mx) => Int.max (e, mx)) 0 bShifts
               val extraBits = r + 24
               val minExtraExp = ceilLogBase (IntInf.<< (oneI, Word.fromInt extraBits), p)
@@ -754,28 +794,40 @@ struct
               val pSums = List.map (fn h => powerSumsMod (h, lc, kEnd, mMod)) lifted
               val pSumVec = Vector.fromList pSums
               val wScale = IntInf.fromInt (r + 1)
-              val numCols = List.length bShifts
+              val numCols = Vector.length bShiftVec
+              val pDiffVec = Vector.tabulate (numCols, fn c =>
+                let val (_, bExp, _) = Vector.sub (bShiftVec, c) in
+                  powInf (p, liftExp - bExp)
+                end)
+              (* Pre-round power sums per individual modular factor so any 0/1 combination
+                 incurs rounding error <= (r+1)/2 regardless of candBasis coordinates. *)
+              val uTable = Vector.tabulate (r, fn i =>
+                let val psI = Vector.sub (pSumVec, i) in
+                  Vector.tabulate (numCols, fn c =>
+                    let val (k, _, pB) = Vector.sub (bShiftVec, c) in
+                      roundDivNearest (centerLift (Vector.sub (psI, k), mMod), pB)
+                    end)
+                end)
 
               val topRows =
                 List.map (fn bRow =>
                   let
                     val firstPart = List.tabulate (r, fn i => IntInf.* (wScale, Vector.sub (bRow, i)))
                     val tailPart =
-                      List.map (fn (k, bExp, pB) =>
+                      List.tabulate (numCols, fn c =>
                         let
-                          val pDiff = powInf (p, liftExp - bExp)
-                          val sumRaw =
-                            List.foldl (fn (i, accS) =>
-                              let
-                                val ci = Vector.sub (bRow, i)
-                              in
-                                if ci = zeroI then accS
-                                else IntInf.+ (accS, IntInf.* (ci, Vector.sub (Vector.sub (pSumVec, i), k)))
-                              end) zeroI (List.tabulate (r, fn i => i))
-                          val uVal = roundDivNearest (centerLift (sumRaw, mMod), pB)
+                          val pDiff = Vector.sub (pDiffVec, c)
+                          fun sumLoop (i, accS) =
+                            if i >= r then accS
+                            else
+                              let val ci = Vector.sub (bRow, i) in
+                                if ci = zeroI then sumLoop (i + 1, accS)
+                                else sumLoop (i + 1, IntInf.+ (accS,
+                                  IntInf.* (ci, Vector.sub (Vector.sub (uTable, i), c))))
+                              end
                         in
-                          centerLift (uVal, pDiff)
-                        end) bShifts
+                          centerLift (sumLoop (0, zeroI), pDiff)
+                        end)
                   in
                     firstPart @ tailPart
                   end) candBasis
@@ -783,8 +835,7 @@ struct
               val modRows =
                 List.tabulate (numCols, fn colIdx =>
                   let
-                    val (_, bExp, _) = List.nth (bShifts, colIdx)
-                    val pDiff = powInf (p, liftExp - bExp)
+                    val pDiff = Vector.sub (pDiffVec, colIdx)
                   in
                     List.tabulate (r + numCols, fn j =>
                       if j = r + colIdx then pDiff else zeroI)
@@ -833,21 +884,21 @@ struct
               else if List.length remP = 1 then IntPoly.primitivePart remF :: acc1
               else if List.length remP = r then
                 if List.length newBasis <= 1 then IntPoly.primitivePart remF :: acc1
-                else runRounds (remF, remP, newBasis, kEnd + 1, acc1)
+                else runRounds (remF, remP, newBasis, kEnd + 1, true, acc1)
               else
                 let
                   val rRem = List.length remP
                   val idRem = List.tabulate (rRem, fn i =>
                     Vector.tabulate (rRem, fn j => if i = j then oneI else zeroI))
                 in
-                  runRounds (remF, remP, idRem, 1, acc1)
+                  runRounds (remF, remP, idRem, 1, false, acc1)
                 end
             end
         end
       val initBasis =
         List.tabulate (rInit, fn i => Vector.tabulate (rInit, fn j => if i = j then oneI else zeroI))
     in
-      runRounds (fInit, facsPInit, initBasis, 1, [])
+      runRounds (fInit, facsPInit, initBasis, 1, false, [])
     end
 
   fun factorIntPoly (p : IntPoly.t) : IntInf.int * (IntPoly.t * int) list =
@@ -1180,9 +1231,9 @@ struct
                           Option.valOf (IntPoly.exactDiv (fLeft0, lin))
                         end
                       else fLeft0
-                    val accR = iso (fRight, mid, hi, accMid)
+                    val accR = iso (IntPoly.primitivePart fRight, mid, hi, accMid)
                   in
-                    iso (fLeft, lo, mid, accR)
+                    iso (IntPoly.primitivePart fLeft, lo, mid, accR)
                   end
               end
           end
@@ -1348,15 +1399,16 @@ struct
       else go (d - 1, Vector.sub (cs, d), ComplexBall.zero)
     end
 
-  fun evalComplexPolyMid (prec : int, csMid : ComplexBall.t vector, z : ComplexBall.t)
-        : ComplexBall.t * ComplexBall.t =
+  (* Compute Newton step P(z)/P'(z) directly, using reciprocal evaluation for |z| > 1
+     to avoid computing z^d and overflowing/losing precision on large roots. *)
+  fun evalComplexNewtonStep (prec : int, csMid : ComplexBall.t vector, z : ComplexBall.t)
+        : ComplexBall.t option =
     let
       val d = Vector.length csMid - 1
       val zAbs = ComplexBall.abs prec z
     in
       if RealBall.provablyGt (zAbs, RealBall.one) then
         let
-          (* Evaluate via reciprocal polynomial at w = 1/z to avoid overflow *)
           val w = ComplexBall.inv prec z
           fun goRev (i, rVal, drVal) =
             if i > d then (rVal, drVal)
@@ -1369,17 +1421,38 @@ struct
                 goRev (i + 1, rNext, drNext)
               end
           val (rVal, drVal) = goRev (1, Vector.sub (csMid, 0), ComplexBall.zero)
-          val zPowD = ComplexBall.powInt prec (z, IntInf.fromInt d)
-          val zPowDm1 = ComplexBall.powInt prec (z, IntInf.fromInt (d - 1))
-          val pVal = ComplexBall.mul prec (zPowD, rVal)
-          val term1 = ComplexBall.mul prec (ComplexBall.fromInt d, ComplexBall.mul prec (zPowDm1, rVal))
-          val term2 = ComplexBall.mul prec (ComplexBall.powInt prec (z, IntInf.fromInt (d - 2)), drVal)
-          val dpVal = ComplexBall.sub prec (term1, term2)
         in
-          (pVal, dpVal)
+          if ComplexBall.containsZero rVal then NONE
+          else
+            let
+              val num = ComplexBall.mul prec (z, rVal)
+              val den =
+                ComplexBall.sub prec
+                  (ComplexBall.mul prec (ComplexBall.fromInt d, rVal),
+                   ComplexBall.mul prec (w, drVal))
+              val denSafe =
+                if ComplexBall.containsZero den then
+                  ComplexBall.fromRealBall (RealBall.fromRealExact 1.0E~30)
+                else den
+            in
+              SOME (ComplexBall.divide prec (num, denSafe))
+            end
         end
       else
-        evalComplexPolyDeriv (prec, csMid, z)
+        let
+          val (pv, dpv) = evalComplexPolyDeriv (prec, csMid, z)
+        in
+          if ComplexBall.containsZero pv then NONE
+          else
+            let
+              val dpvSafe =
+                if ComplexBall.containsZero dpv then
+                  ComplexBall.fromRealBall (RealBall.fromRealExact 1.0E~30)
+                else dpv
+            in
+              SOME (ComplexBall.divide prec (pv, dpvSafe))
+            end
+        end
     end
 
   fun ballMidComplex (z : ComplexBall.t) : ComplexBall.t =
@@ -1394,32 +1467,46 @@ struct
     let
       val d = Vector.length cs - 1
       val csMid = Vector.map ballMidComplex cs
-      (* Initial root radius bound using Cauchy bound on midpoints *)
+      (* Geometric / Fujiwara root scale in RealBall (overflow-free for arbitrary exponents) *)
       val lcMag = ComplexBall.abs 64 (Vector.sub (csMid, d))
-      val rInit =
+      val rInitBall =
         let
-          fun loop (k, mx) =
-            if k >= d then mx
+          fun loop (k, best) =
+            if k > d then best
             else
               let
-                val ckMag = ComplexBall.abs 64 (Vector.sub (csMid, k))
-                val ratio = RealBall.divide 64 (ckMag, lcMag)
-                val cand = RealBall.add 64 (RealBall.one, ratio)
+                val ckMag = ComplexBall.abs 64 (Vector.sub (csMid, d - k))
               in
-                loop (k + 1, RealBall.max 64 (mx, cand))
+                if RealBall.isZero ckMag orelse RealBall.containsZero ckMag then loop (k + 1, best)
+                else
+                  let
+                    val ratio = RealBall.divide 64 (ckMag, lcMag)
+                    val cand =
+                      if k = 1 then ratio
+                      else RealElem.exp 64
+                        (RealBall.divide 64 (RealElem.ln 64 ratio, RealBall.fromInt k))
+                  in
+                    if RealBall.isFinite cand then loop (k + 1, RealBall.max 64 (best, cand))
+                    else loop (k + 1, best)
+                  end
               end
-          val bound = loop (0, RealBall.one)
-          val radVal = RealBall.toReal bound
+          val raw = loop (1, RealBall.zero)
         in
-          if Real.isFinite radVal andalso radVal > 0.0 then 0.5 * radVal else 1.0
+          if RealBall.isFinite raw andalso RealBall.provablyGt (raw, RealBall.zero) then
+            RealBall.fromBigFloat (RealBall.mid raw)
+          else RealBall.one
         end
       val pi = 3.14159265358979323846
       val zs = Array.tabulate (d, fn j =>
         let
           val theta = 2.0 * pi * Real.fromInt j / Real.fromInt d + 0.17319 + 0.031 * Real.fromInt (j mod 5)
-          val r = rInit * (0.7 + 0.5 * Real.fromInt ((j * 7) mod d) / Real.fromInt (Int.max (1, d)))
-          val rx = RealBall.fromRealExact (r * Math.cos theta)
-          val ry = RealBall.fromRealExact (r * Math.sin theta)
+          val factor = RealBall.fromRealExact
+            (0.7 + 0.5 * Real.fromInt ((j * 7) mod d) / Real.fromInt (Int.max (1, d)))
+          val rBall = RealBall.mul 64 (rInitBall, factor)
+          val rx = RealBall.fromBigFloat (RealBall.mid
+            (RealBall.mul 64 (rBall, RealBall.fromRealExact (Math.cos theta))))
+          val ry = RealBall.fromBigFloat (RealBall.mid
+            (RealBall.mul 64 (rBall, RealBall.fromRealExact (Math.sin theta))))
         in
           ComplexBall.rect (rx, ry)
         end)
@@ -1433,39 +1520,35 @@ struct
               else
                 let
                   val zi = Array.sub (zs, i)
-                  val (pv, dpv) = evalComplexPolyMid (curPrec, csMid, zi)
                 in
-                  if ComplexBall.containsZero pv then updateI (i + 1)
-                  else
-                    let
-                      val dpvSafe =
-                        if ComplexBall.containsZero dpv then
-                          ComplexBall.fromRealBall (RealBall.fromRealExact 1.0E~30)
-                        else dpv
-                      val w = ComplexBall.divide curPrec (pv, dpvSafe)
-                      fun sumInv (j, acc) =
-                        if j >= d then acc
-                        else if j = i then sumInv (j + 1, acc)
-                        else
-                          let
-                            val diff = ComplexBall.sub curPrec (zi, Array.sub (zs, j))
-                          in
-                            if ComplexBall.containsZero diff then sumInv (j + 1, acc)
-                            else sumInv (j + 1, ComplexBall.add curPrec (acc, ComplexBall.inv curPrec diff))
-                          end
-                      val s = sumInv (0, ComplexBall.zero)
-                      val denom = ComplexBall.sub curPrec (ComplexBall.one, ComplexBall.mul curPrec (w, s))
-                      val delta =
-                        if ComplexBall.containsZero denom then w
-                        else ComplexBall.divide curPrec (w, denom)
-                      val zNext = ballMidComplex (ComplexBall.sub curPrec (zi, delta))
-                      val shiftMag = ComplexBall.abs 32 delta
-                      val sUp = Mag.add (RealBall.rad shiftMag, BigFloat.magUpper (RealBall.mid shiftMag))
-                    in
-                      if Mag.compare (sUp, !maxShift) = GREATER then maxShift := sUp else ();
-                      Array.update (zs, i, zNext);
-                      updateI (i + 1)
-                    end
+                  case evalComplexNewtonStep (curPrec, csMid, zi) of
+                    NONE => updateI (i + 1)
+                  | SOME w =>
+                      let
+                        fun sumInv (j, acc) =
+                          if j >= d then acc
+                          else if j = i then sumInv (j + 1, acc)
+                          else
+                            let
+                              val diff = ComplexBall.sub curPrec (zi, Array.sub (zs, j))
+                            in
+                              if ComplexBall.containsZero diff then sumInv (j + 1, acc)
+                              else sumInv (j + 1, ComplexBall.add curPrec (acc, ComplexBall.inv curPrec diff))
+                            end
+                        val s = sumInv (0, ComplexBall.zero)
+                        val denom = ComplexBall.sub curPrec (ComplexBall.one, ComplexBall.mul curPrec (w, s))
+                        val delta =
+                          if ComplexBall.containsZero denom then w
+                          else ComplexBall.divide curPrec (w, denom)
+                        val zNext = ballMidComplex (ComplexBall.sub curPrec (zi, delta))
+                        val scaleZ = RealBall.max 32 (RealBall.one, ComplexBall.abs 32 zi)
+                        val shiftMag = RealBall.divide 32 (ComplexBall.abs 32 delta, scaleZ)
+                        val sUp = Mag.add (RealBall.rad shiftMag, BigFloat.magUpper (RealBall.mid shiftMag))
+                      in
+                        if Mag.compare (sUp, !maxShift) = GREATER then maxShift := sUp else ();
+                        Array.update (zs, i, zNext);
+                        updateI (i + 1)
+                      end
                 end
             val () = updateI 0
             val goal = Mag.from2Exp (IntInf.fromInt (~ (curPrec - 16)))
@@ -1498,7 +1581,8 @@ struct
             let
               val y0 = ballMidComplex (ComplexBall.inv wp dp0)
               val w0 = ComplexBall.mul wp (y0, p0)
-              val wAbs = BigFloat.magUpper (RealBall.mid (ComplexBall.abs 32 w0))
+              val wAbsBall = ComplexBall.abs 32 w0
+              val wAbs = Mag.add (BigFloat.magUpper (RealBall.mid wAbsBall), RealBall.rad wAbsBall)
               val rInit = Mag.max (Mag.mul2Exp (wAbs, twoI), Mag.from2Exp (IntInf.fromInt (~ (wp - 8))))
               val opts : BallCalc.root_opts = {tolBits = prec, maxIters = 64}
               fun fJet p z = evalComplexPolyDeriv (p, cs, z)
@@ -1761,8 +1845,10 @@ struct
         val (ip0, _) = RatPoly.clearDenom p
         val sqf = sqfIntPoly (IntPoly.primitivePart ip0)
         val radTarget = Mag.from2Exp (IntInf.fromInt (~prec))
-        fun solveSqfComponent (g : IntPoly.t) : ComplexBall.t list =
+        fun solveSqfComponent (g0 : IntPoly.t) : ComplexBall.t list =
           let
+            val (zExp, g) = stripXPower g0
+            val zeroPart = if zExp > 0 then [ComplexBall.zero] else []
             val dg = IntPoly.degree g
             val csInt = IntPoly.toCoeffs g
             fun tryPrec wp =
@@ -1784,14 +1870,15 @@ struct
                   tryPrec (wp * 2)
               end
           in
-            if dg = 1 then
+            if dg <= 0 then zeroPart
+            else if dg = 1 then
               let
                 val r = Rational.make (IntInf.~ (IntPoly.coeff (g, 0)), IntPoly.coeff (g, 1))
               in
-                [ComplexBall.fromRational prec r]
+                zeroPart @ [ComplexBall.fromRational prec r]
               end
             else
-              tryPrec (Int.max (prec + 64, 128))
+              zeroPart @ tryPrec (Int.max (prec + 64, 128))
           end
         val raw =
           List.concat (List.map (fn (g, mult) =>

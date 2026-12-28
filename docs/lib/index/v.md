@@ -356,6 +356,7 @@
 - `verifySignature` (val): [X509](../pki/sig/X509.md#val-verifysignature) (`pki`), [X509_CRL](../pki/sig/X509_CRL.md#val-verifysignature) (`pki`)
 - `verifySignatureDoc` (val): [OPC_SIG](../opc/sig/OPC_SIG.md#val-verifysignaturedoc) (`opc`)
 - `verifySignatureElement` (val): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#val-verifysignatureelement) (`xmldsig`)
+- `verifySignatureElementWith` (val): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#val-verifysignatureelementwith) (`xmldsig`)
 - `verifySignatures` (val): [ODF_PACKAGE](../odf-package/sig/ODF_PACKAGE.md#val-verifysignatures) (`odf/package`), [OPC](../opc/sig/OPC.md#val-verifysignatures) (`opc`)
 - `verifySignedData` (val): [PKI_CMS](../pki/sig/PKI_CMS.md#val-verifysigneddata) (`pki`)
 - `verifyStapled` (val): [X509_OCSP](../pki/sig/X509_OCSP.md#val-verifystapled) (`pki`)

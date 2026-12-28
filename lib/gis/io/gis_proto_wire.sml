@@ -18,6 +18,9 @@ struct
   val twoPow64 : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w64)
   val minI32Inf : IntInf.int = IntInf.~ (IntInf.<< (IntInf.fromInt 1, 0w31))
   val maxI32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w31), IntInf.fromInt 1)
+  val maxU32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1)
+  val minI64Inf : IntInf.int = IntInf.~ twoPow63
+  val maxI64Inf : IntInf.int = IntInf.- (twoPow63, IntInf.fromInt 1)
 
   type cursor = P.cursor
 
@@ -136,6 +139,10 @@ struct
       val (vec, rest) = P.readPackedVarints (toProtoLimits (lim, maxCount)) c handle ex => mapProtoErr ex
       val xs = Vector.foldr (fn (u, acc) =>
         let
+          val _ =
+            if IntInf.< (u, zero) orelse IntInf.> (u, maxU32Inf) then
+              failFmt "Protobuf uint32 out of 32-bit range"
+            else ()
           val n =
             IntInf.toInt u
             handle Overflow => failFmt "Protobuf uint32 exceeds platform int range"
@@ -193,11 +200,14 @@ struct
     end
 
   fun writeSigned64 (buf : ByteBuf.t, n : IntInf.int) : unit =
-    let
-      val u = if IntInf.>= (n, zero) then n else IntInf.+ (n, twoPow64)
-    in
-      writeVarint (buf, u)
-    end
+    if IntInf.< (n, minI64Inf) orelse IntInf.> (n, maxI64Inf) then
+      failFmt "Protobuf int64 out of 64-bit signed range"
+    else
+      let
+        val u = if IntInf.>= (n, zero) then n else IntInf.+ (n, twoPow64)
+      in
+        writeVarint (buf, u)
+      end
 
   fun writeSint64 (buf : ByteBuf.t, n : IntInf.int) : unit =
     writeVarint (buf, P.zigzagEncode n)

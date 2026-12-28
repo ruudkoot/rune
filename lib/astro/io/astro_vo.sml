@@ -122,9 +122,6 @@ struct
   fun replaceTilde s =
     String.map (fn #"~" => #"-" | c => c) s
 
-  fun replaceMinusWithTilde s =
-    String.map (fn #"-" => #"~" | c => c) s
-
   fun fmtInt (n : int) : string = replaceTilde (Int.toString n)
   fun fmtInt32 (n : Int32.int) : string = replaceTilde (Int32.toString n)
   fun fmtInt64 (n : Int64.int) : string = replaceTilde (Int64.toString n)
@@ -148,57 +145,71 @@ struct
       val t = trimAscii s
       val tl = lowerAscii t
     in
-      if tl = "nan" then 0.0 / 0.0
+      if tl = "nan" orelse tl = "+nan" orelse tl = "-nan" orelse tl = "~nan" then
+        0.0 / 0.0
       else if tl = "inf" orelse tl = "+inf" orelse tl = "infinity" orelse tl = "+infinity" then
         1.0 / 0.0
-      else if tl = "-inf" orelse tl = "~inf" orelse tl = "-infinity" then
+      else if tl = "-inf" orelse tl = "~inf" orelse tl = "-infinity" orelse tl = "~infinity" then
         ~1.0 / 0.0
       else
         let
-          val t' =
-            if String.size t > 0 andalso String.sub (t, 0) = #"+" then
-              String.extract (t, 1, NONE)
-            else t
-          val tSml = String.translate (fn #"-" => "~" | #"+" => "" | c => String.str c) t'
-          (* Preserve '+' inside scientific exponent e.g. 1e+5 *)
-          val tFixed =
-            let
-              val n = String.size t'
-              fun build (i, acc) =
-                if i >= n then String.implode (List.rev acc)
-                else
+          val n = String.size t
+          val _ = if n = 0 then formatErr (ctx, "empty real literal") else ()
+          fun isDig c = c >= #"0" andalso c <= #"9"
+          fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+          val (neg, i0) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"~" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigs i0
+          val intDigs = i1 - i0
+          val (hasDot, i2, fracDigs) =
+            if i1 < n andalso String.sub (t, i1) = #"." then
+              let val j = scanDigs (i1 + 1) in (true, j, j - (i1 + 1)) end
+            else (false, i1, 0)
+          val _ =
+            if intDigs = 0 andalso fracDigs = 0 then
+              formatErr (ctx, "invalid real literal: '" ^ s ^ "'")
+            else ()
+          val intPart = if intDigs = 0 then "0" else String.substring (t, i0, intDigs)
+          val fracPart =
+            if hasDot then
+              if fracDigs = 0 then ".0" else "." ^ String.substring (t, i1 + 1, fracDigs)
+            else ""
+          val expPart =
+            if i2 = n then ""
+            else
+              let val ec = String.sub (t, i2) in
+                if ec = #"e" orelse ec = #"E" orelse ec = #"d" orelse ec = #"D" then
                   let
-                    val c = String.sub (t', i)
+                    val (eNeg, e0) =
+                      if i2 + 1 < n andalso (String.sub (t, i2 + 1) = #"-" orelse String.sub (t, i2 + 1) = #"~") then (true, i2 + 2)
+                      else if i2 + 1 < n andalso String.sub (t, i2 + 1) = #"+" then (false, i2 + 2)
+                      else (false, i2 + 1)
+                    val e1 = scanDigs e0
                   in
-                    if c = #"-" then build (i + 1, #"~" :: acc)
-                    else build (i + 1, c :: acc)
+                    if e1 > e0 andalso e1 = n then
+                      "e" ^ (if eNeg then "~" else "") ^ String.substring (t, e0, e1 - e0)
+                    else formatErr (ctx, "invalid real literal: '" ^ s ^ "'")
                   end
-            in
-              ignore tSml;
-              build (0, [])
-            end
+                else formatErr (ctx, "invalid real literal: '" ^ s ^ "'")
+              end
+          val smlStr = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
         in
-          case Real.fromString tFixed of
-            SOME v =>
-              if Real.isNan v orelse Real.isFinite v orelse tl = "inf" orelse tl = "-inf" then v
-              else v
+          case Real.fromString smlStr of
+            SOME v => v
           | NONE => formatErr (ctx, "invalid real literal: '" ^ s ^ "'")
         end
     end
 
-  fun parseIntStr (ctx, s) : int =
+  fun parseFiniteRealStr (ctx, s) : real =
     let
-      val t = trimAscii s
-      val t' =
-        if String.size t > 0 andalso String.sub (t, 0) = #"+" then
-          String.extract (t, 1, NONE)
-        else replaceMinusWithTilde t
+      val v = parseRealStr (ctx, s)
     in
-      case Int.fromString t' of
-        SOME v =>
-          if Int.toString v = t' orelse String.size t' > 0 then v
-          else formatErr (ctx, "invalid integer literal: '" ^ s ^ "'")
-      | NONE => formatErr (ctx, "invalid integer literal: '" ^ s ^ "'")
+      if Real.isFinite v then v
+      else formatErr (ctx, "non-finite real literal: '" ^ s ^ "'")
     end
 
   fun parseIntFull (ctx, s) : int =
@@ -297,7 +308,9 @@ struct
   fun isVoNs (uriOpt : string option) : bool =
     case uriOpt of
       NONE => true
-    | SOME u => String.isPrefix "http://www.ivoa.net/xml/VOTable" u
+    | SOME u =>
+        String.isPrefix "http://www.ivoa.net/xml/VOTable" u
+        orelse String.isPrefix "https://www.ivoa.net/xml/VOTable" u
 
   fun elemIs (e : Xml.element, localNm : string) : bool =
     #localName (#name e) = localNm andalso isVoNs (#uri (#name e))
@@ -800,7 +813,8 @@ struct
       (n, r1)
     end
 
-  fun readBinaryCell (ctx : string, lim : AstroLimits.t, pf : parsed_field, isNull : bool, r : ByteReader.t)
+  fun readBinaryCell (ctx : string, lim : AstroLimits.t, totalElemsRef : IntInf.int ref,
+                      pf : parsed_field, isNull : bool, r : ByteReader.t)
       : FitsTable.cell * ByteReader.t =
     let
       val dt = #datatypeName (#vo pf)
@@ -810,6 +824,16 @@ struct
           ArrScalar => (1, r)
         | ArrFixed {count, ...} => (count, r)
         | ArrVar _ => readCountedLen (ctx, lim, r)
+      val () =
+        let
+          val nInf = IntInf.fromInt nElems
+          val nextTotal = IntInf.+ (!totalElemsRef, nInf)
+        in
+          if nInf > #maxElements lim orelse nextTotal > #maxElements lim then
+            limitErr (ctx, "VOTable element count exceeds maxElements")
+          else
+            totalElemsRef := nextTotal
+        end
 
       fun checkBytes (elemBytes : int) =
         let
@@ -853,11 +877,12 @@ struct
     in
       if dt = "bit" then
         let
-          val nBytes = (nElems + 7) div 8
+          val nBytesInf = IntInf.div (IntInf.+ (IntInf.fromInt nElems, 7), 8)
           val _ =
-            if nBytes > ByteReader.remaining r1 then
+            if nBytesInf > IntInf.fromInt (ByteReader.remaining r1) then
               formatErr (ctx, "truncated VOTable BINARY/BINARY2 bit stream")
             else ()
+          val nBytes = IntInf.toInt nBytesInf
           val (sl, r2) = ByteReader.readSlice (r1, nBytes)
         in
           if isNull then (FitsTable.NullCell, r2)
@@ -1094,6 +1119,7 @@ struct
       val colArrs = Vector.fromList (List.map (fn _ => DynArray.new (16, FitsTable.NullCell)) fields)
       val fieldVec = Vector.fromList fields
       val r0 = ByteReader.fromVector bytes
+      val totalElemsRef : IntInf.int ref = ref 0
 
       fun readRow (rowIdx : int, r : ByteReader.t) : int =
         if ByteReader.isEmpty r then rowIdx
@@ -1126,7 +1152,7 @@ struct
               else
                 let
                   val pf = Vector.sub (fieldVec, j)
-                  val (cell, rr') = readBinaryCell (ctx, lim, pf, colIsNull j, rr)
+                  val (cell, rr') = readBinaryCell (ctx, lim, totalElemsRef, pf, colIsNull j, rr)
                 in
                   DynArray.push (Vector.sub (colArrs, j), cell);
                   readCols (j + 1, rr')
@@ -1181,6 +1207,21 @@ struct
                      else ()
                    val colArrs = Vector.fromList (List.map (fn _ => DynArray.new (nRows, FitsTable.NullCell)) parsedFields)
                    val fieldVec = Vector.fromList parsedFields
+                   val totalElemsRef : IntInf.int ref = ref 0
+                   fun cellElemCost (c : FitsTable.cell) : int =
+                     case c of
+                       FitsTable.NullCell => 1
+                     | FitsTable.LogicalCell v => Int.max (1, Vector.length v)
+                     | FitsTable.BitCell v => Int.max (1, Vector.length v)
+                     | FitsTable.ByteCell v => Int.max (1, Word8Vector.length v)
+                     | FitsTable.Int16Cell v => Int.max (1, Vector.length v)
+                     | FitsTable.Int32Cell v => Int.max (1, Vector.length v)
+                     | FitsTable.Int64Cell v => Int.max (1, Vector.length v)
+                     | FitsTable.AsciiCell s => Int.max (1, String.size s)
+                     | FitsTable.Float32Cell v => Int.max (1, Vector.length v)
+                     | FitsTable.Float64Cell v => Int.max (1, Vector.length v)
+                     | FitsTable.Complex32Cell v => Int.max (1, Vector.length v)
+                     | FitsTable.Complex64Cell v => Int.max (1, Vector.length v)
                    fun processTr trElem =
                      let
                        val tdList = findDirectChildren (trElem, "TD")
@@ -1194,6 +1235,11 @@ struct
                              let
                                val pf = Vector.sub (fieldVec, j)
                                val cell = parseTabledataCell (ctx, pf, Xml.textContent td)
+                               val nextTotal = IntInf.+ (!totalElemsRef, IntInf.fromInt (cellElemCost cell))
+                               val _ =
+                                 if nextTotal > #maxElements lim then
+                                   limitErr (ctx, "VOTable TABLEDATA element count exceeds maxElements")
+                                 else totalElemsRef := nextTotal
                              in
                                DynArray.push (Vector.sub (colArrs, j), cell);
                                step (j + 1, rest)
@@ -1357,7 +1403,7 @@ struct
           SOME r => r
         | NONE => actual
       fun writeI16BE (v : int) =
-        let val u = if v < 0 then v + 65536 else v
+        let val u = Word.toInt (Word.andb (Word.fromInt v, 0wxFFFF))
         in ByteBuf.pushU16BE (buf, u) end
       fun writeI32BE (v : Int32.int) =
         ByteBuf.pushU32BE (buf, Binary.int32ToWord32 v)
@@ -1567,6 +1613,13 @@ struct
           val parsedFields = List.map (fn f =>
             let
               val dt = parseDatatype (ctx, #datatypeName f)
+              val () =
+                case FitsTable.columnSpec (tbl, #name f) of
+                  NONE => invalidArg (ctx, "votable_table field '" ^ #name f ^ "' not found in FitsTable")
+                | SOME sp =>
+                    if #colType sp <> dt then
+                      invalidArg (ctx, "votable_table field '" ^ #name f ^ "' datatype does not match FitsTable column type")
+                    else ()
               val (rep, tdim) = arraysizeToRepeatAndTdim (ctx, #arraysize f)
               val arr = parseArraysize (ctx, #arraysize f)
             in
@@ -1607,7 +1660,9 @@ struct
                 end
             | VoBinary =>
                 let
-                  val buf = ByteBuf.new (Int.max (64, nRows * nCols * 8))
+                  val estInf = IntInf.* (IntInf.* (IntInf.fromInt nRows, IntInf.fromInt nCols), 8)
+                  val initCap = IntInf.toInt (IntInf.max (64, IntInf.min (estInf, 1048576)))
+                  val buf = ByteBuf.new initCap
                   fun writeRow r =
                     if r >= nRows then ()
                     else
@@ -1633,7 +1688,9 @@ struct
             | VoBinary2 =>
                 let
                   val nullMaskBytes = (nCols + 7) div 8
-                  val buf = ByteBuf.new (Int.max (64, nRows * (nullMaskBytes + nCols * 8)))
+                  val estInf = IntInf.* (IntInf.fromInt nRows, IntInf.+ (IntInf.fromInt nullMaskBytes, IntInf.* (IntInf.fromInt nCols, 8)))
+                  val initCap = IntInf.toInt (IntInf.max (64, IntInf.min (estInf, 1048576)))
+                  val buf = ByteBuf.new initCap
                   fun writeRow r =
                     if r >= nRows then ()
                     else
@@ -1719,10 +1776,26 @@ struct
                 if m > 0 then SOME (fmtInt m ^ "*") else SOME "*"
             | (FitsTable.VarArray64 m, NONE) =>
                 if m > 0 then SOME (fmtInt m ^ "*") else SOME "*"
-            | (FitsTable.VarArray32 _, SOME dims) =>
-                SOME (String.concatWith "x" (List.map fmtInt dims) ^ "*")
-            | (FitsTable.VarArray64 _, SOME dims) =>
-                SOME (String.concatWith "x" (List.map fmtInt dims) ^ "*")
+            | (FitsTable.VarArray32 m, SOME []) =>
+                if m > 0 then SOME (fmtInt m ^ "*") else SOME "*"
+            | (FitsTable.VarArray64 m, SOME []) =>
+                if m > 0 then SOME (fmtInt m ^ "*") else SOME "*"
+            | (FitsTable.VarArray32 m, SOME dims) =>
+                let
+                  val base = String.concatWith "x" (List.map fmtInt dims)
+                in
+                  if m <= 0 then SOME (base ^ "x*")
+                  else if List.last dims = m then SOME (base ^ "*")
+                  else SOME (base ^ "x" ^ fmtInt m ^ "*")
+                end
+            | (FitsTable.VarArray64 m, SOME dims) =>
+                let
+                  val base = String.concatWith "x" (List.map fmtInt dims)
+                in
+                  if m <= 0 then SOME (base ^ "x*")
+                  else if List.last dims = m then SOME (base ^ "*")
+                  else SOME (base ^ "x" ^ fmtInt m ^ "*")
+                end
         in
           {
             id = NONE,
@@ -1828,23 +1901,23 @@ struct
       case sys of
         RegionPixel =>
           (case stripSuffix "pix" of
-             SOME num => parseRealStr (ctx, num)
+             SOME num => parseFiniteRealStr (ctx, num)
            | NONE =>
                (case stripSuffix "p" of
-                  SOME num => parseRealStr (ctx, num)
+                  SOME num => parseFiniteRealStr (ctx, num)
                 | NONE =>
                     (case stripSuffix "i" of
-                       SOME num => parseRealStr (ctx, num)
-                     | NONE => parseRealStr (ctx, s))))
+                       SOME num => parseFiniteRealStr (ctx, num)
+                     | NONE => parseFiniteRealStr (ctx, s))))
       | RegionSky frame =>
           (case stripSuffix "deg" of
-             SOME num => parseRealStr (ctx, num)
+             SOME num => parseFiniteRealStr (ctx, num)
            | NONE =>
                (case stripSuffix "rad" of
-                  SOME num => parseRealStr (ctx, num) * radToDeg
+                  SOME num => parseFiniteRealStr (ctx, num) * radToDeg
                 | NONE =>
                     if String.isSuffix "r" sl andalso not (hasAnyChar (sl, [#":", #"h", #"d", #"m", #"s", #"'", #"\""])) then
-                      parseRealStr (ctx, String.substring (s, 0, String.size s - 1)) * radToDeg
+                      parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1)) * radToDeg
                     else if hasAnyChar (sl, [#"h"]) then
                       AstroConst.toDeg (AstroConst.parseHms s)
                     else if hasAnyChar (sl, [#"d", #"'", #"\""]) then
@@ -1878,7 +1951,7 @@ struct
                             | _ => formatErr (ctx, "malformed coordinate: '" ^ s ^ "'")
                           end
                         else
-                          parseRealStr (ctx, s)
+                          parseFiniteRealStr (ctx, s)
                       end))
     end
 
@@ -1894,37 +1967,37 @@ struct
       case sys of
         RegionPixel =>
           (case strip "pix" of
-             SOME num => parseRealStr (ctx, num)
+             SOME num => parseFiniteRealStr (ctx, num)
            | NONE =>
                (case strip "p" of
-                  SOME num => parseRealStr (ctx, num)
+                  SOME num => parseFiniteRealStr (ctx, num)
                 | NONE =>
                     (case strip "i" of
-                       SOME num => parseRealStr (ctx, num)
-                     | NONE => parseRealStr (ctx, s))))
+                       SOME num => parseFiniteRealStr (ctx, num)
+                     | NONE => parseFiniteRealStr (ctx, s))))
       | RegionSky _ =>
           (case strip "arcsec" of
-             SOME num => parseRealStr (ctx, num) / 3600.0
+             SOME num => parseFiniteRealStr (ctx, num) / 3600.0
            | NONE =>
                (case strip "arcmin" of
-                  SOME num => parseRealStr (ctx, num) / 60.0
+                  SOME num => parseFiniteRealStr (ctx, num) / 60.0
                 | NONE =>
                     (case strip "deg" of
-                       SOME num => parseRealStr (ctx, num)
+                       SOME num => parseFiniteRealStr (ctx, num)
                      | NONE =>
                          (case strip "rad" of
-                            SOME num => parseRealStr (ctx, num) * radToDeg
+                            SOME num => parseFiniteRealStr (ctx, num) * radToDeg
                           | NONE =>
                               if String.isSuffix "\"" sl orelse String.isSuffix "s" sl then
-                                parseRealStr (ctx, String.substring (s, 0, String.size s - 1)) / 3600.0
+                                parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1)) / 3600.0
                               else if String.isSuffix "'" sl orelse String.isSuffix "m" sl then
-                                parseRealStr (ctx, String.substring (s, 0, String.size s - 1)) / 60.0
+                                parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1)) / 60.0
                               else if String.isSuffix "d" sl then
-                                parseRealStr (ctx, String.substring (s, 0, String.size s - 1))
+                                parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1))
                               else if String.isSuffix "r" sl then
-                                parseRealStr (ctx, String.substring (s, 0, String.size s - 1)) * radToDeg
+                                parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1)) * radToDeg
                               else
-                                parseRealStr (ctx, s)))))
+                                parseFiniteRealStr (ctx, s)))))
     end
 
   fun parseRegionAngleDeg (ctx : string, raw : string) : real =
@@ -1933,15 +2006,15 @@ struct
       val sl = lowerAscii s
     in
       if String.isSuffix "deg" sl then
-        parseRealStr (ctx, String.substring (s, 0, String.size s - 3))
+        parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 3))
       else if String.isSuffix "rad" sl then
-        parseRealStr (ctx, String.substring (s, 0, String.size s - 3)) * radToDeg
+        parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 3)) * radToDeg
       else if String.isSuffix "d" sl then
-        parseRealStr (ctx, String.substring (s, 0, String.size s - 1))
+        parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1))
       else if String.isSuffix "r" sl then
-        parseRealStr (ctx, String.substring (s, 0, String.size s - 1)) * radToDeg
+        parseFiniteRealStr (ctx, String.substring (s, 0, String.size s - 1)) * radToDeg
       else
-        parseRealStr (ctx, s)
+        parseFiniteRealStr (ctx, s)
     end
 
   fun splitLines s =
@@ -2146,21 +2219,69 @@ struct
       }
       val lines = splitLines text
 
-      fun parseShapeStmt (stmt : string, curSys : region_coord_sys, defs : region_defaults) : region_coord_sys * region list =
+      fun stripMatchingQuotes (s : string) : string =
+        let val m = String.size s in
+          if m >= 2 then
+            let val c0 = String.sub (s, 0) val c1 = String.sub (s, m - 1) in
+              if (c0 = #"\"" andalso c1 = #"\"") orelse (c0 = #"'" andalso c1 = #"'")
+                 orelse (c0 = #"{" andalso c1 = #"}") then
+                String.substring (s, 1, m - 2)
+              else s
+            end
+          else s
+        end
+
+      fun findClosingParenOutsideQuotes (s : string, openIdx : int) : int option =
+        let
+          val n = String.size s
+          fun lp (i, inQuote : char option, braceDepth : int) =
+            if i >= n then NONE
+            else
+              let val c = String.sub (s, i) in
+                case inQuote of
+                  SOME q =>
+                    if c = q then lp (i + 1, NONE, braceDepth)
+                    else lp (i + 1, SOME q, braceDepth)
+                | NONE =>
+                    if (c = #"\"" orelse c = #"'") andalso isQuoteStart (s, i) then
+                      lp (i + 1, SOME c, braceDepth)
+                    else if c = #"{" then lp (i + 1, NONE, braceDepth + 1)
+                    else if c = #"}" then lp (i + 1, NONE, Int.max (0, braceDepth - 1))
+                    else if c = #")" andalso braceDepth = 0 then SOME i
+                    else lp (i + 1, NONE, braceDepth)
+              end
+        in
+          lp (openIdx + 1, NONE, 0)
+        end
+
+      fun parseShapeStmt (stmt : string, curSys : region_coord_sys, defs : region_defaults)
+          : region_coord_sys * region_defaults * region list =
         let
           val (body, commentOpt) = splitShapeAndHashComment stmt
           val trimmedBody = trimAscii body
         in
-          if trimmedBody = "" then (curSys, [])
+          if trimmedBody = "" then (curSys, defs, [])
           else
             let
               val lowerBody = lowerAscii trimmedBody
             in
               if lowerBody = "global" orelse String.isPrefix "global " lowerBody orelse String.isPrefix "global\t" lowerBody then
-                (curSys, [])
+                let
+                  val attrPart = trimAscii (String.extract (trimmedBody, 6, NONE))
+                  val baseDefs : region_defaults = {
+                    coordSys = curSys,
+                    includeRegion = #includeRegion defs,
+                    color = #color defs,
+                    label = #label defs,
+                    tag = #tag defs
+                  }
+                  val defs' = applyRegionAttrs (parseKeyValueAttrs attrPart, baseDefs)
+                in
+                  (#coordSys defs', defs', [])
+                end
               else
                 case parseCoordSysToken trimmedBody of
-                  SOME cs => (cs, [])
+                  SOME cs => (cs, defs, [])
                 | NONE =>
                     let
                       val (incFlag, rest0) =
@@ -2174,8 +2295,8 @@ struct
                           SOME (openIdx, _) =>
                             let
                               val closeIdx =
-                                case CharVector.findi (fn (idx, c) => idx > openIdx andalso c = #")") rest0 of
-                                  SOME (k, _) => k
+                                case findClosingParenOutsideQuotes (rest0, openIdx) of
+                                  SOME k => k
                                 | NONE => formatErr (ctx, "unclosed '(' in DS9 region: " ^ trimmedBody)
                               val nm = trimAscii (String.substring (rest0, 0, openIdx))
                               val inside = String.substring (rest0, openIdx + 1, closeIdx - openIdx - 1)
@@ -2234,7 +2355,7 @@ struct
                         | ("text", [x, y]) =>
                             RegText {x = xCoord x, y = yCoord y, label = getOpt (#label regAttrs, "")}
                         | ("text", [x, y, lbl]) =>
-                            RegText {x = xCoord x, y = yCoord y, label = lbl}
+                            RegText {x = xCoord x, y = yCoord y, label = stripMatchingQuotes lbl}
                         | _ => formatErr (ctx, "unsupported or malformed DS9 region: " ^ trimmedBody)
                       val reg : region = {
                         coordSys = curSys,
@@ -2245,7 +2366,7 @@ struct
                         tag = #tag regAttrs
                       }
                     in
-                      (curSys, [reg])
+                      (curSys, defs, [reg])
                     end
             end
         end
@@ -2257,23 +2378,16 @@ struct
             in
               if t = "" orelse String.sub (t, 0) = #"#" then
                 processLines (rest, curSys, defs, accRev)
-              else if lowerAscii t = "global" orelse String.isPrefix "global " (lowerAscii t) orelse String.isPrefix "global\t" (lowerAscii t) then
-                let
-                  val attrPart = trimAscii (String.extract (t, 6, NONE))
-                  val defs' = applyRegionAttrs (parseKeyValueAttrs attrPart, defs)
-                in
-                  processLines (rest, #coordSys defs', defs', accRev)
-                end
               else
                 let
                   val stmts = splitStatementsOutsideQuotes t
-                  val (sys', regsRev) =
-                    List.foldl (fn (st, (sAcc, rAcc)) =>
-                      let val (sNext, rs) = parseShapeStmt (st, sAcc, defs)
-                      in (sNext, List.revAppend (rs, rAcc)) end)
-                      (curSys, accRev) stmts
+                  val (sys', defs', regsRev) =
+                    List.foldl (fn (st, (sAcc, dAcc, rAcc)) =>
+                      let val (sNext, dNext, rs) = parseShapeStmt (st, sAcc, dAcc)
+                      in (sNext, dNext, List.revAppend (rs, rAcc)) end)
+                      (curSys, defs, accRev) stmts
                 in
-                  processLines (rest, sys', defs, regsRev)
+                  processLines (rest, sys', defs', regsRev)
                 end
             end
     in
@@ -2349,8 +2463,12 @@ struct
       CrtfStr of string
     | CrtfList of crtf_tok list
 
-  fun parseCrtfBracketList (ctx : string, s : string, start : int) : crtf_tok list * int =
+  fun parseCrtfBracketList (ctx : string, depth : int, s : string, start : int) : crtf_tok list * int =
     let
+      val _ =
+        if depth > 64 then
+          formatErr (ctx, "CRTF bracket nesting depth exceeds 64")
+        else ()
       val n = String.size s
       fun skipWs i = if i < n andalso isWs (String.sub (s, i)) then skipWs (i + 1) else i
       fun lp (i, acc) =
@@ -2362,7 +2480,7 @@ struct
               else if c = #"," then lp (i0 + 1, acc)
               else if c = #"[" then
                 let
-                  val (subList, i1) = parseCrtfBracketList (ctx, s, i0 + 1)
+                  val (subList, i1) = parseCrtfBracketList (ctx, depth + 1, s, i0 + 1)
                 in
                   lp (i1, CrtfList subList :: acc)
                 end
@@ -2434,14 +2552,15 @@ struct
                   val (incFlag, rest0) =
                     if String.sub (t, 0) = #"+" then (true, trimAscii (String.extract (t, 1, NONE)))
                     else if String.sub (t, 0) = #"-" then (false, trimAscii (String.extract (t, 1, NONE)))
-                    else if String.isPrefix "ann " (lowerAscii t) then (true, trimAscii (String.extract (t, 4, NONE)))
+                    else if String.isPrefix "ann " tl orelse String.isPrefix "ann\t" tl then
+                      (true, trimAscii (String.extract (t, 4, NONE)))
                     else (#includeRegion defs, t)
                   val (shapeNameRaw, argsToks, tailStr) =
                     case CharVector.findi (fn (_, c) => c = #"[") rest0 of
                       SOME (openIdx, _) =>
                         let
                           val nm = lowerAscii (trimAscii (String.substring (rest0, 0, openIdx)))
-                          val (toks, afterIdx) = parseCrtfBracketList (ctx, rest0, openIdx + 1)
+                          val (toks, afterIdx) = parseCrtfBracketList (ctx, 1, rest0, openIdx + 1)
                           val tail = trimAscii (String.extract (rest0, afterIdx, NONE))
                         in
                           (nm, toks, tail)
@@ -2759,14 +2878,19 @@ struct
     end
 
   fun coordToUnitXyz (c : AstroFrame.sky_coord) : real * real * real =
-    if isNorthPole c then (0.0, 0.0, 1.0)
-    else if isSouthPole c then (0.0, 0.0, ~1.0)
-    else
-      let
-        val v = AstroConst.sphericalToUnit {lon = #lon c, lat = #lat c}
-      in
-        (#x v, #y v, #z v)
-      end
+    let
+      val _ = ensureFinite ("AstroVo.coordToUnitXyz", "lon", AstroConst.toRad (#lon c))
+      val _ = ensureFinite ("AstroVo.coordToUnitXyz", "lat", AstroConst.toRad (#lat c))
+    in
+      if isNorthPole c then (0.0, 0.0, 1.0)
+      else if isSouthPole c then (0.0, 0.0, ~1.0)
+      else
+        let
+          val v = AstroConst.sphericalToUnit {lon = #lon c, lat = #lat c}
+        in
+          (#x v, #y v, #z v)
+        end
+    end
 
   fun angularSepRad (a : AstroFrame.sky_coord, b : AstroFrame.sky_coord) : real =
     if not (sameFrame (#frame a, #frame b)) then
@@ -2944,7 +3068,8 @@ struct
       val ctx = "AstroVo.coneSearch"
       val radVal = AstroConst.toRad radius
       val _ =
-        if radVal < 0.0 then invalidArg (ctx, "coneSearch radius must be non-negative")
+        if not (Real.isFinite radVal) orelse radVal < 0.0 then
+          invalidArg (ctx, "coneSearch radius must be finite and non-negative")
         else ()
     in
       case (#frameOpt index, #tree index) of
@@ -3008,7 +3133,8 @@ struct
       val ctx = "AstroVo.crossMatch"
       val maxSepRad = AstroConst.toRad maxSep
       val _ =
-        if maxSepRad < 0.0 then invalidArg (ctx, "crossMatch maxSep must be non-negative")
+        if not (Real.isFinite maxSepRad) orelse maxSepRad < 0.0 then
+          invalidArg (ctx, "crossMatch maxSep must be finite and non-negative")
         else ()
       val nA = Vector.length catA
       val nB = Vector.length catB

@@ -106,6 +106,7 @@ struct
   fun inspectSource (spec : format_spec) (lim : TensorError.limits) (src : ByteSource.source) : header =
     let
       val () = validateSpec spec
+      val () = TensorLimits.validate lim
       val totalSize = ByteSource.size src
       val () =
         if IntInf.> (totalSize, #maxBytes lim) then
@@ -183,7 +184,7 @@ struct
         if stBytes = IntInf.fromInt 0 then []
         else
           let
-            val baseOff = IntInf.fromInt (headerFixedBytes + metaLen)
+            val baseOff = IntInf.+ (IntInf.fromInt headerFixedBytes, jsonBytes)
             val subSrc = ByteSource.fromReader {
               size = stBytes,
               readAt = fn (off, n) =>

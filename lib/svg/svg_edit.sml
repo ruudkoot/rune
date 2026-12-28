@@ -513,22 +513,16 @@ struct
 
   fun findById (doc : Svg.document, targetId : string) : Svg.node option =
     let
-      fun searchList [] = NONE
-        | searchList (n :: rest) =
+      fun walk [] = NONE
+        | walk ([] :: stack) = walk stack
+        | walk ((n :: rest) :: stack) =
             if nodeIdOpt n = SOME targetId then SOME n
             else
-              let
-                val inKids =
-                  case nodeChildren n of
-                    SOME kids => searchList kids
-                  | NONE => NONE
-              in
-                case inKids of
-                  SOME found => SOME found
-                | NONE => searchList rest
-              end
+              case nodeChildren n of
+                SOME kids => walk (kids :: rest :: stack)
+              | NONE => walk (rest :: stack)
     in
-      searchList (#children (#root doc))
+      walk [#children (#root doc)]
     end
 
   (* Preorder-indexed XML element cursor tree matching XmlCursor / CssCascade element indices. *)
@@ -590,36 +584,54 @@ struct
       List.rev (!matchesRev)
     end
 
-  fun mapNode (f : Svg.node -> Svg.node) (n : Svg.node) : Svg.node =
+  fun mapNodeList (f : Svg.node -> Svg.node) (rootNodes : Svg.node list) : Svg.node list =
     let
-      val n' =
-        case nodeChildren n of
-          SOME kids => withNodeChildren (n, List.map (mapNode f) kids)
-        | NONE => n
+      fun step (pending : Svg.node list, accRev : Svg.node list,
+                stack : (Svg.node * Svg.node list * Svg.node list) list) : Svg.node list =
+        case pending of
+          [] =>
+            let val built = List.rev accRev
+            in
+              case stack of
+                [] => built
+              | (parent, parentRest, parentAccRev) :: stackRest =>
+                  let val n' = f (withNodeChildren (parent, built))
+                  in step (parentRest, n' :: parentAccRev, stackRest) end
+            end
+        | n :: rest =>
+            (case nodeChildren n of
+               SOME kids => step (kids, [], (n, rest, accRev) :: stack)
+             | NONE => step (rest, f n :: accRev, stack))
     in
-      f n'
+      step (rootNodes, [], [])
     end
 
   fun mapNodes (f : Svg.node -> Svg.node) (doc : Svg.document) : Svg.document =
-    withRootChildren (doc, List.map (mapNode f) (#children (#root doc)))
+    withRootChildren (doc, mapNodeList f (#children (#root doc)))
 
-  fun filterList (pred : Svg.node -> bool) (ns : Svg.node list) : Svg.node list =
+  fun filterList (pred : Svg.node -> bool) (rootNodes : Svg.node list) : Svg.node list =
     let
-      fun go ([], accRev) = List.rev accRev
-        | go (n :: rest, accRev) =
+      fun step (pending : Svg.node list, accRev : Svg.node list,
+                stack : (Svg.node * Svg.node list * Svg.node list) list) : Svg.node list =
+        case pending of
+          [] =>
+            let val built = List.rev accRev
+            in
+              case stack of
+                [] => built
+              | (parent, parentRest, parentAccRev) :: stackRest =>
+                  let val n' = withNodeChildren (parent, built)
+                  in step (parentRest, n' :: parentAccRev, stackRest) end
+            end
+        | n :: rest =>
             if pred n then
-              let
-                val n' =
-                  case nodeChildren n of
-                    SOME kids => withNodeChildren (n, filterList pred kids)
-                  | NONE => n
-              in
-                go (rest, n' :: accRev)
-              end
+              (case nodeChildren n of
+                 SOME kids => step (kids, [], (n, rest, accRev) :: stack)
+               | NONE => step (rest, n :: accRev, stack))
             else
-              go (rest, accRev)
+              step (rest, accRev, stack)
     in
-      go (ns, [])
+      step (rootNodes, [], [])
     end
 
   fun filterNodes (pred : Svg.node -> bool) (doc : Svg.document) : Svg.document =
@@ -1238,14 +1250,29 @@ struct
                 width = width, height = height, rx = rx, ry = ry
               }
             else if isAxisAlignedScale m then
-              Svg.Rect {
-                x = SOME (pxLen (resolveLenOpt (env, 0.0) x * #a m + #e m)),
-                y = SOME (pxLen (resolveLenOpt (env, 0.0) y * #d m + #f m)),
-                width = pxLen (resolveLen env width * #a m),
-                height = pxLen (resolveLen env height * #d m),
-                rx = Option.map (fn l => pxLen (resolveLen env l * #a m)) rx,
-                ry = Option.map (fn l => pxLen (resolveLen env l * #d m)) ry
-              }
+              let
+                val (rx', ry') =
+                  case (rx, ry) of
+                    (NONE, NONE) => (NONE, NONE)
+                  | (SOME lx, NONE) =>
+                      let val v = resolveLen env lx
+                      in (SOME (pxLen (v * #a m)), SOME (pxLen (v * #d m))) end
+                  | (NONE, SOME ly) =>
+                      let val v = resolveLen env ly
+                      in (SOME (pxLen (v * #a m)), SOME (pxLen (v * #d m))) end
+                  | (SOME lx, SOME ly) =>
+                      (SOME (pxLen (resolveLen env lx * #a m)),
+                       SOME (pxLen (resolveLen env ly * #d m)))
+              in
+                Svg.Rect {
+                  x = SOME (pxLen (resolveLenOpt (env, 0.0) x * #a m + #e m)),
+                  y = SOME (pxLen (resolveLenOpt (env, 0.0) y * #d m + #f m)),
+                  width = pxLen (resolveLen env width * #a m),
+                  height = pxLen (resolveLen env height * #d m),
+                  rx = rx',
+                  ry = ry'
+                }
+              end
             else
               Svg.Path {
                 d = SvgPath.transform m (shapeToPath (96.0, vw, vh, 16.0, 16.0) sh),
@@ -1625,37 +1652,117 @@ struct
           | NONE => m2
         end
 
-  fun collectDefinedIdsInNode (n : Svg.node, acc : string list) : string list =
+  fun filterPrimCommonOpt (fp : Svg.filter_primitive) : Svg.common option =
+    case fp of
+      Svg.FeBlend r => SOME (#common r)
+    | Svg.FeColorMatrix r => SOME (#common r)
+    | Svg.FeComponentTransfer r => SOME (#common r)
+    | Svg.FeComposite r => SOME (#common r)
+    | Svg.FeConvolveMatrix r => SOME (#common r)
+    | Svg.FeDiffuseLighting r => SOME (#common r)
+    | Svg.FeDisplacementMap r => SOME (#common r)
+    | Svg.FeDropShadow r => SOME (#common r)
+    | Svg.FeFlood r => SOME (#common r)
+    | Svg.FeGaussianBlur r => SOME (#common r)
+    | Svg.FeImage r => SOME (#common r)
+    | Svg.FeMerge r => SOME (#common r)
+    | Svg.FeMorphology r => SOME (#common r)
+    | Svg.FeOffset r => SOME (#common r)
+    | Svg.FeSpecularLighting r => SOME (#common r)
+    | Svg.FeTile r => SOME (#common r)
+    | Svg.FeTurbulence r => SOME (#common r)
+    | Svg.FeRaw _ => NONE
+
+  fun collectDefinedIdsInXmlNodes (rootNodes : Xml.node list, acc0 : string list) : string list =
+    let
+      fun walk ([], acc) = acc
+        | walk ([] :: stack, acc) = walk (stack, acc)
+        | walk ((xn :: rest) :: stack, acc) =
+            (case xn of
+               Xml.Element e =>
+                 let
+                   val acc1 =
+                     case xmlElemId e of
+                       SOME id => id :: acc
+                     | NONE => acc
+                 in
+                   walk (#children e :: rest :: stack, acc1)
+                 end
+             | _ => walk (rest :: stack, acc))
+    in
+      walk ([rootNodes], acc0)
+    end
+
+  fun collectDefinedIdsInXmlElem (e : Xml.element, acc : string list) : string list =
+    collectDefinedIdsInXmlNodes ([Xml.Element e], acc)
+
+  fun collectDefinedIdsInFilterPrim (fp : Svg.filter_primitive, acc : string list) : string list =
     let
       val acc1 =
-        case nodeIdOpt n of
-          SOME id => id :: acc
+        case filterPrimCommonOpt fp of
+          SOME c => (case #id c of SOME id => id :: acc | NONE => acc)
         | NONE => acc
-      val acc2 =
-        case n of
-          Svg.LinearGradient r =>
-            List.foldl (fn (s, a) => case #id (#common s) of SOME id => id :: a | NONE => a) acc1 (#stops r)
-        | Svg.RadialGradient r =>
-            List.foldl (fn (s, a) => case #id (#common s) of SOME id => id :: a | NONE => a) acc1 (#stops r)
-        | Svg.Text r =>
-            let
-              fun tcIds (tc, a) =
-                case tc of
-                  Svg.TSpan t =>
-                    List.foldl tcIds (case #id (#common t) of SOME id => id :: a | NONE => a) (#children t)
-                | Svg.TextPath t =>
-                    List.foldl tcIds (case #id (#common t) of SOME id => id :: a | NONE => a) (#children t)
-                | Svg.TextAnchor t =>
-                    List.foldl tcIds (case #id (#common t) of SOME id => id :: a | NONE => a) (#children t)
-                | _ => a
-            in
-              List.foldl tcIds acc1 (#children r)
-            end
-        | _ => acc1
     in
-      case nodeChildren n of
-        SOME kids => List.foldl collectDefinedIdsInNode acc2 kids
-      | NONE => acc2
+      case fp of
+        Svg.FeComponentTransfer r =>
+          List.foldl collectDefinedIdsInXmlElem acc1 (#funcs r)
+      | Svg.FeDiffuseLighting r =>
+          (case #light r of SOME e => collectDefinedIdsInXmlElem (e, acc1) | NONE => acc1)
+      | Svg.FeSpecularLighting r =>
+          (case #light r of SOME e => collectDefinedIdsInXmlElem (e, acc1) | NONE => acc1)
+      | Svg.FeRaw e => collectDefinedIdsInXmlElem (e, acc1)
+      | _ => acc1
+    end
+
+  fun collectDefinedIdsInNode (rootNode : Svg.node, acc0 : string list) : string list =
+    let
+      fun walk ([], acc) = acc
+        | walk ([] :: stack, acc) = walk (stack, acc)
+        | walk ((n :: rest) :: stack, acc) =
+            let
+              val acc1 =
+                case nodeIdOpt n of
+                  SOME id => id :: acc
+                | NONE => acc
+              val acc2 =
+                case n of
+                  Svg.LinearGradient r =>
+                    List.foldl (fn (s, a) => case #id (#common s) of SOME id => id :: a | NONE => a) acc1 (#stops r)
+                | Svg.RadialGradient r =>
+                    List.foldl (fn (s, a) => case #id (#common s) of SOME id => id :: a | NONE => a) acc1 (#stops r)
+                | Svg.Filter r =>
+                    List.foldl collectDefinedIdsInFilterPrim acc1 (#primitives r)
+                | Svg.RawElement e =>
+                    collectDefinedIdsInXmlNodes (#children e, acc1)
+                | Svg.Anim a =>
+                    collectDefinedIdsInXmlNodes (#children (#extraXml a), acc1)
+                | Svg.ForeignObject r =>
+                    collectDefinedIdsInXmlNodes (#xmlChildren r, acc1)
+                | Svg.Metadata r =>
+                    collectDefinedIdsInXmlNodes (#xmlChildren r, acc1)
+                | Svg.Text r =>
+                    let
+                      fun tcIds (tc, a) =
+                        case tc of
+                          Svg.TSpan t =>
+                            List.foldl tcIds (case #id (#common t) of SOME id => id :: a | NONE => a) (#children t)
+                        | Svg.TextPath t =>
+                            List.foldl tcIds (case #id (#common t) of SOME id => id :: a | NONE => a) (#children t)
+                        | Svg.TextAnchor t =>
+                            List.foldl tcIds (case #id (#common t) of SOME id => id :: a | NONE => a) (#children t)
+                        | Svg.TextRaw xn => collectDefinedIdsInXmlNodes ([xn], a)
+                        | _ => a
+                    in
+                      List.foldl tcIds acc1 (#children r)
+                    end
+                | _ => acc1
+            in
+              case nodeChildren n of
+                SOME kids => walk (kids :: rest :: stack, acc2)
+              | NONE => walk (rest :: stack, acc2)
+            end
+    in
+      walk ([[rootNode]], acc0)
     end
 
   fun isAlwaysKeptInDefs (n : Svg.node) : bool =
@@ -2082,19 +2189,21 @@ struct
 
   fun buildIdIndex (doc : Svg.document) : Svg.node smap =
     let
-      fun addNode (n : Svg.node, m : Svg.node smap) : Svg.node smap =
-        let
-          val m1 =
-            case nodeIdOpt n of
-              SOME id => (case mapFind (m, id) of SOME _ => m | NONE => mapInsert (m, id, n))
-            | NONE => m
-        in
-          case nodeChildren n of
-            SOME kids => List.foldl addNode m1 kids
-          | NONE => m1
-        end
+      fun walk ([], m) = m
+        | walk ([] :: stack, m) = walk (stack, m)
+        | walk ((n :: rest) :: stack, m) =
+            let
+              val m1 =
+                case nodeIdOpt n of
+                  SOME id => (case mapFind (m, id) of SOME _ => m | NONE => mapInsert (m, id, n))
+                | NONE => m
+            in
+              case nodeChildren n of
+                SOME kids => walk (kids :: rest :: stack, m1)
+              | NONE => walk (rest :: stack, m1)
+            end
     in
-      List.foldl addNode StringMap.empty (#children (#root doc))
+      walk ([#children (#root doc)], StringMap.empty)
     end
 
   fun collectTextContent (tcs : Svg.text_child list) : string =
@@ -2264,280 +2373,334 @@ struct
           expandStroke (ctm, inh, st, raw)
         end
 
-      fun walkNode
-            (ctm : Geom2d.matrix, inh : inh_state, depth : int, activeRefs : unit smap, n : Svg.node)
-          : Geom2d.bbox =
-        case n of
-          Svg.Defs _ => Geom2d.EmptyBox
-        | Svg.Symbol _ => Geom2d.EmptyBox
-        | Svg.ClipPath _ => Geom2d.EmptyBox
-        | Svg.Mask _ => Geom2d.EmptyBox
-        | Svg.Marker _ => Geom2d.EmptyBox
-        | Svg.Pattern _ => Geom2d.EmptyBox
-        | Svg.Filter _ => Geom2d.EmptyBox
-        | Svg.LinearGradient _ => Geom2d.EmptyBox
-        | Svg.RadialGradient _ => Geom2d.EmptyBox
-        | Svg.StyleSheet _ => Geom2d.EmptyBox
-        | Svg.Title _ => Geom2d.EmptyBox
-        | Svg.Desc _ => Geom2d.EmptyBox
-        | Svg.Metadata _ => Geom2d.EmptyBox
-        | Svg.View _ => Geom2d.EmptyBox
-        | Svg.Anim _ => Geom2d.EmptyBox
-        | Svg.RawElement _ => Geom2d.EmptyBox
-        | Svg.ForeignObject _ => Geom2d.EmptyBox
-        | Svg.Comment _ => Geom2d.EmptyBox
-        | Svg.PI _ => Geom2d.EmptyBox
-        | Svg.Group {common, children} =>
-            let val st = effectiveStyle common
+      fun walkWorklist
+            (work : (Geom2d.matrix * inh_state * int * unit smap * Svg.node list) list,
+             acc : Geom2d.bbox) : Geom2d.bbox =
+        case work of
+          [] => acc
+        | (_, _, _, _, []) :: stack => walkWorklist (stack, acc)
+        | (ctm, inh, depth, activeRefs, n :: rest) :: stack =>
+            let
+              val tailWork = (ctm, inh, depth, activeRefs, rest) :: stack
             in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                let
-                  val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                  val inh1 = updateInh (dpi, inh, st)
-                  val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
-                in
-                  walkList (ctm1, inh1, depth, refs1, children)
-                end
-            end
-        | Svg.Anchor {common, children, ...} =>
-            let val st = effectiveStyle common
-            in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                let
-                  val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                  val inh1 = updateInh (dpi, inh, st)
-                  val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
-                in
-                  walkList (ctm1, inh1, depth, refs1, children)
-                end
-            end
-        | Svg.Switch {common, children} =>
-            let val st = effectiveStyle common
-            in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                let
-                  val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                  val inh1 = updateInh (dpi, inh, st)
-                  val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
-                in
-                  walkList (ctm1, inh1, depth, refs1, children)
-                end
-            end
-        | Svg.SvgEl {x, y, width, height, viewBox, preserveAspectRatio, common, children} =>
-            let val st = effectiveStyle common
-            in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                let
-                  val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                  val inh1 = updateInh (dpi, inh, st)
-                  val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
-                  val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
-                  val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
-                  val xv = resolveLenOpt (envX, 0.0) x
-                  val yv = resolveLenOpt (envY, 0.0) y
-                  val wv = resolveLenOpt (envX, #vw inh1) width
-                  val hv = resolveLenOpt (envY, #vh inh1) height
-                in
-                  if (Option.isSome width andalso wv <= 0.0)
-                     orelse (Option.isSome height andalso hv <= 0.0)
-                  then Geom2d.EmptyBox
-                  else
-                    case viewBox of
-                      SOME vb =>
-                        if #width vb <= 0.0 orelse #height vb <= 0.0 then Geom2d.EmptyBox
+              case n of
+                Svg.Defs _ => walkWorklist (tailWork, acc)
+              | Svg.Symbol _ => walkWorklist (tailWork, acc)
+              | Svg.ClipPath _ => walkWorklist (tailWork, acc)
+              | Svg.Mask _ => walkWorklist (tailWork, acc)
+              | Svg.Marker _ => walkWorklist (tailWork, acc)
+              | Svg.Pattern _ => walkWorklist (tailWork, acc)
+              | Svg.Filter _ => walkWorklist (tailWork, acc)
+              | Svg.LinearGradient _ => walkWorklist (tailWork, acc)
+              | Svg.RadialGradient _ => walkWorklist (tailWork, acc)
+              | Svg.StyleSheet _ => walkWorklist (tailWork, acc)
+              | Svg.Title _ => walkWorklist (tailWork, acc)
+              | Svg.Desc _ => walkWorklist (tailWork, acc)
+              | Svg.Metadata _ => walkWorklist (tailWork, acc)
+              | Svg.View _ => walkWorklist (tailWork, acc)
+              | Svg.Anim _ => walkWorklist (tailWork, acc)
+              | Svg.RawElement _ => walkWorklist (tailWork, acc)
+              | Svg.ForeignObject _ => walkWorklist (tailWork, acc)
+              | Svg.Comment _ => walkWorklist (tailWork, acc)
+              | Svg.PI _ => walkWorklist (tailWork, acc)
+              | Svg.Group {common, children} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      let
+                        val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                        val inh1 = updateInh (dpi, inh, st)
+                        val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
+                      in
+                        walkWorklist ((ctm1, inh1, depth, refs1, children) :: tailWork, acc)
+                      end
+                  end
+              | Svg.Anchor {common, children, ...} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      let
+                        val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                        val inh1 = updateInh (dpi, inh, st)
+                        val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
+                      in
+                        walkWorklist ((ctm1, inh1, depth, refs1, children) :: tailWork, acc)
+                      end
+                  end
+              | Svg.Switch {common, children} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      let
+                        val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                        val inh1 = updateInh (dpi, inh, st)
+                        val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
+                      in
+                        walkWorklist ((ctm1, inh1, depth, refs1, children) :: tailWork, acc)
+                      end
+                  end
+              | Svg.SvgEl {x, y, width, height, viewBox, preserveAspectRatio, common, children} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      let
+                        val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                        val inh1 = updateInh (dpi, inh, st)
+                        val refs1 = case #id common of SOME s => setAdd (activeRefs, s) | NONE => activeRefs
+                        val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
+                        val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
+                        val xv = resolveLenOpt (envX, 0.0) x
+                        val yv = resolveLenOpt (envY, 0.0) y
+                        val wv = resolveLenOpt (envX, #vw inh1) width
+                        val hv = resolveLenOpt (envY, #vh inh1) height
+                      in
+                        if (Option.isSome width andalso (not (Real.isFinite wv) orelse wv <= 0.0))
+                           orelse (Option.isSome height andalso (not (Real.isFinite hv) orelse hv <= 0.0))
+                        then walkWorklist (tailWork, acc)
+                        else
+                          case viewBox of
+                            SOME vb =>
+                              if not (Real.isFinite (#width vb)) orelse not (Real.isFinite (#height vb))
+                                 orelse #width vb <= 0.0 orelse #height vb <= 0.0
+                              then walkWorklist (tailWork, acc)
+                              else
+                                let
+                                  val par = Option.getOpt (preserveAspectRatio, {align = Geom2d.XMidYMid, meetOrSlice = Geom2d.Meet})
+                                  val vbMat =
+                                    Geom2d.viewBoxMatrix {
+                                      viewBox = Geom2d.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
+                                      viewport = Geom2d.boxFromRect {x = xv, y = yv, width = wv, height = hv},
+                                      align = #align par,
+                                      meetOrSlice = #meetOrSlice par
+                                    }
+                                  val ctm2 = Geom2d.mul (ctm1, vbMat)
+                                  val inh2 = withViewport (inh1, #width vb, #height vb)
+                                in
+                                  walkWorklist ((ctm2, inh2, depth, refs1, children) :: tailWork, acc)
+                                end
+                          | NONE =>
+                              let
+                                val ctm2 = Geom2d.mul (ctm1, Geom2d.translate (xv, yv))
+                                val inh2 = withViewport (inh1, wv, hv)
+                              in
+                                walkWorklist ((ctm2, inh2, depth, refs1, children) :: tailWork, acc)
+                              end
+                      end
+                  end
+              | Svg.Shape {shape, common, ...} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      let
+                        val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                        val inh1 = updateInh (dpi, inh, st)
+                      in
+                        walkWorklist (tailWork, Geom2d.unionBBox (acc, shapeBounds (ctm1, inh1, st, shape)))
+                      end
+                  end
+              | Svg.Image {x, y, width, height, common, ...} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      let
+                        val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                        val inh1 = updateInh (dpi, inh, st)
+                        val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
+                        val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
+                        val xv = resolveLenOpt (envX, 0.0) x
+                        val yv = resolveLenOpt (envY, 0.0) y
+                        val wv = resolveLenOpt (envX, 0.0) width
+                        val hv = resolveLenOpt (envY, 0.0) height
+                      in
+                        if not (Real.isFinite wv) orelse not (Real.isFinite hv)
+                           orelse wv <= 0.0 orelse hv <= 0.0
+                        then walkWorklist (tailWork, acc)
                         else
                           let
-                            val par = Option.getOpt (preserveAspectRatio, {align = Geom2d.XMidYMid, meetOrSlice = Geom2d.Meet})
-                            val vbMat =
-                              Geom2d.viewBoxMatrix {
-                                viewBox = Geom2d.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
-                                viewport = Geom2d.boxFromRect {x = xv, y = yv, width = wv, height = hv},
-                                align = #align par,
-                                meetOrSlice = #meetOrSlice par
-                              }
-                            val ctm2 = Geom2d.mul (ctm1, vbMat)
-                            val inh2 = withViewport (inh1, #width vb, #height vb)
+                            val bb = Geom2d.Box (Geom2d.applyBox (ctm1, Geom2d.boxFromRect {x = xv, y = yv, width = wv, height = hv}))
                           in
-                            walkList (ctm2, inh2, depth, refs1, children)
+                            walkWorklist (tailWork, Geom2d.unionBBox (acc, bb))
                           end
-                    | NONE =>
-                        let
-                          val ctm2 = Geom2d.mul (ctm1, Geom2d.translate (xv, yv))
-                          val inh2 = withViewport (inh1, wv, hv)
-                        in
-                          walkList (ctm2, inh2, depth, refs1, children)
-                        end
-                end
-            end
-        | Svg.Shape {shape, common, ...} =>
-            let val st = effectiveStyle common
-            in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                let
-                  val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                  val inh1 = updateInh (dpi, inh, st)
-                in
-                  shapeBounds (ctm1, inh1, st, shape)
-                end
-            end
-        | Svg.Image {x, y, width, height, common, ...} =>
-            let val st = effectiveStyle common
-            in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                let
-                  val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                  val inh1 = updateInh (dpi, inh, st)
-                  val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
-                  val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
-                  val xv = resolveLenOpt (envX, 0.0) x
-                  val yv = resolveLenOpt (envY, 0.0) y
-                  val wv = resolveLenOpt (envX, 0.0) width
-                  val hv = resolveLenOpt (envY, 0.0) height
-                in
-                  if wv <= 0.0 orelse hv <= 0.0 then Geom2d.EmptyBox
-                  else
-                    Geom2d.Box (Geom2d.applyBox (ctm1, Geom2d.boxFromRect {x = xv, y = yv, width = wv, height = hv}))
-                end
-            end
-        | Svg.Text {x, y, dx, dy, common, children, ...} =>
-            (case #textMeasurer cfg of
-               NONE => Geom2d.EmptyBox
-             | SOME measurer =>
-                 let val st = effectiveStyle common
-                 in
-                   if isDisplayNone st then Geom2d.EmptyBox
-                   else
-                     let
-                       val txt = collectTextContent children
-                     in
-                       if txt = "" then Geom2d.EmptyBox
-                       else
-                         let
-                           val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                           val inh1 = updateInh (dpi, inh, st)
-                           val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
-                           val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
-                           val x0 = case x of l :: _ => resolveLen envX l | [] => 0.0
-                           val y0 = case y of l :: _ => resolveLen envY l | [] => 0.0
-                           val dx0 = case dx of l :: _ => resolveLen envX l | [] => 0.0
-                           val dy0 = case dy of l :: _ => resolveLen envY l | [] => 0.0
-                           val localBox =
-                             measurer {
-                               text = txt,
-                               fontFamily = #fontFamily inh1,
-                               fontSizePx = #fontSizePx inh1,
-                               fontWeight = #fontWeight inh1,
-                               anchor = #anchor inh1
-                             }
-                           val shifted : Geom2d.box = {
-                             minX = #minX localBox + x0 + dx0,
-                             minY = #minY localBox + y0 + dy0,
-                             maxX = #maxX localBox + x0 + dx0,
-                             maxY = #maxY localBox + y0 + dy0
-                           }
-                         in
-                           Geom2d.Box (Geom2d.applyBox (ctm1, shifted))
-                         end
-                     end
-                 end)
-        | Svg.Use {href, x, y, width, height, common} =>
-            let val st = effectiveStyle common
-            in
-              if isDisplayNone st then Geom2d.EmptyBox
-              else
-                case localFragmentOf href of
-                  NONE => Geom2d.EmptyBox
-                | SOME targetId =>
-                    let
-                      val () = useCount := !useCount + 1
-                      val () =
-                        if !useCount > #maxUseExpansion cfg orelse depth >= #maxRefDepth cfg then
-                          raise Svg.SvgError {
-                            code = "USE-EXPANSION-LIMIT",
-                            message = "<use> expansion limit exceeded"
-                          }
-                        else ()
-                    in
-                      if setMem (activeRefs, targetId) then Geom2d.EmptyBox
-                      else
-                        case mapFind (idIndex, targetId) of
-                          NONE => Geom2d.EmptyBox
-                        | SOME targetNode =>
-                            let
-                              val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
-                              val inh1 = updateInh (dpi, inh, st)
-                              val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
-                              val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
-                              val xv = resolveLenOpt (envX, 0.0) x
-                              val yv = resolveLenOpt (envY, 0.0) y
-                              val ctmUse = Geom2d.mul (ctm1, Geom2d.translate (xv, yv))
-                              val activeRefs' = setAdd (activeRefs, targetId)
-                            in
-                              case targetNode of
-                                Svg.Symbol {viewBox, preserveAspectRatio, width = symW, height = symH, common = symC, children = symKids, ...} =>
-                                  let val symSt = effectiveStyle symC
+                      end
+                  end
+              | Svg.Text {x, y, dx, dy, common, children, ...} =>
+                  (case #textMeasurer cfg of
+                     NONE => walkWorklist (tailWork, acc)
+                   | SOME measurer =>
+                       let val st = effectiveStyle common
+                       in
+                         if isDisplayNone st then walkWorklist (tailWork, acc)
+                         else
+                           let
+                             val txt = collectTextContent children
+                           in
+                             if txt = "" then walkWorklist (tailWork, acc)
+                             else
+                               let
+                                 val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                                 val inh1 = updateInh (dpi, inh, st)
+                                 val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
+                                 val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
+                                 val x0 = case x of l :: _ => resolveLen envX l | [] => 0.0
+                                 val y0 = case y of l :: _ => resolveLen envY l | [] => 0.0
+                                 val dx0 = case dx of l :: _ => resolveLen envX l | [] => 0.0
+                                 val dy0 = case dy of l :: _ => resolveLen envY l | [] => 0.0
+                                 val localBox =
+                                   measurer {
+                                     text = txt,
+                                     fontFamily = #fontFamily inh1,
+                                     fontSizePx = #fontSizePx inh1,
+                                     fontWeight = #fontWeight inh1,
+                                     anchor = #anchor inh1
+                                   }
+                                 val shifted : Geom2d.box = {
+                                   minX = #minX localBox + x0 + dx0,
+                                   minY = #minY localBox + y0 + dy0,
+                                   maxX = #maxX localBox + x0 + dx0,
+                                   maxY = #maxY localBox + y0 + dy0
+                                 }
+                                 val bb = Geom2d.Box (Geom2d.applyBox (ctm1, shifted))
+                               in
+                                 walkWorklist (tailWork, Geom2d.unionBBox (acc, bb))
+                               end
+                           end
+                       end)
+              | Svg.Use {href, x, y, width, height, common} =>
+                  let val st = effectiveStyle common
+                  in
+                    if isDisplayNone st then walkWorklist (tailWork, acc)
+                    else
+                      case localFragmentOf href of
+                        NONE => walkWorklist (tailWork, acc)
+                      | SOME targetId =>
+                          let
+                            val () = useCount := !useCount + 1
+                            val () =
+                              if !useCount > #maxUseExpansion cfg orelse depth >= #maxRefDepth cfg then
+                                raise Svg.SvgError {
+                                  code = "USE-EXPANSION-LIMIT",
+                                  message = "<use> expansion limit exceeded"
+                                }
+                              else ()
+                          in
+                            if setMem (activeRefs, targetId) then walkWorklist (tailWork, acc)
+                            else
+                              case mapFind (idIndex, targetId) of
+                                NONE => walkWorklist (tailWork, acc)
+                              | SOME targetNode =>
+                                  let
+                                    val ctm1 = Geom2d.mul (ctm, SvgTransform.toMatrix (#transform common))
+                                    val inh1 = updateInh (dpi, inh, st)
+                                    val envX = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vw inh1)
+                                    val envY = resolveEnvOf (dpi, #vw inh1, #vh inh1, #fontSizePx inh1, #rootFontSizePx inh1, #vh inh1)
+                                    val xv = resolveLenOpt (envX, 0.0) x
+                                    val yv = resolveLenOpt (envY, 0.0) y
+                                    val ctmUse = Geom2d.mul (ctm1, Geom2d.translate (xv, yv))
+                                    val activeRefs' = setAdd (activeRefs, targetId)
                                   in
-                                    if isDisplayNone symSt then Geom2d.EmptyBox
-                                    else
-                                      let
-                                        val ctmSym0 = Geom2d.mul (ctmUse, SvgTransform.toMatrix (#transform symC))
-                                        val inhSym0 = updateInh (dpi, inh1, symSt)
-                                        val wOpt =
-                                          case width of
-                                            SOME l => SOME (resolveLen envX l)
-                                          | NONE => Option.map (resolveLen envX) symW
-                                        val hOpt =
-                                          case height of
-                                            SOME l => SOME (resolveLen envY l)
-                                          | NONE => Option.map (resolveLen envY) symH
-                                      in
-                                        case viewBox of
-                                          SOME vb =>
-                                            if #width vb <= 0.0 orelse #height vb <= 0.0 then Geom2d.EmptyBox
-                                            else
-                                              let
-                                                val wv = Option.getOpt (wOpt, #width vb)
-                                                val hv = Option.getOpt (hOpt, #height vb)
-                                                val par = Option.getOpt (preserveAspectRatio, {align = Geom2d.XMidYMid, meetOrSlice = Geom2d.Meet})
-                                                val vbMat =
-                                                  Geom2d.viewBoxMatrix {
-                                                    viewBox = Geom2d.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
-                                                    viewport = Geom2d.boxFromRect {x = 0.0, y = 0.0, width = wv, height = hv},
-                                                    align = #align par,
-                                                    meetOrSlice = #meetOrSlice par
-                                                  }
-                                              in
-                                                walkList (Geom2d.mul (ctmSym0, vbMat),
-                                                          withViewport (inhSym0, #width vb, #height vb),
-                                                          depth + 1, activeRefs', symKids)
-                                              end
-                                        | NONE =>
-                                            walkList (ctmSym0, inhSym0, depth + 1, activeRefs', symKids)
-                                      end
+                                    case targetNode of
+                                      Svg.Symbol {viewBox, preserveAspectRatio, width = symW, height = symH, common = symC, children = symKids, ...} =>
+                                        let val symSt = effectiveStyle symC
+                                        in
+                                          if isDisplayNone symSt then walkWorklist (tailWork, acc)
+                                          else
+                                            let
+                                              val ctmSym0 = Geom2d.mul (ctmUse, SvgTransform.toMatrix (#transform symC))
+                                              val inhSym0 = updateInh (dpi, inh1, symSt)
+                                              val wOpt =
+                                                case width of
+                                                  SOME l => SOME (resolveLen envX l)
+                                                | NONE => Option.map (resolveLen envX) symW
+                                              val hOpt =
+                                                case height of
+                                                  SOME l => SOME (resolveLen envY l)
+                                                | NONE => Option.map (resolveLen envY) symH
+                                              val dimDisabled =
+                                                (case wOpt of
+                                                   SOME w => not (Real.isFinite w) orelse w <= 0.0
+                                                 | NONE => false)
+                                                orelse
+                                                (case hOpt of
+                                                   SOME h => not (Real.isFinite h) orelse h <= 0.0
+                                                 | NONE => false)
+                                            in
+                                              if dimDisabled then walkWorklist (tailWork, acc)
+                                              else
+                                                case viewBox of
+                                                  SOME vb =>
+                                                    if not (Real.isFinite (#width vb)) orelse not (Real.isFinite (#height vb))
+                                                       orelse #width vb <= 0.0 orelse #height vb <= 0.0
+                                                    then walkWorklist (tailWork, acc)
+                                                    else
+                                                      let
+                                                        val wv = Option.getOpt (wOpt, #width vb)
+                                                        val hv = Option.getOpt (hOpt, #height vb)
+                                                        val par = Option.getOpt (preserveAspectRatio, {align = Geom2d.XMidYMid, meetOrSlice = Geom2d.Meet})
+                                                        val vbMat =
+                                                          Geom2d.viewBoxMatrix {
+                                                            viewBox = Geom2d.boxFromRect {x = #minX vb, y = #minY vb, width = #width vb, height = #height vb},
+                                                            viewport = Geom2d.boxFromRect {x = 0.0, y = 0.0, width = wv, height = hv},
+                                                            align = #align par,
+                                                            meetOrSlice = #meetOrSlice par
+                                                          }
+                                                      in
+                                                        walkWorklist (
+                                                          (Geom2d.mul (ctmSym0, vbMat),
+                                                           withViewport (inhSym0, #width vb, #height vb),
+                                                           depth + 1, activeRefs', symKids) :: tailWork,
+                                                          acc)
+                                                      end
+                                                | NONE =>
+                                                    let
+                                                      val inhSym1 =
+                                                        withViewport (inhSym0,
+                                                          Option.getOpt (wOpt, #vw inhSym0),
+                                                          Option.getOpt (hOpt, #vh inhSym0))
+                                                    in
+                                                      walkWorklist (
+                                                        (ctmSym0, inhSym1, depth + 1, activeRefs', symKids) :: tailWork,
+                                                        acc)
+                                                    end
+                                            end
+                                        end
+                                    | Svg.SvgEl sr =>
+                                        let
+                                          val effW = case width of SOME _ => width | NONE => #width sr
+                                          val effH = case height of SOME _ => height | NONE => #height sr
+                                          val overridden = Svg.SvgEl {
+                                            x = #x sr, y = #y sr,
+                                            width = effW, height = effH,
+                                            viewBox = #viewBox sr,
+                                            preserveAspectRatio = #preserveAspectRatio sr,
+                                            common = #common sr,
+                                            children = #children sr
+                                          }
+                                        in
+                                          walkWorklist (
+                                            (ctmUse, inh1, depth + 1, activeRefs', [overridden]) :: tailWork,
+                                            acc)
+                                        end
+                                    | _ =>
+                                        walkWorklist (
+                                          (ctmUse, inh1, depth + 1, activeRefs', [targetNode]) :: tailWork,
+                                          acc)
                                   end
-                              | _ =>
-                                  walkNode (ctmUse, inh1, depth + 1, activeRefs', targetNode)
-                            end
-                    end
+                          end
+                  end
             end
-
-      and walkList
-            (ctm : Geom2d.matrix, inh : inh_state, depth : int, activeRefs : unit smap, ns : Svg.node list)
-          : Geom2d.bbox =
-        List.foldl
-          (fn (n, acc) => Geom2d.unionBBox (acc, walkNode (ctm, inh, depth, activeRefs, n)))
-          Geom2d.EmptyBox ns
     in
       if isDisplayNone rootStyle then Geom2d.EmptyBox
       else
-        walkList (SvgTransform.toMatrix (#transform (#common (#root doc))),
-                  initInh, 0, StringMap.empty, #children (#root doc))
+        walkWorklist (
+          [(SvgTransform.toMatrix (#transform (#common (#root doc))),
+            initInh, 0, StringMap.empty, #children (#root doc))],
+          Geom2d.EmptyBox)
     end
 
   fun bounds (doc : Svg.document) : Geom2d.bbox =
@@ -2546,38 +2709,57 @@ struct
   fun fitViewBox
         ({padding, config} : {padding : real, config : bounds_config})
         (doc : Svg.document) : Svg.document =
-    case boundsWith config doc of
-      Geom2d.EmptyBox => doc
-    | Geom2d.Box b =>
-        let
-          val pb = Geom2d.padBox padding b
-          val sz = Geom2d.boxSize pb
-          val r = #root doc
-          val vb : Svg.view_box = {
-            minX = #minX pb,
-            minY = #minY pb,
-            width = #width sz,
-            height = #height sz
+    let
+      val () =
+        if not (Real.isFinite padding) then
+          raise Svg.SvgError {
+            code = "NON-FINITE-NUMBER",
+            message = "fitViewBox padding must be finite"
           }
-          val w' = if Option.isSome (#width r) then SOME (pxLen (#width sz)) else NONE
-          val h' = if Option.isSome (#height r) then SOME (pxLen (#height sz)) else NONE
-        in
-          {
-            profile = #profile doc,
-            baseUri = #baseUri doc,
-            prolog = #prolog doc,
-            root = {
-              width = w',
-              height = h',
-              viewBox = SOME vb,
-              preserveAspectRatio = #preserveAspectRatio r,
-              namespaces = #namespaces r,
-              common = #common r,
-              children = #children r
-            },
-            epilog = #epilog doc
-          }
-        end
+        else ()
+    in
+      case boundsWith config doc of
+        Geom2d.EmptyBox => doc
+      | Geom2d.Box b =>
+          let
+            val pb = Geom2d.padBox padding b
+            val sz = Geom2d.boxSize pb
+            val () =
+              if not (Real.isFinite (#minX pb)) orelse not (Real.isFinite (#minY pb))
+                 orelse not (Real.isFinite (#width sz)) orelse not (Real.isFinite (#height sz))
+              then
+                raise Svg.SvgError {
+                  code = "NON-FINITE-NUMBER",
+                  message = "fitViewBox computed non-finite viewBox"
+                }
+              else ()
+            val r = #root doc
+            val vb : Svg.view_box = {
+              minX = #minX pb,
+              minY = #minY pb,
+              width = #width sz,
+              height = #height sz
+            }
+            val w' = if Option.isSome (#width r) then SOME (pxLen (#width sz)) else NONE
+            val h' = if Option.isSome (#height r) then SOME (pxLen (#height sz)) else NONE
+          in
+            {
+              profile = #profile doc,
+              baseUri = #baseUri doc,
+              prolog = #prolog doc,
+              root = {
+                width = w',
+                height = h',
+                viewBox = SOME vb,
+                preserveAspectRatio = #preserveAspectRatio r,
+                namespaces = #namespaces r,
+                common = #common r,
+                children = #children r
+              },
+              epilog = #epilog doc
+            }
+          end
+    end
 
   (* ---- 9. Security Sanitization ---- *)
 
@@ -2617,9 +2799,19 @@ struct
     in
       String.isPrefix "javascript:" norm
       orelse String.isPrefix "vbscript:" norm
+      orelse String.isPrefix "livescript:" norm
+      orelse String.isPrefix "mocha:" norm
+      orelse String.isPrefix "jscript:" norm
       orelse String.isPrefix "data:text/html" norm
       orelse String.isPrefix "data:text/javascript" norm
+      orelse String.isPrefix "data:text/ecmascript" norm
+      orelse String.isPrefix "data:text/xml" norm
       orelse String.isPrefix "data:application/javascript" norm
+      orelse String.isPrefix "data:application/x-javascript" norm
+      orelse String.isPrefix "data:application/ecmascript" norm
+      orelse String.isPrefix "data:application/xhtml+xml" norm
+      orelse String.isPrefix "data:application/xml" norm
+      orelse String.isPrefix "data:image/svg+xml" norm
     end
 
   fun isBase64DataChar (c : char) : bool =
@@ -2669,54 +2861,161 @@ struct
 
   fun checkUseExpansionBudget (maxExp : int, doc : Svg.document) : unit =
     let
+      val () =
+        if maxExp < 0 then
+          raise Svg.SvgError {
+            code = "USE-EXPANSION-LIMIT",
+            message = "<use> expansion limit must be non-negative"
+          }
+        else ()
+      val maxRefDepth = 64
       val idIndex = buildIdIndex doc
       val count = ref 0
+      val visitedTopRes = ref (StringMap.empty : unit smap)
 
-      fun checkNode (active : unit smap, n : Svg.node) : unit =
+      fun bumpAndCheck (depth : int) : unit =
+        let val () = count := !count + 1
+        in
+          if !count > maxExp orelse depth >= maxRefDepth then
+            raise Svg.SvgError {
+              code = "USE-EXPANSION-LIMIT",
+              message = "<use> expansion limit exceeded during sanitization"
+            }
+          else ()
+        end
+
+      fun resourceInfo (n : Svg.node) : (Svg.node list * string option) option =
         case n of
-          Svg.Defs _ => ()
-        | Svg.Symbol _ => ()
-        | Svg.Use {href, ...} =>
-            (case localFragmentOf href of
-               NONE => ()
-             | SOME tid =>
-                 let
-                   val () = count := !count + 1
-                   val () =
-                     if !count > maxExp then
-                       raise Svg.SvgError {
-                         code = "USE-EXPANSION-LIMIT",
-                         message = "<use> expansion limit exceeded during sanitization"
-                       }
-                     else ()
-                 in
-                   if setMem (active, tid) then ()
-                   else
-                     (case mapFind (idIndex, tid) of
-                        NONE => ()
-                      | SOME target =>
-                          let val active' = setAdd (active, tid)
-                          in
-                            case target of
-                              Svg.Symbol {children, ...} =>
-                                List.app (fn ch => checkNode (active', ch)) children
-                            | _ => checkNode (active', target)
-                          end)
-                 end)
-        | _ =>
-            (case nodeChildren n of
-               SOME kids =>
-                 let
-                   val active' =
-                     case nodeIdOpt n of
-                       SOME s => setAdd (active, s)
-                     | NONE => active
-                 in
-                   List.app (fn ch => checkNode (active', ch)) kids
-                 end
-             | NONE => ())
+          Svg.Pattern {children, href, ...} => SOME (children, href)
+        | Svg.Mask {children, ...} => SOME (children, NONE)
+        | Svg.ClipPath {children, ...} => SOME (children, NONE)
+        | Svg.Marker {children, ...} => SOME (children, NONE)
+        | _ => NONE
+
+      fun pushResourceRefIds
+            (active : unit smap, depth : int, inRes : bool, refs : unit smap,
+             stack : (unit smap * int * bool * Svg.node list) list)
+          : (unit smap * int * bool * Svg.node list) list =
+        StringMap.foldli
+          (fn (rid, (), st) =>
+            case mapFind (idIndex, rid) of
+              SOME target =>
+                (case resourceInfo target of
+                   SOME (rkids, hrefOpt) =>
+                     let
+                       val shouldEnter =
+                         if inRes then
+                           let val () = bumpAndCheck depth
+                           in not (setMem (active, rid)) end
+                         else if setMem (!visitedTopRes, rid) then false
+                         else (visitedTopRes := setAdd (!visitedTopRes, rid); true)
+                     in
+                       if not shouldEnter then st
+                       else
+                         let
+                           val active' = setAdd (active, rid)
+                           val st1 = (active', depth + 1, true, rkids) :: st
+                         in
+                           case hrefOpt of
+                             SOME h =>
+                               (case localFragmentOf h of
+                                  SOME pid =>
+                                    pushResourceRefIds
+                                      (active', depth + 1, true, setAdd (StringMap.empty, pid), st1)
+                                | NONE => st1)
+                           | NONE => st1
+                         end
+                     end
+                 | NONE => st)
+            | NONE => st)
+          stack refs
+
+      fun pushCommonResourceRefs
+            (active : unit smap, depth : int, inRes : bool, c : Svg.common,
+             stack : (unit smap * int * bool * Svg.node list) list)
+          : (unit smap * int * bool * Svg.node list) list =
+        pushResourceRefIds (active, depth, inRes, collectLocalRefsInCommon (c, StringMap.empty), stack)
+
+      fun walk [] = ()
+        | walk ((_, _, _, []) :: stack) = walk stack
+        | walk ((active, depth, inRes, n :: rest) :: stack) =
+            let
+              val tailStack = (active, depth, inRes, rest) :: stack
+            in
+              case n of
+                Svg.Defs {children, ...} =>
+                  let
+                    val styleKids = List.filter (fn Svg.StyleSheet _ => true | _ => false) children
+                  in
+                    walk (if List.null styleKids then tailStack
+                          else (active, depth, inRes, styleKids) :: tailStack)
+                  end
+              | Svg.Symbol _ => walk tailStack
+              | Svg.Pattern _ => walk tailStack
+              | Svg.Mask _ => walk tailStack
+              | Svg.ClipPath _ => walk tailStack
+              | Svg.Marker _ => walk tailStack
+              | Svg.StyleSheet {sheet, rawText, ...} =>
+                  let
+                    val sh0 =
+                      if List.null sheet andalso rawText <> "" then CssSheet.parse rawText
+                      else sheet
+                    val refs = collectLocalRefsInSheet (sh0, StringMap.empty)
+                    val st1 = pushResourceRefIds (active, depth, inRes, refs, tailStack)
+                  in
+                    walk st1
+                  end
+              | Svg.Use {href, common, ...} =>
+                  let
+                    val st1 = pushCommonResourceRefs (active, depth, inRes, common, tailStack)
+                  in
+                    case localFragmentOf href of
+                      NONE => walk st1
+                    | SOME tid =>
+                        let val () = bumpAndCheck depth
+                        in
+                          if setMem (active, tid) then walk st1
+                          else
+                            case mapFind (idIndex, tid) of
+                              NONE => walk st1
+                            | SOME target =>
+                                let val active' = setAdd (active, tid)
+                                in
+                                  case target of
+                                    Svg.Symbol {children, ...} =>
+                                      walk ((active', depth + 1, inRes, children) :: st1)
+                                  | _ =>
+                                      walk ((active', depth + 1, inRes, [target]) :: st1)
+                                end
+                        end
+                  end
+              | _ =>
+                  let
+                    val st1 =
+                      case nodeCommonOpt n of
+                        SOME c => pushCommonResourceRefs (active, depth, inRes, c, tailStack)
+                      | NONE => tailStack
+                  in
+                    case nodeChildren n of
+                      SOME kids =>
+                        let
+                          val active' =
+                            case nodeIdOpt n of
+                              SOME s => setAdd (active, s)
+                            | NONE => active
+                        in
+                          walk ((active', depth, inRes, kids) :: st1)
+                        end
+                    | NONE => walk st1
+                  end
+            end
+
+      val initStack =
+        pushCommonResourceRefs
+          (StringMap.empty, 0, false, #common (#root doc),
+           [(StringMap.empty, 0, false, #children (#root doc))])
     in
-      List.app (fn ch => checkNode (StringMap.empty, ch)) (#children (#root doc))
+      walk initStack
     end
 
   fun sanitize (cfg : sanitize_config) (doc : Svg.document) : Svg.document =
@@ -2724,14 +3023,69 @@ struct
       val () = checkUseExpansionBudget (#maxUseExpansion cfg, doc)
       val unsafeUri = isUnsafeUri (#stripExternalRefs cfg)
 
-      fun declHasUnsafeUrl (d : CssSyntax.declaration) : bool =
-        List.exists unsafeUri (extractUrlsFromCvs (#value d))
+      fun isDangerousCssProp (name : string) : bool =
+        let val lo = asciiLower (trimAscii name)
+        in
+          lo = "behavior"
+          orelse lo = "-moz-binding"
+          orelse lo = "-o-link"
+          orelse lo = "-o-link-source"
+        end
+
+      fun isUrlFnName (lo : string) : bool =
+        lo = "url" orelse lo = "src"
+        orelse lo = "image" orelse lo = "image-set" orelse lo = "-webkit-image-set"
+
+      fun cvsHasUnsafeCss (strictBadUrl : bool) (rootCvs : CssSyntax.component_value list) : bool =
+        let
+          fun skipWs (CssSyntax.Token CssSyntax.Whitespace :: rest) = skipWs rest
+            | skipWs xs = xs
+
+          fun scanList (inUrlFn : bool, xs : CssSyntax.component_value list) : bool =
+            case xs of
+              [] => false
+            | cv :: rest =>
+                let
+                  val bad =
+                    case cv of
+                      CssSyntax.Token (CssSyntax.Url u) => unsafeUri u
+                    | CssSyntax.Token (CssSyntax.BadUrl u) =>
+                        strictBadUrl orelse unsafeUri u
+                    | CssSyntax.Token (CssSyntax.String u) =>
+                        inUrlFn andalso unsafeUri u
+                    | CssSyntax.Token (CssSyntax.Ident s) =>
+                        (case skipWs rest of
+                           CssSyntax.Token CssSyntax.Colon :: _ => isDangerousCssProp s
+                         | _ => false)
+                    | CssSyntax.FunctionBlock {name, args} =>
+                        let val lo = asciiLower name
+                        in
+                          lo = "expression"
+                          orelse lo = "-moz-binding"
+                          orelse scanList (inUrlFn orelse isUrlFnName lo, args)
+                        end
+                    | CssSyntax.CurlyBlock inner => scanList (false, inner)
+                    | CssSyntax.ParenBlock inner => scanList (inUrlFn, inner)
+                    | CssSyntax.BracketBlock inner => scanList (false, inner)
+                    | CssSyntax.Token _ => false
+                in
+                  bad orelse scanList (inUrlFn, rest)
+                end
+        in
+          scanList (false, rootCvs)
+        end
+
+      fun strHasUnsafeCss (strictBadUrl : bool) (s : string) : bool =
+        s <> "" andalso cvsHasUnsafeCss strictBadUrl (CssSyntax.parseComponentValues s)
+
+      fun declIsUnsafe (d : CssSyntax.declaration) : bool =
+        isDangerousCssProp (#name d) orelse cvsHasUnsafeCss true (#value d)
 
       fun sanitizeUrlProp (opt : string option) : string option =
         case opt of
           NONE => NONE
         | SOME s =>
-            if List.exists unsafeUri (extractUrlsFromString s) then NONE
+            if strHasUnsafeCss true s then NONE
             else SOME s
 
       fun sanitizePaint (p : SvgStyle.paint) : SvgStyle.paint option =
@@ -2786,15 +3140,20 @@ struct
         dominantBaseline = #dominantBaseline st,
         letterSpacing = #letterSpacing st,
         whiteSpace = #whiteSpace st,
-        customDecls = List.filter (fn d => not (declHasUnsafeUrl d)) (#customDecls st)
+        customDecls = List.filter (fn d => not (declIsUnsafe d)) (#customDecls st)
       }
 
       fun keepAttr (a : Xml.attribute) : bool =
-        let val lname = #localName (#name a)
+        let
+          val lname = #localName (#name a)
+          val lo = asciiLower lname
+          val v = #value a
         in
           if #stripEventAttrs cfg andalso isEventAttrName lname then false
-          else if (isHrefAttr a orelse asciiLower lname = "src") andalso unsafeUri (#value a) then false
-          else if List.exists unsafeUri (extractUrlsFromString (#value a)) then false
+          else if (isHrefAttr a orelse lo = "src" orelse lo = "action" orelse lo = "formaction")
+                  andalso unsafeUri v then false
+          else if isDangerousUri v then false
+          else if strHasUnsafeCss (lo = "style") v then false
           else true
         end
 
@@ -2805,7 +3164,7 @@ struct
         tabindex = #tabindex c,
         transform = #transform c,
         style = sanitizeStyle (#style c),
-        inlineStyle = List.filter (fn d => not (declHasUnsafeUrl d)) (#inlineStyle c),
+        inlineStyle = List.filter (fn d => not (declIsUnsafe d)) (#inlineStyle c),
         ariaLabel = #ariaLabel c,
         role = #role c,
         dataAttrs = #dataAttrs c,
@@ -2815,24 +3174,123 @@ struct
       fun isDisallowedXmlElem (e : Xml.element) : bool =
         let val lo = asciiLower (#localName (#name e))
         in
-          (#stripScripts cfg andalso lo = "script")
+          (#stripScripts cfg andalso (lo = "script" orelse lo = "handler"))
           orelse (#stripForeignObject cfg andalso lo = "foreignobject")
         end
 
-      fun sanitizeXmlNodes (ns : Xml.node list) : Xml.node list =
-        List.mapPartial (fn n =>
-          case n of
-            Xml.Element e =>
-              if isDisallowedXmlElem e then NONE
-              else SOME (Xml.Element (sanitizeXmlElem e))
-          | other => SOME other) ns
+      fun extractPseudoAttr (targetName : string, data : string) : string option =
+        let
+          val n = String.size data
+          val want = asciiLower targetName
+          fun skipWs i =
+            if i < n andalso Ascii.isSpace (String.sub (data, i)) then skipWs (i + 1)
+            else i
+          fun scanIdent (i, start) =
+            if i < n then
+              let val c = String.sub (data, i)
+              in
+                if Ascii.isAlphaNum c orelse c = #"-" orelse c = #"_" orelse c = #":" then
+                  scanIdent (i + 1, start)
+                else (String.substring (data, start, i - start), i)
+              end
+            else (String.substring (data, start, i - start), i)
+          fun scanQuoted (q : char, i : int, start : int) : (string * int) option =
+            if i >= n then NONE
+            else if String.sub (data, i) = q then
+              SOME (String.substring (data, start, i - start), i + 1)
+            else scanQuoted (q, i + 1, start)
+          fun loop i =
+            let val i0 = skipWs i
+            in
+              if i0 >= n then NONE
+              else
+                let val (nm, i1) = scanIdent (i0, i0)
+                in
+                  if nm = "" then loop (i0 + 1)
+                  else
+                    let val i2 = skipWs i1
+                    in
+                      if i2 < n andalso String.sub (data, i2) = #"=" then
+                        let val i3 = skipWs (i2 + 1)
+                        in
+                          if i3 < n andalso (String.sub (data, i3) = #"\"" orelse String.sub (data, i3) = #"'") then
+                            let val q = String.sub (data, i3)
+                            in
+                              case scanQuoted (q, i3 + 1, i3 + 1) of
+                                SOME (v, i4) =>
+                                  if asciiLower nm = want then SOME v
+                                  else loop i4
+                              | NONE => NONE
+                            end
+                          else loop i3
+                        end
+                      else loop i2
+                    end
+                end
+            end
+        in
+          loop 0
+        end
 
-      and sanitizeXmlElem (e : Xml.element) : Xml.element = {
+      fun isUnsafePI ({target, data} : {target : string, data : string}) : bool =
+        if asciiLower (trimAscii target) = "xml-stylesheet" then
+          (case extractPseudoAttr ("href", data) of
+             SOME href => unsafeUri href orelse String.isSubstring "&#" href
+           | NONE => #stripExternalRefs cfg orelse isDangerousUri data)
+        else false
+
+      fun sanitizeProlog (items : Xml.prolog_item list) : Xml.prolog_item list =
+        List.filter (fn Xml.PrologPI pi => not (isUnsafePI pi) | _ => true) items
+
+      fun sanitizeXmlNodes (rootNodes : Xml.node list) : Xml.node list =
+        let
+          fun step (pending : Xml.node list, accRev : Xml.node list,
+                    stack : (Xml.element * Xml.node list * Xml.node list) list) : Xml.node list =
+            case pending of
+              [] =>
+                let val built = List.rev accRev
+                in
+                  case stack of
+                    [] => built
+                  | (e, parentRest, parentAccRev) :: stackRest =>
+                      let
+                        val el' : Xml.element = {
+                          name = #name e,
+                          namespaces = #namespaces e,
+                          attributes = List.filter keepAttr (#attributes e),
+                          children = built
+                        }
+                      in
+                        step (parentRest, Xml.Element el' :: parentAccRev, stackRest)
+                      end
+                end
+            | Xml.Element e :: rest =>
+                if isDisallowedXmlElem e then step (rest, accRev, stack)
+                else step (#children e, [], (e, rest, accRev) :: stack)
+            | Xml.PI pi :: rest =>
+                if isUnsafePI pi then step (rest, accRev, stack)
+                else step (rest, Xml.PI pi :: accRev, stack)
+            | other :: rest =>
+                step (rest, other :: accRev, stack)
+        in
+          step (rootNodes, [], [])
+        end
+
+      fun sanitizeXmlElem (e : Xml.element) : Xml.element = {
         name = #name e,
         namespaces = #namespaces e,
         attributes = List.filter keepAttr (#attributes e),
         children = sanitizeXmlNodes (#children e)
       }
+
+      fun sanitizeXmlElemOpt (opt : Xml.element option) : Xml.element option =
+        case opt of
+          NONE => NONE
+        | SOME e => if isDisallowedXmlElem e then NONE else SOME (sanitizeXmlElem e)
+
+      fun sanitizeXmlElems (es : Xml.element list) : Xml.element list =
+        List.mapPartial (fn e =>
+          if isDisallowedXmlElem e then NONE else SOME (sanitizeXmlElem e)) es
 
       fun sanitizeHrefOpt (opt : string option) : string option =
         case opt of
@@ -2855,9 +3313,12 @@ struct
                    CssSheet.ImportRule {uri, ...} =>
                      if unsafeUri uri then go (rest, accRev, true)
                      else go (rest, item :: accRev, ch)
+                 | CssSheet.NamespaceRule {uri, ...} =>
+                     if isDangerousUri uri then go (rest, accRev, true)
+                     else go (rest, item :: accRev, ch)
                  | CssSheet.StyleRule {selectors, declarations} =>
                      let
-                       val kept = List.filter (fn d => not (declHasUnsafeUrl d)) declarations
+                       val kept = List.filter (fn d => not (declIsUnsafe d)) declarations
                        val changed = List.length kept <> List.length declarations
                      in
                        go (rest, CssSheet.StyleRule {selectors = selectors, declarations = kept} :: accRev, ch orelse changed)
@@ -2866,11 +3327,135 @@ struct
                      let val (inner', iCh) = sanitizeSheetItems inner
                      in go (rest, CssSheet.MediaRule {query = query, items = inner'} :: accRev, ch orelse iCh) end
                  | CssSheet.SupportsRule {condition, items = inner} =>
-                     let val (inner', iCh) = sanitizeSheetItems inner
-                     in go (rest, CssSheet.SupportsRule {condition = condition, items = inner'} :: accRev, ch orelse iCh) end
-                 | _ => go (rest, item :: accRev, ch))
+                     if cvsHasUnsafeCss true condition then go (rest, accRev, true)
+                     else
+                       let val (inner', iCh) = sanitizeSheetItems inner
+                       in go (rest, CssSheet.SupportsRule {condition = condition, items = inner'} :: accRev, ch orelse iCh) end
+                 | CssSheet.FontFaceRule ff =>
+                     let
+                       val keptDecls = List.filter (fn d => not (declIsUnsafe d)) (#declarations ff)
+                       val keptSrc = List.filter (fn u => not (unsafeUri u)) (#src ff)
+                       val changed =
+                         List.length keptDecls <> List.length (#declarations ff)
+                         orelse List.length keptSrc <> List.length (#src ff)
+                     in
+                       if changed andalso List.null keptDecls then
+                         go (rest, accRev, true)
+                       else
+                         let
+                           val ff' : CssSheet.font_face = {
+                             family = #family ff,
+                             src = keptSrc,
+                             weight = #weight ff,
+                             style = #style ff,
+                             unicodeRange = #unicodeRange ff,
+                             declarations = keptDecls
+                           }
+                         in
+                           go (rest, CssSheet.FontFaceRule ff' :: accRev, ch orelse changed)
+                         end
+                     end
+                 | CssSheet.KeyframesRule {name, blocks} =>
+                     let
+                       val (blocksRev, kfChanged) =
+                         List.foldl (fn ({stops, declarations}, (bAcc, bCh)) =>
+                           let
+                             val kept = List.filter (fn d => not (declIsUnsafe d)) declarations
+                             val c = List.length kept <> List.length declarations
+                           in
+                             ({stops = stops, declarations = kept} :: bAcc, bCh orelse c)
+                           end) ([], false) blocks
+                     in
+                       go (rest, CssSheet.KeyframesRule {name = name, blocks = List.rev blocksRev} :: accRev, ch orelse kfChanged)
+                     end
+                 | CssSheet.OtherAtRule {name, prelude, block} =>
+                     let
+                       val importStrUnsafe =
+                         asciiLower name = "import"
+                         andalso List.exists
+                           (fn CssSyntax.Token (CssSyntax.String u) => unsafeUri u | _ => false)
+                           prelude
+                       val preludeUnsafe = cvsHasUnsafeCss true prelude
+                       val blockUnsafe =
+                         case block of
+                           SOME blk => cvsHasUnsafeCss true blk
+                         | NONE => false
+                     in
+                       if importStrUnsafe orelse preludeUnsafe orelse blockUnsafe then
+                         go (rest, accRev, true)
+                       else
+                         go (rest, item :: accRev, ch)
+                     end)
         in
           go (items, [], false)
+        end
+
+      fun stripAttrPrefix (name : string) : string =
+        let
+          val t = trimAscii name
+          val n = String.size t
+          fun findColon i =
+            if i >= n then t
+            else if String.sub (t, i) = #":" then String.extract (t, i + 1, NONE)
+            else findColon (i + 1)
+        in
+          asciiLower (findColon 0)
+        end
+
+      fun isUriBearingAttrName (name : string) : bool =
+        let val base = stripAttrPrefix name
+        in
+          base = "href"
+          orelse base = "src"
+          orelse base = "action"
+          orelse base = "formaction"
+          orelse base = "data"
+          orelse base = "codebase"
+          orelse base = "cite"
+          orelse base = "poster"
+          orelse base = "to"
+          orelse base = "from"
+          orelse base = "values"
+        end
+
+      fun isUnsafeAnim (a : Svg.animation) : bool =
+        let
+          val attrNameOpt = #attributeName a
+          val attrIsEvent =
+            case attrNameOpt of
+              SOME nm => #stripEventAttrs cfg andalso isEventAttrName (stripAttrPrefix nm)
+            | NONE => false
+          val attrIsDangerousCss =
+            case attrNameOpt of
+              SOME nm => isDangerousCssProp (stripAttrPrefix nm)
+            | NONE => false
+          val attrIsUri =
+            case attrNameOpt of
+              SOME nm => isUriBearingAttrName nm
+            | NONE => false
+          val attrIsStyle =
+            case attrNameOpt of
+              SOME nm => stripAttrPrefix nm = "style"
+            | NONE => false
+          val vals0 =
+            case #values a of
+              SOME vs => String.fields (fn c => c = #";") vs
+            | NONE => []
+          val vals1 = case #toVal a of SOME v => v :: vals0 | NONE => vals0
+          val vals = case #fromVal a of SOME v => v :: vals1 | NONE => vals1
+          val valUnsafe =
+            List.exists (fn raw =>
+              let val v = trimAscii raw
+              in
+                v <> ""
+                andalso (
+                  (attrIsUri andalso unsafeUri v)
+                  orelse isDangerousUri v
+                  orelse strHasUnsafeCss attrIsStyle v
+                )
+              end) vals
+        in
+          attrIsEvent orelse attrIsDangerousCss orelse valUnsafe
         end
 
       fun sanitizeTextChildren (tcs : Svg.text_child list) : Svg.text_child list =
@@ -2900,6 +3485,9 @@ struct
           | Svg.TextRaw (Xml.Element e) =>
               if isDisallowedXmlElem e then NONE
               else SOME (Svg.TextRaw (Xml.Element (sanitizeXmlElem e)))
+          | Svg.TextRaw (Xml.PI pi) =>
+              if isUnsafePI pi then NONE
+              else SOME (Svg.TextRaw (Xml.PI pi))
           | Svg.TextRaw other => SOME (Svg.TextRaw other)) tcs
 
       fun sanitizeFilterPrims (fps : Svg.filter_primitive list) : Svg.filter_primitive list =
@@ -2909,6 +3497,32 @@ struct
               SOME (Svg.FeImage {
                 href = sanitizeHrefOpt (#href r),
                 preserveAspectRatio = #preserveAspectRatio r,
+                result = #result r,
+                common = sanitizeCommon (#common r)
+              })
+          | Svg.FeComponentTransfer r =>
+              SOME (Svg.FeComponentTransfer {
+                in1 = #in1 r,
+                funcs = sanitizeXmlElems (#funcs r),
+                result = #result r,
+                common = sanitizeCommon (#common r)
+              })
+          | Svg.FeDiffuseLighting r =>
+              SOME (Svg.FeDiffuseLighting {
+                in1 = #in1 r,
+                surfaceScale = #surfaceScale r,
+                diffuseConstant = #diffuseConstant r,
+                light = sanitizeXmlElemOpt (#light r),
+                result = #result r,
+                common = sanitizeCommon (#common r)
+              })
+          | Svg.FeSpecularLighting r =>
+              SOME (Svg.FeSpecularLighting {
+                in1 = #in1 r,
+                surfaceScale = #surfaceScale r,
+                specularConstant = #specularConstant r,
+                specularExponent = #specularExponent r,
+                light = sanitizeXmlElemOpt (#light r),
                 result = #result r,
                 common = sanitizeCommon (#common r)
               })
@@ -2922,119 +3536,150 @@ struct
         common = sanitizeCommon (#common s)
       }
 
-      fun sanitizeNodes (ns : Svg.node list) : Svg.node list =
-        List.mapPartial sanitizeNode ns
+      datatype san_step =
+          SanDrop
+        | SanLeaf of Svg.node
+        | SanContainer of Svg.node * Svg.node list
 
-      and sanitizeNode (n : Svg.node) : Svg.node option =
+      fun sanitizeNodeStep (n : Svg.node) : san_step =
         case n of
           Svg.ForeignObject r =>
-            if #stripForeignObject cfg then NONE
+            if #stripForeignObject cfg then SanDrop
             else
-              SOME (Svg.ForeignObject {
+              SanLeaf (Svg.ForeignObject {
                 x = #x r, y = #y r, width = #width r, height = #height r,
                 common = sanitizeCommon (#common r),
                 xmlChildren = sanitizeXmlNodes (#xmlChildren r)
               })
         | Svg.RawElement e =>
-            if isDisallowedXmlElem e then NONE
-            else SOME (Svg.RawElement (sanitizeXmlElem e))
+            if isDisallowedXmlElem e then SanDrop
+            else SanLeaf (Svg.RawElement (sanitizeXmlElem e))
+        | Svg.PI pi =>
+            if isUnsafePI pi then SanDrop
+            else SanLeaf (Svg.PI pi)
         | Svg.Anim a =>
-            SOME (Svg.Anim {
-              kind = #kind a, attributeName = #attributeName a,
-              fromVal = #fromVal a, toVal = #toVal a, values = #values a,
-              dur = #dur a, beginSpec = #beginSpec a,
-              repeatCount = #repeatCount a, fillMode = #fillMode a,
-              extraXml = sanitizeXmlElem (#extraXml a)
-            })
+            if isUnsafeAnim a then SanDrop
+            else
+              SanLeaf (Svg.Anim {
+                kind = #kind a, attributeName = #attributeName a,
+                fromVal = #fromVal a, toVal = #toVal a, values = #values a,
+                dur = #dur a, beginSpec = #beginSpec a,
+                repeatCount = #repeatCount a, fillMode = #fillMode a,
+                extraXml = sanitizeXmlElem (#extraXml a)
+              })
         | _ =>
             let
               val n1 = withCommon sanitizeCommon n
-              val n2 =
-                case n1 of
-                  Svg.Use r =>
-                    Svg.Use {
-                      href = if unsafeUri (#href r) then "" else #href r,
-                      x = #x r, y = #y r, width = #width r, height = #height r,
-                      common = #common r
-                    }
-                | Svg.Anchor r =>
-                    Svg.Anchor {
-                      href = sanitizeHrefOpt (#href r),
-                      target = #target r, download = #download r, rel = #rel r,
-                      common = #common r, children = sanitizeNodes (#children r)
-                    }
-                | Svg.Image r =>
-                    Svg.Image {
-                      href = sanitizeImageHrefOpt (#href r),
-                      x = #x r, y = #y r, width = #width r, height = #height r,
-                      preserveAspectRatio = #preserveAspectRatio r, common = #common r
-                    }
-                | Svg.LinearGradient r =>
-                    Svg.LinearGradient {
-                      x1 = #x1 r, y1 = #y1 r, x2 = #x2 r, y2 = #y2 r,
-                      gradientUnits = #gradientUnits r, gradientTransform = #gradientTransform r,
-                      spreadMethod = #spreadMethod r,
-                      href = sanitizeHrefOpt (#href r),
-                      common = #common r, stops = List.map sanitizeStop (#stops r)
-                    }
-                | Svg.RadialGradient r =>
-                    Svg.RadialGradient {
-                      cx = #cx r, cy = #cy r, r = #r r, fx = #fx r, fy = #fy r, fr = #fr r,
-                      gradientUnits = #gradientUnits r, gradientTransform = #gradientTransform r,
-                      spreadMethod = #spreadMethod r,
-                      href = sanitizeHrefOpt (#href r),
-                      common = #common r, stops = List.map sanitizeStop (#stops r)
-                    }
-                | Svg.Pattern r =>
-                    Svg.Pattern {
-                      x = #x r, y = #y r, width = #width r, height = #height r,
-                      viewBox = #viewBox r, preserveAspectRatio = #preserveAspectRatio r,
-                      patternUnits = #patternUnits r, patternContentUnits = #patternContentUnits r,
-                      patternTransform = #patternTransform r,
-                      href = sanitizeHrefOpt (#href r),
-                      common = #common r, children = sanitizeNodes (#children r)
-                    }
-                | Svg.Text r =>
-                    Svg.Text {
-                      x = #x r, y = #y r, dx = #dx r, dy = #dy r, rotate = #rotate r,
-                      textLength = #textLength r, common = #common r,
-                      children = sanitizeTextChildren (#children r)
-                    }
-                | Svg.Filter r =>
-                    Svg.Filter {
-                      x = #x r, y = #y r, width = #width r, height = #height r,
-                      filterUnits = #filterUnits r, primitiveUnits = #primitiveUnits r,
-                      common = #common r, primitives = sanitizeFilterPrims (#primitives r)
-                    }
-                | Svg.StyleSheet r =>
-                    let
-                      val sh0 =
-                        if List.null (#sheet r) andalso #rawText r <> "" then CssSheet.parse (#rawText r)
-                        else #sheet r
-                      val (sh', changed) = sanitizeSheetItems sh0
-                      val raw' = if changed then CssSheet.toString sh' else #rawText r
-                    in
-                      Svg.StyleSheet {
-                        media = #media r, cssType = #cssType r,
-                        rawText = raw', sheet = sh', common = #common r
-                      }
-                    end
-                | Svg.Metadata r =>
-                    Svg.Metadata {xmlChildren = sanitizeXmlNodes (#xmlChildren r), common = #common r}
-                | _ =>
-                    (case nodeChildren n1 of
-                       SOME kids => withNodeChildren (n1, sanitizeNodes kids)
-                     | NONE => n1)
             in
-              SOME n2
+              case n1 of
+                Svg.Use r =>
+                  SanLeaf (Svg.Use {
+                    href = if unsafeUri (#href r) then "" else #href r,
+                    x = #x r, y = #y r, width = #width r, height = #height r,
+                    common = #common r
+                  })
+              | Svg.Anchor r =>
+                  SanContainer (Svg.Anchor {
+                    href = sanitizeHrefOpt (#href r),
+                    target = #target r, download = #download r, rel = #rel r,
+                    common = #common r, children = []
+                  }, #children r)
+              | Svg.Image r =>
+                  SanLeaf (Svg.Image {
+                    href = sanitizeImageHrefOpt (#href r),
+                    x = #x r, y = #y r, width = #width r, height = #height r,
+                    preserveAspectRatio = #preserveAspectRatio r, common = #common r
+                  })
+              | Svg.LinearGradient r =>
+                  SanLeaf (Svg.LinearGradient {
+                    x1 = #x1 r, y1 = #y1 r, x2 = #x2 r, y2 = #y2 r,
+                    gradientUnits = #gradientUnits r, gradientTransform = #gradientTransform r,
+                    spreadMethod = #spreadMethod r,
+                    href = sanitizeHrefOpt (#href r),
+                    common = #common r, stops = List.map sanitizeStop (#stops r)
+                  })
+              | Svg.RadialGradient r =>
+                  SanLeaf (Svg.RadialGradient {
+                    cx = #cx r, cy = #cy r, r = #r r, fx = #fx r, fy = #fy r, fr = #fr r,
+                    gradientUnits = #gradientUnits r, gradientTransform = #gradientTransform r,
+                    spreadMethod = #spreadMethod r,
+                    href = sanitizeHrefOpt (#href r),
+                    common = #common r, stops = List.map sanitizeStop (#stops r)
+                  })
+              | Svg.Pattern r =>
+                  SanContainer (Svg.Pattern {
+                    x = #x r, y = #y r, width = #width r, height = #height r,
+                    viewBox = #viewBox r, preserveAspectRatio = #preserveAspectRatio r,
+                    patternUnits = #patternUnits r, patternContentUnits = #patternContentUnits r,
+                    patternTransform = #patternTransform r,
+                    href = sanitizeHrefOpt (#href r),
+                    common = #common r, children = []
+                  }, #children r)
+              | Svg.Text r =>
+                  SanLeaf (Svg.Text {
+                    x = #x r, y = #y r, dx = #dx r, dy = #dy r, rotate = #rotate r,
+                    textLength = #textLength r, common = #common r,
+                    children = sanitizeTextChildren (#children r)
+                  })
+              | Svg.Filter r =>
+                  SanLeaf (Svg.Filter {
+                    x = #x r, y = #y r, width = #width r, height = #height r,
+                    filterUnits = #filterUnits r, primitiveUnits = #primitiveUnits r,
+                    common = #common r, primitives = sanitizeFilterPrims (#primitives r)
+                  })
+              | Svg.StyleSheet r =>
+                  let
+                    val sh0 =
+                      if List.null (#sheet r) andalso #rawText r <> "" then CssSheet.parse (#rawText r)
+                      else #sheet r
+                    val (sh', changed) = sanitizeSheetItems sh0
+                    val rawUnsafe = strHasUnsafeCss true (#rawText r)
+                    val raw' =
+                      if changed orelse rawUnsafe then CssSheet.toString sh'
+                      else #rawText r
+                  in
+                    SanLeaf (Svg.StyleSheet {
+                      media = #media r, cssType = #cssType r,
+                      rawText = raw', sheet = sh', common = #common r
+                    })
+                  end
+              | Svg.Metadata r =>
+                  SanLeaf (Svg.Metadata {xmlChildren = sanitizeXmlNodes (#xmlChildren r), common = #common r})
+              | _ =>
+                  (case nodeChildren n1 of
+                     SOME kids => SanContainer (n1, kids)
+                   | NONE => SanLeaf n1)
             end
+
+      fun sanitizeNodes (rootNodes : Svg.node list) : Svg.node list =
+        let
+          fun step (pending : Svg.node list, accRev : Svg.node list,
+                    stack : (Svg.node * Svg.node list * Svg.node list) list) : Svg.node list =
+            case pending of
+              [] =>
+                let val built = List.rev accRev
+                in
+                  case stack of
+                    [] => built
+                  | (shell, parentRest, parentAccRev) :: stackRest =>
+                      step (parentRest, withNodeChildren (shell, built) :: parentAccRev, stackRest)
+                end
+            | n :: rest =>
+                (case sanitizeNodeStep n of
+                   SanDrop => step (rest, accRev, stack)
+                 | SanLeaf n' => step (rest, n' :: accRev, stack)
+                 | SanContainer (shell, kids) =>
+                     step (kids, [], (shell, rest, accRev) :: stack))
+        in
+          step (rootNodes, [], [])
+        end
 
       val r = #root doc
     in
       {
         profile = #profile doc,
         baseUri = #baseUri doc,
-        prolog = #prolog doc,
+        prolog = sanitizeProlog (#prolog doc),
         root = {
           width = #width r, height = #height r, viewBox = #viewBox r,
           preserveAspectRatio = #preserveAspectRatio r,
@@ -3042,7 +3687,7 @@ struct
           common = sanitizeCommon (#common r),
           children = sanitizeNodes (#children r)
         },
-        epilog = #epilog doc
+        epilog = sanitizeProlog (#epilog doc)
       }
     end
 end

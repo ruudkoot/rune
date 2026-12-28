@@ -72,8 +72,19 @@ struct
       check ("atomization flattens arrays & maps/arrays are function(*)",
         evalS "string-join(data([1, [2, 3]]) ! string(.), ',')" = "1,2,3" andalso
         evalB "(map {'a':1} instance of function(*)) and ([1, 2] instance of function(*)) and (map {'a':1} instance of map(xs:string, xs:integer)) and ([1, 2] instance of array(xs:integer))");
+      check ("typed function(...) instance-of rules for maps and arrays",
+        evalB "([1, 2] instance of function(xs:integer) as xs:integer) and not([1, 2] instance of function(xs:string) as item()*)" andalso
+        evalB "(map {'a':1} instance of function(xs:string) as xs:integer?) and not(map {'a':1} instance of function(xs:string) as xs:integer) and not(map {'a':1} instance of function(node()) as item()*)");
       expectError ("array:get out of bounds raises FOAY0001", "FOAY0001",
-        fn () => XPath.eval emptyDoc "array:get([1, 2], 3)")
+        fn () => XPath.eval emptyDoc "array:get([1, 2], 3)");
+      expectError ("array:subarray huge start raises FOAY0001 without Overflow", "FOAY0001",
+        fn () => XPath.eval emptyDoc "array:subarray([1, 2], 9999999999999999999999, 1)");
+      expectError ("array:subarray negative length raises FOAY0002", "FOAY0002",
+        fn () => XPath.eval emptyDoc "array:subarray([1, 2], 1, -1)");
+      expectError ("array:subarray huge negative length raises FOAY0002", "FOAY0002",
+        fn () => XPath.eval emptyDoc "array:subarray([1, 2], 1, -9999999999999999999999)");
+      check ("array:remove coerces untypedAtomic positions and handles duplicates",
+        evalS "string-join(array:remove([10, 20, 30], (xs:untypedAtomic('2'), 2))?* ! string(.), ',')" = "10,30")
     )
 
   fun testJsonFunctionsAndChainedLookups () =
@@ -87,8 +98,15 @@ struct
         evalS "string(parse-json('{\"a\":1,\"a\":2}', map{'duplicates':'use-last'})?a)" = "2");
       expectError ("parse-json duplicates=reject raises FOJS0003", "FOJS0003",
         fn () => XPath.eval emptyDoc "parse-json('{\"a\":1,\"a\":2}', map{'duplicates':'reject'})");
+      expectError ("parse-json duplicates=retain raises FOJS0005", "FOJS0005",
+        fn () => XPath.eval emptyDoc "parse-json('{\"a\":1,\"a\":2}', map{'duplicates':'retain'})");
       expectError ("parse-json invalid JSON raises FOJS0001", "FOJS0001",
         fn () => XPath.eval emptyDoc "parse-json('{bad}')");
+      check ("json-to-xml defaults to duplicates=retain",
+        evalS "string(count(json-to-xml('{\"a\":1,\"a\":2}')/*:map/*[@key='a']))" = "2");
+      check ("xml-to-json normalizes non-JSON number lexical forms (+01, .5)",
+        evalS "xml-to-json(parse-xml('<number xmlns=\"http://www.w3.org/2005/xpath-functions\">+01</number>'))" = "1" andalso
+        evalS "xml-to-json(parse-xml('<number xmlns=\"http://www.w3.org/2005/xpath-functions\">.5</number>'))" = "0.5");
       check ("json-to-xml & xml-to-json round-trip",
         evalB ("let $j := '{\"k\":[1,true,null,\"hi\"]}', " ^
                "    $x := json-to-xml($j), " ^

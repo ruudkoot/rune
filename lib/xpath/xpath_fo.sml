@@ -73,10 +73,6 @@ struct
       | _ => XPathAst.fail ("XPTY0004", "Expected xs:integer in " ^ fnName, NONE)
     end
 
-  fun reqInt (s : Xdm.seq, fnName : string) : int =
-    IntInf.toInt (reqIntInf (s, fnName))
-    handle Overflow => XPathAst.fail ("FOAR0002", "Integer out of range in " ^ fnName, NONE)
-
   fun optDouble (s : Xdm.seq, fnName : string) : real option =
     case optSingleAtomic (s, fnName) of
       NONE => NONE
@@ -102,6 +98,34 @@ struct
     | [it as Xdm.Array _] => it
     | _ => XPathAst.fail ("XPTY0004", "Expected function item in " ^ fnName, NONE)
 
+  fun reqFuncItemArity (s : Xdm.seq, expectedArity : int, fnName : string) : Xdm.item =
+    let
+      val it = reqFuncItem (s, fnName)
+      val actualArity =
+        case it of
+          Xdm.Func f => Xdm.funcArity f
+        | Xdm.Map _ => 1
+        | Xdm.Array _ => 1
+        | _ => ~1
+    in
+      if actualArity <> expectedArity then
+        XPathAst.fail ("XPTY0004", "Function arity mismatch in " ^ fnName ^ ": expected " ^ Int.toString expectedArity ^ ", got " ^ Int.toString actualArity, NONE)
+      else it
+    end
+
+  fun reqBool (s : Xdm.seq, fnName : string) : bool =
+    let val a = reqSingleAtomic (s, fnName)
+    in
+      case #value a of
+        XdmAtomic.ABool b => b
+      | XdmAtomic.AUntyped str =>
+          ((case #value (XdmAtomic.parseLexical (XdmAtomic.Boolean, str)) of
+              XdmAtomic.ABool b => b
+            | _ => XPathAst.fail ("FORG0001", "Invalid xs:boolean in " ^ fnName, NONE))
+           handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
+      | _ => XPathAst.fail ("XPTY0004", "Expected xs:boolean in " ^ fnName, NONE)
+    end
+
   fun reqQName (s : Xdm.seq, fnName : string) : XmlName.qname =
     case #value (reqSingleAtomic (s, fnName)) of
       XdmAtomic.AQName q => q
@@ -113,6 +137,11 @@ struct
     | SOME a =>
         (case #value a of
            XdmAtomic.ADateTime dt => SOME dt
+         | XdmAtomic.AUntyped str =>
+             ((case #value (XdmAtomic.parseLexical (XdmAtomic.DateTime, str)) of
+                 XdmAtomic.ADateTime dt => SOME dt
+               | _ => XPathAst.fail ("FORG0001", "Invalid xs:dateTime in " ^ fnName, NONE))
+              handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
          | _ => XPathAst.fail ("XPTY0004", "Expected xs:dateTime in " ^ fnName, NONE))
 
   fun optDate (s : Xdm.seq, fnName : string) : XdmAtomic.date_time option =
@@ -121,6 +150,11 @@ struct
     | SOME a =>
         (case #value a of
            XdmAtomic.ADate dt => SOME dt
+         | XdmAtomic.AUntyped str =>
+             ((case #value (XdmAtomic.parseLexical (XdmAtomic.Date, str)) of
+                 XdmAtomic.ADate dt => SOME dt
+               | _ => XPathAst.fail ("FORG0001", "Invalid xs:date in " ^ fnName, NONE))
+              handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
          | _ => XPathAst.fail ("XPTY0004", "Expected xs:date in " ^ fnName, NONE))
 
   fun optTime (s : Xdm.seq, fnName : string) : XdmAtomic.date_time option =
@@ -129,6 +163,11 @@ struct
     | SOME a =>
         (case #value a of
            XdmAtomic.ATime dt => SOME dt
+         | XdmAtomic.AUntyped str =>
+             ((case #value (XdmAtomic.parseLexical (XdmAtomic.Time, str)) of
+                 XdmAtomic.ATime dt => SOME dt
+               | _ => XPathAst.fail ("FORG0001", "Invalid xs:time in " ^ fnName, NONE))
+              handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
          | _ => XPathAst.fail ("XPTY0004", "Expected xs:time in " ^ fnName, NONE))
 
   fun optDuration (s : Xdm.seq, fnName : string) : XdmAtomic.duration option =
@@ -137,18 +176,43 @@ struct
     | SOME a =>
         (case #value a of
            XdmAtomic.ADuration dur => SOME dur
+         | XdmAtomic.AUntyped str =>
+             ((case #value (XdmAtomic.parseLexical (XdmAtomic.Duration, str)) of
+                 XdmAtomic.ADuration dur => SOME dur
+               | _ => XPathAst.fail ("FORG0001", "Invalid xs:duration in " ^ fnName, NONE))
+              handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
          | _ => XPathAst.fail ("XPTY0004", "Expected xs:duration in " ^ fnName, NONE))
+
+  fun optDayTimeDuration (s : Xdm.seq, fnName : string) : XdmAtomic.duration option =
+    case optSingleAtomic (s, fnName) of
+      NONE => NONE
+    | SOME a =>
+        if #builtin a = XdmAtomic.DayTimeDuration then
+          (case #value a of
+             XdmAtomic.ADuration dur => SOME dur
+           | _ => XPathAst.fail ("XPTY0004", "Expected xs:dayTimeDuration in " ^ fnName, NONE))
+        else if #builtin a = XdmAtomic.UntypedAtomic then
+          ((case #value (XdmAtomic.parseLexical (XdmAtomic.DayTimeDuration, XdmAtomic.canonicalString a)) of
+              XdmAtomic.ADuration dur => SOME dur
+            | _ => XPathAst.fail ("FORG0001", "Invalid xs:dayTimeDuration in " ^ fnName, NONE))
+           handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
+        else
+          XPathAst.fail ("XPTY0004", "Expected xs:dayTimeDuration in " ^ fnName, NONE)
 
   (* ---- Numeric rounding & formatting ---- *)
 
   fun roundDouble (r : real, prec : int, halfToEven : bool) : real =
     if Real.isNan r orelse not (Real.isFinite r) orelse Real.== (r, 0.0) then r
+    else if prec > 350 orelse (prec >= 0 andalso Real.>= (Real.abs r, 4503599627370496.0)) then r
+    else if prec < ~350 then (if Real.signBit r then Real.~ 0.0 else 0.0)
     else
       case XdmDecimal.fromReal r of
         NONE => r
       | SOME d =>
           let
-            val d' = if halfToEven then XdmDecimal.roundHalfToEven (d, prec) else XdmDecimal.round (d, prec)
+            val d' =
+              (if halfToEven then XdmDecimal.roundHalfToEven (d, prec) else XdmDecimal.round (d, prec))
+              handle XdmDecimal.DecimalOverflow => XPathAst.fail ("FOAR0002", "Decimal rounding overflow", NONE)
             val r' = XdmDecimal.toReal d'
           in
             if Real.== (r', 0.0) andalso Real.signBit r then Real.~ 0.0 else r'
@@ -156,33 +220,40 @@ struct
 
   fun fnRound (halfToEven : bool, args : Xdm.seq list) : Xdm.seq =
     let
-      val (vSeq, prec) =
+      val (vSeq, precInf) =
         case args of
-          [v] => (v, 0)
-        | [v, p] => (v, reqInt (p, "fn:round"))
+          [v] => (v, IntInf.fromInt 0)
+        | [v, p] => (v, reqIntInf (p, "fn:round"))
         | _ => XPathAst.fail ("XPST0017", "Wrong arity for fn:round", NONE)
+      val clampMax = IntInf.fromInt 1000000
+      val clampMin = IntInf.fromInt (~1000000)
+      val prec =
+        if IntInf.> (precInf, clampMax) then 1000000
+        else if IntInf.< (precInf, clampMin) then ~1000000
+        else IntInf.toInt precInf
     in
       case optSingleAtomic (vSeq, "fn:round") of
         NONE => Xdm.empty
       | SOME a0 =>
           let val a = if #builtin a0 = XdmAtomic.UntypedAtomic then mkDouble (atomicToDouble a0) else a0
           in
-            case #value a of
-              XdmAtomic.AInteger iv =>
-                if prec >= 0 then seqAtomic (mkInt iv)
-                else
-                  let
-                    val d = XdmDecimal.fromIntInf iv
-                    val d' = if halfToEven then XdmDecimal.roundHalfToEven (d, prec) else XdmDecimal.round (d, prec)
-                  in seqAtomic (mkInt (XdmDecimal.toIntInfTrunc d')) end
-            | XdmAtomic.ADecimal d =>
-                seqAtomic (mkDec (if halfToEven then XdmDecimal.roundHalfToEven (d, prec) else XdmDecimal.round (d, prec)))
-            | XdmAtomic.ADouble r =>
-                seqAtomic (mkDouble (roundDouble (r, prec, halfToEven)))
-            | XdmAtomic.AFloat f =>
-                let val r' = roundDouble (Real32.toLarge f, prec, halfToEven)
-                in seqAtomic (mkFloat (Real32.fromLarge IEEEReal.TO_NEAREST r')) end
-            | _ => XPathAst.fail ("XPTY0004", "fn:round requires numeric argument", NONE)
+            (case #value a of
+               XdmAtomic.AInteger iv =>
+                 if prec >= 0 then seqAtomic (mkInt iv)
+                 else
+                   let
+                     val d = XdmDecimal.fromIntInf iv
+                     val d' = if halfToEven then XdmDecimal.roundHalfToEven (d, prec) else XdmDecimal.round (d, prec)
+                   in seqAtomic (mkInt (XdmDecimal.toIntInfTrunc d')) end
+             | XdmAtomic.ADecimal d =>
+                 seqAtomic (mkDec (if halfToEven then XdmDecimal.roundHalfToEven (d, prec) else XdmDecimal.round (d, prec)))
+             | XdmAtomic.ADouble r =>
+                 seqAtomic (mkDouble (roundDouble (r, prec, halfToEven)))
+             | XdmAtomic.AFloat f =>
+                 let val r' = roundDouble (Real32.toLarge f, prec, halfToEven)
+                 in seqAtomic (mkFloat (Real32.fromLarge IEEEReal.TO_NEAREST r')) end
+             | _ => XPathAst.fail ("XPTY0004", "fn:round requires numeric argument", NONE))
+            handle XdmDecimal.DecimalOverflow => XPathAst.fail ("FOAR0002", "Decimal rounding overflow", NONE)
           end
     end
 
@@ -308,8 +379,16 @@ struct
           val pref = String.substring (sub, 0, a0)
           val body = String.substring (sub, a0, a1 - a0 + 1)
           val suff = String.extract (sub, a1 + 1, NONE)
+          val () =
+            if CharVector.exists (fn c => not (isActive c)) body then
+              XPathAst.fail ("FODF1310", "Invalid number picture string: passive character inside active part", NONE)
+            else ()
           val hasPct = CharVector.exists (fn c => c = #"%") pref orelse CharVector.exists (fn c => c = #"%") suff
           val hasPerMille = String.isSubstring "\226\128\176" pref orelse String.isSubstring "\226\128\176" suff
+          val () =
+            if hasPct andalso hasPerMille then
+              XPathAst.fail ("FODF1310", "Picture string cannot contain both '%' and per-mille", NONE)
+            else ()
           val dotPos =
             let
               fun fd i =
@@ -320,7 +399,54 @@ struct
           val (intPart, fracPart) =
             case dotPos of
               NONE => (body, "")
-            | SOME di => (String.substring (body, 0, di), String.extract (body, di + 1, NONE))
+            | SOME di =>
+                let val fp = String.extract (body, di + 1, NONE)
+                in
+                  if CharVector.exists (fn c => c = #".") fp then
+                    XPathAst.fail ("FODF1310", "Picture string may contain at most one decimal separator", NONE)
+                  else (String.substring (body, 0, di), fp)
+                end
+          val () =
+            let
+              fun checkInt (i, seenZero, prevComma) =
+                if i >= size intPart then
+                  if prevComma then XPathAst.fail ("FODF1310", "Grouping separator cannot end integer part", NONE)
+                  else ()
+                else
+                  let val c = String.sub (intPart, i)
+                  in
+                    if c = #"," then
+                      if i = 0 orelse prevComma then
+                        XPathAst.fail ("FODF1310", "Invalid grouping separator in number picture", NONE)
+                      else checkInt (i + 1, seenZero, true)
+                    else if c = #"#" then
+                      if seenZero then
+                        XPathAst.fail ("FODF1310", "Optional digit '#' cannot follow mandatory digit '0' in integer part", NONE)
+                      else checkInt (i + 1, false, false)
+                    else checkInt (i + 1, true, false)
+                  end
+              fun checkFrac (i, seenOpt) =
+                if i >= size fracPart then ()
+                else
+                  let val c = String.sub (fracPart, i)
+                  in
+                    if c = #"0" then
+                      if seenOpt then
+                        XPathAst.fail ("FODF1310", "Mandatory digit '0' cannot follow optional digit '#' in fractional part", NONE)
+                      else checkFrac (i + 1, false)
+                    else if c = #"#" then checkFrac (i + 1, true)
+                    else checkFrac (i + 1, seenOpt)
+                  end
+              val hasAnyDigit =
+                CharVector.exists (fn c => c = #"0" orelse c = #"#") intPart orelse
+                CharVector.exists (fn c => c = #"0" orelse c = #"#") fracPart
+            in
+              if not hasAnyDigit then
+                XPathAst.fail ("FODF1310", "Invalid number picture string: no digit placeholder", NONE)
+              else ();
+              checkInt (0, false, false);
+              checkFrac (0, false)
+            end
           (* Grouping interval: distance from last ',' in intPart to end of intPart *)
           val groupInterval =
             let
@@ -348,6 +474,15 @@ struct
            minFrac = minFracDigits, maxFrac = maxFracDigits}
         end
 
+      val posSp = parseSubpic posPic
+      val negSpOpt = Option.map parseSubpic negPicOpt
+
+      fun formatInf (isNeg : bool) : string =
+        case (isNeg, negSpOpt) of
+          (true, SOME nsp) => #pref nsp ^ "Infinity" ^ #suff nsp
+        | (true, NONE) => "-" ^ #pref posSp ^ "Infinity" ^ #suff posSp
+        | (false, _) => #pref posSp ^ "Infinity" ^ #suff posSp
+
       fun insertGrouping (digits : string, interval : int) : string =
         if interval <= 0 orelse size digits <= interval then digits
         else
@@ -367,18 +502,21 @@ struct
       fun formatFinite (dec : XdmDecimal.decimal, isNeg : bool) : string =
         let
           val sp =
-            case (isNeg, negPicOpt) of
-              (true, SOME np) => parseSubpic np
-            | _ => parseSubpic posPic
+            case (isNeg, negSpOpt) of
+              (true, SOME nsp) => nsp
+            | _ => posSp
           val pref =
-            if isNeg andalso not (isSome negPicOpt) then "-" ^ #pref sp
+            if isNeg andalso not (isSome negSpOpt) then "-" ^ #pref sp
             else #pref sp
           val absD = XdmDecimal.abs dec
           val scaled =
-            if #hasPct sp then XdmDecimal.mul (absD, XdmDecimal.fromInt 100)
-            else if #hasPerMille sp then XdmDecimal.mul (absD, XdmDecimal.fromInt 1000)
-            else absD
-          val rounded = XdmDecimal.roundHalfToEven (scaled, #maxFrac sp)
+            (if #hasPct sp then XdmDecimal.mul (absD, XdmDecimal.fromInt 100)
+             else if #hasPerMille sp then XdmDecimal.mul (absD, XdmDecimal.fromInt 1000)
+             else absD)
+            handle XdmDecimal.DecimalOverflow => XPathAst.fail ("FOAR0002", "Number formatting overflow", NONE)
+          val rounded =
+            XdmDecimal.roundHalfToEven (scaled, #maxFrac sp)
+            handle XdmDecimal.DecimalOverflow => XPathAst.fail ("FOAR0002", "Number formatting overflow", NONE)
           val rawStr = XdmDecimal.toString rounded
           val (iStr0, fStr0) =
             let
@@ -418,7 +556,7 @@ struct
                let val r = Real32.toLarge f
                in
                  if Real.isNan r then "NaN"
-                 else if not (Real.isFinite r) then (if Real.signBit r then "-Infinity" else "Infinity")
+                 else if not (Real.isFinite r) then formatInf (Real.signBit r)
                  else
                    case XdmDecimal.fromReal r of
                      SOME dv => formatFinite (dv, Real.signBit r)
@@ -426,7 +564,7 @@ struct
                end
            | XdmAtomic.ADouble r =>
                if Real.isNan r then "NaN"
-               else if not (Real.isFinite r) then (if Real.signBit r then "-Infinity" else "Infinity")
+               else if not (Real.isFinite r) then formatInf (Real.signBit r)
                else
                  (case XdmDecimal.fromReal r of
                     SOME dv => formatFinite (dv, Real.signBit r)
@@ -435,7 +573,7 @@ struct
                let val r = atomicToDouble a
                in
                  if Real.isNan r then "NaN"
-                 else if not (Real.isFinite r) then (if Real.signBit r then "-Infinity" else "Infinity")
+                 else if not (Real.isFinite r) then formatInf (Real.signBit r)
                  else
                    case XdmDecimal.fromReal r of
                      SOME dv => formatFinite (dv, Real.signBit r)
@@ -588,7 +726,7 @@ struct
       handle Regex.RegexError {code, message, ...} => XPathAst.fail (code, message, NONE)
     end
 
-  fun buildAnalyzeStringNode (parts : Regex.analyze_part list) : Xdm.node =
+  fun buildAnalyzeStringFromMatches (input : string, matches : Regex.match_result list) : Xdm.node =
     let
       fun fnQ loc = {uri = SOME XPathAst.fnNs, localName = loc, prefix = NONE}
       fun mkElem (loc, attrs, chs) =
@@ -599,47 +737,69 @@ struct
           children = chs,
           baseUri = NONE
         }
-      fun partToNode (Regex.NonMatch s) =
-            mkElem ("non-match", [], if s = "" then [] else [Xdm.makeText s])
-        | partToNode (Regex.Match {text, groups}) =
+      fun mkNonMatch (st, en) =
+        let val sub = String.substring (input, st, en - st)
+        in mkElem ("non-match", [], if sub = "" then [] else [Xdm.makeText sub]) end
+
+      fun buildGroupChildren (isRoot : bool, lo : int, hi : int, gs : (int * int * int) list) : Xdm.node list * (int * int * int) list =
+        let
+          fun loop (cur, rem, acc) =
+            case rem of
+              [] =>
+                let val acc' = if hi > cur then Xdm.makeText (String.substring (input, cur, hi - cur)) :: acc else acc
+                in (List.rev acc', []) end
+            | (nr, gStart, gEnd) :: rest =>
+                if gEnd > hi orelse gStart < cur orelse
+                   ((not isRoot) andalso gStart = hi andalso gStart > lo) then
+                  let val acc' = if hi > cur then Xdm.makeText (String.substring (input, cur, hi - cur)) :: acc else acc
+                  in (List.rev acc', rem) end
+                else
+                  let
+                    val acc1 =
+                      if gStart > cur then Xdm.makeText (String.substring (input, cur, gStart - cur)) :: acc
+                      else acc
+                    val (innerChildren, afterRest) = buildGroupChildren (false, gStart, gEnd, rest)
+                    val nrAttr = Xdm.makeAttribute {name = {uri = NONE, localName = "nr", prefix = NONE}, value = Int.toString nr}
+                    val gEl = mkElem ("group", [nrAttr], innerChildren)
+                  in
+                    loop (gEnd, afterRest, gEl :: acc1)
+                  end
+        in
+          loop (lo, gs, [])
+        end
+
+      fun buildMatchNode ({whole, groups} : Regex.match_result) : Xdm.node =
+        let
+          val mStart = #start whole
+          val mEnd = mStart + #length whole
+          val ng = Vector.length groups
+          fun collectGroups (i, acc) =
+            if i >= ng then List.rev acc
+            else
+              case Vector.sub (groups, i) of
+                NONE => collectGroups (i + 1, acc)
+              | SOME {start, length} => collectGroups (i + 1, (i + 1, start, start + length) :: acc)
+          val activeGroups = collectGroups (0, [])
+          val (chs, _) = buildGroupChildren (true, mStart, mEnd, activeGroups)
+        in
+          mkElem ("match", [], chs)
+        end
+
+      val total = size input
+      fun walk ([], prev, acc) =
+            let val acc' = if prev < total then mkNonMatch (prev, total) :: acc else acc
+            in List.rev acc' end
+        | walk ((m as {whole, ...}) :: ms, prev, acc) =
             let
-              (* Emit group elements if captured groups cover substrings, else text *)
-              fun buildMatchChildren () =
-                case groups of
-                  [] => if text = "" then [] else [Xdm.makeText text]
-                | _ =>
-                    (* Locate each group occurrence left-to-right inside text *)
-                    let
-                      fun findSub (hay, needle, fromIdx) =
-                        let val hLen = size hay
-                            val nLen = size needle
-                            fun lp i =
-                              if i + nLen > hLen then NONE
-                              else if String.substring (hay, i, nLen) = needle then SOME i
-                              else lp (i + 1)
-                        in lp fromIdx end
-                      fun walk (pos, [], acc) =
-                            let val tail = if pos < size text then [Xdm.makeText (String.extract (text, pos, NONE))] else []
-                            in List.rev acc @ tail end
-                        | walk (pos, (nr, gText) :: gs, acc) =
-                            case findSub (text, gText, pos) of
-                              NONE => walk (pos, gs, acc)
-                            | SOME idx =>
-                                let
-                                  val pre = if idx > pos then [Xdm.makeText (String.substring (text, pos, idx - pos))] else []
-                                  val nrAttr = Xdm.makeAttribute {name = {uri = NONE, localName = "nr", prefix = NONE}, value = Int.toString nr}
-                                  val gEl = mkElem ("group", [nrAttr], if gText = "" then [] else [Xdm.makeText gText])
-                                in
-                                  walk (idx + size gText, gs, gEl :: List.rev pre @ acc)
-                                end
-                    in
-                      walk (0, groups, [])
-                    end
+              val st = #start whole
+              val en = st + #length whole
+              val acc1 = if st > prev then mkNonMatch (prev, st) :: acc else acc
             in
-              mkElem ("match", [], buildMatchChildren ())
+              walk (ms, en, buildMatchNode m :: acc1)
             end
+      val parts = if total = 0 then [] else walk (matches, 0, [])
     in
-      mkElem ("analyze-string-result", [], List.map partToNode parts)
+      mkElem ("analyze-string-result", [], parts)
     end
 
   (* ---- Date/Time/Duration helpers ---- *)
@@ -865,11 +1025,49 @@ struct
       loop (0, [])
     end
 
+  fun parseStrictUInt (s : string) : int option =
+    let
+      val n = size s
+      val maxVal = Option.getOpt (Int.maxInt, 1073741823)
+      fun lp (i, acc) =
+        if i >= n then SOME acc
+        else
+          let val c = String.sub (s, i)
+          in
+            if c >= #"0" andalso c <= #"9" then
+              let val d = Char.ord c - Char.ord #"0"
+              in
+                if acc > (maxVal - d) div 10 then NONE
+                else lp (i + 1, acc * 10 + d)
+              end
+            else NONE
+          end
+    in
+      if n = 0 then NONE else lp (0, 0)
+    end
+
   fun parseIetfDate (raw : string) : XdmAtomic.atomic =
     let
       fun bad msg = XPathAst.fail ("FORG0010", "Invalid IETF date '" ^ raw ^ "': " ^ msg, NONE)
-      val s = normalizeSpace raw
-      val toks = String.tokens (fn c => c = #" " orelse c = #"," orelse c = #"-") s
+      val s0 = normalizeSpace raw
+      (* Strip optional trailing parenthesized timezone comment like "(EST)" *)
+      val s =
+        let
+          val len = size s0
+        in
+          if len >= 2 andalso String.sub (s0, len - 1) = #")" then
+            let
+              fun findOpen i =
+                if i < 0 then NONE
+                else if String.sub (s0, i) = #"(" then SOME i
+                else findOpen (i - 1)
+            in
+              case findOpen (len - 2) of
+                SOME idx => normalizeSpace (String.substring (s0, 0, idx))
+              | NONE => s0
+            end
+          else s0
+        end
       fun monthNum m =
         case asciiLower m of
           "jan" => SOME 1 | "feb" => SOME 2 | "mar" => SOME 3 | "apr" => SOME 4
@@ -883,12 +1081,31 @@ struct
         | "monday" => true | "tuesday" => true | "wednesday" => true | "thursday" => true
         | "friday" => true | "saturday" => true | "sunday" => true
         | _ => false
+      fun parseStrictSec ss =
+        if size ss = 0 then NONE
+        else
+          let
+            val n = size ss
+            fun valid i hasDot =
+              if i >= n then true
+              else
+                let val c = String.sub (ss, i)
+                in
+                  if c >= #"0" andalso c <= #"9" then valid (i + 1) hasDot
+                  else if c = #"." andalso not hasDot andalso i > 0 andalso i + 1 < n then valid (i + 1) true
+                  else false
+                end
+          in
+            if valid 0 false then
+              (XdmDecimal.fromString ss handle XdmDecimal.DecimalOverflow => NONE)
+            else NONE
+          end
       fun parseTimeStr t =
         let val ps = String.fields (fn c => c = #":") t
         in
           case ps of
-            [hs, ms] => (Int.fromString hs, Int.fromString ms, SOME XdmDecimal.zero)
-          | [hs, ms, ss] => (Int.fromString hs, Int.fromString ms, XdmDecimal.fromString ss)
+            [hs, ms] => (parseStrictUInt hs, parseStrictUInt ms, SOME XdmDecimal.zero)
+          | [hs, ms, ss] => (parseStrictUInt hs, parseStrictUInt ms, parseStrictSec ss)
           | _ => (NONE, NONE, NONE)
         end
       fun parseTzStr tz =
@@ -899,19 +1116,40 @@ struct
         | "mst" => SOME ~420 | "mdt" => SOME ~360
         | "pst" => SOME ~480 | "pdt" => SOME ~420
         | _ =>
-            if size tz >= 5 andalso (String.sub (tz, 0) = #"+" orelse String.sub (tz, 0) = #"-") then
-              let
-                val sign = if String.sub (tz, 0) = #"-" then ~1 else 1
-                val rest = String.extract (tz, 1, NONE)
-                val clean = String.implode (List.filter (fn c => c <> #":") (String.explode rest))
-              in
-                if size clean = 4 then
-                  case (Int.fromString (String.substring (clean, 0, 2)), Int.fromString (String.substring (clean, 2, 2))) of
-                    (SOME h, SOME m) => SOME (sign * (h * 60 + m))
+            let
+              val offsetStr =
+                if String.isPrefix "gmt" (asciiLower tz) orelse String.isPrefix "utc" (asciiLower tz) then
+                  String.extract (tz, 3, NONE)
+                else if String.isPrefix "ut" (asciiLower tz) then
+                  String.extract (tz, 2, NONE)
+                else tz
+            in
+              if size offsetStr >= 5 andalso (String.sub (offsetStr, 0) = #"+" orelse String.sub (offsetStr, 0) = #"-") then
+                let
+                  val sign = if String.sub (offsetStr, 0) = #"-" then ~1 else 1
+                  val rest = String.extract (offsetStr, 1, NONE)
+                  val (hStr, mStr) =
+                    if size rest = 4 then (String.substring (rest, 0, 2), String.substring (rest, 2, 2))
+                    else if size rest = 5 andalso String.sub (rest, 2) = #":" then
+                      (String.substring (rest, 0, 2), String.substring (rest, 3, 2))
+                    else ("", "")
+                in
+                  case (parseStrictUInt hStr, parseStrictUInt mStr) of
+                    (SOME h, SOME m) =>
+                      if h <= 14 andalso m <= 59 andalso h * 60 + m <= 840 then
+                        SOME (sign * (h * 60 + m))
+                      else NONE
                   | _ => NONE
-                else NONE
-              end
+                end
+              else NONE
+            end
+      fun parseYearStr yStr =
+        case parseStrictUInt yStr of
+          SOME y =>
+            if size yStr = 2 then SOME (1900 + y)
+            else if size yStr = 4 then SOME y
             else NONE
+        | NONE => NONE
       (* Re-tokenize preserving '-' in timezone offsets like -0500 *)
       val parts0 = String.tokens (fn c => c = #" " orelse c = #",") s
       val parts1 =
@@ -927,23 +1165,21 @@ struct
             else xs
         | [] => []
       val parts = expandHyphenDate parts1
-      fun fixYear y = if y < 100 then 1900 + y else y
       val (day, mon, year, tStr, tzOpt) =
         case parts of
           [p1, p2, p3, p4] =>
-            (case (Int.fromString p1, monthNum p2, Int.fromString p3) of
-               (SOME d, SOME m, SOME y) => (d, m, fixYear y, p4, SOME 0)
+            (case (parseStrictUInt p1, monthNum p2, parseYearStr p3) of
+               (SOME d, SOME m, SOME y) => (d, m, y, p4, SOME 0)
              | _ =>
                  (* asctime: Mon Dec 7 10:30:00 2026 *)
-                 (case (monthNum p1, Int.fromString p2, Int.fromString p4) of
-                    (SOME m, SOME d, SOME y) => (d, m, fixYear y, p3, SOME 0)
+                 (case (monthNum p1, parseStrictUInt p2, parseYearStr p4) of
+                    (SOME m, SOME d, SOME y) => (d, m, y, p3, SOME 0)
                   | _ => bad "bad date fields"))
         | [dStr, mStr, yStr, tStr, tzStr] =>
-            (case (Int.fromString dStr, monthNum mStr, Int.fromString yStr, parseTzStr tzStr) of
-               (SOME d, SOME m, SOME y, SOME tz) => (d, m, fixYear y, tStr, SOME tz)
+            (case (parseStrictUInt dStr, monthNum mStr, parseYearStr yStr, parseTzStr tzStr) of
+               (SOME d, SOME m, SOME y, SOME tz) => (d, m, y, tStr, SOME tz)
              | _ => bad "bad date/tz fields")
         | _ => bad "unrecognized format"
-      val _ = toks
     in
       case parseTimeStr tStr of
         (SOME h, SOME mi, SOME sec) =>
@@ -998,7 +1234,9 @@ struct
               | SOME _ => "/@" ^ eqNameStr q
             end
         | Xdm.NamespaceNode =>
-            "/namespace::" ^ Option.getOpt (Xdm.nsPrefix node, "")
+            (case Xdm.nsPrefix node of
+               SOME pref => "/namespace::" ^ pref
+             | NONE => "/namespace::*[not(local-name())]")
         | Xdm.TextNode =>
             let val idx = siblingIndex (node, fn c => Xdm.nodeKind c = Xdm.TextNode)
             in "/text()[" ^ Int.toString idx ^ "]" end
@@ -1062,29 +1300,36 @@ struct
         if Xdm.nodeKind rootN <> Xdm.DocumentNode then
           XPathAst.fail ("FODC0001", "Root of target node in fn:id() must be a document node", NONE)
         else ()
-      val allNodes = rootN :: Xdm.descendants rootN
-      fun hasToken tok = List.exists (fn t => t = tok) idTokens
-      fun isIdAttr a =
-        Xdm.isId a orelse
-        (case Xdm.nodeName a of
-           SOME {uri = SOME u, localName = "id", ...} => u = XmlName.xmlNamespace
-         | _ => false)
-      fun checkElem el =
-        if Xdm.nodeKind el <> Xdm.ElementNode then []
-        else
-          let
-            val byAttr =
-              if List.exists (fn a => isIdAttr a andalso hasToken (normalizeSpace (Xdm.stringValue a))) (Xdm.attributes el) then
-                [el]
-              else []
-            val bySelf =
-              if Xdm.isId el andalso hasToken (normalizeSpace (Xdm.stringValue el)) then
-                if wantElem then [el]
-                else (case Xdm.parent el of SOME p => [p] | NONE => [])
-              else []
-          in byAttr @ bySelf end
     in
-      sortDocumentOrder (List.concat (List.map checkElem allNodes))
+      if null idTokens then []
+      else
+        let
+          val tokTbl : unit StringTable.table = StringTable.new (Int.max (8, List.length idTokens))
+          val () = List.app (fn t => StringTable.insert (tokTbl, t, ())) idTokens
+          val allNodes = rootN :: Xdm.descendants rootN
+          fun hasToken tok = StringTable.member (tokTbl, tok)
+          fun isIdAttr a =
+            Xdm.isId a orelse
+            (case Xdm.nodeName a of
+               SOME {uri = SOME u, localName = "id", ...} => u = XmlName.xmlNamespace
+             | _ => false)
+          fun checkElem el =
+            if Xdm.nodeKind el <> Xdm.ElementNode then []
+            else
+              let
+                val byAttr =
+                  if List.exists (fn a => isIdAttr a andalso hasToken (normalizeSpace (Xdm.stringValue a))) (Xdm.attributes el) then
+                    [el]
+                  else []
+                val bySelf =
+                  if Xdm.isId el andalso hasToken (normalizeSpace (Xdm.stringValue el)) then
+                    if wantElem then [el]
+                    else (case Xdm.parent el of SOME p => [p] | NONE => [])
+                  else []
+              in byAttr @ bySelf end
+        in
+          sortDocumentOrder (List.concat (List.map checkElem allNodes))
+        end
     end
 
   fun fnIdrefLookup (idTokens : string list, docRoot : Xdm.node) : Xdm.node list =
@@ -1094,43 +1339,66 @@ struct
         if Xdm.nodeKind rootN <> Xdm.DocumentNode then
           XPathAst.fail ("FODC0001", "Root of target node in fn:idref() must be a document node", NONE)
         else ()
-      val allNodes = rootN :: Xdm.descendants rootN
-      fun hasAny tokStr =
-        let val ws = String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") tokStr
-        in List.exists (fn w => List.exists (fn t => t = w) idTokens) ws end
-      val hits =
-        List.concat (List.map (fn n =>
-          if Xdm.nodeKind n = Xdm.ElementNode then
-            let
-              val attrHits =
-                List.filter (fn a => Xdm.isIdrefs a andalso hasAny (Xdm.stringValue a)) (Xdm.attributes n)
-              val elemHit = if Xdm.isIdrefs n andalso hasAny (Xdm.stringValue n) then [n] else []
-            in elemHit @ attrHits end
-          else []) allNodes)
     in
-      sortDocumentOrder hits
+      if null idTokens then []
+      else
+        let
+          val tokTbl : unit StringTable.table = StringTable.new (Int.max (8, List.length idTokens))
+          val () = List.app (fn t => StringTable.insert (tokTbl, t, ())) idTokens
+          val allNodes = rootN :: Xdm.descendants rootN
+          fun hasAny tokStr =
+            let val ws = String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") tokStr
+            in List.exists (fn w => StringTable.member (tokTbl, w)) ws end
+          val hits =
+            List.concat (List.map (fn n =>
+              if Xdm.nodeKind n = Xdm.ElementNode then
+                let
+                  val attrHits =
+                    List.filter (fn a => Xdm.isIdrefs a andalso hasAny (Xdm.stringValue a)) (Xdm.attributes n)
+                  val elemHit = if Xdm.isIdrefs n andalso hasAny (Xdm.stringValue n) then [n] else []
+                in elemHit @ attrHits end
+              else []) allNodes)
+        in
+          sortDocumentOrder hits
+        end
     end
+
+  fun isStrictAncestor (a : Xdm.node, b : Xdm.node) : bool =
+    if Xdm.treeId a <> Xdm.treeId b then false
+    else
+      let
+        fun walk pOpt =
+          case pOpt of
+            NONE => false
+          | SOME p =>
+              if Xdm.sameNode (a, p) then true
+              else walk (Xdm.parent p)
+      in
+        walk (Xdm.parent b)
+      end
 
   fun fnOutermost (nodes : Xdm.node list) : Xdm.node list =
     let
       val sorted = sortDocumentOrder nodes
-      fun isInSet (target, set) = List.exists (fn x => Xdm.sameNode (x, target)) set
-      fun keep (n, acc) =
-        let val ancs = Xdm.ancestors n
-        in if List.exists (fn a => isInSet (a, sorted)) ancs then acc else n :: acc end
+      fun loop ([], acc) = List.rev acc
+        | loop (n :: rest, []) = loop (rest, [n])
+        | loop (n :: rest, acc as prev :: _) =
+            if isStrictAncestor (prev, n) then loop (rest, acc)
+            else loop (rest, n :: acc)
     in
-      List.rev (List.foldl keep [] sorted)
+      loop (sorted, [])
     end
 
   fun fnInnermost (nodes : Xdm.node list) : Xdm.node list =
     let
       val sorted = sortDocumentOrder nodes
-      fun isInSet (target, set) = List.exists (fn x => Xdm.sameNode (x, target)) set
-      fun keep (n, acc) =
-        let val descs = Xdm.descendants n
-        in if List.exists (fn d => isInSet (d, sorted)) descs then acc else n :: acc end
+      fun loop ([], acc) = List.rev acc
+        | loop ([n], acc) = List.rev (n :: acc)
+        | loop (a :: (rest as b :: _), acc) =
+            if isStrictAncestor (a, b) then loop (rest, acc)
+            else loop (rest, a :: acc)
     in
-      List.rev (List.foldl keep [] sorted)
+      loop (sorted, [])
     end
 
   (* ---- JSON functions (F&O 3.1 section 17.5) ---- *)
@@ -1140,22 +1408,64 @@ struct
       XdmAtomic.ADouble r => r
     | _ => 0.0
 
-  fun parseJsonOptions (optsOpt : Xdm.xdm_map option) : {duplicates : string, escape : bool} =
+  fun isValidJsonNumberStr (s : string) : bool =
+    let
+      val n = size s
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (s, i)) then scanDigs (i + 1) else i
+      val i0 = if n > 0 andalso String.sub (s, 0) = #"-" then 1 else 0
+    in
+      if i0 >= n then false
+      else
+        let
+          val c0 = String.sub (s, i0)
+          val i1 =
+            if c0 = #"0" then i0 + 1
+            else if c0 >= #"1" andalso c0 <= #"9" then scanDigs (i0 + 1)
+            else ~1
+        in
+          if i1 < 0 then false
+          else
+            let
+              val i2 =
+                if i1 < n andalso String.sub (s, i1) = #"." then
+                  let val j = scanDigs (i1 + 1)
+                  in if j > i1 + 1 then j else ~1 end
+                else i1
+            in
+              if i2 < 0 then false
+              else if i2 = n then true
+              else if String.sub (s, i2) = #"e" orelse String.sub (s, i2) = #"E" then
+                let
+                  val i3 =
+                    if i2 + 1 < n andalso (String.sub (s, i2 + 1) = #"+" orelse String.sub (s, i2 + 1) = #"-")
+                    then i2 + 2 else i2 + 1
+                  val i4 = scanDigs i3
+                in i4 > i3 andalso i4 = n end
+              else false
+            end
+        end
+    end
+
+  fun parseJsonOptions (allowRetain : bool, defaultDups : string, optsOpt : Xdm.xdm_map option) : {duplicates : string, escape : bool} =
     case optsOpt of
-      NONE => {duplicates = "use-first", escape = false}
+      NONE => {duplicates = defaultDups, escape = false}
     | SOME m =>
         let
           val dups =
             case Xdm.mapGet (m, mkString "duplicates") of
-              NONE => "use-first"
+              NONE => defaultDups
             | SOME s => reqStringArg (s, "parse-json options")
           val esc =
             case Xdm.mapGet (m, mkString "escape") of
               NONE => false
-            | SOME s => ebv s
+            | SOME s => reqBool (s, "parse-json options")
+          val validDup =
+            dups = "use-first" orelse dups = "use-last" orelse dups = "reject" orelse
+            (allowRetain andalso dups = "retain")
           val () =
-            if dups = "use-first" orelse dups = "use-last" orelse dups = "reject" orelse dups = "retain" then ()
-            else XPathAst.fail ("FOJS0005", "Invalid parse-json duplicates option '" ^ dups ^ "'", NONE)
+            if validDup then ()
+            else XPathAst.fail ("FOJS0005", "Invalid JSON duplicates option '" ^ dups ^ "'", NONE)
         in
           {duplicates = dups, escape = esc}
         end
@@ -1213,23 +1523,28 @@ struct
           mkEl ("array", List.map (fn e => jsonValToXmlNode (dups, NONE, e)) elems)
       | Json.Object members =>
           let
-            fun filterMembers ([], _, acc) = List.rev acc
-              | filterMembers ((k, mv) :: rest, seen, acc) =
-                  let val hasSeen = List.exists (fn s => s = k) seen
-                  in
-                    if hasSeen then
-                      case dups of
-                        "reject" => XPathAst.fail ("FOJS0003", "Duplicate JSON key '" ^ k ^ "'", NONE)
-                      | "use-first" => filterMembers (rest, seen, acc)
-                      | "use-last" =>
-                          let val acc' = List.filter (fn (k', _) => k' <> k) acc
-                          in filterMembers (rest, seen, (k, mv) :: acc') end
-                      | "retain" => filterMembers (rest, seen, (k, mv) :: acc)
-                      | _ => filterMembers (rest, seen, acc)
-                    else
-                      filterMembers (rest, k :: seen, (k, mv) :: acc)
-                  end
-            val kept = filterMembers (members, [], [])
+            val kept =
+              if dups = "retain" then members
+              else if dups = "use-last" then
+                let
+                  val seen = StringTable.new 16
+                  fun walkRev ([], acc) = acc
+                    | walkRev ((k, mv) :: rest, acc) =
+                        if StringTable.member (seen, k) then walkRev (rest, acc)
+                        else (StringTable.insert (seen, k, ()); walkRev (rest, (k, mv) :: acc))
+                in walkRev (List.rev members, []) end
+              else
+                let
+                  val seen = StringTable.new 16
+                  fun walk ([], acc) = List.rev acc
+                    | walk ((k, mv) :: rest, acc) =
+                        if StringTable.member (seen, k) then
+                          if dups = "reject" then
+                            XPathAst.fail ("FOJS0003", "Duplicate JSON key '" ^ k ^ "'", NONE)
+                          else walk (rest, acc)
+                        else
+                          (StringTable.insert (seen, k, ()); walk (rest, (k, mv) :: acc))
+                in walk (members, []) end
           in
             mkEl ("map", List.map (fn (k, mv) => jsonValToXmlNode (dups, SOME k, mv)) kept)
           end
@@ -1274,11 +1589,11 @@ struct
       | "number" =>
           let val s = normalizeSpace (Xdm.stringValue el)
           in
-            (* Validate finite number *)
             let val r = jsonNumToDouble s
                         handle XdmAtomic.CastError _ => XPathAst.fail ("FOJS0006", "Invalid number '" ^ s ^ "' in xml-to-json", NONE)
             in
-              if Real.isFinite r then Json.Number s
+              if Real.isFinite r then
+                Json.Number (if isValidJsonNumberStr s then s else XdmAtomic.canonicalString (mkDouble r))
               else XPathAst.fail ("FOJS0006", "Non-finite number in xml-to-json", NONE)
             end
           end
@@ -1287,17 +1602,19 @@ struct
       | "map" =>
           let
             val chs = elemChildren el
-            fun build ([], seen, acc) = List.rev acc
-              | build (c :: cs, seen, acc) =
+            val seen = StringTable.new 16
+            fun build ([], acc) = List.rev acc
+              | build (c :: cs, acc) =
                   let val k = keyAttrOf c
                   in
-                    if List.exists (fn s => s = k) seen then
+                    if StringTable.member (seen, k) then
                       XPathAst.fail ("FOJS0006", "Duplicate key '" ^ k ^ "' in xml-to-json map", NONE)
                     else
-                      build (cs, k :: seen, (k, xmlNodeToJsonVal c) :: acc)
+                      (StringTable.insert (seen, k, ());
+                       build (cs, (k, xmlNodeToJsonVal c) :: acc))
                   end
           in
-            Json.Object (build (chs, [], []))
+            Json.Object (build (chs, []))
           end
       | other => XPathAst.fail ("FOJS0006", "Unexpected element '" ^ other ^ "' in xml-to-json", NONE)
     end
@@ -1387,9 +1704,7 @@ struct
             if isNanAtomic a andalso isNanAtomic b then EQUAL
             else if isNanAtomic a then LESS
             else if isNanAtomic b then GREATER
-            else if valueCompareAtom (cmp, implicitTz) ("lt", a, b) then LESS
-            else if valueCompareAtom (cmp, implicitTz) ("gt", a, b) then GREATER
-            else EQUAL
+            else Option.getOpt (compareAtomicOrder (cmp, implicitTz) (a, b), EQUAL)
         in
           case ord of
             EQUAL => compareKeySeq (cmp, implicitTz) (xs, ys)
@@ -1457,7 +1772,7 @@ struct
           if Real.isNan r orelse Real.< (r, 0.0) then nan
           else if Real.== (r, 0.0) then Real.negInf
           else if Real.== (r, Real.posInf) then Real.posInf
-          else Math.ln r / Math.ln 10.0)
+          else Math.log10 r)
       | ("sqrt", [_]) => unaryMath (fn r =>
           if Real.isNan r then nan
           else if Real.== (r, 0.0) then r (* preserves -0.0 *)
@@ -1508,26 +1823,27 @@ struct
 
   (* ---- map: namespace ---- *)
 
-  fun mapFindRec (item : Xdm.item, key : XdmAtomic.atomic, acc : Xdm.seq list) : Xdm.seq list =
-    case item of
-      Xdm.Map m =>
-        let
-          val acc1 =
-            case Xdm.mapGet (m, key) of
-              SOME v => v :: acc
-            | NONE => acc
-        in
-          List.foldl (fn ((_, v), a) =>
-            List.foldl (fn (it, a') => mapFindRec (it, key, a')) a (Xdm.toList v))
-            acc1 (Xdm.mapEntries m)
-        end
-    | Xdm.Array arr =>
-        List.foldl (fn (v, a) =>
-          List.foldl (fn (it, a') => mapFindRec (it, key, a')) a (Xdm.toList v))
-          acc (Xdm.arrayToList arr)
-    | _ => acc
+  fun mapFindRec (ctx : XPathContext.dyn, item : Xdm.item, key : XdmAtomic.atomic, acc : Xdm.seq list) : Xdm.seq list =
+    (XPathContext.tickStep (ctx, NONE);
+     case item of
+       Xdm.Map m =>
+         let
+           val acc1 =
+             case Xdm.mapGet (m, key) of
+               SOME v => v :: acc
+             | NONE => acc
+         in
+           List.foldl (fn ((_, v), a) =>
+             List.foldl (fn (it, a') => mapFindRec (ctx, it, key, a')) a (Xdm.toList v))
+             acc1 (Xdm.mapEntries m)
+         end
+     | Xdm.Array arr =>
+         List.foldl (fn (v, a) =>
+           List.foldl (fn (it, a') => mapFindRec (ctx, it, key, a')) a (Xdm.toList v))
+           acc (Xdm.arrayToList arr)
+     | _ => acc)
 
-  fun callMap (localName : string, args : Xdm.seq list) : Xdm.seq option =
+  fun callMap (ctx : XPathContext.dyn, localName : string, args : Xdm.seq list) : Xdm.seq option =
     case (localName, args) of
       ("size", [ms]) =>
         SOME (seqInt (IntInf.fromInt (Xdm.mapSize (reqMap (ms, "map:size")))))
@@ -1555,15 +1871,15 @@ struct
         in SOME (Xdm.singleton (Xdm.Map (List.foldl (fn (k, acc) => Xdm.mapRemove (acc, k)) m keys))) end
     | ("find", [inp, ks]) =>
         let val k = reqSingleAtomic (ks, "map:find")
-            val hits = List.rev (List.foldl (fn (it, a) => mapFindRec (it, k, a)) [] (Xdm.toList inp))
+            val hits = List.rev (List.foldl (fn (it, a) => mapFindRec (ctx, it, k, a)) [] (Xdm.toList inp))
         in SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList hits))) end
     | ("for-each", [ms, fs]) =>
         let val m = reqMap (ms, "map:for-each")
-            val f = reqFuncItem (fs, "map:for-each")
-            val pieces = List.map (fn (k, v) => invokeFunctionItem (f, [seqAtomic k, v])) (Xdm.mapEntries m)
-        in SOME (List.foldr Xdm.append Xdm.empty pieces) end
+            val f = reqFuncItemArity (fs, 2, "map:for-each")
+            val pieces = List.map (fn (k, v) => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [seqAtomic k, v]))) (Xdm.mapEntries m)
+        in SOME (concatSeqs pieces) end
     | ("merge", [mapsSeq]) =>
-        callMap ("merge", [mapsSeq, Xdm.singleton (Xdm.Map Xdm.mapEmpty)])
+        callMap (ctx, "merge", [mapsSeq, Xdm.singleton (Xdm.Map Xdm.mapEmpty)])
     | ("merge", [mapsSeq, optsSeq]) =>
         let
           val opts = reqMap (optsSeq, "map:merge")
@@ -1598,11 +1914,22 @@ struct
 
   (* ---- array: namespace ---- *)
 
-  fun arrayFlattenSeq (s : Xdm.seq) : Xdm.item list =
-    List.concat (List.map (fn it =>
-      case it of
-        Xdm.Array arr => List.concat (List.map arrayFlattenSeq (Xdm.arrayToList arr))
-      | other => [other]) (Xdm.toList s))
+  fun arrayFlattenSeq (ctx : XPathContext.dyn, s : Xdm.seq) : Xdm.item list =
+    let
+      fun walkSeq (sq, acc) =
+        List.foldl (fn (it, a) =>
+          (XPathContext.tickStep (ctx, NONE);
+           case it of
+             Xdm.Array arr => List.foldl (fn (m, a') => walkSeq (m, a')) a (Xdm.arrayToList arr)
+           | other => other :: a)) acc (Xdm.toList sq)
+    in
+      List.rev (walkSeq (s, []))
+    end
+
+  fun reqArrayBound (iv : IntInf.int, maxAllowed : int, fnName : string) : int =
+    if IntInf.< (iv, IntInf.fromInt 1) orelse IntInf.> (iv, IntInf.fromInt maxAllowed) then
+      XPathAst.fail ("FOAY0001", fnName ^ " index " ^ IntInf.toString iv ^ " out of bounds", NONE)
+    else IntInf.toInt iv
 
   fun callArray (ctx as XPathContext.Dyn d, localName : string, args : Xdm.seq list) : Xdm.seq option =
     case (localName, args) of
@@ -1610,83 +1937,72 @@ struct
         SOME (seqInt (IntInf.fromInt (Xdm.arraySize (reqArray (as', "array:size")))))
     | ("get", [as', ps]) =>
         let val arr = reqArray (as', "array:get")
-            val pos = reqInt (ps, "array:get")
-        in
-          if pos < 1 orelse pos > Xdm.arraySize arr then
-            XPathAst.fail ("FOAY0001", "Array index " ^ Int.toString pos ^ " out of bounds", NONE)
-          else SOME (Xdm.arrayGet (arr, pos))
-        end
+            val pos = reqArrayBound (reqIntInf (ps, "array:get"), Xdm.arraySize arr, "array:get")
+        in SOME (Xdm.arrayGet (arr, pos)) end
     | ("put", [as', ps, vs]) =>
         let val arr = reqArray (as', "array:put")
-            val pos = reqInt (ps, "array:put")
-        in
-          if pos < 1 orelse pos > Xdm.arraySize arr then
-            XPathAst.fail ("FOAY0001", "Array index " ^ Int.toString pos ^ " out of bounds", NONE)
-          else SOME (Xdm.singleton (Xdm.Array (Xdm.arrayPut (arr, pos, vs))))
-        end
+            val pos = reqArrayBound (reqIntInf (ps, "array:put"), Xdm.arraySize arr, "array:put")
+        in SOME (Xdm.singleton (Xdm.Array (Xdm.arrayPut (arr, pos, vs)))) end
     | ("append", [as', vs]) =>
         let val arr = reqArray (as', "array:append")
         in SOME (Xdm.singleton (Xdm.Array (Xdm.arrayAppend (arr, vs)))) end
     | ("subarray", [as', startS]) =>
         let val arr = reqArray (as', "array:subarray")
-            val st = reqInt (startS, "array:subarray")
             val sz = Xdm.arraySize arr
-        in
-          if st < 1 orelse st > sz + 1 then
-            XPathAst.fail ("FOAY0001", "array:subarray start index out of bounds", NONE)
-          else SOME (Xdm.singleton (Xdm.Array (Xdm.arraySubarray (arr, st, sz - st + 1))))
-        end
+            val st = reqArrayBound (reqIntInf (startS, "array:subarray"), sz + 1, "array:subarray")
+        in SOME (Xdm.singleton (Xdm.Array (Xdm.arraySubarray (arr, st, sz - st + 1)))) end
     | ("subarray", [as', startS, lenS]) =>
         let val arr = reqArray (as', "array:subarray")
-            val st = reqInt (startS, "array:subarray")
-            val ln = reqInt (lenS, "array:subarray")
+            val stInf = reqIntInf (startS, "array:subarray")
+            val lnInf = reqIntInf (lenS, "array:subarray")
             val sz = Xdm.arraySize arr
         in
-          if ln < 0 then XPathAst.fail ("FOAY0002", "array:subarray length cannot be negative", NONE)
-          else if st < 1 orelse st - 1 + ln > sz then
-            XPathAst.fail ("FOAY0001", "array:subarray bounds out of range", NONE)
-          else SOME (Xdm.singleton (Xdm.Array (Xdm.arraySubarray (arr, st, ln))))
+          if IntInf.< (lnInf, IntInf.fromInt 0) then
+            XPathAst.fail ("FOAY0002", "array:subarray length cannot be negative", NONE)
+          else
+            let
+              val st = reqArrayBound (stInf, sz + 1, "array:subarray")
+              val maxLen = sz - (st - 1)
+            in
+              if IntInf.> (lnInf, IntInf.fromInt maxLen) then
+                XPathAst.fail ("FOAY0001", "array:subarray bounds out of range", NONE)
+              else
+                SOME (Xdm.singleton (Xdm.Array (Xdm.arraySubarray (arr, st, IntInf.toInt lnInf))))
+            end
         end
     | ("remove", [as', posSeq]) =>
         let
           val arr = reqArray (as', "array:remove")
           val sz = Xdm.arraySize arr
-          val positions =
-            List.map (fn a =>
-              case #value a of
-                XdmAtomic.AInteger iv =>
-                  let val p = IntInf.toInt iv handle Overflow => ~1
-                  in
-                    if p < 1 orelse p > sz then
-                      XPathAst.fail ("FOAY0001", "array:remove index out of bounds", NONE)
-                    else p
-                  end
-              | _ => XPathAst.fail ("XPTY0004", "array:remove expects xs:integer*", NONE))
-              (atomize posSeq)
+          fun atomToPos a =
+            case #value a of
+              XdmAtomic.AInteger iv => reqArrayBound (iv, sz, "array:remove")
+            | XdmAtomic.AUntyped str =>
+                ((case #value (XdmAtomic.parseLexical (XdmAtomic.Integer, str)) of
+                    XdmAtomic.AInteger iv => reqArrayBound (iv, sz, "array:remove")
+                  | _ => XPathAst.fail ("FORG0001", "Invalid integer in array:remove", NONE))
+                 handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
+            | _ => XPathAst.fail ("XPTY0004", "array:remove expects xs:integer*", NONE)
+          val sortedPos = ListSort.sortUnique Int.compare (List.map atomToPos (atomize posSeq))
           val members = Xdm.arrayToList arr
-          fun keep ([], _, acc) = List.rev acc
-            | keep (x :: xs, idx, acc) =
-                if List.exists (fn p => p = idx) positions then keep (xs, idx + 1, acc)
-                else keep (xs, idx + 1, x :: acc)
+          fun keep ([], _, _, acc) = List.rev acc
+            | keep (x :: xs, idx, [], acc) = keep (xs, idx + 1, [], x :: acc)
+            | keep (x :: xs, idx, p :: ps, acc) =
+                if idx = p then keep (xs, idx + 1, ps, acc)
+                else keep (xs, idx + 1, p :: ps, x :: acc)
         in
-          SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList (keep (members, 1, [])))))
+          SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList (keep (members, 1, sortedPos, [])))))
         end
     | ("insert-before", [as', posS, memberS]) =>
         let
           val arr = reqArray (as', "array:insert-before")
-          val pos = reqInt (posS, "array:insert-before")
           val sz = Xdm.arraySize arr
+          val pos = reqArrayBound (reqIntInf (posS, "array:insert-before"), sz + 1, "array:insert-before")
+          val xs = Xdm.arrayToList arr
+          val pre = List.take (xs, pos - 1)
+          val post = List.drop (xs, pos - 1)
         in
-          if pos < 1 orelse pos > sz + 1 then
-            XPathAst.fail ("FOAY0001", "array:insert-before position out of bounds", NONE)
-          else
-            let
-              val xs = Xdm.arrayToList arr
-              val pre = List.take (xs, pos - 1)
-              val post = List.drop (xs, pos - 1)
-            in
-              SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList (pre @ (memberS :: post)))))
-            end
+          SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList (pre @ (memberS :: post)))))
         end
     | ("head", [as']) =>
         let val arr = reqArray (as', "array:head")
@@ -1709,7 +2025,8 @@ struct
           val lists =
             List.map (fn it =>
               case it of
-                Xdm.Array a => Xdm.arrayToList a
+                Xdm.Array a =>
+                  (XPathContext.tickWork (ctx, Xdm.arraySize a, NONE); Xdm.arrayToList a)
               | _ => XPathAst.fail ("XPTY0004", "array:join expects array(*)*", NONE))
               (Xdm.toList arrsSeq)
         in
@@ -1717,35 +2034,37 @@ struct
         end
     | ("for-each", [as', fs]) =>
         let val arr = reqArray (as', "array:for-each")
-            val f = reqFuncItem (fs, "array:for-each")
+            val f = reqFuncItemArity (fs, 1, "array:for-each")
         in
           SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList
-            (List.map (fn m => invokeFunctionItem (f, [m])) (Xdm.arrayToList arr)))))
+            (List.map (fn m => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [m]))) (Xdm.arrayToList arr)))))
         end
     | ("filter", [as', fs]) =>
         let val arr = reqArray (as', "array:filter")
-            val f = reqFuncItem (fs, "array:filter")
+            val f = reqFuncItemArity (fs, 1, "array:filter")
         in
           SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList
-            (List.filter (fn m => ebv (invokeFunctionItem (f, [m]))) (Xdm.arrayToList arr)))))
+            (List.filter (fn m => (XPathContext.tickStep (ctx, NONE); reqBool (invokeFunctionItem (f, [m]), "array:filter"))) (Xdm.arrayToList arr)))))
         end
     | ("fold-left", [as', zero, fs]) =>
         let val arr = reqArray (as', "array:fold-left")
-            val f = reqFuncItem (fs, "array:fold-left")
+            val f = reqFuncItemArity (fs, 2, "array:fold-left")
         in
-          SOME (List.foldl (fn (m, acc) => invokeFunctionItem (f, [acc, m])) zero (Xdm.arrayToList arr))
+          SOME (List.foldl (fn (m, acc) => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [acc, m]))) zero (Xdm.arrayToList arr))
         end
     | ("fold-right", [as', zero, fs]) =>
         let val arr = reqArray (as', "array:fold-right")
-            val f = reqFuncItem (fs, "array:fold-right")
+            val f = reqFuncItemArity (fs, 2, "array:fold-right")
         in
-          SOME (List.foldr (fn (m, acc) => invokeFunctionItem (f, [m, acc])) zero (Xdm.arrayToList arr))
+          SOME (List.foldl (fn (m, acc) => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [m, acc]))) zero (List.rev (Xdm.arrayToList arr)))
         end
     | ("for-each-pair", [a1s, a2s, fs]) =>
         let val a1 = Xdm.arrayToList (reqArray (a1s, "array:for-each-pair"))
             val a2 = Xdm.arrayToList (reqArray (a2s, "array:for-each-pair"))
-            val f = reqFuncItem (fs, "array:for-each-pair")
-            fun zipApply (x :: xs, y :: ys, acc) = zipApply (xs, ys, invokeFunctionItem (f, [x, y]) :: acc)
+            val f = reqFuncItemArity (fs, 2, "array:for-each-pair")
+            fun zipApply (x :: xs, y :: ys, acc) =
+                  (XPathContext.tickStep (ctx, NONE);
+                   zipApply (xs, ys, invokeFunctionItem (f, [x, y]) :: acc))
               | zipApply (_, _, acc) = List.rev acc
         in
           SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList (zipApply (a1, a2, [])))))
@@ -1765,14 +2084,14 @@ struct
         let
           val arr = reqArray (as', "array:sort")
           val (_, cmp) = resolveCollation (ctx, optStringOpt (collS, "array:sort"))
-          val kf = reqFuncItem (keyFnS, "array:sort")
-          val keyed = List.map (fn m => (atomize (invokeFunctionItem (kf, [m])), m)) (Xdm.arrayToList arr)
+          val kf = reqFuncItemArity (keyFnS, 1, "array:sort")
+          val keyed = List.map (fn m => (XPathContext.tickStep (ctx, NONE); (atomize (invokeFunctionItem (kf, [m])), m))) (Xdm.arrayToList arr)
           val sorted = stableMergeSort (fn ((k1, _), (k2, _)) => compareKeySeq (cmp, #implicitTz d) (k1, k2)) keyed
         in
           SOME (Xdm.singleton (Xdm.Array (Xdm.arrayFromList (List.map #2 sorted))))
         end
     | ("flatten", [s]) =>
-        SOME (Xdm.fromList (arrayFlattenSeq s))
+        SOME (Xdm.fromList (arrayFlattenSeq (ctx, s)))
     | _ => NONE
 
   (* ---- xs: constructor functions ---- *)
@@ -1834,7 +2153,9 @@ struct
                 val hasNan = List.exists isNanAtomic atoms
               in
                 if hasNan then
-                  if List.exists (fn a => #builtin a = XdmAtomic.Double) atoms then
+                  if not (List.all isNumericAtomic atoms) then
+                    XPathAst.fail ("FORG0006", "Cannot mix numeric NaN with non-numeric items in fn:" ^ localName, NONE)
+                  else if List.exists (fn a => #builtin a = XdmAtomic.Double) atoms then
                     seqDouble (Real.posInf - Real.posInf)
                   else
                     seqAtomic (mkFloat (Real32.fromLarge IEEEReal.TO_NEAREST (Real.posInf - Real.posInf)))
@@ -1854,10 +2175,14 @@ struct
                         mkString (XdmAtomic.canonicalString a)
                       else a
                     val promoted = List.map promote atoms
+                    val first = List.hd promoted
+                    val rest = List.tl promoted
+                    (* Validate singletons support ordered comparison *)
+                    val () = ignore (compareAtomicOrder (cmp, tz) (first, first))
                     val best =
                       List.foldl (fn (x, acc) =>
                         if valueCompareAtom (cmp, tz) (opStr, x, acc) then x else acc)
-                        (List.hd promoted) (List.tl promoted)
+                        first rest
                   in
                     seqAtomic best
                   end
@@ -1875,6 +2200,11 @@ struct
               let
                 fun conv x = if #builtin x = XdmAtomic.UntypedAtomic then mkDouble (atomicToDouble x) else x
                 val acc0 = conv a
+                val () =
+                  if isNumericAtomic acc0 orelse
+                     #builtin acc0 = XdmAtomic.YearMonthDuration orelse
+                     #builtin acc0 = XdmAtomic.DayTimeDuration then ()
+                  else XPathAst.fail ("FORG0006", "Invalid argument type xs:" ^ XdmAtomic.builtinName (#builtin acc0) ^ " in fn:sum", NONE)
                 fun step (x, acc) =
                   let val r = evalArith (tz, XPathAst.OpAdd, seqAtomic acc, seqAtomic (conv x))
                   in reqSingleAtomic (r, "fn:sum") end
@@ -1897,32 +2227,43 @@ struct
               end
         end
 
+      fun sliceBounds (n : int, st : real, endR : real) : int * int =
+        let
+          val lo =
+            if Real.<= (st, 1.0) then 1
+            else if Real.> (st, Real.fromInt n) then n + 1
+            else Real.trunc st
+          val hi =
+            if Real.<= (endR, 1.0) then 0
+            else if Real.> (endR, Real.fromInt n) then n
+            else Real.trunc endR
+        in (lo, hi) end
+
       fun fnSubstring (sArg, startArg, lenOpt) =
         let
           val strVal = optStringArg (sArg, "fn:substring")
-          val cps = Vector.fromList (Utf8.explode strVal)
-          val n = Vector.length cps
           val stRaw = reqDouble (startArg, "fn:substring")
+          val lRawOpt = Option.map (fn ls => reqDouble (ls, "fn:substring")) lenOpt
         in
           if Real.isNan stRaw orelse Real.== (stRaw, Real.posInf) then seqString ""
           else
             let
               val st = roundDouble (stRaw, 0, false)
               val endR =
-                case lenOpt of
+                case lRawOpt of
                   NONE => Real.posInf
-                | SOME ls =>
-                    let val lRaw = reqDouble (ls, "fn:substring")
-                    in
-                      if Real.isNan lRaw then Real.posInf - Real.posInf
-                      else st + roundDouble (lRaw, 0, false)
-                    end
+                | SOME lRaw =>
+                    if Real.isNan lRaw then Real.posInf - Real.posInf
+                    else st + roundDouble (lRaw, 0, false)
             in
               if Real.isNan endR then seqString ""
               else
                 let
+                  val cps = Vector.fromList (Utf8.explode strVal)
+                  val n = Vector.length cps
+                  val (lo, hi) = sliceBounds (n, st, endR)
                   fun loop (i, acc) =
-                    if i > n then Utf8.implode (List.rev acc)
+                    if i > hi then Utf8.implode (List.rev acc)
                     else
                       let val p = Real.fromInt i
                       in
@@ -1931,36 +2272,35 @@ struct
                         else loop (i + 1, acc)
                       end
                 in
-                  seqString (loop (1, []))
+                  if lo > hi then seqString "" else seqString (loop (lo, []))
                 end
             end
         end
 
       fun fnSubsequence (seqArg, startArg, lenOpt) =
         let
-          val items = Vector.fromList (Xdm.toList seqArg)
-          val n = Vector.length items
           val stRaw = reqDouble (startArg, "fn:subsequence")
+          val lRawOpt = Option.map (fn ls => reqDouble (ls, "fn:subsequence")) lenOpt
         in
           if Real.isNan stRaw orelse Real.== (stRaw, Real.posInf) then Xdm.empty
           else
             let
               val st = roundDouble (stRaw, 0, false)
               val endR =
-                case lenOpt of
+                case lRawOpt of
                   NONE => Real.posInf
-                | SOME ls =>
-                    let val lRaw = reqDouble (ls, "fn:subsequence")
-                    in
-                      if Real.isNan lRaw then Real.posInf - Real.posInf
-                      else st + roundDouble (lRaw, 0, false)
-                    end
+                | SOME lRaw =>
+                    if Real.isNan lRaw then Real.posInf - Real.posInf
+                    else st + roundDouble (lRaw, 0, false)
             in
               if Real.isNan endR then Xdm.empty
               else
                 let
+                  val items = Vector.fromList (Xdm.toList seqArg)
+                  val n = Vector.length items
+                  val (lo, hi) = sliceBounds (n, st, endR)
                   fun loop (i, acc) =
-                    if i > n then Xdm.fromList (List.rev acc)
+                    if i > hi then Xdm.fromList (List.rev acc)
                     else
                       let val p = Real.fromInt i
                       in
@@ -1968,8 +2308,31 @@ struct
                           loop (i + 1, Vector.sub (items, i - 1) :: acc)
                         else loop (i + 1, acc)
                       end
-                in loop (1, []) end
+                in
+                  if lo > hi then Xdm.empty else loop (lo, [])
+                end
             end
+        end
+
+      fun splitTextLines (txt : string) : string list =
+        let
+          val n = size txt
+          fun loop (i, start, acc) =
+            if i >= n then
+              let val tail = if start < n then String.substring (txt, start, n - start) :: acc else acc
+              in List.rev tail end
+            else
+              let val c = String.sub (txt, i)
+              in
+                if c = #"\r" then
+                  let val nextI = if i + 1 < n andalso String.sub (txt, i + 1) = #"\n" then i + 2 else i + 1
+                  in loop (nextI, nextI, String.substring (txt, start, i - start) :: acc) end
+                else if c = #"\n" then
+                  loop (i + 1, i + 1, String.substring (txt, start, i - start) :: acc)
+                else loop (i + 1, start, acc)
+              end
+        in
+          loop (0, 0, [])
         end
 
       fun loadTextHelper (uriSeq, encOptSeq, fnName) =
@@ -2085,17 +2448,25 @@ struct
         (* ---- Strings ---- *)
       | ("codepoints-to-string", [s]) =>
           let
-            val cps =
-              List.map (fn a =>
-                case #value a of
-                  XdmAtomic.AInteger iv =>
-                    let val cp = IntInf.toInt iv handle Overflow => ~1
-                    in
-                      if XmlName.isChar (XmlName.V1_0, cp) then cp
-                      else XPathAst.fail ("FOCH0001", "Invalid XML code point " ^ IntInf.toString iv, NONE)
-                    end
-                | _ => XPathAst.fail ("XPTY0004", "codepoints-to-string expects xs:integer*", NONE))
-                (atomize s)
+            val atoms = atomize s
+            val () = XPathContext.tickWork (ctx, List.length atoms, NONE)
+            fun toCp a =
+              let
+                val iv =
+                  case #value a of
+                    XdmAtomic.AInteger n => n
+                  | XdmAtomic.AUntyped str =>
+                      ((case #value (XdmAtomic.parseLexical (XdmAtomic.Integer, str)) of
+                          XdmAtomic.AInteger n => n
+                        | _ => XPathAst.fail ("FORG0001", "Invalid integer in fn:codepoints-to-string", NONE))
+                       handle XdmAtomic.CastError {code, message} => XPathAst.fail (code, message, NONE))
+                  | _ => XPathAst.fail ("XPTY0004", "codepoints-to-string expects xs:integer*", NONE)
+                val cp = IntInf.toInt iv handle Overflow => ~1
+              in
+                if XmlName.isChar (XmlName.V1_0, cp) then cp
+                else XPathAst.fail ("FOCH0001", "Invalid XML code point " ^ IntInf.toString iv, NONE)
+              end
+            val cps = List.map toCp atoms
           in SOME (seqString (Utf8.implode cps)) end
       | ("string-to-codepoints", [s]) =>
           let val strVal = optStringArg (s, "fn:string-to-codepoints")
@@ -2121,12 +2492,7 @@ struct
           let
             val strVal = reqStringArg (s, "fn:collation-key")
             val (uri, _) = getColl (SOME collS)
-            val keyStr =
-              if uri = XPathAst.collationHtmlAscii then asciiLower strVal
-              else if String.isPrefix XPathAst.collationUcaPrefix uri then
-                Utf8.implode (foldLowerCps (stripMarks (Normalize.nfdList (Utf8.explode strVal))))
-              else strVal
-            val bytes = Byte.stringToBytes keyStr
+            val bytes = collationKeyBytes (uri, strVal)
           in
             SOME (seqAtomic {builtin = XdmAtomic.Base64Binary, typeName = NONE, value = XdmAtomic.ABase64Binary bytes})
           end
@@ -2138,13 +2504,24 @@ struct
                 case optSingleAtomic (s, "fn:concat") of
                   NONE => ""
                 | SOME a => XdmAtomic.canonicalString a) args
+              val totalBytes = List.foldl (fn (p, acc) => IntInf.+ (acc, IntInf.fromInt (size p))) (IntInf.fromInt 0) parts
+              val () = XPathContext.tickWorkInf (ctx, totalBytes, NONE)
             in SOME (seqString (String.concat parts)) end
       | ("string-join", [ss]) =>
           callFn (ctx, "string-join", [ss, seqString ""])
       | ("string-join", [ss, sepS]) =>
           let
-            val sep = optStringArg (sepS, "fn:string-join")
+            val sep = reqStringArg (sepS, "fn:string-join")
             val parts = List.map XdmAtomic.canonicalString (atomize ss)
+            val cnt = List.length parts
+            val totalBytes =
+              let
+                val sumParts = List.foldl (fn (p, acc) => IntInf.+ (acc, IntInf.fromInt (size p))) (IntInf.fromInt 0) parts
+                val sumSeps =
+                  if cnt <= 1 then IntInf.fromInt 0
+                  else IntInf.* (IntInf.fromInt (cnt - 1), IntInf.fromInt (size sep))
+              in IntInf.+ (sumParts, sumSeps) end
+            val () = XPathContext.tickWorkInf (ctx, totalBytes, NONE)
           in SOME (seqString (String.concatWith sep parts)) end
       | ("substring", [s, st]) => SOME (fnSubstring (s, st, NONE))
       | ("substring", [s, st, ln]) => SOME (fnSubstring (s, st, SOME ln))
@@ -2167,6 +2544,8 @@ struct
               "" => SOME (seqString strVal)
             | "NFC" => SOME (seqString (Normalize.nfc strVal))
             | "NFD" => SOME (seqString (Normalize.nfd strVal))
+            | "NFKC" => SOME (seqString (Normalize.nfkc strVal))
+            | "NFKD" => SOME (seqString (Normalize.nfkd strVal))
             | "FULLY-NORMALIZED" =>
                 let val nfcStr = Normalize.nfc strVal
                 in
@@ -2185,20 +2564,22 @@ struct
       | ("translate", [argS, mapS, transS]) =>
           let
             val src = Utf8.explode (optStringArg (argS, "fn:translate"))
-            val mVec = Vector.fromList (Utf8.explode (reqStringArg (mapS, "fn:translate")))
+            val mapCps = Utf8.explode (reqStringArg (mapS, "fn:translate"))
             val tVec = Vector.fromList (Utf8.explode (reqStringArg (transS, "fn:translate")))
-            val mLen = Vector.length mVec
             val tLen = Vector.length tVec
-            fun findFirst (cp, i) =
-              if i >= mLen then NONE
-              else if Vector.sub (mVec, i) = cp then SOME i
-              else findFirst (cp, i + 1)
+            val tbl : int option IntTable.table = IntTable.new (Int.max (16, List.length mapCps))
+            fun buildTbl ([], _) = ()
+              | buildTbl (cp :: rest, idx) =
+                  (if not (IntTable.member (tbl, cp)) then
+                     IntTable.insert (tbl, cp, if idx < tLen then SOME (Vector.sub (tVec, idx)) else NONE)
+                   else ();
+                   buildTbl (rest, idx + 1))
+            val () = buildTbl (mapCps, 0)
             fun tr (cp, acc) =
-              case findFirst (cp, 0) of
+              case IntTable.find (tbl, cp) of
                 NONE => cp :: acc
-              | SOME idx =>
-                  if idx < tLen then Vector.sub (tVec, idx) :: acc
-                  else acc
+              | SOME NONE => acc
+              | SOME (SOME replCp) => replCp :: acc
           in
             SOME (seqString (Utf8.implode (List.rev (List.foldl tr [] src))))
           end
@@ -2248,13 +2629,18 @@ struct
       | ("contains-token", [inp, tokS, collS]) =>
           let
             val (_, cmp) = getColl (SOME collS)
-            val target = normalizeSpace (reqStringArg (tokS, "fn:contains-token"))
-            fun splitWs s = String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") s
+            fun isXmlWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
+            val target = Ascii.trimWith isXmlWs (reqStringArg (tokS, "fn:contains-token"))
+            fun splitWs s = String.tokens isXmlWs s
           in
             if target = "" then SOME (seqBool false)
             else
               let
-                val strs = List.map XdmAtomic.canonicalString (atomize inp)
+                val strs =
+                  List.map (fn a =>
+                    if isStringLike a then XdmAtomic.canonicalString a
+                    else XPathAst.fail ("XPTY0004", "fn:contains-token expects xs:string* as first argument", NONE))
+                    (atomize inp)
                 val found = List.exists (fn s => List.exists (fn t => cmp (t, target) = EQUAL) (splitWs s)) strs
               in SOME (seqBool found) end
           end
@@ -2273,6 +2659,33 @@ struct
             val s = optStringArg (inp, "fn:replace")
             val re = compileXPathRegex (ctx, reqStringArg (pat, "fn:replace"), reqStringArg (fl, "fn:replace"))
             val rStr = reqStringArg (rep, "fn:replace")
+            val () =
+              if Regex.matchesZeroLength re then
+                XPathAst.fail ("FORX0003", "Regular expression matches the zero-length string", NONE)
+              else ()
+            val () =
+              case #maxSteps (#limits d) of
+                NONE => ()
+              | SOME _ =>
+                  let
+                    val ms =
+                      Regex.findAll (re, s)
+                      handle Regex.RegexError {code, message, ...} => XPathAst.fail (code, message, NONE)
+                    val rLen = size rStr
+                    fun countDollars (i, c) =
+                      if i >= rLen then c
+                      else countDollars (i + 1, if String.sub (rStr, i) = #"$" then c + 1 else c)
+                    val nDollars = countDollars (0, 0)
+                    val estBytes =
+                      List.foldl (fn (m, acc) =>
+                        let
+                          val mLen = IntInf.fromInt (#length (#whole m))
+                          val expLen = IntInf.+ (IntInf.fromInt rLen, IntInf.* (IntInf.fromInt nDollars, mLen))
+                        in IntInf.+ (acc, expLen) end)
+                        (IntInf.fromInt (size s)) ms
+                  in
+                    XPathContext.tickWorkInf (ctx, estBytes, NONE)
+                  end
           in
             SOME (seqString (Regex.replace (re, s, rStr)
               handle Regex.RegexError {code, message, ...} => XPathAst.fail (code, message, NONE)))
@@ -2282,7 +2695,9 @@ struct
           in
             if norm = "" then SOME Xdm.empty
             else
-              let val parts = String.tokens (fn c => c = #" ") norm
+              let
+                val parts = String.tokens (fn c => c = #" ") norm
+                val () = XPathContext.tickWork (ctx, List.length parts, NONE)
               in SOME (Xdm.fromList (List.map (fn p => Xdm.Atomic (mkString p)) parts)) end
           end
       | ("tokenize", [inp, pat]) => callFn (ctx, "tokenize", [inp, pat, seqString ""])
@@ -2293,6 +2708,7 @@ struct
             val parts =
               Regex.tokenize (re, s)
               handle Regex.RegexError {code, message, ...} => XPathAst.fail (code, message, NONE)
+            val () = XPathContext.tickWork (ctx, List.length parts, NONE)
           in
             SOME (Xdm.fromList (List.map (fn p => Xdm.Atomic (mkString p)) parts))
           end
@@ -2301,11 +2717,16 @@ struct
           let
             val s = optStringArg (inp, "fn:analyze-string")
             val re = compileXPathRegex (ctx, reqStringArg (pat, "fn:analyze-string"), reqStringArg (fl, "fn:analyze-string"))
-            val parts =
-              Regex.analyze (re, s)
+            val () =
+              if Regex.matchesZeroLength re then
+                XPathAst.fail ("FORX0003", "Regular expression matches the zero-length string", NONE)
+              else ()
+            val matches =
+              Regex.findAll (re, s)
               handle Regex.RegexError {code, message, ...} => XPathAst.fail (code, message, NONE)
+            val () = XPathContext.tickWork (ctx, List.length matches, NONE)
           in
-            SOME (Xdm.singleton (Xdm.Node (buildAnalyzeStringNode parts)))
+            SOME (Xdm.singleton (Xdm.Node (buildAnalyzeStringFromMatches (s, matches))))
           end
       | ("encode-for-uri", [s]) => SOME (seqString (encodeForUri (optStringArg (s, "fn:encode-for-uri"))))
       | ("iri-to-uri", [s]) => SOME (seqString (iriToUri (optStringArg (s, "fn:iri-to-uri"))))
@@ -2410,7 +2831,7 @@ struct
           (case optDateTime (s, "fn:adjust-dateTime-to-timezone") of
              NONE => SOME Xdm.empty
            | SOME dt =>
-               let val targetTz = Option.map checkTzDuration (optDuration (tzS, "fn:adjust-dateTime-to-timezone"))
+               let val targetTz = Option.map checkTzDuration (optDayTimeDuration (tzS, "fn:adjust-dateTime-to-timezone"))
                in SOME (seqAtomic {builtin = XdmAtomic.DateTime, typeName = NONE, value = XdmAtomic.ADateTime (adjustTz (dt, targetTz, false))}) end)
       | ("adjust-date-to-timezone", [s]) =>
           (case optDate (s, "fn:adjust-date-to-timezone") of
@@ -2420,7 +2841,7 @@ struct
           (case optDate (s, "fn:adjust-date-to-timezone") of
              NONE => SOME Xdm.empty
            | SOME dt =>
-               let val targetTz = Option.map checkTzDuration (optDuration (tzS, "fn:adjust-date-to-timezone"))
+               let val targetTz = Option.map checkTzDuration (optDayTimeDuration (tzS, "fn:adjust-date-to-timezone"))
                in SOME (seqAtomic {builtin = XdmAtomic.Date, typeName = NONE, value = XdmAtomic.ADate (adjustTz (dt, targetTz, false))}) end)
       | ("adjust-time-to-timezone", [s]) =>
           (case optTime (s, "fn:adjust-time-to-timezone") of
@@ -2430,7 +2851,7 @@ struct
           (case optTime (s, "fn:adjust-time-to-timezone") of
              NONE => SOME Xdm.empty
            | SOME dt =>
-               let val targetTz = Option.map checkTzDuration (optDuration (tzS, "fn:adjust-time-to-timezone"))
+               let val targetTz = Option.map checkTzDuration (optDayTimeDuration (tzS, "fn:adjust-time-to-timezone"))
                in SOME (seqAtomic {builtin = XdmAtomic.Time, typeName = NONE, value = XdmAtomic.ATime (adjustTz (dt, targetTz, true))}) end)
       | ("format-dateTime", [v, p]) =>
           (case optDateTime (v, "fn:format-dateTime") of NONE => SOME Xdm.empty | SOME dt => SOME (seqString (formatDateTimePic (dt, reqStringArg (p, "fn:format-dateTime"), true, true))))
@@ -2586,32 +3007,44 @@ struct
       | ("id", [idS]) =>
           let
             val n = reqContextNode (ctx, "fn:id")
-            val toks = List.concat (List.map (fn a => String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)) (atomize idS))
+            val toks = List.concat (List.map (fn a =>
+              if isStringLike a then String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)
+              else XPathAst.fail ("XPTY0004", "fn:id expects xs:string*", NONE)) (atomize idS))
           in SOME (Xdm.fromList (List.map Xdm.Node (fnIdLookup (false, toks, n)))) end
       | ("id", [idS, nodeS]) =>
           let
             val n = case optNodeArg (ctx, [nodeS], "fn:id") of SOME nd => nd | NONE => XPathAst.fail ("XPTY0004", "Expected node", NONE)
-            val toks = List.concat (List.map (fn a => String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)) (atomize idS))
+            val toks = List.concat (List.map (fn a =>
+              if isStringLike a then String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)
+              else XPathAst.fail ("XPTY0004", "fn:id expects xs:string*", NONE)) (atomize idS))
           in SOME (Xdm.fromList (List.map Xdm.Node (fnIdLookup (false, toks, n)))) end
       | ("element-with-id", [idS]) =>
           let
             val n = reqContextNode (ctx, "fn:element-with-id")
-            val toks = List.concat (List.map (fn a => String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)) (atomize idS))
+            val toks = List.concat (List.map (fn a =>
+              if isStringLike a then String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)
+              else XPathAst.fail ("XPTY0004", "fn:element-with-id expects xs:string*", NONE)) (atomize idS))
           in SOME (Xdm.fromList (List.map Xdm.Node (fnIdLookup (true, toks, n)))) end
       | ("element-with-id", [idS, nodeS]) =>
           let
             val n = case optNodeArg (ctx, [nodeS], "fn:element-with-id") of SOME nd => nd | NONE => XPathAst.fail ("XPTY0004", "Expected node", NONE)
-            val toks = List.concat (List.map (fn a => String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)) (atomize idS))
+            val toks = List.concat (List.map (fn a =>
+              if isStringLike a then String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)
+              else XPathAst.fail ("XPTY0004", "fn:element-with-id expects xs:string*", NONE)) (atomize idS))
           in SOME (Xdm.fromList (List.map Xdm.Node (fnIdLookup (true, toks, n)))) end
       | ("idref", [idS]) =>
           let
             val n = reqContextNode (ctx, "fn:idref")
-            val toks = List.concat (List.map (fn a => String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)) (atomize idS))
+            val toks = List.concat (List.map (fn a =>
+              if isStringLike a then String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)
+              else XPathAst.fail ("XPTY0004", "fn:idref expects xs:string*", NONE)) (atomize idS))
           in SOME (Xdm.fromList (List.map Xdm.Node (fnIdrefLookup (toks, n)))) end
       | ("idref", [idS, nodeS]) =>
           let
             val n = case optNodeArg (ctx, [nodeS], "fn:idref") of SOME nd => nd | NONE => XPathAst.fail ("XPTY0004", "Expected node", NONE)
-            val toks = List.concat (List.map (fn a => String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)) (atomize idS))
+            val toks = List.concat (List.map (fn a =>
+              if isStringLike a then String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n") (XdmAtomic.canonicalString a)
+              else XPathAst.fail ("XPTY0004", "fn:idref expects xs:string*", NONE)) (atomize idS))
           in SOME (Xdm.fromList (List.map Xdm.Node (fnIdrefLookup (toks, n)))) end
       | ("generate-id", _) =>
           if List.length args > 1 then NONE
@@ -2620,27 +3053,32 @@ struct
                NONE => SOME (seqString "")
              | SOME n =>
                  let
+                   val tid = Xdm.treeId n
+                   val tidStr = if tid < 0 then "m" ^ Int.toString (Int.abs tid) else Int.toString tid
                    val rootN = Xdm.root n
                    val all = rootN :: Xdm.descendants rootN
-                   fun findIdx ([], _) = 0
-                     | findIdx (x :: xs, k) =
-                         if Xdm.sameNode (x, n) then k
-                         else
-                           let
-                             fun findIn (ys, sub) =
-                               case ys of
-                                 [] => NONE
-                               | y :: yr => if Xdm.sameNode (y, n) then SOME sub else findIn (yr, sub + 1)
-                           in
-                             case findIn (Xdm.attributes x, 1) of
-                               SOME aIdx => k * 10000 + aIdx
-                             | NONE =>
-                                 (case findIn (Xdm.namespaceNodes x, 1) of
-                                    SOME nsIdx => k * 10000 + 5000 + nsIdx
-                                  | NONE => findIdx (xs, k + 1))
-                           end
+                   fun findTarget (target, [], _) = 0
+                     | findTarget (target, x :: xs, k) =
+                         if Xdm.sameNode (x, target) then k
+                         else findTarget (target, xs, k + 1)
+                   val idStr =
+                     case Xdm.nodeKind n of
+                       Xdm.AttributeNode =>
+                         (case Xdm.parent n of
+                            NONE => "d" ^ tidStr ^ "a0"
+                          | SOME p =>
+                              "d" ^ tidStr ^ "e" ^ Int.toString (findTarget (p, all, 1)) ^
+                              "a" ^ Int.toString (findTarget (n, Xdm.attributes p, 1)))
+                     | Xdm.NamespaceNode =>
+                         (case Xdm.parent n of
+                            NONE => "d" ^ tidStr ^ "s0"
+                          | SOME p =>
+                              "d" ^ tidStr ^ "e" ^ Int.toString (findTarget (p, all, 1)) ^
+                              "s" ^ Int.toString (findTarget (n, Xdm.namespaceNodes p, 1)))
+                     | _ =>
+                         "d" ^ tidStr ^ "n" ^ Int.toString (findTarget (n, all, 1))
                  in
-                   SOME (seqString ("d" ^ Int.toString (Xdm.treeId n) ^ "e" ^ Int.toString (findIdx (all, 1))))
+                   SOME (seqString idStr)
                  end)
 
         (* ---- Sequences & Aggregates ---- *)
@@ -2653,21 +3091,26 @@ struct
       | ("insert-before", [target, posS, inserts]) =>
           let
             val xs = Xdm.toList target
-            val pos = reqInt (posS, "fn:insert-before")
+            val posInf = reqIntInf (posS, "fn:insert-before")
             val ins = Xdm.toList inserts
             val len = List.length xs
-            val idx = if pos <= 1 then 0 else if pos > len then len else pos - 1
+            val idx =
+              if IntInf.<= (posInf, IntInf.fromInt 1) then 0
+              else if IntInf.> (posInf, IntInf.fromInt len) then len
+              else IntInf.toInt posInf - 1
           in
             SOME (Xdm.fromList (List.take (xs, idx) @ ins @ List.drop (xs, idx)))
           end
       | ("remove", [target, posS]) =>
           let
             val xs = Xdm.toList target
-            val pos = reqInt (posS, "fn:remove")
+            val posInf = reqIntInf (posS, "fn:remove")
             val len = List.length xs
           in
-            if pos < 1 orelse pos > len then SOME target
-            else SOME (Xdm.fromList (List.take (xs, pos - 1) @ List.drop (xs, pos)))
+            if IntInf.< (posInf, IntInf.fromInt 1) orelse IntInf.> (posInf, IntInf.fromInt len) then SOME target
+            else
+              let val pos = IntInf.toInt posInf
+              in SOME (Xdm.fromList (List.take (xs, pos - 1) @ List.drop (xs, pos))) end
           end
       | ("reverse", [s]) => SOME (Xdm.fromList (List.rev (Xdm.toList s)))
       | ("subsequence", [s, st]) => SOME (fnSubsequence (s, st, NONE))
@@ -2685,17 +3128,50 @@ struct
       | ("distinct-values", [s]) => callFn (ctx, "distinct-values", [s, Xdm.empty])
       | ("distinct-values", [s, collS]) =>
           let
-            val (_, cmp) = getColl (SOME collS)
+            val (collUri, cmp) = getColl (SOME collS)
             val atoms = atomize s
+            val fastStr = (collUri = XPathAst.collationCodepoint orelse collUri = XPathAst.collationHtmlAscii)
+            val seenStrs : unit StringTable.table = StringTable.new 16
+            val seenInts : unit IntTable.table = IntTable.new 16
+            val seenNan = ref false
+            val hasNonIntNum = ref false
             fun eqDistinct (a, b) =
-              if isNanAtomic a andalso isNanAtomic b then true
-              else (valueCompareAtom (cmp, tz) ("eq", a, b)) handle XPathAst.XPathError _ => false
-            fun loop ([], acc) = List.rev acc
-              | loop (x :: xs, acc) =
-                  if List.exists (fn y => eqDistinct (x, y)) acc then loop (xs, acc)
-                  else loop (xs, x :: acc)
+              (XPathContext.tickStep (ctx, NONE);
+               (valueCompareAtom (cmp, tz) ("eq", a, b)) handle XPathAst.XPathError _ => false)
+            fun loop ([], _, _, acc) = List.rev acc
+              | loop (x :: xs, numAcc, otherAcc, acc) =
+                  (XPathContext.tickStep (ctx, NONE);
+                   if isNanAtomic x then
+                     if !seenNan then loop (xs, numAcc, otherAcc, acc)
+                     else (seenNan := true; loop (xs, numAcc, otherAcc, x :: acc))
+                   else if fastStr andalso isStringLike x then
+                     let
+                       val rawK = XdmAtomic.canonicalString x
+                       val k = if collUri = XPathAst.collationHtmlAscii then asciiLower rawK else rawK
+                     in
+                       if StringTable.member (seenStrs, k) then loop (xs, numAcc, otherAcc, acc)
+                       else (StringTable.insert (seenStrs, k, ()); loop (xs, numAcc, otherAcc, x :: acc))
+                     end
+                   else if isNumericAtomic x then
+                     case (#value x, !hasNonIntNum) of
+                       (XdmAtomic.AInteger iv, false) =>
+                         (case (SOME (IntInf.toInt iv) handle Overflow => NONE) of
+                            SOME nInt =>
+                              if IntTable.member (seenInts, nInt) then loop (xs, numAcc, otherAcc, acc)
+                              else (IntTable.insert (seenInts, nInt, ()); loop (xs, x :: numAcc, otherAcc, x :: acc))
+                          | NONE =>
+                              (hasNonIntNum := true;
+                               if List.exists (fn y => eqDistinct (x, y)) numAcc then loop (xs, numAcc, otherAcc, acc)
+                               else loop (xs, x :: numAcc, otherAcc, x :: acc)))
+                     | _ =>
+                         (hasNonIntNum := true;
+                          if List.exists (fn y => eqDistinct (x, y)) numAcc then loop (xs, numAcc, otherAcc, acc)
+                          else loop (xs, x :: numAcc, otherAcc, x :: acc))
+                   else
+                     if List.exists (fn y => eqDistinct (x, y)) otherAcc then loop (xs, numAcc, otherAcc, acc)
+                     else loop (xs, numAcc, x :: otherAcc, x :: acc))
           in
-            SOME (Xdm.fromList (List.map Xdm.Atomic (loop (atoms, []))))
+            SOME (Xdm.fromList (List.map Xdm.Atomic (loop (atoms, [], [], []))))
           end
       | ("index-of", [s, srch]) => callFn (ctx, "index-of", [s, srch, Xdm.empty])
       | ("index-of", [s, srch, collS]) =>
@@ -2705,7 +3181,9 @@ struct
             val atoms = atomize s
             fun loop ([], _, acc) = List.rev acc
               | loop (x :: xs, idx, acc) =
-                  let val hit = (valueCompareAtom (cmp, tz) ("eq", x, target)) handle XPathAst.XPathError _ => false
+                  let
+                    val () = XPathContext.tickStep (ctx, NONE)
+                    val hit = (valueCompareAtom (cmp, tz) ("eq", x, target)) handle XPathAst.XPathError _ => false
                   in loop (xs, idx + 1, if hit then Xdm.Atomic (mkIntFromInt idx) :: acc else acc) end
           in
             SOME (Xdm.fromList (loop (atoms, 1, [])))
@@ -2791,25 +3269,7 @@ struct
                   NONE => XPathAst.fail ("FOUT1170", "Unparsed text resource not available", NONE)
                 | SOME "" => SOME Xdm.empty
                 | SOME txt =>
-                    let
-                      val n = size txt
-                      fun splitLines (i, start, acc) =
-                        if i >= n then
-                          let val tail = if start < n then String.substring (txt, start, n - start) :: acc else acc
-                          in List.rev tail end
-                        else
-                          let val c = String.sub (txt, i)
-                          in
-                            if c = #"\r" then
-                              let val nextI = if i + 1 < n andalso String.sub (txt, i + 1) = #"\n" then i + 2 else i + 1
-                              in splitLines (nextI, nextI, String.substring (txt, start, i - start) :: acc) end
-                            else if c = #"\n" then
-                              splitLines (i + 1, i + 1, String.substring (txt, start, i - start) :: acc)
-                            else splitLines (i + 1, start, acc)
-                          end
-                    in
-                      SOME (Xdm.fromList (List.map (fn l => Xdm.Atomic (mkString l)) (splitLines (0, 0, []))))
-                    end))
+                    SOME (Xdm.fromList (List.map (fn l => Xdm.Atomic (mkString l)) (splitTextLines txt)))))
       | ("unparsed-text-lines", [uriS, encS]) =>
           (case optStringOpt (uriS, "fn:unparsed-text-lines") of
              NONE => SOME Xdm.empty
@@ -2818,25 +3278,7 @@ struct
                   NONE => XPathAst.fail ("FOUT1170", "Unparsed text resource not available", NONE)
                 | SOME "" => SOME Xdm.empty
                 | SOME txt =>
-                    let
-                      val n = size txt
-                      fun splitLines (i, start, acc) =
-                        if i >= n then
-                          let val tail = if start < n then String.substring (txt, start, n - start) :: acc else acc
-                          in List.rev tail end
-                        else
-                          let val c = String.sub (txt, i)
-                          in
-                            if c = #"\r" then
-                              let val nextI = if i + 1 < n andalso String.sub (txt, i + 1) = #"\n" then i + 2 else i + 1
-                              in splitLines (nextI, nextI, String.substring (txt, start, i - start) :: acc) end
-                            else if c = #"\n" then
-                              splitLines (i + 1, i + 1, String.substring (txt, start, i - start) :: acc)
-                            else splitLines (i + 1, start, acc)
-                          end
-                    in
-                      SOME (Xdm.fromList (List.map (fn l => Xdm.Atomic (mkString l)) (splitLines (0, 0, []))))
-                    end))
+                    SOME (Xdm.fromList (List.map (fn l => Xdm.Atomic (mkString l)) (splitTextLines txt)))))
       | ("unparsed-text-available", [uriS]) =>
           let val ok = (isSome (loadTextHelper (uriS, NONE, "fn:unparsed-text-available"))) handle XPathAst.XPathError _ => false
           in SOME (seqBool ok) end
@@ -2903,7 +3345,7 @@ struct
              NONE => SOME Xdm.empty
            | SOME raw =>
                let
-                 val {duplicates, ...} = parseJsonOptions (SOME (reqMap (optsS, "fn:parse-json")))
+                 val {duplicates, ...} = parseJsonOptions (false, "use-first", SOME (reqMap (optsS, "fn:parse-json")))
                  val jv = Json.decode raw
                    handle JsonPos.JsonError e => XPathAst.fail ("FOJS0001", "JSON syntax error: " ^ #message e, NONE)
                in SOME (jsonValToXdm (duplicates, jv)) end)
@@ -2921,7 +3363,7 @@ struct
              NONE => SOME Xdm.empty
            | SOME raw =>
                let
-                 val {duplicates, ...} = parseJsonOptions (SOME (reqMap (optsS, "fn:json-to-xml")))
+                 val {duplicates, ...} = parseJsonOptions (true, "retain", SOME (reqMap (optsS, "fn:json-to-xml")))
                  val jv = Json.decode raw
                    handle JsonPos.JsonError e => XPathAst.fail ("FOJS0001", "JSON syntax error: " ^ #message e, NONE)
                  val rootEl = jsonValToXmlNode (duplicates, NONE, jv)
@@ -2937,7 +3379,7 @@ struct
                  val indent =
                    case Xdm.mapGet (opts, mkString "indent") of
                      NONE => false
-                   | SOME b => ebv b
+                   | SOME b => reqBool (b, "fn:xml-to-json")
                  val jv = xmlNodeToJsonVal nd
                  val out = if indent then Json.encodeIndented 2 jv else Json.encode jv
                in SOME (seqString out) end)
@@ -2946,24 +3388,31 @@ struct
       | ("function-lookup", [qS, arS]) =>
           let
             val q = reqQName (qS, "fn:function-lookup")
-            val arity = reqInt (arS, "fn:function-lookup")
+            val arInf = reqIntInf (arS, "fn:function-lookup")
+            val arityOpt =
+              if IntInf.< (arInf, IntInf.fromInt 0) then NONE
+              else (SOME (IntInf.toInt arInf) handle Overflow => NONE)
           in
-            case XPathContext.lookupCustomFunc (ctx, q, arity) of
-              SOME f =>
-                SOME (Xdm.singleton (Xdm.Func (Xdm.makeFunc {
-                  name = SOME q,
-                  arity = arity,
-                  call = fn callArgs => f (ctx, callArgs)
-                })))
-            | NONE =>
-                (case lookupBuiltin (q, arity) of
-                   SOME bf =>
+            case arityOpt of
+              NONE => SOME Xdm.empty
+            | SOME arity =>
+                (case XPathContext.lookupCustomFunc (ctx, q, arity) of
+                   SOME f =>
                      SOME (Xdm.singleton (Xdm.Func (Xdm.makeFunc {
                        name = SOME q,
                        arity = arity,
-                       call = fn callArgs => bf (ctx, callArgs)
+                       call = fn callArgs =>
+                         XPathContext.withCallDepthGuard (ctx, NONE, fn c' => f (c', callArgs))
                      })))
-                 | NONE => SOME Xdm.empty)
+                 | NONE =>
+                     (case lookupBuiltin (q, arity) of
+                        SOME bf =>
+                          SOME (Xdm.singleton (Xdm.Func (Xdm.makeFunc {
+                            name = SOME q,
+                            arity = arity,
+                            call = fn callArgs => bf (ctx, callArgs)
+                          })))
+                      | NONE => SOME Xdm.empty))
           end
       | ("function-name", [fs]) =>
           (case reqFuncItem (fs, "fn:function-name") of
@@ -2977,25 +3426,26 @@ struct
            | Xdm.Array _ => SOME (seqInt (IntInf.fromInt 1))
            | _ => XPathAst.fail ("XPTY0004", "Expected function item", NONE))
       | ("for-each", [s, fs]) =>
-          let val f = reqFuncItem (fs, "fn:for-each")
-              val pieces = List.map (fn it => invokeFunctionItem (f, [Xdm.singleton it])) (Xdm.toList s)
-          in SOME (List.foldr Xdm.append Xdm.empty pieces) end
+          let val f = reqFuncItemArity (fs, 1, "fn:for-each")
+              val pieces = List.map (fn it => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [Xdm.singleton it]))) (Xdm.toList s)
+          in SOME (concatSeqs pieces) end
       | ("filter", [s, fs]) =>
-          let val f = reqFuncItem (fs, "fn:filter")
-              val kept = List.filter (fn it => ebv (invokeFunctionItem (f, [Xdm.singleton it]))) (Xdm.toList s)
+          let val f = reqFuncItemArity (fs, 1, "fn:filter")
+              val kept = List.filter (fn it => (XPathContext.tickStep (ctx, NONE); reqBool (invokeFunctionItem (f, [Xdm.singleton it]), "fn:filter"))) (Xdm.toList s)
           in SOME (Xdm.fromList kept) end
       | ("fold-left", [s, zero, fs]) =>
-          let val f = reqFuncItem (fs, "fn:fold-left")
-          in SOME (List.foldl (fn (it, acc) => invokeFunctionItem (f, [acc, Xdm.singleton it])) zero (Xdm.toList s)) end
+          let val f = reqFuncItemArity (fs, 2, "fn:fold-left")
+          in SOME (List.foldl (fn (it, acc) => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [acc, Xdm.singleton it]))) zero (Xdm.toList s)) end
       | ("fold-right", [s, zero, fs]) =>
-          let val f = reqFuncItem (fs, "fn:fold-right")
-          in SOME (List.foldr (fn (it, acc) => invokeFunctionItem (f, [Xdm.singleton it, acc])) zero (Xdm.toList s)) end
+          let val f = reqFuncItemArity (fs, 2, "fn:fold-right")
+          in SOME (List.foldl (fn (it, acc) => (XPathContext.tickStep (ctx, NONE); invokeFunctionItem (f, [Xdm.singleton it, acc]))) zero (List.rev (Xdm.toList s))) end
       | ("for-each-pair", [s1, s2, fs]) =>
-          let val f = reqFuncItem (fs, "fn:for-each-pair")
+          let val f = reqFuncItemArity (fs, 2, "fn:for-each-pair")
               fun zipApply (x :: xs, y :: ys, acc) =
-                    zipApply (xs, ys, invokeFunctionItem (f, [Xdm.singleton x, Xdm.singleton y]) :: acc)
+                    (XPathContext.tickStep (ctx, NONE);
+                     zipApply (xs, ys, invokeFunctionItem (f, [Xdm.singleton x, Xdm.singleton y]) :: acc))
                 | zipApply (_, _, acc) = List.rev acc
-          in SOME (List.foldr Xdm.append Xdm.empty (zipApply (Xdm.toList s1, Xdm.toList s2, []))) end
+          in SOME (concatSeqs (zipApply (Xdm.toList s1, Xdm.toList s2, []))) end
       | ("sort", [s]) => callFn (ctx, "sort", [s, Xdm.empty])
       | ("sort", [s, collS]) =>
           let
@@ -3006,8 +3456,8 @@ struct
       | ("sort", [s, collS, kfS]) =>
           let
             val (_, cmp) = getColl (SOME collS)
-            val kf = reqFuncItem (kfS, "fn:sort")
-            val keyed = List.map (fn it => (atomize (invokeFunctionItem (kf, [Xdm.singleton it])), it)) (Xdm.toList s)
+            val kf = reqFuncItemArity (kfS, 1, "fn:sort")
+            val keyed = List.map (fn it => (XPathContext.tickStep (ctx, NONE); (atomize (invokeFunctionItem (kf, [Xdm.singleton it])), it))) (Xdm.toList s)
             val sorted = stableMergeSort (fn ((k1, _), (k2, _)) => compareKeySeq (cmp, tz) (k1, k2)) keyed
           in SOME (Xdm.fromList (List.map #2 sorted)) end
       | ("apply", [fs, arrS]) =>
@@ -3058,7 +3508,7 @@ struct
       SOME u =>
         if u = XPathAst.fnNs then callFn (ctx, #localName q, args)
         else if u = XPathAst.mathNs then callMath (#localName q, args)
-        else if u = XPathAst.mapNs then callMap (#localName q, args)
+        else if u = XPathAst.mapNs then callMap (ctx, #localName q, args)
         else if u = XPathAst.arrayNs then callArray (ctx, #localName q, args)
         else if u = XPathAst.xsNs then callXs (ctx, #localName q, args)
         else NONE

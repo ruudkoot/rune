@@ -508,6 +508,103 @@ struct
       OS.FileSys.remove tmpPath handle _ => ()
     end
 
+  (* 6. WhiteIsZero (photometric=0) writeTile round-trip and updateMetadata on sparse tiles *)
+  fun testWhiteIsZeroWriteTileAndSparseUpdateMetadata () =
+    let
+      fun roundTripWhite0 (spp : int, bps : int, sf : int, img : Image.t) : bool =
+        let
+          val (sink, finish) = ByteSink.toBytes ()
+          val opts = defaultTiledOpts (
+            Tiff.Deflate, Tiff.PredNone, 8, 8, 0, false, true, Tiff.LittleEndian, false)
+          val wr = TiffStream.openTiledWriterToSink {
+            sink = sink,
+            pages = [{width = Image.width img, height = Image.height img,
+                      samplesPerPixel = spp, bitsPerSample = bps,
+                      sampleFormat = sf, options = opts}]
+          }
+          val () = TiffStream.writeTile (wr, 0, 0, 0, img)
+          val () = TiffStream.closeTiledWriter wr
+          val bs = finish ()
+          val r = TiffStream.openTiledReaderFromSource Tiff.defaultLimits (ByteSource.fromBytes bs)
+          val decTile = TiffStream.readTile (r, 0, 0, 0)
+          val () = TiffStream.closeTiledReader r
+          val decFull = Tiff.decode bs
+        in
+          Image.toCompactBytes decTile = Image.toCompactBytes img
+          andalso Image.toCompactBytes decFull = Image.toCompactBytes img
+        end
+
+      val g8 = Image.fromBytes {
+        width = 8, height = 8, layout = Image.Gray8,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (64, fn i => Word8.fromInt (i * 4))
+      }
+      val ga8 = Image.fromBytes {
+        width = 8, height = 8, layout = Image.GrayAlpha8,
+        colorSpace = Image.SGray, alpha = Image.Unassociated,
+        bytes = Word8Vector.tabulate (128, fn i =>
+          if i mod 2 = 0 then Word8.fromInt ((i * 3) mod 256)
+          else Word8.fromInt ((i * 7 + 11) mod 256))
+      }
+      val g16 = Image.fromBytes {
+        width = 8, height = 8, layout = Image.Gray16,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (128, fn i => Word8.fromInt ((i * 19 + 5) mod 256))
+      }
+      val gf32Opaque = Image.tabulate {
+        width = 8, height = 8, layout = Image.Float32x4,
+        colorSpace = Image.LinearGray, alpha = Image.Opaque
+      } (fn (x, y) =>
+        let val v = Real.fromInt (x + y) / 16.0
+        in (v, v, v, 1.0) end)
+      val gf32Alpha = Image.tabulate {
+        width = 8, height = 8, layout = Image.Float32x4,
+        colorSpace = Image.LinearGray, alpha = Image.Unassociated
+      } (fn (x, y) =>
+        let
+          val v = Real.fromInt x / 8.0
+          val a = Real.fromInt (y + 1) / 8.0
+        in (v, v, v, a) end)
+
+      (* Sparse tiled TIFF passed through Tiff.updateMetadata must NOT fail with TruncatedData *)
+      val (spSink, spFinish) = ByteSink.toBytes ()
+      val spOpts = defaultTiledOpts (
+        Tiff.Deflate, Tiff.PredNone, 16, 16, 1, false, true, Tiff.LittleEndian, false)
+      val spWr = TiffStream.openTiledWriterToSink {
+        sink = spSink,
+        pages = [{width = 32, height = 32, samplesPerPixel = 1,
+                  bitsPerSample = 8, sampleFormat = 1, options = spOpts}]
+      }
+      val tile10 = Image.fromBytes {
+        width = 16, height = 16, layout = Image.Gray8,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (256, fn i => Word8.fromInt ((i * 5 + 3) mod 256))
+      }
+      val () = TiffStream.writeTile (spWr, 0, 1, 0, tile10)
+      val () = TiffStream.closeTiledWriter spWr
+      val spBytes = spFinish ()
+      val spUpdated = Tiff.updateMetadata (fn m => {
+        dpi = #dpi m, orientation = SOME 3,
+        exif = #exif m, icc = #icc m, extraTags = #extraTags m
+      }) spBytes
+      val spDoc = Tiff.decodeDocument spUpdated
+      val spPg = Vector.sub (#pages spDoc, 0)
+      val spR = TiffStream.openTiledReaderFromSource Tiff.defaultLimits (ByteSource.fromBytes spUpdated)
+      val spZero = TiffStream.readTile (spR, 0, 0, 0)
+      val spPop = TiffStream.readTile (spR, 0, 1, 0)
+      val () = TiffStream.closeTiledReader spR
+    in
+      check ("WhiteIsZero writeTile Gray8 round-trips exact", roundTripWhite0 (1, 8, 1, g8));
+      check ("WhiteIsZero writeTile GrayAlpha8 round-trips exact", roundTripWhite0 (2, 8, 1, ga8));
+      check ("WhiteIsZero writeTile Gray16 round-trips exact", roundTripWhite0 (1, 16, 1, g16));
+      check ("WhiteIsZero writeTile Float32x4 opaque round-trips exact", roundTripWhite0 (1, 32, 3, gf32Opaque));
+      check ("WhiteIsZero writeTile Float32x4 gray+alpha round-trips exact", roundTripWhite0 (2, 32, 3, gf32Alpha));
+      check ("updateMetadata succeeds on sparse tiled TIFF and preserves sparse + populated tiles",
+        #orientation (#info spPg) = SOME 3
+        andalso Word8Vector.all (fn b => b = 0w0) (Image.toCompactBytes spZero)
+        andalso Image.toCompactBytes spPop = Image.toCompactBytes tile10)
+    end
+
   val tests =
     Test.describe "tiff/tiled_random_access"
       [Test.it "2048x2048-counting-io" test2048x2048CountingIo,
@@ -515,7 +612,8 @@ struct
        Test.it "arbitrary-n-bands-and-formats" testArbitraryNBandsAndFormats,
        Test.it "cog-and-geotiff-tags" testCogAndGeoTiffTags,
        Test.it "data-before-ifds-and-float-writetile" testDataBeforeIfdsAndFloatWriteTile,
-       Test.it "sparse-tiles-and-errors" testSparseTilesAndErrors]
+       Test.it "sparse-tiles-and-errors" testSparseTilesAndErrors,
+       Test.it "whiteiszero-writetile-and-sparse-update-metadata" testWhiteIsZeroWriteTileAndSparseUpdateMetadata]
 end
 
 structure TiffTiledRandomAccessTestsMain =

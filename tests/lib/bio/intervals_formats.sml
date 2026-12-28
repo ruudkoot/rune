@@ -1,4 +1,4 @@
-(* libraries: test/unit binary compress io bio bio/io *)
+(* libraries: test/unit binary compress io pretty json bio bio/io *)
 (* Unit tests for BioInterval, BioBed, BioGff, BioBigWig, and BioGenBank. *)
 structure BioIntervalsFormatsTests =
 struct
@@ -240,6 +240,10 @@ struct
         index = tbiBed,
         region = mkReg ("chr1", "40", "100", BioCoord.Unstranded)
       }
+
+      (* Regression: scientific float "1.e5", "1.", ".5" in bedGraph *)
+      val sciBg = BioBed.parseBedGraph BioBed.defaultReadConfig
+        "chr1\t0\t10\t1.e5\nchr1\t10\t20\t1.\nchr1\t20\t30\t.5\n"
     in
       check ("BioBed BED3/BED12 parse, format, stream, expandBlocks, toEntries",
              List.length recs = 2
@@ -252,13 +256,31 @@ struct
       check ("BioBed bedGraph, narrowPeak, broadPeak roundtrips",
              List.length bgRound = 2
              andalso approx (#value (List.nth (bgRound, 1)), 2.75)
+             andalso List.length sciBg = 3
+             andalso approx (#value (List.nth (sciBg, 0)), 100000.0)
+             andalso approx (#value (List.nth (sciBg, 1)), 1.0)
+             andalso approx (#value (List.nth (sciBg, 2)), 0.5)
              andalso List.length npRound = 1
              andalso #peakOffset (hd npRound) = SOME (i64 "50")
              andalso List.length bpRound = 1
              andalso #score (hd bpRound) = 700);
       check ("BioBed BGZF + Tabix query filters to overlapping region",
              List.length tbiHits = 1
-             andalso #name (hd tbiHits) = SOME "item1")
+             andalso #name (hd tbiHits) = SOME "item1");
+      Expect.raises ("BioBed rejects SML tilde float ~1.5",
+        isBioErrorKind BioError.Format,
+        fn () => BioBed.parseBedGraph BioBed.defaultReadConfig "chr1\t0\t10\t~1.5\n");
+      Expect.raises ("BioBed rejects inverted BED span chromStart > chromEnd",
+        isBioErrorKind BioError.Coordinate,
+        fn () => BioBed.parse BioBed.defaultReadConfig "chr1\t50\t20\n");
+      Expect.raises ("BioBed rejects BED12 block out of bounds",
+        isBioErrorKind BioError.Coordinate,
+        fn () => BioBed.parse BioBed.defaultReadConfig
+                   "chr1\t100\t150\tg\t0\t+\t100\t150\t0,0,0\t1\t60\t0\n");
+      Expect.raises ("BioBed rejects narrowPeak peakOffset >= 0 on zero-length span",
+        isBioErrorKind BioError.Coordinate,
+        fn () => BioBed.parseNarrowPeak BioBed.defaultReadConfig
+                   "chr1\t10\t10\tp\t100\t+\t1.0\t1.0\t1.0\t0\n")
     end
 
   (* ---- 3. BioGff ---- *)
@@ -341,11 +363,46 @@ struct
         index = tbiGff,
         region = mkReg ("chr1", "40", "100", BioCoord.Unstranded)
       }
+
+      (* Regression: score "1.e5", %253B no double-decode, diamond DAG (not a cycle), depth limit *)
+      val sciPctGff =
+        BioGff.parse BioGff.defaultGff3Config
+          "chr1\tsrc\tgene\t1\t10\t1.e5\t+\t.\tID=g1;Note=lit%253Bval\n"
+      val sciPctRound =
+        BioGff.parse BioGff.defaultGff3Config (BioGff.format BioGff.Gff3 sciPctGff)
+      val diamondGff =
+        "chr1\tsrc\tgene\t1\t100\t.\t+\t.\tID=g1\n" ^
+        "chr1\tsrc\tmRNA\t1\t100\t.\t+\t.\tID=t1;Parent=g1\n" ^
+        "chr1\tsrc\tmRNA\t1\t100\t.\t+\t.\tID=t2;Parent=g1\n" ^
+        "chr1\tsrc\texon\t1\t50\t.\t+\t.\tID=e1;Parent=t1,t2\n"
+      val diamondModels =
+        BioGff.buildGeneModels BioLimits.defaultLimits (#records (BioGff.parse BioGff.defaultGff3Config diamondGff))
+      val shallowLim : BioLimits.limits = {
+        maxSequenceBytes = #maxSequenceBytes BioLimits.defaultLimits,
+        maxRecordBytes = #maxRecordBytes BioLimits.defaultLimits,
+        maxLineBytes = #maxLineBytes BioLimits.defaultLimits,
+        maxHeaderBytes = #maxHeaderBytes BioLimits.defaultLimits,
+        maxBgzfDecompressedBytes = #maxBgzfDecompressedBytes BioLimits.defaultLimits,
+        maxCramSliceRecords = #maxCramSliceRecords BioLimits.defaultLimits,
+        maxIndexBins = #maxIndexBins BioLimits.defaultLimits,
+        maxTreeDepth = SOME 2,
+        maxAlignmentCells = #maxAlignmentCells BioLimits.defaultLimits,
+        maxBigWigZoomLevels = #maxBigWigZoomLevels BioLimits.defaultLimits,
+        maxAuxTags = #maxAuxTags BioLimits.defaultLimits
+      }
+      val chainRecs = #records (BioGff.parse BioGff.defaultGff3Config
+        ("chr1\ts\tg\t1\t10\t.\t+\t.\tID=n1\n" ^
+         "chr1\ts\tm\t1\t10\t.\t+\t.\tID=n2;Parent=n1\n" ^
+         "chr1\ts\te\t1\t10\t.\t+\t.\tID=n3;Parent=n2\n"))
     in
       check ("BioGff GFF3 parse/format, %XX decoding, stops at ##FASTA",
              List.length (#records parsed3) = 6
              andalso List.length (#records parsed3b) = 6
              andalso BioGff.attrFirst (hd (#records parsed3), "Name") = SOME "foo;bar,baz"
+             andalso (case #score (hd (#records sciPctGff)) of SOME sc => approx (sc, 100000.0) | NONE => false)
+             andalso BioGff.attrFirst (hd (#records sciPctGff), "Note") = SOME "lit%3Bval"
+             andalso BioGff.attrFirst (hd (#records sciPctRound), "Note") = SOME "lit%3Bval"
+             andalso List.length diamondModels = 1
              andalso List.length (BioGff.toEntries (#records parsed3)) = 6);
       check ("BioGff buildGeneModels, extractTranscriptSeq & extractCdsSeq (+/- & phase)",
              List.length models3 = 1
@@ -360,6 +417,12 @@ struct
       check ("BioGff Tabix query returns overlapping record",
              List.length tbiGffHits = 1
              andalso BioGff.attrFirst (hd tbiGffHits, "ID") = SOME "g1");
+      Expect.raises ("BioGff rejects SML tilde score ~1.5",
+        isBioErrorKind BioError.Format,
+        fn () => BioGff.parse BioGff.defaultGff3Config "chr1\ts\tg\t1\t10\t~1.5\t+\t.\tID=g1\n");
+      Expect.raises ("BioGff.buildGeneModels enforces maxTreeDepth iteratively",
+        isBioErrorKind BioError.LimitExceeded,
+        fn () => BioGff.buildGeneModels shallowLim chainRecs);
       Expect.raises ("BioGff.buildGeneModels detects Parent cycle",
         isBioErrorKind BioError.Format,
         fn () => BioGff.buildGeneModels BioLimits.defaultLimits cycleRecs)
@@ -482,11 +545,59 @@ struct
       val emblRecs = BioGenBank.parse BioGenBank.defaultReadConfig BioGenBank.Embl emblText
       val featSeq = BioGenBank.extractFeatureSeq (hd gbRecs, hd (#features (hd gbRecs)))
       val gffRecs = BioGenBank.toGff3 (hd gbRecs)
+
+      (* Regression: remote accession, 16-char feature key roundtrip, multi-line "" qualifier, ORIGIN length check *)
+      val locRemote = BioGenBank.parseLocation "X12345.1:10..50"
+      val longKeyRec : BioGenBank.record = {
+        locus = "LONGKEY",
+        moleculeType = "DNA",
+        topology = BioGenBank.Linear,
+        division = "BCT",
+        date = NONE,
+        definition = "Long feature key test.",
+        accession = "LONGKEY",
+        version = NONE,
+        keywords = [],
+        organism = NONE,
+        taxonomy = [],
+        references = [],
+        comments = [],
+        features = [{
+          key = "regulatory_class",
+          location = BioGenBank.Span {
+            accession = NONE,
+            start = BioGenBank.Exact (i64 "0"),
+            stop = BioGenBank.Exact (i64 "4"),
+            betweenBases = false
+          },
+          qualifiers = [("note", SOME "say \"hi\"")]
+        }],
+        seq = BioSeq.fromString BioSeq.Dna "ACGT"
+      }
+      val longKeyRound =
+        BioGenBank.parse BioGenBank.defaultReadConfig BioGenBank.GenBank
+          (BioGenBank.formatRecords BioGenBank.GenBank [longKeyRec])
+      val mlQuoteGb =
+        "LOCUS       MLQ                  4 bp    DNA     linear   UNA\n" ^
+        "FEATURES             Location/Qualifiers\n" ^
+        "     misc_feature    1..4\n" ^
+        "                     /note=\"hello \"\"world\"\"\n" ^
+        "                     \"\n" ^
+        "ORIGIN\n" ^
+        "        1 acgt\n" ^
+        "//\n"
+      val mlQuoteRecs = BioGenBank.parse BioGenBank.defaultReadConfig BioGenBank.GenBank mlQuoteGb
+      val badLenGb =
+        "LOCUS       BADLEN              10 bp    DNA     linear   UNA\n" ^
+        "ORIGIN\n" ^
+        "        1 acgt\n" ^
+        "//\n"
     in
       check ("BioGenBank location AST parse/format/spans",
              BioGenBank.formatLocation loc1 = "complement(join(1..6,10..15))"
              andalso BioGenBank.formatLocation locFuzzy = "<5..>12"
              andalso BioGenBank.formatLocation locSite = "7^8"
+             andalso BioGenBank.formatLocation locRemote = "X12345.1:10..50"
              andalso List.length spans1 = 2
              andalso #2 (hd spans1) = BioCoord.Minus);
       check ("BioGenBank GenBank & EMBL roundtrips, extractFeatureSeq, toGff3",
@@ -497,7 +608,139 @@ struct
              andalso BioSeq.toString (#seq (hd gbRecs)) = dnaStr
              andalso BioSeq.toString (#seq (hd emblRecs)) = dnaStr
              andalso BioSeq.toString featSeq = "ATGAAAGGGAAATAA"
-             andalso List.length gffRecs >= 1)
+             andalso List.length gffRecs >= 1
+             andalso #key (hd (#features (hd longKeyRound))) = "regulatory_class"
+             andalso #qualifiers (hd (#features (hd longKeyRound))) = [("note", SOME "say \"hi\"")]
+             andalso #qualifiers (hd (#features (hd mlQuoteRecs))) = [("note", SOME "hello \"world\"")]);
+      Expect.raises ("BioGenBank.parseLocation rejects nested remote accessions",
+        isBioErrorKind BioError.Format,
+        fn () => BioGenBank.parseLocation "A1:B2:1..5");
+      Expect.raises ("BioGenBank.parse rejects LOCUS vs ORIGIN length mismatch in Strict mode",
+        isBioErrorKind BioError.Format,
+        fn () => BioGenBank.parse BioGenBank.defaultReadConfig BioGenBank.GenBank badLenGb)
+    end
+
+  (* ---- 6. Slice A Regressions for BioPaf, BioGfa, BioPhyloXml, BioPretty ---- *)
+  fun testSliceAExtra () =
+    let
+      (* BioPaf: scientific float 1.e-2, residueMatches > alignBlockLen, cs intron <= 0 *)
+      val pafOk = BioPaf.parse BioPaf.defaultReadConfig
+        "q1\t100\t0\t80\t+\tt1\t200\t10\t90\t75\t80\t60\tdv:f:1.e-2\tcg:Z:80M\n"
+      val pafDvOk =
+        case #tags (hd pafOk) of
+          ("dv", BioSam.AuxFloat x) :: _ => approx (x, 0.01)
+        | _ => false
+
+      (* BioGfa: scientific float 1.e5, containment overflow guard *)
+      val gfaSci = BioGfa.parse BioGfa.defaultReadConfig
+        "H\tVN:Z:1.0\nS\ts1\tACGT\tfc:f:1.e5\n"
+      val gfaFloatOk =
+        case #tags (Vector.sub (#segments gfaSci, 0)) of
+          [("fc", BioSam.AuxFloat x)] => approx (x, 100000.0)
+        | _ => false
+      val gfaOverflowCont : BioGfa.graph = {
+        version = BioGfa.Gfa1_0,
+        headerTags = [],
+        segments = Vector.fromList [
+          {name = "s1", length = SOME (i64 "10"), seq = NONE, tags = []},
+          {name = "s2", length = SOME (i64 "4"), seq = NONE, tags = []}
+        ],
+        links = Vector.fromList [],
+        containments = Vector.fromList [{
+          container = "s1", containerOrient = BioGfa.Fwd,
+          contained = "s2", containedOrient = BioGfa.Fwd,
+          pos = i64 "9223372036854775807",
+          overlap = [BioSam.Match 4],
+          tags = []
+        }],
+        paths = Vector.fromList [],
+        walks = Vector.fromList [],
+        edges2 = Vector.fromList [],
+        gaps2 = Vector.fromList [],
+        comments = []
+      }
+
+      (* BioPhyloXml: scientific float 1.e-2, namespace filtering, non-finite rejection *)
+      val pxXml =
+        "<phyloxml xmlns=\"http://www.phyloxml.org\" xmlns:ext=\"http://example.org/ext\">" ^
+        "<phylogeny rooted=\"true\"><clade>" ^
+        "<ext:name>WRONG</ext:name><name>ROOT</name>" ^
+        "<clade><name>A</name><branch_length>1.e-2</branch_length></clade>" ^
+        "</clade></phylogeny></phyloxml>"
+      val pxRecs = BioPhyloXml.parse BioLimits.defaultLimits pxXml
+      val pxRoot = #root (#tree (hd pxRecs))
+      val pxOk =
+        case pxRoot of
+          BioPhylo.Node {name = SOME "ROOT", children = [BioPhylo.Node {branchLength = SOME bl, ...}], ...} =>
+            approx (bl, 0.01)
+        | _ => false
+
+      (* BioPretty: NaN/Inf branch lengths, huge maxWidth, control char sanitization, deep iterative JSON *)
+      val nanTree : BioPhylo.tree = {
+        name = SOME "t\027[31m\nbad",
+        rooted = true,
+        root = BioPhylo.Node {
+          id = 0, name = NONE, branchLength = NONE, support = NONE, meta = [],
+          children = [
+            BioPhylo.Node {id = 1, name = SOME "leaf\027A", branchLength = SOME (0.0 / 0.0), support = NONE, meta = [], children = []},
+            BioPhylo.Node {id = 2, name = SOME "leaf\tB", branchLength = SOME (1.0 / 0.0), support = NONE, meta = [], children = []}
+          ]
+        }
+      }
+      val cladStr = Pretty.render 80 (BioPretty.cladogramDoc {
+        maxWidth = 1000000, showSupport = true, showLengths = true
+      } nanTree)
+      val hasEsc = CharVector.exists (fn c => Char.ord c = 27) cladStr
+
+      (* Deep 200-level caterpillar tree for iterative phyloToJson *)
+      fun mkChain (0, acc) = acc
+        | mkChain (k, acc) =
+            mkChain (k - 1, BioPhylo.Node {
+              id = k, name = NONE, branchLength = SOME 0.1, support = NONE, meta = [],
+              children = [acc]
+            })
+      val deepTree : BioPhylo.tree = {
+        name = SOME "chain",
+        rooted = true,
+        root = mkChain (200, BioPhylo.Node {id = 0, name = SOME "tip", branchLength = SOME 0.1, support = NONE, meta = [], children = []})
+      }
+      val deepJson = Json.encode (BioPretty.phyloToJson deepTree)
+    in
+      check ("BioPaf, BioGfa, BioPhyloXml, BioPretty audit regressions",
+             pafDvOk
+             andalso gfaFloatOk
+             andalso pxOk
+             andalso String.size cladStr > 0
+             andalso not hasEsc
+             andalso String.size deepJson > 100);
+      Expect.raises ("BioPaf rejects residueMatches > alignBlockLen",
+        isBioErrorKind BioError.Format,
+        fn () => BioPaf.parse BioPaf.defaultReadConfig
+                   "q1\t100\t0\t80\t+\tt1\t200\t10\t90\t85\t80\t60\n");
+      Expect.raises ("BioPaf rejects trailing junk in float tag",
+        isBioErrorKind BioError.Format,
+        fn () => BioPaf.parse BioPaf.defaultReadConfig
+                   "q1\t100\t0\t80\t+\tt1\t200\t10\t90\t75\t80\t60\tdv:f:1.5abc\n");
+      Expect.raises ("BioPaf.parseCs rejects non-positive intron length",
+        isBioErrorKind BioError.Format,
+        fn () => BioPaf.parseCs "~gt0ag");
+      Expect.raises ("BioGfa rejects segment name '*'",
+        isBioErrorKind BioError.Format,
+        fn () => BioGfa.parse BioGfa.defaultReadConfig "H\tVN:Z:1.0\nS\t*\tACGT\n");
+      Expect.raises ("BioGfa.validate rejects containment pos+len overflow as Format",
+        isBioErrorKind BioError.Format,
+        fn () => BioGfa.validate gfaOverflowCont);
+      Expect.raises ("BioPhyloXml rejects wrong root namespace",
+        isBioErrorKind BioError.Format,
+        fn () => BioPhyloXml.parse BioLimits.defaultLimits
+                   "<phyloxml xmlns=\"http://example.org/other\"><phylogeny><clade/></phylogeny></phyloxml>");
+      Expect.raises ("BioPhyloXml rejects negative event counts",
+        isBioErrorKind BioError.Format,
+        fn () => BioPhyloXml.parse BioLimits.defaultLimits
+                   "<phyloxml><phylogeny><clade><events><duplications>-1</duplications></events></clade></phylogeny></phyloxml>");
+      Expect.raises ("BioPhyloXml.format rejects NaN branchLength",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => BioPhyloXml.format [BioPhyloXml.fromTree nanTree])
     end
 
   val tests =
@@ -506,7 +749,8 @@ struct
        Test.it "BioBed" testBioBed,
        Test.it "BioGff" testBioGff,
        Test.it "BioBigWig" testBioBigWig,
-       Test.it "BioGenBank" testBioGenBank]
+       Test.it "BioGenBank" testBioGenBank,
+       Test.it "SliceAExtra" testSliceAExtra]
 end
 
 structure BioIntervalsFormatsMain = Main (struct val name = "bio/intervals_formats" val tests = BioIntervalsFormatsTests.tests end)

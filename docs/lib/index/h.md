@@ -184,6 +184,7 @@
 - `hasPackage` (val): [MATH_DATA](../math/data/sig/MATH_DATA.md#val-haspackage) (`math/data`)
 - `TraceOps.hasParam` (val): [ONNX_EXPORT](../nn-onnx/sig/ONNX_EXPORT.md#val-traceops.hasparam) (`nn/onnx`)
 - `hasPart` (val): [OPC](../opc/sig/OPC.md#val-haspart) (`opc`)
+- `hasPartialData` (val): [TLS_ENGINE](../tls/sig/TLS_ENGINE.md#val-haspartialdata) (`tls`)
 - `hasPayloadData` (val): [TAR_FORMAT](../tar/sig/TAR_FORMAT.md#val-haspayloaddata) (`tar`)
 - `hasPrim` (val): [CL_PRIMS](../language/lisp/sig/CL_PRIMS.md#val-hasprim) (`language/lisp`)
 - `hasProcedure` (val): [WAM_INTERP](../language/prolog/sig/WAM_INTERP.md#val-hasprocedure) (`language/prolog`)

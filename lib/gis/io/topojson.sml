@@ -89,14 +89,50 @@ struct
   fun filterForeign reserved entries =
     List.filter (fn (k, _) => not (List.exists (fn r => r = k) reserved)) entries
 
+  fun isStrictJsonNum (s : string) : bool =
+    let
+      val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDigits i = if dig i then skipDigits (i + 1) else i
+      fun checkExp i =
+        if i = n then true
+        else if String.sub (s, i) = #"e" orelse String.sub (s, i) = #"E" then
+          let
+            val i1 =
+              if i + 1 < n andalso (String.sub (s, i + 1) = #"+" orelse String.sub (s, i + 1) = #"-")
+              then i + 2 else i + 1
+          in
+            dig i1 andalso skipDigits i1 = n
+          end
+        else false
+      fun checkFrac i =
+        if i = n then true
+        else if String.sub (s, i) = #"." then
+          dig (i + 1) andalso checkExp (skipDigits (i + 1))
+        else checkExp i
+    in
+      if n = 0 then false
+      else
+        let val i0 = if String.sub (s, 0) = #"-" then 1 else 0 in
+          if i0 >= n then false
+          else if String.sub (s, i0) = #"0" then checkFrac (i0 + 1)
+          else if dig i0 then checkFrac (skipDigits i0)
+          else false
+        end
+    end
+
   fun parseReal (v : Json.value) : real =
     case v of
       Json.Number s =>
-        let val s1 = String.map (fn #"-" => #"~" | c => c) s in
-          case Real.fromString s1 of
-            SOME r => if Real.isFinite r then r else failFmt ("non-finite number: " ^ s)
-          | NONE => failFmt ("invalid number: " ^ s)
-        end
+        if not (isStrictJsonNum s) then failFmt ("invalid number: " ^ s)
+        else
+          let val s1 = String.map (fn #"-" => #"~" | c => c) s in
+            case Real.scan Substring.getc (Substring.full s1) of
+              SOME (r, rest) =>
+                if Substring.isEmpty rest andalso Real.isFinite r then r
+                else failFmt ("non-finite number: " ^ s)
+            | NONE => failFmt ("invalid number: " ^ s)
+          end
     | _ => failFmt "expected JSON number in TopoJSON"
 
   fun parseBboxMember entries =
@@ -104,9 +140,27 @@ struct
       NONE => NONE
     | SOME Json.Null => NONE
     | SOME (Json.Array [x0, y0, x1, y1]) =>
-        SOME {minX = parseReal x0, minY = parseReal y0, maxX = parseReal x1, maxY = parseReal y1}
-    | SOME (Json.Array [x0, y0, _, x1, y1, _]) =>
-        SOME {minX = parseReal x0, minY = parseReal y0, maxX = parseReal x1, maxY = parseReal y1}
+        let
+          val minX = parseReal x0
+          val minY = parseReal y0
+          val maxX = parseReal x1
+          val maxY = parseReal y1
+        in
+          if minY > maxY then failFmt "TopoJSON bbox minY exceeds maxY"
+          else SOME {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+        end
+    | SOME (Json.Array [x0, y0, z0, x1, y1, z1]) =>
+        let
+          val minX = parseReal x0
+          val minY = parseReal y0
+          val _ = parseReal z0
+          val maxX = parseReal x1
+          val maxY = parseReal y1
+          val _ = parseReal z1
+        in
+          if minY > maxY then failFmt "TopoJSON bbox minY exceeds maxY"
+          else SOME {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+        end
     | SOME _ => failFmt "TopoJSON bbox must be a 4- or 6-element array"
 
   fun parseTransform entries : transform option =
@@ -175,6 +229,11 @@ struct
                           val ay' = ay + dy
                           val wx = tx + ax' * sx
                           val wy = ty + ay' * sy
+                          val _ =
+                            if Real.isFinite ax' andalso Real.isFinite ay'
+                               andalso Real.isFinite wx andalso Real.isFinite wy
+                            then ()
+                            else failFmt "quantized TopoJSON arc coordinate overflowed to non-finite value"
                           val c =
                             case rest of
                               [] => G.xy (wx, wy)
@@ -191,40 +250,81 @@ struct
         end
     | _ => failFmt "TopoJSON arc must be an array of positions"
 
-  fun parseArcIndex (numArcs : int) (v : Json.value) : int =
+  type decode_state = {
+    coords : int ref,
+    expanded : int ref,
+    rings : int ref,
+    parts : int ref
+  }
+
+  fun parseArcIndex (lim : L.limits, arcs : G.coord vector vector, st : decode_state) (v : Json.value) : int =
     case Json.toInt v of
-      SOME i => (validateArcIndex numArcs i; i)
+      SOME i =>
+        let
+          val numArcs = Vector.length arcs
+          val _ = validateArcIndex numArcs i
+          val arcLen = Vector.length (Vector.sub (arcs, absArc i))
+          val _ = #expanded st := !(#expanded st) + Int.max (1, arcLen)
+          val _ = L.checkCoords (lim, !(#expanded st))
+        in
+          i
+        end
     | NONE => failFmt "TopoJSON arc index must be an integer"
 
-  fun parseArcList (lim, numArcs) (v : Json.value) : int list =
+  fun parseArcList (lim, arcs, st) (v : Json.value) : int list =
     case v of
       Json.Array xs =>
-        let val _ = L.checkCoords (lim, List.length xs) in
-          List.map (parseArcIndex numArcs) xs
+        let val _ = L.checkCoords (lim, !(#expanded st) + List.length xs) in
+          List.map (parseArcIndex (lim, arcs, st)) xs
         end
     | _ => failFmt "expected array of arc indices"
 
-  fun parseArcListList (lim, numArcs) (v : Json.value) : int list list =
+  fun parseArcRingList (lim, arcs, st) (v : Json.value) : int list list =
     case v of
       Json.Array xs =>
-        let val _ = L.checkParts (lim, List.length xs) in
-          List.map (parseArcList (lim, numArcs)) xs
+        let
+          val _ = #rings st := !(#rings st) + List.length xs
+          val _ = L.checkRings (lim, !(#rings st))
+        in
+          List.map (parseArcList (lim, arcs, st)) xs
         end
     | _ => failFmt "expected array of arc index lists"
 
-  fun parseArcListListList (lim, numArcs) (v : Json.value) : int list list list =
+  fun parseArcListList (lim, arcs, st) (v : Json.value) : int list list =
     case v of
       Json.Array xs =>
-        let val _ = L.checkParts (lim, List.length xs) in
-          List.map (parseArcListList (lim, numArcs)) xs
+        let
+          val _ = #parts st := !(#parts st) + List.length xs
+          val _ = L.checkParts (lim, !(#parts st))
+        in
+          List.map (parseArcList (lim, arcs, st)) xs
+        end
+    | _ => failFmt "expected array of arc index lists"
+
+  fun parseArcListListList (lim, arcs, st) (v : Json.value) : int list list list =
+    case v of
+      Json.Array xs =>
+        let
+          val _ = #parts st := !(#parts st) + List.length xs
+          val _ = L.checkParts (lim, !(#parts st))
+        in
+          List.map (parseArcRingList (lim, arcs, st)) xs
         end
     | _ => failFmt "expected array of polygon arc rings"
 
   fun applyTransformToCoord (NONE : transform option) (c : G.coord) : G.coord = c
     | applyTransformToCoord (SOME {scale = (sx, sy), translate = (tx, ty)}) c =
-        {x = tx + #x c * sx, y = ty + #y c * sy, z = #z c, m = #m c}
+        let
+          val wx = tx + #x c * sx
+          val wy = ty + #y c * sy
+        in
+          if Real.isFinite wx andalso Real.isFinite wy then
+            {x = wx, y = wy, z = #z c, m = #m c}
+          else
+            failFmt "transformed TopoJSON coordinate overflowed to non-finite value"
+        end
 
-  fun parseGeomObj (lim, depth, numArcs, trOpt, coordAcc) (v : Json.value) : geom_obj =
+  fun parseGeomObj (lim, depth, arcs, trOpt, st : decode_state) (v : Json.value) : geom_obj =
     let
       val _ = L.checkDepth (lim, depth)
       val entries =
@@ -242,7 +342,9 @@ struct
           NONE => NONE
         | SOME Json.Null => NONE
         | SOME (Json.String s) => SOME (GJ.StringId s)
-        | SOME (Json.Number s) => SOME (GJ.NumberId s)
+        | SOME (Json.Number s) =>
+            if isStrictJsonNum s then SOME (GJ.NumberId s)
+            else failFmt ("invalid numeric TopoJSON object \"id\": " ^ s)
         | SOME _ => failFmt "TopoJSON object \"id\" must be string or number"
       val props =
         case extractMember ("properties", entries) of
@@ -258,38 +360,41 @@ struct
         | SOME "Point" =>
             (case extractMember ("coordinates", entries) of
                NONE => NullGeom
-             | SOME cv => Point (applyTransformToCoord trOpt (parseCoordPlain (lim, coordAcc) cv)))
+             | SOME cv => Point (applyTransformToCoord trOpt (parseCoordPlain (lim, #coords st) cv)))
         | SOME "MultiPoint" =>
             (case extractMember ("coordinates", entries) of
                SOME (Json.Array cvs) =>
                  let
-                   val _ = L.checkCoords (lim, !coordAcc + List.length cvs)
+                   val _ = L.checkCoords (lim, !(#coords st) + List.length cvs)
                  in
                    MultiPoint (Vector.fromList (List.map (fn cv =>
-                     applyTransformToCoord trOpt (parseCoordPlain (lim, coordAcc) cv)) cvs))
+                     applyTransformToCoord trOpt (parseCoordPlain (lim, #coords st) cv)) cvs))
                  end
              | _ => failFmt "TopoJSON MultiPoint missing \"coordinates\" array")
         | SOME "LineString" =>
             (case extractMember ("arcs", entries) of
-               SOME av => LineString (parseArcList (lim, numArcs) av)
+               SOME av => LineString (parseArcList (lim, arcs, st) av)
              | NONE => failFmt "TopoJSON LineString missing \"arcs\"")
         | SOME "MultiLineString" =>
             (case extractMember ("arcs", entries) of
-               SOME av => MultiLineString (parseArcListList (lim, numArcs) av)
+               SOME av => MultiLineString (parseArcListList (lim, arcs, st) av)
              | NONE => failFmt "TopoJSON MultiLineString missing \"arcs\"")
         | SOME "Polygon" =>
             (case extractMember ("arcs", entries) of
-               SOME av => Polygon (parseArcListList (lim, numArcs) av)
+               SOME av => Polygon (parseArcRingList (lim, arcs, st) av)
              | NONE => failFmt "TopoJSON Polygon missing \"arcs\"")
         | SOME "MultiPolygon" =>
             (case extractMember ("arcs", entries) of
-               SOME av => MultiPolygon (parseArcListListList (lim, numArcs) av)
+               SOME av => MultiPolygon (parseArcListListList (lim, arcs, st) av)
              | NONE => failFmt "TopoJSON MultiPolygon missing \"arcs\"")
         | SOME "GeometryCollection" =>
             (case extractMember ("geometries", entries) of
                SOME (Json.Array gs) =>
-                 let val _ = L.checkParts (lim, List.length gs) in
-                   GeometryCollection (List.map (parseGeomObj (lim, depth + 1, numArcs, trOpt, coordAcc)) gs)
+                 let
+                   val _ = #parts st := !(#parts st) + List.length gs
+                   val _ = L.checkParts (lim, !(#parts st))
+                 in
+                   GeometryCollection (List.map (parseGeomObj (lim, depth + 1, arcs, trOpt, st)) gs)
                  end
              | _ => failFmt "TopoJSON GeometryCollection missing \"geometries\" array")
         | SOME other => failFmtDet ("unsupported TopoJSON object type", other)
@@ -310,21 +415,26 @@ struct
         | SOME t => failFmtDet ("expected TopoJSON \"type\": \"Topology\"", t)
         | NONE => failFmt "TopoJSON missing \"type\": \"Topology\""
       val trOpt = parseTransform entries
-      val coordAcc = ref 0
+      val st : decode_state = {coords = ref 0, expanded = ref 0, rings = ref 0, parts = ref 0}
       val arcs =
         case extractMember ("arcs", entries) of
           NONE => Vector.fromList []
         | SOME (Json.Array arcVals) =>
-            let val _ = L.checkParts (lim, List.length arcVals) in
-              Vector.fromList (List.map (parseArc (lim, coordAcc, trOpt)) arcVals)
+            let
+              val _ = #parts st := !(#parts st) + List.length arcVals
+              val _ = L.checkParts (lim, !(#parts st))
+            in
+              Vector.fromList (List.map (parseArc (lim, #coords st, trOpt)) arcVals)
             end
         | SOME _ => failFmt "TopoJSON \"arcs\" must be an array"
-      val numArcs = Vector.length arcs
       val objs =
         case extractMember ("objects", entries) of
           SOME (Json.Object oes) =>
-            let val _ = L.checkParts (lim, List.length oes) in
-              List.map (fn (k, ov) => (k, parseGeomObj (lim, 1, numArcs, trOpt, coordAcc) ov)) oes
+            let
+              val _ = #parts st := !(#parts st) + List.length oes
+              val _ = L.checkParts (lim, !(#parts st))
+            in
+              List.map (fn (k, ov) => (k, parseGeomObj (lim, 1, arcs, trOpt, st) ov)) oes
             end
         | _ => failFmt "TopoJSON missing \"objects\" object"
       val bboxOpt = parseBboxMember entries
@@ -454,6 +564,15 @@ struct
   fun toJson (topo : topology) : Json.value =
     let
       val trOpt = #transform topo
+      val _ =
+        case trOpt of
+          NONE => ()
+        | SOME {scale = (sx, sy), translate = (tx, ty)} =>
+            if Real.isFinite sx andalso Real.isFinite sy
+               andalso Real.isFinite tx andalso Real.isFinite ty
+               andalso not (Real.== (sx, 0.0)) andalso not (Real.== (sy, 0.0))
+            then ()
+            else failFmt "TopoJSON transform scale must be finite and non-zero"
       val numArcs = Vector.length (#arcs topo)
       val trPart =
         case trOpt of
@@ -955,15 +1074,39 @@ struct
     | GeometryCollection gs =>
         G.GeometryCollection (Vector.fromList (List.map (fn GeomObj obj => geomDataToPayload arcs (#geom obj)) gs))
 
+  fun inferDimFromPayload (gm : G.geom) : G.dim =
+    let
+      val pts = G.toPoints (G.make NONE G.XY gm)
+      val n = Vector.length pts
+      fun scan (i, z, m) =
+        if i >= n then
+          (case (z, m) of
+             (false, false) => G.XY
+           | (true, false) => G.XYZ
+           | (false, true) => G.XYM
+           | (true, true) => G.XYZM)
+        else
+          let val c = Vector.sub (pts, i) in
+            scan (i + 1, z orelse isSome (#z c), m orelse isSome (#m c))
+          end
+    in
+      scan (0, false, false)
+    end
+
   fun objectToGeoGeom (topo : topology, GeomObj obj : geom_obj) : G.t =
-    G.make NONE G.XY (geomDataToPayload (#arcs topo) (#geom obj))
+    let val gm = geomDataToPayload (#arcs topo) (#geom obj) in
+      G.make NONE (inferDimFromPayload gm) gm
+    end
 
   fun geomObjToGeoJsonFeature (topo : topology) (GeomObj obj : geom_obj) : GJ.feature =
     let
       val geomOpt =
         case #geom obj of
           NullGeom => NONE
-        | gd => SOME (G.make NONE G.XY (geomDataToPayload (#arcs topo) gd))
+        | gd =>
+            let val gm = geomDataToPayload (#arcs topo) gd in
+              SOME (G.make NONE (inferDimFromPayload gm) gm)
+            end
     in
       {
         id = #id obj,
@@ -1101,50 +1244,62 @@ struct
 
       fun arcEndpoints a =
         let
-          val v = resolveArc arcs a
+          val _ = validateArcIndex nArcs a
+          val v = Vector.sub (arcs, absArc a)
           val len = Vector.length v
         in
           if len = 0 then failFmt "empty arc in TopoJSON merge"
-          else (coordKey (Vector.sub (v, 0)), coordKey (Vector.sub (v, len - 1)))
+          else if a >= 0 then
+            (coordKey (Vector.sub (v, 0)), coordKey (Vector.sub (v, len - 1)))
+          else
+            (coordKey (Vector.sub (v, len - 1)), coordKey (Vector.sub (v, 0)))
         end
 
-      (* Stitch directed boundary arcs into closed rings *)
-      val used = IntMap.empty
-      val usedRef = ref used
+      (* Stitch directed boundary arcs into closed rings using O(m log m) endpoint adjacency maps *)
+      val usedRef : unit IntMap.map ref = ref IntMap.empty
       fun isUsed a = isSome (IntMap.find (!usedRef, absArc a))
       fun markUsed a = usedRef := IntMap.insert (!usedRef, absArc a, ())
 
       val arcArray = Array.fromList boundaryArcs
       val m = Array.length arcArray
+      val byStartRef : int list PtMap.map ref = ref PtMap.empty
+      val byEndRef : int list PtMap.map ref = ref PtMap.empty
+      fun indexArcs i =
+        if i >= m then ()
+        else
+          let
+            val a = Array.sub (arcArray, i)
+            val (s, e) = arcEndpoints a
+          in
+            byStartRef := PtMap.insertWith (fn (old, new) => new @ old) (!byStartRef, s, [a]);
+            byEndRef := PtMap.insertWith (fn (old, new) => new @ old) (!byEndRef, e, [a]);
+            indexArcs (i + 1)
+          end
+      val () = indexArcs 0
+      val byStart = !byStartRef
+      val byEnd = !byEndRef
 
       fun findNext (targetPt : pt_key) : int option =
         let
-          fun loopDirect i =
-            if i >= m then NONE
-            else
-              let val a = Array.sub (arcArray, i) in
-                if not (isUsed a) then
-                  let val (s, _) = arcEndpoints a in
-                    if samePtKey (s, targetPt) then SOME a
-                    else loopDirect (i + 1)
-                  end
-                else loopDirect (i + 1)
-              end
-          fun loopFlip i =
-            if i >= m then NONE
-            else
-              let val a = Array.sub (arcArray, i) in
-                if not (isUsed a) then
-                  let val (_, e) = arcEndpoints a in
-                    if samePtKey (e, targetPt) then SOME (~1 - a)
-                    else loopFlip (i + 1)
-                  end
-                else loopFlip (i + 1)
-              end
+          fun pickUnused [] = NONE
+            | pickUnused (a :: rest) =
+                if isUsed a then pickUnused rest else SOME a
+          fun pickUnusedFlip [] = NONE
+            | pickUnusedFlip (a :: rest) =
+                if isUsed a then pickUnusedFlip rest else SOME (~1 - a)
         in
-          case loopDirect 0 of
-            SOME a => SOME a
-          | NONE => loopFlip 0
+          case PtMap.find (byStart, targetPt) of
+            SOME xs =>
+              (case pickUnused xs of
+                 SOME a => SOME a
+               | NONE =>
+                   (case PtMap.find (byEnd, targetPt) of
+                      SOME ys => pickUnusedFlip ys
+                    | NONE => NONE))
+          | NONE =>
+              (case PtMap.find (byEnd, targetPt) of
+                 SOME ys => pickUnusedFlip ys
+               | NONE => NONE)
         end
 
       fun buildRings (i, accRings) =
@@ -1188,21 +1343,30 @@ struct
           List.map (fn (r, a) => (revCoordVec r, ~a)) withAreas
         else withAreas
       val shells = List.mapPartial (fn (r, a) => if a > 0.0 then SOME (r, a) else NONE) oriented
-      val holes = List.mapPartial (fn (r, a) => if a < 0.0 then SOME r else NONE) oriented
+      val holes = List.mapPartial (fn (r, a) => if a < 0.0 then SOME (r, ~a) else NONE) oriented
       val shellPairs =
         List.map (fn (s, a) => (s, a, G.polygon {exterior = s, holes = Vector.fromList []})) shells
-      (* Assign each hole to smallest-area enclosing shell *)
+      (* Assign each hole to smallest-area strictly larger enclosing shell *)
       val sortedShells =
         ListSort.sort (fn ((_, a1, _), (_, a2, _)) => Real.compare (a1, a2)) shellPairs
       val holeAssign : G.coord vector list IntMap.map ref = ref IntMap.empty
-      val () = List.app (fn h =>
+      fun allPtsCovered (polyG, ring : G.coord vector) =
+        let
+          val n = Vector.length ring
+          fun loop i =
+            if i >= n then true
+            else if GeoTopo.covers (polyG, G.point (Vector.sub (ring, i))) then loop (i + 1)
+            else false
+        in
+          loop 0
+        end
+      val () = List.app (fn (h, hArea) =>
         if Vector.length h < 1 then ()
         else
           let
-            val p = G.point (Vector.sub (h, 0))
             fun findShell (_, []) = ()
-              | findShell (idx, (_, _, polyG) :: rest) =
-                  if GeoTopo.covers (polyG, p) then
+              | findShell (idx, (_, extArea, polyG) :: rest) =
+                  if hArea < extArea andalso allPtsCovered (polyG, h) then
                     holeAssign := IntMap.insertWith (fn (old, new) => new @ old) (!holeAssign, idx, [h])
                   else findShell (idx + 1, rest)
           in
@@ -1238,7 +1402,7 @@ struct
           val k = absArc a
           val _ = validateArcIndex nArcs a
         in
-          refsMap := IntMap.insertWith (fn (old, new) => old @ new) (!refsMap, k, [(oid, obj)])
+          refsMap := IntMap.insertWith (fn (old, new) => new @ old) (!refsMap, k, [(oid, obj)])
         end
       fun walk (obj as GeomObj {geom, ...}) =
         case geom of
@@ -1247,7 +1411,7 @@ struct
             let
               val oid = !nextId
               val _ = nextId := oid + 1
-              val asList = collectObjArcs (obj, [])
+              val asList = sortUniqueInts (collectObjArcs (obj, []))
             in
               List.app (fn a => recordArc (oid, obj, a)) asList
             end

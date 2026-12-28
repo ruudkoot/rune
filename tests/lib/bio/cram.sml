@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random collections compress io bio bio/io *)
+(* libraries: test/unit test/property random collections binary checksum compress io bio bio/io *)
 (* Unit and QuickCheck tests for BioCram (CRAM 3.0 & CRAM 3.1, reference modes,
    .crai indexing, limits/bombs, and SAM == BAM == CRAM 3.0 == CRAM 3.1). *)
 structure BioCramTests =
@@ -632,12 +632,617 @@ struct
           end)
     end
 
+  (* ---- 5. Slice B Audit Regressions (FQZComp, Codecs, Features, Aux, CRAI) ---- *)
+  fun testCramAuditRegressions () =
+    let
+      (* Helper: ITF8 writer for crafting exact CRAM containers/blocks *)
+      fun pushItf8 (buf : ByteBuf.t, x : int) : unit =
+        let
+          val u : Word32.word =
+            if x >= 0 then Word32.fromInt x
+            else Word32.- (0w0 : Word32.word, Word32.fromInt (~x))
+          fun pb w = ByteBuf.pushIntByte (buf, Word32.toInt (Word32.andb (w, 0wxff : Word32.word)))
+        in
+          if Word32.< (u, 0wx80 : Word32.word) then pb u
+          else if Word32.< (u, 0wx4000 : Word32.word) then
+            (pb (Word32.orb (0wx80 : Word32.word, Word32.>> (u, 0w8))); pb u)
+          else if Word32.< (u, 0wx200000 : Word32.word) then
+            (pb (Word32.orb (0wxc0 : Word32.word, Word32.>> (u, 0w16)));
+             pb (Word32.>> (u, 0w8)); pb u)
+          else if Word32.< (u, 0wx10000000 : Word32.word) then
+            (pb (Word32.orb (0wxe0 : Word32.word, Word32.>> (u, 0w24)));
+             pb (Word32.>> (u, 0w16)); pb (Word32.>> (u, 0w8)); pb u)
+          else
+            (pb (Word32.orb (0wxf0 : Word32.word, Word32.>> (u, 0w28)));
+             pb (Word32.>> (u, 0w20)); pb (Word32.>> (u, 0w12));
+             pb (Word32.>> (u, 0w4)); pb (Word32.andb (u, 0wx0f : Word32.word)))
+        end
+
+      fun mkBlock (meth : int, ctype : int, cid : int, usize : int, payload : Word8Vector.vector) : Word8Vector.vector =
+        let
+          val b = ByteBuf.new (16 + Word8Vector.length payload)
+          val () = ByteBuf.pushIntByte (b, meth)
+          val () = ByteBuf.pushIntByte (b, ctype)
+          val () = pushItf8 (b, cid)
+          val () = pushItf8 (b, Word8Vector.length payload)
+          val () = pushItf8 (b, usize)
+          val () = ByteBuf.pushBytes (b, payload)
+          val crc = Crc32.compute (ByteBuf.toVector b)
+        in
+          ByteBuf.pushU32LE (b, crc);
+          ByteBuf.toVector b
+        end
+
+      fun mkCont (refId : int, aStart : int, aSpan : int, nRec : int, nBlks : int, lands : int list, body : Word8Vector.vector) : Word8Vector.vector =
+        let
+          val h = ByteBuf.new 64
+          val () = ByteBuf.pushU32LE (h, Word32.fromInt (Word8Vector.length body))
+          val () = pushItf8 (h, refId)
+          val () = pushItf8 (h, aStart)
+          val () = pushItf8 (h, aSpan)
+          val () = pushItf8 (h, nRec)
+          val () = ByteBuf.pushByte (h, 0w0) (* recCounter LTF8 = 0 *)
+          val () = ByteBuf.pushByte (h, 0w0) (* bases LTF8 = 0 *)
+          val () = pushItf8 (h, nBlks)
+          val () = pushItf8 (h, List.length lands)
+          val () = List.app (fn l => pushItf8 (h, l)) lands
+          val crc = Crc32.compute (ByteBuf.toVector h)
+        in
+          ByteBuf.pushU32LE (h, crc);
+          ByteBuf.pushBytes (h, body);
+          ByteBuf.toVector h
+        end
+
+      val eofCont = Word8Vector.fromList [
+        0wx0f, 0wx00, 0wx00, 0wx00,
+        0wxff, 0wxff, 0wxff, 0wxff, 0wx0f,
+        0wxe0, 0wx45, 0wx4f, 0wx46,
+        0wx00, 0wx00, 0wx00, 0wx00, 0wx01, 0wx00,
+        0wx05, 0wxbd, 0wxd9, 0wx4f,
+        0wx00, 0wx01, 0wx00, 0wx06, 0wx06, 0wx01, 0wx00, 0wx01, 0wx00, 0wx01, 0wx00,
+        0wxee, 0wx63, 0wx01, 0wx4b
+      ]
+
+      fun mkCramFile (samHdrText : string, dataCont : Word8Vector.vector) : Word8Vector.vector =
+        let
+          val out = ByteBuf.new (128 + Word8Vector.length dataCont)
+          val () = ByteBuf.pushString (out, "CRAM")
+          val () = ByteBuf.pushIntByte (out, 3)
+          val () = ByteBuf.pushIntByte (out, 1)
+          val () = ByteBuf.pushZeros (out, 20)
+          val samBytes = Byte.stringToBytes samHdrText
+          val hb = ByteBuf.new (4 + Word8Vector.length samBytes)
+          val () = ByteBuf.pushU32LE (hb, Word32.fromInt (Word8Vector.length samBytes))
+          val () = ByteBuf.pushBytes (hb, samBytes)
+          val hRaw = ByteBuf.toVector hb
+          val hBlk = mkBlock (0, 0, 0, Word8Vector.length hRaw, hRaw)
+          val hCont = mkCont (0, 0, 0, 0, 1, [0], hBlk)
+        in
+          ByteBuf.pushBytes (out, hCont);
+          ByteBuf.pushBytes (out, dataCont);
+          ByteBuf.pushBytes (out, eofCont);
+          ByteBuf.toVector out
+        end
+
+      fun mkSimpleCompHdr (dsEntries : (string * int * Word8Vector.vector) list,
+                           tdBytes : Word8Vector.vector,
+                           teEntries : (int * int * Word8Vector.vector) list) : Word8Vector.vector =
+        let
+          val pm = ByteBuf.new 64
+          val () = pushItf8 (pm, 5)
+          val () = (ByteBuf.pushString (pm, "RN"); ByteBuf.pushByte (pm, 0w1))
+          val () = (ByteBuf.pushString (pm, "AP"); ByteBuf.pushByte (pm, 0w1))
+          val () = (ByteBuf.pushString (pm, "RR"); ByteBuf.pushByte (pm, 0w1))
+          val () = (ByteBuf.pushString (pm, "SM"); ByteBuf.pushBytes (pm, Word8Vector.tabulate (5, fn _ => 0wx1b)))
+          val () = (ByteBuf.pushString (pm, "TD"); pushItf8 (pm, Word8Vector.length tdBytes); ByteBuf.pushBytes (pm, tdBytes))
+          val pmVec = ByteBuf.toVector pm
+
+          val ds = ByteBuf.new 128
+          val () = pushItf8 (ds, List.length dsEntries)
+          val () = List.app (fn (k, cod, args) =>
+            (ByteBuf.pushString (ds, k);
+             pushItf8 (ds, cod);
+             pushItf8 (ds, Word8Vector.length args);
+             ByteBuf.pushBytes (ds, args))) dsEntries
+          val dsVec = ByteBuf.toVector ds
+
+          val te = ByteBuf.new 64
+          val () = pushItf8 (te, List.length teEntries)
+          val () = List.app (fn (tk, cod, args) =>
+            (pushItf8 (te, tk);
+             pushItf8 (te, cod);
+             pushItf8 (te, Word8Vector.length args);
+             ByteBuf.pushBytes (te, args))) teEntries
+          val teVec = ByteBuf.toVector te
+
+          val ch = ByteBuf.new (Word8Vector.length pmVec + Word8Vector.length dsVec + Word8Vector.length teVec + 16)
+        in
+          pushItf8 (ch, Word8Vector.length pmVec); ByteBuf.pushBytes (ch, pmVec);
+          pushItf8 (ch, Word8Vector.length dsVec); ByteBuf.pushBytes (ch, dsVec);
+          pushItf8 (ch, Word8Vector.length teVec); ByteBuf.pushBytes (ch, teVec);
+          ByteBuf.toVector ch
+        end
+
+      fun extArg cid =
+        let val b = ByteBuf.new 4 in pushItf8 (b, cid); ByteBuf.toVector b end
+
+      fun stopArg (stopB, cid) =
+        let val b = ByteBuf.new 5 in ByteBuf.pushIntByte (b, stopB); pushItf8 (b, cid); ByteBuf.toVector b end
+
+      fun mkSliceHdr (refId, aStart, aSpan, nRec, cids : int list) : Word8Vector.vector =
+        let
+          val b = ByteBuf.new 64
+        in
+          pushItf8 (b, refId);
+          pushItf8 (b, aStart);
+          pushItf8 (b, aSpan);
+          pushItf8 (b, nRec);
+          ByteBuf.pushByte (b, 0w0); (* recCounter *)
+          pushItf8 (b, 1 + List.length cids); (* nBlocks = core + exts *)
+          pushItf8 (b, List.length cids);
+          List.app (fn c => pushItf8 (b, c)) cids;
+          pushItf8 (b, ~1); (* refBaseId = -1 *)
+          ByteBuf.pushZeros (b, 16); (* zero MD5 *)
+          ByteBuf.toVector b
+        end
+
+      fun mkDataCont (refId, aStart, aSpan, nRec, chRaw, shRaw, coreRaw, exts : (int * int * int * Word8Vector.vector) list) =
+        let
+          val chBlk = mkBlock (0, 1, 0, Word8Vector.length chRaw, chRaw)
+          val shBlk = mkBlock (0, 2, 0, Word8Vector.length shRaw, shRaw)
+          val coreBlk = mkBlock (0, 5, 0, Word8Vector.length coreRaw, coreRaw)
+          val extBlks = List.map (fn (m, cid, u, p) => mkBlock (m, 4, cid, u, p)) exts
+          val body = ByteBuf.new 512
+          val () = ByteBuf.pushBytes (body, chBlk)
+          val () = ByteBuf.pushBytes (body, shBlk)
+          val () = ByteBuf.pushBytes (body, coreBlk)
+          val () = List.app (fn eb => ByteBuf.pushBytes (body, eb)) extBlks
+          val bodyVec = ByteBuf.toVector body
+        in
+          mkCont (refId, aStart, aSpan, nRec, 3 + List.length extBlks, [Word8Vector.length chBlk], bodyVec)
+        end
+
+      val stdSamHdr = "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:800\n"
+      val ref800 = String.concat (List.tabulate (200, fn _ => "ACGT"))
+      val (fa800, md5_800, _) = openRefFasta (ref800, refChr2Str)
+      val hdr800 = mkHeader (800, md5_800, String.size refChr2Str, BioFasta.seqMd5 (BioSeq.fromString BioSeq.Dna refChr2Str))
+
+      (* 5a. Long reads (>= 420 bp) through CRAM 3.1 ProfileSmall (FQZComp 255-continuation ptab) *)
+      val qPat = "!5IJ"
+      val long420Recs : BioSam.record list = List.tabulate (4, fn i =>
+        let
+          val qStr = String.implode (List.tabulate (420, fn j => String.sub (qPat, (i + j) mod 4)))
+          val flag = if i mod 2 = 1 then BioSam.flagReverse else 0w0
+        in
+          {qname = "long420_" ^ Int.toString i,
+           flag = flag,
+           refId = SOME 0,
+           pos = SOME (BioCoord.posFromZero (Int64.fromInt (i * 4))),
+           mapq = SOME 60,
+           cigar = [BioSam.Match 420],
+           mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+           seq = SOME (BioSeq.fromString BioSeq.Dna (String.substring (ref800, i * 4, 420))),
+           qual = SOME (BioSeq.qualFromString BioSeq.Phred33 qStr),
+           aux = []}
+        end)
+      val (cram420, _) = writeCram ({
+        version = BioCram.Cram3_1, profile = BioCram.ProfileSmall,
+        reference = BioCram.IndexedFasta fa800,
+        embedReference = false, recordsPerSlice = 10, slicesPerContainer = 1, buildCrai = false
+      }, hdr800, long420Recs)
+      val (_, _, got420) = readAllCram (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800), cram420)
+
+      (* 5b. Live samtools CRAM 3.1 FQZComp v5 KAT (62-byte block -> 40 reads x 400bp = 16000 quals,
+             exercises HAVE_STAB max_sel=3 -> numSel=4, HAVE_QMAP, and 255-continuation stab & ptab!) *)
+      val samtoolsFqzKat = Word8Vector.fromList [
+        0wxfd, 0wx00, 0wx05, 0wx06, 0wx03, 0wxff, 0wx01, 0wx00, 0wx00, 0wx7e, 0wx04, 0wx22,
+        0wx0d, 0wxaf, 0wx00, 0wx14, 0wx28, 0wx29, 0wx20, 0wx20, 0wx01, 0wxff, 0wxff, 0wx01,
+        0wxa3, 0wx02, 0wx06, 0wx0a, 0wxee, 0wx00, 0wxe4, 0wx00, 0wx3f, 0wx6c, 0wxff, 0wxf9,
+        0wx6f, 0wxa4, 0wx44, 0wxe6, 0wxb7, 0wx03, 0wx89, 0wx30, 0wx81, 0wx2f, 0wx38, 0wx6d,
+        0wx0a, 0wx5c, 0wx6b, 0wxe4, 0wx08, 0wx04, 0wx01, 0wxc0, 0wx10, 0wxf7, 0wx64, 0wxaf,
+        0wx9d, 0wx25
+      ]
+      val katCh = mkSimpleCompHdr (
+        [("BF", 1, extArg 15), ("CF", 1, extArg 16), ("RL", 1, extArg 19), ("AP", 1, extArg 17),
+         ("RG", 1, extArg 24), ("RN", 5, stopArg (0, 11)), ("TL", 1, extArg 25),
+         ("FN", 1, extArg 26), ("MQ", 1, extArg 30), ("QS", 1, extArg 12)],
+        Word8Vector.fromList [0w0], [])
+      fun repItf8 (n, x) =
+        let val b = ByteBuf.new (n * 2)
+            fun go i = if i >= n then () else (pushItf8 (b, x); go (i + 1))
+        in go 0; ByteBuf.toVector b
+        end
+      val katAp =
+        let val b = ByteBuf.new 40
+            val () = pushItf8 (b, 0)
+            fun go i = if i >= 39 then () else (pushItf8 (b, 1); go (i + 1))
+        in go 0; ByteBuf.toVector b
+        end
+      val katRn =
+        let val b = ByteBuf.new 200
+            fun go i =
+              if i >= 40 then ()
+              else (ByteBuf.pushString (b, "r" ^ Int.toString i); ByteBuf.pushByte (b, 0w0); go (i + 1))
+        in go 0; ByteBuf.toVector b
+        end
+      val katSh = mkSliceHdr (0, 1, 439, 40, [15, 16, 17, 19, 24, 11, 25, 26, 30, 12])
+      val katCont = mkDataCont (0, 1, 439, 40, katCh, katSh, Word8Vector.fromList [],
+        [(0, 15, 40, repItf8 (40, 0)),
+         (0, 16, 40, repItf8 (40, 1)),
+         (0, 17, Word8Vector.length katAp, katAp),
+         (0, 19, 80, repItf8 (40, 400)),
+         (0, 24, 200, repItf8 (40, ~1)),
+         (0, 11, Word8Vector.length katRn, katRn),
+         (0, 25, 40, repItf8 (40, 0)),
+         (0, 26, 40, repItf8 (40, 0)),
+         (0, 30, 40, repItf8 (40, 60)),
+         (7, 12, 16000, samtoolsFqzKat)])
+      val katCram = mkCramFile (stdSamHdr, katCont)
+      val (_, _, katRecs) = readAllCram (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800), katCram)
+      val katQVals = Vector.fromList [0w0 : Word8.word, 0w20, 0w40, 0w41]
+      val katOk =
+        List.length katRecs = 40
+        andalso let
+          fun checkRecs (_, []) = true
+            | checkRecs (i, (r : BioSam.record) :: rest) =
+                (case #qual r of
+                   NONE => false
+                 | SOME q =>
+                     let
+                       val ph = BioSeq.qualToPhred q
+                       fun checkJ j =
+                         j >= 400 orelse
+                         (Word8Vector.sub (ph, j) = Vector.sub (katQVals, (i + j) mod 4)
+                          andalso checkJ (j + 1))
+                     in
+                       Word8Vector.length ph = 400 andalso checkJ 0
+                     end)
+                andalso checkRecs (i + 1, rest)
+        in
+          checkRecs (0, katRecs)
+        end
+
+      (* 5c. Unmapped placed read preserves pos across CRAM 3.0 & CRAM 3.1, plus pointZero queryRegion *)
+      val placedUnmapped : BioSam.record = {
+        qname = "placed_unmapped",
+        flag = Word16.orb (BioSam.flagPaired, BioSam.flagUnmapped),
+        refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "42")),
+        mapq = NONE, cigar = [],
+        mateRefId = SOME 0, matePos = SOME (BioCoord.posFromZero (i64 "42")),
+        tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna "ACGTACGT"),
+        qual = SOME (BioSeq.qualFromString BioSeq.Phred33 "IIIIIIII"),
+        aux = []
+      }
+      val mappedAt42 : BioSam.record = {
+        qname = "mapped_mate",
+        flag = Word16.orb (BioSam.flagPaired, BioSam.flagMateUnmapped),
+        refId = SOME 0,
+        pos = SOME (BioCoord.posFromZero (i64 "42")),
+        mapq = SOME 60, cigar = [BioSam.Match 10],
+        mateRefId = SOME 0, matePos = SOME (BioCoord.posFromZero (i64 "42")),
+        tlen = i64 "0",
+        seq = SOME (BioSeq.fromString BioSeq.Dna (String.substring (ref800, 42, 10))),
+        qual = SOME (BioSeq.qualFromString BioSeq.Phred33 "IIIIIIIIII"),
+        aux = []
+      }
+      val (placed30, craiPlacedOpt) = writeCram ({
+        version = BioCram.Cram3_0, profile = BioCram.ProfileNormal,
+        reference = BioCram.IndexedFasta fa800,
+        embedReference = false, recordsPerSlice = 10, slicesPerContainer = 1, buildCrai = true
+      }, hdr800, [mappedAt42, placedUnmapped])
+      val (_, _, gotPlaced30) = readAllCram (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800), placed30)
+      val (placed31, _) = writeCram ({
+        version = BioCram.Cram3_1, profile = BioCram.ProfileNormal,
+        reference = BioCram.IndexedFasta fa800,
+        embedReference = false, recordsPerSlice = 10, slicesPerContainer = 1, buildCrai = false
+      }, hdr800, [mappedAt42, placedUnmapped])
+      val (_, _, gotPlaced31) = readAllCram (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800), placed31)
+
+      val crPt = BioCram.openReader (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800)) (ByteSource.fromBytes placed30)
+      val ptHits = BioCram.queryRegion (crPt, valOf craiPlacedOpt,
+        BioCoord.makeRegion {chrom = "chr1", span = BioCoord.pointZero (i64 "42"), strand = BioCoord.Plus})
+      val () = BioCram.closeReader crPt
+
+      (* 5d. Large slice (120 records) exercising O(1) sliceBufLen, IntMap/StringMap, and writer validation *)
+      val batch120 : BioSam.record list = List.tabulate (120, fn i =>
+        {qname = "batch_" ^ Int.toString i,
+         flag = 0w0, refId = SOME 0, pos = SOME (BioCoord.posFromZero (Int64.fromInt i)),
+         mapq = SOME 60, cigar = [BioSam.Match 8],
+         mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+         seq = SOME (BioSeq.fromString BioSeq.Dna (String.substring (ref800, i, 8))),
+         qual = SOME (BioSeq.qualFromString BioSeq.Phred33 "IIIIIIII"),
+         aux = [("RG", BioSam.AuxString "rg1"), ("NM", BioSam.AuxInt (Int64.fromInt (i mod 3)))]})
+      val (cram120, _) = writeCram ({
+        version = BioCram.Cram3_1, profile = BioCram.ProfileFast,
+        reference = BioCram.IndexedFasta fa800,
+        embedReference = false, recordsPerSlice = 120, slicesPerContainer = 1, buildCrai = false
+      }, hdr800, batch120)
+      val (_, _, got120) = readAllCram (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800), cram120)
+
+      val () = Expect.raises ("BioCram writer rejects out-of-range ArrI8",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => writeCram ({
+          version = BioCram.Cram3_0, profile = BioCram.ProfileFast,
+          reference = BioCram.NoReference, embedReference = false,
+          recordsPerSlice = 10, slicesPerContainer = 1, buildCrai = false
+        }, hdr800, [{
+          qname = "r1", flag = BioSam.flagUnmapped, refId = NONE, pos = NONE,
+          mapq = NONE, cigar = [], mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+          seq = NONE, qual = NONE,
+          aux = [("XA", BioSam.AuxArray (BioSam.ArrI8 (Vector.fromList [200])))]
+        }]))
+      val () = Expect.raises ("BioCram writer rejects embedded NUL in qname",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => writeCram ({
+          version = BioCram.Cram3_0, profile = BioCram.ProfileFast,
+          reference = BioCram.NoReference, embedReference = false,
+          recordsPerSlice = 10, slicesPerContainer = 1, buildCrai = false
+        }, hdr800, [{
+          qname = "bad\000name", flag = BioSam.flagUnmapped, refId = NONE, pos = NONE,
+          mapq = NONE, cigar = [], mateRefId = NONE, matePos = NONE, tlen = i64 "0",
+          seq = NONE, qual = NONE, aux = []
+        }]))
+
+      (* 5e. Crafted malformed codec payloads fed through CRAM external block cid=99 *)
+      fun mkCodecBombCram (meth : int, usize : int, payload : Word8Vector.vector) : Word8Vector.vector =
+        let
+          val ch = mkSimpleCompHdr ([("BF", 1, extArg 15)], Word8Vector.fromList [0w0], [])
+          val sh = mkSliceHdr (~1, 0, 0, 1, [99])
+          val cont = mkDataCont (~1, 0, 0, 1, ch, sh, Word8Vector.fromList [], [(meth, 99, usize, payload)])
+        in
+          mkCramFile (stdSamHdr, cont)
+        end
+
+      fun runBomb (cfg, cramBs) =
+        readAllCram (cfg, cramBs)
+
+      val noRefCfg = BioCram.defaultReadConfig BioCram.NoReference
+
+      (* rANS 4x8: bad freq sum (<> 4096), duplicate symbol, zero initial state *)
+      val rans4BadSum = Word8Vector.fromList (
+        [0w0, 0w19, 0w0, 0w0, 0w0, 0w4, 0w0, 0w0, 0w0, 0w65, 0w100, 0w0] @
+        List.tabulate (16, fn i => if i mod 4 = 2 then 0wx80 else 0w0))
+      val rans4DupSym = Word8Vector.fromList [
+        0w0, 0w6, 0w0, 0w0, 0w0, 0w4, 0w0, 0w0, 0w0, 0w65, 0w100, 0w65, 0w100, 0w0, 0w0
+      ]
+      val rans4ZeroState = Word8Vector.fromList (
+        [0w0, 0w20, 0w0, 0w0, 0w0, 0w4, 0w0, 0w0, 0w0, 0w65, 0wx90, 0w0, 0w0] @
+        List.tabulate (16, fn _ => 0w0))
+
+      (* rANS Nx16: duplicate symbol, invalid PACK nSym=0, nested STRIPE depth>8, zero state *)
+      val rans16DupSym = Word8Vector.fromList [0w0, 0w4, 0w65, 0w65, 0w0]
+      val rans16BadPack = Word8Vector.fromList [0w128, 0w4, 0w0]
+      val rans16ZeroState = Word8Vector.fromList ([0w0, 0w4, 0w65, 0w0, 0w1] @ List.tabulate (16, fn _ => 0w0))
+      fun nestStripe (0, inner) = inner
+        | nestStripe (d, inner) =
+            let
+              val b = ByteBuf.new (8 + Word8Vector.length inner)
+              val () = ByteBuf.pushIntByte (b, 8) (* flagStripe *)
+              val () = ByteBuf.pushIntByte (b, 4) (* outSz = 4 *)
+              val () = ByteBuf.pushIntByte (b, 1) (* nStripes = 1 *)
+              val () = ByteBuf.pushIntByte (b, Word8Vector.length inner)
+              val () = ByteBuf.pushBytes (b, inner)
+            in
+              nestStripe (d - 1, ByteBuf.toVector b)
+            end
+      val deepStripeBomb = nestStripe (10, Word8Vector.fromList [0w32, 0w4, 0w65, 0w66, 0w67, 0w68])
+
+      (* Arith: empty range coder, invalid PACK nSym=0, nested STRIPE depth>8 *)
+      val arithEmptyRc = Word8Vector.fromList [0w0, 0w4, 0w4]
+      val arithBadPack = Word8Vector.fromList [0w128, 0w4, 0w0]
+
+      (* FQZComp: zero fixed-length record bomb (would infinite-loop without guard) *)
+      val fqzZeroLenBomb = Word8Vector.fromList [
+        0w100, 0w5, 0w0, 0w0, 0w0, 0w4, 0w1, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0
+      ]
+
+      (* Tok3: missing newColFlag (curCol = ~1), and token-grid OOM bomb *)
+      val tok3BadCol = Word8Vector.fromList [
+        0w4, 0w0, 0w0, 0w0, 0w1, 0w0, 0w0, 0w0, 0w0, 0w0
+      ]
+      val tok3GridBomb =
+        let
+          val b = ByteBuf.new 128
+          val () = ByteBuf.pushU32LE (b, Word32.fromInt 60000)
+          val () = ByteBuf.pushU32LE (b, Word32.fromInt 50000)
+          val () = ByteBuf.pushByte (b, 0w0) (* useArith = false *)
+          fun pushEmptyCols 0 = ()
+            | pushEmptyCols k =
+                (ByteBuf.pushIntByte (b, 128); (* newColFlag | tokType *)
+                 ByteBuf.pushIntByte (b, 2);   (* slen = 2 *)
+                 ByteBuf.pushIntByte (b, 32);  (* rANS16 CAT *)
+                 ByteBuf.pushIntByte (b, 0);   (* outSz = 0 *)
+                 pushEmptyCols (k - 1))
+        in
+          pushEmptyCols 15;
+          ByteBuf.toVector b
+        end
+      val tight64kCfg : BioCram.read_config = {
+        reference = BioCram.NoReference, verifySliceMd5 = false, mode = BioError.Strict,
+        limits = {
+          maxSequenceBytes = #maxSequenceBytes BioLimits.defaultLimits,
+          maxRecordBytes = SOME (IntInf.fromInt 65536),
+          maxLineBytes = #maxLineBytes BioLimits.defaultLimits,
+          maxHeaderBytes = #maxHeaderBytes BioLimits.defaultLimits,
+          maxBgzfDecompressedBytes = #maxBgzfDecompressedBytes BioLimits.defaultLimits,
+          maxCramSliceRecords = #maxCramSliceRecords BioLimits.defaultLimits,
+          maxIndexBins = #maxIndexBins BioLimits.defaultLimits,
+          maxTreeDepth = #maxTreeDepth BioLimits.defaultLimits,
+          maxAlignmentCells = #maxAlignmentCells BioLimits.defaultLimits,
+          maxBigWigZoomLevels = #maxBigWigZoomLevels BioLimits.defaultLimits,
+          maxAuxTags = #maxAuxTags BioLimits.defaultLimits
+        }
+      }
+
+      (* CRAM Huffman empty alphabet and over-subscribed tree *)
+      val huffEmptyCh = mkSimpleCompHdr ([("BF", 3, Word8Vector.fromList [0w0, 0w0])], Word8Vector.fromList [0w0], [])
+      val huffOverCh = mkSimpleCompHdr (
+        [("BF", 3, Word8Vector.fromList [0w3, 0w0, 0w1, 0w2, 0w3, 0w1, 0w1, 0w1])],
+        Word8Vector.fromList [0w0], [])
+      val dummySh = mkSliceHdr (~1, 0, 0, 1, [])
+      val huffEmptyCram = mkCramFile (stdSamHdr, mkDataCont (~1, 0, 0, 1, huffEmptyCh, dummySh, Word8Vector.fromList [], []))
+      val huffOverCram = mkCramFile (stdSamHdr, mkDataCont (~1, 0, 0, 1, huffOverCh, dummySh, Word8Vector.fromList [], []))
+
+      (* CRAM B: aux array count OOM bomb (cnt = 500,000,000 in 9-byte payload) *)
+      val tkXaB = Char.ord #"X" * 65536 + Char.ord #"A" * 256 + Char.ord #"B"
+      val tagArgXaB =
+        let
+          val a = ByteBuf.new 16
+          val ea = extArg tkXaB
+          val () = pushItf8 (a, 1) (* lenCod = EXTERNAL *)
+          val () = pushItf8 (a, Word8Vector.length ea)
+          val () = ByteBuf.pushBytes (a, ea)
+          val () = pushItf8 (a, 1) (* valCod = EXTERNAL *)
+          val () = pushItf8 (a, Word8Vector.length ea)
+          val () = ByteBuf.pushBytes (a, ea)
+        in
+          ByteBuf.toVector a
+        end
+      val bombAuxCh = mkSimpleCompHdr (
+        [("BF", 1, extArg 15), ("CF", 1, extArg 16), ("RL", 1, extArg 19), ("AP", 1, extArg 17),
+         ("RG", 1, extArg 24), ("RN", 5, stopArg (0, 11)), ("TL", 1, extArg 25)],
+        Byte.stringToBytes "XAB\000",
+        [(tkXaB, 4, tagArgXaB)])
+      val bombAuxPayload = Word8Vector.fromList [
+        0w9, (* ITF8 length = 9 *)
+        Word8.fromInt (Char.ord #"i"),
+        0wx00, 0wx65, 0wxcd, 0wx1d, (* cnt = 500,000,000 *)
+        0w0, 0w0, 0w0, 0w0
+      ]
+      val bombAuxSh = mkSliceHdr (~1, 0, 0, 1, [15, 16, 17, 19, 24, 11, 25, tkXaB])
+      val bombAuxCram = mkCramFile (stdSamHdr, mkDataCont (~1, 0, 0, 1, bombAuxCh, bombAuxSh, Word8Vector.fromList [],
+        [(0, 15, 1, Word8Vector.fromList [0w4]), (* flagUnmapped *)
+         (0, 16, 1, Word8Vector.fromList [0w8]), (* noSeq *)
+         (0, 17, 1, Word8Vector.fromList [0w0]),
+         (0, 19, 1, Word8Vector.fromList [0w0]),
+         (0, 24, 5, repItf8 (1, ~1)),
+         (0, 11, 2, Byte.stringToBytes "r\000"),
+         (0, 25, 1, Word8Vector.fromList [0w0]),
+         (0, tkXaB, Word8Vector.length bombAuxPayload, bombAuxPayload)]))
+
+      (* CRAM fpDelta = 1,000,000,000 CPU DoS on 10bp mapped read *)
+      val fpBombCh = mkSimpleCompHdr (
+        [("BF", 1, extArg 15), ("CF", 1, extArg 16), ("RL", 1, extArg 19), ("AP", 1, extArg 17),
+         ("RG", 1, extArg 24), ("RN", 5, stopArg (0, 11)), ("TL", 1, extArg 25),
+         ("FN", 1, extArg 26), ("FC", 1, extArg 27), ("FP", 1, extArg 28),
+         ("DL", 1, extArg 29), ("MQ", 1, extArg 30)],
+        Word8Vector.fromList [0w0], [])
+      val fpBig = repItf8 (1, 1000000000)
+      val fpBombSh = mkSliceHdr (0, 1, 10, 1, [15, 16, 17, 19, 24, 11, 25, 26, 27, 28, 29, 30])
+      val fpBombCram = mkCramFile (stdSamHdr, mkDataCont (0, 1, 10, 1, fpBombCh, fpBombSh, Word8Vector.fromList [],
+        [(0, 15, 1, Word8Vector.fromList [0w0]),
+         (0, 16, 1, Word8Vector.fromList [0w0]),
+         (0, 17, 1, Word8Vector.fromList [0w0]),
+         (0, 19, 1, Word8Vector.fromList [0w10]),
+         (0, 24, 5, repItf8 (1, ~1)),
+         (0, 11, 2, Byte.stringToBytes "r\000"),
+         (0, 25, 1, Word8Vector.fromList [0w0]),
+         (0, 26, 1, Word8Vector.fromList [0w1]),
+         (0, 27, 1, Word8Vector.fromList [Word8.fromInt (Char.ord #"D")]),
+         (0, 28, Word8Vector.length fpBig, fpBig),
+         (0, 29, 1, Word8Vector.fromList [0w1]),
+         (0, 30, 1, Word8Vector.fromList [0w60])]))
+
+      (* buildCrai tight maxHeaderBytes & negative csize *)
+      val tightHdrLim : BioLimits.limits = {
+        maxSequenceBytes = #maxSequenceBytes BioLimits.defaultLimits,
+        maxRecordBytes = #maxRecordBytes BioLimits.defaultLimits,
+        maxLineBytes = #maxLineBytes BioLimits.defaultLimits,
+        maxHeaderBytes = SOME (IntInf.fromInt 10),
+        maxBgzfDecompressedBytes = #maxBgzfDecompressedBytes BioLimits.defaultLimits,
+        maxCramSliceRecords = #maxCramSliceRecords BioLimits.defaultLimits,
+        maxIndexBins = #maxIndexBins BioLimits.defaultLimits,
+        maxTreeDepth = #maxTreeDepth BioLimits.defaultLimits,
+        maxAlignmentCells = #maxAlignmentCells BioLimits.defaultLimits,
+        maxBigWigZoomLevels = #maxBigWigZoomLevels BioLimits.defaultLimits,
+        maxAuxTags = #maxAuxTags BioLimits.defaultLimits
+      }
+      val negCsizeBody = Word8Vector.fromList [
+        0w0, 0w4, 0w1,
+        0wxff, 0wxff, 0wxff, 0wxff, 0wx0f, (* csize = -1 *)
+        0w0, 0w0, 0w0, 0w0, 0w0
+      ]
+      val negCsizeCram = mkCramFile (stdSamHdr, mkCont (0, 1, 10, 1, 1, [], negCsizeBody))
+    in
+      check (describeDiff ("CRAM 3.1 ProfileSmall 420bp FQZComp 255-continuation roundtrip", got420, long420Recs),
+             listEq samRecordEq (got420, long420Recs));
+      check ("Live samtools CRAM 3.1 FQZComp v5 KAT (HAVE_STAB/HAVE_QMAP/255-ptab) decodes 16,000 quals bit-exact",
+             katOk);
+      check ("CRAM 3.0 & 3.1 preserve pos on unmapped placed reads and support pointZero queryRegion",
+             listEq samRecordEq (gotPlaced30, [mappedAt42, placedUnmapped])
+             andalso listEq samRecordEq (gotPlaced31, [mappedAt42, placedUnmapped])
+             andalso List.length ptHits >= 1);
+      check (describeDiff ("CRAM 3.1 120-record large slice roundtrip", got120, batch120),
+             listEq samRecordEq (got120, batch120));
+      Expect.raises ("rANS 4x8 rejects frequency sum <> 4096",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (4, 4, rans4BadSum)));
+      Expect.raises ("rANS 4x8 rejects duplicate symbol",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (4, 4, rans4DupSym)));
+      Expect.raises ("rANS 4x8 rejects zero initial state",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (4, 4, rans4ZeroState)));
+      Expect.raises ("rANS Nx16 rejects duplicate symbol",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (5, 4, rans16DupSym)));
+      Expect.raises ("rANS Nx16 rejects PACK nSym=0",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (5, 4, rans16BadPack)));
+      Expect.raises ("rANS Nx16 rejects zero initial state",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (5, 4, rans16ZeroState)));
+      Expect.raises ("rANS Nx16 rejects nested STRIPE depth > 8",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (5, 4, deepStripeBomb)));
+      Expect.raises ("Arith rejects empty range coder stream",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (6, 4, arithEmptyRc)));
+      Expect.raises ("Arith rejects PACK nSym=0",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (6, 4, arithBadPack)));
+      Expect.raises ("Arith rejects nested STRIPE depth > 8",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (6, 4, deepStripeBomb)));
+      Expect.raises ("FQZComp rejects zero fixed-length record bomb",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (7, 100, fqzZeroLenBomb)));
+      Expect.raises ("Tok3 rejects missing initial new-column flag",
+        isBioErrorKind BioError.Codec,
+        fn () => runBomb (noRefCfg, mkCodecBombCram (8, 4, tok3BadCol)));
+      Expect.raises ("Tok3 rejects token-grid OOM bomb before allocation",
+        isBioErrorKind BioError.LimitExceeded,
+        fn () => runBomb (tight64kCfg, mkCodecBombCram (8, 60000, tok3GridBomb)));
+      Expect.raises ("CRAM rejects empty Huffman alphabet",
+        isBioErrorKind BioError.Format,
+        fn () => runBomb (noRefCfg, huffEmptyCram));
+      Expect.raises ("CRAM rejects over-subscribed Huffman tree",
+        isBioErrorKind BioError.Format,
+        fn () => runBomb (noRefCfg, huffOverCram));
+      Expect.raises ("CRAM rejects B: aux array count OOM bomb",
+        isBioErrorKind BioError.Format,
+        fn () => runBomb (noRefCfg, bombAuxCram));
+      Expect.raises ("CRAM rejects huge fpDelta CPU DoS",
+        isBioErrorKind BioError.Format,
+        fn () => runBomb (BioCram.defaultReadConfig (BioCram.IndexedFasta fa800), fpBombCram));
+      Expect.raises ("BioCram.buildCrai enforces caller maxHeaderBytes",
+        isBioErrorKind BioError.LimitExceeded,
+        fn () => BioCram.buildCrai tightHdrLim (ByteSource.fromBytes placed30));
+      Expect.raises ("BioCram.buildCrai rejects negative block csize",
+        isBioErrorKind BioError.Format,
+        fn () => BioCram.buildCrai BioLimits.defaultLimits (ByteSource.fromBytes negCsizeCram));
+      BioFasta.closeIndexed fa800
+    end
+
   val tests =
     Test.describe "bio/cram"
       [Test.it "SAM-BAM-CRAM-3.0-and-3.1-roundtrip" testSamBamCramRoundtrip,
        Test.it "reference-modes-embedded-and-crai" testReferenceModesAndCrai,
        Test.it "md5-mismatch-and-limit-bombs" testErrorsAndLimits,
-       Test.property "random-streams-cram-3.0-and-3.1-roundtrip" propCramRandomRoundtrip]
+       Test.property "random-streams-cram-3.0-and-3.1-roundtrip" propCramRandomRoundtrip,
+       Test.it "SliceB-cram-audit-regressions" testCramAuditRegressions]
 end
 
 structure BioCramMain = Main (struct val name = "bio/cram" val tests = BioCramTests.tests end)

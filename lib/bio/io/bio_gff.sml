@@ -357,8 +357,10 @@ struct
 
   fun parseSignedDigits (s : string) : bool * string =
     let val n = String.size s in
-      if n > 0 andalso (String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"~") then
+      if n > 0 andalso String.sub (s, 0) = #"-" then
         (true, String.extract (s, 1, NONE))
+      else if n > 0 andalso String.sub (s, 0) = #"+" then
+        (false, String.extract (s, 1, NONE))
       else
         (false, s)
     end
@@ -390,24 +392,91 @@ struct
         end
     end
 
+  fun parseStrictRealOpt (s : string) : real option =
+    let
+      val n = String.size s
+      fun scanDigits i =
+        if i < n andalso Ascii.isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i1 = scanDigits i0
+          val hasIntDigits = i1 > i0
+          val (hasDot, i2, hasFracDigits, i3) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = scanDigits (i1 + 1) in
+                (true, i1 + 1, j > i1 + 1, j)
+              end
+            else
+              (false, i1, false, i1)
+        in
+          if not hasIntDigits andalso not hasFracDigits then NONE
+          else
+            let
+              val (expOk, expNeg, expStart, expEnd) =
+                if i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E") then
+                  let
+                    val (eneg, e0) =
+                      if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"-" then (true, i3 + 2)
+                      else if i3 + 1 < n andalso String.sub (s, i3 + 1) = #"+" then (false, i3 + 2)
+                      else (false, i3 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    (e1 > e0, eneg, e0, e1)
+                  end
+                else
+                  (true, false, i3, i3)
+            in
+              if not expOk orelse expEnd <> n then NONE
+              else
+                let
+                  val cb = CharBuf.new (n + 4)
+                  val () = if neg then CharBuf.pushChar (cb, #"~") else ()
+                  val () =
+                    if hasIntDigits then
+                      CharBuf.pushSubstring (cb, Substring.substring (s, i0, i1 - i0))
+                    else
+                      CharBuf.pushChar (cb, #"0")
+                  val () =
+                    if hasDot then
+                      (CharBuf.pushChar (cb, #".");
+                       if hasFracDigits then
+                         CharBuf.pushSubstring (cb, Substring.substring (s, i2, i3 - i2))
+                       else
+                         CharBuf.pushChar (cb, #"0"))
+                    else ()
+                  val () =
+                    if expEnd > expStart then
+                      (CharBuf.pushChar (cb, #"e");
+                       if expNeg then CharBuf.pushChar (cb, #"~") else ();
+                       CharBuf.pushSubstring (cb, Substring.substring (s, expStart, expEnd - expStart)))
+                    else ()
+                in
+                  case Real.fromString (CharBuf.toString cb) of
+                    SOME v => if Real.isFinite v then SOME v else NONE
+                  | NONE => NONE
+                end
+            end
+        end
+    end
+
   fun parseRealStrict (raw : string, field : string, lineNo : int) : real =
     let
       val s = Ascii.trim raw
-      val n = String.size s
     in
-      if n = 0 then
+      if String.size s = 0 then
         failFormat ("INVALID_REAL", "empty real for " ^ field, SOME lineNo)
       else
-        let
-          fun reader i = if i >= n then NONE else SOME (String.sub (s, i), i + 1)
-        in
-          case Real.scan reader 0 of
-            NONE => failFormat ("INVALID_REAL", "invalid real for " ^ field ^ ": '" ^ raw ^ "'", SOME lineNo)
-          | SOME (v, nextIdx) =>
-              if nextIdx <> n orelse not (Real.isFinite v) then
-                failFormat ("INVALID_REAL", "invalid or non-finite real for " ^ field ^ ": '" ^ raw ^ "'", SOME lineNo)
-              else v
-        end
+        case parseStrictRealOpt s of
+          SOME v => v
+        | NONE =>
+            failFormat ("INVALID_REAL", "invalid or non-finite real for " ^ field ^ ": '" ^ raw ^ "'", SOME lineNo)
     end
 
   fun parseOneClosedSpan (startStr : string, endStr : string, lineNo : int) : BioCoord.span =
@@ -428,16 +497,22 @@ struct
 
   (* ---- Attribute Parsing & Formatting ---- *)
 
-  fun addAttrGrouped (acc : (string * string list) list, key : string, vals : string list)
-      : (string * string list) list =
+  type attr_acc = string list * string list StringMap.map
+
+  val emptyAttrAcc : attr_acc = ([], StringMap.empty)
+
+  fun addAttrGrouped ((orderRev, m) : attr_acc, key : string, vals : string list) : attr_acc =
     let
-      fun update [] = [(key, vals)]
-        | update ((k, vs) :: rest) =
-            if k = key then (k, vs @ vals) :: rest
-            else (k, vs) :: update rest
+      fun pushRev ([], acc) = acc
+        | pushRev (v :: vs, acc) = pushRev (vs, v :: acc)
     in
-      update acc
+      case StringMap.find (m, key) of
+        NONE => (key :: orderRev, StringMap.insert (m, key, pushRev (vals, [])))
+      | SOME prevRev => (orderRev, StringMap.insert (m, key, pushRev (vals, prevRev)))
     end
+
+  fun finishAttrAcc ((orderRev, m) : attr_acc) : (string * string list) list =
+    List.map (fn k => (k, List.rev (valOf (StringMap.find (m, k))))) (List.rev orderRev)
 
   fun parseGff3Attrs (mode : BioError.parse_mode, raw : string, lineNo : int)
       : (string * string list) list =
@@ -448,7 +523,7 @@ struct
       else
         let
           val parts = splitOnChar (#";", raw)
-          fun step (part : string, acc : (string * string list) list) =
+          fun step (part : string, acc : attr_acc) : attr_acc =
             let
               val p = Ascii.trim part
             in
@@ -476,6 +551,9 @@ struct
                         val () =
                           if kRaw = "" then
                             failFormat ("EMPTY_GFF3_ATTR_KEY", "empty GFF3 attribute key", SOME lineNo)
+                          else if mode = BioError.Strict andalso vRaw = "" then
+                            failFormat ("EMPTY_GFF3_ATTR_VAL",
+                                        "empty GFF3 attribute value for '" ^ kRaw ^ "'", SOME lineNo)
                           else ()
                         val k = decodeGff3Pct (mode, kRaw, lineNo)
                         val rawVals = splitOnChar (#",", vRaw)
@@ -486,7 +564,7 @@ struct
                 end
             end
         in
-          List.foldl step [] parts
+          finishAttrAcc (List.foldl step emptyAttrAcc parts)
         end
     end
 
@@ -534,7 +612,7 @@ struct
         in
           (String.substring (raw, i, e - i), e)
         end
-      fun loop (i : int, acc : (string * string list) list) =
+      fun loop (i : int, acc : attr_acc) : attr_acc =
         let val st = skipWs i in
           if st >= n then acc
           else if String.sub (raw, st) = #";" then loop (st + 1, acc)
@@ -573,7 +651,7 @@ struct
       val trimmed = Ascii.trim raw
     in
       if trimmed = "" orelse trimmed = "." then []
-      else loop (0, [])
+      else finishAttrAcc (loop (0, emptyAttrAcc))
     end
 
   fun escapeGtfString (s : string) : string =
@@ -667,6 +745,10 @@ struct
             val () =
               if seqid = "" then
                 failCoord ("EMPTY_CHROM", "GFF/GTF seqid must not be empty", SOME lineNo)
+              else if #mode cfg = BioError.Strict andalso CharVector.exists Ascii.isSpace seqid then
+                failCoord ("INVALID_CHROM", "GFF/GTF seqid must not contain whitespace: '" ^ seqid ^ "'", SOME lineNo)
+              else if #mode cfg = BioError.Strict andalso source = "" then
+                failFormat ("EMPTY_GFF_SOURCE", "GFF/GTF source column must not be empty (use '.')", SOME lineNo)
               else if ftype = "" then
                 failFormat ("EMPTY_FEATURE_TYPE", "GFF/GTF feature type must not be empty", SOME lineNo)
               else ()
@@ -1095,48 +1177,64 @@ struct
                          NONE)
             else ()
 
-      fun dfsUp (idx : int, stackDepth : int) : int =
+      datatype dfs_frame =
+          DfsEnter of int * int
+        | DfsExit of int * int list
+
+      fun runDfsFrom (startIdx : int) : unit =
         let
-          val () = checkDepth stackDepth
-          val c = Array.sub (color, idx)
+          fun loop ([] : dfs_frame list) : unit = ()
+            | loop (DfsEnter (idx, stackDepth) :: rest) =
+                let
+                  val () = checkDepth stackDepth
+                  val c = Array.sub (color, idx)
+                in
+                  if c = 1 then
+                    failFormat ("CYCLIC_GFF_PARENT",
+                                "cyclic Parent relationship detected in GFF3 features",
+                                NONE)
+                  else if c = 2 then
+                    (checkDepth (stackDepth + Array.sub (depthArr, idx) - 1);
+                     loop rest)
+                  else
+                    let
+                      val () = Array.update (color, idx, 1)
+                      val r = Vector.sub (recVec, idx)
+                      val parents = attrValues (r, "Parent")
+                      val pIdxs =
+                        List.foldl (fn (pid, acc) =>
+                          case StringMap.find (!idToIndices, pid) of
+                            NONE => acc
+                          | SOME xs => List.foldl (fn (p, a) => p :: a) acc xs) [] parents
+                      val nextStack =
+                        List.foldr (fn (pIdx, acc) => DfsEnter (pIdx, stackDepth + 1) :: acc)
+                                   (DfsExit (idx, pIdxs) :: rest) pIdxs
+                    in
+                      loop nextStack
+                    end
+                end
+            | loop (DfsExit (idx, pIdxs) :: rest) =
+                let
+                  val maxParentDepth =
+                    List.foldl (fn (pIdx, m) => Int.max (m, Array.sub (depthArr, pIdx))) 0 pIdxs
+                  val myDepth = 1 + maxParentDepth
+                  val () = checkDepth myDepth
+                  val () = Array.update (depthArr, idx, myDepth)
+                  val () = Array.update (color, idx, 2)
+                in
+                  loop rest
+                end
         in
-          if c = 1 then
-            failFormat ("CYCLIC_GFF_PARENT",
-                        "cyclic Parent relationship detected in GFF3 features",
-                        NONE)
-          else if c = 2 then
-            let
-              val d = Array.sub (depthArr, idx)
-              val () = checkDepth (stackDepth + d - 1)
-            in
-              d
-            end
-          else
-            let
-              val () = Array.update (color, idx, 1)
-              val r = Vector.sub (recVec, idx)
-              val parents = attrValues (r, "Parent")
-              val maxParentDepth =
-                List.foldl (fn (pid, accMax) =>
-                  case StringMap.find (!idToIndices, pid) of
-                    NONE => accMax
-                  | SOME pIdxs =>
-                      List.foldl (fn (pIdx, m) =>
-                        Int.max (m, dfsUp (pIdx, stackDepth + 1))) accMax pIdxs) 0 parents
-              val myDepth = 1 + maxParentDepth
-              val () = checkDepth myDepth
-              val () = Array.update (depthArr, idx, myDepth)
-              val () = Array.update (color, idx, 2)
-            in
-              myDepth
-            end
+          loop [DfsEnter (startIdx, 1)]
         end
 
       val () =
         let
           fun loop i =
             if i >= n then ()
-            else (ignore (dfsUp (i, 1)); loop (i + 1))
+            else
+              (if Array.sub (color, i) = 0 then runDfsFrom i else ();
+               loop (i + 1))
         in
           loop 0
         end
@@ -1184,23 +1282,28 @@ struct
             | NONE => ()
           else ()) recVec
 
-      (* Helper: find ancestor gene ID if any *)
-      fun findAncestorGene (pid : string, seen : StringSet.set) : string option =
-        if StringMap.member (!geneRecMap, pid) then SOME pid
-        else if StringSet.member (seen, pid) then NONE
-        else
-          case StringMap.find (!idToIndices, pid) of
-            NONE => NONE
-          | SOME (idx :: _) =>
-              let val r = Vector.sub (recVec, idx) in
-                findFirstAncestorGene (attrValues (r, "Parent"), StringSet.add (seen, pid))
-              end
-          | SOME [] => NONE
-      and findFirstAncestorGene ([], _) = NONE
-        | findFirstAncestorGene (p :: ps, seen) =
-            case findAncestorGene (p, seen) of
-              SOME g => SOME g
-            | NONE => findFirstAncestorGene (ps, seen)
+      (* Iterative helper: find ancestor gene ID if any (stack-safe on deep hierarchies) *)
+      fun findFirstAncestorGene (initialPids : string list, initialSeen : StringSet.set) : string option =
+        let
+          fun loop ([] : string list, _ : StringSet.set) : string option = NONE
+            | loop (pid :: rest, seen) =
+                if StringMap.member (!geneRecMap, pid) then SOME pid
+                else if StringSet.member (seen, pid) then loop (rest, seen)
+                else
+                  let val seen' = StringSet.add (seen, pid) in
+                    case StringMap.find (!idToIndices, pid) of
+                      SOME (idx :: _) =>
+                        let
+                          val r = Vector.sub (recVec, idx)
+                          val nextWork = List.foldr (op ::) rest (attrValues (r, "Parent"))
+                        in
+                          loop (nextWork, seen')
+                        end
+                    | _ => loop (rest, seen')
+                  end
+        in
+          loop (initialPids, initialSeen)
+        end
 
       (* Pass 2: register explicit transcripts *)
       val () =
@@ -1240,10 +1343,11 @@ struct
                   else if StringMap.member (!geneRecMap, pid) then
                     let
                       val synTid = pid ^ ":tx"
+                      val gRec = valOf (StringMap.find (!geneRecMap, pid))
                       val () =
                         if not (StringMap.member (!txRecMap, synTid)) then
                           addTx (synTid,
-                                 {region = #region r, source = #source r, featureType = "transcript",
+                                 {region = #region gRec, source = #source r, featureType = "transcript",
                                   score = NONE, phase = NONE,
                                   attributes = [("ID", [synTid]), ("Parent", [pid])]},
                                  SOME pid)
@@ -1492,8 +1596,10 @@ struct
                 loop ()
               end
         in
-          List.app readChunk chunks;
-          List.rev (!acc)
+          (List.app readChunk chunks;
+           BioBgzf.closeReader bgzf;
+           List.rev (!acc))
+          handle exn => (BioBgzf.closeReader bgzf handle _ => (); raise exn)
         end
     end
     handle exn => wrapExn exn

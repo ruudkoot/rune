@@ -489,6 +489,7 @@
 - `embed` (val): [FINITE_FIELD_MOD](../math/algebra/sig/FINITE_FIELD_MOD.md#val-embed) (`math/algebra`), [MOD_FORM](../math/modform/sig/MOD_FORM.md#val-embed) (`math/modform`)
 - `embed_affinity` (type): [ML_DIM_REDUCE](../ml/sig/ML_DIM_REDUCE.md#type-embed_affinity) (`ml`)
 - `embedConformer` (val): [CHEM_GEOM3D](../chem/sig/CHEM_GEOM3D.md#val-embedconformer) (`chem`)
+- `EmbeddedKeyInfo` (con): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#con-embeddedkeyinfo) (`xmldsig`)
 - `embeddedPdvTag` (val): [ASN1_TAG](../asn1/sig/ASN1_TAG.md#val-embeddedpdvtag) (`asn1`)
 - `EmbeddedPrecert` (con): [PKI_CT](../pki/sig/PKI_CT.md#con-embeddedprecert) (`pki`)
 - `embeddedStyleTexts` (val): [DOM_TREE](../css/sig/DOM_TREE.md#val-embeddedstyletexts) (`css`)

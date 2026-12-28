@@ -322,6 +322,8 @@
 - `truncSampleN` (val): [STATS_DIST](../stats/sig/STATS_DIST.md#val-truncsamplen) (`stats`)
 - `truncSf` (val): [STATS_DIST](../stats/sig/STATS_DIST.md#val-truncsf) (`stats`)
 - `Trust` (con): [WAM](../language/prolog/sig/WAM.md#con-trust) (`language/prolog`)
+- `trust_policy` (type): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#type-trust_policy) (`xmldsig`)
+- `TrustAnchors` (con): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#con-trustanchors) (`xmldsig`)
 - `truth_val` (type): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#type-truth_val) (`language/prolog`)
 - `TruthFalse` (con): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#con-truthfalse) (`language/prolog`)
 - `TruthTrue` (con): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#con-truthtrue) (`language/prolog`)

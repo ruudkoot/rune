@@ -303,12 +303,91 @@ struct
   fun toUpperAscii (s : string) : string =
     CharVector.map Char.toUpper s
 
-  fun parseMonthName (m : string) : int option =
+  fun parseStrictInt (ctx : string, tok : string) : int =
+    let
+      val n = size tok
+      val _ = if n = 0 then formatErr (ctx, "empty integer literal") else ()
+      val (startIdx, neg) =
+        case String.sub (tok, 0) of
+          #"+" => (1, false)
+        | #"-" => (1, true)
+        | _ => (0, false)
+      val _ = if startIdx >= n then formatErr (ctx, "invalid integer literal: " ^ tok) else ()
+      fun allDigits i =
+        if i >= n then true
+        else Char.isDigit (String.sub (tok, i)) andalso allDigits (i + 1)
+      val _ = if allDigits startIdx then () else formatErr (ctx, "invalid integer literal: " ^ tok)
+      val digits = String.extract (tok, startIdx, NONE)
+      val smlStr = if neg then "~" ^ digits else digits
+    in
+      (case Int.fromString smlStr of
+         SOME v => v
+       | NONE => formatErr (ctx, "invalid integer literal: " ^ tok))
+      handle Overflow => formatErr (ctx, "integer overflow: " ^ tok)
+    end
+
+  fun parseStrictReal (ctx : string, tok : string) : real =
+    let
+      val n = size tok
+      val _ = if n = 0 then formatErr (ctx, "empty numeric literal") else ()
+      val (i0, neg) =
+        case String.sub (tok, 0) of
+          #"+" => (1, false)
+        | #"-" => (1, true)
+        | _ => (0, false)
+      fun scanDigits i =
+        if i < n andalso Char.isDigit (String.sub (tok, i)) then scanDigits (i + 1) else i
+      val i1 = scanDigits i0
+      val intLen = i1 - i0
+      val (hasDot, i2, fracLen) =
+        if i1 < n andalso String.sub (tok, i1) = #"." then
+          let val j = scanDigits (i1 + 1) in (true, j, j - (i1 + 1)) end
+        else
+          (false, i1, 0)
+      val _ =
+        if intLen = 0 andalso fracLen = 0 then
+          formatErr (ctx, "invalid numeric literal: " ^ tok)
+        else ()
+      val (expStr, iEnd) =
+        if i2 < n andalso
+           (let val c = String.sub (tok, i2) in c = #"e" orelse c = #"E" orelse c = #"d" orelse c = #"D" end)
+        then
+          let
+            val (e0, eNeg) =
+              if i2 + 1 < n then
+                case String.sub (tok, i2 + 1) of
+                  #"+" => (i2 + 2, false)
+                | #"-" => (i2 + 2, true)
+                | _ => (i2 + 1, false)
+              else formatErr (ctx, "missing exponent in numeric literal: " ^ tok)
+            val e1 = scanDigits e0
+            val _ = if e1 = e0 then formatErr (ctx, "missing exponent digits in numeric literal: " ^ tok) else ()
+            val eDigits = String.substring (tok, e0, e1 - e0)
+          in
+            ((if eNeg then "E~" else "E") ^ eDigits, e1)
+          end
+        else ("", i2)
+      val _ = if iEnd = n then () else formatErr (ctx, "trailing characters in numeric literal: " ^ tok)
+      val intPart = if intLen = 0 then "0" else String.substring (tok, i0, intLen)
+      val fracPart =
+        if not hasDot then ""
+        else if fracLen = 0 then ".0"
+        else "." ^ String.substring (tok, i1 + 1, fracLen)
+      val norm = (if neg then "~" else "") ^ intPart ^ fracPart ^ expStr
+    in
+      case Real.fromString norm of
+        SOME r =>
+          if Real.isFinite r then r
+          else formatErr (ctx, "non-finite numeric value: " ^ tok)
+      | NONE => formatErr (ctx, "invalid numeric value in text kernel: " ^ tok)
+    end
+
+  fun parseMonthName (ctx : string, m : string) : int =
     case toUpperAscii m of
-      "JAN" => SOME 1 | "FEB" => SOME 2 | "MAR" => SOME 3 | "APR" => SOME 4
-    | "MAY" => SOME 5 | "JUN" => SOME 6 | "JUL" => SOME 7 | "AUG" => SOME 8
-    | "SEP" => SOME 9 | "OCT" => SOME 10 | "NOV" => SOME 11 | "DEC" => SOME 12
-    | _ => Int.fromString m
+      "JAN" => 1 | "FEB" => 2 | "MAR" => 3 | "APR" => 4
+    | "MAY" => 5 | "JUN" => 6 | "JUL" => 7 | "AUG" => 8
+    | "SEP" => 9 | "OCT" => 10 | "NOV" => 11 | "DEC" => 12
+    | _ => parseStrictInt (ctx, m)
 
   fun parseNaifDateToEt (ctx : string, tok : string) : real =
     let
@@ -318,13 +397,11 @@ struct
       if size up >= 2 andalso String.substring (up, 0, 2) = "JD" then
         let
           val numStr = String.extract (body, 2, NONE)
-          val norm = CharVector.map (fn #"-" => #"~" | #"d" => #"E" | #"D" => #"E" | c => c) numStr
+          val jd = parseStrictReal (ctx, numStr)
+          val et = (jd - dj00) * daySec
         in
-          case Real.fromString norm of
-            SOME jd =>
-              if Real.isFinite jd then (jd - dj00) * daySec
-              else formatErr (ctx, "non-finite @JD date: " ^ tok)
-          | NONE => formatErr (ctx, "invalid @JD date: " ^ tok)
+          if Real.isFinite et then et
+          else formatErr (ctx, "non-finite @JD date: " ^ tok)
         end
       else
         let
@@ -353,41 +430,28 @@ struct
           val (year, month, day) =
             case dFields of
               [ys, ms, ds] =>
-                let
-                  val y = case Int.fromString ys of SOME v => v | NONE => formatErr (ctx, "invalid year in " ^ tok)
-                  val m = case parseMonthName ms of SOME v => v | NONE => formatErr (ctx, "invalid month in " ^ tok)
-                  val d = case Int.fromString ds of SOME v => v | NONE => formatErr (ctx, "invalid day in " ^ tok)
-                in
-                  (y, m, d)
-                end
+                (parseStrictInt (ctx, ys), parseMonthName (ctx, ms), parseStrictInt (ctx, ds))
             | _ => formatErr (ctx, "invalid date part in " ^ tok)
           val (hour, minute, second) =
             if tPart = "" then (0, 0, 0.0)
             else
               case String.fields (fn c => c = #":") tPart of
                 [hs, ms, ss] =>
-                  let
-                    val h = case Int.fromString hs of SOME v => v | NONE => formatErr (ctx, "invalid hour in " ^ tok)
-                    val m = case Int.fromString ms of SOME v => v | NONE => formatErr (ctx, "invalid minute in " ^ tok)
-                    val s = case Real.fromString ss of SOME v => v | NONE => formatErr (ctx, "invalid second in " ^ tok)
-                  in
-                    (h, m, s)
-                  end
+                  (parseStrictInt (ctx, hs), parseStrictInt (ctx, ms), parseStrictReal (ctx, ss))
               | [hs, ms] =>
-                  let
-                    val h = case Int.fromString hs of SOME v => v | NONE => formatErr (ctx, "invalid hour in " ^ tok)
-                    val m = case Int.fromString ms of SOME v => v | NONE => formatErr (ctx, "invalid minute in " ^ tok)
-                  in
-                    (h, m, 0.0)
-                  end
+                  (parseStrictInt (ctx, hs), parseStrictInt (ctx, ms), 0.0)
               | _ => formatErr (ctx, "invalid time part in " ^ tok)
-          val tm = AstroTime.fromYmdHms (AstroTime.TDB, {
-            year = year, month = month, day = day,
-            hour = hour, minute = minute, second = second
-          })
+          val tm =
+            AstroTime.fromYmdHms (AstroTime.TDB, {
+              year = year, month = month, day = day,
+              hour = hour, minute = minute, second = second
+            })
+            handle AstroError.Error _ => formatErr (ctx, "invalid NAIF date value: " ^ tok)
           val (jd1, jd2) = AstroTime.toJd2 tm
+          val et = ((jd1 - dj00) + jd2) * daySec
         in
-          ((jd1 - dj00) + jd2) * daySec
+          if Real.isFinite et then et
+          else formatErr (ctx, "non-finite NAIF date: " ^ tok)
         end
     end
 
@@ -395,15 +459,7 @@ struct
     if size tok > 0 andalso String.sub (tok, 0) = #"@" then
       parseNaifDateToEt (ctx, tok)
     else
-      let
-        val norm = CharVector.map (fn #"-" => #"~" | #"d" => #"E" | #"D" => #"E" | c => c) tok
-      in
-        case Real.fromString norm of
-          SOME r =>
-            if Real.isFinite r then r
-            else formatErr (ctx, "non-finite numeric value: " ^ tok)
-        | NONE => formatErr (ctx, "invalid numeric value in text kernel: " ^ tok)
-      end
+      parseStrictReal (ctx, tok)
 
   fun parseTextKernel (lim : AstroLimits.t) (text : string) : text_kernel =
     let
@@ -432,8 +488,7 @@ struct
       val n = size dataText
 
       datatype tk_tok =
-          TkIdent of string
-        | TkEq
+          TkEq
         | TkPlusEq
         | TkLParen
         | TkRParen
@@ -498,12 +553,11 @@ struct
       val maxItems = #maxTableRows lim
       val totalItems = ref 0
       fun bumpCount k =
-        let val next = !totalItems + k in
-          if next > maxItems then limitErr (ctx, "text kernel exceeds maxTableRows")
-          else totalItems := next
-        end
+        if k > maxItems - !totalItems then limitErr (ctx, "text kernel exceeds maxTableRows")
+        else totalItems := !totalItems + k
 
       datatype scalar = SReal of real | SStr of string
+      datatype tk_acc = AccReals of real list | AccStrings of string list
 
       fun parseListItems (ts, acc) =
         case ts of
@@ -514,37 +568,39 @@ struct
         | TkAtom a :: rest => (bumpCount 1; parseListItems (rest, SReal (parseNaifReal (ctx, a)) :: acc))
         | _ => formatErr (ctx, "unexpected token inside '( ... )' in text kernel")
 
-      fun scalarsToTkValue items =
+      fun scalarsToTkAcc items =
         case items of
           [] => formatErr (ctx, "empty vector assignment in text kernel")
         | SReal _ :: _ =>
             let
-              val rs = List.map (fn SReal r => r | SStr _ => formatErr (ctx, "mixed string and numeric array")) items
+              val rsRev = List.foldl (fn (SReal r, acc) => r :: acc
+                                       | (SStr _, _) => formatErr (ctx, "mixed string and numeric array")) [] items
             in
-              TkReals (Vector.fromList rs)
+              AccReals rsRev
             end
         | SStr _ :: _ =>
             let
-              val ss = List.map (fn SStr s => s | SReal _ => formatErr (ctx, "mixed string and numeric array")) items
+              val ssRev = List.foldl (fn (SStr s, acc) => s :: acc
+                                       | (SReal _, _) => formatErr (ctx, "mixed string and numeric array")) [] items
             in
-              TkStrings (Vector.fromList ss)
+              AccStrings ssRev
             end
 
       fun parseRhs ts =
         case ts of
           TkLParen :: rest =>
             let val (items, rest') = parseListItems (rest, [])
-            in (scalarsToTkValue items, rest') end
-        | TkStr s :: rest => (bumpCount 1; (TkStrings (Vector.fromList [s]), rest))
-        | TkAtom a :: rest => (bumpCount 1; (TkReals (Vector.fromList [parseNaifReal (ctx, a)]), rest))
+            in (scalarsToTkAcc items, rest') end
+        | TkStr s :: rest => (bumpCount 1; (AccStrings [s], rest))
+        | TkAtom a :: rest => (bumpCount 1; (AccReals [parseNaifReal (ctx, a)], rest))
         | _ => formatErr (ctx, "expected assignment value in text kernel")
 
-      fun bindVar (env : text_kernel, name : string, isAppend : bool, v : tk_value) : text_kernel =
+      fun bindVar (env : (string * tk_acc) list, name : string, isAppend : bool, v : tk_acc) : (string * tk_acc) list =
         let
           fun mergeVal (oldV, newV) =
             case (oldV, newV) of
-              (TkReals a, TkReals b) => TkReals (Vector.concat [a, b])
-            | (TkStrings a, TkStrings b) => TkStrings (Vector.concat [a, b])
+              (AccReals aRev, AccReals bRev) => AccReals (bRev @ aRev)
+            | (AccStrings aRev, AccStrings bRev) => AccStrings (bRev @ aRev)
             | _ => formatErr (ctx, "type mismatch appending to variable " ^ name)
           fun update [] = [(name, v)]
             | update ((k, oldV) :: rest) =
@@ -565,15 +621,14 @@ struct
         | TkAtom name :: TkPlusEq :: rest =>
             let val (v, rest') = parseRhs rest
             in parseStmts (rest', bindVar (env, name, true, v)) end
-        | TkIdent name :: TkEq :: rest =>
-            let val (v, rest') = parseRhs rest
-            in parseStmts (rest', bindVar (env, name, false, v)) end
-        | TkIdent name :: TkPlusEq :: rest =>
-            let val (v, rest') = parseRhs rest
-            in parseStmts (rest', bindVar (env, name, true, v)) end
         | _ => formatErr (ctx, "malformed assignment in text kernel")
+
+      fun finalize (name, accV) =
+        case accV of
+          AccReals rsRev => (name, TkReals (Vector.fromList (List.rev rsRev)))
+        | AccStrings ssRev => (name, TkStrings (Vector.fromList (List.rev ssRev)))
     in
-      parseStmts (toks, [])
+      List.map finalize (parseStmts (toks, []))
     end
 
   fun textKernelReals (k : text_kernel, name : string) : real vector option =
@@ -627,6 +682,55 @@ struct
         else (Real.floor r handle Overflow => formatErr (ctx, "integer field overflow in DAF/SPK"))
       end
 
+  datatype rb_color = RbR | RbB
+  datatype 'a rb_tree = RbE | RbT of rb_color * 'a rb_tree * 'a * 'a rb_tree
+
+  fun rbMember cmp (x, t) =
+    case t of
+      RbE => false
+    | RbT (_, l, y, r) =>
+        (case cmp (x, y) of
+           LESS => rbMember cmp (x, l)
+         | GREATER => rbMember cmp (x, r)
+         | EQUAL => true)
+
+  fun rbBalance t =
+    case t of
+      (RbB, RbT (RbR, RbT (RbR, a, x, b), y, c), z, d) =>
+        RbT (RbR, RbT (RbB, a, x, b), y, RbT (RbB, c, z, d))
+    | (RbB, RbT (RbR, a, x, RbT (RbR, b, y, c)), z, d) =>
+        RbT (RbR, RbT (RbB, a, x, b), y, RbT (RbB, c, z, d))
+    | (RbB, a, x, RbT (RbR, RbT (RbR, b, y, c), z, d)) =>
+        RbT (RbR, RbT (RbB, a, x, b), y, RbT (RbB, c, z, d))
+    | (RbB, a, x, RbT (RbR, b, y, RbT (RbR, c, z, d))) =>
+        RbT (RbR, RbT (RbB, a, x, b), y, RbT (RbB, c, z, d))
+    | (c, a, x, b) => RbT (c, a, x, b)
+
+  fun rbInsert cmp (x, s) =
+    let
+      fun ins RbE = RbT (RbR, RbE, x, RbE)
+        | ins (RbT (c, l, y, r)) =
+            (case cmp (x, y) of
+               LESS => rbBalance (c, ins l, y, r)
+             | GREATER => rbBalance (c, l, y, ins r)
+             | EQUAL => RbT (c, l, y, r))
+    in
+      case ins s of
+        RbT (_, l, y, r) => RbT (RbB, l, y, r)
+      | RbE => RbE
+    end
+
+  fun ensureFiniteState (ctx : string, st : state_km) : state_km =
+    let
+      val p = #posKm st
+      val v = #velKmS st
+    in
+      if Real.isFinite (#x p) andalso Real.isFinite (#y p) andalso Real.isFinite (#z p)
+         andalso Real.isFinite (#x v) andalso Real.isFinite (#y v) andalso Real.isFinite (#z v)
+      then st
+      else formatErr (ctx, "non-finite state vector in binary ephemeris")
+    end
+
   fun openSpk (lim : AstroLimits.t) (src : ByteSource.source) : spk_kernel =
     let
       val ctx = "AstroEphem.openSpk"
@@ -665,13 +769,13 @@ struct
         else formatErr (ctx, "unexpected SPK ND/NI summary layout")
       val fward = Int32.toInt (Binary.getI32 ord (hdr, 76))
       val maxSegs = #maxSpkSegments lim
-      val maxHops = maxSegs + 16
+      val maxHopsInf = IntInf.+ (IntInf.fromInt maxSegs, IntInf.fromInt 16)
 
-      fun walkRecords (recNo : int, hops : int, visited : int list, segAcc : spk_segment_rec list, segCount : int) =
+      fun walkRecords (recNo : int, hops : int, visited : int rb_tree, segAcc : spk_segment_rec list, segCount : int) =
         if recNo = 0 then Vector.fromList (List.rev segAcc)
-        else if recNo < 2 orelse hops > maxHops then
+        else if recNo < 2 orelse IntInf.fromInt hops > maxHopsInf then
           formatErr (ctx, "invalid or cyclic DAF summary record link")
-        else if List.exists (fn v => v = recNo) visited then
+        else if rbMember Int.compare (recNo, visited) then
           formatErr (ctx, "cycle detected in DAF summary record chain")
         else
           let
@@ -689,11 +793,11 @@ struct
               if nsum < 0 orelse nsum > 25 then
                 formatErr (ctx, "invalid DAF summary count in record")
               else ()
-            val newSegCount = segCount + nsum
             val _ =
-              if newSegCount > maxSegs then
+              if nsum > maxSegs - segCount then
                 limitErr (ctx, "SPK segment count exceeds maxSpkSegments")
               else ()
+            val newSegCount = segCount + nsum
 
             fun readSegs (i, acc) =
               if i >= nsum then acc
@@ -737,12 +841,12 @@ struct
 
             val segAcc' = readSegs (0, segAcc)
           in
-            walkRecords (nextRec, hops + 1, recNo :: visited, segAcc', newSegCount)
+            walkRecords (nextRec, hops + 1, rbInsert Int.compare (recNo, visited), segAcc', newSegCount)
           end
 
       val segments =
         if fward = 0 then Vector.fromList []
-        else walkRecords (fward, 0, [], [], 0)
+        else walkRecords (fward, 0, RbE, [], 0)
     in
       {
         src = src,
@@ -860,9 +964,9 @@ struct
     else if z < ~1.0e~6 then
       let
         val nz = ~z
-        val sz = Math.sqrt nz
+        val sz = Real.min (Math.sqrt nz, 700.0)
       in
-        ((Math.cosh sz - 1.0) / nz, (Math.sinh sz - sz) / (nz * sz))
+        ((Math.cosh sz - 1.0) / (sz * sz), (Math.sinh sz - sz) / (sz * sz * sz))
       end
     else
       (
@@ -870,62 +974,94 @@ struct
         1.0 / 6.0 - z * (1.0 / 120.0 - z * (1.0 / 5040.0 - z / 362880.0))
       )
 
-  fun propagateTwoBodyKm (mu : real, {posKm = r0, velKmS = v0} : state_km, dtSec : real) : state_km =
-    if Real.== (dtSec, 0.0) then {posKm = r0, velKmS = v0}
-    else
-      let
-        val r0Mag = AstroConst.vecNorm r0
-        val v0Sq = AstroConst.vecDot (v0, v0)
-        val vr0 = AstroConst.vecDot (r0, v0) / r0Mag
-        val alpha = 2.0 / r0Mag - v0Sq / mu
-        val sqrtMu = Math.sqrt mu
-        val chiInit =
-          if alpha > 1.0e~9 then sqrtMu * alpha * dtSec
-          else
-            let
-              val raw = sqrtMu * dtSec / r0Mag
-            in
-              if Real.abs raw > 10.0 then (if dtSec >= 0.0 then 10.0 else ~10.0) else raw
-            end
-        fun solve (iter, chi) =
-          if iter >= 40 then chi
-          else
-            let
-              val chi2 = chi * chi
-              val z = alpha * chi2
-              val (c, s) = stumpffCS z
-              val rvr = r0Mag * vr0 / sqrtMu
-              val oneMinusAR = 1.0 - alpha * r0Mag
-              val fv = rvr * chi2 * c + oneMinusAR * chi2 * chi * s + r0Mag * chi - sqrtMu * dtSec
-              val fp = rvr * chi * (1.0 - z * s) + oneMinusAR * chi2 * c + r0Mag
-              val fpp = rvr * (1.0 - z * c) + oneMinusAR * chi * (1.0 - z * s)
-              val disc = Math.sqrt (Real.max (0.0, 16.0 * fp * fp - 20.0 * fv * fpp))
-              val denom = if fp >= 0.0 then fp + disc else fp - disc
-            in
-              if Real.abs fv <= 1.0e~14 * Real.max (1.0, r0Mag) orelse Real.== (denom, 0.0) then chi
-              else
-                let
-                  val dChi = ~5.0 * fv / denom
-                  val chiNext = chi + dChi
-                in
-                  if Real.abs dChi <= 1.0e~13 * Real.max (1.0, Real.abs chiNext) then chiNext
-                  else solve (iter + 1, chiNext)
-                end
-            end
-        val chi = solve (0, chiInit)
-        val chi2 = chi * chi
-        val z = alpha * chi2
-        val (c, s) = stumpffCS z
-        val f = 1.0 - (chi2 / r0Mag) * c
-        val g = dtSec - (chi2 * chi / sqrtMu) * s
-        val r = AstroConst.vecAdd (AstroConst.vecScale (f, r0), AstroConst.vecScale (g, v0))
-        val rMag = AstroConst.vecNorm r
-        val fdot = (sqrtMu / (rMag * r0Mag)) * chi * (z * s - 1.0)
-        val gdot = 1.0 - (chi2 / rMag) * c
-        val v = AstroConst.vecAdd (AstroConst.vecScale (fdot, r0), AstroConst.vecScale (gdot, v0))
-      in
-        {posKm = r, velKmS = v}
-      end
+  fun propagateTwoBodyKm (ctx : string, mu : real, st0 as {posKm = r0, velKmS = v0} : state_km, dtSec0 : real) : state_km =
+    let
+      val _ = ensureFiniteState (ctx, st0)
+      val _ =
+        if not (Real.isFinite mu) orelse mu <= 0.0 orelse not (Real.isFinite dtSec0) then
+          formatErr (ctx, "invalid two-body propagation parameters in SPK Type 5")
+        else ()
+    in
+      if Real.== (dtSec0, 0.0) then st0
+      else
+        let
+          val r0Mag = AstroConst.vecNorm r0
+          val _ =
+            if not (Real.isFinite r0Mag) orelse r0Mag <= 0.0 then
+              formatErr (ctx, "degenerate position vector in SPK Type 5")
+            else ()
+          val v0Sq = AstroConst.vecDot (v0, v0)
+          val vr0 = AstroConst.vecDot (r0, v0) / r0Mag
+          val alpha = 2.0 / r0Mag - v0Sq / mu
+          val sqrtMu = Math.sqrt mu
+          val dtSec =
+            if alpha > 1.0e~12 then
+              let
+                val period = twoPi / (sqrtMu * alpha * Math.sqrt alpha)
+              in
+                if Real.isFinite period andalso period > 0.0 andalso Real.abs dtSec0 > 0.5 * period then
+                  let
+                    val q = Real.realRound (dtSec0 / period)
+                  in
+                    if Real.isFinite q then dtSec0 - q * period else dtSec0
+                  end
+                else dtSec0
+              end
+            else dtSec0
+          val chiInit =
+            if alpha > 1.0e~9 then sqrtMu * alpha * dtSec
+            else
+              let
+                val raw = sqrtMu * dtSec / r0Mag
+              in
+                if Real.abs raw > 10.0 then (if dtSec >= 0.0 then 10.0 else ~10.0) else raw
+              end
+          fun solve (iter, chi) =
+            if iter >= 50 then chi
+            else
+              let
+                val chi2 = chi * chi
+                val z = alpha * chi2
+                val (c, s) = stumpffCS z
+                val rvr = r0Mag * vr0 / sqrtMu
+                val oneMinusAR = 1.0 - alpha * r0Mag
+                val fv = rvr * chi2 * c + oneMinusAR * chi2 * chi * s + r0Mag * chi - sqrtMu * dtSec
+                val fp = rvr * chi * (1.0 - z * s) + oneMinusAR * chi2 * c + r0Mag
+                val fpp = rvr * (1.0 - z * c) + oneMinusAR * chi * (1.0 - z * s)
+                val disc = Math.sqrt (Real.max (0.0, 16.0 * fp * fp - 20.0 * fv * fpp))
+                val denom = if fp >= 0.0 then fp + disc else fp - disc
+              in
+                if not (Real.isFinite fv) orelse not (Real.isFinite denom) then
+                  formatErr (ctx, "two-body propagation diverged in SPK Type 5")
+                else if Real.abs fv <= 1.0e~14 * Real.max (1.0, r0Mag) orelse Real.== (denom, 0.0) then chi
+                else
+                  let
+                    val dChi = ~5.0 * fv / denom
+                    val chiNext = chi + dChi
+                  in
+                    if Real.abs dChi <= 1.0e~13 * Real.max (1.0, Real.abs chiNext) then chiNext
+                    else solve (iter + 1, chiNext)
+                  end
+              end
+          val chi = solve (0, chiInit)
+          val chi2 = chi * chi
+          val z = alpha * chi2
+          val (c, s) = stumpffCS z
+          val f = 1.0 - (chi2 / r0Mag) * c
+          val g = dtSec - (chi2 * chi / sqrtMu) * s
+          val r = AstroConst.vecAdd (AstroConst.vecScale (f, r0), AstroConst.vecScale (g, v0))
+          val rMag = AstroConst.vecNorm r
+          val _ =
+            if not (Real.isFinite rMag) orelse rMag <= 0.0 then
+              formatErr (ctx, "degenerate propagated radius in SPK Type 5")
+            else ()
+          val fdot = (sqrtMu / (rMag * r0Mag)) * chi * (z * s - 1.0)
+          val gdot = 1.0 - (chi2 / rMag) * c
+          val v = AstroConst.vecAdd (AstroConst.vecScale (fdot, r0), AstroConst.vecScale (gdot, v0))
+        in
+          ensureFiniteState (ctx, {posKm = r, velKmS = v})
+        end
+    end
 
   fun binarySearchFirstGe (ctx, src, ord, fileSize, epochBaseAddr : int, n : int, et : real) : int =
     if n <= 1 then 0
@@ -956,14 +1092,14 @@ struct
         else ()
       val kqmax1 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 7))
       val _ =
-        if kqmax1 < 1 orelse kqmax1 > dlSize then
+        if kqmax1 < 1 orelse kqmax1 > dlSize + 1 then
           formatErr (ctx, "invalid KQMAX1 in SPK Type 1/21 record")
         else ()
       val kq0 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 8))
       val kq1 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 9))
       val kq2 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 10))
       fun checkKq kq =
-        if kq < 0 orelse kq >= dlSize orelse kq >= kqmax1 then
+        if kq < 0 orelse kq > dlSize orelse kq >= kqmax1 then
           formatErr (ctx, "invalid KQ in SPK Type 1/21 record")
         else ()
       val _ = (checkKq kq0; checkKq kq1; checkKq kq2)
@@ -978,7 +1114,10 @@ struct
         else
           let
             val gj = Vector.sub (mdaVec, j)
-            val _ = if Real.== (gj, 0.0) then formatErr (ctx, "zero stepsize in SPK Type 1/21") else ()
+            val _ =
+              if not (Real.isFinite gj) orelse Real.== (gj, 0.0) then
+                formatErr (ctx, "invalid or zero stepsize in SPK Type 1/21")
+              else ()
           in
             Array.update (fc, j + 1, tp / gj);
             Array.update (wc, j, delta / gj);
@@ -1053,10 +1192,10 @@ struct
           refVel + delta * sumDt (kq, 0.0)
         end
     in
-      {
+      ensureFiniteState (ctx, {
         posKm = AstroConst.vec3 (px, py, pz),
         velKmS = AstroConst.vec3 (evalVelComp 0, evalVelComp 1, evalVelComp 2)
-      }
+      })
     end
 
   fun lagrangeInterp (ts : real vector, ys : real vector, t : real) : real =
@@ -1193,6 +1332,14 @@ struct
     else if u >= Real.fromInt hi then hi
     else clampInt (lo, hi, Real.floor (Real.realRound u))
 
+  fun centeredWindowStart (ctx : string, u : real, w : int, n : int) : int =
+    if w mod 2 = 0 then
+      let val iLo = safeFloorClamp (ctx, u, 0, n - 1)
+      in clampInt (0, n - w, iLo - (w div 2) + 1) end
+    else
+      let val iMid = safeRoundClamp (ctx, u, 0, n - 1)
+      in clampInt (0, n - w, iMid - (w div 2)) end
+
   fun evalSpkSegment (k : spk_kernel, seg : spk_segment_rec, et : real) : state_km =
     let
       val ctx = "AstroEphem.evalSpkSegment"
@@ -1201,16 +1348,35 @@ struct
       val fs = #fileSize k
       val bAddr = #beginAddr seg
       val eAddr = #endAddr seg
-      val segLen = eAddr - bAddr + 1
+      val segLenInf = IntInf.+ (IntInf.- (IntInf.fromInt eAddr, IntInf.fromInt bAddr), IntInf.fromInt 1)
       val dtype = #dataType (#info seg)
       fun readAt (addr, cnt) = readDafDoubles (ctx, src, ord, fs, addr, cnt)
+      fun requireMinLen (minL : int) =
+        if IntInf.< (segLenInf, IntInf.fromInt minL) then
+          formatErr (ctx, "SPK segment too short for type " ^ Int.toString dtype)
+        else ()
+      fun validDirCount (ndir : IntInf.int, n : int) : bool =
+        let
+          val nInf = IntInf.fromInt n
+          val d1 = IntInf.div (IntInf.- (nInf, IntInf.fromInt 1), IntInf.fromInt 100)
+          val d2 = IntInf.div (nInf, IntInf.fromInt 100)
+        in
+          ndir = d1 orelse ndir = d2
+        end
     in
       case dtype of
         1 =>
           let
+            val _ = requireMinLen 73
             val n = exactIntFromReal (ctx, readDafDouble1 (ctx, src, ord, fs, eAddr))
             val _ =
-              if n < 1 orelse 72 * n + ((n - 1) div 100) + 1 <> segLen then
+              if n < 1 orelse IntInf.> (IntInf.fromInt n, segLenInf) then
+                formatErr (ctx, "corrupt SPK Type 1 segment directory")
+              else ()
+            val nInf = IntInf.fromInt n
+            val ndir = IntInf.- (segLenInf, IntInf.+ (IntInf.* (IntInf.fromInt 72, nInf), IntInf.fromInt 1))
+            val _ =
+              if not (validDirCount (ndir, n)) then
                 formatErr (ctx, "corrupt SPK Type 1 segment directory")
               else ()
             val idx = binarySearchFirstGe (ctx, src, ord, fs, bAddr + 71 * n, n, et)
@@ -1220,14 +1386,20 @@ struct
           end
       | 21 =>
           let
+            val _ = requireMinLen 18
             val tail = readAt (eAddr - 1, 2)
             val dlSize = exactIntFromReal (ctx, Vector.sub (tail, 0))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 1))
-            val recSiz = 4 * dlSize + 11
             val _ =
-              if dlSize < 1 orelse dlSize > 100 orelse n < 1
-                 orelse n * recSiz + n + ((n - 1) div 100) + 2 <> segLen
-              then formatErr (ctx, "corrupt SPK Type 21 segment directory")
+              if dlSize < 1 orelse dlSize > 100 orelse n < 1 orelse IntInf.> (IntInf.fromInt n, segLenInf) then
+                formatErr (ctx, "corrupt SPK Type 21 segment directory")
+              else ()
+            val recSiz = 4 * dlSize + 11
+            val nInf = IntInf.fromInt n
+            val ndir = IntInf.- (segLenInf, IntInf.+ (IntInf.* (nInf, IntInf.fromInt (recSiz + 1)), IntInf.fromInt 2))
+            val _ =
+              if not (validDirCount (ndir, n)) then
+                formatErr (ctx, "corrupt SPK Type 21 segment directory")
               else ()
             val idx = binarySearchFirstGe (ctx, src, ord, fs, bAddr + n * recSiz, n, et)
             val recVec = readAt (bAddr + recSiz * idx, recSiz)
@@ -1236,18 +1408,20 @@ struct
           end
       | 2 =>
           let
+            val _ = requireMinLen 9
             val tail = readAt (eAddr - 3, 4)
             val initEt = Vector.sub (tail, 0)
             val intLen = Vector.sub (tail, 1)
             val rsize = exactIntFromReal (ctx, Vector.sub (tail, 2))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
-            val ncoeff = (rsize - 2) div 3
             val _ =
               if not (Real.isFinite initEt) orelse not (Real.isFinite intLen) orelse intLen <= 0.0
-                 orelse rsize < 5 orelse (rsize - 2) mod 3 <> 0
-                 orelse ncoeff > 256 orelse n < 1 orelse n * rsize + 4 <> segLen
+                 orelse rsize < 5 orelse rsize > 2 + 3 * 256 orelse (rsize - 2) mod 3 <> 0
+                 orelse n < 1 orelse IntInf.> (IntInf.fromInt n, segLenInf)
+                 orelse IntInf.+ (IntInf.* (IntInf.fromInt n, IntInf.fromInt rsize), IntInf.fromInt 4) <> segLenInf
               then formatErr (ctx, "corrupt SPK Type 2 segment directory")
               else ()
+            val ncoeff = (rsize - 2) div 3
             val idx = safeFloorClamp (ctx, (et - initEt) / intLen, 0, n - 1)
             val recVec = readAt (bAddr + idx * rsize, rsize)
             val mid = Vector.sub (recVec, 0)
@@ -1257,26 +1431,29 @@ struct
                 formatErr (ctx, "non-positive or non-finite radius in SPK Type 2")
               else ()
             val tau = (et - mid) / radius
+            val _ = if Real.isFinite tau then () else formatErr (ctx, "non-finite Chebyshev tau in SPK Type 2")
             val (px, vx) = evalChebPosVel (recVec, 2, ncoeff, tau, radius)
             val (py, vy) = evalChebPosVel (recVec, 2 + ncoeff, ncoeff, tau, radius)
             val (pz, vz) = evalChebPosVel (recVec, 2 + 2 * ncoeff, ncoeff, tau, radius)
           in
-            {posKm = AstroConst.vec3 (px, py, pz), velKmS = AstroConst.vec3 (vx, vy, vz)}
+            ensureFiniteState (ctx, {posKm = AstroConst.vec3 (px, py, pz), velKmS = AstroConst.vec3 (vx, vy, vz)})
           end
       | 3 =>
           let
+            val _ = requireMinLen 12
             val tail = readAt (eAddr - 3, 4)
             val initEt = Vector.sub (tail, 0)
             val intLen = Vector.sub (tail, 1)
             val rsize = exactIntFromReal (ctx, Vector.sub (tail, 2))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
-            val ncoeff = (rsize - 2) div 6
             val _ =
               if not (Real.isFinite initEt) orelse not (Real.isFinite intLen) orelse intLen <= 0.0
-                 orelse rsize < 8 orelse (rsize - 2) mod 6 <> 0
-                 orelse ncoeff > 256 orelse n < 1 orelse n * rsize + 4 <> segLen
+                 orelse rsize < 8 orelse rsize > 2 + 6 * 256 orelse (rsize - 2) mod 6 <> 0
+                 orelse n < 1 orelse IntInf.> (IntInf.fromInt n, segLenInf)
+                 orelse IntInf.+ (IntInf.* (IntInf.fromInt n, IntInf.fromInt rsize), IntInf.fromInt 4) <> segLenInf
               then formatErr (ctx, "corrupt SPK Type 3 segment directory")
               else ()
+            val ncoeff = (rsize - 2) div 6
             val idx = safeFloorClamp (ctx, (et - initEt) / intLen, 0, n - 1)
             val recVec = readAt (bAddr + idx * rsize, rsize)
             val mid = Vector.sub (recVec, 0)
@@ -1286,8 +1463,9 @@ struct
                 formatErr (ctx, "non-positive or non-finite radius in SPK Type 3")
               else ()
             val tau = (et - mid) / radius
+            val _ = if Real.isFinite tau then () else formatErr (ctx, "non-finite Chebyshev tau in SPK Type 3")
           in
-            {
+            ensureFiniteState (ctx, {
               posKm = AstroConst.vec3 (
                 evalChebValOnly (recVec, 2, ncoeff, tau),
                 evalChebValOnly (recVec, 2 + ncoeff, ncoeff, tau),
@@ -1298,16 +1476,21 @@ struct
                 evalChebValOnly (recVec, 2 + 4 * ncoeff, ncoeff, tau),
                 evalChebValOnly (recVec, 2 + 5 * ncoeff, ncoeff, tau)
               )
-            }
+            })
           end
       | 5 =>
           let
+            val _ = requireMinLen 9
             val tail = readAt (eAddr - 1, 2)
             val gm = Vector.sub (tail, 0)
             val n = exactIntFromReal (ctx, Vector.sub (tail, 1))
-            val ndir = segLen - (7 * n + 2)
             val _ =
-              if not (Real.isFinite gm) orelse gm <= 0.0 orelse n < 1 orelse (ndir <> (n - 1) div 100 andalso ndir <> n div 100) then
+              if not (Real.isFinite gm) orelse gm <= 0.0 orelse n < 1 orelse IntInf.> (IntInf.fromInt n, segLenInf) then
+                formatErr (ctx, "corrupt SPK Type 5 segment directory")
+              else ()
+            val ndir = IntInf.- (segLenInf, IntInf.+ (IntInf.* (IntInf.fromInt 7, IntInf.fromInt n), IntInf.fromInt 2))
+            val _ =
+              if not (validDirCount (ndir, n)) then
                 formatErr (ctx, "corrupt SPK Type 5 segment directory")
               else ()
             fun readState idx =
@@ -1320,19 +1503,30 @@ struct
             val epAddr = bAddr + 6 * n
             val idx = binarySearchFirstGe (ctx, src, ord, fs, epAddr, n, et)
             val eIdx = readDafDouble1 (ctx, src, ord, fs, epAddr + idx)
+            val _ =
+              if Real.isFinite eIdx then ()
+              else formatErr (ctx, "non-finite epoch in SPK Type 5 segment")
           in
-            if idx = 0 andalso et <= eIdx then
-              propagateTwoBodyKm (gm, readState 0, et - eIdx)
+            if n = 1 then
+              propagateTwoBodyKm (ctx, gm, readState 0, et - eIdx)
+            else if idx = 0 andalso et <= eIdx then
+              propagateTwoBodyKm (ctx, gm, readState 0, et - eIdx)
             else if idx = n - 1 andalso et >= eIdx then
-              propagateTwoBodyKm (gm, readState (n - 1), et - eIdx)
+              propagateTwoBodyKm (ctx, gm, readState (n - 1), et - eIdx)
             else
               let
-                val i0 = if et < eIdx andalso idx > 0 then idx - 1 else idx
+                val i0 =
+                  if et < eIdx andalso idx > 0 then idx - 1
+                  else if idx >= n - 1 then n - 2
+                  else idx
                 val i1 = i0 + 1
                 val t0 = readDafDouble1 (ctx, src, ord, fs, epAddr + i0)
                 val t1 = readDafDouble1 (ctx, src, ord, fs, epAddr + i1)
-                val s0 = propagateTwoBodyKm (gm, readState i0, et - t0)
-                val s1 = propagateTwoBodyKm (gm, readState i1, et - t1)
+                val _ =
+                  if Real.isFinite t0 andalso Real.isFinite t1 then ()
+                  else formatErr (ctx, "non-finite epoch bracket in SPK Type 5 segment")
+                val s0 = propagateTwoBodyKm (ctx, gm, readState i0, et - t0)
+                val s1 = propagateTwoBodyKm (ctx, gm, readState i1, et - t1)
                 val span = t1 - t0
               in
                 if span <= 0.0 then s0
@@ -1343,30 +1537,31 @@ struct
                     val dw = ~0.5 * (pi / span) * Math.sin (pi * u)
                     val pDiff = AstroConst.vecSub (#posKm s0, #posKm s1)
                   in
-                    {
+                    ensureFiniteState (ctx, {
                       posKm = AstroConst.vecAdd (AstroConst.vecScale (w, #posKm s0), AstroConst.vecScale (1.0 - w, #posKm s1)),
                       velKmS = AstroConst.vecAdd (
                         AstroConst.vecAdd (AstroConst.vecScale (w, #velKmS s0), AstroConst.vecScale (1.0 - w, #velKmS s1)),
                         AstroConst.vecScale (dw, pDiff))
-                    }
+                    })
                   end
               end
           end
       | 8 =>
           let
+            val _ = requireMinLen 10
             val tail = readAt (eAddr - 3, 4)
             val startEt = Vector.sub (tail, 0)
             val stepEt = Vector.sub (tail, 1)
             val deg = exactIntFromReal (ctx, Vector.sub (tail, 2))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
-            val w = deg + 1
             val _ =
               if not (Real.isFinite startEt) orelse not (Real.isFinite stepEt) orelse stepEt <= 0.0
-                 orelse deg < 0 orelse w > 64 orelse n < w orelse 6 * n + 4 <> segLen then
-                formatErr (ctx, "corrupt SPK Type 8 segment directory")
+                 orelse deg < 0 orelse deg > 63 orelse n < deg + 1 orelse IntInf.> (IntInf.fromInt n, segLenInf)
+                 orelse IntInf.+ (IntInf.* (IntInf.fromInt 6, IntInf.fromInt n), IntInf.fromInt 4) <> segLenInf
+              then formatErr (ctx, "corrupt SPK Type 8 segment directory")
               else ()
-            val iMid = safeRoundClamp (ctx, (et - startEt) / stepEt, 0, n - 1)
-            val first = clampInt (0, n - w, iMid - (w div 2))
+            val w = deg + 1
+            val first = centeredWindowStart (ctx, (et - startEt) / stepEt, w, n)
             val stVec = readAt (bAddr + 6 * first, 6 * w)
             val ts = Vector.tabulate (w, fn i => startEt + Real.fromInt (first + i) * stepEt)
             fun comp c =
@@ -1380,13 +1575,18 @@ struct
           end
       | 9 =>
           let
+            val _ = requireMinLen 9
             val tail = readAt (eAddr - 1, 2)
             val deg = exactIntFromReal (ctx, Vector.sub (tail, 0))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 1))
-            val w = deg + 1
-            val ndir = segLen - (7 * n + 2)
             val _ =
-              if deg < 0 orelse w > 64 orelse n < w orelse (ndir <> (n - 1) div 100 andalso ndir <> n div 100) then
+              if deg < 0 orelse deg > 63 orelse n < deg + 1 orelse IntInf.> (IntInf.fromInt n, segLenInf) then
+                formatErr (ctx, "corrupt SPK Type 9 segment directory")
+              else ()
+            val w = deg + 1
+            val ndir = IntInf.- (segLenInf, IntInf.+ (IntInf.* (IntInf.fromInt 7, IntInf.fromInt n), IntInf.fromInt 2))
+            val _ =
+              if not (validDirCount (ndir, n)) then
                 formatErr (ctx, "corrupt SPK Type 9 segment directory")
               else ()
             val epAddr = bAddr + 6 * n
@@ -1405,20 +1605,21 @@ struct
           end
       | 12 =>
           let
+            val _ = requireMinLen 10
             val tail = readAt (eAddr - 3, 4)
             val startEt = Vector.sub (tail, 0)
             val stepEt = Vector.sub (tail, 1)
             val deg = exactIntFromReal (ctx, Vector.sub (tail, 2))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
-            val w = (deg + 1) div 2
             val _ =
               if not (Real.isFinite startEt) orelse not (Real.isFinite stepEt) orelse stepEt <= 0.0
-                 orelse deg < 1 orelse (deg + 1) mod 2 <> 0 orelse w > 32
-                 orelse n < w orelse 6 * n + 4 <> segLen
+                 orelse deg < 1 orelse deg > 63 orelse (deg + 1) mod 2 <> 0
+                 orelse n < (deg + 1) div 2 orelse IntInf.> (IntInf.fromInt n, segLenInf)
+                 orelse IntInf.+ (IntInf.* (IntInf.fromInt 6, IntInf.fromInt n), IntInf.fromInt 4) <> segLenInf
               then formatErr (ctx, "corrupt SPK Type 12 segment directory")
               else ()
-            val iMid = safeRoundClamp (ctx, (et - startEt) / stepEt, 0, n - 1)
-            val first = clampInt (0, n - w, iMid - (w div 2))
+            val w = (deg + 1) div 2
+            val first = centeredWindowStart (ctx, (et - startEt) / stepEt, w, n)
             val stVec = readAt (bAddr + 6 * first, 6 * w)
             val ts = Vector.tabulate (w, fn i => startEt + Real.fromInt (first + i) * stepEt)
             fun comp c =
@@ -1436,15 +1637,20 @@ struct
           end
       | 13 =>
           let
+            val _ = requireMinLen 9
             val tail = readAt (eAddr - 1, 2)
             val deg = exactIntFromReal (ctx, Vector.sub (tail, 0))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 1))
-            val w = (deg + 1) div 2
-            val ndir = segLen - (7 * n + 2)
             val _ =
-              if deg < 1 orelse (deg + 1) mod 2 <> 0 orelse w > 32 orelse n < w
-                 orelse (ndir <> (n - 1) div 100 andalso ndir <> n div 100)
+              if deg < 1 orelse deg > 63 orelse (deg + 1) mod 2 <> 0
+                 orelse n < (deg + 1) div 2 orelse IntInf.> (IntInf.fromInt n, segLenInf)
               then formatErr (ctx, "corrupt SPK Type 13 segment directory")
+              else ()
+            val w = (deg + 1) div 2
+            val ndir = IntInf.- (segLenInf, IntInf.+ (IntInf.* (IntInf.fromInt 7, IntInf.fromInt n), IntInf.fromInt 2))
+            val _ =
+              if not (validDirCount (ndir, n)) then
+                formatErr (ctx, "corrupt SPK Type 13 segment directory")
               else ()
             val epAddr = bAddr + 6 * n
             val idx = binarySearchFirstGe (ctx, src, ord, fs, epAddr, n, et)
@@ -1466,6 +1672,7 @@ struct
           end
       | 20 =>
           let
+            val _ = requireMinLen 13
             val tail = readAt (eAddr - 6, 7)
             val dscale = Vector.sub (tail, 0)
             val tscale = Vector.sub (tail, 1)
@@ -1474,21 +1681,23 @@ struct
             val intLen = Vector.sub (tail, 4)
             val rsize = exactIntFromReal (ctx, Vector.sub (tail, 5))
             val n = exactIntFromReal (ctx, Vector.sub (tail, 6))
-            val ncoeff = (rsize div 3) - 1
             val _ =
               if not (Real.isFinite dscale) orelse not (Real.isFinite tscale)
                  orelse not (Real.isFinite initJd) orelse not (Real.isFinite initFr)
                  orelse not (Real.isFinite intLen)
                  orelse dscale <= 0.0 orelse tscale <= 0.0 orelse intLen <= 0.0
-                 orelse rsize < 6 orelse rsize mod 3 <> 0 orelse ncoeff > 256
-                 orelse n < 1 orelse n * rsize + 7 <> segLen
+                 orelse rsize < 6 orelse rsize > 3 * 257 orelse rsize mod 3 <> 0
+                 orelse n < 1 orelse IntInf.> (IntInf.fromInt n, segLenInf)
+                 orelse IntInf.+ (IntInf.* (IntInf.fromInt n, IntInf.fromInt rsize), IntInf.fromInt 7) <> segLenInf
               then formatErr (ctx, "corrupt SPK Type 20 segment directory")
               else ()
-            val etDays = (et / daySec + dj00 - initJd) - initFr
+            val ncoeff = (rsize div 3) - 1
+            val etDays = (dj00 - initJd) + (et / daySec - initFr)
             val idx = safeFloorClamp (ctx, etDays / intLen, 0, n - 1)
             val midDays = (Real.fromInt idx + 0.5) * intLen
             val halfSpanDays = 0.5 * intLen
             val tau = (etDays - midDays) / halfSpanDays
+            val _ = if Real.isFinite tau then () else formatErr (ctx, "non-finite Chebyshev tau in SPK Type 20")
             val halfSpanTu = (halfSpanDays * daySec) / tscale
             val velScale = dscale / tscale
             val recVec = readAt (bAddr + idx * rsize, rsize)
@@ -1506,7 +1715,7 @@ struct
             val (py, vy) = comp 1
             val (pz, vz) = comp 2
           in
-            {posKm = AstroConst.vec3 (px, py, pz), velKmS = AstroConst.vec3 (vx, vy, vz)}
+            ensureFiniteState (ctx, {posKm = AstroConst.vec3 (px, py, pz), velKmS = AstroConst.vec3 (vx, vy, vz)})
           end
       | _ => unsupportedErr (ctx, "unsupported SPK data type " ^ Int.toString dtype)
     end
@@ -1592,11 +1801,16 @@ struct
             val ncomp = if i = 11 then 2 else if i = 14 then 1 else 3
           in
             if off1 <= 0 orelse ncf <= 0 orelse nsub <= 0 then maxEnd1 (i + 1, acc)
-            else if ncf > 256 orelse nsub > 256 then
-              limitErr (ctx, "JPL DE Chebyshev coefficient counts exceed safety bound")
+            else if ncf > 256 orelse nsub > 256 orelse off1 > 131072 then
+              limitErr (ctx, "JPL DE Chebyshev table bounds exceed safety limit")
             else
-              let val end1 = off1 + ncomp * ncf * nsub - 1
-              in maxEnd1 (i + 1, Int.max (acc, end1)) end
+              let
+                val end1 = off1 + ncomp * ncf * nsub - 1
+              in
+                if end1 > 131072 then
+                  limitErr (ctx, "oversized JPL DE record length")
+                else maxEnd1 (i + 1, Int.max (acc, end1))
+              end
           end
 
       val ncoeff = maxEnd1 (0, 0)
@@ -1686,9 +1900,14 @@ struct
           formatErr (ctx, "invalid JPL DE sub-interval span")
         else ()
       val dtBlk = (tdb1 - t0) + tdb2
+      val _ =
+        if not (Real.isFinite dtBlk) orelse dtBlk < ~1.0e~6 orelse dtBlk > blockLen + 1.0e~6 then
+          formatErr (ctx, "JPL DE block epoch mismatch")
+        else ()
       val sub = safeFloorClamp (ctx, dtBlk / subDays, 0, nsub - 1)
       val subStart = t0 + Real.fromInt sub * subDays
       val tau = 2.0 * (((tdb1 - subStart) + tdb2) / subDays) - 1.0
+      val _ = if Real.isFinite tau then () else formatErr (ctx, "non-finite Chebyshev tau in JPL DE block")
       val halfSubSec = 0.5 * subDays * daySec
       val subByteBase = (off1 - 1 + sub * 3 * ncf) * 8
       val coeffs = Vector.tabulate (3 * ncf, fn i =>
@@ -1697,7 +1916,7 @@ struct
       val (py, vy) = evalChebPosVel (coeffs, ncf, ncf, tau, halfSubSec)
       val (pz, vz) = evalChebPosVel (coeffs, 2 * ncf, ncf, tau, halfSubSec)
     in
-      {posKm = AstroConst.vec3 (px, py, pz), velKmS = AstroConst.vec3 (vx, vy, vz)}
+      ensureFiniteState (ctx, {posKm = AstroConst.vec3 (px, py, pz), velKmS = AstroConst.vec3 (vx, vy, vz)})
     end
 
   (* ---- ERFA iauEpv00 (Simon et al. 1994 / VSOP2000) ---- *)
@@ -2645,10 +2864,19 @@ struct
           am21 * x + am22 * y + am23 * z,
           am32 * y + am33 * z
         )
+      val ph = rot (ph0, ph1, ph2)
+      val vh = rot (vh0, vh1, vh2)
+      val pb = rot (pb0, pb1, pb2)
+      val vb = rot (vb0, vb1, vb2)
+      fun vecFinite ({x, y, z} : AstroConst.vec3) =
+        Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
+      val _ =
+        if vecFinite ph andalso vecFinite vh andalso vecFinite pb andalso vecFinite vb then ()
+        else outOfRangeErr ("AstroEphem.epv00", "epoch outside valid numerical range for epv00")
     in
       {
-        heliocentric = {pos = rot (ph0, ph1, ph2), vel = rot (vh0, vh1, vh2)},
-        barycentric = {pos = rot (pb0, pb1, pb2), vel = rot (vb0, vb1, vb2)}
+        heliocentric = {pos = ph, vel = vh},
+        barycentric = {pos = pb, vel = vb}
       }
     end
 
@@ -2702,6 +2930,9 @@ struct
       val t3 = t2 * t
       val t4 = t3 * t
       val t5 = t4 * t
+      val _ =
+        if Real.isFinite t andalso Real.isFinite t5 then ()
+        else outOfRangeErr ("AstroEphem.evalVsop87e", "epoch outside valid numerical range for VSOP87E")
       val tpow = Vector.fromList [1.0, t, t2, t3, t4, t5]
 
       fun evalCoord ic =
@@ -2744,11 +2975,15 @@ struct
         pos = AstroConst.vec3 (x, y, z),
         vel = AstroConst.vec3 (vx, vy, vz)
       })
+      val posKm = AstroConst.vecScale (auKm, #pos pvAu)
+      val velKmS = AstroConst.vecScale (auKm / daySec, #vel pvAu)
+      val _ =
+        if Real.isFinite (#x posKm) andalso Real.isFinite (#y posKm) andalso Real.isFinite (#z posKm)
+           andalso Real.isFinite (#x velKmS) andalso Real.isFinite (#y velKmS) andalso Real.isFinite (#z velKmS)
+        then ()
+        else outOfRangeErr ("AstroEphem.evalVsop87e", "non-finite VSOP87E state at extreme epoch")
     in
-      {
-        posKm = AstroConst.vecScale (auKm, #pos pvAu),
-        velKmS = AstroConst.vecScale (auKm / daySec, #vel pvAu)
-      }
+      {posKm = posKm, velKmS = velKmS}
     end
 
   (* ---- ELP2000-82B Full Evaluation (Chapront-Touze & Chapront 1983, 1988) ---- *)
@@ -2838,17 +3073,88 @@ struct
 
   fun evalElp2000IcrsKm (tdb1 : real, tdb2 : real) : state_km =
     let
+      val ctx = "AstroEphem.evalElp2000"
       val t = ((tdb1 - dj00) + tdb2) / djc
       val t2 = t * t
       val t3 = t2 * t
       val t4 = t3 * t
+      val _ =
+        if Real.isFinite t andalso Real.isFinite t4 then ()
+        else outOfRangeErr (ctx, "epoch outside valid numerical range for ELP2000-82B")
 
-      fun d1 k = Vector.sub (elpDel1, k)
-      fun d2 k = Vector.sub (elpDel2, k)
-      fun d3 k = Vector.sub (elpDel3, k)
-      fun d4 k = Vector.sub (elpDel4, k)
-      fun p0 j = Vector.sub (elpPlan0, j)
-      fun p1 j = Vector.sub (elpPlan1, j)
+      val lp1 = 0.10180391e~4
+      val lp2 = 0.47020439e~6
+      val lp3 = ~0.5417367e~9
+      val lp4 = ~0.2507948e~11
+      val lp5 = 0.463486e~14
+      val lq1 = ~0.113469002e~3
+      val lq2 = 0.12372674e~6
+      val lq3 = 0.1265417e~8
+      val lq4 = ~0.1371808e~11
+      val lq5 = ~0.320334e~14
+
+      val pw = (lp1 + lp2 * t + lp3 * t2 + lp4 * t3 + lp5 * t4) * t
+      val dpw = lp1 + 2.0 * lp2 * t + 3.0 * lp3 * t2 + 4.0 * lp4 * t3 + 5.0 * lp5 * t4
+      val qw = (lq1 + lq2 * t + lq3 * t2 + lq4 * t3 + lq5 * t4) * t
+      val dqw = lq1 + 2.0 * lq2 * t + 3.0 * lq3 * t2 + 4.0 * lq4 * t3 + 5.0 * lq5 * t4
+      val pqRadicand = 1.0 - pw * pw - qw * qw
+      val _ =
+        if Real.isFinite pqRadicand andalso pqRadicand > 1.0e~12 then ()
+        else outOfRangeErr (ctx, "epoch outside ELP2000-82B Laskar precession validity domain")
+
+      val d1_0 = Vector.sub (elpDel1, 0)
+      val d1_1 = Vector.sub (elpDel1, 1)
+      val d1_2 = Vector.sub (elpDel1, 2)
+      val d1_3 = Vector.sub (elpDel1, 3)
+      val d1_4 = Vector.sub (elpDel1, 4)
+      val d2_0 = Vector.sub (elpDel2, 0)
+      val d2_1 = Vector.sub (elpDel2, 1)
+      val d2_2 = Vector.sub (elpDel2, 2)
+      val d2_3 = Vector.sub (elpDel2, 3)
+      val d2_4 = Vector.sub (elpDel2, 4)
+      val d3_0 = Vector.sub (elpDel3, 0)
+      val d3_1 = Vector.sub (elpDel3, 1)
+      val d3_2 = Vector.sub (elpDel3, 2)
+      val d3_3 = Vector.sub (elpDel3, 3)
+      val d3_4 = Vector.sub (elpDel3, 4)
+      val d4_0 = Vector.sub (elpDel4, 0)
+      val d4_1 = Vector.sub (elpDel4, 1)
+      val d4_2 = Vector.sub (elpDel4, 2)
+      val d4_3 = Vector.sub (elpDel4, 3)
+      val d4_4 = Vector.sub (elpDel4, 4)
+
+      val d1T = d1_0 + t * (d1_1 + t * (d1_2 + t * (d1_3 + t * d1_4)))
+      val d2T = d2_0 + t * (d2_1 + t * (d2_2 + t * (d2_3 + t * d2_4)))
+      val d3T = d3_0 + t * (d3_1 + t * (d3_2 + t * (d3_3 + t * d3_4)))
+      val d4T = d4_0 + t * (d4_1 + t * (d4_2 + t * (d4_3 + t * d4_4)))
+      val dd1T = d1_1 + t * (2.0 * d1_2 + t * (3.0 * d1_3 + t * 4.0 * d1_4))
+      val dd2T = d2_1 + t * (2.0 * d2_2 + t * (3.0 * d2_3 + t * 4.0 * d2_4))
+      val dd3T = d3_1 + t * (2.0 * d3_2 + t * (3.0 * d3_3 + t * 4.0 * d3_4))
+      val dd4T = d4_1 + t * (2.0 * d4_2 + t * (3.0 * d4_3 + t * 4.0 * d4_4))
+
+      val d1Lin = d1_0 + d1_1 * t
+      val d2Lin = d2_0 + d2_1 * t
+      val d3Lin = d3_0 + d3_1 * t
+      val d4Lin = d4_0 + d4_1 * t
+      val zetaLin = elpZeta0 + elpZeta1 * t
+
+      val p1_0 = Vector.sub (elpPlan1, 0)
+      val p1_1 = Vector.sub (elpPlan1, 1)
+      val p1_2 = Vector.sub (elpPlan1, 2)
+      val p1_3 = Vector.sub (elpPlan1, 3)
+      val p1_4 = Vector.sub (elpPlan1, 4)
+      val p1_5 = Vector.sub (elpPlan1, 5)
+      val p1_6 = Vector.sub (elpPlan1, 6)
+      val p1_7 = Vector.sub (elpPlan1, 7)
+
+      val pt0 = Vector.sub (elpPlan0, 0) + p1_0 * t
+      val pt1 = Vector.sub (elpPlan0, 1) + p1_1 * t
+      val pt2 = Vector.sub (elpPlan0, 2) + p1_2 * t
+      val pt3 = Vector.sub (elpPlan0, 3) + p1_3 * t
+      val pt4 = Vector.sub (elpPlan0, 4) + p1_4 * t
+      val pt5 = Vector.sub (elpPlan0, 5) + p1_5 * t
+      val pt6 = Vector.sub (elpPlan0, 6) + p1_6 * t
+      val pt7 = Vector.sub (elpPlan0, 7) + p1_7 * t
 
       val delCorr = elpDelNp - elpAm * elpDelNu
 
@@ -2870,13 +3176,8 @@ struct
                 val tgv = #b1 tm + elpDtasm * #b5 tm
                 val c0 = if isDist then #a tm - 2.0 * #a tm * elpDelNu / 3.0 else #a tm
                 val x = c0 + tgv * delCorr + #b2 tm * elpDelG + #b3 tm * elpDelE + #b4 tm * elpDelEp
-                val y0 = off0 + i1 * d1 0 + i2 * d2 0 + i3 * d3 0 + i4 * d4 0
-                val y1 = i1 * d1 1 + i2 * d2 1 + i3 * d3 1 + i4 * d4 1
-                val y2 = i1 * d1 2 + i2 * d2 2 + i3 * d3 2 + i4 * d4 2
-                val y3 = i1 * d1 3 + i2 * d2 3 + i3 * d3 3 + i4 * d4 3
-                val y4 = i1 * d1 4 + i2 * d2 4 + i3 * d3 4 + i4 * d4 4
-                val y = y0 + t * (y1 + t * (y2 + t * (y3 + t * y4)))
-                val dydt = y1 + t * (2.0 * y2 + t * (3.0 * y3 + t * 4.0 * y4))
+                val y = off0 + i1 * d1T + i2 * d2T + i3 * d3T + i4 * d4T
+                val dydt = i1 * dd1T + i2 * dd2T + i3 * dd3T + i4 * dd4T
                 val sy = Math.sin y
                 val cy = Math.cos y
               in
@@ -2901,9 +3202,8 @@ struct
                 val i3 = Real.fromInt (#i3 tm)
                 val i4 = Real.fromInt (#i4 tm)
                 val amp = #amp tm
-                val y0 = #pha tm * degToRad + iz * elpZeta0 + i1 * d1 0 + i2 * d2 0 + i3 * d3 0 + i4 * d4 0
-                val y1 = iz * elpZeta1 + i1 * d1 1 + i2 * d2 1 + i3 * d3 1 + i4 * d4 1
-                val y = y0 + y1 * t
+                val y = #pha tm * degToRad + iz * zetaLin + i1 * d1Lin + i2 * d2Lin + i3 * d3Lin + i4 * d4Lin
+                val y1 = iz * elpZeta1 + i1 * d1_1 + i2 * d2_1 + i3 * d3_1 + i4 * d4_1
                 val sy = Math.sin y
                 val cy = Math.cos y
               in
@@ -2938,26 +3238,26 @@ struct
                 val f10 = Real.fromInt (#i10 tm)
                 val f11 = Real.fromInt (#i11 tm)
                 val amp = #amp tm
-                val (y0Sum, y1Sum) =
+                val (ySum, y1Sum) =
                   if isTable1 then
                     (
-                      f9 * d1 0 + f10 * d3 0 + f11 * d4 0
-                      + f1 * p0 0 + f2 * p0 1 + f3 * p0 2 + f4 * p0 3
-                      + f5 * p0 4 + f6 * p0 5 + f7 * p0 6 + f8 * p0 7,
-                      f9 * d1 1 + f10 * d3 1 + f11 * d4 1
-                      + f1 * p1 0 + f2 * p1 1 + f3 * p1 2 + f4 * p1 3
-                      + f5 * p1 4 + f6 * p1 5 + f7 * p1 6 + f8 * p1 7
+                      f9 * d1Lin + f10 * d3Lin + f11 * d4Lin
+                      + f1 * pt0 + f2 * pt1 + f3 * pt2 + f4 * pt3
+                      + f5 * pt4 + f6 * pt5 + f7 * pt6 + f8 * pt7,
+                      f9 * d1_1 + f10 * d3_1 + f11 * d4_1
+                      + f1 * p1_0 + f2 * p1_1 + f3 * p1_2 + f4 * p1_3
+                      + f5 * p1_4 + f6 * p1_5 + f7 * p1_6 + f8 * p1_7
                     )
                   else
                     (
-                      f8 * d1 0 + f9 * d2 0 + f10 * d3 0 + f11 * d4 0
-                      + f1 * p0 0 + f2 * p0 1 + f3 * p0 2 + f4 * p0 3
-                      + f5 * p0 4 + f6 * p0 5 + f7 * p0 6,
-                      f8 * d1 1 + f9 * d2 1 + f10 * d3 1 + f11 * d4 1
-                      + f1 * p1 0 + f2 * p1 1 + f3 * p1 2 + f4 * p1 3
-                      + f5 * p1 4 + f6 * p1 5 + f7 * p1 6
+                      f8 * d1Lin + f9 * d2Lin + f10 * d3Lin + f11 * d4Lin
+                      + f1 * pt0 + f2 * pt1 + f3 * pt2 + f4 * pt3
+                      + f5 * pt4 + f6 * pt5 + f7 * pt6,
+                      f8 * d1_1 + f9 * d2_1 + f10 * d3_1 + f11 * d4_1
+                      + f1 * p1_0 + f2 * p1_1 + f3 * p1_2 + f4 * p1_3
+                      + f5 * p1_4 + f6 * p1_5 + f7 * p1_6
                     )
-                val y = #pha tm * degToRad + y0Sum + y1Sum * t
+                val y = #pha tm * degToRad + ySum
                 val sy = Math.sin y
                 val cy = Math.cos y
               in
@@ -3014,23 +3314,7 @@ struct
       val dx2 = ddist * cb * sl - dist * sb * sl * dlat + dist * cb * cl * dlon
       val dx3 = ddist * sb + dist * cb * dlat
 
-      val lp1 = 0.10180391e~4
-      val lp2 = 0.47020439e~6
-      val lp3 = ~0.5417367e~9
-      val lp4 = ~0.2507948e~11
-      val lp5 = 0.463486e~14
-      val lq1 = ~0.113469002e~3
-      val lq2 = 0.12372674e~6
-      val lq3 = 0.1265417e~8
-      val lq4 = ~0.1371808e~11
-      val lq5 = ~0.320334e~14
-
-      val pw = (lp1 + lp2 * t + lp3 * t2 + lp4 * t3 + lp5 * t4) * t
-      val dpw = lp1 + 2.0 * lp2 * t + 3.0 * lp3 * t2 + 4.0 * lp4 * t3 + 5.0 * lp5 * t4
-      val qw = (lq1 + lq2 * t + lq3 * t2 + lq4 * t3 + lq5 * t4) * t
-      val dqw = lq1 + 2.0 * lq2 * t + 3.0 * lq3 * t2 + 4.0 * lq4 * t3 + 5.0 * lq5 * t4
-
-      val sRad = Math.sqrt (1.0 - pw * pw - qw * qw)
+      val sRad = Math.sqrt pqRadicand
       val ra = 2.0 * sRad
       val dra = ~2.0 * (pw * dpw + qw * dqw) / sRad
 
@@ -3067,8 +3351,15 @@ struct
         pos = AstroConst.vec3 (rx, ry, rz),
         vel = AstroConst.vec3 (vx, vy, vz)
       })
+      val posKm = #pos pvIcrs
+      val velKmS = #vel pvIcrs
+      val _ =
+        if Real.isFinite (#x posKm) andalso Real.isFinite (#y posKm) andalso Real.isFinite (#z posKm)
+           andalso Real.isFinite (#x velKmS) andalso Real.isFinite (#y velKmS) andalso Real.isFinite (#z velKmS)
+        then ()
+        else outOfRangeErr (ctx, "non-finite ELP2000-82B state at extreme epoch")
     in
-      {posKm = #pos pvIcrs, velKmS = #vel pvIcrs}
+      {posKm = posKm, velKmS = velKmS}
     end
 
   (* ---- Meeus Ch. 37 Pluto (Table 37.A, 43 Terms) ---- *)
@@ -3181,11 +3472,15 @@ struct
         pos = AstroConst.vec3 (x, y, z),
         vel = AstroConst.vec3 (vx, vy, vz)
       })
+      val posKm = AstroConst.vecScale (auKm, #pos pvIcrs)
+      val velKmS = AstroConst.vecScale (auKm / daySec, #vel pvIcrs)
+      val _ =
+        if Real.isFinite (#x posKm) andalso Real.isFinite (#y posKm) andalso Real.isFinite (#z posKm)
+           andalso Real.isFinite (#x velKmS) andalso Real.isFinite (#y velKmS) andalso Real.isFinite (#z velKmS)
+        then ()
+        else outOfRangeErr ("AstroEphem.evalPluto", "non-finite Pluto state at extreme epoch")
     in
-      {
-        posKm = AstroConst.vecScale (auKm, #pos pvIcrs),
-        velKmS = AstroConst.vecScale (auKm / daySec, #vel pvIcrs)
-      }
+      {posKm = posKm, velKmS = velKmS}
     end
 
   (* ---- Unified Barycentric State Lookup ---- *)
@@ -3213,11 +3508,11 @@ struct
     velKmS = AstroConst.vec3 (0.0, 0.0, 0.0)
   }
 
-  (* Standish (1982) / Aoki et al. (1983) / ERFA iauFk524 inverse: FK4 -> FK5 *)
+  (* Standish (1982) / NAIF SPICE chgirf B1950 (FK4) -> J2000 (FK5) position matrix *)
   val fk4ToFk5Mat : AstroConst.mat3 = {
-    r00 =  0.9999256795, r01 =  0.0111814828, r02 =  0.0048590039,
-    r10 = ~0.0111814828, r11 =  0.9999374849, r12 = ~0.0000271771,
-    r20 = ~0.0048590038, r21 = ~0.0000271557, r22 =  0.9999881946
+    r00 =  0.9999256795, r01 = ~0.0111814828, r02 = ~0.0048590038,
+    r10 =  0.0111814828, r11 =  0.9999374849, r12 = ~0.0000271557,
+    r20 =  0.0048590039, r21 = ~0.0000271771, r22 =  0.9999881946
   }
 
   val eclipJ2000ToJ2000Mat : AstroConst.mat3 =
@@ -3241,14 +3536,21 @@ struct
         }
     | _ => unsupportedErr (ctx, "unsupported SPK reference frame ID " ^ Int.toString frameId)
 
-  fun spkBfsChain (ks : spk_kernel list, targetId : int, observerId : int, et : real) : state_km option =
+  fun cmpIntPair ((a1, b1), (a2, b2)) =
+    case Int.compare (a1, a2) of
+      EQUAL => Int.compare (b1, b2)
+    | ord => ord
+
+  fun spkBfsPath (ks : spk_kernel list, targetId : int, observerId : int, et : real)
+      : (int * spk_kernel * spk_segment_rec) list option =
     let
       val ctx = "AstroEphem.stateRelative"
       val _ =
         List.app (fn k =>
           if !(#closed k) then ioErr (ctx, "SPK kernel is closed") else ()) ks
     in
-      if targetId = observerId then SOME zeroState
+      if targetId = observerId then SOME []
+      else if not (Real.isFinite et) then NONE
       else
         let
           fun collectKernel (k : spk_kernel, acc, seenPairs) =
@@ -3264,61 +3566,71 @@ struct
                     val ctr = #centerId info
                   in
                     if et >= #startEtSec info andalso et <= #stopEtSec info
-                       andalso not (List.exists (fn (t0, c0) => t0 = tgt andalso c0 = ctr) sp)
-                    then loop (i - 1, (k, seg) :: a, (tgt, ctr) :: sp)
+                       andalso not (rbMember cmpIntPair ((tgt, ctr), sp))
+                    then loop (i - 1, (k, seg) :: a, rbInsert cmpIntPair ((tgt, ctr), sp))
                     else loop (i - 1, a, sp)
                   end
             in
               loop (Vector.length segs - 1, acc, seenPairs)
             end
 
-          val (activeRev, _) = List.foldl (fn (k, (a, sp)) => collectKernel (k, a, sp)) ([], []) ks
+          val (activeRev, _) = List.foldl (fn (k, (a, sp)) => collectKernel (k, a, sp)) ([], RbE) ks
           val active = List.rev activeRev
 
-          (* BFS from observerId to targetId *)
-          fun hasVisited (v : int, vis : int list) = List.exists (fn x => x = v) vis
-
-          fun bfs (queue : (int * (int * spk_kernel * spk_segment_rec) list) list, visited : int list) =
-            case queue of
-              [] => NONE
+          (* BFS from observerId to targetId using O(1) two-list FIFO queue and O(log V) RB visited set *)
+          fun bfs (qFront : (int * (int * spk_kernel * spk_segment_rec) list) list,
+                   qBack : (int * (int * spk_kernel * spk_segment_rec) list) list,
+                   visited : int rb_tree) =
+            case qFront of
+              [] =>
+                (case qBack of
+                   [] => NONE
+                 | _ => bfs (List.rev qBack, [], visited))
             | (node, pathRev) :: qRest =>
                 if node = targetId then SOME (List.rev pathRev)
                 else
                   let
-                    fun expand ([], qAcc, visAcc) = (qAcc, visAcc)
-                      | expand ((k, seg) :: rest, qAcc, visAcc) =
+                    fun expand ([], qbAcc, visAcc) = (qbAcc, visAcc)
+                      | expand ((k, seg) :: rest, qbAcc, visAcc) =
                           let
                             val info = #info seg
                             val t = #targetId info
                             val c = #centerId info
                           in
-                            if c = node andalso not (hasVisited (t, visAcc)) then
-                              expand (rest, qAcc @ [(t, (1, k, seg) :: pathRev)], t :: visAcc)
-                            else if t = node andalso not (hasVisited (c, visAcc)) then
-                              expand (rest, qAcc @ [(c, (~1, k, seg) :: pathRev)], c :: visAcc)
+                            if c = node andalso not (rbMember Int.compare (t, visAcc)) then
+                              expand (rest, (t, (1, k, seg) :: pathRev) :: qbAcc, rbInsert Int.compare (t, visAcc))
+                            else if t = node andalso not (rbMember Int.compare (c, visAcc)) then
+                              expand (rest, (c, (~1, k, seg) :: pathRev) :: qbAcc, rbInsert Int.compare (c, visAcc))
                             else
-                              expand (rest, qAcc, visAcc)
+                              expand (rest, qbAcc, visAcc)
                           end
-                    val (qNext, visNext) = expand (active, qRest, visited)
+                    val (qbNext, visNext) = expand (active, qBack, visited)
                   in
-                    bfs (qNext, visNext)
+                    bfs (qRest, qbNext, visNext)
                   end
         in
-          case bfs ([(observerId, [])], [observerId]) of
-            NONE => NONE
-          | SOME steps =>
-              let
-                val total = List.foldl (fn ((sign, k, seg), acc) =>
-                  let
-                    val stRaw = evalSpkSegment (k, seg, et)
-                    val st = spkFrameToIcrs (ctx, #frameId (#info seg), stRaw)
-                  in
-                    if sign > 0 then addState (acc, st) else subState (acc, st)
-                  end) zeroState steps
-              in
-                SOME total
-              end
+          bfs ([(observerId, [])], [], rbInsert Int.compare (observerId, RbE))
         end
+    end
+
+  fun spkBfsChain (ks : spk_kernel list, targetId : int, observerId : int, et : real) : state_km option =
+    let
+      val ctx = "AstroEphem.stateRelative"
+    in
+      case spkBfsPath (ks, targetId, observerId, et) of
+        NONE => NONE
+      | SOME steps =>
+          let
+            val total = List.foldl (fn ((sign, k, seg), acc) =>
+              let
+                val stRaw = evalSpkSegment (k, seg, et)
+                val st = spkFrameToIcrs (ctx, #frameId (#info seg), stRaw)
+              in
+                if sign > 0 then addState (acc, st) else subState (acc, st)
+              end) zeroState steps
+          in
+            SOME total
+          end
     end
 
   fun spkChainState (ks : spk_kernel list, targetId : int, observerId : int, tdb1 : real, tdb2 : real) : state_km =
@@ -3335,7 +3647,7 @@ struct
 
   fun spkConnected (ks : spk_kernel list, aId : int, bId : int, et : real) : bool =
     if aId = bId then true
-    else Option.isSome (spkBfsChain (ks, aId, bId, et))
+    else Option.isSome (spkBfsPath (ks, aId, bId, et))
 
   fun spkRootForPair (ks : spk_kernel list, targetId : int, observerId : int, tdb1 : real, tdb2 : real) : int =
     let
@@ -3473,13 +3785,15 @@ struct
 
   (* ---- Relativistic Aberration & Solar Deflection ---- *)
 
-  fun ldSun (p, e, emAu) =
+  (* ERFA iauLd: gravitational light deflection by the Sun for finite-distance bodies.
+     p = unit(obs -> tgt), q = unit(sun -> tgt), e = unit(sun -> obs), emAu = |obs - sun| in AU. *)
+  fun ldSun (p, q, e, emAu) =
     let
       val dlim = 1.0e~6 / Real.max (emAu * emAu, 1.0)
-      val qpe = AstroConst.vecAdd (p, e)
-      val qdqpe = AstroConst.vecDot (p, qpe)
+      val qpe = AstroConst.vecAdd (q, e)
+      val qdqpe = AstroConst.vecDot (q, qpe)
       val w = (erfaSrs / emAu) / Real.max (qdqpe, dlim)
-      val p1 = AstroConst.vecAdd (p, AstroConst.vecScale (w, AstroConst.vecCross (p, AstroConst.vecCross (e, p))))
+      val p1 = AstroConst.vecAdd (p, AstroConst.vecScale (w, AstroConst.vecCross (p, AstroConst.vecCross (e, q))))
       val (u, _) = AstroConst.vecUnit p1
     in
       u
@@ -3523,13 +3837,16 @@ struct
                       let
                         val eVec = AstroConst.vecSub (#posKm obsState, #posKm sunState)
                         val eKm = AstroConst.vecNorm eVec
+                        val qVec = AstroConst.vecAdd (#posKm relState, eVec)
+                        val qKm = AstroConst.vecNorm qVec
                       in
-                        if eKm > 1000.0 then
+                        if eKm > 1000.0 andalso qKm > 1000.0 then
                           let
                             val eAu = eKm / auKm
                             val eh = AstroConst.vecScale (1.0 / eKm, eVec)
+                            val qh = AstroConst.vecScale (1.0 / qKm, qVec)
                           in
-                            (ldSun (u0, eh, eAu), eAu)
+                            (ldSun (u0, qh, eh, eAu), eAu)
                           end
                         else (u0, 0.0)
                       end
@@ -3550,6 +3867,7 @@ struct
 
   fun solveLightTimeTargetRoot (prov : provider, rootId : int, target : body, obsPosKm : AstroConst.vec3, tdbObs : AstroTime.t) : state_km * real =
     let
+      val ctx = "AstroEphem.solveLightTime"
       fun iter (k, lt) =
         let
           val tEmit = AstroTime.addSeconds (tdbObs, ~lt)
@@ -3557,12 +3875,15 @@ struct
           val tgt = stateRelativeToRoot (prov, rootId, target, e1, e2)
           val d = AstroConst.vecNorm (AstroConst.vecSub (#posKm tgt, obsPosKm))
           val ltNew = d / cKmS
+          val _ =
+            if Real.isFinite ltNew then ()
+            else invalidArg (ctx, "non-finite light-time distance")
         in
           if k <= 1 orelse Real.abs (ltNew - lt) <= 1.0e~12 then (tgt, ltNew)
           else iter (k - 1, ltNew)
         end
     in
-      iter (4, 0.0)
+      iter (10, 0.0)
     end
 
   fun solveLightTimeTarget (prov : provider, target : body, obsPosKm : AstroConst.vec3, tdbObs : AstroTime.t) : state_km * real =
@@ -3574,6 +3895,8 @@ struct
         if AstroTime.scaleOf time = AstroTime.TDB then time
         else AstroTime.convert AstroTime.defaultContext AstroTime.TDB time
       val (tdb1, tdb2) = AstroTime.toJd2 tdbTime
+      val tgtNorm = normalizeBody target
+      val obsNorm = normalizeBody observer
     in
       case prov of
         SpkStack ks =>
@@ -3609,34 +3932,60 @@ struct
                 end
           end
       | _ =>
-          let
-            val obsState = barycentricStateKm (prov, observer, tdb1, tdb2)
-          in
-            case mode of
-              Geometric =>
-                let
-                  val tgtState = barycentricStateKm (prov, target, tdb1, tdb2)
-                  val rel = subState (tgtState, obsState)
-                  val lt = AstroConst.vecNorm (#posKm rel) / cKmS
-                in
-                  {state = rel, lightTimeSec = lt}
-                end
-            | LightTime =>
-                let
-                  val (tgtState, lt) = solveLightTimeTargetRoot (prov, 0, target, #posKm obsState, tdbTime)
-                  val rel = subState (tgtState, obsState)
-                in
-                  {state = rel, lightTimeSec = lt}
-                end
-            | Apparent =>
-                let
-                  val (tgtState, lt) = solveLightTimeTargetRoot (prov, 0, target, #posKm obsState, tdbTime)
-                  val relLt = subState (tgtState, obsState)
-                  val relApp = applyApparentToState (prov, 0, target, obsState, relLt, tdb1, tdb2)
-                in
-                  {state = relApp, lightTimeSec = lt}
-                end
-          end
+          (case (prov, mode, tgtNorm, obsNorm) of
+             (BuiltInFull, Geometric, Moon, Earth) =>
+               let
+                 val rel = evalElp2000IcrsKm (tdb1, tdb2)
+               in
+                 {state = rel, lightTimeSec = AstroConst.vecNorm (#posKm rel) / cKmS}
+               end
+           | (BuiltInFull, Geometric, Earth, Moon) =>
+               let
+                 val rel = scaleState (~1.0, evalElp2000IcrsKm (tdb1, tdb2))
+               in
+                 {state = rel, lightTimeSec = AstroConst.vecNorm (#posKm rel) / cKmS}
+               end
+           | (JplDe k, Geometric, Moon, Earth) =>
+               let
+                 val rel = evalJplDeBody (k, 9, tdb1, tdb2)
+               in
+                 {state = rel, lightTimeSec = AstroConst.vecNorm (#posKm rel) / cKmS}
+               end
+           | (JplDe k, Geometric, Earth, Moon) =>
+               let
+                 val rel = scaleState (~1.0, evalJplDeBody (k, 9, tdb1, tdb2))
+               in
+                 {state = rel, lightTimeSec = AstroConst.vecNorm (#posKm rel) / cKmS}
+               end
+           | _ =>
+               let
+                 val obsState = barycentricStateKm (prov, observer, tdb1, tdb2)
+               in
+                 case mode of
+                   Geometric =>
+                     let
+                       val tgtState = barycentricStateKm (prov, target, tdb1, tdb2)
+                       val rel = subState (tgtState, obsState)
+                       val lt = AstroConst.vecNorm (#posKm rel) / cKmS
+                     in
+                       {state = rel, lightTimeSec = lt}
+                     end
+                 | LightTime =>
+                     let
+                       val (tgtState, lt) = solveLightTimeTargetRoot (prov, 0, target, #posKm obsState, tdbTime)
+                       val rel = subState (tgtState, obsState)
+                     in
+                       {state = rel, lightTimeSec = lt}
+                     end
+                 | Apparent =>
+                     let
+                       val (tgtState, lt) = solveLightTimeTargetRoot (prov, 0, target, #posKm obsState, tdbTime)
+                       val relLt = subState (tgtState, obsState)
+                       val relApp = applyApparentToState (prov, 0, target, obsState, relLt, tdb1, tdb2)
+                     in
+                       {state = relApp, lightTimeSec = lt}
+                     end
+               end)
     end
 
   fun observerStateGcrsKm (prov : provider, rootId : int, obsCtx : AstroFrame.obs_context, tdb1 : real, tdb2 : real) : state_km =
@@ -3752,14 +4101,15 @@ struct
 
   fun saturnRingTiltSinB (sunToSat : AstroConst.vec3, satToObs : AstroConst.vec3) : real =
     let
-      (* Saturn IAU 2015 north pole at J2000: alpha0 = 40.589 deg, delta0 = 83.537 deg *)
+      (* Saturn IAU 2015 north pole at J2000: alpha0 = 40.589 deg, delta0 = 83.537 deg.
+         Both Sun and observer must be on the same side of the ring plane (satToSun . pole and satToObs . pole same sign). *)
       val pole = AstroConst.sphericalToUnit {
         lon = AstroConst.deg 40.589,
         lat = AstroConst.deg 83.537
       }
-      val (uSun, _) = AstroConst.vecUnit sunToSat
+      val (uSunToSat, _) = AstroConst.vecUnit sunToSat
       val (uObs, _) = AstroConst.vecUnit satToObs
-      val bSun = AstroConst.vecDot (uSun, pole)
+      val bSun = ~(AstroConst.vecDot (uSunToSat, pole))
       val bObs = AstroConst.vecDot (uObs, pole)
     in
       if bSun * bObs <= 0.0 then 0.0
@@ -3786,12 +4136,15 @@ struct
           end
       | MercuryBarycenter => computeApparentMag (Mercury, rAu, deltaAu, phaseDeg, sunToTgt, tgtToObs)
       | Venus =>
-          let
-            val phi = evalPoly (phaseDeg, [0.0, ~1.044e~3, 3.687e~4, ~2.814e~6]) +
-              8.938e~9 * phaseDeg * phaseDeg * phaseDeg * phaseDeg * phaseDeg * phaseDeg
-          in
-            SOME (~4.384 + 5.0 * log10 (rAu * deltaAu) + phi)
-          end
+          if phaseDeg >= 163.7 then
+            (* Mallama & Hilton (2018) forward-scattering branch for 163.7 <= phase <= 179 deg *)
+            SOME (236.05828 + 5.0 * log10 (rAu * deltaAu) - 2.81914 * phaseDeg + 8.39034e~3 * phaseDeg * phaseDeg)
+          else
+            let
+              val phi = evalPoly (phaseDeg, [0.0, ~1.044e~3, 3.687e~4, ~2.814e~6, 8.938e~9])
+            in
+              SOME (~4.384 + 5.0 * log10 (rAu * deltaAu) + phi)
+            end
       | VenusBarycenter => computeApparentMag (Venus, rAu, deltaAu, phaseDeg, sunToTgt, tgtToObs)
       | Mars =>
           let
@@ -3848,52 +4201,56 @@ struct
   fun physicalEphem prov obsCtx target =
     let
       val (obsState, relObsTgt, lt, tdb1, tdb2) = computeObsToTargetState (prov, obsCtx, LightTime, target)
-      val tdbTime = AstroTime.fromJd2 (AstroTime.TDB, tdb1, tdb2)
-      val tEmit = AstroTime.addSeconds (tdbTime, ~lt)
-      val (e1, e2) = AstroTime.toJd2 tEmit
-      val tgtBary = barycentricStateKm (prov, target, e1, e2)
-      val sunAtObs = barycentricStateKm (prov, Sun, tdb1, tdb2)
-      val sunAtEmit = barycentricStateKm (prov, Sun, e1, e2)
-      val obsToSun = AstroConst.vecSub (#posKm sunAtObs, #posKm obsState)
       val obsToTgt = #posKm relObsTgt
       val distKm = AstroConst.vecNorm obsToTgt
       val deltaAu = distKm / auKm
-
       val normTgt = normalizeBody target
-      val (elongRad, phaseRad) =
-        if normTgt = Sun then (0.0, 0.0)
-        else
-          let
-            val el = vecAngleRad (obsToSun, obsToTgt)
-            val tgtToSun = AstroConst.vecSub (#posKm sunAtEmit, #posKm tgtBary)
-            val tgtToObs = AstroConst.vecScale (~1.0, obsToTgt)
-            val ph = vecAngleRad (tgtToSun, tgtToObs)
-          in
-            (el, ph)
-          end
-
-      val illum = 0.5 * (1.0 + Math.cos phaseRad)
       val angDiamRad =
         case bodyRadiusKm target of
           SOME rKm => 2.0 * Math.atan2 (rKm, distKm)
         | NONE => 0.0
-
-      val sunToTgt = AstroConst.vecSub (#posKm tgtBary, #posKm sunAtEmit)
-      val rSunTgtAu = AstroConst.vecNorm sunToTgt / auKm
-      val appMag =
-        if normTgt = Sun then
-          computeApparentMag (Sun, 1.0, deltaAu, 0.0, sunToTgt, AstroConst.vecScale (~1.0, obsToTgt))
-        else if rSunTgtAu > 0.0 then
-          computeApparentMag (target, rSunTgtAu, deltaAu, phaseRad * radToDeg, sunToTgt, AstroConst.vecScale (~1.0, obsToTgt))
-        else NONE
     in
-      {
-        elongation = AstroConst.rad elongRad,
-        phaseAngle = AstroConst.rad phaseRad,
-        illuminatedFraction = illum,
-        angularDiameter = AstroConst.rad angDiamRad,
-        apparentMag = appMag
-      }
+      if normTgt = Sun then
+        {
+          elongation = AstroConst.rad 0.0,
+          phaseAngle = AstroConst.rad 0.0,
+          illuminatedFraction = 1.0,
+          angularDiameter = AstroConst.rad angDiamRad,
+          apparentMag = computeApparentMag (Sun, 1.0, deltaAu, 0.0, obsToTgt, AstroConst.vecScale (~1.0, obsToTgt))
+        }
+      else
+        let
+          val rootId =
+            case prov of
+              SpkStack ks => spkRootForPair (ks, bodyToNaifId target, 399, tdb1, tdb2)
+            | _ => 0
+          val tdbTime = AstroTime.fromJd2 (AstroTime.TDB, tdb1, tdb2)
+          val tEmit = AstroTime.addSeconds (tdbTime, ~lt)
+          val (e1, e2) = AstroTime.toJd2 tEmit
+          val tgtPos = AstroConst.vecAdd (#posKm obsState, obsToTgt)
+          val sunAtObs = stateRelativeToRoot (prov, rootId, Sun, tdb1, tdb2)
+          val sunAtEmit = stateRelativeToRoot (prov, rootId, Sun, e1, e2)
+          val obsToSun = AstroConst.vecSub (#posKm sunAtObs, #posKm obsState)
+          val el = vecAngleRad (obsToSun, obsToTgt)
+          val tgtToSun = AstroConst.vecSub (#posKm sunAtEmit, tgtPos)
+          val tgtToObs = AstroConst.vecScale (~1.0, obsToTgt)
+          val ph = vecAngleRad (tgtToSun, tgtToObs)
+          val illum = 0.5 * (1.0 + Math.cos ph)
+          val sunToTgt = AstroConst.vecSub (tgtPos, #posKm sunAtEmit)
+          val rSunTgtAu = AstroConst.vecNorm sunToTgt / auKm
+          val appMag =
+            if rSunTgtAu > 0.0 then
+              computeApparentMag (target, rSunTgtAu, deltaAu, ph * radToDeg, sunToTgt, tgtToObs)
+            else NONE
+        in
+          {
+            elongation = AstroConst.rad el,
+            phaseAngle = AstroConst.rad ph,
+            illuminatedFraction = illum,
+            angularDiameter = AstroConst.rad angDiamRad,
+            apparentMag = appMag
+          }
+        end
     end
 
   (* ---- Root-Finding Utilities via Optimize.brent / Optimize.brentMin ---- *)
@@ -4008,7 +4365,12 @@ struct
           val stepSec =
             if spanSec >= 600.0 then 600.0
             else Real.max (1.0, spanSec / 20.0)
-          val nSteps = Real.ceil (spanSec / stepSec)
+          val rawSteps = spanSec / stepSec
+          val _ =
+            if not (Real.isFinite rawSteps) orelse rawSteps > 1000000.0 then
+              limitErr (ctx, "search window exceeds maximum rise/set step limit")
+            else ()
+          val nSteps = Real.ceil rawSteps
           val dt = spanSec / Real.fromInt nSteps
 
           fun evalAtSec s =
@@ -4019,9 +4381,6 @@ struct
             in
               (s, tm, res, #altGeomRad res - h0)
             end
-
-          val samples = Vector.tabulate (nSteps + 1, fn i =>
-            evalAtSec (if i = nSteps then spanSec else Real.fromInt i * dt))
 
           fun wrapPiVal x = AstroConst.toRad (AstroConst.wrapPi (AstroConst.rad x))
 
@@ -4038,21 +4397,23 @@ struct
               })
             end
 
-          fun scan (i, acc) =
+          fun scan (i, prevSample, acc) =
             if i >= nSteps then acc
             else
               let
-                val (s0, _, r0, f0) = Vector.sub (samples, i)
-                val (s1, _, r1, f1) = Vector.sub (samples, i + 1)
+                val (s0, _, r0, f0) = prevSample
+                val s1 = if i + 1 = nSteps then spanSec else Real.fromInt (i + 1) * dt
+                val curSample as (_, _, r1, f1) = evalAtSec s1
+                val isLast = (i + 1 = nSteps)
 
                 val acc1 =
-                  if (f0 <= 0.0 andalso f1 > 0.0) orelse (Real.== (f0, 0.0) andalso i = 0 andalso f1 > 0.0) then
+                  if (f0 <= 0.0 andalso f1 > 0.0) orelse (isLast andalso f0 < 0.0 andalso Real.== (f1, 0.0)) then
                     let
                       val sRoot = brentRoot (fn s => #4 (evalAtSec s), s0, s1, 1.0e~4, 40)
                     in
                       buildEvent (Rise, sRoot) :: acc
                     end
-                  else if (f0 >= 0.0 andalso f1 < 0.0) orelse (Real.== (f0, 0.0) andalso i = 0 andalso f1 < 0.0) then
+                  else if (f0 >= 0.0 andalso f1 < 0.0) orelse (isLast andalso f0 > 0.0 andalso Real.== (f1, 0.0)) then
                     let
                       val sRoot = brentRoot (fn s => #4 (evalAtSec s), s0, s1, 1.0e~4, 40)
                     in
@@ -4063,7 +4424,9 @@ struct
                 val ha0 = #haRad r0
                 val ha1 = #haRad r1
                 val acc2 =
-                  if ha0 <= 0.0 andalso ha1 > 0.0 andalso Real.abs (ha1 - ha0) < halfPi then
+                  if ((ha0 <= 0.0 andalso ha1 > 0.0) orelse (isLast andalso ha0 < 0.0 andalso Real.== (ha1, 0.0)))
+                     andalso Real.abs (ha1 - ha0) < halfPi
+                  then
                     let
                       val sRoot = brentRoot (fn s => #haRad (#3 (evalAtSec s)), s0, s1, 1.0e~4, 40)
                     in
@@ -4074,7 +4437,9 @@ struct
                 val lha0 = wrapPiVal (ha0 - pi)
                 val lha1 = wrapPiVal (ha1 - pi)
                 val acc3 =
-                  if lha0 <= 0.0 andalso lha1 > 0.0 andalso Real.abs (lha1 - lha0) < halfPi then
+                  if ((lha0 <= 0.0 andalso lha1 > 0.0) orelse (isLast andalso lha0 < 0.0 andalso Real.== (lha1, 0.0)))
+                     andalso Real.abs (lha1 - lha0) < halfPi
+                  then
                     let
                       val sRoot = brentRoot (fn s => wrapPiVal (#haRad (#3 (evalAtSec s)) - pi), s0, s1, 1.0e~4, 40)
                     in
@@ -4082,10 +4447,10 @@ struct
                     end
                   else acc2
               in
-                scan (i + 1, acc3)
+                scan (i + 1, curSample, acc3)
               end
 
-          val rawEvents = scan (0, [])
+          val rawEvents = scan (0, evalAtSec 0.0, [])
           val sorted = mergeSortBy (fn ((a, _), (b, _)) => Real.compare (a, b)) rawEvents
         in
           List.map #2 sorted
@@ -4104,16 +4469,12 @@ struct
       val gamb = AstroConst.rad ((~0.052928 + (10.556378 + (0.4932044 + (~0.00031238 + (~0.000002788 + 0.0000000260 * t) * t) * t) * t) * t) * arcsecToRad)
       val phib = AstroConst.rad ((84381.412819 + (~46.811016 + (0.0511268 + (0.00053289 + (~0.000000440 + (~0.0000000176) * t) * t) * t) * t) * t) * arcsecToRad)
       val psib = (~0.041775 + (5038.481484 + (1.5584175 + (~0.00018522 + (~0.000026452 + (~0.0000000148) * t) * t) * t) * t) * t) * arcsecToRad
-      val epsa = AstroConst.toRad (AstroFrame.meanObliquity06 tt)
-      val {dPsi, dEps} = AstroFrame.nutation (AstroFrame.Iau2006_2000A, tt)
-      val psi = AstroConst.rad (psib + AstroConst.toRad dPsi)
-      val eps = AstroConst.rad (epsa + AstroConst.toRad dEps)
+      val {dPsi, ...} = AstroFrame.nutation (AstroFrame.Iau2006_2000A, tt)
+      val psi = psib + AstroConst.toRad dPsi
       val r0 = AstroConst.mat3RotZ gamb
       val r1 = AstroConst.mat3Mul (AstroConst.mat3RotX phib, r0)
-      val r2 = AstroConst.mat3Mul (AstroConst.mat3RotZ (AstroConst.rad (~(AstroConst.toRad psi))), r1)
-      val rnpb = AstroConst.mat3Mul (AstroConst.mat3RotX (AstroConst.rad (~(AstroConst.toRad eps))), r2)
     in
-      AstroConst.mat3Mul (AstroConst.mat3RotX eps, rnpb)
+      AstroConst.mat3Mul (AstroConst.mat3RotZ (AstroConst.rad (~psi)), r1)
     end
 
   fun moonSunEclLonDiffRad (prov : provider, timeCtx : AstroTime.context, tm : AstroTime.t) : real =
@@ -4211,17 +4572,22 @@ struct
       val {rS, vS, rM, vM, poleGcrs} = besselianAxisAndMoon (prov, timeCtx, tm)
       val g = AstroConst.vecSub (rS, rM)
       val (aAxis, gDist) = AstroConst.vecUnit g
-      val dVec = AstroConst.vecSub (rM, AstroConst.vecScale (AstroConst.vecDot (rM, aAxis), aAxis))
+      val zM = AstroConst.vecDot (rM, aAxis)
+      val zS = AstroConst.vecDot (rS, aAxis)
+      val dVec = AstroConst.vecSub (rM, AstroConst.vecScale (zM, aAxis))
       val dKm = AstroConst.vecNorm dVec
       val iAxis0 = AstroConst.vecCross (poleGcrs, aAxis)
       val (iAxis, _) = AstroConst.vecUnit iAxis0
       val jAxis = AstroConst.vecCross (aAxis, iAxis)
       val xRe = AstroConst.vecDot (rM, iAxis) / earthEqRadiusKm
       val yRe = AstroConst.vecDot (rM, jAxis) / earthEqRadiusKm
-      val vxRe = AstroConst.vecDot (AstroConst.vecSub (vM, vS), iAxis) / earthEqRadiusKm
-      val vyRe = AstroConst.vecDot (AstroConst.vecSub (vM, vS), jAxis) / earthEqRadiusKm
-      val zM = AstroConst.vecDot (rM, aAxis)
-      val zS = AstroConst.vecDot (rS, aAxis)
+      (* Exact Besselian fundamental-plane shadow velocity: d(rM - zM * aAxis)/dt projected onto (i, j) *)
+      val ratio = zM / gDist
+      val vShadow = AstroConst.vecSub (
+        AstroConst.vecScale (1.0 + ratio, vM),
+        AstroConst.vecScale (ratio, vS))
+      val vxRe = AstroConst.vecDot (vShadow, iAxis) / earthEqRadiusKm
+      val vyRe = AstroConst.vecDot (vShadow, jAxis) / earthEqRadiusKm
     in
       {
         dKm = dKm,
@@ -4231,7 +4597,11 @@ struct
         vyRe = vyRe,
         zM = zM,
         zS = zS,
-        gDist = gDist
+        gDist = gDist,
+        aAxis = aAxis,
+        iAxis = iAxis,
+        jAxis = jAxis,
+        poleGcrs = poleGcrs
       }
     end
 
@@ -4279,12 +4649,22 @@ struct
                 if l2 < 0.0 then SolarTotal
                 else if l2Surf < 0.0 then SolarHybrid
                 else SolarAnnular
+              val zMSurf = #zM c - rhoZ * earthEqRadiusKm
+              val zSSurf = #zS c - rhoZ * earthEqRadiusKm
               val mag =
-                (rMoonUmb / (#zM c - rhoZ * earthEqRadiusKm)) /
-                (sunRadiusKm / (#zS c - rhoZ * earthEqRadiusKm))
-              (* Subsolar Earth surface rotational speed on fundamental plane ~ omega * cos(lat) ~ 0.0000729 * 0.9 *)
-              val omegaReS = wfSiderealRadS * Math.sqrt (Real.max (0.0, 1.0 - 0.1 * absGamma * absGamma))
-              val relSpeedReS = hypot2 (#vxRe c - omegaReS, #vyRe c)
+                if zMSurf > 0.0 andalso zSSurf > 0.0 then
+                  (rMoonUmb / zMSurf) / (sunRadiusKm / zSSurf)
+                else 0.0
+              (* Exact 3D rotational velocity of Earth's surface at greatest eclipse point *)
+              val rSurf = AstroConst.vecAdd (
+                AstroConst.vecAdd (
+                  AstroConst.vecScale (#xRe c, #iAxis c),
+                  AstroConst.vecScale (#yRe c, #jAxis c)),
+                AstroConst.vecScale (rhoZ, #aAxis c))
+              val vSurf = AstroConst.vecCross (AstroConst.vecScale (wfSiderealRadS, #poleGcrs c), rSurf)
+              val vsx = AstroConst.vecDot (vSurf, #iAxis c)
+              val vsy = AstroConst.vecDot (vSurf, #jAxis c)
+              val relSpeedReS = hypot2 (#vxRe c - vsx, #vyRe c - vsy)
               val dur =
                 if relSpeedReS > 1.0e~9 then SOME (2.0 * Real.abs l2Surf / relSpeedReS)
                 else NONE
@@ -4424,6 +4804,7 @@ struct
       val _ =
         if not (Real.isFinite spanDays) then invalidArg (ctx, "non-finite time bounds")
         else if spanDays < 0.0 then invalidArg (ctx, "start must be <= stop")
+        else if spanDays > 3652500.0 then limitErr (ctx, "eclipse search window exceeds 10,000-year limit")
         else ()
       val scanStart = AstroTime.addDays (start, ~1.0)
       val scanStop = AstroTime.addDays (stop, 1.0)

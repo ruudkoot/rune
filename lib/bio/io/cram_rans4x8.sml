@@ -39,14 +39,16 @@ struct
     let
       val freqs = Array.array (256, 0)
       val cums = Array.array (256, 0)
+      val seen = Array.array (256, false)
       val symMap = Array.array (totFreq, Word8.fromInt 0)
       val firstSym = byteAt (v, startPos, endPos)
-      val (f0, p1) = CramVarint.readItf8Int (v, startPos + 1)
+      val (f0, p1) = CramVarint.readItf8IntBounded (v, startPos + 1, endPos)
       val () =
         if f0 <= 0 orelse f0 > totFreq then
           failCodec ("CRAM-RANS4X8-FREQ", "invalid rANS 4x8 symbol frequency")
         else
-          Array.update (freqs, firstSym, f0)
+          (Array.update (freqs, firstSym, f0);
+           Array.update (seen, firstSym, true))
       fun readSyms (p, lastSym, rle) =
         let
           val (sym, pNext, rleNext) =
@@ -69,14 +71,17 @@ struct
           if sym < 0 then pNext
           else if sym >= 256 then
             failCodec ("CRAM-RANS4X8-SYM", "rANS 4x8 symbol out of range")
+          else if Array.sub (seen, sym) then
+            failCodec ("CRAM-RANS4X8-DUP", "duplicate symbol in rANS 4x8 frequency table")
           else
             let
-              val (fv, pAfterF) = CramVarint.readItf8Int (v, pNext)
+              val (fv, pAfterF) = CramVarint.readItf8IntBounded (v, pNext, endPos)
             in
               if fv < 0 orelse fv > totFreq then
                 failCodec ("CRAM-RANS4X8-FREQ", "invalid rANS 4x8 symbol frequency")
               else
-                (Array.update (freqs, sym, fv);
+                (Array.update (seen, sym, true);
+                 Array.update (freqs, sym, fv);
                  readSyms (pAfterF, sym, rleNext))
             end
         end
@@ -104,6 +109,10 @@ struct
               end
           end
       val total = buildTable (0, 0)
+      val () =
+        if total <> totFreq then
+          failCodec ("CRAM-RANS4X8-SUM", "rANS 4x8 frequency sum does not equal 4096")
+        else ()
     in
       ((freqs, cums, symMap, total), afterSyms)
     end
@@ -175,10 +184,15 @@ struct
         let
           val endPos = p2 + inSz
           val (tab, p3) = readFreqTable (v, p2, endPos)
-          val (r0, p4) = CramVarint.readU32Le (v, p3)
-          val (r1, p5) = CramVarint.readU32Le (v, p4)
-          val (r2, p6) = CramVarint.readU32Le (v, p5)
-          val (r3, p7) = CramVarint.readU32Le (v, p6)
+          val (r0, p4) = CramVarint.readU32LeBounded (v, p3, endPos)
+          val (r1, p5) = CramVarint.readU32LeBounded (v, p4, endPos)
+          val (r2, p6) = CramVarint.readU32LeBounded (v, p5, endPos)
+          val (r3, p7) = CramVarint.readU32LeBounded (v, p6, endPos)
+          val () =
+            if Word32.< (r0, ransL) orelse Word32.< (r1, ransL) orelse
+               Word32.< (r2, ransL) orelse Word32.< (r3, ransL) then
+              failCodec ("CRAM-RANS4X8-STATE", "invalid initial rANS 4x8 state")
+            else ()
           val pRef = ref p7
           val out = Word8Array.array (outSz, Word8.fromInt 0)
           val states = Array.fromList [r0, r1, r2, r3]
@@ -226,6 +240,8 @@ struct
               if ctx < 0 then pNext
               else if ctx >= 256 then
                 failCodec ("CRAM-RANS4X8-CTX", "rANS 4x8 order-1 context out of range")
+              else if Option.isSome (Array.sub (tables, ctx)) then
+                failCodec ("CRAM-RANS4X8-CTX", "duplicate rANS 4x8 order-1 context")
               else
                 let
                   val (t, pAfter) = readFreqTable (v, pNext, endPos)
@@ -235,10 +251,15 @@ struct
                 end
             end
           val pTablesEnd = readCtxs (pFirst, c0, 0)
-          val (r0, p4) = CramVarint.readU32Le (v, pTablesEnd)
-          val (r1, p5) = CramVarint.readU32Le (v, p4)
-          val (r2, p6) = CramVarint.readU32Le (v, p5)
-          val (r3, p7) = CramVarint.readU32Le (v, p6)
+          val (r0, p4) = CramVarint.readU32LeBounded (v, pTablesEnd, endPos)
+          val (r1, p5) = CramVarint.readU32LeBounded (v, p4, endPos)
+          val (r2, p6) = CramVarint.readU32LeBounded (v, p5, endPos)
+          val (r3, p7) = CramVarint.readU32LeBounded (v, p6, endPos)
+          val () =
+            if Word32.< (r0, ransL) orelse Word32.< (r1, ransL) orelse
+               Word32.< (r2, ransL) orelse Word32.< (r3, ransL) then
+              failCodec ("CRAM-RANS4X8-STATE", "invalid initial rANS 4x8 state")
+            else ()
           val pRef = ref p7
           val out = Word8Array.array (outSz, Word8.fromInt 0)
           val q = outSz div 4
@@ -304,7 +325,10 @@ struct
                 if c = 0 then scale (s + 1, sumF, maxS, maxF)
                 else
                   let
-                    val scaled = (c * totFreq) div total
+                    val scaled =
+                      Int64.toInt (Int64.div (
+                        Int64.* (Int64.fromInt c, Int64.fromInt totFreq),
+                        Int64.fromInt total))
                     val f = if scaled = 0 then 1 else scaled
                     val (maxS', maxF') = if f > maxF then (s, f) else (maxS, maxF)
                   in
@@ -360,27 +384,6 @@ struct
         else if Array.sub (freqs, s) > 0 then findNonZero (s + 1, s :: acc)
         else findNonZero (s + 1, acc)
       val syms = findNonZero (0, [])
-      fun emitRuns [] = ByteBuf.pushByte (buf, Word8.fromInt 0)
-        | emitRuns (s0 :: rest) =
-            let
-              fun collectRun (prev, xs, n) =
-                case xs of
-                    (h :: t) =>
-                      if h = prev + 1 then collectRun (h, t, n + 1)
-                      else (n, xs)
-                  | [] => (n, [])
-              val (runLen, rem) = collectRun (s0, rest, 0)
-              fun emitFreqs (s, count) =
-                if count <= 0 then ()
-                else
-                  (CramVarint.writeItf8 (buf, Int32.fromInt (Array.sub (freqs, s)));
-                   emitFreqs (s + 1, count - 1))
-            in
-              ByteBuf.pushByte (buf, Word8.fromInt s0);
-              if runLen > 0 then ByteBuf.pushByte (buf, Word8.fromInt runLen) else ();
-              emitFreqs (s0, runLen + 1);
-              emitRuns rem
-            end
     in
       case syms of
           [] => ByteBuf.pushByte (buf, Word8.fromInt 0)
@@ -388,30 +391,6 @@ struct
             (ByteBuf.pushByte (buf, Word8.fromInt s0);
              CramVarint.writeItf8 (buf, Int32.fromInt (Array.sub (freqs, s0)));
              let
-               fun loop [] = ByteBuf.pushByte (buf, Word8.fromInt 0)
-                 | loop (x :: xs) =
-                     let
-                       fun collectRun (prev, ys, n) =
-                         case ys of
-                             (h :: t) =>
-                               if h = prev + 1 andalso n < 255 then collectRun (h, t, n + 1)
-                               else (n, ys)
-                           | [] => (n, [])
-                       val (rle, rem) = collectRun (x, xs, 0)
-                       fun emitF (s, cnt) =
-                         if cnt <= 0 then ()
-                         else (CramVarint.writeItf8 (buf, Int32.fromInt (Array.sub (freqs, s)));
-                               emitF (s + 1, cnt - 1))
-                     in
-                       if x = s0 then () else ();
-                       ByteBuf.pushByte (buf, Word8.fromInt x);
-                       if rem = xs andalso (case xs of (h :: _) => h = x + 1 | [] => false) then ()
-                       else ();
-                       (* Wait: in CRAM 3.0 freq table, RLE byte is only written if nextSym = lastSym + 1! *)
-                       emitF (x, 1)
-                     end
-               (* Clean exact emitter matching CRAM 3.0 readFreqTable:
-                  emit s0 + f(s0), then while more: if next = prev + 1, emit next, count consecutive run r (0..255), emit r, emit r+1 freqs; else emit next + f(next). Finally emit 0. *)
                fun emitTail (_, []) = ByteBuf.pushByte (buf, Word8.fromInt 0)
                  | emitTail (prev, x :: xs) =
                      if x = prev + 1 then
@@ -437,8 +416,6 @@ struct
                        (ByteBuf.pushByte (buf, Word8.fromInt x);
                         CramVarint.writeItf8 (buf, Int32.fromInt (Array.sub (freqs, x)));
                         emitTail (x, xs))
-               val _ = loop
-               val _ = emitRuns
              in
                emitTail (s0, rest)
              end)
@@ -568,7 +545,7 @@ struct
                                 else (writeC ci; emitTables (ci + 1, cnt - 1))
                             in
                               ByteBuf.pushByte (body, Word8.fromInt c);
-                              ByteBuf.pushByte (bufOr body, Word8.fromInt rle);
+                              ByteBuf.pushByte (body, Word8.fromInt rle);
                               emitTables (c, rle + 1);
                               tail (c + rle, rem)
                             end
@@ -576,7 +553,6 @@ struct
                             (ByteBuf.pushByte (body, Word8.fromInt c);
                              writeC c;
                              tail (c, cs))
-                    and bufOr b = b
                   in
                     ByteBuf.pushByte (body, Word8.fromInt c0);
                     writeC c0;

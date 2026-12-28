@@ -292,11 +292,47 @@ struct
              nonWhiteCount imgIsoBsp > 1000 andalso nonWhiteCount imgIsoZ > 1000)
     end
 
+  fun testNonUniformScaleNormalTransform () =
+    let
+      (* Flat surface in XY plane tilted 45 deg in XZ: normal (1, 0, 1)/sqrt(2).
+         Scaling X by 10x flattens the slope in world space, so the true surface
+         normal approaches +Z (0.1, 0, 1)/sqrt(1.01) instead of tilting toward +X! *)
+      val cam : G3.camera = {
+        eye = G3.pt3 (0.0, 0.0, 6.0), target = G3.origin3, up = G3.unitY,
+        projection = G3.Orthographic {left = ~2.0, right = 2.0, bottom = ~2.0, top = 2.0, near = 0.5, far = 20.0}
+      }
+      val nTilt = G3.normalize3 (G3.vec3 (1.0, 0.0, 1.0))
+      val mesh = Draw3d.Mesh3d {
+        vertices = Vector.fromList [
+          G3.pt3 (~0.2, ~1.5, 0.2), G3.pt3 (0.2, ~1.5, ~0.2),
+          G3.pt3 (0.2, 1.5, ~0.2), G3.pt3 (~0.2, 1.5, 0.2)
+        ],
+        normals = SOME (Vector.fromList [nTilt, nTilt, nTilt, nTilt]),
+        colors = Vector.fromList [Color.white],
+        triangles = Vector.fromList [(0, 1, 2), (0, 2, 3)],
+        shading = Draw3d.HemisphereSmooth,
+        opacity = 1.0
+      }
+      (* Light from +Z: cofactor-transformed normal aligns almost directly with +Z (very bright),
+         whereas raw M*n would tilt to (10,0,1) nearly perpendicular to +Z (much darker)! *)
+      val sc : Draw3d.scene3d = {
+        widthPt = 40.0, heightPt = 40.0, background = SOME Color.black,
+        camera = cam, lightDir = G3.unitZ, ambient = 0.0,
+        root = Draw3d.Transform3d (G3.scale4 (10.0, 1.0, 1.0), mesh)
+      }
+      val zImg = Draw3d.rasterizeZBuffer {dpi = 72.0, supersample = 1} sc
+      val (rPx, _, _, _) = Image.getRgba8 (zImg, 20, 20)
+    in
+      check ("non-uniform scale4 (10,1,1) uses inverse-transpose normal (bright under +Z light)",
+             Word8.toInt rPx > 210)
+    end
+
   val tests =
     Test.describe "draw/draw3d_bsp_zbuf"
       [Test.it "cyclic-overlap-bsp-and-zbuffer" testCyclicOverlapBspAndZBuffer,
        Test.it "penetrating-quads-and-piercing-line" testPenetratingQuadsAndPiercingLine,
-       Test.it "frustum-clip-tagged-shading-and-billboards" testFrustumClipTaggedShadingAndBillboards]
+       Test.it "frustum-clip-tagged-shading-and-billboards" testFrustumClipTaggedShadingAndBillboards,
+       Test.it "non-uniform-scale-normal-transform" testNonUniformScaleNormalTransform]
 end
 
 structure Draw3dBspZbufTestsMain =

@@ -165,37 +165,44 @@ struct
           let
             val baseY = oy + #baselineYPt ln
             fun addGlyph (g : FontLayout.positioned_glyph, bb) =
-              let
-                val fm = OpenType.metrics (#font g)
-                val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
-                val s = #sizePt g / upm
-                val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
-              in
-                case #bbox out of
-                  G.Box gb =>
-                    let
-                      val gx = ox + #xPt g
-                      val gy = baseY - #yPt g
-                    in
-                      G.unionBBox (bb, G.Box {
-                        minX = gx + #minX gb * s,
-                        maxX = gx + #maxX gb * s,
-                        minY = gy - #maxY gb * s,
-                        maxY = gy - #minY gb * s
-                      })
-                    end
-                | G.EmptyBox => bb
-              end
-              handle OpenType.OpenTypeError _ => bb
+              if not (Real.isFinite (#sizePt g)) orelse #sizePt g <= 0.0
+                 orelse not (Real.isFinite (#xPt g)) orelse not (Real.isFinite (#yPt g)) then bb
+              else
+                let
+                  val fm = OpenType.metrics (#font g)
+                  val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
+                  val s = #sizePt g / upm
+                  val out = OpenTypeOutline.glyphOutline (#font g, #glyphId g)
+                in
+                  case #bbox out of
+                    G.Box gb =>
+                      let
+                        val gx = ox + #xPt g
+                        val gy = baseY - #yPt g
+                        val b : G.box = {
+                          minX = gx + #minX gb * s,
+                          maxX = gx + #maxX gb * s,
+                          minY = gy - #maxY gb * s,
+                          maxY = gy - #minY gb * s
+                        }
+                      in
+                        if isFiniteBox b then G.unionBBox (bb, G.Box b) else bb
+                      end
+                  | G.EmptyBox => bb
+                end
+                handle OpenType.OpenTypeError _ => bb
             fun addRule (r : FontLayout.rule_box, bb) =
-              if #widthPt r <= 0.0 orelse #heightPt r <= 0.0 then bb
+              if not (Real.isFinite (#widthPt r)) orelse not (Real.isFinite (#heightPt r))
+                 orelse not (Real.isFinite (#xPt r)) orelse not (Real.isFinite (#yPt r))
+                 orelse #widthPt r <= 0.0 orelse #heightPt r <= 0.0 then bb
               else
                 let
                   val x0 = ox + #xPt r
                   val y1 = baseY - #yPt r
                   val y0 = y1 - #heightPt r
+                  val b : G.box = {minX = x0, minY = y0, maxX = x0 + #widthPt r, maxY = y1}
                 in
-                  G.unionBBox (bb, G.Box {minX = x0, minY = y0, maxX = x0 + #widthPt r, maxY = y1})
+                  if isFiniteBox b then G.unionBBox (bb, G.Box b) else bb
                 end
             val bb1 = List.foldl addGlyph bb0 (#glyphs ln)
           in
@@ -281,16 +288,27 @@ struct
           let
             val childWorld = boundsAt (depth + 1, m, child)
           in
-            if Real.isFinite dxPt andalso Real.isFinite dyPt andalso Real.isFinite blurRadiusPt then
-              let
-                val pad = 3.0 * Real.max (0.0, blurRadiusPt)
-                val childLocal = boundsAt (depth + 1, G.identity, child)
-                val shadowLocal = G.padBBox pad (G.applyBBox (G.translate (dxPt, dyPt), childLocal))
-                val shadowWorld = G.applyBBox (m, shadowLocal)
-              in
-                G.unionBBox (childWorld, shadowWorld)
-              end
-            else childWorld
+            case childWorld of
+              G.EmptyBox => G.EmptyBox
+            | G.Box b =>
+                if Real.isFinite dxPt andalso Real.isFinite dyPt andalso Real.isFinite blurRadiusPt then
+                  let
+                    val pad = 3.0 * Real.max (0.0, blurRadiusPt)
+                    val dxW = #a m * dxPt + #c m * dyPt
+                    val dyW = #b m * dxPt + #d m * dyPt
+                    val padX = pad * (Real.abs (#a m) + Real.abs (#c m))
+                    val padY = pad * (Real.abs (#b m) + Real.abs (#d m))
+                    val sb : G.box = {
+                      minX = #minX b + dxW - padX,
+                      minY = #minY b + dyW - padY,
+                      maxX = #maxX b + dxW + padX,
+                      maxY = #maxY b + dyW + padY
+                    }
+                  in
+                    if isFiniteBox sb then G.unionBBox (childWorld, G.Box sb)
+                    else childWorld
+                  end
+                else childWorld
           end
 
   fun bounds (n : node) : G.bbox = boundsAt (0, G.identity, n)
@@ -406,20 +424,20 @@ struct
       let
         val tol = Real.max (0.0, tolPt)
 
-        fun walk (depth : int, m : G.matrix, n : node) : bool * int list =
-          if depth > maxSceneDepth orelse not (isFiniteMat m) then (false, [])
+        fun walk (depth : int, m : G.matrix, n : node, accRev : int list) : bool * int list =
+          if depth > maxSceneDepth orelse not (isFiniteMat m) then (false, accRev)
           else
             case n of
-              Empty => (false, [])
+              Empty => (false, accRev)
             | Fill {contours, rule, ...} =>
                 let
                   val xc = transformContours (m, contours)
                   val h = pointInContours (rule, xc, pt)
                 in
-                  (h, [])
+                  (h, accRev)
                 end
             | Stroke {contours, style, ...} =>
-                (hitStroke (m, contours, style, pt, tol), [])
+                (hitStroke (m, contours, style, pt, tol), accRev)
             | FillAndStroke {contours, rule, style, ...} =>
                 let
                   val xc = transformContours (m, contours)
@@ -427,57 +445,57 @@ struct
                     pointInContours (rule, xc, pt)
                     orelse hitStroke (m, contours, style, pt, tol)
                 in
-                  (h, [])
+                  (h, accRev)
                 end
             | GlyphRun {origin, glyphs, ...} =>
-                (hitBox (m, glyphRunBounds (origin, glyphs), pt, tol), [])
+                (hitBox (m, glyphRunBounds (origin, glyphs), pt, tol), accRev)
             | Paragraph {origin, paragraph, ...} =>
-                (hitBox (m, paragraphBounds (origin, paragraph), pt, tol), [])
+                (hitBox (m, paragraphBounds (origin, paragraph), pt, tol), accRev)
             | Math {origin, mathBox, ...} =>
-                (hitBox (m, mathBounds (origin, mathBox), pt, tol), [])
+                (hitBox (m, mathBounds (origin, mathBox), pt, tol), accRev)
             | Raster {dest, ...} =>
                 if isFiniteBox dest then
-                  (hitBox (m, G.Box (normBox dest), pt, tol), [])
-                else (false, [])
+                  (hitBox (m, G.Box (normBox dest), pt, tol), accRev)
+                else (false, accRev)
             | Tagged {id, child, ...} =>
                 let
-                  val (h, innerIds) = walk (depth + 1, m, child)
+                  val (h, acc1) = walk (depth + 1, m, child, accRev)
                 in
-                  if h then (true, innerIds @ [id]) else (false, [])
+                  if h then (true, id :: acc1) else (false, accRev)
                 end
             | Group ns =>
                 (* Traverse in reverse paint order so topmost children appear first *)
                 let
-                  fun foldRev ([], anyHit, accRev) = (anyHit, accRev)
-                    | foldRev (c :: rest, anyHit, accRev) =
+                  fun foldRev ([], anyHit, acc) = (anyHit, acc)
+                    | foldRev (c :: rest, anyHit, acc) =
                         let
-                          val (h, ids) = walk (depth + 1, m, c)
+                          val (h, acc') = walk (depth + 1, m, c, acc)
                         in
-                          foldRev (rest, anyHit orelse h, accRev @ ids)
+                          foldRev (rest, anyHit orelse h, acc')
                         end
                 in
-                  foldRev (List.rev ns, false, [])
+                  foldRev (List.rev ns, false, accRev)
                 end
             | Transform (tm, child) =>
-                if isFiniteMat tm then walk (depth + 1, G.mul (m, tm), child)
-                else (false, [])
+                if isFiniteMat tm then walk (depth + 1, G.mul (m, tm), child, accRev)
+                else (false, accRev)
             | Clip {contours, rule, child} =>
                 let
                   val xc = transformContours (m, contours)
                 in
                   if pointInContours (rule, xc, pt) then
-                    walk (depth + 1, m, child)
+                    walk (depth + 1, m, child, accRev)
                   else
-                    (false, [])
+                    (false, accRev)
                 end
-            | Mask {child, ...} => walk (depth + 1, m, child)
-            | Opacity (_, child) => walk (depth + 1, m, child)
-            | Blend (_, child) => walk (depth + 1, m, child)
-            | DropShadow {child, ...} => walk (depth + 1, m, child)
+            | Mask {child, ...} => walk (depth + 1, m, child, accRev)
+            | Opacity (_, child) => walk (depth + 1, m, child, accRev)
+            | Blend (_, child) => walk (depth + 1, m, child, accRev)
+            | DropShadow {child, ...} => walk (depth + 1, m, child, accRev)
 
-        val (_, rawIds) = walk (0, G.identity, #root sc)
+        val (_, rawIdsRev) = walk (0, G.identity, #root sc, [])
       in
-        dedupPreserveOrder rawIds
+        dedupPreserveOrder (List.rev rawIdsRev)
       end
 
   (* ---- Stroke Flattening & Convenience Transform Wrappers ---- *)
@@ -570,16 +588,19 @@ struct
         }
         fun glyphOutlines (font : OpenType.font, gid : int, sizePt : real, gx : real, gy : real)
             : G.segment list list =
-          let
-            val fm = OpenType.metrics font
-            val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
-            val s = sizePt / upm
-            val out = OpenTypeOutline.glyphOutline (font, gid)
-            val mat = G.mul (G.translate (gx, gy), G.scale (s, ~s))
-          in
-            transformContours (mat, #contours out)
-          end
-          handle OpenType.OpenTypeError _ => []
+          if not (Real.isFinite sizePt) orelse sizePt <= 0.0
+             orelse not (Real.isFinite gx) orelse not (Real.isFinite gy) then []
+          else
+            let
+              val fm = OpenType.metrics font
+              val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
+              val s = sizePt / upm
+              val out = OpenTypeOutline.glyphOutline (font, gid)
+              val mat = G.mul (G.translate (gx, gy), G.scale (s, ~s))
+            in
+              transformContours (mat, #contours out)
+            end
+            handle OpenType.OpenTypeError _ => []
 
         fun collectContours (depth : int, m : G.matrix, nd : node) : G.segment list list =
           if depth > maxSceneDepth orelse not (isFiniteMat m) then []
@@ -603,13 +624,14 @@ struct
                 if not (K.isFinitePt origin) then []
                 else
                   let
-                    fun step ([], _, _, acc) = acc
-                      | step ((g : FontShape.shaped_glyph) :: rest, px, py, acc) =
+                    fun step ([], _, _, accRev) = List.rev accRev
+                      | step ((g : FontShape.shaped_glyph) :: rest, px, py, accRev) =
                           let
                             val cs = glyphOutlines (#font g, #glyphId g, #sizePt g,
                                                     px + #xOffsetPt g, py - #yOffsetPt g)
                           in
-                            step (rest, px + #xAdvancePt g, py - #yAdvancePt g, acc @ cs)
+                            step (rest, px + #xAdvancePt g, py - #yAdvancePt g,
+                                  List.revAppend (cs, accRev))
                           end
                   in
                     transformContours (m, step (glyphs, #x origin, #y origin, []))

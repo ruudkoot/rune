@@ -174,25 +174,58 @@ struct
     let
       val s = Ascii.trim raw
       val n = String.size s
+      fun dig i = i < n andalso Char.isDigit (String.sub (s, i))
+      fun skipDig i = if dig i then skipDig (i + 1) else i
     in
       if n = 0 then failFmtDet ("empty numeric value", label)
       else
         let
-          fun hasTilde i =
-            if i >= n then false
-            else if String.sub (s, i) = #"~" then true
-            else hasTilde (i + 1)
-          val _ = if hasTilde 0 then failFmtDet ("invalid '~' in numeric literal", label) else ()
-          val smlStr =
-            CharVector.tabulate (n, fn i =>
-              let val c = String.sub (s, i)
-              in if c = #"-" then #"~" else c end)
+          val (neg, i0) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val iIntEnd = skipDig i0
+          val hasInt = iIntEnd > i0
+          val (hasDot, iFracStart, iFracEnd) =
+            if iIntEnd < n andalso String.sub (s, iIntEnd) = #"." then
+              (true, iIntEnd + 1, skipDig (iIntEnd + 1))
+            else
+              (false, iIntEnd, iIntEnd)
+          val hasFrac = iFracEnd > iFracStart
         in
-          case Real.fromString smlStr of
-            NONE => failFmtDet ("malformed numeric value", label ^ ": " ^ s)
-          | SOME v =>
-              if Real.isFinite v then v
-              else failFmtDet ("non-finite numeric value", label)
+          if not hasInt andalso not hasFrac then
+            failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, iIntEnd - i0) else "0"
+              val fracPart =
+                if hasDot then
+                  "." ^ (if hasFrac then String.substring (s, iFracStart, iFracEnd - iFracStart) else "0")
+                else ""
+              val expPart =
+                if iFracEnd = n then ""
+                else if String.sub (s, iFracEnd) = #"e" orelse String.sub (s, iFracEnd) = #"E" then
+                  let
+                    val (eNeg, eStart) =
+                      if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"-" then (true, iFracEnd + 2)
+                      else if iFracEnd + 1 < n andalso String.sub (s, iFracEnd + 1) = #"+" then (false, iFracEnd + 2)
+                      else (false, iFracEnd + 1)
+                    val eEnd = skipDig eStart
+                  in
+                    if eEnd > eStart andalso eEnd = n then
+                      "e" ^ (if eNeg then "~" else "") ^ String.substring (s, eStart, eEnd - eStart)
+                    else failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+                  end
+                else failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+              val smlStr = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+            in
+              case Real.scan Substring.getc (Substring.full smlStr) of
+                SOME (v, rest) =>
+                  if Substring.isEmpty rest andalso Real.isFinite v then v
+                  else failFmtDet ("non-finite numeric value", label)
+              | NONE => failFmtDet ("malformed numeric value", label ^ ": " ^ s)
+            end
         end
     end
 
@@ -338,8 +371,11 @@ struct
         case childTextOpt (ringEl, "coordinates") of
           SOME s => s
         | NONE => failFmt "KML <LinearRing> missing <coordinates>"
+      val cs = parseCoordinates (lim, coordCount) coordsText
     in
-      parseCoordinates (lim, coordCount) coordsText
+      if Vector.length cs < 4 then
+        failFmt "KML <LinearRing> must contain at least 4 coordinates"
+      else cs
     end
 
   fun parseStyle (elem : Xml.element) : style =
@@ -381,9 +417,9 @@ struct
       val id = Xml.attrVal (elem, "id")
       val pairs = findChildrenLocal (elem, "Pair")
       fun findUrl keyName =
-        case List.find (fn p => childTextOpt (p, "key") = SOME keyName) pairs of
+        case List.find (fn p => Option.map Ascii.trim (childTextOpt (p, "key")) = SOME keyName) pairs of
           NONE => NONE
-        | SOME p => childTextOpt (p, "styleUrl")
+        | SOME p => Option.map Ascii.trim (childTextOpt (p, "styleUrl"))
     in
       {id = id,
        normalUrl = findUrl "normal",
@@ -422,6 +458,34 @@ struct
       {data = data, schemaData = schemaData}
     end
 
+  fun parseGxCoord (lim : L.limits, coordCount : int ref) (elem : Xml.element) : G.coord =
+    let
+      val next = !coordCount + 1
+      val () = L.checkCoords (lim, next)
+      val () = coordCount := next
+      val toks = String.tokens Ascii.isSpace (Xml.textContent elem)
+    in
+      case toks of
+        [lonS, latS] =>
+          let
+            val lon = parseRealStrict ("gx:coord lon", lonS)
+            val lat = parseRealStrict ("gx:coord lat", latS)
+          in
+            validateLonLat (lon, lat);
+            G.xy (lon, lat)
+          end
+      | [lonS, latS, altS] =>
+          let
+            val lon = parseRealStrict ("gx:coord lon", lonS)
+            val lat = parseRealStrict ("gx:coord lat", latS)
+            val alt = parseRealStrict ("gx:coord alt", altS)
+          in
+            validateLonLat (lon, lat);
+            G.xyz (lon, lat, alt)
+          end
+      | _ => failFmt "invalid KML <gx:coord> tuple (expected 2 or 3 space-separated numbers)"
+    end
+
   fun parseGeometry (lim : L.limits, coordCount : int ref, ringCount : int ref, partCount : int ref, depth : int)
                     (elem : Xml.element) : kml_geom =
     let
@@ -458,6 +522,19 @@ struct
           in
             KmlLineString {coords = cs, extrude = extrude, tessellate = tessellate, altitudeMode = altMode}
           end
+      | "Track" =>
+          let
+            val coordEls = findChildrenLocal (elem, "coord")
+            val cs = Vector.fromList (List.map (parseGxCoord (lim, coordCount)) coordEls)
+          in
+            KmlLineString {coords = cs, extrude = extrude, tessellate = tessellate, altitudeMode = altMode}
+          end
+      | "MultiTrack" =>
+          let
+            val tracks = findChildrenLocal (elem, "Track")
+          in
+            KmlMultiGeometry (List.map (parseGeometry (lim, coordCount, ringCount, partCount, depth + 1)) tracks)
+          end
       | "Polygon" =>
           let
             val outer =
@@ -472,7 +549,7 @@ struct
           end
       | "MultiGeometry" =>
           let
-            val geomTags = ["Point", "LineString", "Polygon", "MultiGeometry"]
+            val geomTags = ["Point", "LineString", "Polygon", "MultiGeometry", "Track", "MultiTrack"]
             val kids =
               List.filter (fn c => List.exists (fn t => localName c = t) geomTags)
                 (Xml.childElements elem)
@@ -485,7 +562,7 @@ struct
   fun parsePlacemark (lim : L.limits, coordCount : int ref, ringCount : int ref, partCount : int ref, depth : int)
                      (elem : Xml.element) : placemark =
     let
-      val geomTags = ["Point", "LineString", "Polygon", "MultiGeometry"]
+      val geomTags = ["Point", "LineString", "Polygon", "MultiGeometry", "Track", "MultiTrack"]
       val geomEl = List.find (fn c => List.exists (fn t => localName c = t) geomTags) (Xml.childElements elem)
     in
       {id = Xml.attrVal (elem, "id"),
@@ -503,12 +580,19 @@ struct
     let
       val () = L.checkDepth (lim, depth)
       val tag = localName elem
+      fun bumpPart () =
+        let val nextP = !partCount + 1 in
+          L.checkParts (lim, nextP);
+          partCount := nextP
+        end
     in
       case tag of
         "Placemark" =>
-          SOME (Placemark (parsePlacemark (lim, coordCount, ringCount, partCount, depth) elem))
+          (bumpPart ();
+           SOME (Placemark (parsePlacemark (lim, coordCount, ringCount, partCount, depth) elem)))
       | "Folder" =>
           let
+            val () = bumpPart ()
             val styles = List.map parseStyle (findChildrenLocal (elem, "Style"))
             val styleMaps = List.map parseStyleMap (findChildrenLocal (elem, "StyleMap"))
             val children = List.mapPartial (parseFeature (lim, coordCount, ringCount, partCount, depth + 1)) (Xml.childElements elem)
@@ -526,6 +610,7 @@ struct
           end
       | "Document" =>
           let
+            val () = bumpPart ()
             val styles = List.map parseStyle (findChildrenLocal (elem, "Style"))
             val styleMaps = List.map parseStyleMap (findChildrenLocal (elem, "StyleMap"))
             val children = List.mapPartial (parseFeature (lim, coordCount, ringCount, partCount, depth + 1)) (Xml.childElements elem)
@@ -815,9 +900,25 @@ struct
          | _ => failFmtDet ("malformed KMZ archive", message))
     | mapZipExn ex = raise ex
 
+  fun isSafeZipEntryName (name : string) : bool =
+    let
+      val n = String.size name
+    in
+      n > 0
+      andalso String.sub (name, 0) <> #"/"
+      andalso String.sub (name, 0) <> #"\\"
+      andalso not (Char.contains name #"\000")
+      andalso not (Char.contains name #"\\")
+      andalso not (List.exists (fn seg => seg = "..") (String.fields (fn c => c = #"/") name))
+    end
+
   fun findRootKmlEntry (arch : Zip.archive) : Zip.entry =
     let
       val all = Zip.entries arch
+      val () = List.app (fn e : Zip.entry =>
+        if not (isSafeZipEntryName (#name e)) then
+          failFmtDet ("unsafe ZIP entry path in KMZ archive", #name e)
+        else ()) all
       val kmls =
         List.filter (fn e : Zip.entry =>
           #kind e = ZipFormat.File

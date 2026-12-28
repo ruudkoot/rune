@@ -1741,8 +1741,8 @@ struct
       AstroConst.mat3Mul (AstroConst.mat3RotZ (AstroConst.rad (~z)), r1)
     end
 
-  (* Standish (1982) / Aoki et al. (1983) / ERFA iauFk524 position matrix & E-terms *)
-  val fk5ToFk4Mat : AstroConst.mat3 = {
+  (* Standish (1982) / Aoki et al. (1983) / ERFA iauFk425 (B1950 -> J2000) position matrix & E-terms *)
+  val fk4ToFk5Mat : AstroConst.mat3 = {
     r00 =  0.9999256782, r01 = ~0.0111820611, r02 = ~0.0048579477,
     r10 =  0.0111820610, r11 =  0.9999374784, r12 = ~0.0000271765,
     r20 =  0.0048579479, r21 = ~0.0000271474, r22 =  0.9999881997
@@ -1769,7 +1769,7 @@ struct
       }
     end
 
-  val fk4ToFk5Mat : AstroConst.mat3 = mat3Inv fk5ToFk4Mat
+  val fk5ToFk4Mat : AstroConst.mat3 = mat3Inv fk4ToFk5Mat
 
   val fk4EtermsVec : AstroConst.vec3 =
     AstroConst.vec3 (~1.62557e~6, ~0.31919e~6, ~0.13843e~6)
