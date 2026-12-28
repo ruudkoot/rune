@@ -40,6 +40,8 @@ enum { EVENT_MINOR, EVENT_FULL, EVENT_MARK };
 
 /* a buffer for each worker of vm and the file at path, or 0, said why not */
 int events_open(VM *vm, const char *path);
+/* ... for a worker made after that */
+void events_worker(VM *worker);
 /* the file written and closed. The other workers may add still: what they
    have added by now is written */
 void events_close(VM *vm);

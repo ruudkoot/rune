@@ -27,11 +27,13 @@ struct SysThread {
     void *arg;
     jmp_buf begun;
     sigset_t before;   /* the signals held back where it was started */
+    int alone;         /* nobody joins it: sys_thread_ends */
 };
 
 static void *begin(void *arg) {
     SysThread *t = arg;
     if (setjmp(t->begun) == 0) t->run(t, t->arg);
+    if (t->alone) free(t);
     return NULL;
 }
 
@@ -41,6 +43,7 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
     if (!t) { errno = ENOMEM; return NULL; }
     t->run = run;
     t->arg = arg;
+    t->alone = 0;
     int e = pthread_attr_init(&a);
     if (e == 0) {
         e = pthread_attr_setstacksize(&a, stack);
@@ -62,6 +65,11 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 }
 
 void sys_thread_exit(SysThread *self) { longjmp(self->begun, 1); }
+void sys_thread_ends(SysThread *self) {
+    self->alone = 1;
+    pthread_detach(pthread_self());
+    longjmp(self->begun, 1);
+}
 
 int sys_thread_join(SysThread *t) {
     int e = pthread_join(t->thread, NULL);

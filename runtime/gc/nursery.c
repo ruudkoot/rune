@@ -184,9 +184,10 @@ static void nursery_cut(VM *vm) {
         if (!worlds(vm)) continue;
         Worker *own = w->own;
         size_t among = (size_t)vm->shared->world->n, i = (size_t)own->number;
+        own->home = own->homes = own->drawn = 0;
+        if (own->lone) continue;   /* (it draws at the others') */
         own->home = (uint32_t)(n * i / among);
         own->homes = (uint32_t)(n * (i + 1) / among) - own->home;
-        own->drawn = 0;
     }
 }
 

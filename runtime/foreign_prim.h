@@ -263,7 +263,10 @@ static int p_foreign(VM *vm) {
 }
 /* A call declared to be one that may wait (RuneForeign.blocking): a helper
    thread makes it while its fiber waits and the others run. Where no fiber
-   may wait it is made here, and enters no callback either. */
+   may wait it is made here, and enters no callback either. A fiber that is
+   bound to a thread asked for that one: it makes the call itself, without
+   foreign code's lock, so that the fibers of other workers run and call
+   meanwhile. */
 static int64_t foreign_made(void *call, int64_t room) {
     (void)room;
     foreign_call_make(call);
@@ -296,7 +299,12 @@ static int p_foreign_blocking(VM *vm) {
             if (!error.error_number) error = *foreign_error(vm->shared->foreign);
             return foreign_give(vm, foreign_reply(vm, 2, 0, 0, scalar, 0, 0, &error));
         }
-        if (fiber_may_wait(vm)) {
+        if (vm->fiber->bound && worlds(vm) && !vm->callback_depth) {
+            foreign_disowned(vm->shared->foreign);
+            (void)foreign_give(vm, 0);
+            IN_C_LONG(vm, foreign_call_make(call));
+            foreign_take(vm);
+        } else if (!vm->fiber->bound && fiber_may_wait(vm)) {
             (void)foreign_give(vm, 0);
             if (worlds(vm)) world_take(vm);
             op = fiber_op(vm, IO_CALL, 0);

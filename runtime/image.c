@@ -1134,7 +1134,7 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen) {
    The world that was here is let go -- its files closed, its heap and its
    program freed -- which is what a program that restores in a loop needs. */
 int vm_become(VM *vm, const char *path) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used || fiber_others(vm)) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->fiber->bound || fiber_others(vm)) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     VM *next = vm_new();
     uint64_t floor;
     char err[256];

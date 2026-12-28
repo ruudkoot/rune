@@ -1,0 +1,10 @@
+the children end
+0 wrong: the first thread, by whom it is bound to
+0 wrong: a thread of its own
+0 wrong: two at once have two
+0 wrong: each its thread's value
+0 wrong: a call that is declared to wait is on the thread too
+0 wrong: such a call holds up no other fiber's
+0 wrong: they come and go
+0 wrong: one that no one wakes any more goes with its thread
+0 wrong: an interrupt finds it there

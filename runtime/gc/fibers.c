@@ -109,7 +109,10 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     if (worlds(vm)) FOR_WORKERS(vm, k) if (k != vm && k->fiber != &k->own->nobody) reached(vm, k->fiber);
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
-    if (worlds(vm)) sched_each(vm->shared->world->queues, reached_task, vm);
+    if (worlds(vm)) {
+        sched_each(vm->shared->world->queues, reached_task, vm);
+        fiber_bound_each(vm, reached_task, vm);
+    }
     if (s->alarm_of) reached(vm, s->alarm_of);
     if (s->catches) reached(vm, s->catches);   /* (whom the user may wake) */
     FiberCounts all = fibers_counted(vm);

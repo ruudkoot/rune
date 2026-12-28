@@ -228,7 +228,8 @@ sig
      growing.
 
      Raises: `OS.SysErr` if the image cannot be read, and with the error
-     `busy`, before it is, where the program has other fibers. *)
+     `busy`, before it is, where the program has other fibers, or the calling
+     one is bound to a thread (`Fiber.bound`). *)
   val restore : string -> 'a
 
   (* `link bytes` appends to the running program the unit that `bytes` is

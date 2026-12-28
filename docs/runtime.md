@@ -1600,6 +1600,41 @@ monitor, and so no watchdog; and before the program's first spawn there is no ot
 `--stats` says how often one worker heard for another, how much that brought, and how many signals
 were sent.
 
+### A fiber of one thread
+
+A fiber goes on wherever there is a worker for it, so foreign code that it calls before a
+wait and after may run on two threads. Some code cannot bear that: a library that keeps
+something for each thread, as OpenGL its current context, and one that has to be called on the
+process's first thread, as those of windows and events on some systems. For it a fiber asks to
+be *bound* (`Fiber.bound`, `fiber_bind`; `Fiber.bound` in `runtime/vm.h`), until the function that it gives is
+done:
+
+* **to the first thread** (`Main`), worker 0's. Other fibers run there too while the bound one
+  waits, and those that wait in the worker's queues are stolen as ever.
+* **to a thread of its own** (`Own`), where no other fiber comes. It is a worker's,
+  with a `VM`, a context and a piece of the nursery, that stops and is stopped as all are, but
+  the scheduler's queues do not know it (`world_lone`, `runtime/world.c`), and `Fiber.workers ()`
+  does not count it. It begins with the binding and ends with it, once what the fiber left in its context is over; its
+  `VM` is kept for the next. There are 256 at once at most.
+
+A bound fiber that is ready is in none of the scheduler's queues, from which anybody might take it,
+but in a list of its worker's (`Worker.bound`): whoever makes it ready puts it there by one
+exchange, and tells the worker, which wakes if it sleeps and ends its turn if it runs another
+fiber. Worker 0 looks there each time that it goes from one fiber to the next, before it asks the
+queues, or after them where the one that it had was bound too: so neither kind keeps the other
+waiting.
+
+What a program sees: each switch to such a fiber and from it is the wake of another thread, some
+tens of microseconds where a switch on a worker is a fraction of one. No fiber is bound that has not
+asked, the program's first neither. Its calls of foreign code are made one at a time with all others,
+but one that is declared `blocking` is made on its own thread, not a helper's, and beside the others'
+([ffi/contracts.md](ffi/contracts.md)). A fiber that it spawns is bound to nothing; one that nobody can wake any more is
+collected as any is, and its thread ends. The child of a fork has the thread that made it, which is its first and what its
+fiber is bound to, whichever it was. An image keeps no binding, and `Runtime.restore` is refused inside one.
+
+With one worker there is one thread, and a fiber that is bound is run as any other: `Main` is where it is
+anyway, and `Own` keeps no other fiber away. A `blocking` call of such a fiber is made in line there, and all wait for it.
+
 ### What is counted, and the events
 
 Each worker counts what it does; `--count`, `Runtime.stats` and the figures of

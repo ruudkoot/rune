@@ -45,6 +45,10 @@ Foreign *foreign_create(const ForeignSystem *system);
    lock that it holds until it has done, a callback's whole run included.
    Not while another thread is within a call */
 void foreign_owned(Foreign *foreign);
+/* No thread's, until the next owns it: the one that did is to be within a call
+   that another may be made beside, and what enters from it is no callback of
+   the program's */
+void foreign_disowned(Foreign *foreign);
 int foreign_available(void);
 /* Pointer bytes, little-endian flag (bit 8), stdcall availability (bit 9). */
 uint64_t foreign_target(void);

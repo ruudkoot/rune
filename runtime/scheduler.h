@@ -115,6 +115,11 @@ SchedTask *sched_next(Sched *s, int me, int64_t until);
    that a quantum has gone by */
 SchedTask *sched_other(Sched *s, int me, int over);
 
+/* `me`, which sched_next gave NULL, runs something that this module does not
+   know. What it heard before is told now, and it searches no more, as where
+   sched_next gives it a task */
+void sched_aside(Sched *s, int me);
+
 /* Another thread has left something where worker `to` hears it, and it is due
    at `at` (INT64_MIN: at once). A worker that sleeps for longer gets a
    message, and one that is awake hears its context once more before it
@@ -127,8 +132,8 @@ void sched_tell(Sched *s, int from, int to, int64_t at);
 void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of);
 /* Worker `of` runs no task for a while, though it does not sleep, and may not
    know of it: what waits in its queues is everybody's from here on. Said by
-   the worker `me`, at any time, as it might search there */
-void sched_frees(Sched *s, int me, int of);
+   any thread, at any time, as a worker might search there */
+void sched_frees(Sched *s, int from, int of);
 /* For good: whoever sleeps is woken, and sched_next gives NULL ever after */
 void sched_over(Sched *s, int from);
 /* In the child of a fork, which has the calling worker's thread and no

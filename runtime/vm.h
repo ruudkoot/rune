@@ -592,6 +592,7 @@ typedef struct Fiber {
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     uint8_t lined;           /* it is a line that it stands in (FiberLine) */
     uint8_t awaited;         /* another has waited for a suspension that it evaluates (runtime/fiber.c, circle) */
+    uint16_t bound;          /* the thread that runs it and no other does (runtime/fiber.h, BOUND_MAIN); 0: any */
     /* while it is not 0, what is to be raised in it waits (pending, and
        the user's interrupt, VM.interrupt); an image keeps it. 0 or 1, which
        compiled code gives as a bool */
@@ -1272,8 +1273,14 @@ int vm_view_stale(const VM *vm);
 /* Every worker of the program's: what is each one's own and yet the
    collector's or the statistics' to see -- the roots a worker holds by
    value, the objects its alloc holds, its counts -- is taken through this,
-   and so is every worker's View. */
-#define FOR_WORKERS(vm, w) for (VM *w = (vm)->shared->workers; w; w = w->next_worker)
+   and so is every worker's View. The list grows at its end, while others go
+   through it (world_lone), and nothing ever leaves it. */
+#if defined(__GNUC__)
+#define NEXT_WORKER(w) __atomic_load_n(&(w)->next_worker, __ATOMIC_ACQUIRE)
+#else
+#define NEXT_WORKER(w) ((w)->next_worker)
+#endif
+#define FOR_WORKERS(vm, w) for (VM *w = (vm)->shared->workers; w; w = NEXT_WORKER(w))
 /* The workers' counts, summed: what --count, --stats, the collector's log
    and Runtime.stats report, and an image keeps. */
 typedef struct Totals {

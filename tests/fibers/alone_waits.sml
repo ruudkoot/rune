@@ -5,7 +5,8 @@
    again with the child's first spawn: of a parent that has spawned none yet,
    and of one whose workers all run. And it waits for ever once all others have
    ended, some of them after a sleep, so that whichever worker is the last to
-   have none has to say so: with the argument "last", and in a child.
+   have none has to say so: with the argument "last", and in a child. That
+   may be the thread of a fiber that has one of its own ("bound", "bounds").
    And a lock that a fiber of the child's has is not free there: it is named by
    its fiber's number, and those of the parent's fibers are nobody's in the child. *)
 structure P = Posix.Process
@@ -36,6 +37,11 @@ val () =
   case CommandLine.arguments () of
     ["first"] => (print "begins\n"; waits (); print "NOT REACHED\n")
   | ["last"] => (print "begins\n"; others (); waits (); print "NOT REACHED\n")
+  | ["bound"] => (print "begins\n"; others (); Fiber.bound (Fiber.Own, waits); print "NOT REACHED\n")
+  | ["bounds"] =>
+      (print "begins\n";
+       List.app (fn p => ignore (Fiber.spawn (fn () => Fiber.bound (p, fn () => (others (); waits ()))))) [Fiber.Own, Fiber.Main, Fiber.Own];
+       waits (); print "NOT REACHED\n")
   | _ =>
       let
         val () = print ("before a spawn: " ^ child (fn () => ()) ^ "\n")

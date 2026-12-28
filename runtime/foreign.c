@@ -259,6 +259,7 @@ Foreign *foreign_create(const ForeignSystem *system) {
 void foreign_owned(Foreign *f) {
     if (f && !OWNS(f)) ID_STORE(&f->owner_thread, THREAD);
 }
+void foreign_disowned(Foreign *f) { if (f) ID_STORE(&f->owner_thread, 0); }
 int foreign_available(void) { return 1; }
 const ForeignError *foreign_error(const Foreign *f) { return &f->error; }
 size_t foreign_live(const Foreign *f) { return f ? f->live : 0; }
@@ -1035,6 +1036,7 @@ static int unavailable(Foreign *f) {
 int foreign_available(void) { return 0; }
 Foreign *foreign_create(const ForeignSystem *system) { (void)system; return calloc(1, sizeof(Foreign)); }
 void foreign_owned(Foreign *f) { (void)f; }
+void foreign_disowned(Foreign *f) { (void)f; }
 int foreign_destroy(Foreign *f) { free(f); return 0; }
 void foreign_abandon(Foreign *f) { (void)f; }
 size_t foreign_quarantined(void) { return 0; }

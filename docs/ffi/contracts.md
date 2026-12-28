@@ -99,7 +99,10 @@ that does anything else, and its fiber's rounding mode, which the helper has
 for the call's time. It is no activation: a callback entered from it gives
 the callback's failure value and is counted as rejected, by `WrongThread`
 from a helper and by `NoActivation` in line, so that a wrong declaration
-does the same everywhere. A call that has begun cannot be stopped: an
+does the same everywhere. A fiber that is bound to a thread (`Fiber.bound`;
+[runtime.md](../runtime.md), *A fiber of one thread*) makes it there itself, since a library that asks for that
+thread asks for it here too: beside the calls of other workers, or, with one worker, in line. A
+callback entered from it is rejected as well. A call that has begun cannot be stopped: an
 interrupt waits for its end, and a program that ends does not
 (`tests/ffi/blocking.sml`).
 

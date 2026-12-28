@@ -471,7 +471,7 @@ static int rest(Sched *s, int me, int64_t until) {
    those that are in its own queues still. What a thief has of them is the
    thief's to tell of, and what went to the injection queue was told of there
    (`spill`) */
-static SchedTask *run(Sched *s, int me, SchedTask *t) {
+void sched_aside(Sched *s, int me) {
     Own *o = own(s, me);
     int owed = o->owed && any(o);
     AT(s, me, AT_FOUND);
@@ -481,8 +481,11 @@ static SchedTask *run(Sched *s, int me, SchedTask *t) {
         owed = SEARCHERS(ADD(&s->word, 0 - SEARCHER)) == 0;
     }
     if (owed) notify(s, me);
+}
+static SchedTask *run(Sched *s, int me, SchedTask *t) {
+    sched_aside(s, me);
     STORE(&t->state, HELD, RELAXED);
-    COUNT(&o->counts, runs, 1);
+    COUNT(&own(s, me)->counts, runs, 1);
     return t;
 }
 
@@ -579,18 +582,18 @@ void sched_over(Sched *s, int from) {
 }
 
 /* as a thief of all, one after another, and then as who had a full queue (spill) */
-void sched_frees(Sched *s, int me, int of) {
+void sched_frees(Sched *s, int from, int of) {
     Own *o = own(s, of);
     SchedTask *first = NULL, *last = NULL, *t;
     size_t n = 0;
-    while ((t = oldest(s, o, me, READY)) || (t = unfill(o)) || (t = oldest(s, o, me, LATER))) {
+    while ((t = oldest(s, o, from, READY)) || (t = unfill(o)) || (t = oldest(s, o, from, LATER))) {
         if (last) last->next = t; else first = t;
         last = t;
         n++;
     }
     if (!n) return;
-    inject(s, me, first, last, n);
-    notify(s, me);
+    inject(s, from, first, last, n);
+    notify(s, from);
 }
 
 int sched_asleep(const Sched *s) {

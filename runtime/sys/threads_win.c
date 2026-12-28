@@ -41,6 +41,12 @@ void sys_thread_exit(SysThread *self) {
     _endthreadex(0);
 }
 
+void sys_thread_ends(SysThread *self) {
+    CloseHandle(self->thread);
+    free(self);
+    _endthreadex(0);
+}
+
 int sys_thread_join(SysThread *t) {
     if (WaitForSingleObject(t->thread, INFINITE) != WAIT_OBJECT_0) { errno = EINVAL; return -1; }
     CloseHandle(t->thread);

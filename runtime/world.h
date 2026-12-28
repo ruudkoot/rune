@@ -80,7 +80,8 @@ typedef struct Worker {
     /* its own */
     struct World *world;     /* VMShared.world, which is another for a moment while an image takes the place of all that is shared:
                                 for a worker that is outside */
-    int number;              /* from 0, the program's first */
+    int number;              /* from 0, the program's first; of a worker of one fiber's own (`lone`) it is World.n or more */
+    int lone;                /* the scheduler does not know it: it runs the one fiber that is bound to it (world_lone) */
     int held;                /* how many times it has taken the scheduler's lock */
     int heap_held;
     int foreign;             /* how many times it has taken foreign code's */
@@ -88,6 +89,12 @@ typedef struct Worker {
     int late;                /* the program ended while it was in C with a file: it retires once it is done with that (world_give) */
     SysThread *thread;       /* NULL: the process's first */
     Fiber nobody;            /* the fiber it runs while it has none */
+    /* the fibers that are bound to its thread and ready (fiber.h, BOUND_MAIN): as anybody puts them, the last first: atomic;
+       and as it has taken them from there, in their order */
+    Fiber *bound, *mine;
+    int ends;                /* of a lone one: it is to end, its fiber having left it, or being none any more; and it has: atomic */
+    int over;
+    int awake;               /* ... and it runs its fiber (World.awake) */
     /* under the scheduler's lock */
     int hearing;             /* what becomes ready is what its context brought (hear, fiber.c): behind the fibers that are */
     int retired;             /* the program has ended (world_retires) */
@@ -143,8 +150,10 @@ typedef struct World {
     SysCond *filed;          /* a file that a worker waits for is nobody's again (world_file_waits): with the scheduler's lock */
     int filing;              /* how many wait for that */
     struct Sched *queues;    /* (scheduler.h), in which a worker is its number */
-    VM **by_number;
-    int n;                   /* the workers */
+    VM **by_number;          /* the lone ones too */
+    int n;                   /* the workers, without the lone ones */
+    int lones;               /* and how many of those there are, over or not */
+    int awake;               /* ... and how many of them run a fiber: atomic */
     int hears;               /* how many of them wait in place for what may come to another's context (Worker.hears) */
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
     int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
@@ -157,6 +166,15 @@ typedef struct World {
 const char *world_make(VM *vm, int n, int (*loop)(VM *vm));
 /* the others' threads started, at the program's first spawn */
 void world_start(VM *vm);
+/* A worker for one fiber alone, with a thread that was none's before: the
+   scheduler gives it nothing and takes nothing from it. NULL: the system
+   gives no thread, or there are LONES_MOST. With the scheduler's lock, in a
+   world that has started; the world may be stopped here. It is told by
+   Worker.ends that it is to end, and then calls world_over, when nothing is
+   left in its context: its thread goes, and its VM waits for the next */
+#define LONES_MOST 256
+VM *world_lone(VM *vm);
+VM_NORETURN void world_over(VM *vm);
 
 /* The world stopped for the caller: 1. 0: another stopped it meanwhile, and
    it goes on again: whatever the caller found before may not be so any more.
@@ -291,7 +309,13 @@ static inline void world_runs(VM *vm, Fiber *f) {
 #endif
 }
 /* whether the worker k, one of several, runs a fiber */
-static inline int world_works(const VM *k) { return k->fiber != &k->own->nobody; }
+static inline int world_works(const VM *k) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&k->fiber, __ATOMIC_RELAXED) != &k->own->nobody;
+#else
+    return k->fiber != &k->own->nobody;
+#endif
+}
 /* ---- what a worker counts and keeps of the fibers: its own among several, and else the program's (Fibers) */
 static inline FiberCounts *fibers_own(VM *vm) { return vm->own ? &vm->own->n : &vm->shared->sched.n; }
 static inline FiberList *fibers_touched(VM *vm) { return vm->own ? &vm->own->touched : &vm->shared->sched.touched; }

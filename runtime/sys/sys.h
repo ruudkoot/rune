@@ -676,6 +676,9 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 /* ends the calling thread, which self is, where it stands: no frame of it
    is unwound */
 void sys_thread_exit(SysThread *self);
+/* the same of a thread that nobody joins, which gives back what it was itself:
+   for a thread whose maker has come back from sys_thread_start */
+void sys_thread_ends(SysThread *self);
 /* waits for the thread to end and gives back what it was: 0, or -1 */
 int sys_thread_join(SysThread *t);
 /* the same in the child of a fork, where the thread is not */

@@ -14,7 +14,8 @@
 
    Several workers do not say that they sleep, which would be a word that all
    of them write: the monitor asks their scheduler (sched_asleep), and each of
-   them looks whether the monitor sleeps. One that takes no turn since it is
+   them looks whether the monitor sleeps; so does one that is there for a
+   fiber alone, of which the world has a count. One that takes no turn since it is
    in a call of foreign code is looked after (world_watch). */
 #include "fiber.h"
 #include "world.h"
@@ -36,7 +37,9 @@ struct Monitor {
 #define SEEN(place) __atomic_load_n(&(place), __ATOMIC_SEQ_CST)
 #define TELL(place, v) __atomic_store_n(&(place), (v), __ATOMIC_SEQ_CST)
 
-static int all_sleep(const Monitor *m) { return m->queues ? sched_asleep(m->queues) : SEEN(m->asleep); }
+static int all_sleep(const Monitor *m) {
+    return m->queues ? !SEEN(m->vm->shared->world->awake) && sched_asleep(m->queues) : SEEN(m->asleep);
+}
 static void watch(SysThread *self, void *arg) {
     Monitor *m = arg;
     (void)self;

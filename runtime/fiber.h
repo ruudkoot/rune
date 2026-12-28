@@ -98,6 +98,21 @@ static inline size_t fibers_held(const Fibers *s) {
 #endif
 }
 
+/* A FIBER OF ONE THREAD (Fiber.bound; Fiber.bound of the library; D15): the
+   thread it runs on is the process's first, or one that is there for it and
+   runs no other. Among several workers the first is worker 0's, and the
+   other that of a worker of its own, which has a number beyond theirs
+   (world_lone); in a program of one worker there is one thread, and this
+   says what the program asked for and no more. A fiber that is bound is
+   none of the scheduler's queues': its worker has a list of such (Worker.
+   bound), so that nobody else takes it */
+#define BOUND_MAIN 1
+#define BOUND_OWN(number) (2 + (number))
+static inline int bound_place(int bound) { return bound < 2 ? bound : 2; }   /* as fiber_bind has it */
+static inline int bound_number(int bound) { return bound < 2 ? 0 : bound - 2; }
+/* those that are ready, while the world is stopped (scheduler.h, sched_each) */
+void fiber_bound_each(const VM *vm, void (*each)(void *of, SchedTask *t), void *of);
+
 /* The list of the fibers whose stacks a minor collection takes (D40), all
    of whose others hold nothing young: a fiber is put on it as it leaves the
    worker, as it is made and as it is given a value, and the collection
@@ -332,6 +347,7 @@ int fiber_yield(VM *vm);
 int fiber_local(VM *vm);
 int fiber_local_set(VM *vm);
 int fiber_workers(VM *vm);
+int fiber_bind(VM *vm);
 int fiber_stat(VM *vm);
 int fiber_wait(VM *vm);
 int fiber_wait_park(VM *vm);

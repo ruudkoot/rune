@@ -124,6 +124,45 @@ sig
      Example: `workers () >= 1` *)
   val workers : unit -> int
 
+  (* ---- The thread of a fiber ---- *)
+
+  (* A thread of the process: the one that it began with, or one that is there
+     for a fiber alone. *)
+  datatype place = Main | Own
+
+  (* `bound (p, f)` is `f ()`, for which the calling fiber runs on one thread
+     of the process and on no other.
+
+     Any of the runtime's workers runs a fiber, and after each wait it may be
+     another, which is another thread. Standard ML does not show it, but a
+     foreign library may keep something for the thread that calls it, as a
+     context that is current, or be one that has to be called on the thread
+     that the program began with, as those of windows and their events are on some systems.
+     For the second there is `Main`, where other fibers run too while this one
+     waits; for the first `Own`, a thread that no other fiber runs on until
+     `f` is done, and that is gone then.
+
+     Where the program has one worker (`workers`) it has one thread, on which
+     all its fibers run, the calling one's `Own` too: what a library keeps
+     there is for them all. So it is in the child that a fork makes in `f`.
+
+     A fiber that `f` spawns is bound to nothing. Inside `f`, `bound` with the
+     same place is the call alone. Each time that the fiber waits and goes on
+     another thread is woken, which takes longer than to go on with the next
+     fiber: this is for the calls that need it, and not to make anything
+     faster. A foreign call that is declared to wait is made on this thread
+     too, and holds up no other worker.
+
+     Raises: `Fail` where the fiber is bound to the other place, in a
+     function that foreign code has called back, and where the system gives no
+     more threads; and what `f` raises.
+
+     Example: `bound (Own, fn () => bound (Own, fn () => 6 * 7)) = 42`
+
+     Example: `bound (Main, fn () => bound (Own, fn () => 0) handle Fail _ =>
+     1) = 1` *)
+  val bound : place * (unit -> 'a) -> 'a
+
   (* ---- Waiting ---- *)
 
   (* One wait of one fiber for one value of type `'a`.

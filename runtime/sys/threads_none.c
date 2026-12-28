@@ -10,6 +10,7 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
     return NULL;
 }
 void sys_thread_exit(SysThread *self) { (void)self; }
+void sys_thread_ends(SysThread *self) { (void)self; }
 int sys_thread_join(SysThread *t) { (void)t; errno = ENOSYS; return -1; }
 
 void sys_thread_forget(SysThread *t) { (void)t; }

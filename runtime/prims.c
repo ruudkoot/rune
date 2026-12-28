@@ -5144,6 +5144,7 @@ static int p_fiber_yield(VM *vm) { return fiber_yield(vm); }
 static int p_fiber_local(VM *vm) { return fiber_local(vm); }
 static int p_fiber_local_set(VM *vm) { return fiber_local_set(vm); }
 static int p_fiber_workers(VM *vm) { return fiber_workers(vm); }
+static int p_fiber_bind(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_bind"); return fiber_bind(vm); }
 static int p_fiber_end(VM *vm) { return fiber_end(vm); }
 static int p_fiber_stat(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_stat"); return fiber_stat(vm); }
 static int p_fiber_wait(VM *vm) { return fiber_wait(vm); }
