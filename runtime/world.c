@@ -456,7 +456,8 @@ void world_retires(VM *vm) {
     int held = own->held != 0;
     own->held = 1;
     own->retired = 1;
-    if (!held) { TELL(own->outside, 1); sys_lock_take(vm->shared->world->sched); pass(vm); }
+    AT(vm, AT_RETIRES);
+    if (!held) { leave(vm); sys_lock_take(vm->shared->world->sched); pass(vm); }   /* (who ends the program may wait for it, in a stop) */
     world_nobody(vm);
     if (own->idle && !own->woken) vm->shared->world->nidle--;
     own->idle = 0;
