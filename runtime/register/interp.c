@@ -26,32 +26,6 @@
 #define RUNE_ONE_WORKER
 #include "loop_words.h"
 
-/* 0: on (the mask holds the interrupt, or nothing a jump back raises
-   waits); 1: raised; 2: the VM at the instruction's start for the debug
-   loop (runtime/debug.c); 3: another fiber runs, for the monitor asked for
-   a turn or this one has to wait, and the VM is where that one goes on. Out of the loops' way, so that their code is
-   what it was. */
-#if defined(__GNUC__)
-__attribute__((noinline, cold))
-#endif
-int reg_poll_slow(VM *vm, uint32_t len, int call) {
-    if (vm_debug_leaves(vm)) {
-        vm->pc -= len;
-        vm->instructions--;
-        return 2;
-    }
-    fiber_interrupt_found(vm);
-    if ((vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND)) {
-        int r = fiber_asked(vm, len);
-        if (r) return r == 2 ? 1 : 3;
-    }
-    /* a limit the program catches, at a call alone (vm_limit_due), first */
-    if (call && vm_limit_due(vm)) { vm_limit_raise(vm); return 1; }
-    if (!vm_interrupted(vm)) return 0;
-    vm_interrupt(vm);
-    return 1;
-}
-
 /* Another fiber runs in the place of the one that did: whether it goes on in
    compiled code, at vm->jit_own.at, for the driver -- where it left it
    (Fiber.at), which of native code nothing else tells, or where a run begins
