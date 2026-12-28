@@ -67,8 +67,7 @@
 typedef struct Worker {
     /* read by the others at any time, by atomic accesses */
     int outside;             /* a stop need not wait for it */
-    int cuts;                /* interrupts for the fiber it runs, of the kinds of Fiber.pending, from other workers */
-    char apart[120];
+    char apart[124];
     /* its own */
     struct World *world;     /* VMShared.world, which is another for a moment while an image takes the place of all that is shared:
                                 for a worker that is outside */
@@ -198,8 +197,9 @@ void world_heard(VM *vm);
 /* the worker with this context; the one that runs f, NULL for none */
 VM *world_of_io(const VM *vm, const struct Io *io);
 VM *world_running(const VM *vm, const Fiber *f);
-/* an interrupt for the fiber that w runs */
-void world_cut(VM *w, int kind);
+/* w to look at its next poll at what is pending in the fiber that it runs,
+   where another worker has put an interrupt */
+void world_looks(VM *w);
 /* the worker has no fiber from here on: another may have the one it ran */
 void world_nobody(VM *vm);
 

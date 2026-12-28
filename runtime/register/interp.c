@@ -41,7 +41,7 @@ int reg_poll_slow(VM *vm, uint32_t len, int call) {
         return 2;
     }
     fiber_interrupt_found(vm);
-    if ((vm_asked(vm) & INTERRUPT_TURN) || (vm->fiber->pending & PENDING_BEHIND)) {
+    if ((vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND)) {
         int r = fiber_asked(vm, len);
         if (r) return r == 2 ? 1 : 3;
     }

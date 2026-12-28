@@ -72,12 +72,8 @@ static void gate(VM *vm) {
     pass(vm);
     if (LOOK(vm->own->world->ended) && vm->own->world->ender != vm && !vm->own->retired) world_retires(vm);
 }
-/* the interrupts that other workers had for the fiber that runs here */
-static void cuts_heard(VM *vm) {
-    if (!LOOK(vm->own->cuts)) return;
-    vm->fiber->pending |= (uint16_t)__atomic_exchange_n(&vm->own->cuts, 0, __ATOMIC_SEQ_CST);
-    fiber_polls(vm);
-}
+/* the interrupts that other workers have put into the fiber that runs here */
+static void cuts_heard(VM *vm) { if (fiber_pending(vm->fiber)) fiber_polls(vm); }
 
 /* Rule 4: the worker takes the request off its own word before it says that
    it is outside. After it has come back (`ack_before_clear`) it could take
@@ -268,10 +264,7 @@ VM *world_running(const VM *vm, const Fiber *f) {
     FOR_WORKERS(vm, k) if (k->fiber == f) return k;
     return NULL;
 }
-void world_cut(VM *k, int kind) {
-    __atomic_fetch_or(&k->own->cuts, kind, __ATOMIC_SEQ_CST);
-    ask(k);
-}
+void world_looks(VM *k) { ask(k); }
 void world_nobody(VM *vm) {
     vm->fiber = &vm->own->nobody;
     fiber_load(vm, vm->fiber);
@@ -396,7 +389,7 @@ void world_forked(VM *vm) {
         last = &k->next_worker;
         own->number = n++;
         own->hearing = own->retired = own->hears = own->in_context = 0;
-        own->held = own->heap_held = own->cuts = 0;
+        own->held = own->heap_held = 0;
         own->ncut = own->ndead = 0;
         own->dead = NULL;
         if (own->thread) sys_thread_forget(own->thread);
@@ -505,7 +498,7 @@ void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
 VM *world_of_io(const VM *vm, const struct Io *io) { (void)io; return vm->shared->workers; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
-void world_cut(VM *k, int kind) { (void)k; (void)kind; }
+void world_looks(VM *k) { (void)k; }
 void world_nobody(VM *vm) { (void)vm; }
 void world_report(const VM *vm, FILE *out) { (void)vm; (void)out; }
 #endif

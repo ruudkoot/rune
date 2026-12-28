@@ -243,7 +243,7 @@ int vm_limit_taken(VM *vm, int k) {
    holds it. 0 where it was not armed */
 int vm_limit_passed(VM *vm, int k) {
     if (!vm_limit_taken(vm, k)) return 0;
-    vm->fiber->pending |= 1 << k;
+    fiber_pends(vm->fiber, 1 << k);
     if (!vm->fiber->interrupt_mask) {
         vm_interrupt_bits(vm, 0, INTERRUPT_PENDING);
         vm_room_set(vm, 0);   /* compiled code's calls see it at their room checks (vm.h, M6) */
@@ -314,8 +314,8 @@ static void stack_give_back(VM *vm) {
    RAISE raises it: the stack's first; the stack's reserve given back where
    the raise lands below the limit */
 int vm_limit_raise(VM *vm) {
-    int k = (vm->fiber->pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
-    vm->fiber->pending &= ~(1 << k);
+    int k = (fiber_pending(vm->fiber) & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
+    fiber_pends_not(vm->fiber, 1 << k);
     if (!vm_pending_bit(vm)) vm_interrupt_bits(vm, INTERRUPT_PENDING, 0);
     Obj *e = vm->limit_exn[k];
     if (!e) vm_fatal(vm, "a limit's exception with none to raise");
@@ -926,7 +926,7 @@ int vm_raise_loop(VM *vm) {
    RAISE raises it, from the instruction the VM is at. None is told before
    there is an exception, which is given with what asks for them. */
 int vm_interrupt(VM *vm) {
-    vm->fiber->pending &= (uint16_t)~PENDING_INTERRUPT;
+    fiber_pends_not(vm->fiber, PENDING_INTERRUPT);
     /* the debugger's bit stays, a pending limit's (vm_limit_passed), the
        monitor's, another worker's and what is for another fiber */
     vm_interrupt_bits(vm, ~(INTERRUPT_TURN | INTERRUPT_STOP | (vm->shared->sched.catches == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));

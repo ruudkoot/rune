@@ -945,7 +945,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     uint64_t heap_soft = get_u64(&s);
     if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
     vm->limit_armed = (int)(limits & 3);
-    vm->fiber->pending |= (uint16_t)(limits >> 2 & PENDING_LIMITS);
+    fiber_pends(vm->fiber, limits >> 2 & PENDING_LIMITS);
     vm->fiber->stack_lent = (int)(limits >> 4 & 1);
     vm->shared->heap_soft = (size_t)heap_soft;
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);

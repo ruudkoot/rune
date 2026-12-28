@@ -51,6 +51,9 @@ static int prim_needs(int p) {
     case PRIM_real_get_round: case PRIM_real_set_round: case PRIM_sys_errno:
     case PRIM_rt_clock_ns: case PRIM_time_now: case PRIM_rt_version:
     case PRIM_shm_load32: case PRIM_shm_store32: case PRIM_shm_fence:
+    case PRIM_fiber_self: case PRIM_fiber_local_set: case PRIM_rt_raise_mark:
+    case PRIM_rt_max_length: case PRIM_posix_const: case PRIM_posix_getpid:
+    case PRIM_rt_interrupt_mask:   /* (which takes the lock where it has to) */
         return PRIM_ALONE;
     case PRIM_rt_bytes: case PRIM_rt_objects: case PRIM_rt_instructions: case PRIM_rt_live: case PRIM_rt_heap_size:
     case PRIM_rt_limit_heap: case PRIM_rt_limit_stack: case PRIM_rt_share:

@@ -1697,6 +1697,13 @@ computes is cut by the first two, at its next call or jump back; the third
 waits until it waits, so that code that was not written for an exception at
 any point of its has none but where it gives the worker away.
 
+Of several workers any may interrupt a fiber that another runs, or is about to.
+It puts the kind into the fiber and only then looks who runs it, and tells that worker to
+look there at its next poll (`world_looks`); a worker that takes a fiber up says
+first that it runs it and then looks what is pending in it. So
+one of the two sees the other, and an interrupt goes where its fiber goes
+(`tests/fibers/moves.sml`).
+
 `fiber_cut` ends the wait of a fiber that does not mask it (`Fiber.state`):
 
 | `f` is | what is done |

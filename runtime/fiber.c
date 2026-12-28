@@ -26,7 +26,8 @@
    another, as the fibers of one worker are, and only what a worker has to
    itself is told apart: its context, whose owner alone calls it, so that
    what another wants of it is left for that one to do (op_cut, time_over),
-   and the fiber it runs, whose state is in its VM (fiber_cut). */
+   and the fiber it runs, whose stack is in its VM: an interrupt for that one
+   is put into the fiber, and its worker looks there (fiber_cut). */
 #include "fiber.h"
 #include "world.h"
 #include "events.h"
@@ -164,7 +165,7 @@ static void polls_again(VM *vm) {
     if (vm_asked(vm)) vm_poll_soon(vm);
     vm_alloc_limit(vm);
 }
-void fiber_polls(VM *vm) { if (vm_asked(vm) | vm->fiber->pending) polls_again(vm); }
+void fiber_polls(VM *vm) { if (vm_asked(vm) | fiber_pending(vm->fiber)) polls_again(vm); }
 static int comes_back(VM *vm);
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
@@ -180,11 +181,11 @@ static void fiber_on(VM *vm, Fiber *f) {
     if (f->rounding != vm->rounding) vm_rounding(vm, f->rounding);
     vm_room_set(vm, vm_room(vm, vm->stack_clean));
 #if defined(__GNUC__)
-    __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack) */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack. And who interrupts f has put that into it before it looks who runs it: fiber_cut) */
 #endif
     fiber_slice(vm);
     vm->shared->sched.polled = 0;
-    if (vm_asked(vm) | f->pending) polls_again(vm);
+    if (vm_asked(vm) | fiber_pending(f)) polls_again(vm);
     FIBER_COUNT(vm, switches, 1);
     EVENT(vm, EV_RUNS, f->serial, 0);
 }
@@ -538,15 +539,14 @@ static void waits_no_more(Fiber *f) {
 /* An interrupt for f, of a kind (Fiber.pending). Where f waits -- in a park, a
    yield, an operation, a sleep, a pause, or for another's suspension -- and
    does not mask it, that is over, and it is raised as f comes back. Else it is
-   pending in f until it is to be raised (D11, D53) */
+   pending in f until it is to be raised (D11, D53), wherever that runs by then:
+   the worker that has it now is told to look */
 static void fiber_cut(VM *vm, Fiber *f, int kind) {
-    if (f != vm->fiber && f->state == FIBER_RUNS) {
-        /* another worker has it, and with it what is pending in it */
-        world_cut(world_running(vm, f), kind);
+    fiber_pends(f, kind);
+    if (f->state == FIBER_RUNS) {
+        if (f == vm->fiber) polls_again(vm); else world_looks(world_running(vm, f));
         return;
     }
-    f->pending |= (uint16_t)kind;
-    if (f == vm->fiber && f->state == FIBER_RUNS) { polls_again(vm); return; }
     if (f->state == FIBER_PAUSES) {
         /* what it waits for, which its mask keeps from being raised alone */
         if (!f->interrupt_mask) f->again = AGAIN_CUT;
@@ -581,14 +581,14 @@ void fiber_interrupt_given(VM *vm) {
 /* whether one is to be raised in the running fiber in place of the wait that
    it comes to */
 static inline int cut_first(const VM *vm) {
-    return (vm->fiber->pending & PENDING_INTERRUPT) && !vm->fiber->interrupt_mask;
+    return (fiber_pending(vm->fiber) & PENDING_INTERRUPT) && !vm->fiber->interrupt_mask;
 }
 /* The fiber that the user's interrupt was for has ended: the next ends the
    program, as before one asked for it, and so does one that came and that it
    left waiting */
 static void catches_no_more(VM *vm) {
     Fibers *s = &vm->shared->sched;
-    int left = s->catches->pending & PENDING_USER;
+    int left = fiber_pending(s->catches) & PENDING_USER;
     VM *first = vm->shared->workers;
     s->catches = NULL;
     sys_interrupt_leave(&first->interrupt);
@@ -1531,7 +1531,7 @@ int fiber_turn(VM *vm, uint32_t len) {
 }
 
 void fiber_waits_soon(VM *vm) {
-    vm->fiber->pending |= PENDING_BEHIND;
+    fiber_pends(vm->fiber, PENDING_BEHIND);
     polls_again(vm);
 }
 /* The wait that a print left to this poll: the instruction taken back, as a
@@ -1539,7 +1539,7 @@ void fiber_waits_soon(VM *vm) {
    (D15), and the thread waits. 0: there is room by now */
 static int waits_behind(VM *vm, uint32_t len, int e) {
     Fiber *me = vm->fiber;
-    me->pending &= (uint16_t)~PENDING_BEHIND;
+    fiber_pends_not(me, PENDING_BEHIND);
     polls_again(vm);
     for (int i = 1; i <= 2; i++) {
         uint64_t mark;
@@ -1571,7 +1571,7 @@ static int waits_behind(VM *vm, uint32_t len, int e) {
    code, which goes on where it says (VM.landing) and begins nothing again */
 int fiber_asked(VM *vm, uint32_t len) {
     int e = sys_errno();   /* before anything here asks the system, for whoever goes on */
-    if (vm->fiber->pending & PENDING_BEHIND) {
+    if (fiber_pending(vm->fiber) & PENDING_BEHIND) {
         int r = waits_behind(vm, len, e);
         if (r) return r;
         sys_set_errno(e);
@@ -1605,7 +1605,7 @@ void fiber_ends_program(VM *vm) {
 }
 void fiber_ends_waits(VM *vm) {
     Fiber *me = vm->fiber;
-    if (vm->shared->sched.ender != me) me->pending &= (uint16_t)~(PENDING_POLLS | PENDING_WAITS);
+    if (vm->shared->sched.ender != me) fiber_pends_not(me, PENDING_POLLS | PENDING_WAITS);
     vm->shared->sched.ender = me;
     me->interrupt_mask = 0;
 }

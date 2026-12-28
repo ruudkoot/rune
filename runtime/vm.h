@@ -562,8 +562,8 @@ typedef struct StackSeen {
    wait for there, its mask or not (vm_pending_bit, Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
    (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
    clears it as it takes the request (register/interp.c, reg_poll_slow), and
-   nothing else does. INTERRUPT_STOP: another worker stops the world or has
-   an interrupt for the fiber that runs here (runtime/world.h). */
+   nothing else does. INTERRUPT_STOP: another worker stops the world, or has
+   put an interrupt into the fiber that runs here (runtime/world.h). */
 #define INTERRUPT_PENDING 4
 #define INTERRUPT_TURN 8
 #define INTERRUPT_STOP 16
@@ -598,7 +598,8 @@ typedef struct Fiber {
     /* What waits to be raised in this fiber, once the mask lets it: the
        exception of a limit it passed (PENDING_LIMITS, below), at its next
        call's poll, which an image keeps; and an interrupt, where it waits
-       or, but for PENDING_WAITS, at its next poll. */
+       or, but for PENDING_WAITS, at its next poll. Written by the fiber's own
+       worker and by whoever interrupts it, on any (fiber_pends). */
     uint16_t pending;
     /* what is to be done as the fiber comes back from a wait, beside going
        on (runtime/fiber.h, AGAIN_PRIM and the others); 0 while it runs. Next
@@ -1624,12 +1625,35 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
 }
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
+/* Fiber.pending: what is there; more of it; and less. Another worker may put
+   something there meanwhile */
+static inline int fiber_pending(const Fiber *f) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&f->pending, __ATOMIC_RELAXED);
+#else
+    return f->pending;
+#endif
+}
+static inline void fiber_pends(Fiber *f, int kinds) {
+#if defined(__GNUC__)
+    __atomic_fetch_or(&f->pending, (uint16_t)kinds, __ATOMIC_SEQ_CST);
+#else
+    f->pending |= (uint16_t)kinds;
+#endif
+}
+static inline void fiber_pends_not(Fiber *f, int kinds) {
+#if defined(__GNUC__)
+    __atomic_fetch_and(&f->pending, (uint16_t)~kinds, __ATOMIC_SEQ_CST);
+#else
+    f->pending &= (uint16_t)~kinds;
+#endif
+}
 /* whether an interrupt waits that a poll of the running fiber raises: the
    user's, where it is this fiber's, or one that was given to it; and the mask
    lets it */
 static inline int vm_interrupted(const VM *vm) {
     return (vm_asked(vm) & (1 | INTERRUPT_PENDING)) && !vm->fiber->interrupt_mask
-           && (((vm_asked(vm) & 1) && vm->shared->sched.catches == vm->fiber) || (vm->fiber->pending & (PENDING_USER | PENDING_POLLS)));
+           && (((vm_asked(vm) & 1) && vm->shared->sched.catches == vm->fiber) || (fiber_pending(vm->fiber) & (PENDING_USER | PENDING_POLLS)));
 }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
@@ -1654,7 +1678,7 @@ void vm_clean_stack(VM *vm);
 void vm_poll_soon(VM *vm);
 /* INTERRUPT_PENDING where it is to be set, else 0 */
 static inline int vm_pending_bit(const VM *vm) {
-    int pending = vm->fiber->pending & ~PENDING_WAITS;
+    int pending = fiber_pending(vm->fiber) & ~PENDING_WAITS;
     return pending && (!vm->fiber->interrupt_mask || (pending & PENDING_BEHIND)) ? INTERRUPT_PENDING : 0;
 }
 /* the stack's room made again where its clean part ends (VM.stack_room),
@@ -1811,7 +1835,7 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
    compiled code's call polls -- never a jump back's. */
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
-static inline int vm_limit_due(const VM *vm) { return (vm->fiber->pending & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
+static inline int vm_limit_due(const VM *vm) { return (fiber_pending(vm->fiber) & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
 void vm_ask_turn(VM *vm);                    /* bit 8 of VM.interrupt set, from another thread */
 int vm_limit_taken(VM *vm, int k);           /* limit k disarmed: whether it was armed, which one worker is told */
 int vm_limit_passed(VM *vm, int k);          /* limit k passed: its exception pending, where the program armed it, else 0 */
@@ -1899,7 +1923,7 @@ static inline int vm_debug_leaves(VM *vm) {
    for a turn that the monitor asks for or a wait that a print left to it,
    or to give another fiber the user's interrupt */
 static inline int vm_poll_leaves(VM *vm) {
-    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (vm->fiber->pending & PENDING_BEHIND) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
+    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
 }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */

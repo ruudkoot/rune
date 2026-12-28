@@ -3731,9 +3731,10 @@ static int p_rt_uncaught(VM *vm) {
 }
 
 /* rt_interrupt_mask b: the mask set, what it was given back; an interrupt
-   that waited for the mask raised here, as the mask goes */
-static int p_rt_interrupt_mask(VM *vm) {
-    check_tag(vm, ARG(0), T_CON0, "rt_interrupt_mask");
+   that waited for the mask raised here, as the mask goes. A worker of several
+   takes the scheduler's lock for it only where something waits: what comes
+   once that was asked is seen by the next poll, which reads the mask set here */
+static int mask_set(VM *vm) {
     int was = vm->fiber->interrupt_mask;
     vm->fiber->interrupt_mask = val_imm(ARG(0)) != 0;
     vm_limit_mask(vm, vm->fiber->interrupt_mask);
@@ -3743,6 +3744,19 @@ static int p_rt_interrupt_mask(VM *vm) {
     if (vm_limit_due(vm)) { vm->sp -= 1; return vm_limit_raise(vm); }
     if (vm_interrupted(vm)) { vm->sp -= 1; return vm_interrupt(vm); }
     return ret(vm, 1, mk_bool(was));
+}
+static int p_rt_interrupt_mask(VM *vm) {
+    check_tag(vm, ARG(0), T_CON0, "rt_interrupt_mask");
+    if (!worlds(vm)) return mask_set(vm);
+    if (!((vm_asked(vm) | vm_asked(vm->shared->workers)) & (1 | INTERRUPT_PENDING)) && !fiber_pending(vm->fiber)) {
+        int was = vm->fiber->interrupt_mask;
+        vm->fiber->interrupt_mask = val_imm(ARG(0)) != 0;
+        return ret(vm, 1, mk_bool(was));
+    }
+    world_take(vm);
+    int r = mask_set(vm);
+    world_give(vm);
+    return r;
 }
 
 /* rt_interrupt_is e: whether e is of the constructor of the exception
