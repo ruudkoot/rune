@@ -23,3 +23,5 @@ scenario	room	model	executions	what
 9	4	imm	4	-
 10	2	rc11	154	a worker that hears has a full queue, while another takes the rest of it and goes to sleep
 10	2	imm	154	-
+11	4	rc11	264	a worker is back from its sleep, or finds a task instead, while a thread that watches it is to rest
+11	4	imm	264	-

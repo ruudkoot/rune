@@ -3763,7 +3763,7 @@ each place of its protocol (`SCHED_AT_*`), and the test holds a worker there.
 * `queues`: a worker's queues and three thieves. It goes on until a thief has
   taken a deque's last task from under its owner a hundred times and a queue has
   been full, and says how often that was.
-* `park`: seventeen schedules, one for each counterexample of `Park.tla` and
+* `park`: twenty schedules, one for each counterexample of `Park.tla` and
   `Ring.tla` and for each rule beside them, which come about in every run: a
   worker is held at a place until another is where the schedule has it.
 * `once N`: N workers and thousands of tasks that make, wake, yield and wait
@@ -3784,7 +3784,8 @@ memory model of C11 (RC11) and that below it (IMM) allow in a few steps of two
 or three threads on the module as it stands, which
 `tests/concurrency/genmc/scheduler_harness.c` includes: the last task of a
 deque, a full one, the slot, a wake against a sleep, a task let go of, a queue
-that is full while its worker hears what came.
+that is full while its worker hears what came, a worker that comes back while who
+watches it is about to rest.
 `scenarios.tsv` lists the scenarios, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built

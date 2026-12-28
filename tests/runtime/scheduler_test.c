@@ -47,6 +47,7 @@ typedef struct {
     int still;                   /* in a task that ends only when others have run */
     int message, messages;       /* one waits for it; how many it was ever sent */
     int completed;               /* something of its own context woke it */
+    int rung;                    /* it came back, and who watches the workers rested */
     Task *inbox;
     int64_t until;               /* what its sleep was given */
     int64_t due, known;          /* the first time it was given by another, and what it knows of */
@@ -62,6 +63,7 @@ static struct {
     int ready, ran, want;        /* steps of the schedule; the tasks that ran, and how many are to */
     int ended;                   /* sched_over has returned */
     int alones;
+    int rests;                   /* who watches the workers rests: atomic */
 } now;
 static Sched *s;
 static int fails, knob, steps;
@@ -161,12 +163,14 @@ static void completes(int to, Task *t, int n) {
 
 /* ---- threads */
 static void (*scripts[MOST])(int me);
+#define ONE_FIRST 18             /* the schedule that begins with one worker */
 static void worker(SysThread *self, void *arg) {
     int me = (int)(intptr_t)arg;
     (void)self;
     if (scripts[me]) scripts[me](me);
     while (!SEE(&now.gone)) {
         SchedTask *t = sched_next(s, me, seat[me].known);
+        if (SEE(&now.rests)) NOTE(seat[me].rung++);
         if (t) ((Task *)t)->does(me, (Task *)t);
         else if (SEE(&now.ended)) break;
         else hears(me);
@@ -187,6 +191,7 @@ static void begin_part(int number, int n) {
     }
     s = sched_new(n, &calls, NULL);
     if (!s) { fail("no scheduler"); exit(1); }
+    if (number != ONE_FIRST) sched_lives(s, n);
 }
 static void run_part(void (*outside)(void)) {
     SysThread *t[MOST];
@@ -367,6 +372,49 @@ static void fills(int me) {
     UNTIL(came(A, SCHED_AT_SPILL));
 }
 
+/* 18. One worker is there until it has started the others, and is told that it is alone as often as it sleeps. B is held
+   as if it had no thread yet */
+static void starts(int me, Task *task) { (void)me; (void)task; sched_lives(s, 2); NOTE(now.ready = 1); }
+static void not_there(int me) { (void)me; UNTIL(now.ready); }
+static void one_first(void) {
+    UNTIL(at_rest(A));
+    if (now.alones != 1) fail("the only worker there is sleeps, and is not told that it is alone");
+    sched_inject(s, -1, &t[0].task);
+    UNTIL(now.ready && at_rest(A) && at_rest(B));
+    done_if(now.alones == 2, "not one worker is told that all of them sleep, once there are two");
+}
+
+/* 19. Who watches the workers rests while all of them sleep. A comes back by itself, and counts as asleep until its sleep
+   has ended: it finds afterwards that somebody rests. Then it has a message, and has not moved: it is awake */
+static int all_sleep(void) { SAY(&now.rests, 1); return sched_asleep(s); }
+static void comes_back(void) {
+    UNTIL(at_rest(A) && at_rest(B));
+    completes(A, &t[0], 1);
+    UNTIL(came(A, SCHED_AT_WOKE));
+    int rests = all_sleep();
+    NOTE(now.ready = 1);
+    UNTIL(now.ran == 1 && at_rest(A));
+    if (rests && !seat[A].rung) fail("a worker is back, and who rests while all sleep is not told");
+    SAY(&now.rests, 0);
+    sched_inject(s, -1, &t[1].task);
+    if (all_sleep()) fail("a worker that has a message counts as one that sleeps");
+    NOTE(now.ready = 2);
+    UNTIL(now.ran == 2);
+    done_if(1, "");
+}
+
+/* 20. The same with a worker that does not sleep at all: B counts as asleep already as it looks for the last time, and
+   finds a task, of which nobody has told yet. (It wakes A then, which is back as well: too late) */
+static void finds_late(void) {
+    UNTIL(came(B, SCHED_AT_LOOK) && at_rest(A));
+    int rests = all_sleep();
+    may_queue(&t[0].task);
+    inject(s, -1, &t[0].task, &t[0].task, 1);           /* sched_inject, but for its last step */
+    NOTE(now.ready = 1);
+    UNTIL(now.ran);
+    done_if(rests && seat[B].rung, "a worker has found a task by its last look, and who rests while all sleep is not told");
+}
+
 typedef struct {
     int n, want;
     void (*a)(int me), (*b)(int me);
@@ -377,7 +425,8 @@ static const Schedule schedules[] = {
     {3, 2, hands_on, NULL, NULL}, {2, 1, puts_first, NULL, NULL}, {2, 1, message_first, NULL, NULL}, {3, 2, two_complete, NULL, NULL},
     {3, 2, both_ways, NULL, NULL}, {2, 2, takes_two, NULL, takes_two_outside}, {2, 0, told, NULL, NULL}, {2, 0, sooner, NULL, NULL},
     {2, 0, is_over, NULL, NULL}, {2, 0, NULL, NULL, all_asleep}, {2, 0, last_owner, last_thief, NULL},
-    {2, 1, leaves, wakes_early, NULL}, {2, SCHED_ROOM + 1, NULL, fills, NULL}};
+    {2, 1, leaves, wakes_early, NULL}, {2, SCHED_ROOM + 1, NULL, fills, NULL},
+    {2, 0, NULL, not_there, one_first}, {2, 0, NULL, NULL, comes_back}, {2, 0, NULL, NULL, finds_late}};
 
 static void hold(int me, int place) {
     int first = came(me, place) == 1;
@@ -405,6 +454,8 @@ static void hold(int me, int place) {
         if (me == A && place == SCHED_AT_LAST) UNTIL(now.ready);
         break;
     case 17: if (me == A && place == SCHED_AT_SPILL && first) UNTIL(at_rest(B)); break;
+    case 19: if (me == A && place == SCHED_AT_WOKE) UNTIL(now.ready >= came(A, place)); break;
+    case 20: if (me == B && place == SCHED_AT_LOOK && first) UNTIL(now.ready); break;
     }
 }
 
@@ -446,6 +497,8 @@ static void park(void) {
         scripts[B] = k->b;
         if (i + 1 == 2) { t[0].does = two_makes; t[2].does = nothing; }
         if (i + 1 == 16) { let_go = 0; t[0].does = is_let_go; }
+        if (i + 1 == ONE_FIRST) t[0].does = starts;
+        if (i + 1 > ONE_FIRST) t[0].does = t[1].does = counts;
         if (i + 1 == 15) { lasts = 0; push(own(s, A), READY, &t[0].task); }
         if (i + 1 == 17) {
             memset(lot, 0, sizeof lot);
@@ -580,13 +633,16 @@ static void order(void) {
     /* the child of a fork */
     begin_order(3);
     for (int i = 0; i < 600; i++) sched_ready(s, i % 3, &many[i].task);
-    sched_alone(s, C);
+    sched_alone(s);
     n = 0;
     sched_each(s, mark_task, &n);
     EXPECT("nothing is ready in the child of a fork", n == 0 && !next(C) && now.alones == 1);
     memset(many, 0, sizeof many);
     sched_ready(s, C, &many[0].task);
     EXPECT("its worker goes on", next(C) == &many[0].task);
+    EXPECT("it is alone as often as it sleeps", !next(C) && now.alones == 2);
+    sched_lives(s, 3);
+    EXPECT("and not once it has others", !next(C) && now.alones == 2);
     sched_free(s);
 
     EXPECT("a scheduler of no workers, or of too many", !sched_new(0, &calls, NULL) && !sched_new(SCHED_MOST + 1, &calls, NULL));

@@ -57,7 +57,8 @@ typedef struct {
        BEFORE THE SLEEP BEGINS ENDS IT: it is kept. `alone`: every worker
        sleeps and no task waits, so that nothing goes on but by what comes
        from outside. The caller holds nothing of the scheduler's here, and
-       the others may do anything meanwhile */
+       the others may do anything meanwhile: `alone` was so as the last of
+       them went to sleep, and is a reason to look closer, not a proof */
     void (*sleep)(void *of, int me, int64_t until, int alone);
     /* a message to worker `to`, which sleeps or is about to */
     void (*wake)(void *of, int from, int to);
@@ -65,9 +66,14 @@ typedef struct {
 
 typedef struct Sched Sched;
 
-/* n workers, all awake with nothing to do; `of` is what the two calls get.
-   NULL where memory is short: nothing else here asks for any */
+/* Room for n workers, of which one is there, awake with nothing to do; `of` is
+   what the two calls get. NULL where memory is short: nothing else here asks
+   for any */
 Sched *sched_new(int n, const SchedCalls *calls, void *of);
+/* There are n from here on, no more than there is room for. The one there is
+   says so before it starts the others. Until then it is `alone` whenever it
+   sleeps */
+void sched_lives(Sched *s, int n);
 void sched_free(Sched *s);
 
 /* ---- a task is ready */
@@ -114,8 +120,18 @@ void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of);
 /* For good: whoever sleeps is woken, and sched_next gives NULL ever after */
 void sched_over(Sched *s, int from);
 /* In the child of a fork, which has the calling worker's thread and no
-   other: nothing is ready, and `me` is the only worker */
-void sched_alone(Sched *s, int me);
+   other: nothing is ready, and the caller is the only worker, whatever its
+   number, until it says otherwise (sched_lives) */
+void sched_alone(Sched *s);
+/* Whether every worker sleeps and none has a message on its way: for a thread
+   that watches the workers, and is to rest while there is nothing to watch.
+   It first says that it rests, by an atomic store, then asks, and rests if it
+   is so. And a worker looks at what was said each time that sched_next has
+   given it anything, NULL too, and wakes who rests. So one of the two sees the
+   other. The worker does not look where its `sleep` ends: it counts as one
+   that sleeps until after that, and where its last look before the sleep finds
+   a task it counted as one and has not slept */
+int sched_asleep(const Sched *s);
 
 /* What was done, by all workers together, for who measures; exact while they
    all stand still. A count goes on from 0 where a size_t ends */

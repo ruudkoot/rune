@@ -42,11 +42,13 @@ static void got(SchedTask *t) {
     assert(__atomic_fetch_add(&i->got, 1, __ATOMIC_RELAXED) == 0);
 }
 
-/* a sleep is the thread's end: whoever would wake it leaves a message */
+/* a sleep is the thread's end: whoever would wake it leaves a message. Or it is over at once, for no reason */
 static void sleeps(void *of, int me, int64_t until, int alone) {
     (void)of; (void)until; (void)alone;
+#if SCENARIO != 11
     STORE(&slept[me], 1, RELAXED);
     pthread_exit(NULL);
+#endif
 }
 static void wakes(void *of, int from, int to) { (void)of; (void)from; STORE(&message[to], 1, RELAXED); }
 
@@ -226,6 +228,27 @@ int main(void) {
     if (t) got(run(&s, 0, t));
     pthread_join(a, NULL);
     ends(3, 2);
+    return 0;
+}
+
+#elif SCENARIO == 11   /* who watches the workers is to rest while all sleep; of two the one does, and the other comes back, or finds a task */
+static int rests, all_sleep;
+static void *watches(void *none) { (void)none; STORE(&rests, 1, RELAXED); all_sleep = sched_asleep(&s); return NULL; }
+static void *injects(void *none) { (void)none; sched_inject(&s, -1, made(0)); return NULL; }
+int main(void) {
+    pthread_t a, b;
+    begins(2);
+    mark(&s, 0, 1);
+    s.word = SLEEPER;
+    pthread_create(&a, NULL, watches, NULL);
+    pthread_create(&b, NULL, injects, NULL);
+    SchedTask *t = sched_next(&s, 1, INT64_MAX);
+    int wakes_it = LOAD(&rests, RELAXED);
+    got(t);
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+    assert(!all_sleep || wakes_it);
+    ends(1, 0);
     return 0;
 }
 #else

@@ -2669,7 +2669,23 @@ ends the process, since two then believe that it is theirs.
 **The rest of the caller's.** While all workers stand still `sched_each`
 gives every task that is ready, for the roots of a collection; `sched_over`
 ends the whole for good; `sched_alone` begins again with one worker in the
-child of a fork. `sched_counts` says what was done: tasks, steals, looks at
+child of a fork.
+
+**How many there are.** A program that may have sixteen workers has one until it
+spawns, and one again in the child of a fork. So a scheduler begins with one,
+and that one says how many there are before it starts the others
+(`sched_lives`): else the only worker of a program that waits for ever would
+wait for fifteen that do not exist, and never be told that it is alone.
+`alone`, which a sleep is given, was so at one moment, and is a reason to look
+for a deadlock and no proof of one.
+
+A thread that watches the workers has nothing to do while they all sleep. It
+says that it rests and then asks `sched_asleep`; a worker looks at what was said
+each time it comes out of `sched_next`, and wakes it. It has to look there and not
+as its sleep ends, since it is counted as asleep a little longer than it
+sleeps, and one whose last look finds a task was counted and never slept.
+
+`sched_counts` says what was done: tasks, steals, looks at
 other workers, sleeps, messages, and messages for nothing.
 
 **What it is held to.** The rule by which workers sleep and are woken is

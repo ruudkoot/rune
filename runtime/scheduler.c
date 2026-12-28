@@ -107,7 +107,7 @@ struct Sched {
     SchedCalls calls;
     void *of;
     int n;
-    int live;                    /* the workers there are: n, or 1 in the child of a fork */
+    int live;                    /* the workers there are: 1 before the others are started (sched_lives), and in the child of a fork */
     int nsteps;
     short steps[SCHED_MOST];     /* the numbers below n that share no divisor with it: a search visits every worker in steps of one */
     void *block;
@@ -395,7 +395,7 @@ static SchedTask *search(Sched *s, int me) {
 /* ---- the sleep */
 /* the same look by a worker that is registered, which takes nothing */
 static int look(Sched *s, int me) {
-    for (int k = 0; k < s->n; k++) {
+    for (int k = 0; s->live > 1 && k < s->n; k++) {
         if (k == me || asleep(s, k)) continue;
         COUNT(&s->places[me].own.counts, looks, 1);
         if (any(own(s, k))) return 1;
@@ -547,7 +547,9 @@ SchedTask *sched_next(Sched *s, int me, int64_t until) {
             if (o->searching) t = search(s, me);
         }
         if (t) return run(s, me, t);
-        if (!rest(s, me, until)) break;
+        int again = rest(s, me, until);
+        FENCE();   /* the word, which counts it no more as asleep, then what the caller looks at: `sched_asleep` has the other half */
+        if (!again) break;
     }
     o->between = 1;
     return NULL;
@@ -573,6 +575,11 @@ void sched_over(Sched *s, int from) {
         if (sleeps[k / 32] >> (k % 32) & 1) s->calls.wake(s->of, from, k);
 }
 
+int sched_asleep(const Sched *s) {
+    FENCE();   /* what the caller has said, then the word */
+    return SLEEPERS(LOAD(&s->word, RELAXED)) == s->live;
+}
+
 void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of) {
     for (SchedTask *t = s->first, *next; t; t = next) { next = t->next; each(of, t); }
     for (int k = 0; k < s->n; k++) {
@@ -595,8 +602,9 @@ void sched_counts(const Sched *s, SchedCounts *sum) {
 }
 
 /* ---- its beginning and its end */
-/* nobody is at anything, and nothing is ready */
+/* one worker is there, which is at nothing, and nothing is ready */
 static void begin(Sched *s) {
+    s->live = 1;
     s->word = 0;
     memset(s->asleep, 0, sizeof s->asleep);
     s->first = s->last = NULL;
@@ -615,7 +623,7 @@ Sched *sched_new(int n, const SchedCalls *calls, void *of) {
     if (n < 1 || n > SCHED_MOST) return NULL;
     Sched *s = calloc(1, sizeof *s);
     if (!s) return NULL;
-    s->n = s->live = n;
+    s->n = n;
     s->calls = *calls;
     s->of = of;
     s->idle = sys_lock_new();
@@ -634,6 +642,8 @@ Sched *sched_new(int n, const SchedCalls *calls, void *of) {
     return s;
 }
 
+void sched_lives(Sched *s, int n) { s->live = n; }
+
 void sched_free(Sched *s) {
     if (!s) return;
     sys_lock_free(s->idle);
@@ -644,11 +654,9 @@ void sched_free(Sched *s) {
 
 /* A thread that is no worker may have had a lock as the process was forked,
    which nobody gives back here: they are made anew, and the old ones left */
-void sched_alone(Sched *s, int me) {
+void sched_alone(Sched *s) {
     SysLock *idle = sys_lock_new(), *lock = sys_lock_new();
     if (idle) s->idle = idle;
     if (lock) s->inject = lock;
-    s->live = 1;
     begin(s);
-    (void)me;
 }
