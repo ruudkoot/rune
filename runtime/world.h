@@ -75,6 +75,7 @@ typedef struct Worker {
     int woken;               /* ... and told that one is */
     int retired;             /* the program has ended (world_retires) */
     int hears;               /* its fiber waits in place for what another's context may bring (fiber_hears) */
+    int in_context;          /* outside, and at work in its context or asleep there: atomic (world_quiet) */
     struct IoOp **cut;       /* operations in its context that others want ended (world_cut_op) */
     size_t ncut, cut_cap;
     struct FiberTime *dead;  /* times in its context that nobody waits for any more */
@@ -131,6 +132,37 @@ void world_safepoint(VM *vm);
    it has again then. */
 void world_outside(VM *vm);
 void world_inside(VM *vm);
+/* the same around what it does in its context, asleep there or at work, of
+   which world_quiet asks */
+void world_to_context(VM *vm);
+void world_from_context(VM *vm);
+/* The worker is in C for a while (D14 of the concurrent-runtime roadmap): a
+   call of the system's that may wait for the disk, or arithmetic on numbers
+   that were copied out of the heap. No stop waits for it, and it keeps the
+   locks it has. As above it leaves the VM alone meanwhile. In a program of
+   one worker nothing at all. */
+void world_aside(VM *vm);
+void world_back(VM *vm);
+#define IN_C(vm, e) do { \
+        if (worlds(vm)) { world_aside(vm); e; world_back(vm); } \
+        else e; \
+    } while (0)
+/* the same for a wait whose end may be another fiber's doing, for which the
+   worker gives back what it has: IN_C_LONG */
+#define IN_C_LONG(vm, e) do { \
+        if (worlds(vm)) { world_outside(vm); e; world_inside(vm); } \
+        else e; \
+    } while (0)
+/* in C, and called back: the worker comes to the program again. 1: it was in
+   C, and goes back there with world_aside once that is done */
+int world_called_back(VM *vm);
+/* Within a stop: nobody is in its context either, asleep or at work, before
+   this returns, as a fork needs it, which copies those too */
+void world_quiet(VM *vm);
+/* In the child of a fork, whose only thread is this worker's: the program's
+   first worker from here on, the others with no fiber and no context, their
+   threads started again with the next spawn */
+void world_forked(VM *vm);
 /* the scheduler's lock, which one worker may take several times over */
 void world_take(VM *vm);
 void world_give(VM *vm);

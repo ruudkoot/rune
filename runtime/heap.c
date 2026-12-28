@@ -302,6 +302,7 @@ Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payloa
 }
 
 void heap_nursery(VM *vm, size_t bytes) { vm->gc.nursery_min = bytes; nursery_start(vm, bytes); }
+void heap_nursery_empty(VM *vm) { collect_minor(vm); }
 
 /* A request (the lifting-limits roadmap's allocation contract, M3): first
    refused by its size alone -- a length past the longest object's

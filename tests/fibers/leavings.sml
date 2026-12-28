@@ -20,6 +20,7 @@ val twos = big
 fun two out =
   let
     val _ = Fiber.spawn (fn () => TextIO.output (out, big))
+    val () = drain ()   (* (it comes first, on any number of workers) *)
     val _ = Fiber.spawn (fn () => (TextIO.output (out, "behind\n"); TextIO.flushOut out))
     val () = drain ()
     (* one is under way, or the case shows nothing *)
@@ -95,7 +96,9 @@ val ways : (string * (unit -> unit)) list =
    ("exec", fn () => P.exec ("/bin/echo", ["echo", "after"])),
    ("an image", fn () => ignore (Runtime.save "/dev/null") handle _ => ())]
 val () = List.app (fn (name, leave) => child (name, Slow, standard, (two, twos), leave)) (ways @ [("exit", fn () => ()), ("an exception", fails), ("a fatal error", fatal)])
-val () = List.app (fn (name, leave) => child (name ^ ", of its own", Slow, own, (two, twos), leave)) ways
+(* (behind an image the program goes on: another worker may give the second
+   its turn before the exit) *)
+val () = List.app (fn (name, leave) => child (name ^ ", of its own", if name = "an image" then Either else Slow, own, (two, twos), leave)) ways
 val () = child ("exit, of its own", Either, own, (two, twos), fn () => ())
 val () = child ("an exception, of its own", AfterTheEnd, own, (two, twos), fails)
 val () = child ("a fatal error, of its own", AfterTheEnd, own, (two, twos), fatal)

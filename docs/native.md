@@ -75,7 +75,9 @@ it does under `runevm`.
   barrier, an array's element, a real's word -- are those of the JIT's
   macro-assembler, generated from its C (*Keeping it in step*).
 * **Fibers** give the worker to each other in native code as in the JIT's
-  (*Fibers*, below), in a program that can have more than one.
+  (*Fibers*, below), in a program that can have more than one. They have one
+  worker: `runevm --workers=N` refuses a program with native code
+  ([runtime.md](runtime.md), *Workers*).
 * **Cells that fibers share** (`Atomic`, [ir.md](ir.md), *What fibers share*)
   are read by one load and written by one locked instruction (`xchg`,
   `lock cmpxchg`), the barrier before it, as at tier 2; on AArch64 by plain

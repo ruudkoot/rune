@@ -242,9 +242,24 @@ static int io_begun(VM *vm, const char *name, const char *from) {
 
 /* What one worker alone does as yet (the concurrent-runtime roadmap's M17 and
    M18), or for good: that name, or NULL */
-static const char *workers_with(int image, int native, int jit, int trace, int sliced, int low_pause, int copies, size_t nursery) {
-    return image ? "the image of a world" : native ? "native code" : jit ? "the JIT" : trace ? "--trace" : sliced ? "--slice"
+static const char *workers_with(int resumed, int native, int jit, int trace, int sliced, int low_pause, int copies, size_t nursery) {
+    return resumed ? "--resume" : native ? "native code" : jit ? "the JIT" : trace ? "--trace" : sliced ? "--slice"
          : low_pause ? "--gc low-pause" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
+}
+
+/* The workers of vm made, whose program is read: 1, or 0, said why not. The
+   nursery is theirs together, as much for each as one alone has */
+static int with_workers(VM *vm, size_t n, size_t *nursery, size_t *most) {
+    const char *why = world_make(vm, (int)n, vm_loop);
+    if (why) { fprintf(stderr, "runevm: --workers: %s\n", why); return 0; }
+    if (*nursery <= SIZE_MAX / 4 / n) *nursery *= n;
+    if (*most <= SIZE_MAX / 4 / n) *most *= n;
+    return 1;
+}
+static int suspends(const VM *vm, size_t workers) {
+    if (workers < 2 || !vm->prog.suspends) return 0;
+    fprintf(stderr, "runevm: --workers: a program with suspensions runs on one worker\n");
+    return 1;
 }
 
 /* The VM's command line, argv[0] its name: its options, then the program's
@@ -434,7 +449,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         JitOptions off = jit;
         if (!vm_isa_many()) { fputs("runevm: --workers: this VM runs one worker\n", stderr); return 2; }
         (void)vm_jit_arg("--jit=off", &off, &jit_check);
-        const char *with = workers_with(resume || restore, linked || jit.native, jit_given && jit.mode != off.mode, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
+        const char *with = workers_with(resume != NULL, linked || jit.native, jit_given && jit.mode != off.mode, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
         if (with) { fprintf(stderr, "runevm: --workers: not with %s\n", with); return 2; }
         jit = off;   /* (as it is where nobody says) */
     }
@@ -478,6 +493,12 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         /* --count as without --restore: the command line's, not the
            image's; the counts go on from those the image was saved with */
         vm->shared->count = count;
+        if (workers > 1) {
+            heap_nursery_empty(vm);   /* (what was made as the image was read) */
+            if (suspends(vm, workers) || !with_workers(vm, workers, &nursery, &nursery_max)) return 2;
+            vm->gc.nursery_max = nursery_max;
+            heap_nursery(vm, nursery);
+        }
         if (gc_log) heap_log_open(vm, gc_log);
         /* arguments after the file take the place of those the world was
            saved with (CommandLine.arguments), and after `--` even none: a
@@ -573,13 +594,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->gc.huge_pages = huge_pages;
     vm_init(vm, heap);
     vm->shared->heap_fill = (unsigned)heap_fill;
-    if (workers > 1) {
-        const char *why = world_make(vm, (int)workers, vm_loop);
-        if (why) { fprintf(stderr, "runevm: --workers: %s\n", why); return 2; }
-        /* the nursery is theirs together, as much for each as one alone has */
-        nursery = nursery > SIZE_MAX / 4 / workers ? nursery : nursery * workers;
-        nursery_max = nursery_max > SIZE_MAX / 4 / workers ? nursery_max : nursery_max * workers;
-    }
+    if (workers > 1 && !with_workers(vm, workers, &nursery, &nursery_max)) return 2;
 #ifdef RUNE_CENSUS
     nursery = 0;   /* the census VM traces the heap as the copier makes it */
 #endif
@@ -611,10 +626,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         vm_destroy(vm);
         return 2;
     }
-    if (workers > 1 && vm->prog.suspends) {
-        fprintf(stderr, "runevm: --workers: a program with suspensions runs on one worker\n");
-        return 2;
-    }
+    if (suspends(vm, workers)) return 2;
     if (disasm) { disassemble(&vm->prog, stdout); vm_destroy(vm); return 0; }
 #ifdef RUNE_CENSUS
     if (census_static_mode) { census_static(&vm->prog, argv[i], stdout); vm_destroy(vm); return 0; }

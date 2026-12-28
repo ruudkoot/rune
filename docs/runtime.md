@@ -1326,8 +1326,9 @@ different in every run.
 **What runs so.** The interpreter alone, yet: with several workers the JIT is
 off. Refused at the start, by a line that names it and status 2, are `--jit`
 with another mode than `off`, native code, `--slice`, `--trace`, `--copies`,
-`--nursery 0`, the low-pause collector, an image resumed or restored, and a
-program with suspensions; and the VMs that have no fibers. It is x86-64's.
+`--nursery 0`, the low-pause collector, `--resume`, and a program with
+suspensions; and the VMs that have no fibers. A unit with suspensions is not
+loaded into such a program (`Runtime.load`). It is x86-64's.
 
 ### The stop
 
@@ -1335,7 +1336,8 @@ A collection, and whatever else needs the whole program to stand still,
 *stops the world*: `world_stop`, and `world_go` when it is done. A worker is
 *outside* where the others may do what they like with the heap and with its
 `VM`, and says so in a word of its own (`Worker.outside`): at a poll where it
-was asked, asleep with no fiber to run, waiting for a lock of the runtime's. Everywhere else it is inside,
+was asked, asleep with no fiber to run, waiting for a lock of the runtime's,
+[in C](#in-c). Everywhere else it is inside,
 and a stop waits for it. Three places take a worker out where a stop is asked for:
 
 * **a poll** ([Turns](#turns)), whose word the request is a bit of
@@ -1369,6 +1371,56 @@ Who stopped the world goes on as it lets it go and is not outside in
 between: what it made under its stop, a large object with no header yet, is
 its own until its next poll.
 
+### In C
+
+A stop does not wait for a worker that is *in C* (D14 of the
+concurrent-runtime roadmap): in a call of the system's that may wait for the
+disk or longer, or in long arithmetic on numbers that were copied out of the
+heap. A primitive says so round the call alone, and touches no value and
+nothing of the `VM` in it; as it comes back it waits for the end of a stop
+that stands. A string that is written is copied first, or, where it is a large
+object, held where it lies (`vm_hold`).
+
+* `IN_C` keeps the scheduler's lock: a read and a write of a file, whose
+  order with those of the other fibers the lock is, a product or a quotient of
+  `IntInf` numbers from some ten microseconds on, a call of foreign code.
+* `IN_C_LONG` gives it back for the time: a path that is opened or asked
+  after, a command's end that is waited for. What such a call waits for may be
+  another fiber's doing -- a FIFO opened at one end waits for the other's opener
+  -- and that fiber needs the lock.
+
+A program of one worker is never in C, and these cost it a question.
+
+### What needs the world still
+
+Beside a collection, each of these stops the world, does its work and lets it
+go, or does not come back:
+
+* **the end of the program** (below);
+* `Runtime.collect` and `Runtime.share`;
+* **a fork.** The other workers are asked out of their contexts too, asleep or
+  at work there, since a fork copies those as they are (`world_quiet`). In the
+  child of a system's fork the worker that called it is the program's first;
+  the others have no fiber and no context, and their threads begin again with
+  the child's next spawn, as many as the parent had. The child of a fork by
+  image (`--emulate-fork`) is another process, and has one worker;
+* **a program executed in place of this one** (`Posix.Process.exec`), whose
+  system would else end the other threads in the middle of a write;
+* **an image written** (`Runtime.save`), which has the fiber that asks for it,
+  as from one worker, and nothing of the workers: it is started again on as
+  many as `runevm --restore FILE --workers=N` says;
+* **an image taken** (`Runtime.restore`), whose world has the workers of the
+  one it replaces;
+* **a unit loaded** (`Runtime.load`, `rt_link`), which makes the program's code, its
+  constants and its globals longer and may move the last two: each worker's copies of
+  where they lie are made again. The code has a range of addresses of its own and
+  stays where it is, since a worker in the middle of an instruction, where it made
+  an object, reads on in it. The unit's top level then runs in its fiber,
+  beside the others;
+* **a module loaded again** (`Dynamic.reload`): its slots are set while no
+  other fiber runs (`rt_alone`), so that who reads two of them sees those of
+  one module.
+
 ### What the workers share
 
 * **The nursery** is one range for all, N times what one worker has
@@ -1386,6 +1438,14 @@ its own until its next poll.
   `print`s are never mixed. It is a scaffold, and dear: a program whose fibers mostly
   switch runs slower on two workers than on one. M15 puts a scheduler in its
   place.
+* **Foreign code** is called by one worker at a time, under that lock, whose
+  thread is the owner of the foreign context for as long
+  ([ffi/callbacks.md](ffi/callbacks.md)). A callback runs on the worker that made the call,
+  and the lock is kept until the call has returned. Calls of one fiber may be
+  made by different threads, one after another: a library that asks for one
+  and the same thread is used from a program of one worker until fibers can
+  be bound to a thread (M15). A blocking call (`RuneForeign.blocking`) is a
+  helper thread's, and holds nobody up.
 * **The contexts of what waits** ([Operations that wait](#operations-that-wait)): each
   worker has its own, and only its owner touches it. Who wants something of an operation in
   another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
@@ -2132,6 +2192,11 @@ fibers use it (D51 of the concurrent-runtime roadmap; `lib/basis/runelock.sml`).
   the VM's buffer whole. An imperative input stream has none either: it is a
   cell that holds what is left, which is changed by a compare and swap, and
   who finds it changed begins again from what is left then.
+* **What is closed is closed once.** A stream, a directory, a region of shared
+  memory and a terminal are marked closed by a compare and swap, and who
+  makes the mark closes the descriptor: a second close would be of what
+  another fiber has opened since. The table of the processes that `Unix` and
+  `Windows` have started has a lock, under which a child is waited for by one fiber.
 * **The lists that the library keeps** -- what runs at the exit, the streams to
   flush then, the printers, the dynamic modules that are loaded, the handles
   of foreign code -- are cells that are changed so too.

@@ -225,9 +225,9 @@ int fiber_close_known(VM *vm, int h, int with, int64_t *result) {
     if (!vm->shared->io_hub) return 0;
     /* those that have used it need the scheduler's lock to let go of it */
     Io *io = fiber_io(vm);
-    world_outside(vm);
+    world_to_context(vm);
     int known = io_close_now(io, h, with, result);
-    world_inside(vm);
+    world_from_context(vm);
     return known;
 }
 int fiber_close_fd(VM *vm, int fd) {
@@ -295,6 +295,13 @@ static void time_off(VM *vm, FiberTime *t) {
     t->next = of->own->dead;
     of->own->dead = t;
     if (++of->own->ndead == TIMES_LEFT) io_wake(of->io, vm->io);
+}
+
+/* in the child of a fork: t set with nobody's context, if it was with another's */
+static void time_mine(VM *vm, FiberTime *t) {
+    if (t->of == vm) return;
+    t->of = vm;
+    memset(&t->timer, 0, sizeof t->timer);
 }
 
 /* The running fiber, in the state it is given, waits for the time `at`, or
@@ -583,9 +590,9 @@ void fiber_hears(VM *vm) {
 }
 void fiber_serves(VM *vm) {
     Io *io = fiber_io(vm);
-    world_outside(vm);
+    world_to_context(vm);
     (void)io_wait(io, TIME_NEVER);
-    world_inside(vm);
+    world_from_context(vm);
     hear(vm);
 }
 void fiber_hears_over(VM *vm) { while (vm->io && io_wait(vm->io, 0) & IO_OVER) hear(vm); }
@@ -1207,8 +1214,8 @@ int fiber_spawn(VM *vm) {
         files_shared(vm);
         fiber_slice(vm);
         if (s->polls) vm_ask_turn(vm);
-        if (worlds(vm)) world_start(vm);
     }
+    if (worlds(vm)) world_start(vm);   /* (once; and again in the child of a fork) */
     if (!s->monitored) fiber_monitor_start(vm);
     Fiber *f = fiber_new(vm, need > FIBER_STACK ? need : FIBER_STACK);
     /* (should this collect, the struct is no fiber's yet: FIBER_MADE) */
@@ -1278,9 +1285,26 @@ int fiber_end(VM *vm) {
     return fiber_run(vm, f);
 }
 
+/* The scheduler's lock first and then the stop, as everywhere (world.h) */
+void fiber_alone(VM *vm, int alone) {
+    Fibers *s = &vm->shared->sched;
+    if (alone == s->alone) return;
+    if (!worlds(vm)) s->alone = alone;
+    else if (alone) {
+        world_take(vm);
+        world_stopped(vm);
+        s->alone = 1;
+    } else {
+        s->alone = 0;
+        world_go(vm);
+        world_give(vm);
+    }
+}
+
 int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
     fiber_slice(vm);
+    if (s->alone) return 0;
     int stays = vm->callback_depth != 0;
     if (stays && !worlds(vm)) return 0;
     /* between a primitive that failed and the one that asks why there may be
@@ -1472,7 +1496,7 @@ int fiber_wait_until(VM *vm) {
             waits_for_time(vm, FIBER_PARKED, at);
             return gives_way(vm);
         }
-        sys_time_sleep((left + 999) / 1000);
+        IN_C_LONG(vm, sys_time_sleep((left + 999) / 1000));
     }
     wait_over(vm, me);
     return answer(vm, 3, mk_bool(0));
@@ -1483,7 +1507,7 @@ int fiber_wait_until(VM *vm) {
 int fiber_sleep(VM *vm, int64_t microseconds) {
     if (microseconds > 0 && cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
     if (microseconds <= 0 || !fiber_may_wait(vm)) {
-        sys_time_sleep(microseconds);
+        IN_C_LONG(vm, sys_time_sleep(microseconds));
         return answer(vm, 1, mk_unit());
     }
     int64_t now = sys_clock_ns();
@@ -1497,7 +1521,11 @@ int fiber_sleep(VM *vm, int64_t microseconds) {
    catches comes. The signals that end the program do so wherever it waits */
 int fiber_pause(VM *vm) {
     if (cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
-    if (!fiber_may_wait(vm)) return answer(vm, 1, mk_int(sys_pause()));
+    if (!fiber_may_wait(vm)) {
+        int r;
+        IN_C_LONG(vm, r = sys_pause());
+        return answer(vm, 1, mk_int(r));
+    }
     (void)fiber_io(vm);   /* (what the program waits by, in which that is heard of) */
     Fiber *me = vm->fiber;
     answer(vm, 1, mk_int(0));
@@ -1714,7 +1742,12 @@ static void alone(VM *vm) {
 }
 void fiber_forked(VM *vm) {
     Fibers *s = &vm->shared->sched;
+    IoHub *hub = vm->shared->io_hub;
     fiber_monitor_forked(vm);
+    world_forked(vm);
+    /* times that were set with the contexts of others, which go */
+    if (s->alarm) time_mine(vm, s->alarm);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->timed) time_mine(vm, word_by(f->stack[f->sp - 1]));
     if (s->alarm) { time_off(vm, s->alarm); s->alarm = NULL; s->alarm_of = NULL; }
     /* what the others wait by is the parent's: nothing brings it here */
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
@@ -1725,12 +1758,12 @@ void fiber_forked(VM *vm) {
             group_lost(f);
         }
     }
-    if (vm->io) files_forked(vm);
+    if (hub) files_forked(vm);
     alone(vm);
     s->lone_below = s->serials + 1;
     s->lone = vm->fiber->serial;
-    if (!vm->io) return;
-    int r = io_fork_child(vm->shared->io_hub, vm->io);
+    if (!hub) return;
+    int r = io_fork_child(hub, vm->io);
     if (r < 0) { sys_set_errno(-r); vm->io = NULL; vm_fatal(vm, "operations that wait: not to be had in the child of a fork"); }
 }
 

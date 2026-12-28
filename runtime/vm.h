@@ -115,6 +115,7 @@ typedef struct Program {
     Function *funcs;
     uint32_t code_len;
     uint8_t *code;
+    size_t code_range;      /* 0, or the length of the address range that the code has, which never moves in it (program_code_stays) */
     /* debug information: the files the program was compiled from, and the
        position of every instruction, in order of pc */
     uint32_t nfiles;
@@ -145,6 +146,8 @@ typedef struct Program {
 } Program;
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
+int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */
+void program_code_free(Program *p);
 
 /* What a unit loaded into the program exports (runtime/loader.c,
    load_unit_mem; docs/units.md, Loading): a function or a global another
@@ -665,6 +668,7 @@ typedef struct Fibers {
     struct Monitor *monitor;
     int monitored;
     int over;                /* the program ends in order, and what the files had been given by then has gone (files_end) */
+    int alone;               /* no other fiber runs for a few stores of this one's (fiber_alone) */
     Fiber *ender;            /* the one that waits for that, or has: no fiber interrupts it (fiber_interrupt) */
     size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */
     /* --slice=N in a program with native code, which counts no
@@ -1161,6 +1165,7 @@ typedef struct VMShared {
     size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
                                 plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
+    struct VM *foreign_by;   /* of several workers the one that calls foreign code now (foreign_turn) */
     struct IoHub *io_hub;    /* what the workers' contexts share (VM.io), with the first of them */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
@@ -1345,6 +1350,7 @@ void vm_thunks_left(VM *vm, size_t id);
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
+void heap_nursery_empty(VM *vm);   /* what the nursery holds made old, before another is cut for several workers */
 /* The nursery's first size and its least where --nursery is not given
    (main.c): 4 MiB (the ir-and-optimization roadmap's
    M10, D40 B), in a heap with room for it (copy.c, grown_to) and with

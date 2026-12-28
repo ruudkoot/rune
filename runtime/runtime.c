@@ -1014,6 +1014,7 @@ void vm_init(VM *vm, size_t heap) {
 
 /* Also for a VM that an image was read into only in part (vm_resume). */
 int vm_release(VM *vm) {
+    if (vm->shared->world) foreign_owned(vm->shared->foreign);
     if (foreign_destroy(vm->shared->foreign)) return -1;
     vm->shared->foreign = NULL;
     fiber_monitor_stop(vm);
@@ -1024,7 +1025,7 @@ int vm_release(VM *vm) {
     free(vm->prog.funcs);
     free(vm->prog.consts);
     free(vm->prog.const_kinds);
-    free(vm->prog.code);
+    program_code_free(&vm->prog);
     for (uint32_t i = 0; vm->prog.files && i < vm->prog.nfiles; i++) free(vm->prog.files[i]);
     free(vm->prog.files);
     free(vm->prog.lines);

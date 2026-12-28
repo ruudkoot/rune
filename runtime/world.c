@@ -172,14 +172,40 @@ void world_heap_give(VM *vm) {
     sys_lock_give(vm->shared->world->heap);
 }
 
+/* (in a function that foreign code called back the worker keeps the lock: no
+   other calls foreign code while one does, foreign_turn) */
+static inline int gives(const VM *vm) { return vm->own->held && !vm->callback_depth; }
 void world_outside(VM *vm) {
-    if (vm->own->held) sys_lock_give(vm->shared->world->sched);
+    if (gives(vm)) sys_lock_give(vm->shared->world->sched);
     leave(vm);
 }
 void world_inside(VM *vm) {
-    if (vm->own->held) sys_lock_take(vm->shared->world->sched);
+    int why = sys_errno();
+    if (gives(vm)) sys_lock_take(vm->shared->world->sched);
     gate(vm);
     cuts_heard(vm);
+    sys_set_errno(why);
+}
+
+void world_to_context(VM *vm) {
+    TELL(vm->own->in_context, 1);   /* (before it is outside, or who has stopped the world would not know) */
+    world_outside(vm);
+}
+void world_from_context(VM *vm) {
+    TELL(vm->own->in_context, 0);
+    leave(vm);                      /* (who waits for that told, before the lock is asked for, which it may have) */
+    world_inside(vm);
+}
+void world_aside(VM *vm) { leave(vm); }
+void world_back(VM *vm) {
+    int why = sys_errno();
+    gate(vm);
+    sys_set_errno(why);
+}
+int world_called_back(VM *vm) {
+    if (!worlds(vm) || !LOOK(vm->own->outside)) return 0;
+    world_back(vm);
+    return 1;
 }
 
 /* ---- the workers ---- */
@@ -217,10 +243,11 @@ void world_nobody(VM *vm) {
     vm->seen = &vm->shared->sched.unseen;
 }
 
-/* the thread of every worker but the first */
+/* the thread of every worker but the first. It holds no signal back that the
+   first does not, or the programs that it starts would (posix_spawn) */
 static void worker(SysThread *self, void *arg) {
     VM *vm = arg;
-    (void)self;
+    sys_thread_hears(self);
     world_take(vm);
     fiber_worker(vm);
     world_give(vm);
@@ -273,12 +300,75 @@ void world_start(VM *vm) {
     World *w = vm->shared->world;
     if (w->started) return;
     w->started = 1;
+    if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
+    vm_view(vm);
     vm_isa_workers(vm);
     FOR_WORKERS(vm, k) {
         if (k == vm->shared->workers) continue;
         k->rounding = vm->rounding;   /* (a thread begins with its maker's: vm_rounding) */
         k->own->thread = sys_thread_start(worker, k, WORKER_STACK);
         if (!k->own->thread) vm_limit(vm, "the system gives no thread for a worker (--workers)");
+    }
+}
+
+/* ---- what else needs the others still ---- */
+void world_quiet(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w) return;
+    sys_lock_take(w->door);
+    FOR_WORKERS(vm, k) {
+        if (k == vm) continue;
+        while (LOOK(k->own->in_context)) {
+            io_wake(k->io, vm->io);
+            sys_cond_wait(w->stopped, w->door);
+        }
+    }
+    sys_lock_give(w->door);
+}
+void world_forked(VM *vm) {
+    World *w = vm->shared->world;
+    if (!w) return;
+    /* the locks as they were for the parent's threads, none of which is here */
+    w->door = sys_lock_new();
+    w->sched = sys_lock_new();
+    w->heap = sys_lock_new();
+    w->stopped = sys_cond_new();
+    w->go = sys_cond_new();
+    if (!w->door || !w->sched || !w->heap || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (vm->own->held) sys_lock_take(w->sched);
+    VM *was = vm->shared->workers, **last = &vm->shared->workers;
+    int n = 1;
+    for (VM *k = was, *next; k; k = next) {
+        next = k->next_worker;
+        if (k == vm) continue;
+        Worker *own = k->own;
+        *last = k;
+        last = &k->next_worker;
+        own->number = n++;
+        own->idle = own->woken = own->retired = own->hears = own->in_context = 0;
+        own->held = own->heap_held = own->cuts = 0;
+        own->ncut = own->ndead = 0;
+        own->dead = NULL;
+        if (own->thread) sys_thread_forget(own->thread);
+        own->thread = NULL;
+        k->io = NULL;
+        k->interrupt = 0;
+        world_nobody(k);
+    }
+    *last = NULL;
+    vm->next_worker = vm->shared->workers;
+    vm->shared->workers = vm;
+    vm->own->number = 0;
+    if (vm->own->thread) sys_thread_forget(vm->own->thread);
+    vm->own->thread = NULL;
+    w->started = 0;
+    w->nidle = 0;
+    /* the user's interrupt is the first worker's to hear of (rt_interrupt_catch) */
+    if (vm != was && vm->shared->sched.catches) {
+        int came = was->interrupt & 1;
+        sys_interrupt_leave(&was->interrupt);
+        (void)sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
+        if (came) vm_interrupt_bits(vm, 0, 1);
     }
 }
 
@@ -326,6 +416,13 @@ void world_retires(VM *vm) { for (;;) vm_exit(vm, 2); }
 void world_safepoint(VM *vm) { (void)vm; }
 void world_outside(VM *vm) { (void)vm; }
 void world_inside(VM *vm) { (void)vm; }
+void world_to_context(VM *vm) { (void)vm; }
+void world_from_context(VM *vm) { (void)vm; }
+void world_aside(VM *vm) { (void)vm; }
+void world_back(VM *vm) { (void)vm; }
+int world_called_back(VM *vm) { (void)vm; return 0; }
+void world_quiet(VM *vm) { (void)vm; }
+void world_forked(VM *vm) { (void)vm; }
 void world_take(VM *vm) { (void)vm; }
 void world_give(VM *vm) { (void)vm; }
 void world_heap_take(VM *vm) { (void)vm; }

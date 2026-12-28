@@ -237,7 +237,9 @@ Parked native frames retain precise GC masks by stable frame identity.
 GC discipline in C: an allocation may move every heap object, so primitives
 read their arguments from the stack (not popped) until the result exists, and
 temporaries that must survive an allocation are pushed on the value stack
-(`vm_cons` shows the pattern).
+(`vm_cons` shows the pattern). With several workers a poll and the wait for a
+lock of the runtime's are such places too, since another worker may collect
+there ([runtime.md](runtime.md), *Workers*).
 
 [runtime.md](runtime.md) is the same machine seen from a running program:
 the layout of a value, when the collector moves it, the limits, what makes a

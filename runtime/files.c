@@ -18,6 +18,7 @@
    share them from the first one on (files_share). */
 #include "vm.h"
 #include "fiber.h"
+#include "world.h"
 #include "io_ops.h"
 #include "sys/sys.h"
 #include <errno.h>
@@ -79,18 +80,19 @@ static size_t write_out(const OpenFile *f, const char *p, size_t n) {
     return at;
 }
 /* What could not be written stays where it waits, for the next try. */
-static int write_waiting(OpenFile *f) {
+static int write_waiting(VM *vm, OpenFile *f) {
     if (!f->nout) return 0;
-    size_t k = write_out(f, f->out, f->nout);
+    size_t k;
+    IN_C(vm, k = write_out(f, f->out, f->nout));
     if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
     f->nout -= k;
     if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
     return f->nout ? -1 : 0;
 }
 /* and n bytes after it, of which *took went */
-static int write_there(OpenFile *f, const char *p, size_t n, size_t *took) {
+static int write_there(VM *vm, OpenFile *f, const char *p, size_t n, size_t *took) {
     *took = 0;
-    if (write_waiting(f) < 0) return -1;
+    if (write_waiting(vm, f) < 0) return -1;
     *took = n ? write_out(f, p, n) : 0;
     return *took == n ? 0 : -1;
 }
@@ -254,7 +256,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
         put_behind(vm, f, p, n, 0, of);
         return begin(vm, f);
     }
-    if (!may) return write_there(f, p, n, took);
+    if (!may) return write_there(vm, f, p, n, took);
     if (f->nout) {
         int e = own_now(f);
         if (f->nout) {
@@ -273,7 +275,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
 }
 /* a program without fibers has none of that */
 static inline int write_all(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_t *took, Obj *of) {
-    return may || f->ops ? write_on(vm, f, p, n, may, took, of) : write_there(f, p, n, took);
+    return may || f->ops ? write_on(vm, f, p, n, may, took, of) : write_there(vm, f, p, n, took);
 }
 static int flush_own(VM *vm, OpenFile *f, int may) {
     size_t took;
@@ -399,7 +401,7 @@ void files_share(VM *vm) {
         out->c = stdout;
         out->each = SYS_OUT_WRITES;   /* each write goes on, to C's buffer: */
         out->left = 0;                /* file_put_slowly has them all */
-        (void)write_waiting(out);     /* what C will not take waits on, and the next write or flush tells */
+        (void)write_waiting(vm, out);     /* what C will not take waits on, and the next write or flush tells */
     }
 }
 /* The descriptor of a file shared with C is where C and the program are:
@@ -631,7 +633,9 @@ int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int 
         if (k >= 0) { errno = 0; return k; }
         if (would_wait(errno) && sys_desc_kind(f->fd) > 1) (void)file_flush(vm, file_standard(vm, 1));
     }
-    return sys_read_fd(f->fd, buf, n, interrupt);
+    int64_t got;
+    IN_C(vm, got = sys_read_fd(f->fd, buf, n, interrupt));
+    return got;
 }
 /* the same by a fiber (fiber_may_wait), but FILE_WAITS where it has to wait
    for bytes, which it does by file_reads: also where another waits already,
@@ -736,7 +740,7 @@ int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n) {
         }
     } else if (before->nout) {
         int e = own_now(before);
-        if (before->nout && e == ENOSYS) (void)write_waiting(before);
+        if (before->nout && e == ENOSYS) (void)write_waiting(vm, before);
         if (before->nout) { errno = e == ENOSYS ? EIO : e; return -1; }
     }
     size_t k = write_now(f, p, n);

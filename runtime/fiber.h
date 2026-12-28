@@ -259,6 +259,9 @@ void fiber_alarm_given(VM *vm);
    slice (Fibers.polls), each asking for the next, the same ones in every
    run. */
 int fiber_turn(VM *vm, uint32_t len);
+/* rt_alone: no other fiber runs until the same with 0: the world stopped,
+   and no turn given. What is so already stays so */
+void fiber_alone(VM *vm, int alone);
 /* A poll of which something was asked: the same, for the monitor; and before
    it the wait that a print left to the fiber's next poll, whether another
    fiber is ready or not: 1 too, and 2 where an interrupt was raised in place

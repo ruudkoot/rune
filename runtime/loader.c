@@ -1,5 +1,6 @@
 /* Bytecode loader with validation: the .rbc file is untrusted input. */
 #include "vm.h"
+#include "world.h"
 #include "sys/sys.h"
 
 typedef struct Reader {
@@ -534,6 +535,39 @@ static int grow(void **a, size_t elem, size_t have, size_t more) {
     return 1;
 }
 
+/* The code of a program that several workers run. The loop of each has its
+   address in a variable, and that of an instruction's list of registers,
+   which it reads after it has made the object that they go into; and where a
+   worker allocates another may load a unit. So the code stays where it is:
+   it has a range of addresses as long as a pc may count, and is made longer
+   in place. (The program's other arrays may move: an instruction that has
+   made an object asks the View again.) */
+#define CODE_PAGE ((size_t)1 << 16)
+#define CODE_RANGE (sizeof(void *) > 4 ? (size_t)UINT32_MAX - CODE_PAGE + 1 : (size_t)1 << 27)
+static size_t code_pages(size_t n) { return (n + CODE_PAGE - 1) & ~(CODE_PAGE - 1); }
+int program_code_stays(Program *p) {
+    if (p->code_range || !p->code) return 1;
+    size_t held = code_pages(p->code_len), range = CODE_RANGE;
+    uint8_t *code;
+    if (range < 2 * held) range = 2 * held;
+    while (!(code = sys_range_reserve(range, CODE_PAGE)) && range / 2 >= 2 * held) range = code_pages(range / 2);
+    if (!code) return 0;
+    if (!sys_range_commit(code, held)) { sys_range_release(code, range); return 0; }
+    memcpy(code, p->code, p->code_len);
+    free(p->code);
+    p->code = code;
+    p->code_range = range;
+    return 1;
+}
+void program_code_free(Program *p) {
+    if (p->code_range) sys_range_release(p->code, p->code_range); else free(p->code);
+}
+static int grow_code(Program *p, size_t more) {
+    if (!p->code_range) return grow((void **)&p->code, 1, p->code_len, more);
+    size_t held = code_pages(p->code_len), need = code_pages(p->code_len + more);
+    return need <= p->code_range && (need == held || sys_range_commit(p->code + held, need - held));
+}
+
 /* What a unit brought that the program keeps, put back as it was when the
    unit's code fails its check: the program as before, its tables no
    longer counting what came after (the constants made are garbage). */
@@ -571,7 +605,7 @@ uint32_t program_add_function(VM *vm, const char *name, const uint8_t *code, uin
                               uint32_t arity, char *err, size_t errlen) {
     Program *p = &vm->prog;
     Mark m = mark_of(vm);
-    int room = grow((void **)&p->funcs, sizeof(Function), p->nfuncs, 1) && grow((void **)&p->code, 1, p->code_len, len);
+    int room = grow((void **)&p->funcs, sizeof(Function), p->nfuncs, 1) && grow_code(p, len);
     vm_view(vm);   /* the arrays may have moved, though one had no room */
     if (!room) {
         fail(err, errlen, "out of memory");
@@ -823,7 +857,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     /* appended: the arrays grown first, so that what fails leaves the
        program as it was */
     int room = grow((void **)&p->funcs, sizeof(Function), p->nfuncs, u.nfuncs)
-        && grow((void **)&p->code, 1, p->code_len, u.code_len)
+        && grow_code(p, u.code_len)
         && grow((void **)&p->files, sizeof(char *), p->nfiles, u.nfiles)
         && grow((void **)&p->lines, sizeof(LineEntry), p->nlines, u.nlines)
         && grow((void **)&p->inlines, sizeof(Inlined), p->ninlines, u.ninlines)
@@ -902,6 +936,11 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
         uint8_t *starts = validate_program_from(p, func_base, err, errlen);
         if (!starts) { undo(vm, m); goto done; }
         free(starts);
+        if (worlds(vm) && p->suspends) {   /* (as main refuses a program, until M17 of the concurrent-runtime roadmap) */
+            p->suspends = p->reruns = 0;
+            undo(vm, m);
+            FAIL("a unit with suspensions, for a program that has several workers (--workers)");
+        }
         caf_reset(vm);   /* the CAF tables made again, with its code and globals (runtime/gc/caf.c) */
     }
 

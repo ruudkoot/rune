@@ -104,6 +104,8 @@ struct
         | _ => ok (false, "not a model and a configuration: " ^ name)
       val models = if #model m = "-" then [] else Models.split (", ", #model m)
       val edit = [#file m, #text m, #replacement m]
+      (* a rule that only a model holds, or that the runtime has no place for *)
+      val unmade = #state m = "model" orelse #state m = "equivalent" andalso List.all (fn f => f = "-") (#run m :: edit)
     in
       List.app seen models;
       ok (#tier m = "-" orelse List.exists (fn t => t = #tier m) tiers, "no tier " ^ #tier m);
@@ -115,7 +117,7 @@ struct
         (ok (List.exists (fn s => s = #state m) ["killed", "model", "survives", "equivalent"], "no state " ^ #state m);
          ok (killed m orelse #note m <> "-", #state m ^ " without a reason");
          ok (#state m <> "model" orelse not (null models), "no model sees it");
-         if #state m = "model" andalso #file m = "-" then ()
+         if unmade andalso #file m = "-" then ()
          else (ok (List.all (fn f => f <> "-") edit, "no edit"); ignore (edited (m, read (#file m))));
          if runnable m then
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
@@ -126,7 +128,7 @@ struct
             else if #1 (program m) = stopTest then ok (#tier m = "directed", "not the tier of its test: " ^ #tier m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
-         else ok (#state m = "model", "nothing runs it"))
+         else ok (unmade, "nothing runs it"))
     end
 
   fun check () =

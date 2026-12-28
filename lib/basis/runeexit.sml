@@ -19,8 +19,10 @@ end
 (* The cells here are of the whole program, and any fiber may add to what is
    done at its end, or ask for that: each changes a list, the count and who
    ends the program in one step (RuneLock.change), since a turn may end at a
-   call between the look and the change. `told` is set with no call between,
-   and `ending` again only by the fiber that is at the end. *)
+   call between the look and the change, and another worker's fiber looks at
+   any time. `told` is no more than a way to do a thing once that may be done
+   twice; `masked` and `ending` are changed by the fiber alone that is at the
+   end, which has taken it in one step. *)
 structure RuneExit =
 struct
   (* How far the end of the program has come: whether a fiber has begun it
@@ -62,7 +64,8 @@ struct
   fun hold flush =
     let val id = RuneLock.change (next, fn n => (n + 1, n))
     in
-      if !told then () else (told := true; atUncaught (fn () => flushAll ()));
+      (* (said after it is so, and by two fibers at once twice) *)
+      if !told then () else (atUncaught (fn () => flushAll ()); told := true);
       RuneLock.change (holding, fn hs => ((id, flush) :: hs, id))
     end
   fun release id =
@@ -118,8 +121,10 @@ struct
      behind: what rscheme, rlisp and rprolog compile is linked after the
      library's units, the epilogue among them. It has an end of its own, for
      the actions that it registers, and the mask that was there before this
-     one. Where nothing comes behind, no call is made from here to the end of
-     the run, so no interrupt is raised and no other fiber has a turn. *)
+     one, which is read while the end is still this fiber's: another worker's
+     may ask for it from NotYet on. Where nothing comes behind, no call is
+     made from here to the end of the run, so no interrupt is raised and this
+     worker gives no other fiber a turn. *)
   fun ended () =
-    (run (); ending := NotYet; let val _ = mask (!masked) in () end handle _ => ())
+    (run (); let val was = !masked in ending := NotYet; ignore (mask was) end handle _ => ())
 end

@@ -10,7 +10,10 @@ structure RuneDynamic =
 struct
   exception Mismatch of string
   val cast = _prim "unsafe_cast" : 'a -> 'b
-  val exported : (string * unit) option ref = ref NONE
+  (* what the module whose top level runs in a fiber has exported, by the
+     fiber: another may load a module at the same time *)
+  val self = _prim "fiber_self" : unit -> unit ref
+  val exported : (unit ref * (string * unit)) list ref = ref []
   (* what the program's modules exported, by name, the last first: a virtual
      module's implementation is the one of its name (docs/build.md), and a
      virtual functor's, "functor NAME", the record of its function *)
@@ -19,9 +22,29 @@ struct
   fun described (name : string) : string * string =
     if String.isPrefix "functor " name then ("functor", String.extract (name, 8, NONE)) else ("module", name)
 
+  fun others (me, all) = List.filter (fn (fiber, _) => fiber <> me) all
+  (* what the running fiber has exported last, which is taken from there *)
+  fun taken () : (string * unit) option =
+    let val me = self ()
+    in
+      RuneLock.change (exported, fn all =>
+        (others (me, all), Option.map (fn (_, e) => e) (List.find (fn (fiber, _) => fiber = me) all)))
+    end
+
+  (* set (cast slots) as one change for every other fiber, on this worker and
+     on the others: a reader sees the slots of one module and never some of
+     another's (docs/runtime.md, Workers) *)
+  val alone = _prim "rt_alone" : bool -> unit
+  fun atOnce (set : 'a -> unit, slots : unit) : unit =
+    (alone true; set (cast slots); alone false)
+    handle e => (alone false; raise e)
+
   fun export (name : string, fingerprint : string, slots : 'a) : unit =
-    (exported := SOME (fingerprint, cast slots);
-     RuneLock.change (named, fn ns => ((name, (fingerprint, cast slots)) :: ns, ())))
+    let val me = self ()
+    in
+      RuneLock.change (exported, fn all => ((me, (fingerprint, cast slots)) :: others (me, all), ()));
+      RuneLock.change (named, fn ns => ((name, (fingerprint, cast slots)) :: ns, ()))
+    end
 
   fun take (name : string, fingerprint : string) : 'a =
     let val (kind, bare) = described name
@@ -39,14 +62,13 @@ struct
      agree, given to set, which sets the slots of the declaration *)
   fun run (path : string, fingerprint : string, set : 'a -> unit) : unit =
     let
-      val () = exported := NONE
+      val _ = taken ()
       val () = Runtime.load path ()
     in
-      case !exported of
+      case taken () of
         SOME (f, slots) =>
-          (exported := NONE;
-           if f = fingerprint then set (cast slots)
-           else raise Mismatch (path ^ " implements another signature (" ^ f ^ ") than the program wants (" ^ fingerprint ^ ")"))
+          if f = fingerprint then atOnce (set, slots)
+          else raise Mismatch (path ^ " implements another signature (" ^ f ^ ") than the program wants (" ^ fingerprint ^ ")")
       | NONE => raise Mismatch (path ^ " exports no structure (_export)")
     end
 

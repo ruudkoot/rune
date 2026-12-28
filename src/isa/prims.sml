@@ -612,6 +612,8 @@ struct
           doc = "Collect the heap now, a full collection: free every unreachable object."},
          {name = "rt_share", arity = 1, ty = "unit -> int", effects = anything,
           doc = "Make the heap's equal immutable objects one, as Poly/ML's shareCommonData does (runtime/gc/share.c): the bytes of the copies it freed."},
+         {name = "rt_alone", arity = 1, ty = "bool -> unit", effects = anything,
+          doc = "With true, no other fiber runs from here on, on this worker or another, until the same with false: for a few stores that the others are to see as one (Dynamic.reload). The fiber waits for nothing meanwhile."},
          {name = "repl_printer_add", arity = 1, ty = "(int -> 'a -> 'b -> 'c) -> unit", effects = anything,
           doc = "Compiler.addPrettyPrinter: nothing, here. Where the REPL compiles a program, Translate makes an application of it a call of RuneShow.addPrinterAt with the name of the type the printer prints, which the elaborator gave the application (docs/repl.md, Printers)."},
          {name = "unsafe_cast", arity = 1, ty = "'a -> 'b", effects = [],

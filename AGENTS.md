@@ -234,9 +234,11 @@ keep these invariants:
   an allocation and wherever it takes the scheduler's lock (`world_take`), so
   C holds no heap pointer in a local across any of the three. A primitive that
   touches more than the heap, the worker and its fiber has the effect
-  *System*, which has it called with that lock; one that waits in place gives
-  the lock back first (`world_outside`, `world_inside`), and one that needs
-  every worker still says so in `prim_needs`. A program of `tests/fibers` is in
+  *System*, which has it called with that lock; a call of the system's in it
+  that may take long is made in C (`IN_C`, and `IN_C_LONG` where what it waits
+  for may be another fiber's doing, which gives the lock back; docs/runtime.md,
+  *In C*), with no value and nothing of the `VM` touched inside; and one that
+  needs every worker still says so in `prim_needs`. A program of `tests/fibers` is in
   one of the lists of `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
@@ -705,7 +707,7 @@ keep these invariants:
   `__STDC_VERSION__` so that `-std=c99` still builds the VMs (`runtime/vm.h`'s
   `Value` shows how); no platform-specific code, every primitive validates argument tags
   (`vm_fatal` on bytecode type errors), heap pointers never live in C locals
-  across an allocation (see the GC discipline in `docs/architecture.md`).
+  across an allocation or a poll (see the GC discipline in `docs/architecture.md`).
 * Commit messages: imperative, one line summary.
 * Commits are authored by Ruud Koot <inbox@ruudkoot.nl>, also when an agent
   makes them; an agent commits as Claude <noreply@anthropic.com>, whose
