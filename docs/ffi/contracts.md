@@ -77,7 +77,12 @@ other primitive that waits, waits in place, the other fibers with it.
 
 An ordinary call runs in line: no other fiber runs until it returns, however
 long that is, since the runtime cannot know whether it enters a callback,
-which is the caller's thread's to run. A call that is known to wait and to
+which is the caller's thread's to run. In a program of several workers
+([runtime.md](../runtime.md), *Workers*) it holds up its own worker, and
+whoever wants to call foreign code too: calls in line are made one at a time,
+whatever library they are of, for a library need not bear two threads at
+once. A program that wants several at once declares them blocking, each of
+which has a helper's thread. A call that is known to wait and to
 enter none is declared so, `RuneForeign.blocking call`: in a program with
 several fibers a helper's thread makes it while its fiber waits and the
 others run, and in any other it runs in line. Its argument leases and its

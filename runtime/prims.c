@@ -2825,7 +2825,7 @@ static void free_array(char **a) {
    ends if it was spawned (fiber_end) */
 static int p_posix_fork(VM *vm) {
     check_obj(vm, ARG(0), K_CLOSURE, "posix_fork");
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
+    if ((!worlds(vm) && foreign_live(vm->shared->foreign)) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     int emulated = vm->shared->emulate_fork || !sys_has_fork();
     int w = files_first(vm, PRIM_posix_fork, emulated ? FILES_STREAMS : 0);
     if (w) return w;
@@ -2833,8 +2833,14 @@ static int p_posix_fork(VM *vm) {
     /* the other workers stand still, out of their contexts too: what the
        child has is a copy of all that they had. (Nobody writes to a file
        between the question above and this: each needs the lock that this
-       worker has.) */
+       worker has. Foreign code has one of its own, and is asked after here.) */
     world_stopped(vm);
+    if (worlds(vm) && foreign_live(vm->shared->foreign)) {
+        world_go(vm);
+        vm->fiber->io_errno = EBUSY;
+        sys_set_errno(EBUSY);
+        return ret(vm, 1, mk_int(-1));
+    }
     world_quiet(vm);
     if (emulated) {
         int64_t child = vm_fork(vm);

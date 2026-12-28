@@ -1,6 +1,7 @@
 /* The workers of a program that has several (world.h): the stop, its five
    rules, and the scheduler's lock. */
 #include "world.h"
+#include "foreign.h"
 #include "io_ops.h"
 #include "events.h"
 #include "gc/gc.h"
@@ -210,9 +211,19 @@ void world_heap_give(VM *vm) {
     sys_lock_give(vm->shared->world->heap);
 }
 
-/* (in a function that foreign code called back the worker keeps the lock: no
-   other calls foreign code while one does, foreign_turn) */
-static inline int gives(const VM *vm) { return vm->own->held && !vm->callback_depth; }
+void world_foreign_take(VM *vm) {
+    Worker *own = vm->own;
+    if (own->foreign++ || (LOOK(own->world->ended) && own->world->ender == vm)) return;   /* (whoever has it as the program ends has it for good) */
+    IN_C_LONG(vm, sys_lock_take(own->world->foreign));
+    foreign_owned(vm->shared->foreign);
+    vm->shared->foreign_by = vm;
+}
+void world_foreign_give(VM *vm) {
+    Worker *own = vm->own;
+    if (--own->foreign == 0 && !(LOOK(own->world->ended) && own->world->ender == vm)) sys_lock_give(own->world->foreign);
+}
+
+static inline int gives(const VM *vm) { return vm->own->held != 0; }
 void world_outside(VM *vm) {
     stressed(vm);
     if (gives(vm)) sys_lock_give(vm->own->world->sched);
@@ -313,12 +324,13 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->loop = loop;
     w->door = sys_lock_new();
     w->sched = sys_lock_new();
+    w->foreign = sys_lock_new();
     w->heap = sys_lock_new();
     w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     vm->own = calloc(1, sizeof *vm->own);
-    if (!vm->own || !w->door || !w->sched || !w->heap || !w->lists || !w->stopped || !w->go) return "the system gives no threads";
+    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go) return "the system gives no threads";
     vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
     VM *last = vm;
     for (int i = 1; i < n; i++) {
@@ -369,12 +381,14 @@ void world_forked(VM *vm) {
     /* the locks as they were for the parent's threads, none of which is here */
     w->door = sys_lock_new();
     w->sched = sys_lock_new();
+    w->foreign = sys_lock_new();
     w->heap = sys_lock_new();
     w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
-    if (!w->door || !w->sched || !w->heap || !w->lists || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
     if (vm->own->held) sys_lock_take(w->sched);
+    if (vm->own->foreign) sys_lock_take(w->foreign);
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
     int n = 1, catches = vm != was && vm->shared->sched.catches;
     /* the user's interrupt is the first worker's to hear of
@@ -389,7 +403,7 @@ void world_forked(VM *vm) {
         last = &k->next_worker;
         own->number = n++;
         own->hearing = own->retired = own->hears = own->in_context = 0;
-        own->held = own->heap_held = 0;
+        own->held = own->heap_held = own->foreign = 0;
         own->ncut = own->ndead = 0;
         own->dead = NULL;
         if (own->thread) sys_thread_forget(own->thread);
@@ -493,6 +507,8 @@ void world_quiet(VM *vm) { (void)vm; }
 void world_forked(VM *vm) { (void)vm; }
 void world_take(VM *vm) { (void)vm; }
 void world_give(VM *vm) { (void)vm; }
+void world_foreign_take(VM *vm) { (void)vm; }
+void world_foreign_give(VM *vm) { (void)vm; }
 void world_heap_take(VM *vm) { (void)vm; }
 void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }

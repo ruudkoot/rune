@@ -1193,7 +1193,7 @@ typedef struct VMShared {
     size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
                                 plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
-    struct VM *foreign_by;   /* of several workers the one that calls foreign code now (foreign_turn) */
+    struct VM *foreign_by;   /* of several workers the one that has foreign code's lock, or had it last: a callback on its thread is of its program (foreign.c, OWNS) */
     struct IoHub *io_hub;    /* what the workers' contexts share (VM.io), with the first of them */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */

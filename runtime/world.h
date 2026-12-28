@@ -42,10 +42,12 @@
    entry to its end, and goes step by step (M15): a park, what wakes it and a
    yield do without (parking.h). Who waits for it
    is outside; who has it may be stopped with it, since who stops the world
-   never asks for it then. The heap's (heap_take) covers the large objects
+   never asks for it then. Foreign code's (world_foreign_take) is taken before
+   it where both are, and held for as long as the code of the program's own
+   runs, callbacks and all. The heap's (heap_take) covers the large objects
    and the chunks, for a few instructions; who has it neither waits nor
-   stops. So does who has that of the lists of fibers (World.lists), with
-   which no other is taken. */
+   stops. So does who has that of the lists of fibers and of the handles
+   (World.lists), with which no other is taken. */
 #ifndef RUNE_WORLD_H
 #define RUNE_WORLD_H
 
@@ -75,6 +77,7 @@ typedef struct Worker {
     int number;              /* from 0, the program's first */
     int held;                /* how many times it has taken the scheduler's lock */
     int heap_held;
+    int foreign;             /* how many times it has taken foreign code's */
     SysThread *thread;       /* NULL: the process's first */
     Fiber nobody;            /* the fiber it runs while it has none */
     /* under the scheduler's lock */
@@ -118,8 +121,9 @@ typedef struct World {
     SysCond *stopped, *go;   /* a worker went outside while a stop waited; a stop is over */
     /* the scheduler's */
     SysLock *sched;
+    SysLock *foreign;
     SysLock *heap;
-    SysLock *lists;          /* of VMShared.fibers, for who puts one there, and of Fibers.idle: for a few instructions, and nothing else is taken with it */
+    SysLock *lists;          /* of VMShared.fibers, for who puts one there, of Fibers.idle and of the handles: for a few instructions, and nothing else is taken with it */
     struct Sched *queues;    /* (scheduler.h), in which a worker is its number */
     VM **by_number;
     int n;                   /* the workers */
@@ -187,6 +191,13 @@ void world_forked(VM *vm);
 /* the scheduler's lock, which one worker may take several times over */
 void world_take(VM *vm);
 void world_give(VM *vm);
+/* Foreign code's: the same, a place where the world may be stopped and an
+   object moved. Who has the scheduler's and waits for this gives that back for
+   as long. Nobody else calls foreign code, or touches what is known of it
+   (VMShared.foreign), until it is given back, and this worker's thread is the
+   owner of that */
+void world_foreign_take(VM *vm);
+void world_foreign_give(VM *vm);
 void world_heap_take(VM *vm);
 void world_heap_give(VM *vm);
 /* and in a worker that finds the program ended: it keeps to its context until

@@ -1401,9 +1401,9 @@ that a minor collection leaves behind are overwritten. A primitive that keeps an
 address across is wrong then every time that the address was a young object's,
 as one that keeps it across an allocation is.
 
-* `IN_C` keeps the scheduler's lock: a read and a write of a file, whose
-  order with those of the other fibers the lock is, a product or a quotient of
-  `IntInf` numbers from some ten microseconds on, a call of foreign code.
+* `IN_C` keeps the locks that the worker has: a read and a write of a file, whose
+  order with those of the other fibers the scheduler's is, a product or a quotient of
+  `IntInf` numbers from some ten microseconds on, a call of foreign code, which has a lock of its own.
 * `IN_C_LONG` gives it back for the time: a path that is opened or asked
   after, a command's end that is waited for. What such a call waits for may be
   another fiber's doing -- a FIFO opened at one end waits for the other's opener
@@ -1451,7 +1451,7 @@ go, or does not come back:
 * **The heap's lock** (`heap_take`) covers what is taken from the old space
   while the program runs: the large objects and the count of what they hold.
 * **The scheduler's lock** (`world_take`) covers the rest: the
-  operations and the times under way, the files, the handles. A worker takes it
+  operations and the times under way, the files. A worker takes it
   for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
   those that ask only the worker, its fiber or the system, and holds it to
   the primitive's end. So two workers write to the standard output one after the other, and two
@@ -1471,14 +1471,19 @@ go, or does not come back:
   it, and it takes that as it comes back (`waited`, `runtime/fiber.c`), when it takes
   back its time too. A yield is the same without a wait. GenMC runs every order
   of these steps ([testing.md](testing.md)).
-* **Foreign code** is called by one worker at a time, under that lock, whose
-  thread is the owner of the foreign context for as long
-  ([ffi/callbacks.md](ffi/callbacks.md)). A callback runs on the worker that made the call,
-  and the lock is kept until the call has returned. Calls of one fiber may be
+* **Foreign code** is called by one worker at a time, under a lock of its own
+  (`world_foreign_take`), whose thread is the owner of the foreign context for as long
+  ([ffi/callbacks.md](ffi/callbacks.md)): a library that was written for one thread
+  has one at a time in it. A callback runs on the worker that made the call,
+  and that lock is kept until the call has returned, but not the scheduler's: the other
+  workers run on, whatever the call takes, until they want to call foreign code
+  too. Who has the scheduler's lock and waits for this one gives that back
+  meanwhile. A program that wants several calls at once declares them
+  `RuneForeign.blocking`. Calls of one fiber may be
   made by different threads, one after another: a library that asks for one
   and the same thread is used from a program of one worker until fibers can
-  be bound to a thread (M15). A blocking call (`RuneForeign.blocking`) is a
-  helper thread's, and holds nobody up.
+  be bound to a thread (M15). A blocking call is
+  made by a helper's thread, one for each, and holds nobody up.
 * **The fibers.** A spawn, a switch and an end touch nothing that all workers
   have, and take no lock, but for the program's first spawn and for the end of the
   fiber that the user's interrupt is for or that set the alarm. Another may interrupt a
@@ -1490,7 +1495,7 @@ go, or does not come back:
   for its next spawns, a list of the stacks that ran on it, and 64 numbers for fibers at a time.
   Structs go to and from the list that is all workers' 32 at a time, under a lock of
   their own for as long as that takes (`World.lists`), which covers the list of all
-  fibers for who adds to it too.
+  fibers for who adds to it too, and the handles of objects that C keeps.
 * **The contexts of what waits** ([Operations that wait](#operations-that-wait)): each
   worker has its own, and only its owner touches it. Who wants something of an operation in
   another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
