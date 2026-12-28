@@ -40,10 +40,18 @@ struct
     let
       val scenario = name ^ " " ^ n
       val out = dir ^ "/" ^ name ^ "-" ^ n ^ "-" ^ model ^ ".out"
-      val code = exec {cmd = [env ("GENMC", "genmc"), "--" ^ model, "--check-liveness", "--unroll=6", "--disable-estimation", "--", "-I" ^ runtime,
-                              "-DSCENARIO=" ^ n] @ (if room = "-" then [] else ["-DSCHED_ROOM=" ^ room]) @ [fromRoot (harness name)],
-                       dir = SOME dir, stdin = "", stdout = out, stderr = out, timeout = 600}
-      val said = lines (read out)
+      fun asked more =
+        let
+          val code = exec {cmd = [env ("GENMC", "genmc"), "--" ^ model, "--check-liveness", "--unroll=6", "--disable-estimation"] @ more
+                                 @ ["--", "-I" ^ runtime, "-DSCENARIO=" ^ n] @ (if room = "-" then [] else ["-DSCHED_ROOM=" ^ room]) @ [fromRoot (harness name)],
+                           dir = SOME dir, stdin = "", stdout = out, stderr = out, timeout = 600}
+        in (code, lines (read out)) end
+      (* Where two writes to one place are in no order it may stop without a
+         verdict, for its quicker way to go through the executions wants them
+         in one. Then it is asked once more, without that way *)
+      val (code, said) =
+        case asked [] of
+          r as (_, said) => if List.exists (String.isPrefix "This warning is treated as an error due to in-place revisiting") said then asked ["--disable-ipr"] else r
       fun after s = List.mapPartial (fn l => if String.isPrefix s l then SOME (String.extract (l, size s, NONE)) else NONE) said
     in
       if code = 0 andalso List.exists (fn l => String.isPrefix "No errors were detected" l) said then
