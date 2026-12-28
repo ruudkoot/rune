@@ -16,8 +16,9 @@ struct
   fun range (i, n) = List.tabulate (n, fn k => i + k)
   fun times (n, f) = List.app (fn _ => f ()) (range (0, n))
   (* whether f holds within so many turns: a lock that nobody lets go is no
-     reason to wait for good *)
-  fun within f = let fun go k = f () orelse k > 0 andalso (Fiber.yield (); go (k - 1)) in go 200000 end
+     reason to wait for good (of several workers, whose turns a yield does not count, within a minute) *)
+  fun turn () = if Fiber.workers () = 1 then Fiber.yield () else OS.Process.sleep (Time.fromMilliseconds 1)
+  fun within f = let fun go k = f () orelse k > 0 andalso (turn (); go (k - 1)) in go (if Fiber.workers () = 1 then 200000 else 60000) end
   (* n fibers, and whether all of them have ended *)
   fun fibers (n, f) =
     let
@@ -130,7 +131,7 @@ struct
   (* a promise is given what it is there, or by whoever called *)
   fun promise () =
     let
-      val right = ref 0
+      val right = Atomic.new 0
       fun one k =
         let
           val p = Promise.new ()
@@ -139,7 +140,7 @@ struct
           fun ask n =
             case Promise.awaitUntil (p, Time.zeroTime) of
               NONE => (times (n mod 4 + 1, Fiber.yield); ask (n + 1))
-            | SOME x => if x = k then right := !right + 1 else ()
+            | SOME x => if x = k then ignore (Atomic.fetchAdd (right, 1)) else ()
           val over = fibers (2, fn i => ask (2 * i))
         in
           times (k mod 3 + 1, Fiber.yield);
@@ -149,7 +150,7 @@ struct
     in
       List.app one (range (0, 20));
       unmasked ();
-      int ("each the value", 40, fn () => !right);
+      int ("each the value", 40, fn () => Atomic.get right);
       Expect.raises ("a wait", fn Fail _ => true | _ => false, fn () => called (fn () => Promise.await (Promise.new () : int Promise.promise)))
     end
 
@@ -243,9 +244,9 @@ struct
 
   (* the second half is done later, and an exception of the first is what is
      raised *)
-  val halves = ref 0
-  fun half () = halves := !halves + 1
-  fun allDone n = (Expect.that ("the second halves are done", within (fn () => !halves = n)); halves := 0)
+  val halves = Atomic.new 0
+  fun half () = ignore (Atomic.fetchAdd (halves, 1))
+  fun allDone n = (Expect.that ("the second halves are done", within (fn () => Atomic.get halves = n)); Atomic.set (halves, 0))
   fun task () =
     (Expect.that ("par", tried (fn () => ignore (Task.par (ignore, half))) <> foreign);
      Expect.raises ("the first half's", fn Empty => true | _ => false, fn () => called (fn () => Task.par (fn () => raise Empty, half)));

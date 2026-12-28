@@ -27,7 +27,8 @@ struct
 
   (* in line before the mutex goes, and the mutex again before anything is
      raised; a signal that a fiber was given as an exception came to it goes to
-     the next *)
+     the next, and so does one after which an exception came before the mask
+     goes, while the fiber waited for the mutex say *)
   fun sleep (c as Condition {lock, waiting, ...}, m, until) =
     let
       val () = if M.held m then () else raise Fail "Condition.wait: nobody holds the mutex"
@@ -47,7 +48,8 @@ struct
       val () = if isSome given andalso isSome raised then signal c else ()
     in
       M.enter (m, true);
-      Lock.unmask was;
+      Lock.unmask was
+        handle e => (ignore (Lock.mask ()); if isSome given andalso not (isSome raised) then signal c else (); Lock.unmask was; raise e);
       case raised of SOME e => raise e | NONE => isSome given
     end
   fun wait (c, m) = ignore (sleep (c, m, NONE))
