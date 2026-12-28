@@ -633,7 +633,7 @@ void world_report(const VM *vm, FILE *out) {
         if (own->longest_ns > all.longest_ns) all.longest_ns = own->longest_ns;
         all.heard_for += own->heard_for;
         all.brought += own->brought;
-        all.alerted += own->alerted;
+        all.alerted += LOOK(own->alerted);   /* (who watches may be at it still) */
     }
     fprintf(out, "runevm: %d workers: %llu stops, %lld ns until all stood, %lld ns at most, %lld ns stopped\n", n, (unsigned long long)all.stops,
             (long long)all.waited_ns, (long long)all.longest_ns, (long long)all.stopped_ns);
