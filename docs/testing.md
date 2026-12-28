@@ -3794,13 +3794,17 @@ that is full while its worker hears what came, a worker that comes back while wh
 watches it is about to rest. And of the parks, `runtime/parking.h` in
 `parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
 parks, as it leaves its wait for another and as it ends, its place then another's
-that nobody has interrupted.
-`scenarios.tsv` lists the scenarios of both, each with the number of executions, which
+that nobody has interrupted. And of the minor collection by several, `runtime/gc/together.h`
+in `together_harness.c`: an object that two or three collectors reach at once, a
+field that one has promoted and another looks through, a card that is
+scanned while a copy is placed in its block, and the pieces, the gifts and the end, which nobody finds
+while anything is left.
+`scenarios.tsv` lists the scenarios of all three, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built
 from its source with an LLVM of versions 15 to 20 and found by `GENMC` or the
 `PATH`; no package has it, and the nightly of CI does without. By hand it is
-`bin/rune-test concurrency-genmc [scheduler|parking [SCENARIO...]]`.
+`bin/rune-test concurrency-genmc [scheduler|parking|together [SCENARIO...]]`.
 
 ### The protocol models
 
