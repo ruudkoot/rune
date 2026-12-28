@@ -4074,6 +4074,11 @@ VM as it is, and has to fail or not to end. Each run after the first has a slice
 of one instruction more, since a change to a library moves the slices at which a
 suite sees something.
 
+A row of the tier `repl` is a rule of the REPL's session among fibers
+([repl.md](repl.md), *Several fibers*): the REPL is built with the edit of
+`src/repl`, ten seconds of CPU, and typed a transcript of
+`tests/repl/together`, which has to come out otherwise.
+
 A new rule gets a row with the change that brings it. A mutant that nothing
 kills is first a reason to write the test: `blackhole-shade`, the seed
 `no_shade` of `Thunk.tla`, went unseen by every program of `tests/thunks`

@@ -61,6 +61,7 @@ struct IoUse {
 };
 struct HubDesc {
     int h, nonblocking;
+    uint64_t id;               /* no other's, before or after */
     IoOp *closing;             /* the IO_CLOSE that waits for the uses to end */
     int ending;                /* the system is closing it */
     IoUse *uses;
@@ -83,6 +84,7 @@ struct IoHub {
     int queued;
     HubDesc **descs;
     uint32_t ndescs, desc_size;
+    uint64_t ids, closed_ever; /* the last id that was given; atomic: how many descriptors were closed */
     Io *contexts;
 };
 
@@ -121,12 +123,38 @@ static IoNote *notes(Io *io) {
 /* ---------------------------------------------------------------- records */
 static int64_t or_error(int64_t r) { return r < 0 ? -(int64_t)errno : r; }
 
+/* A fiber that waits for a socket makes a record and frees it at every
+   message, and one of a few hundred bytes is dear to C's allocator where many
+   were freed before it. So a context keeps some, for its owner. More than
+   these are free at once only where many waits end and few begin.
+   AddressSanitizer is told that nobody is to touch them (KEEPS_OUT) */
+enum { KEPT = 32 };
+#if defined(__SANITIZE_ADDRESS__)
+void __asan_poison_memory_region(void const volatile *p, size_t n);
+void __asan_unpoison_memory_region(void const volatile *p, size_t n);
+#define KEEPS_OUT(p, n) __asan_poison_memory_region(p, n)
+#define LETS_IN(p, n) __asan_unpoison_memory_region(p, n)
+#else
+#define KEEPS_OUT(p, n) ((void)0)
+#define LETS_IN(p, n) ((void)0)
+#endif
+/* the bytes of a record without an address, the backend's behind its own */
+#define RECORD_HEAD ((sizeof(IoOp) + 15) & ~(size_t)15)
+static IoOp *kept_op(Io *io) {
+    IoOp *op = io->kept;
+    LETS_IN(op, RECORD_HEAD + io->hub->op_size);
+    io->kept = op->after;
+    io->nkept--;
+    return op;
+}
+
 IoOp *io_op(Io *io, int kind, int64_t room) {
     int address = kind == IO_RECVFROM || kind == IO_SENDTO || kind == IO_ACCEPT || kind == IO_CONNECT;
-    size_t own = io->hub->op_size, head = (sizeof(IoOp) + 15) & ~(size_t)15;
+    size_t own = io->hub->op_size, head = RECORD_HEAD;
     if (kind < 0 || kind >= IO_KINDS || room < 0 || (uint64_t)room > SIZE_MAX / 2) { errno = EINVAL; return NULL; }
-    IoOp *op = calloc(1, head + own + (address ? NET_ADDR_MAX : 0));
-    if (!op) return NULL;
+    IoOp *op;
+    if (!address && io->kept) memset(op = kept_op(io), 0, head + own);
+    else if (!(op = calloc(1, head + own + (address ? NET_ADDR_MAX : 0)))) return NULL;
     op->kind = kind;
     op->h = -1;
     op->offset = -1;
@@ -162,6 +190,15 @@ void io_op_free(IoOp *op) {
     room_back(op);
     free(op->own_data);
     free(op);
+}
+void io_op_keep(Io *io, IoOp *op) {
+    if (!op || !io || op->addr || io->nkept >= KEPT) { io_op_free(op); return; }
+    room_back(op);
+    free(op->own_data);
+    op->after = io->kept;
+    io->kept = op;
+    io->nkept++;
+    KEEPS_OUT(op, RECORD_HEAD + io->hub->op_size);
 }
 
 /* a record that is over and nobody will take, and what the system gave */
@@ -218,6 +255,11 @@ static void over(Io *io, IoOp *op) {
     IoDesc *d = op->desc;
     leave(io, op);
     timer_clear(&io->timers, &op->timer);
+    if (d && (op->kind == IO_POLL || op->how & IO_OR_READY)) {
+        /* (the system closes it after this, and counts it before) */
+        op->of = d->use->of->id;
+        op->closed = __atomic_load_n(&io->hub->closed_ever, __ATOMIC_SEQ_CST);
+    }
     op->desc = NULL;
     if (op->how & IO_LAZY && op->result < 0 && op->moved == 0) room_back(op);
     if (op->orphan) nobody(op);
@@ -461,6 +503,7 @@ static HubDesc *hub_desc_new(IoHub *hub, int h) {
     if (!e) return NULL;
     HubDesc **at = &hub->descs[bucket(h, hub->desc_size)];
     e->h = h;
+    e->id = ++hub->ids;
     e->next = *at;
     *at = e;
     hub->ndescs++;
@@ -546,6 +589,7 @@ static void close_now(Io *io, HubDesc *e) {
     IoOp *op = e->closing;
     int h = e->h;
     e->ending = 1;
+    __atomic_add_fetch(&hub->closed_ever, 1, __ATOMIC_SEQ_CST);
     sys_lock_give(hub->lock);
     int64_t r = or_error(op->flags ? sys_dup2(op->flags - 1, h) : sys_close_fd(h));
     if (r == -EINTR && !op->flags) r = 0;
@@ -859,6 +903,14 @@ static HubDesc *known_to_hub(IoHub *hub, int h) {
     sys_lock_take(hub->lock);
     return hub_desc(hub, h);
 }
+int io_gone(const IoOp *op) {
+    IoHub *hub = op->io->hub;
+    if (__atomic_load_n(&hub->closed_ever, __ATOMIC_SEQ_CST) == op->closed) return 0;
+    HubDesc *e = known_to_hub(hub, op->h);
+    int gone = !e || e->closing || e->id != op->of;
+    sys_lock_give(hub->lock);
+    return gone;
+}
 int io_close_now(Io *io, int h, int with, int64_t *result) {
     HubDesc *e = known_to_hub(io->hub, h);
     sys_lock_give(io->hub->lock);
@@ -1097,6 +1149,7 @@ static void forget_context(Io *io) {
     if (io->next) io->next->link = io->link;
 }
 static void free_context(Io *io) {
+    while (io->kept) free(kept_op(io));
     timer_heap_free(&io->timers);
     free(io->descs);
     free(io->own);

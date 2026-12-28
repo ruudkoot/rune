@@ -1217,8 +1217,16 @@ struct
          {name = "posix_try_write", arity = 2, ty = "int * string -> int", effects = anything,
           doc = "Write as many of the bytes as go without a wait, whatever the descriptor's mode: how many, or ~1, where sys_errno says EAGAIN if none would go yet. Of no bytes 0, or ~1 where the system cannot tell of this descriptor."},
          {name = "files_end", arity = 1, ty = "bool -> unit", effects = Switches :: anything,
-          doc = "false: the calling fiber ends the program in order from here on, and the user's interrupt, where the program catches it, is for that fiber. true: wait until what every file has been given by now has gone, the other fibers running meanwhile, as the last thing that it does; what they give the files from then on is written where it goes without a wait, and else dropped. The user's interrupt and the program's alarm alone end that wait, whatever the mask, and the fiber is masked after it. At once in a program of one fiber and in a foreign callback."},
-         {name = "fiber_bind", arity = 1, ty = "int -> int", effects = Switches :: anything,
+          doc = "false: the calling fiber ends the program in order from here on, and the user's interrupt, where the program catches it, is for that fiber. true: wait until what every file has been given by now has gone, the other fibers running meanwhile, as the last thing that it does; what they give the files from then on is written where it goes without a wait, and else dropped. The user's interrupt and the program's alarm alone end that wait, whatever the mask, and the fiber is masked after it. At once in a program of one fiber and in a foreign callback."}],
+       (* Socket's receives of a vector: a fiber that waits for one holds its
+          operation and no buffer *)
+       group "receives that make their own string (Socket; concurrent-runtime M14)"
+        [{name = "net_recv_vec", arity = 3, ty = "int * int * int -> string", effects = Switches :: anything,
+          doc = "Receive at most so many bytes with net_recv's flags, of which 8 is not looked at (socket, count, flags): the string of what came, made once it is there; \"\" at the end of the stream and where it failed, and file_errno says which, 0 the end. Raises Size for a count below 0 or past a string's longest."},
+         {name = "net_recvfrom_vec", arity = 3, ty = "int * int * int -> string * string", effects = Switches :: anything,
+          doc = "The same of one datagram, which is cut at the count, with its source's address. That is \"\" where the call failed, and file_errno says why."}],
+       group "a fiber of one thread (Fiber.bound; concurrent-runtime M15)"
+        [{name = "fiber_bind", arity = 1, ty = "int -> int", effects = Switches :: anything,
           doc = "The calling fiber runs on one thread of the process alone from here on: for 1 the first, for 2 one that no other fiber runs on, as far as the program has several workers; for 0 on any again. What it was bound to so far, the same three; or, where nothing changes, ~1, bound to another already, ~2, inside a foreign callback, or ~3, the system gives no more threads."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of

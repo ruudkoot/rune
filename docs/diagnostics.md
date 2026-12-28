@@ -82,10 +82,14 @@ would cost 4.1% of a compile (E10).
 The REPL counts a frame's column in the text of its file: one it used
 keeps, once it is compiled, only the lines that hold a character above
 ASCII (`Source.keepLines`), and a file it did not read is read from disk.
-Its entries take one name in turn -- `stdIn` in the basic mode, and an
-entry typed at a stop the name of the entry that stopped -- so a column
-past the end of the line of the text it has is of another text, and
-keeps its bytes.
+Each text it compiles -- an entry, a file each time it is used, a part of a
+file given to `Compiler.compile` -- has a name of its own in its spans
+(`Source.ownName`), so that an error, and a line of a function that a later
+entry copies, is placed in the text it is of, whatever was read since. A
+frame of a trace has the file's name alone, which finds the text read last
+of that name: every entry is `stdIn` in the basic mode, and one typed at a
+stop has the name of the entry that stopped. So a frame's column past the
+end of the line of that text is of another text, and keeps its bytes.
 The VM has no source, so the traces it prints itself give the line
 table's byte columns, which on a line of ASCII are its characters too.
 

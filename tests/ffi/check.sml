@@ -135,7 +135,10 @@ struct
         fun compile target = compileAs target ["--target=" ^ target]
         (* an executable of the same (rune --native), run with collections as the VMs' runs are *)
         fun native label source output = compileAs ("native-" ^ label) ["--native"] source output
-        fun nativeRun executable arguments = ["env","RUNEVM_OPTIONS=--gc-stress 7 --gc-verify",executable] @ arguments
+        fun nativeRunWith more executable arguments = ["env","RUNEVM_OPTIONS=--gc-stress 7 --gc-verify" ^ more,executable] @ arguments
+        val nativeRun = nativeRunWith ""
+        (* of the fixtures that are the fibers' (below) *)
+        val nativeFibersRun = nativeRunWith " --slice=0"
         fun calls vm options output subject =
           need(String.isSubstring "PASS foreign calls:" (command (OS.Path.file vm ^ "-calls")
             (vm :: options @ [output,subject])),"foreign call fixture did not finish")
@@ -353,9 +356,9 @@ struct
                   native "callbacks" "tests/ffi/callbacks.sml" (bytecode ^ "-native-callbacks");
                   need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" (nativeRun (bytecode ^ "-native-callbacks") [library])),"native callback fixture");
                   native "fibers" "tests/ffi/callback-fibers.sml" (bytecode ^ "-native-fibers");
-                  need(String.isSubstring "PASS fibers in callbacks: one fiber" (command "native-fibers" (nativeRun (bytecode ^ "-native-fibers") [library])),"native fibers in callbacks fixture");
+                  need(String.isSubstring "PASS fibers in callbacks: many" (command "native-fibers" (nativeFibersRun (bytecode ^ "-native-fibers") [library])),"native fibers in callbacks fixture");
                   native "blocking" "tests/ffi/blocking.sml" (bytecode ^ "-native-blocking");
-                  need(String.isSubstring "PASS blocking calls: one fiber" (command "native-blocking" (nativeRun (bytecode ^ "-native-blocking") [library])),"native blocking calls fixture");
+                  need(String.isSubstring "PASS blocking calls: many" (command "native-blocking" (nativeFibersRun (bytecode ^ "-native-blocking") [library])),"native blocking calls fixture");
                   native "calls" "tests/ffi/calls.sml" (bytecode ^ "-native");
                   need(String.isSubstring "PASS foreign calls:" (command "native-calls" (nativeRun (bytecode ^ "-native") [library])),"native fixture");
                   native "memory" "tests/ffi/memory.sml" (bytecode ^ "-native-memory");

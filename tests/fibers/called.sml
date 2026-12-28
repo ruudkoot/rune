@@ -63,10 +63,11 @@ fun received k =
       let
         val a = Word8Array.array (10, 0w0)
         val n = Socket.recvArr (c, Word8ArraySlice.full a)
-      in if n = 10 andalso Byte.bytesToString (Word8Array.vector a) = "0123456789" then right := !right + 1 else () end
+        val v = Socket.recvVec (c, 100)
+      in if n = 10 andalso Byte.bytesToString (Word8Array.vector a) = "0123456789" andalso Byte.bytesToString v = "abcdefghij" then right := !right + 1 else () end
     val call = calling receive
     fun once () =
-      let val child = spawn ("/bin/sh", ["sh", "-c", "sleep 0.03; printf 0123456789"], [], 0, [~1, fd s, ~1])
+      let val child = spawn ("/bin/sh", ["sh", "-c", "sleep 0.03; printf 0123456789; sleep 0.03; printf abcdefghij"], [], 0, [~1, fd s, ~1])
       in
         call ();
         ignore (Posix.Process.waitpid (Posix.Process.W_CHILD (Posix.Process.wordToPid (SysWord.fromInt child)), []))

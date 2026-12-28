@@ -110,6 +110,8 @@ struct Io {
     IoDesc **descs;
     uint32_t ndescs, desc_size;
     IoOp *loose;                     /* what is in flight on no descriptor */
+    IoOp *kept;                      /* records for the next io_op (op->after), */
+    int nkept;                       /* KEPT at most */
     Io *next, **link;                /* the hub's contexts */
 };
 
@@ -125,6 +127,14 @@ void io_ended(Io *io, IoOp *op);
    over, as op->result says, and 0 where it would have waited. An IO_CONNECT
    that is under way has op->begun */
 int io_try(IoOp *op);
+/* what the system has for op is there, `seen` (NET_EV_READ and the others): 1
+   where op, of IO_OR_READY, is over with that, its caller's to take; 0 where it
+   is to be tried */
+static inline int io_ready(IoOp *op, int seen) {
+    if (!(op->how & IO_OR_READY) || op->data || !seen) return 0;
+    op->result = seen;
+    return 1;
+}
 /* a call gave r of op's bytes, or -errno: 1 where op is over with that, and
    op->result says so, 0 where IO_ALL wants more */
 int io_moved(IoOp *op, int64_t r);

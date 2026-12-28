@@ -22,6 +22,9 @@ struct
     val sendToBytes' = _prim "net_sendto_bytes" : int * bytes * int * int * int * string -> int
     val recv' = _prim "net_recv" : int * bytes * int * int * int -> int
     val recvFrom' = _prim "net_recvfrom" : int * bytes * int * int * int * bytes -> int
+    val recvString' = _prim "net_recv_vec" : int * int * int -> string
+    val recvStringFrom' = _prim "net_recvfrom_vec" : int * int * int -> string * string
+    val failed' = _prim "file_errno" : unit -> int
     val shutdown' = _prim "net_shutdown" : int * int -> int
     val close' = _prim "net_close" : int -> int
     val localName' = _prim "net_local" : int * bytes -> int
@@ -206,18 +209,12 @@ struct
     fun size n = if n < 0 orelse n > Word8Vector.maxLen then raise Size else n
     fun isOpen fd = ignore (check (getOpt' (fd, N.optKind)))
     val none = Word8Vector.fromList []
-    (* a vector of what came into a fresh array of n bytes *)
-    fun received (b, got) = Word8Vector.fromString (RuneBytes.extract (b, 0, got))
-    (* The array a receive of at most n bytes reads into: n is the most the
-       caller takes, not what it asks of the heap (docs/runtime.md, What a
-       program may have). Above 64 KiB, which holds any datagram of IP, it
-       is as long as what waits (FIONREAD), so that a count of 50,000,000
-       gives what a socket has; a stream may give fewer bytes than asked. *)
-    fun room (fd, n) =
-      if n <= 65536 then RuneBytes.new (n, 0)
-      else
-        let val waiting = getOpt' (fd, N.optNread)
-        in RuneBytes.new (Int.min (n, Int.max (65536, waiting)), 0) end
+    (* What a receive of a vector gave below 0, or 0. Its string is of what
+       came: n is the most the caller takes, not what it asks of the heap
+       (docs/runtime.md, What a program may have), and a fiber that waits for
+       it holds no buffer. *)
+    fun failed "" = ~ (failed' ())
+      | failed _ = 0
 
     (* What a receive that waits does with an answer below 0. One of urgent
        data waits in no mode of the socket: that none has come is an error. *)
@@ -236,25 +233,24 @@ struct
     fun 'af recvVec' (s as SOCK fd : ('af, active stream) sock, n, flags) =
       if size n = 0 then (isOpen fd; none)
       else
-        let val b = room (fd, n)
-            val r = recv' (fd, b, 0, RuneBytes.length b, inFlags flags)
-        in if r >= 0 then received (b, r) else (awaitData (fd, flags, r); recvVec' (s, n, flags)) end
+        let val v = recvString' (fd, n, inFlags flags)
+            val r = failed v
+        in if r = 0 then Word8Vector.fromString v else (awaitData (fd, flags, r); recvVec' (s, n, flags)) end
     fun recvVec (s, n) = recvVec' (s, n, noIn)
     fun 'af recvVecNB' (SOCK fd : ('af, active stream) sock, n, flags) =
       if size n = 0 then (isOpen fd; SOME none)
       else
-        let val b = room (fd, n)
-        in maybe (recv' (fd, b, 0, RuneBytes.length b, inFlags flags + N.dontWait), fn got => received (b, got)) end
+        let val v = recvString' (fd, n, inFlags flags + N.dontWait)
+        in maybe (failed v, fn _ => Word8Vector.fromString v) end
     fun recvVecNB (s, n) = recvVecNB' (s, n, noIn)
 
     fun recvFromInto (fd, sl, flags, from) =
       let val (a, i, n) = Word8ArraySlice.base sl in recvFrom' (fd, Word8Array.bytes a, i, n, flags, from) end
     fun 'af recvVecFrom' (s as SOCK fd : ('af, dgram) sock, n, flags) : Word8Vector.vector * 'af sock_addr =
-      let val b = room (fd, size n)
-          val from = N.addrBuffer ()
-          val r = recvFrom' (fd, b, 0, RuneBytes.length b, inFlags flags, from)
+      let val (v, from) = recvStringFrom' (fd, size n, inFlags flags)
+          val r = failed from
       in
-        if r >= 0 then (received (b, r), ADDR (N.addrIn from))
+        if r = 0 then (Word8Vector.fromString v, ADDR from)
         else (awaitData (fd, flags, r); recvVecFrom' (s, n, flags))
       end
     fun recvVecFrom (s, n) = recvVecFrom' (s, n, noIn)
@@ -264,9 +260,8 @@ struct
       in if r >= 0 then (r, ADDR (N.addrIn from)) else (awaitData (fd, flags, r); recvArrFrom' (s, sl, flags)) end
     fun recvArrFrom (s, sl) = recvArrFrom' (s, sl, noIn)
     fun 'af recvVecFromNB' (SOCK fd : ('af, dgram) sock, n, flags) : (Word8Vector.vector * 'af sock_addr) option =
-      let val b = room (fd, size n)
-          val from = N.addrBuffer ()
-      in maybe (recvFrom' (fd, b, 0, RuneBytes.length b, inFlags flags + N.dontWait, from), fn got => (received (b, got), ADDR (N.addrIn from))) end
+      let val (v, from) = recvStringFrom' (fd, size n, inFlags flags + N.dontWait)
+      in maybe (failed from, fn _ => (Word8Vector.fromString v, ADDR from)) end
     fun recvVecFromNB (s, n) = recvVecFromNB' (s, n, noIn)
     fun 'af recvArrFromNB' (SOCK fd : ('af, dgram) sock, sl, flags) : (int * 'af sock_addr) option =
       let val from = N.addrBuffer ()

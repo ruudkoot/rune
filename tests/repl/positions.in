@@ -1,0 +1,54 @@
+(* A place is said in the text it is of, whatever the session read since:
+   every text that is typed is stdIn, and every part of a file has the
+   file's name, but none is taken for another. The first: a function that
+   is copied into its caller, whose raise is in the entry that declares it *)
+fun raises () = 1 +
+
+  (raise Fail "x");
+raises ();
+:bt
+val n = 1; val m = raises
+  ();
+:bt
+(* what a command, or a program, asks the type of between the
+   declarations of an entry *)
+val s = (Repl.typeOf "1 +\n\n\n 2"); val q : string =
+  7;
+:type 1 + "a"
+val s = (Repl.typeOf "1 +\n\n\n \"a\"") handle _ => "ill-typed"; val q : string =
+  8;
+(* the parts of a file: from the line each begins at, compiled, and then
+   compiled again, which the cache answers *)
+fun reader text =
+  let val at = ref 0
+  in fn () => if !at < size text then SOME (String.sub (text, !at)) before at := !at + 1 else NONE end;
+fun part (from, to) =
+  let
+    val file = "tests/repl/lib/parts.sml"
+    val ins = TextIO.openIn file
+    fun lines k = case TextIO.inputLine ins of
+                    NONE => []
+                  | SOME l => if k > to then [] else if k < from then lines (k + 1) else l :: lines (k + 1)
+  in Compiler.compile {read = reader (String.concat (lines 1) before TextIO.closeIn ins), file = file, line = from} end;
+part (4, 6) ();
+part (10, 10) ();
+calls ();
+:bt
+part (4, 6) ();
+part (10, 10) ();
+calls ();
+:bt
+(* a part made ready, another compiled, and the first run then and again *)
+val first = part (4, 6); part (10, 10) (); first (); first (); part (10, 10) ();
+calls ();
+:bt
+(* a file read again with other text: what still holds the function of the
+   text before has its lines *)
+fun again text = Compiler.compile {read = reader text, file = "again.sml", line = 1} ();
+again "\n\nfun raises () =\n  1 + (raise Fail \"y\");\n";
+fun old () = raises () + 1;
+again "fun raises () = 1 + (raise Fail \"z\");\n";
+raises ();
+:bt
+old ();
+:bt

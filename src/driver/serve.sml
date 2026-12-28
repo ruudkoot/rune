@@ -241,7 +241,7 @@ struct
   fun diagnostics () : json =
     Obj [("diagnostics",
           Arr (List.rev (List.map (fn (severity, sp : Source.span, msg) =>
-                                     Obj ([("severity", Str severity), ("path", Str (#file sp)), ("start", int (#start sp)),
+                                     Obj ([("severity", Str severity), ("path", Str (Source.pathOf (#file sp))), ("start", int (#start sp)),
                                            ("stop", int (#stop sp))] @ position sp @ [("message", Str msg)]))
                                   (!Error.kept))))]
 

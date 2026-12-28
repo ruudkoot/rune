@@ -1,0 +1,56 @@
+(* Several fibers that use files at once, and each has what one that uses
+   them alone has (docs/repl.md, Several fibers). The runner types this at
+   turns of several lengths, so that they end anywhere in a compile. Quiet,
+   but for the one error, since the order of what several say is the turns' *)
+(Compiler.printDepth := 0; Compiler.prompt1 := ""; Compiler.prompt2 := "");
+val left = Atomic.new 0;
+fun starts f =
+  let val said = ref "still at it"
+  in
+    ignore (Atomic.fetchAdd (left, 1));
+    (said, Fiber.spawn (fn () => ((f (); said := "used") handle e => said := General.exnMessage e; ignore (Atomic.fetchAdd (left, ~1)))))
+  end;
+fun file name = starts (fn () => use ("tests/repl/together/" ^ name ^ ".sml"));
+fun ended () = if Atomic.get left = 0 then () else (Fiber.yield (); ended ());
+(* the one that is interrupted comes last, and waits for the session *)
+val others = List.map (fn n => (n, #1 (file n))) ["shapes", "trees", "outer", "broken", "raises", "waits"]
+val (cutSaid, _) = let val (said, f) = file "cut" in Fiber.interrupt f; (said, f) end;
+(* the prompt's own entries are compiled beside them *)
+val here = List.tabulate (3, fn i => i + 1);
+fun mine x = (x, x);
+(* a part of a text, whose reader waits while others use files *)
+val (partSaid, _) =
+  starts (fn () =>
+    let
+      val text = "fun part n = n + length here; val parts = part 39;"
+      val at = ref 0
+      fun read () = (Fiber.yield (); if !at = size text then NONE else (at := !at + 1; SOME (String.sub (text, !at - 1))))
+      fun all () = if !at = size text then () else (Compiler.compile {read = read, file = "part", line = 1} (); all ())
+    in all () end);
+val typed = Repl.typeOf "fn x => (mine x, here)";
+ended ();
+Compiler.printDepth := 20;
+List.map (fn (n, said) => (n, !said)) (("part", partSaid) :: others);
+!cutSaid;
+(shapes, flat, Square 1 beside Oblong (1, 2));
+(trees, sums, folded, Trees.made);
+(outer, inner, twice 4);
+beforeBroken;
+afterBroken;
+beforeRaise;
+afterRaise;
+waits;
+beforeCut;
+afterCut;
+(parts, here, mine 1, typed);
+(* the frames of the exception that ended an entry are the prompt's own,
+   though a file raised one for another fiber after that *)
+(ignore (file "raises"); Compiler.printDepth := 0);
+fun raises n = if n = 0 then raise Fail "the prompt's" else 1 + raises (n - 1);
+raises 1;
+:sh sleep 0.2
+:bt
+Compiler.printDepth := 20;
+(* and it goes on as any session does *)
+datatype again = Again of shape * int tree;
+Again (Pile [], insert (1, Leaf));
