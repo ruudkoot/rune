@@ -12,15 +12,16 @@ val until = Time.+ (Runtime.clock (), Time.fromSeconds 20)
 fun enough () = Fiber.workers () = 1 orelse (stat putOff >= 20 andalso stat late >= 10) orelse Time.> (Runtime.clock (), until)
 val left = Atomic.new 12 and over : unit Fiber.wait = Fiber.wait ()
 fun ends () = if Atomic.fetchAdd (left, ~1) = 1 then ignore (Fiber.unpark (over, ())) else ()
-(* what follows the mask is as long, and has polls in it *)
+(* far shorter than a quantum; and what follows the mask is as long, and has polls in it *)
 fun short () =
   if enough () then ends ()
-  else (ignore (Runtime.maskInterrupt true); work 20000; ignore (Runtime.maskInterrupt false); work 20000; short ())
+  else (ignore (Runtime.maskInterrupt true); work 2000; ignore (Runtime.maskInterrupt false); work 2000; short ())
 val () = List.app (fn _ => ignore (Fiber.spawn short)) (List.tabulate (12, fn i => i))
 val () = Fiber.park over
 val () = print (if (stat putOff > 0) = (Fiber.workers () > 1) then "put off by several, and by one worker never\n" else "WRONG: " ^ Int.toString (stat putOff) ^ "\n")
-(* (a few come so even where the loop does not see it: where something else is asked of the worker just then) *)
-val () = print (if (10 * stat late > stat putOff) = (Fiber.workers () > 1) then "until the mask went\n" else "WRONG: " ^ Int.toString (stat late) ^ " of " ^ Int.toString (stat putOff) ^ "\n")
+(* (not all: a worker that the system holds up under the mask is asked again before it goes. And a few come so even where
+   the loop does not see it: where something else is asked of the worker just then) *)
+val () = print (if (50 * stat late > stat putOff) = (Fiber.workers () > 1) then "until the mask went\n" else "WRONG: " ^ Int.toString (stat late) ^ " of " ^ Int.toString (stat putOff) ^ "\n")
 (* as many fibers as there are workers that never take their mask off, and one more *)
 val seen = Atomic.new false
 fun long () = (ignore (Runtime.maskInterrupt true); let fun on () = if Atomic.get seen then () else on () in on () end)
