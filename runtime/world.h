@@ -158,12 +158,19 @@ typedef struct World {
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
     int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
     int64_t stopped_at;      /* since when it is, by the clock */
+    uint64_t *sets;          /* where each worker's thread stays, `words` words for each (world_bind); NULL: anywhere */
+    size_t words;
     int watch;               /* that some worker is `stuck`: whoever comes by takes it back and hears for it. Atomic */
 } World;
 
 /* n workers for the program of vm, which has not begun, each of which runs it
    by `loop` (vm_loop): NULL, or why not */
 const char *world_make(VM *vm, int n, int (*loop)(VM *vm));
+/* Each stays in one group of a kind of the machine's (runtime/topology.h,
+   topo_spread; D22), from its thread's start on, and the first from the
+   program's first spawn on; not those that are made for one fiber. NULL, or
+   why it cannot be */
+const char *world_bind(VM *vm, int kind);
 /* the others' threads started, at the program's first spawn */
 void world_start(VM *vm);
 /* A worker for one fiber alone, with a thread that was none's before: the

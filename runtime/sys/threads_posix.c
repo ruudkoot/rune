@@ -32,6 +32,7 @@ struct SysThread {
 
 static void *begin(void *arg) {
     SysThread *t = arg;
+    (void)sys_thread_stays(NULL, 0);
     if (setjmp(t->begun) == 0) t->run(t, t->arg);
     if (t->alone) free(t);
     return NULL;

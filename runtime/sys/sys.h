@@ -206,6 +206,13 @@ int sys_kill_group(int64_t pid, int signal);
 struct Topology;
 int sys_topology(struct Topology *t, int what);
 char *sys_topology_file(const char *root, const char *path);
+/* The calling thread runs on the hardware threads of a set alone from here on
+   (Topology.words words, by the system's numbers), or, where set is NULL, on
+   those that the process had before any of its threads was held to a set. A
+   thread that begins and a program that is started have those too, whichever
+   thread starts them. 0, or -1: ENOSYS, no thread of this system's can be
+   held so */
+int sys_thread_stays(const uint64_t *set, size_t words);
 int sys_alarm(int seconds);
 /* what sys_alarm does once its time has come, now: the process ends as by
    SIGALRM, unless it was started to ignore that */

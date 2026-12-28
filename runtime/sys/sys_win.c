@@ -4947,6 +4947,37 @@ int sys_topology(Topology *t, int what) {
     return 0;
 }
 char *sys_topology_file(const char *root, const char *path) { (void)root; (void)path; errno = ENOSYS; return NULL; }
+/* By CPU sets, since an affinity mask is one processor group's. They are the
+   thread's alone: none that it starts has them */
+typedef BOOL (WINAPI *ChooseCpuSets)(HANDLE thread, const ULONG *ids, ULONG n);
+int sys_thread_stays(const uint64_t *set, size_t words) {
+    HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+    ChooseCpuSets choose = (ChooseCpuSets)(void (*)(void))GetProcAddress(kernel, "SetThreadSelectedCpuSets");
+    CpuSets sets = (CpuSets)(void (*)(void))GetProcAddress(kernel, "GetSystemCpuSetInformation");
+    ULONG size = 0, n = 0;
+    if (!choose || !sets) { errno = ENOSYS; return -1; }
+    if (!set) return choose(GetCurrentThread(), NULL, 0) ? 0 : win_failed(NULL);
+    sets(NULL, 0, &size, GetCurrentProcess(), 0);
+    BYTE *all = malloc(size ? size : 1);
+    ULONG *ids = malloc((size / sizeof(CpuSet) + 1) * sizeof *ids);
+    int r = -1;
+    if (!all || !ids) errno = ENOMEM;
+    else if (!sets(all, size, &size, GetCurrentProcess(), 0)) win_failed(NULL);
+    else {
+        for (ULONG at = 0; at + sizeof(CpuSet) <= size; ) {
+            CpuSet s;
+            memcpy(&s, all + at, sizeof s);
+            size_t i = (size_t)s.group * 64 + s.thread;
+            if (i / 64 < words && set[i / 64] >> i % 64 & 1) ids[n++] = s.id;
+            if (!s.size) break;
+            at += s.size;
+        }
+        r = choose(GetCurrentThread(), ids, n) ? 0 : win_failed(NULL);
+    }
+    free(all);
+    free(ids);
+    return r;
+}
 
 /* kill: the default action of the signal. 0 asks whether the process is
    there; CHLD and CONT do nothing to a process that runs; the signals that

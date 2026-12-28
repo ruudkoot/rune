@@ -1984,7 +1984,7 @@ build/scheduler_test-tsan: $(SCHEDULER_IN) | build/.doctor-tsan
 build/scheduler_test-32: $(SCHEDULER_IN) | build/.doctor-portability
 	@mkdir -p build
 	$(PORTCC32) $(CFLAGS) $(PORTFLAGS32) $(RT_INC) -o $@ $(SCHEDULER_TEST) -lm -pthread
-SCHEDULER_TEST_WIN := tests/runtime/scheduler_test.c runtime/topology.c runtime/sys/threads_win.c runtime/sys/sys_win.c
+SCHEDULER_TEST_WIN := tests/runtime/scheduler_test.c runtime/topology.c runtime/sys/sysfs.c runtime/sys/threads_win.c runtime/sys/sys_win.c
 build/scheduler_test.exe: $(SCHEDULER_TEST_WIN) runtime/scheduler.c runtime/scheduler.h runtime/sys/sys.h Makefile | build/.doctor-windows
 	@mkdir -p build
 	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(SCHEDULER_TEST_WIN) -static $(WIN_LIBS)
@@ -2034,7 +2034,7 @@ IO_TEST_ALONE := runtime/io.c runtime/timer.c runtime/sys/io_none.c runtime/sys/
 build/io_test-alone: tests/runtime/io_test.c $(IO_TEST_ALONE) $(RT_HDRS) Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_ALONE) $(VM_LIBS)
-IO_TEST_WIN := tests/runtime/io_test.c $(WIN_IO_SRCS) runtime/topology.c runtime/sys/threads_win.c runtime/sys/sys_win.c
+IO_TEST_WIN := tests/runtime/io_test.c $(WIN_IO_SRCS) runtime/topology.c runtime/sys/sysfs.c runtime/sys/threads_win.c runtime/sys/sys_win.c
 build/io_test.exe: $(IO_TEST_WIN) $(RT_HDRS) Makefile | build/.doctor-windows
 	@mkdir -p build
 	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(IO_TEST_WIN) -static $(WIN_LIBS)

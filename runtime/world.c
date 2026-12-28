@@ -1,6 +1,7 @@
 /* The workers of a program that has several (world.h): the stop, its five
    rules, and the scheduler's lock. */
 #include "world.h"
+#include "topology.h"
 #include "foreign.h"
 #include "io_ops.h"
 #include "events.h"
@@ -374,11 +375,17 @@ void world_watched(VM *vm) {
     world_give(vm);
 }
 
+/* (a set that the system takes no more, since what the program may use has changed, is let be) */
+static void stays(const VM *vm) {
+    const World *w = vm->own->world;
+    if (w->sets && !vm->own->lone) (void)sys_thread_stays(w->sets + (size_t)vm->own->number * w->words, w->words);
+}
 /* the thread of every worker but the first. It holds no signal back that the
    first does not, or the programs that it starts would (posix_spawn) */
 static void worker(SysThread *self, void *arg) {
     VM *vm = arg;
     here = vm;
+    stays(vm);
     vm->own->me = sys_thread_me();
     sys_thread_hears(self);
     world_take(vm);
@@ -440,11 +447,25 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     vm_view(vm);
     return NULL;
 }
+const char *world_bind(VM *vm, int kind) {
+    World *w = vm->shared->world;
+    if (sys_thread_stays(NULL, 0) != 0) return "this system holds no thread to a part of the machine";
+    Topology t;
+    topo_read(&t, TOPO_ALL);
+    TopoSet *sets = topo_room(&t, (size_t)w->n * sizeof *sets);
+    const char *why = topo_spread(&t, kind, w->n, sets) == 0 ? NULL : "this machine is not divided so";
+    if (!why && !(w->sets = malloc((size_t)w->n * t.words * sizeof *w->sets))) why = "out of memory";
+    if (!why) for (int i = 0; i < w->n; i++) memcpy(w->sets + (size_t)i * t.words, sets[i], t.words * sizeof *w->sets);
+    w->words = t.words;
+    topo_free(&t);
+    return why;
+}
 void world_start(VM *vm) {
     World *w = vm->shared->world;
     if (w->started) return;
     w->started = 1;
     here = vm->shared->workers;   /* (whose thread this is, before there is another) */
+    stays(here);
     here->own->me = sys_thread_me();
     if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
     vm_view(vm);
@@ -582,6 +603,7 @@ void world_forked(VM *vm) {
     if (vm->own->thread) sys_thread_forget(vm->own->thread);
     vm->own->thread = NULL;
     w->started = 0;
+    if (w->sets) (void)sys_thread_stays(NULL, 0);   /* (until there are others again) */
     FOR_WORKERS(vm, k) w->by_number[k->own->number] = k;
     sched_alone(w->queues);
     if (catches) {
@@ -657,6 +679,7 @@ void world_ends(VM *vm) {
 #else
 /* a build that has no workers: main.c refuses more than one */
 const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) { (void)vm; (void)n; (void)loop; return "this build of runevm runs one worker"; }
+const char *world_bind(VM *vm, int kind) { (void)vm; (void)kind; return "this build of runevm runs one worker"; }
 void world_start(VM *vm) { (void)vm; }
 int world_stop(VM *vm) { (void)vm; return 1; }
 void world_stopped(VM *vm) { (void)vm; }

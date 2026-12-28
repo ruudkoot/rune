@@ -145,6 +145,7 @@ int sys_wait_usage(int64_t pid, int flags, int64_t out[6]) { (void)pid; (void)fl
 int sys_kill_group(int64_t pid, int signal) { (void)pid; (void)signal; return fail(); }
 int sys_topology(struct Topology *t, int what) { (void)t; (void)what; return fail(); }
 char *sys_topology_file(const char *root, const char *path) { (void)root; (void)path; fail(); return NULL; }
+int sys_thread_stays(const uint64_t *set, size_t words) { (void)set; (void)words; return fail(); }
 int sys_alarm(int seconds) { (void)seconds; return fail(); }
 void sys_alarm_rings(void) { }
 void sys_interrupt_rings(void) { }

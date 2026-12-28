@@ -233,7 +233,9 @@ struct
      an affinity mask of the first four hardware threads, and in a job that
      has a quarter of the machine's time (tests/windows/limits.c). And the
      machine is grouped there as it is here, where Linux has the threads
-     Windows has. *)
+     Windows has. And with --bind each worker is held to the CPU sets of one
+     group, no two to the same, and no other thread is (tests/windows/bind.sml,
+     limits.exe held:4). *)
   fun limits () =
     let val built=logs "limits"
         val ()=(rmTree built;mkdirs built)
@@ -242,11 +244,12 @@ struct
         val ()=write (built ^ "/ask.sml","val () = print (Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
         val ()=write (built ^ "/workers.sml","val () = print (Int.toString (Fiber.workers ()) ^ \"\\n\")\n")
         val ()=List.app (fn name => wanted' (execute ("limits/compile-" ^ name) root "" [fromRoot "bin/rune",built ^ "/" ^ name ^ ".sml","-o",built ^ "/" ^ name ^ ".rbc"])) ["ask","workers"]
+        val ()=wanted' (execute "limits/compile-bind" root "" [fromRoot "bin/rune",fromRoot "tests/windows/bind.sml","-o",built ^ "/bind.rbc"])
         val stage=directory () ^ "/limits"
         val ()=(rmTree stage;mkdirs stage)
         val vms=["runevm.exe","runevm32.exe"]
         val ()=List.app (fn path => let val copy=stage ^ "/" ^ OS.Path.file path in MatrixLoad.copy (path,copy);runs copy end)
-              ([built ^ "/limits.exe",built ^ "/ask.rbc",built ^ "/workers.rbc",fromRoot "bin/rune-topology.exe"] @ List.map (fn vm => fromRoot ("bin/" ^ vm)) vms)
+              ([built ^ "/limits.exe",built ^ "/ask.rbc",built ^ "/workers.rbc",built ^ "/bind.rbc",fromRoot "bin/rune-topology.exe"] @ List.map (fn vm => fromRoot ("bin/" ^ vm)) vms)
         val count=ref 0
         fun said (limit,program,args) =
           let val ()=count := !count+1
@@ -264,8 +267,25 @@ struct
           in need (n=wanted,limit ^ ": " ^ Int.toString n ^ " processors, not " ^ Int.toString wanted);
              List.app (fn name => (vm [] (name,n);vm ["--processors=cores"] (name,cores))) vms;
              workers [] n;workers ["--processors=cores"] cores end
+        fun size s=List.foldl (fn ((a,b),n) => n+b-a+1) 0 (Topology.set s)
+        (* each of four workers' threads is held to the sets of one group, no two to one group where there are as
+           many, and no other thread is held *)
+        fun bound (kind,groups) =
+          let val out=said ("held:4","runevm.exe",["--workers=4","--bind=" ^ kind,"bind.rbc"])
+              fun ids line=case String.tokens Char.isSpace line of ["held",sets] => SOME (String.tokens (fn c => c = #",") sets) | _ => NONE
+              fun distinct (x :: xs)=not (List.exists (fn y => y=x) xs) andalso distinct xs
+                | distinct []=true
+              val held=List.mapPartial ids out
+              val apart=distinct (List.concat held)
+          in need (length held=4 andalso List.all (fn l => List.exists (fn g => size g=length l) groups) held andalso (apart orelse length groups<4),
+                   "--bind=" ^ kind ^ ": " ^ String.concatWith "; " out) end
+        fun kinds k=List.concat (List.mapPartial (fn (l,s) => if l=k then SOME s else NONE) (#kinds free))
         val linux=Topology.machine (Topology.setsOf [])
     in holds ("",threads);
+       bound ("pu",List.tabulate (threads,Int.toString));
+       bound ("core",kinds "core");
+       let val (status,dir)=execute "limits/bind-refused" stage "" [stage ^ "/runevm.exe","--workers=2","--bind=drawer","bind.rbc"]
+       in need (status=2 andalso String.isSubstring "--bind=drawer: this machine is not divided so" (read (dir ^ "/stderr")),"--bind=drawer is not refused") end;
        holds ("mask:F",Int.min (4,threads));
        holds ("rate:2500",(threads+3) div 4);
        if #threads linux<> #threads free then say ("Linux has the threads " ^ #threads linux ^ " of Windows' " ^ #threads free ^ "\n") else

@@ -798,6 +798,7 @@ FILE *sys_resume(const char *token) {
 }
 
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search) {
+    (void)sys_thread_stays(NULL, 0);
     if (search) {
         /* execvp takes this process's environment, which is its own again
            where the program cannot be run */
@@ -1024,30 +1025,45 @@ static char *numbered_names(const char *directory, const char *prefix) {
     closedir(d);
     return list;
 }
-/* the processors the thread may run on, as a list: the kernel says EINVAL to
-   a mask shorter than its own */
-static char *affinity_list(void) {
-    for (size_t n = 16; n <= 1 << 14; n *= 2) {     /* words: up to 2^20 processors */
+/* the processors the thread may run on, in so many words: the kernel says
+   EINVAL to a mask shorter than its own */
+static unsigned long *affinity(size_t *words) {
+    for (size_t n = 16; n <= 1 << 14; n *= 2) {     /* up to 2^20 processors */
         unsigned long *mask = calloc(n, sizeof *mask);
         if (!mask) return NULL;
-        if (sched_getaffinity(0, n * sizeof *mask, (cpu_set_t *)(void *)mask) != 0) {
-            int short_ = errno == EINVAL;
-            free(mask);
-            if (short_) continue;
-            return NULL;
-        }
-        const size_t width = 8 * sizeof *mask;
-        size_t room = n * width * 9 + 1, at = 0;    /* (a comma, 7 digits and to spare for each) */
-        char *list = malloc(room);
-        if (list) {
-            *list = 0;
-            for (size_t i = 0; i < n * width; i++)
-                if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
-        }
+        *words = n;
+        if (sched_getaffinity(0, n * sizeof *mask, (cpu_set_t *)(void *)mask) == 0) return mask;
+        int short_ = errno == EINVAL;
         free(mask);
-        return list;
+        if (!short_) return NULL;
     }
     return NULL;
+}
+static char *affinity_list(void) {
+    size_t n;
+    unsigned long *mask = affinity(&n);
+    if (!mask) return NULL;
+    const size_t width = 8 * sizeof *mask;
+    size_t room = n * width * 9 + 1, at = 0;    /* (a comma, 7 digits and to spare for each) */
+    char *list = malloc(room);
+    if (list) {
+        *list = 0;
+        for (size_t i = 0; i < n * width; i++)
+            if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
+    }
+    free(mask);
+    return list;
+}
+/* what the process had as the first of its threads was held to a set, which
+   is before there are others. A thread has its maker's mask, and a program
+   that of the thread that starts it, so both are given this one back
+   (threads_posix.c, sys_exec) */
+static unsigned long *whole;
+static size_t whole_words;
+int sys_thread_stays(const uint64_t *set, size_t words) {
+    if (!set) return whole ? sched_setaffinity(0, whole_words * sizeof *whole, (const cpu_set_t *)(const void *)whole) : 0;
+    if (!whole && !(whole = affinity(&whole_words))) return -1;
+    return sched_setaffinity(0, words * sizeof *set, (const cpu_set_t *)(const void *)set);
 }
 char *sys_topology_file(const char *root, const char *path) {
     if (strcmp(path, "affinity") == 0) {
@@ -1089,6 +1105,7 @@ char *sys_topology_file(const char *root, const char *path) {
 }
 #else
 /* another system says how many processors there are, as the list of them */
+int sys_thread_stays(const uint64_t *set, size_t words) { (void)set; (void)words; errno = ENOSYS; return -1; }
 char *sys_topology_file(const char *root, const char *path) {
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     if (*root || strcmp(path, "sys/devices/system/cpu/online") != 0 || n < 1) { errno = ENOENT; return NULL; }

@@ -14,6 +14,10 @@ const char *topo_kind_name(int kind) {
     };
     return names[kind];
 }
+int topo_kind(const char *name) {
+    for (int k = 0; k < TOPO_KINDS; k++) if (strcmp(name, topo_kind_name(k)) == 0) return k;
+    return -1;
+}
 
 /* ---- the room of a topology */
 
@@ -432,4 +436,28 @@ int topo_processors_now(int cores) {
     int n = topo_processors(&t, cores);
     topo_free(&t);
     return n;
+}
+int topo_spread(Topology *t, int kind, int n, TopoSet *sets) {
+    const TopoFamily *f = topo_family(t, kind), *cores = topo_family(t, TOPO_CORE);
+    size_t ncores = cores ? (size_t)cores->n : 0;
+    int *order = topo_room(t, (size_t)t->nthreads * sizeof *order), found = 0;
+    int *had = topo_room(t, (ncores + 1) * sizeof *had);
+    if (!f) return -1;
+    /* round after round, one of each core's; a thread that is in no core comes with the first */
+    for (int round = 0; round < t->nthreads; round++) {
+        memset(had, 0, (ncores + 1) * sizeof *had);
+        for (int i = 0; i < t->nthreads; i++) {
+            int os = t->threads[i].os, core = cores ? cores->of[os] : 0;
+            if (!topo_set_has(t, t->usable, os)) continue;
+            if (core ? had[core]++ == round : round == 0) order[found++] = os;
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        int of = found ? f->of[order[i % found]] : 0;
+        if (!of) return -1;
+        sets[i] = topo_set(t);
+        topo_set_join(t, sets[i], f->groups[of - 1].set);
+        topo_set_keep(t, sets[i], t->usable);
+    }
+    return 0;
 }

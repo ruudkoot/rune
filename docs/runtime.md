@@ -1326,6 +1326,22 @@ or with 1, there is one worker and none of what follows: no thread is started,
 no lock is taken, and the loops are others (below). The threads begin at the
 program's first spawn.
 
+The system puts a worker's thread where it likes and moves it. `--bind=KIND`
+holds each to one group of the machine's instead, of a kind that
+`bin/rune-topology` names ([The topology](#the-topology)): `pu` for a hardware
+thread, `core`, `l3`, `node` and so on. Worker after worker has the group of
+the next hardware thread, the first usable one of every core before any core's
+second, so that 8 workers on 8 cores of two threads have a core each, by `pu`
+and by `core`. A group is what of it the program may use. Held so are the
+workers' threads alone: the runtime's others, the thread that a fiber has for
+its own ([A fiber of one thread](#a-fiber-of-one-thread)), the child of a fork
+until it spawns, and every program that is started have all that the program
+was given. A system that holds no thread so, a kind that this machine is not
+divided by and a program of one worker are refused at the start, in words and
+with status 2. The setting is there to be measured with: nothing has shown yet
+where it helps, and a worker that is held to a core waits there for whoever
+else has it.
+
 **What a program sees.** `Fiber.workers ()` is N. Two fibers may run at the
 same time, so that everything two fibers do to one cell holds as the
 [Atomic](lib/basis/sig/ATOMIC.md) structure says, and nothing else: `r := !r + 1` in two
@@ -3195,7 +3211,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--slice`, `--quantum`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--slice`, `--quantum`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time
