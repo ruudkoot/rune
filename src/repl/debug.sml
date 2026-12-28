@@ -235,7 +235,7 @@ struct
 
   (* the declaration that shows the variables as echoes, run *)
   fun show (vars : (string * Types.ty * string) list) : unit =
-    case ReplShow.echoesOf (!ReplSession.env, vars, []) of
+    case ReplShow.echoesOf (!ReplSession.env, vars) of
       NONE => ()
     | SOME (text, extra) =>
         let

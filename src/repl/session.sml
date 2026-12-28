@@ -267,6 +267,7 @@ struct
       case Env.findVal (!env, (["RuneShow"], "addPrinterAt")) of
         SOME (Env.Val {stamp, ...}) => Translate.printerTarget := SOME stamp
       | _ => raise Failed "the library has no RuneShow.addPrinterAt";
+      ReplShow.basis := !env;
       basisState := {basis = {env = !env, sigs = !Elaborate.sigs, funs = !Elaborate.funs},
                      fixity = !fixity, binders = !UnitBasis.binders}
     end

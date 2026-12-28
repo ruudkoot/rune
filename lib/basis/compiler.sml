@@ -183,7 +183,8 @@ struct
     end
 
   fun int (_ : at) (i : int) = role ("syn.number", Int.toString i)
-  fun word (_ : at) (w : word) = role ("syn.number", "0wx" ^ Word.toString w)
+  fun hex (digits : string) : pretty = role ("syn.number", "0wx" ^ digits)
+  fun word (_ : at) (w : word) = hex (Word.toString w)
   fun real (_ : at) (r : real) = role ("syn.number", realText r)
   fun char (_ : at) (c : char) = role ("syn.string", "#\"" ^ Char.toString c ^ "\"")
   fun string (_ : at) (s : string) =
@@ -273,7 +274,11 @@ struct
      exception constructor a declaration declares, made where the
      constructor is in scope, and one for each of the Basis's; the newest
      that takes an exception shows it, and one that none takes shows by its
-     name (docs/plans/repl.md, M7) *)
+     name (docs/plans/repl.md, M7). A printer says `taken` of what it shows
+     and `passed` of the rest: the REPL's text cannot write SOME and NONE,
+     which are names that the session may have given to something else. *)
+  val taken : pretty -> pretty option = SOME
+  val passed : pretty option = NONE
   val exnPrinters : (at -> exn -> pretty option) list ref = ref []
   fun addExn (p : at -> exn -> pretty option) : unit = RuneLock.change (exnPrinters, fn ps => (p :: ps, ()))
   fun exn (d : at) (e : exn) : pretty =

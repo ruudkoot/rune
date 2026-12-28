@@ -4,10 +4,11 @@
    so that the back end represents the printer's values as it represents the
    value's own and the printer never reads a value's bits.
 
-   A printer is an expression of type `int -> t -> RuneCompiler.pretty`, the
-   depth left and the value to a document with the roles of its parts,
-   built from the pieces of RuneShow (lib/basis/compiler.sml), which the
-   REPL lays out (docs/plans/repl.md, D16).
+   A printer is an expression of type `RuneShow.at -> t ->
+   RuneCompiler.pretty`, where in the value shown it stands and the value to
+   a document with the roles of its parts, built from the pieces of RuneShow
+   (lib/basis/compiler.sml), which the REPL lays out (docs/plans/repl.md,
+   D16).
    A datatype gets a function per type it is shown at, all of them one
    recursive group, which matches its constructors by names of their own:
    `rune'c<stamp>'<tag>`, bound in the environment the printer is elaborated
@@ -15,22 +16,50 @@
    that a datatype whose constructors are out of scope still shows them. An
    abstract type, a type variable and a function show as `?`, `?` and `fn`.
    A type is named by the shortest path that names it in the session, and
-   `?.t` where none does, as SML/NJ names one a later declaration hid. *)
+   `?.t` where none does, as SML/NJ names one a later declaration hid.
+
+   The text is elaborated in the session's scope, where a name may be
+   anything: `d` a constructor, RuneShow a structure of the user's. So the
+   text names nothing of the session's but an S.toString that shownBy found
+   to be the type's. Its other names are bound over the session's, in the
+   environment the text comes with: the values shown and the exceptions
+   matched by names of their own, the library's structures to what the
+   library has, and the text's variables to a value, so that they are
+   variables in a pattern whatever the session declares. *)
 structure ReplShow =
 struct
   open Types
 
-  (* What the printers of one declaration need beyond its environment: the
-     constructors they name, and the functions of the datatypes they made,
-     by datatype and type, in the order they were made. *)
+  (* What the printers of one declaration need beyond its environment: what
+     the names of their text are, constructors and the rest, and the
+     functions of the datatypes they made, by datatype and type, in the order
+     they were made. *)
   type gen = {env : Env.env,                           (* the session, which names types *)
-              cons : Env.valstatus StringMap.map ref,
+              given : Env.valstatus,                   (* a value's status, for the text's variables *)
+              cons : Env.valstatus StringMap.map ref,  (* what the text's names are *)
               funs : (string * string) list ref,      (* name, text of its clause *)
               made : string StringMap.map ref,         (* the datatype at its arguments -> name *)
               count : int ref}
 
+  (* the Basis as the session started with it (ReplSession.start), and the
+     structures of it that the text names, each with its name there *)
+  val basis : Env.env ref = ref Env.empty
+  val library = [("RuneShow", "RuneShow"), ("RuneDebug", "RuneDebug"),
+                 ("rune'WideChar", "WideChar"), ("rune'WideString", "WideString")]
+
+  (* the text's variables, but for the functions of the datatypes *)
+  val variables = ["rune'd", "rune'v", "rune'e", "rune'a", "rune'x", "rune'b", "rune'i"]
+
   fun newGen (env : Env.env) : gen =
-    {env = env, cons = ref StringMap.empty, funs = ref [], made = ref StringMap.empty, count = ref 0}
+    let
+      val given =
+        case Env.findStr' (!basis, ["RuneShow"]) of
+          SOME e => (case StringMap.find (Env.vals e, "dots") of
+                       SOME v => v
+                     | NONE => Error.bug "the library has no RuneShow.dots")
+        | NONE => Error.bug "the library has no RuneShow"
+      val names = List.foldl (fn (n, names) => StringMap.insert (names, n, given)) StringMap.empty variables
+    in {env = env, given = given, cons = ref names, funs = ref [], made = ref StringMap.empty, count = ref 0} end
 
   fun isTuple (fields : (string * ty) list) =
     List.length fields >= 2
@@ -172,7 +201,8 @@ struct
           val parts = String.fields (fn ch => ch = #".") path
           val structure' = List.take (parts, List.length parts - 1)
         in
-          if List.null structure' then NONE
+          (* the text's RuneShow is the library's, whatever the session's is *)
+          if List.null structure' orelse List.exists (fn (s, _) => s = List.hd structure') library then NONE
           else
             case Option.mapPartial (fn e => StringMap.find (Env.vals e, "toString"))
                                    (structureAt (env, structure')) of
@@ -193,8 +223,11 @@ struct
                                             orelse String.isPrefix "Real" (List.last structure')
                                             orelse List.last structure' = "LargeReal"
                             in
-                              SOME ("(fn _ => fn x => RuneShow.role (" ^ (if numeric then "\"syn.number\"" else "\"text\"")
-                                    ^ ", " ^ (if word then "\"0wx\" ^ " else "") ^ name ^ " x))")
+                              SOME ("(fn _ => fn rune'x => "
+                                    ^ (if word then "RuneShow.hex ("
+                                       else if numeric then "RuneShow.role (\"syn.number\", "
+                                       else "RuneShow.role (\"text\", ")
+                                    ^ name ^ " rune'x))")
                             end
                           else NONE
                       | _ => NONE)
@@ -207,24 +240,21 @@ struct
     end
 
   (* The printer of WideString.string and WideChar.char, where the type of
-     the stamp is one of them as the session names them: their text in
-     UTF-8, with what would not show escaped (RuneShow.wideString; D14) *)
-  fun wideOf (env : Env.env, s : int) : string option =
+     the stamp is one of them: their text in UTF-8, with what would not show
+     escaped (RuneShow.wideString; D14) *)
+  fun wideOf (s : int) : string option =
     let
-      (* the structure at path, where it has the members *)
-      fun having (path, members) =
-        case structureAt (env, path) of
-          SOME e => if List.all (fn m => StringMap.member (Env.vals e, m)) members then SOME e else NONE
-        | NONE => NONE
-      fun names (e, name) = Option.mapPartial Env.tyconOf (StringMap.find (Env.tys e, name)) = SOME s
+      fun named (structure', ty) =
+        case Env.findStr' (!basis, [structure']) of
+          SOME e => Option.mapPartial Env.tyconOf (StringMap.find (Env.tys e, ty)) = SOME s
+        | NONE => false
     in
-      case (having (["WideChar"], ["ord"]), having (["WideString"], ["size", "sub"])) of
-        (SOME c, w) =>
-          if names (c, "char") then SOME "(fn _ => fn x => RuneShow.wideChar (WideChar.ord x))"
-          else if (case w of SOME w => names (w, "string") | NONE => false)
-          then SOME "(fn _ => fn x => RuneShow.wideString (WideString.size x, fn i => WideChar.ord (WideString.sub (x, i))))"
-          else NONE
-      | (NONE, _) => NONE
+      if named ("WideChar", "char") then
+        SOME "(fn _ => fn rune'x => RuneShow.wideChar (rune'WideChar.ord rune'x))"
+      else if named ("WideString", "string") then
+        SOME ("(fn _ => fn rune'x => RuneShow.wideString (rune'WideString.size rune'x, "
+              ^ "fn rune'i => rune'WideChar.ord (rune'WideString.sub (rune'x, rune'i))))")
+      else NONE
     end
 
   (* SML text of a `RuneShow.at -> t -> RuneCompiler.pretty` printer for t *)
@@ -235,13 +265,15 @@ struct
     | TRecord [] => "RuneShow.unit"
     | TRecord fields =>
         if isTuple fields then
-          "(fn d => fn v => RuneShow.tuple d ["
-          ^ String.concatWith ", " (List.map (fn (l, a) => "fn d => " ^ printer (g, a) ^ " d (#" ^ l ^ " v)") fields)
+          "(fn rune'd => fn rune'v => RuneShow.tuple rune'd ["
+          ^ String.concatWith ", "
+              (List.map (fn (l, a) => "fn rune'd => " ^ printer (g, a) ^ " rune'd (#" ^ l ^ " rune'v)") fields)
           ^ "])"
         else
-          "(fn d => fn v => RuneShow.record d ["
+          "(fn rune'd => fn rune'v => RuneShow.record rune'd ["
           ^ String.concatWith ", "
-              (List.map (fn (l, a) => "(" ^ quote l ^ ", fn d => " ^ printer (g, a) ^ " d (#" ^ l ^ " v))") fields)
+              (List.map (fn (l, a) => "(" ^ quote l ^ ", fn rune'd => " ^ printer (g, a) ^ " rune'd (#" ^ l ^ " rune'v))")
+                        fields)
           ^ "])"
     | TCon (c, args) =>
         let val s = #stamp c
@@ -256,7 +288,7 @@ struct
           else if s = #stamp charTycon then "RuneShow.char"
           else if s = #stamp stringTycon then "RuneShow.string"
           else if s = #stamp exnTycon then "RuneShow.exn"
-          else if s = #stamp boolTycon then "(fn _ => fn b => RuneShow.con0 (if b then \"true\" else \"false\"))"
+          else if s = #stamp boolTycon then "(fn _ => fn rune'b => RuneShow.con0 (if rune'b then \"true\" else \"false\"))"
           else
             case (s = #stamp listTycon, s = #stamp refTycon, s = #stamp arrayTycon, s = #stamp vectorTycon, args) of
               (true, _, _, _, [a]) => "(RuneShow.list " ^ printer (g, a) ^ ")"
@@ -264,7 +296,7 @@ struct
             | (_, _, true, _, [a]) => "(RuneShow.array " ^ printer (g, a) ^ ")"
             | (_, _, _, true, [a]) => "(RuneShow.vector " ^ printer (g, a) ^ ")"
             | _ =>
-                case wideOf (#env g, s) of
+                case wideOf s of
                   SOME p => p
                 | NONE =>
                 case shownBy (#env g, c, args) of
@@ -279,13 +311,13 @@ struct
      for one, a tuple of them for more *)
   and installed (g : gen, key : string, args : ty list) : string =
     let
-      fun one a = "RuneShow.argument (d, " ^ printer (g, a) ^ ")"
+      fun one a = "RuneShow.argument (rune'd, " ^ printer (g, a) ^ ")"
       val shown =
         case args of
           [] => "()"
         | [a] => one a
         | _ => "(" ^ String.concatWith ", " (List.map one args) ^ ")"
-    in "(RuneShow.installed (" ^ quote key ^ ", fn d => " ^ shown ^ "))" end
+    in "(RuneShow.installed (" ^ quote key ^ ", fn rune'd => " ^ shown ^ "))" end
 
   (* the function that shows the datatype c at args, made once *)
   and datatypeAt (g : gen, c : tycon, cons : (string * Env.valstatus) list, args : ty list) : string =
@@ -299,6 +331,7 @@ struct
             let
               val name = "rune's" ^ Int.toString (!(#count g))
               val () = #count g := !(#count g) + 1
+              val () = #cons g := StringMap.insert (!(#cons g), name, #given g)
               val () = #made g := StringMap.insert (!(#made g), key, name)
               fun clause (cname, v) =
                 case v of
@@ -309,65 +342,80 @@ struct
                     in
                       if #hasArg info then
                         case argAt (scheme, args) of
-                          SOME a => synth ^ " a => RuneShow.con1 d (" ^ quote cname ^ ", fn d => " ^ printer (g, a) ^ " d a)"
+                          SOME a => synth ^ " rune'a => RuneShow.con1 rune'd (" ^ quote cname ^ ", fn rune'd => "
+                                    ^ printer (g, a) ^ " rune'd rune'a)"
                         | NONE => synth ^ " _ => " ^ quote cname
                       else synth ^ " => RuneShow.con0 " ^ quote cname
                     end
                 | _ => "_ => \"?\""
-              val body = "fn d => fn v => case v of " ^ String.concatWith " | " (List.map clause cons)
+              val body = "fn rune'd => fn rune'v => case rune'v of " ^ String.concatWith " | " (List.map clause cons)
             in
               #funs g := (name, body) :: !(#funs g);
               name
             end
     end
 
-  (* a value's name as a declaration writes it: an alphanumeric one as it
-     is, Unicode ones too (Ident), a symbolic one after op *)
-  fun valueName n = if Ident.isAlphanumeric n then n else "(op " ^ n ^ ")"
-
-  (* the exception constructors with an argument a declaration declared, at
-     their paths, with the argument's type *)
-  fun exceptions (delta : Env.env) : (string * string * ty) list =
+  (* the exception constructors with an argument a declaration declared, in
+     its structures too, with the argument's type *)
+  fun exceptions (delta : Env.env) : (string * Env.valstatus * ty) list =
     let
-      fun go (prefix, e) =
-        StringMap.foldri (fn (n, Env.Exn {ty, info}, acc) =>
+      fun go e =
+        StringMap.foldri (fn (n, v as Env.Exn {ty, info}, acc) =>
                               if #hasArg info then
-                                case prune ty of TArrow (a, _) => (prefix ^ valueName n, n, a) :: acc | _ => acc
+                                case prune ty of TArrow (a, _) => (n, v, a) :: acc | _ => acc
                               else acc
                             | (_, _, acc) => acc) [] (Env.vals e)
-        @ List.concat (StringMap.foldri (fn (n, s, acc) => go (prefix ^ n ^ ".", s) :: acc) [] (Env.strs e))
-    in go ("", delta) end
+        @ List.concat (StringMap.foldri (fn (_, s, acc) => go s :: acc) [] (Env.strs e))
+    in go delta end
+
+  (* what the text shows: a value the declaration bound, which gets a name of
+     the text's, or an expression of SML *)
+  datatype shown = Bound of Env.valstatus | Expression of string
 
   (* The text of the declaration that echoes the values bound and registers
      the printers of the exceptions declared, and the environment it is
-     elaborated in beside the session's: the constructors it names. NONE
-     where there is nothing to do. echo says whether the values are shown;
-     env is the session after the declaration, which names the types. *)
+     elaborated in over the session's: what its names are. NONE where there
+     is nothing to do. echo says whether the values are shown; env is the
+     session after the declaration, which names the types. *)
   fun echoes (env : Env.env, bound : (string * ty) list, delta : Env.env, echo : bool) : (string * Env.env) option =
-    echoesOf (env, List.map (fn (n, t) => (n, t, valueName n)) (if echo then bound else []), exceptions delta)
+    let
+      fun value (n, t) = Option.map (fn v => (n, t, Bound v)) (StringMap.find (Env.vals delta, n))
+    in echoTexts (env, if echo then List.mapPartial value bound else [], exceptions delta) end
 
   (* the same of values each given by an expression of SML, which may be of
      any type the printer makes it (the debugger's, RuneDebug.register) *)
-  and echoesOf (env : Env.env, bound : (string * ty * string) list, exns : (string * string * ty) list)
+  and echoesOf (env : Env.env, bound : (string * ty * string) list) : (string * Env.env) option =
+    echoTexts (env, List.map (fn (n, t, e) => (n, t, Expression e)) bound, [])
+
+  and echoTexts (env : Env.env, bound : (string * ty * shown) list, exns : (string * Env.valstatus * ty) list)
       : (string * Env.env) option =
     case (bound, exns) of
       ([], []) => NONE
     | (bound, exns) =>
         let
           val g = newGen env
+          (* a name of the text's for v, the k-th of its kind *)
+          fun named (kind, k, v) =
+            let val name = "rune'" ^ kind ^ Int.toString k
+            in #cons g := StringMap.insert (!(#cons g), name, v); name end
+          fun numbered f l = List.map f (ListPair.zip (List.tabulate (List.length l, fn k => k), l))
           val lines =
-            List.map (fn (n, t, value) =>
+            numbered (fn (k, (n, t, shown)) =>
                         "val () = RuneShow.echo (" ^ quote n ^ ", " ^ printer (g, t) ^ ", ("
-                        ^ value ^ "), " ^ quote (typeIn env t) ^ ")") bound
-            @ List.map (fn (path, n, a) =>
-                          "val () = RuneShow.addExn (fn d => fn e => case e of " ^ path ^ " a => SOME (RuneShow.con1 d ("
-                          ^ quote n ^ ", fn d => " ^ printer (g, a) ^ " d a)) | _ => NONE)") exns
+                        ^ (case shown of Bound v => named ("n", k, v) | Expression e => e)
+                        ^ "), " ^ quote (typeIn env t) ^ ")") bound
+            @ numbered (fn (k, (n, v, a)) =>
+                          "val () = RuneShow.addExn (fn rune'd => fn rune'e => case rune'e of " ^ named ("x", k, v)
+                          ^ " rune'a => RuneShow.taken (RuneShow.con1 rune'd (" ^ quote n ^ ", fn rune'd => " ^ printer (g, a)
+                          ^ " rune'd rune'a)) | _ => RuneShow.passed)") exns
           val funs = List.rev (!(#funs g))
           val group =
             case funs of
               [] => ""
             | _ => "val rec " ^ String.concatWith " and " (List.map (fn (n, b) => n ^ " = " ^ b) funs) ^ " "
           val text = "local " ^ group ^ "in " ^ String.concatWith " " lines ^ " end"
-          val env = StringMap.foldli (fn (n, v, e) => Env.bindVal (e, n, v)) Env.empty (!(#cons g))
-        in SOME (text, env) end
+          val names = StringMap.foldli (fn (n, v, e) => Env.bindVal (e, n, v)) Env.empty (!(#cons g))
+          fun structure' ((name, s), e) =
+            case Env.findStr' (!basis, [s]) of SOME l => Env.bindStr (e, name, l) | NONE => e
+        in SOME (text, List.foldl structure' names library) end
 end
