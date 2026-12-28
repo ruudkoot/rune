@@ -1,0 +1,152 @@
+/* Which task a worker runs next, where several workers share the work: the
+   queues, the search for work and the sleep of who finds none
+   (docs/runtime.md, The scheduler's queues;
+   docs/plans/concurrent-runtime/concurrent-runtime.md, D16 to D19 and D23).
+
+   A module of its own: it knows no VM, no heap and no value. A task is a
+   SchedTask in something of the caller's, a worker is a number from 0, and
+   how a worker sleeps and is woken are two functions of the caller's. A
+   program of ONE worker does not come here: it keeps the plain queue of
+   runtime/fiber.c, its order and its counts.
+
+   A worker has, each its own and all to be stolen from:
+     a SLOT for the task that was made ready last, which runs next;
+     a DEQUE for what the slot held before: its owner takes the newest;
+     a queue LATER, first in, first out, for a task that gave up its turn and
+     for what was heard of from outside: behind what is ready.
+   And there is one INJECTION QUEUE for all, under a lock, for what no worker
+   made ready, and for the older half of a queue of a worker's that is full.
+   Whoever puts a task anywhere sees to it that a worker is awake to take it
+   (scheduler.c, notify), wherever it is put: what lies in a queue behind a task
+   that computes for ever is another worker's to run.
+
+   What a worker calls it calls for itself: `me` is the caller. `from` is the
+   caller too, where any thread may call: a worker's number, or -1.
+
+   (The file is not sched.h: runtime/ is on the include path, where the
+   system's <pthread.h> would find it in place of its own.)
+
+   The rule by which workers sleep and are woken is that of the models
+   tests/concurrency/models/Park.tla ("allcheck") and Ring.tla. */
+#ifndef RUNE_SCHEDULER_H
+#define RUNE_SCHEDULER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define SCHED_MOST 256           /* workers */
+
+/* What a task has of the scheduler's; all zeros for one that is new, and
+   again where a task that has ended is made another. A task
+   is READY in a queue, HELD by the worker that runs it, or neither.
+     WHO TAKES A TASK MAY RUN IT AT ONCE, before the call that made it ready
+   has returned. So a task that waits for something is made known to who will
+   wake it, then put away -- its context saved, its worker off its stack --
+   and then the worker lets go of it (sched_leaves). It may be woken before
+   that: it is in no queue then, and is put in one as its worker lets go. */
+typedef struct SchedTask SchedTask;
+struct SchedTask {
+    SchedTask *next;             /* in the injection queue */
+    int state;                   /* the scheduler's: made ready twice, a task ends the process */
+};
+
+typedef struct {
+    /* Worker `me`, the caller, has nothing to do: it sleeps until a message
+       comes, or `until` is there, or something of its own context wants it
+       (an operation is over). It may come back for no reason. A MESSAGE SENT
+       BEFORE THE SLEEP BEGINS ENDS IT: it is kept. `alone`: every worker
+       sleeps and no task waits, so that nothing goes on but by what comes
+       from outside. The caller holds nothing of the scheduler's here, and
+       the others may do anything meanwhile */
+    void (*sleep)(void *of, int me, int64_t until, int alone);
+    /* a message to worker `to`, which sleeps or is about to */
+    void (*wake)(void *of, int from, int to);
+} SchedCalls;
+
+typedef struct Sched Sched;
+
+/* n workers, all awake with nothing to do; `of` is what the two calls get.
+   NULL where memory is short: nothing else here asks for any */
+Sched *sched_new(int n, const SchedCalls *calls, void *of);
+void sched_free(Sched *s);
+
+/* ---- a task is ready */
+/* made, or woken, by the task that `me` runs: it is the next */
+void sched_ready(Sched *s, int me, SchedTask *t);
+/* the worker has heard that what it waited for came: behind what is ready */
+void sched_behind(Sched *s, int me, SchedTask *t);
+/* from any thread */
+void sched_inject(Sched *s, int from, SchedTask *t);
+
+/* ---- and one that `me` had runs no more, and is put away */
+/* it gave up its turn to another (sched_other): it is ready, behind the rest */
+void sched_yields(Sched *s, int me, SchedTask *t);
+/* it waits, for who knows of it to make it ready */
+void sched_leaves(Sched *s, int me, SchedTask *t);
+
+/* ---- what to run */
+/* The next task of a worker that has none. NULL: it has slept, or was about
+   to when it was told of something (sched_tell), or all is over. The caller
+   then hears what its context has for it, says what became ready
+   (sched_behind), and asks again before it runs anything. `until`: the first
+   time that its context has, INT64_MAX where there is none */
+SchedTask *sched_next(Sched *s, int me, int64_t until);
+/* The task to run in place of one that would give up its turn: one of this
+   worker's own, or of the injection queue. NULL: there is none, and it goes
+   on. Otherwise the caller puts it away and then calls sched_yields */
+SchedTask *sched_other(Sched *s, int me);
+
+/* Another thread has left something where worker `to` hears it, and it is due
+   at `at` (INT64_MIN: at once). A worker that sleeps for longer gets a
+   message, and one that is awake hears its context once more before it
+   sleeps. It is said after the thing was left there */
+void sched_tell(Sched *s, int from, int to, int64_t at);
+
+/* ---- the rest */
+/* Every task that is ready, while no worker is at anything but its sleep and
+   nobody injects any: the world is stopped */
+void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of);
+/* For good: whoever sleeps is woken, and sched_next gives NULL ever after */
+void sched_over(Sched *s, int from);
+/* In the child of a fork, which has the calling worker's thread and no
+   other: nothing is ready, and `me` is the only worker */
+void sched_alone(Sched *s, int me);
+
+/* What was done, by all workers together, for who measures; exact while they
+   all stand still. A count goes on from 0 where a size_t ends */
+typedef struct {
+    size_t runs;                 /* tasks given to a worker */
+    size_t slots;                /* of them out of its own slot */
+    size_t steals, stolen;       /* searches that found a task at another worker's, and the tasks they took */
+    size_t behind, unslotted;    /* of the searches: out of its LATER, and out of its slot */
+    size_t probes;               /* workers whose queues a search looked at */
+    size_t looks;                /* ... and a last look before a sleep */
+    size_t parks;                /* sleeps */
+    size_t wakes;                /* workers taken from their sleep to search */
+    size_t futile;               /* of them, those that found nothing */
+    size_t injected, spilled;    /* tasks put in the injection queue, and how many of them by a queue that was full */
+} SchedCounts;
+void sched_counts(const Sched *s, SchedCounts *sum);
+
+/* The places a test holds a worker at (RUNE_PLACES; tests/runtime/scheduler_test.c).
+   `me` is -1 for a thread that is none */
+enum {
+    SCHED_AT_PUT,                /* a task is to be put in a queue */
+    SCHED_AT_NOTIFY,             /* it is there; the word is not read yet */
+    SCHED_AT_WAKE,               /* a sleeper is chosen, and has no message yet */
+    SCHED_AT_TAKE,               /* the deque's end is lowered; the other end is not read yet */
+    SCHED_AT_LAST,               /* the owner has seen that the task is the last, and has not taken it */
+    SCHED_AT_STEAL,              /* a thief has read what it will take, and has not taken it */
+    SCHED_AT_FOUND,              /* a searcher has a task and is still counted */
+    SCHED_AT_REST,               /* nothing found; not registered yet */
+    SCHED_AT_LOOK,               /* registered; the last look is to come */
+    SCHED_AT_SLEEP,              /* before the sleep */
+    SCHED_AT_WOKE,               /* after it, still registered or not */
+    SCHED_AT_LEAVE,              /* a task is put away, and its worker has not let go of it */
+    SCHED_AT__PLACES
+};
+#ifdef RUNE_PLACES
+void sched_at(Sched *s, int me, int place);
+#endif
+
+#endif

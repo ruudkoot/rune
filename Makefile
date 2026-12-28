@@ -1328,6 +1328,7 @@ TSAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=thread -fno-omit-frame-p
 TSAN_OBJS = $(patsubst runtime/%.c,build/tsan/%.o,$(NEW_SRCS))
 .PHONY: vm-tsan test-tsan
 vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan build/io_test-tsan
+vm-tsan: build/scheduler_test-tsan
 test-tsan: vm-tsan $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-tsan
 build/tsan/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk Makefile | build/.doctor-tsan
@@ -1955,6 +1956,25 @@ RUNE_TEST = GC_STRESS=$(GC_STRESS) $(if $(filter command line environment,$(orig
             bin/rune-test run $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
 LOW_LEVEL_BINS := build/heap_test build/cells_test build/heap_test-gcbits build/heap_test-cards \
                   build/register/x64_test build/register/x64_fail_test build/register/a64_test build/register/a64_fail_test build/register/masm_test build/register/divconst_test
+# The scheduler's queues and its idle protocol, with no VM (docs/runtime.md, The scheduler's
+# queues): the test holds runtime/scheduler.c itself, with its places. No VM is made of that file
+# yet: concurrent-runtime M15 connects it
+LOW_LEVEL_BINS += build/scheduler_test
+SCHEDULER_TEST := tests/runtime/scheduler_test.c runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c
+SCHEDULER_IN := $(SCHEDULER_TEST) runtime/scheduler.c runtime/scheduler.h runtime/sys/sys.h Makefile
+build/scheduler_test: $(SCHEDULER_IN)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ $(SCHEDULER_TEST) $(VM_LIBS)
+build/scheduler_test-tsan: $(SCHEDULER_IN) | build/.doctor-tsan
+	@mkdir -p build
+	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -o $@ $(SCHEDULER_TEST) $(VM_LIBS)
+build/scheduler_test-32: $(SCHEDULER_IN) | build/.doctor-portability
+	@mkdir -p build
+	$(PORTCC32) $(CFLAGS) $(PORTFLAGS32) $(RT_INC) -o $@ $(SCHEDULER_TEST) -lm -pthread
+SCHEDULER_TEST_WIN := tests/runtime/scheduler_test.c runtime/topology.c runtime/sys/threads_win.c runtime/sys/sys_win.c
+build/scheduler_test.exe: $(SCHEDULER_TEST_WIN) runtime/scheduler.c runtime/scheduler.h runtime/sys/sys.h Makefile | build/.doctor-windows
+	@mkdir -p build
+	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(SCHEDULER_TEST_WIN) -static $(WIN_LIBS)
 # (the runtime without a VM's loop and its main, for the C tests of it)
 RT_TEST_SRCS := $(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c
 build/heap_test: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile

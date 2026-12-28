@@ -1,0 +1,23 @@
+# What GenMC is asked of the scheduler's queues and its wake (runtime/scheduler.c as it stands, in scheduler_harness.c), which
+# bin/rune-test run concurrency/queues/genmc checks (docs/testing.md, GenMC). A line: the scenario; the places of a queue
+# (SCHED_ROOM); the memory model; how many complete executions it allows, which tell a scenario that lost a step; and a word
+# on it. rc11 is the model of C11, imm the one below it to which the machines' models are held.
+scenario	room	model	executions	what
+1	4	rc11	195	the last tasks of a deque, between its owner and two thieves
+1	4	imm	382	-
+2	2	rc11	174	a full deque, whose older half goes to the injection queue under a thief
+2	2	imm	174	-
+3	4	rc11	58	the end that the owner lowers, read by a thief
+3	4	imm	58	-
+4	2	rc11	45	the first-in first-out queue, whose places are used again under a thief
+4	2	imm	45	-
+5	4	rc11	11	the slot, filled twice, and a thief of the slot and the deque
+5	4	imm	11	-
+6	4	rc11	7	a task made ready while the only other worker goes to sleep
+6	4	imm	7	-
+7	4	rc11	92	the same while a third searches, finds another task and hands on
+7	4	imm	92	-
+8	4	rc11	15	two tasks of the injection queue taken at once while another worker goes to sleep
+8	4	imm	15	-
+9	4	rc11	4	a task that waits, made ready while its worker lets go of it
+9	4	imm	4	-
