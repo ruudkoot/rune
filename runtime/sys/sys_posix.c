@@ -587,12 +587,13 @@ static int poll_letting(struct pollfd *q, nfds_t n, const struct timespec *left,
     int most = -1;
     FD_ZERO(&in);
     for (nfds_t i = 0; i < n; i++) {   /* (its callers want to read alone) */
+        if (q[i].fd < 0) continue;     /* (and it is none, for poll) */
         if (q[i].fd >= FD_SETSIZE) { errno = EINVAL; return -1; }
         FD_SET(q[i].fd, &in);
         if (q[i].fd > most) most = q[i].fd;
     }
     int r = pselect(most + 1, &in, NULL, NULL, left, during);
-    for (nfds_t i = 0; i < n; i++) q[i].revents = r > 0 && FD_ISSET(q[i].fd, &in) ? POLLIN : 0;
+    for (nfds_t i = 0; i < n; i++) q[i].revents = r > 0 && q[i].fd >= 0 && FD_ISSET(q[i].fd, &in) ? POLLIN : 0;
     return r;
 #endif
 }
