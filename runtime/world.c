@@ -300,7 +300,7 @@ void world_heard(VM *vm) {
 }
 VM *world_running(const VM *vm, const Fiber *f) {
     if (!worlds(vm)) return vm->fiber == f ? vm->shared->workers : NULL;
-    FOR_WORKERS(vm, k) if (__atomic_load_n(&k->fiber, __ATOMIC_RELAXED) == f) return k;
+    FOR_WORKERS(vm, k) if (__atomic_load_n(&k->fiber, __ATOMIC_RELAXED) == f || k->own->left == f) return k;
     return NULL;
 }
 void world_nobody(VM *vm) {
@@ -662,6 +662,11 @@ void world_retires(VM *vm) {
     own->retired = 1;
     AT(vm, AT_RETIRES);
     if (!held) { leave(vm); sys_lock_take(vm->shared->world->sched); pass(vm); }   /* (who ends the program may wait for it, in a stop) */
+    if (vm->fiber != &own->nobody) {
+        fiber_save(vm, vm->fiber);
+        fiber_touch(vm, vm->fiber);
+        own->left = vm->fiber;
+    }
     world_nobody(vm);
     for (;;) fiber_serves(vm);
 }

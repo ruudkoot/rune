@@ -1571,7 +1571,9 @@ an instance of its own (`runtime/register/many_loop.c`).
 **The end.** Whoever ends the program -- the first fiber by its return, or any by an exit or an
 exception -- stops the world once more and takes it for itself: the others run no fiber
 any more, and serve their contexts until the process is gone, so that what
-was written still reaches its file.
+was written still reaches its file. The fiber that such a worker ran is left in the middle of
+what it did, and is a root to the last (`Worker.left`): a collection while the files are
+written goes through its stack as through any (`tests/fibers/leftover.sml`).
 
 ### The watchdog
 

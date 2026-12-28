@@ -99,6 +99,7 @@ typedef struct Worker {
     /* under the scheduler's lock */
     int hearing;             /* what becomes ready is what its context brought (hear, fiber.c): behind the fibers that are */
     int retired;             /* the program has ended (world_retires) */
+    Fiber *left;             /* ... and the fiber that it ran then, which is there still, in the middle of what it did: a root */
     size_t went;             /* --gc-stress: how often it went into C or stopped the world; and whether it collects for that */
     int stressed;
     int hears;               /* its fiber waits in place for what another's context may bring (fiber_hears) */
@@ -266,7 +267,7 @@ VM_NORETURN void world_retires(VM *vm);
 void world_report(const VM *vm, FILE *out);
 /* something came to this worker's context: told to whoever waits in place */
 void world_heard(VM *vm);
-/* the worker that runs f, NULL for none */
+/* the worker that runs f, or did as the program ended; NULL for none */
 VM *world_running(const VM *vm, const Fiber *f);
 /* w to look at its next poll at what is pending in the fiber that it runs,
    where another worker has put an interrupt; the user's ends its wait in place

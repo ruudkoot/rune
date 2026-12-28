@@ -106,7 +106,10 @@ static void reached_task(void *vm, SchedTask *t) { reached(vm, (Fiber *)(void *)
 void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     Fibers *s = &vm->shared->sched;
     gc_fiber_values(vm, vm->fiber, visit);
-    if (worlds(vm)) FOR_WORKERS(vm, k) if (k != vm && k->fiber != &k->own->nobody) reached(vm, k->fiber);
+    if (worlds(vm)) FOR_WORKERS(vm, k) {
+        if (k != vm && k->fiber != &k->own->nobody) reached(vm, k->fiber);
+        if (k->own->left) reached(vm, k->own->left);
+    }
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
     if (worlds(vm)) {
