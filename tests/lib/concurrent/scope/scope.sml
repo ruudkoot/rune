@@ -60,8 +60,6 @@ struct
       raises ("the body cut short", "Cancelled", fn () => Scope.run (fn s => (Scope.fork (s, one (fn () => Scope.cancel s)); forGood ())));
       over "by a fiber";
       raises ("the body's own exception", "First", fn () => Scope.run (fn s => (Scope.cancel s; raise First)));
-      Expect.that ("nothing is begun then",
-        Scope.run (fn s => (Scope.cancel s; Scope.fork (s, fn () => Expect.that ("not this", false)); true)));
       (* an interrupt that the body did not come to is not left behind *)
       times (20, fn () =>
         (ignore (Scope.run (fn s => Scope.fork (s, fn () => Scope.cancel s))) handle Scope.Cancelled => ();
@@ -73,6 +71,64 @@ struct
         Scope.run (fn s => (Scope.fork (s, again 3); until (fn () => (Scope.cancel s; Fiber.yield (); Atomic.get heard = 3))));
         int ("as often as it is told", 3, fn () => Atomic.get heard)
       end
+    end
+
+  (* a fiber begun in a scope that was cancelled runs up to its first wait, and
+     is waited for: what it is handed it gives back *)
+  fun late () =
+    let
+      val (one, over) = counted ()
+      fun gone () = (Scope.check (); false) handle SML90.Interrupt => true
+      (* a pipe for a connection, whose reader comes to its end once it is closed *)
+      fun handed (label, begun) =
+        let
+          val {infd, outfd} = Posix.IO.pipe ()
+          fun serve () = forGood () handle e => (Posix.IO.close outfd; raise e)
+        in
+          begun (one serve);
+          over label;
+          int (label ^ ": it is closed", 0, fn () =>
+            Scope.runUntil (soon 20000, fn _ => Word8Vector.length (Posix.IO.readVec (infd, 1))));
+          Posix.IO.close infd
+        end
+      val heard = Atomic.new 0
+      fun hears f () = f () handle SML90.Interrupt => (ignore (Atomic.fetchAdd (heard, 1)); raise SML90.Interrupt)
+      val computed = Atomic.new 0
+      fun computes 0 = ignore (Atomic.fetchAdd (computed, 1)) | computes n = computes (n - 1)
+      (* one after another, each begun by the one before *)
+      fun line (_, 0) = () | line (s, n) = (computes 1; Scope.fork (s, one (fn () => line (s, n - 1))))
+    in
+      handed ("handed over behind a cancellation", fn serve => Scope.run (fn s => (Scope.cancel s; Scope.fork (s, serve))));
+      (* the time comes when the connection is there, and before it is handed over *)
+      handed ("handed over behind the time", fn serve =>
+        raises ("the time", "Deadline", fn () =>
+          Scope.runUntil (soon 2, fn s => (ignore (Runtime.maskInterrupt true); until gone; Scope.fork (s, serve)))));
+      handed ("handed over by a fiber", fn serve =>
+        Scope.run (fn s => Scope.fork (s, fn () => (Scope.cancel s; Scope.fork (s, serve)))) handle Scope.Cancelled => ());
+      Scope.run (fn s => (Scope.cancel s; Scope.fork (s, one (hears forGood)); Scope.fork (s, one (hears Fiber.yield));
+                          Scope.fork (s, one (hears (fn () => (computes 5; Scope.check (); computes 5))))));
+      over "each has its turn";
+      int ("the first wait raises, and check", 3, fn () => Atomic.get heard);
+      int ("and what is before it is done", 1, fn () => Atomic.get computed);
+      Scope.run (fn s => (Scope.cancel s; line (s, 20)));
+      over "a line of fibers that compute";
+      int ("to their end", 21, fn () => Atomic.get computed);
+      (* one from outside the scope that comes as the last of the others ends: it
+         is waited for, or the scope is over and it has not begun *)
+      times (30, fn () =>
+        let
+          val inside = Atomic.new NONE and through = Atomic.new false
+          fun comes () =
+            case Atomic.get inside of
+              NONE => (Fiber.yield (); comes ())
+            | SOME s => ((Scope.fork (s, one Fiber.yield) handle Fail _ => ()); Atomic.set (through, true))
+        in
+          ignore (Fiber.spawn comes);
+          Scope.run (fn s => (Scope.fork (s, one Fiber.yield); Atomic.set (inside, SOME s)));
+          over "as the last ends";
+          until (fn () => Atomic.get through);
+          over "once all have come"
+        end)
     end
 
   (* a scope in a scope: a cancellation goes through, and ends no more than what
@@ -147,6 +203,21 @@ struct
       int ("the one that comes to an end", 2, fn () => Scope.first [fn () => (one forGood (); 1), give 2, fn () => (one forGood (); 3)]);
       over "the others";
       let val x = Scope.first (List.map (fn i => give i) (range (0, 8))) in Expect.that ("one of them", x >= 0 andalso x < 8) end;
+      (* no more are begun once there is a value: where turns are taken from who
+         computes, the first has given its own before the last is begun, in this
+         run of many or another *)
+      let
+        val turned = Atomic.new false
+        val _ = Fiber.spawn (fn () => Atomic.set (turned, true))
+        fun taken t = Atomic.get turned orelse (Time.< (Runtime.clock (), t) andalso taken t)
+        fun some 0 = false
+          | some k =
+              let val begun = Atomic.new 0
+              in
+                ignore (Scope.first (List.map (fn i => fn () => (ignore (Atomic.fetchAdd (begun, 1)); i)) (range (0, 100))));
+                Atomic.get begun < 100 orelse some (k - 1)
+              end
+      in Expect.that ("no more are begun", not (taken (soon 50)) orelse some 5000) end;
       raises ("one that raises", "First", fn () => Scope.first [fn () => (one forGood (); 1), fn () => raise First]);
       raises ("none", "Empty", fn () => Scope.first [] : int);
       raises ("one that raises Cancelled", "Cancelled", fn () => Scope.first [fn () => raise Scope.Cancelled] : int)
@@ -178,8 +249,11 @@ struct
   fun after () =
     let val s = Scope.run (fn s => s)
     in
-      Expect.raises ("begun after the end", fn Fail _ => true | _ => false, fn () => Scope.fork (s, fn () => ()));
+      Expect.raises ("begun after the end", fn Fail _ => true | _ => false,
+                     fn () => Scope.fork (s, fn () => Expect.that ("not this", false)));
       Scope.cancel s;
+      Expect.raises ("and after a cancellation", fn Fail _ => true | _ => false,
+                     fn () => Scope.fork (s, fn () => Expect.that ("nor this", false)));
       settle ()
     end
 
@@ -214,7 +288,7 @@ struct
 
   val tests =
     Test.describe "scope"
-      [Test.it "all" all, Test.it "failure" failure, Test.it "cancelled" cancelled, Test.it "nested" nested, Test.it "checks" checks,
+      [Test.it "all" all, Test.it "failure" failure, Test.it "cancelled" cancelled, Test.it "late" late, Test.it "nested" nested, Test.it "checks" checks,
        Test.it "deadline" deadline, Test.it "first" first, Test.it "interrupted" interrupted, Test.it "after" after,
        Test.it "channel" channel, Test.it "served" served]
 end
