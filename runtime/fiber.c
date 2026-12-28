@@ -2088,8 +2088,11 @@ int fiber_wait_unpark(VM *vm) {
    their line, bit 2 set, which says whose it is. It is handed on, to the
    fiber that has waited longest, and never free while one waits. No wait of
    the program's is over by it, as one would be were it made of fiber_wait.
-   (M15: the word is then changed by a compare and swap, and the line has a
-   lock of the scheduler.) */
+     Of several workers each changes the word by a compare-and-swap, and needs
+   nothing else where nobody waits. The line is made, joined and left with the
+   scheduler's lock, and nobody without it looks into one: who finds the word a
+   line's takes that lock first. As long as the word is a line's, no other
+   changes it. */
 #define LOCK_FREE mk_imm(0)
 static inline Value lock_word(const Fiber *f) { return mk_imm((int64_t)(f->serial + 1) * 4); }
 static inline Value line_word(const FiberLine *l) { return (Value)(uintptr_t)l | 5; }
@@ -2110,41 +2113,78 @@ static int lock_free(const VM *vm, Value w) {
     const Fibers *s = &vm->shared->sched;
     return w == LOCK_FREE || (!lock_line(w) && (uint64_t)val_imm(w) / 4 <= s->lone_below && w != mk_imm((int64_t)(s->lone + 1) * 4));
 }
-int fiber_lock_try(VM *vm) {
-    Obj *o = lock_of(vm, vm->stack[vm->sp - 1]);
-    if (!lock_free(vm, obj_field(o, 0))) return answer(vm, 1, mk_bool(0));
-    obj_set_field(vm, o, 0, lock_word(vm->fiber));
-    return answer(vm, 1, mk_bool(1));
+/* The lock o made the running fiber's, where it is free: whether it was */
+static int lock_taken(VM *vm, Obj *o) {
+    Value w, mine = lock_word(vm->fiber);
+    if (!worlds(vm)) {
+        if (!lock_free(vm, obj_field(o, 0))) return 0;
+        obj_set_field(vm, o, 0, mine);
+        return 1;
+    }
+    while (lock_free(vm, w = obj_field_atomic(o, 0))) if (obj_swap_field(vm, o, 0, w, mine)) return 1;
+    return 0;
+}
+int fiber_lock_try(VM *vm) { return answer(vm, 1, mk_bool(lock_taken(vm, lock_of(vm, vm->stack[vm->sp - 1])))); }
+/* The line of the lock on the stack, made where there is none yet: of several
+   workers with the scheduler's lock, and NULL where its fiber gives the lock
+   back at that moment */
+static FiberLine *lined(VM *vm, Value w) {
+    FiberLine *l = calloc(1, sizeof *l);
+    if (!l) vm_no_memory(vm, "fibers");
+    Obj *o = val_ptr(vm->stack[vm->sp - 2]);
+    l->owner = w;
+    l->lock = vm_handle_new(vm, mk_ptr(o)) + 1;
+    if (!worlds(vm)) obj_set_field(vm, o, 0, line_word(l));
+    else if (!obj_swap_field(vm, o, 0, w, line_word(l))) {
+        vm_handle_free(vm, l->lock - 1);
+        free(l);
+        return NULL;
+    }
+    return l;
 }
 /* lock_take (r, (e, e')): the running fiber's once it returns; e raised
    where it is another's and no other can run, e' where it is its own */
+static int lock_waits(VM *vm, int prim) {
+    for (;;) {
+        Obj *o = lock_of(vm, vm->stack[vm->sp - 2]);
+        if (lock_taken(vm, o)) return answer(vm, 2, mk_unit());
+        Value w = obj_field_atomic(o, 0);
+        if (lock_free(vm, w)) continue;   /* (given back since) */
+        FiberLine *l = lock_line(w);
+        if ((l ? l->owner : w) == lock_word(vm->fiber)) return refuse_as(vm, 2, 1);
+        if (!fiber_may_wait(vm)) return refuse_as(vm, 2, 0);
+        if (l || (l = lined(vm, w))) return fiber_waits_in(vm, prim, l, 0);
+    }
+}
 int fiber_lock_take(VM *vm, int prim) {
     if (fiber_came(vm)) return answer(vm, 2, mk_unit());   /* (it was handed on) */
-    Obj *o = lock_of(vm, vm->stack[vm->sp - 2]);
-    Value w = obj_field(o, 0), mine = lock_word(vm->fiber);
-    if (lock_free(vm, w)) {
-        obj_set_field(vm, o, 0, mine);
-        return answer(vm, 2, mk_unit());
-    }
-    FiberLine *l = lock_line(w);
-    if ((l ? l->owner : w) == mine) return refuse_as(vm, 2, 1);
-    if (!fiber_may_wait(vm)) return refuse_as(vm, 2, 0);
-    if (!l) {
-        if (!(l = calloc(1, sizeof *l))) vm_no_memory(vm, "fibers");
-        l->owner = w;
-        l->lock = vm_handle_new(vm, mk_ptr(o)) + 1;
-        obj_set_field(vm, val_ptr(vm->stack[vm->sp - 2]), 0, line_word(l));
-    }
-    return fiber_waits_in(vm, prim, l, 0);
+    if (!worlds(vm)) return lock_waits(vm, prim);
+    if (lock_taken(vm, lock_of(vm, vm->stack[vm->sp - 2]))) return answer(vm, 2, mk_unit());
+    world_take(vm);
+    int r = lock_waits(vm, prim);
+    world_give(vm);
+    return r;
+}
+/* the lock o, whose line it has, handed on */
+static void lock_goes_on(VM *vm, Obj *o) {
+    FiberLine *l = lock_line(obj_field(o, 0));
+    l->owner = lock_word(l->first);
+    line_first(vm, l, 0);
+    if (!l->first) lock_unlined(vm, l);
 }
 int fiber_lock_give(VM *vm) {
     Obj *o = lock_of(vm, vm->stack[vm->sp - 1]);
-    FiberLine *l = lock_line(obj_field(o, 0));
-    if (l) {
-        l->owner = lock_word(l->first);
-        line_first(vm, l, 0);
-        if (!l->first) lock_unlined(vm, l);
-    } else obj_set_field(vm, o, 0, LOCK_FREE);
+    Value w;
+    if (!worlds(vm)) {
+        if (lock_line(obj_field(o, 0))) lock_goes_on(vm, o); else obj_set_field(vm, o, 0, LOCK_FREE);
+        return answer(vm, 1, mk_unit());
+    }
+    while (!lock_line(w = obj_field_atomic(o, 0))) if (obj_swap_field(vm, o, 0, w, LOCK_FREE)) return answer(vm, 1, mk_unit());
+    world_take(vm);
+    o = lock_of(vm, vm->stack[vm->sp - 1]);   /* (the world may have been stopped) */
+    if (lock_line(obj_field(o, 0))) lock_goes_on(vm, o);
+    else (void)obj_exchange_field(vm, o, 0, LOCK_FREE);   /* (who waited was cut out of its line meanwhile) */
+    world_give(vm);
     return answer(vm, 1, mk_unit());
 }
 void fiber_locks_alone(VM *vm, int alone) {

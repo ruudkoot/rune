@@ -2342,6 +2342,15 @@ has, by a reader or a writer that uses its own stream, is told so by an
 exception, as is one that would have to wait in a function that foreign code
 called back.
 
+Among several workers the word is changed by one compare-and-swap, which is all
+that a lock costs where nobody waits for it. A line is made, joined and left with the scheduler's
+lock ([What the workers share](#what-the-workers-share)), and while there is one
+nobody changes the word without that.
+
+A lock stays its fiber's when a collection drops that fiber, which nothing could
+have woken: who waits for the lock waits, and is told of the deadlock once nothing
+else can run, as they would be had no collection come.
+
 ## The machine
 
 `Runtime.processors` answers how many processors the program may use at
