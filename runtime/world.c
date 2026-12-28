@@ -291,11 +291,7 @@ int world_called_back(VM *vm) {
 /* ---- the workers ---- */
 
 void world_heard(VM *vm) {
-    FOR_WORKERS(vm, k) if (k->own->hears) io_wake(k->io, vm->io);
-}
-VM *world_of_io(const VM *vm, const struct Io *io) {
-    FOR_WORKERS(vm, k) if (k->io == io) return k;
-    return NULL;
+    if (vm->own->world->hears) FOR_WORKERS(vm, k) if (k->own->hears) io_wake(k->io, vm->io);
 }
 VM *world_running(const VM *vm, const Fiber *f) {
     if (!worlds(vm)) return vm->fiber == f ? vm->shared->workers : NULL;
@@ -416,7 +412,7 @@ void world_forked(VM *vm) {
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     w->filed = sys_cond_new();
-    w->filing = 0;
+    w->filing = w->hears = 0;
     files_alone(vm);
     if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
@@ -546,7 +542,6 @@ void world_foreign_give(VM *vm) { (void)vm; }
 void world_heap_take(VM *vm) { (void)vm; }
 void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
-VM *world_of_io(const VM *vm, const struct Io *io) { (void)io; return vm->shared->workers; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
 void world_looks(VM *k) { (void)k; }
 void world_nobody(VM *vm) { (void)vm; }

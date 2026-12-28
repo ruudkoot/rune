@@ -1070,6 +1070,8 @@ Io *io_new(IoHub *hub, const volatile int *interrupt) {
     return io;
 }
 const char *io_backend(const Io *io) { return io->backend->name; }
+void io_belongs(Io *io, void *owner) { io->owner = owner; }
+void *io_owner(const Io *io) { return io->owner; }
 
 static void forget_context(Io *io) {
     *io->link = io->next;

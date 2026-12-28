@@ -196,6 +196,10 @@ Io *io_new(IoHub *hub, const volatile int *interrupt);
 void io_free(Io *io);
 /* which backend: "uring", "epoll", "place" */
 const char *io_backend(const Io *io);
+/* what the caller knows it by, for whoever is told of it (IoHubOptions,
+   IoOp.io): NULL until it is said, before it is given anything to do */
+void io_belongs(Io *io, void *owner);
+void *io_owner(const Io *io);
 /* the clock of deadlines, in nanoseconds: sys_clock_ns's */
 int64_t io_now(Io *io);
 

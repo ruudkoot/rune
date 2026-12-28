@@ -89,6 +89,7 @@ struct Io {
     const IoBackend *backend;
     void *own;                       /* the backend's bytes */
     const volatile int *interrupt;
+    void *owner;                     /* the caller's (io_belongs) */
     int asleep;                      /* atomic: the owner sleeps in the system, or is about to */
     /* the rest is io.c's */
     int rung, called, ringing;       /* atomic */

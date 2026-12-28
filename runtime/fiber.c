@@ -267,8 +267,8 @@ VM_NORETURN static void deadlock(VM *vm) {
    another closes a descriptor that this one uses. Where it sleeps it is woken
    by what it was sent */
 static void io_asks(void *first, Io *io) {
-    VM *vm = first, *of = worlds(vm) ? world_of_io(vm, io) : NULL;
-    if (of) vm_ask_turn(of);
+    VM *of = io_owner(io);
+    if (worlds((VM *)first) && of) vm_ask_turn(of);
 }
 /* The worker's context, made when it is first asked for: by a fiber that
    waits, or as the VM starts, where --io= names a backend. NULL, with errno,
@@ -281,6 +281,7 @@ static Io *io_made(VM *vm) {
         if (!all->io_hub) return NULL;
     }
     Io *io = io_new(all->io_hub, &vm->interrupt);
+    if (io) io_belongs(io, vm);
 #if defined(__GNUC__)
     __atomic_store_n(&vm->io, io, __ATOMIC_SEQ_CST);   /* (an interrupt's handler reads it) */
 #else
@@ -489,7 +490,7 @@ void fiber_line_lost(VM *vm, FiberLine *l) {
    its own before that, so that op is there until then */
 static void op_cut(VM *vm, IoOp *op) {
     if (!worlds(vm) || op->io == vm->io) { io_cancel(vm->io, op); return; }
-    VM *of = world_of_io(vm, op->io);
+    VM *of = io_owner(op->io);
     Worker *w = of->own;
     if (w->ncut == w->cut_cap) {
         size_t cap = w->cut_cap ? 2 * w->cut_cap : 16;
@@ -719,9 +720,12 @@ static void hear(VM *vm) {
 void fiber_hears(VM *vm) {
     if (worlds(vm)) {
         /* what it waits for may come to another's context, whose owner tells */
+        World *w = vm->own->world;
         vm->own->hears = 1;
+        w->hears++;
         fiber_serves(vm);
         vm->own->hears = 0;
+        w->hears--;
         return;
     }
     (void)io_wait(vm->io, TIME_NEVER);
@@ -1078,6 +1082,8 @@ static inline Fiber *all_of(const VM *vm) {
 }
 void fiber_asks_again(VM *vm, int prim, size_t k, Value of, Value now) {
     Fibers *s = &vm->shared->sched;
+    if (!s->pollers) return;
+    world_stopped(vm);   /* (another worker's fiber may have been about to, and may be past it by now) */
     for (Fiber *f = s->n.nwaiting || s->nready || worlds(vm) ? all_of(vm) : NULL; f; f = f->next) {
         /* (one that waits in prim or is about to call it again: no other has it there, the running one neither) */
         if (again_of(f) != (unsigned)prim + 1 || f->stack[f->sp - 2 - k] != of) continue;
@@ -1088,6 +1094,7 @@ void fiber_asks_again(VM *vm, int prim, size_t k, Value of, Value now) {
         f->stack[f->sp++] = by_word(NULL);
         ready(vm, f);
     }
+    world_go(vm);
 }
 int fiber_waits_for(VM *vm, int prim, int64_t ns) {
     if (cut_first(vm)) return vm_interrupt(vm);

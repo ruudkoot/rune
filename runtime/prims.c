@@ -4929,6 +4929,17 @@ static int p_net_wait(VM *vm) {
         if (wait_cut(vm)) { vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
+/* among several workers a thread that waits in place for a poller's sockets
+   (a function that C called back) waits for the poller's own descriptor or a moment,
+   and never by the poller, which another fiber may close meanwhile or give one
+   more */
+static void poller_looked(VM *vm, int p, int64_t left) {
+    int h, ev, n = sys_net_poller_waits_for(p, &h, &ev, 1);
+    const volatile int *flag = wait_flag(vm);
+    if (left < 0 || left > 20000) left = 20000;
+    if (n == 1) IN_C_LONG(vm, (void)sys_net_wait(h, ev, left, flag));
+    else IN_C_LONG(vm, sys_time_sleep(left < 1000 ? left : 1000));
+}
 static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_new(net_int(vm, ARG(0), "net_poller_new")))); }
 static int p_net_poller_ctl(VM *vm) {
     int p = net_int(vm, ARG(3), "net_poller_ctl"), h = net_int(vm, ARG(2), "net_poller_ctl");
@@ -4953,6 +4964,7 @@ static int p_net_poller_wait(VM *vm) {
         if (!fiber_came(vm)) ARG(0) = mk_int(us < 0 || us >> 50 ? -1 : start + 1000 * us);
         int64_t until = val_imm(ARG(0)) < 0 ? TIME_NEVER : val_imm(ARG(0));
         io_op_free(op);
+        vm->shared->sched.pollers = 1;
         for (;;) {
             int r = sys_net_poller_wait(p, obj_bytes(val_ptr(ARG(1))), cap, 0, NULL);
             if (r != 0 || (start = sys_clock_ns()) >= until) return ret(vm, 3, mk_int(r));
@@ -4974,7 +4986,13 @@ static int p_net_poller_wait(VM *vm) {
     for (;;) {
         /* the records are gathered outside the heap, which the wait must not
            hold a pointer into, and copied in after */
-        int r = sys_net_poller_wait(p, records, cap, wait_left(us, start), wait_flag(vm));
+        int64_t left = wait_left(us, start);
+        int r = sys_net_poller_wait(p, records, cap, worlds(vm) ? 0 : left, wait_flag(vm));
+        if (r == 0 && left != 0 && worlds(vm)) {
+            poller_looked(vm, p, left);
+            if (!(vm_asked(vm->shared->workers) & 1)) continue;
+            r = -EINTR;
+        }
         if (r != -EINTR) {
             if (r > 0) memcpy(obj_bytes(val_ptr(ARG(1))), records, (size_t)r * 8);
             free(records);

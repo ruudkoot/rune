@@ -693,6 +693,7 @@ typedef struct Fibers {
     struct Monitor *monitor;
     int monitored;
     int over;                /* the program ends in order, and what the files had been given by then has gone (files_end) */
+    int pollers;             /* a fiber has waited for a poller, which is asked after as one changes (fiber_asks_again) */
     int alone;               /* no other fiber runs for a few stores of this one's (fiber_alone) */
     Fiber *ender;            /* the one that waits for that, or has: no fiber interrupts it (fiber_interrupt) */
     size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */

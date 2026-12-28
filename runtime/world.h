@@ -131,6 +131,7 @@ typedef struct World {
     struct Sched *queues;    /* (scheduler.h), in which a worker is its number */
     VM **by_number;
     int n;                   /* the workers */
+    int hears;               /* how many of them wait in place for what may come to another's context (Worker.hears) */
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
     int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
     int64_t stopped_at;      /* since when it is, by the clock */
@@ -223,8 +224,7 @@ VM_NORETURN void world_retires(VM *vm);
 void world_report(const VM *vm, FILE *out);
 /* something came to this worker's context: told to whoever waits in place */
 void world_heard(VM *vm);
-/* the worker with this context; the one that runs f, NULL for none */
-VM *world_of_io(const VM *vm, const struct Io *io);
+/* the worker that runs f, NULL for none */
 VM *world_running(const VM *vm, const Fiber *f);
 /* w to look at its next poll at what is pending in the fiber that it runs,
    where another worker has put an interrupt */
