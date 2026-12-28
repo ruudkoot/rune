@@ -16,11 +16,11 @@ fun wrong (call, e, rounds) =
     fun go (0, bad) = bad
       | go (n, bad) = (ignore (call ()); go (n - 1, if later (n mod 5) = e then bad else bad + 1))
   in go (rounds, 0) end
-val found = ref 0 and over = ref 0
-fun one (call, e) () = let val n = wrong (call, e, 300) in found := !found + n; over := !over + 1 end
+val found = Atomic.new 0 and over = Atomic.new 0
+fun one (call, e) () = let val n = wrong (call, e, 300) in ignore (Atomic.fetchAdd (found, n)); ignore (Atomic.fetchAdd (over, 1)) end
 val () = spawn (one (fn () => close 1000000, ebadf))
 val () = spawn (one (fn () => rmdir "no such directory", enoent))
 val () = spawn (one (fn () => close ~1, ebadf))
-fun until () = if !over < 3 then (yield (); until ()) else ()
+fun until () = if Atomic.get over < 3 then (yield (); until ()) else ()
 val () = until ()
-val () = print ("errno after a turn: " ^ Int.toString (!found) ^ " wrong of 900\n")
+val () = print ("errno after a turn: " ^ Int.toString (Atomic.get found) ^ " wrong of 900\n")

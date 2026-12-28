@@ -40,6 +40,11 @@ typedef enum { FOREIGN_CALLBACK_NONE, FOREIGN_CALLBACK_WRONG_THREAD,
                FOREIGN_CALLBACK_ENTRY_FAILURE } ForeignCallbackFault;
 
 Foreign *foreign_create(const ForeignSystem *system);
+/* The calling thread is the context's owner from here on, which its creator
+   is at first: of a program of several workers whichever calls, each by the
+   lock that it holds until it has done, a callback's whole run included.
+   Not while another thread is within a call */
+void foreign_owned(Foreign *foreign);
 int foreign_available(void);
 /* Pointer bytes, little-endian flag (bit 8), stdcall availability (bit 9). */
 uint64_t foreign_target(void);

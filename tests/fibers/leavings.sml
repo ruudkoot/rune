@@ -20,30 +20,44 @@ val twos = big
 fun two out =
   let
     val _ = Fiber.spawn (fn () => TextIO.output (out, big))
+    val () = drain ()   (* (it comes first, on any number of workers) *)
     val _ = Fiber.spawn (fn () => (TextIO.output (out, "behind\n"); TextIO.flushOut out))
     val () = drain ()
     (* one is under way, or the case shows nothing *)
   in if stat 10 = 1 then () else P.exit 0w9 end
 (* one that has written as much as a pipe holds and ended, and what the stream
    keeps behind that *)
-val nones = String.substring (big, 0, 65536)
-fun none out =
+fun nones n = again ("0123456789abcdef", n)
+fun none n out =
   let
     val over : unit Fiber.wait = Fiber.wait ()
-    val _ = Fiber.spawn (fn () => (TextIO.output (out, nones); ignore (Fiber.unpark (over, ()))))
+    val _ = Fiber.spawn (fn () => (TextIO.output (out, nones n); ignore (Fiber.unpark (over, ()))))
     val () = Fiber.park over
     val () = drain ()
   in TextIO.output (out, "behind\n") end
+
+(* how much a pipe holds, which is found empty again: less than others where
+   the user has many (pipe-user-pages-soft), and nobody reads before the one
+   that fills it is over *)
+val page = Word8VectorSlice.full (Byte.stringToBytes (again (".", 4096)))
+fun holds {infd, outfd} =
+  let
+    fun fill n = case SOME (IO.writeVec (outfd, page)) handle OS.SysErr _ => NONE of SOME k => fill (n + k) | NONE => n
+    fun take 0 = () | take n = take (n - Word8Vector.length (IO.readVec (infd, Int.min (n, 60000))))
+    val () = IO.setfl (outfd, IO.O.nonblock)
+    val n = fill 0
+  in IO.setfl (outfd, IO.O.flags []); take n; n end
 
 (* who reads it slowly; one who does not mind whether the second fiber had its
    turn, which it has once the first's bytes have gone, as the end has; and
    one who reads when the child is over *)
 datatype reader = Slow | Either | AfterTheEnd
-(* a child that writes to what f gives, by w, `sent` first, and then leaves by
-   g; and what is read of it *)
-fun child (name, reader, f, (w, sent), g) =
+(* a child that writes to what f gives, by w, `sent` first, both as `gives` has
+   them for what the pipe holds, and then leaves by g; and what is read of it *)
+fun child (name, reader, f, gives, g) =
   let
-    val {infd, outfd} = IO.pipe ()
+    val pipe as {infd, outfd} = IO.pipe ()
+    val (w, sent) = gives (holds pipe)
     (* the child closes `ready` once its fibers are where it leaves them,
        however long that took; nobody reads before *)
     val {infd = asks, outfd = ready} = IO.pipe ()
@@ -77,6 +91,8 @@ fun child (name, reader, f, (w, sent), g) =
         in print (name ^ ": " ^ status ^ " " ^ rest ^ "\n") end
   end
 
+fun filled _ = (two, twos)
+fun over n = (none n, nones n)
 fun standard () = TextIO.stdOut
 (* a stream on a file of its own, which has a buffer in the heap, and a lock:
    the second fiber waits for the first, and has written nothing yet where the
@@ -94,9 +110,11 @@ val ways : (string * (unit -> unit)) list =
       | SOME pid => (ignore (P.waitpid (P.W_CHILD pid, [])); drain ())),
    ("exec", fn () => P.exec ("/bin/echo", ["echo", "after"])),
    ("an image", fn () => ignore (Runtime.save "/dev/null") handle _ => ())]
-val () = List.app (fn (name, leave) => child (name, Slow, standard, (two, twos), leave)) (ways @ [("exit", fn () => ()), ("an exception", fails), ("a fatal error", fatal)])
-val () = List.app (fn (name, leave) => child (name ^ ", of its own", Slow, own, (two, twos), leave)) ways
-val () = child ("exit, of its own", Either, own, (two, twos), fn () => ())
-val () = child ("an exception, of its own", AfterTheEnd, own, (two, twos), fails)
-val () = child ("a fatal error, of its own", AfterTheEnd, own, (two, twos), fatal)
-val () = child ("an exception, of its own, no other fiber left", Slow, own, (none, nones), fails)
+val () = List.app (fn (name, leave) => child (name, Slow, standard, filled, leave)) (ways @ [("exit", fn () => ()), ("an exception", fails), ("a fatal error", fatal)])
+(* (behind an image the program goes on: another worker may give the second
+   its turn before the exit) *)
+val () = List.app (fn (name, leave) => child (name ^ ", of its own", if name = "an image" then Either else Slow, own, filled, leave)) ways
+val () = child ("exit, of its own", Either, own, filled, fn () => ())
+val () = child ("an exception, of its own", AfterTheEnd, own, filled, fails)
+val () = child ("a fatal error, of its own", AfterTheEnd, own, filled, fatal)
+val () = child ("an exception, of its own, no other fiber left", Slow, own, over, fails)

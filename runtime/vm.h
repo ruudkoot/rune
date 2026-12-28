@@ -115,6 +115,7 @@ typedef struct Program {
     Function *funcs;
     uint32_t code_len;
     uint8_t *code;
+    size_t code_range;      /* 0, or the length of the address range that the code has, which never moves in it (program_code_stays) */
     /* debug information: the files the program was compiled from, and the
        position of every instruction, in order of pc */
     uint32_t nfiles;
@@ -145,6 +146,8 @@ typedef struct Program {
 } Program;
 /* the representations section freed with the program (runtime/loader.c) */
 void program_free_meta(Program *p);
+int program_code_stays(Program *p);   /* the code does not move from here on, however much is loaded: 0 where the system has no range for it */
+void program_code_free(Program *p);
 
 /* What a unit loaded into the program exports (runtime/loader.c,
    load_unit_mem; docs/units.md, Loading): a function or a global another
@@ -259,6 +262,14 @@ typedef struct AllocState {
 } AllocState;
 
 typedef struct Chunk Chunk;   /* runtime/gc/gc.h */
+/* a range of address space the heap's chunks are slots of, and how many of
+   them were ever taken (runtime/gc/nursery.c) */
+typedef struct HeapRange { char *base; size_t slots, taken; } HeapRange;
+#define HEAP_RANGES 24
+/* a piece of the nursery (nursery.c): the bytes of objects in it, once the
+   worker that filled it has left it (nursery_settle), and, while an image is
+   written, the offset of the first of them */
+typedef struct Piece { size_t used; uint64_t base; } Piece;
 /* where a run of an image's objects was read to (runtime/gc/chunk.c, heap_read_take) */
 typedef struct HeapSeg { uint64_t base; char *at; size_t len; } HeapSeg;
 enum { OLD_COPY, OLD_MARK, OLD_IMMIX, OLD_SEGFIT, OLD_COMPACT };   /* the old spaces (runtime/gc/gc.h) */
@@ -302,16 +313,33 @@ typedef struct GcState {
     size_t size;         /* the heap's size: collected when its objects would pass it */
     Chunk *pool;         /* chunks given back by a collection, for the next to take */
     size_t pooled;
-    void *hint;          /* where the next chunk is asked for (sys_mem_reserve) */
+    void *hint;          /* where the next chunk of a mapping of its own is asked for (sys_mem_reserve) */
+    /* the heap's address space (nursery.c; the concurrent-runtime roadmap's
+       D44): its ranges, and the slots of them that are no memory now */
+    HeapRange ranges[HEAP_RANGES];
+    unsigned nranges;
+    char **slots;
+    size_t nslots, slots_cap;
+    int huge_pages;      /* --huge-pages: the system asked for them where the heap's memory is taken */
     size_t to_used;      /* during a collection: the bytes copied */
     size_t to_boxes;     /* of them, the boxes (old_boxes, once the collection is over) */
     size_t to_used_stock;   /* the census VM's count of to_used by the stock sizes */
     int reloc_ok;        /* heap_relocate */
-    /* The nursery (runtime/gc/minor.c; docs/plans/garbage-collector-v2.md,
-       M3): its chunk, and the bytes it holds, alloc's room; none (NULL, 0)
-       makes alloc the room of the heap's last chunk */
+    /* The nursery (runtime/gc/nursery.c, minor.c;
+       docs/plans/garbage-collector-v2.md, M3): its chunk, and the bytes it
+       holds, the room of the workers' allocs; none (NULL, 0) makes alloc the
+       room of the heap's last chunk */
     Chunk *nursery;
     size_t nursery_size;
+    size_t nursery_slots;   /* the slots of the heap's range it has; 0: a mapping of its own */
+    /* the pieces it is cut into (D32): each of piece bytes but the last; the
+       next to be drawn; and the bytes of objects in those that a worker has
+       filled and left */
+    Piece *pieces;
+    size_t piece, pieces_cap;
+    uint32_t npieces, next_piece;
+    size_t left_used;
+    size_t piece_want;      /* --nursery-piece N; 0: by the workers */
     int old_kind;        /* the old space's (runtime/gc/gc.h, --old-space): OLD_COPY, or OLD_MARK where there is a nursery */
     int compact_always;  /* --gc-compact: every full collection of a non-moving old space compacts it (testing D4) */
     /* the mark-region old space's (runtime/gc/immix.c): the hole placement
@@ -533,9 +561,11 @@ typedef struct StackSeen {
    wait for there, its mask or not (vm_pending_bit, Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
    (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
    clears it as it takes the request (register/interp.c, reg_poll_slow), and
-   nothing else does. */
+   nothing else does. INTERRUPT_STOP: another worker stops the world or has
+   an interrupt for the fiber that runs here (runtime/world.h). */
 #define INTERRUPT_PENDING 4
 #define INTERRUPT_TURN 8
+#define INTERRUPT_STOP 16
 /* Fiber.pending: the limits passed, a bit each (1 << LIMIT_STACK, 1 <<
    LIMIT_HEAP); the user's interrupt, which another fiber's poll found; one
    for its next poll, an alarm's or, in the fiber that catches the user's, a
@@ -625,16 +655,11 @@ typedef struct Fibers {
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
     /* what the program waits for from outside: how many operations and times,
-       an alarm among them; the turns until the context is looked at while
-       fibers are ready; the operation that a primitive called again is to
-       find, and that one is (comes_back); records of times that are free */
+       an alarm among them; records of times that are free */
     size_t nwaiting;
     size_t nlined;           /* the fibers that stand in lines */
-    int64_t turns;
-    int coming;
-    struct IoOp *answer;
     struct FiberTime *times;
-    Timer alarm;             /* the program's alarm (posix_alarm), and who set it, NULL once that one has ended */
+    struct FiberTime *alarm; /* the program's alarm (posix_alarm), NULL for none, and who set it, NULL once that one has ended */
     Fiber *alarm_of;
     Fiber *catches;          /* the one that the user's interrupt is for: who called rt_interrupt_catch last; NULL before that, and once it has ended */
     StackSeen unseen;        /* the summary of a stack that has none */
@@ -643,6 +668,7 @@ typedef struct Fibers {
     struct Monitor *monitor;
     int monitored;
     int over;                /* the program ends in order, and what the files had been given by then has gone (files_end) */
+    int alone;               /* no other fiber runs for a few stores of this one's (fiber_alone) */
     Fiber *ender;            /* the one that waits for that, or has: no fiber interrupts it (fiber_interrupt) */
     size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */
     /* --slice=N in a program with native code, which counts no
@@ -886,6 +912,9 @@ typedef struct VM {
        (runtime/io_ops.h), NULL until it is asked for (fiber_io); a signal's
        handler reads it */
     struct Io *io;
+    int64_t turns;           /* until the context is looked at while fibers are ready */
+    int coming;              /* a primitive is called again (comes_back), and the operation that it is to find */
+    struct IoOp *answer;
 
     /* ---- the worker's: its counts */
     size_t gc_stress;        /* --gc-stress N: collect before every Nth allocation; 0 = off (set aside where the runtime begins) */
@@ -904,6 +933,7 @@ typedef struct VM {
     /* ---- the worker's: of its alloc, what compiled code does not read */
     size_t young_boxes;      /* the bytes of the boxes alloc took since the last collection (heap_boxes) */
     size_t alloc_room;       /* the bytes alloc has: alloc.size, or more while a slice point comes first (gc/cycle.c, slice_point) */
+    uint32_t piece;          /* the piece of the nursery it is, from 1; 0: none (gc/nursery.c) */
     size_t slice_from;       /* alloc.used at the last slice point or minor collection */
 #ifdef RUNE_CENSUS
     size_t census_used_stock;  /* alloc.used as the stock VM would count it (8-byte headers): the collector's trigger */
@@ -923,6 +953,8 @@ typedef struct VM {
     struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
 
     struct VM *next_worker;  /* (FOR_WORKERS) */
+    struct Events *events;   /* where it writes what happens in it (runtime/events.h); NULL without --events */
+    struct Worker *own;      /* what a worker among several has of its own (runtime/world.h); NULL where it is the only one */
 
     /* ---- native code made for fibers (register/jit/aot.c): where it goes
        on with the running fiber, and the pc its frame has there, should the
@@ -937,7 +969,8 @@ typedef struct VM {
 } VM;
 
 typedef struct VMShared {
-    VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
+    VM *workers;             /* every worker of the program's (FOR_WORKERS), the first the one it began with */
+    struct World *world;     /* what they have between them (runtime/world.h); NULL where there is one */
     Fiber *fibers;           /* and every fiber, running or not, each with a stack that may hold
                                 addresses of the JIT's code (reg_stacks_each), and the structs that wait for one */
     Fibers sched;
@@ -1039,6 +1072,8 @@ typedef struct VMShared {
        the log, the calls of vm_gc, the monotonic time of every collection in
        all and of the longest, and what the pass in progress has counted */
     FILE *gc_log;
+    FILE *events_file;       /* --events, whose times are from events_from (runtime/events.h) */
+    int64_t events_from;
     int64_t gc_log_t0;       /* sys_clock_ns when the log was opened */
     uint64_t gc_calls;
     int64_t gc_ns;
@@ -1133,6 +1168,7 @@ typedef struct VMShared {
     size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
                                 plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
+    struct VM *foreign_by;   /* of several workers the one that calls foreign code now (foreign_turn) */
     struct IoHub *io_hub;    /* what the workers' contexts share (VM.io), with the first of them */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
@@ -1224,9 +1260,10 @@ static inline int heap_is_young(const VM *vm, const void *p) {
     return (uintptr_t)p - (uintptr_t)vm->view.young_from < vm->view.young_size;
 }
 /* The bytes of objects in the heap (boxes too), as the collector counts them:
-   the old space's chunks, the large objects and what is in the workers' allocs */
+   the old space's chunks, the large objects and what is in the workers'
+   allocs, those that were pieces of the nursery and are full too */
 static inline size_t allocs_used(const VM *vm) {
-    size_t used = 0;
+    size_t used = vm->gc.left_used;
     FOR_WORKERS(vm, w) used += w->alloc.used;
     return used;
 }
@@ -1316,6 +1353,7 @@ void vm_thunks_left(VM *vm, size_t id);
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
+void heap_nursery_empty(VM *vm);   /* what the nursery holds made old, before another is cut for several workers */
 /* The nursery's first size and its least where --nursery is not given
    (main.c): 4 MiB (the ir-and-optimization roadmap's
    M10, D40 B), in a heap with room for it (copy.c, grown_to) and with
@@ -1341,7 +1379,10 @@ Obj *vm_try_alloc(VM *vm, uint8_t kind, uint16_t contag, uint64_t len);
 /* whether an object of kind and len could be made now, the heap collected
    first where its allocation would collect it; nothing made: for a read of
    a file that tells how many bytes it has left (file_read_vec, read_all in
-   runtime/prims.c), so that it refuses them before the read */
+   runtime/prims.c), so that it refuses them before the read. Of several
+   workers another may take the room before the caller does: its own
+   allocation may fail too (vm_try_alloc) and is then refused after the read,
+   the file put back */
 int vm_try_room(VM *vm, uint8_t kind, uint64_t len);
 /* An array of n fields, each the value the stack slot holds, which a
    collection keeps current: vm_try_alloc's, NULL as it is; filled once,
@@ -1397,6 +1438,7 @@ void vm_unpin(VM *vm, size_t h, void *copy);
    space: its bytes are then to be copied. */
 size_t vm_hold(VM *vm, Obj *o);
 void vm_let_go(VM *vm, size_t held);
+void heap_stressed(VM *vm);   /* a collection, as --gc-stress makes it */
 #ifdef RUNE_BARRIER_CARDS
 void heap_cards(VM *vm);
 #endif
@@ -1455,7 +1497,7 @@ int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n);
    EAGAIN where it is because it would */
 int file_ready(VM *vm, OpenFile *f, int what);
 void file_asks(VM *vm, int fd);              /* before a wait until fd can be read: a question is written, as before a read */
-int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n);
+int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of);
 int64_t file_more(VM *vm, OpenFile *f, int may);
 void file_took(OpenFile *f, size_t n);
 /* The fiber waits until more of the file was read ahead, by a read of n
@@ -1489,7 +1531,7 @@ void files_give_back(VM *vm);                /* every file's file_read_back */
 void files_forget_heap(VM *vm);
 void files_release(VM *vm);
 /* n bytes into the file's buffer, or where they go (file_put_slowly); of the
-   object `of` where they lie in the heap, else NULL */
+   object `of` where they lie in the heap, which they do not after it, else NULL */
 static inline int file_put(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
     if (n - 1 >= f->left) return file_put_slowly(vm, f, p, n, of);
     memcpy(f->out + f->nout, p, n);
@@ -1749,7 +1791,8 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
 #define LIMIT_HEAP 1
 static inline int vm_limit_due(const VM *vm) { return (vm->fiber->pending & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
 void vm_ask_turn(VM *vm);                    /* bit 8 of VM.interrupt set, from another thread */
-void vm_limit_passed(VM *vm, int k);         /* limit k passed: its exception pending, where the program armed it */
+int vm_limit_taken(VM *vm, int k);           /* limit k disarmed: whether it was armed, which one worker is told */
+int vm_limit_passed(VM *vm, int k);          /* limit k passed: its exception pending, where the program armed it, else 0 */
 int vm_limit_raise(VM *vm);                  /* the pending limit's exception raised (vm_limit_due), as RAISE raises */
 void vm_limit_rearm(VM *vm, int k, Obj *exn);   /* the program's call: limit k armed with exn (and the stack's reserve given back where it can be) */
 void vm_limit_mask(VM *vm, int masked);      /* the mask set: INTERRUPT_PENDING cleared, or set again where a limit is pending */
@@ -1955,6 +1998,11 @@ void isa_fiber_top(VM *vm);
 /* ... and f, which waits at the RESULT of its ENTER of v, put back to the
    start of that ENTER */
 void isa_fiber_again(VM *vm, Fiber *f, Value v);
+/* Several workers (world.h): whether this instruction set has a loop for
+   them; and what one would make of the shared part when it first asks, made
+   now, since others are about to ask as well (world_start) */
+int vm_isa_many(void);
+void vm_isa_workers(VM *vm);
 /* what the instruction set tells at the end of a run (--jit-stats,
    RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
    the JIT's state, whose code the VM's thread may still have frames of

@@ -1,6 +1,7 @@
 /* Optional GMP arithmetic over Rune-owned, immutable magnitude bytes.
    No GMP object or allocation survives a returning primitive call. */
 #include "intinf.h"
+#include "world.h"
 #include <limits.h>
 
 /* ---- IntInf.int's arithmetic (haskell98 M31) ----
@@ -453,6 +454,10 @@ static int magnitude(VM *vm, Value value, int negative, Magnitude *m) {
     m->negative = negative;
     return 1;
 }
+/* Among several workers what is done with imported numbers, and may be long --
+   a product, a quotient, a power, a text -- is done in C (IN_C, world.h): no
+   stop waits for it, and nothing of the heap is read until the result is
+   exported. */
 static void import(mpz_t value, Magnitude m) {
     mpz_init(value);
     mpz_import(value, m.length, -1, 1, 1, 0, m.bytes);
@@ -504,9 +509,11 @@ static int gmp_arith(VM *vm, unsigned op, const Big *a, const Big *b, Big *q, Bi
     enter(vm);
     mpz_t x, y, z, w;
     import_big(x, a); import_big(y, b); mpz_init(z); mpz_init(w);
-    if (op == INTINF_MUL) mpz_mul(z, x, y);
-    else if (op == INTINF_DIV || op == INTINF_MOD) mpz_fdiv_qr(z, w, x, y);
-    else mpz_tdiv_qr(z, w, x, y);
+    IN_C(vm, {
+        if (op == INTINF_MUL) mpz_mul(z, x, y);
+        else if (op == INTINF_DIV || op == INTINF_MOD) mpz_fdiv_qr(z, w, x, y);
+        else mpz_tdiv_qr(z, w, x, y);
+    });
     /* a quotient and a remainder are no larger than the dividend, and a
        product's size was checked: within the budget, as exportable asks */
     int done = exportable(vm, z) && exportable(vm, w);
@@ -527,7 +534,7 @@ int vm_intinf_binary(VM *vm, unsigned op, int na, Value a, int nb, Value b, Valu
     switch (op) {
     case 0: mpz_add(z, x, y); break;
     case 1: mpz_sub(z, x, y); break;
-    case 2: mpz_mul(z, x, y); break;
+    case 2: IN_C(vm, mpz_mul(z, x, y)); break;
     case 3: mpz_and(z, x, y); break;
     case 4: mpz_ior(z, x, y); break;
     case 5: mpz_xor(z, x, y); break;
@@ -546,7 +553,7 @@ int vm_intinf_divmod(VM *vm, int floor, int na, Value a, int nb, Value b, Value 
     enter(vm);
     mpz_t x, y, q, r;
     import(x, ma); import(y, mb); mpz_init(q); mpz_init(r);
-    if (floor) mpz_fdiv_qr(q, r, x, y); else mpz_tdiv_qr(q, r, x, y);
+    IN_C(vm, { if (floor) mpz_fdiv_qr(q, r, x, y); else mpz_tdiv_qr(q, r, x, y); });
     int done = exportable(vm, q) && exportable(vm, r);
     if (done) {
         vm_push(vm, export(vm, q));
@@ -591,7 +598,7 @@ int vm_intinf_power(VM *vm, int negative, Value a, uint64_t exponent, Value *out
     enter(vm);
     mpz_t x, z;
     import(x, m); mpz_init(z);
-    mpz_pow_ui(z, x, (unsigned long)exponent);
+    IN_C(vm, mpz_pow_ui(z, x, (unsigned long)exponent));
     int done = exportable(vm, z);
     if (done) *out = export(vm, z);
     mpz_clear(z); mpz_clear(x);
@@ -606,7 +613,8 @@ int vm_intinf_decimal(VM *vm, Value a, Value *out) {
     import(x, m);
     /* NULL asks GMP to allocate through our tracked hooks. Its documented
        final allocation is exactly strlen(text)+1, including the terminator. */
-    char *text = mpz_get_str(NULL, 10, x);
+    char *text;
+    IN_C(vm, text = mpz_get_str(NULL, 10, x));
     size_t length = strlen(text);
     mpz_clear(x);
     /* the decimal text of a number within the budget's upper bound always
@@ -680,16 +688,28 @@ void vm_intinf_version(FILE *out) {
     fputs("GMP disabled; SML arithmetic\n", out);
 #endif
 }
+/* (of several workers the sums: what they had at the most is then no more
+   than the peak that is told, each one's having been at a time of its own) */
 void vm_intinf_report(const VM *vm, FILE *out) {
+    uint64_t calls = 0, allocations = 0, allocated = 0;
+    size_t peak = 0, live = 0;
+    FOR_WORKERS(vm, w) {
+        calls += w->intinf_gmp_calls;
+        allocations += w->intinf_gmp_allocations;
+        allocated += w->intinf_gmp_allocated;
+        peak += w->intinf_gmp_peak;
+        live += w->intinf_gmp_live;
+    }
     fprintf(out, "runevm: intinf: %s, max %zu bits, GMP memory limit %zu, "
             "%llu GMP calls, %llu GMP allocations, %llu GMP bytes requested, %zu GMP peak, %zu GMP live\n",
             vm_intinf_available(vm) ? "gmp" : "sml", vm_intinf_max_bits(vm), vm_intinf_gmp_memory(vm),
-            (unsigned long long)vm->intinf_gmp_calls, (unsigned long long)vm->intinf_gmp_allocations,
-            (unsigned long long)vm->intinf_gmp_allocated,
-            vm->intinf_gmp_peak, vm->intinf_gmp_live);
+            (unsigned long long)calls, (unsigned long long)allocations, (unsigned long long)allocated, peak, live);
 }
 
 /* ---- the entry points of IntInf.int's primitives (intinf.h) ---- */
+/* the products of digits from which a worker among several is in C for them,
+   some ten microseconds */
+#define LONG_DIGITS 8192
 int vm_intinf_arith(VM *vm, unsigned op, Value x, Value y, const char *prim, Value *out) {
     Big a, b, q, r;
     big_init(&b); big_init(&q); big_init(&r);
@@ -703,13 +723,16 @@ int vm_intinf_arith(VM *vm, unsigned op, Value x, Value y, const char *prim, Val
         case INTINF_SUB: big_addsub(vm, &q, &a, &b, 1); break;
         case INTINF_MUL:
             g = large ? gmp_arith(vm, op, &a, &b, &q, &r) : 0;
-            made = g == INTINF_REFUSED ? 0 : g ? 1 : big_mul(vm, &q, &a, &b);
+            if (g) made = g != INTINF_REFUSED;
+            else if (a.n * b.n < LONG_DIGITS) made = big_mul(vm, &q, &a, &b);
+            else IN_C(vm, made = big_mul(vm, &q, &a, &b));
             break;
         case INTINF_QUOT: case INTINF_REM: case INTINF_DIV: case INTINF_MOD:
             if (!b.n) vm_fatal(vm, "primitive %s: unchecked zero divisor", prim);
             g = large ? gmp_arith(vm, op, &a, &b, &q, &r) : 0;
             if (g == INTINF_REFUSED) made = 0;
-            else if (!g) big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD);
+            else if (!g && a.n * b.n < LONG_DIGITS) big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD);
+            else if (!g) IN_C(vm, big_divmod(vm, &q, &r, &a, &b, op == INTINF_DIV || op == INTINF_MOD));
             if (op == INTINF_REM || op == INTINF_MOD) result = &r;
             break;
         default:

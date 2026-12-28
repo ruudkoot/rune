@@ -119,7 +119,10 @@ struct
       val sent = (Buffer.send (b, 1); true) handle Size => false
       val () = Expect.that ("the mask is as it was", not (Runtime.maskInterrupt false))
       val () = spawn (fn () => (ignore (Buffer.tryReceive b); Atomic.set (seen, true)))
-      fun within k = Atomic.get seen orelse k > 0 andalso (Fiber.yield (); within (k - 1))
+      (* a turn for the others: of several workers, whose turns a yield does not
+         count, some time *)
+      fun turn () = if Fiber.workers () = 1 then Fiber.yield () else OS.Process.sleep (Time.fromMilliseconds 1)
+      fun within k = Atomic.get seen orelse k > 0 andalso (turn (); within (k - 1))
     in
       if not (within 100000) then Expect.that ("others can use it", false)
       else

@@ -18,6 +18,7 @@
    share them from the first one on (files_share). */
 #include "vm.h"
 #include "fiber.h"
+#include "world.h"
 #include "io_ops.h"
 #include "sys/sys.h"
 #include <errno.h>
@@ -78,20 +79,45 @@ static size_t write_out(const OpenFile *f, const char *p, size_t n) {
     }
     return at;
 }
+/* Bytes that lie in the heap, of the object `of`, for as long as they are
+   written and what goes before them is: that is waited for (fiber_hears) or
+   done in C (IN_C), where another worker's collection moves them. So among
+   several workers a large object is held where it lies, and what any other
+   holds is copied. Every function here that takes both an address and
+   `of` is given one that is kept so; `of` is then the object that is held, for
+   an operation to hold it on, or NULL. */
+typedef struct Kept { const char *p; Obj *of; size_t pin; char *copy; } Kept;
+static Kept keep_copy(VM *vm, const char *p, size_t n) {
+    char *copy = malloc(n ? n : 1);
+    if (!copy) vm_no_memory(vm, "bytes to write");
+    return (Kept){memcpy(copy, p, n), NULL, 0, copy};
+}
+static Kept keep(VM *vm, const char *p, size_t n, Obj *of) {
+    size_t pin = 0;
+    if (worlds(vm) && of && !(pin = vm_hold(vm, of))) return keep_copy(vm, p, n);
+    return (Kept){p, of, pin, NULL};
+}
+static void keep_no_more(VM *vm, Kept k) {
+    int e = errno;
+    vm_let_go(vm, k.pin);
+    free(k.copy);
+    errno = e;
+}
 /* What could not be written stays where it waits, for the next try. */
-static int write_waiting(OpenFile *f) {
+static int write_waiting(VM *vm, OpenFile *f) {
     if (!f->nout) return 0;
-    size_t k = write_out(f, f->out, f->nout);
+    size_t k;
+    IN_C(vm, k = write_out(f, f->out, f->nout));
     if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
     f->nout -= k;
     if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
     return f->nout ? -1 : 0;
 }
 /* and n bytes after it, of which *took went */
-static int write_there(OpenFile *f, const char *p, size_t n, size_t *took) {
+static int write_there(VM *vm, OpenFile *f, const char *p, size_t n, size_t *took) {
     *took = 0;
-    if (write_waiting(f) < 0) return -1;
-    *took = n ? write_out(f, p, n) : 0;
+    if (write_waiting(vm, f) < 0) return -1;
+    if (n) IN_C(vm, *took = write_out(f, p, n));
     return *took == n ? 0 : -1;
 }
 
@@ -236,7 +262,6 @@ void file_heard(VM *vm, OpenFile *f, const IoOp *op) {
    writes them as they go. -1, errno saying why, where the write fails: what
    had to go first waits on, and *took says how many of the n went. */
 static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_t *took, Obj *of) {
-    struct FileOps *o = f->ops;
     size_t k;
     *took = n;
     if (f->c == stdout) may = 0;   /* (C's buffer is written by a call of C's) */
@@ -246,6 +271,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
         put_behind(vm, f, p, n, 0, of);
         return 1;
     } else may = fiber_fd_waits(vm, f->fd);
+    struct FileOps *o = f->ops;   /* (that is, after the wait, in which another's close may have freed them) */
     while (o && o->first) {
         k = (may ? write_now : write_out)(f, o->first->data, (size_t)o->first->n);
         if (first_wrote(vm, o, k) == 0) continue;
@@ -254,7 +280,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
         put_behind(vm, f, p, n, 0, of);
         return begin(vm, f);
     }
-    if (!may) return write_there(f, p, n, took);
+    if (!may) return write_there(vm, f, p, n, took);
     if (f->nout) {
         int e = own_now(f);
         if (f->nout) {
@@ -273,7 +299,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
 }
 /* a program without fibers has none of that */
 static inline int write_all(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_t *took, Obj *of) {
-    return may || f->ops ? write_on(vm, f, p, n, may, took, of) : write_there(f, p, n, took);
+    return may || f->ops ? write_on(vm, f, p, n, may, took, of) : write_there(vm, f, p, n, took);
 }
 static int flush_own(VM *vm, OpenFile *f, int may) {
     size_t took;
@@ -317,31 +343,54 @@ static size_t stream_keeps(VM *vm, const OpenFile *f, char **p, Obj **count) {
     *count = val_ptr(c);
     return (size_t)n;
 }
-static int flush_stream(VM *vm, OpenFile *f, int may) {
+/* the first k of them are not kept any more */
+static void stream_gave(VM *vm, const OpenFile *f, size_t k) {
+    char *p;
+    Obj *count;
+    size_t n = stream_keeps(vm, f, &p, &count);   /* (where they are by now) */
+    if (k > n) k = n;
+    if (k < n) memmove(p, p + k, n - k);
+    if (n) obj_set_field(vm, count, 0, mk_imm((int64_t)(n - k)));
+}
+/* ... written by the fiber that has the stream (`mine`), or by one that ends
+   the program or forks, while another fiber may add to them. That is done
+   with no poll in between (streamio_fn.sml), so among several workers they
+   are taken under a stop; and what of them cannot be written then waits with
+   what the file was given. */
+static int flush_stream(VM *vm, OpenFile *f, int may, int mine) {
     char *p;
     Obj *count;
     size_t n = stream_keeps(vm, f, &p, &count), took;
     if (!n) return 0;
-    int r = write_all(vm, f, p, n, may, &took, NULL);
-    if (took < n) memmove(p, p + took, n - took);
-    obj_set_field(vm, count, 0, mk_imm((int64_t)(n - took)));
+    mine = mine || !worlds(vm);
+    if (!mine) {
+        world_stopped(vm);
+        if (!(n = stream_keeps(vm, f, &p, &count))) { world_go(vm); return 0; }
+    }
+    Kept k = mine ? keep(vm, p, n, val_ptr(vm_handle_get(vm, f->buffer - 1))) : keep_copy(vm, p, n);
+    if (!mine) {
+        stream_gave(vm, f, n);
+        world_go(vm);
+    }
+    int r = write_all(vm, f, k.p, n, may, &took, NULL);
+    if (mine) stream_gave(vm, f, took); else if (took < n) put_behind(vm, f, k.p + took, n - took, 0, NULL);
+    keep_no_more(vm, k);
     return r;
 }
-static int flush(VM *vm, OpenFile *f, int may) {
+static int flush(VM *vm, OpenFile *f, int may, int mine) {
     if (f->fd < 0) return 0;
-    int own = flush_own(vm, f, may), e = errno, stream = flush_stream(vm, f, may);
+    int own = flush_own(vm, f, may), e = errno, stream = flush_stream(vm, f, may, mine);
     if (own < 0) errno = e;
     return own < 0 || stream < 0 ? -1 : own | stream;
 }
-int file_flush(VM *vm, OpenFile *f) { return flush(vm, f, 0); }
-int file_send(VM *vm, OpenFile *f) { return flush(vm, f, fiber_may_wait(vm)); }
+int file_flush(VM *vm, OpenFile *f) { return flush(vm, f, 0, 1); }
+int file_send(VM *vm, OpenFile *f) { return flush(vm, f, fiber_may_wait(vm), 1); }
 
 /* A write that the buffer has no room for, or that the file does not
    buffer. The first one finds out which: a standard output that is a
    terminal is written at every newline, or at once (sys_out_mode); the
    standard error at once, what waits for the standard output before it. */
-static int put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
-    if (n == 0) return 0;
+static int put_kept(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
     int may = fiber_may_wait(vm), r = 0;
     size_t took;
     if (f == file_standard(vm, 2)) {
@@ -357,6 +406,7 @@ static int put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
     }
     if (n >= FILE_BUFFER) return write_all(vm, f, p, n, may, &took, of);
     if (f->nout + n > FILE_BUFFER && (r = flush_own(vm, f, may)) < 0) return -1;
+    if (!f->out) { errno = EBADF; return -1; }   /* (another worker's fiber has closed it while this one waited) */
     memcpy(f->out + f->nout, p, n);
     f->nout += n;
     if (f->each == SYS_OUT_BLOCKS) f->left -= n;
@@ -366,7 +416,11 @@ static int put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
 /* C's errno is of a write that failed alone: one that is only to go on later
    leaves what a primitive before it left there */
 int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
-    int e = errno, r = put_slowly(vm, f, p, n, of);
+    if (n == 0) return 0;
+    int e = errno;
+    Kept k = keep(vm, p, n, of);
+    int r = put_kept(vm, f, k.p, n, k.of);
+    keep_no_more(vm, k);
     if (r >= 0) errno = e;
     return r;
 }
@@ -394,7 +448,7 @@ void files_share(VM *vm) {
         out->c = stdout;
         out->each = SYS_OUT_WRITES;   /* each write goes on, to C's buffer: */
         out->left = 0;                /* file_put_slowly has them all */
-        (void)write_waiting(out);     /* what C will not take waits on, and the next write or flush tells */
+        (void)write_waiting(vm, out);     /* what C will not take waits on, and the next write or flush tells */
     }
 }
 /* The descriptor of a file shared with C is where C and the program are:
@@ -457,7 +511,9 @@ static void file_freed(VM *vm, OpenFile *f) {
 int file_close(VM *vm, OpenFile *f) {
     if (f->fd < 0) return 0;
     int r = file_flush(vm, f), e = errno;
-    if (fiber_close_fd(vm, f->fd) != 0 && r == 0) { r = -1; e = errno; }
+    int fd = f->fd;
+    f->fd = -1;   /* closed to whoever comes while this waits: another worker's */
+    if (fiber_close_fd(vm, fd) != 0 && r == 0) { r = -1; e = errno; }
     while (f->ops && f->ops->readers.op) fiber_hears(vm);   /* (which is over by that) */
     if (f->buffer) { vm_handle_free(vm, f->buffer - 1); vm_handle_free(vm, f->waiting - 1); vm_handle_free(vm, f->room - 1); }
     file_freed(vm, f);
@@ -493,7 +549,7 @@ static OpenFile *concerned(VM *vm, size_t i, int how) {
     OpenFile *f = vm_file(vm, i);
     return f && f->fd >= 0 && (i < 3 || f->ops || how & FILES_STREAMS) ? f : NULL;
 }
-static int written(VM *vm, OpenFile *f, int how, int may) { return how & FILES_STREAMS ? flush(vm, f, may) : flush_own(vm, f, may); }
+static int written(VM *vm, OpenFile *f, int how, int may) { return how & FILES_STREAMS ? flush(vm, f, may, 0) : flush_own(vm, f, may); }
 int files_first(VM *vm, int prim, int how) {
     Fiber *me = vm->fiber;
     OpenFile *f;
@@ -514,7 +570,7 @@ int files_first(VM *vm, int prim, int how) {
 void files_flush(VM *vm) {
     files_flush_standard(vm);
     OpenFile *f;
-    for (size_t i = 3; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i))) (void)file_flush(vm, f);
+    for (size_t i = 3; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i))) (void)flush(vm, f, 0, 0);
 }
 /* What waits for f is written as far as that goes without a wait, and given
    up from there on */
@@ -541,12 +597,12 @@ void files_last(VM *vm) {
     const Fibers *s = &vm->shared->sched;
     OpenFile *f;
     if (vm->fiber == s->first && !s->live) { files_flush(vm); return; }
-    if (s->catches) sys_interrupt_leave(&vm->interrupt);
+    if (s->catches) sys_interrupt_leave(&vm->shared->workers->interrupt);
     if (!s->over) files_flush_standard(vm);
     fiber_hears_over(vm);
     for (size_t i = 1; i < vm->shared->nfiles; i++) {
         if (!(f = vm_file(vm, i)) || f->fd < 0) continue;
-        if (f->c || sys_desc_kind(f->fd) < 2) (void)flush(vm, f, 0); else file_last(vm, f);
+        if (f->c || sys_desc_kind(f->fd) < 2) (void)flush(vm, f, 0, 0); else file_last(vm, f);
     }
     fflush(stdout);
     fflush(stderr);
@@ -624,7 +680,9 @@ int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int 
         if (k >= 0) { errno = 0; return k; }
         if (would_wait(errno) && sys_desc_kind(f->fd) > 1) (void)file_flush(vm, file_standard(vm, 1));
     }
-    return sys_read_fd(f->fd, buf, n, interrupt);
+    int64_t got;
+    IN_C(vm, got = sys_read_fd(f->fd, buf, n, interrupt));
+    return got;
 }
 /* the same by a fiber (fiber_may_wait), but FILE_WAITS where it has to wait
    for bytes, which it does by file_reads: also where another waits already,
@@ -715,7 +773,7 @@ void file_asks(VM *vm, int fd) {
     const OpenFile *f = file_standard(vm, 0);
     if (f->fd == fd && asked(vm, f)) (void)file_send(vm, file_standard(vm, 1));
 }
-int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n) {
+static int64_t try_write_kept(VM *vm, OpenFile *f, const char *p, size_t n) {
     OpenFile *before = f == file_standard(vm, 2) ? file_standard(vm, 1) : f;
     int ready = file_ready(vm, f, 2);
     if (ready < 0) return -1;
@@ -729,7 +787,7 @@ int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n) {
         }
     } else if (before->nout) {
         int e = own_now(before);
-        if (before->nout && e == ENOSYS) (void)write_waiting(before);
+        if (before->nout && e == ENOSYS) (void)write_waiting(vm, before);
         if (before->nout) { errno = e == ENOSYS ? EIO : e; return -1; }
     }
     size_t k = write_now(f, p, n);
@@ -738,6 +796,12 @@ int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n) {
     if (k < n && (e == ENOSYS || (e == EAGAIN && sys_desc_kind(f->fd) <= 1))) { k += write_out(f, p + k, n - k); e = errno; }
     errno = e;
     return k || !n ? (int64_t)k : -1;
+}
+int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
+    Kept k = keep(vm, p, n, of);
+    int64_t r = try_write_kept(vm, f, k.p, n);
+    keep_no_more(vm, k);
+    return r;
 }
 
 /* In the child of a fork, before which was written what the program had given

@@ -8,7 +8,7 @@ a fatal error: 2 "behind\n"
 a deadlock, of its own: 2 "behind\n"
 fork, of its own: 0 "behind\n"
 exec, of its own: 0 "after\n"
-an image, of its own: 0 ""
+an image, of its own: 0 what was given by then
 exit, of its own: 0 what was given by then
 an exception, of its own: 1 what there was room for
 a fatal error, of its own: 2 what there was room for

@@ -1,0 +1,51 @@
+(* The printers of the REPL are text elaborated in the session's scope, and
+   none of its names is the session's: constructors called as the text's
+   variables are or once were, SOME and NONE and an infix ^ of one's own,
+   structures called as those of the library it uses *)
+datatype t = d of int | v | e | a of t | k | x | b | i;
+val p = d 3;
+[a (d 1), v, e, k, x, b, i];
+{one = d 1, two = (v, true)};
+exception X of t;
+X (a v);
+exception E of t * int;
+E (d 2, 3);
+structure In = struct datatype u = d of int | n exception e of u end;
+In.e (In.d 1);
+exception d of int;
+d 7;
+datatype 'a box = Box of 'a | Two of 'a * 'a;
+Compiler.addPrettyPrinter (fn n => fn pa => fn y : 'a box => case y of Box z => Compiler.PrettyBlock (0, false, [], [Compiler.PrettyString "<", pa (z, n), Compiler.PrettyString ">"]) | Two (z, w) => Compiler.PrettyBlock (0, false, [], [pa (z, n), Compiler.PrettyString " and ", pa (w, n)]));
+datatype s = d of int | k | key;
+Box (d 1);
+Two ([Box k], [Box key]);
+exception B of s box;
+B (Box (d 4));
+datatype o = SOME of int | NONE;
+[SOME 3, NONE];
+exception Y of o;
+Y (SOME 4);
+infix 6 ^;
+fun p ^ q = p + q;
+0w10 : Word8.word;
+0w11 : word;
+datatype r = rune'v of int | rune'd | rune's0 | rune'n0 of r;
+[rune'n0 (rune'v 1), rune'd, rune's0];
+val rune'n1 = 12 and rune'a = "text";
+exception rune'x0 of r;
+rune'x0 rune's0;
+val wide = WideString.implode (List.map WideChar.chr [0x3BB, 0x41]);
+structure WideChar = struct type char = WideChar.char fun ord (c : char) = "none" end;
+structure WideString = struct type string = WideString.string fun size (s : string) = "none" fun sub (s : string) = s end;
+(wide, SOME 5);
+structure RuneShow = struct datatype t = T of int fun toString (T n) = "T" end;
+structure RuneDebug = struct end;
+RuneShow.T 5;
+val last = (1, #"c", "s", 2.5, [k], fn z => z);
+exception Z of string;
+Z "end";
+:break tests/repl/lib/names.sml:4
+use "tests/repl/lib/names.sml";
+pair (d 1, 2);
+:locals
+:continue

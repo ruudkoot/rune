@@ -10,13 +10,16 @@ structure IO = Posix.IO
 fun how P.W_EXITED = "exited" | how (P.W_EXITSTATUS w) = "exited " ^ Word8.toString w
   | how (P.W_SIGNALED s) = "by signal " ^ SysWord.toString (Posix.Signal.toWord s)
   | how (P.W_STOPPED s) = "stopped by " ^ SysWord.toString (Posix.Signal.toWord s)
+(* two fibers that each write one thing and then read the other's: a call of
+   the runtime between, so that of two workers' at least one sees both *)
+fun met () = ignore ((_prim "fiber_stat" : int -> int) 0)
 (* f in a fiber of its own, and what waits for what it gives *)
 fun later f =
   let
     val got = ref NONE and who = ref NONE
-    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w end
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; met (); case !got of SOME s => s | NONE => Fiber.park w end
   in
-    ignore (Fiber.spawn (fn () => let val s = f () in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
+    ignore (Fiber.spawn (fn () => let val s = f () in got := SOME s; met (); case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
     get
   end
 

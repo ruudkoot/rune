@@ -519,7 +519,10 @@ and styles on a terminal ([plans/repl.md](plans/repl.md), D16):
   that is an application in parentheses, whether or not the constructors are
   in scope: the printer names them by names of its own
   (`rune'c<stamp>'<tag>`), bound to the constructors the elaborator registered
-  for the type (`Elaborate.dataCons`);
+  for the type (`Elaborate.dataCons`). So are the printer's other names, its
+  variables among them, and `RuneShow` is the library's there: a constructor
+  `d`, an `infix ^` or a structure `RuneShow` of the session's changes
+  nothing of how a value is shown;
 * an exception with its argument: each declaration that declares an
   exception constructor with an argument registers a printer of it with
   `RuneShow.addExn`, compiled where the constructor is in scope, and the
@@ -536,7 +539,8 @@ later declaration hid or a `local` declared. Four limits cut a value short
 with `...`: `Compiler.printDepth` (20) levels from the outside in,
 `Compiler.printLength` (100) items of a list, an array or a vector,
 `Compiler.stringLength` (1,000) characters of a string, and 10,000 parts of
-a value in all (`RuneCompiler.printNodes`).
+a value in all (`RuneCompiler.printNodes`), each value's its own, though two
+fibers show one each at the same time.
 
 How much the REPL says of a declaration is `RuneCompiler.feedback`:
 `"normal"`; `"concise"`, its values and not the types it declared;

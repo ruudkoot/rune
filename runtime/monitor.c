@@ -45,7 +45,7 @@ static void watch(SysThread *self, void *arg) {
         if (r == -ENOSYS) return;
         /* a quantum went by. One request more is none where the last was not
            taken yet, as in a primitive that runs for long */
-        if (r == 0) vm_ask_turn(m->vm);
+        if (r == 0) FOR_WORKERS(m->vm, k) vm_ask_turn(k);
     }
 }
 

@@ -507,6 +507,21 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms);
    gives them back. */
 void *sys_mem_reserve(size_t size, size_t align, void *hint);
 void sys_mem_release(void *p, size_t size);
+/* A range of address space of size bytes, aligned to align, that is no
+   memory until a part of it is committed, whole pages of it, which are then
+   readable, writable and zero; decommitted, a part is given back and stays
+   the range's (runtime/gc/nursery.c). sys_range_reserve gives NULL where the
+   system has no such range, or not one so large; sys_range_commit 0 where it
+   will not give the memory; sys_range_decommit 0 where the system would not
+   take it back, and what is there is not known: that part is not to be
+   committed again. sys_range_release gives the range back whole. */
+void *sys_range_reserve(size_t size, size_t align);
+int sys_range_commit(void *p, size_t size);
+int sys_range_decommit(void *p, size_t size);
+void sys_range_release(void *p, size_t size);
+/* Memory the heap has: the system asked to use its huge pages for it, where
+   it takes such advice; what it does not is as it was. */
+void sys_mem_huge(void *p, size_t size);
 
 /* Shared memory-mapped file regions (M1 of docs/plans/lib/sqlite.md).
    Handles are small non-negative ints indexing a bounded table, which is

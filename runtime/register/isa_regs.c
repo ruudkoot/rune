@@ -971,7 +971,7 @@ void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved) {
    it applies, and the rest what it was given; a closure of k parameters
    says k in its contag, 0 for one. */
 
-static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind);
+static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind, uint64_t times);
 
 /* <apply K R>: register 0 the closure, 1 to K its arguments, K + 1 to K + R
    the rest, K + R + 1 what the first call returns, which the rest are given
@@ -1103,6 +1103,11 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
     vm->pc = fn->code_offset;
 }
 
+void vm_isa_workers(VM *vm) {
+    apply_table(vm);
+    FOR_WORKERS(vm, k) k->apply.stats = vm->apply.stats;
+}
+int vm_isa_many(void) { return 1; }
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {
     apply_table(vm);   /* an image's program has its functions, and no table until here */
     if (!vm->apply_stubs || k < 1 || r < 1 || k > vm->apply_kmax || r > vm->apply_rmax) return UINT32_MAX;
@@ -1122,7 +1127,7 @@ static char *apply_name(VM *vm, uint32_t f) {
     if (c) memcpy(c, s, strlen(s) + 1);
     return c;
 }
-static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind) {
+static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind, uint64_t times) {
     ApplySite *sites = vm->apply.sites ? vm->apply.sites : (vm->apply.sites = calloc(APPLY_SITES, sizeof *sites));
     if (!sites) return;
     uint32_t h = (caller * 2654435761u ^ callee * 40503u ^ n * 97u ^ kind) & (APPLY_SITES - 1);
@@ -1133,7 +1138,7 @@ static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uin
             s->caller = caller; s->callee = callee; s->n = n; s->kind = kind;
             s->in = apply_name(vm, caller); s->of = apply_name(vm, callee);
         }
-        s->count++;
+        s->count += times;
         return;
     }
 }
@@ -1142,6 +1147,13 @@ static int apply_site_order(const void *a, const void *b) {
     return x < y ? 1 : x > y ? -1 : 0;
 }
 static void apply_report(VM *vm) {
+    FOR_WORKERS(vm, k) {
+        if (k == vm) continue;
+        for (int i = 0; i < 4; i++) vm->apply.general[i] += k->apply.general[i];
+        for (int i = 0; i < 6; i++) vm->apply.fast[i] += k->apply.fast[i];
+        const ApplySite *s = k->apply.sites;
+        for (int i = 0; s && i < APPLY_SITES; i++) if (s[i].count) apply_site(vm, s[i].caller, s[i].callee, s[i].n, s[i].kind, s[i].count);
+    }
     const uint64_t *general = vm->apply.general, *fast = vm->apply.fast;
     if (vm->apply.sites) {
         static const char *kinds[] = { "saturated", "partial", "over-applied" };
@@ -1197,7 +1209,7 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         uint32_t arity = obj_contag(c) ? obj_contag(c) : 1;
         if (n == arity) {
             vm->apply.general[0]++;
-            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 0);
+            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 0, 1);
             apply_enter(vm, (uint32_t)fidx, fv, t, t + 1, n, tail, ret_pc);
             return REG_APPLY_ENTERED;
         }
@@ -1205,7 +1217,7 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
             /* a partial application, made with the closure and the
                arguments where the collector sees them */
             vm->apply.general[1]++;
-            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 1);
+            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 1, 1);
             Obj *pap = vm_alloc_fields(vm, K_CLOSURE, (uint16_t)(arity - n), n + 2);
             Value *fs = obj_fields(pap);
             fs[0] = mk_int(REG_PAP);
@@ -1223,7 +1235,7 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         /* over-applied: <apply K R> given the closure and every argument,
            which enters it with its K and gives what it returns the rest */
         vm->apply.general[2]++;
-        if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 2);
+        if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 2, 1);
         uint32_t k = arity, r = n - arity;
         apply_table(vm);
         uint32_t stub = k <= vm->apply_kmax && r <= vm->apply_rmax && vm->apply_stubs ? vm->apply_stubs[(size_t)(k - 1) * vm->apply_rmax + (r - 1)] : UINT32_MAX;

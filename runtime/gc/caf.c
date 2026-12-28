@@ -38,7 +38,7 @@
    the rest is marked): a closure only the frames hold runs only from where
    they wait, which their tables cover, and it takes all of its function's
    table only where another reference reaches it (a bit of the header,
-   CAF_ONLY, for the collection). A global no live code reaches is unit
+   PAD_CAF_ONLY, for the collection). A global no live code reaches is unit
    after the marking: nothing can read it again.
 
    The tables are the VM's, made again after a unit is loaded or an image

@@ -15,26 +15,13 @@
 
    What is stored is a number, so the barrier has nothing to do and the
    threads share one VM, in which nothing is allocated while they run.
-   Under ThreadSanitizer (concurrency/tsan/cells) the plain stores are left
-   out: C calls one beside another thread's read a race, whatever the
-   machine makes of it, and workers bring stores that are none (the
-   roadmap's M16). */
+   ThreadSanitizer finds no race in it (concurrency/tsan/cells): the plain
+   store is one of value.h's too (Memory that workers share). */
 #include "vm.h"
 #include "sys/sys.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-
-#if defined(__SANITIZE_THREAD__)
-#define PLAIN_STORES 0
-#elif defined(__has_feature)
-#if __has_feature(thread_sanitizer)
-#define PLAIN_STORES 0
-#endif
-#endif
-#ifndef PLAIN_STORES
-#define PLAIN_STORES 1
-#endif
 
 enum { THREADS = 4, ROUNDS = 50000, CELLS = 64 };
 
@@ -65,9 +52,9 @@ static void words(SysThread *self, void *arg) {
         uint64_t i = (uint64_t)n % CELLS;
         if (t->me % 2 == 0) {
             Value v = twice((int64_t)(n * 251 + t->me) & 0xffffff);
-            if (PLAIN_STORES && n % 3 != 0) obj_set_field(t->vm, t->o, i, v);
+            if (n % 3 != 0) obj_set_field(t->vm, t->o, i, v);
             else obj_exchange_field(t->vm, t->o, i, v);
-        } else if (!whole(n % 2 ? obj_field_whole(t->o, i) : obj_field_atomic(t->o, i))) t->bad++;
+        } else if (!whole(n % 2 ? obj_field(t->o, i) : obj_field_atomic(t->o, i))) t->bad++;
     }
 }
 

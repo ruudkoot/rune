@@ -69,28 +69,11 @@ static void conv_at(Masm *m, int what, uint32_t pc) {
 #define CONV(m, what) ((void)0)
 #endif
 
-/* The object at r is of the kind, else to unless. The header's first byte
-   is the kind and the collector's four bits (value.h), which are zero while
-   no collector sets one, so the byte is compared whole: one instruction.
-   Under RUNE_GC_BITS, the VM whose collector sets them, the kind's four
-   bits are tested alone and nothing else is touched: the bits the kind has
-   not must be clear, and each it has set. (A collector that used the bits
-   would load the byte and mask it, three instructions with a register this
-   does not ask for; what is here is the test that every reader is ready,
-   not that sequence's price.) */
+/* The object at r is of the kind, else to unless: the header's first byte
+   compared whole, as obj_kind reads it (value.h). */
 static void kind_is(Masm *m, int r, int kind, AsmLabel *unless) {
-#ifdef RUNE_GC_BITS
-    as_test8_mi(&m->a, r, (int32_t)offsetof(Obj, kind), OBJ_KIND_MASK & ~kind);
-    as_jcc(&m->a, CC_NE, unless);
-    for (int bit = 1; bit <= OBJ_KIND_MASK; bit <<= 1)
-        if (kind & bit) {
-            as_test8_mi(&m->a, r, (int32_t)offsetof(Obj, kind), bit);
-            as_jcc(&m->a, CC_E, unless);
-        }
-#else
     as_cmp8_mi(&m->a, r, (int32_t)offsetof(Obj, kind), kind);
     as_jcc(&m->a, CC_NE, unless);
-#endif
 }
 
 /* an emitter's mistake (masm.h) */
@@ -1314,12 +1297,7 @@ void ms_load_obj_tested(Masm *m, int r, int32_t s, int kind, AsmLabel *unless) {
     ms_load_obj(m, r, s, kind, unless);
     m->reps = reps;
 }
-void ms_load_kind(Masm *m, int r, int obj) {
-    as_ld8(&m->a, r, obj, (int32_t)offsetof(Obj, kind));
-#ifdef RUNE_GC_BITS
-    as_and_ri(&m->a, r, OBJ_KIND_MASK);
-#endif
-}
+void ms_load_kind(Masm *m, int r, int obj) { as_ld8(&m->a, r, obj, (int32_t)offsetof(Obj, kind)); }
 /* ---- suspensions (value.h: K_THUNK, K_IND, obj_become_thunk,
    obj_blackhole, obj_become_ind's kind; docs/ir.md, Suspensions) ---- */
 void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to) {
@@ -1328,7 +1306,7 @@ void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to) {
 }
 void ms_set_kind(Masm *m, int obj, int kind, int r) {
     as_ld8(&m->a, r, obj, (int32_t)offsetof(Obj, kind));
-    as_and_ri(&m->a, r, OBJ_GC_BITS);
+    as_and_ri(&m->a, r, OBJ_RAW_BITS);
     as_or_ri(&m->a, r, kind);
     as_st8(&m->a, obj, (int32_t)offsetof(Obj, kind), r);
 }
@@ -1337,13 +1315,14 @@ void ms_set_kind(Masm *m, int obj, int kind, int r) {
 _Static_assert(THUNK_UNEVALUATED == 0 && THUNK_BLACKHOLE > 0 && THUNK_BLACKHOLE < 256,
                "a suspension goes under evaluation by the low byte of its contag");
 void ms_blackhole(Masm *m, int obj) { as_st8i(&m->a, obj, (int32_t)offsetof(Obj, contag), THUNK_BLACKHOLE); }
-/* the header's first four bytes, which are the kind in the first, a byte
-   that is 0 and the contag */
+/* the header's first four bytes, which are the kind in the first, the
+   collector's marks, none of which a suspension has but where RUNE_GC_BITS
+   sets them, and the contag */
 _Static_assert(offsetof(Obj, kind) == 0 && offsetof(Obj, contag) == 2 && THUNK_UNEVALUATED == 0, "a suspension's kind and state in one word");
 void ms_unless_unentered(Masm *m, int obj, AsmLabel *to) {
 #ifdef RUNE_GC_BITS
     as_ld32(&m->a, R_S0, obj, 0);
-    as_and_ri(&m->a, R_S0, (int32_t)(0xffffff00u | OBJ_KIND_MASK));
+    as_and_ri(&m->a, R_S0, (int32_t)~((uint32_t)OBJ_GC_BITS << 8 * offsetof(Obj, pad)));
     as_cmp_ri(&m->a, R_S0, K_THUNK);
 #else
     as_cmp32_mi(&m->a, obj, 0, K_THUNK);
@@ -1897,11 +1876,11 @@ void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
    (64 bits each: a huge chunk's tables follow its object, at any size).
    Under RUNE_BARRIER_CARDS the measuring
    table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. The
-   value stored is read back from the
-   field, or, where val is a register, tested there, which spares the load
-   (the native back end's stores, M13 of the ir-and-optimization roadmap) and
-   lets the barrier come before the store (ms_exchange_field); val may be
-   R_S2, not the other two. */
+   value is tested in the register val that is stored, and never read back
+   from the field, where another worker may have stored a value of its own
+   by then, whose card is that worker's to mark (the concurrent-runtime
+   roadmap, D38); so the barrier may come before the store as well
+   (ms_exchange_field). val may be R_S2, not the other two. */
 static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     enum { S = R_S2, T = R_S3, U = R_S6 };
     AsmLabel done; as_label_init(&done);
@@ -1913,15 +1892,9 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_add_rm(&m->a, U, T, SHARED_OFF(jit_cards));
     as_st8i(&m->a, U, 0, 1);
 #endif
-    if (val < 0) {
-        as_ld64(&m->a, S, at, off);
-        as_test_ri(&m->a, S, 1);
-        as_jcc(&m->a, CC_NE, &done);             /* an immediate */
-    } else {
-        as_test_ri(&m->a, val, 1);
-        as_jcc(&m->a, CC_NE, &done);             /* an immediate */
-        as_mov_rr(&m->a, S, val);
-    }
+    as_test_ri(&m->a, val, 1);
+    as_jcc(&m->a, CC_NE, &done);                 /* an immediate */
+    if (val != S) as_mov_rr(&m->a, S, val);
     as_ld64(&m->a, U, VMR, OFF(view.young_from));
     as_sub_rr(&m->a, S, U);
     as_cmp_rm(&m->a, S, VMR, OFF(view.young_size));
@@ -1950,7 +1923,15 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_bind(&m->a, &done);
     as_label_free(&done);
 }
-static void barrier(Masm *m, int obj, int at, int32_t off) { barrier_of(m, obj, at, off, -1); }
+/* R(s) stored at [at + off], and the register that it was stored from: its
+   home, or R_S2 */
+static int store_kept(Masm *m, int at, int32_t off, int32_t s) {
+    const Home *h = ms_home(m, s);
+    int r = h && !is_raw(h) ? h->reg : R_S2;
+    if (r == R_S2) ms_load_bits(m, r, s);
+    as_st64(&m->a, at, off, r);
+    return r;
+}
 /* THE BARRIER's flag (vm.h, gc_barrier): to slow, where the store is the
    primitive's in C, through the barrier, while the low-pause collector's
    cycle marks -- before the store, the value it overwrites being what the
@@ -1976,8 +1957,8 @@ static int word_immediate(const Masm *m, int32_t s) {
     return h->tag == T_INT || h->tag == T_WORD || h->tag == T_CHAR || h->tag == T_CON0;
 }
 void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s) {
-    ms_store_field(m, obj, i, s);
-    if (!word_immediate(m, s)) barrier(m, obj, obj, FIELD_OFF(i));
+    if (word_immediate(m, s)) { ms_store_field(m, obj, i, s); return; }
+    barrier_of(m, obj, obj, FIELD_OFF(i), store_kept(m, obj, FIELD_OFF(i), s));
 }
 /* the same with the value in register r (the native back end's, M13 of
    the ir-and-optimization roadmap): imm, a value that is an immediate
@@ -1993,8 +1974,8 @@ void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm) {
 void ms_set_element(Masm *m, int obj, int index, int32_t s) {
     ms_scale_index(m, index);
     as_add_rr(&m->a, index, obj);
-    ms_store_value(m, index, FIELD_OFF(0), s);
-    if (!word_immediate(m, s)) barrier(m, obj, index, FIELD_OFF(0));
+    if (word_immediate(m, s)) { ms_store_value(m, index, FIELD_OFF(0), s); return; }
+    barrier_of(m, obj, index, FIELD_OFF(0), store_kept(m, index, FIELD_OFF(0), s));
 }
 /* the same with the value in register r (the native back end's): the
    element's address in one lea, the value tested in r */

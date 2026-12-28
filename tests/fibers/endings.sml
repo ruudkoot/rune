@@ -15,7 +15,7 @@ val big = again ("0123456789abcdef", 300000)
 
 (* a stream on a pipe of the program's own, one fiber in the middle of a write
    to it, and one that reads it once it is told: it says when it has read more
-   than the pipe leaves room for *)
+   than the pipe leaves room for, and before the write could be over *)
 fun inside () =
   let
     val {infd, outfd} = IO.pipe ()
@@ -23,7 +23,7 @@ fun inside () =
     val go : unit Fiber.wait ref = ref (Fiber.wait ())
     fun reads n =
       let val got = Word8Vector.length (IO.readVec (infd, 60000))
-      in if n < 200000 andalso n + got >= 200000 then print "read" else (); if got = 0 then () else reads (n + got) end
+      in if n < 150000 andalso n + got >= 150000 then print "read" else (); if got = 0 then () else reads (n + got) end
     val _ = Fiber.spawn (fn () => TextIO.output (out, big))
     val _ = Fiber.spawn (fn () => (go := Fiber.wait (); Fiber.park (!go); reads 0))
     val () = drain ()

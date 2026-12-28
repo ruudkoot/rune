@@ -5971,6 +5971,23 @@ void *sys_mem_reserve(size_t size, size_t align, void *hint) {
     return NULL;
 }
 void sys_mem_release(void *p, size_t size) { (void)size; VirtualFree(p, 0, MEM_RELEASE); }
+/* (a reservation cannot be trimmed: above, sys_mem_reserve) */
+void *sys_range_reserve(size_t size, size_t align) {
+    if (size + align < size) return NULL;
+    for (int tries = 0; tries < 100; tries++) {
+        char *room = VirtualAlloc(NULL, size + align, MEM_RESERVE, PAGE_NOACCESS);
+        if (!room) return NULL;
+        char *at = (char *)(((uintptr_t)room + align - 1) & ~(uintptr_t)(align - 1));
+        VirtualFree(room, 0, MEM_RELEASE);
+        if (VirtualAlloc(at, size, MEM_RESERVE, PAGE_NOACCESS) == at) return at;
+    }
+    return NULL;
+}
+int sys_range_commit(void *p, size_t size) { return VirtualAlloc(p, size, MEM_COMMIT, PAGE_READWRITE) != NULL; }
+int sys_range_decommit(void *p, size_t size) { return VirtualFree(p, size, MEM_DECOMMIT) != 0; }
+void sys_range_release(void *p, size_t size) { (void)size; VirtualFree(p, 0, MEM_RELEASE); }
+/* large pages are a privilege here, and a mapping's from its start */
+void sys_mem_huge(void *p, size_t size) { (void)p; (void)size; }
 
 /* Dynamic native libraries use the same text boundary as other wide APIs. */
 void *sys_library_open(const char *path, size_t n) {

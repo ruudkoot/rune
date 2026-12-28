@@ -1,6 +1,7 @@
 /* runtime/register's debug loop (the REPL roadmap's D22 and M12;
    runtime/debug.c), in a file of its own beside interp.c's loops: the same
    bodies (reg_loop.h), with the debugger's words. */
+#define RUNE_ONE_WORKER   /* (value.h; the debugger is one worker's) */
 #include "reg_words.h"
 #include "fiber.h"
 

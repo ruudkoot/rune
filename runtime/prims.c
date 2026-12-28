@@ -15,6 +15,7 @@
 #include "sys/sys.h"
 #include "topology.h"
 #include "fiber.h"
+#include "world.h"
 #include "io_ops.h"
 
 /* an int of the language: 64 bits under RUNE_INT64, else the immediate's 63 */
@@ -1108,7 +1109,7 @@ static char *c_string(VM *vm, Value v, const char *prim) {
 #define PATH_INT(name, call)                                   \
     static int p_##name(VM *vm) {                              \
         char *path = c_string(vm, ARG(0), #name);              \
-        int64_t r = call(path);                                \
+        int64_t r; IN_C_LONG(vm, r = call(path));                              \
         free(path);                                            \
         return ret(vm, 1, mk_int(r));                          \
     }
@@ -1125,20 +1126,21 @@ PATH_INT(os_mod_time, sys_mod_time)
 #define PATH_STRING(name, call)                                \
     static int p_##name(VM *vm) {                              \
         char *path = c_string(vm, ARG(0), #name);              \
-        char *r = call(path);                                  \
+        char *r; IN_C_LONG(vm, r = call(path));                                \
         free(path);                                            \
         return push_owned(vm, r, 1);                           \
     }
 PATH_STRING(os_read_link, sys_read_link)
 PATH_STRING(os_real_path, sys_real_path)
 
-static int p_os_getcwd(VM *vm) { return push_owned(vm, sys_getcwd(), 1); }
-static int p_os_tmp_name(VM *vm) { return push_owned(vm, sys_tmp_name(), 1); }
+static int p_os_getcwd(VM *vm) { char *r; IN_C_LONG(vm, r = sys_getcwd()); return push_owned(vm, r, 1); }
+static int p_os_tmp_name(VM *vm) { char *r; IN_C_LONG(vm, r = sys_tmp_name()); return push_owned(vm, r, 1); }
 
 static int p_os_rename(VM *vm) {
     char *from = c_string(vm, ARG(1), "os_rename");
     char *to = c_string(vm, ARG(0), "os_rename");
-    int r = sys_rename(from, to);
+    int r;
+    IN_C_LONG(vm, r = sys_rename(from, to));
     free(from);
     free(to);
     return ret(vm, 2, mk_int(r));
@@ -1149,7 +1151,8 @@ static int p_os_access(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "os_access");
     check_tag(vm, ARG(0), T_INT, "os_access");
     int64_t flags = val_imm(ARG(1));
-    int r = sys_access(path, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
+    int r;
+    IN_C_LONG(vm, r = sys_access(path, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0));
     free(path);
     return ret(vm, 3, mk_int(r));
 }
@@ -1158,7 +1161,9 @@ static int p_os_set_time(VM *vm) {
     char *path = c_string(vm, ARG(2), "os_set_time");
     check_tag(vm, ARG(1), T_INT, "os_set_time");
     check_tag(vm, ARG(0), T_INT, "os_set_time");
-    int r = sys_set_time(path, val_imm(ARG(1)), (int)val_imm(ARG(0)));
+    int64_t a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_set_time(path, a1, (int)a0));
     free(path);
     return ret(vm, 3, mk_int(r));
 }
@@ -1166,24 +1171,28 @@ static int p_os_set_time(VM *vm) {
 static int p_os_file_id(VM *vm) {
     char *path = c_string(vm, ARG(0), "os_file_id");
     int64_t id[2];
-    int ok = sys_file_id(path, &id[0], &id[1]);
+    int ok;
+    IN_C_LONG(vm, ok = sys_file_id(path, &id[0], &id[1]));
     free(path);
     return push_int_list(vm, id, ok == 0 ? 2 : 0, 1);
 }
 
 static int p_os_open_dir(VM *vm) {
     char *path = c_string(vm, ARG(0), "os_open_dir");
-    int r = sys_open_dir(path);
+    int r;
+    IN_C_LONG(vm, r = sys_open_dir(path));
     free(path);
     return ret(vm, 1, mk_int(r));
 }
 
 static int p_os_read_dir(VM *vm) {
     INT1("os_read_dir");
-    return push_owned_option(vm, sys_read_dir((int)x), 1);
+    char *name;
+    IN_C(vm, name = sys_read_dir((int)x));
+    return push_owned_option(vm, name, 1);
 }
 
-static int p_os_rewind_dir(VM *vm) { INT1("os_rewind_dir"); return ret(vm, 1, mk_int(sys_rewind_dir((int)x))); }
+static int p_os_rewind_dir(VM *vm) { INT1("os_rewind_dir"); IN_C(vm, x = sys_rewind_dir((int)x)); return ret(vm, 1, mk_int(x)); }
 static int p_os_close_dir(VM *vm) { INT1("os_close_dir"); return ret(vm, 1, mk_int(sys_close_dir((int)x))); }
 
 
@@ -1193,7 +1202,9 @@ static int p_posix_openf(VM *vm) {
     char *path = c_string(vm, ARG(2), "posix_openf");
     check_tag(vm, ARG(1), T_INT, "posix_openf");
     check_tag(vm, ARG(0), T_INT, "posix_openf");
-    int fd = sys_openf(path, (int)val_imm(ARG(1)), (int)val_imm(ARG(0)));
+    int64_t a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int fd;
+    IN_C_LONG(vm, fd = sys_openf(path, (int)a1, (int)a0));
     free(path);
     return ret(vm, 3, mk_int(fd));
 }
@@ -1209,7 +1220,10 @@ static int p_posix_dup2(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_dup2");
     int old = (int)val_imm(ARG(1)), new = (int)val_imm(ARG(0));
     int64_t r;
-    if (vm->io && old != new && sys_desc_kind(old) >= 0) (void)fiber_close_known(vm, new, &r);
+    if (old != new && sys_desc_kind(old) >= 0 && fiber_close_known(vm, new, old, &r)) {
+        if (r < 0) sys_set_errno((int)-r);
+        return ret(vm, 2, mk_int(r < 0 ? -1 : new));
+    }
     return ret(vm, 2, mk_int(sys_dup2(old, new)));
 }
 
@@ -1226,17 +1240,23 @@ static int p_posix_pipe(VM *vm) {
    so: the interrupt raised, the caller's arity arguments popped, where the
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
 /* the flag a wait of the system layer looks at, where the program catches
-   the user's interrupt */
-static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->interrupt : NULL; }
+   the user's interrupt: its first worker's, which the handler sets */
+static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->shared->workers->interrupt : NULL; }
 /* an interrupt ended a wait in place (EINTR): whether it is the running
    fiber's to raise. Where not, the wait goes on, the mask holding it or the
    fiber it is for having been told */
 static int wait_cut(VM *vm) { fiber_interrupt_found(vm); return vm_interrupted(vm); }
 
+static int64_t read_in_c(VM *vm, int fd, char *buf, int64_t n) {
+    const volatile int *flag = wait_flag(vm);
+    int64_t got;
+    IN_C(vm, got = sys_read_fd(fd, buf, n, flag));
+    return got;
+}
 static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
     int64_t got;
     *raised = 0;
-    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm_asked(vm) & 1))
+    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : read_in_c(vm, fd, buf, n)) < 0 && sys_errno() == EINTR && (vm_asked(vm->shared->workers) & 1))
         if (wait_cut(vm)) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
@@ -1318,6 +1338,22 @@ static IoOp *op_of(VM *vm, int kind, Obj *o, char *buf, int64_t n) {
     else memcpy(op->data, buf, (size_t)n);
     return op;
 }
+/* sys_write_fd of the string s from its byte `from` on. Among several workers
+   it is made in C, of a large string where it lies and of a copy else */
+static int64_t write_of(VM *vm, int fd, Obj *s, int64_t from) {
+    char *bytes = obj_bytes(s) + from, copy[8192];
+    int64_t n = obj_length(s) - from, r;
+    if (!worlds(vm)) return sys_write_fd(fd, bytes, n);
+    size_t pin = vm_hold(vm, s);
+    if (!pin) {
+        if (n > (int64_t)sizeof copy) return sys_write_fd(fd, bytes, n);
+        memcpy(copy, bytes, (size_t)n);
+        bytes = copy;
+    }
+    IN_C(vm, r = sys_write_fd(fd, bytes, n));
+    vm_let_go(vm, pin);
+    return r;
+}
 /* posix_write by a fiber. As a write in place it is over when all of the
    bytes have gone, but on a descriptor that does not wait */
 static int fiber_write(VM *vm, int fd, Obj *s) {
@@ -1329,7 +1365,7 @@ static int fiber_write(VM *vm, int fd, Obj *s) {
         if (gone == n || (gone < 0 && e != EAGAIN && e != ENOSYS)) return ret(vm, 2, mk_int(gone));
         if (gone < 0) gone = 0;
         if (!fiber_fd_waits(vm, fd)) {
-            int64_t k = sys_write_fd(fd, obj_bytes(s) + gone, n - gone);
+            int64_t k = write_of(vm, fd, s, gone);
             return ret(vm, 2, mk_int(k >= 0 ? gone + k : gone ? gone : -1));
         }
         op = op_of(vm, IO_WRITE, s, obj_bytes(s) + gone, n - gone);
@@ -1349,7 +1385,7 @@ static int p_posix_write(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "posix_write");
     if (fiber_may_wait(vm)) return fiber_write(vm, (int)val_imm(ARG(1)), s);
-    int64_t k = sys_write_fd((int)val_imm(ARG(1)), obj_bytes(s), obj_length(s));
+    int64_t k = write_of(vm, (int)val_imm(ARG(1)), s, 0);
     return ret(vm, 2, mk_int(k));
 }
 
@@ -1373,7 +1409,7 @@ static int p_posix_try_write(VM *vm) {
     else {
         k = sys_try_fd(fd, obj_bytes(s), n, 1);
         int e = k < 0 ? sys_errno() : 0;
-        if (e == ENOSYS || (e == EAGAIN && sys_desc_kind(fd) <= 1)) k = sys_write_fd(fd, obj_bytes(s), n);
+        if (e == ENOSYS || (e == EAGAIN && sys_desc_kind(fd) <= 1)) k = write_of(vm, fd, s, 0);
         else if (e) sys_set_errno(e);
     }
     return ret(vm, 2, mk_int(k));
@@ -1386,7 +1422,7 @@ static int p_posix_lseek(VM *vm) {
     return ret(vm, 3, mk_int(sys_lseek_fd((int)val_imm(ARG(2)), val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); return ret(vm, 1, mk_int(sys_fsync((int)x))); }
+static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); IN_C(vm, x = sys_fsync((int)x)); return ret(vm, 1, mk_int(x)); }
 
 static int p_posix_fcntl(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_fcntl");
@@ -1398,7 +1434,10 @@ static int p_posix_fcntl(VM *vm) {
 static int p_posix_ftruncate(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_ftruncate");
     check_tag(vm, ARG(0), T_INT, "posix_ftruncate");
-    return ret(vm, 2, mk_int(sys_ftruncate((int)val_imm(ARG(1)), val_imm(ARG(0)))));
+    int64_t fd = val_imm(ARG(1)), size = val_imm(ARG(0));
+    int r;
+    IN_C(vm, r = sys_ftruncate((int)fd, size));
+    return ret(vm, 2, mk_int(r));
 }
 
 static int p_posix_stat(VM *vm) {
@@ -1406,7 +1445,9 @@ static int p_posix_stat(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_stat");
     check_tag(vm, ARG(0), T_INT, "posix_stat");
     int64_t out[11];
-    int ok = sys_stat_of(path[0] ? path : NULL, (int)val_imm(ARG(1)) == 0, (int)val_imm(ARG(0)), out);
+    int64_t a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int ok;
+    IN_C_LONG(vm, ok = sys_stat_of(path[0] ? path : NULL, (int)a1 == 0, (int)a0, out));
     free(path);
     return push_int_list(vm, out, ok == 0 ? 11 : 0, 3);
 }
@@ -1415,8 +1456,9 @@ static int p_posix_stat(VM *vm) {
 static int p_posix_lock(VM *vm) {
     for (int i = 0; i < 6; i++) check_tag(vm, ARG(i), T_INT, "posix_lock");
     int64_t out[5];
-    int ok = sys_lock((int)val_imm(ARG(5)), (int)val_imm(ARG(4)), (int)val_imm(ARG(3)), (int)val_imm(ARG(2)),
-                      val_imm(ARG(1)), val_imm(ARG(0)), out);
+    int64_t a5 = val_imm(ARG(5)), a4 = val_imm(ARG(4)), a3 = val_imm(ARG(3)), a2 = val_imm(ARG(2)), a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int ok;
+    IN_C_LONG(vm, ok = sys_lock((int)a5, (int)a4, (int)a3, (int)a2, a1, a0, out));
     return push_int_list(vm, out, ok == 0 ? 5 : 0, 6);
 }
 
@@ -1426,7 +1468,9 @@ static int p_posix_pathconf(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_pathconf");
     char *name = c_string(vm, ARG(0), "posix_pathconf");
     int64_t v;
-    int ok = sys_pathconf(path[0] ? path : NULL, (int)val_imm(ARG(1)), name, &v);
+    int64_t a1 = val_imm(ARG(1));
+    int ok;
+    IN_C_LONG(vm, ok = sys_pathconf(path[0] ? path : NULL, (int)a1, name, &v));
     free(path);
     free(name);
     return push_int_list(vm, &v, ok == 0 ? 1 : 0, 3);
@@ -1456,7 +1500,8 @@ static int p_posix_tcsetattr(VM *vm) {
     if (int_list(ARG(0), narrow, n) != n) { sys_set_errno(EINVAL); r = -1; }
     else {
         for (int i = 0; i < n; i++) in[i] = narrow[i];
-        r = sys_tcsetattr((int)val_imm(ARG(2)), (int)val_imm(ARG(1)), in);
+        int64_t fd = val_imm(ARG(2)), when = val_imm(ARG(1));
+        IN_C_LONG(vm, r = sys_tcsetattr((int)fd, (int)when, in));   /* (which may wait for what was written) */
     }
     free(narrow);
     free(in);
@@ -1465,7 +1510,9 @@ static int p_posix_tcsetattr(VM *vm) {
 
 static int p_posix_tcop(VM *vm) {
     for (int i = 0; i < 3; i++) check_tag(vm, ARG(i), T_INT, "posix_tcop");
-    return ret(vm, 3, mk_int(sys_tcop((int)val_imm(ARG(2)), (int)val_imm(ARG(1)), val_imm(ARG(0)))));
+    int64_t op = val_imm(ARG(2)), fd = val_imm(ARG(1)), arg = val_imm(ARG(0)), r;
+    IN_C_LONG(vm, r = sys_tcop((int)op, (int)fd, arg));
+    return ret(vm, 3, mk_int(r));
 }
 
 /* socket_linger (fd, set, seconds): [seconds] afterwards (~1 when off), []
@@ -1488,7 +1535,9 @@ static int p_posix_utime(VM *vm) {
     char *path = c_string(vm, ARG(2), "posix_utime");
     check_tag(vm, ARG(1), T_INT, "posix_utime");
     check_tag(vm, ARG(0), T_INT, "posix_utime");
-    int r = sys_utime(path, val_imm(ARG(1)), val_imm(ARG(0)));
+    int64_t a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_utime(path, a1, a0));
     free(path);
     return ret(vm, 3, mk_int(r));
 }
@@ -1497,7 +1546,9 @@ static int p_posix_chmod(VM *vm) {
     char *path = c_string(vm, ARG(2), "posix_chmod");
     check_tag(vm, ARG(1), T_INT, "posix_chmod");
     check_tag(vm, ARG(0), T_INT, "posix_chmod");
-    int r = sys_chmod(path[0] ? path : NULL, (int)val_imm(ARG(1)), (int)val_imm(ARG(0)));
+    int64_t a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_chmod(path[0] ? path : NULL, (int)a1, (int)a0));
     free(path);
     return ret(vm, 3, mk_int(r));
 }
@@ -1507,7 +1558,9 @@ static int p_posix_chown(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_chown");
     check_tag(vm, ARG(1), T_INT, "posix_chown");
     check_tag(vm, ARG(0), T_INT, "posix_chown");
-    int r = sys_chown(path[0] ? path : NULL, (int)val_imm(ARG(2)), val_imm(ARG(1)), val_imm(ARG(0)));
+    int64_t a2 = val_imm(ARG(2)), a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_chown(path[0] ? path : NULL, (int)a2, a1, a0));
     free(path);
     return ret(vm, 4, mk_int(r));
 }
@@ -1516,7 +1569,7 @@ static int p_posix_chown(VM *vm) {
     static int p_##name(VM *vm) {                              \
         char *from = c_string(vm, ARG(1), #name);              \
         char *to = c_string(vm, ARG(0), #name);                \
-        int r = call(from, to);                                \
+        int r; IN_C_LONG(vm, r = call(from, to));                              \
         free(from); free(to);                                  \
         return ret(vm, 2, mk_int(r));                          \
     }
@@ -1526,7 +1579,9 @@ TWO_PATHS(posix_symlink, sys_symlink)
 static int p_posix_mkfifo(VM *vm) {
     char *path = c_string(vm, ARG(1), "posix_mkfifo");
     check_tag(vm, ARG(0), T_INT, "posix_mkfifo");
-    int r = sys_mkfifo(path, (int)val_imm(ARG(0)));
+    int64_t a0 = val_imm(ARG(0));
+    int r;
+    IN_C_LONG(vm, r = sys_mkfifo(path, (int)a0));
     free(path);
     return ret(vm, 2, mk_int(r));
 }
@@ -1558,7 +1613,9 @@ static int p_posix_getpw(VM *vm) {
     char *name = c_string(vm, ARG(1), "posix_getpw");
     check_tag(vm, ARG(0), T_INT, "posix_getpw");
     int64_t ids[2];
-    char *packed = sys_getpw(name[0] ? name : NULL, val_imm(ARG(0)), ids);
+    int64_t a0 = val_imm(ARG(0));
+    char *packed;
+    IN_C_LONG(vm, packed = sys_getpw(name[0] ? name : NULL, a0, ids));
     free(name);
     if (!packed) return push_int_list(vm, NULL, 0, 2);
     int r = push_strings_and_ints(vm, packed, ids, 2, 2);
@@ -1570,7 +1627,9 @@ static int p_posix_getgr(VM *vm) {
     char *name = c_string(vm, ARG(1), "posix_getgr");
     check_tag(vm, ARG(0), T_INT, "posix_getgr");
     int64_t id;
-    char *packed = sys_getgr(name[0] ? name : NULL, val_imm(ARG(0)), &id);
+    int64_t a0 = val_imm(ARG(0));
+    char *packed;
+    IN_C_LONG(vm, packed = sys_getgr(name[0] ? name : NULL, a0, &id));
     free(name);
     if (!packed) return push_int_list(vm, NULL, 0, 2);
     /* the name, the number, then the members */
@@ -1788,7 +1847,7 @@ static int p_socket_listen(VM *vm) {
     return ret(vm, 2, mk_int(sys_listen((int)val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_socket_accept(VM *vm) { INT1("socket_accept"); return ret(vm, 1, mk_int(sys_accept((int)x))); }
+static int p_socket_accept(VM *vm) { INT1("socket_accept"); IN_C_LONG(vm, x = sys_accept((int)x)); return ret(vm, 1, mk_int(x)); }
 
 static int p_socket_send(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "socket_send");
@@ -1823,7 +1882,8 @@ static int p_socket_recv(VM *vm) {
     int64_t n = val_imm(ARG(1));
     char *buf = receive_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
-    int64_t got = sys_recv((int)val_imm(ARG(2)), buf, n, (int)val_imm(ARG(0)));
+    int64_t fd = val_imm(ARG(2)), flags = val_imm(ARG(0)), got;
+    IN_C_LONG(vm, got = sys_recv((int)fd, buf, n, (int)flags));
     Obj *s = read_string(vm, buf, got < 0 ? 0 : (size_t)got);
     if (!s) return raise_with(vm, 3, EXN_SIZE);
     return ret(vm, 3, mk_ptr(s));
@@ -1837,7 +1897,8 @@ static int p_socket_recvfrom(VM *vm) {
     char *buf = receive_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     SysAddr from;
-    int64_t got = sys_recvfrom((int)val_imm(ARG(2)), buf, n, (int)val_imm(ARG(0)), &from);
+    int64_t fd = val_imm(ARG(2)), flags = val_imm(ARG(0)), got;
+    IN_C_LONG(vm, got = sys_recvfrom((int)fd, buf, n, (int)flags, &from));
     if (got < 0) { free(buf); return push_int_list(vm, NULL, 0, 3); }
     /* the bytes, then the address, built on the stack so the collector sees them */
     vm_push(vm, mk_nil());
@@ -1983,7 +2044,7 @@ static void asked_drop(int64_t result, void *data, int64_t room) {
    primitive prim returns at once, which is called again. answered(...)
    when it has read it */
 static int asks(VM *vm, int prim, int64_t (*call)(void *, int64_t), Asked **a, IoOp **op) {
-    if (!fiber_may_wait(vm)) { (void)call(*a, 0); return 0; }
+    if (!fiber_may_wait(vm)) { IN_C_LONG(vm, (void)call(*a, 0)); return 0; }
     *op = fiber_op(vm, IO_CALL, (int64_t)sizeof **a);
     memcpy((*op)->data, *a, sizeof **a);
     (*op)->call = call;
@@ -2201,7 +2262,7 @@ static int p_array_to_vector(VM *vm) {
     /* each element read once and whole, while another fiber may store there
        (docs/ir.md, What fibers share): not a loop the C compiler may make a
        copy of bytes of */
-    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field_whole(a, i));
+    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
 /* The array Vector.tabulate has filled, which nothing else holds, made its
@@ -2418,8 +2479,8 @@ static int p_utf8_decode(VM *vm) {
    does: what owns the file owns all the program writes there
    (docs/plans/repl.md, D18 and M10; runtime/files.c) */
 static inline int print_to(VM *vm, int i, const char *prim) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     OpenFile *f = file_standard(vm, i);
+    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     if (file_put(vm, f, obj_bytes(s), obj_length(s), s) > 0) file_room_soon(vm, f);
     return ret(vm, 1, mk_unit());
 }
@@ -2449,7 +2510,8 @@ static int read_until(VM *vm, OpenFile *f, int prim, int line, size_t *n) {
         const char *end = line && *n > seen ? memchr(f->in + f->in_at + seen, '\n', *n - seen) : NULL;
         if (end) *n = (size_t)(end - (f->in + f->in_at)) + 1;
         if (end || ends) return 0;
-        seen = *n;
+        /* (a function that C called back waits in place, and another worker's fiber may take of what was seen) */
+        seen = worlds(vm) && !fiber_may_wait(vm) ? 0 : *n;
         int64_t k = file_more(vm, f, fiber_may_wait(vm));
         if (k == FILE_WAITS) {
             int r = file_reads(vm, f, prim, 4096);
@@ -2519,7 +2581,7 @@ static int p_file_open(VM *vm) {
     path[obj_length(s)] = 0;
     int fd = -1;
     if (strlen(path) != obj_length(s)) vm->fiber->io_errno = EINVAL;   /* embedded NUL */
-    else { fd = sys_open_file(path, (int)mode); if (fd < 0) vm->fiber->io_errno = errno; }
+    else { IN_C_LONG(vm, fd = sys_open_file(path, (int)mode)); if (fd < 0) vm->fiber->io_errno = sys_errno(); }
     if (fd < 0) { free(path); return ret(vm, 2, mk_con0(0)); }
     /* the path is kept so that Runtime.save can name the file again: a saved
        image is read by a process that inherited no descriptor from this one */
@@ -2678,7 +2740,7 @@ static int p_file_try_read(VM *vm) {
 static int p_file_try_write(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_try_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_try_write");
-    int64_t k = f ? file_try_write(vm, f, obj_bytes(s), obj_length(s)) : -1;
+    int64_t k = f ? file_try_write(vm, f, obj_bytes(s), obj_length(s), s) : -1;
     if (k < 0) vm->fiber->io_errno = !f ? EBADF : errno == EAGAIN ? -1 : errno;
     return ret(vm, 2, mk_int(k));
 }
@@ -2768,11 +2830,24 @@ static int p_posix_fork(VM *vm) {
     int w = files_first(vm, PRIM_posix_fork, emulated ? FILES_STREAMS : 0);
     if (w) return w;
     if (vm->shared->gc_log) fflush(vm->shared->gc_log);
-    if (emulated) return ret(vm, 1, mk_int(vm_fork(vm)));
-    if (vm->io) io_fork_begin(vm->shared->io_hub);
+    /* the other workers stand still, out of their contexts too: what the
+       child has is a copy of all that they had. (Nobody writes to a file
+       between the question above and this: each needs the lock that this
+       worker has.) */
+    world_stopped(vm);
+    world_quiet(vm);
+    if (emulated) {
+        int64_t child = vm_fork(vm);
+        int e = sys_errno();
+        world_go(vm);
+        sys_set_errno(e);
+        return ret(vm, 1, mk_int(child));
+    }
+    if (vm->shared->io_hub) io_fork_begin(vm->shared->io_hub);
     int64_t pid = sys_fork();
     int why = sys_errno();
-    if (pid == 0) { fiber_forked(vm); fiber_ends(vm, ARG(0)); } else if (vm->io) io_fork_parent(vm->shared->io_hub);
+    if (pid == 0) { fiber_forked(vm); fiber_ends(vm, ARG(0)); } else if (vm->shared->io_hub) io_fork_parent(vm->shared->io_hub);
+    world_go(vm);
     sys_set_errno(why);
     if (pid == 0) CENSUS_FORK_CHILD();   /* the child traces nothing: the parent's files are its */
     if (pid == 0) vm->shared->gc_log = NULL;     /* nor does it log: the parent's log is the parent's */
@@ -2793,10 +2868,12 @@ static int exec_with(VM *vm, int prim) {
        where the system's exec leaves this process waiting for another
        (sys_win.c), and is there again where there is no next one */
     int watched = vm->shared->sched.monitor != NULL;
+    world_stopped(vm);   /* (nothing of this program goes on once the next has begun; and where it does not begin, all does) */
     if (watched) fiber_monitor_stop(vm);
     int r = sys_exec(path, argv, envp, search);
     int why = sys_errno();
     if (watched) fiber_monitor_start(vm);
+    world_go(vm);
     sys_set_errno(why);
     free(path);
     free_array(argv);
@@ -2821,7 +2898,8 @@ static int p_posix_spawn(VM *vm) {
     char **argv = string_array(vm, ARG(3), "posix_spawn", NULL);
     char **envp = (flags & 2) ? string_array(vm, ARG(2), "posix_spawn", NULL) : NULL;
     int fds[3] = { given[0], given[1], given[2] };
-    int64_t pid = sys_spawn(path, argv, envp, (int)(flags & 1), fds);
+    int64_t pid;
+    IN_C_LONG(vm, pid = sys_spawn(path, argv, envp, (int)(flags & 1), fds));
     free(path);
     free_array(argv);
     free_array(envp);
@@ -2859,7 +2937,7 @@ static int p_posix_waitpid(VM *vm) {
     int64_t pid = val_imm(ARG(1)), out[3];
     int flags = (int)val_imm(ARG(0)), now = (int)sys_const("WNOHANG"), ok;
     int untold = child_untold(vm);
-    if (!fiber_may_wait(vm) || (flags & now)) ok = sys_waitpid(pid, flags, out);
+    if (!fiber_may_wait(vm) || (flags & now)) IN_C_LONG(vm, ok = sys_waitpid(pid, flags, out));
     else for (;;) {
         out[0] = 0;
         ok = sys_waitpid(pid, flags | now, out);
@@ -2983,7 +3061,10 @@ static int p_os_poll(VM *vm) {
     int ready, closed = op && op->result == -EBADF ? op->mode : -1;
     io_op_free(op);
     for (;;) {
-        ready = sys_poll(wide_fds, wide_events, (int)n, may ? 0 : wait_left(us, start), may ? NULL : wait_flag(vm));
+        int64_t left = may ? 0 : wait_left(us, start);
+        const volatile int *flag = may ? NULL : wait_flag(vm);
+        if (left == 0) ready = sys_poll(wide_fds, wide_events, (int)n, left, flag);
+        else IN_C_LONG(vm, ready = sys_poll(wide_fds, wide_events, (int)n, left, flag));
         if (closed >= 0) {
             /* as the system has it of a descriptor that is not open: at once, and nothing is so of it */
             if (ready == 0) ready = 1;
@@ -3079,6 +3160,11 @@ static int p_rt_promoted(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->gc.prom
    the collector walks the stack itself. */
 static int p_rt_collect(VM *vm) { vm_collect(vm); return ret(vm, 1, mk_unit()); }
 static int p_rt_share(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm_share(vm))); }
+static int p_rt_alone(VM *vm) {
+    check_tag(vm, ARG(0), T_CON0, "rt_alone");
+    fiber_alone(vm, val_imm(ARG(0)) != 0);
+    return ret(vm, 1, mk_unit());
+}
 /* Compiler.addPrettyPrinter where no REPL rewrote it (Translate): nothing */
 static int p_repl_printer_add(VM *vm) { return ret(vm, 1, mk_unit()); }
 /* the library's own cast: the value, whatever its type (RuneShow) */
@@ -3533,7 +3619,9 @@ static int p_rt_save(VM *vm) {
     if (!path) vm_limit(vm, "out of memory");
     memcpy(path, obj_bytes(s), obj_length(s));
     path[obj_length(s)] = 0;
+    world_stopped(vm);
     int ok = strlen(path) == obj_length(s) && vm_save(vm, path);
+    world_go(vm);
     free(path);
     return ret(vm, 1, mk_int(ok ? 0 : -1));
 }
@@ -3548,7 +3636,9 @@ static int p_rt_restore(VM *vm) {
     if (!path) vm_limit(vm, "out of memory");
     memcpy(path, obj_bytes(s), obj_length(s));
     path[obj_length(s)] = 0;
+    world_stopped(vm);
     int ok = strlen(path) == obj_length(s) && vm_become(vm, path);
+    world_go(vm);
     free(path);
     if (ok) return PRIM_NEW_WORLD;
     return ret(vm, 1, mk_int(-1));
@@ -3566,7 +3656,10 @@ static int p_rt_link(VM *vm) {
     uint8_t *data = malloc(n ? n : 1);
     if (!data) return raise_with(vm, 1, EXN_SIZE);   /* before anything is linked */
     memcpy(data, obj_bytes(s), n);
+    world_stopped(vm);   /* (the code, the constants and the globals may move, of which every worker has a View) */
     int64_t top = load_unit_mem(vm, data, n, vm->unit_error, sizeof vm->unit_error);
+    if (worlds(vm)) vm_isa_workers(vm);
+    world_go(vm);
     free(data);
     if (top < 0) return ret(vm, 1, mk_int(0));   /* NONE, tag 0 */
     Obj *c = vm_alloc_fields(vm, K_CLOSURE, 0, 1);
@@ -3623,8 +3716,10 @@ static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
     vm->shared->sched.catches = vm->fiber;   /* the last that asks (D53) */
-    /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B) */
-    return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm) == 0));
+    /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B);
+       of the program's first worker, whichever asks */
+    VM *first = vm->shared->workers;
+    return ret(vm, 1, mk_bool(sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first) == 0));
 }
 
 /* rt_uncaught f: what an uncaught exception leaves to be run (vm_last_words) */
@@ -3642,7 +3737,9 @@ static int p_rt_interrupt_mask(VM *vm) {
     int was = vm->fiber->interrupt_mask;
     vm->fiber->interrupt_mask = val_imm(ARG(0)) != 0;
     vm_limit_mask(vm, vm->fiber->interrupt_mask);
-    /* a limit's exception that waited for the mask first, then the user's interrupt */
+    /* a limit's exception that waited for the mask first, then the user's
+       interrupt, which another worker may be about to find */
+    fiber_interrupt_found(vm);
     if (vm_limit_due(vm)) { vm->sp -= 1; return vm_limit_raise(vm); }
     if (vm_interrupted(vm)) { vm->sp -= 1; return vm_interrupt(vm); }
     return ret(vm, 1, mk_bool(was));
@@ -3711,7 +3808,7 @@ static int p_bytes_sub(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "bytes_sub");
     int64_t i = val_imm(ARG(0));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
-    return ret(vm, 2, mk_char((unsigned char)obj_bytes(a)[i]));
+    return ret(vm, 2, mk_char(obj_byte(a, (uint64_t)i)));
 }
 static int p_bytes_update(VM *vm) {
     Obj *a = check_obj(vm, ARG(2), K_BYTES, "bytes_update");
@@ -3719,7 +3816,7 @@ static int p_bytes_update(VM *vm) {
     check_tag(vm, ARG(0), T_CHAR, "bytes_update");
     int64_t i = val_imm(ARG(1));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
-    obj_bytes(a)[i] = (char)(val_imm(ARG(0)) & 255);
+    obj_set_byte(a, (uint64_t)i, (int)(val_imm(ARG(0)) & 255));
     return ret(vm, 3, mk_unit());
 }
 static int bytes_copy(VM *vm, int from, const char *name) {
@@ -3806,7 +3903,7 @@ static int p_reals_sub(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "reals_sub");
     int64_t i = val_imm(ARG(0));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
-    double x; memcpy(&x, obj_bytes(a) + 8 * (size_t)i, 8);
+    double x = obj_real(a, (uint64_t)i);
     return ret(vm, 2, mk_real(x));
 }
 static int p_reals_update(VM *vm) {
@@ -3815,8 +3912,7 @@ static int p_reals_update(VM *vm) {
     check_tag(vm, ARG(0), T_REAL, "reals_update");
     int64_t i = val_imm(ARG(1));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 3, EXN_SUBSCRIPT);
-    double x = val_real(ARG(0));
-    memcpy(obj_bytes(a) + 8 * (size_t)i, &x, 8);
+    obj_set_real(a, (uint64_t)i, val_real(ARG(0)));
     return ret(vm, 3, mk_unit());
 }
 static int p_reals_blit(VM *vm) {
@@ -3860,7 +3956,8 @@ static int p_term_read(VM *vm) {
     if (n < 0 || n > MAX_STRING) return raise_with(vm, 3, EXN_SIZE);
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
-    int64_t got = n == 0 ? 0 : sys_term_read((int)val_imm(ARG(2)), buf, n, val_imm(ARG(0)));
+    int64_t fd = val_imm(ARG(2)), us = val_imm(ARG(0)), got = 0;
+    if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, us));
     if (got == 0 && wait_cut(vm)) {
         free(buf);
         vm->sp -= 3;
@@ -3929,8 +4026,8 @@ static int p_proc_spawn(VM *vm) {
     char **envp = (flags & 2) ? string_array(vm, ARG(4), "proc_spawn", NULL) : NULL;
     char *dir = c_string(vm, ARG(1), "proc_spawn");
     int fds[3] = { given[0], given[1], given[2] };
-    int64_t pid = sys_spawn_with(path, argv, envp, (int)(flags & 1), fds, dir[0] ? dir : NULL,
-                                 (int)((flags >> 2) & 1), (int)((flags >> 3) & 1), limits);
+    int64_t pid;
+    IN_C_LONG(vm, pid = sys_spawn_with(path, argv, envp, (int)(flags & 1), fds, dir[0] ? dir : NULL, (int)((flags >> 2) & 1), (int)((flags >> 3) & 1), limits));
     free(path);
     free(dir);
     free_array(argv);
@@ -3943,7 +4040,7 @@ static int p_proc_wait(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "proc_wait");
     int64_t pid = val_imm(ARG(1)), out[6];
     int flags = (int)val_imm(ARG(0)), untold = child_untold(vm), ok;
-    if (!fiber_may_wait(vm) || (flags & 1)) ok = sys_wait_usage(pid, flags, out);
+    if (!fiber_may_wait(vm) || (flags & 1)) IN_C_LONG(vm, ok = sys_wait_usage(pid, flags, out));
     else for (;;) {
         out[0] = 0;
         ok = sys_wait_usage(pid, flags | 1, out);
@@ -4377,17 +4474,30 @@ static int p_net_nonblocking(VM *vm) {
 /* A call in place, where fibers may not wait, that gave -EAGAIN of a socket
    that waits for all that the program knows, but that the interface took the
    mode of for an accept or a connect (io_waits): 1 once the socket is ready,
-   for the call to be made again */
+   for the call to be made again -- by the primitive from its beginning, since
+   the bytes it was made with may lie elsewhere after the wait (IN_C_LONG) */
 static int net_again(VM *vm, int h, int events, int64_t r) {
-    return r == -EAGAIN && vm->io && io_waits(vm->io, h) == 1 && sys_net_wait(h, events, -1, NULL) >= 0;
+    if (r != -EAGAIN || !vm->io || io_waits(vm->io, h) != 1) return 0;
+    IN_C_LONG(vm, r = sys_net_wait(h, events, -1, NULL));
+    return r >= 0;
+}
+/* The same before a call that would wait in place, of a function that C
+   called back among several workers: the socket is waited for in C, and not in
+   the call, whose bytes lie in the heap and which a stop would wait for. To be
+   asked before the bytes are looked for */
+static void net_ready(VM *vm, int h, int f, int events) {
+    if (!worlds(vm) || !vm->callback_depth || (f & NET_MSG_DONTWAIT) || !socket_waits(vm, h)) return;
+    int r;
+    IN_C_LONG(vm, r = sys_net_wait(h, events, -1, NULL));
+    (void)r;   /* (a socket in error: the call says which) */
 }
 /* A call that has no operation of its own is tried without waiting by a
    fiber that may wait, f being what the program gave it: *w is 0, and the
    flags to try with are given. Where the socket was closed while the fiber
    waited for it, its number may be another's by now, and *w is -EBADF. What
    the try gave, r, says net_tried: 0, the result; negative, the call is to
-   be made again; or what the primitive returns at once, which is called
-   again once h is ready */
+   be made again, by the primitive from its beginning (net_again); or what the
+   primitive returns at once, which is called again once h is ready */
 static int net_try(VM *vm, int f, int *w) {
     IoOp *op = fiber_answer(vm);
     *w = op && op->ended == IO_CLOSED ? -EBADF : 0;
@@ -4441,13 +4551,16 @@ static int p_net_listen(VM *vm) {
 static int p_net_connect_result(VM *vm) { return ret(vm, 1, mk_int(sys_net_connect_result(net_int(vm, ARG(0), "net_connect_result")))); }
 static int p_net_accept(VM *vm) {
     int h = net_int(vm, ARG(2), "net_accept"), f = net_int(vm, ARG(1), "net_accept"), cap;
+    net_ready(vm, h, 0, NET_EV_READ);
+again:;
     char *addr = net_out(vm, ARG(0), &cap, "net_accept");
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (cap < NET_ADDR_MAX) return raise_with(vm, 3, EXN_SUBSCRIPT);
     if (!op) {
         if (!fiber_may_wait(vm) || !socket_waits(vm, h)) {
-            do r = sys_net_accept(h, f, addr, cap); while (net_again(vm, h, NET_EV_READ, r));
+            r = sys_net_accept(h, f, addr, cap);
+            if (net_again(vm, h, NET_EV_READ, r)) goto again;
             return ret(vm, 3, mk_int(r));
         }
         op = fiber_op(vm, IO_ACCEPT, 0);
@@ -4464,13 +4577,16 @@ static int p_net_accept(VM *vm) {
 static int p_net_recv(VM *vm) {
     int h = net_int(vm, ARG(4), "net_recv"), f = net_int(vm, ARG(0), "net_recv");
     int64_t n;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     char *buf = net_run(vm, ARG(3), K_BYTES, ARG(2), ARG(1), &n, "net_recv");
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (!op) {
         if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
-            do r = sys_net_recv(h, buf, n, f); while (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_READ, r));
+            r = sys_net_recv(h, buf, n, f);
+            if (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_READ, r)) goto again;
             return ret(vm, 5, mk_int(r));
         }
         /* one try, where the system has a call that does not wait and some
@@ -4499,13 +4615,16 @@ static int p_net_recv(VM *vm) {
 static int net_send_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(4), prim), f = net_int(vm, ARG(0), prim);
     int64_t n;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     char *buf = net_run(vm, ARG(3), kind, ARG(2), ARG(1), &n, prim);
     IoOp *op = fiber_answer(vm);
     int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (!op) {
         if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
-            do r = sys_net_send(h, buf, n, f); while (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_WRITE, r));
+            r = sys_net_send(h, buf, n, f);
+            if (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_WRITE, r)) goto again;
             return ret(vm, 5, mk_int(r));
         }
         int try = sys_net_dontwait();
@@ -4557,10 +4676,16 @@ static int p_net_sendv(VM *vm) {
     int h = net_int(vm, ARG(3), "net_sendv"), f = net_int(vm, ARG(0), "net_sendv"), count;
     const char **bufs;
     int64_t *lens;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     if (net_pieces(vm, ARG(2), ARG(1), &bufs, &lens, &count, "net_sendv") != 0) return raise_with(vm, 4, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendv(h, bufs, lens, count, g); while ((w = net_tried(vm, PRIM_net_sendv, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendv(h, bufs, lens, count, g);
+        w = net_tried(vm, PRIM_net_sendv, h, f, NET_EV_WRITE, r);
+        if (w < 0) { free(bufs); free(lens); goto again; }
+    }
     free(bufs);
     free(lens);
     return w > 0 ? w : ret(vm, 4, mk_int(r));
@@ -4568,17 +4693,25 @@ static int p_net_sendv(VM *vm) {
 static int p_net_recvfrom(VM *vm) {
     int h = net_int(vm, ARG(5), "net_recvfrom"), f = net_int(vm, ARG(1), "net_recvfrom"), cap, alen = 0;
     int64_t n;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvfrom");
     char *addr = net_out(vm, ARG(0), &cap, "net_recvfrom");
     if (!buf || cap < NET_ADDR_MAX) return raise_with(vm, 6, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_recvfrom(h, buf, n, g, addr, cap, &alen); while ((w = net_tried(vm, PRIM_net_recvfrom, h, f, NET_EV_READ, r)) < 0);
+    if (!w) {
+        r = sys_net_recvfrom(h, buf, n, g, addr, cap, &alen);
+        w = net_tried(vm, PRIM_net_recvfrom, h, f, NET_EV_READ, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int net_sendto_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(5), prim), f = net_int(vm, ARG(1), prim);
     int64_t n;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     char *buf = net_run(vm, ARG(4), kind, ARG(3), ARG(2), &n, prim);
     Obj *a = check_obj(vm, ARG(0), K_STRING, prim);
     if (!buf) return raise_with(vm, 6, EXN_SUBSCRIPT);
@@ -4586,7 +4719,11 @@ static int net_sendto_from(VM *vm, int kind, int self, const char *prim) {
     if (an > NET_ADDR_MAX) return ret(vm, 6, mk_int(-EINVAL));
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendto(h, buf, n, g, obj_bytes(a), (int)an); while ((w = net_tried(vm, self, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendto(h, buf, n, g, obj_bytes(a), (int)an);
+        w = net_tried(vm, self, h, f, NET_EV_WRITE, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int p_net_sendto(VM *vm) { return net_sendto_from(vm, K_STRING, PRIM_net_sendto, "net_sendto"); }
@@ -4594,24 +4731,36 @@ static int p_net_sendto_bytes(VM *vm) { return net_sendto_from(vm, K_BYTES, PRIM
 static int p_net_recvmsg(VM *vm) {
     int h = net_int(vm, ARG(5), "net_recvmsg"), f = net_int(vm, ARG(1), "net_recvmsg"), cap, mlen = 0;
     int64_t n;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvmsg");
     char *meta = net_out(vm, ARG(0), &cap, "net_recvmsg");
     if (!buf || cap < NET_ADDR_MAX + 2) return raise_with(vm, 6, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_recvmsg(h, buf, n, g, meta, cap, &mlen); while ((w = net_tried(vm, PRIM_net_recvmsg, h, f, NET_EV_READ, r)) < 0);
+    if (!w) {
+        r = sys_net_recvmsg(h, buf, n, g, meta, cap, &mlen);
+        w = net_tried(vm, PRIM_net_recvmsg, h, f, NET_EV_READ, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int p_net_sendmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_sendmsg"), f = net_int(vm, ARG(1), "net_sendmsg"), count;
     const char **bufs;
     int64_t *lens;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     Obj *meta = check_obj(vm, ARG(0), K_STRING, "net_sendmsg");
     if (obj_length(meta) > 4096) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendmsg(h, bufs, lens, count, g, obj_bytes(meta), (int)obj_length(meta)); while ((w = net_tried(vm, PRIM_net_sendmsg, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendmsg(h, bufs, lens, count, g, obj_bytes(meta), (int)obj_length(meta));
+        w = net_tried(vm, PRIM_net_sendmsg, h, f, NET_EV_WRITE, r);
+        if (w < 0) { free(bufs); free(lens); goto again; }
+    }
     free(bufs);
     free(lens);
     return w > 0 ? w : ret(vm, 5, mk_int(r));
@@ -4619,6 +4768,8 @@ static int p_net_sendmsg(VM *vm) {
 /* the runs of a batch, (offset, length) after one another, each in buf */
 static int p_net_recvmmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_recvmmsg"), f = net_int(vm, ARG(1), "net_recvmmsg"), cap;
+    net_ready(vm, h, f, NET_EV_READ);
+again:;
     Obj *buf = check_obj(vm, ARG(3), K_BYTES, "net_recvmmsg");
     char *meta = net_out(vm, ARG(0), &cap, "net_recvmmsg");
     int64_t m = list_length(ARG(2));
@@ -4638,13 +4789,19 @@ static int p_net_recvmmsg(VM *vm) {
     }
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, g, meta, cap); while ((w = net_tried(vm, PRIM_net_recvmmsg, h, f, NET_EV_READ, r)) < 0);
+    if (!w) {
+        r = sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, g, meta, cap);
+        w = net_tried(vm, PRIM_net_recvmmsg, h, f, NET_EV_READ, r);
+        if (w < 0) goto again;
+    }
     return w > 0 ? w : ret(vm, 5, mk_int(r));
 }
 static int p_net_sendmmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_sendmmsg"), f = net_int(vm, ARG(1), "net_sendmmsg"), count;
     const char **bufs;
     int64_t *lens;
+    net_ready(vm, h, f, NET_EV_WRITE);
+again:;
     if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
     int64_t na = list_length(ARG(0));
     if (na != count || count < 1 || count > 64) { free(bufs); free(lens); return raise_with(vm, 5, EXN_SUBSCRIPT); }
@@ -4661,7 +4818,11 @@ static int p_net_sendmmsg(VM *vm) {
     }
     int w, g = net_try(vm, f, &w);
     int64_t r = w;
-    if (!w) do r = sys_net_sendmmsg(h, bufs, lens, count, g, addrs, alens); while ((w = net_tried(vm, PRIM_net_sendmmsg, h, f, NET_EV_WRITE, r)) < 0);
+    if (!w) {
+        r = sys_net_sendmmsg(h, bufs, lens, count, g, addrs, alens);
+        w = net_tried(vm, PRIM_net_sendmmsg, h, f, NET_EV_WRITE, r);
+        if (w < 0) { free(bufs); free(lens); goto again; }
+    }
     free(bufs);
     free(lens);
     return w > 0 ? w : ret(vm, 5, mk_int(r));
@@ -4673,7 +4834,7 @@ static int p_net_shutdown(VM *vm) {
 static int p_net_close(VM *vm) {
     int h = net_int(vm, ARG(0), "net_close");
     int64_t r;
-    return ret(vm, 1, mk_int(fiber_close_known(vm, h, &r) ? r : sys_net_close(h)));
+    return ret(vm, 1, mk_int(fiber_close_known(vm, h, -1, &r) ? r : sys_net_close(h)));
 }
 static int p_net_local(VM *vm) {
     int h = net_int(vm, ARG(1), "net_local"), cap;
@@ -4732,7 +4893,10 @@ static int p_net_wait(VM *vm) {
         return ret(vm, 3, mk_int(r));
     }
     for (;;) {
-        int r = sys_net_wait(h, ev, wait_left(us, start), wait_flag(vm));
+        int64_t left = wait_left(us, start);
+        const volatile int *flag = wait_flag(vm);
+        int r;
+        IN_C_LONG(vm, r = sys_net_wait(h, ev, left, flag));
         if (r != -EINTR) return ret(vm, 3, mk_int(r));
         if (wait_cut(vm)) { vm->sp -= 3; return vm_interrupt(vm); }
     }

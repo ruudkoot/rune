@@ -14,6 +14,8 @@ fun raised f = (ignore (f ()); "no exception") handle Fail s => s
 val () = say (Bool.toString (stat live = 1) ^ ", and " ^ Bool.toString ((Fiber.spawn (fn () => ()); true) handle Fail _ => false))
 val () = drain ()
 
+(* another fiber has said which wait it is at: on one worker as soon as it had a turn *)
+fun begun its = (Fiber.yield (); if isSome (!its) then () else begun its)
 (* given while its fiber runs, as it waits, and by itself; again each time *)
 fun one (name, runs) =
   let
@@ -22,7 +24,7 @@ fun one (name, runs) =
     val _ = Fiber.spawn (fn () =>
               let val w = Fiber.wait ()
               in its := SOME w; if runs then Fiber.yield () else (); ignore (Fiber.unpark (out, total (Fiber.park w))) end)
-    val () = Fiber.yield ()
+    val () = begun its
     val w = valOf (!its)
     val a = Fiber.unpark (w, fresh 10)
     val b = Fiber.unpark (w, fresh 11)
@@ -48,9 +50,12 @@ val b = Fiber.unpark (valOf (!its), "its own")
 val () = drain ()
 val () = say ("of the next: " ^ Bool.toString b ^ ", " ^ !got)
 (* ... and one that ended with a value it had been given and not taken *)
-val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in gone := SOME w; Fiber.yield () end)
-val () = Fiber.yield ()
+val () = gone := NONE
+val given = ref false
+val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in gone := SOME w; while not (!given) do Fiber.yield () end)
+val () = begun gone
 val a = Fiber.unpark (valOf (!gone), "not taken")
+val () = given := true
 val () = drain ()
 val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; got := Fiber.park w end)
 val () = drain ()
@@ -65,9 +70,11 @@ val _ = Fiber.spawn (fn () => say (raised (fn () => Fiber.park mine)))
 val () = drain ()
 val stale = Fiber.wait ()
 val out : int Fiber.wait = Fiber.wait ()
-val _ = Fiber.spawn (fn () => say ("the old one: " ^ Bool.toString (Fiber.unpark (stale, 1)) ^ ", the new: " ^ Bool.toString (Fiber.unpark (out, 2))))
 val () = say (raised (fn () => Fiber.park stale))
-val () = say (Int.toString (Fiber.park out))
+val _ = Fiber.spawn (fn () => say ("the old one: " ^ Bool.toString (Fiber.unpark (stale, 1)) ^ ", the new: " ^ Bool.toString (Fiber.unpark (out, 2))))
+val two = Fiber.park out
+val () = drain ()
+val () = say (Int.toString two)
 val () = say (raised (fn () => Fiber.park out))
 
 (* what a wait was given and its fiber did not take is gone with it: the park
@@ -80,22 +87,22 @@ val () = say ("given and not taken: " ^ Bool.toString a ^ ", then " ^ Int.toStri
 
 (* fibers of which nothing but their waits is held, through collections and
    more fibers; what is given to each is made after the last of them *)
-val sum = ref 0
-val held : int list Fiber.wait list ref = ref []
+val sum = Atomic.new 0
+val held : int list Fiber.wait option array = Array.array (21, NONE)
 fun waits (0, _) = ()
   | waits (n, keep) =
       (ignore (Fiber.spawn (fn () =>
          let val w = Fiber.wait () val l = fresh n
-         in if keep then held := w :: !held else (); ignore (fresh 5); let val given = total (Fiber.park w) in sum := !sum + given + total l end end));
+         in if keep then Array.update (held, n, SOME w) else (); ignore (fresh 5); let val given = total (Fiber.park w) in ignore (Atomic.fetchAdd (sum, given + total l)) end end));
        waits (n - 1, keep))
 val () = (waits (20, true); drain (); collect ())
 val alive = stat live
 val dropped = stat collected
 val () = (waits (30, false); drain (); collect ())
 val () = say ("held " ^ Int.toString (alive - 1) ^ ", then " ^ Int.toString (stat live - 1) ^ ", collected " ^ Int.toString (stat collected - dropped))
-val () = List.app (fn w => ignore (Fiber.unpark (w, fresh 6))) (!held)
+val () = Array.app (fn SOME w => ignore (Fiber.unpark (w, fresh 6)) | NONE => ()) held
 val () = drain ()
-val () = say ("sum " ^ Int.toString (!sum) ^ ", left " ^ Int.toString (stat live - 1))
+val () = say ("sum " ^ Int.toString (Atomic.get sum) ^ ", left " ^ Int.toString (stat live - 1))
 
 (* a value of each representation, through a wait and a collection *)
 fun each (name, same, x) =

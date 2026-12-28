@@ -8,6 +8,8 @@
 #include "intinf.h"
 #include "sys/sys.h"
 #include "fiber.h"
+#include "events.h"
+#include "world.h"
 #include "io_ops.h"
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
@@ -63,6 +65,7 @@ static void usage(void) {
         "                  off (the default), roots (the slots a full collection took as roots)\n"
         "                  or all (every slot); a deep stack, fewer full collections, a larger heap\n"
         "  --gc-log FILE   write a line about every collection into FILE (docs/runtime.md)\n"
+        "  --events FILE   write what the workers do, and when, into FILE at the end (docs/runtime.md, The events)\n"
         "  --gc-verify     check the heap before and after every collection (testing the collector)\n"
         "  --gc-compact    compact the old space at every full collection (testing the collector)\n"
         "  --gc-stress-full  make --gc-stress's collection a full one (testing the collector)\n"
@@ -76,6 +79,9 @@ static void usage(void) {
         "                  the copier had it); after a\n"
         "                  full collection the nursery is half the room the heap has, from N to\n"
         "  --nursery-max N the most (default 8388608; 0: the nursery stays N)\n"
+        "  --nursery-piece N  the nursery drawn in pieces of N bytes, at least 4096 (testing the\n"
+        "                  collector; not the low-pause one's)\n"
+        "  --huge-pages    ask the system for huge pages for the heap's memory (Linux)\n"
         "  --gc G          the collector: throughput (the default: the least memory and time, its\n"
         "                  full collections stopping the program) or low-pause (docs/runtime.md)\n"
         "  --old-space S   the old space beneath --gc, for testing it: copy, which a full\n"
@@ -83,7 +89,9 @@ static void usage(void) {
         "                  whose objects stay where they are (docs/plans/garbage-collector-v2.md, M4);\n"
         "                  immix: a mark-region one (--gc throughput, the default); segfit: one\n"
         "                  of segregated size classes (--gc low-pause); compact: one that every full\n"
-        "                  collection slides down (measured beside them)\n"
+        "                  collection slides down (measured beside them)\n");
+    /* in three, each within the length C99 asks a compiler to take */
+    fprintf(stderr,
         "  --checked       DECON tests the tag it is given, which a match that names\n"
         "                  every constructor leaves untested (for testing the compiler)\n"
         "  --check-bytecode  check the bytecode a native executable carries, trusted otherwise, as a\n"
@@ -97,7 +105,6 @@ static void usage(void) {
         "  --name NAME     the name the program has (CommandLine.name), the file's\n"
         "                  else: for a script that runs a .rbc as a command of its own\n"
         "  --              the end of the options\n");
-    /* in two, each within the length C99 asks a compiler to take */
     fprintf(stderr,
         "  --jit=MODE      register VM: off, baseline, opt or all (docs/plans/jit.md)\n"
         "  --jit-stats     register VM: what the JIT did, to stderr at exit\n"
@@ -125,6 +132,8 @@ static void usage(void) {
         "                  themselves (docs/runtime.md, Fibers)\n"
         "  --quantum=N     without --slice, how many microseconds a fiber runs before the next that is ready\n"
         "                  gets its turn (10000 is the default); 0: as --slice=0\n"
+        "  --workers=N     N threads run the program's fibers, each with a processor to itself where the machine\n"
+        "                  has as many (1 is the default; docs/runtime.md, Workers)\n"
         "  --io=BACKEND    what serves the operations that fibers wait for: uring or epoll on Linux, port\n"
         "                  on Windows, and no other in its place; without it the first the system gives,\n"
         "                  in that order (docs/runtime.md, Operations that wait)\n"
@@ -233,26 +242,48 @@ static int io_begun(VM *vm, const char *name, const char *from) {
     return 0;
 }
 
+/* What one worker alone does as yet (the concurrent-runtime roadmap's M17 and
+   M18), or for good: that name, or NULL */
+static const char *workers_with(int resumed, int native, int jit, int trace, int sliced, int low_pause, int copies, size_t nursery) {
+    return resumed ? "--resume" : native ? "native code" : jit ? "the JIT" : trace ? "--trace" : sliced ? "--slice"
+         : low_pause ? "--gc low-pause" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
+}
+
+/* The workers of vm made, whose program is read: 1, or 0, said why not. The
+   nursery is theirs together, as much for each as one alone has */
+static int with_workers(VM *vm, size_t n, size_t *nursery, size_t *most) {
+    const char *why = world_make(vm, (int)n, vm_loop);
+    if (why) { fprintf(stderr, "runevm: --workers: %s\n", why); return 0; }
+    if (*nursery <= SIZE_MAX / 4 / n) *nursery *= n;
+    if (*most <= SIZE_MAX / 4 / n) *most *= n;
+    return 1;
+}
+static int suspends(const VM *vm, size_t workers) {
+    if (workers < 2 || !vm->prog.suspends) return 0;
+    fprintf(stderr, "runevm: --workers: a program with suspensions runs on one worker\n");
+    return 1;
+}
+
 /* The VM's command line, argv[0] its name: its options, then the program's
    file and the program's arguments; or, for a native executable, the
    options alone, the program linked and its arguments pargc and pargv. The
    VM's end is the process's, but for one of several, which has a host. */
 static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc, char **pargv, VMHost *host) {
     size_t heap = 4u << 20, gc_stress = 0, heap_fill = 50, stack = (size_t)1 << 30;
-    size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20;
-    int old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
+    size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20, nursery_piece = 0;
+    int huge_pages = 0, old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
     int gc_stress_full = 0, caf_mode = CAF_MODE_AUTO, heap_stack = HEAP_STACK_OFF;
     int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0, check_bytecode = 0;
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
     int processors = 0, processors_given = 0;
-    size_t slice = 0, quantum = FIBER_QUANTUM;
+    size_t slice = 0, quantum = FIBER_QUANTUM, workers = 1;
     int sliced = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
     int jit_check = 0, jit_given = 0;
     JitOptions jit;
     memset(&jit, 0, sizeof jit);
-    const char *resume = NULL, *restore = NULL, *gc_log = NULL, *name = NULL, *io = NULL, *io_from = "--io";
+    const char *resume = NULL, *restore = NULL, *gc_log = NULL, *events = NULL, *name = NULL, *io = NULL, *io_from = "--io";
 #ifdef RUNE_CENSUS
     const char *census_dir = NULL;
     size_t census_every_arg = 32768, census_fields = 1, census_ids = 0;
@@ -281,6 +312,8 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         } else if (strncmp(argv[i], "--slice=", 8) == 0) {
             if (!size_arg(argv[i] + 8, &slice) || (slice > 0 && slice < FIBER_SLICE_LEAST)) { usage(); return 2; }
             sliced = 1;
+        } else if (strncmp(argv[i], "--workers=", 10) == 0) {
+            if (!size_arg(argv[i] + 10, &workers) || workers < 1 || workers > WORKERS_MOST) { usage(); return 2; }
         } else if (strncmp(argv[i], "--quantum=", 10) == 0) {
             if (!size_arg(argv[i] + 10, &quantum) || quantum > 1000000000) { usage(); return 2; }
         } else if (strncmp(argv[i], "--io=", 5) == 0) {
@@ -300,6 +333,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         else if (strcmp(argv[i], "--restore") == 0 && i + 1 < argc) restore = argv[++i];
         else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) name = argv[++i];
         else if (strcmp(argv[i], "--gc-log") == 0 && i + 1 < argc) gc_log = argv[++i];
+        else if (strcmp(argv[i], "--events") == 0 && i + 1 < argc) events = argv[++i];
         else if (strcmp(argv[i], "--gc-verify") == 0) gc_verify = 1;
         else if (strcmp(argv[i], "--gc-compact") == 0) gc_compact = 1;
         else if (strcmp(argv[i], "--gc-stress-cycles") == 0) gc_stress_cycles = 1;
@@ -341,6 +375,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             if (!size_arg(argv[++i], &nursery_max)) { usage(); return 2; }
             nursery_max_set = 1;
         }
+        else if (strcmp(argv[i], "--nursery-piece") == 0 && i + 1 < argc) {
+            if (!size_arg(argv[++i], &nursery_piece)) { usage(); return 2; }
+        }
+        else if (strcmp(argv[i], "--huge-pages") == 0) huge_pages = 1;
         else if (strcmp(argv[i], "--gc-stress") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &gc_stress) || gc_stress == 0) { usage(); return 2; }
         }
@@ -377,7 +415,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         else break;
     }
     if (linked && i < argc) { fprintf(stderr, "runevm: RUNEVM_OPTIONS: %s is not an option\n", argv[i]); return 2; }
-    if (host && (resume || restore || gc_log || disasm || jit.perf_map || jit.dump)) {
+    if (host && (resume || restore || gc_log || events || disasm || jit.perf_map || jit.dump)) {
         fprintf(stderr, "runevm: --copies: not with an option that names one world or one file for them all\n");
         return 2;
     }
@@ -410,6 +448,14 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     /* RUNEVM_IO as RUNEVM_JIT is (kept for the run: VMShared.io_name) */
     if (!io && !linked && (io = sys_getenv("RUNEVM_IO")) != NULL) io_from = "RUNEVM_IO";
     if (!io_named(io, io_from)) return 2;
+    if (workers > 1) {
+        JitOptions off = jit;
+        if (!vm_isa_many()) { fputs("runevm: --workers: this VM runs one worker\n", stderr); return 2; }
+        (void)vm_jit_arg("--jit=off", &off, &jit_check);
+        const char *with = workers_with(resume != NULL, linked || jit.native, jit_given && jit.mode != off.mode, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
+        if (with) { fprintf(stderr, "runevm: --workers: not with %s\n", with); return 2; }
+        jit = off;   /* (as it is where nobody says) */
+    }
     VM arithmetic = {0};
     VMShared options = {0};
     arithmetic.shared = &options;
@@ -427,7 +473,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         VM *vm = vm_new();
         char err[256];
         if (vm) vm->shared->stack_limit = stack_given ? stack : 0;   /* before the image's stack is made; 0: the image's */
-        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
+        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.piece_want = nursery_piece; vm->gc.huge_pages = huge_pages; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
         if (vm) {
             vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
             vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
@@ -450,7 +496,14 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         /* --count as without --restore: the command line's, not the
            image's; the counts go on from those the image was saved with */
         vm->shared->count = count;
+        if (workers > 1) {
+            heap_nursery_empty(vm);   /* (what was made as the image was read) */
+            if (suspends(vm, workers) || !with_workers(vm, workers, &nursery, &nursery_max)) return 2;
+            vm->gc.nursery_max = nursery_max;
+            heap_nursery(vm, nursery);
+        }
         if (gc_log) heap_log_open(vm, gc_log);
+        if (events && !events_open(vm, events)) return 2;
         /* arguments after the file take the place of those the world was
            saved with (CommandLine.arguments), and after `--` even none: a
            REPL's boot image is started with the files it is to use
@@ -494,7 +547,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         VM *vm = vm_new();
         char err[256];
         if (vm) vm->shared->stack_limit = stack_given ? stack : 0;
-        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
+        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.piece_want = nursery_piece; vm->gc.huge_pages = huge_pages; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
         if (vm) {
             vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
             vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
@@ -542,13 +595,16 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
     vm->shared->processors = processors;
     vm->shared->sliced = sliced; vm->shared->slice = slice; vm->shared->quantum = (int64_t)quantum;
+    vm->gc.huge_pages = huge_pages;
     vm_init(vm, heap);
     vm->shared->heap_fill = (unsigned)heap_fill;
+    if (workers > 1 && !with_workers(vm, workers, &nursery, &nursery_max)) return 2;
 #ifdef RUNE_CENSUS
     nursery = 0;   /* the census VM traces the heap as the copier makes it */
 #endif
     vm->gc.old_kind = old_kind;
     vm->gc.nursery_max = nursery_max;
+    vm->gc.piece_want = nursery_piece;
     vm->gc.compact_always = gc_compact;
     vm->gc.stress_cycles = gc_stress_cycles;
     vm->gc.stress_full = gc_stress_full;
@@ -556,6 +612,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->gc.heap_stack = heap_stack;
     heap_nursery(vm, nursery);
     if (gc_log) heap_log_open(vm, gc_log);
+    if (events && !events_open(vm, events)) return 2;
 #ifdef RUNE_CENSUS
     /* the census VM interprets everything: the JIT allocates in line
        (runtime/register/jit/masm.c) with its own idea of the header */
@@ -574,6 +631,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         vm_destroy(vm);
         return 2;
     }
+    if (suspends(vm, workers)) return 2;
     if (disasm) { disassemble(&vm->prog, stdout); vm_destroy(vm); return 0; }
 #ifdef RUNE_CENSUS
     if (census_static_mode) { census_static(&vm->prog, argv[i], stdout); vm_destroy(vm); return 0; }

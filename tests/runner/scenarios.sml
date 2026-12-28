@@ -1142,6 +1142,39 @@ struct
         val () = linked c "reload" ["live.sml", "reload.sml"]
         val () = copy (dir ^ "/v1.rbu") (dir ^ "/live.rbu")
     in output (program c "reload-run" "" ((if jit then ["--jit=all"] else []) @ ["reload.rbc"])) "v1 10\nv2 1024 v1\nmismatch\nv2\n" end
+  (* A module loaded again and again while two fibers read its slots, on
+     several workers: each sees those of one loading, for what it reads first
+     is never of a later one than what it reads then, whichever slot that is *)
+  fun dynamicFibers c =
+    let
+      (* (so many that a unit is longer than a page: the program's code, which
+         other workers run, is made longer by more than what its last page has) *)
+      val names = "first" :: List.tabulate (300, fn i => "m" ^ Int.toString i) @ ["last"]
+      val () = List.app (fn (file, text) => put c file text)
+        [("next.sml", "structure Next = struct val last = Atomic.new 0 fun number () = 1 + Atomic.fetchAdd (last, 1) end"),
+         ("live.sml", "signature LIVE = sig" ^ String.concat (List.map (fn n => " val " ^ n ^ " : int") names) ^ " end"),
+         ("v.sml", "_export structure V : LIVE = struct val first = Next.number ()"
+                   ^ String.concat (List.map (fn n => " val " ^ n ^ " = first") (tl names)) ^ " end"),
+         ("reloads.sml",
+          "structure L = _dynamic \"v.rbu\" : LIVE\n"
+          ^ "val stop = Atomic.new false and over = Atomic.new 0 and wrong = Atomic.new 0 and rounds = Atomic.new 0\n"
+          ^ "fun right 0 = true\n"
+          ^ "  | right n = (let val a = L.first val b = L.last in a <= b end) andalso (let val b = L.last val a = L.first in b <= a end)\n"
+          ^ "              andalso right (n - 1)\n"
+          ^ "fun busy () =\n"
+          ^ "  if Atomic.get stop then ignore (Atomic.fetchAdd (over, 1))\n"
+          ^ "  else (if right 100 then () else ignore (Atomic.fetchAdd (wrong, 1)); ignore (Atomic.fetchAdd (rounds, 1)); busy ())\n"
+          ^ "val _ = Fiber.spawn busy\nval _ = Fiber.spawn busy\n"
+          ^ "fun until (c, n) = if Atomic.get c < n then (Fiber.yield (); until (c, n)) else ()\n"
+          ^ "fun again 0 = () | again n = (until (rounds, Atomic.get rounds + 1); Dynamic.reload \"v.rbu\"; again (n - 1))\n"
+          ^ "val () = again 60\nval () = Atomic.set (stop, true)\nval () = until (over, 2)\n"
+          ^ "val () = print (Int.toString (Atomic.get wrong) ^ \" wrong, \" ^ Int.toString L.first ^ \" \" ^ Int.toString L.last ^ \"\\n\")\n")]
+      val () = emit c "v" ["next.sml", "live.sml", "v.sml"]
+      val () = linked c "reloads" ["next.sml", "live.sml", "reloads.sml"]
+    in
+      List.app (fn opts => output (program c "reloads-run" "" (opts @ ["reloads.rbc"])) "0 wrong, 61 61\n")
+        [["--slice=7"], ["--slice=50", "--jit=off"], [], ["--workers=2"], ["--workers=4"], ["--workers=4", "--heap-size", "65536", "--nursery", "65536"]]
+    end
   fun dynamic c which () =
     let val () = reset c
         val dir = #directory c
@@ -1195,6 +1228,7 @@ struct
          linked c "client" ["nest.sml", "client.sml"]; run "client" [] "nest 14\nBad 3\n")
     | "reload" => dynamicReload c false
     | "reload-jit" => dynamicReload c true
+    | "reload-fibers" => dynamicFibers c
     | "abstract-reload" =>
         (shapeModule c;
          put c "noreload.sml" ("structure S = _dynamic \"impl.rbu\" : SHAPE\nval kept = S.make 3\n"
@@ -1253,7 +1287,7 @@ struct
          linked c "shapeclient" ["shape.sml", "shapeclient.sml"]; run "shapeclient" [] "impl 9 square 3 round\npoly\nBad ~4\n")
     | _ => raise Failed "unknown dynamic module scenario"
     end
-  val dynamicCases = ["link", "link-jit", "mismatch", "plugin", "shared-types", "whole-refused", "reload", "reload-jit", "abstract-reload",
+  val dynamicCases = ["link", "link-jit", "mismatch", "plugin", "shared-types", "whole-refused", "reload", "reload-jit", "reload-fibers", "abstract-reload",
                       "nested", "functor-link", "functor-link-jit", "functor-param-mismatch", "functor-result-mismatch",
                       "functor-structure-mismatch", "functor-whole-refused", "functor-reload", "spelling"]
   val targets = ["registers", "stack"]

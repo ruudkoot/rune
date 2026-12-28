@@ -30,7 +30,7 @@ val () =
     "return" => (ignore (Fiber.spawn (fn () => (print "runs\n"; Fiber.yield (); print "NOT REACHED\n"))); Fiber.yield (); print "returns\n")
   | "exit" => (ignore (Fiber.spawn (fn () => (print "exits\n"; OS.Process.exit OS.Process.success))); ignore (wait 2))
   | "atexit" => (OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "a fiber of the exit's\n")); Fiber.yield (); print "at the exit\n")); print "returns\n")
-  | "uncaught" => (ignore (Fiber.spawn (fn () => ignore (fails 3))); Fiber.yield (); print "NOT REACHED\n")
+  | "uncaught" => (ignore (Fiber.spawn (fn () => ignore (fails 3))); Fiber.yield (); ignore (wait 0); print "NOT REACHED\n")   (* (another worker's may take its time) *)
   | "caught" => (ignore (Fiber.spawn (fn () => ignore (fails 3) handle Lost n => print ("lost " ^ Int.toString n ^ "\n"))); Fiber.yield ())
   | "cut" => let val f = Fiber.spawn (fn () => ignore (wait 3)) in Fiber.yield (); (_prim "fiber_interrupt" : unit ref * exn -> unit) (f, Lost 1); Fiber.yield (); print "NOT REACHED\n" end
   | "interrupt" =>

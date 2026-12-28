@@ -74,7 +74,7 @@ struct
                       block = block, canInput = canInput,
                       avail = fn () => if !closed then closedIo (name, "avail") else RuneFile.avail fd (),
                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                      close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
+                      close = fn () => if !closed then () else (remember (); if RuneLock.set closed then () else RuneFile.close fd ()),
                       ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))}
       end
     fun writer (fd, name) =
@@ -93,7 +93,7 @@ struct
                        writeVecNB = Option.map (fn f => f o Word8Vector.toString o Word8VectorSlice.vector) writeVecNB,
                        writeArrNB = NONE, block = block, canOutput = canOutput,
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
-                       close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
+                       close = fn () => if !closed then () else (remember (); if RuneLock.set closed then () else RuneFile.close fd ()),
                        ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))},
          write)
       end

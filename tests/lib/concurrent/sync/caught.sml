@@ -21,6 +21,11 @@ struct
       val () = List.app (fn i => ignore (Fiber.spawn (fn () => (f i; ignore (Atomic.fetchAdd (over, 1)))))) (range (0, n))
     in fn () => until (fn () => Atomic.get over = n) end
 
+  (* a turn for the others: of several workers, whose turns a yield does not
+     count, some time *)
+  fun turn () = if Fiber.workers () = 1 then Fiber.yield () else OS.Process.sleep (Time.fromMilliseconds 1)
+  fun within (0, f) = f () | within (k, f) = f () orelse (turn (); within (k - 1, f))
+
   (* an interrupt for this fiber, unless one is under way that it has not heard *)
   val me = Fiber.self () and sent = Atomic.new false
   fun poke () = if Atomic.exchange (sent, true) then () else Fiber.interrupt me
@@ -103,6 +108,29 @@ struct
       Expect.that ("free at the end", Mutex.tryLock m)
     end
 
+  (* A signal is given to this fiber, which then waits for the mutex, and the
+     interrupt comes while it does: it is raised as the mask goes, and the
+     signal is the next one's. *)
+  fun passed () =
+    let
+      val m = Mutex.new () and c = Condition.new () and waits = Atomic.new 0 and heard = ref false and woken = Atomic.new false
+      fun waiting n = until (fn () => Atomic.get waits = n andalso Mutex.tryLock m)   (* (it has the mutex then) *)
+      val () = begin ()
+      val over = fibers (2, fn who =>
+        if who = 0 then
+          (waiting 2; Condition.signal c; times (20, turn); poke (); times (20, turn); Mutex.unlock m)
+        else
+          (until (fn () => Atomic.get waits = 1);
+           Mutex.protect (m, fn () => (Atomic.set (waits, 2); Condition.wait (c, m); Atomic.set (woken, true)))))
+    in
+      open' (fn () => Mutex.protect (m, fn () => (Atomic.set (waits, 1); Condition.wait (c, m)) handle e => (heard := true; raise e)));
+      Expect.that ("it hears of the interrupt", !heard);
+      let val had = within (5000, fn () => Atomic.get woken)
+      in if had then () else Condition.signal c; over (); Expect.that ("and the next is woken", had) end;
+      ignore (Runtime.maskInterrupt false);
+      Expect.that ("free at the end", Mutex.tryLock m)
+    end
+
   (* A signal is given to this fiber, which is first in line, just as an interrupt
      comes to it, and the item that it tells of is for the other then. This one's
      turn ends one step later each time: once where it is in line, holds the
@@ -121,14 +149,14 @@ struct
       val others = fibers (2, fn who => rounds (fn i =>
         if who = 0 then (reached (round, i); Mutex.protect (m, fn () => (Atomic.set (inLine, i); look i)); Atomic.set (left, i))
         else (reached (inLine, i); Mutex.protect (m, fn () => items := 1); poke (); Condition.signal c; Atomic.set (made, i))))
-      fun nobody k = Mutex.protect (m, fn () => !items = 0) orelse (k > 0 andalso (Fiber.yield (); nobody (k - 1)))
+      fun nobody () = Mutex.protect (m, fn () => !items = 0)
     in
       rounds (fn i =>
         (Fiber.yield ();
          Atomic.set (round, i);
          open' (fn () => (spin i; Mutex.protect (m, fn () => look i)));
          reached (made, i);
-         if nobody 300 then () else (lost := !lost + 1; Mutex.protect (m, fn () => items := 0));
+         if within (if Fiber.workers () = 1 then 300 else 5000, nobody) then () else (lost := !lost + 1; Mutex.protect (m, fn () => items := 0));
          Atomic.set (ended, i); Mutex.protect (m, fn () => Condition.broadcast c);
          reached (left, i);
          if Atomic.get sent then open' (fn () => until (fn () => false)) else ()));
@@ -276,7 +304,7 @@ struct
 
   val tests =
     Test.describe "caught"
-      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "signalled" signalled, Test.it "mvar" mvar, Test.it "actor" actor, Test.it "given" given,
+      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "passed" passed, Test.it "signalled" signalled, Test.it "mvar" mvar, Test.it "actor" actor, Test.it "given" given,
        Test.it "par" par, Test.it "scope" scope,
        (if handlersMask then (fn t => t) else Test.pending "Lock.mask is a call at this level of optimisation, at which a second interrupt leaves a handler")
          (Test.it "cancelled" cancelled),

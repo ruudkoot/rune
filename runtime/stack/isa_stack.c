@@ -17,6 +17,8 @@ const int isa_fibers = 0;
 uint32_t isa_fiber_start(VM *vm, size_t *need) { (void)vm; *need = 0; return UINT32_MAX; }
 void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) { (void)vm; (void)f; (void)start; (void)closure; }
 void isa_fiber_top(VM *vm) { (void)vm; }
+void vm_isa_workers(VM *vm) { (void)vm; }
+int vm_isa_many(void) { return 0; }
 void isa_fiber_again(VM *vm, Fiber *f, Value v) { (void)vm; (void)f; (void)v; }
 
 /* byte length of an instruction, or 0 for an invalid opcode */

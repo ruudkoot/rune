@@ -273,11 +273,11 @@ struct
      rinst ("CON0", [("d", Writes (Is RCon0)), ("t", K Tag)], Next, "Register d := the nullary constructor with tag t.")
        ["R(a) = mk_con0(b);"],
      rinst ("GLOBAL", [("d", Writes (GlobalOf "g")), ("g", K Global)], Next, "Register d := global g.")
-       ["if (!p->global_set[b]) FATAL(\"global %d read before initialization\", b);",
-        "R(a) = p->globals[b];"],
+       ["if (!SHARED_READ(&p->global_set[b])) FATAL(\"global %d read before initialization\", b);",
+        "R(a) = SHARED_READ(&p->globals[b]);"],
      rinst ("SETGLOBAL", [("g", K Global), ("s", Reads (GlobalOf "g"))], Next, "Global g := register s.")
-       ["p->globals[a] = R(b);",
-        "p->global_set[a] = 1;"],
+       ["SHARED_WRITE(&p->globals[a], R(b));",
+        "SHARED_WRITE(&p->global_set[a], 1);"],
      implicitly [ReadsClosure]
        (rinst ("ENV", [("d", Writes (EnvOf "e")), ("e", K EnvSlot)], Next, "Register d := slot e of the current closure's environment.")
           ["/* the header's closure: a closure, a suspension whose code has not",
@@ -328,7 +328,7 @@ struct
            "if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;",
            "for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));",
            "SYNC();",
-           "int r = prim_table[a](vm);",
+           "int r = CALL_PRIM(a);",
            "if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */",
            "RELOAD();",
            "/* 1: it raised, and the handler has its exception (vm_raise) */",
@@ -343,7 +343,7 @@ struct
            "/* one that says PRIM_NEW_WORLD has put another program here",
            "   (Runtime.restore): RELOAD takes its code again, and the pc with",
            "   it, and the JIT's view of the program is made again */",
-           "int r = prim_table[a](vm);",
+           "int r = CALL_PRIM(a);",
            "if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */",
            "if (r == PRIM_NEW_WORLD) NEW_PROGRAM();",
            "RELOAD();",

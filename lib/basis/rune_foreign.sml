@@ -19,16 +19,27 @@ struct
     bool * Word64.word * string * string * int * Word32.word
   val callbackPrimitive = _prim "foreign_callback" : string * string * (string -> string) ->
     bool * Word64.word * string * int * Word32.word
-  val activations : exn option ref list ref = ref []
+  (* The calls under way that foreign code may call back from, the last first:
+     each with its fiber, since other fibers may have such calls at the same
+     time, on other workers, and with what a callback of it raised, which
+     comes out of the call *)
+  val self = _prim "fiber_self" : unit -> unit ref
+  val activations : (unit ref * exn option ref) list ref = ref []
   fun activation body =
-    let val pending : exn option ref = ref NONE
-        val previous = !activations
-        val ()=activations:=pending::previous
-    in let val result=body() val ()=activations:=previous in (result,!pending) end
-      handle error => (activations:=previous;case !pending of NONE=>raise error | SOME saved=>raise saved) end
-  fun pendingException () = case !activations of pending::_=> !pending | []=>NONE
-  fun saveException error = case !activations of []=>() | pending::_=>
-    (case !pending of NONE=>pending:=SOME error | SOME _=>())
+    let
+      val pending : exn option ref = ref NONE
+      fun over () = RuneLock.change (activations, fn all => (List.filter (fn (_, p) => p <> pending) all, ()))
+      val me = self ()
+    in
+      (RuneLock.change (activations, fn all => ((me, pending) :: all, ()));
+       let val result = body () in over (); (result, !pending) end)
+      handle error => (over (); case !pending of NONE => raise error | SOME saved => raise saved)
+    end
+  fun current () = let val me = self () in List.find (fn (fiber, _) => fiber = me) (!activations) end
+  fun pendingException () = case current () of SOME (_, pending) => !pending | NONE => NONE
+  fun saveException error = case current () of
+      SOME (_, pending as ref NONE) => pending := SOME error
+    | _ => ()
   fun failure message = raise Error {number = 22, native = 0w0, message = message}
   fun identity (Resource {id, live, ...}) = if !live then id else failure "stale foreign resource"
   fun resource kind id = Resource {id = id, live = ref true, kind = kind}

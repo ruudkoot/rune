@@ -2,7 +2,8 @@
    this is: the fiber that waits for one waits alone. What POSIX has beside
    that is in children.sml. *)
 val stat = _prim "fiber_stat" : int -> int
-val outside = 10
+val ready = 1 val outside = 10
+fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
 val spawn = _prim "posix_spawn" : string * string list * string list * int * int list -> int
 structure IO = Posix.IO
 structure P = Posix.Process
@@ -26,7 +27,7 @@ val {infd, outfd} = IO.pipe ()
 val () = IO.setfd (outfd, IO.FD.cloexec)
 val told = child (if posix then "read line; exit 3" else "set /p line= & exit 3", SysWord.toInt (Posix.FileSys.fdToWord infd))
 val _ = Fiber.spawn (fn () => note (", and the one told: " ^ ended told))
-val () = Fiber.yield ()
+val () = drain ()
 val () = say (Int.toString (stat outside) ^ " waits")
 
 (* and five that end by themselves meanwhile *)

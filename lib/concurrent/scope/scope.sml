@@ -51,9 +51,9 @@ struct
     locked (s, fn () =>
       if !over orelse Atomic.get cancelled then () else (cause := SOME e; Atomic.set (cancelled, true); tell s))
 
-  (* f in a fiber of its own. In a scope that was cancelled that is interrupted
-     as it begins, while the lock is held, so it has no turn before; or, where
-     `late` is false, not begun. *)
+  (* f in a fiber of its own. In a scope that was cancelled that interrupts
+     itself as it begins, since another worker may have begun it before this one
+     could; or, where `late` is false, it is not begun. *)
   fun start (s as Scope {cancelled, context, members, live, waiter, over, ...}, f, late) =
     let
       val place = Line.place ()
@@ -61,21 +61,21 @@ struct
         (Line.leave place;
          live := !live - 1;
          case (!live, !waiter) of (0, SOME w) => (waiter := NONE; ignore (Fiber.unpark (w, ()))) | _ => ())
-      fun body () =
+      fun body told () =
         (Fiber.setLocal (here, Within (cancelled, context));
-         f () handle SML90.Interrupt => if Atomic.get cancelled then () else close (s, SML90.Interrupt)
-                   | e => close (s, e);
+         (if told then Fiber.interrupt (Fiber.self ()) else (); f ())
+         handle SML90.Interrupt => if Atomic.get cancelled then () else close (s, SML90.Interrupt)
+              | e => close (s, e);
          locked (s, ended))
       (* it finds the lock taken until it is in line *)
       fun begin () =
         if !over then SOME (Fail "Scope.fork: the scope is over")
         else if Atomic.get cancelled andalso not late then NONE
         else
-          let val fiber = Fiber.spawn body
+          let val fiber = Fiber.spawn (body (Atomic.get cancelled))
           in
             Line.add (members, (fiber, place), place);
             live := !live + 1;
-            if Atomic.get cancelled then Fiber.interrupt fiber else ();
             NONE
           end
           handle e => SOME e

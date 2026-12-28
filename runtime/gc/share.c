@@ -165,8 +165,7 @@ uint64_t vm_share(VM *vm) {
         for (size_t at = chunk_object(vm, c, 0); at != CHUNK_END; at = chunk_object(vm, c, at + obj_size_huge((Obj *)(chunk_payload(c) + at))))
             count++;
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) count++;
-    size_t young = vm->gc.nursery ? vm->alloc.used : 0;
-    for (size_t at = 0; at < young; at += obj_size_huge((Obj *)(vm->alloc.from + at))) count++;
+    for (Obj *o = young_first(vm); o; o = young_next(vm, o)) count++;
 
     Share s;
     memset(&s, 0, sizeof s);
@@ -183,9 +182,9 @@ uint64_t vm_share(VM *vm) {
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) add_node(&s, o);
     /* what the nursery has keeps its identity: an old object made to point
        at it would want the barrier */
-    for (size_t at = 0; at < young; at += obj_size_huge((Obj *)(vm->alloc.from + at))) {
-        add_node(&s, (Obj *)(vm->alloc.from + at));
-        node(&s, (Obj *)(vm->alloc.from + at))->state = PINNED;
+    for (Obj *o = young_first(vm); o; o = young_next(vm, o)) {
+        add_node(&s, o);
+        node(&s, o)->state = PINNED;
     }
     /* and what a handle names, which C may have a pointer to (vm_hold) */
     for (size_t h = 0; h < vm->shared->nhandles; h++) {

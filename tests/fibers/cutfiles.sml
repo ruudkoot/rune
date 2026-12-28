@@ -12,14 +12,17 @@ fun read (fd, n) = Byte.bytesToString (IO.readVec (fd, n))
 fun write (fd, s) = IO.writeVec (fd, Word8VectorSlice.full (Byte.stringToBytes s))
 fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s ^ s, n)
 fun take (fd, n, got) = if n <= 0 then String.concat (List.rev got) else let val s = read (fd, 50000) in take (fd, n - size s, s :: got) end
+(* two fibers that each write one thing and then read the other's: a call of
+   the runtime between, so that of two workers' at least one sees both *)
+fun met () = ignore ((_prim "fiber_stat" : int -> int) 0)
 fun apart f =
   let
     val got = ref NONE and who = ref NONE
-    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w; get () end
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; met (); if isSome (!got) then () else Fiber.park w; get () end
   in
     ignore (Fiber.spawn (fn () =>
       let val s = f () handle SML90.Interrupt => "interrupted" | e => exnName e
-      in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, ())) | NONE => () end));
+      in got := SOME s; met (); case !who of SOME w => ignore (Fiber.unpark (w, ())) | NONE => () end));
     get
   end
 fun soon f = (ignore (P.alarm (Time.fromSeconds 1)); f ())
@@ -37,6 +40,7 @@ val () =
     val () = IO.close outfd
     val big = again ("0123456789", 300000)
     val a = apart (fn () => soon (fn () => (TextIO.output (TextIO.stdOut, big); "printed")))
+    val () = drain ()   (* (it has the stream, on any number of workers, before the next asks for it) *)
     val b = apart (fn () => (TextIO.output (TextIO.stdOut, "behind\n"); TextIO.flushOut TextIO.stdOut; "printed"))
     val () = drain ()
     val a = a ()
@@ -89,5 +93,6 @@ val () =
     say ("beside another: " ^ a ^ ", " ^ b)
   end
 
+val () = drain ()   (* (one that has given its value may not have ended yet) *)
 val () = List.app (fn s => print (s ^ "\n")) (List.rev (!said))
 val () = print (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits\n")

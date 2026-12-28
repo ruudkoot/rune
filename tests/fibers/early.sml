@@ -27,6 +27,9 @@ val () = say ("the first to wait: " ^ caught (fn () => (kill (me, int); sleep lo
 (* and where the turn is the one in which the world is looked at (FIBER_LOOK),
    which hears that it was woken and is not what sleeps: one of so many *)
 val () = ignore (Fiber.spawn (fn () => sleep 1000000000))
+(* (that one asleep: another worker may be slow to begin it) *)
+fun asleep () = if stat outside > 0 then () else (Fiber.yield (); asleep ())
+val () = asleep ()
 fun rounds (0, n) = n
   | rounds (k, n) = (Fiber.yield (); if caught (fn () => (kill (me, int); sleep long; "slept")) = "interrupted" then rounds (k - 1, n + 1) else n)
 val () = say ("in any turn: " ^ Int.toString (rounds (200, 0)) ^ " of 200")

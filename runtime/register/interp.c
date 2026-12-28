@@ -19,6 +19,11 @@
    the loop prints every instruction (--trace), so that the first need not
    ask, and a third asks at each poll whether the fiber's slice is over
    (--slice; slice_loop.c). */
+/* The loops here run the programs of one worker, whose accesses of what
+   workers share are plain (value.h). They are most of what an interpreted
+   program costs: with the others' accesses the strict programs of the gate
+   ran up to 1.5% more instructions, by what GCC then kept in registers. */
+#define RUNE_ONE_WORKER
 #include "loop_words.h"
 
 /* 0: on (the mask holds the interrupt, or nothing a jump back raises
@@ -106,12 +111,15 @@ int vm_run(VM *vm) {
    VM resumed from an image (runtime/image.c) enters here too, its built-in
    exceptions and frames being those of the image. */
 int vm_loop(VM *vm) {
-    vm->callback_loop = vm_callback_loop;
+    if (!vm->callback_loop) vm->callback_loop = vm_callback_loop;
     make_room(vm);
 #ifndef RUNE_ROOTS_ALL   /* the switch: every register a root, as before heap-layout M6 */
-    vm->shared->frame_live = reg_frame_live;
-    vm->shared->frame_more = reg_frame_more;
+    if (!vm->shared->frame_live) {   /* (once: another worker's collection may be about to ask) */
+        vm->shared->frame_live = reg_frame_live;
+        vm->shared->frame_more = reg_frame_more;
+    }
 #endif
+    if (vm->shared->world) return loop_many(vm);
 #ifdef RUNE_BARRIER_CARDS
     heap_cards(vm);
 #endif
@@ -219,5 +227,6 @@ int vm_jit_env(const char *mode, int *out) {
    native foreign-call frame is parked below the callback delimiter. */
 int vm_callback_loop(VM *vm) {
     make_room(vm);
+    if (vm->shared->world) return loop_many(vm);
     return vm->shared->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
 }

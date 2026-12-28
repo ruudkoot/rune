@@ -142,7 +142,10 @@ struct
     let
       val begin = Atomic.new 0 and begun = Atomic.new 0 and over = Atomic.new 0
       fun spin 0 = () | spin k = spin (k - 1)
-      fun within (0, f) = f () | within (k, f) = f () orelse (Fiber.yield (); within (k - 1, f))
+      (* a turn for the others: of several workers, whose turns a yield does not
+         count, some time *)
+      fun turn () = if Fiber.workers () = 1 then Fiber.yield () else OS.Process.sleep (Time.fromMilliseconds 1)
+      fun within (0, f) = f () | within (k, f) = f () orelse (turn (); within (k - 1, f))
       fun reached (count, i) () = Atomic.get count >= i
       fun one i =
         (until (reached (begin, i)); Fiber.yield (); Atomic.set (begun, i); spin (n - i); first i; Atomic.set (over, i))

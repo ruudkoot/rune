@@ -313,6 +313,7 @@ rt_live          1  unit -> int              Bytes of objects in the heap: what 
 rt_heap_size     1  unit -> int              The heap's size, in bytes: what it holds before it is collected.
 rt_collect       1  unit -> unit             Collect the heap now, a full collection: free every unreachable object.
 rt_share         1  unit -> int              Make the heap's equal immutable objects one, as Poly/ML's shareCommonData does (runtime/gc/share.c): the bytes of the copies it freed.
+rt_alone         1  bool -> unit             With true, no other fiber runs from here on, on this worker or another, until the same with false: for a few stores that the others are to see as one (Dynamic.reload). The fiber waits for nothing meanwhile.
 repl_printer_add 1  (int -> 'a -> 'b -> 'c) -> unit   Compiler.addPrettyPrinter: nothing, here. Where the REPL compiles a program, Translate makes an application of it a call of RuneShow.addPrinterAt with the name of the type the printer prints, which the elaborator gave the application (docs/repl.md, Printers).
 unsafe_cast      1  'a -> 'b                 Its argument, at any type: for the library alone (RuneShow keeps the printers of every type in one table, each taken out at the type it was put in at). A value is a word whatever its type, so nothing moves.
 rt_version       1  unit -> string           The version of Rune this VM was built as, which `runevm --version` prints.

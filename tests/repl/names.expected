@@ -1,0 +1,53 @@
+- = = = = datatype t = d of int | v | e | a of t | k | x | b | i
+- val p = d 3 : t
+- val it = [a (d 1), v, e, k, x, b, i] : t list
+- val it = {one = d 1, two = (v, true)} : {one : t, two : t * bool}
+- exception X
+- val it = X (a v) : exn
+- exception E
+- val it = E (d 2, 3) : exn
+- structure In
+- val it = e (d 1) : exn
+- exception d
+- val it = d 7 : exn
+- datatype 'a box = Box of 'a | Two of 'a * 'a
+- val it = () : unit
+- datatype s = d of int | k | key
+- val it = <d 1> : s box
+- val it = [<k>] and [<key>] : s box list box
+- exception B
+- val it = B (<d 4>) : exn
+- datatype o = SOME of int | NONE
+- val it = [SOME 3, NONE] : o list
+- exception Y
+- val it = Y (SOME 4) : exn
+- - val ^ = fn : int * int -> int
+- val it = 0wxA : Word8.word
+- val it = 0wxB : word
+- datatype r = rune'v of int | rune'd | rune's0 | rune'n0 of r
+- val it = [rune'n0 (rune'v 1), rune'd, rune's0] : r list
+- val rune'a = "text" : string
+val rune'n1 = 12 : int
+- exception rune'x0
+- val it = rune'x0 rune's0 : exn
+- val wide = "λA" : WideString.string
+- structure WideChar
+- structure WideString
+- val it = ("λA", SOME 5) : WideString.string * o
+- structure RuneShow
+- structure RuneDebug
+- val it = T 5 : RuneShow.t
+- val last = (1, #"c", "s", 2.5, [k], fn)
+  : int * char * string * real * s list * ('a -> 'a)
+- exception Z
+- val it = Z "end" : exn
+- breakpoint 1 at tests/repl/lib/names.sml:4 (no code there yet: a file used from now on, compiled for the debugger, may have some)
+- val pair = fn : leaf * int -> int * leaf
+datatype leaf = d of int | v
+val it = () : unit
+- stopped at a breakpoint: in pair at tests/repl/lib/names.sml:4:16
+    4 |     val both = (two, one)
+debug> val one = d 1 : leaf
+val two = 2 : int
+debug> val it = (2, d 1) : int * leaf
+- 
