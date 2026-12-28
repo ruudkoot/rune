@@ -1248,7 +1248,9 @@ int sys_desc_kind(int fd) {
    until one is ready or the time is up; sockets alone wait in WSAPoll. No
    descriptors at all is a wait for the time given. */
 static int access_of(HANDLE h);
-static int is_read(int fd);
+typedef struct End End;
+static int has_end(int fd, End **of);
+static void lets_end(End *e);
 /* A key that gives a character waits: a key-down, or the key-up of Alt
    that ends a character typed on the numeric keypad (and one pasted from
    outside the layout). Asked in UTF-16: in VT input mode an arrow is
@@ -1268,8 +1270,9 @@ static int console_key_waits(HANDLE h) {
     }
     return 0;
 }
-/* what a descriptor that is no socket is ready for now, of what is asked */
-static int ready_now(HANDLE h, int asked) {
+/* what a descriptor that is no socket is ready for now, of what is asked:
+   nothing where a thread is in a call of it (has_end) */
+static int ready_of(HANDLE h, int asked) {
     DWORD mode, avail = 0;
     switch (GetFileType(h)) {
     case FILE_TYPE_DISK: return asked & 3;
@@ -1294,6 +1297,13 @@ static int ready_now(HANDLE h, int asked) {
         return asked & 3;
     default: return 0;
     }
+}
+static int ready_now(int fd, HANDLE h, int asked) {
+    End *e;
+    if (!has_end(fd, &e)) return 0;
+    int r = ready_of(h, asked);
+    lets_end(e);
+    return r;
 }
 /* whether the user's interrupt has set the flag of a caller that catches it
    (sys_interrupt_catch) */
@@ -1332,7 +1342,7 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         int ready = 0;
         for (int i = 0; i < n; i++) {
             if (!handles[i]) continue;
-            events[i] = ready_now(handles[i], asked[i] & ~(is_read(fds[i]) ? 1 : 0));
+            events[i] = ready_now(fds[i], handles[i], asked[i]);
             if (events[i]) ready++;
         }
         /* the milliseconds left, at most about eleven days a wait, so that
@@ -1671,20 +1681,16 @@ int64_t sys_sysconf(const char *name) {
 #define FD_TABLE 2048
 enum { FD_APPEND = 1, FD_NONBLOCKING = 2, FD_SYNC = 4, FD_CLOSE_ON_EXEC = 8, FD_CRT_APPEND = 16, FD_OVERLAPPED = 32 };
 static int fd_flags[FD_TABLE];
-/* atomics too: which giving of its number a descriptor is, and how many
-   threads wait in a read of it (sys_win.h) */
+/* an atomic too: which giving of its number a descriptor is (sys_win.h) */
 static unsigned fd_given[FD_TABLE];
-static int fd_reads[FD_TABLE];
 static int flags_of(int fd) { return fd >= 0 && fd < FD_TABLE ? __atomic_load_n(&fd_flags[fd], __ATOMIC_SEQ_CST) : 0; }
+static void end_forgets(int fd);
 static void set_flags(int fd, int flags) {
     if (fd < 0 || fd >= FD_TABLE) return;
+    end_forgets(fd);
     __atomic_store_n(&fd_flags[fd], flags, __ATOMIC_SEQ_CST);
     __atomic_store_n(&fd_given[fd], next_given(), __ATOMIC_SEQ_CST);
 }
-void sys_win_reads(int fd, int on) {
-    if (fd >= 0 && fd < FD_TABLE) __atomic_add_fetch(&fd_reads[fd], on ? 1 : -1, __ATOMIC_SEQ_CST);
-}
-static int is_read(int fd) { return fd >= 0 && fd < FD_TABLE && __atomic_load_n(&fd_reads[fd], __ATOMIC_SEQ_CST) > 0; }
 SOCKET sys_win_socket(int fd) { Sock *s = sock_of(fd); return s ? s->s : INVALID_SOCKET; }
 unsigned sys_win_given(int fd) {
     Sock *s = sock_of(fd);
@@ -1716,6 +1722,128 @@ static int access_of(HANDLE h) {
     if (handle_says(h, &mask, sizeof mask, 8) != 0) return 2;
     int r = (mask & FILE_READ_DATA) != 0, w = (mask & (FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
     return r && w ? 2 : w ? 1 : 0;
+}
+
+/* The ends of pipes, consoles and lines. Windows lets one call at a time at a
+   handle that is not overlapped. What else is asked of it waits until that
+   call is over, which for a read of a pipe is when somebody writes, and who
+   waits so cannot go on with anything else. So a thread has the end before it
+   asks, and who finds it taken goes away and asks again later. That holds for
+
+     a read, a write, PeekNamedPipe, a pipe's state and its room (GetNamed-,
+     SetNamedPipeHandleState, FilePipeLocalInformation), the mode of the handle
+     (FileModeInformation), a line's settings (GetCommState), and the calls of
+     files -- a size, a position, FlushFileBuffers -- which are made for files
+     on disk alone;
+
+   and not for what waits for nobody: GetFileType, the access (access_of), a
+   console's mode and its events, a duplicate, a comparison, ReOpenFile. To
+   close the last handle waits as well: a fiber's call is called off before
+   (IO_CLOSE).
+
+   An End is what the system has one lock for, which is not a descriptor: a
+   duplicate is the same, as the standard error often is of the standard
+   output, and the two ways of an end that is open for both have one lock too.
+   So where a program uses both, nobody waits in a read of it: it is looked
+   into every 10 ms, and a write comes in between. A standard stream that is
+   open for both, as some programs start their children, has the use of its
+   name alone, unless another of the three is the same end, or until it is seen
+   to have the other use. */
+struct End {
+    SRWLOCK lock;      /* held for as long as a question takes that waits for nobody */
+    int taken;         /* a thread is in a call of it that may wait: set under the lock */
+    int fds;           /* how many descriptors are it; ends_lock's, as fd_end is */
+    int both, uses;    /* a pipe's that is open for both; what it is used for: 1 to be read, 2 to be written */
+};
+enum { ENDS = FD_TABLE + 256 };       /* (one that is closed is there until its call is over) */
+static End ends[ENDS];
+static int fd_end[FD_TABLE];          /* 0: not looked at yet; -1: none, a file on disk; else which, and 1 */
+static SRWLOCK ends_lock = SRWLOCK_INIT;
+static void end_forgets(int fd) {
+    AcquireSRWLockExclusive(&ends_lock);
+    if (fd_end[fd] > 0) ends[fd_end[fd] - 1].fds--;
+    __atomic_store_n(&fd_end[fd], 0, __ATOMIC_SEQ_CST);
+    ReleaseSRWLockExclusive(&ends_lock);
+}
+static BOOL same_object(HANDLE a, HANDLE b) {
+    typedef BOOL (WINAPI *SameFn)(HANDLE, HANDLE);   /* (Windows 10) */
+    static SameFn found = NULL;
+    SameFn same = __atomic_load_n(&found, __ATOMIC_RELAXED);
+    if (!same) {
+        same = (SameFn)(void (*)(void))GetProcAddress(GetModuleHandleA("kernelbase.dll"), "CompareObjectHandles");
+        if (!same) return FALSE;
+        __atomic_store_n(&found, same, __ATOMIC_RELAXED);
+    }
+    return same(a, b);
+}
+/* the end that fd is, or NULL where none is taken for it */
+static End *end_of(int fd) {
+    if (fd < 0 || fd >= FD_TABLE || (flags_of(fd) & FD_OVERLAPPED)) return NULL;
+    int at = __atomic_load_n(&fd_end[fd], __ATOMIC_SEQ_CST), kept = errno;
+    if (at == 0) {
+        HANDLE h = (HANDLE)_get_osfhandle(fd);
+        DWORD type = h == INVALID_HANDLE_VALUE ? FILE_TYPE_UNKNOWN : GetFileType(h);
+        if (h == INVALID_HANDLE_VALUE) { errno = kept; return NULL; }
+        AcquireSRWLockExclusive(&ends_lock);
+        at = type == FILE_TYPE_DISK ? -1 : fd_end[fd];
+        int uses = fd > 2 ? 3 : 0;
+        for (int o = 0; o < 3 && fd < 3; o++)
+            if (same_object(h, (HANDLE)_get_osfhandle(o))) uses |= o ? 2 : 1;
+        for (int o = 0; o < FD_TABLE && !at; o++)
+            if (fd_end[o] > 0 && same_object(h, (HANDLE)_get_osfhandle(o))) at = fd_end[o];
+        for (int i = 0; i < ENDS && !at; i++) {
+            End *e = ends + i;
+            if (e->fds || __atomic_load_n(&e->taken, __ATOMIC_SEQ_CST)) continue;
+            e->uses = 0;
+            e->both = type == FILE_TYPE_PIPE && access_of(h) == 2;
+            at = i + 1;
+        }
+        if (at > 0 && !fd_end[fd]) {
+            ends[at - 1].fds++;
+            __atomic_or_fetch(&ends[at - 1].uses, uses, __ATOMIC_SEQ_CST);
+        }
+        __atomic_store_n(&fd_end[fd], at, __ATOMIC_SEQ_CST);
+        ReleaseSRWLockExclusive(&ends_lock);
+        errno = kept;
+    }
+    return at > 0 ? ends + at - 1 : NULL;
+}
+/* who found an end taken comes again, the i-th time: most calls are short */
+static void comes_again(int i) { if (i < 64) SwitchToThread(); else Sleep(10); }
+/* fd's end is the caller's for a question, until lets_end, with *of NULL where
+   there is nothing to have; 0 where a thread is in a call of it */
+static int has_end(int fd, End **of) {
+    End *e = *of = end_of(fd);
+    if (!e) return 1;
+    AcquireSRWLockExclusive(&e->lock);
+    if (!__atomic_load_n(&e->taken, __ATOMIC_SEQ_CST)) return 1;
+    ReleaseSRWLockExclusive(&e->lock);
+    return 0;
+}
+static void lets_end(End *e) { if (e) ReleaseSRWLockExclusive(&e->lock); }
+int sys_win_takes(int fd, int write) {
+    End *e;
+    int has = has_end(fd, &e);
+    if (!e) return -1;
+    __atomic_or_fetch(&e->uses, write ? 2 : 1, __ATOMIC_SEQ_CST);
+    if (!has) return 0;
+    __atomic_store_n(&e->taken, 1, __ATOMIC_SEQ_CST);
+    lets_end(e);
+    return (int)(e - ends) + 1;
+}
+void sys_win_lets(int taken) { if (taken > 0) __atomic_store_n(&ends[taken - 1].taken, 0, __ATOMIC_SEQ_CST); }
+int sys_win_looks(int fd) {
+    End *e = end_of(fd);
+    return e && e->both && __atomic_load_n(&e->uses, __ATOMIC_SEQ_CST) == 3;
+}
+/* a pipe's mode. Windows refuses one that is not to wait while the pipe holds
+   something, and so where a thread is in a write to it */
+static int pipe_mode(int fd, HANDLE h, DWORD mode) {
+    End *e;
+    if (!has_end(fd, &e)) { SetLastError(ERROR_PIPE_BUSY); return win_failed(NULL); }
+    int r = SetNamedPipeHandleState(h, &mode, NULL, NULL) ? 0 : win_failed(NULL);
+    lets_end(e);
+    return r;
 }
 
 /* Whether a path is a device's: NUL, CON or a serial port, by whatever name
@@ -1817,6 +1945,7 @@ int sys_close_fd(int fd) {
         return r;
     }
     drop_locks(fd);
+    if (fd >= 0 && fd < FD_TABLE) end_forgets(fd);
     return _close(fd) == 0 ? 0 : -1;
 }
 /* A socket is duplicated as Winsock hands a socket to another process,
@@ -1898,6 +2027,22 @@ static BOOL transfer(int fd, HANDLE h, char *buf, DWORD n, DWORD *went, int writ
     return ok;
 }
 
+/* what a pipe holds, at most n bytes: 0 at its end, EAGAIN where that is
+   nothing, or where a thread is in a call of it */
+int64_t sys_win_there(int fd, char *buf, int64_t n) {
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    DWORD avail = 0, got = 0;
+    End *e;
+    errno = EAGAIN;
+    if (!has_end(fd, &e)) return -1;
+    BOOL ok = PeekNamedPipe(h, NULL, 0, NULL, &avail, NULL);
+    if (ok && avail) ok = transfer(fd, h, buf, (int64_t)avail < n ? avail : (DWORD)n, &got, 0);
+    DWORD error = ok ? 0 : GetLastError();
+    lets_end(e);
+    if (ok && !avail) return -1;
+    errno = ok || error == ERROR_BROKEN_PIPE ? 0 : errno_of_win(error);
+    return errno ? -1 : (int64_t)got;
+}
 /* the end of a file is 0 bytes with the error cleared, as on POSIX */
 /* A pipe that does not block and has nothing in it says EAGAIN; one whose
    writer has gone says the end. A console's read that Ctrl-C ended, where
@@ -1908,16 +2053,18 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt)
     if (sock_of(fd)) return sys_recv(fd, buf, n, 0);
     if ((flags_of(fd) & FD_NONBLOCKING) && n > 0) {
         HANDLE h = (HANDLE)_get_osfhandle(fd);
-        DWORD avail = 0;
-        if (h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
-            if (is_read(fd)) { errno = EAGAIN; return -1; }
-            if (!PeekNamedPipe(h, NULL, 0, NULL, &avail, NULL)) {
-                if (GetLastError() == ERROR_BROKEN_PIPE) return 0;
-                return win_failed(NULL);
-            }
-            if (avail == 0) { errno = EAGAIN; return -1; }
-            if ((int64_t)avail < n) n = avail;
-        }
+        if (h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) return sys_win_there(fd, buf, n);
+    }
+    int taken;
+    while (sys_win_looks(fd) && n > 0) {
+        int64_t r = sys_win_there(fd, buf, n);
+        if (r >= 0 || errno != EAGAIN) return r;
+        if (interrupted(interrupt)) { errno = EINTR; return -1; }
+        Sleep(10);
+    }
+    for (int i = 0; (taken = sys_win_takes(fd, 0)) == 0; i++) {
+        if (interrupted(interrupt)) { errno = EINTR; return -1; }
+        comes_again(i);
     }
     if (flags_of(fd) & FD_OVERLAPPED) {
         DWORD got = 0;
@@ -1926,6 +2073,7 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt)
     }
     int r = _read(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
     int e = r < 0 ? errno : 0;
+    sys_win_lets(taken);
     if (r <= 0 && interrupt && sys_isatty(fd)) {
         /* the handler runs on a thread of its own, which may come after
            the read it ended */
@@ -1943,8 +2091,12 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     HANDLE h = (HANDLE)_get_osfhandle(fd);
     if ((f & (FD_NONBLOCKING | FD_OVERLAPPED)) && h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
         DWORD written = 0;
-        if (!transfer(fd, h, (char *)(uintptr_t)buf, (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), &written, 1)) {
-            DWORD error = GetLastError();
+        End *e;
+        if (!has_end(fd, &e)) { errno = EAGAIN; return -1; }
+        BOOL ok = transfer(fd, h, (char *)(uintptr_t)buf, (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), &written, 1);
+        DWORD error = GetLastError();
+        lets_end(e);
+        if (!ok) {
             errno = error == ERROR_NO_DATA && (f & FD_NONBLOCKING) ? EAGAIN : errno_of_win(error);
             return -1;
         }
@@ -1953,12 +2105,15 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
         if (n > 0 && written == 0) { errno = EAGAIN; return -1; }
         return written;
     }
+    int taken;
+    for (int i = 0; (taken = sys_win_takes(fd, 1)) == 0; i++) comes_again(i);
     if (f & FD_APPEND) _lseeki64(fd, 0, SEEK_END);
     int r = _write(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
     /* msvcrt has no errno for a pipe whose reader is gone (ERROR_NO_DATA) */
-    if (r < 0 && (_doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE)) { errno = EPIPE; return -1; }
-    if (r < 0) return -1;
-    if (f & FD_SYNC) _commit(fd);
+    int e = r >= 0 ? 0 : _doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE ? EPIPE : errno;
+    sys_win_lets(taken);
+    if (r < 0) { errno = e; return -1; }
+    if ((f & FD_SYNC) && GetFileType(h) == FILE_TYPE_DISK) _commit(fd);
     return r;
 }
 /* ReadFile and WriteFile take an offset, and leave the handle's position
@@ -2005,8 +2160,17 @@ int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
     __int64 r = _lseeki64(fd, offset, whence);
     return r < 0 ? -1 : (int64_t)r;
 }
+/* what is no file on disk has nothing to be written through: Windows would
+   wait until a pipe is read */
+static int on_disk(int fd) {
+    HANDLE h = sock_of(fd) ? INVALID_HANDLE_VALUE : (HANDLE)_get_osfhandle(fd);
+    if (h == INVALID_HANDLE_VALUE && !sock_of(fd)) { errno = EBADF; return 0; }
+    if (h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_DISK) return 1;
+    errno = EINVAL;
+    return 0;
+}
 int sys_fsync(int fd) {
-    if (sock_of(fd)) { errno = EINVAL; return -1; }
+    if (!on_disk(fd)) return -1;
     return _commit(fd) == 0 ? 0 : -1;
 }
 /* The commands of fcntl, as Linux numbers them (sys_const). A socket is
@@ -2031,8 +2195,7 @@ static int fcntl_fd(int fd, int command, int argument) {
         return access_of(h) | ((f & FD_APPEND) ? 02000 : 0) | ((f & FD_NONBLOCKING) ? 04000 : 0) | ((f & FD_SYNC) ? 04010000 : 0);
     case 4:                                                      /* F_SETFL */
         if (GetFileType(h) == FILE_TYPE_PIPE && access_of(h) != 0) {
-            DWORD mode = (argument & 04000) ? PIPE_NOWAIT : PIPE_WAIT;
-            if (!SetNamedPipeHandleState(h, &mode, NULL, NULL)) return win_failed(NULL);
+            if (pipe_mode(fd, h, (argument & 04000) ? PIPE_NOWAIT : PIPE_WAIT) < 0) return -1;
         }
         change_flags(fd, FD_APPEND | FD_NONBLOCKING,
                      ((argument & 02000) ? FD_APPEND : 0) | ((argument & 04000) ? FD_NONBLOCKING : 0));
@@ -2124,7 +2287,7 @@ static int locked_here(int64_t start, int64_t end) {
     return held;
 }
 int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
-    if (sock_of(fd)) { errno = EINVAL; return -1; }
+    if (!on_disk(fd)) return -1;
     HANDLE h = (HANDLE)_get_osfhandle(fd);
     if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     int64_t base = 0;
@@ -2260,7 +2423,7 @@ int sys_socket_query(int fd, int what) {
     return -1;
 }
 int sys_ftruncate(int fd, int64_t length) {
-    if (sock_of(fd)) { errno = EINVAL; return -1; }
+    if (!on_disk(fd)) return -1;
     return _chsize_s(fd, length) == 0 ? 0 : -1;
 }
 /* kind, mode, inode, device, links, user, group, size, access, modification,
@@ -3099,9 +3262,11 @@ static int64_t pipe_last(int fd, HANDLE h, const char *buf, int64_t n) {
     struct { ULONG type, configuration, most, instances, in, readable, out, room, state, end; } pipe;
     int already = flags_of(fd) & FD_NONBLOCKING;
     DWORD mode = PIPE_NOWAIT, went = 0, piece = (DWORD)(n < 65536 ? n : 65536);
+    End *e;
+    if (!has_end(fd, &e)) { errno = EAGAIN; return -1; }
     int asked = already || (fd > 2 && SetNamedPipeHandleState(h, &mode, NULL, NULL));
     if (!asked) {
-        if (handle_says(h, &pipe, sizeof pipe, 24) != 0 || !pipe.room) { errno = EAGAIN; return -1; }
+        if (handle_says(h, &pipe, sizeof pipe, 24) != 0 || !pipe.room) { lets_end(e); errno = EAGAIN; return -1; }
         if (piece > pipe.room) piece = pipe.room;
     }
     BOOL ok;
@@ -3109,6 +3274,7 @@ static int64_t pipe_last(int fd, HANDLE h, const char *buf, int64_t n) {
     DWORD error = ok ? 0 : GetLastError();
     mode = PIPE_WAIT;
     if (asked && !already) SetNamedPipeHandleState(h, &mode, NULL, NULL);
+    lets_end(e);
     if (ok && went) return went;
     errno = ok ? EAGAIN : errno_of_win(error);
     return -1;

@@ -2954,11 +2954,26 @@ Windows 11 (22000) on a busy machine, so they compare and no more.
 * *A pipe* that `_pipe` makes, or that was inherited, cannot be overlapped, and
   a thread in a read of it holds up every other call on that end, also one
   that asks whether there is something, and its closing. So a thread of the
-  system's pool reads it for the context, `sys_poll` takes such an end for
-  empty meanwhile, and an `IO_CLOSE` calls the thread off first; who closes it
-  past the interface waits for a byte. `sys_pipe_kept` makes a pipe whose ends
-  that this process keeps are overlapped, and the other one as a child expects
-  it.
+  system's pool reads it for the context, and `IO_CLOSE` calls the thread off
+  first; who closes it past the interface waits for a byte. `sys_pipe_kept`
+  makes a pipe whose ends that this process keeps are overlapped, and the other
+  one as a child expects it.
+* *One thread has such an end at a time* (`End`, `sys_win.c`), whichever
+  context's, and whoever asks has it too, for as long as that takes: between a
+  look at whether it is free and the question another might begin a read, and
+  the question would wait for the read's end, on a worker. Who finds it taken
+  comes again after 10 ms, and `sys_poll` takes it for not ready. The end is
+  what Windows has one lock for: the descriptors that are duplicates are one,
+  so are the standard output and the standard error that go to one pipe, and so
+  are both ways of a pipe that is open for both.
+* *A pipe that is read and written by one descriptor* could never be written
+  while a thread waits in a read of it. No thread does: the end is looked into
+  every 10 ms, and a write comes in between. A write that waits for room keeps
+  the reads away until it is over: where both sides write more than the pipe
+  holds before they read, they wait for each other. A standard input that is
+  open for both, as some programs start their children, is read by a thread
+  that waits, where the standard output and error are not the same end, until
+  the program writes to it as well.
 * *A console* is read by a thread too, by a handle of the context's own, that
   goes when a read is given up: the console goes on with that read, and gives
   it the next line. What was typed of a line that nobody has ended goes with
