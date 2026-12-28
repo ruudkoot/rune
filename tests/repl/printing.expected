@@ -39,4 +39,5 @@ datatype t = B
     val y : int
   end
 - - - - val it = 1 : int
+- = val d = {depth = 7, left = SOME [1]} : {depth : int, left : int list option}
 - 

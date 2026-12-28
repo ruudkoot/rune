@@ -227,7 +227,7 @@ struct
       | (NONE, _) => NONE
     end
 
-  (* SML text of an `int -> t -> RuneCompiler.pretty` printer for t *)
+  (* SML text of a `RuneShow.at -> t -> RuneCompiler.pretty` printer for t *)
   fun printer (g : gen, t : ty) : string =
     case prune t of
       TVar _ => "RuneShow.hidden"
@@ -279,13 +279,13 @@ struct
      for one, a tuple of them for more *)
   and installed (g : gen, key : string, args : ty list) : string =
     let
-      fun one a = "RuneShow.argument " ^ printer (g, a)
+      fun one a = "RuneShow.argument (d, " ^ printer (g, a) ^ ")"
       val shown =
         case args of
           [] => "()"
         | [a] => one a
         | _ => "(" ^ String.concatWith ", " (List.map one args) ^ ")"
-    in "(RuneShow.installed (" ^ quote key ^ ", " ^ shown ^ "))" end
+    in "(RuneShow.installed (" ^ quote key ^ ", fn d => " ^ shown ^ "))" end
 
   (* the function that shows the datatype c at args, made once *)
   and datatypeAt (g : gen, c : tycon, cons : (string * Env.valstatus) list, args : ty list) : string =
@@ -357,7 +357,7 @@ struct
           val g = newGen env
           val lines =
             List.map (fn (n, t, value) =>
-                        "val () = RuneShow.echo (" ^ quote n ^ ", fn () => " ^ printer (g, t) ^ " (!RuneCompiler.printDepth) ("
+                        "val () = RuneShow.echo (" ^ quote n ^ ", " ^ printer (g, t) ^ ", ("
                         ^ value ^ "), " ^ quote (typeIn env t) ^ ")") bound
             @ List.map (fn (path, n, a) =>
                           "val () = RuneShow.addExn (fn d => fn e => case e of " ^ path ^ " a => SOME (RuneShow.con1 d ("

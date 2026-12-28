@@ -536,7 +536,8 @@ later declaration hid or a `local` declared. Four limits cut a value short
 with `...`: `Compiler.printDepth` (20) levels from the outside in,
 `Compiler.printLength` (100) items of a list, an array or a vector,
 `Compiler.stringLength` (1,000) characters of a string, and 10,000 parts of
-a value in all (`RuneCompiler.printNodes`).
+a value in all (`RuneCompiler.printNodes`), each value's its own, though two
+fibers show one each at the same time.
 
 How much the REPL says of a declaration is `RuneCompiler.feedback`:
 `"normal"`; `"concise"`, its values and not the types it declared;
