@@ -1189,6 +1189,9 @@ int vm_become(VM *vm, const char *path) {
     next->shared->host = vm->shared->host;
     next->shared->gc_log = vm->shared->gc_log;
     next->gc_log_t0 = vm->gc_log_t0;
+    next->events = vm->events;
+    next->shared->events_file = vm->shared->events_file;
+    next->shared->events_from = vm->shared->events_from;
     next->shared->gc_verify = vm->shared->gc_verify;
     JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
     memset(&vm->jit_own, 0, sizeof own);

@@ -96,8 +96,8 @@ struct
 end
 
 (* RuneShow: the pieces of the printers the REPL makes for each value it
-   shows (src/repl/show.sml): one for each type, given the depth left, at
-   which a value prints as `...`, and the value, to a document
+   shows (src/repl/show.sml): one for each type, given where in the value
+   that is shown it stands (`at`) and its own value, to a document
    (RuneCompiler.pretty) that the REPL lays out at the terminal's width
    (docs/plans/repl.md, D16). A part of a value carries its role of the
    palette -- a number, a string, a constructor -- as a ContextProperty
@@ -119,12 +119,16 @@ struct
 
   val dots : pretty = role ("repl.ui", "...")
 
-  (* the parts of the value being shown that are left to show *)
-  val budget = ref 0
+  (* where in the value being shown a part of it is: the depth that is left
+     there, and the parts that are left to show of the whole value, one count
+     for all of it and for no other value: another fiber may show one
+     meanwhile *)
+  type at = {depth : int, left : int ref}
 
-  (* a part: `...` where the depth or the budget is spent *)
-  fun cut (d : int, f : unit -> pretty) : pretty =
-    if d <= 0 orelse !budget <= 0 then dots else (budget := !budget - 1; f ())
+  (* a part, given where its own parts are: `...` where the depth or the
+     count is spent *)
+  fun cut ({depth, left} : at, f : at -> pretty) : pretty =
+    if depth <= 0 orelse !left <= 0 then dots else (left := !left - 1; f {depth = depth - 1, left = left})
 
   (* the items between brackets, each after a comma and a break, aligned
      after the opening: on one line where they fit, and else, for a tuple
@@ -142,12 +146,12 @@ struct
   val filled = sequence' false
 
   (* the first printLength items, and `...` for the rest *)
-  fun limited (n : int, item : int -> pretty) : pretty list =
+  fun limited ({left, ...} : at, n : int, item : int -> pretty) : pretty list =
     let
       val shown = Int.min (n, Int.max (0, !RuneCompiler.printLength))
       fun go k =
         if k >= shown then (if n > shown then [dots] else [])
-        else if !budget <= 0 then [dots]
+        else if !left <= 0 then [dots]
         else item k :: go (k + 1)
     in go 0 end
 
@@ -178,11 +182,12 @@ struct
        then s else s ^ ".0"
     end
 
-  fun int (_ : int) (i : int) = role ("syn.number", Int.toString i)
-  fun word (_ : int) (w : word) = role ("syn.number", "0wx" ^ Word.toString w)
-  fun real (_ : int) (r : real) = role ("syn.number", realText r)
-  fun char (_ : int) (c : char) = role ("syn.string", "#\"" ^ Char.toString c ^ "\"")
-  fun string (_ : int) (s : string) =
+  fun int (_ : at) (i : int) = role ("syn.number", Int.toString i)
+  fun hex (digits : string) : pretty = role ("syn.number", "0wx" ^ digits)
+  fun word (_ : at) (w : word) = hex (Word.toString w)
+  fun real (_ : at) (r : real) = role ("syn.number", realText r)
+  fun char (_ : at) (c : char) = role ("syn.string", "#\"" ^ Char.toString c ^ "\"")
+  fun string (_ : at) (s : string) =
     if size s <= Int.max (0, !RuneCompiler.stringLength) then role ("syn.string", "\"" ^ String.toString s ^ "\"")
     else RuneCompiler.PrettyBlock (0, false, [],
            [role ("syn.string", "\"" ^ String.toString (String.substring (s, 0, Int.max (0, !RuneCompiler.stringLength))) ^ "\""),
@@ -238,50 +243,54 @@ struct
       if n <= shown then wideRole (text, width)
       else RuneCompiler.PrettyBlock (0, false, [], [wideRole (text, width), dots])
     end
-  fun unit (_ : int) () = str "()"
-  fun function (_ : int) (_ : 'a) = role ("syn.keyword", "fn")
-  fun hidden (_ : int) (_ : 'a) = role ("repl.ui", "?")
-  fun list (f : int -> 'a -> pretty) (d : int) (xs : 'a list) =
-    cut (d, fn () =>
+  fun unit (_ : at) () = str "()"
+  fun function (_ : at) (_ : 'a) = role ("syn.keyword", "fn")
+  fun hidden (_ : at) (_ : 'a) = role ("repl.ui", "?")
+  fun list (f : at -> 'a -> pretty) (d : at) (xs : 'a list) =
+    cut (d, fn d =>
       let
         val n = List.length xs
         val v = Vector.fromList (List.take (xs, Int.min (n, Int.max (0, !RuneCompiler.printLength))))
-      in filled ("[", "]", limited (n, fn k => f (d - 1) (Vector.sub (v, k)))) end)
-  fun tuple (d : int) (fs : (int -> pretty) list) =
-    cut (d, fn () => sequence ("(", ")", List.map (fn f => f (d - 1)) fs))
-  fun record (d : int) (fs : (string * (int -> pretty)) list) =
-    cut (d, fn () => sequence ("{", "}", List.map (fn (l, f) =>
+      in filled ("[", "]", limited (d, n, fn k => f d (Vector.sub (v, k)))) end)
+  fun tuple (d : at) (fs : (at -> pretty) list) =
+    cut (d, fn d => sequence ("(", ")", List.map (fn f => f d) fs))
+  fun record (d : at) (fs : (string * (at -> pretty)) list) =
+    cut (d, fn d => sequence ("{", "}", List.map (fn (l, f) =>
                                                     RuneCompiler.PrettyBlock (2, false, [],
-                                                      [str (l ^ " ="), RuneCompiler.PrettyBreak (1, 0), f (d - 1)])) fs))
+                                                      [str (l ^ " ="), RuneCompiler.PrettyBreak (1, 0), f d])) fs))
   fun con0 (name : string) = role ("syn.constructor", name)
-  fun con1 (d : int) (name : string, f : int -> pretty) =
-    cut (d, fn () => RuneCompiler.PrettyBlock (2, false, [], [role ("syn.constructor", name), RuneCompiler.PrettyBreak (1, 0),
-                                                              arg (f (d - 1))]))
-  fun reference (f : int -> 'a -> pretty) (d : int) (r : 'a ref) =
-    cut (d, fn () => RuneCompiler.PrettyBlock (2, false, [], [role ("syn.constructor", "ref"), RuneCompiler.PrettyBreak (1, 0),
-                                                              arg (f (d - 1) (!r))]))
-  fun array (f : int -> 'a -> pretty) (d : int) (a : 'a array) =
-    cut (d, fn () => filled ("fromList[", "]", limited (Array.length a, fn k => f (d - 1) (Array.sub (a, k)))))
-  fun vector (f : int -> 'a -> pretty) (d : int) (v : 'a vector) =
-    cut (d, fn () => filled ("#[", "]", limited (Vector.length v, fn k => f (d - 1) (Vector.sub (v, k)))))
+  fun con1 (d : at) (name : string, f : at -> pretty) =
+    cut (d, fn d => RuneCompiler.PrettyBlock (2, false, [], [role ("syn.constructor", name), RuneCompiler.PrettyBreak (1, 0),
+                                                              arg (f d)]))
+  fun reference (f : at -> 'a -> pretty) (d : at) (r : 'a ref) =
+    cut (d, fn d => RuneCompiler.PrettyBlock (2, false, [], [role ("syn.constructor", "ref"), RuneCompiler.PrettyBreak (1, 0),
+                                                              arg (f d (!r))]))
+  fun array (f : at -> 'a -> pretty) (d : at) (a : 'a array) =
+    cut (d, fn d => filled ("fromList[", "]", limited (d, Array.length a, fn k => f d (Array.sub (a, k)))))
+  fun vector (f : at -> 'a -> pretty) (d : at) (v : 'a vector) =
+    cut (d, fn d => filled ("#[", "]", limited (d, Vector.length v, fn k => f d (Vector.sub (v, k)))))
 
   (* Exceptions with their arguments: the REPL registers a printer for each
      exception constructor a declaration declares, made where the
      constructor is in scope, and one for each of the Basis's; the newest
      that takes an exception shows it, and one that none takes shows by its
-     name (docs/plans/repl.md, M7) *)
-  val exnPrinters : (int -> exn -> pretty option) list ref = ref []
-  fun addExn (p : int -> exn -> pretty option) : unit = RuneLock.change (exnPrinters, fn ps => (p :: ps, ()))
-  fun exn (d : int) (e : exn) : pretty =
+     name (docs/plans/repl.md, M7). A printer says `taken` of what it shows
+     and `passed` of the rest: the REPL's text cannot write SOME and NONE,
+     which are names that the session may have given to something else. *)
+  val taken : pretty -> pretty option = SOME
+  val passed : pretty option = NONE
+  val exnPrinters : (at -> exn -> pretty option) list ref = ref []
+  fun addExn (p : at -> exn -> pretty option) : unit = RuneLock.change (exnPrinters, fn ps => (p :: ps, ()))
+  fun exn (d : at) (e : exn) : pretty =
     let
       fun first [] = role ("syn.constructor", General.exnName e)
         | first (p :: rest) = case p d e of SOME shown => shown | NONE => first rest
     in first (!exnPrinters) end
 
-  (* a value bound by a declaration, as the REPL echoes it: the value made
-     with a fresh budget *)
-  fun echo (name : string, shown : unit -> pretty, ty : string) =
-    (budget := !RuneCompiler.printNodes; !RuneCompiler.echoHook (name, shown (), ty))
+  (* a value bound by a declaration, as the REPL echoes it: its name, the
+     printer of its type, itself, and the text of its type *)
+  fun echo (name : string, printer : at -> 'a -> pretty, v : 'a, ty : string) =
+    !RuneCompiler.echoHook (name, printer {depth = !RuneCompiler.printDepth, left = ref (!RuneCompiler.printNodes)} v, ty)
 
   (* The printers of Compiler.addPrettyPrinter, by the name of their type
      (UnitBasis.stableName), each kept at a type of its own and taken out at
@@ -293,12 +302,14 @@ struct
     RuneLock.change (printers, fn ps => ((key, cast f) :: List.filter (fn (k, _) => k <> key) ps, ()))
   fun hasPrinter (key : string) : bool = List.exists (fn (k, _) => k = key) (!printers)
   (* the printer of the type key names, given how to show its arguments *)
-  fun installed (key : string, args : 'a) (d : int) (v : 'b) : pretty =
+  fun installed (key : string, args : at -> 'a) (d : at) (v : 'b) : pretty =
     case List.find (fn (k, _) => k = key) (!printers) of
-      SOME (_, p) => (cast p : int -> 'a -> 'b -> RuneCompiler.pretty) d args v
+      SOME (_, p) => (cast p : int -> 'a -> 'b -> RuneCompiler.pretty) (#depth d) (args d) v
     | NONE => hidden d v
-  (* an argument of the type, as a printer of the type is given it *)
-  fun argument (f : int -> 'a -> pretty) : 'a * int -> RuneCompiler.pretty = fn (v, d) => f d v
+  (* an argument of the type, as a printer of the type is given it: the depth
+     is the printer's to say, the parts left are the value's *)
+  fun argument (d : at, f : at -> 'a -> pretty) : 'a * int -> RuneCompiler.pretty =
+    fn (v, depth) => f {depth = depth, left = #left d} v
 end
 
 (* Compiler: what a program can ask of the compiler it runs beside.

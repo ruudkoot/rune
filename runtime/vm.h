@@ -953,6 +953,7 @@ typedef struct VM {
     struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
 
     struct VM *next_worker;  /* (FOR_WORKERS) */
+    struct Events *events;   /* where it writes what happens in it (runtime/events.h); NULL without --events */
     struct Worker *own;      /* what a worker among several has of its own (runtime/world.h); NULL where it is the only one */
 
     /* ---- native code made for fibers (register/jit/aot.c): where it goes
@@ -1071,6 +1072,8 @@ typedef struct VMShared {
        the log, the calls of vm_gc, the monotonic time of every collection in
        all and of the longest, and what the pass in progress has counted */
     FILE *gc_log;
+    FILE *events_file;       /* --events, whose times are from events_from (runtime/events.h) */
+    int64_t events_from;
     int64_t gc_log_t0;       /* sys_clock_ns when the log was opened */
     uint64_t gc_calls;
     int64_t gc_ns;

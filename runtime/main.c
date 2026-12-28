@@ -8,6 +8,7 @@
 #include "intinf.h"
 #include "sys/sys.h"
 #include "fiber.h"
+#include "events.h"
 #include "world.h"
 #include "io_ops.h"
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
@@ -64,6 +65,7 @@ static void usage(void) {
         "                  off (the default), roots (the slots a full collection took as roots)\n"
         "                  or all (every slot); a deep stack, fewer full collections, a larger heap\n"
         "  --gc-log FILE   write a line about every collection into FILE (docs/runtime.md)\n"
+        "  --events FILE   write what the workers do, and when, into FILE at the end (docs/runtime.md, The events)\n"
         "  --gc-verify     check the heap before and after every collection (testing the collector)\n"
         "  --gc-compact    compact the old space at every full collection (testing the collector)\n"
         "  --gc-stress-full  make --gc-stress's collection a full one (testing the collector)\n"
@@ -281,7 +283,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     int jit_check = 0, jit_given = 0;
     JitOptions jit;
     memset(&jit, 0, sizeof jit);
-    const char *resume = NULL, *restore = NULL, *gc_log = NULL, *name = NULL, *io = NULL, *io_from = "--io";
+    const char *resume = NULL, *restore = NULL, *gc_log = NULL, *events = NULL, *name = NULL, *io = NULL, *io_from = "--io";
 #ifdef RUNE_CENSUS
     const char *census_dir = NULL;
     size_t census_every_arg = 32768, census_fields = 1, census_ids = 0;
@@ -331,6 +333,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         else if (strcmp(argv[i], "--restore") == 0 && i + 1 < argc) restore = argv[++i];
         else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) name = argv[++i];
         else if (strcmp(argv[i], "--gc-log") == 0 && i + 1 < argc) gc_log = argv[++i];
+        else if (strcmp(argv[i], "--events") == 0 && i + 1 < argc) events = argv[++i];
         else if (strcmp(argv[i], "--gc-verify") == 0) gc_verify = 1;
         else if (strcmp(argv[i], "--gc-compact") == 0) gc_compact = 1;
         else if (strcmp(argv[i], "--gc-stress-cycles") == 0) gc_stress_cycles = 1;
@@ -412,7 +415,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         else break;
     }
     if (linked && i < argc) { fprintf(stderr, "runevm: RUNEVM_OPTIONS: %s is not an option\n", argv[i]); return 2; }
-    if (host && (resume || restore || gc_log || disasm || jit.perf_map || jit.dump)) {
+    if (host && (resume || restore || gc_log || events || disasm || jit.perf_map || jit.dump)) {
         fprintf(stderr, "runevm: --copies: not with an option that names one world or one file for them all\n");
         return 2;
     }
@@ -500,6 +503,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             heap_nursery(vm, nursery);
         }
         if (gc_log) heap_log_open(vm, gc_log);
+        if (events && !events_open(vm, events)) return 2;
         /* arguments after the file take the place of those the world was
            saved with (CommandLine.arguments), and after `--` even none: a
            REPL's boot image is started with the files it is to use
@@ -608,6 +612,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->gc.heap_stack = heap_stack;
     heap_nursery(vm, nursery);
     if (gc_log) heap_log_open(vm, gc_log);
+    if (events && !events_open(vm, events)) return 2;
 #ifdef RUNE_CENSUS
     /* the census VM interprets everything: the JIT allocates in line
        (runtime/register/jit/masm.c) with its own idea of the header */

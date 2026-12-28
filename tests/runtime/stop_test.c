@@ -3,7 +3,8 @@
    out (tests/concurrency/models/Stop.tla, the seeds check_then_set,
    safe_no_recheck, loser_spins, ack_before_clear and hs_no_claim), what
    world_go says of who calls it, and then threads that stop one another as
-   fast as they can; and what a worker is that has loaded a unit, or forked.
+   fast as they can; and what a worker is that has loaded a unit, or forked,
+   or that finds the program ended.
 
    world.c is compiled with its places (RUNE_PLACES): world_at below holds a
    worker there until the others are where the schedule has them, so that a
@@ -35,6 +36,7 @@ static struct {
 } now;
 #define NOTE(e) do { sys_lock_take(lock); e; sys_cond_signal(changed, 1); sys_lock_give(lock); } while (0)
 #define UNTIL(e) do { sys_lock_take(lock); while (!(e)) sys_cond_wait(changed, lock); sys_lock_give(lock); } while (0)
+enum { ENDED = 100 };                /* the last schedule, from which a worker does not come back */
 #define A vms[0]                     /* the worker that is stopped, whose fiber is the program's first */
 #define B vms[1]                     /* the one that stops it */
 
@@ -69,6 +71,9 @@ void world_at(VM *vm, int place) {
         break;
     case 6:   /* B has let the world go, and is held until A's stop waits for it */
         if (vm == B && place == AT_WENT) UNTIL(now.came[0][AT_WAITS]);
+        break;
+    case ENDED:   /* A has found that the program ended, and is held until B's next stop waits for it */
+        if (vm == A && place == AT_RETIRES) UNTIL(now.turned && now.came[1][AT_WAITS]);
         break;
     }
 }
@@ -221,6 +226,7 @@ static void both(int k) {
 /* ---- all of them at once: each stops the world, goes out of it and comes
    back, and takes the scheduler's lock, and what each does is of one thing at a time */
 #define ROUNDS 20000
+static int steps;   /* what is done so far, for who watches */
 static int holder, inside[WORKERS];
 static uint64_t under_stop, under_lock, won;
 static void hammer(SysThread *self, void *arg) {
@@ -231,6 +237,7 @@ static void hammer(SysThread *self, void *arg) {
     (void)self;
     world_inside(vm);
     for (int i = 0; i < ROUNDS; i++) {
+        if (i % 100 == 0) __atomic_fetch_add(&steps, 1, __ATOMIC_SEQ_CST);
         __atomic_store_n(&inside[me], 1, __ATOMIC_SEQ_CST);
         if (__atomic_load_n(&holder, __ATOMIC_SEQ_CST)) { sys_lock_take(lock); fail("a worker runs in a world that is stopped"); sys_lock_give(lock); }
         __atomic_store_n(&inside[me], 0, __ATOMIC_SEQ_CST);
@@ -287,6 +294,7 @@ static void passes(SysThread *self, void *arg) {
         __atomic_fetch_add(&passed, 1, __ATOMIC_SEQ_CST);
         if (!first) continue;
         until(&passed, i * WORKERS);
+        if (i % 100 == 0) __atomic_fetch_add(&steps, 1, __ATOMIC_SEQ_CST);
         if (__atomic_load_n(&took, __ATOMIC_SEQ_CST) != i) { fail("a limit that was armed once is not one worker's"); _Exit(1); }
     }
 }
@@ -332,12 +340,38 @@ static void forked(VM *vm, VM *forks) {
     forks->shared->sched.catches = NULL;
 }
 
-/* a stop that never comes: said after a minute, in place of a test that hangs */
+/* The program ends, and who ends it stops the world again, for what the files
+   hold, as another worker finds that it has ended: that one tells the stop that it
+   is outside. It is there until the process is gone, and its thread with it. */
+static void leaves(SysThread *self, void *arg) {
+    (void)self; (void)arg;
+    while (!(vm_asked(A) & INTERRUPT_STOP)) sys_time_sleep(1);
+    world_safepoint(A);
+    fail("a worker comes back to a program that has ended");
+}
+static void ended(void) {
+    memset(&now, 0, sizeof now);
+    now.number = ENDED;
+    vm_interrupt_bits(A, INTERRUPT_STOP, 0);
+    world_inside(A);
+    if (!sys_thread_start(leaves, NULL, (size_t)1 << 20)) { fail("no thread"); return; }
+    world_inside(B);
+    world_ends(B);
+    UNTIL(now.came[0][AT_RETIRES]);
+    NOTE((now.came[1][AT_WAITS] = 0, now.turned = 1));
+    world_stopped(B);
+    world_go(B);
+}
+
+/* a stop that never comes: said after a minute in which nothing goes on, in
+   place of a test that hangs (threads that wait for one another in turn take their time where
+   there are many others) */
 static int done;
 static void watch(SysThread *self, void *arg) {
     (void)self; (void)arg;
-    for (int i = 0; i < 600; i++) {
+    for (int i = 0, seen = 0, now_; i < 600; i++) {
         if (__atomic_load_n(&done, __ATOMIC_SEQ_CST)) return;
+        if ((now_ = __atomic_load_n(&steps, __ATOMIC_SEQ_CST)) != seen) { seen = now_; i = 0; }
         sys_time_sleep(100000);
     }
     printf("FAIL a stop that never comes (schedule %d)\n", now.number);
@@ -365,13 +399,16 @@ int main(void) {
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
         /* (7 schedules, three of them of two stops) */
         if (under_stop != won) fail("a stop was counted twice, or two were at once");
-        if (vm->shared->world->stops != won + 10) fail("the world's count of its stops is another");
+        uint64_t stops = 0;
+        FOR_WORKERS(vm, k) stops += k->own->stops;
+        if (stops != won + 10) fail("the workers' counts of their stops are others");
         taken = won > 0 && under_lock > 0;
         if (!taken) fail("nobody stopped the world");
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(passes, vms[i], (size_t)1 << 20);
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
         stays(vm);
         forked(vm, vms[2]);
+        ended();
     }
     __atomic_store_n(&done, 1, __ATOMIC_SEQ_CST);
     sys_thread_join(watcher);

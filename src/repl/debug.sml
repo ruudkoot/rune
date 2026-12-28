@@ -237,7 +237,7 @@ struct
   fun show (vars : (string * Types.ty * string) list) : unit =
     let
       fun compiled () =
-        case ReplShow.echoesOf (!ReplSession.env, vars, []) of
+        case ReplShow.echoesOf (!ReplSession.env, vars) of
           NONE => NONE
         | SOME (text, extra) =>
             let

@@ -2,6 +2,7 @@
    rules, and the scheduler's lock. */
 #include "world.h"
 #include "io_ops.h"
+#include "events.h"
 #include "gc/gc.h"
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,7 @@ static inline int works(const VM *k) { return k->fiber != &k->own->nobody; }
    asleep until it is, told. */
 static void leave(VM *vm) {
     World *w = vm->own->world;
+    if (vm->events && !LOOK(vm->own->outside) && LOOK(w->request) && LOOK(w->stopper) != vm) EVENT(vm, EV_STOP_ANSWERS, 0, 0);
     TELL(vm->own->outside, 1);
     if (LOOK(w->request)) {
         sys_lock_take(w->door);
@@ -90,9 +92,27 @@ void world_safepoint(VM *vm) {
     cuts_heard(vm);
 }
 
-static int all_outside(const VM *vm) {
-    FOR_WORKERS(vm, k) if (k != vm && !LOOK(k->own->outside)) return 0;
-    return 1;
+/* All at one look. When each was seen first is noted on the way, by the clock
+   after it was, since the next may answer while this one is looked at: `asked`
+   is when they were asked, 0 at the first look, which asks no clock of those
+   that it finds outside. */
+static int all_outside(VM *vm, int64_t asked) {
+    int all = 1;
+    FOR_WORKERS(vm, k) {
+        Worker *own = k->own;
+        if (k == vm) continue;
+        if (!LOOK(own->outside)) { all = 0; continue; }
+        if (own->seen) continue;
+        own->seen = 1;
+        if (!asked && !vm->events) continue;
+        int64_t now = sys_clock_ns();
+        EVENT_AT(vm, EV_STOP_SEES, now, (uint64_t)own->number, 0);
+        if (!asked) continue;
+        own->awaited++;
+        own->answered_ns += now - asked;
+        if (now - asked > own->slowest_ns) own->slowest_ns = now - asked;
+    }
+    return all;
 }
 /* a poll of k's made to come to world_safepoint, as vm_ask_turn has it */
 static void ask(VM *k) {
@@ -116,17 +136,20 @@ int world_stop(VM *vm) {
         return 0;
     }
     int64_t from = sys_clock_ns();
+    EVENT_AT(vm, EV_STOP_ASKS, from, 0, 0);
     TELL(w->stopper, vm);
     TELL(w->request, 1);
-    FOR_WORKERS(vm, k) if (k != vm) ask(k);
-    while (!all_outside(vm)) { AT(vm, AT_WAITS); sys_cond_wait(w->stopped, w->door); }
+    FOR_WORKERS(vm, k) if (k != vm) { k->own->seen = 0; ask(k); }
+    for (int64_t asked = 0; !all_outside(vm, asked); asked = from) { AT(vm, AT_WAITS); sys_cond_wait(w->stopped, w->door); }
     sys_lock_give(w->door);
     TELL(vm->own->outside, 0);
     w->depth = 1;
     w->stopped_at = sys_clock_ns();
-    w->stops++;
-    w->waited_ns += w->stopped_at - from;
-    if (w->stopped_at - from > w->longest_ns) w->longest_ns = w->stopped_at - from;
+    EVENT_AT(vm, EV_STOP_STANDS, w->stopped_at, 0, 0);
+    Worker *own = vm->own;
+    own->stops++;
+    own->waited_ns += w->stopped_at - from;
+    if (w->stopped_at - from > own->longest_ns) own->longest_ns = w->stopped_at - from;
     /* The fibers that the others run, for whoever goes through the stacks:
        each one's context in its struct, as it is for one that waits, and it
        on the list of those that a minor collection takes.
@@ -154,7 +177,9 @@ void world_go(VM *vm) {
             k->top_frame = NULL;
             vm_room_again(k);
         }
-    w->stopped_ns += sys_clock_ns() - w->stopped_at;
+    int64_t now = sys_clock_ns();
+    EVENT_AT(vm, EV_STOP_ENDS, now, 0, 0);
+    vm->own->stopped_ns += now - w->stopped_at;
     sys_lock_take(w->door);
     TELL(w->stopper, NULL);
     TELL(w->request, 0);
@@ -398,6 +423,28 @@ void world_forked(VM *vm) {
     }
 }
 
+void world_report(const VM *vm, FILE *out) {
+    Worker all = {0};
+    int n = 0;
+    FOR_WORKERS(vm, k) {
+        const Worker *own = k->own;
+        n++;
+        all.stops += own->stops;
+        all.waited_ns += own->waited_ns;
+        all.stopped_ns += own->stopped_ns;
+        if (own->longest_ns > all.longest_ns) all.longest_ns = own->longest_ns;
+    }
+    fprintf(out, "runevm: %d workers: %llu stops, %lld ns until all stood, %lld ns at most, %lld ns stopped\n", n, (unsigned long long)all.stops,
+            (long long)all.waited_ns, (long long)all.longest_ns, (long long)all.stopped_ns);
+    FOR_WORKERS(vm, k) {
+        const Worker *own = k->own;
+        fprintf(out, "runevm: worker %d: %llu instructions, %llu bytes; %llu stops, %lld ns until all stood, %lld ns at most, %lld ns stopped; "
+                "waited for %llu times, %lld ns, %lld ns at most\n", own->number, (unsigned long long)k->instructions,
+                (unsigned long long)k->bytes_allocated, (unsigned long long)own->stops, (long long)own->waited_ns, (long long)own->longest_ns,
+                (long long)own->stopped_ns, (unsigned long long)own->awaited, (long long)own->answered_ns, (long long)own->slowest_ns);
+    }
+}
+
 /* ---- the end ---- */
 
 /* The program's end began in another worker. This one runs no fiber any
@@ -409,7 +456,8 @@ void world_retires(VM *vm) {
     int held = own->held != 0;
     own->held = 1;
     own->retired = 1;
-    if (!held) { TELL(own->outside, 1); sys_lock_take(vm->shared->world->sched); pass(vm); }
+    AT(vm, AT_RETIRES);
+    if (!held) { leave(vm); sys_lock_take(vm->shared->world->sched); pass(vm); }   /* (who ends the program may wait for it, in a stop) */
     world_nobody(vm);
     if (own->idle && !own->woken) vm->shared->world->nidle--;
     own->idle = 0;
@@ -459,4 +507,5 @@ VM *world_of_io(const VM *vm, const struct Io *io) { (void)io; return vm->shared
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
 void world_cut(VM *k, int kind) { (void)k; (void)kind; }
 void world_nobody(VM *vm) { (void)vm; }
+void world_report(const VM *vm, FILE *out) { (void)vm; (void)out; }
 #endif

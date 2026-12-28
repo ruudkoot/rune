@@ -18,10 +18,16 @@ fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s 
 fun caught f = f () handle SML90.Interrupt => "interrupted"
 val () = say ("catches: " ^ Bool.toString (Runtime.catchInterrupt ()))
 
-(* Ctrl-C a little later, from outside *)
+(* Ctrl-C a little later, from outside: asked for by a fiber, which runs once
+   this one waits or gives up its turn, since a slow machine may take longer to
+   get there than the interrupt does *)
 val spawn = _prim "posix_spawn" : string * string list * string list * int * int list -> int
-fun soon () = P.wordToPid (SysWord.fromInt (spawn ("/bin/sh", ["sh", "-c", "sleep 0.1; kill -INT $PPID"], [], 0, [~1, ~1, ~1])))
-fun reaped pid = ignore (P.waitpid (P.W_CHILD pid, []))
+fun soon () =
+  let val pid = ref NONE
+  in ignore (Fiber.spawn (fn () => pid := SOME (P.wordToPid (SysWord.fromInt (spawn ("/bin/sh", ["sh", "-c", "sleep 0.1; kill -INT $PPID"], [], 0, [~1, ~1, ~1]))))));
+     pid
+  end
+fun reaped pid = case !pid of SOME p => ignore (P.waitpid (P.W_CHILD p, [])) | NONE => (Fiber.yield (); reaped pid)
 fun sleeper () = ignore (Fiber.spawn (fn () => OS.Process.sleep (Time.fromSeconds 100000)))
 val () = sleeper ()
 
@@ -49,10 +55,10 @@ val () = say ("a read: " ^ caught (fn () => read (infd, 10)))
 val () = reaped pid
 val _ = write (outfd, "after")
 val () = say ("the next: " ^ read (infd, 10))
-val pid = soon ()
 val gone = ref 0 and fd = SysWord.toInt (Posix.FileSys.fdToWord outfd)
 fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1))
 val text = again ("x", 1000000)
+val pid = soon ()
 val () = say ("a write: " ^ caught (fn () => ((_prim "ref_set" : int ref * int -> unit) (gone, (_prim "posix_write" : int * string -> int) (fd, text)); spin 0))
               ^ ", " ^ (if !gone > 0 andalso !gone < size text then "some of it gone" else "WRONG: " ^ Int.toString (!gone)))
 val () = reaped pid
@@ -91,10 +97,10 @@ val pid = soon ()
 val () = say ("while another runs: " ^ caught (fn () => Int.toString (Fiber.park (Fiber.wait ()))))
 val () = reaped pid
 val pid = soon ()
-val () = say ("and it computes too: " ^ caught (fn () => let fun spin n = spin (n + 1) in spin 0 end))
+val () = say ("and it computes too: " ^ caught (fn () => let fun spin n = spin (n + 1) in Fiber.yield (); spin 0 end))
 val () = reaped pid
-val pid = soon ()
 val _ = Runtime.maskInterrupt true
+val pid = soon ()
 val () = say (caught (fn () => (reaped pid; Fiber.yield (); "masked")) ^ ", " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); missed ())))
 
 (* another asks for it, and is kept for that where nothing else has its name;
@@ -163,5 +169,5 @@ val _ = write (outfd, "in time")
 fun hold () = if Time.< (Runtime.clock (), until) then hold () else ()
 val () = hold ()
 val () = say ("after what had come: " ^ a () ^ ", " ^ !came)
-val () = List.app IO.close [infd, outfd]
+val () = (List.app IO.close [infd, outfd]; drain ())
 val () = say (Int.toString (stat outside) ^ " waits, " ^ Int.toString (stat live) ^ " fibers")

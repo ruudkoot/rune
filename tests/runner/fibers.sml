@@ -68,7 +68,7 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
+                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos", "shows"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
   val waiting = "children" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
@@ -979,7 +979,7 @@ struct
                @ [tagged ["test-register-native", "component:native"]
                     (Test.requires ["native-host"]
                        (Test.describe "native" (List.map (fn k => Oracles.job (k, ["fibers-native", k], [], 1, 1000, 3600)) nativePrograms)))]
-               @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
+               @ [Test.needs ["build/io_test", "build/librunevm.a", "build/native-link.txt"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
          tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting))),

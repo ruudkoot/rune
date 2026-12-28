@@ -240,7 +240,8 @@ keep these invariants:
   that may take long is made in C (`IN_C`, and `IN_C_LONG` where what it waits
   for may be another fiber's doing, which gives the lock back; docs/runtime.md,
   *In C*), with no value and nothing of the `VM` touched inside; and one that
-  needs every worker still says so in `prim_needs`. A program of `tests/fibers` is in
+  needs every worker still says so in `prim_needs`. What a worker does that a
+  trace should tell is an `EVENT` (`runtime/events.h`). A program of `tests/fibers` is in
   one of the lists of `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is

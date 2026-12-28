@@ -280,7 +280,11 @@ struct
           val () = assertEqStr (String.concatWith " " (List.map #identity ends), #identity (MS.ending supDir), "MidSupport.ending")
           val noEndDir = OS.Path.joinDirFile {dir = tmpDir, file = "no_end_" ^ tgt}
           val () = OS.FileSys.mkDir noEndDir
-          val () = FileIo.writeText (OS.Path.joinDirFile {dir = noEndDir, file = "units"}, u1Path ^ "\n")
+          val () =
+            let val out = TextIO.openOut (OS.Path.joinDirFile {dir = noEndDir, file = "units"}) in
+              (TextIO.output (out, u1Path ^ "\n"); TextIO.closeOut out)
+              handle e => (TextIO.closeOut out handle _ => (); raise e)
+            end
           val () = expectSupportErr ("ending of a layer without one", fn () => MS.ending noEndDir)
 
           val tailU = mkTailUnit (tgt, layer)

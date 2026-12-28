@@ -429,7 +429,8 @@ What it is and is not:
   taken for a pointer that is not one, and nothing is scanned
   conservatively.
 * **Stop-the-world, in pieces.** The program does not run during a
-  collection, and there is no second thread. A minor collection copies
+  collection: one worker makes it, and the others, where there are any, stand
+  meanwhile ([Workers](#workers)). A minor collection copies
   what of the nursery is live; the throughput collector's full collection
   marks all that is live, the data that has been live since the program
   started with it, in one pause; the low-pause collector's marking is cut
@@ -672,7 +673,10 @@ what `Runtime.stats` says is live.
   marks, and every slice marks a few hundred bytes, a slice coming every 64
   bytes allocated, so that `make test-gc` and `make test-stress` run every
   store of the suites while a cycle marks; with `--gc-stress-full`, every
-  such collection is a full one. With `--nursery 0` every such
+  such collection is a full one. Each leaves an error of its own in C's `errno`, as
+  what a collection asks of the system may: an allocation puts back what was there,
+  since a primitive that failed answers with an object first and is asked for its
+  reason then. With `--nursery 0` every such
   allocation moves everything, which is how `make test-stress` (every 101st
   allocation: the interpreters with `--nursery 0`, the JIT with a nursery
   of 4 KiB) finds a primitive that keeps a heap pointer in a C variable
@@ -1501,6 +1505,52 @@ an instance of its own (`runtime/register/many_loop.c`).
 exception -- stops the world once more and takes it for itself: the others run no fiber
 any more, and serve their contexts until the process is gone, so that what
 was written still reaches its file.
+
+### What is counted, and the events
+
+Each worker counts what it does; `--count`, `Runtime.stats` and the figures of
+GMP and of the general path of calls are the sums, taken while the world stands
+or once it has ended. `--stats` says beside them, for the stops of all the
+workers and of each: how many it made, how long it waited until all the others
+were outside, in all and at most, and how long the world stood; and how often
+and how long the others waited for it. A worker that was outside when it was
+asked is not one that was waited for.
+
+`runevm --events FILE` writes what happens in each worker, and when, into a
+buffer of the worker's own, without a lock (`runtime/events.h`), and all of
+them into FILE in the order of time as the program ends: the first
+16,777,216 of each worker, and how many came after. Without the option an event costs a look at
+one word, and with it a program of one worker counts what it counts without.
+Its times are the clock's and so another in every run. A program that is
+replaced (`Posix.Process.exec`) writes nothing, nor does the child of a fork.
+
+    # rune-events 1 workers=4 dropped=0
+    # ns worker event: stop-asks, stop-answers, stop-sees worker, ...
+    33124900 2 stop-asks
+    33125100 0 stop-answers
+    33125300 2 stop-sees 0
+
+A line is the time in nanoseconds since the file was opened, the worker, the
+event, and what it is about. A fiber goes by its number, 0 the program's first
+and the others in the order in which they were spawned. Lines of one time, which
+a clock with steps of 100 ns gives to what several workers do one after the
+other, are in the order of the workers and not of what came first.
+
+| Event | What has happened |
+|---|---|
+| `stop-asks` | the worker is to stop the world: from here on the others are asked |
+| `stop-answers` | a worker that was inside has found that, and is outside next |
+| `stop-sees K` | who asked has seen that worker K is outside. The time from `stop-asks` is the time to stop of that worker |
+| `stop-stands`, `stop-ends` | all are outside; they go on |
+| `collects`, `collected PASS BYTES` | a pass of the collector (`minor`, `full`, or a `mark`ing slice), and the bytes in the heap after it |
+| `spawns F`, `ends F` | a fiber is made, and is over |
+| `ready F` | it may run: it was made, or what it waited for is there, or its turn is over |
+| `runs F`, `leaves F STATE` | the worker runs it, and does no more: it is `ready` again, `yields`, is `parked` in a wait, `waits` for a suspension, `asks` for something outside the program or `pauses` until an interrupt |
+| `sleeps`, `wakes` | the worker has no fiber to run |
+| `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`) |
+
+While events are written compiled code switches fibers in C and not in line,
+or it would say nothing of it.
 
 ## Interrupts
 
@@ -2844,6 +2894,108 @@ is over as it is submitted, a completion comes some looks after its
 operation, that of a cancelled one too, the system touches the buffer until
 then, some completions come to another context than their operation's, and the
 buffer of a lazy record is the backend's.
+
+## The scheduler's queues
+
+Which task a worker runs next where several workers share the work, how one
+that has none finds some, and how it sleeps and is woken, is a module of its
+own, `runtime/scheduler.c` (`runtime/scheduler.h`), which knows nothing of a
+VM, a heap or a value: a task is a `SchedTask` in something of the caller's,
+a worker is a number, and a sleep and a message are two functions of the
+caller's. **No VM is made with it yet**: the workers of the concurrent-runtime
+roadmap are connected to it by the second half of its M15. A program with one
+worker does not come here then either, and keeps the plain queue of
+`runtime/fiber.c`, with its order and its counts.
+
+**Where a task waits its turn.** A worker has a *slot* for the task that was
+made ready last, which runs next, since what it needs is in the caches; a
+*deque* of 256 places for what the slot held before, of which its owner takes
+the newest and others the oldest (Chase and Lev's); and a queue *behind*, first
+in, first out, for a task that gave up its turn and for what the worker heard
+of from outside. One *injection queue* for all, under a lock, takes what no
+worker made ready. All of them can be taken from by every worker, the slot
+too: whatever lies behind a task that computes for ever is somebody else's to
+run. After three tasks from the slot the other queues have a turn, and every
+61 tasks the queue behind and the injection queue come first once each. The
+oldest task of the deque comes first only when a task's time is over, which
+the caller says (`sched_other`), in turn with the oldest of the other two, and
+not by the count of tasks: a program that forks and joins has few tasks ready
+at once because the newest are finished first, and one of the oldest begun in
+between adds a whole branch. When it was one in 61 as well, a tree of small
+tasks on one worker had 14,383 ready at once, and 20 without.
+
+A queue of a worker's that is full gives its older half to the injection queue
+and does not grow: a growing array would ask for memory where a task is made
+ready, which cannot fail, and the old one would have to be kept until no thief
+reads it, while a worker with 256 tasks waiting has enough for all. The half is
+told of (below) as soon as it is there.
+
+**Finding work.** A worker with nothing of its own looks at every other
+worker once, in an order drawn anew, and at the injection queue, and takes one
+task; from a deque with more than 32 it takes half. Workers that sleep are
+passed over by a word of bits, without a look at their memory. At most half
+of the workers that are awake search at once. Nobody looks around in a loop
+or waits with a time limit for work to come: after one round the worker goes
+to sleep.
+
+**Sleeping and waking.** Whoever puts a task in a queue then sees to it that
+a worker comes by: if one searches, that is enough; if none does and one
+sleeps, it is sent a message, and counts as a searcher from that moment on.
+So a hundred tasks made ready at once wake one worker, and the last searcher
+to find a task wakes the next. A worker that is to sleep registers first and
+then looks at every queue once more, every worker and not the last searcher
+alone, since one that was not allowed to search may be the only one to see a
+task that was put down meanwhile. Between the two there is a fence, as there
+is one between a task put down and the look for a sleeper, so that not both
+miss the other. The look is a fence and a plain read of one word: with nobody
+asleep, making a task ready writes nothing that another worker reads.
+
+A worker sleeps in the context of its operations
+([Operations that wait](#operations-that-wait)), so what wakes it may be a
+completion or a time of its own, and not a message; `sched_next` then gives
+`NULL`, and the caller hears its context, says what became ready
+(`sched_behind`) and asks again before it runs anything. What another thread
+leaves for a worker, a timer it is to wait for or an operation to start, it
+announces by `sched_tell`: a worker asleep until a later time gets a message,
+and one that is awake hears its context once more before it sleeps.
+
+**A task that waits is in one place.** Who takes a task may run it at once.
+So a task that waits is first made known to who will wake it and then put
+away, its context saved and its worker off its stack, and only then does the
+worker let go of it (`sched_leaves`). One that is woken before that is put in
+no queue by who wakes it: each of the two writes the task's word by one
+exchange, and the second puts it in a queue. A task that is made ready twice
+ends the process, since two then believe that it is theirs.
+
+**The rest of the caller's.** While all workers stand still `sched_each`
+gives every task that is ready, for the roots of a collection; `sched_over`
+ends the whole for good; `sched_alone` begins again with one worker in the
+child of a fork.
+
+**How many there are.** A program that may have sixteen workers has one until it
+spawns, and one again in the child of a fork. So a scheduler begins with one,
+and that one says how many there are before it starts the others
+(`sched_lives`): else the only worker of a program that waits for ever would
+wait for fifteen that do not exist, and never be told that it is alone.
+`alone`, which a sleep is given, was so at one moment, and is a reason to look
+for a deadlock and no proof of one.
+
+A thread that watches the workers has nothing to do while they all sleep. It
+says that it rests and then asks `sched_asleep`; a worker looks at what was said
+each time it comes out of `sched_next`, and wakes it. It has to look there and not
+as its sleep ends, since it is counted as asleep a little longer than it
+sleeps, and one whose last look finds a task was counted and never slept.
+
+`sched_counts` says what was done: tasks, steals, looks at
+other workers, sleeps, messages, and messages for nothing.
+
+**What it is held to.** The rule by which workers sleep and are woken is
+`allcheck` of `tests/concurrency/models/Park.tla`, and what a context of
+operations adds to it `Ring.tla`; `tests/runtime/scheduler_test.c` forces
+each counterexample of those models on the C, runs thousands of tasks on 2 to
+16 threads and counts each once; and GenMC tries every execution that the
+memory model of C allows in a few steps of the file as it stands
+([testing.md](testing.md), *The scheduler's queues*).
 
 ## Asking from inside
 

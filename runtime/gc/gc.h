@@ -7,6 +7,8 @@
 #define RUNE_GC_H
 
 #include "vm.h"
+#include "sys/sys.h"
+#include <errno.h>
 
 /* The census VM (runtime/census/census.h) carries an id word in every header, 8 bytes
    more per object: the sizes the stock VM counts and collects by are kept
@@ -236,6 +238,9 @@ Obj *young_next(VM *vm, Obj *o);
 void nursery_number(VM *vm, uint64_t base);
 uint64_t nursery_offset_of(const VM *vm, const void *p);
 void collect_minor(VM *vm);
+/* A collection that --gc-stress asks for leaves an errno, as what any asks of
+   the system may, so that who fails to keep it is found (heap.c, made_room) */
+static inline void gc_stressed_errno(const VM *vm) { if (vm->gc_stress) sys_set_errno(ENOMEM); }
 void gc_queue_grow(VM *vm);
 /* an old object whose fields a collection is to scan */
 static inline void gc_queue(VM *vm, Obj *o) {

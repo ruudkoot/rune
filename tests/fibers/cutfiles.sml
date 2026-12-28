@@ -93,5 +93,6 @@ val () =
     say ("beside another: " ^ a ^ ", " ^ b)
   end
 
+val () = drain ()   (* (one that has given its value may not have ended yet) *)
 val () = List.app (fn s => print (s ^ "\n")) (List.rev (!said))
 val () = print (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits\n")

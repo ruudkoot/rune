@@ -168,9 +168,7 @@ static int full_cheaper(VM *vm) {
    stopped, and what was so before is asked again, since who waits for the
    world may find that another collected meanwhile. An allocation is thus a
    place where the worker may be stopped; no fiber gives way in it, and no
-   interrupt is raised. What it answers is large where it is not young: an
-   address of the caller's for that would cost every allocation of every
-   program the compiler's guard of its frame. */
+   interrupt is raised. */
 static size_t large_room(const VM *vm) {
     size_t used = vm->gc.closed + vm->gc.los_bytes + nursery_drawn(vm);
     return used < vm->gc.size ? vm->gc.size - used : 0;
@@ -210,27 +208,20 @@ static Obj *alloc_among(VM *vm, size_t size, int stress, int minor, int fields, 
         stress = minor = 0;
     }
 }
-static inline Obj *among(VM *vm, size_t size, int stress, int minor, int *large, int fields, int may_fail) {
-    Obj *o = alloc_among(vm, size, stress, minor, fields, may_fail);
-    *large = o && !heap_is_young(vm, o);
-    return o;
-}
-static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kind, int may_fail) {
+static Obj *alloc_young(VM *vm, size_t size, int stress, int fields, int may_fail) {
     /* --gc-stress-cycles: the collection --gc-stress makes a minor one,
        which begins the low-pause collector's cycle or marks a slice of it */
     int minor = stress && vm->gc.stress_cycles;
     if (minor) stress = 0;
     if (size >= vm->gc.los_min) {
-        if (worlds(vm)) return among(vm, size, stress, minor, large, kind_has_fields(kind), may_fail);
+        if (worlds(vm)) return alloc_among(vm, size, stress, minor, fields, may_fail);
         if (minor) collect_minor(vm);
         if (stress || USED_STOCK(vm) > vm->gc.size || STOCK(size) > vm->gc.size - USED_STOCK(vm))
             if (!full_for(vm, STOCK(size), may_fail)) return NULL;
-        *large = 1;
-        int fields = kind_has_fields(kind);
         return may_fail ? los_try(vm, size, fields) : los_alloc(vm, size, fields);
     }
     if (minor || stress || size > vm->alloc.size - vm->alloc.used) {
-        if (worlds(vm)) return among(vm, size, stress, minor, large, 0, may_fail);
+        if (worlds(vm)) return alloc_among(vm, size, stress, minor, 0, may_fail);
         /* the worker's piece of the nursery full, and another left in the
            pool (nursery.c); alloc's room is then all of a piece, which holds
            any object that comes here (nursery_cut) */
@@ -255,6 +246,33 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
     return o;
 }
 
+/* An allocation that its room does not hold, or that a collection comes with.
+   C's errno is what it was after it: a primitive that failed answers with an
+   object -- the empty string, for a read -- and is asked for its reason
+   afterwards (sys_errno), and what a collection asks of the system can leave
+   one of its own there, where it succeeds too: glibc's malloc leaves ENOMEM
+   where the heap's end cannot be moved and a mapping is made in its place, and
+   a system that refuses large pages says so.
+   Out of line, and what it answers is large where it is not young: an
+   address of the caller's for that would cost every allocation of every
+   program the compiler's guard of its frame. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static Obj *made_room(VM *vm, size_t size, int stress, uint8_t kind, int may_fail) {
+    int why = sys_errno(), fields = kind_has_fields(kind);
+    Obj *o = NULL;
+    if (vm->gc.nursery) o = alloc_young(vm, size, stress, fields, may_fail);
+    else if (!(STOCK(size) > vm->gc.size - USED_STOCK(vm) || stress || CENSUS_FORCED()) || full_for(vm, STOCK(size), may_fail)) {
+        if (size <= vm->alloc.size - vm->alloc.used) {
+            o = (Obj *)(vm->alloc.from + vm->alloc.used);
+            vm->alloc.used += size;
+        } else o = alloc_next(vm, size, fields, may_fail);
+    }
+    sys_set_errno(why);
+    return o;
+}
+
 /* (remember: a large object with fields is scanned whole by the next minor
    collection, its fill having no barrier, minor.c's born; 0 where the
    caller fills it with no young pointer, vm_try_array) */
@@ -265,16 +283,15 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     CENSUS_FLUSH();
     int stress = vm->gc_stress && (vm->objects_allocated + vm->boxes_allocated) % vm->gc_stress == 0, large = 0;
     Obj *o;
-    if (vm->gc.nursery) o = alloc_young(vm, size, stress, &large, kind, may_fail);
-    else {
-        if (STOCK(size) > vm->gc.size - USED_STOCK(vm) || stress || CENSUS_FORCED())
-            if (!full_for(vm, STOCK(size), may_fail)) return NULL;
-        if (size <= vm->alloc.size - vm->alloc.used) {
-            o = (Obj *)(vm->alloc.from + vm->alloc.used);
-            vm->alloc.used += size;
-        } else o = alloc_next(vm, size, kind_has_fields(kind), may_fail);
+    if (!stress && size <= vm->alloc.size - vm->alloc.used
+        && (vm->gc.nursery ? size < vm->gc.los_min : STOCK(size) <= vm->gc.size - USED_STOCK(vm) && !CENSUS_FORCED())) {
+        o = (Obj *)(vm->alloc.from + vm->alloc.used);
+        vm->alloc.used += size;
+    } else {
+        o = made_room(vm, size, stress, kind, may_fail);
+        if (!o) return NULL;
+        large = vm->gc.nursery && !heap_is_young(vm, o);
     }
-    if (!o) return NULL;
     ADD_STOCK(vm, size);
     if (kind == K_REAL || kind == K_BOX) { vm->box_bytes_allocated += STOCK(size); vm->boxes_allocated++; vm->young_boxes += size; }
     else { vm->bytes_allocated += STOCK(size); vm->objects_allocated++; }
