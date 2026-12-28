@@ -23,6 +23,7 @@
     X(RUNS, "runs", "fiber", "-")                /* the worker's fiber from here on */ \
     X(LEAVES, "leaves", "fiber", "state")        /* the one that it ran before, and what that does now (fiber.h) */ \
     X(READY, "ready", "fiber", "-")              /* a fiber may run again, or for the first time */ \
+    X(STEALS, "steals", "fiber", "worker")       /* the worker takes it out of another's queues, to run it */ \
     X(ENDS, "ends", "fiber", "-") \
     X(SLEEPS, "sleeps", "-", "-")                /* the worker, which has no fiber */ \
     X(WAKES, "wakes", "-", "-") \

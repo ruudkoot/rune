@@ -19,7 +19,9 @@
    is garbage, the stack and the struct freed (runtime/gc/fibers.c).
 
    The invariant of the switch (tests/concurrency/models/Suspend.pml):
-   nothing makes a fiber runnable before its context is saved. */
+   nothing makes a fiber runnable before its context is saved. Of several
+   workers the scheduler keeps it: a fiber that is made ready while its worker
+   has it is in no queue before that lets go of it (scheduler.h). */
 #ifndef RUNE_FIBER_H
 #define RUNE_FIBER_H
 
@@ -162,11 +164,13 @@ int fiber_file_submits(VM *vm, OpenFile *f, struct IoOp *op);
    until something has come from outside, which is seen to */
 void fiber_hears(VM *vm);
 /* a worker of several asleep in its context, others at work meanwhile, until
-   something comes there, or it is told of a fiber: what has come seen to
-   (world.h). And the first thing that such a worker does: the fiber that it is
-   to run waited for, and made the one that runs */
+   something comes there: what has come seen to (world.h). And the first thing
+   that such a worker does: the fiber that it is to run waited for, and made the
+   one that runs. And how it sleeps and is woken, for the scheduler, whose
+   `of` is the World */
 void fiber_serves(VM *vm);
 void fiber_worker(VM *vm);
+extern const SchedCalls fiber_calls;
 /* The running fiber ends the program in order (files_end): the user's interrupt
    is for it from here on, whoever asked for it last, since the end is what
    the user would wait for. And its last wait, for what the files were given,
@@ -280,7 +284,7 @@ static inline void fiber_slice(VM *vm) {
 
 /* the monitor started, where the program is to have one; and stopped, once
    it writes nothing more. In the child of a fork its thread is not there.
-   The worker is about to sleep, or is awake again: the monitor need not
+   The one worker is about to sleep, or is awake again: the monitor need not
    look meanwhile */
 typedef struct Monitor Monitor;
 void fiber_monitor_start(VM *vm);
@@ -288,6 +292,10 @@ void fiber_monitor_stop(VM *vm);
 void fiber_monitor_forked(VM *vm);
 void fiber_monitor_asleep(Monitor *m);
 void fiber_monitor_awake(Monitor *m);
+/* the same of several workers, for whom the monitor asks itself whether they
+   all sleep (sched_asleep): called by each that sched_next has given anything,
+   a fiber or NULL */
+void fiber_monitor_looks(Monitor *m);
 
 /* the primitives' bodies, for prims.c */
 int fiber_spawn(VM *vm);

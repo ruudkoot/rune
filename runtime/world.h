@@ -32,10 +32,14 @@
         saved and loaded, its room in the nursery taken -- is done while the
         request stands.
 
+   THE QUEUES. Which fiber a worker runs next, and how one that has none
+   sleeps and is woken, is scheduler.h's: each worker has queues of its own,
+   and takes from the others' where they are empty.
+
    TWO LOCKS beside it. The scheduler's (world_take) is a scaffold: it holds
    whoever touches what the fibers and the primitives of the system share --
-   the run queue, the waits, the files, the handles -- from its entry to its
-   end, and the scheduler for workers (M15) takes its place. Who waits for it
+   the waits, the files, the handles -- from its entry to its
+   end, and goes step by step (M15). Who waits for it
    is outside; who has it may be stopped with it, since who stops the world
    never asks for it then. The heap's (heap_take) covers the large objects
    and the chunks, for a few instructions; who has it neither waits nor
@@ -73,8 +77,7 @@ typedef struct Worker {
     SysThread *thread;       /* NULL: the process's first */
     Fiber nobody;            /* the fiber it runs while it has none */
     /* under the scheduler's lock */
-    int idle;                /* asleep, or about to be, until a fiber is ready */
-    int woken;               /* ... and told that one is */
+    int hearing;             /* what becomes ready is what its context brought (hear, fiber.c): behind the fibers that are */
     int retired;             /* the program has ended (world_retires) */
     size_t went;             /* --gc-stress: how often it went into C or stopped the world; and whether it collects for that */
     int stressed;
@@ -107,16 +110,13 @@ typedef struct World {
     /* the scheduler's */
     SysLock *sched;
     SysLock *heap;
+    struct Sched *queues;    /* (scheduler.h), in which a worker is its number */
+    VM **by_number;
     int n;                   /* the workers */
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
     int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
-    int nidle;               /* the workers that are idle, of those that run (world_runs) */
     int64_t stopped_at;      /* since when it is, by the clock */
 } World;
-
-/* how many workers run, of which any may bring a fiber that is ready: before
-   the first spawn, and in a fork's child before its own, the one alone */
-static inline int world_runs(const World *w) { return w->started ? w->n : 1; }
 
 /* n workers for the program of vm, which has not begun, each of which runs it
    by `loop` (vm_loop): NULL, or why not */
@@ -182,11 +182,9 @@ void world_heap_give(VM *vm);
 /* and in a worker that finds the program ended: it keeps to its context until
    the process is gone */
 VM_NORETURN void world_retires(VM *vm);
-/* --stats: the stops, of all the workers and of each */
+/* --stats: the stops, of all the workers and of each, and what their queues did */
 void world_report(const VM *vm, FILE *out);
-/* a fiber was made ready: a worker that sleeps told, if there is one; and
-   something came to this worker's context, for one that waits in place */
-void world_ready(VM *vm);
+/* something came to this worker's context: told to whoever waits in place */
 void world_heard(VM *vm);
 /* the worker with this context; the one that runs f, NULL for none */
 VM *world_of_io(const VM *vm, const struct Io *io);
@@ -218,6 +216,8 @@ void world_at(VM *vm, int place);
 #endif
 
 static inline int worlds(const VM *vm) { return vm->shared->world != NULL; }
+/* whether the worker k, one of several, runs a fiber */
+static inline int world_works(const VM *k) { return k->fiber != &k->own->nobody; }
 /* the leaf's, for the collector's files */
 static inline void heap_take(VM *vm) { if (worlds(vm)) world_heap_take(vm); }
 static inline void heap_give(VM *vm) { if (worlds(vm)) world_heap_give(vm); }

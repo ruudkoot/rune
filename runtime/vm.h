@@ -11,6 +11,7 @@
 #include "isa.h"
 #include "prims_table.h"
 #include "timer.h"
+#include "scheduler.h"
 
 /* ---------------------------------------------------------------- values */
 
@@ -576,7 +577,7 @@ enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 
        PENDING_INTERRUPT = PENDING_USER | PENDING_POLLS | PENDING_WAITS };
 
 /* A program has as many of these as it has fibers, so what is here is
-   counted in bytes: 176, and its stack (docs/runtime.md, Fibers). */
+   counted in bytes: 200, and its stack (docs/runtime.md, Fibers). */
 typedef struct Fiber {
 #define X(type, kept, name) kept name;
     FIBER_RUNNING(X)
@@ -618,7 +619,16 @@ typedef struct Fiber {
        is to find that (runtime/register/jit/emit.c, switch_to_next) */
     const void *at;
     struct Fiber *next;      /* (VMShared.fibers) */
-    struct Fiber *queue;     /* the next in the run queue or in a line, or of the structs that wait for a spawn */
+    /* `queue`: the next in the run queue or in a line, or of the structs that
+       wait for a spawn. `task`: what the scheduler of several workers has of
+       it (runtime/scheduler.h), whose first word is a next one too. A fiber
+       is in one of all these at most, so the two words are one */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+    union { struct Fiber *queue; SchedTask task; };
+#else
+    struct Fiber *queue;
+    SchedTask task;
+#endif
 } Fiber;
 /* Fibers that wait for something of the runtime's, first come first
    (fiber_waits_in, runtime/fiber.h) */
@@ -631,7 +641,8 @@ typedef struct FiberLine {
 
 #define FIBER_QUANTUM 10000   /* VMShared.quantum, where nothing else is said */
 /* The program's fibers and their scheduler (runtime/fiber.c, and the
-   collector's part, runtime/gc/fibers.c): one queue, one worker */
+   collector's part, runtime/gc/fibers.c). The run queue is that of a program
+   of one worker; several have one each (World.queues, runtime/world.h) */
 typedef struct Fibers {
     Fiber *first;            /* the one the program begins with, whose struct is the VM's */
     Fiber *head, *tail;      /* the run queue */

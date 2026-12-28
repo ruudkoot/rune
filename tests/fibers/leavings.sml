@@ -48,10 +48,13 @@ fun holds {infd, outfd} =
     val n = fill 0
   in IO.setfl (outfd, IO.O.flags []); take n; n end
 
-(* who reads it slowly; one who does not mind whether the second fiber had its
-   turn, which it has once the first's bytes have gone, as the end has; and
-   one who reads when the child is over *)
-datatype reader = Slow | Either | AfterTheEnd
+(* who reads it slowly; one to whom any of these may come behind the first
+   fiber's bytes, since once those have gone both the second fiber and what
+   waited to leave go on, and on several workers either may be first: on one
+   worker the first of them alone; and one who reads when the child is over *)
+datatype reader = Slow | Any of string list | AfterTheEnd
+fun may (Any (first :: more)) = first :: (if Fiber.workers () = 1 then [] else more)
+  | may _ = []
 (* a child that writes to what f gives, by w, `sent` first, both as `gives` has
    them for what the pipe holds, and then leaves by g; and what is read of it *)
 fun child (name, reader, f, gives, g) =
@@ -84,7 +87,7 @@ fun child (name, reader, f, gives, g) =
           val () = IO.close infd
           val status = if status = "" then ended () else status
           (* what comes after the first fiber's *)
-          val rest = if reader = Either andalso (got = sent orelse got = sent ^ "behind\n") then "what was given by then"
+          val rest = if List.exists (fn s => got = sent ^ s) (may reader) then "what was given by then"
                      else if String.isPrefix sent got then "\"" ^ String.toString (String.extract (got, size sent, NONE)) ^ "\""
                      else if reader = AfterTheEnd andalso size got > 1000 andalso String.isPrefix got sent then "what there was room for"
                      else "WRONG: " ^ Int.toString (size got)
@@ -111,10 +114,15 @@ val ways : (string * (unit -> unit)) list =
    ("exec", fn () => P.exec ("/bin/echo", ["echo", "after"])),
    ("an image", fn () => ignore (Runtime.save "/dev/null") handle _ => ())]
 val () = List.app (fn (name, leave) => child (name, Slow, standard, filled, leave)) (ways @ [("exit", fn () => ()), ("an exception", fails), ("a fatal error", fatal)])
-(* (behind an image the program goes on: another worker may give the second
-   its turn before the exit) *)
-val () = List.app (fn (name, leave) => child (name ^ ", of its own", if name = "an image" then Either else Slow, own, filled, leave)) ways
-val () = child ("exit, of its own", Either, own, filled, fn () => ())
+(* Behind an image the program goes on, and the second may have its turn before
+   the exit. A fork may come when the second has written to the stream and not
+   sent it yet: then the child has it in its stream too, as in any process *)
+fun reads "fork" = Any ["behind\n", "behind\nbehind\n"]
+  | reads "exec" = Any ["after\n", "behind\nafter\n"]
+  | reads "an image" = Any ["", "behind\n"]
+  | reads _ = Slow
+val () = List.app (fn (name, leave) => child (name ^ ", of its own", reads name, own, filled, leave)) ways
+val () = child ("exit, of its own", reads "an image", own, filled, fn () => ())
 val () = child ("an exception, of its own", AfterTheEnd, own, filled, fails)
 val () = child ("a fatal error, of its own", AfterTheEnd, own, filled, fatal)
 val () = child ("an exception, of its own, no other fiber left", Slow, own, over, fails)

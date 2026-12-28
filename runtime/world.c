@@ -18,8 +18,6 @@
 
 /* ---- the stop ---- */
 
-static inline int works(const VM *k) { return k->fiber != &k->own->nobody; }
-
 /* The worker is outside from here on; who stops the world, and may be
    asleep until it is, told. */
 static void leave(VM *vm) {
@@ -62,7 +60,7 @@ static void pass(VM *vm) {
    fiber. */
 static void stressed(VM *vm) {
     Worker *own = vm->own;
-    if (!vm->gc_stress || own->stressed || own->heap_held || !works(vm) || LOOK(vm->own->world->stopper) == vm || ++own->went % vm->gc_stress) return;
+    if (!vm->gc_stress || own->stressed || own->heap_held || !world_works(vm) || LOOK(vm->own->world->stopper) == vm || ++own->went % vm->gc_stress) return;
     int why = sys_errno();
     own->stressed = 1;
     heap_stressed(vm);
@@ -156,7 +154,7 @@ int world_stop(VM *vm) {
        Rule 5: that and what world_go does are done while the request stands
        (`hs_no_claim`): the worker is where it is until then. */
     FOR_WORKERS(vm, k)
-        if (k != vm && works(k)) {
+        if (k != vm && world_works(k)) {
             fiber_save(k, k->fiber);
             fiber_touch(vm, k->fiber);
         }
@@ -172,7 +170,7 @@ void world_go(VM *vm) {
     if (!w || --w->depth > 0) return;
     FOR_WORKERS(vm, k)
         if (k != vm) {
-            if (works(k)) fiber_load(k, k->fiber);
+            if (world_works(k)) fiber_load(k, k->fiber);
             k->seen = k->fiber->seen ? k->fiber->seen : &vm->shared->sched.unseen;
             k->top_frame = NULL;
             vm_room_again(k);
@@ -258,17 +256,6 @@ int world_called_back(VM *vm) {
 
 /* ---- the workers ---- */
 
-void world_ready(VM *vm) {
-    World *w = vm->shared->world;
-    if (!w->nidle) return;
-    FOR_WORKERS(vm, k)
-        if (k->own->idle && !k->own->woken) {
-            k->own->woken = 1;
-            w->nidle--;
-            io_wake(k->io, vm->io);
-            return;
-        }
-}
 void world_heard(VM *vm) {
     FOR_WORKERS(vm, k) if (k->own->hears) io_wake(k->io, vm->io);
 }
@@ -325,6 +312,10 @@ static VM *worker_new(VM *first, int number) {
 const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     World *w = calloc(1, sizeof *w);
     if (!w || n > WORKERS_MOST) return "out of memory";
+    w->by_number = calloc((size_t)n, sizeof *w->by_number);
+    w->queues = sched_new(n, &fiber_calls, w);
+    if (!w->by_number || !w->queues) return "out of memory";
+    sched_holds(&vm->fiber->task);
     w->n = n;
     w->loop = loop;
     w->door = sys_lock_new();
@@ -341,7 +332,10 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
         if (!(last = last->next_worker)) return "out of memory";
     }
     vm->shared->world = w;
-    FOR_WORKERS(vm, k) k->own->world = w;
+    FOR_WORKERS(vm, k) {
+        k->own->world = w;
+        w->by_number[k->own->number] = k;
+    }
     vm_view(vm);
     return NULL;
 }
@@ -352,6 +346,7 @@ void world_start(VM *vm) {
     if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
     vm_view(vm);
     vm_isa_workers(vm);
+    sched_lives(w->queues, w->n);   /* (before there is another that reads it) */
     FOR_WORKERS(vm, k) {
         if (k == vm->shared->workers) continue;
         k->rounding = vm->rounding;   /* (a thread begins with its maker's: vm_rounding) */
@@ -398,7 +393,7 @@ void world_forked(VM *vm) {
         *last = k;
         last = &k->next_worker;
         own->number = n++;
-        own->idle = own->woken = own->retired = own->hears = own->in_context = 0;
+        own->hearing = own->retired = own->hears = own->in_context = 0;
         own->held = own->heap_held = own->cuts = 0;
         own->ncut = own->ndead = 0;
         own->dead = NULL;
@@ -415,7 +410,8 @@ void world_forked(VM *vm) {
     if (vm->own->thread) sys_thread_forget(vm->own->thread);
     vm->own->thread = NULL;
     w->started = 0;
-    w->nidle = 0;
+    FOR_WORKERS(vm, k) w->by_number[k->own->number] = k;
+    sched_alone(w->queues);
     if (catches) {
         sys_interrupt_leave(&was->interrupt);
         (void)sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
@@ -443,6 +439,11 @@ void world_report(const VM *vm, FILE *out) {
                 (unsigned long long)k->bytes_allocated, (unsigned long long)own->stops, (long long)own->waited_ns, (long long)own->longest_ns,
                 (long long)own->stopped_ns, (unsigned long long)own->awaited, (long long)own->answered_ns, (long long)own->slowest_ns);
     }
+    SchedCounts c;
+    sched_counts(vm->shared->world->queues, &c);
+    fprintf(out, "runevm: the workers were given %zu fibers, %zu of them right after they were made ready; %zu searches found one at another worker's, and took %zu; "
+            "%zu looks at another's queues, %zu sleeps, %zu wakes, %zu of them for nothing\n",
+            c.runs, c.slots, c.steals, c.stolen, c.probes + c.looks, c.parks, c.wakes, c.futile);
 }
 
 /* ---- the end ---- */
@@ -459,8 +460,6 @@ void world_retires(VM *vm) {
     AT(vm, AT_RETIRES);
     if (!held) { leave(vm); sys_lock_take(vm->shared->world->sched); pass(vm); }   /* (who ends the program may wait for it, in a stop) */
     world_nobody(vm);
-    if (own->idle && !own->woken) vm->shared->world->nidle--;
-    own->idle = 0;
     for (;;) fiber_serves(vm);
 }
 void world_ends(VM *vm) {
@@ -501,7 +500,6 @@ void world_take(VM *vm) { (void)vm; }
 void world_give(VM *vm) { (void)vm; }
 void world_heap_take(VM *vm) { (void)vm; }
 void world_heap_give(VM *vm) { (void)vm; }
-void world_ready(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
 VM *world_of_io(const VM *vm, const struct Io *io) { (void)io; return vm->shared->workers; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }

@@ -10,8 +10,13 @@
    counted (--slice=N) nor --quantum=0 says otherwise. Where the system has
    no thread to give, fibers give way only where they do so themselves. While
    the worker sleeps for what comes from outside, a monitor that finds it so
-   sleeps too, and the worker wakes it. */
+   sleeps too, and the worker wakes it.
+
+   Several workers do not say that they sleep, which would be a word that all
+   of them write: the monitor asks their scheduler (sched_asleep), and each of
+   them looks whether the monitor sleeps. */
 #include "fiber.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -22,23 +27,25 @@ struct Monitor {
     SysBell *bell;           /* that the thread is to look again: it is to end, or the worker is awake */
     int64_t quantum;         /* in nanoseconds */
     int over;                /* it is to end */
-    int asleep;              /* the worker sleeps: nobody to ask */
+    const Sched *queues;     /* of several workers; NULL: there is one */
+    int asleep;              /* that one sleeps: nobody to ask */
     int rests;               /* the monitor is about to sleep until the bell */
 };
 #define MONITOR_STACK ((size_t)256 << 10)
 #define SEEN(place) __atomic_load_n(&(place), __ATOMIC_SEQ_CST)
 #define TELL(place, v) __atomic_store_n(&(place), (v), __ATOMIC_SEQ_CST)
 
+static int all_sleep(const Monitor *m) { return m->queues ? sched_asleep(m->queues) : SEEN(m->asleep); }
 static void watch(SysThread *self, void *arg) {
     Monitor *m = arg;
     (void)self;
     while (!SEEN(m->over)) {
         int64_t ns = m->quantum;
-        if (SEEN(m->asleep)) {
+        if (all_sleep(m)) {
             /* said before it is asked again: either the worker finds that
                the bell is to be rung, or its waking is found here */
             TELL(m->rests, 1);
-            if (SEEN(m->asleep)) ns = -1;
+            if (all_sleep(m)) ns = -1;
         }
         int r = sys_bell_wait(m->bell, ns);
         TELL(m->rests, 0);
@@ -57,6 +64,7 @@ void fiber_monitor_start(VM *vm) {
     if (!m) return;
     m->vm = vm;
     m->quantum = 1000 * vm->shared->quantum;
+    m->queues = worlds(vm) ? vm->shared->world->queues : NULL;
     m->bell = sys_bell_new();
     if (m->bell) m->thread = sys_thread_start(watch, m, MONITOR_STACK);
     if (m->thread) { s->monitor = m; return; }
@@ -88,5 +96,6 @@ void fiber_monitor_forked(VM *vm) {
 void fiber_monitor_asleep(Monitor *m) { TELL(m->asleep, 1); }
 void fiber_monitor_awake(Monitor *m) {
     TELL(m->asleep, 0);
-    if (SEEN(m->rests)) sys_bell_ring(m->bell);
+    fiber_monitor_looks(m);
 }
+void fiber_monitor_looks(Monitor *m) { if (SEEN(m->rests)) sys_bell_ring(m->bell); }

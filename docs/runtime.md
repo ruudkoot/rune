@@ -956,13 +956,13 @@ by the structure `Fiber` of the Basis Library
 ([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
 `fiber_*` ([bytecode.md](bytecode.md)) with types.
 
-* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 176 bytes)
+* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 200 bytes)
   that owns a value stack and handlers of its own, **and an object of the
   program's heap that names it**: a suspension's kind in a state of its own
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 688 bytes and no handler.
+  so a fiber that waits in a shallow call holds 712 bytes and no handler.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
@@ -1315,7 +1315,8 @@ as `_prim "rt_io_backend"` does a test.
 `runevm --workers=N` runs the fibers of a program on N *workers*, threads of
 the system that each have a `VM` of their own over the one `VMShared`
 (`runtime/world.h`, `runtime/world.c`; docs/plans/concurrent-runtime, M16).
-They have one heap, one run queue and one table of files. Without the option,
+They have one heap and one table of files, and each has queues of its own for
+the fibers that are ready ([The scheduler's queues](#the-schedulers-queues)). Without the option,
 or with 1, there is one worker and none of what follows: no thread is started,
 no lock is taken, and the loops are others (below). The threads begin at the
 program's first spawn.
@@ -1446,14 +1447,14 @@ go, or does not come back:
   asks of the whole range, since a pointer into another's piece is young too.
 * **The heap's lock** (`heap_take`) covers what is taken from the old space
   while the program runs: the large objects and the count of what they hold.
-* **The scheduler's lock** (`world_take`) covers the rest: the run queue, the
+* **The scheduler's lock** (`world_take`) covers the rest: the
   waits, the operations under way, the files, the handles. A worker takes it
   for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
   those that ask only the worker, its fiber or the system, and holds it to
   the primitive's end. So two workers write to the standard output one after the other, and two
   `print`s are never mixed. It is a scaffold, and dear: a program whose fibers mostly
-  switch runs slower on two workers than on one. M15 puts a scheduler in its
-  place.
+  switch runs slower on two workers than on one. M15 takes one thing after
+  another out of it.
 * **Foreign code** is called by one worker at a time, under that lock, whose
   thread is the owner of the foreign context for as long
   ([ffi/callbacks.md](ffi/callbacks.md)). A callback runs on the worker that made the call,
@@ -1474,9 +1475,22 @@ go, or does not come back:
   the room was there and is gone once it has read, after it, with the file put back
   where it was: a program sees the same.
 
-A worker with no fiber to run sleeps in its context, and is told where a fiber is made ready.
-There is a deadlock where all of them sleep, none was told, and nothing is
-waited for outside.
+**Which fiber runs.** The queues are the module's below. What the fiber that
+runs makes ready is the worker's next; what the worker's context brings, and
+a fiber that gave up its turn, go behind those that are ready; and at the end
+of a quantum what has waited longest comes first. A fiber that waits is let go
+of in one place, once its context is saved and its worker has none
+(`next_among`, `runtime/fiber.c`): who wakes it before that puts it in no queue.
+A worker with no fiber to run sleeps in its context, which it has before it
+is told to: a message is kept there, and ends a sleep that begins later.
+
+**A deadlock** is where all of them sleep, no fiber is ready, nothing is
+waited for outside, and the user's interrupt would wake none. The last to go to
+sleep asks for it, and stops the world to be sure, since one that has heard
+the last thing that was to come may not have made its fiber ready yet.
+
+The monitor ([Turns](#turns)) asks every worker for a turn, and rests while all
+of them sleep.
 
 **The accesses.** A field, an element of an array and a cell are read and
 written through `value.h`'s functions, a word at a time, which make each a
@@ -1498,7 +1512,7 @@ GMP and of the general path of calls are the sums, taken while the world stands
 or once it has ended. `--stats` says beside them, for the stops of all the
 workers and of each: how many it made, how long it waited until all the others
 were outside, in all and at most, and how long the world stood; and how often
-and how long the others waited for it. A worker that was outside when it was
+and how long the others waited for it; and what [the queues](#the-schedulers-queues) did. A worker that was outside when it was
 asked is not one that was waited for.
 
 `runevm --events FILE` writes what happens in each worker, and when, into a
@@ -1530,6 +1544,7 @@ other, are in the order of the workers and not of what came first.
 | `collects`, `collected PASS BYTES` | a pass of the collector (`minor`, `full`, or a `mark`ing slice), and the bytes in the heap after it |
 | `spawns F`, `ends F` | a fiber is made, and is over |
 | `ready F` | it may run: it was made, or what it waited for is there, or its turn is over |
+| `steals F K` | the worker had none, and takes F out of the queues of worker K, and with it perhaps half of what waits there |
 | `runs F`, `leaves F STATE` | the worker runs it, and does no more: it is `ready` again, `yields`, is `parked` in a wait, `waits` for a suspension, `asks` for something outside the program or `pauses` until an interrupt |
 | `sleeps`, `wakes` | the worker has no fiber to run |
 | `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`) |
@@ -2870,9 +2885,9 @@ that has none finds some, and how it sleeps and is woken, is a module of its
 own, `runtime/scheduler.c` (`runtime/scheduler.h`), which knows nothing of a
 VM, a heap or a value: a task is a `SchedTask` in something of the caller's,
 a worker is a number, and a sleep and a message are two functions of the
-caller's. **No VM is made with it yet**: the workers of the concurrent-runtime
-roadmap are connected to it by the second half of its M15. A program with one
-worker does not come here then either, and keeps the plain queue of
+caller's: for the workers of a program the context of their operations
+(`sleeps` and `wakes`, `runtime/fiber.c`; [Workers](#workers)). A program with one
+worker does not come here, and keeps the plain queue of
 `runtime/fiber.c`, with its order and its counts.
 
 **Where a task waits its turn.** A worker has a *slot* for the task that was
@@ -2932,7 +2947,8 @@ So a task that waits is first made known to who will wake it and then put
 away, its context saved and its worker off its stack, and only then does the
 worker let go of it (`sched_leaves`). One that is woken before that is put in
 no queue by who wakes it: each of the two writes the task's word by one
-exchange, and the second puts it in a queue. A task that is made ready twice
+exchange, and the second puts it in a queue. The task that a program begins
+with came from no queue, and is said to be its worker's (`sched_holds`). A task that is made ready twice
 ends the process, since two then believe that it is theirs.
 
 **The rest of the caller's.** While all workers stand still `sched_each`
@@ -2955,7 +2971,8 @@ as its sleep ends, since it is counted as asleep a little longer than it
 sleeps, and one whose last look finds a task was counted and never slept.
 
 `sched_counts` says what was done: tasks, steals, looks at
-other workers, sleeps, messages, and messages for nothing.
+other workers, sleeps, messages, and messages for nothing (`runevm --stats`,
+[What is counted](#what-is-counted-and-the-events)).
 
 **What it is held to.** The rule by which workers sleep and are woken is
 `allcheck` of `tests/concurrency/models/Park.tla`, and what a context of

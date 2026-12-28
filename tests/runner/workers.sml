@@ -229,6 +229,8 @@ struct
           | "leaves" => fiber (fn f => if Array.sub (places, f) = Ready then (NONE, nothing)   (* (which it was made before: a turn, a yield) *)
                                        else (runsHere f, now (f, Away)))
           | "ends" => fiber (fn f => (runsHere f, now (f, Away)))
+          | "steals" => fiber (fn f =>
+              (if Array.sub (places, f) <> Ready then SOME "it was not ready" else if List.drop (about, 1) = [Int.toString w] then SOME "out of its own queue" else NONE, nothing))
           | _ => (if List.exists (fn x => x = name) ["spawns", "sleeps", "wakes", "submits", "completes"] then NONE else SOME "of no kind", nothing)
         end
       fun wrong ((at, w, name, about), what) = says ("the event " ^ String.concatWith " " (at :: w :: name :: about) ^ ": " ^ what)
@@ -362,8 +364,8 @@ struct
     end
 
   (* A program whose only fiber waits for ever is told so, as on one worker, in
-     the same words and with the same exit; and so is the child of a fork that
-     has spawned none *)
+     the same words and with the same exit, before it has spawned another and
+     after all others have ended; and so is the child of a fork *)
   fun stuck (tier, n) =
     let
       val k = "alone_waits"
@@ -376,13 +378,17 @@ struct
       val alone = ref ""
       fun same (what, status, out, err) =
         if words (what, status, out, err) = !alone then () else fail (k, what ^ ": is told otherwise than on one worker: " ^ firstNonEmpty err)
-      fun first (n, name, judge) = runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", ["first"], "", [("first", [], 1)], judge)
+      fun waits (when', n, name, times, judge) =
+        runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", [when'], "", [(when', [], times)], judge)
+      fun told (when', times) =
+        (waits (when', 1, "one", 1, fn r => alone := words r);
+         if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, when' ^ ": one worker is not told of a deadlock");
+         waits (when', n, "several", times, same))
     in
       case compiled (k, dir, ["tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc =>
-          (first (1, "one", fn r => alone := words r);
-           if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, "one worker is not told of a deadlock");
-           first (n, "several", same);
+          (told ("first", 1);
+           told ("last", 10);
            runs (tier, n, dir, rbc, "", ways tier, judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected"))))
       | NONE => ()
     end

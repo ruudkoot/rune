@@ -1243,6 +1243,7 @@ int vm_become(VM *vm, const char *path) {
         collect_minor(vm);   /* what was made as the image was read, by one worker as yet */
         shared->workers = first;
         shared->world = world;
+        sched_holds(&fiber->task);
         vm->next_worker = after;
         FOR_WORKERS(vm, k) if (k != vm) for (int i = 0; i < VM_RETS; i++) k->rets[i] = mk_unit();   /* (roots, of the heap that went) */
         if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code");

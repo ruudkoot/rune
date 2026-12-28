@@ -533,6 +533,15 @@ static void order(void) {
     EXPECT("a task left", !left() && counted().runs == 6 && counted().parks == 1);
     sched_free(s);
 
+    /* the task that a program begins with, made ready before its worker lets go of it */
+    begin_order(2);
+    sched_holds(&many[0].task);
+    sched_ready(s, B, &many[0].task);
+    EXPECT("a task that its worker has from the beginning is in a queue", !left() && !next(B));
+    sched_leaves(s, A, &many[0].task);
+    EXPECT("a task that was made ready meanwhile is its worker's next", next(A) == &many[0].task);
+    sched_free(s);
+
     /* two that wake each other, and a third */
     begin_order(1);
     sched_ready(s, A, &many[2].task);

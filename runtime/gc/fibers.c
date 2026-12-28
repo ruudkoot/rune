@@ -109,12 +109,14 @@ void gc_fibers_begin(VM *vm) {
     s->root_slots = s->all_slots = 0;
     vm->fiber->epoch = s->epoch;   /* its stack is the VM's (gc_stack_roots) */
 }
+static void reached_task(void *vm, SchedTask *t) { reached(vm, (Fiber *)(void *)((char *)t - offsetof(Fiber, task))); }
 void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     Fibers *s = &vm->shared->sched;
     gc_fiber_values(vm, vm->fiber, visit);
     if (worlds(vm)) FOR_WORKERS(vm, k) if (k != vm && k->fiber != &k->own->nobody) reached(vm, k->fiber);
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
+    if (worlds(vm)) sched_each(vm->shared->world->queues, reached_task, vm);
     if (s->alarm_of) reached(vm, s->alarm_of);
     if (s->catches) reached(vm, s->catches);   /* (whom the user may wake) */
     if (s->nwaiting || s->nlined)

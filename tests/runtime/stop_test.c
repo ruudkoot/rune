@@ -14,6 +14,7 @@
    a stop that never comes ends the test at the end of a minute.
 
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
+#include "scheduler.h"
 #include "world.h"
 
 #include <stdio.h>
@@ -52,6 +53,8 @@ static void runs(VM *vm) {
     sys_lock_give(lock);
 }
 
+/* (the places of the queues, which are the same switch's, are scheduler_test.c's) */
+void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
 void world_at(VM *vm, int place) {
     if (!now.number) return;
     int me = vm == B;

@@ -386,6 +386,7 @@ static SchedTask *search(Sched *s, int me) {
             if (k == me || asleep(s, k)) continue;
             COUNT(&o->counts, probes, 1);
             SchedTask *t = rob(s, me, own(s, k));
+            if (t && s->calls.stole) s->calls.stole(s->of, me, k, t);
             if (t) return t;
         }
     }
@@ -486,6 +487,8 @@ static SchedTask *run(Sched *s, int me, SchedTask *t) {
 }
 
 /* ---- the calls */
+void sched_holds(SchedTask *t) { STORE(&t->state, HELD, RELAXED); }
+
 /* The state of a task. READY is said by who wakes it, FREE by the worker that
    had it, each by one exchange of the word, and the second of the two puts it
    in a queue: so no task is in one while a worker still has it. A task that

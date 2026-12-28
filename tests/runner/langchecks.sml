@@ -179,7 +179,8 @@ struct
      standard error where a program was started without the options. The
      distinct last lines of the reports, each naming the race's place, with
      how often each came *)
-  val tsanOptions = "TSAN_OPTIONS=\"log_path='$PWD/tsan'\"; export TSAN_OPTIONS; "
+  (* (die_after_fork=0: the child of a process of several threads may start threads of its own) *)
+  val tsanOptions = "TSAN_OPTIONS=\"die_after_fork=0:log_path='$PWD/tsan'\"; export TSAN_OPTIONS; "
   fun tsanReports stderr =
     let
       val dir = OS.Path.dir stderr
