@@ -157,6 +157,8 @@ void topo_plain(Topology *t, int threads, int what);
    the usable set, or with cores the cores that have one, and no more than
    the quota rounded up; at least 1. */
 int topo_processors(const Topology *t, int cores);
+/* The same of the machine that the program runs on, as it is now. */
+int topo_processors_now(int cores);
 
 /* The machine the program runs on. t is made here, and has a hardware thread
    at least: a system that says nothing has one. */

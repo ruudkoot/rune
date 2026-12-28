@@ -4008,12 +4008,8 @@ static int p_rt_clock_ns(VM *vm) { return ret(vm, 1, mk_int(sys_clock_ns())); }
    use of it is then what it was */
 static int p_rt_processors(VM *vm) {
     if (vm->shared->processors <= 0) {
-        int cores = vm->shared->processors == PROCESSORS_CORES;
         files_flush(vm);   /* where C has no memory the reading ends the process itself (topo_room) */
-        Topology t;
-        topo_read(&t, cores ? TOPO_CORES : TOPO_USABLE);
-        vm->shared->processors = topo_processors(&t, cores);
-        topo_free(&t);
+        vm->shared->processors = topo_processors_now(vm->shared->processors == PROCESSORS_CORES);
     }
     return ret(vm, 1, mk_int(vm->shared->processors));
 }

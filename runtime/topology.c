@@ -426,3 +426,10 @@ int topo_processors(const Topology *t, int cores) {
     }
     return n < 1 ? 1 : n;
 }
+int topo_processors_now(int cores) {
+    Topology t;
+    topo_read(&t, cores ? TOPO_CORES : TOPO_USABLE);
+    int n = topo_processors(&t, cores);
+    topo_free(&t);
+    return n;
+}

@@ -11,6 +11,7 @@
 #include "events.h"
 #include "world.h"
 #include "io_ops.h"
+#include "topology.h"
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
 #endif
@@ -133,7 +134,8 @@ static void usage(void) {
         "  --quantum=N     without --slice, how many microseconds a fiber runs before the next that is ready\n"
         "                  gets its turn (10000 is the default); 0: as --slice=0\n"
         "  --workers=N     N threads run the program's fibers, each with a processor to itself where the machine\n"
-        "                  has as many (1 is the default; docs/runtime.md, Workers)\n"
+        "                  has as many (1 is the default); processors: as many as Runtime.processors says\n"
+        "                  (docs/runtime.md, Workers)\n"
         "  --io=BACKEND    what serves the operations that fibers wait for: uring or epoll on Linux, port\n"
         "                  on Windows, and no other in its place; without it the first the system gives,\n"
         "                  in that order (docs/runtime.md, Operations that wait)\n"
@@ -313,7 +315,8 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             if (!size_arg(argv[i] + 8, &slice) || (slice > 0 && slice < FIBER_SLICE_LEAST)) { usage(); return 2; }
             sliced = 1;
         } else if (strncmp(argv[i], "--workers=", 10) == 0) {
-            if (!size_arg(argv[i] + 10, &workers) || workers < 1 || workers > WORKERS_MOST) { usage(); return 2; }
+            if (strcmp(argv[i] + 10, "processors") == 0) workers = 0;   /* (asked of the machine below) */
+            else if (!size_arg(argv[i] + 10, &workers) || workers < 1 || workers > WORKERS_MOST) { usage(); return 2; }
         } else if (strncmp(argv[i], "--quantum=", 10) == 0) {
             if (!size_arg(argv[i] + 10, &quantum) || quantum > 1000000000) { usage(); return 2; }
         } else if (strncmp(argv[i], "--io=", 5) == 0) {
@@ -445,6 +448,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         return 2;
     }
     free(named);
+    if (workers == 0) {   /* what Runtime.processors says: and that it says then, whatever changes */
+        if (processors <= 0) processors = topo_processors_now(processors == PROCESSORS_CORES);
+        workers = processors < WORKERS_MOST ? (size_t)processors : WORKERS_MOST;
+    }
     /* RUNEVM_IO as RUNEVM_JIT is (kept for the run: VMShared.io_name) */
     if (!io && !linked && (io = sys_getenv("RUNEVM_IO")) != NULL) io_from = "RUNEVM_IO";
     if (!io_named(io, io_from)) return 2;

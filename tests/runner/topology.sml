@@ -264,7 +264,8 @@ struct
     in if online = "" then () else need (#threads (machine now) = online, "the threads are not those online: " ^ online) end
 
   (* A program that asks twice, on both VMs, with some environment, options
-     and a command in front (taskset): what each prints, or its message. *)
+     and a command in front (taskset): what each prints, or its message. And
+     one that asks how many workers it has, on the VM that has several. *)
   val vms = ["bin/runevm", "bin/runevm-stack"]
   fun asking () =
     let
@@ -273,6 +274,8 @@ struct
       val () = write (base ^ ".sml", "val () = print (Int.toString (Runtime.processors ()) ^ \" \" ^ Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
       val () = List.app (fn (target, vm) => ignore (printed (fn e => e, [fromRoot "bin/rune", "--target=" ^ target, base ^ ".sml", "-o", base ^ "-" ^ vm ^ ".rbc"])))
                         [("stack", "runevm-stack"), ("registers", "runevm")]
+      val () = write (base ^ "-workers.sml", "val () = print (Int.toString (Fiber.workers ()) ^ \" \" ^ Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
+      val () = ignore (printed (fn e => e, [fromRoot "bin/rune", base ^ "-workers.sml", "-o", base ^ "-workers.rbc"]))
       fun command (vm, options) = fromRoot vm :: options @ [base ^ "-" ^ OS.Path.file vm ^ ".rbc"]
       val clean = unsetEnv ["RUNEVM_PROCESSORS", "RUNEVM_OPTIONS"]
       fun says (what, envf, front, options, n) =
@@ -281,7 +284,16 @@ struct
       fun refuses (what, envf, options, message) =
         List.app (fn vm => let val (status, _, err) = output (envf o clean, command (vm, options))
                            in need (status = 2 andalso String.isSubstring message err, what ^ ", " ^ vm ^ ": exit " ^ Int.toString status ^ ": " ^ err) end) vms
-    in {says = says, refuses = refuses} end
+      (* --workers=processors where Runtime.processors says n; a machine whose VM has one worker says so *)
+      fun works (what, envf, front, options, n) =
+        let
+          val (status, out, err) = output (envf o clean, front @ fromRoot "bin/runevm" :: options @ ["--workers=processors", base ^ "-workers.rbc"])
+          val said = "exit " ^ Int.toString status ^ ": " ^ trim out ^ err
+        in
+          if n > 1 andalso String.isSubstring "this VM runs one worker" err then need (status = 2, what ^ ", workers: " ^ said)
+          else need (status = 0 andalso trim out = Int.toString (Int.min (n, 256)) ^ " " ^ Int.toString n, what ^ ", workers: " ^ said ^ ", not " ^ Int.toString n)
+        end
+    in {says = fn a as (what, envf, front, options, n) => (says a; if n <= 1024 then works (what, envf, front, options, n) else ()), refuses = refuses} end
   fun processors () =
     let
       val {says, refuses} = asking ()
@@ -295,6 +307,7 @@ struct
       says ("its cores by the variable", variable "cores", [], [], cores);
       says ("a number", variable "7", [], ["--processors=5"], 5);
       says ("a number by the variable", variable "7", [], [], 7);
+      says ("more than there are workers", same, [], ["--processors=300"], 300);
       says ("the largest", same, [], ["--processors=1048576"], 1048576);
       List.app (fn v => (refuses ("--processors=" ^ v, same, ["--processors=" ^ v], "usage:");
                          refuses ("RUNEVM_PROCESSORS=" ^ v, variable v, [], "RUNEVM_PROCESSORS must be a number, threads or cores")))

@@ -1319,7 +1319,9 @@ as `_prim "rt_io_backend"` does a test.
 the system that each have a `VM` of their own over the one `VMShared`
 (`runtime/world.h`, `runtime/world.c`; docs/plans/concurrent-runtime, M16).
 They have one heap and one table of files, and each has queues of its own for
-the fibers that are ready ([The scheduler's queues](#the-schedulers-queues)). Without the option,
+the fibers that are ready ([The scheduler's queues](#the-schedulers-queues)). `--workers=processors` is
+as many as `Runtime.processors` says ([The machine](#the-machine)), and at
+most 256; with `--processors=cores` beside it, one for each core. Without the option,
 or with 1, there is one worker and none of what follows: no thread is started,
 no lock is taken, and the loops are others (below). The threads begin at the
 program's first spawn.
