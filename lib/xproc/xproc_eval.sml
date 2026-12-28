@@ -8,6 +8,7 @@ struct
   open XProcUtil
 
   val maxRecursionDepth = 256
+  val maxStepExecutions = 100000
 
   type rt_env = {
     config : config,
@@ -16,8 +17,38 @@ struct
     vars : (XmlName.qname * Xdm.seq) list,
     iterPos : int,
     iterSize : int,
-    depth : int
+    depth : int,
+    stepsRef : int ref
   }
+
+  fun tickStep (env : rt_env) : unit =
+    let
+      val r = #stepsRef env
+      val next = !r + 1
+    in
+      r := next;
+      if next > maxStepExecutions then
+        fail ("XD0030", "Maximum pipeline step execution budget (" ^ Int.toString maxStepExecutions ^ ") exceeded")
+      else ()
+    end
+
+  fun enterDepth (env : rt_env) : rt_env =
+    let val nextD = #depth env + 1
+    in
+      if nextD > maxRecursionDepth then
+        fail ("XD0030", "Maximum pipeline recursion depth (" ^ Int.toString maxRecursionDepth ^ ") exceeded")
+      else
+        {
+          config = #config env,
+          declaredSteps = #declaredSteps env,
+          ports = #ports env,
+          vars = #vars env,
+          iterPos = #iterPos env,
+          iterSize = #iterSize env,
+          depth = nextD,
+          stepsRef = #stepsRef env
+        }
+    end
 
   fun isStepAvailableIn (cfg : config, decls : (XmlName.qname * step_decl) list) (q : XmlName.qname) : bool =
     List.exists (fn (dq, _) => XmlName.equalExpanded (dq, q)) decls orelse
@@ -40,7 +71,8 @@ struct
         vars = #vars env,
         iterPos = #iterPos env,
         iterSize = #iterSize env,
-        depth = #depth env
+        depth = #depth env,
+        stepsRef = #stepsRef env
       }
     end
 
@@ -52,7 +84,8 @@ struct
       vars = (q, v) :: List.filter (fn (q', _) => not (XmlName.equalExpanded (q', q))) (#vars env),
       iterPos = #iterPos env,
       iterSize = #iterSize env,
-      depth = #depth env
+      depth = #depth env,
+      stepsRef = #stepsRef env
     }
 
   fun mkDynCtx (env : rt_env, nsCtx : (string * string) list, docOpt : port_doc option) : XPath.dynamic_context =
@@ -131,7 +164,7 @@ struct
             in
               [XProcStepsExtra.loadDocumentWithResolver (#config env, baseUri, effHref, effCtOpt)]
             end
-        | InlineBinding {contentType, expandText, encoding, nodes, nsCtx, baseUri} =>
+        | InlineBinding {contentType, expandText, encoding, excludeInlinePrefixes, nodes, nsCtx, baseUri} =>
             let
               val sc = buildStaticContext (nsCtx, baseUri)
               val dc = mkDynCtx (env, nsCtx, NONE)
@@ -159,7 +192,7 @@ struct
               | NONE =>
                   if isXmlLikeContentType ct then
                     let
-                      val expanded = XProcAvt.expandInlineNodes (sc, dc, expandText, nsCtx, buUriOpt, nodes)
+                      val expanded = XProcAvt.expandInlineNodes (sc, dc, expandText, nsCtx, buUriOpt, excludeInlinePrefixes, nodes)
                       val hasElem = List.exists (fn n => Xdm.nodeKind n = Xdm.ElementNode) expanded
                       val cleaned =
                         if hasElem then
@@ -270,10 +303,11 @@ struct
   fun outermostNodes (nodes : Xdm.node list) : Xdm.node list =
     let
       val sorted = XPathEval.sortDocumentOrder nodes
+      val set = Vector.fromList sorted
       fun keep (n, acc) =
         let val ancs = Xdm.ancestors n
         in
-          if List.exists (fn a => nodeInSet (a, sorted)) ancs then acc
+          if List.exists (fn a => inNodeSet (a, set)) ancs then acc
           else n :: acc
         end
     in
@@ -310,6 +344,8 @@ struct
     ) env (#items sub)
 
   and execStepKind (env : rt_env, stepName : string, kind : step_kind) : (string * port_doc list) list =
+    let val () = tickStep env
+    in
     case kind of
       AtomicStep {stepType, withInputs, withOptions, nsCtx, baseUri, ...} =>
         let
@@ -343,7 +379,7 @@ struct
                  SOME (_, decl) =>
                    (case #subpipeline decl of
                       SOME _ =>
-                        execStepDecl (#config env, #declaredSteps env, decl, inPorts, optVals, #depth env + 1)
+                        execStepDecl (#config env, #declaredSteps env, decl, inPorts, optVals, #depth env + 1, #stepsRef env)
                     | NONE =>
                         fail ("XS0044", "Declared step '" ^ XmlName.qualifiedName stepType ^
                                         "' has no subpipeline and no custom handler registered"))
@@ -373,6 +409,7 @@ struct
 
     | ForEachStep {withInput, outputs, subpipeline, ...} =>
         let
+          val subEnvBase = enterDepth env
           val inDocs =
             case withInput of
               SOME wi => evalWithInput (env, wi)
@@ -381,20 +418,23 @@ struct
           val initAcc : (string * port_doc list) list =
             List.map (fn od => (#port od, [])) outputs
 
-          fun mergePorts (acc, iterOut) =
-            List.map (fn (p, prev) =>
+          (* O(1) amortized prepend in reverse order; reversed once at end *)
+          fun mergePortsRev (accRev, iterOut) =
+            List.map (fn (p, prevRev) =>
               let
                 val added =
                   case List.find (fn (p', _) => p' = p) iterOut of
                     SOME (_, ds) => ds
                   | NONE => []
-              in (p, prev @ added) end
-            ) acc
+              in (p, List.revAppend (added, prevRev)) end
+            ) accRev
 
-          fun loop ([], _, acc) = acc
-            | loop (d :: ds, idx, acc) =
+          fun loop ([], _, accRev) =
+                List.map (fn (p, revDocs) => (p, List.rev revDocs)) accRev
+            | loop (d :: ds, idx, accRev) =
                 let
-                  val iterEnv0 = bindPorts (env, stepName, [("current", [d])])
+                  val () = tickStep subEnvBase
+                  val iterEnv0 = bindPorts (subEnvBase, stepName, [("current", [d])])
                   val iterEnv : rt_env = {
                     config = #config iterEnv0,
                     declaredSteps = #declaredSteps iterEnv0,
@@ -402,13 +442,14 @@ struct
                     vars = #vars iterEnv0,
                     iterPos = idx,
                     iterSize = sz,
-                    depth = #depth iterEnv0
+                    depth = #depth iterEnv0,
+                    stepsRef = #stepsRef iterEnv0
                   }
                   val afterEnv = execSubpipeline (iterEnv, subpipeline)
                   val iterOut =
                     List.map (fn od => (#port od, evalBindings (afterEnv, #bindings od))) outputs
                 in
-                  loop (ds, idx + 1, mergePorts (acc, iterOut))
+                  loop (ds, idx + 1, mergePortsRev (accRev, iterOut))
                 end
 
           val finalPorts = loop (inDocs, 1, initAcc)
@@ -423,6 +464,7 @@ struct
 
     | ViewportStep {match, withInput, outputs, subpipeline, nsCtx} =>
         let
+          val subEnvBase = enterDepth env
           val inDocs =
             case withInput of
               SOME wi => evalWithInput (env, wi)
@@ -434,6 +476,12 @@ struct
           val rootN = requireXmlNode ("p:viewport", doc)
           val dc = mkDynCtx (env, nsCtx, SOME doc)
           val allMatched = matchNodes (nsCtx, dc, rootN, match)
+          val () =
+            List.app (fn n =>
+              if Xdm.nodeKind n = Xdm.AttributeNode orelse Xdm.nodeKind n = Xdm.NamespaceNode then
+                fail ("XD0010", "p:viewport match pattern cannot match attribute or namespace nodes")
+              else ()
+            ) allMatched
           val targets = outermostNodes allMatched
           val sz = List.length targets
 
@@ -443,9 +491,10 @@ struct
           fun runTargets ([], _, accRev) = List.rev accRev
             | runTargets (target :: rest, idx, accRev) =
                 let
+                  val () = tickStep subEnvBase
                   val subNode = ensureDocNode (Xdm.copySubtree target)
                   val subDoc = xmlDoc subNode
-                  val iterEnv0 = bindPorts (env, stepName, [("current", [subDoc])])
+                  val iterEnv0 = bindPorts (subEnvBase, stepName, [("current", [subDoc])])
                   val iterEnv : rt_env = {
                     config = #config iterEnv0,
                     declaredSteps = #declaredSteps iterEnv0,
@@ -453,23 +502,30 @@ struct
                     vars = #vars iterEnv0,
                     iterPos = idx,
                     iterSize = sz,
-                    depth = #depth iterEnv0
+                    depth = #depth iterEnv0,
+                    stepsRef = #stepsRef iterEnv0
                   }
                   val afterEnv = execSubpipeline (iterEnv, subpipeline)
                   val repDocs =
                     case priOutOpt of
-                      SOME od => evalBindings (afterEnv, #bindings od)
+                      SOME od =>
+                        let
+                          val ds = evalBindings (afterEnv, #bindings od)
+                          val () = checkPortDocs ("output", #port od, #sequence od, #contentTypes od, ds)
+                        in ds end
                     | NONE => []
                   val repNodes = List.concat (List.map XProcStepsXml.docChildrenOf repDocs)
                 in
                   runTargets (rest, idx + 1, (target, repNodes) :: accRev)
                 end
 
-          val replacements = runTargets (targets, 1, [])
+          val repVec = Vector.fromList (runTargets (targets, 1, []))
+
+          fun cmpRep ((t, _), n) = Xdm.compareOrder (t, n)
 
           fun findReplacement (n : Xdm.node) : Xdm.node list option =
-            case List.find (fn (t, _) => Xdm.sameNode (t, n)) replacements of
-              SOME (_, rs) => SOME (List.map Xdm.copySubtree rs)
+            case BinarySearch.find cmpRep (repVec, n) of
+              SOME idx => SOME (List.map Xdm.copySubtree (#2 (Vector.sub (repVec, idx))))
             | NONE => NONE
 
           fun rebuild (n : Xdm.node) : Xdm.node list =
@@ -501,6 +557,7 @@ struct
 
     | ChooseStep {withInput, branches, otherwise, ...} =>
         let
+          val subEnv = enterDepth env
           val chooseDocs =
             case withInput of
               SOME wi => evalWithInput (env, wi)
@@ -510,7 +567,7 @@ struct
           fun tryBranches [] =
                 (case otherwise of
                    SOME ow =>
-                     let val afterEnv = execSubpipeline (env, #subpipeline ow)
+                     let val afterEnv = execSubpipeline (subEnv, #subpipeline ow)
                      in evalOutputs (afterEnv, #outputs ow) end
                  | NONE => fail ("XD0004", "p:choose: no <p:when> branch matched and no <p:otherwise> present"))
             | tryBranches (br :: rest) =
@@ -525,7 +582,7 @@ struct
                   val matched = evalXPathBool (sc, dc, #test br)
                 in
                   if matched then
-                    let val afterEnv = execSubpipeline (env, #subpipeline br)
+                    let val afterEnv = execSubpipeline (subEnv, #subpipeline br)
                     in evalOutputs (afterEnv, #outputs br) end
                   else tryBranches rest
                 end
@@ -535,6 +592,7 @@ struct
 
     | IfStep {test, withInput, outputs, subpipeline, nsCtx} =>
         let
+          val subEnv = enterDepth env
           val inDocs =
             case withInput of
               SOME wi => evalWithInput (env, wi)
@@ -545,28 +603,33 @@ struct
           val cond = evalXPathBool (sc, dc, test)
         in
           if cond then
-            let val afterEnv = execSubpipeline (env, subpipeline)
+            let val afterEnv = execSubpipeline (subEnv, subpipeline)
             in evalOutputs (afterEnv, outputs) end
           else
             (* Per XProc 3.0 section 4.5, false p:if acts as <p:otherwise><p:identity/></p:otherwise> *)
             List.map (fn od =>
-              if #primary od then (#port od, inDocs)
-              else (#port od, [])
+              let
+                val ds = if #primary od then inDocs else []
+                val () = checkPortDocs ("output", #port od, #sequence od, #contentTypes od, ds)
+              in (#port od, ds) end
             ) outputs
         end
 
     | GroupStep {outputs, subpipeline, ...} =>
-        let val afterEnv = execSubpipeline (env, subpipeline)
+        let
+          val subEnv = enterDepth env
+          val afterEnv = execSubpipeline (subEnv, subpipeline)
         in evalOutputs (afterEnv, outputs) end
 
     | TryStep {outputs, body, catches, finally, ...} =>
         let
+          val subEnv = enterDepth env
           fun runFinally (errDocs : port_doc list) : unit =
             case finally of
               NONE => ()
             | SOME fb =>
                 let
-                  val fEnv = bindPorts (env, #name fb, [("error", errDocs)])
+                  val fEnv = bindPorts (subEnv, #name fb, [("error", errDocs)])
                   val _ = execSubpipeline (fEnv, #subpipeline fb)
                 in () end
 
@@ -576,7 +639,7 @@ struct
 
           val outcome =
             (let
-               val afterBody = execSubpipeline (env, body)
+               val afterBody = execSubpipeline (subEnv, body)
                val res = evalOutputs (afterBody, outputs)
              in TryOk res end)
             handle XProcError {code, message, span} => TryErr (code, message, span)
@@ -591,12 +654,15 @@ struct
                 case List.find (fn cb => catchMatches (#codes cb, code)) catches of
                   SOME cb =>
                     let
-                      val cEnv = bindPorts (env, #name cb, [("error", [errDoc])])
+                      val cEnv = bindPorts (subEnv, #name cb, [("error", [errDoc])])
                       val catchRes =
                         (let
                            val afterCatch = execSubpipeline (cEnv, #subpipeline cb)
                          in evalOutputs (afterCatch, #outputs cb) end)
-                        handle ex => (runFinally [errDoc]; raise ex)
+                        handle XProcError {code = c2, message = m2, span = s2} =>
+                          (runFinally [makeErrorsDoc (c2, m2, NONE)];
+                           raise XProcError {code = c2, message = m2, span = s2})
+                             | ex => (runFinally [errDoc]; raise ex)
                       val () = runFinally []
                     in
                       catchRes
@@ -606,6 +672,7 @@ struct
                      raise XProcError {code = code, message = message, span = span})
               end
         end
+    end
 
   and execStepDecl
       (cfg : config,
@@ -613,7 +680,8 @@ struct
        decl : step_decl,
        suppliedInputs : (string * port_doc list) list,
        suppliedOptions : (XmlName.qname * Xdm.seq) list,
-       depth : int) : (string * port_doc list) list =
+       depth : int,
+       stepsRef : int ref) : (string * port_doc list) list =
     let
       val () =
         if depth > maxRecursionDepth then
@@ -627,8 +695,10 @@ struct
         vars = [],
         iterPos = 1,
         iterSize = 1,
-        depth = depth
+        depth = depth,
+        stepsRef = stepsRef
       }
+      val () = tickStep baseEnv
 
       (* Bind options in declaration order (later option defaults may reference earlier options!) *)
       val envWithOpts =
@@ -687,5 +757,5 @@ struct
   fun run (pipe : compiled_pipeline,
            req : {inputs : (string * port_doc list) list,
                   options : (XmlName.qname * Xdm.seq) list}) : (string * port_doc list) list =
-    execStepDecl (#config pipe, #declaredSteps pipe, #main pipe, #inputs req, #options req, 0)
+    execStepDecl (#config pipe, #declaredSteps pipe, #main pipe, #inputs req, #options req, 0, ref 0)
 end

@@ -991,6 +991,536 @@ struct
           (Prop.forAll arbQCase (Prop.holds o checkQuant))))
     end
 
+  (* ---- Audit Regression Tests: Audio Edge Cases, Sinusoids & 30s Chunking ---- *)
+
+  fun testAudioEdgeCasesAndSinusoids () =
+    let
+      val d = 8
+      val cfg : SW.config = {
+        nMels = 80, nAudioCtx = 4, nAudioState = d, nAudioHead = 2, nAudioLayer = 1,
+        nTextCtx = 12, nTextState = d, nTextHead = 2, nTextLayer = 1, nVocab = 12
+      }
+      val vocab = Vector.fromList [
+        "<|endoftext|>",         (* 0 *)
+        "<|startoftranscript|>", (* 1 *)
+        "<|en|>",                (* 2 *)
+        "<|fr|>",                (* 3 *)
+        "<|transcribe|>",        (* 4 *)
+        "<|notimestamps|>",      (* 5 *)
+        "<|0.00|>",              (* 6 *)
+        "<|1.00|>",              (* 7 *)
+        "<|2.00|>",              (* 8 *)
+        "hello",                 (* 9 *)
+        "\196\160world",         (* 10 *)
+        "ok"                     (* 11 *)
+      ]
+      fun zeroRow () = List.tabulate (d, fn _ => 0.0)
+      fun rowAt (idx : int, sign : real) : real list =
+        List.tabulate (d, fn k => if k = idx then sign else 0.0)
+
+      (* Pure sinusoid oracle model: zero conv/attn/mlp -> encOut = LayerNorm(sinusoids(4, 8)) *)
+      val sinModel = SW.buildSyntheticModel {config = cfg, vocab = vocab, weights = []}
+      val silence16k = Audio.silence {
+        frames = 1600, sampleRate = 16000, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      }
+      val empty16k = Audio.silence {
+        frames = 0, sampleRate = 16000, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      }
+      val empty44k = Audio.silence {
+        frames = 0, sampleRate = 44100, format = Audio.F32,
+        layout = Audio.Stereo, packing = Audio.Interleaved
+      }
+      val nanVal = 0.0 / 0.0
+      val nanInfAudio = Audio.tabulate {
+        frames = 800, sampleRate = 16000, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      } (fn (i, _) =>
+        if i mod 5 = 0 then nanVal
+        else if i mod 5 = 1 then Real.posInf
+        else if i mod 5 = 2 then Real.negInf
+        else 0.1 * Math.sin (Real.fromInt i * 0.05))
+
+      val encSil = SW.encodeAudio sinModel silence16k
+      val encEmpty16 = SW.encodeAudio sinModel empty16k
+      val encEmpty44 = SW.encodeAudio sinModel empty44k
+      val encNan = SW.encodeAudio sinModel nanInfAudio
+      val encVals = tensorToRealList encSil
+
+      (* Python oracle LayerNorm(sinusoids(4, 8)) rows 0..3 *)
+      val expSinLn = [
+        ~0.999980, ~0.999980, ~0.999980, ~0.999980,  0.999980,  0.999980,  0.999980,  0.999980,
+         0.654331, ~1.153298, ~1.253890, ~1.258561, ~0.030388,  1.012305,  1.014748,  1.014754,
+         0.843041, ~0.650156, ~0.811781, ~0.819295, ~1.580608,  1.001023,  1.008879,  1.008896,
+        ~0.223817, ~0.227407, ~0.432022, ~0.441551, ~1.972733,  1.089210,  1.104144,  1.104176
+      ]
+
+      val trEmpty = SW.transcribe sinModel SW.defaultOptions empty16k
+      val trNan = SW.transcribe sinModel SW.defaultOptions nanInfAudio
+      val langNan = SW.detectLanguage sinModel nanInfAudio
+
+      (* >30s chunking test: 35s silence clip (560,000 frames @ 16kHz -> 2 windows: [0,30], [30,35]) *)
+      val chunkProj = [
+        List.map (fn x => 8.0 * x) (rowAt (3, ~1.0)), (* 0: eot *)
+        zeroRow (),                                    (* 1: sot *)
+        List.map (fn x => 8.0 * x) (rowAt (2, 1.0)),  (* 2: en *)
+        List.map (fn x => 8.0 * x) (rowAt (2, ~1.0)), (* 3: fr *)
+        zeroRow (), zeroRow (),                        (* 4, 5 *)
+        List.map (fn x => 8.0 * x) (rowAt (0, 1.0)),  (* 6: <|0.00|> *)
+        List.map (fn x => 8.0 * x) (rowAt (0, ~1.0)), (* 7: <|1.00|> *)
+        List.map (fn x => 8.0 * x) (rowAt (3, 1.0)),  (* 8: <|2.00|> *)
+        List.map (fn x => 8.0 * x) (rowAt (1, 1.0)),  (* 9: hello *)
+        List.map (fn x => 8.0 * x) (rowAt (1, ~1.0)), (* 10:  world *)
+        zeroRow ()                                     (* 11: ok *)
+      ]
+      val chunkPos = [
+        rowAt (2, 1.0),    (* 0: sot -> en *)
+        zeroRow (),        (* 1: en *)
+        rowAt (0, 5.0),    (* 2: transcribe -> <|0.00|> *)
+        rowAt (1, 5.0),    (* 3: <|0.00|> -> hello *)
+        rowAt (0, ~5.0),   (* 4: hello -> <|1.00|> *)
+        rowAt (3, ~5.0),   (* 5: <|1.00|> -> eot *)
+        zeroRow (), zeroRow (), zeroRow (), zeroRow (), zeroRow (), zeroRow ()
+      ]
+      val chunkModel = SW.buildSyntheticModel {
+        config = cfg,
+        vocab = vocab,
+        weights = [
+          ("model.decoder.embed_positions.weight",
+            Tensor.fromList TensorDtype.f32 ([12, d], List.map r32 (List.concat chunkPos))),
+          ("proj_out.weight",
+            Tensor.fromList TensorDtype.f32 ([12, d], List.map r32 (List.concat chunkProj)))
+        ]
+      }
+      val longClip = Audio.silence {
+        frames = 560000, sampleRate = 16000, format = Audio.F32,
+        layout = Audio.Mono, packing = Audio.Interleaved
+      }
+      val trLongTs = SW.transcribe chunkModel SW.defaultOptions longClip
+      val longSegs = ST.segments trLongTs
+      val trLongNoTs = SW.transcribe chunkModel {
+        language = SOME "en", task = SW.Transcribe, beamWidth = 1,
+        temperature = 0.0, maxDecodeTokens = 4, timestamps = false
+      } longClip
+      val longNoTsSegs = ST.segments trLongNoTs
+    in
+      check ("encoder sinusoids match OpenAI Whisper formula",
+        allClose (encVals, expSinLn, 1.0e~4));
+      check ("empty 16kHz & 44.1kHz stereo audio encode finitely",
+        List.all Real.isFinite (tensorToRealList encEmpty16)
+        andalso List.all Real.isFinite (tensorToRealList encEmpty44));
+      check ("NaN/+Inf/-Inf audio produces finite encoder & language detection",
+        List.all Real.isFinite (tensorToRealList encNan)
+        andalso Real.isFinite (#probability langNan)
+        andalso approx (ST.durationSec trEmpty, 0.0, 1.0e~6)
+        andalso approx (ST.durationSec trNan, 0.05, 1.0e~4));
+      check (">30s audio (35s) chunks into 2 timestamped segments shifted by +30s",
+        approx (ST.durationSec trLongTs, 35.0, 1.0e~4)
+        andalso ST.language trLongTs = SOME "en"
+        andalso
+        (case longSegs of
+           [s0, s1] =>
+             #id s0 = 0 andalso approx (#startSec s0, 0.0, 1.0e~5) andalso approx (#endSec s0, 1.0, 1.0e~5)
+             andalso #text s0 = "hello"
+             andalso #id s1 = 1 andalso approx (#startSec s1, 30.0, 1.0e~5) andalso approx (#endSec s1, 31.0, 1.0e~5)
+             andalso #text s1 = "hello"
+         | _ => false));
+      check (">30s audio with timestamps=false chunks into [0,30] and [30,35]",
+        case longNoTsSegs of
+          [s0, s1] =>
+            #id s0 = 0 andalso approx (#startSec s0, 0.0, 1.0e~5) andalso approx (#endSec s0, 30.0, 1.0e~4)
+            andalso #id s1 = 1 andalso approx (#startSec s1, 30.0, 1.0e~4) andalso approx (#endSec s1, 35.0, 1.0e~4)
+        | _ => false)
+    end
+
+  (* ---- Audit Regression Tests: Timestamp Rules, Special Suppression & No-EOT Vocab ---- *)
+
+  fun testTimestampRulesAndSuppression () =
+    let
+      val d = 8
+      val vocab = Vector.fromList [
+        "<|endoftext|>",         (* 0 *)
+        "<|startoftranscript|>", (* 1 *)
+        "<|transcribe|>",        (* 2 *)
+        "<|nospeech|>",          (* 3 *)
+        "<|0.00|>",              (* 4 *)
+        "<|1.00|>",              (* 5 *)
+        "<|2.00|>",              (* 6 *)
+        "<|1.2.3|>",             (* 7: malformed timestamp -> suppressed special *)
+        "hello",                 (* 8 *)
+        "world",                 (* 9 *)
+        "<|en|>",                (* 10 *)
+        " "                      (* 11: blank token *)
+      ]
+      val cfg : SW.config = {
+        nMels = 80, nAudioCtx = 4, nAudioState = d, nAudioHead = 2, nAudioLayer = 1,
+        nTextCtx = 12, nTextState = d, nTextHead = 2, nTextLayer = 1, nVocab = 12
+      }
+      fun zeroRow () = List.tabulate (d, fn _ => 0.0)
+      val proj = [
+        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 0: eot *)
+        zeroRow (), zeroRow (),
+        [0.0, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 3: nospeech *)
+        [0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 4: <|0.00|> *)
+        [0.0, 0.0, 0.0, 5.0, 0.0, 0.0, 0.0, 0.0], (* 5: <|1.00|> *)
+        [0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0], (* 6: <|2.00|> *)
+        [0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0], (* 7: <|1.2.3|> *)
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 6.0, 0.0], (* 8: hello *)
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 6.0], (* 9: world *)
+        zeroRow (), zeroRow ()
+      ]
+      val pos = [
+        zeroRow (), zeroRow (),
+        [0.0, 2.0, 2.0, 0.0, 0.0, 2.0, 2.0, 0.0], (* pos 2 -> step 0: tries hello/1.2.3/nospeech; forced <|0.00|> *)
+        [0.0, 2.0, 0.0, 3.0, 0.0, 0.0, 2.0, 0.0], (* pos 3 -> step 1: tries <|1.00|>; forced hello *)
+        [0.0, 0.0, 3.0, 0.0, 2.0, 0.0, 0.0, 0.0], (* pos 4 -> step 2: tries <|0.00|>; forced <|2.00|> *)
+        [0.0, 0.0, 0.0, 3.0, 2.0, 0.0, 0.0, 3.0], (* pos 5 -> step 3: tries world/<|1.00|>; forced <|2.00|> *)
+        [0.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 2.0], (* pos 6 -> step 4: tries 3rd ts; forced world *)
+        [0.0, 0.0, 0.0, 3.0, 2.0, 0.0, 0.0, 0.0], (* pos 7 -> step 5: tries backwards <|1.00|>; forced <|2.00|> *)
+        [4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* pos 8 -> step 6: eot *)
+        zeroRow (), zeroRow (), zeroRow ()
+      ]
+      val tsModel = SW.buildSyntheticModel {
+        config = cfg,
+        vocab = vocab,
+        weights = [
+          ("model.decoder.embed_positions.weight",
+            Tensor.fromList TensorDtype.f32 ([12, d], List.map r32 (List.concat pos))),
+          ("proj_out.weight",
+            Tensor.fromList TensorDtype.f32 ([12, d], List.map r32 (List.concat proj)))
+        ]
+      }
+      val audio = mkSineAudio (440.0, 0.1, 16000)
+      val tr = SW.transcribe tsModel {
+        language = SOME "en", task = SW.Transcribe, beamWidth = 1,
+        temperature = 0.0, maxDecodeTokens = 10, timestamps = true
+      } audio
+      val segs = ST.segments tr
+
+      (* No-EOT, empty-prompt model: token 0 must NOT be hijacked as EOT, and maxSteps must fit nTextCtx *)
+      val noEotCfg : SW.config = {
+        nMels = 80, nAudioCtx = 4, nAudioState = d, nAudioHead = 2, nAudioLayer = 1,
+        nTextCtx = 4, nTextState = d, nTextHead = 2, nTextLayer = 1, nVocab = 2
+      }
+      val noEotModel = SW.buildSyntheticModel {
+        config = noEotCfg,
+        vocab = Vector.fromList ["hello", "world"],
+        weights = []
+      }
+      val trNoEot = SW.transcribe noEotModel {
+        language = NONE, task = SW.Transcribe, beamWidth = 1,
+        temperature = 0.0, maxDecodeTokens = 10, timestamps = false
+      } audio
+    in
+      check ("ApplyTimestampRules enforces opening ts, pairing, monotonicity & special suppression",
+        case segs of
+          [s0, s1] =>
+            approx (#startSec s0, 0.0, 1.0e~5)
+            andalso approx (#endSec s0, 2.0, 1.0e~5)
+            andalso #text s0 = "hello"
+            andalso approx (#startSec s1, 2.0, 1.0e~5)
+            andalso approx (#endSec s1, 2.0, 1.0e~5)
+            andalso #text s1 = "world"
+        | _ => false);
+      check ("no-EOT empty-prompt vocab does not hijack token 0 or overflow nTextCtx",
+        ST.fullText trNoEot = "hellohellohellohello")
+    end
+
+  (* ---- Audit Regression Tests: NaN/Inf Logits, Tiny Temp & Beam Length Normalization ---- *)
+
+  fun testNanLogitsAndBeamLengthNorm () =
+    let
+      val d = 8
+      val nan32 = r32 (0.0 / 0.0)
+      val audio = mkSineAudio (440.0, 0.1, 16000)
+      fun zeroRow () = List.tabulate (d, fn _ => 0.0)
+
+      (* 1. Partial NaN logits: NaN in <|fr|> and "hello" rows must not crash or beat finite rows *)
+      val vocab = Vector.fromList [
+        "<|endoftext|>",         (* 0 *)
+        "<|startoftranscript|>", (* 1 *)
+        "<|en|>",                (* 2 *)
+        "<|fr|>",                (* 3 *)
+        "<|transcribe|>",        (* 4 *)
+        "<|notimestamps|>",      (* 5 *)
+        "hello",                 (* 6 *)
+        "alpha"                  (* 7 *)
+      ]
+      val cfg : SW.config = {
+        nMels = 80, nAudioCtx = 4, nAudioState = d, nAudioHead = 2, nAudioLayer = 1,
+        nTextCtx = 8, nTextState = d, nTextHead = 2, nTextLayer = 1, nVocab = 8
+      }
+      val partialNanProj = Tensor.fromList TensorDtype.f32 ([8, d], [
+        r32 0.0, r32 0.0, r32 0.0, r32 4.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 0: eot *)
+        r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 1: sot *)
+        r32 4.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 2: en (finite) *)
+        nan32,   r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 3: fr (NaN!) *)
+        r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 4 *)
+        r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 5 *)
+        nan32,   r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, (* 6: hello (NaN!) *)
+        r32 0.0, r32 4.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0, r32 0.0  (* 7: alpha (finite) *)
+      ])
+      val partialNanPos = Tensor.fromList TensorDtype.f32 ([8, d], List.map r32 (List.concat [
+        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 0: sot -> en *)
+        zeroRow (), zeroRow (),
+        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 3: notimestamps -> alpha *)
+        [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], (* 4: alpha -> eot *)
+        zeroRow (), zeroRow (), zeroRow ()
+      ]))
+      val partialNanModel = SW.buildSyntheticModel {
+        config = cfg, vocab = vocab,
+        weights = [
+          ("model.decoder.embed_positions.weight", partialNanPos),
+          ("proj_out.weight", partialNanProj)
+        ]
+      }
+      val langPartialNan = SW.detectLanguage partialNanModel audio
+      val trPartialNanGreedy = SW.transcribe partialNanModel {
+        language = SOME "en", task = SW.Transcribe, beamWidth = 1,
+        temperature = 1.0e~12, maxDecodeTokens = 4, timestamps = false
+      } audio
+      val trPartialNanBeam = SW.transcribe partialNanModel {
+        language = SOME "en", task = SW.Transcribe, beamWidth = 2,
+        temperature = 1.0e~12, maxDecodeTokens = 4, timestamps = false
+      } audio
+
+      (* 2. All-NaN logits model: must raise SpeechError.Decode, never IEEEReal.Unordered *)
+      val allNanModel = SW.buildSyntheticModel {
+        config = cfg, vocab = vocab,
+        weights = [
+          ("model.decoder.layer_norm.weight", Tensor.full TensorDtype.f32 ([d], nan32))
+        ]
+      }
+
+      (* 3. Beam search length normalization: confident 4-token utterance beats premature [EOT] *)
+      val lenNormVocab = Vector.fromList [
+        "<|endoftext|>",         (* 0 *)
+        "<|startoftranscript|>", (* 1 *)
+        "<|transcribe|>",        (* 2 *)
+        "<|notimestamps|>",      (* 3 *)
+        "alpha",                 (* 4 *)
+        "beta",                  (* 5 *)
+        "gamma",                 (* 6 *)
+        "delta"                  (* 7 *)
+      ]
+      val lenNormProj = [
+        [1.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],   (* 0: eot *)
+        zeroRow (), zeroRow (), zeroRow (),
+        [0.0, 1.85, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],  (* 4: alpha *)
+        [0.0, 0.0, 0.85, 0.0, 0.0, 0.0, 0.0, 0.0],  (* 5: beta *)
+        [0.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.0, 0.0],  (* 6: gamma *)
+        [0.0, 0.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.0]   (* 7: delta *)
+      ]
+      val lenNormPos = [
+        zeroRow (), zeroRow (),
+        [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],   (* pos 2 -> step 0 *)
+        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],   (* pos 3 -> step 1 *)
+        [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],   (* pos 4 -> step 2 *)
+        [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],   (* pos 5 -> step 3 *)
+        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],   (* pos 6 -> step 4 *)
+        zeroRow ()
+      ]
+      val lenNormModel = SW.buildSyntheticModel {
+        config = cfg, vocab = lenNormVocab,
+        weights = [
+          ("model.decoder.embed_positions.weight",
+            Tensor.fromList TensorDtype.f32 ([8, d], List.map r32 (List.concat lenNormPos))),
+          ("proj_out.weight",
+            Tensor.fromList TensorDtype.f32 ([8, d], List.map r32 (List.concat lenNormProj)))
+        ]
+      }
+      val trLenNorm = SW.transcribe lenNormModel {
+        language = NONE, task = SW.Transcribe, beamWidth = 2,
+        temperature = 1.0, maxDecodeTokens = 6, timestamps = false
+      } audio
+
+      (* Tiny nTextCtx where promptLen > nTextCtx *)
+      val tinyCtxCfg : SW.config = {
+        nMels = 80, nAudioCtx = 4, nAudioState = d, nAudioHead = 2, nAudioLayer = 1,
+        nTextCtx = 2, nTextState = d, nTextHead = 2, nTextLayer = 1, nVocab = 8
+      }
+      val tinyCtxModel = SW.buildSyntheticModel {config = tinyCtxCfg, vocab = vocab, weights = []}
+    in
+      check ("partial NaN logits ignored in detectLanguage",
+        #language langPartialNan = "en" andalso approx (#probability langPartialNan, 1.0, 1.0e~5));
+      check ("partial NaN logits + tiny temp (1e-12) decode cleanly in greedy & beam",
+        ST.fullText trPartialNanGreedy = "alpha" andalso ST.fullText trPartialNanBeam = "alpha");
+      raises ("all-NaN logits rejected with Decode in detectLanguage", isCat SE.Decode, fn () =>
+        SW.detectLanguage allNanModel audio);
+      raises ("all-NaN logits rejected with Decode in greedy transcribe", isCat SE.Decode, fn () =>
+        SW.transcribe allNanModel {
+          language = SOME "en", task = SW.Transcribe, beamWidth = 1,
+          temperature = 0.0, maxDecodeTokens = 4, timestamps = false
+        } audio);
+      raises ("all-NaN logits rejected with Decode in beam transcribe", isCat SE.Decode, fn () =>
+        SW.transcribe allNanModel {
+          language = SOME "en", task = SW.Transcribe, beamWidth = 2,
+          temperature = 1.0, maxDecodeTokens = 4, timestamps = false
+        } audio);
+      check ("beam length normalization selects confident multi-token sequence over premature EOT",
+        ST.fullText trLenNorm = "alphabetagammadelta");
+      raises ("promptLen > nTextCtx rejected cleanly with Decode", isCat SE.Decode, fn () =>
+        SW.transcribe tinyCtxModel {
+          language = SOME "en", task = SW.Transcribe, beamWidth = 1,
+          temperature = 0.0, maxDecodeTokens = 4, timestamps = false
+        } audio);
+      raises ("NaN temperature rejected with Decode", isCat SE.Decode, fn () =>
+        SW.transcribe partialNanModel {
+          language = SOME "en", task = SW.Transcribe, beamWidth = 1,
+          temperature = 0.0 / 0.0, maxDecodeTokens = 4, timestamps = false
+        } audio);
+      raises ("unknown language code rejected with Decode", isCat SE.Decode, fn () =>
+        SW.transcribe partialNanModel {
+          language = SOME "zz", task = SW.Transcribe, beamWidth = 1,
+          temperature = 0.0, maxDecodeTokens = 4, timestamps = false
+        } audio)
+    end
+
+  (* ---- Audit Regression Tests: Loader Security, Config Bombs & Extra-Vocab Tolerance ---- *)
+
+  fun testLoaderHardeningAndConfigBombs () =
+    let
+      (* 1. SpeechLimits.unlimited must not raise Overflow in toNnLimits *)
+      val (gguf3, _, _, _, _, _) = buildGgufPayload 3
+      val mUnlim = SW.loadGgufWithLimits SL.unlimited gguf3
+
+      (* 2. Zero-tensor GGUF config bomb (nAudioLayer = 100000, d = 1024) *)
+      val ggufCfgBomb = ByteBuf.new 256
+      val () = (
+        ByteBuf.pushString (ggufCfgBomb, "GGUF");
+        ByteBuf.pushU32LE (ggufCfgBomb, 0w3);
+        ByteBuf.pushU64LE (ggufCfgBomb, IntInf.fromInt 0);
+        ByteBuf.pushU64LE (ggufCfgBomb, IntInf.fromInt 4);
+        pushGgufKvU32 (ggufCfgBomb, "whisper.encoder.embedding_length", 1024);
+        pushGgufKvU32 (ggufCfgBomb, "whisper.encoder.block_count", 100000);
+        pushGgufKvU32 (ggufCfgBomb, "whisper.encoder.attention.head_count", 8);
+        pushGgufKvU32 (ggufCfgBomb, "whisper.vocab_size", 4)
+      )
+
+      (* 3. Legacy GGML hparam layer bomb (rejected BEFORE reading filters/vocab/tensors) *)
+      val ggmlCfgBomb = ByteBuf.new 128
+      val () = (
+        ByteBuf.pushString (ggmlCfgBomb, "lmgg");
+        List.app (fn v => ByteBuf.pushU32LE (ggmlCfgBomb, Word32.fromInt v))
+          [4, 4, 1024, 8, 100000, 8, 1024, 8, 1, 80, 0]
+      )
+
+      (* 4. Legacy GGML with whisper.cpp 2-D [d, 1] conv1.bias shape *)
+      val ggmlConvBias2d = ByteBuf.new 256
+      val () = (
+        ByteBuf.pushString (ggmlConvBias2d, "lmgg");
+        List.app (fn v => ByteBuf.pushU32LE (ggmlConvBias2d, Word32.fromInt v))
+          [4, 4, 8, 2, 1, 8, 8, 2, 1, 80, 0];
+        ByteBuf.pushU32LE (ggmlConvBias2d, 0w1);
+        ByteBuf.pushU32LE (ggmlConvBias2d, 0w1);
+        ByteBuf.pushF32LE (ggmlConvBias2d, 1.0);
+        ByteBuf.pushU32LE (ggmlConvBias2d, 0w4);
+        List.app (fn s => (
+          ByteBuf.pushU32LE (ggmlConvBias2d, Word32.fromInt (String.size s));
+          ByteBuf.pushString (ggmlConvBias2d, s)
+        )) ["<|endoftext|>", "<|startoftranscript|>", "<|transcribe|>", "ok"];
+        let val tName = "encoder.conv1.bias"
+        in
+          ByteBuf.pushU32LE (ggmlConvBias2d, 0w2);
+          ByteBuf.pushU32LE (ggmlConvBias2d, Word32.fromInt (String.size tName));
+          ByteBuf.pushU32LE (ggmlConvBias2d, 0w0); (* F32 *)
+          ByteBuf.pushU32LE (ggmlConvBias2d, 0w1); (* ne[0] = 1 *)
+          ByteBuf.pushU32LE (ggmlConvBias2d, 0w8); (* ne[1] = 8 -> C-order [8, 1] *)
+          ByteBuf.pushString (ggmlConvBias2d, tName);
+          ByteBuf.pushBytes (ggmlConvBias2d, encodeF32Block [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
+        end
+      )
+      val mConvBias2d = SW.loadGgufWithLimits SL.strict (ByteBuf.toVector ggmlConvBias2d)
+
+      (* 5. SafeTensors config bombs & extra vocab padding (vocab_size > tokenizer vocab) *)
+      val d = 8
+      val stTokJson =
+        "{\"version\":\"1.0\",\"added_tokens\":["
+        ^ "{\"id\":0,\"content\":\"<|endoftext|>\",\"single_word\":false,\"lstrip\":false,\"rstrip\":false,\"normalized\":false,\"special\":true},"
+        ^ "{\"id\":1,\"content\":\"<|startoftranscript|>\",\"single_word\":false,\"lstrip\":false,\"rstrip\":false,\"normalized\":false,\"special\":true},"
+        ^ "{\"id\":2,\"content\":\"<|transcribe|>\",\"single_word\":false,\"lstrip\":false,\"rstrip\":false,\"normalized\":false,\"special\":true},"
+        ^ "{\"id\":3,\"content\":\"<|notimestamps|>\",\"single_word\":false,\"lstrip\":false,\"rstrip\":false,\"normalized\":false,\"special\":true}"
+        ^ "],\"normalizer\":null,\"pre_tokenizer\":{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"trim_offsets\":true,\"use_regex\":false},"
+        ^ "\"post_processor\":null,\"decoder\":{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"trim_offsets\":true,\"use_regex\":false},"
+        ^ "\"model\":{\"type\":\"BPE\",\"unk_token\":\"<|endoftext|>\",\"vocab\":{"
+        ^ "\"<|endoftext|>\":0,\"<|startoftranscript|>\":1,\"<|transcribe|>\":2,\"<|notimestamps|>\":3,"
+        ^ "\"hi\":4},\"merges\":[]}}"
+      (* Make proj_out strongly favor padding token id 6 (beyond tokenizer vocab 0..4) then hi (4) then eot (0) *)
+      val extraProj = Tensor.fromList TensorDtype.f32 ([8, d], List.map r32 (List.concat [
+        [0.0, 0.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 0: eot *)
+        List.tabulate (d, fn _ => 0.0),
+        List.tabulate (d, fn _ => 0.0),
+        List.tabulate (d, fn _ => 0.0),
+        [0.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 4: hi *)
+        List.tabulate (d, fn _ => 0.0),
+        [8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* 6: <extra6> *)
+        List.tabulate (d, fn _ => 0.0)
+      ]))
+      val extraPos = Tensor.fromList TensorDtype.f32 ([8, d], List.map r32 (List.concat [
+        List.tabulate (d, fn _ => 0.0),
+        List.tabulate (d, fn _ => 0.0),
+        [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* pos 2 -> id 6 (<extra6>) *)
+        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* pos 3 -> id 4 ("hi") *)
+        [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], (* pos 4 -> id 0 (eot) *)
+        List.tabulate (d, fn _ => 0.0),
+        List.tabulate (d, fn _ => 0.0),
+        List.tabulate (d, fn _ => 0.0)
+      ]))
+      val stWeightsExtra = TensorSafetensors.encode {
+        metadata = [],
+        tensors = [
+          ("model.decoder.embed_tokens.weight", DynTensor.pack (Tensor.zeros TensorDtype.f32 [8, d])),
+          ("model.decoder.embed_positions.weight", DynTensor.pack extraPos),
+          ("proj_out.weight", DynTensor.pack extraProj)
+        ]
+      }
+      val stCfgExtra =
+        "{\"num_mel_bins\":80,\"max_source_positions\":4,\"d_model\":8,"
+        ^ "\"encoder_attention_heads\":2,\"encoder_layers\":1,"
+        ^ "\"max_target_positions\":8,\"decoder_attention_heads\":2,"
+        ^ "\"decoder_layers\":1,\"vocab_size\":8}"
+      val mStExtra = SW.loadSafetensorsWithLimits SL.strict {
+        weightsBytes = stWeightsExtra, configJson = stCfgExtra, tokenizerJson = stTokJson
+      }
+      val trExtra = SW.transcribe mStExtra {
+        language = NONE, task = SW.Transcribe, beamWidth = 1,
+        temperature = 0.0, maxDecodeTokens = 4, timestamps = false
+      } (mkSineAudio (440.0, 0.1, 16000))
+
+      val stMinWeights = TensorSafetensors.encode {metadata = [], tensors = []}
+      val stCfgBomb =
+        "{\"num_mel_bins\":80,\"max_source_positions\":4,\"d_model\":1024,"
+        ^ "\"encoder_attention_heads\":8,\"encoder_layers\":100000,"
+        ^ "\"max_target_positions\":8,\"decoder_attention_heads\":8,"
+        ^ "\"decoder_layers\":1,\"vocab_size\":5}"
+      val stCfgHugeInt =
+        "{\"d_model\":999999999999999999,\"vocab_size\":5}"
+    in
+      check ("loadGgufWithLimits SpeechLimits.unlimited succeeds without Overflow",
+        SW.modelVocabSize mUnlim = 4);
+      raises ("zero-tensor GGUF config layer bomb rejected with LimitExceeded", isCat SE.LimitExceeded, fn () =>
+        SW.loadGgufWithLimits SL.strict (ByteBuf.toVector ggufCfgBomb));
+      raises ("legacy GGML hparam layer bomb rejected with LimitExceeded", isCat SE.LimitExceeded, fn () =>
+        SW.loadGgufWithLimits SL.strict (ByteBuf.toVector ggmlCfgBomb));
+      check ("legacy GGML 2-D [d, 1] conv1.bias loads cleanly",
+        SW.modelVocabSize mConvBias2d = 4);
+      raises ("safetensors non-object config.json rejected with ModelFormat", isCat SE.ModelFormat, fn () =>
+        SW.loadSafetensorsWithLimits SL.strict {
+          weightsBytes = stMinWeights, configJson = "[]", tokenizerJson = stTokJson
+        });
+      raises ("safetensors huge integer config.json rejected with LimitExceeded", isCat SE.LimitExceeded, fn () =>
+        SW.loadSafetensorsWithLimits SL.strict {
+          weightsBytes = stMinWeights, configJson = stCfgHugeInt, tokenizerJson = stTokJson
+        });
+      raises ("safetensors config layer bomb rejected with LimitExceeded", isCat SE.LimitExceeded, fn () =>
+        SW.loadSafetensorsWithLimits SL.strict {
+          weightsBytes = stMinWeights, configJson = stCfgBomb, tokenizerJson = stTokJson
+        });
+      check ("safetensors extra padding vocab ID decoded without uncaught NlpError",
+        ST.fullText trExtra = "hi")
+    end
+
   val tests =
     Test.describe "nn/whisper/whisper"
       [Test.it "gguf-v2-v3-and-dequant" testGgufV2V3AndDequant,
@@ -1000,7 +1530,11 @@ struct
        Test.it "mini-whisper-forward-decode-beam" testMiniWhisperForwardDecodeAndBeam,
        Test.it "asr-backend-hook" testBackendHook,
        Test.it "bombs-and-errors" testBombsAndErrors,
-       Test.it "whisper-gguf-quant-bounds" propWhisperGgufQuantBounds]
+       Test.it "whisper-gguf-quant-bounds" propWhisperGgufQuantBounds,
+       Test.it "audio-edge-cases-and-sinusoids" testAudioEdgeCasesAndSinusoids,
+       Test.it "timestamp-rules-and-suppression" testTimestampRulesAndSuppression,
+       Test.it "nan-logits-and-beam-length-norm" testNanLogitsAndBeamLengthNorm,
+       Test.it "loader-hardening-and-config-bombs" testLoaderHardeningAndConfigBombs]
 end
 
 structure NnWhisperMain = Main (struct val name = "nn/whisper/whisper" val tests = NnWhisperTests.tests end)

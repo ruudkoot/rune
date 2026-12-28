@@ -11,11 +11,20 @@ struct
   fun isSpace (c : char) : bool =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
 
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
+
   fun checkInputLimit (lim : ChemLimits.limits, s : string) : unit =
-    if IntInf.> (IntInf.fromInt (String.size s), #maxInputBytes lim) then
-      ChemError.fail (ChemError.LimitExceeded, "SMI-INPUT-BYTES",
-        "SMILES input exceeds maxInputBytes")
-    else ()
+    (ChemLimits.validate lim;
+     if IntInf.> (IntInf.fromInt (String.size s), #maxInputBytes lim) then
+       ChemError.fail (ChemError.LimitExceeded, "SMI-INPUT-BYTES",
+         "SMILES input exceeds maxInputBytes")
+     else ())
 
   fun makeAtom (z : int, q : int, iso : int option, expH : int, rad : int,
                 arom : bool, stereo : ChemMol.atom_stereo, amap : int option,
@@ -118,10 +127,11 @@ struct
     dir : ChemMol.bond_dir
   }
 
-  fun parseSmilesCore (lim : ChemLimits.limits, raw : string)
+  fun parseSmilesCore (lim : ChemLimits.limits, raw0 : string)
       : ChemMol.t * int vector * string =
     let
-      val () = checkInputLimit (lim, raw)
+      val () = checkInputLimit (lim, raw0)
+      val raw = stripUtf8Bom raw0
       val len = String.size raw
       fun skipWs i =
         if i < len andalso isSpace (String.sub (raw, i)) then skipWs (i + 1) else i
@@ -162,7 +172,7 @@ struct
       val origExplicitHSpec : bool DynArray.t = DynArray.new (16, false)
 
       fun appendLig (a : int, item : int) : unit =
-        DynArray.update (ligOrders, a, DynArray.sub (ligOrders, a) @ [item])
+        DynArray.update (ligOrders, a, item :: DynArray.sub (ligOrders, a))
 
       fun addAtomChecked (at : ChemMol.atom, isBrk : bool, hasHSpec : bool) : int =
         let
@@ -445,6 +455,7 @@ struct
 
       (* Iterative main loop state *)
       val branchStack : (int option * pending_bond) list ref = ref []
+      val branchDepth = ref 0
       val ringMap : ring_entry IntMap.map ref = ref IntMap.empty
 
       fun loop (i : int, currAtom : int option, pending : pending_bond, hasPendingBond : bool) : unit =
@@ -470,7 +481,7 @@ struct
           in
             if c = #"(" then
               let
-                val depth = List.length (!branchStack) + 1
+                val depth = !branchDepth + 1
                 val () =
                   if depth > maxDepth then
                     ChemError.fail (ChemError.LimitExceeded, "SMI-BRANCH-DEPTH",
@@ -480,6 +491,7 @@ struct
                       "unexpected '(' at index " ^ Int.toString i)
                   else ()
               in
+                branchDepth := depth;
                 branchStack := (currAtom, noPendingBond) :: !branchStack;
                 loop (i + 1, currAtom, noPendingBond, false)
               end
@@ -493,7 +505,8 @@ struct
                      ChemError.fail (ChemError.Syntax, "SMI-BRANCH-BOND",
                        "dangling bond before ')' at index " ^ Int.toString i)
                    else
-                     (branchStack := rest;
+                     (branchDepth := !branchDepth - 1;
+                      branchStack := rest;
                       loop (i + 1, savedAtom, noPendingBond, false)))
             else if c = #"." then
               if hasPendingBond orelse not (isSome currAtom) orelse not (List.null (!branchStack)) then
@@ -635,7 +648,7 @@ struct
                       List.map (fn x =>
                         if x <= ~100 then
                           case IntMap.find (!slotToNbr, x) of SOME v => v | NONE => x
-                        else x) (DynArray.sub (ligOrders, a))
+                        else x) (List.rev (DynArray.sub (ligOrders, a)))
                     val smilesLigs =
                       if List.length rawSmilesOrder = 3 andalso #explicitH at = 0 then
                         rawSmilesOrder @ [~1]
@@ -656,7 +669,7 @@ struct
                       List.map (fn x =>
                         if x <= ~100 then
                           case IntMap.find (!slotToNbr, x) of SOME v => v | NONE => x
-                        else x) (DynArray.sub (ligOrders, a))
+                        else x) (List.rev (DynArray.sub (ligOrders, a)))
                     val smilesLigs =
                       if List.length rawSmilesOrder = 3 andalso #explicitH at = 0 then
                         rawSmilesOrder @ [~1]
@@ -869,16 +882,109 @@ struct
     Substring.string (Substring.dropr isSpace (Substring.dropl isSpace (Substring.full s)))
 
   fun parseIntStrict (s : string) : int =
-    case Int.fromString (trim s) of
-      SOME v => v
-    | NONE => ChemError.fail (ChemError.Syntax, "CX-INT", "invalid integer '" ^ s ^ "' in CXSMILES")
+    let
+      val t = trim s
+      val n = String.size t
+      fun allDigs i =
+        if i >= n then true
+        else isDigit (String.sub (t, i)) andalso allDigs (i + 1)
+    in
+      if n = 0 then
+        ChemError.fail (ChemError.Syntax, "CX-INT", "empty integer in CXSMILES")
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (allDigs start) then
+            ChemError.fail (ChemError.Syntax, "CX-INT", "invalid integer '" ^ s ^ "' in CXSMILES")
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val clean = if isNeg then "~" ^ digits else digits
+            in
+              (case Int.fromString clean of
+                 SOME v => v
+               | NONE => ChemError.fail (ChemError.Syntax, "CX-INT", "invalid integer '" ^ s ^ "' in CXSMILES"))
+              handle Overflow =>
+                ChemError.fail (ChemError.Syntax, "CX-INT", "integer overflow '" ^ s ^ "' in CXSMILES")
+            end
+        end
+    end
 
   fun parseRealStrict (s : string) : real =
-    case Real.fromString (trim s) of
-      SOME v =>
-        if Real.isFinite v then v
-        else ChemError.fail (ChemError.Syntax, "CX-REAL", "non-finite float in CXSMILES")
-    | NONE => ChemError.fail (ChemError.Syntax, "CX-REAL", "invalid float '" ^ s ^ "' in CXSMILES")
+    let
+      val t = trim s
+      val n = String.size t
+      fun scanDigs i = if i < n andalso isDigit (String.sub (t, i)) then scanDigs (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-") then 1
+        else 0
+      val i1 = scanDigs i0
+      val hasInt = i1 > i0
+      val (hasDot, dotPos, i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigs (i1 + 1)
+          in (true, i1, j, j > i1 + 1)
+          end
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasInt orelse hasFrac) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let val ec = String.sub (t, i2)
+          in
+            if ec <> #"e" andalso ec <> #"E" then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (t, e0) = #"+" orelse String.sub (t, e0) = #"-") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigs e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
+    in
+      if not valid then
+        ChemError.fail (ChemError.Syntax, "CX-REAL", "invalid float '" ^ s ^ "' in CXSMILES")
+      else
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFrac andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
+        in
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME v =>
+               if Real.isFinite v then v
+               else ChemError.fail (ChemError.Syntax, "CX-REAL", "non-finite float in CXSMILES")
+           | NONE => ChemError.fail (ChemError.Syntax, "CX-REAL", "invalid float '" ^ s ^ "' in CXSMILES"))
+          handle Overflow =>
+            ChemError.fail (ChemError.Syntax, "CX-REAL", "float overflow in CXSMILES")
+        end
+    end
 
   fun parseCxSmiles (s : string) : ChemMol.t =
     let
@@ -915,16 +1021,24 @@ struct
               val L = String.size str
               fun go (i, paren, inDollar, start, acc) =
                 if i >= L then
-                  let val last = String.substring (str, start, L - start)
-                  in List.rev (if last = "" then acc else last :: acc)
-                  end
+                  if inDollar then
+                    ChemError.fail (ChemError.Syntax, "CX-UNCLOSED", "unclosed '$' in CXSMILES")
+                  else if paren > 0 then
+                    ChemError.fail (ChemError.Syntax, "CX-UNCLOSED", "unclosed '(' in CXSMILES")
+                  else
+                    let val last = String.substring (str, start, L - start)
+                    in List.rev (if last = "" then acc else last :: acc)
+                    end
                 else
                   let val c = String.sub (str, i)
                   in
                     if c = #"$" then go (i + 1, paren, not inDollar, start, acc)
                     else if inDollar then go (i + 1, paren, inDollar, start, acc)
                     else if c = #"(" then go (i + 1, paren + 1, false, start, acc)
-                    else if c = #")" then go (i + 1, Int.max (0, paren - 1), false, start, acc)
+                    else if c = #")" then
+                      if paren <= 0 then
+                        ChemError.fail (ChemError.Syntax, "CX-UNCLOSED", "unmatched ')' in CXSMILES")
+                      else go (i + 1, paren - 1, false, start, acc)
                     else if c = #"," andalso paren = 0 then
                       go (i + 1, 0, false, i + 1, String.substring (str, start, i - start) :: acc)
                     else go (i + 1, paren, false, start, acc)
@@ -1042,6 +1156,11 @@ struct
                    [hdr, rest] =>
                      let
                        val grpNum = parseIntStrict (String.substring (hdr, 1, String.size hdr - 1))
+                       val () =
+                         if grpNum <= 0 then
+                           ChemError.fail (ChemError.Syntax, "CX-STEREO-GRP",
+                             "CXSMILES stereo group number must be positive")
+                         else ()
                        val ids = parseAtomIdxList rest
                      in
                        ChemMol.Builder.addStereoGroup (bld, {kind = ChemMol.StereoOr grpNum, atoms = ids})
@@ -1052,6 +1171,11 @@ struct
                    [hdr, rest] =>
                      let
                        val grpNum = parseIntStrict (String.substring (hdr, 1, String.size hdr - 1))
+                       val () =
+                         if grpNum <= 0 then
+                           ChemError.fail (ChemError.Syntax, "CX-STEREO-GRP",
+                             "CXSMILES stereo group number must be positive")
+                         else ()
                        val ids = parseAtomIdxList rest
                      in
                        ChemMol.Builder.addStereoGroup (bld, {kind = ChemMol.StereoAnd grpNum, atoms = ids})
@@ -1062,6 +1186,11 @@ struct
                    [hdr, rest] =>
                      let
                        val radVal = parseIntStrict (String.substring (hdr, 1, String.size hdr - 1))
+                       val () =
+                         if radVal < 0 then
+                           ChemError.fail (ChemError.Syntax, "CX-RAD",
+                             "CXSMILES radical count cannot be negative")
+                         else ()
                        val ids = parseAtomIdxList rest
                      in
                        List.app (fn a => applyRadical (a, radVal)) ids
@@ -1395,17 +1524,21 @@ struct
                             Array.update (visited, v, true);
                             Array.update (parentOf, v, u);
                             Array.update (parentBond, v, b);
-                            Array.update (childrenOf, u, Array.sub (childrenOf, u) @ [(v, b)]);
+                            Array.update (childrenOf, u, (v, b) :: Array.sub (childrenOf, u));
                             dfsStack := (v, Array.sub (sortedNbrs, v)) :: !dfsStack;
                             step ())
                          else
                            (Array.update (bondSeen, b, true);
                             (* v is an already-visited ancestor of u *)
-                            Array.update (openingsAt, v, Array.sub (openingsAt, v) @ [(u, b)]);
-                            Array.update (closingsAt, u, Array.sub (closingsAt, u) @ [(v, b)]);
+                            Array.update (openingsAt, v, (u, b) :: Array.sub (openingsAt, v));
+                            Array.update (closingsAt, u, (v, b) :: Array.sub (closingsAt, u));
                             step ()))
                 in
-                  step ()
+                  step ();
+                  List.app (fn a =>
+                    (Array.update (childrenOf, a, List.rev (Array.sub (childrenOf, a)));
+                     Array.update (openingsAt, a, List.rev (Array.sub (openingsAt, a)));
+                     Array.update (closingsAt, a, List.rev (Array.sub (closingsAt, a))))) compAtoms
                 end
 
               (* Pass 2: Iterative SMILES emission *)
@@ -1866,63 +1999,133 @@ struct
                          else if not (Array.sub (visited, v)) then
                            (Array.update (bondSeen, b, true);
                             Array.update (visited, v, true);
-                            Array.update (childrenOf, u, Array.sub (childrenOf, u) @ [(v, b)]);
+                            Array.update (childrenOf, u, (v, b) :: Array.sub (childrenOf, u));
                             stk := (v, Array.sub (sortedNbrs, v)) :: !stk;
                             step ())
                          else
                            (Array.update (bondSeen, b, true);
-                            Array.update (closingsAt, u, Array.sub (closingsAt, u) @ [(v, b)]);
+                            Array.update (closingsAt, u, (v, b) :: Array.sub (closingsAt, u));
                             step ()))
                 in
-                  step ()
+                  step ();
+                  List.app (fn a =>
+                    (Array.update (childrenOf, a, List.rev (Array.sub (childrenOf, a)));
+                     Array.update (closingsAt, a, List.rev (Array.sub (closingsAt, a))))) compAtoms
                 end
 
-              (* Emit tokens recursively per tree (bounded by atom count) and track emitted atom sequence *)
+              (* Iterative 3-pass emission: O(N) time, zero recursion stack overflow *)
               val atomPos = Array.array (n, 0)
+              val atomTok = Array.array (n, "")
+              val ringToksArr : string list array = Array.array (n, [])
+              val preOrderRev = ref ([] : int list)
               val curAtomSeq = ref 0
-              fun emitTree (u : int, inBOpt : int option) : string list =
+
+              val () =
                 let
-                  val myPos = !curAtomSeq
-                  val () = Array.update (atomPos, u, myPos)
-                  val () = curAtomSeq := myPos + 1
-                  val tok = formatSelfiesAtomToken (mol, u, inBOpt)
-                  val ringToks =
-                    List.concat (List.map (fn (v, b) =>
-                      let
-                        val vPos = Array.sub (atomPos, v)
-                        val dist = myPos - vPos
-                        val (r1, r2, r3) =
-                          case #order (ChemMol.bond (mol, b)) of
-                            ChemMol.Double => ("[=Ring1]", "[=Ring2]", "[=Ring3]")
-                          | ChemMol.Triple => ("[#Ring1]", "[#Ring2]", "[#Ring3]")
-                          | _ => ("[Ring1]", "[Ring2]", "[Ring3]")
-                      in
-                        if dist >= 1 then encodeCount (dist, r1, r2, r3) else []
-                      end) (Array.sub (closingsAt, u)))
-                  val chs = Array.sub (childrenOf, u)
-                  val chToks =
-                    case List.rev chs of
-                      [] => []
-                    | (lastCh, lastB) :: revRest =>
+                  val visitStk = ref [(root, NONE : int option)]
+                  fun passA () =
+                    case !visitStk of
+                      [] => ()
+                    | (u, inBOpt) :: rest =>
                         let
-                          val branchList = List.rev revRest
-                          val branches =
-                            List.concat (List.map (fn (ch, chB) =>
+                          val () = visitStk := rest
+                          val myPos = !curAtomSeq
+                          val () = Array.update (atomPos, u, myPos)
+                          val () = curAtomSeq := myPos + 1
+                          val () = preOrderRev := u :: !preOrderRev
+                          val () = Array.update (atomTok, u, formatSelfiesAtomToken (mol, u, inBOpt))
+                          val rToks =
+                            List.concat (List.map (fn (v, b) =>
                               let
-                                val subToks = emitTree (ch, SOME chB)
-                                val bHdr = encodeCount (List.length subToks, "[Branch1]", "[Branch2]", "[Branch3]")
+                                val vPos = Array.sub (atomPos, v)
+                                val dist = myPos - vPos
+                                val (r1, r2, r3) =
+                                  case #order (ChemMol.bond (mol, b)) of
+                                    ChemMol.Double => ("[=Ring1]", "[=Ring2]", "[=Ring3]")
+                                  | ChemMol.Triple => ("[#Ring1]", "[#Ring2]", "[#Ring3]")
+                                  | _ => ("[Ring1]", "[Ring2]", "[Ring3]")
                               in
-                                bHdr @ subToks
-                              end) branchList)
-                          val contToks = emitTree (lastCh, SOME lastB)
+                                if dist >= 1 then encodeCount (dist, r1, r2, r3) else []
+                              end) (Array.sub (closingsAt, u)))
+                          val () = Array.update (ringToksArr, u, rToks)
+                          val chs = Array.sub (childrenOf, u)
+                          val pushList =
+                            case List.rev chs of
+                              [] => []
+                            | (lastCh, lastB) :: revRest =>
+                                List.foldl (fn ((ch, chB), acc) => (ch, SOME chB) :: acc)
+                                  [(lastCh, SOME lastB)] revRest
                         in
-                          branches @ contToks
+                          visitStk := pushList @ !visitStk;
+                          passA ()
                         end
                 in
-                  tok :: ringToks @ chToks
+                  passA ()
+                end
+
+              (* Pass B: bottom-up subtree token lengths in reverse pre-order *)
+              val subLen = Array.array (n, 0)
+              fun countHdrLen cnt =
+                if cnt <= 16 then 2
+                else if cnt <= 256 then 3
+                else 4
+              val () =
+                List.app (fn u =>
+                  let
+                    val base = 1 + List.length (Array.sub (ringToksArr, u))
+                    val chLen =
+                      case List.rev (Array.sub (childrenOf, u)) of
+                        [] => 0
+                      | (lastCh, _) :: revRest =>
+                          let
+                            val brSum =
+                              List.foldl (fn ((ch, _), acc) =>
+                                let val sl = Array.sub (subLen, ch)
+                                in acc + countHdrLen sl + sl
+                                end) 0 revRest
+                          in
+                            brSum + Array.sub (subLen, lastCh)
+                          end
+                  in
+                    Array.update (subLen, u, base + chLen)
+                  end) (!preOrderRev)
+
+              (* Pass C: iterative emission into CharBuf *)
+              val outBuf = CharBuf.new 64
+              datatype emit_item = ENode of int | EStr of string
+              val () =
+                let
+                  val eStk = ref [ENode root]
+                  fun passC () =
+                    case !eStk of
+                      [] => ()
+                    | EStr s :: rest =>
+                        (eStk := rest; CharBuf.pushString (outBuf, s); passC ())
+                    | ENode u :: rest =>
+                        let
+                          val () = eStk := rest
+                          val () = CharBuf.pushString (outBuf, Array.sub (atomTok, u))
+                          val () = List.app (fn t => CharBuf.pushString (outBuf, t)) (Array.sub (ringToksArr, u))
+                          val chItems =
+                            case List.rev (Array.sub (childrenOf, u)) of
+                              [] => []
+                            | (lastCh, _) :: revRest =>
+                                List.foldl (fn ((ch, _), acc) =>
+                                  let
+                                    val hdr = String.concat (encodeCount (Array.sub (subLen, ch),
+                                      "[Branch1]", "[Branch2]", "[Branch3]"))
+                                  in
+                                    EStr hdr :: ENode ch :: acc
+                                  end) [ENode lastCh] revRest
+                        in
+                          eStk := chItems @ !eStk;
+                          passC ()
+                        end
+                in
+                  passC ()
                 end
             in
-              String.concat (emitTree (root, NONE))
+              CharBuf.toString outBuf
             end
         in
           String.concatWith "[.]" (List.map encodeComp comps)
@@ -2003,7 +2206,10 @@ struct
       val (isoOpt, i1) =
         if i0 < len andalso isDigit (String.sub (inner, i0)) then
           let val (v, j) = parseUint (i0, 4)
-          in (SOME v, j)
+          in
+            if v <= 0 then
+              ChemError.fail (ChemError.Syntax, "SELFIES-ISO", "invalid isotope 0 in SELFIES token " ^ tok)
+            else (SOME v, j)
           end
         else (NONE, i0)
 
@@ -2045,7 +2251,7 @@ struct
           else (1, i3 + 1)
         else (0, i3)
 
-      val (charge, _) =
+      val (charge, i5) =
         if i4 < len andalso (String.sub (inner, i4) = #"+" orelse String.sub (inner, i4) = #"-") then
           let
             val sgn = if String.sub (inner, i4) = #"+" then 1 else ~1
@@ -2057,6 +2263,10 @@ struct
             else (sgn, i4 + 1)
           end
         else (0, i4)
+      val () =
+        if i5 <> len then
+          ChemError.fail (ChemError.Syntax, "SELFIES-TOK", "unexpected trailing characters in SELFIES token " ^ tok)
+        else ()
 
       val maxVal = maxSelfiesValence (z, charge)
       val at = makeAtom (z, charge, isoOpt, expH, 0, false, st, NONE, [])
@@ -2064,10 +2274,11 @@ struct
       (bOrd, at, Int.max (0, maxVal - expH))
     end
 
-  fun fromSelfies (s : string) : ChemMol.t =
+  fun fromSelfies (s0 : string) : ChemMol.t =
     let
       val lim = ChemLimits.defaults
-      val () = checkInputLimit (lim, s)
+      val () = checkInputLimit (lim, s0)
+      val s = stripUtf8Bom s0
       val toks = tokenizeSelfies s
     in
       if List.null toks then ChemMol.empty
@@ -2076,6 +2287,7 @@ struct
           val bld = ChemMol.Builder.new ()
           val remCap = DynArray.new (16, 0)
           val atomSeq = DynArray.new (16, 0)
+          val adjNbrs : int list DynArray.t = DynArray.new (16, [])
           val maxAtoms = #maxAtoms lim
           val maxBonds = #maxBonds lim
           val bondCnt = ref 0
@@ -2106,13 +2318,11 @@ struct
               lp (n, ts, [])
             end
 
-          fun hasBond (a : int, b : int, pairs : (int * int) list) : bool =
-            List.exists (fn (u, v) => (u = a andalso v = b) orelse (u = b andalso v = a)) pairs
-
-          val addedPairs = ref ([] : (int * int) list)
+          fun hasBond (a : int, b : int) : bool =
+            List.exists (fn v => v = b) (DynArray.sub (adjNbrs, a))
 
           fun tryConnect (u : int, v : int, reqOrd : int) : unit =
-            if u = v orelse hasBond (u, v, !addedPairs) orelse !bondCnt >= maxBonds then ()
+            if u = v orelse hasBond (u, v) orelse !bondCnt >= maxBonds then ()
             else
               let
                 val cU = DynArray.sub (remCap, u)
@@ -2123,7 +2333,8 @@ struct
                 else
                   (DynArray.update (remCap, u, cU - useOrd);
                    DynArray.update (remCap, v, cV - useOrd);
-                   addedPairs := (u, v) :: !addedPairs;
+                   DynArray.update (adjNbrs, u, v :: DynArray.sub (adjNbrs, u));
+                   DynArray.update (adjNbrs, v, u :: DynArray.sub (adjNbrs, v));
                    bondCnt := !bondCnt + 1;
                    ignore (ChemMol.Builder.addBond (bld,
                      makeBond (u, v, ordFromInt useOrd, false, ChemMol.DirNone))))
@@ -2203,6 +2414,7 @@ struct
                             in
                               DynArray.push (remCap, cap);
                               DynArray.push (atomSeq, u);
+                              DynArray.push (adjNbrs, []);
                               derive (rest, SOME u, depth)
                             end
                       | SOME p =>
@@ -2220,6 +2432,7 @@ struct
                               in
                                 DynArray.push (remCap, cap);
                                 DynArray.push (atomSeq, u);
+                                DynArray.push (adjNbrs, []);
                                 tryConnect (p, u, useOrd);
                                 derive (rest, SOME u, depth)
                               end

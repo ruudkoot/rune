@@ -90,19 +90,6 @@ struct
         go lo
       end
 
-  fun toSmlSign (s : string) : string =
-    let
-      val n = String.size s
-    in
-      if n = 0 then s
-      else
-        String.implode
-          (List.tabulate (n, fn i =>
-            let val c = String.sub (s, i)
-            in if c = #"-" then #"~" else c
-            end))
-    end
-
   fun stripTrailingParen (s : string) : string =
     let
       val n = String.size s
@@ -144,40 +131,70 @@ struct
       else s
     end
 
-  fun isValidFloatSyntax (s : string) : bool =
+  fun parseStrictAsciiRealOpt (s : string) : real option =
     let
       val n = String.size s
+      fun scanDigits i =
+        if i < n andalso isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
       val i0 =
         if n > 0 andalso (String.sub (s, 0) = #"-" orelse String.sub (s, 0) = #"+") then 1
         else 0
-      fun scanDigits i =
-        if i < n andalso isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
       val i1 = scanDigits i0
       val hasIntDigits = i1 > i0
-      val (i2, hasFracDigits) =
+      val (hasDot, dotPos, i2, hasFracDigits) =
         if i1 < n andalso String.sub (s, i1) = #"." then
           let val j = scanDigits (i1 + 1)
-          in (j, j > i1 + 1)
+          in (true, i1, j, j > i1 + 1)
           end
-        else (i1, false)
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasIntDigits orelse hasFracDigits) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let val ec = String.sub (s, i2)
+          in
+            if ec <> #"e" andalso ec <> #"E" then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (s, e0) = #"-" orelse String.sub (s, e0) = #"+") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigits e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
     in
-      if not (hasIntDigits orelse hasFracDigits) then false
-      else if i2 = n then true
+      if not valid then NONE
       else
-        let val ec = String.sub (s, i2)
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (s, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFracDigits andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
         in
-          if ec <> #"e" andalso ec <> #"E" then false
-          else
-            let
-              val e0 = i2 + 1
-              val e1 =
-                if e0 < n andalso (String.sub (s, e0) = #"-" orelse String.sub (s, e0) = #"+") then
-                  e0 + 1
-                else e0
-              val e2 = scanDigits e1
-            in
-              e2 > e1 andalso e2 = n
-            end
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME r => if Real.isFinite r then SOME r else NONE
+           | NONE => NONE)
+          handle Overflow => NONE
         end
     end
 
@@ -191,18 +208,14 @@ struct
       VScalar raw =>
         let
           val t = trimWs raw
-          val noSu = stripInlineSuBeforeExp (stripTrailingParen t)
+          val n = String.size t
+          val noSu =
+            if n >= 3 andalso String.sub (t, n - 1) = #")" then
+              stripTrailingParen t
+            else
+              stripInlineSuBeforeExp t
         in
-          if isValidFloatSyntax noSu then
-            let
-              val smlStr = toSmlSign noSu
-            in
-              (case Real.fromString smlStr of
-                SOME r => if Real.isFinite r then SOME r else NONE
-              | NONE => NONE)
-              handle Overflow => NONE
-            end
-          else NONE
+          parseStrictAsciiRealOpt noSu
         end
     | _ => NONE
 
@@ -258,6 +271,7 @@ struct
 
   fun parseWith (lim : ChemLimits.limits) (src : string) : cif_doc =
     let
+      val () = ChemLimits.validate lim
       val n = String.size src
       val () =
         if IntInf.> (IntInf.fromInt n, #maxInputBytes lim) then
@@ -715,7 +729,7 @@ struct
                   let
                     val _ = consume ()
                     val () =
-                      if numCols + 1 > #maxCifColumns lim then
+                      if numCols >= #maxCifColumns lim then
                         ChemError.failAt (ChemError.LimitExceeded, "CIF-MAX-COLUMNS", nsp,
                           "CIF loop_ column count exceeds maxCifColumns")
                       else ()
@@ -748,7 +762,7 @@ struct
               if startsValue nk then
                 let
                   val () =
-                    if curCol = 0 andalso rowCount + 1 > #maxCifRows lim then
+                    if curCol = 0 andalso rowCount >= #maxCifRows lim then
                       ChemError.failAt (ChemError.LimitExceeded, "CIF-MAX-ROWS", nsp,
                         "CIF loop_ row count exceeds maxCifRows")
                     else ()
@@ -981,6 +995,16 @@ struct
       go 0
     end
 
+  fun hasCtrlChar (s : string) : bool =
+    let
+      val len = String.size s
+      fun go i =
+        if i >= len then false
+        else isCtrlChar (String.sub (s, i)) orelse go (i + 1)
+    in
+      go 0
+    end
+
   fun hasLineBreakOrCtrl (s : string) : bool =
     let
       val len = String.size s
@@ -1002,7 +1026,10 @@ struct
 
   (* Returns (formattedString, startsWithSemicolonBlock) *)
   fun formatScalar (isV2 : bool, s : string) : string * bool =
-    if canBeUnquoted (isV2, s) then
+    if hasCtrlChar s then
+      ChemError.fail (ChemError.Format, "CIF-UNREPRESENTABLE-STR",
+        "scalar string contains invalid control characters")
+    else if canBeUnquoted (isV2, s) then
       (s, false)
     else if not (hasLineBreakOrCtrl s) andalso not (hasChar (#"'", s)) then
       ("'" ^ s ^ "'", false)
@@ -1022,7 +1049,10 @@ struct
         "scalar string cannot be represented cleanly in CIF syntax")
 
   fun formatQuotedKey (isV2 : bool, k : string) : string =
-    if not (hasLineBreakOrCtrl k) andalso not (hasChar (#"'", k)) then
+    if hasCtrlChar k then
+      ChemError.fail (ChemError.Format, "CIF-UNREPRESENTABLE-KEY",
+        "CIF 2.0 table key contains invalid control characters")
+    else if not (hasLineBreakOrCtrl k) andalso not (hasChar (#"'", k)) then
       "'" ^ k ^ "'"
     else if not (hasLineBreakOrCtrl k) andalso not (hasChar (#"\"", k)) then
       "\"" ^ k ^ "\""

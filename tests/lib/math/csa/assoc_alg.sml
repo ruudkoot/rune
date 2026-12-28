@@ -1384,6 +1384,121 @@ struct
         not (isSome (AssocAlg.isIsom (aHx3, aM2x3))))
     end
 
+  (* ---- Test 7: Audit Hardening Regressions ---- *)
+  fun testAuditRegressions () =
+    let
+      (* 1. isAssociative on non-standard identity & non-unital associative tables *)
+      val nilp1 = Vector.fromList [ratMat [[0]]]
+      val nilp2 = Vector.fromList [
+        ratMat [[0, 0], [0, 0]],
+        ratMat [[0, 0], [0, 0]]
+      ]
+      val () =
+        (Expect.that ("isAssociative M2 non-std (Q)", AssocAlg.isAssociative (mat2NonStdTables (), NONE));
+         Expect.that ("isAssociative M2 non-std (F2)", AssocAlg.isAssociative (mat2NonStdTables (), SOME (z 2)));
+         Expect.that ("isAssociative M2 non-std (F5)", AssocAlg.isAssociative (mat2NonStdTables (), SOME (z 5)));
+         Expect.that ("isAssociative M3 non-std (Q)", AssocAlg.isAssociative (matNTables 3, NONE));
+         Expect.that ("isAssociative nilpotent dim 1", AssocAlg.isAssociative (nilp1, NONE));
+         Expect.that ("isAssociative nilpotent dim 2", AssocAlg.isAssociative (nilp2, NONE)))
+
+      (* 2. tableInit with non-standard identity of dim = 25 (25^2 = 625 > 512 budget) *)
+      val aM5Q = AssocAlg.tableInit (matNTables 5, NONE)
+      val aM5F2 = AssocAlg.tableInit (matNTables 5, SOME (z 2))
+      val expOneM5 = AssocAlg.fromCoords (Vector.tabulate (25, fn idx =>
+        if idx mod 6 = 0 then R.one else R.zero))
+      val () =
+        (Expect.eq Int.toString ("dim M5(Q) non-std", 25, fn () => AssocAlg.dim aM5Q);
+         checkEltEq ("one M5(Q) non-std", aM5Q, expOneM5, oneElt aM5Q);
+         Expect.eq Int.toString ("dim M5(F2) non-std", 25, fn () => AssocAlg.dim aM5F2);
+         checkEltEq ("one M5(F2) non-std", aM5F2, expOneM5, oneElt aM5F2))
+
+      (* 3. groupAlg budget cap (> 512) & groupCenter larger group (S_5, order 120) *)
+      val gensS6 = [perm [2,1,3,4,5,6], perm [2,3,4,5,6,1]]
+      val gensS5 = [perm [2,1,3,4,5], perm [2,3,4,5,1]]
+      val zQS5 = AssocAlg.groupCenter (gensS5, NONE)
+      val () =
+        (expectMathError ("groupAlg S6 exceeds budget", MathError.Budget,
+           fn () => AssocAlg.groupAlg (gensS6, NONE));
+         Expect.eq Int.toString ("dim Z(Q[S5]) = 7 conjugacy classes", 7, fn () => AssocAlg.dim zQS5))
+
+      (* 4. invol in char 2 (M2(F2), M2(F4)/F2) and relative quaternion over Q(sqrt2) *)
+      fun verifyInvolLaws (label : string, al : AssocAlg.t, xs : AssocAlg.elt list) : unit =
+        let
+          val eOne = oneElt al
+          val basis = allBasisElts al
+        in
+          checkEltEq (label ^ ": invol(1) = 1", al, eOne, AssocAlg.invol (al, eOne));
+          List.app (fn x =>
+            let
+              val ix = AssocAlg.invol (al, x)
+              val iix = AssocAlg.invol (al, ix)
+              val nrm = AssocAlg.mul (al, x, ix)
+            in
+              checkEltEq (label ^ ": invol(invol(x)) = x", al, x, iix);
+              List.app (fn b =>
+                checkEltEq (label ^ ": x*invol(x) central", al,
+                  AssocAlg.mul (al, nrm, b), AssocAlg.mul (al, b, nrm))) basis
+            end) xs;
+          List.app (fn x =>
+            List.app (fn y =>
+              checkEltEq (label ^ ": invol(x*y) = invol(y)*invol(x)", al,
+                AssocAlg.mul (al, AssocAlg.invol (al, y), AssocAlg.invol (al, x)),
+                AssocAlg.invol (al, AssocAlg.mul (al, x, y)))) xs) xs
+        end
+      val aM2F2 = AssocAlg.tableInit (mat2NonStdTables (), SOME (z 2))
+      val aF4 = AssocAlg.tableInit (polyQuotTables [1, 1, 1], SOME (z 2))
+      val aM2F4 = AssocAlg.tensor (aF4, aM2F2)
+      val aSqrt2 = AssocAlg.tableInit (polyQuotTables [~2, 0, 1], NONE)
+      val aHm1m1 = AssocAlg.tableInit (quatTables (~1, ~1), NONE)
+      val aHm5m5 = AssocAlg.tableInit (quatTables (~5, ~5), NONE)
+      val qSqrt2H11 = AssocAlg.tensor (aSqrt2, aHm1m1)
+      val qSqrt2H55 = AssocAlg.tensor (aSqrt2, aHm5m5)
+      val () =
+        (verifyInvolLaws ("M2(F2)", aM2F2, [eltInt [1, 1, 0, 0], eltInt [0, 1, 1, 0], eltInt [1, 1, 1, 0]]);
+         (* Explicit adjugate check in M2(F2): [[a,b],[c,d]] -> [[d,b],[c,a]] *)
+         checkEltEq ("M2(F2) invol([[1,1],[0,0]]) = [[0,1],[0,1]]", aM2F2,
+           eltInt [0, 1, 0, 1], AssocAlg.invol (aM2F2, eltInt [1, 1, 0, 0]));
+         verifyInvolLaws ("M2(F4)/F2", aM2F4,
+           [basisElt (aM2F4, 0), basisElt (aM2F4, 1), basisElt (aM2F4, 4),
+            AssocAlg.add (aM2F4, basisElt (aM2F4, 1), basisElt (aM2F4, 5))]);
+         verifyInvolLaws ("Q(sqrt2)(x)H(-1,-1)", qSqrt2H11,
+           [basisElt (qSqrt2H11, 1), basisElt (qSqrt2H11, 4),
+            AssocAlg.add (qSqrt2H11, basisElt (qSqrt2H11, 2), basisElt (qSqrt2H11, 7))]))
+
+      (* 5. isIsom regressions: d=1 non-std identity, Q(sqrt2)(x)H(-1,-1) ~= Q(sqrt2)(x)H(-5,-5), self-isom cyc9 *)
+      val aDim1StdQ = AssocAlg.tableInit (Vector.fromList [ratMat [[1]]], NONE)
+      val aDim1TwoQ = AssocAlg.tableInit (Vector.fromList [ratMat [[2]]], NONE)
+      val aDim1StdF5 = AssocAlg.tableInit (Vector.fromList [ratMat [[1]]], SOME (z 5))
+      val aDim1TwoF5 = AssocAlg.tableInit (Vector.fromList [ratMat [[2]]], SOME (z 5))
+      val aCyc9 = AssocAlg.tableInit (cyclicDeg9DivTables (), NONE)
+      val () =
+        (verifyIsom ("dim1 [[2]] ~= [[1]] over Q", aDim1TwoQ, aDim1StdQ,
+           AssocAlg.isIsom (aDim1TwoQ, aDim1StdQ));
+         verifyIsom ("dim1 [[2]] ~= [[1]] over F5", aDim1TwoF5, aDim1StdF5,
+           AssocAlg.isIsom (aDim1TwoF5, aDim1StdF5));
+         verifyIsom ("Q(sqrt2)(x)H(-1,-1) ~= Q(sqrt2)(x)H(-5,-5)", qSqrt2H11, qSqrt2H55,
+           AssocAlg.isIsom (qSqrt2H11, qSqrt2H55));
+         verifyIsom ("cyc9 ~= cyc9 (self-isom)", aCyc9, aCyc9,
+           AssocAlg.isIsom (aCyc9, aCyc9)))
+
+      (* 6. random with large IntInf bounds >= 2^64 (tests topBits = 64 & w64Max boundary) *)
+      val rng0 = Random.fromSeed 0w20261228
+      val b63m1 = IntInf.- (IntInf.pow (z 2, 63), z 1)
+      val b64 = IntInf.pow (z 2, 64)
+      val b127m1 = IntInf.- (IntInf.pow (z 2, 127), z 1)
+      val (r1, rng1) = AssocAlg.random (rng0, aHm1m1, b63m1)
+      val (r2, rng2) = AssocAlg.random (rng1, aHm1m1, b64)
+      val (r3, _) = AssocAlg.random (rng2, aHm1m1, b127m1)
+      fun checkBound (label, elt, bnd) =
+        Expect.that (label,
+          List.all (fn c => R.den c = z 1 andalso IntInf.<= (IntInf.abs (R.num c), bnd))
+            (vecToList (AssocAlg.toCoords elt)))
+    in
+      checkBound ("random Q bound 2^63-1", r1, b63m1);
+      checkBound ("random Q bound 2^64", r2, b64);
+      checkBound ("random Q bound 2^127-1 (topBits=64)", r3, b127m1)
+    end
+
   val tests =
     Test.describe "math/csa/assoc_alg"
       [Test.it "table-init-and-associativity" testTableInitAndAssociativity,
@@ -1391,7 +1506,8 @@ struct
        Test.it "group-algebras-and-maschke" testGroupAlgebrasAndMaschke,
        Test.it "structural-decomposition-and-isom" testStructuralAndIsom,
        Test.it "errors-and-edge-cases" testErrorsAndEdgeCases,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure AssocAlgTestMain =

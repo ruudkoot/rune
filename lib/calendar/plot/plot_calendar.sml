@@ -45,6 +45,25 @@ struct
   }
 
   val nan : real = 0.0 / 0.0
+  val nanRibbonRow = {x = nan, yLo = nan, yHi = nan}
+
+  (* Cap business-day spans to ~1000 years (matching BusinessCalendar.maxCompiledYears)
+     so adversarial multi-millennium ranges cannot trigger year-by-year scan hangs. *)
+  val maxBusinessSpanDays : IntInf.int = IntInf.fromInt 365250
+  val maxBusinessSlotReal : real = 365250.0
+  val maxUnixDayCoord : real = 3.7e11
+  val maxInstantSecCoord : real = 3.2e16
+
+  fun checkBusinessSpan (ctx : string, a : CivilDate.t, b : CivilDate.t) : unit =
+    let
+      val diff = IntInf.abs (IntInf.- (
+        IntInf.fromInt (CivilDate.toRataDie b),
+        IntInf.fromInt (CivilDate.toRataDie a)))
+    in
+      if IntInf.> (diff, maxBusinessSpanDays) then
+        raise CivilDate.CalendarError (ctx ^ ": date span exceeds 1000-year business-day axis limit")
+      else ()
+    end
 
   fun clamp01 (a : real) : real =
     if not (Real.isFinite a) then 1.0
@@ -117,6 +136,7 @@ struct
       val (lo, hi) =
         if CivilDate.compare (first, last) = GREATER then (last, first)
         else (first, last)
+      val () = checkBusinessSpan ("PlotCalendar.businessDayAxis", lo, hi)
       val origin = BusinessCalendar.adjust BusinessCalendar.Following (calendar, lo)
       val lastBiz = BusinessCalendar.adjust BusinessCalendar.Preceding (calendar, hi)
       val maxSlot =
@@ -149,6 +169,8 @@ struct
   fun xToDate (_ : date_axis) (x : real) : CivilDate.t =
     if not (Real.isFinite x) then
       raise CivilDate.CalendarError "PlotCalendar.xToDate: non-finite coordinate"
+    else if Real.abs x > maxUnixDayCoord then
+      raise CivilDate.CalendarError "PlotCalendar.xToDate: coordinate out of range"
     else
       let
         val u =
@@ -164,6 +186,8 @@ struct
   fun xToInstant (_ : instant_axis) (x : real) : DateTime.instant =
     if not (Real.isFinite x) then
       raise CivilDate.CalendarError "PlotCalendar.xToInstant: non-finite coordinate"
+    else if Real.abs x > maxInstantSecCoord then
+      raise CivilDate.CalendarError "PlotCalendar.xToInstant: coordinate out of range"
     else
       let
         val s0 =
@@ -180,11 +204,14 @@ struct
       end
 
   fun businessDateToX (ax : business_day_axis) (d : CivilDate.t) : real =
-    Real.fromInt (BusinessCalendar.businessDaysBetween (#calendar ax, #origin ax, d))
+    (checkBusinessSpan ("PlotCalendar.businessDateToX", #origin ax, d);
+     Real.fromInt (BusinessCalendar.businessDaysBetween (#calendar ax, #origin ax, d)))
 
   fun xToBusinessDate (ax : business_day_axis) (x : real) : CivilDate.t =
     if not (Real.isFinite x) then
       raise CivilDate.CalendarError "PlotCalendar.xToBusinessDate: non-finite coordinate"
+    else if Real.abs x > maxBusinessSlotReal then
+      raise CivilDate.CalendarError "PlotCalendar.xToBusinessDate: coordinate out of range"
     else
       let
         val slot =
@@ -220,8 +247,12 @@ struct
       fun pushRect (x0, x1, y0, y1, acc) =
         (nan, nan) :: (x0, y0) :: (x0, y1) :: (x1, y1) :: (x1, y0) :: (x0, y0) :: acc
 
-      fun collect (i, fillsAcc, upPts, downPts) =
-        if i >= n then (List.rev fillsAcc, List.rev upPts, List.rev downPts)
+      fun pushBodyFill (x0, x1, y0, y1, acc) =
+        let val base = if List.null acc then acc else nanRibbonRow :: acc
+        in {x = x1, yLo = y0, yHi = y1} :: {x = x0, yLo = y0, yHi = y1} :: base end
+
+      fun collect (i, upFills, downFills, upPts, downPts) =
+        if i >= n then (List.rev upFills, List.rev downFills, List.rev upPts, List.rev downPts)
         else
           let
             val b = Vector.sub (bars, i)
@@ -232,12 +263,11 @@ struct
           in
             if not (Real.isFinite oV andalso Real.isFinite hV
                     andalso Real.isFinite lV andalso Real.isFinite cV) then
-              collect (i + 1, fillsAcc, upPts, downPts)
+              collect (i + 1, upFills, downFills, upPts, downPts)
             else
               let
                 val x = businessDateToX axis (#date b)
                 val isUp = cV >= oV
-                val col = if isUp then upColor else downColor
                 val bodyLo = Real.min (oV, cV)
                 val bodyHi = Real.max (oV, cV)
                 val wickLo = Real.min (lV, bodyLo)
@@ -256,27 +286,27 @@ struct
                     if bodyHi > bodyLo then pushRect (x0, x1, bodyLo, bodyHi, pts2)
                     else pushSeg ((x0, oV), (x1, oV), pts2)
                   end
-                val fills' =
-                  if bodyHi > bodyLo then
-                    let
-                      val bodyLayer =
-                        Plot.withFillColor col
-                          (Plot.withColor col
-                            (Plot.ribbon (Vector.fromList [
-                              {x = x0, yLo = bodyLo, yHi = bodyHi},
-                              {x = x1, yLo = bodyLo, yHi = bodyHi}
-                            ])))
-                    in
-                      bodyLayer :: fillsAcc
-                    end
-                  else fillsAcc
               in
-                if isUp then collect (i + 1, fills', addLines upPts, downPts)
-                else collect (i + 1, fills', upPts, addLines downPts)
+                if isUp then
+                  let val upFills' =
+                        if bodyHi > bodyLo then pushBodyFill (x0, x1, bodyLo, bodyHi, upFills)
+                        else upFills
+                  in collect (i + 1, upFills', downFills, addLines upPts, downPts) end
+                else
+                  let val downFills' =
+                        if bodyHi > bodyLo then pushBodyFill (x0, x1, bodyLo, bodyHi, downFills)
+                        else downFills
+                  in collect (i + 1, upFills, downFills', upPts, addLines downPts) end
               end
           end
 
-      val (fillLayers, upPts, downPts) = collect (0, [], [], [])
+      val (upFills, downFills, upPts, downPts) = collect (0, [], [], [], [])
+      val upFillLayer =
+        if List.null upFills then []
+        else [Plot.withFillColor upColor (Plot.withColor upColor (Plot.ribbon (Vector.fromList upFills)))]
+      val downFillLayer =
+        if List.null downFills then []
+        else [Plot.withFillColor downColor (Plot.withColor downColor (Plot.ribbon (Vector.fromList downFills)))]
       val upLayer =
         if List.null upPts then []
         else [Plot.withLineWidth 1.1 (Plot.withColor upColor (Plot.line (Vector.fromList upPts)))]
@@ -284,7 +314,7 @@ struct
         if List.null downPts then []
         else [Plot.withLineWidth 1.1 (Plot.withColor downColor (Plot.line (Vector.fromList downPts)))]
     in
-      fillLayers @ upLayer @ downLayer
+      upFillLayer @ downFillLayer @ upLayer @ downLayer
     end
 
   fun ohlcBars2d {axis, upColor, downColor} (bars : ohlc_bar vector) : Plot.layer2d list =
@@ -338,57 +368,62 @@ struct
 
   fun eventBands2d {axis, yRange = (y0, y1), color, opacity} (ranges : DateRange.t list)
                    : Plot.layer2d list =
-    let
-      val yLo = Real.min (y0, y1)
-      val yHi = Real.max (y0, y1)
-      val alpha = clamp01 opacity
-      fun buildOne r =
-        case DateRange.bounds r of
-          NONE => NONE
-        | SOME {first, last} =>
-            let
-              val x0 = dateToX axis first
-              val x1 = dateToX axis last
-              val (xa, xb) = if x1 > x0 then (x0, x1) else (x0 - 0.5, x0 + 0.5)
-              val rib =
-                Plot.ribbon (Vector.fromList [
-                  {x = xa, yLo = yLo, yHi = yHi},
-                  {x = xb, yLo = yLo, yHi = yHi}
-                ])
-            in
-              SOME (Plot.withOpacity alpha (Plot.withFillColor color (Plot.withColor color rib)))
-            end
-    in
-      List.mapPartial buildOne ranges
-    end
+    if not (Real.isFinite y0) orelse not (Real.isFinite y1) then []
+    else
+      let
+        val yLo = Real.min (y0, y1)
+        val yHi = Real.max (y0, y1)
+        val alpha = clamp01 opacity
+        val rowsRev =
+          List.foldl (fn (r, acc) =>
+            case DateRange.bounds r of
+              NONE => acc
+            | SOME {first, last} =>
+                let
+                  val x0 = dateToX axis first
+                  val x1 = dateToX axis last
+                  val (xa, xb) = if x1 > x0 then (x0, x1) else (x0 - 0.5, x0 + 0.5)
+                  val base = if List.null acc then acc else nanRibbonRow :: acc
+                in
+                  {x = xb, yLo = yLo, yHi = yHi} :: {x = xa, yLo = yLo, yHi = yHi} :: base
+                end) [] ranges
+      in
+        if List.null rowsRev then []
+        else
+          let val rib = Plot.ribbon (Vector.fromList (List.rev rowsRev))
+          in [Plot.withOpacity alpha (Plot.withFillColor color (Plot.withColor color rib))] end
+      end
 
   fun verticalEvents2d {axis, color, dash} (events : (CivilDate.t * string) list)
                        : Plot.layer2d list =
-    List.map (fn (d, lbl) =>
+    let
+      val cleanDash = List.filter (fn d => Real.isFinite d andalso d > 0.0) dash
+    in
+      List.map (fn (d, lbl) =>
+        let
+          val x = dateToX axis d
+          val base = Plot.withDash cleanDash (Plot.withColor color (Plot.vline x))
+        in
+          if String.size lbl > 0 then Plot.withLabel lbl base else base
+        end) events
+    end
+
+  fun padDegenerateRange (xMin : real, xMax : real) : real * real =
+    if xMax > xMin then (xMin, xMax)
+    else
       let
-        val x = dateToX axis d
-        val base = Plot.withDash dash (Plot.withColor color (Plot.vline x))
+        val pad =
+          if xMin + 0.5 > xMin andalso xMin - 0.5 < xMin then 0.5
+          else Real.max (0.5, 1.0e~12 * Real.abs xMin)
       in
-        if String.size lbl > 0 then Plot.withLabel lbl base else base
-      end) events
+        (xMin - pad, xMax + pad)
+      end
 
   fun applyDateXAxis (ax : date_axis) (p : Plot.plot2d) : Plot.plot2d =
-    let
-      val (lo, hi) =
-        if #xMax ax > #xMin ax then (#xMin ax, #xMax ax)
-        else (#xMin ax - 0.5, #xMax ax + 0.5)
-    in
-      Plot.withXTicks (SOME (#ticks ax)) (Plot.withXLim (lo, hi) p)
-    end
+    Plot.withXTicks (SOME (#ticks ax)) (Plot.withXLim (padDegenerateRange (#xMin ax, #xMax ax)) p)
 
   fun applyInstantXAxis (ax : instant_axis) (p : Plot.plot2d) : Plot.plot2d =
-    let
-      val (lo, hi) =
-        if #xMax ax > #xMin ax then (#xMin ax, #xMax ax)
-        else (#xMin ax - 0.5, #xMax ax + 0.5)
-    in
-      Plot.withXTicks (SOME (#ticks ax)) (Plot.withXLim (lo, hi) p)
-    end
+    Plot.withXTicks (SOME (#ticks ax)) (Plot.withXLim (padDegenerateRange (#xMin ax, #xMax ax)) p)
 
   fun applyBusinessDayXAxis (ax : business_day_axis) (p : Plot.plot2d) : Plot.plot2d =
     Plot.withXTicks (SOME (#ticks ax)) (Plot.withXLim (#xMin ax, #xMax ax) p)

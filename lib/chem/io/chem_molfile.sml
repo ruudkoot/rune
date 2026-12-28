@@ -13,6 +13,14 @@ struct
     Substring.string
       (Substring.dropr isSpace (Substring.dropl isSpace (Substring.full s)))
 
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
+
   fun stripTrailingCr (s : string) : string =
     let val n = String.size s
     in
@@ -21,18 +29,28 @@ struct
       else s
     end
 
-  fun splitLines (s : string) : string list =
+  fun splitLines (s0 : string) : string list =
     let
+      val s = stripUtf8Bom s0
       val n = String.size s
       fun go (i, start, acc) =
         if i >= n then
           if start >= n then List.rev acc
-          else List.rev (stripTrailingCr (String.substring (s, start, n - start)) :: acc)
-        else if String.sub (s, i) = #"\n" then
-          let val line = stripTrailingCr (String.substring (s, start, i - start))
-          in go (i + 1, i + 1, line :: acc)
+          else List.rev (String.substring (s, start, n - start) :: acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\n" then
+              go (i + 1, i + 1, String.substring (s, start, i - start) :: acc)
+            else if c = #"\r" then
+              let
+                val line = String.substring (s, start, i - start)
+                val nextI = if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then i + 2 else i + 1
+              in
+                go (nextI, nextI, line :: acc)
+              end
+            else go (i + 1, start, acc)
           end
-        else go (i + 1, start, acc)
     in
       go (0, 0, [])
     end
@@ -68,30 +86,46 @@ struct
     trim (sliceSafe (s, lo, hi))
 
   fun checkInputBytes (lim : ChemLimits.limits, s : string, code : string) : unit =
-    if IntInf.> (IntInf.fromInt (String.size s), #maxInputBytes lim) then
-      ChemError.fail (ChemError.LimitExceeded, code,
-        "input byte length exceeds maxInputBytes")
-    else ()
+    (ChemLimits.validate lim;
+     if IntInf.> (IntInf.fromInt (String.size s), #maxInputBytes lim) then
+       ChemError.fail (ChemError.LimitExceeded, code,
+         "input byte length exceeds maxInputBytes")
+     else ())
+
+  fun parseIntInfOpt (s : string) : IntInf.int option =
+    let
+      val t = trim s
+      val n = String.size t
+      fun checkRest i =
+        if i >= n then true
+        else
+          let val c = String.sub (t, i)
+          in c >= #"0" andalso c <= #"9" andalso checkRest (i + 1)
+          end
+    in
+      if n = 0 then NONE
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (checkRest start) then NONE
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val smlStr = if isNeg then "~" ^ digits else digits
+            in
+              IntInf.fromString smlStr
+            end
+        end
+    end
 
   fun parseIntInfStrict (s : string, ctx : string) : IntInf.int =
-    case IntInf.fromString (trim s) of
-      SOME v =>
-        let
-          val t = trim s
-          val n = String.size t
-          fun checkRest i =
-            if i >= n then true
-            else
-              let val c = String.sub (t, i)
-              in c >= #"0" andalso c <= #"9" andalso checkRest (i + 1)
-              end
-          val start =
-            if n > 0 andalso (String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"~" orelse String.sub (t, 0) = #"+") then 1
-            else 0
-        in
-          if n > start andalso checkRest start then v
-          else ChemError.fail (ChemError.Format, "MF-INT", "invalid integer '" ^ s ^ "' in " ^ ctx)
-        end
+    case parseIntInfOpt s of
+      SOME v => v
     | NONE => ChemError.fail (ChemError.Format, "MF-INT", "invalid integer '" ^ s ^ "' in " ^ ctx)
 
   fun parseIntBounded (s : string, lo : int, hi : int, cat : ChemError.category,
@@ -99,7 +133,10 @@ struct
     let
       val v = parseIntInfStrict (s, ctx)
     in
-      if IntInf.< (v, IntInf.fromInt lo) orelse IntInf.> (v, IntInf.fromInt hi) then
+      if IntInf.< (v, IntInf.fromInt lo) then
+        ChemError.fail (ChemError.Format, code,
+          ctx ^ " value " ^ IntInf.toString v ^ " below minimum " ^ Int.toString lo)
+      else if IntInf.> (v, IntInf.fromInt hi) then
         ChemError.fail (cat, code,
           ctx ^ " value " ^ IntInf.toString v ^ " outside allowed range ["
           ^ Int.toString lo ^ ", " ^ Int.toString hi ^ "]")
@@ -117,14 +154,88 @@ struct
       else IntInf.toInt v
     end
 
+  fun parseIntStrictOpt (s : string) : int option =
+    case parseIntInfOpt s of
+      NONE => NONE
+    | SOME v =>
+        let
+          val minI = IntInf.fromInt (Option.getOpt (Int.minInt, ~1073741824))
+          val maxI = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+        in
+          if IntInf.< (v, minI) orelse IntInf.> (v, maxI) then NONE
+          else SOME (IntInf.toInt v)
+        end
+
   fun parseRealStrict (s : string, ctx : string) : real =
-    let val t = trim s
+    let
+      val t = trim s
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-") then 1
+        else 0
+      val i1 = scanDigs i0
+      val hasInt = i1 > i0
+      val (hasDot, dotPos, i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigs (i1 + 1)
+          in (true, i1, j, j > i1 + 1)
+          end
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasInt orelse hasFrac) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let val ec = String.sub (t, i2)
+          in
+            if ec <> #"e" andalso ec <> #"E" then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (t, e0) = #"+" orelse String.sub (t, e0) = #"-") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigs e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
     in
-      case Real.fromString t of
-        SOME r =>
-          if Real.isFinite r then r
-          else ChemError.fail (ChemError.Format, "MF-REAL", "non-finite real in " ^ ctx)
-      | NONE => ChemError.fail (ChemError.Format, "MF-REAL", "invalid real '" ^ s ^ "' in " ^ ctx)
+      if not valid then
+        ChemError.fail (ChemError.Format, "MF-REAL", "invalid real '" ^ s ^ "' in " ^ ctx)
+      else
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFrac andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
+        in
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME r =>
+               if Real.isFinite r then r
+               else ChemError.fail (ChemError.Format, "MF-REAL", "non-finite real in " ^ ctx)
+           | NONE => ChemError.fail (ChemError.Format, "MF-REAL", "invalid real '" ^ s ^ "' in " ^ ctx))
+          handle Overflow =>
+            ChemError.fail (ChemError.Format, "MF-REAL", "real overflow in " ^ ctx)
+        end
     end
 
   fun smlRealToAscii (s : string) : string =
@@ -133,7 +244,7 @@ struct
   fun fmtRealFixed (dec : int) (x : real) : string =
     let
       val y = if not (Real.isFinite x) then 0.0
-              else if Real.abs x < 0.5e~12 then 0.0
+              else if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~dec)) then 0.0
               else x
     in
       smlRealToAscii (Real.fmt (StringCvt.FIX (SOME dec)) y)
@@ -157,7 +268,16 @@ struct
     padLeft (width, smlRealToAscii (Int.toString n))
 
   fun fmtRealWidth (width : int, dec : int, x : real) : string =
-    padLeft (width, fmtRealFixed dec x)
+    let
+      fun tryDec d =
+        let val s = fmtRealFixed d x
+        in
+          if String.size s <= width orelse d <= 0 then padLeft (width, s)
+          else tryDec (d - 1)
+        end
+    in
+      tryDec dec
+    end
 
   fun emptyAtom (z : int) : ChemMol.atom =
     {
@@ -303,7 +423,10 @@ struct
       val blockCharges = Array.array (nAtoms, 0)
       val blockRads = Array.array (nAtoms, 0)
       val rads = Array.array (nAtoms, 0)
+      val blockIsos : int option array = Array.array (nAtoms, NONE)
+      val symIsos : int option array = Array.array (nAtoms, NONE)
       val isos : int option array = Array.array (nAtoms, NONE)
+      val mIsoSet = Array.array (nAtoms, false)
       val baseAtoms : ChemMol.atom array = Array.array (nAtoms, emptyAtom 0)
       val coords = Array.array (nAtoms, Geom3d.origin3)
       val hasNonZeroZ = ref false
@@ -343,8 +466,15 @@ struct
                 case symIso of
                   SOME i => SOME i
                 | NONE =>
-                    if massDiff = 0 then NONE
-                    else SOME (Real.round (ChemElement.monoisotopicMass zNum) + massDiff)
+                    if massDiff = 0 orelse zNum = 0 then NONE
+                    else
+                      let val mNum = Real.round (ChemElement.monoisotopicMass zNum) + massDiff
+                      in
+                        if mNum <= 0 then
+                          ChemError.fail (ChemError.Format, "MOL-ISO",
+                            "V2000 mass difference yields non-positive isotope")
+                        else SOME mNum
+                      end
               val () =
                 if Real.abs z > 1.0e~6 then hasNonZeroZ := true else ()
               val () =
@@ -356,7 +486,8 @@ struct
               Array.update (coords, idx, Geom3d.pt3 (x, y, z));
               Array.update (blockCharges, idx, bChg);
               Array.update (blockRads, idx, bRad);
-              Array.update (isos, idx, iso);
+              Array.update (blockIsos, idx, iso);
+              Array.update (symIsos, idx, symIso);
               Array.update (baseAtoms, idx, {
                 atomicNum = zNum,
                 formalCharge = bChg,
@@ -445,12 +576,9 @@ struct
               in
                 if aStr = "" orelse vStr = "" then NONE
                 else
-                  let
-                    val a = parseIntStrict (aStr, ctx ^ " atom")
-                    val v = parseIntStrict (vStr, ctx ^ " value")
-                  in
-                    fixedLoop (k + 1, (a, v) :: acc)
-                  end
+                  case (parseIntStrictOpt aStr, parseIntStrictOpt vStr) of
+                    (SOME a, SOME v) => fixedLoop (k + 1, (a, v) :: acc)
+                  | _ => NONE
               end
         in
           case fixedLoop (0, []) of
@@ -474,9 +602,20 @@ struct
               end
         end
 
+      fun dropN (0, xs) = xs
+        | dropN (_, []) = []
+        | dropN (k, _ :: xs) = dropN (k - 1, xs)
+
       fun parseProps [] = ()
         | parseProps (ln :: lns) =
             if String.isPrefix "M  END" ln then ()
+            else if String.isPrefix "S  SKP" ln then
+              let
+                val skipCnt = parseIntBounded (sliceSafe (ln, 6, 9), 0, 999,
+                  ChemError.Format, "MOL-SKP", "S SKP count")
+              in
+                parseProps (dropN (skipCnt, lns))
+              end
             else if String.isPrefix "M  CHG" ln then
               let
                 val ps = parseMPairs (ln, "M CHG")
@@ -496,7 +635,11 @@ struct
                 List.app (fn (a, v) =>
                   if a < 1 orelse a > nAtoms then
                     ChemError.fail (ChemError.Format, "MOL-ISO-IDX", "M ISO atom index out of range")
-                  else Array.update (isos, a - 1, if v <= 0 then NONE else SOME v)) ps;
+                  else if v < 0 then
+                    ChemError.fail (ChemError.Format, "MOL-ISO", "M ISO negative mass number")
+                  else
+                    (Array.update (mIsoSet, a - 1, true);
+                     Array.update (isos, a - 1, if v = 0 then NONE else SOME v))) ps;
                 parseProps lns
               end
             else if String.isPrefix "M  RAD" ln then
@@ -513,14 +656,21 @@ struct
             else parseProps lns
       val () = parseProps propLines
 
+      (* Per MDL CTfile spec, any M CHG or M RAD line supersedes all atom-block charge/radical codes,
+         and any M ISO line supersedes all atom-block massDiff values. *)
+      val sawMChgOrRad = !sawMChg orelse !sawMRad
       fun finalizeAtoms i =
         if i >= nAtoms then ()
         else
           let
             val at = Array.sub (baseAtoms, i)
-            val chg = if !sawMChg then Array.sub (charges, i) else Array.sub (blockCharges, i)
-            val rad = if !sawMRad then Array.sub (rads, i) else Array.sub (blockRads, i)
-            val iso = Array.sub (isos, i)
+            val chg = if sawMChgOrRad then Array.sub (charges, i) else Array.sub (blockCharges, i)
+            val rad = if sawMChgOrRad then Array.sub (rads, i) else Array.sub (blockRads, i)
+            val iso =
+              if !sawMIso then
+                if Array.sub (mIsoSet, i) then Array.sub (isos, i)
+                else Array.sub (symIsos, i)
+              else Array.sub (blockIsos, i)
           in
             ChemMol.Builder.setAtom (bld, i, {
               atomicNum = #atomicNum at,
@@ -581,29 +731,35 @@ struct
           else NONE
         end
 
-      fun loop ([], curOpt, acc) =
-            (case curOpt of
-               NONE => List.rev acc
-             | SOME cur => List.rev (cur :: acc))
+      fun flushCur (curOpt : CharBuf.t option, acc) =
+        case curOpt of
+          NONE => List.rev acc
+        | SOME cb => List.rev (CharBuf.toString cb :: acc)
+
+      fun loop ([], curOpt, acc) = flushCur (curOpt, acc)
         | loop (ln :: lns, curOpt, acc) =
-            if String.isPrefix "M  END" ln then
-              (case curOpt of
-                 NONE => List.rev acc
-               | SOME cur => List.rev (cur :: acc))
+            if String.isPrefix "M  END" ln then flushCur (curOpt, acc)
             else
               case stripM30 ln of
                 NONE => loop (lns, curOpt, acc)
               | SOME body =>
-                  let
-                    val combined =
-                      case curOpt of
-                        NONE => body
-                      | SOME prev => prev ^ body
-                  in
-                    case endsWithDash combined of
-                      SOME prefix => loop (lns, SOME prefix, acc)
-                    | NONE => loop (lns, NONE, combined :: acc)
-                  end
+                  (case endsWithDash body of
+                     SOME prefix =>
+                       let
+                         val cb =
+                           case curOpt of
+                             SOME c => c
+                           | NONE => CharBuf.new 64
+                       in
+                         CharBuf.pushString (cb, prefix);
+                         loop (lns, SOME cb, acc)
+                       end
+                   | NONE =>
+                       (case curOpt of
+                          NONE => loop (lns, NONE, body :: acc)
+                        | SOME cb =>
+                            (CharBuf.pushString (cb, body);
+                             loop (lns, NONE, CharBuf.toString cb :: acc))))
     in
       loop (lines, NONE, [])
     end
@@ -613,7 +769,14 @@ struct
       val n = String.size stmt
       fun skipWs i = if i < n andalso isSpace (String.sub (stmt, i)) then skipWs (i + 1) else i
       fun readTok (i, inQuote, parenDepth, buf) =
-        if i >= n then (CharBuf.toString buf, i)
+        if i >= n then
+          if inQuote then
+            ChemError.fail (ChemError.Format, "V30-UNTERM-QUOTE",
+              "unterminated quoted string in V3000 statement")
+          else if parenDepth > 0 then
+            ChemError.fail (ChemError.Format, "V30-UNTERM-PAREN",
+              "unterminated '(' in V3000 statement")
+          else (CharBuf.toString buf, i)
         else
           let val c = String.sub (stmt, i)
           in
@@ -629,7 +792,10 @@ struct
             else if c = #"(" then
               (CharBuf.pushChar (buf, c); readTok (i + 1, false, parenDepth + 1, buf))
             else if c = #")" then
-              (CharBuf.pushChar (buf, c); readTok (i + 1, false, Int.max (0, parenDepth - 1), buf))
+              if parenDepth <= 0 then
+                ChemError.fail (ChemError.Format, "V30-UNMATCHED-PAREN",
+                  "unmatched ')' in V3000 statement")
+              else (CharBuf.pushChar (buf, c); readTok (i + 1, false, parenDepth - 1, buf))
             else if parenDepth = 0 andalso isSpace c then
               (CharBuf.toString buf, i)
             else
@@ -742,7 +908,11 @@ struct
                     if k = "CHG" then chg := parseIntStrict (v, "V3000 CHG")
                     else if k = "MASS" then
                       let val m = parseIntStrict (v, "V3000 MASS")
-                      in isoRef := (if m > 0 then SOME m else NONE)
+                      in
+                        if m < 0 then
+                          ChemError.fail (ChemError.Format, "V30-MASS",
+                            "negative V3000 MASS value")
+                        else isoRef := (if m > 0 then SOME m else NONE)
                       end
                     else if k = "RAD" then
                       radRef := radCodeToElectrons (parseIntStrict (v, "V3000 RAD"))
@@ -845,12 +1015,24 @@ struct
               val kindOpt =
                 if name = "MDLV30/STEABS" then SOME ChemMol.StereoAbs
                 else if String.isPrefix "MDLV30/STERAC" name then
-                  let val nStr = String.substring (name, 13, String.size name - 13)
-                  in SOME (ChemMol.StereoAnd (parseIntStrict (nStr, "V3000 STERAC")))
+                  let
+                    val nStr = String.substring (name, 13, String.size name - 13)
+                    val gn = parseIntStrict (nStr, "V3000 STERAC")
+                  in
+                    if gn <= 0 then
+                      ChemError.fail (ChemError.Format, "V30-STERAC",
+                        "V3000 STERAC group number must be positive")
+                    else SOME (ChemMol.StereoAnd gn)
                   end
                 else if String.isPrefix "MDLV30/STEREL" name then
-                  let val nStr = String.substring (name, 13, String.size name - 13)
-                  in SOME (ChemMol.StereoOr (parseIntStrict (nStr, "V3000 STEREL")))
+                  let
+                    val nStr = String.substring (name, 13, String.size name - 13)
+                    val gn = parseIntStrict (nStr, "V3000 STEREL")
+                  in
+                    if gn <= 0 then
+                      ChemError.fail (ChemError.Format, "V30-STEREL",
+                        "V3000 STEREL group number must be positive")
+                    else SOME (ChemMol.StereoOr gn)
                   end
                 else NONE
             in
@@ -1238,15 +1420,15 @@ struct
 
   fun parseSdfRecordLines (lim : ChemLimits.limits, lines : string list) : ChemMol.t =
     let
-      fun splitAtMEnd ([], acc) =
+      fun splitAtMEnd (_, [], _) =
             ChemError.fail (ChemError.Format, "SDF-NO-MEND",
               "SDF record missing M  END terminator")
-        | splitAtMEnd (ln :: lns, acc) =
-            if String.isPrefix "M  END" ln then
+        | splitAtMEnd (lineIdx, ln :: lns, acc) =
+            if lineIdx >= 4 andalso String.isPrefix "M  END" ln then
               (List.rev (ln :: acc), lns)
-            else splitAtMEnd (lns, ln :: acc)
+            else splitAtMEnd (lineIdx + 1, lns, ln :: acc)
 
-      val (ctabLines, propLines) = splitAtMEnd (lines, [])
+      val (ctabLines, propLines) = splitAtMEnd (0, lines, [])
       val mol0 = parseMolLines (lim, ctabLines)
 
       fun readPropValues ([], acc) = (String.concatWith "\n" (List.rev acc), [])
@@ -1335,6 +1517,8 @@ struct
       chunk : Word8Vector.vector ref,
       chunkPos : int ref,
       lineBuf : ByteBuf.t,
+      firstLine : bool ref,
+      skipNextLf : bool ref,
       eof : bool ref,
       closed : bool ref
     }
@@ -1382,7 +1566,7 @@ struct
         val n = Word8Vector.length head
         fun hasSuffix suf =
           case pathOpt of
-            SOME p => String.isSuffix suf p
+            SOME p => String.isSuffix suf (String.map Char.toLower p)
           | NONE => false
       in
         if n = 0 then CodecPlain
@@ -1399,6 +1583,7 @@ struct
 
     fun openInternal (lim : ChemLimits.limits, pathOpt : string option, src : ByteSource.source) : stream =
       let
+        val () = ChemLimits.validate lim
         val head = ByteSource.readAt (src, IntInf.fromInt 0, 6)
           handle ex => mapCompressError ex
         val codec = detectCodec (lim, pathOpt, head)
@@ -1530,6 +1715,8 @@ struct
           chunk = ref (Word8Vector.fromList []),
           chunkPos = ref 0,
           lineBuf = ByteBuf.new 128,
+          firstLine = ref true,
+          skipNextLf = ref false,
           eof = ref false,
           closed = ref false
         }
@@ -1563,6 +1750,11 @@ struct
           val maxLineBytes = #maxInputBytes (#lim strm)
           val seenAny = ref false
 
+          fun finishLine (raw : string) : string =
+            if !(#firstLine strm) then
+              (#firstLine strm := false; stripUtf8Bom raw)
+            else raw
+
           fun refill () : bool =
             let
               val v = PullBuf.takeUpTo (#pb strm, 8192)
@@ -1582,19 +1774,27 @@ struct
               if pos >= n then
                 if refill () then scan ()
                 else if not (!seenAny) andalso ByteBuf.length lb = 0 then NONE
-                else SOME (stripTrailingCr (ByteBuf.toString lb))
+                else SOME (finishLine (stripTrailingCr (ByteBuf.toString lb)))
+              else if !(#skipNextLf strm) then
+                (#skipNextLf strm := false;
+                 if Word8Vector.sub (v, pos) = 0wx0A then
+                   (#chunkPos strm := pos + 1; scan ())
+                 else scan ())
               else
                 let
                   val () = seenAny := true
-                  fun findNl i =
+                  fun findEol i =
                     if i >= n then ~1
-                    else if Word8Vector.sub (v, i) = 0wx0A then i
-                    else findNl (i + 1)
-                  val nlIdx = findNl pos
+                    else
+                      let val b = Word8Vector.sub (v, i)
+                      in if b = 0wx0A orelse b = 0wx0D then i else findEol (i + 1)
+                      end
+                  val eolIdx = findEol pos
                 in
-                  if nlIdx >= 0 then
+                  if eolIdx >= 0 then
                     let
-                      val take = nlIdx - pos
+                      val take = eolIdx - pos
+                      val b = Word8Vector.sub (v, eolIdx)
                       val () =
                         if IntInf.> (IntInf.fromInt (ByteBuf.length lb + take), maxLineBytes) then
                           ChemError.fail (ChemError.LimitExceeded, "SDF-LINE-BYTES",
@@ -1604,8 +1804,16 @@ struct
                       if take > 0 then
                         ByteBuf.pushSlice (lb, Word8VectorSlice.slice (v, pos, SOME take))
                       else ();
-                      #chunkPos strm := nlIdx + 1;
-                      SOME (stripTrailingCr (ByteBuf.toString lb))
+                      if b = 0wx0D then
+                        if eolIdx + 1 < n andalso Word8Vector.sub (v, eolIdx + 1) = 0wx0A then
+                          #chunkPos strm := eolIdx + 2
+                        else if eolIdx + 1 >= n then
+                          (#chunkPos strm := n; #skipNextLf strm := true)
+                        else
+                          #chunkPos strm := eolIdx + 1
+                      else
+                        #chunkPos strm := eolIdx + 1;
+                      SOME (finishLine (ByteBuf.toString lb))
                     end
                   else
                     let
@@ -1721,58 +1929,70 @@ struct
       val atomCountRef = ref 0
       val bondCountRef = ref 0
       val sawMolecule = ref false
+      val doneRecord = ref false
       val secRef = ref NoneSec
 
       fun handleLine ln =
-        let val t = trim ln
-        in
-          if t = "" orelse String.isPrefix "#" t then ()
-          else if String.isPrefix "@<TRIPOS>" t then
-            let val secName = String.substring (t, 9, String.size t - 9)
-            in
-              if secName = "MOLECULE" then
-                (if !sawMolecule then secRef := SkipSec
-                 else (sawMolecule := true; secRef := MolSec 0))
-              else if secName = "ATOM" then secRef := AtomSec
-              else if secName = "BOND" then secRef := BondSec
-              else secRef := SkipSec
-            end
-          else
-            case !secRef of
-              NoneSec => ()
-            | SkipSec => ()
-            | MolSec 0 =>
-                (ChemMol.Builder.setTitle (bld, t);
-                 secRef := MolSec 1)
-            | MolSec 1 =>
-                let val toks = splitFields t
-                in
-                  (case toks of
-                     naStr :: nbStr :: _ =>
-                       (ignore (parseIntBounded (naStr, 0, #maxAtoms lim,
-                          ChemError.LimitExceeded, "MOL2-MAX-ATOMS", "MOL2 atom count"));
-                        ignore (parseIntBounded (nbStr, 0, #maxBonds lim,
-                          ChemError.LimitExceeded, "MOL2-MAX-BONDS", "MOL2 bond count")))
-                   | [naStr] =>
-                       ignore (parseIntBounded (naStr, 0, #maxAtoms lim,
-                         ChemError.LimitExceeded, "MOL2-MAX-ATOMS", "MOL2 atom count"))
-                   | [] => ());
-                  secRef := MolSec 2
-                end
-            | MolSec k => secRef := MolSec (k + 1)
-            | AtomSec =>
-                let val toks = splitFields t
-                in
-                  case toks of
-                    idStr :: _ :: xStr :: yStr :: zStr :: stype :: _ =>
-                      let
-                        val cnt = !atomCountRef
-                        val () =
-                          if cnt >= #maxAtoms lim then
-                            ChemError.fail (ChemError.LimitExceeded, "MOL2-MAX-ATOMS",
-                              "MOL2 atom count exceeds maxAtoms")
-                          else ()
-                        val extId = parseIntStrict (idStr, "MOL2 atom id")
+        if !doneRecord then ()
+        else
+          let val t = trim ln
+          in
+            if String.isPrefix "#" t then ()
+            else if t = "" then
+              (case !secRef of
+                 MolSec 0 => (ChemMol.Builder.setTitle (bld, ""); secRef := MolSec 1)
+               | _ => ())
+            else if String.isPrefix "@<TRIPOS>" t then
+              let val secName = String.substring (t, 9, String.size t - 9)
+              in
+                if secName = "MOLECULE" then
+                  (if !sawMolecule then (doneRecord := true; secRef := SkipSec)
+                   else (sawMolecule := true; secRef := MolSec 0))
+                else if secName = "ATOM" then secRef := AtomSec
+                else if secName = "BOND" then secRef := BondSec
+                else secRef := SkipSec
+              end
+            else
+              case !secRef of
+                NoneSec => ()
+              | SkipSec => ()
+              | MolSec 0 =>
+                  (ChemMol.Builder.setTitle (bld, t);
+                   secRef := MolSec 1)
+              | MolSec 1 =>
+                  let val toks = splitFields t
+                  in
+                    (case toks of
+                       naStr :: nbStr :: _ =>
+                         (ignore (parseIntBounded (naStr, 0, #maxAtoms lim,
+                            ChemError.LimitExceeded, "MOL2-MAX-ATOMS", "MOL2 atom count"));
+                          ignore (parseIntBounded (nbStr, 0, #maxBonds lim,
+                            ChemError.LimitExceeded, "MOL2-MAX-BONDS", "MOL2 bond count")))
+                     | [naStr] =>
+                         ignore (parseIntBounded (naStr, 0, #maxAtoms lim,
+                           ChemError.LimitExceeded, "MOL2-MAX-ATOMS", "MOL2 atom count"))
+                     | [] => ());
+                    secRef := MolSec 2
+                  end
+              | MolSec k => secRef := MolSec (k + 1)
+              | AtomSec =>
+                  let val toks = splitFields t
+                  in
+                    case toks of
+                      idStr :: _ :: xStr :: yStr :: zStr :: stype :: _ =>
+                        let
+                          val cnt = !atomCountRef
+                          val () =
+                            if cnt >= #maxAtoms lim then
+                              ChemError.fail (ChemError.LimitExceeded, "MOL2-MAX-ATOMS",
+                                "MOL2 atom count exceeds maxAtoms")
+                            else ()
+                          val extId = parseIntStrict (idStr, "MOL2 atom id")
+                          val () =
+                            case IntMap.find (!atomMap, extId) of
+                              SOME _ => ChemError.fail (ChemError.Format, "MOL2-DUP-ATOM",
+                                "duplicate MOL2 atom id " ^ Int.toString extId)
+                            | NONE => ()
                         val x = parseRealStrict (xStr, "MOL2 atom X")
                         val y = parseRealStrict (yStr, "MOL2 atom Y")
                         val z = parseRealStrict (zStr, "MOL2 atom Z")
@@ -2133,12 +2353,24 @@ struct
       val parts = String.fields (fn c => c = #":") propStr
       fun walk (name :: _ :: cntStr :: rest, col, spCol, posCol, zCol) =
             let
-              val cnt = parseIntStrict (cntStr, "extXYZ Properties count")
+              val cnt = parseIntBounded (cntStr, 1, 65536, ChemError.Format, "XYZ-PROPS",
+                "extXYZ Properties count")
+              val () =
+                if name = "pos" andalso cnt < 3 then
+                  ChemError.fail (ChemError.Format, "XYZ-PROPS",
+                    "extXYZ Properties 'pos' must have count >= 3")
+                else ()
               val sp' = if name = "species" then SOME col else spCol
-              val pos' = if name = "pos" andalso cnt >= 3 then SOME col else posCol
+              val pos' = if name = "pos" then SOME col else posCol
               val z' = if name = "Z" orelse name = "numbers" then SOME col else zCol
+              val nextCol = col + cnt
+              val () =
+                if nextCol > 1048576 then
+                  ChemError.fail (ChemError.Format, "XYZ-PROPS",
+                    "extXYZ Properties total columns out of bounds")
+                else ()
             in
-              walk (rest, col + cnt, sp', pos', z')
+              walk (rest, nextCol, sp', pos', z')
             end
         | walk ([], _, spCol, posCol, zCol) = (spCol, posCol, zCol)
         | walk _ =
@@ -2205,9 +2437,11 @@ struct
                       let
                         val sp = getCol (Option.getOpt (spCol, 0))
                       in
-                        case Int.fromString sp of
-                          SOME zv =>
-                            if zv >= 0 andalso zv <= ChemElement.maxAtomicNum then zv
+                        case parseIntInfOpt sp of
+                          SOME zvInf =>
+                            if IntInf.>= (zvInf, IntInf.fromInt 0)
+                               andalso IntInf.<= (zvInf, IntInf.fromInt ChemElement.maxAtomicNum)
+                            then IntInf.toInt zvInf
                             else ChemError.fail (ChemError.Valence, "XYZ-Z",
                               "invalid atomic number in XYZ")
                         | NONE => #1 (resolveElementSymbol (sp, "XYZ atom"))
@@ -2308,10 +2542,27 @@ struct
   fun parseCmlWith (lim : ChemLimits.limits) (s : string) : ChemMol.t =
     let
       val () = checkInputBytes (lim, s, "CML-INPUT-BYTES")
+      val maxI = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+      val xmlMaxBytes = IntInf.toInt (IntInf.min (#maxInputBytes lim, maxI))
+      val xmlMaxExpanded = IntInf.toInt (IntInf.min (#maxDecompressedBytes lim, maxI))
+      val baseLim = XmlConfig.defaultLimits
+      val xmlCfg =
+        XmlConfig.withLimits {
+          maxInputBytes = SOME xmlMaxBytes,
+          maxElementDepth = #maxElementDepth baseLim,
+          maxEntityDepth = #maxEntityDepth baseLim,
+          maxEntityExpansions = #maxEntityExpansions baseLim,
+          maxExpandedBytes = SOME xmlMaxExpanded,
+          maxAttributes = #maxAttributes baseLim,
+          maxTokenBytes = #maxTokenBytes baseLim,
+          maxDtdStates = #maxDtdStates baseLim
+        } XmlConfig.default
       val doc =
-        Xml.parseWith XmlConfig.default s
-        handle XmlPos.XmlError {message, ...} =>
-          ChemError.fail (ChemError.Format, "CML-XML", message)
+        Xml.parseWith xmlCfg (stripUtf8Bom s)
+        handle XmlPos.XmlError {category, message, ...} =>
+          ChemError.fail (
+            case category of XmlPos.Limit => ChemError.LimitExceeded | _ => ChemError.Format,
+            "CML-XML", message)
       val root = #root doc
       val molElem =
         if xmlLocalName root = "molecule" then root
@@ -2357,6 +2608,11 @@ struct
                       case Xml.attrVal (aEl, "id") of
                         SOME i => i
                       | NONE => "a" ^ Int.toString (cnt + 1)
+                    val () =
+                      if StringMap.member (!atomIdMap, idStr) then
+                        ChemError.fail (ChemError.Format, "CML-DUP-ATOM",
+                          "duplicate CML atom id '" ^ idStr ^ "'")
+                      else ()
                     val sym =
                       case Xml.attrVal (aEl, "elementType") of
                         SOME e => e
@@ -2370,18 +2626,42 @@ struct
                       | NONE => 0
                     val isoOpt =
                       case Xml.attrVal (aEl, "isotopeNumber") of
-                        SOME iv => SOME (parseIntStrict (iv, "CML isotopeNumber"))
+                        SOME iv =>
+                          let val m = parseIntStrict (iv, "CML isotopeNumber")
+                          in
+                            if m <= 0 then
+                              ChemError.fail (ChemError.Format, "CML-ISO", "invalid CML isotopeNumber")
+                            else SOME m
+                          end
                       | NONE =>
                           (case Xml.attrVal (aEl, "isotope") of
-                             SOME iv => SOME (parseIntStrict (iv, "CML isotope"))
+                             SOME iv =>
+                               let val m = parseIntStrict (iv, "CML isotope")
+                               in
+                                 if m <= 0 then
+                                   ChemError.fail (ChemError.Format, "CML-ISO", "invalid CML isotope")
+                                 else SOME m
+                               end
                            | NONE => symIso)
                     val rad =
                       case Xml.attrVal (aEl, "spinMultiplicity") of
-                        SOME sm => Int.max (0, parseIntStrict (sm, "CML spinMultiplicity") - 1)
+                        SOME sm =>
+                          let val v = parseIntStrict (sm, "CML spinMultiplicity")
+                          in
+                            if v < 1 then
+                              ChemError.fail (ChemError.Format, "CML-SPIN", "invalid CML spinMultiplicity")
+                            else v - 1
+                          end
                       | NONE => 0
                     val expH =
                       case Xml.attrVal (aEl, "hydrogenCount") of
-                        SOME hc => Int.max (0, parseIntStrict (hc, "CML hydrogenCount"))
+                        SOME hc =>
+                          let val h = parseIntStrict (hc, "CML hydrogenCount")
+                          in
+                            if h < 0 then
+                              ChemError.fail (ChemError.Format, "CML-HCNT", "negative CML hydrogenCount")
+                            else h
+                          end
                       | NONE => 0
                     val (x, y, z) =
                       case (Xml.attrVal (aEl, "x3"), Xml.attrVal (aEl, "y3"), Xml.attrVal (aEl, "z3")) of
@@ -2424,38 +2704,57 @@ struct
                     let
                       val ids = splitFields idsStr
                       val els = splitFields elsStr
-                      val x3s = Option.map splitFields (Xml.attrVal (aa, "x3"))
-                      val y3s = Option.map splitFields (Xml.attrVal (aa, "y3"))
-                      val z3s = Option.map splitFields (Xml.attrVal (aa, "z3"))
-                      val x2s = Option.map splitFields (Xml.attrVal (aa, "x2"))
-                      val y2s = Option.map splitFields (Xml.attrVal (aa, "y2"))
-                      val chgs = Option.map splitFields (Xml.attrVal (aa, "formalCharge"))
-                      fun nthOr (NONE, _, def) = def
-                        | nthOr (SOME xs, i, def) =
-                            if i < List.length xs then List.nth (xs, i) else def
+                      val nIds = List.length ids
+                      val () =
+                        if nIds > #maxAtoms lim then
+                          ChemError.fail (ChemError.LimitExceeded, "CML-MAX-ATOMS",
+                            "CML atom count exceeds maxAtoms")
+                        else if nIds <> List.length els then
+                          ChemError.fail (ChemError.Format, "CML-COMPACT",
+                            "mismatched compact CML atomArray lengths")
+                        else ()
+                      fun optVec attrName =
+                        case Xml.attrVal (aa, attrName) of
+                          NONE => NONE
+                        | SOME str =>
+                            let val v = Vector.fromList (splitFields str)
+                            in
+                              if Vector.length v <> nIds then
+                                ChemError.fail (ChemError.Format, "CML-COMPACT",
+                                  "mismatched compact CML " ^ attrName ^ " length")
+                              else SOME v
+                            end
+                      val x3s = optVec "x3"
+                      val y3s = optVec "y3"
+                      val z3s = optVec "z3"
+                      val x2s = optVec "x2"
+                      val y2s = optVec "y2"
+                      val chgs = optVec "formalCharge"
+                      fun subOr (NONE, _, def) = def
+                        | subOr (SOME v, i, _) = Vector.sub (v, i)
                       fun addCompact ([], _, _) = ()
                         | addCompact (idStr :: idRest, elStr :: elRest, i) =
                             let
                               val () =
-                                if i >= #maxAtoms lim then
-                                  ChemError.fail (ChemError.LimitExceeded, "CML-MAX-ATOMS",
-                                    "CML atom count exceeds maxAtoms")
+                                if StringMap.member (!atomIdMap, idStr) then
+                                  ChemError.fail (ChemError.Format, "CML-DUP-ATOM",
+                                    "duplicate CML atom id '" ^ idStr ^ "'")
                                 else ()
                               val (zNum, symIso) = resolveElementSymbol (elStr, "CML compact atom")
-                              val chg = parseIntStrict (nthOr (chgs, i, "0"), "CML formalCharge")
+                              val chg = parseIntStrict (subOr (chgs, i, "0"), "CML formalCharge")
                               val (x, y, z) =
                                 case (x3s, y3s, z3s) of
                                   (SOME _, SOME _, SOME _) =>
                                     (hasAnyCoords := true; is3dRef := true;
-                                     (parseRealStrict (nthOr (x3s, i, "0"), "CML x3"),
-                                      parseRealStrict (nthOr (y3s, i, "0"), "CML y3"),
-                                      parseRealStrict (nthOr (z3s, i, "0"), "CML z3")))
+                                     (parseRealStrict (subOr (x3s, i, "0"), "CML x3"),
+                                      parseRealStrict (subOr (y3s, i, "0"), "CML y3"),
+                                      parseRealStrict (subOr (z3s, i, "0"), "CML z3")))
                                 | _ =>
                                     (case (x2s, y2s) of
                                        (SOME _, SOME _) =>
                                          (hasAnyCoords := true;
-                                          (parseRealStrict (nthOr (x2s, i, "0"), "CML x2"),
-                                           parseRealStrict (nthOr (y2s, i, "0"), "CML y2"),
+                                          (parseRealStrict (subOr (x2s, i, "0"), "CML x2"),
+                                           parseRealStrict (subOr (y2s, i, "0"), "CML y2"),
                                            0.0))
                                      | _ => (0.0, 0.0, 0.0))
                               val denseId = ChemMol.Builder.addAtom (bld, {
@@ -2483,55 +2782,117 @@ struct
         case findChildLocal (molElem, "bondArray") of
           NONE => ()
         | SOME ba =>
-            List.app (fn bEl =>
-              let
-                val cnt = !bondCnt
-                val () =
-                  if cnt >= #maxBonds lim then
-                    ChemError.fail (ChemError.LimitExceeded, "CML-MAX-BONDS",
-                      "CML bond count exceeds maxBonds")
-                  else ()
-                val refs =
-                  case Xml.attrVal (bEl, "atomRefs2") of
-                    SOME r => splitFields r
-                  | NONE =>
-                      ChemError.fail (ChemError.Format, "CML-BOND-REFS",
-                        "CML <bond> missing atomRefs2")
-                val (a1Id, a2Id) =
-                  case refs of
-                    [r1, r2] => (r1, r2)
-                  | _ => ChemError.fail (ChemError.Format, "CML-BOND-REFS",
-                      "CML atomRefs2 must contain 2 atom references")
-                val d1 =
-                  case StringMap.find (!atomIdMap, a1Id) of
-                    SOME d => d
-                  | NONE => ChemError.fail (ChemError.Format, "CML-BOND-ATOM",
-                      "unknown CML atom id '" ^ a1Id ^ "'")
-                val d2 =
-                  case StringMap.find (!atomIdMap, a2Id) of
-                    SOME d => d
-                  | NONE => ChemError.fail (ChemError.Format, "CML-BOND-ATOM",
-                      "unknown CML atom id '" ^ a2Id ^ "'")
-                val (ord, isAr) =
-                  case Xml.attrVal (bEl, "order") of
-                    SOME os => cmlBondOrder os
-                  | NONE => (ChemMol.Single, false)
-                val (bSt, bDir) =
-                  case findChildLocal (bEl, "bondStereo") of
-                    NONE => (ChemMol.BondStereoNone, ChemMol.DirNone)
-                  | SOME bsEl =>
-                      let val t = trim (Xml.textContent bsEl)
-                      in
-                        if t = "W" then (ChemMol.BondStereoNone, ChemMol.DirWedge)
-                        else if t = "H" then (ChemMol.BondStereoNone, ChemMol.DirHash)
-                        else if t = "C" then (ChemMol.StereoCis, ChemMol.DirNone)
-                        else if t = "T" then (ChemMol.StereoTrans, ChemMol.DirNone)
-                        else (ChemMol.BondStereoNone, ChemMol.DirNone)
-                      end
-              in
-                ignore (ChemMol.Builder.addBond (bld, mkBond (d1, d2, ord, isAr, bSt, bDir)));
-                bondCnt := cnt + 1
-              end) (findChildrenLocal (ba, "bond"))
+            let
+              val bondElems = findChildrenLocal (ba, "bond")
+            in
+              if not (List.null bondElems) then
+                List.app (fn bEl =>
+                  let
+                    val cnt = !bondCnt
+                    val () =
+                      if cnt >= #maxBonds lim then
+                        ChemError.fail (ChemError.LimitExceeded, "CML-MAX-BONDS",
+                          "CML bond count exceeds maxBonds")
+                      else ()
+                    val refs =
+                      case Xml.attrVal (bEl, "atomRefs2") of
+                        SOME r => splitFields r
+                      | NONE =>
+                          ChemError.fail (ChemError.Format, "CML-BOND-REFS",
+                            "CML <bond> missing atomRefs2")
+                    val (a1Id, a2Id) =
+                      case refs of
+                        [r1, r2] => (r1, r2)
+                      | _ => ChemError.fail (ChemError.Format, "CML-BOND-REFS",
+                          "CML atomRefs2 must contain 2 atom references")
+                    val d1 =
+                      case StringMap.find (!atomIdMap, a1Id) of
+                        SOME d => d
+                      | NONE => ChemError.fail (ChemError.Format, "CML-BOND-ATOM",
+                          "unknown CML atom id '" ^ a1Id ^ "'")
+                    val d2 =
+                      case StringMap.find (!atomIdMap, a2Id) of
+                        SOME d => d
+                      | NONE => ChemError.fail (ChemError.Format, "CML-BOND-ATOM",
+                          "unknown CML atom id '" ^ a2Id ^ "'")
+                    val (ord, isAr) =
+                      case Xml.attrVal (bEl, "order") of
+                        SOME os => cmlBondOrder os
+                      | NONE => (ChemMol.Single, false)
+                    val (bSt, bDir) =
+                      case findChildLocal (bEl, "bondStereo") of
+                        NONE => (ChemMol.BondStereoNone, ChemMol.DirNone)
+                      | SOME bsEl =>
+                          let val t = trim (Xml.textContent bsEl)
+                          in
+                            if t = "W" then (ChemMol.BondStereoNone, ChemMol.DirWedge)
+                            else if t = "H" then (ChemMol.BondStereoNone, ChemMol.DirHash)
+                            else if t = "C" then (ChemMol.StereoCis, ChemMol.DirNone)
+                            else if t = "T" then (ChemMol.StereoTrans, ChemMol.DirNone)
+                            else (ChemMol.BondStereoNone, ChemMol.DirNone)
+                          end
+                  in
+                    ignore (ChemMol.Builder.addBond (bld, mkBond (d1, d2, ord, isAr, bSt, bDir)));
+                    bondCnt := cnt + 1
+                  end) bondElems
+              else
+                (* Compact CML <bondArray atomRef1="..." atomRef2="..." order="..."/> *)
+                case (Xml.attrVal (ba, "atomRef1"), Xml.attrVal (ba, "atomRef2")) of
+                  (SOME r1Str, SOME r2Str) =>
+                    let
+                      val r1s = splitFields r1Str
+                      val r2s = splitFields r2Str
+                      val nBonds = List.length r1s
+                      val () =
+                        if nBonds > #maxBonds lim then
+                          ChemError.fail (ChemError.LimitExceeded, "CML-MAX-BONDS",
+                            "CML bond count exceeds maxBonds")
+                        else if nBonds <> List.length r2s then
+                          ChemError.fail (ChemError.Format, "CML-COMPACT",
+                            "mismatched compact CML bondArray lengths")
+                        else ()
+                      val ordVec =
+                        case Xml.attrVal (ba, "order") of
+                          NONE => NONE
+                        | SOME osStr =>
+                            let val v = Vector.fromList (splitFields osStr)
+                            in
+                              if Vector.length v <> nBonds then
+                                ChemError.fail (ChemError.Format, "CML-COMPACT",
+                                  "mismatched compact CML bondArray order length")
+                              else SOME v
+                            end
+                      fun addCompactBonds ([], [], _) = ()
+                        | addCompactBonds (a1Id :: rest1, a2Id :: rest2, i) =
+                            let
+                              val d1 =
+                                case StringMap.find (!atomIdMap, a1Id) of
+                                  SOME d => d
+                                | NONE => ChemError.fail (ChemError.Format, "CML-BOND-ATOM",
+                                    "unknown CML atom id '" ^ a1Id ^ "'")
+                              val d2 =
+                                case StringMap.find (!atomIdMap, a2Id) of
+                                  SOME d => d
+                                | NONE => ChemError.fail (ChemError.Format, "CML-BOND-ATOM",
+                                    "unknown CML atom id '" ^ a2Id ^ "'")
+                              val (ord, isAr) =
+                                case ordVec of
+                                  SOME v => cmlBondOrder (Vector.sub (v, i))
+                                | NONE => (ChemMol.Single, false)
+                            in
+                              ignore (ChemMol.Builder.addBond (bld,
+                                mkBond (d1, d2, ord, isAr, ChemMol.BondStereoNone, ChemMol.DirNone)));
+                              bondCnt := i + 1;
+                              addCompactBonds (rest1, rest2, i + 1)
+                            end
+                        | addCompactBonds _ =
+                            ChemError.fail (ChemError.Format, "CML-COMPACT",
+                              "mismatched compact CML bondArray lengths")
+                    in
+                      addCompactBonds (r1s, r2s, 0)
+                    end
+                | _ => ()
+            end
 
       val () =
         if !hasAnyCoords andalso !atomCnt > 0 then
@@ -2684,9 +3045,11 @@ struct
     let
       val () = checkInputBytes (lim, s, "CCJSON-INPUT-BYTES")
       val root =
-        Json.parse s
-        handle JsonPos.JsonError {message, ...} =>
-          ChemError.fail (ChemError.Format, "CCJSON-PARSE", message)
+        Json.parse (stripUtf8Bom s)
+        handle JsonPos.JsonError {category, message, ...} =>
+          ChemError.fail (
+            case category of JsonPos.Limit => ChemError.LimitExceeded | _ => ChemError.Format,
+            "CCJSON-PARSE", message)
 
       val _ =
         case Json.getField ("commonchem", root) of
@@ -2715,8 +3078,9 @@ struct
         | NONE => []
         | _ => ChemError.fail (ChemError.Format, "CCJSON-ATOMS", "invalid CommonChem 'atoms' field")
 
+      val nAtomVals = List.length atomVals
       val () =
-        if List.length atomVals > #maxAtoms lim then
+        if nAtomVals > #maxAtoms lim then
           ChemError.fail (ChemError.LimitExceeded, "CCJSON-MAX-ATOMS",
             "CommonChem atom count exceeds maxAtoms")
         else ()
@@ -2728,8 +3092,13 @@ struct
             val chg = jsonIntField ("chg", aVal, 0)
             val impH = jsonIntField ("impHs", aVal, 0)
             val isoInt = jsonIntField ("isotope", aVal, 0)
-            val iso = if isoInt > 0 then SOME isoInt else NONE
             val rad = jsonIntField ("radical", aVal, 0)
+            val () =
+              if impH < 0 orelse isoInt < 0 orelse rad < 0 then
+                ChemError.fail (ChemError.Format, "CCJSON-ATOM-VAL",
+                  "negative impHs, isotope, or radical in CommonChem atom")
+              else ()
+            val iso = if isoInt > 0 then SOME isoInt else NONE
             val st =
               case Json.getField ("stereo", aVal) of
                 SOME (Json.String "cw") => ChemMol.TetraCW
@@ -2804,9 +3173,17 @@ struct
               case Json.getField ("stereoAtoms", bVal) of
                 SOME (Json.Array [s1, s2]) =>
                   (case (Json.toInt s1, Json.toInt s2) of
-                     (SOME i1, SOME i2) => SOME (i1, i2)
-                   | _ => NONE)
-              | _ => NONE
+                     (SOME i1, SOME i2) =>
+                       if i1 >= 0 andalso i1 < nAtomVals andalso i2 >= 0 andalso i2 < nAtomVals then
+                         SOME (i1, i2)
+                       else ChemError.fail (ChemError.Format, "CCJSON-STEREO-ATOMS",
+                         "CommonChem stereoAtoms index out of range")
+                   | _ => ChemError.fail (ChemError.Format, "CCJSON-STEREO-ATOMS",
+                       "CommonChem stereoAtoms must be integers"))
+              | SOME Json.Null => NONE
+              | SOME _ => ChemError.fail (ChemError.Format, "CCJSON-STEREO-ATOMS",
+                  "CommonChem stereoAtoms must be a 2-element integer array")
+              | NONE => NONE
           in
             ignore (ChemMol.Builder.addBond (bld, {
               src = src,
@@ -2839,6 +3216,11 @@ struct
             | addConfs (cVal :: rest, cid) =
                 let
                   val dim = jsonIntField ("dim", cVal, 3)
+                  val () =
+                    if dim <> 2 andalso dim <> 3 then
+                      ChemError.fail (ChemError.Format, "CCJSON-DIM",
+                        "CommonChem conformer dim must be 2 or 3")
+                    else ()
                   val is3d = (dim = 3)
                   val ptsList =
                     case Json.getField ("coords", cVal) of

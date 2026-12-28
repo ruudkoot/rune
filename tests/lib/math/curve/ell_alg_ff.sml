@@ -1341,13 +1341,209 @@ struct
         fn () => Ell.fromEqn (Vector.fromList (List.map R.fromInt [1, 3, 2, 0, 1]), SOME (R.zero, R.fromInt 5)))
     end
 
+  (* ---- Audit Regression Tests: Division Poly, Pairings, RootNo, MinimalTwist, Tors, Isogeny, FF ---- *)
+  fun testAuditRegressionsAlgFf () =
+    let
+      fun zi (s : string) : IntInf.int = Option.valOf (IntInf.fromString s)
+
+      (* 1. Division polynomials & xnCtx for n = 6, 7, 8 (inv2 recurrence fix) *)
+      val w11 = modelQInts (0, ~1, 1, ~10, ~20)
+      val e11 = Ell.initQ {model = w11, prec = 128}
+      val dp6 = Ell.divPolCtx ratCtx (w11, 6)
+      val dp7 = Ell.divPolCtx ratCtx (w11, 7)
+      val dp8 = Ell.divPolCtx ratCtx (w11, 8)
+
+      val w37 = modelQInts (0, 0, 1, ~1, 0)
+      val p37 = ptQ (0, 0)
+      fun checkXn (n : int) =
+        let
+          val (phiN, psiSq) = Ell.xnCtx ratCtx (w37, n)
+          val num = PolyCtx.eval (#ring ratCtx) (phiN, R.zero)
+          val den = PolyCtx.eval (#ring ratCtx) (psiSq, R.zero)
+          val expectedX =
+            case Ell.mulCtx ratCtx (w37, p37, z n) of
+              Ell.Affine (x, _) => x
+            | Ell.Inf => raise Fail "unexpected Inf"
+        in
+          Expect.eq R.toString ("37a1 xnCtx n=" ^ Int.toString n, expectedX, fn () => R./ (num, den))
+        end
+
+      (* Characteristic 2 division polynomials: y^2 + x*y = x^3 + x^2 + 1 / F_2 *)
+      val f2 = FF.init (z 2, 1)
+      val ctx2 = FF.fieldCtx f2
+      val w2 = modelFfInts (f2, 1, 1, 0, 0, 1)
+      fun ff2Poly (cs : int list) : FF.elt PolyCtx.poly =
+        polyFromRingList (ctx2, List.map (fn c => FF.ofInt (f2, z c)) cs)
+
+      (* 2. Tate & Weil pairings: cyclic E(F_q) = <P>, P = Q, strict ord(P) | m *)
+      val f5 = FF.init (z 5, 1)
+      val w5 = modelFfInts (f5, 0, 0, 0, 1, 2)
+      val e5 = Ell.initFf (f5, w5)
+      val p5 = ptFf (f5, 1, 2)
+      val tateP5P5 = Ell.tatePairingFf (e5, p5, p5, z 4)
+
+      val f31 = FF.init (z 31, 1)
+      val ctx31 = FF.fieldCtx f31
+      val w31 = modelFfInts (f31, 0, 0, 0, 1, 11)
+      val p31 = ptFf (f31, 13, 19)
+      val q31 = ptFf (f31, 24, 8)
+      val p31x2 = Ell.mulCtx ctx31 (w31, p31, z 2)
+      val w31_3 = Ell.weilPairingCtx ctx31 (w31, p31, q31, z 3)
+      val w31_6 = Ell.weilPairingCtx ctx31 (w31, p31, q31, z 6)
+      val w31_dep6 = Ell.weilPairingCtx ctx31 (w31, p31, p31x2, z 6)
+      val w31_self6 = Ell.weilPairingCtx ctx31 (w31, p31, p31, z 6)
+
+      (* 3. Finite field point counting over F_{3^2}, F_{3^4}, F_{2^4}, F_{2^5}, and j=0, 1728 over F_{p^2} *)
+      val f9 = FF.init (z 3, 2)
+      val e9 = Ell.initFf (f9, modelFfInts (f9, 0, 0, 0, 1, 2))
+      val f81 = FF.init (z 3, 4)
+      val e81 = Ell.initFf (f81, modelFfInts (f81, 0, 0, 0, 1, 2))
+      val f16 = FF.init (z 2, 4)
+      val e16 = Ell.initFf (f16, modelFfInts (f16, 1, 1, 0, 0, 1))
+      val f32 = FF.init (z 2, 5)
+      val e32 = Ell.initFf (f32, modelFfInts (f32, 1, 1, 0, 0, 1))
+      val f49 = FF.init (z 7, 2)
+      val e49_j0 = Ell.initFf (f49, modelFfInts (f49, 0, 0, 0, 0, 1))
+      val e49_j1728 = Ell.initFf (f49, modelFfInts (f49, 0, 0, 0, 1, 0))
+      val f121 = FF.init (z 11, 2)
+      val e121_j0 = Ell.initFf (f121, modelFfInts (f121, 0, 0, 0, 0, 1))
+
+      (* 4. Wild p = 2, 3 rootNoLocal & rootNo fixes (all 5 PARI-verified cases) *)
+      val wildRootCases = [
+        ("243b2 p=3 fp=5 II*", (0, 0, 1, 0, ~61), z 3, ~1, 1),
+        ("y^2=x^3+243 p=3 fp=5 II*", (0, 0, 0, 0, 243), z 3, 1, 1),
+        ("112c3 p=2 fp=4 I*10", (0, ~1, 0, 72, 368), z 2, ~1, 1),
+        ("112c4 p=2 fp=4 I*7", (0, ~1, 0, ~568, 4464), z 2, ~1, 1),
+        ("192c5 p=2 fp=6 I*7", (0, 1, 0, ~1537, ~23713), z 2, 1, 1),
+        ("192c6 p=2 fp=6 I*7", (0, 1, 0, 63, ~1377), z 2, 1, 1),
+        ("128b1 p=2 fp=7 III*", (0, 1, 0, 3, ~5), z 2, ~1, 1),
+        ("128d1 p=2 fp=7 III*", (0, ~1, 0, 3, 5), z 2, ~1, 1),
+        ("256a2 p=2 fp=8 III*", (0, 1, 0, ~13, ~21), z 2, 1, ~1),
+        ("256b2 p=2 fp=8 III*", (0, 0, 0, 8, 0), z 2, 1, ~1),
+        ("y^2=x^3-8x p=2 fp=8 III*", (0, 0, 0, ~8, 0), z 2, ~1, 1)
+      ]
+
+      (* 5. minimalTwist fundamental discriminants *)
+      val e11_12 = Ell.twist (e11, z 12)
+      val e11_m3 = Ell.twist (e11, z ~3)
+      val e11_5 = Ell.twist (e11, z 5)
+      val e11_m4 = Ell.twist (e11, z ~4)
+      val e11_m20 = Ell.twist (e11, z ~20)
+      val e11_20nonMin = Ell.initQ {model = modelQInts (0, ~5, 0, ~250, ~2500), prec = 128}
+
+      (* 6. Z/2 x Z/8 torsion (210e2) & isDivisible at Inf / negative n *)
+      val e210e2 = Ell.initQ {model = modelQInts (1, 0, 0, ~1070, 7812), prec = 128}
+      val tr210e2 = Ell.torsQ e210e2
+
+      (* 7. Isogeny graph on non-minimal twists (121a1*5, 11a1*5) & CM d=-28 (49a2) *)
+      val e121tw5 = Ell.initQ {model = modelQInts (~1, 6, ~5, ~740, ~9475), prec = 128}
+      val iso121tw5 = Ell.isomatQ e121tw5
+      val e11tw5 = Ell.initQ {model = modelQInts (0, ~5, ~5, ~250, ~2475), prec = 128}
+      val iso11tw5 = Ell.isomatQ e11tw5
+      val e49a2 = Ell.initQ {model = modelQInts (1, ~1, 0, ~37, ~78), prec = 128}
+      val iso49a2 = Ell.isomatQ e49a2
+    in
+      (* Check divPolCtx n = 6, 7, 8 on 11a1 against PARI *)
+      Expect.eq Int.toString ("11a1 divPol 6 deg", 19, fn () => Vector.length dp6 - 1);
+      Expect.eq R.toString ("11a1 divPol 6 c0", R.fromIntInf (zi "~116467840419"), fn () => Vector.sub (dp6, 0));
+      Expect.eq R.toString ("11a1 divPol 6 c1", R.fromIntInf (zi "~1478289308166"), fn () => Vector.sub (dp6, 1));
+      Expect.eq R.toString ("11a1 divPol 6 lead", R.fromInt 12, fn () => Vector.sub (dp6, 19));
+
+      Expect.eq Int.toString ("11a1 divPol 7 deg", 24, fn () => Vector.length dp7 - 1);
+      Expect.eq R.toString ("11a1 divPol 7 c0", R.fromIntInf (zi "1231304971422901"), fn () => Vector.sub (dp7, 0));
+      Expect.eq R.toString ("11a1 divPol 7 c1", R.fromIntInf (zi "2207441511783053"), fn () => Vector.sub (dp7, 1));
+      Expect.eq R.toString ("11a1 divPol 7 lead", R.fromInt 7, fn () => Vector.sub (dp7, 24));
+
+      Expect.eq Int.toString ("11a1 divPol 8 deg", 33, fn () => Vector.length dp8 - 1);
+      Expect.eq R.toString ("11a1 divPol 8 c0", R.fromIntInf (zi "~606307163281179601441"), fn () => Vector.sub (dp8, 0));
+      Expect.eq R.toString ("11a1 divPol 8 c1", R.fromIntInf (zi "~1982704906335212018444"), fn () => Vector.sub (dp8, 1));
+      Expect.eq R.toString ("11a1 divPol 8 lead", R.fromInt 16, fn () => Vector.sub (dp8, 33));
+
+      checkXn 6;
+      checkXn 7;
+      checkXn 8;
+
+      (* Check char 2 divPolCtx n = 2..7 against PARI *)
+      Expect.that ("char2 divPol 2", polyEq ctx2 (Ell.divPolCtx ctx2 (w2, 2), ff2Poly [0, 0, 1]));
+      Expect.that ("char2 divPol 3", polyEq ctx2 (Ell.divPolCtx ctx2 (w2, 3), ff2Poly [1, 0, 0, 1, 1]));
+      Expect.that ("char2 divPol 4", polyEq ctx2 (Ell.divPolCtx ctx2 (w2, 4), ff2Poly [0, 0, 0, 1, 0, 0, 0, 1]));
+      Expect.that ("char2 divPol 5", polyEq ctx2 (Ell.divPolCtx ctx2 (w2, 5),
+        ff2Poly [1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1]));
+      Expect.that ("char2 divPol 6", polyEq ctx2 (Ell.divPolCtx ctx2 (w2, 6),
+        ff2Poly [0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1]));
+      Expect.that ("char2 divPol 7", polyEq ctx2 (Ell.divPolCtx ctx2 (w2, 7),
+        ff2Poly [1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1]));
+      expectMathError ("err-divPolCtx-budget", MathError.Budget,
+        fn () => Ell.divPolCtx ratCtx (w11, 501));
+
+      (* Check pairings *)
+      Expect.eq IntInf.toString ("F_5 cyclic card = 4", z 4, fn () => Ell.cardFf (NONE, e5));
+      Expect.that ("F_5 cyclic tatePairing(P, P, 4) = 2", tateP5P5 = FF.ofInt (f5, z 2));
+      Expect.that ("F_31 weilPairing(p0, q0, 3) = 25", w31_3 = FF.ofInt (f31, z 25));
+      Expect.that ("F_31 weilPairing(p0, q0, 6) = 5 = 25^2", w31_6 = FF.ofInt (f31, z 5));
+      Expect.that ("F_31 weilPairing(p0, 2*p0, 6) = 1", w31_dep6 = FF.one f31);
+      Expect.that ("F_31 weilPairing(p0, p0, 6) = 1", w31_self6 = FF.one f31);
+
+      (* Check FF point counting over F_{3^2}, F_{3^4}, F_{2^4}, F_{2^5}, and j=0, 1728 over F_{p^2} *)
+      Expect.eq IntInf.toString ("cardFf F_9 = 16", z 16, fn () => Ell.cardFf (NONE, e9));
+      Expect.eq IntInf.toString ("cardFf F_81 = 64", z 64, fn () => Ell.cardFf (NONE, e81));
+      Expect.eq IntInf.toString ("cardFf F_16 = 16", z 16, fn () => Ell.cardFf (NONE, e16));
+      Expect.eq IntInf.toString ("cardFf F_32 = 22", z 22, fn () => Ell.cardFf (NONE, e32));
+      Expect.eq IntInf.toString ("cardFf j=0 F_49 = 48", z 48, fn () => Ell.cardFf (NONE, e49_j0));
+      Expect.eq IntInf.toString ("cardFf j=1728 F_49 = 64", z 64, fn () => Ell.cardFf (NONE, e49_j1728));
+      Expect.eq IntInf.toString ("cardFf j=0 F_121 = 144", z 144, fn () => Ell.cardFf (NONE, e121_j0));
+
+      (* Check wild p = 2, 3 rootNoLocal & global rootNo *)
+      List.app (fn (lbl, (a1, a2, a3, a4, a6), p, expWp, expW) =>
+        let
+          val e = Ell.initQ {model = modelQInts (a1, a2, a3, a4, a6), prec = 64}
+        in
+          Expect.eq Int.toString (lbl ^ " local rootNo", expWp, fn () => Ell.rootNo (e, SOME p));
+          Expect.eq Int.toString (lbl ^ " global rootNo", expW, fn () => Ell.rootNo (e, NONE))
+        end) wildRootCases;
+
+      (* Check minimalTwist returns fundamental discriminants *)
+      Expect.eq IntInf.toString ("minimalTwist(11a1*12) = 12", z 12, fn () => Ell.minimalTwist e11_12);
+      Expect.eq IntInf.toString ("minimalTwist(11a1*-3) = -3", z ~3, fn () => Ell.minimalTwist e11_m3);
+      Expect.eq IntInf.toString ("minimalTwist(11a1*5) = 5", z 5, fn () => Ell.minimalTwist e11_5);
+      Expect.eq IntInf.toString ("minimalTwist(11a1*-4) = -4", z ~4, fn () => Ell.minimalTwist e11_m4);
+      Expect.eq IntInf.toString ("minimalTwist(11a1*-20) = -20", z ~20, fn () => Ell.minimalTwist e11_m20);
+      Expect.eq IntInf.toString ("minimalTwist([0,-5,0,-250,-2500]) = 5", z 5, fn () => Ell.minimalTwist e11_20nonMin);
+
+      (* Check Z/2 x Z/8 torsion & isDivisible *)
+      Expect.eq IntInf.toString ("210e2 tors order = 16", z 16, fn () => AbelianGroup.order (#group tr210e2));
+      Expect.that ("210e2 tors cyc = [8, 2]", AbelianGroup.cyc (#group tr210e2) = [z 8, z 2]);
+      Expect.that ("isDivisible(11a1, Inf, 2) = SOME Inf",
+        case Ell.isDivisible (e11, Ell.Inf, 2) of SOME Ell.Inf => true | _ => false);
+      Expect.that ("isDivisible(11a1, Inf, -2) = SOME Inf",
+        case Ell.isDivisible (e11, Ell.Inf, ~2) of SOME Ell.Inf => true | _ => false);
+      Expect.that ("isDivisible(11a1, (5,5), -1) = SOME (5,-6)",
+        case Ell.isDivisible (e11, ptQ (5, 5), ~1) of SOME pt => ptEq ratCtx (pt, ptQ (5, ~6)) | NONE => false);
+
+      (* Check isogeny graph on non-minimal twists & CM d=-28 *)
+      Expect.eq Int.toString ("isomatQ(121a1*5) count = 2", 2, fn () => List.length (#curves iso121tw5));
+      Expect.eq IntInf.toString ("isomatQ(121a1*5) deg(0,1) = 11", z 11, fn () => IntMat.sub (#degrees iso121tw5, 0, 1));
+      Expect.eq Int.toString ("isomatQ(11a1*5) count = 3", 3, fn () => List.length (#curves iso11tw5));
+      Expect.eq IntInf.toString ("isomatQ(11a1*5) deg(0,1) = 5", z 5, fn () => IntMat.sub (#degrees iso11tw5, 0, 1));
+      Expect.eq Int.toString ("isomatQ(49a2) count = 4", 4, fn () => List.length (#curves iso49a2));
+      Expect.that ("isomatQ(49a2) has 2- and 7-isogenies",
+        let
+          val d = #degrees iso49a2
+          val has2 = List.exists (fn j => IntMat.sub (d, 0, j) = z 2) [1, 2, 3]
+          val has7 = List.exists (fn j => IntMat.sub (d, 0, j) = z 7) [1, 2, 3]
+        in
+          has2 andalso has7
+        end)
+    end
+
   val tests =
     Test.describe "math/curve/ell_alg_ff"
       [Test.it "generic-fieldctx" testGenericFieldCtx,
        Test.it "curves-over-q-reduction" testCurvesOverQReduction,
        Test.it "curves-over-q-tors-isom-ap" testCurvesOverQTorsionIsogenyAp,
        Test.it "finite-fields-and-sea" testFiniteFieldsAndSea,
-       Test.it "number-field-and-errors" testNumberFieldAndErrors]
+       Test.it "number-field-and-errors" testNumberFieldAndErrors,
+       Test.it "audit-regressions-alg-ff" testAuditRegressionsAlgFf]
 end
 
 structure EllAlgFfTestMain =

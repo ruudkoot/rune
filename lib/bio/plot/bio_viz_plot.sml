@@ -65,19 +65,40 @@ struct
       offset = NONE
     }
 
+  fun failLimit (code : string, msg : string) : 'a =
+    BioError.fail {
+      kind = BioError.LimitExceeded,
+      code = code,
+      message = msg,
+      source = NONE,
+      line = NONE,
+      offset = NONE
+    }
+
+  val maxDotplotSeqLen : int = 2000000
+  val maxDotplotPoints : int = 250000
+  val maxMsaCols : int = 20000
+  val maxMsaRows : int = 5000
+  val maxMsaCells : int = 500000
+
   val ln10 : real = Math.ln 10.0
+
+  fun isValidP (p : real) : bool =
+    Real.isFinite p andalso p >= 0.0 andalso p <= 1.0
 
   fun negLog10 (p : real) : real =
     let val clamped = if not (Real.isFinite p) orelse p <= 1.0e~300 then 1.0e~300 else Real.min (1.0, p)
-    in ~(Math.ln clamped / ln10) end
+    in if clamped >= 1.0 then 0.0 else ~(Math.ln clamped / ln10) end
 
   fun fmtFixed (prec : int, r : real) : string =
-    let
-      val raw = Real.fmt (StringCvt.FIX (SOME prec)) r
-    in
-      CharVector.tabulate (String.size raw, fn i =>
-        let val c = String.sub (raw, i) in if c = #"~" then #"-" else c end)
-    end
+    if not (Real.isFinite r) then "NaN"
+    else
+      let
+        val raw = Real.fmt (StringCvt.FIX (SOME prec)) r
+      in
+        CharVector.tabulate (String.size raw, fn i =>
+          let val c = String.sub (raw, i) in if c = #"~" then #"-" else c end)
+      end
 
   fun makePlotTheme (bt : BioVizTheme.t) : PlotTheme.t =
     PlotTheme.withBase (#base bt) PlotTheme.publication
@@ -108,6 +129,11 @@ struct
       val strY = BioSeq.toString seqY
       val lenX = String.size strX
       val lenY = String.size strY
+      val () =
+        if lenX > maxDotplotSeqLen orelse lenY > maxDotplotSeqLen then
+          failLimit ("DOTPLOT_SEQ_TOO_LONG",
+                     "dotplot sequence length exceeds limit (2000000)")
+        else ()
 
       (* Build k-mer position index on seqY *)
       val yIndex : int list StringMap.map =
@@ -128,6 +154,7 @@ struct
       fun collectMatches (targetX : string, isRev : bool) : (real * real) vector =
         let
           val acc : (real * real) list ref = ref []
+          val countRef : int ref = ref 0
           fun loop i =
             if i + k > lenX then ()
             else
@@ -136,7 +163,16 @@ struct
                    NONE => ()
                  | SOME js =>
                      let val xPos = Real.fromInt (if isRev then lenX - k - i else i) in
-                       List.app (fn j => acc := (xPos, Real.fromInt j) :: (!acc)) js
+                       List.app (fn j =>
+                         let val c = !countRef + 1 in
+                           if c > maxDotplotPoints then
+                             failLimit ("DOTPLOT_MATCH_LIMIT",
+                                        "dotplot match count exceeds limit (250000); increase kmerSize")
+                           else (
+                             countRef := c;
+                             acc := (xPos, Real.fromInt j) :: (!acc)
+                           )
+                         end) js
                      end);
                 loop (i + 1)
               end
@@ -222,6 +258,14 @@ struct
       val cStart = Int.max (0, Int.min (totalCols, #startCol cfg))
       val cEnd = Int.max (cStart, Int.min (totalCols, Option.getOpt (#endCol cfg, totalCols)))
       val visCols = cEnd - cStart
+      val () =
+        if visCols > maxMsaCols then
+          failLimit ("MSA_TOO_WIDE", "msaLogoToDraw visible columns exceed limit (20000); set startCol/endCol")
+        else if nRows > maxMsaRows then
+          failLimit ("MSA_TOO_TALL", "msaLogoToDraw row count exceeds limit (5000)")
+        else if IntInf.> (IntInf.* (IntInf.fromInt visCols, IntInf.fromInt nRows), IntInf.fromInt maxMsaCells) then
+          failLimit ("MSA_TOO_LARGE", "msaLogoToDraw visible cell count exceeds limit (500000); narrow startCol/endCol")
+        else ()
 
       val leftMargin = Real.min (100.0, 0.22 * w)
       val rightMargin = 14.0
@@ -264,10 +308,17 @@ struct
         | BioSeq.Custom => #proteinColor btheme (#proteinPalette cfg) ch
         | _ => #nucleotideColor btheme ch
 
-      val profs = BioMsa.columnProfiles m
+      val visMsa =
+        if visCols <= 0 orelse (cStart = 0 andalso cEnd = totalCols) then m
+        else BioMsa.sliceColumns (m, cStart, visCols)
+      val profs = if visCols <= 0 then Vector.fromList [] else BioMsa.columnProfiles visMsa
       val maxBits =
         case alpha of
           BioSeq.Protein => Math.ln 20.0 / Math.ln 2.0
+        | BioSeq.Custom =>
+            Vector.foldl (fn (p, mx) =>
+              if Real.isFinite (#informationBits p) then Real.max (mx, #informationBits p) else mx)
+              2.0 profs
         | _ => 2.0
 
       val curY = ref titleH
@@ -292,12 +343,15 @@ struct
               paint = Draw.Solid fgCol
             });
             let
-              fun drawCol cIdx =
-                if cIdx >= cEnd then ()
+              fun drawCol offset =
+                if offset >= visCols then ()
                 else
                   let
-                    val p = Vector.sub (profs, cIdx)
-                    val info = Real.max (0.0, Real.min (maxBits, #informationBits p))
+                    val p = Vector.sub (profs, offset)
+                    val rawInfo = #informationBits p
+                    val info =
+                      if Real.isFinite rawInfo then Real.max (0.0, Real.min (maxBits, rawInfo))
+                      else 0.0
                     val nonGaps = List.filter (fn (ch, cnt) =>
                       ch <> #"-" andalso ch <> #"." andalso cnt > 0) (#counts p)
                     val totObs = List.foldl (fn ((_, cnt), s) => s + cnt) 0 nonGaps
@@ -309,7 +363,7 @@ struct
                           | ord => ord) arr;
                         Array.foldr op:: [] arr
                       end
-                    val cx = leftMargin + Real.fromInt (cIdx - cStart) * colW
+                    val cx = leftMargin + Real.fromInt offset * colW
                     val barW = Real.max (1.0, colW - 1.0)
                   in
                     if totObs > 0 andalso info > 0.0 then
@@ -345,10 +399,10 @@ struct
                           end) (yBot - 2.0) sorted
                       in () end
                     else ();
-                    drawCol (cIdx + 1)
+                    drawCol (offset + 1)
                   end
             in
-              drawCol cStart
+              drawCol 0
             end;
             curY := yBot + logoGap
           end
@@ -369,14 +423,19 @@ struct
               paint = Draw.Solid mutedCol
             });
             let
-              fun drawCons cIdx =
-                if cIdx >= cEnd then ()
+              fun drawCons offset =
+                if offset >= visCols then ()
                 else
                   let
-                    val p = Vector.sub (profs, cIdx)
-                    val score = Real.max (0.0, Real.min (1.0, (#informationBits p / maxBits) * (1.0 - #gapFraction p)))
+                    val p = Vector.sub (profs, offset)
+                    val rawInfo = #informationBits p
+                    val rawGap = #gapFraction p
+                    val score =
+                      if Real.isFinite rawInfo andalso Real.isFinite rawGap then
+                        Real.max (0.0, Real.min (1.0, (rawInfo / maxBits) * (1.0 - rawGap)))
+                      else 0.0
                     val bh = Real.max (0.8, score * (consH - 2.0))
-                    val cx = leftMargin + Real.fromInt (cIdx - cStart) * colW
+                    val cx = leftMargin + Real.fromInt offset * colW
                     val barW = Real.max (1.0, colW - 1.0)
                   in
                     emit (Draw.Fill {
@@ -384,10 +443,10 @@ struct
                       rule = Draw.NonZero,
                       paint = Draw.Solid barCol
                     });
-                    drawCons (cIdx + 1)
+                    drawCons (offset + 1)
                   end
             in
-              drawCons cStart
+              drawCons 0
             end;
             curY := yBot + consGap
           end
@@ -459,6 +518,11 @@ struct
 
   fun msaLogoToPanel (cfg : msa_logo_config, m : BioMsa.msa) : VizFigure.panel =
     let
+      val w = #widthPt cfg
+      val () =
+        if not (Real.isFinite w) orelse w <= 40.0 then
+          failInvalid ("INVALID_WIDTH", "msaLogoToPanel widthPt must be > 40.0")
+        else ()
       val nRows = BioMsa.rowCount m
       val logoH = if #showLogo cfg then 72.0 else 0.0
       val consH = if #showConservation cfg then 28.0 else 0.0
@@ -466,7 +530,7 @@ struct
       val nomH = Real.max (60.0, titleH + logoH + consH + Real.fromInt nRows * 14.0 + 22.0)
     in
       VizFigure.makePanel {
-        sizePt = (#widthPt cfg, nomH),
+        sizePt = (w, nomH),
         render = fn book => fn {nextTag, overrideSizePt, ...} =>
           let
             val cfg' =
@@ -498,22 +562,38 @@ struct
     let
       val w = #widthPt cfg
       val h = #heightPt cfg
+      val gwP = #genomeWideP cfg
+      val sugP = #suggestiveP cfg
       val () =
         if not (Real.isFinite w) orelse not (Real.isFinite h) orelse w <= 0.0 orelse h <= 0.0 then
           failInvalid ("INVALID_DIMENSIONS", "manhattanPlot widthPt and heightPt must be positive")
+        else if not (Real.isFinite gwP) orelse gwP <= 0.0 orelse gwP > 1.0 then
+          failInvalid ("INVALID_THRESHOLD", "manhattanPlot genomeWideP must be in (0.0, 1.0]")
+        else if not (Real.isFinite sugP) orelse sugP <= 0.0 orelse sugP > 1.0 then
+          failInvalid ("INVALID_THRESHOLD", "manhattanPlot suggestiveP must be in (0.0, 1.0]")
         else ()
 
-      val byChrom : (string * BioPopGen.gwas_hit list) list =
+      fun hitNegLog10P (hit : BioPopGen.gwas_hit) : real option =
+        let val nlp = #negLog10P hit in
+          if Real.isFinite nlp andalso nlp >= 0.0 then SOME nlp
+          else if isValidP (#pValue hit) then SOME (negLog10 (#pValue hit))
+          else NONE
+        end
+
+      val byChrom : (string * (BioPopGen.gwas_hit * real) list) list =
         let
           val orderRev : string list ref = ref []
-          val mapRef : BioPopGen.gwas_hit list StringMap.map ref = ref StringMap.empty
+          val mapRef : (BioPopGen.gwas_hit * real) list StringMap.map ref = ref StringMap.empty
           val () = List.app (fn (hit : BioPopGen.gwas_hit) =>
-            let val ch = #chrom hit in
-              case StringMap.find (!mapRef, ch) of
-                NONE => (orderRev := ch :: (!orderRev);
-                         mapRef := StringMap.insert (!mapRef, ch, [hit]))
-              | SOME xs => mapRef := StringMap.insert (!mapRef, ch, hit :: xs)
-            end) hits
+            case hitNegLog10P hit of
+              NONE => ()
+            | SOME y =>
+                let val ch = #chrom hit in
+                  case StringMap.find (!mapRef, ch) of
+                    NONE => (orderRev := ch :: (!orderRev);
+                             mapRef := StringMap.insert (!mapRef, ch, [(hit, y)]))
+                  | SOME xs => mapRef := StringMap.insert (!mapRef, ch, (hit, y) :: xs)
+                end) hits
         in
           List.map (fn ch => (ch, List.rev (Option.getOpt (StringMap.find (!mapRef, ch), []))))
             (List.rev (!orderRev))
@@ -529,7 +609,7 @@ struct
         ListPair.app (fn ((chrom, chHits), cIdx) =>
           let
             val maxPos =
-              List.foldl (fn (hit : BioPopGen.gwas_hit, mx) =>
+              List.foldl (fn ((hit : BioPopGen.gwas_hit, _), mx) =>
                 Real.max (mx, Real.fromLargeInt (Int64.toLarge (BioCoord.posToZero (#pos hit)))))
                 1.0 chHits
             val offset = !totalX
@@ -538,10 +618,9 @@ struct
             val () = ticks := {value = mid, label = chrom, major = true} :: (!ticks)
             val targetRef = if cIdx mod 2 = 0 then evenPts else oddPts
           in
-            List.app (fn (hit : BioPopGen.gwas_hit) =>
+            List.app (fn (hit : BioPopGen.gwas_hit, y : real) =>
               let
                 val x = offset + Real.fromLargeInt (Int64.toLarge (BioCoord.posToZero (#pos hit)))
-                val y = if Real.isFinite (#negLog10P hit) then #negLog10P hit else negLog10 (#pValue hit)
               in
                 targetRef := (x, y) :: (!targetRef);
                 case #id hit of
@@ -611,13 +690,18 @@ struct
     let
       val w = #widthPt cfg
       val h = #heightPt cfg
+      val pTh = #pThreshold cfg
+      val rawFc = #fcThreshold cfg
       val () =
         if not (Real.isFinite w) orelse not (Real.isFinite h) orelse w <= 0.0 orelse h <= 0.0 then
           failInvalid ("INVALID_DIMENSIONS", "volcanoPlot widthPt and heightPt must be positive")
+        else if not (Real.isFinite rawFc) then
+          failInvalid ("INVALID_THRESHOLD", "volcanoPlot fcThreshold must be finite")
+        else if not (Real.isFinite pTh) orelse pTh <= 0.0 orelse pTh > 1.0 then
+          failInvalid ("INVALID_THRESHOLD", "volcanoPlot pThreshold must be in (0.0, 1.0]")
         else ()
 
-      val fcTh = Real.abs (#fcThreshold cfg)
-      val pTh = #pThreshold cfg
+      val fcTh = Real.abs rawFc
       val yTh = negLog10 pTh
 
       val upPts : (real * real) list ref = ref []
@@ -628,17 +712,19 @@ struct
       val () = List.app (fn (pt : volcano_point) =>
         let
           val x = #log2Fc pt
-          val y = negLog10 (#pValue pt)
+          val p = #pValue pt
         in
-          if Real.isFinite x andalso Real.isFinite y then
-            if #pValue pt <= pTh andalso x >= fcTh then
-              (upPts := (x, y) :: (!upPts);
-               case #label pt of SOME lbl => ranked := (y, x, lbl) :: (!ranked) | NONE => ())
-            else if #pValue pt <= pTh andalso x <= ~fcTh then
-              (downPts := (x, y) :: (!downPts);
-               case #label pt of SOME lbl => ranked := (y, x, lbl) :: (!ranked) | NONE => ())
-            else
-              nsPts := (x, y) :: (!nsPts)
+          if Real.isFinite x andalso isValidP p then
+            let val y = negLog10 p in
+              if p <= pTh andalso x >= fcTh then
+                (upPts := (x, y) :: (!upPts);
+                 case #label pt of SOME lbl => ranked := (y, x, lbl) :: (!ranked) | NONE => ())
+              else if p <= pTh andalso x <= ~fcTh then
+                (downPts := (x, y) :: (!downPts);
+                 case #label pt of SOME lbl => ranked := (y, x, lbl) :: (!ranked) | NONE => ())
+              else
+                nsPts := (x, y) :: (!nsPts)
+            end
           else ()
         end) pts
 
@@ -723,7 +809,7 @@ struct
         Vector.foldl (fn ((x, y), mx) => Real.max (mx, Real.max (x, y))) 1.0 pts
       val lambdaGc =
         if n = 0 then 1.0
-        else BioPopGen.genomicInflationLambda (Vector.fromList finiteList)
+        else BioPopGen.genomicInflationLambda (Array.vector arr)
 
       val pal = #palette (#base theme)
       val ptCol = palColor (pal, 4)

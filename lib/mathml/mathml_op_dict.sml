@@ -70,17 +70,22 @@ struct
     case lookup (opText, f) of
       SOME e => e
     | NONE =>
+        (* W3C MathML 3.0 section 3.2.5.7.2 & MathML Core section 3.2.4.1 fallback order:
+           infix, then postfix, then prefix, then default entry (lspace = 5, rspace = 5). *)
         (case lookup (opText, Infix) of
            SOME e => e
          | NONE =>
-             (case lookupAny opText of
-                e :: _ => e
-              | [] =>
-                  {
-                    operator = opText, form = f, lspace = 5, rspace = 5,
-                    stretchy = false, symmetric = false, largeop = false,
-                    movablelimits = false, accent = false, fence = false, separator = false
-                  }))
+             (case lookup (opText, Postfix) of
+                SOME e => e
+              | NONE =>
+                  (case lookup (opText, Prefix) of
+                     SOME e => e
+                   | NONE =>
+                       {
+                         operator = opText, form = f, lspace = 5, rspace = 5,
+                         stretchy = false, symmetric = false, largeop = false,
+                         movablelimits = false, accent = false, fence = false, separator = false
+                       })))
 
   fun inferForm {index : int, count : int} : form =
     if count <= 1 then Infix
@@ -143,16 +148,78 @@ struct
     | Tailed => "tailed" | Looped => "looped" | Stretched => "stretched"
 
   (* Exact Unicode UTR #25 / MathML Core Mathematical Alphanumeric Symbols mapping
-     including all Unicode BMP letterlike symbol holes! *)
+     including all Unicode BMP letterlike symbol holes, Greek symbols, and
+     Arabic Mathematical Alphabetic Symbols (U+1EE00..U+1EEFF). *)
+  fun mapGreek (base : int, cp : int) : int option =
+    if cp >= 0x0391 andalso cp <= 0x03A9 andalso cp <> 0x03A2 then
+      SOME (base + (cp - 0x0391))
+    else if cp = 0x03F4 then SOME (base + 17) (* Capital Theta Symbol *)
+    else if cp = 0x2207 then SOME (base + 25) (* Nabla *)
+    else if cp >= 0x03B1 andalso cp <= 0x03C9 then
+      SOME (base + 26 + (cp - 0x03B1))
+    else if cp = 0x2202 then SOME (base + 51) (* Partial Differential *)
+    else if cp = 0x03F5 then SOME (base + 52) (* Epsilon Symbol *)
+    else if cp = 0x03D1 then SOME (base + 53) (* Theta Symbol *)
+    else if cp = 0x03F0 then SOME (base + 54) (* Kappa Symbol *)
+    else if cp = 0x03D5 then SOME (base + 55) (* Phi Symbol *)
+    else if cp = 0x03F1 then SOME (base + 56) (* Rho Symbol *)
+    else if cp = 0x03D6 then SOME (base + 57) (* Pi Symbol *)
+    else NONE
+
+  fun mapArabicInitial (cp : int) : int =
+    case cp of
+      0x0628 => 0x1EE21 | 0x062A => 0x1EE35 | 0x062B => 0x1EE36 | 0x062C => 0x1EE22
+    | 0x062D => 0x1EE27 | 0x062E => 0x1EE37 | 0x0633 => 0x1EE2E | 0x0634 => 0x1EE34
+    | 0x0635 => 0x1EE31 | 0x0636 => 0x1EE39 | 0x0639 => 0x1EE2F | 0x063A => 0x1EE3B
+    | 0x0641 => 0x1EE30 | 0x0642 => 0x1EE32 | 0x0643 => 0x1EE2A | 0x0644 => 0x1EE2B
+    | 0x0645 => 0x1EE2C | 0x0646 => 0x1EE2D | 0x0647 => 0x1EE24 | 0x064A => 0x1EE29
+    | _ => cp
+
+  fun mapArabicTailed (cp : int) : int =
+    case cp of
+      0x062C => 0x1EE42 | 0x062D => 0x1EE47 | 0x062E => 0x1EE57 | 0x0633 => 0x1EE4E
+    | 0x0634 => 0x1EE54 | 0x0635 => 0x1EE51 | 0x0636 => 0x1EE59 | 0x0639 => 0x1EE4F
+    | 0x063A => 0x1EE5B | 0x0642 => 0x1EE52 | 0x0644 => 0x1EE4B | 0x0646 => 0x1EE4D
+    | 0x064A => 0x1EE49 | 0x066F => 0x1EE5F | 0x06BA => 0x1EE5D
+    | _ => cp
+
+  fun mapArabicLooped (cp : int) : int =
+    case cp of
+      0x0627 => 0x1EE80 | 0x0628 => 0x1EE81 | 0x062A => 0x1EE95 | 0x062B => 0x1EE96
+    | 0x062C => 0x1EE82 | 0x062D => 0x1EE87 | 0x062E => 0x1EE97 | 0x062F => 0x1EE83
+    | 0x0630 => 0x1EE98 | 0x0631 => 0x1EE93 | 0x0632 => 0x1EE86 | 0x0633 => 0x1EE8E
+    | 0x0634 => 0x1EE94 | 0x0635 => 0x1EE91 | 0x0636 => 0x1EE99 | 0x0637 => 0x1EE88
+    | 0x0638 => 0x1EE9A | 0x0639 => 0x1EE8F | 0x063A => 0x1EE9B | 0x0641 => 0x1EE90
+    | 0x0642 => 0x1EE92 | 0x0644 => 0x1EE8B | 0x0645 => 0x1EE8C | 0x0646 => 0x1EE8D
+    | 0x0647 => 0x1EE84 | 0x0648 => 0x1EE85 | 0x064A => 0x1EE89
+    | _ => cp
+
+  fun mapArabicStretched (cp : int) : int =
+    case cp of
+      0x0628 => 0x1EE61 | 0x062A => 0x1EE75 | 0x062B => 0x1EE76 | 0x062C => 0x1EE62
+    | 0x062D => 0x1EE67 | 0x062E => 0x1EE77 | 0x0633 => 0x1EE6E | 0x0634 => 0x1EE74
+    | 0x0635 => 0x1EE71 | 0x0636 => 0x1EE79 | 0x0637 => 0x1EE68 | 0x0638 => 0x1EE7A
+    | 0x0639 => 0x1EE6F | 0x063A => 0x1EE7B | 0x0641 => 0x1EE70 | 0x0642 => 0x1EE72
+    | 0x0643 => 0x1EE6A | 0x0645 => 0x1EE6C | 0x0646 => 0x1EE6D | 0x0647 => 0x1EE64
+    | 0x064A => 0x1EE69 | 0x066E => 0x1EE7C | 0x06A1 => 0x1EE7E
+    | _ => cp
+
+  fun mapArabicDoubleStruck (cp : int) : int =
+    case cp of
+      0x0628 => 0x1EEA1 | 0x062A => 0x1EEB5 | 0x062B => 0x1EEB6 | 0x062C => 0x1EEA2
+    | 0x062D => 0x1EEA7 | 0x062E => 0x1EEB7 | 0x062F => 0x1EEA3 | 0x0630 => 0x1EEB8
+    | 0x0631 => 0x1EEB3 | 0x0632 => 0x1EEA6 | 0x0633 => 0x1EEAE | 0x0634 => 0x1EEB4
+    | 0x0635 => 0x1EEB1 | 0x0636 => 0x1EEB9 | 0x0637 => 0x1EEA8 | 0x0638 => 0x1EEBA
+    | 0x0639 => 0x1EEAF | 0x063A => 0x1EEBB | 0x0641 => 0x1EEB0 | 0x0642 => 0x1EEB2
+    | 0x0644 => 0x1EEAB | 0x0645 => 0x1EEAC | 0x0646 => 0x1EEAD | 0x0648 => 0x1EEA5
+    | 0x064A => 0x1EEA9
+    | _ => cp
+
   fun transformCodePoint (v : math_variant, cp : int) : int =
     let
       val isUpper = cp >= 0x41 andalso cp <= 0x5A
       val isLower = cp >= 0x61 andalso cp <= 0x7A
       val isDigit = cp >= 0x30 andalso cp <= 0x39
-      val isGrkUpper = cp >= 0x0391 andalso cp <= 0x03A9 andalso cp <> 0x03A2
-      val isGrkLower = cp >= 0x03B1 andalso cp <= 0x03C9
-      fun grkUpperIdx c = if c < 0x03A2 then c - 0x0391 else c - 0x0392
-      fun grkLowerIdx c = c - 0x03B1
     in
       case v of
         Normal => cp
@@ -160,26 +227,20 @@ struct
           if isUpper then 0x1D400 + (cp - 0x41)
           else if isLower then 0x1D41A + (cp - 0x61)
           else if isDigit then 0x1D7CE + (cp - 0x30)
-          else if isGrkUpper then 0x1D6A8 + grkUpperIdx cp
-          else if isGrkLower then 0x1D6C2 + grkLowerIdx cp
           else if cp = 0x03DC then 0x1D7CA (* Digamma *)
           else if cp = 0x03DD then 0x1D7CB
-          else cp
+          else Option.getOpt (mapGreek (0x1D6A8, cp), cp)
       | Italic =>
           if isUpper then 0x1D434 + (cp - 0x41)
           else if cp = 0x68 then 0x210E (* Planck constant BMP hole! *)
           else if isLower then 0x1D44E + (cp - 0x61)
           else if cp = 0x0131 then 0x1D6A4 (* dotless i *)
           else if cp = 0x0237 then 0x1D6A5 (* dotless j *)
-          else if isGrkUpper then 0x1D6E2 + grkUpperIdx cp
-          else if isGrkLower then 0x1D6FC + grkLowerIdx cp
-          else cp
+          else Option.getOpt (mapGreek (0x1D6E2, cp), cp)
       | BoldItalic =>
           if isUpper then 0x1D468 + (cp - 0x41)
           else if isLower then 0x1D482 + (cp - 0x61)
-          else if isGrkUpper then 0x1D71C + grkUpperIdx cp
-          else if isGrkLower then 0x1D736 + grkLowerIdx cp
-          else cp
+          else Option.getOpt (mapGreek (0x1D71C, cp), cp)
       | Script =>
           if cp = 0x42 then 0x212C (* B *)
           else if cp = 0x45 then 0x2130 (* E *)
@@ -219,7 +280,7 @@ struct
           else if isUpper then 0x1D538 + (cp - 0x41)
           else if isLower then 0x1D552 + (cp - 0x61)
           else if isDigit then 0x1D7D8 + (cp - 0x30)
-          else cp
+          else mapArabicDoubleStruck cp
       | BoldFraktur =>
           if isUpper then 0x1D56C + (cp - 0x41)
           else if isLower then 0x1D586 + (cp - 0x61)
@@ -233,9 +294,7 @@ struct
           if isUpper then 0x1D5D4 + (cp - 0x41)
           else if isLower then 0x1D5EE + (cp - 0x61)
           else if isDigit then 0x1D7EC + (cp - 0x30)
-          else if isGrkUpper then 0x1D756 + grkUpperIdx cp
-          else if isGrkLower then 0x1D770 + grkLowerIdx cp
-          else cp
+          else Option.getOpt (mapGreek (0x1D756, cp), cp)
       | SansSerifItalic =>
           if isUpper then 0x1D608 + (cp - 0x41)
           else if isLower then 0x1D622 + (cp - 0x61)
@@ -243,22 +302,16 @@ struct
       | SansSerifBoldItalic =>
           if isUpper then 0x1D63C + (cp - 0x41)
           else if isLower then 0x1D656 + (cp - 0x61)
-          else if isGrkUpper then 0x1D790 + grkUpperIdx cp
-          else if isGrkLower then 0x1D7AA + grkLowerIdx cp
-          else cp
+          else Option.getOpt (mapGreek (0x1D790, cp), cp)
       | Monospace =>
           if isUpper then 0x1D670 + (cp - 0x41)
           else if isLower then 0x1D68A + (cp - 0x61)
           else if isDigit then 0x1D7F6 + (cp - 0x30)
           else cp
-      | Initial =>
-          if cp >= 0x0628 andalso cp <= 0x064A then 0x1EE21 + (cp - 0x0628) mod 28 else cp
-      | Tailed =>
-          if cp >= 0x0628 andalso cp <= 0x064A then 0x1EE42 + (cp - 0x0628) mod 28 else cp
-      | Looped =>
-          if cp >= 0x0628 andalso cp <= 0x064A then 0x1EE80 + (cp - 0x0628) mod 28 else cp
-      | Stretched =>
-          if cp >= 0x0628 andalso cp <= 0x064A then 0x1EE61 + (cp - 0x0628) mod 28 else cp
+      | Initial => mapArabicInitial cp
+      | Tailed => mapArabicTailed cp
+      | Looped => mapArabicLooped cp
+      | Stretched => mapArabicStretched cp
     end
 
   fun applyVariant (v : math_variant, text : string) : string =

@@ -653,6 +653,113 @@ struct
         String.isSubstring "<note flag=\"off\"/>" patRes)
     end
 
+  fun testStepEdgeCasesAndConformance () =
+    let
+      (* p:json-merge combine preserves nested array instead of flattening *)
+      val jCombOut = runPipe (XProc.defaultConfig,
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:json-merge duplicates='combine'>" ^
+        "    <p:with-input>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>{\"k\": [1, 2]}</p:inline>" ^
+        "      <p:inline content-type='application/json' expand-text='false'>{\"k\": 3}</p:inline>" ^
+        "    </p:with-input>" ^
+        "  </p:json-merge>" ^
+        "</p:declare-step>", [])
+
+      (* p:hash SHA-1, SHA-512, and HMAC-SHA-512 exact FIPS/RFC vectors *)
+      val hashOut = runPipe (XProc.defaultConfig,
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:output port='s1' pipe='result@h1'/>" ^
+        "  <p:output port='s512' pipe='result@h2'/>" ^
+        "  <p:output port='hs512' primary='true' pipe='result@h3'/>" ^
+        "  <p:hash name='h1' algorithm='sha-1' value='abc' match='h/text()'>" ^
+        "    <p:with-input><p:inline><h>x</h></p:inline></p:with-input>" ^
+        "  </p:hash>" ^
+        "  <p:hash name='h2' algorithm='sha-512' value='abc' match='h/text()'>" ^
+        "    <p:with-input><p:inline><h>x</h></p:inline></p:with-input>" ^
+        "  </p:hash>" ^
+        "  <p:hash name='h3' algorithm='hmac-sha-512' value='what do ya want for nothing?' match='h/text()'>" ^
+        "    <p:with-input><p:inline><h>x</h></p:inline></p:with-input>" ^
+        "    <p:with-option name='parameters' select=\"map{'key': 'Jefe'}\"/>" ^
+        "  </p:hash>" ^
+        "</p:declare-step>", [])
+
+      (* p:rename attribute deduplication *)
+      val renOut = runPipe (XProc.defaultConfig,
+        "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+        "  <p:input port='source'/>" ^
+        "  <p:output port='result'/>" ^
+        "  <p:rename match='@x' new-name='y'/>" ^
+        "</p:declare-step>", [("source", [mkXml "<a x='1' y='2'/>"])])
+    in
+      check ("p:json-merge combine preserves nested array [[1,2],3]",
+        singleJsonStr (jCombOut, "result") = "{\"k\":[[1,2],3]}");
+      check ("p:hash SHA-1 matches FIPS 180-4 test vector",
+        singleXmlStr (hashOut, "s1") = "<h>a9993e364706816aba3e25717850c26c9cd0d89d</h>");
+      check ("p:hash SHA-512 matches FIPS 180-4 test vector",
+        singleXmlStr (hashOut, "s512") = "<h>ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f</h>");
+      check ("p:hash HMAC-SHA-512 matches RFC 4231 test vector",
+        singleXmlStr (hashOut, "hs512") = "<h>164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737</h>");
+      check ("p:rename deduplicates colliding attribute names",
+        singleXmlStr (renOut, "result") = "<a y=\"1\"/>");
+      expectErrorCode ("p:hash algorithm=hmac version=999 raises XC0036", "XC0036", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:hash algorithm='hmac' version='999' value='abc' match='h/text()'>" ^
+          "    <p:with-input><p:inline><h>x</h></p:inline></p:with-input>" ^
+          "    <p:with-option name='parameters' select=\"map{'key': 'k'}\"/>" ^
+          "  </p:hash>" ^
+          "</p:declare-step>", []));
+      expectErrorCode ("p:json-join negative flatten-to-depth raises XD0036", "XD0036", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:json-join flatten-to-depth='-1'><p:with-input><p:inline content-type='application/json' expand-text='false'>[1]</p:inline></p:with-input></p:json-join>" ^
+          "</p:declare-step>", []));
+      expectErrorCode ("p:text-head huge integer count raises XD0036 instead of Overflow", "XD0036", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:text-head count='99999999999999999999999'><p:with-input><p:inline content-type='text/plain'>a\nb</p:inline></p:with-input></p:text-head>" ^
+          "</p:declare-step>", []));
+      expectErrorCode ("p:text-head SML tilde integer count raises XD0036", "XD0036", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:text-head count='~1'><p:with-input><p:inline content-type='text/plain'>a\nb</p:inline></p:with-input></p:text-head>" ^
+          "</p:declare-step>", []));
+      expectErrorCode ("p:insert position=before on document node raises XC0025", "XC0025", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:input port='source'/>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:insert match='/' position='before'><p:with-input port='insertion'><p:inline><x/></p:inline></p:with-input></p:insert>" ^
+          "</p:declare-step>", [("source", [mkXml "<a/>"])]));
+      expectErrorCode ("p:wrap matching attribute raises XC0023", "XC0023", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:input port='source'/>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:wrap match='@a' wrapper='w'/>" ^
+          "</p:declare-step>", [("source", [mkXml "<r a='1'/>"])]));
+      expectErrorCode ("p:namespace-delete prefixes=xml raises XC0014", "XC0014", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:input port='source'/>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:namespace-delete prefixes='xml'/>" ^
+          "</p:declare-step>", [("source", [mkXml "<r/>"])]));
+      expectErrorCode ("p:namespace-rename invalid apply-to raises XD0036", "XD0036", fn () =>
+        runPipe (XProc.defaultConfig,
+          "<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+          "  <p:input port='source'/>" ^
+          "  <p:output port='result'/>" ^
+          "  <p:namespace-rename from='urn:a' to='urn:b' apply-to='bogus'/>" ^
+          "</p:declare-step>", [("source", [mkXml "<r/>"])]))
+    end
+
   val tests =
     Test.describe "xproc/steps"
       [Test.it "core-xml-manipulation-steps" testCoreXmlManipulationSteps,
@@ -661,7 +768,8 @@ struct
        Test.it "xslt-and-xquery-steps" testXsltAndXQuerySteps,
        Test.it "json-cast-text-crypto-steps" testJsonCastTextAndCryptoSteps,
        Test.it "end-to-end-cross-library-pipeline" testEndToEndCrossLibraryPipeline,
-       Test.it "serialization-params-and-xslt-patterns" testSerializationParametersAndXsltPatterns]
+       Test.it "serialization-params-and-xslt-patterns" testSerializationParametersAndXsltPatterns,
+       Test.it "step-edge-cases-and-conformance" testStepEdgeCasesAndConformance]
 end
 
 structure XProcStepsTestsMain = Main (struct val name = "xproc/steps" val tests = XProcStepsTests.tests end)

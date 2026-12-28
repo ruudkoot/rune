@@ -256,12 +256,84 @@ struct
           end))
     end
 
+  (* Law 4: Ell.xnCtx matches x([n]P) for n = 2..8 over Q and F_p (covers divPolTable even recurrence n >= 6) *)
+  fun lawEllDivPolAndXn () =
+    let
+      val gen = Gen.triple (Gen.intRange (0, Vector.length ffCurves - 1),
+                            Gen.intRange (1, 15),
+                            Gen.intRange (2, 8))
+      fun show (ci, k, n) =
+        "ci=" ^ Int.toString ci ^ " k=" ^ Int.toString k ^ " n=" ^ Int.toString n
+      fun linPt (ctx, w, gens, k) =
+        case gens of
+          [] => Ell.Inf
+        | [g1] => Ell.mulCtx ctx (w, g1, z k)
+        | g1 :: g2 :: _ =>
+            Ell.addCtx ctx (w, Ell.mulCtx ctx (w, g1, z k), Ell.mulCtx ctx (w, g2, z (k * 2 + 1)))
+    in
+      runProp ("curve-ell-divpol-xn", 60,
+        Prop.forAllGen (gen, show) (fn (ci, k, n) =>
+          let
+            val (f, w, gens) = Vector.sub (ffCurves, ci)
+            val ctx = FF.fieldCtx f
+            val r = #ring ctx
+            val p = linPt (ctx, w, gens, k)
+            val np = Ell.mulCtx ctx (w, p, z n)
+            val (phiN, psiSq) = Ell.xnCtx ctx (w, n)
+          in
+            case (p, np) of
+              (Ell.Inf, _) => Prop.holds true
+            | (Ell.Affine (xp, _), Ell.Inf) =>
+                let
+                  val den = PolyCtx.eval r (psiSq, xp)
+                in
+                  Prop.holds (#isZero r den)
+                end
+            | (Ell.Affine (xp, _), Ell.Affine (xnp, _)) =>
+                let
+                  val num = PolyCtx.eval r (phiN, xp)
+                  val den = PolyCtx.eval r (psiSq, xp)
+                in
+                  Prop.holds (not (#isZero r den) andalso #equal r (#divF ctx (num, den), xnp))
+                end
+          end))
+    end
+
+  (* Law 5: Tate pairing bilinearity t(a*P, b*Q) = t(P, Q)^(a*b), including cyclic P = Q *)
+  fun lawTatePairingBilinearity () =
+    let
+      val f5 = FF.init (z 5, 1)
+      val ctx5 = FF.fieldCtx f5
+      val w5 : FF.elt Ell.weierstrass = {
+        a1 = FF.zero f5, a2 = FF.zero f5, a3 = FF.zero f5,
+        a4 = FF.one f5, a6 = FF.ofInt (f5, z 2)
+      }
+      val e5 = Ell.initFf (f5, w5)
+      val p5 = Ell.Affine (FF.ofInt (f5, z 1), FF.ofInt (f5, z 2))
+      val baseTate = Ell.tatePairingFf (e5, p5, p5, z 4)
+      val gen = Gen.pair (Gen.intRange (0, 7), Gen.intRange (0, 7))
+      fun show (a, b) = "a=" ^ Int.toString a ^ " b=" ^ Int.toString b
+    in
+      runProp ("curve-ell-tate-bilinear-cyclic", 40,
+        Prop.forAllGen (gen, show) (fn (a, b) =>
+          let
+            val ap = Ell.mulCtx ctx5 (w5, p5, z a)
+            val bq = Ell.mulCtx ctx5 (w5, p5, z b)
+            val lhs = Ell.tatePairingFf (e5, ap, bq, z 4)
+            val rhs = FF.pow (f5, baseTate, z (a * b))
+          in
+            Prop.holds (baseTate <> FF.one f5 andalso lhs = rhs andalso FF.pow (f5, lhs, z 4) = FF.one f5)
+          end))
+    end
+
   val tests =
     Test.describe "math/curve/props"
       [Test.it "law-ell-group-Q" lawEllGroupLawQ,
        Test.it "law-ell-group-Fp" lawEllGroupLawFp,
        Test.it "law-ell-weil-pairing" lawWeilPairing,
-       Test.it "law-hyperell-disc-change" lawHyperellDiscAndChange]
+       Test.it "law-hyperell-disc-change" lawHyperellDiscAndChange,
+       Test.it "law-ell-divpol-xn" lawEllDivPolAndXn,
+       Test.it "law-ell-tate-bilinear-cyclic" lawTatePairingBilinearity]
 end
 
 structure CurvePropsTestsMain =

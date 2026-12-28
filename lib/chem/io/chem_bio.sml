@@ -70,6 +70,14 @@ struct
     Substring.string
       (Substring.dropr isSpace (Substring.dropl isSpace (Substring.full s)))
 
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
+
   fun stripTrailingCr (s : string) : string =
     let val n = String.size s
     in
@@ -107,46 +115,119 @@ struct
         end
     end
 
-  fun toSmlSign (s : string) : string =
-    String.map (fn c => if c = #"-" then #"~" else c) s
-
   fun parseIntStrict (s : string, ctx : string) : int =
     let
       val t = trim s
-      val clean =
-        if String.size t > 0 andalso String.sub (t, 0) = #"+" then
-          String.extract (t, 1, NONE)
-        else toSmlSign t
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun allDigs i =
+        if i >= n then true
+        else isDig (String.sub (t, i)) andalso allDigs (i + 1)
     in
-      (case Int.fromString clean of
-         SOME n => n
-       | NONE =>
-           ChemError.fail (ChemError.Format, "BIO-INT",
-             "invalid integer '" ^ t ^ "' in " ^ ctx))
-      handle Overflow =>
-        ChemError.fail (ChemError.Format, "BIO-INT-OVERFLOW",
-          "integer overflow '" ^ t ^ "' in " ^ ctx)
+      if n = 0 then
+        ChemError.fail (ChemError.Format, "BIO-INT", "empty integer in " ^ ctx)
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (allDigs start) then
+            ChemError.fail (ChemError.Format, "BIO-INT",
+              "invalid integer '" ^ t ^ "' in " ^ ctx)
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val clean = if isNeg then "~" ^ digits else digits
+            in
+              (case Int.fromString clean of
+                 SOME v => v
+               | NONE =>
+                   ChemError.fail (ChemError.Format, "BIO-INT",
+                     "invalid integer '" ^ t ^ "' in " ^ ctx))
+              handle Overflow =>
+                ChemError.fail (ChemError.Format, "BIO-INT-OVERFLOW",
+                  "integer overflow '" ^ t ^ "' in " ^ ctx)
+            end
+        end
     end
 
   fun parseRealStrict (s : string, ctx : string) : real =
     let
       val t = trim s
-      val clean =
-        if String.size t > 0 andalso String.sub (t, 0) = #"+" then
-          toSmlSign (String.extract (t, 1, NONE))
-        else toSmlSign t
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-") then 1
+        else 0
+      val i1 = scanDigs i0
+      val hasInt = i1 > i0
+      val (hasDot, dotPos, i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigs (i1 + 1)
+          in (true, i1, j, j > i1 + 1)
+          end
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasInt orelse hasFrac) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let val ec = String.sub (t, i2)
+          in
+            if ec <> #"e" andalso ec <> #"E" then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (t, e0) = #"+" orelse String.sub (t, e0) = #"-") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigs e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
     in
-      (case Real.fromString clean of
-         SOME x =>
-           if Real.isFinite x then x
-           else ChemError.fail (ChemError.Format, "BIO-REAL-NONFINITE",
-             "non-finite real '" ^ t ^ "' in " ^ ctx)
-       | NONE =>
-           ChemError.fail (ChemError.Format, "BIO-REAL",
-             "invalid real '" ^ t ^ "' in " ^ ctx))
-      handle Overflow =>
-        ChemError.fail (ChemError.Format, "BIO-REAL-OVERFLOW",
-          "real overflow '" ^ t ^ "' in " ^ ctx)
+      if not valid then
+        ChemError.fail (ChemError.Format, "BIO-REAL", "invalid real '" ^ t ^ "' in " ^ ctx)
+      else
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFrac andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
+        in
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME x =>
+               if Real.isFinite x then x
+               else ChemError.fail (ChemError.Format, "BIO-REAL-NONFINITE",
+                 "non-finite real '" ^ t ^ "' in " ^ ctx)
+           | NONE =>
+               ChemError.fail (ChemError.Format, "BIO-REAL",
+                 "invalid real '" ^ t ^ "' in " ^ ctx))
+          handle Overflow =>
+            ChemError.fail (ChemError.Format, "BIO-REAL-OVERFLOW",
+              "real overflow '" ^ t ^ "' in " ^ ctx)
+        end
     end
 
   fun padLeft (w : int, s : string) : string =
@@ -177,7 +258,10 @@ struct
 
   fun fmtRealWidth (w : int, prec : int, x : real) : string =
     let
-      val y = if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~prec)) then 0.0 else x
+      val y =
+        if not (Real.isFinite x) then 0.0
+        else if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~prec)) then 0.0
+        else x
       val s = smlStrToAscii (Real.fmt (StringCvt.FIX (SOME prec)) y)
       val len = String.size s
     in
@@ -187,7 +271,10 @@ struct
 
   fun fmtRealPlain (prec : int, x : real) : string =
     let
-      val y = if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~prec)) then 0.0 else x
+      val y =
+        if not (Real.isFinite x) then 0.0
+        else if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~prec)) then 0.0
+        else x
     in
       smlStrToAscii (Real.fmt (StringCvt.FIX (SOME prec)) y)
     end
@@ -439,8 +526,11 @@ struct
       val cellRef = ref (NONE : {a : real, b : real, c : real, alpha : real, beta : real, gamma : real} option)
       val conectRev = ref ([] : (int * int) list)
       val conectCount = ref 0
+      val pendingLinksRev = ref ([] : ((string * int * string * string) * (string * int * string * string)) list)
+      val pendingLinkCount = ref 0
       val ssRangesRev = ref ([] : ss_range list)
       val modelsRev = ref ([] : model list)
+      val modelCount = ref 0
       val curModelOpt : model_acc option ref = ref NONE
       val explicitModel = ref false
       val totalAtoms = ref 0
@@ -450,7 +540,12 @@ struct
         case !curModelOpt of
           SOME m =>
             (if DynArray.length (#chains m) > 0 orelse !explicitModel then
-               modelsRev := freezeModel m :: !modelsRev
+               (if !modelCount >= #maxConformers lim then
+                  ChemError.fail (ChemError.LimitExceeded, "PDB-MAX-MODELS",
+                    "PDB model count exceeds maxConformers")
+                else
+                  (modelCount := !modelCount + 1;
+                   modelsRev := freezeModel m :: !modelsRev))
              else ();
              curModelOpt := NONE;
              explicitModel := false)
@@ -496,17 +591,30 @@ struct
                     val al = if alS <> "" then parseRealStrict (alS, "PDB CRYST1 alpha") else 90.0
                     val be = if beS <> "" then parseRealStrict (beS, "PDB CRYST1 beta") else 90.0
                     val ga = if gaS <> "" then parseRealStrict (gaS, "PDB CRYST1 gamma") else 90.0
+                    val () =
+                      if a <= 0.0 orelse b <= 0.0 orelse c <= 0.0
+                         orelse al <= 0.0 orelse al >= 180.0
+                         orelse be <= 0.0 orelse be >= 180.0
+                         orelse ga <= 0.0 orelse ga >= 180.0 then
+                        ChemError.fail (ChemError.Symmetry, "PDB-CRYST1",
+                          "invalid PDB CRYST1 unit cell parameters")
+                      else ()
                   in
                     cellRef := SOME {a = a, b = b, c = c, alpha = al, beta = be, gamma = ga};
                     if sgS <> "" then sgRef := SOME sgS else ()
                   end
                 else ()
               end
-            else if recTag = "MODEL " then
+            else if recTag = "MODEL " orelse trim ln = "MODEL" then
               let
                 val () = flushModel ()
+                val () =
+                  if !modelCount >= #maxConformers lim then
+                    ChemError.fail (ChemError.LimitExceeded, "PDB-MAX-MODELS",
+                      "PDB model count exceeds maxConformers")
+                  else ()
                 val mStr = sliceTrim (ln, 10, 14)
-                val mId = if mStr = "" then List.length (!modelsRev) + 1
+                val mId = if mStr = "" then !modelCount + 1
                           else parseIntStrict (mStr, "PDB MODEL id")
               in
                 curModelOpt := SOME (newModelAcc mId);
@@ -607,6 +715,61 @@ struct
                   end
                 else ()
               end
+            else if recTag = "SSBOND" then
+              let
+                val c1 = sliceTrim (ln, 15, 16)
+                val s1Str = sliceTrim (ln, 17, 21)
+                val i1 = sliceTrim (ln, 21, 22)
+                val c2 = sliceTrim (ln, 29, 30)
+                val s2Str = sliceTrim (ln, 31, 35)
+                val i2 = sliceTrim (ln, 35, 36)
+                val sym1 = sliceTrim (ln, 59, 65)
+                val sym2 = sliceTrim (ln, 66, 72)
+              in
+                if s1Str <> "" andalso s2Str <> "" andalso sym1 = sym2 then
+                  let
+                    val s1 = parseIntStrict (s1Str, "PDB SSBOND seqNum1")
+                    val s2 = parseIntStrict (s2Str, "PDB SSBOND seqNum2")
+                    val nextL = !pendingLinkCount + 1
+                  in
+                    if nextL > #maxBonds lim then
+                      ChemError.fail (ChemError.LimitExceeded, "PDB-MAX-CONECT",
+                        "PDB SSBOND/LINK count exceeds maxBonds")
+                    else
+                      (pendingLinkCount := nextL;
+                       pendingLinksRev := ((c1, s1, i1, "SG"), (c2, s2, i2, "SG")) :: !pendingLinksRev)
+                  end
+                else ()
+              end
+            else if recTag = "LINK  " then
+              let
+                val a1 = sliceTrim (ln, 12, 16)
+                val c1 = sliceTrim (ln, 21, 22)
+                val s1Str = sliceTrim (ln, 22, 26)
+                val i1 = sliceTrim (ln, 26, 27)
+                val a2 = sliceTrim (ln, 42, 46)
+                val c2 = sliceTrim (ln, 51, 52)
+                val s2Str = sliceTrim (ln, 52, 56)
+                val i2 = sliceTrim (ln, 56, 57)
+                val sym1 = sliceTrim (ln, 59, 65)
+                val sym2 = sliceTrim (ln, 66, 72)
+              in
+                if a1 <> "" andalso s1Str <> "" andalso a2 <> "" andalso s2Str <> ""
+                   andalso sym1 = sym2 then
+                  let
+                    val s1 = parseIntStrict (s1Str, "PDB LINK resSeq1")
+                    val s2 = parseIntStrict (s2Str, "PDB LINK resSeq2")
+                    val nextL = !pendingLinkCount + 1
+                  in
+                    if nextL > #maxBonds lim then
+                      ChemError.fail (ChemError.LimitExceeded, "PDB-MAX-CONECT",
+                        "PDB SSBOND/LINK count exceeds maxBonds")
+                    else
+                      (pendingLinkCount := nextL;
+                       pendingLinksRev := ((c1, s1, i1, a1), (c2, s2, i2, a2)) :: !pendingLinksRev)
+                  end
+                else ()
+              end
             else if recTag = "CONECT" then
               let
                 val srcStr = sliceTrim (ln, 6, 11)
@@ -650,6 +813,43 @@ struct
           val () = flushModel ()
           val rawModels = Vector.fromList (List.rev (!modelsRev))
           val finalModels = applySsRanges (List.rev (!ssRangesRev), rawModels)
+          val () =
+            if not (List.null (!pendingLinksRev)) andalso Vector.length finalModels > 0 then
+              let
+                val m0 = Vector.sub (finalModels, 0)
+                val lookup : int StringMap.map ref = ref StringMap.empty
+                val () =
+                  Vector.app (fn ch =>
+                    Vector.app (fn res =>
+                      Vector.app (fn at =>
+                        let
+                          val key = #id ch ^ "\000" ^ Int.toString (#seqId res) ^ "\000"
+                                    ^ #iCode res ^ "\000" ^ trim (#name at)
+                        in
+                          if not (StringMap.member (!lookup, key))
+                             orelse #altLoc at = "" orelse #altLoc at = "A" then
+                            lookup := StringMap.insert (!lookup, key, #serial at)
+                          else ()
+                        end) (#atoms res)) (#residues ch)) (#chains m0)
+                fun mkKey (c, s, ic, a) = c ^ "\000" ^ Int.toString s ^ "\000" ^ ic ^ "\000" ^ a
+              in
+                List.app (fn (p1, p2) =>
+                  case (StringMap.find (!lookup, mkKey p1), StringMap.find (!lookup, mkKey p2)) of
+                    (SOME s1, SOME s2) =>
+                      if s1 <> s2 then
+                        let val nextC = !conectCount + 1
+                        in
+                          if nextC > #maxBonds lim then
+                            ChemError.fail (ChemError.LimitExceeded, "PDB-MAX-CONECT",
+                              "PDB CONECT/LINK/SSBOND count exceeds maxBonds")
+                          else
+                            (conectCount := nextC;
+                             conectRev := (Int.min (s1, s2), Int.max (s1, s2)) :: !conectRev)
+                        end
+                      else ()
+                  | _ => ()) (List.rev (!pendingLinksRev))
+              end
+            else ()
         in
           {
             id = !idRef,
@@ -715,7 +915,7 @@ struct
       val n = Word8Vector.length head
       fun hasSuffix suf =
         case pathOpt of
-          SOME p => String.isSuffix suf p
+          SOME p => String.isSuffix suf (String.map Char.toLower p)
         | NONE => false
     in
       if n = 0 then CodecPlain
@@ -733,6 +933,7 @@ struct
   fun parsePdbSourceInternal (lim : ChemLimits.limits, pathOpt : string option,
                               src : ByteSource.source) : structure_bio =
     let
+      val () = ChemLimits.validate lim
       val head = ByteSource.readAt (src, IntInf.fromInt 0, 6)
         handle ex => mapCompressError ex
       val codec = detectStreamCodec (lim, pathOpt, head)
@@ -862,6 +1063,8 @@ struct
       val chunkRef = ref (Word8Vector.fromList [])
       val chunkPosRef = ref 0
       val lineBuf = ByteBuf.new 128
+      val firstLineRef = ref true
+      val skipNextLfRef = ref false
       val eofRef = ref false
       val maxLineBytes =
         if isCompressed then #maxDecompressedBytes lim else #maxInputBytes lim
@@ -872,6 +1075,10 @@ struct
           let
             val () = ByteBuf.clear lineBuf
             val seenAny = ref false
+
+            fun finishLine (raw : string) : string =
+              if !firstLineRef then (firstLineRef := false; stripUtf8Bom raw)
+              else raw
 
             fun refill () : bool =
               let
@@ -891,19 +1098,27 @@ struct
                 if pos >= n then
                   if refill () then scan ()
                   else if not (!seenAny) andalso ByteBuf.length lineBuf = 0 then NONE
-                  else SOME (stripTrailingCr (ByteBuf.toString lineBuf))
+                  else SOME (finishLine (stripTrailingCr (ByteBuf.toString lineBuf)))
+                else if !skipNextLfRef then
+                  (skipNextLfRef := false;
+                   if Word8Vector.sub (v, pos) = 0wx0A then
+                     (chunkPosRef := pos + 1; scan ())
+                   else scan ())
                 else
                   let
                     val () = seenAny := true
-                    fun findNl i =
+                    fun findEol i =
                       if i >= n then ~1
-                      else if Word8Vector.sub (v, i) = 0wx0A then i
-                      else findNl (i + 1)
-                    val nlIdx = findNl pos
+                      else
+                        let val b = Word8Vector.sub (v, i)
+                        in if b = 0wx0A orelse b = 0wx0D then i else findEol (i + 1)
+                        end
+                    val eolIdx = findEol pos
                   in
-                    if nlIdx >= 0 then
+                    if eolIdx >= 0 then
                       let
-                        val take = nlIdx - pos
+                        val take = eolIdx - pos
+                        val b = Word8Vector.sub (v, eolIdx)
                         val () =
                           if IntInf.> (IntInf.fromInt (ByteBuf.length lineBuf + take), maxLineBytes) then
                             ChemError.fail (ChemError.LimitExceeded, "PDB-LINE-BYTES",
@@ -913,8 +1128,16 @@ struct
                         if take > 0 then
                           ByteBuf.pushSlice (lineBuf, Word8VectorSlice.slice (v, pos, SOME take))
                         else ();
-                        chunkPosRef := nlIdx + 1;
-                        SOME (stripTrailingCr (ByteBuf.toString lineBuf))
+                        if b = 0wx0D then
+                          if eolIdx + 1 < n andalso Word8Vector.sub (v, eolIdx + 1) = 0wx0A then
+                            chunkPosRef := eolIdx + 2
+                          else if eolIdx + 1 >= n then
+                            (chunkPosRef := n; skipNextLfRef := true)
+                          else
+                            chunkPosRef := eolIdx + 1
+                        else
+                          chunkPosRef := eolIdx + 1;
+                        SOME (finishLine (ByteBuf.toString lineBuf))
                       end
                     else
                       let
@@ -961,30 +1184,37 @@ struct
       handle ex => (ByteSource.close src handle _ => (); raise ex)
     end
 
-  fun parsePdbWith (lim : ChemLimits.limits) (s : string) : structure_bio =
+  fun parsePdbWith (lim : ChemLimits.limits) (s0 : string) : structure_bio =
     let
-      val n = String.size s
+      val () = ChemLimits.validate lim
       val () =
-        if IntInf.> (IntInf.fromInt n, #maxInputBytes lim) then
+        if IntInf.> (IntInf.fromInt (String.size s0), #maxInputBytes lim) then
           ChemError.fail (ChemError.LimitExceeded, "PDB-INPUT-BYTES",
             "PDB input exceeds maxInputBytes")
         else ()
+      val s = stripUtf8Bom s0
+      val n = String.size s
       val (consumeLine, finish, stopParsing) = newPdbLineConsumer lim
       fun scanLines i =
         if !stopParsing orelse i >= n then ()
         else
           let
-            fun findNl j =
-              if j >= n then n
-              else if String.sub (s, j) = #"\n" then j
-              else findNl (j + 1)
-            val j = findNl i
-            val lineEnd =
-              if j > i andalso String.sub (s, j - 1) = #"\r" then j - 1 else j
+            fun findEol j =
+              if j >= n then (n, n)
+              else
+                let val c = String.sub (s, j)
+                in
+                  if c = #"\n" then (j, j + 1)
+                  else if c = #"\r" then
+                    if j + 1 < n andalso String.sub (s, j + 1) = #"\n" then (j, j + 2)
+                    else (j, j + 1)
+                  else findEol (j + 1)
+                end
+            val (lineEnd, nextI) = findEol i
             val ln = String.substring (s, i, lineEnd - i)
           in
             consumeLine ln;
-            scanLines (j + 1)
+            scanLines nextI
           end
       val () = scanLines 0
     in
@@ -1141,7 +1371,20 @@ struct
                           val elem2 =
                             if String.size elemStr > 2 then String.substring (elemStr, 0, 2)
                             else elemStr
-                          val chgStr = padLeft (2, trim (#charge at))
+                          val chgNorm =
+                            let
+                              val ct = trim (#charge at)
+                              val cn = String.size ct
+                            in
+                              if cn = 0 then ""
+                              else if cn = 2 andalso (String.sub (ct, 0) = #"+" orelse String.sub (ct, 0) = #"-")
+                                      andalso Char.isDigit (String.sub (ct, 1)) then
+                                String.str (String.sub (ct, 1)) ^ String.str (String.sub (ct, 0))
+                              else if cn = 1 andalso Char.isDigit (String.sub (ct, 0)) andalso ct <> "0" then
+                                ct ^ "+"
+                              else ct
+                            end
+                          val chgStr = padLeft (2, chgNorm)
                           val chg2 =
                             if String.size chgStr > 2 then String.substring (chgStr, 0, 2)
                             else chgStr
@@ -1407,9 +1650,9 @@ struct
             end
 
       val atomLookup : int StringMap.map ref = ref StringMap.empty
-      val modelsRev = ref ([] : model_acc list)
       val modelIndex : int IntMap.map ref = ref IntMap.empty
       val modelArr : model_acc DynArray.t = DynArray.new (4, newModelAcc 1)
+      val firstModelIdOpt : int option ref = ref NONE
 
       val () =
         case ChemCif.findLoop (blk, "_atom_site.") of
@@ -1461,21 +1704,32 @@ struct
                       val elemRaw = cifCellStr (rv, cSym)
                       val (zNum, elemSym) = resolveElement (elemRaw, atomName, isHet)
                       val mId = cifCellInt (rv, cMod, 1)
+                      val () =
+                        case !firstModelIdOpt of
+                          NONE => firstModelIdOpt := SOME mId
+                        | SOME _ => ()
                       val mAcc =
                         case IntMap.find (!modelIndex, mId) of
                           SOME mi => DynArray.sub (modelArr, mi)
                         | NONE =>
                             let
                               val mi = DynArray.length modelArr
+                              val () =
+                                if mi >= #maxConformers lim then
+                                  ChemError.fail (ChemError.LimitExceeded, "MMCIF-MAX-MODELS",
+                                    "mmCIF model count exceeds maxConformers")
+                                else ()
                               val ma = newModelAcc mId
                             in
                               DynArray.push (modelArr, ma);
                               modelIndex := IntMap.insert (!modelIndex, mId, mi);
                               ma
                             end
-                      val lkKey = chainId ^ "\000" ^ Int.toString seqId ^ "\000" ^ atomName
+                      val lkKey = chainId ^ "\000" ^ Int.toString seqId ^ "\000" ^ iCode ^ "\000" ^ atomName
                     in
-                      if mId = 1 andalso not (StringMap.member (!atomLookup, lkKey)) then
+                      if !firstModelIdOpt = SOME mId
+                         andalso (not (StringMap.member (!atomLookup, lkKey))
+                                  orelse altLoc = "" orelse altLoc = "A") then
                         atomLookup := StringMap.insert (!atomLookup, lkKey, serial)
                       else ();
                       addAtomToModel (mAcc, chainId, resName, seqId, iCode, isHet, {
@@ -1496,9 +1750,8 @@ struct
               processRows (0, #rows tbl)
             end
 
-      val _ = modelsRev
-
       val conectRev = ref ([] : (int * int) list)
+      val conectCnt = ref 0
       val () =
         case ChemCif.findLoop (blk, "_struct_conn.") of
           NONE => ()
@@ -1507,9 +1760,11 @@ struct
               val cType = firstCol (tbl, ["_struct_conn.conn_type_id"])
               val cC1 = allCols (tbl, ["_struct_conn.ptnr1_auth_asym_id", "_struct_conn.ptnr1_label_asym_id"])
               val cS1 = allCols (tbl, ["_struct_conn.ptnr1_auth_seq_id", "_struct_conn.ptnr1_label_seq_id"])
+              val cI1 = firstCol (tbl, ["_struct_conn.pdbx_ptnr1_PDB_ins_code", "_struct_conn.ptnr1_pdbx_PDB_ins_code"])
               val cA1 = allCols (tbl, ["_struct_conn.ptnr1_label_atom_id", "_struct_conn.ptnr1_auth_atom_id"])
               val cC2 = allCols (tbl, ["_struct_conn.ptnr2_auth_asym_id", "_struct_conn.ptnr2_label_asym_id"])
               val cS2 = allCols (tbl, ["_struct_conn.ptnr2_auth_seq_id", "_struct_conn.ptnr2_label_seq_id"])
+              val cI2 = firstCol (tbl, ["_struct_conn.pdbx_ptnr2_PDB_ins_code", "_struct_conn.ptnr2_pdbx_PDB_ins_code"])
               val cA2 = allCols (tbl, ["_struct_conn.ptnr2_label_atom_id", "_struct_conn.ptnr2_auth_atom_id"])
             in
               List.app (fn rowList =>
@@ -1520,14 +1775,22 @@ struct
                   if ct = "COVALE" orelse ct = "DISULF" orelse ct = "" then
                     let
                       val k1 = cifRowStr (rv, cC1) ^ "\000" ^ Int.toString (cifRowInt (rv, cS1, ~1))
-                               ^ "\000" ^ cifRowStr (rv, cA1)
+                               ^ "\000" ^ cifCellStr (rv, cI1) ^ "\000" ^ cifRowStr (rv, cA1)
                       val k2 = cifRowStr (rv, cC2) ^ "\000" ^ Int.toString (cifRowInt (rv, cS2, ~1))
-                               ^ "\000" ^ cifRowStr (rv, cA2)
+                               ^ "\000" ^ cifCellStr (rv, cI2) ^ "\000" ^ cifRowStr (rv, cA2)
                     in
                       case (StringMap.find (!atomLookup, k1), StringMap.find (!atomLookup, k2)) of
                         (SOME a, SOME b) =>
                           if a <> b then
-                            conectRev := (Int.min (a, b), Int.max (a, b)) :: !conectRev
+                            let val nextC = !conectCnt + 1
+                            in
+                              if nextC > #maxBonds lim then
+                                ChemError.fail (ChemError.LimitExceeded, "MMCIF-MAX-CONN",
+                                  "mmCIF _struct_conn count exceeds maxBonds")
+                              else
+                                (conectCnt := nextC;
+                                 conectRev := (Int.min (a, b), Int.max (a, b)) :: !conectRev)
+                            end
                           else ()
                       | _ => ()
                     end
@@ -1555,8 +1818,16 @@ struct
   fun toMmcif (st : structure_bio) : string =
     let
       val blkName =
-        let val t = trim (#id st)
-        in if t = "" then "structure" else t
+        let
+          val t = trim (#id st)
+          val clean =
+            String.map (fn c =>
+              if (c >= #"a" andalso c <= #"z")
+                 orelse (c >= #"A" andalso c <= #"Z")
+                 orelse (c >= #"0" andalso c <= #"9")
+                 orelse c = #"_" orelse c = #"-" then c
+              else #"_") t
+        in if clean = "" then "structure" else clean
         end
       val itemsRev = ref ([] : ChemCif.item list)
       fun addTag (tag, s) =
@@ -1705,10 +1976,10 @@ struct
 
       val atomRowsRev = ref ([] : ChemCif.value list list)
       val atomIdx = ref 1
-      val serialInfo : (string * int * string) IntMap.map ref = ref IntMap.empty
+      val serialInfo : (string * int * string * string) IntMap.map ref = ref IntMap.empty
 
       val () =
-        Vector.app (fn mdl =>
+        Vector.appi (fn (mIdx, mdl) =>
           Vector.app (fn ch =>
             let val cidV = if #id ch = "" then ChemCif.VInapplicable else ChemCif.VScalar (#id ch)
             in
@@ -1731,13 +2002,13 @@ struct
                       val altV = if #altLoc at = "" then ChemCif.VInapplicable else ChemCif.VScalar (#altLoc at)
                       val chgV = if #charge at = "" then ChemCif.VUnknown else ChemCif.VScalar (#charge at)
                       val () =
-                        if #id mdl = 1 orelse Vector.length (#models st) = 1 then
-                          serialInfo := IntMap.insert (!serialInfo, ser, (#id ch, #seqId res, aName))
+                        if mIdx = 0 then
+                          serialInfo := IntMap.insert (!serialInfo, ser, (#id ch, #seqId res, #iCode res, aName))
                         else ()
                     in
                       atomRowsRev := [
                         ChemCif.VScalar grp,
-                        ChemCif.VScalar (Int.toString ser),
+                        ChemCif.VScalar (smlStrToAscii (Int.toString ser)),
                         ChemCif.VScalar elemS,
                         ChemCif.VScalar aName,
                         altV,
@@ -1754,7 +2025,7 @@ struct
                         ChemCif.VScalar (fmtRealPlain (2, #occupancy at)),
                         ChemCif.VScalar (fmtRealPlain (2, #bFactor at)),
                         chgV,
-                        ChemCif.VScalar (Int.toString (#id mdl))
+                        ChemCif.VScalar (smlStrToAscii (Int.toString (#id mdl)))
                       ] :: !atomRowsRev
                     end) (#atoms res)
                 end) (#residues ch)
@@ -1792,14 +2063,16 @@ struct
       val () =
         List.app (fn (s1, s2) =>
           case (IntMap.find (!serialInfo, s1), IntMap.find (!serialInfo, s2)) of
-            (SOME (c1, seq1, a1), SOME (c2, seq2, a2)) =>
+            (SOME (c1, seq1, ic1, a1), SOME (c2, seq2, ic2, a2)) =>
               connRowsRev := [
                 ChemCif.VScalar "covale",
                 if c1 = "" then ChemCif.VInapplicable else ChemCif.VScalar c1,
                 ChemCif.VScalar (smlStrToAscii (Int.toString seq1)),
+                if ic1 = "" then ChemCif.VUnknown else ChemCif.VScalar ic1,
                 ChemCif.VScalar a1,
                 if c2 = "" then ChemCif.VInapplicable else ChemCif.VScalar c2,
                 ChemCif.VScalar (smlStrToAscii (Int.toString seq2)),
+                if ic2 = "" then ChemCif.VUnknown else ChemCif.VScalar ic2,
                 ChemCif.VScalar a2
               ] :: !connRowsRev
           | _ => ()) (#conect st)
@@ -1811,9 +2084,11 @@ struct
               "_struct_conn.conn_type_id",
               "_struct_conn.ptnr1_auth_asym_id",
               "_struct_conn.ptnr1_auth_seq_id",
+              "_struct_conn.pdbx_ptnr1_PDB_ins_code",
               "_struct_conn.ptnr1_label_atom_id",
               "_struct_conn.ptnr2_auth_asym_id",
               "_struct_conn.ptnr2_auth_seq_id",
+              "_struct_conn.pdbx_ptnr2_PDB_ins_code",
               "_struct_conn.ptnr2_label_atom_id"
             ],
             rows = List.rev (!connRowsRev)
@@ -1845,6 +2120,7 @@ struct
 
   fun readDcd (lim : ChemLimits.limits) (data : Word8Vector.vector) : dcd_trajectory =
     let
+      val () = ChemLimits.validate lim
       val nBytes = Word8Vector.length data
       val () =
         if IntInf.> (IntInf.fromInt nBytes, #maxInputBytes lim) then
@@ -1935,7 +2211,7 @@ struct
         else if IntInf.> (nAtomsInf, IntInf.fromInt (#maxAtoms lim)) then
           ChemError.fail (ChemError.LimitExceeded, "DCD-MAX-ATOMS",
             "DCD nAtoms exceeds maxAtoms")
-        else if IntInf.> (IntInf.* (nAtomsInf, nSetsInf),
+        else if IntInf.> (IntInf.* (IntInf.max (IntInf.fromInt 1, nAtomsInf), nSetsInf),
                           IntInf.* (IntInf.fromInt (#maxAtoms lim), IntInf.fromInt (#maxConformers lim)))
         then
           ChemError.fail (ChemError.LimitExceeded, "DCD-MAX-COORDS",
@@ -1973,15 +2249,28 @@ struct
                 "invalid DCD coordinate Fortran record length")
             else ()
           val vec = Vector.tabulate (nAtoms, fn i =>
-            BinaryFloat.getF32 ord (data, payloadStart + 4 * i))
+            let val v = BinaryFloat.getF32 ord (data, payloadStart + 4 * i)
+            in
+              if Real.isFinite v then v
+              else ChemError.fail (ChemError.Format, "DCD-NONFINITE",
+                "non-finite coordinate in DCD frame")
+            end)
         in
           (vec, trailerPos + 4)
         end
 
       fun decodeAngle (v : real) : real =
-        if Real.abs v <= 1.0 then
+        if not (Real.isFinite v) then
+          ChemError.fail (ChemError.Format, "DCD-NONFINITE",
+            "non-finite unit cell angle in DCD frame")
+        else if Real.abs v <= 1.0 then
           Math.acos v * (180.0 / Math.pi)
         else v
+
+      fun checkFiniteLen (v : real) : real =
+        if Real.isFinite v then v
+        else ChemError.fail (ChemError.Format, "DCD-NONFINITE",
+          "non-finite unit cell length in DCD frame")
 
       fun readFrames (f : int, pos : int, framesRev, ucRev) =
         if f >= nSets then
@@ -2004,12 +2293,12 @@ struct
                       ChemError.fail (ChemError.Format, "DCD-UC-REC",
                         "invalid DCD unit cell Fortran record")
                     else ()
-                  val a = BinaryFloat.getF64 ord (data, pos + 4)
+                  val a = checkFiniteLen (BinaryFloat.getF64 ord (data, pos + 4))
                   val gRaw = BinaryFloat.getF64 ord (data, pos + 12)
-                  val b = BinaryFloat.getF64 ord (data, pos + 20)
+                  val b = checkFiniteLen (BinaryFloat.getF64 ord (data, pos + 20))
                   val bRaw = BinaryFloat.getF64 ord (data, pos + 28)
                   val aRaw = BinaryFloat.getF64 ord (data, pos + 36)
-                  val c = BinaryFloat.getF64 ord (data, pos + 44)
+                  val c = checkFiniteLen (BinaryFloat.getF64 ord (data, pos + 44))
                 in
                   (SOME (a, b, c, decodeAngle aRaw, decodeAngle bRaw, decodeAngle gRaw), pos + 56)
                 end
@@ -2265,26 +2554,28 @@ struct
                 val (nOpt, caOpt, cOpt) = Vector.sub (bbs, i)
                 val prevConn = connectedPrev i
                 val nextConn = i + 1 < n andalso connectedPrev (i + 1)
+                fun finiteDeg (a : real) : real option =
+                  if Real.isFinite a then SOME (a * radToDeg) else NONE
                 val phi =
                   if not prevConn then NONE
                   else
                     case (#3 (Vector.sub (bbs, i - 1)), nOpt, caOpt, cOpt) of
                       (SOME c0, SOME n1, SOME ca1, SOME c1) =>
-                        SOME (Geom3d.dihedral3 (c0, n1, ca1, c1) * radToDeg)
+                        finiteDeg (Geom3d.dihedral3 (c0, n1, ca1, c1))
                     | _ => NONE
                 val psi =
                   if not nextConn then NONE
                   else
                     case (nOpt, caOpt, cOpt, #1 (Vector.sub (bbs, i + 1))) of
                       (SOME n1, SOME ca1, SOME c1, SOME n2) =>
-                        SOME (Geom3d.dihedral3 (n1, ca1, c1, n2) * radToDeg)
+                        finiteDeg (Geom3d.dihedral3 (n1, ca1, c1, n2))
                     | _ => NONE
                 val omega =
                   if not prevConn then NONE
                   else
                     case (#2 (Vector.sub (bbs, i - 1)), #3 (Vector.sub (bbs, i - 1)), nOpt, caOpt) of
                       (SOME ca0, SOME c0, SOME n1, SOME ca1) =>
-                        SOME (Geom3d.dihedral3 (ca0, c0, n1, ca1) * radToDeg)
+                        finiteDeg (Geom3d.dihedral3 (ca0, c0, n1, ca1))
                     | _ => NONE
               in
                 accRev := {
@@ -2362,10 +2653,10 @@ struct
                         | SOME (cPrev, oPrev) =>
                             if Geom3d.dist3 (cPrev, nP) <= peptideBondMaxDist then
                               let
-                                val uCo = Geom3d.normalize3 (Geom3d.diff3 (cPrev, oPrev))
+                                val coDiff = Geom3d.diff3 (cPrev, oPrev)
                                 val h =
-                                  if rName = "PRO" orelse Geom3d.norm3 uCo < 1.0e~6 then NONE
-                                  else SOME (Geom3d.add3 (nP, uCo))
+                                  if rName = "PRO" orelse Geom3d.norm3 coDiff < 1.0e~6 then NONE
+                                  else SOME (Geom3d.add3 (nP, Geom3d.normalize3 coDiff))
                               in
                                 (true, h)
                               end
@@ -2516,42 +2807,43 @@ struct
 
           fun markBetaBridges () =
             let
+              fun checkPair (i : int, j : int) : unit =
+                if j < 0 orelse j >= nFlat orelse i = j then ()
+                else
+                  let
+                    val fi = Vector.sub (flat, i)
+                    val fj = Vector.sub (flat, j)
+                    val sepOk = #chainIdx fi <> #chainIdx fj orelse Int.abs (i - j) >= 3
+                  in
+                    if sepOk then
+                      let
+                        val spanI = sameContinuousSpan (i - 1, i + 1)
+                        val spanJ = sameContinuousSpan (j - 1, j + 1)
+                        val para =
+                          (spanJ andalso hasHbond (i, j - 1) andalso hasHbond (j + 1, i))
+                          orelse (spanI andalso hasHbond (j, i - 1) andalso hasHbond (i + 1, j))
+                        val anti =
+                          (hasHbond (i, j) andalso hasHbond (j, i))
+                          orelse (spanI andalso spanJ
+                                  andalso hasHbond (i + 1, j - 1) andalso hasHbond (j + 1, i - 1))
+                      in
+                        if para orelse anti then
+                          (Array.update (isBeta, i, true);
+                           Array.update (isBeta, j, true))
+                        else ()
+                      end
+                    else ()
+                  end
               fun loopI i =
                 if i >= nFlat then ()
                 else
-                  let
-                    fun loopJ j =
-                      if j >= nFlat then ()
-                      else
-                        let
-                          val fi = Vector.sub (flat, i)
-                          val fj = Vector.sub (flat, j)
-                          val sepOk = #chainIdx fi <> #chainIdx fj orelse Int.abs (i - j) >= 3
-                        in
-                          if sepOk then
-                            let
-                              val spanI = sameContinuousSpan (i - 1, i + 1)
-                              val spanJ = sameContinuousSpan (j - 1, j + 1)
-                              val para =
-                                (spanJ andalso hasHbond (i, j - 1) andalso hasHbond (j + 1, i))
-                                orelse (spanI andalso hasHbond (j, i - 1) andalso hasHbond (i + 1, j))
-                              val anti =
-                                (hasHbond (i, j) andalso hasHbond (j, i))
-                                orelse (spanI andalso spanJ
-                                        andalso hasHbond (i + 1, j - 1) andalso hasHbond (j + 1, i - 1))
-                            in
-                              if para orelse anti then
-                                (Array.update (isBeta, i, true);
-                                 Array.update (isBeta, j, true))
-                              else ()
-                            end
-                          else ();
-                          loopJ (j + 1)
-                        end
-                  in
-                    loopJ (i + 1);
-                    loopI (i + 1)
-                  end
+                  (List.app (fn acc => (checkPair (i, acc); checkPair (i, acc + 1)))
+                     (Array.sub (donorAcceptors, i));
+                   if i + 1 < nFlat then
+                     List.app (fn acc => (checkPair (i, acc); checkPair (i, acc + 1)))
+                       (Array.sub (donorAcceptors, i + 1))
+                   else ();
+                   loopI (i + 1))
             in
               loopI 0
             end
@@ -2566,9 +2858,14 @@ struct
                    val p0 = valOf (#caPos (Vector.sub (flat, i - 2)))
                    val p1 = valOf (#caPos (Vector.sub (flat, i)))
                    val p2 = valOf (#caPos (Vector.sub (flat, i + 2)))
-                   val ang = Geom3d.angle3 (Geom3d.diff3 (p1, p0), Geom3d.diff3 (p2, p1))
+                   val v01 = Geom3d.diff3 (p1, p0)
+                   val v12 = Geom3d.diff3 (p2, p1)
                  in
-                   if ang > bendThreshRad then Array.update (isBend, i, true) else ()
+                   if Geom3d.norm3 v01 > 1.0e~6 andalso Geom3d.norm3 v12 > 1.0e~6 then
+                     let val ang = Geom3d.angle3 (v01, v12)
+                     in if Real.isFinite ang andalso ang > bendThreshRad then Array.update (isBend, i, true) else ()
+                     end
+                   else ()
                  end
                else ();
                markBends (i + 1))
@@ -2853,14 +3150,34 @@ struct
     let val t = trim s
     in
       if t = "" then 0
+      else if t = "+" then 1
+      else if t = "-" then ~1
       else
-        let val n = String.size t
+        let
+          val n = String.size t
+          fun allDigits (str : string) : bool =
+            let
+              val m = String.size str
+              fun lp i =
+                if i >= m then m > 0
+                else
+                  let val c = String.sub (str, i)
+                  in c >= #"0" andalso c <= #"9" andalso lp (i + 1)
+                  end
+            in
+              lp 0
+            end
         in
           if n >= 2 andalso (String.sub (t, n - 1) = #"+" orelse String.sub (t, n - 1) = #"-") then
             let
-              val mag = parseIntStrict (String.substring (t, 0, n - 1), "PDB formal charge")
+              val prefix = String.substring (t, 0, n - 1)
             in
-              if String.sub (t, n - 1) = #"-" then ~mag else mag
+              if allDigits prefix then
+                let val mag = parseIntStrict (prefix, "PDB formal charge")
+                in if String.sub (t, n - 1) = #"-" then ~mag else mag
+                end
+              else ChemError.fail (ChemError.Format, "BIO-CHARGE",
+                "invalid PDB formal charge '" ^ t ^ "'")
             end
           else parseIntStrict (t, "PDB formal charge")
         end

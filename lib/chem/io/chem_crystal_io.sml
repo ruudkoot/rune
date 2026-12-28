@@ -10,26 +10,36 @@ struct
     Substring.string
       (Substring.dropr isSpace (Substring.dropl isSpace (Substring.full s)))
 
-  fun stripTrailingCr (s : string) : string =
-    let val n = String.size s
-    in
-      if n > 0 andalso String.sub (s, n - 1) = #"\r" then
-        String.substring (s, 0, n - 1)
-      else s
-    end
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
 
-  fun splitLines (s : string) : string list =
+  fun splitLines (s0 : string) : string list =
     let
+      val s = stripUtf8Bom s0
       val n = String.size s
       fun go (i, start, acc) =
         if i >= n then
           if start >= n then List.rev acc
-          else List.rev (stripTrailingCr (String.substring (s, start, n - start)) :: acc)
-        else if String.sub (s, i) = #"\n" then
-          let val ln = stripTrailingCr (String.substring (s, start, i - start))
-          in go (i + 1, i + 1, ln :: acc)
+          else List.rev (String.substring (s, start, n - start) :: acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\n" then
+              go (i + 1, i + 1, String.substring (s, start, i - start) :: acc)
+            else if c = #"\r" then
+              let
+                val ln = String.substring (s, start, i - start)
+                val nextI = if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then i + 2 else i + 1
+              in
+                go (nextI, nextI, ln :: acc)
+              end
+            else go (i + 1, start, acc)
           end
-        else go (i + 1, start, acc)
     in
       go (0, 0, [])
     end
@@ -53,37 +63,130 @@ struct
     end
 
   fun fmtReal (prec : int, x : real) : string =
+    if not (Real.isFinite x) then
+      ChemError.fail (ChemError.Format, "CRYS-NONFINITE",
+        "cannot serialize non-finite real value in crystal structure")
+    else
+      let
+        val y = if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~prec)) then 0.0 else x
+        val s = Real.fmt (StringCvt.FIX (SOME prec)) y
+      in
+        String.map (fn c => if c = #"~" then #"-" else c) s
+      end
+
+  fun parseRealStrWithD (allowD : bool, s : string, cat : ChemError.category,
+                         code : string, ctx : string) : real =
     let
-      val y = if Real.isFinite x andalso Real.abs x < 0.5e~12 then 0.0 else x
-      val s = Real.fmt (StringCvt.FIX (SOME prec)) y
+      val t = trim s
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-") then 1
+        else 0
+      val i1 = scanDigs i0
+      val hasInt = i1 > i0
+      val (hasDot, dotPos, i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigs (i1 + 1)
+          in (true, i1, j, j > i1 + 1)
+          end
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasInt orelse hasFrac) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let
+            val ec = String.sub (t, i2)
+            val isExp =
+              ec = #"e" orelse ec = #"E"
+              orelse (allowD andalso (ec = #"d" orelse ec = #"D"))
+          in
+            if not isExp then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (t, e0) = #"+" orelse String.sub (t, e0) = #"-") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigs e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
     in
-      String.map (fn c => if c = #"~" then #"-" else c) s
+      if not valid then
+        ChemError.fail (cat, code, "invalid real '" ^ s ^ "' in " ^ ctx)
+      else
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFrac andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
+        in
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME r =>
+               if Real.isFinite r then r
+               else ChemError.fail (cat, code, "non-finite real '" ^ s ^ "' in " ^ ctx)
+           | NONE =>
+               ChemError.fail (cat, code, "invalid real '" ^ s ^ "' in " ^ ctx))
+          handle Overflow =>
+            ChemError.fail (cat, code, "real overflow '" ^ s ^ "' in " ^ ctx)
+        end
     end
 
   fun parseRealStr (s : string, cat : ChemError.category, code : string, ctx : string) : real =
-    let
-      val t = String.map (fn c => if c = #"-" then #"~" else c) (trim s)
-    in
-      case Real.fromString t of
-        SOME r =>
-          if Real.isFinite r then r
-          else ChemError.fail (cat, code, "non-finite real '" ^ s ^ "' in " ^ ctx)
-      | NONE =>
-          ChemError.fail (cat, code, "invalid real '" ^ s ^ "' in " ^ ctx)
-    end
+    parseRealStrWithD (false, s, cat, code, ctx)
 
   fun parseIntInfStr (s : string, code : string, ctx : string) : IntInf.int =
     let
       val t = trim s
-      val tSml =
-        if String.size t > 0 andalso String.sub (t, 0) = #"-" then
-          "~" ^ String.substring (t, 1, String.size t - 1)
-        else t
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun allDigs i =
+        if i >= n then true
+        else isDig (String.sub (t, i)) andalso allDigs (i + 1)
     in
-      case IntInf.fromString tSml of
-        SOME v => v
-      | NONE =>
-          ChemError.fail (ChemError.Format, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
+      if n = 0 then
+        ChemError.fail (ChemError.Format, code, "empty integer in " ^ ctx)
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (allDigs start) then
+            ChemError.fail (ChemError.Format, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val tSml = if isNeg then "~" ^ digits else digits
+            in
+              case IntInf.fromString tSml of
+                SOME v => v
+              | NONE =>
+                  ChemError.fail (ChemError.Format, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
+            end
+        end
     end
 
   fun parseIntStr (s : string, code : string, ctx : string) : int =
@@ -183,17 +286,25 @@ struct
         else
           let
             val sn = String.size suffix
+            fun allDigits (str : string, i : int) =
+              if i >= String.size str then String.size str > 0
+              else isDig (String.sub (str, i)) andalso allDigits (str, i + 1)
           in
             if sn >= 2 andalso (String.sub (suffix, sn - 1) = #"+" orelse String.sub (suffix, sn - 1) = #"-") then
-              let
-                val numPart = String.substring (suffix, 0, sn - 1)
-                fun allDigits i =
-                  if i >= String.size numPart then true
-                  else isDig (String.sub (numPart, i)) andalso allDigits (i + 1)
+              let val numPart = String.substring (suffix, 0, sn - 1)
               in
-                if String.size numPart > 0 andalso allDigits 0 then
+                if allDigits (numPart, 0) then
                   let val mag = Real.fromInt (parseIntStr (numPart, "CRYS-CIF-CHG", raw))
                   in if String.sub (suffix, sn - 1) = #"-" then ~mag else mag
+                  end
+                else 0.0
+              end
+            else if sn >= 2 andalso (String.sub (suffix, 0) = #"+" orelse String.sub (suffix, 0) = #"-") then
+              let val numPart = String.substring (suffix, 1, sn - 1)
+              in
+                if allDigits (numPart, 0) then
+                  let val mag = Real.fromInt (parseIntStr (numPart, "CRYS-CIF-CHG", raw))
+                  in if String.sub (suffix, 0) = #"-" then ~mag else mag
                   end
                 else 0.0
               end
@@ -268,11 +379,13 @@ struct
                          "CIF symmetry operation loop exceeds maxSymOps")
                      else ()
                    fun extractRow (row, acc) =
-                     let val v = List.nth (row, col)
+                     let val rv = Vector.fromList row
                      in
-                       case ChemCif.valueToString v of
-                         SOME expr => ChemCrystal.parseSymOp expr :: acc
-                       | NONE => acc
+                       if col >= 0 andalso col < Vector.length rv then
+                         case ChemCif.valueToString (Vector.sub (rv, col)) of
+                           SOME expr => ChemCrystal.parseSymOp expr :: acc
+                         | NONE => acc
+                       else acc
                      end
                    val parsed = List.rev (List.foldl extractRow [] rows)
                  in
@@ -381,9 +494,20 @@ struct
             if useCartn then ChemCrystal.cartToFrac cell (Geom3d.pt3 (xv, yv, zv))
             else (xv, yv, zv)
           val occ =
-            case Option.mapPartial ChemCif.valueToReal (colOpt occCol) of
-              SOME r => r
-            | NONE => 1.0
+            case colOpt occCol of
+              NONE => 1.0
+            | SOME ChemCif.VUnknown => 1.0
+            | SOME ChemCif.VInapplicable => 1.0
+            | SOME v =>
+                (case ChemCif.valueToReal v of
+                   SOME r =>
+                     if r < 0.0 then
+                       ChemError.fail (ChemError.Format, "CRYS-CIF-OCC",
+                         "negative CIF _atom_site_occupancy")
+                     else r
+                 | NONE =>
+                     ChemError.fail (ChemError.Format, "CRYS-CIF-OCC",
+                       "invalid CIF _atom_site_occupancy"))
           val chg =
             case Option.mapPartial ChemCif.valueToReal (colOpt chgCol) of
               SOME r => r
@@ -541,7 +665,7 @@ struct
             "POSCAR requires at least 8 lines")
         else ()
       val titleStr = trim (Vector.sub (lines, 0))
-      val scaleRaw = parseRealStr (Vector.sub (lines, 1), ChemError.Format, "CRYS-POSCAR-SCALE", "POSCAR scale")
+      val scaleRaw = parseRealStrWithD (true, Vector.sub (lines, 1), ChemError.Format, "CRYS-POSCAR-SCALE", "POSCAR scale")
       val () =
         if Real.abs scaleRaw <= 1.0e~12 then
           ChemError.fail (ChemError.Format, "CRYS-POSCAR-SCALE",
@@ -551,9 +675,9 @@ struct
         case splitFields (Vector.sub (lines, idx)) of
           xStr :: yStr :: zStr :: _ =>
             Geom3d.vec3 (
-              parseRealStr (xStr, ChemError.Format, "CRYS-POSCAR-VEC", "POSCAR lattice x"),
-              parseRealStr (yStr, ChemError.Format, "CRYS-POSCAR-VEC", "POSCAR lattice y"),
-              parseRealStr (zStr, ChemError.Format, "CRYS-POSCAR-VEC", "POSCAR lattice z"))
+              parseRealStrWithD (true, xStr, ChemError.Format, "CRYS-POSCAR-VEC", "POSCAR lattice x"),
+              parseRealStrWithD (true, yStr, ChemError.Format, "CRYS-POSCAR-VEC", "POSCAR lattice y"),
+              parseRealStrWithD (true, zStr, ChemError.Format, "CRYS-POSCAR-VEC", "POSCAR lattice z"))
         | _ => ChemError.fail (ChemError.Format, "CRYS-POSCAR-VEC",
             "POSCAR lattice line requires 3 components")
       val a0 = parseVecLine 2
@@ -583,48 +707,66 @@ struct
         else ()
 
       val toks5 = splitFields (Vector.sub (lines, 5))
-      fun isIntTok tok =
-        let val n = String.size tok
-            fun go i = i < n andalso (String.sub (tok, i) >= #"0" andalso String.sub (tok, i) <= #"9")
-                       andalso (i + 1 >= n orelse go (i + 1))
-        in n > 0 andalso go 0
+      fun isSignedIntTok tok =
+        let
+          val n = String.size tok
+          val start =
+            if n > 0 andalso (String.sub (tok, 0) = #"-" orelse String.sub (tok, 0) = #"+") then 1
+            else 0
+          fun go i =
+            if i >= n then true
+            else String.sub (tok, i) >= #"0" andalso String.sub (tok, i) <= #"9" andalso go (i + 1)
+        in
+          n > start andalso go start
         end
-      val isVasp5 = not (List.null toks5) andalso not (List.all isIntTok toks5)
-      val (speciesList, countsList, nextLine) =
-        if isVasp5 then
+      val toks6 = splitFields (Vector.sub (lines, 6))
+      val isZeroEmptyVasp5 = List.null toks5 andalso toks6 = ["0"]
+      val isZeroEmptyVasp4 = toks5 = ["0"]
+      val isVasp5 = not (List.null toks5) andalso not (List.all isSignedIntTok toks5)
+      val (speciesList, countsInfList, nextLine) =
+        if isZeroEmptyVasp5 then
+          ([], [], 7)
+        else if isVasp5 then
           let
-            val toks6 = splitFields (Vector.sub (lines, 6))
-            val cnts = List.map (fn t => parseIntStr (t, "CRYS-POSCAR-CNT", "POSCAR atom count")) toks6
+            val cnts = List.map (fn t => parseIntInfStr (t, "CRYS-POSCAR-CNT", "POSCAR atom count")) toks6
           in
             (toks5, cnts, 7)
           end
         else
           let
-            val cnts = List.map (fn t => parseIntStr (t, "CRYS-POSCAR-CNT", "POSCAR atom count")) toks5
+            val cnts = List.map (fn t => parseIntInfStr (t, "CRYS-POSCAR-CNT", "POSCAR atom count")) toks5
             val titleToks = splitFields titleStr
           in
-            if List.length titleToks = List.length cnts then
+            if not (List.null cnts) andalso List.length titleToks = List.length cnts then
               (titleToks, cnts, 6)
+            else if isZeroEmptyVasp4 then
+              ([], [], 6)
             else
               ChemError.fail (ChemError.Format, "CRYS-POSCAR-ELEM",
                 "VASP 4 POSCAR without species line requires element symbols in title line")
           end
       val () =
-        if List.length speciesList <> List.length countsList orelse List.null countsList then
-          ChemError.fail (ChemError.Format, "CRYS-POSCAR-SPECIES",
-            "POSCAR species and count lists must be non-empty and match in length")
+        if not isZeroEmptyVasp5 andalso not isZeroEmptyVasp4 then
+          if List.length speciesList <> List.length countsInfList orelse List.null countsInfList then
+            ChemError.fail (ChemError.Format, "CRYS-POSCAR-SPECIES",
+              "POSCAR species and count lists must be non-empty and match in length")
+          else ()
         else ()
+      val maxAtomsInf = IntInf.fromInt (#maxAtoms lim)
       val totalAtomsInf =
-        List.foldl (fn (cnt, acc) =>
-          if cnt < 0 then
+        List.foldl (fn (cntInf, acc) =>
+          if IntInf.< (cntInf, IntInf.fromInt 0) then
             ChemError.fail (ChemError.Format, "CRYS-POSCAR-CNT", "negative atom count in POSCAR")
-          else IntInf.+ (acc, IntInf.fromInt cnt)) (IntInf.fromInt 0) countsList
-      val () =
-        if IntInf.> (totalAtomsInf, IntInf.fromInt (#maxAtoms lim)) then
-          ChemError.fail (ChemError.LimitExceeded, "CRYS-MAX-ATOMS",
-            "POSCAR atom count exceeds maxAtoms")
-        else ()
+          else
+            let val nextSum = IntInf.+ (acc, cntInf)
+            in
+              if IntInf.> (nextSum, maxAtomsInf) then
+                ChemError.fail (ChemError.LimitExceeded, "CRYS-MAX-ATOMS",
+                  "POSCAR atom count exceeds maxAtoms")
+              else nextSum
+            end) (IntInf.fromInt 0) countsInfList
       val totalAtoms = IntInf.toInt totalAtomsInf
+      val countsList = List.map IntInf.toInt countsInfList
 
       val () =
         if nextLine >= nLines then
@@ -685,9 +827,9 @@ struct
             val (x, y, z) =
               case splitFields ln of
                 xs :: ys :: zs :: _ =>
-                  (parseRealStr (xs, ChemError.Format, "CRYS-POSCAR-COORD", "POSCAR x"),
-                   parseRealStr (ys, ChemError.Format, "CRYS-POSCAR-COORD", "POSCAR y"),
-                   parseRealStr (zs, ChemError.Format, "CRYS-POSCAR-COORD", "POSCAR z"))
+                  (parseRealStrWithD (true, xs, ChemError.Format, "CRYS-POSCAR-COORD", "POSCAR x"),
+                   parseRealStrWithD (true, ys, ChemError.Format, "CRYS-POSCAR-COORD", "POSCAR y"),
+                   parseRealStrWithD (true, zs, ChemError.Format, "CRYS-POSCAR-COORD", "POSCAR z"))
               | _ =>
                   ChemError.fail (ChemError.Format, "CRYS-POSCAR-COORD",
                     "POSCAR coordinate line requires 3 numbers")
@@ -727,7 +869,11 @@ struct
     let
       val cell = #cell cryst
       val buf = CharBuf.new 512
-      val titleStr = if trim (#title cryst) = "" then "crystal" else trim (#title cryst)
+      val titleStr =
+        let
+          val clean = String.map (fn c => if c = #"\n" orelse c = #"\r" then #" " else c) (trim (#title cryst))
+        in if clean = "" then "crystal" else clean
+        end
       fun fmtVec (v : Geom3d.vec3) =
         "  " ^ fmtReal (10, #dx v) ^ " " ^ fmtReal (10, #dy v) ^ " " ^ fmtReal (10, #dz v) ^ "\n"
       val () = CharBuf.pushString (buf, titleStr ^ "\n1.0\n")
@@ -832,7 +978,11 @@ struct
   fun parsePbcFlag (s : string) : bool =
     let val l = String.map Char.toLower (trim s)
     in
-      l = "t" orelse l = "true" orelse l = "1"
+      if l = "t" orelse l = "true" orelse l = "1" then true
+      else if l = "f" orelse l = "false" orelse l = "0" then false
+      else
+        ChemError.fail (ChemError.Format, "CRYS-EXTXYZ-PBC",
+          "invalid Extended XYZ pbc flag '" ^ s ^ "'")
     end
 
   fun parseExtXyz (s : string) : ChemCrystal.crystal =
@@ -906,12 +1056,28 @@ struct
                     fun walk (name :: _ :: cntStr :: rest, col, sC, pC, zC) =
                           let
                             val cnt = parseIntStr (cntStr, "CRYS-EXTXYZ-PROPS", "Properties")
+                            val () =
+                              if cnt < 1 orelse cnt > 65536 then
+                                ChemError.fail (ChemError.Format, "CRYS-EXTXYZ-PROPS",
+                                  "Extended XYZ Properties count out of bounds")
+                              else ()
                             val ln = String.map Char.toLower name
+                            val () =
+                              if ln = "pos" andalso cnt < 3 then
+                                ChemError.fail (ChemError.Format, "CRYS-EXTXYZ-PROPS",
+                                  "Extended XYZ Properties 'pos' must have count >= 3")
+                              else ()
                             val s' = if ln = "species" then SOME col else sC
-                            val p' = if ln = "pos" andalso cnt >= 3 then SOME col else pC
+                            val p' = if ln = "pos" then SOME col else pC
                             val z' = if ln = "z" orelse ln = "numbers" then SOME col else zC
+                            val nextCol = col + cnt
+                            val () =
+                              if nextCol > 1048576 then
+                                ChemError.fail (ChemError.Format, "CRYS-EXTXYZ-PROPS",
+                                  "Extended XYZ Properties total columns out of bounds")
+                              else ()
                           in
-                            walk (rest, col + cnt, s', p', z')
+                            walk (rest, nextCol, s', p', z')
                           end
                       | walk ([], _, sC, pC, zC) = (sC, Option.getOpt (pC, 1), zC)
                       | walk _ =

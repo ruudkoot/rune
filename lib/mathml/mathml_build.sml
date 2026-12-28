@@ -55,11 +55,23 @@ struct
     | MathmlTypes.Mn {attrs, parts} => MathmlTypes.Mn {attrs = f attrs, parts = parts}
     | MathmlTypes.Mo {attrs, moAttrs, parts} => MathmlTypes.Mo {attrs = f attrs, moAttrs = moAttrs, parts = parts}
     | MathmlTypes.Mtext {attrs, parts} => MathmlTypes.Mtext {attrs = f attrs, parts = parts}
+    | MathmlTypes.Mspace {attrs, width, height, depth, linebreak} =>
+        MathmlTypes.Mspace {attrs = f attrs, width = width, height = height, depth = depth, linebreak = linebreak}
+    | MathmlTypes.Ms {attrs, lquote, rquote, parts} =>
+        MathmlTypes.Ms {attrs = f attrs, lquote = lquote, rquote = rquote, parts = parts}
     | MathmlTypes.Mrow {attrs, children} => MathmlTypes.Mrow {attrs = f attrs, children = children}
     | MathmlTypes.Mfrac {attrs, num, den, linethickness, numalign, denomalign, bevelled} =>
         MathmlTypes.Mfrac {attrs = f attrs, num = num, den = den, linethickness = linethickness, numalign = numalign, denomalign = denomalign, bevelled = bevelled}
     | MathmlTypes.Msqrt {attrs, children} => MathmlTypes.Msqrt {attrs = f attrs, children = children}
     | MathmlTypes.Mroot {attrs, base, index} => MathmlTypes.Mroot {attrs = f attrs, base = base, index = index}
+    | MathmlTypes.Mstyle {attrs, children} => MathmlTypes.Mstyle {attrs = f attrs, children = children}
+    | MathmlTypes.Merror {attrs, children} => MathmlTypes.Merror {attrs = f attrs, children = children}
+    | MathmlTypes.Mpadded {attrs, width, height, depth, lspace, voffset, children} =>
+        MathmlTypes.Mpadded {attrs = f attrs, width = width, height = height, depth = depth, lspace = lspace, voffset = voffset, children = children}
+    | MathmlTypes.Mphantom {attrs, children} => MathmlTypes.Mphantom {attrs = f attrs, children = children}
+    | MathmlTypes.Mfenced {attrs, openDelim, closeDelim, separators, children} =>
+        MathmlTypes.Mfenced {attrs = f attrs, openDelim = openDelim, closeDelim = closeDelim, separators = separators, children = children}
+    | MathmlTypes.Menclose {attrs, notations, children} => MathmlTypes.Menclose {attrs = f attrs, notations = notations, children = children}
     | MathmlTypes.Msub {attrs, base, sub, subscriptshift} => MathmlTypes.Msub {attrs = f attrs, base = base, sub = sub, subscriptshift = subscriptshift}
     | MathmlTypes.Msup {attrs, base, sup, superscriptshift} => MathmlTypes.Msup {attrs = f attrs, base = base, sup = sup, superscriptshift = superscriptshift}
     | MathmlTypes.Msubsup {attrs, base, sub, sup, subscriptshift, superscriptshift} =>
@@ -68,13 +80,44 @@ struct
     | MathmlTypes.Mover {attrs, base, over, accent} => MathmlTypes.Mover {attrs = f attrs, base = base, over = over, accent = accent}
     | MathmlTypes.Munderover {attrs, base, under, over, accent, accentunder} =>
         MathmlTypes.Munderover {attrs = f attrs, base = base, under = under, over = over, accent = accent, accentunder = accentunder}
-    | MathmlTypes.Mfenced {attrs, openDelim, closeDelim, separators, children} =>
-        MathmlTypes.Mfenced {attrs = f attrs, openDelim = openDelim, closeDelim = closeDelim, separators = separators, children = children}
-    | MathmlTypes.Menclose {attrs, notations, children} => MathmlTypes.Menclose {attrs = f attrs, notations = notations, children = children}
+    | MathmlTypes.Mmultiscripts {attrs, base, postScripts, preScripts} =>
+        MathmlTypes.Mmultiscripts {attrs = f attrs, base = base, postScripts = postScripts, preScripts = preScripts}
     | MathmlTypes.Mtable {attrs, tableAttrs, rows} => MathmlTypes.Mtable {attrs = f attrs, tableAttrs = tableAttrs, rows = rows}
-    | MathmlTypes.Mstyle {attrs, children} => MathmlTypes.Mstyle {attrs = f attrs, children = children}
+    | MathmlTypes.Maligngroup {attrs, groupalign} => MathmlTypes.Maligngroup {attrs = f attrs, groupalign = groupalign}
+    | MathmlTypes.Malignmark {attrs, edge} => MathmlTypes.Malignmark {attrs = f attrs, edge = edge}
+    | MathmlTypes.Mstack {attrs, stackalign, charalign, position, children} =>
+        MathmlTypes.Mstack {attrs = f attrs, stackalign = stackalign, charalign = charalign, position = position, children = children}
+    | MathmlTypes.Mlongdiv {attrs, longdivstyle, divisor, result, stackRows} =>
+        MathmlTypes.Mlongdiv {attrs = f attrs, longdivstyle = longdivstyle, divisor = divisor, result = result, stackRows = stackRows}
+    | MathmlTypes.Msgroup {attrs, position, shift, children} =>
+        MathmlTypes.Msgroup {attrs = f attrs, position = position, shift = shift, children = children}
+    | MathmlTypes.Msrow {attrs, position, children} =>
+        MathmlTypes.Msrow {attrs = f attrs, position = position, children = children}
+    | MathmlTypes.Mscarries {attrs, position, location, crossout, children} =>
+        MathmlTypes.Mscarries {attrs = f attrs, position = position, location = location, crossout = crossout, children = children}
+    | MathmlTypes.Mscarry {attrs, location, crossout, children} =>
+        MathmlTypes.Mscarry {attrs = f attrs, location = location, crossout = crossout, children = children}
+    | MathmlTypes.Msline {attrs, position, length = len, mslineThickness} =>
+        MathmlTypes.Msline {attrs = f attrs, position = position, length = len, mslineThickness = mslineThickness}
+    | MathmlTypes.Maction {attrs, actiontype, selection, children} =>
+        MathmlTypes.Maction {attrs = f attrs, actiontype = actiontype, selection = selection, children = children}
+    | MathmlTypes.Cn {attrs, cnType, base, parts} =>
+        MathmlTypes.Cn {attrs = f attrs, cnType = cnType, base = base, parts = parts}
+    | MathmlTypes.Ci {attrs, ciType, name} => MathmlTypes.Ci {attrs = f attrs, ciType = ciType, name = name}
+    | MathmlTypes.Cs {attrs, value} => MathmlTypes.Cs {attrs = f attrs, value = value}
+    | MathmlTypes.Csymbol {attrs, cd, name} => MathmlTypes.Csymbol {attrs = f attrs, cd = cd, name = name}
+    | MathmlTypes.Capply {attrs, operator = opN, qualifiers, args} =>
+        MathmlTypes.Capply {attrs = f attrs, operator = opN, qualifiers = qualifiers, args = args}
+    | MathmlTypes.Cbind {attrs, operator = opN, bvars, qualifiers, body} =>
+        MathmlTypes.Cbind {attrs = f attrs, operator = opN, bvars = bvars, qualifiers = qualifiers, body = body}
+    | MathmlTypes.Cshare {attrs, href} => MathmlTypes.Cshare {attrs = f attrs, href = href}
+    | MathmlTypes.Cerror {attrs, operator = opN, args} => MathmlTypes.Cerror {attrs = f attrs, operator = opN, args = args}
+    | MathmlTypes.Cbytes {attrs, data} => MathmlTypes.Cbytes {attrs = f attrs, data = data}
+    | MathmlTypes.Cbuiltin {attrs, name} => MathmlTypes.Cbuiltin {attrs = f attrs, name = name}
+    | MathmlTypes.Ccontainer {attrs, kind, qualifiers, items} =>
+        MathmlTypes.Ccontainer {attrs = f attrs, kind = kind, qualifiers = qualifiers, items = items}
     | MathmlTypes.Semantics {attrs, body, annotations} => MathmlTypes.Semantics {attrs = f attrs, body = body, annotations = annotations}
-    | other => other
+    | MathmlTypes.RawElem e => MathmlTypes.RawElem e
 
   fun withIntent s = mapAttrs (fn a => {
     id = #id a, xref = #xref a, class = #class a, style = #style a, href = #href a,

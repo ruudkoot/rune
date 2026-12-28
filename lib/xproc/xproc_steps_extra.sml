@@ -58,16 +58,16 @@ struct
             XInclude.withResolver (fn req =>
               case #loadDoc r (#uri req) of
                 SOME nd =>
-                  let
-                    val xdoc = Xdm.toXmlDocument (ensureDocNode nd)
-                    val bytes = stringToBytes (Xml.toString xdoc)
-                  in
-                    SOME (XInclude.XmlBytes {
-                      bytes = bytes,
-                      encoding = SOME Encoding.Utf8,
-                      baseUri = SOME (#uri req)
-                    })
-                  end
+                  (let
+                     val xdoc = Xdm.toXmlDocument (ensureDocNode nd)
+                     val bytes = stringToBytes (Xml.toString xdoc)
+                   in
+                     SOME (XInclude.XmlBytes {
+                       bytes = bytes,
+                       encoding = SOME Encoding.Utf8,
+                       baseUri = SOME (#uri req)
+                     })
+                   end handle Domain => NONE)
               | NONE =>
                   (case #loadText r (#uri req, NONE) of
                      SOME txt =>
@@ -79,8 +79,7 @@ struct
             ) xiCfg0
 
       val inXmlDoc =
-        Xdm.toXmlDocument rootN
-        handle Domain => fail ("XC0029", "p:xinclude input document has no document element")
+        safeToXmlDocument ("XC0029", "p:xinclude input document has no document element", rootN)
       val outXmlDoc =
         XInclude.process xiCfg inXmlDoc
         handle XInclude.XIncludeError {code, message, ...} =>
@@ -165,8 +164,7 @@ struct
       val xslDoc = reqSingleDoc ("p:xslt", #inputs ctx, "stylesheet")
       val xslNode = requireXmlNode ("p:xslt", xslDoc)
       val xslXml =
-        Xdm.toXmlDocument xslNode
-        handle Domain => fail ("XC0093", "p:xslt stylesheet has no document element")
+        safeToXmlDocument ("XC0093", "p:xslt stylesheet has no document element", xslNode)
 
       val ccfg0 = Xslt.defaultCompile
       val ccfg =
@@ -176,7 +174,9 @@ struct
             (case #resolver (#config ctx) of
                SOME r =>
                  Xslt.withImportResolver (fn u =>
-                   Option.map (fn nd => Xdm.toXmlDocument (ensureDocNode nd)) (#loadDoc r u)
+                   case #loadDoc r u of
+                     SOME nd => (SOME (Xdm.toXmlDocument (ensureDocNode nd)) handle Domain => NONE)
+                   | NONE => NONE
                  ) ccfg0
              | NONE => ccfg0)
 
@@ -257,12 +257,15 @@ struct
            TextPayload s => XQuery.compile qcfg s
          | XmlPayload n =>
              let
-               val xdoc = Xdm.toXmlDocument (ensureDocNode n)
+               val xdocOpt = (SOME (Xdm.toXmlDocument (ensureDocNode n)) handle Domain => NONE)
              in
-               if #uri (#name (#root xdoc)) = SOME xqxNs then
-                 XQuery.compileXQueryX qcfg xdoc
-               else
-                 XQuery.compile qcfg (Xdm.stringValue n)
+               case xdocOpt of
+                 SOME xdoc =>
+                   if #uri (#name (#root xdoc)) = SOME xqxNs then
+                     XQuery.compileXQueryX qcfg xdoc
+                   else
+                     XQuery.compile qcfg (Xdm.stringValue n)
+               | NONE => XQuery.compile qcfg (Xdm.stringValue n)
              end
          | _ => fail ("XC0030", "p:xquery query port must be text or XML"))
         handle XQuery.XQueryError {code, message, span} =>
@@ -402,7 +405,9 @@ struct
             (case #resolver (#config ctx) of
                SOME r =>
                  Xsd.withSchemaResolver (fn u =>
-                   Option.map (fn nd => Xdm.toXmlDocument (ensureDocNode nd)) (#loadDoc r u)
+                   case #loadDoc r u of
+                     SOME nd => (SOME (Xdm.toXmlDocument (ensureDocNode nd)) handle Domain => NONE)
+                   | NONE => NONE
                  ) xsdCfg0
              | NONE => xsdCfg0)
 
@@ -410,8 +415,7 @@ struct
         List.map (fn sd =>
           let val sn = requireXmlNode ("p:validate-with-xml-schema", sd)
           in
-            Xdm.toXmlDocument sn
-            handle Domain => fail ("XC0152", "Schema document has no document element")
+            safeToXmlDocument ("XC0152", "Schema document has no document element", sn)
           end
         ) schemaDocs
 
@@ -456,17 +460,17 @@ struct
           NONE => xmlCfg0
         | SOME r =>
             XmlConfig.withResolver (XmlConfig.Custom (fn {systemId, baseUri, ...} =>
-              let val u = resolveUriStr (baseUri, systemId)
-              in
-                case #loadText r (u, NONE) of
-                  SOME txt =>
-                    SOME (XmlConfig.Bytes {
-                      bytes = stringToBytes txt,
-                      encoding = SOME Encoding.Utf8,
-                      systemId = SOME (Uri.toString u)
-                    })
-                | NONE => NONE
-              end
+              (let val u = resolveUriStr (baseUri, systemId)
+               in
+                 case #loadText r (u, NONE) of
+                   SOME txt =>
+                     SOME (XmlConfig.Bytes {
+                       bytes = stringToBytes txt,
+                       encoding = SOME Encoding.Utf8,
+                       systemId = SOME (Uri.toString u)
+                     })
+                 | NONE => NONE
+               end handle XProcError _ => NONE)
             )) xmlCfg0
 
       val xmlSrc =
@@ -474,7 +478,7 @@ struct
           TextPayload s => s
         | XmlPayload n =>
             let
-              val xdoc = Xdm.toXmlDocument (ensureDocNode n)
+              val xdoc = safeToXmlDocument ("XC0030", "p:validate-with-dtd XML document has no document element", n)
             in
               Xml.toString xdoc
             end
@@ -534,7 +538,7 @@ struct
                    (let val u = Uri.parse (Uri.Rfc3987, uStr)
                     in
                       case #loadDoc r u of
-                        SOME nd => SOME (RngConfig.ResolvedXml (Xdm.toXmlDocument (ensureDocNode nd)))
+                        SOME nd => (SOME (RngConfig.ResolvedXml (Xdm.toXmlDocument (ensureDocNode nd))) handle Domain => NONE)
                       | NONE =>
                           (case #loadText r (u, NONE) of
                              SOME txt => SOME (RngConfig.ResolvedCompact {source = txt, baseUri = SOME uStr})
@@ -601,22 +605,22 @@ struct
     let
       val docs = getPortDocs (#inputs ctx, "source")
       val depthStr = Option.getOpt (optString (#options ctx, "flatten-to-depth"), "0")
-      val maxDepthOpt : int option =
-        if toLowerAscii (trim depthStr) = "unbounded" then NONE
+      val maxUnboundedDepth = 1024
+      val maxDepthLim : int =
+        if toLowerAscii (trim depthStr) = "unbounded" then maxUnboundedDepth
         else
-          case Int.fromString (trim depthStr) of
-            SOME n => SOME (Int.max (0, n))
+          case parseAsciiIntInf depthStr of
+            SOME v =>
+              if IntInf.< (v, IntInf.fromInt 0) then
+                fail ("XD0036", "p:json-join flatten-to-depth must be non-negative, got: " ^ depthStr)
+              else if IntInf.> (v, IntInf.fromInt maxUnboundedDepth) then maxUnboundedDepth
+              else IntInf.toInt v
           | NONE => fail ("XD0036", "p:json-join invalid flatten-to-depth: " ^ depthStr)
-
-      fun canFlatten (d : int) : bool =
-        case maxDepthOpt of
-          NONE => true
-        | SOME lim => d < lim
 
       fun flattenItem (depth : int, s : Xdm.seq) : Xdm.seq list =
         case Xdm.toList s of
           [Xdm.Array a] =>
-            if canFlatten depth then
+            if depth < maxDepthLim then
               List.concat (List.map (fn elem => flattenItem (depth + 1, elem)) (Xdm.arrayToList a))
             else [s]
         | _ => [s]
@@ -650,52 +654,83 @@ struct
            dups = "use-any" orelse dups = "combine" then ()
         else fail ("XC0107", "p:json-merge invalid duplicates option '" ^ dups ^ "'")
 
-      fun mergeEntry (k : XdmAtomic.atomic, v : Xdm.seq, acc : Xdm.xdm_map) : Xdm.xdm_map =
-        case Xdm.mapGet (acc, k) of
-          NONE => Xdm.mapPut (acc, k, v)
-        | SOME existing =>
-            (case dups of
-               "reject" =>
-                 fail ("XC0108", "p:json-merge duplicate key '" ^ XdmAtomic.canonicalString k ^ "'")
-             | "use-first" => acc
-             | "use-last" => Xdm.mapPut (acc, k, v)
-             | "use-any" => Xdm.mapPut (acc, k, v)
-             | "combine" =>
-                 let
-                   val combined =
-                     case Xdm.toList existing of
-                       [Xdm.Array a] => Xdm.singleton (Xdm.Array (Xdm.arrayAppend (a, v)))
-                     | _ => Xdm.singleton (Xdm.Array (Xdm.arrayFromList [existing, v]))
-                 in
-                   Xdm.mapPut (acc, k, combined)
-                 end
-             | _ => acc)
-
       val sz = List.length docs
-      fun loop ([], _, acc) = acc
-        | loop (d :: ds, idx, acc) =
-            let
-              val itemSeq =
-                case #payload d of
-                  JsonPayload it => if isJsonNullItem it then Xdm.empty else Xdm.singleton it
-                | _ => docToXdmSeq d
-              val acc' =
-                case Xdm.toList itemSeq of
-                  [Xdm.Map m] =>
-                    List.foldl (fn ((k, v), a) => mergeEntry (k, v, a)) acc (Xdm.mapEntries m)
-                | _ =>
-                    let
-                      val (sc, dc0) = mkContexts (ctx, SOME d, idx, sz)
-                      val dc = XPath.withVariable (pQName "index", seqInt idx) dc0
-                      val kStr = seqToSimpleString (evalXPath (sc, dc, keyExpr))
-                    in
-                      mergeEntry (mkStringAtomic kStr, itemSeq, acc)
-                    end
-            in
-              loop (ds, idx + 1, acc')
-            end
+      fun entriesOfDoc (d : port_doc, idx : int) : (XdmAtomic.atomic * Xdm.seq) list =
+        let
+          val itemSeq =
+            case #payload d of
+              JsonPayload it => if isJsonNullItem it then Xdm.empty else Xdm.singleton it
+            | _ => docToXdmSeq d
+        in
+          case Xdm.toList itemSeq of
+            [Xdm.Map m] => Xdm.mapEntries m
+          | _ =>
+              let
+                val (sc, dc0) = mkContexts (ctx, SOME d, idx, sz)
+                val dc = XPath.withVariable (pQName "index", seqInt idx) dc0
+                val kStr = seqToSimpleString (evalXPath (sc, dc, keyExpr))
+              in
+                [(mkStringAtomic kStr, itemSeq)]
+              end
+        end
+
+      val resultMap : Xdm.xdm_map =
+        if dups = "combine" then
+          let
+            (* O(E log K) combine: preserve existing array values as nested elements when combined *)
+            fun extractBucketId (s : Xdm.seq) : int =
+              case Xdm.head s of
+                SOME (Xdm.Atomic a) =>
+                  (case #value a of XdmAtomic.AInteger n => IntInf.toInt n | _ => 0)
+              | _ => 0
+            fun addCombine ((k, v), (idxMap, buckets, nextId)) =
+              case Xdm.mapGet (idxMap, k) of
+                NONE =>
+                  (Xdm.mapPut (idxMap, k, seqInt nextId),
+                   IntMap.insert (buckets, nextId, (k, [v])),
+                   nextId + 1)
+              | SOME idSeq =>
+                  let
+                    val bid = extractBucketId idSeq
+                    val buckets' =
+                      case IntMap.find (buckets, bid) of
+                        SOME (k0, vs) => IntMap.insert (buckets, bid, (k0, v :: vs))
+                      | NONE => IntMap.insert (buckets, bid, (k, [v]))
+                  in
+                    (idxMap, buckets', nextId)
+                  end
+            fun loopComb ([], _, st) = st
+              | loopComb (d :: ds, idx, st) =
+                  loopComb (ds, idx + 1, List.foldl addCombine st (entriesOfDoc (d, idx)))
+            val (_, buckets, _) = loopComb (docs, 1, (Xdm.mapEmpty, IntMap.empty, 0))
+          in
+            IntMap.foldl (fn ((k, revVs), accM) =>
+              case revVs of
+                [single] => Xdm.mapPut (accM, k, single)
+              | _ => Xdm.mapPut (accM, k, Xdm.singleton (Xdm.Array (Xdm.arrayFromList (List.rev revVs))))
+            ) Xdm.mapEmpty buckets
+          end
+        else
+          let
+            fun mergeEntry ((k, v), acc : Xdm.xdm_map) : Xdm.xdm_map =
+              case Xdm.mapGet (acc, k) of
+                NONE => Xdm.mapPut (acc, k, v)
+              | SOME _ =>
+                  (case dups of
+                     "reject" =>
+                       fail ("XC0108", "p:json-merge duplicate key '" ^ XdmAtomic.canonicalString k ^ "'")
+                   | "use-first" => acc
+                   | "use-last" => Xdm.mapPut (acc, k, v)
+                   | "use-any" => Xdm.mapPut (acc, k, v)
+                   | _ => acc)
+            fun loop ([], _, acc) = acc
+              | loop (d :: ds, idx, acc) =
+                  loop (ds, idx + 1, List.foldl mergeEntry acc (entriesOfDoc (d, idx)))
+          in
+            loop (docs, 1, Xdm.mapEmpty)
+          end
     in
-      [("result", [jsonDoc (Xdm.Map (loop (docs, 1, Xdm.mapEmpty)))])]
+      [("result", [jsonDoc (Xdm.Map resultMap)])]
     end
 
   (* ---- p:cast-content-type ---- *)
@@ -931,8 +966,9 @@ struct
               binaryDocWith (targetCt, props', bv)
             else if targetXml orelse isXhtmlContentType targetCt then
               let
+                val xCfg = XmlConfig.withEncoding (charsetParam (#contentType doc)) XmlConfig.default
                 val xdoc =
-                  Xml.parseBytes XmlConfig.default bv
+                  Xml.parseBytes xCfg bv
                   handle XmlPos.XmlError e =>
                     fail ("XC0071", "p:cast-content-type binary to XML parse failed: " ^ XmlPos.formatError e)
               in
@@ -1001,8 +1037,7 @@ struct
         else if cnt > 0 then
           if cnt >= n then lines else List.drop (lines, n - cnt)
         else
-          let val drop = ~cnt
-          in if drop >= n then [] else List.drop (lines, drop) end
+          if n + cnt <= 0 then [] else List.drop (lines, ~cnt)
     in
       [("result", [textDocWith (#contentType doc, #properties doc, joinLines kept)])]
     end
@@ -1115,43 +1150,104 @@ struct
                SOME k => SOME k
              | NONE => optString (#options ctx, "key"))
 
-      val verNorm = Option.map (fn v => toLowerAscii (trim v)) verOpt
+      val verNorm =
+        case Option.map (fn v => toLowerAscii (trim v)) verOpt of
+          SOME "" => NONE
+        | other => other
+      fun reqKey label =
+        case keyOpt of
+          SOME k => k
+        | NONE => fail ("XC0036", "p:hash " ^ label ^ " requires 'key' in parameters map")
+      fun checkVer (expected : string, label : string) =
+        case verNorm of
+          NONE => ()
+        | SOME v =>
+            if v = expected then ()
+            else fail ("XC0036", "p:hash unsupported " ^ label ^ " version '" ^ v ^ "' (expected " ^ expected ^ ")")
       val digestHex =
         if alg = "hmac-md5" orelse
            (alg = "hmac" andalso verNorm = SOME "md5") orelse
            ((alg = "md5" orelse alg = "md") andalso isSome keyOpt) then
-          (case (alg, verNorm) of
-             ("md", SOME "5") => ()
-           | ("md", NONE) => ()
-           | ("md", SOME "") => ()
-           | ("md", SOME v) => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)")
-           | ("md5", SOME "5") => ()
-           | ("md5", NONE) => ()
-           | ("md5", SOME "") => ()
-           | ("md5", SOME v) => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)")
-           | _ => ();
-           case keyOpt of
-             SOME k => Hex.encode (HmacMd5.macString {key = k, message = value})
-           | NONE => fail ("XC0036", "p:hash HMAC-MD5 requires 'key' in parameters map"))
+          (if alg = "md" orelse alg = "md5" then checkVer ("5", "MD") else ();
+           Hex.encode (HmacMd5.macString {key = reqKey "HMAC-MD5", message = value}))
         else if alg = "md5" orelse alg = "md" then
-          (case verNorm of
-             NONE => Hex.encode (Md5.digestString value)
-           | SOME "" => Hex.encode (Md5.digestString value)
-           | SOME "5" => Hex.encode (Md5.digestString value)
-           | SOME v => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)"))
-        else if alg = "hmac" orelse alg = "hmac-sha-256" orelse alg = "hmac-sha256" orelse
-                ((alg = "sha" orelse alg = "sha-256" orelse alg = "sha256") andalso isSome keyOpt) then
-          (case keyOpt of
+          (checkVer ("5", "MD"); Hex.encode (Md5.digestString value))
+        else if alg = "hmac-sha-1" orelse alg = "hmac-sha1" then
+          (checkVer ("1", "HMAC-SHA-1");
+           Hex.encode (HmacSha1.macString {key = reqKey "HMAC-SHA-1", message = value}))
+        else if alg = "hmac-sha-224" orelse alg = "hmac-sha224" then
+          (checkVer ("224", "HMAC-SHA-224");
+           Hex.encode (HmacSha224.macString {key = reqKey "HMAC-SHA-224", message = value}))
+        else if alg = "hmac-sha-256" orelse alg = "hmac-sha256" then
+          (checkVer ("256", "HMAC-SHA-256");
+           Hex.encode (HmacSha256.macString {key = reqKey "HMAC-SHA-256", message = value}))
+        else if alg = "hmac-sha-384" orelse alg = "hmac-sha384" then
+          (checkVer ("384", "HMAC-SHA-384");
+           Hex.encode (HmacSha384.macString {key = reqKey "HMAC-SHA-384", message = value}))
+        else if alg = "hmac-sha-512" orelse alg = "hmac-sha512" then
+          (checkVer ("512", "HMAC-SHA-512");
+           Hex.encode (HmacSha512.macString {key = reqKey "HMAC-SHA-512", message = value}))
+        else if alg = "hmac" then
+          let val k = reqKey "HMAC"
+          in
+            case verNorm of
+              NONE => Hex.encode (HmacSha256.macString {key = k, message = value})
+            | SOME "1" => Hex.encode (HmacSha1.macString {key = k, message = value})
+            | SOME "sha-1" => Hex.encode (HmacSha1.macString {key = k, message = value})
+            | SOME "sha1" => Hex.encode (HmacSha1.macString {key = k, message = value})
+            | SOME "224" => Hex.encode (HmacSha224.macString {key = k, message = value})
+            | SOME "sha-224" => Hex.encode (HmacSha224.macString {key = k, message = value})
+            | SOME "256" => Hex.encode (HmacSha256.macString {key = k, message = value})
+            | SOME "sha-256" => Hex.encode (HmacSha256.macString {key = k, message = value})
+            | SOME "sha256" => Hex.encode (HmacSha256.macString {key = k, message = value})
+            | SOME "384" => Hex.encode (HmacSha384.macString {key = k, message = value})
+            | SOME "sha-384" => Hex.encode (HmacSha384.macString {key = k, message = value})
+            | SOME "512" => Hex.encode (HmacSha512.macString {key = k, message = value})
+            | SOME "sha-512" => Hex.encode (HmacSha512.macString {key = k, message = value})
+            | SOME v => fail ("XC0036", "p:hash unsupported HMAC version '" ^ v ^ "'")
+          end
+        else if alg = "sha-1" orelse alg = "sha1" then
+          (checkVer ("1", "SHA-1");
+           case keyOpt of
+             SOME k => Hex.encode (HmacSha1.macString {key = k, message = value})
+           | NONE => Hex.encode (Sha1.digestString value))
+        else if alg = "sha-224" orelse alg = "sha224" then
+          (checkVer ("224", "SHA-224");
+           case keyOpt of
+             SOME k => Hex.encode (HmacSha224.macString {key = k, message = value})
+           | NONE => Hex.encode (Sha224.digestString value))
+        else if alg = "sha-256" orelse alg = "sha256" then
+          (checkVer ("256", "SHA-256");
+           case keyOpt of
              SOME k => Hex.encode (HmacSha256.macString {key = k, message = value})
-           | NONE => fail ("XC0036", "p:hash HMAC requires 'key' in parameters map"))
-        else if alg = "sha" orelse alg = "sha-256" orelse alg = "sha256" then
-          (case verOpt of
-             NONE => Hex.encode (Sha256.digestString value)
-           | SOME v =>
-               if trim v = "256" orelse trim v = "" then Hex.encode (Sha256.digestString value)
-               else fail ("XC0036", "p:hash unsupported SHA version '" ^ v ^ "' (supported: 256)"))
+           | NONE => Hex.encode (Sha256.digestString value))
+        else if alg = "sha-384" orelse alg = "sha384" then
+          (checkVer ("384", "SHA-384");
+           case keyOpt of
+             SOME k => Hex.encode (HmacSha384.macString {key = k, message = value})
+           | NONE => Hex.encode (Sha384.digestString value))
+        else if alg = "sha-512" orelse alg = "sha512" then
+          (checkVer ("512", "SHA-512");
+           case keyOpt of
+             SOME k => Hex.encode (HmacSha512.macString {key = k, message = value})
+           | NONE => Hex.encode (Sha512.digestString value))
+        else if alg = "sha" then
+          (case (verNorm, keyOpt) of
+             (SOME "1", SOME k) => Hex.encode (HmacSha1.macString {key = k, message = value})
+           | (SOME "1", NONE) => Hex.encode (Sha1.digestString value)
+           | (SOME "224", SOME k) => Hex.encode (HmacSha224.macString {key = k, message = value})
+           | (SOME "224", NONE) => Hex.encode (Sha224.digestString value)
+           | (NONE, SOME k) => Hex.encode (HmacSha256.macString {key = k, message = value})
+           | (NONE, NONE) => Hex.encode (Sha256.digestString value)
+           | (SOME "256", SOME k) => Hex.encode (HmacSha256.macString {key = k, message = value})
+           | (SOME "256", NONE) => Hex.encode (Sha256.digestString value)
+           | (SOME "384", SOME k) => Hex.encode (HmacSha384.macString {key = k, message = value})
+           | (SOME "384", NONE) => Hex.encode (Sha384.digestString value)
+           | (SOME "512", SOME k) => Hex.encode (HmacSha512.macString {key = k, message = value})
+           | (SOME "512", NONE) => Hex.encode (Sha512.digestString value)
+           | (SOME v, _) => fail ("XC0036", "p:hash unsupported SHA version '" ^ v ^ "' (supported: 1, 224, 256, 384, 512)"))
         else
-          fail ("XC0036", "p:hash unsupported algorithm '" ^ alg ^ "' (supported: md5, hmac-md5, sha-256, hmac-sha-256)")
+          fail ("XC0036", "p:hash unsupported algorithm '" ^ alg ^ "' (supported: md5, sha-1/224/256/384/512, hmac-md5, hmac-sha-1/224/256/384/512)")
     in
       case #payload doc of
         XmlPayload n =>
@@ -1160,8 +1256,9 @@ struct
             val matchPat = Option.getOpt (optString (#options ctx, "match"), "/*")
             val (_, dc) = mkContexts (ctx, SOME doc, 1, 1)
             val matched = matchNodes (#nsCtx ctx, dc, rootN, matchPat)
+            val matchedSet = makeNodeSet matched
             fun xform (nd : Xdm.node) : Xdm.node list =
-              if nodeInSet (nd, matched) andalso Xdm.nodeKind nd <> Xdm.DocumentNode then
+              if inNodeSet (nd, matchedSet) andalso Xdm.nodeKind nd <> Xdm.DocumentNode then
                 [Xdm.makeText digestHex]
               else
                 case Xdm.nodeKind nd of
@@ -1174,7 +1271,7 @@ struct
                     let
                       val attrs' =
                         List.map (fn a =>
-                          if nodeInSet (a, matched) then
+                          if inNodeSet (a, matchedSet) then
                             Xdm.makeAttribute {name = valOf (Xdm.nodeName a), value = digestHex}
                           else a
                         ) (Xdm.attributes nd)
@@ -1282,8 +1379,13 @@ struct
           fail ("XC0011", "External resource loading denied by default sandbox policy: " ^ href)
       | SOME r =>
           let
-            val wantJson = case ctOpt of SOME ct => isJsonContentType ct | NONE => String.isSuffix ".json" (toLowerAscii href)
-            val wantText = case ctOpt of SOME ct => isTextContentType ct | NONE => String.isSuffix ".txt" (toLowerAscii href)
+            val pathLower = toLowerAscii (#path (Uri.components uri))
+            val wantJson = case ctOpt of SOME ct => isJsonContentType ct | NONE => String.isSuffix ".json" pathLower
+            val wantText = case ctOpt of SOME ct => isTextContentType ct | NONE => String.isSuffix ".txt" pathLower
+            val wantBinary =
+              case ctOpt of
+                SOME ct => not (isXmlLikeContentType ct orelse isJsonContentType ct orelse isTextContentType ct orelse isHtmlContentType ct)
+              | NONE => false
           in
             if wantJson then
               (case #loadText r (uri, NONE) of
@@ -1296,6 +1398,12 @@ struct
                  SOME txt =>
                    let val ct = Option.getOpt (ctOpt, "text/plain")
                    in textDocWith (ct, mkDefaultProps (ct, SOME uStr), txt) end
+               | NONE => fail ("XC0011", "Resource not found: " ^ uStr))
+            else if wantBinary then
+              (case #loadText r (uri, NONE) of
+                 SOME txt =>
+                   let val ct = Option.getOpt (ctOpt, "application/octet-stream")
+                   in binaryDocWith (ct, mkDefaultProps (ct, SOME uStr), stringToBytes txt) end
                | NONE => fail ("XC0011", "Resource not found: " ^ uStr))
             else
               (case #loadDoc r uri of
@@ -1312,8 +1420,10 @@ struct
                             in xmlDocWith (ct, mkDefaultProps (ct, SOME uStr), Xdm.fromDocument xdoc) end
                           else if isJsonContentType ct then
                             parseJsonToDoc (ct, mkDefaultProps (ct, SOME uStr), txt)
-                          else
+                          else if isTextContentType ct orelse isHtmlContentType ct then
                             textDocWith (ct, mkDefaultProps (ct, SOME uStr), txt)
+                          else
+                            binaryDocWith (ct, mkDefaultProps (ct, SOME uStr), stringToBytes txt)
                         end
                     | NONE => fail ("XC0011", "Resource not found: " ^ uStr)))
           end

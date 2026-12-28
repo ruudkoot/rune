@@ -217,12 +217,44 @@ struct
 
   fun trim s = Ascii.trim s
 
+  fun isValidAsciiReal (t : string) : bool =
+    let
+      val n = String.size t
+      fun scanDigits i =
+        if i < n andalso Char.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
+      fun checkExp i =
+        if i >= n then true
+        else if String.sub (t, i) = #"e" orelse String.sub (t, i) = #"E" then
+          let
+            val i1 =
+              if i + 1 < n andalso (String.sub (t, i + 1) = #"+" orelse String.sub (t, i + 1) = #"-")
+              then i + 2 else i + 1
+            val i2 = scanDigits i1
+          in i2 > i1 andalso i2 = n end
+        else false
+    in
+      if n = 0 then false
+      else
+        let
+          val i0 =
+            if String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-" then 1 else 0
+          val i1 = scanDigits i0
+          val hasInt = i1 > i0
+        in
+          if i1 < n andalso String.sub (t, i1) = #"." then
+            let
+              val i2 = scanDigits (i1 + 1)
+              val hasFrac = i2 > i1 + 1
+            in (hasInt orelse hasFrac) andalso checkExp i2 end
+          else hasInt andalso checkExp i1
+        end
+    end
+
   fun parseRealAscii (s : string) : real option =
     let
       val t = trim s
-      val n = String.size t
     in
-      if n = 0 then NONE
+      if not (isValidAsciiReal t) then NONE
       else
         let
           val sml = String.translate (fn #"-" => "~" | #"+" => "" | c => String.str c) t
@@ -234,9 +266,11 @@ struct
     end
 
   fun fmtReal (x : real) : string =
-    let
-      val s = Real.fmt (StringCvt.GEN (SOME 6)) x
-    in String.translate (fn #"~" => "-" | c => String.str c) s end
+    if Real.== (x, 0.0) then "0"
+    else
+      let
+        val s = Real.fmt (StringCvt.GEN (SOME 6)) x
+      in String.translate (fn #"~" => "-" | c => String.str c) s end
 
   fun parseLength (raw : string) : length option =
     let val s = Ascii.toLower (trim raw) val n = String.size s
@@ -302,16 +336,27 @@ struct
             else if String.sub (s0, 0) = #"-" then (~1, trim (String.extract (s0, 1, NONE)))
             else (0, s0)
           val n1 = String.size s1
-          val (refOpt, numPart) =
-            if String.isSuffix "width" s1 then (SOME RefWidth, trim (String.substring (s1, 0, n1 - 5)))
-            else if String.isSuffix "height" s1 then (SOME RefHeight, trim (String.substring (s1, 0, n1 - 6)))
-            else if String.isSuffix "depth" s1 then (SOME RefDepth, trim (String.substring (s1, 0, n1 - 5)))
-            else (NONE, s1)
-          val lenOpt =
-            if numPart = "" andalso Option.isSome refOpt then SOME (Unitless 1.0)
-            else parseLength numPart
         in
-          Option.map (fn lv => {relative = rel, value = lv, refDim = refOpt}) lenOpt
+          if n1 = 0 orelse (rel <> 0 andalso (String.sub (s1, 0) = #"+" orelse String.sub (s1, 0) = #"-")) then
+            NONE
+          else
+            let
+              val (refOpt, numPart) =
+                if String.isSuffix "width" s1 then (SOME RefWidth, trim (String.substring (s1, 0, n1 - 5)))
+                else if String.isSuffix "height" s1 then (SOME RefHeight, trim (String.substring (s1, 0, n1 - 6)))
+                else if String.isSuffix "depth" s1 then (SOME RefDepth, trim (String.substring (s1, 0, n1 - 5)))
+                else (NONE, s1)
+              val lenOpt =
+                if numPart = "" andalso Option.isSome refOpt then SOME (Unitless 1.0)
+                else
+                  case (refOpt, parseLength numPart) of
+                    (SOME _, SOME (Unitless x)) => SOME (Unitless x)
+                  | (SOME _, SOME (Percent x)) => SOME (Percent x)
+                  | (SOME _, _) => NONE
+                  | (NONE, opt) => opt
+            in
+              Option.map (fn lv => {relative = rel, value = lv, refDim = refOpt}) lenOpt
+            end
         end
     end
 

@@ -397,14 +397,174 @@ struct
             badKCount = 0,
             pointwiseElpd = Tensor.fromList TensorDtype.f64 ([2], [~0.5, ~0.5])
           }
+        });
+      Expect.raises ("correlogramPlot constant series rejected cleanly", isStatsErr StatsError.InvalidInput,
+        fn () => StatsPlot.correlogramPlot opts {
+          y = Tensor.full TensorDtype.f64 ([12], 5.0),
+          maxLag = 3, alpha = 0.05, pacfMethod = "yw"
+        });
+      Expect.raises ("tracePlot NaN draw rejected", isStatsErr StatsError.NonFiniteInput,
+        fn () => StatsPlot.tracePlot opts {
+          idata = {
+            nChains = 1, nDraws = 3,
+            posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 3], [1.0, nan, 2.0]))],
+            logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE
+          },
+          params = NONE, maxParams = 2
+        });
+      Expect.raises ("stlPlot Inf trend rejected", isStatsErr StatsError.NonFiniteInput,
+        fn () => StatsPlot.stlPlot opts {
+          observed = Tensor.ones TensorDtype.f64 [4],
+          trend = Tensor.fromList TensorDtype.f64 ([4], [1.0, 1.0 / 0.0, 1.0, 1.0]),
+          seasonal = Tensor.zeros TensorDtype.f64 [4],
+          resid = Tensor.zeros TensorDtype.f64 [4]
         })
+    end
+
+  fun testEdgeCasesAndHardening () =
+    let
+      val book = FontBook.default ()
+      val opts = StatsPlot.defaultOpts
+      val nan = 0.0 / 0.0
+
+      (* 1. OLS with an exact h_ii = 1.0 leverage point (indicator column with a single 1) *)
+      val xLev = Tensor.fromList TensorDtype.f64 ([8, 3], [
+        1.0, 0.0, 1.0,
+        1.0, 1.0, 0.0,
+        1.0, 2.0, 0.0,
+        1.0, 3.0, 0.0,
+        1.0, 4.0, 0.0,
+        1.0, 5.0, 0.0,
+        1.0, 6.0, 0.0,
+        1.0, 7.0, 0.0
+      ])
+      val yLev = Tensor.fromList TensorDtype.f64 ([8], [5.0, 1.2, 1.9, 3.1, 3.9, 5.2, 6.1, 6.8])
+      val olsLev = Regression.fitOls {
+        x = xLev, y = yLev, weights = NONE,
+        featureNames = SOME (Vector.fromList ["(Intercept)", "x", "flag"]),
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val figDiagLev = StatsPlot.regressionDiagnostics4Panel opts olsLev
+
+      (* 2. Exact noiseless OLS fit (residuals = 0) *)
+      val xExact = Tensor.fromList TensorDtype.f64 ([6, 2], [
+        1.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0, 1.0, 5.0
+      ])
+      val yExact = Tensor.fromList TensorDtype.f64 ([6], [2.0, 4.0, 6.0, 8.0, 10.0, 12.0])
+      val olsExact = Regression.fitOls {
+        x = xExact, y = yExact, weights = NONE,
+        featureNames = NONE, covType = Regression.CovClassical, alpha = 0.05
+      }
+      val figDiagExact = StatsPlot.regressionDiagnostics4Panel opts olsExact
+
+      (* 3. Correlogram with maxLag = 1 and strongly autocorrelated series (Bartlett CI > 1) *)
+      val trendY = Tensor.fromRealVector ([24], RealVector.tabulate (24, fn i => Real.fromInt i))
+      val figCorrLag1 = StatsPlot.correlogramPlot opts {
+        y = trendY, maxLag = 1, alpha = 0.05, pacfMethod = "yw"
+      }
+      val figCorrHigh = StatsPlot.correlogramPlot opts {
+        y = trendY, maxLag = 8, alpha = 0.05, pacfMethod = "yw"
+      }
+
+      (* 4. Kaplan-Meier: all-censored, tied times, and NaN CI bounds *)
+      val tAllCens = Tensor.fromList TensorDtype.f64 ([4], [1.0, 2.0, 2.0, 4.0])
+      val eAllCens = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 0, 0])
+      val kmAllCens = Survival.kaplanMeier {
+        time = tAllCens, event = eAllCens, entry = NONE, weights = NONE, confLevel = 0.95
+      }
+      val kmNanCi : Survival.km_fit = {
+        times = #times kmAllCens,
+        nRisk = #nRisk kmAllCens,
+        nEvent = #nEvent kmAllCens,
+        nCensor = #nCensor kmAllCens,
+        survival = Tensor.fromList TensorDtype.f64 ([3], [0.75, 0.5, 0.0]),
+        se = #se kmAllCens,
+        ciLo = Tensor.fromList TensorDtype.f64 ([3], [0.3, 0.1, nan]),
+        ciHi = Tensor.fromList TensorDtype.f64 ([3], [0.95, 0.85, nan]),
+        median = #median kmAllCens,
+        medianCi = #medianCi kmAllCens,
+        nTotal = #nTotal kmAllCens,
+        nEvents = 3,
+        confLevel = 0.95
+      }
+      val figKmEdge = StatsPlot.kaplanMeierPlot opts {
+        curves = [("AllCensored", kmAllCens), ("NanCI", kmNanCi)],
+        showCi = true, showCensorTicks = true, pValue = NONE, showRiskTable = true
+      }
+
+      (* 5. MCMC constant chains at large magnitude 1e12, single chain, single draw, constant energy *)
+      val idataConstLarge : Mcmc.inference_data = {
+        nChains = 1, nDraws = 10,
+        posterior = [
+          ("bigConst", Tensor.full TensorDtype.f64 ([1, 10], 1.0e12)),
+          ("zeroConst", Tensor.full TensorDtype.f64 ([1, 10], 0.0))
+        ],
+        logLikelihood = NONE, posteriorPredictive = [],
+        sampleStats = SOME {
+          lp = Tensor.full TensorDtype.f64 ([1, 10], ~2.0),
+          divergent = Tensor.full TensorDtype.bool ([1, 10], false),
+          energy = Tensor.full TensorDtype.f64 ([1, 10], 5.0),
+          treeDepth = Tensor.full TensorDtype.i64 ([1, 10], Int64.fromInt 2),
+          acceptStat = Tensor.full TensorDtype.f64 ([1, 10], 0.9),
+          stepSize = Tensor.fromList TensorDtype.f64 ([1], [0.1])
+        }
+      }
+      val idataSingleDraw : Mcmc.inference_data = {
+        nChains = 1, nDraws = 1,
+        posterior = [("mu", Tensor.full TensorDtype.f64 ([1, 1], 3.5))],
+        logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE
+      }
+      val figTraceConst = StatsPlot.tracePlot opts {idata = idataConstLarge, params = NONE, maxParams = 2}
+      val figTraceSingle = StatsPlot.tracePlot opts {idata = idataSingleDraw, params = NONE, maxParams = 2}
+      val figRankConst = StatsPlot.rankHistPlot opts {idata = idataConstLarge, param = "bigConst", nBins = 4}
+      val figRidgeConst = StatsPlot.posteriorRidgePlot opts {
+        idata = idataConstLarge, params = NONE, overlap = 0.3, maxParams = 2
+      }
+      val figRidgeSingle = StatsPlot.posteriorRidgePlot opts {
+        idata = idataSingleDraw, params = NONE, overlap = 0.3, maxParams = 2
+      }
+      val figPairConst = StatsPlot.pairDivergencePlot opts {idata = idataConstLarge, params = NONE, maxParams = 2}
+      val figEnergyConst = StatsPlot.energyBfmiPlot opts {idata = idataConstLarge}
+
+      (* 6. PPC overlay where draw 0 is constant and draw 1 has spread -> y_rep legend still present *)
+      val yObs = Tensor.fromList TensorDtype.f64 ([5], [1.0, 2.0, 3.0, 4.0, 5.0])
+      val yRepMixed = Tensor.fromList TensorDtype.f64 ([2, 5], [
+        2.0, 2.0, 2.0, 2.0, 2.0,
+        0.9, 2.1, 2.9, 4.2, 4.8
+      ])
+      val figPpcMixed = StatsPlot.ppcOverlayPlot opts {yObs = yObs, yRep = yRepMixed, maxDraws = 2}
+      val cfPpc = Plot.compile book figPpcMixed
+      val hasYRepLegend = Vector.exists (fn (_, h) =>
+        case h of Plot.HitLegendItem {series = "y_rep", ...} => true | _ => false) (#hits cfPpc)
+
+      (* 7. StatsPlotTheme.withSizePt NaN/negative sanitization *)
+      val safeTh = StatsPlotTheme.withSizePt (nan, ~10.0) StatsPlotTheme.publication
+    in
+      check ("regressionDiagnostics4Panel h_ii = 1.0 safe", verifyFigure (book, "diag-lev1", figDiagLev));
+      check ("regressionDiagnostics4Panel exact noiseless fit safe", verifyFigure (book, "diag-exact", figDiagExact));
+      check ("correlogramPlot maxLag = 1 band renders", verifyFigure (book, "corr-lag1", figCorrLag1));
+      check ("correlogramPlot high-autocorr clipped cleanly", verifyFigure (book, "corr-high", figCorrHigh));
+      check ("kaplanMeierPlot all-censored, tied times, and NaN CIs", verifyFigure (book, "km-edge", figKmEdge));
+      check ("tracePlot constant large chain", verifyFigure (book, "trace-const", figTraceConst));
+      check ("tracePlot single chain single draw", verifyFigure (book, "trace-single", figTraceSingle));
+      check ("rankHistPlot constant chain", verifyFigure (book, "rank-const", figRankConst));
+      check ("posteriorRidgePlot constant 1e12 chain safe KDE", verifyFigure (book, "ridge-const", figRidgeConst));
+      check ("posteriorRidgePlot single draw safe KDE", verifyFigure (book, "ridge-single", figRidgeSingle));
+      check ("pairDivergencePlot constant chains safe", verifyFigure (book, "pair-const", figPairConst));
+      check ("energyBfmiPlot constant energy safe", verifyFigure (book, "energy-const", figEnergyConst));
+      check ("ppcOverlayPlot labels y_rep even when draw 0 is constant",
+        hasYRepLegend andalso verifyFigure (book, "ppc-mixed", figPpcMixed));
+      check ("StatsPlotTheme.withSizePt sanitizes NaN/negative",
+        Real.isFinite (#widthPt (#plotTheme safeTh)) andalso #widthPt (#plotTheme safeTh) >= 40.0
+        andalso #heightPt (#plotTheme safeTh) >= 40.0)
     end
 
   val tests =
     Test.describe "stats/plot"
       [Test.it "themes" (fn () => wrapDiag testThemes),
        Test.it "all-22-plots" (fn () => wrapDiag testAll22Plots),
-       Test.it "validation-errors" (fn () => wrapDiag testValidationErrors)]
+       Test.it "validation-errors" (fn () => wrapDiag testValidationErrors),
+       Test.it "edge-cases-and-hardening" (fn () => wrapDiag testEdgeCasesAndHardening)]
 end
 
 structure StatsPlotTestsMain =

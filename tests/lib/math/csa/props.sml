@@ -276,12 +276,76 @@ struct
           end))
     end
 
+  (* Law 5: AssocAlg.invol anti-homomorphism & central norm in char 2, char 0, and relative quaternion *)
+  val involAlgs : AssocAlg.t vector =
+    let
+      val mat2NonStd = Vector.fromList [
+        ratMat [[1,0,0,0],[0,1,0,0],[0,0,0,0],[0,0,0,0]],
+        ratMat [[0,0,1,0],[0,0,0,1],[0,0,0,0],[0,0,0,0]],
+        ratMat [[0,0,0,0],[0,0,0,0],[1,0,0,0],[0,1,0,0]],
+        ratMat [[0,0,0,0],[0,0,0,0],[0,0,1,0],[0,0,0,1]]
+      ]
+      val h11 = AssocAlg.tableInit (Vector.fromList [
+        ratMat [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],
+        ratMat [[0,~1,0,0],[1,0,0,0],[0,0,0,~1],[0,0,1,0]],
+        ratMat [[0,0,~1,0],[0,0,0,1],[1,0,0,0],[0,~1,0,0]],
+        ratMat [[0,0,0,~1],[0,0,~1,0],[0,1,0,0],[1,0,0,0]]
+      ], NONE)
+      val m2F2 = AssocAlg.tableInit (mat2NonStd, SOME (z 2))
+      val sqrt2 = AssocAlg.tableInit (Vector.fromList [
+        ratMat [[1,0],[0,1]],
+        ratMat [[0,2],[1,0]]
+      ], NONE)
+    in
+      Vector.fromList [h11, m2F2, AssocAlg.tensor (sqrt2, h11)]
+    end
+
+  fun lawAssocAlgInvol () =
+    let
+      val gen = Gen.triple (Gen.intRange (0, Vector.length involAlgs - 1),
+                            Gen.intRange (1, 10000),
+                            Gen.intRange (1, 10000))
+      fun show (ai, sx, sy) =
+        "ai=" ^ Int.toString ai ^ " sx=" ^ Int.toString sx ^ " sy=" ^ Int.toString sy
+      fun mkElt (al, seed) =
+        let
+          val d = AssocAlg.dim al
+          val p = AssocAlg.char al
+          val v = Vector.tabulate (d, fn i =>
+            let val raw = (seed * (i + 7) + i * 19 + 3) mod 7 - 3 in
+              if p = z 0 then R.fromInt raw
+              else R.fromIntInf (modPos (z raw, p))
+            end)
+        in
+          AssocAlg.fromCoords v
+        end
+    in
+      runProp ("csa-assoc-alg-invol", 50,
+        Prop.forAllGen (gen, show) (fn (ai, sx, sy) =>
+          let
+            val al = Vector.sub (involAlgs, ai)
+            val x = mkElt (al, sx)
+            val y = mkElt (al, sy)
+            val ix = AssocAlg.invol (al, x)
+            val iy = AssocAlg.invol (al, y)
+            val invol2Ok = assocEltEq (al, AssocAlg.invol (al, ix), x)
+            val antiHomOk = assocEltEq (al,
+              AssocAlg.invol (al, AssocAlg.mul (al, x, y)),
+              AssocAlg.mul (al, iy, ix))
+            val nrm = AssocAlg.mul (al, x, ix)
+            val centralOk = assocEltEq (al, AssocAlg.mul (al, nrm, y), AssocAlg.mul (al, y, nrm))
+          in
+            Prop.holds (invol2Ok andalso antiHomOk andalso centralOk)
+          end))
+    end
+
   val tests =
     Test.describe "math/csa/props"
       [Test.it "law-assoc-alg-assoc-and-center" lawAssocAlgAssocAndCenter,
        Test.it "law-csalg-trace-norm-inv" lawCsAlgTraceNormInv,
        Test.it "law-csalg-cayley-hamilton" lawCsAlgCayleyHamilton,
-       Test.it "law-csalg-hilbert-reciprocity" lawCsAlgHilbertReciprocity]
+       Test.it "law-csalg-hilbert-reciprocity" lawCsAlgHilbertReciprocity,
+       Test.it "law-assoc-alg-invol" lawAssocAlgInvol]
 end
 
 structure CsaPropsTestsMain =

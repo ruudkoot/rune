@@ -130,10 +130,97 @@ struct
       check ("amgHierarchyPlot", verifyFigure (book, "amg", figAmg))
     end
 
+  fun testEdgeCasesAndRobustness () =
+    let
+      val book = FontBook.default ()
+      val opts = SPL.defaultOpts
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+
+      (* 1. Empty 0x0 and nnz=0 matrices *)
+      val m0x0 = SM.empty D.f64 (0, 0)
+      val mZero = SM.empty D.f64 (50, 50)
+      val mZeroBinned = SM.empty D.f64 (3000, 3000)
+
+      (* 2. Huge 10^9 x 10^9 sparse COO matrix (must bin in O(nnz), zero dense allocation, no Int overflow!) *)
+      val bigN = 1000000000
+      val hugeCoo = SM.fromCooWithLimits SparseLimits.unlimited D.f64 {
+        rows = bigN,
+        cols = bigN,
+        rowIdx = Vector.fromList [0, 250000000, 750000000, bigN - 1],
+        colIdx = Vector.fromList [0, 500000000, 250000000, bigN - 1],
+        values = Vector.fromList [1.0, 2.0, 3.0, 4.0]
+      }
+      val figHugeSpy = SPL.spyPlot opts {bins = SOME 32} hugeCoo
+      val figHugeSpyExtremeBins = SPL.spyPlot opts {bins = SOME 99999999} hugeCoo
+
+      (* 3. orderingComparePlot on empty 0x0 matrix and empty orderings list *)
+      val figOrdEmpty = SPL.orderingComparePlot opts {
+        orderings = [("Natural", SO.Natural)], showCholFill = true
+      } m0x0
+      val figOrdNone = SPL.orderingComparePlot opts {
+        orderings = [], showCholFill = true
+      } mZero
+
+      (* 4. Deep linear elimination tree (4000 nodes: iterative stack-safe!) + cyclic parent + empty *)
+      val deepN = 4000
+      val deepParent = Vector.tabulate (deepN, fn i => if i = deepN - 1 then ~1 else i + 1)
+      val figEtreeDeep = SPL.eliminationTreePlot opts {parent = deepParent, colCounts = NONE}
+      val cycParent = Vector.fromList [1, 2, 0, ~1]
+      val figEtreeCyc = SPL.eliminationTreePlot opts {parent = cycParent, colCounts = NONE}
+      val figEtreeEmpty = SPL.eliminationTreePlot opts {parent = Vector.fromList [], colCounts = NONE}
+
+      (* 5. krylovConvergencePlot with 0.0 residuals, tiny scale 1e-25, NaN/Inf, and empty curves *)
+      val figKrylovEdge = SPL.krylovConvergencePlot opts {
+        curves = [
+          {label = "ExactZero", history = Vector.fromList [1.0, 1.0e~6, 0.0, 0.0]},
+          {label = "TinyScale", history = Vector.fromList [1.0e~20, 1.0e~24, 0.0]},
+          {label = "NonFinite", history = Vector.fromList [1.0, nan, posInf, 1.0e~3]}
+        ]
+      }
+      val figKrylovEmpty = SPL.krylovConvergencePlot opts {curves = []}
+
+      (* 6. spectrumPlot with NaN/Inf eigenvalues, zero singular values, and non-finite opts sizes *)
+      val badSizeOpts : SPL.plot_opts = {
+        title = SOME "Non-finite size test",
+        xLabel = NONE,
+        yLabel = NONE,
+        widthPt = posInf,
+        heightPt = nan,
+        theme = SPT.withSizePt (nan, posInf) SPT.publication
+      }
+      val eigsMixed = T.fromList D.c128 ([4], [
+        {re = 1.0, im = 0.0}, {re = nan, im = 1.0},
+        {re = 2.0, im = posInf}, {re = ~1.5, im = 0.5}
+      ])
+      val svalsEdge = T.fromList D.f64 ([5], [10.0, 1.0e~20, 0.0, nan, posInf])
+      val figSpecEdge = SPL.spectrumPlot badSizeOpts {
+        eigenvalues = SOME eigsMixed,
+        singularValues = SOME svalsEdge
+      }
+      val figSpecNone = SPL.spectrumPlot opts {eigenvalues = NONE, singularValues = NONE}
+    in
+      check ("spyPlot 0x0", verifyFigure (book, "spy-0x0", SPL.spyPlot opts {bins = NONE} m0x0));
+      check ("spyPlot nnz=0 scatter", verifyFigure (book, "spy-zero-sc", SPL.spyPlot opts {bins = NONE} mZero));
+      check ("spyPlot nnz=0 binned", verifyFigure (book, "spy-zero-bin", SPL.spyPlot opts {bins = NONE} mZeroBinned));
+      check ("spyPlot 10^9 x 10^9 COO binned", verifyFigure (book, "spy-1e9", figHugeSpy));
+      check ("spyPlot extreme bins capped cleanly", verifyFigure (book, "spy-cap", figHugeSpyExtremeBins));
+      check ("orderingComparePlot 0x0", verifyFigure (book, "ord-0x0", figOrdEmpty));
+      check ("orderingComparePlot empty list", verifyFigure (book, "ord-empty", figOrdNone));
+      check ("eliminationTreePlot deep 4000-chain stack-safe", verifyFigure (book, "etree-deep", figEtreeDeep));
+      check ("eliminationTreePlot cyclic parent safe", verifyFigure (book, "etree-cyc", figEtreeCyc));
+      check ("eliminationTreePlot empty", verifyFigure (book, "etree-empty", figEtreeEmpty));
+      check ("krylovConvergencePlot zero/tiny/NaN/Inf", verifyFigure (book, "krylov-edge", figKrylovEdge));
+      check ("krylovConvergencePlot empty", verifyFigure (book, "krylov-empty", figKrylovEmpty));
+      check ("spectrumPlot NaN/Inf & non-finite opts", verifyFigure (book, "spec-edge", figSpecEdge));
+      check ("spectrumPlot NONE/NONE", verifyFigure (book, "spec-none", figSpecNone))
+    end
+
   val tests =
     Test.describe "sparse/plot"
       [Test.it "themes" testThemes,
-       Test.it "all-six-plot-builders" testAllSixPlotBuilders]
+       Test.it "all-six-plot-builders" testAllSixPlotBuilders,
+       Test.it "edge-cases-and-robustness" testEdgeCasesAndRobustness]
 end
 
 structure SparsePlotTestsMain =
