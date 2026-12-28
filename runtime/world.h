@@ -273,6 +273,8 @@ VM *world_running(const VM *vm, const Fiber *f);
    where another worker has put an interrupt; the user's ends its wait in place
    too (fiber_rests) */
 void world_looks(VM *w, int user);
+/* and of the first worker's fiber, by the handler of that interrupt */
+void world_interrupted(VM *first);
 /* The monitor's, each quantum: every worker asked for a turn, and those that
    have not taken two and are in C looked after: where their contexts may have
    something, another worker is told (World.watch) */
