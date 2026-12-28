@@ -179,7 +179,8 @@ sig
 
   (* `fsync fd` waits until what was written to `fd` has reached the device.
 
-     Raises: `OS.SysErr` if `fd` is not open, or the write fails. *)
+     Raises: `OS.SysErr` if `fd` is not open, or the write fails, and for
+     what has no device to reach, as a pipe. *)
   val fsync : file_desc -> unit
 
   (* What a lock is for, and what `F_UNLCK` says when a lock is asked about. *)
@@ -246,7 +247,8 @@ sig
 
   (* `setlk (fd, fl)` takes or releases the lock `fl` without waiting.
 
-     Raises: `OS.SysErr` if another process holds a lock in the way. *)
+     Raises: `OS.SysErr` if another process holds a lock in the way, or
+     the system locks no file of the kind `fd` is (a pipe on Windows). *)
   val setlk : file_desc * FLock.flock -> FLock.flock
 
   (* `setlkw (fd, fl)` takes or releases the lock `fl`, waiting until it can.
