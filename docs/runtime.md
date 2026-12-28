@@ -673,7 +673,10 @@ what `Runtime.stats` says is live.
   marks, and every slice marks a few hundred bytes, a slice coming every 64
   bytes allocated, so that `make test-gc` and `make test-stress` run every
   store of the suites while a cycle marks; with `--gc-stress-full`, every
-  such collection is a full one. With `--nursery 0` every such
+  such collection is a full one. Each leaves an error of its own in C's `errno`, as
+  what a collection asks of the system may: an allocation puts back what was there,
+  since a primitive that failed answers with an object first and is asked for its
+  reason then. With `--nursery 0` every such
   allocation moves everything, which is how `make test-stress` (every 101st
   allocation: the interpreters with `--nursery 0`, the JIT with a nursery
   of 4 KiB) finds a primitive that keeps a heap pointer in a C variable

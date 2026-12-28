@@ -469,4 +469,5 @@ void collect_minor(VM *vm) {
     vm->gc_calls++;
     minor_pass(vm);
     cycle_step(vm);
+    gc_stressed_errno(vm);
 }

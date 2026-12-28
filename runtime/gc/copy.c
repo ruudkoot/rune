@@ -731,6 +731,7 @@ static int collect_for(VM *vm, size_t needed, int may_fail) {
     vm->gc_sys_us += sys;
     if (user + sys > vm->gc_longest_us) vm->gc_longest_us = user + sys;
     if (vm->gc_ns - ns0 > vm->gc_longest_ns) vm->gc_longest_ns = vm->gc_ns - ns0;
+    gc_stressed_errno(vm);
     return room;
 }
 /* the collector is one thread's, the world stopped for it (world.h) */
