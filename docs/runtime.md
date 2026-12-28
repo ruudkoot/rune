@@ -1401,13 +1401,20 @@ that a minor collection leaves behind are overwritten. A primitive that keeps an
 address across is wrong then every time that the address was a young object's,
 as one that keeps it across an allocation is.
 
-* `IN_C` keeps the locks that the worker has: a read and a write of a file, whose
-  order with those of the other fibers the scheduler's is, a product or a quotient of
-  `IntInf` numbers from some ten microseconds on, a call of foreign code, which has a lock of its own.
-* `IN_C_LONG` gives it back for the time: a path that is opened or asked
-  after, a command's end that is waited for. What such a call waits for may be
-  another fiber's doing -- a FIFO opened at one end waits for the other's opener
+* `IN_C` keeps the locks that the worker has: a product or a quotient of
+  `IntInf` numbers from some ten microseconds on, the next name of a directory,
+  whose place the scheduler's lock covers, a call of foreign code, which has a lock of its own.
+* `IN_C_LONG` gives the scheduler's back for the time: a path that is opened or asked
+  after, a descriptor that is read or written, a command's end that is waited for. What
+  such a call waits for may be another fiber's doing -- a FIFO opened at one end waits for the other's opener
   -- and that fiber needs the lock.
+* `IN_FILE` (`runtime/files.c`) gives it back too, for a file of the VM's table. The file is
+  the worker's until it is back (`OpenFile.busy`), and who comes to it meanwhile waits
+  for that before he looks at anything of it. So what a primitive does to
+  a file is one thing for whoever else uses it, though it take several calls. The
+  program may end meanwhile, by another worker: then what this one was to do with the file is done to its
+  end before it retires, and who ends the program waits for that where the file is no pipe, so that
+  what was given to a file is there, and once.
 
 A program of one worker is never in C, and these cost it a question.
 
@@ -1454,8 +1461,8 @@ go, or does not come back:
   operations and the times under way, the files. A worker takes it
   for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
   those that ask only the worker, its fiber or the system, and holds it to
-  the primitive's end. So two workers write to the standard output one after the other, and two
-  `print`s are never mixed. It is a scaffold: M15 takes one thing after
+  the primitive's end, but for the calls in C that give it back (above). So two workers write to
+  the standard output one after the other, and two `print`s are never mixed. It is a scaffold: M15 takes one thing after
   another out of it.
 * **The waits** need no lock (`runtime/parking.h`). Three may end a fiber's
   wait -- who gives it a value, who interrupts it, the time until which it waits --

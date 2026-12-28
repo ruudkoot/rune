@@ -1250,7 +1250,7 @@ static int wait_cut(VM *vm) { fiber_interrupt_found(vm); return vm_interrupted(v
 static int64_t read_in_c(VM *vm, int fd, char *buf, int64_t n) {
     const volatile int *flag = wait_flag(vm);
     int64_t got;
-    IN_C(vm, got = sys_read_fd(fd, buf, n, flag));
+    IN_C_LONG(vm, got = sys_read_fd(fd, buf, n, flag));
     return got;
 }
 static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
@@ -1339,19 +1339,22 @@ static IoOp *op_of(VM *vm, int kind, Obj *o, char *buf, int64_t n) {
     return op;
 }
 /* sys_write_fd of the string s from its byte `from` on. Among several workers
-   it is made in C, of a large string where it lies and of a copy else */
+   it is made in C, of a large string where it lies and of a copy else, and
+   without the lock: who reads the other end may need it */
 static int64_t write_of(VM *vm, int fd, Obj *s, int64_t from) {
-    char *bytes = obj_bytes(s) + from, copy[8192];
+    char *bytes = obj_bytes(s) + from, few[8192], *copy = few;
     int64_t n = obj_length(s) - from, r;
     if (!worlds(vm)) return sys_write_fd(fd, bytes, n);
     size_t pin = vm_hold(vm, s);
     if (!pin) {
-        if (n > (int64_t)sizeof copy) return sys_write_fd(fd, bytes, n);
-        memcpy(copy, bytes, (size_t)n);
-        bytes = copy;
+        if (n > (int64_t)sizeof few && !(copy = malloc((size_t)n))) vm_no_memory(vm, "bytes to write");
+        bytes = memcpy(copy, bytes, (size_t)n);
     }
-    IN_C(vm, r = sys_write_fd(fd, bytes, n));
+    IN_C_LONG(vm, r = sys_write_fd(fd, bytes, n));
+    int e = sys_errno();
     vm_let_go(vm, pin);
+    if (copy != few) free(copy);
+    sys_set_errno(e);
     return r;
 }
 /* posix_write by a fiber. As a write in place it is over when all of the
@@ -1422,7 +1425,7 @@ static int p_posix_lseek(VM *vm) {
     return ret(vm, 3, mk_int(sys_lseek_fd((int)val_imm(ARG(2)), val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); IN_C(vm, x = sys_fsync((int)x)); return ret(vm, 1, mk_int(x)); }
+static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); IN_C_LONG(vm, x = sys_fsync((int)x)); return ret(vm, 1, mk_int(x)); }
 
 static int p_posix_fcntl(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_fcntl");
@@ -1436,7 +1439,7 @@ static int p_posix_ftruncate(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_ftruncate");
     int64_t fd = val_imm(ARG(1)), size = val_imm(ARG(0));
     int r;
-    IN_C(vm, r = sys_ftruncate((int)fd, size));
+    IN_C_LONG(vm, r = sys_ftruncate((int)fd, size));
     return ret(vm, 2, mk_int(r));
 }
 
@@ -2505,14 +2508,16 @@ static int read_until(VM *vm, OpenFile *f, int prim, int line, size_t *n) {
     int ends = file_ended(vm);
     *n = 0;
     if (!f) return 0;
+    uint32_t turn = f->turn;
     for (size_t seen = 0;;) {
+        if (f->turn != turn) { turn = f->turn; seen = 0; }   /* (others took of what was seen) */
         *n = f->nin - f->in_at;
         const char *end = line && *n > seen ? memchr(f->in + f->in_at + seen, '\n', *n - seen) : NULL;
         if (end) *n = (size_t)(end - (f->in + f->in_at)) + 1;
         if (end || ends) return 0;
-        /* (a function that C called back waits in place, and another worker's fiber may take of what was seen) */
-        seen = worlds(vm) && !fiber_may_wait(vm) ? 0 : *n;
+        seen = *n;
         int64_t k = file_more(vm, f, fiber_may_wait(vm));
+        if (k == FILE_AGAIN) continue;
         if (k == FILE_WAITS) {
             int r = file_reads(vm, f, prim, 4096);
             if (r > 0) return r;
@@ -2551,7 +2556,7 @@ static int read_line(VM *vm, OpenFile *f, int prim, int arity) {
    the heap can make, is Size: before anything is read where f is a file
    whose length can be told, else once the bytes are read (read_undone). */
 static int read_all(VM *vm, OpenFile *f, int prim, int arity) {
-    int64_t left = f && !fiber_came(vm) ? file_left(f) : -1;
+    int64_t left = f && !fiber_came(vm) ? file_left(vm, f) : -1;
     if (left > MAX_STRING || (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)left))) return raise_with(vm, arity, EXN_SIZE);
     size_t n;
     int r = read_until(vm, f, prim, 0, &n);
@@ -2568,6 +2573,7 @@ static int p_input_all(VM *vm) { return read_all(vm, file_standard(vm, 0), PRIM_
 static OpenFile *file_of(VM *vm, Value h, const char *prim) {
     check_tag(vm, h, T_INT, prim);
     OpenFile *f = vm_file(vm, (uint64_t)val_imm(h));   /* (of a negative one, none) */
+    if (f && f->busy) file_rests(vm, f);               /* (after which an argument that is no number may lie elsewhere) */
     return f && f->fd >= 0 ? f : NULL;
 }
 static int p_file_open(VM *vm) {
@@ -2665,7 +2671,7 @@ static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_
     if (!f || n == 0) return -1;
     char *buf = block;
     if (k && (uint64_t)n > room) {
-        if (file_left(f) >= 0) return -1;
+        if (file_left(vm, f) >= 0) return -1;
         buf = read_buffer(&n);
         if (!buf) return raise_with(vm, 2, EXN_SIZE);
     }
@@ -2710,7 +2716,7 @@ static int p_file_read_vec(VM *vm) {
        grows gives the rest to the next read -- and the heap is asked for it
        before the read. Bytes read that the heap then cannot hold are Size,
        a file put back, what came of a pipe lost (read_undone). */
-    int64_t left = n > READ_FIRST ? file_left(f) : -1;
+    int64_t left = n > READ_FIRST ? file_left(vm, f) : -1;
     if (left > 0 && left < n) n = left;
     if (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
     char *buf = read_buffer(&n);
@@ -2750,7 +2756,7 @@ static int p_file_try_write(VM *vm) {
 static int p_file_avail(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_avail");
     if (!f) return ret(vm, 1, mk_int(0));
-    return ret(vm, 1, mk_int(file_left(f)));
+    return ret(vm, 1, mk_int(file_left(vm, f)));
 }
 
 static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->fiber->io_errno)); }
@@ -2759,7 +2765,7 @@ static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->fiber->io_errno))
    has positions, or an invalid handle). */
 static int p_file_tell(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_tell");
-    int64_t here = f ? file_tell(f) : -1;
+    int64_t here = f ? file_tell(vm, f) : -1;
     if (here < 0) vm->fiber->io_errno = errno;
     return ret(vm, 1, mk_int(here < 0 ? -1 : here));
 }

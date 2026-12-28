@@ -423,12 +423,12 @@ static void write_image(VM *vm, Stream *s, int kind) {
        file is opened again where it was left. */
     put_u64(s, (uint64_t)vm->shared->nfiles);
     for (size_t i = 0; i < vm->shared->nfiles; i++) {
-        const OpenFile *f = vm_file(vm, i);
+        OpenFile *f = vm_file(vm, i);
         put_u32(s, (uint32_t)f->fd);
         put_u8(s, f->mode);
         if (kind == IMAGE_SAVE) {
             put_string(s, f->path ? f->path : "");
-            put_u64(s, (uint64_t)(f->path ? file_tell(f) : -1));
+            put_u64(s, (uint64_t)(f->path ? file_tell(vm, f) : -1));
         }
         /* the buffer in the heap of the stream on it (file_buffer), empty now */
         put_value(s, f->buffer ? vm_handle_get(vm, f->buffer - 1) : mk_unit(), vm);

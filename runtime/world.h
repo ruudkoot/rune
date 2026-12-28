@@ -78,6 +78,8 @@ typedef struct Worker {
     int held;                /* how many times it has taken the scheduler's lock */
     int heap_held;
     int foreign;             /* how many times it has taken foreign code's */
+    int keeps;               /* it keeps the scheduler's while it writes a file, which it else gives back (runtime/files.c) */
+    int late;                /* the program ended while it was in C with a file: it retires once it is done with that (world_give) */
     SysThread *thread;       /* NULL: the process's first */
     Fiber nobody;            /* the fiber it runs while it has none */
     /* under the scheduler's lock */
@@ -124,6 +126,8 @@ typedef struct World {
     SysLock *foreign;
     SysLock *heap;
     SysLock *lists;          /* of VMShared.fibers, for who puts one there, of Fibers.idle and of the handles: for a few instructions, and nothing else is taken with it */
+    SysCond *filed;          /* a file that a worker waits for is nobody's again (world_file_waits): with the scheduler's lock */
+    int filing;              /* how many wait for that */
     struct Sched *queues;    /* (scheduler.h), in which a worker is its number */
     VM **by_number;
     int n;                   /* the workers */
@@ -178,6 +182,18 @@ void world_back(VM *vm);
         if (worlds(vm)) { world_outside(vm); e; world_inside(vm); } \
         else e; \
     } while (0)
+/* A file is read or written in C (runtime/files.c, IN_FILE): between
+   world_outside and these two, of which the first takes the scheduler's lock
+   again, so that who did it says so before anybody looks at the file, and the
+   second is world_inside's rest. But that the worker goes on, though the program has ended meanwhile: what it was
+   to do with the file is done to its end, and then it retires. */
+void world_file_back(VM *vm);
+void world_file_over(VM *vm);
+/* until some file is nobody's again: the lock, which the caller has, given back
+   for as long. The world may have been stopped, and any object moved */
+void world_file_waits(VM *vm);
+/* the world is stopped, by the caller */
+int world_mine(const VM *vm);
 /* in C, and called back: the worker comes to the program again. 1: it was in
    C, and goes back there with world_aside once that is done */
 int world_called_back(VM *vm);

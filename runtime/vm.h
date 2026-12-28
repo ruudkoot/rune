@@ -747,6 +747,10 @@ typedef struct OpenFile {
     size_t room;             /* and that of the ref of how many may wait before an output looks */
     char *path;              /* what it was opened by, for an image that a process does not inherit
                                 descriptors from (Runtime.save); NULL for the standard streams */
+    struct VM *busy;         /* the worker that reads or writes it in C, for which it has given back the scheduler's lock: nobody
+                                else looks at the file until that is over (runtime/files.c); NULL: none, as ever in a program of one */
+    int writes;              /* it writes */
+    uint32_t turn;           /* how often a reader took of what was read ahead, or another's read added to it */
 } OpenFile;
 #define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
 
@@ -1504,17 +1508,22 @@ void file_room(VM *vm, OpenFile *f);
    in *mark what it waits for there; or NULL */
 struct FiberLine *file_behind(const VM *vm, OpenFile *f, uint64_t *mark);
 void file_heard(VM *vm, OpenFile *f, const struct IoOp *op);   /* its operation op is over (runtime/fiber.c) */
+/* until no other worker reads or writes the file in C: a primitive on a file
+   asks for that before it reads its other arguments, which may have moved by then */
+void file_rests(VM *vm, OpenFile *f);
 void files_ops_end(VM *vm);                    /* before the context goes: what is not written by now is given up */
+void files_alone(VM *vm);                      /* in the child of a fork: what other workers did in C is the parent's */
 size_t files_forked(VM *vm);                   /* in the child of a fork: what is under way is the parent's. How many files had some */
 int file_close(VM *vm, OpenFile *f);           /* flushed and closed, closed even where that fails */
-int64_t file_tell(const OpenFile *f);          /* where the program is in the file; -1: it has no positions */
+int64_t file_tell(VM *vm, OpenFile *f);        /* where the program is in the file; -1: it has no positions */
 int file_seek(VM *vm, OpenFile *f, int64_t to);
-int64_t file_left(const OpenFile *f);          /* what is left to read of a file that seeks; -1 of another */
+int64_t file_left(VM *vm, OpenFile *f);        /* what is left to read of a file that seeks; -1 of another */
 int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt);   /* as sys_read_fd */
 /* the same by a fiber that may wait (fiber_may_wait): FILE_WAITS where it has
    to. And more of the file read ahead, from f->in + f->in_at to
    f->in + f->nin: how much; of which file_took takes n bytes */
 #define FILE_WAITS (-2)
+#define FILE_AGAIN (-3)
 int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n);
 /* PrimIO's entries that do not wait: whether the file is ready to be read (1)
    or written to (2), or, asked for 0, what can be told of it (sys_fd_tells);

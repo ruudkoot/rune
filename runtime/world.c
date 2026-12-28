@@ -200,7 +200,9 @@ void world_take(VM *vm) {
     cuts_heard(vm);
 }
 void world_give(VM *vm) {
-    if (--vm->own->held == 0) sys_lock_give(vm->own->world->sched);
+    if (--vm->own->held > 0) return;
+    sys_lock_give(vm->own->world->sched);
+    if (vm->own->late) world_retires(vm);
 }
 void world_heap_take(VM *vm) {
     sys_lock_take(vm->shared->world->heap);
@@ -253,6 +255,31 @@ void world_aside(VM *vm) {
 void world_back(VM *vm) {
     int why = sys_errno();
     gate(vm);
+    sys_set_errno(why);
+}
+int world_mine(const VM *vm) { return LOOK(vm->own->world->stopper) == vm; }
+/* the worker inside again, in the middle of what it does to a file */
+static void goes_on(VM *vm) {
+    Worker *own = vm->own;
+    pass(vm);
+    if (LOOK(own->world->ended) && own->world->ender != vm && !own->retired) own->late = 1;
+    cuts_heard(vm);
+}
+void world_file_back(VM *vm) { if (gives(vm)) sys_lock_take(vm->own->world->sched); }
+void world_file_over(VM *vm) {
+    World *w = vm->own->world;
+    if (w->filing) sys_cond_signal(w->filed, 1);
+    goes_on(vm);
+}
+void world_file_waits(VM *vm) {
+    World *w = vm->own->world;
+    int why = sys_errno();
+    stressed(vm);
+    leave(vm);
+    w->filing++;
+    sys_cond_wait(w->filed, w->sched);
+    w->filing--;
+    goes_on(vm);
     sys_set_errno(why);
 }
 int world_called_back(VM *vm) {
@@ -329,8 +356,9 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
+    w->filed = sys_cond_new();
     vm->own = calloc(1, sizeof *vm->own);
-    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go) return "the system gives no threads";
+    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) return "the system gives no threads";
     vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
     VM *last = vm;
     for (int i = 1; i < n; i++) {
@@ -378,17 +406,19 @@ void world_quiet(VM *vm) {
 void world_forked(VM *vm) {
     World *w = vm->shared->world;
     if (!w) return;
-    /* the locks as they were for the parent's threads, none of which is here */
+    /* the locks as they were for the parent's threads, none of which is here:
+       new ones, but for what this one has, which stays its own */
     w->door = sys_lock_new();
-    w->sched = sys_lock_new();
-    w->foreign = sys_lock_new();
+    if (!vm->own->held) w->sched = sys_lock_new();
+    if (!vm->own->foreign) w->foreign = sys_lock_new();
     w->heap = sys_lock_new();
     w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
-    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
-    if (vm->own->held) sys_lock_take(w->sched);
-    if (vm->own->foreign) sys_lock_take(w->foreign);
+    w->filed = sys_cond_new();
+    w->filing = 0;
+    files_alone(vm);
+    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
     int n = 1, catches = vm != was && vm->shared->sched.catches;
     /* the user's interrupt is the first worker's to hear of
@@ -403,7 +433,7 @@ void world_forked(VM *vm) {
         last = &k->next_worker;
         own->number = n++;
         own->hearing = own->retired = own->hears = own->in_context = 0;
-        own->held = own->heap_held = own->foreign = 0;
+        own->held = own->heap_held = own->foreign = own->keeps = own->late = 0;
         own->ncut = own->ndead = 0;
         own->dead = NULL;
         if (own->thread) sys_thread_forget(own->thread);
@@ -502,6 +532,10 @@ void world_to_context(VM *vm) { (void)vm; }
 void world_from_context(VM *vm) { (void)vm; }
 void world_aside(VM *vm) { (void)vm; }
 void world_back(VM *vm) { (void)vm; }
+void world_file_back(VM *vm) { (void)vm; }
+void world_file_over(VM *vm) { (void)vm; }
+void world_file_waits(VM *vm) { (void)vm; }
+int world_mine(const VM *vm) { (void)vm; return 1; }
 int world_called_back(VM *vm) { (void)vm; return 0; }
 void world_quiet(VM *vm) { (void)vm; }
 void world_forked(VM *vm) { (void)vm; }
