@@ -17,10 +17,10 @@
    after. So nobody sleeps through it: the mutex is let go only once its fiber is
    in line.
 
-   In a function that foreign code has called back, no other fiber runs until it
-   returns. So a wait raises `Fail` there, with the mutex held as with any other
-   exception, and `signal` and `broadcast` may, where another fiber is in the
-   middle of an operation on the condition: nobody was woken then.
+   In a function that foreign code has called back, no other fiber of its worker
+   runs until it returns. So a wait raises `Fail` there, with the mutex held as
+   with any other exception, and `signal` and `broadcast` may, where another fiber
+   is in the middle of an operation on the condition: nobody was woken then.
 
    Area: Concurrency
 

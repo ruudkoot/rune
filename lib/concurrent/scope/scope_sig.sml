@@ -18,13 +18,13 @@
    What the fiber of a scope begins with `Fiber.spawn` or `Task.fork` is not of
    the scope.
 
-   In a function that foreign code has called back, no other fiber runs until
-   it returns, and `run` cannot wait for those of its scope. It is the one case in
-   which it leaves fibers behind. The scope is cancelled and over then, nothing
-   can be begun in it any more, and its fibers get their `SML90.Interrupt` once the
-   foreign function has returned. `fork` and `cancel` of a scope outside the call
-   may raise `Fail` as well, where a fiber of it lost its turn as it began or
-   ended, and have done nothing then.
+   In a function that foreign code has called back, no other fiber of its worker
+   runs until it returns, and `run` cannot wait for those of its scope. It is the
+   one case in which it leaves fibers behind. The scope is cancelled and over
+   then, nothing can be begun in it any more, and its fibers get their
+   `SML90.Interrupt` once the foreign function has returned. `fork` and `cancel`
+   of a scope outside the call may raise `Fail` as well, where a fiber of it lost
+   its turn as it began or ended, and have done nothing then.
 
    Area: Concurrency
 

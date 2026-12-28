@@ -26,10 +26,11 @@
    grain. Where the program has one worker (`Fiber.workers`) nothing is won by a
    task, and it is that share that is lost.
 
-   In a function that foreign code has called back, no other fiber runs until
-   it returns. So `join` raises `Fail` there where the task is not over, and so
-   does `par` once it has done its first half, whose second is done later:
-   `limit 0` before the call has it do both itself.
+   In a function that foreign code has called back, no other fiber of its worker
+   runs until it returns. So `join` raises `Fail` there where the task is not
+   over, and so does `par` once it has done its first half, unless another worker
+   has done the second meanwhile: it is done later then. `limit 0` before the call
+   has `par` do both itself.
 
    Area: Concurrency
 
@@ -79,6 +80,10 @@ sig
      It raises what `f` or `g` raises.
 
      Raises: `SML90.Interrupt` where an interrupt comes while it waits.
+
+     Raises: `Fail` in a function that foreign code has called back, where `g` is
+     not over once `f` is. With several workers (`Fiber.workers`) another may have
+     done it by then, and `par` gives both values there as it does elsewhere.
 
      Example: `par (fn () => 1, fn () => "two") = (1, "two")`
 
