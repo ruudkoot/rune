@@ -3725,13 +3725,17 @@ static int p_rt_linked_units(VM *vm) {
    exception kept before the handler is installed; false where the system
    has no interrupt to catch */
 static int p_rt_interrupt_catch(VM *vm) {
-    Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
-    vm->interrupt_exn = e;
+    (void)check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
+    int among = worlds(vm);
+    if (among) world_take(vm);   /* (the one that asked before may be ending, which lets go of it: catches_no_more) */
+    vm->interrupt_exn = val_ptr(ARG(0));
     fiber_tells(&vm->shared->sched.catches, vm->fiber);   /* the last that asks (D53) */
     /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B);
        of the program's first worker, whichever asks */
     VM *first = vm->shared->workers;
-    return ret(vm, 1, mk_bool(sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first) == 0));
+    int caught = sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first) == 0;
+    if (among) world_give(vm);
+    return ret(vm, 1, mk_bool(caught));
 }
 
 /* rt_uncaught f: what an uncaught exception leaves to be run (vm_last_words) */

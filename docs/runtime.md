@@ -1841,7 +1841,10 @@ It puts the kind into the fiber and only then looks who runs it, and tells that 
 look there at its next poll (`world_looks`); a worker that takes a fiber up says
 first that it runs it and then looks what is pending in it. So
 one of the two sees the other, and an interrupt goes where its fiber goes
-(`tests/fibers/moves.sml`).
+(`tests/fibers/moves.sml`). The user's is given and raised with the scheduler's lock:
+what a fiber raises, having seen the flag itself, another worker that finds the flag
+at that moment would else leave waiting for it as well, to end the program as the fiber
+ends (`tests/fibers/onceonly.sml`).
 
 `fiber_cut` ends the wait of a fiber that does not mask it (`Fiber.state`):
 

@@ -926,10 +926,15 @@ int vm_raise_loop(VM *vm) {
    RAISE raises it, from the instruction the VM is at. None is told before
    there is an exception, which is given with what asks for them. */
 int vm_interrupt(VM *vm) {
+    /* (another worker that finds the user's gives it to this fiber, as one
+       that waits for it, with the scheduler's lock: not once it is raised) */
+    int among = worlds(vm);
+    if (among) world_take(vm);
     fiber_pends_not(vm->fiber, PENDING_INTERRUPT);
     /* the debugger's bit stays, a pending limit's (vm_limit_passed), the
        monitor's, another worker's and what is for another fiber */
     vm_interrupt_bits(vm, ~(INTERRUPT_TURN | INTERRUPT_STOP | (fiber_told(&vm->shared->sched.catches) == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));
+    if (among) world_give(vm);
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
