@@ -303,6 +303,27 @@ static void passes(SysThread *self, void *arg) {
     }
 }
 
+/* What C holds of the heap is one table of all of them, which grows as each
+   puts there what it holds: a place is one worker's until it gives it back */
+enum { HELD = 8 };
+static int holding;
+static void holds(SysThread *self, void *arg) {
+    VM *vm = arg;
+    size_t h[HELD];
+    (void)self;
+    __atomic_fetch_add(&holding, 1, __ATOMIC_SEQ_CST);
+    until(&holding, WORKERS);
+    for (int i = 0; i < 4 * ROUNDS; i++) {
+        if (i % 100 == 0) __atomic_fetch_add(&steps, 1, __ATOMIC_SEQ_CST);
+        for (int k = 0; k < HELD; k++) h[k] = vm_handle_new(vm, mk_imm(vm->own->number));
+        for (int k = 0; k < HELD; k++) {
+            if (val_imm(vm_handle_get(vm, h[k])) != vm->own->number) { fail("a handle is two workers'"); _Exit(1); }
+            vm_handle_set(vm, h[k], mk_unit());
+            vm_handle_free(vm, h[k]);
+        }
+    }
+}
+
 /* The code of a program that several workers run stays where it is as units
    are loaded, since a loop reads on in it after a stop (loader.c,
    program_code_stays): here with a block behind it, so that it moves where
@@ -456,6 +477,8 @@ int main(void) {
         taken = won > 0 && under_lock > 0;
         if (!taken) fail("nobody stopped the world");
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(passes, vms[i], (size_t)1 << 20);
+        for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
+        for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(holds, vms[i], (size_t)1 << 20);
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
         stays(vm);
         forked(vm, vms[2]);
