@@ -21,3 +21,5 @@ scenario	room	model	executions	what
 8	4	imm	15	-
 9	4	rc11	4	a task that waits, made ready while its worker lets go of it
 9	4	imm	4	-
+10	2	rc11	154	a worker that hears has a full queue, while another takes the rest of it and goes to sleep
+10	2	imm	154	-

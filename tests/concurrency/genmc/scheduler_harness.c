@@ -205,6 +205,29 @@ int main(void) {
     ends(1, 0);
     return 0;
 }
+
+#elif SCENARIO == 10   /* a worker that hears its context has a full queue (SCHED_ROOM 2), and another empties it and goes to sleep */
+static void *idles(void *none) {
+    int lost;
+    (void)none;
+    got(steal(&s, own(&s, 0), 1, LATER, &lost));
+    rest(&s, 1, INT64_MAX);      /* it sleeps, or it has seen a task and is awake */
+    return NULL;
+}
+int main(void) {
+    pthread_t a;
+    begins(2);
+    own(&s, 0)->between = 1;
+    sched_behind(&s, 0, made(0));
+    sched_behind(&s, 0, made(1));
+    pthread_create(&a, NULL, idles, NULL);
+    sched_behind(&s, 0, made(2));
+    SchedTask *t = own_next(&s, 0, 0);
+    if (t) got(run(&s, 0, t));
+    pthread_join(a, NULL);
+    ends(3, 2);
+    return 0;
+}
 #else
 #error "which SCENARIO?"
 #endif

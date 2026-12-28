@@ -36,19 +36,23 @@ Park	tokio-2w	other	Workers = {w1, w2}; MaxTasks = 2; Proto = "tokio"	safety	vio
 Park	tokio-3w	other	Proto = "tokio"	safety	violated NoStranding	-	the same with three workers
 Park	tokio-4w-3t	other	Workers = {w1, w2, w3, w4}; Proto = "tokio"; Later = "off"; Batch = FALSE	safety	violated NoStranding	-	the same with four
 Park	tokio-2w-live	other	Workers = {w1, w2}; MaxTasks = 2; Proto = "tokio"	live NeverStrandedForever	unlive	-	the same as a run without end
-Ring	defaults	defaults	Workers = {w1, w2}; Ext = ext; MaxTasks = 1; MaxIo = 2; MaxArms = 1; Ends = FALSE; Bug = "none"	SYMMETRY TypeOK CountsOK SleepersEmpty NoStranding TimesKept EndsAll	-	-	-
+Ring	defaults	defaults	Workers = {w1, w2}; Ext = ext; MaxTasks = 1; MaxIo = 2; MaxArms = 1; Room = 9; Ends = FALSE; Bug = "none"	SYMMETRY TypeOK CountsOK SleepersEmpty NoStranding TimesKept EndsAll	-	-	-
 Ring	io-2w	holds	MaxArms = 0	safety	holds	11842	completions in a worker's own ring
 Ring	io-3w	holds	Workers = {w1, w2, w3}; MaxTasks = 0; MaxArms = 0	safety	holds	10259	-
 Ring	times-2w	holds	MaxTasks = 0; MaxIo = 1; MaxArms = 2	safety	holds	229035	times that another thread gives a worker
 Ring	ends-2w	holds	MaxTasks = 0; MaxIo = 1; Ends = TRUE	safety	holds	51491	the program is ended
 Ring	all-2w	holds	-	safety	holds	526912	-
+Ring	spill-2w	holds	MaxIo = 4; MaxArms = 0; Room = 2	safety	holds	113610	a queue is full while its worker hears
+Ring	spill-3w	holds	Workers = {w1, w2, w3}; MaxTasks = 0; MaxIo = 3; MaxArms = 0; Room = 2	safety	holds	65300	-
 Ring	reach-both	target	-	SYMMETRY NoBoth	violated NoBoth	-	a worker wakes by its own completion and has been taken off the sleepers before
 Ring	reach-sooner	target	MaxArms = 2	SYMMETRY NoSooner	violated NoSooner	-	a worker that sleeps until a time is given an earlier one
 Ring	reach-rest	target	MaxArms = 2	SYMMETRY NoRest	violated NoRest	-	every worker sleeps with an operation begun and a time to come
 Ring	reach-end	target	MaxIo = 1; Ends = TRUE	SYMMETRY NoEnd	violated NoEnd	-	every worker has ended
+Ring	reach-half	target	MaxTasks = 0; MaxIo = 3; MaxArms = 0; Room = 2	SYMMETRY NoHalf	violated NoHalf	-	half of a queue is on its way to the injection queue, its own queue is empty, and the other worker sleeps
 Ring	late_leave	seed	Bug = "late_leave"	SYMMETRY NoStranding	violated NoStranding	-	a worker that wakes hears what came before it is off the sleepers
 Ring	not_counted	seed	Bug = "not_counted"	SYMMETRY NoStranding	violated NoStranding	-	a worker that was taken off the sleepers, and that something else woke, does not count itself as a searcher
 Ring	quiet_rest	seed	Bug = "quiet_rest"	SYMMETRY NoStranding	violated NoStranding	-	a worker that heard of two tasks takes one and tells nobody of the other
+Ring	quiet_spill	seed	MaxTasks = 0; MaxIo = 3; MaxArms = 0; Room = 2; Bug = "quiet_spill"	SYMMETRY NoStranding	violated NoStranding	-	a worker that hears gives half of a full queue to the injection queue and tells nobody
 Ring	no_told	seed	Bug = "no_told"	safety	violated TimesKept	-	a time is given to a worker that is about to sleep, and nothing says so
 Ring	quiet_arm	seed	Bug = "quiet_arm"	safety	violated TimesKept	-	no message comes with a time earlier than the one a worker sleeps until
 Ring	over_unseen	seed	Ends = TRUE; Bug = "over_unseen"	safety	violated EndsAll	-	a worker that is about to sleep does not look whether all is over

@@ -2626,7 +2626,8 @@ tasks on one worker had 14,383 ready at once, and 20 without.
 A queue of a worker's that is full gives its older half to the injection queue
 and does not grow: a growing array would ask for memory where a task is made
 ready, which cannot fail, and the old one would have to be kept until no thief
-reads it, while a worker with 256 tasks waiting has enough for all.
+reads it, while a worker with 256 tasks waiting has enough for all. The half is
+told of (below) as soon as it is there.
 
 **Finding work.** A worker with nothing of its own looks at every other
 worker once, in an order drawn anew, and at the injection queue, and takes one

@@ -137,6 +137,7 @@ void sched_counts(const Sched *s, SchedCounts *sum);
    `me` is -1 for a thread that is none */
 enum {
     SCHED_AT_PUT,                /* a task is to be put in a queue */
+    SCHED_AT_SPILL,              /* the older half of a full queue is in none: not in the injection queue yet */
     SCHED_AT_NOTIFY,             /* it is there; the word is not read yet */
     SCHED_AT_WAKE,               /* a sleeper is chosen, and has no message yet */
     SCHED_AT_TAKE,               /* the deque's end is lowered; the other end is not read yet */

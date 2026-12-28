@@ -149,11 +149,11 @@ static void hears(int me) {
     for (; t; t = next) { next = t->next; t->next = first; first = t; }   /* in the order they came */
     for (t = first; t; t = next) { next = t->next; sched_behind(s, me, &t->task); }
 }
-/* an operation of the worker's own is over, or two at once: one that is over after the worker has heard its context is
-   not heard of before its next task ends, which is as it should be */
-static void completes(int to, Task *t, Task *and) {
+/* n operations of the worker's own are over, at once: one that is over after the worker has heard its context is not
+   heard of before its next task ends, which is as it should be */
+static void completes(int to, Task *t, int n) {
     sys_lock_take(lock);
-    for (; t; t = and, and = NULL) { t->next = seat[to].inbox; seat[to].inbox = t; }
+    for (; n > 0; n--, t++) { t->next = seat[to].inbox; seat[to].inbox = t; }
     seat[to].completed = 1;
     sys_cond_signal(seat[to].cond, 1);
     sys_lock_give(lock);
@@ -268,7 +268,7 @@ static void message_first(int me) { UNTIL(came(B, SCHED_AT_SLEEP)); sched_ready(
 
 /* 8. B's own context wakes it, with two tasks: it takes itself off the sleepers before it hears of them, and when it has
    taken the one, C has to come for the other */
-static void two_complete(int me) { UNTIL(at_rest(B) && at_rest(C)); completes(B, &t[0], &t[1]); computes(me); }
+static void two_complete(int me) { UNTIL(at_rest(B) && at_rest(C)); completes(B, &t[0], 2); computes(me); }
 
 /* 9. A takes B off the sleepers, and before its message comes B's own context wakes it: B is a searcher all the same,
    and when it has found something else to do it has to wake C */
@@ -355,6 +355,18 @@ static void is_let_go(int me, Task *task) {
     meets(me, task);
 }
 
+/* 17. A hears of one task more than its queue has room for. While the older half is on its way to the injection queue B
+   takes all the others, looks once more and sleeps. A then takes the last, which computes for ever: B has to be told of
+   the half */
+static Task lot[SCHED_ROOM + 1];
+static void counts(int me, Task *task) { (void)me; (void)task; NOTE(if (++now.ran == now.want) all_go()); }
+static void fills(int me) {
+    (void)me;
+    UNTIL(at_rest(A));
+    completes(A, lot, SCHED_ROOM + 1);
+    UNTIL(came(A, SCHED_AT_SPILL));
+}
+
 typedef struct {
     int n, want;
     void (*a)(int me), (*b)(int me);
@@ -365,7 +377,7 @@ static const Schedule schedules[] = {
     {3, 2, hands_on, NULL, NULL}, {2, 1, puts_first, NULL, NULL}, {2, 1, message_first, NULL, NULL}, {3, 2, two_complete, NULL, NULL},
     {3, 2, both_ways, NULL, NULL}, {2, 2, takes_two, NULL, takes_two_outside}, {2, 0, told, NULL, NULL}, {2, 0, sooner, NULL, NULL},
     {2, 0, is_over, NULL, NULL}, {2, 0, NULL, NULL, all_asleep}, {2, 0, last_owner, last_thief, NULL},
-    {2, 1, leaves, wakes_early, NULL}};
+    {2, 1, leaves, wakes_early, NULL}, {2, SCHED_ROOM + 1, NULL, fills, NULL}};
 
 static void hold(int me, int place) {
     int first = came(me, place) == 1;
@@ -382,7 +394,7 @@ static void hold(int me, int place) {
         if (me == B && place == SCHED_AT_REST && first) UNTIL(came(A, SCHED_AT_PUT));
         break;
     case 7: if (me == B && place == SCHED_AT_SLEEP && first) UNTIL(now.ready); break;
-    case 9: if (me == A && place == SCHED_AT_WAKE && first) { completes(B, &t[1], NULL); UNTIL(now.ran); } break;
+    case 9: if (me == A && place == SCHED_AT_WAKE && first) { completes(B, &t[1], 1); UNTIL(now.ran); } break;
     case 10:
         if (me == B && place == SCHED_AT_WOKE && first) UNTIL(now.ready >= 2);
         if (me == A && place == SCHED_AT_PUT && first) { NOTE(now.ready = 2); UNTIL(at_rest(B)); }
@@ -392,6 +404,7 @@ static void hold(int me, int place) {
         if (me == B && place == SCHED_AT_STEAL) UNTIL(came(A, SCHED_AT_LAST));
         if (me == A && place == SCHED_AT_LAST) UNTIL(now.ready);
         break;
+    case 17: if (me == A && place == SCHED_AT_SPILL && first) UNTIL(at_rest(B)); break;
     }
 }
 
@@ -434,6 +447,11 @@ static void park(void) {
         if (i + 1 == 2) { t[0].does = two_makes; t[2].does = nothing; }
         if (i + 1 == 16) { let_go = 0; t[0].does = is_let_go; }
         if (i + 1 == 15) { lasts = 0; push(own(s, A), READY, &t[0].task); }
+        if (i + 1 == 17) {
+            memset(lot, 0, sizeof lot);
+            for (int j = 0; j < SCHED_ROOM; j++) lot[j].does = counts;
+            lot[SCHED_ROOM].does = meets;
+        }
         run_part(k->outside);
         sched_free(s);
     }
@@ -743,7 +761,7 @@ static void turns(int me, Task *task) {
         case 5: {   /* another's context has it, which is told or wakes by itself */
             int to = (int)((r >> 8) % (unsigned)now.n);
             ONE_MORE(&readied);
-            if (r >> 4 & 1) completes(to, task, NULL);
+            if (r >> 4 & 1) completes(to, task, 1);
             else {
                 sys_lock_take(lock);
                 task->next = seat[to].inbox;

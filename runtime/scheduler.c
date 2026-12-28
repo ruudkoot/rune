@@ -72,7 +72,7 @@ typedef struct {
     int searching;               /* it is counted in the word as a searcher */
     int called;                  /* a wake took it from its sleep, and it has found nothing yet */
     int between;                 /* sched_next gave NULL: it runs no task, and asks again before it does */
-    int owed;                    /* what became ready meanwhile was put in a queue, and nobody was told */
+    int owed;                    /* what became ready meanwhile was put in a queue of its own, and nobody was told */
     unsigned turn, row, overs;   /* the tasks it has had, how many of the last were the slot's, and the times that were over */
     uint32_t random;
     SchedCounts counts;          /* written by the owner */
@@ -221,7 +221,13 @@ static void inject(Sched *s, int from, SchedTask *first, SchedTask *last, size_t
    A deque that grew would ask for memory where a task is made ready, which
    cannot fail, and would keep an old array until no thief reads it; and who
    has more than SCHED_ROOM tasks waiting has work for all. One lock for
-   half a queue of tasks */
+   half a queue of tasks.
+     It is told of here, and not by who tells of the task that the queue was
+   full for: a worker that hears its context tells of nothing before it has
+   its next task, and then of what is in its own queues (`run`). While the
+   half was on its way others may have emptied those, looked for the last time
+   and gone to sleep, and nobody would know of it */
+static void notify(Sched *s, int from);
 static void spill(Sched *s, int me, int q) {
     SchedTask *first = NULL, *last = NULL, *t;
     size_t n = 0;
@@ -231,12 +237,14 @@ static void spill(Sched *s, int me, int q) {
         n++;
     }
     if (!n) return;
+    AT(s, me, AT_SPILL);
     COUNT(&s->places[me].own.counts, spilled, n);
     inject(s, me, first, last, n);
+    notify(s, me);
 }
-/* Whoever puts notifies afterwards, once for all it has put: a task that is
-   on its way from one queue to another is in none, and who looks everywhere
-   for the last time may miss it */
+/* Whoever puts notifies afterwards, once for all it has put (or `owed` says
+   that it will): a task that is on its way from one queue to another is in
+   none, and who looks everywhere for the last time may miss it */
 static void put(Sched *s, int me, int q, SchedTask *t) {
     AT(s, me, AT_PUT);
     while (!push(own(s, me), q, t)) spill(s, me, q);
@@ -458,7 +466,10 @@ static int rest(Sched *s, int me, int64_t until) {
 
 /* The worker has a task. The last who searched wakes the next, if any sleeps:
    whoever made a task ready while it searched woke nobody. And one that heard
-   of several between two tasks, and has taken one, says that there are more */
+   of several between two tasks, and has taken one, says that there are more:
+   those that are in its own queues still. What a thief has of them is the
+   thief's to tell of, and what went to the injection queue was told of there
+   (`spill`) */
 static SchedTask *run(Sched *s, int me, SchedTask *t) {
     Own *o = own(s, me);
     int owed = o->owed && any(o);
