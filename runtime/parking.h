@@ -62,6 +62,14 @@ static inline int parking_says(ParkingFiber *f, int v) { int was = f->permit; f-
 static inline int parking_waits(ParkingFiber *f) { return f->permit == PARKING_NONE ? (f->permit = PARKING_PARKS, 1) : 0; }
 #endif
 
+/* Between two steps of it, where a test holds a thread up (RUNE_PLACES; tests/runtime/knob.c) */
+#ifdef RUNE_PLACES
+void parking_at(void);
+#define PARKING_AT() parking_at()
+#else
+#define PARKING_AT() ((void)0)
+#endif
+
 /* ---- the fiber itself */
 /* a value was given to its present wait, and is there to be taken */
 static inline int parking_has(const ParkingFiber *f) { return PARKING_LOAD(&f->permit, ACQUIRE) == PARKING_GIVEN; }
@@ -90,7 +98,9 @@ static inline void parking_begins(ParkingFiber *f, ParkingWait w) {
      PARKS: it is parked. Its context is saved, and its worker lets go of it
    (sched_leaves): until then whoever wakes it puts it in no queue. */
 static inline int parking_parks(ParkingCx cx, ParkingFiber *f) {
+    PARKING_AT();
     if (!parking_waits(f)) return PARKING_GIVEN;
+    PARKING_AT();
     PARKING_FENCE();   /* `permit`, then `pending`: the other half is in parking_cuts */
     if (f->interrupt_mask || !(PARKING_LOAD(&f->pending, RELAXED) & PARKING_KINDS)) return PARKING_PARKS;   /* (the mask is its own) */
     if (!PARKING_ENDS(cx, f->wait)) return PARKING_PARKS;   /* somebody else has, and makes it ready */
@@ -100,7 +110,7 @@ static inline int parking_parks(ParkingCx cx, ParkingFiber *f) {
 /* ---- the others */
 /* The caller has ended the fiber's wait and left the value with it. Whether
    the fiber is parked: then the caller makes it ready */
-static inline int parking_gives(ParkingFiber *f) { return parking_says(f, PARKING_GIVEN) == PARKING_PARKS; }
+static inline int parking_gives(ParkingFiber *f) { PARKING_AT(); return parking_says(f, PARKING_GIVEN) == PARKING_PARKS; }
 
 /* The caller ends the wait at which the fiber is parked, whatever that is
    for; as an interrupt (`cuts`) not one that is masked, nor one of a fiber
@@ -113,9 +123,11 @@ static inline int parking_gives(ParkingFiber *f) { return parking_says(f, PARKIN
    to by then */
 static inline int parking_stops(ParkingCx cx, ParkingFiber *f, int cuts) {
     ParkingWait w = PARKING_LOAD(&f->wait, ACQUIRE);
+    PARKING_AT();
     if (PARKING_LOAD(&f->permit, ACQUIRE) != PARKING_PARKS || !PARKING_IS(w)) return 0;
     if (cuts && PARKING_LOAD(&f->interrupt_mask, RELAXED)) return 0;
     if (cuts && !(PARKING_LOAD(&f->pending, RELAXED) & PARKING_KINDS)) return 0;
+    PARKING_AT();
     return PARKING_ENDS(cx, w);
 }
 /* An interrupt for it, of a kind. Whether the caller has cut its wait short,
@@ -124,6 +136,7 @@ static inline int parking_stops(ParkingCx cx, ParkingFiber *f, int cuts) {
    worker that runs it */
 static inline int parking_cuts(ParkingCx cx, ParkingFiber *f, int kind) {
     PARKING_ADDS(&f->pending, kind);
+    PARKING_AT();
     PARKING_FENCE();   /* `pending`, then `permit` */
     return parking_stops(cx, f, 1);
 }

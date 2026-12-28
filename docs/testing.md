@@ -4092,7 +4092,7 @@ are cheap and see most:
 | 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`) and the stop's test (`stop`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
-| 6 | `concurrency/knob/*` | the suite with the seeded knob, which delays a worker at the points of the idle protocol | nightly |
+| 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
 
 A program of `tests/fibers` is in one of the lists of
 `tests/runner/workers.sml`: right on any number of workers, or why not, which
@@ -4113,6 +4113,12 @@ thousand runs comes about in every one, and what a worker waits for is what
 another does, never a time. A protocol that gets such a test names its places
 there, and a rule left out is a row of the tier `directed`.
 
+`bin/runevm-knob` is the register VM with a call at each place of the protocols
+between workers: of the queues and the sleep (`runtime/scheduler.h`), of the
+stop (`runtime/world.h`) and of a fiber that parks and is woken
+(`runtime/parking.h`). There `tests/runtime/knob.c` holds the thread up now
+and then, for a turn of the system's at the most, as the seed in `RUNE_KNOB`
+draws it. The seed makes another run, and none that can be had again.
 The knob's runs are beside those of the first tier and counted by
 themselves, never in their place: a delay hides some schedules as it shows
 others. A tier or a test that has nothing to run yet is skipped, with the

@@ -55,6 +55,7 @@ static void runs(VM *vm) {
 
 /* (the places of the queues, which are the same switch's, are scheduler_test.c's) */
 void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
+void parking_at(void) { }
 void world_at(VM *vm, int place) {
     if (!now.number) return;
     int me = vm == B;

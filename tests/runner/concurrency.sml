@@ -109,7 +109,7 @@ struct
      (* beside the plain runs of workers/*, and counted by itself *)
      Test.tag "nightly" (Test.describe "knob"
        [SchedulerTests.knob,
-        pending ("park", "M15", "the suite on several workers with the seeded knob at the points of the scheduler's idle protocol")])]
+        Test.describe "workers" (Workers.tests ("knob", 4))])]
 
   (* ---- the protocol models (Models) *)
   fun ourselves (name, args, memory, cpus) =

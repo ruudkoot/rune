@@ -50,6 +50,7 @@ struct
   fun ways "workers" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 4)]
     | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
                      ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 2)]
+    | ways "knob" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 2)]
     | ways _ = [("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
   (* a program of the suite goes through its rounds under the stress of a
      collection at every fifth allocation for minutes, one with megabytes of
@@ -75,7 +76,12 @@ struct
        it does not know, and io_uring's way is by one) *)
     | waysOf ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
     | waysOf (_, tier) = ways tier
-  fun vmOf tier = if tier = "tsan" then "bin/runevm-tsan" else "bin/runevm"
+  fun vmOf "tsan" = "bin/runevm-tsan"
+    | vmOf "knob" = "bin/runevm-knob"
+    | vmOf _ = "bin/runevm"
+  (* the seed of a run on the VM with the knob, each another *)
+  fun seeded ("knob", w, i) = ["/usr/bin/env", "RUNE_KNOB=" ^ Int.toString (CharVector.foldl (fn (c, m) => (31 * m + Char.ord c) mod 9973) 7 w + i)]
+    | seeded _ = []
 
   (* prog on n workers in each of the ways: `judge` has the run's name, its
      status and its files. Under the thread sanitizer the reports go to files
@@ -89,7 +95,7 @@ struct
           val d = dir ^ "/" ^ name
           val () = scratch d
           val out = d ^ "/stdout" and err = d ^ "/stderr"
-          val status = exec {cmd = [fromRoot (vmOf tier), "--workers=" ^ Int.toString n] @ opts @ prog :: args, dir = SOME d, stdin = input,
+          val status = exec {cmd = seeded (tier, w, i) @ fromRoot (vmOf tier) :: "--workers=" ^ Int.toString n :: opts @ prog :: args, dir = SOME d, stdin = input,
                              stdout = out, stderr = err, timeout = if tier = "workers" then 60 else 600}
         in judge (Int.toString n ^ " workers, " ^ name, status, out, err) end)
         (List.tabulate (times, fn i => i))) ways
