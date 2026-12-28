@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "leftover"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "leftover", "globals"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -86,6 +86,8 @@ struct
        thread sanitizer keeps a signal back while the thread is in code that
        it does not know, and io_uring's way is by one) *)
     | waysOf ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
+    (* the CAF tables, which a program with suspensions has, of this one too *)
+    | waysOf ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
     | waysOf (_, tier) = ways tier
   fun vmOf "tsan" = "bin/runevm-tsan"
     | vmOf "windows" = "bin/runevm.exe"
