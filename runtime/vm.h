@@ -65,7 +65,7 @@ typedef struct Function {
        function of more than those the words for the rest, 64 to each
        (live.c, more_block; NULL where there are none: all live). Not in a
        file or an image; they go with the program (program_free_meta). */
-    int live_made;
+    int live_made;           /* (register/live.c, LIVE_NOT and the others: atomic, for several collectors ask) */
     uint32_t nlive;
     uint32_t *live_pc;
     uint64_t *live_at;
