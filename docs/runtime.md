@@ -1512,6 +1512,15 @@ of in one place, once its context is saved and its worker has none
 A worker with no fiber to run sleeps in its context, which it has before it
 is told to: a message is kept there, and ends a sleep that begins later.
 
+Where the quantum is over while the fiber has its mask on
+([Interrupts](#interrupts)), as whoever has a lock of a library's does for a few
+instructions, its turn ends as the mask goes, or, where it does not, a quantum later:
+others may wait for that fiber, and run meanwhile on other workers. One worker ends the turn at once,
+as its schedule is the same at every run (`--slice`).
+
+A turn takes no lock but the queues' own. A look at the context, one for so many turns and at each
+quantum's end, takes the scheduler's only where something is over there.
+
 **A deadlock** is where all of them sleep, no fiber is ready, nothing is
 waited for outside, and the user's interrupt would wake none. The last to go to
 sleep asks for it, and stops the world to be sure, since one that has heard

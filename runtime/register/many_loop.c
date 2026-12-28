@@ -3,7 +3,8 @@
    (reg_loop.h) and words (loop_words.h), with the accesses of what workers
    share as value.h gives them, not plain. A poll is a place where the worker
    may be stopped, and a primitive that touches more than the heap and what
-   the worker has to itself is called with the scheduler's lock.
+   the worker has to itself is called with the scheduler's lock. A turn needs
+   no lock.
 
    There is no JIT here yet (M17), so that the loop ends where the program
    does. */
@@ -28,9 +29,12 @@ static int reg_poll_many(VM *vm, uint32_t len, int call) {
         world_safepoint(vm);
         if (!vm_asked(vm)) return 0;
     }
-    world_take(vm);
+    /* a wait that a print left, which is in a line of the file's, and a limit,
+       which is the program's; the user's interrupt takes the lock itself */
+    int locks = fiber_pending(vm->fiber) & (PENDING_BEHIND | PENDING_LIMITS);
+    if (locks) world_take(vm);
     int r = reg_poll_slow(vm, len, call);
-    world_give(vm);
+    if (locks) world_give(vm);
     return r;
 }
 

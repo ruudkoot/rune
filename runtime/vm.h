@@ -654,6 +654,7 @@ typedef struct FiberLine {
 typedef struct FiberCounts {
     uint64_t created, ended, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
     uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
+    uint64_t put_off;        /* the ends of a turn that were put off under a mask (puts_off) */
     int64_t live;            /* spawned, and neither ended nor collected */
     int64_t nwaiting;        /* what the program waits for from outside: how many operations and times, an alarm among them, and pauses */
     int64_t nlined;          /* the fibers that stand in lines */

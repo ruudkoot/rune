@@ -251,6 +251,8 @@ enum {
    these to say, which it returns; never 0. until: on io_now's clock, 0 only
    to look, TIME_NEVER without end */
 int io_wait(Io *io, int64_t until);
+/* what io_take and io_due have, without a look at the system: IO_OVER, IO_DUE */
+int io_has(const Io *io);
 /* a record that is over, in the order they ended, or NULL */
 IoOp *io_take(Io *io);
 /* any thread, or a signal's handler, but not once io_free has begun: the

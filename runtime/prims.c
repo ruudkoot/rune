@@ -3737,6 +3737,7 @@ static int p_rt_uncaught(VM *vm) {
 static int mask_set(VM *vm) {
     int was = vm->fiber->interrupt_mask;
     fiber_masks(vm->fiber, val_imm(ARG(0)) != 0);
+    if (vm->own && vm->own->put_off && !vm->fiber->interrupt_mask) fiber_mask_goes(vm);
     vm_limit_mask(vm, vm->fiber->interrupt_mask);
     /* a limit's exception that waited for the mask first, then the user's
        interrupt, which another worker may be about to find */
@@ -3751,6 +3752,7 @@ static int p_rt_interrupt_mask(VM *vm) {
     if (!((vm_asked(vm) | vm_asked(vm->shared->workers)) & (1 | INTERRUPT_PENDING)) && !fiber_pending(vm->fiber)) {
         int was = vm->fiber->interrupt_mask;
         fiber_masks(vm->fiber, val_imm(ARG(0)) != 0);
+        if (vm->own->put_off && !vm->fiber->interrupt_mask) fiber_mask_goes(vm);
         return ret(vm, 1, mk_bool(was));
     }
     world_take(vm);

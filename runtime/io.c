@@ -231,6 +231,7 @@ static void over(Io *io, IoOp *op) {
     }
     if (d && d->closing == 1 && !d->ops) let_go(io, d);
 }
+int io_has(const Io *io) { return (io->over ? IO_OVER : 0) | (io->due ? IO_DUE : 0); }
 IoOp *io_take(Io *io) {
     IoOp *op = io->over;
     if (!op) return NULL;

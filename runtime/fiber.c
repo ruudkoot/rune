@@ -97,7 +97,7 @@ FiberCounts fibers_counted(const VM *vm) {
 #else
 #define ADDED(what) all.what += n->what
 #endif
-        ADDED(created); ADDED(ended); ADDED(switches); ADDED(waits); ADDED(preempted); ADDED(live); ADDED(nwaiting); ADDED(nlined);
+        ADDED(created); ADDED(ended); ADDED(switches); ADDED(waits); ADDED(preempted); ADDED(put_off); ADDED(live); ADDED(nwaiting); ADDED(nlined);
 #undef ADDED
     }
     return all;
@@ -412,7 +412,7 @@ static void time_off(VM *vm, FiberTime *t) {
     }
     t->of = NULL;
     t->next = of->own->dead;
-    of->own->dead = t;
+    __atomic_store_n(&of->own->dead, t, __ATOMIC_RELAXED);
     if (++of->own->ndead == TIMES_LEFT) io_wake(of->io, vm->io);
 }
 
@@ -498,7 +498,8 @@ static void op_cut(VM *vm, IoOp *op) {
         w->cut = c;
         w->cut_cap = cap;
     }
-    w->cut[w->ncut++] = op;
+    w->cut[w->ncut] = op;
+    __atomic_store_n(&w->ncut, w->ncut + 1, __ATOMIC_RELAXED);
     vm_ask_turn(of);
     io_wake(of->io, vm->io);
 }
@@ -507,14 +508,21 @@ static void op_cut(VM *vm, IoOp *op) {
 static void theirs_done(VM *vm) {
     Worker *w = vm->own;
     for (size_t i = 0; i < w->ncut; i++) io_cancel(vm->io, w->cut[i]);
-    w->ncut = 0;
+    __atomic_store_n(&w->ncut, 0, __ATOMIC_RELAXED);
     for (FiberTime *t = w->dead, *n; t; t = n) {
         n = t->next;
         io_timer_clear(vm->io, &t->timer);
         time_free(vm, t);
     }
-    w->dead = NULL;
+    __atomic_store_n(&w->dead, NULL, __ATOMIC_RELAXED);
     w->ndead = 0;
+}
+/* whether there is anything of that, or anything over, for which the
+   scheduler's lock is taken: most looks find nothing. What others leave after
+   this was asked they tell of after that (vm_ask_turn, io_wake) */
+static int hears_none(const VM *vm) {
+    const Worker *w = vm->own;
+    return !io_has(vm->io) && !__atomic_load_n(&w->ncut, __ATOMIC_RELAXED) && !__atomic_load_n(&w->dead, __ATOMIC_RELAXED);
 }
 /* The user's interrupt takes it out; but the last that waits for an
    operation once that is over, which is taken back, so that nothing is left
@@ -673,7 +681,12 @@ static void time_comes(VM *vm, Fiber *f);
 static void hear(VM *vm) {
     Fibers *s = &vm->shared->sched;
     Io *io = vm->io;
-    if (worlds(vm)) { world_take(vm); theirs_done(vm); vm->own->hearing = 1; }
+    if (worlds(vm)) {
+        if (hears_none(vm)) return;
+        world_take(vm);
+        theirs_done(vm);
+        vm->own->hearing = 1;
+    }
     for (Timer *t; (t = io_due(io));) {
         FiberTime *due = (FiberTime *)(void *)t;
         if (due == s->alarm) { alarm_rings(vm); continue; }
@@ -1778,6 +1791,24 @@ void fiber_alone(VM *vm, int alone) {
     }
 }
 
+/* The end of the running fiber's turn put off, of several workers: where it has
+   its mask on, as whoever has a lock of the library's does for the few
+   instructions of that, others that run beside it may wait for it. It ends as
+   the mask goes (fiber_mask_goes), or at the next request, a quantum later,
+   whatever the mask says then */
+static int puts_off(VM *vm) {
+    Worker *own = vm->own;
+    Fiber *me = vm->fiber;
+    int before = own && own->put_off == me->serial + 1;
+    if (!worlds(vm) || !me->interrupt_mask) return 0;
+    own->put_off = before ? 0 : me->serial + 1;
+    if (!before) FIBER_COUNT(vm, put_off, 1);
+    return !before;
+}
+void fiber_mask_goes(VM *vm) {
+    if (vm->own->put_off == vm->fiber->serial + 1) vm_ask_turn(vm);
+    vm->own->put_off = 0;
+}
 int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
     fiber_slice(vm);
@@ -1790,7 +1821,7 @@ int fiber_turn(VM *vm, uint32_t len) {
        fail for reasons of their own, and is there again if it goes on */
     int why = sys_errno();
     turn(vm);   /* (of several workers one looks in a callback too, for those that wait for it: io_asks) */
-    Fiber *f = stays ? NULL : other_ready(vm, 1), *me = vm->fiber;
+    Fiber *f = stays || puts_off(vm) ? NULL : other_ready(vm, 1), *me = vm->fiber;
     if (!f) { sys_set_errno(why); return 0; }
     if (len) {
         vm->pc -= len;
@@ -2351,6 +2382,7 @@ int fiber_stat(VM *vm) {
     case 10: n = (uint64_t)all.nwaiting; break;       /* what the program waits for from outside: operations, times, an alarm */
     case 11: n = all.waits; break;          /* the times a fiber waited for a suspension */
     case 12: n = vm->shared->nheld; break; /* the objects that operations under way hold where they are */
+    case 13: n = all.put_off; break;       /* the ends of a turn that were put off under a mask */
     default: n = 0; break;
     }
     return answer(vm, 1, mk_int((int64_t)n));
