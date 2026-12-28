@@ -1,7 +1,7 @@
 (* The scheduler's queues and its idle protocol (runtime/scheduler.c;
    docs/runtime.md, The scheduler's queues), with no VM: the C test
    tests/runtime/scheduler_test.c in its builds, and GenMC on the file as it
-   stands (tests/concurrency/genmc). They are of the tiers of tests for
+   stands (tests/concurrency/genmc), and on runtime/parking.h. They are of the tiers of tests for
    workers (Concurrency.tiers). *)
 structure SchedulerTests =
 struct
@@ -22,20 +22,26 @@ struct
   (* ---- GenMC *)
   val genmcDir = "tests/concurrency/genmc/"
   val scenariosFile = genmcDir ^ "scenarios.tsv"
-  val harness = genmcDir ^ "scheduler_harness.c"
-  type scenario = {scenario : string, room : string, model : string, executions : string}
+  fun harness name = genmcDir ^ name ^ "_harness.c"
+  type scenario = {harness : string, scenario : string, room : string, model : string, executions : string}
   fun scenarios () : scenario list =
-    List.map (fn [n, room, model, executions, _] => {scenario = n, room = room, model = model, executions = executions}
+    List.map (fn [harness, n, room, model, executions, _] => {harness = harness, scenario = n, room = room, model = model, executions = executions}
                | _ => raise Models.Failed scenariosFile)
-      (Models.rows (scenariosFile, ["scenario", "room", "model", "executions", "what"]))
+      (Models.rows (scenariosFile, ["harness", "scenario", "room", "model", "executions", "what"]))
+  (* the harness of a program's name without its .c, and those of its scenarios that `wanted` names, or all where it names none *)
+  fun harnessOf program = List.find (fn h => program = OS.Path.base (harness h)) ["scheduler", "parking"]
+  fun chosen (name, wanted) =
+    let val mine = List.filter (fn s : scenario => #harness s = name andalso (null wanted orelse List.exists (fn w => w = #scenario s) wanted)) (scenarios ())
+    in need (not (null mine), "no such scenario of " ^ name ^ " in " ^ scenariosFile); mine end
 
   (* the runtime of the directory `runtime` under one scenario: NONE and the
      executions, or what GenMC finds *)
-  fun genmc (runtime, dir, {scenario, room, model, ...} : scenario) =
+  fun genmc (runtime, dir, {harness = name, scenario = n, room, model, ...} : scenario) =
     let
-      val out = dir ^ "/" ^ scenario ^ "-" ^ model ^ ".out"
-      val code = exec {cmd = [env ("GENMC", "genmc"), "--" ^ model, "--unroll=6", "--disable-estimation", "--", "-I" ^ runtime,
-                              "-DSCENARIO=" ^ scenario, "-DSCHED_ROOM=" ^ room, fromRoot harness],
+      val scenario = name ^ " " ^ n
+      val out = dir ^ "/" ^ name ^ "-" ^ n ^ "-" ^ model ^ ".out"
+      val code = exec {cmd = [env ("GENMC", "genmc"), "--" ^ model, "--check-liveness", "--unroll=6", "--disable-estimation", "--", "-I" ^ runtime,
+                              "-DSCENARIO=" ^ n] @ (if room = "-" then [] else ["-DSCHED_ROOM=" ^ room]) @ [fromRoot (harness name)],
                        dir = SOME dir, stdin = "", stdout = out, stderr = out, timeout = 600}
       val said = lines (read out)
       fun after s = List.mapPartial (fn l => if String.isPrefix s l then SOME (String.extract (l, size s, NONE)) else NONE) said
@@ -51,25 +57,22 @@ struct
     let
       val dir = Sh.run ^ "/concurrency/genmc"
       val () = (rmTree dir; mkdirs dir)
-      val mine = List.filter (fn s => null wanted orelse List.exists (fn w => w = #scenario s) wanted) (scenarios ())
-      val () = need (not (null mine), "no such scenario in " ^ scenariosFile)
+      val mine = case wanted of [] => scenarios () | name :: some => chosen (name, some)
       fun one (s : scenario) =
         case genmc (fromRoot "runtime", dir, s) of
           (SOME why, _) => say ("FAIL " ^ why ^ "\n")
         | (NONE, n) =>
             if n = #executions s then ()
-            else say ("FAIL " ^ #scenario s ^ " under " ^ #model s ^ ": " ^ n ^ " executions, not " ^ #executions s ^ "\n")
+            else say ("FAIL " ^ #harness s ^ " " ^ #scenario s ^ " under " ^ #model s ^ ": " ^ n ^ " executions, not " ^ #executions s ^ "\n")
     in List.app one mine; say (Int.toString (length mine) ^ " scenarios\n") end
 
-  (* the runtime with a fault: the first of the scenarios `wanted`, of both
-     models, that finds something *)
-  fun genmcFinds (runtime, dir, wanted) =
+  (* the runtime with a fault: the first of the scenarios `wanted` of a
+     harness, of both models, that finds something *)
+  fun genmcFinds (runtime, dir, name, wanted) =
     let
-      val mine = List.filter (fn s => List.exists (fn w => w = #scenario s) wanted) (scenarios ())
-      val () = need (not (null mine), "no such scenario in " ^ scenariosFile)
       fun first [] = NONE
         | first (s :: rest) = case #1 (genmc (runtime, dir, s)) of NONE => first rest | why => why
-    in first mine end
+    in first (chosen (name, wanted)) end
 
   val capabilities =
     [{name = "genmc", probe = "command -v \"${GENMC:-genmc}\"",

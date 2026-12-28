@@ -583,7 +583,8 @@ typedef struct Fiber {
     FIBER_RUNNING(X)
 #undef X
     uint8_t state;           /* FIBER_RUNS and the others (runtime/fiber.h) */
-    uint8_t permit;          /* its present wait was given value, for which it is yet to park (fiber_wait_unpark) */
+    uint8_t permit;          /* its present wait was given value, for which it is yet to park (fiber_wait_unpark); of several
+                                workers what runtime/parking.h has it say */
     uint8_t touched;         /* on the list of the stacks a minor collection takes (Fibers.touched) */
     uint8_t rounding;        /* the rounding of reals it left the worker with (VM.rounding) */
     uint8_t stack_lent;      /* the stack may take a reserve past --stack-size: from when it passed that until it is
@@ -1646,6 +1647,14 @@ static inline void fiber_pends_not(Fiber *f, int kinds) {
     __atomic_fetch_and(&f->pending, (uint16_t)~kinds, __ATOMIC_SEQ_CST);
 #else
     f->pending &= (uint16_t)~kinds;
+#endif
+}
+/* The running fiber's mask. Another worker may ask of it (runtime/parking.h) */
+static inline void fiber_masks(Fiber *f, int masked) {
+#if defined(__GNUC__)
+    __atomic_store_n(&f->interrupt_mask, masked, __ATOMIC_RELAXED);
+#else
+    f->interrupt_mask = masked;
 #endif
 }
 /* whether an interrupt waits that a poll of the running fiber raises: the

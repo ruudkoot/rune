@@ -38,8 +38,9 @@
 
    THE LOCKS beside it. The scheduler's (world_take) is a scaffold: it holds
    whoever touches what the fibers and the primitives of the system share --
-   the waits, the files, the handles -- from its entry to its
-   end, and goes step by step (M15). Who waits for it
+   the operations and the times, the lines, the files, the handles -- from its
+   entry to its end, and goes step by step (M15): a park, what wakes it and a
+   yield do without (parking.h). Who waits for it
    is outside; who has it may be stopped with it, since who stops the world
    never asks for it then. The heap's (heap_take) covers the large objects
    and the chunks, for a few instructions; who has it neither waits nor
@@ -225,6 +226,14 @@ void world_at(VM *vm, int place);
 #endif
 
 static inline int worlds(const VM *vm) { return vm->shared->world != NULL; }
+/* the fiber that a worker runs from here on, of which another may ask (world_running) */
+static inline void world_runs(VM *vm, Fiber *f) {
+#if defined(__GNUC__)
+    __atomic_store_n(&vm->fiber, f, __ATOMIC_RELAXED);
+#else
+    vm->fiber = f;
+#endif
+}
 /* whether the worker k, one of several, runs a fiber */
 static inline int world_works(const VM *k) { return k->fiber != &k->own->nobody; }
 /* ---- what a worker counts and keeps of the fibers: its own among several, and else the program's (Fibers) */

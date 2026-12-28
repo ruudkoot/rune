@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -83,6 +84,7 @@ SysLock *sys_lock_new(void) {
 void sys_lock_free(SysLock *l) { if (l) { pthread_mutex_destroy(&l->m); free(l); } }
 void sys_lock_take(SysLock *l) { pthread_mutex_lock(&l->m); }
 void sys_lock_give(SysLock *l) { pthread_mutex_unlock(&l->m); }
+void sys_thread_rests(void) { (void)sched_yield(); }
 
 SysCond *sys_cond_new(void) {
     SysCond *c = malloc(sizeof *c);

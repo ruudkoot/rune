@@ -20,6 +20,7 @@ SysLock *sys_lock_new(void) { return malloc(1); }
 void sys_lock_free(SysLock *l) { free(l); }
 void sys_lock_take(SysLock *l) { (void)l; }
 void sys_lock_give(SysLock *l) { (void)l; }
+void sys_thread_rests(void) { }
 SysCond *sys_cond_new(void) { return malloc(1); }
 void sys_cond_free(SysCond *c) { free(c); }
 void sys_cond_wait(SysCond *c, SysLock *l) { (void)c; (void)l; }

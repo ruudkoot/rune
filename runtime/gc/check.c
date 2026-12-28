@@ -206,9 +206,11 @@ static void check_fibers(Check *c) {
         }
         if (!c->failed && val_is_ptr(f->object) && (!obj_is_fiber(val_ptr(f->object)) || fiber_named(vm, val_ptr(f->object)) != f))
             check_fail(c, "a fiber's object that is not its", &f->object);
-        /* (a wait that was given its value is over, and its fiber has yet to take that) */
+        /* (a wait that was given its value is over, and its fiber has yet to take that; so is one, among several workers,
+           whose fiber is ready and has yet to come back to it) */
+        int over = f->permit == 1 || (again_parks(f->again) && f->state != FIBER_PARKED);
         if (!c->failed && val_is_ptr(f->wait)
-            && (!obj_is_fiber(val_ptr(f->wait)) || fiber_named(vm, val_ptr(f->wait)) != (f->permit ? NULL : f)))
+            && (!obj_is_fiber(val_ptr(f->wait)) || fiber_named(vm, val_ptr(f->wait)) != (over ? NULL : f)))
             check_fail(c, "a fiber's wait that is not its", &f->wait);
         if (f == w.runs || c->failed) continue;
         if (f->state == FIBER_WAITS) {

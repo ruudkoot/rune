@@ -62,6 +62,7 @@ SysLock *sys_lock_new(void) {
 void sys_lock_free(SysLock *l) { free(l); }
 void sys_lock_take(SysLock *l) { AcquireSRWLockExclusive(&l->l); }
 void sys_lock_give(SysLock *l) { ReleaseSRWLockExclusive(&l->l); }
+void sys_thread_rests(void) { (void)SwitchToThread(); }
 
 SysCond *sys_cond_new(void) {
     SysCond *c = malloc(sizeof *c);

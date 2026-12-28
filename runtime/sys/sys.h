@@ -691,6 +691,9 @@ SysLock *sys_lock_new(void);
 void sys_lock_free(SysLock *l);
 void sys_lock_take(SysLock *l);
 void sys_lock_give(SysLock *l);
+/* The caller's processor given to another thread, if one is to run: for a wait
+   of so few instructions of that one's that a lock is not worth it */
+void sys_thread_rests(void);
 /* A condition: sys_cond_wait lets go of the lock, sleeps until another
    thread signals, or for no reason, and takes the lock again. */
 typedef struct SysCond SysCond;

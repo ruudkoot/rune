@@ -991,7 +991,8 @@ by the structure `Fiber` of the Basis Library
   Whatever ends a wait does it by one function, `fiber_wait_close`, which
   writes `FIBER_GONE` where the fiber's word was and says whether it was the
   one that did. The value goes on the stack of a fiber that is parked, and is
-  kept beside one that is not until it parks. `FIBER_PARKED` says that a value
+  kept beside one that is not until it parks (of several workers it is kept in
+  either case: [What the workers share](#what-the-workers-share)). `FIBER_PARKED` says that a value
   has its place at the end of the stack, so it is the state of a fiber in a
   park and of no other: a fiber may begin a wait, hand it on and then be kept
   from running by something else, which has a state of its own for that. That
@@ -1042,7 +1043,8 @@ by the structure `Fiber` of the Basis Library
 
 **The switch.** A primitive that switches is called by `PRIMPUSH`, so what it
 returns is taken from the stack by the `RESULT` after it. It leaves the value
-there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack), copies
+there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack; of
+several workers the fiber does as it comes back), copies
 the fields of `FIBER_RUNNING` from the `VM` into the fiber's struct and the
 next one's back, and answers `PRIM_SWITCHED`, at which the loop takes its
 state from the `VM` again and goes on at the other fiber's `RESULT`. The
@@ -1449,13 +1451,26 @@ go, or does not come back:
 * **The heap's lock** (`heap_take`) covers what is taken from the old space
   while the program runs: the large objects and the count of what they hold.
 * **The scheduler's lock** (`world_take`) covers the rest: the
-  waits, the operations under way, the files, the handles. A worker takes it
+  operations and the times under way, the files, the handles. A worker takes it
   for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
   those that ask only the worker, its fiber or the system, and holds it to
   the primitive's end. So two workers write to the standard output one after the other, and two
-  `print`s are never mixed. It is a scaffold, and dear: a program whose fibers mostly
-  switch runs slower on two workers than on one. M15 takes one thing after
+  `print`s are never mixed. It is a scaffold: M15 takes one thing after
   another out of it.
+* **The waits** need no lock (`runtime/parking.h`). Three may end a fiber's
+  wait -- who gives it a value, who interrupts it, the time until which it waits --
+  and a fourth, the fiber, may leave it for another. Whoever takes the fiber's
+  name out of the wait's object, by one exchange, has ended it, and the
+  others find it over. Whether the fiber is to be made ready is said in a second word,
+  `Fiber.permit`, by one exchange each: the fiber says that it parks, who gives a value
+  that it is there, and who comes second sees the first. So a value that comes before the park
+  costs no switch, and who gives one never waits. An interrupt is left in the
+  fiber (`Fiber.pending`), and then who left it looks whether the fiber is parked, as the fiber,
+  once it has said that it parks, looks whether one is pending: not both can miss the other.
+  A fiber's stack is its own: what it is given, or that it was cut, is left beside
+  it, and it takes that as it comes back (`waited`, `runtime/fiber.c`), when it takes
+  back its time too. A yield is the same without a wait. GenMC runs every order
+  of these steps ([testing.md](testing.md)).
 * **Foreign code** is called by one worker at a time, under that lock, whose
   thread is the owner of the foreign context for as long
   ([ffi/callbacks.md](ffi/callbacks.md)). A callback runs on the worker that made the call,

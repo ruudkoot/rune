@@ -453,7 +453,7 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
        test is seen by the next poll, which reads the mask set here */
     case PRIM_rt_interrupt_mask:
         if (!val_is(*x, T_CON0) || vm_asked(vm) || fiber_pending(vm->fiber)) return 0;
-        r = mk_bool(vm->fiber->interrupt_mask != 0); vm->fiber->interrupt_mask = val_imm(*x) != 0; break;
+        r = mk_bool(vm->fiber->interrupt_mask != 0); fiber_masks(vm->fiber, val_imm(*x) != 0); break;
     /* the arrays of bytes and of reals (heap-layout M8) */
     case PRIM_bytes_length: OBJ_SHORT(x, K_BYTES); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_bytes_sub:

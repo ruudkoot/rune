@@ -261,12 +261,12 @@ VM *world_of_io(const VM *vm, const struct Io *io) {
 }
 VM *world_running(const VM *vm, const Fiber *f) {
     if (!worlds(vm)) return vm->fiber == f ? vm->shared->workers : NULL;
-    FOR_WORKERS(vm, k) if (k->fiber == f) return k;
+    FOR_WORKERS(vm, k) if (__atomic_load_n(&k->fiber, __ATOMIC_RELAXED) == f) return k;
     return NULL;
 }
 void world_looks(VM *k) { ask(k); }
 void world_nobody(VM *vm) {
-    vm->fiber = &vm->own->nobody;
+    world_runs(vm, &vm->own->nobody);
     fiber_load(vm, vm->fiber);
     vm->seen = &vm->shared->sched.unseen;
 }

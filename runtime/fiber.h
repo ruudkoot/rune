@@ -11,7 +11,8 @@
 
    A wait of a fiber (fiber_wait) is an object of the same form, which
    names the fiber too, until a value is given to the wait, the fiber
-   begins another or it ends: FIBER_GONE then (fiber_wait_close).
+   begins another or it ends: FIBER_GONE then (fiber_wait_close; of several
+   workers, parking.h).
 
    No table keeps a fiber alive (D13): the collector's roots are the one
    that runs, those of the run queue and the first; of another, parked, the
@@ -33,7 +34,8 @@
    is -- FIBER_WAITS, where it is a suspension's value, whose place is made
    as it comes: it may have begun a wait and handed it on before, and a value
    given to that meanwhile is kept with the fiber (value, permit), as for one
-   that runs, until it parks. */
+   that runs, until it parks. Of several workers it is kept so whatever the
+   fiber does, whose stack is its own to write (parking.h). */
 enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
        FIBER_READY,         /* in the run queue: made, or what it waited for came, or a poll ended its turn */
        FIBER_YIELDS,        /* in the run queue, from its yield, which an interrupt ends */
@@ -49,11 +51,11 @@ enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
 static inline Value fiber_word(const VM *vm, const Fiber *f) {
     return f == vm->shared->sched.first ? FIBER_FIRST : (Value)(uintptr_t)f | 1;
 }
-/* the fiber an object names, NULL where it has ended */
-static inline Fiber *fiber_named(const VM *vm, const Obj *o) {
-    Value w = obj_field(o, 0);
+static inline Fiber *fiber_by(const VM *vm, Value w) {
     return w == FIBER_GONE ? NULL : w == FIBER_FIRST ? vm->shared->sched.first : (Fiber *)(uintptr_t)(w - 1);
 }
+/* the fiber an object names, NULL where it has ended */
+static inline Fiber *fiber_named(const VM *vm, const Obj *o) { return fiber_by(vm, obj_field(o, 0)); }
 static inline int obj_is_fiber(const Obj *o) { return obj_kind(o) == K_THUNK && obj_contag(o) == THUNK_FIBER; }
 
 /* The context of the fiber that runs written to f, and f's made the VM's:
@@ -101,7 +103,14 @@ static inline size_t fibers_held(const Fibers *s) {
    empties it. The one that runs is taken without it. */
 void fiber_touched(VM *vm, Fiber *f);
 void fiber_list(VM *vm, FiberList *l, Fiber *f);
-static inline void fiber_touch(VM *vm, Fiber *f) { if (!f->touched) fiber_touched(vm, f); }
+static inline void fiber_touch(VM *vm, Fiber *f) {
+#if defined(__GNUC__)
+    if (__atomic_load_n(&f->touched, __ATOMIC_RELAXED)) return;
+#else
+    if (f->touched) return;
+#endif
+    fiber_touched(vm, f);
+}
 
 /* What is counted of the fibers, all workers' together: exact while none of
    them counts, as in a stop */
@@ -197,8 +206,15 @@ int fiber_fd_waits(VM *vm, int fd);
 void fiber_waits_soon(VM *vm);
 /* Fiber.again: the primitive, from 1; that the wait was a poll's, which had
    the VM take its instruction back; that C's errno is to be what it was
-   (Fiber.kept_errno); and that an interrupt is raised as the fiber comes back */
-enum { AGAIN_PRIM = 0x1FFF, AGAIN_POLL = 0x2000, AGAIN_ERRNO = 0x4000, AGAIN_CUT = 0x8000 };
+   (Fiber.kept_errno); and that an interrupt is raised as the fiber comes back.
+   Of several workers a park and a yield are something to come back to as well
+   (AGAIN_WAIT, and in the primitive's place which of them: a park, one until
+   a time, a yield; waited, fiber.c) */
+enum { AGAIN_PRIM = 0x0FFF, AGAIN_WAIT = 0x1000, AGAIN_POLL = 0x2000, AGAIN_ERRNO = 0x4000, AGAIN_CUT = 0x8000 };
+static inline int again_prim(unsigned again) { return again & AGAIN_WAIT ? 0 : (int)(again & AGAIN_PRIM); }
+/* whether what it comes back to is its present wait's end */
+enum { WAIT_PARKS = AGAIN_WAIT, WAIT_UNTIL, WAIT_YIELDS };
+static inline int again_parks(unsigned again) { again &= ~(unsigned)AGAIN_CUT; return again == WAIT_PARKS || again == WAIT_UNTIL; }
 /* so many turns pass between two looks at the context while fibers are ready */
 #define FIBER_LOOK 61
 
@@ -326,7 +342,8 @@ void fiber_locks_alone(VM *vm, int alone);
 
 /* The wait w over: the fiber that it was a wait of, or NULL where it was
    over already. Whatever ends a wait ends it here and has won it where a
-   fiber comes back; nothing else writes the word */
+   fiber comes back; nothing else writes the word. (Of several workers that is
+   one exchange, wait_won in fiber.c) */
 Fiber *fiber_wait_close(VM *vm, Obj *w);
 
 /* the stack of a fiber that ended or was found dead given back, its struct

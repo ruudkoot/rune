@@ -3785,13 +3785,15 @@ or three threads on the module as it stands, which
 `tests/concurrency/genmc/scheduler_harness.c` includes: the last task of a
 deque, a full one, the slot, a wake against a sleep, a task let go of, a queue
 that is full while its worker hears what came, a worker that comes back while who
-watches it is about to rest.
-`scenarios.tsv` lists the scenarios, each with the number of executions, which
+watches it is about to rest. And of the parks, `runtime/parking.h` in
+`parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
+parks, as it leaves its wait for another and as it ends.
+`scenarios.tsv` lists the scenarios of both, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built
 from its source with an LLVM of versions 15 to 20 and found by `GENMC` or the
 `PATH`; no package has it, and the nightly of CI does without. By hand it is
-`bin/rune-test concurrency-genmc [SCENARIO...]`.
+`bin/rune-test concurrency-genmc [scheduler|parking [SCENARIO...]]`.
 
 ### The protocol models
 
