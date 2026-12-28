@@ -2822,7 +2822,9 @@ who submits an operation on that number waits until it is done, and has it on
 whatever the number then is. A close is over, then, once each of those
 contexts has looked at what it was sent, in `io_wait`; one whose caller need
 not know is submitted and abandoned. It has no deadline and cannot be
-cancelled. An operation a helper is in the middle of is waited for.
+cancelled. An operation a helper is in the middle of is waited for, a call
+that says which descriptor it is about included, and one that can be cut short
+is ended by it.
 
 An operation that only said that its descriptor is ready is over by then, and
 its caller may come to the descriptor after a close, when the number is
@@ -2847,13 +2849,41 @@ one exchange (its *inbox*).
 
 What the system has no other way for blocks a thread of the hub's pool
 instead: an `IO_CALL`, which is any C function on the record's buffer (a
-name lookup, a foreign call), and a file's operation that is said to take
-long (`IO_SLOW`). There are 16 at most (`IoHubOptions`), started as they are
-needed; what finds none waits in one queue, in order. A helper touches no
-VM. A call that has begun cannot be stopped. One that says so
-(`IO_MAY_LEAVE`) is over for its caller at the cancel or the deadline while
-the helper goes on; its buffer is then the helper's. Without helpers, and
+name lookup, a foreign call), an open (`IO_OPEN`), and a file's operation that
+is said to take long (`IO_SLOW`). A helper touches no VM. Without helpers, and
 where no thread can be had, the calls are made in place.
+
+*How many.* The threads are started as they are needed, and the calls are of
+two sorts (`IoHubOptions`). Those that end by themselves, after some time or
+with a disk, are made 16 at once. Those that may wait for what another of them
+is to do -- the open of a pipe for whoever opens its other end, a lock for who
+holds it -- are said to be so (`IO_LONG`) and are made 256 at once: were there 16 for them,
+16 readers of pipes would keep out the 16 writers that they wait for, for good.
+Each sort has its queue, in order. The threads beyond 16 end as they find
+nothing to do.
+
+*How one ends.* A call that has begun goes on until it has its answer, and
+who cancelled it waits for that, but for two sorts. One that says so (`IO_MAY_LEAVE`) is
+over for its caller at the cancel or the deadline while the helper goes on;
+its buffer is then the helper's, and its answer is given to its `drop`. One
+that can be cut short (`IO_CUT`, and each open) is told to end. It has a word of
+its own for that (`io_cut`), which it asks before each call of the system's
+and after each that a signal ended; and the call that it is in is ended by a
+signal, `SIGRTMAX - 2`, whose handler does nothing and is installed without
+`SA_RESTART`. The record is over once the call is, some hundredths of a
+millisecond later: cancelled where it had nothing, and with its own answer
+where that came first, so that a caller knows whether it has the lock or the
+descriptor. The word and the signal are both needed. A signal
+that comes before the call has begun ends nothing, so it is sent again after a
+millisecond, after two more, four, and so on up to a tenth of a second, until the
+call is over; and one that comes late, when the helper is in its next call, finds
+that one's word unset, and it is made again.
+
+`SIGRTMAX - 2` is sent by the interface alone and to its helpers alone. It is
+taken only where nobody has a handler for it: a program that has one, by
+foreign code, keeps it, and its calls are left to the helpers as those of
+`IO_MAY_LEAVE` are. What a program executes finds the signal as it was. On Windows
+`CancelSynchronousIo` does the same. Where the system has neither the calls are left.
 
 ### What each system does
 
@@ -2864,18 +2894,19 @@ where no thread can be had, the calls are made in place.
 | `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. Nothing is tried first, so a record is over at once only for a mistake. Of two that take from one stream, or write to it, the second is handed over when the first is over: the kernel would begin both | a receive into a buffer: overlapped, on a socket tied to this port. All else as `epoll` has it: a call that does not wait, and where it would, AFD's poll and the call again | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
 | `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
 | of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | a pipe: `READ`, `WRITE`. A terminal or a device: `POLL_ADD`, and then the call as with `epoll`, since a thread of the kernel's would wait in it | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
-| files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | `OPENAT`, `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
+| `IO_OPEN` | a helper, since it waits for the other end of a pipe, and is cut short as [Helpers](#helpers) says | a helper: the ring's own `OPENAT` does not wait for the other end where it is made at once, and has a few threads of the kernel's for all that do | a helper | a helper, or here where there is none |
+| files' and paths' other kinds (`IO_STAT`, ...) | as a file's read | `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
 | `IO_POLL` | the event | `POLL_ADD` | a socket's: AFD's poll. A pipe or a console is looked at every 10 ms | `sys_net_wait`, `sys_poll` |
 | `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, which leaves the child to be waited for; before Linux 6.7 a `POLL_ADD` of the process' descriptor, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
 | `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |
-| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`, handed over as the others are; the record comes with its completion. One that was not handed over yet is over at once | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
+| `io_cancel`, but of what a helper is in ([Helpers](#helpers)) | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`, handed over as the others are; the record comes with its completion. One that was not handed over yet is over at once | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
 | `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that hands over what was gathered and waits, with the time as its argument; none where something is over already and nothing is to be handed over | `GetQueuedCompletionStatusEx`; a time is a timer of high resolution | the bell |
 | `io_wake` | a write to the eventfd | `MSG_RING`, a completion put into the other ring, where the caller has a ring too (`from`); else, or where that fails, a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
 | `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, which the kernel chooses as the bytes come (`BUFFER_SELECT`; 256 of 16 KiB, made when a context first asks for one), given back when the record is submitted again or freed (`release`), by whichever thread. Where all are out, or more is wanted than one holds: `POLL_ADD`, then a buffer and the call | as `epoll` | a buffer |
 | `IO_OR_READY` | the event, and no try | a buffer of the ring's own; where that cannot be, `POLL_ADD` and no call after it | a receive: a call that does not wait, and then AFD's poll and none. Of `IO_READ` nothing, since the system has no read that does not wait | nothing |
 | `IO_REPEATS` | nothing: the descriptor stays in the set in any case | with `IO_LAZY`, a receive on a stream: one multishot `RECV` for the descriptor, which goes on for as long as somebody takes what it brings. An `ACCEPT` stays an operation each time, since a multishot one does not say who connected | nothing | nothing |
 | `IO_CLOSE` | the system takes it out of the set | the core cancels each. A multishot receive is given up, and the kernel called for it, before the descriptor is closed (`forget`): what the kernel receives from stays open | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
-| the end of a context (`io_free`) | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
+| the end of a context (`io_free`), which waits a tenth of a second for the calls that it cuts short and leaves what is not over then to its helper | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
 
 A context may be refused what the first one of the hub was given. Then it
 has the next backend on the list, and the contexts work together all the
@@ -2895,7 +2926,7 @@ must have, all of it in Linux 6.1:
 |---|---|
 | to be made with (`io_uring_setup`) | `SINGLE_ISSUER` and `DEFER_TASKRUN`, `TASKRUN_FLAG`, `SUBMIT_ALL` |
 | features | `SINGLE_MMAP`, `NODROP`, `SUBMIT_STABLE`, `RW_CUR_POS`, `FAST_POLL`, `POLL_32BITS`, `EXT_ARG`, `NATIVE_WORKERS`, `CQE_SKIP` |
-| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `OPENAT`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `MSG_RING` |
+| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `MSG_RING` |
 | to be entered | the first `io_uring_enter` hands over the poll of the context's eventfd |
 | used where it is there | `WAITID` (Linux 6.7), `FTRUNCATE` (6.9); a number of the thread's for the ring (`REGISTER_RING_FDS`), which saves each call a look-up and of which a thread has 16; buffers to choose from (`REGISTER_PBUF_RING`), when they are first wanted |
 
@@ -2912,8 +2943,8 @@ What a caller can tell from `epoll`:
 * A record is in flight when it was submitted, also where the socket had
   data. Who wants it at once tries first, by the calls that do not wait, and
   says so (`IO_TRIED`).
-* An operation on a path, and one at an offset of a file whose bytes are not
-  in memory, is made by a thread of the kernel's: the owner does not wait for
+* An operation on a path that opens nothing, and one at an offset of a file
+  whose bytes are not in memory, is made by a thread of the kernel's: the owner does not wait for
   a disk. Where a file's descriptor stands it is read and written by the calls
   of those names, in place or by a helper (`IO_SLOW`): they move that place
   under a lock, which a ring does not take, so that two contexts would read

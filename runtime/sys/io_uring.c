@@ -78,7 +78,7 @@ typedef struct {
 } Probe;
 enum {
     OP_FSYNC = 3, OP_POLL_ADD = 6, OP_SENDMSG = 9, OP_RECVMSG = 10, OP_ACCEPT = 13, OP_ASYNC_CANCEL = 14, OP_CONNECT = 16,
-    OP_OPENAT = 18, OP_STATX = 21, OP_READ = 22, OP_WRITE = 23, OP_SEND = 26, OP_RECV = 27, OP_RENAMEAT = 35,
+    OP_STATX = 21, OP_READ = 22, OP_WRITE = 23, OP_SEND = 26, OP_RECV = 27, OP_RENAMEAT = 35,
     OP_UNLINKAT = 36, OP_MKDIRAT = 37, OP_SYMLINKAT = 38, OP_LINKAT = 39, OP_MSG_RING = 40,
     OP_WAITID = 50,        /* Linux 6.7 */
     OP_FTRUNCATE = 55      /* 6.9 */
@@ -119,7 +119,7 @@ enum { STAT_BASIC = 0x7ff, STAT_NO_MOUNT = 0x800 };         /* (what stat asks f
 /* what the ring has to know to be used, all in Linux 6.1. (A test's build has
    no more than these: -DURING_FLOOR) */
 static const uint8_t needed[] = {
-    OP_FSYNC, OP_POLL_ADD, OP_SENDMSG, OP_RECVMSG, OP_ACCEPT, OP_ASYNC_CANCEL, OP_CONNECT, OP_OPENAT, OP_STATX, OP_READ,
+    OP_FSYNC, OP_POLL_ADD, OP_SENDMSG, OP_RECVMSG, OP_ACCEPT, OP_ASYNC_CANCEL, OP_CONNECT, OP_STATX, OP_READ,
     OP_WRITE, OP_SEND, OP_RECV, OP_RENAMEAT, OP_UNLINKAT, OP_MKDIRAT, OP_SYMLINKAT, OP_LINKAT, OP_MSG_RING
 };
 enum {
@@ -497,7 +497,6 @@ static void write_op(const IoOp *op, Sqe *s) {
         s->with = STAT_NO_MOUNT | (op->flags & 1 ? 0 : AT_SYMLINK_NOFOLLOW);
         s->offset = address(&o->block->is.stat);
         return;
-    case IO_OPEN: s->op = OP_OPENAT; s->length = (uint32_t)op->mode; s->with = (uint32_t)op->flags | O_LARGEFILE; return;
     case IO_UNLINK: s->op = OP_UNLINKAT; return;
     case IO_RMDIR: s->op = OP_UNLINKAT; s->with = AT_REMOVEDIR; return;
     case IO_MKDIR: s->op = OP_MKDIRAT; s->length = 0777; return;

@@ -58,6 +58,8 @@ void sys_thread_forget(SysThread *t) { free(t); }
 void sys_thread_hears(SysThread *self) { (void)self; }   /* (the user's interrupt has a thread of its own) */
 uint64_t sys_thread_me(void) { return 0; }
 int sys_alert(uint64_t thread, void (*f)(void)) { (void)thread; (void)f; return 0; }   /* (a completion port is anybody's to look at) */
+int sys_thread_cut(SysThread *t) { CancelSynchronousIo(t->thread); return 1; }   /* (in no such call, it is told again) */
+void sys_thread_cuttable(int on) { (void)on; }
 
 struct SysLock { SRWLOCK l; };
 struct SysCond { CONDITION_VARIABLE c; };

@@ -108,6 +108,36 @@ int sys_alert(uint64_t thread, void (*f)(void)) {
     return pthread_kill((pthread_t)(uintptr_t)thread, SIGURG) == 0;
 }
 
+/* The signal that ends a helper's call: its handler does nothing, and does not
+   have the call made again. One that has no use of its own. A program that is
+   executed has it back as it was, and foreign code that has set it for itself
+   keeps it */
+#if defined(SIGRTMAX)
+#define CUTS (SIGRTMAX - 2)
+static void cuts(int sig) { (void)sig; }
+/* whether it is ours, or nobody's and is ours from now on */
+static int cuts_ours(void) {
+    struct sigaction a;
+    if (sigaction(CUTS, NULL, &a) != 0 || (a.sa_flags & SA_SIGINFO)) return 0;
+    if (a.sa_handler != SIG_DFL) return a.sa_handler == cuts;
+    a.sa_handler = cuts;
+    a.sa_flags = SA_ONSTACK;
+    sigemptyset(&a.sa_mask);
+    return sigaction(CUTS, &a, NULL) == 0;
+}
+int sys_thread_cut(SysThread *t) { return cuts_ours() && pthread_kill(t->thread, CUTS) == 0; }
+void sys_thread_cuttable(int on) {
+    sigset_t it;
+    if (on && !cuts_ours()) return;
+    sigemptyset(&it);
+    sigaddset(&it, CUTS);
+    pthread_sigmask(on ? SIG_UNBLOCK : SIG_BLOCK, &it, NULL);
+}
+#else
+int sys_thread_cut(SysThread *t) { (void)t; return 0; }
+void sys_thread_cuttable(int on) { (void)on; }
+#endif
+
 struct SysLock { pthread_mutex_t m; };
 struct SysCond { pthread_cond_t c; };
 

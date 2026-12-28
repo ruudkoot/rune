@@ -705,6 +705,14 @@ int sys_alert(uint64_t thread, void (*f)(void));
 /* what that handler says of itself, for the calls of this layer that any
    signal ends (POSIX): the calling thread was in it */
 void sys_alerted(void);
+/* The system's call that the thread is in ends, as a signal ends one: -1 and
+   EINTR, or with what it had done. It may come too early, before that call, and
+   too late, in the next one. The thread has said that it may be done to it, on,
+   and says again when it may not: what comes from then on it has at the next
+   time that it may. 0: the program uses that signal itself, or the system has no
+   such thing */
+int sys_thread_cut(SysThread *t);
+void sys_thread_cuttable(int on);
 
 /* What threads wait for each other by. NULL where there is no memory. A
    lock is held by one thread at a time, which does not take it twice. */
