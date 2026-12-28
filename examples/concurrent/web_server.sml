@@ -67,19 +67,18 @@ struct
     handle HttpError.Error _ => (send (connection, HttpTypes.textResponse (HttpTypes.statusBadRequest, "Bad Request\n")); false)
 
   (* Begins the server in the scope, which goes on until that is cancelled. As in
-     echo_server.sml, a fiber takes a connection, begins the one that takes the
-     next, and closes its own whatever comes. *)
+     echo_server.sml, one fiber takes the connections, and each of the others
+     closes its own whatever comes. *)
   fun serve (scope, listener, service) =
     let
-      fun one () =
+      fun serves connection () =
         let
-          val connection = NetConn.accept listener
           val conversation = {connection = connection, parser = Http1.newRequestParser HttpLimits.defaults, ahead = ref []}
           fun all () = if serveOne (service, conversation) then all () else ()
         in
-          Scope.fork (scope, one);
           (all () handle NetError.Error _ => () | e => (NetConn.close connection; raise e));
           NetConn.close connection
         end
-    in Scope.fork (scope, one) end
+      fun accepts () = (Scope.fork (scope, serves (NetConn.accept listener)); accepts ())
+    in Scope.fork (scope, accepts) end
 end

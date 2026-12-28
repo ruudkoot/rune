@@ -5,13 +5,14 @@
    Where nothing has come yet `recvVec` waits, its fiber alone, and the others go
    on. So nothing here asks which connection is ready.
 
-   A fiber takes one connection, begins the one that takes the next, and serves
-   its own. So a connection is never handed from fiber to fiber, and whoever has
-   it closes it (`closing`), however its fiber ends: when the other side has said
-   all, when the connection breaks, or when the server is stopped, which raises
-   `SML90.Interrupt` where the fiber waits.
+   One fiber takes the connections and begins another for each, which closes its
+   own (`closing`) however it ends: when the other side has said all, when the
+   connection breaks, or when the server is stopped.
 
-   The server is what is in a scope. To stop it is to cancel the scope. *)
+   The server is what is in a scope. To stop it is to cancel the scope, which
+   raises `SML90.Interrupt` where a fiber waits. What is handed to `Scope.fork`
+   runs up to its first wait even then, so a connection that was taken just
+   before is closed as well. *)
 structure EchoServer =
 struct
   type listener = Socket.passive INetSock.stream_sock
@@ -50,8 +51,9 @@ struct
      connection that breaks is no matter to the others. *)
   fun serve (scope, listener : listener) =
     let
-      fun one () =
-        closing (#1 (Socket.accept listener), fn connection =>
-          (Scope.fork (scope, one); echo connection handle OS.SysErr _ => ()))
-    in Scope.fork (scope, one) end
+      fun serves connection = echo connection handle OS.SysErr _ => ()
+      fun accepts () =
+        let val (connection, _) = Socket.accept listener
+        in Scope.fork (scope, fn () => closing (connection, serves)); accepts () end
+    in Scope.fork (scope, accepts) end
 end
