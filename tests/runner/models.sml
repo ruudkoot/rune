@@ -105,12 +105,18 @@ struct
                       ^ (if has "SYMMETRY" then "SYMMETRY Sym\n" else "")
                       ^ (if live then "PROPERTIES " else "INVARIANTS ") ^ String.concatWith " " names ^ "\n")
       val out = dir ^ "/out"
+      (* TLC unpacks the modules of its library there, each time anew: in one
+         directory for all, which is the system's unless it is told, one of two
+         at once reads what the other is writing *)
+      val modules = dir ^ "/modules"
+      val () = mkdirs modules
       val code = exec {cmd = ["java", "-XX:+UseParallelGC", "-Xmx4g", "-Dutil.ExecutionStatisticsCollector.id=NO_STATISTICS",
+                              "-Djava.io.tmpdir=" ^ modules,
                               "-cp", env ("TLA_TOOLS", ""), "tlc2.TLC", "-workers", if #verdict c = "holds" then "2" else "1",
                               "-metadir", dir ^ "/states", "-config", "run.cfg"]
                              @ (if has "DEADLOCK" then [] else ["-deadlock"]) @ [file (#model c)],
                        dir = SOME dir, stdin = "", stdout = out, stderr = out, timeout = 1800}
-      val () = rmTree (dir ^ "/states")
+      val () = (rmTree (dir ^ "/states"); rmTree modules)
       val said = read out
       val violated = between ("Error: Invariant ", " is violated", said)
       val holds = code = 0 andalso String.isSubstring "Model checking completed. No error has been found." said
