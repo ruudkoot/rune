@@ -2594,6 +2594,85 @@ operation, that of a cancelled one too, the system touches the buffer until
 then, some completions come to another context than their operation's, and the
 buffer of a lazy record is the backend's.
 
+## The scheduler's queues
+
+Which task a worker runs next where several workers share the work, how one
+that has none finds some, and how it sleeps and is woken, is a module of its
+own, `runtime/scheduler.c` (`runtime/scheduler.h`), which knows nothing of a
+VM, a heap or a value: a task is a `SchedTask` in something of the caller's,
+a worker is a number, and a sleep and a message are two functions of the
+caller's. **No VM is made with it yet**: the workers of the concurrent-runtime
+roadmap are connected to it by the second half of its M15. A program with one
+worker does not come here then either, and keeps the plain queue of
+`runtime/fiber.c`, with its order and its counts.
+
+**Where a task waits its turn.** A worker has a *slot* for the task that was
+made ready last, which runs next, since what it needs is in the caches; a
+*deque* of 256 places for what the slot held before, of which its owner takes
+the newest and others the oldest (Chase and Lev's); and a queue *behind*, first
+in, first out, for a task that gave up its turn and for what the worker heard
+of from outside. One *injection queue* for all, under a lock, takes what no
+worker made ready. All of them can be taken from by every worker, the slot
+too: whatever lies behind a task that computes for ever is somebody else's to
+run. After three tasks from the slot the other queues have a turn, and every
+61 tasks each of the queues that come last otherwise comes first once.
+
+A queue of a worker's that is full gives its older half to the injection queue
+and does not grow: a growing array would ask for memory where a task is made
+ready, which cannot fail, and the old one would have to be kept until no thief
+reads it, while a worker with 256 tasks waiting has enough for all.
+
+**Finding work.** A worker with nothing of its own looks at every other
+worker once, in an order drawn anew, and at the injection queue, and takes one
+task; from a deque with more than 32 it takes half. Workers that sleep are
+passed over by a word of bits, without a look at their memory. At most half
+of the workers that are awake search at once. Nobody looks around in a loop
+or waits with a time limit for work to come: after one round the worker goes
+to sleep.
+
+**Sleeping and waking.** Whoever puts a task in a queue then sees to it that
+a worker comes by: if one searches, that is enough; if none does and one
+sleeps, it is sent a message, and counts as a searcher from that moment on.
+So a hundred tasks made ready at once wake one worker, and the last searcher
+to find a task wakes the next. A worker that is to sleep registers first and
+then looks at every queue once more, every worker and not the last searcher
+alone, since one that was not allowed to search may be the only one to see a
+task that was put down meanwhile. Between the two there is a fence, as there
+is one between a task put down and the look for a sleeper, so that not both
+miss the other. The look is a fence and a plain read of one word: with nobody
+asleep, making a task ready writes nothing that another worker reads.
+
+A worker sleeps in the context of its operations
+([Operations that wait](#operations-that-wait)), so what wakes it may be a
+completion or a time of its own, and not a message; `sched_next` then gives
+`NULL`, and the caller hears its context, says what became ready
+(`sched_behind`) and asks again before it runs anything. What another thread
+leaves for a worker, a timer it is to wait for or an operation to start, it
+announces by `sched_tell`: a worker asleep until a later time gets a message,
+and one that is awake hears its context once more before it sleeps.
+
+**A task that waits is in one place.** Who takes a task may run it at once.
+So a task that waits is first made known to who will wake it and then put
+away, its context saved and its worker off its stack, and only then does the
+worker let go of it (`sched_leaves`). One that is woken before that is put in
+no queue by who wakes it: each of the two writes the task's word by one
+exchange, and the second puts it in a queue. A task that is made ready twice
+ends the process, since two then believe that it is theirs.
+
+**The rest of the caller's.** While all workers stand still `sched_each`
+gives every task that is ready, for the roots of a collection; `sched_over`
+ends the whole for good; `sched_alone` begins again with one worker in the
+child of a fork. `sched_counts` says what was done: tasks, steals, looks at
+other workers, sleeps, messages, and messages for nothing.
+
+**What it is held to.** The rule by which workers sleep and are woken is
+`allcheck` of `tests/concurrency/models/Park.tla`, and what a context of
+operations adds to it `Ring.tla`; `tests/runtime/scheduler_test.c` forces
+each counterexample of those models on the C, runs thousands of tasks on 2 to
+16 threads and counts each once; and GenMC tries every execution that the
+memory model of C allows in a few steps of the file as it stands
+([testing.md](testing.md), *The scheduler's queues*).
+
 ## Asking from inside
 
 Most of this page is visible to a program through `Runtime`, which is Rune's

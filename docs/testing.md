@@ -3658,7 +3658,7 @@ test-tsan` runs the tag `test-tsan`: `tests/lang` interpreted and with
 every function compiled at tier 2 (`lang/register-tsan/*`,
 `lang/register-tsan-opt/*`), the C tests of `tests/runtime`
 (`concurrency/tsan/heap`, `concurrency/tsan/cells`, `concurrency/tsan/io/*`,
-`ffi/runtime-tsan`), the refusals of the loader and the options
+`concurrency/tsan/scheduler/*`, `ffi/runtime-tsan`), the refusals of the loader and the options
 (`concurrency/tsan/refusals`), two VMs of one process
 (`concurrency/tsan/vms/*`, below), and
 `concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
@@ -3750,11 +3750,53 @@ alone; `serve-tried:C` and `serve-lazy:C` are the same with receives that say
 On Windows the test works in a directory of its own under `%TEMP%`, which goes
 with it.
 
+### The scheduler's queues
+
+`tests/runtime/scheduler_test.c` (`tests/runner/schedulertests.sml`) holds
+`runtime/scheduler.c` ([runtime.md](runtime.md), *The scheduler's queues*) with
+no VM: its tasks are functions of the test and its workers threads. It has the
+file in it, compiled with `RUNE_PLACES`, by which the module calls the test at
+each place of its protocol (`SCHED_AT_*`), and the test holds a worker there.
+
+* `order`: what one thread sees: who runs next, what a thief gets, what a full
+  queue gives away, the child of a fork.
+* `queues`: a worker's queues and three thieves. It goes on until a thief has
+  taken a deque's last task from under its owner a hundred times and a queue has
+  been full, and says how often that was.
+* `park`: sixteen schedules, one for each counterexample of `Park.tla` and
+  `Ring.tla` and for each rule beside them, which come about in every run: a
+  worker is held at a place until another is where the schedule has it.
+* `once N`: N workers and thousands of tasks that make, wake, yield and wait
+  for one another, each counted, until every kind of steal has been seen.
+* `knob SEED`: three workers with few tasks, held up at random at the places.
+
+A task that is *stranded* is seen at once and not by a time limit: a task is in
+a queue, a worker sleeps with no message, and every other sleeps too or is in a
+task that ends only when others have run. The parts are
+`concurrency/queues/exactly-once/*`, `concurrency/directed/park` (`check`),
+`concurrency/knob/scheduler/*`, all of them under ThreadSanitizer
+`concurrency/tsan/scheduler/*`, and the test built for a 32-bit x86, whose
+counters end sooner, and for Windows `concurrency/scheduler/*`. By hand it is
+`build/scheduler_test [PART]`.
+
+**GenMC.** `concurrency/queues/genmc` has GenMC run every execution that the
+memory model of C11 (RC11) and that below it (IMM) allow in a few steps of two
+or three threads on the module as it stands, which
+`tests/concurrency/genmc/scheduler_harness.c` includes: the last task of a
+deque, a full one, the slot, a wake against a sleep, a task let go of.
+`scenarios.tsv` lists the scenarios, each with the number of executions, which
+tells one that has lost a step. What a relaxed store in the wrong place does is
+seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built
+from its source with an LLVM of versions 15 to 20 and found by `GENMC` or the
+`PATH`; no package has it, and the nightly of CI does without. By hand it is
+`bin/rune-test concurrency-genmc [SCENARIO...]`.
+
 ### The protocol models
 
 `tests/concurrency/models` holds the protocols of the runtime with several
 workers, written before their C and kept beside it: `Park.tla`, a pool of
-workers that sleep and are woken; `Stop.tla`, the stop of every worker for a
+workers that sleep and are woken; `Ring.tla`, the same where a worker sleeps in
+the context of its operations, for a completion or a time; `Stop.tla`, the stop of every worker for a
 collection; `Thunk.tla` and `Owner.tla`, a suspension that several workers
 evaluate and who owns it; and `Suspend.pml`, a fiber's park and unpark. Each
 says at its head which of its forms the runtime takes.
@@ -4007,7 +4049,9 @@ compiled, to its run. `concurrency/mutants/ID` (the nightly) builds the VM with 
 ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
-whose sources `mutants-compile` leaves to this run) and runs the row's program,
+whose sources `mutants-compile` leaves to this run; where it is
+`tests/runtime/scheduler_test`, the part of that test the row names; and where it
+is the harness of GenMC, the scenarios it names, on the edited file) and runs the row's program,
 compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
@@ -4037,7 +4081,7 @@ are cheap and see most:
 | 1 | `concurrency/workers/N` | the suite on 2, 4 and 8 workers with a small nursery, each output a property that no schedule changes | profile `vm`, nightly |
 | 2 | `concurrency/heap/N` | the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
 | 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above) | profile `vm`, nightly, and a change to the C of `runtime/` |
-| 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own deque | profile `vm`, nightly |
+| 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the suite with the seeded knob, which delays a worker at the points of the idle protocol | nightly |
 
