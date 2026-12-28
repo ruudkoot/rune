@@ -1645,9 +1645,10 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
 /* Fiber.pending: what is there; more of it; and less. Another worker may put
-   something there meanwhile */
+   something there meanwhile, but where there is one (value.h,
+   RUNE_ONE_WORKER) */
 static inline int fiber_pending(const Fiber *f) {
-#if defined(__GNUC__)
+#if defined(__GNUC__) && !defined(RUNE_ONE_WORKER)
     return __atomic_load_n(&f->pending, __ATOMIC_RELAXED);
 #else
     return f->pending;
@@ -1669,7 +1670,7 @@ static inline void fiber_pends_not(Fiber *f, int kinds) {
 }
 /* The running fiber's mask. Another worker may ask of it (runtime/parking.h) */
 static inline void fiber_masks(Fiber *f, int masked) {
-#if defined(__GNUC__)
+#if defined(__GNUC__) && !defined(RUNE_ONE_WORKER)
     __atomic_store_n(&f->interrupt_mask, masked, __ATOMIC_RELAXED);
 #else
     f->interrupt_mask = masked;
