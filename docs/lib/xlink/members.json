@@ -55,6 +55,20 @@
     },
     {
      "kind": "datatype",
+     "name": "endpoint",
+     "spec": "datatype endpoint =\n    RemoteEndpoint of {label : string option, href : string, role : string option, title : string option}\n  | LocalEndpoint of {label : string option, role : string option, title : string option}",
+     "doc": "A participating endpoint of an extended link: either a remote locator or a\nlocal resource.\n\n",
+     "page": "sig/XLINK.md#type-endpoint"
+    },
+    {
+     "kind": "type",
+     "name": "traversal",
+     "spec": "type traversal = {\n  arc : arc_traversal,\n  from : endpoint,\n  to : endpoint\n}",
+     "doc": "A resolved traversal connecting a starting endpoint to an ending endpoint\nunder a specific arc of an extended link.\n\n",
+     "page": "sig/XLINK.md#type-traversal"
+    },
+    {
+     "kind": "datatype",
      "name": "link",
      "spec": "datatype link =\n    SimpleLink of simple_link\n  | ExtendedLink of extended_link",
      "doc": "A top-level or nested link extracted from an XML document or stream.\n\n",
@@ -64,21 +78,21 @@
      "kind": "exception",
      "name": "XLinkError",
      "spec": "exception XLinkError of {code : string, message : string, span : XmlPos.span option}",
-     "doc": "Raised by `extractDocument` and `extractStream` on malformed XLink\nattributes or missing required attributes.\n\n",
+     "doc": "Raised by `extractDocument` and `extractStream` on malformed XLink\nattributes, missing required attributes, or duplicate arc pairs.\n\n",
      "page": "sig/XLINK.md#exn-xlinkerror"
     },
     {
      "kind": "val",
      "name": "extractDocument",
      "spec": "val extractDocument : Xml.document -> link list",
-     "doc": "`extractDocument doc` extracts all XLink simple and extended links from\n`doc` in document start-element order.\n\n**Raises** `XLinkError` if an element has an invalid `xlink:type`,\n`xlink:show`, `xlink:actuate`, non-NCName label/from/to, or a locator\nmissing `xlink:href`.\n\n**Example** `case extractDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"https://example.org/\\\"/>\") of [SimpleLink s] => #href s = SOME \"https://example.org/\" | _ => false`\n\n",
+     "doc": "`extractDocument doc` extracts all XLink simple and extended links from\n`doc` in document start-element order.\n\n**Raises** `XLinkError` if an element has an invalid `xlink:type`,\n`xlink:show`, `xlink:actuate`, non-NCName label/from/to, a locator\nmissing `xlink:href`, or duplicate `(from, to)` arc pairs in an extended\nlink.\n\n**Example** `case extractDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"https://example.org/\\\"/>\") of [SimpleLink s] => #href s = SOME \"https://example.org/\" | _ => false`\n\n",
      "page": "sig/XLINK.md#val-extractdocument"
     },
     {
      "kind": "val",
      "name": "extractStream",
      "spec": "val extractStream : XmlStream.reader -> link list",
-     "doc": "`extractStream r` extracts all XLink simple and extended links from pull\nreader `r` in document start-element order.\n\n**Raises** `XLinkError` with the offending element span on malformed XLink\nattributes or a locator missing `xlink:href`.\n\n**Example** `extractStream (XmlStream.fromString XmlConfig.default \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"u\\\"/>\") = extractDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"u\\\"/>\")`\n\n",
+     "doc": "`extractStream r` extracts all XLink simple and extended links from pull\nreader `r` in document start-element order.\n\n**Raises** `XLinkError` with the offending element span on malformed XLink\nattributes, a locator missing `xlink:href`, or duplicate `(from, to)` arc\npairs in an extended link.\n\n**Example** `extractStream (XmlStream.fromString XmlConfig.default \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"u\\\"/>\") = extractDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"u\\\"/>\")`\n\n",
      "page": "sig/XLINK.md#val-extractstream"
     },
     {
@@ -87,6 +101,20 @@
      "spec": "val validateDocument : Xml.document -> {code : string, message : string} list",
      "doc": "`validateDocument doc` checks all XLink 1.1 attribute and structural\nconstraints on `doc` and returns every violation as `{code, message}`.\n\n**Example** `null (validateDocument (Xml.parse \"<a xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:href=\\\"https://example.org/\\\" xl:show=\\\"new\\\"/>\"))`\n\n",
      "page": "sig/XLINK.md#val-validatedocument"
+    },
+    {
+     "kind": "val",
+     "name": "resolveHref",
+     "spec": "val resolveHref : Uri.t option * string -> Uri.t option",
+     "doc": "`resolveHref (baseUri, href)` resolves IRI reference `href` against\noptional `baseUri`, returning `NONE` if `href` is not a valid RFC 3987 IRI.\n\n**Example** `Option.map Uri.toString (resolveHref (SOME (Uri.parse (Uri.Rfc3987, \"https://example.org/a/b.xml\")), \"../c.xml\")) = SOME \"https://example.org/c.xml\"`\n\n",
+     "page": "sig/XLINK.md#val-resolvehref"
+    },
+    {
+     "kind": "val",
+     "name": "resolveArcs",
+     "spec": "val resolveArcs : extended_link -> traversal list",
+     "doc": "`resolveArcs ext` resolves all traversal arcs of extended link `ext` into\nconcrete `(from, to)` endpoint pairs per XLink 1.1 section 5.1.3.\n\nOmitted `from` or `to` labels match all participating locators and\nresources of `ext` in document order.\n\n**Example** `case extractDocument (Xml.parse \"<e xmlns:xl=\\\"http://www.w3.org/1999/xlink\\\" xl:type=\\\"extended\\\"><l xl:type=\\\"locator\\\" xl:href=\\\"u\\\" xl:label=\\\"a\\\"/><r xl:type=\\\"resource\\\" xl:label=\\\"b\\\"/><a xl:type=\\\"arc\\\" xl:from=\\\"b\\\" xl:to=\\\"a\\\"/></e>\") of [ExtendedLink e] => List.length (resolveArcs e) = 1 | _ => false`\n\n",
+     "page": "sig/XLINK.md#val-resolvearcs"
     }
    ]
   }

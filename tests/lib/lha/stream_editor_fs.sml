@@ -212,12 +212,98 @@ struct
       check ("LhaStream.writeToOutstream roundtrip", got = Byte.stringToBytes "lha-writeToOutstream")
     end
 
+  fun testStreamSfxDecoyEditorMetaAndFsFixes () =
+    let
+      (* 1. LhaStream skips SFX stub with decoy "-lh5-" bytes *)
+      val decoy = Byte.stringToBytes "MZstub-lh5-decoy-invalid-header-padding-0123456789"
+      val sfxOpts : Lha.write_options = {
+        headerLevel = LhaFormat.Level2, defaultMethod = LhaFormat.Lh5, fallbackToStore = false,
+        hostOs = LhaFormat.Unix, encoding = Encoding.Utf8, emitCodepage = false,
+        emitWindowsTimestamps = false, emit64BitSizes = false, prefix = decoy,
+        reproducible = false, fixedTime = NONE, sortEntries = false, maxStreamBufferBytes = 1024 * 1024
+      }
+      val payload = mkRepeat ("SFX decoy streaming verification line 0123456789!\n", 40)
+      val sfxBytes = Lha.createBytes sfxOpts [{header = Lha.makeEntryHeader "real.txt", data = payload}]
+      val rSfx = LhaStream.readFromBytes Lha.defaultReadOptions sfxBytes
+      val seSfx = Option.valOf (LhaStream.nextEntry rSfx)
+      (* Also exercise 1-byte readChunk loop over multi-KiB payload *)
+      val acc1 = ByteBuf.new 2048
+      fun drain1 () =
+        let val c = LhaStream.readChunk (seSfx, 1)
+        in if Word8Vector.length c = 0 then () else (ByteBuf.pushBytes (acc1, c); drain1 ()) end
+      val () = drain1 ()
+      val _ = LhaStream.finishReader rSfx
+
+      (* 2. LhaEditor: setMetadata (atime/ctime/comment) preserved on raw copy AND across replaceBytes *)
+      val tM = Option.valOf (ArchiveTime.unixU32ToInstant 0w1700000000)
+      val tA = Option.valOf (ArchiveTime.unixU32ToInstant 0w1700000200)
+      val tC = Option.valOf (ArchiveTime.unixU32ToInstant 0w1699999800)
+      val a0B = Lha.createBytes Lha.defaultWriteOptions [
+        {header = Lha.makeEntryHeader "raw_meta.txt", data = mkRepeat ("raw-copy-timestamps ", 20)},
+        {header = Lha.makeEntryHeader "repl_meta.txt", data = Byte.stringToBytes "old"}
+      ]
+      val a0 = Lha.openBytes a0B
+      val rawBefore = Lha.readRawCompressed (a0, Lha.entryAt (a0, 0))
+      val ed = LhaEditor.openBytes a0B
+      val () = LhaEditor.setMetadata ed ("raw_meta.txt", {
+        mtime = SOME tM, atime = SOME tA, ctime = SOME tC,
+        unixMode = NONE, comment = SOME "patched-raw", level = NONE, extraHeaders = NONE, method = NONE
+      })
+      val () = LhaEditor.setMetadata ed ("repl_meta.txt", {
+        mtime = SOME tM, atime = NONE, ctime = NONE,
+        unixMode = SOME 0wx81ED, comment = SOME "keep-after-replace", level = NONE, extraHeaders = NONE, method = NONE
+      })
+      val () = LhaEditor.replaceBytes ed ("repl_meta.txt", Byte.stringToBytes "new-content")
+      val a1B = LhaEditor.commitToBytes Lha.defaultWriteOptions ed
+      val () = LhaEditor.close ed
+      val a1 = Lha.openBytes a1B
+      val eRaw = Option.valOf (Lha.find (a1, "raw_meta.txt"))
+      val eRepl = Option.valOf (Lha.find (a1, "repl_meta.txt"))
+
+      (* 3. LhaFs.extractToDir enforces stricter extract_options maxEntryUncompressed on already-opened archive *)
+      val base = OS.FileSys.tmpName ()
+      val () = rmTree base
+      val () = OS.FileSys.mkDir base
+      val d0 = Lha.defaultLimits
+      val capOpts : LhaFs.extract_options = {
+        readOptions = {
+          limits = {
+            maxEntries = #maxEntries d0, maxEntryUncompressed = SOME (IntInf.fromInt 4),
+            maxTotalUncompressed = #maxTotalUncompressed d0, maxCompressionRatio = #maxCompressionRatio d0,
+            ratioMinBytes = #ratioMinBytes d0, maxHeaderBytes = #maxHeaderBytes d0,
+            maxExtendedHeaders = #maxExtendedHeaders d0, maxScanBytes = #maxScanBytes d0,
+            allowPrefixBytes = #allowPrefixBytes d0, allowTrailingBytes = #allowTrailingBytes d0,
+            allowDuplicateNames = #allowDuplicateNames d0
+          },
+          defaultEncoding = Encoding.Utf8, encodingOverride = NONE,
+          textErrorMode = Encoding.Strict, normalizeDosCase = false
+        },
+        overwrite = LhaFs.Overwrite, symlinks = LhaFs.SymlinkReject,
+        restoreTimestamps = false, restorePermissions = false, stripSpecialModeBits = true, filter = NONE
+      }
+      val fsCapBlocked =
+        (ignore (LhaFs.extractToDir capOpts {archive = a1, destDir = base ^ "/out"}); false)
+        handle Lha.LhaError {kind = Lha.OutputLimitExceeded, ...} => true
+      val () = rmTree base
+    in
+      check ("LhaStream skips SFX decoy -lh5- and 1-byte readChunk recovers payload",
+             #name (LhaStream.entryInfo seSfx) = "real.txt" andalso ByteBuf.toVector acc1 = payload);
+      check ("LhaEditor raw-copy preserves compressed bytes and patches atime/ctime",
+             Lha.readRawCompressed (a1, eRaw) = rawBefore andalso
+             #atimeUtc eRaw = SOME tA andalso #ctimeUtc eRaw = SOME tC andalso #comment eRaw = "patched-raw");
+      check ("LhaEditor replaceBytes preserves queued setMetadata comment/mode",
+             #comment eRepl = "keep-after-replace" andalso #unixMode eRepl = SOME 0wx81ED andalso
+             Lha.readEntryText (a1, eRepl) = "new-content");
+      check ("LhaFs extractToDir enforces extract_options maxEntryUncompressed", fsCapBlocked)
+    end
+
   val tests =
     Test.describe "lha/stream_editor_fs" [
       Test.it "stream-seekable-pipe-and-1byte-pull" testStreamSeekablePipeAnd1BytePull,
       Test.it "write-to-outstream" testWriteToOutstream,
       Test.it "editor-surgical-convert-and-append" testEditorSurgicalConvertAndAppend,
-      Test.it "fs-pack-extract-and-security" testFsPackExtractAndSecurity
+      Test.it "fs-pack-extract-and-security" testFsPackExtractAndSecurity,
+      Test.it "stream-sfx-decoy-editor-meta-and-fs-fixes" testStreamSfxDecoyEditorMetaAndFsFixes
     ]
 end
 

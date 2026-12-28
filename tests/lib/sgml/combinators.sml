@@ -104,11 +104,71 @@ struct
     in ()
     end
 
+  fun testValidationPathAndPushRegressions () =
+    let
+      fun raisesErr f = (ignore (f ()); false) handle SgmlPos.SgmlError _ => true
+
+      (* SgmlBuild name validation catches injection characters past index 0 *)
+      val () = check ("SgmlBuild.el rejects injection name 'a><b>'",
+        raisesErr (fn () => SgmlBuild.el "a><b>" [] []))
+      val () = check ("SgmlBuild.attr rejects bad name 'x=1'",
+        raisesErr (fn () => SgmlBuild.attr ("x=1", "v")))
+
+      (* SgmlBuild.validate checks IDREFS, duplicate attrs, #REQUIRED, #FIXED, CDATA element children *)
+      val dtd = SgmlDtd.parseDtd SgmlConfig.default
+        "<!ELEMENT d - - (sc)><!ELEMENT sc - - CDATA><!ATTLIST d id ID #REQUIRED refs IDREFS #IMPLIED fx CDATA #FIXED \"ok\">"
+      val badRefs = SgmlBuild.docWith {
+        decl = SgmlDecl.basic, doctypeName = SOME "D", publicId = NONE, systemId = NONE,
+        dtd = dtd, prolog = [], epilog = []
+      } (SgmlBuild.el "D" [
+          SgmlBuild.idAttr ("ID", "x1"),
+          {name = "REFS", value = "x1 missing", attrType = SgmlDtd.IdRefs, specified = true}
+        ] [SgmlBuild.node (SgmlBuild.el "SC" [] [])])
+      val () = check ("SgmlBuild.validate catches unresolved IDREFS",
+        raisesErr (fn () => SgmlBuild.validate badRefs))
+
+      val badCdataChild = SgmlBuild.docWith {
+        decl = SgmlDecl.basic, doctypeName = SOME "D", publicId = NONE, systemId = NONE,
+        dtd = dtd, prolog = [], epilog = []
+      } (SgmlBuild.el "D" [SgmlBuild.idAttr ("ID", "x1")] [
+          SgmlBuild.node (SgmlBuild.el "SC" [] [SgmlBuild.node (SgmlBuild.el "BAD" [] [])])
+        ])
+      val () = check ("SgmlBuild.validate rejects child element inside CDATA element",
+        raisesErr (fn () => SgmlBuild.validate badCdataChild))
+
+      (* SgmlPath rejects trailing garbage in indices and empty concur qualifier *)
+      val () = check ("SgmlPath rejects non-digit index '/a/b[1abc]'",
+        raisesErr (fn () => SgmlPath.parse "/a/b[1abc]"))
+      val () = check ("SgmlPath rejects empty concur '^()'",
+        raisesErr (fn () => SgmlPath.parse "^()/a"))
+
+      (* pushDecoder rejects feed after finishPush & handles 1-byte %ign; marked section *)
+      val msSrc =
+        "<!DOCTYPE d [<!ELEMENT d - - (#PCDATA)><!ENTITY % ign \"IGNORE\">]><d>a<![ %ign; [skip]]>b</d>"
+      val bv = Byte.stringToBytes msSrc
+      val n = Word8Vector.length bv
+      fun feedAll (i, pd, acc) =
+        if i >= n then (acc @ SgmlStream.finishPush pd, pd)
+        else
+          let val (evs, pd') = SgmlStream.feed (pd, Word8VectorSlice.slice (bv, i, SOME 1))
+          in feedAll (i + 1, pd', acc @ evs)
+          end
+      val cfgC = SgmlConfig.withCoalesceText true SgmlConfig.default
+      val (pushEvs, finishedPd) = feedAll (0, SgmlStream.pushDecoder cfgC, [])
+      val pullEvs = SgmlStream.toList (SgmlStream.fromString cfgC msSrc)
+      val () = check ("1-byte push handles %ign; marked section identically to pull",
+        length pushEvs = length pullEvs)
+      val () = check ("feed after finishPush raises SgmlError",
+        raisesErr (fn () => SgmlStream.feed (finishedPd, Word8VectorSlice.full (Byte.stringToBytes "x"))))
+    in ()
+    end
+
   val suite =
     Test.describe "sgml/combinators" [
       Test.it "builders_and_validation" testBuildersAndValidation,
       Test.it "stream_pull_push_writer_parity" testStreamPullPushWriterParity,
-      Test.it "cursor_axes" testCursorAxes
+      Test.it "cursor_axes" testCursorAxes,
+      Test.it "validation_path_and_push_regressions" testValidationPathAndPushRegressions
     ]
 end
 

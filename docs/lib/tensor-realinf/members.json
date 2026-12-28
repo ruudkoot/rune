@@ -8,14 +8,14 @@
      "kind": "val",
      "name": "realBallDtype",
      "spec": "val realBallDtype : int -> RealBall.t TensorDtype.dtype",
-     "doc": "`realBallDtype prec` constructs a `RealBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0`.\n\n",
+     "doc": "`realBallDtype prec` constructs a `RealBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0` or `LimitExceeded` if `prec > BigFloat.maxPrecBits`.\n\n",
      "page": "sig/TENSOR_REALINF.md#val-realballdtype"
     },
     {
      "kind": "val",
      "name": "complexBallDtype",
      "spec": "val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype",
-     "doc": "`complexBallDtype prec` constructs a `ComplexBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0`.\n\n",
+     "doc": "`complexBallDtype prec` constructs a `ComplexBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0` or `LimitExceeded` if `prec > BigFloat.maxPrecBits`.\n\n",
      "page": "sig/TENSOR_REALINF.md#val-complexballdtype"
     },
     {

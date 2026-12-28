@@ -170,6 +170,106 @@ struct
   fun failSyn msg = GraphIoError.fail (GraphIoError.SyntaxError, "GEXF", msg)
   fun failVal msg = GraphIoError.fail (GraphIoError.ValidationError, "GEXF", msg)
 
+  fun trimWS (s : string) : string =
+    let
+      val n = size s
+      fun isWS c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
+      fun lo i = if i >= n orelse not (isWS (String.sub (s, i))) then i else lo (i + 1)
+      fun hi i = if i <= 0 orelse not (isWS (String.sub (s, i - 1))) then i else hi (i - 1)
+      val a = lo 0
+      val b = hi n
+    in
+      if b <= a then "" else String.substring (s, a, b - a)
+    end
+
+  fun isStrictIntLexeme (s : string) : bool =
+    let val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun allDigits i =
+            if i >= n then true
+            else Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
+        in
+          i0 < n andalso allDigits i0
+        end
+    end
+
+  fun isStrictRealLexeme (s : string) : bool =
+    let val n = size s
+    in
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun skipDigits i =
+            if i < n andalso Char.isDigit (String.sub (s, i)) then skipDigits (i + 1) else i
+          val i1 = skipDigits i0
+          val hasIntDigits = i1 > i0
+          val (i2, hasFracDigits) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = skipDigits (i1 + 1)
+              in (j, j > i1 + 1) end
+            else (i1, false)
+        in
+          if not (hasIntDigits orelse hasFracDigits) then false
+          else if i2 = n then true
+          else
+            let val ce = String.sub (s, i2)
+            in
+              if ce = #"e" orelse ce = #"E" then
+                let
+                  val e0 = i2 + 1
+                  val e1 =
+                    if e0 < n andalso (String.sub (s, e0) = #"+" orelse String.sub (s, e0) = #"-") then e0 + 1
+                    else e0
+                  val e2 = skipDigits e1
+                in
+                  e2 > e1 andalso e2 = n
+                end
+              else false
+            end
+        end
+    end
+
+  fun normRealForSml (s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 2)
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            (if c = #"-" then CharBuf.pushChar (buf, #"~")
+             else if c = #"+" then ()
+             else CharBuf.pushChar (buf, c));
+            loop (i + 1)
+          end
+    in
+      loop 0;
+      CharBuf.toString buf
+    end
+
+  fun parseRealVal (what : string, raw : string) : real =
+    let val s = trimWS raw
+    in
+      if not (isStrictRealLexeme s) then failVal ("invalid " ^ what ^ ": " ^ raw)
+      else
+        case Real.fromString (normRealForSml s) of
+          SOME w => if Real.isFinite w then w else failVal ("non-finite " ^ what ^ ": " ^ raw)
+        | NONE => failVal ("invalid " ^ what ^ ": " ^ raw)
+    end
+
+  fun fmtReal (x : real) : string =
+    if not (Real.isFinite x) then failVal "cannot serialize non-finite real in GEXF"
+    else if Real.== (x, 0.0) then "0.0"
+    else String.translate (fn #"~" => "-" | c => String.str c) (Real.toString x)
+
   fun mapXmlExn (XmlPos.XmlError err) =
         let
           val code =
@@ -462,18 +562,15 @@ struct
       val weight =
         case getAttr (el, "weight") of
           NONE => NONE
-        | SOME s =>
-            (case Real.fromString s of
-               SOME w => if Real.isFinite w then SOME w else failVal ("non-finite edge weight: " ^ s)
-             | NONE => failVal ("invalid edge weight: " ^ s))
+        | SOME s => SOME (parseRealVal ("edge weight", s))
       val spellsAcc = ref ([] : spell list)
       val attAcc = ref ([] : att_value list)
       val extAcc = ref ([] : ext_elem list)
       fun step (Xml.Element ch) =
             if isGexfElem (ch, "spells") then
-              spellsAcc := !spellsAcc @ parseSpellsElem ch
+              spellsAcc := List.revAppend (parseSpellsElem ch, !spellsAcc)
             else if isGexfElem (ch, "attvalues") then
-              attAcc := !attAcc @ parseAttValuesElem (lim, ch, attrCount)
+              attAcc := List.revAppend (parseAttValuesElem (lim, ch, attrCount), !attAcc)
             else
               extAcc := xmlElemToExt (lim, depth + 1, ch) :: !extAcc
         | step _ = ()
@@ -489,8 +586,8 @@ struct
         startTime = getAttr (el, "start"),
         endTime = getAttr (el, "end"),
         timestamp = getAttr (el, "timestamp"),
-        spells = !spellsAcc,
-        attvalues = !attAcc,
+        spells = List.rev (!spellsAcc),
+        attvalues = List.rev (!attAcc),
         extensions = List.rev (!extAcc)
       }
     end
@@ -511,11 +608,11 @@ struct
       val extAcc = ref ([] : ext_elem list)
       fun step (Xml.Element ch) =
             if isGexfElem (ch, "parents") then
-              parentsAcc := !parentsAcc @ parseParentsElem ch
+              parentsAcc := List.revAppend (parseParentsElem ch, !parentsAcc)
             else if isGexfElem (ch, "spells") then
-              spellsAcc := !spellsAcc @ parseSpellsElem ch
+              spellsAcc := List.revAppend (parseSpellsElem ch, !spellsAcc)
             else if isGexfElem (ch, "attvalues") then
-              attAcc := !attAcc @ parseAttValuesElem (lim, ch, attrCount)
+              attAcc := List.revAppend (parseAttValuesElem (lim, ch, attrCount), !attAcc)
             else if isGexfElem (ch, "nodes") then
               List.app (fn Xml.Element nEl =>
                 if isGexfElem (nEl, "node") then
@@ -537,12 +634,12 @@ struct
         id = id,
         label = label,
         pid = pid,
-        parents = !parentsAcc,
+        parents = List.rev (!parentsAcc),
         startTime = getAttr (el, "start"),
         endTime = getAttr (el, "end"),
         timestamp = getAttr (el, "timestamp"),
-        spells = !spellsAcc,
-        attvalues = !attAcc,
+        spells = List.rev (!spellsAcc),
+        attvalues = List.rev (!attAcc),
         children = List.rev (!childrenAcc),
         edges = List.rev (!edgesAcc),
         extensions = List.rev (!extAcc)
@@ -769,7 +866,7 @@ struct
         @ [XmlBuild.attr ("source", #source e), XmlBuild.attr ("target", #target e)]
         @ optAttr ("type", Option.map edgeTypeToString (#edgeType e))
         @ optAttr ("label", #label e)
-        @ optAttr ("weight", Option.map Real.toString (#weight e))
+        @ optAttr ("weight", Option.map fmtReal (#weight e))
         @ optAttr ("start", #startTime e)
         @ optAttr ("end", #endTime e)
         @ optAttr ("timestamp", #timestamp e)
@@ -888,47 +985,118 @@ struct
       Real.fromLargeInt totalDays
     end
 
-  fun parseIsoDate (s : string) : real option =
+  fun isLeapYear (y : int) : bool =
+    (y mod 4 = 0 andalso y mod 100 <> 0) orelse y mod 400 = 0
+
+  fun daysInMonth (y : int, m : int) : int =
+    case m of
+      1 => 31
+    | 2 => if isLeapYear y then 29 else 28
+    | 3 => 31
+    | 4 => 30
+    | 5 => 31
+    | 6 => 30
+    | 7 => 31
+    | 8 => 31
+    | 9 => 30
+    | 10 => 31
+    | 11 => 30
+    | 12 => 31
+    | _ => 0
+
+  fun parseIsoDatePrefix (s : string) : real option =
     if size s < 10 then NONE
     else if String.sub (s, 4) <> #"-" orelse String.sub (s, 7) <> #"-" then NONE
     else
       case (parseDigits (s, 0, 4), parseDigits (s, 5, 2), parseDigits (s, 8, 2)) of
         (SOME y, SOME m, SOME d) =>
-          if m >= 1 andalso m <= 12 andalso d >= 1 andalso d <= 31 then
+          if m >= 1 andalso m <= 12 andalso d >= 1 andalso d <= daysInMonth (y, m) then
             SOME (daysFromCivil (y, m, d))
           else NONE
       | _ => NONE
 
-  fun parseTime (fmt : time_format) (s : string) : real =
-    case fmt of
-      TimeInteger =>
-        (case IntInf.fromString s of
-           SOME i => Real.fromLargeInt i
-         | NONE => failVal ("invalid integer timestamp: " ^ s))
-    | TimeDouble =>
-        (case Real.fromString s of
-           SOME x => if Real.isFinite x then x else failVal ("non-finite timestamp: " ^ s)
-         | NONE => failVal ("invalid double timestamp: " ^ s))
-    | TimeFloat =>
-        (case Real.fromString s of
-           SOME x => if Real.isFinite x then x else failVal ("non-finite timestamp: " ^ s)
-         | NONE => failVal ("invalid float timestamp: " ^ s))
-    | TimeDate =>
-        (case parseIsoDate s of
-           SOME d => d
-         | NONE => failVal ("invalid ISO date timestamp: " ^ s))
-    | TimeDateTime =>
-        (case parseIsoDate s of
-           NONE => failVal ("invalid ISO dateTime timestamp: " ^ s)
-         | SOME days =>
-             if size s = 10 then days * 86400.0
-             else if size s >= 19 andalso (String.sub (s, 10) = #"T" orelse String.sub (s, 10) = #" ")
-                     andalso String.sub (s, 13) = #":" andalso String.sub (s, 16) = #":" then
-               case (parseDigits (s, 11, 2), parseDigits (s, 14, 2), parseDigits (s, 17, 2)) of
-                 (SOME hh, SOME mm, SOME ss) =>
-                   days * 86400.0 + Real.fromInt (hh * 3600 + mm * 60 + ss)
-               | _ => failVal ("invalid ISO dateTime clock: " ^ s)
-             else failVal ("invalid ISO dateTime timestamp: " ^ s))
+  fun parseTime (fmt : time_format) (raw : string) : real =
+    let val s = trimWS raw
+    in
+      case fmt of
+        TimeInteger =>
+          if not (isStrictIntLexeme s) then failVal ("invalid integer timestamp: " ^ raw)
+          else
+            let
+              val sml =
+                if String.sub (s, 0) = #"+" then String.extract (s, 1, NONE)
+                else if String.sub (s, 0) = #"-" then "~" ^ String.extract (s, 1, NONE)
+                else s
+            in
+              case IntInf.fromString sml of
+                SOME i =>
+                  let val r = Real.fromLargeInt i
+                  in if Real.isFinite r then r else failVal ("non-finite integer timestamp: " ^ raw) end
+              | NONE => failVal ("invalid integer timestamp: " ^ raw)
+            end
+      | TimeDouble => parseRealVal ("double timestamp", s)
+      | TimeFloat => parseRealVal ("float timestamp", s)
+      | TimeDate =>
+          if size s <> 10 then failVal ("invalid ISO date timestamp: " ^ raw)
+          else
+            (case parseIsoDatePrefix s of
+               SOME d => d
+             | NONE => failVal ("invalid ISO date timestamp: " ^ raw))
+      | TimeDateTime =>
+          (case parseIsoDatePrefix s of
+             NONE => failVal ("invalid ISO dateTime timestamp: " ^ raw)
+           | SOME days =>
+               let val n = size s
+               in
+                 if n = 10 then days * 86400.0
+                 else if n >= 19 andalso (String.sub (s, 10) = #"T" orelse String.sub (s, 10) = #" ")
+                         andalso String.sub (s, 13) = #":" andalso String.sub (s, 16) = #":" then
+                   case (parseDigits (s, 11, 2), parseDigits (s, 14, 2), parseDigits (s, 17, 2)) of
+                     (SOME hh, SOME mm, SOME ss) =>
+                       if hh > 23 orelse mm > 59 orelse ss > 59 then
+                         failVal ("out-of-range ISO dateTime clock: " ^ raw)
+                       else
+                         let
+                           (* Optional fractional seconds .ddd *)
+                           val (afterFrac, fracSec) =
+                             if 19 < n andalso String.sub (s, 19) = #"." then
+                               let
+                                 fun scanFrac (i, scale, acc) =
+                                   if i < n andalso Char.isDigit (String.sub (s, i)) then
+                                     let val d = Real.fromInt (Char.ord (String.sub (s, i)) - Char.ord #"0")
+                                     in scanFrac (i + 1, scale * 0.1, acc + d * scale) end
+                                   else (i, acc)
+                                 val (j, frac) = scanFrac (20, 0.1, 0.0)
+                               in
+                                 if j = 20 then failVal ("invalid fractional seconds in ISO dateTime: " ^ raw)
+                                 else (j, frac)
+                               end
+                             else (19, 0.0)
+                           (* Optional timezone suffix: Z or [+-]HH:MM *)
+                           val tzOffsetSec =
+                             if afterFrac = n then 0.0
+                             else if afterFrac + 1 = n andalso
+                                     (String.sub (s, afterFrac) = #"Z" orelse String.sub (s, afterFrac) = #"z") then
+                               0.0
+                             else if afterFrac + 6 = n
+                                     andalso (String.sub (s, afterFrac) = #"+" orelse String.sub (s, afterFrac) = #"-")
+                                     andalso String.sub (s, afterFrac + 3) = #":" then
+                               case (parseDigits (s, afterFrac + 1, 2), parseDigits (s, afterFrac + 4, 2)) of
+                                 (SOME tzh, SOME tzm) =>
+                                   if tzh > 23 orelse tzm > 59 then
+                                     failVal ("out-of-range ISO dateTime timezone: " ^ raw)
+                                   else
+                                     let val mag = Real.fromInt (tzh * 3600 + tzm * 60)
+                                     in if String.sub (s, afterFrac) = #"+" then mag else ~mag end
+                               | _ => failVal ("invalid ISO dateTime timezone: " ^ raw)
+                             else failVal ("invalid ISO dateTime suffix: " ^ raw)
+                         in
+                           days * 86400.0 + Real.fromInt (hh * 3600 + mm * 60 + ss) + fracSec - tzOffsetSec
+                         end
+                   | _ => failVal ("invalid ISO dateTime clock: " ^ raw)
+                 else failVal ("invalid ISO dateTime timestamp: " ^ raw)
+               end)
+    end
 
   fun intervalMatches (fmt : time_format, t : real, st : string option, en : string option, ts : string option) : bool =
     case ts of
@@ -956,7 +1124,6 @@ struct
       val nodeRawArr = DynArray.new (32, {
         gexfId = "", pid = NONE, parents = [], startTime = NONE, endTime = NONE, timestamp = NONE, spells = [] : spell list
       })
-      val parentClusterRef = DynArray.new (32, 0)
       val allEdgesAcc = DynArray.new (32, ({id = NONE, source = "", target = "", edgeType = NONE, label = NONE, weight = NONE, startTime = NONE, endTime = NONE, timestamp = NONE, spells = [], attvalues = [], extensions = []} : edge_def))
 
       (* Collect all nodes iteratively/depth-checked and record structural nesting. *)
@@ -994,7 +1161,6 @@ struct
             timestamp = #timestamp n,
             spells = #spells n
           })
-          val () = DynArray.push (parentClusterRef, 0)
         in
           List.app (fn ch => walkNode (depth + 1, SOME gid, ch)) (#children n);
           List.app (fn e =>
@@ -1023,6 +1189,29 @@ struct
                SOME pUid => SOME pUid
              | NONE => failVal ("node '" ^ #gexfId (DynArray.sub (nodeRawArr, u)) ^ "' references unknown parent '" ^ pidStr ^ "'")))
 
+      (* O(V) 3-color cycle detection over all parentNodeArr links (catches self-, 2-, and k-cycles). *)
+      val () =
+        let
+          val state = Array.array (nCount, 0) (* 0 = unvisited, 1 = visiting, 2 = done *)
+          fun checkFrom u =
+            let
+              fun walk (cur, path) =
+                case Array.sub (state, cur) of
+                  2 => List.app (fn v => Array.update (state, v, 2)) path
+                | 1 => failVal "cycle detected in GEXF node parent hierarchy"
+                | _ =>
+                    (Array.update (state, cur, 1);
+                     case Array.sub (parentNodeArr, cur) of
+                       NONE => List.app (fn v => Array.update (state, v, 2)) (cur :: path)
+                     | SOME anc => walk (anc, cur :: path))
+            in
+              if Array.sub (state, u) = 0 then walk (u, []) else ()
+            end
+          fun loop u = if u >= nCount then () else (checkFrom u; loop (u + 1))
+        in
+          loop 0
+        end
+
       (* Ensure each vertex that acts as a parent has an allocated cluster id *)
       fun ensureClusterForNode (pUid : int) : int =
         case IntTable.find (parentClusterMap, pUid) of
@@ -1039,23 +1228,17 @@ struct
 
       val () = Array.app (fn SOME pUid => ignore (ensureClusterForNode pUid) | NONE => ()) parentNodeArr
 
-      (* Update cluster parent links (detecting parent cycles!) *)
+      (* Update cluster parent links (acyclic guaranteed by 3-color check above). *)
       val () =
         DynArray.app (fn (pUid, cid) =>
           let
-            (* Walk ancestors to check for cycle *)
-            fun findParentCid (cur, steps) =
-              if steps > nCount then failVal "cycle detected in GEXF node parent hierarchy"
-              else
-                case Array.sub (parentNodeArr, cur) of
-                  NONE => 0
-                | SOME anc =>
-                    if anc = pUid then failVal "cycle detected in GEXF node parent hierarchy"
-                    else
-                      case IntTable.find (parentClusterMap, anc) of
-                        SOME ancCid => ancCid
-                      | NONE => findParentCid (anc, steps + 1)
-            val pCid = findParentCid (pUid, 0)
+            val pCid =
+              case Array.sub (parentNodeArr, pUid) of
+                NONE => 0
+              | SOME anc =>
+                  (case IntTable.find (parentClusterMap, anc) of
+                     SOME ancCid => ancCid
+                   | NONE => 0)
           in
             DynArray.update (clusterParents, cid, SOME pCid)
           end) parentClusterPairs
@@ -1127,7 +1310,9 @@ struct
       val dirMode =
         if !seenDir andalso !seenUndir then GraphCsr.Mixed
         else if !seenUndir then GraphCsr.Undirected
-        else GraphCsr.Directed
+        else if !seenDir then GraphCsr.Directed
+        else if defDir then GraphCsr.Directed
+        else GraphCsr.Undirected
 
       val nodeIds =
         List.tabulate (nCount, fn u => (#gexfId (DynArray.sub (nodesArr, u)), u))
@@ -1152,12 +1337,14 @@ struct
       val graph =
         if dirMode = GraphCsr.Mixed then
           let
-            val g0 = Graph.emptyWithLimits gLim GraphCsr.Mixed
-            val g1 = List.foldl (fn (nl, acc) => #1 (Graph.addNode (acc, nl))) g0 nList
+            val b = GraphBuilder.newWithLimits gLim GraphCsr.Mixed
+            val () = List.app (fn nl => ignore (GraphBuilder.addNode (b, nl))) nList
+            val () =
+              DynArray.app (fn (u, v, dir, ed, _) =>
+                ignore (if dir then GraphBuilder.addDirectedEdge (b, {src = u, dst = v, data = ed})
+                        else GraphBuilder.addUndirectedEdge (b, {src = u, dst = v, data = ed}))) (#resolvedEdges info)
           in
-            DynArray.foldl (fn ((u, v, dir, ed, _), acc) =>
-              if dir then #1 (Graph.addDirectedEdge (acc, {src = u, dst = v, data = ed}))
-              else #1 (Graph.addUndirectedEdge (acc, {src = u, dst = v, data = ed}))) g1 (#resolvedEdges info)
+            GraphBuilder.freeze b
           end
         else
           let
@@ -1240,14 +1427,25 @@ struct
                 NONE => NONE
               | SOME h =>
                   if u < GraphHierarchy.nodeCount h then
-                    let val c = GraphHierarchy.nodeCluster (h, u)
+                    let
+                      val rootC = GraphHierarchy.root h
+                      val c = GraphHierarchy.nodeCluster (h, u)
                     in
-                      case GraphHierarchy.parent (h, c) of
-                        NONE => NONE
-                      | SOME pc =>
-                          (case GraphHierarchy.directNodes (h, pc) of
-                             p :: _ => SOME (#gexfId (Graph.nodeLabel (graph, p)))
-                           | [] => NONE)
+                      if c = rootC then NONE
+                      else
+                        case GraphHierarchy.directNodes (h, c) of
+                          owner :: _ =>
+                            if owner <> u then SOME (#gexfId (Graph.nodeLabel (graph, owner)))
+                            else
+                              (case GraphHierarchy.parent (h, c) of
+                                 NONE => NONE
+                               | SOME pc =>
+                                   if pc = rootC then NONE
+                                   else
+                                     (case GraphHierarchy.directNodes (h, pc) of
+                                        p :: _ => SOME (#gexfId (Graph.nodeLabel (graph, p)))
+                                      | [] => NONE))
+                        | [] => NONE
                     end
                   else NONE
           in
@@ -1312,19 +1510,152 @@ struct
 
   fun fromDynamic {meta, attributeSets, dynamic} : document =
     let
+      val dir = GraphDynamic.direction dynamic
       val defEdgeType =
-        case GraphDynamic.direction dynamic of
+        case dir of
           GraphCsr.Undirected => Undirected
         | _ => Directed
-      val (tMin, tMax) =
-        case GraphDynamic.timeBounds dynamic of
-          SOME b => b
-        | NONE => (0.0, 0.0)
-      val gFull = GraphDynamic.window (tMin, tMax) dynamic
-      (* Also check events or intervals by sampling bounds; use fromGraph on window plus bounds *)
-      val doc0 = fromGraph {meta = meta, attributeSets = attributeSets, graph = gFull, hierarchy = NONE}
-      val g0 = #graph doc0
-      fun fmtOpt x = if Real.isFinite x then SOME (Real.toString x) else NONE
+      val boundsOpt = GraphDynamic.timeBounds dynamic
+      fun fmtOpt x = if Real.isFinite x then SOME (fmtReal x) else NONE
+      val (startOpt, endOpt) =
+        case boundsOpt of
+          SOME (tMin, tMax) => (fmtOpt tMin, fmtOpt tMax)
+        | NONE => (NONE, NONE)
+      val gFull = GraphDynamic.window (Real.negInf, Real.posInf) dynamic
+      val evs = GraphDynamic.events dynamic
+      fun mkSpell (t0, t1Opt, endOpen) : spell =
+        {
+          startTime = fmtOpt t0,
+          endTime = case t1Opt of SOME t1 => fmtOpt t1 | NONE => NONE,
+          timestamp = NONE,
+          startOpen = false,
+          endOpen = endOpen
+        }
+      val (nodes, edges) =
+        if null evs then
+          let
+            val doc0 = fromGraph {meta = meta, attributeSets = attributeSets, graph = gFull, hierarchy = NONE}
+          in
+            (#nodes (#graph doc0), #edges (#graph doc0))
+          end
+        else
+          let
+            val openN : real IntMap.map ref = ref IntMap.empty
+            val spellsN : (spell list) IntMap.map ref = ref IntMap.empty
+            val openE : {src : int, dst : int, data : edge_payload, directed : bool, tStart : real} IntMap.map ref = ref IntMap.empty
+            val spellsE : {src : int, dst : int, data : edge_payload, directed : bool, spells : spell list} IntMap.map ref = ref IntMap.empty
+            fun addNSpell (id, sp) =
+              let val cur = case IntMap.find (!spellsN, id) of SOME xs => xs | NONE => []
+              in spellsN := IntMap.insert (!spellsN, id, sp :: cur) end
+            fun addESpell (id, src, dst, data, directed, sp) =
+              let
+                val cur =
+                  case IntMap.find (!spellsE, id) of
+                    SOME r => #spells r
+                  | NONE => []
+              in
+                spellsE := IntMap.insert (!spellsE, id,
+                  {src = src, dst = dst, data = data, directed = directed, spells = sp :: cur})
+              end
+            val () =
+              List.app (fn ev =>
+                case ev of
+                  GraphDynamic.AddNode {time, id, ...} =>
+                    (case IntMap.find (!openN, id) of
+                       SOME t0 => if t0 < time then addNSpell (id, mkSpell (t0, SOME time, true)) else ()
+                     | NONE => ();
+                     openN := IntMap.insert (!openN, id, time))
+                | GraphDynamic.DelNode {time, id} =>
+                    (case IntMap.find (!openN, id) of
+                       SOME t0 =>
+                         (openN := IntMap.remove (!openN, id);
+                          if t0 < time then addNSpell (id, mkSpell (t0, SOME time, true)) else ())
+                     | NONE => ())
+                | GraphDynamic.AddEdge {time, id, src, dst, data, directed} =>
+                    (case IntMap.find (!openE, id) of
+                       SOME prev =>
+                         if #tStart prev < time then
+                           addESpell (id, #src prev, #dst prev, #data prev, #directed prev,
+                                      mkSpell (#tStart prev, SOME time, true))
+                         else ()
+                     | NONE => ();
+                     openE := IntMap.insert (!openE, id, {src = src, dst = dst, data = data, directed = directed, tStart = time}))
+                | GraphDynamic.DelEdge {time, id} =>
+                    (case IntMap.find (!openE, id) of
+                       SOME prev =>
+                         (openE := IntMap.remove (!openE, id);
+                          if #tStart prev < time then
+                            addESpell (id, #src prev, #dst prev, #data prev, #directed prev,
+                                       mkSpell (#tStart prev, SOME time, true))
+                          else ())
+                     | NONE => ())
+                | GraphDynamic.SetWeight {time, id, data} =>
+                    (case IntMap.find (!openE, id) of
+                       SOME prev =>
+                         (if #tStart prev < time then
+                            addESpell (id, #src prev, #dst prev, #data prev, #directed prev,
+                                       mkSpell (#tStart prev, SOME time, true))
+                          else ();
+                          openE := IntMap.insert (!openE, id,
+                            {src = #src prev, dst = #dst prev, data = data, directed = #directed prev, tStart = time}))
+                     | NONE => ())) evs
+            val () =
+              IntMap.appi (fn (id, t0) => addNSpell (id, mkSpell (t0, NONE, false))) (!openN)
+            val () =
+              IntMap.appi (fn (id, prev) =>
+                addESpell (id, #src prev, #dst prev, #data prev, #directed prev,
+                           mkSpell (#tStart prev, NONE, false))) (!openE)
+            val nodeIdStr : string IntMap.map ref = ref IntMap.empty
+            val nodesOut =
+              List.rev (Graph.foldNodes (fn (u, nl : node_payload, acc) =>
+                let
+                  val () = nodeIdStr := IntMap.insert (!nodeIdStr, u, #gexfId nl)
+                  val sps = case IntMap.find (!spellsN, u) of SOME xs => List.rev xs | NONE => []
+                in
+                  GexfNode {
+                    id = #gexfId nl,
+                    label = #label nl,
+                    pid = NONE,
+                    parents = [],
+                    startTime = NONE,
+                    endTime = NONE,
+                    timestamp = NONE,
+                    spells = sps,
+                    attvalues = #attvalues nl,
+                    children = [],
+                    edges = [],
+                    extensions = #extensions nl
+                  } :: acc
+                end) [] gFull)
+            val edgesOut =
+              List.rev (IntMap.foldli (fn (_, {src, dst, data, directed, spells}, acc) =>
+                case (IntMap.find (!nodeIdStr, src), IntMap.find (!nodeIdStr, dst)) of
+                  (SOME sId, SOME dId) =>
+                    let
+                      val etOpt =
+                        case dir of
+                          GraphCsr.Mixed => SOME (if directed then Directed else Undirected)
+                        | _ => NONE
+                    in
+                      {
+                        id = #gexfId data,
+                        source = sId,
+                        target = dId,
+                        edgeType = etOpt,
+                        label = #label data,
+                        weight = SOME (#weight data),
+                        startTime = NONE,
+                        endTime = NONE,
+                        timestamp = NONE,
+                        spells = List.rev spells,
+                        attvalues = #attvalues data,
+                        extensions = #extensions data
+                      } :: acc
+                    end
+                | _ => acc) [] (!spellsE))
+          in
+            (nodesOut, edgesOut)
+          end
     in
       {
         version = "1.3",
@@ -1334,11 +1665,11 @@ struct
           defaultEdgeType = defEdgeType,
           timeFormat = TimeDouble,
           timeRepr = ReprInterval,
-          startTime = fmtOpt tMin,
-          endTime = fmtOpt tMax,
+          startTime = startOpt,
+          endTime = endOpt,
           attributeSets = attributeSets,
-          nodes = #nodes g0,
-          edges = #edges g0
+          nodes = nodes,
+          edges = edges
         }
       }
     end

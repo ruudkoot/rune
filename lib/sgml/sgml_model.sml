@@ -230,57 +230,147 @@ struct
         in if isNullable q then StringSet.union (s, firstTokensSet (SeqCp qs)) else s
         end
 
-  (* Check Clause 11.2.4.3 unambiguity inside an AndCp:
-     all branches must have pairwise disjoint firstTokens (excluding #PCDATA). *)
+  fun unionInt ([], ys) = ys
+    | unionInt (xs, []) = xs
+    | unionInt (x :: xs, y :: ys) =
+        if x < y then x :: unionInt (xs, y :: ys)
+        else if x > y then y :: unionInt (x :: xs, ys)
+        else x :: unionInt (xs, ys)
+
+  datatype numbered_and =
+      NALeaf of int * string
+    | NAChoice of numbered_and list
+    | NASeq of numbered_and list
+    | NAAnd of numbered_and list
+    | NAOpt of numbered_and
+    | NAStar of numbered_and
+    | NAPlus of numbered_and
+
+  (* Full ISO 8879 Clause 11.2.4.3 1-unambiguity checker for content models
+     containing `&` (checks firstpos and followpos across Seq, Choice, And,
+     Opt, Star, and Plus). *)
   fun checkAndUnambig (p : content_particle) : string option =
-    case p of
-      PcDataCp => NONE
-    | NameCp _ => NONE
-    | DataTagCp _ => NONE
-    | OptCp q => checkAndUnambig q
-    | StarCp q => checkAndUnambig q
-    | PlusCp q => checkAndUnambig q
-    | SeqCp ps =>
-        let
-          fun loop [] = NONE
-            | loop (q :: qs) =
-                (case checkAndUnambig q of SOME e => SOME e | NONE => loop qs)
-        in loop ps
-        end
-    | ChoiceCp ps =>
+    let
+      val nextId = ref 1
+      val labelsRev = ref ([] : string list)
+      fun number cp =
+        case cp of
+          PcDataCp =>
+            let val id = !nextId
+            in nextId := id + 1; labelsRev := pcdataTok :: !labelsRev; NALeaf (id, pcdataTok)
+            end
+        | NameCp nm =>
+            let val id = !nextId
+            in nextId := id + 1; labelsRev := nm :: !labelsRev; NALeaf (id, nm)
+            end
+        | DataTagCp {gi, ...} =>
+            let val id = !nextId
+            in nextId := id + 1; labelsRev := gi :: !labelsRev; NALeaf (id, gi)
+            end
+        | ChoiceCp ps => NAChoice (List.map number ps)
+        | SeqCp ps => NASeq (List.map number ps)
+        | AndCp ps => NAAnd (List.map number ps)
+        | OptCp q => NAOpt (number q)
+        | StarCp q => NAStar (number q)
+        | PlusCp q => NAPlus (number q)
+
+      val tree = number p
+      val m = !nextId - 1
+      val labels = Vector.fromList ("" :: List.rev (!labelsRev))
+      val follow = Array.array (m + 1, [] : int list)
+
+      fun addFollowAll ([], _) = ()
+        | addFollowAll (i :: is, targets) =
+            (Array.update (follow, i, unionInt (Array.sub (follow, i), targets));
+             addFollowAll (is, targets))
+
+      fun buildSuffixes [] = []
+        | buildSuffixes [_] = [[]]
+        | buildSuffixes (_ :: rest) =
+            let
+              val sub = buildSuffixes rest
+              val nextF = case rest of (_, fj, _) :: _ => fj | [] => []
+              val nextS = case sub of s :: _ => s | [] => []
+            in unionInt (nextF, nextS) :: sub
+            end
+
+      fun analyze node =
+        case node of
+          NALeaf (i, sym) =>
+            if sym = pcdataTok then (addFollowAll ([i], [i]); (true, [i], [i]))
+            else (false, [i], [i])
+        | NAOpt q =>
+            let val (_, fq, lq) = analyze q
+            in (true, fq, lq)
+            end
+        | NAStar q =>
+            let val (_, fq, lq) = analyze q
+            in addFollowAll (lq, fq); (true, fq, lq)
+            end
+        | NAPlus q =>
+            let val (nq, fq, lq) = analyze q
+            in addFollowAll (lq, fq); (nq, fq, lq)
+            end
+        | NAChoice qs =>
+            List.foldl (fn (q, (nAcc, fAcc, lAcc)) =>
+              let val (nq, fq, lq) = analyze q
+              in (nAcc orelse nq, unionInt (fAcc, fq), unionInt (lAcc, lq))
+              end) (false, [], []) qs
+        | NASeq [] => (true, [], [])
+        | NASeq (q :: qs) =>
+            List.foldl (fn (q2, (n1, f1, l1)) =>
+              let
+                val (n2, f2, l2) = analyze q2
+                val () = addFollowAll (l1, f2)
+                val n' = n1 andalso n2
+                val f' = if n1 then unionInt (f1, f2) else f1
+                val l' = if n2 then unionInt (l1, l2) else l2
+              in (n', f', l')
+              end) (analyze q) qs
+        | NAAnd qs =>
+            let
+              val res = List.map analyze qs
+              val suffs = buildSuffixes res
+              fun linkAnd (_, [], _) = ()
+                | linkAnd (_, _, []) = ()
+                | linkAnd (prefFirst, (_, fi, li) :: restR, suffFirst :: restS) =
+                    (addFollowAll (li, unionInt (prefFirst, suffFirst));
+                     linkAnd (unionInt (prefFirst, fi), restR, restS))
+              val () = linkAnd ([], res, suffs)
+              val allNull = List.all #1 res
+              val allFirst = List.foldl (fn ((_, fi, _), a) => unionInt (a, fi)) [] res
+              val allLast = List.foldl (fn ((_, _, li), a) => unionInt (a, li)) [] res
+            in (allNull, allFirst, allLast)
+            end
+
+      val (_, rootFirst, _) = analyze tree
+
+      fun checkDisjoint positions =
         let
           fun loop ([], _) = NONE
-            | loop (q :: qs, seen) =
-                (case checkAndUnambig q of
-                   SOME e => SOME e
-                 | NONE =>
-                     let
-                       val ft = StringSet.remove (firstTokensSet q, pcdataTok)
-                       val inter = StringSet.intersection (seen, ft)
-                     in
-                       case StringSet.toList inter of
-                         dup :: _ => SOME dup
-                       | [] => loop (qs, StringSet.union (seen, ft))
-                     end)
-        in loop (ps, StringSet.empty)
+            | loop (pos :: rest, seen) =
+                let val sym = Vector.sub (labels, pos)
+                in
+                  case StringMap.find (seen, sym) of
+                    SOME prevPos =>
+                      if prevPos = pos then loop (rest, seen)
+                      else SOME (if sym = pcdataTok then "#PCDATA" else sym)
+                  | NONE => loop (rest, StringMap.insert (seen, sym, pos))
+                end
+        in loop (positions, StringMap.empty)
         end
-    | AndCp ps =>
-        let
-          fun loop ([], _) = NONE
-            | loop (q :: qs, seen) =
-                (case checkAndUnambig q of
-                   SOME e => SOME e
-                 | NONE =>
-                     let
-                       val ft = StringSet.remove (firstTokensSet q, pcdataTok)
-                       val inter = StringSet.intersection (seen, ft)
-                     in
-                       case StringSet.toList inter of
-                         dup :: _ => SOME dup
-                       | [] => loop (qs, StringSet.union (seen, ft))
-                     end)
-        in loop (ps, StringSet.empty)
-        end
+
+      fun checkAll i =
+        if i > m then NONE
+        else
+          case checkDisjoint (Array.sub (follow, i)) of
+            SOME dup => SOME dup
+          | NONE => checkAll (i + 1)
+    in
+      case checkDisjoint rootFirst of
+        SOME dup => SOME dup
+      | NONE => checkAll 1
+    end
 
   (* Brzozowski derivative for factorized AND-containing content models:
      returns `SOME nextParticle` if `tok` is accepted, or `NONE`. *)
@@ -371,11 +461,11 @@ struct
       (* Cap huge synthetic AND-bombs: 2^k exceeds maxDtdStates when k > 12 under tight caps. *)
       val andBomb =
         case maxStatesOpt of
-          SOME lim => andW > 12 andalso andW * andW > lim
+          SOME lim => andW > 12 andalso (andW >= 46340 orelse andW * andW > lim)
         | NONE => false
     in
       if tooBig then ModelTooLarge sz
-      else if andBomb then ModelTooLarge (andW * andW)
+      else if andBomb then ModelTooLarge (if andW >= 46340 then andW else andW * andW)
       else if not (hasAnd cp) then
         (case XmlDtd.compileGlushkov {
                 maxStates = maxStatesOpt,
@@ -417,6 +507,59 @@ struct
     | (FactorizedModel _, FactState p) =>
         StringSet.toList (firstTokensSet p)
     | _ => []
+
+  (* Return the unique contextually-required next element GI at state `st`
+     (ISO 8879 Clause 7.3.1), e.g. `TBODY` in HTML 4.01 table content models,
+     or `NONE` if the state is already accepting or no unique required next
+     element exists. *)
+  fun uniqueRequiredToken (m : compiled_model, st : model_state) : string option =
+    case (m, st) of
+      (GlushkovModel {numStates, accepting, transitions}, DfaState u) =>
+        if u < 0 orelse u >= numStates orelse Vector.sub (accepting, u) then NONE
+        else
+          let
+            fun canReachAcceptWithout (blocked : int) : bool =
+              let
+                val vis = Array.array (numStates, false)
+                fun dfs s =
+                  if s = blocked orelse Array.sub (vis, s) then false
+                  else if Vector.sub (accepting, s) then true
+                  else
+                    (Array.update (vis, s, true);
+                     let
+                       fun tryAll [] = false
+                         | tryAll (nxt :: rest) = dfs nxt orelse tryAll rest
+                     in tryAll (StringMap.values (Vector.sub (transitions, s)))
+                     end)
+              in dfs u
+              end
+            val outEdges = StringMap.toList (Vector.sub (transitions, u))
+            val reqToks =
+              List.mapPartial (fn (tok, target) =>
+                if tok = pcdataTok then NONE
+                else if not (canReachAcceptWithout target) then SOME tok
+                else NONE) outEdges
+          in
+            case reqToks of
+              [tok] => SOME tok
+            | _ => NONE
+          end
+    | (FactorizedModel _, FactState p) =>
+        if isNullable p then NONE
+        else
+          let
+            fun reqOf cp =
+              case cp of
+                NameCp nm => SOME nm
+              | DataTagCp {gi, ...} => SOME gi
+              | PlusCp q => reqOf q
+              | SeqCp [] => NONE
+              | SeqCp (q :: qs) =>
+                  if isNullable q then reqOf (SeqCp qs) else reqOf q
+              | _ => NONE
+          in reqOf p
+          end
+    | _ => NONE
 
   (* Extract any active DataTag templates expected from the current content-model state. *)
   fun collectDataTags (p : content_particle) : (string * string list) list =

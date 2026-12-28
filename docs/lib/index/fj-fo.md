@@ -250,6 +250,7 @@
 - `Folder` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-folder) (`graphviz`), [KML](../gis-io/sig/KML.md#con-folder) (`gis/io`)
 - `folder` (type): [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#type-folder) (`7z`)
 - `folder_info` (type): [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#type-folder_info) (`7z`)
+- `folderAt` (val): [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#val-folderat) (`7z`)
 - `folderCount` (val): [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#val-foldercount) (`7z`)
 - `folderFinalUnpackSize` (val): [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#val-folderfinalunpacksize) (`7z`)
 - `folders` (val): [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#val-folders) (`7z`)

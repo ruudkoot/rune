@@ -46,15 +46,25 @@ struct
   fun styleAttr v = attr ("style", v)
   fun target v = attr ("target", v)
   fun role v = attr ("role", v)
-  fun tabindex n = attr ("tabindex", Int.toString n)
+  fun intAttrStr (n : int) : string =
+    let
+      val s = Int.toString n
+    in
+      if String.isPrefix "~" s then
+        "-" ^ String.extract (s, 1, NONE)
+      else
+        s
+    end
+
+  fun tabindex n = attr ("tabindex", intAttrStr n)
   fun placeholder v = attr ("placeholder", v)
   fun action v = attr ("action", v)
   fun method v = attr ("method", v)
   fun for_ v = attr ("for", v)
-  fun width n = attr ("width", Int.toString n)
-  fun height n = attr ("height", Int.toString n)
-  fun colspan n = attr ("colspan", Int.toString n)
-  fun rowspan n = attr ("rowspan", Int.toString n)
+  fun width n = attr ("width", intAttrStr n)
+  fun height n = attr ("height", intAttrStr n)
+  fun colspan n = attr ("colspan", intAttrStr n)
+  fun rowspan n = attr ("rowspan", intAttrStr n)
 
   val disabled = boolAttr "disabled"
   val checked = boolAttr "checked"
@@ -72,13 +82,15 @@ struct
 
   fun frag nodes =
     let
-      fun loop [] acc = List.rev acc
-        | loop (Html.Text "" :: rest) acc = loop rest acc
-        | loop (Html.Text s1 :: rest) (Html.Text s0 :: acc) =
-            loop rest (Html.Text (s0 ^ s1) :: acc)
-        | loop (n :: rest) acc = loop rest (n :: acc)
+      fun flush ([], acc) = acc
+        | flush ([s], acc) = Html.Text s :: acc
+        | flush (ssRev, acc) = Html.Text (String.concat (List.rev ssRev)) :: acc
+      fun loop ([], txtRev, acc) = List.rev (flush (txtRev, acc))
+        | loop (Html.Text "" :: rest, txtRev, acc) = loop (rest, txtRev, acc)
+        | loop (Html.Text s :: rest, txtRev, acc) = loop (rest, s :: txtRev, acc)
+        | loop (n :: rest, txtRev, acc) = loop (rest, [], n :: flush (txtRev, acc))
     in
-      loop nodes []
+      loop (nodes, [], [])
     end
 
   val fragment = frag
@@ -158,22 +170,14 @@ struct
   fun txt s = Html.Text s
   val text = txt
 
-  fun intText n =
-    let
-      val s = Int.toString n
-    in
-      if String.isPrefix "~" s then
-        Html.Text ("-" ^ String.extract (s, 1, NONE))
-      else
-        Html.Text s
-    end
+  fun intText n = Html.Text (intAttrStr n)
 
   fun comment text =
-    if String.isSubstring "-->" text orelse String.isSubstring "--!>" text then
+    if not (HtmlTables.isSafeCommentText text) then
       raise HtmlPos.HtmlError {
         category = HtmlPos.Validation,
         code = "combinator-breakout",
-        message = "HTML comment cannot contain '-->' or '--!>'",
+        message = "HTML comment contains illegal breakout sequence",
         span = HtmlPos.emptySpan,
         context = NONE
       }
@@ -181,34 +185,24 @@ struct
       Html.Comment text
 
   fun processingInstruction target data =
-    let
-      fun isStart c = Char.isAlpha c orelse c = #"_"
-      fun isRest c = Char.isAlphaNum c orelse c = #"-" orelse c = #"_"
-      val lowered = HtmlTables.lowerStr target
-      val validTarget =
-        String.size target > 0 andalso isStart (String.sub (target, 0))
-        andalso CharVector.all isRest target
-        andalso lowered <> "xml" andalso lowered <> "xml-stylesheet"
-    in
-      if not validTarget then
-        raise HtmlPos.HtmlError {
-          category = HtmlPos.Validation,
-          code = "invalid-pi-target",
-          message = "Not a valid HTML processing instruction target: " ^ target,
-          span = HtmlPos.emptySpan,
-          context = NONE
-        }
-      else if String.isSubstring ">" data then
-        raise HtmlPos.HtmlError {
-          category = HtmlPos.Validation,
-          code = "combinator-breakout",
-          message = "HTML processing instruction data cannot contain '>'",
-          span = HtmlPos.emptySpan,
-          context = NONE
-        }
-      else
-        Html.ProcessingInstruction {target = target, data = data}
-    end
+    if not (HtmlTables.isValidHtmlPiTarget target) then
+      raise HtmlPos.HtmlError {
+        category = HtmlPos.Validation,
+        code = "invalid-pi-target",
+        message = "Not a valid HTML processing instruction target: " ^ target,
+        span = HtmlPos.emptySpan,
+        context = NONE
+      }
+    else if String.isSubstring ">" data then
+      raise HtmlPos.HtmlError {
+        category = HtmlPos.Validation,
+        code = "combinator-breakout",
+        message = "HTML processing instruction data cannot contain '>'",
+        span = HtmlPos.emptySpan,
+        context = NONE
+      }
+    else
+      Html.ProcessingInstruction {target = target, data = data}
 
   fun scriptText text =
     if String.isSubstring "</script" (HtmlTables.lowerStr text) then

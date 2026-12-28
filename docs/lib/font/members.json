@@ -70,7 +70,7 @@
    ]
   },
   "FONT_BOOK": {
-   "doc": "CSS Fonts Level 4 font discovery, pure-SML embedded geometric sans and math\nfallback OpenType fonts, host font directory scanner, and per-codepoint\nfallback cascade.\n\n",
+   "doc": "CSS Fonts Level 4 font discovery, pure-SML embedded OpenType fallback\nfonts, and per-codepoint fallback cascade.\n\nIncludes a geometric sans-serif and math fallback font, optical-size\nmatching, and host font directory scanning.\n\n",
    "page": "sig/FONT_BOOK.md",
    "members": [
     {
@@ -175,7 +175,7 @@
      "kind": "val",
      "name": "addDirectory",
      "spec": "val addDirectory : t * string -> t",
-     "doc": "`addDirectory (book, dir)` recursively scans `dir` for `.ttf`, `.otf`, `.ttc`, and `.otc` files and adds valid faces to `book`.\n\n",
+     "doc": "`addDirectory (book, dir)` recursively scans `dir` for TTF, OTF, TTC, and OTC files and adds valid faces to `book`.\n\n",
      "page": "sig/FONT_BOOK.md#val-adddirectory"
     },
     {
@@ -369,7 +369,7 @@
      "kind": "val",
      "name": "stretchGlyph",
      "spec": "val stretchGlyph : {\n  mathFont : OpenType.font,\n  mathTable : OpenTypeMath.math_table,\n  codepoint : int,\n  glyphId : int,\n  sizePt : real,\n  isVertical : bool,\n  targetPt : real,\n  centerOnAxis : bool\n} -> math_box",
-     "doc": "`stretchGlyph cfg` selects a discrete size variant or builds a multi-part\n`GlyphAssembly` from `mathTable` for `glyphId` (horizontal or vertical) to cover `targetPt`.\n\n",
+     "doc": "`stretchGlyph cfg` selects a discrete variant or builds a multi-part `GlyphAssembly` from `mathTable` to cover `targetPt`.\n\n",
      "page": "sig/FONT_MATH.md#val-stretchglyph"
     },
     {
@@ -431,7 +431,7 @@
    ]
   },
   "FONT_RASTER": {
-   "doc": "FreeType-style stem and blue-zone auto-hinter, exact analytical\nsigned-trapezoid glyph rasterizer (linear-light GrayscaleAA, 5-tap FIR\nSubpixelLcdRgb, and Sdf), and bounded LRU glyph cache.\n\n",
+   "doc": "FreeType-style auto-hinter, analytical signed-trapezoid glyph rasterizer,\nand bounded LRU glyph cache.\n\nSupports linear-light `GrayscaleAA`, 5-tap FIR `SubpixelLcdRgb`, and\nexact Euclidean `Sdf` masks.\n\n",
    "page": "sig/FONT_RASTER.md",
    "members": [
     {

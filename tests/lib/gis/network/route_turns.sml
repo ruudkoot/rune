@@ -219,8 +219,59 @@ struct
           (check ("turn penalty favors right turn via NW over left turn via SE",
              List.exists (fn u => u = nw) (#nodes rp) andalso not (List.exists (fn u => u = se) (#nodes rp)));
            check ("turn penalty adds 5.0s right-turn cost",
-             approx 0.5 (#cost rp, #cost rn + 5.0)))
+             approx 0.5 (#cost rp, #cost rn + 5.0));
+           check ("durationSec includes turn penalty in TravelTime mode",
+             approx 1.0e~6 (#durationSec rp, #cost rp)))
       | _ => Expect.fail "expected routes on 2x2 grid"
+    end
+
+  fun testVertexSnappedOnewayAndDisconnected () =
+    let
+      (* One-way star at junction node 1: 0->1, 1->2, 1->3, plus disconnected island 4->5 *)
+      val nodes = Vector.fromList [
+        G.xy (0.00, 0.00), (* 0 *)
+        G.xy (0.01, 0.00), (* 1 *)
+        G.xy (0.02, 0.00), (* 2 *)
+        G.xy (0.01, 0.01), (* 3 *)
+        G.xy (0.05, 0.05), (* 4 *)
+        G.xy (0.06, 0.05)  (* 5 *)
+      ]
+      fun mkOw (s, d) : GN.segment_spec = {
+        src = s, dst = d,
+        coords = Vector.fromList [Vector.sub (nodes, s), Vector.sub (nodes, d)],
+        forward = true, reverse = false, speedKmh = 50.0,
+        roadClass = SOME "primary", name = NONE, tags = [], wayId = NONE
+      }
+      val net = GN.fromSegments {
+        nodes = nodes,
+        segments = [mkOw (0, 1), mkOw (1, 2), mkOw (1, 3), mkOw (4, 5)],
+        wayRestrictions = []
+      }
+      val c1 = Vector.sub (nodes, 1)
+      val c2 = Vector.sub (nodes, 2)
+      val c3 = Vector.sub (nodes, 3)
+      val c4 = Vector.sub (nodes, 4)
+      val r12 = GR.route net GR.defaultOptions (c1, c2)
+      val r13 = GR.route net GR.defaultOptions (c1, c3)
+      val r11 = GR.route net GR.defaultOptions (c1, c1)
+      val rDisc = GR.route net GR.defaultOptions (c1, c4)
+      val od = GR.odMatrix net GR.defaultOptions
+        (Vector.fromList [c1], Vector.fromList [c1, c2, c3, c4])
+    in
+      check ("vertex-snapped oneway star reaches branch 2", isSome r12);
+      check ("vertex-snapped oneway star reaches branch 3", isSome r13);
+      check ("vertex-snapped same junction has 0 cost",
+        case r11 of SOME r => approx 1.0e~9 (#cost r, 0.0) | NONE => false);
+      check ("disconnected island returns NONE", not (isSome rDisc));
+      check ("odMatrix matches vertex-snapped routes and +inf for disconnected",
+        approx 1.0e~9 (GR.odCost (od, 0, 0), 0.0)
+        andalso (case r12 of SOME r => approx 1.0e~6 (GR.odCost (od, 0, 1), #cost r) | NONE => false)
+        andalso (case r13 of SOME r => approx 1.0e~6 (GR.odCost (od, 0, 2), #cost r) | NONE => false)
+        andalso not (Real.isFinite (GR.odCost (od, 0, 3))));
+      check ("routeCoords with <2 waypoints returns NONE",
+        not (isSome (GR.routeCoords net GR.defaultOptions (Vector.fromList [c1]))));
+      raises ("routeCoords with NaN waypoint raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
+        ignore (GR.routeCoords net GR.defaultOptions (Vector.fromList [G.xy (0.0 / 0.0, 0.0)])))
     end
 
   fun testSnappedRoutingManeuversAndOdMatrix () =
@@ -269,6 +320,7 @@ struct
       [Test.it "astar-vs-dijkstra" testAStarVsDijkstra,
        Test.it "turn-restrictions" testTurnRestrictionsNoLeftAndOnlyStraight,
        Test.it "turn-penalties" testTurnPenaltiesAndNoUTurn,
+       Test.it "vertex-snapped-oneway-and-disconnected" testVertexSnappedOnewayAndDisconnected,
        Test.it "snapped-routing-maneuvers-and-od-matrix" testSnappedRoutingManeuversAndOdMatrix]
 end
 

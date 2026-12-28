@@ -1,9 +1,36 @@
-(* Internal ASN.1 TLV helpers, shared error helper, and RFC 7292 PKCS#12 KDF
-   for lib/pki. Not exported outside lib/pki. *)
+(* Internal ASN.1 TLV helpers, safe integer/tag conversions, shared error helper,
+   and RFC 7292 PKCS#12 KDF for lib/pki. Not exported outside lib/pki. *)
 structure PkiAsn1 =
 struct
   fun fail (k : PkiConfig.error_kind, c : string, m : string) =
     raise PkiConfig.PkiError {kind = k, code = c, message = m}
+
+  val minIntInf : IntInf.int option = Option.map IntInf.fromInt Int.minInt
+  val maxIntInf : IntInf.int option = Option.map IntInf.fromInt Int.maxInt
+
+  fun intInfFitsInt (n : IntInf.int) : bool =
+    (case minIntInf of NONE => true | SOME lo => IntInf.>= (n, lo))
+    andalso (case maxIntInf of NONE => true | SOME hi => IntInf.<= (n, hi))
+
+  fun tagNumber (tag : Asn1Tag.tag) : int option =
+    let val n = #number tag
+    in
+      if IntInf.>= (n, IntInf.fromInt 0) andalso intInfFitsInt n then SOME (IntInf.toInt n)
+      else NONE
+    end
+
+  fun intInfToInt (k : PkiConfig.error_kind, code : string, msg : string, n : IntInf.int) : int =
+    if intInfFitsInt n then IntInf.toInt n
+    else fail (k, code, msg)
+
+  fun intInfToIntBounded (k : PkiConfig.error_kind, code : string, msg : string, lo : int, hi : int, n : IntInf.int) : int =
+    if IntInf.< (n, IntInf.fromInt lo) orelse IntInf.> (n, IntInf.fromInt hi) then
+      fail (k, code, msg)
+    else IntInf.toInt n
+
+  fun decodeOid (code : string, bytes : Word8Vector.vector) : Asn1Oid.oid =
+    Asn1Oid.decodeContent bytes
+    handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, code, message)
 
   fun oidTlv (oid : Asn1Oid.oid) : Asn1.tlv =
     Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid}
@@ -54,21 +81,23 @@ struct
   datatype pkcs12_id = Pkcs12Key | Pkcs12Iv | Pkcs12Mac
 
   val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
+  val nulBmpBytes : Word8Vector.vector = Word8Vector.fromList [0w0, 0w0]
 
   (* RFC 7292 Appendix B.1 password encoding (UTF-16BE with surrogate pairs for
-     supplementary code points >= 0x10000 and 2-byte NUL terminator). *)
+     supplementary code points >= 0x10000 and 2-byte NUL terminator; an empty
+     password string encodes as two NUL bytes 0x00 0x00 per RFC 7292 B.1). *)
   fun encodeBmpPassword (pw : string) : Word8Vector.vector =
-    if pw = "" then emptyBytes
+    if pw = "" then nulBmpBytes
     else if not (Utf8.isValid pw) then
       fail (PkiConfig.WrongPassword, "PKI-P12-PW", "PKCS#12 password is not valid UTF-8")
     else
       Word8Vector.concat [
         Encoding.encodeString (Encoding.Utf16BE, pw),
-        Word8Vector.fromList [0w0, 0w0]
+        nulBmpBytes
       ]
 
-  fun pkcs12Derive {hash : CryptoHash.alg, password : string, salt : Word8Vector.vector,
-                    iterations : int, id : pkcs12_id, dkLen : int} : Word8Vector.vector =
+  fun pkcs12DeriveRawPw {hash : CryptoHash.alg, passwordBytes : Word8Vector.vector, salt : Word8Vector.vector,
+                         iterations : int, id : pkcs12_id, dkLen : int} : Word8Vector.vector =
     if iterations < 1 orelse dkLen < 0 then
       fail (PkiConfig.PolicyViolation, "PKI-P12-KDF", "invalid PKCS#12 KDF parameters")
     else if dkLen = 0 then emptyBytes
@@ -88,7 +117,7 @@ struct
               end
           end
         val S = tile salt
-        val P = tile (encodeBmpPassword password)
+        val P = tile passwordBytes
         val I = Word8Array.tabulate (Word8Vector.length S + Word8Vector.length P, fn i =>
           if i < Word8Vector.length S then Word8Vector.sub (S, i) else Word8Vector.sub (P, i - Word8Vector.length S))
         val c = (dkLen + u - 1) div u
@@ -137,4 +166,14 @@ struct
         if Word8Vector.length full = dkLen then full
         else Word8VectorSlice.vector (Word8VectorSlice.slice (full, 0, SOME dkLen))
       end
+
+  fun pkcs12Derive {hash, password, salt, iterations, id, dkLen} =
+    pkcs12DeriveRawPw {
+      hash = hash,
+      passwordBytes = encodeBmpPassword password,
+      salt = salt,
+      iterations = iterations,
+      id = id,
+      dkLen = dkLen
+    }
 end

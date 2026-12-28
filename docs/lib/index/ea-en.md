@@ -991,7 +991,7 @@
 - `endOfYear` (val): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#val-endofyear) (`calendar`)
 - `User.endPaint` (val): [WIN32](../ffi/win32/common/sig/WIN32.md#val-user.endpaint) (`ffi/win32/common`)
 - `EndPath` (con): [PDF_CONTENT](../pdf/sig/PDF_CONTENT.md#con-endpath) (`pdf`)
-- `endpoint` (type): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#type-endpoint) (`asn1`), [BALL_ANALYSIS](../math/realinf/sig/BALL_ANALYSIS.md#type-endpoint) (`math/realinf`), [BIO_GENBANK](../bio-io/sig/BIO_GENBANK.md#type-endpoint) (`bio/io`)
+- `endpoint` (type): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#type-endpoint) (`asn1`), [BALL_ANALYSIS](../math/realinf/sig/BALL_ANALYSIS.md#type-endpoint) (`math/realinf`), [BIO_GENBANK](../bio-io/sig/BIO_GENBANK.md#type-endpoint) (`bio/io`), [XLINK](../xlink/sig/XLINK.md#type-endpoint) (`xlink`)
 - `endpoint_def` (type): [GRAPH_ML](../graphio/sig/GRAPH_ML.md#type-endpoint_def) (`graphio`)
 - `endRead` (val): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#val-endread) (`sqlite`)
 - `EndRule` (con): [CSS_STREAM](../css/sig/CSS_STREAM.md#con-endrule) (`css`)

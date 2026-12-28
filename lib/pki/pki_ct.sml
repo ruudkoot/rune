@@ -20,6 +20,8 @@ struct
       EmbeddedPrecert of {issuer : X509.certificate}
     | TlsOrOcsp
 
+  val maxU64 : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w64)
+
   fun makeLog pub = {logId = PkiKey.spkiSha256 pub, publicKey = pub}
 
   fun putU16BE (n : int) : Word8Vector.vector =
@@ -68,11 +70,12 @@ struct
         let
           val listLen = Binary.getU16BE (raw, 0)
           fun lp (off, acc) =
-            if off >= 2 + listLen orelse off + 2 > n then List.rev acc
+            if off = n then List.rev acc
+            else if off + 2 > n then []
             else
               let val itemLen = Binary.getU16BE (raw, off)
               in
-                if off + 2 + itemLen > n then List.rev acc
+                if itemLen = 0 orelse off + 2 + itemLen > n then []
                 else
                   let val item = Word8VectorSlice.vector (Word8VectorSlice.slice (raw, off + 2, SOME itemLen))
                   in
@@ -81,7 +84,7 @@ struct
                     | NONE => lp (off + 2 + itemLen, acc)
                   end
               end
-        in if 2 + listLen > n then [] else lp (2, []) end
+        in if 2 + listLen <> n then [] else lp (2, []) end
     end
 
   fun encodeOneSct (s : sct) : Word8Vector.vector =
@@ -108,22 +111,26 @@ struct
     | _ => []
 
   fun reconstructPrecertTbs (cert : X509.certificate) : Word8Vector.vector =
-    case Asn1.parseTlvWith Asn1Config.ber (#tbsDer cert) of
-      Asn1.TlvConstructed {tag, children} =>
-        let
-          fun filterExts (Asn1.TlvConstructed {tag = et, children = [Asn1.TlvConstructed {tag = st, children = extList}]}) =
-                if #tagClass et = Asn1Tag.Context andalso #number et = IntInf.fromInt 3 then
-                  let
-                    val kept = List.filter (fn extTlv =>
-                      case extTlv of
-                        Asn1.TlvConstructed {children = Asn1.TlvPrimitive {bytes = ob, ...} :: _, ...} =>
-                          (Asn1Oid.decodeContent ob <> PkiOid.extCtPrecertScts handle _ => true)
-                      | _ => true) extList
-                  in Asn1.TlvConstructed {tag = et, children = [Asn1.TlvConstructed {tag = st, children = kept}]} end
-                else Asn1.TlvConstructed {tag = et, children = [Asn1.TlvConstructed {tag = st, children = extList}]}
-            | filterExts other = other
-        in Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = tag, children = List.map filterExts children}) end
-    | _ => #tbsDer cert
+    (case Asn1.parseTlvWith Asn1Config.ber (#tbsDer cert) of
+       Asn1.TlvConstructed {tag, children} =>
+         let
+           fun filterChild (Asn1.TlvConstructed {tag = et, children = [Asn1.TlvConstructed {tag = st, children = extList}]}) =
+                 if #tagClass et = Asn1Tag.Context andalso #number et = IntInf.fromInt 3 then
+                   let
+                     val kept = List.filter (fn extTlv =>
+                       case extTlv of
+                         Asn1.TlvConstructed {children = Asn1.TlvPrimitive {bytes = ob, ...} :: _, ...} =>
+                           (Asn1Oid.decodeContent ob <> PkiOid.extCtPrecertScts handle _ => true)
+                       | _ => true) extList
+                   in
+                     if null kept then NONE
+                     else SOME (Asn1.TlvConstructed {tag = et, children = [Asn1.TlvConstructed {tag = st, children = kept}]})
+                   end
+                 else SOME (Asn1.TlvConstructed {tag = et, children = [Asn1.TlvConstructed {tag = st, children = extList}]})
+             | filterChild other = SOME other
+         in Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = tag, children = List.mapPartial filterChild children}) end
+     | _ => #tbsDer cert)
+    handle Asn1Pos.Asn1Error _ => #tbsDer cert
 
   fun buildSignedPayload (ver : int, tsMs : IntInf.int, exts : Word8Vector.vector, cert : X509.certificate, origin : sct_origin) : Word8Vector.vector =
     let
@@ -158,14 +165,20 @@ struct
     end
 
   fun verifySct {sct, cert, origin, logs} : bool =
-    case List.find (fn l => ConstantTime.equalBytes (#logId l, #logId sct)) logs of
-      NONE => false
-    | SOME log =>
-        (case ctSigAlg (#hashAlgId sct, #sigAlgId sct) of
-           NONE => false
-         | SOME alg =>
-             let val payload = buildSignedPayload (#version sct, #timestampMs sct, #extensions sct, cert, origin)
-             in PkiKey.verify {key = #publicKey log, alg = alg, data = payload, sigBytes = #sigBytes sct} end)
+    (if #version sct <> 0
+        orelse IntInf.< (#timestampMs sct, IntInf.fromInt 0)
+        orelse IntInf.>= (#timestampMs sct, maxU64)
+     then false
+     else
+       case List.find (fn l => ConstantTime.equalBytes (#logId l, #logId sct)) logs of
+         NONE => false
+       | SOME log =>
+           (case ctSigAlg (#hashAlgId sct, #sigAlgId sct) of
+              NONE => false
+            | SOME alg =>
+                let val payload = buildSignedPayload (#version sct, #timestampMs sct, #extensions sct, cert, origin)
+                in PkiKey.verify {key = #publicKey log, alg = alg, data = payload, sigBytes = #sigBytes sct} end))
+    handle _ => false
 
   fun countValidScts {cert, issuerOpt, tlsSctList, logs} : int =
     let

@@ -34,15 +34,15 @@ on DOM trees with mXSS protection and idempotent serialization.
 
 | Signature |  |
 | --- | --- |
-| [`HTML`](sig/HTML.md) | Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser, section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting, and XML interop. |
+| [`HTML`](sig/HTML.md) | Pure immutable HTML Living Standard DOM tree ADT, parser, serializer, pretty printer, and XML interop. |
 | [`HTML_BUILD`](sig/HTML_BUILD.md) | Declarative combinator DSL for programmatic HTML document construction. Enforces void-element safety, breakout rejection, and structured pages. |
 | [`HTML_CONFIG`](sig/HTML_CONFIG.md) | Abstract parser and processor configuration with DoS resource limits and WHATWG parameter controls. |
 | [`HTML_CURSOR`](sig/HTML_CURSOR.md) | Pure Huet zipper cursor over HTML documents, elements, and inert `<template>` fragments with XPath axes, HTML contextual resolution, and functional edits. |
 | [`HTML_DOC`](sig/HTML_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff editing of HTML documents (`HtmlDoc.toString (HtmlDoc.parse s) = s` on zero edits). |
-| [`HTML_POS`](sig/HTML_POS.md) | Source positions, byte offsets, spans, and structured WHATWG parse/build diagnostics for HTML5 tokenization, tree building, and serialization (delegating to `SourcePos`). |
-| [`HTML_SANITIZE`](sig/HTML_SANITIZE.md) | Allowlist-based HTML sanitizer implementing safe rich-text filtering, DOM-based subtree dropping vs tag unwrapping, control-character URL stripping, and mXSS re-serialization protection. |
-| [`HTML_STREAM`](sig/HTML_STREAM.md) | Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer (pull reader, pure incremental push decoder) and symmetric bounded-memory streaming writer. |
-| [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) | Static HTML Living Standard conformance validator covering document structure, content models, transparent models, forbidden descendants, attribute types, duplicate IDs, obsolete features, and microsyntaxes. |
+| [`HTML_POS`](sig/HTML_POS.md) | Source positions, spans, and structured WHATWG HTML5 diagnostics (delegating to `SourcePos`). |
+| [`HTML_SANITIZE`](sig/HTML_SANITIZE.md) | Allowlist-based HTML XSS sanitizer with composable policies. |
+| [`HTML_STREAM`](sig/HTML_STREAM.md) | Streaming WHATWG HTML5 section 13.2.5 tokenizer and streaming writer. |
+| [`HTML_VALIDATE`](sig/HTML_VALIDATE.md) | Static HTML Living Standard conformance validator. |
 
 ---
 

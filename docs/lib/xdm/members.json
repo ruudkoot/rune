@@ -1125,7 +1125,7 @@
      "kind": "val",
      "name": "withNormalizationForm",
      "spec": "val withNormalizationForm : string option -> params -> params",
-     "doc": "`withNormalizationForm nf p` sets Unicode normalization (`\"NFC\"`, `\"NFD\"`, `\"fully-normalized\"` or `\"none\"`).\n\n",
+     "doc": "`withNormalizationForm nf p` sets Unicode normalization (`\"NFC\"`, `\"NFD\"`, `\"NFKC\"`, `\"NFKD\"`, `\"fully-normalized\"` or `\"none\"`).\n\n",
      "page": "sig/XDM_SERIALIZE.md#val-withnormalizationform"
     },
     {

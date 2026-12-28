@@ -1,6 +1,9 @@
-(* Pure immutable HTML Living Standard DOM tree ADT, section 13.2 / section 13.4 parser,
-   section 13.3 serializer, Wadler-Lindig pretty printing, html5lib test formatting,
-   and XML interop.
+(* Pure immutable HTML Living Standard DOM tree ADT, parser, serializer,
+   pretty printer, and XML interop.
+
+   Implements WHATWG sections 13.2, 13.3, and 13.4 tree construction,
+   fragment parsing, serialization, Wadler-Lindig pretty printing, html5lib
+   tree dumps, and strict or coercing XML conversion.
 
    Area: XML and Web *)
 signature HTML =

@@ -196,6 +196,11 @@ struct
 
       val d10 = Html.parse ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>\195\169</p>")
       val () = check ("string input is never re-parsed", bodyText d10 = "\195\169")
+
+      val d11 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=\"bogus\" http-equiv=\"Content-Type\" \
+                                     \content=\"text/html; charset=koi8-r\"></head>")])
+      val () = check ("late meta with unknown charset falls back to http-equiv content-type",
+                      #encoding d11 = Encoding.Koi8R)
     in
       ()
     end
@@ -235,7 +240,15 @@ struct
       check ("a BOM beats a transport encoding",
              Encoding.Utf8 =
                #encoding (Html.parseBytes (HtmlConfig.withEncoding (SOME w1252) cfg)
-                            (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])))
+                            (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])));
+      check ("invalid charset attr after valid http-equiv does not clobber encoding",
+             Encoding.Windows1251 =
+               encOf "<meta http-equiv=\"content-type\" content=\"text/html; charset=windows-1251\" charset=\"bogus\">");
+      check ("invalid charset attr before valid http-equiv falls through",
+             Encoding.Windows1251 =
+               encOf "<meta charset=\"bogus\" http-equiv=\"content-type\" content=\"text/html; charset=windows-1251\">");
+      check ("unclosed XML declaration quote does not scan past > into body",
+             w1252 = encOf "<?xml encoding=\"bogus><p title=\"koi8-r\">")
     end
 
   val tests =

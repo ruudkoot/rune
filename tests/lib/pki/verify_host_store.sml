@@ -202,10 +202,178 @@ struct
       check "IPv6 URI SAN under GnUri NameConstraints strips brackets & port" (ncUriOk andalso not ncUriBlocked)
     end
 
+  fun testHostAndVerifySecurityRegressions () =
+    let
+      val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes "pki-verify-sec-2")
+      val t0 = inst "2026-01-01T00:00:00Z"
+      val tNow = inst "2026-06-15T12:00:00Z"
+      val t1 = inst "2028-01-01T00:00:00Z"
+      fun mkEd () = let val k = Ec.ed25519GenerateKey rng in PkiKey.PrivEd25519 {seed = #seed k, pub = #publicKey k} end
+
+      val rootKey = mkEd ()
+      val rootCert = X509Builder.issueRootCa rng {
+        subject = PkiName.fromRfc4514 "CN=Sec Root CA", key = rootKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, pathLenConstraint = SOME 0, extraExtensions = []
+      }
+      val store = PkiTrustStore.fromCerts [rootCert]
+
+      (* 1. PkiHost NUL, whitespace, IP wildcard, empty label, trailing-dot cert pattern rejections *)
+      val hostHardeningOk =
+        not (PkiHost.matchDnsPattern {pattern = "api.example.com\000.evil.com", host = "api.example.com"})
+        andalso not (PkiHost.matchDnsPattern {pattern = " *.example.com ", host = "api.example.com"})
+        andalso not (PkiHost.matchDnsPattern {pattern = "*.1.1", host = "127.0.1.1"})
+        andalso not (PkiHost.matchDnsPattern {pattern = "*..com", host = "a..com"})
+        andalso not (PkiHost.matchDnsPattern {pattern = "api.example.com.", host = "api.example.com"})
+
+      (* 2. IPv4-only NameConstraints MUST reject IPv6 SAN (no family bypass!) *)
+      val v6Bytes = valOf (Hex.decode "20010db8000000000000000000000001")
+      val v4PermCidr = valOf (Hex.decode "0a000000ff000000") (* 10.0.0.0/8 *)
+      val leafKey = mkEd ()
+      val v6Leaf = X509Builder.issueTlsServer rng {
+        issuerCert = rootCert, issuerKey = rootKey, subject = PkiName.fromRfc4514 "CN=v6",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = [], ipAddresses = [v6Bytes], extraExtensions = []
+      }
+      val (v6NcOk, _) = PkiHost.checkNameConstraints {
+        constraints = [{permitted = [{base = PkiName.GnIpAddress v4PermCidr, minimum = 0, maximum = NONE}], excluded = []}],
+        cert = v6Leaf, maxChecks = 64
+      }
+
+      (* 3. Excluded DNS NameConstraint MUST reject overlapping wildcard SAN '*.example.com' *)
+      val wildLeaf = X509Builder.issueTlsServer rng {
+        issuerCert = rootCert, issuerKey = rootKey, subject = PkiName.fromRfc4514 "CN=wild",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["*.example.com"], ipAddresses = [], extraExtensions = []
+      }
+      val (wildExclOk, _) = PkiHost.checkNameConstraints {
+        constraints = [{permitted = [], excluded = [{base = PkiName.GnDnsName "bad.example.com", minimum = 0, maximum = NONE}]}],
+        cert = wildLeaf, maxChecks = 64
+      }
+
+      (* 4. RFC 5280 exact-host vs leading-dot for rfc822Name + Subject DN emailAddress check *)
+      val emailSubLeaf = X509Builder.issueTlsClient rng {
+        issuerCert = rootCert, issuerKey = rootKey, subject = PkiName.fromRfc4514 "CN=alice,emailAddress=alice@sub.example.com",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, sans = [], extraExtensions = []
+      }
+      val (emailExactOk, _) = PkiHost.checkNameConstraints {
+        constraints = [{permitted = [{base = PkiName.GnRfc822Name "example.com", minimum = 0, maximum = NONE}], excluded = []}],
+        cert = emailSubLeaf, maxChecks = 64
+      }
+      val (emailDotOk, _) = PkiHost.checkNameConstraints {
+        constraints = [{permitted = [{base = PkiName.GnRfc822Name ".example.com", minimum = 0, maximum = NONE}], excluded = []}],
+        cert = emailSubLeaf, maxChecks = 64
+      }
+
+      (* 5. Non-zero GeneralSubtree minimum fails closed *)
+      val (minNonZeroOk, _) = PkiHost.checkNameConstraints {
+        constraints = [{permitted = [{base = PkiName.GnDnsName "example.com", minimum = 1, maximum = NONE}], excluded = []}],
+        cert = wildLeaf, maxChecks = 64
+      }
+
+      (* 6. Self-issued intermediate does NOT consume pathLen=0 *)
+      val selfIssKey = mkEd ()
+      val selfIssInter = X509Builder.issueIntermediateCa rng {
+        issuerCert = rootCert, issuerKey = rootKey, subject = #subject rootCert,
+        subjectPublicKey = PkiKey.publicOf selfIssKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, pathLenConstraint = NONE, nameConstraints = NONE, extraExtensions = []
+      }
+      val leafUnderSelfIss = X509Builder.issueTlsServer rng {
+        issuerCert = selfIssInter, issuerKey = selfIssKey, subject = PkiName.fromRfc4514 "CN=ok.example.com",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["ok.example.com"], ipAddresses = [], extraExtensions = []
+      }
+      val rSelfIss = Pki.verifyTlsServer {
+        chain = [leafUnderSelfIss, selfIssInter], hostName = "ok.example.com",
+        trustStore = store, verifyTime = tNow, stapledOcsp = NONE, tlsSctList = NONE,
+        ctLogs = [], requireCtScts = 0, spkiPinsSha256 = []
+      }
+
+      (* 7. Non-CA leaf trying to sign another leaf MUST fail *)
+      val nonCaCert = X509Builder.issueTlsServer rng {
+        issuerCert = rootCert, issuerKey = rootKey, subject = PkiName.fromRfc4514 "CN=Not A CA",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["notca.example.com"], ipAddresses = [], extraExtensions = []
+      }
+      val forgedLeaf = X509Builder.issueTlsServer rng {
+        issuerCert = nonCaCert, issuerKey = leafKey, subject = PkiName.fromRfc4514 "CN=forged.example.com",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["forged.example.com"], ipAddresses = [], extraExtensions = []
+      }
+      val rNonCa = Pki.verifyTlsServer {
+        chain = [forgedLeaf, nonCaCert], hostName = "forged.example.com",
+        trustStore = store, verifyTime = tNow, stapledOcsp = NONE, tlsSctList = NONE,
+        ctLogs = [], requireCtScts = 0, spkiPinsSha256 = []
+      }
+
+      (* 8. Non-critical CT precertificate poison MUST STILL be rejected *)
+      val poisonLeaf = X509Builder.issueTlsServer rng {
+        issuerCert = rootCert, issuerKey = rootKey, subject = PkiName.fromRfc4514 "CN=poison.example.com",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["poison.example.com"], ipAddresses = [],
+        extraExtensions = [X509Ext.make {critical = false, value = X509Ext.ExtCtPrecertPoison}]
+      }
+      val rPoison = Pki.verifyTlsServer {
+        chain = [poisonLeaf], hostName = "poison.example.com",
+        trustStore = store, verifyTime = tNow, stapledOcsp = NONE, tlsSctList = NONE,
+        ctLogs = [], requireCtScts = 0, spkiPinsSha256 = []
+      }
+
+      (* 9. RFC 5280 section 6.1.5(a): requireExplicitPolicy=1 on intermediate rejects leaf with no policy *)
+      val polRoot = X509Builder.issueRootCa rng {
+        subject = PkiName.fromRfc4514 "CN=Pol Root", key = rootKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, pathLenConstraint = SOME 2, extraExtensions = []
+      }
+      val polInterKey = mkEd ()
+      val polInter = X509Builder.issueIntermediateCa rng {
+        issuerCert = polRoot, issuerKey = rootKey, subject = PkiName.fromRfc4514 "CN=Pol Inter",
+        subjectPublicKey = PkiKey.publicOf polInterKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, pathLenConstraint = SOME 0, nameConstraints = NONE,
+        extraExtensions = [
+          X509Ext.make {critical = false, value = X509Ext.ExtCertificatePolicies [Asn1Oid.parse "1.2.3.4"]},
+          X509Ext.make {critical = true, value = X509Ext.ExtPolicyConstraints {requireExplicitPolicy = SOME 1, inhibitPolicyMapping = NONE}}
+        ]
+      }
+      val noPolLeaf = X509Builder.issueTlsServer rng {
+        issuerCert = polInter, issuerKey = polInterKey, subject = PkiName.fromRfc4514 "CN=nopol.example.com",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["nopol.example.com"], ipAddresses = [], extraExtensions = []
+      }
+      val pkixOpts0 = PkiVerify.defaultPkixOptions {trustStore = PkiTrustStore.fromCerts [polRoot], verifyTime = tNow}
+      val rPolFail = PkiVerify.verify {
+        profile = #profile pkixOpts0, verifyTime = tNow, trustStore = #trustStore pkixOpts0,
+        intermediates = [polInter], requiredEku = NONE, host = NONE, allowCommonNameFallback = false,
+        minRsaBits = 1024, allowSha1 = false, requireCtScts = 0, ctLogs = [],
+        stapledOcsp = NONE, tlsSctList = NONE, crls = [], revocationMode = PkiVerify.NoRevocation,
+        fetchCrl = NONE, fetchOcsp = NONE, spkiPinsSha256 = [], initialPolicySet = [PkiOid.anyPolicy],
+        requireExplicitPolicy = false, inhibitPolicyMapping = false, inhibitAnyPolicy = false,
+        limits = PkiConfig.defaultLimits
+      } noPolLeaf
+
+      (* 10. Invalid hostName in Pki.verifyTlsServer returns invalid result instead of raising *)
+      val rBadHostInput = Pki.verifyTlsServer {
+        chain = [wildLeaf], hostName = "bad\000host",
+        trustStore = store, verifyTime = tNow, stapledOcsp = NONE, tlsSctList = NONE,
+        ctLogs = [], requireCtScts = 0, spkiPinsSha256 = []
+      }
+    in
+      check "PkiHost rejects NUL bytes, whitespace, IP wildcards, empty labels, trailing-dot patterns" hostHardeningOk;
+      check "IPv4-only permitted NameConstraints rejects IPv6 SAN" (not v6NcOk);
+      check "Excluded DNS NameConstraints rejects overlapping wildcard SAN" (not wildExclOk);
+      check "RFC 5280 rfc822Name exact-host vs leading-dot on Subject DN emailAddress" (not emailExactOk andalso emailDotOk);
+      check "NameConstraints rejects non-zero GeneralSubtree minimum" (not minNonZeroOk);
+      check "Self-issued intermediate does not consume pathLen=0" (#valid rSelfIss);
+      check "Non-CA certificate signing leaf is rejected" (not (#valid rNonCa));
+      check "Non-critical CT precertificate poison is rejected" (not (#valid rPoison));
+      check "RFC 5280 requireExplicitPolicy=1 on intermediate rejects policy-less leaf" (not (#valid rPolFail));
+      check "Pki.verifyTlsServer handles invalid hostName without raising" (not (#valid rBadHostInput))
+    end
+
   val tests =
     Test.describe "pki/verify-host-store"
       [Test.it "host-and-wildcard-rules" testHostAndWildcardRules,
-       Test.it "webpki-chain-cross-sign-nc-and-mtls" testWebPkiChainCrossSignNameConstraintsAndPkix]
+       Test.it "webpki-chain-cross-sign-nc-and-mtls" testWebPkiChainCrossSignNameConstraintsAndPkix,
+       Test.it "host-and-verify-security-regressions" testHostAndVerifySecurityRegressions]
 end
 
 structure PkiVerifyHostStoreMain = Main (struct val name = "pki/verify-host-store" val tests = PkiVerifyHostStoreTests.tests end)

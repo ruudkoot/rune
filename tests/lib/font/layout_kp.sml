@@ -124,11 +124,41 @@ struct
              List.length (#lines pRich) = 1 andalso List.length (#glyphs (List.hd (#lines pRich))) >= 10)
     end
 
+  fun testEdgeMeasuresAndOverfullJustify () =
+    let
+      val book = FontBook.default ()
+      val sample = "Alpha beta gamma delta epsilon"
+      val pInf = FontLayout.layoutParagraph (baseOpts (book, SOME Real.posInf, FontLayout.KnuthPlassOptimal, FontLayout.AlignLeft)) sample
+      val pNan = FontLayout.layoutParagraph (baseOpts (book, SOME (0.0 / 0.0), FontLayout.KnuthPlassOptimal, FontLayout.AlignLeft)) sample
+      val pNeg = FontLayout.layoutParagraph (baseOpts (book, SOME (~10.0), FontLayout.KnuthPlassOptimal, FontLayout.AlignJustify)) sample
+      val pOver = FontLayout.layoutParagraph (baseOpts (book, SOME 30.0, FontLayout.KnuthPlassOptimal, FontLayout.AlignJustify))
+                    "Supercalifragilisticexpialidocious word\nnext line"
+
+      fun isMonotonicLine (ln : FontLayout.line) : bool =
+        let
+          fun lp [] = true
+            | lp [_] = true
+            | lp ((g1 : FontLayout.positioned_glyph) :: (rest as (g2 :: _))) =
+                Real.isFinite (#xPt g1) andalso Real.isFinite (#xPt g2)
+                andalso #xPt g2 >= #xPt g1 - 1.0e~6 andalso lp rest
+        in lp (#glyphs ln) end
+    in
+      check ("KnuthPlassOptimal with maxWidthPt=SOME +inf preserves paragraph (does not vanish)",
+             List.length (#lines pInf) = 1 andalso #widthPt pInf > 0.0 andalso Real.isFinite (#widthPt pInf));
+      check ("KnuthPlassOptimal with maxWidthPt=SOME NaN preserves paragraph safely",
+             List.length (#lines pNan) = 1 andalso #widthPt pNan > 0.0 andalso Real.isFinite (#widthPt pNan));
+      check ("KnuthPlassOptimal with maxWidthPt=SOME -10 produces non-empty finite lines",
+             List.length (#lines pNeg) >= 1 andalso List.all isMonotonicLine (#lines pNeg));
+      check ("AlignJustify on overfull line never moves words backward (monotonic X)",
+             List.length (#lines pOver) >= 2 andalso List.all isMonotonicLine (#lines pOver))
+    end
+
   val tests =
     Test.describe "font/layout_kp"
       [Test.it "wrap-modes-and-knuth-plass" testWrapModesAndKnuthPlass,
        Test.it "alignments-and-justify" testAlignmentsAndJustify,
-       Test.it "mixed-math-shared-baseline-and-escapes" testMixedMathSharedBaselineAndEscapes]
+       Test.it "mixed-math-shared-baseline-and-escapes" testMixedMathSharedBaselineAndEscapes,
+       Test.it "edge-measures-and-overfull-justify" testEdgeMeasuresAndOverfullJustify]
 end
 
 structure FontLayoutTestsMain =

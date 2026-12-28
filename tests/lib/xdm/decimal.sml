@@ -115,12 +115,49 @@ struct
      check ("toReal32 exact half", Real32.== (XdmDecimal.toReal32 (dec "0.5"), Real32.fromLarge IEEEReal.TO_NEAREST 0.5));
      check ("toReal32 overflow inf", not (Real32.isFinite (XdmDecimal.toReal32 (XdmDecimal.fromIntInf (IntInf.pow (IntInf.fromInt 10, 50)))))))
 
+  fun testEdgeCasesAndSecurity () =
+    let
+      val zeros120k = String.implode (List.tabulate (120000, fn _ => #"0"))
+      val ones2000 = "1." ^ String.implode (List.tabulate (2000, fn _ => #"5"))
+      val bigDec = dec ones2000
+      val r64 = XdmDecimal.toReal bigDec
+      val r32 = XdmDecimal.toReal32 bigDec
+    in
+      check ("fromString 120k trailing zeros -> 0",
+        Option.map str (XdmDecimal.fromString ("0." ^ zeros120k)) = SOME "0");
+      check ("fromString 120k leading zeros -> 42",
+        Option.map str (XdmDecimal.fromString (zeros120k ^ "42")) = SOME "42");
+      check ("fromString 120k significant digits raises DecimalOverflow",
+        (ignore (XdmDecimal.fromString ("1" ^ zeros120k)); false)
+        handle XdmDecimal.DecimalOverflow => true);
+      check ("round with Int.minInt does not raise Overflow",
+        case Int.minInt of
+          SOME mn => str (XdmDecimal.round (dec "123.45", mn)) = "0"
+        | NONE => true);
+      check ("roundHalfToEven with Int.minInt does not raise Overflow",
+        case Int.minInt of
+          SOME mn => str (XdmDecimal.roundHalfToEven (dec "123.45", mn)) = "0"
+        | NONE => true);
+      check ("round with Int.maxInt leaves value unchanged",
+        case Int.maxInt of
+          SOME mx => str (XdmDecimal.round (dec "123.45", mx)) = "123.45"
+        | NONE => true);
+      check ("divWithPrecision huge negative scale underflows to 0 cleanly",
+        str (XdmDecimal.divWithPrecision ~60000
+               (dec ("0." ^ String.implode (List.tabulate (60000, fn _ => #"0")) ^ "1"),
+                XdmDecimal.one)) = "0");
+      check ("2000-digit decimal toReal / toReal32 rounds cleanly",
+        Real.isFinite r64 andalso Real.> (r64, 1.55) andalso Real.< (r64, 1.56) andalso
+        Real32.isFinite r32)
+    end
+
   val tests =
     Test.describe "xdm/decimal"
       [Test.it "parse-and-format" testParseAndFormat,
        Test.it "arithmetic" testArithmetic,
        Test.it "rounding" testRounding,
-       Test.it "real-conversions" testRealConversions]
+       Test.it "real-conversions" testRealConversions,
+       Test.it "edge-cases-and-security" testEdgeCasesAndSecurity]
 end
 
 structure XdmDecimalTestsMain = Main (struct val name = "xdm/decimal" val tests = XdmDecimalTests.tests end)

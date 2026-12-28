@@ -21,9 +21,10 @@ structure HtmlStream :> HTML_STREAM
 | --- | --- | --- |
 | [`HtmlStream`](../str/HtmlStream.md) |  | [lib/html/html\_stream.sml](../../../../lib/html/html_stream.sml) |
 
-Full WHATWG HTML Living Standard section 13.2.5 80-state streaming tokenizer
-(pull reader, pure incremental push decoder) and symmetric bounded-memory
-streaming writer.
+Streaming WHATWG HTML5 section 13.2.5 tokenizer and streaming writer.
+
+Provides the full 80-state tokenizer as a pull reader and pure incremental
+push decoder, paired with a symmetric bounded-memory streaming HTML writer.
 
 ## Contents
 

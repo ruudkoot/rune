@@ -48,6 +48,16 @@ struct
     element : XmlName.qname
   }
 
+  datatype endpoint =
+      RemoteEndpoint of {label : string option, href : string, role : string option, title : string option}
+    | LocalEndpoint of {label : string option, role : string option, title : string option}
+
+  type traversal = {
+    arc : arc_traversal,
+    from : endpoint,
+    to : endpoint
+  }
+
   datatype link =
       SimpleLink of simple_link
     | ExtendedLink of extended_link
@@ -57,15 +67,206 @@ struct
   fun fail (code : string, message : string, span : XmlPos.span option) =
     raise XLinkError {code = code, message = message, span = span}
 
+  (* ---- Self-contained O(log n) AVL map/set for arc and label indexing ---- *)
+
+  datatype ('k, 'v) avl =
+      AvlEmpty
+    | AvlNode of int * ('k, 'v) avl * 'k * 'v * ('k, 'v) avl
+
+  fun avlHeight AvlEmpty = 0
+    | avlHeight (AvlNode (h, _, _, _, _)) = h
+
+  fun avlMake (l, k, v, r) =
+    AvlNode (1 + Int.max (avlHeight l, avlHeight r), l, k, v, r)
+
+  fun avlBalance (l, k, v, r) =
+    let
+      val hl = avlHeight l
+      val hr = avlHeight r
+    in
+      if hl > hr + 1 then
+        case l of
+          AvlNode (_, ll, lk, lv, lr) =>
+            if avlHeight ll >= avlHeight lr then
+              avlMake (ll, lk, lv, avlMake (lr, k, v, r))
+            else
+              (case lr of
+                 AvlNode (_, lrl, lrk, lrv, lrr) =>
+                   avlMake (avlMake (ll, lk, lv, lrl), lrk, lrv, avlMake (lrr, k, v, r))
+               | AvlEmpty => avlMake (l, k, v, r))
+        | AvlEmpty => avlMake (l, k, v, r)
+      else if hr > hl + 1 then
+        case r of
+          AvlNode (_, rl, rk, rv, rr) =>
+            if avlHeight rr >= avlHeight rl then
+              avlMake (avlMake (l, k, v, rl), rk, rv, rr)
+            else
+              (case rl of
+                 AvlNode (_, rll, rlk, rlv, rlr) =>
+                   avlMake (avlMake (l, k, v, rll), rlk, rlv, avlMake (rlr, rk, rv, rr))
+               | AvlEmpty => avlMake (l, k, v, r))
+        | AvlEmpty => avlMake (l, k, v, r)
+      else
+        avlMake (l, k, v, r)
+    end
+
+  fun avlFind (cmp : 'k * 'k -> order) (t : ('k, 'v) avl, k : 'k) : 'v option =
+    case t of
+      AvlEmpty => NONE
+    | AvlNode (_, l, tk, tv, r) =>
+        (case cmp (k, tk) of
+           LESS => avlFind cmp (l, k)
+         | GREATER => avlFind cmp (r, k)
+         | EQUAL => SOME tv)
+
+  fun avlInsert (cmp : 'k * 'k -> order) (t : ('k, 'v) avl, k : 'k, v : 'v) : ('k, 'v) avl =
+    case t of
+      AvlEmpty => AvlNode (1, AvlEmpty, k, v, AvlEmpty)
+    | AvlNode (_, l, tk, tv, r) =>
+        (case cmp (k, tk) of
+           LESS => avlBalance (avlInsert cmp (l, k, v), tk, tv, r)
+         | GREATER => avlBalance (l, tk, tv, avlInsert cmp (r, k, v))
+         | EQUAL => avlMake (l, k, v, r))
+
+  fun cmpStrOpt (NONE, NONE) = EQUAL
+    | cmpStrOpt (NONE, SOME _) = LESS
+    | cmpStrOpt (SOME _, NONE) = GREATER
+    | cmpStrOpt (SOME a, SOME b) = String.compare (a, b)
+
+  fun cmpArcPair ((f1, t1), (f2, t2)) =
+    case cmpStrOpt (f1, f2) of
+      EQUAL => cmpStrOpt (t1, t2)
+    | ord => ord
+
+  fun strSetMem (s, k) = isSome (avlFind String.compare (s, k))
+  fun strSetAdd (s, k) = avlInsert String.compare (s, k, ())
+  fun pairSetMem (s, k) = isSome (avlFind cmpArcPair (s, k))
+  fun pairSetAdd (s, k) = avlInsert cmpArcPair (s, k, ())
+
+  (* Detect duplicate (from, to) arc traversal pairs per XLink 1.1 section 5.1.3
+     in O((A + E) log (A + E)), including wildcard collisions when from/to is omitted. *)
+  fun findDuplicateArcs (hasAnyEndpoint : bool,
+                         lblSet : (string, unit) avl,
+                         arcs : (string option * string option * 'a) list) : 'a list =
+    let
+      fun step ([], _, _, _, _, _, _, _, _, _, dupsRev) = List.rev dupsRev
+        | step ((fOpt, tOpt, payload) :: rest,
+                seenExact, seenWildFromByTo, seenWildToByFrom, seenWildBoth,
+                seenExpFromForTo, seenExpToForFrom, seenAnyExpValidPair,
+                seenWildFromValidTo, seenWildToValidFrom, dupsRev) =
+            let
+              val isDup =
+                if pairSetMem (seenExact, (fOpt, tOpt)) then true
+                else
+                  case (fOpt, tOpt) of
+                    (SOME f, SOME t) =>
+                      let
+                        val fValid = strSetMem (lblSet, f)
+                        val tValid = strSetMem (lblSet, t)
+                      in
+                        (fValid andalso strSetMem (seenWildFromByTo, t))
+                        orelse (tValid andalso strSetMem (seenWildToByFrom, f))
+                        orelse (fValid andalso tValid andalso seenWildBoth)
+                      end
+                  | (NONE, SOME t) =>
+                      let val tValid = strSetMem (lblSet, t)
+                      in
+                        strSetMem (seenExpFromForTo, t)
+                        orelse (tValid andalso (seenWildToValidFrom orelse (seenWildBoth andalso hasAnyEndpoint)))
+                      end
+                  | (SOME f, NONE) =>
+                      let val fValid = strSetMem (lblSet, f)
+                      in
+                        strSetMem (seenExpToForFrom, f)
+                        orelse (fValid andalso (seenWildFromValidTo orelse (seenWildBoth andalso hasAnyEndpoint)))
+                      end
+                  | (NONE, NONE) =>
+                      seenAnyExpValidPair
+                      orelse (hasAnyEndpoint andalso (seenWildFromValidTo orelse seenWildToValidFrom))
+              val seenExact' = pairSetAdd (seenExact, (fOpt, tOpt))
+              val (seenWildFromByTo', seenWildToByFrom', seenWildBoth',
+                   seenExpFromForTo', seenExpToForFrom', seenAnyExpValidPair',
+                   seenWildFromValidTo', seenWildToValidFrom') =
+                case (fOpt, tOpt) of
+                  (SOME f, SOME t) =>
+                    let
+                      val fValid = strSetMem (lblSet, f)
+                      val tValid = strSetMem (lblSet, t)
+                    in
+                      (seenWildFromByTo,
+                       seenWildToByFrom,
+                       seenWildBoth,
+                       if fValid then strSetAdd (seenExpFromForTo, t) else seenExpFromForTo,
+                       if tValid then strSetAdd (seenExpToForFrom, f) else seenExpToForFrom,
+                       seenAnyExpValidPair orelse (fValid andalso tValid),
+                       seenWildFromValidTo,
+                       seenWildToValidFrom)
+                    end
+                | (NONE, SOME t) =>
+                    (strSetAdd (seenWildFromByTo, t),
+                     seenWildToByFrom,
+                     seenWildBoth,
+                     seenExpFromForTo,
+                     seenExpToForFrom,
+                     seenAnyExpValidPair,
+                     seenWildFromValidTo orelse strSetMem (lblSet, t),
+                     seenWildToValidFrom)
+                | (SOME f, NONE) =>
+                    (seenWildFromByTo,
+                     strSetAdd (seenWildToByFrom, f),
+                     seenWildBoth,
+                     seenExpFromForTo,
+                     seenExpToForFrom,
+                     seenAnyExpValidPair,
+                     seenWildFromValidTo,
+                     seenWildToValidFrom orelse strSetMem (lblSet, f))
+                | (NONE, NONE) =>
+                    (seenWildFromByTo,
+                     seenWildToByFrom,
+                     true,
+                     seenExpFromForTo,
+                     seenExpToForFrom,
+                     seenAnyExpValidPair,
+                     seenWildFromValidTo,
+                     seenWildToValidFrom)
+              val dupsRev' = if isDup then payload :: dupsRev else dupsRev
+            in
+              step (rest,
+                    seenExact', seenWildFromByTo', seenWildToByFrom', seenWildBoth',
+                    seenExpFromForTo', seenExpToForFrom', seenAnyExpValidPair',
+                    seenWildFromValidTo', seenWildToValidFrom', dupsRev')
+            end
+    in
+      step (arcs, AvlEmpty, AvlEmpty, AvlEmpty, false, AvlEmpty, AvlEmpty, false, false, false, [])
+    end
+
   (* ---- URI / xml:base resolution helpers ---- *)
 
   fun resolveUri (base : Uri.t, refUri : Uri.t) : Uri.t =
     Uri.resolveSchemeless {base = base, reference = refUri}
 
+  fun stripFragment (u : Uri.t) : Uri.t =
+    let val c = Uri.components u
+    in
+      case #fragment c of
+        NONE => u
+      | SOME _ =>
+          let
+            val raw =
+              String.concat
+                ((case #scheme c of SOME s => [s, ":"] | NONE => [])
+                 @ (case #authority c of SOME a => ["//", a] | NONE => [])
+                 @ [#path c]
+                 @ (case #query c of SOME q => ["?", q] | NONE => []))
+          in
+            Uri.parse (Uri.Rfc3987, raw)
+          end
+    end
+
   fun parseBaseOpt (sOpt : string option) : Uri.t option =
     case sOpt of
       NONE => NONE
-    | SOME s => (SOME (Uri.parse (Uri.Rfc3987, s)) handle Uri.InvalidUri _ => NONE)
+    | SOME s => (SOME (stripFragment (Uri.parse (Uri.Rfc3987, s))) handle Uri.InvalidUri _ => NONE)
 
   fun findXmlBase (attrs : Xml.attribute list) : string option =
     case List.find
@@ -83,10 +284,19 @@ struct
         (let val r = Uri.parse (Uri.Rfc3987, raw)
          in
            case parentBase of
-             NONE => SOME r
-           | SOME b => SOME (resolveUri (b, r))
+             NONE => SOME (stripFragment r)
+           | SOME b => SOME (stripFragment (resolveUri (b, r)))
          end
          handle Uri.InvalidUri _ => parentBase)
+
+  fun resolveHref (baseUri : Uri.t option, href : string) : Uri.t option =
+    (let val r = Uri.parse (Uri.Rfc3987, href)
+     in
+       case baseUri of
+         NONE => SOME r
+       | SOME b => SOME (resolveUri (b, r))
+     end)
+    handle Uri.InvalidUri _ => NONE
 
   (* ---- XLink attribute parsing ---- *)
 
@@ -165,7 +375,7 @@ struct
     childTitle : string option ref,
     locatorsRev : {label : string option, href : string, role : string option, title : string option} list ref,
     resourcesRev : {label : string option, role : string option, title : string option} list ref,
-    arcsRev : arc_traversal list ref,
+    arcsRev : (arc_traversal * XmlPos.span option) list ref,
     baseUri : Uri.t option
   }
 
@@ -194,7 +404,8 @@ struct
         titleAttr : string option,
         childTitle : string option ref,
         show : show option,
-        actuate : actuate option
+        actuate : actuate option,
+        span : XmlPos.span option
       }
     | TitleFrame of {
         targetTitle : string option ref,
@@ -367,7 +578,8 @@ struct
                   titleAttr = titleAttr,
                   childTitle = ref NONE,
                   show = showVal,
-                  actuate = actuateVal
+                  actuate = actuateVal,
+                  span = span
                 })
             | _ => pushFrame PlainFrame
           end
@@ -415,12 +627,35 @@ struct
             PlainFrame => ()
           | ExtendedFrame eb =>
               let
+                val locators = List.rev (!(#locatorsRev eb))
+                val resources = List.rev (!(#resourcesRev eb))
+                val arcPairs = List.rev (!(#arcsRev eb))
+                val hasAnyEp = (not (null locators)) orelse (not (null resources))
+                val lblSet =
+                  List.foldl
+                    (fn ({label = SOME l, ...}, acc) => strSetAdd (acc, l) | (_, acc) => acc)
+                    (List.foldl
+                       (fn ({label = SOME l, ...}, acc) => strSetAdd (acc, l) | (_, acc) => acc)
+                       AvlEmpty locators)
+                    resources
+                val dupSpans =
+                  findDuplicateArcs
+                    (hasAnyEp, lblSet,
+                     List.map (fn (a, sp) => (#fromLabel a, #toLabel a, sp)) arcPairs)
+                val () =
+                  case dupSpans of
+                    sp :: _ =>
+                      fail ("XLINK-DUPLICATE-ARC",
+                            "extended link <" ^ XmlName.qualifiedName (#element eb) ^
+                            "> contains duplicate arc traversal pair",
+                            sp)
+                  | [] => ()
                 val ext : extended_link = {
                   role = #role eb,
                   title = chooseTitle (#titleAttr eb, !(#childTitle eb)),
-                  locators = List.rev (!(#locatorsRev eb)),
-                  resources = List.rev (!(#resourcesRev eb)),
-                  arcs = List.rev (!(#arcsRev eb)),
+                  locators = locators,
+                  resources = resources,
+                  arcs = List.map #1 arcPairs,
                   baseUri = #baseUri eb,
                   element = #element eb
                 }
@@ -459,7 +694,7 @@ struct
                   actuate = #actuate af
                 }
               in
-                (#arcsRev (#parent af)) := arc :: !(#arcsRev (#parent af))
+                (#arcsRev (#parent af)) := (arc, #span af) :: !(#arcsRev (#parent af))
               end
           | TitleFrame {targetTitle, bufRev} =>
               let
@@ -477,19 +712,29 @@ struct
   fun finishExtractor (ex : extractor) : link list =
     List.mapPartial (fn r => !r) (List.rev (!(#slotsRev ex)))
 
+  datatype doc_walk_step =
+      WalkElem of Xml.element
+    | WalkText of string
+    | WalkLeave
+
   fun extractDocument (doc : Xml.document) : link list =
     let
       val ex = newExtractor (parseBaseOpt (#baseUri doc))
-      fun walkElem (el : Xml.element) =
-        ( onStart (ex, #name el, #attributes el, NONE);
-          List.app walkNode (#children el);
-          onEnd ex )
-      and walkNode n =
-        case n of
-          Xml.Element el => walkElem el
-        | Xml.Text t => onText (ex, t)
-        | _ => ()
-      val () = walkElem (#root doc)
+      fun pushChildren (children : Xml.node list, work : doc_walk_step list) : doc_walk_step list =
+        List.foldl
+          (fn (Xml.Element el, acc) => WalkElem el :: acc
+            | (Xml.Text t, acc) => WalkText t :: acc
+            | (_, acc) => acc)
+          work (List.rev children)
+      fun loop [] = ()
+        | loop (WalkElem el :: rest) =
+            (onStart (ex, #name el, #attributes el, NONE);
+             loop (pushChildren (#children el, WalkLeave :: rest)))
+        | loop (WalkText t :: rest) =
+            (onText (ex, t); loop rest)
+        | loop (WalkLeave :: rest) =
+            (onEnd ex; loop rest)
+      val () = loop [WalkElem (#root doc)]
     in
       finishExtractor ex
     end
@@ -566,7 +811,7 @@ struct
       val errsRev = ref ([] : {code : string, message : string} list)
       fun emit (code, msg) = errsRev := {code = code, message = msg} :: !errsRev
 
-      fun walk (parentType : link_type option, el : Xml.element) : unit =
+      fun checkElem (parentType : link_type option, el : Xml.element) : link_type option =
         let
           val qn = XmlName.qualifiedName (#name el)
           val attrs = #attributes el
@@ -692,42 +937,99 @@ struct
                     | NONE => ()
                   val () = (checkNc "label"; checkNc "from"; checkNc "to")
 
-                  (* Duplicate (from, to) arc pairs within an extended link *)
+                  (* Duplicate (from, to) arc pairs within an extended link in O((A+E) log (A+E)) *)
                   val () =
                     if ty = Extended then
                       let
-                        val seenPairs = ref ([] : (string option * string option) list)
-                        fun checkChild (Xml.Element ch) =
+                        val hasEpRef = ref false
+                        val lblSetRef = ref (AvlEmpty : (string, unit) avl)
+                        val arcsRev = ref ([] : (string option * string option * unit) list)
+                        fun scanChild (Xml.Element ch) =
                               (case findXLinkAttr (#attributes ch, "type") of
                                  SOME "arc" =>
-                                   let
-                                     val pair = (findXLinkAttr (#attributes ch, "from"),
-                                                 findXLinkAttr (#attributes ch, "to"))
-                                   in
-                                     if List.exists (fn p => p = pair) (!seenPairs) then
-                                       emit ("XLINK-DUPLICATE-ARC",
-                                             "extended link <" ^ qn ^ "> contains duplicate arc traversal pair")
-                                     else
-                                       seenPairs := pair :: !seenPairs
-                                   end
+                                   arcsRev := (findXLinkAttr (#attributes ch, "from"),
+                                               findXLinkAttr (#attributes ch, "to"),
+                                               ()) :: !arcsRev
+                               | SOME "locator" =>
+                                   (hasEpRef := true;
+                                    case findXLinkAttr (#attributes ch, "label") of
+                                      SOME l => lblSetRef := strSetAdd (!lblSetRef, l)
+                                    | NONE => ())
+                               | SOME "resource" =>
+                                   (hasEpRef := true;
+                                    case findXLinkAttr (#attributes ch, "label") of
+                                      SOME l => lblSetRef := strSetAdd (!lblSetRef, l)
+                                    | NONE => ())
                                | _ => ())
-                          | checkChild _ = ()
+                          | scanChild _ = ()
+                        val () = List.app scanChild (#children el)
+                        val dups = findDuplicateArcs (!hasEpRef, !lblSetRef, List.rev (!arcsRev))
                       in
-                        List.app checkChild (#children el)
+                        List.app
+                          (fn () =>
+                            emit ("XLINK-DUPLICATE-ARC",
+                                  "extended link <" ^ qn ^ "> contains duplicate arc traversal pair"))
+                          dups
                       end
                     else ()
                 in
                   ()
                 end
         in
-          List.app
-            (fn Xml.Element ch => walk (effTypeOpt, ch)
-              | _ => ())
-            (#children el)
+          effTypeOpt
         end
 
-      val () = walk (NONE, #root doc)
+      fun pushChildElems (parentType : link_type option, children : Xml.node list,
+                          work : (link_type option * Xml.element) list) =
+        List.foldl
+          (fn (Xml.Element ch, acc) => (parentType, ch) :: acc
+            | (_, acc) => acc)
+          work (List.rev children)
+
+      fun loop [] = ()
+        | loop ((parentType, el) :: rest) =
+            let val effTypeOpt = checkElem (parentType, el)
+            in loop (pushChildElems (effTypeOpt, #children el, rest)) end
+
+      val () = loop [(NONE, #root doc)]
     in
       List.rev (!errsRev)
+    end
+
+  fun resolveArcs (ext : extended_link) : traversal list =
+    let
+      val remoteEps = List.map RemoteEndpoint (#locators ext)
+      val localEps = List.map LocalEndpoint (#resources ext)
+      val allEps = remoteEps @ localEps
+      fun labelOf (RemoteEndpoint r) = #label r
+        | labelOf (LocalEndpoint r) = #label r
+      (* Index endpoints by label in O(E log E), preserving document order *)
+      val byLabel =
+        List.foldl
+          (fn (ep, acc) =>
+            case labelOf ep of
+              NONE => acc
+            | SOME l =>
+                let val prev = Option.getOpt (avlFind String.compare (acc, l), [])
+                in avlInsert String.compare (acc, l, ep :: prev) end)
+          AvlEmpty (List.rev allEps)
+      fun lookupLabel (lblOpt : string option) : endpoint list =
+        case lblOpt of
+          NONE => allEps
+        | SOME l => Option.getOpt (avlFind String.compare (byLabel, l), [])
+      fun expandArc (arc : arc_traversal, accRev : traversal list) : traversal list =
+        let
+          val starts = lookupLabel (#fromLabel arc)
+          val ends = lookupLabel (#toLabel arc)
+        in
+          List.foldl
+            (fn (s, a1) =>
+              List.foldl
+                (fn (e, a2) => {arc = arc, from = s, to = e} :: a2)
+                a1 ends)
+            accRev starts
+        end
+    in
+      List.rev (List.foldl expandArc [] (#arcs ext))
     end
 end

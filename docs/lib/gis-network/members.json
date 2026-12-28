@@ -1,7 +1,7 @@
 {
  "signatures": {
   "GEO_ISOCHRONE": {
-   "doc": "Travel-time and travel-distance reachability isochrone polygon extraction\nvia bounded Dijkstra, edge interpolation, and concave-hull buffering for\n`lib/gis/network`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`, `GEO_TOPO`, `GEO_BUFFER`\n\n",
+   "doc": "Travel-time and distance isochrone polygon extraction via bounded Dijkstra,\nedge interpolation, and concave-hull buffering for `lib/gis/network`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`, `GEO_TOPO`, `GEO_BUFFER`\n\n",
    "page": "sig/GEO_ISOCHRONE.md",
    "members": [
     {

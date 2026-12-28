@@ -4,7 +4,6 @@
 (* Implements: MD_FRONTMATTER *)
 structure MdFrontmatter :> MD_FRONTMATTER =
 struct
-  val zeroPos : MdPos.pos = MdPos.start
   val dummySpan : MdPos.span = MdPos.emptySpan
 
   fun isAsciiWhite (c : char) : bool =
@@ -13,19 +12,121 @@ struct
   fun trimAscii (s : string) : string =
     Ascii.trimWith isAsciiWhite s
 
+  fun trimRightAscii (s : string) : string =
+    Ascii.trimRightWith isAsciiWhite s
+
   fun fmSpan (d : MdDoc.doc) : MdPos.span =
     case MdDoc.frontmatter d of
       SOME fm => #span fm
     | NONE => dummySpan
+
+  fun fmError (code : string, msg : string, sp : MdPos.span) =
+    raise MdPos.MdError {
+      category = MdPos.Frontmatter,
+      code = code,
+      message = msg,
+      span = sp,
+      context = NONE
+    }
+
+  (* Split `s` into line slices (without line endings) handling CRLF, LF, and CR. *)
+  fun splitLines (s : string) : string list =
+    let
+      val n = String.size s
+      fun loop (i, acc) =
+        if i >= n then List.rev acc
+        else
+          let
+            fun findEol j =
+              if j >= n then (j, j)
+              else
+                let val c = String.sub (s, j) in
+                  if c = #"\n" then (j, j + 1)
+                  else if c = #"\r" then
+                    if j + 1 < n andalso String.sub (s, j + 1) = #"\n" then (j, j + 2)
+                    else (j, j + 1)
+                  else findEol (j + 1)
+                end
+            val (ce, ni) = findEol i
+          in
+            loop (ni, String.substring (s, i, ce - i) :: acc)
+          end
+    in
+      loop (0, [])
+    end
+
+  fun hasDelimiterLine (delims : string list, s : string) : bool =
+    List.exists (fn line =>
+      let val t = trimRightAscii line in
+        List.exists (fn d => t = d) delims
+      end) (splitLines s)
+
+  fun jsonBraceDelta (line : string, depth0 : int) : int =
+    let
+      val m = String.size line
+      fun go (i, d, inStr) =
+        if i >= m then d
+        else
+          let val c = String.sub (line, i) in
+            if inStr then
+              if c = #"\\" then go (i + 2, d, true)
+              else if c = #"\"" then go (i + 1, d, false)
+              else go (i + 1, d, true)
+            else
+              if c = #"\"" then go (i + 1, d, true)
+              else if c = #"{" then go (i + 1, d + 1, false)
+              else if c = #"}" then go (i + 1, d - 1, false)
+              else go (i + 1, d, false)
+          end
+    in
+      go (0, depth0, false)
+    end
+
+  (* Verify `s` matches the multi-line `{ ... }` frontmatter framing expected by
+     `MdBlocks.extractFrontmatter` without premature closing or trailing tokens. *)
+  fun isRoundTrippableJsonFm (s : string) : bool =
+    case splitLines s of
+      [] => false
+    | first :: rest =>
+        if trimRightAscii first <> "{" then false
+        else
+          let
+            fun walk ([], _) = false
+              | walk (line :: more, depth) =
+                  let
+                    val d' = jsonBraceDelta (line, depth)
+                    val tl = trimAscii line
+                  in
+                    if d' < 0 then false
+                    else if d' = 0 andalso tl = "}" then
+                      List.all (fn trailing => trimAscii trailing = "") more
+                    else
+                      walk (more, d')
+                  end
+          in
+            walk (rest, 1)
+          end
+
+  fun encodeJsonObjectFm (sp : MdPos.span, v : Json.value) : string =
+    case v of
+      Json.Object [] => "{\n}\n"
+    | Json.Object _ =>
+        let
+          val encoded =
+            Json.encodeIndented 2 v
+            handle JsonPos.JsonError e =>
+              fmError ("F003", "JSON frontmatter error: " ^ #message e, sp)
+        in
+          encoded ^ "\n"
+        end
+    | _ => fmError ("F003", "JSON frontmatter must be a JSON object", sp)
 
   fun yamlFrontmatter (d : MdDoc.doc) : Yaml.value option =
     case MdDoc.frontmatter d of
       SOME {kind = MdAst.FmYaml, raw, span} =>
         SOME ((if trimAscii raw = "" then Yaml.Map [] else Yaml.parse raw)
               handle YamlPos.YamlError e =>
-                raise MdPos.MdError {category = MdPos.Frontmatter, code = "F001",
-                                     message = "YAML frontmatter error: " ^ #message e,
-                                     span = span, context = NONE})
+                fmError ("F001", "YAML frontmatter error: " ^ #message e, span))
     | _ => NONE
 
   fun tomlFrontmatter (d : MdDoc.doc) : Toml.value option =
@@ -33,9 +134,7 @@ struct
       SOME {kind = MdAst.FmToml, raw, span} =>
         SOME (Toml.parse raw
               handle TomlPos.TomlError e =>
-                raise MdPos.MdError {category = MdPos.Frontmatter, code = "F002",
-                                     message = "TOML frontmatter error: " ^ #message e,
-                                     span = span, context = NONE})
+                fmError ("F002", "TOML frontmatter error: " ^ #message e, span))
     | _ => NONE
 
   fun jsonFrontmatter (d : MdDoc.doc) : Json.value option =
@@ -43,63 +142,189 @@ struct
       SOME {kind = MdAst.FmJson, raw, span} =>
         SOME (Json.decode raw
               handle JsonPos.JsonError e =>
-                raise MdPos.MdError {category = MdPos.Frontmatter, code = "F003",
-                                     message = "JSON frontmatter error: " ^ #message e,
-                                     span = span, context = NONE})
+                fmError ("F003", "JSON frontmatter error: " ^ #message e, span))
     | _ => NONE
+
+  fun emptyYamlMapDoc () : YamlDoc.doc =
+    YamlDoc.fromNode YamlConfig.defaultEmit {
+      version = NONE,
+      tags = [],
+      explicitStart = false,
+      explicitEnd = false,
+      root = YamlNode.Map {
+        anchor = NONE,
+        tag = NONE,
+        style = YamlSchema.Block,
+        entries = [],
+        span = YamlPos.emptySpan
+      },
+      span = YamlPos.emptySpan
+    }
 
   fun updateYamlFrontmatter (d : MdDoc.doc, f : YamlDoc.doc -> YamlDoc.doc) : MdDoc.doc =
     MdDoc.updateFrontmatterRaw (d, MdAst.FmYaml, fn raw =>
       let
-        val yd0 =
-          YamlDoc.parse raw
-          handle YamlPos.YamlError e =>
-            raise MdPos.MdError {category = MdPos.Frontmatter, code = "F001",
-                                 message = "YAML frontmatter error: " ^ #message e,
-                                 span = fmSpan d, context = NONE}
-        val yd1 = f yd0
+        val sp = fmSpan d
+        val (out, preserved) =
+          if trimAscii raw = "" then
+            let
+              val yd1 = f (emptyYamlMapDoc ())
+            in
+              (YamlDoc.toString yd1, 0)
+            end
+          else
+            let
+              val strm0 =
+                YamlDoc.parseStream raw
+                handle YamlPos.YamlError e =>
+                  fmError ("F001", "YAML frontmatter error: " ^ #message e, sp)
+            in
+              case YamlDoc.documentCount strm0 of
+                0 =>
+                  let
+                    val yd1 = f (emptyYamlMapDoc ())
+                  in
+                    (YamlDoc.toString yd1, 0)
+                  end
+              | 1 =>
+                  let
+                    val strm1 = YamlDoc.mapDocumentAt (strm0, 0, f)
+                    val st = YamlDoc.diffStats strm1
+                  in
+                    (YamlDoc.streamToString strm1, #preservedBytes st)
+                  end
+              | _ =>
+                  fmError ("F001", "YAML frontmatter error: expected a single YAML document, found multiple documents", sp)
+            end
+        val () =
+          if hasDelimiterLine (["---", "..."], out) then
+            fmError ("F004", "YAML frontmatter body cannot contain a '---' or '...' delimiter line", sp)
+          else ()
       in
-        (YamlDoc.toString yd1, 0)
+        (out, preserved)
       end)
 
   fun updateTomlFrontmatter (d : MdDoc.doc, f : TomlDoc.doc -> TomlDoc.doc) : MdDoc.doc =
     MdDoc.updateFrontmatterRaw (d, MdAst.FmToml, fn raw =>
       let
+        val sp = fmSpan d
         val td0 =
           TomlDoc.parse raw
           handle TomlPos.TomlError e =>
-            raise MdPos.MdError {category = MdPos.Frontmatter, code = "F002",
-                                 message = "TOML frontmatter error: " ^ #message e,
-                                 span = fmSpan d, context = NONE}
+            fmError ("F002", "TOML frontmatter error: " ^ #message e, sp)
         val td1 = f td0
+        val out = TomlDoc.toString td1
+        val () =
+          if hasDelimiterLine (["+++"], out) then
+            fmError ("F004", "TOML frontmatter body cannot contain a '+++' delimiter line", sp)
+          else ()
         val st = TomlDoc.diffStats td1
       in
-        (TomlDoc.toString td1, #preservedBytes st)
+        (out, #preservedBytes st)
       end)
 
   fun updateJsonFrontmatter (d : MdDoc.doc, f : JsonDoc.doc -> JsonDoc.doc) : MdDoc.doc =
     MdDoc.updateFrontmatterRaw (d, MdAst.FmJson, fn raw =>
       let
+        val sp = fmSpan d
         val jd0 =
           JsonDoc.parse raw
           handle JsonPos.JsonError e =>
-            raise MdPos.MdError {category = MdPos.Frontmatter, code = "F003",
-                                 message = "JSON frontmatter error: " ^ #message e,
-                                 span = fmSpan d, context = NONE}
+            fmError ("F003", "JSON frontmatter error: " ^ #message e, sp)
         val jd1 = f jd0
-        val st = JsonDoc.diffStats jd1
+        val v1 = JsonDoc.toValue jd1
+        val () =
+          case v1 of
+            Json.Object _ => ()
+          | _ => fmError ("F003", "JSON frontmatter must remain a JSON object", sp)
+        val out = JsonDoc.toString jd1
       in
-        (JsonDoc.toString jd1, #preservedBytes st)
+        if isRoundTrippableJsonFm out then
+          let val st = JsonDoc.diffStats jd1 in
+            (out, #preservedBytes st)
+          end
+        else
+          (encodeJsonObjectFm (sp, v1), 0)
       end)
 
   fun makeYamlFrontmatter (v : Yaml.value) : MdAst.frontmatter =
-    {kind = MdAst.FmYaml, raw = Yaml.encode v, span = dummySpan}
+    let
+      val base = YamlConfig.defaultEmit
+      val safeOpts : YamlConfig.emit_config = {
+        indent = #indent base,
+        width = #width base,
+        canonical = #canonical base,
+        explicitStart = false,
+        explicitEnd = false,
+        flowLevel = NONE,
+        safeForYaml11 = #safeForYaml11 base,
+        sortKeys = #sortKeys base,
+        lineEnding = #lineEnding base,
+        encoding = #encoding base
+      }
+      val raw0 =
+        Yaml.encodeWith safeOpts v
+        handle YamlPos.YamlError e =>
+          fmError ("F001", "YAML frontmatter error: " ^ #message e, dummySpan)
+      val raw =
+        if not (hasDelimiterLine (["---", "..."], raw0)) then raw0
+        else
+          let
+            val flowOpts : YamlConfig.emit_config = {
+              indent = #indent base,
+              width = #width base,
+              canonical = #canonical base,
+              explicitStart = false,
+              explicitEnd = false,
+              flowLevel = SOME 0,
+              safeForYaml11 = #safeForYaml11 base,
+              sortKeys = #sortKeys base,
+              lineEnding = #lineEnding base,
+              encoding = #encoding base
+            }
+            val raw1 =
+              Yaml.encodeWith flowOpts v
+              handle YamlPos.YamlError e =>
+                fmError ("F001", "YAML frontmatter error: " ^ #message e, dummySpan)
+          in
+            if hasDelimiterLine (["---", "..."], raw1) then
+              fmError ("F004", "YAML frontmatter body cannot contain a '---' or '...' delimiter line", dummySpan)
+            else raw1
+          end
+    in
+      {kind = MdAst.FmYaml, raw = raw, span = dummySpan}
+    end
 
   fun makeTomlFrontmatter (v : Toml.value) : MdAst.frontmatter =
-    {kind = MdAst.FmToml, raw = Toml.encode v, span = dummySpan}
+    let
+      val base = TomlConfig.defaultEmit
+      (* Disable triple-quoted multiline strings so string values containing
+         newlines + `+++` stay escaped and cannot break out of TOML fences. *)
+      val safeOpts : TomlConfig.emit_config = {
+        version = #version base,
+        indent = #indent base,
+        width = #width base,
+        sortKeys = #sortKeys base,
+        preferInlineTables = #preferInlineTables base,
+        inlineTableMaxKeys = #inlineTableMaxKeys base,
+        multilineStrings = false,
+        trailingComma = #trailingComma base,
+        lineEnding = #lineEnding base
+      }
+      val raw =
+        Toml.encodeWith safeOpts v
+        handle TomlPos.TomlError e =>
+          fmError ("F002", "TOML frontmatter error: " ^ #message e, dummySpan)
+      val () =
+        if hasDelimiterLine (["+++"], raw) then
+          fmError ("F004", "TOML frontmatter body cannot contain a '+++' delimiter line", dummySpan)
+        else ()
+    in
+      {kind = MdAst.FmToml, raw = raw, span = dummySpan}
+    end
 
   fun makeJsonFrontmatter (v : Json.value) : MdAst.frontmatter =
-    {kind = MdAst.FmJson, raw = Json.encodeIndented 2 v, span = dummySpan}
+    {kind = MdAst.FmJson, raw = encodeJsonObjectFm (dummySpan, v), span = dummySpan}
 
   fun alertSlug k =
     case k of
@@ -108,6 +333,13 @@ struct
     | MdAst.AlertImportant => "important"
     | MdAst.AlertWarning => "warning"
     | MdAst.AlertCaution => "caution"
+
+  fun alignSlug a =
+    case a of
+      MdAst.AlignDefault => "default"
+    | MdAst.AlignLeft => "left"
+    | MdAst.AlignCenter => "center"
+    | MdAst.AlignRight => "right"
 
   fun toJson (doc : MdAst.document) : Json.value =
     let
@@ -159,8 +391,9 @@ struct
                          ("items", Json.Array (List.map (fn it =>
                            Json.Object [("checked", case #checked it of SOME b => Json.Bool b | NONE => Json.Null),
                                         ("blocks", Json.Array (List.map blkJson (#blocks it)))]) items))]
-        | MdAst.Table {header, rows, ...} =>
+        | MdAst.Table {align, header, rows, ...} =>
             Json.Object [("type", Json.String "table"),
+                         ("align", Json.Array (List.map (fn a => Json.String (alignSlug a)) align)),
                          ("header", Json.Array (List.map (fn c => Json.Array (List.map inlJson c)) header)),
                          ("rows", Json.Array (List.map (fn r => Json.Array (List.map (fn c => Json.Array (List.map inlJson c)) r)) rows))]
         | MdAst.DefList {entries, ...} =>
@@ -178,12 +411,26 @@ struct
         | SOME {kind = MdAst.FmToml, raw, ...} =>
             Json.Object [("format", Json.String "toml"), ("raw", Json.String raw)]
         | SOME {kind = MdAst.FmJson, raw, ...} =>
-            Json.Object [("format", Json.String "json"), ("data", Json.decode raw handle JsonPos.JsonError _ => Json.String raw)]
+            Json.Object [
+              ("format", Json.String "json"),
+              ("raw", Json.String raw),
+              ("data", Json.decode raw handle JsonPos.JsonError _ => Json.Null)
+            ]
+
+      val linkDefsJson =
+        Json.Array (List.map (fn ld =>
+          Json.Object [
+            ("label", Json.String (#label ld)),
+            ("normalized", Json.String (#normalized ld)),
+            ("destination", Json.String (#destination ld)),
+            ("title", case #title ld of SOME t => Json.String t | NONE => Json.Null)
+          ]) (#linkDefs doc))
     in
       Json.Object [
         ("type", Json.String "document"),
         ("frontmatter", fmJson),
         ("blocks", Json.Array (List.map blkJson (#blocks doc))),
+        ("link_defs", linkDefsJson),
         ("footnotes", Json.Array (List.map (fn f =>
           Json.Object [("label", Json.String (#label f)), ("blocks", Json.Array (List.map blkJson (#blocks f)))]) (#footnotes doc)))
       ]

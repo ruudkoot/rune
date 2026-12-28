@@ -115,6 +115,7 @@ struct
     afterStartTag : bool ref,
     pendingRe : bool ref,
     lineHasData : bool ref,
+    lineHasMarkup : bool ref,
     hadAnyContent : bool ref,
     (* Active SHORTREF USEMAP *)
     useMap : string option ref,
@@ -190,21 +191,23 @@ struct
     else
       let
         val () = compactStreamBuf sb
-        fun loop () =
-          let
-            val avail = String.size (!(#buf sb)) - !(#pos sb)
-          in
-            if avail >= need orelse !(#eof sb) then ()
-            else
-              case (#refill sb) () of
-                NONE => if !(#pushMode sb) then () else #eof sb := true
-              | SOME "" => loop ()
-              | SOME chunk =>
-                  (#buf sb := !(#buf sb) ^ chunk;
-                   loop ())
-          end
+        val initAvail = String.size (!(#buf sb)) - !(#pos sb)
+        fun loop (avail, chunksRev) =
+          if avail >= need orelse !(#eof sb) then
+            (case chunksRev of
+               [] => ()
+             | _ => #buf sb := String.concat (!(#buf sb) :: List.rev chunksRev))
+          else
+            case (#refill sb) () of
+              NONE =>
+                (if !(#pushMode sb) then () else #eof sb := true;
+                 case chunksRev of
+                   [] => ()
+                 | _ => #buf sb := String.concat (!(#buf sb) :: List.rev chunksRev))
+            | SOME "" => loop (avail, chunksRev)
+            | SOME chunk => loop (avail + String.size chunk, chunk :: chunksRev)
       in
-        loop ()
+        loop (initAvail, [])
       end
 
   fun currentPos (st : reader_state) : SgmlPos.pos =
@@ -374,6 +377,44 @@ struct
     | PushFrame {idx, ...} :: _ => idx := !idx + nBytes
     | [] => ()
 
+  fun chargeExpansion (st : reader_state, addBytes : int) : unit =
+    let
+      val lims = SgmlConfig.limitsOf (#cfg st)
+      val () = #expansions st := !(#expansions st) + 1
+      val () = checkLim (st, #maxEntityExpansions lims, !(#expansions st),
+                         "MAX-ENTITY-EXPANSIONS", "entity expansion count exceeded")
+    in
+      case #maxExpandedBytes lims of
+        SOME lim =>
+          if addBytes > lim - !(#expandedBytes st) then
+            fail (st, SgmlPos.Limit, "MAX-EXPANDED-BYTES", "entity expanded byte limit exceeded")
+          else #expandedBytes st := !(#expandedBytes st) + addBytes
+      | NONE => #expandedBytes st := !(#expandedBytes st) + addBytes
+    end
+
+  fun chargeExpandedBytesOnly (st : reader_state, addBytes : int) : unit =
+    if addBytes <= 0 then ()
+    else
+      let val lims = SgmlConfig.limitsOf (#cfg st)
+      in
+        case #maxExpandedBytes lims of
+          SOME lim =>
+            if addBytes > lim - !(#expandedBytes st) then
+              fail (st, SgmlPos.Limit, "MAX-EXPANDED-BYTES", "expanded attribute byte limit exceeded")
+            else #expandedBytes st := !(#expandedBytes st) + addBytes
+        | NONE => #expandedBytes st := !(#expandedBytes st) + addBytes
+      end
+
+  fun checkEntRefAllowed (st : reader_state, isExternal : bool) : unit =
+    case #entitiesRef (SgmlDecl.featuresOf (!(#decl st))) of
+      SgmlDecl.EntRefAny => ()
+    | SgmlDecl.EntRefNone =>
+        fail (st, SgmlPos.Entity, "ENT-REF-NONE", "entity references forbidden by ENTITIES REF NONE")
+    | SgmlDecl.EntRefInternal =>
+        if isExternal then
+          fail (st, SgmlPos.Entity, "ENT-REF-INTERNAL", "external entity references forbidden by ENTITIES REF INTERNAL")
+        else ()
+
   fun pushEntity (st : reader_state, name : string, text : string, baseUri : string option, emitLex : bool) : unit =
     let
       val lims = SgmlConfig.limitsOf (#cfg st)
@@ -384,12 +425,7 @@ struct
         else ()
       val () = checkLim (st, #maxEntityDepth lims, length activeNames + 1,
                          "MAX-ENTITY-DEPTH", "entity nesting depth exceeded")
-      val () = #expansions st := !(#expansions st) + 1
-      val () = checkLim (st, #maxEntityExpansions lims, !(#expansions st),
-                         "MAX-ENTITY-EXPANSIONS", "entity expansion count exceeded")
-      val () = #expandedBytes st := !(#expandedBytes st) + String.size text
-      val () = checkLim (st, #maxExpandedBytes lims, !(#expandedBytes st),
-                         "MAX-EXPANDED-BYTES", "entity expanded byte limit exceeded")
+      val () = chargeExpansion (st, String.size text)
       val () =
         if emitLex andalso SgmlConfig.reportLexicalOf (#cfg st) then
           emit (st, EntityRefStart name)
@@ -661,7 +697,10 @@ struct
                 (CharBuf.pushString (buf, "--"); loop (NONE, false))
               else
                 (case bumpChar st of
-                   SOME c => (CharBuf.pushChar (buf, c); loop (NONE, true))
+                   SOME c =>
+                     (CharBuf.pushChar (buf, c);
+                      checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "SGML declaration too large");
+                      loop (NONE, true))
                  | NONE => fail (st, SgmlPos.Declaration, "UNCLOSED-SGML", "unterminated comment in <!SGML"))
           | (NONE, false) =>
               if consumeMatch (st, "--") then
@@ -686,43 +725,81 @@ struct
       val syn = !(#syn st)
       val lims = SgmlConfig.limitsOf (#cfg st)
       val buf = CharBuf.new 512
+      val openMs = #mdo syn ^ #dso syn
+      val closeMs = #msc syn ^ #mdc syn
+      fun checkSub () =
+        checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "internal subset too large")
+      fun copyIgnoreMs msDepth =
+        if isEof st then fail (st, SgmlPos.Dtd, "UNCLOSED-MS", "unterminated IGNORE marked section in subset")
+        else if consumeMatch (st, openMs) then
+          (CharBuf.pushString (buf, openMs); checkSub (); copyIgnoreMs (msDepth + 1))
+        else if consumeMatch (st, closeMs) then
+          (CharBuf.pushString (buf, closeMs); checkSub ();
+           if msDepth <= 1 then () else copyIgnoreMs (msDepth - 1))
+        else
+          case bumpChar st of
+            SOME c => (CharBuf.pushChar (buf, c); checkSub (); copyIgnoreMs msDepth)
+          | NONE => fail (st, SgmlPos.Dtd, "UNCLOSED-MS", "unterminated IGNORE marked section in subset")
       fun loop (depth : int, inLit : string option, inCom : bool) =
         if isEof st then fail (st, SgmlPos.Dtd, "UNCLOSED-SUBSET", "unterminated internal subset '['")
         else
           case (inLit, inCom) of
             (SOME q, _) =>
-              if consumeMatch (st, q) then (CharBuf.pushString (buf, q); loop (depth, NONE, false))
+              if consumeMatch (st, q) then (CharBuf.pushString (buf, q); checkSub (); loop (depth, NONE, false))
               else
                 (case bumpChar st of
                    SOME c =>
                      (CharBuf.pushChar (buf, c);
-                      checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "internal subset too large");
+                      checkSub ();
                       loop (depth, SOME q, false))
                  | NONE => fail (st, SgmlPos.Dtd, "UNCLOSED-SUBSET", "unterminated literal in subset"))
           | (NONE, true) =>
               if consumeMatch (st, #com syn) then
-                (CharBuf.pushString (buf, #com syn); loop (depth, NONE, false))
+                (CharBuf.pushString (buf, #com syn); checkSub (); loop (depth, NONE, false))
               else
                 (case bumpChar st of
-                   SOME c => (CharBuf.pushChar (buf, c); loop (depth, NONE, true))
+                   SOME c => (CharBuf.pushChar (buf, c); checkSub (); loop (depth, NONE, true))
                  | NONE => fail (st, SgmlPos.Dtd, "UNCLOSED-SUBSET", "unterminated comment in subset"))
           | (NONE, false) =>
-              if consumeMatch (st, #com syn) then
-                (CharBuf.pushString (buf, #com syn); loop (depth, NONE, true))
+              if consumeMatch (st, openMs) then
+                let
+                  val () = CharBuf.pushString (buf, openMs)
+                  val hdrBuf = CharBuf.new 16
+                  fun readMsHdr () =
+                    if isEof st then fail (st, SgmlPos.Dtd, "UNCLOSED-MS", "unterminated marked section header in subset")
+                    else if consumeMatch (st, #dso syn) then
+                      (CharBuf.pushString (buf, #dso syn); checkSub (); CharBuf.toString hdrBuf)
+                    else
+                      case bumpChar st of
+                        SOME c =>
+                          (CharBuf.pushChar (buf, c);
+                           CharBuf.pushChar (hdrBuf, c);
+                           checkSub ();
+                           readMsHdr ())
+                      | NONE => fail (st, SgmlPos.Dtd, "UNCLOSED-MS", "unterminated marked section header in subset")
+                  val hdr = readMsHdr ()
+                in
+                  if String.isSubstring "IGNORE" (Ascii.toUpper hdr) then
+                    (copyIgnoreMs 1; loop (depth, NONE, false))
+                  else
+                    loop (depth + 2, NONE, false)
+                end
+              else if consumeMatch (st, #com syn) then
+                (CharBuf.pushString (buf, #com syn); checkSub (); loop (depth, NONE, true))
               else if consumeMatch (st, #lit syn) then
-                (CharBuf.pushString (buf, #lit syn); loop (depth, SOME (#lit syn), false))
+                (CharBuf.pushString (buf, #lit syn); checkSub (); loop (depth, SOME (#lit syn), false))
               else if consumeMatch (st, #lita syn) then
-                (CharBuf.pushString (buf, #lita syn); loop (depth, SOME (#lita syn), false))
+                (CharBuf.pushString (buf, #lita syn); checkSub (); loop (depth, SOME (#lita syn), false))
               else if consumeMatch (st, #dso syn) then
-                (CharBuf.pushString (buf, #dso syn); loop (depth + 1, NONE, false))
+                (CharBuf.pushString (buf, #dso syn); checkSub (); loop (depth + 1, NONE, false))
               else if consumeMatch (st, #dsc syn) then
                 if depth = 0 then CharBuf.toString buf
-                else (CharBuf.pushString (buf, #dsc syn); loop (depth - 1, NONE, false))
+                else (CharBuf.pushString (buf, #dsc syn); checkSub (); loop (depth - 1, NONE, false))
               else
                 (case bumpChar st of
                    SOME c =>
                      (CharBuf.pushChar (buf, c);
-                      checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "internal subset too large");
+                      checkSub ();
                       loop (depth, NONE, false))
                  | NONE => fail (st, SgmlPos.Dtd, "UNCLOSED-SUBSET", "unterminated internal subset"))
     in
@@ -766,7 +843,7 @@ struct
   }
 
   (* Parse `<!DOCTYPE ...>` after `DOCTYPE` keyword has been consumed. *)
-  fun parseDoctype (st : reader_state) : dtd_instance =
+  fun parseDoctype (st : reader_state, sawInlineDecl : bool) : dtd_instance =
     let
       val syn = !(#syn st)
       val () = skipWs st
@@ -822,42 +899,44 @@ struct
 
       (* Check catalog DTDDECL, then SGMLDECL if no inline <!SGML> changed decl *)
       val () =
-        case SgmlConfig.resolverOf (#cfg st) of
-          SgmlConfig.Catalog {catalog, allowFilesystem = true, ...} =>
-            let
-              val dtdDeclOpt =
-                case pubOpt of
-                  SOME pub =>
-                    SgmlCatalog.resolve catalog {
-                      publicId = SOME pub, systemId = NONE,
-                      kind = SgmlCatalog.LookupDtdDecl pub
-                    }
-                | NONE => NONE
-              val sgmlDeclOpt =
-                case dtdDeclOpt of
-                  SOME p => SOME p
-                | NONE =>
-                    SgmlCatalog.resolve catalog {
-                      publicId = NONE, systemId = NONE,
-                      kind = SgmlCatalog.LookupSgmlDecl
-                    }
-            in
-              case sgmlDeclOpt of
-                SOME dclPath =>
-                  (case SgmlInput.readAllBytes (Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf (#cfg st))), dclPath) of
-                     SOME bv =>
-                       let
-                         val (dclTxt, _) = SgmlInput.decodeExternalBytes (NONE, SOME dclPath, bv)
-                         val d = SgmlDecl.parse dclTxt
-                       in (#decl st := d; #syn st := L.compileSyntax (SgmlDecl.syntaxOf d))
-                       end
-                   | NONE => ())
-              | NONE => ()
-            end
-        | _ => ()
+        if sawInlineDecl then ()
+        else
+          case SgmlConfig.resolverOf (#cfg st) of
+            SgmlConfig.Catalog {catalog, allowFilesystem = true, ...} =>
+              let
+                val dtdDeclOpt =
+                  case pubOpt of
+                    SOME pub =>
+                      SgmlCatalog.resolve catalog {
+                        publicId = SOME pub, systemId = NONE,
+                        kind = SgmlCatalog.LookupDtdDecl pub
+                      }
+                  | NONE => NONE
+                val sgmlDeclOpt =
+                  case dtdDeclOpt of
+                    SOME p => SOME p
+                  | NONE =>
+                      SgmlCatalog.resolve catalog {
+                        publicId = NONE, systemId = NONE,
+                        kind = SgmlCatalog.LookupSgmlDecl
+                      }
+              in
+                case sgmlDeclOpt of
+                  SOME dclPath =>
+                    (case SgmlInput.readAllBytes (Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf (#cfg st))), dclPath) of
+                       SOME bv =>
+                         let
+                           val (dclTxt, _) = SgmlInput.decodeExternalBytes (NONE, SOME dclPath, bv)
+                           val d = SgmlDecl.parse dclTxt
+                         in (#decl st := d; #syn st := L.compileSyntax (SgmlDecl.syntaxOf d))
+                         end
+                     | NONE => ())
+                | NONE => ()
+              end
+          | _ => ()
 
       val curDecl = !(#decl st)
-      val dtdEnv = SgmlDtdParse.makeEnv (#cfg st, curDecl, "", currentBaseUri st)
+      val dtdEnv = SgmlDtdParse.makeEnvWithCounters (#cfg st, curDecl, "", currentBaseUri st, #expansions st, #expandedBytes st)
       (* ISO 8879 Clause 10.5: internal subset is processed BEFORE external DTD subset! *)
       val () =
         case internalSrcOpt of
@@ -975,7 +1054,7 @@ struct
                           end
                       else if kw = "DOCTYPE" then
                         let
-                          val inst = parseDoctype st
+                          val inst = parseDoctype (st, !sawInlineDecl)
                           val maxConcur =
                             case #concur (SgmlDecl.featuresOf (!(#decl st))) of
                               SOME n => n
@@ -1006,30 +1085,33 @@ struct
                       else if kw = "LINKTYPE" then
                         let
                           (* Read raw up to matching `>` of LINKTYPE declaration *)
-                          val dtdEnv = SgmlDtdParse.makeEnv (#cfg st, !(#decl st), "", currentBaseUri st)
+                          val lims = SgmlConfig.limitsOf (#cfg st)
+                          val dtdEnv = SgmlDtdParse.makeEnvWithCounters (#cfg st, !(#decl st), "", currentBaseUri st, #expansions st, #expandedBytes st)
                           val rawLpd =
                             let
                               val buf = CharBuf.new 256
                               val () = CharBuf.pushString (buf, " ")
+                              fun checkLpd () =
+                                checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "LINKTYPE declaration too large")
                               fun grab (inDso, inLit : string option, inCom) =
                                 if isEof st then fail (st, SgmlPos.Link, "UNCLOSED-LPD", "unterminated <!LINKTYPE")
                                 else
                                   case (inLit, inCom) of
                                     (SOME q, _) =>
-                                      if consumeMatch (st, q) then (CharBuf.pushString (buf, q); grab (inDso, NONE, false))
-                                      else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); grab (inDso, SOME q, false)) | NONE => "")
+                                      if consumeMatch (st, q) then (CharBuf.pushString (buf, q); checkLpd (); grab (inDso, NONE, false))
+                                      else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); checkLpd (); grab (inDso, SOME q, false)) | NONE => "")
                                   | (NONE, true) =>
-                                      if consumeMatch (st, #com syn) then (CharBuf.pushString (buf, #com syn); grab (inDso, NONE, false))
-                                      else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); grab (inDso, NONE, true)) | NONE => "")
+                                      if consumeMatch (st, #com syn) then (CharBuf.pushString (buf, #com syn); checkLpd (); grab (inDso, NONE, false))
+                                      else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); checkLpd (); grab (inDso, NONE, true)) | NONE => "")
                                   | (NONE, false) =>
-                                      if consumeMatch (st, #com syn) then (CharBuf.pushString (buf, #com syn); grab (inDso, NONE, true))
-                                      else if consumeMatch (st, #lit syn) then (CharBuf.pushString (buf, #lit syn); grab (inDso, SOME (#lit syn), false))
-                                      else if consumeMatch (st, #lita syn) then (CharBuf.pushString (buf, #lita syn); grab (inDso, SOME (#lita syn), false))
-                                      else if consumeMatch (st, #dso syn) then (CharBuf.pushString (buf, #dso syn); grab (inDso + 1, NONE, false))
-                                      else if consumeMatch (st, #dsc syn) then (CharBuf.pushString (buf, #dsc syn); grab (Int.max (0, inDso - 1), NONE, false))
+                                      if consumeMatch (st, #com syn) then (CharBuf.pushString (buf, #com syn); checkLpd (); grab (inDso, NONE, true))
+                                      else if consumeMatch (st, #lit syn) then (CharBuf.pushString (buf, #lit syn); checkLpd (); grab (inDso, SOME (#lit syn), false))
+                                      else if consumeMatch (st, #lita syn) then (CharBuf.pushString (buf, #lita syn); checkLpd (); grab (inDso, SOME (#lita syn), false))
+                                      else if consumeMatch (st, #dso syn) then (CharBuf.pushString (buf, #dso syn); checkLpd (); grab (inDso + 1, NONE, false))
+                                      else if consumeMatch (st, #dsc syn) then (CharBuf.pushString (buf, #dsc syn); checkLpd (); grab (Int.max (0, inDso - 1), NONE, false))
                                       else if inDso = 0 andalso consumeMatch (st, #mdc syn) then
                                         (CharBuf.pushString (buf, #mdc syn); CharBuf.toString buf)
-                                      else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); grab (inDso, NONE, false)) | NONE => "")
+                                      else (case bumpChar st of SOME c => (CharBuf.pushChar (buf, c); checkLpd (); grab (inDso, NONE, false)) | NONE => "")
                             in grab (0, NONE, false)
                             end
                           val () = SgmlDtdParse.pushEntityFrame (dtdEnv, "<linktype>", rawLpd, currentBaseUri st)
@@ -1247,8 +1329,8 @@ struct
         String.size s > 0 andalso Ascii.isDigit (String.sub (s, 0)) andalso isSingleNmtoken s
     in
       case atype of
-        M.CData => normalizeCDataAttr rawVal
-      | M.DataNotation _ => normalizeCDataAttr rawVal
+        M.CData => rawVal
+      | M.DataNotation _ => rawVal
       | M.Id =>
           let
             val v = normTok ()
@@ -1323,6 +1405,100 @@ struct
           end
     end
 
+  (* Expand general entity references inside DTD attribute defaults (`Default`/`Fixed`)
+     with full cycle, depth, expansion-count, expanded-bytes, and token-size guards. *)
+  fun expandAttrDefault (st : reader_state, inst : dtd_instance, rawVal : string) : string =
+    let
+      val syn = !(#syn st)
+      val ero = #ero syn
+    in
+      if not (String.isSubstring ero rawVal) then rawVal
+      else
+        let
+          val feat = SgmlDecl.featuresOf (!(#decl st))
+          val lims = SgmlConfig.limitsOf (#cfg st)
+          val dtd = #dtd inst
+          val eroLen = String.size ero
+          val refc = #refc syn
+          val refcLen = String.size refc
+          val buf = CharBuf.new (String.size rawVal)
+          fun run (src : string, active : string list) : unit =
+            let
+              val n = String.size src
+              fun loop i =
+                if i >= n then ()
+                else if L.matchAt (src, i, ero) then
+                  (case L.scanName (syn, src, i + eroLen) of
+                     SOME (rawEnt, j) =>
+                       let
+                         val hasRefc = L.matchAt (src, j, refc)
+                         val j' = if hasRefc then j + refcLen else j
+                         val ename = L.foldEntity (syn, rawEnt)
+                         val edOpt =
+                           case StringMap.find (#generalEntities dtd, ename) of
+                             SOME e => SOME e
+                           | NONE => #defaultEntity dtd
+                       in
+                         case edOpt of
+                           SOME {value = M.InternalEntity {kind = M.CDataEntity, text}, ...} =>
+                             (checkEntRefAllowed (st, false);
+                              chargeExpansion (st, String.size text);
+                              CharBuf.pushString (buf, text);
+                              checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN",
+                                        "default attribute exceeds maxTokenBytes");
+                              loop j')
+                         | SOME {value = M.InternalEntity {kind = M.SDataEntity, text}, ...} =>
+                             (checkEntRefAllowed (st, false);
+                              chargeExpansion (st, String.size text);
+                              CharBuf.pushString (buf, text);
+                              checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN",
+                                        "default attribute exceeds maxTokenBytes");
+                              loop j')
+                         | SOME {value = M.InternalEntity {text, ...}, ...} =>
+                             (checkEntRefAllowed (st, false);
+                              if List.exists (fn nm => nm = ename) active then
+                                fail (st, SgmlPos.Entity, "ENTITY-CYCLE",
+                                      "recursive entity reference &" ^ ename ^ "; in attribute default")
+                              else ();
+                              checkLim (st, #maxEntityDepth lims, length active + 1,
+                                        "MAX-ENTITY-DEPTH", "entity nesting depth exceeded in attribute default");
+                              chargeExpansion (st, String.size text);
+                              run (text, ename :: active);
+                              loop j')
+                         | SOME {value = M.ExternalEntity _, ...} =>
+                             fail (st, SgmlPos.Entity, "EXT-ENT-IN-ATTR",
+                                   "external entity &" ^ rawEnt ^ "; not allowed in attribute default")
+                         | NONE =>
+                             if #entity (#implydef feat) orelse not hasRefc then
+                               (CharBuf.pushString (buf, ero);
+                                CharBuf.pushString (buf, rawEnt);
+                                if hasRefc then CharBuf.pushString (buf, refc) else ();
+                                checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN",
+                                          "default attribute exceeds maxTokenBytes");
+                                loop j')
+                             else
+                               fail (st, SgmlPos.Entity, "UNDEF-ENT",
+                                     "undeclared entity &" ^ rawEnt ^ "; in attribute default")
+                       end
+                   | NONE =>
+                       (CharBuf.pushString (buf, ero);
+                        checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN",
+                                  "default attribute exceeds maxTokenBytes");
+                        loop (i + eroLen)))
+                else
+                  (CharBuf.pushChar (buf, String.sub (src, i));
+                   checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN",
+                             "default attribute exceeds maxTokenBytes");
+                   loop (i + 1))
+            in
+              loop 0
+            end
+        in
+          run (rawVal, []);
+          CharBuf.toString buf
+        end
+    end
+
   fun resolveAttributes (st : reader_state, inst : dtd_instance, gi : string,
                          rawSpecs : (string option * string) list)
       : attr_value list * bool * string option =
@@ -1387,7 +1563,13 @@ struct
                 val () =
                   case #default ad of
                     M.Fixed fv =>
-                      let val normFv = case at of M.CData => normalizeCDataAttr fv | _ => L.foldGeneral (syn, collapseSpaces fv)
+                      let
+                        val expFv = expandAttrDefault (st, inst, fv)
+                        val normFv =
+                          case at of
+                            M.CData => normalizeCDataAttr expFv
+                          | M.DataNotation _ => normalizeCDataAttr expFv
+                          | _ => L.foldGeneral (syn, collapseSpaces expFv)
                       in
                         if v <> normFv then
                           fail (st, SgmlPos.Validity, "FIXED-MISMATCH",
@@ -1416,11 +1598,25 @@ struct
                         fail (st, SgmlPos.Validity, "MISSING-CURRENT",
                               "missing initial #CURRENT attribute '" ^ an ^ "' on " ^ gi))
                | M.Default dv =>
-                   let val nv = case at of M.CData => normalizeCDataAttr dv | _ => L.foldGeneral (syn, collapseSpaces dv)
+                   let
+                     val expDv = expandAttrDefault (st, inst, dv)
+                     val nv =
+                       case at of
+                         M.CData => normalizeCDataAttr expDv
+                       | M.DataNotation _ => normalizeCDataAttr expDv
+                       | _ => L.foldGeneral (syn, collapseSpaces expDv)
+                     val () = chargeExpandedBytesOnly (st, String.size nv)
                    in SOME {name = an, value = nv, attrType = at, specified = false}
                    end
                | M.Fixed fv =>
-                   let val nv = case at of M.CData => normalizeCDataAttr fv | _ => L.foldGeneral (syn, collapseSpaces fv)
+                   let
+                     val expFv = expandAttrDefault (st, inst, fv)
+                     val nv =
+                       case at of
+                         M.CData => normalizeCDataAttr expFv
+                       | M.DataNotation _ => normalizeCDataAttr expFv
+                       | _ => L.foldGeneral (syn, collapseSpaces expFv)
+                     val () = chargeExpandedBytesOnly (st, String.size nv)
                    in SOME {name = an, value = nv, attrType = at, specified = false}
                    end)
         end
@@ -1431,7 +1627,7 @@ struct
         List.mapPartial (fn (k, rawV) =>
           if List.exists (fn (ad : M.attr_decl) => #name ad = k) adecls then NONE
           else if #attlist (#implydef feat) orelse #validity feat = SgmlDecl.ValidityNoAssert then
-            SOME {name = k, value = normalizeCDataAttr rawV, attrType = M.CData, specified = true}
+            SOME {name = k, value = rawV, attrType = M.CData, specified = true}
           else
             fail (st, SgmlPos.Validity, "UNDECL-ATTR",
                   "undeclared attribute '" ^ k ^ "' on element " ^ gi)) specPairs
@@ -1516,7 +1712,8 @@ struct
           emit (st, EndElement {gi = #gi f, concurDoctype = concurTag, omitted = omitted})
         end
 
-  (* Find a deterministic omitted start-tag path from current frame to accept `targetTok`.
+  (* Find a deterministic omitted start-tag path from current frame to accept `targetTok`
+     per ISO 8879 Clause 7.3.1 (unique contextually-required element).
      Cycle-guarded by `visited`. *)
   fun findOmittedStartChain (st : reader_state, inst : dtd_instance, targetTok : string,
                              f : elem_frame, visited : string list) : string list option =
@@ -1524,63 +1721,55 @@ struct
     else
       case (#model f, !(#modelState f)) of
         (SOME cm, SOME ms) =>
-          let
-            val exp = M.expectedTokens (cm, ms)
-            val nonPc = List.filter (fn t => t <> M.pcdataTok) exp
-            val candidates =
-              if length nonPc = 1 andalso not (List.exists (fn t => t = M.pcdataTok) exp) then nonPc
-              else if length nonPc = 1 andalso targetTok <> M.pcdataTok then nonPc
-              else []
-          in
-            case candidates of
-              [cand] =>
-                if List.exists (fn v => v = cand) visited orelse
-                   StringSet.member (#exclusions f, cand) orelse
-                   not (canOmitStart (#dtd inst, cand)) then NONE
-                else
-                  (* Check if opening `cand` accepts `targetTok` directly or transitively! *)
-                  (case StringMap.find (#elements (#dtd inst), cand) of
-                     SOME ed =>
-                       (case #content ed of
-                          M.AnySpec => SOME [cand]
-                        | M.CDataSpec => if targetTok = M.pcdataTok then SOME [cand] else NONE
-                        | M.RCDataSpec => if targetTok = M.pcdataTok then SOME [cand] else NONE
-                        | M.EmptySpec => NONE
-                        | M.ModelSpec {exclusions, inclusions, ...} =>
-                            let
-                              val excl = StringSet.union (#exclusions f, StringSet.fromList exclusions)
-                              val incl = StringSet.union (#inclusions f, StringSet.fromList inclusions)
-                            in
-                              if StringSet.member (excl, targetTok) then NONE
-                              else
-                                case StringMap.find (#models (#dtd inst), cand) of
-                                  SOME ccm =>
-                                    let val cms = M.initState ccm
-                                    in
-                                      if isSome (M.stepModel (ccm, cms, targetTok)) orelse
-                                         (targetTok <> M.pcdataTok andalso StringSet.member (incl, targetTok)) then
-                                        SOME [cand]
-                                      else
-                                        let
-                                          val fakeFrame : elem_frame = {
-                                            gi = cand, decl = SOME ed, model = SOME ccm,
-                                            modelState = ref (SOME cms),
-                                            inclusions = incl, exclusions = excl,
-                                            netEnabled = false, conrefUsed = false,
-                                            afterStartTag = ref true, pendingRe = ref false,
-                                            lineHasData = ref false, hadAnyContent = ref false,
-                                            useMap = ref NONE, savedUseMap = ref NONE
-                                          }
-                                        in
-                                          Option.map (fn tail => cand :: tail)
-                                            (findOmittedStartChain (st, inst, targetTok, fakeFrame, cand :: visited))
-                                        end
-                                    end
-                                | NONE => NONE
-                            end)
-                   | NONE => NONE)
-            | _ => NONE
-          end
+          (case M.uniqueRequiredToken (cm, ms) of
+             SOME cand =>
+               if List.exists (fn v => v = cand) visited orelse
+                  StringSet.member (#exclusions f, cand) orelse
+                  not (canOmitStart (#dtd inst, cand)) then NONE
+               else
+                 (* Check if opening `cand` accepts `targetTok` directly or transitively! *)
+                 (case StringMap.find (#elements (#dtd inst), cand) of
+                    SOME ed =>
+                      (case #content ed of
+                         M.AnySpec => SOME [cand]
+                       | M.CDataSpec => if targetTok = M.pcdataTok then SOME [cand] else NONE
+                       | M.RCDataSpec => if targetTok = M.pcdataTok then SOME [cand] else NONE
+                       | M.EmptySpec => NONE
+                       | M.ModelSpec {exclusions, inclusions, ...} =>
+                           let
+                             val excl = StringSet.union (#exclusions f, StringSet.fromList exclusions)
+                             val incl = StringSet.union (#inclusions f, StringSet.fromList inclusions)
+                           in
+                             if StringSet.member (excl, targetTok) then NONE
+                             else
+                               case StringMap.find (#models (#dtd inst), cand) of
+                                 SOME ccm =>
+                                   let val cms = M.initState ccm
+                                   in
+                                     if isSome (M.stepModel (ccm, cms, targetTok)) orelse
+                                        (targetTok <> M.pcdataTok andalso StringSet.member (incl, targetTok)) then
+                                       SOME [cand]
+                                     else
+                                       let
+                                         val fakeFrame : elem_frame = {
+                                           gi = cand, decl = SOME ed, model = SOME ccm,
+                                           modelState = ref (SOME cms),
+                                           inclusions = incl, exclusions = excl,
+                                           netEnabled = false, conrefUsed = false,
+                                           afterStartTag = ref true, pendingRe = ref false,
+                                           lineHasData = ref false, lineHasMarkup = ref false,
+                                           hadAnyContent = ref false,
+                                           useMap = ref NONE, savedUseMap = ref NONE
+                                         }
+                                       in
+                                         Option.map (fn tail => cand :: tail)
+                                           (findOmittedStartChain (st, inst, targetTok, fakeFrame, cand :: visited))
+                                       end
+                                   end
+                               | NONE => NONE
+                           end)
+                  | NONE => NONE)
+           | NONE => NONE)
       | _ => NONE
 
   fun openElement (st : reader_state, inst : dtd_instance, rawGi : string,
@@ -1648,8 +1837,9 @@ struct
                           false)
                      | NONE =>
                          if StringSet.member (#inclusions pf, gi0) then
-                           (* Inclusion: allowed without advancing parent content model! *)
-                           true
+                           (* Inclusion: allowed without advancing parent content model;
+                              counts as non-data markup for Clause 7.6.1 RS/RE! *)
+                           (#lineHasMarkup pf := true; true)
                          else
                            (case findOmittedStartChain (st, inst, gi0, pf, [#gi pf]) of
                               SOME chain =>
@@ -1694,6 +1884,8 @@ struct
               fail (st, SgmlPos.Validity, "UNDECL-ELEM", "undeclared element " ^ gi0)
 
       val (attrs, conrefUsed, idValOpt) = resolveAttributes (st, inst, gi0, rawAttrs)
+      val () = checkLim (st, #maxAttributes lims, length attrs,
+                         "MAX-ATTRS", "attribute count exceeded")
 
       (* Apply active LINK LPDs *)
       val (linkAttrPairs, _ (* explicitResOpt *), nextLinkState) =
@@ -1725,8 +1917,21 @@ struct
       })
     in
       if isEmptyNow then
-        (emit (st, EndElement {gi = gi0, concurDoctype = concurTag, omitted = isDeclaredEmpty andalso not immedEmpty});
-         if null (!(#stack inst)) then #doneRoot inst := true else ())
+        let
+          val () =
+            if immedEmpty andalso not isDeclaredEmpty andalso not conrefUsed
+               andalso #validity feat = SgmlDecl.ValidityType then
+              (case StringMap.find (#models dtd, gi0) of
+                 SOME cm =>
+                   if M.isAccepting (cm, M.initState cm) then ()
+                   else fail (st, SgmlPos.Validity, "INCOMPLETE-CONTENT",
+                              "empty element <" ^ gi0 ^ "/> does not satisfy required content model")
+               | NONE => ())
+            else ()
+        in
+          emit (st, EndElement {gi = gi0, concurDoctype = concurTag, omitted = isDeclaredEmpty andalso not immedEmpty});
+          if null (!(#stack inst)) then #doneRoot inst := true else ()
+        end
       else
         let
           val (parIncl, parExcl, parMap) =
@@ -1757,6 +1962,7 @@ struct
             afterStartTag = ref true,
             pendingRe = ref false,
             lineHasData = ref false,
+            lineHasMarkup = ref false,
             hadAnyContent = ref false,
             useMap = ref boundMap,
             savedUseMap = ref parMap
@@ -1898,20 +2104,21 @@ struct
         case !(#stack inst) of
           [] => ()
         | f :: _ =>
-            if !(#afterStartTag f) then
+            if isElementOnlyFrame f then
+              (#lineHasData f := false; #lineHasMarkup f := false)
+            else if !(#afterStartTag f) then
               (* Clause 7.6.1: first RE immediately after start-tag is IGNORED *)
-              (#afterStartTag f := false; #lineHasData f := false)
-            else if isElementOnlyFrame f then
-              (#lineHasData f := false)
-            else if not (!(#lineHasData f)) andalso not (!(#pendingRe f)) then
-              (* Markup-only record: ignore RE *)
-              ()
+              (#afterStartTag f := false; #lineHasData f := false; #lineHasMarkup f := false)
+            else if !(#lineHasMarkup f) andalso not (!(#lineHasData f)) then
+              (* Markup-only record: ignore RE (preserving any prior pendingRe!) *)
+              #lineHasMarkup f := false
             else
               (if !(#pendingRe f) then
                  emit (st, Characters {text = "\n", ignorable = false})
                else ();
                #pendingRe f := true;
-               #lineHasData f := false)
+               #lineHasData f := false;
+               #lineHasMarkup f := false)
     end
 
   (* ---- Attribute value & Start-tag / End-tag Parsing ---- *)
@@ -1928,12 +2135,14 @@ struct
           val q = if consumeMatch (st, #lit syn) then #lit syn else (ignore (consumeMatch (st, #lita syn)); #lita syn)
           val startDepth = length (!(#layers st))
           val buf = CharBuf.new 32
+          fun checkTok () =
+            checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "attribute literal exceeds maxTokenBytes")
           fun loop () =
             if isEof st then fail (st, SgmlPos.Lexical, "UNCLOSED-ATTR", "unterminated attribute value literal")
             else if length (!(#layers st)) = startDepth andalso consumeMatch (st, q) then
               CharBuf.toString buf
             else if matchHere (st, #cro syn) then
-              (case peekSliceInfo (st, 32) of
+              (case peekSliceInfo (st, 64) of
                  SOME (s, i) =>
                    let
                      val (isHex, startDig) =
@@ -1944,51 +2153,88 @@ struct
                      case L.parseCharRef (syn, s, startDig, isHex) of
                        SOME (cp, j) =>
                          (advanceN (st, j - i);
-                          if Utf8.isScalar cp then CharBuf.pushString (buf, Utf8.encode cp) else ();
+                          if Utf8.isScalar cp then CharBuf.pushString (buf, Utf8.encode cp)
+                          else fail (st, SgmlPos.Lexical, "BAD-CHARREF",
+                                     "invalid character reference code " ^ Int.toString cp ^ " in attribute");
+                          checkTok ();
                           loop ())
-                     | NONE => (ignore (bumpChar st); CharBuf.pushChar (buf, String.sub (s, i)); loop ())
+                     | NONE =>
+                         (ignore (bumpChar st);
+                          CharBuf.pushChar (buf, String.sub (s, i));
+                          checkTok ();
+                          loop ())
                    end
                | NONE => CharBuf.toString buf)
-            else if matchHere (st, #ero syn) then
-              let
-                val eroLen = String.size (#ero syn)
-              in
-                case peekSliceInfo (st, 64) of
-                  SOME (s, i) =>
-                    (case L.scanName (syn, s, i + eroLen) of
-                       SOME (rawEnt, j) =>
-                         let
-                           val j' =
-                             if L.matchAt (s, j, #refc syn) then j + String.size (#refc syn) else j
-                           val ename = L.foldEntity (syn, rawEnt)
-                         in
-                           case StringMap.find (#generalEntities (#dtd inst), ename) of
-                             SOME {value = M.InternalEntity {kind = M.CDataEntity, text}, ...} =>
-                               (advanceN (st, j' - i); CharBuf.pushString (buf, text); loop ())
-                           | SOME {value = M.InternalEntity {kind = M.SDataEntity, text}, ...} =>
-                               (advanceN (st, j' - i); CharBuf.pushString (buf, text); loop ())
-                           | SOME {value = M.InternalEntity {text, ...}, ...} =>
-                               (advanceN (st, j' - i);
-                                pushEntity (st, ename, text, currentBaseUri st, false);
-                                loop ())
-                           | _ =>
-                               (* Undeclared entity inside attribute literal: in SGML, `&foo`
-                                  without matching entity in HTML attributes like URLs stays literal
-                                  if not followed by `;` or when IMPLYDEF ENTITY YES. *)
-                               if #entity (#implydef feat) orelse not (L.matchAt (s, j, #refc syn)) then
-                                 (advanceN (st, eroLen); CharBuf.pushString (buf, #ero syn); loop ())
-                               else
-                                 fail (st, SgmlPos.Entity, "UNDEF-ENT", "undeclared entity &" ^ rawEnt ^ "; in attribute")
-                         end
-                     | NONE => (advanceN (st, eroLen); CharBuf.pushString (buf, #ero syn); loop ()))
-                | NONE => CharBuf.toString buf
-              end
+            else if consumeMatch (st, #ero syn) then
+              (case readName st of
+                 SOME rawEnt =>
+                   let
+                     val hasRefc = consumeMatch (st, #refc syn)
+                     val ename = L.foldEntity (syn, rawEnt)
+                     val dtd = #dtd inst
+                     val edOpt =
+                       case StringMap.find (#generalEntities dtd, ename) of
+                         SOME e => SOME e
+                       | NONE => #defaultEntity dtd
+                   in
+                     case edOpt of
+                       SOME {value = M.InternalEntity {kind = M.CDataEntity, text}, ...} =>
+                         (checkEntRefAllowed (st, false);
+                          chargeExpansion (st, String.size text);
+                          CharBuf.pushString (buf, text);
+                          checkTok ();
+                          loop ())
+                     | SOME {value = M.InternalEntity {kind = M.SDataEntity, text}, ...} =>
+                         (checkEntRefAllowed (st, false);
+                          chargeExpansion (st, String.size text);
+                          CharBuf.pushString (buf, text);
+                          checkTok ();
+                          loop ())
+                     | SOME {value = M.InternalEntity {text, ...}, ...} =>
+                         (checkEntRefAllowed (st, false);
+                          pushEntity (st, ename, text, currentBaseUri st, false);
+                          loop ())
+                     | SOME {value = M.ExternalEntity _, ...} =>
+                         fail (st, SgmlPos.Entity, "EXT-ENT-IN-ATTR",
+                               "external entity &" ^ rawEnt ^ "; not allowed in attribute value")
+                     | NONE =>
+                         (* Undeclared entity inside attribute literal: in SGML, `&foo`
+                            without matching entity in HTML attributes like URLs stays literal
+                            if not followed by `;` or when IMPLYDEF ENTITY YES. *)
+                         if #entity (#implydef feat) orelse not hasRefc then
+                           (CharBuf.pushString (buf, #ero syn);
+                            CharBuf.pushString (buf, rawEnt);
+                            if hasRefc then CharBuf.pushString (buf, #refc syn) else ();
+                            checkTok ();
+                            loop ())
+                         else
+                           fail (st, SgmlPos.Entity, "UNDEF-ENT", "undeclared entity &" ^ rawEnt ^ "; in attribute")
+                   end
+               | NONE =>
+                   (CharBuf.pushString (buf, #ero syn);
+                    checkTok ();
+                    loop ()))
+            else if consumeMatch (st, "\r\n") orelse consumeMatch (st, "\n")
+                    orelse consumeMatch (st, "\r") orelse consumeMatch (st, "\t") then
+              (CharBuf.pushChar (buf, #" ");
+               checkTok ();
+               loop ())
             else
-              case bumpChar st of
-                SOME c =>
-                  (CharBuf.pushChar (buf, c);
-                   checkLim (st, #maxTokenBytes lims, CharBuf.length buf, "MAX-TOKEN", "attribute literal exceeds maxTokenBytes");
-                   loop ())
+              case peekSliceInfo (st, 4) of
+                SOME (s, i) =>
+                  let
+                    val (cp, w) = Utf8.next (s, i)
+                    val () =
+                      if SgmlInput.isNonSgmlChar (!(#decl st), cp) then
+                        fail (st, SgmlPos.Lexical, "NON-SGML-CHAR",
+                              "non-SGML character U+" ^ Int.fmt StringCvt.HEX cp ^ " in attribute value")
+                      else ()
+                  in
+                    CharBuf.pushString (buf, String.substring (s, i, w));
+                    advanceN (st, w);
+                    checkTok ();
+                    loop ()
+                  end
               | NONE => fail (st, SgmlPos.Lexical, "UNCLOSED-ATTR", "unterminated attribute literal")
         in loop ()
         end
@@ -2075,6 +2321,9 @@ struct
              val () = ignore (consumeMatch (st, nestcStr ^ #net syn))
            in (List.rev acc, false, true)
            end
+         else if not hasNestc andalso #startNetenabl (#shorttag feat) = SgmlDecl.NetImmed
+                 andalso consumeMatch (st, #net syn ^ #net syn) then
+           (List.rev acc, false, true)
          else if not hasNestc andalso #startNetenabl (#shorttag feat) = SgmlDecl.NetAll
                  andalso consumeMatch (st, #net syn) then
            (List.rev acc, true, false)
@@ -2107,6 +2356,10 @@ struct
       val feat = SgmlDecl.featuresOf (!(#decl st))
       val concurOpt = parseConcurTargets st
       val targetInsts = selectInstances (st, concurOpt)
+      val () =
+        if isSome concurOpt andalso null targetInsts then
+          fail (st, SgmlPos.Concur, "CONCUR-TARGET", "CONCUR qualifier matches no active DOCTYPE")
+        else ()
       val isEmpty =
         matchHere (st, #tagc syn) orelse matchHere (st, #stago syn) orelse matchHere (st, #etago syn)
     in
@@ -2161,27 +2414,40 @@ struct
       | SOME ed =>
           (case #value ed of
              M.InternalEntity {kind = M.GeneralText, text} =>
-               pushEntity (st, ename, text, currentBaseUri st, true)
+               (checkEntRefAllowed (st, false);
+                pushEntity (st, ename, text, currentBaseUri st, true))
            | M.InternalEntity {kind = M.CDataEntity, text} =>
-               handleDataText (st, inst, text, true)
+               (checkEntRefAllowed (st, false);
+                chargeExpansion (st, String.size text);
+                handleDataText (st, inst, text, true))
            | M.InternalEntity {kind = M.SDataEntity, text} =>
-               (flushPendingRe (st, inst);
+               (checkEntRefAllowed (st, false);
+                chargeExpansion (st, String.size text);
+                flushPendingRe (st, inst);
                 (case !(#stack inst) of
                    f :: _ => (#afterStartTag f := false; #lineHasData f := true; #hadAnyContent f := true)
                  | [] => ());
                 emit (st, Sdata {entityName = ename, text = text}))
            | M.InternalEntity {kind = M.PIEntity, text} =>
-               if SgmlConfig.reportPIsOf (#cfg st) then emit (st, PI text) else ()
+               (checkEntRefAllowed (st, false);
+                chargeExpansion (st, String.size text);
+                (case !(#stack inst) of f :: _ => #lineHasMarkup f := true | [] => ());
+                if SgmlConfig.reportPIsOf (#cfg st) then emit (st, PI text) else ())
            | M.InternalEntity {kind = M.StartTagEntity, text} =>
-               pushEntity (st, ename, #stago syn ^ text ^ #tagc syn, currentBaseUri st, true)
+               (checkEntRefAllowed (st, false);
+                pushEntity (st, ename, #stago syn ^ text ^ #tagc syn, currentBaseUri st, true))
            | M.InternalEntity {kind = M.EndTagEntity, text} =>
-               pushEntity (st, ename, #etago syn ^ text ^ #tagc syn, currentBaseUri st, true)
+               (checkEntRefAllowed (st, false);
+                pushEntity (st, ename, #etago syn ^ text ^ #tagc syn, currentBaseUri st, true))
            | M.InternalEntity {kind = M.MSEntity, text} =>
-               pushEntity (st, ename, #mdo syn ^ #dso syn ^ text ^ #msc syn ^ #mdc syn, currentBaseUri st, true)
+               (checkEntRefAllowed (st, false);
+                pushEntity (st, ename, #mdo syn ^ #dso syn ^ text ^ #msc syn ^ #mdc syn, currentBaseUri st, true))
            | M.InternalEntity {kind = M.MDEntity, text} =>
-               pushEntity (st, ename, #mdo syn ^ text ^ #mdc syn, currentBaseUri st, true)
+               (checkEntRefAllowed (st, false);
+                pushEntity (st, ename, #mdo syn ^ text ^ #mdc syn, currentBaseUri st, true))
            | M.ExternalEntity {extId = {publicId, systemId}, kind = M.ParsedExternal, ...} =>
                let
+                 val () = checkEntRefAllowed (st, true)
                  val req = {
                    kind = SgmlConfig.GeneralEntity,
                    name = SOME ename, publicId = publicId, systemId = systemId,
@@ -2202,6 +2468,7 @@ struct
                end
            | M.ExternalEntity {extId = {publicId, systemId}, kind = M.SubdocExternal, ...} =>
                let
+                 val () = checkEntRefAllowed (st, true)
                  val maxSub =
                    case #subdoc feat of
                      SOME n => n
@@ -2222,13 +2489,15 @@ struct
                  case SgmlInput.fetchExternal (#cfg st, req) of
                    SOME (subTxt, encOpt, resolvedSys) =>
                      let
+                       val () = chargeExpansion (st, String.size subTxt)
                        val () = #entityInventory st := {
                          name = ename, kind = SgmlConfig.SubdocEntity,
                          publicId = publicId, systemId = resolvedSys,
                          encoding = encOpt, notation = NONE, dataAttrs = []
                        } :: !(#entityInventory st)
                        val subCfg = SgmlConfig.withBaseUri resolvedSys (#cfg st)
-                       val subReader = createReaderFromString (subCfg, subTxt, nextDepth)
+                       val subReader =
+                         createReaderFromStringShared (subCfg, subTxt, nextDepth, #expansions st, #expandedBytes st)
                        val () = flushPendingRe (st, inst)
                        val () = emit (st, SubdocStart ename)
                        val subEvs = drainAll subReader
@@ -2241,7 +2510,9 @@ struct
                      fail (st, SgmlPos.Entity, "SUBDOC-FAIL", "could not resolve SUBDOC entity &" ^ ename ^ ";")
                end
            | M.ExternalEntity {extId = {publicId, systemId}, kind = M.NDataExternal notn, dataAttrs} =>
-               (#entityInventory st := {
+               (checkEntRefAllowed (st, true);
+                chargeExpansion (st, 0);
+                #entityInventory st := {
                   name = ename, kind = SgmlConfig.DataEntity,
                   publicId = publicId, systemId = systemId,
                   encoding = NONE, notation = SOME notn, dataAttrs = dataAttrs
@@ -2249,7 +2520,9 @@ struct
                 flushPendingRe (st, inst);
                 emit (st, ExternalDataEntity ename))
            | M.ExternalEntity {extId = {publicId, systemId}, kind = M.CDataExternal notn, dataAttrs} =>
-               (#entityInventory st := {
+               (checkEntRefAllowed (st, true);
+                chargeExpansion (st, 0);
+                #entityInventory st := {
                   name = ename, kind = SgmlConfig.DataEntity,
                   publicId = publicId, systemId = systemId,
                   encoding = NONE, notation = SOME notn, dataAttrs = dataAttrs
@@ -2257,7 +2530,9 @@ struct
                 flushPendingRe (st, inst);
                 emit (st, ExternalDataEntity ename))
            | M.ExternalEntity {extId = {publicId, systemId}, kind = M.SDataExternal notn, dataAttrs} =>
-               (#entityInventory st := {
+               (checkEntRefAllowed (st, true);
+                chargeExpansion (st, 0);
+                #entityInventory st := {
                   name = ename, kind = SgmlConfig.DataEntity,
                   publicId = publicId, systemId = systemId,
                   encoding = NONE, notation = SOME notn, dataAttrs = dataAttrs
@@ -2296,7 +2571,7 @@ struct
           f :: _ => #netEnabled f
         | [] => false
 
-      (* Check if top frame has an active SHORTREF map *)
+      (* Check if top frame has an active SHORTREF map (pre-sorted longest-first in DTD) *)
       val activeShortrefs : (string * string) list =
         if curContentMode <> "NORMAL" then []
         else
@@ -2306,10 +2581,14 @@ struct
                  NONE => []
                | SOME mname =>
                    (case StringMap.find (#shortrefMaps (#dtd gov), mname) of
-                      SOME {mappings, ...} =>
-                        ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a)) mappings
+                      SOME {mappings, ...} => mappings
                     | NONE => []))
           | [] => []
+
+      fun markLineMarkup () =
+        case !(#stack gov) of
+          f :: _ => #lineHasMarkup f := true
+        | [] => ()
 
       fun tryShortref () : bool =
         let
@@ -2445,14 +2724,17 @@ struct
         parseEndTag st
       else if consumeMatch (st, #pio syn) then
         let val pi = readPI st
-        in if SgmlConfig.reportPIsOf (#cfg st) then emit (st, PI pi) else ()
+        in
+          markLineMarkup ();
+          if SgmlConfig.reportPIsOf (#cfg st) then emit (st, PI pi) else ()
         end
       else if consumeMatch (st, #mdo syn) then
         if consumeMatch (st, #dso syn) then
-          parseMarkedSectionInstance st
+          (markLineMarkup (); parseMarkedSectionInstance st)
         else if matchHere (st, #com syn) orelse matchHere (st, #mdc syn) then
           let val coms = readCommentDecl st
           in
+            markLineMarkup ();
             if SgmlConfig.reportCommentsOf (#cfg st) then
               List.app (fn c => emit (st, Comment c)) coms
             else ()
@@ -2485,7 +2767,7 @@ struct
                        else fail (st, SgmlPos.Syntax, "USEMAP-MDC", "expected '>' closing USEMAP")
                      val () =
                        case !(#stack gov) of
-                         f :: _ => #useMap f := mapOpt
+                         f :: _ => (#useMap f := mapOpt; #lineHasMarkup f := true)
                        | [] => ()
                    in emit (st, UseMap mapOpt)
                    end
@@ -2505,6 +2787,7 @@ struct
                      val () =
                        if consumeMatch (st, #mdc syn) then ()
                        else fail (st, SgmlPos.Link, "USELINK-MDC", "expected '>' closing USELINK")
+                     val () = markLineMarkup ()
                      val () = #linkState st := F.setUseLink (!(#linkState st), ltName, setOpt)
                    in emit (st, UseLink {linkSet = setOpt, linkType = ltName})
                    end
@@ -2671,7 +2954,7 @@ struct
       val syn = !(#syn st)
       val croLen = String.size (#cro syn)
     in
-      case peekSliceInfo (st, 32) of
+      case peekSliceInfo (st, 64) of
         SOME (s, i) =>
           let
             val (isHex, startDig) =
@@ -2705,64 +2988,68 @@ struct
   and scanEntityRefInContent (st : reader_state, inst : dtd_instance) : unit =
     let
       val syn = !(#syn st)
-      val eroLen = String.size (#ero syn)
+      val () = ignore (consumeMatch (st, #ero syn))
     in
-      case peekSliceInfo (st, 64) of
-        SOME (s, i) =>
-          (case L.scanName (syn, s, i + eroLen) of
-             SOME (rawName, j) =>
-               let
-                 val hasRefc = L.matchAt (s, j, #refc syn)
-                 val j' =
-                   if hasRefc then j + String.size (#refc syn)
-                   else if j < String.size s andalso (String.sub (s, j) = #"\n" orelse String.sub (s, j) = #"\r") then
-                     if String.sub (s, j) = #"\r" andalso j + 1 < String.size s
-                        andalso String.sub (s, j + 1) = #"\n" then j + 2
-                     else j + 1
-                   else j
-               in
-                 advanceN (st, j' - i);
-                 expandGeneralEntity (st, inst, rawName, hasRefc)
-               end
-           | NONE =>
-               (advanceN (st, eroLen);
-                handleDataText (st, inst, #ero syn, false)))
-      | NONE => ()
+      case readName st of
+        SOME rawName =>
+          let
+            val hasRefc = consumeMatch (st, #refc syn)
+            val ename = L.foldEntity (syn, rawName)
+            val isDeclared =
+              StringMap.member (#generalEntities (#dtd inst), ename)
+              orelse isSome (#defaultEntity (#dtd inst))
+            val () =
+              if not hasRefc andalso isDeclared then
+                ignore (consumeMatch (st, "\r\n") orelse consumeMatch (st, "\n") orelse consumeMatch (st, "\r"))
+              else ()
+          in
+            expandGeneralEntity (st, inst, rawName, hasRefc)
+          end
+      | NONE =>
+          handleDataText (st, inst, #ero syn, false)
     end
 
   and parseMarkedSectionInstance (st : reader_state) : unit =
     let
       val syn = !(#syn st)
+      val lims = SgmlConfig.limitsOf (#cfg st)
+      val maxMs = Option.getOpt (#maxElementDepth lims, 256)
+      val () =
+        if length (!(#msStack st)) >= maxMs then
+          fail (st, SgmlPos.Limit, "MAX-MS-DEPTH", "marked section nesting depth exceeded")
+        else ()
       val gov = case !(#governing st) of SOME g => g | NONE => fail (st, SgmlPos.Syntax, "NO-DTD", "no DTD")
+      fun isValidStatusKw k =
+        k = "INCLUDE" orelse k = "IGNORE" orelse k = "CDATA" orelse k = "RCDATA" orelse k = "TEMP"
       fun readStatus acc =
         (skipWs st;
          if consumeMatch (st, #dso syn) then acc
-         else if matchHere (st, #pero syn) then
+         else if consumeMatch (st, #pero syn) then
            (* Parameter entity inside marked section status keyword *)
-           let
-             val plen = String.size (#pero syn)
-           in
-             case peekSliceInfo (st, 64) of
-               SOME (s, i) =>
-                 (case L.scanName (syn, s, i + plen) of
-                    SOME (peRaw, j) =>
-                      let
-                        val j' = if L.matchAt (s, j, #refc syn) then j + String.size (#refc syn) else j
-                        val peName = L.foldEntity (syn, peRaw)
-                        val () = advanceN (st, j' - i)
-                      in
-                        case StringMap.find (#parameterEntities (#dtd gov), peName) of
-                          SOME {value = M.InternalEntity {text, ...}, ...} =>
-                            (pushEntity (st, "%" ^ peName, text, currentBaseUri st, false);
-                             readStatus acc)
-                        | _ => fail (st, SgmlPos.Entity, "UNDEF-PE", "undeclared parameter entity %" ^ peRaw ^ ";")
-                      end
-                  | NONE => fail (st, SgmlPos.Syntax, "MS-STATUS", "invalid marked section status"))
-             | NONE => fail (st, SgmlPos.Syntax, "MS-STATUS", "unterminated marked section status")
-           end
+           (case readName st of
+              SOME peRaw =>
+                let
+                  val _ = consumeMatch (st, #refc syn)
+                  val peName = L.foldEntity (syn, peRaw)
+                in
+                  checkEntRefAllowed (st, false);
+                  case StringMap.find (#parameterEntities (#dtd gov), peName) of
+                    SOME {value = M.InternalEntity {text, ...}, ...} =>
+                      (pushEntity (st, "%" ^ peName, text, currentBaseUri st, false);
+                       readStatus acc)
+                  | _ => fail (st, SgmlPos.Entity, "UNDEF-PE", "undeclared parameter entity %" ^ peRaw ^ ";")
+                end
+            | NONE => fail (st, SgmlPos.Syntax, "MS-STATUS", "invalid marked section status"))
          else
            case readName st of
-             SOME w => readStatus (L.canonReserved (syn, w) :: acc)
+             SOME w =>
+               let
+                 val kw = L.canonReserved (syn, w)
+                 val () =
+                   if isValidStatusKw kw then ()
+                   else fail (st, SgmlPos.Syntax, "MS-STATUS", "invalid marked section status keyword: " ^ w)
+               in readStatus (kw :: acc)
+               end
            | NONE => fail (st, SgmlPos.Syntax, "MS-STATUS", "expected status keyword or '[' in marked section"))
 
       val kws = readStatus []
@@ -2792,8 +3079,9 @@ struct
       | _ => #msStack st := status :: !(#msStack st)
     end
 
-  and createReaderFromChunks (cfg : SgmlConfig.config, refillStr : unit -> string option,
-                              encOpt : Encoding.scheme option, subdocDepth : int) : reader_state =
+  and createReaderFromChunksShared (cfg : SgmlConfig.config, refillStr : unit -> string option,
+                                    encOpt : Encoding.scheme option, subdocDepth : int,
+                                    expRef : int ref, expBytesRef : int ref) : reader_state =
     let
       val d0 = SgmlConfig.declOf cfg
       val sb = makeStreamBuf (SgmlConfig.sourceNameOf cfg, refillStr)
@@ -2807,8 +3095,8 @@ struct
         finished = ref false,
         subdocDepth = subdocDepth,
         layers = ref [RootStream sb],
-        expansions = ref 0,
-        expandedBytes = ref 0,
+        expansions = expRef,
+        expandedBytes = expBytesRef,
         governing = ref NONE,
         concurInstances = ref [],
         linkState = ref [],
@@ -2828,7 +3116,12 @@ struct
       }
     end
 
-  and createReaderFromString (cfg : SgmlConfig.config, s : string, subdocDepth : int) : reader_state =
+  and createReaderFromChunks (cfg : SgmlConfig.config, refillStr : unit -> string option,
+                              encOpt : Encoding.scheme option, subdocDepth : int) : reader_state =
+    createReaderFromChunksShared (cfg, refillStr, encOpt, subdocDepth, ref 0, ref 0)
+
+  and createReaderFromStringShared (cfg : SgmlConfig.config, s : string, subdocDepth : int,
+                                    expRef : int ref, expBytesRef : int ref) : reader_state =
     let
       val srcOpt = SgmlConfig.sourceNameOf cfg
       val () =
@@ -2844,8 +3137,11 @@ struct
       val sent = ref false
       fun refill () = if !sent then NONE else (sent := true; SOME s)
     in
-      createReaderFromChunks (cfg, refill, SOME Encoding.Utf8, subdocDepth)
+      createReaderFromChunksShared (cfg, refill, SOME Encoding.Utf8, subdocDepth, expRef, expBytesRef)
     end
+
+  and createReaderFromString (cfg : SgmlConfig.config, s : string, subdocDepth : int) : reader_state =
+    createReaderFromStringShared (cfg, s, subdocDepth, ref 0, ref 0)
 
   and nextRaw (st : reader_state) : (event * SgmlPos.span) option =
     case !(#pending st) of
@@ -2921,6 +3217,44 @@ struct
       createReaderFromChunks (cfg, refill, SOME scheme, 0)
     end
 
+  fun resolveBomScheme (encOpt : Encoding.scheme option, bs : Word8.word list)
+      : Encoding.scheme * Word8.word list =
+    let
+      val sl = Word8VectorSlice.full (Word8Vector.fromList bs)
+    in
+      case encOpt of
+        SOME forced =>
+          (case Encoding.sniffBom sl of
+             SOME (Encoding.BomUtf8, n) =>
+               if forced = Encoding.Utf8 then (forced, List.drop (bs, n))
+               else (forced, bs)
+           | SOME (Encoding.BomUtf16BE, n) =>
+               if forced = Encoding.Utf16 then (forced, bs)
+               else if forced = Encoding.Utf16BE then (forced, List.drop (bs, n))
+               else (forced, bs)
+           | SOME (Encoding.BomUtf16LE, n) =>
+               if forced = Encoding.Utf16 orelse forced = Encoding.Utf16LE then
+                 (Encoding.Utf16LE, List.drop (bs, n))
+               else (forced, bs)
+           | SOME (Encoding.BomUtf32BE, n) =>
+               if forced = Encoding.Utf32 then (forced, bs)
+               else if forced = Encoding.Utf32BE then (forced, List.drop (bs, n))
+               else (forced, bs)
+           | SOME (Encoding.BomUtf32LE, n) =>
+               if forced = Encoding.Utf32 orelse forced = Encoding.Utf32LE then
+                 (Encoding.Utf32LE, List.drop (bs, n))
+               else (forced, bs)
+           | NONE => (forced, bs))
+      | NONE =>
+          (case Encoding.sniffBom sl of
+             SOME (Encoding.BomUtf8, n) => (Encoding.Utf8, List.drop (bs, n))
+           | SOME (Encoding.BomUtf16BE, _) => (Encoding.Utf16, bs)
+           | SOME (Encoding.BomUtf16LE, n) => (Encoding.Utf16LE, List.drop (bs, n))
+           | SOME (Encoding.BomUtf32BE, _) => (Encoding.Utf32, bs)
+           | SOME (Encoding.BomUtf32LE, n) => (Encoding.Utf32LE, List.drop (bs, n))
+           | NONE => (Encoding.Utf8, bs))
+    end
+
   fun fromChunks (cfg : SgmlConfig.config) (refillBytes : unit -> Word8VectorSlice.slice option) : reader =
     let
       val decRef = ref (NONE : Encoding.decoder option)
@@ -2963,26 +3297,7 @@ struct
         end
 
       fun resolveBom (bs : Word8.word list) : string =
-        let
-          val vec = Word8Vector.fromList bs
-          val sl = Word8VectorSlice.full vec
-        in
-          case SgmlConfig.encodingOf cfg of
-            SOME forced =>
-              (case Encoding.sniffBom sl of
-                 SOME (Encoding.BomUtf8, n) =>
-                   if forced = Encoding.Utf8 then startDecoder (forced, List.drop (bs, n))
-                   else startDecoder (forced, bs)
-               | _ => startDecoder (forced, bs))
-          | NONE =>
-              (case Encoding.sniffBom sl of
-                 SOME (Encoding.BomUtf8, n) => startDecoder (Encoding.Utf8, List.drop (bs, n))
-               | SOME (Encoding.BomUtf16BE, _) => startDecoder (Encoding.Utf16, bs)
-               | SOME (Encoding.BomUtf16LE, n) => startDecoder (Encoding.Utf16LE, List.drop (bs, n))
-               | SOME (Encoding.BomUtf32BE, _) => startDecoder (Encoding.Utf32, bs)
-               | SOME (Encoding.BomUtf32LE, n) => startDecoder (Encoding.Utf32LE, List.drop (bs, n))
-               | NONE => startDecoder (Encoding.Utf8, bs))
-        end
+        startDecoder (resolveBomScheme (SgmlConfig.encodingOf cfg, bs))
 
       fun refillStr () : string option =
         if !srcEof then NONE
@@ -3074,12 +3389,49 @@ struct
   fun fromTextStream cfg ins =
     let
       val srcOpt = SgmlConfig.sourceNameOf cfg
+      val maxBytesOpt = Option.map IntInf.fromInt (#maxInputBytes (SgmlConfig.limitsOf cfg))
+      val totalBytes = ref (IntInf.fromInt 0)
+      val decRef = ref (Encoding.decoder Encoding.Utf8)
+      val eofRef = ref false
       fun refill () =
-        let val s = TextIO.inputN (ins, 8192)
-        in
-          if s = "" then NONE
-          else (SgmlInput.validateUtf8 (srcOpt, s); SOME s)
-        end
+        if !eofRef then NONE
+        else
+          let val s = TextIO.inputN (ins, 8192)
+          in
+            if s = "" then
+              (eofRef := true;
+               let
+                 val tail =
+                   Encoding.finishDecode (!decRef)
+                   handle Encoding.EncodingError {offset, message, ...} =>
+                     raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                              {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
+               in if tail = "" then NONE else SOME tail
+               end)
+            else
+              let
+                val nextTot = IntInf.+ (!totalBytes, IntInf.fromInt (String.size s))
+                val () = totalBytes := nextTot
+                val () =
+                  case maxBytesOpt of
+                    SOME lim =>
+                      if IntInf.> (nextTot, lim) then
+                        raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                          "SGML input length exceeded maxInputBytes limit of " ^ IntInf.toString lim ^ " bytes",
+                          srcOpt, {byteOffset = nextTot, bitOffset = 0, line = 0, column = 0}, [])
+                      else ()
+                  | NONE => ()
+                val sl = Word8VectorSlice.full (Byte.stringToBytes s)
+                val (txt, d') =
+                  Encoding.decodeChunk (!decRef, sl)
+                  handle Encoding.EncodingError {offset, message, ...} =>
+                    raise SgmlInput.mkError (SgmlPos.Encoding, "ENCODING", message, srcOpt,
+                                             {byteOffset = IntInf.fromInt offset, bitOffset = 0, line = 1, column = 1}, [])
+                val () = decRef := d'
+              in
+                if txt = "" then refill () else SOME txt
+              end
+          end
     in
       createReaderFromChunks (cfg, refill, SOME Encoding.Utf8, 0)
     end
@@ -3114,8 +3466,8 @@ struct
     bomDone : bool ref,
     bomBuf : Word8.word list ref,
     encDec : Encoding.decoder option ref,
-    pendingChar : (string * bool * SgmlPos.span) option ref,
-    finished : bool
+    pendingChar : (string list * bool * SgmlPos.span) option ref,
+    finished : bool ref
   }
 
   fun pushDecoder cfg : push_decoder =
@@ -3162,7 +3514,7 @@ struct
         bomBuf = ref [],
         encDec = ref NONE,
         pendingChar = ref NONE,
-        finished = false
+        finished = ref false
       }
     end
 
@@ -3384,7 +3736,8 @@ struct
                      val kwHdr = String.substring (s, i + mdoLen + String.size (#dso syn),
                                                    j - (i + mdoLen + String.size (#dso syn)))
                    in
-                     if String.isSubstring "IGNORE" (Ascii.toUpper kwHdr) then
+                     if String.isSubstring "IGNORE" (Ascii.toUpper kwHdr)
+                        orelse String.isSubstring (#pero syn) kwHdr then
                        isSome (findNestedIgnoreMsEnd (s, j + String.size (#dso syn), syn))
                      else true
                    end)
@@ -3398,6 +3751,7 @@ struct
             else if L.matchAt (s, i, #etago syn) then
               isSome (findSubFrom (s, i + etagoLen, #tagc syn))
               orelse isSome (findSubFrom (s, i + etagoLen, #stago syn))
+              orelse isSome (findSubFrom (s, i + etagoLen, #etago syn))
             else if L.matchAt (s, i, #stago syn) then
               if avail <= stagoLen then false
               else if L.matchAt (s, i + stagoLen, #tagc syn) then true
@@ -3426,9 +3780,26 @@ struct
             else if String.sub (s, i) = #"\n" then true
             else if String.sub (s, i) = #"\r" then avail >= 2
             else
-              let val lastCh = String.sub (s, n - 1)
+              let
+                val lastCh = String.sub (s, n - 1)
+                val maxStartDelim =
+                  Int.max (String.size (#stago syn),
+                    Int.max (String.size (#etago syn),
+                      Int.max (String.size (#mdo syn),
+                        Int.max (String.size (#pio syn),
+                          Int.max (String.size (#ero syn), String.size (#cro syn))))))
+                fun isPartialPrefix pat =
+                  let val pn = String.size pat
+                  in pn > avail andalso avail > 0 andalso L.matchAt (pat, 0, String.substring (s, i, avail))
+                  end
               in
-                if lastCh = #"\r" andalso avail < 2 then false
+                if avail < maxStartDelim andalso
+                   (isPartialPrefix (#stago syn) orelse isPartialPrefix (#etago syn)
+                    orelse isPartialPrefix (#mdo syn) orelse isPartialPrefix (#pio syn)
+                    orelse isPartialPrefix (#ero syn) orelse isPartialPrefix (#cro syn)
+                    orelse (not (null (!(#msStack st))) andalso isPartialPrefix msClose)) then
+                  false
+                else if lastCh = #"\r" andalso avail < 2 then false
                 else if lastCh = #"]" andalso not (null (!(#msStack st))) andalso avail < 4 then false
                 else if hasActiveShortrefs andalso avail < 16 then false
                 else true
@@ -3445,19 +3816,19 @@ struct
       fun flushChar () =
         case !pChar of
           NONE => ()
-        | SOME (txt, ig, sp) =>
+        | SOME (tsRev, ig, sp) =>
             (pChar := NONE;
-             outRev := (Characters {text = txt, ignorable = ig}, sp) :: !outRev)
+             outRev := (Characters {text = String.concat (List.rev tsRev), ignorable = ig}, sp) :: !outRev)
 
       fun pushEv (ev, sp) =
         if not coal then outRev := (ev, sp) :: !outRev
         else
           case (ev, !pChar) of
-            (Characters {text = t2, ignorable = ig2}, SOME (t1, ig1, sp1)) =>
-              if ig1 = ig2 then pChar := SOME (t1 ^ t2, ig1, SgmlPos.spanBetween (sp1, sp))
-              else (flushChar (); pChar := SOME (t2, ig2, sp))
+            (Characters {text = t2, ignorable = ig2}, SOME (tsRev, ig1, sp1)) =>
+              if ig1 = ig2 then pChar := SOME (t2 :: tsRev, ig1, SgmlPos.spanBetween (sp1, sp))
+              else (flushChar (); pChar := SOME ([t2], ig2, sp))
           | (Characters {text = t2, ignorable = ig2}, NONE) =>
-              pChar := SOME (t2, ig2, sp)
+              pChar := SOME ([t2], ig2, sp)
           | _ => (flushChar (); outRev := (ev, sp) :: !outRev)
 
       fun pullPending () =
@@ -3483,7 +3854,7 @@ struct
     end
 
   fun feed (pd : push_decoder, slice : Word8VectorSlice.slice) : (event * SgmlPos.span) list * push_decoder =
-    if #finished pd then
+    if !(#finished pd) then
       raise SgmlInput.mkError (SgmlPos.Syntax, "AFTER-EOF", "data fed to pushDecoder after finishPush",
                                SgmlConfig.sourceNameOf (#cfg pd), SgmlPos.start, [])
     else
@@ -3522,26 +3893,7 @@ struct
               end
 
             fun resolveBom (bs : Word8.word list) : string =
-              let
-                val vec = Word8Vector.fromList bs
-                val sl = Word8VectorSlice.full vec
-              in
-                case SgmlConfig.encodingOf cfg of
-                  SOME forced =>
-                    (case Encoding.sniffBom sl of
-                       SOME (Encoding.BomUtf8, n) =>
-                         if forced = Encoding.Utf8 then startDec (forced, List.drop (bs, n))
-                         else startDec (forced, bs)
-                     | _ => startDec (forced, bs))
-                | NONE =>
-                    (case Encoding.sniffBom sl of
-                       SOME (Encoding.BomUtf8, n) => startDec (Encoding.Utf8, List.drop (bs, n))
-                     | SOME (Encoding.BomUtf16BE, _) => startDec (Encoding.Utf16, bs)
-                     | SOME (Encoding.BomUtf16LE, n) => startDec (Encoding.Utf16LE, List.drop (bs, n))
-                     | SOME (Encoding.BomUtf32BE, _) => startDec (Encoding.Utf32, bs)
-                     | SOME (Encoding.BomUtf32LE, n) => startDec (Encoding.Utf32LE, List.drop (bs, n))
-                     | NONE => startDec (Encoding.Utf8, bs))
-              end
+              startDec (resolveBomScheme (SgmlConfig.encodingOf cfg, bs))
 
             val txt =
               if not (!(#bomDone pd)) then
@@ -3578,9 +3930,10 @@ struct
       end
 
   fun finishPush (pd : push_decoder) : (event * SgmlPos.span) list =
-    if #finished pd then []
+    if !(#finished pd) then []
     else
       let
+        val () = #finished pd := true
         val cfg = #cfg pd
         val srcOpt = SgmlConfig.sourceNameOf cfg
         val sb = #sb pd
@@ -3606,24 +3959,8 @@ struct
             let
               val bs = !(#bomBuf pd)
               val () = #bomBuf pd := []
-              val vec = Word8Vector.fromList bs
-              val sl = Word8VectorSlice.full vec
             in
-              case SgmlConfig.encodingOf cfg of
-                SOME forced =>
-                  (case Encoding.sniffBom sl of
-                     SOME (Encoding.BomUtf8, n) =>
-                       if forced = Encoding.Utf8 then startDec (forced, List.drop (bs, n))
-                       else startDec (forced, bs)
-                   | _ => startDec (forced, bs))
-              | NONE =>
-                  (case Encoding.sniffBom sl of
-                     SOME (Encoding.BomUtf8, n) => startDec (Encoding.Utf8, List.drop (bs, n))
-                   | SOME (Encoding.BomUtf16BE, _) => startDec (Encoding.Utf16, bs)
-                   | SOME (Encoding.BomUtf16LE, n) => startDec (Encoding.Utf16LE, List.drop (bs, n))
-                   | SOME (Encoding.BomUtf32BE, _) => startDec (Encoding.Utf32, bs)
-                   | SOME (Encoding.BomUtf32LE, n) => startDec (Encoding.Utf32LE, List.drop (bs, n))
-                   | NONE => startDec (Encoding.Utf8, bs))
+              startDec (resolveBomScheme (SgmlConfig.encodingOf cfg, bs))
             end
           else ""
 
@@ -3645,19 +3982,19 @@ struct
         fun flushChar () =
           case !pChar of
             NONE => ()
-          | SOME (txt, ig, sp) =>
+          | SOME (tsRev, ig, sp) =>
               (pChar := NONE;
-               outRev := (Characters {text = txt, ignorable = ig}, sp) :: !outRev)
+               outRev := (Characters {text = String.concat (List.rev tsRev), ignorable = ig}, sp) :: !outRev)
 
         fun pushEv (ev, sp) =
           if not coal then outRev := (ev, sp) :: !outRev
           else
             case (ev, !pChar) of
-              (Characters {text = t2, ignorable = ig2}, SOME (t1, ig1, sp1)) =>
-                if ig1 = ig2 then pChar := SOME (t1 ^ t2, ig1, SgmlPos.spanBetween (sp1, sp))
-                else (flushChar (); pChar := SOME (t2, ig2, sp))
+              (Characters {text = t2, ignorable = ig2}, SOME (tsRev, ig1, sp1)) =>
+                if ig1 = ig2 then pChar := SOME (t2 :: tsRev, ig1, SgmlPos.spanBetween (sp1, sp))
+                else (flushChar (); pChar := SOME ([t2], ig2, sp))
             | (Characters {text = t2, ignorable = ig2}, NONE) =>
-                pChar := SOME (t2, ig2, sp)
+                pChar := SOME ([t2], ig2, sp)
             | _ => (flushChar (); outRev := (ev, sp) :: !outRev)
 
         fun pullAll () =
@@ -3723,6 +4060,7 @@ struct
       val n = String.size s
       val stago = #stago syn
       val ero = #ero syn
+      val msClose = #msc syn ^ #mdc syn
       fun loop i =
         if i >= n then CharBuf.toString buf
         else if L.matchAt (s, i, stago) then
@@ -3730,6 +4068,9 @@ struct
            loop (i + 1))
         else if L.matchAt (s, i, ero) then
           (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (ero, 0))) ^ #refc syn);
+           loop (i + 1))
+        else if L.matchAt (s, i, msClose) then
+          (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (msClose, 0))) ^ #refc syn);
            loop (i + 1))
         else (CharBuf.pushChar (buf, String.sub (s, i)); loop (i + 1))
     in loop 0
@@ -3752,12 +4093,25 @@ struct
         else if L.matchAt (s, i, #ero syn) then
           (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (#ero syn, 0))) ^ #refc syn);
            loop (i + String.size (#ero syn)))
-        else (CharBuf.pushChar (buf, String.sub (s, i)); loop (i + 1))
+        else if L.matchAt (s, i, #cro syn) then
+          (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (#cro syn, 0))) ^ #refc syn);
+           loop (i + 1))
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\t" orelse c = #"\n" orelse c = #"\r" then
+              CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord c) ^ #refc syn)
+            else CharBuf.pushChar (buf, c);
+            loop (i + 1)
+          end
     in loop 0
     end
 
   fun writeEvent (w : writer, ev : event) : unit =
-    let val syn = #syn w; val out = #emitStr w
+    let
+      val syn = #syn w
+      val out = #emitStr w
+      fun qExt s = escapeAttrVal (syn, s)
     in
       case ev of
         SgmlDeclEvent d =>
@@ -3767,9 +4121,9 @@ struct
       | Doctype {name, publicId, systemId, ...} =>
           (out (#mdo syn ^ "DOCTYPE " ^ name);
            (case (publicId, systemId) of
-              (SOME p, SOME s) => out (" PUBLIC \"" ^ p ^ "\" \"" ^ s ^ "\"")
-            | (SOME p, NONE) => out (" PUBLIC \"" ^ p ^ "\"")
-            | (NONE, SOME s) => out (" SYSTEM \"" ^ s ^ "\"")
+              (SOME p, SOME s) => out (" PUBLIC " ^ qExt p ^ " " ^ qExt s)
+            | (SOME p, NONE) => out (" PUBLIC " ^ qExt p)
+            | (NONE, SOME s) => out (" SYSTEM " ^ qExt s)
             | (NONE, NONE) => ());
            out (#mdc syn ^ "\n"))
       | Linktype _ => ()
@@ -3798,7 +4152,10 @@ struct
       | ExternalDataEntity name => out (#ero syn ^ name ^ #refc syn)
       | SubdocStart name => out (#ero syn ^ name ^ #refc syn)
       | SubdocEnd _ => ()
-      | PI data => out (#pio syn ^ data ^ #pic syn)
+      | PI data =>
+          if String.isSubstring (#pic syn) data then
+            writeErr ("BAD-PI", "PI cannot contain '" ^ #pic syn ^ "'")
+          else out (#pio syn ^ data ^ #pic syn)
       | Comment data =>
           if String.isSubstring (#com syn) data then
             writeErr ("BAD-COMMENT", "comment cannot contain '" ^ #com syn ^ "'")

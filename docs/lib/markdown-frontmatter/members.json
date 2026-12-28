@@ -29,42 +29,42 @@
      "kind": "val",
      "name": "updateYamlFrontmatter",
      "spec": "val updateYamlFrontmatter : MdDoc.doc * (YamlDoc.doc -> YamlDoc.doc) -> MdDoc.doc",
-     "doc": "`updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s\n`---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter or\ncannot be parsed as YAML.\n\n",
+     "doc": "`updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s\n`---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter,\ncannot be parsed as YAML, or if the result contains a `---`/`...` delimiter line.\n\n",
      "page": "sig/MD_FRONTMATTER.md#val-updateyamlfrontmatter"
     },
     {
      "kind": "val",
      "name": "updateTomlFrontmatter",
      "spec": "val updateTomlFrontmatter : MdDoc.doc * (TomlDoc.doc -> TomlDoc.doc) -> MdDoc.doc",
-     "doc": "`updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s\n`+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter or\ncannot be parsed as TOML.\n\n",
+     "doc": "`updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s\n`+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter,\ncannot be parsed as TOML, or if the result contains a `+++` delimiter line.\n\n",
      "page": "sig/MD_FRONTMATTER.md#val-updatetomlfrontmatter"
     },
     {
      "kind": "val",
      "name": "updateJsonFrontmatter",
      "spec": "val updateJsonFrontmatter : MdDoc.doc * (JsonDoc.doc -> JsonDoc.doc) -> MdDoc.doc",
-     "doc": "`updateJsonFrontmatter (d, f)` applies lossless `JsonDoc` edit `f` to `d`'s\n`{ ... }` JSON frontmatter, preserving formatting and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks JSON frontmatter or\ncannot be parsed as JSON.\n\n",
+     "doc": "`updateJsonFrontmatter (d, f)` applies lossless `JsonDoc` edit `f` to `d`'s\n`{ ... }` JSON frontmatter, preserving formatting and 100% of body bytes.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `d` lacks JSON frontmatter,\ncannot be parsed as JSON, or if the edited root is not a JSON object.\n\n",
      "page": "sig/MD_FRONTMATTER.md#val-updatejsonfrontmatter"
     },
     {
      "kind": "val",
      "name": "makeYamlFrontmatter",
      "spec": "val makeYamlFrontmatter : Yaml.value -> MdAst.frontmatter",
-     "doc": "`makeYamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`.\n\n",
+     "doc": "`makeYamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `v` cannot be safely encoded\nwithout an embedded `---` or `...` delimiter line.\n\n",
      "page": "sig/MD_FRONTMATTER.md#val-makeyamlfrontmatter"
     },
     {
      "kind": "val",
      "name": "makeTomlFrontmatter",
      "spec": "val makeTomlFrontmatter : Toml.value -> MdAst.frontmatter",
-     "doc": "`makeTomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`.\n\n",
+     "doc": "`makeTomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `v` is not a `Toml.Table`, fails\nTOML encoding, or would emit an embedded `+++` delimiter line.\n\n",
      "page": "sig/MD_FRONTMATTER.md#val-maketomlfrontmatter"
     },
     {
      "kind": "val",
      "name": "makeJsonFrontmatter",
      "spec": "val makeJsonFrontmatter : Json.value -> MdAst.frontmatter",
-     "doc": "`makeJsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`.\n\n",
+     "doc": "`makeJsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`.\n\n**Raises** `MdPos.MdError` (`Frontmatter`) if `v` is not a `Json.Object` or\nfails RFC 8259 encoding.\n\n",
      "page": "sig/MD_FRONTMATTER.md#val-makejsonfrontmatter"
     },
     {

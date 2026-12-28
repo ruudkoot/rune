@@ -1100,7 +1100,7 @@
    ]
   },
   "GRAPH_STREAM_IO": {
-   "doc": "Constant-memory streaming parsers and writers over `lib/io` and `lib/csv`\nfor Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and\nCSV/TSV/EdgeList/AdjacencyList.\n\n",
+   "doc": "Constant-memory streaming graph codecs over `lib/io` and `lib/csv`.\n\nSupports Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and\nCSV/TSV/EdgeList/AdjacencyList with pre-allocation bounds enforcement.\n\n",
    "page": "sig/GRAPH_STREAM_IO.md",
    "members": [
     {

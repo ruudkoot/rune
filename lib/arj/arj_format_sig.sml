@@ -1,6 +1,8 @@
-(* ARJ wire-format types, main/local header codecs, extended header sub-blocks
-   (`'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless `ExtUnknown`),
-   DOS/Unix timestamp dispatch via `ArchiveTime`, and path safety via `ArchivePath`.
+(* ARJ wire-format types, main and local header codecs, and extended headers.
+
+   Covers `'U'` UNIX special, `'O'`/`'o'` owner, `'E'` OS/2 EA, lossless
+   `ExtUnknown`, DOS/Unix timestamp dispatch via `ArchiveTime`, and path safety
+   via `ArchivePath`.
 
    Area: Compression and archives *)
 signature ARJ_FORMAT =
@@ -226,10 +228,16 @@ sig
   (* `decodeExtHeader (id, payload)` parses a reassembled extended header payload into a structured `ext_header`. *)
   val decodeExtHeader : Word8.word * Word8Vector.vector -> ext_header
 
-  (* `encodeMainHeader {header, encoding}` serializes a complete Main Archive Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator). *)
+  (* `encodeMainHeader {header, encoding}` serializes a Main Archive Header block.
+
+     Includes the signature, basic header, CRC-32, extended headers, and `0x0000`
+     terminator. *)
   val encodeMainHeader : {header : main_header, encoding : Encoding.scheme} -> Word8Vector.vector
 
-  (* `encodeLocalHeader {header, encoding}` serializes a complete Local File Header block (signature, basic header, CRC-32, extended headers, and `0x0000` terminator). *)
+  (* `encodeLocalHeader {header, encoding}` serializes a Local File Header block.
+
+     Includes the signature, basic header, CRC-32, extended headers, and `0x0000`
+     terminator. *)
   val encodeLocalHeader : {header : local_header, encoding : Encoding.scheme} -> Word8Vector.vector
 
   (* `parseMainHeaderBasic {basicBytes, headerCrc32, extendedHeaders, encodingOverride, textErrorMode}` parses a CRC-verified Main Header body. *)

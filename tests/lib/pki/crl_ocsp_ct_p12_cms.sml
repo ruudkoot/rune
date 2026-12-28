@@ -136,7 +136,130 @@ struct
         (Word8Vector.length tsaReq > 20 andalso isSome tstOpt andalso #serialNumber (valOf tstOpt) = IntInf.fromInt 99)
     end
 
-  val tests = Test.describe "pki/ecosystem" [Test.it "crl-ocsp-ct-p12-cms-tsa" testCrlOcspCtPkcs12CmsTsa]
+  fun testEcosystemSecurityRegressions () =
+    let
+      val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes "pki-eco-sec-3")
+      val t0 = inst "2026-01-01T00:00:00Z"
+      val tNow = inst "2026-06-15T12:00:00Z"
+      val t1 = inst "2028-01-01T00:00:00Z"
+      fun mkEd () = let val k = Ec.ed25519GenerateKey rng in PkiKey.PrivEd25519 {seed = #seed k, pub = #publicKey k} end
+      fun raisesPki f = (ignore (f ()); false) handle PkiConfig.PkiError _ => true
+
+      val caKey = mkEd ()
+      val caCert = X509Builder.issueRootCa rng {
+        subject = PkiName.fromRfc4514 "CN=Eco Sec CA", key = caKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, pathLenConstraint = NONE, extraExtensions = []
+      }
+      val otherCaKey = mkEd ()
+      val otherCaCert = X509Builder.issueRootCa rng {
+        subject = PkiName.fromRfc4514 "CN=Other CA", key = otherCaKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, pathLenConstraint = NONE, extraExtensions = []
+      }
+      val leafKey = mkEd ()
+      val leafCert = X509Builder.issueTlsServer rng {
+        issuerCert = caCert, issuerKey = caKey, subject = PkiName.fromRfc4514 "CN=leaf.sec.test",
+        subjectPublicKey = PkiKey.publicOf leafKey, sigAlg = PkiAlg.Ed25519,
+        notBefore = t0, notAfter = t1, dnsNames = ["leaf.sec.test"], ipAddresses = [], extraExtensions = []
+      }
+
+      (* 1. X509Crl.mergeDelta rejects mismatched issuer *)
+      val crlA = X509Crl.issue rng {
+        issuer = #subject caCert, issuerKey = caKey, sigAlg = PkiAlg.Ed25519,
+        thisUpdate = t0, nextUpdate = SOME t1, crlNumber = SOME (IntInf.fromInt 1), revoked = []
+      }
+      val crlB = X509Crl.issue rng {
+        issuer = #subject otherCaCert, issuerKey = otherCaKey, sigAlg = PkiAlg.Ed25519,
+        thisUpdate = tNow, nextUpdate = SOME t1, crlNumber = SOME (IntInf.fromInt 2), revoked = []
+      }
+
+      (* 2. OCSP delegated responder signed by WRONG issuer or with wrong ResponderID rejected; Revoked reason preserved *)
+      val cid = X509Ocsp.makeCertId {hash = PkiAlg.Sha256, issuer = caCert, subject = leafCert}
+      val rogueOcspKey = mkEd ()
+      val rogueOcspCert = X509Builder.issue rng {
+        serialNumber = NONE, issuer = #subject otherCaCert, issuerKey = otherCaKey, issuerCert = SOME otherCaCert,
+        subject = PkiName.fromRfc4514 "CN=Rogue OCSP", subjectPublicKey = PkiKey.publicOf rogueOcspKey,
+        sigAlg = PkiAlg.Ed25519, notBefore = t0, notAfter = t1,
+        extensions = [X509Ext.make {critical = false, value = X509Ext.ExtExtKeyUsage [PkiOid.ekuOcspSigning]}]
+      }
+      val rogueResp = X509Ocsp.issueBasicResponse rng {
+        responderCert = rogueOcspCert, responderKey = rogueOcspKey, sigAlg = PkiAlg.Ed25519,
+        producedAt = tNow, responses = [{certId = cid, status = X509Ocsp.Good, thisUpdate = t0, nextUpdate = SOME t1}],
+        nonce = NONE, includeCerts = [rogueOcspCert]
+      }
+      val rogueVer = X509Ocsp.verifyStapled {responseDer = rogueResp, subject = leafCert, issuer = caCert, verifyTime = tNow, expectedNonce = NONE}
+      val revResp = X509Ocsp.issueBasicResponse rng {
+        responderCert = caCert, responderKey = caKey, sigAlg = PkiAlg.Ed25519,
+        producedAt = tNow,
+        responses = [{certId = cid, status = X509Ocsp.Revoked {revocationTime = t0, reason = SOME X509Crl.KeyCompromise}, thisUpdate = t0, nextUpdate = SOME t1}],
+        nonce = NONE, includeCerts = []
+      }
+      val revVer = X509Ocsp.verifyStapled {responseDer = revResp, subject = leafCert, issuer = caCert, verifyTime = tNow, expectedNonce = NONE}
+
+      (* 3. CT SCT list rejects trailing garbage *)
+      val ctLogKey = mkEd ()
+      val sct = PkiCt.issueSct rng {logKey = ctLogKey, cert = leafCert, origin = PkiCt.TlsOrOcsp, timestampMs = IntInf.fromInt 1781524800000}
+      val sctList = PkiCt.encodeSctList [sct]
+      val sctWithTrail = Word8Vector.concat [sctList, Word8Vector.fromList [0w0]]
+
+      (* 4. PKCS#12 empty password roundtrip + Pki.loadTlsIdentityPkcs12 mismatched key rejection *)
+      val p12EmptyPw = PkiPkcs12.encode rng {
+        password = "", privateKey = SOME leafKey, leafCert = SOME leafCert, caCerts = [caCert],
+        friendlyName = SOME "empty-pw", modernPbes2 = true
+      }
+      val bEmptyPw = PkiPkcs12.parse {password = "", der = p12EmptyPw, limits = PkiConfig.defaultLimits}
+      val p12Mismatch = PkiPkcs12.encode rng {
+        password = "pw", privateKey = SOME otherCaKey, leafCert = SOME leafCert, caCerts = [],
+        friendlyName = NONE, modernPbes2 = true
+      }
+
+      (* 5. CMS SignedData contentType substitution attack MUST fail! *)
+      val payload = Byte.stringToBytes "not really a TSTInfo"
+      val cmsDataDer = PkiCms.signData rng {
+        contentType = PkiOid.cmsData, content = payload, detached = false,
+        signerCert = leafCert, signerKey = leafKey, sigAlg = PkiAlg.Ed25519,
+        extraCerts = [], signingTime = SOME tNow
+      }
+      (* Swap outer EncapsulatedContentInfo eContentType OID from cmsData -> idCtTstInfo without re-signing *)
+      val tamperedCms =
+        case Asn1.parseTlvDer cmsDataDer of
+          Asn1.TlvConstructed {tag = tg0, children = [ctOid, Asn1.TlvConstructed {tag = tg1, children = [
+            Asn1.TlvConstructed {tag = tg2, children = v :: dAlgs :: Asn1.TlvConstructed {tag = tg3, children = _ :: eciRest} :: sdRest}
+          ]}]} =>
+            Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = tg0, children = [ctOid, Asn1.TlvConstructed {tag = tg1, children = [
+              Asn1.TlvConstructed {tag = tg2, children = v :: dAlgs :: Asn1.TlvConstructed {tag = tg3, children =
+                Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent PkiOid.idCtTstInfo} :: eciRest} :: sdRest}
+            ]}]})
+        | _ => cmsDataDer
+      val tamperedVer = PkiCms.verifySignedData {cmsDer = tamperedCms, detachedContent = NONE, extraCerts = []}
+
+      (* 6. TSA response signed by a serverAuth-only leaf cert (lacking id-kp-timeStamping EKU) MUST be rejected! *)
+      val badTsaResp = PkiTsa.issueResponse rng {
+        tsaCert = leafCert, tsaKey = leafKey, sigAlg = PkiAlg.Ed25519,
+        policy = Asn1Oid.parse "1.2.3.4.1", hash = PkiAlg.Sha256, message = payload,
+        serialNumber = IntInf.fromInt 100, genTime = tNow, nonce = SOME (IntInf.fromInt 1)
+      }
+      val badTsaVer = PkiTsa.verifyResponse {respDer = badTsaResp, message = payload, expectedNonce = SOME (IntInf.fromInt 1), extraCerts = []}
+    in
+      check "X509Crl.mergeDelta rejects mismatched issuer"
+        (raisesPki (fn () => X509Crl.mergeDelta {base = crlA, delta = crlB}));
+      check "OCSP rejects rogue-issuer delegated responder and preserves Revoked reason"
+        (rogueVer = NONE
+         andalso (case revVer of SOME (X509Ocsp.Revoked {reason = SOME X509Crl.KeyCompromise, ...}) => true | _ => false));
+      check "PkiCt.parseSctList rejects trailing garbage bytes"
+        (length (PkiCt.parseSctList sctList) = 1 andalso null (PkiCt.parseSctList sctWithTrail));
+      check "PKCS#12 empty password roundtrips and loadTlsIdentityPkcs12 rejects mismatched key/cert"
+        (isSome (#privateKey bEmptyPw) andalso isSome (#leafCert bEmptyPw)
+         andalso raisesPki (fn () => Pki.loadTlsIdentityPkcs12 {p12Der = p12Mismatch, password = "pw"}));
+      check "CMS SignedData rejects eContentType substitution attack (attrContentType mismatch)"
+        (not (#signatureValid tamperedVer));
+      check "RFC 3161 TSA rejects signer cert with non-timeStamping EKU (serverAuth)"
+        (badTsaVer = NONE)
+    end
+
+  val tests = Test.describe "pki/ecosystem" [
+    Test.it "crl-ocsp-ct-p12-cms-tsa" testCrlOcspCtPkcs12CmsTsa,
+    Test.it "ecosystem-security-regressions" testEcosystemSecurityRegressions
+  ]
 end
 
 structure PkiEcosystemMain = Main (struct val name = "pki/ecosystem" val tests = PkiEcosystemTests.tests end)

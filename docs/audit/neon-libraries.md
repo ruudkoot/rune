@@ -17,6 +17,11 @@ Issues found in out-of-scope core directories requiring more than a few lines to
    - **Minimal reproducer**: A crafted 52-byte `.nat` file with valid `"RNAT"` header (`version = 3, nhelp = 1`) and helper entry `(off = 0, name_len = 0xFFFFFFFF)` causes `p += 8 + rd32(p + 4)` to wrap `p` back into valid memory; similarly a function entry with `nlands = 0x20000000` overflows `16 * nlands` on 32-bit or forms an out-of-bounds pointer past `end`.
    - **Suggested fix**: Check remaining bytes (`(size_t)(end - p)`) using subtraction/division before advancing `p`, and enforce the same `frame <= 1048576` / cumulative frame-set caps now enforced in `lib/native/native_image.sml`.
 
+2. **`src/dap/adapter.sml:43,93,262` (`DapAdapter`) — Unbounded `Framing.reader` and $O(n^2)$ `@` list appends**
+   - **Found during**: Wave 6 (`lib/dap` audit).
+   - **Diagnosis**: `src/dap/adapter.sml` reads framed DAP messages using an unbounded `Framing.reader` (missing an explicit `maxBodyBytes` cap) and accumulates message/response items using repeated `acc @ [x]` list concatenation ($O(n^2)$).
+   - **Suggested fix**: Pass a bounded `Framing.readerWith` cap on incoming DAP frames and reverse-accumulate with `List.rev` instead of `acc @ [x]`.
+
 ---
 
 ## Section 2: Per-Library Audit Ledger (211 Libraries)
@@ -125,37 +130,37 @@ Issues found in out-of-scope core directories requiring more than a few lines to
 ### Wave 6 — Depth 4 Archives, Media, Formats & Protocols (31 libraries)
 | Library | Tags | Status | Summary of Findings & Fixes |
 |---|---|---|---|
-| `lib/7z` | | Pending | |
-| `lib/arj` | | Pending | |
-| `lib/asn1/jer` | | Pending | |
-| `lib/asn1/xer` | | Pending | |
-| `lib/dap` | | Pending | |
-| `lib/flac` | | Pending | |
-| `lib/font` | | Pending | |
-| `lib/formula` | | Pending | |
-| `lib/gis/geoip` | | Pending | |
-| `lib/gis/network` | | Pending | |
-| `lib/gis/sqlite` | | Pending | |
-| `lib/graphio` | | Pending | |
-| `lib/html` | | Pending | |
-| `lib/jpeg` | | Pending | |
-| `lib/lha` | | Pending | |
-| `lib/lsp` | | Pending | |
-| `lib/markdown/frontmatter` | | Pending | |
-| `lib/midi` | | Pending | |
-| `lib/pki` | | Pending | |
-| `lib/png` | | Pending | |
-| `lib/sgml` | | Pending | |
-| `lib/tar` | | Pending | |
-| `lib/tensor/audio` | | Pending | |
-| `lib/tensor/image` | | Pending | |
-| `lib/tensor/realinf` | | Pending | |
-| `lib/units/realinf` | | Pending | |
-| `lib/wav` | | Pending | |
-| `lib/xdm` | | Pending | |
-| `lib/xinclude` | | Pending | |
-| `lib/xlink` | | Pending | |
-| `lib/zip` | | Pending | |
+| `lib/7z` | | Done | **Critical security**: fixed encrypted-BCJ2 confidentiality leak (3 of 4 streams were written in plaintext!); blocked pre-alloc OOM bombs across `decodeNextHeader` and per-coder `outSz` caps; validated `PackInfo` CRC-32, SFX probe DoS, and `7zAES` KDF/truncation; implemented lazy `O(1-folder)` `SevenZipStream`, additive `SevenZip.folderAt`, `SevenZipEditor` closed guards/meta, and `SevenZipFs` `AntiDeleteSafe` dangling-symlink/dir-creation & symlink target cap. |
+| `lib/arj` | | Done | Fixed `ArjProtect` `Subscript` crash & prime-1031 degeneracy on crafted `totalBlocks`/`origSize`; closed `ArjStream` limit bypasses (`maxCompressionRatio`/`maxTotalUncompressed`/Store/decoy SFX); fixed `Arj` mixed-method multi-volume corruption, vol 100 `.b00` off-by-one, and cross-chunk CRLF; enforced `ArjFormat` >2600/uint32 bounds; fixed `ArjEditor` edit composition & stale `GARBLED_FLAG`; tightened `ArjFs` extraction limits. |
+| `lib/asn1/jer` | | Done | Added `maxDepth = 512`, `TSelection`/`TTime` support, duplicate JSON key rejection, strict `TBitString` fixed/variable & unused-bits validation, strict RFC 8259 `TReal` (preserving out-of-IEEE decimals), and mandatory/extensible `SEQUENCE`/`SET` handling; added `tests/lib/asn1/jer/jer.sml`. |
+| `lib/asn1/xer` | | Done | Added `maxDepth = 512`, `TSelection`/`TTime` support, root localName & `DOCTYPE` rejection, bare `"-"`/`"+"` fix + `O(M(n) log n)` `parseIntInfText`, canonical CXER NR3 `REAL`, and strict empty-element/order/tag/unused-bits validation; added `tests/lib/asn1/xer/xer.sml`. |
+| `lib/dap` | | Done | Replaced repeated `Json.member` lookups with `O(k log k)` duplicate-key rejection (`hasDuplicateKeys`); rejected negative `seq`/`request_seq`, empty `command`/`event`, and non-string `"message"`. *(Logged out-of-scope `src/dap/adapter.sml:43,93,262` in Section 1.)* |
+| `lib/flac` | | Done | Enforced pre-allocation frame limits & channel-mismatch `Subscript` guards; rejected forbidden blocksize 65536 and unconditional RFC 9639 negative LPC shifts; bounded Rice quotients & reconstructed sample bit-depth; fixed 32-bit stereo outlier Rice encoder; hardened `FlacStream` direct header parse, `2^80` seek `Overflow`, and `O(N)` `writeFrames`. |
+| `lib/font` | | Done | Blocked 26-level exponential GSUB/GPOS DAG lookup bombs (`nestedBudget = 4096`); fixed RTL MarkToBase/MarkToLigature/MarkToMark advance adjustment, mirrored fallback, and non-positive/non-finite `sizePt` guard; optimized `computeArabicForms` (`O(n)`) & zero-copy GPOS; fixed `FontLayout` Knuth-Plass paragraph-vanishing (`dpPrev = ~1`), `O(m)` pruning, & overfull justify overlap; fixed `FontMath.stretchGlyph` overlap collapse, `MSpace` unary demotion, & deep AST cap; hardened `FontAutohint` horizontal stems, `FontRaster` O(1) scale-bomb rejection & unassociated-alpha compositing, and `FontBook` overflow/cap/dedup. |
+| `lib/formula` | | Done | Blocked 35-level `EName`/cell diamond DAG exponential DoS, string-doubling OOM (32,767 cap), `REPT`/`COMBIN`/`FACT` DoS, postfix depth bombs, and `FormulaNumFmt` `pow10` OOM (`parseSignedExpClamped`); implemented linear KMP wildcard matching, left-associative `^`, range intersection/`RowRange`/`ColRange`, error propagation across 15+ builtins, Lotus 1900 `DATE`, scaled Welford variance, wired `TEXT` to `FormulaNumFmt`, and fixed `FormulaNumFmt` commas/empty-section/Date1900/elapsed-time bugs. |
+| `lib/gis/geoip` | | Done | Added cumulative decoded-byte budget blocking MMDB pointer-DAG byte-amplification bombs; enforced `node_count < 2^record_size` & 16-byte zero separator checks; fixed IPv4-in-IPv6 `/88`/`/81` fallback leakage & `/96` off-by-one; hardened `foldNetworks` cap/overflow and encoder range checks. |
+| `lib/gis/network` | | Done | Fixed 3-way crossing self-loops & `quantize1e9` overflow, vertex-snapped one-way routing & `odMatrix`, turn penalties in `durationSec`, `GeoIsochrone` discarding `edgeStartDist` (ignoring turn restrictions), `GeoMapMatch` `logEmit` stability/disconnected bridges/`maxCandidates <= 128`, and `O(N)` `routeCoords`. |
+| `lib/gis/sqlite` | | Done | Fixed `GeoPackage` `emptyFlag=0` empty WKB, inverted bboxes, & `GisLimits` caps; hardened `MBTiles` strict metadata parsing & `Int64.maxInt` zoom overflow; fixed `SpatiaLite` `XYM`->`XYZ` registration & streaming R-tree rebuild/query caps; fixed `ProjDb` `LIKE` wildcard escaping, PROJ 9 Helmert mm/mas/ppb UOM conversions (1000x fix), `vertical_crs`/`compound_crs` fallback, and streaming `listCrs` caps. |
+| `lib/graphio` | | Done | Fixed MatrixMarket `MtxArray` symmetric/skew-symmetric/Hermitian lower-triangle layout & `cols < 0`; blocked Pajek quote/newline label injection & style keywords; optimized `graph6`/`digraph6` (`O(n^3) -> O(n^2+m)`); fixed `Gml` `decodeEntity` overflow & serializer key injection, `GraphMl` two-pass cross-subgraph edges & `O(V+E)` `Mixed`, `Gexf` SML `~` XML emission, 3-color parent cycle detection, strict dates & spells, `ElkIo` hyperedge Cartesian OOM, qualified port validation, & keyword quoting, and bare-`\r` handling. |
+| `lib/html` | | Done | **Security**: fixed live XSS bypasses in `HtmlSanitize` (`srcset="javascript:..."`, `ping`, `xlink:href`, forced-blocked `style`/`srcdoc`/`on*`, foreign namespace isolation, raw-text breakout); fixed WHATWG AAA `innerLoopCounter > 3` eviction & `Bookmark`, tokenizer spaces before `=` (`<a href = "foo">`), and DOCTYPE `maxTokenBytes`/buffer corruption; rewrote traversals iteratively across 9 modules; `O(1)` reverse-list `appendChild`/`parentArr`; fixed `HtmlXml` `xmlns:xlink`/`<template>`, `HtmlBuild` `~1 -> -1`, `HtmlCursor` `xml:lang`/`dir`/empty-id, `HtmlValidate` `IntInf`/foreign elements, and `HtmlDoc` CST edits. |
+| `lib/jpeg` | | Done | Blocked 0-byte marker floods across all entry points; added full `JpegStream` header/`maxMetadataBytes`/trailing-marker/`EOI` validation & fixed `O(H^2*W)` `writeRows` -> fixed MCU staging buffer; blocked runaway DC/progressive shift overflow & `idctFloat` `Overflow`; fixed non-interleaved & multi-scan DNL (`SOF0 height=0`), `LinearGray` bypassing `SGray`, `buildOptimal` `maxLenCap = 256`, and duplicate APP2 ICC `seqNo`. |
+| `lib/lha` | | Done | **Security**: preserved leading `0xFF` as `"/"` in `decodeExtDir` preventing path-traversal bypass; added overflow-safe Level 1/2/3 ext-header termination & duplicate-`0x00` checks, smart OS-9/68k Level 2 handling, `O(n^2) -> O(n)` `LhaStream.readChunk` & decoy-safe SFX scanner, `LhaEditor` metadata/timestamps & closed guards, and stricter `LhaFs` extraction limits & `PackSkip`. |
+| `lib/lsp` | | Done | Guarded `Position.editLine` `thin` against non-termination; rejected duplicate error/capability keys & wrapped `Domain` on encode in `Protocol`; fixed `Uri` rooted dot collapse (`file:///.`) & Windows UNC host validation; made `Requests` count `O(1)`. |
+| `lib/markdown/frontmatter` | | Done | Fixed `updateYamlFrontmatter` byte stats & empty YAML frontmatter; blocked TOML `+++` and YAML `---`/`...` delimiter breakout body injection; fixed JSON frontmatter non-object rejection & empty `"{\n}\n"` round-trip; added `tests/lib/markdown/frontmatter/frontmatter.sml`. |
+| `lib/midi` | | Done | Enforced SMF strict meta validation (`MetaTempo=0`), 28-bit VLQ encode check, and missing-EOT `rawBytes`; upgraded `MidiTimeline` to `O(log M)` binary search with zero cumulative drift; fixed `MidiEdit` `O(N)` note pairing, `NoteOff`-before-`NoteOn`, & `IntInf` `quantize`; fixed `Midi2` multi-packet `SysEx7`/`FlexText`, `>20`-bit clip deltas, `MIDI-CI` bounds, and `MidiProfile`/`MidiText`/`MidiMsg`/`MidiSysEx`/`MidiWire` edge cases. |
+| `lib/pki` | | Done | **Critical security**: fixed DN delimiter-injection collision (length-prefixed canonical encoding), CSR privilege escalation in `X509Builder.issueFromCsr` (stripping untrusted CA/KeyUsage/NameConstraints), CMS `attrContentType` cross-protocol substitution bypass, `PkiKey` CBC wrong-password padding oracle across PBES2/PKCS#12/legacy PEM, `NameConstraints` IPv4/IPv6 bypass & excluded wildcard overlap & NUL/IP-wildcard host matching, non-anchored chain-builder DFS DoS, RFC 5280 policy tree §6.1.5 wrap-up & `anyPolicy` mapping, duplicate `[3]` extensions, CRL critical ext/IDP/delta merging, OCSP `ResponderID`/delegated checks, PKCS#12 RFC 7292 §B.1 empty password, PBES2 `Overflow`/`dkLen` DoS, and TSA signer checks. |
+| `lib/png` | | Done | Fixed `PngStream` infinite loop on short zlib + trailing IDAT byte, skipped final `IDAT` CRC-32 & all post-IDAT/`IEND` checks, 0-byte ancillary/empty-IDAT floods, APNG & `sRGB` (`maxMetadataBytes=0`) stream decode, `PngFilter.rowBytes` overflow, non-contiguous `fdAT`, `iTXt` NUL injection, and zero-copy `IDAT`/`fdAT` slices. |
+| `lib/sgml` | | Done | **Security**: blocked CDATA/SDATA/PI/defaulted-attribute Billion Laughs & quadratic bombs, exponential SUBDOC tree bombs, dead content-model depth guard (`d -> d+1`), catalog `http://`/NUL/diamond-DAG bombs, and `SgmlBuild.checkName` injection; implemented ISO 8879 Clause 11.2.4.3 Glushkov 1-unambiguity for `&`, Clause 7.3.1 OMITTAG dominator inference, Clause 7.6.1 RS/RE matching `onsgmls`, FPI unavailable indicator, RAST UTF-8 scalar wrapping, ESIS/CST/Cursor multi-char NET escaping, pre-sorted `SHORTREF`, and linear buffers. |
+| `lib/tar` | | Done | Blocked chained PAX `'g'`/`'x'` metadata floods & `O(R^2)` merges, PAX key injection (`=`/`\n`/`\000`), `TarCodec` Zstd hardcoded 128 MiB window & unbounded `DecUnixZ`, `O(M^2)` PAX 1.0 sparse parsing -> incremental `O(M)`, and single-chunk ratio bomb OOM; upgraded `Tar.find` to `O(log N)`; fixed OldGNU `'S'` sparse conversion, `TarFs` `PackFollow` symlink `SizeMismatch`, read-only dir deferred `chmod`/mtime & extraction quotas, and `TarEditor` stale update checks. |
+| `lib/tensor/audio` | | Done | Added `IntInf` pre-alloc bounds checks, direct F32 compact-byte fast paths, and upfront audio/tensor validation. |
+| `lib/tensor/image` | | Done | Added `IntInf` pre-alloc bounds checks, direct HWC/CHW compact-byte fast paths, upfront validation, and CMYK ICC fallback. |
+| `lib/tensor/realinf` | | Done | Fixed certified `ballUpperAbs` in `TensorRealInf` `fieldOps.abs` (fixing `[0 +/- 100]` passing `allClose(0)`) and enforced `maxPrecBits`/`maxMatrixDim` guards. |
+| `lib/units/realinf` | | Done | Replaced 53-bit `Unit.factorDiv` with arbitrary-precision certified `RealBall`/`RealInf` ratios & exact/ball `sqrt`; eliminated `BigFloat.toRational` DoS on `2^3000000`; added exact `sinPi`/`cosPi` range reduction for `piExp=1`; fixed `affine_neg:` huge-offset cancellation and input/format validation. |
+| `lib/wav` | | Done | Blocked ADPCM `samplesPerBlock=0xFFFF` OOM bomb & `fact=0` unbounded decode; fixed RF64 `updateMetadata` stale `ds64`, `WAVEFORMATEXTENSIBLE` LSB masking, BWF `bext` v2 `0x7FFF` sentinel, `O(C+S)` `LIST/adtl` merge, and `WavStream` caller limits/truncation/`data`-before-`fmt `/FD safety. |
+| `lib/xdm` | | Done | Fixed `XdmDecimal` leading/trailing zero, extreme `prec` overflow, & 800-digit sticky `toDecimalApprox`; fixed `XdmAtomic` `"1.e2"`->`1.0` float parsing; eliminated >300k-bit `IntInf.pow(5, 100000)` DoS in float-vs-decimal comparison; rejected `untypedAtomic -> QName`; fixed `Xdm` `resolveSchemeless`/fragment strip & `O(N)` `force`; converted tree/serialize/JSON/adaptive traversals to iterative stacks; added `NFKC`/`NFKD`, `SERE0003`, and `O(1)` lazy JSON `SERE0023`. |
+| `lib/xinclude` | | Done | Added cumulative `maxNodes` (100k) & `maxExpandedBytes` (32 MiB) budgets (`withMaxNodes`/`withMaxExpandedBytes`) blocking diamond DAG inclusion bombs; fixed redirected-URI & whole-doc loop detection, strict `"xml"`/`"text"` `parse` attr, custom XPointer ancestor context, `relativizeUri`, and iterative stacks. |
+| `lib/xlink` | | Done | Added `O((A+E) log (A+E))` AVL duplicate & wildcard `(from, to)` arc rejection in `validateDocument`/`extractDocument`/`extractStream`, additive `endpoint`/`traversal`/`resolveArcs`/`resolveHref`, fragment stripping, and iterative stacks. |
+| `lib/zip` | | Done | **Critical security**: fixed Fifield LFH extra-field quoted-overlap bomb bypass, WinZip AES Encrypt-then-MAC (`ZipCrypto.preverifyAesAuthTag` authenticating before decrypting), live `inflateInto` chunk ratio/size enforcement, ZipDiff LFH-vs-CD bit-3/UTF-8/AES smuggling, EOCD scan DoS & bounded streaming CD parse, dead case-collision check, Traditional ZipCrypto + DD `checkByte`, ZIP64+DD LFH desync, `ZipStream` missing limits & DD infinite loop, `ZipEditor` `appendToFile`/streaming, and `ZipFs` `OtherKind`/symlink caps. |
 
 ### Wave 7 — Depth 4 Heavy Scientific, Numerical, Data & NLP (10 libraries)
 | Library | Tags | Status | Summary of Findings & Fixes |

@@ -450,9 +450,21 @@ struct
               (#attrType a = SgmlDtd.Id orelse Ascii.eqIgnoreCase (#name a, "ID"))
               andalso (#value a = targetId orelse Ascii.eqIgnoreCase (#value a, targetId))) (#attributes e)
         | NONE => false
-      val all = descendantsOrSelf r
+      fun dfs cur =
+        if hasId cur then SOME cur
+        else
+          let
+            fun walkSibs sibOpt =
+              case sibOpt of
+                NONE => NONE
+              | SOME ch =>
+                  (case dfs ch of
+                     SOME hit => SOME hit
+                   | NONE => walkSibs (nextSibling ch))
+          in walkSibs (firstChild cur)
+          end
     in
-      List.find hasId all
+      dfs r
     end
 
   fun ancestorElemsRootFirst (c : cursor) : Sgml.element list =
@@ -645,15 +657,26 @@ struct
     end
 
   fun replace n (c : cursor) : cursor =
-    {
-      focus = mkFreshZNode n,
-      crumbs = #crumbs c,
-      docTemplate = #docTemplate c,
-      baseDocOpt = #baseDocOpt c,
-      rewritten = #rewritten c + 1,
-      inserted = #inserted c,
-      deleted = #deleted c
-    }
+    let
+      val () =
+        case (#crumbs c, n) of
+          ([], Sgml.Element _) => ()
+        | ([], _) =>
+            raise SgmlInput.mkError (SgmlPos.Serialization, "ROOT-REPLACE",
+                                     "cannot replace root element with a non-element node",
+                                     NONE, SgmlPos.start, [])
+        | _ => ()
+    in
+      {
+        focus = mkFreshZNode n,
+        crumbs = #crumbs c,
+        docTemplate = #docTemplate c,
+        baseDocOpt = #baseDocOpt c,
+        rewritten = #rewritten c + 1,
+        inserted = #inserted c,
+        deleted = #deleted c
+      }
+    end
 
   fun insertBefore n (c : cursor) : cursor =
     case #crumbs c of
@@ -759,7 +782,14 @@ struct
         else if L.matchAt (v, i, #ero syn) then
           (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (#ero syn, 0))) ^ #refc syn);
            loop (i + String.size (#ero syn)))
-        else (CharBuf.pushChar (buf, String.sub (v, i)); loop (i + 1))
+        else
+          let val c = String.sub (v, i)
+          in
+            if c = #"\t" orelse c = #"\n" orelse c = #"\r" then
+              CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord c) ^ #refc syn)
+            else CharBuf.pushChar (buf, c);
+            loop (i + 1)
+          end
     in loop 0
     end
 
@@ -811,6 +841,7 @@ struct
           | _ => #lit syn
         val addedAttrs =
           List.filter (fn (a : Sgml.attribute) =>
+            #specified a andalso
             not (List.exists (fn (ca : C.attr_span) => giEq (#name ca, #name a)) (#attrs ce))) curAttrs
         val addedStr =
           String.concat (List.map (fn (a : Sgml.attribute) =>
@@ -904,7 +935,7 @@ struct
                case #origLogical z of
                  SOME (Sgml.Element oe) => SOME oe
                | _ => NONE
-             val startStr = renderStartTag (origSrc, syn, C.CstElem ce, e, origElemOpt, #attrsDirty z)
+             val startStr0 = renderStartTag (origSrc, syn, C.CstElem ce, e, origElemOpt, #attrsDirty z)
              val contentStr =
                if not (#childrenDirty z) then
                  String.substring (origSrc, #contentStart ce, #contentEnd ce - #contentStart ce)
@@ -914,13 +945,41 @@ struct
                      case #children e of
                        [Sgml.Text s] => s
                      | _ => Sgml.textContent e
+                   val esc = SgmlParser.escapeText (syn, txt)
                  in
-                   SgmlParser.escapeText (syn, txt)
+                   if #endKind ce = C.NetEnd andalso isSome (#endTagSpan ce)
+                      andalso String.size (#net syn) > 0 andalso String.isSubstring (#net syn) esc then
+                     let
+                       val net = #net syn
+                       val en = String.size esc
+                       val b = CharBuf.new en
+                       val repl = #cro syn ^ Int.toString (Char.ord (String.sub (net, 0))) ^ #refc syn
+                       fun lp i =
+                         if i >= en then CharBuf.toString b
+                         else if L.matchAt (esc, i, net) then (CharBuf.pushString (b, repl); lp (i + 1))
+                         else (CharBuf.pushChar (b, String.sub (esc, i)); lp (i + 1))
+                     in lp 0
+                     end
+                   else esc
                  end
                else
                  renderDirtyChildren (origSrc, decl, syn, dtd, C.CstElem ce, origElemOpt, expandKids zn)
              val (_, fe) = #fullSpan ce
-             val endStr = String.substring (origSrc, #contentEnd ce, fe - #contentEnd ce)
+             val endStr0 = String.substring (origSrc, #contentEnd ce, fe - #contentEnd ce)
+             val (startStr, endStr) =
+               if #endKind ce = C.NetEnd andalso not (isSome (#endTagSpan ce)) andalso contentStr <> "" then
+                 let
+                   val suf = Option.getOpt (#nestc syn, "") ^ #net syn
+                   val sLen = String.size startStr0
+                   val sufLen = String.size suf
+                   val openFixed =
+                     if sufLen > 0 andalso String.isSuffix suf startStr0 then
+                       String.substring (startStr0, 0, sLen - sufLen) ^ #tagc syn
+                     else startStr0
+                 in
+                   (openFixed, #etago syn ^ #origGi ce ^ #tagc syn)
+                 end
+               else (startStr0, endStr0)
            in
              startStr ^ contentStr ^ endStr
            end

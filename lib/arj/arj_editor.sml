@@ -65,10 +65,16 @@ struct
     | SlotRemoved of Arj.entry
     | SlotReplaceBytes of {
         orig : Arj.entry,
+        name : string,
+        meta : metadata_patch,
+        newEncryption : (ArjFormat.encryption * string) option,
         data : Word8Vector.vector
       }
     | SlotReplaceFile of {
         orig : Arj.entry,
+        name : string,
+        meta : metadata_patch,
+        newEncryption : (ArjFormat.encryption * string) option,
         diskPath : string
       }
     | SlotAddBytes of {
@@ -145,8 +151,8 @@ struct
     case sl of
       SlotKeep {entry, renamedTo, ...} => Option.getOpt (renamedTo, #name entry)
     | SlotRemoved _ => ""
-    | SlotReplaceBytes {orig, ...} => #name orig
-    | SlotReplaceFile {orig, ...} => #name orig
+    | SlotReplaceBytes {name, ...} => name
+    | SlotReplaceFile {name, ...} => name
     | SlotAddBytes {header, ...} => #name header
     | SlotAddFile {header, ...} => #name header
 
@@ -192,9 +198,18 @@ struct
           if isLiveSlot s andalso slotCurrentName s = name then
             (found := true;
              case s of
-               SlotKeep {entry, ...} => SlotReplaceBytes {orig = entry, data = data}
-             | SlotReplaceBytes {orig, ...} => SlotReplaceBytes {orig = orig, data = data}
-             | SlotReplaceFile {orig, ...} => SlotReplaceBytes {orig = orig, data = data}
+               SlotKeep {entry, renamedTo, meta, reEncrypt, ...} =>
+                 SlotReplaceBytes {
+                   orig = entry,
+                   name = Option.getOpt (renamedTo, #name entry),
+                   meta = meta,
+                   newEncryption = case reEncrypt of SOME r => #newEncryption r | NONE => NONE,
+                   data = data
+                 }
+             | SlotReplaceBytes {orig, name = nm, meta, newEncryption, ...} =>
+                 SlotReplaceBytes {orig = orig, name = nm, meta = meta, newEncryption = newEncryption, data = data}
+             | SlotReplaceFile {orig, name = nm, meta, newEncryption, ...} =>
+                 SlotReplaceBytes {orig = orig, name = nm, meta = meta, newEncryption = newEncryption, data = data}
              | SlotAddBytes {header, ...} => SlotAddBytes {header = header, data = data}
              | SlotAddFile {header, ...} => SlotAddBytes {header = header, data = data}
              | SlotRemoved _ => s)
@@ -212,9 +227,18 @@ struct
           if isLiveSlot s andalso slotCurrentName s = name then
             (found := true;
              case s of
-               SlotKeep {entry, ...} => SlotReplaceFile {orig = entry, diskPath = diskPath}
-             | SlotReplaceBytes {orig, ...} => SlotReplaceFile {orig = orig, diskPath = diskPath}
-             | SlotReplaceFile {orig, ...} => SlotReplaceFile {orig = orig, diskPath = diskPath}
+               SlotKeep {entry, renamedTo, meta, reEncrypt, ...} =>
+                 SlotReplaceFile {
+                   orig = entry,
+                   name = Option.getOpt (renamedTo, #name entry),
+                   meta = meta,
+                   newEncryption = case reEncrypt of SOME r => #newEncryption r | NONE => NONE,
+                   diskPath = diskPath
+                 }
+             | SlotReplaceBytes {orig, name = nm, meta, newEncryption, ...} =>
+                 SlotReplaceFile {orig = orig, name = nm, meta = meta, newEncryption = newEncryption, diskPath = diskPath}
+             | SlotReplaceFile {orig, name = nm, meta, newEncryption, ...} =>
+                 SlotReplaceFile {orig = orig, name = nm, meta = meta, newEncryption = newEncryption, diskPath = diskPath}
              | SlotAddBytes {header, ...} => SlotAddFile {header = header, diskPath = diskPath}
              | SlotAddFile {header, ...} => SlotAddFile {header = header, diskPath = diskPath}
              | SlotRemoved _ => s)
@@ -327,6 +351,10 @@ struct
                SlotKeep {entry, meta, metaTouched, reEncrypt, firstChapOverride, lastChapOverride, ...} =>
                  SlotKeep {entry = entry, renamedTo = SOME to, meta = meta, metaTouched = metaTouched,
                            reEncrypt = reEncrypt, firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride}
+             | SlotReplaceBytes {orig, meta, newEncryption, data, ...} =>
+                 SlotReplaceBytes {orig = orig, name = to, meta = meta, newEncryption = newEncryption, data = data}
+             | SlotReplaceFile {orig, meta, newEncryption, diskPath, ...} =>
+                 SlotReplaceFile {orig = orig, name = to, meta = meta, newEncryption = newEncryption, diskPath = diskPath}
              | SlotAddBytes {header = h, data} =>
                  SlotAddBytes {header = {
                    name = to, fileType = #fileType h, method = #method h, mtime = #mtime h,
@@ -343,7 +371,7 @@ struct
                    firstChapter = #firstChapter h, lastChapter = #lastChapter h,
                    encryption = #encryption h, passwordModifier = #passwordModifier h
                  }, diskPath = diskPath}
-             | _ => s)
+             | SlotRemoved _ => s)
           else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME from, "rename source not found: " ^ from)
@@ -356,6 +384,19 @@ struct
       fun baseOnly nm =
         let val p = ArchivePath.filespecPosition nm
         in if p = 0 then nm else String.substring (nm, p, String.size nm - p) end
+      fun stripHdr (h : Arj.entry_header) =
+        let val cur = #name h
+            val stripped = baseOnly cur
+        in
+          if stripped <> cur andalso stripped <> "" then
+            (changed := !changed + 1;
+             {name = stripped, fileType = #fileType h, method = #method h, mtime = #mtime h,
+              atime = #atime h, ctime = #ctime h, dosTime = #dosTime h, fileMode = #fileMode h,
+              comment = #comment h, extendedHeaders = #extendedHeaders h,
+              firstChapter = #firstChapter h, lastChapter = #lastChapter h,
+              encryption = #encryption h, passwordModifier = #passwordModifier h})
+          else h
+        end
       val next =
         List.map (fn s =>
           case s of
@@ -370,7 +411,25 @@ struct
                              reEncrypt = reEncrypt, firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride})
                 else s
               end
-          | _ => s) (allSlots ed)
+          | SlotReplaceBytes {orig, name, meta, newEncryption, data} =>
+              let val stripped = baseOnly name
+              in
+                if stripped <> name andalso stripped <> "" then
+                  (changed := !changed + 1;
+                   SlotReplaceBytes {orig = orig, name = stripped, meta = meta, newEncryption = newEncryption, data = data})
+                else s
+              end
+          | SlotReplaceFile {orig, name, meta, newEncryption, diskPath} =>
+              let val stripped = baseOnly name
+              in
+                if stripped <> name andalso stripped <> "" then
+                  (changed := !changed + 1;
+                   SlotReplaceFile {orig = orig, name = stripped, meta = meta, newEncryption = newEncryption, diskPath = diskPath})
+                else s
+              end
+          | SlotAddBytes {header, data} => SlotAddBytes {header = stripHdr header, data = data}
+          | SlotAddFile {header, diskPath} => SlotAddFile {header = stripHdr header, diskPath = diskPath}
+          | SlotRemoved _ => s) (allSlots ed)
     in
       #slots ed := next;
       !changed
@@ -386,6 +445,23 @@ struct
     method = case #method b of SOME x => SOME x | NONE => #method a
   }
 
+  fun applyPatchToHdr (h : Arj.entry_header, p : metadata_patch) : Arj.entry_header = {
+    name = #name h,
+    fileType = #fileType h,
+    method = case #method p of SOME x => SOME x | NONE => #method h,
+    mtime = case #mtime p of SOME x => SOME x | NONE => #mtime h,
+    atime = case #atime p of SOME x => SOME x | NONE => #atime h,
+    ctime = case #ctime p of SOME x => SOME x | NONE => #ctime h,
+    dosTime = #dosTime h,
+    fileMode = case #fileMode p of SOME x => SOME x | NONE => #fileMode h,
+    comment = Option.getOpt (#comment p, #comment h),
+    extendedHeaders = Option.getOpt (#extendedHeaders p, #extendedHeaders h),
+    firstChapter = #firstChapter h,
+    lastChapter = #lastChapter h,
+    encryption = #encryption h,
+    passwordModifier = #passwordModifier h
+  }
+
   fun setMetadata (ed : editor) (name : string, patch : metadata_patch) : unit =
     let
       val found = ref false
@@ -398,7 +474,15 @@ struct
                  SlotKeep {entry = entry, renamedTo = renamedTo, meta = mergePatch (meta, patch),
                            metaTouched = true, reEncrypt = reEncrypt,
                            firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride}
-             | _ => s)
+             | SlotReplaceBytes {orig, name = nm, meta, newEncryption, data} =>
+                 SlotReplaceBytes {orig = orig, name = nm, meta = mergePatch (meta, patch), newEncryption = newEncryption, data = data}
+             | SlotReplaceFile {orig, name = nm, meta, newEncryption, diskPath} =>
+                 SlotReplaceFile {orig = orig, name = nm, meta = mergePatch (meta, patch), newEncryption = newEncryption, diskPath = diskPath}
+             | SlotAddBytes {header, data} =>
+                 SlotAddBytes {header = applyPatchToHdr (header, patch), data = data}
+             | SlotAddFile {header, diskPath} =>
+                 SlotAddFile {header = applyPatchToHdr (header, patch), diskPath = diskPath}
+             | SlotRemoved _ => s)
           else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME name, "setMetadata target not found: " ^ name)
@@ -409,6 +493,13 @@ struct
                                    newEncryption : (ArjFormat.encryption * string) option} : unit =
     let
       val found = ref false
+      fun setHdrEnc (h : Arj.entry_header) : Arj.entry_header = {
+        name = #name h, fileType = #fileType h, method = #method h, mtime = #mtime h,
+        atime = #atime h, ctime = #ctime h, dosTime = #dosTime h, fileMode = #fileMode h,
+        comment = #comment h, extendedHeaders = #extendedHeaders h,
+        firstChapter = #firstChapter h, lastChapter = #lastChapter h,
+        encryption = newEncryption, passwordModifier = #passwordModifier h
+      }
       val next =
         List.map (fn s =>
           if isLiveSlot s andalso slotCurrentName s = name then
@@ -418,7 +509,13 @@ struct
                  SlotKeep {entry = entry, renamedTo = renamedTo, meta = meta, metaTouched = metaTouched,
                            reEncrypt = SOME {oldPassword = oldPassword, newEncryption = newEncryption},
                            firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride}
-             | _ => s)
+             | SlotReplaceBytes {orig, name = nm, meta, data, ...} =>
+                 SlotReplaceBytes {orig = orig, name = nm, meta = meta, newEncryption = newEncryption, data = data}
+             | SlotReplaceFile {orig, name = nm, meta, diskPath, ...} =>
+                 SlotReplaceFile {orig = orig, name = nm, meta = meta, newEncryption = newEncryption, diskPath = diskPath}
+             | SlotAddBytes {header, data} => SlotAddBytes {header = setHdrEnc header, data = data}
+             | SlotAddFile {header, diskPath} => SlotAddFile {header = setHdrEnc header, diskPath = diskPath}
+             | SlotRemoved _ => s)
           else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME name, "setEncryption target not found: " ^ name)
@@ -447,6 +544,9 @@ struct
                 else if lc = chap andalso fc < chap then
                   SlotKeep {entry = entry, renamedTo = renamedTo, meta = meta, metaTouched = true,
                             reEncrypt = reEncrypt, firstChapOverride = SOME fc, lastChapOverride = SOME (chap - 1)}
+                else if fc = chap andalso lc > chap then
+                  SlotKeep {entry = entry, renamedTo = renamedTo, meta = meta, metaTouched = true,
+                            reEncrypt = reEncrypt, firstChapOverride = SOME (chap + 1), lastChapOverride = SOME lc}
                 else s
               end
           | _ => s) (allSlots ed)
@@ -464,8 +564,8 @@ struct
           SlotRemoved e => (remCnt := !remCnt + 1; Remove (#name e))
         | SlotAddBytes {header, ...} => (writCnt := !writCnt + 1; Add (#name header))
         | SlotAddFile {header, ...} => (writCnt := !writCnt + 1; Add (#name header))
-        | SlotReplaceBytes {orig, ...} => (writCnt := !writCnt + 1; Replace (#name orig))
-        | SlotReplaceFile {orig, ...} => (writCnt := !writCnt + 1; Replace (#name orig))
+        | SlotReplaceBytes {name, ...} => (writCnt := !writCnt + 1; Replace name)
+        | SlotReplaceFile {name, ...} => (writCnt := !writCnt + 1; Replace name)
         | SlotKeep {entry, renamedTo, meta, metaTouched, reEncrypt, ...} =>
             (case #method meta of
                SOME m =>
@@ -496,10 +596,23 @@ struct
        newChapter = nextChap}
     end
 
-  fun readDiskFile (path : string) : Word8Vector.vector =
-    FileIo.readBytes path
+  fun streamDiskIntoWriter (w : ArjStream.writer, hdr : Arj.entry_header, diskPath : string) : unit =
+    let
+      val ew = ArjStream.beginEntry w hdr
+      val () =
+        (ignore (ArchiveFs.streamDiskFile {
+           path = diskPath,
+           chunkSize = 65536,
+           onChunk = fn sl => ArjStream.writeChunk (ew, sl)
+         }))
+        handle ex as Arj.ArjError _ => raise ex
+             | ex => fail (Arj.IoError, SOME (#name hdr), exnMessage ex)
+    in
+      ArjStream.endEntry ew
+    end
 
   fun headerFromEntry (e : Arj.entry, nm : string, meta : metadata_patch,
+                       encOpt : (ArjFormat.encryption * string) option,
                        fcOpt : int option, lcOpt : int option) : Arj.entry_header = {
     name = nm,
     fileType = #fileType e,
@@ -513,7 +626,7 @@ struct
     extendedHeaders = Option.getOpt (#extendedHeaders meta, #extendedHeaders e),
     firstChapter = Option.getOpt (fcOpt, #firstChapter e),
     lastChapter = Option.getOpt (lcOpt, #lastChapter e),
-    encryption = NONE,
+    encryption = encOpt,
     passwordModifier = SOME (#passwordModifier e)
   }
 
@@ -523,6 +636,15 @@ struct
                            reEnc : reencrypt_spec, fc : int, lc : int) : ArjFormat.encryption =
     let
       val wasEnc = #garbled (#flags e)
+      val isUnix = ArjFormat.usesUnixTimestamps {hostOs = #hostOs e, archiverVer = #archiverVer e}
+      val (newRawMtime, newMtimeDos, newMtimeUtc) =
+        case #mtime meta of
+          NONE => (#rawMtime e, #mtimeDos e, #mtimeUtc e)
+        | SOME inst =>
+            if isUnix then (ArchiveTime.instantToUnixU32 inst, SOME (DateTime.instantToUtcPlain inst), SOME inst)
+            else (ArchiveTime.encodeDosPacked32 (DateTime.instantToUtcPlain inst), SOME (DateTime.instantToUtcPlain inst), SOME inst)
+      val newAtime = case #atime meta of SOME t => SOME t | NONE => #atimeUtc e
+      val newCtime = case #ctime meta of SOME t => SOME t | NONE => #ctimeUtc e
       val decOpt =
         if not wasEnc then NONE
         else
@@ -546,7 +668,7 @@ struct
                mode = mode,
                password = pw,
                passwordModifier = #passwordModifier e,
-               rawMtime = #rawMtime e
+               rawMtime = newRawMtime
              } handle ArjCrypto.CryptoError {message, ...} =>
                  fail (Arj.UnsupportedEncryption (ArjFormat.encryptionToCode mode), SOME (#name e), message)))
       val fl0 = #flags e
@@ -564,7 +686,7 @@ struct
       val rawNm = Encoding.encodeString (encScheme, normNm) handle _ => Byte.stringToBytes normNm
       val rawCm = Encoding.encodeString (encScheme, comm) handle _ => Byte.stringToBytes comm
       val lh : ArjFormat.local_header = {
-        firstHeaderSize = if Option.isSome (#atimeUtc e) orelse Option.isSome (#ctimeUtc e) then ArjFormat.r9LocalFirstHeaderSize else ArjFormat.minFirstHeaderSize,
+        firstHeaderSize = if Option.isSome newAtime orelse Option.isSome newCtime then ArjFormat.r9LocalFirstHeaderSize else ArjFormat.minFirstHeaderSize,
         archiverVer = #archiverVer e,
         minVerToExtract = #minVerToExtract e,
         hostOs = #hostOs e,
@@ -572,13 +694,13 @@ struct
         method = #method e,
         fileType = #fileType e,
         passwordModifier = #passwordModifier e,
-        rawMtime = #rawMtime e,
-        mtimeDos = #mtimeDos e,
-        mtimeUtc = case #mtime meta of SOME t => SOME t | NONE => #mtimeUtc e,
-        atimeDos = Option.map DateTime.instantToUtcPlain (#atimeUtc e),
-        atimeUtc = #atimeUtc e,
-        ctimeDos = Option.map DateTime.instantToUtcPlain (#ctimeUtc e),
-        ctimeUtc = #ctimeUtc e,
+        rawMtime = newRawMtime,
+        mtimeDos = newMtimeDos,
+        mtimeUtc = newMtimeUtc,
+        atimeDos = Option.map DateTime.instantToUtcPlain newAtime,
+        atimeUtc = newAtime,
+        ctimeDos = Option.map DateTime.instantToUtcPlain newCtime,
+        ctimeUtc = newCtime,
         compressedSize = #compressedSize e,
         uncompressedSize = #uncompressedSize e,
         crc32 = #crc32 e,
@@ -597,7 +719,10 @@ struct
         headerCrc32 = 0w0,
         extendedHeaders = Option.getOpt (#extendedHeaders meta, #extendedHeaders e)
       }
-      val () = ByteSink.writeBytes (sink, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme})
+      val hdrBytes =
+        ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme}
+        handle Fail msg => fail (Arj.HeaderLimitExceeded, SOME normNm, msg)
+      val () = ByteSink.writeBytes (sink, hdrBytes)
       val () = Arj.streamRawCompressed (arch, e, fn sl =>
         let
           val s1 =
@@ -638,14 +763,41 @@ struct
             (case #protectionFactor opts0 of
                SOME f => SOME f
              | NONE => if #arjProtect (#flags m0) andalso #protectionFactor m0 > 0 then SOME (#protectionFactor m0) else NONE)
-      (* Determine whether any slot introduces a new encryption mode *)
+      (* Determine whether any live slot remains encrypted or introduces a new encryption mode *)
+      val liveSlots = allSlots ed
       val detectedEnc =
         let
-          fun findE [] = #encryption m0
-            | findE (SlotKeep {reEncrypt = SOME {newEncryption = SOME (m, _), ...}, ...} :: _) = m
+          fun findE [] =
+                (case #encryption opts0 of
+                   SOME (m, _) => m
+                 | NONE => ArjFormat.NoEncryption)
+            | findE (SlotKeep {reEncrypt = SOME {newEncryption = SOME (m, _), ...}, ...} :: rest) =
+                if m <> ArjFormat.NoEncryption then m else findE rest
+            | findE (SlotKeep {reEncrypt = SOME {newEncryption = NONE, ...}, ...} :: rest) =
+                findE rest
+            | findE (SlotKeep {entry, reEncrypt = NONE, ...} :: rest) =
+                if #garbled (#flags entry) andalso #encryption entry <> ArjFormat.NoEncryption then
+                  #encryption entry
+                else findE rest
+            | findE (SlotReplaceBytes {newEncryption = SOME (m, _), ...} :: rest) =
+                if m <> ArjFormat.NoEncryption then m else findE rest
+            | findE (SlotReplaceFile {newEncryption = SOME (m, _), ...} :: rest) =
+                if m <> ArjFormat.NoEncryption then m else findE rest
+            | findE (SlotAddBytes {header, ...} :: rest) =
+                (case #encryption header of
+                   SOME (m, _) => if m <> ArjFormat.NoEncryption then m else findE rest
+                 | NONE => findE rest)
+            | findE (SlotAddFile {header, ...} :: rest) =
+                (case #encryption header of
+                   SOME (m, _) => if m <> ArjFormat.NoEncryption then m else findE rest
+                 | NONE => findE rest)
+            | findE (SlotRemoved e :: rest) =
+                if !(#asNewChapter ed) andalso #garbled (#flags e) andalso #encryption e <> ArjFormat.NoEncryption then
+                  #encryption e
+                else findE rest
             | findE (_ :: rest) = findE rest
         in
-          findE (allSlots ed)
+          findE liveSlots
         end
       val effOpts : Arj.write_options = {
         archiveName = effArchName,
@@ -722,20 +874,20 @@ struct
                  (* In chapter-append mode, keep old entry pinned to its previous chapters! *)
                  ArjStream.copyRawEntry w (arch, e))
         | SlotAddBytes {header, data} => ArjStream.addEntry w (tagChap header, data)
-        | SlotAddFile {header, diskPath} => ArjStream.addEntry w (tagChap header, readDiskFile diskPath)
-        | SlotReplaceBytes {orig, data} =>
+        | SlotAddFile {header, diskPath} => streamDiskIntoWriter (w, tagChap header, diskPath)
+        | SlotReplaceBytes {orig, name, meta, newEncryption, data} =>
             let
               val () = case newChapOpt of SOME _ => ArjStream.copyRawEntry w (arch, orig) | NONE => ()
-              val hdr = tagChap (headerFromEntry (orig, #name orig, emptyMetadataPatch, NONE, NONE))
+              val hdr = tagChap (headerFromEntry (orig, name, meta, newEncryption, NONE, NONE))
             in
               ArjStream.addEntry w (hdr, data)
             end
-        | SlotReplaceFile {orig, diskPath} =>
+        | SlotReplaceFile {orig, name, meta, newEncryption, diskPath} =>
             let
               val () = case newChapOpt of SOME _ => ArjStream.copyRawEntry w (arch, orig) | NONE => ()
-              val hdr = tagChap (headerFromEntry (orig, #name orig, emptyMetadataPatch, NONE, NONE))
+              val hdr = tagChap (headerFromEntry (orig, name, meta, newEncryption, NONE, NONE))
             in
-              ArjStream.addEntry w (hdr, readDiskFile diskPath)
+              streamDiskIntoWriter (w, hdr, diskPath)
             end
         | SlotKeep {entry, renamedTo, meta, metaTouched, reEncrypt, firstChapOverride, lastChapOverride} =>
             let
@@ -752,8 +904,12 @@ struct
             in
               if needRecomp then
                 let
-                  val plain = Arj.readEntry (arch, entry)
-                  val hdr = headerFromEntry (entry, effName, meta, SOME fc, SOME lc)
+                  val plain =
+                    case reEncrypt of
+                      SOME {oldPassword = SOME pw, ...} => Arj.readEntryWithPassword (arch, entry, pw)
+                    | _ => Arj.readEntry (arch, entry)
+                  val newEncOpt = case reEncrypt of SOME r => #newEncryption r | NONE => NONE
+                  val hdr = headerFromEntry (entry, effName, meta, newEncOpt, SOME fc, SOME lc)
                 in
                   ArjStream.addEntry w (hdr, plain)
                 end
@@ -777,7 +933,7 @@ struct
                       ArjStream.copyRawEntry w (arch, entry)
             end
 
-      val () = List.app emitSlot (allSlots ed)
+      val () = List.app emitSlot liveSlots
       val () =
         case newChapOpt of
           SOME c => ArjStream.addChapterMark w {chapter = c, mtime = #fixedTime opts0}
@@ -841,13 +997,30 @@ struct
       let
         val arch = Arj.openFile path
         val m0 = Arj.mainHeader arch
-        val hasProtOrSec =
+        val addEnc =
+          case #encryption opts of
+            SOME (e, _) => e
+          | NONE =>
+              let
+                fun fe [] = ArjFormat.NoEncryption
+                  | fe (sp :: rs) =
+                      case #encryption (#header sp) of
+                        SOME (e, _) => if e <> ArjFormat.NoEncryption then e else fe rs
+                      | NONE => fe rs
+              in fe additions end
+        val addMaxChap =
+          List.foldl (fn (sp : Arj.entry_spec, m) => Int.max (m, #lastChapter (#header sp))) 0 additions
+        val needsFullRewrite =
           #arjProtect (#flags m0) orelse #secured (#flags m0) orelse #oldSecured (#flags m0)
+          orelse #volume (#flags m0)
           orelse Option.isSome (#protectionFactor opts)
           orelse Option.isSome (Arj.protectionInfo arch)
+          orelse (addEnc <> ArjFormat.NoEncryption andalso addEnc <> #encryption m0)
+          orelse (addMaxChap > #lastChapter m0)
+          orelse (#ansiCodepage opts <> #ansiCodepage (#flags m0))
         val () = Arj.close arch
       in
-        if hasProtOrSec then
+        if needsFullRewrite then
           let
             val ed = openFile path
             val () = List.app (fn sp : Arj.entry_spec => addBytes ed (#header sp, #data sp)) additions
@@ -874,8 +1047,26 @@ struct
               end
             else
               let
-                (* Encode only the new entries + new 4-byte EOA marker *)
-                val deltaFull = Arj.createBytes opts additions
+                (* Encode only the new entries + new 4-byte EOA marker with empty prefix/protection *)
+                val deltaOpts : Arj.write_options = {
+                  archiveName = #archiveName opts,
+                  comment = #comment opts,
+                  defaultMethod = #defaultMethod opts,
+                  fallbackToStore = #fallbackToStore opts,
+                  hostOs = #hostOs opts,
+                  encoding = #encoding opts,
+                  ansiCodepage = #ansiCodepage opts,
+                  emitR9Timestamps = #emitR9Timestamps opts,
+                  prefix = Word8Vector.fromList [],
+                  reproducible = #reproducible opts,
+                  fixedTime = #fixedTime opts,
+                  sortEntries = #sortEntries opts,
+                  encryption = #encryption opts,
+                  passwordModifier = #passwordModifier opts,
+                  protectionFactor = NONE,
+                  maxStreamBufferBytes = #maxStreamBufferBytes opts
+                }
+                val deltaFull = Arj.createBytes deltaOpts additions
                 (* Skip the new Main Header to get exact [local_hdr + payload]* + EOA bytes *)
                 val mSz = Binary.getU16LE (deltaFull, 2)
                 val entriesOff = 4 + mSz + 4 + 2 (* no ext hdrs on freshly built main hdr *)

@@ -5,8 +5,8 @@ requires collections unicode calendar stats/core end
 exports (signature FORMULA, structure Formula,
          signature FORMULA_NUM_FMT, structure FormulaNumFmt)
 annotate "demand" in
-  formula_sig.sml
-  formula.sml
   formula_num_fmt_sig.sml
   formula_num_fmt.sml
+  formula_sig.sml
+  formula.sml
 end

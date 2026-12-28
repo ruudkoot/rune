@@ -22,8 +22,10 @@ structure TensorImage :> TENSOR_IMAGE
 | [`TensorImage`](../str/TensorImage.md) | Lossless cross-library tensor bridge between `lib/tensor` and `lib/image` (`Image.t`). | [lib/tensor/image/tensor\_image.sml](../../../../lib/tensor/image/tensor_image.sml) |
 
 Lossless cross-library tensor bridge between `lib/tensor` and `lib/image`
-([`Image.t`](../../image/sig/IMAGE.md#type-t)) supporting `[H, W, C]` ([`Hwc`](#con-hwc)) and `[C, H, W]` ([`Chw`](#con-chw)) axis
-orders and 8-bit / normalized floating-point pixel formats.
+([`Image.t`](../../image/sig/IMAGE.md#type-t)) for HWC/CHW 8-bit and normalized floating-point formats.
+
+Supports `[H, W, C]` ([`Hwc`](#con-hwc)) and `[C, H, W]` ([`Chw`](#con-chw)) axis orders, `Bgra8`
+reordering, and `Indexed8` palette expansion.
 
 **Equivalents** PIL/Pillow `numpy.asarray(img)`; PyTorch
 `torchvision.transforms.functional.to_tensor`.

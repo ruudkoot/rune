@@ -32,19 +32,24 @@ struct
   fun make rdns : name = {rdns = rdns, rawDer = NONE}
   fun fromCommonName cn = make [[{oid = PkiOid.commonName, tag = Utf8, value = cn}]]
 
+  fun safeDecode (scheme : Encoding.scheme, bytes : Word8Vector.vector) : string =
+    Encoding.decodeBytes (scheme, bytes)
+    handle Encoding.EncodingError {message, ...} =>
+      fail (PkiConfig.MalformedDer, "PKI-NAME-STR", "invalid encoded DN string: " ^ message)
+
   fun decodeStringTlv (tlv : Asn1.tlv) : string_tag * string =
     case tlv of
       Asn1.TlvPrimitive {tag, bytes} =>
         if #tagClass tag = Asn1Tag.Universal then
-          case IntInf.toInt (#number tag) of
-            12 => (Utf8, Byte.bytesToString bytes)
-          | 19 => (Printable, Byte.bytesToString bytes)
-          | 22 => (Ia5, Byte.bytesToString bytes)
-          | 20 => (Teletex, Encoding.decodeBytes (Encoding.Iso8859_1, bytes))
-          | 30 => (Bmp, Encoding.decodeBytes (Encoding.Utf16BE, bytes))
-          | 28 => (Universal, Encoding.decodeBytes (Encoding.Utf32BE, bytes))
-          | 18 => (Numeric, Byte.bytesToString bytes)
-          | _ => (Utf8, Byte.bytesToString bytes)
+          (case PkiAsn1.tagNumber tag of
+             SOME 12 => (Utf8, Byte.bytesToString bytes)
+           | SOME 19 => (Printable, Byte.bytesToString bytes)
+           | SOME 22 => (Ia5, Byte.bytesToString bytes)
+           | SOME 20 => (Teletex, safeDecode (Encoding.Iso8859_1, bytes))
+           | SOME 30 => (Bmp, safeDecode (Encoding.Utf16BE, bytes))
+           | SOME 28 => (Universal, safeDecode (Encoding.Utf32BE, bytes))
+           | SOME 18 => (Numeric, Byte.bytesToString bytes)
+           | _ => (Utf8, Byte.bytesToString bytes))
         else (Utf8, Byte.bytesToString bytes)
     | _ => fail (PkiConfig.MalformedDer, "PKI-NAME-STR", "non-primitive attribute value in RDN")
 
@@ -69,8 +74,7 @@ struct
         if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16
            andalso #tagClass oidTag = Asn1Tag.Universal andalso #number oidTag = IntInf.fromInt 6 then
           let
-            val oid = Asn1Oid.decodeContent oidBytes
-              handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-NAME-OID", message)
+            val oid = PkiAsn1.decodeOid ("PKI-NAME-OID", oidBytes)
             val (st, s) = decodeStringTlv valTlv
           in {oid = oid, tag = st, value = s} end
         else fail (PkiConfig.MalformedDer, "PKI-NAME-ATV", "malformed AttributeTypeAndValue")
@@ -83,7 +87,8 @@ struct
         case rdnTlv of
           Asn1.TlvConstructed {tag = rTag, children = atvs} =>
             if #tagClass rTag = Asn1Tag.Universal andalso #number rTag = IntInf.fromInt 17 then
-              List.map parseAtvTlv atvs
+              if null atvs then fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "empty RelativeDistinguishedName SET")
+              else List.map parseAtvTlv atvs
             else fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "expected SET for RelativeDistinguishedName")
         | _ => fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "expected constructed SET for RDN")) children
     in {rdns = rdns, rawDer = rawDerOpt} end
@@ -108,6 +113,13 @@ struct
 
   (* ---- RFC 4514 String Formatting & Parsing ---- *)
 
+  fun hexByte (b : int) : string =
+    let
+      val digits = "0123456789ABCDEF"
+      val hi = String.sub (digits, (b div 16) mod 16)
+      val lo = String.sub (digits, b mod 16)
+    in String.implode [hi, lo] end
+
   fun escapeRfc4514 (s : string) : string =
     let
       val n = String.size s
@@ -118,9 +130,13 @@ struct
       fun lp i =
         if i >= n then CharBuf.toString buf
         else
-          let val c = String.sub (s, i)
+          let
+            val c = String.sub (s, i)
+            val oc = Char.ord c
           in
-            if isSpecial c orelse (i = 0 andalso (c = #" " orelse c = #"#")) orelse (i = n - 1 andalso c = #" ") then
+            if oc < 32 orelse oc = 127 then
+              (CharBuf.pushChar (buf, #"\\"); CharBuf.pushString (buf, hexByte oc))
+            else if isSpecial c orelse (i = 0 andalso (c = #" " orelse c = #"#")) orelse (i = n - 1 andalso c = #" ") then
               (CharBuf.pushChar (buf, #"\\"); CharBuf.pushChar (buf, c))
             else CharBuf.pushChar (buf, c);
             lp (i + 1)
@@ -162,7 +178,9 @@ struct
       val n = String.size s
       val cur = CharBuf.new 32
       fun lp (i, esc, acc) =
-        if i >= n then List.rev (CharBuf.toString cur :: acc)
+        if i >= n then
+          if esc then fail (PkiConfig.MalformedDer, "PKI-RFC4514", "trailing escape in DN string")
+          else List.rev (CharBuf.toString cur :: acc)
         else
           let val c = String.sub (s, i)
           in
@@ -180,16 +198,25 @@ struct
       val t = Ascii.trim s
       val n = String.size t
       val buf = CharBuf.new n
-      fun lp (i, esc) =
+      fun lp i =
         if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (t, i)
           in
-            if esc then (CharBuf.pushChar (buf, c); lp (i + 1, false))
-            else if c = #"\\" then lp (i + 1, true)
-            else (CharBuf.pushChar (buf, c); lp (i + 1, false))
+            if c = #"\\" then
+              if i + 1 >= n then fail (PkiConfig.MalformedDer, "PKI-RFC4514", "trailing escape in DN value")
+              else
+                let val c1 = String.sub (t, i + 1)
+                in
+                  case (Hex.digitVal c1, if i + 2 < n then Hex.digitVal (String.sub (t, i + 2)) else NONE) of
+                    (SOME h1, SOME h2) =>
+                      (CharBuf.pushChar (buf, Char.chr (h1 * 16 + h2)); lp (i + 3))
+                  | _ =>
+                      (CharBuf.pushChar (buf, c1); lp (i + 2))
+                end
+            else (CharBuf.pushChar (buf, c); lp (i + 1))
           end
-    in lp (0, false) end
+    in lp 0 end
 
   fun fromRfc4514 (s : string) : name =
     let
@@ -202,15 +229,15 @@ struct
           val rdns = List.map (fn rs =>
             List.map (fn avStr =>
               case splitUnescaped (#"=", avStr) of
-                k :: rest =>
+                k :: v1 :: rest =>
                   let
                     val oid = lookupShortOid k
-                    val v = unescapeRfc4514 (String.concatWith "=" rest)
+                    val v = unescapeRfc4514 (String.concatWith "=" (v1 :: rest))
                     val tag = if oid = PkiOid.countryName then Printable
                               else if oid = PkiOid.emailAddress orelse oid = PkiOid.domainComponent then Ia5
                               else Utf8
                   in {oid = oid, tag = tag, value = v} end
-              | [] => fail (PkiConfig.MalformedDer, "PKI-RFC4514", "malformed RDN component"))
+              | _ => fail (PkiConfig.MalformedDer, "PKI-RFC4514", "malformed RDN component (missing '=')"))
             (splitUnescaped (#"+", rs))) rdnStrs
         in make (List.rev rdns) end
     end
@@ -219,7 +246,7 @@ struct
     List.concat (List.map (fn rdn =>
       List.mapPartial (fn a => if #oid a = PkiOid.commonName then SOME (#value a) else NONE) rdn) rdns)
 
-  (* ---- RFC 4518 Canonical Normalization & Matching ---- *)
+  (* ---- RFC 4518 Canonical Normalization & Collision-Free Matching ---- *)
 
   fun normalizeRfc4518 (s : string) : string =
     let
@@ -241,14 +268,25 @@ struct
           end
     in lp (lo, false) end
 
+  (* Injective length-prefixed encoding of an ATV/RDN/Name so delimiter
+     characters inside values ('/', '+', '=', ',') can never cause DN collisions. *)
+  fun canonicalAtv (a : atv) : string =
+    let
+      val oStr = Asn1Oid.toString (#oid a)
+      val vStr = normalizeRfc4518 (#value a)
+    in
+      Int.toString (String.size oStr) ^ ":" ^ oStr ^ "=" ^ Int.toString (String.size vStr) ^ ":" ^ vStr
+    end
+
   fun canonicalRdn (rdn : rdn) : string =
     let
-      val parts = List.map (fn a => Asn1Oid.toString (#oid a) ^ "=" ^ normalizeRfc4518 (#value a)) rdn
-      val sorted = ListSort.sort String.compare parts
-    in String.concatWith "+" sorted end
+      val parts = ListSort.sort String.compare (List.map canonicalAtv rdn)
+    in
+      Int.toString (length parts) ^ "[" ^ String.concatWith "," parts ^ "]"
+    end
 
   fun canonicalKey ({rdns, ...} : name) : string =
-    String.concatWith "/" (List.map canonicalRdn rdns)
+    Int.toString (length rdns) ^ "{" ^ String.concatWith ";" (List.map canonicalRdn rdns) ^ "}"
 
   fun equal (a : name, b : name) : bool = canonicalKey a = canonicalKey b
 
@@ -289,18 +327,20 @@ struct
       if #tagClass tag <> Asn1Tag.Context then
         fail (PkiConfig.MalformedDer, "PKI-GN-TAG", "GeneralName must be context-specific")
       else
-        case (IntInf.toInt (#number tag), tlv) of
-          (0, Asn1.TlvConstructed {children = [Asn1.TlvPrimitive {bytes = oidB, ...}, vTlv], ...}) =>
-            GnOtherName {typeId = Asn1Oid.decodeContent oidB, value = vTlv}
-        | (1, Asn1.TlvPrimitive {bytes, ...}) => GnRfc822Name (Byte.bytesToString bytes)
-        | (2, Asn1.TlvPrimitive {bytes, ...}) => GnDnsName (Byte.bytesToString bytes)
-        | (3, t) => GnX400Address t
-        | (4, Asn1.TlvConstructed {children = [inner], ...}) =>
+        case (PkiAsn1.tagNumber tag, tlv) of
+          (SOME 0, Asn1.TlvConstructed {children = [Asn1.TlvPrimitive {tag = ot, bytes = oidB}, vTlv], ...}) =>
+            if #tagClass ot = Asn1Tag.Universal andalso #number ot = IntInf.fromInt 6 then
+              GnOtherName {typeId = PkiAsn1.decodeOid ("PKI-GN-OID", oidB), value = vTlv}
+            else fail (PkiConfig.MalformedDer, "PKI-GN-OTHER", "OtherName type-id must be OID")
+        | (SOME 1, Asn1.TlvPrimitive {bytes, ...}) => GnRfc822Name (Byte.bytesToString bytes)
+        | (SOME 2, Asn1.TlvPrimitive {bytes, ...}) => GnDnsName (Byte.bytesToString bytes)
+        | (SOME 3, t) => GnX400Address t
+        | (SOME 4, Asn1.TlvConstructed {children = [inner], ...}) =>
             GnDirectoryName (parseTlv (inner, SOME (Asn1.encodeTlvDer inner)))
-        | (5, t) => GnEdiPartyName t
-        | (6, Asn1.TlvPrimitive {bytes, ...}) => GnUri (Byte.bytesToString bytes)
-        | (7, Asn1.TlvPrimitive {bytes, ...}) => GnIpAddress bytes
-        | (8, Asn1.TlvPrimitive {bytes, ...}) => GnRegisteredId (Asn1Oid.decodeContent bytes)
+        | (SOME 5, t) => GnEdiPartyName t
+        | (SOME 6, Asn1.TlvPrimitive {bytes, ...}) => GnUri (Byte.bytesToString bytes)
+        | (SOME 7, Asn1.TlvPrimitive {bytes, ...}) => GnIpAddress bytes
+        | (SOME 8, Asn1.TlvPrimitive {bytes, ...}) => GnRegisteredId (PkiAsn1.decodeOid ("PKI-GN-RID", bytes))
         | _ => fail (PkiConfig.MalformedDer, "PKI-GN-TAG", "invalid or unknown GeneralName choice")
     end
 

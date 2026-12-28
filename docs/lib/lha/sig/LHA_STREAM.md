@@ -21,9 +21,10 @@ structure LhaStream :> LHA_STREAM
 | --- | --- | --- |
 | [`LhaStream`](../str/LhaStream.md) | Constant-memory sequential LHA streaming writer and 1-byte-chunk-invariant pull-based reader (docs/plans/lib/lha.md, M6). | [lib/lha/lha\_stream.sml](../../../../lib/lha/lha_stream.sml) |
 
-Constant-memory sequential LHA streaming writer (with seek-backpatching,
-bounded pipe buffering, and zero-recompression raw entry copying) and
-1-byte-chunk-invariant pull-based reader.
+Constant-memory sequential LHA streaming writer and pull-based reader.
+
+Supports seek-backpatching, bounded pipe buffering, zero-recompression raw
+entry copying, and 1-byte-chunk-invariant streaming reads across Levels 0-3.
 
 ## Contents
 

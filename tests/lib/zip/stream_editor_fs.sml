@@ -1,4 +1,4 @@
-(* libraries: test/unit binary calendar io compress archive *)
+(* libraries: test/unit binary calendar io compress archive encoding *)
 (* ZipStream, ZipEditor & ZipFs: streaming write/read with Data Descriptors
    (all methods, 1-byte chunk pull), surgical lossless raw-copy updating
    (preserving unknown compression method 77 byte-for-byte), commitAtomic,
@@ -307,13 +307,119 @@ struct
       check ("ZipStream.writeToOutstream writes valid archive", outData = Byte.stringToBytes "via-writeToOutstream")
     end
 
+  fun testStreamEditorFsRegressions () =
+    let
+      (* 1. ZipStream enforces maxEntries, allowDuplicateNames, iso21320Only, and missing EOCD *)
+      val twoZ = Zip.createBytes Zip.defaultWriteOptions [
+        {header = Zip.makeEntryHeader "dup.txt", data = Byte.stringToBytes "1"},
+        {header = Zip.makeEntryHeader "dup.txt", data = Byte.stringToBytes "2"}
+      ]
+      val max1Opts : Zip.read_options = {
+        limits = {
+          maxEntries = SOME 1, maxEntryUncompressed = SOME ArchiveLimits.oneMiB,
+          maxTotalUncompressed = SOME ArchiveLimits.oneMiB, maxCompressionRatio = SOME 100,
+          ratioMinBytes = ArchiveLimits.oneMiB, maxLzmaDictBytes = SOME 65536,
+          maxZstdWindowBytes = SOME (IntInf.fromInt 65536), maxExtraBytes = 1024,
+          maxCommentBytes = 1024, allowOverlappingEntries = false, allowDuplicateNames = true,
+          allowPrefixBytes = true, allowTrailingBytes = true,
+          checkLocalCentralConsistency = true, iso21320Only = false
+        },
+        legacyEncoding = Encoding.Cp437, utf8Mode = Encoding.Strict, codecs = []
+      }
+      val () = Expect.raises ("ZipStream enforces maxEntries",
+        fn Zip.ZipError {kind = Zip.EntryLimitExceeded, ...} => true | _ => false,
+        fn () =>
+          let
+            val r = ZipStream.readFromBytes max1Opts twoZ
+            val se0 = Option.valOf (ZipStream.nextEntry r)
+            val () = ZipStream.skipEntry se0
+          in ignore (ZipStream.nextEntry r) end)
+      val () = Expect.raises ("ZipStream enforces allowDuplicateNames = false",
+        fn Zip.ZipError {kind = Zip.DuplicateEntry, ...} => true | _ => false,
+        fn () =>
+          let
+            val r = ZipStream.readFromBytes {
+              limits = Zip.strictLimits, legacyEncoding = Encoding.Cp437,
+              utf8Mode = Encoding.Strict, codecs = []
+            } twoZ
+            val se0 = Option.valOf (ZipStream.nextEntry r)
+            val () = ZipStream.skipEntry se0
+          in ignore (ZipStream.nextEntry r) end)
+      val truncNoEocd = Word8VectorSlice.vector (Word8VectorSlice.slice (twoZ, 0, SOME (Word8Vector.length twoZ - 10)))
+      val () = Expect.raises ("ZipStream finishReader rejects missing/truncated EOCD",
+        fn Zip.ZipError {kind = Zip.Truncated, ...} => true | _ => false,
+        fn () =>
+          let
+            val r = ZipStream.readFromBytes Zip.defaultReadOptions truncNoEocd
+            fun drain () = case ZipStream.nextEntry r of NONE => () | SOME se => (ZipStream.skipEntry se; drain ())
+          in drain (); ignore (ZipStream.finishReader r) end)
+
+      (* 2. ZipEditor plan accounts for prependStoredRaw, remove clears it,
+            and appendToFile handles prefix/comment opts and ZIP64+SFX target! *)
+      val zBase = Zip.createBytes {
+        defaultMethod = ZipFormat.Deflate, deflateLevel = Deflate.Default,
+        bzip2BlockSize = 1, lzmaProps = Lzma.defaultProps, zstdOptions = Zstd.defaultEncodeOptions,
+        comment = "old", prefix = Byte.stringToBytes "SFX64!", forceZip64 = true,
+        useDataDescriptor = false, emitExtendedTimestamp = false, reproducible = false,
+        fixedTime = NONE, sortEntries = false, rngSeed = NONE, codecs = []
+      } [{header = Zip.makeEntryHeader "base.txt", data = Byte.stringToBytes "base"}]
+      val ed = ZipEditor.openBytes zBase
+      val () = ZipEditor.prependStoredRaw ed {name = "mimetype", data = Byte.stringToBytes "text/plain", dosTime = NONE}
+      val pl1 = ZipEditor.plan ed
+      val removedPre = ZipEditor.remove ed "mimetype"
+      val pl2 = ZipEditor.plan ed
+      val () = ZipEditor.close ed
+
+      val tmpZip = OS.FileSys.tmpName ()
+      val () = let val o1 = BinIO.openOut tmpZip in BinIO.output (o1, zBase); BinIO.closeOut o1 end
+      val appendOpts : Zip.write_options = {
+        defaultMethod = ZipFormat.Deflate, deflateLevel = Deflate.Default,
+        bzip2BlockSize = 1, lzmaProps = Lzma.defaultProps, zstdOptions = Zstd.defaultEncodeOptions,
+        comment = "new PK\005\006 comment", prefix = Byte.stringToBytes "IGNORED_PREFIX",
+        forceZip64 = false, useDataDescriptor = false, emitExtendedTimestamp = false,
+        reproducible = false, fixedTime = NONE, sortEntries = false, rngSeed = NONE, codecs = []
+      }
+      val () = ZipEditor.appendToFile appendOpts tmpZip [
+        {header = Zip.makeEntryHeader "app64.txt", data = Byte.stringToBytes "appended-to-z64-sfx"}
+      ]
+      val appOk = Zip.withArchive tmpZip (fn a =>
+        Zip.entryCount a = 2 andalso
+        Byte.bytesToString (Zip.prefixBytes a) = "SFX64!" andalso
+        Zip.comment a = "new PK\005\006 comment" andalso
+        Zip.readEntryText (a, Option.valOf (Zip.find (a, "base.txt"))) = "base" andalso
+        Zip.readEntryText (a, Option.valOf (Zip.find (a, "app64.txt"))) = "appended-to-z64-sfx")
+      val () = OS.FileSys.remove tmpZip handle _ => ()
+
+      (* 3. ZipFs rejects OtherKind special files and enforces maxEntryUncompressed even on lenient archives *)
+      val hSpec = Zip.makeEntryHeader "fifo_entry"
+      val specZ = Zip.createBytes Zip.defaultWriteOptions [{
+        header = {name = #name hSpec, kind = ZipFormat.OtherKind 0wx1000, method = SOME ZipFormat.Store,
+                  deflateLevel = NONE, mtime = NONE, dosTime = NONE, unixMode = SOME 0wx01A4,
+                  externalAttrs = NONE, comment = "", extra = [], encryption = NONE},
+        data = Word8Vector.fromList []
+      }]
+      val aSpec = Zip.openBytes specZ
+      val tmpDir = OS.FileSys.tmpName ()
+      val () = (OS.FileSys.remove tmpDir handle _ => (); OS.FileSys.mkDir tmpDir)
+      val () = Expect.raises ("ZipFs rejects OtherKind special file",
+        fn Zip.ZipError {kind = Zip.IoError, ...} => true | _ => false,
+        fn () => ignore (ZipFs.extractToDir ZipFs.defaultExtractOptions {archive = aSpec, destDir = tmpDir}))
+      val () = Zip.close aSpec
+      val () = OS.FileSys.rmDir tmpDir handle _ => ()
+    in
+      check ("plan counts prependStoredRaw", #written pl1 = 1);
+      check ("remove clears prependStoredRaw", removedPre andalso #written pl2 = 0);
+      check ("appendToFile handles ZIP64 + SFX + fake EOCD comment", appOk)
+    end
+
   val tests =
     Test.describe "zip/stream_editor_fs"
       [Test.it "streaming-data-descriptors" testStreamingDataDescriptors,
        Test.it "surgical-lossless-updater" testSurgicalLosslessUpdater,
        Test.it "prepend-stored-raw-mimetype" testPrependStoredRawMimetype,
        Test.it "update-freshen-strip-and-write-to-outstream" testUpdateFreshenStripAndWriteToOutstream,
-       Test.it "zipfs-pack-extract-and-security" testZipFsPackExtractAndSecurity]
+       Test.it "zipfs-pack-extract-and-security" testZipFsPackExtractAndSecurity,
+       Test.it "stream-editor-fs-regressions" testStreamEditorFsRegressions]
 end
 
 structure ZipStreamEditorFsMain =

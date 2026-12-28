@@ -131,22 +131,28 @@ struct
     | colTypeSql ColBlob = "BLOB"
     | colTypeSql ColBoolean = "BOOLEAN"
 
-  fun propToSqlite PropNull = SqliteValue.Null
-    | propToSqlite (PropText s) = SqliteValue.Text s
-    | propToSqlite (PropInt n) = SqliteValue.Int n
-    | propToSqlite (PropReal r) =
+  fun propToSqlite (lim : GisLimits.limits, pv : property_value) =
+    case pv of
+      PropNull => SqliteValue.Null
+    | PropText s => SqliteValue.Text s
+    | PropInt n => SqliteValue.Int n
+    | PropReal r =>
         if Real.isFinite r then SqliteValue.Real r else SqliteValue.Null
-    | propToSqlite (PropBlob b) = SqliteValue.Blob b
-    | propToSqlite (PropBool b) = SqliteValue.Int (if b then 1 else 0)
+    | PropBlob b =>
+        (L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length b));
+         SqliteValue.Blob b)
+    | PropBool b => SqliteValue.Int (if b then 1 else 0)
 
-  fun sqliteToProp (isBool : bool, v : SqliteValue.value) : property_value =
+  fun sqliteToProp (lim : GisLimits.limits, isBool : bool, v : SqliteValue.value) : property_value =
     case v of
       SqliteValue.Null => PropNull
     | SqliteValue.Int n =>
         if isBool then PropBool (n <> 0) else PropInt n
     | SqliteValue.Real r => PropReal r
     | SqliteValue.Text s => PropText s
-    | SqliteValue.Blob b => PropBlob b
+    | SqliteValue.Blob b =>
+        (L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length b));
+         PropBlob b)
 
   fun normGeomType s =
     let val u = Ascii.toUpper (Ascii.trim s)
@@ -165,6 +171,11 @@ struct
 
   (* ---- OGC GeoPackage SQL Scalar Functions ---- *)
 
+  fun isValidBbox (b : GeoGeom.bbox) : bool =
+    Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+    andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+    andalso #minX b <= #maxX b andalso #minY b <= #maxY b
+
   fun decodeGpkgBlobEnvelope (lim : GisLimits.limits, v : SqliteValue.value) : GeoGeom.bbox option =
     case v of
       SqliteValue.Null => NONE
@@ -176,10 +187,12 @@ struct
             arcTolerance = NONE
           } b
         in
-          if #empty dec then NONE
+          if #empty dec orelse G.isEmpty (#geom dec) then NONE
           else
             case #envelope dec of
-              SOME env => SOME env
+              SOME env =>
+                if isValidBbox env then SOME env
+                else G.envelope (#geom dec)
             | NONE => G.envelope (#geom dec)
         end
     | _ => E.fail (E.InvalidWkb, "expected GeoPackage binary geometry BLOB")
@@ -209,7 +222,7 @@ struct
                 arcTolerance = NONE
               } b
             in
-              SqliteValue.Int (if #empty dec then 1 else 0)
+              SqliteValue.Int (if #empty dec orelse G.isEmpty (#geom dec) then 1 else 0)
             end
         | [_] => E.fail (E.InvalidWkb, "ST_IsEmpty expected GeoPackage binary geometry BLOB")
         | _ => E.fail (E.FormatError, "ST_IsEmpty expects 1 argument")
@@ -679,6 +692,11 @@ struct
         if not (tableExists (#conn g, tableName)) then
           failFmtDet ("feature table does not exist", tableName)
         else ()
+      val infoRows = Sqlite.query (#conn g, "PRAGMA table_info(" ^ quoteIdent tableName ^ ")", [])
+      val _ =
+        if not (List.exists (fn r => Ascii.eqIgnoreCase (Sqlite.colText (r, 1), geomCol)) infoRows) then
+          failFmtDet ("geometry column does not exist on feature table", tableName ^ "." ^ geomCol)
+        else ()
       val fidCol = resolveFidCol (#conn g, tableName)
     in
       Sqlite.withTransaction (#conn g) SqliteSql.TxImmediate (fn conn =>
@@ -776,7 +794,7 @@ struct
       {tableName = tableName, fidCol = fidCol, geomCol = geomCol, srsId = srsId, propCols = propCols}
     end
 
-  fun encodeGeomForTable (meta : table_meta, geomOpt : GeoGeom.t option)
+  fun encodeGeomForTable (lim : GisLimits.limits, meta : table_meta, geomOpt : GeoGeom.t option)
       : SqliteValue.value * GeoGeom.bbox option =
     case geomOpt of
       NONE => (SqliteValue.Null, NONE)
@@ -790,6 +808,7 @@ struct
                 else E.failDetail (E.InvalidCrs, "geometry SRID does not match feature table SRS",
                   Int.toString s ^ " <> " ^ Int.toString (#srsId meta))
           val blob = Wkb.encodeGeoPackage {order = Wkb.LittleEndian, includeEnvelope = true} g'
+          val _ = L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length blob))
           val env = G.envelope g'
         in
           (SqliteValue.Blob blob, env)
@@ -799,29 +818,31 @@ struct
     case envOpt of
       NONE => ()
     | SOME env =>
-        Sqlite.execParams (conn,
-          "UPDATE gpkg_contents SET " ^
-          "min_x = CASE WHEN min_x IS NULL THEN ? ELSE MIN(min_x, ?) END, " ^
-          "min_y = CASE WHEN min_y IS NULL THEN ? ELSE MIN(min_y, ?) END, " ^
-          "max_x = CASE WHEN max_x IS NULL THEN ? ELSE MAX(max_x, ?) END, " ^
-          "max_y = CASE WHEN max_y IS NULL THEN ? ELSE MAX(max_y, ?) END " ^
-          "WHERE table_name = ?",
-          [SqliteValue.Real (#minX env), SqliteValue.Real (#minX env),
-           SqliteValue.Real (#minY env), SqliteValue.Real (#minY env),
-           SqliteValue.Real (#maxX env), SqliteValue.Real (#maxX env),
-           SqliteValue.Real (#maxY env), SqliteValue.Real (#maxY env),
-           SqliteValue.Text tableName])
+        if not (isValidBbox env) then ()
+        else
+          Sqlite.execParams (conn,
+            "UPDATE gpkg_contents SET " ^
+            "min_x = CASE WHEN min_x IS NULL THEN ? ELSE MIN(min_x, ?) END, " ^
+            "min_y = CASE WHEN min_y IS NULL THEN ? ELSE MIN(min_y, ?) END, " ^
+            "max_x = CASE WHEN max_x IS NULL THEN ? ELSE MAX(max_x, ?) END, " ^
+            "max_y = CASE WHEN max_y IS NULL THEN ? ELSE MAX(max_y, ?) END " ^
+            "WHERE table_name = ?",
+            [SqliteValue.Real (#minX env), SqliteValue.Real (#minX env),
+             SqliteValue.Real (#minY env), SqliteValue.Real (#minY env),
+             SqliteValue.Real (#maxX env), SqliteValue.Real (#maxX env),
+             SqliteValue.Real (#maxY env), SqliteValue.Real (#maxY env),
+             SqliteValue.Text tableName])
 
-  fun insertOneWithMeta (conn : Sqlite.db, meta : table_meta,
+  fun insertOneWithMeta (lim : GisLimits.limits, conn : Sqlite.db, meta : table_meta,
                          feat : {geometry : GeoGeom.t option, properties : (string * property_value) list})
       : Int64.int * GeoGeom.bbox option =
     let
-      val (gVal, envOpt) = encodeGeomForTable (meta, #geometry feat)
+      val (gVal, envOpt) = encodeGeomForTable (lim, meta, #geometry feat)
       val colNames =
         #geomCol meta :: List.map #1 (#properties feat)
       val placeholders = List.tabulate (List.length colNames, fn _ => "?")
       val vals =
-        gVal :: List.map (fn (_, pv) => propToSqlite pv) (#properties feat)
+        gVal :: List.map (fn (_, pv) => propToSqlite (lim, pv)) (#properties feat)
       val sql =
         "INSERT INTO " ^ quoteIdent (#tableName meta) ^ " (" ^
         String.concatWith ", " (List.map (fn c => quoteIdent (checkIdent ("column", c))) colNames) ^
@@ -840,7 +861,7 @@ struct
     in
       Sqlite.withTransaction (#conn g) SqliteSql.TxImmediate (fn conn =>
         let
-          val (fid, envOpt) = insertOneWithMeta (conn, meta, feat)
+          val (fid, envOpt) = insertOneWithMeta (#lim g, conn, meta, feat)
         in
           expandContentBounds (conn, tableName, envOpt);
           fid
@@ -856,7 +877,7 @@ struct
           val (fidsRev, aggEnv) =
             List.foldl (fn (feat, (accFids, accEnv)) =>
               let
-                val (fid, envOpt) = insertOneWithMeta (conn, meta, feat)
+                val (fid, envOpt) = insertOneWithMeta (#lim g, conn, meta, feat)
                 val nextEnv =
                   case (accEnv, envOpt) of
                     (NONE, e) => e
@@ -875,13 +896,13 @@ struct
                      feat : {geometry : GeoGeom.t option, properties : (string * property_value) list}) : unit =
     let
       val meta = lookupTableMeta (g, tableName)
-      val (gVal, envOpt) = encodeGeomForTable (meta, #geometry feat)
+      val (gVal, envOpt) = encodeGeomForTable (#lim g, meta, #geometry feat)
       val setCols = #geomCol meta :: List.map #1 (#properties feat)
       val setSql =
         String.concatWith ", "
           (List.map (fn c => quoteIdent (checkIdent ("column", c)) ^ " = ?") setCols)
       val vals =
-        gVal :: (List.map (fn (_, pv) => propToSqlite pv) (#properties feat)) @ [SqliteValue.Int fid]
+        gVal :: (List.map (fn (_, pv) => propToSqlite (#lim g, pv)) (#properties feat)) @ [SqliteValue.Int fid]
       val sql =
         "UPDATE " ^ quoteIdent tableName ^ " SET " ^ setSql ^
         " WHERE " ^ quoteIdent (#fidCol meta) ^ " = ?"
@@ -924,7 +945,7 @@ struct
         | _ => E.fail (E.InvalidWkb, "non-BLOB value in GeoPackage geometry column")
       fun readProps (_, [], acc) = List.rev acc
         | readProps (i, (cname, isBool) :: rest, acc) =
-            readProps (i + 1, rest, (cname, sqliteToProp (isBool, Sqlite.colValue (r, i))) :: acc)
+            readProps (i + 1, rest, (cname, sqliteToProp (lim, isBool, Sqlite.colValue (r, i))) :: acc)
     in
       {fid = fid, geometry = geomOpt, properties = readProps (2, #propCols meta, [])}
     end
@@ -972,15 +993,27 @@ struct
     end
 
   fun queryAll (g : t, tableName : string) : feature list =
-    List.rev (foldFeatures (g, tableName, op ::, []))
+    let
+      val (rows, _) =
+        foldFeatures (g, tableName, fn (feat, (acc, cnt)) =>
+          let val next = cnt + 1
+          in
+            L.checkParts (#lim g, next);
+            (feat :: acc, next)
+          end, ([], 0))
+    in
+      List.rev rows
+    end
 
   fun queryBbox (g : t, tableName : string, bbox : GeoGeom.bbox) : feature list =
     let
       val _ =
-        if Real.isFinite (#minX bbox) andalso Real.isFinite (#minY bbox)
-           andalso Real.isFinite (#maxX bbox) andalso Real.isFinite (#maxY bbox)
-        then ()
-        else E.fail (E.InvalidGeometry, "non-finite query bounding box")
+        if not (Real.isFinite (#minX bbox) andalso Real.isFinite (#minY bbox)
+                andalso Real.isFinite (#maxX bbox) andalso Real.isFinite (#maxY bbox))
+        then E.fail (E.InvalidGeometry, "non-finite query bounding box")
+        else if #minX bbox > #maxX bbox orelse #minY bbox > #maxY bbox then
+          E.fail (E.InvalidGeometry, "inverted query bounding box")
+        else ()
       val meta = lookupTableMeta (g, tableName)
       val rName = rtreeName (tableName, #geomCol meta)
       val useRtree = tableExists (#conn g, rName)
@@ -1002,19 +1035,25 @@ struct
            [])
       val st = Sqlite.prepare (#conn g, sql)
       val () = Sqlite.bindAll (st, params)
-      val rows =
-        Sqlite.fold (fn (r, acc) =>
+      val (rows, _) =
+        Sqlite.fold (fn (r, (acc, cnt)) =>
           let
             val feat = decodeFeatureRow (#lim g, meta, r)
           in
             case #geometry feat of
-              NONE => acc
+              NONE => (acc, cnt)
             | SOME geom =>
                 case G.envelope geom of
-                  NONE => acc
+                  NONE => (acc, cnt)
                 | SOME env =>
-                    if G.bboxIntersects (env, bbox) then feat :: acc else acc
-          end) [] st
+                    if G.bboxIntersects (env, bbox) then
+                      let val next = cnt + 1
+                      in
+                        L.checkParts (#lim g, next);
+                        (feat :: acc, next)
+                      end
+                    else (acc, cnt)
+          end) ([], 0) st
         handle ex => (Sqlite.finalize st handle _ => (); raise ex)
       val () = Sqlite.finalize st
     in
@@ -1038,6 +1077,18 @@ struct
         if #tileWidth spec <= 0 orelse #tileHeight spec <= 0 then
           failFmt "tileWidth and tileHeight must be positive"
         else ()
+      val b = #bounds spec
+      val _ =
+        if not (isValidBbox b) then
+          failFmt "tile pyramid bounds must be finite and non-inverted"
+        else ()
+      val _ =
+        List.app (fn m =>
+          if #zoomLevel m < 0 orelse #matrixWidth m <= 0 orelse #matrixHeight m <= 0
+             orelse not (Real.isFinite (#pixelXSize m)) orelse #pixelXSize m <= 0.0
+             orelse not (Real.isFinite (#pixelYSize m)) orelse #pixelYSize m <= 0.0
+          then failFmt "invalid GeoPackage tile matrix parameters"
+          else ()) (#matrices spec)
       val _ =
         case getSrs (g, #srsId spec) of
           SOME _ => ()
@@ -1045,7 +1096,6 @@ struct
             if #srsId spec > 0 then
               ignore (ensureCrs (g, Crs.fromEpsg (#srsId spec)))
             else failFmtDet ("SRS not found in gpkg_spatial_ref_sys", Int.toString (#srsId spec))
-      val b = #bounds spec
       val qt = quoteIdent tbl
       val ddl =
         "CREATE TABLE " ^ qt ^ " (\n" ^
@@ -1122,9 +1172,15 @@ struct
         "SELECT zoom_level FROM gpkg_tile_matrix WHERE table_name = ? ORDER BY zoom_level",
         [SqliteValue.Text tableName]))
 
+  fun checkTileCoord {zoom, col, row} =
+    if zoom < 0 orelse col < 0 orelse row < 0 then
+      E.fail (E.InvalidGridCell, "GeoPackage tile coordinates must be non-negative")
+    else ()
+
   fun putTile (g : t, tableName : string, {zoom, col, row, data}) : unit =
     let
       val tbl = checkIdent ("tileTableName", tableName)
+      val _ = checkTileCoord {zoom = zoom, col = col, row = row}
       val _ = L.checkInputBytes (#lim g, IntInf.fromInt (Word8Vector.length data))
     in
       Sqlite.execParams (#conn g,
@@ -1139,6 +1195,7 @@ struct
   fun getTile (g : t, tableName : string, {zoom, col, row}) : Word8Vector.vector option =
     let
       val tbl = checkIdent ("tileTableName", tableName)
+      val _ = checkTileCoord {zoom = zoom, col = col, row = row}
     in
       case Sqlite.queryOne (#conn g,
         "SELECT tile_data FROM " ^ quoteIdent tbl ^
@@ -1159,6 +1216,7 @@ struct
   fun deleteTile (g : t, tableName : string, {zoom, col, row}) : unit =
     let
       val tbl = checkIdent ("tileTableName", tableName)
+      val _ = checkTileCoord {zoom = zoom, col = col, row = row}
     in
       Sqlite.execParams (#conn g,
         "DELETE FROM " ^ quoteIdent tbl ^

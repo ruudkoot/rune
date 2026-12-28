@@ -404,6 +404,8 @@ struct
           if low = "none" orelse low = "" then s
           else if low = "nfc" then Normalize.nfc s
           else if low = "nfd" then Normalize.nfd s
+          else if low = "nfkc" then Normalize.nfkc s
+          else if low = "nfkd" then Normalize.nfkd s
           else if low = "fully-normalized" then
             let val nfcStr = Normalize.nfc s
             in
@@ -419,32 +421,41 @@ struct
           else fail ("SESU0011", "unsupported normalization-form: " ^ nf)
         end
 
-  fun lookupCharMap (cm : (int * string) list, cp : int) : string option =
-    case cm of
-      [] => NONE
-    | (k, v) :: rest => if k = cp then SOME v else lookupCharMap (rest, cp)
+  type char_map_tbl = string IntMap.map option
 
-  fun applyCharMapOnly (p : params, s : string) : string =
+  fun buildCharMapTbl (cm : (int * string) list) : char_map_tbl =
+    if null cm then NONE
+    else
+      SOME (List.foldl
+              (fn ((k, v), acc) => IntMap.insertIfAbsent (acc, k, v))
+              IntMap.empty cm)
+
+  fun lookupCharMapTbl (tbl : char_map_tbl, cp : int) : string option =
+    case tbl of
+      NONE => NONE
+    | SOME m => IntMap.find (m, cp)
+
+  fun applyCharMapOnly (p : params, cmTbl : char_map_tbl, s : string) : string =
     let
       val s1 = applyNormForm (#normalizationForm p, s)
-      val cm = #characterMap p
     in
-      if null cm then s1
-      else
-        let
-          val n = size s1
-          fun loop (i, acc) =
-            if i >= n then String.concat (List.rev acc)
-            else
-              let val (cp, len) = Utf8.next (s1, i)
-              in
-                case lookupCharMap (cm, cp) of
-                  SOME rep => loop (i + len, rep :: acc)
-                | NONE => loop (i + len, String.substring (s1, i, len) :: acc)
-              end
-        in
-          loop (0, [])
-        end
+      case cmTbl of
+        NONE => s1
+      | SOME _ =>
+          let
+            val n = size s1
+            fun loop (i, acc) =
+              if i >= n then String.concat (List.rev acc)
+              else
+                let val (cp, len) = Utf8.next (s1, i)
+                in
+                  case lookupCharMapTbl (cmTbl, cp) of
+                    SOME rep => loop (i + len, rep :: acc)
+                  | NONE => loop (i + len, String.substring (s1, i, len) :: acc)
+                end
+          in
+            loop (0, [])
+          end
     end
 
   (* ---- Sequence normalization (Serialization 3.1 section 2) ---- *)
@@ -455,19 +466,16 @@ struct
 
   fun flattenItems (seq : Xdm.seq) : Xdm.item list =
     let
-      fun go (s, acc) =
-        case Xdm.uncons s of
-          NONE => acc
-        | SOME (Xdm.Array a, rest) =>
-            let
-              val members = Xdm.arrayToList a
-              val acc' = List.foldl (fn (m, aAcc) => go (m, aAcc)) acc members
-            in
-              go (rest, acc')
-            end
-        | SOME (it, rest) => go (rest, it :: acc)
+      fun go ([], acc) = List.rev acc
+        | go (s :: restWork, acc) =
+            (case Xdm.uncons s of
+               NONE => go (restWork, acc)
+             | SOME (Xdm.Array a, tail) =>
+                 go (Xdm.arrayToList a @ (tail :: restWork), acc)
+             | SOME (it, tail) =>
+                 go (tail :: restWork, it :: acc))
     in
-      List.rev (go (seq, []))
+      go ([seq], [])
     end
 
   fun coalesceNorm (items : norm_item list) : norm_item list =
@@ -591,10 +599,24 @@ struct
     else if #version p = "1.1" then XmlName.V1_1
     else fail ("SESU0013", "unsupported XML version: " ^ #version p)
 
-  fun escapeXmlText (p : params, ver : XmlName.version, s : string) : string =
+  fun checkXmlChars (ver : XmlName.version, s : string) : unit =
+    let
+      val n = size s
+      fun loop i =
+        if i >= n then ()
+        else
+          let val (cp, len) = Utf8.next (s, i)
+          in
+            if XmlName.isChar (ver, cp) then loop (i + len)
+            else fail ("SERE0003", "character U+" ^ hexOfInt cp ^ " is not a valid XML character")
+          end
+    in
+      loop 0
+    end
+
+  fun escapeXmlText (p : params, cmTbl : char_map_tbl, ver : XmlName.version, isHtml : bool, s : string) : string =
     let
       val s1 = applyNormForm (#normalizationForm p, s)
-      val cm = #characterMap p
       val enc = #encoding p
       val n = size s1
       fun loop (i, acc) =
@@ -602,10 +624,14 @@ struct
         else
           let val (cp, len) = Utf8.next (s1, i)
           in
-            case lookupCharMap (cm, cp) of
+            case lookupCharMapTbl (cmTbl, cp) of
               SOME rep => loop (i + len, rep :: acc)
             | NONE =>
                 let
+                  val () =
+                    if not isHtml andalso not (XmlName.isChar (ver, cp)) then
+                      fail ("SERE0003", "character U+" ^ hexOfInt cp ^ " is not a valid XML character")
+                    else ()
                   val chunk =
                     if cp = 0x26 then "&amp;"
                     else if cp = 0x3C then "&lt;"
@@ -624,10 +650,9 @@ struct
       loop (0, [])
     end
 
-  fun escapeXmlAttr (p : params, ver : XmlName.version, isHtml : bool, s : string) : string =
+  fun escapeXmlAttr (p : params, cmTbl : char_map_tbl, ver : XmlName.version, isHtml : bool, s : string) : string =
     let
       val s1 = applyNormForm (#normalizationForm p, s)
-      val cm = #characterMap p
       val enc = #encoding p
       val n = size s1
       fun loop (i, acc) =
@@ -635,10 +660,14 @@ struct
         else
           let val (cp, len) = Utf8.next (s1, i)
           in
-            case lookupCharMap (cm, cp) of
+            case lookupCharMapTbl (cmTbl, cp) of
               SOME rep => loop (i + len, rep :: acc)
             | NONE =>
                 let
+                  val () =
+                    if not isHtml andalso not (XmlName.isChar (ver, cp)) then
+                      fail ("SERE0003", "character U+" ^ hexOfInt cp ^ " is not a valid XML character")
+                    else ()
                   val chunk =
                     if cp = 0x26 then "&amp;"
                     else if cp = 0x22 then "&quot;"
@@ -661,15 +690,11 @@ struct
       loop (0, [])
     end
 
-  fun escapeCdata (p : params, ver : XmlName.version, s : string) : string =
+  fun escapeCdata (p : params, cmTbl : char_map_tbl, ver : XmlName.version, s : string) : string =
     let
       val s1 = applyNormForm (#normalizationForm p, s)
-      val cm = #characterMap p
       val enc = #encoding p
       val n = size s1
-      fun flushCdata ([], acc) = acc
-        | flushCdata (cRev, acc) = ("]]>" :: cRev) @ ("<![CDATA[" :: acc)
-      (* Wait: build cleanly in reverse list *)
       fun finishCdata (cRev, acc) =
         case cRev of
           [] => acc
@@ -683,17 +708,28 @@ struct
         else
           let val (cp, len) = Utf8.next (s1, i)
           in
-            case lookupCharMap (cm, cp) of
+            case lookupCharMapTbl (cmTbl, cp) of
               SOME rep =>
                 let val acc1 = finishCdata (cRev, acc)
                 in loop (i + len, [], rep :: acc1) end
             | NONE =>
-                if (not (canEncode (enc, cp))) orelse
-                   (ver = XmlName.V1_1 andalso XmlName.isRestrictedChar (ver, cp)) then
-                  let val acc1 = finishCdata (cRev, acc)
-                  in loop (i + len, [], ("&#x" ^ hexOfInt cp ^ ";") :: acc1) end
-                else
-                  loop (i + len, String.substring (s1, i, len) :: cRev, acc)
+                let
+                  val () =
+                    if not (XmlName.isChar (ver, cp)) then
+                      fail ("SERE0003", "character U+" ^ hexOfInt cp ^ " is not a valid XML character")
+                    else ()
+                  val mustEscape =
+                    cp = 0x0D
+                    orelse not (canEncode (enc, cp))
+                    orelse (ver = XmlName.V1_1 andalso
+                            (XmlName.isRestrictedChar (ver, cp) orelse cp = 0x85 orelse cp = 0x2028))
+                in
+                  if mustEscape then
+                    let val acc1 = finishCdata (cRev, acc)
+                    in loop (i + len, [], ("&#x" ^ hexOfInt cp ^ ";") :: acc1) end
+                  else
+                    loop (i + len, String.substring (s1, i, len) :: cRev, acc)
+                end
           end
     in
       if size s1 = 0 then "" else loop (0, [], [])
@@ -755,7 +791,20 @@ struct
       sc2
     end
 
-  fun serializeMarkup (p : params, mode : method, items : norm_item list) : string =
+  datatype markup_step =
+      VisitMarkup of {
+        depth : int,
+        parScope : (string option * string) list,
+        preserveSpace : bool,
+        suppressIndent : bool,
+        node : Xdm.node
+      }
+    | EmitEscText of string
+    | EmitEscCdata of string
+    | EmitRawText of string
+    | EmitLit of string
+
+  fun serializeMarkup (p : params, cmTbl : char_map_tbl, mode : method, items : norm_item list) : string =
     let
       val isHtml = (mode = Html)
       val isXhtml = (mode = Xhtml)
@@ -857,209 +906,237 @@ struct
             | _ => false)
           chs
 
-      fun serializeNode (depth : int,
-                         parScope : (string option * string) list,
-                         preserveSpace : bool,
-                         suppressIndent : bool,
-                         n : Xdm.node) : unit =
-        case Xdm.nodeKind n of
-          Xdm.TextNode =>
-            emit (escapeXmlText (p, ver, Xdm.stringValue n))
-        | Xdm.CommentNode =>
-            let val body = applyNormForm (#normalizationForm p, Xdm.stringValue n)
-            in
-              if not isHtml then checkCommentBody body else ();
-              emit ("<!--" ^ body ^ "-->")
-            end
-        | Xdm.PINode =>
-            let
-              val tgt = valOf (Xdm.piTarget n)
-              val dat = applyNormForm (#normalizationForm p, Xdm.stringValue n)
-            in
-              if isHtml then
-                if size dat = 0 then emit ("<?" ^ tgt ^ ">")
-                else emit ("<?" ^ tgt ^ " " ^ dat ^ ">")
-              else
-                (checkPi (tgt, dat);
-                 if size dat = 0 then emit ("<?" ^ tgt ^ "?>")
-                 else emit ("<?" ^ tgt ^ " " ^ dat ^ "?>"))
-            end
-        | Xdm.ElementNode =>
-            let
-              val qn = valOf (Xdm.nodeName n)
-              val tagName = XmlName.qualifiedName qn
-              val locLow = toLowerAscii (#localName qn)
-              val inHtmlNs = isHtmlElemName qn
-              val isVoid = inHtmlNs andalso memberStr (locLow, htmlVoidElements)
-              val isRawText = isHtml andalso inHtmlNs andalso memberStr (locLow, htmlRawTextElements)
-              val isCdataParent = (not isHtml) andalso qnameInList (qn, #cdataElements p)
+      fun runWork [] = ()
+        | runWork (EmitLit s :: rest) = (emit s; runWork rest)
+        | runWork (EmitEscText s :: rest) =
+            (emit (escapeXmlText (p, cmTbl, ver, isHtml, s)); runWork rest)
+        | runWork (EmitEscCdata s :: rest) =
+            (emit (escapeCdata (p, cmTbl, ver, s)); runWork rest)
+        | runWork (EmitRawText s :: rest) =
+            (emit (applyCharMapOnly (p, cmTbl, s)); runWork rest)
+        | runWork (VisitMarkup {depth, parScope, preserveSpace, suppressIndent, node = n} :: rest) =
+            (case Xdm.nodeKind n of
+               Xdm.TextNode =>
+                 (emit (escapeXmlText (p, cmTbl, ver, isHtml, Xdm.stringValue n)); runWork rest)
+             | Xdm.CommentNode =>
+                 let val body = applyNormForm (#normalizationForm p, Xdm.stringValue n)
+                 in
+                   if not isHtml then (checkCommentBody body; checkXmlChars (ver, body)) else ();
+                   emit ("<!--" ^ body ^ "-->");
+                   runWork rest
+                 end
+             | Xdm.PINode =>
+                 let
+                   val tgt = valOf (Xdm.piTarget n)
+                   val dat = applyNormForm (#normalizationForm p, Xdm.stringValue n)
+                 in
+                   if isHtml then
+                     if size dat = 0 then emit ("<?" ^ tgt ^ ">")
+                     else emit ("<?" ^ tgt ^ " " ^ dat ^ ">")
+                   else
+                     (checkPi (tgt, dat);
+                      checkXmlChars (ver, tgt);
+                      checkXmlChars (ver, dat);
+                      if size dat = 0 then emit ("<?" ^ tgt ^ "?>")
+                      else emit ("<?" ^ tgt ^ " " ^ dat ^ "?>"));
+                   runWork rest
+                 end
+             | Xdm.ElementNode =>
+                 let
+                   val qn = valOf (Xdm.nodeName n)
+                   val tagName = XmlName.qualifiedName qn
+                   val locLow = toLowerAscii (#localName qn)
+                   val inHtmlNs = isHtmlElemName qn
+                   val isVoid = inHtmlNs andalso memberStr (locLow, htmlVoidElements)
+                   val isRawText = isHtml andalso inHtmlNs andalso memberStr (locLow, htmlRawTextElements)
+                   val isCdataParent = (not isHtml) andalso qnameInList (qn, #cdataElements p)
 
-              val attrs = Xdm.attributes n
-              val effPreserve =
-                let
-                  fun findSpace [] = preserveSpace
-                    | findSpace (a :: rest) =
-                        case Xdm.nodeName a of
-                          SOME {uri = SOME u, localName = "space", ...} =>
-                            if u = XmlName.xmlNamespace then Xdm.stringValue a = "preserve"
-                            else findSpace rest
-                        | _ => findSpace rest
-                in
-                  findSpace attrs
-                end
-              val effSuppress =
-                suppressIndent orelse
-                qnameInList (qn, #suppressIndentation p) orelse
-                ((isHtml orelse isXhtml) andalso inHtmlNs andalso memberStr (locLow, htmlInlineOrPre))
+                   val attrs = Xdm.attributes n
+                   val effPreserve =
+                     let
+                       fun findSpace [] = preserveSpace
+                         | findSpace (a :: arest) =
+                             case Xdm.nodeName a of
+                               SOME {uri = SOME u, localName = "space", ...} =>
+                                 if u = XmlName.xmlNamespace then Xdm.stringValue a = "preserve"
+                                 else findSpace arest
+                             | _ => findSpace arest
+                     in
+                       findSpace attrs
+                     end
+                   val effSuppress =
+                     suppressIndent orelse
+                     qnameInList (qn, #suppressIndentation p) orelse
+                     ((isHtml orelse isXhtml) andalso inHtmlNs andalso memberStr (locLow, htmlInlineOrPre))
 
-              val elScope = effectiveNsForElement n
-              val childParScope =
-                if not isHtml andalso ver = XmlName.V1_1 andalso #undeclarePrefixes p then elScope
-                else
-                  let
-                    val keptFromParent =
-                      List.filter
-                        (fn (SOME pr, _) => pr <> "xml" andalso not (isSome (lookupNs (SOME pr, elScope)))
-                          | (NONE, _) => false)
-                        parScope
-                  in
-                    elScope @ keptFromParent
-                  end
+                   val elScope = effectiveNsForElement n
+                   val childParScope =
+                     if not isHtml andalso ver = XmlName.V1_1 andalso #undeclarePrefixes p then elScope
+                     else
+                       let
+                         val keptFromParent =
+                           List.filter
+                             (fn (SOME pr, _) => pr <> "xml" andalso not (isSome (lookupNs (SOME pr, elScope)))
+                               | (NONE, _) => false)
+                             parScope
+                       in
+                         elScope @ keptFromParent
+                       end
 
-              (* Start tag *)
-              val () = emit ("<" ^ tagName)
+                   val () = emit ("<" ^ tagName)
 
-              (* Namespace declarations (XML & XHTML, plus non-HTML foreign elements in HTML5) *)
-              val () =
-                if not isHtml orelse (isSome (#uri qn) andalso #uri qn <> SOME xhtmlNamespace) then
-                  let
-                    val () =
-                      List.app
-                        (fn (pref, uri) =>
-                          if pref = SOME "xml" then ()
-                          else if lookupNs (pref, parScope) = SOME uri then ()
-                          else
-                            case pref of
-                              NONE => emit (" xmlns=\"" ^ escapeXmlAttr (p, ver, isHtml, uri) ^ "\"")
-                            | SOME pr => emit (" xmlns:" ^ pr ^ "=\"" ^ escapeXmlAttr (p, ver, isHtml, uri) ^ "\""))
-                        elScope
-                    val () =
-                      case (lookupNs (NONE, parScope), lookupNs (NONE, elScope)) of
-                        (SOME _, NONE) => emit " xmlns=\"\""
-                      | _ => ()
-                    val () =
-                      if not isHtml andalso ver = XmlName.V1_1 andalso #undeclarePrefixes p then
-                        List.app
-                          (fn (SOME pr, _) =>
-                                if pr <> "xml" andalso not (isSome (lookupNs (SOME pr, elScope))) then
-                                  emit (" xmlns:" ^ pr ^ "=\"\"")
-                                else ()
-                            | (NONE, _) => ())
-                          parScope
-                      else ()
-                  in
-                    ()
-                  end
-                else ()
+                   val () =
+                     if not isHtml orelse (isSome (#uri qn) andalso #uri qn <> SOME xhtmlNamespace) then
+                       let
+                         val () =
+                           List.app
+                             (fn (pref, uri) =>
+                               if pref = SOME "xml" then ()
+                               else if lookupNs (pref, parScope) = SOME uri then ()
+                               else
+                                 case pref of
+                                   NONE => emit (" xmlns=\"" ^ escapeXmlAttr (p, cmTbl, ver, isHtml, uri) ^ "\"")
+                                 | SOME pr => emit (" xmlns:" ^ pr ^ "=\"" ^ escapeXmlAttr (p, cmTbl, ver, isHtml, uri) ^ "\""))
+                             elScope
+                         val () =
+                           case (lookupNs (NONE, parScope), lookupNs (NONE, elScope)) of
+                             (SOME _, NONE) => emit " xmlns=\"\""
+                           | _ => ()
+                         val () =
+                           if not isHtml andalso ver = XmlName.V1_1 andalso #undeclarePrefixes p then
+                             List.app
+                               (fn (SOME pr, _) =>
+                                     if pr <> "xml" andalso not (isSome (lookupNs (SOME pr, elScope))) then
+                                       emit (" xmlns:" ^ pr ^ "=\"\"")
+                                     else ()
+                                 | (NONE, _) => ())
+                               parScope
+                           else ()
+                       in
+                         ()
+                       end
+                     else ()
 
-              (* Attributes *)
-              val () =
-                List.app
-                  (fn a =>
-                    let
-                      val aq = valOf (Xdm.nodeName a)
-                      val aName = XmlName.qualifiedName aq
-                      val aVal = Xdm.stringValue a
-                      val isBoolMin =
-                        isHtml andalso inHtmlNs andalso not (isSome (#uri aq)) andalso
-                        memberStr (toLowerAscii (#localName aq), htmlBoolAttrs) andalso
-                        (toLowerAscii aVal = toLowerAscii (#localName aq) orelse size aVal = 0)
-                    in
-                      if isBoolMin then emit (" " ^ aName)
-                      else emit (" " ^ aName ^ "=\"" ^ escapeXmlAttr (p, ver, isHtml, aVal) ^ "\"")
-                    end)
-                  attrs
-
-              val chs = Xdm.children n
-              val needMeta =
-                #includeContentType p andalso (isHtml orelse isXhtml) andalso inHtmlNs andalso
-                locLow = "head" andalso not (hasContentTypeMeta chs)
-            in
-              if null chs andalso not needMeta then
-                if isHtml then
-                  if isVoid then emit ">"
-                  else emit ("></" ^ tagName ^ ">")
-                else if isXhtml then
-                  if isVoid then emit " />"
-                  else emit ("></" ^ tagName ^ ">")
-                else
-                  emit "/>"
-              else
-                let
-                  val () = emit ">"
-                  val hasTextChild =
-                    List.exists (fn c => Xdm.nodeKind c = Xdm.TextNode) chs
-                  val hasElemChild =
-                    needMeta orelse List.exists (fn c => Xdm.nodeKind c = Xdm.ElementNode) chs
-                  val doIndent =
-                    #indent p andalso not effPreserve andalso not effSuppress andalso
-                    hasElemChild andalso not hasTextChild
-                  val () =
-                    if needMeta then
-                      let
-                        val metaTag =
-                          if isHtml then
-                            "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=" ^ encName ^ "\">"
-                          else if isHtml5 then
-                            "<meta charset=\"" ^ encName ^ "\" />"
-                          else
-                            "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=" ^ encName ^ "\" />"
-                      in
-                        if doIndent then emit ("\n" ^ spaces ((depth + 1) * 2)) else ();
-                        emit metaTag
-                      end
-                    else ()
-                  fun emitChild ch =
-                    (if doIndent then emit ("\n" ^ spaces ((depth + 1) * 2)) else ();
-                     case Xdm.nodeKind ch of
-                       Xdm.TextNode =>
-                         let val t = Xdm.stringValue ch
+                   val () =
+                     List.app
+                       (fn a =>
+                         let
+                           val aq = valOf (Xdm.nodeName a)
+                           val aName = XmlName.qualifiedName aq
+                           val aVal = Xdm.stringValue a
+                           val isBoolMin =
+                             isHtml andalso inHtmlNs andalso not (isSome (#uri aq)) andalso
+                             memberStr (toLowerAscii (#localName aq), htmlBoolAttrs) andalso
+                             (toLowerAscii aVal = toLowerAscii (#localName aq) orelse size aVal = 0)
                          in
-                           if isRawText then emit (applyCharMapOnly (p, t))
-                           else if isCdataParent then emit (escapeCdata (p, ver, t))
-                           else emit (escapeXmlText (p, ver, t))
+                           if isBoolMin then emit (" " ^ aName)
+                           else emit (" " ^ aName ^ "=\"" ^ escapeXmlAttr (p, cmTbl, ver, isHtml, aVal) ^ "\"")
+                         end)
+                       attrs
+
+                   val chs = Xdm.children n
+                   val needMeta =
+                     #includeContentType p andalso (isHtml orelse isXhtml) andalso inHtmlNs andalso
+                     locLow = "head" andalso not (hasContentTypeMeta chs)
+                 in
+                   if null chs andalso not needMeta then
+                     (if isHtml then
+                        if isVoid then emit ">" else emit ("></" ^ tagName ^ ">")
+                      else if isXhtml then
+                        if isVoid then emit " />" else emit ("></" ^ tagName ^ ">")
+                      else
+                        emit "/>";
+                      runWork rest)
+                   else
+                     let
+                       val () = emit ">"
+                       val hasTextChild =
+                         List.exists (fn c => Xdm.nodeKind c = Xdm.TextNode) chs
+                       val hasElemChild =
+                         needMeta orelse List.exists (fn c => Xdm.nodeKind c = Xdm.ElementNode) chs
+                       val doIndent =
+                         #indent p andalso not effPreserve andalso not effSuppress andalso
+                         hasElemChild andalso not hasTextChild
+                       val childIndentStr = if doIndent then "\n" ^ spaces ((depth + 1) * 2) else ""
+                       val steps0 = EmitLit ("</" ^ tagName ^ ">") :: rest
+                       val steps1 =
+                         if doIndent then EmitLit ("\n" ^ spaces (depth * 2)) :: steps0
+                         else steps0
+                       fun prependChild (ch, acc) =
+                         let
+                           val chStep =
+                             case Xdm.nodeKind ch of
+                               Xdm.TextNode =>
+                                 let val t = Xdm.stringValue ch
+                                 in
+                                   if isRawText then EmitRawText t
+                                   else if isCdataParent then EmitEscCdata t
+                                   else EmitEscText t
+                                 end
+                             | _ =>
+                                 VisitMarkup {
+                                   depth = depth + 1,
+                                   parScope = childParScope,
+                                   preserveSpace = effPreserve,
+                                   suppressIndent = effSuppress,
+                                   node = ch
+                                 }
+                         in
+                           if doIndent then EmitLit childIndentStr :: chStep :: acc
+                           else chStep :: acc
                          end
-                     | _ => serializeNode (depth + 1, childParScope, effPreserve, effSuppress, ch))
-                  val () = List.app emitChild chs
-                  val () = if doIndent then emit ("\n" ^ spaces (depth * 2)) else ()
-                in
-                  emit ("</" ^ tagName ^ ">")
-                end
-            end
-        | _ => ()
+                       val steps2 = List.foldl prependChild steps1 (List.rev chs)
+                       val steps3 =
+                         if needMeta then
+                           let
+                             val metaTag =
+                               if isHtml then
+                                 "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=" ^ encName ^ "\">"
+                               else if isHtml5 then
+                                 "<meta charset=\"" ^ encName ^ "\" />"
+                               else
+                                 "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=" ^ encName ^ "\" />"
+                           in
+                             if doIndent then EmitLit childIndentStr :: EmitLit metaTag :: steps2
+                             else EmitLit metaTag :: steps2
+                           end
+                         else steps2
+                     in
+                       runWork steps3
+                     end
+                 end
+             | _ => runWork rest)
 
       val initScope = [(SOME "xml", XmlName.xmlNamespace)]
-      val () =
-        List.app
-          (fn NText s => emit (escapeXmlText (p, ver, s))
-            | NNode n => serializeNode (0, initScope, false, false, n))
+      val initWork =
+        List.map
+          (fn NText s => EmitEscText s
+            | NNode n =>
+                VisitMarkup {
+                  depth = 0,
+                  parScope = initScope,
+                  preserveSpace = false,
+                  suppressIndent = false,
+                  node = n
+                })
           items
+      val () = runWork initWork
     in
       String.concat (List.rev (!outRev))
     end
 
   (* ---- Text method (Serialization 3.1 section 8) ---- *)
 
-  fun serializeText (p : params, items : norm_item list) : string =
+  fun serializeText (p : params, cmTbl : char_map_tbl, items : norm_item list) : string =
     let
       val parts =
         List.map
-          (fn NText s => applyCharMapOnly (p, s)
+          (fn NText s => applyCharMapOnly (p, cmTbl, s)
             | NNode n =>
                 (case Xdm.nodeKind n of
                    Xdm.CommentNode => ""
                  | Xdm.PINode => ""
-                 | _ => applyCharMapOnly (p, Xdm.stringValue n)))
+                 | _ => applyCharMapOnly (p, cmTbl, Xdm.stringValue n)))
           items
     in
       String.concat parts
@@ -1067,10 +1144,9 @@ struct
 
   (* ---- JSON method (Serialization 3.1 section 9) ---- *)
 
-  fun escapeJsonString (p : params, s : string) : string =
+  fun escapeJsonString (p : params, cmTbl : char_map_tbl, s : string) : string =
     let
       val s1 = applyNormForm (#normalizationForm p, s)
-      val cm = #characterMap p
       val enc = #encoding p
       val n = size s1
       val buf = CharBuf.new (n + 8)
@@ -1092,7 +1168,7 @@ struct
         else
           let val (cp, len) = Utf8.next (s1, i)
           in
-            case lookupCharMap (cm, cp) of
+            case lookupCharMapTbl (cmTbl, cp) of
               SOME rep => (CharBuf.pushString (buf, rep); loop (i + len))
             | NONE =>
                 (if cp = 0x22 then CharBuf.pushString (buf, "\\\"")
@@ -1114,95 +1190,132 @@ struct
       loop 0
     end
 
-  fun serializeJson (p : params, seq : Xdm.seq) : string =
+  datatype json_step =
+      JSeq of int * Xdm.seq
+    | JItem of int * Xdm.item
+    | JLit of string
+
+  fun serializeJson (p : params, cmTbl : char_map_tbl, seq : Xdm.seq) : string =
     let
       val indent = #indent p
       val nodeParams =
         withOmitXmlDecl true (withMethod (#jsonNodeOutputMethod p) p)
+      val outRev = ref ([] : string list)
+      fun emit s = if size s = 0 then () else outRev := s :: !outRev
 
-      fun serSeq (depth : int, s : Xdm.seq) : string =
-        case Xdm.toList s of
-          [] => "null"
-        | [it] => serItem (depth, it)
-        | _ => fail ("SERE0023", "cannot serialize sequence of length > 1 as JSON value")
-
-      and serItem (depth : int, it : Xdm.item) : string =
-        case it of
-          Xdm.Func _ => fail ("SERE0021", "cannot serialize function item in JSON method")
-        | Xdm.Node n =>
-            let
-              val nodeStr =
-                case #jsonNodeOutputMethod p of
-                  Json => fail ("SEPM0016", "json-node-output-method cannot be json")
-                | Adaptive => serializeAdaptive (nodeParams, Xdm.singleton (Xdm.Node n))
-                | Text => serializeText (nodeParams, normalizeSequence (nodeParams, Xdm.singleton (Xdm.Node n)))
-                | m => serializeMarkup (nodeParams, m, normalizeSequence (nodeParams, Xdm.singleton (Xdm.Node n)))
-            in
-              escapeJsonString (p, nodeStr)
-            end
-        | Xdm.Atomic a =>
-            (case #value a of
-               XdmAtomic.ABool true => "true"
-             | XdmAtomic.ABool false => "false"
-             | XdmAtomic.AInteger _ => XdmAtomic.canonicalString a
-             | XdmAtomic.ADecimal _ => XdmAtomic.canonicalString a
-             | XdmAtomic.AFloat f =>
-                 if not (Real32.isFinite f) then
-                   fail ("SERE0020", "cannot serialize NaN or INF xs:float as JSON number")
-                 else XdmAtomic.canonicalString a
-             | XdmAtomic.ADouble d =>
-                 if not (Real.isFinite d) then
-                   fail ("SERE0020", "cannot serialize NaN or INF xs:double as JSON number")
-                 else XdmAtomic.canonicalString a
-             | _ => escapeJsonString (p, XdmAtomic.canonicalString a))
-        | Xdm.Array arr =>
-            let val members = Xdm.arrayToList arr
-            in
-              if null members then "[]"
-              else if indent then
-                let
-                  val pad = spaces ((depth + 1) * 2)
-                  val closePad = spaces (depth * 2)
-                  val parts = List.map (fn m => pad ^ serSeq (depth + 1, m)) members
-                in
-                  "[\n" ^ String.concatWith ",\n" parts ^ "\n" ^ closePad ^ "]"
-                end
-              else
-                "[" ^ String.concatWith "," (List.map (fn m => serSeq (depth + 1, m)) members) ^ "]"
-            end
-        | Xdm.Map mp =>
-            let
-              val entries = Xdm.mapEntries mp
-              fun buildEntries ([], _, acc) = List.rev acc
-                | buildEntries ((k, v) :: rest, seenKeys, acc) =
-                    let
-                      val kStr = XdmAtomic.canonicalString k
-                      val () =
-                        if not (#allowDuplicateNames p) andalso memberStr (kStr, seenKeys) then
-                          fail ("SERE0022", "duplicate JSON object key: " ^ kStr)
-                        else ()
-                      val kJson = escapeJsonString (p, kStr)
-                      val vJson = serSeq (depth + 1, v)
-                      val pair = if indent then kJson ^ ": " ^ vJson else kJson ^ ":" ^ vJson
-                    in
-                      buildEntries (rest, kStr :: seenKeys, pair :: acc)
-                    end
-              val rendered = buildEntries (entries, [], [])
-            in
-              if null rendered then "{}"
-              else if indent then
-                let
-                  val pad = spaces ((depth + 1) * 2)
-                  val closePad = spaces (depth * 2)
-                  val parts = List.map (fn e => pad ^ e) rendered
-                in
-                  "{\n" ^ String.concatWith ",\n" parts ^ "\n" ^ closePad ^ "}"
-                end
-              else
-                "{" ^ String.concatWith "," rendered ^ "}"
-            end
+      fun run [] = String.concat (List.rev (!outRev))
+        | run (JLit s :: rest) = (emit s; run rest)
+        | run (JSeq (depth, s) :: rest) =
+            (case Xdm.uncons s of
+               NONE => (emit "null"; run rest)
+             | SOME (it, tail) =>
+                 (case Xdm.uncons tail of
+                    NONE => run (JItem (depth, it) :: rest)
+                  | SOME _ => fail ("SERE0023", "cannot serialize sequence of length > 1 as JSON value")))
+        | run (JItem (depth, it) :: rest) =
+            (case it of
+               Xdm.Func _ => fail ("SERE0021", "cannot serialize function item in JSON method")
+             | Xdm.Node n =>
+                 let
+                   val nodeStr =
+                     case #jsonNodeOutputMethod p of
+                       Json => fail ("SEPM0016", "json-node-output-method cannot be json")
+                     | Adaptive => serializeAdaptive (nodeParams, cmTbl, Xdm.singleton (Xdm.Node n))
+                     | Text => serializeText (nodeParams, cmTbl, normalizeSequence (nodeParams, Xdm.singleton (Xdm.Node n)))
+                     | m => serializeMarkup (nodeParams, cmTbl, m, normalizeSequence (nodeParams, Xdm.singleton (Xdm.Node n)))
+                 in
+                   emit (escapeJsonString (p, cmTbl, nodeStr));
+                   run rest
+                 end
+             | Xdm.Atomic a =>
+                 let
+                   val rendered =
+                     case #value a of
+                       XdmAtomic.ABool true => "true"
+                     | XdmAtomic.ABool false => "false"
+                     | XdmAtomic.AInteger _ => XdmAtomic.canonicalString a
+                     | XdmAtomic.ADecimal _ => XdmAtomic.canonicalString a
+                     | XdmAtomic.AFloat f =>
+                         if not (Real32.isFinite f) then
+                           fail ("SERE0020", "cannot serialize NaN or INF xs:float as JSON number")
+                         else XdmAtomic.canonicalString a
+                     | XdmAtomic.ADouble d =>
+                         if not (Real.isFinite d) then
+                           fail ("SERE0020", "cannot serialize NaN or INF xs:double as JSON number")
+                         else XdmAtomic.canonicalString a
+                     | _ => escapeJsonString (p, cmTbl, XdmAtomic.canonicalString a)
+                 in
+                   emit rendered;
+                   run rest
+                 end
+             | Xdm.Array arr =>
+                 let val members = Xdm.arrayToList arr
+                 in
+                   if null members then (emit "[]"; run rest)
+                   else
+                     let
+                       val pad = if indent then spaces ((depth + 1) * 2) else ""
+                       val closeTok = if indent then "\n" ^ spaces (depth * 2) ^ "]" else "]"
+                       val openTok = if indent then "[\n" else "["
+                       val sepTok = if indent then ",\n" else ","
+                       fun buildSteps ([], _, acc) = acc
+                         | buildSteps (m :: ms, isLast, acc) =
+                             let
+                               val acc1 = if isLast then acc else JLit sepTok :: acc
+                               val acc2 = JSeq (depth + 1, m) :: acc1
+                               val acc3 = if indent then JLit pad :: acc2 else acc2
+                             in
+                               buildSteps (ms, false, acc3)
+                             end
+                       val nextWork = buildSteps (List.rev members, true, JLit closeTok :: rest)
+                     in
+                       emit openTok;
+                       run nextWork
+                     end
+                 end
+             | Xdm.Map mp =>
+                 let
+                   val entries = Xdm.mapEntries mp
+                 in
+                   if null entries then (emit "{}"; run rest)
+                   else
+                     let
+                       (* Validate duplicate keys in O(n log n) with StringSet *)
+                       fun prepEntries ([], _, accRev) = accRev
+                         | prepEntries ((k, v) :: more, seen, accRev) =
+                             let
+                               val kStr = XdmAtomic.canonicalString k
+                               val seen' =
+                                 if #allowDuplicateNames p then seen
+                                 else if StringSet.member (seen, kStr) then
+                                   fail ("SERE0022", "duplicate JSON object key: " ^ kStr)
+                                 else StringSet.add (seen, kStr)
+                               val kJson = escapeJsonString (p, cmTbl, kStr)
+                             in
+                               prepEntries (more, seen', (kJson, v) :: accRev)
+                             end
+                       val preppedRev = prepEntries (entries, StringSet.empty, [])
+                       val pad = if indent then spaces ((depth + 1) * 2) else ""
+                       val openTok = if indent then "{\n" else "{"
+                       val closeTok = if indent then "\n" ^ spaces (depth * 2) ^ "}" else "}"
+                       val sepTok = if indent then ",\n" else ","
+                       val colonTok = if indent then ": " else ":"
+                       fun buildSteps ([], _, acc) = acc
+                         | buildSteps ((kJson, v) :: more, isLast, acc) =
+                             let
+                               val acc1 = if isLast then acc else JLit sepTok :: acc
+                               val acc2 = JLit (pad ^ kJson ^ colonTok) :: JSeq (depth + 1, v) :: acc1
+                             in
+                               buildSteps (more, false, acc2)
+                             end
+                       val nextWork = buildSteps (preppedRev, true, JLit closeTok :: rest)
+                     in
+                       emit openTok;
+                       run nextWork
+                     end
+                 end)
     in
-      serSeq (0, seq)
+      run [JSeq (0, seq)]
     end
 
   (* ---- Adaptive method (Serialization 3.1 section 10) ---- *)
@@ -1228,13 +1341,18 @@ struct
         fun digitChar d = Char.chr (Char.ord #"0" + d)
         val ds = String.implode (List.map digitChar digits)
         val len = size ds
-        val signStr = if sign then "-" else ""
-        val headStr = String.substring (ds, 0, 1)
-        val tailStr = if len > 1 then "." ^ String.extract (ds, 1, NONE) else ".0"
-        val sciExp = exp - 1
-        val expStr = if sciExp < 0 then "-" ^ Int.toString (~sciExp) else Int.toString sciExp
       in
-        signStr ^ headStr ^ tailStr ^ "e" ^ expStr
+        if len = 0 then if sign then "-0.0e0" else "0.0e0"
+        else
+          let
+            val signStr = if sign then "-" else ""
+            val headStr = String.substring (ds, 0, 1)
+            val tailStr = if len > 1 then "." ^ String.extract (ds, 1, NONE) else ".0"
+            val sciExp = exp - 1
+            val expStr = if sciExp < 0 then "-" ^ Int.toString (~sciExp) else Int.toString sciExp
+          in
+            signStr ^ headStr ^ tailStr ^ "e" ^ expStr
+          end
       end
 
   and formatAdaptiveQName (q : XmlName.qname) : string =
@@ -1242,81 +1360,141 @@ struct
       SOME u => "Q{" ^ u ^ "}" ^ #localName q
     | NONE => #localName q
 
-  and serializeAdaptive (p : params, seq : Xdm.seq) : string =
+  and serializeAdaptive (p : params, cmTbl : char_map_tbl, seq : Xdm.seq) : string =
     let
+      datatype ad_step =
+          AdSeqNested of Xdm.seq
+        | AdItem of Xdm.item
+        | AdLit of string
+
       val sep = Option.getOpt (#itemSeparator p, "\n")
       val xmlParams = withOmitXmlDecl true (withMethod Xml p)
+      val outRev = ref ([] : string list)
+      fun emit s = if size s = 0 then () else outRev := s :: !outRev
 
-      fun serSeqNested (s : Xdm.seq) : string =
-        case Xdm.toList s of
-          [] => "()"
-        | [it] => serItem it
-        | xs => "(" ^ String.concatWith "," (List.map serItem xs) ^ ")"
+      fun joinSteps ([], _, acc) = acc
+        | joinSteps (st :: revRest, sepStr, acc) =
+            let
+              fun go ([], a) = a
+                | go (x :: xs, a) = go (xs, x :: AdLit sepStr :: a)
+            in
+              go (revRest, st :: acc)
+            end
 
-      and serItem (it : Xdm.item) : string =
-        case it of
-          Xdm.Node n =>
-            (case Xdm.nodeKind n of
-               Xdm.AttributeNode =>
+      fun run [] = String.concat (List.rev (!outRev))
+        | run (AdLit s :: rest) = (emit s; run rest)
+        | run (AdSeqNested s :: rest) =
+            (case Xdm.toList s of
+               [] => (emit "()"; run rest)
+             | [it] => run (AdItem it :: rest)
+             | xs =>
                  let
-                   val nm = XmlName.qualifiedName (valOf (Xdm.nodeName n))
-                   val v = Xdm.stringValue n
+                   val revSteps = List.rev (List.map AdItem xs)
+                   val inner = joinSteps (revSteps, ",", AdLit ")" :: rest)
                  in
-                   nm ^ "=" ^ quoteAdaptiveString v
-                 end
-             | Xdm.NamespaceNode =>
+                   emit "(";
+                   run inner
+                 end)
+        | run (AdItem it :: rest) =
+            (case it of
+               Xdm.Node n =>
                  let
-                   val u = Option.getOpt (Xdm.nsUri n, "")
+                   val s =
+                     case Xdm.nodeKind n of
+                       Xdm.AttributeNode =>
+                         let
+                           val nm = XmlName.qualifiedName (valOf (Xdm.nodeName n))
+                           val v = Xdm.stringValue n
+                         in
+                           nm ^ "=" ^ quoteAdaptiveString v
+                         end
+                     | Xdm.NamespaceNode =>
+                         let val u = Option.getOpt (Xdm.nsUri n, "")
+                         in
+                           case Xdm.nsPrefix n of
+                             NONE => "xmlns=" ^ quoteAdaptiveString u
+                           | SOME pr => "xmlns:" ^ pr ^ "=" ^ quoteAdaptiveString u
+                         end
+                     | _ =>
+                         serializeMarkup (xmlParams, cmTbl, Xml,
+                           normalizeSequence (xmlParams, Xdm.singleton (Xdm.Node n)))
                  in
-                   case Xdm.nsPrefix n of
-                     NONE => "xmlns=" ^ quoteAdaptiveString u
-                   | SOME pr => "xmlns:" ^ pr ^ "=" ^ quoteAdaptiveString u
+                   emit s;
+                   run rest
                  end
-             | _ =>
-                 serializeMarkup (xmlParams, Xml, normalizeSequence (xmlParams, Xdm.singleton (Xdm.Node n))))
-        | Xdm.Atomic a =>
-            (case #value a of
-               XdmAtomic.AUntyped s => quoteAdaptiveString s
-             | XdmAtomic.AString s => quoteAdaptiveString s
-             | XdmAtomic.AAnyURI s => quoteAdaptiveString s
-             | XdmAtomic.ABool true => "true()"
-             | XdmAtomic.ABool false => "false()"
-             | XdmAtomic.AInteger _ => XdmAtomic.canonicalString a
-             | XdmAtomic.ADecimal _ => XdmAtomic.canonicalString a
-             | XdmAtomic.ADouble d => formatAdaptiveDouble d
-             | XdmAtomic.AFloat _ =>
-                 "xs:float(" ^ quoteAdaptiveString (XdmAtomic.canonicalString a) ^ ")"
-             | XdmAtomic.AQName q => formatAdaptiveQName q
-             | _ =>
-                 let val tn = XdmAtomic.builtinName (#builtin a)
-                 in "xs:" ^ tn ^ "(" ^ quoteAdaptiveString (XdmAtomic.canonicalString a) ^ ")" end)
-        | Xdm.Array arr =>
-            let val members = Xdm.arrayToList arr
-            in
-              "[" ^ String.concatWith "," (List.map serSeqNested members) ^ "]"
-            end
-        | Xdm.Map mp =>
-            let
-              val entries = Xdm.mapEntries mp
-              val parts =
-                List.map
-                  (fn (k, v) => serItem (Xdm.Atomic k) ^ ":" ^ serSeqNested v)
-                  entries
-            in
-              "map{" ^ String.concatWith "," parts ^ "}"
-            end
-        | Xdm.Func f =>
-            let
-              val ar = Int.toString (Xdm.funcArity f)
-            in
-              case Xdm.funcName f of
-                NONE => "(anonymous-function)#" ^ ar
-              | SOME q => formatAdaptiveQName q ^ "#" ^ ar
-            end
+             | Xdm.Atomic a =>
+                 let
+                   val s =
+                     case #value a of
+                       XdmAtomic.AUntyped s => quoteAdaptiveString s
+                     | XdmAtomic.AString s => quoteAdaptiveString s
+                     | XdmAtomic.AAnyURI s => quoteAdaptiveString s
+                     | XdmAtomic.ABool true => "true()"
+                     | XdmAtomic.ABool false => "false()"
+                     | XdmAtomic.AInteger _ => XdmAtomic.canonicalString a
+                     | XdmAtomic.ADecimal _ => XdmAtomic.canonicalString a
+                     | XdmAtomic.ADouble d => formatAdaptiveDouble d
+                     | XdmAtomic.AFloat _ =>
+                         "xs:float(" ^ quoteAdaptiveString (XdmAtomic.canonicalString a) ^ ")"
+                     | XdmAtomic.AQName q => formatAdaptiveQName q
+                     | _ =>
+                         let val tn = XdmAtomic.builtinName (#builtin a)
+                         in "xs:" ^ tn ^ "(" ^ quoteAdaptiveString (XdmAtomic.canonicalString a) ^ ")" end
+                 in
+                   emit s;
+                   run rest
+                 end
+             | Xdm.Array arr =>
+                 let val members = Xdm.arrayToList arr
+                 in
+                   if null members then (emit "[]"; run rest)
+                   else
+                     let
+                       val revSteps = List.rev (List.map AdSeqNested members)
+                       val inner = joinSteps (revSteps, ",", AdLit "]" :: rest)
+                     in
+                       emit "[";
+                       run inner
+                     end
+                 end
+             | Xdm.Map mp =>
+                 let val entries = Xdm.mapEntries mp
+                 in
+                   if null entries then (emit "map{}"; run rest)
+                   else
+                     let
+                       fun buildEntries ([], _, acc) = acc
+                         | buildEntries ((k, v) :: more, isLast, acc) =
+                             let
+                               val acc1 = if isLast then acc else AdLit "," :: acc
+                               val acc2 = AdItem (Xdm.Atomic k) :: AdLit ":" :: AdSeqNested v :: acc1
+                             in
+                               buildEntries (more, false, acc2)
+                             end
+                       val inner = buildEntries (List.rev entries, true, AdLit "}" :: rest)
+                     in
+                       emit "map{";
+                       run inner
+                     end
+                 end
+             | Xdm.Func f =>
+                 let
+                   val ar = Int.toString (Xdm.funcArity f)
+                   val s =
+                     case Xdm.funcName f of
+                       NONE => "(anonymous-function)#" ^ ar
+                     | SOME q => formatAdaptiveQName q ^ "#" ^ ar
+                 in
+                   emit s;
+                   run rest
+                 end)
 
       val items = Xdm.toList seq
+      val initWork =
+        if null items then []
+        else joinSteps (List.rev (List.map AdItem items), sep, [])
     in
-      String.concatWith sep (List.map serItem items)
+      run initWork
     end
 
   (* ---- Public entry points ---- *)
@@ -1328,20 +1506,25 @@ struct
         let val low = toLowerAscii nf
         in
           if low = "none" orelse low = "" orelse low = "nfc" orelse
-             low = "nfd" orelse low = "fully-normalized"
+             low = "nfd" orelse low = "nfkc" orelse low = "nfkd" orelse
+             low = "fully-normalized"
           then ()
           else fail ("SESU0011", "unsupported normalization-form: " ^ nf)
         end
 
   fun serializeString (p : params) (seq : Xdm.seq) : string =
-    (validateNormForm (#normalizationForm p);
-     case #method p of
-       Xml => serializeMarkup (p, Xml, normalizeSequence (p, seq))
-     | Xhtml => serializeMarkup (p, Xhtml, normalizeSequence (p, seq))
-     | Html => serializeMarkup (p, Html, normalizeSequence (p, seq))
-     | Text => serializeText (p, normalizeSequence (p, seq))
-     | Json => serializeJson (p, seq)
-     | Adaptive => serializeAdaptive (p, seq))
+    let
+      val () = validateNormForm (#normalizationForm p)
+      val cmTbl = buildCharMapTbl (#characterMap p)
+    in
+      case #method p of
+        Xml => serializeMarkup (p, cmTbl, Xml, normalizeSequence (p, seq))
+      | Xhtml => serializeMarkup (p, cmTbl, Xhtml, normalizeSequence (p, seq))
+      | Html => serializeMarkup (p, cmTbl, Html, normalizeSequence (p, seq))
+      | Text => serializeText (p, cmTbl, normalizeSequence (p, seq))
+      | Json => serializeJson (p, cmTbl, seq)
+      | Adaptive => serializeAdaptive (p, cmTbl, seq)
+    end
 
   fun bomPrefix (scheme : Encoding.scheme) : Word8Vector.vector =
     case scheme of

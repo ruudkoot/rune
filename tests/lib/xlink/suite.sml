@@ -238,13 +238,154 @@ struct
       end
     end
 
+  fun testDuplicateArcsAndTraversal () =
+    let
+      val dupExact =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        "  <a xl:type=\"arc\" xl:from=\"x\" xl:to=\"y\"/>" ^
+        "  <b xl:type=\"arc\" xl:from=\"x\" xl:to=\"y\"/>" ^
+        "</e>"
+      val dupWildBoth =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        "  <a xl:type=\"arc\"/>" ^
+        "  <b xl:type=\"arc\"/>" ^
+        "</e>"
+      val dupWildOverlap1 =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        "  <l xl:type=\"locator\" xl:href=\"u1\" xl:label=\"a\"/>" ^
+        "  <l xl:type=\"locator\" xl:href=\"u2\" xl:label=\"b\"/>" ^
+        "  <a xl:type=\"arc\" xl:to=\"b\"/>" ^
+        "  <b xl:type=\"arc\" xl:from=\"a\" xl:to=\"b\"/>" ^
+        "</e>"
+      val dupWildOverlap2 =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        "  <l xl:type=\"locator\" xl:href=\"u1\" xl:label=\"a\"/>" ^
+        "  <l xl:type=\"locator\" xl:href=\"u2\" xl:label=\"b\"/>" ^
+        "  <a xl:type=\"arc\" xl:from=\"a\"/>" ^
+        "  <b xl:type=\"arc\" xl:to=\"b\"/>" ^
+        "</e>"
+      val revArcsValid =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        "  <l xl:type=\"locator\" xl:href=\"u1\" xl:label=\"a\"/>" ^
+        "  <l xl:type=\"locator\" xl:href=\"u2\" xl:label=\"b\"/>" ^
+        "  <r xl:type=\"resource\" xl:label=\"b\"/>" ^
+        "  <u xl:type=\"locator\" xl:href=\"unlabeled\"/>" ^
+        "  <a xl:type=\"arc\" xl:from=\"a\" xl:to=\"b\"/>" ^
+        "  <b xl:type=\"arc\" xl:from=\"b\" xl:to=\"a\"/>" ^
+        "</e>"
+      val wildArcDoc =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        "  <l xl:type=\"locator\" xl:href=\"u1\" xl:label=\"a\"/>" ^
+        "  <l xl:type=\"locator\" xl:href=\"unlabeled\"/>" ^
+        "  <r xl:type=\"resource\" xl:label=\"b\"/>" ^
+        "  <a xl:type=\"arc\" xl:to=\"b\"/>" ^
+        "</e>"
+      fun checkDupBoth (label, xml) =
+        ( raisesXLink (label ^ " (doc)", "XLINK-DUPLICATE-ARC", fn () => ignore (XLink.extractDocument (Xml.parse xml)));
+          Expect.raises
+            (label ^ " (stream)",
+             fn XLink.XLinkError {code = "XLINK-DUPLICATE-ARC", span = SOME _, ...} => true | _ => false,
+             fn () => ignore (XLink.extractStream (XmlStream.fromString XmlConfig.default xml)));
+          check (label ^ " (validate)",
+            List.exists (fn e => #code e = "XLINK-DUPLICATE-ARC") (XLink.validateDocument (Xml.parse xml))) )
+
+      (* Large extended link: 400 locators + 400 distinct arcs (O(n log n) check) *)
+      val largeN = 400
+      val largeXml =
+        "<e " ^ xl ^ " xl:type=\"extended\">" ^
+        String.concat (List.tabulate (largeN, fn i =>
+          "<l xl:type=\"locator\" xl:href=\"u" ^ Int.toString i ^ "\" xl:label=\"L" ^ Int.toString i ^ "\"/>")) ^
+        String.concat (List.tabulate (largeN, fn i =>
+          "<a xl:type=\"arc\" xl:from=\"L" ^ Int.toString i ^ "\" xl:to=\"L" ^ Int.toString ((i + 1) mod largeN) ^ "\"/>")) ^
+        "</e>"
+      val largeDoc = Xml.parse largeXml
+      val largeLinks = XLink.extractDocument largeDoc
+      val largeTravs =
+        case largeLinks of
+          [XLink.ExtendedLink e] => XLink.resolveArcs e
+        | _ => []
+
+      (* Fragment stripping in xml:base and resolveHref *)
+      val baseFragDoc = Xml.parseWith
+        (XmlConfig.withBaseUri (SOME "https://example.org/dir/index.xml#sec") XmlConfig.default)
+        ("<doc " ^ xl ^ " xml:base=\"sub/page.xml#top\"><a xl:href=\"../target.xml#h1\"/></doc>")
+      val fragLink = XLink.extractDocument baseFragDoc
+      val resolvedOpt =
+        case fragLink of
+          [XLink.SimpleLink s] => XLink.resolveHref (#baseUri s, valOf (#href s))
+        | _ => NONE
+
+      (* Deeply nested XML document (iterative walk stack-safety test) *)
+      fun makeNested (0, acc) = acc
+        | makeNested (k, acc) =
+            makeNested (k - 1, Xml.Element {
+              name = {uri = NONE, localName = "n", prefix = NONE},
+              namespaces = [],
+              attributes = [],
+              children = [acc]
+            })
+      val leafLink = Xml.Element {
+        name = {uri = NONE, localName = "a", prefix = NONE},
+        namespaces = [],
+        attributes = [{
+          name = {uri = SOME XLink.xlinkNamespace, localName = "href", prefix = SOME "xl"},
+          value = "deep.xml",
+          attrType = XmlDtd.CData,
+          specified = true
+        }],
+        children = []
+      }
+      val deepRoot =
+        case makeNested (4000, leafLink) of
+          Xml.Element e => e
+        | _ => raise Domain
+      val deepDoc : Xml.document = {
+        version = XmlName.V1_0,
+        encoding = NONE,
+        standalone = NONE,
+        baseUri = NONE,
+        prolog = [],
+        doctype = NONE,
+        root = deepRoot,
+        epilog = []
+      }
+    in
+      checkDupBoth ("duplicate explicit (x, y)", dupExact);
+      checkDupBoth ("duplicate omitted (NONE, NONE)", dupWildBoth);
+      checkDupBoth ("wildcard from=NONE overlaps explicit from=a", dupWildOverlap1);
+      checkDupBoth ("wildcard from=a/to=NONE overlaps from=NONE/to=b", dupWildOverlap2);
+      check ("reverse arcs valid", null (XLink.validateDocument (Xml.parse revArcsValid)));
+      check ("resolveArcs matches multiple endpoints per label",
+        case XLink.extractDocument (Xml.parse revArcsValid) of
+          [XLink.ExtendedLink e] =>
+            (* arc a->b hits 2 targets (loc b, res b); arc b->a hits 2 starts -> 1 target = 4 total *)
+            List.length (XLink.resolveArcs e) = 4
+        | _ => false);
+      check ("resolveArcs omitted from matches unlabeled endpoints too",
+        case XLink.extractDocument (Xml.parse wildArcDoc) of
+          [XLink.ExtendedLink e] => List.length (XLink.resolveArcs e) = 3
+        | _ => false);
+      check ("400-arc extended link validates and resolves cleanly",
+        null (XLink.validateDocument largeDoc) andalso List.length largeTravs = largeN);
+      check ("xml:base strips fragment and resolveHref resolves relative",
+        (case fragLink of
+           [XLink.SimpleLink s] => Option.map Uri.toString (#baseUri s) = SOME "https://example.org/dir/sub/page.xml"
+         | _ => false)
+        andalso Option.map Uri.toString resolvedOpt = SOME "https://example.org/dir/target.xml#h1");
+      check ("resolveHref returns NONE on invalid IRI",
+        not (isSome (XLink.resolveHref (NONE, "http://[bad"))));
+      check ("deeply nested 4000-level doc extracts and validates without stack overflow",
+        List.length (XLink.extractDocument deepDoc) = 1 andalso null (XLink.validateDocument deepDoc))
+    end
+
   val tests =
     Test.describe "xlink"
       [Test.it "simple-links" testSimpleLinks,
        Test.it "extended-links" testExtendedLinks,
        Test.it "xml-base-inheritance" testXmlBaseInheritance,
        Test.it "stream-document-parity" testStreamDocumentParity,
-       Test.it "errors-and-validation" testErrorsAndValidation]
+       Test.it "errors-and-validation" testErrorsAndValidation,
+       Test.it "duplicate-arcs-and-traversal" testDuplicateArcsAndTraversal]
 end
 
 structure XLinkSuiteMain = Main (struct val name = "xlink" val tests = XLinkSuite.tests end)

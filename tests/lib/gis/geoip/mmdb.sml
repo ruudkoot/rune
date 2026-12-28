@@ -145,7 +145,77 @@ struct
       (case Mmdb.lookupPrefix (dbCompatOnly, aOtherMapped) of
          SOME (p, _) => check ("lookupPrefix V6 fallback contains mapped addr",
            IpPrefix.contains (p, aOtherMapped) andalso IpPrefix.length p = 120)
-       | NONE => Expect.fail "expected prefix for fallback mapped addr")
+       | NONE => Expect.fail "expected prefix for fallback mapped addr");
+
+      (* Non-IPv4 prefixes ::/88 and ::8000:0:0/81 must NOT bleed across ::/96 <-> ::ffff:0:0/96 *)
+      let
+        val dbLowCompat = Mmdb.fromBytes (Mmdb.toBytes (Mmdb.build (mkSpec (6, NONE),
+          [(pfx "::/88", Mmdb.Utf8String "low-compat")])))
+        val dbHighMapped = Mmdb.fromBytes (Mmdb.toBytes (Mmdb.build (mkSpec (6, NONE),
+          [(pfx "::8000:0:0/81", Mmdb.Utf8String "high-non-v4")])))
+        val dbAllV4InV6 = Mmdb.fromBytes (Mmdb.toBytes (Mmdb.build (mkSpec (6, NONE),
+          [(pfx "0.0.0.0/0", Mmdb.Utf8String "all-v4")])))
+      in
+        check ("::/88 does not falsely match ::ffff:192.0.2.1",
+          not (isSome (Mmdb.lookup (dbLowCompat, addr "::ffff:192.0.2.1"))));
+        check ("::8000:0:0/81 does not falsely match IPv4 192.0.2.1",
+          not (isSome (Mmdb.lookup (dbHighMapped, addr "192.0.2.1"))));
+        (case Mmdb.lookupPrefix (dbAllV4InV6, addr "::ffff:192.0.2.1") of
+           SOME (p, v) =>
+             check ("::/96 fallback for ::ffff: returns ::ffff:0:0/96 (length 96)",
+               p = pfx "::ffff:0:0/96" andalso Mmdb.equalValue (v, Mmdb.Utf8String "all-v4"))
+         | NONE => Expect.fail "expected ::ffff:0:0/96 prefix match")
+      end;
+
+      (* Spec-compliant 2002::/16 (6to4) search-tree alias pointing to IPv4 subtree *)
+      let
+        val nodeCount = 40
+        val dataRec = nodeCount + 16
+        val b = BB.new 512
+        val prefix16 = Word32.fromInt 0x2002
+        val prefix24 = Word32.fromInt 0xC00002
+        fun emitChain (bits : Word32.word, nBits : int, baseNode : int, leafRec : int) =
+          let
+            fun lp i =
+              if i >= nBits then ()
+              else
+                let
+                  val bit = Word32.toInt (Word32.andb (Word32.>> (bits, Word.fromInt (nBits - 1 - i)), 0w1))
+                  val target = if i = nBits - 1 then leafRec else baseNode + i + 1
+                  val (l, r) = if bit = 0 then (target, nodeCount) else (nodeCount, target)
+                in
+                  BB.pushU24BE (b, l);
+                  BB.pushU24BE (b, r);
+                  lp (i + 1)
+                end
+          in lp 0 end
+        val _ = emitChain (prefix16, 16, 0, 16)
+        val _ = emitChain (prefix24, 24, 16, dataRec)
+        val _ = BB.pushZeros (b, 16)
+        val _ = (BB.pushIntByte (b, 2 * 32 + 11); BB.pushString (b, "six-to-four"))
+        val _ = BB.pushBytes (b, Word8Vector.fromList
+          [0wxAB, 0wxCD, 0wxEF, 0wx4D, 0wx61, 0wx78, 0wx4D, 0wx69, 0wx6E, 0wx64, 0wx2E, 0wx63, 0wx6F, 0wx6D])
+        val _ = (
+          BB.pushIntByte (b, 7 * 32 + 4);
+          BB.pushIntByte (b, 2 * 32 + 10); BB.pushString (b, "node_count");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, nodeCount);
+          BB.pushIntByte (b, 2 * 32 + 11); BB.pushString (b, "record_size");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, 24);
+          BB.pushIntByte (b, 2 * 32 + 10); BB.pushString (b, "ip_version");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, 6);
+          BB.pushIntByte (b, 2 * 32 + 27); BB.pushString (b, "binary_format_major_version");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, 2)
+        )
+        val db6to4 = Mmdb.fromBytes (BB.toVector b)
+      in
+        (case Mmdb.lookupPrefix (db6to4, addr "2002:c000:0201::1") of
+           SOME (p, v) =>
+             check ("2002::/16 6to4 alias lookupPrefix returns /40",
+               p = pfx "2002:c000:0200::/40" andalso Mmdb.equalValue (v, Mmdb.Utf8String "six-to-four"))
+         | NONE => Expect.fail "expected 6to4 alias match");
+        check ("2002::/16 6to4 non-matching address returns NONE",
+          not (isSome (Mmdb.lookup (db6to4, addr "2002:c000:0301::1"))))
+      end
     end
 
   fun testPointerDeduplicationAndRawPointers () =

@@ -49,7 +49,7 @@ val realBallDtype : int -> RealBall.t TensorDtype.dtype
 
 `realBallDtype prec` constructs a [`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t) field witness operating at `prec` bits.
 
-**Raises** [`TensorError`](../../tensor/str/TensorError.md) with `InvalidShape` if `prec <= 0`.
+**Raises** [`TensorError`](../../tensor/str/TensorError.md) with `InvalidShape` if `prec <= 0` or `LimitExceeded` if `prec > BigFloat.maxPrecBits`.
 
 ### <a name="val-complexballdtype"></a>`complexBallDtype`
 
@@ -59,7 +59,7 @@ val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype
 
 `complexBallDtype prec` constructs a [`ComplexBall.t`](../../math/realinf/sig/COMPLEX_BALL.md#type-t) field witness operating at `prec` bits.
 
-**Raises** [`TensorError`](../../tensor/str/TensorError.md) with `InvalidShape` if `prec <= 0`.
+**Raises** [`TensorError`](../../tensor/str/TensorError.md) with `InvalidShape` if `prec <= 0` or `LimitExceeded` if `prec > BigFloat.maxPrecBits`.
 
 ### <a name="val-toballmat"></a>`toBallMat`
 

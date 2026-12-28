@@ -1,6 +1,7 @@
-(* Structural addressing over SGML trees and lossless CST documents: `#id`
-   (`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`, and 1-based
-   integer `treeloc` coordinates for future HyTime/DSSSL alignment.
+(* Structural addressing over SGML trees and lossless CST documents.
+
+   Supports `#id` (`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`,
+   and 1-based integer `treeloc` coordinates for future HyTime/DSSSL alignment.
 
    Area: XML and Web *)
 signature SGML_PATH =

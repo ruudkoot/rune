@@ -1,6 +1,8 @@
-(* ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto
-   (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (AES-128/192/256-CTR +
-   PBKDF2-HMAC-SHA1 + constant-time HMAC-SHA1-80 authentication).
+(* ZIP entry encryption and decryption: Traditional ZipCrypto and WinZip AES.
+
+   Implements Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip
+   AE-1 / AE-2 (AES-128/192/256-CTR + PBKDF2-HMAC-SHA1 + constant-time
+   HMAC-SHA1-80 authentication).
 
    Area: Compression and archives *)
 signature ZIP_CRYPTO =
@@ -66,6 +68,19 @@ sig
 
      Raises: `CryptoError` with `"BAD-MAC"` if authentication fails. *)
   val verifyAuthTag : cipher * Word8Vector.vector -> unit
+
+  (* `preverifyAesAuthTag {cipher, feedCiphertext, expectedTag10}` authenticates WinZip AES ciphertext in constant time prior to decryption.
+
+     Streams raw ciphertext slices via `feedCiphertext`, verifies the 10-byte
+     HMAC-SHA1-80 tag, and skips redundant HMAC hashing during subsequent
+     `processChunk` calls on `cipher`.
+
+     Raises: `CryptoError` with `"BAD-MAC"` if authentication fails. *)
+  val preverifyAesAuthTag : {
+    cipher : cipher,
+    feedCiphertext : (Word8VectorSlice.slice -> unit) -> unit,
+    expectedTag10 : Word8Vector.vector
+  } -> unit
 
   (* ---- Exposed Primitives for Known-Answer Tests ---- *)
 

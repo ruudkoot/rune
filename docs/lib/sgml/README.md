@@ -24,13 +24,13 @@ updater ([`SgmlDoc`](str/SgmlDoc.md)), and a pure Huet zipper cursor ([`SgmlCurs
 | --- | --- |
 | [`SGML`](sig/SGML.md) | Grove-ready ISO 8879 SGML ADT, normalized emission, Wadler-Lindig Pretty layout, OpenSP ESIS, ISO/IEC 13673 RAST, and bidirectional `lib/xml` bridge. |
 | [`SGML_BUILD`](sig/SGML_BUILD.md) | Validating SML '97 combinators for authoring ISO 8879 SGML documents, elements, and fragments. |
-| [`SGML_CATALOG`](sig/SGML_CATALOG.md) | OASIS TR 9401:1997 (SGML Open Catalog) parser and resolver, ISO 8879 Clause 10.2.2 Formal Public Identifier (FPI) parser/validator, and offline ISO 8879 entity-set bridge over `lib/entities`. |
+| [`SGML_CATALOG`](sig/SGML_CATALOG.md) | OASIS TR 9401:1997 SGML Open Catalog parser and resolver, plus ISO 8879 Formal Public Identifier (FPI) and offline entity-set support. |
 | [`SGML_CONFIG`](sig/SGML_CONFIG.md) | Abstract parser, validator, and entity-resolution configuration for `lib/sgml`. |
 | [`SGML_CURSOR`](sig/SGML_CURSOR.md) | Pure functional Huet zipper over [`SgmlDoc.doc`](sig/SGML_DOC.md#type-doc) (supporting local surgical lossless CST edits) and [`Sgml.document`](sig/SGML.md#type-document) (read-only grove-ready navigation). |
-| [`SGML_DECL`](sig/SGML_DECL.md) | Complete ISO 8879:1986 + Amendment 1 + TC1 (Annex J) + TC2 (Annex K WebSGML) SGML Declaration representation, parser, serializer, and curated built-in declarations. |
+| [`SGML_DECL`](sig/SGML_DECL.md) | ISO 8879 SGML Declaration representation, parser, serializer, and curated built-in declarations. |
 | [`SGML_DOC`](sig/SGML_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for surgical minimal-diff updating of SGML files. |
-| [`SGML_DTD`](sig/SGML_DTD.md) | Full ISO 8879 DTD &amp; LPD representation: element content models (including AND `&`, inclusions `+(...)`, exclusions `-(...)`, RANK, DATATAG), all 15 attribute types &amp; 6 defaults (`#CURRENT`, `#CONREF`, `DATA`, `#NOTATION`), all entity kinds, notations, SHORTREF/USEMAP, and LINKTYPEs. |
-| [`SGML_PATH`](sig/SGML_PATH.md) | Structural addressing over SGML trees and lossless CST documents: `#id` (`nameloc`), `/gi[n]/@attr`, concurrent instance `^(dtd)/...`, and 1-based integer `treeloc` coordinates for future HyTime/DSSSL alignment. |
+| [`SGML_DTD`](sig/SGML_DTD.md) | Full ISO 8879 DTD and Link Process Definition (LPD) representation and standalone DTD compiler. |
+| [`SGML_PATH`](sig/SGML_PATH.md) | Structural addressing over SGML trees and lossless CST documents. |
 | [`SGML_POS`](sig/SGML_POS.md) | Source positions, spans, and structured diagnostics for ISO 8879 SGML (delegating to `SourcePos`). |
 | [`SGML_STREAM`](sig/SGML_STREAM.md) | Bounded-memory streaming ISO 8879 SGML pull reader, pure 1-byte-chunk- invariant push decoder, and syntax-aware streaming writer. |
 

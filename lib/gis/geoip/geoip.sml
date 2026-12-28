@@ -306,11 +306,25 @@ struct
   fun encodeNames [] = NONE
     | encodeNames ns = SOME (Mmdb.Map (List.map (fn (k, v) => (k, Mmdb.Utf8String v)) ns))
 
+  val maxU32Inf : IntInf.int = Word32.toLargeInt (0wxFFFFFFFF : Word32.word)
+
+  fun encodeU32Int (what : string) (n : int) : Mmdb.value =
+    if n < 0 orelse IntInf.> (IntInf.fromInt n, maxU32Inf) then
+      GisError.failDetail (GisError.InvalidInput, what ^ " out of unsigned 32-bit range", Int.toString n)
+    else
+      Mmdb.Uint32 (Word32.fromInt n)
+
+  fun encodeU16Int (what : string) (n : int) : Mmdb.value =
+    if n < 0 orelse n > 65535 then
+      GisError.failDetail (GisError.InvalidInput, what ^ " out of unsigned 16-bit range", Int.toString n)
+    else
+      Mmdb.Uint16 n
+
   fun encodeContinent (c : continent_info) : Mmdb.value =
     let
       val acc = []
       val acc = addOpt ("names", encodeNames (#names c), fn x => x, acc)
-      val acc = addOpt ("geoname_id", #geonameId c, fn n => Mmdb.Uint32 (Word32.fromInt n), acc)
+      val acc = addOpt ("geoname_id", #geonameId c, encodeU32Int "geoname_id", acc)
       val acc = addOpt ("code", #code c, Mmdb.Utf8String, acc)
     in
       Mmdb.Map acc
@@ -322,7 +336,7 @@ struct
       val acc = addOpt ("names", encodeNames (#names c), fn x => x, acc)
       val acc = addBoolTrue ("is_in_european_union", #isInEuropeanUnion c, acc)
       val acc = addOpt ("iso_code", #isoCode c, Mmdb.Utf8String, acc)
-      val acc = addOpt ("geoname_id", #geonameId c, fn n => Mmdb.Uint32 (Word32.fromInt n), acc)
+      val acc = addOpt ("geoname_id", #geonameId c, encodeU32Int "geoname_id", acc)
     in
       Mmdb.Map acc
     end
@@ -332,7 +346,7 @@ struct
       val acc = []
       val acc = addOpt ("names", encodeNames (#names s), fn x => x, acc)
       val acc = addOpt ("iso_code", #isoCode s, Mmdb.Utf8String, acc)
-      val acc = addOpt ("geoname_id", #geonameId s, fn n => Mmdb.Uint32 (Word32.fromInt n), acc)
+      val acc = addOpt ("geoname_id", #geonameId s, encodeU32Int "geoname_id", acc)
     in
       Mmdb.Map acc
     end
@@ -341,7 +355,7 @@ struct
     let
       val acc = []
       val acc = addOpt ("names", encodeNames (#names c), fn x => x, acc)
-      val acc = addOpt ("geoname_id", #geonameId c, fn n => Mmdb.Uint32 (Word32.fromInt n), acc)
+      val acc = addOpt ("geoname_id", #geonameId c, encodeU32Int "geoname_id", acc)
     in
       Mmdb.Map acc
     end
@@ -353,7 +367,7 @@ struct
     let
       val acc = []
       val acc = addOpt ("time_zone", #timeZone loc, Mmdb.Utf8String, acc)
-      val acc = addOpt ("metro_code", #metroCode loc, Mmdb.Uint16, acc)
+      val acc = addOpt ("metro_code", #metroCode loc, encodeU16Int "metro_code", acc)
       val acc =
         case #coord loc of
           SOME g =>
@@ -361,7 +375,7 @@ struct
                G.Point (SOME c) => ("latitude", Mmdb.Double (#y c)) :: ("longitude", Mmdb.Double (#x c)) :: acc
              | _ => acc)
         | NONE => acc
-      val acc = addOpt ("accuracy_radius", #accuracyRadiusKm loc, Mmdb.Uint16, acc)
+      val acc = addOpt ("accuracy_radius", #accuracyRadiusKm loc, encodeU16Int "accuracy_radius", acc)
     in
       Mmdb.Map acc
     end

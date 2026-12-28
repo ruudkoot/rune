@@ -228,7 +228,7 @@ sig
   (* `openSource opts src` opens an ARJ archive backed by `src` under `opts`. *)
   val openSource : read_options -> ByteSource.source -> archive
 
-  (* `openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (`[.arj, .a01, .a02, ...]`). *)
+  (* `openVolumes opts srcs` opens an ordered multi-volume ARJ archive sequence (primary volume followed by continuations). *)
   val openVolumes : read_options -> ByteSource.source list -> archive
 
   (* `openVolumeFiles opts paths` opens an ordered list of on-disk ARJ volume files. *)

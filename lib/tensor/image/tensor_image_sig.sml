@@ -1,6 +1,8 @@
 (* Lossless cross-library tensor bridge between `lib/tensor` and `lib/image`
-   (`Image.t`) supporting `[H, W, C]` (`Hwc`) and `[C, H, W]` (`Chw`) axis
-   orders and 8-bit / normalized floating-point pixel formats.
+   (`Image.t`) for HWC/CHW 8-bit and normalized floating-point formats.
+
+   Supports `[H, W, C]` (`Hwc`) and `[C, H, W]` (`Chw`) axis orders, `Bgra8`
+   reordering, and `Indexed8` palette expansion.
 
    Area: Numerical computing and statistics
 

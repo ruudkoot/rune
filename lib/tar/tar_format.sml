@@ -464,6 +464,23 @@ struct
 
   fun encodeOnePaxRecord (k : string, v : string) : string =
     let
+      val kLen = String.size k
+      val () =
+        if kLen = 0 then fail ("CorruptPax", "empty PAX record key")
+        else
+          let
+            fun checkKey i =
+              if i >= kLen then ()
+              else
+                let val c = String.sub (k, i)
+                in
+                  if c = #"=" orelse c = #"\n" orelse c = #"\000" then
+                    fail ("CorruptPax", "illegal character in PAX record key: " ^ k)
+                  else checkKey (i + 1)
+                end
+          in
+            checkKey 0
+          end
       val body = " " ^ k ^ "=" ^ v ^ "\n"
       val bodyLen = String.size body
       fun fixLen guess =
@@ -512,21 +529,23 @@ struct
                     end
               in go (a, IntInf.fromInt 0) end
           fun parseNanos (a, b) =
-            let
-              fun go (i, digits, acc) =
-                if i >= b then
-                  let
-                    fun pad (d, v) = if d >= 9 then v else pad (d + 1, v * 10)
-                  in SOME (pad (digits, acc)) end
-                else
-                  let val c = Char.ord (String.sub (s, i))
-                  in
-                    if c >= 48 andalso c <= 57 then
-                      if digits < 9 then go (i + 1, digits + 1, acc * 10 + (c - 48))
-                      else go (i + 1, digits, acc)
-                    else NONE
-                  end
-            in go (a, 0, 0) end
+            if a >= b then NONE
+            else
+              let
+                fun go (i, digits, acc) =
+                  if i >= b then
+                    let
+                      fun pad (d, v) = if d >= 9 then v else pad (d + 1, v * 10)
+                    in SOME (pad (digits, acc)) end
+                  else
+                    let val c = Char.ord (String.sub (s, i))
+                    in
+                      if c >= 48 andalso c <= 57 then
+                        if digits < 9 then go (i + 1, digits + 1, acc * 10 + (c - 48))
+                        else go (i + 1, digits, acc)
+                      else NONE
+                    end
+              in go (a, 0, 0) end
         in
           case findDot start of
             NONE =>
@@ -795,20 +814,31 @@ struct
         else
           SOME (ListPair.map (fn (o1, l1) => {offset = o1, length = l1}) (sp00Offs, sp00Lens))
 
-      (* Build merged key->value map (later local entries win; empty string deletes global value). *)
-      fun mergeRecs ([], acc) = acc
-        | mergeRecs ((k, v) :: rest, acc) =
-            let
-              val without = List.filter (fn (ek, _) => ek <> k) acc
-            in
-              if v = "" then mergeRecs (rest, without)
-              else mergeRecs (rest, (k, v) :: without)
-            end
-      val mergedRev = mergeRecs (localPax, mergeRecs (globalPax, []))
-      val merged = List.rev mergedRev
+      val schilyPrefix = "SCHILY.xattr."
+      val libarchPrefix = "LIBARCHIVE.xattr."
+      fun preservesEmptyKey (k : string) : bool =
+        k = "GNU.sparse.map" orelse
+        String.isPrefix schilyPrefix k orelse
+        String.isPrefix libarchPrefix k
+
+      (* Build merged key->value map in O(R log R) using StringMap (later entries win;
+         empty string clears standard POSIX/global keys while preserving empty xattrs
+         and empty GNU.sparse.map). *)
+      fun mergeRecs ([], seq, m) = (seq, m)
+        | mergeRecs ((k, v) :: rest, seq, m) =
+            if v = "" andalso not (preservesEmptyKey k) then
+              mergeRecs (rest, seq, StringMap.remove (m, k))
+            else
+              mergeRecs (rest, seq + 1, StringMap.insert (m, k, (seq, v)))
+      val (seq1, m1) = mergeRecs (globalPax, 0, StringMap.empty)
+      val (_, mergedMap) = mergeRecs (localPax, seq1, m1)
+      val merged =
+        List.map (fn (k, (_, v)) => (k, v))
+          (ListSort.sort (fn ((_, (s1, _)), (_, (s2, _))) => Int.compare (s1, s2))
+            (StringMap.toList mergedMap))
 
       fun findKey k =
-        case List.find (fn (ek, _) => ek = k) merged of
+        case StringMap.find (mergedMap, k) of
           SOME (_, v) => SOME v
         | NONE => NONE
 
@@ -870,8 +900,20 @@ struct
             let val sz = parseNonNegDec (s, "PAX size")
             in if hasPayloadData (#entryType base) then sz else IntInf.fromInt 0 end
 
-      val isPax10 =
-        findKey "GNU.sparse.major" = SOME "1" andalso findKey "GNU.sparse.minor" = SOME "0"
+      val spMajor = findKey "GNU.sparse.major"
+      val spMinor = findKey "GNU.sparse.minor"
+      val isPax10 = spMajor = SOME "1" andalso spMinor = SOME "0"
+      val () =
+        case (spMajor, spMinor) of
+          (NONE, NONE) => ()
+        | (SOME "0", SOME "0") => ()
+        | (SOME "0", SOME "1") => ()
+        | (SOME "1", SOME "0") => ()
+        | (SOME maj, minOpt) =>
+            fail ("UnsupportedFeature",
+                  "unsupported GNU sparse PAX version " ^ maj ^ "." ^ Option.getOpt (minOpt, "?"))
+        | (NONE, SOME min) =>
+            fail ("CorruptSparse", "GNU.sparse.minor=" ^ min ^ " without GNU.sparse.major")
 
       val (realSize1, sparseMap1) =
         if isPax10 then
@@ -925,8 +967,6 @@ struct
                         end
                     | NONE => (paxPhysSize, NONE)))
 
-      val schilyPrefix = "SCHILY.xattr."
-      val libarchPrefix = "LIBARCHIVE.xattr."
       val xattrs =
         List.mapPartial (fn (k, v) =>
           if String.isPrefix schilyPrefix k then
@@ -1034,9 +1074,14 @@ struct
   fun putGnuNumeric (arr : Word8Array.array, off : int, width : int, v : IntInf.int) : unit =
     let
       val maxOct = IntInf.- (IntInf.<< (IntInf.fromInt 1, Word.fromInt ((width - 1) * 3)), IntInf.fromInt 1)
+      val limit256 = IntInf.<< (IntInf.fromInt 1, Word.fromInt (width * 8 - 2))
+      val maxPos256 = IntInf.- (limit256, IntInf.fromInt 1)
+      val minNeg256 = IntInf.~ limit256
     in
       if IntInf.>= (v, IntInf.fromInt 0) andalso IntInf.<= (v, maxOct) then
         putOctal (arr, off, width, v)
+      else if IntInf.> (v, maxPos256) orelse IntInf.< (v, minNeg256) then
+        fail ("UnsupportedFeature", "GNU base-256 integer out of range for field width")
       else if IntInf.>= (v, IntInf.fromInt 0) then
         (* Positive base-256 *)
         let
@@ -1154,6 +1199,12 @@ struct
                 fail ("UnsupportedFeature", "V7 TAR linkname exceeds 100 bytes")
               else if IntInf.> (payloadSize, maxOctal11) then
                 fail ("UnsupportedFeature", "V7 TAR size exceeds 8 GiB")
+              else if IntInf.< (#uid header, IntInf.fromInt 0) orelse IntInf.> (#uid header, maxOctal7) then
+                fail ("UnsupportedFeature", "V7 TAR uid out of octal range")
+              else if IntInf.< (#gid header, IntInf.fromInt 0) orelse IntInf.> (#gid header, maxOctal7) then
+                fail ("UnsupportedFeature", "V7 TAR gid out of octal range")
+              else if IntInf.< (mSec, IntInf.fromInt 0) orelse IntInf.> (mSec, maxOctal11) then
+                fail ("UnsupportedFeature", "V7 TAR mtime out of octal range")
               else ()
             val arr = Word8Array.array (512, 0w0)
             val () = putStr (arr, 0, 100, #name header)
@@ -1186,6 +1237,12 @@ struct
                 fail ("UnsupportedFeature", "USTAR uid out of octal range")
               else if IntInf.< (#gid header, IntInf.fromInt 0) orelse IntInf.> (#gid header, maxOctal7) then
                 fail ("UnsupportedFeature", "USTAR gid out of octal range")
+              else if IntInf.< (mSec, IntInf.fromInt 0) orelse IntInf.> (mSec, maxOctal11) then
+                fail ("UnsupportedFeature", "USTAR mtime out of octal range")
+              else if IntInf.< (#devMajor header, IntInf.fromInt 0) orelse IntInf.> (#devMajor header, maxOctal7) then
+                fail ("UnsupportedFeature", "USTAR devmajor out of octal range")
+              else if IntInf.< (#devMinor header, IntInf.fromInt 0) orelse IntInf.> (#devMinor header, maxOctal7) then
+                fail ("UnsupportedFeature", "USTAR devminor out of octal range")
               else ()
             val arr = Word8Array.array (512, 0w0)
             val () = putStr (arr, 0, 100, baseN)
@@ -1317,6 +1374,12 @@ struct
             val () = putStr (arr, 157, 100, baseLink)
             val () = putStr (arr, 257, 6, "ustar\000")
             val () = putStr (arr, 263, 2, "00")
+            val () =
+              if IntInf.< (#devMajor header, IntInf.fromInt 0) orelse IntInf.> (#devMajor header, maxOctal7) then
+                fail ("UnsupportedFeature", "PAX devmajor out of octal range")
+              else if IntInf.< (#devMinor header, IntInf.fromInt 0) orelse IntInf.> (#devMinor header, maxOctal7) then
+                fail ("UnsupportedFeature", "PAX devminor out of octal range")
+              else ()
             val () = putStr (arr, 265, 32, baseUname)
             val () = putStr (arr, 297, 32, baseGname)
             val () = putOctal (arr, 329, 8, #devMajor header)

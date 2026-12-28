@@ -1,4 +1,4 @@
-(* libraries: test/unit binary random encoding checksum compress *)
+(* libraries: test/unit binary random encoding checksum compress calendar *)
 (* ZipCrypto: RFC 6070 PBKDF2-HMAC-SHA1 KATs, Traditional PKWARE ZipCrypto
    (CRC & bit-3 dosTime check bytes), WinZip AE-1/AE-2 AES-128/192/256 CTR +
    constant-time HMAC-SHA1-80 verification, wrong-password and tamper tests,
@@ -144,12 +144,76 @@ struct
       check ("Bug #1: both distinct AES ZIPs decrypt cleanly", p1 = payload andalso p2 = payload)
     end
 
+  fun testTradCryptoDataDescAndAesPreverify () =
+    let
+      val payload = Byte.stringToBytes "Traditional ZipCrypto + Data Descriptor + WinZip AES Encrypt-then-MAC!"
+      val hTrad = Zip.makeEntryHeader "trad_dd.txt"
+      val hdrTrad : Zip.entry_header = {
+        name = #name hTrad, kind = #kind hTrad, method = SOME ZipFormat.Deflate, deflateLevel = NONE,
+        mtime = NONE, dosTime = NONE, unixMode = NONE, externalAttrs = NONE,
+        comment = "", extra = [], encryption = SOME (ZipFormat.TraditionalZipCrypto, "dd-secret")
+      }
+      val ddOpts : Zip.write_options = {
+        defaultMethod = ZipFormat.Deflate, deflateLevel = Deflate.Default,
+        bzip2BlockSize = 1, lzmaProps = Lzma.defaultProps, zstdOptions = Zstd.defaultEncodeOptions,
+        comment = "", prefix = Word8Vector.fromList [], forceZip64 = false,
+        useDataDescriptor = true, emitExtendedTimestamp = false, reproducible = false,
+        fixedTime = NONE, sortEntries = false, rngSeed = SOME 0w99, codecs = []
+      }
+      val zDd = Zip.createBytes ddOpts [{header = hdrTrad, data = payload}]
+      val aDd = Zip.openBytes zDd
+      val gotDd = Zip.readEntryWithPassword (aDd, Zip.entryAt (aDd, 0), "dd-secret")
+
+      (* Pull-stream reading of Traditional ZipCrypto + DD *)
+      val r = ZipStream.readFromBytes Zip.defaultReadOptions zDd
+      val se = Option.valOf (ZipStream.nextEntry r)
+      val () = ZipStream.setPassword (se, "dd-secret")
+      val gotStream = ZipStream.readAll se
+      val sum = ZipStream.finishReader r
+
+      (* copyRawEntryWith must refuse changing dosTime high byte on bit-3 Traditional ZipCrypto *)
+      val (wCopy, _) = ZipStream.writeToBytes Zip.defaultWriteOptions
+      val () = Expect.raises ("copyRawEntryWith blocks bit-3 ZipCrypto mtime corruption",
+        fn Zip.ZipError {kind = Zip.UnsupportedEncryption, ...} => true | _ => false,
+        fn () => ZipStream.copyRawEntryWith wCopy (aDd, Zip.entryAt (aDd, 0), {
+          name = NONE, comment = NONE,
+          mtime = SOME (DateTime.instantFromEpochSeconds (IntInf.fromInt 1700010000, 0)),
+          unixMode = NONE, extra = NONE
+        }))
+      val () = Zip.close aDd
+
+      (* WinZip AE-2 Encrypt-then-MAC must reject tampered ciphertext BEFORE emitting ANY plaintext *)
+      val hAes = Zip.makeEntryHeader "ae2.bin"
+      val hdrAes : Zip.entry_header = {
+        name = #name hAes, kind = #kind hAes, method = SOME ZipFormat.Store, deflateLevel = NONE,
+        mtime = NONE, dosTime = NONE, unixMode = NONE, externalAttrs = NONE,
+        comment = "", extra = [], encryption = SOME (ZipFormat.WinZipAe2 ZipFormat.Aes256, "mac-pw")
+      }
+      val zAes = Zip.createBytes Zip.defaultWriteOptions [{header = hdrAes, data = payload}]
+      (* LFH = 30 + 7 name + 11 aes extra = 48; salt(16) + pv(2) = 18 -> ciphertext starts at byte 66 *)
+      val tampered = Word8Vector.tabulate (Word8Vector.length zAes, fn i =>
+        if i = 70 then Word8.xorb (Word8Vector.sub (zAes, i), 0wxFF) else Word8Vector.sub (zAes, i))
+      val aTamper = Zip.openBytes tampered
+      val emittedAny = ref false
+      val () = Expect.raises ("tampered WinZip AE-2 raises AuthenticationFailed",
+        fn Zip.ZipError {kind = Zip.AuthenticationFailed, ...} => true | _ => false,
+        fn () => Zip.streamEntryWithPassword (aTamper, Zip.entryAt (aTamper, 0), "mac-pw",
+                   fn sl => if Word8VectorSlice.length sl > 0 then emittedAny := true else ()))
+      val () = Zip.close aTamper
+    in
+      check ("Traditional ZipCrypto + useDataDescriptor random-access decrypt", gotDd = payload);
+      check ("Traditional ZipCrypto + useDataDescriptor pull-stream decrypt",
+        gotStream = payload andalso #centralDirectoryVerified sum);
+      check ("Encrypt-then-MAC emitted ZERO bytes on tampered WinZip AES ciphertext", not (!emittedAny))
+    end
+
   val tests =
     Test.describe "zip/crypto"
       [Test.it "pbkdf2-rfc6070" testPbkdf2Rfc6070,
        Test.it "traditional-and-aes-ciphers" testTraditionalAndAesCiphers,
        Test.it "encrypted-zip-archives" testEncryptedZipArchives,
-       Test.it "default-aes-distinct-salts-bug1" testDefaultAesDistinctSaltsBug1]
+       Test.it "default-aes-distinct-salts-bug1" testDefaultAesDistinctSaltsBug1,
+       Test.it "trad-crypto-dd-and-aes-preverify" testTradCryptoDataDescAndAesPreverify]
 end
 
 structure ZipCryptoMain =

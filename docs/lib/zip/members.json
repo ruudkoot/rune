@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ZIP": {
-   "doc": "Safe-by-default random-access ZIP archive reader, validator, inspector,\nand one-shot creator (PKWARE APPNOTE.TXT 6.3.10, ZIP64, ISO/IEC 21320-1,\nStore / Deflate / Deflate64 / BZip2 / LZMA / Zstd).\n\n",
+   "doc": "Safe-by-default random-access ZIP reader, validator, and one-shot creator.\n\nSupports PKWARE APPNOTE 6.3.10, ZIP64, ISO/IEC 21320-1, and Store / Deflate /\nDeflate64 / BZip2 / LZMA / Zstd compression methods.\n\n",
    "page": "sig/ZIP.md",
    "members": [
     {
@@ -392,7 +392,7 @@
    ]
   },
   "ZIP_CRYPTO": {
-   "doc": "ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto\n(APPNOTE section 6.1) and WinZip AE-1 / AE-2 (AES-128/192/256-CTR +\nPBKDF2-HMAC-SHA1 + constant-time HMAC-SHA1-80 authentication).\n\n",
+   "doc": "ZIP entry encryption and decryption: Traditional ZipCrypto and WinZip AES.\n\nImplements Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip\nAE-1 / AE-2 (AES-128/192/256-CTR + PBKDF2-HMAC-SHA1 + constant-time\nHMAC-SHA1-80 authentication).\n\n",
    "page": "sig/ZIP_CRYPTO.md",
    "members": [
     {
@@ -478,6 +478,13 @@
      "spec": "val verifyAuthTag : cipher * Word8Vector.vector -> unit",
      "doc": "`verifyAuthTag (c, expectedTag10)` verifies the 10-byte WinZip HMAC-SHA1-80 tag in constant time.\n\n**Raises** `CryptoError` with `\"BAD-MAC\"` if authentication fails.\n\n",
      "page": "sig/ZIP_CRYPTO.md#val-verifyauthtag"
+    },
+    {
+     "kind": "val",
+     "name": "preverifyAesAuthTag",
+     "spec": "val preverifyAesAuthTag : {\n  cipher : cipher,\n  feedCiphertext : (Word8VectorSlice.slice -> unit) -> unit,\n  expectedTag10 : Word8Vector.vector\n} -> unit",
+     "doc": "`preverifyAesAuthTag {cipher, feedCiphertext, expectedTag10}` authenticates WinZip AES ciphertext in constant time prior to decryption.\n\nStreams raw ciphertext slices via `feedCiphertext`, verifies the 10-byte\nHMAC-SHA1-80 tag, and skips redundant HMAC hashing during subsequent\n`processChunk` calls on `cipher`.\n\n**Raises** `CryptoError` with `\"BAD-MAC\"` if authentication fails.\n\n",
+     "page": "sig/ZIP_CRYPTO.md#val-preverifyaesauthtag"
     },
     {
      "kind": "val",
@@ -726,7 +733,7 @@
    ]
   },
   "ZIP_FORMAT": {
-   "doc": "PKWARE APPNOTE.TXT 6.3.10 wire-format types, structured extra fields,\nMS-DOS / Info-ZIP / NTFS `lib/calendar` timestamp codecs, POSIX/DOS file\nattributes, and Zip-Slip path hygiene.\n\n",
+   "doc": "PKWARE APPNOTE 6.3.10 wire-format types, extra fields, and file attributes.\n\nCovers MS-DOS, Info-ZIP, and NTFS `lib/calendar` timestamp codecs, POSIX/DOS\npermissions, and structured ZIP extra fields.\n\n",
    "page": "sig/ZIP_FORMAT.md",
    "members": [
     {

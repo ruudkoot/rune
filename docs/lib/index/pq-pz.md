@@ -409,6 +409,7 @@
 - `prev` (val): [GRAPH_EMBED](../graph/sig/GRAPH_EMBED.md#val-prev) (`graph`), [HALF_EDGE](../mesh/sig/HALF_EDGE.md#val-prev) (`mesh`), [S2_CELL](../gis/sig/S2_CELL.md#val-prev) (`gis`), [SQLITE_BTREE](../sqlite/sig/SQLITE_BTREE.md#val-prev) (`sqlite`)
 - `prevBusinessDay` (val): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#val-prevbusinessday) (`calendar`)
 - `prevElementSibling` (val): [DOM_TREE](../css/sig/DOM_TREE.md#val-prevelementsibling) (`css`)
+- `preverifyAesAuthTag` (val): [ZIP_CRYPTO](../zip/sig/ZIP_CRYPTO.md#val-preverifyaesauthtag) (`zip`)
 - `prevFastLen` (val): [FFT](../fft/sig/FFT.md#val-prevfastlen) (`fft`), [FFT_PLAN](../fft/sig/FFT_PLAN.md#val-prevfastlen) (`fft`)
 - `PreviousHistory` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-previoushistory) (`terminal`)
 - `PreviousLine` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-previousline) (`terminal`)

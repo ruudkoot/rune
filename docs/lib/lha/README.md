@@ -23,11 +23,11 @@ bombs, Level 3 header OOM bombs, Zip-Slip traversals, and symlink-jail escapes.
 
 | Signature |  |
 | --- | --- |
-| [`LHA`](sig/LHA.md) | Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader, validator, inspector, and one-shot creator (Levels 0-3, all standard and classic codecs, Shift\_JIS-safe filenames, SFX stubs, 64-bit sizes). |
+| [`LHA`](sig/LHA.md) | Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader, validator, inspector, and creator. |
 | [`LHA_EDITOR`](sig/LHA_EDITOR.md) | Surgical lossless LHA archive updater. |
-| [`LHA_FORMAT`](sig/LHA_FORMAT.md) | LHA / LHarc / LArc / PMarc wire-format types, Header Levels 0-3 codecs, extended header sub-blocks (0x00..0xCC + ExtUnknown), Shift\_JIS-safe path decoding, Unix symlinks, and `ArchiveTime` / `ArchivePath` bridges. |
+| [`LHA_FORMAT`](sig/LHA_FORMAT.md) | LHA / LHarc / LArc / PMarc wire-format types and Header Levels 0-3 codecs. |
 | [`LHA_FS`](sig/LHA_FS.md) | Safe filesystem extraction and deterministic directory packing for `lib/lha` built over `ArchiveFs`. |
-| [`LHA_STREAM`](sig/LHA_STREAM.md) | Constant-memory sequential LHA streaming writer (with seek-backpatching, bounded pipe buffering, and zero-recompression raw entry copying) and 1-byte-chunk-invariant pull-based reader. |
+| [`LHA_STREAM`](sig/LHA_STREAM.md) | Constant-memory sequential LHA streaming writer and pull-based reader. |
 
 ---
 

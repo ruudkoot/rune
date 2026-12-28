@@ -28,8 +28,20 @@ struct
       val aSfx = SevenZip.openBytes sfxBytes
       val strictOpts : SevenZip.read_options = {limits = SevenZip.strictLimits, password = NONE}
       val listing = SevenZip.formatListing aSfx
+      val badEmptySig = SevenZipFormat.encodeSignatureHeader {
+        nextHeaderOffset = IntInf.fromInt 0,
+        nextHeaderSize = IntInf.fromInt 0,
+        nextHeaderCrc = 0wxDEADBEEF
+      }
+      val folderAtOk =
+        SevenZip.folderCount aSfx = 1 andalso
+        #index (SevenZip.folderAt (aSfx, 0)) = 0 andalso
+        ((ignore (SevenZip.folderAt (aSfx, 1)); false) handle Subscript => true)
     in
       check ("empty 7z is 32 bytes, 0 entries", Word8Vector.length emptyB = 32 andalso SevenZip.entryCount aEmpty = 0);
+      check ("empty 7z with non-zero nextHeaderCrc rejected",
+             expectErr (SevenZip.ChecksumMismatch, fn () => SevenZip.openBytes badEmptySig));
+      check ("folderAt O(1) lookup and bounds check", folderAtOk);
       check ("SFX prefix preserved", SevenZip.prefixBytes aSfx = decoy);
       check ("SFX entry decoded", SevenZip.readEntryText (aSfx, SevenZip.entryAt (aSfx, 0)) = "Hello from SFX 7z!\n");
       check ("strict rejects SFX prefix", expectErr (SevenZip.NotA7z, fn () => SevenZip.openBytesWith strictOpts sfxBytes));

@@ -417,6 +417,79 @@ struct
              not (String.isSubstring "<?" (HtmlSanitize.sanitizeHtml p "<?a b?><b><?c d?>x</b>")))
     end
 
+  fun testSecurityAuditHardening () =
+    let
+      (* srcset / imagesrcset URL validation *)
+      val s1 = HtmlSanitize.sanitize "<source srcset=\"javascript:alert(1) 1x\">"
+      val () = check ("srcset with javascript: stripped on source",
+                      s1 = "<source>" andalso not (String.isSubstring "javascript" s1))
+
+      val s2 = HtmlSanitize.sanitize "<source srcset=\"https://ok.example/a.png 1x, data:text/html,<script>alert(1)</script> 2x\">"
+      val () = check ("srcset with mixed safe + data: candidate stripped",
+                      s2 = "<source>" andalso not (String.isSubstring "data:" s2))
+
+      val s3 = HtmlSanitize.sanitize "<source srcset=\"https://ok.example/a.png 1x, /img/b.png 2x\">"
+      val () = check ("srcset with valid https and relative URLs preserved",
+                      String.isSubstring "srcset=\"https://ok.example/a.png 1x, /img/b.png 2x\"" s3)
+
+      (* ping URL list, srcdoc/style/on* hard block *)
+      val pPing = HtmlSanitize.allowAttributes ("a", ["ping", "srcdoc", "style", "onclick"]) HtmlSanitize.defaultPolicy
+      val s4 = HtmlSanitize.sanitizeHtml pPing "<a href=\"https://ok.example\" ping=\"https://ok.example/p javascript:alert(1)\" srcdoc=\"<script>1</script>\" style=\"color:red\" onclick=\"bad()\">x</a>"
+      val () = check ("ping with javascript: stripped", not (String.isSubstring "ping=" s4))
+      val () = check ("srcdoc always stripped even if allowAttributes named it", not (String.isSubstring "srcdoc" s4))
+      val () = check ("style always stripped even if allowAttributes named it", not (String.isSubstring "style=" s4))
+      val () = check ("onclick always stripped even if allowAttributes named it", not (String.isSubstring "onclick" s4))
+
+      val s4ok = HtmlSanitize.sanitizeHtml pPing "<a href=\"https://ok.example\" ping=\"https://ok.example/p /track\">x</a>"
+      val () = check ("ping with safe URLs preserved when allowed", String.isSubstring "ping=\"https://ok.example/p /track\"" s4ok)
+
+      (* xmp and plaintext dropped by defaultPolicy *)
+      val () = check ("xmp subtree dropped by default", HtmlSanitize.sanitize "<xmp><script>1</script></xmp>" = "")
+      val () = check ("plaintext subtree dropped by default", HtmlSanitize.sanitize "<plaintext><img src=x>" = "")
+
+      (* allowComments true never crashes serializer on breakout comment text *)
+      val pCom = HtmlSanitize.allowComments true HtmlSanitize.defaultPolicy
+      val () = check ("comment containing <!-- dropped cleanly without HtmlError",
+                      HtmlSanitize.sanitizeHtml pCom "<!-- <!-- --><p>ok</p>" = "<p>ok</p>")
+      val badComNodes = [Html.Comment ">breakout", Html.Comment "->break", Html.Comment "a<!-", Html.Text "safe"]
+      val cleanComStr = Html.writeFragment Html.defaultWriteConfig (HtmlSanitize.sanitizeFragment pCom badComNodes)
+      val () = check ("all WHATWG comment breakout patterns stripped", cleanComStr = "safe")
+
+      (* Foreign namespace isolation on direct sanitizeElement *)
+      val svgA : Html.element = {
+        ns = Html.SvgNs,
+        tag = "a",
+        attributes = [{ns = Html.XlinkNs, prefix = SOME "xlink", localName = "href", value = "javascript:alert(1)"}],
+        children = [Html.Text "click"],
+        templateContent = NONE
+      }
+      val () = check ("direct SvgNs <a> dropped under defaultPolicy",
+                      List.null (HtmlSanitize.sanitizeElement HtmlSanitize.defaultPolicy svgA))
+
+      (* Custom policy allowing SVG + xlink:href still validates xlink:href URL *)
+      val pSvg =
+        HtmlSanitize.allowAttributes ("a", ["xlink:href"])
+          (HtmlSanitize.allowElements ["svg", "a"] HtmlSanitize.defaultPolicy)
+      val cleanSvgBad = HtmlSanitize.sanitizeElement pSvg svgA
+      val () = check ("SvgNs <a> with javascript xlink:href has xlink:href stripped",
+                      not (String.isSubstring "javascript" (Html.writeFragment Html.defaultWriteConfig cleanSvgBad)))
+
+      (* Custom policy allowing style blocks split raw-text breakout *)
+      val pStyle = HtmlSanitize.allowElements ["style"] HtmlSanitize.defaultPolicy
+      val splitStyle : Html.element = {
+        ns = Html.HtmlNs,
+        tag = "style",
+        attributes = [],
+        children = [Html.Text "</st", Html.Text "yle><script>alert(1)</script>"],
+        templateContent = NONE
+      }
+      val cleanStyleStr = Html.writeFragment Html.defaultWriteConfig (HtmlSanitize.sanitizeElement pStyle splitStyle)
+      val () = check ("split raw-text closing-tag breakout dropped",
+                      cleanStyleStr = "<style></style>")
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/sanitize"
       [Test.it "script-stripping" testScriptStripping,
@@ -433,7 +506,8 @@ struct
        Test.it "document-and-fragment-sanitization" testDocumentAndFragmentSanitization,
        Test.it "sanitizer-idempotency" testSanitizerIdempotency,
        Test.it "selectedcontent" testSelectedcontent,
-       Test.it "processing-instructions" testProcessingInstructions]
+       Test.it "processing-instructions" testProcessingInstructions,
+       Test.it "security-audit-hardening" testSecurityAuditHardening]
 end
 
 structure HtmlSanitizeTestsMain = Main (struct val name = "html/sanitize" val tests = HtmlSanitizeTests.tests end)

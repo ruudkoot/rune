@@ -221,21 +221,35 @@ struct
   fun replaceBytes ed (name, data) = replaceWithSource (ed, name, FromBytes data)
   fun replaceFile ed (name, path) = replaceWithSource (ed, name, FromFile path)
 
-  fun shouldUpdate (oldEntry : Tar.entry, newHdr : Tar.entry_header, newData : Word8Vector.vector) : bool =
+  fun shouldUpdateState (st : orig_state, oldEntry : Tar.entry, newHdr : Tar.entry_header, newData : Word8Vector.vector) : bool =
     let
       val newSz = IntInf.fromInt (Word8Vector.length newData)
+      val (curMtime, curSz) =
+        case st of
+          OrigKeep {curHeader, ...} =>
+            (Option.getOpt (#mtime curHeader, #mtime oldEntry), #size oldEntry)
+        | OrigReplace {curHeader, payload} =>
+            let
+              val sz =
+                case payload of
+                  FromBytes v => IntInf.fromInt (Word8Vector.length v)
+                | FromFile p => (#size (ArchiveFs.statMeta p) handle _ => IntInf.fromInt ~1)
+            in
+              (Option.getOpt (#mtime curHeader, #mtime oldEntry), sz)
+            end
+        | OrigRemove _ => (DateTime.unixEpochInstant, IntInf.fromInt ~1)
       val newer =
         case #mtime newHdr of
           SOME t =>
             let
               val (sNew, nNew) = DateTime.instantToEpochSeconds t
-              val (sOld, nOld) = DateTime.instantToEpochSeconds (#mtime oldEntry)
+              val (sOld, nOld) = DateTime.instantToEpochSeconds curMtime
             in
               IntInf.> (sNew, sOld) orelse (sNew = sOld andalso nNew > nOld)
             end
         | NONE => false
     in
-      newer orelse newSz <> #size oldEntry
+      newer orelse newSz <> curSz
     end
 
   fun updateBytes (ed : editor) (hdr : Tar.entry_header, data : Word8Vector.vector) : bool =
@@ -244,9 +258,10 @@ struct
     | idxs =>
         let
           val lastIdx = List.last idxs
+          val st = Array.sub (#origStates ed, lastIdx)
           val oldE = Tar.entryAt (#archive ed, lastIdx)
         in
-          if shouldUpdate (oldE, hdr, data) then
+          if shouldUpdateState (st, oldE, hdr, data) then
             (Array.update (#origStates ed, lastIdx, OrigReplace {curHeader = hdr, payload = FromBytes data});
              true)
           else false
@@ -258,9 +273,10 @@ struct
     | idxs =>
         let
           val lastIdx = List.last idxs
+          val st = Array.sub (#origStates ed, lastIdx)
           val oldE = Tar.entryAt (#archive ed, lastIdx)
         in
-          if shouldUpdate (oldE, hdr, data) then
+          if shouldUpdateState (st, oldE, hdr, data) then
             (Array.update (#origStates ed, lastIdx, OrigReplace {curHeader = hdr, payload = FromBytes data});
              true)
           else false
@@ -498,16 +514,22 @@ struct
 
   fun commitToFile opts ed outPath =
     let
-      val sink = ByteSink.toFile outPath
+      val sink =
+        ByteSink.toFile outPath
+        handle ex as Tar.TarError _ => raise ex
+             | ex => raiseErr (Tar.IoError, NONE, exnMessage ex)
       val () =
         commitToSink opts ed sink
-        handle ex => (ByteSink.close sink handle _ => (); raise ex)
+        handle ex => (ByteSink.close sink handle _ => ();
+                      case ex of Tar.TarError _ => raise ex | _ => raiseErr (Tar.IoError, NONE, exnMessage ex))
     in
       ()
     end
 
   fun commitAtomic opts ed targetPath =
     FileIo.withAtomicFile targetPath (fn sink => commitToSink opts ed sink)
+    handle ex as Tar.TarError _ => raise ex
+         | ex => raiseErr (Tar.IoError, NONE, exnMessage ex)
 
   fun allZerosFrom (path : string, startOff : IntInf.int, totalSz : IntInf.int) : bool =
     let

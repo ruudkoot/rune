@@ -21,9 +21,11 @@ structure FontBook :> FONT_BOOK
 | --- | --- | --- |
 | [`FontBook`](../str/FontBook.md) |  | [lib/font/font\_book.sml](../../../../lib/font/font_book.sml) |
 
-CSS Fonts Level 4 font discovery, pure-SML embedded geometric sans and math
-fallback OpenType fonts, host font directory scanner, and per-codepoint
-fallback cascade.
+CSS Fonts Level 4 font discovery, pure-SML embedded OpenType fallback
+fonts, and per-codepoint fallback cascade.
+
+Includes a geometric sans-serif and math fallback font, optical-size
+matching, and host font directory scanning.
 
 ## Contents
 
@@ -301,7 +303,7 @@ val addFontBytes : t * Word8Vector.vector -> t
 val addDirectory : t * string -> t
 ```
 
-`addDirectory (book, dir)` recursively scans `dir` for `.ttf`, `.otf`, `.ttc`, and `.otc` files and adds valid faces to `book`.
+`addDirectory (book, dir)` recursively scans `dir` for TTF, OTF, TTC, and OTC files and adds valid faces to `book`.
 
 ## Querying and resolving faces
 

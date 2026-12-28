@@ -127,13 +127,7 @@ struct
         | WriteRawText s =>
             emit s
         | WriteComment s =>
-            if String.isPrefix ">" s
-               orelse String.isPrefix "->" s
-               orelse String.isSubstring "<!--" s
-               orelse String.isSubstring "-->" s
-               orelse String.isSubstring "--!>" s
-               orelse String.isSuffix "<!-" s
-            then
+            if not (HtmlTables.isSafeCommentText s) then
               raise HtmlPos.HtmlError {
                 category = HtmlPos.Serialization,
                 code = "combinator-breakout",
@@ -143,34 +137,24 @@ struct
               }
             else emit ("<!--" ^ s ^ "-->")
         | WriteProcessingInstruction {target, data} =>
-            let
-              fun isStart c = Char.isAlpha c orelse c = #"_"
-              fun isRest c = Char.isAlphaNum c orelse c = #"-" orelse c = #"_"
-              val lowered = toLowerStr target
-              val validTarget =
-                String.size target > 0 andalso isStart (String.sub (target, 0))
-                andalso CharVector.all isRest target
-                andalso lowered <> "xml" andalso lowered <> "xml-stylesheet"
-            in
-              if not validTarget then
-                raise HtmlPos.HtmlError {
-                  category = HtmlPos.Serialization,
-                  code = "invalid-pi-target",
-                  message = "Not a valid HTML processing instruction target: " ^ target,
-                  span = HtmlPos.emptySpan,
-                  context = NONE
-                }
-              else if String.isSubstring ">" data then
-                raise HtmlPos.HtmlError {
-                  category = HtmlPos.Serialization,
-                  code = "combinator-breakout",
-                  message = "HTML processing instruction data cannot contain '>'",
-                  span = HtmlPos.emptySpan,
-                  context = NONE
-                }
-              else
-                emit ("<?" ^ target ^ " " ^ data ^ "?>")
-            end
+            if not (HtmlTables.isValidHtmlPiTarget target) then
+              raise HtmlPos.HtmlError {
+                category = HtmlPos.Serialization,
+                code = "invalid-pi-target",
+                message = "Not a valid HTML processing instruction target: " ^ target,
+                span = HtmlPos.emptySpan,
+                context = NONE
+              }
+            else if String.isSubstring ">" data then
+              raise HtmlPos.HtmlError {
+                category = HtmlPos.Serialization,
+                code = "combinator-breakout",
+                message = "HTML processing instruction data cannot contain '>'",
+                span = HtmlPos.emptySpan,
+                context = NONE
+              }
+            else
+              emit ("<?" ^ target ^ " " ^ data ^ "?>")
     end
 
   fun finishWriter (w : writer) : unit =

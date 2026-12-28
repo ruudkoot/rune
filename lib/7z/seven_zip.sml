@@ -263,6 +263,7 @@ struct
     prefixLen : IntInf.int,
     headerEnc : bool,
     foldersVec : folder_info vector,
+    folderPackCrcsVec : Word32.word option list vector,
     entriesVec : entry vector
   }
 
@@ -273,14 +274,19 @@ struct
   fun folderUsesAes (f : SevenZipFormat.folder) : bool =
     List.exists (fn c : SevenZipFormat.coder => #method c = SevenZipFormat.Aes256Sha256) (#coders f)
 
-  fun mapCompressExn (entryOpt, offOpt, isEnc, Deflate.CompressError {code, message, ...}) =
-    if code = "OUTPUT-LIMIT" then fail (OutputLimitExceeded, entryOpt, offOpt, message)
+  fun mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, Deflate.CompressError {code, message, ...}) =
+    if code = "OUTPUT-LIMIT" then
+      if isEnc andalso hitOutSzOnly then
+        fail (WrongPassword, entryOpt, offOpt, "decryption failed (wrong password or corrupt ciphertext): " ^ message)
+      else if hitOutSzOnly then
+        fail (SizeMismatch, entryOpt, offOpt, "7z coder output exceeded declared unpackSize: " ^ message)
+      else fail (OutputLimitExceeded, entryOpt, offOpt, message)
     else if code = "LZMA-DICT-LIMIT" orelse code = "PPMD-MEM-LIMIT" orelse code = "ZSTD-WINDOW-LIMIT" then
       fail (DictLimitExceeded, entryOpt, offOpt, message)
     else if isEnc then fail (WrongPassword, entryOpt, offOpt, "decryption failed (wrong password or corrupt ciphertext): " ^ message)
     else if code = "TRUNCATED" then fail (Truncated, entryOpt, offOpt, message)
     else fail (CorruptFolder, entryOpt, offOpt, message)
-    | mapCompressExn (entryOpt, offOpt, isEnc, ex) =
+    | mapCompressExn (entryOpt, offOpt, isEnc, _, ex) =
         if isEnc then fail (WrongPassword, entryOpt, offOpt, exnMessage ex)
         else fail (CorruptFolder, entryOpt, offOpt, exnMessage ex)
 
@@ -306,13 +312,19 @@ struct
         case maxCapOpt of
           SOME cap =>
             List.app (fn u =>
-              if IntInf.> (u, cap) then fail (OutputLimitExceeded, entryOpt, offOpt, "7z folder unpackSize exceeds limit") else ())
+              if IntInf.< (u, 0) then fail (CorruptFolder, entryOpt, offOpt, "negative 7z folder unpackSize")
+              else if IntInf.> (u, cap) then fail (OutputLimitExceeded, entryOpt, offOpt, "7z folder unpackSize exceeds limit")
+              else ())
               (#unpackSizes folder)
-        | NONE => ()
+        | NONE =>
+            List.app (fn u =>
+              if IntInf.< (u, 0) then fail (CorruptFolder, entryOpt, offOpt, "negative 7z folder unpackSize") else ())
+              (#unpackSizes folder)
       val () =
         case #maxCompressionRatio lims of
           SOME r =>
-            if IntInf.>= (finalUSz, #ratioMinBytes lims) then
+            if r < 0 then fail (RatioLimitExceeded, entryOpt, offOpt, "negative maxCompressionRatio")
+            else if IntInf.>= (finalUSz, #ratioMinBytes lims) then
               let val denom = if IntInf.<= (totalPack, IntInf.fromInt 0) then IntInf.fromInt 1 else totalPack
               in if IntInf.> (finalUSz, IntInf.* (denom, IntInf.fromInt r)) then
                    fail (RatioLimitExceeded, entryOpt, offOpt, "7z folder compression ratio exceeds maxCompressionRatio")
@@ -335,20 +347,41 @@ struct
       val inArr = Array.array (totalIn, NONE : Word8Vector.vector option)
       val outArr = Array.array (totalOut, NONE : Word8Vector.vector option)
       val () =
-        ListPair.app (fn (pi, v) => Array.update (inArr, pi, SOME v)) (#packedStreamIndices folder, packedStreams)
+        if List.length packedStreams <> List.length (#packedStreamIndices folder) then
+          fail (CorruptFolder, entryOpt, offOpt, "7z packed stream count disagrees with folder")
+        else
+          ListPair.app (fn (pi, v) => Array.update (inArr, pi, SOME v)) (#packedStreamIndices folder, packedStreams)
       val outToIn = Array.array (totalOut, ~1)
       val () = List.app (fn {inIndex, outIndex} : SevenZipFormat.bind_pair => Array.update (outToIn, outIndex, inIndex)) (#bindPairs folder)
       val unpackVec = Vector.fromList (#unpackSizes folder)
 
       fun filterStartOff props =
-        if Word8Vector.length props = 4 then Binary.getU32LE (props, 0) else 0w0
+        case Word8Vector.length props of
+          0 => 0w0
+        | 4 => Binary.getU32LE (props, 0)
+        | _ => fail (CorruptFolder, entryOpt, offOpt, "BCJ filter requires 0 or 4 property bytes")
+
+      fun requireEmptyProps (label, props) =
+        if Word8Vector.length props <> 0 then
+          fail (CorruptFolder, entryOpt, offOpt, label ^ " filter requires empty properties")
+        else ()
 
       fun runSingleCoder (c : SevenZipFormat.coder, inp : Word8Vector.vector, outSz : IntInf.int) : Word8Vector.vector =
-        let val props = #properties c
+        let
+          val props = #properties c
+          val effMaxOut =
+            case maxCapOpt of
+              SOME cap => SOME (IntInf.min (cap, outSz))
+            | NONE => SOME outSz
+          val hitOutSzOnly =
+            case maxCapOpt of
+              SOME cap => IntInf.< (outSz, cap)
+            | NONE => true
         in
           case #method c of
             SevenZipFormat.Copy =>
-              if IntInf.< (IntInf.fromInt (Word8Vector.length inp), outSz) then
+              if IntInf.< (outSz, 0) then fail (CorruptFolder, entryOpt, offOpt, "negative Copy unpackSize")
+              else if IntInf.< (IntInf.fromInt (Word8Vector.length inp), outSz) then
                 fail (Truncated, entryOpt, offOpt, "truncated Copy stream")
               else if IntInf.fromInt (Word8Vector.length inp) = outSz then inp
               else Word8VectorSlice.vector (Word8VectorSlice.slice (inp, 0, SOME (IntInf.toInt outSz)))
@@ -357,10 +390,10 @@ struct
               else
                 (Lzma2.decompressWith {
                    dictProp = Word8Vector.sub (props, 0),
-                   maxOutput = maxCapOpt,
+                   maxOutput = effMaxOut,
                    maxDictSize = SOME (#maxDictSize lims)
                  } inp
-                 handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+                 handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
           | SevenZipFormat.Lzma =>
               if Word8Vector.length props <> 5 then fail (CorruptFolder, entryOpt, offOpt, "LZMA1 requires 5-byte props")
               else
@@ -370,11 +403,11 @@ struct
                     if IntInf.> (rawDictInf, IntInf.fromInt (#maxDictSize lims)) then
                       fail (DictLimitExceeded, entryOpt, offOpt, "LZMA1 dictionary exceeds maxDictSize")
                     else ()
-                  val p = Lzma.decodeProps5 props handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex)
+                  val p = Lzma.decodeProps5 props handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex)
                   val {data, ...} =
-                    (Lzma.decompressRawSlice (p, {maxOutput = maxCapOpt, maxDictSize = SOME (#maxDictSize lims), uncompressedSize = SOME outSz})
+                    (Lzma.decompressRawSlice (p, {maxOutput = effMaxOut, maxDictSize = SOME (#maxDictSize lims), uncompressedSize = SOME outSz})
                        (Word8VectorSlice.full inp)
-                     handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+                     handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
                 in data end
           | SevenZipFormat.Ppmd =>
               if Word8Vector.length props <> 5 then fail (CorruptFolder, entryOpt, offOpt, "PPMd requires 5-byte props")
@@ -385,29 +418,29 @@ struct
                     if IntInf.> (rawMem, IntInf.fromInt (#maxPpmdMemBytes lims)) then
                       fail (DictLimitExceeded, entryOpt, offOpt, "PPMd7 memSize exceeds maxPpmdMemBytes")
                     else ()
-                  val p = Ppmd.decodeProps5 props handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex)
+                  val p = Ppmd.decodeProps5 props handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex)
                 in
                   (Ppmd.decompress7zWith {
-                     params = p, expectedSize = outSz, maxOutput = maxCapOpt,
+                     params = p, expectedSize = outSz, maxOutput = effMaxOut,
                      maxMemBytes = SOME (#maxPpmdMemBytes lims)
                    } inp
-                   handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+                   handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
                 end
           | SevenZipFormat.Bzip2 =>
-              (Bzip2.decompressWithLimit maxCapOpt inp
-               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+              (Bzip2.decompressWithLimit effMaxOut inp
+               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
           | SevenZipFormat.Deflate =>
-              (let val inf = DeflateStream.newInflater {maxOutput = maxCapOpt, deflate64 = false}
+              (let val inf = DeflateStream.newInflater {maxOutput = effMaxOut, deflate64 = false}
                    val {out, ...} = DeflateStream.inflateChunk (inf, Word8VectorSlice.full inp)
                    val () = DeflateStream.finishInflate inf
                in out end
-               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
           | SevenZipFormat.Deflate64 =>
-              (#data (DeflateStream.decompressDeflate64Slice maxCapOpt (Word8VectorSlice.full inp))
-               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+              (#data (DeflateStream.decompressDeflate64Slice effMaxOut (Word8VectorSlice.full inp))
+               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
           | SevenZipFormat.Zstd =>
-              (Zstd.decompressWith {maxOutput = maxCapOpt, maxWindowBytes = SOME (IntInf.fromInt (#maxDictSize lims)), multiFrame = true} inp
-               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex))
+              (Zstd.decompressWith {maxOutput = effMaxOut, maxWindowBytes = SOME (IntInf.fromInt (#maxDictSize lims)), multiFrame = true} inp
+               handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex))
           | SevenZipFormat.Aes256Sha256 =>
               (case password of
                  NONE => fail (PasswordRequired, entryOpt, offOpt, "7z archive/folder is encrypted; password required")
@@ -423,18 +456,32 @@ struct
                           | SevenZipCrypto.CryptoError {message, ...} => fail (WrongPassword, entryOpt, offOpt, message)
                    end)
           | SevenZipFormat.Delta =>
-              let val dist = if Word8Vector.length props >= 1 then Word8.toInt (Word8Vector.sub (props, 0)) + 1 else 1
-              in Bcj.decode (Bcj.Delta dist, 0w0) inp end
-          | SevenZipFormat.Swap2 => Bcj.decode (Bcj.Swap2, 0w0) inp
-          | SevenZipFormat.Swap4 => Bcj.decode (Bcj.Swap4, 0w0) inp
-          | SevenZipFormat.BcjX86 => Bcj.decode (Bcj.X86, filterStartOff props) inp
-          | SevenZipFormat.BcjArm => Bcj.decode (Bcj.Arm, filterStartOff props) inp
-          | SevenZipFormat.BcjArmThumb => Bcj.decode (Bcj.ArmThumb, filterStartOff props) inp
-          | SevenZipFormat.BcjArm64 => Bcj.decode (Bcj.Arm64, filterStartOff props) inp
-          | SevenZipFormat.BcjPpc => Bcj.decode (Bcj.PowerPc, filterStartOff props) inp
-          | SevenZipFormat.BcjSparc => Bcj.decode (Bcj.Sparc, filterStartOff props) inp
-          | SevenZipFormat.BcjIa64 => Bcj.decode (Bcj.Ia64, filterStartOff props) inp
-          | SevenZipFormat.BcjRiscV => Bcj.decode (Bcj.RiscV, filterStartOff props) inp
+              if Word8Vector.length props > 1 then fail (CorruptFolder, entryOpt, offOpt, "Delta filter requires 0 or 1 property byte")
+              else
+                let val dist = if Word8Vector.length props = 1 then Word8.toInt (Word8Vector.sub (props, 0)) + 1 else 1
+                in Bcj.decode (Bcj.Delta dist, 0w0) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex) end
+          | SevenZipFormat.Swap2 =>
+              (requireEmptyProps ("Swap2", props);
+               Bcj.decode (Bcj.Swap2, 0w0) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.Swap4 =>
+              (requireEmptyProps ("Swap4", props);
+               Bcj.decode (Bcj.Swap4, 0w0) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjX86 =>
+              (Bcj.decode (Bcj.X86, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjArm =>
+              (Bcj.decode (Bcj.Arm, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjArmThumb =>
+              (Bcj.decode (Bcj.ArmThumb, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjArm64 =>
+              (Bcj.decode (Bcj.Arm64, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjPpc =>
+              (Bcj.decode (Bcj.PowerPc, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjSparc =>
+              (Bcj.decode (Bcj.Sparc, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjIa64 =>
+              (Bcj.decode (Bcj.Ia64, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
+          | SevenZipFormat.BcjRiscV =>
+              (Bcj.decode (Bcj.RiscV, filterStartOff props) inp handle ex => mapCompressExn (entryOpt, offOpt, isEnc, false, ex))
           | m => fail (UnsupportedMethod (SevenZipFormat.methodName m), entryOpt, offOpt, "unsupported 7z coder " ^ SevenZipFormat.methodName m)
         end
 
@@ -444,16 +491,25 @@ struct
           val i0 = Array.sub (inStart, cIdx)
           val o0 = Array.sub (outStart, cIdx)
           val outSz = Vector.sub (unpackVec, o0)
+          val effMaxOut =
+            case maxCapOpt of
+              SOME cap => SOME (IntInf.min (cap, outSz))
+            | NONE => SOME outSz
+          val hitOutSzOnly =
+            case maxCapOpt of
+              SOME cap => IntInf.< (outSz, cap)
+            | NONE => true
           val res =
             if #method c = SevenZipFormat.Bcj2 andalso #numInStreams c = 4 andalso #numOutStreams c = 1 then
               let
+                val () = requireEmptyProps ("BCJ2", #properties c)
                 fun getIn k = case Array.sub (inArr, i0 + k) of SOME v => v | NONE => fail (CorruptFolder, entryOpt, offOpt, "missing BCJ2 input stream")
               in
                 (Bcj.decodeBcj2 {
                    streams = {main = getIn 0, call = getIn 1, jump = getIn 2, range = getIn 3},
-                   outSize = outSz, maxOutput = maxCapOpt
+                   outSize = outSz, maxOutput = effMaxOut
                  })
-                handle ex => mapCompressExn (entryOpt, offOpt, isEnc, ex)
+                handle ex => mapCompressExn (entryOpt, offOpt, isEnc, hitOutSzOnly, ex)
               end
             else if #numInStreams c = 1 andalso #numOutStreams c = 1 then
               let val inp = case Array.sub (inArr, i0) of SOME v => v | NONE => fail (CorruptFolder, entryOpt, offOpt, "missing coder input stream")
@@ -461,6 +517,11 @@ struct
             else
               fail (UnsupportedMethod (SevenZipFormat.methodName (#method c)), entryOpt, offOpt,
                     "unsupported multi-stream 7z coder " ^ SevenZipFormat.methodName (#method c))
+          val () =
+            if IntInf.fromInt (Word8Vector.length res) <> outSz then
+              if isEnc then fail (WrongPassword, entryOpt, offOpt, "decrypted coder stream size mismatch (wrong password?)")
+              else fail (SizeMismatch, entryOpt, offOpt, "7z coder unpacked size mismatch")
+            else ()
           val () = Array.update (outArr, o0, SOME res)
           val dstIn = Array.sub (outToIn, o0)
           val () = if dstIn >= 0 then Array.update (inArr, dstIn, SOME res) else ()
@@ -493,7 +554,9 @@ struct
   fun locateSignatureHeader (src : ByteSource.source, lims : limits) : (IntInf.int * SevenZipFormat.signature_header) option =
     let
       val fSize = ByteSource.size src
-      fun tryAt pos =
+      val probesLeft = ref 16
+      val crcBytesLeft = ref (IntInf.* (IntInf.fromInt 2, IntInf.fromInt (Int.max (65536, #maxHeaderBytes lims))))
+      fun tryAt (pos, isScan) =
         if IntInf.+ (pos, IntInf.fromInt 32) > fSize then NONE
         else
           (let
@@ -503,18 +566,27 @@ struct
              val nhEnd = IntInf.+ (nhStart, #nextHeaderSize sh)
            in
              if IntInf.< (#nextHeaderOffset sh, 0) orelse IntInf.< (#nextHeaderSize sh, 0) orelse IntInf.> (nhEnd, fSize) then NONE
-             else if #nextHeaderSize sh = IntInf.fromInt 0 then SOME (pos, sh)
+             else if #nextHeaderSize sh = IntInf.fromInt 0 then
+               if #nextHeaderCrc sh = 0w0 then SOME (pos, sh) else NONE
              else if IntInf.> (#nextHeaderSize sh, IntInf.fromInt (#maxHeaderBytes lims)) then
                fail (HeaderLimitExceeded, NONE, SOME pos, "7z NextHeader exceeds maxHeaderBytes")
+             else if isScan andalso (!probesLeft <= 0 orelse IntInf.< (!crcBytesLeft, #nextHeaderSize sh)) then
+               NONE
              else
-               let val nhBytes = ByteSource.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sh))
+               let
+                 val () =
+                   if isScan then
+                     (probesLeft := !probesLeft - 1;
+                      crcBytesLeft := IntInf.- (!crcBytesLeft, #nextHeaderSize sh))
+                   else ()
+                 val nhBytes = ByteSource.readExact (src, nhStart, IntInf.toInt (#nextHeaderSize sh))
                in if Crc32.compute nhBytes = #nextHeaderCrc sh then SOME (pos, sh) else NONE end
            end handle ex as SevenZipError {kind = HeaderLimitExceeded, ...} => raise ex
                     | _ => NONE)
     in
       if IntInf.< (fSize, IntInf.fromInt 32) then NONE
       else
-        case tryAt (IntInf.fromInt 0) of
+        case tryAt (IntInf.fromInt 0, false) of
           SOME r => SOME r
         | NONE =>
             if not (#allowPrefixBytes lims) orelse IntInf.<= (#maxScanBytes lims, IntInf.fromInt 0) then NONE
@@ -536,7 +608,7 @@ struct
                                 andalso Word8Vector.sub (buf, i + 2) = 0wxBC andalso Word8Vector.sub (buf, i + 3) = 0wxAF
                                 andalso Word8Vector.sub (buf, i + 4) = 0wx27 andalso Word8Vector.sub (buf, i + 5) = 0wx1C then
                           let val cand = IntInf.+ (baseOff, IntInf.fromInt i)
-                          in if IntInf.<= (cand, maxScan) then (case tryAt cand of SOME r => SOME r | NONE => find (i + 1)) else NONE end
+                          in if IntInf.<= (cand, maxScan) then (case tryAt (cand, true) of SOME r => SOME r | NONE => find (i + 1)) else NONE end
                         else find (i + 1)
                     in
                       case find 0 of
@@ -596,6 +668,9 @@ struct
       fun resolveHeader (rawBytes : Word8Vector.vector, depth : int) =
         if depth > #maxHeaderChainDepth lims then
           fail (HeaderLimitExceeded, NONE, SOME nhStart, "7z EncodedHeader nesting exceeds maxHeaderChainDepth")
+        else if depth > 0 andalso Word8Vector.length rawBytes = 0 then
+          if !headerEncR then fail (WrongPassword, NONE, SOME nhStart, "decrypted 7z header is empty (wrong password?)")
+          else fail (CorruptHeader, NONE, SOME nhStart, "decoded 7z EncodedHeader is empty")
         else
           let
             val nh =
@@ -605,7 +680,8 @@ struct
                 maxCodersPerFolder = #maxCodersPerFolder lims
               }
               handle Fail msg =>
-                if String.isSubstring "numFiles exceeds" msg then fail (EntryLimitExceeded, NONE, SOME nhStart, msg)
+                if String.isSubstring "numFiles exceeds" msg orelse String.isSubstring "numUnpackStreams exceeds" msg then
+                  fail (EntryLimitExceeded, NONE, SOME nhStart, msg)
                 else if !headerEncR then fail (WrongPassword, NONE, SOME nhStart, "decrypted 7z header invalid (wrong password?): " ^ msg)
                 else fail (CorruptHeader, NONE, SOME nhStart, msg)
           in
@@ -616,19 +692,37 @@ struct
                    [f] =>
                      let
                        val () = if folderUsesAes f then headerEncR := true else ()
+                       val () =
+                         if IntInf.< (#packPos si, 0) orelse
+                            List.length (#packSizes si) <> List.length (#packedStreamIndices f) then
+                           fail (CorruptHeader, NONE, SOME nhStart, "7z EncodedHeader PackInfo stream count mismatch")
+                         else ()
                        val packStart = IntInf.+ (dataBase, #packPos si)
-                       val (packedStreams, _) =
-                         List.foldl (fn (sz, (acc, off)) =>
-                           if IntInf.< (sz, 0) orelse IntInf.> (IntInf.+ (off, sz), fSize) then
-                             fail (Truncated, NONE, SOME off, "7z EncodedHeader packed stream out of bounds")
-                           else if IntInf.> (sz, IntInf.fromInt (#maxHeaderBytes lims)) then
-                             fail (HeaderLimitExceeded, NONE, SOME off, "7z EncodedHeader packed stream exceeds maxHeaderBytes")
-                           else (ByteSource.readExact (src, off, IntInf.toInt sz) :: acc, IntInf.+ (off, sz)))
-                           ([], packStart) (#packSizes si)
+                       val packCrcsVec = Vector.fromList (#packCrcs si)
+                       fun readEncPacks ([], _, _, acc) = List.rev acc
+                         | readEncPacks (sz :: sr, idx, off, acc) =
+                             if IntInf.< (sz, 0) orelse IntInf.> (IntInf.+ (off, sz), fSize) then
+                               fail (Truncated, NONE, SOME off, "7z EncodedHeader packed stream out of bounds")
+                             else if IntInf.> (sz, IntInf.fromInt (#maxHeaderBytes lims)) then
+                               fail (HeaderLimitExceeded, NONE, SOME off, "7z EncodedHeader packed stream exceeds maxHeaderBytes")
+                             else
+                               let
+                                 val v = ByteSource.readExact (src, off, IntInf.toInt sz)
+                                 val () =
+                                   if idx < Vector.length packCrcsVec then
+                                     case Vector.sub (packCrcsVec, idx) of
+                                       SOME want =>
+                                         if Crc32.compute v <> want then
+                                           fail (ChecksumMismatch, NONE, SOME off, "7z EncodedHeader packed stream CRC-32 mismatch")
+                                         else ()
+                                     | NONE => ()
+                                   else ()
+                               in readEncPacks (sr, idx + 1, IntInf.+ (off, sz), v :: acc) end
+                       val packedStreams = readEncPacks (#packSizes si, 0, packStart, [])
                        val decoded =
                          decodeFolderBytes {
                            folder = f,
-                           packedStreams = List.rev packedStreams,
+                           packedStreams = packedStreams,
                            lims = lims,
                            password = #password opts,
                            maxOutOverride = SOME (IntInf.fromInt (#maxHeaderBytes lims)),
@@ -644,20 +738,27 @@ struct
       val plainHdr = resolveHeader (rawNext0, 0)
 
       (* Build Folder metadata table *)
-      val foldersVec =
+      val (foldersVec, folderPackCrcsVec) =
         case #mainStreams plainHdr of
-          NONE => Vector.fromList []
+          NONE => (Vector.fromList [], Vector.fromList [])
         | SOME ms =>
             let
+              val () =
+                if IntInf.< (#packPos ms, 0) orelse IntInf.> (IntInf.+ (dataBase, #packPos ms), fSize) then
+                  fail (Truncated, NONE, SOME dataBase, "7z PackInfo packPos out of bounds")
+                else ()
               val packSizesArr = Vector.fromList (#packSizes ms)
+              val packCrcsArr = Vector.fromList (#packCrcs ms)
               val numPackTotal = Vector.length packSizesArr
+              val numPackCrcs = Vector.length packCrcsArr
               val numSubVec = Vector.fromList (#numUnpackStreamsPerFolder ms)
-              fun buildFolders ([], _, _, _, acc) = Vector.fromList (List.rev acc)
-                | buildFolders (f :: fr, fIdx, packIdx, byteOff, acc) =
+              fun buildFolders ([], _, _, _, accF, accC) = (Vector.fromList (List.rev accF), Vector.fromList (List.rev accC))
+                | buildFolders (f :: fr, fIdx, packIdx, byteOff, accF, accC) =
                     let
                       val nPacks = List.length (#packedStreamIndices f)
                       val () = if packIdx + nPacks > numPackTotal then fail (CorruptHeader, NONE, SOME byteOff, "7z PackInfo has fewer streams than folders require") else ()
                       val pSizes = List.tabulate (nPacks, fn k => Vector.sub (packSizesArr, packIdx + k))
+                      val pCrcs = List.tabulate (nPacks, fn k => if packIdx + k < numPackCrcs then Vector.sub (packCrcsArr, packIdx + k) else NONE)
                       val totPack = List.foldl IntInf.+ (IntInf.fromInt 0) pSizes
                       val () = if IntInf.> (IntInf.+ (byteOff, totPack), fSize) then fail (Truncated, NONE, SOME byteOff, "7z folder packed stream exceeds archive size") else ()
                       val uSz = SevenZipFormat.folderFinalUnpackSize f handle Fail msg => fail (CorruptFolder, NONE, SOME byteOff, msg)
@@ -673,8 +774,8 @@ struct
                         numEntries = nEnt,
                         folder = f
                       }
-                    in buildFolders (fr, fIdx + 1, packIdx + nPacks, IntInf.+ (byteOff, totPack), fi :: acc) end
-            in buildFolders (#folders ms, 0, 0, IntInf.+ (dataBase, #packPos ms), []) end
+                    in buildFolders (fr, fIdx + 1, packIdx + nPacks, IntInf.+ (byteOff, totPack), fi :: accF, pCrcs :: accC) end
+            in buildFolders (#folders ms, 0, 0, IntInf.+ (dataBase, #packPos ms), [], []) end
 
       (* Map non-empty files onto (folderIndex, offsetInFolder) sequentially *)
       val seenNames = ref StringSet.empty
@@ -730,7 +831,7 @@ struct
         in lp (#files plainHdr, 0, []) end
     in
       {source = src, opts = opts, prefixLen = startOff, headerEnc = !headerEncR,
-       foldersVec = foldersVec, entriesVec = entriesVec}
+       foldersVec = foldersVec, folderPackCrcsVec = folderPackCrcsVec, entriesVec = entriesVec}
     end
 
   fun openBytesWith opts data = openSource opts (ByteSource.fromBytes data)
@@ -758,8 +859,14 @@ struct
     if null paths then fail (IoError, NONE, NONE, "empty 7z volume list")
     else
       let
-        val srcs =
-          List.map (fn p => ByteSource.fromFile p handle ex => fail (IoError, NONE, NONE, exnMessage ex)) paths
+        fun openAll ([], acc) = List.rev acc
+          | openAll (p :: ps, acc) =
+              let
+                val s = ByteSource.fromFile p
+                        handle ex => (List.app (fn x => ByteSource.close x handle _ => ()) acc;
+                                      fail (IoError, NONE, NONE, exnMessage ex))
+              in openAll (ps, s :: acc) end
+        val srcs = openAll (paths, [])
         val cat = ByteSource.concatSources srcs
       in openSource opts cat handle ex => (ByteSource.close cat; raise ex) end
 
@@ -788,10 +895,13 @@ struct
   fun prefixLength (a : archive) = #prefixLen a
   fun prefixBytes (a : archive) =
     if IntInf.<= (#prefixLen a, IntInf.fromInt 0) then Word8Vector.fromList []
+    else if IntInf.> (#prefixLen a, IntInf.fromInt Word8Vector.maxLen) then
+      fail (OutputLimitExceeded, NONE, SOME (IntInf.fromInt 0), "7z SFX prefix exceeds maximum vector length")
     else ByteSource.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
 
   fun folderCount (a : archive) = Vector.length (#foldersVec a)
   fun folders (a : archive) = Vector.foldr op:: [] (#foldersVec a)
+  fun folderAt (a : archive, i : int) = Vector.sub (#foldersVec a, i)
   fun entryCount (a : archive) = Vector.length (#entriesVec a)
   fun entries (a : archive) = Vector.foldr op:: [] (#entriesVec a)
   fun entryAt (a : archive, i : int) = Vector.sub (#entriesVec a, i)
@@ -803,19 +913,32 @@ struct
   (* Folder Reading & Single-Pass Solid Extraction                         *)
   (* ===================================================================== *)
 
-  fun readFolderPackedStreams (a : archive, fi : folder_info) : Word8Vector.vector list =
+  fun readFolderPackedStreams (a : archive, fi : folder_info, entryOpt : string option) : Word8Vector.vector list =
     let
       val src = #source a
-      fun lp ([], _, acc) = List.rev acc
-        | lp (sz :: sr, off, acc) =
-            let val v = ByteSource.readExact (src, off, IntInf.toInt sz)
-            in lp (sr, IntInf.+ (off, sz), v :: acc) end
-    in lp (#packSizes fi, #packOffset fi, []) end
+      val crcs = Vector.sub (#folderPackCrcsVec a, #index fi)
+      fun lp ([], _, _, acc) = List.rev acc
+        | lp (sz :: sr, crcList, off, acc) =
+            if IntInf.< (sz, 0) orelse IntInf.> (sz, IntInf.fromInt Word8Vector.maxLen) then
+              fail (OutputLimitExceeded, entryOpt, SOME off, "7z packed stream size out of range")
+            else
+              let
+                val v = ByteSource.readExact (src, off, IntInf.toInt sz)
+                val (crcOpt, crcRest) = case crcList of c :: cr => (c, cr) | [] => (NONE, [])
+                val () =
+                  case crcOpt of
+                    SOME want =>
+                      if Crc32.compute v <> want then
+                        fail (ChecksumMismatch, entryOpt, SOME off, "7z packed stream CRC-32 mismatch")
+                      else ()
+                  | NONE => ()
+              in lp (sr, crcRest, IntInf.+ (off, sz), v :: acc) end
+    in lp (#packSizes fi, crcs, #packOffset fi, []) end
 
   fun decodeFolder (a : archive, fIdx : int, entryOpt : string option) : Word8Vector.vector =
     let
       val fi = Vector.sub (#foldersVec a, fIdx)
-      val packed = readFolderPackedStreams (a, fi)
+      val packed = readFolderPackedStreams (a, fi, entryOpt)
     in
       decodeFolderBytes {
         folder = #folder fi,
@@ -836,12 +959,14 @@ struct
         case #maxEntryUncompressed lims of
           SOME cap => if IntInf.> (sz, cap) then fail (OutputLimitExceeded, SOME nm, NONE, "7z entry exceeds maxEntryUncompressed") else ()
         | NONE => ()
-      val offI = IntInf.toInt (#offsetInFolder e)
-      val szI = IntInf.toInt sz
+      val fLen = IntInf.fromInt (Word8Vector.length folderBytes)
+      val offInf = #offsetInFolder e
       val () =
-        if offI < 0 orelse szI < 0 orelse offI + szI > Word8Vector.length folderBytes then
+        if IntInf.< (offInf, 0) orelse IntInf.< (sz, 0) orelse IntInf.> (IntInf.+ (offInf, sz), fLen) then
           fail (SizeMismatch, SOME nm, NONE, "7z entry slice exceeds decoded folder size")
         else ()
+      val offI = IntInf.toInt offInf
+      val szI = IntInf.toInt sz
       val slice = Word8VectorSlice.vector (Word8VectorSlice.slice (folderBytes, offI, SOME szI))
       val () =
         case #crc32 e of
@@ -857,7 +982,10 @@ struct
     case #folderIndex e of
       NONE => Word8Vector.fromList []
     | SOME fIdx =>
-        if #size e = IntInf.fromInt 0 then Word8Vector.fromList []
+        if #size e = IntInf.fromInt 0 then
+          (case #crc32 e of
+             SOME want => if want <> 0w0 then fail (ChecksumMismatch, SOME (#name e), NONE, "7z empty entry CRC-32 mismatch") else Word8Vector.fromList []
+           | NONE => Word8Vector.fromList [])
         else
           let val folderBytes = decodeFolder (a, fIdx, SOME (#name e))
           in sliceAndVerifyEntry (#limits (#opts a), e, folderBytes) end
@@ -889,6 +1017,7 @@ struct
       val nf = folderCount a
       val byFolder = Array.array (nf, [] : entry list)
       val noFolder = ref ([] : entry list)
+      val totalDecoded = ref (IntInf.fromInt 0)
       val () = Vector.app (fn e : entry =>
         if pred e then
           case #folderIndex e of
@@ -903,7 +1032,18 @@ struct
              [] => ()
            | es =>
                let
+                 val fi = Vector.sub (#foldersVec a, fIdx)
+                 val nextTot = IntInf.+ (!totalDecoded, #unpackSize fi)
+                 val () =
+                   case #maxTotalUncompressed lims of
+                     SOME cap =>
+                       if IntInf.> (nextTot, cap) then
+                         fail (OutputLimitExceeded, SOME (#name (hd es)), SOME (#packOffset fi),
+                               "7z total decompressed bytes exceed maxTotalUncompressed")
+                       else ()
+                   | NONE => ()
                  val folderBytes = decodeFolder (a, fIdx, SOME (#name (hd es)))
+                 val () = totalDecoded := IntInf.+ (!totalDecoded, IntInf.fromInt (Word8Vector.length folderBytes))
                  val () = List.app (fn e =>
                    let
                      val data = sliceAndVerifyEntry (lims, e, folderBytes)
@@ -971,6 +1111,7 @@ struct
       val issues = ref ([] : validation_issue list)
       val nf = folderCount a
       val lims = #limits (#opts a)
+      val totalDecoded = ref (IntInf.fromInt 0)
       val byFolder = Array.array (nf, [] : entry list)
       val () = Vector.app (fn e : entry =>
         case #folderIndex e of
@@ -979,17 +1120,33 @@ struct
       fun checkFolder fIdx =
         if fIdx >= nf then ()
         else
-          let val es = List.rev (Array.sub (byFolder, fIdx))
+          let
+            val es = List.rev (Array.sub (byFolder, fIdx))
+            val fi = Vector.sub (#foldersVec a, fIdx)
+            val nextTot = IntInf.+ (!totalDecoded, #unpackSize fi)
+            val overTot =
+              case #maxTotalUncompressed lims of
+                SOME cap => IntInf.> (nextTot, cap)
+              | NONE => false
           in
-            ((let val folderBytes = decodeFolder (a, fIdx, case es of e :: _ => SOME (#name e) | [] => NONE)
-              in List.app (fn e =>
-                   (ignore (sliceAndVerifyEntry (lims, e, folderBytes)))
-                   handle SevenZipError {kind, entry, message, ...} =>
-                     issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues) es
-              end)
-             handle SevenZipError {kind, entry, message, ...} =>
-               issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues);
-            checkFolder (fIdx + 1)
+            if overTot then
+              issues := {
+                severity = SeverityError,
+                kind = OutputLimitExceeded,
+                entry = case es of e :: _ => SOME (#name e) | [] => NONE,
+                message = "7z total decompressed bytes exceed maxTotalUncompressed"
+              } :: !issues
+            else
+              (((let val folderBytes = decodeFolder (a, fIdx, case es of e :: _ => SOME (#name e) | [] => NONE)
+                     val () = totalDecoded := IntInf.+ (!totalDecoded, IntInf.fromInt (Word8Vector.length folderBytes))
+                 in List.app (fn e =>
+                      (ignore (sliceAndVerifyEntry (lims, e, folderBytes)))
+                      handle SevenZipError {kind, entry, message, ...} =>
+                        issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues) es
+                 end)
+                handle SevenZipError {kind, entry, message, ...} =>
+                  issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues);
+               checkFolder (fIdx + 1))
           end
       val () = checkFolder 0
     in List.rev (!issues) end
@@ -1099,13 +1256,25 @@ struct
                   unpackSizes = [mainSz, plainSz],
                   unpackCrc = NONE},
                  [mainComp, call, jump, range])
-            | SOME (aesC, aesUSz, mainEnc) =>
-                ({coders = [aesC, mainC, bcj2C],
-                  bindPairs = [{inIndex = 1, outIndex = 0}, {inIndex = 2, outIndex = 1}],
-                  packedStreamIndices = [0, 3, 4, 5],
-                  unpackSizes = [aesUSz, mainSz, plainSz],
-                  unpackCrc = NONE},
-                 [mainEnc, call, jump, range])
+            | SOME (aesMain, aesMainUSz, mainEnc) =>
+                let
+                  val (aesCall, callSz, callEnc) = Option.valOf (maybeWrapAes (call, 0w18))
+                  val (aesJump, jumpSz, jumpEnc) = Option.valOf (maybeWrapAes (jump, 0w19))
+                  val (aesRange, rangeSz, rangeEnc) = Option.valOf (maybeWrapAes (range, 0w20))
+                in
+                  ({coders = [aesMain, mainC, aesCall, aesJump, aesRange, bcj2C],
+                    bindPairs = [
+                      {inIndex = 1, outIndex = 0},
+                      {inIndex = 5, outIndex = 1},
+                      {inIndex = 6, outIndex = 2},
+                      {inIndex = 7, outIndex = 3},
+                      {inIndex = 8, outIndex = 4}
+                    ],
+                    packedStreamIndices = [0, 2, 3, 4],
+                    unpackSizes = [aesMainUSz, mainSz, callSz, jumpSz, rangeSz, plainSz],
+                    unpackCrc = NONE},
+                   [mainEnc, callEnc, jumpEnc, rangeEnc])
+                end
           end
       | _ =>
           let

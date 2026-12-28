@@ -1,6 +1,8 @@
-(* Complete ISO 8879:1986 + Amendment 1 + TC1 (Annex J) + TC2 (Annex K WebSGML)
-   SGML Declaration representation, parser, serializer, and curated built-in
-   declarations.
+(* ISO 8879 SGML Declaration representation, parser, serializer, and curated
+   built-in declarations.
+
+   Supports ISO 8879:1986, Amendment 1, TC1 (Annex J extended naming), and TC2
+   (Annex K WebSGML).
 
    Area: XML and Web *)
 signature SGML_DECL =

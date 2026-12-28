@@ -52,7 +52,7 @@ struct
         trnsKey = #trnsKey meta
       }
       val cs = resolveColorSpace (#colorType hdr, layout, meta)
-      val zdata = Word8Vector.concat (#idatChunks parsed)
+      val zdata = PngChunks.concatSlices (#idatChunks parsed)
       val exact = PngAdam7.expectedUnfilteredBytes (
         #width hdr, #height hdr, #colorType hdr, #bitDepth hdr, #interlaced hdr)
       val inflated = PngChunks.inflateBounded (exact, zdata, NONE)

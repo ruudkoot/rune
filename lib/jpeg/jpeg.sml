@@ -211,6 +211,8 @@ struct
               val () = List.app (fn ch =>
                 if #total ch <> total orelse #seq ch < 1 orelse #seq ch > total then
                   consistent := false
+                else if Option.isSome (Array.sub (slots, #seq ch - 1)) then
+                  consistent := false
                 else
                   Array.update (slots, #seq ch - 1, SOME (#data ch))) chunks
             in
@@ -500,6 +502,7 @@ struct
   type meta_acc = {
     metaBytes : int ref,
     maxMetaBytes : int,
+    metaSegs : int ref,
     jfif : jfif option ref,
     exif : Exif.t option ref,
     iccChunks : icc_chunk list ref,
@@ -511,6 +514,7 @@ struct
   fun newMetaAcc (maxMetaBytes : int) : meta_acc = {
     metaBytes = ref 0,
     maxMetaBytes = maxMetaBytes,
+    metaSegs = ref 0,
     jfif = ref NONE,
     exif = ref NONE,
     iccChunks = ref [],
@@ -519,8 +523,17 @@ struct
     rawAppsRev = ref []
   }
 
+  val maxMetaSegments = 4096
+
   fun accountMeta (acc : meta_acc, payLen : int, off : int) : unit =
-    let val next = !(#metaBytes acc) + payLen
+    let
+      val segs = !(#metaSegs acc) + 1
+      val () =
+        if segs > maxMetaSegments then
+          raiseErr (LimitExceeded, SOME off,
+                    "JPEG metadata segment count exceeds limit (" ^ Int.toString maxMetaSegments ^ ")")
+        else #metaSegs acc := segs
+      val next = !(#metaBytes acc) + payLen
     in
       if next > #maxMetaBytes acc then
         raiseErr (LimitExceeded, SOME off,
@@ -609,9 +622,16 @@ struct
         val () = checkSoi v
         val metaAcc = newMetaAcc (#maxMetadataBytes defaultLimits)
         val frameRef : frame_state option ref = ref NONE
+        val markerCount = ref 0
 
         fun loop pos =
-          let val (mOff, m, nextPos) = readNextMarker (v, pos)
+          let
+            val () = markerCount := !markerCount + 1
+            val () =
+              if !markerCount > 8192 then
+                raiseErr (LimitExceeded, SOME pos, "JPEG header marker count exceeds limit")
+              else ()
+            val (mOff, m, nextPos) = readNextMarker (v, pos)
           in
             checkUnsupportedMarker (m, mOff);
             if m = 0xD9 then
@@ -673,41 +693,65 @@ struct
         val acTables : JpegHuff.dec_table option array = Array.array (4, NONE)
         val restartInterval = ref 0
         val scanCount = ref 0
+        val markerCount = ref 0
+        val maxMarkers = Int.max (8192, Int.max (0, #maxScans lim) * 4 + 4096)
         val frameRef : frame_state option ref = ref NONE
 
         (* Storage allocated lazily once SOF + first SOS are known *)
-        val seqPlanesRef : (int array vector * int vector) option ref = ref NONE
+        val seqCompPlanesRef : (int array * int) option array option ref = ref NONE
         val progCoeffsRef : (int array vector * int vector) option ref = ref NONE
         val losslessPlanesRef : (int array vector * int vector) option ref = ref NONE
 
-        fun allocSeqPlanes (f : frame_state) : int array vector * int vector =
-          case !seqPlanesRef of
-            SOME p => p
+        fun getSeqPlaneSlots (f : frame_state) : (int array * int) option array =
+          case !seqCompPlanesRef of
+            SOME arr => arr
           | NONE =>
+              let val arr = Array.array (Vector.length (#comps f), NONE)
+              in seqCompPlanesRef := SOME arr; arr end
+
+        fun allocSeqPlanes (f : frame_state, scanComps : JpegProg.scan_comp vector, isInterleaved : bool)
+            : int array vector * int vector =
+          let
+            val w = #width f
+            val h = !(#height f)
+            val maxH = #maxH f
+            val maxV = #maxV f
+            val mcuCols = (w + 8 * maxH - 1) div (8 * maxH)
+            val mcuRows = (h + 8 * maxV - 1) div (8 * maxV)
+            val comps = #comps f
+            val nComp = Vector.length comps
+            val slots = getSeqPlaneSlots f
+            val inScan = Array.array (nComp, false)
+            val () = Vector.app (fn sc => Array.update (inScan, #compIdx sc, true)) scanComps
+
+            fun ensureComp ci =
               let
-                val w = #width f
-                val h = !(#height f)
-                val maxH = #maxH f
-                val maxV = #maxV f
-                val mcuCols = (w + 8 * maxH - 1) div (8 * maxH)
-                val mcuRows = (h + 8 * maxV - 1) div (8 * maxV)
-                val comps = #comps f
-                val nComp = Vector.length comps
-                val strides = Vector.tabulate (nComp, fn ci =>
-                  mcuCols * (#h (Vector.sub (comps, ci))) * 8)
-                val planes = Vector.tabulate (nComp, fn ci =>
-                  let
-                    val fc = Vector.sub (comps, ci)
-                    val sw = Vector.sub (strides, ci)
-                    val sh = mcuRows * (#v fc) * 8
-                  in
-                    Array.array (sw * sh, 0)
-                  end)
-                val res = (planes, strides)
+                val fc = Vector.sub (comps, ci)
+                val sw = mcuCols * (#h fc) * 8
+                val sh = mcuRows * (#v fc) * 8
+                val needSz = JpegSample.safeMulChecked (sw, sh, Array.maxLen,
+                                                        "sequential JPEG plane exceeds maximum array length")
               in
-                seqPlanesRef := SOME res;
-                res
+                case Array.sub (slots, ci) of
+                  SOME (p, s) =>
+                    let
+                      val curH = if s > 0 then Array.length p div s else 0
+                    in
+                      if Array.sub (inScan, ci) andalso (s < sw orelse (isInterleaved andalso curH < sh)
+                                                         orelse (not isInterleaved andalso curH < ((h * (#v fc) + maxV - 1) div maxV + 7) div 8 * 8)) then
+                        let val fresh = Array.array (needSz, 0)
+                        in Array.update (slots, ci, SOME (fresh, sw)); (fresh, sw) end
+                      else (p, s)
+                    end
+                | NONE =>
+                    let val fresh = Array.array (needSz, 0)
+                    in Array.update (slots, ci, SOME (fresh, sw)); (fresh, sw) end
               end
+
+            val pairs = Vector.tabulate (nComp, ensureComp)
+          in
+            (Vector.map #1 pairs, Vector.map #2 pairs)
+          end
 
         fun allocProgCoeffs (f : frame_state) : int array vector * int vector =
           case !progCoeffsRef of
@@ -729,8 +773,12 @@ struct
                     val fc = Vector.sub (comps, ci)
                     val bw = Vector.sub (bStrides, ci)
                     val bh = mcuRows * (#v fc)
+                    val nBlks = JpegSample.safeMulChecked (bw, bh, Array.maxLen,
+                                                           "progressive block count exceeds maximum array length")
+                    val sz = JpegSample.safeMulChecked (nBlks, 64, Array.maxLen,
+                                                        "progressive coefficient buffer exceeds maximum array length")
                   in
-                    Array.array (bw * bh * 64, 0)
+                    Array.array (sz, 0)
                   end)
                 val res = (coeffs, bStrides)
               in
@@ -758,8 +806,10 @@ struct
                     val fc = Vector.sub (comps, ci)
                     val sw = Vector.sub (strides, ci)
                     val sh = mcuRows * (#v fc)
+                    val sz = JpegSample.safeMulChecked (sw, sh, Array.maxLen,
+                                                        "lossless JPEG plane exceeds maximum array length")
                   in
-                    Array.array (sw * sh, 0)
+                    Array.array (sz, 0)
                   end)
                 val res = (planes, strides)
               in
@@ -904,17 +954,21 @@ struct
                 in
                   if !(#height f) = 0 then
                     let
-                      val (_, planes, strides) = JpegProg.decodeSequentialDnlScan (
+                      val (_, dnlPlanes) = JpegProg.decodeSequentialDnlScan (
                         #width f, #precision f, #maxH f, #maxV f,
                         #maxHeight lim, #maxPixels lim,
                         comps, scanComps, dcTs, acTs, qs,
                         !restartInterval, useFloat, br)
+                      val slots = getSeqPlaneSlots f
+                      val () = Vector.appi (fn (ci, optP) =>
+                        case optP of
+                          SOME p => Array.update (slots, ci, SOME p)
+                        | NONE => ()) dnlPlanes
                     in
-                      seqPlanesRef := SOME (planes, strides);
                       JpegBits.finishScan br
                     end
                   else
-                    let val (planes, strides) = allocSeqPlanes f
+                    let val (planes, strides) = allocSeqPlanes (f, scanComps, ns > 1)
                     in
                       JpegProg.decodeSequentialScan (
                         #width f, !(#height f), #precision f, #maxH f, #maxV f,
@@ -926,6 +980,10 @@ struct
           end
 
         fun handleMarker (mOff : int, m : int, nextPos : int) : unit = (
+          markerCount := !markerCount + 1;
+          if !markerCount > maxMarkers then
+            raiseErr (LimitExceeded, SOME mOff, "JPEG marker count exceeds limit")
+          else ();
           checkUnsupportedMarker (m, mOff);
           if m = 0xD9 then
             () (* EOI: stop *)
@@ -1042,22 +1100,23 @@ struct
                         mcuCols, mcuRows, #precision f, comps, qs, useFloat, coeffs, bStrides)
                     end
                 | Lossless => valOf (!losslessPlanesRef)
-                | _ => valOf (!seqPlanesRef)
+                | _ => allocSeqPlanes (f, Vector.fromList [], false)
 
-              (* Check DNL height fits inside decoded plane height *)
+              (* Check DNL height and width fit inside decoded plane dimensions for every component *)
               val () =
                 if #mode f <> Lossless then
-                  let
-                    val p0 = Vector.sub (rawPlanes, 0)
-                    val s0 = Vector.sub (rawStrides, 0)
-                    val c0 = Vector.sub (comps, 0)
-                    val compH0 = (h * (#v c0) + maxV - 1) div maxV
-                    val decodedH0 = if s0 > 0 then Array.length p0 div s0 else 0
-                  in
-                    if compH0 > decodedH0 then
-                      raiseErr (InvalidFrame, NONE, "DNL height exceeds decoded scan lines")
-                    else ()
-                  end
+                  Vector.appi (fn (ci, fc) =>
+                    let
+                      val p = Vector.sub (rawPlanes, ci)
+                      val s = Vector.sub (rawStrides, ci)
+                      val compW = (w * (#h fc) + maxH - 1) div maxH
+                      val compH = (h * (#v fc) + maxV - 1) div maxV
+                      val decodedH = if s > 0 then Array.length p div s else 0
+                    in
+                      if compW > s orelse compH > decodedH then
+                        raiseErr (InvalidFrame, NONE, "DNL height exceeds decoded scan lines")
+                      else ()
+                    end) comps
                 else ()
 
               val fullPlanes = Vector.tabulate (nComp, fn ci =>
@@ -1137,6 +1196,23 @@ struct
       raiseErr (InvalidQuantTable, NONE, name ^ " custom quantization entries must be in 1..255")
     else ()
 
+  fun validateJfif (j : jfif) : unit =
+    if #versionMajor j < 0 orelse #versionMajor j > 255
+       orelse #versionMinor j < 0 orelse #versionMinor j > 255
+       orelse #units j < 0 orelse #units j > 2
+       orelse #xDensity j < 0 orelse #xDensity j > 65535
+       orelse #yDensity j < 0 orelse #yDensity j > 65535 then
+      raiseErr (InvalidMarker, NONE, "JFIF metadata fields out of range")
+    else ()
+
+  fun validateAdobe (a : adobe) : unit =
+    if #version a < 0 orelse #version a > 65535
+       orelse #flags0 a < 0 orelse #flags0 a > 65535
+       orelse #flags1 a < 0 orelse #flags1 a > 65535
+       orelse #transform a < 0 orelse #transform a > 2 then
+      raiseErr (InvalidMarker, NONE, "Adobe APP14 metadata fields out of range")
+    else ()
+
   fun prepareInputForEncode (img : Image.t, sub : subsampling, meta : metadata)
       : Image.t * JpegSample.color_mode * Icc.profile option =
     let
@@ -1154,14 +1230,16 @@ struct
 
       fun toGray () =
         let
-          val targetCs =
+          val (targetCs, keepGray) =
             case cs of
-              Image.IccProfile {profile, intent} =>
-                if Icc.dataSpace profile = Icc.Gray then Image.IccProfile {profile = profile, intent = intent}
-                else Image.SGray
-            | _ => Image.SGray
+              Image.SGray => (Image.SGray, true)
+            | Image.IccProfile {profile, intent} =>
+                if Icc.dataSpace profile = Icc.Gray then
+                  (Image.IccProfile {profile = profile, intent = intent}, true)
+                else (Image.SGray, false)
+            | _ => (Image.SGray, false)
           val gImg =
-            if lay = Image.Gray8 then img
+            if lay = Image.Gray8 andalso keepGray then img
             else ImageConvert.convert {layout = Image.Gray8, colorSpace = targetCs} img
           val effIcc =
             case #icc meta of
@@ -1281,6 +1359,8 @@ struct
             )
 
         val meta = #metadata opts
+        val () = Option.app validateJfif (#jfif meta)
+        val () = Option.app validateAdobe (#adobe meta)
         val (normImg, colorMode, effIcc) = prepareInputForEncode (img, #subsampling opts, meta)
         val useFloat = (#dct opts = FloatReference)
 
@@ -1766,6 +1846,7 @@ struct
                  case readByte () of
                    NONE => raiseErr (TruncatedData, NONE, "unexpected EOF after 0xFF marker prefix")
                  | SOME 0xFF => skipFFs ()
+                 | SOME 0x00 => raiseErr (InvalidMarker, NONE, "illegal stuffed 0xFF 0x00 outside entropy data")
                  | SOME m => m
              in
                findFF ();
@@ -1779,7 +1860,11 @@ struct
                    raiseErr (LimitExceeded, NONE, "JPEG header exceeds maximum marker segment count")
                  else ()
                val m = readMarker ()
+               val () = checkUnsupportedMarker (m, !totalRead)
              in
+               if m = 0xD8 then
+                 raiseErr (InvalidMarker, NONE, "unexpected nested SOI marker")
+               else ();
                JpegBits.bufPush8 (buf, 0xFF);
                JpegBits.bufPush8 (buf, m);
                if m = 0xD9 orelse m = 0xDA then ()
@@ -1837,6 +1922,8 @@ struct
 
   fun emitUpdatedMetadata (out : JpegBits.buf, meta : metadata) : unit =
     let
+      val () = Option.app validateJfif (#jfif meta)
+      val () = Option.app validateAdobe (#adobe meta)
       val () =
         case #jfif meta of
           NONE => ()
@@ -1897,8 +1984,14 @@ struct
         val totalLen = Word8Vector.length v
         val metaAcc = newMetaAcc (#maxMetadataBytes defaultLimits)
         val keptRev : Word8Vector.vector list ref = ref []
+        val markerCount = ref 0
         fun scan (pos : int) : int =
           let
+            val () = markerCount := !markerCount + 1
+            val () =
+              if !markerCount > 8192 then
+                raiseErr (LimitExceeded, SOME pos, "JPEG header marker count exceeds limit")
+              else ()
             val (mOff, m, nextPos) = readNextMarker (v, pos)
           in
             checkUnsupportedMarker (m, mOff);

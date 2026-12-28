@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/xlink/xlink\_sig.sml](../../../../lib/xlink/xlink_sig.sml) |
 
@@ -72,6 +72,14 @@ sig
     <a href="#fld-extended_link.baseuri">baseUri</a> : Uri.t option,
     <a href="#fld-extended_link.element">element</a> : XmlName.qname
   }
+  datatype <a href="#type-endpoint">endpoint</a> =
+      <a href="#con-remoteendpoint">RemoteEndpoint</a> of {<a href="#fld-remoteendpoint.label">label</a> : string option, <a href="#fld-remoteendpoint.href">href</a> : string, <a href="#fld-remoteendpoint.role">role</a> : string option, <a href="#fld-remoteendpoint.title">title</a> : string option}
+    | <a href="#con-localendpoint">LocalEndpoint</a> of {<a href="#fld-localendpoint.label">label</a> : string option, <a href="#fld-localendpoint.role">role</a> : string option, <a href="#fld-localendpoint.title">title</a> : string option}
+  type <a href="#type-traversal">traversal</a> = {
+    <a href="#fld-traversal.arc">arc</a> : arc_traversal,
+    <a href="#fld-traversal.from">from</a> : endpoint,
+    <a href="#fld-traversal.to">to</a> : endpoint
+  }
   datatype <a href="#type-link">link</a> =
       <a href="#con-simplelink">SimpleLink</a> of simple_link
     | <a href="#con-extendedlink">ExtendedLink</a> of extended_link
@@ -79,6 +87,8 @@ sig
   val <a href="#val-extractdocument">extractDocument</a> : Xml.document -&gt; link list
   val <a href="#val-extractstream">extractStream</a> : XmlStream.reader -&gt; link list
   val <a href="#val-validatedocument">validateDocument</a> : Xml.document -&gt; {<a href="#fld-validatedocument.code">code</a> : string, <a href="#fld-validatedocument.message">message</a> : string} list
+  val <a href="#val-resolvehref">resolveHref</a> : Uri.t option * string -&gt; Uri.t option
+  val <a href="#val-resolvearcs">resolveArcs</a> : extended_link -&gt; traversal list
 end
 </pre>
 
@@ -231,6 +241,48 @@ children, inherited `xml:base` URI and carrying element QName.
 | <a name="fld-extended_link.baseuri"></a>`baseUri` | `Uri.t option` |  |
 | <a name="fld-extended_link.element"></a>`element` | `XmlName.qname` |  |
 
+### <a name="type-endpoint"></a>`endpoint`
+
+```sml
+datatype endpoint =
+    RemoteEndpoint of {label : string option, href : string, role : string option, title : string option}
+  | LocalEndpoint of {label : string option, role : string option, title : string option}
+```
+
+A participating endpoint of an extended link: either a remote locator or a
+local resource.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-remoteendpoint"></a>`RemoteEndpoint` | `{label : string option, href : string, role : string option, title : string option}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-remoteendpoint.label"></a>`label` | `string option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-remoteendpoint.href"></a>`href` | `string` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-remoteendpoint.role"></a>`role` | `string option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-remoteendpoint.title"></a>`title` | `string option` |  |
+| <a name="con-localendpoint"></a>`LocalEndpoint` | `{label : string option, role : string option, title : string option}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-localendpoint.label"></a>`label` | `string option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-localendpoint.role"></a>`role` | `string option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-localendpoint.title"></a>`title` | `string option` |  |
+
+### <a name="type-traversal"></a>`traversal`
+
+```sml
+type traversal = {
+  arc : arc_traversal,
+  from : endpoint,
+  to : endpoint
+}
+```
+
+A resolved traversal connecting a starting endpoint to an ending endpoint
+under a specific arc of an extended link.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-traversal.arc"></a>`arc` | `arc_traversal` |  |
+| <a name="fld-traversal.from"></a>`from` | `endpoint` |  |
+| <a name="fld-traversal.to"></a>`to` | `endpoint` |  |
+
 ### <a name="type-link"></a>`link`
 
 ```sml
@@ -253,7 +305,7 @@ exception XLinkError of {code : string, message : string, span : XmlPos.span opt
 ```
 
 Raised by [`extractDocument`](#val-extractdocument) and [`extractStream`](#val-extractstream) on malformed XLink
-attributes or missing required attributes.
+attributes, missing required attributes, or duplicate arc pairs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -271,8 +323,9 @@ val extractDocument : Xml.document -> link list
 `doc` in document start-element order.
 
 **Raises** [`XLinkError`](#exn-xlinkerror) if an element has an invalid `xlink:type`,
-`xlink:show`, `xlink:actuate`, non-NCName label/from/to, or a locator
-missing `xlink:href`.
+`xlink:show`, `xlink:actuate`, non-NCName label/from/to, a locator
+missing `xlink:href`, or duplicate `(from, to)` arc pairs in an extended
+link.
 
 **Example** `case extractDocument (Xml.parse "<a xmlns:xl=\"http://www.w3.org/1999/xlink\" xl:href=\"https://example.org/\"/>") of [SimpleLink s] => #href s = SOME "https://example.org/" | _ => false`
 
@@ -286,7 +339,8 @@ val extractStream : XmlStream.reader -> link list
 reader `r` in document start-element order.
 
 **Raises** [`XLinkError`](#exn-xlinkerror) with the offending element span on malformed XLink
-attributes or a locator missing `xlink:href`.
+attributes, a locator missing `xlink:href`, or duplicate `(from, to)` arc
+pairs in an extended link.
 
 **Example** `extractStream (XmlStream.fromString XmlConfig.default "<a xmlns:xl=\"http://www.w3.org/1999/xlink\" xl:href=\"u\"/>") = extractDocument (Xml.parse "<a xmlns:xl=\"http://www.w3.org/1999/xlink\" xl:href=\"u\"/>")`
 
@@ -305,6 +359,31 @@ constraints on `doc` and returns every violation as `{code, message}`.
 | --- | --- | --- |
 | <a name="fld-validatedocument.code"></a>`code` | `string` |  |
 | <a name="fld-validatedocument.message"></a>`message` | `string` |  |
+
+### <a name="val-resolvehref"></a>`resolveHref`
+
+```sml
+val resolveHref : Uri.t option * string -> Uri.t option
+```
+
+`resolveHref (baseUri, href)` resolves IRI reference `href` against
+optional `baseUri`, returning `NONE` if `href` is not a valid RFC 3987 IRI.
+
+**Example** `Option.map Uri.toString (resolveHref (SOME (Uri.parse (Uri.Rfc3987, "https://example.org/a/b.xml")), "../c.xml")) = SOME "https://example.org/c.xml"`
+
+### <a name="val-resolvearcs"></a>`resolveArcs`
+
+```sml
+val resolveArcs : extended_link -> traversal list
+```
+
+`resolveArcs ext` resolves all traversal arcs of extended link `ext` into
+concrete `(from, to)` endpoint pairs per XLink 1.1 section 5.1.3.
+
+Omitted `from` or `to` labels match all participating locators and
+resources of `ext` in document order.
+
+**Example** `case extractDocument (Xml.parse "<e xmlns:xl=\"http://www.w3.org/1999/xlink\" xl:type=\"extended\"><l xl:type=\"locator\" xl:href=\"u\" xl:label=\"a\"/><r xl:type=\"resource\" xl:label=\"b\"/><a xl:type=\"arc\" xl:from=\"b\" xl:to=\"a\"/></e>") of [ExtendedLink e] => List.length (resolveArcs e) = 1 | _ => false`
 
 ---
 

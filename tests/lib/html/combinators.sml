@@ -268,6 +268,25 @@ struct
       ()
     end
 
+  fun testAuditFixes () =
+    let
+      val btn = HtmlBuild.button [HtmlBuild.tabindex ~1] [HtmlBuild.txt "Focus"]
+      val () = check ("tabindex ~1 formats ASCII minus -1",
+                      Html.writeNode Html.defaultWriteConfig btn = "<button tabindex=\"-1\">Focus</button>")
+      val () = expectValidation ("combinator-breakout", "leading > in comment",
+                 fn () => HtmlBuild.comment ">x")
+      val () = expectValidation ("combinator-breakout", "leading -> in comment",
+                 fn () => HtmlBuild.comment "->x")
+      val () = expectValidation ("combinator-breakout", "nested <!-- in comment",
+                 fn () => HtmlBuild.comment "a<!--b")
+      val () = expectValidation ("combinator-breakout", "trailing <!- in comment",
+                 fn () => HtmlBuild.comment "a<!-")
+      val merged = HtmlBuild.frag [HtmlBuild.txt "a", HtmlBuild.txt "", HtmlBuild.txt "b", HtmlBuild.txt "c"]
+      val () = check ("frag coalesces adjacent text runs cleanly", merged = [Html.Text "abc"])
+    in
+      ()
+    end
+
   val tests =
     Test.describe "html/combinators"
       [Test.it "attributes" testAttributes,
@@ -275,7 +294,8 @@ struct
        Test.it "validation-and-breakout" testValidationAndBreakout,
        Test.it "document-and-page" testDocumentAndPage,
        Test.it "named-elements" testNamedElements,
-       Test.it "processing-instruction" testProcessingInstruction]
+       Test.it "processing-instruction" testProcessingInstruction,
+       Test.it "audit-fixes" testAuditFixes]
 end
 
 structure HtmlCombinatorsTestsMain = Main (struct val name = "html/combinators" val tests = HtmlCombinatorsTests.tests end)

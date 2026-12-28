@@ -187,7 +187,7 @@
 - `trap` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-trap) (`native`)
 - `Trapezium` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-trapezium) (`graphviz`)
 - `TravelTime` (con): [GEO_ROUTE](../gis-network/sig/GEO_ROUTE.md#con-traveltime) (`gis/network`)
-- `traversal` (type): [ARRAY2](../basis/sig/ARRAY2.md#type-traversal) (`basis`), [MONO_ARRAY2](../basis/sig/MONO_ARRAY2.md#type-traversal) (`basis`)
+- `traversal` (type): [ARRAY2](../basis/sig/ARRAY2.md#type-traversal) (`basis`), [MONO_ARRAY2](../basis/sig/MONO_ARRAY2.md#type-traversal) (`basis`), [XLINK](../xlink/sig/XLINK.md#type-traversal) (`xlink`)
 - `traversal` (val): [BASIS_DATA_ARB](../test/property-basis/sig/BASIS_DATA_ARB.md#val-traversal) (`test/property/basis`)
 - `TReal` (con): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#con-treal) (`asn1`), [CSV](../csv/sig/CSV.md#con-treal) (`csv`)
 - `treatment_effect` (type): [CAUSAL](../stats/sig/CAUSAL.md#type-treatment_effect) (`stats`)

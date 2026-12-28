@@ -444,6 +444,7 @@
 - `LocalDateTime` (con): [TOML](../toml/sig/TOML.md#con-localdatetime) (`toml`), [TOML_DATE_TIME](../toml/sig/TOML_DATE_TIME.md#con-localdatetime) (`toml`)
 - `localDateTime` (val): [TOML_BUILD](../toml/sig/TOML_BUILD.md#val-localdatetime) (`toml`)
 - `locale` (type): [CALENDAR_FORMAT](../calendar/sig/CALENDAR_FORMAT.md#type-locale) (`calendar`)
+- `LocalEndpoint` (con): [XLINK](../xlink/sig/XLINK.md#con-localendpoint) (`xlink`)
 - `localityName` (val): [PKI_OID](../pki/sig/PKI_OID.md#val-localityname) (`pki`)
 - `localizedEntry` (val): [INI_BUILD](../ini/sig/INI_BUILD.md#val-localizedentry) (`ini`)
 - `LocalLevel` (con): [STATE_SPACE](../stats/sig/STATE_SPACE.md#con-locallevel) (`stats`)

@@ -164,11 +164,79 @@ struct
         check ("host Latin Modern Math absent (skipped)", true)
     end
 
+  fun testStretchAssemblyInterpolationAndSpaceUnary () =
+    let
+      (* Synthetic vertical GlyphAssembly with full-connector extender (500/500/500):
+         must interpolate overlaps smoothly to hit targetPt = 30.0 pt (not collapse to 0.1 pt/step!). *)
+      val partBox = [
+        Geom2d.SegLine (Geom2d.pt (0.0, 0.0), Geom2d.pt (0.0, 500.0)),
+        Geom2d.SegLine (Geom2d.pt (0.0, 500.0), Geom2d.pt (200.0, 500.0)),
+        Geom2d.SegLine (Geom2d.pt (200.0, 500.0), Geom2d.pt (200.0, 0.0)),
+        Geom2d.SegLine (Geom2d.pt (200.0, 0.0), Geom2d.pt (0.0, 0.0))
+      ]
+      val baseFont = OpenTypeOutline.createTrueType {
+        familyName = "StretchAsmTest", styleName = "Regular", postScriptName = "StretchAsmTest-Regular",
+        unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0,
+        glyphs = [
+          {name = "lparen", codepoints = [40], advanceWidth = 200, lsb = 0, contours = [partBox]},
+          {name = "ext", codepoints = [0x239C], advanceWidth = 200, lsb = 0, contours = [partBox]},
+          {name = "top", codepoints = [0x239B], advanceWidth = 200, lsb = 0, contours = [partBox]}
+        ]
+      }
+      val mathBytes = OpenTypeMath.buildMathTable {
+        constants = OpenTypeMath.fallbackConstants 1000,
+        italicsCorrections = [],
+        topAccents = [],
+        vertVariants = [
+          (1, [], [
+            (1, 0, 200, 500, false),
+            (2, 500, 500, 500, true),
+            (3, 200, 0, 500, false)
+          ])
+        ],
+        minConnectorOverlap = 50
+      }
+      val mFont = OpenType.withRawTable (baseFont, "MATH", mathBytes)
+      val mt = OpenTypeMath.readMathTable mFont
+      val stretched = FontMath.stretchGlyph {
+        mathFont = mFont, mathTable = mt, codepoint = 40, glyphId = 1,
+        sizePt = 10.0, isVertical = true, targetPt = 30.0, centerOnAxis = true
+      }
+      val stretchedH = #ascentPt stretched + #descentPt stretched
+      val stretchedZero = FontMath.stretchGlyph {
+        mathFont = mFont, mathTable = mt, codepoint = 40, glyphId = 1,
+        sizePt = 0.0, isVertical = true, targetPt = 30.0, centerOnAxis = true
+      }
+      val stretchedHuge = FontMath.stretchGlyph {
+        mathFont = mFont, mathTable = mt, codepoint = 40, glyphId = 1,
+        sizePt = 10.0, isVertical = true, targetPt = 1.0e20, centerOnAxis = true
+      }
+
+      (* Unary minus after explicit \, space: "x = \, -1" must demote '-' to Ord (0 mu before '1'),
+         matching the '-' -> '1' spacing of "x = -1" rather than binary "x - 1". *)
+      val book = FontBook.default ()
+      val boxPlain = FontMath.typeset (book, cfg FontMath.TextStyle) "x = -1"
+      val boxSpaced = FontMath.typeset (book, cfg FontMath.TextStyle) "x = \\, -1"
+      val gsPlain = extractGlyphs boxPlain
+      val gsSpaced = extractGlyphs boxSpaced
+      val gapPlain = #xPt (List.nth (gsPlain, 3)) - #xPt (List.nth (gsPlain, 2))
+      val gapSpaced = #xPt (List.nth (gsSpaced, 3)) - #xPt (List.nth (gsSpaced, 2))
+    in
+      check ("stretchGlyph GlyphAssembly interpolates overlaps to hit targetPt = 30.0 pt exactly",
+             Real.abs (stretchedH - 30.0) < 0.2 andalso List.length (extractGlyphs stretched) = 7);
+      check ("stretchGlyph handles sizePt=0 and targetPt=1e20 safely without Overflow",
+             List.null (#prims stretchedZero) andalso Real.isFinite (#ascentPt stretchedHuge)
+             andalso List.length (extractGlyphs stretchedHuge) <= 70);
+      check ("unary minus after explicit \\, space still demotes to Ord (same '-' to '1' gap as x = -1)",
+             Real.abs (gapSpaced - gapPlain) < 0.05)
+    end
+
   val tests =
     Test.describe "font/math_latex"
       [Test.it "parser-coverage" testParserCoverage,
        Test.it "spacing-unary-demotion-cramped-lattice" testSpacingUnaryDemotionAndCrampedLattice,
-       Test.it "formulas-delimiters-and-system-math" testFormulasDelimitersAndSystemMath]
+       Test.it "formulas-delimiters-and-system-math" testFormulasDelimitersAndSystemMath,
+       Test.it "stretch-assembly-interpolation-and-space-unary" testStretchAssemblyInterpolationAndSpaceUnary]
 end
 
 structure FontMathTestsMain =

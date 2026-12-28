@@ -239,7 +239,7 @@ struct
     in
       if bc = 0 then
         if !(#eof br) then
-          fail (ETruncatedData, SOME (!(#pos br)), "unexpected end of JPEG entropy stream")
+          fail (ETruncatedData, SOME (brPos br), "unexpected end of JPEG entropy stream")
         else
           fail (EInvalidScan, SOME (!(#markerPos br)),
                 "unexpected marker 0xFF" ^ Int.fmt StringCvt.HEX (!(#marker br))
@@ -271,7 +271,7 @@ struct
     in
       if bc < 1 then
         if !(#eof br) then
-          fail (ETruncatedData, SOME (!(#pos br)), "unexpected end of JPEG entropy stream")
+          fail (ETruncatedData, SOME (brPos br), "unexpected end of JPEG entropy stream")
         else
           fail (EInvalidScan, SOME (!(#markerPos br)), "unexpected marker inside entropy stream")
       else
@@ -294,7 +294,7 @@ struct
       in
         if bc < n then
           if !(#eof br) then
-            fail (ETruncatedData, SOME (!(#pos br)),
+            fail (ETruncatedData, SOME (brPos br),
                   "unexpected end of JPEG entropy stream while reading bits")
           else
             fail (EInvalidScan, SOME (!(#markerPos br)),
@@ -402,6 +402,77 @@ struct
     in
       if mk <> 0 then (SOME (!(#markerPos br), mk, p), p)
       else (NONE, p)
+    end
+
+  (* Read raw byte from underlying byte source of a streaming bit reader. *)
+  fun brReadRawByte (br : bit_reader) : int =
+    if not (brEnsureData br) then
+      fail (ETruncatedData, SOME (brPos br), "unexpected end of JPEG stream")
+    else
+      let
+        val p = !(#pos br)
+        val b = u8 (!(#data br), p)
+      in
+        #pos br := p + 1;
+        b
+      end
+
+  fun brReadU16 (br : bit_reader) : int =
+    let
+      val hi = brReadRawByte br
+      val lo = brReadRawByte br
+    in
+      hi * 256 + lo
+    end
+
+  fun brSkipBytes (br : bit_reader, n : int) : unit =
+    let
+      fun loop left =
+        if left <= 0 then ()
+        else if not (brEnsureData br) then
+          fail (ETruncatedData, SOME (brPos br), "truncated JPEG marker segment payload")
+        else
+          let
+            val p = !(#pos br)
+            val avail = !(#len br) - p
+            val take = Int.min (left, avail)
+          in
+            #pos br := p + take;
+            loop (left - take)
+          end
+    in
+      loop n
+    end
+
+  (* Read the next marker code after an entropy scan completes (for streaming readers). *)
+  fun brReadNextMarker (br : bit_reader) : int =
+    let
+      val mkRef = #marker br
+      val () = (#bitCount br := 0; #bitBuf br := 0w0)
+    in
+      if !mkRef <> 0 then
+        let val m = !mkRef
+        in mkRef := 0; m end
+      else
+        let
+          val b0 = brReadRawByte br
+          val () =
+            if b0 <> 0xFF then
+              fail (EInvalidMarker, SOME (brPos br - 1),
+                    "expected 0xFF marker prefix after JPEG scan")
+            else ()
+          fun skipFF () =
+            let val b = brReadRawByte br
+            in
+              if b = 0xFF then skipFF ()
+              else if b = 0x00 then
+                fail (EInvalidMarker, SOME (brPos br - 1),
+                      "illegal stuffed 0xFF 0x00 outside entropy data")
+              else b
+            end
+        in
+          skipFF ()
+        end
     end
 
   (* ---- ITU-T T.81 MSB-first byte-stuffed entropy bit writer ---- *)

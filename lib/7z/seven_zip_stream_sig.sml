@@ -1,6 +1,8 @@
-(* Constant-memory 7z streaming writer (with seek-backpatched SignatureHeader,
-   solid & non-solid folder streaming, zero-recompression raw folder copying,
-   and multi-volume splitting) and single-pass solid-block pull reader.
+(* Constant-memory 7z streaming writer and single-pass solid-block pull reader.
+
+   Supports seek-backpatched SignatureHeader, solid and non-solid folder
+   streaming, zero-recompression raw folder copying, and lazy single-folder
+   sequential reading.
 
    Area: Compression and archives *)
 signature SEVEN_ZIP_STREAM =

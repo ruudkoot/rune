@@ -6,7 +6,28 @@ struct
     Int.max (1, (PngChunks.channelsOfColorType colorType * bitDepth) div 8)
 
   fun rowBytes (width : int, colorType : int, bitDepth : int) : int =
-    (width * PngChunks.channelsOfColorType colorType * bitDepth + 7) div 8
+    let
+      val chans = PngChunks.channelsOfColorType colorType
+    in
+      if width <= 0 orelse chans <= 0 then
+        PngChunks.fail (PngChunks.InvalidHeader, NONE, "non-positive scanline width or channels")
+      else if bitDepth < 8 then
+        let val spb = 8 div bitDepth
+        in (width - 1) div spb + 1 end
+      else
+        let
+          val bytesPerPx = chans * (bitDepth div 8)
+          val maxI =
+            case Int.maxInt of
+              SOME m => m
+            | NONE => 4611686018427387903
+        in
+          if width > maxI div bytesPerPx then
+            PngChunks.fail (PngChunks.LimitExceeded, NONE, "PNG scanline width overflows integer")
+          else
+            width * bytesPerPx
+        end
+    end
 
   fun unfilterRow {
     src : Word8Vector.vector,

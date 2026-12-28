@@ -62,7 +62,9 @@ struct
       val parts = String.fields (fn c => c = #"/") path
       val kept = List.filter (fn p => p <> ".") parts
     in
-      String.concatWith "/" kept
+      case kept of
+        [""] => "/"
+      | _ => String.concatWith "/" kept
     end
 
   fun drive path =
@@ -77,7 +79,7 @@ struct
         val host = case authority of NONE => "" | SOME name => decode name
         val () =
           if CharVector.exists (fn c => c = #"\000") (host ^ path)
-             orelse CharVector.exists (fn c => Char.contains "@\\/" c) host
+             orelse CharVector.exists (fn c => Char.contains "@\\/:" c) host
           then raise Invalid
           else ()
         val isLocal = host = "" orelse lower host = "localhost"
@@ -87,17 +89,19 @@ struct
         | Windows =>
             if not (wtf8 (host ^ path)) then raise Invalid
             else if not isLocal then
-              SOME {path = "//" ^ host ^ path, key = dots ("//" ^ lower host ^ path)}
+              SOME {path = "//" ^ host ^ path, key = "//" ^ lower host ^ dots path}
             else
               let val unrooted = String.extract (path, 1, NONE) in
                 if drive unrooted then
                   SOME {
                     path = unrooted,
-                    key = String.str (Char.toUpper (String.sub (unrooted, 0))) ^ dots (String.extract (unrooted, 1, NONE))
+                    key = String.str (Char.toUpper (String.sub (unrooted, 0))) ^ ":" ^ dots (String.extract (unrooted, 2, NONE))
                   }
                 else NONE
               end
       end
+
+  fun keepHostChar c = Uri.isUnreserved c
 
   fun keepPathChar c =
     Uri.isUnreserved c orelse c = #"/" orelse c = #":"
@@ -115,7 +119,23 @@ struct
             val () = if wtf8 path then () else raise Invalid
           in
             if drive path then parse ("file:///" ^ encode path)
-            else if String.isPrefix "//" path then parse ("file:" ^ encode path)
+            else if String.isPrefix "//" path then
+              let
+                val afterSlashes = String.extract (path, 2, NONE)
+              in
+                case CharVector.findi (fn (_, c) => c = #"/") afterSlashes of
+                  NONE => raise Invalid
+                | SOME (i, _) =>
+                    let
+                      val host = String.substring (afterSlashes, 0, i)
+                      val rest = String.extract (afterSlashes, i, NONE)
+                    in
+                      if host = "" orelse CharVector.exists (fn c => Char.contains "@\\/:" c) host
+                         orelse rest = "/"
+                      then raise Invalid
+                      else parse ("file://" ^ Uri.percentEncode keepHostChar host ^ encode rest)
+                    end
+              end
             else raise Invalid
           end
 end

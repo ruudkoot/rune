@@ -76,10 +76,73 @@ struct
              andalso String.isSubstring "F major" pretty)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. SMPTE 25fps / 29.97fps / 30fps preserved across midicsv roundtrip *)
+      fun smpteCsvRt rate =
+        let
+          val d : MidiSmf.smf = {
+            format = MidiSmf.Format0,
+            division = MidiSmf.Smpte {rate = rate, ticksPerFrame = 40},
+            tracks = [MidiSmf.makeTrack [{delta = 0, tick = IntInf.fromInt 0, event = MidiMsg.SmfMeta MidiMsg.MetaEndOfTrack}]],
+            extraChunks = []
+          }
+          val rt = MidiText.fromMidiCsv (MidiText.toMidiCsv d)
+        in #division rt = MidiSmf.Smpte {rate = rate, ticksPerFrame = 40} end
+      val smpteAllOk =
+        smpteCsvRt MidiMsg.Fps24 andalso smpteCsvRt MidiMsg.Fps25
+        andalso smpteCsvRt MidiMsg.Fps29_97Drop andalso smpteCsvRt MidiMsg.Fps30
+
+      (* 2. Untrusted MetaTimeSignature denomExp = 255 in toPretty and huge int in fromMidiCsv never overflow *)
+      val hugeDenomDoc : MidiSmf.smf = {
+        format = MidiSmf.Format0, division = MidiSmf.Ppqn 480,
+        tracks = [MidiSmf.makeTrack [
+          {delta = 0, tick = IntInf.fromInt 0, event = MidiMsg.SmfMeta (MidiMsg.MetaTimeSignature {numerator = 4, denomExp = 255, clocksPerClick = 24, thirtySecondsPerQuarter = 8})},
+          {delta = 0, tick = IntInf.fromInt 0, event = MidiMsg.SmfMeta MidiMsg.MetaEndOfTrack}
+        ]],
+        extraChunks = []
+      }
+      val prettySafe = String.isSubstring "TimeSig 4/" (MidiText.toPretty 80 hugeDenomDoc)
+      val hugeIntCsv = "0, 0, Header, 0, 1, 480\n1, 0, Start_track\n1, 0, Note_on_c, 0, 99999999999999999999999999999, 100\n1, 0, End_track\n0, 0, End_of_file\n"
+      val csvOverflowSafe = length (#tracks (MidiText.fromMidiCsv hugeIntCsv)) = 1
+
+      (* 3. replaceTrackNotes with unsorted back-to-back same-pitch notes places NoteOff before NoteOn *)
+      val base0 : MidiSmf.smf = {
+        format = MidiSmf.Format0, division = MidiSmf.Ppqn 480,
+        tracks = [MidiSmf.makeTrack [{delta = 0, tick = IntInf.fromInt 0, event = MidiMsg.SmfMeta MidiMsg.MetaEndOfTrack}]],
+        extraChunks = []
+      }
+      val notesUnsorted : MidiEdit.note_event list = [
+        {track = 0, channel = 0, key = 60, onTick = IntInf.fromInt 480, durationTicks = IntInf.fromInt 480, onVelocity = 90, offVelocity = 0},
+        {track = 0, channel = 0, key = 60, onTick = IntInf.fromInt 0, durationTicks = IntInf.fromInt 480, onVelocity = 100, offVelocity = 0}
+      ]
+      val repDoc = MidiEdit.replaceTrackNotes (0, notesUnsorted, base0)
+      val repNotes = MidiEdit.allNotes repDoc
+
+      (* 4. scaleVelocity and quantize handle NaN/huge values safely; buildSmf clamps ppqn = 0 *)
+      val nanR = 0.0 / 0.0
+      val scaledSafe = MidiEdit.scaleVelocity {factor = nanR} (MidiEdit.scaleVelocity {factor = 1e30} repDoc)
+      val quantSafe = MidiEdit.quantize {gridBeats = Rational.one, swing = nanR, strength = 1.0} repDoc
+      val zeroPpqnBuilt = MidiBuild.buildSmf {
+        ppqn = 0, bpm = 120.0, timeSig = {numerator = 4, denomExp = 2}, keySig = {sharpsFlats = 0, isMinor = false}, tracks = []
+      }
+    in
+      check ("midicsv roundtrips all 4 SMPTE rates accurately and survives denomExp=255 / huge CSV ints",
+             smpteAllOk andalso prettySafe andalso csvOverflowSafe);
+      check ("replaceTrackNotes orders NoteOff before NoteOn on back-to-back same-pitch notes",
+             length repNotes = 2
+             andalso List.map #durationTicks repNotes = [IntInf.fromInt 480, IntInf.fromInt 480]);
+      check ("MidiEdit scaleVelocity/quantize guard NaN/Inf and MidiBuild clamps ppqn=0",
+             length (MidiEdit.allNotes scaledSafe) = 2
+             andalso length (MidiEdit.allNotes quantSafe) = 2
+             andalso #division zeroPpqnBuilt = MidiSmf.Ppqn 1)
+    end
+
   val tests =
     Test.describe "midi/edit_build_text"
       [Test.it "surgical-edit-transpose-quantize-merge-split" testSurgicalEditTransposeQuantizeAndMergeSplit,
-       Test.it "midi-text-interchange" testMidiTextInterchange]
+       Test.it "midi-text-interchange" testMidiTextInterchange,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MidiEditBuildTextMain = Main (struct val name = "midi/edit_build_text" val tests = MidiEditBuildTextTests.tests end)

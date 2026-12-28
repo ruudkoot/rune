@@ -215,12 +215,189 @@ struct
       check ("ArjStream.writeToOutstream roundtrip", got = Byte.stringToBytes "arj-writeToOutstream")
     end
 
+  fun testStreamSecurityAndEditorComposition () =
+    let
+      (* 1. ArjStream enforces maxCompressionRatio and maxTotalUncompressed *)
+      val zeros64k = Word8Vector.tabulate (65536, fn _ => 0w0)
+      val bombArj = Arj.createBytes Arj.defaultWriteOptions [
+        {header = Arj.makeEntryHeader "z1.bin", data = zeros64k}
+      ]
+      val ratioOpts : Arj.read_options = {
+        limits = {
+          maxEntries = SOME 100,
+          maxEntryUncompressed = SOME (IntInf.fromInt 1000000),
+          maxTotalUncompressed = SOME (IntInf.fromInt 1000000),
+          maxCompressionRatio = SOME 10,
+          ratioMinBytes = IntInf.fromInt 1024,
+          maxHeaderBytes = 2600,
+          maxExtendedHeaders = 64,
+          maxExtendedHeaderBytes = 65536,
+          maxScanBytes = IntInf.fromInt 4096,
+          allowPrefixBytes = true,
+          allowTrailingBytes = true,
+          allowDuplicateNames = true,
+          allowEncrypted = true,
+          strictLzssDistances = true
+        },
+        encodingOverride = NONE,
+        textErrorMode = Encoding.Strict,
+        normalizeTextMode = false
+      }
+      val () = Expect.raises ("ArjStream enforces maxCompressionRatio",
+        fn Arj.ArjError {kind = Arj.RatioLimitExceeded, ...} => true | _ => false,
+        fn () =>
+          let val r = ArjStream.readFromBytes ratioOpts bombArj
+              val se = Option.valOf (ArjStream.nextEntry r)
+          in ignore (ArjStream.readAll se) end)
+
+      val twoStored = Arj.createBytes Arj.defaultWriteOptions [
+        {header = {name = "p1.bin", fileType = ArjFormat.Binary, method = SOME ArjFormat.Store,
+                   mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE,
+                   comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0,
+                   encryption = NONE, passwordModifier = NONE},
+         data = Word8Vector.tabulate (3000, fn _ => 0w1)},
+        {header = {name = "p2.bin", fileType = ArjFormat.Binary, method = SOME ArjFormat.Store,
+                   mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE,
+                   comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0,
+                   encryption = NONE, passwordModifier = NONE},
+         data = Word8Vector.tabulate (3000, fn _ => 0w2)}
+      ]
+      val totOpts : Arj.read_options = {
+        limits = {
+          maxEntries = SOME 100,
+          maxEntryUncompressed = SOME (IntInf.fromInt 4000),
+          maxTotalUncompressed = SOME (IntInf.fromInt 5000),
+          maxCompressionRatio = NONE,
+          ratioMinBytes = IntInf.fromInt 1024,
+          maxHeaderBytes = 2600,
+          maxExtendedHeaders = 64,
+          maxExtendedHeaderBytes = 65536,
+          maxScanBytes = IntInf.fromInt 4096,
+          allowPrefixBytes = true,
+          allowTrailingBytes = true,
+          allowDuplicateNames = true,
+          allowEncrypted = true,
+          strictLzssDistances = true
+        },
+        encodingOverride = NONE,
+        textErrorMode = Encoding.Strict,
+        normalizeTextMode = false
+      }
+      val () = Expect.raises ("ArjStream enforces maxTotalUncompressed across entries",
+        fn Arj.ArjError {kind = Arj.OutputLimitExceeded, ...} => true | _ => false,
+        fn () =>
+          let val r = ArjStream.readFromBytes totOpts twoStored
+              val _ = ArjStream.readAll (Option.valOf (ArjStream.nextEntry r))
+              val se2 = Option.valOf (ArjStream.nextEntry r)
+          in ignore (ArjStream.readAll se2) end)
+
+      (* 2. ArjStream skips decoy 0x60 0xEA claiming huge bSz right before real ARJ *)
+      val smallArj = Arj.createBytes Arj.defaultWriteOptions [{header = Arj.makeEntryHeader "ok.txt", data = Byte.stringToBytes "hi"}]
+      val decoyStub = Word8Vector.fromList [0wx60, 0wxEA, 0wxFF, 0wx09, 0wx00, 0wx00]
+      val withDecoy = Word8Vector.concat [decoyStub, smallArj]
+      val rDecoy = ArjStream.readFromBytes Arj.defaultReadOptions withDecoy
+      val seDecoy = Option.valOf (ArjStream.nextEntry rDecoy)
+      val () = check ("ArjStream skips decoy header claiming >EOF body",
+        Byte.bytesToString (ArjStream.readAll seDecoy) = "hi")
+
+      (* 3. ArjStream strictLimits rejects trailing bytes and duplicates *)
+      val strictOpts = {limits = Arj.strictLimits, encodingOverride = NONE, textErrorMode = Encoding.Strict, normalizeTextMode = false}
+      val () = Expect.raises ("ArjStream finishReader enforces allowTrailingBytes=false",
+        fn Arj.ArjError {kind = Arj.CorruptHeader, ...} => true | _ => false,
+        fn () =>
+          let val r = ArjStream.readFromBytes strictOpts (Word8Vector.concat [smallArj, Byte.stringToBytes "JUNK"])
+          in ignore (ArjStream.finishReader r) end)
+
+      (* 4. ArjEditor rename + replace composition & clearing GARBLED_FLAG after full decrypt *)
+      val base = Arj.createBytes Arj.defaultWriteOptions [
+        {header = Arj.makeEntryHeader "a.txt", data = Byte.stringToBytes "old-a"},
+        {header = Arj.makeEntryHeader "b.txt", data = Byte.stringToBytes "old-b"}
+      ]
+      val ed = ArjEditor.openBytes base
+      val () = ArjEditor.rename ed {from = "a.txt", to = "a_new.txt"}
+      val () = ArjEditor.replaceBytes ed ("a_new.txt", Byte.stringToBytes "new-a")
+      val () = ArjEditor.replaceBytes ed ("b.txt", Byte.stringToBytes "new-b")
+      val () = ArjEditor.rename ed {from = "b.txt", to = "b_new.txt"}
+      val outBytes = ArjEditor.commitToBytes Arj.defaultWriteOptions ed
+      val () = ArjEditor.close ed
+      val aOut = Arj.openBytes outBytes
+      val () = check ("rename then replace preserves renamed name and new data",
+        case Arj.find (aOut, "a_new.txt") of
+          SOME e => Byte.bytesToString (Arj.readEntry (aOut, e)) = "new-a"
+        | NONE => false)
+      val () = check ("replace then rename preserves renamed name and new data",
+        case Arj.find (aOut, "b_new.txt") of
+          SOME e => Byte.bytesToString (Arj.readEntry (aOut, e)) = "new-b"
+        | NONE => false)
+      val () = Arj.close aOut
+
+      (* Encrypt then fully decrypt: Main Header garbled flag & encryption must clear *)
+      val encOpts : Arj.write_options = {
+        archiveName = "e.arj", comment = "", defaultMethod = ArjFormat.CompressedMost,
+        fallbackToStore = true, hostOs = ArjFormat.Unix, encoding = Encoding.Cp437,
+        ansiCodepage = false, emitR9Timestamps = false, prefix = Word8Vector.fromList [],
+        reproducible = false, fixedTime = NONE, sortEntries = false,
+        encryption = SOME (ArjFormat.Gost256, "pw"), passwordModifier = SOME 0wx11,
+        protectionFactor = NONE, maxStreamBufferBytes = 1048576
+      }
+      val encArj = Arj.createBytes encOpts [{header = Arj.makeEntryHeader "sec.txt", data = Byte.stringToBytes "secret data"}]
+      val edDec = ArjEditor.openBytes encArj
+      val () = ArjEditor.setEncryption edDec {name = "sec.txt", oldPassword = SOME "pw", newEncryption = NONE}
+      val decArj = ArjEditor.commitToBytes Arj.defaultWriteOptions edDec
+      val () = ArjEditor.close edDec
+      val aDec = Arj.openBytes decArj
+      val () = check ("decrypting all entries clears main header garbled flag",
+        not (#garbled (#flags (Arj.mainHeader aDec))) andalso #encryption (Arj.mainHeader aDec) = ArjFormat.NoEncryption)
+      val () = check ("decrypted entry readable without password",
+        Byte.bytesToString (Arj.readEntry (aDec, Arj.entryAt (aDec, 0))) = "secret data")
+      val () = Arj.close aDec
+
+      (* 5. appendToFile with non-empty opts.prefix does not corrupt archive *)
+      val pfxPath = OS.FileSys.tmpName ()
+      val () = Arj.createFile Arj.defaultWriteOptions pfxPath [{header = Arj.makeEntryHeader "one.txt", data = Byte.stringToBytes "1"}]
+      val pfxOpts : Arj.write_options = {
+        archiveName = "p.arj", comment = "", defaultMethod = ArjFormat.CompressedMost,
+        fallbackToStore = true, hostOs = ArjFormat.Unix, encoding = Encoding.Cp437,
+        ansiCodepage = false, emitR9Timestamps = false, prefix = Byte.stringToBytes "SFX-STUB-PREFIX",
+        reproducible = false, fixedTime = NONE, sortEntries = false,
+        encryption = NONE, passwordModifier = NONE,
+        protectionFactor = NONE, maxStreamBufferBytes = 1048576
+      }
+      val () = ArjEditor.appendToFile pfxOpts pfxPath [{header = Arj.makeEntryHeader "two.txt", data = Byte.stringToBytes "2"}]
+      val () = Arj.withArchive pfxPath (fn a =>
+        check ("appendToFile with prefix opts produces valid 2-entry archive",
+          Arj.entryCount a = 2 andalso Byte.bytesToString (Arj.readEntry (a, Arj.entryAt (a, 1))) = "2"))
+      val () = OS.FileSys.remove pfxPath handle _ => ()
+
+      (* 6. ArjFs enforces stricter extract_options.readOptions.limits even on archive opened leniently *)
+      val dstDir = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove dstDir handle _ => ()
+      val tightExtract : ArjFs.extract_options = {
+        readOptions = ratioOpts,
+        overwrite = ArjFs.Overwrite,
+        symlinks = ArjFs.SymlinkReject,
+        hardlinks = ArjFs.HardlinkReject,
+        specialDevices = ArjFs.SpecialReject,
+        restoreTimestamps = true,
+        restorePermissions = true,
+        stripSpecialModeBits = true,
+        password = NONE,
+        chapter = NONE,
+        filter = NONE
+      }
+      val () = Expect.raises ("ArjFs enforces extract_options ratio limit even when archive opened leniently",
+        fn Arj.ArjError {kind = Arj.RatioLimitExceeded, ...} => true | _ => false,
+        fn () => ignore (ArjFs.extractToDir tightExtract {archive = Arj.openBytes bombArj, destDir = dstDir}))
+      val () = OS.FileSys.rmDir dstDir handle _ => ()
+    in () end
+
   val tests =
     Test.describe "arj/stream_editor_fs" [
       Test.it "streaming-write-and-1byte-pull" testStreamingWriteAndPull,
       Test.it "write-to-outstream" testWriteToOutstream,
       Test.it "surgical-editor-raw-copy-and-append" testSurgicalEditorAndAppend,
-      Test.it "arj-fs-pack-extract-and-jails" testArjFsAndSecurity
+      Test.it "arj-fs-pack-extract-and-jails" testArjFsAndSecurity,
+      Test.it "stream-security-and-editor-composition" testStreamSecurityAndEditorComposition
     ]
 end
 

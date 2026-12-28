@@ -1,7 +1,7 @@
 {
  "signatures": {
   "FORMULA": {
-   "doc": "Shared spreadsheet formula lexer, parser, AST, dialect converter, relative\naddress shifter, dependency extractor, and pure-SML evaluator for both\nECMA-376 SpreadsheetML (`ExcelA1`) and OASIS OpenFormula (`OpenFormula`).\n\nCell coordinates use canonical 0-based indices (`col = 0` is `\"A\"`,\n`row = 0` is row `1`), eliminating the 0-based vs 1-based drift between\n`lib/ooxml` and `lib/odf`.\n\n",
+   "doc": "Spreadsheet formula parser, AST, dialect converter, shifter, and evaluator.\n\nSupports both ECMA-376 SpreadsheetML (`ExcelA1`) and OASIS OpenFormula\n(`OpenFormula`) dialects over canonical 0-based worksheet coordinates\n(`col = 0` is `\"A\"`, `row = 0` is row `1`).\n\n",
    "page": "sig/FORMULA.md",
    "members": [
     {

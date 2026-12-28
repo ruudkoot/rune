@@ -1,10 +1,10 @@
-(* Source positions, byte offsets, spans, and structured WHATWG parse/build
-   diagnostics for HTML5 tokenization, tree building, and serialization
+(* Source positions, spans, and structured WHATWG HTML5 diagnostics
    (delegating to `SourcePos`).
 
-   Byte offsets use `IntInf.int` for large-stream safety on both 31-bit and
-   63-bit hosts. Line and column numbers are 1-based, with columns counted in
-   Unicode scalar values.
+   Used across HTML5 tokenization, tree building, validation, and
+   serialization. Byte offsets use `IntInf.int` for large-stream safety on
+   both 31-bit and 63-bit hosts. Line and column numbers are 1-based, with
+   columns counted in Unicode scalar values.
 
    Area: XML and Web *)
 signature HTML_POS =
