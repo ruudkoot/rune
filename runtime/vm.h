@@ -558,9 +558,11 @@ typedef struct StackSeen {
    wait for there, its mask or not (vm_pending_bit, Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
    (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
    clears it as it takes the request (register/interp.c, reg_poll_slow), and
-   nothing else does. */
+   nothing else does. INTERRUPT_STOP: another worker stops the world or has
+   an interrupt for the fiber that runs here (runtime/world.h). */
 #define INTERRUPT_PENDING 4
 #define INTERRUPT_TURN 8
+#define INTERRUPT_STOP 16
 /* Fiber.pending: the limits passed, a bit each (1 << LIMIT_STACK, 1 <<
    LIMIT_HEAP); the user's interrupt, which another fiber's poll found; one
    for its next poll, an alarm's or, in the fiber that catches the user's, a
@@ -650,16 +652,11 @@ typedef struct Fibers {
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
     /* what the program waits for from outside: how many operations and times,
-       an alarm among them; the turns until the context is looked at while
-       fibers are ready; the operation that a primitive called again is to
-       find, and that one is (comes_back); records of times that are free */
+       an alarm among them; records of times that are free */
     size_t nwaiting;
     size_t nlined;           /* the fibers that stand in lines */
-    int64_t turns;
-    int coming;
-    struct IoOp *answer;
     struct FiberTime *times;
-    Timer alarm;             /* the program's alarm (posix_alarm), and who set it, NULL once that one has ended */
+    struct FiberTime *alarm; /* the program's alarm (posix_alarm), NULL for none, and who set it, NULL once that one has ended */
     Fiber *alarm_of;
     Fiber *catches;          /* the one that the user's interrupt is for: who called rt_interrupt_catch last; NULL before that, and once it has ended */
     StackSeen unseen;        /* the summary of a stack that has none */
@@ -911,6 +908,9 @@ typedef struct VM {
        (runtime/io_ops.h), NULL until it is asked for (fiber_io); a signal's
        handler reads it */
     struct Io *io;
+    int64_t turns;           /* until the context is looked at while fibers are ready */
+    int coming;              /* a primitive is called again (comes_back), and the operation that it is to find */
+    struct IoOp *answer;
 
     /* ---- the worker's: its counts */
     size_t gc_stress;        /* --gc-stress N: collect before every Nth allocation; 0 = off (set aside where the runtime begins) */
@@ -949,6 +949,7 @@ typedef struct VM {
     struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
 
     struct VM *next_worker;  /* (FOR_WORKERS) */
+    struct Worker *own;      /* what a worker among several has of its own (runtime/world.h); NULL where it is the only one */
 
     /* ---- native code made for fibers (register/jit/aot.c): where it goes
        on with the running fiber, and the pc its frame has there, should the
@@ -963,7 +964,8 @@ typedef struct VM {
 } VM;
 
 typedef struct VMShared {
-    VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
+    VM *workers;             /* every worker of the program's (FOR_WORKERS), the first the one it began with */
+    struct World *world;     /* what they have between them (runtime/world.h); NULL where there is one */
     Fiber *fibers;           /* and every fiber, running or not, each with a stack that may hold
                                 addresses of the JIT's code (reg_stacks_each), and the structs that wait for one */
     Fibers sched;
@@ -1460,6 +1462,11 @@ int file_waits(VM *vm, OpenFile *f, int prim);
    fiber at its next poll; or here, by the thread, where no fiber may wait */
 void file_room_soon(VM *vm, OpenFile *f);
 void file_room(VM *vm, OpenFile *f);
+/* Of several workers: before a primitive takes the place of what it writes to
+   f, which another worker's collection may move while this waits: what the
+   thread itself would have to wait for first, it waits for here */
+void file_waited_for(VM *vm, OpenFile *f);
+static inline void file_waited(VM *vm, OpenFile *f) { if (vm->shared->world) file_waited_for(vm, f); }
 /* more than that behind: the line that a fiber waits in until it is not, and
    in *mark what it waits for there; or NULL */
 struct FiberLine *file_behind(const VM *vm, OpenFile *f, uint64_t *mark);
@@ -1982,6 +1989,11 @@ void isa_fiber_top(VM *vm);
 /* ... and f, which waits at the RESULT of its ENTER of v, put back to the
    start of that ENTER */
 void isa_fiber_again(VM *vm, Fiber *f, Value v);
+/* Several workers (world.h): whether this instruction set has a loop for
+   them; and what one would make of the shared part when it first asks, made
+   now, since others are about to ask as well (world_start) */
+int vm_isa_many(void);
+void vm_isa_workers(VM *vm);
 /* what the instruction set tells at the end of a run (--jit-stats,
    RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
    the JIT's state, whose code the VM's thread may still have frames of

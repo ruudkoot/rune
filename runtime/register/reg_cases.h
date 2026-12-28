@@ -227,7 +227,7 @@ CASE(PRIM) {
     if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;
     for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));
     SYNC();
-    int r = prim_table[a](vm);
+    int r = CALL_PRIM(a);
     if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
     RELOAD();
     /* 1: it raised, and the handler has its exception (vm_raise) */
@@ -249,7 +249,7 @@ CASE(PRIMPUSH) {
     /* one that says PRIM_NEW_WORLD has put another program here
        (Runtime.restore): RELOAD takes its code again, and the pc with
        it, and the JIT's view of the program is made again */
-    int r = prim_table[a](vm);
+    int r = CALL_PRIM(a);
     if (a == PRIM_foreign || a == PRIM_address_call) count = vm->instructions; /* bounded callbacks executed instructions */
     if (r == PRIM_NEW_WORLD) NEW_PROGRAM();
     RELOAD();

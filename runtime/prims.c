@@ -1209,7 +1209,10 @@ static int p_posix_dup2(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_dup2");
     int old = (int)val_imm(ARG(1)), new = (int)val_imm(ARG(0));
     int64_t r;
-    if (vm->io && old != new && sys_desc_kind(old) >= 0) (void)fiber_close_known(vm, new, &r);
+    if (old != new && sys_desc_kind(old) >= 0 && fiber_close_known(vm, new, old, &r)) {
+        if (r < 0) sys_set_errno((int)-r);
+        return ret(vm, 2, mk_int(r < 0 ? -1 : new));
+    }
     return ret(vm, 2, mk_int(sys_dup2(old, new)));
 }
 
@@ -1226,8 +1229,8 @@ static int p_posix_pipe(VM *vm) {
    so: the interrupt raised, the caller's arity arguments popped, where the
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
 /* the flag a wait of the system layer looks at, where the program catches
-   the user's interrupt */
-static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->interrupt : NULL; }
+   the user's interrupt: its first worker's, which the handler sets */
+static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->shared->workers->interrupt : NULL; }
 /* an interrupt ended a wait in place (EINTR): whether it is the running
    fiber's to raise. Where not, the wait goes on, the mask holding it or the
    fiber it is for having been told */
@@ -1236,7 +1239,7 @@ static int wait_cut(VM *vm) { fiber_interrupt_found(vm); return vm_interrupted(v
 static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
     int64_t got;
     *raised = 0;
-    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm_asked(vm) & 1))
+    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm_asked(vm->shared->workers) & 1))
         if (wait_cut(vm)) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
@@ -2418,8 +2421,9 @@ static int p_utf8_decode(VM *vm) {
    does: what owns the file owns all the program writes there
    (docs/plans/repl.md, D18 and M10; runtime/files.c) */
 static inline int print_to(VM *vm, int i, const char *prim) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     OpenFile *f = file_standard(vm, i);
+    file_waited(vm, f);
+    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     if (file_put(vm, f, obj_bytes(s), obj_length(s), s) > 0) file_room_soon(vm, f);
     return ret(vm, 1, mk_unit());
 }
@@ -2557,6 +2561,7 @@ static int p_file_wait(VM *vm) {
 }
 static int p_file_write(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_write");
+    if (f) file_waited(vm, f);
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_write");
     if (!f) { vm->fiber->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     if (f->nin) file_read_back(f);
@@ -3623,8 +3628,10 @@ static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
     vm->shared->sched.catches = vm->fiber;   /* the last that asks (D53) */
-    /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B) */
-    return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm) == 0));
+    /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B);
+       of the program's first worker, whichever asks */
+    VM *first = vm->shared->workers;
+    return ret(vm, 1, mk_bool(sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first) == 0));
 }
 
 /* rt_uncaught f: what an uncaught exception leaves to be run (vm_last_words) */
@@ -3642,7 +3649,9 @@ static int p_rt_interrupt_mask(VM *vm) {
     int was = vm->fiber->interrupt_mask;
     vm->fiber->interrupt_mask = val_imm(ARG(0)) != 0;
     vm_limit_mask(vm, vm->fiber->interrupt_mask);
-    /* a limit's exception that waited for the mask first, then the user's interrupt */
+    /* a limit's exception that waited for the mask first, then the user's
+       interrupt, which another worker may be about to find */
+    fiber_interrupt_found(vm);
     if (vm_limit_due(vm)) { vm->sp -= 1; return vm_limit_raise(vm); }
     if (vm_interrupted(vm)) { vm->sp -= 1; return vm_interrupt(vm); }
     return ret(vm, 1, mk_bool(was));
@@ -4672,7 +4681,7 @@ static int p_net_shutdown(VM *vm) {
 static int p_net_close(VM *vm) {
     int h = net_int(vm, ARG(0), "net_close");
     int64_t r;
-    return ret(vm, 1, mk_int(fiber_close_known(vm, h, &r) ? r : sys_net_close(h)));
+    return ret(vm, 1, mk_int(fiber_close_known(vm, h, -1, &r) ? r : sys_net_close(h)));
 }
 static int p_net_local(VM *vm) {
     int h = net_int(vm, ARG(1), "net_local"), cap;

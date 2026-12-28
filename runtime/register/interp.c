@@ -111,12 +111,15 @@ int vm_run(VM *vm) {
    VM resumed from an image (runtime/image.c) enters here too, its built-in
    exceptions and frames being those of the image. */
 int vm_loop(VM *vm) {
-    vm->callback_loop = vm_callback_loop;
+    if (!vm->callback_loop) vm->callback_loop = vm_callback_loop;
     make_room(vm);
 #ifndef RUNE_ROOTS_ALL   /* the switch: every register a root, as before heap-layout M6 */
-    vm->shared->frame_live = reg_frame_live;
-    vm->shared->frame_more = reg_frame_more;
+    if (!vm->shared->frame_live) {   /* (once: another worker's collection may be about to ask) */
+        vm->shared->frame_live = reg_frame_live;
+        vm->shared->frame_more = reg_frame_more;
+    }
 #endif
+    if (vm->shared->world) return loop_many(vm);
 #ifdef RUNE_BARRIER_CARDS
     heap_cards(vm);
 #endif
@@ -224,5 +227,6 @@ int vm_jit_env(const char *mode, int *out) {
    native foreign-call frame is parked below the callback delimiter. */
 int vm_callback_loop(VM *vm) {
     make_room(vm);
+    if (vm->shared->world) return loop_many(vm);
     return vm->shared->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
 }

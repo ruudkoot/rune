@@ -302,7 +302,17 @@ struct
                "  }",
                "}",
                "",
-               "#define RUNE_PRIM_LIST(X) \\"]
+               "/* those that touch more than the heap and what the worker has to itself: the",
+               "   effect System of src/isa/isa.sml, or one that counts as it (runtime/world.h) */",
+               "#define RUNE_SYSTEM_PRIMS(X) \\"]
+            @ (let
+                 fun touches (p : primitive) = List.exists (fn e => hasEffect (p, e)) [System, SavesImage, NewWorld, Switches]
+                 val qs = List.map #name (List.filter touches prims)
+                 fun lines [] = [""]
+                   | lines [q] = ["  X(" ^ q ^ ")", ""]
+                   | lines (q :: more) = ("  X(" ^ q ^ ") \\") :: lines more
+               in lines qs end)
+            @ ["#define RUNE_PRIM_LIST(X) \\"]
             @ List.map (fn (k, p : primitive) => "  X(" ^ #name p ^ ")" ^ (if k < n - 1 then " \\" else "")) ps
             @ ["",
                "#endif"])}

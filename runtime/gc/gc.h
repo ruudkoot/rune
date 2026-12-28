@@ -223,9 +223,11 @@ static inline size_t chunk_extent(const VM *vm, const Chunk *c) { return c->kind
    (copy.c), and the large-object space (los.c), which it marks. */
 void nursery_start(VM *vm, size_t bytes);   /* the nursery made, of bytes; 0: none */
 int nursery_draw(VM *vm);                   /* the worker's alloc another piece; 0: none is left, and a collection is due */
+size_t nursery_drawn(const VM *vm);         /* the bytes of the pieces drawn */
 void nursery_emptied(VM *vm);               /* a collection over: every piece in the pool again */
 void nursery_view(VM *vm);                  /* alloc the room of the worker's piece */
 char *piece_at(const VM *vm, size_t k);     /* where piece k begins */
+int piece_drawn(const VM *vm, size_t k);    /* whether a worker has drawn it */
 /* its objects, piece by piece: with every worker stopped */
 void nursery_settle(VM *vm);                /* what each piece holds in GcState.pieces, a worker's own too */
 Obj *young_first(VM *vm);

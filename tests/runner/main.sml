@@ -630,6 +630,7 @@ val () =
   | ["runner-cli"] => Inventory.cli ()
   | args =>
       case BuildChecks.command args of SOME action => action () | NONE =>
+      case Workers.command args of SOME action => action () | NONE =>
       case Concurrency.command args of SOME action => action () | NONE =>
       case VMState.command args of SOME action => action () | NONE =>
       case PlChecks.command args of SOME action => action () | NONE =>

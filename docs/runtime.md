@@ -943,7 +943,7 @@ limit: those print what they are, without `fatal error`.
 ## Fibers
 
 A program may have several threads, its *fibers*, which the runtime runs in
-turn on its one worker (`runtime/fiber.h`, `runtime/fiber.c`,
+turn on its one worker, or on several ([Workers](#workers)) (`runtime/fiber.h`, `runtime/fiber.c`,
 `runtime/gc/fibers.c`; docs/plans/concurrent-runtime, M7). They are the
 register VM's, in its loop, in both tiers of its JIT and in native code
 ([native.md](native.md), *Fibers*). A program has them
@@ -1304,6 +1304,108 @@ have, those it has; exit status 2. Without a name the context is made when
 the first fiber waits, and what one backend is refused the next serves.
 `runevm --stats` says which it was, on a line `runevm: operations that wait:`,
 as `_prim "rt_io_backend"` does a test.
+
+## Workers
+
+`runevm --workers=N` runs the fibers of a program on N *workers*, threads of
+the system that each have a `VM` of their own over the one `VMShared`
+(`runtime/world.h`, `runtime/world.c`; docs/plans/concurrent-runtime, M16).
+They have one heap, one run queue and one table of files. Without the option,
+or with 1, there is one worker and none of what follows: no thread is started,
+no lock is taken, and the loops are others (below). The threads begin at the
+program's first spawn.
+
+**What a program sees.** `Fiber.workers ()` is N. Two fibers may run at the
+same time, so that everything two fibers do to one cell holds as the
+[Atomic](lib/basis/sig/ATOMIC.md) structure says, and nothing else: `r := !r + 1` in two
+fibers may lose one of the two, which one worker shows only at a turn between
+them. A load and a store of a cell are of a whole value, and what an object
+held when its address was stored is there for whoever loads that address. Which fiber runs when is
+different in every run.
+
+**What runs so.** The interpreter alone, yet: with several workers the JIT is
+off. Refused at the start, by a line that names it and status 2, are `--jit`
+with another mode than `off`, native code, `--slice`, `--trace`, `--copies`,
+`--nursery 0`, the low-pause collector, an image resumed or restored, and a
+program with suspensions; and the VMs that have no fibers. It is x86-64's.
+
+### The stop
+
+A collection, and whatever else needs the whole program to stand still,
+*stops the world*: `world_stop`, and `world_go` when it is done. A worker is
+*outside* where the others may do what they like with the heap and with its
+`VM`, and says so in a word of its own (`Worker.outside`): at a poll where it
+was asked, asleep with no fiber to run, waiting for a lock of the runtime's. Everywhere else it is inside,
+and a stop waits for it. Three places take a worker out where a stop is asked for:
+
+* **a poll** ([Turns](#turns)), whose word the request is a bit of
+  (`INTERRUPT_STOP`), so that no loop has a test more. The worker goes on at the
+  same instruction and has the same fiber: a stop is no turn, and raises
+  nothing;
+* **an allocation**, where the worker's piece of the nursery has no room left.
+  No fiber gives way there and no interrupt is raised, but objects move: what
+  C holds of the heap across an allocation is on the stack or a root, as ever,
+  whether the collection is this worker's or another's;
+* **the entry of a primitive that touches more than the heap**, which takes
+  the runtime's lock (below) and is outside while it waits for it.
+
+The request and the word are Dekker's: each side writes its own, then reads the other's, with a
+full barrier between. That and four rules more are what keeps a worker from
+running in a stopped world, and a stop from waiting for ever; each was left
+out of a model once and found (`tests/concurrency/models/Stop.tla`), stands in
+a comment of `world.c` where it is kept, and has a test that forces the
+schedule the model found (`tests/runtime/stop_test.c`,
+`concurrency/directed/stop`) and a mutant that must fail it
+(`concurrency/mutants/stop-*`). Who asks for a stop while another holds the
+world waits outside, and then looks again whether it still needs one: two workers whose
+nurseries are full make one collection.
+
+What a stop does for the others while they stand -- each one's context saved in its
+fiber's struct, so that the collector finds every stack where it finds those
+of the fibers that wait; that context loaded again, which may have moved; the copies in
+its `View` and its room to allocate made again -- is done before the request
+is taken back.
+Who stopped the world goes on as it lets it go and is not outside in
+between: what it made under its stop, a large object with no header yet, is
+its own until its next poll.
+
+### What the workers share
+
+* **The nursery** is one range for all, N times what one worker has
+  (`--nursery`, `--nursery-max`), drawn in pieces: a sixteenth of a worker's share each,
+  at least 32 KiB (`--nursery-piece`). A worker takes its next piece without a
+  lock, and a minor collection is due when there is none left. `heap_is_young`
+  asks of the whole range, since a pointer into another's piece is young too.
+* **The heap's lock** (`heap_take`) covers what is taken from the old space
+  while the program runs: the large objects and the count of what they hold.
+* **The scheduler's lock** (`world_take`) covers the rest: the run queue, the
+  waits, the operations under way, the files, the handles. A worker takes it
+  for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
+  those that ask only the worker, its fiber or the system, and holds it to
+  the primitive's end. So two workers write to the standard output one after the other, and two
+  `print`s are never mixed. It is a scaffold, and dear: a program whose fibers mostly
+  switch runs slower on two workers than on one. M15 puts a scheduler in its
+  place.
+* **The contexts of what waits** ([Operations that wait](#operations-that-wait)): each
+  worker has its own, and only its owner touches it. Who wants something of an operation in
+  another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
+
+A worker with no fiber to run sleeps in its context, and is told where a fiber is made ready.
+There is a deadlock where all of them sleep, none was told, and nothing is
+waited for outside.
+
+**The accesses.** A field, an element of an array and a cell are read and
+written through `value.h`'s functions, a word at a time, which make each a
+load or a store that the C compiler may not split, repeat or move over
+another. The three loops of a program of one worker (`interp.c`,
+`slice_loop.c`, `debug_loop.c`) are compiled with plain ones
+(`RUNE_ONE_WORKER`), so that one worker pays nothing; the loop of several is
+an instance of its own (`runtime/register/many_loop.c`).
+
+**The end.** Whoever ends the program -- the first fiber by its return, or any by an exit or an
+exception -- stops the world once more and takes it for itself: the others run no fiber
+any more, and serve their contexts until the process is gone, so that what
+was written still reaches its file.
 
 ## Interrupts
 
@@ -2224,7 +2326,9 @@ What the runtime keeps of one program is in three structs, by who owns it
   next, the return words it looked up last, its counts for `--jit-stats`).
   Every
   function of the runtime is given it, and compiled code has it in its
-  pinned register; the other two are reached from it.
+  pinned register; the other two are reached from it. A worker among several
+  has a second struct beside it (`Worker`, `runtime/world.h`), what the others
+  ask it and what they may read of it.
 * **`Fiber`, a line of control's:** its stack and where it stands in it, its
   handlers, the watermark and the return barrier, the interrupt's mask and
   the limit it passed, and the collector's summary of its stack. All of them
@@ -2235,8 +2339,9 @@ What the runtime keeps of one program is in three structs, by who owns it
   C holds by value and the handles, the heap and the collector's state, the
   JIT's state and tables, the options, the open files.
 
-There is one worker today, which runs the program's fibers in turn
-(*Fibers*). Two things a worker holds are not its own:
+A program has one worker, which runs its fibers in turn (*Fibers*), or as
+many as `runevm --workers=N` says ([Workers](#workers)). Two things a worker
+holds are not its own:
 
 * **The running fiber's fields that the loops and compiled code read at
   every instruction** are in the `VM` while the fiber runs, so that they

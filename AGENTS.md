@@ -224,6 +224,20 @@ keep these invariants:
   has its case in `unscanned_field` (`runtime/image.c`), or an image loses it.
   `bin/rune-test run 'fibers/*'` runs them in every engine under every
   collector's stress.
+* **Several workers** (`runevm --workers=N`; docs/runtime.md, *Workers*): the
+  stop and the locks are `runtime/world.c`'s, whose header says the five rules
+  that each line of it keeps, and a change to one of them runs
+  `concurrency/directed/*` and the mutants `stop-*`. The loop of a worker
+  among several is `runtime/register/many_loop.c`, over the same bodies: a
+  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. A
+  worker may be stopped, and every object moved, at a poll, in the slow path of
+  an allocation and wherever it takes the scheduler's lock (`world_take`), so
+  C holds no heap pointer in a local across any of the three. A primitive that
+  touches more than the heap, the worker and its fiber has the effect
+  *System*, which has it called with that lock; one that waits in place gives
+  the lock back first (`world_outside`, `world_inside`), and one that needs
+  every worker still says so in `prim_needs`. A program of `tests/fibers` is in
+  one of the lists of `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,

@@ -1103,6 +1103,8 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
     vm->pc = fn->code_offset;
 }
 
+void vm_isa_workers(VM *vm) { apply_table(vm); }
+int vm_isa_many(void) { return 1; }
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {
     apply_table(vm);   /* an image's program has its functions, and no table until here */
     if (!vm->apply_stubs || k < 1 || r < 1 || k > vm->apply_kmax || r > vm->apply_rmax) return UINT32_MAX;

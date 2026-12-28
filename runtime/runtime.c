@@ -4,6 +4,7 @@
    of it, heap.c, loader.c, prims.c, image.c and a system layer. */
 #include "gc/gc.h"
 #include "fiber.h"
+#include "world.h"
 #include "io_ops.h"
 #include "sys/sys.h"
 #include "intinf.h"
@@ -48,6 +49,7 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
        alone, without the frames */
     int first = !vm->telling++;
     va_list ap;
+    world_ends(vm);
     files_flush_standard(vm);
     FrameRef top;
     int named = first && vm_frame_top(vm, &top) && top.func < vm->prog.nfuncs;
@@ -63,12 +65,14 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 }
 
 void vm_stop(VM *vm, int status) {
+    world_ends(vm);
     vm_isa_report(vm);
     files_last(vm);
     if (vm->shared->host) vm->shared->host->over(vm->shared->host, vm, status, 0);
     exit(status);
 }
 void vm_no_memory(VM *vm, const char *what) {
+    world_ends(vm);
     files_forget_heap(vm);
     fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
     vm_stop(vm, 2);
@@ -106,12 +110,14 @@ static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, s
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
+    world_ends(vm);
     files_flush_standard(vm);
     fprintf(stderr, "runevm: %s\n", message);
     vm_print_trace(vm, stderr);
     vm_stop(vm, 2);
 }
 static void stack_overflow(VM *vm) {
+    world_ends(vm);
     if (vm->fiber->stack_lent)
         fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes and the reserve of %zu lent to its handler "
                 "(--stack-size N raises the limit)\n", stack_limit(vm), stack_bound(vm) - stack_limit(vm));
@@ -139,8 +145,7 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
 /* an array of the running fiber's stack that took had bytes takes has: the
    spawned fibers' memory is counted (Fibers.bytes, fiber_new) */
 static void stack_counted(VM *vm, size_t had, size_t has) {
-    Fibers *s = &vm->shared->sched;
-    if (vm->fiber != s->first) s->bytes += has - had;
+    if (vm->fiber != vm->shared->sched.first) fibers_bytes(vm, has - had);
 }
 /* The raw area as long as the stack, of which it was made at had values,
    its words where they were; and its distance from the stack, which is that
@@ -822,6 +827,7 @@ int vm_raise(VM *vm, Value exn) {
        program ends as at an uncaught exception (docs/ffi/callbacks.md). */
     int escapes = vm->callback_scope && vm->hp <= vm->callback_scope->hp;
     if (vm->hp == 0 || escapes) {
+        world_ends(vm);
         files_flush_standard(vm);
         fprintf(stderr, "runevm: uncaught exception ");
         if (val_is(exn, T_PTR) && obj_kind(val_ptr(exn)) == K_EXN) {
@@ -905,8 +911,8 @@ int vm_raise_loop(VM *vm) {
 int vm_interrupt(VM *vm) {
     vm->fiber->pending &= (uint16_t)~PENDING_INTERRUPT;
     /* the debugger's bit stays, a pending limit's (vm_limit_passed), the
-       monitor's and what is for another fiber */
-    vm_interrupt_bits(vm, ~(INTERRUPT_TURN | (vm->shared->sched.catches == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));
+       monitor's, another worker's and what is for another fiber */
+    vm_interrupt_bits(vm, ~(INTERRUPT_TURN | INTERRUPT_STOP | (vm->shared->sched.catches == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
@@ -945,6 +951,7 @@ VM *vm_new(void) {
     vm->shared->fibers = vm->shared->sched.first = vm->fiber;
     vm->fiber->seen = vm->seen = &vm->shared->first_seen;
     vm->slice_end = UINT64_MAX;
+    vm->turns = INT64_MAX;
     vm->shared->quantum = FIBER_QUANTUM;
     vm->shared->ret_word = 1;   /* an immediate, until the JIT's region has the interpreter's return stub */
     vm_view(vm);
@@ -1058,6 +1065,7 @@ int vm_destroy(VM *vm) {
 }
 
 void vm_exit(VM *vm, int status) {
+    world_ends(vm);
     files_last(vm);
     CENSUS_EXIT(vm);
 #ifdef RUNE_PCCOV
@@ -1114,6 +1122,7 @@ void vm_exit(VM *vm, int status) {
        nothing; the leak checker finds it here */
     struct JitProgram *volatile left = vm->shared->jit_program;
     (void)left;
+    if (worlds(vm)) exit(status);   /* (the other workers' threads are there until the process is not) */
     if (vm_destroy(vm)) foreign_abandon(vm->shared->foreign);
     exit(status);
 }

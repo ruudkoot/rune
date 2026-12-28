@@ -85,21 +85,24 @@ struct
        IoTests.tsan (),
        (* fibers, whose turns another thread ends (Fibers) *)
        Fibers.tsan (),
-       pending ("workers", "M16", "the suite on several workers, with no report")]))
+       (* the stop, and programs on several workers (Workers) *)
+       Workers.stop ("stop", "build/stop_test-tsan", true),
+       Test.describe "workers" (Workers.tests ("tsan", 4))]))
 
   (* ---- the tiers of tests for workers, in the order in which a change is
      held to them (docs/testing.md, The tiers of tests for workers) *)
   val tiers =
-    [tagged ["vm", "nightly"] (Test.describe "workers"
-       (List.map (fn n => pending (n, "M16", "the suite on " ^ n ^ " workers with a small nursery, each output a property")) ["2", "4", "8"])),
-     tagged ["vm", "nightly"] (Test.describe "heap"
-       (List.map (fn n => pending (n, "M16", "the heap checked at every collection under the collector's stress, on " ^ n ^ " workers")) ["2", "4"])),
+    [(* programs on 2, 4 and 8 workers, with a small nursery too, each output a property *)
+     tagged ["vm", "nightly"] (Test.describe "workers" (List.map (Workers.at "workers") [2, 4, 8] @ [Workers.lists])),
+     (* the heap checked at every collection, under the collector's stress *)
+     tagged ["vm", "nightly"] (Test.describe "heap" (List.map (Workers.at "heap") [2, 4])),
      tsan,
      tagged ["vm", "nightly"] (Test.describe "queues"
        [pending ("exactly-once", "M15", "every task pushed into the runtime's queues is run once, under thieves"),
         pending ("genmc", "M15", "GenMC on the runtime's own deque")]),
      tagged ["vm", "nightly"] (Test.describe "directed"
-       [pending ("stop", "M16", "the counterexamples of models/Stop.tla, as tests of the stop"),
+       [(* the counterexamples of models/Stop.tla, and threads that stop one another *)
+        Test.tag "check" (Workers.stop ("stop", "build/stop_test", false)),
         pending ("park", "M15", "the counterexamples of models/Park.tla, as tests of the scheduler")]),
      (* beside the plain runs of workers/*, and counted by itself *)
      Test.tag "nightly" (Test.describe "knob"

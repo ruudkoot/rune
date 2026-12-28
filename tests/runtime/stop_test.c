@@ -1,0 +1,288 @@
+/* A test of the stop of several workers (runtime/world.h), in C: its five
+   rules, each held by the schedule that a model found where the rule is left
+   out (tests/concurrency/models/Stop.tla, the seeds check_then_set,
+   safe_no_recheck, loser_spins, ack_before_clear and hs_no_claim), what
+   world_go says of who calls it, and then threads that stop one another as
+   fast as they can.
+
+   world.c is compiled with its places (RUNE_PLACES): world_at below holds a
+   worker there until the others are where the schedule has them, so that a
+   schedule comes about every time, whatever the machine does meanwhile. What
+   a worker waits for is always something another does, never a time. A rule
+   that is not kept is seen by what goes wrong, two at once or nobody at all;
+   a stop that never comes ends the test at the end of a minute.
+
+   Exit status 0 where all holds; a FAIL line and 1 where something does not. */
+#include "world.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if RUNE_WORKERS
+#define WORKERS 4
+static VM *vms[WORKERS];
+static int fails;
+
+/* ---- what the schedules say of one another, under one lock */
+static SysLock *lock;
+static SysCond *changed;
+static struct {
+    int number;                      /* the schedule's; 0: none, and no worker is held anywhere */
+    int came[2][AT__PLACES];         /* how often each of the two came to each place */
+    VM *stopped;                     /* who has the world, as it says itself */
+    int ran, turned, over;           /* the first went on after what it waited for; and other steps of theirs */
+} now;
+#define NOTE(e) do { sys_lock_take(lock); e; sys_cond_signal(changed, 1); sys_lock_give(lock); } while (0)
+#define UNTIL(e) do { sys_lock_take(lock); while (!(e)) sys_cond_wait(changed, lock); sys_lock_give(lock); } while (0)
+#define A vms[0]                     /* the worker that is stopped, whose fiber is the program's first */
+#define B vms[1]                     /* the one that stops it */
+
+static void fail(const char *what) {
+    printf("FAIL %s (schedule %d)\n", what, now.number);
+    fflush(stdout);
+    fails++;
+}
+/* the worker does something of the program's */
+static void runs(VM *vm) {
+    sys_lock_take(lock);
+    if (now.stopped && now.stopped != vm) fail("a worker runs while another has the world stopped");
+    sys_lock_give(lock);
+}
+
+void world_at(VM *vm, int place) {
+    if (!now.number) return;
+    int me = vm == B;
+    NOTE(now.came[me][place]++);
+    switch (now.number) {
+    case 1:   /* A is held between its two steps back, until B has stopped the world or has seen that it cannot */
+        if (vm == A && place == AT_INSIDE && now.came[0][place] == 1) UNTIL(now.stopped == B || now.came[1][AT_WAITS]);
+        break;
+    case 2:   /* A has heard that a stop is over, and is held until the next one stands */
+        if (vm == A && place == AT_AGAIN && now.came[0][place] == 1) UNTIL(now.stopped == B && now.turned);
+        break;
+    case 4:   /* A comes back from a stop, and is held until the next one waits for it */
+        if (vm == A && place == AT_BACK && now.came[0][place] == 1) UNTIL(now.turned && now.came[1][AT_WAITS] == 2);
+        break;
+    case 5:   /* B has let the world go, and is held until A has run */
+        if (vm == B && place == AT_WENT) UNTIL(now.ran);
+        break;
+    case 6:   /* B has let the world go, and is held until A's stop waits for it */
+        if (vm == B && place == AT_WENT) UNTIL(now.came[0][AT_WAITS]);
+        break;
+    }
+}
+
+/* the stopped world, for as long as `e` takes to come */
+static void stop_until_asleep(VM *vm, int sleeps) {
+    if (!world_stop(vm)) { fail("nobody else stops the world, and it was stopped by another"); return; }
+    NOTE(now.stopped = vm);
+    UNTIL(now.ran || now.came[0][AT_SLEEPS] >= sleeps);
+    NOTE(now.stopped = NULL);
+    world_go(vm);
+}
+/* the program's own steps of A, until B is done */
+static void polls(VM *vm) {
+    for (;;) {
+        sys_lock_take(lock);
+        int over = now.over;
+        sys_lock_give(lock);
+        if (over) return;
+        if (vm_asked(vm) & INTERRUPT_STOP) world_safepoint(vm);
+        runs(vm);
+        sys_time_sleep(1);
+    }
+}
+
+/* 1. A comes back from a call of the system's as B stops the world. */
+static void back_a(void) { world_outside(A); NOTE(now.turned = 1); world_inside(A); runs(A); NOTE(now.ran = 1); polls(A); }
+static void back_b(void) { UNTIL(now.came[0][AT_INSIDE]); stop_until_asleep(B, 1); NOTE(now.over = 1); }
+
+/* 2. A sleeps at its safepoint through a stop, and the next one stands before it has looked again. */
+static void again_a(void) {
+    while (!(vm_asked(A) & INTERRUPT_STOP)) sys_time_sleep(1);
+    world_safepoint(A);
+    runs(A);
+    NOTE(now.ran = 1);
+    polls(A);
+}
+static void again_b(void) {
+    stop_until_asleep(B, 1);
+    UNTIL(now.came[0][AT_AGAIN]);
+    if (!world_stop(B)) fail("nobody else stops the world, and it was stopped by another");
+    NOTE((now.stopped = B, now.turned = 1));
+    UNTIL(now.ran || now.came[0][AT_SLEEPS] >= 2);
+    NOTE(now.stopped = NULL);
+    world_go(B);
+    NOTE(now.over = 1);
+}
+
+/* 3. Both want to stop the world. B came first and waits for A. */
+static void loser_a(void) {
+    UNTIL(now.came[1][AT_WAITS]);
+    if (world_stop(A)) fail("two have stopped the world at once");
+    runs(A);
+    NOTE(now.ran = 1);
+    polls(A);
+}
+static void loser_b(void) { stop_until_asleep(B, 1); NOTE(now.over = 1); }
+
+/* 4. The next stop asks A as it comes back from the last. */
+static void ack_a(void) {
+    while (!(vm_asked(A) & INTERRUPT_STOP)) sys_time_sleep(1);
+    world_safepoint(A);
+    if (!(vm_asked(A) & INTERRUPT_STOP)) fail("a stop waits for a worker whose polls do not say so");
+    world_safepoint(A);
+    runs(A);
+    NOTE(now.ran = 1);
+    polls(A);
+}
+static void ack_b(void) {
+    stop_until_asleep(B, 1);
+    UNTIL(now.came[0][AT_BACK]);
+    /* (A may have said that it is outside before B looked, which then did not wait) */
+    NOTE((now.turned = 1, now.came[1][AT_WAITS] = 1));
+    stop_until_asleep(B, 2);
+    NOTE(now.over = 1);
+}
+
+/* 5. A runs before B is out of world_go. */
+static void behalf_a(void) {
+    while (!(vm_asked(A) & INTERRUPT_STOP)) sys_time_sleep(1);
+    world_safepoint(A);
+    uint32_t sp = A->sp;
+    A->stack[A->sp++] = mk_imm(5);
+    NOTE(now.ran = 1);
+    UNTIL(now.over);
+    if (A->sp != sp + 1) fail("what a worker did after the stop is undone by who stopped it");
+    A->sp = sp;
+}
+static void behalf_b(void) { stop_until_asleep(B, 1); NOTE(now.over = 1); }
+
+/* 6. A wants to stop the world as B lets it go: B comes out of world_go first,
+   for it may hold what it made under its own stop and has put nowhere. */
+static void went_a(void) {
+    while (!(vm_asked(A) & INTERRUPT_STOP)) sys_time_sleep(1);
+    world_safepoint(A);
+    if (!world_stop(A)) fail("nobody else stops the world, and it was stopped by another");
+    NOTE(now.turned = 1);
+    world_go(A);
+    NOTE(now.over = 1);
+}
+static void went_b(void) {
+    stop_until_asleep(B, 1);
+    NOTE(if (now.turned) fail("a stop came before world_go had given the last one's worker back"));
+    polls(B);
+}
+
+static void (*const schedules[][2])(void) = {
+    {back_a, back_b}, {again_a, again_b}, {loser_a, loser_b}, {ack_a, ack_b}, {behalf_a, behalf_b}, {went_a, went_b}};
+
+static void part(SysThread *self, void *arg) { (void)self; (*(void (*const *)(void))arg)(); }
+static void both(int k) {
+    memset(&now, 0, sizeof now);
+    now.number = k + 1;
+    /* (a worker that a stop asked and that slept in another way has its word still, which its next poll takes off) */
+    vm_interrupt_bits(A, INTERRUPT_STOP, 0);
+    vm_interrupt_bits(B, INTERRUPT_STOP, 0);
+    SysThread *a = sys_thread_start(part, (void *)&schedules[k][0], (size_t)1 << 20);
+    SysThread *b = sys_thread_start(part, (void *)&schedules[k][1], (size_t)1 << 20);
+    if (!a || !b) { fail("no thread"); exit(1); }
+    sys_thread_join(a);
+    sys_thread_join(b);
+    now.number = 0;
+}
+
+/* ---- all of them at once: each stops the world, goes out of it and comes
+   back, and takes the scheduler's lock, and what each does is of one thing at a time */
+#define ROUNDS 20000
+static int holder, inside[WORKERS];
+static uint64_t under_stop, under_lock, won;
+static void hammer(SysThread *self, void *arg) {
+    VM *vm = arg;
+    int me = vm->own->number;
+    uint32_t seed = 77u + (uint32_t)me;
+    uint64_t mine = 0;
+    (void)self;
+    world_inside(vm);
+    for (int i = 0; i < ROUNDS; i++) {
+        __atomic_store_n(&inside[me], 1, __ATOMIC_SEQ_CST);
+        if (__atomic_load_n(&holder, __ATOMIC_SEQ_CST)) { sys_lock_take(lock); fail("a worker runs in a world that is stopped"); sys_lock_give(lock); }
+        __atomic_store_n(&inside[me], 0, __ATOMIC_SEQ_CST);
+        seed = seed * 1103515245u + 12345u;
+        switch (seed >> 16 & 7) {
+        case 0:
+            if (!world_stop(vm)) break;
+            __atomic_store_n(&holder, me + 1, __ATOMIC_SEQ_CST);
+            for (int k = 0; k < WORKERS; k++)
+                if (__atomic_load_n(&inside[k], __ATOMIC_SEQ_CST)) { sys_lock_take(lock); fail("the world is stopped and a worker runs"); sys_lock_give(lock); }
+            under_stop++;
+            __atomic_store_n(&holder, 0, __ATOMIC_SEQ_CST);
+            world_go(vm);
+            mine++;
+            break;
+        case 1: world_outside(vm); sys_time_sleep(1); world_inside(vm); break;
+        case 2: case 3: world_take(vm); under_lock++; world_give(vm); break;
+        case 4:   /* a stop by who has the lock, as the end of a program is */
+            world_take(vm);
+            world_stopped(vm);
+            under_lock++;
+            under_stop++;
+            world_go(vm);
+            world_give(vm);
+            mine++;
+            break;
+        default: if (vm_asked(vm) & INTERRUPT_STOP) world_safepoint(vm);
+        }
+    }
+    world_take(vm);
+    won += mine;
+    world_give(vm);
+    world_outside(vm);
+}
+
+/* a stop that never comes: said after a minute, in place of a test that hangs */
+static int done;
+static void watch(SysThread *self, void *arg) {
+    (void)self; (void)arg;
+    for (int i = 0; i < 600; i++) {
+        if (__atomic_load_n(&done, __ATOMIC_SEQ_CST)) return;
+        sys_time_sleep(100000);
+    }
+    printf("FAIL a stop that never comes (schedule %d)\n", now.number);
+    fflush(stdout);
+    _Exit(1);
+}
+
+int main(void) {
+    lock = sys_lock_new();
+    changed = sys_cond_new();
+    VM *vm = vm_new();
+    if (!vm || !lock || !changed) return 2;
+    vm_init(vm, (size_t)1 << 20);
+    vm_grow_stack(vm, 64);
+    const char *why = world_make(vm, WORKERS, NULL);
+    if (why) { printf("FAIL %s\n", why); return 1; }
+    int n = 0;
+    FOR_WORKERS(vm, k) vms[n++] = k;
+    SysThread *watcher = sys_thread_start(watch, NULL, (size_t)1 << 20);
+    for (int k = 0; k < (int)(sizeof schedules / sizeof *schedules); k++) both(k);
+    int taken = 0;
+    if (!fails) {
+        SysThread *t[WORKERS];
+        for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(hammer, vms[i], (size_t)1 << 20);
+        for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
+        /* (6 schedules, three of them of two stops) */
+        if (under_stop != won) fail("a stop was counted twice, or two were at once");
+        if (vm->shared->world->stops != won + 9) fail("the world's count of its stops is another");
+        taken = won > 0 && under_lock > 0;
+        if (!taken) fail("nobody stopped the world");
+    }
+    __atomic_store_n(&done, 1, __ATOMIC_SEQ_CST);
+    sys_thread_join(watcher);
+    printf(fails ? "stop_test: %d failed\n" : "stop_test: all passed\n", fails);
+    return fails != 0;
+}
+#else
+int main(void) { printf("stop_test: this build runs one worker\n"); return 0; }
+#endif

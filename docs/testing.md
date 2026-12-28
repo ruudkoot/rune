@@ -4021,12 +4021,25 @@ are cheap and see most:
 
 | | Tier | What runs | When |
 |---|---|---|---|
-| 1 | `concurrency/workers/N` | the suite on 2, 4 and 8 workers with a small nursery, each output a property that no schedule changes | profile `vm`, nightly |
-| 2 | `concurrency/heap/N` | the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
-| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 1 | `concurrency/workers/N/*` | the suite's programs with fibers and those of `tests/fibers` that no order changes, on 2, 4 and 8 workers, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
+| 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`) and the stop's test (`stop`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own deque | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the suite with the seeded knob, which delays a worker at the points of the idle protocol | nightly |
+
+A program of `tests/fibers` is in one of the lists of
+`tests/runner/workers.sml`: right on any number of workers, or why not, which
+`concurrency/workers/listed` holds to the folder. One that counts what its fibers did counts it by
+`Atomic`, and one that says what order they ran in says it of one worker.
+
+`concurrency/directed/stop` is `tests/runtime/stop_test.c` on the runtime's own
+`world.c`, built with its places (`RUNE_PLACES`, `runtime/world.h`): a function of the
+test's is called at each, which holds a worker there until the others are where
+the model's counterexample has them. So a schedule that would come about once in many
+thousand runs comes about in every one, and what a worker waits for is what
+another does, never a time. A protocol that gets such a test names its places
+there, and a rule left out is a row of the tier `directed`.
 
 The knob's runs are beside those of the first tier and counted by
 themselves, never in their place: a delay hides some schedules as it shows

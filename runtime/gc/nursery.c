@@ -19,6 +19,7 @@
    had, which is in its caches and near its processor. One worker's nursery
    is one piece, and collections come where they came. */
 #include "gc/gc.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -144,6 +145,8 @@ static void nursery_make(VM *vm, size_t bytes) {
 
 /* ---- the pool ---- */
 
+#define PIECE_LEAST ((size_t)32 << 10)
+
 /* The nursery cut into pieces, all of one size but the last, and each
    worker given its home: the pieces side by side that it draws first */
 static void nursery_cut(VM *vm) {
@@ -152,6 +155,11 @@ static void nursery_cut(VM *vm) {
     /* a piece asked for (--nursery-piece): never under 4 KiB; the low-pause
        collector's slices are paced over a nursery of one (cycle.c) */
     if (g->piece_want && g->old_kind != OLD_SEGFIT) piece = g->piece_want < 4096 ? 4096 : g->piece_want & ~(size_t)7;
+    else if (worlds(vm)) {
+        /* of several workers: a sixteenth of what is one worker's share */
+        piece = bytes / (size_t)vm->shared->world->n / 16 & ~(size_t)4095;
+        if (piece < PIECE_LEAST) piece = PIECE_LEAST;
+    }
     if (piece > bytes) piece = bytes;
     /* the size from which an object goes to the large-object space: 8 KiB
        (D5), or a quarter of a smaller piece. An empty piece has room for any
@@ -171,7 +179,15 @@ static void nursery_cut(VM *vm) {
     g->piece = piece;
     g->next_piece = 0;
     g->left_used = 0;
-    FOR_WORKERS(vm, w) w->piece = 0;
+    FOR_WORKERS(vm, w) {
+        w->piece = 0;
+        if (!worlds(vm)) continue;
+        Worker *own = w->own;
+        size_t among = (size_t)vm->shared->world->n, i = (size_t)own->number;
+        own->home = (uint32_t)(n * i / among);
+        own->homes = (uint32_t)(n * (i + 1) / among) - own->home;
+        own->drawn = 0;
+    }
 }
 
 char *piece_at(const VM *vm, size_t k) { return chunk_payload(vm->gc.nursery) + k * vm->gc.piece; }
@@ -191,17 +207,65 @@ void nursery_view(VM *vm) {
     vm_alloc_limit(vm);
 }
 
+/* the next piece of the pool, from 1; 0: none is left. Of several workers
+   each draws at its home and then at the others', the number of those drawn
+   at one being all that they have between them */
+static uint32_t piece_next(VM *vm) {
+    GcState *g = &vm->gc;
+    if (!worlds(vm)) return g->next_piece < g->npieces ? ++g->next_piece : 0;
+#if RUNE_WORKERS
+    VM *of = vm;
+    do {
+        Worker *home = of->own;
+        if (__atomic_load_n(&home->drawn, __ATOMIC_RELAXED) < home->homes) {
+            uint32_t k = __atomic_fetch_add(&home->drawn, 1, __ATOMIC_RELAXED);
+            if (k < home->homes) return home->home + k + 1;
+        }
+        of = of->next_worker ? of->next_worker : vm->shared->workers;
+    } while (of != vm);
+#endif
+    return 0;
+}
+/* whether piece k, from 0, was drawn since the pool was last emptied: of
+   several workers next_piece says nothing, and each home counts its own */
+int piece_drawn(const VM *vm, size_t k) {
+#if RUNE_WORKERS
+    if (worlds(vm)) {
+        FOR_WORKERS(vm, w)
+            if (k - w->own->home < w->own->homes) return k - w->own->home < __atomic_load_n(&w->own->drawn, __ATOMIC_RELAXED);
+        return 0;
+    }
+#endif
+    return k < vm->gc.next_piece;
+}
+
+/* the bytes of the pieces drawn by now, more than what is in them */
+size_t nursery_drawn(const VM *vm) {
+    size_t n = 0;
+#if RUNE_WORKERS
+    FOR_WORKERS(vm, w) {
+        uint32_t drawn = __atomic_load_n(&w->own->drawn, __ATOMIC_RELAXED);
+        n += drawn < w->own->homes ? drawn : w->own->homes;
+    }
+#endif
+    return n * vm->gc.piece;
+}
+
 /* The worker's alloc the next piece of the pool: 0, and alloc as it was,
    where none is left */
 int nursery_draw(VM *vm) {
     GcState *g = &vm->gc;
-    if (g->next_piece >= g->npieces) return 0;
-    uint32_t k = g->next_piece++;
+    uint32_t next = piece_next(vm);
+    if (!next) return 0;
     if (vm->piece) {
         g->pieces[vm->piece - 1].used = vm->alloc.used;
+#if RUNE_WORKERS
+        if (worlds(vm)) (void)__atomic_fetch_add(&g->left_used, vm->alloc.used, __ATOMIC_RELAXED);
+        else
+#endif
         g->left_used += vm->alloc.used;
     }
-    vm->piece = k + 1;
+    vm->piece = next;
     vm->alloc.used = 0;
     nursery_view(vm);
     return 1;
@@ -216,6 +280,7 @@ void nursery_emptied(VM *vm) {
     FOR_WORKERS(vm, w) {
         w->piece = 0;
         w->young_boxes = 0;
+        if (worlds(vm)) w->own->drawn = 0;
         nursery_view(w);
     }
     nursery_draw(vm);

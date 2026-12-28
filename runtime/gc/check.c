@@ -255,7 +255,7 @@ const char *heap_check(VM *vm, const void **at) {
             continue;
         }
         size_t k = w->piece - (size_t)1;
-        if (vm->gc.nursery ? k >= vm->gc.next_piece || w->alloc.from != piece_at(vm, k)
+        if (vm->gc.nursery ? !piece_drawn(vm, k) || w->alloc.from != piece_at(vm, k)
                              || w->alloc_room != (k + 1 < vm->gc.npieces ? vm->gc.piece : vm->gc.nursery_size - k * vm->gc.piece)
                              || w->alloc.size > w->alloc_room || (w->alloc.size != w->alloc_room && !vm->gc.marking)
                            : w->alloc.from != chunk_payload(vm->gc.last) || w->alloc.size > chunk_room(vm->gc.last))

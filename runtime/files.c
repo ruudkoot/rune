@@ -300,6 +300,11 @@ void file_room(VM *vm, OpenFile *f) {
     uint64_t mark;
     while (file_behind(vm, f, &mark)) fiber_hears(vm);
 }
+void file_waited_for(VM *vm, OpenFile *f) {
+    if (fiber_may_wait(vm)) return;
+    if (f == file_standard(vm, 2)) file_waited_for(vm, file_standard(vm, 1));
+    while (under_way(vm, f)) fiber_hears(vm);
+}
 void file_room_soon(VM *vm, OpenFile *f) {
     uint64_t mark;
     if (file_behind(vm, f, &mark)) fiber_waits_soon(vm);
@@ -457,7 +462,9 @@ static void file_freed(VM *vm, OpenFile *f) {
 int file_close(VM *vm, OpenFile *f) {
     if (f->fd < 0) return 0;
     int r = file_flush(vm, f), e = errno;
-    if (fiber_close_fd(vm, f->fd) != 0 && r == 0) { r = -1; e = errno; }
+    int fd = f->fd;
+    f->fd = -1;   /* closed to whoever comes while this waits: another worker's */
+    if (fiber_close_fd(vm, fd) != 0 && r == 0) { r = -1; e = errno; }
     while (f->ops && f->ops->readers.op) fiber_hears(vm);   /* (which is over by that) */
     if (f->buffer) { vm_handle_free(vm, f->buffer - 1); vm_handle_free(vm, f->waiting - 1); vm_handle_free(vm, f->room - 1); }
     file_freed(vm, f);
@@ -541,7 +548,7 @@ void files_last(VM *vm) {
     const Fibers *s = &vm->shared->sched;
     OpenFile *f;
     if (vm->fiber == s->first && !s->live) { files_flush(vm); return; }
-    if (s->catches) sys_interrupt_leave(&vm->interrupt);
+    if (s->catches) sys_interrupt_leave(&vm->shared->workers->interrupt);
     if (!s->over) files_flush_standard(vm);
     fiber_hears_over(vm);
     for (size_t i = 1; i < vm->shared->nfiles; i++) {

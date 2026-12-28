@@ -8,6 +8,7 @@
 #include "intinf.h"
 #include "sys/sys.h"
 #include "fiber.h"
+#include "world.h"
 #include "io_ops.h"
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
@@ -86,7 +87,9 @@ static void usage(void) {
         "                  whose objects stay where they are (docs/plans/garbage-collector-v2.md, M4);\n"
         "                  immix: a mark-region one (--gc throughput, the default); segfit: one\n"
         "                  of segregated size classes (--gc low-pause); compact: one that every full\n"
-        "                  collection slides down (measured beside them)\n"
+        "                  collection slides down (measured beside them)\n");
+    /* in three, each within the length C99 asks a compiler to take */
+    fprintf(stderr,
         "  --checked       DECON tests the tag it is given, which a match that names\n"
         "                  every constructor leaves untested (for testing the compiler)\n"
         "  --check-bytecode  check the bytecode a native executable carries, trusted otherwise, as a\n"
@@ -100,7 +103,6 @@ static void usage(void) {
         "  --name NAME     the name the program has (CommandLine.name), the file's\n"
         "                  else: for a script that runs a .rbc as a command of its own\n"
         "  --              the end of the options\n");
-    /* in two, each within the length C99 asks a compiler to take */
     fprintf(stderr,
         "  --jit=MODE      register VM: off, baseline, opt or all (docs/plans/jit.md)\n"
         "  --jit-stats     register VM: what the JIT did, to stderr at exit\n"
@@ -128,6 +130,8 @@ static void usage(void) {
         "                  themselves (docs/runtime.md, Fibers)\n"
         "  --quantum=N     without --slice, how many microseconds a fiber runs before the next that is ready\n"
         "                  gets its turn (10000 is the default); 0: as --slice=0\n"
+        "  --workers=N     N threads run the program's fibers, each with a processor to itself where the machine\n"
+        "                  has as many (1 is the default; docs/runtime.md, Workers)\n"
         "  --io=BACKEND    what serves the operations that fibers wait for: uring or epoll on Linux, port\n"
         "                  on Windows, and no other in its place; without it the first the system gives,\n"
         "                  in that order (docs/runtime.md, Operations that wait)\n"
@@ -236,6 +240,13 @@ static int io_begun(VM *vm, const char *name, const char *from) {
     return 0;
 }
 
+/* What one worker alone does as yet (the concurrent-runtime roadmap's M17 and
+   M18), or for good: that name, or NULL */
+static const char *workers_with(int image, int native, int jit, int trace, int sliced, int low_pause, int copies, size_t nursery) {
+    return image ? "the image of a world" : native ? "native code" : jit ? "the JIT" : trace ? "--trace" : sliced ? "--slice"
+         : low_pause ? "--gc low-pause" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
+}
+
 /* The VM's command line, argv[0] its name: its options, then the program's
    file and the program's arguments; or, for a native executable, the
    options alone, the program linked and its arguments pargc and pargv. The
@@ -249,7 +260,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
     int processors = 0, processors_given = 0;
-    size_t slice = 0, quantum = FIBER_QUANTUM;
+    size_t slice = 0, quantum = FIBER_QUANTUM, workers = 1;
     int sliced = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
     int jit_check = 0, jit_given = 0;
@@ -284,6 +295,8 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         } else if (strncmp(argv[i], "--slice=", 8) == 0) {
             if (!size_arg(argv[i] + 8, &slice) || (slice > 0 && slice < FIBER_SLICE_LEAST)) { usage(); return 2; }
             sliced = 1;
+        } else if (strncmp(argv[i], "--workers=", 10) == 0) {
+            if (!size_arg(argv[i] + 10, &workers) || workers < 1 || workers > WORKERS_MOST) { usage(); return 2; }
         } else if (strncmp(argv[i], "--quantum=", 10) == 0) {
             if (!size_arg(argv[i] + 10, &quantum) || quantum > 1000000000) { usage(); return 2; }
         } else if (strncmp(argv[i], "--io=", 5) == 0) {
@@ -417,6 +430,14 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     /* RUNEVM_IO as RUNEVM_JIT is (kept for the run: VMShared.io_name) */
     if (!io && !linked && (io = sys_getenv("RUNEVM_IO")) != NULL) io_from = "RUNEVM_IO";
     if (!io_named(io, io_from)) return 2;
+    if (workers > 1) {
+        JitOptions off = jit;
+        if (!vm_isa_many()) { fputs("runevm: --workers: this VM runs one worker\n", stderr); return 2; }
+        (void)vm_jit_arg("--jit=off", &off, &jit_check);
+        const char *with = workers_with(resume || restore, linked || jit.native, jit_given && jit.mode != off.mode, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
+        if (with) { fprintf(stderr, "runevm: --workers: not with %s\n", with); return 2; }
+        jit = off;   /* (as it is where nobody says) */
+    }
     VM arithmetic = {0};
     VMShared options = {0};
     arithmetic.shared = &options;
@@ -552,6 +573,13 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->gc.huge_pages = huge_pages;
     vm_init(vm, heap);
     vm->shared->heap_fill = (unsigned)heap_fill;
+    if (workers > 1) {
+        const char *why = world_make(vm, (int)workers, vm_loop);
+        if (why) { fprintf(stderr, "runevm: --workers: %s\n", why); return 2; }
+        /* the nursery is theirs together, as much for each as one alone has */
+        nursery = nursery > SIZE_MAX / 4 / workers ? nursery : nursery * workers;
+        nursery_max = nursery_max > SIZE_MAX / 4 / workers ? nursery_max : nursery_max * workers;
+    }
 #ifdef RUNE_CENSUS
     nursery = 0;   /* the census VM traces the heap as the copier makes it */
 #endif
@@ -581,6 +609,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
                : !load_program(vm, argv[i], err, sizeof err)) {
         fprintf(stderr, "runevm: %s: %s\n", linked ? argv[0] : argv[i], err);
         vm_destroy(vm);
+        return 2;
+    }
+    if (workers > 1 && vm->prog.suspends) {
+        fprintf(stderr, "runevm: --workers: a program with suspensions runs on one worker\n");
         return 2;
     }
     if (disasm) { disassemble(&vm->prog, stdout); vm_destroy(vm); return 0; }

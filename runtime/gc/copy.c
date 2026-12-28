@@ -5,6 +5,7 @@
    that, so that a forwarding pointer always fits. */
 #include "gc/gc.h"
 #include "fiber.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -660,9 +661,11 @@ void gc_after_cycle(VM *vm) {
 
 /* Runtime.collect: a full collection, a cycle that marks ended first */
 void vm_collect(VM *vm) {
+    world_stopped(vm);
     vm->gc.full_wanted = 1;
     vm_gc(vm, 0);
     vm->gc.full_wanted = 0;
+    world_go(vm);
 }
 
 /* (where may_fail, a heap limit that leaves no room for needed after the
@@ -730,5 +733,15 @@ static int collect_for(VM *vm, size_t needed, int may_fail) {
     if (vm->gc_ns - ns0 > vm->gc_longest_ns) vm->gc_longest_ns = vm->gc_ns - ns0;
     return room;
 }
-void vm_gc(VM *vm, size_t needed) { (void)collect_for(vm, needed, 0); }
-int vm_gc_try(VM *vm, size_t needed) { return collect_for(vm, needed, 1); }
+/* the collector is one thread's, the world stopped for it (world.h) */
+void vm_gc(VM *vm, size_t needed) {
+    world_stopped(vm);
+    (void)collect_for(vm, needed, 0);
+    world_go(vm);
+}
+int vm_gc_try(VM *vm, size_t needed) {
+    world_stopped(vm);
+    int room = collect_for(vm, needed, 1);
+    world_go(vm);
+    return room;
+}

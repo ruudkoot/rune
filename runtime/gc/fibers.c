@@ -31,6 +31,7 @@
    anything is written there, where it is made ready (fiber_wait_unpark). */
 #include "gc/gc.h"
 #include "fiber.h"
+#include "world.h"
 
 /* ---- the stacks that wait, each in the VM's place while it is walked ---- */
 void fiber_walk_begin(VM *vm, FiberWalk *w) {
@@ -51,8 +52,16 @@ void fiber_walk_in(VM *vm, Fiber *f) {
     vm->seen = f->seen ? f->seen : &vm->shared->sched.unseen;
     vm->top_frame = NULL;
     /* its topmost frame waits at a RESULT, as those below it do: a register
-       not live there may hold what an earlier frame left */
-    if (f->frames_active && vm->shared->frame_live) isa_fiber_top(vm);
+       not live there may hold what an earlier frame left. Not so one that
+       another worker runs, stopped where it is: every slot of its stack is a
+       root, and C's frames of a callback may lie on it */
+    if (f->state == FIBER_RUNS) {
+        VM *k = world_running(vm, f);
+        vm->callback_scope = k ? k->callback_scope : NULL;
+    } else {
+        vm->callback_scope = NULL;
+        if (f->frames_active && vm->shared->frame_live) isa_fiber_top(vm);
+    }
 }
 void fiber_walk_out(VM *vm, Fiber *f) { fiber_save(vm, f); }
 void fiber_walk_end(VM *vm, const FiberWalk *w) {
@@ -103,6 +112,7 @@ void gc_fibers_begin(VM *vm) {
 void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     Fibers *s = &vm->shared->sched;
     gc_fiber_values(vm, vm->fiber, visit);
+    if (worlds(vm)) FOR_WORKERS(vm, k) if (k != vm && k->fiber != &k->own->nobody) reached(vm, k->fiber);
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
     if (s->alarm_of) reached(vm, s->alarm_of);
@@ -196,7 +206,7 @@ void gc_fibers_sweep(VM *vm, int full) {
             continue;
         }
         *at = f->next;
-        s->bytes -= sizeof *f + f->stack_cap * sizeof *f->stack + f->handlers_cap * sizeof *f->handlers;
+        fibers_bytes(vm, 0 - (sizeof *f + f->stack_cap * sizeof *f->stack + f->handlers_cap * sizeof *f->handlers));
         free(f->stack);
         free(f->handlers);
         free(f);

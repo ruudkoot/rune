@@ -1,0 +1,80 @@
+/* The register VM's loop of a worker among several (runevm --workers=N;
+   runtime/world.h), in a file of its own beside interp.c's: the same bodies
+   (reg_loop.h) and words (loop_words.h), with the accesses of what workers
+   share as value.h gives them, not plain. A poll is a place where the worker
+   may be stopped, and a primitive that touches more than the heap and what
+   the worker has to itself is called with the scheduler's lock.
+
+   There is no JIT here yet (M17), so that the loop ends where the program
+   does. */
+#include "world.h"
+
+static int reg_poll_many(VM *vm, uint32_t len, int call);
+static int prim_many(VM *vm, int p);
+#define REG_POLL reg_poll_many
+#define POLLED() RELOAD(); break
+#define CALL_PRIM(p) prim_many(vm, (p))
+#include "loop_words.h"
+
+/* what reg_poll_slow says, after a stop where one was asked for. The
+   instruction then goes on: nothing of the heap is in the loop's variables
+   at a poll, which comes before it does anything, but the frame's place,
+   which is taken again (POLLED). */
+#if defined(__GNUC__)
+__attribute__((noinline, cold))
+#endif
+static int reg_poll_many(VM *vm, uint32_t len, int call) {
+    if (vm_asked(vm) & INTERRUPT_STOP) {
+        world_safepoint(vm);
+        if (!vm_asked(vm)) return 0;
+    }
+    world_take(vm);
+    int r = reg_poll_slow(vm, len, call);
+    world_give(vm);
+    return r;
+}
+
+/* the primitives that have the effect System, or one that counts as it
+   (src/isa/isa.sml) */
+static const uint8_t prim_system[PRIM__COUNT] = {
+#define X(p) [PRIM_##p] = 1,
+RUNE_SYSTEM_PRIMS(X)
+#undef X
+};
+/* Of those, what is asked of the worker, its fiber or the system alone; and
+   what is asked of every worker at once, or changes what each has a copy of,
+   for which the world is stopped. */
+enum { PRIM_ALONE, PRIM_LOCKS, PRIM_STOPS };
+static int prim_needs(int p) {
+    switch (p) {
+    case PRIM_fiber_local: case PRIM_fiber_workers: case PRIM_any_check:
+    case PRIM_real_get_round: case PRIM_real_set_round: case PRIM_sys_errno:
+    case PRIM_rt_clock_ns: case PRIM_time_now: case PRIM_rt_version:
+    case PRIM_shm_load32: case PRIM_shm_store32: case PRIM_shm_fence:
+        return PRIM_ALONE;
+    case PRIM_rt_bytes: case PRIM_rt_objects: case PRIM_rt_instructions: case PRIM_rt_live: case PRIM_rt_heap_size:
+    case PRIM_rt_limit_heap: case PRIM_rt_limit_stack: case PRIM_rt_share:
+        return PRIM_STOPS;
+    default: return PRIM_LOCKS;
+    }
+}
+static int prim_many(VM *vm, int p) {
+    int needs = prim_system[p] ? prim_needs(p) : PRIM_ALONE;
+    if (needs == PRIM_ALONE) return prim_table[p](vm);
+    world_take(vm);
+    if (needs == PRIM_STOPS) world_stopped(vm);
+    int r = prim_table[p](vm);
+    if (needs == PRIM_STOPS) world_go(vm);
+    world_give(vm);
+    return r;
+}
+
+#define LOOP_NAME loop_many_body
+#define TRACED 0
+#define SLICED 0
+#include "reg_loop.h"
+#undef LOOP_NAME
+#undef TRACED
+#undef SLICED
+
+int loop_many(VM *vm) { return loop_many_body(vm, NULL); }

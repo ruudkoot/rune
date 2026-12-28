@@ -14,7 +14,8 @@
    runs goes wrong, which none may on the VM without the edit. The program
    may be the C test of operations that wait (IoTests), which is then built
    of the edited runtime, under a sanitizer or, for a rule of Windows'
-   sources (the tier `windows`), for Windows, and has no VM. An edit of the
+   sources (the tier `windows`), for Windows, and has no VM; or that of the
+   stop (Workers.stop), which has none either. An edit of the
    back end (lib/native) is one of the compiler, which is built with it and
    compiles the program that the VM, as it is, then runs.
 
@@ -67,13 +68,15 @@ struct
   (* a mutant with a run of its own; what a model alone sees has none *)
   fun runnable (m : mutant) = #run m <> "-"
   val ioTest = "tests/runtime/io_test"
-  fun inC (m : mutant) = #1 (program m) = ioTest
+  val stopTest = "tests/runtime/stop_test"   (* the stop of several workers (Workers.stop) *)
+  fun inC (m : mutant) = List.exists (fn t => #1 (program m) = t) [ioTest, stopTest]
   fun inLibrary (m : mutant) = #tier m = "library"
   (* one of the compiler: its native back end *)
   fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m) andalso not (inLibrary m)
   (* what a mutant's sources are built into, under the name it has unedited;
      for the compiler's, the VM that runs what it makes *)
   fun built (m : mutant) =
+    if #1 (program m) = stopTest then "build/stop_test" else
     case (#tier m, inC m) of
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
@@ -118,7 +121,9 @@ struct
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
             if inLibrary m <> String.isPrefix "lib/concurrent/" (#file m) then ok (false, "a library's rule is of the tier library: " ^ #file m)
             else if inLibrary m then ok (exists (fromRoot (#1 (program m) ^ ".sml")), "no suite: " ^ #1 (program m))
-            else if #tier m = "io" orelse #tier m = "windows" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
+            else if #tier m = "io" orelse #tier m = "windows" orelse #1 (program m) = ioTest then
+              ok (#1 (program m) = ioTest, "not the test of its tier: " ^ #run m)
+            else if #1 (program m) = stopTest then ok (#tier m = "directed", "not the tier of its test: " ^ #tier m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
          else ok (#state m = "model", "nothing runs it"))

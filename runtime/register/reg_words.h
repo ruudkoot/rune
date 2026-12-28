@@ -37,6 +37,11 @@
 #define THREADED 0
 #endif
 
+/* a primitive called: at once, but in the loop of a worker among several */
+#ifndef CALL_PRIM
+#define CALL_PRIM(p) prim_table[(p)](vm)
+#endif
+
 /* The words the bodies are written in (src/isa/regs.sml). The loop is
    given the JIT's view of the program (jit), NULL where --jit is off. */
 #define R(x) (base[(x)])
