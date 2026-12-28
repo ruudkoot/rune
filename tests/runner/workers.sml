@@ -26,6 +26,11 @@ struct
      worker may have them (channel); and callbacks between which no other fiber
      runs (callbacks) *)
   val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks"]
+  (* and those of `programs` that Windows does not run, on one worker either:
+     about POSIX's processes, signals, FIFOs and files that are cut; and looks,
+     in which a listener's queue is full, so that a connection waits: Windows
+     keeps no such promise, it takes one more in now and then *)
+  val notOnWindows = ["alone", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "pins", "looks"]
   (* A program with suspensions has one worker until the concurrent-runtime
      roadmap's M17 *)
   val lazily = ["abandoned", "both", "cafs", "cuts", "forks", "graph", "held", "images", "lazy", "lazyagain", "lazygraph", "lazyrings", "linked_lazy",
@@ -43,13 +48,15 @@ struct
       fun times k = length (List.filter (fn x => x = k) lists)
     in
       List.app (fn k => if times k = 1 then () else fail (k, "in " ^ Int.toString (times k) ^ " of the lists of tests/runner/workers.sml, and not in one")) there;
-      List.app (fn k => if List.exists (fn x => x = k) there then () else fail (k, "listed, and not in tests/fibers")) lists
+      List.app (fn k => if List.exists (fn x => x = k) there then () else fail (k, "listed, and not in tests/fibers")) lists;
+      List.app (fn k => if List.exists (fn x => x = k) programs then () else fail (k, "not on Windows, and not of the programs that are right anywhere")) notOnWindows
     end
 
   (* the collections of a tier: a name, the options, how many runs *)
   fun ways "workers" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 4)]
     | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
                      ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 2)]
+    | ways "windows" = [("plain", [], 1), ("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
     | ways "knob" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 2)]
     | ways _ = [("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
   (* a program of the suite goes through its rounds under the stress of a
@@ -64,7 +71,8 @@ struct
     | keptWays tier = ways tier
   (* what fifo.sml makes while another waits is 200 MB, and born.sml makes
      240,000 fibers, whoever checks the heap: there with fewer collections *)
-  fun waysOf ("born", "heap") = waysOf ("fifo", "heap")
+  fun waysOf (_, "windows") = ways "windows"
+    | waysOf ("born", "heap") = waysOf ("fifo", "heap")
     | waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     | waysOf ("written", tier) = keptWays tier
     (* with epoll a socket that a fiber connected is one that does not wait,
@@ -77,6 +85,7 @@ struct
     | waysOf ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
     | waysOf (_, tier) = ways tier
   fun vmOf "tsan" = "bin/runevm-tsan"
+    | vmOf "windows" = "bin/runevm.exe"
     | vmOf "knob" = "bin/runevm-knob"
     | vmOf _ = "bin/runevm"
   (* the seed of a run on the VM with the knob, each another *)
@@ -86,8 +95,25 @@ struct
   (* prog on n workers in each of the ways: `judge` has the run's name, its
      status and its files. Under the thread sanitizer the reports go to files
      of the test's own directory (LangChecks.tsanOptions), which its judge
-     reads *)
+     reads. On Windows the VM, the program and the directory that it runs in
+     are on Windows' disk (WindowsDir), and what it prints is read without the
+     carriage returns *)
   fun runsOf (tier, n, dir, prog, args, input, ways, judge) =
+    let
+      val there = if tier = "windows" then WindowsDir.directory () else ""
+      val vm = if tier = "windows" then WindowsDir.program there (fromRoot (vmOf tier)) else fromRoot (vmOf tier)
+      fun start (d, cmd, out, err) =
+        exec {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
+              timeout = if tier = "workers" then 60 else if tier = "windows" then 240 else 600}
+      fun onWindows (d, cmd, out, err) =
+        let
+          val name = String.extract (d, size (run ^ "/workers/"), NONE)
+          val stage = there ^ "/workers/" ^ name
+          val () = (rmTree stage; MatrixLoad.copy (prog, stage ^ "/prog.rbc"))
+          val status = WindowsDir.reached ("workers/" ^ name) (out, err) (fn () => start (stage, cmd, out, err))
+          fun plain f = write (f, String.translate (fn #"\r" => "" | c => str c) (read f))
+        in plain out; plain err; rmTree stage; status end
+    in
     List.app (fn (w, opts, times) =>
       List.app (fn i =>
         let
@@ -95,10 +121,11 @@ struct
           val d = dir ^ "/" ^ name
           val () = scratch d
           val out = d ^ "/stdout" and err = d ^ "/stderr"
-          val status = exec {cmd = seeded (tier, w, i) @ fromRoot (vmOf tier) :: "--workers=" ^ Int.toString n :: opts @ prog :: args, dir = SOME d, stdin = input,
-                             stdout = out, stderr = err, timeout = if tier = "workers" then 60 else 600}
+          fun cmd prog = seeded (tier, w, i) @ vm :: "--workers=" ^ Int.toString n :: opts @ prog :: args
+          val status = if tier = "windows" then onWindows (d, cmd "prog.rbc", out, err) else start (d, cmd prog, out, err)
         in judge (Int.toString n ^ " workers, " ^ name, status, out, err) end)
         (List.tabulate (times, fn i => i))) ways
+    end
 
   fun runs (tier, n, dir, prog, input, ways, judge) = runsOf (tier, n, dir, prog, [], input, ways, judge)
 
@@ -454,12 +481,19 @@ struct
             {program = fromRoot "bin/rune-test", args = "rune-test" :: args, env = NONE, dir = NONE, stdin = NONE,
              timeout = Time.fromSeconds 3600, cap = 0, cpus = cpus, memory = 1000, pools = [], exclusive = false, after = [],
              judge = failLines}) : Run.command Test.tree)
-  (* a tier at n workers *)
+  (* a tier at n workers. (On Windows without the units of a program and the
+     trace of one, whose paths are Linux's) *)
   fun tests (tier, n) =
-    let fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
+    let
+      fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
+      val windows = tier = "windows"
+      val programs = if windows then List.filter (fn k => not (List.exists (fn x => x = k) notOnWindows)) programs else programs
+      (* (it has the C library of Linux call it back) *)
+      val suites = if windows then List.filter (fn k => k <> "sync-called") librarySuites else librarySuites
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "events" "events", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
-       Test.describe "lib" (List.map (each "library") librarySuites),
+      [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "grows" "grows", each "events" "events"])
+                               @ [each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
+       Test.describe "lib" (List.map (each "library") suites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
