@@ -100,7 +100,12 @@ static inline size_t fibers_held(const Fibers *s) {
    worker, as it is made and as it is given a value, and the collection
    empties it. The one that runs is taken without it. */
 void fiber_touched(VM *vm, Fiber *f);
+void fiber_list(VM *vm, FiberList *l, Fiber *f);
 static inline void fiber_touch(VM *vm, Fiber *f) { if (!f->touched) fiber_touched(vm, f); }
+
+/* What is counted of the fibers, all workers' together: exact while none of
+   them counts, as in a stop */
+FiberCounts fibers_counted(const VM *vm);
 
 /* the bytes of fibers' stacks and structs under which none asks for a
    collection (fiber.c, fiber_new; gc/fibers.c, gc_fibers_sweep) */
@@ -324,8 +329,8 @@ void fiber_locks_alone(VM *vm, int alone);
    fiber comes back; nothing else writes the word */
 Fiber *fiber_wait_close(VM *vm, Obj *w);
 
-/* the stack of a fiber that ended or was found dead given back, and the
-   struct kept for the next spawn or freed */
+/* the stack of a fiber that ended or was found dead given back, its struct
+   that of no fiber: for the next spawn, or to be freed */
 void fiber_dropped(VM *vm, Fiber *f);
 /* after compiled code's own switch: what the polls read (fiber_run) */
 void fiber_polls(VM *vm);

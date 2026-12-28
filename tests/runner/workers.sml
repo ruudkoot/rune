@@ -385,7 +385,7 @@ struct
          if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, when' ^ ": one worker is not told of a deadlock");
          waits (when', n, "several", times, same))
     in
-      case compiled (k, dir, ["tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc =>
           (told ("first", 1);
            told ("last", 10);

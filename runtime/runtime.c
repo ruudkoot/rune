@@ -1097,10 +1097,11 @@ void vm_exit(VM *vm, int status) {
                 (unsigned long long)made.instructions, (unsigned long long)made.bytes,
                 (unsigned long long)made.objects);
     /* the schedule's, where it is the same for every run too */
-    const Fibers *fibers = &vm->shared->sched;
-    if (vm->shared->count && vm->shared->sliced && fibers->bounded)
+    if (vm->shared->count && vm->shared->sliced && vm->shared->sched.bounded) {
+        const FiberCounts fibers = fibers_counted(vm);
         fprintf(stderr, "runevm: fibers: %llu made, %llu switches, %llu at the end of a slice\n",
-                (unsigned long long)fibers->created, (unsigned long long)fibers->switches, (unsigned long long)fibers->preempted);
+                (unsigned long long)fibers.created, (unsigned long long)fibers.switches, (unsigned long long)fibers.preempted);
+    }
     if (vm->shared->stats)
         fprintf(stderr, "runevm: %zu collections, %llu bytes allocated, semispace %zu bytes, %zu live, "
                 "copied %llu, max live %zu, gc %lld us, longest %lld us\n",

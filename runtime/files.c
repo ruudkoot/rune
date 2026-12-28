@@ -596,7 +596,7 @@ static void file_last(VM *vm, OpenFile *f) {
 void files_last(VM *vm) {
     const Fibers *s = &vm->shared->sched;
     OpenFile *f;
-    if (vm->fiber == s->first && !s->live) { files_flush(vm); return; }
+    if (vm->fiber == s->first && !fibers_counted(vm).live) { files_flush(vm); return; }
     if (s->catches) sys_interrupt_leave(&vm->shared->workers->interrupt);
     if (!s->over) files_flush_standard(vm);
     fiber_hears_over(vm);

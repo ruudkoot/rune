@@ -36,14 +36,15 @@
    sleeps and is woken, is scheduler.h's: each worker has queues of its own,
    and takes from the others' where they are empty.
 
-   TWO LOCKS beside it. The scheduler's (world_take) is a scaffold: it holds
+   THE LOCKS beside it. The scheduler's (world_take) is a scaffold: it holds
    whoever touches what the fibers and the primitives of the system share --
    the waits, the files, the handles -- from its entry to its
    end, and goes step by step (M15). Who waits for it
    is outside; who has it may be stopped with it, since who stops the world
    never asks for it then. The heap's (heap_take) covers the large objects
    and the chunks, for a few instructions; who has it neither waits nor
-   stops. */
+   stops. So does who has that of the lists of fibers (World.lists), with
+   which no other is taken. */
 #ifndef RUNE_WORLD_H
 #define RUNE_WORLD_H
 
@@ -87,6 +88,13 @@ typedef struct Worker {
     size_t ncut, cut_cap;
     struct FiberTime *dead;  /* times in its context that nobody waits for any more */
     size_t ndead;
+    /* what a program of one worker has in Fibers */
+    FiberCounts n;
+    FiberList touched;       /* a fiber is on one worker's, by an exchange of Fiber.touched; all are gone through under a stop */
+    Fiber *idle;
+    size_t nidle;
+    struct FiberTime *times;
+    uint64_t serial, serials_end;   /* the serial it gave last, and the last of those it took */
     /* what --stats says (world_report). Its stops: how many, the time until all the others were outside, in all and at
        most, and the time from then to the end; written by it, in its stop. And the others' that waited for it: how many, and
        how long until it was outside, in all and at most; written by who stops the world, in its stop */
@@ -110,6 +118,7 @@ typedef struct World {
     /* the scheduler's */
     SysLock *sched;
     SysLock *heap;
+    SysLock *lists;          /* of VMShared.fibers, for who puts one there, and of Fibers.idle: for a few instructions, and nothing else is taken with it */
     struct Sched *queues;    /* (scheduler.h), in which a worker is its number */
     VM **by_number;
     int n;                   /* the workers */
@@ -218,6 +227,19 @@ void world_at(VM *vm, int place);
 static inline int worlds(const VM *vm) { return vm->shared->world != NULL; }
 /* whether the worker k, one of several, runs a fiber */
 static inline int world_works(const VM *k) { return k->fiber != &k->own->nobody; }
+/* ---- what a worker counts and keeps of the fibers: its own among several, and else the program's (Fibers) */
+static inline FiberCounts *fibers_own(VM *vm) { return vm->own ? &vm->own->n : &vm->shared->sched.n; }
+static inline FiberList *fibers_touched(VM *vm) { return vm->own ? &vm->own->touched : &vm->shared->sched.touched; }
+/* k more of what it counts (FiberCounts): its own word, which others read for a sum at any time */
+#if defined(__GNUC__)
+#define FIBER_COUNT(vm, what, k) do { \
+        FiberCounts *own_ = fibers_own(vm); \
+        __atomic_store_n(&own_->what, own_->what + (k), __ATOMIC_RELAXED); \
+    } while (0)
+#else
+#define FIBER_COUNT(vm, what, k) ((void)(fibers_own(vm)->what += (k)))
+#endif
+
 /* the leaf's, for the collector's files */
 static inline void heap_take(VM *vm) { if (worlds(vm)) world_heap_take(vm); }
 static inline void heap_give(VM *vm) { if (worlds(vm)) world_heap_give(vm); }

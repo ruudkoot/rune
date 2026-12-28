@@ -641,35 +641,46 @@ typedef struct FiberLine {
 
 #define FIBER_QUANTUM 10000   /* VMShared.quantum, where nothing else is said */
 /* The program's fibers and their scheduler (runtime/fiber.c, and the
-   collector's part, runtime/gc/fibers.c). The run queue is that of a program
-   of one worker; several have one each (World.queues, runtime/world.h) */
+   collector's part, runtime/gc/fibers.c). The run queue, the counts, the
+   structs and records that are free and the stacks that ran are those of a
+   program of one worker; several have theirs each (World.queues and Worker,
+   runtime/world.h) */
+/* What a worker counts of the fibers. Of several each has its own, and the
+   program's is their sum (fibers_counted, runtime/fiber.h): a wait that began
+   on one and ended on another is one more here and one less there, so that a
+   part alone may be below 0 */
+typedef struct FiberCounts {
+    uint64_t created, ended, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
+    uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
+    int64_t live;            /* spawned, and neither ended nor collected */
+    int64_t nwaiting;        /* what the program waits for from outside: how many operations and times, an alarm among them, and pauses */
+    int64_t nlined;          /* the fibers that stand in lines */
+} FiberCounts;
+typedef struct FiberList {
+    Fiber **of;
+    size_t n, cap;
+} FiberList;
 typedef struct Fibers {
     Fiber *first;            /* the one the program begins with, whose struct is the VM's */
     Fiber *head, *tail;      /* the run queue */
-    Fiber *idle;             /* structs whose fiber ended, for the next spawn */
+    Fiber *idle;             /* structs whose fiber ended, for the next spawn; of several workers those that none has taken for itself, under World.lists */
     size_t nready, nidle;
     /* the fibers whose stacks or values may hold what is young, beside the
        one that runs (fiber_touch); and those a full collection or a cycle
        reached whose stacks it has yet to take */
-    Fiber **touched, **reached;
-    size_t ntouched, touched_cap, nreached, reached_cap;
+    FiberList touched, reached;
     uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
-    uint64_t live;           /* spawned, and neither ended nor collected */
-    uint64_t serials;        /* the serial of the next that is spawned, less 1; the first fiber has 0 */
+    FiberCounts n;
+    uint64_t serials;        /* the serial of the next that is spawned, less 1; the first fiber has 0. Several workers take SERIALS at a time */
     uint64_t lone_below, lone;   /* the serials below lone_below, but lone, are of fibers that a fork or an image left behind; 0: none is */
-    uint64_t created, ended, collected, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
-    uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
+    uint64_t collected;      /* never woken, and found so by a full collection */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
-    /* what the program waits for from outside: how many operations and times,
-       an alarm among them; records of times that are free */
-    size_t nwaiting;
-    size_t nlined;           /* the fibers that stand in lines */
-    struct FiberTime *times;
+    struct FiberTime *times; /* records of times that are free */
     struct FiberTime *alarm; /* the program's alarm (posix_alarm), NULL for none, and who set it, NULL once that one has ended */
     Fiber *alarm_of;
     Fiber *catches;          /* the one that the user's interrupt is for: who called rt_interrupt_catch last; NULL before that, and once it has ended */

@@ -1094,7 +1094,8 @@ where the fibers hold twice what the last one left them, and at least
 16 MiB. Structs and short stacks of fibers that ended are kept for the next
 spawns, as many as were made since the last full collection. A minor
 collection takes the stacks of the fibers that ran, were made or were given
-a value since the last one, a list the switch keeps (`Fibers.touched`),
+a value since the last one, a list the switch keeps (`Fibers.touched`; of
+several workers each has its own, and the collection goes through all),
 each from its watermark up, and does not look at the others: they hold
 nothing young. A cycle of the low-pause collector takes the ready fibers'
 stacks as it begins and a parked one's as it marks its object, or before
@@ -1463,6 +1464,13 @@ go, or does not come back:
   and the same thread is used from a program of one worker until fibers can
   be bound to a thread (M15). A blocking call (`RuneForeign.blocking`) is a
   helper thread's, and holds nobody up.
+* **The fibers.** A spawn, a switch and an end touch nothing that all workers
+  have: each counts the fibers it makes, ends and runs and what they wait for (`FiberCounts`,
+  summed where somebody asks, `fibers_counted`), and has a few structs of fibers that ended
+  for its next spawns, a list of the stacks that ran on it, and 64 numbers for fibers at a time.
+  Structs go to and from the list that is all workers' 32 at a time, under a lock of
+  their own for as long as that takes (`World.lists`), which covers the list of all
+  fibers for who adds to it too.
 * **The contexts of what waits** ([Operations that wait](#operations-that-wait)): each
   worker has its own, and only its owner touches it. Who wants something of an operation in
   another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
@@ -1531,7 +1539,8 @@ replaced (`Posix.Process.exec`) writes nothing, nor does the child of a fork.
 
 A line is the time in nanoseconds since the file was opened, the worker, the
 event, and what it is about. A fiber goes by its number, 0 the program's first
-and the others in the order in which they were spawned. Lines of one time, which
+and the others in the order in which they were spawned, where one worker spawned them:
+of several, each has 64 numbers at a time. Lines of one time, which
 a clock with steps of 100 ns gives to what several workers do one after the
 other, are in the order of the workers and not of what came first.
 

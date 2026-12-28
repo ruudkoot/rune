@@ -321,10 +321,11 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->door = sys_lock_new();
     w->sched = sys_lock_new();
     w->heap = sys_lock_new();
+    w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     vm->own = calloc(1, sizeof *vm->own);
-    if (!vm->own || !w->door || !w->sched || !w->heap || !w->stopped || !w->go) return "the system gives no threads";
+    if (!vm->own || !w->door || !w->sched || !w->heap || !w->lists || !w->stopped || !w->go) return "the system gives no threads";
     vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
     VM *last = vm;
     for (int i = 1; i < n; i++) {
@@ -376,9 +377,10 @@ void world_forked(VM *vm) {
     w->door = sys_lock_new();
     w->sched = sys_lock_new();
     w->heap = sys_lock_new();
+    w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
-    if (!w->door || !w->sched || !w->heap || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (!w->door || !w->sched || !w->heap || !w->lists || !w->stopped || !w->go) vm_fatal(vm, "workers: not to be had in the child of a fork");
     if (vm->own->held) sys_lock_take(w->sched);
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
     int n = 1, catches = vm != was && vm->shared->sched.catches;

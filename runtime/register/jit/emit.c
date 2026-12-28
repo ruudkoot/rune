@@ -2747,7 +2747,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
         as_bind(A, &more);
         as_label_free(&more);
     }
-    as_add_mi(A, shared, SCHED(switches), 1);
+    as_add_mi(A, shared, SCHED(n.switches), 1);
     /* the other's context, the VM's */
     as_st8i(A, next, FIBER(state), FIBER_RUNS);
     as_st64(A, VMR, OFF(fiber), next);
