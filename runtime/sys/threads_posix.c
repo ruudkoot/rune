@@ -101,7 +101,7 @@ int sys_alert(uint64_t thread, void (*f)(void)) {
     if (a.sa_handler == SIG_DFL) {
         __atomic_store_n(&alerts, f, __ATOMIC_SEQ_CST);
         a.sa_handler = alerted;
-        a.sa_flags = SA_RESTART;
+        a.sa_flags = SA_RESTART | SA_ONSTACK;   /* (foreign code may be on a small stack of its own, and have given the thread one for this) */
         sigemptyset(&a.sa_mask);
         if (sigaction(SIGURG, &a, NULL) != 0) return 0;
     } else if (a.sa_handler != alerted) return 0;

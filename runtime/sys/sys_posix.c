@@ -353,8 +353,13 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 /* An OS.Process.status: what the command exited with, or 256 plus the
    signal that ended it (Posix.Process.fromStatus tells them apart). */
+static void *set_free(size_t *words);
+static void set_again(void *set, size_t words);
 int sys_system(const char *command) {
+    size_t words = 0;
+    void *set = set_free(&words);   /* (which the program would have too: sys_thread_stays) */
     int status = system(command);
+    set_again(set, words);
     if (status == -1) return -1;
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
@@ -746,6 +751,7 @@ FILE *sys_fork_start(SysFork *f) {
     if (pid < 0) { int e = errno; close(p[0]); close(p[1]); free(cloexec); errno = e; return NULL; }
     if (pid == 0) {
         for (uint32_t i = 0; i < n; i++) fcntl(cloexec[i], F_SETFD, 0);
+        (void)sys_thread_stays(NULL, 0);
         execl("/proc/self/exe", "runevm", "--resume", token, (char *)NULL);
         _exit(127);
     }
@@ -1095,6 +1101,19 @@ int sys_thread_stays(const uint64_t *set, size_t words) {
     if (!whole && !(whole = affinity(&whole_words))) return -1;
     return sched_setaffinity(0, words * sizeof *set, (const cpu_set_t *)(const void *)set);
 }
+/* the calling thread held to no set, and to the one it had again: NULL where
+   no thread is held to any */
+static void *set_free(size_t *words) {
+    unsigned long *set = whole ? affinity(words) : NULL;
+    if (set) (void)sys_thread_stays(NULL, 0);
+    return set;
+}
+static void set_again(void *set, size_t words) {
+    int e = errno;
+    if (set) (void)sched_setaffinity(0, words * sizeof(unsigned long), (const cpu_set_t *)set);
+    free(set);
+    errno = e;
+}
 char *sys_topology_file(const char *root, const char *path) {
     if (strcmp(path, "affinity") == 0) {
         if (!*root) return affinity_list();
@@ -1136,6 +1155,8 @@ char *sys_topology_file(const char *root, const char *path) {
 #else
 /* another system says how many processors there are, as the list of them */
 int sys_thread_stays(const uint64_t *set, size_t words) { (void)set; (void)words; errno = ENOSYS; return -1; }
+static void *set_free(size_t *words) { (void)words; return NULL; }
+static void set_again(void *set, size_t words) { (void)set; (void)words; }
 char *sys_topology_file(const char *root, const char *path) {
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     if (*root || strcmp(path, "sys/devices/system/cpu/online") != 0 || n < 1) { errno = ENOENT; return NULL; }

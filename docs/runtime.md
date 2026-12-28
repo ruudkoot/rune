@@ -1593,7 +1593,8 @@ one that sleeps, which is woken for it:
 The first time that is done whatever there is to find; from then on, until the
 worker is back, only where the monitor finds that its context has something (`io_comes`, which reads a word or
 two that the kernel writes) or that the first of its times has come. So a worker that is away
-costs a look each quantum, and a stop where something came.
+costs a look each quantum, and a stop where something came. On Windows nothing can be read so
+without taking what came, and it costs a stop each quantum.
 
 io_uring brings what is over only in the thread that owns the ring, and takes what
 is asked only from there. So where it has something the monitor sends that thread the

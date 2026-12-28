@@ -2,7 +2,9 @@
    kernel says (tests/runner/topology.sml, bind; docs/runtime.md, Workers): the
    workers', once so many sets have been seen or a minute has gone; the first
    thread's before any spawn, and those of a fiber's own thread, of the child of a
-   fork, and of a program that a worker starts, which are held to nothing. *)
+   fork, of a program that a worker starts, and of one that a worker's thread starts
+   itself, in a function that C calls back, which are held to nothing; and the last
+   thread is held as before after it. *)
 fun allowed file =
   let val f = TextIO.openIn file
       fun go () = case TextIO.inputLine f of
@@ -37,4 +39,20 @@ val child =
 val program =
   let val name = OS.FileSys.tmpName ()
   in ignore (OS.Process.system ("cat /proc/self/status >" ^ name)); allowed name before OS.FileSys.remove name end
-val () = print (String.concatWith " " (["before", before', "own", own, "child", child, "program", program, "workers"] @ sets) ^ "\n")
+(* C's qsort of two calls it once. A build without the foreign functions has the program again *)
+val (called, kept) =
+  if not (RuneForeign.available ()) then (program, true)
+  else
+    let
+      open RuneForeign
+      val sort = prepare {symbol = symbol (openLibrary "libc.so.6", "qsort"), abi = 0, result = Void, arguments = [Pointer, UInt64, UInt64, Pointer]}
+      val space = allocate 0w8
+      val () = write (space, 0w0, "bbbbaaaa")
+      val name = OS.FileSys.tmpName ()
+      val kept = ref false
+      fun starts () =
+        let val was = mine () in ignore (OS.Process.system ("cat /proc/self/status >" ^ name)); kept := (mine () = was) end
+      val back = callback {abi = 0, result = SInt32, arguments = [Pointer, Pointer], failure = Default (Signed 0), function = fn _ => (starts (); Signed 0)}
+      val () = ignore (invoke (sort, [Address (SOME space), Unsigned 0w2, Unsigned 0w4, Address (SOME back)]))
+    in (allowed name before OS.FileSys.remove name, !kept) end
+val () = print (String.concatWith " " (["before", before', "own", own, "child", child, "program", program, "called", if kept then called else "lost", "workers"] @ sets) ^ "\n")

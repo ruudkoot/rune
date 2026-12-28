@@ -349,17 +349,18 @@ struct
           val cores = distinct (List.map (fn n => text (meet (core n, ofNumbers threads))) threads)
           fun by (kind, n, right) =
             let
-              val (status, out, err) = vm (front, ["--workers=4", "--bind=" ^ kind, rbc, Int.toString n])
+              val (status, out, err) = vm (front, ["--workers=4"] @ words ("--bind=" ^ kind) @ [rbc, Int.toString n])
               val said = "--bind=" ^ kind ^ " of " ^ whole ^ ": exit " ^ Int.toString status ^ ": " ^ trim out ^ err
             in
               case words out of
-                "before" :: a :: "own" :: b :: "child" :: c :: "program" :: d :: "workers" :: sets =>
-                  (need (status = 0 andalso List.all (fn s => s = whole) [a, b, c, d], "a thread that is no worker's is held: " ^ said);
+                "before" :: a :: "own" :: b :: "child" :: c :: "program" :: d :: "called" :: e :: "workers" :: sets =>
+                  (need (status = 0 andalso List.all (fn s => s = whole) [a, b, c, d, e], "a thread that is no worker's is held: " ^ said);
                    need (length sets = n andalso List.all right sets, "the workers: " ^ said))
               | _ => need (String.isSubstring "this VM runs one worker" err, said)
             end
           fun one s = List.exists (fn n => Int.toString n = s) threads
         in
+          by ("core --emulate-fork", Int.min (4, length cores), fn s => List.exists (fn c => c = s) cores);
           by ("core", Int.min (4, length cores), fn s => List.exists (fn c => c = s) cores);
           by ("pu", Int.min (4, length threads), one);
           by ("machine", 1, fn s => s = whole)
