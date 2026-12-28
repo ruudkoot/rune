@@ -55,6 +55,7 @@ extern char **environ;
 #include <sys/uio.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <spawn.h>
 #include <pthread.h>
 #include <sys/times.h>
 #include <sys/utsname.h>
@@ -357,10 +358,52 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
    signal that ended it (Posix.Process.fromStatus tells them apart). */
 static void *set_free(size_t *words);
 static void set_again(void *set, size_t words);
+/* What system does, but that the command begins with the signals held back that
+   the program holds back. A helper's thread holds back all of them, system hands
+   that on, and not every shell lets go of them: its command would not end for a
+   signal. While any runs the process ignores the user's interrupt, as with
+   system */
+static int shell(const char *command) {
+    static int running;                  /* table_lock's, and as long as it is not 0 the next too */
+    static struct sigaction was[2];
+    static const int ignored[2] = {SIGINT, SIGQUIT};
+    char *argv[] = {(char *)"sh", (char *)"-c", (char *)command, NULL};
+    struct sigaction ignore;
+    sigset_t child, before, mask, defaults;
+    posix_spawnattr_t how;
+    pid_t pid;
+    int status = -1;
+    if (posix_spawnattr_init(&how) != 0) return -1;
+    memset(&ignore, 0, sizeof ignore);
+    ignore.sa_handler = SIG_IGN;
+    TABLE_HOLD();
+    if (running++ == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &ignore, &was[i]);
+    TABLE_LET_GO();
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    pthread_sigmask(SIG_BLOCK, &child, &before);
+    mask = before;
+    (void)sys_thread_began_with(&mask, sizeof mask);
+    sigemptyset(&defaults);
+    for (int i = 0; i < 2; i++) if (was[i].sa_handler != SIG_IGN) sigaddset(&defaults, ignored[i]);
+    posix_spawnattr_setsigmask(&how, &mask);
+    posix_spawnattr_setsigdefault(&how, &defaults);
+    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    if (posix_spawn(&pid, "/bin/sh", NULL, &how, argv, environ) != 0) status = 127 << 8;   /* (as a shell that finds nothing) */
+    else while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) { status = -1; break; }
+    int e = errno;
+    TABLE_HOLD();
+    if (--running == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &was[i], NULL);
+    TABLE_LET_GO();
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    posix_spawnattr_destroy(&how);
+    errno = e;
+    return status;
+}
 int sys_system(const char *command) {
     size_t words = 0;
     void *set = set_free(&words);   /* (which the program would have too: sys_thread_stays) */
-    int status = system(command);
+    int status = shell(command);
     set_again(set, words);
     if (status == -1) return -1;
     if (WIFEXITED(status)) return WEXITSTATUS(status);

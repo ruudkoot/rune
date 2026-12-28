@@ -15,6 +15,7 @@
 #include <setjmp.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 #if defined(__linux__)
@@ -30,8 +31,16 @@ struct SysThread {
     int alone;         /* nobody joins it: sys_thread_ends */
 };
 
+static __thread const SysThread *me;
+int sys_thread_began_with(void *mask, size_t n) {
+    if (!me || n != sizeof me->before) return 0;
+    memcpy(mask, &me->before, n);
+    return 1;
+}
+
 static void *begin(void *arg) {
     SysThread *t = arg;
+    me = t;
     (void)sys_thread_stays(NULL, 0);
     if (setjmp(t->begun) == 0) t->run(t, t->arg);
     if (t->alone) free(t);

@@ -19,6 +19,7 @@ uint64_t sys_thread_me(void) { return 0; }
 int sys_alert(uint64_t thread, void (*f)(void)) { (void)thread; (void)f; return 0; }
 int sys_thread_cut(SysThread *t) { (void)t; return 0; }
 void sys_thread_cuttable(int on) { (void)on; }
+int sys_thread_began_with(void *mask, size_t n) { (void)mask; (void)n; return 0; }
 
 /* one thread, which waits for no other */
 SysLock *sys_lock_new(void) { return malloc(1); }

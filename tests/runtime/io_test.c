@@ -47,6 +47,7 @@
 #define UNIX 1
 #include <pthread.h>
 #include <signal.h>
+#include <spawn.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -1894,6 +1895,47 @@ static void closed_calls(void) {
         settled();
     }
 }
+/* a command that a helper begins holds back the signals that the program does,
+   and not all of them, as the helper. (posix_spawn is this one: not every
+   shell tells, since some let go of them all) */
+#if UNIX
+static sigset_t begins_with;
+int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *files, const posix_spawnattr_t *how,
+                char *const argv[], char *const envp[]) {
+    (void)pid; (void)path; (void)files; (void)argv; (void)envp;
+    sigfillset(&begins_with);
+    posix_spawnattr_getsigmask(how, &begins_with);
+    return ENOENT;
+}
+static int64_t command(void *data, int64_t room) { (void)room; return sys_system(data); }
+#endif
+static void commands(void) {
+#if UNIX
+    if (!flies()) return;
+    IoHubOptions options = { .backend = backend, .helpers = 1 };
+    sigset_t held, was_held;
+    sigemptyset(&held);
+    sigaddset(&held, SIGUSR1);
+    pthread_sigmask(SIG_BLOCK, &held, &was_held);
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = context(h);
+    for (int helped = 0; helped < 2; helped++) {
+        IoOp *op = op_on(IO_CALL, -1, 8);
+        memcpy(op->data, "true", 5);
+        op->call = command;
+        SAME("no shell", helped ? whole(op) : command(op->data, 0), 127);
+        CHECK("what the program holds back", sigismember(&begins_with, SIGUSR1) == 1);
+        CHECK("and nothing else", !sigismember(&begins_with, SIGTERM) && !sigismember(&begins_with, SIGPIPE) && !sigismember(&begins_with, SIGCHLD));
+        io_op_free(op);
+    }
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+    pthread_sigmask(SIG_SETMASK, &was_held, NULL);
+#endif
+}
 /* calls that may wait for each other are counted apart */
 static void long_calls(void) {
     enum { N = 5 };
@@ -3475,7 +3517,7 @@ static const Test tests[] = {
     { "pipe-ends", pipe_ends }, { "files", files }, { "files-by-helpers", files_by_helpers }, { "positions", positions },
     { "devices", devices }, { "children", children }, { "inherited", inherited }, { "terminals", terminals },
     { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls },
-    { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "cancels", cancels },
+    { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "commands", commands }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
     { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },

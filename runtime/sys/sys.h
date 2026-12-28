@@ -705,6 +705,10 @@ int sys_alert(uint64_t thread, void (*f)(void));
 /* what that handler says of itself, for the calls of this layer that any
    signal ends (POSIX): the calling thread was in it */
 void sys_alerted(void);
+/* the signals that were held back where the calling thread was started, a
+   sigset_t of n bytes, put into mask; 0, and mask as it was, of the first thread
+   (POSIX) */
+int sys_thread_began_with(void *mask, size_t n);
 /* The system's call that the thread is in ends, as a signal ends one: -1 and
    EINTR, or with what it had done. It may come too early, before that call, and
    too late, in the next one. The thread has said that it may be done to it, on,
