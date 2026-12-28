@@ -181,7 +181,7 @@ struct
     | SOME project =>
         let val err = prog ^ ".cerr"
         in
-          exec {cmd = ["bin/rune", "--lint"] @ opts @ ExampleProjects.arguments project @ ["-o", prog], dir = NONE,
+          exec {cmd = [fromRoot "bin/rune", "--lint"] @ opts @ ExampleProjects.arguments project @ ["-o", prog], dir = SOME root,
                 stdin = "", stdout = err, stderr = err, timeout = 600} = 0
           orelse (fail (k, OS.Path.file prog ^ " does not compile: " ^ firstLine err); false)
         end

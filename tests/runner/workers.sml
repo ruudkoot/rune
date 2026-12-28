@@ -4,7 +4,8 @@
    no two schedules are the same.
 
    The benchmark suite's programs with fibers are such, on every argument line
-   (examples/benchmarks/README.md); so are the suites of lib/concurrent; and of
+   (examples/benchmarks/README.md); so are the suites of lib/concurrent and the
+   programs of examples/concurrent; and of
    tests/fibers those in `programs`. The others there wait for a later milestone, or say in which order the
    fibers of one worker run: `listed` holds the lists to the folder, so that a
    new program is put into one of them. *)
@@ -157,6 +158,18 @@ struct
       else runs (tier, n, dir, rbc, "", libraryWays tier, judge)
     end
 
+  (* a program of examples/concurrent, among them a server and its clients *)
+  fun example (tier, n) k =
+    let
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-example-" ^ k
+      val () = scratch dir
+      val rbc = dir ^ "/" ^ k ^ ".rbc"
+    in
+      if Concurrent.exampleBuilt (k, rbc, ["-O2"])
+      then runs (tier, n, dir, rbc, "", libraryWays tier, judged (k, fromRoot ("examples/concurrent/" ^ k ^ ".expected")))
+      else ()
+    end
+
   (* Half of its fibers allocate four times more slowly than the others, and
      yet no more collections come than the nursery asks for: a stop for each
      time that all of it is used, and at most a tenth more *)
@@ -265,6 +278,7 @@ struct
     in
       [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits"]),
        Test.describe "lib" (List.map (each "library") librarySuites),
+       Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
   fun at tier n = Test.describe (Int.toString n) (tests (tier, n))
@@ -289,6 +303,7 @@ struct
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))
          | ("workers-library", SOME n) => SOME (fn () => library (tier, n) k)
+         | ("workers-example", SOME n) => SOME (fn () => example (tier, n) k)
          | ("workers-suite", SOME n) => SOME (fn () => suite (tier, n) k)
          | _ => NONE)
     | command _ = NONE
