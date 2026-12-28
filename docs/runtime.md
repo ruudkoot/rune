@@ -1431,11 +1431,12 @@ first, or, where it is a large object, held where it lies (`keep`,
 to C, and asks for its arguments again where it goes on with them.
 
 That rule is held by `--gc-stress N`: a worker that goes into C, that waits for
-what another's context may bring, or that stops the world makes a collection
-itself each *N*th time, whatever the other workers do just then, and the bytes
-that a minor collection leaves behind are overwritten. A primitive that keeps an
-address across is wrong then every time that the address was a young object's,
-as one that keeps it across an allocation is.
+what another's context may bring, that asks for the scheduler's lock, or that
+stops the world makes a collection itself each *N*th time, whatever the other
+workers do just then, and the bytes that a minor collection leaves behind are
+overwritten. A primitive that keeps an address across is wrong then every time
+that the address was a young object's, as one that keeps it across an allocation
+is.
 
 * `IN_C` keeps the locks that the worker has: a product or a quotient of
   `IntInf` numbers from some ten microseconds on, the next name of a directory,

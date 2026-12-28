@@ -57,13 +57,13 @@ static void pass(VM *vm) {
         AT(vm, AT_AGAIN);
     }
 }
-/* --gc-stress N: while a worker is in C, and before it has stopped the world,
-   another's collection may move every object, which seldom comes just then. So
-   the worker makes one itself as it goes, each Nth time, as it does before
-   each Nth allocation: an address of the heap that is read in C, or kept for
-   afterwards, is wrong then without any luck (docs/runtime.md, In C). Not
-   within a stop of its own, which may be a collection, nor where it runs no
-   fiber. */
+/* --gc-stress N: while a worker is in C, and before it has the scheduler's
+   lock or has stopped the world, another's collection may move every object,
+   which seldom comes just then. So the worker makes one itself as it goes,
+   each Nth time, as it does before each Nth allocation: an address of the
+   heap that is read in C, or kept for afterwards, is wrong then without any
+   luck (docs/runtime.md, In C). Not within a stop of its own, which may be a
+   collection, nor where it runs no fiber. */
 static void stressed(VM *vm) {
     Worker *own = vm->own;
     if (!vm->gc_stress || own->stressed || own->heap_held || !world_works(vm) || LOOK(vm->own->world->stopper) == vm || ++own->went % vm->gc_stress) return;
@@ -200,7 +200,9 @@ static void sched_taken(VM *vm) {
     gate(vm);
 }
 void world_take(VM *vm) {
-    if (vm->own->held++) return;
+    if (vm->own->held) { vm->own->held++; return; }
+    stressed(vm);   /* (as if who had it had collected) */
+    vm->own->held = 1;
     sched_taken(vm);
     cuts_heard(vm);
 }
