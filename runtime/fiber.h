@@ -209,6 +209,9 @@ int fiber_close_fd(VM *vm, int fd);
    that one ends, where it was spawned: what the program does at its end */
 void fiber_forked(VM *vm);
 void fiber_ends(VM *vm, Value ends);
+/* v, the exception that ends a program of several workers, kept with the
+   running fiber, where a collection finds it (Fiber.value) */
+void fiber_keeps(VM *vm, Value v);
 /* whether another fiber than the running one is there, which an image does not
    hold: the unreachable collected first */
 int fiber_others(VM *vm);

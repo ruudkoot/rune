@@ -841,8 +841,11 @@ int vm_raise(VM *vm, Value exn) {
        program ends as at an uncaught exception (docs/ffi/callbacks.md). */
     int escapes = vm->callback_scope && vm->hp <= vm->callback_scope->hp;
     if (vm->hp == 0 || escapes) {
+        int among = worlds(vm);
+        if (among) fiber_keeps(vm, exn);   /* (another may collect before the world has stopped, and any while the output goes) */
         world_ends(vm);
         files_flush_standard(vm);
+        if (among) exn = vm->fiber->value;
         fprintf(stderr, "runevm: uncaught exception ");
         if (val_is(exn, T_PTR) && obj_kind(val_ptr(exn)) == K_EXN) {
             Value con = obj_field(val_ptr(exn), 0);

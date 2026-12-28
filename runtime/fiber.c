@@ -1411,6 +1411,10 @@ void fiber_ends(VM *vm, Value ends) {
     s->ends = val_is_ptr(ends) ? vm_handle_new(vm, ends) + 1 : 0;
 }
 
+void fiber_keeps(VM *vm, Value v) {
+    if (!vm->shared->sched.used) fibers_begin(vm);
+    vm->fiber->value = v;
+}
 void fiber_ends_program(VM *vm) {
     Fibers *s = &vm->shared->sched;
     if (s->catches) s->catches = vm->fiber;

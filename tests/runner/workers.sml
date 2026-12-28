@@ -32,7 +32,8 @@ struct
                 "rings", "selectors", "spins", "thunkdead", "thunkfirst", "thunkorder", "thunks"]
   (* a program that grows, by the units of another (grows, below), and one
      whose collections are counted (skewed); one whose heap has a limit
-     (limited); one that ends as it cannot go on (stuck); a --slice of their own; and what the tests of one worker give options and arguments *)
+     (limited); one that ends as it cannot go on (stuck), and one that an
+     exception ends (uncaught); a --slice of their own; and what the tests of one worker give options and arguments *)
   val otherwise = ["grows", "skew", "room", "alone_waits"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked"]
 
   fun listed () =
@@ -339,6 +340,27 @@ struct
       | NONE => ()
     end
 
+  (* An exception that a fiber does not handle ends the program as on one
+     worker, in the same words, whatever a collection moves as it ends *)
+  fun uncaught (tier, n) =
+    let
+      val k = "ends"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
+      val () = scratch dir
+      val alone = ref ""
+      fun words (what, status, out, err) =
+        if status <> 1 orelse read out <> "begins\n" then (fail (k, what ^ ": exit " ^ Int.toString status ^ ", prints " ^ String.toString (read out)); "")
+        else read err
+      fun same r = if words r = !alone then () else fail (k, #1 r ^ ": is told otherwise than on one worker: " ^ firstNonEmpty (#4 r))
+    in
+      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+        SOME rbc =>
+          (runsOf (tier, 1, dir ^ "/one", rbc, ["uncaught"], "", [("plain", [], 1)], fn r => alone := words r);
+           if String.isSubstring "uncaught exception Lost 7" (!alone) then () else fail (k, "one worker does not say what ended it");
+           runsOf (tier, n, dir ^ "/several", rbc, ["uncaught"], "", ("each", ["--gc-stress", "1"], 2) :: ways tier, same))
+      | NONE => ()
+    end
+
   (* A program whose only fiber waits for ever is told so, as on one worker, in
      the same words and with the same exit; and so is the child of a fork that
      has spawned none *)
@@ -410,7 +432,7 @@ struct
   fun tests (tier, n) =
     let fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "events" "events", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits"]),
+      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "events" "events", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
        Test.describe "lib" (List.map (each "library") librarySuites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
@@ -437,6 +459,7 @@ struct
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))
+         | ("workers-uncaught", SOME n) => SOME (fn () => uncaught (tier, n))
          | ("workers-library", SOME n) => SOME (fn () => library (tier, n) k)
          | ("workers-example", SOME n) => SOME (fn () => example (tier, n) k)
          | ("workers-suite", SOME n) => SOME (fn () => suite (tier, n) k)
