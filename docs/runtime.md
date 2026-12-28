@@ -1480,8 +1480,8 @@ go, or does not come back:
   for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
   those that ask only the worker, its fiber or the system, and holds it to
   the primitive's end, but for the calls in C that give it back (above). So two workers write to
-  the standard output one after the other, and two `print`s are never mixed. It is a scaffold: M15 takes one thing after
-  another out of it.
+  the standard output one after the other, and two `print`s are never mixed. What a program does most
+  often goes without it: what follows here is what does.
 * **The waits** need no lock (`runtime/parking.h`). Three may end a fiber's
   wait -- who gives it a value, who interrupts it, the time until which it waits --
   and a fourth, the fiber, may leave it for another. Whoever takes the fiber's
@@ -1506,8 +1506,8 @@ go, or does not come back:
   meanwhile. A program that wants several calls at once declares them
   `RuneForeign.blocking`. Calls of one fiber may be
   made by different threads, one after another: a library that asks for one
-  and the same thread is used from a program of one worker until fibers can
-  be bound to a thread (M15). A blocking call is
+  and the same thread is called by a fiber that is bound to one
+  ([A fiber of one thread](#a-fiber-of-one-thread)). A blocking call is
   made by a helper's thread, one for each, and holds nobody up.
 * **The fibers.** A spawn, a switch and an end touch nothing that all workers
   have, and take no lock, but for the program's first spawn and for the end of the
@@ -3002,9 +3002,11 @@ rest had wrong or open, and that a context has not:
 
 What it does not settle: a context whose owner runs on without looking. It
 hears of a wake, a completion and a close only when it next calls
-`io_wait`, so a program that computes for a second holds up a close of a
-socket it used. Another thread cannot take over its set or its ring; what a
-watchdog does about it is M15's.
+`io_wait`, so an owner that computes for a second holds up a close of a
+socket it used. Another thread may look in its place only while the owner is
+known to stay away (`io_look_for`), and with the ring only what the owner's thread itself has the
+kernel bring (`io_alerted`): that is how the VM's watchdog serves a worker that is in C for long
+([The watchdog](#the-watchdog)).
 
 ### Fork
 

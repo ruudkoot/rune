@@ -42,12 +42,12 @@
    sleeps and is woken, is scheduler.h's: each worker has queues of its own,
    and takes from the others' where they are empty.
 
-   THE LOCKS beside it. The scheduler's (world_take) is a scaffold: it holds
-   whoever touches what the fibers and the primitives of the system share --
-   the operations and the times, the lines, the files, the handles -- from its
-   entry to its end, and goes step by step (M15): a park, what wakes it and a
-   yield do without (parking.h). Who waits for it
-   is outside; who has it may be stopped with it, since who stops the world
+   THE LOCKS beside it. The scheduler's (world_take) holds whoever touches
+   what the fibers and the primitives of the system share -- the operations
+   and the times, the lines, the files -- from its entry to its end, but for
+   the calls in C that give it back. A spawn, a park, what wakes it, a yield,
+   a turn and the end of a fiber do without (parking.h). Who waits for it is
+   outside; who has it may be stopped with it, since who stops the world
    never asks for it then. Foreign code's (world_foreign_take) is taken before
    it where both are, and held for as long as the code of the program's own
    runs, callbacks and all. The heap's (heap_take) covers the large objects

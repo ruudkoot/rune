@@ -239,7 +239,14 @@ keep these invariants:
   for may be another fiber's doing, which gives the lock back, as `IN_FILE` does
   for a file of the VM's table, which is the worker's meanwhile; docs/runtime.md,
   *In C*), with no value and nothing of the `VM` touched inside; and one that
-  needs every worker still says so in `prim_needs`. What a worker does that a
+  needs every worker still says so in `prim_needs`. A fiber is made ready
+  through `ready` alone (`runtime/fiber.c`), let go of in `next_among` alone,
+  and its wait ended by the calls of `runtime/parking.h` alone, whose steps GenMC
+  checks as they stand there: a change to them runs `concurrency/queues/genmc`
+  with GenMC at hand, and `concurrency/knob/*`. What a worker counts is its own
+  (`fibers_own`), and is summed where it is asked for. The locks are taken in one
+  order: foreign code's (`world_foreign_take`), then the scheduler's, and
+  with `World.lists` none. What a worker does that a
   trace should tell is an `EVENT` (`runtime/events.h`). A program of `tests/fibers` is in
   one of the lists of `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
