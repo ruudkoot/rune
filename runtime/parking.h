@@ -135,6 +135,7 @@ static inline int parking_stops(ParkingCx cx, ParkingFiber *f, int cuts) {
    it begins to run, or at its next poll, for which the caller has to ask the
    worker that runs it */
 static inline int parking_cuts(ParkingCx cx, ParkingFiber *f, int kind) {
+    PARKING_AT();
     PARKING_ADDS(&f->pending, kind);
     PARKING_AT();
     PARKING_FENCE();   /* `pending`, then `permit` */
