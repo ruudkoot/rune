@@ -210,7 +210,7 @@ struct
 
     datatype ('a, 'b) proc =
       Proc of {pid : int, infd : Posix.FileSys.file_desc, outfd : Posix.FileSys.file_desc,
-               status : OS.Process.status option ref}
+               status : OS.Process.status option ref, lock : RuneLock.lock}
     (* the program with a pipe each way, as Unix.execute starts it *)
     fun execute (cmd, arg) =
       let
@@ -225,7 +225,7 @@ struct
         Posix.IO.close toChildRead;
         case failure of
           SOME e => (Posix.IO.close fromChildRead; Posix.IO.close toChildWrite; raise e)
-        | NONE => Proc {pid = pid, infd = fromChildRead, outfd = toChildWrite, status = ref NONE}
+        | NONE => Proc {pid = pid, infd = fromChildRead, outfd = toChildWrite, status = ref NONE, lock = RuneLock.lock ()}
       end
     fun textInstreamOf (Proc {infd, ...}) =
       TextIO.mkInstream (TextIO.StreamIO.mkInstream
@@ -242,16 +242,16 @@ struct
         (Posix.IO.mkBinWriter {fd = outfd, name = "<process>", initBlkMode = true,
                                appendMode = false, chunkSize = 4096}, IO.NO_BUF))
     (* "If reap is applied again to pr, it should immediately return the
-       previous exit status" *)
-    fun reap (Proc {pid, infd, outfd, status}) =
-      case !status of
+       previous exit status": to a second fiber too, once the first has it *)
+    fun reap (Proc {pid, infd, outfd, status, lock}) =
+      RuneLock.holding (lock, fn () => case !status of
         SOME s => s
       | NONE =>
           let
             val () = (Posix.IO.close outfd handle _ => ())
             val () = (Posix.IO.close infd handle _ => ())
             val s = waitFor pid
-          in status := SOME s; s end
+          in status := SOME s; s end)
 
     (* Windows.Status: the codes a process of Windows ends with. *)
     structure Status =

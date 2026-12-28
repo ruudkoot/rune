@@ -34,8 +34,8 @@ struct
         end
 
     fun unmap (Region {token, closed, ...}) =
-      if !closed then ()
-      else (closed := true; if unmap' token = 0 then () else raise RuneError.lastError ())
+      if RuneLock.set closed then ()
+      else if unmap' token = 0 then () else raise RuneError.lastError ()
 
     fun length (Region {len, ...}) = len
 
