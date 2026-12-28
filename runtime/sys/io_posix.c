@@ -20,6 +20,7 @@
 #if defined(__linux__)
 #include "io_posix.h"
 
+#include <poll.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/syscall.h>
@@ -273,9 +274,13 @@ static int epoll_sleep(Io *io, int64_t ns) {
     return 0;
 }
 
+static int epoll_comes(const Io *io) {
+    struct pollfd q = { .fd = ((const Epoll *)io->own)->set, .events = POLLIN, .revents = 0 };
+    return poll(&q, 1, 0) > 0 ? IO_OVER : 0;   /* (the set is ready while something in it is, and tells of it once more) */
+}
 static const IoBackend epoll = {
     "epoll", sizeof(Epoll), sizeof(EpollOp), epoll_open, epoll_close, epoll_close, epoll_start, epoll_cancel, epoll_sleep,
-    epoll_wake, NULL, NULL, NULL
+    epoll_wake, NULL, NULL, NULL, epoll_comes, NULL
 };
 const IoBackend *const io_backends[] = { &io_uring, &epoll, NULL };
 #else

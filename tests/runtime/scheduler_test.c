@@ -139,7 +139,7 @@ static void wakes(void *of, int from, int to) {
     sys_cond_signal(changed, 1);
     sys_lock_give(lock);
 }
-static const SchedCalls calls = {sleeps, wakes};
+static const SchedCalls calls = {sleeps, wakes, NULL};
 
 /* what its context has for a worker, heard between two tasks */
 static void hears(int me) {
@@ -637,6 +637,22 @@ static void order(void) {
     ADD(&s->word, SLEEPER);
     EXPECT("nothing is left", !next(B));
     EXPECT("a worker that sleeps is not looked at", counted().probes == probes + 2);
+    sched_free(s);
+
+    /* one that runs nothing for long: what waits there is everybody's, and it
+       has what comes to it later */
+    begin_order(3);
+    for (int i = 0; i < 5; i++) sched_ready(s, A, &many[i].task);
+    for (int i = 5; i < 8; i++) sched_behind(s, A, &many[i].task);
+    sched_ready(s, B, &many[8].task);
+    sched_frees(s, B, A);
+    EXPECT("something is left at a worker that runs nothing", !any(own(s, A)) && s->ninjected == 8 && any(own(s, B)));
+    sched_ready(s, A, &many[9].task);
+    EXPECT("it finds what came since", next(A) == &many[9].task);
+    EXPECT("another's own comes first", next(B) == &many[8].task);
+    for (int i = 0; i < 8; i++) EXPECT("what waited is there once, in the order it came", next(C) == &many[i].task);
+    sched_frees(s, B, A);
+    EXPECT("nothing is left", !left() && !next(A));
     sched_free(s);
 
     /* the child of a fork */

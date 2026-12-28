@@ -50,6 +50,8 @@ int sys_thread_join(SysThread *t) {
 
 void sys_thread_forget(SysThread *t) { free(t); }
 void sys_thread_hears(SysThread *self) { (void)self; }   /* (the user's interrupt has a thread of its own) */
+uint64_t sys_thread_me(void) { return 0; }
+int sys_alert(uint64_t thread, void (*f)(void)) { (void)thread; (void)f; return 0; }   /* (a completion port is anybody's to look at) */
 
 struct SysLock { SRWLOCK l; };
 struct SysCond { CONDITION_VARIABLE c; };

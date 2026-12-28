@@ -17,6 +17,12 @@
    which is a poll, an allocation that its piece of the nursery has no room
    for, or a primitive that touches more than the heap.
 
+   THE WATCHDOG. A worker that is outside for long and not in its context --
+   in a call of foreign code, or waiting for one -- runs no fiber, hears nothing of what its
+   fibers wait for, and does not know of it. The monitor finds that it left
+   two requests for a turn standing, and another worker hears for it, with the world
+   stopped (world_watch; fiber_hears_for).
+
    Two words are between a worker and who stops the world: the request, one
    for all, and `outside`, one a worker. Each side writes its own and then
    reads the other's, with a full barrier between (Dekker's), so that never
@@ -107,6 +113,14 @@ typedef struct Worker {
     uint64_t stops, awaited;
     int64_t waited_ns, longest_ns, stopped_ns, answered_ns, slowest_ns;
     int seen;                /* who stops the world has found it outside */
+    /* the watchdog's (world_watch) */
+    uint64_t me;             /* its thread, for a signal (sys_alert) */
+    int missed;              /* for how many quanta it has not taken a turn: the monitor's */
+    int stuck;               /* its context is to be heard by another: atomic, as the next two */
+    int looked;              /* it was, since the worker was inside last; and when the first of its times comes: */
+    int64_t comes;
+    uint64_t heard_for, brought;   /* how often it heard for another, and what that brought: its own */
+    uint64_t alerted;        /* the signals that were sent to it: the monitor's, and under a stop */
     /* the nursery's pieces that are its home, and how many were drawn there, by anybody (gc/nursery.c) */
     uint32_t home, homes, drawn;
 } Worker;
@@ -135,6 +149,7 @@ typedef struct World {
     int (*loop)(VM *vm);     /* what runs the program in each (vm_loop) */
     int started;             /* the threads of all but the first run: from the first spawn on (world_start) */
     int64_t stopped_at;      /* since when it is, by the clock */
+    int watch;               /* that some worker is `stuck`: whoever comes by takes it back and hears for it. Atomic */
 } World;
 
 /* n workers for the program of vm, which has not begun, each of which runs it
@@ -229,6 +244,19 @@ VM *world_running(const VM *vm, const Fiber *f);
 /* w to look at its next poll at what is pending in the fiber that it runs,
    where another worker has put an interrupt */
 void world_looks(VM *w);
+/* The monitor's, each quantum: every worker asked for a turn, and those that
+   have not taken two and are in C looked after: where their contexts may have
+   something, another worker is told (World.watch) */
+void world_watch(VM *vm);
+/* what that worker does, at its next look at its own context */
+void world_watched(VM *vm);
+static inline int world_watches(const VM *vm) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&vm->shared->world->watch, __ATOMIC_RELAXED);
+#else
+    return vm->shared->world->watch;
+#endif
+}
 /* the worker has no fiber from here on: another may have the one it ran */
 void world_nobody(VM *vm);
 

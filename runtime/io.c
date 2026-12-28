@@ -73,6 +73,7 @@ struct IoHub {
     SysCond *closed;           /* the system has closed a descriptor */
     const char *backend;
     void (*asks)(void *with, Io *io);   /* (IoHubOptions) */
+    void (*waits)(void *with, Io *io);
     void *with;
     size_t op_size;            /* a backend's bytes in a record, room for each it may be */
     int most;                  /* helpers */
@@ -818,6 +819,21 @@ int io_wait(Io *io, int64_t until) {
     }
 }
 
+int64_t io_look_for(Io *io) {
+    io->others = 1;
+    (void)io->backend->wait(io, 0);
+    hear(io);
+    if (timer_first(&io->timers) != TIME_NEVER) expire(io, io_now(io));
+    (void)io->backend->wait(io, 0);   /* (which is given what those two begin again or give up) */
+    io->others = 0;
+    return timer_first(&io->timers);
+}
+int io_comes(const Io *io) {
+    int r = io->backend->comes ? io->backend->comes(io) : 0;
+    return __atomic_load_n(&io->inbox, __ATOMIC_SEQ_CST) ? r | IO_OVER : r;
+}
+void io_alerted(Io *io) { if (io->backend->alert) io->backend->alert(io); }
+
 int io_timer_set(Io *io, Timer *t, int64_t at) {
     if (t->what == DUE) io_timer_clear(io, t);
     t->what = 0;
@@ -853,14 +869,17 @@ int io_close_now(Io *io, int h, int with, int64_t *result) {
     op->h = h;
     op->flags = with + 1;
     if (!io_submit(io, op)) {
-        while (op->state != ENDED) look(io, -1);
-        IoOp **at = &io->over;
-        while (*at != op) at = &(*at)->after;
-        *at = op->after;
-        if (io->over_last == &op->after) io->over_last = at;
+        int called = 0;
+        io->submitted = op;   /* (so its end is seen there and not on the list, which another may take meanwhile: io_look_for) */
+        while (op->state != HELD) {
+            look(io, -1);
+            if (op->state == HELD || !io->hub->waits) continue;
+            called |= __atomic_exchange_n(&io->called, 0, __ATOMIC_SEQ_CST);   /* (or it would not sleep again) */
+            io->hub->waits(io->hub->with, io);
+        }
+        if (called) __atomic_store_n(&io->called, 1, __ATOMIC_SEQ_CST);
     }
     *result = op->result;
-    op->state = HELD;
     io_op_free(op);
     return 1;
 }
@@ -974,7 +993,7 @@ static int place_start(Io *io, IoOp *op) {
 static void place_cancel(Io *io, IoOp *op) { io_finish(io, op, -ECANCELED); }
 static const IoBackend place = {
     "place", sizeof(Place), 0, place_open, place_close, place_close, place_start, place_cancel, place_wait, place_wake,
-    NULL, NULL, NULL
+    NULL, NULL, NULL, NULL, NULL
 };
 
 /* ---------------------------------------------------------------- hubs and contexts */
@@ -998,7 +1017,7 @@ IoHub *io_hub_new(const IoHubOptions *options) {
         if ((!name || strcmp((*b)->name, name) == 0) && (*b)->op_size > hub->op_size) hub->op_size = (*b)->op_size;
     hub->op_size = (hub->op_size + 15) & ~(size_t)15;
     hub->backend = name;
-    if (options) { hub->asks = options->asks; hub->with = options->with; }
+    if (options) { hub->asks = options->asks; hub->waits = options->waits; hub->with = options->with; }
     hub->most = most;
     hub->queue_last = &hub->queue;
     hub->lock = sys_lock_new();

@@ -578,6 +578,21 @@ void sched_over(Sched *s, int from) {
         if (sleeps[k / 32] >> (k % 32) & 1) s->calls.wake(s->of, from, k);
 }
 
+/* as a thief of all, one after another, and then as who had a full queue (spill) */
+void sched_frees(Sched *s, int me, int of) {
+    Own *o = own(s, of);
+    SchedTask *first = NULL, *last = NULL, *t;
+    size_t n = 0;
+    while ((t = oldest(s, o, me, READY)) || (t = unfill(o)) || (t = oldest(s, o, me, LATER))) {
+        if (last) last->next = t; else first = t;
+        last = t;
+        n++;
+    }
+    if (!n) return;
+    inject(s, me, first, last, n);
+    notify(s, me);
+}
+
 int sched_asleep(const Sched *s) {
     FENCE();   /* what the caller has said, then the word */
     return SLEEPERS(LOAD(&s->word, RELAXED)) == s->live;

@@ -82,7 +82,14 @@ which is the caller's thread's to run. In a program of several workers
 whoever wants to call foreign code too: calls in line are made one at a time,
 whatever library they are of, for a library need not bear two threads at
 once. A program that wants several at once declares them blocking, each of
-which has a helper's thread. A call that is known to wait and to
+which has a helper's thread. A call that waits and is not declared so leaves
+its processor idle for as long as it waits, and so do the calls that wait for it to
+end; the other workers go on with the fibers of theirs, some 20 ms after it
+began. For that the runtime may send the calling thread the signal `SIGURG`, whose
+handler lets a call go on that it interrupted where the system can do so
+(`SA_RESTART`): one that never goes on, as `poll`, `select`, `nanosleep`, `usleep`
+and a wait with a time limit, returns early with `EINTR`, once it has lasted that long. A program that has set
+`SIGURG` for itself gets none ([runtime.md](../runtime.md), *The watchdog*). A call that is known to wait and to
 enter none is declared so, `RuneForeign.blocking call`: in a program with
 several fibers a helper's thread makes it while its fiber waits and the
 others run, and in any other it runs in line. Its argument leases and its

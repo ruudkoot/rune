@@ -683,6 +683,13 @@ void sys_thread_forget(SysThread *t);
 /* the calling thread, which self is and which runs a program: signals are
    delivered to it as to the one that started it */
 void sys_thread_hears(SysThread *self);
+/* the calling thread, for sys_alert */
+uint64_t sys_thread_me(void);
+/* f called in that thread, wherever it is, by a signal's handler; a call of
+   the system's that it is in goes on after that where the signal lets it, and
+   else ends as signals end it. 0: the program has said for itself what that
+   signal is to do, or the system has none */
+int sys_alert(uint64_t thread, void (*f)(void));
 
 /* What threads wait for each other by. NULL where there is no memory. A
    lock is held by one thread at a time, which does not take it twice. */

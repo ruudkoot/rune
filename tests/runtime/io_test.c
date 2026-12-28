@@ -1875,6 +1875,122 @@ static void wakes_each_other(void) {
     io_free(b.mine);
     shut(s[0]); shut(s[1]);
 }
+/* A context whose owner is elsewhere: another thread looks there in its place,
+   and a signal calls io_alerted in the owner's thread where the system brings
+   nothing without. What the owner gave last has not reached the system when
+   it goes */
+#if UNIX
+static Io *left_alone;
+static void on_alert(void) { io_alerted(left_alone); }
+typedef struct { int came[2], never[2], away[2]; uint64_t thread; int gone; IoOp *comes, *stays; Timer timer; } Absent;
+static void goes_away(SysThread *self, void *arg) {
+    Absent *a = arg;
+    char byte;
+    sys_thread_hears(self);
+    a->thread = sys_thread_me();
+    left_alone = context(hub);
+    a->comes = io_op(left_alone, IO_RECV, 8);
+    a->comes->h = a->came[1];
+    a->stays = io_op(left_alone, IO_RECV, 8);
+    a->stays->h = a->never[1];
+    io_submit(left_alone, a->stays);
+    (void)io_wait(left_alone, 0);
+    io_submit(left_alone, a->comes);
+    memset(&a->timer, 0, sizeof a->timer);
+    io_timer_set(left_alone, &a->timer, io_now(left_alone) + 30 * MS);
+    __atomic_store_n(&a->gone, 1, __ATOMIC_SEQ_CST);
+    while (sys_net_recv(a->away[1], &byte, 1, NET_MSG_DONTWAIT) != 1) sys_time_sleep(20000);   /* (the thread sanitizer keeps a signal back in most calls, not in a sleep) */
+    io_free(left_alone);
+}
+/* looks there until op is over, or the timer for NULL */
+static void looks_for(const Absent *a, const IoOp *op) {
+    int64_t until = sys_clock_ns() + 10000 * MS, next = 0;
+    for (int looks = 0;; looks++) {
+        int c = io_comes(left_alone);
+        if (c & IO_WOKEN) CHECK("a signal is to be had", sys_alert(a->thread, on_alert));
+        /* (it is said when there is something to look for) */
+        if (looks == 0 || c || sys_clock_ns() >= next) {
+            next = io_look_for(left_alone);
+            if (op ? io_take(left_alone) == op : io_due(left_alone) == &a->timer) return;
+        }
+        if (sys_clock_ns() > until) { FAIL("%s: nothing is over after ten seconds", running); exit(1); }
+        sys_time_sleep(1000);
+    }
+}
+/* one that closes in its place has its answer, though another thread has
+   looked in its context meanwhile and took there what was over */
+typedef struct { IoHub *hub; Io *closes; int shared, known, at_rest, looked; } Shutter;   /* the last three: atomic */
+static void at_rest(void *with, Io *mine) {
+    Shutter *s = with;
+    (void)mine;
+    __atomic_store_n(&s->at_rest, 1, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&s->looked, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+}
+static void looks_at_who_closes(SysThread *self, void *arg) {
+    Shutter *s = arg;
+    (void)self;
+    Io *mine = context(s->hub);
+    IoOp *r = io_op(mine, IO_RECV, 8);
+    r->h = s->shared;
+    SAME("one that waits", io_submit(mine, r), 0);
+    (void)io_wait(mine, 0);
+    __atomic_store_n(&s->known, 1, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&s->at_rest, __ATOMIC_SEQ_CST)) { io_wake(s->closes, NULL); sys_time_sleep(50); }
+    while (!(io_wait(mine, TIME_NEVER) & IO_OVER)) { }
+    CHECK("it hears of the close", io_take(mine) == r && r->ended == IO_CLOSED);
+    (void)io_look_for(s->closes);
+    CHECK("the close is not another's to take", io_take(s->closes) == NULL);
+    SAME("though it is over", io_in_flight(s->closes), 0);
+    __atomic_store_n(&s->looked, 1, __ATOMIC_SEQ_CST);
+    io_op_free(r);
+    io_free(mine);
+}
+static void closes_looked_for(void) {
+    Shutter s = { NULL, NULL, 0, 0, 0, 0 };
+    IoHubOptions options = { .backend = io_backend(io), .waits = at_rest, .with = &s };
+    int ends[2];
+    int64_t r = 77;
+    pair(NET_STREAM, ends);
+    s.hub = io_hub_new(&options);
+    s.closes = context(s.hub);
+    s.shared = ends[1];
+    SysThread *t = sys_thread_start(looks_at_who_closes, &s, 1 << 17);
+    if (t) {
+        while (!__atomic_load_n(&s.known, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+        SAME("known", io_close_now(s.closes, ends[1], -1, &r), 1);
+        SAME("closed", r, 0);
+        sys_thread_join(t);
+    }
+    shut(ends[0]);
+    io_free(s.closes);
+    io_hub_free(s.hub);
+}
+static void looked_for(void) {
+    Absent a;
+    if (!flies() || strcmp(io_backend(io), "late") == 0) return;
+    memset(&a, 0, sizeof a);
+    pair(NET_STREAM, a.came); pair(NET_STREAM, a.never); pair(NET_STREAM, a.away);
+    SysThread *t = sys_thread_start(goes_away, &a, 1 << 17);
+    if (!t) return;
+    while (!__atomic_load_n(&a.gone, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+    looks_for(&a, NULL);
+    put_past(a.came[0], "hello");
+    looks_for(&a, a.comes);
+    CHECK("what came to one who is away", a.comes->result == 5 && memcmp(a.comes->data, "hello", 5) == 0);
+    io_cancel(left_alone, a.stays);
+    looks_for(&a, a.stays);
+    SAME("and what was given up there", a.stays->ended, IO_CANCELLED);
+    SAME("nothing is left there", io_in_flight(left_alone), 0);
+    io_op_free(a.comes);
+    io_op_free(a.stays);
+    put_past(a.away[0], "x");
+    sys_thread_join(t);
+    for (int i = 0; i < 2; i++) { shut(a.came[i]); shut(a.never[i]); shut(a.away[i]); }
+    closes_looked_for();
+}
+#else
+static void looked_for(void) { }
+#endif
 #if UNIX
 static Io *signalled;
 static volatile sig_atomic_t signals;
@@ -2712,7 +2828,7 @@ static const Test tests[] = {
     { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
-    { "wakes-each-other", wakes_each_other }, { "signals", signals_wake }, { "hundred", hundred },
+    { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },
     { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "listeners", listeners }, { "two-senders", two_senders },
     { "numbers", numbers }, { "moves", moves }, { "shared", shared }, { "ends", ends }, { "short-lived", short_lived },
     { "forks", forks }, { "which", which }, { "back-to-back", back_to_back }, { "in-its-place", in_its_place },

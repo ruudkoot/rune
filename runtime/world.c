@@ -42,7 +42,11 @@ static void pass(VM *vm) {
     for (;;) {
         TELL(vm->own->outside, 0);
         AT(vm, AT_INSIDE);
-        if (!LOOK(w->request) || LOOK(w->stopper) == vm) return;
+        if (!LOOK(w->request) || LOOK(w->stopper) == vm) {
+            /* (its context is its own again, and nobody knows what it will have) */
+            if (__atomic_load_n(&vm->own->looked, __ATOMIC_RELAXED)) TELL(vm->own->looked, 0);
+            return;
+        }
         TELL(vm->own->outside, 1);
         sys_lock_take(w->door);
         sys_cond_signal(w->stopped, 0);
@@ -305,10 +309,71 @@ void world_nobody(VM *vm) {
     vm->seen = &vm->shared->sched.unseen;
 }
 
+/* ---- the watchdog ---- */
+
+static __thread VM *here;   /* the worker that the thread is, for a signal's handler */
+#define MISSED 2
+/* In the worker's thread, by a signal: as nobody is at its context but, it
+   may be, who hears for it with the world stopped */
+static void alerted(void) {
+    VM *vm = here;
+    if (vm && LOOK(vm->own->outside) && !LOOK(vm->own->in_context) && vm->io) io_alerted(vm->io);
+}
+static void alert(VM *k) { if (sys_alert(k->own->me, alerted)) __atomic_fetch_add(&k->own->alerted, 1, __ATOMIC_RELAXED); }
+static int away(const VM *k) { return LOOK(k->own->outside) && !LOOK(k->own->in_context); }
+void world_watch(VM *vm) {
+    World *w = vm->shared->world;
+    int wanted = 0;
+    FOR_WORKERS(vm, k) {
+        Worker *own = k->own;
+        if (!(vm_asked(k) & INTERRUPT_TURN)) { own->missed = 0; continue; }
+        if (own->missed < MISSED) own->missed++;
+        if (own->missed < MISSED || !away(k)) continue;
+        if (LOOK(own->looked)) {
+            Io *io = __atomic_load_n(&k->io, __ATOMIC_SEQ_CST);
+            int comes = io ? io_comes(io) : 0;   /* (none: none of its fibers has waited for anything) */
+            if (comes & IO_WOKEN) alert(k);
+            if (!comes && !__atomic_load_n(&own->ncut, __ATOMIC_RELAXED) && !__atomic_load_n(&own->dead, __ATOMIC_RELAXED) &&
+                LOOK(own->comes) > sys_clock_ns()) continue;
+        }
+        TELL(own->stuck, 1);
+        wanted = 1;
+    }
+    if (wanted) TELL(w->watch, 1);
+    /* (one that runs finds it as it answers, and one that sleeps is woken: nobody else, where all are away) */
+    FOR_WORKERS(vm, k) vm_ask_turn(k);
+    if (wanted) FOR_WORKERS(vm, k) if (LOOK(k->own->in_context)) { io_wake(__atomic_load_n(&k->io, __ATOMIC_SEQ_CST), NULL); break; }
+}
+void world_watched(VM *vm) {
+    World *w = vm->own->world;
+    if (!__atomic_exchange_n(&w->watch, 0, __ATOMIC_SEQ_CST)) return;
+    world_take(vm);
+    world_stopped(vm);
+    FOR_WORKERS(vm, k) {
+        Worker *own = k->own;
+        if (!LOOK(own->stuck)) continue;
+        TELL(own->stuck, 0);
+        if (k == vm || !away(k)) continue;
+        int64_t comes = TIME_NEVER;
+        sched_frees(w->queues, vm->own->number, own->number);
+        size_t n = k->io ? fiber_hears_for(vm, k, &comes) : 0;
+        vm->own->heard_for++;
+        vm->own->brought += n;
+        TELL(own->comes, comes);
+        TELL(own->looked, 1);
+        EVENT(vm, EV_HEARS, (uint64_t)own->number, n);
+    }
+    world_go(vm);
+    world_heard(vm);
+    world_give(vm);
+}
+
 /* the thread of every worker but the first. It holds no signal back that the
    first does not, or the programs that it starts would (posix_spawn) */
 static void worker(SysThread *self, void *arg) {
     VM *vm = arg;
+    here = vm;
+    vm->own->me = sys_thread_me();
     sys_thread_hears(self);
     world_take(vm);
     fiber_worker(vm);
@@ -373,6 +438,8 @@ void world_start(VM *vm) {
     World *w = vm->shared->world;
     if (w->started) return;
     w->started = 1;
+    here = vm->shared->workers;   /* (whose thread this is, before there is another) */
+    here->own->me = sys_thread_me();
     if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
     vm_view(vm);
     vm_isa_workers(vm);
@@ -412,7 +479,7 @@ void world_forked(VM *vm) {
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     w->filed = sys_cond_new();
-    w->filing = w->hears = 0;
+    w->filing = w->hears = w->watch = 0;
     files_alone(vm);
     if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
@@ -429,6 +496,7 @@ void world_forked(VM *vm) {
         last = &k->next_worker;
         own->number = n++;
         own->hearing = own->retired = own->hears = own->in_context = 0;
+        own->missed = own->stuck = own->looked = 0;
         own->held = own->heap_held = own->foreign = own->keeps = own->late = 0;
         own->ncut = own->ndead = 0;
         own->dead = NULL;
@@ -464,6 +532,9 @@ void world_report(const VM *vm, FILE *out) {
         all.waited_ns += own->waited_ns;
         all.stopped_ns += own->stopped_ns;
         if (own->longest_ns > all.longest_ns) all.longest_ns = own->longest_ns;
+        all.heard_for += own->heard_for;
+        all.brought += own->brought;
+        all.alerted += own->alerted;
     }
     fprintf(out, "runevm: %d workers: %llu stops, %lld ns until all stood, %lld ns at most, %lld ns stopped\n", n, (unsigned long long)all.stops,
             (long long)all.waited_ns, (long long)all.longest_ns, (long long)all.stopped_ns);
@@ -479,6 +550,8 @@ void world_report(const VM *vm, FILE *out) {
     fprintf(out, "runevm: the workers were given %zu fibers, %zu of them right after they were made ready; %zu searches found one at another worker's, and took %zu; "
             "%zu looks at another's queues, %zu sleeps, %zu wakes, %zu of them for nothing\n",
             c.runs, c.slots, c.steals, c.stolen, c.probes + c.looks, c.parks, c.wakes, c.futile);
+    fprintf(out, "runevm: one heard for another %llu times, and brought %llu operations and times; %llu signals\n", (unsigned long long)all.heard_for,
+            (unsigned long long)all.brought, (unsigned long long)all.alerted);
 }
 
 /* ---- the end ---- */
@@ -544,6 +617,8 @@ void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }
 void world_looks(VM *k) { (void)k; }
+void world_watch(VM *vm) { (void)vm; }
+void world_watched(VM *vm) { (void)vm; }
 void world_nobody(VM *vm) { (void)vm; }
 void world_report(const VM *vm, FILE *out) { (void)vm; (void)out; }
 #endif

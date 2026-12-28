@@ -73,6 +73,31 @@ int sys_thread_join(SysThread *t) {
 void sys_thread_forget(SysThread *t) { free(t); }
 void sys_thread_hears(SysThread *self) { pthread_sigmask(SIG_SETMASK, &self->before, NULL); }
 
+/* SIGURG, which nobody misses: it is ignored where nobody asks for it, and
+   is there for a socket's urgent data, which few programs want to hear of by a
+   signal. One that does keeps it, and so do those that this one starts: a
+   handler of ours is none of theirs */
+uint64_t sys_thread_me(void) { return (uint64_t)(uintptr_t)pthread_self(); }
+static void (*alerts)(void);   /* atomic */
+static void alerted(int sig) {
+    int e = errno;
+    (void)sig;
+    __atomic_load_n(&alerts, __ATOMIC_SEQ_CST)();
+    errno = e;
+}
+int sys_alert(uint64_t thread, void (*f)(void)) {
+    struct sigaction a;
+    if (sigaction(SIGURG, NULL, &a) != 0 || (a.sa_flags & SA_SIGINFO)) return 0;
+    if (a.sa_handler == SIG_DFL) {
+        __atomic_store_n(&alerts, f, __ATOMIC_SEQ_CST);
+        a.sa_handler = alerted;
+        a.sa_flags = SA_RESTART;
+        sigemptyset(&a.sa_mask);
+        if (sigaction(SIGURG, &a, NULL) != 0) return 0;
+    } else if (a.sa_handler != alerted) return 0;
+    return pthread_kill((pthread_t)(uintptr_t)thread, SIGURG) == 0;
+}
+
 struct SysLock { pthread_mutex_t m; };
 struct SysCond { pthread_cond_t c; };
 

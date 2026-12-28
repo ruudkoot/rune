@@ -195,7 +195,11 @@ extern const SchedCalls fiber_calls;
 void fiber_ends_program(VM *vm);
 void fiber_ends_waits(VM *vm);
 void fiber_ends_waited(VM *vm);
-void fiber_hears_over(VM *vm);   /* what is over by now, and what the files go on with by that, without a wait */
+void fiber_hears_over(VM *vm);
+/* what is over in the context of the worker k, which is in C and stays there:
+   the world is stopped by the caller, who has the scheduler's lock, and what
+   becomes ready is his. How much it was, and in *comes when the next of its times is */
+size_t fiber_hears_for(VM *vm, VM *k, int64_t *comes);   /* what is over by now, and what the files go on with by that, without a wait */
 /* Whether a read or a write of descriptor fd that would have to wait is one
    that its fiber waits for: not of a file or a directory, which wait for the
    disk alone and are read and written in place, nor where the program has

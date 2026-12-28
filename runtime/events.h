@@ -27,6 +27,7 @@
     X(ENDS, "ends", "fiber", "-") \
     X(SLEEPS, "sleeps", "-", "-")                /* the worker, which has no fiber */ \
     X(WAKES, "wakes", "-", "-") \
+    X(HEARS, "hears", "worker", "number")        /* the worker has looked at the context of one that is in C for long, and how much was over there */ \
     X(SUBMITS, "submits", "operation", "-")      /* an operation of a kind of io.h given to the system */ \
     X(COMPLETES, "completes", "operation", "-")
 enum {

@@ -125,6 +125,10 @@ void sched_tell(Sched *s, int from, int to, int64_t at);
 /* Every task that is ready, while no worker is at anything but its sleep and
    nobody injects any: the world is stopped */
 void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of);
+/* Worker `of` runs no task for a while, though it does not sleep, and may not
+   know of it: what waits in its queues is everybody's from here on. Said by
+   the worker `me`, at any time, as it might search there */
+void sched_frees(Sched *s, int me, int of);
 /* For good: whoever sleeps is woken, and sched_next gives NULL ever after */
 void sched_over(Sched *s, int from);
 /* In the child of a fork, which has the calling worker's thread and no

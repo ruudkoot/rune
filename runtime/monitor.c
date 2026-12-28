@@ -14,7 +14,8 @@
 
    Several workers do not say that they sleep, which would be a word that all
    of them write: the monitor asks their scheduler (sched_asleep), and each of
-   them looks whether the monitor sleeps. */
+   them looks whether the monitor sleeps. One that takes no turn since it is
+   in a call of foreign code is looked after (world_watch). */
 #include "fiber.h"
 #include "world.h"
 #include "sys/sys.h"
@@ -52,7 +53,7 @@ static void watch(SysThread *self, void *arg) {
         if (r == -ENOSYS) return;
         /* a quantum went by. One request more is none where the last was not
            taken yet, as in a primitive that runs for long */
-        if (r == 0) FOR_WORKERS(m->vm, k) vm_ask_turn(k);
+        if (r == 0) { if (m->queues) world_watch(m->vm); else vm_ask_turn(m->vm); }
     }
 }
 

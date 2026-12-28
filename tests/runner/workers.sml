@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -70,6 +70,10 @@ struct
        and a call in place waits for it before it is made again *)
     | waysOf ("called", tier) =
         let val l = keptWays tier in l @ List.map (fn (w, opts, n) => (w ^ "-epoll", "--io=epoll" :: opts, n)) (List.filter (fn (w, _, _) => w <> "full") l) end
+    (* what comes for one who is away comes otherwise with each backend. (The
+       thread sanitizer keeps a signal back while the thread is in code that
+       it does not know, and io_uring's way is by one) *)
+    | waysOf ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
     | waysOf (_, tier) = ways tier
   fun vmOf tier = if tier = "tsan" then "bin/runevm-tsan" else "bin/runevm"
 
@@ -234,6 +238,11 @@ struct
           | "ends" => fiber (fn f => (runsHere f, now (f, Away)))
           | "steals" => fiber (fn f =>
               (if Array.sub (places, f) <> Ready then SOME "it was not ready" else if List.drop (about, 1) = [Int.toString w] then SOME "out of its own queue" else NONE, nothing))
+          | "hears" => within (fn {by, stands, ...} =>
+              (if by <> w orelse not (isSome stands) then SOME "the world does not stand"
+               else case about of
+                 [k, _] => if small k = w then SOME "for itself" else NONE
+               | _ => SOME "not of a worker, and how much", nothing))
           | _ => (if List.exists (fn x => x = name) ["sleeps", "wakes", "submits", "completes"] then NONE else SOME "of no kind", nothing)
         end
       fun wrong ((at, w, name, about), what) = says ("the event " ^ String.concatWith " " (at :: w :: name :: about) ^ ": " ^ what)

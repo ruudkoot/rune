@@ -729,6 +729,7 @@ static void uring_forget(Io *io, IoDesc *d) {
        it is heard of later */
     do {
         uint32_t n = fill(p);
+        if (io->others) break;   /* (soon, then: as the owner's thread is alerted) */
         if (enter(p, n, 0, ENTER_GETEVENTS, 0) < (long)n) break;
     } while (m->ask.link);
 }
@@ -867,6 +868,14 @@ static int uring_wait(Io *io, int64_t ns) {
     Uring *p = io->own;
     int signal = 0;
     take_back(p);
+    if (io->others) {
+        /* the kernel takes what is given from the owner's thread alone, and
+           brings what is over there: this looks at what lies in the ring, and
+           puts there what is to be given (uring_alert) */
+        reap(io);
+        (void)fill(p);
+        return 0;
+    }
     /* what did not fit into the ring has not waited in vain, but not for ever */
     for (int rounds = 0; rounds < 16; rounds++, ns = 0) {
         uint32_t n = fill(p), flags = __atomic_load_n(p->sq_flags, __ATOMIC_RELAXED);
@@ -894,6 +903,19 @@ static int uring_wait(Io *io, int64_t ns) {
         if (!more && !(__atomic_load_n(p->sq_flags, __ATOMIC_RELAXED) & SQ_CQ_OVERFLOW)) break;
     }
     return signal;
+}
+static int uring_comes(const Io *io) {
+    const Uring *p = io->own;
+    uint32_t to = __atomic_load_n(p->sq_tail, __ATOMIC_ACQUIRE), flags = __atomic_load_n(p->sq_flags, __ATOMIC_RELAXED);
+    int r = 0;
+    if (__atomic_load_n(p->cq_tail, __ATOMIC_ACQUIRE) != __atomic_load_n(p->cq_head, __ATOMIC_RELAXED)) r |= IO_OVER;
+    if (__atomic_load_n(p->sq_head, __ATOMIC_ACQUIRE) != to || (flags & (SQ_CQ_OVERFLOW | SQ_TASKRUN))) r |= IO_WOKEN;
+    return r;
+}
+static void uring_alert(Io *io) {
+    Uring *p = io->own;
+    uint32_t to = __atomic_load_n(p->sq_tail, __ATOMIC_ACQUIRE);
+    (void)enter(p, to - __atomic_load_n(p->sq_head, __ATOMIC_ACQUIRE), 0, ENTER_GETEVENTS, 0);
 }
 static void uring_flush(Io *io) {
     Uring *p = io->own;
@@ -930,7 +952,7 @@ static int message(Uring *p, const Uring *to) {
 static void uring_wake(Io *io, Io *from) {
     static const uint64_t one = 1;
     int e = errno;
-    if (!from || from == io || from->backend != &io_uring || !message(from->own, io->own))
+    if (!from || from == io || from->others || from->backend != &io_uring || !message(from->own, io->own))
         while (write(((Uring *)io->own)->bell, &one, sizeof one) < 0 && errno == EINTR) { }
     errno = e;
 }
@@ -1030,7 +1052,7 @@ static int uring_open(Io *io) {
 
 const IoBackend io_uring = {
     "uring", sizeof(Uring), sizeof(UringOp), uring_open, uring_close, uring_forked, uring_start, uring_cancel, uring_wait,
-    uring_wake, uring_flush, uring_release, uring_forget
+    uring_wake, uring_flush, uring_release, uring_forget, uring_comes, uring_alert
 };
 #else
 static int uring_open(Io *io) { (void)io; return -ENOSYS; }

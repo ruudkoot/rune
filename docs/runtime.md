@@ -1506,7 +1506,8 @@ go, or does not come back:
   their own for as long as that takes (`World.lists`), which covers the list of all
   fibers for who adds to it too, and the handles of objects that C keeps.
 * **The contexts of what waits** ([Operations that wait](#operations-that-wait)): each
-  worker has its own, and only its owner touches it. Who wants something of an operation in
+  worker has its own, and only its owner touches it, or, where that is in C for long, another in its
+  place with the world stopped ([The watchdog](#the-watchdog)). Who wants something of an operation in
   another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
 
 * **The limits a program catches** are armed for the program, once: of two
@@ -1540,8 +1541,8 @@ waited for outside, and the user's interrupt would wake none. The last to go to
 sleep asks for it, and stops the world to be sure, since one that has heard
 the last thing that was to come may not have made its fiber ready yet.
 
-The monitor ([Turns](#turns)) asks every worker for a turn, and rests while all
-of them sleep.
+The monitor ([Turns](#turns)) asks every worker for a turn, rests while all
+of them sleep, and sees to one that takes none ([The watchdog](#the-watchdog)).
 
 **The accesses.** A field, an element of an array and a cell are read and
 written through `value.h`'s functions, a word at a time, which make each a
@@ -1555,6 +1556,49 @@ an instance of its own (`runtime/register/many_loop.c`).
 exception -- stops the world once more and takes it for itself: the others run no fiber
 any more, and serve their contexts until the process is gone, so that what
 was written still reaches its file.
+
+### The watchdog
+
+A worker that calls foreign code is in C until the call returns, and so is one
+that waits for its turn to call it: neither runs a fiber, nor hears of
+what the fibers wait for that ran on it before, nor gives those a turn that are
+ready there. The runtime cannot know beforehand how long that is, so the monitor finds
+it: it asks each worker for a turn each quantum, and one that has left two requests standing
+and is outside, but not in its context, is *away*. Then another worker does for it what it
+cannot (`world_watch`, `world_watched`, `runtime/world.c`), the first that comes by, or
+one that sleeps, which is woken for it:
+
+* what waits in its queues is everybody's (`sched_frees`);
+* with the world stopped, so that it does not come back meanwhile, the other looks in its context
+  (`io_look_for`): what is over there makes fibers ready, as the times do that
+  have come; what others want ended there is given up, and a descriptor that is being
+  closed let go of.
+
+The first time that is done whatever there is to find; from then on, until the
+worker is back, only where the monitor finds that its context has something (`io_comes`, which reads a word or
+two that the kernel writes) or that the first of its times has come. So a worker that is away
+costs a look each quantum, and a stop where something came.
+
+io_uring brings what is over only in the thread that owns the ring, and takes what
+is asked only from there. So where it has something the monitor sends that thread the
+signal `SIGURG`, whose handler makes the one call of the kernel's that does both (`io_alerted`,
+`sys_alert`): it touches nothing else, and nobody else is at the ring then but, it may be, who reads
+what lies in it. With epoll and on Windows any thread may look, and no signal is
+sent. `SIGURG` does nothing where nobody has asked for it, and is sent by the
+kernel only for a socket's urgent data, to a process that asked for that. A program that has set it for itself
+(`signal`, from foreign code) keeps it, and gets no such signal from here on: then what
+comes for the fibers of a worker that is away waits, with io_uring, until it is back.
+
+What a program sees of all this: a call that waits in foreign code and is not declared
+`RuneForeign.blocking` leaves its processor idle for as long as it waits,
+and the other workers go on with that worker's fibers, from two or three quanta (20 to 30 ms)
+after it went. What comes for them after that is a quantum late, or two. And a call that a signal ends
+may return early ([ffi/contracts.md](ffi/contracts.md)). A call declared so has none of
+that. Where every worker is away nobody is left to look. `--quantum=0` starts no
+monitor, and so no watchdog; and before the program's first spawn there is no other fiber.
+
+`--stats` says how often one worker heard for another, how much that brought, and how many signals
+were sent.
 
 ### What is counted, and the events
 
@@ -1599,6 +1643,7 @@ other, are in the order of the workers and not of what came first.
 | `steals F K` | the worker had none, and takes F out of the queues of worker K, and with it perhaps half of what waits there |
 | `runs F`, `leaves F STATE` | the worker runs it, and does no more: it is `ready` again, `yields`, is `parked` in a wait, `waits` for a suspension, `asks` for something outside the program or `pauses` until an interrupt |
 | `sleeps`, `wakes` | the worker has no fiber to run |
+| `hears K N` | it has looked in the context of worker K, which is in C for long, and N things were over there ([The watchdog](#the-watchdog)) |
 | `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`) |
 
 While events are written compiled code switches fibers in C and not in line,

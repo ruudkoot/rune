@@ -270,13 +270,23 @@ static void io_asks(void *first, Io *io) {
     VM *of = io_owner(io);
     if (worlds((VM *)first) && of) vm_ask_turn(of);
 }
+/* The worker waits, in its context, until others let go of a descriptor, one
+   of which may be in C for as long as it likes: the watchdog finds that, and
+   this may be the worker that it tells */
+static void io_waits_on(void *first, Io *io) {
+    VM *vm = io_owner(io);
+    if (!worlds((VM *)first) || !vm || !world_watches(vm)) return;
+    world_from_context(vm);
+    world_watched(vm);
+    world_to_context(vm);
+}
 /* The worker's context, made when it is first asked for: by a fiber that
    waits, or as the VM starts, where --io= names a backend. NULL, with errno,
    where it is not to be had */
 static Io *io_made(VM *vm) {
     VMShared *all = vm->shared;
     if (!all->io_hub) {
-        IoHubOptions o = {all->io_name, 0, io_asks, all->workers};
+        IoHubOptions o = {all->io_name, 0, io_asks, all->workers, io_waits_on};
         all->io_hub = io_hub_new(&o);
         if (!all->io_hub) return NULL;
     }
@@ -504,15 +514,15 @@ static void op_cut(VM *vm, IoOp *op) {
     vm_ask_turn(of);
     io_wake(of->io, vm->io);
 }
-/* what others left for this worker to do with its context: before it takes
-   anything from there */
-static void theirs_done(VM *vm) {
-    Worker *w = vm->own;
-    for (size_t i = 0; i < w->ncut; i++) io_cancel(vm->io, w->cut[i]);
+/* what others left for the worker `of` to do with its context, which is the
+   caller's: before he takes anything from there */
+static void theirs_done(VM *vm, VM *of) {
+    Worker *w = of->own;
+    for (size_t i = 0; i < w->ncut; i++) io_cancel(of->io, w->cut[i]);
     __atomic_store_n(&w->ncut, 0, __ATOMIC_RELAXED);
     for (FiberTime *t = w->dead, *n; t; t = n) {
         n = t->next;
-        io_timer_clear(vm->io, &t->timer);
+        io_timer_clear(of->io, &t->timer);
         time_free(vm, t);
     }
     __atomic_store_n(&w->dead, NULL, __ATOMIC_RELAXED);
@@ -679,16 +689,10 @@ static void alarm_rings(VM *vm) {
 
 /* what is over in the context: its fibers ready, in the order it ended */
 static void time_comes(VM *vm, Fiber *f);
-static void hear(VM *vm) {
+static size_t heard(VM *vm, Io *io) {
     Fibers *s = &vm->shared->sched;
-    Io *io = vm->io;
-    if (worlds(vm)) {
-        if (hears_none(vm)) return;
-        world_take(vm);
-        theirs_done(vm);
-        vm->own->hearing = 1;
-    }
-    for (Timer *t; (t = io_due(io));) {
+    size_t n = 0;
+    for (Timer *t; (t = io_due(io)); n++) {
         FiberTime *due = (FiberTime *)(void *)t;
         if (due == s->alarm) { alarm_rings(vm); continue; }
         Fiber *f = due->fiber;
@@ -703,7 +707,7 @@ static void hear(VM *vm) {
         if (f->again) f->stack[f->sp++] = by_word(NULL);   /* (a sleep's is 0) */
         ready(vm, f);
     }
-    for (IoOp *op; (op = io_take(io));) {
+    for (IoOp *op; (op = io_take(io)); n++) {
         EVENT(vm, EV_COMPLETES, (uint64_t)op->kind, 0);
         if (op->who & 2) {
             IoOp *g = (IoOp *)(uintptr_t)(op->who - 2);
@@ -715,7 +719,31 @@ static void hear(VM *vm) {
         if (op->who & 1) file_heard(vm, (OpenFile *)(uintptr_t)(op->who - 1), op);
         else ready(vm, (Fiber *)(uintptr_t)op->who);
     }
-    if (worlds(vm)) { vm->own->hearing = 0; world_heard(vm); world_give(vm); }
+    return n;
+}
+static void hear(VM *vm) {
+    if (!worlds(vm)) { (void)heard(vm, vm->io); return; }
+    if (world_watches(vm)) world_watched(vm);
+    if (hears_none(vm)) return;
+    world_take(vm);
+    theirs_done(vm, vm);
+    vm->own->hearing = 1;
+    (void)heard(vm, vm->io);
+    vm->own->hearing = 0;
+    world_heard(vm);
+    world_give(vm);
+}
+size_t fiber_hears_for(VM *vm, VM *k, int64_t *comes) {
+    size_t n = 0;
+    int was = vm->own->hearing;
+    vm->own->hearing = 1;
+    do {   /* (what is heard may give up more of the same: the others of a group, a time that is none any more) */
+        theirs_done(vm, k);
+        *comes = io_look_for(k->io);
+        n += heard(vm, k->io);
+    } while (k->own->ncut || k->own->dead);
+    vm->own->hearing = was;
+    return n;
 }
 void fiber_hears(VM *vm) {
     if (worlds(vm)) {
@@ -870,6 +898,7 @@ static void look(VM *vm) {
     Fibers *s = &vm->shared->sched;
     int waits = worlds(vm) || s->n.nwaiting;   /* (a worker of several: others ask of its context, io_asks) */
     vm->turns = waits ? FIBER_LOOK : INT64_MAX;
+    if (worlds(vm) && world_watches(vm)) world_watched(vm);
     if (!vm->io || !waits) return;
     (void)io_wait(vm->io, 0);
     hear(vm);
