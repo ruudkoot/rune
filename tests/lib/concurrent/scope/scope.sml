@@ -99,10 +99,14 @@ struct
       fun line (_, 0) = () | line (s, n) = (computes 1; Scope.fork (s, one (fn () => line (s, n - 1))))
     in
       handed ("handed over behind a cancellation", fn serve => Scope.run (fn s => (Scope.cancel s; Scope.fork (s, serve))));
-      (* the time comes when the connection is there, and before it is handed over *)
+      (* the time comes when the connection is there, and before it is handed
+         over; and again where it came before the body was begun *)
       handed ("handed over behind the time", fn serve =>
-        raises ("the time", "Deadline", fn () =>
-          Scope.runUntil (soon 2, fn s => (ignore (Runtime.maskInterrupt true); until gone; Scope.fork (s, serve)))));
+        let
+          val begun = ref false
+          fun body s = (ignore (Runtime.maskInterrupt true); begun := true; until gone; Scope.fork (s, serve))
+          fun go () = (raises ("the time", "Deadline", fn () => Scope.runUntil (soon 2, body)); if !begun then () else go ())
+        in go () end);
       handed ("handed over by a fiber", fn serve =>
         Scope.run (fn s => Scope.fork (s, fn () => (Scope.cancel s; Scope.fork (s, serve)))) handle Scope.Cancelled => ());
       Scope.run (fn s => (Scope.cancel s; Scope.fork (s, one (hears forGood)); Scope.fork (s, one (hears Fiber.yield));
@@ -210,14 +214,13 @@ struct
         val turned = Atomic.new false
         val _ = Fiber.spawn (fn () => Atomic.set (turned, true))
         fun taken t = Atomic.get turned orelse (Time.< (Runtime.clock (), t) andalso taken t)
-        fun some 0 = false
-          | some k =
-              let val begun = Atomic.new 0
-              in
-                ignore (Scope.first (List.map (fn i => fn () => (ignore (Atomic.fetchAdd (begun, 1)); i)) (range (0, 100))));
-                Atomic.get begun < 100 orelse some (k - 1)
-              end
-      in Expect.that ("no more are begun", not (taken (soon 50)) orelse some 5000) end;
+        fun some t =
+          let val begun = Atomic.new 0
+          in
+            ignore (Scope.first (List.map (fn i => fn () => (ignore (Atomic.fetchAdd (begun, 1)); i)) (range (0, 100))));
+            Atomic.get begun < 100 orelse Time.< (Runtime.clock (), t) andalso some t
+          end
+      in Expect.that ("no more are begun", not (taken (soon 50)) orelse some (soon 5000)) end;
       raises ("one that raises", "First", fn () => Scope.first [fn () => (one forGood (); 1), fn () => raise First]);
       raises ("none", "Empty", fn () => Scope.first [] : int);
       raises ("one that raises Cancelled", "Cancelled", fn () => Scope.first [fn () => raise Scope.Cancelled] : int)
