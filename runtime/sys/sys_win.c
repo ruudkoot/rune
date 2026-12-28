@@ -1903,6 +1903,8 @@ static int open_fd(const char *path, int flags, int mode, int crt_append) {
     return fd;
 }
 int sys_openf(const char *path, int flags, int mode) { return open_fd(path, flags, mode, 0); }
+int sys_openf_now(const char *path, int flags, int mode) { return sys_openf(path, flags, mode); }   /* (a pipe of a name has its other end, or is not there) */
+int sys_open_file_now(const char *path, int mode) { return sys_open_file(path, mode); }
 /* fopen for the core (TextIO, BinIO, the loader): a descriptor of sys_openf
    and a stream on it, so that the paths and sharing are those above. The
    error is left in errno, where the core looks for it. */
@@ -1915,9 +1917,12 @@ FILE *sys_fopen(const char *path, const char *mode) {
     if (!f) { int e = errno; _close(fd); errno = e; }
     return f;
 }
-int sys_open_file(const char *path, int mode) {
+int sys_open_flags(int mode) {
     static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2};
-    int fd = open_fd(path, flags[mode], 0666, mode == SYS_OPEN_APPEND);
+    return flags[mode];
+}
+int sys_open_file(const char *path, int mode) {
+    int fd = open_fd(path, sys_open_flags(mode), 0666, mode == SYS_OPEN_APPEND);
     if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)sys_lseek_fd(fd, 0, SEEK_END); errno = e; }
     return fd;
 }
@@ -2286,7 +2291,10 @@ static int locked_here(int64_t start, int64_t end) {
     TABLE_LET_GO();
     return held;
 }
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+/* sys_lock, or for F_SETLKW -2 where that would wait and is not to, and out the
+   range from the file's start on */
+static int set_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], int waits,
+                    const volatile int *cut) {
     if (!on_disk(fd)) return -1;
     HANDLE h = (HANDLE)_get_osfhandle(fd);
     if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
@@ -2318,15 +2326,24 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
     if ((type == 0 && access == 1) || (type == 1 && access == 0)) { errno = EBADF; return -1; }
     release(fd, h, from, to);
     if (type == 2) return 0;                                     /* F_UNLCK */
-    if (lock_range(h, type, from, to, command == 7) != 0) {
-        errno = GetLastError() == ERROR_LOCK_VIOLATION || GetLastError() == ERROR_IO_PENDING ? EAGAIN
-             : errno_of_win(GetLastError());
-        return -1;
+    if (cut && __atomic_load_n(cut, __ATOMIC_SEQ_CST)) { errno = EINTR; return -1; }
+    if (lock_range(h, type, from, to, command == 7 && waits) != 0) {
+        DWORD e = GetLastError();
+        errno = e == ERROR_LOCK_VIOLATION || e == ERROR_IO_PENDING ? EAGAIN : e == ERROR_OPERATION_ABORTED ? EINTR : errno_of_win(e);
+        if (command != 7 || waits || errno != EAGAIN) return -1;
+        out[1] = 0; out[2] = from; out[3] = to == INT64_MAX ? 0 : to - from;
+        return -2;
     }
     if (keep_lock((Lock){ 1, fd, type, from, to })) return 0;
     unlock_range(h, from, to);
     errno = ENOLCK;
     return -1;
+}
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
+    return set_lock(fd, command, type, whence, start, length, out, 1, cut);
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    return set_lock(fd, command, type, whence, start, length, out, 0, NULL);
 }
 /* The limits of pathconf, those of NTFS and of msvcrt; -1 is "no such
    property" (the options of synchronised, asynchronous and prioritised

@@ -1196,17 +1196,41 @@ static int p_os_rewind_dir(VM *vm) { INT1("os_rewind_dir"); IN_C(vm, x = sys_rew
 static int p_os_close_dir(VM *vm) { INT1("os_close_dir"); return ret(vm, 1, mk_int(sys_close_dir((int)x))); }
 
 
+/* An open that the system could not make at once (sys_openf_now), for a pipe
+   whose other end nobody has: a helper waits for that, or who opens it later
+   may be a fiber of this worker's. What the primitive prim returns at once, or 0
+   and *op, which is over */
+static int open_waits(VM *vm, int prim, const char *path, int flags, int mode, IoOp **op) {
+    size_t n = strlen(path) + 1;
+    *op = fiber_op(vm, IO_OPEN, (int64_t)n);
+    memcpy((*op)->data, path, n);
+    (*op)->flags = flags;
+    (*op)->mode = mode;
+    return fiber_waits(vm, prim, *op);
+}
+/* the result of a call that a helper made: it, or -1 and errno */
+static int64_t helped(VM *vm, IoOp *op) {
+    int64_t r = op->result;
+    fiber_op_free(vm, op);
+    if (r >= 0) return r;
+    sys_set_errno((int)-r);
+    return -1;
+}
+
 /* A handle of the library is the descriptor the system gave, for these
    primitives; the ones of the VM's own table go through descriptor_of. */
 static int p_posix_openf(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    if (op) return ret(vm, 3, mk_int(helped(vm, op)));
     char *path = c_string(vm, ARG(2), "posix_openf");
     check_tag(vm, ARG(1), T_INT, "posix_openf");
     check_tag(vm, ARG(0), T_INT, "posix_openf");
-    int64_t a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
-    int fd;
-    IN_C_LONG(vm, fd = sys_openf(path, (int)a1, (int)a0));
+    int flags = (int)val_imm(ARG(1)), mode = (int)val_imm(ARG(0)), may = fiber_may_wait(vm), r = 0;
+    int64_t fd;
+    IN_C_LONG(vm, fd = may ? sys_openf_now(path, flags, mode) : sys_openf(path, flags, mode));
+    if (fd == -2 && !(r = open_waits(vm, PRIM_posix_openf, path, flags, mode, &op))) fd = helped(vm, op);
     free(path);
-    return ret(vm, 3, mk_int(fd));
+    return r ? r : ret(vm, 3, mk_int(fd));
 }
 
 static int p_posix_close(VM *vm) {
@@ -1466,13 +1490,51 @@ static int p_posix_stat(VM *vm) {
     return push_int_list(vm, out, ok == 0 ? 11 : 0, 3);
 }
 
+/* A lock that another process holds, which a helper waits for (IO_CUT). One that
+   comes though the fiber was interrupted is the program's, and the interrupt
+   waits (fiber.c, comes_back); where the call was left to the helper, since the
+   system has no way to end it, the lock is given back */
+typedef struct { int fd, command; int64_t range[5]; } Locking;
+static int64_t call_lock(void *data, int64_t room) {
+    const Locking *l = data;
+    int64_t out[5];
+    (void)room;
+    return sys_lock(l->fd, l->command, (int)l->range[0], (int)l->range[1], l->range[2], l->range[3], out, io_cut()) == 0 ? 0 : -(int64_t)errno;
+}
+static void drop_lock(int64_t result, void *data, int64_t room) {
+    const Locking *l = data;
+    int64_t out[5];
+    (void)room;
+    if (l && result >= 0) (void)sys_lock(l->fd, l->command, (int)sys_const("F_UNLCK"), (int)l->range[1], l->range[2], l->range[3], out, NULL);
+}
 /* posix_lock (fd, command, type, whence, start, length) */
 static int p_posix_lock(VM *vm) {
     for (int i = 0; i < 6; i++) check_tag(vm, ARG(i), T_INT, "posix_lock");
-    int64_t out[5];
+    IoOp *op = fiber_answer(vm);
     int64_t a5 = val_imm(ARG(5)), a4 = val_imm(ARG(4)), a3 = val_imm(ARG(3)), a2 = val_imm(ARG(2)), a1 = val_imm(ARG(1)), a0 = val_imm(ARG(0));
-    int ok;
-    IN_C_LONG(vm, ok = sys_lock((int)a5, (int)a4, (int)a3, (int)a2, a1, a0, out));
+    int64_t out[5];
+    int ok = -2;
+    if (!op) {
+        int may = fiber_may_wait(vm);
+        IN_C_LONG(vm, ok = may ? sys_lock_now((int)a5, (int)a4, (int)a3, (int)a2, a1, a0, out)
+                               : sys_lock((int)a5, (int)a4, (int)a3, (int)a2, a1, a0, out, NULL));
+        if (ok == -2) {
+            op = fiber_op(vm, IO_CALL, (int64_t)sizeof(Locking));
+            Locking *l = (Locking *)(void *)op->data;
+            op->h = l->fd = (int)a5;
+            l->command = (int)a4;
+            memcpy(l->range, out, sizeof out);
+            op->call = call_lock;
+            op->drop = drop_lock;
+            op->how = IO_CUT | IO_LONG;
+            int r = fiber_waits(vm, PRIM_posix_lock, op);
+            if (r) return r;
+        }
+    }
+    if (op) {
+        ok = (int)helped(vm, op);
+        out[0] = a3; out[1] = a2; out[2] = a1; out[3] = a0; out[4] = 0;
+    }
     return push_int_list(vm, out, ok == 0 ? 5 : 0, 6);
 }
 
@@ -2063,7 +2125,7 @@ static int asks(VM *vm, int prim, int64_t (*call)(void *, int64_t), Asked **a, I
     memcpy((*op)->data, *a, sizeof **a);
     (*op)->call = call;
     (*op)->drop = asked_drop;
-    (*op)->how = IO_MAY_LEAVE;
+    (*op)->how = IO_MAY_LEAVE | (prim == PRIM_os_system ? IO_LONG : 0);   /* (a command may wait for another's) */
     int r = fiber_waits(vm, prim, *op);
     if (!r) *a = (Asked *)(void *)(*op)->data;   /* (else an interrupt may have freed it) */
     return r;
@@ -2588,6 +2650,7 @@ static OpenFile *file_of(VM *vm, Value h, const char *prim) {
     return f && f->fd >= 0 ? f : NULL;
 }
 static int p_file_open(VM *vm) {
+    IoOp *op = fiber_answer(vm);
     Obj *s = check_obj(vm, ARG(1), K_STRING, "file_open");
     check_tag(vm, ARG(0), T_INT, "file_open");
     int64_t mode = val_imm(ARG(0));
@@ -2597,9 +2660,17 @@ static int p_file_open(VM *vm) {
     memcpy(path, obj_bytes(s), obj_length(s));
     path[obj_length(s)] = 0;
     int fd = -1;
-    if (strlen(path) != obj_length(s)) vm->fiber->io_errno = EINVAL;   /* embedded NUL */
-    else { IN_C_LONG(vm, fd = sys_open_file(path, (int)mode)); if (fd < 0) vm->fiber->io_errno = sys_errno(); }
-    if (fd < 0) { free(path); return ret(vm, 2, mk_con0(0)); }
+    if (!op && strlen(path) != obj_length(s)) sys_set_errno(EINVAL);   /* embedded NUL */
+    else {
+        int may = fiber_may_wait(vm);
+        if (!op) IN_C_LONG(vm, fd = may ? sys_open_file_now(path, (int)mode) : sys_open_file(path, (int)mode));
+        if (fd == -2) {
+            int r = open_waits(vm, PRIM_file_open, path, sys_open_flags((int)mode), 0666, &op);
+            if (r) { free(path); return r; }
+        }
+        if (op && (fd = (int)helped(vm, op)) >= 0 && mode == SYS_OPEN_APPEND) (void)sys_lseek_fd(fd, 0, SEEK_END);
+    }
+    if (fd < 0) { vm->fiber->io_errno = sys_errno(); free(path); return ret(vm, 2, mk_con0(0)); }
     /* the path is kept so that Runtime.save can name the file again: a saved
        image is read by a process that inherited no descriptor from this one */
     size_t h;

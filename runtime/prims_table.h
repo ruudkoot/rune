@@ -2284,6 +2284,7 @@ static inline int prim_switches(int prim) {
   switch (prim) {
   case PRIM_input_line:
   case PRIM_input_all:
+  case PRIM_file_open:
   case PRIM_file_read_line:
   case PRIM_file_read_all:
   case PRIM_file_read_vec:
@@ -2296,10 +2297,26 @@ static inline int prim_switches(int prim) {
   case PRIM_posix_spawn:
   case PRIM_posix_waitpid:
   case PRIM_posix_pause:
+  case PRIM_posix_getlogin:
+  case PRIM_posix_openf:
   case PRIM_posix_read:
   case PRIM_posix_write:
+  case PRIM_posix_getpw:
+  case PRIM_posix_getgr:
   case PRIM_netdb_host_byname:
   case PRIM_netdb_host_byaddr:
+  case PRIM_netdb_proto_byname:
+  case PRIM_netdb_proto_bynumber:
+  case PRIM_netdb_serv_byname:
+  case PRIM_netdb_serv_byport:
+  case PRIM_posix_lock:
+  case PRIM_posix_tcsetattr:
+  case PRIM_posix_tcop:
+  case PRIM_win_shell_execute:
+  case PRIM_win_wait:
+  case PRIM_term_enter:
+  case PRIM_term_leave:
+  case PRIM_term_read:
   case PRIM_proc_spawn:
   case PRIM_proc_wait:
   case PRIM_net_connect:
@@ -2319,6 +2336,7 @@ static inline int prim_switches(int prim) {
   case PRIM_net_poller_wait:
   case PRIM_net_resolve:
   case PRIM_net_nameinfo:
+  case PRIM_net_sendfile:
   case PRIM_net_icmp_echo:
   case PRIM_fiber_spawn:
   case PRIM_fiber_yield:

@@ -96,7 +96,13 @@ others run, and in any other it runs in line. Its argument leases and its
 result are an ordinary call's, taken and made on the owning thread before and
 after; so are its captured errors, read on the thread that made it before
 that does anything else, and its fiber's rounding mode, which the helper has
-for the call's time. It is no activation: a callback entered from it gives
+for the call's time. As many as 256 of them are made at once, together with the
+program's commands, opens of pipes and locks; the next waits for the end of
+one of those, so a program whose 256 calls all wait for what the next is to do
+stands still. The helper's thread holds back every signal while it makes one,
+`SIGRTMAX - 2` too, which the runtime sends to a helper to end a call of its
+own ([runtime.md](../runtime.md), *Helpers*) and never for a call of foreign
+code's. It is no activation: a callback entered from it gives
 the callback's failure value and is counted as rejected, by `WrongThread`
 from a helper and by `NoActivation` in line, so that a wrong declaration
 does the same everywhere. A fiber that is bound to a thread (`Fiber.bound`;

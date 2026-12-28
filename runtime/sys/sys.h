@@ -114,6 +114,9 @@ FILE *sys_fopen(const char *path, const char *mode);
    there. */
 enum { SYS_OPEN_READ = 0, SYS_OPEN_WRITE = 1, SYS_OPEN_APPEND = 2, SYS_OPEN_BOTH = 3, SYS_OPEN_UPDATE = 4 };
 int sys_open_file(const char *path, int mode);
+/* the flags of sys_openf that such a mode is made of, its permissions being
+   0666 */
+int sys_open_flags(int mode);
 /* Write to a descriptor of that table; the number of bytes, or -1. A reader
    that has gone ends the program by SIGPIPE, as it does one that writes
    through C's streams, where sys_write_fd says EPIPE for a socket. */
@@ -256,6 +259,12 @@ int64_t sys_sysconf(const char *name);
 /* Descriptors, as the numbers the system gives them rather than the handles
    of the VM's table. A call that fails gives -1. */
 int sys_openf(const char *path, int flags, int mode);
+/* The same and sys_open_file, for a thread that is not to wait for who opens
+   the other end of a pipe, nor for a device: -2 where they might, and nothing is
+   done then. Of a file, a directory and what is not there they are those two, and
+   everywhere on a system whose opens wait for nobody. */
+int sys_openf_now(const char *path, int flags, int mode);
+int sys_open_file_now(const char *path, int mode);
 int sys_close_fd(int fd);
 int sys_dup(int fd);
 int sys_dup2(int fd, int to);
@@ -290,7 +299,13 @@ int sys_fd_tells(int fd);
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence);
 int sys_fsync(int fd);
 int sys_fcntl(int fd, int command, int argument);
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]);
+/* fcntl with a struct flock, and what that is afterwards. While *cut (NULL: for
+   good) is 0 it goes on after a signal (io_ops.h, io_cut). And the same for a
+   thread that is not to wait for another process: -2 where that holds some of
+   the range, which out then has from the file's start on, where F_SETLKW is to
+   wait for it whatever becomes of the descriptor's place and the file's end. */
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut);
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]);
 int sys_pathconf(const char *path, int fd, const char *name, int64_t *out);
 int sys_utime(const char *path, int64_t access, int64_t modification);
 /* the terminal: sys_nccs () control characters; the arrays hold 6 + that */

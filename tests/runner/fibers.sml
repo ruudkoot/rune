@@ -70,7 +70,12 @@ struct
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos", "shows"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
-  val waiting = "children" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
+  (* An interrupt of these ends a call of a helper's by a signal, which qemu does
+     not send: there the helper is left in the call. leftlocks shows what that
+     is on this machine, and begins itself again for it *)
+  val cut = ["cutcalls", "leftlocks"]
+  val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "together" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
+  val sent = List.filter (fn k => not (List.exists (fn c => c = k) cut))
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -842,7 +847,7 @@ struct
      Windows' disk (WindowsDir). *)
   datatype machine = Runs of string list | Refuses of string list
   val machines =
-    [("aarch64", ("bin/runevm-aarch64", Runs (waiting @ ["interrupts"]))), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
+    [("aarch64", ("bin/runevm-aarch64", Runs (sent waiting @ ["interrupts"]))), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
      ("stack-ppc64", ("bin/runevm-stack-ppc64", Refuses ["--target=stack"])),
      ("windows", ("bin/runevm.exe", Runs everywhere)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
      ("windows-stack", ("bin/runevm-stack.exe", Refuses ["--target=stack"]))]
@@ -985,7 +990,7 @@ struct
          tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting))),
          tagged ["vm", "nightly", "portability", "test-portability"]
            (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])]
-                                @ [nativeOn ("aarch64-native", ["bin/runevm-aarch64"], ["qemu"], nativePrograms)])),
+                                @ [nativeOn ("aarch64-native", ["bin/runevm-aarch64"], ["qemu"], sent nativePrograms)])),
          tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
            (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]
                                 @ [nativeOn ("windows-native", ["build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"], ["windows"],

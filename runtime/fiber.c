@@ -368,7 +368,7 @@ static void io_waits_on(void *first, Io *io) {
 static Io *io_made(VM *vm) {
     VMShared *all = vm->shared;
     if (!all->io_hub) {
-        IoHubOptions o = {all->io_name, 0, io_asks, all->workers, io_waits_on};
+        IoHubOptions o = {all->io_name, 0, io_asks, all->workers, io_waits_on, 0};
         all->io_hub = io_hub_new(&o);
         if (!all->io_hub) return NULL;
     }
@@ -1166,6 +1166,7 @@ static int gives_way(VM *vm) {
 int fiber_waits(VM *vm, int prim, IoOp *op) {
     Fiber *me = vm->fiber;
     if (cut_first(vm)) {
+        op->result = -ECANCELED;           /* (nothing was asked, so its drop has nothing to undo) */
         if (op->how & IO_REST) return 0;   /* (some has gone, as the caller says; it is pending still) */
         if (op->drop) op->drop(op->result, op->data, op->room);
         fiber_op_free(vm, op);

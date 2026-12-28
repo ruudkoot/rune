@@ -1139,9 +1139,9 @@ static void positions(void) {
     /* a lock of this process's keeps none of its own reads out */
     int64_t lock[5];
     int set = (int)sys_const("F_SETLK");
-    SAME("locked", sys_lock(fd, set, (int)sys_const("F_WRLCK"), 0, 0, 1000, lock), 0);
+    SAME("locked", sys_lock(fd, set, (int)sys_const("F_WRLCK"), 0, 0, 1000, lock, NULL), 0);
     SAME("read all the same", whole(r[0]), 7);
-    SAME("unlocked", sys_lock(fd, set, (int)sys_const("F_UNLCK"), 0, 0, 1000, lock), 0);
+    SAME("unlocked", sys_lock(fd, set, (int)sys_const("F_UNLCK"), 0, 0, 1000, lock, NULL), 0);
     io_op_free(r[0]);
     SAME("closed", shut(fd), 0);
     SAME("gone", whole_free(path_op(IO_UNLINK, "io_test.p", NULL)), 0);
@@ -1575,11 +1575,13 @@ static void left_calls(void) {
 }
 
 /* ---- opens, and calls that are cut short */
+#if defined(SIGRTMAX)
 static int64_t who_helps(void *data, int64_t room) {
     uint64_t me = sys_thread_me();
     memcpy(data, &me, (size_t)room);
     return 1;
 }
+#endif
 /* until h's helpers are at rest */
 static void helpers_rest(IoHub *h) {
     for (int i = 0; io_hub_busy(h) && i < 10000; i++) sys_time_sleep(1000);
@@ -1753,6 +1755,7 @@ static int64_t reads(void *data, int64_t room) {
         DWORD n = 0;
         if (ReadFile((HANDLE)_get_osfhandle(r->fd), &c, 1, &n, NULL)) return c;
         ended = GetLastError() == ERROR_OPERATION_ABORTED;
+        if (r->heeds == 0) sys_time_sleep(1000);   /* (who ends a call waits for one that follows at once: sys_thread_cut) */
 #elif UNIX
         if (read(r->fd, &c, 1) >= 0) return c;
         ended = errno == EINTR;

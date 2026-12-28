@@ -311,6 +311,7 @@ static int p_foreign_blocking(VM *vm) {
             op->data = (char *)call;   /* the call's own record: it stays until the operation is over */
             op->call = foreign_made;
             op->drop = foreign_unmade;
+            op->how = IO_LONG;         /* (for what another of them is to do, it may be) */
             int r = fiber_waits(vm, PRIM_foreign_blocking, op);
             if (worlds(vm)) world_give(vm);
             if (r) return r;

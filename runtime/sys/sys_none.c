@@ -173,6 +173,9 @@ int sys_isatty(int fd) { (void)fd; return fail(); }
 int64_t sys_sysconf(const char *name) { (void)name; return fail(); }
 
 int sys_openf(const char *path, int flags, int mode) { (void)path; (void)flags; (void)mode; return fail(); }
+int sys_openf_now(const char *path, int flags, int mode) { return sys_openf(path, flags, mode); }
+int sys_open_file_now(const char *path, int mode) { return sys_open_file(path, mode); }
+int sys_open_flags(int mode) { return mode; }
 int sys_close_fd(int fd) {
     FILE *f = fd > 2 ? file_of(fd) : NULL;
     if (!f) return fail();
@@ -212,8 +215,11 @@ int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
 }
 int sys_fsync(int fd) { (void)fd; return fail(); }
 int sys_fcntl(int fd, int command, int argument) { (void)fd; (void)command; (void)argument; return fail(); }
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
-    (void)fd; (void)command; (void)type; (void)whence; (void)start; (void)length; (void)out; return fail();
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
+    (void)fd; (void)command; (void)type; (void)whence; (void)start; (void)length; (void)out; (void)cut; return fail();
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    return sys_lock(fd, command, type, whence, start, length, out, NULL);
 }
 int sys_pathconf(const char *path, int fd, const char *name, int64_t *out) {
     (void)path; (void)fd; (void)name; (void)out; return fail();

@@ -58,7 +58,10 @@ void sys_thread_forget(SysThread *t) { free(t); }
 void sys_thread_hears(SysThread *self) { (void)self; }   /* (the user's interrupt has a thread of its own) */
 uint64_t sys_thread_me(void) { return 0; }
 int sys_alert(uint64_t thread, void (*f)(void)) { (void)thread; (void)f; return 0; }   /* (a completion port is anybody's to look at) */
-int sys_thread_cut(SysThread *t) { CancelSynchronousIo(t->thread); return 1; }   /* (in no such call, it is told again) */
+/* In no such call, it is told again. It waits here until the call has ended, and
+   where the thread makes another at once until that has: one that has been
+   told makes none */
+int sys_thread_cut(SysThread *t) { CancelSynchronousIo(t->thread); return 1; }
 void sys_thread_cuttable(int on) { (void)on; }
 int sys_thread_began_with(void *mask, size_t n) { (void)mask; (void)n; return 0; }
 

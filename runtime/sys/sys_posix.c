@@ -26,6 +26,7 @@
 #include <sys/mman.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
 #else
 #include <sys/select.h>
 #endif
@@ -588,12 +589,16 @@ int sys_close_dir(int dir) {
 
 /* ---------------------------------------------------------------- descriptors */
 FILE *sys_fopen(const char *path, const char *mode) { return fopen(path, mode); }
-int sys_open_file(const char *path, int mode) {
+int sys_open_flags(int mode) {
     static const int flags[] = {O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND, O_RDWR | O_CREAT, O_RDWR};
-    int fd = open(path, flags[mode], 0666);
+    return flags[mode];
+}
+static int opened_file(int fd, int mode) {
     if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)lseek(fd, 0, SEEK_END); errno = e; }
     return fd;
 }
+int sys_open_file(const char *path, int mode) { return opened_file(open(path, sys_open_flags(mode), 0666), mode); }
+int sys_open_file_now(const char *path, int mode) { return opened_file(sys_openf_now(path, sys_open_flags(mode), 0666), mode); }
 int sys_out_mode(int fd) { return isatty(fd) ? SYS_OUT_LINES : SYS_OUT_BLOCKS; }
 void sys_stdin_back(void) { int e = errno; (void)fflush(stdin); errno = e; }   /* POSIX.1-2008, fflush: an input stream that seeks */
 int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
@@ -1394,6 +1399,28 @@ int64_t sys_sysconf(const char *name) {
 
 /* ---------------------------------------------------------------- descriptors */
 int sys_openf(const char *path, int flags, int mode) { return open(path, flags, (mode_t)mode); }
+/* what an open need not wait for, whoever has it open: a file, a directory, and
+   on Linux the devices of memory, /dev/null among them */
+static int opens_at_once(const struct stat *st) {
+#if defined(__linux__)
+    if (S_ISCHR(st->st_mode) && major(st->st_rdev) == 1) return 1;
+#endif
+    return S_ISREG(st->st_mode) || S_ISDIR(st->st_mode);
+}
+/* A look comes first: with O_NONBLOCK alone the open would make a reader of this
+   thread for a moment, and a writer that waits for one would write to nobody. It
+   is asked for all the same, and taken off again, since the name may be
+   another's by the time of the open, or be one that somebody has a lease on */
+int sys_openf_now(const char *path, int flags, int mode) {
+    struct stat st;
+    if (flags & O_NONBLOCK) return sys_openf(path, flags, mode);
+    if (stat(path, &st) == 0 && !opens_at_once(&st)) return -2;
+    int fd = open(path, flags | O_NONBLOCK, (mode_t)mode);
+    if (fd < 0) return errno == ENXIO || errno == EAGAIN ? -2 : -1;
+    if (fstat(fd, &st) == 0 && opens_at_once(&st) && fcntl(fd, F_SETFL, flags) == 0) return fd;
+    close(fd);
+    return -2;
+}
 int sys_close_fd(int fd) { return close(fd); }
 int sys_dup(int fd) { return dup(fd); }
 int sys_dup2(int fd, int to) { return dup2(fd, to); }
@@ -1529,15 +1556,16 @@ int sys_nccs(void) { return NCCS; }
 
 /* fcntl with a struct flock: F_GETLK, F_SETLK or F_SETLKW. out is the lock
    afterwards: type, whence, start, length, pid. */
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
     struct flock lock;
     memset(&lock, 0, sizeof lock);
     lock.l_type = (short)type;
     lock.l_whence = (short)whence;
     lock.l_start = (off_t)start;
     lock.l_len = (off_t)length;
-    int r;
-    do { r = fcntl(fd, command, &lock); } while (r < 0 && errno == EINTR);
+    int r = -1;
+    errno = EINTR;
+    while (r < 0 && errno == EINTR && !interrupted(cut)) r = fcntl(fd, command, &lock);
     if (r < 0) return -1;
     out[0] = lock.l_type;
     out[1] = lock.l_whence;
@@ -1545,6 +1573,18 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
     out[3] = (int64_t)lock.l_len;
     out[4] = (int64_t)lock.l_pid;
     return 0;
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    if (command != F_SETLKW || type == F_UNLCK) return sys_lock(fd, command, type, whence, start, length, out, NULL);
+    if (sys_lock(fd, F_SETLK, type, whence, start, length, out, NULL) == 0) return 0;
+    if (errno != EAGAIN && errno != EACCES) return -1;
+    struct stat st;
+    int64_t from = 0;
+    if (whence == SEEK_CUR) from = (int64_t)lseek(fd, 0, SEEK_CUR);
+    else if (whence == SEEK_END) from = fstat(fd, &st) == 0 ? (int64_t)st.st_size : -1;
+    if (from < 0) return -1;
+    out[0] = type; out[1] = SEEK_SET; out[2] = from + start; out[3] = length; out[4] = 0;
+    return -2;
 }
 
 /* pathconf of the path, or fpathconf of fd when path is NULL, for the name

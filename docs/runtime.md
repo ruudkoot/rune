@@ -1195,6 +1195,8 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | The primitive | what is tried first | what its fiber then waits for |
 |---|---|---|
 | `time_sleep` | | a time |
+| `posix_openf`, `file_open` (`Posix.FileSys.openf`, `TextIO.openIn` and the others) | the open, of a file, a directory, a device of the memory's (`/dev/null`) and of what is not there | the open, which a helper's thread makes: of a pipe that has a name, which waits until somebody opens its other end, and of a device |
+| `posix_lock` (`Posix.IO.setlkw`) | the lock | the lock that another process holds, which a helper's thread waits for |
 | `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
 | `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
 | `posix_waitpid`, `proc_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
@@ -1280,7 +1282,20 @@ are now, or hears `EBADF`, though the poller's number is another's by then.
 may take long and tells nobody of its end, so a helper's thread makes it
 ([Helpers](#helpers)), on copies of its arguments. A fiber that is
 interrupted leaves it there: the command runs on, and the answer is dropped
-as it comes. `system` waits for its child in the helper, so a `waitpid` of any
+as it comes. An open and a lock are ended by the interrupt, or by a close of the
+lock's descriptor, and the fiber hears how: where the open file or the lock was there
+first it is the program's, and the interrupt is raised at the next poll; else nobody
+has opened anything, and no lock comes later. On a system without the signal
+for that ([Helpers](#helpers)) the call is left to its helper too, which closes the
+file as it opens and gives the lock back as it comes, and that takes with it whatever
+the program had locked of the same range before. An open first looks what is of the name, which costs a
+program with fibers three calls of the system more, and one without them none.
+
+*How many of them.* Of the calls that end by themselves -- a name, a ping -- helpers make 16
+at once, and of those that may wait for what another is to do -- opens, locks, commands,
+calls declared `RuneForeign.blocking` -- 256. The 257th waits in a line until one of
+those is over. Where they all wait for something that only it would bring, a
+program so made stands still, as it would with 256 threads. `system` waits for its child in the helper, so a `waitpid` of any
 child, in another fiber, may take that child's status from it, as it may from
 a thread of a C program; and while a command runs the process ignores the
 user's interrupt, as `system` has it.
@@ -1625,6 +1640,8 @@ comes for the fibers of a worker that is away waits, with io_uring, until it is 
 The runtime's own waits that every signal ends, where a fiber makes one in place -- `pause`, a key of
 a terminal, what a line still has to send -- go on after this one (`poll_on`, `runtime/sys/sys_posix.c`),
 unless it was sent for the user's interrupt (*Interrupts and fibers*).
+The runtime has one more signal for itself, `SIGRTMAX - 2`, by which a helper hears that its call is
+to end ([Helpers](#helpers)); no other thread is sent it.
 
 What a program sees of all this: a call that waits in foreign code and is not declared
 `RuneForeign.blocking` leaves its processor idle for as long as it waits,
@@ -2880,9 +2897,9 @@ call is over; and one that comes late, when the helper is in its next call, find
 that one's word unset, and it is made again.
 
 `SIGRTMAX - 2` is sent by the interface alone and to its helpers alone. It is
-taken only where nobody has a handler for it: a program that has one, by
-foreign code, keeps it, and its calls are left to the helpers as those of
-`IO_MAY_LEAVE` are. What a program executes finds the signal as it was. On Windows
+taken only where nobody has it: a program that has a handler for it, by
+foreign code, or that was begun with it ignored, keeps that, and its calls are
+left to the helpers as those of `IO_MAY_LEAVE` are. What a program executes finds the signal as it was. On Windows
 `CancelSynchronousIo` does the same. Where the system has neither the calls are left.
 
 ### What each system does
