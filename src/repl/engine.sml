@@ -192,7 +192,7 @@ struct
     in
       if CharVector.all Char.isSpace text then Complete
       else if not (ReplScan.complete scan) then Incomplete (ReplScan.depth scan)
-      else case ReplLoop.parse ("stdIn", text) of
+      else case ReplLoop.parse text of
              ReplLoop.Decs _ => Complete
            | ReplLoop.More => Incomplete (ReplScan.depth scan)
            | ReplLoop.Wrong _ => Invalid
@@ -207,7 +207,8 @@ struct
   fun typeAt (text : string, offset : int) = ReplSession.alone (fn () =>
     Option.map (fn (name, t, {start, stop, ...} : Source.span) =>
                   {name = name, ty = ReplShow.typeIn (!ReplSession.env) t, start = start, stop = stop})
-               (Serve.variableAt ([("stdIn", ReplQuery.elaborated text)], "stdIn", offset))
+               (ReplQuery.withSource text (fn file =>
+                  Serve.variableAt ([(#name file, ReplQuery.elaborated file)], #name file, offset)))
     handle Error.CompileError _ => NONE | ReplSession.Reported => NONE)
 
   (* its errors kept apart from those of an evaluation around it, at a stop
@@ -218,9 +219,11 @@ struct
       fun restore () = (Error.silent := #1 was; Error.keep := #2 was; Error.kept := #3 was)
     in
       (Error.silent := true; Error.keep := true; Error.kept := [];
-       ignore (ReplQuery.elaborated text) handle Error.CompileError (sp, msg) => Error.note ("error", sp, msg)
-                                               | ReplSession.Reported => ();
-       diagnostics () before restore ())
+       ReplQuery.withSource text (fn file =>
+         (ignore (ReplQuery.elaborated file) handle Error.CompileError (sp, msg) => Error.note ("error", sp, msg)
+                                                  | ReplSession.Reported => ();
+          diagnostics ()))
+       before restore ())
       handle e => (restore (); raise e)
     end)
 end
