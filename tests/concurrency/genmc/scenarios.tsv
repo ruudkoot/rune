@@ -50,3 +50,7 @@ parking	11	-	rc11	1978	the same, masked, and it goes on to another wait, which t
 parking	11	-	imm	1978	-
 parking	12	-	rc11	28	interrupted as it parks, it ends that wait itself, and parks at its next, which that interrupt is not to end
 parking	12	-	imm	28	-
+parking	13	-	rc11	7	it ends, and its place is another fiber's, while two interrupt it by its name
+parking	13	-	imm	7	-
+parking	14	-	rc11	131	it is interrupted by its name as it parks, and given a value, and ends on another worker
+parking	14	-	imm	131	-

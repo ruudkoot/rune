@@ -1480,7 +1480,12 @@ go, or does not come back:
   be bound to a thread (M15). A blocking call (`RuneForeign.blocking`) is a
   helper thread's, and holds nobody up.
 * **The fibers.** A spawn, a switch and an end touch nothing that all workers
-  have: each counts the fibers it makes, ends and runs and what they wait for (`FiberCounts`,
+  have, and take no lock, but for the program's first spawn and for the end of the
+  fiber that the user's interrupt is for or that set the alarm. Another may interrupt a
+  fiber by its name at the moment that it ends, when its place is soon the next
+  one's: so who interrupts it holds the name for a few instructions, and the end
+  waits for that (`runtime/parking.h`). Each worker counts the fibers it makes,
+  ends and runs and what they wait for (`FiberCounts`,
   summed where somebody asks, `fibers_counted`), and has a few structs of fibers that ended
   for its next spawns, a list of the stacks that ran on it, and 64 numbers for fibers at a time.
   Structs go to and from the list that is all workers' 32 at a time, under a lock of

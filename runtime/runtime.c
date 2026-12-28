@@ -197,7 +197,7 @@ void vm_room_again(VM *vm) {
 }
 void vm_poll_soon(VM *vm) {
     /* the user's that the mask holds, which raises it as it goes */
-    if (vm_asked(vm) == 1 && vm->fiber->interrupt_mask && vm->shared->sched.catches == vm->fiber) return;
+    if (vm_asked(vm) == 1 && vm->fiber->interrupt_mask && fiber_told(&vm->shared->sched.catches) == vm->fiber) return;
     vm_room_set(vm, 0);
 }
 /* what the interrupt's handler does with its bit (sys_interrupt_catch): the
@@ -929,7 +929,7 @@ int vm_interrupt(VM *vm) {
     fiber_pends_not(vm->fiber, PENDING_INTERRUPT);
     /* the debugger's bit stays, a pending limit's (vm_limit_passed), the
        monitor's, another worker's and what is for another fiber */
-    vm_interrupt_bits(vm, ~(INTERRUPT_TURN | INTERRUPT_STOP | (vm->shared->sched.catches == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));
+    vm_interrupt_bits(vm, ~(INTERRUPT_TURN | INTERRUPT_STOP | (fiber_told(&vm->shared->sched.catches) == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));

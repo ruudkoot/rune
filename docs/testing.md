@@ -3787,7 +3787,8 @@ deque, a full one, the slot, a wake against a sleep, a task let go of, a queue
 that is full while its worker hears what came, a worker that comes back while who
 watches it is about to rest. And of the parks, `runtime/parking.h` in
 `parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
-parks, as it leaves its wait for another and as it ends.
+parks, as it leaves its wait for another and as it ends, its place then another's
+that nobody has interrupted.
 `scenarios.tsv` lists the scenarios of both, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built

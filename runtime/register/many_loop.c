@@ -55,6 +55,7 @@ static int prim_needs(int p) {
     case PRIM_rt_max_length: case PRIM_posix_const: case PRIM_posix_getpid:
     case PRIM_rt_interrupt_mask:   /* (which takes the lock where it has to, as those after it do) */
     case PRIM_fiber_wait: case PRIM_fiber_wait_park: case PRIM_fiber_wait_until: case PRIM_fiber_wait_unpark: case PRIM_fiber_yield:
+    case PRIM_fiber_spawn: case PRIM_fiber_end:
         return PRIM_ALONE;
     case PRIM_rt_bytes: case PRIM_rt_objects: case PRIM_rt_instructions: case PRIM_rt_live: case PRIM_rt_heap_size:
     case PRIM_rt_limit_heap: case PRIM_rt_limit_stack: case PRIM_rt_share:

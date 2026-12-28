@@ -17,6 +17,7 @@
 #include <stddef.h>
 
 typedef struct Wait { void *fiber; } Wait;
+typedef struct Name { int says; } Name;      /* the fiber, that it is held, or nothing */
 typedef struct {
     Wait *wait;
     unsigned char permit;
@@ -32,6 +33,7 @@ typedef struct {
 } Fiber;
 typedef Fiber ParkingFiber;
 typedef Wait *ParkingWait;
+typedef Name *ParkingName;
 typedef int ParkingCx;
 #define PARKING_NOWHERE NULL
 #define PARKING_IS(w) ((w) != NULL)
@@ -39,6 +41,16 @@ typedef int ParkingCx;
 #define PARKING_PAUSE() ((void)0)
 static int ended(Wait *w);
 #define PARKING_ENDS(cx, w) ((void)(cx), ended(w))
+typedef int ParkingSays;
+static int renamed(Name *n, int was, int now);
+#define PARKING_GONE 0
+#define PARKING_HELD 2
+#define PARKING_WORD(cx, g) ((void)(cx), (void)(g), 1)
+#define PARKING_FIBER(cx, w) ((void)(cx), says[w])
+#define PARKING_NAME(n) __atomic_load_n(&(n)->says, __ATOMIC_ACQUIRE)
+#define PARKING_NAMES(cx, n, w) ((void)(cx), __atomic_store_n(&(n)->says, (w), __ATOMIC_RELEASE))
+#define PARKING_RENAMES(cx, n, was, w) ((void)(cx), renamed(n, was, w))
+static Fiber f, *says[2];     /* (by a table, which GenMC does not take for a constant) */
 #include "parking.h"
 
 #define GET(p) __atomic_load_n((p), __ATOMIC_RELAXED)
@@ -46,13 +58,14 @@ static int ended(Wait *w);
 
 enum { FREE, HELD, READY };
 enum { WAITS = 1, CUT = 2 };     /* again */
-static Fiber f;
 static Wait waits[2];
+static Name names[2];
 static int asked[3];             /* a worker's poll is to look */
 /* what became of it, each written by one thread at a time */
 static int got[2], cut[2], late[2], left[2], said[2][2], at, ran_on[2];
 static int born;                 /* the second wait is there for others to see */
 
+static int renamed(Name *n, int was, int now) { return __atomic_compare_exchange_n(&n->says, &was, now, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE); }
 static int ended(Wait *w) { return __atomic_exchange_n(&w->fiber, NULL, __ATOMIC_ACQ_REL) != NULL; }
 
 /* ---- the scheduler, as far as it matters */
@@ -79,6 +92,13 @@ static void interrupts(void) {
     if (parking_cuts(8, &f, 1)) { f.again |= CUT; ready(); return; }
     int k = GET(&f.runs);
     if (k) __atomic_store_n(&asked[k], 1, __ATOMIC_RELEASE);
+}
+/* by its name, as the program knows it */
+static void interrupts_named(void) {
+    Fiber *g = parking_holds(8, &names[0]);
+    if (!g) return;
+    interrupts();
+    parking_lets(8, &names[0], g);
 }
 /* the time until which it waits has come, in the context of the worker that it left */
 static void comes(void) { if (parking_stops(7, &f, 0)) ready(); }
@@ -126,7 +146,19 @@ static void again(int me) {
     parking_begins(&f, &waits[1]);
     __atomic_store_n(&born, 1, __ATOMIC_RELEASE);
 }
+/* it ends, and its place is another fiber's, with a name and a wait of its own */
+static void is_another(int me) {
+    parking_over(me, &names[0], &f);
+    gives_up(0, me);
+    f.pending = 0;
+    f.interrupt_mask = 0;
+    names[1].says = 1;
+    waits[1].fiber = &f;
+    parking_begins(&f, &waits[1]);
+}
 static void begins(void) {
+    names[0].says = 1;
+    says[1] = &f;
     waits[0].fiber = &f;
     f.wait = &waits[0];
     f.task = HELD;
@@ -217,6 +249,18 @@ static void first(void) { if (parks(0, 1)) { again(1); parks(1, 1); } }
 THREAD(second_any, if (__atomic_load_n(&f.queued, __ATOMIC_ACQUIRE)) runs_on(GET(&at) - 1, 2))
 #define OTHERS {second_any, interrupted}
 #define WAITED 2
+#elif SCENARIO == 13   /* it ends, and its place becomes another fiber's, while two interrupt it by its name */
+static void first(void) { is_another(1); parks(1, 1); }
+THREAD(by_name, interrupts_named())
+THREAD(by_name_too, interrupts_named())
+#define OTHERS {by_name, by_name_too}
+#define WAITED 2
+#elif SCENARIO == 14   /* one interrupts it by its name as it parks, while a value is given; then it ends, on another worker */
+static void first(void) { parks(0, 1); }
+THREAD(second_ends, if (runs_on(0, 2)) { parking_over(2, &names[0], &f); f.pending = 0; PUT(&asked[2], 1); })
+THREAD(by_name, interrupts_named())
+#define OTHERS {second_ends, gives_0, by_name}
+#define WAITED 1
 #else
 #error "which SCENARIO?"
 #endif
@@ -235,6 +279,9 @@ int main(void) {
     for (int i = 0; i < N; i++) pthread_create(&t[i], NULL, others[i], NULL);
     first();
     for (int i = 0; i < N; i++) pthread_join(t[i], NULL);
+#if SCENARIO == 13
+    assert(!f.pending && f.task != HELD && !f.queued && names[1].says == 1);   /* the other has not been interrupted */
+#endif
 #if SCENARIO == 5
     assert(f.value == 99 && f.permit == PARKING_NONE && f.task == HELD);
 #endif

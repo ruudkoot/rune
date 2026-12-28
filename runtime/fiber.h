@@ -48,6 +48,7 @@ enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
 
 #define FIBER_GONE mk_imm(0)
 #define FIBER_FIRST mk_imm(1)
+#define FIBER_HELD mk_imm(2)   /* another worker interrupts it at this moment (parking.h): no worker is stopped meanwhile */
 static inline Value fiber_word(const VM *vm, const Fiber *f) {
     return f == vm->shared->sched.first ? FIBER_FIRST : (Value)(uintptr_t)f | 1;
 }
@@ -249,7 +250,7 @@ void fiber_interrupted(void *vm);
 void fiber_interrupt_given(VM *vm);
 static inline void fiber_interrupt_found(VM *vm) {
     const VM *first = vm->shared->workers;
-    if ((vm_asked(first) & 1) && (vm->shared->sched.catches != vm->fiber || vm != first)) fiber_interrupt_given(vm);
+    if ((vm_asked(first) & 1) && (fiber_told(&vm->shared->sched.catches) != vm->fiber || vm != first)) fiber_interrupt_given(vm);
 }
 /* the bodies of time_sleep, posix_pause and posix_alarm */
 int fiber_sleep(VM *vm, int64_t microseconds);

@@ -1241,7 +1241,7 @@ static int p_posix_pipe(VM *vm) {
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
 /* the flag a wait of the system layer looks at, where the program catches
    the user's interrupt: its first worker's, which the handler sets */
-static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->shared->workers->interrupt : NULL; }
+static const volatile int *wait_flag(const VM *vm) { return fiber_told(&vm->shared->sched.catches) ? &vm->shared->workers->interrupt : NULL; }
 /* an interrupt ended a wait in place (EINTR): whether it is the running
    fiber's to raise. Where not, the wait goes on, the mask holding it or the
    fiber it is for having been told */
@@ -3715,7 +3715,7 @@ static int p_rt_linked_units(VM *vm) {
 static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
-    vm->shared->sched.catches = vm->fiber;   /* the last that asks (D53) */
+    fiber_tells(&vm->shared->sched.catches, vm->fiber);   /* the last that asks (D53) */
     /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B);
        of the program's first worker, whichever asks */
     VM *first = vm->shared->workers;

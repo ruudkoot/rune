@@ -17,10 +17,19 @@
    ready, and may write to it before that what it is to find. All else of
    the fiber -- its stack, `wait`, `permit` once it is over -- is the
    fiber's own to write.
+     The program NAMES a fiber by another such object, which says the fiber
+   until that ends, and its place is the next one's. Who gives to a wait or
+   ends it needs no name: the fiber cannot end before it is told. Who
+   interrupts one that may be about to end holds the name for as long, and the
+   end waits for that.
 
    Who includes this says what a fiber is (ParkingFiber: its fields wait,
    permit, pending and interrupt_mask are those meant here), what a wait is
    (ParkingWait; PARKING_NOWHERE for none, and PARKING_IS, whether it is one),
+   what a name is (ParkingName) and what it says (ParkingSays: PARKING_WORD, a
+   fiber's, whose fiber PARKING_FIBER is; PARKING_HELD; PARKING_GONE), read
+   with acquire (PARKING_NAME), written with release (PARKING_NAMES) and
+   changed by a compare-and-swap that does both (PARKING_RENAMES),
    which kinds of what is pending end one (PARKING_KINDS), how the fiber waits
    a moment for another thread (PARKING_PAUSE) and how a wait is ended:
    PARKING_ENDS(cx, w), whether the caller has, by an exchange that acquires and
@@ -117,5 +126,21 @@ static inline int parking_cuts(ParkingCx cx, ParkingFiber *f, int kind) {
     PARKING_ADDS(&f->pending, kind);
     PARKING_FENCE();   /* `pending`, then `permit` */
     return parking_stops(cx, f, 1);
+}
+
+/* ---- a fiber by its name */
+/* The fiber that n names, which does not end before parking_lets; NULL: it has */
+static inline ParkingFiber *parking_holds(ParkingCx cx, ParkingName n) {
+    for (;;) {
+        ParkingSays w = PARKING_NAME(n);
+        if (w == PARKING_GONE) return NULL;
+        if (w != PARKING_HELD && PARKING_RENAMES(cx, n, w, PARKING_HELD)) return PARKING_FIBER(cx, w);
+        PARKING_PAUSE();   /* (another holds it: a few instructions) */
+    }
+}
+static inline void parking_lets(ParkingCx cx, ParkingName n, ParkingFiber *f) { PARKING_NAMES(cx, n, PARKING_WORD(cx, f)); }
+/* f, which runs, ends: nobody who had it by its name has it from here on */
+static inline void parking_over(ParkingCx cx, ParkingName n, ParkingFiber *f) {
+    while (!PARKING_RENAMES(cx, n, PARKING_WORD(cx, f), PARKING_GONE)) PARKING_PAUSE();
 }
 #endif

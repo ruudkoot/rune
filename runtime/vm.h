@@ -1657,12 +1657,29 @@ static inline void fiber_masks(Fiber *f, int masked) {
     f->interrupt_mask = masked;
 #endif
 }
+/* The fiber that the user's interrupt is for, and the one that set the alarm
+   (Fibers.catches, .alarm_of): told with the scheduler's lock; without it a
+   fiber may ask whether it is that one, which it is by its own doing alone */
+static inline Fiber *fiber_told(Fiber *const *who) {
+#if defined(__GNUC__)
+    return __atomic_load_n(who, __ATOMIC_RELAXED);
+#else
+    return *who;
+#endif
+}
+static inline void fiber_tells(Fiber **who, Fiber *f) {
+#if defined(__GNUC__)
+    __atomic_store_n(who, f, __ATOMIC_RELAXED);
+#else
+    *who = f;
+#endif
+}
 /* whether an interrupt waits that a poll of the running fiber raises: the
    user's, where it is this fiber's, or one that was given to it; and the mask
    lets it */
 static inline int vm_interrupted(const VM *vm) {
     return (vm_asked(vm) & (1 | INTERRUPT_PENDING)) && !vm->fiber->interrupt_mask
-           && (((vm_asked(vm) & 1) && vm->shared->sched.catches == vm->fiber) || (fiber_pending(vm->fiber) & (PENDING_USER | PENDING_POLLS)));
+           && (((vm_asked(vm) & 1) && fiber_told(&vm->shared->sched.catches) == vm->fiber) || (fiber_pending(vm->fiber) & (PENDING_USER | PENDING_POLLS)));
 }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
@@ -1932,7 +1949,7 @@ static inline int vm_debug_leaves(VM *vm) {
    for a turn that the monitor asks for or a wait that a print left to it,
    or to give another fiber the user's interrupt */
 static inline int vm_poll_leaves(VM *vm) {
-    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
+    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND) || ((vm_asked(vm) & 1) && fiber_told(&vm->shared->sched.catches) != vm->fiber);
 }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */
