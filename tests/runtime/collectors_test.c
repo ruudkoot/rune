@@ -309,10 +309,9 @@ static void a_gift_full(VM *vm) {   /* (an object of one part: what is given is 
 }
 
 /* A full nursery is collected by a full collection where the last minor one
-   promoted more than the last full one left (heap.c, full_cheaper), and
-   more than twice as much where it promoted enough for several while the
-   full one would be one worker's: 100,000 bytes live, and in turn 160,000
-   and 320,000 promoted, at a share of 131,072. */
+   promoted more than the last full one left, by more than 131,072 bytes
+   (heap.c, full_cheaper): 100,000 bytes live, and in turn 160,000 and
+   320,000 promoted. */
 static size_t pairs(VM *vm, size_t bytes) {
     Value l = mk_unit();
     for (size_t made = 0; made < bytes; made += OBJ_SIZE_FIELDS(2)) l = mk_ptr(pair(vm, mk_int(1), l));
@@ -331,7 +330,7 @@ static void cheaper(VM *vm) {
     collectors_are(vm->shared->world->collectors, 0, (size_t)1 << 17);
     size_t h = pairs(vm, 100000);
     vm_collect(vm);
-    if (filled_by_full(vm, 160000)) fail("a full collection by one in place of a minor one by several that costs less");
+    if (filled_by_full(vm, 160000)) fail("a full collection where it is the cheaper by little");
     vm_collect(vm);
     if (!filled_by_full(vm, 320000)) fail("a minor collection where a full one costs less");
     vm_handle_free(vm, h);

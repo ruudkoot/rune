@@ -355,12 +355,14 @@ bottom of a recursion 10^6 deep, which leaves 57 KB live and promotes
 263 KB a minor collection, is collected by minor ones: by full ones it
 took 2.5 times the instructions.
 
-Several workers do a collection of either kind together (*A minor collection
-by several*, *A full collection by several*), and a byte costs the same in both
-then too. But where the last minor one promoted as many bytes as others are
-asked for at once (`--gc-share`), and the last full one left fewer, the full
-one would be done by one worker alone, in about twice the time for a byte: what
-is promoted counts half there.
+Of several workers (*A minor collection by several*, *A full collection by
+several*) the bytes do not say it all: a full collection also clears marks and
+looks at every block, however little it marks, and every worker stops for it.
+So there it is chosen only where it is the cheaper by more than 131,072 bytes.
+The figure was tried and not derived: over ten programs at 2, 4 and 8 workers
+it took 4 to 12% off the time that they were stopped. Never to choose one, or
+to count three quarters of what was promoted, came within some 3% of that: that
+a margin helps is certain, and which is the best one is not.
 
 What a minor collection would promote now is not known without making one,
 so the choice is not kept for ever: once the full collections chosen since

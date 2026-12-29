@@ -216,10 +216,6 @@ int collectors_begin(VM *vm, int kind, size_t likely) {
     all->runs = vm->fiber;
     return most;
 }
-int collectors_several(const VM *vm, size_t likely) {
-    const Collectors *all = vm->shared->world->collectors;
-    return vm->gc.old_kind == OLD_IMMIX && all->most > 1 && likely >= all->from;
-}
 void collectors_end(VM *vm, int most) {
     GcState *g = &vm->gc;
     Collectors *all = vm->shared->world->collectors;
@@ -291,6 +287,5 @@ Collectors *collectors_new(int most) { (void)most; return NULL; }
 void collectors_are(Collectors *all, size_t most, size_t from) { (void)all; (void)most; (void)from; }
 void collectors_report(const Collectors *all, FILE *out) { (void)all; (void)out; }
 void collectors_leave(Collectors *all) { (void)all; }
-int collectors_several(const VM *vm, size_t likely) { (void)vm; (void)likely; return 0; }
 VM *collector_fails(VM *vm, int why, const char *what) { (void)why; (void)what; return vm; }
 #endif

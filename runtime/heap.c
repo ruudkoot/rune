@@ -127,6 +127,7 @@ static int full_for(VM *vm, size_t needed, int may_fail) {
     vm_gc(vm, needed);
     return 1;
 }
+#define FULL_BESIDE ((size_t)128 << 10)
 /* The throughput collector's nursery filled is collected by a full
    collection, not a minor one, where the full one costs less: while the
    last minor one promoted more than the last full one left live and took
@@ -146,11 +147,13 @@ static int full_for(VM *vm, size_t needed, int may_fail) {
    promotes a nursery at most, costs an eighth at most: a program that makes
    its data, keeps it, and then makes garbage alone would mark the data at
    every nursery for ever (the ir-and-optimization roadmap's M10).
-   Among several workers a byte costs the same in both as well, where both
-   are done by one collector or both by several (gc/mark_many.c). Where the
-   last minor one promoted enough for several, and the last full one left
-   less than that, the minor one is done in about half the time that one
-   would take, and what it promotes counts half.
+   Among several workers, who all stop for it, a full one has to be the
+   cheaper by FULL_BESIDE, since it also clears marks and looks at every
+   block, however little it marks. The figure was tried, and is not derived
+   from anything: over ten programs at 2, 4 and 8 workers, by the geometric
+   mean, the time stopped was 4 to 12% less than without it. To choose none
+   at all, or to count three quarters of what is promoted, came within some
+   3% of that, too near to say which of the three is best.
    Before the first full collection nothing is known of what lives, and
    the nursery is collected by minor collections. The low-pause collector,
    whose full collections are its long pauses, never chooses one.
@@ -162,7 +165,7 @@ __attribute__((noinline))
 static int full_cheaper(VM *vm) {
     size_t full = vm->live_last + gc_root_bytes(vm);
     if (vm->gc.old_kind == OLD_SEGFIT || !vm->gc.fulls || vm->gc.promoted_last <= full) return 0;
-    if (worlds(vm) && collectors_several(vm, vm->gc.promoted_last) && !collectors_several(vm, vm->live_last) && vm->gc.promoted_last / 2 <= full) return 0;
+    if (worlds(vm) && vm->gc.promoted_last - full <= FULL_BESIDE) return 0;
     if ((uint64_t)vm->gc.fulls_chosen * full >= 8 * (uint64_t)vm->gc.nursery_size) return 0;
     vm->gc.fulls_chosen++;
     return 1;
