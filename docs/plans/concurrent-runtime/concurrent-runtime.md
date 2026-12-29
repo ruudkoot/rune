@@ -9096,6 +9096,10 @@ fibers wherever they are to be had, on 64-bit Linux, on Windows and on AArch64, 
 the tree run on is that one too. The builds that have none, for 32 bits, for the big-endian PowerPC and of the stack
 VM, stay as they are. G2 asks again for what workers add.
 
+**Decided for G2 (owner, 2026-12-29).** What workers add passes the standing gate on one worker, on all four engines,
+so `bin/runevm` stays the one build. How many workers a program has unless it says so was asked with it, and is asked
+again after M18: until then one (D20).
+
 #### D3. Which engines
 
 Rune has four engines: the stack interpreter, the register interpreter, the JIT's two tiers, and the native code
@@ -10614,6 +10618,15 @@ spin the default. Lands in M15.
 **Decided (owner, 2026-12-25).** B, as recommended, with the thresholds that ship "until GH" above as the thresholds: no
 timed spin, and searchers at most half of the workers that are not parked.
 
+**Changed (owner, 2026-12-29, at G2).** The thresholds are tuned on this machine now, and do not wait for the hardware
+gate: "do tune ring, prodcons on this vm - it might be a good worst case to tune for now". It is a bad case for a
+wake, since the hypervisor is in it: some 45 us of the run for each, by the time that two workers add to `ring` and
+the wakes they send `[inferred]`. What shows it: `ring` takes 0.42 s on one worker and 1.38 on two, `prodcons` 0.34
+and 1.85 `[timed, QUIET]`. On two workers `ring` runs 60,127 tasks, 59,599 of them from the slot, and sends 21,681
+wakes, of which 21,342 find nothing: the task has run where it was made ready before the woken worker is there
+`[counted]`. `prodcons` sends 48,695 for 2.0 million tasks, 26,861 of them for nothing. The numbers found stay
+settings, and GH measures them again where there is a machine.
+
 #### D19. Timers
 
 Where do deadlines live: a fiber's sleep, a timed park, the timeout of a poll, the deadline of an I/O operation
@@ -10767,6 +10780,17 @@ whose time grows with the workers by more than the second threads give (D35). Th
 E1's do. Lands in M2 (the count) and M15 (the workers); filling cores first becomes the scheduler's rule in M19.
 
 **Decided (owner, 2026-12-25).** A, as recommended. The default is not confirmed on a second machine first (D67).
+
+**Changed for now (owner, 2026-12-29, at G2).** One worker is the default until M18 is done, and the question is then
+asked again; `--workers=N` and `--workers=processors` give more. The suite at 8 and at 16 workers, unbound, as a
+speedup over one worker `[timed, QUIET; medians of three]`: `nqueens` 6.91 and 8.27, `fib` 5.30 and 6.32, `pipeline`
+3.48 and 8.62, `sieve` 4.43 and 4.46, `server` 3.16 and 3.01, `msort-array` 2.72 and 3.04, `hashtable` 2.52 and 2.24,
+`mapreduce` 2.11 and 1.72, `msort-list` 1.93 and 2.00, `election` 0.87 and 0.83, `bank` 0.82 and 0.66, `ring` 0.29 and
+0.29, `counter` 0.23 and 0.20, `prodcons` 0.12 and 0.11; none of 252 runs wrong. So sixteen are worth clearly more
+than eight to what computes and to `pipeline` alone; `mapreduce`, `msort-list` and `pipeline` stand still for 41 to
+65% of these runs, most of it full collections by one thread (M18); and what waits for each other loses (D18). Lazy
+programs pay for the claim on several workers (M17), and `--gc low-pause`, `--trace`, `--slice` and the REPL's
+debugger are refused there.
 
 #### D21. The topology model and its reader
 
@@ -14759,7 +14783,8 @@ turns out to be a guest. Lands after M19 and before M20; no milestone builds it.
 and no milestone waits for one. What it changes, here and wherever this roadmap says GH, "the hardware gate" or "until
 the gate":
 - *The defaults ship as they stand,* from this machine, the simulator and reading: D4, D17 with its bias at zero, D18
-  without a timed spin, D20, D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
+  without a timed spin (tuned here after all since 2026-12-29: D18, *Changed*), D20 (one worker until M18 is done, the
+  same day), D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
   one.
 - *M20 is not started.* Its outcome was to be taken on the gate's figures. The global stop stays, by D34, and the
   roadmap closes without M20.
@@ -14940,7 +14965,8 @@ G1   fibers and asynchronous I/O on one worker, deterministic; D2 asked
 
   P    M16 the stop, today's collector behind it -> M15 the scheduler -> M17 collection in parallel in the stop;
                                                                          thunks, atomics and the JIT under workers
-G2   workers behind a global stop, the suite green on this machine; D2 asked again
+G2   workers behind a global stop, the suite green on this machine; D2 asked again (2026-12-29: one worker the default
+     until M18 is done, then asked again)
 
   G    M18 the old space marked concurrently
 
