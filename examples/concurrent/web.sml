@@ -63,13 +63,13 @@ struct
     in
       Scope.run (fn servers =>
         (WebServer.serve (servers, patient, {limit = Time.fromSeconds 60, answer = answer});
-         WebServer.serve (servers, hasty, {limit = Time.fromMilliseconds 50, answer = answer});
+         WebServer.serve (servers, hasty, {limit = Time.fromMilliseconds 500, answer = answer});
          show ("four requests at once, on one connection:", patientAt,
                get "/" ^ get "/square/111111111" ^ request ("POST /upper", "Content-Length: 9\r\n", "in words\n") ^ getLast "/up");
          show ("what is no request:", patientAt, "hello?\r\n\r\n");
          Scope.run (fn clients => List.app (fn i => Scope.fork (clients, fn () => client i)) (List.tabulate (20, fn i => i)));
          print ("twenty clients at once: " ^ Int.toString (Atomic.get right) ^ " answered\n");
-         show ("half of a request, and a server that waits a twentieth of a second:", hastyAt, "GET / HTTP/1.1\r\nHos");
+         show ("half of a request, and a server that waits half a second:", hastyAt, "GET / HTTP/1.1\r\nHos");
          show ("an answer that never comes, from that server:", hastyAt, get "/never");
          Scope.cancel servers));
       NetConn.closeListener patient;

@@ -354,25 +354,33 @@ struct
                    ^ difference (out ^ "/prims.stack.out", out ^ "/prims.new.out") ^ "\n"))
     end
 
-  (* a waiting frame's dead registers go, at every tier *)
+  (* a waiting frame's dead registers go, at every tier, and in a world that
+     Runtime.restore put in the place of the first *)
   fun registerDeadRoots () =
     let
       val out = run ^ "/register"
       val () = mkdirs out
+      fun check name =
+        let val source = "tests/register/" ^ name
+            fun fails why = say ("FAIL new." ^ name ^ ": " ^ why ^ "\n")
+        in
+          if exec {cmd = ["bin/rune", "--target=registers", source ^ ".sml", "-o", out ^ "/" ^ name ^ ".rbc"],
+                   dir = NONE, stdin = "", stdout = out ^ "/" ^ name ^ ".cerr", stderr = out ^ "/" ^ name ^ ".cerr", timeout = 0} <> 0
+          then fails ("does not compile: " ^ firstLine (out ^ "/" ^ name ^ ".cerr"))
+          else
+            List.app (fn mode =>
+                        let val f = out ^ "/" ^ name ^ "." ^ mode ^ ".out"
+                        in
+                          ignore (exec {cmd = ["bin/runevm", "--jit=" ^ mode, out ^ "/" ^ name ^ ".rbc"], dir = NONE, stdin = "",
+                                        stdout = f, stderr = f, timeout = 0});
+                          if same (f, source ^ ".expected") then ()
+                          else fails ("--jit=" ^ mode ^ ": " ^ difference (source ^ ".expected", f))
+                        end)
+                     ["off", "baseline", "opt", "all"]
+        end
     in
-      if exec {cmd = ["bin/rune", "--target=registers", "tests/register/dead-roots.sml", "-o", out ^ "/dead-roots.rbc"],
-               dir = NONE, stdin = "", stdout = out ^ "/dead-roots.cerr", stderr = out ^ "/dead-roots.cerr", timeout = 0} <> 0
-      then say ("FAIL new.dead-roots: does not compile: " ^ firstLine (out ^ "/dead-roots.cerr") ^ "\n")
-      else
-        List.app (fn mode =>
-                    let val f = out ^ "/dead-roots." ^ mode ^ ".out"
-                    in
-                      ignore (exec {cmd = ["bin/runevm", "--jit=" ^ mode, out ^ "/dead-roots.rbc"], dir = NONE, stdin = "",
-                                    stdout = f, stderr = f, timeout = 0});
-                      if same (f, "tests/register/dead-roots.expected") then ()
-                      else say ("FAIL new.dead-roots: --jit=" ^ mode ^ ": " ^ difference ("tests/register/dead-roots.expected", f) ^ "\n")
-                    end)
-                 ["off", "baseline", "opt", "all"]
+      check "dead-roots";
+      check "restored-roots"
     end
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,

@@ -81,14 +81,14 @@ static void minor_stack(VM *vm, size_t low) {
     size_t nf = vm_frames_from(vm, low, &fr);   /* the frames from the watermark's up (native-frames.md, M3) */
     size_t at = nf && low ? fr[0].head : 0, live = 0, from = at, rec = 0;
     if (!vm->shared->frame_live) {
-        vm->seen->valid = 0;   /* every slot a root: no summary */
+        if (vm->seen->valid) vm->seen->valid = 0;   /* every slot a root: no summary */
         for (; at < vm->sp; at++) { live++; promote_value(vm, &vm->stack[at]); }
     } else {
         if ((vm->gc.fulls || vm->gc.cycles) && low <= vm->seen->low && from <= vm->seen->valid)
             rec = gc_stack_record(vm, fr, nf, from);
         live = rec ? minor_frames_kept(vm, fr, nf, at, rec) : minor_frames_bare(vm, fr, nf, at);
     }
-    if (!rec && low < vm->seen->low) vm->seen->low = low;
+    if (!rec && low < vm->seen->low && vm->seen != &vm->shared->sched.unseen) vm->seen->low = low;   /* (that one is no stack's, and several may read it) */
     vm_clean_stack(vm);   /* the stack's clean part, above sp (gc_stack_roots, M6) */
     if (rec) {
         caf_record(vm, fr, nf, from, rec);

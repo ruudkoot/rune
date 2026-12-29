@@ -603,6 +603,8 @@ int sched_asleep(const Sched *s) {
 }
 int sched_but_one(const Sched *s) { return SLEEPERS(LOAD(&s->word, RELAXED)) == s->live - 1; }
 
+int sched_sleepers(const Sched *s) { return (int)SLEEPERS(LOAD(&s->word, RELAXED)); }
+
 void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of) {
     for (SchedTask *t = s->first, *next; t; t = next) { next = t->next; each(of, t); }
     for (int k = 0; k < s->n; k++) {

@@ -67,7 +67,7 @@ struct
 
   val tsan =
     Test.requires ["tsan"] (tagged ["test-tsan", "vm", "nightly"] (Test.describe "tsan"
-      [shell ("planted-race", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test concurrency-planted-race",
+      ([shell ("planted-race", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test concurrency-planted-race",
               ["bin/rune", "bin/runevm-tsan", "bin/runevm-tsan-race"], 600, failLines),
        (* the C test of the heap's hooks, on the runtime's objects *)
        shell ("heap", LangChecks.tsanOptions ^ inRoot ^ "exec build/heap_test-tsan", ["build/heap_test-tsan"], 600,
@@ -86,10 +86,9 @@ struct
        (* the scheduler's queues and its idle protocol *)
        SchedulerTests.tsan,
        (* fibers, whose turns another thread ends (Fibers) *)
-       Fibers.tsan (),
-       (* the stop, and programs on several workers (Workers) *)
-       Workers.stop ("stop", "build/stop_test-tsan", true),
-       Test.describe "workers" (Workers.tests ("tsan", 4))]))
+       Fibers.tsan ()]
+       (* the stop, the collection by several, and programs on several workers (Workers) *)
+       @ Workers.directed true @ [Test.describe "workers" (Workers.tests ("tsan", 4))])))
 
   (* ---- the tiers of tests for workers, in the order in which a change is
      held to them (docs/testing.md, The tiers of tests for workers) *)
@@ -102,10 +101,11 @@ struct
      tagged ["vm", "nightly"] (Test.describe "queues"
        SchedulerTests.queues),
      tagged ["vm", "nightly"] (Test.describe "directed"
-        [(* the counterexamples of models/Stop.tla, and threads that stop one another *)
-         Test.tag "check" (Workers.stop ("stop", "build/stop_test", false)),
-         (* those of models/Park.tla and Ring.tla *)
-         Test.tag "check" SchedulerTests.directed]),
+        (List.map (Test.tag "check")
+           ((* the counterexamples of models/Stop.tla, and threads that stop one another; and a minor collection by several *)
+            Workers.directed false
+            (* those of models/Park.tla and Ring.tla *)
+            @ [SchedulerTests.directed]))),
      (* beside the plain runs of workers/*, and counted by itself *)
      Test.tag "nightly" (Test.describe "knob"
        [SchedulerTests.knob,

@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "leftover", "globals", "paths", "newlocks"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "leftover", "globals", "paths", "newlocks", "together"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -54,13 +54,17 @@ struct
       List.app (fn k => if List.exists (fn x => x = k) (programs @ lazily) then () else fail (k, "not on Windows, and not of the programs that are right anywhere")) notOnWindows
     end
 
-  (* the collections of a tier: a name, the options, how many runs *)
-  fun ways "workers" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 4)]
-    | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
-                     ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 2)]
-    | ways "windows" = [("plain", [], 1), ("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
-    | ways "knob" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 2)]
-    | ways _ = [("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
+  (* the collections of a tier: a name, the options, how many runs. A
+     collection of a small nursery is over before another worker is awake: hence
+     those that the others are asked to and awaited at (--gc-share=0), as they
+     are under --gc-stress *)
+  val small = ["--heap-size", "65536", "--nursery", "65536"]
+  val several = "--gc-share=0" :: small
+  fun ways "workers" = [("plain", [], 2), ("small", small, 2), ("several", several, 2)]
+    | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2), ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 2)]
+    | ways "windows" = [("plain", [], 1), ("small", several, 1)]
+    | ways "knob" = [("plain", [], 2), ("small", several, 2)]
+    | ways _ = [("small", several, 1)]
   (* a program of the suite goes through its rounds under the stress of a
      collection at every fifth allocation for minutes, one with megabytes of
      live data (msort-list-fibers) at every hundredth *)
@@ -77,6 +81,8 @@ struct
   fun waysOf (_, "windows") = ways "windows"
     | waysOf ("born", "heap") = waysOf ("fifo", "heap")
     | waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
+    (* and together.sml has 50,000 objects live to be checked *)
+    | waysOf ("together", "heap") = [("minor", ["--gc-verify", "--gc-stress", "101"], 2), ("full", ["--gc-verify", "--gc-stress", "997", "--gc-stress-full"] @ small, 1)]
     | waysOf ("written", tier) = keptWays tier
     | waysOf ("locked", tier) = keptWays tier
     | waysOf ("aside", tier) = keptWays tier
@@ -329,7 +335,7 @@ struct
                        t :: w :: name :: about => SOME (t, w, name, about)
                      | _ => (says ("the event " ^ l ^ ": not of the form"); NONE)
       val () = inTime (0, List.mapPartial parsed (List.filter (fn l => not (String.isPrefix "#" l)) (lines (read file))))
-      val told = List.filter (String.isSubstring " workers: ") (lines (read err))
+      val told = List.filter (String.isPrefix ("runevm: " ^ Int.toString n ^ " workers: ")) (lines (read err))
       val counted = "runevm: " ^ Int.toString n ^ " workers: " ^ Int.toString (!stops) ^ " stops, " ^ LargeInt.toString (!waited) ^ " ns until all stood, "
                     ^ LargeInt.toString (!most) ^ " ns at most, " ^ LargeInt.toString (!stopped) ^ " ns stopped"
     in
@@ -371,6 +377,45 @@ struct
     in
       List.app one ["pipes", "sleeps", "sockets", "waits"];
       if tier = "workers" then List.app counting ["cells", "deep", "results"] else ()
+    end
+
+  (* together.sml with data enough for a minor collection to be worth the
+     others' coming, and what --stats says of it: by default some are asked;
+     where they are waited for (--gc-share=0) they come and copy; and with
+     --gc-workers no more come than that *)
+  fun together (tier, n) =
+    let
+      val k = "together"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k ^ "-counts"
+      val () = scratch dir
+      fun number l = List.mapPartial Int.fromString (String.tokens (not o Char.isDigit) l)
+      fun judge (what, status, out, err) =
+        (judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err);
+         case List.map number (List.filter (String.isSubstring " minor collections by the workers: ") (lines (read err))) of
+           [[collections, asked, to, joined, _, asleep, _, _, theirs, bytes, _, _]] =>
+             let
+               fun need (c, s) = if c then () else fail (k, what ^ ": " ^ s ^ ": " ^ Int.toString collections ^ " collections, others asked to " ^ Int.toString asked
+                                                                  ^ " and came to " ^ Int.toString to ^ ", " ^ Int.toString joined ^ " in all, who copied "
+                                                                  ^ Int.toString theirs ^ " of " ^ Int.toString bytes ^ " bytes")
+               val way = hd (String.fields (fn c => c = #"-") (List.last (String.tokens (fn c => c = #" ") what)))
+             in
+               need (collections > 4, "few collections");
+               need (theirs <= bytes andalso to <= joined andalso to <= asked andalso joined <= to * (n - 1), "it counts wrong");
+               need (asleep <= asked * (n - 1), Int.toString asleep ^ " asleep");
+               case way of
+                 "asked" => need (asked > 0, "nobody is asked")
+               | "awaited" => need (asked = collections andalso to > 0 andalso theirs > 0, "nobody helps")
+               | "two" => need (to > 0 andalso joined = to, "not one helps")
+               | _ => need (asked = 0 andalso joined = 0, "others are asked")
+             end
+         | _ => fail (k, what ^ ": it says nothing of them"))
+      val small = ["--stats", "--nursery", "262144", "--nursery-max", "0"]
+    in
+      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+        SOME rbc => runsOf (tier, n, dir, rbc, ["5000"], "",
+                            [("asked", small, 2), ("awaited", "--gc-share=0" :: small, 2), ("two", "--gc-share=0" :: "--gc-workers=2" :: small, 1),
+                             ("alone", "--gc-workers=1" :: small, 1)], judge)
+      | NONE => ()
     end
 
   (* Half of its fibers allocate four times more slowly than the others, and
@@ -513,7 +558,7 @@ struct
       val suites = if windows then List.filter (fn k => k <> "sync-called") librarySuites else librarySuites
     in
       [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "grows" "grows", each "events" "events"])
-                               @ [each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
+                               @ [each "skewed" "skew", each "together" "together-counts", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
        Test.describe "lib" (List.map (each "library") suites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
@@ -521,15 +566,30 @@ struct
   fun at tier n = Test.describe (Int.toString n) (tests (tier, n))
   val lists = Test.tag "check" (job false ("listed", ["workers-listed"], "bin/runevm", 1))
 
-  (* the stop's own test: each rule by the schedule of the seed that breaks
-     it, and then workers that stop one another (tests/runtime/stop_test.c) *)
-  fun stop (name, program, tsan) =
-    Test.needs [program]
-      (Test.it name {program = "/bin/sh",
-                     args = ["sh", "-c", (if tsan then LangChecks.tsanOptions else "") ^ "exec \"$RUNE_TEST_ROOT\"/" ^ program],
-                     env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 600, cap = 0, cpus = 4, memory = if tsan then 1000 else 100,
-                     pools = [], exclusive = false, after = [],
-                     judge = if tsan then LangChecks.tsanJudge failLines else failLines} : Run.command Test.tree)
+  (* the directed tests in C of what workers do under a stop: of the stop,
+     each rule by the schedule of the seed that breaks it, and then workers
+     that stop one another (tests/runtime/stop_test.c); and of the minor
+     collection that they do together (tests/runtime/collectors_test.c), where
+     it ends too with a collector that has no memory *)
+  fun directed tsan =
+    let
+      fun one (name, test, arguments) =
+        let val program = "build/" ^ test ^ (if tsan then "-tsan" else "")
+        in
+          Test.needs [program]
+            (Test.it name {program = "/bin/sh",
+                           args = ["sh", "-c", (if tsan then LangChecks.tsanOptions else "")
+                                               ^ String.concatWith " " ("exec \"$RUNE_TEST_ROOT\"/" ^ program :: arguments)],
+                           env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 600, cap = 0, cpus = 4, memory = if tsan then 1000 else 100,
+                           pools = [], exclusive = false, after = [],
+                           judge = if tsan then LangChecks.tsanJudge failLines else failLines} : Run.command Test.tree)
+        end
+    in
+      [one ("stop", "stop_test", []),
+       Test.describe "collectors"
+         [one ("copies", "collectors_test", []), one ("no-memory-helper", "collectors_test", ["helper"]),
+          one ("no-memory-stopper", "collectors_test", ["stopper"])]]
+    end
 
   fun command ["workers-listed"] = SOME listed
     | command [what, tier, n, k] =
@@ -538,6 +598,7 @@ struct
          | ("workers-grows", SOME n) => SOME (fn () => grows (tier, n))
          | ("workers-events", SOME n) => SOME (fn () => events (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
+         | ("workers-together", SOME n) => SOME (fn () => together (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))
          | ("workers-uncaught", SOME n) => SOME (fn () => uncaught (tier, n))

@@ -59,7 +59,11 @@ uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r);
 
 /* What a poll of a loop does where VM.interrupt says anything (isa_regs.c),
    before the instruction of len bytes that ends at vm->pc; call: a call's
-   poll, not a jump back's */
+   poll, not a jump back's. Cold where it is declared, since that is what the
+   loops, which are compiled apart from it, know of it */
+#if defined(__GNUC__)
+__attribute__((cold))
+#endif
 int reg_poll_slow(VM *vm, uint32_t len, int call);
 
 /* The byte length of the instruction at code, or 0 for an invalid opcode. */

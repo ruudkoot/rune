@@ -29,7 +29,7 @@ struct
                | _ => raise Models.Failed scenariosFile)
       (Models.rows (scenariosFile, ["harness", "scenario", "room", "model", "executions", "what"]))
   (* the harness of a program's name without its .c, and those of its scenarios that `wanted` names, or all where it names none *)
-  fun harnessOf program = List.find (fn h => program = OS.Path.base (harness h)) ["scheduler", "parking"]
+  fun harnessOf program = List.find (fn h => program = OS.Path.base (harness h)) ["scheduler", "parking", "together"]
   fun chosen (name, wanted) =
     let val mine = List.filter (fn s : scenario => #harness s = name andalso (null wanted orelse List.exists (fn w => w = #scenario s) wanted)) (scenarios ())
     in need (not (null mine), "no such scenario of " ^ name ^ " in " ^ scenariosFile); mine end
