@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "forkers", "swaps", "together"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "swaps", "together"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -29,10 +29,14 @@ struct
      of them evaluated it (lazy, thunks, both) *)
   val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks", "cuts", "lazy", "thunks", "both"]
   (* and those of `programs` that Windows does not run, on one worker either:
-     about POSIX's processes, signals, FIFOs and files that are cut; and looks,
+     about POSIX's processes, signals, FIFOs, files that are cut and datagrams
+     of a Unix socket (longer); and looks,
      in which a listener's queue is full, so that a connection waits: Windows
      keeps no such promise, it takes one more in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "pins", "looks", "forks", "forkers", "lazystops", "outside", "unbegun"]
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "longer", "pins", "looks", "forks", "forkers", "lazystops", "outside", "unbegun"]
+  (* one that the thread sanitizer is not asked about: a fork takes it a second
+     and more, and this one forks three hundred times *)
+  val notUnderTsan = ["comers"]
   (* Programs with suspensions, which several workers force at once
      (runtime/fiber.c, Suspensions among several workers) *)
   val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "outside", "rings", "selectors",
@@ -620,7 +624,7 @@ struct
     let
       fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
       val windows = tier = "windows"
-      val left = if windows then notOnWindows else if String.isPrefix "native" tier then notNative else []
+      val left = if windows then notOnWindows else if String.isPrefix "native" tier then notNative else if tier = "tsan" then notUnderTsan else []
       val programs = List.filter (fn k => not (List.exists (fn x => x = k) left)) (programs @ lazily)
       (* (it has the C library of Linux call it back) *)
       val suites = if windows then List.filter (fn k => k <> "sync-called") librarySuites else librarySuites

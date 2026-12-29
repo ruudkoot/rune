@@ -100,6 +100,7 @@ struct
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
     | ("tsan", false) => "bin/runevm-tsan"
+    | ("knob", false) => "bin/runevm-knob"
     | (_, true) => "build/io_test-asan"
     | (_, false) => "bin/runevm"
 
@@ -371,10 +372,12 @@ struct
           val () = mkdirs here
           (* what the REPL says goes to both its streams, in one order, and
              what it is typed names files of the tree *)
-          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'") o (if inRepl m then setEnv ("RUNE_CACHE", "") else fn e => e))
+          (* (the VM with the knob is given another seed each time) *)
+          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'") o (if inRepl m then setEnv ("RUNE_CACHE", "") else fn e => e)
+                                o (if #tier m = "knob" then setEnv ("RUNE_KNOB", Int.toString k) else fn e => e))
                          {cmd = [vm] @ List.map (later k) options @ args, dir = SOME (if inRepl m then root else here),
                           stdin = if inRepl m then fromRoot (base ^ ".in") else "", stdout = here ^ "/out",
-                          stderr = here ^ (if inRepl m then "/out" else "/err"), timeout = if inLibrary m orelse inRepl m then 60 else 300}
+                          stderr = here ^ (if inRepl m then "/out" else "/err"), timeout = if inLibrary m orelse inRepl m then 60 else if #tier m = "knob" then 120 else 300}
           fun failed () = List.find (fn l => String.isPrefix "FAIL" l) (lines (read (here ^ "/out")))
         in
           case LangChecks.tsanReports (here ^ "/err") of

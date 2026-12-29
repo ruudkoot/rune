@@ -1385,6 +1385,8 @@ mutant-compiles:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -fsyntax-only $(addprefix $(MUTANT)/,$(MUTANT_SRCS))
 $(MUTANT)/runevm:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+$(MUTANT)/runevm-knob:
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_PLACES $(MUTANT_FLAGS) -o $@ tests/runtime/knob.c $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 $(MUTANT)/stop_test $(MUTANT)/collectors_test: $(MUTANT)/%:
 	$(CC) $(CFLAGS) -DRUNE_PLACES -I$(MUTANT)/runtime -o $@ tests/runtime/$*.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(RT_TEST_SRCS)) $(VM_LIBS)
 $(MUTANT)/io_test-asan:
