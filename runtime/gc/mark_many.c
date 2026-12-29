@@ -2,22 +2,25 @@
    (docs/runtime.md, Workers; the concurrent-runtime roadmap's M18, D36, D39),
    done by the collectors of gc/collectors.h, inside the stop. It is mark.c's
    in what it reaches and in what becomes of it: a young object is copied into
-   the old space, an old one marked where it is, and a program with
-   suspensions keeps a global only where live code reaches it (caf.c).
+   the old space, an old one marked where it is, or copied too where its
+   block is one of the sparsest, which are to be empty (immix.c), and a
+   program with suspensions keeps a global only where live code reaches it
+   (caf.c).
 
    Who does what: an old object is the collector's whose atomic or set its bit
    (mark_sets), a large one, a global, a function's table and a fiber's stack
-   the one's whose exchange found it unclaimed (CLAIMS), a young one the one's
-   whose copy is its copy (copied). What each of them has found it scans
+   the one's whose exchange found it unclaimed (CLAIMS), and one that is
+   copied the one's whose copy is its copy (copied). What each of them has found it scans
    itself, the last first, and gives the older half away where another has
    nothing. A stack that has not been walked is among it, and so is a part of
    a long object, so that neither waits for one collector.
 
    ONE ALONE. An atomic or costs what twenty other instructions do, a fifth
-   to a quarter of all that marking an object takes. So while no other has been let in (Collector.alone) the bit is set by a plain
-   store. The others are asked for before anything is marked where the last
-   full collection left as much as --gc-share says, and else once so much
-   has been marked; from then on every mark is an atomic one.
+   to a quarter of all that marking an object takes. So while no other has
+   been let in (Collector.alone) the bit is set by a plain store. The others
+   are asked for before anything is marked where the last full collection
+   left as much as --gc-share says, and else once so much has been marked and
+   copied; from then on every mark is an atomic one.
 
    ROUNDS. With the tables of caf.c the closures of the frames that wait are
    taken last, all of them after everything else (caf_late): so there is a
@@ -25,8 +28,10 @@
    closures, and another where those reached a stack that has some.
 
    What stays with who stopped the world: the pins of lazy ML's indirections,
-   the marks cleared before and the sweeps after, the stack that it was running,
-   the globals of a program without suspensions, constants and handles, and what comes between two rounds. */
+   the choice of the blocks that are to be empty, the marks cleared before and
+   the sweeps after, the stack that it was running, the globals of a program
+   without suspensions, constants and handles, and what comes between two
+   rounds. */
 #include "gc/collectors.h"
 
 #ifdef COLLECT_MANY
@@ -52,7 +57,10 @@ static inline void tallied(Collector *c, Chunk *k, size_t size) {
 static void large_reached(VM *vm, Collector *c, Obj *o) {
     if (CLAIMS(los_marks(o), 1) && obj_has_fields(o)) queued(vm, c, o);
 }
-/* o, whose header was `was`: where it is from here on */
+/* o, whose header was `was`: where it is from here on. An old object of a
+   block that is to be empty is copied as a young one is. Its own mark is
+   never set, so whoever comes to it again finds by its header where it went;
+   its fields stay as they were, for who copies it too and is late */
 static inline Obj *reached(VM *vm, Collector *c, Obj *o, uint64_t was) {
     if (heap_is_young(vm, o)) return forward_is(was) ? forward_to(was) : copied(vm, c, o, was, COPY_YOUNG);
     Chunk *k = chunk_of(o);
@@ -60,7 +68,8 @@ static inline Obj *reached(VM *vm, Collector *c, Obj *o, uint64_t was) {
     size_t off = (size_t)((char *)o - (char *)k);
     uint64_t *word = &chunk_bits(k)[off >> 9], bit = (uint64_t)1 << (off >> 3 & 63);
     if (mark_there(word, bit)) return o;
-    AT(vm, AT_MARKS);
+    if (chunk_blocks(k)[off >> IX_BLOCK_SHIFT].candidate) return forward_is(was) ? forward_to(was) : copied(vm, c, o, was, COPY_OLD);
+    AT_OBJECT(vm, c, AT_MARKS, o);
     if (!(c->alone ? mark_alone(word, bit) : mark_sets(word, bit))) { c->lost++; return o; }
     const Obj h = header_of(was);
     size_t size = obj_size(&h);

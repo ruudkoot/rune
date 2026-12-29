@@ -4141,22 +4141,23 @@ half of them in the first tier, have `--gc-share=0`; under `--gc-stress`
 others always are.
 
 `concurrency/directed/stop` is `tests/runtime/stop_test.c` on the runtime's own
-`world.c`, built with its places (`RUNE_PLACES`, `runtime/world.h`): a function of the
-test's is called at each, which holds a worker there until the others are where
-the model's counterexample has them. So a schedule that would come about once in many
-thousand runs comes about in every one, and what a worker waits for is what
-another does, never a time. A protocol that gets such a test names its places
-there, and a rule left out is a row of the tier `directed`. The last of its schedules is
-of the user's interrupt that two workers find at once, where `fibers/onceonly` meets the
-moment in one of many runs.
-`concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`,
-built so too, of three workers that collect together: two copy one object
-before either says so, one that has everything gives some of it to those who
-have nothing, and one of them finds no memory while the others are in the
-middle of their part (`no-memory-helper`, `no-memory-stopper`). Of the whole heap
-too (`no-memory-full-helper`, `no-memory-full-stopper`), where two find one old object without its
-mark besides, and what they counted together is held to what one finds alone right after. It fails where
-nobody helped.
+`world.c`, built with its places (`RUNE_PLACES`, `runtime/world.h`): a function
+of the test's is called at each, which holds a worker there until the others
+are where the model's counterexample has them. So a schedule that would come
+about once in many thousand runs comes about in every one, and what a worker
+waits for is what another does, never a time. A protocol that gets such a test
+names its places there, and a rule left out is a row of the tier `directed`.
+The last of its schedules is of the user's interrupt that two workers find at
+once, where `fibers/onceonly` meets the moment in one of many runs.
+`concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`, built
+so too, of three workers that collect together: two copy one object before
+either says so, one that has everything gives some of it to those who have
+nothing, and one of them finds no memory while the others are in the middle of
+their part (`no-memory-helper`, `no-memory-stopper`). Of the whole heap too
+(`no-memory-full-helper`, `no-memory-full-stopper`), where two find one old
+object without its mark besides, or both copy one out of a block that is to be
+empty, and what they counted together is held to what one finds alone right
+after. It fails where nobody helped.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the

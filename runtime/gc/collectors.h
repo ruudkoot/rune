@@ -107,6 +107,9 @@ struct Collector {
     jmp_buf out;             /* of one that was let in: where it leaves, should it fail (collector_fails) */
     Walker walker;           /* (vm.h; of a collection of the whole heap) */
     Tally tallies[TALLIES];  /* by the chunk's number */
+#ifdef RUNE_PLACES
+    const Obj *at;           /* the object that it is at, at AT_COPIED and AT_MARKS, for a test */
+#endif
     char apart[APART];
     Gift gift;
 };
@@ -158,6 +161,11 @@ void walks_end(Collector *c, VM *vm);
 Hole *hole_next(VM *vm, Collector *c, size_t size);
 void queue_grows(VM *vm, Collector *c);
 
+#ifdef RUNE_PLACES
+#define AT_OBJECT(vm, c, place, o) do { (c)->at = (o); AT((vm), (place)); } while (0)
+#else
+#define AT_OBJECT(vm, c, place, o) ((void)0)
+#endif
 static inline ForwardHeader *header(Obj *o) { return (ForwardHeader *)(void *)o; }
 static inline Obj header_of(uint64_t word) {
     Obj h;
@@ -177,8 +185,9 @@ static inline void looks(VM *vm, Collector *c, size_t done, void (*helps)(VM *, 
 
 /* ---- an object copied ---- */
 
-/* why it is: out of the nursery, in a minor collection or in one of the whole heap, which marks it too */
-enum { COPY_MINOR, COPY_YOUNG };
+/* why it is: out of the nursery, in a minor collection or in one of the whole
+   heap, which marks it too; or, in that, out of a block of the old space that is to be empty (immix.c) */
+enum { COPY_MINOR, COPY_YOUNG, COPY_OLD };
 /* the header that a copy of an object of size bytes has: the object's own */
 static inline Obj header_kept(const VM *vm, Obj h, size_t size) {
 #ifdef RUNE_GC_BITS
@@ -194,6 +203,7 @@ static inline void counted(Collector *c, const Obj *h, size_t size, int why) {
     c->counts.objects++;
     if (why == COPY_MINOR) c->counts.promoted += size;
     else c->copied += size;
+    if (why == COPY_OLD) c->evacuated += size;
     if (obj_kind(h) == K_REAL || obj_kind(h) == K_BOX) c->old_boxes += size;
 }
 /* A large object made in the nursery (by compiled code, which knows no
@@ -225,7 +235,7 @@ static inline void lines_marked(Chunk *k, size_t off, size_t size) {
 static inline Obj *copied(VM *vm, Collector *c, Obj *o, uint64_t was, int why) {
     const Obj h = header_of(was);
     size_t size = obj_size(&h);
-    if (size >= c->los_min) return promote_large(vm, c, o, size, why);
+    if (why != COPY_OLD && size >= c->los_min) return promote_large(vm, c, o, size, why);
     Hole *in = size <= hole_room(&c->hole) ? &c->hole : hole_next(vm, c, size);
     char *p = in->cursor;
     in->cursor = p + size;
@@ -233,9 +243,9 @@ static inline Obj *copied(VM *vm, Collector *c, Obj *o, uint64_t was, int why) {
     Chunk *k = chunk_of(p);
     size_t off = (size_t)(p - (char *)k);
     uint64_t *word = &chunk_bits(k)[off >> 9], bit = (uint64_t)1 << (off >> 3 & 63);
-    *n = header_kept(vm, h, size);
+    *n = why == COPY_OLD ? h : header_kept(vm, h, size);
     fields_copied(n, o, size);
-    AT(vm, AT_COPIED);
+    AT_OBJECT(vm, c, AT_COPIED, o);
     if (c->alone) { begins_mark(word, bit); forward_tell(header(o), n); }
     else if (!(why == COPY_MINOR ? forward_swap(header(o), &was, n) : forward_marked(header(o), &was, n, word, bit))) {
         in->cursor = p;

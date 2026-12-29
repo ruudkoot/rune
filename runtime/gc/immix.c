@@ -187,10 +187,10 @@ static int by_free(const void *a, const void *b) {
 
 /* Before a full collection marks: the candidates for evacuation -- the
    blocks with the most free lines, with live lines up to the nursery's
-   size in all, where any are to be moved -- then every line cleared, to be marked again; and the
+   size in all -- then every line cleared, to be marked again; and the
    holes forgotten, so that what is placed while it marks goes into the
    free blocks */
-void immix_full_begin(VM *vm, int moves) {
+void immix_full_begin(VM *vm) {
     size_t n = 0, cap = 0;
     IxBlock **cand = NULL;
     for (Chunk *c = vm->gc.first; c; c = c->next) {
@@ -211,7 +211,7 @@ void immix_full_begin(VM *vm, int moves) {
         }
     }
     if (n) qsort(cand, n, sizeof *cand, by_free);
-    size_t budget = moves ? vm->gc.nursery_size : 0, moved = 0;
+    size_t budget = vm->gc.nursery_size, moved = 0;
     for (size_t i = 0; i < n; i++) {
         size_t live = (size_t)cand[i]->live << IX_LINE_SHIFT;
         if (moved + live > budget) break;
@@ -227,7 +227,7 @@ void immix_full_begin(VM *vm, int moves) {
 
 /* An old object the marker reached for the first time: its lines marked,
    or, in a block chosen for evacuation, its copy in a free block, which
-   the marker queues */
+   the marker queues (of several collectors, mark_many.c's `reached`) */
 Obj *immix_marked(VM *vm, Chunk *c, Obj *o, size_t size) {
     size_t off = (size_t)((char *)o - (char *)c);
     if (!chunk_blocks(c)[off >> IX_BLOCK_SHIFT].candidate) {

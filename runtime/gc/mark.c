@@ -347,7 +347,7 @@ void mark_full(VM *vm) {
     g->to_used = 0;
     g->to_boxes = 0;
     g->nqueue = 0;
-    if (g->old_kind == OLD_IMMIX) immix_full_begin(vm, !worlds(vm));   /* (what several do in place of evacuating: mark_many.c) */
+    if (g->old_kind == OLD_IMMIX) immix_full_begin(vm);
     if (g->old_kind == OLD_SEGFIT) segfit_full_begin(vm);
     for (Chunk *c = g->first; c; c = c->next) {
         bits_clear(c);

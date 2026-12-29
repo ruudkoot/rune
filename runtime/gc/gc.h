@@ -483,7 +483,7 @@ static inline uint8_t *chunk_lines(Chunk *c) { return (uint8_t *)c + c->lines_at
 static inline IxBlock *chunk_blocks(Chunk *c) { return (IxBlock *)(void *)((char *)c + c->blocks_at); }
 Obj *immix_place(VM *vm, size_t size);
 void immix_adopted(VM *vm);                   /* after mark_adopt: lines, and the blocks free */
-void immix_full_begin(VM *vm, int moves);     /* before a full collection marks: the candidates, where it moves any, the lines cleared */
+void immix_full_begin(VM *vm);     /* before a full collection marks: the candidates, the lines cleared */
 Obj *immix_marked(VM *vm, Chunk *c, Obj *o, size_t size);   /* an object the marker reached: its lines, or its copy where its block is evacuated */
 void immix_sweep(VM *vm);
 /* the holes, for several collectors, each of which has its own

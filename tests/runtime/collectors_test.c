@@ -18,6 +18,7 @@
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
 #include "world.h"
 #include "gc/gc.h"
+#include "gc/collectors.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,18 +26,20 @@
 
 #if RUNE_WORKERS
 #define WORKERS 3
-#define PARTS 3
-#define FIELDS (PARTS * 4096)        /* three pieces of a large object (minor_many.c, FIELDS_EACH) */
+#define PIECES 3
+#define FIELDS (PIECES * 4096)        /* three pieces of a large object (minor_many.c, FIELDS_EACH) */
 static VM *vms[WORKERS];
 static int fails;
 static SysLock *lock;
 static SysCond *changed;
 #define LONG (8 * 4096)              /* eight parts of one (mark_many.c) */
-enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_GIFT, FULL_HELPER, FULL_STOPPER };
+enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER };
 static int schedule;                 /* the number of the last */
 static struct {
     int number;                      /* the schedule's; NOTHING: none is on */
     int came[WORKERS][AT__PLACES];   /* how often each worker came to each place */
+    const Obj *first, *object;       /* of a collection of the whole heap: where who has all waits, and the one object that two come to */
+    int begun;                       /* it has gone on from the first */
     int found;                       /* how many came to the one object */
     int refused;                     /* the one that has no memory has said so, or is about to */
     int over;
@@ -59,22 +62,24 @@ static int times(int place, int least) {
 static int came(int place) { return times(place, 1); }
 
 /* A collection of the whole heap begins with who stopped the world, which has
-   all there is: it waits at the first young object, until the others have
-   nothing, and gives them something as soon as it goes on. (Before that one
-   it marks what the VM has of its own.) */
-static void full_at(VM *vm, int me, int n, int place) {
-    int mine;
-    if (me == 0 && place == AT_COPIED && n == 1) { UNTIL(times(AT_STEPS, 2) >= WORKERS - 1); return; }
-    if (me == 0 && !now.came[0][AT_COPIED]) return;
+   all there is: it waits at the object `first`, until the others have nothing,
+   and gives them something as soon as it goes on. (Before that one it marks
+   what the VM has of its own.) */
+static int at_any(int k) { return now.came[k][AT_COPIED] + now.came[k][AT_MARKS]; }
+static void full_at(VM *vm, int me, int place) {
+    int mine, begun;
+    if (place != AT_COPIED && place != AT_MARKS) return;
+    if (vm->collector->at == now.first) { UNTIL(times(AT_STEPS, 2) >= WORKERS - 1); NOTE(now.begun = 1); return; }
+    NOTE(begun = now.begun);
+    if (!begun) return;
     switch (now.number) {
     case FULL_OLD:     /* whoever finds the object without its mark waits until another has too */
-        if (place == AT_MARKS) { NOTE(now.found++); UNTIL(now.found >= 2); }
-        break;
-    case FULL_YOUNG:
-        if (place == AT_COPIED) { NOTE(now.found++); UNTIL(now.found >= 2); }
+    case FULL_YOUNG:   /* ... or has copied it */
+    case FULL_MOVED:
+        if (vm->collector->at == now.object && place == (now.number == FULL_OLD ? AT_MARKS : AT_COPIED)) { NOTE(now.found++); UNTIL(now.found >= 2); }
         break;
     case FULL_GIFT:
-        if (me == 0 && place == AT_MARKS && n == 100) UNTIL(came(AT_MARKS) >= 2);
+        if (me == 0 && at_any(0) == 100) UNTIL(at_any(1) || at_any(2));
         break;
     case FULL_HELPER:  /* the first of those let in that has anything has no memory */
         if (place != AT_COPIED) break;
@@ -97,7 +102,7 @@ void world_at(VM *vm, int place) {
     if (place < AT_JOINED || !now.number) return;
     int me = vm->own->number, first, n;
     NOTE(n = ++now.came[me][place]; first = place == AT_COPIED && came(AT_COPIED) == 1);
-    if (now.number >= FULL_OLD) { full_at(vm, me, n, place); return; }
+    if (now.number >= FULL_OLD) { full_at(vm, me, place); return; }
     if (now.number == A_GIFT) {
         /* the only one that has anything waits until the others have nothing --
            twice they come by before they look for a gift, together.h -- and,
@@ -145,7 +150,7 @@ static Obj *pair(VM *vm, Value a, Value b) {   /* (neither in the nursery, or no
 static void begins(int number) {
     sys_lock_take(lock);
     memset(now.came, 0, sizeof now.came);
-    now.found = 0;
+    now.begun = now.found = 0;
     now.number = schedule = number;
     sys_lock_give(lock);
 }
@@ -245,9 +250,9 @@ static void cards(VM *vm) {
 
 /* The whole heap: a long object, most fields of which are one and the same
    object, old or young, which two find before either has its mark set, or has
-   told where its copy is. The first is another, a young one, for who has all
-   to wait at, far enough before them for it to look around once it goes on;
-   it has no fields, so that it is no gift. */
+   told where its copy is. The first is another, for who has all to wait at,
+   far enough before them for it to look around once it goes on; it has no
+   fields, so that it is no gift. */
 #define FROM 1024
 static Obj *long_object(VM *vm, size_t large, Value second) {
     Obj *o = val_ptr(vm_handle_get(vm, large));
@@ -256,19 +261,36 @@ static Obj *long_object(VM *vm, size_t large, Value second) {
     collects(NOTHING);
     o = val_ptr(vm_handle_get(vm, large));
     obj_set_field(vm, o, 0, mk_ptr(vm_alloc_string(vm, 8)));
+    now.first = val_ptr(obj_field(o, 0));
     return o;
 }
-static void one_object_full(VM *vm, int young) {
+/* An old one is marked where it is if its block is full, and moved if
+   there is little in that: a block is full of others, all dead by now */
+enum { FULL_BLOCKS = 4096 };
+static Value others(VM *vm, int n) {
+    Value l = mk_unit();
+    for (int i = 0; i < n; i++) {
+        Value x = mk_ptr(pair(vm, mk_int(41), mk_int(42)));
+        l = mk_ptr(pair(vm, x, l));
+    }
+    return l;
+}
+static void one_object_full(VM *vm, int number) {
+    int young = number == FULL_YOUNG, among = number == FULL_OLD ? FULL_BLOCKS : 1;
     size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, LONG)));
-    Obj *o = long_object(vm, large, mk_ptr(pair(vm, mk_int(41), mk_int(42))));
-    Value x = young ? mk_ptr(pair(vm, mk_int(41), mk_int(42))) : obj_field(o, 1);
+    Obj *o = long_object(vm, large, others(vm, among));
+    Value l = obj_field(o, 1);
+    for (int i = 0; i < among / 2; i++) l = obj_field(val_ptr(l), 1);
+    Value x = young ? mk_ptr(pair(vm, mk_int(41), mk_int(42))) : obj_field(val_ptr(l), 0);
     if (heap_is_young(vm, val_ptr(x)) != young) fail("the object is not as old as it is to be");
+    now.object = val_ptr(x);
     obj_set_field(vm, o, 1, mk_unit());
     for (uint32_t i = FROM; i < LONG; i++) obj_set_field(vm, o, i, x);
-    uint64_t objects = collects_all(young ? FULL_YOUNG : FULL_OLD);
+    uint64_t objects = collects_all(number);
     if (now.found < 2) fail("one object was not found by two");
     o = val_ptr(vm_handle_get(vm, large));
     x = obj_field(o, FROM);
+    if ((val_ptr(x) == now.object) != (number == FULL_OLD)) fail("the object is where it was, or is not, and should not be");
     if (!right_pair(vm, x, 41) || val_int(obj_field(val_ptr(x), 1)) != 42) fail("the object is not what it was");
     for (uint32_t i = FROM; i < LONG; i++)
         if (val_ptr(obj_field(o, i)) != val_ptr(x)) { fail("one object is two after a full collection"); break; }
@@ -279,7 +301,7 @@ static void a_gift_full(VM *vm) {   /* (an object of one part: what is given is 
     size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, 4096)));
     (void)long_object(vm, large, tree(vm, DEPTH, 1));
     uint64_t objects = collects_all(FULL_GIFT);
-    if (came(AT_MARKS) < 2) fail("nobody was given anything by the one who had all");
+    if (!at_any(1) && !at_any(2)) fail("nobody was given anything by the one who had all");
     if (!right(vm, obj_field(val_ptr(vm_handle_get(vm, large)), 1), DEPTH, 1)) fail("a tree is another after a full collection");
     each_once(objects);
     vm_handle_free(vm, large);
@@ -362,8 +384,9 @@ int main(int argc, char **argv) {
         one_object(vm);
         a_gift(vm);
         cards(vm);
-        one_object_full(vm, 0);
-        one_object_full(vm, 1);
+        one_object_full(vm, FULL_OLD);
+        one_object_full(vm, FULL_YOUNG);
+        one_object_full(vm, FULL_MOVED);
         a_gift_full(vm);
     }
     NOTE(now.over = 1);
