@@ -117,14 +117,16 @@ fun again (what, opened) =
     val _ = first ()
     val got = second ()
   in over (); !last (); all (what, got = "its own" orelse String.isPrefix "error" got) end
-val room = Word8Array.array (100, 0w0)
-fun kept n = text (Word8ArraySlice.vector (Word8ArraySlice.slice (room, 0, SOME n)))
+(* (an array for each receive: on several workers both are filled at once) *)
+fun into receive =
+  let val room = Word8Array.array (100, 0w0) val n = receive (Word8ArraySlice.full room)
+  in text (Word8ArraySlice.vector (Word8ArraySlice.slice (room, 0, SOME n))) end
 fun datagrams receive () = let val s = udp () in (fn () => receive s, fn t => sendTo (s, t), fn () => S.close s) end
 fun streams receive () = let val (a, b) = pair () in (fn () => receive a, fn t => send (b, t), fn () => (S.close a; S.close b)) end
 val () = again ("another's datagram", datagrams (fn s => recvFrom (s, 100)))
-val () = again ("and into an array", datagrams (fn s => kept (#1 (S.recvArrFrom (s, Word8ArraySlice.full room)))))
+val () = again ("and into an array", datagrams (fn s => into (fn room => #1 (S.recvArrFrom (s, room)))))
 val () = again ("another's stream", streams (fn a => recv (a, 100)))
-val () = again ("and into an array", streams (fn a => kept (S.recvArr (a, Word8ArraySlice.full room))))
+val () = again ("and into an array", streams (fn a => into (fn room => S.recvArr (a, room))))
 val () = again ("another's pipe", fn () =>
   let val {infd, outfd} = Posix.IO.pipe ()
   in (fn () => text (Posix.IO.readVec (infd, 100)), fn t => ignore (Posix.IO.writeVec (outfd, Word8VectorSlice.full (bytes t))),

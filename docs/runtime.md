@@ -564,7 +564,10 @@ evaluated it marks, and of what the units loaded export; the frames' own
 closures come last, so that one only the frames hold does not keep all its
 function reaches; and it makes unit every global none of those reached. Of a
 fiber that waits (*Fibers*, below) the stack is taken the same way where the
-collection takes the stack, its top frame from where it waits too. The
+collection takes the stack, its top frame from where it waits too; of one
+that another worker runs the top frame's table is taken whole, as that of the
+fiber that runs here is, for a stop may find it past a call that it is about
+to make (`tests/fibers/globals.sml`). The
 full collection, the copier and the low-pause collector's cycle take them,
 on both VMs and in native code. The cycle keeps the globals as they were
 when it began, beside what they are, for its snapshot; and a suspension
@@ -1428,11 +1431,12 @@ first, or, where it is a large object, held where it lies (`keep`,
 to C, and asks for its arguments again where it goes on with them.
 
 That rule is held by `--gc-stress N`: a worker that goes into C, that waits for
-what another's context may bring, or that stops the world makes a collection
-itself each *N*th time, whatever the other workers do just then, and the bytes
-that a minor collection leaves behind are overwritten. A primitive that keeps an
-address across is wrong then every time that the address was a young object's,
-as one that keeps it across an allocation is.
+what another's context may bring, that asks for the scheduler's lock, or that
+stops the world makes a collection itself each *N*th time, whatever the other
+workers do just then, and the bytes that a minor collection leaves behind are
+overwritten. A primitive that keeps an address across is wrong then every time
+that the address was a young object's, as one that keeps it across an allocation
+is.
 
 * `IN_C` keeps the locks that the worker has: a product or a quotient of
   `IntInf` numbers from some ten microseconds on, the next name of a directory,

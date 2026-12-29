@@ -523,9 +523,9 @@ size_t caf_aside_made(VM *vm) {
 }
 
 /* The frames' tables taken (visit: the collector's), a frame that waits
-   from where its callee returns to, the one that runs all of its
-   function's (waits: the stack is of a fiber that does not run, whose
-   topmost frame waits too); and, where defer, their closures set aside. A closure only
+   from where its callee returns to, the one that runs, here or on another
+   worker, all of its function's (waits: the stack is of a fiber that does
+   not run, whose topmost frame waits too); and, where defer, their closures set aside. A closure only
    the frames hold runs only from where they wait; a suspension's code
    runs in its suspension under evaluation, which runs no other way, and
    a closure taken last is marked as it would be first. The frames below

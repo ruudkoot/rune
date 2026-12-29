@@ -3633,17 +3633,26 @@ static int p_win_event_set(VM *vm) {
     return ret(vm, 1, mk_bool(sys_event_set(x) == 0));
 }
 
+/* The path given, C's own: the string may be moved while the world is waited
+   for. NULL where a character of it is NUL, which no path has */
+static char *image_path(VM *vm, const char *prim) {
+    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
+    size_t n = obj_length(s);
+    if (memchr(obj_bytes(s), 0, n)) return NULL;
+    char *path = malloc(n + 1);
+    if (!path) vm_limit(vm, "out of memory");
+    memcpy(path, obj_bytes(s), n);
+    path[n] = 0;
+    return path;
+}
+
 /* Runtime.save: 0 in the world that writes the image, and 1 -- `Restored` --
    in the world that starts again from it, which vm_resume pushes in place of
    this call's argument. ~1 says the image could not be written. */
 static int p_rt_save(VM *vm) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, "rt_save");
-    char *path = malloc((size_t)obj_length(s) + 1);
-    if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), obj_length(s));
-    path[obj_length(s)] = 0;
+    char *path = image_path(vm, "rt_save");
     world_stopped(vm);
-    int ok = strlen(path) == obj_length(s) && vm_save(vm, path);
+    int ok = path && vm_save(vm, path);
     world_go(vm);
     free(path);
     return ret(vm, 1, mk_int(ok ? 0 : -1));
@@ -3654,13 +3663,9 @@ static int p_rt_save(VM *vm) {
    there is no result to return here, and none to return it onto. ~1 and the
    old world on failure. */
 static int p_rt_restore(VM *vm) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, "rt_restore");
-    char *path = malloc((size_t)obj_length(s) + 1);
-    if (!path) vm_limit(vm, "out of memory");
-    memcpy(path, obj_bytes(s), obj_length(s));
-    path[obj_length(s)] = 0;
+    char *path = image_path(vm, "rt_restore");
     world_stopped(vm);
-    int ok = strlen(path) == obj_length(s) && vm_become(vm, path);
+    int ok = path && vm_become(vm, path);
     world_go(vm);
     free(path);
     if (ok) return PRIM_NEW_WORLD;

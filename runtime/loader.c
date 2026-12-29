@@ -941,6 +941,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
             undo(vm, m);
             FAIL("a unit with suspensions, for a program that has several workers (--workers)");
         }
+        vm_view(vm);     /* the program's first suspensions may be this unit's, for a program that has fibers (THUNKS_OWNED) */
         caf_reset(vm);   /* the CAF tables made again, with its code and globals (runtime/gc/caf.c) */
     }
 
