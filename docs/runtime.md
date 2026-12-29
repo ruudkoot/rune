@@ -1232,12 +1232,28 @@ call after it are two steps: where another worker closes the descriptor just
 between them, that is the race of a program that closes what it is about to
 read, as it is at a first try.
 
-What is left that holds up all of them: `net_sendfile` on a socket that waits
-(`lib/net` has its sockets not to), `win_wait`, the tables of protocols,
-services and interfaces, which are files of the machine, the making of a
-`fork`'s child, and a write to
-C's `stdout`, through which the standard output goes in a program that may run C
-of its own.
+*What is left* waits in place, and its worker with it; where there are several
+the others go on with that one's fibers (*The watchdog*):
+
+* a call of foreign code that is not declared to wait
+  (`RuneForeign.blocking`), and the opening of a library, in which that
+  library's own code begins;
+* what a disk, or who serves one, takes: the reads and writes of a file, and
+  the calls that name one or a directory;
+* the last close of a socket that the program told to linger (`SO_LINGER`),
+  for the time that it said, and of a serial line, until what was written to it
+  is out;
+* a write to C's `stdout`, through which the standard output goes in a program
+  that may run C of its own. Where nobody reads it, it waits within C's
+  library, which keeps the stream from every other thread for as long;
+* the primitives `socket_*`, which none of the libraries here calls;
+* the making of `fork`'s child, and `Runtime.save` and `Runtime.restore`, for
+  which every worker stops: of a path that is a named pipe, until somebody
+  opens its other end;
+* on Windows a conversation by DDE (`Windows.DDE`), for the program's delay
+  times its retries. It is of the thread that began it, so where there are
+  several workers only a fiber with a thread of its own (`Fiber.bound`) can
+  have one.
 
 *Coming back.* The fiber leaves the primitive's arguments and the operation's
 record on its stack, in the state `FIBER_ASKS`. When the operation is over it

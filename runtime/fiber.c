@@ -441,7 +441,11 @@ int fiber_close_known(VM *vm, int h, int with, int64_t *result) {
 }
 int fiber_close_fd(VM *vm, int fd) {
     int64_t r;
-    if (!fiber_close_known(vm, fd, -1, &r)) return sys_close_fd(fd);
+    if (!fiber_close_known(vm, fd, -1, &r)) {
+        int k;
+        IN_C_LONG(vm, k = sys_close_fd(fd));   /* (the last of a socket that lingers waits) */
+        return k;
+    }
     if (r >= 0) return (int)r;
     sys_set_errno((int)-r);
     return -1;

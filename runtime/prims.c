@@ -1248,7 +1248,8 @@ static int p_posix_dup2(VM *vm) {
         if (r < 0) sys_set_errno((int)-r);
         return ret(vm, 2, mk_int(r < 0 ? -1 : new));
     }
-    return ret(vm, 2, mk_int(sys_dup2(old, new)));
+    IN_C_LONG(vm, r = sys_dup2(old, new));   /* (it closes the second) */
+    return ret(vm, 2, mk_int(r));
 }
 
 static int p_posix_pipe(VM *vm) {
@@ -4596,9 +4597,10 @@ static int p_pty_spawn(VM *vm) {
     char *dir = c_string(vm, ARG(2), "pty_spawn");
     int64_t columns = val_imm(ARG(1)), rows = val_imm(ARG(0));
     int out[3];
-    int64_t pid = sys_pty_spawn(path, argv, envp, dir[0] ? dir : NULL,
-                              columns > 0 && columns <= 32767 ? (int)columns : 0,
-                              rows > 0 && rows <= 32767 ? (int)rows : 0, out);
+    int64_t pid;
+    IN_C_LONG(vm, pid = sys_pty_spawn(path, argv, envp, dir[0] ? dir : NULL,
+                                      columns > 0 && columns <= 32767 ? (int)columns : 0,
+                                      rows > 0 && rows <= 32767 ? (int)rows : 0, out));
     free(path); free_array(argv); free_array(envp); free(dir);
     int64_t values[4];
     if (pid >= 0) { values[0] = pid; values[1] = out[2]; values[2] = out[0]; values[3] = out[1]; }
@@ -5226,7 +5228,8 @@ static int p_net_shutdown(VM *vm) {
 static int p_net_close(VM *vm) {
     int h = net_int(vm, ARG(0), "net_close");
     int64_t r;
-    return ret(vm, 1, mk_int(fiber_close_known(vm, h, -1, &r) ? r : sys_net_close(h)));
+    if (!fiber_close_known(vm, h, -1, &r)) IN_C_LONG(vm, r = sys_net_close(h));
+    return ret(vm, 1, mk_int(r));
 }
 static int p_net_local(VM *vm) {
     int h = net_int(vm, ARG(1), "net_local"), cap;
