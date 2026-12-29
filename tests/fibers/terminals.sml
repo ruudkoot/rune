@@ -34,7 +34,7 @@ val resizes = _prim "term_resizes" : unit -> int
 
 (* four hundred lines of a hundred bytes, several times what a terminal takes *)
 val much = "yes " ^ CharVector.tabulate (99, fn _ => #"y") ^ " | head -c 40000"
-val pty = Pty.spawn {program = "/bin/sh", args = ["sh", "-c", "(sleep 60; kill -9 0) & stty -echo; tty; for i in 1 2 3; do read x; " ^ much ^ "; done; exec sleep 1000"],
+val pty = Pty.spawn {program = "/bin/sh", args = ["sh", "-c", "(sleep 60; kill -9 0) & stty -echo; tty; while read x && [ $x = go ]; do " ^ much ^ "; done; echo over; exec sleep 1000"],
                      env = NONE, dir = NONE, columns = 80, rows = 24}
 val screen = descriptor (Pty.input pty) and keys = descriptor (Pty.output pty)
 fun line s = case read (screen, 1) of "\n" => s | "\r" => line s | c => line (s ^ c)
@@ -54,9 +54,11 @@ fun lines (0, other) = other
 val all = 400
 fun turns 0 = () | turns n = (nap 1; turns (n - 1))
 (* The child waits in its write once the terminal takes nothing more, and one
-   that starts the flow waits for it: a fiber that does *)
+   that starts the flow waits for it: a fiber that does. The child has begun to
+   write once there is something to read, however late it is *)
 fun flowing () =
-  let val (fiber, said, get) = begun (fn () => (TC.flow (tty, TC.ion); "flowed"))
+  let val () = if ready (screen, 30000) then () else say "WRONG: the child writes nothing"
+      val (fiber, said, get) = begun (fn () => (TC.flow (tty, TC.ion); "flowed"))
   in nap 20; case Atomic.get said of NONE => (fiber, get) | SOME _ => flowing () end
 fun cut (f, said) = (interrupt (f, Cut); said ())
 
@@ -79,11 +81,13 @@ val () =
   in say ("set while another writes: " ^ s) end
 
 (* The output that takes the program's modes back waits for that as well. An
-   interrupt puts the terminal back at once, without it *)
+   interrupt puts the terminal back at once, without it. Where the child was
+   slow and wrote nothing at that moment there was nothing to wait for, and it
+   is all done again, twenty times at most *)
 fun canonical () = if TTY.L.anySet (TTY.L.icanon, TTY.getlflag (TC.getattr tty)) then "lines" else "keys"
 fun entered (undo, f) = if enter' (t, t, undo, 0) = 0 then f () before ignore (leave' ()) else failed ()
 fun gone 0 = "" | gone n = let val s = read (screen, n) in s ^ gone (n - size s) end
-val () =
+fun leaving n =
   let
     val () = if enter' (t, t, "undone", 0) = 0 then () else failed ()
     val was = canonical ()
@@ -93,7 +97,13 @@ val () =
     val () = turns 5
     val s = cut (f, said)
     val now = canonical ()
-  in say ("left while another writes: " ^ was ^ ", " ^ s ^ ", " ^ now ^ lines (all, "") ^ ", " ^ Int.toString (leave' ())) end
+    val other = lines (all, "")
+  in
+    if s = "left" andalso n > 1 then (ignore (gone (size "undone" - size other)); leaving (n - 1))
+    else say ("left while another writes: " ^ was ^ ", " ^ s ^ ", " ^ now ^ other ^ ", " ^ Int.toString (leave' ()))
+  end
+val () = leaving 20
+val () = (write (keys, "stop\n"); case line "" of "over" => () | s => say ("WRONG: " ^ s))
 val () =
   let val was = entered ("undone", canonical) val undone = gone 6
   in say ("left: " ^ was ^ ", " ^ canonical () ^ ", " ^ undone) end
