@@ -305,6 +305,7 @@ enum {
     AT_WAITS,    /* who stops the world found a worker inside, and waits */
     AT_WENT,     /* the stop is over, for all */
     AT_RETIRES,  /* a worker came inside, and found that the program has ended */
+    AT_LOCKS,    /* it is to take the scheduler's lock */
     AT__PLACES
 };
 #ifdef RUNE_PLACES

@@ -137,7 +137,9 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, i
         if (thunk_owner(waits)) reached(vm, thunk_owner(waits));
         fiber_walk_in(vm, f);
         if (cafs) {
-            caf_frames(vm, visit, cafs == CAFS_LAST, 1);
+            /* (one that another worker runs is stopped in the middle of an
+               instruction, whose call its pc is past) */
+            caf_frames(vm, visit, cafs == CAFS_LAST, f->state != FIBER_RUNS);
             if (!(waits >> 63)) caf_func(vm, val_int(waits), visit);
         }
         gc_stack_roots(vm, visit);

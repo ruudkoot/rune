@@ -564,7 +564,10 @@ evaluated it marks, and of what the units loaded export; the frames' own
 closures come last, so that one only the frames hold does not keep all its
 function reaches; and it makes unit every global none of those reached. Of a
 fiber that waits (*Fibers*, below) the stack is taken the same way where the
-collection takes the stack, its top frame from where it waits too. The
+collection takes the stack, its top frame from where it waits too; of one
+that another worker runs the top frame's table is taken whole, as that of the
+fiber that runs here is, for a stop may find it past a call that it is about
+to make (`tests/fibers/globals.sml`). The
 full collection, the copier and the low-pause collector's cycle take them,
 on both VMs and in native code. The cycle keeps the globals as they were
 when it began, beside what they are, for its snapshot; and a suspension
@@ -1490,11 +1493,12 @@ first, or, where it is a large object, held where it lies (`keep`,
 to C, and asks for its arguments again where it goes on with them.
 
 That rule is held by `--gc-stress N`: a worker that goes into C, that waits for
-what another's context may bring, or that stops the world makes a collection
-itself each *N*th time, whatever the other workers do just then, and the bytes
-that a minor collection leaves behind are overwritten. A primitive that keeps an
-address across is wrong then every time that the address was a young object's,
-as one that keeps it across an allocation is.
+what another's context may bring, that asks for the scheduler's lock, or that
+stops the world makes a collection itself each *N*th time, whatever the other
+workers do just then, and the bytes that a minor collection leaves behind are
+overwritten. A primitive that keeps an address across is wrong then every time
+that the address was a young object's, as one that keeps it across an allocation
+is.
 
 * `IN_C` keeps the locks that the worker has: a product or a quotient of
   `IntInf` numbers from some ten microseconds on, the next name of a directory,
@@ -1523,7 +1527,9 @@ go, or does not come back:
 * **a fork.** The other workers are asked out of their contexts too, asleep or
   at work there, since a fork copies those as they are (`world_quiet`). In the
   child of a system's fork the worker that called it is the program's first;
-  the others have no fiber and no context, and their threads begin again with
+  the others have no fiber and no context, and are outside, though one of them
+  said otherwise as the fork was made: who comes back from C says that it is
+  inside before it looks whether a stop stands. Their threads begin again with
   the child's next spawn, as many as the parent had. The child of a fork by
   image (`--emulate-fork`) is another process, and has one worker;
 * **a program executed in place of this one** (`Posix.Process.exec`), whose
@@ -1936,7 +1942,8 @@ one of the two sees the other, and an interrupt goes where its fiber goes
 (`tests/fibers/moves.sml`). The user's is given and raised with the scheduler's lock:
 what a fiber raises, having seen the flag itself, another worker that finds the flag
 at that moment would else leave waiting for it as well, to end the program as the fiber
-ends (`tests/fibers/onceonly.sml`). And the system gives its signal to the process's first
+ends (`tests/fibers/onceonly.sml`, and `tests/runtime/stop_test.c`, which holds the
+other worker at that moment). And the system gives its signal to the process's first
 thread, so a wait in place that it ends there, for a key of a terminal (`term_read`) or in
 a `pause` in a function that C has called, is ended on another worker's by the signal of
 *The watchdog* (`fiber_rests`, `tests/fibers/paused.sml`).

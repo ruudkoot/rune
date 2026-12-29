@@ -306,9 +306,13 @@ const char *heap_check(VM *vm, const void **at) {
     check_stack(&c, 0);
     if (vm->shared->sched.used && !c.failed) check_fibers(&c);
     /* compiled code's limit of allocation where alloc's room ends (vm.h, vm_alloc_limit; native-frames.md, M8),
-       or 0 where an interrupt made it so (D30 B) */
-    if (!c.failed && vm->alloc_limit != (vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size))
-        && !(vm->alloc_limit == 0 && vm_asked(vm)))
+       or 0 where an interrupt made it so (D30 B), whose handler may run on another thread */
+#if defined(__GNUC__)
+    uintptr_t limit = __atomic_load_n(&vm->alloc_limit, __ATOMIC_ACQUIRE);
+#else
+    uintptr_t limit = vm->alloc_limit;
+#endif
+    if (!c.failed && limit != (vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size)) && !(limit == 0 && vm_asked(vm)))
         check_fail(&c, "the limit of compiled code's allocation not where the allocation's room ends", NULL);
 #define CHECK_VALUE(v) check_value(&c, (v), "a root that is no object's")
 #define CHECK_OBJ(o) check_ptr(&c, *(o), "a root that is no object")

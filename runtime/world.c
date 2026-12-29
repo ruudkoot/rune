@@ -57,13 +57,13 @@ static void pass(VM *vm) {
         AT(vm, AT_AGAIN);
     }
 }
-/* --gc-stress N: while a worker is in C, and before it has stopped the world,
-   another's collection may move every object, which seldom comes just then. So
-   the worker makes one itself as it goes, each Nth time, as it does before
-   each Nth allocation: an address of the heap that is read in C, or kept for
-   afterwards, is wrong then without any luck (docs/runtime.md, In C). Not
-   within a stop of its own, which may be a collection, nor where it runs no
-   fiber. */
+/* --gc-stress N: while a worker is in C, and before it has the scheduler's
+   lock or has stopped the world, another's collection may move every object,
+   which seldom comes just then. So the worker makes one itself as it goes,
+   each Nth time, as it does before each Nth allocation: an address of the
+   heap that is read in C, or kept for afterwards, is wrong then without any
+   luck (docs/runtime.md, In C). Not within a stop of its own, which may be a
+   collection, nor where it runs no fiber. */
 static void stressed(VM *vm) {
     Worker *own = vm->own;
     if (!vm->gc_stress || own->stressed || own->heap_held || !world_works(vm) || LOOK(vm->own->world->stopper) == vm || ++own->went % vm->gc_stress) return;
@@ -196,11 +196,14 @@ void world_go(VM *vm) {
 
 static void sched_taken(VM *vm) {
     leave(vm);
+    AT(vm, AT_LOCKS);
     sys_lock_take(vm->own->world->sched);
     gate(vm);
 }
 void world_take(VM *vm) {
-    if (vm->own->held++) return;
+    if (vm->own->held) { vm->own->held++; return; }
+    stressed(vm);   /* (as if who had it had collected) */
+    vm->own->held = 1;
     sched_taken(vm);
     cuts_heard(vm);
 }
@@ -600,6 +603,8 @@ void world_forked(VM *vm) {
         own->dead = NULL;
         if (own->thread) sys_thread_forget(own->thread);
         own->thread = NULL;
+        /* whatever it said as the fork was made: one that comes back from C says that it is inside before it looks (pass) */
+        TELL(own->outside, 1);
         k->io = NULL;
         k->interrupt = 0;
         world_nobody(k);

@@ -561,7 +561,7 @@ typedef struct StackSeen {
    runs that a poll of its is to raise, and its mask lets it, or that it is to
    wait for there, its mask or not (vm_pending_bit, Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
    (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
-   clears it as it takes the request (register/interp.c, reg_poll_slow), and
+   clears it as it takes the request (register/isa_regs.c, reg_poll_slow), and
    nothing else does. INTERRUPT_STOP: another worker stops the world, or has
    put an interrupt into the fiber that runs here (runtime/world.h). */
 #define INTERRUPT_PENDING 4
@@ -1716,11 +1716,16 @@ static inline int vm_interrupted(const VM *vm) {
    not: a jump back takes neither in native code, and so no allocation
    does.) */
 static inline void vm_alloc_limit(VM *vm) {
-    vm->alloc_limit = vm->gc_stress || !vm->alloc.from || vm_interrupted(vm) ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size);
+    uintptr_t limit = vm->gc_stress || !vm->alloc.from || vm_interrupted(vm) ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size);
 #if defined(__GNUC__)
+    /* (the handler may run on another thread, sys_interrupt_catch) */
+    __atomic_store_n(&vm->alloc_limit, limit, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
-#endif
+    if (vm_interrupted(vm)) __atomic_store_n(&vm->alloc_limit, 0, __ATOMIC_RELAXED);
+#else
+    vm->alloc_limit = limit;
     if (vm_interrupted(vm)) vm->alloc_limit = 0;
+#endif
 }
 void vm_clean_stack(VM *vm);
 /* an interrupt waits that the program is to take (VM.interrupt, not held

@@ -3670,6 +3670,12 @@ reports are in files `tsan.PID` of the test's directory (`TSAN_OPTIONS`,
 `log_path`); the failure names each race's place and how often it came. No
 kind of report is expected or suppressed: the build is held clean.
 
+ThreadSanitizer runs a signal's handler only once the thread comes to
+something that it knows, and a call of the system by its number is nothing it
+knows. A thread that sleeps in one would miss a signal that came just before,
+and what the handler wakes with it, so the backends of io_uring and epoll
+sleep otherwise in that build (`UNDER_TSAN`, `runtime/sys/io_posix.h`).
+
 `concurrency/tsan/planted-race` is the control. `bin/runevm-tsan-race` is
 the same objects with `tests/concurrency/planted_race.c` linked in, whose
 second thread reads the count of bytes allocated while the program's thread
@@ -4117,7 +4123,9 @@ test's is called at each, which holds a worker there until the others are where
 the model's counterexample has them. So a schedule that would come about once in many
 thousand runs comes about in every one, and what a worker waits for is what
 another does, never a time. A protocol that gets such a test names its places
-there, and a rule left out is a row of the tier `directed`.
+there, and a rule left out is a row of the tier `directed`. The last of its schedules is
+of the user's interrupt that two workers find at once, where `fibers/onceonly` meets the
+moment in one of many runs.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the
@@ -4125,6 +4133,8 @@ stop (`runtime/world.h`) and of a fiber that parks and is woken
 (`runtime/parking.h`). There `tests/runtime/knob.c` holds the thread up now
 and then, for a turn of the system's at the most, as the seed in `RUNE_KNOB`
 draws it. The seed makes another run, and none that can be had again.
+A mutant of the tier `knob` whose run is a program is built so too, and the
+number of the run is the seed.
 The knob's runs are beside those of the first tier and counted by
 themselves, never in their place: a delay hides some schedules as it shows
 others. A tier or a test that has nothing to run yet is skipped, with the

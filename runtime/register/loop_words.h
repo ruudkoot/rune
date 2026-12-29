@@ -13,7 +13,6 @@
 int loop_debug(VM *vm, JitProgram *jit);    /* runtime/register/debug_loop.c */
 int loop_sliced(VM *vm, JitProgram *jit);   /* runtime/register/slice_loop.c */
 int loop_many(VM *vm);                      /* runtime/register/many_loop.c */
-int reg_poll_slow(VM *vm, uint32_t len, int call);
 int reg_goes_on(VM *vm, JitProgram *jit);
 
 /* the frame on top handed to the driver, where function f has native code
