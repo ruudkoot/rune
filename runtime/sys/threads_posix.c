@@ -165,14 +165,14 @@ void sys_thread_rests(void) { (void)sched_yield(); }
    interrupt of each processor that runs one of them */
 #if defined(__linux__) && defined(SYS_membarrier)
 enum { FENCE_EXPEDITED = 1 << 3, FENCE_EXPEDITED_ASKED = 1 << 4 };
-static int fences;   /* (written before there is a second thread) */
+static int fences;   /* atomic: whether the system lets the process do it, the same whoever asks */
 void sys_fence_others_asked(void) {
     int e = errno;
-    fences = syscall(SYS_membarrier, FENCE_EXPEDITED_ASKED, 0, 0) == 0;
+    __atomic_store_n(&fences, syscall(SYS_membarrier, FENCE_EXPEDITED_ASKED, 0, 0) == 0, __ATOMIC_RELAXED);
     errno = e;
 }
 int sys_fence_others(void) {
-    int e = errno, done = fences && syscall(SYS_membarrier, FENCE_EXPEDITED, 0, 0) == 0;
+    int e = errno, done = __atomic_load_n(&fences, __ATOMIC_RELAXED) && syscall(SYS_membarrier, FENCE_EXPEDITED, 0, 0) == 0;
     errno = e;
     return done;
 }
