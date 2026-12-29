@@ -5398,11 +5398,40 @@ static int p_net_if_name(VM *vm) {
     free(name);
     return ret(vm, 1, mk_ptr(s));
 }
+/* The system's copy has no word for not waiting, so a fiber's socket is made
+   non-blocking for it. It copies a part at a time, and the fiber waits for
+   room before the next, so that a long file is not all of its worker's time.
+   What has gone by then is the record's, and the result where an error or an
+   interrupt comes */
 static int p_net_sendfile(VM *vm) {
+    enum { PART = 1 << 20 };
     int h = net_int(vm, ARG(3), "net_sendfile"), fd = net_int(vm, ARG(2), "net_sendfile");
     check_tag(vm, ARG(1), T_INT, "net_sendfile");
     check_tag(vm, ARG(0), T_INT, "net_sendfile");
-    return ret(vm, 4, mk_int(sys_net_sendfile(h, fd, val_imm(ARG(1)), val_imm(ARG(0)))));
+    int64_t at = val_imm(ARG(1)), n = val_imm(ARG(0)), gone = 0, r;
+    IoOp *op = fiber_answer(vm);
+    int may = op || (fiber_may_wait(vm) && sys_desc_kind(h) == 5 && socket_waits(vm, h));
+    if (may && !op && (r = io_own_mode(fiber_io(vm), h)) < 0) return ret(vm, 4, mk_int(r));
+    for (;;) {
+        if (op) {
+            gone = op->n;
+            r = op->result < 0 ? op->result : io_gone(op) ? -EBADF : 0;
+            fiber_op_free(vm, op);
+            if (r < 0) break;
+        }
+        IN_C_LONG(vm, r = sys_net_sendfile(h, fd, at + gone, may && n - gone > PART ? PART : n - gone));
+        if (!may && net_again(vm, h, NET_EV_WRITE, r)) continue;
+        if (r > 0) gone += r;
+        if (!may || r == 0 || gone == n || (r < 0 && r != -EAGAIN)) break;
+        op = fiber_op(vm, IO_POLL, 0);
+        op->h = h;
+        op->events = NET_EV_WRITE;
+        op->n = gone;
+        op->how = (r < 0 ? IO_TRIED : 0) | (gone ? IO_REST : 0);
+        int w = fiber_waits(vm, PRIM_net_sendfile, op);
+        if (w) return w;
+    }
+    return ret(vm, 4, mk_int(gone > 0 ? gone : r));
 }
 /* the address and the payload copied out of the heap, for the wait */
 static int64_t asks_icmp_echo(void *a, int64_t room) {

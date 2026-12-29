@@ -1205,6 +1205,7 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `net_connect`, `net_accept` | | the operation |
 | `net_recv`, `net_recv_vec`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
 | `net_recvfrom`, `net_recvfrom_vec`, `net_recvmsg`, `net_recvmmsg`, `net_sendv`, `net_sendto`, `net_sendto_bytes`, `net_sendmsg`, `net_sendmmsg` | the call, as above | that the socket is ready, and then the call again |
+| `net_sendfile` | a part of the file, a megabyte at most, to the socket, which the interface has set not to wait | that the socket has room, and then the next part, until all has gone. An interrupt or a failure after the first gives what has |
 | `net_wait` | with a time of 0 | the event or the time |
 | `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
 | `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |

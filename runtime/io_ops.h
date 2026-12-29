@@ -269,6 +269,9 @@ int io_close_now(Io *io, int h, int with, int64_t *result);
    it was for the program (sys_net_nonblocking) */
 int io_waits(Io *io, int h);
 int io_mode(Io *io, int h, int on);
+/* makes a socket non-blocking for the interface's own use, before a call of
+   the system's that has no other way to be told not to wait: 0 or -errno */
+int io_own_mode(Io *io, int h);
 /* for a call of IO_CUT, on the helper's thread: its word, which is not 0 once
    the call is to end. It is asked before each call of the system's that may
    wait, and after each that a signal ended, which is made again where the word

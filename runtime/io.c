@@ -1034,6 +1034,11 @@ int io_waits(Io *io, int h) {
     int r = sys_net_nonblocking(h, -1);
     return r < 0 ? r : !r;
 }
+int io_own_mode(Io *io, int h) {
+    int why;
+    IoDesc *d = desc_of(io, h, &why);
+    return d ? io_nonblocking(io, d) : why;
+}
 int io_mode(Io *io, int h, int on) {
     HubDesc *e = known_to_hub(io->hub, h);
     int ours = e && e->nonblocking, r = 0;
