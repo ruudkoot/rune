@@ -1316,10 +1316,13 @@ program with fibers three calls of the system more, and one without them none.
 at once, and of those that may wait for what another is to do -- opens, locks, commands,
 calls declared `RuneForeign.blocking` -- 256. The 257th waits in a line until one of
 those is over. Where they all wait for something that only it would bring, a
-program so made stands still, as it would with 256 threads. `system` waits for its child in the helper, so a `waitpid` of any
-child, in another fiber, may take that child's status from it, as it may from
-a thread of a C program; and while a command runs the process ignores the
-user's interrupt, as `system` has it.
+program so made stands still, as it would with 256 threads. Where the system
+gives no thread for one more while every helper is in such a call, that one
+fails with `ENOMEM`, since nothing says that any of those ends; one that ends
+by itself is made in place then. `system` waits for its child in the helper,
+so a `waitpid` of any child, in another fiber, may take that child's status
+from it, as it may from a thread of a C program; and while a command runs the
+process ignores the user's interrupt, as `system` has it.
 
 *Standing in a line.* What a fiber waits for is not always an operation of
 its own: the reads and writes of a file are the file's, and several fibers
@@ -1662,7 +1665,14 @@ The runtime's own waits that every signal ends, where a fiber makes one in place
 a terminal, what a line still has to send -- go on after this one (`poll_on`, `runtime/sys/sys_posix.c`),
 unless it was sent for the user's interrupt (*Interrupts and fibers*).
 The runtime has one more signal for itself, `SIGRTMAX - 2`, by which a helper hears that its call is
-to end ([Helpers](#helpers)); no other thread is sent it.
+to end ([Helpers](#helpers)); no other thread is sent it. From the first open
+or lock that a helper makes the signal does nothing, where it ended the
+process before. A program that handles it, from foreign code, or ignores it
+keeps that, and gets none from here. What it sees is that an interrupt does
+not end its opens and locks that wait, but leaves them to their helpers (*What
+a helper does*): it is raised at once; a file that is open after that is
+closed again, so that who has the other end of the pipe finds this one open
+for a moment; and a lock that comes after it is given back.
 
 What a program sees of all this: a call that waits in foreign code and is not declared
 `RuneForeign.blocking` leaves its processor idle for as long as it waits,
@@ -2909,7 +2919,9 @@ is to do -- the open of a pipe for whoever opens its other end, a lock for who
 holds it -- are said to be so (`IO_LONG`) and are made 256 at once: were there 16 for them,
 16 readers of pipes would keep out the 16 writers that they wait for, for good.
 Each sort has its queue, in order. The threads beyond 16 end as they find
-nothing to do.
+nothing to do. Where the system gives no thread and every helper there is has
+a call of the second sort to make, one more of those is over at once with
+`-ENOMEM`, and one of the first is made in place.
 
 *How one ends.* A call that has begun goes on until it has its answer, and
 who cancelled it waits for that, but for two sorts. One that says so (`IO_MAY_LEAVE`) is

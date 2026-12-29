@@ -272,7 +272,8 @@ static int64_t foreign_made(void *call, int64_t room) {
     foreign_call_make(call);
     return 0;
 }
-/* the fiber was interrupted before a helper came to it (comes_back) */
+/* the fiber was interrupted before a helper came to it (comes_back), or there
+   was no thread for one */
 static void foreign_unmade(int64_t result, void *call, int64_t room) {
     (void)result; (void)room;
     foreign_call_end(call, NULL, NULL);
@@ -318,7 +319,14 @@ static int p_foreign_blocking(VM *vm) {
             foreign_take(vm);
         } else IN_C(vm, foreign_call_make(call));
     } else foreign_take(vm);
+    int64_t refused = op && op->result < 0 ? -op->result : 0;
     io_op_free(op);
+    if (refused) {
+        foreign_unmade(0, call, 0);
+        error.error_number = (int)refused;
+        strcpy(error.message, "no thread for a call that may wait");
+        return foreign_give(vm, foreign_reply(vm, 2, 0, 0, scalar, 0, 0, &error));
+    }
     foreign_call_end(call, &result, &error);
     foreign_result(&result, &result_id, scalar, &noutput);
     return foreign_give(vm, foreign_reply(vm, 2, 1, result_id, scalar, noutput, 0, &error));

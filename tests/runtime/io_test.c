@@ -48,6 +48,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -1974,6 +1975,54 @@ static void long_calls(void) {
     io = was;
 }
 
+/* no thread is to be had for one more helper: a call that may wait is refused
+   while every helper is in one, and one that ends by itself is made here */
+#if UNIX && defined(RLIMIT_NPROC)
+static void *nothing(void *x) { return x; }
+#endif
+static void no_threads(void) {
+#if UNIX && defined(RLIMIT_NPROC)
+    IoHubOptions options = { .backend = backend, .helpers = 2, .longs = 3 };
+    if (!flies()) return;
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = context(h);
+    Gate g = { 0, 0, 0 };
+    IoOp *first = gated(&g), *second = gated(&g), *brief = op_on(IO_CALL, -1, 8);
+    first->how = second->how = IO_LONG;
+    SAME("a long one", io_submit(io, first), 0);
+    until_began(&g, 1);
+    struct rlimit limit, none;
+    getrlimit(RLIMIT_NPROC, &limit);
+    none = limit;
+    none.rlim_cur = 0;
+    pthread_t t;
+    if (setrlimit(RLIMIT_NPROC, &none) == 0) {
+        if (pthread_create(&t, NULL, nothing, NULL) == 0) pthread_join(t, NULL);   /* (who may do all has threads all the same) */
+        else {
+            int64_t n = 21;
+            SAME("no second", io_submit(io, second), 1);
+            SAME("which it is told", second->result, -ENOMEM);
+            SAME("and did not begin", __atomic_load_n(&g.began, __ATOMIC_SEQ_CST), 1);
+            memcpy(brief->data, &n, 8);
+            brief->call = doubled;
+            SAME("one that ends is made here", io_submit(io, brief), 1);
+            SAME("as anywhere", brief->result, 42);
+        }
+        setrlimit(RLIMIT_NPROC, &limit);
+    }
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    CHECK("the first is over", next() == first && first->result == 42);
+    io_op_free(first);
+    io_op_free(second);
+    io_op_free(brief);
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+#endif
+}
+
 /* ---- ends that are asked for */
 static void cancels(void) {
     int s[2];
@@ -3524,7 +3573,7 @@ static const Test tests[] = {
     { "pipe-ends", pipe_ends }, { "files", files }, { "files-by-helpers", files_by_helpers }, { "positions", positions },
     { "devices", devices }, { "children", children }, { "inherited", inherited }, { "terminals", terminals },
     { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls },
-    { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "commands", commands }, { "cancels", cancels },
+    { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "no-threads", no_threads }, { "commands", commands }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
     { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },

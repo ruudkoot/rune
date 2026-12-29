@@ -463,17 +463,20 @@ static inline int cuttable(const IoOp *op) { return op->kind == IO_OPEN || (op->
 #define HELPER_STACK ((size_t)(sizeof(void *) > 4 ? 8 : 1) << 20)
 
 /* op's call to the helpers: 1, or 0 where no thread is to be had, and it is
-   to be made here. -ENOMEM */
+   to be made here. -ENOMEM: where that is so of a call that may wait (LONG)
+   while every helper there is has one of those to make. Nothing says that any
+   of them ends, so it might wait in line for good, and here as well */
 static int to_helper(Io *io, IoOp *op) {
     IoHub *hub = io->hub;
     IoJob *job = calloc(1, sizeof *job);
-    if (!job) return -ENOMEM;
+    int sort = op->kind == IO_OPEN || (op->how & IO_LONG) ? LONG : BRIEF, all_wait = 0;
+    if (!job) return sort == LONG ? -ENOMEM : 0;
     job->op = op;
     job->kind = op->kind;
     job->flags = op->flags;
     job->mode = op->mode;
     job->cuttable = cuttable(op);
-    job->sort = op->kind == IO_OPEN || (op->how & IO_LONG) ? LONG : BRIEF;
+    job->sort = sort;
     if (own_data(op->kind)) {
         job->call = op->call;
         job->drop = op->drop;
@@ -485,11 +488,13 @@ static int to_helper(Io *io, IoOp *op) {
         hub->nhelpers < hub->most[BRIEF] + hub->most[LONG]) {
         SysThread *t = sys_thread_start(helper, hub, HELPER_STACK);
         if (t) hub->helpers[hub->nhelpers++] = t;
+        else all_wait = hub->nhelpers <= hub->running[LONG] + hub->queued[LONG];
     }
-    if (!hub->nhelpers) {
+    if (!hub->nhelpers || all_wait) {
+        int refused = hub->nhelpers && sort == LONG;
         sys_lock_give(hub->lock);
         free(job);
-        return 0;
+        return refused ? -ENOMEM : 0;
     }
     job->link = hub->queue_last[job->sort];
     *job->link = job;

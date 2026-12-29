@@ -2305,6 +2305,7 @@ static int p_os_system(VM *vm) {
         r = asks(vm, PRIM_os_system, asks_system, &a, &op);
         if (r) return r;
     }
+    if (op && op->result < 0) { a->n = -1; a->kind = (int)-op->result; }   /* (it was not made) */
     int status = a->n;
     sys_set_errno(a->kind);
     answered(a, op);
