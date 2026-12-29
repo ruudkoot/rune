@@ -423,10 +423,6 @@ static VM *worker_new(VM *first, int number) {
     return vm;
 }
 
-static int read_locks(World *w) {
-    for (int i = 0; i < READ_LOCKS; i++) if (!(w->reads[i] = sys_lock_new())) return 0;
-    return 1;
-}
 const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     World *w = calloc(1, sizeof *w);
     if (!w || n > WORKERS_MOST) return "out of memory";
@@ -445,7 +441,7 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->go = sys_cond_new();
     w->filed = sys_cond_new();
     vm->own = calloc(1, sizeof *vm->own);
-    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed || !read_locks(w)) return "the system gives no threads";
+    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) return "the system gives no threads";
     vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
     VM *last = vm;
     for (int i = 1; i < n; i++) {
@@ -576,7 +572,7 @@ void world_forked(VM *vm) {
     w->filed = sys_cond_new();
     w->filing = w->hears = w->watch = w->awake = 0;
     files_alone(vm);
-    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed || !read_locks(w)) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
     int n = 1, catches = vm != was && vm->shared->sched.catches;
     /* the user's interrupt is the first worker's to hear of

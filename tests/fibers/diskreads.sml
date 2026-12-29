@@ -49,14 +49,18 @@ val () =
 
 (* two by one descriptor: each part is one piece of the file, no byte is in
    two, and none is left out. (A part is shorter where the other one read before
-   the rest of it was there) *)
-val () =
+   the rest of it was there.) First none of it is cached, and then all of it but
+   a page here and there, so that many a part has some of its bytes at once and
+   the others later, while the other one reads *)
+fun holed () = forget [path] andalso OS.Process.isSuccess (OS.Process.system
+  ("cat " ^ path ^ " > /dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11; do dd if=" ^ path ^ " of=/dev/null iflag=nocache bs=4096 count=1 skip=${i}0 2>/dev/null; done"))
+fun two (n, prepare) =
   let
-    val _ = forget [path]
+    val _ = prepare ()
     val fd = opened path
     val got = Atomic.new []
     fun put s = let val t = Atomic.ticket got in if Atomic.compareAndSet (got, t, s :: Atomic.value t) then () else put s end
-    fun parts () = case part (fd, 20000) of "" => "" | s => (put s; parts ())
+    fun parts () = case part (fd, n) of "" => "" | s => (put s; parts ())
     val two = List.tabulate (2, fn _ => begun parts)
     val () = List.app (fn (_, _, get) => ignore (get ())) two
     (* the number behind the first end of a line says where it is from *)
@@ -67,7 +71,21 @@ val () =
       case List.partition (fn (k, _) => k = at) l of
         ([(_, s)], rest) => s = String.substring (text, at, size s) andalso next (at + size s, rest)
       | _ => false
-  in say ("two readers: " ^ right (next (0, List.map (fn s => (from s, s)) (Atomic.get got)))); IO.close fd end
+  in right (next (0, List.map (fn s => (from s, s)) (Atomic.get got))) before IO.close fd end
+val () = say ("two readers: " ^ two (20000, fn () => forget [path]) ^ ", " ^ two (9001, holed))
+
+(* the descriptor is moved while a fiber that has the first bytes waits for the
+   rest: it gives those, and nothing of the other place. (Where it had not yet
+   begun it reads there alone) *)
+val () =
+  let
+    val _ = holed ()
+    val fd = opened path
+    val (_, _, get) = begun (fn () => part (fd, 60000))
+    val () = Fiber.yield ()
+    val _ = IO.lseek (fd, 200000, IO.SEEK_SET)
+    val s = get ()
+  in say ("moved meanwhile: " ^ right ((s = String.substring (text, 0, size s) andalso size s >= 40960 andalso at fd = 200000) orelse s = String.substring (text, 200000, 60000))); IO.close fd end
 
 val () =
   let

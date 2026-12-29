@@ -26,4 +26,12 @@ val () = reader ("by a stream", fn () =>
 fun turns n = if !left = 0 then n else (Fiber.yield (); turns (n + 1))
 val n = turns 0
 val () = print (String.concatWith ", " (List.rev (!said)) ^ "; turns " ^ Int.toString n ^ "\n")
+(* nor does the size of one read of a stream's, with a page missing in the cache here and there *)
+val f = List.last names
+val _ = OS.Process.system ("cat " ^ f ^ " > /dev/null; for i in 3 8 12; do dd if=" ^ f ^ " of=/dev/null iflag=nocache bs=4096 count=1 skip=$i 2>/dev/null; done")
+val (TextPrimIO.RD {readVec, close, ...}, _) = TextIO.StreamIO.getReader (TextIO.getInstream (TextIO.openIn f))
+val read = valOf readVec
+fun sizes l = case size (read 4000) of 0 => l | k => sizes (k :: l)
+val () = print ("reads of a stream: " ^ (if List.all (fn k => k = 4000) (sizes []) then "right" else "WRONG") ^ "\n")
+val () = close ()
 val () = List.app OS.FileSys.remove names

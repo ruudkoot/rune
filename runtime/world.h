@@ -135,7 +135,6 @@ typedef struct Worker {
     uint32_t home, homes, drawn;
 } Worker;
 
-enum { READ_LOCKS = 16 };
 typedef struct World {
     /* the stop's */
     int request;             /* the world is stopped, or is to be: atomic */
@@ -151,7 +150,6 @@ typedef struct World {
     SysLock *foreign;
     SysLock *heap;
     SysLock *lists;          /* of VMShared.fibers, for who puts one there, of Fibers.idle and of the handles: for a few instructions, and nothing else is taken with it */
-    SysLock *reads[READ_LOCKS];   /* of a descriptor, by its number: for one read that does not wait (fiber_read), with nothing else */
     SysCond *filed;          /* a file that a worker waits for is nobody's again (world_file_waits): with the scheduler's lock */
     int filing;              /* how many wait for that */
     struct Sched *queues;    /* (scheduler.h), in which a worker is its number */

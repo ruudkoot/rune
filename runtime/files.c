@@ -769,12 +769,6 @@ static int64_t read_here(VM *vm, OpenFile *f, char *buf, int64_t n, const volati
     return got;
 }
 int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt) { return read_here(vm, f, buf, n, interrupt, NULL); }
-/* where a fetch of the file's next bytes is to begin (fiber_fetches), or -1:
-   not a second time where one was in vain */
-static int64_t fetch_from(VM *vm, OpenFile *f) {
-    int64_t at = fiber_fetches(vm, f->fd);
-    return at + 1 == f->fetched ? -1 : at;
-}
 /* the same by a fiber (fiber_may_wait), but FILE_WAITS where it has to wait
    for bytes, which it does by file_reads: also where another waits already,
    which was first. (Where the lock was given back to write a question, it looks
@@ -790,9 +784,12 @@ static int64_t read_now(VM *vm, OpenFile *f, char *buf, int64_t n, const uint32_
             if (vm->shared->sliced && sys_desc_kind(f->fd) == 0) return read_here(vm, f, buf, n, NULL, turn);
             int64_t k = sys_try_fd(f->fd, buf, n, 0);
             if (k >= 0) { errno = 0; return k; }
-            int e = errno;   /* (which the questions after it change) */
-            if (e == EAGAIN && fetch_from(vm, f) >= 0) return FILE_WAITS;
-            if (!would_wait(e) || !fiber_fd_waits(vm, f->fd)) return read_here(vm, f, buf, n, NULL, turn);
+            int e = errno, kind = would_wait(e) ? sys_desc_kind(f->fd) : -1;
+            if (kind == 0 && e == EAGAIN && fiber_fetches(vm)) {
+                int64_t at = sys_lseek_fd(f->fd, 0, SEEK_CUR) + 1;
+                if (at > 0 && at != f->fetched) { f->fetched = -at; return FILE_WAITS; }
+            }
+            if (kind < 2 || io_waits(fiber_io(vm), f->fd) != 1) return read_here(vm, f, buf, n, NULL, turn);
         }
         if (told || !asked(vm, f)) return FILE_WAITS;
         (void)file_send(vm, file_standard(vm, 1));
@@ -834,13 +831,17 @@ static int read_over(VM *vm, OpenFile *f) {
 int file_reads(VM *vm, OpenFile *f, int prim, int64_t n) {
     struct FileOps *o = ops_of(vm, f);   /* (nobody else is at it: file_read_now, file_more) */
     if (!o->readers.op) {
-        int64_t at = fetch_from(vm, f);
-        IoOp *op = o->readers.op = at < 0 ? fiber_op(vm, IO_READ, 0) : fiber_fetch(vm, f->fd, at, n);
-        if (at < 0) {
+        IoOp *op;
+        if (f->fetched < 0) {
+            f->fetched = -f->fetched;
+            op = fiber_fetch(vm, f->fd, f->fetched - 1, n);
+        } else {
+            op = fiber_op(vm, IO_READ, 0);
             op->h = f->fd;
             op->room = op->n = n;
             op->how = IO_LAZY | IO_OR_READY;
-        } else f->fetched = at + 1;
+        }
+        o->readers.op = op;
         if (fiber_file_submits(vm, f, op)) return read_over(vm, f);
     }
     return fiber_waits_in(vm, prim, &o->readers, 0);

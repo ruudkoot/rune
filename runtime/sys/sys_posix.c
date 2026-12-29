@@ -607,7 +607,7 @@ int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
 int sys_desc_kind(int fd) {
     struct stat st;
     if (fstat(fd, &st) != 0) return -1;
-    if (isatty(fd)) return 3;
+    if (S_ISCHR(st.st_mode) && isatty(fd)) return 3;
     if (S_ISREG(st.st_mode)) return 0;
     if (S_ISDIR(st.st_mode)) return 1;
     if (S_ISLNK(st.st_mode)) return 2;

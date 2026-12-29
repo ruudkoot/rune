@@ -12,9 +12,10 @@ fun write s = let val f = TextIO.openOut path in TextIO.output (f, s); TextIO.cl
 fun forget () = ignore (OS.Process.system ("dd of=" ^ path ^ " oflag=nocache conv=notrunc,fdatasync count=0 2>/dev/null"))
 fun part (fd, n) = Byte.bytesToString (IO.readVec (fd, n))
 val dots = CharVector.tabulate (990, fn _ => #".")
-val text = String.concat (List.concat (List.tabulate (1000, fn i => [StringCvt.padLeft #"0" 9 (Int.toString i), dots, "\n"])))
+val text = String.concat (List.concat (List.tabulate (2500, fn i => [StringCvt.padLeft #"0" 9 (Int.toString i), dots, "\n"])))
 
-(* n bytes from `from` on, of which the first are cached *)
+(* n bytes from `from` on, of which the first are cached
+(more than one fetch brings, in the last case) *)
 fun behind (from, n) =
   let
     val () = forget ()

@@ -1241,15 +1241,20 @@ read, as it is at a first try.
 *What the page cache lacks.* A read of a file is tried first, as any other
 (`preadv2`, `RWF_NOWAIT`), and that gives what the system has cached. Where it
 lacks some of the bytes and the backend is a ring, the fiber gives the ring a
-read of the same place and waits for it (`fiber_fetch`): for `posix_read`, and
-for the reads of `TextIO` and `BinIO`. What that reads goes into a buffer that
-nobody looks at. The bytes are cached then, which is what it was for, and the
-fiber reads them where the descriptor stands, by the call that it makes in
-place too. So a fiber that is interrupted meanwhile has taken nothing, or says
-how much it had before; of two that read by one descriptor each gets bytes of
-its own, in one piece; and `posix_read` gives all the bytes there are, up to
-as many as it was asked for, as it does in place. It gives fewer only where
-another fiber reads by the same descriptor before the rest is there. With
+read of the same place, of a megabyte at the most, and waits for it
+(`fiber_fetch`): for `posix_read`, and for the reads of `TextIO` and `BinIO`.
+What that reads nobody looks at. The bytes are cached then, which is what it
+was for, and the fiber reads them where the descriptor stands, by the call that
+it makes in place too; and fetches the next, if it was asked for more. Bytes
+that are not cached even then, for the system had no room for them or caches
+none of that file, are read in place. So a fiber that is interrupted meanwhile
+has taken nothing, or says how much it had before; of two that read by one
+descriptor each gets bytes of its own, in one piece; and `posix_read` gives all
+the bytes there are, up to as many as it was asked for, as it does in place. It
+gives fewer only where another fiber reads by the same descriptor before the
+rest is there. No other worker's fiber comes between a try and the question
+where it has ended, since a primitive that reads has the scheduler's lock
+except while it waits (`runtime/register/many_loop.c`, `prim_needs`). With
 `epoll` the read is made in place, its worker with it (D30 of the
 concurrent-runtime roadmap): a helper would leave the worker free too, for two
 switches of threads and a wake more to each read. On Windows it is made in

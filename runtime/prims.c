@@ -1290,14 +1290,12 @@ int fiber_fd_waits(VM *vm, int fd) { return sys_desc_kind(fd) > 1 && io_waits(fi
 /* the same of a socket whose call says -EAGAIN */
 static int socket_waits(VM *vm, int h) { return io_waits(fiber_io(vm), h) == 1; }
 
-/* the string of what a fiber has read, fd's: `had` bytes at first and k behind
-   them, at more, all in op, which is freed; or errno's e where there are none.
-   seeks: they are given back where the heap does not hold them */
-static int read_answer(VM *vm, int fd, IoOp *op, const char *first, int64_t had, const char *more, int64_t k, int e, int seeks) {
-    int64_t got = had + (k > 0 ? k : 0);
+/* the string of the `got` bytes that a fiber has read of fd, at buf in op,
+   which is freed; or errno's e where there are none. seeks: they are given
+   back where the heap does not hold them */
+static int read_answer(VM *vm, int fd, IoOp *op, const char *buf, int64_t got, int e, int seeks) {
     Obj *s = vm_try_alloc(vm, K_STRING, 0, (uint64_t)got);
-    if (s && had) memcpy(obj_bytes(s), first, (size_t)had);
-    if (s && k > 0) memcpy(obj_bytes(s) + had, more, (size_t)k);
+    if (s && got) memcpy(obj_bytes(s), buf, (size_t)got);
     fiber_op_free(vm, op);
     if (!s) {
         if (got && seeks) sys_lseek_fd(fd, -got, SEEK_CUR);
@@ -1306,65 +1304,78 @@ static int read_answer(VM *vm, int fd, IoOp *op, const char *first, int64_t had,
     sys_set_errno(got ? 0 : e);
     return ret(vm, 2, mk_ptr(s));
 }
-/* A read that does not wait, by one fiber of several workers at a time (of a
-   descriptor), so that what is behind the bytes that one already has, whose
-   end is `from`, is read by it or by another whole: 0 where another was there
-   meanwhile. -1: there are none before it */
-static int64_t read_try(VM *vm, int fd, char *buf, int64_t n, int64_t from) {
-    SysLock *one = worlds(vm) && io_fetches(fiber_io(vm)) ? vm->shared->world->reads[(unsigned)fd % READ_LOCKS] : NULL;
-    if (one) sys_lock_take(one);
-    int64_t k = from >= 0 && sys_lseek_fd(fd, 0, SEEK_CUR) != from ? 0 : sys_try_fd(fd, buf, n, 0);
-    int e = sys_errno();
-    if (one) sys_lock_give(one);
-    sys_set_errno(e);
-    return k;
-}
-/* whether a read that gave fewer bytes than it was asked for may have left some
-   of a file: the page cache lacks whole pages (PAGE divides the size of every
-   system's), and a file seldom ends where one does. A pipe has no such place */
+/* where in a file those bytes begin that a read which does not wait has left
+   out, for they are not cached: it gave k of n, or -1 and errno's e.
+   -1: it left out none. The page cache lacks whole pages (PAGE divides the
+   size of every system's), and a file seldom ends where one does. A pipe has
+   no such place */
 enum { PAGE = 4096 };
-static int page_ends(int fd) {
+static int64_t not_cached(int fd, int64_t k, int e, int64_t n) {
+    if (k == 0 || k >= n || (k < 0 && e != EAGAIN)) return -1;
     int64_t at = sys_lseek_fd(fd, 0, SEEK_CUR);
-    return at > 0 && at % PAGE == 0;
+    return k > 0 && (at == 0 || at % PAGE) ? -1 : at;
 }
-/* posix_read by a fiber (fiber_may_wait): -1 where nothing was read that
-   would wait, which is then to be read in place.
-     A file gives all the bytes there are, up to n, as it does in place, also
-   where only the first of them were cached (sys_try_fd gives those). The
-   others are fetched (fiber_fetch), as all are where none was, and what there
-   is already goes along behind them in the record: op->room is all that was
-   asked for, op->n what is still to be read, from op->offset on */
-static int fiber_read(VM *vm, int fd, int64_t n) {
-    IoOp *op = fiber_answer(vm);
-    if (!op && (vm->shared->sliced || (worlds(vm) && !io_fetches(fiber_io(vm)))) && sys_desc_kind(fd) == 0) return -1;
-again:
-    if (op && op->offset >= 0) {
-        int64_t want = op->n, had = op->room - want, from = op->offset, at;
-        int cut = op->result == -ECANCELED, gone = !cut && (op->ended == IO_CLOSED || io_gone(op));
-        int64_t k = cut || gone ? -1 : read_try(vm, fd, op->data, want, had ? from : -1);
-        int e = gone ? EBADF : k < 0 ? sys_errno() : 0;
-        if (!cut && !gone && (e == EAGAIN || (k > 0 && k < want && page_ends(fd)))) {
-            /* (not cached any more, or never) */
-            if (k > 0 && (at = fiber_fetches(vm, fd)) >= 0) {
-                IoOp *next = fiber_fetch(vm, fd, at, op->room);
-                next->n = want - k;
-                next->how |= IO_REST;
-                memcpy(next->data + next->n, op->data + want, (size_t)had);
-                memcpy(next->data + next->n + had, op->data, (size_t)k);
-                fiber_op_free(vm, op);
-                op = next;
+/* fiber_read of a file for which the page cache has not all of the bytes: they
+   go to op->meta, op->room are asked for, those before op->data are there,
+   and the descriptor stands behind those, at op->offset, where some are not
+   cached. They are fetched (fiber_fetch), a part at a time, into the very
+   place, and then read there; came: a fetch is over. Or they are read in
+   place, where nothing fetches, or one was in vain; -1: all of them are to be */
+static int file_read_on(VM *vm, int fd, IoOp *op, int came) {
+    int fetches = came || fiber_fetches(vm), place = !fetches, e = 0;
+    for (;;) {
+        int64_t had = op->data - op->meta, rest = op->room - had, part = rest < FETCH_MOST ? rest : FETCH_MOST, k;
+        if (!place) {
+            if (!came) {
+                op->n = part;
+                op->how = IO_OR_READY | (had ? IO_REST : 0);
                 int r = fiber_waits(vm, PRIM_posix_read, op);
                 if (r) return r;
-                goto again;
             }
-            if (k < 0 && !had) { fiber_op_free(vm, op); return -1; }
+            came = 0;
+            if (had && op->result == -ECANCELED) break;   /* (the interrupt is still to be raised) */
+            if (op->ended == IO_CLOSED || io_gone(op)) { e = EBADF; break; }
         }
-        return read_answer(vm, fd, op, op->data + want, had, op->data, k, e, 1);
+        /* Another fiber has read by the descriptor meanwhile, whose bytes come
+           between; from here on none does, since every posix_read has the
+           scheduler's lock but while it waits */
+        if (had && sys_lseek_fd(fd, 0, SEEK_CUR) != op->offset) break;
+        if (place) {
+            IN_C(vm, k = sys_read_fd(fd, op->data, part, NULL));
+            e = k < 0 ? sys_errno() : 0;
+            if (k > 0) op->data += k;
+            if (k < part || k == rest) break;
+            op->offset += k;
+            place = !fetches;
+        } else {
+            k = sys_try_fd(fd, op->data, rest, 0);
+            e = k < 0 ? sys_errno() : 0;
+            if (k > 0) op->data += k;
+            int64_t at = not_cached(fd, k, e, rest);
+            if (at < 0) break;
+            place = k < 0 && at == op->offset;
+            if (place && !had) { fiber_op_free(vm, op); return -1; }
+            op->offset = at;
+        }
     }
+    return read_answer(vm, fd, op, op->meta, op->data - op->meta, e, 1);
+}
+/* posix_read by a fiber (fiber_may_wait): -1 where nothing was read that
+   would wait, which is then to be read in place. A file gives all the bytes
+   there are, up to n, as it does in place, though only the first of them may
+   be cached (sys_try_fd gives those) */
+static int fiber_read(VM *vm, int fd, int64_t n) {
+    IoOp *op = fiber_answer(vm);
+    int seeks = 1;   /* for all that is known */
+    /* (where the others are read in place, it is one call that does it, which gives the lock back) */
+    if (!op && worlds(vm) && !fiber_fetches(vm) && sys_desc_kind(fd) == 0) return -1;
+again:
+    if (op && op->offset >= 0) return file_read_on(vm, fd, op, 1);
     if (op && io_only_ready(op)) {
         int gone = io_gone(op);
         fiber_op_free(vm, op);
         op = NULL;
+        seeks = 0;
         if (gone) {
             sys_set_errno(EBADF);
             return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
@@ -1373,27 +1384,22 @@ again:
     if (!op) {
         char *buf = read_buffer(&n);
         if (!buf) return raise_with(vm, 2, EXN_SIZE);
-        int64_t got = read_try(vm, fd, buf, n, -1), at;
-        int e = got < 0 ? sys_errno() : 0, more = got > 0 && got < n && page_ends(fd);
-        if ((e == EAGAIN || more) && (at = fiber_fetches(vm, fd)) >= 0) {
-            op = fiber_fetch(vm, fd, at, n);
-            if (more) {
-                op->n -= got;
-                op->how |= IO_REST;
-                memcpy(op->data + op->n, buf, (size_t)got);
-            }
+        int64_t got = sys_try_fd(fd, buf, n, 0), at = -1;
+        int e = got < 0 ? sys_errno() : 0, waits = e == EAGAIN || e == ENOSYS, kind = waits ? sys_desc_kind(fd) : -1;
+        if (seeks && (got > 0 || kind == 0)) at = not_cached(fd, got, e, n);
+        if (at >= 0 && (waits || sys_desc_kind(fd) == 0)) {
+            if (got < 0 && !fiber_fetches(vm)) { free(buf); return -1; }
+            op = fiber_op(vm, IO_READ, n);
+            op->h = fd;
+            op->offset = at;
+            op->meta = op->data;
+            if (got > 0) { memcpy(op->data, buf, (size_t)got); op->data += got; }
             free(buf);
-            int r = fiber_waits(vm, PRIM_posix_read, op);
-            if (r) return r;
-            goto again;
+            return file_read_on(vm, fd, op, 0);
         }
-        if (more) {   /* (no other fiber is between the two) */
-            int64_t k = sys_read_fd(fd, buf + got, n - got, NULL);
-            if (k > 0) got += k;
-        }
-        if (e == EAGAIN || e == ENOSYS) {
+        if (waits) {
             free(buf);
-            if (!fiber_fd_waits(vm, fd)) return -1;
+            if (kind < 2 || io_waits(fiber_io(vm), fd) != 1) return -1;
             op = fiber_op(vm, IO_READ, 0);
             op->h = fd;
             op->room = op->n = n;
@@ -1411,7 +1417,7 @@ again:
             return ret(vm, 2, mk_ptr(s));
         }
     }
-    return read_answer(vm, fd, op, NULL, 0, op->data, op->moved, op->result < 0 ? (int)-op->result : 0, 0);
+    return read_answer(vm, fd, op, op->data, op->moved, op->result < 0 ? (int)-op->result : 0, 0);
 }
 
 static int p_posix_read(VM *vm) {
@@ -2945,7 +2951,7 @@ static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_
     char *buf = block;
     if (k && (uint64_t)n > room) {
         int64_t left = file_left(vm, f);
-        if (left >= 0 && fiber_fetches(vm, f->fd) < 0) return -1;
+        if (left >= 0 && !fiber_fetches(vm)) return -1;
         if (left > 0 && left < n) n = left;   /* (as in place, below) */
         if (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
         buf = read_buffer(&n);
