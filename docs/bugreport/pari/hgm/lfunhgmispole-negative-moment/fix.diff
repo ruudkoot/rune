@@ -1,0 +1,11 @@
+--- a/src/basemath/hgm.c
++++ b/src/basemath/hgm.c
+@@ -2136,7 +2136,7 @@
+   GEN M;
+   if (!nb) nb = 40;
+   M = hgmmoments(H, t, gen_1, nb);
+-  return gc_bool(av, gexpo(M) > -2);
++  return gc_bool(av, gsigne(M) > 0 && gexpo(M) > -2);
+ }
+ 
+ static GEN

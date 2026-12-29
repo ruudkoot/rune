@@ -1,0 +1,20 @@
+--- a/src/basemath/hgm.c
++++ b/src/basemath/hgm.c
+@@ -1008,6 +1008,8 @@
+   return E;
+ }
+ 
++static GEN hgmeulerfactorlimit(GEN hgm, GEN t, long p, long d, long flag, long *pe);
++
+ GEN
+ hgmcoef(GEN hgm, GEN t, GEN n)
+ {
+@@ -1033,7 +1035,7 @@
+     long e, p = itos(gel(P, i)), f = itos(gel(E, i)), c = hgmclass(hgm, p, t);
+     GEN A;
+     if (c == C_BAD) pari_err_IMPL("hgmcoef for bad primes");
+-    A = frobpoltrunc(hgm, t, c, p, f, &e);
++    A = hgmeulerfactorlimit(hgm, t, p, f, 0, &e);
+     T = gmul(T, RgX_coeff(RgXn_inv(A, f+1), f));
+   }
+   return gc_GEN(av, T);

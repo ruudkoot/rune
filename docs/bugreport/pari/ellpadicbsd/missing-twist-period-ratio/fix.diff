@@ -1,0 +1,35 @@
+--- a/src/basemath/ellpadic.c
++++ b/src/basemath/ellpadic.c
+@@ -916,14 +916,21 @@
+ {
+   const long MAXR = 30;
+   pari_sp av = avma;
+-  GEN D0, W, ED, tam, ND, C, apD, U = NULL;/*-Wall*/
++  GEN D0, W, ED, tam, ND, C, apD, u, U = NULL;/*-Wall*/
+   long r, vN;
+   checkell(E);
+   if (D && isint1(D)) D = NULL;
+   D0 = ellminimaltwistcond(E); if (isint1(D0)) D0 = NULL;
+   if (D0) { E = elltwist(E, D0); D = D? coredisc(mulii(D, D0)): D0; }
++  E = ellminimalmodel(E, NULL);
+   W = ellpadicL_symbol(E, p, gen_0, D);
+-  ED = D? elltwist(E, D): E;
++  if (D)
++  {
++    GEN v;
++    ED = ellminimalmodel(elltwist(E, D), &v);
++    u = gel(v, 1);
++  }
++  else { ED = E; u = gen_1; }
+   ED = ellanal_globalred_all(ED, NULL, &ND, &tam);
+   vN = Z_pval(ND, p); /* additive reduction ? */
+   if (vN >= 2) pari_err_DOMAIN("ellpadicbsd","v_p(N(E_D))",">",gen_1,stoi(vN));
+@@ -964,7 +971,7 @@
+     U = gmul(U, gpowgs(gsubsg(1, ginv(a)), -2));
+   }
+   C = mulii(tam, mpfact(r));
+-  if (D) C = gmul(C, get_Euler(ED, D));
++  if (D) C = gmul(C, gmul(get_Euler(ED, D), u));
+   C = gdiv(sqru(torsion_order(ED)), C);
+   if (D) obj_free(ED);
+   return gc_GEN(av, mkvec2(utoi(r), gmul(U, C)));

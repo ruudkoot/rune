@@ -1,0 +1,11 @@
+--- a/src/basemath/hgm.c
++++ b/src/basemath/hgm.c
+@@ -1116,7 +1116,7 @@
+   if (!checkhgm(hgm)) pari_err_TYPE("hgmeulerfactor", hgm);
+   if (!is_rational_t(typ(t))) pari_err_TYPE("hgmeulerfactor",t);
+   if (hgm_get_SWAP(hgm)) t = ginv(t);
+-  B = (long)(hgm_get_DEG(hgm) * log(p)) + 1;
++  B = hgm_get_DEG(hgm);
+   P = gc_GEN(av, hgmeulerfactorlimit(hgm, t, p, B, 1, &e));
+   if (pE) *pE = stoi(e);
+   return P;
