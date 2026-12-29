@@ -2899,9 +2899,11 @@ VM knows is in its `VM`, passed to whatever needs it, and a variable of the
 process is one of a few that are the process's by nature:
 
 * what the system keeps for the process and not for a VM: who catches the
-  user's interrupt, the terminal and the state it is put back to, the alarm,
-  the children that may be waited for, and on Windows what POSIX has a
-  process keep (the umask, the locks of files, the flags of a descriptor);
+  user's interrupt, how many commands of `OS.Process.system` run (while one
+  does, the interrupt is ignored), the terminal and the state it is put back
+  to, the alarm, the children that may be waited for, and on Windows what
+  POSIX has a process keep (the umask, the locks of files, the flags of a
+  descriptor);
 * the tables behind the numbers the system layer gives out for what is a
   pointer inside it (directory streams, pseudo-terminals, pollers, Windows'
   sockets and keys), so that a number means one thing in the process;
@@ -2920,7 +2922,12 @@ place for a VM's state, which is passed: a lookup costs an instruction or
 two on Linux and a call on Windows, whose compiler emulates such variables.
 There are two, where C that is not the runtime's calls back and passes
 nothing: GMP's allocation hooks (`active`, `intinf.c`), and the entry of a
-foreign callback (`thread_marker`, `foreign.c`).
+foreign callback (`thread_marker`, `foreign.c`). Four more say what the thread
+itself is about, to a signal's handler or to a call of the system layer that
+is passed no more than its caller's arguments: the worker that it is (`here`,
+`world.c`), whether the runtime's own signal called it out of its wait
+(`called`, `sys_posix.c`), the call that it makes as a helper (`my_job`,
+`io.c`), and what it was started with (`me`, `threads_posix.c`).
 
 `tests/runtime/state.tsv` lists every one of them with why it may be the
 process's, and `tests/runtime/state.sml` holds the list to what was built:

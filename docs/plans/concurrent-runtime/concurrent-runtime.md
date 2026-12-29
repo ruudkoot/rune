@@ -8730,8 +8730,9 @@ after a timeout or an interrupt finds something to land on (D29). `TextIO` and `
   the one shared word is M16's to build and measure. A worker in a blocking call must be marked "in C", or a collection
   that begins meanwhile waits for the call to end.
 - **Old.** One shared old space, its free chunks kept per memory node (D33). The non-moving space of `--gc low-pause` is
-  the one carried to workers, marked concurrently by several markers against a snapshot; a cycle begins and ends on a
-  young collection's stop (D36, D37). The mark-region space of `--gc throughput` stays on one worker.
+  marked beside workers that run, by several markers against a snapshot; a cycle begins and ends on a young
+  collection's stop (D36, D37). The mark-region space of `--gc throughput` is collected whole by several workers inside
+  a stop (D36, changed on 2026-12-29).
 - **The barrier** is today's with three changes: it tests the register it stored, the young test covers all
   nurseries, and under workers the deletion barrier is always armed and skips objects still in the nursery (D38).
 - **Fiber stacks as roots.** A stack that has not run since the last collection costs that collection nothing; at
@@ -8785,7 +8786,7 @@ Each stage is useful and testable alone (*The milestones*):
 ### Whose decision
 
 - **The owner's judgement, given on 2026-12-25 (G0):** the language's contract for a racing `ref`, atomics and
-  compare-and-swap (D46 to D48, the last with tickets); one old-space collector under workers (D36); what the present
+  compare-and-swap (D46 to D48, the last with tickets); the old spaces under workers (D36, changed since); what the present
   runtime keeps and which binary is `runevm` (D1, D2); epoll as a first-class backend (D25); fibers in native code and
   none on the stack VM (D3); HOL4's asynchronous interrupts out of scope (D11); an uncaught exception in a fiber ends
   the program (D12); a foreign call runs on its worker unless declared blocking (D15); the design of the thunk claim
@@ -8862,7 +8863,7 @@ How to read the table below:
 | D33 | Levels of heaps | Two: the worker's nursery and one shared old space, its free chunks kept per memory node | read; nothing measured | GH | A |
 | D34 | The young invariant under stealing | A global stop for every young collection. Beyond it no form is chosen: copy and flag is the candidate on two conditions nobody built; "the stop is enough" may be the answer | timed in a model, one run a point (E5c); counted (E5v); timed in the real VM to 8 workers (E9) | GH | (0) |
 | D35 | The stop | One shared request word, every worker answering at its next poll or return from C, with a barrier on both sides; parked workers left alone | a stop that sets a word of each worker, timed in the real VM to 8 interpreting workers, in the guest (E9); the one shared word in the standalone scheduler and, as structural counts, the simulator (E3); model (E11); the barrier at a return from C and the state "in C" not built | | A |
-| D36 | The old space; one collector or two | The non-moving space of `--gc low-pause` carried to workers and marked concurrently; never a collector without generations | counted in a model (E5c); read | G0 for the mark-region space | A |
+| D36 | The old space; one collector or two | The non-moving space of `--gc low-pause` carried to workers and marked concurrently; never a collector without generations | counted in a model (E5c); read | G0 for the mark-region space | A; both spaces since 2026-12-29 |
 | D37 | How a marking cycle begins and ends | On a young collection's stop | read; model (E11); the alternative by handshakes counted in a model (E5c), the comparison never run | | A |
 | D38 | Barriers | Today's, testing the register stored; one range for "young"; under workers an always-armed deletion barrier that skips nursery objects | counted (E5b); cycles within the method's noise outside thunks | | A |
 | D39 | Who writes the header | The program its tag and kind, the collector its own byte and forwarding, forwarding by compare-and-swap | read; model (E11) | | A |
@@ -12220,6 +12221,18 @@ do. Lands in M18.
 
 **Decided (owner, 2026-12-25).** A, as recommended: the non-moving space alone is carried to several workers. `--gc
 throughput` stays what it is on one.
+
+**Changed (owner, 2026-12-29): both old spaces are carried to several workers,** which is B with A's marking beside the
+workers. `--gc throughput`, the default, keeps its moving space and has its full collections made by several workers
+inside the stop; `--gc low-pause` is marked beside workers that run, as decided before. Asked again for two reasons. M16
+and M17 had built several workers on the mark-region space, the default's, and refuse the other until M18: the decision
+of 2026-12-25 was not what was built. And the full collections by one thread, which M17 left, were found to be most of
+the time that a program with much live data stands still: 112 of 168 ms in one whose eight fibers keep 64,000 cells
+each, at 8 workers `[timed, QUIET]`, and 52 to 76% of it in three programs of D60's suite, which stood for 38 to 69% of
+their run at 2 and 4 workers `[timed, on a loaded machine]`. The loop that marks is 82 to 98% of a full collection's instructions and 98% of
+a cycle's `[counted]`, so that the first is most of the way to the second, and M18 builds it first. What was given for A
+stands as the price: two old spaces to test under workers. Left out was marking the mark-region space beside workers,
+without evacuation, for a third side table of 1.6% of the heap `[inferred]`.
 
 #### D37. How a marking cycle begins and ends
 
@@ -16834,8 +16847,9 @@ one heap, interpreted, on x86-64 Linux and Windows. One worker stays the default
 * **What,** as the recommendations stand:
   - **The non-moving old space marked by several markers** against a snapshot, beside workers that run (D36). Its marks
     are bits of 64-bit words set by a plain or with counts beside them (`runtime/gc/gc.h:106`,
-    `runtime/gc/cycle.c:100-106`): several markers need an atomic or, or bytes (D39). The mark-region space of `--gc
-    throughput`, which evacuates, is not carried to workers.
+    `runtime/gc/cycle.c:100-106`): several markers need an atomic or, or bytes (D39).
+  - **The full collection of `--gc throughput`, the default, made by several workers inside the stop** (D36, changed by
+    the owner on 2026-12-29), its evacuation with it. It comes first: it is the same loop, with nobody running beside it.
   - **A cycle begins and ends on a young collection's stop** (D37), not by handshakes.
   - **Parked stacks marked lazily** (D40): the cycle's start shades the running stacks and flags the others; a
     flagged stack is shaded before its fiber runs, or by the marker in batches paced by the number flagged; the cycle
@@ -17261,7 +17275,7 @@ but compare-and-swap. The last column is the first milestone that builds on the 
 | Atomics: a type of their own, or every `ref` | D47 | A separate abstract type laid out as a `ref`, an integer form, an array | M8 |
 | Compare-and-swap on a boxed value | D48 | **A ticket from an earlier read, as GHC has it; not the recommended comparison of the word** | M8 |
 | When io_uring is absent | D25 | An epoll backend, mandatory, with io_uring where a probe passes | M11 |
-| One old-space collector or two under workers | D36 | Both through G1, on one worker, as today; behind the stop in M16 as far as M16 decides, the low-pause cycle on several workers being open there; the non-moving space alone is carried into track G | M16, M18 |
+| One old-space collector or two under workers | D36 | Both through G1, on one worker, as today; behind the stop in M16 as far as M16 decides, the low-pause cycle on several workers being open there; both are carried into track G since 2026-12-29: the mark-region space collected by several inside the stop, the non-moving one marked beside the workers | M16, M18 |
 | How much of HOL4's use of threads is in scope | D11 | The library over the extension and no more: an interrupt is delivered at suspension points, except to the fiber that catches the user's; no kill | M9, M21 |
 | An uncaught exception in a fiber | D12 | The program ends, with the message and the trace | M9 |
 | The class of a foreign call nobody declared | D15 | It runs in line on its worker, with the watchdog for a call that blocks undeclared | M11 |
@@ -18912,8 +18926,9 @@ space never moves an object, so that marking needs no evacuation beside it and a
 (`docs/plans/garbage-collector-v2.md:2116-2136`, `:2549-2551`). The price was stated: "a second collector to test"
 (`:2140-2141`). v3's notes pick the low-pause collector as "the one to carry on" for three properties, which are what a
 marker on another thread needs: its marking is a snapshot's, it moves no old object, and its marking and sweeping touch
-the side tables alone (`docs/plans/garbage-collector-v3.md:31-37`). D36 takes the same: the mark-region space is not
-carried to workers. `[read]` What this roadmap adds to that choice:
+the side tables alone (`docs/plans/garbage-collector-v3.md:31-37`). D36 takes the same for marking beside workers; the
+mark-region space is collected by several inside a stop (changed on 2026-12-29). `[read]` What this roadmap adds to that
+choice:
 - Through G1 nothing of it changes: one worker, both collectors, `--gc` as today. D40's rule, that a stack which has
   not run costs a collection nothing, is in the part the two share `[inferred]`.
 - M16 puts today's collector behind the stop. Track G (M18, M20) is the non-moving space's: nothing in it applies to
@@ -18961,7 +18976,8 @@ carried to workers. `[read]` What this roadmap adds to that choice:
   D7's switch at a primitive keep both `[inferred]`.
 - jit.md also says that a collector "that moves objects while code runs" will want the maps of its M11 (`:2542-2545`).
   Through M18 no object moves while code runs: young collections happen inside a stop (form (0) of D34, the global
-  stop), and the old space carried to workers does not move (D36). The question returns with M20 `[inferred]`.
+  stop), and so does what the mark-region space moves; the old space marked beside workers does not move (D36). The
+  question returns with M20 `[inferred]`.
 
 **lazy-evaluation.md against D41.** The note of 2026-09-28 set out the ways to live with a suspension that two threads
 may force (`docs/plans/lazy-evaluation.md:41-56`): keep suspensions inside one thread or process; share them and let
@@ -19214,7 +19230,7 @@ In this order, each cut leaving what is above it whole:
 2. **Transactions among the libraries,** then the asynchronous parts of the Poly/ML shim (D58).
 3. **Grouping workers by the machine's levels (M19).** Out of the plan already, until there is a machine (D67). The flat
    scheduler of M15 is correct without it. The topology reader of M2 stays: the worker count needs it.
-4. **The mark-region collector under workers.** Cut by D36.
+4. **The mark-region collector under workers.** Cut by D36, and taken back by the owner on 2026-12-29: M18 has it.
 5. **Fibers on the stack VM.** Cut by D3: the register VM's engines check one another under the deterministic mode.
 6. **Workers on aarch64.** Not planned (D4): fibers on one worker stay.
 7. **The io_uring backend (M12).** The brief names it, so it is cut late: epoll serves sockets at 0.70 to 1.12 of a ring

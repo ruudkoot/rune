@@ -365,9 +365,9 @@ static void set_again(void *set, size_t words);
    that on, and not every shell lets go of them: its command would not end for a
    signal. While any runs the process ignores the user's interrupt, as with
    system */
+static int commands;                          /* how many do: table_lock's, and as long as it is not 0 the next too */
+static struct sigaction commands_before[2];   /* what the two signals did before the first of them */
 static int shell(const char *command) {
-    static int running;                  /* table_lock's, and as long as it is not 0 the next too */
-    static struct sigaction was[2];
     static const int ignored[2] = {SIGINT, SIGQUIT};
     char *argv[] = {(char *)"sh", (char *)"-c", (char *)"--", (char *)command, NULL};
     struct sigaction ignore;
@@ -379,7 +379,7 @@ static int shell(const char *command) {
     memset(&ignore, 0, sizeof ignore);
     ignore.sa_handler = SIG_IGN;
     TABLE_HOLD();
-    if (running++ == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &ignore, &was[i]);
+    if (commands++ == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &ignore, &commands_before[i]);
     TABLE_LET_GO();
     sigemptyset(&child);
     sigaddset(&child, SIGCHLD);
@@ -387,7 +387,7 @@ static int shell(const char *command) {
     mask = before;
     (void)sys_thread_began_with(&mask, sizeof mask);
     sigemptyset(&defaults);
-    for (int i = 0; i < 2; i++) if (was[i].sa_handler != SIG_IGN) sigaddset(&defaults, ignored[i]);
+    for (int i = 0; i < 2; i++) if (commands_before[i].sa_handler != SIG_IGN) sigaddset(&defaults, ignored[i]);
     posix_spawnattr_setsigmask(&how, &mask);
     posix_spawnattr_setsigdefault(&how, &defaults);
     posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
@@ -395,7 +395,7 @@ static int shell(const char *command) {
     else while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) { status = -1; break; }
     int e = errno;
     TABLE_HOLD();
-    if (--running == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &was[i], NULL);
+    if (--commands == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &commands_before[i], NULL);
     TABLE_LET_GO();
     pthread_sigmask(SIG_SETMASK, &before, NULL);
     posix_spawnattr_destroy(&how);

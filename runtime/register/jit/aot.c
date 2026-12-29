@@ -229,11 +229,17 @@ static const void *nat_h_growf(VM *vm, const Value *want, const void *at, uint32
    enter no function (a partial application), and a limit that waits is
    raised before the room is claimed, which jit_h_grow leaves to the poll.
    nat_h_apply's answer, a function's word (odd) or 0, or twice where the
-   poll goes (nat_h_poll). */
+   poll goes (nat_h_poll). A worker among several may stop there for
+   another's collection: what the code has put above its frame, the closure
+   and the arguments, are roots for as long. */
 static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
     if (vm_asked(vm)) {
+        size_t cb = vm->fp + (size_t)cbo, old_sp = vm->sp;
+        vm->stack[cb - 1] = mk_unit(); vm->stack[cb - 3] = mk_unit();
+        vm->sp = cb + (size_t)(nt >> 1);
         const void *go = nat_h_poll(vm, 1);
         if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go;
+        vm->sp = old_sp;
     }
     return nat_h_apply(vm, cbo, nt);
 }
