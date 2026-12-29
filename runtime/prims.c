@@ -1105,6 +1105,12 @@ static char *c_string(VM *vm, Value v, const char *prim) {
     return out;
 }
 
+/* The calls that name a file or a directory are made in place, whatever the
+   backend, though the interface has a kind for most of them (IO_STAT to
+   IO_SYMLINK): of a cached name that takes a quarter to a twelfth of the
+   processor time that the ring takes. What it gives up, and what another way
+   or an option would take, is in docs/runtime.md, Calls on a path. */
+
 /* A primitive that takes a path and gives an int. */
 #define PATH_INT(name, call)                                   \
     static int p_##name(VM *vm) {                              \

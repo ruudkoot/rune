@@ -1295,6 +1295,25 @@ of the other worker that only yields has no turn for 0.04 ms at the longest, as
 beside none, and beside one of 64 MB for 5 to 15 ms; one that needs the lock in
 every turn waits as long as the read takes, 1 to 2 ms and 135 ms.
 
+*Calls on a path.* A call that names a file or a directory (`stat`, `unlink`,
+`rmdir`, `mkdir`, `rename`, `link`, `symlink`, `chmod`, reading a directory and
+the like) is made in place on every backend, by the owner's decision of
+2026-12-29 (D30 of the concurrent runtime's roadmap has all of it). On a name
+that is cached a `stat` takes 3.3 us of processor in place, 41 by the ring, which
+gives it to a thread of the kernel's, and 93 by a helper; an `unlink` 16, 58 and
+129 (measured on a loaded machine: their order is what counts). The price is a
+call whose answer is not in memory: its worker waits for the disk or the file
+server, and with one worker every fiber does.
+
+To have it otherwise, for all or as an option of `runevm`: the kinds are there
+(`IO_STAT` to `IO_SYMLINK`, `runtime/io_ops.h`), every backend does them and
+`tests/runtime/io_test.c` holds them to it, but no primitive asks for one other
+than `IO_OPEN`. A primitive that is to (`PATH_INT` and its neighbours, `p_posix_stat`,
+`runtime/prims.c`) makes the operation and waits as `p_posix_fsync` does, in
+place where `fiber_may_wait` says no or under `--slice`, and is given the
+effect `Switches` in `src/isa/prims.sml`; what the ring has no operation for is an
+`IO_CALL`. An option would be a word of the VM that they look at first.
+
 *Coming back.* The fiber leaves the primitive's arguments and the operation's
 record on its stack, in the state `FIBER_ASKS`. When the operation is over it
 is made ready, and as its turn comes the same primitive is called again, on
@@ -3003,7 +3022,7 @@ left to the helpers as those of `IO_MAY_LEAVE` are. What a program executes find
 | `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
 | of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | a pipe: `READ`, `WRITE`. A terminal or a device: `POLL_ADD`, and then the call as with `epoll`, since a thread of the kernel's would wait in it | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
 | `IO_OPEN` | a helper, since it waits for the other end of a pipe, and is cut short as [Helpers](#helpers) says | a helper: the ring's own `OPENAT` does not wait for the other end where it is made at once, and has a few threads of the kernel's for all that do | a helper | a helper, or here where there is none |
-| files' and paths' other kinds (`IO_STAT`, ...) | as a file's read | `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
+| files' and paths' other kinds (`IO_STAT`, ...; no primitive asks for one that names a path: *Calls on a path*) | as a file's read | `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
 | `IO_POLL` | the event | `POLL_ADD` | a socket's: AFD's poll. A pipe or a console is looked at every 10 ms | `sys_net_wait`, `sys_poll` |
 | `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, which leaves the child to be waited for; before Linux 6.7 a `POLL_ADD` of the process' descriptor, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
 | `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |

@@ -8855,7 +8855,7 @@ How to read the table below:
 | D27 | The Basis in direct style | Signatures kept; a primitive that would block parks its fiber; `TextIO` and `BinIO` off C's stdio | counted (E4's census); its one-thread cost not measured | | A |
 | D28 | Buffers and the moving collector | Runtime-owned buffers with a copy below the large-object threshold, large objects pinned in place; from the first I/O milestone | timed under load, an indication, and counted (E4) | | B |
 | D29 | Cancellation and timeouts | A deadline is a timer that cancels; the operation's record outlives its fiber | timed under load (E4) | | A |
-| D30 | The blocking pool | On every backend, for calls that cannot be made asynchronous | counted (E4) | | A |
+| D30 | The blocking pool | On every backend, for calls that cannot be made asynchronous; a call on a path in place (changed 2026-12-29) | counted (E4); timed under load (M14) | | A |
 | D31 | The minimum kernel | The 6.1 feature set, found by probing | counted and read (E4) | | A |
 | | **Collector** | | | | |
 | D32 | Nurseries | One per worker, cut from one reserved range, drawn in chunks from a pool whose exhaustion starts a collection; at least the worker's share of the last-level cache and 1 MiB | counted on real threads in a model (E5c); timed (E1) | GH for sizes on large machines | B |
@@ -11505,7 +11505,8 @@ moves; what may block moves) and D15 the class of a foreign call. This decision 
   each of the round trip's wakes is the hypervisor's. On the Windows host the pool costs 2.1 to 2.5 times the cycles
   of a blocking read, which is itself dearer there (`results/E4/win/files.table.txt`). A round trip on Linux outside
   a hypervisor was not measured. So the pool is for calls that may wait for milliseconds, and three rules follow:
-  - where there is a ring, file reads and the calls on a path that the ring has go through the ring;
+  - where there is a ring, file reads and the calls on a path that the ring has go through the ring (the calls on a
+    path no longer: *Changed*, below);
   - on the epoll fallback, reads of regular files and short calls on a path run in line on the worker, under D14's
     watchdog for the ones that stall;
   - a write bound by `fdatasync` gains nothing from a ring: an append takes 22.3 ms blocking, 31.5 through the ring
@@ -11559,6 +11560,42 @@ which was not measured, costing little more than the read it carries: the second
 reads of regular files on the fallback go to the pool. Lands in M11.
 
 **Decided (owner, 2026-12-25).** A, as recommended.
+
+**Changed (owner, 2026-12-29): a call that names a file or a directory is made in place,** on every backend, and not
+through the ring: `stat`, `unlink`, `rmdir`, `mkdir`, `rename`, `link` and `symlink`, which the ring has, and those
+that it lacks (`chmod`, `chown`, `utime`, `access`, `readlink`, `realpath`, `mkfifo`, `chdir`, reading a directory),
+which would be a helper's. The owner asks that this be written down so that it can be changed later, or be made an
+option.
+- *Why.* M14 measured it `[timed, load 36 to 42 on 16 processors; the guest]`, ten thousand calls on a name that is
+  cached, the median of three runs, processor time a call (`impl/M14d/pathcost.c`, `pathcost.txt`):
+
+  | | in place | the ring, one at a time | the ring, 64 in flight | a helper |
+  |---|---|---|---|---|
+  | `stat` | 3.3 µs, no switch | 41 µs, 2 switches | 5.6 µs | 93 µs |
+  | `unlink` | 16 µs, no switch | 58 µs, 2 switches | 58 µs | 129 µs |
+
+  The ring has no quick way for these: it gives each to a thread of the kernel's. The load makes every figure too
+  high; what counts is their order.
+- *What is given up.* A call whose answer is not in memory waits for the disk, or for who serves the files, and its
+  worker with it. With one worker that is every fiber. With several the others go on, and take that worker's fibers
+  after two or three quanta (D14's watchdog), since the scheduler's lock is given back around the call. How long such
+  a call takes on a slow disk or a file server was not measured.
+- *What is there for the other way.* The interface has a kind for each call that the ring has (`IO_STAT`, `IO_UNLINK`,
+  `IO_RMDIR`, `IO_MKDIR`, `IO_RENAME`, `IO_LINK`, `IO_SYMLINK`; `runtime/io_ops.h`), every backend does them, and
+  `tests/runtime/io_test.c` holds them to it. No primitive asks for one. An open is another matter: it may wait for
+  who has the other end of a pipe, and a helper makes it where it would (M14).
+- *What a change takes.* Each primitive (`os_remove`, `os_rmdir`, `os_mkdir`, `os_rename`, `posix_stat`, `posix_link`,
+  `posix_symlink`, and those that ask a `stat` for one thing, as `os_file_kind`) makes the operation and waits for it,
+  as `posix_fsync` does, and gets the effect `Switches` in `src/isa/prims.sml`, which changes the instruction set's
+  fingerprint. A call that the ring lacks is an `IO_CALL` in a helper. Under `--slice` each stays in place, so that a
+  program's turns do not hang on what is cached.
+- *What an option takes* `[inferred]`: that, and a word of the VM that the primitives look at before they make the
+  operation, set by an option of `runevm` beside `--io`. The effect is there then whatever the option says. An option
+  for the whole program is the least. A choice for each call, or for each file system, would serve a program that has
+  fast and slow files at once.
+- *What would reopen it.* A program that keeps files on a server or a slow disk and whose other fibers are seen to
+  stand; a kernel whose ring answers a cached `stat` in the thread that asks; many such calls at once from fibers that
+  do nothing else, where the ring at 64 in flight comes near a call in place for `stat`, though not for `unlink`.
 
 #### D31. The minimum kernel
 

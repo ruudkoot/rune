@@ -60,7 +60,7 @@ enum {
        as it hears of it in io_wait. It cannot be cancelled, and has no
        deadline */
     IO_CLOSE,
-    /* files */
+    /* files. Of those that name a path a primitive asks for IO_OPEN alone, by decision (docs/runtime.md, Calls on a path) */
     IO_SYNC,                     /* h */
     IO_TRUNCATE,                 /* h, to n bytes */
     IO_STAT,                     /* h, or the path in data where h is negative (`flags`: 1 follows a link). sys_stat_of's
