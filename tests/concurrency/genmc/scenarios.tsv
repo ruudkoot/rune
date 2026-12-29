@@ -3,58 +3,75 @@
 # several have between them (runtime/gc/together.h, in together_harness.c), which
 # bin/rune-test run concurrency/queues/genmc checks (docs/testing.md, GenMC). A line: the harness; the scenario; the places of a queue
 # (SCHED_ROOM); the memory model; how many complete executions it allows, which tell a scenario that lost a step; and a word
-# on it. rc11 is the model of C11, imm the one below it to which the machines' models are held.
+# on it. rc11 is the model of C11, imm the one below it to which the machines' models are held, and tso that of x86, for which
+# parking.h has a fence less.
 harness	scenario	room	model	executions	what
 scheduler	1	4	rc11	195	the last tasks of a deque, between its owner and two thieves
 scheduler	1	4	imm	382	-
-scheduler	2	2	rc11	174	a full deque, whose older half goes to the injection queue under a thief
-scheduler	2	2	imm	174	-
+scheduler	2	2	rc11	213	a full deque, whose older half goes to the injection queue under a thief
+scheduler	2	2	imm	213	-
 scheduler	3	4	rc11	58	the end that the owner lowers, read by a thief
 scheduler	3	4	imm	58	-
-scheduler	4	2	rc11	45	the first-in first-out queue, whose places are used again under a thief
-scheduler	4	2	imm	45	-
+scheduler	4	2	rc11	61	the first-in first-out queue, whose places are used again under a thief
+scheduler	4	2	imm	61	-
 scheduler	5	4	rc11	11	the slot, filled twice, and a thief of the slot and the deque
 scheduler	5	4	imm	11	-
-scheduler	6	4	rc11	7	a task made ready while the only other worker goes to sleep
-scheduler	6	4	imm	7	-
-scheduler	7	4	rc11	92	the same while a third searches, finds another task and hands on
-scheduler	7	4	imm	92	-
-scheduler	8	4	rc11	15	two tasks of the injection queue taken at once while another worker goes to sleep
-scheduler	8	4	imm	15	-
-scheduler	9	4	rc11	4	a task that waits, made ready while its worker lets go of it
-scheduler	9	4	imm	4	-
-scheduler	10	2	rc11	154	a worker that hears has a full queue, while another takes the rest of it and goes to sleep
-scheduler	10	2	imm	154	-
-scheduler	11	4	rc11	264	a worker is back from its sleep, or finds a task instead, while a thread that watches it is to rest
-scheduler	11	4	imm	264	-
+scheduler	6	4	rc11	9	a task made ready while the only other worker goes to sleep
+scheduler	6	4	imm	9	-
+scheduler	7	4	rc11	214	the same while a third searches, finds another task and hands on
+scheduler	7	4	imm	214	-
+scheduler	8	4	rc11	16	two tasks of the injection queue taken at once while another worker goes to sleep
+scheduler	8	4	imm	16	-
+scheduler	9	4	rc11	6	a task that waits, made ready while its worker lets go of it
+scheduler	9	4	imm	6	-
+scheduler	10	2	rc11	119	a worker that hears has a full queue, while another takes the rest of it and goes to sleep
+scheduler	10	2	imm	119	-
+scheduler	11	4	rc11	184	a worker is back from its sleep, or finds a task instead, while a thread that watches it is to rest
+scheduler	11	4	imm	184	-
+scheduler	12	4	rc11	258	a watch is over while a task is put in a slot and another worker goes to sleep
+scheduler	12	4	imm	258	-
 parking	1	-	rc11	10	two give a value for one wait, at which the fiber parks
 parking	1	-	imm	10	-
-parking	2	-	rc11	129	one gives a value, and one interrupts
-parking	2	-	imm	129	-
+parking	1	-	tso	10	-
+parking	2	-	rc11	141	one gives a value, and one interrupts
+parking	2	-	imm	141	-
+parking	2	-	tso	116	-
 parking	3	-	rc11	12	a value comes for a wait that the fiber gives up for another, at which it is given one
 parking	3	-	imm	12	-
-parking	4	-	rc11	167	the fiber comes back from one wait and parks at another, while it is interrupted
-parking	4	-	imm	167	-
+parking	3	-	tso	12	-
+parking	4	-	rc11	455	the fiber comes back from one wait and parks at another, while it is interrupted
+parking	4	-	imm	455	-
+parking	4	-	tso	340	-
 parking	5	-	rc11	10	it leaves its wait and ends, and its place is another fiber's, while a value is given
 parking	5	-	imm	10	-
-parking	6	-	rc11	62	an interrupt that it masks
-parking	6	-	imm	62	-
-parking	7	-	rc11	14	an interrupt alone
-parking	7	-	imm	14	-
-parking	8	-	rc11	191	it comes back from one wait, makes another and gives that up too, while it is interrupted
-parking	8	-	imm	191	-
-parking	9	-	rc11	40	an interrupt is pending as it parks, and another comes as it goes on to its next wait
-parking	9	-	imm	40	-
-parking	10	-	rc11	474	a time until which it waits, a value and an interrupt
-parking	10	-	imm	474	-
-parking	11	-	rc11	1978	the same, masked, and it goes on to another wait, which that time is not to end
-parking	11	-	imm	1978	-
-parking	12	-	rc11	28	interrupted as it parks, it ends that wait itself, and parks at its next, which that interrupt is not to end
-parking	12	-	imm	28	-
+parking	5	-	tso	7	-
+parking	6	-	rc11	70	an interrupt that it masks
+parking	6	-	imm	70	-
+parking	6	-	tso	57	-
+parking	7	-	rc11	22	an interrupt alone
+parking	7	-	imm	22	-
+parking	7	-	tso	16	-
+parking	8	-	rc11	217	it comes back from one wait, makes another and gives that up too, while it is interrupted
+parking	8	-	imm	217	-
+parking	8	-	tso	156	-
+parking	9	-	rc11	97	an interrupt is pending as it parks, and another comes as it goes on to its next wait
+parking	9	-	imm	97	-
+parking	9	-	tso	47	-
+parking	10	-	rc11	1361	a time until which it waits, a value and an interrupt
+parking	10	-	imm	1361	-
+parking	10	-	tso	929	-
+parking	11	-	rc11	5784	the same, masked, and it goes on to another wait, which that time is not to end
+parking	11	-	imm	5784	-
+parking	11	-	tso	3752	-
+parking	12	-	rc11	33	interrupted as it parks, it ends that wait itself, and parks at its next, which that interrupt is not to end
+parking	12	-	imm	33	-
+parking	12	-	tso	26	-
 parking	13	-	rc11	7	it ends, and its place is another fiber's, while two interrupt it by its name
 parking	13	-	imm	7	-
-parking	14	-	rc11	131	it is interrupted by its name as it parks, and given a value, and ends on another worker
-parking	14	-	imm	131	-
+parking	13	-	tso	7	-
+parking	14	-	rc11	187	it is interrupted by its name as it parks, and given a value, and ends on another worker
+parking	14	-	imm	187	-
+parking	14	-	tso	155	-
 together	1	-	rc11	12	one young object that three collectors reach at once, each of which reads the copy that it is told of
 together	1	-	imm	12	-
 together	2	-	rc11	28	a field that two promote and a third looks through

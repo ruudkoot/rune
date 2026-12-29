@@ -46,6 +46,12 @@ enum { PARKING_NONE, PARKING_GIVEN, PARKING_PARKS };   /* permit: of one worker,
 #define PARKING_LOAD(p, order) __atomic_load_n((p), __ATOMIC_##order)
 #define PARKING_STORE(p, v, order) __atomic_store_n((p), (v), __ATOMIC_##order)
 #define PARKING_FENCE() __atomic_thread_fence(__ATOMIC_SEQ_CST)
+/* the same right after an exchange, which on this processor is a fence itself */
+#if (defined(__x86_64__) || defined(__i386__)) && !defined(PARKING_FENCES)
+#define PARKING_FENCED() __atomic_signal_fence(__ATOMIC_SEQ_CST)
+#else
+#define PARKING_FENCED() PARKING_FENCE()
+#endif
 #define PARKING_ADDS(p, bits) ((void)__atomic_fetch_or((p), (bits), __ATOMIC_ACQ_REL))
 /* v said in `permit`: what it was; and PARKS, where nothing is said there yet: whether that was so */
 static inline int parking_says(ParkingFiber *f, int v) { return __atomic_exchange_n(&f->permit, v, __ATOMIC_ACQ_REL); }
@@ -57,6 +63,7 @@ static inline int parking_waits(ParkingFiber *f) {
 #define PARKING_LOAD(p, order) (*(p))
 #define PARKING_STORE(p, v, order) ((void)(*(p) = (v)))
 #define PARKING_FENCE() ((void)0)
+#define PARKING_FENCED() ((void)0)
 #define PARKING_ADDS(p, bits) ((void)(*(p) |= (bits)))
 static inline int parking_says(ParkingFiber *f, int v) { int was = f->permit; f->permit = (unsigned char)v; return was; }
 static inline int parking_waits(ParkingFiber *f) { return f->permit == PARKING_NONE ? (f->permit = PARKING_PARKS, 1) : 0; }
@@ -96,21 +103,31 @@ static inline void parking_begins(ParkingFiber *f, ParkingWait w) {
      GIVEN: a value is there, and it goes on.
      NONE: an interrupt ended the wait, which it raises.
      PARKS: it is parked. Its context is saved, and its worker lets go of it
-   (sched_leaves): until then whoever wakes it puts it in no queue. */
+   (sched_leaves): until then whoever wakes it puts it in no queue. Or its
+   worker has let go of it before (sched_lets): then another may run it from
+   the moment that it says that it parks, it may have another wait, or be over
+   and its place another fiber's. So what is its own is read before that, and
+   the wait that is ended here is this one: where it has gone on, that is over. */
 static inline int parking_parks(ParkingCx cx, ParkingFiber *f) {
+    ParkingWait w = f->wait;
+    int masked = f->interrupt_mask;
     PARKING_AT();
     if (!parking_waits(f)) return PARKING_GIVEN;
     PARKING_AT();
-    PARKING_FENCE();   /* `permit`, then `pending`: the other half is in parking_cuts */
-    if (f->interrupt_mask || !(PARKING_LOAD(&f->pending, RELAXED) & PARKING_KINDS)) return PARKING_PARKS;   /* (the mask is its own) */
-    if (!PARKING_ENDS(cx, f->wait)) return PARKING_PARKS;   /* somebody else has, and makes it ready */
+    PARKING_FENCED();   /* `permit`, then `pending`: the other half is in parking_cuts */
+    if (masked || !(PARKING_LOAD(&f->pending, RELAXED) & PARKING_KINDS)) return PARKING_PARKS;
+    if (!PARKING_ENDS(cx, w)) return PARKING_PARKS;   /* somebody else has, and makes it ready */
     return PARKING_NONE;
 }
 
 /* ---- the others */
 /* The caller has ended the fiber's wait and left the value with it. Whether
    the fiber is parked: then the caller makes it ready */
-static inline int parking_gives(ParkingFiber *f) { PARKING_AT(); return parking_says(f, PARKING_GIVEN) == PARKING_PARKS; }
+static inline int parking_gives(ParkingFiber *f) {
+    PARKING_AT();
+    if (PARKING_LOAD(&f->permit, ACQUIRE) == PARKING_PARKS) { PARKING_STORE(&f->permit, PARKING_GIVEN, RELAXED); return 1; }   /* it is parked, and whose wait the caller has ended changes nothing itself before it is made ready */
+    return parking_says(f, PARKING_GIVEN) == PARKING_PARKS;
+}
 
 /* The caller ends the wait at which the fiber is parked, whatever that is
    for; as an interrupt (`cuts`) not one that is masked, nor one of a fiber

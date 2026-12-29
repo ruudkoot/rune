@@ -200,7 +200,7 @@ static void bound_over(VM *vm, Fiber *f) {
 }
 /* f made ready by the fiber that runs, whose next one it is; or by what came
    to the worker's context, behind those that are ready */
-static void ready_among(VM *vm, Fiber *f) {
+static inline void ready_among(VM *vm, Fiber *f) {
     const Worker *own = vm->own;
     Sched *q = own->world->queues;
     if (own->retired) return;   /* (the program has ended, and it runs no more) */
@@ -266,6 +266,33 @@ static inline Fiber *other_ready(VM *vm, int over) {
     return worlds(vm) ? other_among(vm, over) : next_ready(&vm->shared->sched);
 }
 
+typedef Fiber ParkingFiber;
+typedef VM *ParkingCx;
+typedef Value ParkingWait;
+typedef Obj *ParkingName;
+typedef Value ParkingSays;
+#define PARKING_NOWHERE mk_unit()
+#define PARKING_IS(w) val_is_ptr(w)
+#define PARKING_KINDS PENDING_INTERRUPT
+#define PARKING_PAUSE() sys_thread_rests()
+#define PARKING_GONE FIBER_GONE
+#define PARKING_HELD FIBER_HELD
+#define PARKING_WORD(vm, f) fiber_word(vm, f)
+#define PARKING_FIBER(vm, w) fiber_by(vm, w)
+#define PARKING_NAME(o) obj_field_atomic(o, 0)
+#define PARKING_NAMES(vm, o, w) ((void)obj_exchange_field(vm, o, 0, w))
+#define PARKING_RENAMES(vm, o, was, w) obj_swap_field(vm, o, 0, was, w)
+static inline Fiber *wait_won(VM *vm, Value w) { return fiber_by(vm, obj_exchange_field(vm, val_ptr(w), 0, FIBER_GONE)); }
+#define PARKING_ENDS(vm, w) (wait_won((vm), (w)) != NULL)
+#include "parking.h"
+
+/* the value that its wait was given, taken */
+static Value taken(Fiber *me) {
+    Value v = me->value;
+    me->value = mk_unit();
+    parking_rests(me);
+    return v;
+}
 /* ---- the switch ---- */
 /* what the polls read of the fiber made the one that runs: its mask, what
    is pending in it, and an interrupt that waits */
@@ -290,7 +317,7 @@ static void polls_anew(VM *vm) {
 static int comes_back(VM *vm);
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
-static void fiber_on(VM *vm, Fiber *f) {
+static inline void fiber_on(VM *vm, Fiber *f) {
     fiber_load(vm, f);
     goes(f, FIBER_RUNS);
     world_runs(vm, f);
@@ -312,6 +339,11 @@ static void fiber_on(VM *vm, Fiber *f) {
 }
 static inline int fiber_run(VM *vm, Fiber *f) {
     fiber_on(vm, f);
+    if (f->again == WAIT_PARKS && worlds(vm) && !f->timed && parking_has(f)) {   /* (as `waited`) */
+        comes_to(f, 0);
+        vm_push(vm, taken(f));
+        return PRIM_SWITCHED;
+    }
     return f->again ? comes_back(vm) : PRIM_SWITCHED;
 }
 /* the running fiber's context saved, and the fiber on the list of those
@@ -1457,7 +1489,8 @@ void fiber_dropped(VM *vm, Fiber *f) {
     f->sp = f->stack_clean = f->fp = f->fp_low = f->hp = f->barrier_at = 0;
     f->raise_mark = 0;
     f->frames_active = 0;
-    f->interrupt_mask = f->pending = f->io_errno = 0;
+    f->interrupt_mask = f->io_errno = 0;
+    PARKING_STORE(&f->pending, 0, RELAXED);   /* (the worker that parked the fiber whose place it was may read it still) */
     f->stack_lent = f->permit = f->timed = f->lined = f->awaited = f->goes_under = 0;
     if (f->bound) bound_over(vm, f);
     comes_to(f, 0);   /* (fiber_asks_again looks at every fiber) */
@@ -1986,42 +2019,50 @@ Fiber *fiber_wait_close(VM *vm, Obj *w) {
    (waited), where a program of one worker has it put there.
      Between two of these steps no worker comes to a place where the world may
    be stopped: a collection finds each of them done, or not begun. */
-typedef Fiber ParkingFiber;
-typedef VM *ParkingCx;
-typedef Value ParkingWait;
-typedef Obj *ParkingName;
-typedef Value ParkingSays;
-#define PARKING_NOWHERE mk_unit()
-#define PARKING_IS(w) val_is_ptr(w)
-#define PARKING_KINDS PENDING_INTERRUPT
-#define PARKING_PAUSE() sys_thread_rests()
-#define PARKING_GONE FIBER_GONE
-#define PARKING_HELD FIBER_HELD
-#define PARKING_WORD(vm, f) fiber_word(vm, f)
-#define PARKING_FIBER(vm, w) fiber_by(vm, w)
-#define PARKING_NAME(o) obj_field_atomic(o, 0)
-#define PARKING_NAMES(vm, o, w) ((void)obj_exchange_field(vm, o, 0, w))
-#define PARKING_RENAMES(vm, o, was, w) obj_swap_field(vm, o, 0, was, w)
-static Fiber *wait_won(VM *vm, Value w) { return fiber_by(vm, obj_exchange_field(vm, val_ptr(w), 0, FIBER_GONE)); }
-#define PARKING_ENDS(vm, w) (wait_won((vm), (w)) != NULL)
-#include "parking.h"
-
-/* the value that its wait was given, taken */
-static Value taken(Fiber *me) {
-    Value v = me->value;
-    me->value = mk_unit();
-    parking_rests(me);
-    return v;
-}
 /* The running fiber's own wait is over: it begins another, or ends */
 static void leaves_wait(VM *vm) {
     if (parking_ended(vm, vm->fiber)) vm->fiber->value = mk_unit();
     parking_rests(vm->fiber);
 }
+/* The running fiber parks at its wait, n arguments on its stack. Its worker
+   lets go of it before it says that it is parked, and not after: so who wakes
+   it finds it let go of, and neither has to exchange the word by which the
+   two would else find out who was the last (sched_leaves). From where that is
+   said it is another's, and nothing of it is read here. Where it does not park
+   after all it runs on: meanwhile it was nobody's, and who asked who runs it
+   found none (fiber_cut), so it looks what is pending */
+static int parks_at_once(VM *vm, Fiber *me, size_t n) {
+    Worker *own = vm->own;
+    uint64_t serial = me->serial;
+    comes_to(me, WAIT_PARKS);
+    goes(me, FIBER_PARKED);
+    vm->sp -= n;
+    fiber_leaves(vm, me);
+    world_runs(vm, &own->nobody);
+    sched_lets(&me->task);
+    int r = parking_parks(vm, me);
+    if (r == PARKING_PARKS) {
+        EVENT(vm, EV_LEAVES, serial, FIBER_PARKED);
+        r = fiber_run(vm, next_among(vm));
+        return vm_fibers(vm) ? r : 1;   /* (fiber_wait_park) */
+    }
+    sched_holds(&me->task);
+    world_runs(vm, me);
+    goes(me, FIBER_RUNS);
+    comes_to(me, 0);
+#if defined(__GNUC__)
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (as fiber_on) */
+#endif
+    fiber_polls(vm);
+    if (r == PARKING_GIVEN) { vm->sp += n; return answer(vm, n, taken(me)); }
+    parking_rests(me);
+    return vm_interrupt(vm);
+}
 /* The running fiber parks at its wait, or waits there until `at`, the
    primitive's n arguments on its stack */
 static int parks_among(VM *vm, size_t n, int kind, int64_t at) {
     Fiber *me = vm->fiber;
+    if (kind == WAIT_PARKS && !me->bound) return parks_at_once(vm, me, n);
     if (kind == WAIT_UNTIL) (void)fiber_io(vm);   /* (before anybody can wake it: the world may be stopped there) */
     comes_to(me, (unsigned)kind);
     goes(me, FIBER_PARKED);
@@ -2078,7 +2119,7 @@ static void waited(VM *vm, Fiber *f, unsigned again) {
     raised_at(vm, f);
 }
 /* v given to the wait w: whether it was not over */
-static int gives_among(VM *vm, Value w, Value v) {
+static inline int gives_among(VM *vm, Value w, Value v) {
     Fiber *f = wait_won(vm, w);
     if (!f) return 0;
     f->value = v;
@@ -2443,6 +2484,11 @@ int fiber_wait(VM *vm) {
    none was yet, once a fiber_wait_unpark gives it, the others running until
    then. e raised where w is not the running fiber's present wait, e' where
    it would wait inside a foreign callback (D15) */
+int fiber_parks(VM *vm, Value w) {
+    Fiber *me = vm->fiber;
+    if (!val_is_ptr(w) || w != me->wait || parking_has(me) || vm->callback_depth || me->bound) return -1;
+    return parks_at_once(vm, me, 0);
+}
 int fiber_wait_park(VM *vm) {
     Fiber *me = vm->fiber;
     Value w = vm->stack[vm->sp - 2];

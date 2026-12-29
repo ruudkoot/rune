@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #define calloc(n, size) malloc((n) * (size))   /* GenMC has no calloc; the state here is static */
+#define __builtin_ia32_pause() ((void)0)       /* ... nor this */
 
 /* small, so that a queue is full and its places are used again */
 #ifndef SCHED_ROOM
@@ -33,6 +34,7 @@ static Item items[4];
 static Sched s;
 static Place places[3];
 static int slept[3], message[3];
+int64_t sys_clock_ns(void) { return 0; }
 
 static SchedTask *made(int i) { STORE(&items[i].value, 42, RELAXED); return &items[i].task; }
 static void got(SchedTask *t) {
@@ -42,16 +44,21 @@ static void got(SchedTask *t) {
     assert(__atomic_fetch_add(&i->got, 1, __ATOMIC_RELAXED) == 0);
 }
 
-/* a sleep is the thread's end: whoever would wake it leaves a message. Or it is over at once, for no reason */
+/* A sleep is the thread's end: whoever would wake it leaves a message, and one that watches comes by itself for what is
+   in a slot, and for nothing else. Or it is over at once, for no reason */
 static void sleeps(void *of, int me, int64_t until, int alone) {
-    (void)of; (void)until; (void)alone;
+    (void)of; (void)alone;
 #if SCENARIO != 11
-    STORE(&slept[me], 1, RELAXED);
+    STORE(&slept[me], until != INT64_MAX ? SLOT : MORE, RELAXED);
     pthread_exit(NULL);
+#else
+    (void)until;
 #endif
 }
 static void wakes(void *of, int from, int to) { (void)of; (void)from; STORE(&message[to], 1, RELAXED); }
 
+/* one of those that sleep watches; a task is taken out of a slot where a search sees it there twice */
+static const SchedRule on = {1, 1, -1, 1};
 static void begins(int n) {
     pthread_mutex_init(&locks[0].m, NULL);
     pthread_mutex_init(&locks[1].m, NULL);
@@ -59,25 +66,35 @@ static void begins(int n) {
     s.inject = &locks[1];
     s.n = s.live = n;
     s.nsteps = 1;
+    s.watcher = -1;
     s.steps[0] = 1;
     s.places = places;
     s.calls.sleep = sleeps;
     s.calls.wake = wakes;
     for (int k = 0; k < n; k++) own(&s, k)->random = 1;
 }
-static int left(void) {
-    int n = (int)s.ninjected;
-    for (int k = 0; k < s.n; k++)
-        n += (own(&s, k)->slot != NULL) + (int)length(own(&s, k), READY) + (int)length(own(&s, k), LATER);
+static int slots(void) {
+    int n = 0;
+    for (int k = 0; k < s.n; k++) n += own(&s, k)->slot != NULL;
     return n;
 }
-/* all threads have ended: so many tasks were made; a worker of `idle` that sleeps for good while one of them waits
-   is what the wake is there against */
+static int left(void) {
+    int n = (int)s.ninjected;
+    for (int k = 0; k < s.n; k++) n += (int)length(own(&s, k), READY) + (int)length(own(&s, k), LATER);
+    return n;
+}
+/* All threads have ended: so many tasks were made. A worker of `idle` that sleeps for good while one of them waits is what
+   the wake is there against, unless another has a message and comes for it; and one in a slot is not left alone where
+   one watches */
 static void ends(int made, int idle) {
-    int n = 0;
+    int n = 0, watch = 0, sleep = 0, come = 0;
     for (int i = 0; i < 4; i++) n += items[i].got;
-    assert(n + left() == made);
-    for (int k = 0; k < idle; k++) assert(!(left() && slept[k] && !message[k]));
+    assert(n + left() + slots() == made);
+    for (int k = 0; k < idle; k++) {
+        if (slept[k] && message[k]) come = 1;
+        else if (slept[k]) { sleep = 1; watch |= slept[k] == SLOT; }
+    }
+    if (sleep && !come) assert(!left() && (watch || !slots()));
 }
 
 #if SCENARIO == 1 || SCENARIO == 2 || SCENARIO == 3 || SCENARIO == 4
@@ -128,7 +145,7 @@ int main(void) {
 }
 
 #elif SCENARIO == 5    /* the slot, filled twice, its owner and a thief of slot and deque */
-static void *thief(void *none) { (void)none; got(rob(&s, 1, own(&s, 0))); return NULL; }
+static void *thief(void *none) { (void)none; got(rob(&s, 1, own(&s, 0), 1)); return NULL; }
 int main(void) {
     pthread_t a;
     begins(2);
@@ -189,8 +206,8 @@ int main(void) {
 static void *wakes_it(void *none) { (void)none; STORE(&items[1].value, 42, RELAXED); sched_ready(&s, 1, &items[0].task); return NULL; }
 static void *thief(void *none) {
     (void)none;
-    SchedTask *t = rob(&s, 2, own(&s, 0));
-    if (!t) t = rob(&s, 2, own(&s, 1));
+    SchedTask *t = rob(&s, 2, own(&s, 0), 1);
+    if (!t) t = rob(&s, 2, own(&s, 1), 1);
     if (t) { got(t); assert(LOAD(&items[1].value, RELAXED) == 42); }   /* what its last worker kept of it, and what it was woken with */
     return NULL;
 }
@@ -249,6 +266,31 @@ int main(void) {
     pthread_join(b, NULL);
     assert(!all_sleep || wakes_it);
     ends(1, 0);
+    return 0;
+}
+
+#elif SCENARIO == 12   /* the watch of one is over while a task is put in a slot and another goes to sleep: one of the two watches then, or comes for the task */
+static void *looks_again(void *none) {
+    (void)none;
+    is_up(&s, 1);
+    SchedTask *t = search(&s, 1);
+    if (t) got(run(&s, 1, t)); else if (rest(&s, 1, INT64_MAX)) got(search(&s, 1));
+    return NULL;
+}
+static void *idles(void *none) { (void)none; if (rest(&s, 2, INT64_MAX)) got(search(&s, 2)); return NULL; }
+int main(void) {
+    pthread_t a, b;
+    begins(3);
+    sched_rule(&s, &on);
+    mark(&s, 1, 1);
+    s.watcher = 1;
+    s.word = SLEEPER + WATCHER;
+    pthread_create(&a, NULL, looks_again, NULL);
+    pthread_create(&b, NULL, idles, NULL);
+    sched_ready(&s, 0, made(0));
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+    ends(1, 3);
     return 0;
 }
 #else

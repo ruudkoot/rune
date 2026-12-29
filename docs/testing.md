@@ -3769,16 +3769,19 @@ each place of its protocol (`SCHED_AT_*`), and the test holds a worker there.
 * `queues`: a worker's queues and three thieves. It goes on until a thief has
   taken a deque's last task from under its owner a hundred times and a queue has
   been full, and says how often that was.
-* `park`: twenty schedules, one for each counterexample of `Park.tla` and
+* `park [N]`: 26 schedules, one for each counterexample of `Park.tla` and
   `Ring.tla` and for each rule beside them, which come about in every run: a
-  worker is held at a place until another is where the schedule has it.
+  worker is held at a place until another is where the schedule has it. They are
+  run where none of the workers that sleep watches, and where one does. The
+  time for which it watches has no clock: it is over when nothing else can happen.
 * `once N`: N workers and thousands of tasks that make, wake, yield and wait
   for one another, each counted, until every kind of steal has been seen.
 * `knob SEED`: three workers with few tasks, held up at random at the places.
 
 A task that is *stranded* is seen at once and not by a time limit: a task is in
 a queue, a worker sleeps with no message, and every other sleeps too or is in a
-task that ends only when others have run. The parts are
+task that ends only when others have run, and none watches, or the task is not in a
+slot, for which alone one does. The parts are
 `concurrency/queues/exactly-once/*`, `concurrency/directed/park` (`check`),
 `concurrency/knob/scheduler/*`, all of them under ThreadSanitizer
 `concurrency/tsan/scheduler/*`, and the test built for a 32-bit x86, whose
@@ -3786,12 +3789,13 @@ counters end sooner, and for Windows `concurrency/scheduler/*`. By hand it is
 `build/scheduler_test [PART]`.
 
 **GenMC.** `concurrency/queues/genmc` has GenMC run every execution that the
-memory model of C11 (RC11) and that below it (IMM) allow in a few steps of two
+memory model of C11 (RC11) and that below it (IMM) allow, and for the parks that of x86 (TSO), for
+which they are compiled with a fence less, in a few steps of two
 or three threads on the module as it stands, which
 `tests/concurrency/genmc/scheduler_harness.c` includes: the last task of a
 deque, a full one, the slot, a wake against a sleep, a task let go of, a queue
 that is full while its worker hears what came, a worker that comes back while who
-watches it is about to rest. And of the parks, `runtime/parking.h` in
+watches it is about to rest, a watch that is over while a task is put in a slot. And of the parks, `runtime/parking.h` in
 `parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
 parks, as it leaves its wait for another and as it ends, its place then another's
 that nobody has interrupted. And of the minor collection by several, `runtime/gc/together.h`

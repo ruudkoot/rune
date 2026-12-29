@@ -375,6 +375,8 @@ int fiber_stat(VM *vm);
 int fiber_wait(VM *vm);
 int fiber_wait_park(VM *vm);
 int fiber_wait_unpark(VM *vm);
+/* fiber_wait_park of one of several workers, for compiled code: its wait not on the stack, and -1 where nothing is done, which the primitive then does */
+int fiber_parks(VM *vm, Value w);
 int fiber_wait_until(VM *vm);
 int fiber_interrupt(VM *vm);
 int fiber_lock_try(VM *vm);

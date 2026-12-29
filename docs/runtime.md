@@ -3439,20 +3439,53 @@ worker once, in an order drawn anew, and at the injection queue, and takes one
 task; from a deque with more than 32 it takes half. Workers that sleep are
 passed over by a word of bits, without a look at their memory. At most half
 of the workers that are awake search at once. Nobody looks around in a loop
-or waits with a time limit for work to come: after one round the worker goes
-to sleep.
+for work to come: after one round the worker goes to sleep. What it finds in
+another's slot it leaves alone at first, since that one is about to run it; if
+there was nothing else it looks once more 5 microseconds later, and takes what
+is there still.
 
 **Sleeping and waking.** Whoever puts a task in a queue then sees to it that
 a worker comes by: if one searches, that is enough; if none does and one
 sleeps, it is sent a message, and counts as a searcher from that moment on.
 So a hundred tasks made ready at once wake one worker, and the last searcher
-to find a task wakes the next. A worker that is to sleep registers first and
+to find a task wakes the next, if there is a task for that one: it says that it
+searches no more, and then looks. A worker that is to sleep registers first and
 then looks at every queue once more, every worker and not the last searcher
 alone, since one that was not allowed to search may be the only one to see a
 task that was put down meanwhile. Between the two there is a fence, as there
 is one between a task put down and the look for a sleeper, so that not both
 miss the other. The look is a fence and a plain read of one word: with nobody
 asleep, making a task ready writes nothing that another worker reads.
+
+**One of those that sleep watches.** Two fibers that wait for each other keep
+one worker busy: each makes the other ready and waits, and its worker runs that
+one from its slot in less time than another takes to wake. When each such task
+woke somebody, a program that passes a value round a ring of fibers sent 32,538
+messages on two workers, of which 32,079 brought one that found nothing, and
+took more than three times as long as on one. So as long as another worker is
+awake one of those that sleep *watches*: it sleeps for 50 microseconds at most,
+and then searches as if it had been sent a message. While there is one, a task
+that is put in an empty slot is told to nobody. What is put anywhere else -- in
+a deque, since the slot was full, in the queue behind, in the injection queue --
+wakes a worker at once: that is work for another.
+
+A watch that finds nothing is followed by one of twice the length, up to 400
+microseconds, and one that finds a task by one of 50 again. After ten
+searches at which no other worker had made anything ready the worker gives up
+and sleeps until it is sent a message; and as nobody watches then, the next task
+in a slot sends one. Who goes to sleep last does not watch, and one that does as
+all others go to sleep finds nothing once more and sleeps as they do. So a
+program that waits, or whose fibers all sleep, has no worker that wakes by
+itself.
+
+How long a task that is ready may wait beside a worker that sleeps has a bound,
+therefore: in a slot the longest watch, a search and what the system takes to
+end a sleep, about half a millisecond on Linux, and about two on Windows, which
+ends a worker's sleep 0.1 to 1.3 ms late; anywhere else what a message takes.
+The four numbers were measured on one machine, and another may want others:
+`runevm --watch=N`, `--watch-most=N` and `--watch-young=N` in microseconds, and
+`--watch-looks=N`. With `--watch=0` nobody watches, and a task in a slot wakes
+a worker as any other does.
 
 A worker sleeps in the context of its operations
 ([Operations that wait](#operations-that-wait)), so what wakes it may be a
@@ -3463,14 +3496,19 @@ leaves for a worker, a timer it is to wait for or an operation to start, it
 announces by `sched_tell`: a worker asleep until a later time gets a message,
 and one that is awake hears its context once more before it sleeps.
 
-**A task that waits is in one place.** Who takes a task may run it at once.
-So a task that waits is first made known to who will wake it and then put
-away, its context saved and its worker off its stack, and only then does the
-worker let go of it (`sched_leaves`). One that is woken before that is put in
-no queue by who wakes it: each of the two writes the task's word by one
-exchange, and the second puts it in a queue. The task that a program begins
-with came from no queue, and is said to be its worker's (`sched_holds`). A task that is made ready twice
-ends the process, since two then believe that it is theirs.
+**A task that waits is in one place.** Who takes a task may run it at once. So
+a task that waits is first made known to who will wake it and then put away,
+its context saved and its worker off its stack, and only then does the worker
+let go of it (`sched_leaves`). One that is woken before that is put in no queue
+by who wakes it: each of the two writes the task's word by one exchange, and
+the second puts it in a queue. Where nobody can have been told of it yet the
+worker lets go of it before that (`sched_lets`), as it does with a fiber that
+parks (`parks_at_once`, `runtime/fiber.c`): who wakes it finds it let go of,
+and neither exchange is made. From where the fiber has said that it parks it is
+another's then, and its last worker reads nothing of it. The task that a
+program begins with came from no queue, and is said to be its worker's
+(`sched_holds`). A task that is made ready twice ends the process, since two
+then believe that it is theirs.
 
 **The rest of the caller's.** While all workers stand still `sched_each`
 gives every task that is ready, for the roots of a collection; `sched_over`
@@ -3568,7 +3606,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--slice`, `--quantum`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--watch`, `--slice`, `--quantum`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time

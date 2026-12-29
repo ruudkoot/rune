@@ -986,8 +986,12 @@ raised as noted.
   those workers `--gc-workers=N` lets N at most do a minor collection
   together, all of them where it is not given, and `--gc-share=N` has the
   others come to one that copies N bytes or more, 131,072 where it is not
-  given; 0 has them come to each, and is for tests. The last three are refused
-  with one worker ([runtime.md](runtime.md), *Workers*);
+  given; 0 has them come to each, and is for tests. A worker that sleeps
+  while another runs looks each `--watch=N` microseconds (50) for a fiber that waits beside
+  that one, or with 0 never, then after twice as long each time up to `--watch-most=N`
+  (400), for one that has waited for `--watch-young=N` (5), and gives up after `--watch-looks=N` looks (10) at which nothing was
+  done. All but `--workers` are refused
+  with one worker ([runtime.md](runtime.md), *Workers* and *The scheduler's queues*);
 * `runevm --slice=N file.rbc` gives a program's fibers turns of N instructions,
   N being 2 or more, or with 0 none that they do not end themselves, so that
   the same program makes the same switches in every run. Without it a clock
